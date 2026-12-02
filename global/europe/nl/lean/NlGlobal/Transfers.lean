@@ -134,7 +134,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if (giftInputs g).any (fun p => !(donorGroup g p.2).isEmpty) && !donorGroupsKnown g then
       ["4300: nlGiftDonorGroup requires a complete statutory donor-unit declaration on every taxable gift and unrelated recipient class; partial or unsupported grouping is uncomputed, existing combined amounts retained"] else [])
   ++ (if g.transfers.any (·.relation == .charity) then ["ANBI exemption (art. 32 lid 1 3°) not read: charities not charged"] else [])
-  ++ (if g.transfers.any (fun t => t.homeValue ≠ 0 || t.businessValue ≠ 0) then ["bedrijfsopvolgingsregeling (art. 35b) not modelled"] else [])
+  ++ (if g.transfers.any (fun t => t.homeValue ≠ 0 || (t.businessValue ≠ 0 && g.year < 2026)) then ["bedrijfsopvolgingsregeling (art. 35b) not modelled"] else [])
+  ++ (if g.year ≥ 2026 && g.transfers.any (fun t => t.businessValue ≠ 0) then ["bedrijfsopvolgingsregeling (art. 35b lid 1) applied to businessValue: 100 % up to € 1.543.500 and 75 % above; the request and the conditions of art. 35d and 35e are taken as met"] else [])
 
 #guard erfbelasting.tax { kind := .inheritance, value := 200000, relation := .child } == 19482
 #guard schenkbelasting.tax { kind := .gift, value := 106713, relation := .child } == 10000

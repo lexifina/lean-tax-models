@@ -56,7 +56,13 @@ def toPersons (c : Canon) : List Person :=
       independentFullYearDue := boolField rawAdult "pt_independentFullYearDue",
       jovemYear := (c.int? (if i = 0 then "pt_jovemYear1" else "pt_jovemYear2")).getD 0,
       interest := share (eur c.interest) i, dividends := share (eur c.dividends) i,
-      gains := share (eur c.capitalGains) i, rent := share (eur c.rentalIncome) i, rentRateBp }
+      -- 2 Dec 2026: EBF art. 43.º-C n.º 1 (Lei n.º 21/2023, Lei n.º 82/2023): gains from option plans granted by a
+      -- startup or other qualifying entity «são apenas tributados ... ao abrigo do presente regime e considerados em
+      -- 50 % do seu valor»; CIRS art. 72.º n.º 1 alínea f) puts them at the autonomous rate. `ptStartupOptionGains`
+      -- is the part of `capitalGains` under that regime (conditions of n.os 1, 2, 4 and 9 taken as met): half of it
+      -- is left out.
+      gains := share (eur (c.capitalGains - min (pos c.capitalGains) (pos ((c.int? "ptStartupOptionGains").getD 0)) / 2)) i,
+      rent := share (eur c.rentalIncome) i, rentRateBp }
 
 /-- The cheapest of the household's legal choices (units × englobamento options), first one on ties. -/
 def bestOf (l : List HouseCalc) : HouseCalc :=
@@ -145,7 +151,7 @@ def out (args : List String) (c : Canon) : Out :=
   let cands := availableUnits.flatMap fun u => (englobFrom args c).map fun e =>
     houseCalc persons ages despGer u e (args.contains "--bandsum") y despGer2 separateInvoiceConvention homeLoanInterest unmarriedInterest
   let h0 := bestOf cands
-  -- opusA2: DLR 2/99/A art. 4.º n.º 3, art. 6.º n.º 1 (Açores, reinvested profits of categoria B)
+  -- DLR 2/99/A art. 4.º n.º 3, art. 6.º n.º 1 (Açores, reinvested profits of categoria B)
   let azD := azoresReinvestDeduction c y h0.decls
   let h := if azD == 0 then h0 else { h0 with irs := h0.irs - azD }
   let bestOfUnit (u : String) : Option HouseCalc :=

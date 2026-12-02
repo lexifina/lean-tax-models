@@ -75,7 +75,21 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then (h.adults.zipIdx.filterMap fun (a, i) => (let ci := pos (pos a.wages + pos a.selfEmployment + pos a.pension - 25000); if 0 < ci then some (flatCharge .pit "Personal income tax (Fifth Schedule)" (pct 1000 (min ci 5000) + pct 2000 (pos (min ci 10000 - 5000)) + pct 2800 (pos (ci - 10000))) (event := s!"adult {i + 1}") (statute := "Income Tax Act Cap. 435 s. 47 (1) (b) (XCD 25,000), s. 75, Fifth Schedule (10 % to 5,000, 20 % to 10,000, 28 % above; Finance Act 2023)") (base := ci)) else none)) else [])
+  -- 2 Dec 2026, rent (Income Tax Act Cap. 435, text): s. 33 (1) (c) and s. 37 (a): «the gross rental payable by
+  -- the lessee, tenant or occupier of any property» is charged as rental income (s. 27 exempts only construction
+  -- «in pursuance of an agreement with the Government»). The household's rentalIncome is assessed on the first
+  -- adult (the line names no owner; expenses of s. 39 are not on the line), with the same year's trading loss set
+  -- off (s. 43 (1)). Allowance: s. 47 (1) (b) is for income «entirely» from employment, agriculture, fishing or
+  -- business; s. 47 (3) keeps it while the other income «does not exceed ten per cent of the total assessable
+  -- income»; otherwise s. 47 (1) (a): 1,200 plus the lesser of one tenth of earned income and 500, and s. 48: 700
+  -- for a spouse, less the spouse's assessable income above 700.
+  let rentOf := fun (i : Nat) => if i == 0 then pos h.rentalIncome else 0
+  let spouseOf := fun (i : Nat) =>
+    if !h.married then 0 else
+    match h.adults[1 - i]? with
+    | some s => if h.adults.length < 2 then 700 else pos (700 - pos (pos s.wages + pos s.selfEmployment + pos s.pension + rentOf (1 - i) - 700))
+    | none => 700
+  (if true then (h.adults.zipIdx.filterMap fun (a, i) => (let rent := rentOf i; let earned := pos a.wages + pos a.selfEmployment + pos a.pension; let total := if rent > 0 then pos (pos a.wages + a.selfEmployment + pos a.pension + rent) else earned; let mixed := rent > 0 && rent * 10 > total; let ci := pos (total - (if mixed then 1200 + min (earned / 10) 500 + spouseOf i else 25000)); if 0 < ci && mixed then some (flatCharge .pit "Personal income tax (Fifth Schedule)" (pct 1000 (min ci 5000) + pct 2000 (pos (min ci 10000 - 5000)) + pct 2800 (pos (ci - 10000))) (event := s!"adult {i + 1}") (statute := "Income Tax Act Cap. 435 ss. 33 (1) (c), 37 (a), 43 (1), 47 (1) (a) and (3), 48, 75, Fifth Schedule (10 % to 5,000, 20 % to 10,000, 28 % above; Finance Act 2023); gross rent, no expenses on the line") (base := ci)) else if 0 < ci then some (flatCharge .pit "Personal income tax (Fifth Schedule)" (pct 1000 (min ci 5000) + pct 2000 (pos (min ci 10000 - 5000)) + pct 2800 (pos (ci - 10000))) (event := s!"adult {i + 1}") (statute := "Income Tax Act Cap. 435 s. 47 (1) (b) (XCD 25,000), s. 75, Fifth Schedule (10 % to 5,000, 20 % to 10,000, 28 % above; Finance Act 2023)") (base := ci)) else none)) else [])
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
