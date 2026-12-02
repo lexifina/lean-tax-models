@@ -56,7 +56,10 @@ def cnapsWorkerBp : Int := 100
 def sme2025 : Int := 262680
 def cnapsCeilingMonth : Int := 8 * sme2025
 /-- Annual worker contribution on an annual wage paid evenly over 12 months. -/
-def cnapsWorker (w : Int) : Int := divR .down (min (pos w) (12 * cnapsCeilingMonth) * cnapsWorkerBp) 10000
+def cnapsWorker (w : Int) : Int :=
+  -- CPS art. 37, 1st paragraph: the base « ne peut être inférieur au montant des salaires minima réglementaires »
+  -- (12 full months of work assumed, as the 2026 key does)
+  if w ≤ 0 then 0 else divR .down (max (12 * sme2025) (min w (12 * cnapsCeilingMonth)) * cnapsWorkerBp) 10000
 #guard cnapsCeilingMonth = 2101440
 #guard cnapsWorker 12000000 = 120000 ∧ cnapsWorker 100000000 = 252172
 

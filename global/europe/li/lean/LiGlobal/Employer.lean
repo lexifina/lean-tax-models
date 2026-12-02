@@ -35,7 +35,10 @@ private def family (year : String) : Family :=
           let statute := "AHVG Art. 34, 36, 38, 47-48; IVG Art. 27; " ++ (if year == "2026" then "FZEG" else "FZG") ++ " Art. 44-45; ALVG Art. 3-4, 30"
           let amount := fun wage insured event => charge .sscEmployer "AHV / IV / FAK / ALV Arbeitgeberbeiträge" wage
             (fun wages => if eligible then wages else 0)
-            (fun wages => divR .halfUp (wages * 680 + min wages insured * 50) BP)
+            -- Corrected 2 Dec 2026 (X-371cb844): AHVG Art. 49bis Abs. 2 (the employer owes the Verwaltungskostenbeitrag)
+            -- and AHVV Art. 66 "5 % aller Versicherungsbeiträge": 5 % of the AHV/IV/FAK contributions of both sides
+            -- (4.7 % + 4.9 % + 1.9 % = 11.5 %), i.e. 0.575 % of the wage, added to the employer's 6.80 %.
+            (fun wages => divR .halfUp (wages * 6800 + wages * 575 + min wages insured * 500) (10 * BP))
             (event := event) (level := .social) (bearer := .employer) (statute := statute ++ (if Payroll.statedPeriod raw then Payroll.periodSource else ""))
           if Payroll.hasJobList raw then
             ((Payroll.allocatedJobs year raw adult.wages).getD []).zipIdx.map fun (job, number) =>

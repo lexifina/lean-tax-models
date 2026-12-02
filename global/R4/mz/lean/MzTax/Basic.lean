@@ -95,17 +95,57 @@ def inssWorker (w : Int) : Int := divR .down (pos w * inssWorkerBp) BP
 /- The INSS page: 3 % (worker) + 4 % (employer) = 7 %. -/
 #guard inssWorkerBp + 400 = 700 ∧ inssWorker 600000 = 18000
 
+/-- CIRPS (Lei 33/2007 as republished by Lei 19/2017, Boletim da República I Série n.º 202, 28.12.2017, pp. 2602-(136)
+to (138), official scan read by OCR) art. 54 n.º 1-2: annual taxable income up to 42 000 MT 10 %; 42 001 to 168 000
+15 % less 2 100; 168 001 to 504 000 20 % less 10 500; 504 001 to 1 512 000 25 % less 35 700; above 1 512 000 32 % less
+141 540 (the printed "parcela a abater" fixes each marginal rate). -/
+def scale54 (x : Int) : Int :=
+  let x := pos x
+  if x ≤ 42000 then x * 10 / 100
+  else if x ≤ 168000 then x * 15 / 100 - 2100
+  else if x ≤ 504000 then x * 20 / 100 - 10500
+  else if x ≤ 1512000 then x * 25 / 100 - 35700
+  else x * 32 / 100 - 141540
+#guard scale54 42000 = 4200 ∧ scale54 168000 = 23100 ∧ scale54 504000 = 90300 ∧ scale54 1512000 = 342300
+
+/-- art. 60 n.º 1 b): 600 MT with one dependant, 900 with two, 1 200 with three, 1 800 with four or more. -/
+def depCredit (n : Nat) : Int := if n == 0 then 0 else if n == 1 then 600 else if n == 2 then 900 else if n == 3 then 1200 else 1800
+
+/-- art. 56 n.º 1: « Não é tributado o rendimento colectável anual inferior ou igual a 225.000,00MT, ficando o
+excedente sujeito a imposto »; art. 60 n.º 1 a): 1 800 MT off the tax for each taxpayer. -/
+def annualTax (base : Int) (deps : Nat) : Int :=
+  if base ≤ 225000 then 0 else pos (scale54 (base - 225000) - 1800 - depCredit deps)
+#guard annualTax 1000000 0 = 156250 ∧ annualTax 1822500 0 = 367860 ∧ annualTax 225000 0 = 0
+
+/-- The annual assessment of the income that is not wages (wages bear the final monthly withholding of art. 65-A):
+each adult's net business or professional profit (second category, `selfEmployment`), and for the first adult the
+property income (art. 48: gross rents less maintenance, presumed at 30 % up to 2025; from 1.1.2026, Lei 11/2025 art. 1,
+only documented costs up to 30 %, none being an input), on the art. 54 scale after the art. 56 minimum and the art. 60
+credits (dependants' credit only for an adult without wages, whose table already carries it). Art. 57 final rates on
+the gross amount: n.º 3 a) term-deposit interest 10 %; n.º 2 a) income of shares 20 %; n.º 3 b) 10 % for securities
+listed on the Bolsa de Valores de Moçambique (`dividendsListed` true). -/
+def otherTax (c : Canon) : Int :=
+  let r := c.rentalIncome
+  let rent := if r ≤ 0 then r else if c.year ≥ 2026 then r else r - r * 30 / 100
+  let annual := sumInts ((c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
+    annualTax (pos a.selfEmployment + (if i = 0 then rent else 0)) (if i = 0 && a.wages ≤ 0 then c.nChildren else 0))
+  annual + pos c.interest * 10 / 100 + pos c.dividends * (if (c.bool? "dividendsListed").getD false then 10 else 20) / 100
+#guard otherTax { id := "m", year := 2025, rentalIncome := 4374000 } = 764436
+#guard otherTax { id := "m", year := 2026, rentalIncome := 437400 } = 30180
+
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let es := if w5 then sumInts (c.adults.map fun a => inssWorker a.wages) else 0
   let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
     let d : Nat := if i = 0 then c.nChildren else 0
     12 * monthly (divR .down a.wages 12) d
-  let it := sumInts rows
+  let it := sumInts rows + otherTax c
   Out.make c "MZ" "MZN" it (employeeSocial := es)
     (detail := [Out.d "taxBeforeCredits" it, Out.dStr "note" "CIRPS art. 65-A n.º 6 and annex (Lei 19/2017 republication), final withholding on regular wages, 12 equal months"])
-    (unsupported := (if c.interest ≠ 0 ∨ c.dividends ≠ 0 ∨ c.rentalIncome ≠ 0 ∨ c.capitalGains ≠ 0 then ["capital and property income (art. 57 liberatory rates and the art. 54 annual tariff) not modelled"] else []) ++
-      (if (c.adults.any fun a => a.selfEmployment ≠ 0 ∨ a.pension ≠ 0) then ["self-employment and pensions: the art. 54 annual tariff of the CIRPS (Lei 33/2007) was not reached"] else []) ++
+    (unsupported := (if c.interest ≠ 0 ∨ c.dividends ≠ 0 ∨ c.rentalIncome ≠ 0 then ["capital and property income: interest taken as term-deposit interest 10 % (art. 57 n.º 3 a)), dividends 20 % (art. 57 n.º 2 a); 10 % with dividendsListed, n.º 3 b)), rent on the art. 54 scale after art. 48, the 225 000 MT minimum (art. 56) and the 1 800 MT credit (art. 60)"] else []) ++
+      (if c.capitalGains ≠ 0 then ["capital gains (mais-valias): not modelled"] else []) ++
+      (if (c.adults.any fun a => a.selfEmployment ≠ 0) then ["self-employment: taken as the net second-category profit of organised accounts, art. 54 scale after the art. 56 minimum and the art. 60 credit, separately from the final wage withholding; ISPC and the simplified regime not read"] else []) ++
+      (if (c.adults.any fun a => a.pension ≠ 0) then ["pensions: not modelled"] else []) ++
       ["CIRPS art. 65-A n.º 5: separate withholding on holiday and similar allowances and 13th/14th-month pay not modelled", if w5 then "INSS worker 3 % from the INSS page (official secondary; the joint ministerial diploma fixing it not reached), reported, not deducted (AT FAQ q. 25)" else "INSS employee contributions not reached"])
 
 def country : Country := { code := "MZ", name := "Mozambique (IRPS on wages, 2025)", currency := "MZN", year := "2025", compute := out }
