@@ -59,6 +59,37 @@ def predialBands : List Band := [{ lower := 12, quota := 22231, factor := 2002 }
     { lower := 543040019, quota := 865103, factor := 25343 },
     { lower := 1629119875, quota := 3617556, factor := 25158 },
     { lower := 3428864606, quota := 8145355, factor := 29746 }]
+/-- 2026: Código Fiscal de la Ciudad de México, texto vigente of the Consejería Jurídica (última reforma G.O. CDMX
+8.10.2026), art. 113 and art. 130 fracción I «Cuotas reformadas G.O. CDMX 19/12/25» (the decree's artículo primero
+transitorio: in force 1 January 2026). Same band limits as 2025 for art. 113; quotas and factors as printed. Art. 131
+(8 % in January, 5 % in February) and art. 130 III unchanged. -/
+def isaiBands26 : List Band := [{ lower := 12, quota := 32729, factor := 1446 },
+    { lower := 12398882, quota := 212018, factor := 3083 },
+    { lower := 19838204, quota := 441373, factor := 4028 },
+    { lower := 29757277, quota := 840914, factor := 4699 },
+    { lower := 59514568, quota := 2239210, factor := 5219 },
+    { lower := 148786416, quota := 6898309, factor := 5702 },
+    { lower := 297572835, quota := 15382112, factor := 6185 },
+    { lower := 573247612, quota := 32432598, factor := 6425 },
+    { lower := 1492832393, quota := 91515921, factor := 6495 },
+    { lower := 2752993864, quota := 173363409, factor := 6546 },
+    { lower := 5505987722, quota := 353574388, factor := 9018 }]
+def predialBands26 : List Band := [{ lower := 12, quota := 23100, factor := 2080 },
+    { lower := 23509503, quota := 27991, factor := 3889 },
+    { lower := 47018937, quota := 37135, factor := 12149 },
+    { lower := 94038048, quota := 94260, factor := 14625 },
+    { lower := 141056981, quota := 163026, factor := 14723 },
+    { lower := 188076096, quota := 232253, factor := 16801 },
+    { lower := 235095028, quota := 311251, factor := 17052 },
+    { lower := 282113961, quota := 391429, factor := 18305 },
+    { lower := 329133077, quota := 477498, factor := 18814 },
+    { lower := 376152010, quota := 565960, factor := 19034 },
+    { lower := 423171126, quota := 655457, factor := 19292 },
+    { lower := 470190057, quota := 746167, factor := 19490 },
+    { lower := 517208991, quota := 837808, factor := 20261 },
+    { lower := 564272884, quota := 933165, factor := 26334 },
+    { lower := 1692818462, quota := 3905078, factor := 26142 },
+    { lower := 3562933212, quota := 8793933, factor := 30909 }]
 def numer (rows : List Band) (denom value : Int) (small : Bool := false) : Int :=
   let cents := pos value * 100
   let first := rows.headD {}
@@ -66,11 +97,11 @@ def numer (rows : List Band) (denom value : Int) (small : Bool := false) : Int :
   let quota := if small && cents < first.quota then 0 else band.quota
   quota * denom + pos (cents-band.lower) * band.factor
 def predialEnabled (g : CanonGlobal) : Bool :=
-  g.year == 2025 && g.entity == .household && g.assets.length == 1 &&
+  (g.year == 2025 || g.year == 2026) && g.entity == .household && g.assets.length == 1 &&
     g.purchases.isEmpty && g.transfers.isEmpty &&
     g.assets.all (fun a => a.region == "CDMX" && a.kind.isRealEstate && 0 <= a.assessed) &&
     boolField g.raw "mxCdmxPredialCompleteFacts" &&
-    boolField g.raw "mxCdmxPredialConstantAssessment2025" &&
+    boolField g.raw (if g.year == 2026 then "mxCdmxPredialConstantAssessment2026" else "mxCdmxPredialConstantAssessment2025") &&
     boolField g.raw "mxCdmxPredialNoOtherBenefits" &&
     boolField g.raw "mxCdmxPredialNoDisqualifyingAdvertising" &&
     (["bimonthly","january","february"].contains (strField g.raw "mxCdmxPredialPaymentMode")) &&
@@ -78,9 +109,9 @@ def predialEnabled (g : CanonGlobal) : Bool :=
      red == "standard" ||
        (["conservation","limited_use","restoration"].contains red &&
          boolField g.raw "mxCdmxPredialReductionQualified"))
-def predialAmount (raw : Json) (value : Int) : Int :=
+def predialAmount (bands : List Band) (raw : Json) (value : Int) : Int :=
   if boolField raw "mxCdmxPredialExemption133Confirmed" then 0 else
-  let n := numer predialBands 10000000 value true
+  let n := numer bands 10000000 value true
   let red := match strField raw "mxCdmxPredialReduction" with
     | "conservation" => 80 | "limited_use" => 30 | "restoration" => 100 | _ => 0
   let mode := strField raw "mxCdmxPredialPaymentMode"
@@ -90,11 +121,12 @@ def predialFamily : Family :=
   { name := "4100 Mexico City stated cadastral property", covers := [.propertyRecurrent],
     run := fun _ g _ => if predialEnabled g then
       g.assets.map (fun a => charge .propertyRecurrent "Predial (Mexico City)" a.assessed id
-        (predialAmount g.raw) (level := .local)
-        (statute := "Codigo Fiscal38/126/127/130I/III/131/133; statedsix2025periods; exactcentbounds/paymentrounding"))
+        (predialAmount (if g.year == 2026 then predialBands26 else predialBands) g.raw) (level := .local)
+        (statute := if g.year == 2026 then "Código Fiscal de la Ciudad de México arts. 38, 126, 127, 130 I (cuotas G.O. 19.12.2025), 130 III, 131, 133; six stated 2026 periods"
+          else "Codigo Fiscal38/126/127/130I/III/131/133; statedsix2025periods; exactcentbounds/paymentrounding"))
       else [] }
 def isaiEnabled (g : CanonGlobal) : Bool :=
-  g.year == 2025 && g.entity == .household && g.purchases.length == 1 &&
+  (g.year == 2025 || g.year == 2026) && g.entity == .household && g.purchases.length == 1 &&
     g.assets.isEmpty && g.transfers.isEmpty &&
     g.purchases.all (fun p => p.region == "CDMX" && p.kind.isRealEstate && 0 < p.price) &&
     boolField g.raw "mxCdmxIsaiCompleteFacts" && boolField g.raw "mxCdmxIsaiFullInterest" &&
@@ -107,7 +139,7 @@ def isaiFamily : Family :=
         charge .transactions "ISAI (Mexico City)" value id
           (fun b => if boolField g.raw "mxCdmxIsaiExemption114Confirmed" ||
             boolField g.raw "mxCdmxIsaiSuccession115Confirmed" then 0
-            else divR .halfUp (numer isaiBands 100000 b) 10000000)
+            else divR .halfUp (numer (if g.year == 2026 then isaiBands26 else isaiBands) 100000 b) 10000000)
           (event := "purchase 1") (level := .local)
           (statute := "Codigo Fiscal38/112/113/114/115I/116/117; fullinterest; suppliedexemptionconfirmation"))
       else [] }
@@ -120,6 +152,11 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
       let h := { g with year := 2025 }
       if predialEnabled h then { dm with base := dm.base.withFamily predialFamily }
       else if isaiEnabled h then { dm with base := dm.base.withFamily isaiFamily }
+      else dm
+    else if w.year == 2026 && w.eventYear == 2026 then
+      let h := { g with year := 2026 }
+      if predialEnabled h then { dm with years := dm.years.map (fun m => m.withFamily predialFamily) }
+      else if isaiEnabled h then { dm with years := dm.years.map (fun m => m.withFamily isaiFamily) }
       else dm
     else dm
 end MxGlobal.Cdmx

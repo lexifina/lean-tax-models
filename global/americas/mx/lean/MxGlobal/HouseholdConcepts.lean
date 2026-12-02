@@ -333,7 +333,7 @@ def giftChargesFor (recipients : List α) (general : α → Bool) (assess : α �
     (gifts : List (Nat × Int)) (exempt : Int) : List Charge :=
   recipients.zipIdx.filterMap fun (recipient, idx) =>
     let gross := isum ((gifts.filter (·.1 == idx)).map (·.2))
-    -- Corrected 2 Dec 2026 (X-cc681d06): LISR art. 130 fr. I ("Se consideran ingresos por adquisición de bienes:
+    -- 2 Dec 2026: LISR art. 130 fr. I ("Se consideran ingresos por adquisición de bienes:
     -- I. La donación.") is Título IV Cap. V income of every individual; the RESICO option of art. 113-E covers only
     -- business, professional and rental income, so the recipient's regime does not remove the charge.
     if gross == 0 || (general recipient && false) then none else

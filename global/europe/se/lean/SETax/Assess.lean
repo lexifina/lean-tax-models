@@ -119,7 +119,7 @@ def capitalSurplus (c : Canon) : Int :=
   let paid := pos ((c.int? "interestPaid").getD 0)
   -- IL 16 kap. 1 §: declared business interest already included in the net business profit is not a capital expense.
   let businessInterest := if business then min paid (pos ((c.int? "seRentalBusinessInterestInInterestPaid").getD 0)) else 0
-  -- Corrected 2 Dec 2026 (X-8b88157c): IL 48 kap. 20 a § "Till den del en kapitalförlust på marknadsnoterade
+  -- 2 Dec 2026: IL 48 kap. 20 a § "Till den del en kapitalförlust på marknadsnoterade
   -- delägarrätter inte kan dras av enligt 20 §, ska 70 procent dras av" (48 kap. 24 § for other assets): a net loss in
   -- the household's capitalGains is deducted at 70 %, so the 67 kap. 10 § reduction is 30 % of 70 % of it.
   c.interest + c.dividends + (if c.capitalGains < 0 then -((-c.capitalGains) * 70 / 100) else c.capitalGains) + rentNet - (paid - businessInterest)
