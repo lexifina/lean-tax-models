@@ -35,7 +35,9 @@ private def motherPayerBase (g : CanonGlobal) (i : Nat) (wages : Int) : Option I
       let a := xs.getD i Lean.Json.null
       let base := intField a "huMotherPayerBase" (-1)
       -- Tbj. § 4 points 11,17; Szocho tv. § 5 (1a): require asserted own-right pensioner status.
-      if boolField a "huPensioner" false && boolField a "huMother4" &&
+      -- Szocho tv. § 34 point 16: "anyák kedvezménye" is the Szja tv. 29/D. § allowance, the 2025. évi XV. törvény
+      -- allowance (mothers of three) and the 2025. évi XIV. törvény allowance (mothers of two; no input yet).
+      if boolField a "huPensioner" false && (boolField a "huMother4" || boolField a "huMother3") &&
          boolField a "huMotherAllowanceClaimed" && boolField a "huMotherPayerWithholds" &&
          boolField a "huMotherNoConnectedPayer" &&
          boolField a "huMotherPayerOnlyWages" && 0 ≤ base && base ≤ wages then
