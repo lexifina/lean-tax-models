@@ -24,7 +24,26 @@ def tariff26 : TariffRule :=
       | none => l,
     statute := "customs tariff of Sri Lanka as notified to the WTO IDB for 2026 (rates differ from 2025 on 2710.12.90, 2710.19.30, 2710.19.90, 3004.90.15/19 and 8703.23; gazette and effective date not read: B)" }
 
-def customs26 : Family := customsFamily [tariff26] "5123 customs import duty (WTO IDB 2025)"
+/-- Corrected 2 Dec 2026 (X-6ba172d1): Revenue Protection Order 01/2026 (Gazette Extraordinary 2478/03, customs.gov.lk
+gz08.pdf), Annexure II items 21 and 22, from 1 April 2026: no customs import duty on "personal items (including gifts)
+worth not more than Rs. 20,000 subject to approval of the Director General of Customs" and on "samples in relations to
+business worth not more than Rs. 60,000" under his terms. The basket line states the approval in `customsRelief`
+(`personalGiftApproved` | `businessSampleApproved`); the value is `customsValue` (else `amount`). -/
+def reliefOk (it : Lean.Json) : Bool :=
+  let r := (it.getObjValAs? String "customsRelief").toOption.getD ""
+  let v := match (it.getObjValAs? Int "customsValue").toOption with
+    | some x => x
+    | none => (it.getObjValAs? Int "amount").toOption.getD 0
+  let d := (it.getObjValAs? String "date").toOption.getD ""
+  (d == "" || !(d < "2026-04-01")) && ((r == "personalGiftApproved" && v ≤ 20000) || (r == "businessSampleApproved" && v ≤ 60000))
+
+def relieved (g : CanonGlobal) : CanonGlobal :=
+  match g.raw.getObjValAs? (Array Lean.Json) "consumption" with
+  | .ok arr => { g with raw := g.raw.setObjVal! "consumption" (Lean.Json.arr (arr.filter (fun it => !reliefOk it))) }
+  | .error _ => g
+
+def customs26base : Family := customsFamily [tariff26] "5123 customs import duty (WTO IDB 2025)"
+def customs26 : Family := { customs26base with run := fun a g p => customs26base.run a (relieved g) p }
 
 #guard (tariff26.lines.find? (·.hs == "27101290")).map (·.adValoremBp) == some 3000
 #guard (tariff.lines.find? (·.hs == "27101290")).map (·.adValoremBp) == some 2000
