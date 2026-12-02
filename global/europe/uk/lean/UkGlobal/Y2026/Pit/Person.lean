@@ -33,6 +33,10 @@ structure Person where
   age : Nat := 40
   /-- Not UK resident for the tax year (input `adults[].resident = false`; absent = resident). -/
   nonResident : Bool := false
+  /-- fable1, 2 Dec 2026 (LEAD-UK-874): income tax deducted at source from the person's interest: yearly interest paid
+  by a company bears a deduction "at the basic rate in force for the tax year" (ITA 2007 s. 874 (1) (a), (2)). It is
+  amount A of the non-resident's limit (s. 811 (4) (a)). In ticks, like every tax figure (a millionth of a penny). -/
+  interestDeducted : Int := 0
   /-- ITA 2007 s. 56(3) condition met (only (za) is read: a national of the United Kingdom or of an EEA state). -/
   s56Condition : Bool := false
   blind : Bool := false
@@ -364,13 +368,15 @@ def personCalc0 (p : Params) (r : Reading) (x : Person) (e : Elections) : Person
 /-- ITA 2007 s. 811 (text in force 2026-27): a non-UK resident's "liability to income tax for a tax year is limited
 to the sum of amounts A and B". B (s. 811(5)): the liability "if the following were left out of account": the
 disregarded income (s. 813(1)(a), s. 825: dividends from UK resident companies and interest) and the personal
-allowance obtained under s. 56(3). A (s. 811(4)): tax deducted from that income, nil here (UK dividends carry no
-deduction; interest from banks is paid gross). Capital gains tax and National Insurance are not touched. -/
+allowance obtained under s. 56(3). A (s. 811(4)): tax deducted from that income: nil for UK dividends and for interest
+from banks, paid gross (ss. 878-879); the basic-rate deduction of s. 874 where a company pays the interest
+(`interestDeducted`). Capital gains tax and National Insurance are not touched. -/
 def personCalc (p : Params) (r : Reading) (x : Person) (e : Elections) : PersonResult :=
   let r0 := personCalc0 p r x e
   if x.nonResident then
     let rB := personCalc0 p r { x with interest := 0, dividends := 0, s56Condition := false } {}
-    if rB.liability < r0.liability then { r0 with liability := rB.liability } else r0
+    let lim := rB.liability + pos x.interestDeducted
+    if lim < r0.liability then { r0 with liability := lim } else r0
   else r0
 
 end UkTax26

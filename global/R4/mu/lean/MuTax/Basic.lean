@@ -75,8 +75,15 @@ def fsc (net leviable : Int) : Int :=
 def out (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
+  /- ITA 1995 ss. 5 (1) (b), 5 (3) (a), 10 (1) (d): a resident's dividend from a company not resident in Mauritius is
+  income « derived ... when it is received in Mauritius by him or on his behalf », taxed at the First Schedule scale;
+  the exemption of the Second Schedule Part II Sub-Part B item 1 (a) is only for dividends « paid by a company resident
+  in Mauritius ». `muForeignDividends` is set by the route from `incomes[]` dividend records with `foreign` = true and
+  from `incomePayers.dividends.payerResident` = false (then the household `dividends` are all foreign). -/
+  let fdiv : Int := pos ((c.int? "muForeignDividends").getD 0)
+  let allForeign := (c.bool? "muDividendsAllForeign").getD false
   let nets := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
-    pos (a.wages + a.selfEmployment + a.pension + share c.rentalIncome i + share c.interest i - share c.pensionContributions i)
+    pos (a.wages + a.selfEmployment + a.pension + share c.rentalIncome i + share c.interest i + share fdiv i - share c.pensionContributions i)
   let net2 : Int := match nets with | [_, b] => b | _ => 0
   -- first adult: children, plus the spouse as a dependent when the spouse's net income is at most 110 000 (s. 27 (5) (a))
   -- ITA s.27(5)(a): spouse net plus exempt income must not exceed 110,000.
@@ -90,7 +97,7 @@ def out (c : Canon) : Out :=
   let deps (i : Nat) : Nat := if depClaimed && i == 0 then c.nChildren + spouseDep else 0
   let rows := (claimNets.zip (List.range claimNets.length)).map fun (net, i) =>
     let ti := pos (net - depDeduction (deps i))
-    let dv := share c.dividends i
+    let dv := if allForeign then 0 else share c.dividends i
     (net, ti, personTax ti, fsc (net + dv) (ti + dv))
   let it := sumInts (rows.map fun r => r.2.2.1)
   let f := sumInts (rows.map fun r => r.2.2.2)
@@ -100,7 +107,7 @@ def out (c : Canon) : Out :=
   Out.make c "MU" "MUR" it (surtaxes := [("FairShareContribution", f)]) (employeeSocial := csg + nsf)
     (detail := [Out.d "taxableIncome" (sumInts (rows.map fun r => r.2.1)), Out.d "taxBeforeCredits" it,
       Out.dStr "note" "ITA 1995 First Schedule Part I as replaced by FA 2025 (income year 2025-26); s. 16C FSC; Third Schedule dependents; SCSBA 2021 s. 4 CSG"])
-    (unsupported := (if c.capitalGains ≠ 0 then ["capital gains: not taxed as income except as the Act provides; not modelled"] else []) ++
+    (unsupported := (if fdiv > 0 then ["dividends of non-resident companies: taken as received in Mauritius (ITA s. 5 (3) (a)) and taxed at the scale; foreign tax credit not modelled"] else []) ++ (if c.capitalGains ≠ 0 then ["capital gains: not taxed as income except as the Act provides; not modelled"] else []) ++
       (if c.pensionContributions ≠ 0 then ["pension contributions deducted in full: the relief limits were not read"] else []) ++
       [if w5 then "National Savings Fund 1 % (NSF Act ss. 2, 5 (2), Second Schedule; MRA income-year monthly cap 28,570) on wages of employees aged18-64, not deducted; minimum base, part-month employment and special residency exemptions not inferred; 'basic wage' (allowances excluded) taken as the whole wage" else "National Savings Fund contribution not read", "dependent child additional deduction for tertiary studies (para 2) not modelled",
        "dependent children assumed to have no net or exempt income; their own income and advanced-study facts require separate inputs"])

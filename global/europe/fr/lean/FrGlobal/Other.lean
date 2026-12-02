@@ -194,6 +194,28 @@ def tsnF : Family :=
         [flatCharge .goodsOther "Taxe sur certains services numériques (TSN)" due (base := fr)
           (statute := "CIBS art. L. 453-45, L. 453-82 (notice 3517-S 2026, ligne 93): 3 % of the sums received for taxable digital services attributable to France, above 750 M€ worldwide and 25 M€ in France")] }
 
+/-- BL-FR-06 (CFE half): CGI art. 1447 I (france-law HEAD): "La cotisation foncière des entreprises est due chaque
+année par les personnes physiques ou morales ... qui exercent à titre habituel une activité professionnelle non
+salariée"; art. 1467: it "a pour base la valeur locative des biens passibles d'une taxe foncière situés en France ...
+dont le redevable a disposé pour les besoins de son activité professionnelle". The rate is voted by the commune or
+its grouping, so it is an input: `company.cfeRentalValue` (the base) and `company.cfeRateBp` (the local rate in basis
+points). The minimum contribution of art. 1647 D (a base the municipal council sets within a band) and the
+management fees are not applied; without both inputs nothing is charged. -/
+def cfeDue (base rateBp : Int) : Int := if base ≤ 0 || rateBp ≤ 0 then 0 else divR .halfUp (base * rateBp) 10000
+#guard cfeDue 200000 2600 = 52000 ∧ cfeDue 200000 0 = 0
+
+set_option linter.unusedVariables false in
+def cfeF : Family :=
+  { name := "4100 Cotisation foncière des entreprises (CFE)", covers := [.propertyRecurrent],
+    run := fun args g prev =>
+      if g.entity != .company || g.year < 2026 then [] else
+      let co := g.raw.getObjValD "company"
+      let base := intField co "cfeRentalValue"
+      let due := cfeDue base (intField co "cfeRateBp")
+      if due ≤ 0 then [] else
+        [flatCharge .propertyRecurrent "Cotisation foncière des entreprises (CFE)" due (base := base) (level := .local)
+          (statute := "CGI art. 1447, 1467: rental value of the premises at the rate voted locally (company.cfeRentalValue, company.cfeRateBp); art. 1647 D minimum not applied")] }
+
 def families : List Family :=
   [{ name := "5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) (10)", covers := [.useOfGoods],
      run := fun args g prev =>
@@ -201,7 +223,7 @@ def families : List Family :=
    { name := "5200 Taxe fixe sur les certificats d'immatriculation (10)", covers := [.useOfGoods],
      run := fun args g prev =>
        vehicleTaxCharges p10frFixe g (firstOnly := true) },
-   masseF, cvaeF, tsnF]
+   masseF, cvaeF, tsnF, cfeF]
 
 def absent : List Absent :=
   []

@@ -120,7 +120,22 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF0 (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.interest, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+/-- Dividends of non-resident companies (ITA ss. 5 (1) (b), 5 (3) (a), 10 (1) (d)): `incomes[]` dividend records with
+`foreign` = true, and the household `dividends` when `incomePayers.dividends.payerResident` is false. -/
+def foreignDividends (g : CanonGlobal) (c : Canon) : Canon :=
+  if g.entity == .company then c else
+  let recs := isum ((g.incomes.filter (fun r => r.kind == .dividend && r.foreign)).map (·.amount))
+  let payer := match g.raw.getObjVal? "incomePayers" with
+    | .ok p => (match p.getObjVal? "dividends" with | .ok d => d | _ => Json.null)
+    | _ => (match c.raw.getObjVal? "incomePayers" with
+            | .ok p => (match p.getObjVal? "dividends" with | .ok d => d | _ => Json.null)
+            | _ => Json.null)
+  let allF := (match payer.getObjVal? "payerResident" with | .ok (.bool false) => true | _ => false) && decide (c.dividends > 0)
+  let fd := recs + (if allF then c.dividends else 0)
+  if fd ≤ 0 then c else
+  { c with raw := (c.raw.setObjVal! "muForeignDividends" (toJson fd)).setObjVal! "muDividendsAllForeign" (Json.bool allF) }
+
+def withMF0 (m : GlobalModel) : GlobalModel := { m with route := fun g => foreignDividends g (foldRecords [.interest, .rent] g (m.route g)), families := m.families.map (wrapCit m) ++ [family m] }
 
 /-- The self-employed social contribution (SCSBA 2021 s. 4 (1) (d)-(f), in force since 2021) on the 2025 key as well:
 the 2026 key carries it as its own family. -/

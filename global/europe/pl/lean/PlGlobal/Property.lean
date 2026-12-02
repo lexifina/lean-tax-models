@@ -39,7 +39,13 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4400 transfer duties", covers := [.transactions],
      run := fun args g prev =>
-       d0.charges g.purchases "ustawa o PCC art. 7 ust. 1 pkt 1 lit. a (2 %)" },
+       d0.charges g.purchases "ustawa o PCC art. 7 ust. 1 pkt 1 lit. a (2 %)" ++
+       -- Corrected 2 Dec 2026 (X-88367c05): ustawa o podatku od czynności cywilnoprawnych art. 7 ust. 1 pkt 1 lit. b:
+       -- sale of "innych praw majątkowych – 1%", owed by the buyer (art. 4 pkt 1): shares in a company bought outside
+       -- an investment firm (`unlistedShares`; listed shares bought through a broker are exempt, art. 9 pkt 9).
+       ({ name := "Podatek od czynności cywilnoprawnych (sprzedaż udziałów i innych praw majątkowych)",
+          sched := Schedule.flat 100, kinds := [.unlistedShares] } : TransferDuty).charges g.purchases
+         "ustawa o PCC art. 7 ust. 1 pkt 1 lit. b (1 %)" },
    { name := "4100 Podatek od nieruchomości (local rate input, framework pass)", covers := [.propertyRecurrent],
      run := fun args g prev =>
        lfw4100P0.charges g

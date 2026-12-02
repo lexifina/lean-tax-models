@@ -160,9 +160,10 @@ def shareGainEarly (g : CanonGlobal) : Bool :=
 def shareGainEligible (g : CanonGlobal) : Bool :=
   let rawDisposal := (rawDisposals g).headD Lean.Json.null
   let basisSupplied := match rawDisposal.getObjVal? "indexBp" with | .ok _ => true | _ => false
+  -- fixer 3, 2 Dec: on the 2026 key (EFY 2019, from 8 July 2026) every disposal is after 7 August 2025, dated or not
   let afterChange := match R4.recordDayOr g rawDisposal with
     | some d => R4.inWin "2025-08-07" "" d
-    | none => false
+    | none => decide (g.year ≥ 2026)
   match allDisposals g with
   | [d] =>
     let early := shareGainEarly g
