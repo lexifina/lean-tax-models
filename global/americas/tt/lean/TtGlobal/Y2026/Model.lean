@@ -81,7 +81,7 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
 
 def homeFamilies : List String := ["4100 Property tax (residential) (F2)"]
 
-def model : GlobalModel :=
+def modelBase26 : GlobalModel :=
   { modelPreHome with
     families := modelPreHome.families.map fun f =>
       if homeFamilies.contains f.name then
@@ -96,6 +96,47 @@ def model : GlobalModel :=
       match homeLines g with
       | none => modelPreHome.unsupported args g
       | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
+
+/-- Stamp duty on the conveyance of a dwelling (2 Dec 2026). Stamp Duty Act, Chap. 76:01, First Schedule,
+«Conveyance or transfer on sale of any property» (Laws of Trinidad and Tobago, legalaffairs.gov.tt, updated to
+31 December 2016, read 2 Dec 2026), item (2): «Where the property is, or includes, a dwelling-house and the
+property is for use wholly or mainly for residential purposes, if application has been made to the Board ...
+the duty is as follows: ... for every dollar of the first four hundred thousand dollars in excess of eight
+hundred and fifty thousand dollars 3%; for every dollar of the next five hundred thousand dollars 5%; for every
+dollar thereafter 7 1/2%». Item (1A), inserted by the Finance Act, 2018 (No. 19 of 2018) for «a first-time
+home-owner» and amended by the Finance Act, 2020 (No. 30 of 2020, both read in the Gazette copies): 5 % «for every
+dollar of the first two hundred and fifty thousand dollars in excess of two million dollars», 7 1/2 % thereafter.
+The Finance Acts of 2022 and 2025 held do not touch these items. The duty is booked on the purchaser (s. 47B (2)
+speaks of the purchaser; the Schedule names no payer). The application to the Board is taken as made. A first-time
+home-owner is the purchase's `firstHome`. A purchase of land without a dwelling (item (3)) or of other property
+(item (1)) is not computed and is listed. -/
+def ttStampDwelling (v : Int) (first : Bool) : Int :=
+  let sl (lo hi : Int) : Int := max 0 (min v hi - lo)
+  if first then divR .down (50 * sl 2000000 2250000 + 75 * max 0 (v - 2250000)) 1000
+  else divR .down (30 * sl 850000 1250000 + 50 * sl 1250000 1750000 + 75 * max 0 (v - 1750000)) 1000
+
+def stampConveyance26 : Family :=
+  { name := "4400 Stamp duty on the conveyance of a dwelling", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if p.kind != .home then none else
+        let due := ttStampDwelling p.price p.firstHome
+        if due ≤ 0 then none else
+        some (flatCharge .transactions "Stamp duty, conveyance of a dwelling" due (event := s!"purchase {i + 1}") (base := p.price)
+          (statute := "Stamp Duty Act Chap. 76:01 First Schedule, Conveyance on sale items (1A) and (2) (Finance Acts 2018 and 2020): nil to $850,000 (first-time home-owner $2,000,000), then 3 % / 5 % / 7.5 % by slice")) }
+
+def stampConveyanceNotes26 (g : CanonGlobal) : List String :=
+  if g.purchases.any (fun p => p.kind.isRealEstate && p.kind != .home) then
+    ["4400 Stamp duty on a conveyance: a purchase of land or of property other than a dwelling (First Schedule items (1) and (3)) is not computed"] else []
+
+#guard ttStampDwelling 1500000 false == 24500
+#guard ttStampDwelling 2500000 true == 31250
+#guard ttStampDwelling 2000000 true == 0
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [stampConveyance26],
+    unsupported := fun args g => modelBase26.unsupported args g ++ stampConveyanceNotes26 g }
 
 #guard (TtGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
