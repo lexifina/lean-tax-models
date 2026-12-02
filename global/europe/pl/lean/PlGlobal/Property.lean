@@ -39,8 +39,11 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4400 transfer duties", covers := [.transactions],
      run := fun args g prev =>
-       d0.charges g.purchases "ustawa o PCC art. 7 ust. 1 pkt 1 lit. a (2 %)" ++
-       -- Corrected 2 Dec 2026 (X-88367c05): ustawa o podatku od czynności cywilnoprawnych art. 7 ust. 1 pkt 1 lit. b:
+       -- 2 Dec 2026: ustawa o PCC art. 9 pkt 17 (Dz.U. 2024 poz. 295, in force from 31 August 2023): the sale of a dwelling
+       -- is exempt where the buyer is a natural person to whom on the day of the sale and before it «nie przysługiwało
+       -- żadne z tych praw ani udział w tych prawach»; the purchase states it with `firstHome`.
+       d0.charges (g.purchases.filter fun p => !(p.firstHome && p.kind == .home && g.entity != .company)) "ustawa o PCC art. 7 ust. 1 pkt 1 lit. a (2 %)" ++
+       -- 2 Dec 2026: ustawa o podatku od czynności cywilnoprawnych art. 7 ust. 1 pkt 1 lit. b:
        -- sale of "innych praw majątkowych – 1%", owed by the buyer (art. 4 pkt 1): shares in a company bought outside
        -- an investment firm (`unlistedShares`; listed shares bought through a broker are exempt, art. 9 pkt 9).
        ({ name := "Podatek od czynności cywilnoprawnych (sprzedaż udziałów i innych praw majątkowych)",
