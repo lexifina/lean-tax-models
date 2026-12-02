@@ -121,9 +121,11 @@ def out26 (c : Canon) : Out :=
     let exd := pos (dv - band25From26)
     -- Corrected 2 Dec 2026: art. 209 п. 2 with art. 199 п. 4: the child deductions of п. 1.2 (2026 amounts: 63, 120 for
     -- two or more children or a single parent) against the entrepreneurial income of a person with no main place of
-    -- work; the 2026 quarterly income limit for the п. 1.1 deduction of an entrepreneur was not read: not applied.
+    -- work; п. 1.1 (216 a month) while the income net of art. 205 expenses is at most 3 930 a calendar quarter (п. 2 last
+    -- sentence, pravo.by text as amended by Law 127-З, read 2 Dec 2026), read as 15 720 a year.
     let ipDed := if w > 0 || a.selfEmployment ≤ 0 then 0 else
-      12 * ((if kids ≥ 2 || (!c.married && n = 1) then childMonth2b26 else childMonth26) * kids)
+      12 * ((if a.selfEmployment ≤ 4 * 3930 then stdMonth26 else 0) +
+        (if kids ≥ 2 || (!c.married && n = 1) then childMonth2b26 else childMonth26) * kids)
     let tax := pct rate (pos (w + dv - ex25 - ex30 - exd - ded)) + pct highRate (ex25 + exd) + pct rate30 ex30 + pct ipRate (pos (pos a.selfEmployment - ipDed))
     (tax, ded)
   let earnTax := sumInts (rows.map (·.1))

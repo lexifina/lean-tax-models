@@ -98,7 +98,19 @@ def out (c : Canon) : Out :=
   -- O.-L. 69/009 (Code des impôts, DGI edition) art. 83: « Le taux de l'impôt professionnel est fixé à 30% sur les
   -- bénéfices et profits des personnes morales et physiques soumises au régime de droit commun » (each adult's net
   -- `selfEmployment`; the small-enterprise regimes are not read)
-  let bic := sumInts (c.adults.map fun a => pos a.selfEmployment * 30 / 100)
+  /- O.-L. 13/006 du 23 février 2013 arts. 2, 5, 6 (Code des impôts, DGI edition 2023): a Petite Entreprise (turnover
+  above 10.000.000 and below 80.000.000 de Francs congolais) is taxed on its turnover, « 1% pour les activités de
+  vente ; 2% pour les activités de prestation de services »; art. 9: option for the droit commun. Keys on the adult:
+  `businessRevenue`, `businessKind` ("services" or "sales"), `businessRegime` = "real"; without `businessKind` the old
+  result stands. Micro-enterprises (up to 10 000 000): forfait not read. -/
+  let rawsB := (arrField c.raw "adults").toList
+  let bic := sumInts (c.adults.zipIdx.map fun (a, i) =>
+    let j := rawsB.getD i Lean.Json.null
+    let r := pos (intField j "businessRevenue")
+    let k := (match j.getObjVal? "businessKind" with | .ok (.str s) => s | _ => "")
+    let bp : Int := if (match j.getObjVal? "businessRegime" with | .ok (.str s) => s | _ => "") == "real" || r ≤ 10000000 || r ≥ 80000000 then 0
+      else if k == "services" then 200 else if k == "sales" || k == "goods" then 100 else 0
+    if bp > 0 then r * bp / 10000 else pos a.selfEmployment * 30 / 100)
   -- O.-L. 69/009 titre II art. 11 (D.-L. 109/2000): « Le taux de l'impôt sur le revenu de la location des bâtiments et
   -- terrains et les profits des sous-locations est fixé à 22% » (on the gross rent)
   let irl := pos c.rentalIncome * 22 / 100
