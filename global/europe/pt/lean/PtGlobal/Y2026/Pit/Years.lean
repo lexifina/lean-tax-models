@@ -72,7 +72,10 @@ def y2025 : YP :=
   { year := 2025, rows := art68Rows, firstRate := art68FirstRate, lim1 := lim1, bands := art68Bands, ias := ias,
     dedEsp := dedEspecifica, meNew := true, meRef := meRef, meBnum := 260, meLdiv := 360, meCnum := 135,
     famEx34 := 0, famEx5 := 0, depSecUnder3 := dedSecondUnder6, depSec4to6 := dedSecondUnder6, abono := true,
-    jovem := true }
+    jovem := true,
+    -- DL 176/2003 art. 14: the 2025 classes are set on the 2024 reference income against the 2024 IAS, 509,26
+    -- (Portaria n.º 421/2023 art. 2.º), not the 2025 IAS of 522,50
+    abonoIncomeIas := 50926 }
 
 def y2024 : YP :=
   { year := 2024,

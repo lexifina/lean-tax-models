@@ -128,6 +128,16 @@ def premiums (a : Adult) (deps : Nat) : Int × Int :=
   let li := if 15 ≤ a.age ∧ a.age ≤ 65 then 12 * liEiMonthly (gradeOf liGrades m) else 0
   (li, 12 * nhiMonthly (gradeOf nhiGrades m) * (1 + (min deps 3 : Nat)))
 
+/-- 全民健康保險法 art. 10 (1) 6 (2) (category 6: "Representatives or heads of household other than the insured or
+his/her dependents prescribed in Subparagraphs 1 to 5"), art. 23 (categories 4 to 6 pay the averaged premium; the
+dependants' premiums are paid by the insured, at most three counted) and art. 27 (7) (the insured and dependants of
+category 6 (2) "shall pay 60 percent of the insurance premium, and the central government shall subsidize 40
+percent"). 全民健康保險保險費負擔金額表(七), 地區人口, in force from 110年1月1日 (nhi.gov.tw): 平均保險費 1,377;
+本人 826, 本人+1眷口 1,652, +2 2,478, +3 3,304 a month. Annual amount for an insured without occupation and `deps`
+dependants. -/
+def cat6Annual (deps : Nat) : Int := 12 * 826 * (1 + (min deps 3 : Nat))
+#guard cat6Annual 0 = 9912 ∧ cat6Annual 1 = 19824 ∧ cat6Annual 5 = 39648
+
 #guard gradeOf liGrades 30000 = 30300 ∧ gradeOf liGrades 50000 = 45800 ∧ gradeOf liGrades 28000 = 28590
 #guard liEiMonthly 45800 = 1145 ∧ liEiMonthly 28590 = 715
 -- Y2026: printed BLI 30-day shares at the changed and adjacent grades.
@@ -248,6 +258,27 @@ def out (c : Canon) : Out :=
   let prem (i : Nat) : Int × Int := match adults[i]? with
     | some a => if w5 then premiums a (if i = holder then spouseDep + c.nChildren else 0) else (0, 0)
     | none => (0, 0)
+  -- Category 6 (art. 10 (1) 6 (2)): an adult without occupation who is nobody's dependant. With an earner in the
+  -- household: the other adult when the two are not married. Without an earner: the first adult without occupation
+  -- insures the spouse without occupation and the children; an unmarried second adult insures alone. An adult with
+  -- business income belongs to category 1 or 2 (not modelled) and is left out with that adult's dependants.
+  let noOcc (a : Adult) : Bool := decide (a.wages ≤ 0) && decide (a.selfEmployment ≤ 0)
+  let anyWages : Bool := adults.any fun a => decide (a.wages > 0)
+  let cat6 (i : Nat) : Int := match adults[i]? with
+    | none => 0
+    | some a =>
+      if !w5 || !noOcc a then 0
+      else if anyWages then (if decide couple || i == holder then 0 else cat6Annual 0)
+      else if decide couple then
+        (if i == 0 then (match adults[1]? with
+            | some b => if noOcc b then cat6Annual (1 + c.nChildren) else 0
+            | none => cat6Annual c.nChildren)
+         else 0)
+      else if i == 0 then cat6Annual c.nChildren
+      else (match adults[0]? with
+            | some b => if noOcc b then cat6Annual 0 else 0
+            | none => 0)
+  let prem (i : Nat) : Int × Int := ((prem i).1, (prem i).2 + cat6 i)
   let liTot := (prem 0).1 + (prem 1).1
   let nhiTot := (prem 0).2 + (prem 1).2
   let dedOf (i : Nat) : Int := -- 所得稅法施行細則第25條：未列舉扣除額，亦未填明適用標準扣除額者，視為已選定適用標準扣除額。
