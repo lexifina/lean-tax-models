@@ -83,9 +83,40 @@ def impotFoncier26 : Family :=
 
 #guard ((impotFoncier26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 30000000 }] } []).map (·.due)) == [5000]
 
+/-- Droits d'enregistrement on a purchase of an immovable (3 Dec 2026). Code général des impôts, tome 2, livre 1
+(finances.gouv.cg), art. 263 as rewritten by the loi n° 1-2018 du 29 janvier 2018 portant loi de finances (Journal
+officiel, édition spéciale n° 2-2018, sgg.cg, read 3 Dec 2026): «Les adjudications, ventes, reventes, cessions,
+rétrocessions ... et tous autres actes civils et judiciaires translatifs de propriété ou d'usufruit de biens
+immeubles à titre onéreux, sont assujettis à un droit de 8%»; loi n° 42-2025 (loi de finances 2026): «Article 263,
+Alinéa 1 : Sans changement». Art. 4: «Les droits sont assis sur les sommes et valeurs arrondies au millier de francs
+inférieur»; art. 32: the base is the stated price with the charges in capital; art. 94 (livre 1): the duties are
+borne by «les débiteurs et nouveaux possesseurs» unless the deed says otherwise: the purchaser. The finance laws of
+2020 to 2022 are scanned images and were not read for a change of art. 263.
+Taxes de publicité foncière (tome 2, titre V, loi n° 17-2000) arts. 93-95: «transcription : 5‰», «frais de
+conservation : 2‰», each with «un minimum de perception de 20 000 francs», paid by the applicant: booked with the
+purchase. Not booked: the fixed filing and publication fees (20 000 francs each) and the 1 % land-sale tax of the
+loi de finances 2026 point 27, whose bearer is not named. -/
+def cgEnregistrement (price : Int) : Int := divR .down (8 * (divR .down price 1000 * 1000)) 100
+
+def cgPubliciteFonciere (price : Int) : Int :=
+  if price ≤ 0 then 0 else max 20000 (divR .down (5 * price) 1000) + max 20000 (divR .down (2 * price) 1000)
+
+def droitsEnregistrement26 : Family :=
+  { name := "4400 Droits d'enregistrement et taxes de publicité foncière (vente d'immeuble)", covers := [.transactions],
+    run := fun _ g _ =>
+      (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && p.price > 0).flatMap fun (p, i) =>
+        [flatCharge .transactions "Droits d'enregistrement, vente d'immeuble (8 %)" (cgEnregistrement p.price) (event := s!"purchase {i + 1}") (base := p.price)
+          (statute := "CGI tome 2 art. 263 (loi n° 1-2018; unchanged by loi n° 42-2025): 8 % of the price rounded down to the thousand; art. 94: borne by the new owner"),
+         flatCharge .transactions "Taxes de publicité foncière (transcription 5 ‰, conservation 2 ‰)" (cgPubliciteFonciere p.price) (event := s!"purchase {i + 1}") (base := p.price)
+          (statute := "CGI tome 2 titre V arts. 93-95: transcription 5 ‰ and conservation 2 ‰, at least 20 000 francs each")] }
+
+#guard cgEnregistrement 30000500 == 2400000
+#guard cgPubliciteFonciere 30000000 == 210000
+#guard cgPubliciteFonciere 1000000 == 40000
+
 def model : GlobalModel :=
   { CgGlobal.model.forYear plan with
-    families := (CgGlobal.model.forYear plan).families ++ [impotFoncier26] }
+    families := (CgGlobal.model.forYear plan).families ++ [impotFoncier26, droitsEnregistrement26] }
 
 #guard (CgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

@@ -318,7 +318,7 @@
 "currency": "XAF",
 "exe": "global/R4/cg/lean/.lake/build/bin/cgglobal",
 "fx": 580.0,
-"mtime": 1796248452,
+"mtime": 1796255655,
 "years": [
 2025,
 2026
@@ -521,7 +521,7 @@
 "currency": "USD",
 "exe": "global/americas/ec/lean/.lake/build/bin/ecglobal",
 "fx": 1.0,
-"mtime": 1796251211,
+"mtime": 1796255601,
 "years": [
 2025,
 2026
@@ -594,7 +594,7 @@
 "currency": "FJD",
 "exe": "global/asiapac/fj/lean/.lake/build/bin/fjglobal",
 "fx": 2.27,
-"mtime": 1796254185,
+"mtime": 1796255809,
 "years": [
 2025,
 2026
