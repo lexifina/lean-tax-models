@@ -23,8 +23,25 @@ def citStatute : String := "Ley 174 (2025) art. 69; Ley 113 art. 97"
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 400, toCompany := some true, statute := "Ley 113/2012 arts. 73 párr. 2, 98, 99: personas jurídicas extranjeras sin establecimiento permanente 4 % of gross income, retenido por el pagador" }, { kind := .interest, rateBp := 400, toCompany := some true, statute := "Ley 113/2012 arts. 73 párr. 2, 98, 99: personas jurídicas extranjeras sin establecimiento permanente 4 % of gross income, retenido por el pagador" }, { kind := .royalty, rateBp := 400, toCompany := some true, statute := "Ley 113/2012 arts. 73 párr. 2, 98, 99: personas jurídicas extranjeras sin establecimiento permanente 4 % of gross income, retenido por el pagador" }, { kind := .services, rateBp := 400, toCompany := some true, statute := "Ley 113/2012 arts. 73 párr. 2, 98, 99: personas jurídicas extranjeras sin establecimiento permanente 4 % of gross income, retenido por el pagador" }, { kind := .dividend, rateBp := 1500, toCompany := some false, statute := "Ley 113/2012 arts. 27, 33 párr. 2: personas naturales no residentes permanentes 15 % of the total income, retención definitiva" }, { kind := .interest, rateBp := 1500, toCompany := some false, statute := "Ley 113/2012 arts. 27, 33 párr. 2: personas naturales no residentes permanentes 15 % of the total income, retención definitiva" }, { kind := .royalty, rateBp := 1500, toCompany := some false, statute := "Ley 113/2012 arts. 27, 33 párr. 2: personas naturales no residentes permanentes 15 % of the total income, retención definitiva" }, { kind := .services, rateBp := 1500, toCompany := some false, statute := "Ley 113/2012 arts. 27, 33 párr. 2: personas naturales no residentes permanentes 15 % of the total income, retención definitiva" }] }
 
+/-- fable1, 2 Dec 2026 (key request CU company.relatedLoanInterest; X-2a344ff6). Ley 113 art. 88 d): «los intereses de
+préstamos o comisiones y cualquier otro gasto financiero, siempre que se encuentren dentro de la práctica comercial
+vigente» are deductible. Company keys `relatedLoanInterest` (interest of the year on the owner's loan, already taken
+off `profit`), `relatedLoanPrincipal` and `marketInterestRateBp` (the prevailing commercial rate, basis points): the
+interest above principal x market rate is not deductible and is added back. All three keys are needed; else no change. -/
+def interestAddBack (g : CanonGlobal) : Int :=
+  if g.entity != .company then 0 else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let has (k : String) : Bool := match co.getObjVal? k with | .ok _ => true | _ => false
+  if !(has "relatedLoanInterest" && has "relatedLoanPrincipal" && has "marketInterestRateBp") then 0 else
+  pos (intField co "relatedLoanInterest" - pos (intField co "relatedLoanPrincipal") * pos (intField co "marketInterestRateBp") / 10000)
+
 def citF : Family :=
-  let f := corpFamily "1200 Impuesto sobre Utilidades" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
+  let f0 := corpFamily "1200 Impuesto sobre Utilidades" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
+  let f : Family := { f0 with run := fun args g cs =>
+    let ab := interestAddBack g
+    if ab == 0 then f0.run args g cs else
+    (f0.run args { g with company := { g.company with profit := g.company.profit + ab } } cs).map fun ch =>
+      if ch.oecd == .cit && ch.statute == citStatute then { ch with tax := ch.tax ++ s!" (Ley 113 art. 88 d): interest above the prevailing commercial rate not deducted, {ab} added back)" } else ch }
   { f with run := fun args g cs => (f.run args g cs).map fun ch =>
       if g.year == 2026 && ch.statute == citStatute then
         { ch with statute := "Ley181 (2026) art53.1; Ley113 art97: general corporate rate, statutory exceptions apply" }
