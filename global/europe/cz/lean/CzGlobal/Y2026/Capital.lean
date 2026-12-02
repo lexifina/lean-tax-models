@@ -26,7 +26,8 @@ def evRe : String :=
 
 def sec26 : StackRule := { CzGlobal.Capital.p10czSec with statute := CzGlobal.Capital.p10czSec.statute ++ evSec }
 def re26 : StackRule := { CzGlobal.Capital.p10czRe with statute := CzGlobal.Capital.p10czRe.statute ++ evRe }
-def stack26 : List StackRule := [sec26, re26]
+def share26 : StackRule := CzGlobal.Capital.p10czShare
+def stack26 : List StackRule := [sec26, share26, re26]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
