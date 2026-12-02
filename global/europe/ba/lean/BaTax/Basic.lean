@@ -63,7 +63,14 @@ def out (c : Canon) : Out :=
   let options := [0].map fun s => (as.zipIdx).map fun (a, i) => person a.wages a.selfEmployment (dedFor s i)
   let ps := options.foldl (fun best o => if sumInts (o.map (·.tax)) < sumInts (best.map (·.tax)) then o else best)
     (options.headD [])
-  let rentT := divR .halfUp (pos c.rentalIncome * (BP - rentCostRate) * rate) (BP * BP)
+  -- član 32 (1): the monthly advance on rent is set without the personal deduction ("ne uzima se u obzir lični odbitak");
+  -- rent is not a final withholding (član 36 (5) lists none for it), so it is in the annual return, where član 24 (1)
+  -- takes the deduction off "ukupan iznos ostvarenog dohotka": the part of the first adult's deduction that pay and
+  -- business income leave unused is taken off the rent less the 30 % costs.
+  let unusedDed := match ps, c.adults with
+    | p :: _, a :: _ => pos (p.ded - pos (p.wage - p.contrib + a.selfEmployment))
+    | _, _ => 0
+  let rentT := divR .halfUp (pos (divR .halfUp (pos c.rentalIncome * (BP - rentCostRate)) BP - unusedDed) * rate) BP
   let empT := sumInts (ps.map (·.tax))
   let region := (c.str? "region").getD "federation"
   let unsup :=
