@@ -43,7 +43,33 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => UzGlobal.Y2026.unsupported26 g ++ UzGlobal.Y2026.Property.unsupported26 g ++ UzGlobal.Social.unsupported args g ++ UzGlobal.Y2026.VatAdjust.unsupported g }
 
-def model : GlobalModel := UzGlobal.model.forYear plan
+/-- State duty for the notarial certification of a contract transferring immovable property (2 Dec 2026). Law on
+State Duty (ЎРҚ-600 of 06.01.2020, lex.uz 4680944, text with amendments to 14.11.2026, read 2 Dec 2026), annex,
+item 4 (а): «кўчмас мол-мулкни бошқа шахсга ўтказиш билан боғлиқ шартномаларни тасдиқлаганлик учун: агар кўчмас
+мол-мулк Тошкент, Нукус шаҳарларида ва вилоят марказларида жойлашган бўлса — БҲМнинг 1 баравари; агар кўчмас мол-мулк
+бошқа аҳоли пунктларида жойлашган бўлса — БҲМнинг 50 фоизи». The base calculation amount is 412 000 soums from
+1 August 2025 and 440 000 from 1 September 2026 (UP-91, UP-115); the date of the purchase is not an input and the
+amount in force from January to August 2026 is used. A purchase is taken as one in Tashkent, Nukus or a regional
+centre unless the purchase record states `uzOutsideRegionalCentre` true (half). Not applied: the half rate for a
+transfer to a close relative (note to item 4 (а)), and item 4 (б) (new buildings in Tashkent city and region bought
+by foreign citizens holding a residence permit: 10 % of the contract). It is booked on the buyer. -/
+def uzPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "purchases").toList.getD i Lean.Json.null
+
+def notarialDuty26 : Family :=
+  { name := "4400 State duty on the notarised transfer of immovable property", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate || p.price ≤ 0 then none else
+        let half := boolField (uzPurchaseJson g i) "uzOutsideRegionalCentre"
+        some (flatCharge .transactions "State duty, notarised transfer of immovable property" (if half then 206000 else 412000)
+          (event := s!"purchase {i + 1}") (base := p.price)
+          (statute := "Law on State Duty ЎРҚ-600 of 06.01.2020, annex item 4 (а): one base calculation amount (412 000 soums) in Tashkent, Nukus and regional centres, half elsewhere")) }
+
+#guard ((notarialDuty26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 500000000 }] } []).map (·.due)) == [412000]
+
+def model : GlobalModel :=
+  { UzGlobal.model.forYear plan with
+    families := (UzGlobal.model.forYear plan).families ++ [notarialDuty26] }
 
 #guard UzGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"

@@ -999,7 +999,7 @@
 "currency": "KWD",
 "exe": "global/R5/kw/lean/.lake/build/bin/kwglobal",
 "fx": 0.307,
-"mtime": 1795819555,
+"mtime": 1796245359,
 "years": [
 2025,
 2026
@@ -1935,7 +1935,7 @@
 "currency": "UZS",
 "exe": "global/asiapac/uz/lean/.lake/build/bin/uzglobal",
 "fx": 12700.0,
-"mtime": 1796237214,
+"mtime": 1796245358,
 "years": [
 2025,
 2026
