@@ -43,11 +43,27 @@ def lfwG (s : String) : CanonGlobal :=
 def lfw4100P0 : LocalTax :=
   { key := "propertyTax",   name := "Porez na nekretnine",   base := .area [.realEstate],   unit := .perUnit,   minNum := 60,   minDen := 100,   maxNum := 800,   maxDen := 100,   statute := "Zakon o lokalnim porezima čl. 26 st. 1 (0,60-8,00 EUR/m² of useful area), čl. 27 st. 1 (permanent residence exempt)" }
 
+/-- fable1, 2 Dec 2026 (key request HR purchases[].realEstateCompanyShareDeal + propertyValue; X-52069c22). Opći porezni
+zakon (NN 115/16) čl. 12: «Ako se prividnim pravnim poslom prikriva neki drugi pravni posao, tada je osnova za
+utvrđivanje porezne obveze prikriveni pravni posao»; Zakon o porezu na promet nekretnina (NN 115/16) čl. 14 st. 3: «Ako
+tijekom poreznog nadzora Porezna uprava utvrdi prividnost pravnog posla po osnovi kojeg je stečena nekretnina ...
+utvrđuje se pripadajući porez na promet nekretnina». A purchase that is not real estate (shares of a company holding
+the property) with `realEstateCompanyShareDeal` true states that the tax audit found the share deal to hide the
+purchase of the property: the tax is charged on `propertyValue` (the market value of the real estate) at the rate of
+the act. Without the flag a share purchase bears no real estate transfer tax, as before. -/
+def shareDealCharges (g : CanonGlobal) : List Charge :=
+  (arrField g.raw "purchases").toList.zipIdx.flatMap fun (j, i) =>
+    let k := AssetKind.ofString (strField j "kind")
+    if k.isRealEstate || !boolField j "realEstateCompanyShareDeal" || intField j "propertyValue" ≤ 0 then [] else
+    [charge .transactions "Porez na promet nekretnina (prividni pravni posao: stjecanje udjela u društvu s nekretninom)"
+      (intField j "propertyValue") id (fun b => p6pn.sched.tax Rule.unitDown b) (event := s!"purchase {i + 1}")
+      (statute := "Opći porezni zakon čl. 12; Zakon o porezu na promet nekretnina čl. 14 st. 3 (3 % of the market value of the real estate)")]
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4400 Porez na promet nekretnina", covers := [.transactions],
      run := fun args g prev =>
-       p6pn.charges g.purchases "Zakon o porezu na promet nekretnina (3 %; not where VAT is charged)" },
+       p6pn.charges g.purchases "Zakon o porezu na promet nekretnina (3 %; not where VAT is charged)" ++ shareDealCharges g },
    { name := "4100 Porez na nekretnine (local rate input, framework pass)", covers := [.propertyRecurrent],
      run := fun args g prev =>
        lfw4100P0.charges g }]
