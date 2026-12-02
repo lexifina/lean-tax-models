@@ -98,10 +98,16 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let i := s .interest
   let d := s .dividend
   let r := s .rent
-  if i == 0 && d == 0 && r == 0 then c else
+  -- 2 Dec 2026: Income-tax Act 2023 ss. 57-58 and Seventh Schedule para 1: a gain on a capital asset disposed of within
+  -- five years «shall be included in the total income and tax on total income shall be at regular rate»: the net gain
+  -- of bond disposals held up to 60 months joins the household's capital gains (bonds held longer, 15 %, are not read).
+  let bg0 := isum ((g.disposals.filter fun x => x.kind == .bonds && x.heldMonths ≤ 60).map (·.gain))
+  let bg := if g.entity == .household && bg0 > 0 then bg0 else 0
+  if i == 0 && d == 0 && r == 0 && bg == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           capitalGains := c.capitalGains + bg,
+           raw := (((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
+             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r))).setObjVal! "capitalGains" (toJson (c.capitalGains + bg)) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with families := m.families ++ [family m], route := fun g => foldRecords [.interest, .dividend, .rent] g (m.route g) }
