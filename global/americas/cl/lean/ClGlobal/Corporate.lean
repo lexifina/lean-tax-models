@@ -18,7 +18,13 @@ import ClGlobal.Pit
 namespace ClGlobal.Corporate
 open TaxKernel TaxKernel.Global ClGlobal
 
-def isProPyme (co : Company) : Bool := decide (co.turnover > 0 && co.turnover ≤ ufToPesos 75000)
+/-- 2 Dec 2026: LIR art. 14 D N° 7: a company that must leave the regime for breaking a requirement gives notice «entre el
+1 de enero y el 30 de abril ... del año comercial siguiente a aquel en que ocurra el incumplimiento» and is under
+letra A) «a contar del día 1 de enero del año comercial del aviso»: the year of the breach stays in the regime. The
+flag `proPymePreviousYear` (the company was in the regime when the year began) keeps the rate whatever the year's
+turnover; without it the turnover of the year stands for the three-year average of N° 1 (b). -/
+def isProPyme (co : Company) : Bool :=
+  co.flags.contains "proPymePreviousYear" || decide (co.turnover > 0 && co.turnover ≤ ufToPesos 75000)
 /-- 2025 fix (2026-11-22, found by the 2026 work, FIXES_2025.md cl): Ley 21.755 (D.O. 11.07.2025) art. 25, as noted under
 LIR art. 20 in LeyChile (idNorma 6368, version of 2026-11-22): the Pro Pyme rate falls "a 12,5 % para las rentas que se
 perciban o devenguen durante los ejercicios 2025, 2026, y 2027" if the Ley 21.735 art. cuarto transitorio contribution

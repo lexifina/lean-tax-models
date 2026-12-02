@@ -87,7 +87,7 @@ def independentHealth26 : Family :=
         let health := flatCharge .sscSelf "Cotizacion legal de salud (honorarios)" (divR .halfUp (basis * 7) 10000) -- DL 3.500 art. 92: «un siete por ciento destinado a financiar prestaciones de salud».
           (event := event) (level := .social) (base := base)
           (statute := "DL 3.500 arts. 89, 90, 92 and 92 I; Ley 21.133 art. 2 transitorio (Operacion Renta 2027, 2026 honorarios); full coverage unless partial 90% elected")
-        -- Corrected 2 Dec 2026 (X-c52de013): DL 3.500 arts. 90, 92, 92 F and Ley 21.133 (transitorios): with full
+        -- 2 Dec 2026: DL 3.500 arts. 90, 92, 92 F and Ley 21.133 (transitorios): with full
         -- coverage the contributions are paid out of the year's retention on gross honorarios (15,25 % for 2026) in the order
         -- SIS, ATEP (Ley 16.744, 0,90 %) and Ley SANNA (0,03 %), health, pension; what the retention does not cover of
         -- the pension contribution is not owed. So beyond health 7 % and pension 10 % the worker bears the SIS, ATEP and
