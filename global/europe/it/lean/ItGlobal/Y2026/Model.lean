@@ -20,7 +20,7 @@ import ItGlobal.Y2026.Irap
 | 5200 bollo | unknown |
 | PIT (1.x `ITTax`) | changed: 1.x copy, `Y2026/Pit` (IRPEF 33 %, INPS 2026) |
 | 2200/3000 employer contributions | changed: massimale 122.295 (`Y2026.Social`) |
-| 1200 IRAP | new (opusA2, 30 Nov): D.Lgs. 446/1997 artt. 5, 11, 16; Emilia-Romagna l.r. 19/2006 art. 1 | `Y2026.Irap` |
+| 1200 IRAP | new (30 Nov): D.Lgs. 446/1997 artt. 5, 11, 16; Emilia-Romagna l.r. 19/2006 art. 1 | `Y2026.Irap` |
 -/
 
 namespace ItGlobal.Y2026
