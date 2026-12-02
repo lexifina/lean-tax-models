@@ -70,7 +70,31 @@ def plan : YearPlan :=
         (fun (a, i) => HuTax26.flatRateOverLimit g.household (HuTax26.rawAdult g.household i) a.selfEmployment) then
       ["flat-rate eligibility ends at the statutory receipts limit; stated gross receipts require booked withdrawal for ordinary PIT, while income that itself exceeds the limit is treated as ordinary personal income; other business profit, dividend and part-year minimum contributions without month-level dates remain unmodelled"] else []) }
 
-def model : GlobalModel := HuGlobal.Cover.wrapModel 2026 (HuGlobal.model0.forYear plan)
+def modelBase26 : GlobalModel := HuGlobal.Cover.wrapModel 2026 (HuGlobal.model0.forYear plan)
+
+/-- Építményadó, the municipal building tax (2 Dec 2026). A helyi adókról szóló 1990. évi C. törvény (Htv.) lets
+each municipality levy the tax and fix its amount; in Budapest the districts decide (budapest.hu, «Fővárosi
+adóügyek», read 2 Dec 2026). The Act's ceilings (Htv. 11-16. §) were not readable on njt.hu on 2 Dec 2026. As an
+example of a district's rules, Budapest I. kerület Budavári Önkormányzat (budavar.hu, «Adózási ügyek», decree
+23/2015. (XI.19.)): «Az építményadó alapja az építmény m2-ben számított hasznos alapterülete»; exempt: «a
+lakcímnyilvántartásban bejegyzett lakóhellyel vagy tartózkodási hellyel rendelkező ... magánszemély életvitelszerű
+lakhatás céljára használt lakása»; from 1 January 2026 2100 Ft/m2 to 300 m2 and 2000 Ft/m2 for a private person's
+dwelling not lived in. The amount per square metre is therefore an input without a default:
+`localRates.propertyTax` (forints per square metre of useful floor area; on the line, in the household or on the
+asset; 0 where the municipality exempts the home or levies no building tax), applied to the asset's `areaM2`.
+Without either nothing is booked and the line is listed. A municipality that taxes the adjusted market value
+instead is not modelled. -/
+def epitmenyado : LocalTax :=
+  { key := "propertyTax", name := "Építményadó (hasznos alapterület)", base := .area [.home, .realEstate],
+    unit := .perUnit,
+    statute := "1990. évi C. törvény (Htv.) 11-16. §: municipal building tax per square metre of useful floor area, amount fixed by the municipality" }
+
+def epitmenyado26 : Family := epitmenyado.family
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [epitmenyado26],
+    unsupported := fun args g => modelBase26.unsupported args g ++ epitmenyado.unknown g }
 
 #guard (HuGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
