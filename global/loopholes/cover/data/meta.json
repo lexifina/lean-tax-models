@@ -104,7 +104,7 @@
 "currency": "AZN",
 "exe": "global/R5/az/lean/.lake/build/bin/azglobal",
 "fx": 1.7,
-"mtime": 1795915510,
+"mtime": 1796215521,
 "years": [
 2025,
 2026
@@ -776,7 +776,7 @@
 "currency": "HUF",
 "exe": "global/europe/hu/lean/.lake/build/bin/huglobal",
 "fx": 360.0,
-"mtime": 1796215434,
+"mtime": 1796215634,
 "years": [
 2022,
 2023,
@@ -909,7 +909,7 @@
 "currency": "JPY",
 "exe": "global/asiapac/jp/lean/.lake/build/bin/jpglobal",
 "fx": 150.0,
-"mtime": 1796157157,
+"mtime": 1796215688,
 "years": [
 2025,
 2026

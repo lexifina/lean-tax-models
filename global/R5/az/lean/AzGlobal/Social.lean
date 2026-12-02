@@ -18,8 +18,13 @@ Annual wages are read as twelve equal months.
 namespace AzGlobal
 open TaxKernel TaxKernel.Global R5Common
 
+/-- The employer is the State or in the oil-gas sector (Law 250-IQ art. 14.3: 22 % employer, no concession of art.
+14.4; Law 725-IQ art. 15-10.1.2). fable1, 2 Dec 2026 (LEAD-AZ-1): besides the key `oilGasOrState`, `sector` =
+"public" on the line or the household, the key the 1.x income-tax line already reads for Tax Code art. 101.1 table 1. -/
 def oilGasOrState (g : CanonGlobal) : Bool :=
-  match g.raw.getObjValAs? Bool "oilGasOrState" with | .ok b => b | .error _ => false
+  (match g.raw.getObjValAs? Bool "oilGasOrState" with | .ok b => b | .error _ => false)
+  || (match g.raw.getObjValAs? String "sector" with | .ok s => s == "public" | .error _ => false)
+  || (match g.household.raw.getObjValAs? String "sector" with | .ok s => s == "public" | .error _ => false)
 
 /-- Annual employer social insurance on annual wages `w` (art. 14.4, or 14.3.1 when `flat`). -/
 def ssiEmployer (flat : Bool) (w : Int) : Int :=
