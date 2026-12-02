@@ -156,10 +156,14 @@ def judicialContribCents (c : Canon) (i : Nat) (w5 : Bool) : Int :=
     divR .halfUp (1800 * salary * 1200 - replaced) (12 * BP)
 
 def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool := false)
-    (excludedSipaWages : Int := 0) : Int × Int × Int :=
+    (excludedSipaWages : Int := 0) (donation : Int := 0) : Int × Int × Int :=
   let w := wages * 100
   let contrib := wageContribWithPartner wages excludedSipaWages w5
-  let net := w - contrib + self * 100 + rental * 100
+  let net0 := w - contrib + self * 100 + rental * 100
+  -- Corrected 2 Dec 2026 (X-4c66ef09): LIG (t.o. 2019) art. 85 inc. c): donations to the fiscos and to the
+  -- institutions of art. 26 e) and f) are deducted "hasta el límite del CINCO POR CIENTO (5 %) de la ganancia neta del
+  -- ejercicio"; `donation` in centavos (the household's `charitable`, a qualifying gift).
+  let net := net0 - min (pos donation) (pos net0 * 5 / 100)
   let famB := (if married then conyuge else 0) + hijo * kids
   -- art. 30 (c) 2: the special deduction is 'hasta una suma equivalente' to 3.8 x (a) 'cuando se trate de ganancias
   -- netas comprendidas en los incisos a), b) y c) del artículo 82': computed against the employee's own net wages,
@@ -188,6 +192,8 @@ def out (c : Canon) : Out :=
     | none => false
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
     personTax a.wages a.selfEmployment (share (if rentTaxable c then c.rentalIncome else 0) i) (spouseLow (1 - i)) (if i = 0 then c.childrenUnder 18 else 0) w5 (ArTax.excludedPartnerWages c i)
+      -- art. 85 c): the household's donation is deducted by the adult with the higher earned income (the donor is not in the inputs)
+      (if i = (match c.adults with | [x, y] => if y.wages + y.selfEmployment > x.wages + x.selfEmployment then 1 else 0 | _ => 0) then pos c.charitable * 100 else 0)
   let judCents := sumInts ((List.range n).map fun i => judicialContribCents c i w5)
   let empSocCents := sumInts (rs.map (·.2.2)) + judCents
   let toP (x : Int) := divR .halfUp x 100

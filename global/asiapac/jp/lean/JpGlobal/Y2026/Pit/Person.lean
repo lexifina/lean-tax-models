@@ -159,7 +159,11 @@ def person (p : PersonIn) : PersonOut :=
   let (iN, iF) := separate p.sepInterest
   let (dN, dF) := separate p.sepDividends
   let (gN, gF) := separate p.sepGains
-  let minT := minimumTax (g + pos p.sepDividends + pos p.sepGains) (kijun + dN + gN)
+  -- fable1, 2 Dec 2026 (X-8f5a3f14). 復興財源確保法第33条第1項の表 (e-Gov current text, read 2 Dec 2026): in 租税特別措置法
+  -- 第四十一条の十九第三項 "所得税の額" is read as "所得税及び当該所得税に係る復興特別所得税の額": the 基準所得税額 taken
+  -- off 22.5 % of the excess includes the 復興特別所得税 (2.1 %) on it (before: the income tax alone).
+  let kijunZei := kijun + dN + gN
+  let minT := minimumTax (g + pos p.sepDividends + pos p.sepGains) (kijunZei + fukko kijunZei)
   -- 住民税
   let dHaiL := match sIncome with | some s => haigushaLocal g s spouseOld lim | none => 0
   let dTokL := match sIncome with | some s => tokubetsuLocal g s lim | none => 0

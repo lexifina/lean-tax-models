@@ -1606,7 +1606,23 @@ def xrule(D, section, cc, date):
     return None
 
 
+# XB-01 (2 Dec 2026): a payer state with its own list does not fall back to the EU Annex I list. France: the 75 %
+# rates (CGI art. 119 bis 2, 125 A III, 182 B III, 187 2) and art. 238 A apply only to the states of the list of
+# art. 238-0 A other than those listed under its 2 bis 2° (the EU list's other criteria). Arrete du 12 fevrier
+# 2010 art. 1 as amended by the arretes of 18 April 2025 and 15 April 2026 (JORF 26 April 2026): Anguilla,
+# Antigua-et-Barbuda, Iles Turques-et-Caiques, Vanuatu. Under 2 bis 2° only (no 75 %): Guam, US Virgin Islands,
+# Palau, Panama, Russia, American Samoa; Fiji, Samoa, Trinidad and Tobago until 25 April 2026 (measures cease on
+# publication, art. 238-0 A 3); Vietnam from 1 July 2026. Dates before 2026 keep the earlier behaviour (not re-read).
+OWN_LISTS = {"FR": {"nonCooperative": [
+    {"from": "2026-01-01", "states": ["AI", "AG", "TC", "VU"],
+     "statute": "CGI art. 238-0 A 1, 2 and 2 bis 1°; arrêté du 12 février 2010 art. 1 (arrêtés des 18 avril 2025 "
+                "et 15 avril 2026)"}]}}
+
+
 def listed(D, payer_cc, res_cc, what, date):
+    own = (OWN_LISTS.get(payer_cc) or {}).get(what)
+    if own and not off("xb01") and any(in_window(r, date) for r in own):
+        return any(in_window(r, date) and iso(res_cc) in r.get("states", []) for r in own)
     for key in [payer_cc] + (["EU"] if payer_cc in EU else []):
         for r in (((D["x"].get("lists") or {}).get(key) or {}).get(what) or []):
             if in_window(r, date) and iso(res_cc) in r.get("states", []):

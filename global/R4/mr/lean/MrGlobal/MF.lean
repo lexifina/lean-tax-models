@@ -77,13 +77,34 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   (if true && (true) then viaRecord m args g "1100 Impôt sur le revenu des capitaux mobiliers, dividends (10 %)" .dividend (h.dividends) "household dividends" else [])
   ++ (if true && (true) then viaRecord m args g "1100 Impôt sur les revenus fonciers (10 % of rents due)" .rent (h.rentalIncome) "household rent" else [])
 
+/-- CGI (Ministry edition, March 2023) art. 120 7): « Les plus-values des cessions directes ou indirectes de valeurs
+mobilières » are within the IRCM; art. 125 5): base « la différence entre le prix de cession et le prix d'acquisition »;
+art. 126: 10 % (20 % only for a seller established in a low-tax State); art. 130: declared and paid by the resident
+seller. The household scalar `capitalGains` is the year's gains on securities; share disposal records are charged
+when the scalar is not stated. -/
+def gainCharges (g : CanonGlobal) : List Charge :=
+  let x := if g.household.capitalGains != 0 then pos g.household.capitalGains
+    else isum (g.disposals.map fun d => if d.kind.isShares then pos (d.proceeds - d.cost) else 0)
+  if x <= 0 then [] else
+  [charge .pit "Impôt sur le revenu des capitaux mobiliers, plus-values de cession de valeurs mobilières (10 %)" x pos
+    (fun y => divR .down (1000 * y) BP) (event := "securities gains")
+    (statute := "CGI arts. 120 7), 125 5), 126 (10 %), 130")]
+
+/-- The 2025 key: the household scalar `interest` (IRCM art. 121, 126: 10 %) through the year's own interest family,
+and the impôt sur les bénéfices d'affaires of individuals (arts. 77, 81, 87, 88: the same articles of the March 2023
+edition as the 2026 key's family). The 2026 key already has both. -/
+def charges25 (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  if m.year != "2025" || g.companyOnly then [] else
+  viaRecord m args g "1100 Impôt sur le revenu des capitaux mobiliers, interest on claims and deposits (10 %)" .interest g.household.interest "household interest"
+  ++ MrGlobal.Y2026.business26.run args g []
+
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else []
 
 def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [],
-     run := fun args g _ => charges m args g ++ coCharges m args g }
+     run := fun args g _ => charges m args g ++ coCharges m args g ++ charges25 m args g ++ (if g.companyOnly then [] else gainCharges g) }
 
 def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family m] }
 

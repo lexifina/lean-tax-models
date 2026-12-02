@@ -995,6 +995,17 @@ def kidRulesFor (k : String) : List Rule := [
 def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
 
 def deRules (bbg minijobLimit : Int) : List Rule := kidRules ++ [
+  -- fable1, 2 Dec 2026 (X-b0ade94e). EStG § 3 Nr. 21 (in force 1.1.2026; gesetze-im-internet.de): "Einnahmen aus
+  -- nichtselbständiger Arbeit nach § 19 Absatz 1 Satz 1 Nummer 1 bis zu einer Höhe von insgesamt 24 000 Euro im Jahr, soweit
+  -- die Einnahmen für vom Steuerpflichtigen ab dem Folgemonat nach Erreichen der Regelaltersgrenze gemäß § 35 Satz 2 oder
+  -- § 235 SGB VI erbrachte Leistungen zufließen und der Arbeitgeber für diese Leistungen Beiträge nach ... § 172 Absatz 1
+  -- ... SGB VI zu entrichten hat". Read: an employee aged 67 or more (the limit, 66 years and 2-4 months for those born
+  -- 1959-60, was reached before the year), wages above the Minijob limit (a Minijob pays the flat § 172 (3) contribution, not
+  -- § 172 (1)). Income tax only; contributions are unchanged. 2026 only (the 2026 list is the one with bbg 101400).
+  { key := "wages", who := .adult, name := "Aktivrente: steuerfreier Arbeitslohn nach Erreichen der Regelaltersgrenze",
+    statute := "EStG § 3 Nr. 21 (ab 1.1.2026: Arbeitslohn bis 24 000 Euro im Jahr für Leistungen nach Erreichen der Regelaltersgrenze, wenn der Arbeitgeber Beiträge nach § 172 Abs. 1 SGB VI entrichtet)",
+    taxable := fun a _ => if bbg == 101400 && num a "age" ≥ 67 && num a "wages" > minijobLimit then min (num a "wages") 24000 else 0,
+    acts := [.deduct], against := ["wages"] },
   { key := "assessmentUnit", who := .household, name := "Einzelveranlagung von Ehegatten",
     statute := "EStG § 26 (1) und (2) (Ehegatten wählen zwischen Einzelveranlagung und Zusammenveranlagung), § 26a (1) (Einzelveranlagung: jedem Ehegatten sind die von ihm bezogenen Einkünfte zuzurechnen; Grundtarif, § 32a (1)); die Kinder dem ersten Ehegatten zugeordnet",
     taxable := fun h _ => if str h "assessmentUnit" == "separate" && flag h "married" then 1 else 0,
