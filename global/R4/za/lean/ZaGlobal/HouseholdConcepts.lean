@@ -370,9 +370,11 @@ def runDisp (m : GlobalModel) (args : List String) (ds : List DispRule) (st : St
   { g := g', out := st.out ++ delta m args g g' .every (String.intercalate ", " (used.map (·.name)))
       (String.intercalate "; " (used.map (·.statute))) 0 }
 
-/-- Discount or premium accrued on a bond. Income Tax Act 58 of 1962 s. 24J (3), as the SARS Comprehensive Guide to
-Capital Gains Tax (Issue 9) states it: it "includes in gross income the amount of any interest determined under that
-section 'whether or not that amount constitutes a receipt or accrual of a capital nature'", and Eighth Schedule
+/-- Discount or premium accrued on a bond. Income Tax Act 58 of 1962 s. 24J (3), opening words as substituted by
+s. 24 (1) (i) of the Revenue Laws Amendment Act 32 of 2004 (sars.gov.za, Amendment Acts; from 1 January 2005): where a person
+is the holder of an instrument during a year of assessment there "shall for the purposes of this Act be deemed to have
+accrued to that person and must be included in the gross income of that person during that year of assessment
+(whether or not that amount constitutes a receipt or accrual of a capital nature), an amount of interest", and Eighth Schedule
 para 35 (3) (a) takes amounts included in gross income out of the proceeds of the disposal. A disposal record gives
 proceeds and cost only, so the part of the gain that is accrued interest is an input: `disposals[].accruedDiscount`.
 That part (at most the gain) is taxed as the household's interest and leaves the proceeds; absent = none. -/

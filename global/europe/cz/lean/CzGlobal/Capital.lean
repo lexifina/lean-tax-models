@@ -25,7 +25,12 @@ def p10czSec : StackRule :=
 def p10czRe : StackRule :=
   { name := "Daň z příjmů fyzických osob: prodej nemovitých věcí (§ 10)",   statute := "zákon 586/1992 Sb. § 5 odst. 3; § 10 odst. 1 písm. b), odst. 4; § 4 odst. 1 písm. a) (main home, 2 years' residence), písm. b) (exempt after 10 years); rates § 16 (1.x model)",   gainKinds := [.home, .realEstate, .land], gainRule := { exemptAfterMonths := 121, mainHomeExempt := true }, into := .capitalGains }
 
-def p10czStack : List StackRule := [p10czSec, p10czRe]
+/-- 2 Dec 2026: ZDP § 10 odst. 1 písm. c) (transfer of a share in a business corporation that is not a security), odst. 4;
+§ 4 odst. 1 písm. q) of the text of 1.7.2025 (písm. r) in 2026): exempt only «přesahuje-li doba mezi jeho nabytím a úplatným převodem dobu 5 let». -/
+def p10czShare : StackRule :=
+  { name := "Daň z příjmů fyzických osob: převod podílu v obchodní korporaci (§ 10)",   statute := "zákon 586/1992 Sb. § 5 odst. 3; § 10 odst. 1 písm. c), odst. 4; § 4 odst. 1 písm. q) / r) (exempt after 5 years); rates § 16 (1.x model)",   gainKinds := [.unlistedShares], gainRule := { exemptAfterMonths := 61 }, into := .capitalGains }
+
+def p10czStack : List StackRule := [p10czSec, p10czShare, p10czRe]
 
 def isSecurity (d : Disposal) : Bool :=
   d.kind == .listedShares || d.kind == .bonds
@@ -124,8 +129,8 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (disposalSlices base p10czStack args g).flatMap (·.unknown)
   ++ (if securityCapUnpriced g then ["1100 securities: the 2025 §4(3) annual exemption limit requires a proportional assessment across qualifying gross proceeds; any taxable portion above the limit is not included"] else [])
-  ++ (if g.disposals.any (fun d => d.kind == .unlistedShares) then ["1100 gains: unlisted shares (an s.r.o. share is not a security: 5-year test of § 4 odst. 1 písm. r)) are not modelled (incomplete)"] else [])
+  ++ (if g.disposals.any (fun d => d.kind == .unlistedShares) then ["1100 gains: a share in a business corporation is exempt only after 5 years (§ 4 odst. 1 písm. q) of the 2025 text, r) in 2026); the shortening of the period and the § 4 odst. 3 limit are not applied"] else [])
 
-#guard p10czStack.length == 2
+#guard p10czStack.length == 3
 
 end CzGlobal.Capital

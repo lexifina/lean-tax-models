@@ -85,6 +85,44 @@ def pAR : StateParams :=
     cites := "Ark. Code Ann. § 26-51-201(a)(4); Ark. Code Ann. §§ 26-51-430, 26-51-501; Ark. Code Ann. §§ 26-51-404(b)(3), 26-51-307, 26-51-404(b)(1)",
     notModelled := ["Two-bracket rate schedule for net taxable income over $94,700 (2% on first $4,700, 3.7% over $4,700) and $94,701-$97,600 bracket adjustment ($290/$190/$90 step-down) (Ark. Code Ann. § 26-51-201(a)(4)(B)-(C))", "Filing Status 2 married filing jointly election ($4,940 joint standard deduction, beneficial for single-earner couples) vs Filing Status 4 married filing separately on the same return", "Low-Income Tax Tables (Ark. Code Ann. § 26-51-301)", "Net capital gain 50% exclusion and 100% exclusion above $10,000,000 (Ark. Code Ann. § 26-51-815)", "Child care / early childhood credit (Form AR2441, Ark. Code Ann. § 26-51-502)", "Deaf ($29) and 65 Special ($29) additional personal credits (Ark. Code Ann. § 26-51-501)", "Full exemption of U.S. military retirement benefits (Ark. Code Ann. § 26-51-307(e))", "Addition of out-of-state municipal bond interest (Ark. Code Ann. § 26-51-404(b)(5))"] }
 
+def pCO : StateParams :=
+  { state := "CO",
+    stateName := "Colorado",
+    start := "federal_taxable_income",
+    addMuni := false,
+    brSingle := [(1000000000000, 440)],
+    brMfj := [(1000000000000, 440)],
+    brHoh := [(1000000000000, 440)],
+    brMfs := [(1000000000000, 440)],
+    stdRule := "none",
+    itemizedAllowed := false,
+    itemizedFederal := false,
+    itemizedLessStateTax := false,
+    exTaxpayer := 0,
+    exSpouse := 0,
+    exDependent := 0,
+    exAge65 := 0,
+    exBlind := 0,
+    exCredit := false,
+    ssRule := "age_tiers",
+    ssBelowSingle := 75000,
+    ssBelowMfj := 95000,
+    penHas := true,
+    penCapped := true,
+    penMax := 20000,
+    penAgeMin := 55,
+    penPerPerson := true,
+    penMax65 := 24000,
+    cgPct := 0,
+    divPct := 0,
+    usOblig := true,
+    credits := [{ name := "Colorado child tax credit", kind := "table", refundable := true, rows := [(27000, 1200, 1200), (37000, 600, 1200), (52000, 600, 600), (62000, 200, 600), (79000, 200, 200), (89000, 0, 200)], ageUnder := 6, tableOnFedAgi := true }, { name := "Colorado earned income tax credit", kind := "pct_federal_eitc", refundable := true, pctBp := 2500 }],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "C.R.S. 39-22-104 (1.7), (3) (p.5); C.R.S. 39-22-104 (4) (f), (g); C.R.S. 39-22-123.5; C.R.S. 39-22-129; C.R.S. 39-22-130",
+    notModelled := ["Rate: 4.4 % is the statutory rate (C.R.S. 39-22-104 (1.7)); the department's rate table ends at tax year 2025 and a temporary TABOR rate reduction for 2026 (C.R.S. 39-22-627), if any, had not been published on 2 Dec 2026", "Add-back of the federal standard or itemized deductions above $1,000 single / $2,000 joint for taxpayers with AGI of $300,000 or more (2026 and later), the state income tax add-back and the overtime deduction add-back are not applied", "Pension subtraction for a death benefit under age 55 and the military retirement subtraction are not modelled; a filer's share of the taxable social security of a joint return is taken by the benefits each received", "Alternative minimum tax, the child care expenses credits, the senior housing credit and TABOR sales tax refunds are not modelled", "The child tax credit counts children under 6 of the household; the federal child tax credit tests are not checked"] }
+
 def pCT : StateParams :=
   { state := "CT",
     stateName := "Connecticut",
@@ -128,6 +166,40 @@ def pCT : StateParams :=
     marriage := "joint",
     cites := "Conn. Gen. Stat. §§ 12-700(a)(10), 12-702, 12-703; Conn. Gen. Stat. §§ 12-701(a)(20), 12-704c, 12-704e; Conn. Gen. Stat. §§ 12-700(a)(10), 12-701(a)(20)(B), 12-702, 12-703, 12-704e; Conn. Gen. Stat. §§12-701(a)(20)(B)(xxi)-(xxii), 12-702(b), 12-704e(b)",
     notModelled := ["Social Security exemption HOH $100,000 AGI threshold and 25%-of-total-benefits ceiling above threshold — engine social_security.agi_below supports only single/mfj all-or-nothing threshold (Conn. Gen. Stat. § 12-701(a)(20)(B)(x)(III)-(IV))", "Property Tax Credit up to $300 with AGI phase-out (Conn. Gen. Stat. § 12-704c; Form CT-1040 Schedule 3)", "Table A MFS personal exemption ($12,000 phasing out over $24,000; Conn. Gen. Stat. § 12-702(a)) - engine files no MFS returns", "IRA distribution subtraction (Conn. Gen. Stat. §12-701(a)(20)(B)(xxviii)-(xxix)) beyond the pension and annuity schedule of (xxi)-(xxii)"] }
+
+def pDC : StateParams :=
+  { state := "DC",
+    stateName := "District of Columbia",
+    start := "federal_agi",
+    addMuni := false,
+    brSingle := [(10000, 400), (40000, 600), (60000, 650), (250000, 850), (500000, 925), (1000000, 975), (1000000000000, 1075)],
+    brMfj := [(10000, 400), (40000, 600), (60000, 650), (250000, 850), (500000, 925), (1000000, 975), (1000000000000, 1075)],
+    brHoh := [(10000, 400), (40000, 600), (60000, 650), (250000, 850), (500000, 925), (1000000, 975), (1000000000000, 1075)],
+    brMfs := [(10000, 400), (40000, 600), (60000, 650), (250000, 850), (500000, 925), (1000000, 975), (1000000000000, 1075)],
+    stdRule := "amounts",
+    stdSingle := 15000,
+    stdMfj := 30000,
+    stdHoh := 22500,
+    stdMfs := 15000,
+    itemizedAllowed := false,
+    itemizedFederal := false,
+    itemizedLessStateTax := false,
+    exTaxpayer := 0,
+    exSpouse := 0,
+    exDependent := 0,
+    exAge65 := 0,
+    exBlind := 0,
+    exCredit := false,
+    ssRule := "full",
+    cgPct := 0,
+    divPct := 0,
+    usOblig := true,
+    credits := [{ name := "DC earned income tax credit (with a qualifying child)", kind := "pct_federal_eitc", refundable := true, pctBp := 8500, pctByKids := [8500, 8500, 8500] }],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "D.C. Code 47-1806.03 (a) (11); D.C. Code 47-1801.04 (44); 47-1806.04 (f) (1) (B-2) (ii); D.C. Code 47-1803.02 (a) (2) (L)",
+    notModelled := ["Married filing separately on a combined return (each spouse on the schedule with own income): the couple is taxed on the joint return here, which overstates the tax of two-earner couples", "Earned income tax credit of a filer without a qualifying child (D.C. Code 47-1806.04 (f) (1) (C): the federal credit computed with the District's own phase-out amount) is not given", "Child tax credit (D.C. Code 47-1806.17: $420 per child under 6, at most 3, indexed from 2026, less $20 per $1,000 of AGI above $160,000 / $240,000 indexed): the 2026 indexed amounts were not published in the texts read; not given", "Additional standard deduction for age 65 or blindness and the District enhanced senior deduction (2026 on, as the federal one): the 2026 District amounts were not read; not given", "Exclusion of up to the statutory amount of District and federal government pensions at 62 (47-1803.02 (a) (2) (N)), Schedule H property tax credit, Keeping Child Care Affordable credit, deductions for tips, overtime and car loan interest are not modelled"] }
 
 def pDE : StateParams :=
   { state := "DE",
@@ -427,8 +499,8 @@ def pMA : StateParams :=
     addTables := [],
     pctTaxTable := [],
     marriage := "joint",
-    cites := "M.G.L. c. 62 s. 4; Mass. Const. amend. art. 44 as amended by art. 121; M.G.L. c. 62 s. 3 B (a) (3), (b) (1), (1A), (2), (3); M.G.L. c. 62 s. 6 (x); M.G.L. c. 62 s. 6 (h)",
-    notModelled := ["Short-term capital gains (8.5 %) and gains on collectibles (12 %, half deducted) (M.G.L. c. 62 s. 4): capitalGains are read as long-term gains at 5 %", "No tax status and the limited income credit (M.G.L. c. 62 s. 5: Massachusetts AGI of $8,000 single, $14,400 head of household, $16,400 joint, plus $1,000 per dependent) are not applied", "Income from contributory government pensions is exempt (M.G.L. c. 62 s. 3 B (a) (4)); pensions are read as private pensions and taxed", "Deductions for rent (half, up to $4,000), commuting, interest from Massachusetts banks ($100 / $200), child under 12 / dependent care and the medical exemption are not modelled; the senior circuit breaker credit is not modelled", "The child and family tax credit for a dependent aged 65 or more or disabled is not counted (children under 13 only)", "The 4 % surtax threshold is the tax year 2026 figure ($1,107,750); it is indexed each year"] }
+    cites := "M.G.L. c. 62 s. 4; Mass. Const. amend. art. 44 as amended by art. 121; M.G.L. c. 62 s. 3 B (b) (1), (1A), (2), (3); M.G.L. c. 62 s. 3 B (a) (3); M.G.L. c. 62 s. 6 (x); M.G.L. c. 62 s. 6 (h)",
+    notModelled := ["Short-term capital gains (8.5 %) and gains on collectibles (12 %, half deducted) (M.G.L. c. 62 s. 4): capitalGains are read as long-term gains at 5 %", "No tax status and the limited income credit (M.G.L. c. 62 s. 5: Massachusetts AGI of $8,000 single, $14,400 head of household, $16,400 joint, plus $1,000 per dependent) are not applied", "Income from contributory government pensions is exempt (M.G.L. c. 62 s. 3 B (a) (4)); pensions are read as private pensions and taxed", "Deductions for rent (half, up to $4,000), commuting, interest from Massachusetts banks ($100 / $200), child under 12 / dependent care and the medical exemption are not modelled; the senior circuit breaker credit is not modelled", "The child and family tax credit for a dependent aged 65 or more or disabled is not counted (children under 13 only)", "The 4 % surtax threshold is the tax year 2026 figure ($1,107,750); it is indexed each year", "each figure was compared with the Department of Revenue pages on mass.gov, which agree with the file"] }
 
 def pME : StateParams :=
   { state := "ME",
@@ -905,7 +977,7 @@ def pRI : StateParams :=
     pctTaxTable := [],
     marriage := "joint",
     cites := "R.I. Gen. Laws 44-30-2.6 (c) (3); 44-30-12 (c)",
-    notModelled := ["Exemption phase-out: above modified federal AGI of $261,000 the exemptions fall by 20 % for each $7,450 or part (none above $290,800), as the standard deduction does (R.I. Gen. Laws 44-30-2.6 (c) (3) (E)); the standard deduction steps are applied, the exemption steps are not", "Social security and pension modifications (R.I. Gen. Laws 44-30-12 (c)): the federal AGI limits used are those published for tax year 2025 ($107,000 / $133,750 joint); the 2026 limits had not been read. Full retirement age is read as 67 for the pension modification and is not tested for social security; the pension modification is not withdrawn above the AGI limit", "Property tax relief credit (R.I. Gen. Laws 44-33), child and dependent care credit (25 % of the federal credit) and credit for taxes paid to other states are not modelled"] }
+    notModelled := ["Exemption phase-out: above modified federal AGI of $261,000 the exemptions fall by 20 % for each $7,450 or part (none above $290,800), as the standard deduction does (R.I. Gen. Laws 44-30-2.6 (c) (3) (E)); the standard deduction steps are applied, the exemption steps are not", "Social security and pension modifications (R.I. Gen. Laws 44-30-12 (c)): the federal AGI limits used are those the Division published for tax year 2025 ($107,000 / $133,750 joint); the tax year 2026 limits could not be read (tax.ri.gov not reachable by any route, 2 Dec 2026). Full retirement age is read as 67 for the pension modification and is not tested for social security; the pension modification is not withdrawn above the AGI limit", "Property tax relief credit (R.I. Gen. Laws 44-33), child and dependent care credit (25 % of the federal credit) and credit for taxes paid to other states are not modelled"] }
 
 def pSC : StateParams :=
   { state := "SC",
@@ -1047,7 +1119,7 @@ def pWV : StateParams :=
     notModelled := ["Personal exemptions (W. Va. Code § 11-21-16): 2026 statutory text/IT-140 instructions not fetched within; omitted rather than assumed", "Social Security benefit subtraction (W. Va. Code § 11-21-12(c)(8)): 2026 full-exclusion phase-in not verified from 2026 IT-140 instructions within; defaults to federal taxable Social Security", "Senior (65+) and disability modifications and public/military pension subtractions (W. Va. Code § 11-21-12): not verified in 2026 instructions within", "Family tax credit (W. Va. Code § 11-21-22), low-income earned income exclusion (W. Va. Code § 11-21-10), and child and dependent care credit (W. Va. Code § 11-21-21): not verified in 2026 instructions within", "Out-of-state municipal bond interest addition (W. Va. Code § 11-21-12(b)(1)): not verified in 2026 instructions within"] }
 
 def enabled26 : List (String × StateParams) :=
-  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK), ("CT", pCT), ("IA", pIA), ("KS", pKS), ("OR", pOR), ("SC", pSC), ("MS", pMS), ("WI", pWI), ("ND", pND), ("LA", pLA), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("MO", pMO), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("AL", pAL), ("OR", pOR), ("AL", pAL), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("AR", pAR), ("DE", pDE), ("ID", pID), ("MT", pMT), ("NM", pNM), ("UT", pUT), ("MA", pMA), ("ME", pME), ("RI", pRI)]
+  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK), ("CT", pCT), ("IA", pIA), ("KS", pKS), ("OR", pOR), ("SC", pSC), ("MS", pMS), ("WI", pWI), ("ND", pND), ("LA", pLA), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("MO", pMO), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("AL", pAL), ("OR", pOR), ("AL", pAL), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("AR", pAR), ("DE", pDE), ("ID", pID), ("MT", pMT), ("NM", pNM), ("UT", pUT), ("MA", pMA), ("ME", pME), ("RI", pRI), ("CO", pCO), ("DC", pDC)]
 
 def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.1 == st)).map (fun e => e.2)
 

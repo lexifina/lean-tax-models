@@ -59,6 +59,9 @@ structure Credit26 where
   phPer : Int := 0
   phStep : Int := 0
   prorateAgi : Bool := false        -- pct_eitc_2020: the credit is multiplied by state AGI / federal AGI (at most 1)
+  -- fable1, 2 Dec 2026 (US-01, Colorado child tax credit): a `table` credit with `ageUnder` > 0 is the row amount for
+  -- each child under that age; `tableOnFedAgi`: the row is found by federal AGI, not state AGI
+  tableOnFedAgi : Bool := false
   deriving Inhabited
 
 structure StateParams where
@@ -123,6 +126,13 @@ structure StateParams where
   -- fable1, 2 Dec 2026 (US-01): "gross" = the capped exclusion of each filer is reduced by the social security
   -- benefits that filer received (36 M.R.S. 5122 (2) (M-2) (1) (a) (ii)); "" = no reduction
   penLessSs : String := ""
+  -- fable1, 2 Dec 2026 (US-01, Colorado): ssRule "age_tiers" = per filer, by age at the end of the year: 65 or more:
+  -- the taxable social security in full and other pension income up to `penMax65` less that social security; from
+  -- `penAgeMin` to 64: with federal AGI not above `ssBelowSingle` / `ssBelowMfj` the taxable social security in full and
+  -- pension up to `penMax` less it, above that AGI social security and pension together up to `penMax`; younger: none
+  -- (Colorado DOR, Income Tax Topics: Social Security, Pensions and Annuities; C.R.S. 39-22-104 (4) (f), (g)). The
+  -- taxable social security of a joint return is shared by the benefits each filer received.
+  penMax65 : Int := 0
   -- per filer: the amounts withheld from wages for social security and Medicare (7.65 % of wages) are deducted, at
   -- most this amount each (M.G.L. c. 62 s. 3 B (a) (3)); 0 = no such deduction
   payrollDedMax : Int := 0
@@ -276,6 +286,16 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
           min (pos (p.penMax - UsGlobal.StatePitB3.adultKey h i "socialSecurity")) (pensionOf i)
          else capOf (pensionOf i)) else 0))
     else if idx.any eligible then capOf (isum (idx.map pensionOf)) else 0
+  let ssGrossOf := fun (i : Nat) => pos (UsGlobal.StatePitB3.adultKey h i "socialSecurity")
+  let ssGrossTot := isum (idx.map ssGrossOf)
+  let tierEx := isum (idx.map (fun i =>
+    let s := if ssGrossTot ≤ 0 then 0 else ssIncl * ssGrossOf i / ssGrossTot
+    let pn := pensionOf i
+    if ageOf i ≥ 65 then s + min pn (pos (p.penMax65 - s))
+    else if ageOf i ≥ p.penAgeMin then (if f.agi ≤ ssBelow then s + min pn (pos (p.penMax - s)) else min (s + pn) p.penMax)
+    else 0))
+  let ssEx := if p.ssRule == "age_tiers" then 0 else ssEx
+  let penEx := if p.ssRule == "age_tiers" then tierEx else penEx
   let gain := pos (g.household.capitalGains + ra.capitalGains)
   let cgEx := divR .halfUp (gain * p.cgPct) BP
   let divEx := divR .halfUp (pos (g.household.dividends + ra.dividends) * p.divPct) BP
@@ -420,8 +440,9 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
         divR .halfUp ((if c.fedLimited then min fedCdcc (pos f.taxBeforeCredits) else fedCdcc) * rate) BP
       else if c.kind == "flat" then c.amount
       else if c.kind == "table" then
-        match c.rows.find? (fun r => stAgi ≤ r.1) with
-        | some r => if filing == "mfj" then r.2.2 else r.2.1
+        let nKids : Int := if c.ageUnder > 0 then (kids.filter (fun k => k.age < c.ageUnder)).length else 1
+        match c.rows.find? (fun r => (if c.tableOnFedAgi then f.agi else stAgi) ≤ r.1) with
+        | some r => nKids * (if filing == "mfj" then r.2.2 else r.2.1)
         | none => 0
       else 0
     if c.refundable then (acc.1, acc.2 + pos amt) else (acc.1 - take acc.1 amt, acc.2 + take acc.1 amt)
