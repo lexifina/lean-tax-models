@@ -317,7 +317,7 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Ukraine (Податковий кодекс України; zakon.rada.gov.ua). Minimum wage 2025: 8 000 UAH. -/
 
-/-- Corrected 2 Dec 2026 (X-fd2c936e). ПКУ п. 293.4: the single tax is "15 відсотків ... до суми перевищення обсягу
+/-- 2 Dec 2026. ПКУ п. 293.4: the single tax is "15 відсотків ... до суми перевищення обсягу
 доходу, визначеного у підпунктах 1, 2 і 3 пункту 291.4"; п. 293.8: the payer moves to the general system from the first
 day of the month after the quarter of the excess. With twelve equal months the limit of 1 167 minimum wages is passed in
 the last quarter while the year's revenue is at most 4/3 of it: the whole year then stays in the third group, 5 % on all

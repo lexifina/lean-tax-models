@@ -65,7 +65,32 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => UaGlobal.Property.propertyNotes g ++ UaGlobal.Consumption.uaVatNotes26 g ++ UaGlobal.G3Gains0.notes26 g ++ UaGlobal.Consumption.excNotes g ++ UaGlobal.Y2026.Other.notes26 g ++ UaGlobal.Social.unsupported args g ++ UaGlobal.Wealth.unsupported args g }
 
-def model : GlobalModel := UaGlobal.model.forYear plan
+/-- Збір на обов'язкове державне пенсійне страхування on a purchase of real estate (3 Dec 2026). Закон України
+«Про збір на обов'язкове державне пенсійне страхування» № 400/97-ВР (zakon.rada.gov.ua, current text read
+3 Dec 2026), ст. 1 п. 9: payers are «підприємства, установи та організації незалежно від форм власності та фізичні
+особи, які придбавають нерухоме майно, за винятком ... громадян, які придбавають житло і перебувають у черзі на
+одержання житла або придбавають житло вперше»; ст. 2 п. 8: the base is «вартість нерухомого майна, зазначена в
+договорі купівлі-продажу такого майна»; ст. 4 п. 10: «1 відсоток від об'єкта оподаткування». Real estate here is a
+dwelling house or part of one, a flat, a garden house, a dacha, a garage or another permanent building (land is
+not in the list). Booked on the purchaser at 1 % of the price; a purchase marked `firstHome` (housing bought for
+the first time) is exempt. Not booked: the state duty of 1 % for notarising the contract (Декрет № 7-93 ст. 3 п. 3
+а), charged by state notarial offices only; the Decree names no party). -/
+def pensionLevyRealEstate26 : Family :=
+  { name := "4400 Збір на обов'язкове державне пенсійне страхування (придбання нерухомого майна)", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !(p.kind == .home || p.kind == .realEstate) || (p.kind == .home && p.firstHome) then none else
+        let due := divR .down p.price 100
+        if due ≤ 0 then none else
+        some (flatCharge .transactions "Збір на обов'язкове державне пенсійне страхування, придбання нерухомого майна" due (event := s!"purchase {i + 1}") (base := p.price)
+          (statute := "Закон № 400/97-ВР ст. 1 п. 9, ст. 2 п. 8, ст. 4 п. 10: 1 % of the contract value on the purchaser; housing bought for the first time exempt")) }
+
+#guard ((pensionLevyRealEstate26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 2000000 }] } []).map (·.due)) == [20000]
+#guard ((pensionLevyRealEstate26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 2000000, firstHome := true }] } []).map (·.due)) == []
+
+def model : GlobalModel :=
+  { UaGlobal.model.forYear plan with
+    families := (UaGlobal.model.forYear plan).families ++ [pensionLevyRealEstate26] }
 
 #guard UaGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"
