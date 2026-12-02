@@ -46,7 +46,7 @@ structure Credit26 where
   fedLimited : Bool := false        -- pct_federal_cdcc: base is the federal credit as allowed after the IRC 26(a) tax limit
   pctRows : List (Int × Int) := []  -- pct_federal_cdcc: (state income below, rate bp) bands; above the last band 0; replaces pctBp when set
   pctByKids : List Int := []        -- pct_federal_eitc: rate (bp) for 1, 2, 3, ... children (last entry for more); none = 0 without children; replaces pctBp when set
-  -- fable1, 2 Dec 2026 (US-01):
+  -- model review, 2 Dec 2026 (US-01):
   pctNoKids : Int := 0              -- pct_federal_eitc without pctByKids: rate (bp) for a filer without children (0 = pctBp), e.g. 36 M.R.S. 5219-S (1-A)
   ageUnder : Nat := 0               -- per_dependent: only children under this age count (0 = all)
   maxKids : Int := 0                -- per_dependent: at most this many children (0 = no limit)
@@ -59,7 +59,7 @@ structure Credit26 where
   phPer : Int := 0
   phStep : Int := 0
   prorateAgi : Bool := false        -- pct_eitc_2020: the credit is multiplied by state AGI / federal AGI (at most 1)
-  -- fable1, 2 Dec 2026 (US-01, Colorado child tax credit): a `table` credit with `ageUnder` > 0 is the row amount for
+  -- model review, 2 Dec 2026 (US-01, Colorado child tax credit): a `table` credit with `ageUnder` > 0 is the row amount for
   -- each child under that age; `tableOnFedAgi`: the row is found by federal AGI, not state AGI
   tableOnFedAgi : Bool := false
   deriving Inhabited
@@ -123,10 +123,10 @@ structure StateParams where
   -- `penIraAgeMin` years (the 59 1/2 tests are read as age 60 or more in whole years)
   penIra : Bool := false
   penIraAgeMin : Nat := 0
-  -- fable1, 2 Dec 2026 (US-01): "gross" = the capped exclusion of each filer is reduced by the social security
+  -- model review, 2 Dec 2026 (US-01): "gross" = the capped exclusion of each filer is reduced by the social security
   -- benefits that filer received (36 M.R.S. 5122 (2) (M-2) (1) (a) (ii)); "" = no reduction
   penLessSs : String := ""
-  -- fable1, 2 Dec 2026 (US-01, Colorado): ssRule "age_tiers" = per filer, by age at the end of the year: 65 or more:
+  -- model review, 2 Dec 2026 (US-01, Colorado): ssRule "age_tiers" = per filer, by age at the end of the year: 65 or more:
   -- the taxable social security in full and other pension income up to `penMax65` less that social security; from
   -- `penAgeMin` to 64: with federal AGI not above `ssBelowSingle` / `ssBelowMfj` the taxable social security in full and
   -- pension up to `penMax` less it, above that AGI social security and pension together up to `penMax`; younger: none

@@ -98,7 +98,7 @@ def recState (h j : Json) : String :=
 def realtyState (h j : Json) : String :=
   let r := strField j "region"
   let s := strField h "usState"
-  -- fable1, 2 Dec 2026 (CALC-US-1): without a region the realty lies in the state the household states (not California)
+  -- model review, 2 Dec 2026 (CALC-US-1): without a region the realty lies in the state the household states (not California)
   if isStateCode r then r else if r == "" && isStateCode s && s != "CA" then s else ""
 
 /-- A record left to an existing keyed rule. -/

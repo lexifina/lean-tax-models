@@ -155,12 +155,32 @@ def bolloNotes26 (g : CanonGlobal) (ns : List String) : List String :=
     ns.filter (fun s => !s.startsWith "5200 bollo 2026: the region of Roma")) ++
   bolloScopeNotes g ++ electricPeriodNotes g ++ gasPeriodNotes g
 
+/-- 2 Dec 2026. Imposta sui servizi digitali: D.Lgs. 5 novembre 2024, n. 174, Allegato (testo unico dei tributi erariali
+minori; Normattiva, read 2 Dec 2026), artt. 62-74, which took over L. 145/2018 art. 1 commi 35-50. Art. 64 (text in force
+from 1.1.2025): taxable persons are businesses with digital-service revenue in Italy that «singolarmente o a livello di
+gruppo, nell'anno solare precedente ... realizzano un ammontare complessivo di ricavi ovunque realizzati non inferiore a
+750 milioni di euro». Art. 74: «aliquota del 3 per cento all'ammontare dei ricavi tassabili». Inputs:
+`company.digitalServicesRevenueItaly` (the taxable revenue of artt. 65, 71-73, gross of costs, net of VAT: art. 68) and
+`company.worldwideRevenuePreviousYear` (group revenue; without it the company's own `turnover` stands for it). -/
+def dstF : Family :=
+  { name := "5120 Imposta sui servizi digitali", covers := [.goodsOther],
+    run := fun _ g _ =>
+      if g.entity != .company then [] else
+      let co := g.raw.getObjValD "company"
+      let it := intField co "digitalServicesRevenueItaly"
+      let world : Int := match co.getObjValAs? Int "worldwideRevenuePreviousYear" with
+        | .ok x => x
+        | .error _ => g.company.turnover
+      if it ≤ 0 || world < 750000000 then [] else
+        [flatCharge .goodsOther "Imposta sui servizi digitali (3 %)" (divR .halfUp (300 * it) BP) (base := it)
+          (statute := "D.Lgs. 174/2024, Allegato, artt. 64 (ricavi ovunque realizzati non inferiori a 750 milioni di euro nell'anno precedente), 74 (3 per cento dei ricavi tassabili)")] }
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5200 Tassa automobilistica regionale (bollo) (11)", covers := [.useOfGoods],
      run := fun args g prev =>
        scopedBolloCharges g },
-   sbF]
+   sbF, dstF]
 
 def absent : List Absent :=
   []
