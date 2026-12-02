@@ -55,7 +55,48 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => NaGlobal.K4Attr1.notes26 g ++ NaGlobal.Y2026.vehicleUnsupported26 g }
 
-def model : GlobalModel := NaGlobal.model.forYear plan
+/-- Municipal assessment rates on a home (2 Dec 2026). Local Authorities Act, 1992 (Act No. 23 of 1992) s. 73 (1)
+read with s. 76: each local authority council levies a rate on the rateable property in its area on the valuation
+shown on the valuation roll. The rates are each council's. Booked here: the Municipality of Windhoek, General Notice
+No. 442 of 2026 (Government Gazette No. 8963 of 1 July 2026, lac.org.na, read 2 Dec 2026), «Assessment rate tariffs
+for Windhoek - residential», 2026/2027, per dollar of valuation a year: on site value 0.0131651040, on improvement
+value 0.0078003241 (monthly 0.0010970920 and 0.0006500270; 2025/2026: 0.0126587538 and 0.0075003116). The site value
+is the asset's `landValue`; the rest of the assessed (else market) value is the improvement value. Without
+`landValue` the whole value is rated as improvements, the lower of the two rates. The 2026/2027 tariff, in force from
+1 July 2026, is booked for twelve months. An asset whose `region` names another local authority is not rated (its
+tariff is not held) and is listed. The interim tariff for Brakwater and the extended boundary areas, non-residential
+tariffs and pensioner rebates are not applied. -/
+def naAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+def naWindhoek (a : Asset) : Bool := a.region == "" || a.region == "Windhoek" || a.region == "windhoek"
+
+def assessmentRates26 : Family :=
+  { name := "4100 Municipal assessment rates (Windhoek, residential)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if a.kind != .home || !naWindhoek a then none else
+        let v := pos a.statutoryValue
+        let site := min v (pos (intField (naAssetJson g i) "landValue"))
+        let due := divR .down (site * 131651040 + (v - site) * 78003241) 10000000000
+        if due ≤ 0 then none else
+        some (flatCharge .propertyRecurrent "Assessment rates (site value 1.3165 %, improvements 0.7800 % a year)" due (event := s!"asset {i + 1}") (level := .local)
+          (base := v)
+          (statute := "Local Authorities Act 23 of 1992 ss. 73 (1), 76; Municipality of Windhoek General Notice 442 of 2026 (Government Gazette 8963, 1 July 2026): residential, site value 0.0131651040 and improvement value 0.0078003241 per dollar a year")) }
+
+def assessmentNotes26 (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  (if g.assets.any (fun a => a.kind == .home && !naWindhoek a) then
+    ["4100 Municipal assessment rates: a home outside Windhoek is not rated (the tariff of its local authority is not held)"] else []) ++
+  (if g.assets.any (fun a => a.kind == .home && naWindhoek a) then
+    ["4100 Municipal assessment rates: Windhoek residential tariff 2026/2027 for twelve months; site value from the asset's landValue, without it the whole value is rated as improvements (the lower rate)"] else [])
+
+#guard ((assessmentRates26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 2000000 }] } []).map (·.due)) == [15600]
+
+def model : GlobalModel :=
+  { NaGlobal.model.forYear plan with
+    families := (NaGlobal.model.forYear plan).families ++ [assessmentRates26],
+    unsupported := fun args g => (NaGlobal.model.forYear plan).unsupported args g ++ assessmentNotes26 g }
 
 #guard (NaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

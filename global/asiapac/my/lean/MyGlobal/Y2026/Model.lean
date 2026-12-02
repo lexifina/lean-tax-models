@@ -121,11 +121,34 @@ def plan : YearPlan :=
     unsupported := fun args g => MyGlobal.Social.employerEpfUnpriced g ++ salesTaxUnsupported26 g ++ (if (g.entity == .company && !g.company.sales.isEmpty) || !(salesTaxImports g).isEmpty then ["MY5112: represented2025 qualified sales-tax subset carried forward, 2026 unverified; other HS classifications and prior-year invoices unpriced"] else []) ++ MyGlobal.K4Attr13.notes26 g ++ MyGlobal.X2Excise5.notes26 g ++ [] ++ [] ++ (MyGlobal.Y2026.Vehicle.notes26 g) }
 
 /-- The new2025 own-account contribution does not extend the2026 coverage list. -/
-def model : GlobalModel :=
+def modelBase26 : GlobalModel :=
   ({ MyGlobal.model with families := MyGlobal.model.families.map fun f =>
       if f.name == MyGlobal.Social.fam0.name then
         { f with covers := MyGlobal.Social.legacyFam0.covers }
       else f } : GlobalModel).forYear plan
+
+/-- Assessment rates (cukai taksiran) on a home (2 Dec 2026). Local Government Act 1976 (Act 171), Part XV (rating
+and valuation): each local authority imposes its rate on the annual value of the holdings in its area. The Act's
+sections were not read today; the rule below is the capital's own statement of it. The rate is the local authority's: it is read from `localRates.propertyTax` (percent of the annual
+value; on the line, in the household or on the asset). Without it the rate of Dewan Bandaraya Kuala Lumpur for a
+residential building is used, as published by its valuation department (dbkl.gov.my, Jabatan Penilaian dan
+Pengurusan Harta, read 2 Dec 2026): «Bangunan Kediaman 4 [%]», «Nilai Tahunan x Kadar peratusan cukai taksiran»,
+«Anggaran sewa kasar setahun yang dijangka munasabah diperolehi daripada bangunan berkenaan». The base is the asset's
+`annualValue`; without it nothing is booked and the line is listed. Not modelled: quit rent or parcel rent (cukai
+tanah, a State rate per square metre under the National Land Code), the 2 % rate of low-cost flats and village
+buildings, and commercial rates. -/
+def assessmentTax : LocalTax :=
+  { key := "propertyTax", name := "Cukai taksiran (assessment rates, residential)", base := .annualValue [.home],
+    unit := .percent,
+    default := some { municipality := "Kuala Lumpur", num := 4, den := 1, source := "Dewan Bandaraya Kuala Lumpur, Jabatan Penilaian dan Pengurusan Harta: Bangunan Kediaman 4 %", date := "2026-12-02" },
+    statute := "Local Government Act 1976 (Act 171), Part XV: the local authority's rate on the annual value" }
+
+def assessment26 : Family := assessmentTax.family
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [assessment26],
+    unsupported := fun args g => modelBase26.unsupported args g ++ assessmentTax.unknown g }
 
 -- Qualified Act806 subset retained with explicit2026unverified provenance.
 #guard (MyGlobal.model.families.filter plan.isUnknown).map (·.name) == []

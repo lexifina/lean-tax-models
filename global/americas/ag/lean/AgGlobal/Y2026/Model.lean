@@ -46,7 +46,32 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => AgGlobal.F2Property16.notes26 g ++ [] ++ droppedNotes args g }
 
-def model : GlobalModel := AgGlobal.model.forYear plan
+/-- Unincorporated Business Tax (2 Dec 2026). Unincorporated Business Tax Act, 2016 (No. 7 of 2016) s. 3 (1): the tax
+«shall be levied at the rate or rates specified in this Act in relation to each income year upon the chargeable
+income of an individual ... in respect of (a) self-employment income; (b) other income to include partnership
+income»; s. 3 (2): «The tax shall be paid at the rates specified in Schedule I». Schedule I, «income year 2017 and
+subsequent years», sole trader: $0.00 to $42,000.00 0 %; $42,001.00 to $186,000.00 8 %; over $186,000 25 %. Act
+No. 33 of 2019 amends s. 7 (registration) only. `selfEmployment` of an adult is the year's chargeable business
+income of a sole trader; the partnership bands (per number of partners) are not applied. -/
+def ubt (profit : Int) : Int :=
+  let x := pos profit
+  divR .down (800 * pos (min x 186000 - 42000)) BP + divR .down (2500 * pos (x - 186000)) BP
+
+#guard ubt 42000 == 0 ∧ ubt 120000 == 6240 ∧ ubt 186000 == 11520 ∧ ubt 286000 == 36520 ∧ ubt (-5) == 0
+
+def ubtFamily26 : Family :=
+  { name := "1100 Unincorporated Business Tax", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        if a.selfEmployment ≤ 0 then none else
+        some (charge .pit "Unincorporated Business Tax (sole trader)" a.selfEmployment pos ubt
+          (event := s!"adult {i + 1}") (level := .central)
+          (statute := "Unincorporated Business Tax Act, 2016 (No. 7 of 2016) s. 3 and Schedule I (income year 2017 and subsequent years), sole trader: 0 % to $42,000, 8 % from $42,001 to $186,000, 25 % above")) }
+
+def model : GlobalModel :=
+  { AgGlobal.model.forYear plan with
+    families := (AgGlobal.model.forYear plan).families ++ [ubtFamily26] }
 
 #guard (AgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

@@ -53,7 +53,7 @@ def out (c : Canon) : Out :=
     ++ (if c.adults.any (fun a => a.age ≥ 60 ∧ a.wages > 0) then
       ["social security liability at and after pensionable age (Age Pensions and Grants Regulations 2013, not read): contributions kept"] else [])
     ++ (if c.adults.any (fun a => a.selfEmployment > 0) then
-      ["self-employment: Unincorporated Business Tax Act 2016 and self-employed contributions not modelled"] else [])
+      ["self-employment: the Unincorporated Business Tax (Act No. 7 of 2016, Schedule I) is on a line of its own on the 2026 key; self-employed social security contributions not modelled"] else [])
   Out.make c "AG" "XCD" 0 (employeeSocial := s + m)
     (detail := [Out.d "socialSecurity" s, Out.d "medicalBenefits" m,
       Out.dStr "note" "Personal Income Tax Act 2005 repealed from 1 July 2016 (UBT Act 2016 s. 47); SS regs (S.I. 60/2016) 7 % up to $6,500 a month; MB regs 2011 reg. 17: 3.5 %"])
