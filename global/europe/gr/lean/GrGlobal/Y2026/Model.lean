@@ -40,6 +40,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "codified in Κ.Φ.Π. arts 53-115 (ν. 5219/2025, replacing ν. 2961/2001) without a change of the scales; values as read for 2025 (ΦΕΚ Α full-text search 2025-26, every issue naming the act read)"
   | "2200/3000 employer contributions" => .replace GrGlobal.Y2026.Social.families
   | "5200 Τέλη κυκλοφορίας (annual road tax) (F2)" => .same "TEDB 838 version of 1.1.2026 identical to that of 1.7.2025"
+  | "4400 Τέλος μεταβίβασης οχήματος" => .same "Ν. 2873/2000 άρθρο 27: amounts unchanged (mitos.gov.gr, updated 10.11.2026)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in

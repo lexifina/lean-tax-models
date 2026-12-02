@@ -128,6 +128,24 @@ def homeRentalShares (c : Canon) (owner : Option Nat) : List Int :=
   | some index => c.adults.zipIdx.map fun (_, adultIndex) => if adultIndex == index then c.rentalIncome else 0
   | none => if c.adults.length == 2 then [half1 c.rentalIncome, half2 c.rentalIncome] else [c.rentalIncome]
 
+/-- 2 Dec 2026: withholding on professional fees. GVK art. 94 (text): the payers listed there withhold from
+«Yaptıkları serbest meslek işleri dolayısıyla bu işleri icra edenlere yapılan ödemelerden», «istihkak sahiplerinin
+gelir vergilerine mahsuben»; rates of the decree 2009/14592 art. 1 (2) (Resmî Gazete 3.2.2009, read 2 Dec 2026):
+«a) 18 inci madde kapsamına giren serbest meslek işleri dolayısıyla yapılan ödemelerden % 17, b) Diğerlerinden % 20».
+`adults[].trProfessionalFeesWithheld` is the year's gross fees (before VAT) paid by payers bound to withhold, and
+`adults[].trProfessionalFeesArt18` the part of them for art. 18 works. The withholding is a payment on account of the
+year's tax, so it is given in the detail (professionalFeeWithholding, TL) and no tax head changes. -/
+def professionalWithholding (c : Canon) : Int :=
+  let records := ((c.raw.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  sumInts (records.toList.map fun r =>
+    let fees := pos ((r.getObjValAs? Int "trProfessionalFeesWithheld").toOption.getD 0)
+    let art18 := min fees (pos ((r.getObjValAs? Int "trProfessionalFeesArt18").toOption.getD 0))
+    ((fees - art18) * 2000 + art18 * 1700) / 10000)
+
+def professionalWithholdingDetail (c : Canon) :=
+  let w := professionalWithholding c
+  if w == 0 then [] else [Out.d "professionalFeeWithholding" w]
+
 def outWithHousing (c : Canon) (housingValues : List Int) (employeeRates : List Int := [])
     (rentOwner : Option Nat := none) : Out :=
   let rentShares := homeRentalShares c rentOwner
@@ -146,7 +164,7 @@ def outWithHousing (c : Canon) (housingValues : List Int) (employeeRates : List 
     (if c.charitable != 0 || c.pensionContributions != 0 then ["charitable/pensionContributions: GVK art. 63 (3) and 89 deductions not modelled"] else [])
   Out.make c "TR" "TRY" (toTL (wageTax + decl)) (surtaxes := [("stampDutyOnWages", toTL stamp)])
     (employeeSocial := toTL prem)
-    (detail := [Out.d "wageTaxBase" (toTL (sumInts (ps.map (·.wage.base)))),
+    (detail := professionalWithholdingDetail c ++ [Out.d "wageTaxBase" (toTL (sumInts (ps.map (·.wage.base)))),
                 Out.d "wageTaxBeforeExemption" (toTL (sumInts (ps.map (·.wage.taxGross)))),
                 Out.d "minimumWageExemption" (toTL (sumInts (ps.map (·.wage.exempt)))),
                 Out.d "wageTax" (toTL wageTax), Out.d "declaredIncomeTax" (toTL decl),
