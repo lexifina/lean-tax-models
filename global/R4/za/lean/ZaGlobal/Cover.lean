@@ -143,7 +143,7 @@ def wrap (f : Family) : Family :=
     { f with run := fun args g prev =>
       if g.entity == .company then f.run args g prev
       else f.run args { g with household := sdlRemunerationHousehold g } prev }
-  else if f.name == "Capital gains tax (taxable capital gain in taxable income)" then
+  else if f.name == "1100 income stacked on the 1.x income tax" then
     -- stackedOnRouted (2 Dec 2026): the taxable capital gain is «included in the taxable income» of the person
     -- (Income Tax Act s. 26A), so it stacks on the whole ordinary income: the amounts this layer routes into
     -- ordinary income (a termination payment that is not a severance benefit, s. 1 (1) gross income para. (d);
