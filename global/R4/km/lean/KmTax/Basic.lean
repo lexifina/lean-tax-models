@@ -38,6 +38,36 @@ def person (w soc : Int) : Int × Int :=
   let taxable := pos (afterSoc - pct frais afterSoc)
   (taxable, sched.tax Rule.unitDown taxable)
 
+/-- Code général des impôts, édition 2023 (Ministère de la Justice, justice.gouv.km, comores-cgi-2023.pdf).
+Art. 44 2): « Le revenu global net correspond à la somme des revenus nets catégoriels ci-après : les traitements, salaires,
+pensions, et rentes viagères ; les revenus de valeurs mobilières ; les revenus fonciers ; les bénéfices des activités
+artisanales, agricoles, industrielles et commerciales ; les bénéfices des professions non commerciales et assimilées »;
+art. 62: « Les dividendes sont soumis à l'impôt au titre des valeurs mobilières »; art. 73: the tax on revenus de valeurs
+mobilières paid by an individual « s'impute sur le montant » of the income tax (the art. 109 withholding is a credit).
+Art. 97: one scale on that income. Art. 98: for business and professional profits « l'impôt ainsi calculé ne peut être
+inférieur à 1 % du chiffre d'affaires hors taxes » (5 % without a tax number: not modelled).
+Arts. 89-90 (L.F.R. 2022): « La Taxe Professionnelle Unique (TPU) se substitue à l'impôt sur le revenu des contribuables
+ayant un chiffre d'affaires inférieur ou égal à 20.000.000 KMF hors taxes »; art. 91: the TPU is one to four times the
+patente. The turnover is the adult's `businessRevenue`, and at least the stated profit. Above 20 000 000 KMF the profit
+(`selfEmployment`) joins the global income; at or below it the TPU applies and is not computed (the patente is not an input).
+Returns (global taxable income, tax, TPU case). -/
+def tpuLimit : Int := 20000000
+def globalPerson (w soc se rev div : Int) : Int × Int × Bool :=
+  let wt := (person w soc).1
+  let turn := max (pos rev) (pos se)
+  let ctrl := decide (turn > tpuLimit)
+  let base := wt + (if ctrl then pos se else 0) + pos div
+  let t := sched.tax Rule.unitDown base
+  let tmin := if ctrl then pct 100 (pos rev) else 0
+  (base, max t tmin, decide (se ≠ 0) && !ctrl)
+
+/- Profit 30 000 000: 17 500 + 50 000 + 75 000 + 200 000 + 250 000 + 30 % x 26 500 000 = 8 542 500. Dividends 1 000 000
+alone: 17 500 + 50 000 = 67 500. Profit 100 000 on a turnover of 50 000 000: the 1 % minimum, 500 000. Profit 5 000 000
+(turnover not above 20 000 000): TPU, no income tax on it. -/
+#guard (globalPerson 0 0 30000000 0 0).2.1 = 8542500 ∧ (globalPerson 0 0 0 0 1000000).2.1 = 67500
+#guard (globalPerson 0 0 100000 50000000 0).2.1 = 500000 ∧ (globalPerson 0 0 5000000 0 0) = (0, 0, true)
+#guard (globalPerson 3000000 0 0 0 0).2.1 = (person 3000000 0).2
+
 def out (c : Canon) : Out :=
   let soc := (c.int? "socialEmployee").getD 0
   let n := c.adults.length
@@ -50,11 +80,17 @@ def out (c : Canon) : Out :=
     if n ≤ 1 then x else if wsumS = 0 then (if i = 0 then half1 x else half2 x)
     else if i = 0 then x - divR .down (x * socW.getD 1 0) wsumS else divR .down (x * socW.getD 1 0) wsumS
   let share (i : Nat) : Int := socBy soc i
-  let ps := (c.adults.zip (List.range n)).map fun (a, i) => person (a.wages + a.pension) (share i)
-  let tax := sumInts (ps.map (·.2))
+  let raws := (arrField c.raw "adults").toList
+  let dv : Int := pos c.dividends
+  let divShare (i : Nat) : Int := if n ≤ 1 then dv else if i = 0 then half1 dv else half2 dv
+  let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
+    globalPerson (a.wages + a.pension) (share i) a.selfEmployment (intField (raws.getD i Lean.Json.null) "businessRevenue") (divShare i)
+  let tax := sumInts (ps.map (·.2.1))
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income (art. 98 turnover minimum) not modelled"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["revenus de valeurs mobilières, rents and gains not modelled"] else []) ++
+    (if ps.any (·.2.2) then ["business turnover (businessRevenue, at least the profit) not above 20 000 000 KMF: the taxe professionnelle unique replaces the income tax (CGI arts. 89-91: one to four times the patente); the patente is not an input: not computed"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) && !(ps.any (·.2.2)) then ["business profit in the global income (CGI arts. 44, 97), not below 1 % of businessRevenue (art. 98); the 5 % minimum without a tax number not modelled"] else []) ++
+    (if c.dividends ≠ 0 then ["dividends in the global income on the art. 97 scale (CGI arts. 44, 62; the art. 109 withholding is a credit, art. 73); split equally for a couple"] else []) ++
+    (if c.interest ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["interest, rents and gains not modelled"] else []) ++
     (if soc = 0 then ["employee social contributions not modelled (rate not reached): give socialEmployee"] else [])
   Out.make c "KM" "KMF" tax (employeeSocial := soc)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.1))), Out.d "irppWages" tax,

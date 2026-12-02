@@ -435,13 +435,40 @@ def payoutParts (r : PRes) (pay : Int) (y : YP := y2025) : Int × Int :=
   let s := if r.aowAged then split 0 pay false y else split pay 0 (r.split.aow > 0 || r.split.total == 0) y
   (s.ib, pay - s.ib)
 
+/-- Zorgtoeslag, berekeningsjaar 2026 (cents a year). Wet op de zorgtoeslag, text in force on 1 January 2026:
+art. 2 lid 1 "Indien de normpremie voor een verzekerde in het berekeningsjaar minder bedraagt dan de standaardpremie
+in dat jaar, heeft de verzekerde aanspraak op een zorgtoeslag ter grootte van dat verschil. Voor een verzekerde met
+een partner wordt daarbij tweemaal de standaardpremie in aanmerking genomen"; lid 3: with a partner "4,289% van het
+drempelinkomen, vermeerderd met 13,730% van het toetsingsinkomen voor zover dat boven het drempelinkomen uitgaat",
+without a partner 1,912 % and 13,730 %; lid 5: the claim is set for each calendar month. Art. 1 lid 1 f: the
+drempelinkomen is 108 % of twelve times the January monthly amount of Wet minimumloon art. 8 lid 1 b (€ 2.294,40 per
+1 January 2026): € 29.735,424. Standaardpremie 2026: € 2.119 (Regeling vaststelling standaardpremie en
+bestuursrechtelijke premies 2026 art. 1). Art. 3 lid 1: no claim where the rendementsgrondslag of Wet IB 2001
+art. 5.3 at the start of the year exceeds € 146.011, or € 184.633 jointly with a full-year partner. Toetsingsinkomen
+(Awir art. 7-8): the verzamelinkomen, of both partners together. Awir art. 14 lid 1, 4, 5: granted on application,
+rounded to whole euros, not granted below € 24. Read only where the household states the application
+(`nlZorgtoeslagClaimed`); both adults are taken as insured. -/
+def zorgtoeslag26 (partner : Bool) (vi rg : Int) : Int :=
+  if rg > (if partner then 18463300 else 14601100) then 0 else
+  -- thousandths of a euro
+  let drempel : Int := 29735424
+  let over : Int := max 0 (vi * 10 - drempel)
+  let norm : Int := ((if partner then 4289 else 1912) * drempel + 13730 * over) / 100000
+  let yr : Int := max 0 ((if partner then 2 else 1) * 2119000 - norm)
+  let month : Int := (yr + 6000) / 12000
+  if 12 * month < 24 then 0 else 12 * month * 100
+#guard zorgtoeslag26 false 2500000 0 == 154800 ∧ zorgtoeslag26 false 2500000 14601200 == 0
+  ∧ zorgtoeslag26 false 3500000 0 == 82800 ∧ zorgtoeslag26 true 3500000 0 == 224400 ∧ zorgtoeslag26 false 5000000 0 == 0
+
 def outJson (o : Opts) (c : Canon) : Json :=
   let h := assess o c
   let y := ypFor c.year
   let rows := h.people.zip h.payouts
   let it := rows.foldl (fun a (r, pay) => a + r.taxDue - (payoutParts r pay y).1) 0
   let soc := rows.foldl (fun a (r, pay) => a + r.premDue + r.zvw - (payoutParts r pay y).2) 0
-  let ben := h.kb + h.kgb
+  let ztClaimed := c.year == 2026 && (c.bool? "nlZorgtoeslagClaimed").getD false
+  let zt : Int := if ztClaimed then zorgtoeslag26 h.partner (h.people.foldl (fun a r => a + r.vi) 0) h.box3.rg else 0
+  let ben := h.kb + h.kgb + zt
   let unsup : List String :=
     (if (TaxKernel.arrField c.raw "adults").toList.any (fun a => ibKortingScopeOf a != 2) then
       ["non-resident adult (Wet IB 2001 art. 2.7 lid 1): no heffingskorting voor de inkomstenbelasting, or only its arbeidskorting/IACK part for an EU/EEA/Swiss/BES resident who is not kwalificerend; premium part kept; art. 7.6 box 3 scope and final dividendbelasting not read"] else []) ++
@@ -450,7 +477,8 @@ def outJson (o : Opts) (c : Canon) : Json :=
       ["box 3 taxes a deemed return on wealth at 1 January (Wet IB art. 5.2), not interest/dividends/gains/rent: "
         ++ "give nlBank, nlOtherAssets, nlDebts (euros) to tax it; the flows given are not taxed here"] else []) ++
     (if c.adults.length > 2 then ["more than 2 adults"] else []) ++
-    ["toeslagen (zorgtoeslag, huurtoeslag, kinderopvangtoeslag) not modelled"] ++
+    [if ztClaimed then "huurtoeslag, kinderopvangtoeslag not modelled"
+     else "toeslagen (zorgtoeslag, huurtoeslag, kinderopvangtoeslag) not modelled"] ++
     (if (provedActualBox3 c).isSome then [] else
       ["box-3 tegenbewijs (actual return lower than deemed) not modelled"]) ++
     ["starters' zelfstandigenaftrek, jonggehandicaptenkorting, groene beleggingen, lijfrente jaarruimte not modelled"]
@@ -465,7 +493,7 @@ def outJson (o : Opts) (c : Canon) : Json :=
       ("TC", jc (h.people.foldl (fun a r => a + min r.split.ib (r.t1 + r.t2 + r.t3)) 0)),
       ("premieVolksverzekeringenDue", jc (h.people.foldl (fun a r => a + r.premDue) 0)),
       ("zvwBijdrage", jc (h.people.foldl (fun a r => a + r.zvw) 0)),
-      ("kinderbijslag", jc h.kb), ("kindgebondenBudget", jc h.kgb),
+      ("kinderbijslag", jc h.kb), ("kindgebondenBudget", jc h.kgb), ("zorgtoeslag", jc zt),
       ("box3", Json.mkObj [("rendementsgrondslag", jc h.box3.rg), ("grondslag", jc h.box3.grondslag),
          ("voordeel", jc h.box3.voordeel),
          -- WetIB5.2/10.6ter; official2026 provisional publication, cited in Years.y2026.

@@ -129,7 +129,7 @@ def engineCharges (table : List (String × PropertyParams)) (g : CanonGlobal) : 
   if g.year != 2026 then [] else
   let h := g.household.raw
   (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j, i) =>
-    -- fable1, 2 Dec 2026 (CALC-US-1): a record without a region lies in the state the household states (not California:
+    -- model review, 2 Dec 2026 (CALC-US-1): a record without a region lies in the state the household states (not California:
     -- that stays with the Los Angeles default of UsGlobal/Transfers.lean)
     let r0 := strField j "region"
     let hst0 := strField g.household.raw "usState"
@@ -161,7 +161,7 @@ def engineNotes (table : List (String × PropertyParams)) (g : CanonGlobal) : Li
   if g.year != 2026 then [] else
   let h := g.household.raw
   let ps := (arr (g.raw.getObjValD "assets")).filterMap fun j =>
-    -- fable1, 2 Dec 2026 (CALC-US-1): a record without a region lies in the state the household states (not California:
+    -- model review, 2 Dec 2026 (CALC-US-1): a record without a region lies in the state the household states (not California:
     -- that stays with the Los Angeles default of UsGlobal/Transfers.lean)
     let r0 := strField j "region"
     let hst0 := strField g.household.raw "usState"

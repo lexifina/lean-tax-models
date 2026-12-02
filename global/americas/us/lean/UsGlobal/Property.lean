@@ -89,7 +89,7 @@ def vlfF : Family :=
   { base with run := fun a g p =>
       -- filter out assets with an explicit non-CA region (e.g. region = "OR", "IN", "PA");
       -- assets with no region (region = "") remain: they are CA vehicles in the CA VLF grids.
-      -- fable1, 2 Dec 2026 (CALC-US-1): a vehicle without a region is a California vehicle only when the household states
+      -- model review, 2 Dec 2026 (CALC-US-1): a vehicle without a region is a California vehicle only when the household states
       -- no state or California (R&TC § 10751: vehicles registered in California); a Mississippi household's is not.
       let hs := strField g.household.raw "usState"
       let g' := { g with assets := g.assets.filter fun v => (v.region == "" && (hs == "" || hs == "CA")) || v.region == "CA" }

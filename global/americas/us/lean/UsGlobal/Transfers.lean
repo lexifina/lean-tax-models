@@ -33,7 +33,7 @@ def prop13 : PropertyTax := { name := "Property tax, general levy 1 % (Los Angel
       voter-approved debt-service rates; FY 2025-26 and FY 2026-27 billing data).
     * Other CA-LA / no-region real estate: Prop 13 1 % general levy fallback
       (Cal. Const. art. XIII A § 1 (a)). -/
-/- fable1, 2 Dec 2026 (CALC-US-1). The Los Angeles levies are the model's default for a real-estate record that names
+/- model review, 2 Dec 2026 (CALC-US-1). The Los Angeles levies are the model's default for a real-estate record that names
 no place only when the household states no state or California: a household that states another state (`usState`) does
 not owe a Los Angeles County or City tax on it (Cal. R&TC § 104, § 404: property is assessed in the county where it is
 situated; § 11911: the deed tax is the county's where the realty is located). Before, a Mississippi or Minnesota

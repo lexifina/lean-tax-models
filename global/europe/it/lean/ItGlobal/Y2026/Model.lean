@@ -45,6 +45,8 @@ def familyYear (n : String) : FamilyYear :=
   | "4200 IVIE (immobili all'estero)" =>
     .same "L. 199/2025, Normattiva official full text read; no IVIE/IVAFE or DL 201/2011 art. 19 amendment found (https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2025-12-30;199!vig=; whole-text keyword check)"
   | "5111 IVA, 5121 accise" => .replace Consumption.families
+  | "5120 Imposta sui servizi digitali" =>
+    .same "D.Lgs. 174/2024, Allegato, artt. 62-74 (Normattiva text in force in 2026: art. 64 from 1.1.2025, art. 74 unchanged)"
   | "5200 Addizionale erariale (superbollo)" =>
     .same "D.L. 98/2011 art. 23 c. 21 and D.L. 201/2011 art. 16 c. 15-ter: no amendment since 2011 in the testo vigente (italy-law art-023.md at b4029d07, 2026-07-04; art-016.md at 4653c34a, 2026-08-12; I entry 11)"
   | "2200/3000 employer contributions" => .replace Social.families
