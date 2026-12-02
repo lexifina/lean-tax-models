@@ -82,7 +82,7 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "salaryTaxJanAug" (sumInts (c.adults.map fun a => perPeriodIdx 12 (fun i m => if i < 8 then monthTax i m else 0) a.wages)),
       Out.dStr "note" "2026: amended Law on Income Tax (2025) art. 38(1) for every month (in force from 1 September 2025, art. 74); bank-deposit interest exempt (art. 34(12)); dividends and rent 10 %"])
     (unsupported := (if c.adults.any (fun a => a.wages > 0) then ["social security: the insured-wage ceiling of LAK 4,500,000 a month is PwC's (2026); the government decision of SSL art. 77 itself was not read"] else []) ++
-      (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employment: the law taxes gross receipts of unregistered professionals by activity (art. 39/38 items 3-5); not mapped from net income"] else []) ++
+      (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employment: taxed on a line of its own: 5 % of the net profit as a micro-enterprise (arts. 26-29), or with simplifiedRegime 2 % of businessRevenue above LAK 100,000,000 (art. 38 (3.4)); an enterprise above micro size bears 20 % (art. 15) as a company"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains: 2 % of the sale price of shares or land (art. 39(3) / 38(3)) needs the price"] else []) ++
       ["minimum wage (2025 law art. 34(1) and the note to art. 38(1)): bands used as printed; a government minimum-wage change in 2026 was not checked"])
 

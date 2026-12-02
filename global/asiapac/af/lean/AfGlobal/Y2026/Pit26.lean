@@ -47,7 +47,7 @@ def compute (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.1))),
                 Out.dStr "authority" "Income Tax Law 2009 art. 4 (3) to 11 July 2026; from 12 July 2026 (21 Saratan 1405) the Ministry of Finance package: exempt to AFN 10,000 a month, 2 % band abolished, 10 % to 100,000 and 15 % above; the year split by days (192/173)"])
     (unsupported := ["the 12 July 2026 schedule is taken from the Ministry of Finance release and the official announcement (alemarahenglish.af); the implementing text was not reached; the year is split by days",
-      "rent (Art. 16, 59), interest and dividends (Income Tax Law 2009 Arts. 13, 46) and pensions (Art. 17 (2): government pensions exempt) not modelled",
+      "rent (Art. 16, 59), interest (Income Tax Law 2009 Arts. 13, 46) and pensions (Art. 17 (2): government pensions exempt) are not computed; dividends bear the 20 % withholding of Art. 46 (1) 2 on a line of their own",
       "no employee social contribution modelled (pension law not reached)"])
 
 def country : Country :=
