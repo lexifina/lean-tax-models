@@ -25,7 +25,19 @@ def fam0 : Family :=
               (statute := "Tariffs Law art. 11(3): payments to employees under 16 hired under the Labour Code are exempt")]
           else []
         else
-          [charge .sscEmployer "Страховые взносы (employer 17.25 %)" a.wages pos (fun b => divR .down (1725 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on Tariffs of Insurance Contributions")]) }
+          -- Corrected 2 Dec 2026 (X-cb865bdf, X-38c14193, X-1d999589). Tariffs Law (No. 8 of 24 January 2004) art.
+          -- 2-2(1)(а), inserted by Law No. 136 of 23 July 2024 art. 7 (
+          -- EMPLOYER_SCOPE.md): «Для работодателей (за исключением, указанных в пункте 3 настоящей статьи) ... в размере
+          -- 2,25 процента». Art. 2-2 is the rule for businesses and non-profit organisations; the 17.25 % of art. 2 stays
+          -- for the classes of art. 2-2(3) (budget-financed bodies, nationally significant mining, electricity/heat/gas
+          -- supply, alcohol, tobacco and fuel, cellular and internet operators, banks and credit institutions), stated by
+          -- the adult's `kgEmployerArticle2: true`. The art. 13(3) minimum base (100 % of the district average wage) is not
+          -- applied: the district and the wage series are not in the inputs.
+          let adult := (arrField g.household.raw "adults")[k]?.getD Lean.Json.null
+          if boolField adult "kgEmployerArticle2" then
+            [charge .sscEmployer "Страховые взносы (employer 17.25 %)" a.wages pos (fun b => divR .down (1725 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on Tariffs of Insurance Contributions art. 2(1)(а), for the employers of art. 2-2(3)")]
+          else
+            [charge .sscEmployer "Страховые взносы (employer 2.25 %)" a.wages pos (fun b => divR .down (225 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on Tariffs of Insurance Contributions art. 2-2(1)(а) (Law No. 136 of 23 July 2024 art. 7)")]) }
 
 def families : List Family := [fam0]
 
@@ -41,6 +53,6 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company then [] else uncomputed.map fun k =>
     s!"2200 employer contributions on adult {k + 1}: not computed: Tariffs Law art. 11(3) requires hiring under the Labour Code; adult employmentUnderLabourCode was not stated")
 
-#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [17250]
+#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [2250] -- art. 2-2(1)(а): 2.25 % for an employer outside art. 2-2(3) (was 17250; corrected 2 Dec 2026)
 
 end KgGlobal.Social

@@ -52,7 +52,8 @@ private def centsPerLeone : Int := 100
 private def personAmounts (nassitCents : Int) (adult : Adult) : Int × Int :=
   let wageCents := centsPerLeone * pos adult.wages
   let deduction := min (pos nassitCents) (pct retirementCapPct wageCents)
-  let baseCents := pos (wageCents + centsPerLeone * adult.selfEmployment - deduction)
+  -- ITA 2000 s. 23(1)(g): a pension from a former employment is employment income, on the same annual scale
+  let baseCents := pos (wageCents + centsPerLeone * adult.selfEmployment + centsPerLeone * pos adult.pension - deduction)
   -- Finance Act 2020 s. 21, First Schedule Part I: apply the annual bands to each individual's chargeable income.
   ((sched.mapLo (· * centsPerLeone)).ticks baseCents, baseCents)
 
@@ -67,11 +68,20 @@ def out (c : Canon) : Out :=
   let nassit := if useStat then pct nassitWorkerBp (sumInts (c.adults.map fun a => pos a.wages)) else nassitIn
   let amounts := c.adults.zipIdx.map fun (adult, index) => personAmounts (nassitCentsOf adult index) adult
   let incomeTax := divR .down (sumInts (amounts.map (·.1))) (centsPerLeone * BP)
+  -- ITA 2000 s. 120(3)(a) and the rate table of the Finance Act 2024 (Rents 10 %): rental income tax of a resident at
+  -- 10 % of the rent above the annual threshold of SLE 7,200 (Finance Act 2022 s. 11: "non taxable threshold of
+  -- Le600,000 monthly or Le7,200,000 per annum"; that Act is not held on this server, the words are as reported);
+  -- the Finance Act 2026 s. 11 repeals only paragraph (l)
+  let rentTax := divR .down (pos (c.rentalIncome - 7200) * 1000) BP
+  -- ITA 2000 s. 57(1) as replaced by the Finance Act 2021 s. 13: "Capital gains tax shall be payable by a chargeable
+  -- person at the rate of 25 percent of the capital gain" (the household's net `capitalGains`; s. 61 exemptions not read)
+  let cgt := divR .down (pos c.capitalGains * 2500) BP
+  let incomeTax := incomeTax + rentTax + cgt
   let chargeableIncome := divR .down (sumInts (amounts.map (·.2))) centsPerLeone
   let unsup :=
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["interest, dividends and rents: withholding rules not modelled"] else []) ++
-    (if c.capitalGains ≠ 0 then ["gains not modelled"] else []) ++
-    (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
+    (if c.rentalIncome ≠ 0 then ["rent: 10 % of the gross rent above SLE 7,200 a year (ITA s. 120(3)(a); Finance Acts 2022 s. 11 and 2024); repairs allowance not read"] else []) ++
+    (if c.capitalGains ≠ 0 then ["capitalGains: 25 % (ITA s. 57(1), Finance Act 2021 s. 13); s. 61 exemptions not read"] else []) ++
+    (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pension: taxed as employment income on the annual scale (ITA s. 23(1)(g)); statutory NASSIT benefits and lump sums not told apart"] else [])
   Out.make c "SL" "SLE" incomeTax (employeeSocial := pos nassit)
     (detail := [Out.d "chargeableIncome" chargeableIncome,
       Out.dStr "currency" "new leones (SLE); the Act's amounts are in old leones, divided by 1,000 (Redenomination Regulations 2024 reg. 3(6))",
