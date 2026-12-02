@@ -51,7 +51,48 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => LtGlobal.Consumption.unsupported args g ++ LtGlobal.Corporate.unsupported args g ++ LtGlobal.Social.unsupported args g ++ LtGlobal.Y2026.Capital.unsupported args g }
 
-def model : GlobalModel := LtGlobal.model.forYear plan
+/-- Nekilnojamojo turto mokestis of natural persons (3 Dec 2026). Nekilnojamojo turto mokesčio įstatymas Nr. X-233,
+consolidated edition in force from 1 May 2026 (Register of Legal Acts, open-data copy, read 3 Dec 2026), as amended
+by the law Nr. XV-344 of 26 June 2025 for the tax periods of 2026 and later. Art. 3 (1): «Mokestį moka
+nekilnojamojo turto savininkai»; art. 8 (1): the taxable value is the average market value of the latest mass
+valuation. Main home (art. 2 (8), the dwelling where the owner has declared residence): art. 6 (4): the municipal
+council fixes a tax-free amount «ne mažesnį (ne mažesnius) negu 450 000 eurų»; art. 6 (5): and a rate «nuo 0,1 iki
+1 procento» on the part above it; law XV-344 art. 2 (5): where the council fixed none by 1 December 2025, «2026
+metais jos teritorijoje pagrindiniam gyvenamajam būstui galioja 0,1 procento mokesčio tarifas pagrindinio
+gyvenamojo būsto mokestinės vertės daliai, viršijančiai 450 000 eurų». Vilnius adopted no such decision (its
+decision Nr. 1-1551 of 19 November 2025 fixes other rates), so 0.1 % above 450,000 applies there in 2026 and is
+this model's rule for a `home`. Other dwellings, garden houses and garages of natural persons (art. 6 (6)), on
+their total taxable value: «neviršijančiai 50 000 eurų, taikomas 0 procentų»; 0,2 % to 200 000; 0,4 % to 400 000;
+0,6 % to 600 000; 0,8 % to 1 000 000; 1 % above: applied to the `realEstate` assets of the line together.
+The base is the asset's `assessed` value (the mass valuation), else its market value. Not applied: a municipality
+that fixed a higher tax-free amount or rate for the main home; the reliefs of art. 7. -/
+def ltNtmOther (v : Int) : Int :=
+  let sl (lo hi : Int) : Int := max 0 (min v hi - lo)
+  divR .down (2 * sl 50000 200000 + 4 * sl 200000 400000 + 6 * sl 400000 600000 + 8 * sl 600000 1000000 + 10 * max 0 (v - 1000000)) 1000
+
+def nekilnojamojoTurtoMokestis26 : Family :=
+  { name := "4100 Nekilnojamojo turto mokestis (fiziniai asmenys)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let homes := g.assets.zipIdx.filterMap fun (a, i) =>
+        if a.kind != .home then none else
+        let due := divR .down (max 0 (a.statutoryValue - 450000)) 1000
+        if due ≤ 0 then none else
+        some (flatCharge .propertyRecurrent "Nekilnojamojo turto mokestis, pagrindinis gyvenamasis būstas" due (event := s!"asset {i + 1}") (level := .local)
+          (base := a.statutoryValue)
+          (statute := "Nekilnojamojo turto mokesčio įstatymas art. 6 (4)-(5); law XV-344 art. 2 (5): 0.1 % of the main home's taxable value above 450,000 euros in 2026"))
+      let other := ((g.assets.filter fun a => a.kind == .realEstate).map (·.statutoryValue)).foldl (· + ·) 0
+      let dueO := ltNtmOther other
+      homes ++ (if dueO ≤ 0 then [] else
+        [flatCharge .propertyRecurrent "Nekilnojamojo turto mokestis, kitas gyvenamasis turtas" dueO (event := "year") (level := .local) (base := other)
+          (statute := "Nekilnojamojo turto mokesčio įstatymas art. 6 (6): 0 % to 50,000 euros of total taxable value, then 0.2 / 0.4 / 0.6 / 0.8 / 1 % by slice")]) }
+
+#guard ltNtmOther 300000 == 700
+#guard ltNtmOther 50000 == 0
+
+def model : GlobalModel :=
+  { LtGlobal.model.forYear plan with
+    families := (LtGlobal.model.forYear plan).families ++ [nekilnojamojoTurtoMokestis26] }
 
 #guard (LtGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

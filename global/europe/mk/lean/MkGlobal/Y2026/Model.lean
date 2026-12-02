@@ -48,7 +48,63 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => (if g.consumption.any (fun z => z.good == .beer || z.good == .wine || z.good == .spirits) then ["MK standardalcohol: read Customs arts57-59 and full265/2024 amendment; official Ministry49251/68706 records active26Nov2026 list no later amendment. Standard rates continuity supported at gradeB; consolidated/current-register coverage is not a full Gazette audit. Art59(2) ABV rounding deferred to EU accession byart126, not applied. Fermented/intermediate products, producer-specific relief and release facts remain qualified."] else []) ++ MkGlobal.F2Gains0.notes26 g ++ MkGlobal.Consumption.excNotes g ++ droppedNotes args g }
 
-def model : GlobalModel := MkGlobal.model.forYear plan
+/-- Данок на имот, the yearly property tax (3 Dec 2026). Закон за даноците на имот, as quoted by the Constitutional
+Court (decision У.бр.75/2022 of 18 September 2024, ustavensud.mk, read 3 Dec 2026): art. 6 (1): «стапките на
+данокот на имот ... се пропорционални и изнесуваат од 0,10% до 0,20%», fixed by decision of the municipal council
+(in Skopje by the councils of its municipalities and of the City). As restated in a council decision under the Act
+(Municipality of Kumanovo, 2026, kumanovo.gov.mk): the taxpayer is the owner; for the dwelling and yard «во кој
+живее» the owner «има право на намалување на пресметаниот данок на имот во висина од 50%».
+The rate is `localRates.propertyTax` (percent; on the line, in the household or on the asset) kept within 0.10 to
+0.20; where it is not given the statutory minimum of 0.10 % is used, because the decision of the City of Skopje
+for 2026 could not be read. The base is the asset's `assessed` value (the municipal assessment of market value),
+else its market value. A `home` is the dwelling the owner lives in: half the tax. -/
+def mkAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+/-- The rate in hundredths of a percent (10 to 20). -/
+def mkPropertyRate (g : CanonGlobal) (i : Nat) : Int :=
+  let pick (j : Lean.Json) : Option LocalRateDecl := (localEntry? j "propertyTax").join
+  match (pick (localRatesOf (mkAssetJson g i))).orElse (fun _ => pick (localRatesJson g)) with
+  | some r => min 20 (max 10 (divR .down (100 * r.num) r.den))
+  | none => 10
+
+def danokNaImot26 : Family :=
+  { name := "4100 Данок на имот", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !a.kind.isRealEstate then none else
+        let full := divR .down (mkPropertyRate g i * a.statutoryValue) 10000
+        let due := if a.kind == .home then divR .down full 2 else full
+        if due ≤ 0 then none else
+        some (flatCharge .propertyRecurrent "Данок на имот" due (event := s!"asset {i + 1}") (level := .local) (base := a.statutoryValue)
+          (statute := "Закон за даноците на имот art. 6: 0.10 % to 0.20 % by council decision (0.10 % where no rate is given); half for the dwelling the owner lives in")) }
+
+/-- Данок на промет на недвижности. Закон за даноците на имот art. 22 (1) (same decision of the Constitutional
+Court): «стапките на данокот на промет на недвижности се пропорционални и изнесуваат од 2% до 4%», fixed by the
+council; the taxpayer is «продавач на недвижноста», and by exception the buyer «доколку во договорот за
+купопродажба на недвижноста, е договорено данокот да го плати купувачот»; the base is the price where it is higher
+than the assessed market value, else that value. On a purchase nothing therefore falls on the buyer by law; where
+the contract puts the tax on the buyer (`purchases[].mkBuyerPaysTransferTax`), it is booked at
+`localRates.transferTax` (percent, kept within 2 to 4), else at the statutory minimum of 2 %. -/
+def mkPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "purchases").toList.getD i Lean.Json.null
+
+def danokNaPromet26 : Family :=
+  { name := "4400 Данок на промет на недвижности (купувач по договор)", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate || !boolField (mkPurchaseJson g i) "mkBuyerPaysTransferTax" then none else
+        let bp : Int := match (localEntry? (localRatesJson g) "transferTax").join with
+          | some r => min 400 (max 200 (divR .down (100 * r.num) r.den))
+          | none => 200
+        let v := max p.price p.assessed
+        some (flatCharge .transactions "Данок на промет на недвижности" (divR .down (bp * v) 10000) (event := s!"purchase {i + 1}") (level := .local) (base := v)
+          (statute := "Закон за даноците на имот art. 22: 2 % to 4 % by council decision; on the buyer only where the contract so provides")) }
+
+#guard ((danokNaImot26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 6000000 }] } []).map (·.due)) == [3000]
+
+def model : GlobalModel :=
+  { MkGlobal.model.forYear plan with
+    families := (MkGlobal.model.forYear plan).families ++ [danokNaImot26, danokNaPromet26] }
 
 #guard (MkGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

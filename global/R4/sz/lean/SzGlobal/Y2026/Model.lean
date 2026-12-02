@@ -50,15 +50,15 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .cigarettes) then ["5121 Eswatini 2026 excise: the SACU common amounts from 25.2.2026 (Namibia GN 111 of 2026); Eswatini's own adopting notice for 2026 not read"] else []) ++ droppedNotes args g }
 
-/-- Municipal rates on a home (2 Dec 2026). Rating Act, 1995 (Act No. 4 of 1995): each rate is made, levied and
-assessed on immovable property on the basis of the valuation of the land and the improvements on it, at the
-percentage of the rateable value the council sets each year. Municipal Council of Mbabane (mbabane.org.sz, rates
-pages, read 2 Dec 2026): «The valuation roll forms the basis upon which Council levies rates on properties in the
-urban area». The Act's sections were not read on an official host today and no council's 2026 percentage was found,
-so the rate is an input without a default: `localRates.propertyTax` (percent of the valuation; on the line, in the
-household or on the asset), applied to the asset's assessed value (the valuation roll), else its market value.
-Without the rate nothing is booked and the line is listed. Separate rates on land and on improvements, where a
-council uses them, are not distinguished. -/
+/-- Municipal rates on a home (2 Dec 2026; the Act read 3 Dec 2026 in the copy of the Municipal Council of Manzini,
+manzinicity.co.sz). Rating Act, 1995 (Act No. 4 of 1995) s. 4: «the local authority shall make, assess and levy a
+general rate each financial year upon all immovable property within the area of such local authority»; s. 6 (1):
+«Each rate shall be made, levied and assessed on immovable property on the basis of the valuation of the land and
+improvements thereon ... If the combination option is used, separate rates may be applied to the land and
+improvements components of the valuation»; s. 13: the valuation is the market value; s. 29: paid by the owner.
+The rate is an input: `localRates.propertyTax` (percent of the valuation; on the line, in the household or on the
+asset), applied to the asset's assessed value (the valuation roll), else its market value. Exemptions of s. 7
+(worship, schools, charities and others) are not applied. -/
 def municipalRates : LocalTax :=
   { key := "propertyTax", name := "Municipal rates", base := .assets [.home, .realEstate, .land],
     unit := .percent,
@@ -66,10 +66,38 @@ def municipalRates : LocalTax :=
 
 def municipalRates26 : Family := municipalRates.family
 
+/-- The capital's rates where no rate is given (3 Dec 2026). Municipal Council of Mbabane, Approved Annual Operating
+Plan 2026-2027 (mbabane.org.sz, read through OCR), rates for the 2026/2027 financial year: «1. Developed Private
+Residential: a. Land 1.16; b. Improvements 0.25» (percent; 1.11 and 0.24 the year before). The land part is the
+asset's `landValue`; the improvements are the rest of the valuation. Applied to a `home` only where the line gives
+no `localRates.propertyTax` and gives `landValue`; without `landValue` the split cannot be made and the line stays
+listed. Leased, vacant and commercial categories carry other percentages and need the rate as an input. -/
+def szAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+def szNoRate (g : CanonGlobal) (i : Nat) : Bool :=
+  (localEntry? (localRatesJson g) "propertyTax").isNone && (localEntry? (localRatesOf (szAssetJson g i)) "propertyTax").isNone
+
+def mbabaneRates26 : Family :=
+  { name := "4100 Municipal rates (Mbabane 2026/27: land and improvements)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if a.kind != .home then none else
+        let land := intField (szAssetJson g i) "landValue"
+        if !(szNoRate g i) || land ≤ 0 then none else
+        let impr := max 0 (a.statutoryValue - land)
+        some (flatCharge .propertyRecurrent "Municipal rates, Mbabane developed private residential" (divR .down (116 * land + 25 * impr) 10000)
+          (event := s!"asset {i + 1}") (level := .local) (base := a.statutoryValue)
+          (statute := "Rating Act, 1995 ss. 4, 6; Municipal Council of Mbabane rates 2026/27: developed private residential, land 1.16 %, improvements 0.25 %")) }
+
+def szRatesNotes (g : CanonGlobal) : List String :=
+  if (mbabaneRates26.run [] g []).length == (g.assets.filter fun a => a.kind.isRealEstate).length then [] else municipalRates.unknown g
+
+#guard ((mbabaneRates26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 1000000 }] } []).map (·.due)) == []
+
 def model : GlobalModel :=
   { SzGlobal.model.forYear plan with
-    families := (SzGlobal.model.forYear plan).families ++ [municipalRates26],
-    unsupported := fun args g => (SzGlobal.model.forYear plan).unsupported args g ++ municipalRates.unknown g }
+    families := (SzGlobal.model.forYear plan).families ++ [municipalRates26, mbabaneRates26],
+    unsupported := fun args g => (SzGlobal.model.forYear plan).unsupported args g ++ szRatesNotes g }
 
 #guard (SzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
