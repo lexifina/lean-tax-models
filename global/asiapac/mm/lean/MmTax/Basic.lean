@@ -111,7 +111,7 @@ def twoAdultNonresidentSalary (c : Canon) : Bool :=
   && c.charitable == 0 && c.pensionContributions == 0
   && (adultNonresident c 0 || adultNonresident c 1)
 
-/-- Union Taxation Law 2025 s. 24(b) (official English text held, the 2024 Law has
+/-- 2026-11-30: Union Taxation Law 2025 s. 24(b) (official English text held, the 2024 Law has
 the same words): "If a foreigner is a non-resident, the reliefs under sections 6 and 6A of the Income Tax Law shall not be
 deducted. In the case of income under the salary head, the income tax shall be levied on total income at the tax rates in
 subsection (c) of section 19 of this Law." One explicitly non-resident adult whose `nationality` is stated and is not

@@ -94,7 +94,7 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
 
 def homeFamilies : List String := ["4400 Property transfer tax (F2)"]
 
-def model : GlobalModel :=
+def modelBase26 : GlobalModel :=
   { modelPreHome with
     families := modelPreHome.families.map fun f =>
       if homeFamilies.contains f.name then
@@ -109,6 +109,47 @@ def model : GlobalModel :=
       match homeLines g with
       | none => modelPreHome.unsupported args g
       | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
+
+/-- Property tax on a residential property (3 Dec 2026). Property Tax Act Cap. 257B (laws.gov.gd) s. 3 (1): the tax
+is charged «at such rates as may be determined by the Minister by Order published in the Gazette ... on the taxable
+value of every taxable property»; s. 7 (1): borne by the owner on 1 January; s. 14: «where a property is used
+wholly or mainly as an owner occupied dwelling-house, a sum of one hundred thousand dollars shall be allowed as a
+deduction from the taxable value of the building», where the owner occupies it for nine months or more of the
+year. Property Tax Order, 2013 (S.R.O. No. 31 of 2013, laws.gov.gd, read 3 Dec 2026), Schedule: «Residential:
+Land 0.2 %, Building 0.3 %»; no later rate order is in the published S.R.O. lists to 2026.
+The land value is the asset's `landValue`; the building value is the rest of the asset's `assessed` (else market)
+value. A `home` is the owner-occupied dwelling-house (deduction of 100,000 from the building value). Without
+`landValue` the two rates cannot be applied and nothing is booked (listed). Other classes of the Schedule
+(commercial, hotel, agriculture and others) are not computed. -/
+def gdAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+def gdPropertyTax (land building : Int) (ownerOccupied : Bool) : Int :=
+  divR .down (2 * max 0 land + 3 * max 0 (building - (if ownerOccupied then 100000 else 0))) 1000
+
+def propertyTax26 : Family :=
+  { name := "4100 Property tax (residential land and building)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !(a.kind == .home || a.kind == .realEstate) then none else
+        let land := intField (gdAssetJson g i) "landValue"
+        if land ≤ 0 then none else
+        let due := gdPropertyTax land (a.statutoryValue - land) (a.kind == .home)
+        if due ≤ 0 then none else
+        some (flatCharge .propertyRecurrent "Property tax, residential" due (event := s!"asset {i + 1}") (base := a.statutoryValue)
+          (statute := "Property Tax Act Cap. 257B ss. 3, 14; Property Tax Order, 2013 (S.R.O. 31 of 2013): residential land 0.2 %, building 0.3 %, less $100,000 of building value for an owner-occupied dwelling-house")) }
+
+def propertyTaxNotes26 (g : CanonGlobal) : List String :=
+  if g.entity != .company && (g.assets.zipIdx.any fun (a, i) => (a.kind == .home || a.kind == .realEstate) && intField (gdAssetJson g i) "landValue" ≤ 0) then
+    ["4100 Property tax: a residential property without landValue (the land part of the valuation) is not computed: land is taxed at 0.2 % and the building at 0.3 %"] else []
+
+#guard gdPropertyTax 150000 350000 true == 1050
+#guard gdPropertyTax 150000 350000 false == 1350
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [propertyTax26],
+    unsupported := fun args g => modelBase26.unsupported args g ++ propertyTaxNotes26 g }
 
 #guard (GdGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

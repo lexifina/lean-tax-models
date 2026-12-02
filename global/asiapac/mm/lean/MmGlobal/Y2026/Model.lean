@@ -54,7 +54,41 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => MmGlobal.Y3Income5.notes26 g ++ [] ++ droppedNotes args g ++ MmGlobal.Y2026.Consumption.unsupported26 args g }
 
-def model : GlobalModel := MmGlobal.model.forYear plan
+/-- Additional stamp duty on a conveyance of immovable property (3 Dec 2026). The Myanmar Stamp Act (India Act II,
+1899) as modified up to date (Internal Revenue Department, ird.gov.mm, read 3 Dec 2026): Schedule I art. 23,
+conveyance: «Two per centum on the amount or value» (the duty the model already books; the Act confirms the rate);
+s. 3-A (1) (amending Law 19/2017): for a conveyance of immovable property «situated wheresoever in the whole of the
+Republic of the Union of Myanmar», the duty of art. 23 «shall be increased by an additional stamp duty of 2 per
+centum for a consideration equal to the market-value of the property»; s. 29 (c): in the absence of agreement the
+stamp is borne, for a conveyance, «by the grantee». The Union Taxation Law 2026 s. 34 (e) keeps stamp duty under
+the existing law. This family books the additional 2 % on the purchaser, so that a purchase bears 4 % in all. The
+carve-out for the Nay Pyi Taw Development Law was not read: a purchase with `region` nay pyi taw is not given the
+addition and is listed. -/
+def mmNayPyiTaw (region : String) : Bool :=
+  let r := region.toLower
+  r == "nay pyi taw" || r == "naypyitaw" || r == "naypyidaw"
+
+def additionalStampDuty26 : Family :=
+  { name := "4400 Additional stamp duty on a conveyance of immovable property (Stamp Act s. 3-A)", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate || mmNayPyiTaw p.region then none else
+        let v := max p.price p.assessed
+        let due := divR .down (2 * v) 100
+        if due ≤ 0 then none else
+        some (flatCharge .transactions "Additional stamp duty, conveyance of immovable property" due (event := s!"purchase {i + 1}") (base := v)
+          (statute := "Myanmar Stamp Act s. 3-A (1) (Law 19/2017): 2 % of the market value added to the 2 % of Schedule I art. 23; s. 29 (c): borne by the grantee")) }
+
+def additionalStampNotes26 (g : CanonGlobal) : List String :=
+  if g.purchases.any (fun p => p.kind.isRealEstate && mmNayPyiTaw p.region) then
+    ["4400 Additional stamp duty (Stamp Act s. 3-A): not applied to property in Nay Pyi Taw (the Nay Pyi Taw Development Law was not read)"] else []
+
+#guard ((additionalStampDuty26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 500000 }] } []).map (·.due)) == [10000]
+
+def model : GlobalModel :=
+  { MmGlobal.model.forYear plan with
+    families := (MmGlobal.model.forYear plan).families ++ [additionalStampDuty26],
+    unsupported := fun args g => (MmGlobal.model.forYear plan).unsupported args g ++ additionalStampNotes26 g }
 
 #guard (MmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

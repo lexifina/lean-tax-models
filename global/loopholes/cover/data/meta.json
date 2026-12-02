@@ -635,7 +635,7 @@
 "currency": "XCD",
 "exe": "global/americas/gd/lean/.lake/build/bin/gdglobal",
 "fx": 2.7,
-"mtime": 1796246197,
+"mtime": 1796254811,
 "years": [
 2025,
 2026
@@ -725,7 +725,7 @@
 "currency": "XOF",
 "exe": "global/R4/gw/lean/.lake/build/bin/gwglobal",
 "fx": 580.0,
-"mtime": 1796249633,
+"mtime": 1796254715,
 "years": [
 2025,
 2026
@@ -1212,7 +1212,7 @@
 "currency": "MMK",
 "exe": "global/asiapac/mm/lean/.lake/build/bin/mmglobal",
 "fx": 2100.0,
-"mtime": 1796075400,
+"mtime": 1796254816,
 "years": [
 2025,
 2026
@@ -1690,7 +1690,7 @@
 "currency": "SRD",
 "exe": "global/americas/sr/lean/.lake/build/bin/srglobal",
 "fx": 37.0,
-"mtime": 1796246352,
+"mtime": 1796252562,
 "years": [
 2025,
 2026
