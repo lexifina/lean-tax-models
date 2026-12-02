@@ -430,6 +430,68 @@ def regionalGiftCharges26 (g : CanonGlobal) : List Charge :=
     charge .estate "Impuesto sobre Donaciones" t.statutoryValue (fun v => v) (fun _ => regionalGiftDue cat deed wealth t)
       (event := s!"gift {i + 1}") (level := .state) (statute := st)
 
+/-! ## Inheritances in Cataluña, 2026 (DLeg 1/2024, consolidated text on boe.es read 2 Dec 2026)
+Art. 631-2 reductions: «Grupo I ... 100.000, más 12.000 euros por cada año de menos de veintiuno que tenga el
+causahabiente, hasta un límite de 196.000 euros»; group II «Cónyuge: 100.000 euros. Hijo o hija: 100.000 euros. Resto
+de descendientes: 50.000 euros. Ascendientes: 30.000 euros»; group III 8.000 euros; group IV none. Art. 633-1 general
+tariff (7 % to 32 %); art. 633-3 multiplier (groups I and II by prior wealth 1,0 / 1,1 / 1,15 / 1,2; group III 1,5882;
+group IV 2,0). Art. 633-4: «Los cónyuges pueden aplicar una bonificación del 99 %»; 633-4.2: the other taxpayers of
+groups I and II «en el porcentaje medio ponderado que resulte de la aplicación para cada tramo de base imponible» of
+the marginal percentages of its two tables (group I 99 % to 20 %; group II 60 % to 0 %); 633-4.5: two decimals, a
+thousandth of 5 or less dropped. `esInheritancePreexistingWealth` states the prior wealth (absent: lowest class).
+Not applied: the reductions for disability, age of 75 (art. 631-4), the habitual home (arts. 631-17 to 631-19),
+businesses and life insurance, and art. 633-4.4 (no bonus when certain reductions are chosen). The qualified
+sole-spouse profile above keeps its own computation. -/
+def catInhApplies (g : CanonGlobal) : Bool :=
+  g.entity == .household && g.year == 2026 && !g.transfers.isEmpty && g.transfers.all (·.kind == .inheritance) &&
+  esCataluna (isdRegion g)
+
+def catInhReduction (t : Transfer) : Int :=
+  let gr := grupo t
+  if gr == 1 then min 196000 (100000 + 12000 * (21 - (t.recipientAge : Int)))
+  else if gr == 2 then
+    (if t.relation == .spouse || t.relation == .child then 100000 else if t.relation == .grandchild then 50000 else 30000)
+  else if gr == 3 then 8000 else 0
+
+/-- Art. 633-4: the bonus in hundredths of a percent. -/
+def catInhBonusHund (t : Transfer) : Int :=
+  if t.relation == .spouse then 9900 else
+  let gr := grupo t
+  if gr > 2 then 0 else
+  let marg : List (Int × Int) :=
+    if gr == 1 then [(100000, 99), (100000, 97), (100000, 95), (200000, 90), (250000, 80), (250000, 70), (500000, 60),
+      (500000, 50), (500000, 40), (500000, 25)]
+    else [(100000, 60), (100000, 55), (100000, 50), (200000, 45), (250000, 40), (250000, 35), (500000, 30),
+      (500000, 25), (500000, 20), (500000, 10)]
+  let b := pos t.statutoryValue
+  if b == 0 then 0 else
+  let acc := marg.foldl (fun (a : Int × Int) (m : Int × Int) => (a.1 + min a.2 m.1 * m.2, a.2 - min a.2 m.1)) (0, b)
+  let s := acc.1 + acc.2 * (if gr == 1 then 20 else 0)
+  let x := divR .down (s * 1000) b
+  x / 10 + (if x % 10 > 5 then 1 else 0)
+
+/-- Tax in euros on one inheritance. -/
+def catInhDue (wealth : Int) (t : Transfer) : Int :=
+  let gr := grupo t
+  let cents := pos (t.statutoryValue - catInhReduction t) * 100
+  let integra := divR .halfUp (tarifaCatGeneralCents.ticks cents) 10000
+  let coef : Int :=
+    if gr ≤ 2 then (if wealth ≤ 500000 then 10000 else if wealth ≤ 2000000 then 11000 else if wealth ≤ 4000000 then 11500 else 12000)
+    else if gr == 3 then 15882 else 20000
+  let cuota := divR .halfUp (integra * coef) 10000
+  divR .halfUp (cuota * (10000 - catInhBonusHund t)) (10000 * 100)
+
+def catInhCharges26 (g : CanonGlobal) : List Charge :=
+  let wealth := (g.raw.getObjValAs? Int "esInheritancePreexistingWealth").toOption.getD 0
+  (g.transfers.zipIdx.filter fun (t, _) => t.relation != .charity).map fun (t, i) =>
+    charge .estate "Impuesto sobre Sucesiones (Cataluña)" t.statutoryValue (fun v => pos (v - catInhReduction t))
+      (fun _ => catInhDue wealth t) (event := s!"inheritance {i + 1}") (level := .state)
+      (statute := "Cataluña DLeg 1/2024 arts. 631-2, 633-1, 633-3, 633-4; reductions other than kinship not applied")
+
+#guard catInhBonusHund { kind := .inheritance, value := 500000, relation := .child, recipientAge := 15 } == 9420
+#guard catInhBonusHund { kind := .inheritance, value := 1500000, relation := .child, recipientAge := 45 } == 3950
+#guard catInhDue 0 { kind := .inheritance, value := 1500000, relation := .child, recipientAge := 45 } == 208725
+
 /-! ## Inheritances and gifts in nine more communities, 2026 (consolidated texts on boe.es read 2 Dec 2026)
 State scale and coefficients (Ley 29/1987 arts. 21.2, 22) where the community has none of its own; its own kinship
 reductions and bonuses:
@@ -461,9 +523,31 @@ reductions and bonuses:
   groups I, II in a public document (2 % to 36,50 %); art. 22 coefficient 0,0000 for group I mortis causa.
 * Aragón, DLeg 1/2005: art. 131-5 reduction of 100 % for spouse, ascendants and descendants, all reductions together
   not above 500.000 euros; art. 132-6 «bonificación del 99 por 100» for gifts to group II «siempre y cuando la base
-  imponible sea igual o inferior a 500.000 euros». Computed for group II only.
+  imponible sea igual o inferior a 500.000 euros».
 The key transfers[].publicDeed states the deed. Reductions other than kinship, the recipient's prior wealth above the
-first class and earlier gifts are not assessed. Cantabria and Illes Balears are computed for groups I and II only. -/
+first class and earlier gifts are not assessed.
+Groups III and IV and Aragón's group I (consolidated texts on boe.es, read 2 Dec 2026):
+* Cantabria, DLeg 62/2008: art. 5 A) 1 reductions mortis causa (group I 50.000 euros plus 5.000 for each year under
+  21; group II 50.000; group III «Colaterales de segundo grado por consanguinidad: 25.000 euros. Resto de grupo III:
+  8.000 euros»; group IV none); art. 6.1 scale (the state's figures); art. 7 coefficients 1,5882 and 2,0000; art. 8.1
+  «bonificación autonómica del 50 por ciento en las adquisiciones "mortis causa" para los colaterales de segundo
+  grado por consanguinidad del Grupo III».
+* Illes Balears, DLeg 1/2014: art. 21 reductions (group III 8.000, group IV 1.000); arts. 33.1 and 51 scale (7,65 %
+  to 34 % on bands of 8.000 euros); art. 34 coefficients mortis causa 1,2706 (group III collaterals by consanguinity)
+  and 1,7000 (group IV); art. 52 coefficients inter vivos 1,5882 and 2,0000; art. 36 bis mortis causa «colaterales
+  de segundo o tercer grado por consanguinidad ... y no concurran con descendientes o adoptados del causante ...
+  bonificación del 60% ... Para el resto de sujetos pasivos del citado grupo III ... 35%»: whether descendants
+  concur is not an input and 35 % is applied; art. 54.2 inter vivos «deducción del 60%» for those collaterals.
+* Aragón, DLeg 1/2005: art. 131-5 (descendants under 21 as well: 100 % up to 500.000 euros with the other
+  reductions); art. 131-9 «para los hermanos del causante se fija ... en 15.000 euros»; arts. 131-12 and 132-9
+  «bonificación del 99 %» for group I, mortis causa and inter vivos; groups III and IV otherwise on the state rules.
+A sibling is the collateral of the second degree; a niece or nephew is of the third (group III, by consanguinity);
+other relatives and strangers are taken in group IV. -/
+def isdBalearsRows : List (Int × Int × Int) :=
+  [(0, 0, 765), (800000, 61200, 850), (1600000, 129200, 935), (2400000, 204000, 1020), (3200000, 285600, 1105),
+   (4000000, 374000, 1190), (4800000, 469200, 1275), (5600000, 571200, 1360), (6400000, 680000, 1445),
+   (7200000, 795600, 1530), (8000000, 918000, 1615), (12000000, 1564000, 1870), (16000000, 2312000, 2125),
+   (24000000, 4012000, 2550), (40000000, 8092000, 2975), (80000000, 19992000, 3400)]
 def isdGaliciaSuccRows : List (Int × Int × Int) :=
   [(0, 0, 500), (5000000, 250000, 700), (12500000, 775000, 900), (30000000, 2350000, 1100),
    (80000000, 7850000, 1500), (160000000, 19850000, 1800)]
@@ -528,6 +612,9 @@ def reg26ReductionCents (reg : Nat) (t : Transfer) : Int :=
      else if gr == 2 then (if t.relation == .spouse then 4040000 else if t.relation == .child then 2312500 else 1850000)
      else if gr == 3 then 930000 else 0)
   else if reg == 3 then (if gr ≤ 2 then 40000000 else stateReductionCents t)
+  else if reg == 5 then
+    (if gr == 1 then 5000000 + 500000 * (21 - age) else if gr == 2 then 5000000
+     else if gr == 3 then (if t.relation == .sibling then 2500000 else 800000) else 0)
   else if reg == 8 then
     (if gr == 1 then min 5000000 (2500000 + 625000 * (21 - age)) else if gr == 2 then 2500000
      else if gr == 3 then 800000 else 100000)
@@ -535,11 +622,11 @@ def reg26ReductionCents (reg : Nat) (t : Transfer) : Int :=
     (if gr == 1 then min 150000000 (100000000 + 10000000 * (21 - age)) else if gr == 2 then 100000000
      else if gr == 3 then 2500000 else 0)
   else if reg == 11 then (if gr ≤ 2 then 30000000 else stateReductionCents t)
-  else if reg == 12 then (if gr == 2 then 50000000 else stateReductionCents t)
+  else if reg == 12 then (if gr ≤ 2 then 50000000 else if t.relation == .sibling then 1500000 else stateReductionCents t)
   else stateReductionCents t
 
 def reg26Covers (reg : Nat) (t : Transfer) : Bool :=
-  (t.kind == .gift || t.kind == .inheritance) && (if reg == 5 || reg == 8 then decide (grupo t ≤ 2) else if reg == 12 then grupo t == 2 else true)
+  (t.kind == .gift || t.kind == .inheritance) && reg != 0
 
 /-- The kinship bonus in thousandths of the cuota. -/
 def reg26BonusPm (reg : Nat) (t : Transfer) (deed : Bool) (liq : Int) : Int :=
@@ -549,17 +636,17 @@ def reg26BonusPm (reg : Nat) (t : Transfer) (deed : Bool) (liq : Int) : Int :=
   else if reg == 2 then (if inh then (if gr ≤ 3 then 999 else 0) else (if gr ≤ 2 && deed then 999 else 0))
   else if reg == 3 then (if gr ≤ 2 && (inh || deed) then 990 else 0)
   else if reg == 4 then (if inh then (if gr ≤ 2 then 990 else 0) else (if gr ≤ 3 && deed then 990 else 0))
-  else if reg == 5 then (if gr ≤ 2 then 1000 else 0)
+  else if reg == 5 then (if gr ≤ 2 then 1000 else if inh && t.relation == .sibling then 500 else 0)
   else if reg == 6 then (if gr ≤ 2 && (inh || deed) then 990 else 0)
   else if reg == 7 then (if gr ≤ 2 && inh then 990 else 0)
-  else if reg == 8 then (if gr ≤ 2 then 1000 else 0)
+  else if reg == 8 then (if gr ≤ 2 then 1000 else if gr == 3 then (if inh then 350 else 600) else 0)
   else if reg == 9 then
     (if gr > 2 then 0
      else if inh then (if liq < 17500000 then 1000 else if liq < 22500000 then 950 else if liq < 27500000 then 900
        else if liq < 30000000 then 850 else 800)
      else if deed then (if liq < 12000000 then 950 else if liq < 24000000 then 900 else 850) else 0)
   else if reg == 10 then (if inh && gr == 1 then 990 else 0)
-  else if reg == 12 then (if !inh && gr == 2 && t.statutoryValue ≤ 500000 then 990 else 0)
+  else if reg == 12 then (if gr == 1 then 990 else if !inh && gr == 2 && t.statutoryValue ≤ 500000 then 990 else 0)
   else 0
 
 /-- Tax in euros on one transfer. -/
@@ -571,9 +658,11 @@ def reg26Due (reg : Nat) (t : Transfer) (deed : Bool) : Int :=
     else if reg == 10 then (if gr > 2 then isdStateRows else if !inh && deed then isdGaliciaGiftRows else isdGaliciaSuccRows)
     else if reg == 11 then (if gr > 2 then isdAsturiasRows else if inh then isdAsturiasSuccRows
       else if deed then isdAsturiasGiftRows else isdAsturiasRows)
+    else if reg == 8 then isdBalearsRows
     else isdStateRows
   let cf : Int := if reg == 1 then (if gr ≤ 2 then 10000 else if gr == 3 then 15000 else 19000)
-    else if reg == 11 && inh && gr == 1 then 0 else coef t
+    else if reg == 11 && inh && gr == 1 then 0
+    else if reg == 8 && inh && gr == 3 then 12706 else if reg == 8 && inh && gr == 4 then 17000 else coef t
   let ticks := rowsTicks rows liq
   if reg == 7 && t.kind == .gift && gr ≤ 2 && liq > 0 && (deed || t.statutoryValue ≤ 10000) then
     let a := min liq 30000000
@@ -586,13 +675,13 @@ def reg26Statute (reg : Nat) : String :=
   else if reg == 2 then "Canarias DLeg 1/2009 arts. 20, 24 ter, 26 sexies; Ley 29/1987 arts. 21.2, 22"
   else if reg == 3 then "Castilla y León DLeg 1/2013 arts. 13, 17 bis, 20 bis; Ley 29/1987 arts. 20.2 a), 21.2, 22"
   else if reg == 4 then "Región de Murcia DLeg 1/2010 arts. 3 Cinco, 4, 5; Ley 29/1987 arts. 20.2 a), 22"
-  else if reg == 5 then "Cantabria DLeg 62/2008 art. 8.1 y 8.3"
+  else if reg == 5 then "Cantabria DLeg 62/2008 arts. 5 A) 1, 6.1, 7, 8.1 y 8.3"
   else if reg == 6 then "La Rioja Ley 10/2017 arts. 37.2, 41; Ley 29/1987 arts. 20.2 a), 21.2, 22"
   else if reg == 7 then "Extremadura DLeg 1/2018 arts. 20, 30; Ley 29/1987 arts. 20.2 a), 21.2, 22"
-  else if reg == 8 then "Illes Balears DLeg 1/2014 arts. 21, 36, 54.1"
+  else if reg == 8 then "Illes Balears DLeg 1/2014 arts. 21, 33, 34, 36, 36 bis, 51, 52, 54"
   else if reg == 10 then "Galicia DLeg 1/2011 arts. 6 Dos, 9, 10, 11"
   else if reg == 11 then "Asturias DLeg 2/2014 arts. 17, 21, 22; Ley 29/1987 arts. 20.2 a), 22"
-  else if reg == 12 then "Aragón DLeg 1/2005 arts. 131-5, 132-6; Ley 29/1987 arts. 21.2, 22"
+  else if reg == 12 then "Aragón DLeg 1/2005 arts. 131-5, 131-9, 131-12, 132-6, 132-9; Ley 29/1987 arts. 20.2 a), 21.2, 22"
   else "Castilla-La Mancha Ley 8/2013 arts. 17, 17 bis, 18; Ley 29/1987 arts. 20.2 a), 21.2, 22"
 
 def bonusRegionApplies (g : CanonGlobal) : Bool :=
@@ -611,13 +700,14 @@ def bonusRegionCharges26 (g : CanonGlobal) : List Charge :=
 def nonMadridIsdUnsupported (g : CanonGlobal) : Bool :=
   let r := isdRegion g
   !g.transfers.isEmpty && r != "" && r != "Madrid" && r != "Comunidad de Madrid" && !cataloniaGiftFacts25 g && (cataloniaSpouseInheritance? g).isNone &&
-    !regionalGiftApplies g && !bonusRegionApplies g
+    !regionalGiftApplies g && !bonusRegionApplies g && !catInhApplies g
 
 -- Ley 22/2009 art. 32 & Ley 29/1987: regional ISD competence follows residence; non-Madrid regions never fall back to DLeg Madrid 1/2010
 def isdCharges (g : CanonGlobal) : List Charge :=
   if let some spouse := cataloniaSpouseInheritance? g then [spouse]
   else if cataloniaGiftFacts25 g then cataloniaGiftCharges25 g
   else if regionalGiftApplies g then regionalGiftCharges26 g
+  else if catInhApplies g then catInhCharges26 g
   else if bonusRegionApplies g then bonusRegionCharges26 g
   else if nonMadridIsdUnsupported g then []
   else isdMadridCharges g
