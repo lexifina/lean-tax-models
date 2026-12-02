@@ -38,7 +38,21 @@ def cdhr (d : Decl) (rfr tax cehrAmt : Int) : Int :=
   -- Y2026: CGI art. 224 as rewritten by loi 2026-103 art. 2 (III: "applicables à compter de l'imposition des revenus de
   -- l'année 2026", france-law HEAD): the CDHR applies to 2026 income; computed with the 2025 rule (flagged)
   if d.year ≠ 2025 ∧ d.year ≠ 2026 then 0 else
-  let r := cdhrBase d rfr
+  let r0 := cdhrBase d rfr
+  -- CGI art. 224 II, ninth paragraph (loi 2026-103 art. 2, france-law HEAD): "les revenus qui, par leur nature, ne sont
+  -- pas susceptibles d'être recueillis annuellement et dont le montant dépasse la moyenne des revenus nets d'après
+  -- lesquels le contribuable a été soumis à l'impôt sur le revenu au titre des trois dernières années sont retenus pour
+  -- le quart de leur montant"; IV A 1°: the income tax "se rapportant" to them "est retenu pour le quart de son
+  -- montant"; IV B 3°: likewise the CEHR. Inputs `exceptionalIncome` and `priorYearsNetIncome` (boxes XEX, XAV; both
+  -- needed). The tax on that income is 12,8 % of it where it is a securities gain taxed at the flat rate, otherwise
+  -- its share of the tax in proportion to the RFR; the CEHR on it is its share in proportion to the RFR.
+  let e := if d.year = 2026 then min (d.get "XEX") (pos r0) else 0
+  let q := decide (e > 0) && decide (e > d.get "XAV")
+  let r := if q then r0 - (e - e / 4) else r0
+  let share (x : Int) : Int := if rfr > 0 then min x (x * e / rfr) else 0
+  let taxE := if !scaleOption d && e ≤ d.get "3VG" then min tax (pct 1280 e) else share tax
+  let tax := if q then tax - (taxE - taxE / 4) else tax
+  let cehrAmt := if q then cehrAmt - (share cehrAmt - share cehrAmt / 4) else cehrAmt
   let thr : Int := if d.couple then 500000 else 250000
   if r ≤ thr then 0 else
   let a := pct 2000 r

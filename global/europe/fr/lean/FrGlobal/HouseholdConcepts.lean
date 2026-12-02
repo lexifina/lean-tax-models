@@ -290,6 +290,15 @@ def pensionCashWages (a : Json) : Int :=
   if has a "_frPensionCashWages" then num a "_frPensionCashWages"
   else num a "wages" + pos (num a "employerHousingValue") -- CGI82: « avantages ... en nature ».
 
+/-- CSS art. R. 613-17 (DILA LEGI, version in force since 8 July 2019): "La valeur du plafond de la sécurité sociale
+retenue pour le calcul des cotisations dues par les travailleurs indépendants est la valeur annuelle de ce plafond
+... En cas de période d'affiliation inférieure à une année, cette valeur est réduite au prorata de la durée
+d'affiliation." Input: `adults[].frAffiliationDays` (days of affiliation in the year, 1 to 364); absent = the whole
+year. -/
+def frAffPass (person : Json) (pass : Int) : Int :=
+  let d := num person "frAffiliationDays"
+  if 0 < d && d < 365 then divR .halfUp (pass * d) 365 else pass
+
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
@@ -369,6 +378,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge o name t (level := lv) (bearer := br) (statute := r.statute) (base := x)] }
   | .realActivityLevy pass rateBp =>
+    let pass := frAffPass person pass
     -- CSS L. 136-3 III: « abattement de 26 % »; D. 136-5 I-II: « 1,76 % » and « 130 % » of PASS.
     let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
     let baseCents := pos (x * 100 - abatCents)
@@ -379,6 +389,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
         (statute := r.statute) (base := divR .halfUp baseCents 100)] }
   | .realActivityHealth pass =>
+    let pass := frAffPass person pass
     -- CSSL131-6I/L136-3III and D136-5: ordinary real activity base,26%
     -- abatement bounded by «1,76%» and «130%» PASS, both2025/2026.
     let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
@@ -388,6 +399,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
         (statute := r.statute) (base := divR .halfUp baseCents 100)] }
   | .realActivityFamily pass =>
+    let pass := frAffPass person pass
     -- CSS L.613-1 and D.613-1 (decree 2024-688, periods from 2025): allocations familiales of the
     -- travailleur indépendant on the L.131-6 base (L.136-3 III « abattement de 26 % », D.136-5 bounds).
     -- D.613-1: 1° « Nul lorsque ce revenu est inférieur ou égal à 110 % » of the PASS; 2° between 110 %
@@ -402,6 +414,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
         (statute := r.statute) (base := divR .halfUp baseCents 100)] }
   | .realActivityInsurance pass minimumBp capPass rateBp =>
+    let pass := frAffPass person pass
     -- CSS L.136-3 III / D.136-5: « 26 % », with « 1,76 % » / « 130 % » PASS bounds.
     let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
     let baseCents := pos (x * 100 - abatCents)
@@ -413,6 +426,10 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
         (statute := r.statute) (base := divR .halfUp assessed 100)] }
   | .realActivityPension pass minimumCents complementary =>
+    let pass := frAffPass person pass
+    -- CSS D.633-2: the 450-hour minimum base is "sans application du deuxième alinéa de l'article R. 613-17" (not
+    -- prorated) and applies only where the affiliation is "au moins égale à quatre-vingt-dix jours" in the year.
+    let minimumCents := if 0 < num person "frAffiliationDays" && num person "frAffiliationDays" < 90 then 0 else minimumCents
     -- CSS L.136-3 III / D.136-5: « abattement de 26 % », bounded by « 1,76 % » / « 130 % » of PASS.
     let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
     let baseCents := pos (x * 100 - abatCents)
@@ -866,7 +883,24 @@ def frRules (pass bnc : Int) : List Rule := [
       let acc := min (pos (num h "taxFavouredAccountIncome")) (pos (num h "dividends"))
       let unl := min acc (pos (num h "taxFavouredAccountUnlistedIncome"))
       let over := pos (unl - divR .down (1000 * pos (num h "taxFavouredAccountUnlistedValue")) BP)
-      0 - (acc - over), acts := [.add "dividends" .income] } ]
+      0 - (acc - over), acts := [.add "dividends" .income] },
+  -- PEA withdrawal (BL-FR-05). CGI art. 150-0 A II 2 a (france-law HEAD): the net gain realised since the opening is
+  -- taxable "en cas de retrait de titres ou de liquidités ou de rachat avant l'expiration de la cinquième année";
+  -- art. 157 5° bis: after that the products and gains of the plan are exempt from income tax. CSS art. L. 136-7 II 5°
+  -- (the net gain on a withdrawal or the closing of a PEA bears the contribution) and L. 136-8 I 2° (DILA LEGI,
+  -- version of 27 June 2026, income 2026: "10,6 %" for the contributions of L. 136-6 and L. 136-7; the 9,2 % list of
+  -- IV does not name the 5° of II): with the CRDS 0,5 % and the prélèvement de solidarité 7,5 %, 18,6 % (17,2 % for
+  -- 2025). Inputs: `taxFavouredAccountWithdrawalGain` (net gain in the sums withdrawn) and `taxFavouredAccountYears`
+  -- (age of the plan in whole years; absent = five or more). The historic rates of gains accrued before 2018 are
+  -- not applied.
+  { key := "taxFavouredAccountWithdrawalGain", who := .household, name := "PEA: retrait avant cinq ans (gain imposable)",
+    statute := "CGI art. 150-0 A II 2 a, art. 200 A 5: the net gain of a withdrawal before the end of the fifth year is taxed as a securities gain (12,8 % or the scale) with the social levies",
+    taxable := fun h _ => if has h "taxFavouredAccountYears" && num h "taxFavouredAccountYears" < 5 then pos (num h "taxFavouredAccountWithdrawalGain") else 0,
+    acts := [.add "capitalGains" .income] },
+  { key := "taxFavouredAccountWithdrawalGain", who := .household, name := "PEA: prélèvements sociaux sur le gain du retrait après cinq ans",
+    statute := "CGI art. 157 5° bis (gain exempt from income tax after five years); CSS art. L. 136-7 II 5°, L. 136-8 I 2° (10,6 % for income 2026), ordonnance 96-50 art. 16, 19 (0,5 %), CGI art. 235 ter (7,5 %): 18,6 % in 2026, 17,2 % in 2025",
+    taxable := fun h _ => if has h "taxFavouredAccountYears" && num h "taxFavouredAccountYears" < 5 then 0 else pos (num h "taxFavouredAccountWithdrawalGain"),
+    acts := [.levy .pit .entity .social "Prélèvements sociaux sur le gain du PEA" (if pass ≥ 48060 then 1860 else 1720)] } ]
 
 /-- micro-social rate by activity (bp) -/
 def frSocial (bnc : Int) (a : Json) : Int :=

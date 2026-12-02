@@ -46,9 +46,14 @@ def out (c : Canon) : Out :=
      "interest: taxed at 15 %; interest on savings accounts and term deposits over 3 months is exempt (art. 190 II), not distinguishable"] ++
     (if c.rentalIncome != 0 then ["rentalIncome: impôt sur les revenus fonciers not modelled"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: impôt sur les bénéfices not modelled"] else [])
-  Out.make c "GN" "GNF" (its + ipr + ircm) (employeeSocial := es)
-    (detail := [Out.d "cnssEmployee" es, Out.d "its" its, Out.d "pensionTax" ipr, Out.d "ircm" ircm,
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: impôt sur les bénéfices 25 % of the net profit (CGI arts. 107 bis, 150); the taxe professionnelle unique of small businesses, the CGA allowance (art. 107 ter) and the minimum tax are not modelled"] else [])
+  /- CGI (Loi L/2021/032/AN) art. 107 bis: « Le taux de l'Impôt sur les Bénéfices
+  Industriels et Commerciaux est de vingt-cinq pourcent (25%). Pour le calcul de l'impôt, toute fraction du bénéfice
+  imposable inférieure à 1000 FG est négligée »; art. 150: the same 25 % for the Bénéfices Non Commerciaux. Each
+  adult's `selfEmployment` is the net taxable profit under the real regime. -/
+  let bic := sumInts (c.adults.map fun a => (pos a.selfEmployment / 1000) * 1000 * 25 / 100)
+  Out.make c "GN" "GNF" (its + ipr + ircm + bic) (employeeSocial := es)
+    (detail := [Out.d "businessProfitsTax" bic, Out.d "cnssEmployee" es, Out.d "its" its, Out.d "pensionTax" ipr, Out.d "ircm" ircm,
                 Out.d "taxableIncome" (sumInts (c.adults.map fun a => pos a.wages + pos a.pension)),
                 Out.dStr "note" "CGI L/2021/032/AN arts. 57-69: final monthly ITS 0/5/8/10/15/20 % (also pensions); IRCM 15 % final (arts. 189-191)"])
     (unsupported := unsup)

@@ -1,4 +1,5 @@
 import FrGlobal.Pit
+import FrGlobal.HouseholdConcepts
 import TaxKernel.Global2
 
 /-!
@@ -176,8 +177,9 @@ ciblée), sous réserve de l'atteinte de seuils appréciés au niveau mondial (7
 calculée en appliquant un taux de 3 % sur le montant des sommes perçues en contrepartie de ces services numériques,
 dans la mesure où ces sommes sont rattachables à la France." Inputs: `company.digitalServicesRevenueFrance` (the sums
 attributable to France) and `company.digitalServicesRevenueWorld`; both thresholds must be exceeded (the thresholds
-are those of the previous calendar year and of the group: the amounts given are taken as such). The articles of the
-code itself were not opened. -/
+are those of the previous calendar year and of the group: the amounts given are taken as such). Checked on the code
+itself (shift 5, DILA LEGI archive of 8 Nov 2026): CIBS art. L. 453-65 "excède 750 millions d'euros", L. 453-66
+"excède 25 millions d'euros", L. 453-70 "2° Le taux de 3 %". -/
 def tsnDue (fr world : Int) : Int :=
   if world > 750000000 && fr > 25000000 then divR .halfUp (fr * 300) 10000 else 0
 #guard tsnDue 100000000 2000000000 = 3000000 ∧ tsnDue 25000000 2000000000 = 0 ∧ tsnDue 100000000 750000000 = 0
@@ -192,7 +194,7 @@ def tsnF : Family :=
       let due := tsnDue fr (intField co "digitalServicesRevenueWorld")
       if due ≤ 0 then [] else
         [flatCharge .goodsOther "Taxe sur certains services numériques (TSN)" due (base := fr)
-          (statute := "CIBS art. L. 453-45, L. 453-82 (notice 3517-S 2026, ligne 93): 3 % of the sums received for taxable digital services attributable to France, above 750 M€ worldwide and 25 M€ in France")] }
+          (statute := "CIBS art. L. 453-65 (worldwide threshold 750 M€), L. 453-66 (national threshold 25 M€), L. 453-70 (3 % of the sums received for the taxable services, weighted by the national footprint); read in the DILA LEGI archive of 8 Nov 2026, versions in force since 1 January 2024")] }
 
 /-- BL-FR-06 (CFE half): CGI art. 1447 I (france-law HEAD): "La cotisation foncière des entreprises est due chaque
 année par les personnes physiques ou morales ... qui exercent à titre habituel une activité professionnelle non
@@ -263,9 +265,21 @@ def tiF : Family :=
     run := fun args g prev =>
       if g.entity == .company || g.year < 2026 || boolField g.raw "frMicroEligible" then [] else
       (g.household.adults.zipIdx.map fun (a, i) =>
-        if a.selfEmployment ≤ 0 then [] else
-        let b := tiSolve a.selfEmployment
-        let (c, s) := tiOn b
+        let raw := (arrField g.household.raw "adults")[i]?.getD Lean.Json.null
+        -- an adult who declares the regime (simplifiedRegime true: micro-social; false: the real-regime rules of
+        -- HouseholdConcepts, L. 136-3 / D. 136-5) or frIndependentRealProfit is assessed there, never twice
+        if a.selfEmployment ≤ 0 || boolField raw "simplifiedRegime"
+            || FrGlobal.HouseholdConcepts.frRealActivityProfit raw > 0 then [] else
+        -- CSS art. R. 613-17: for an affiliation shorter than the year the Pass is reduced pro rata; every band of the
+        -- barème is a share of the Pass, so the contributions are those of the annualised income, times days / 365
+        -- (the minimum bases are scaled with it; D. 633-2 keeps the pension minimum whole from 90 days: not applied)
+        let d := intField raw "frAffiliationDays"
+        let part := 0 < d && d < 365
+        let b0 := tiSolve (if part then divR .halfUp (a.selfEmployment * 365) d else a.selfEmployment)
+        let (c0, s0) := tiOn b0
+        let b := if part then divR .halfUp (b0 * d) 365 else b0
+        let c := if part then divR .halfUp (c0 * d) 365 else c0
+        let s := if part then divR .halfUp (s0 * d) 365 else s0
         [flatCharge .sscSelf "Cotisations sociales des travailleurs indépendants (artisan, commerçant)" c (event := s!"adult {i + 1}") (level := .social) (base := b)
            (statute := "CSS art. L. 131-6, L. 136-3 (LFSS 2024 art. 18), barème du décret n° 2024-688 as published by the Urssaf for 2026 (Pass 48 060 €): maladie, indemnités journalières, retraite de base et complémentaire, invalidité-décès, allocations familiales, formation; base = income before contributions less 26 %"),
          flatCharge .pit "CSG-CRDS des travailleurs indépendants" s (event := s!"adult {i + 1}") (base := b)

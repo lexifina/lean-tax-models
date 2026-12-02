@@ -68,14 +68,23 @@ def out (c : Canon) : Out :=
   let tax := sumInts ((c.adults.zip (List.range n)).map fun (a, i) =>
     person a.wages ((match socGiven with | some x => socBy x i | none => ownSoc a) + min (socBy pc i) (pct 2000 (pos a.wages))) (share allow i))
   let wh := pct withholdingRate (pos c.interest + pos c.dividends)
+  /- Loi n° 1/14 du 24 décembre 2020 art. 21 (scan read by OCR): « les personnes physiques
+  exerçant des activités d'affaires sont imposées au taux unique de trente pour cent (30%) »; « L'impôt minimal est
+  fixé à 1% du chiffre d'affaires. Il est établi lorsque les revenus nets imposables sont inférieurs au quotient obtenu
+  en divisant le chiffre d'affaires par 30 ». Each adult's `selfEmployment` is the net business income; the minimum
+  is applied when the adult states `businessRevenue`. -/
+  let rawsA := (arrField c.raw "adults").toList
+  let bus := sumInts (c.adults.zipIdx.map fun (a, i) =>
+    let rev := pos (intField (rawsA.getD i Lean.Json.null) "businessRevenue")
+    if rev > 0 && pos a.selfEmployment * 30 < rev then pct 100 rev else pct 3000 (pos a.selfEmployment))
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income not modelled"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income: 30 % of the net income (art. 21), minimum 1 % of businessRevenue when stated; losses carried forward and the quarterly regime not modelled"] else []) ++
     (if c.rentalIncome ≠ 0 then ["rental income (same art. 21 tariff, separate base) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capital gains not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions: excluded by art. 32 5° (included by art. 30 6°; FINDINGS F2); not taxed"] else []) ++
     (if socGiven.isNone then ["employee INSS pension contribution: 4 % up to 450 000 BIF a month (INSS); health-insurance contributions (art. 33 2°) not modelled: give inssEmployee for the total actually withheld"] else [])
-  Out.make c "BI" "BIF" (tax + wh) (employeeSocial := soc)
-    (detail := [Out.d "ire" tax, Out.d "withholding15" wh,
+  Out.make c "BI" "BIF" (tax + wh + bus) (employeeSocial := soc)
+    (detail := [Out.d "ire" tax, Out.d "businessIncomeTax" bus, Out.d "withholding15" wh,
       Out.dStr "note" "IRE: (wages - employee contributions - transport/housing allowances within 15 %/60 % of base salary) rounded to the nearest 1 000, art. 21: 0 / 20 % / 30 % above 1.8 M / 3.6 M; dividends and interest 15 % withholding (art. 122, LF 2025/2026)"])
     (unsupported := unsup ++ ["the 15 % withholding on interest and dividends is taken as final", "the January-June 2025 finance law (2024/2025) was not reached"])
 
