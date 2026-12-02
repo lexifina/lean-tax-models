@@ -259,6 +259,107 @@ def tiSolve (p : Int) : Int :=
   pos (tiBase r)
 #guard tiMaladie 9611 = 0 ∧ tiMaladie 52866 = 3436 ∧ tiFamille 67284 = 2086 ∧ (tiOn 48060).2 = 4662
 
+/-! ## Professions libérales réglementées, 2026 (2 Dec 2026)
+
+`adults[].frLiberalFund` names the pension section: cipav, carmf (doctors; `frDoctorSector` 2 for secteur 2),
+carpimko (auxiliaires médicaux), carcdsf (dental surgeons), cnbf (lawyers). Sources read 2 Dec 2026, Pass 48 060 €:
+* Urssaf, «Taux de cotisations - Profession libérale réglementée hors Cipav» and «... relevant de la Cipav»:
+  maladie-maternité on the same progressive scale as above (0 % below 20 % of the Pass ... 8,50 % at 300 %, 6,50 %
+  above); indemnités journalières 0,30 % within 3 Pass (minimum base 19 224 €); allocations familiales 0 % below
+  110 % of the Pass, progressive to 3,10 % at 140 %; CSG-CRDS 9,70 %; formation professionnelle 0,25 % of the Pass;
+  retraite de base CnavPL 8,73 % within 1 Pass + 1,87 % within 5 Pass (minimum base 5 409 €). Cipav: retraite
+  complémentaire 11 % within 1 Pass + 21 % from 1 to 4 Pass; invalidité-décès 0,50 % within 1,85 Pass (minimum base
+  17 782 €); maxima 8 690, 35 565 and 445 €.
+* Urssaf, «Taux de cotisations - Praticien et auxiliaire médical»: on conventioned income the scale is 0-8,50 % and
+  the health insurance takes over 0-8,40 %: the practitioner's share is read as 0,10 % of the income (never above
+  the scale); Curps 0,50 % within 240 € (doctors). The take-over of family allowances for secteur 1 doctors (100 %,
+  75 % or 60 % by band) and the 3,25 % on fee overruns are not applied.
+* CARMF, «Taux 2026»: régime complémentaire 11,80 % within 168 210 € (3,5 Pass); invalidité-décès 626 € below
+  1 Pass, 434 € + 0,40 % of income from 1 to 3 Pass, 1 010 € above; ASV 1 917 € + 1,3333 % (secteur 1) or 5 751 € +
+  4,00 % (secteur 2) of income within 5 Pass.
+* CARPIMKO, «Mes cotisations s'adaptent à mes revenus» (2026): régime complémentaire 8,70 % of the base between
+  0,5 and 3 Pass (2 091 € to 12 544 €); invalidité-décès 1 022 €; ASV flat 224 € (member's part; the proportional
+  part of 0,40 % is shared with the health insurance in a split the page does not give: not applied).
+* CARCDSF, «Montant des cotisations» (2026, dental surgeons): régime complémentaire 3 210,60 € + 11,35 % of income
+  between 31 239 € and 240 300 €; PCV 1 663,60 € + 0,725 % within 240 300 €; invalidité-décès and indemnité
+  journalière 1 235 €.
+* CNBF, «Barème des cotisations et prestations pour l'année 2026»: retraite de base flat 1 988 € (sixth year and
+  later; lower in the first five years: not an input) + 3,20 % within 297 549 €; contribution équivalente aux
+  droits de plaidoirie 13 € per 574 € of income within 297 549 € (pleading fees actually paid are not an input);
+  retraite complémentaire class 1: 7 % to 42 507 €, 10,40 % to 85 014 €, 12,20 % to 127 521 €, 14 % to 170 028 €,
+  15,80 % to 212 535 €; invalidité-décès 170 €. Lawyers are outside the 0,30 % daily-allowance scheme.
+The funds' own income years (N-1, N-2) and adjustments are not followed: every scheme is put on the year's base. -/
+def plBaseCnavpl (a : Int) : Int :=
+  divR .halfUp (min (max a 5409) tiPass26 * 873) 10000 + divR .halfUp (min (max a 5409) (5 * tiPass26) * 187) 10000
+/-- marginal bands (from, to, rate in ten-thousandths) -/
+def plBands (bs : List (Int × Int × Int)) (a : Int) : Int :=
+  bs.foldl (fun acc (b : Int × Int × Int) => acc + divR .halfUp (pos (min a b.2.1 - b.1) * b.2.2) 10000) 0
+/-- the pension section's own schemes: base, complémentaire, invalidité-décès, ASV / PCV -/
+def plFund (fund : String) (sector2 : Bool) (a : Int) : Int :=
+  let p := tiPass26
+  if fund == "cipav" then
+    plBaseCnavpl a + plBands [(0, p, 1100), (p, 4 * p, 2100)] a + divR .halfUp (min (max a 17782) 88911 * 50) 10000
+  else if fund == "carmf" then
+    plBaseCnavpl a + divR .halfUp (min a 168210 * 1180) 10000
+      + (if a < 48060 then 626 else if a ≤ 144179 then 434 + divR .halfUp (a * 40) 10000 else 1010)
+      + (if sector2 then 5751 + divR .halfUp (min a 240300 * 400) 10000 else 1917 + divR .halfUp (min a 240300 * 13333) 1000000)
+  else if fund == "carpimko" then
+    plBaseCnavpl a + divR .halfUp (min (max a 24030) 144180 * 870) 10000 + 1022 + 224
+  else if fund == "carcdsf" then
+    plBaseCnavpl a + 3211 + divR .halfUp (pos (min a 240300 - 31239) * 1135) 10000
+      + 1664 + divR .halfUp (min a 240300 * 725) 100000 + 1235
+  else if fund == "cnbf" then
+    1988 + divR .halfUp (min a 297549 * 320) 10000 + divR .down (13 * min a 297549) 574
+      + plBands [(0, 42507, 700), (42507, 85014, 1040), (85014, 127521, 1220), (127521, 170028, 1400), (170028, 212535, 1580)] a + 170
+  else 0
+def plFunds : List String := ["cipav", "carmf", "carpimko", "carcdsf", "cnbf"]
+/-- (contributions other than CSG-CRDS, CSG-CRDS) on the base `a` -/
+def plOn (fund : String) (sector2 : Bool) (a : Int) : Int × Int :=
+  let p := tiPass26
+  let conventioned := (fund == "carmf" && !sector2) || fund == "carpimko" || fund == "carcdsf"
+  let maladie := if conventioned then min (tiMaladie a) (divR .halfUp (a * 10) 10000) else tiMaladie a
+  let ij := if fund == "cnbf" then 0 else divR .halfUp (min (max a 19224) (3 * p) * 30) 10000
+  let curps := if fund == "carmf" then min 240 (divR .halfUp (a * 50) 10000) else 0
+  (maladie + ij + tiFamille a + divR .halfUp (p * 25) 10000 + curps + plFund fund sector2 a,
+   divR .halfUp (a * 970) 10000)
+def plSolve (fund : String) (sector2 : Bool) (p : Int) : Int :=
+  let r := (List.range 60).foldl (fun r _ => let a := pos (tiBase r); let (c, s) := plOn fund sector2 a; p + c + s - divR .halfUp (a * 290) 10000) p
+  pos (tiBase r)
+def plStatute : String :=
+  "CSS art. L. 131-6, L. 136-3, L. 621-1 s., L. 642-1, L. 644-1, L. 645-1, L. 652-6 s.: barèmes 2026 published by the Urssaf (professions libérales réglementées; praticiens et auxiliaires médicaux) and by the section named in frLiberalFund (Cipav, CARMF, CARPIMKO, CARCDSF, CNBF), Pass 48 060 €; every scheme on the year's base"
+def plRelabel (reg : Bool) (fund : String) (cs : List Charge) : List Charge :=
+  if !reg then cs else cs.map fun c =>
+    if c.oecd == .sscSelf then { c with tax := s!"Cotisations sociales des professions libérales réglementées ({fund})", statute := plStatute } else c
+-- Urssaf maxima for the Cipav: 8 690 + 35 565 + 445; CARMF example for an income of 80 000: 9 440 and 754
+#guard plFund "cipav" false 300000 = 8690 + 35565 + 445
+#guard divR .halfUp (min 80000 168210 * 1180) 10000 = 9440 ∧ 434 + divR .halfUp (80000 * 40) 10000 = 754
+#guard plBands [(0, 42507, 700), (42507, 85014, 1040)] 50000 = 2975 + 779
+
+/-- Cotisation subsidiaire maladie (2 Dec 2026). CSS art. L. 380-2: persons under art. L. 160-1 owe a yearly
+contribution when «leurs revenus tirés ... d'activités professionnelles exercées en France sont inférieurs à un
+seuil fixé par décret» and they «n'ont perçu ni pension de retraite ou d'invalidité, ni rente, ni aucun montant
+d'allocation de chômage»; it is assessed on «revenus fonciers, de capitaux mobiliers, des plus-values de cession à
+titre onéreux de biens ou de droits de toute nature» and non-professional business income. Art. D. 380-1 I (décret
+n° 2019-349): «Montant de la cotisation = 6,5 % × (A-0,5 × PASS) × [1-R/ (0,2 × PASS)]», A within eight times the
+Pass, R the professional income. Computed for a household of one adult without a pension (the conditions on the
+spouse or partner and the sharing of a couple's income are not modelled: nothing is charged on a two-adult line). -/
+def pumaDue (capital work : Int) : Int :=
+  let seuil := divR .down (tiPass26 * 20) 100
+  if work ≥ seuil then 0 else
+  divR .halfUp (65 * pos (min capital (8 * tiPass26) - tiPass26 / 2) * (seuil - pos work)) (1000 * seuil)
+def pumaCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company || g.year < 2026 then [] else
+  let c := g.household
+  match c.adults with
+  | [a] =>
+    let capital := pos c.interest + pos c.dividends + pos c.capitalGains + pos c.rentalIncome
+    let due := if a.pension > 0 then 0 else pumaDue capital (pos a.wages + pos a.selfEmployment)
+    if due ≤ 0 then [] else
+      [flatCharge .sscSelf "Cotisation subsidiaire maladie (PUMa)" due (level := .social) (base := min capital (8 * tiPass26))
+        (statute := "CSS art. L. 380-2, D. 380-1 I: 6,5 % × (A - 0,5 Pass) × [1 - R / (0,2 Pass)], A within 8 Pass (Pass 48 060 €)")]
+  | _ => []
+#guard pumaDue 400000 0 = 23429 ∧ pumaDue 400000 9612 = 0 ∧ pumaDue 24030 0 = 0 ∧ pumaDue 100000 4806 = 2469
+
 set_option linter.unusedVariables false in
 def tiF : Family :=
   { name := "2300 cotisations des travailleurs indépendants (régime réel)", covers := [.sscSelf],
@@ -275,15 +376,18 @@ def tiF : Family :=
         -- (the minimum bases are scaled with it; D. 633-2 keeps the pension minimum whole from 90 days: not applied)
         let d := intField raw "frAffiliationDays"
         let part := 0 < d && d < 365
-        let b0 := tiSolve (if part then divR .halfUp (a.selfEmployment * 365) d else a.selfEmployment)
-        let (c0, s0) := tiOn b0
+        let fund := (strField raw "frLiberalFund").toLower
+        let reg := plFunds.contains fund
+        let sector2 := intField raw "frDoctorSector" == 2
+        let b0 := (if reg then plSolve fund sector2 else tiSolve) (if part then divR .halfUp (a.selfEmployment * 365) d else a.selfEmployment)
+        let (c0, s0) := if reg then plOn fund sector2 b0 else tiOn b0
         let b := if part then divR .halfUp (b0 * d) 365 else b0
         let c := if part then divR .halfUp (c0 * d) 365 else c0
         let s := if part then divR .halfUp (s0 * d) 365 else s0
-        [flatCharge .sscSelf "Cotisations sociales des travailleurs indépendants (artisan, commerçant)" c (event := s!"adult {i + 1}") (level := .social) (base := b)
+        plRelabel reg fund [flatCharge .sscSelf "Cotisations sociales des travailleurs indépendants (artisan, commerçant)" c (event := s!"adult {i + 1}") (level := .social) (base := b)
            (statute := "CSS art. L. 131-6, L. 136-3 (LFSS 2024 art. 18), barème du décret n° 2024-688 as published by the Urssaf for 2026 (Pass 48 060 €): maladie, indemnités journalières, retraite de base et complémentaire, invalidité-décès, allocations familiales, formation; base = income before contributions less 26 %"),
          flatCharge .pit "CSG-CRDS des travailleurs indépendants" s (event := s!"adult {i + 1}") (base := b)
-           (statute := "CSS art. L. 136-3: CSG-CRDS 9,70 % on the same base (Urssaf 2026)")]).flatten }
+           (statute := "CSS art. L. 136-3: CSG-CRDS 9,70 % on the same base (Urssaf 2026)")]).flatten ++ pumaCharges g }
 
 def families : List Family :=
   [{ name := "5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) (10)", covers := [.useOfGoods],

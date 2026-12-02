@@ -56,6 +56,57 @@ def ibiCharges (as : List Asset) (year : Nat := 2025) : List Charge :=
         (event := s!"asset {i + 1}") (level := .local)
         (statute := "TRLRHL arts. 65, 71; Ordenanza Fiscal IBI Madrid arts. 3.2, 8.2 (BOCM 27.12.2024: 0,428 %)")
 
+/-- 2 Dec 2026: Ley 22/2009 art. 49.1 a): the region where the property lies sets the rate of the transfer tax on
+real property (`purchases[].region`). General rates only, each read in the consolidated text on boe.es on 2 Dec 2026;
+reduced rates (main home, young buyers, large families, protected housing) need facts the line does not give.
+A scale is the tariff by brackets of the value (the «tipo medio» of the tariff applied to the whole base). -/
+def itpRegional (p : Purchase) : Option (Schedule × String) :=
+  let r := p.region
+  if ["Andalucía", "Andalucia", "AN"].contains r then
+    some (Schedule.flat 700, "Ley 5/2021 de Tributos Cedidos de Andalucía art. 41 (tipo general 7 %)")
+  else if ["Aragón", "Aragon", "AR"].contains r then
+    some (Schedule.ofList [(0, 800), (400000, 850), (450000, 900), (500000, 950), (750000, 1000)],
+      "Aragón DLeg 1/2005 art. 121-1 (escala 8 % a 10 % según el valor del bien)")
+  else if ["Asturias", "Principado de Asturias", "AS"].contains r then
+    some (Schedule.ofList [(0, 800), (300000, 900), (500000, 1000)],
+      "Asturias DLeg 2/2014 art. 26 (tarifa 8 % hasta 300.000, 9 % hasta 500.000, 10 % más)")
+  else if ["Illes Balears", "Islas Baleares", "Baleares", "Balears", "IB"].contains r then
+    some (Schedule.ofList [(0, 800), (400000, 900), (600000, 1000), (1000000, 1200), (2000000, 1300)],
+      "Illes Balears DLeg 1/2014 art. 10 a) (tarifa 8 % a 13 %)")
+  else if ["Canarias", "Islas Canarias", "CN"].contains r then
+    some (Schedule.flat 650, "Canarias DLeg 1/2009, tipo de gravamen general TPO a) (6,5 %)")
+  else if ["Cantabria", "CB"].contains r then
+    some (Schedule.flat 900, "Cantabria DLeg 62/2008 art. 9 A) (tipo general 9 %)")
+  else if ["Castilla-La Mancha", "Castilla La Mancha", "CM"].contains r then
+    some (Schedule.flat 900, "Castilla-La Mancha Ley 8/2013 art. 19.1 (tipo general 9 %)")
+  else if ["Castilla y León", "Castilla y Leon", "CL"].contains r then
+    some (Schedule.ofList [(0, 800), (250000, 1000)],
+      "Castilla y León DLeg 1/2013 arts. 24.1 a) y 25.1 (8 %; 10 % sobre el exceso de 250.000)")
+  else if ["Cataluña", "Cataluna", "Catalunya", "Catalonia", "CT"].contains r then
+    some (Schedule.ofList [(0, 1000), (600000, 1100), (900000, 1200), (1500000, 1300)],
+      "Cataluña DLeg 1/2024 art. 641-1.1 (tarifa 10 % a 13 %)")
+  else if ["Extremadura", "EX"].contains r then
+    some (Schedule.ofList [(0, 800), (360000, 1000), (600000, 1100)],
+      "Extremadura DLeg 1/2018 art. 36 (tarifa 8 %, 10 %, 11 %)")
+  else if ["Galicia", "GA"].contains r then
+    some (Schedule.flat 800, "Galicia DLeg 1/2011 art. 14 Uno 1 (tipo general 8 %)")
+  else if ["Murcia", "Región de Murcia", "Region de Murcia", "MC"].contains r then
+    some (Schedule.flat 775, "Región de Murcia DLeg 1/2010, TPO apartado 1 (7,75 %, redacción en vigor desde 25.7.2025)")
+  else if ["La Rioja", "Rioja", "RI"].contains r then
+    some (Schedule.flat 700, "La Rioja Ley 10/2017 art. 44.1 (tipo general 7 %)")
+  else if ["Comunitat Valenciana", "Comunidad Valenciana", "Valencia", "València", "VC"].contains r then
+    -- art. 13 Uno as worded with effect from 1 June 2026 (Ley 5/2025 art. 26); the line carries no purchase date.
+    some (Schedule.flat (if p.price > 1000000 then 1100 else 900),
+      "Comunitat Valenciana Ley 13/1997 art. 13 Uno (9 %; 11 % si el valor supera 1.000.000; hechos imponibles desde 1.6.2026)")
+  else none
+
+def itpCharges (ps : List Purchase) : List Charge :=
+  ps.zipIdx.flatMap fun (p, i) =>
+    let (sched, st) := (itpRegional p).getD
+      (Schedule.flat 600, "TRLITPAJD art. 11.1 a) (6 %, tipo supletorio); Comunidad de Madrid: DLeg 1/2010 (6 %)")
+    let duty : TransferDuty := { d0 with sched := sched }
+    (duty.charges [p] st).map fun c => { c with event := s!"purchase {i + 1}" }
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4400 transfer duties", covers := [.transactions],
@@ -65,10 +116,8 @@ def families : List Family :=
        -- art. 43, 6 % / 3,5 % for a main home up to 150.000 euros, need facts the line does not give);
        -- Comunidad de Madrid: DLeg 1/2010, modalidad TPO: «se aplicará el tipo del 6 por 100»;
        -- any other or no region: the state default of art. 11.1 a) (the other regions' rates are not coded).
-       let andalucia := fun (p : Purchase) => p.region == "Andalucía" || p.region == "Andalucia" || p.region == "AN"
-       d0.charges (g.purchases.filter fun p => !andalucia p) "TRLITPAJD art. 11.1 a) (6 %, tipo supletorio); Comunidad de Madrid: DLeg 1/2010 (6 %)" ++
-       ({ d0 with sched := Schedule.flat 700 } : TransferDuty).charges (g.purchases.filter andalucia)
-         "Ley 5/2021 de Tributos Cedidos de Andalucía art. 41 (tipo general 7 %)" },
+       -- the other regions: `itpRegional` above; no or unknown region: the state default.
+       itpCharges g.purchases },
    { name := "4100 IBI (Madrid)", covers := [.propertyRecurrent],
      run := fun args g prev =>
        ibiCharges g.assets g.year }]

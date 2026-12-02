@@ -371,14 +371,75 @@ private def cataloniaSpouseInheritance? (g : CanonGlobal) : Option Charge := do
     (fun _ => gross) (credit := gross - divR .halfUp dueCents 100) (level := .state) (event := "inheritance 1")
     (statute := "Cataluña DLeg 1/2024 arts. 631-2, 631-4, 631-17/18/19, 633-1/3/4.1; ordinary sole surviving spouse, full ownership, confirmed net acquisition, whole-euro output")
 
+/-- The region of the gift or inheritance: the line, the household, or the first transfer record that states one. -/
+def isdRegion (g : CanonGlobal) : String :=
+  let rs := [strField g.raw "region", strField g.household.raw "region"] ++
+    (arrField g.raw "transfers").toList.map (fun j => strField j "region")
+  (rs.find? (· != "")).getD ""
+
+def esCataluna (r : String) : Bool := ["Cataluña", "Cataluna", "Catalunya", "Catalonia", "CT"].contains r
+def esValencia (r : String) : Bool :=
+  ["Comunitat Valenciana", "Comunidad Valenciana", "Valencia", "València", "VC"].contains r
+
+/-! ## Gifts in Cataluña and the Comunitat Valenciana, 2026 (consolidated texts on boe.es read 2 Dec 2026)
+Cataluña DLeg 1/2024: art. 633-1 general tariff (7 % to 32 %); art. 633-2: reduced tariff 5 % / 7 % / 9 % for gifts to
+groups I and II when «la donación entre vivos ... debe haberse formalizado en escritura pública»; art. 633-3
+multiplier by kinship group and the recipient's prior wealth.
+Comunitat Valenciana Ley 13/1997: art. 11 tariff (7,65 % to 34 %); art. 12 multiplier; art. 12 bis 1 b): «bonificación
+del 99 por 100» for «adquisiciones inter vivos efectuadas por el cónyuge, padres, adoptantes, hijos o adoptados del
+donante» and grandchildren, with art. 12 bis 4: «que la adquisición se efectúe en documento público».
+`transfers[].publicDeed` states the deed; `esGiftRecipientWealth` the prior wealth (absent: lowest class). The
+reductions of the base (arts. 632-x; art. 10 bis) need facts the line does not give and are not applied. -/
+def tarifaCatGeneralCents : Schedule :=
+  Schedule.ofList [(0, 700), (5000000, 1100), (15000000, 1700), (40000000, 2400), (80000000, 3200)]
+def tarifaCatReducidaCents : Schedule := Schedule.ofList [(0, 500), (20000000, 700), (60000000, 900)]
+def tarifaValenciaCents : Schedule :=
+  Schedule.ofList [(0, 765), (799346, 850), (1566238, 935), (2349356, 1020), (3132475, 1105), (3915594, 1190),
+    (4698713, 1275), (5481831, 1360), (6264950, 1445), (7048069, 1530), (7831188, 1615), (11740771, 1870),
+    (15650355, 2125), (23469523, 2550), (39095837, 2975), (78191675, 3400)]
+
+def regionalGiftApplies (g : CanonGlobal) : Bool :=
+  g.entity == .household && g.year == 2026 && !g.transfers.isEmpty && g.transfers.all (·.kind == .gift) &&
+  (esCataluna (isdRegion g) || esValencia (isdRegion g))
+
+/-- Tax in euros on one gift; the multiplier is in ten-thousandths. -/
+def regionalGiftDue (cat deed : Bool) (wealth : Int) (t : Transfer) : Int :=
+  let gr := grupo t
+  let cents := pos t.statutoryValue * 100
+  let sched := if cat then (if deed && gr ≤ 2 then tarifaCatReducidaCents else tarifaCatGeneralCents) else tarifaValenciaCents
+  let integra := divR .halfUp (sched.ticks cents) 10000
+  let cls : Nat := if wealth * 100 ≤ 39065787 then 0 else if wealth * 100 ≤ 196530958 then 1 else if wealth * 100 ≤ 393662928 then 2 else 3
+  let coefCat : Int :=
+    if gr ≤ 2 then (if wealth ≤ 500000 then 10000 else if wealth ≤ 2000000 then 11000 else if wealth ≤ 4000000 then 11500 else 12000)
+    else if gr == 3 then 15882 else 20000
+  let coefVal : Int :=
+    (if gr ≤ 2 then [10000, 10500, 11000, 12000] else if gr == 3 then [15882, 16676, 17471, 19059] else [20000, 21000, 22000, 24000]).getD cls 10000
+  let coef : Int := if cat then coefCat else coefVal
+  let cuota := divR .halfUp (integra * coef) 10000
+  let bonus := !cat && deed && [Relation.spouse, Relation.child, Relation.grandchild, Relation.parent].contains t.relation
+  divR .halfUp (if bonus then divR .halfUp cuota 100 else cuota) 100
+
+def regionalGiftCharges26 (g : CanonGlobal) : List Charge :=
+  let cat := esCataluna (isdRegion g)
+  let wealth := (g.raw.getObjValAs? Int "esGiftRecipientWealth").toOption.getD 0
+  let js := (arrField g.raw "transfers").toList
+  (g.transfers.zipIdx.filter fun (t, _) => t.relation != .charity).map fun (t, i) =>
+    let deed := boolField (js.getD i Lean.Json.null) "publicDeed"
+    let st := if cat then "Cataluña DLeg 1/2024 arts. 631-2, 633-1, 633-2, 633-3; reductions of arts. 632-x not applied"
+      else "Comunitat Valenciana Ley 13/1997 arts. 11, 12, 12 bis 1 b) y 4; reductions of art. 10 bis not applied"
+    charge .estate "Impuesto sobre Donaciones" t.statutoryValue (fun v => v) (fun _ => regionalGiftDue cat deed wealth t)
+      (event := s!"gift {i + 1}") (level := .state) (statute := st)
+
 def nonMadridIsdUnsupported (g : CanonGlobal) : Bool :=
-  let r := strField g.raw "region"
-  !g.transfers.isEmpty && r != "" && r != "Madrid" && r != "Comunidad de Madrid" && !cataloniaGiftFacts25 g && (cataloniaSpouseInheritance? g).isNone
+  let r := isdRegion g
+  !g.transfers.isEmpty && r != "" && r != "Madrid" && r != "Comunidad de Madrid" && !cataloniaGiftFacts25 g && (cataloniaSpouseInheritance? g).isNone &&
+    !regionalGiftApplies g
 
 -- Ley 22/2009 art. 32 & Ley 29/1987: regional ISD competence follows residence; non-Madrid regions never fall back to DLeg Madrid 1/2010
 def isdCharges (g : CanonGlobal) : List Charge :=
   if let some spouse := cataloniaSpouseInheritance? g then [spouse]
   else if cataloniaGiftFacts25 g then cataloniaGiftCharges25 g
+  else if regionalGiftApplies g then regionalGiftCharges26 g
   else if nonMadridIsdUnsupported g then []
   else isdMadridCharges g
 
@@ -403,7 +464,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if cataloniaGiftFacts25 g then ["4300 applies the explicitly selected Catalonia2025 gift rules; static Madrid notes describe the default branch. esGiftHomeReliefEligible/esGiftBusinessSharesReliefEligible assert statutory eligibility and future maintenance; no lifetime accumulation, foreign credits, other reliefs, multiple acquisitions or later ownership consolidation. Nondisabled first-home cap EUR60000; qualifying ordinary business shares only, not97%labor-company treatment."] else if (madridCashPairDue? g).isSome then [] else if !g.transfers.isEmpty then ["ISD: patrimonio preexistente taken in the lowest band (coefficient 1,00 / 1,5882 / 2,00); gift accumulation not applied. For two ordinary same-year Madrid cash gifts, the later transfer's prior must identify the same-donor history; common relation, value or recipient alone does not establish it (LISD art. 30). Business and home reductions (Madrid arts. 21-22) not applied; other relatives taken in Grupo IV"] else [])
   ++ (if (p16esDated g).any (fun (t, d) => t.relation != .charity && p17esUndated t d) then ["4300 ISD Madrid art. 25: a group III transfer (sibling, niece or nephew) has no \"date\"; the bonificación was 25 % to 30.6.2025 and 50 % from 1.7.2025 (Ley 2/2025): not charged (incomplete)"] else [])
   ++ (if (cataloniaSpouseInheritance? g).isSome then ["4300 Catalonia: esCataloniaOrdinarySoleSpouseInheritance confirms Catalan competence, sole full ownership, complete net assessed acquisition, and no other reductions, accumulated transfers or tax credits. homeValue is the qualifying portion only; positive homeValue additionally requires esDecedentHomeMaintenanceConfirmed (arts. 631-18/19). Whole euros are reported after the spouse rebate."] else [])
-  ++ (if nonMadridIsdUnsupported g then ["4300 ISD: non-Madrid regional rules outside the qualified Catalan spouse inheritance or 2025 Catalan gift profiles are not modelled; Madrid DLeg 1/2010 is not applied"] else [])
+  ++ (if nonMadridIsdUnsupported g then ["4300 ISD: non-Madrid regional rules outside the qualified Catalan spouse inheritance, the 2025 Catalan gift profiles and the 2026 gift tariffs of Cataluña and the Comunitat Valenciana are not modelled; Madrid DLeg 1/2010 is not applied"] else [])
+  ++ (if regionalGiftApplies g then ["4300 gift (Cataluña / Comunitat Valenciana 2026): tariff, multiplier and, with transfers[].publicDeed, the reduced tariff or the 99 % bonus; reductions of the base, accumulation of earlier gifts and the bonus conditions other than the deed are not assessed"] else [])
 
 -- IP: base 1 000 000 (shares 1 700 000 less the mínimo): 2 506,86 + 331 500,25 x 0,9 % = 5 490,36
 #guard ip.gross [{ kind := .listedShares, value := 1700000 }] == 5490
