@@ -41,6 +41,17 @@ def person (wage inss expenses : Int) : Person :=
   let base := pos (pos wage - ded)
   { base, tax := divR .halfUp (cumTicks art23 base) BP }
 
+/-- Ley 822 art. 52 (Gaceta 241, 17.12.2012; kept by Ley 891 and Ley 987): rentas de actividades económicas of
+taxpayers with gross receipts up to C$12 000 000 pay on the net income by the table 0.01-100 000: 10 %; 100 000.01-
+200 000: 15 %; 200 000.01-350 000: 20 %; 350 000.01-500 000: 25 %; above 500 000: 30 % (the rate of the stratum on
+the whole net income; above C$12 000 000 of receipts the general 30 %, the same top rate). Each adult's net
+`selfEmployment`. Not read: the 1 % minimum payment (art. 61) and the cuota fija of small traders (arts. 245-253). -/
+def businessTax (net : Int) : Int :=
+  let x := pos net
+  let bp : Int := if x ≤ 100000 then 1000 else if x ≤ 200000 then 1500 else if x ≤ 350000 then 2000 else if x ≤ 500000 then 2500 else 3000
+  divR .down (x * bp) BP
+#guard businessTax 626719 = 188015 ∧ businessTax 1662500 = 498750 ∧ businessTax 21875 = 2187
+
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
@@ -48,7 +59,7 @@ def out (c : Canon) : Out :=
   -- Régimen Integral worker share "A cargo del trabajador: 4.75%" (IVM) + "A cargo del Trabajador 2.25%" (EM) = 7 %; art. 16:
   -- "no existirá límite máximo". The employer family already takes the Régimen Integral; without `niInss` the 2026 key now
   -- takes 7 % of the wages (deductible, Ley 822 art. 21 num. 2) instead of 0.
-  let inss := (c.int? "niInss").getD (if c.year == 2026 then divR .down (700 * sumInts (c.adults.map fun a => pos a.wages)) BP else 0)
+  let inss := (c.int? "niInss").getD (divR .down (700 * sumInts (c.adults.map fun a => pos a.wages)) BP) -- in force since 1.2.2019 (INSS Resolución 1/325): every year key
   let exps := (c.int? "niExpenses").getD 0
   let thirteen := (c.bool? "niThirteenthMonth").getD false
   let taxableWage (w : Int) : Int := if thirteen then w - divR .down (pos w) 13 else w
@@ -67,10 +78,14 @@ def out (c : Canon) : Out :=
      "Ley 822 as of Ley 891 (2014); later reforms (Ley 987/2019 and after) not reached",
      "art. 21 num. 1 expenses need niExpenses; taken as 0",
      "art. 19 num. 2 décimo tercer mes exempt only with niThirteenthMonth (wages = 13 equal salaries); default: none in wages"] ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: IR de actividades economicas not modelled; ignored"] else []) ++
-    (if c.interest != 0 || c.dividends != 0 || c.rentalIncome != 0 || c.capitalGains != 0 then ["capital income (rentas de capital y ganancias de capital, arts. 80-89) not modelled; ignored"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: IR de actividades económicas by the art. 52 table on the net income; the 1 % minimum payment (art. 61) and the cuota fija regime (arts. 245-253) not read"] else []) ++
+    (if c.interest != 0 || c.dividends != 0 || c.rentalIncome != 0 then ["capital income (rentas de capital, arts. 80-89): charged by the global families, not in this line"] else []) ++
+    (if c.capitalGains != 0 then ["capitalGains: 15 % (art. 87 num. 2, Ley 987) on the net gain; later amendments of the rate not read"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pensions: not modelled"] else [])
-  Out.make c "NI" "NIO" (sumInts (ps.map (·.tax))) (employeeSocial := pos inss)
+  let bus := sumInts (c.adults.map fun a => businessTax a.selfEmployment)
+  -- Ley 822 arts. 82-83, 87 num. 2 (Ley 987): 15 % on capital gains; `capitalGains` is the year's net gain
+  let gains := divR .down (pos c.capitalGains * 1500) BP
+  Out.make c "NI" "NIO" (sumInts (ps.map (·.tax)) + bus + gains) (employeeSocial := pos inss)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base)))])
     (unsupported := unsup)
 

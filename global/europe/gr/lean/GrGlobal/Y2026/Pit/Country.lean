@@ -101,7 +101,10 @@ def toPersons (c : Canon) : List Person :=
         ((c.bool? ("gr_publicSector" ++ sfx)).getD false && a.age < 62) ||
         (c.children.length ≥ 4 && kids > 0),
       pensionNoSupplementary := (c.bool? ("gr_pensionNoSupplementary" ++ sfx)).getD false,
-      publicSector := (c.bool? ("gr_publicSector" ++ sfx)).getD false }
+      publicSector := (c.bool? ("gr_publicSector" ++ sfx)).getD false,
+      -- art. 14(1)(ε) and art. 19(1): the household's `pensionContributions` and `charitable` are the first adult's
+      voluntaryPension := if i = 0 then eur c.pensionContributions else 0,
+      donations := if i = 0 then eur c.charitable else 0 }
 
 def sumBy (l : List Int) : Int := l.foldl (· + ·) 0
 

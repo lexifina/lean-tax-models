@@ -86,7 +86,12 @@ The true boolean states this particular earlier IRP deduction of acquisition cos
 deduction or a deduction inferred from the historical cost amount. Ordinary art59(1) remains unflagged.
 Art56(3)'s individual annual exemption still applies through taxable. -/
 def priorCost (g : CanonGlobal) (n : Nat) (d : Disposal) : Bool :=
-  movable d && boolField ((arrField g.raw "disposals").toList.getD n Lean.Json.null) "acquisitionCostPreviouslyDeducted"
+  -- Corrected 2 Dec 2026 (X-35047bfc): Ley 6380/2019 art. 66, last paragraph (held dnit_ley6380_current.html): "En
+  -- el caso de bienes inmuebles que hayan sido deducidos conforme a este artículo, no serán deducibles al momento de su
+  -- enajenación": the same 30 % of the price (art. 59.1 a) with no cost for a home or other immovable whose purchase
+  -- was deducted, as for movables (art. 64 last paragraph, Decreto 7047/2022).
+  (movable d || d.kind == .home || d.kind == .realEstate || d.kind == .land) &&
+    boolField ((arrField g.raw "disposals").toList.getD n Lean.Json.null) "acquisitionCostPreviouslyDeducted"
 
 def gainFor (g : CanonGlobal) (n : Nat) (d : Disposal) : Int :=
   if priorCost g n d then divR .down (3000 * pos d.proceeds) BP else gainOf d
@@ -96,9 +101,27 @@ def taxFor (g : CanonGlobal) (n : Nat) (d : Disposal) : Int := divR .down (800 *
 def priorCostStatute : String :=
   "Decreto7047/2022 art1 replacing Decreto3184/2019 Annex31: acquisition cost previously deducted under Ley6380 art64(3) or pre-law fiscal years,30% of sale value; no second acquisition-cost or selling-expense offset against this prescribed base. Ley6380 arts51,56(3),60: individual annual movable-sale exemption remains,8% IRP. Primary fixed rule for2025/2026."
 
+/-- Corrected 2 Dec 2026 (X-674fac5a, X-6417b5de, X-94581e96, X-4b932eaa). Ley 6380/2019 (held
+) art. 57 num. 9: capital income includes "La incorporación gratuita al
+patrimonio del contribuyente, de bienes muebles e inmuebles situados en el Paraguay"; art. 58: imputed "en el ejercicio
+fiscal en que se obtengan o generen, cuando se trate de dinero" (other property: when the recipient sells it); art. 60:
+8 %. Decreto 3184/2019 Anexo art. 39 (quoted in the reports, DNIT PDF p. 18): "Cuando la incorporación gratuita al
+patrimonio sea en dinero, la base imponible constituirá el monto total de lo percibido". Computed for a gift of money
+(no `assetKind`, or cash / deposits) from an unrelated person; gifts between relatives and inheritances are left as
+before (their exemptions were not read). -/
+def cashGiftCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  g.transfers.zipIdx.filterMap fun (t, i) =>
+    let kind := ((((arrField g.raw "transfers").toList.getD i Lean.Json.null).getObjValAs? String "assetKind").toOption.getD "")
+    if t.kind == .gift && t.relation == .unrelated && ["", "cash", "deposits"].contains kind && t.statutoryValue > 0 then
+      some (flatCharge .pit "IRP: incorporación gratuita de dinero al patrimonio (8 %)" (divR .down (800 * t.statutoryValue) BP)
+        (event := s!"gift {i + 1}") (statute := "Ley 6380/2019 arts. 57 num. 9, 58, 60; Decreto 3184/2019 Anexo art. 39")
+        (base := t.statutoryValue))
+    else none
+
 def cgF : Family :=
   { name := "1100 IRP rentas y ganancias del capital (Ley 6380 arts. 56, 59, 60)", covers := [.pit],
-    run := fun _ g _ => cgtCharges "IRP: rentas y ganancias del capital (8 %)" (fun n d => if priorCost g n d then priorCostStatute else "Ley 6380/2019 IRP art. 60: \"La tasa aplicable para las rentas y ganancias del capital será del 8% (ocho por ciento)\"; art. 59.1: \"la Renta Neta constituirá la que resulte menor entre: El 30% (treinta por ciento) del valor de venta; o b) La diferencia entre el precio de venta y el precio de compra del bien más los gastos de venta\"; art. 56 num. 3 (movables to G. 20.000.000 a year), num. 9-10 (securities traded through the Bolsas de Valores)") (taxable g) (gainFor g) (taxFor g) g }
+    run := fun _ g _ => cashGiftCharges g ++ cgtCharges "IRP: rentas y ganancias del capital (8 %)" (fun n d => if priorCost g n d then priorCostStatute else "Ley 6380/2019 IRP art. 60: \"La tasa aplicable para las rentas y ganancias del capital será del 8% (ocho por ciento)\"; art. 59.1: \"la Renta Neta constituirá la que resulte menor entre: El 30% (treinta por ciento) del valor de venta; o b) La diferencia entre el precio de venta y el precio de compra del bien más los gastos de venta\"; art. 56 num. 3 (movables to G. 20.000.000 a year), num. 9-10 (securities traded through the Bolsas de Valores)") (taxable g) (gainFor g) (taxFor g) g }
 
 /-- National IRP, both2025/2026. Ley6380/2019 (25September2019) art57(4):
 "Las regalias percibidas o las provenientes de los derechos utilizados en el Paraguay";

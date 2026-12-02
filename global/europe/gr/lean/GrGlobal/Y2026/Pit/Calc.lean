@@ -35,6 +35,8 @@ structure Person where
   cardSpent : Option Int := none -- art. 15 par. 6 card spending (cents); none = requirement met
   presumedMin : Int := 0        -- art. 28Α minimum (cents; 0 = not applied)
   publicSector : Bool := false  -- wages from the public sector (art. 43Α in 2022, art. 72 par. 74)
+  voluntaryPension : Int := 0   -- art. 14 par. 1 (ε): the employee's own pension insurance contributions (cents)
+  donations : Int := 0          -- art. 19 par. 1: donations to the recognised bodies (cents)
   deriving Repr, Inhabited
 
 structure Calc where
@@ -88,7 +90,11 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   -- ΚΦΕ art. 14(1)(δ): «οι κρατήσεις υπέρ των ασφαλιστικών ταμείων, οι οποίες επιβάλλονται με νόμο» are excluded from wage and pension income.
   let pensionNet := pos (p.pension - pensionHealth)
   -- ΚΦΕ arts.13(2),14(1)(δ): include the car value; deduct only legally imposed contributions, not EFKA on synthetic cash wages.
-  let wt0 := pos (p.wages + pos p.wageBenefit - eDeduct) -- arts.13(2),14(1)(δ): deduction against total wage income, including benefit
+  -- ΚΦΕ art. 14(1)(ε) (ν. 5078/2023 art. 106, ΦΕΚ Α΄ 211): «οι ασφαλιστικές εισφορές για συνταξιοδοτικές παροχές που
+  -- καταβάλλει ο εργαζόμενος ... οι οποίες δεν υπερβαίνουν το είκοσι τοις εκατό (20%) του ακαθάριστου εισοδήματος
+  -- του εργαζομένου από μισθωτή εργασία» are left out of employment income (from 2024).
+  let volPen := if year ≥ 2024 then min (pos p.voluntaryPension) (divR .down (pos (p.wages + pos p.wageBenefit) * 2000) BP) else 0
+  let wt0 := pos (p.wages + pos p.wageBenefit - eDeduct - volPen) -- arts.13(2),14(1)(δ): deduction against total wage income, including benefit
   let ex := if p.art5G then divR .down wt0 2 else 0
   let wt := wt0 - ex
   -- ΚΦΕ art. 28Β, ν. 5073/2023 arts. 16, 59(3), tax years 2023+: «μειώνεται κατά ποσό που αντιστοιχεί στο εισόδημα ... από τη μισθωτή εργασία, τη σύνταξη».
@@ -117,7 +123,14 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
     | none => 0
     | some s => divR .halfUp (cardPenaltyRate * pos (min cardCap (divR .down (real * cardShare) BP) - s)) BP
   { efka := e + pensionHealth + resource, employeeContributionsDeducted := eDeduct, pensionResource := resource, pensionTaxable := pensionNet, wageTaxable := wt, exempt5G := ex, business := bus, scaleBase := base, taxScale := t,
-    wageShareTax := ws, creditFull := cr, creditUsed := used, mainTax := t - used, cardPenalty := pen,
+    wageShareTax := ws, creditFull := cr, creditUsed := used,
+    -- ΚΦΕ art. 19(1) (codification of 6.4.2026): «Το ποσό του φόρου μειώνεται κατά είκοσι τοις εκατό (20%) επί των
+    -- ποσών δωρεών ... εφόσον οι δωρεές υπερβαίνουν ... το ποσό των εκατό (100) ευρώ. Το συνολικό ποσό των δωρεών
+    -- δεν μπορεί να υπερβαίνει το πέντε τοις εκατό (5%) του φορολογητέου εισοδήματος.» (the 40 % rate for
+    -- foundations and registered civil-society bodies paid through a bank account is not applied: no input states it)
+    mainTax := t - used - (if pos p.donations > eur 100 then
+      min (t - used) (divR .halfUp (min (pos p.donations) (divR .down (base * 500) BP) * 2000) BP) else 0),
+    cardPenalty := pen,
     rentTax := (rentScale year).tax Rule.unitHalfUp (rentNet p.rent),
     -- ΚΦΕ art. 40 par. 1, 2 (as in GRTax/Calc.lean; OWN5, 29 Nov 2026, LR7 REVIEW 712a0c463f46): a negative dividend or
     -- interest amount gives no tax and no offset against the scale tax.

@@ -90,11 +90,19 @@ def out (c : Canon) : Out :=
   let deps (i : Nat) : Nat := if i = 0 then c.nChildren + (if c.married && n = 2 then 1 else 0) else 0
   let tax := sumInts ((c.adults.zip (List.range n)).map fun (a, i) => ipr (pos a.wages - share i) (deps i))
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income (impôt professionnel sur les bénéfices) not modelled"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["impôt mobilier, impôt sur les revenus locatifs and gains not modelled"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income: impôt professionnel 30 % on the net profit (O.-L. 69/009 art. 83, droit commun); small-enterprise regimes not read"] else []) ++
+    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["impôt sur les revenus locatifs 22 % of the gross rent (O.-L. 69/009 titre II art. 11) in the income-tax line; impôt mobilier on scalar interest and dividends in the global families; capital gains not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions: statutory old-age pensions are immune (art. 48 2°); not added"] else []) ++
     (if useStat then ["CNSS worker 5 % (Décret 18/041 art. 3) on wages: the SMIG floor of the base (Loi 16/009 art. 13) not applied"]
      else if soc = 0 then ["employee CNSS contribution not modelled (rate not reached): give cnssEmployee to deduct it (art. 50)"] else [])
+  -- O.-L. 69/009 (Code des impôts, DGI edition) art. 83: « Le taux de l'impôt professionnel est fixé à 30% sur les
+  -- bénéfices et profits des personnes morales et physiques soumises au régime de droit commun » (each adult's net
+  -- `selfEmployment`; the small-enterprise regimes are not read)
+  let bic := sumInts (c.adults.map fun a => pos a.selfEmployment * 30 / 100)
+  -- O.-L. 69/009 titre II art. 11 (D.-L. 109/2000): « Le taux de l'impôt sur le revenu de la location des bâtiments et
+  -- terrains et les profits des sous-locations est fixé à 22% » (on the gross rent)
+  let irl := pos c.rentalIncome * 22 / 100
+  let tax := tax + bic + irl
   Out.make c "CD" "CDF" tax (employeeSocial := soc)
     (detail := [Out.d "ipr" tax,
       Out.dStr "note" "IPR: wages less pension contributions, rounded to 10 FC, art. 84 bands 3/15/30/40 % capped at 30 % of the income, less 2 % per dependant (max 9, art. 89), at least 2 500 FC a month"])

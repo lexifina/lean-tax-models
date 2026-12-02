@@ -104,14 +104,26 @@ def out (c : Canon) : Out :=
   let deps (i : Nat) : Nat := if i = 0 then c.nChildren + (if c.married && n = 2 then 1 else 0) else 0
   -- Y2026: Loi 23/053 arts. 72, 81, 116: the household's dividends and interest enter the global income (gross),
   -- split equally between two adults
-  let cap := pos c.dividends + pos c.interest
+  -- Loi 23/053 arts. 58 3., 82, 84: gains of individuals on private assets are a category of the global income
+  -- (the 20 % withheld under art. 120 is credited, art. 121): the household's `capitalGains` joins it
+  let cap := pos c.dividends + pos c.interest + pos c.capitalGains
   -- Y2026
   let capBy (i : Nat) : Int := if n == 2 then (if i = 0 then half1 cap else half2 cap) else if i = 0 then cap else 0
   -- Y2026: the IRPP of art. 118 on net wages (art. 71 deductions) plus capital income
-  let tax := sumInts ((c.adults.zip (List.range n)).map fun (a, i) => irpp (pos (pos a.wages - share i) + capBy i) (deps i))
+  -- Loi 23/053 art. 58 4.-6.: business, professional and agricultural profits are categories of the global income
+  -- (each adult's net `selfEmployment`); art. 122: the IRPP is then not below 1 % of the turnover of the year (the
+  -- adult's `businessRevenue`); micro-enterprises and the small-enterprise regime (art. 91) are not read
+  let raws := (arrField c.raw "adults").toList
+  let turn (i : Nat) : Int := pos (intField (raws.getD i Lean.Json.null) "businessRevenue")
+  let tax := sumInts ((c.adults.zip (List.range n)).map fun (a, i) =>
+    max (irpp (pos (pos a.wages - share i) + capBy i + pos a.selfEmployment) (deps i)) (turn i / 100))
+  -- Rents are outside the IRPP (Loi 23/053, exposé des motifs: « les revenus locatifs ne sont pas repris parmi les
+  -- revenus catégoriels ... l'impôt y relatif relève de la compétence exclusive des Provinces »): the impôt sur les
+  -- revenus locatifs stays at 22 % of the gross rent (O.-L. 69/009 titre II art. 11)
+  let tax := tax + pos c.rentalIncome * 22 / 100
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income (impôt professionnel sur les bénéfices) not modelled"] else []) ++
-    (if c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["revenus fonciers (rent) and plus-values (Loi 23/053 arts. 82, 120) not modelled"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income: net profit in the IRPP global income (Loi 23/053 art. 58), minimum 1 % of businessRevenue (art. 122); small and micro enterprise regimes (art. 91) not read"] else []) ++
+    (if c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["rent: impôt sur les revenus locatifs 22 % of the gross rent (provincial; O.-L. 69/009 titre II art. 11), outside the IRPP; capitalGains in the IRPP global income (Loi 23/053 arts. 58, 82, 84; exemptions of art. 83 not read)"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 then ["dividends and interest (Loi 23/053 arts. 72, 81) in the IRPP global income, split equally between two adults; the 20 % withheld at source (art. 120) is credited against the IRPP (art. 121), an excess is set against other tax obligations (not refunded); Government Eurobond interest (exempt by LFR 26/032 art. 19) is not separated"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pension income is not computed; exemption depends on the pension category (Loi 23/053 arts. 68–69)"] else []) ++
     (if useStat then ["CNSS worker 5 % (Décret 18/041 art. 3) on wages: the SMIG floor of the base (Loi 16/009 art. 13) not applied"]
