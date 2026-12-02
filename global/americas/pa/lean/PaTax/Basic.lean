@@ -55,8 +55,16 @@ allocation eligibility are input facts, not verified by the model. rentalIncome 
 net result of ordinary domestic taxable rent after legally deductible verified costs, assigned to the same taxpayer.
 Exempt/foreign rent, private or capital expenses, and prior-year losses are not qualifying inputs; cost verification
 and loss carryforwards remain uncomputed. The art.700 rates and thresholds cited above apply to the resulting annual net base. -/
-def person (wage se rent : Int) : Person :=
-  let base := pos (pos wage + se + rent) -- Código Fiscal arts.695,697: aggregate signed current-year taxable business/rental net results
+def person (wage se rent : Int) (pensionPaid : Int := 0) : Person :=
+  -- 2 Dec 2026: Ley 10 de 1993 art. 6 as replaced by Ley 8 de 2010 art. 139 (official Legispan copy): «Cuando se
+  -- trate de aportes individuales provenientes de planes individuales, la porción deducible de los aportes anuales,
+  -- no podrá ser superior al diez por ciento (10%) del ingreso anual bruto del contribuyente o a la suma anual de
+  -- quince mil balboas (B/.15,000.00), lo que resulte menor». The household's pensionContributions are read as the
+  -- first adult's contributions to an authorised private pension plan; gross income here is wages plus positive
+  -- business and rental results.
+  let gross := pos wage + pos se + pos rent
+  let pensionDeduction := min (pos pensionPaid) (min (gross / 10) 15000)
+  let base := pos (pos wage + se + rent - pensionDeduction) -- Código Fiscal arts.695,697: aggregate signed current-year taxable business/rental net results
   { base, tax := divR .halfUp (cumTicks art700 base) BP }
 
 /-- Ley 51/2005 art. 101 (1) as replaced by Ley 462/2025 art. 84: employee 9.75 % of wages. -/
@@ -91,7 +99,8 @@ def out (c : Canon) : Out :=
   let css := if w5 then sumInts (c.adults.map fun a => cssEmployee a.wages) else 0
   let education := educationFor c w5
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
-  let ps := (c.adults.zip (sh c.rentalIncome)).map fun (a, r) => person a.wages a.selfEmployment r
+  let ps := ((c.adults.zip (sh c.rentalIncome)).zipIdx).map fun ((a, r), i) =>
+    person a.wages a.selfEmployment r (if i == 0 then c.pensionContributions else 0)
   let unsup :=
     ["Seguro Educativo employee: wages supply the annual basic salary unless paEducationBasic1/2 is provided; paEducationCovered1/2 overrides coverage; self-employment, other years and thirteenth-month treatment not modelled; CSS/educational income-tax deduction not read",
      "personal deductions of the Codigo Fiscal (not read) not modelled",
