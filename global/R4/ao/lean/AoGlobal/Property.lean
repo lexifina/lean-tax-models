@@ -11,8 +11,20 @@ Imposto Predial on holding a non-let urban building (0,1 % to Kz 5 m; Kz 5 000 t
 namespace AoGlobal
 open TaxKernel TaxKernel.Global
 
-def ipRenda : Family :=
+def ipRendaRaw : Family :=
   R4.propertyAnnualFamily "Imposto Predial on let buildings (25 % of rent less 40 %)" 2500 [.realEstate] "Código do Imposto Predial, Lei n.º 20/20 de 9 de Julho art. 9 n.º 4, 16.º n.º 4 (files.lex.ao scan, OCR por, table read on the page image) [text version: Lei n.º 20/20 de 9 de Julho as published in the Diário da República, I Série n.º 101 (9 July 2020; files.lex.ao gazette scan); no later amendment of these articles located (flag)]" (abateBp := 4000) (floor := 0)
+
+/-- Código do Imposto Predial (Lei n.º 20/20) arts. 8.º n.º 4 / 9.º n.º 4 and 16.º n.º 4: the tax on let buildings is
+on the rents actually received (25 % after the 40 % deduction): when the household states its rents (`rentalIncome`)
+and no let building with an annual value, the rents are that base. -/
+def ipRenda : Family :=
+  { ipRendaRaw with run := fun a g p =>
+      let base := ipRendaRaw.run a g p
+      if g.entity == .company || g.household.rentalIncome ≤ 0 || g.assets.any (fun x => x.kind == .realEstate && x.annualValue > 0) then base
+      else
+        let let1 : Asset := { kind := .realEstate, value := 0, annualValue := g.household.rentalIncome }
+        let g2 : CanonGlobal := { g with assets := [let1] }
+        base ++ (ipRendaRaw.run a g2 p).map (fun c => { c with event := "household rent" }) }
 
 def ipRendaT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .realEstate, value := 0, annualValue := 1000000 }, { kind := .realEstate, value := 0, annualValue := 10000 }, { kind := .vehicle, value := 1000000 }] }
 #guard ((ipRenda.run [] ipRendaT []).map (·.due)) == [150000, 1500]

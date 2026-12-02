@@ -80,14 +80,18 @@ private def soleTradeTax (selfIncome : Int) (facts : Lean.Json) : Except String 
       if selfIncome < 0 || text "selfEmploymentBasis" "grossReceipts" != "grossReceipts" then
         throw "business income: net income or a loss does not establish annual turnover excluding tax"
       else pure selfIncome
-  if turnover >= 50000000 || boolField facts "realProfitElection" || boolField facts "realProfitRequired" ||
-      boolField facts "investmentCodeApproved" then
-    throw "CGI arts. 70-72: real-profit regime; no turnover assessment; business profit tax not computed"
+  if boolField facts "investmentCodeApproved" then
+    throw "CGI arts. 70-72: investment-code approval; business profit tax not computed"
+  if turnover >= 50000000 || boolField facts "realProfitElection" || boolField facts "realProfitRequired" then
+    -- CGI art. 82 (individuals are assessed on their business profits), art. 85: « Le taux de l'impôt est fixé à
+    -- 30 %. La base taxable est arrondie au millier de francs inférieurs »; art. 86: not below 1 % of the turnover
+    -- excluding tax rounded down to the thousand, « dû même en cas de déficit »
+    return max (divR .down (toMultiple .down 1000 (pos selfIncome) * 30) 100) (divR .down (toMultiple .down 1000 turnover) 100)
   if boolField facts "firstCalendarYearOfActivity" then return 0
   return divR .down (turnover * 3) 100
 
 #guard (soleTradeTax 1000000 .null).toOption == some 30000
-#guard (soleTradeTax 50000000 .null).toOption == none
+#guard (soleTradeTax 50000000 .null).toOption == some 15000000 -- real regime from 50 000 000: 30 % (art. 85); was `none` (not computed)
 
 /-- CGI arts. 121–124: the canonical household aggregate denotes domestic long-held listed shares unless
 further classified. Global detail events are additional disposals, not a breakdown of this amount. -/

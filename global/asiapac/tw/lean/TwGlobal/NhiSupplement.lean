@@ -78,7 +78,9 @@ def cashDividendDeclaration (g : CanonGlobal) : Json :=
 def cashDividendEligible (g : CanonGlobal) : Bool :=
   let payment := cashDividendDeclaration g
   g.entity == .household && (g.year == 2025 || g.year == 2026) &&
-    (payment.getObjValAs? Nat "insuredCategory").toOption == some 6 &&
+    -- BL-TW-02: 全民健康保險法 第31條 第1項 (law.moj.gov.tw, read 2 Dec 2026): 「第一類至第四類及第六類保險對象有下列各類所得，
+    -- 應依規定之補充保險費率計收補充保險費」: categories 1 to 4 as well as 6 (was 6 only).
+    [1, 2, 3, 4, 6].contains ((payment.getObjValAs? Nat "insuredCategory").toOption.getD 0) &&
     boolField payment "noIndividualPremiumExemption" &&
     boolField payment "domesticCorporateShareholderDividend" &&
     boolField payment "singleCashOnlyRecordDatePayment" &&
