@@ -3,7 +3,7 @@ import ChGlobal.Y2026.PitLine
 import ChGlobal.Y2026.CantonIncome
 
 /-!
-# Switzerland 2026: the canton of residence (opusB, 30 Nov 2026)
+# Switzerland 2026: the canton of residence (30 Nov 2026)
 
 The model's cantonal and communal taxes are those of the canton and City of Zürich, its reference. Cantonal and
 communal taxes are levied by each canton under its own law (StHG SR 642.14 Art. 1 (1)-(3): "Die Kantone ... erheben
@@ -53,7 +53,7 @@ def codeOf (s : String) : String :=
 
 /-- The canton the line states: `canton` (line, household), then `region` (line, household, company). -/
 def canton (g : CanonGlobal) : String :=
-  -- fable1, 2 Dec 2026: the canton is also read where a line carries it under `state`, `usState` or `province`
+  -- model review, 2 Dec 2026: the canton is also read where a line carries it under `state`, `usState` or `province`
   -- (before, such a line was answered with Zürich's cantonal taxes).
   let cands := [strField g.raw "canton", strField g.household.raw "canton", strField g.raw "region",
     strField g.household.raw "region", strField g.household.raw "chIncomeCanton", strField (g.raw.getObjValD "company") "region", g.company.region,
@@ -186,7 +186,7 @@ def regionalRoute (args : List String) (g : CanonGlobal) : Bool :=
 
 /-- StG LU § 58 (2) (version in force since 1.1.2025, G 2024-074): capital benefits from pension provision taxed
 separately, per unit 0.5 % on the first 40,000 and 1 % above; no § 42 social deductions (§ 58 (3)); units 2026 Kanton 1.45
-+ Gemeinde (Luzern 1.45, Horw 1.40). § 259f (1) (G 2024-074, in force 1.1.2025): "In Abweichung von
++ Gemeinde (Luzern 1.45, Horw 1.40). 2026-11-30: § 259f (1) (G 2024-074, in force 1.1.2025): "In Abweichung von
 § 58 Absatz 2 beträgt die Steuer je Einheit in den drei Steuerjahren nach Inkrafttreten der Änderung vom 18. März 2024
 0,5 Prozent auf den ersten 40 000 Franken und 1,4 Prozent ab 40 000 Franken": 1.4 % above 40,000 for 2025-2027. -/
 def luCapital (g : CanonGlobal) : Int :=
@@ -245,7 +245,7 @@ def ownIncomeTax (cc : String) (args : List String) (g : CanonGlobal) (_prev : L
       (statute := "StG SG (sGS 811.1) Art. 52 (1)-(4): einfache Steuer 2,2 % (2,0 % Ehegatten / mit Kindern), keine Abzüge; Steuerfuss 2026 Kanton 105 % + Stadt St. Gallen 138 % (ESTV 2026)")]
   else []
 
-/-! fable1, 2 Dec 2026 (CALC-CH-1). (a) A transfer or a vehicle that itself names another canton (`taxCanton`,
+/-! model review, 2 Dec 2026 (CALC-CH-1). (a) A transfer or a vehicle that itself names another canton (`taxCanton`,
 `donorDomicile`, `estatePlace`, `region` or `canton` on the transfer; `region` on the asset) does not owe Zürich's
 inheritance, gift or vehicle tax even when the line states no canton of residence (ESchG ZH § 2: the canton of the
 deceased's or donor's last domicile taxes). (b) Tax year 2025: the same removal of Zürich's cantonal and communal taxes
@@ -301,7 +301,7 @@ def charges (args : List String) (g : CanonGlobal) (prev : List Charge) : List C
   ++ ownIncomeTax cc args g prev ++ ChGlobal.Y2026.CantonIncome.charges cc args g (regionalRoute args g)
 
 def family : Family :=
-  { name := "1100/4200/4300/5200 canton of residence other than Zürich (opusB)",
+  { name := "1100/4200/4300/5200 canton of residence other than Zürich",
     covers := [],
     run := charges }
 
@@ -366,5 +366,67 @@ private def luCap (v : String) : CanonGlobal := lineOf ("{\"id\":\"x\",\"year\":
 #guard aiSimpleTicks 200000 == 160000000 && aiSimpleTicks 100000 == 73000000
 private def aiCap (v : String) : CanonGlobal := lineOf ("{\"id\":\"x\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"x\",\"year\":2026,\"region\":\"AI\",\"capitalWithdrawal\":" ++ v ++ ",\"adults\":[{\"age\":64}]}}")
 #guard aiCapital (aiCap "100000") == 2774 && aiCapital (aiCap "10000") == 76
+
+/-! ## Besteuerung nach dem Aufwand (2 Dec 2026)
+
+DBG (SR 642.11) Art. 14: (1) persons without Swiss citizenship, taxable in Switzerland for the first time or after
+ten years, with no gainful activity in Switzerland, may pay a tax on expenditure «anstelle der Einkommenssteuer»;
+(3) it is assessed on the yearly living costs, «mindestens aber nach dem höchsten der folgenden Beträge»: a. 435 000
+Franken; b. «dem Siebenfachen des jährlichen Mietzinses oder des Mietwerts»; d. the sum of the gross Swiss-source
+income; (4) «nach dem ordentlichen Steuertarif (Art. 36) berechnet. Die Ermässigung nach Artikel 36 Absatz 2bis
+zweiter Satz kommt nicht zur Anwendung».
+StG BE (BSG 661.11, version in force 1.1.2026) Art. 16: (1) the same right «anstelle der Einkommens- und
+Vermögenssteuern»; (3) a. 400'000 Franken, b. seven times the yearly rent or rental value; (5) «nach dem ordentlichen
+Steuertarif (Art. 42 Abs. 1 und 2)»; (6) «Der Vermögenssteuer unterliegen die im Kanton Bern gelegenen Grundstücke»;
+(8) at least the ordinary taxes on the Swiss-source gross amounts.
+Input: `chLumpSumTaxation` = {livingCosts, annualRent, swissSourceIncome} on the household. Applied for canton BE
+(Stadt Bern multipliers) and no wages or self-employment; every income-tax charge of the line is taken back and the
+two taxes on the expenditure base are booked. -/
+
+def lumpSumJson (g : CanonGlobal) : Json :=
+  match g.household.raw.getObjVal? "chLumpSumTaxation" with
+  | .ok (.obj o) => .obj o
+  | _ => match g.raw.getObjVal? "chLumpSumTaxation" with
+    | .ok (.obj o) => .obj o
+    | _ => Json.null
+
+def lumpSumAsked (g : CanonGlobal) : Bool :=
+  g.entity == .household && (match lumpSumJson g with | .obj _ => true | _ => false)
+
+def lumpSumOk (g : CanonGlobal) : Bool :=
+  lumpSumAsked g && canton g == "BE" && g.household.adults.all (fun a => a.wages == 0 && a.selfEmployment == 0)
+
+def lumpSumBase (g : CanonGlobal) (minimum : Int) : Int :=
+  let j := lumpSumJson g
+  toMultiple .down 100 (max (max (pos (intField j "livingCosts")) minimum)
+    (max (7 * pos (intField j "annualRent")) (pos (intField j "swissSourceIncome"))))
+
+def lumpSumFederal (joint : Bool) (base : Int) : Int :=
+  divR .halfUp (ChTax26.fedBeforeCreditRp false { persons := [], married := joint, yr := 2026 } base) 100
+
+def lumpSumBern (joint : Bool) (base : Int) : Int :=
+  let p := ChGlobal.Y2026.CantonIncome.bern
+  divR .halfUp (ChGlobal.Y2026.CantonIncome.simpleTicks p joint base * p.units) 100000000
+
+def lumpSumCharges (_args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  if !lumpSumOk g then [] else
+  let joint := g.household.married && g.household.adults.length == 2
+  let fb := lumpSumBase g 435000
+  let cb := lumpSumBase g 400000
+  negate "DBG Art. 14 (1); StG BE Art. 16 (1): the tax on expenditure is paid instead of the income tax" (prev.filter (·.oecd == .pit))
+  ++ [flatCharge .pit "direkte Bundessteuer nach dem Aufwand" (lumpSumFederal joint fb) (base := fb)
+        (statute := "DBG Art. 14 (3) a (435 000), b (seven times the rent), d (Swiss-source gross income), (4): ordinary tariff of Art. 36, no reduction of Art. 36 (2bis) second sentence"),
+      flatCharge .pit "Staats- und Gemeindesteuer BE nach dem Aufwand (Stadt Bern)" (lumpSumBern joint cb) (level := .local) (base := cb)
+        (statute := "StG BE (BSG 661.11) Art. 16 (3) a (400 000), b (seven times the rent), (5): ordinary tariff of Art. 42, (8); Steueranlage 2026 Kanton 2.975 + Stadt Bern 1.54")]
+
+def lumpSumFamily : Family :=
+  { name := "1100 Besteuerung nach dem Aufwand (DBG Art. 14, StG BE Art. 16)", covers := [], run := lumpSumCharges }
+
+def lumpSumNotes (g : CanonGlobal) : List String :=
+  if !lumpSumAsked g then [] else
+  if !lumpSumOk g then
+    ["chLumpSumTaxation: not applied: the election is modelled for a resident of canton BE (region BE) without wages or self-employment (DBG Art. 14 (1) c: no gainful activity in Switzerland); ordinary taxation is shown"]
+  else
+    ["chLumpSumTaxation applied (DBG Art. 14, StG BE Art. 16): base = the highest of livingCosts, 435 000 (federal) or 400 000 (Bern), seven times annualRent and swissSourceIncome; the conditions of Art. 14 (1) a-b (no Swiss citizenship, first Swiss residence or after ten years) are taken as met; the wealth tax stays as computed (StG BE Art. 16 (6) limits it to real estate in the canton: not applied); three times the pension price (no own household) is not an input"]
 
 end ChGlobal.Y2026.Cantons

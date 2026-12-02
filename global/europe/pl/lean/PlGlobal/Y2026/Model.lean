@@ -54,6 +54,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "ustawa o podatku akcyzowym art. 100, 104, 105, 109a, 163a as in t.j. Dz.U. 2026 poz. 412: unchanged"
   | "5200 Podatek od środków transportowych (11)" =>
     .same "ustawa o podatkach i opłatach lokalnych art. 8 (t.j. Dz.U. 2025 poz. 707; its only later amendment, Dz.U. 2026 poz. 1354, applies from 2027): unchanged"
+  | "6000 danina solidarnościowa (art. 30h)" => .same "ustawa o PIT art. 30h: unchanged for 2026 (4 % above 1 000 000 zł)"
   | _ => .unknown
 
 def plan : YearPlan :=

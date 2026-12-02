@@ -1,7 +1,7 @@
 import EsGlobal.Y2026.PitLine
 
 /-!
-# Spain 2026: Sistema Especial para Empleados de Hogar (opusB, 30 Nov 2026)
+# Spain 2026: Sistema Especial para Empleados de Hogar (30 Nov 2026)
 
 LGSS (RDLeg 8/2015) arts. 250-251: domestic workers employed directly by the head of a household are in the special
 system of the Régimen General. Orden PJC/297/2026:
@@ -75,7 +75,7 @@ def charges (args : List String) (g : CanonGlobal) (prev : List Charge) : List C
           (level := .social) (bearer := .employer) (base := divR .halfUp (12 * base r) 100) (statute := st)]
 
 def family : Family :=
-  { name := "2100/2200 Sistema Especial para Empleados de Hogar (opusB)", covers := [], run := charges }
+  { name := "2100/2200 Sistema Especial para Empleados de Hogar", covers := [], run := charges }
 
 def unsupported (g : CanonGlobal) : List String :=
   if (List.range g.household.adults.length).any (flagged g) then

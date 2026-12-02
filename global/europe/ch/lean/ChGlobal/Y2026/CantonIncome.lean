@@ -2,9 +2,9 @@ import ChGlobal.Model
 import ChGlobal.Y2026.PitLine
 
 /-!
-# Switzerland 2026: ordinary cantonal and communal income tax of BE, AG, SG, BS, TG, SO, GR (opusA3, 30 Nov 2026)
+# Switzerland 2026: ordinary cantonal and communal income tax of BE, AG, SG, BS, TG, SO, GR (30 Nov 2026)
 
-Same pattern as Lucerne in `ChGlobal.Y2026.Cantons` (opusB): wages less the employee's AHV/IV/EO, ALV, NBU and BVG
+Same pattern as Lucerne in `ChGlobal.Y2026.Cantons`: wages less the employee's AHV/IV/EO, ALV, NBU and BVG
 contributions (the model's own 2026 social computation), less the canton's flat-rate Berufskosten (travel and meals not
 claimed, as for Zürich and Lucerne); less the insurance-premium deduction at its maximum, the second-earner deduction,
 pillar 3a (`pensionContributions`, at most 7,258 per earner); less the canton's social deductions; taxable income
@@ -41,16 +41,16 @@ deductions and multipliers 2026:,
 - **GR** StG GR (BR 720.000) Art. 31 (1) c Berufskosten 10 % (1,400-3,300 in 2026), insurance 4,600 / 9,200
   (5,800 / 11,600 without pillar), +1,000 per child, second earner 2,200; children 9,900 (under 7), 13,700; Art. 39
   tariff, above 780,440 11 % of the whole, (2) divisor 1.9; Steuerfuss 2026 Kanton 92 %, Chur 88 %.
-- **TI** (opusA4) LT (RL 640.100, stato 1.1.2026) art. 25 cpv. 2 altre spese professionali 3,500; art. 32 cpv. 1 g
+- **TI** LT (RL 640.100, stato 1.1.2026) art. 25 cpv. 2 altre spese professionali 3,500; art. 32 cpv. 1 g
   10,900 / 5,500 (+4,500 / +2,300 without pillar contributions), 1bis +1,200 per child, cpv. 2 second earner 8,100;
   art. 34 cpv. 1 a 11,500 per child; art. 35 tariff by categories: the act's tax at each category maximum, the
   category's rate above the previous maximum (cpv. 1 single, cpv. 2 married and single parents; exempt below 12,500 /
   20,400); coefficiente cantonale 100 % (art. 1b) + Bellinzona 93 %; art. 290 imposta personale 40 per adult.
-- **AI** (opusA4) StG AI (GS 640.000) Art. 29 with the Standeskommission's flat rate (1,000 + 5 % of the net wage, at
+- **AI** StG AI (GS 640.000) Art. 29 with the Standeskommission's flat rate (1,000 + 5 % of the net wage, at
   most 5,000), Art. 35 (1) g insurance 2,900 / 5,800 (3,400 / 6,800 without pillar), +600 per child (2026), (2) second
   earner 500; Art. 37 (1) a 6,000 for the first and second child, 8,000 for each further; Art. 38 bands, above 200,000
   8 % of the whole, (3) rate of half the income; Kanton 96 % + Bezirk and Schulgemeinde Appenzell 56 %.
-- **ZG** (opusA4) StG ZG (BGS 632.1, Stand 1.1.2026) § 30 Berufskosten 3 % (2,000-4,000), g insurance 4,600 / 9,200
+- **ZG** StG ZG (BGS 632.1, Stand 1.1.2026) § 30 Berufskosten 3 % (2,000-4,000), g insurance 4,600 / 9,200
   (6,900 / 13,800 without pillar), +1,600 per child, h second earner 4,600; § 33 (1) personal 24,000 / 12,000, children
   12,600 (24,800 from 15), (2) own care 12,200 per child under 15 (no third-party childcare costs claimed); § 35 (1)
   Grundtarif, (2) Verheiratetentarif; 2026 indexed amounts and limits as published by the ESTV; Kanton 78 % + Zug 52 %.
@@ -189,7 +189,7 @@ def grTicks (b : Int) : Int :=
     (24525, 800), (31065, 850), (35425, 900), (39785, 950), (44145, 1030), (65945, 1060), (87745, 1070),
     (109545, 1120), (218545, 1130), (327545, 1140), (436545, 1160)]).ticks b
 
-/-- A tariff stated as anchors (opusA4): (income m, tax at m in centimes, rate above m in thousandths of a percent);
+/-- A tariff stated as anchors: (income m, tax at m in centimes, rate above m in thousandths of a percent);
 below the first anchor no tax. -/
 def anchoredTicks (rows : List (Int × Int × Int)) (x : Int) : Int :=
   match (rows.filter (·.1 ≤ x)).getLast? with
@@ -290,7 +290,7 @@ def graubuenden : P :=
     dNum := 19, dDen := 10, tariff := fun _ b => grTicks b,
     statute := "StG GR (BR 720.000) Art. 31 (1) c, 39 (1)-(2) (divisor 1.9; 2026 indexed steps and deductions as published by the ESTV); Steuerfuss 2026 Kanton 92 % + Chur 88 %" }
 
-/-- TI (opusA4): LT (RL 640.100, stato 1.1.2026). -/
+/-- TI: LT (RL 640.100, stato 1.1.2026). -/
 def ticino : P :=
   { cc := "TI", place := "Bellinzona", bfs := "5002", units := 10000 + 9300,
     bk := fun _ => 3500, insS := 5500, insM := 10900, insSNo := 7800, insMNo := 15400, insKid := 1200, insKidNo := 1200,
@@ -299,7 +299,7 @@ def ticino : P :=
     dNum := 1, dDen := 1, tariff := tiTicks, perAdult := 40, perAdultName := "Imposta personale TI (Bellinzona)",
     statute := "LT TI (RL 640.100, stato 1.1.2026) art. 1b (coefficiente cantonale 100 %), 25 cpv. 2 (3,500), 32 cpv. 1 g, 1bis, 2, 34 cpv. 1 a, 35 cpv. 1-3, 276; moltiplicatore comunale 2026 Bellinzona 93 % (ESTV 2026)" }
 
-/-- AI (opusA4): StG AI (GS 640.000, Stand 1.1.2024, in force 2026); Pauschalansätze of the Standeskommission 2026. -/
+/-- AI: StG AI (GS 640.000, Stand 1.1.2024, in force 2026); Pauschalansätze of the Standeskommission 2026. -/
 def appenzellI : P :=
   { cc := "AI", place := "Appenzell", bfs := "3101", units := 9600 + 5600,
     bk := fun net => min 5000 (1000 + divR .halfUp (net * 5) 100),
@@ -309,7 +309,7 @@ def appenzellI : P :=
     dNum := 2, dDen := 1, tariff := fun _ b => aiTicks b,
     statute := "StG AI (GS 640.000) Art. 29 (Pauschale Fr. 1,000 + 5 % des Nettolohns, höchstens 5,000), 35 (1) g, (2), 37 (1) a, 38 (1)-(3), (5); Versicherungsabzüge 2026 (ESTV); Steuerfuss 2026 Kanton 96 % + Bezirk und Schulgemeinde Appenzell 56 %" }
 
-/-- ZG (opusA4): StG ZG (BGS 632.1, Stand 1.1.2026); 2026 indexed amounts and limits as published by the ESTV. -/
+/-- ZG: StG ZG (BGS 632.1, Stand 1.1.2026); 2026 indexed amounts and limits as published by the ESTV. -/
 def zug : P :=
   { cc := "ZG", place := "Zug", bfs := "1711", units := 7800 + 5200,
     bk := clampPct 300 2000 4000, insS := 4600, insM := 9200, insSNo := 6900, insMNo := 13800, insKid := 1600, insKidNo := 1600,

@@ -142,7 +142,7 @@ def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRec
 -- base: ChGlobal.dated
 def before : DatedModel := ChGlobal.dated
 
--- fable1, 2 Dec 2026 (CALC-CH-1): the 2025 base also drops Zürich's cantonal taxes for a stated other canton
+-- model review, 2 Dec 2026 (CALC-CH-1): the 2025 base also drops Zürich's cantonal taxes for a stated other canton
 def dated : DatedModel := { before with base := withMF (ChGlobal.Y2026.Cantons.with25 before.base), years := before.years.map withMF }
 
 end ChGlobal.MF
