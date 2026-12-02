@@ -60,9 +60,9 @@ structure Person where
   c : Int := 0
   pc : Int := 0
   ex : String := ""
-  /-- ITL art. 14Β(1)(α) child deduction for this person (cents), 2026. -/
+  /-- 2026-11-30: ITL art. 14Β(1)(α) child deduction for this person (cents), 2026. -/
   kd : Int := 0
-  /-- opusA2 2026-11-30: ITL art. 14Β(1)(β) home-loan interest or rent and (γ) green capital spending (cents), 2026. -/
+  /-- 2026-11-30: ITL art. 14Β(1)(β) home-loan interest or rent and (γ) green capital spending (cents), 2026. -/
   hb : Int := 0
   deriving Repr, Inhabited
 
@@ -220,7 +220,7 @@ def sumBy (l : List PersonOut) (f : PersonOut → Int) : Int := l.foldl (fun a x
 def outWith (args : List String) (c : Canon) : Out :=
   let o := optsOf args c
   let ps := people c
-  -- ITL 118(I)/2002 art. 14Β(1) (Law 244(I)/2025 art. 10, from tax year 2026):
+  -- 2026-11-30: ITL 118(I)/2002 art. 14Β(1) (Law 244(I)/2025 art. 10, from tax year 2026):
   -- for a resident whose family income does not exceed €100,000 (up to two children), €150,000 (three or four) or €200,000
   -- (five or more), "(α) σε κάθε γονέα χίλια ευρώ (€1.000) για το πρώτο, χίλια διακόσια πενήντα ευρώ (€1.250) για το δεύτερο
   -- και χίλια πεντακόσια ευρώ (€1.500) για το τρίτο και για κάθε επιπρόσθετο εξαρτώμενο τέκνο"; doubled for a single-parent
@@ -229,12 +229,16 @@ def outWith (args : List String) (c : Canon) : Out :=
   let kdPer : Int :=
     let fam0 := familyIncome ps
     let nk : Int := (c.childrenUnder childAgeLimit : Int)
-    let limit : Int := if nk ≤ 2 then 10000000 else if nk ≤ 4 then 15000000 else 20000000
+    -- art. 14Β(1)(β): the ceiling counts «τα τέκνα κατά την 31η Δεκεμβρίου του φορολογικού έτους», and the second
+    -- proviso: «“τέκνα” σημαίνει τα νόμιμα τέκνα, προγονούς, εκτός γάμου τέκνα και νόμιμα υιοθετημένα τέκνα» (no age
+    -- or dependency test); only the deduction of (α) is for an «εξαρτώμενο τέκνο».
+    let na : Int := (c.childrenUnder 200 : Int)
+    let limit : Int := if na ≤ 2 then 10000000 else if na ≤ 4 then 15000000 else 20000000
     if o.year != 2026 || nk == 0 || fam0 > limit || allNonResidentCy c.raw then 0 else
     let base : Int := (if nk ≥ 1 then 100000 else 0) + (if nk ≥ 2 then 125000 else 0) + 150000 * pos (nk - 2)
     if ps.length == 1 then 2 * base else base
   let ps := ps.map fun x => { x with kd := kdPer }
-  -- opusA2 2026-11-30: ITL art. 14Β(1) (Law 244(I)/2025 art. 10):
+  -- 2026-11-30: ITL art. 14Β(1) (Law 244(I)/2025 art. 10):
   -- family income not above €100,000 (no children or up to two), €150,000 (three or four), €200,000 (five or more) or
   -- "(γ) τις σαράντα χιλιάδες ευρώ (€40.000) στην περίπτωση μονήρους προσώπου"; "(β) έως δύο χιλιάδες ευρώ (€ 2.000) σε κάθε
   -- σύζυγο ή σύμβιο ή μονήρες πρόσωπο αναφορικά με (i) δαπάνη για τόκους ... σε σχέση με εξυπηρετούμενο δάνειο για αγορά ή
@@ -244,7 +248,8 @@ def outWith (args : List String) (c : Canon) : Out :=
   -- meaning. Inputs per adult (€, net of public grants, provisos): cyHomeLoanInterest, cyMainResidenceRent, cyGreenCapex.
   -- The four-year carry-forward of (γ) is not modelled. A lone adult without children is taken as a μονήρες πρόσωπο.
   let hbLimit : Int :=
-    let nk : Int := (c.childrenUnder childAgeLimit : Int)
+    -- the children of the ceiling are all children of the household, whatever their age (second proviso of (β))
+    let nk : Int := (c.childrenUnder 200 : Int)
     if nk == 0 then (if ps.length == 1 then 4000000 else 10000000)
     else if nk ≤ 2 then 10000000 else if nk ≤ 4 then 15000000 else 20000000
   let hbOk := o.year == 2026 && !allNonResidentCy c.raw && familyIncome ps ≤ hbLimit

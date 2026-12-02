@@ -68,7 +68,36 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => ThGlobal.Consumption.unsupported args g ++ droppedNotes args g }
 
-def model : GlobalModel := ThGlobal.model.forYear plan
+/-- Land Office fee for registering the transfer of a sale (2 Dec 2026). Ministerial Regulation No. 47 (B.E. 2541)
+under the Act Promulgating the Land Code B.E. 2497, clause 2 (7) (ก), as set out on the Department of Lands fee page
+(dol.go.th, read 2 Dec 2026): «ค่าจดทะเบียนสิทธิและนิติกรรมมีทุนทรัพย์ เรียกตามราคาประเมินทุนทรัพย์ ร้อยละ 2».
+Civil and Commercial Code s. 457: the fees of a contract of sale are borne by buyer and seller equally, so the buyer's
+share is half. Ministry of Finance news release 55/2569 of 30 June 2026 (cabinet resolution of that day, in force to
+30 June 2570 (2027), continuing the measure that ran to 30 June 2569): the fee is 0.01 % for a dwelling whose sale
+price and appraised value do not exceed 7 million baht, bought by a natural person of Thai nationality. The base is
+`assessed` (the appraised value) where given, otherwise the price. Thai nationality is not an input: a purchase not
+marked `nonResident` by a household is taken as a Thai buyer's. The seller's specific business tax (3.3 %), stamp duty
+and withholding income tax are not the buyer's and are not booked; the mortgage fee is not an input. -/
+def transferFee26 : Family :=
+  { name := "4400 Land Office transfer registration fee (buyer's half)", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate then none else
+        let base := if p.assessed < 0 then p.price else p.assessed
+        let reduced := g.entity != .company && p.kind == .home && !p.nonResident && p.price ≤ 7000000 && base ≤ 7000000
+        let fee := if reduced then divR .up base 10000 else divR .up (2 * base) 100
+        let share := divR .up fee 2
+        if share ≤ 0 then none else
+        some (flatCharge .transactions (if reduced then "Transfer registration fee (0.01 %, buyer's half)" else "Transfer registration fee (2 %, buyer's half)") share
+          (event := s!"purchase {i + 1}") (base := base)
+          (statute := "Ministerial Regulation No. 47 (B.E. 2541) under the Land Code, clause 2 (7) (ก): 2 % of the appraised value; Civil and Commercial Code s. 457 (borne equally); 0.01 % for a dwelling up to 7 million baht bought by a Thai natural person (Ministry of Finance release 55/2569, to 30 June 2570)")) }
+
+#guard ((transferFee26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 3000000 }] } []).map (·.due)) == [150]
+#guard ((transferFee26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 10000000 }] } []).map (·.due)) == [100000]
+
+def model : GlobalModel :=
+  { ThGlobal.model.forYear plan with
+    families := (ThGlobal.model.forYear plan).families ++ [transferFee26] }
 
 #guard (ThGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

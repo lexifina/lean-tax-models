@@ -68,10 +68,40 @@ def declaredSchemeStatute (c : Contribution) : String :=
   if c.name == ItGlobal.Social.c2.name then declaredCigoStatute
   else "D.Lgs.148/2015 arts.20(3-bis)-(3-ter),23(1)-(1-bis), in force 2026: declared final CIGS scope; prior-six-month mean in thousandths; ordinary employer share 0.60% on assessable remuneration. Scope transitions and additional contributions are not inferred."
 
+/-- Decreto-legge 30 aprile 2026, n. 62 (hirings from 1 January to 31 December 2026): «l'esonero dal versamento dei
+complessivi contributi previdenziali a carico dei datori di lavoro, nella misura del 100 per cento, con esclusione dei
+premi e contributi dovuti all'INAIL, nel limite massimo di importo pari a ... euro su base mensile per ciascun
+lavoratore». Art. 1: women, 650 (c. 1), 800 if resident in the ZES regions (c. 2); art. 2: under 35, 500 (c. 1), 650
+for a workplace in the ZES regions (c. 3); art. 3: Bonus ZES, 650; art. 4: stabilisation of a fixed-term contract,
+500. The key itHiringRelief2026 (adult or household: women | womenZes | youth | youthZes | zes | stabilisation), or
+itBonusZes2026 true, states that the worker is covered for the twelve months of the year; the conditions of each
+article (unemployment, net increase in employment, employer size, spending limit) are the caller's. The pension
+accrual rate is unchanged («Resta ferma l'aliquota di computo delle prestazioni pensionistiche»). The monthly limit is
+taken as twelve times a year and set against the contribution heads in their order. -/
+def reliefCap26 (g : CanonGlobal) (i : Nat) : Int :=
+  let a := (arrField g.household.raw "adults")[i]?.getD Lean.Json.null
+  let k := if strField a "itHiringRelief2026" != "" then strField a "itHiringRelief2026"
+    else if strField g.household.raw "itHiringRelief2026" != "" then strField g.household.raw "itHiringRelief2026"
+    else strField g.raw "itHiringRelief2026"
+  if k == "womenZes" then 800
+  else if k == "zes" || k == "youthZes" || k == "women" then 650
+  else if k == "youth" || k == "stabilisation" then 500
+  else if boolField g.raw "itBonusZes2026" || boolField g.household.raw "itBonusZes2026" then 650
+  else 0
+
+def applyRelief26 (cap : Int) (cs : List Charge) : List Charge :=
+  if cap ≤ 0 then cs else
+  (cs.foldl (fun (acc : Int × List Charge) ch =>
+    let cut := min acc.1 (if ch.due > 0 then ch.due else 0)
+    (acc.1 - cut, acc.2 ++ [if cut == 0 then ch else
+      { ch with gross := ch.gross - cut, due := ch.due - cut,
+                statute := ch.statute ++ "; D.L. 62/2026 artt. 1-4: esonero del 100 % dei contributi a carico del datore di lavoro entro il limite mensile" }]))
+    (cap * 12, [])).2
+
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs.map fun (c, o, st) =>
+    applyRelief26 (reliefCap26 g i) <| contribs.map fun (c, o, st) =>
       match declaredSchemeRate g c with
       | some rate => charge o (if c.name == ItGlobal.Social.c2.name then "Contributo ordinario CIGO (categoria dichiarata)" else c.name) a.wages pos
           (fun x => divR .down (rate * x) BP) (event := s!"adult {i + 1}")

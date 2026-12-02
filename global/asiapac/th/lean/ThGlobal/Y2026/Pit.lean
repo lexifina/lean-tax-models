@@ -37,7 +37,7 @@ def out26 (c : Canon) : Out :=
     let sp := if familyAllowancesClaimed ∧ c.isCouple ∧ c.married ∧ others.all (fun (b, j) => !hasIncome b j) then spouseAllowance else 0
     let ch := if familyAllowancesClaimed ∧ i = top then childrenAllowance (c.children.map (·.age)) 2026 (childDeductionExclusions c 2026) (childHigherEducation c) (childCourtCapacity c) else 0
     let employmentIncome0 := pos a.wages + pension40_1 c a i + separation40_1 c i -- Code40(1),42bis; Code47(1)(ฌ) contribution basis unchanged.
-    -- opusB 30 Nov 2026: MR126 cl. 2 (72) (กฎกระทรวง ฉบับที่ 257): income received in the
+    -- 30 Nov 2026: MR126 cl. 2 (72) (กฎกระทรวง ฉบับที่ 257): income received in the
     -- tax year by a resident aged 65 or more is exempt up to 190,000 baht; taken from section 40(1) income first, then the rest.
     let elder : Int := if a.age ≥ 65 then 190000 else 0
     let exE := min elder employmentIncome0
