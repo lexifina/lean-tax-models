@@ -1486,7 +1486,7 @@
 "currency": "EUR",
 "exe": "global/europe/pt/lean/.lake/build/bin/ptglobal",
 "fx": 0.885,
-"mtime": 1796231072,
+"mtime": 1796233903,
 "years": [
 2025,
 2026
@@ -1863,7 +1863,7 @@
 "currency": "TWD",
 "exe": "global/asiapac/tw/lean/.lake/build/bin/twglobal",
 "fx": 31.0,
-"mtime": 1796223861,
+"mtime": 1796233773,
 "years": [
 2025,
 2026
