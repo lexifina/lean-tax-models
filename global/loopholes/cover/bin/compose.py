@@ -1448,6 +1448,19 @@ def domestic_wht(D, src, kind, to_company):
     return int(dom), f"{src} domestic withholding on {kind} {int(dom) / 100:g} % ({s.get('source', 'wht.json')})"
 
 
+def treaty_exists(D, src, res, date):
+    """XB-02: is there any treaty between the two states on `date`: a record of wht.json (a rates-only record too:
+    it documents a cap of a treaty that exists) or a row of treaty_wht.json for the pair in either direction"""
+    for a, b in ((src, res), (res, src)):
+        t = (((D["wht"].get(a) or {}).get("treaties") or {}).get(b))
+        for e in (t if isinstance(t, list) else [t] if t is not None else []):
+            if not isinstance(e, dict) or in_window(e, date):
+                return True
+        if f"{a}>{b}" in ((D.get("twht") or {}).get("rows") or {}):
+            return True
+    return False
+
+
 def relief_method(D, res, who, kind, fr, date):
     """credit | exemption | none | remittance, from data/relief.json (conditions: minStakeBp, sources, notSources,
     lowTaxBelowBp, from/until; 'else' when not met)"""
@@ -1463,6 +1476,10 @@ def relief_method(D, res, who, kind, fr, date):
                 break
         if c is None:
             continue
+        if isinstance(c, dict) and "noTreaty" in c and "treaty" in fr and fr.get("src") and not off("xb02") and                 not treaty_exists(D, fr["src"], res, date):
+            # XB-02 (2 Dec 2026): the rule of a residence state for an item from a state it has no treaty with
+            # (only for flows that carry the treaty fact; items without it keep the main rule)
+            c = c["noTreaty"]
         if isinstance(c, str):
             return c, None
         if c.get("method") == "remittance":
@@ -5329,6 +5346,16 @@ class Plan:
                     sr = xrule(self.D, "structured", n.cc, self.date)
                     if sr and sr.get("denied"):
                         meth, st = "none", sr["statute"]
+                if meth == "deduction" and not fr.get("_dedDone"):
+                    # XB-02: no credit; the foreign tax is deducted from the item (taxed net), as the levy above
+                    fr["_dedDone"] = True
+                    w02 = max(0, min(int(fr.get("withheld", 0) or 0), int(fr.get("amount", 0) or 0)))
+                    fr["amount"] -= w02
+                    fr["foreignTaxDeducted"] = w02
+                    fr["withheld"] = 0
+                    if w02:
+                        _note1(n, f"{fr['char']} from {fr['src']}: no credit, foreign tax {w02} deducted from the "
+                                  f"item ({(st or 'relief.json')[:120]})")
                 fr["reliefMethod"] = meth
                 if st:
                     fr["reliefStatute"] = st
@@ -5653,7 +5680,7 @@ class Plan:
             if getattr(n, "ilr_out", None):
                 e["interestLimit"] = n.ilr_out
             if n.foreign:
-                e["foreign"] = [{k: fr.get(k) for k in ("kind", "char", "amount", "src", "withheld", "reliefMethod",
+                e["foreign"] = [{k: fr.get(k) for k in ("kind", "char", "amount", "src", "withheld", "reliefMethod", "foreignTaxDeducted",
                                                         "reliefStatute", "creditBy", "via", "pe", "whtWhy")
                                  if fr.get(k) is not None} for fr in n.foreign]
             if getattr(n, "inv_home", None):

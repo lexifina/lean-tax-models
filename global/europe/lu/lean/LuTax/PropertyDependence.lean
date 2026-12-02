@@ -49,6 +49,13 @@ def amountC (household : Canon) (rate capitalC : Int)
         soleOwnerCapitalC.map fun owner => dueC rate owner 0
       else if equalOwner && !soleOwner && covered then
         equalSplitCapitalC.map fun each => 2 * dueC rate each 0
+      -- Corrected 2 Dec 2026 (X-b8fa0bc5): CSS art. 378(1), (3): the contribution is due on the net capital income
+      -- as assessed for income tax by every person within art. 352, which takes in the co-insured spouse (CSS art. 7).
+      -- A collectively assessed couple with one insured spouse and no ownership flag owes it on the couple's assessed
+      -- capital income (`capitalC`, LIR arts. 107, 115 nos. 15, 15a): the owner changes only the 25 EUR expense allowance.
+      else if !equalOwner && !soleOwner && soleOwnerCapitalC.isSome && household.bool? "luDependenceCovered" != some false &&
+          (first.wages > 0 || first.pension > 0 || first.selfEmployment != 0 || second.wages > 0 || second.pension > 0 || second.selfEmployment != 0) then
+        some (dueC rate capitalC 0)
       else none
     | _ => none
 
