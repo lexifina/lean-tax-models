@@ -59,6 +59,13 @@ def family : Family :=
           some (charge .pit "Advance tax on listed-share gains" d.gain pos (fun b => divR .down (bp * b) BP)
             (event := s!"disposal {i + 1}") (statute := if post then statute else
               "ITA95ka prior5%/7.5% listedshares rule retained before14July2026 or when residentnatural scope not established; carried forward, 2026 unverified. Undatedtiming and heldMonths/dayclassification qualified."))
+        else if d.kind == .unlistedShares && resident then
+          -- ITA 2058 s. 95क (2) (ख) (IRD consolidation to the Finance Act 2082, `ita2058.txt`): gain on the
+          -- disposal of an interest in an entity not listed with the Securities Board, resident natural
+          -- person: ten per cent of the gain, collected by the entity. The Finance Act 2083 changes read
+          -- above (art. 58 (21)) are to the listed-share and property rates; this clause is as in the 2025 model.
+          some (charge .pit "Advance tax on unlisted-share gains (10 %)" d.gain pos (fun b => divR .down (1000 * b) BP)
+            (event := s!"disposal {i + 1}") (level := .central) (statute := "ITA 2058 s. 95A(2)(kha): interest in an entity not listed, resident natural person, 10 % of the gain"))
         else if post && d.kind.isRealEstate && boolField j "npNonBusinessTaxable" false then
           let bp := if boolField j "npGovernmentGift" false then 0 else
             if boolField j "npCompulsoryAcquisition" false then 250 else if fiveYears g d j then 750 else 1000
