@@ -80,6 +80,8 @@ structure PRes where
   split : Split
   taxDue : Int
   premDue : Int
+  /-- reached the AOW age: the korting has no AOW part (Wfsv art. 12 lid 1) -/
+  aowAged : Bool := false
   deriving Repr
 
 /-- One person's assessment. `b2` box-2 income, `b3` box-3 voordeel, `pga` persoonsgebonden aftrek (cents), all
@@ -179,7 +181,7 @@ def eval (o : Opts) (p : PIn) (b2 b3 pga : Int) (iackOk single : Bool) : PRes :=
   let s := split (ahk + ak + ik) (ok + aok) (!aowAged) y
   let (td, pd) := setOff (t1 + t2 + t3) prem s.ib s.prem
   { za, mkb, belWinst := bw, box1, box2 := b2, box3 := b3, pga, vi, ai, t1, t2, t3, prem, zvw, ahk, ak, iack := ik,
-    ok, aok, split := s, taxDue := td, premDue := pd }
+    ok, aok, split := s, taxDue := td, premDue := pd, aowAged }
 
 /-- What the korting actually took off the levy (art. 8.8 cap applied). -/
 def PRes.creditUsed (r : PRes) : Int := (r.t1 + r.t2 + r.t3 + r.prem) - (r.taxDue + r.premDue)
@@ -197,7 +199,10 @@ year). -/
 def toets89 (r : PRes) (age : Nat) (y : YP := y2025) : Int :=
   let born := age + 1962 ≥ y.year
   if y.year ≤ 2022 then (if born then r.ahk else r.ahk / 15) + (r.ak + r.iack) / 15
-  else if born then r.ahk else 0
+  -- Art. 8.9 lid 1: the level is "de voor de belastingplichtige geldende algemene heffingskorting"; for a person
+  -- of AOW age that korting has no AOW part (art. 8.4, Wfsv art. 12 lid 1), so the level is the IB, Anw and Wlz
+  -- parts only (EUR 1 536 of 3 068 in 2025, EUR 1 556 of 3 115 in 2026), not the full amount.
+  else if born then (if r.aowAged then (split r.ahk 0 false y).total else r.ahk) else 0
 
 def payout89 (r other : PRes) (age : Nat) (y : YP := y2025) : Int :=
   let t := toets89 r age y
@@ -395,7 +400,7 @@ IB part in the ratio of the first-bracket tax rate to the combined rate; art. 8.
 before, the whole payout was booked against the income tax). The AOW part only for an AOW-insured person (the
 person's own korting has an AOW part). Returns (IB part, premium part). -/
 def payoutParts (r : PRes) (pay : Int) (y : YP := y2025) : Int × Int :=
-  let s := split pay 0 (r.split.aow > 0 || r.split.total == 0) y
+  let s := if r.aowAged then split 0 pay false y else split pay 0 (r.split.aow > 0 || r.split.total == 0) y
   (s.ib, pay - s.ib)
 
 def outJson (o : Opts) (c : Canon) : Json :=
