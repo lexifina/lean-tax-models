@@ -58,12 +58,17 @@ def out (c : Canon) : Out :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
       ["estates leases income and other income not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
-  Out.make c "SD" "SDG" (sumInts ps + sumInts bps)
+  /- Social Insurance Act 1990 art. 25(2) (Act No. 14 of 1997; Ministry of Justice Sudan Laws portal, held
+): «بنسبة 25% من الأجر الشهري ... بنسبة 17% على صاحب العمل و8% على
+  المؤمن عليه»: the insured 8 % of the wages, no ceiling (the employer's 17 % is in SdGlobal/Social.lean).
+  Not deducted from the wage tax here (Schedule II not modelled). -/
+  let insured := sumInts (c.adults.map fun a => pos a.wages * 8 / 100)
+  Out.make c "SD" "SDG" (sumInts ps + sumInts bps) (employeeSocial := insured)
     (detail := [Out.d "personalIncome" (sumInts (c.adults.map fun a => pos a.wages)),
       Out.dStr "authority" "Government of Sudan (Taxation Chamber, tax.gov.sd)",
       Out.dStr "note" "Schedule III Sector (B) (wages, s.30, Act No.25/2013) and Sector (A)(A) (business profits, s.29(1), Act No.34/2011) as printed in the Ministry of Justice consolidation, applied annually"])
     (unsupported := unsup ++ ["Schedule I exemptions (allowances) and Schedule II deductions not modelled: gross income taxed",
-      "finance laws after 2013 not reached: Sector (A) and (B) amounts may be out of date", "social insurance contributions not reached",
+      "finance laws after 2013 not reached: Sector (A) and (B) amounts may be out of date", "employee social insurance: 8 % of wages (Social Insurance Act 1990 art. 25(2)); art. 4(2) exclusions, the health-insurance share and the 2016 Act not read",
       "unit of the Sector amounts (monthly or annual) not stated in the table: annual assumed"])
 
 def country : Country := { code := "SD", name := "Sudan (Income Tax Act 1986)", currency := "SDG", year := "2025", compute := out }

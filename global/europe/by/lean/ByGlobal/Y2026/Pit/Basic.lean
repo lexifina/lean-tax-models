@@ -114,7 +114,11 @@ def out26 (c : Canon) : Out :=
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rows := (c.adults.zip (List.range n)).map fun (a, i) =>
     let w := pos a.wages
-    let ded := min w (deductions26 w kids)
+    -- Corrected 2 Dec 2026 (X-4e21e132): art. 210 п. 1.2, 1.3 (pravo.by text as amended by Law 127-З): premiums under
+    -- voluntary life / supplementary pension insurance contracts and the supplementary funded pension insurance are a
+    -- social deduction with no yearly limit; `pensionContributions` is read as such premiums of the first adult.
+    let pen := if i = 0 then pos c.pensionContributions else 0
+    let ded := min w (deductions26 w kids + pen)
     let dv := share (pos c.dividends) i
     let ex25 := pos (min w band30From26 - band25From26)
     let ex30 := pos (w - band30From26)
@@ -125,7 +129,7 @@ def out26 (c : Canon) : Out :=
     -- sentence, pravo.by text as amended by Law 127-З, read 2 Dec 2026), read as 15 720 a year.
     let ipDed := if w > 0 || a.selfEmployment ≤ 0 then 0 else
       12 * ((if a.selfEmployment ≤ 4 * 3930 then stdMonth26 else 0) +
-        (if kids ≥ 2 || (!c.married && n = 1) then childMonth2b26 else childMonth26) * kids)
+        (if kids ≥ 2 || (!c.married && n = 1) then childMonth2b26 else childMonth26) * kids) + pen
     let tax := pct rate (pos (w + dv - ex25 - ex30 - exd - ded)) + pct highRate (ex25 + exd) + pct rate30 ex30 + pct ipRate (pos (pos a.selfEmployment - ipDed))
     (tax, ded)
   let earnTax := sumInts (rows.map (·.1))
