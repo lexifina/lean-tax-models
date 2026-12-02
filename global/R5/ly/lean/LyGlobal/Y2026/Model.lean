@@ -43,7 +43,31 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => LyGlobal.Y2026.unsupported26 g ++ droppedNotes args g }
 
-def model : GlobalModel := LyGlobal.model.forYear plan
+/-- Stamp duty on the purchase of immovable property (2 Dec 2026). Stamp Duty Law No. 12 of 1372 (2004), table,
+part Second, item 21 (dispositions for consideration of an original real right over immovable property: 5 %, on the
+person who receives the right), as replaced by Law No. 8 of 1378 (2010) amending items of that table, item 1:
+«التصرفات بعوض التي محلها حق من الحقوق العينية الأصلية على العقار: 3 % على من تلقي الحق». Both are read in the Tax
+Authority's 2016 compilation (tax.gov.ly m2016.pdf, PDF pp. 140-146, held; a scan read through its OCR text);
+amendments after that compilation were not found on the Tax Authority's lists. The base is the price, or the
+assessed value where higher. Not applied: the exemptions of the 2010 item (dispositions between lending banks and
+persons of limited income or basic-pension recipients; between ascendants, descendants and spouses) and the gift
+item (2 %). -/
+def stampTransfer26 : Family :=
+  { name := "4400 ضريبة الدمغة (stamp duty on the transfer of immovable property)", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate then none else
+        let v := max p.price p.assessed
+        let due := divR .down (3 * v) 100
+        if due ≤ 0 then none else
+        some (flatCharge .transactions "Stamp duty, transfer of immovable property for consideration (3 %)" due (event := s!"purchase {i + 1}") (base := v)
+          (statute := "Stamp Duty Law No. 12 of 2004 table item 21 as replaced by Law No. 8 of 2010 item 1 (Tax Authority compilation 2016): 3 % of the value of the right, on the person who receives it")) }
+
+#guard ((stampTransfer26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 400000 }] } []).map (·.due)) == [12000]
+
+def model : GlobalModel :=
+  { LyGlobal.model.forYear plan with
+    families := (LyGlobal.model.forYear plan).families ++ [stampTransfer26] }
 
 #guard (LyGlobal.model.families.filter plan.isUnknown).map (·.name) == ["4400 ضريبة الدمغة (التصرفات العقارية)"]
 #guard model.year == "2026"

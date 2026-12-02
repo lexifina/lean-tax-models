@@ -318,7 +318,7 @@
 "currency": "XAF",
 "exe": "global/R4/cg/lean/.lake/build/bin/cgglobal",
 "fx": 580.0,
-"mtime": 1796221910,
+"mtime": 1796248452,
 "years": [
 2025,
 2026
@@ -1122,7 +1122,7 @@
 "currency": "LYD",
 "exe": "global/R5/ly/lean/.lake/build/bin/lyglobal",
 "fx": 5.4,
-"mtime": 1796234612,
+"mtime": 1796248452,
 "years": [
 2025,
 2026

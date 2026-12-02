@@ -53,7 +53,39 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => CgGlobal.Y2026.consumptionNotes26 g ++ CgGlobal.Y2026.corporateNotes26 g ++ CgGlobal.socialNotes g }
 
-def model : GlobalModel := CgGlobal.model.forYear plan
+/-- Impôt foncier annuel on a parcel (2 Dec 2026). Loi n° 42-2025 du 31 décembre 2025 portant loi de finances pour
+l'année 2026 (Journal officiel, édition spéciale n° 3-2026 du 5 janvier 2026, sgg.cg, read 2 Dec 2026), point 26,
+droits fonciers exceptionnels (loi n° 17-2000 as amended), article 3, A, 1: «Impôt foncier annuel sur la détention
+ou la propriété d'une parcelle de terrain bâtie ou non bâtie»: Zone 1, centres-villes de Brazzaville et de
+Pointe-Noire, 10 000 F CFA; Zone 2, centres-villes des autres communes de plein exercice, 5 000; Zone 3,
+arrondissements non périphériques de Brazzaville et de Pointe-Noire, 5 000; Zone 4, arrondissements non
+périphériques des autres communes, 2 500; Zone 5, arrondissements périphériques de Brazzaville et de Pointe-Noire,
+1 500; Zone 6, arrondissements périphériques des autres communes, 750; Zone 7, chefs-lieux des districts, 500;
+Zone 8, villages, 100. One amount for each `home`, `realEstate` or `land` asset of a household, by the asset's
+`cgFoncierZone` (1 to 8); where it is absent the parcel is taken in Zone 3 (a non-peripheral arrondissement of the
+capital, 5 000). Not modelled: the contribution foncière des propriétés bâties of the Code général des impôts
+(tome 1), not read; the flat tax on customary land by hectare. -/
+def cgAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+def cgZoneAmount (z : Int) : Int :=
+  if z == 1 then 10000 else if z == 2 then 5000 else if z == 4 then 2500 else if z == 5 then 1500
+  else if z == 6 then 750 else if z == 7 then 500 else if z == 8 then 100 else 5000
+
+def impotFoncier26 : Family :=
+  { name := "4100 Impôt foncier annuel (parcelle bâtie ou non bâtie)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !a.kind.isRealEstate then none else
+        some (flatCharge .propertyRecurrent "Impôt foncier annuel (tarif par zone)" (cgZoneAmount (intField (cgAssetJson g i) "cgFoncierZone"))
+          (event := s!"asset {i + 1}") (base := a.statutoryValue)
+          (statute := "Loi n° 42-2025 (loi de finances 2026) point 26, droits fonciers exceptionnels art. 3 A 1: 10 000 / 5 000 / 5 000 / 2 500 / 1 500 / 750 / 500 / 100 F CFA by zone; Zone 3 where cgFoncierZone is not given")) }
+
+#guard ((impotFoncier26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 30000000 }] } []).map (·.due)) == [5000]
+
+def model : GlobalModel :=
+  { CgGlobal.model.forYear plan with
+    families := (CgGlobal.model.forYear plan).families ++ [impotFoncier26] }
 
 #guard (CgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
