@@ -54,7 +54,54 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => UyGlobal.F1Gifts15.notes26 g ++ UyGlobal.RealProperty.notes g ++ UyGlobal.Capital.unsupported args g ++ (if g.entity != .company && (g.household.interest != 0 || g.household.dividends != 0 || g.household.rentalIncome != 0) then ["1100 IRPF Cat. I 2026: income from non-resident entities (T.O. Titulo 7 art. 6 num. 2 as widened by Ley 20.446) and the art. 37 lit. B 7 % for art. 24 lit. b) new residents not separated (source and residence not inputs)"] else []) ++ (if g.disposals.isEmpty then [] else ["1100 IRPF Cat. I 2026: Ley 20.446 incisos 14-16 of T7 art. 29 and 4-7 of art. 32 not read in full; the 7 % rate of art. 37 lit. B for foreign-source income of art. 24 lit. b) subjects not applied"]) ++ (if g.household.adults.any (·.wages > 0) || g.entity == .company then ["BPS employer 7.5 % + 5 % + 0.1 % + 0.025 % without the jubilatorio cap (Ley 16.713 art. 14 A, art. 12; 2026 tope not applied: upper bound above it); aguinaldo exoneration from Fonasa and the complemento de cuota mutual not applied; FGCL 0.025 % charged at 0.02 % (basis-point resolution)"] else []) }
 
-def model : GlobalModel := UyGlobal.Cover.wrapModel 2026 (UyGlobal.model0.forYear plan)
+def modelPreHome : GlobalModel := UyGlobal.Cover.wrapModel 2026 (UyGlobal.model0.forYear plan)
+
+/-- The standard home as property facts (2 Dec 2026). The property levies of this model read the line's "property"
+object. A household line without that object that holds a home (`assets[]` kind home) or buys one (`purchases[]`
+kind home) is read as the same facts: the home's assessed value where given, else its market value, as the
+property's market, assessed and cadastral value; use residential, owner-occupied; its region as the zone; a purchase
+as a transfer of an existing dwelling with the household as buyer (`firstHome` carried). The yearly levies are
+computed on the home owned, the transfer levies on the home bought. A line with a "property" object is left as it
+is. -/
+def homeFacts (value assessed : Int) (zone : String) (transfer : Option Purchase) : Lean.Json :=
+  let v := if assessed < 0 then value else assessed
+  Lean.Json.mkObj ([("marketValue", Lean.toJson value), ("assessedValue", Lean.toJson v), ("cadastralValue", Lean.toJson v),
+      ("use", Lean.Json.str "residential"), ("ownerOccupied", Lean.Json.bool true)]
+    ++ (if zone == "" then [] else [("zone", Lean.Json.str zone)])
+    ++ (match transfer with
+        | some p => [("transfers", Lean.Json.arr #[Lean.Json.mkObj [("price", Lean.toJson p.price), ("firstHome", Lean.Json.bool p.firstHome),
+            ("newBuild", Lean.Json.bool false), ("role", Lean.Json.str "buyer"), ("buyerType", Lean.Json.str (if p.nonResident then "nonResident" else "individual"))]])]
+        | none => []))
+
+def withProperty (g : CanonGlobal) (o : Lean.Json) : CanonGlobal :=
+  { g with raw := match g.raw with
+      | .obj _ => g.raw.setObjVal! "property" o
+      | _ => Lean.Json.mkObj [("property", o)] }
+
+/-- (the line as the home owned, the line as the home bought); `none` when the line is not bridged. -/
+def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlobal) :=
+  if g.entity == .company || (propObj? g.raw).isSome then none else
+  let own := (g.assets.find? (·.kind == .home)).map fun a => withProperty g (homeFacts a.value a.assessed a.region none)
+  let buy := (g.purchases.find? (·.kind == .home)).map fun p => withProperty g (homeFacts p.price p.assessed p.region (some p))
+  if own.isNone && buy.isNone then none else some (own, buy)
+
+def homeFamilies : List String := ["4400 impuesto a las trasmisiones patrimoniales (ITP)"]
+
+def model : GlobalModel :=
+  { modelPreHome with
+    families := modelPreHome.families.map fun f =>
+      if homeFamilies.contains f.name then
+        { f with run := fun a g p =>
+            match homeLines g with
+            | none => f.run a g p
+            | some (own, buy) =>
+              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+      else f,
+    unsupported := fun args g =>
+      match homeLines g with
+      | none => modelPreHome.unsupported args g
+      | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
 
 #guard (UyGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

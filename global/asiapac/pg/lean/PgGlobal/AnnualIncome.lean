@@ -104,10 +104,10 @@ def otherIncome (c : Canon) (a : Adult) (i : Nat) : Int :=
   (if boolField (adultJson c i) "smallBusinessTaxApplies" then 0 else a.selfEmployment) + rentShare c i +
     intField (adultJson c i) "annualRecordInterest"
 
-/-- an adult declared non-resident (`resident` or `taxResident` false). -/
+/-- 2026-11-30: an adult declared non-resident (`resident` or `taxResident` false). -/
 def nonResident (j : Json) : Bool := !boolField j "resident" true || !boolField j "taxResident" true
 
-/-- ITA 2025 Sch.1 Part I(2) (certified print p.100): "The rates of income tax applicable to a
+/-- 2026-11-30: ITA 2025 Sch.1 Part I(2) (certified print p.100): "The rates of income tax applicable to a
 non-resident individual" are the resident rates of Part I(1) except "The part of taxable income that does not exceed K20,000"
 at 22% (resident 0%); Part I(4) gives the same for a non-resident employee's salary and wages tax. So a non-resident pays
 22% of the first K20,000 on top of the resident scale. Whole kina, down. -/

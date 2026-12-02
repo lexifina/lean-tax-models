@@ -43,7 +43,37 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => PgGlobal.Y3Income4.notes26 g ++ PgGlobal.F1Excise1.notes26 g ++ (PgGlobal.Consumption.unsupported args g).filter (fun t => !t.startsWith "excise (") ++ droppedNotes args g ++ (PgGlobal.Y2026.Corporate.unsupported26 g) }
 
-def model : GlobalModel := PgGlobal.model.forYear plan
+/-- Stamp duty on the transfer of real property (2 Dec 2026). Stamp Duties Act, as stated by the Internal Revenue
+Commission (irc.gov.pg, Tax information, Stamp duty): «The stamp on the transfer of real property valued at over
+K140,000, is 5% of the value of the property»; 3 % for a value from K35,000 to K70,000 and 4 % from K70,000 to
+K140,000; «Duty is calculated on the market value of the property»; «Duty is payable by the purchaser or the person
+deemed to be the purchaser»., and the Act's schedule was not read. The rate of the band applies to the whole value;
+the base is the price, or the assessed value where higher. A transfer below K35,000 is not computed (its rate is
+not in the text held) and is listed. The 2 % rate for development licences is not applied. -/
+def pgStampRate (v : Int) : Int := if v > 140000 then 5 else if v > 70000 then 4 else if v ≥ 35000 then 3 else 0
+
+def stampTransfer26 : Family :=
+  { name := "4400 Stamp duty on the transfer of real property", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate then none else
+        let v := max p.price p.assessed
+        let due := divR .down (pgStampRate v * v) 100
+        if due ≤ 0 then none else
+        some (flatCharge .transactions "Stamp duty, transfer of real property" due (event := s!"purchase {i + 1}") (base := v)
+          (statute := "Stamp Duties Act (Internal Revenue Commission, Stamp duty): 5 % of the value above K140,000, 4 % from K70,000, 3 % from K35,000; payable by the purchaser")) }
+
+def stampNotes26 (g : CanonGlobal) : List String :=
+  if g.purchases.any (fun p => p.kind.isRealEstate && max p.price p.assessed < 35000) then
+    ["4400 Stamp duty on the transfer of real property: a transfer below K35,000 is not computed (rate not in the text held)"] else []
+
+#guard ((stampTransfer26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 400000 }] } []).map (·.due)) == [20000]
+#guard ((stampTransfer26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 100000 }] } []).map (·.due)) == [4000]
+
+def model : GlobalModel :=
+  { PgGlobal.model.forYear plan with
+    families := (PgGlobal.model.forYear plan).families ++ [stampTransfer26],
+    unsupported := fun args g => (PgGlobal.model.forYear plan).unsupported args g ++ stampNotes26 g }
 
 #guard (PgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

@@ -153,9 +153,29 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => NgGlobal.F3Company5.notes26 g ++ NgGlobal.nhiaNotes g ++ Corporate.unsupported g }
 
-def model : GlobalModel :=
+def modelBase26 : GlobalModel :=
   let m0 := NgGlobal.model.forYear plan
   { m0 with route := fun g => route26Meta g (m0.route g) }
+
+/-- Property rates on a home (2 Dec 2026). Constitution of the Federal Republic of Nigeria 1999, Fourth Schedule,
+paragraph 1 (j) (nass.gov.ng, read 2 Dec 2026): a function of a local government council is the «assessment of
+privately owned houses or tenements for the purpose of levying such rates as may be prescribed by the House of
+Assembly of a State». The charge (a land use charge or a tenement rate) is therefore each State's law, and no
+State's law was read: the rate is an input without a default, `localRates.propertyTax`, entered as a percent of the
+property's value (on the line, in the household or on the asset) and applied to the asset's assessed value, else its
+market value. A State law that rates the annual value, or gives reliefs before the rate, has to be converted into
+that percent by whoever supplies it. Without the rate nothing is booked and the line is listed. -/
+def propertyRates : LocalTax :=
+  { key := "propertyTax", name := "Property rates (State law)", base := .assets [.home, .realEstate, .land],
+    unit := .percent,
+    statute := "Constitution of the Federal Republic of Nigeria 1999, Fourth Schedule para. 1 (j): rates on privately owned houses or tenements as prescribed by the House of Assembly of the State" }
+
+def propertyRates26 : Family := propertyRates.family
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [propertyRates26],
+    unsupported := fun args g => modelBase26.unsupported args g ++ propertyRates.unknown g }
 
 #guard (NgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

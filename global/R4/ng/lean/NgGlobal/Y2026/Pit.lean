@@ -74,7 +74,7 @@ def person (nmw : Option Int) (rent : Int) (a : Adult) (rental : Int) (militaryO
   let pen := if praArmedForcesMember then 0 else NgTax.pension.amount a.wages
   let exempt := (militaryOfficer && decide (a.wages > 0)) || NgTax.earnsMinWageOrLess nmw a
   let empIncome := if exempt then 0 else a.wages - pen
-  -- NTA 2025 s. 28 (2) (a): taxable income is the aggregate of business profits, employment income,
+  -- 2026-11-30: NTA 2025 s. 28 (2) (a): taxable income is the aggregate of business profits, employment income,
   -- investment income, other income "and (v) chargeable gains from the disposal of chargeable assets"; s. 58: taxed at
   -- the Fourth Schedule rates. The household `capitalGains` (net chargeable gains, half each for a couple) is included.
   let total := pos (empIncome + a.selfEmployment + rental + pos ordInterest + pos gain)
