@@ -1,4 +1,5 @@
 import NpGlobal.Pit
+import TaxKernel.Global2
 
 /-!
 # Nepal FY 2082/83: final withholding on investment income and gains (1100)

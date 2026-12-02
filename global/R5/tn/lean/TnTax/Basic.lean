@@ -76,6 +76,17 @@ def netPension (p : Int) : Int := pos p - pos p / 4
 /-- Art. 28 II: rents less 25 %. -/
 def netRent (r : Int) : Int := pos r - pos r / 4
 
+/-- Art. 8, 3rd paragraph: the global income « tient compte du déficit constaté dans l'une des catégories du revenu
+dégagé par une comptabilité conforme »: a negative `rentalIncome` is the property deficit of real accounts and is set
+against the other income; a positive one is the gross rent, less 25 % (art. 28 II). -/
+def rentPart (r : Int) : Int := if r < 0 then r else netRent r
+
+/-- Art. 44 II: for commercial and non-commercial activities the annual tax « ne peut être inférieur ... à un minimum
+d'impôt égal à 0,2% du chiffre d'affaires ou des recettes brutes avec un minimum égal à 300 dinars, exigible même en
+cas de non réalisation d'un chiffre d'affaires » (the 0,1 % / 200 dinars class and fully deducted income not read). -/
+def minTax (selfEmployment turnover : Int) : Int :=
+  if selfEmployment != 0 || turnover > 0 then max 300 (divR .down (pos turnover * 20) 10000) else 0
+
 /-- Art. 40 I-II: chef de famille 300 + supplementary 100 for each of the first four children under 20.
 Art. 40 II grants the child deduction exclusively to a chef de famille (art. 5). -/
 def familyDeduction (isChef : Bool) (kidsUnder20 : Nat) : Int :=
@@ -91,11 +102,11 @@ structure PersonResult where
 resident individuals' interest (revenus de capitaux mobiliers) is part of global taxable income on the art. 44 I
 barème (+ 0.5 % CSS, not wage/pension-only); the 20 % art. 52-I-c withholding is creditable/refundable (art. 54 I)
 and final only for non-residents (art. 52-II-1). -/
-def person (a : Adult) (rent : Int) (fam : Int) (cn : Int := 0) (interest : Int := 0) : PersonResult :=
-  let gross := netSalary (pos a.wages - cn) + netPension a.pension + a.selfEmployment + netRent rent + pos interest
+def person (a : Adult) (rent : Int) (fam : Int) (cn : Int := 0) (interest : Int := 0) (floor : Int := 0) : PersonResult :=
+  let gross := netSalary (pos a.wages - cn) + netPension a.pension + a.selfEmployment + rentPart rent + pos interest
   let ni := pos (gross - fam)
   let wageOnly := a.selfEmployment == 0 && rent == 0 && interest == 0
-  { net := ni, tax := taxOn ni, css := css ni wageOnly, cssNumerator := cssTicks ni wageOnly }
+  { net := ni, tax := max (taxOn ni) floor, css := css ni wageOnly, cssNumerator := cssTicks ni wageOnly }
 
 def out (c : Canon) : Out :=
   let kids := c.childrenUnder 20
@@ -118,12 +129,22 @@ def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let cnOf (a : Adult) : Int := if w5 then cnssEmp a.wages else 0
   -- Single adult takes full household rental and interest income; two-adult households split half1/half2.
+  -- Rent records that name their recipient (`tnRentOfPerson0` / `tnRentOfPerson1`, set from `incomes[]` by the global
+  -- layer) go to that adult (art. 5: each spouse is taxed on his or her own income); the rest is halved as before.
+  let r0 := (c.int? "tnRentOfPerson0").getD 0
+  let r1 := (c.int? "tnRentOfPerson1").getD 0
+  let rest := rent - r0 - r1
+  -- Art. 39 I 2: premiums of life-insurance, capitalisation and collective retirement contracts (8 years), up to
+  -- 100,000 dinars a year, deducted from the first adult's (the subscriber's) net income; art. 12 bis minimum not read.
+  let prem := min 100000 (pos c.pensionContributions)
+  let raws := (arrField c.raw "adults").toList
+  let floorOf (a : Adult) (i : Nat) : Int := minTax a.selfEmployment (intField (raws.getD i Lean.Json.null) "businessRevenue")
   let rs := match c.adult2? with
     | some a2 =>
-      [person a1 (half1 rent) (if a1Chef then chefDed else 0) (cnOf a1) (half1 intr),
-       person a2 (half2 rent) (if a1Chef then 0 else chefDed) (cnOf a2) (half2 intr)]
+      [person a1 (half1 rest + r0) ((if a1Chef then chefDed else 0) + prem) (cnOf a1) (half1 intr) (floorOf a1 0),
+       person a2 (half2 rest + r1) (if a1Chef then 0 else chefDed) (cnOf a2) (half2 intr) (floorOf a2 1)]
     | none =>
-      [person a1 rent (if a1Chef then chefDed else 0) (cnOf a1) intr]
+      [person a1 rent ((if a1Chef then chefDed else 0) + prem) (cnOf a1) intr (floorOf a1 0)]
   let it := sumInts (rs.map (·.tax))
   -- LF 2018 art. 53, DL 2022-79 art. 22, LF 2026 (Loi 2025-17) art. 87(2), DGI NC 1/2018 ex. 8 & NC 1/2026:
   -- 0.5 % CSS extended through 2026; retain each person's fractional annual charge until whole-dinar output conversion.
@@ -134,7 +155,9 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.net))), Out.dStr "cssSource" "LF 2026 art. 87(2), DGI NC 1/2026"])
     (unsupported := [if w5 then "CNSS employee9.18% from the fund page plus employee unemployment-fund fee0.5% (Loi2024-48 arts.17(2),84(1)), total9.68%, deducted under IRPP art.26I; base social-rate decrees not read" else "CNSS employee contributions not modelled and not deducted (art. 26 I)",
       "art. 38(7)-(9),(12),(15) and art. 39 II-II bis interest exemptions/deductions (housing/study savings, FX deposits, special savings 6,000 / bonds 10,000) not distinguished",
-      "art. 39 deductions (life insurance, housing-loan interest, savings, LF 2026 art. 38 qualifying cash donations) not claimed",
+      "art. 39 I 2 premiums (life insurance, capitalisation, collective retirement, 8 years) deducted from pensionContributions up to 100,000; other art. 39 deductions (housing-loan interest, savings, LF 2026 art. 38 qualifying cash donations) not claimed"] ++
+      (if c.capitalGains != 0 then ["capitalGains: NOT ASSESSED: the rate depends on the asset and the dates (arts. 27, 33, 38(17), 44 III: listed shares 10 % or exempt, other shares 15 % or 10 %, property 15 % or 10 %); state the sale as a disposals record"] else []) ++
+      (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 44 II minimum tax applied (0,2 % of businessRevenue, at least 300 dinars); new projects and the 0,1 % class not told apart"] else []) ++ [
       "children's own income, students (1,000) and disabled children (2,000) deductions not modelled"])
 
 def country : Country :=

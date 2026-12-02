@@ -213,7 +213,11 @@ def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int)
   let hc := Json.mkObj [("id", Json.str s!"{g.id}#child{i + 1}"), ("year", toJson g.year),
     ("adults", Json.arr #[if adultFields.contains field then setI ad field x else ad]), ("married", Json.bool false),
     ("children", Json.arr #[])]
-  let hc := if adultFields.contains field then hc else setI hc field x
+  -- fable1, 2 Dec 2026: `interest+dividends` is ONE own return of the child holding both kinds (one set of allowances):
+  -- of the amount x, the child's own `dividends` (at most x) go to `dividends`, the rest to `interest`.
+  let cDiv := if field == "interest+dividends" then min x (max 0 (num ((arr (hhJ g) "children").getD i Json.null) "dividends")) else 0
+  let hc := if field == "interest+dividends" then setI (setI hc "interest" (x - cDiv)) "dividends" cDiv
+    else if adultFields.contains field then hc else setI hc field x
   let hc := ["region", "usState", "provinceDec31", "canton", "municipality", "state"].foldl
     (fun acc k => if has (hhJ g) k then acc.setObjVal! k ((hhJ g).getObjValD k) else acc) hc
   match parseCanon hc with
@@ -487,7 +491,21 @@ private def employerDCDiagnostics (year : Nat) (adult : Json) (index : Nat) : Li
   else
     [s!"Employer corporate DC unassessed for adult {index + 1}: confirm approvedSingleEmployerAllYear, noOtherPlanOrParticipantFunding, and twelve nonnegative employerYenByContributionMonth matching the reported amount and ordinary month-end limits. Other plans, uneven funding, transfers and the disposition of an excess need separate facts; include actual outside-plan cash salary in wages, not as employer funding."]
 
-def rules25 : List Rule := [
+/-! fable1, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
+`unearnedIncome` (before: read by no rule, so the income was untaxed; only `childInvestmentIncome` was read). One rule
+set per child: the first of the three keys present leads and takes the child's whole investment income. -/
+def kidKeys : List String := ["dividends", "interest", "unearnedIncome"]
+def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q)) == some k
+def kidDiv (c : Json) : Int := max 0 (num c "dividends")
+def kidOrd (c : Json) : Int := max 0 (num c "interest") + max 0 (num c "unearnedIncome")
+def kidAll (c : Json) : Int := kidDiv c + kidOrd c
+def kidRulesFor (k : String) : List Rule := [
+  { key := k, who := .child, name := "子の利子・配当 (本人課税)",
+    statute := "所得税法 5条 (居住者は納税義務者), 12条 (実質所得者課税), 23条, 24条; 租税特別措置法 3条, 8条の4, 8条の5",
+    taxable := fun c _ => if kidLead c k && (true) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
+def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+
+def rules25 : List Rule := kidRules ++ [
   { key := "farmIncome", who := .adult, name := "事業所得 (農業)",
     statute := "所得税法 27条 (農業から生ずる所得は事業所得), 37条",
     taxable := fun a _ => num a "farmIncome", acts := [.add "selfEmployment" .income] },

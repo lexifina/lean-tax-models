@@ -76,15 +76,43 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let h := g.household
   (if true && (true) then viaRecord m args g "1100 Taxe spéciale immobilière sur les loyers (15 % of gross rents; nil below 200 000 F a month)" .rent (h.rentalIncome) "household rent" else [])
 
+/-- CGI arts. 120-126: gains of individuals on private assets other than company shares (art. 122: land, buildings,
+movables, rights): price less selling costs less acquisition price and costs (art. 124), gains and losses of the year
+set off and a 15 % allowance (art. 125), final tax of 20 % (art. 126). Share disposals are left out: art. 122 taxes them
+only for a manager-shareholder family holding more than 25 % of the profits. Not charged when the household states the
+scalar `capitalGains` (charged in the income-tax line; the records are then taken to be the same gains). -/
+def gainCharges (g : CanonGlobal) : List Charge :=
+  if g.household.capitalGains != 0 then [] else
+  let net := sumInts (g.disposals.map fun d => if d.kind.isShares then 0 else d.proceeds - d.costs - d.cost)
+  if net <= 0 then [] else
+  [charge .pit "Impôt sur les plus-values des particuliers" net (fun x => x - divR .down (1500 * x) BP)
+    (fun y => divR .down (2000 * pos y) BP) (event := "disposals")
+    (statute := "CGI arts. 120, 122, 124, 125 (abattement 15 %), 126 (impôt libératoire 20 %)")]
+
+/-- CGI art. 63: 10 % final withholding on dividends of private securities « admises à la cote de la BVMAC »: an income
+record of kind dividend with `"listed": true`; other dividends 20 % (art. 109, the family's rate). -/
+def wrapDividend (f : Family) : Family :=
+  { f with run := fun args g previous =>
+      let flags := (arrField g.raw "incomes").toList.map fun j => boolField j "listed"
+      if g.entity == .company || flags.length != g.incomes.length || !flags.any id then f.run args g previous else
+      let rest : CanonGlobal := { g with incomes := g.incomes.zipIdx.map fun (x, i) =>
+        if x.kind == .dividend && flags.getD i false then { x with amount := 0 } else x }
+      (f.run args rest previous).filter (fun c => c.base != 0) ++
+        (g.incomes.zipIdx.filter fun (x, i) => x.kind == .dividend && !x.foreign && flags.getD i false).map fun (x, i) =>
+          charge .pit "IRPP — retenue libératoire sur dividendes de valeurs cotées à la BVMAC (10 %)" x.amount id
+            (fun y => divR .down (1000 * pos y) BP) (event := s!"income {i + 1} (dividend, listed)")
+            (statute := "CGI art. 63: 10 % sur les dividendes des valeurs mobilières privées admises à la cote de la BVMAC, prélèvement libératoire") }
+
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else []
 
 def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [],
-     run := fun args g _ => charges m args g ++ coCharges m args g }
+     run := fun args g _ => charges m args g ++ coCharges m args g ++ (if g.companyOnly then [] else gainCharges g) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family m] }
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families.map (fun f => if f.name == "1100 IRPP — prélèvement libératoire sur revenus de capitaux mobiliers, dividends (20 %)" then wrapDividend f else f) ++ [family m] }
 
 -- base: GaGlobal.dated
 def before : DatedModel := GaGlobal.dated

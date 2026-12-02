@@ -237,7 +237,11 @@ def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int)
   let hc := Json.mkObj [("id", Json.str s!"{g.id}#child{i + 1}"), ("year", toJson g.year),
     ("adults", Json.arr #[if adultFields.contains field then setI ad field x else ad]), ("married", Json.bool false),
     ("children", Json.arr #[])]
-  let hc := if adultFields.contains field then hc else setI hc field x
+  -- fable1, 2 Dec 2026: `interest+dividends` is ONE own return of the child holding both kinds (one set of allowances):
+  -- of the amount x, the child's own `dividends` (at most x) go to `dividends`, the rest to `interest`.
+  let cDiv := if field == "interest+dividends" then min x (max 0 (num ((arr (hhJ g) "children").getD i Json.null) "dividends")) else 0
+  let hc := if field == "interest+dividends" then setI (setI hc "interest" (x - cDiv)) "dividends" cDiv
+    else if adultFields.contains field then hc else setI hc field x
   let hc := ["region", "usState", "provinceDec31", "canton", "municipality", "state"].foldl
     (fun acc k => if has (hhJ g) k then acc.setObjVal! k ((hhJ g).getObjValD k) else acc) hc
   match parseCanon hc with
@@ -609,7 +613,21 @@ def withEmploymentSscScope (model : GlobalModel) : GlobalModel :=
         ["2100/2200 LGSS arts. 147.1 and 223.1: contractual cash-pay adjustment not computed (incomplete); requires 2025/2026, an ordinary full-year full-time group 4–7 job, actual and contractual cash pay in whole euros, uniform monthly settlements, no self-employment, and no pension except an expressly confirmed compatible widowhood pension"]
       else []) }
 
-def rules25 : List Rule := [
+/-! fable1, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
+`unearnedIncome` (before: read by no rule, so the income was untaxed; only `childInvestmentIncome` was read). One rule
+set per child: the first of the three keys present leads and takes the child's whole investment income. -/
+def kidKeys : List String := ["dividends", "interest", "unearnedIncome"]
+def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q)) == some k
+def kidDiv (c : Json) : Int := max 0 (num c "dividends")
+def kidOrd (c : Json) : Int := max 0 (num c "interest") + max 0 (num c "unearnedIncome")
+def kidAll (c : Json) : Int := kidDiv c + kidOrd c
+def kidRulesFor (k : String) : List Rule := [
+  { key := k, who := .child, name := "Rendimientos del capital del hijo (tributación individual)",
+    statute := "LIRPF art. 8 (contribuyentes: personas físicas), art. 11.3 (los rendimientos del capital se atribuyen al titular de los elementos patrimoniales), art. 25; art. 82 (tributación conjunta opcional, no aplicada)",
+    taxable := fun c _ => if kidLead c k && (true) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
+def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+
+def rules25 : List Rule := kidRules ++ [
   { key := "esFullYearFullTime", who := .adult, name := "Base de cotización: remuneración en dinero devengada",
     statute := "LGSS art. 147.1, ET art. 26.1, RD 87/2025 y RD 126/2026 arts. 1 y 3.1: remuneración dineraria debida más retribución en especie",
     taxable := fun adult household => (cashPayShortfall? (num household "year").toNat adult).getD 0,

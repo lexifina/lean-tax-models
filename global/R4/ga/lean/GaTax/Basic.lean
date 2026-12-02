@@ -100,17 +100,39 @@ def out (c : Canon) : Out :=
   let ps := (c.adults.zip (List.range n)).map fun (a, i) => person a.wages a.pension (socShare i)
   let tcs := sumInts (ps.map (·.tcs))
   let rcm := pct rcmRate (pos c.interest + pos c.dividends)
+  /- Art. 161: the IRPP is on the whole net annual income, the profits of professions and of "toutes opérations
+  lucratives" included (BIC art. 129, BNC arts. 132, 150): each adult's `selfEmployment` is that adult's net taxable
+  profit (after the art. 143 allowance where the simplified regime applies); a loss is not set against other income
+  here. Art. 175: when the income includes BIC, agricultural or BNC profits the IRPP is not below 1 % of the turnover
+  (`businessRevenue` of the adult) nor below 500 000 F (ISL taxpayers, annexe arts. 13-g to 13-l, are outside: not
+  read). -/
+  let raws := (arrField c.raw "adults").toList
+  let seOf (i : Nat) : Int := pos (((c.adults[i]?).map (·.selfEmployment)).getD 0)
+  let turn (i : Nat) : Int := pos (intField (raws.getD i Lean.Json.null) "businessRevenue")
+  let hasSE (i : Nat) : Bool := ((c.adults[i]?).map (·.selfEmployment)).getD 0 != 0 || turn i > 0
+  let minOf (is : List Nat) : Int := if is.any hasSE then max 500000 (pct 100 (sumInts (is.map turn))) else 0
+  /- Arts. 85, 87-89: net property income = gross rents less the taxe spéciale immobilière sur les loyers paid on them
+  (art. 89, 2nd indent; 15 % unless the monthly rent is below 200 000 F, art. 385) and less the 30 % flat deduction
+  (art. 89, last indent, timely declared rents); it joins the household's (the first adult's) IRPP base. -/
+  let rent := pos c.rentalIncome
+  let tsilYear := perPeriod 12 (fun m => if m < 200000 then 0 else divR .down (m * 1500) 10000) rent
+  let foncier := pos (rent - pct 3000 rent - tsilYear)
+  /- Arts. 120-126: gains of individuals on the disposal of private assets: 15 % allowance (art. 125), then a final
+  tax of 20 % (art. 126). `capitalGains` is the year's net gain. -/
+  let gains := pct 2000 (pos c.capitalGains - pct 1500 (pos c.capitalGains))
   let tax :=
-    if c.married && n = 2 then irpp (halfParts true kids) (sumInts (ps.map (·.taxable)))
+    if c.married && n = 2 then
+      max (irpp (halfParts true kids) (sumInts (ps.map (·.taxable)) + seOf 0 + seOf 1 + foncier)) (minOf [0, 1])
     else
       -- unmarried adults are separate taxpayers; the children go to the first adult (art. 170 single parent)
-      sumInts ((ps.zip (List.range n)).map fun (p, i) => irpp (halfParts false (if i = 0 then kids else 0)) p.taxable)
+      sumInts ((ps.zip (List.range n)).map fun (p, i) =>
+        max (irpp (halfParts false (if i = 0 then kids else 0)) (p.taxable + seOf i + (if i = 0 then foncier else 0))) (minOf [i]))
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment (BIC/BNC, impôt minimum forfaitaire art. 175) not modelled"] else []) ++
-    (if c.rentalIncome ≠ 0 then ["rental income (revenus fonciers) not modelled"] else []) ++
-    (if c.capitalGains ≠ 0 then ["capital gains not modelled"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment: taken as the net taxable BIC/BNC profit, added to the IRPP base (art. 161) with the art. 175 minimum (1 % of businessRevenue, at least 500 000 F); the impôt synthétique libératoire (commercial turnover under 30 000 000 F, tariff by activity and place) is not modelled"] else []) ++
+    (if c.rentalIncome ≠ 0 then ["rental income: gross rents less TSIL and the 30 % deduction (art. 89) added to the IRPP base; actual expenses not read"] else []) ++
+    (if c.capitalGains ≠ 0 then ["capital gains: taken as net gains on private assets, 20 % after the 15 % allowance (arts. 120-126); gains on company shares outside the conditions of art. 122 are not taxable and should not be stated here"] else []) ++
     (if soc = 0 then ["employee CNSS pension contribution not modelled (rate not reached): give cnssEmployee to deduct it (art. 92); CNAMGS 2 % is modelled"] else [])
-  Out.make c "GA" "XAF" (tax + rcm) (surtaxes := [("TCS", tcs)]) (employeeSocial := soc + cnam)
+  Out.make c "GA" "XAF" (tax + rcm + gains) (surtaxes := [("TCS", tcs)]) (employeeSocial := soc + cnam)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "halfParts" (if c.married && n = 2 then halfParts true kids else halfParts false kids),
       Out.d "irppWages" tax, Out.d "ircm" rcm, Out.d "tcs" tcs,
       Out.dStr "note" "IRPP: (net wage - TCS) less 20 % frais (cap 10 M), rounded to 1 000, family quotient art. 170 (max 6 children), art. 174 tariff; TCS 5 % above 150 000 a month; RCM 20 % libératoire"])
