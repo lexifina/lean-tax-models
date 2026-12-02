@@ -456,14 +456,20 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Türkiye (Gelir Vergisi Kanunu 193; 1475 sayılı İş Kanunu md. 14; mevzuat.gov.tr) -/
 
-def trRules (tavan : Int) : List Rule := [
+/-- GVK md. 48: the simplified regime (basit usul) is open only within the article's size limits; the highest of
+them is the annual sales limit of md. 48/1 (1 580 000 TL for 2025, 1 900 000 TL for 2026, as revalued each year by
+the GVK general communiqué). `simplifiedRegime` is honoured only where `businessRevenue` does not exceed it; the lower
+limits for purchases and for services (md. 48/1-3) need the kind of activity, which is not an input. -/
+def trBasit (cap : Int) (a : Json) : Bool := flag a "simplifiedRegime" && decide (num a "businessRevenue" ≤ cap)
+
+def trRules (tavan : Int) (basitCap : Int) : List Rule := [
   { key := "businessRevenue", who := .adult, name := "Ticari kazanç (gerçek usul)",
-    statute := "GVK md. 37, 38 (ticari kazanç: hasılat eksi giderler), md. 103",
-    taxable := fun a _ => if flag a "simplifiedRegime" then 0 else pos (num a "businessRevenue" - num a "businessCosts"),
+    statute := "GVK md. 37, 38 (ticari kazanç: hasılat eksi giderler), md. 103; md. 48 (basit usul hadleri aşılırsa gerçek usul)",
+    taxable := fun a _ => if trBasit basitCap a then 0 else pos (num a "businessRevenue" - num a "businessCosts"),
     acts := [.add "selfEmployment" .pit] },
   { key := "businessRevenue", who := .adult, name := "Basit usulde vergilendirilen ticari kazanç istisnası",
     statute := "GVK md. 46-51 (basit usul şartları), Mükerrer md. 20/A (basit usule tabi mükelleflerin kazançları gelir vergisinden müstesnadır)",
-    taxable := fun a _ => if flag a "simplifiedRegime" then num a "businessRevenue" else 0, acts := [] },
+    taxable := fun a _ => if trBasit basitCap a then num a "businessRevenue" else 0, acts := [] },
   { key := "terminationPayment", who := .adult, name := "Kıdem tazminatının istisnayı aşan kısmı",
     statute := "GVK md. 25/7 ve 1475 sayılı İş Kanunu md. 14 (kanuni kıdem tazminatı, her hizmet yılı için devlet memurlarına ödenen en yüksek emekli ikramiyesini aşmamak üzere istisnadır; 1/1/2025 tavanı 46.655,43 TL, 1/1/2026 tavanı 64.948,77 TL; yılın ikinci yarısındaki tavan uygulanmaz)",
     taxable := fun a _ =>
@@ -478,8 +484,8 @@ def trRules (tavan : Int) : List Rule := [
     statute := "GVK md. 1, md. 61 (küçük çocuğa işletmeden ödenen ücretler gider kabul edilmez, md. 41/2)",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
-def rules25 : List Rule := trRules 46655
-def rules26 : List Rule := trRules 64948
+def rules25 : List Rule := trRules 46655 1580000
+def rules26 : List Rule := trRules 64948 1900000
 def disp25 : List DispRule := []
 def disp26 : List DispRule := []
 

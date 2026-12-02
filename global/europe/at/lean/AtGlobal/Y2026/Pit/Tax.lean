@@ -162,7 +162,9 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   let allowanceBase := pos selfProfit + pos p.farm
   -- EStG § 4 Abs. 4 Z 1 lit. a: a compulsory accident contribution remains a business expense.
   let selfE := if p.self = 0 ∧ p.farm = 0 ∧ gsvgC = 0 then 0 else gewinn - (if p.noGfb then 0 else grundfreibetrag allowanceBase y)
-  let capital := p.interest + p.other27
+  -- EStG § 27 Abs. 8 Z 4: a loss from capital assets is not set against other kinds of income; Z 1: nor against
+  -- bank interest. Each special-rate amount enters at not less than zero.
+  let capital := pos p.interest + pos p.other27
   let other := selfE + p.rental
   -- gfr1b: § 102 Abs. 2 Z 3 ("Die §§ 34, 35, 38, 41 und 105 sind nicht anwendbar"): no § 41 Abs. 3 Freibetrag
   -- when a beschränkt Steuerpflichtiger is assessed (`nrAdd` > 0).
@@ -262,7 +264,7 @@ def taxOf (b : Base) (cl : Claims) (regel : Bool) (p : PersonIn) : PTax :=
   let refundCap := cl.avab + svr
   let afterCredits := if cl.wh then max t2 0 else max t2 (-refundCap)
   let sz := if cl.wh then szTaxWh b.szIn b.szB y else szTax b.szIn b.szB y
-  let kest := if regel then 0 else r2 (kestBank * p.interest) + r2 (kestOther * p.other27)
+  let kest := if regel then 0 else r2 (kestBank * pos p.interest) + r2 (kestOther * pos p.other27) -- § 27 Abs. 8 Z 1, Z 4: no negative special-rate tax
   { t1, fbpUsed, vabC, pabC, tab := tabC, avab := cl.avab, maintenance, t2, refundCap, afterCredits, sz, kmb := cl.kmb, kest,
     total := if cl.wh then afterCredits + sz + kest else assessedRound (afterCredits + sz - cl.kmb) * 100 + kest }
 

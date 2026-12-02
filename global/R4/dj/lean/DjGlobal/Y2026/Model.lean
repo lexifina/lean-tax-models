@@ -38,6 +38,7 @@ def familyYear (n : String) : FamilyYear :=
   | "2200 CNSS employer contributions (family 5,5 %, health and work accidents 6,2 %, pensions 4 %)" => .same "same: Arrêté n° 2015-605/PR/MTRA art. 1 (400.000 FDJ/mois cap on non-pension branches; pension uncapped) and Décret n° 2020-208/PR/MTRA art. 4 (employer 4 % retraite + 11,7 % capped branches); LFR 2025 (Loi 189/AN/25) and LF 2026 (Loi 203/AN/25, JO 31/12/2025) read, unchanged"
   | "1100 Impôt sur les bénéfices professionnels (personnes physiques)" => .same "same: CGI art. 18, 19, 56 (25 % of the net taxable profit); LF 2026 (Loi 203/AN/25) and LFR 2025 (Loi 189/AN/25), read in full for this plan, do not amend them"
   | "4100 Contribution foncière sur les propriétés bâties (rents stated as rentalIncome)" => .same "same: CGI arts. 137-144 not amended (as for the asset family)"
+  | "1100 Impôt sur les revenus des valeurs mobilières (dividends received)" => .same "2026 rule itself: CGI art. 90F-90L, art. 90G as restored by Loi 189/AN/25 art. 7 and kept by Loi 203/AN/25 Title II"
   | _ => .unknown
 
 set_option linter.unusedVariables false in

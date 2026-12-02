@@ -68,7 +68,9 @@ structure Person where
 def person (chain : Bool) (a : Adult) (relief : Int) : Person :=
   let w := pos a.wages
   let ssnit := pct ssnitRate (min w (12 * mie25))
-  let assessable := pos (w + a.selfEmployment - ssnit)
+  -- Income Tax Act 2015 (Act 896) s. 17: an unrelieved loss from a business is deducted in ascertaining income from
+  -- a business (or, s. 17 (4), an investment), not from employment income (as the 2026 file already has it).
+  let assessable := pos (w - ssnit) + pos a.selfEmployment
   let ci := pos (assessable - relief)
   let s := if chain then schedChain else schedExplicit
   { tax := s.tax Rule.unitDown ci, chargeable := ci, ssnit := ssnit, relief := min relief assessable }
