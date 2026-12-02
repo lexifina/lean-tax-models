@@ -180,6 +180,28 @@ def independentServiceSolidarity (m : GlobalModel) (g : CanonGlobal) : List Char
        (statute := "Ley 100 de 1993 art. 27(1)(a), 27(2)(b); Ley 2277 de 2022 art. 89")]
   | _ => []
 
+/-- Corrected 2 Dec 2026 (X-6209f4b8). Ley 100 de 1993 art. 27 (Ley 797 de 2003 art. 8) and art. 20: every
+contributor whose base is at least 4 SMMLV pays 1 % more to the Fondo de Solidaridad Pensional, and from 16 SMMLV a
+further "de 16 a 17 smlmv de un 0.2%, de 17 a 18 smlmv de un 0.4%, de 18 a 19 smlmv de un 0.6%, de 19 a 20 smlmv de un
+0.8% y superiores a 20 smlmv de 1%". It is as compulsory as the 16 % pension contribution charged by
+`independentServiceCharges`, on the same base (40 % of income, 1 to 25 SMMLV, Ley 2277 de 2022 art. 89), so it is
+charged on that base whenever the confirmed twelve-month route above gave nothing. Adults with wages or a pension
+(concurrent bases) are left out. -/
+def independentServiceSolidarityDefault (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  if (m.year != "2025" && m.year != "2026") || !(independentServiceSolidarity m g).isEmpty then [] else
+  let minimum := EmployeeContributions.minimumWage (if m.year == "2026" then 2026 else 2025)
+  g.household.adults.zipIdx.filterMap fun (adult, index) =>
+    if independentServicePensionCeased g index || adult.wages != 0 || adult.pension != 0 ||
+        adult.selfEmployment < 12 * minimum then none else
+    let annualIbc := min (12 * 25 * minimum) (max (12 * minimum) (pct 4000 adult.selfEmployment))
+    let bp : Int := if annualIbc < 12 * 4 * minimum then 0 else if annualIbc < 12 * 16 * minimum then 100
+      else if annualIbc < 12 * 17 * minimum then 120 else if annualIbc < 12 * 18 * minimum then 140
+      else if annualIbc < 12 * 19 * minimum then 160 else if annualIbc ≤ 12 * 20 * minimum then 180 else 200
+    if bp == 0 then none else
+    some (charge .sscSelf "Cotización adicional al Fondo de Solidaridad Pensional (1 % a 2 %)" annualIbc
+      id (pct bp) (event := s!"adult {index + 1}") (level := .social)
+      (statute := "Ley 100 de 1993 arts. 20 y 27 (Ley 797 de 2003 arts. 7 y 8); Ley 2277 de 2022 art. 89"))
+
 /-- Ley 100 arts. 17 and 204: cessation of compulsory pension contributions does
 not remove the ordinary health charge on the service income. -/
 def independentServiceCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
@@ -187,7 +209,10 @@ def independentServiceCharges (m : GlobalModel) (g : CanonGlobal) : List Charge 
   let in2026 := m.year == "2026"
   let annualMinimum := 12 * EmployeeContributions.minimumWage (if in2026 then 2026 else 2025)
   g.household.adults.zipIdx.filterMap fun (adult, index) =>
-    if adult.selfEmployment <= 0 then none else
+    -- Corrected 2 Dec 2026 (X-02389517): Ley 2277 de 2022 art. 89 obliges only independents "con ingresos netos
+    -- mensuales iguales o superiores a un (1) salario mínimo legal mensual vigente"; yearly income below twelve minimum
+    -- wages, read as even months, never reaches it: no compulsory contribution.
+    if adult.selfEmployment <= 0 || adult.selfEmployment < annualMinimum then none else
     let pensionCeased := independentServicePensionCeased g index
     let tax := if pensionCeased then "Aportes a salud (12,5 %) de trabajadores independientes"
       else "Aportes a pensión (16 %) y salud (12,5 %) de trabajadores independientes"
@@ -202,7 +227,7 @@ def independentServiceCharges (m : GlobalModel) (g : CanonGlobal) : List Charge 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
-  dividendRentierCharges m g ++ rentalInterestHealthCharges m g ++ independentServiceSolidarity m g ++ independentServiceCharges m g
+  dividendRentierCharges m g ++ rentalInterestHealthCharges m g ++ independentServiceSolidarity m g ++ independentServiceSolidarityDefault m g ++ independentServiceCharges m g
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=

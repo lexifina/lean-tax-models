@@ -74,7 +74,11 @@ structure Elections where
   maAmount : Option Int := none
   deriving Repr, DecidableEq, Inhabited
 
-def Person.nonSavings (x : Person) : Int := gbp (x.employment + x.trading + x.pension + x.property)
+/-- fable1, 2 Dec 2026 (X-ca89f995). ITA 2007 s. 118 (1)-(3): a loss of a UK property business is carried forward against
+later profits of that business; relief against general income (s. 120) only for a loss with a capital-allowances or
+agricultural connection, which no input states. A negative `property` therefore does not reduce the other components
+(before, a rental loss was set against wages). -/
+def Person.nonSavings (x : Person) : Int := gbp (x.employment + x.trading + x.pension + max 0 x.property)
 def Person.savings (x : Person) : Int := gbp x.interest
 def Person.divs (x : Person) : Int := gbp x.dividends
 /-- Step 1: "The sum of those amounts is 'total income'." -/

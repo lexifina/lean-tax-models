@@ -61,15 +61,39 @@ def giftBase25 (value : Int) : Int := pos (value - min (pos value / 5) (1625 * 4
 /-- DIAN Resolution238/2025 art1: "cincuenta y dos mil trescientos setenta y cuatro pesos ($52.374)" UVT2026. -/
 def giftBase26 (value : Int) : Int := pos (value - min (pos value / 5) (1625 * 52374))
 
-def chargeOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) (year : Nat := 0) : Option Charge :=
+/-- Corrected 2 Dec 2026 (X-3ecfc421, X-68ec38b1). ET art. 307 (Ley 2277 de 2022 art. 30), DIAN normograma text:
+numeral 3 "El equivalente a las primeras tres mil doscientas cincuenta (3.250) UVT del valor de las asignaciones que
+por concepto de porción conyugal o de herencia o legado reciban el cónyuge supérstite y cada uno de los herederos o
+legatarios": taken for the surviving spouse and the legitimarios (child, parent; Código Civil art. 1240); numeral 4:
+20 % for other heirs and for gifts, "sin que dicha suma supere el equivalente a mil seiscientos veinticinco (1.625)
+UVT": the cap is on the year's sum of the recipient, so later gifts to the same person take only what is left of it,
+whoever the donor. A grandchild's inheritance (by representation or by will: not in the inputs) keeps no exemption. -/
+def uvtOf (year : Nat) : Int := if year == 2025 then 49799 else 52374
+
+def recipientOf (g : CanonGlobal) (i : Nat) : Int :=
+  intField (((arrField g.raw "transfers").toList).getD i Lean.Json.null) "person" 0
+
+def exemptOf (g : CanonGlobal) (i : Nat) (t : Transfer) : Option Int :=
+  if g.year != 2025 && g.year != 2026 then none else
+  let cap := 1625 * uvtOf g.year
+  let v := pos t.statutoryValue
+  if t.kind == .gift then
+    let used := ((g.transfers.zipIdx.filter fun (u, j) => j < i && u.kind == .gift && recipientOf g j == recipientOf g i).map
+      fun (u, _) => pos u.statutoryValue / 5).foldl (· + ·) 0
+    some (min (v / 5) (pos (cap - used)))
+  else if [Relation.spouse, .child, .parent].contains t.relation then some (3250 * uvtOf g.year)
+  else if t.relation == .grandchild then some 0
+  else some (min (v / 5) cap)
+
+def chargeOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) (year : Nat := 0) (ex : Option Int := none) : Option Charge :=
   match c.unpriced, c.rate, base c t x with
   | none, some r, some b =>
-    some (charge .estate c.tax b (fun v => pos ((if t.kind == .gift && year == 2025 then giftBase25 v else if t.kind == .gift && year == 2026 then giftBase26 v else v) - c.exempt)) (fun v => r.due v)
+    some (charge .estate c.tax b (fun v => pos ((match ex with | some e => pos (v - e) | none => if t.kind == .gift && year == 2025 then giftBase25 v else if t.kind == .gift && year == 2026 then giftBase26 v else v) - c.exempt)) (fun v => r.due v)
       (event := (if t.kind == .gift then "gift " else "inheritance ") ++ toString (i + 1)) (statute := if t.kind == .gift && year == 2025 then "ET arts.307(4),314; DIANResolution193/2024 art.1: UVT2025COP49,799;20% gift exemption capped1625UVT,15% rate" else if t.kind == .gift && year == 2026 then "ET arts307(4),314, current official2026 DIAN text; Resolution238/2025 art1: UVT2026COP52,374;20% gift exemption capped1625UVT,15% rate, read26Nov2026" else c.statute))
   | _, _, _ => none
 
 def charges (cs : List Cls) (g : CanonGlobal) : List Charge :=
-  (transfersX g).zipIdx.filterMap fun ((t, x), i) => (classOf cs t).bind fun c => chargeOf c t x i g.year
+  (transfersX g).zipIdx.filterMap fun ((t, x), i) => (classOf cs t).bind fun c => chargeOf c t x i g.year (if c.real then none else exemptOf g i t)
 
 def noteOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) : Option String :=
   match c.unpriced with
@@ -87,14 +111,14 @@ def family26 : Family := { name := name, covers := [.estate], run := fun _ g _ =
 def notes25 (g : CanonGlobal) : List String := notesOf classes25 g
 def notes26 (g : CanonGlobal) : List String := notesOf classes26 g
 
-#guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"spouse\"}]}") == [150000]
+#guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"spouse\"}]}") == [0] -- ET art. 307 num. 3: 1,000,000 is below the 3.250 UVT of the surviving spouse (was 150000; corrected 2 Dec 2026)
 #guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"spouse\"}]}") == [120000]
 #guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"charity\"}]}") == []
 #guard (notes25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"charity\"}]}")).length ≥ 1
 #guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"charity\"}]}") == []
 #guard (notes25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"charity\"}]}")).length ≥ 1
 #guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []
-#guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"spouse\"}]}") == [150000]
+#guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"spouse\"}]}") == [0] -- ET art. 307 num. 3: 1,000,000 is below the 3.250 UVT of the surviving spouse (was 150000; corrected 2 Dec 2026)
 #guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"spouse\"}]}") == [120000]
 #guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"charity\"}]}") == []
 #guard (notes26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"charity\"}]}")).length ≥ 1

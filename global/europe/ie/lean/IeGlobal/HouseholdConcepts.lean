@@ -230,7 +230,11 @@ def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int)
   let hc := Json.mkObj [("id", Json.str s!"{g.id}#child{i + 1}"), ("year", toJson g.year),
     ("adults", Json.arr #[if adultFields.contains field then setI ad field x else ad]), ("married", Json.bool false),
     ("children", Json.arr #[])]
-  let hc := if adultFields.contains field then hc else setI hc field x
+  -- fable1, 2 Dec 2026: `interest+dividends` is ONE own return of the child holding both kinds (one set of allowances):
+  -- of the amount x, the child's own `dividends` (at most x) go to `dividends`, the rest to `interest`.
+  let cDiv := if field == "interest+dividends" then min x (max 0 (num ((arr (hhJ g) "children").getD i Json.null) "dividends")) else 0
+  let hc := if field == "interest+dividends" then setI (setI hc "interest" (x - cDiv)) "dividends" cDiv
+    else if adultFields.contains field then hc else setI hc field x
   let hc := ["region", "usState", "provinceDec31", "canton", "municipality", "state"].foldl
     (fun acc k => if has (hhJ g) k then acc.setObjVal! k ((hhJ g).getObjValD k) else acc) hc
   match parseCanon hc with
@@ -593,7 +597,31 @@ def ieSharePrsi (is2026 : Bool) (a h : Json) : Int :=
     divR .halfUp (pos (after - before)) 100
   | none => 0
 
-def ieRules (evRed : Int) (a1 : Bool) : List Rule := [
+/-! fable1, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
+`unearnedIncome` (before: read by no rule, so the income was untaxed; only `childInvestmentIncome` was read). One rule
+set per child: the first of the three keys present leads and takes the child's whole investment income. -/
+def kidKeys : List String := ["dividends", "interest", "unearnedIncome"]
+def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q)) == some k
+def kidDiv (c : Json) : Int := max 0 (num c "dividends")
+def kidOrd (c : Json) : Int := max 0 (num c "interest") + max 0 (num c "unearnedIncome")
+def kidAll (c : Json) : Int := kidDiv c + kidOrd c
+/-- TCA 1997 ss. 794-795: income paid to or for an unmarried minor child under a settlement (including a gift) made by
+the parent is the parent's income; the gift is stated by `incomeFromParentGift` on the child. Otherwise the income is
+the child's own (s. 15: every individual; personal tax credit s. 461). -/
+def ieKidParent (c : Json) : Bool := num c "age" < 18 && flag c "incomeFromParentGift"
+def kidRulesFor (k : String) : List Rule := [
+  { key := k, who := .child, name := "Income of a minor child under a parent's settlement (interest)",
+    statute := "TCA 1997 ss. 794, 795 (income paid to or for an unmarried minor child under a settlement made by the parent is the parent's income)",
+    taxable := fun c _ => if kidLead c k && (ieKidParent c) then kidOrd c else 0, acts := [.add "interest" .pit] },
+  { key := k, who := .child, name := "Income of a minor child under a parent's settlement (dividends)",
+    statute := "TCA 1997 ss. 794, 795 (income paid to or for an unmarried minor child under a settlement made by the parent is the parent's income)",
+    taxable := fun c _ => if kidLead c k && (ieKidParent c) then kidDiv c else 0, acts := [.add "dividends" .pit] },
+  { key := k, who := .child, name := "The child's own income tax on its investment income",
+    statute := "TCA 1997 s. 15 (income tax charged on every individual), s. 461 (personal tax credit), s. 261 (DIRT), ss. 794-795 not in point",
+    taxable := fun c _ => if kidLead c k && (!ieKidParent c) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
+def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+
+def ieRules (evRed : Int) (a1 : Bool) : List Rule := kidRules ++ [
   { key := "assessmentUnit", who := .household, name := "Assessment of spouses as single persons",
     statute := "TCA 1997 s. 1016 (either spouse may elect to be assessed as a single person; each is then taxed on own income with the single person's credits and band), s. 1017 (joint assessment otherwise); the children are attached to the first adult",
     taxable := fun h _ => if str h "assessmentUnit" == "separate" && flag h "married" then 1 else 0,

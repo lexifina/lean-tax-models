@@ -222,7 +222,11 @@ def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int)
   let hc := Json.mkObj [("id", Json.str s!"{g.id}#child{i + 1}"), ("year", toJson g.year),
     ("adults", Json.arr #[if adultFields.contains field then setI ad field x else ad]), ("married", Json.bool false),
     ("children", Json.arr #[])]
-  let hc := if adultFields.contains field then hc else setI hc field x
+  -- fable1, 2 Dec 2026: `interest+dividends` is ONE own return of the child holding both kinds (one set of allowances):
+  -- of the amount x, the child's own `dividends` (at most x) go to `dividends`, the rest to `interest`.
+  let cDiv := if field == "interest+dividends" then min x (max 0 (num ((arr (hhJ g) "children").getD i Json.null) "dividends")) else 0
+  let hc := if field == "interest+dividends" then setI (setI hc "interest" (x - cDiv)) "dividends" cDiv
+    else if adultFields.contains field then hc else setI hc field x
   let hc := ["region", "usState", "provinceDec31", "canton", "municipality", "state"].foldl
     (fun acc k => if has (hhJ g) k then acc.setObjVal! k ((hhJ g).getObjValD k) else acc) hc
   match parseCanon hc with
@@ -617,8 +621,28 @@ def itRules (y26 : Bool) : List Rule :=
     statute := "TUIR art. 4 c. 1 lett. c) (esclusi i redditi di lavoro del minore); Cod. Civ. art. 324; TUIR art. 49",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
-def rules25 : List Rule := itRules false
-def rules26 : List Rule := itRules true
+/-! fable1, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
+`unearnedIncome` (before: read by no rule, so the income was untaxed; only `childInvestmentIncome` was read). One rule
+set per child: the first of the three keys present leads and takes the child's whole investment income. -/
+def kidKeys : List String := ["dividends", "interest", "unearnedIncome"]
+def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q)) == some k
+def kidDiv (c : Json) : Int := max 0 (num c "dividends")
+def kidOrd (c : Json) : Int := max 0 (num c "interest") + max 0 (num c "unearnedIncome")
+def kidAll (c : Json) : Int := kidDiv c + kidOrd c
+def kidRulesFor (k : String) : List Rule := [
+  { key := k, who := .child, name := "Redditi del figlio minore imputati ai genitori (usufrutto legale) (interest)",
+    statute := "TUIR art. 4 c. 1 lett. c) (i redditi dei figli minori soggetti all'usufrutto legale sono imputati per metà a ciascun genitore); Cod. Civ. art. 324",
+    taxable := fun c _ => if kidLead c k && (num c "age" < 18) then kidOrd c else 0, acts := [.add "interest" .pit] },
+  { key := k, who := .child, name := "Redditi del figlio minore imputati ai genitori (usufrutto legale) (dividends)",
+    statute := "TUIR art. 4 c. 1 lett. c) (i redditi dei figli minori soggetti all'usufrutto legale sono imputati per metà a ciascun genitore); Cod. Civ. art. 324",
+    taxable := fun c _ => if kidLead c k && (num c "age" < 18) then kidDiv c else 0, acts := [.add "dividends" .pit] },
+  { key := k, who := .child, name := "Redditi di capitale del figlio maggiorenne (tassazione propria)",
+    statute := "TUIR art. 2 (soggetti passivi), art. 4 c. 1 lett. c) (solo i figli minori)",
+    taxable := fun c _ => if kidLead c k && (num c "age" ≥ 18) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
+def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+
+def rules25 : List Rule := kidRules ++ itRules false
+def rules26 : List Rule := kidRules ++ itRules true
 
 def disp25 : List DispRule := [
   { key := "acquiredBy", name := "Costo dei beni acquisiti per successione o donazione",

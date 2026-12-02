@@ -107,10 +107,12 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let i := s .interest
   let d := s .dividend
   let r := s .rent
+  let rOf (p : Nat) : Int := if ks.contains .rent then isum ((g.incomes.filter fun x => x.kind == .rent && (if p == 0 then x.person == 0 else x.person != 0)).map (·.amount)) else 0
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
+             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r))).setObjVal! "tnRentOfPerson0"
+             (toJson (rOf 0))).setObjVal! "tnRentOfPerson1" (toJson (rOf 1)) }
 
 def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.rent, .interest] g (m.route g), families := m.families ++ [family m] }
 

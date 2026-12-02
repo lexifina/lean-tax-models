@@ -212,7 +212,11 @@ def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int)
   let hc := Json.mkObj [("id", Json.str s!"{g.id}#child{i + 1}"), ("year", toJson g.year),
     ("adults", Json.arr #[if adultFields.contains field then setI ad field x else ad]), ("married", Json.bool false),
     ("children", Json.arr #[])]
-  let hc := if adultFields.contains field then hc else setI hc field x
+  -- fable1, 2 Dec 2026: `interest+dividends` is ONE own return of the child holding both kinds (one set of allowances):
+  -- of the amount x, the child's own `dividends` (at most x) go to `dividends`, the rest to `interest`.
+  let cDiv := if field == "interest+dividends" then min x (max 0 (num ((arr (hhJ g) "children").getD i Json.null) "dividends")) else 0
+  let hc := if field == "interest+dividends" then setI (setI hc "interest" (x - cDiv)) "dividends" cDiv
+    else if adultFields.contains field then hc else setI hc field x
   let hc := ["region", "usState", "provinceDec31", "canton", "municipality", "state"].foldl
     (fun acc k => if has (hhJ g) k then acc.setObjVal! k ((hhJ g).getObjValD k) else acc) hc
   match parseCanon hc with
@@ -486,7 +490,27 @@ def luCar (a : Json) : Int :=
 #guard luCar (Json.mkObj [("companyCarListPrice", toJson (50000 : Int)), ("carFirstRegistrationDate", Json.str "2024-06-01"), ("carCo2", toJson (120 : Int)), ("carFuelType", Json.str "petrol")]) == 9000
 #guard luCar (Json.mkObj [("companyCarListPrice", toJson (50000 : Int)), ("carEmployeeContribution", toJson (2000 : Int))]) == 10000
 
-def rules25 : List Rule := [
+/-! fable1, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
+`unearnedIncome` (before: read by no rule, so the income was untaxed; only `childInvestmentIncome` was read). One rule
+set per child: the first of the three keys present leads and takes the child's whole investment income. -/
+def kidKeys : List String := ["dividends", "interest", "unearnedIncome"]
+def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q)) == some k
+def kidDiv (c : Json) : Int := max 0 (num c "dividends")
+def kidOrd (c : Json) : Int := max 0 (num c "interest") + max 0 (num c "unearnedIncome")
+def kidAll (c : Json) : Int := kidDiv c + kidOrd c
+def kidRulesFor (k : String) : List Rule := [
+  { key := k, who := .child, name := "Revenus d'un enfant mineur imposés collectivement avec le contribuable (interest)",
+    statute := "L.I.R. art. 4 (1) (le contribuable et ses enfants mineurs faisant partie de son ménage sont imposés collectivement)",
+    taxable := fun c _ => if kidLead c k && (num c "age" < 18) then kidOrd c else 0, acts := [.add "interest" .pit] },
+  { key := k, who := .child, name := "Revenus d'un enfant mineur imposés collectivement avec le contribuable (dividends)",
+    statute := "L.I.R. art. 4 (1) (le contribuable et ses enfants mineurs faisant partie de son ménage sont imposés collectivement)",
+    taxable := fun c _ => if kidLead c k && (num c "age" < 18) then kidDiv c else 0, acts := [.add "dividends" .pit] },
+  { key := k, who := .child, name := "Impôt propre d'un enfant majeur sur ses revenus de capitaux",
+    statute := "L.I.R. art. 4 (1) (seuls les enfants mineurs sont imposés collectivement); art. 2",
+    taxable := fun c _ => if kidLead c k && (num c "age" ≥ 18) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
+def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+
+def rules25 : List Rule := kidRules ++ [
   { key := "assessmentUnit", who := .household, name := "Imposition individuelle des conjoints",
     statute := "L.I.R. art. 3 (imposition collective des époux) et art. 3ter (1)-(2) (sur demande conjointe, les conjoints sont imposés individuellement sur leur revenu imposable ajusté; imposition pure, the reallocation option not modelled); the children are attached to the first adult",
     taxable := fun h _ => if str h "assessmentUnit" == "separate" && flag h "married" then 1 else 0,

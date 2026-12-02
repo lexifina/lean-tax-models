@@ -55,6 +55,17 @@ def tnShareRate (saleYear : Nat) (d : Disposal) : Option Int :=
   else if d.heldMonths ≥ 24 then (if listed then none else some 1000)
   else none
 
+/-- Art. 31 bis: the taxable gain on shares is the year's gains « après déduction de la moins-value résultant des
+opérations susvisées »: the losses of the year's taxable share disposals are set against the gains in the order of the
+records. Returns the remaining gain of disposal `i`. -/
+def tnShareNetOf (g : CanonGlobal) (i : Nat) : Int :=
+  let xs := g.disposals.zipIdx.filterMap fun (d, k) =>
+    if d.kind.isShares then (tnShareRate g.year d).map fun _ => (k, d.proceeds - d.cost - d.costs) else none
+  let loss := isum (xs.map fun (_, x) => pos (-x))
+  let nets := (xs.foldl (fun (acc : List (Nat × Int) × Int) (k, x) =>
+    if x <= 0 then acc else (acc.1 ++ [(k, x - min acc.2 x)], acc.2 - min acc.2 x)) ([], loss)).1
+  ((nets.find? fun (k, _) => k == i).map (·.2)).getD 0
+
 def capital : Family :=
   { name := "1100 IRPP: plus-values", covers := [.pit],
     run := fun _ g _ =>
@@ -70,9 +81,9 @@ def capital : Family :=
         else if d.kind.isShares then
           match tnShareRate g.year d with
           | some r =>
-            some (charge .pit "IRPP: plus-value de cession de titres" (pos (d.proceeds - d.cost - d.costs)) pos
+            some (charge .pit "IRPP: plus-value de cession de titres" (pos (d.proceeds - d.cost - d.costs)) (fun b => min (pos b) (tnShareNetOf g i))
               (fun b => b * r / 10000) (event := s!"disposal {i + 1}")
-              (statute := "Code IRPP-IS art. 33 (2nd paragraph), 38(17), 44-III-3 (10 % / 15 %, LF 2023)"))
+              (statute := "Code IRPP-IS art. 31 bis (net of the year's losses), 33 (2nd paragraph), 38(17), 44-III-3 (10 % / 15 %, LF 2023)"))
           | none => none
         else none }
 
@@ -82,7 +93,7 @@ def capitalUnsupported (g : CanonGlobal) : List String :=
     ["IRPP on property gains: sales to the spouse, ascendants or descendants are not told apart; inherited property takes 10 % when disposal acquiredBy is \"inheritance\"; the dwelling exemption taken for a mainHome sale below 500 000 dinars (first sale and the 1 000 m² limit assumed)"] else []) ++
   ((g.disposals.zipIdx.filter fun (d, _) => d.kind.isShares && d.acquiredYear == 0 && (tnShareRate g.year d).isNone && d.heldMonths < 24).map fun (_, i) =>
     s!"IRPP on share gains: disposal {i + 1} held 12-23 months without acquiredYear/acquisitionDate: whether it was sold before the end of the year after acquisition needs the dates (incomplete)") ++
-  (if g.disposals.any (·.kind.isShares) then ["IRPP on share gains: the year's losses are not netted (art. 33)"] else [])
+  (if g.disposals.any (·.kind.isShares) then ["IRPP on share gains: the year's losses on taxable share disposals are set against the gains in record order (art. 31 bis); losses carried from earlier years not read"] else [])
 
 #guard tnPropertyGain { kind := .realEstate, proceeds := 500000, cost := 300000, heldMonths := 36 } == 110000
 #guard tnPropertyRate true { kind := .realEstate, proceeds := 500000, cost := 300000, heldMonths := 24 } == 1000

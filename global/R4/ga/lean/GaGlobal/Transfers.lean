@@ -65,8 +65,24 @@ def succession : Family :=
 def successionT : CanonGlobal := { id := "h", household := { id := "h" }, transfers := [{ kind := .inheritance, value := 100000000, relation := .child }, { kind := .inheritance, value := 100000000, relation := .grandchild }, { kind := .inheritance, value := 100000000, relation := .parent }, { kind := .inheritance, value := 100000000, relation := .sibling }, { kind := .inheritance, value := 100000000, relation := .nieceNephew }, { kind := .inheritance, value := 100000000, relation := .otherRelative }, { kind := .inheritance, value := 100000000, relation := .unrelated }] }
 #guard ((succession.run [] successionT []).map (·.due)) == [0, 11050000, 15888000, 24884000, 26912000, 29882000, 34824000]
 
-def donation : Family :=
+def donationBase : Family :=
   R4.estateBandFamily "Droits de mutation entre vifs (donations)" [([.child], [(200000, 0), (1000000, 400), (2000000, 800)], 1200), ([.grandchild], [(200000, 0), (1000000, 500), (2000000, 900)], 1400), ([.spouse], [(200000, 300), (1000000, 600), (2000000, 1000)], 1400), ([.parent], [(200000, 800), (1000000, 1400), (2000000, 1600)], 2000), ([.sibling], [(200000, 1000), (1000000, 1800), (2000000, 2200)], 2500), ([.nieceNephew], [(200000, 1300), (1000000, 2200), (2000000, 2500)], 2700), ([.otherRelative], [(200000, 1500), (1000000, 2400), (2000000, 2600)], 3000)] ([(200000, 1800), (1000000, 2800), (2000000, 2800)], 3500) [.child, .grandchild, .parent, .spouse] 20000000 true "CGI art. 605 (tariff by share, relationship and the donor's children), art. 615 (20 000 000 F abatement, also for gifts)" (onlyKind := some .gift)
+
+/-- CGI art. 606, last paragraph: « La perception est effectuée en ajoutant à la valeur des biens compris dans la
+donation, celle des biens qui ont fait l'objet de donations antérieures et en considérant ceux de ces biens dont la
+transmission n'aura pas été assujettie au droit ... comme inclus dans les tranches plus élevées »: a gift with `prior`
+gifts from the same donor bears the duty on the total less the duty on the earlier gifts. -/
+def donation : Family :=
+  { donationBase with run := fun args g prev =>
+      let dueOf (t : Transfer) (v : Int) : Int :=
+        sumInts ((donationBase.run args { g with transfers := [{ t with value := v, assessed := -1, prior := [] }] } prev).map (·.due))
+      (donationBase.run args g prev).map fun c =>
+        match g.transfers.zipIdx.find? (fun (t, i) => t.kind == .gift && !t.prior.isEmpty && c.event == s!"transfer {i + 1} (gift)") with
+        | some (t, _) =>
+          let p := sumInts (t.prior.map (·.1))
+          let d := dueOf t (t.statutoryValue + p) - dueOf t p
+          { c with gross := d, due := d, credit := 0, statute := c.statute ++ "; art. 606 dernier alinéa: donations antérieures ajoutées (droit sur le cumul moins droit sur les donations antérieures)" }
+        | none => c }
 
 def donationT : CanonGlobal := { id := "h", household := { id := "h" }, transfers := [{ kind := .gift, value := 100000000, relation := .child }, { kind := .gift, value := 100000000, relation := .grandchild }, { kind := .gift, value := 100000000, relation := .spouse }, { kind := .gift, value := 100000000, relation := .parent }, { kind := .gift, value := 100000000, relation := .sibling }, { kind := .gift, value := 100000000, relation := .nieceNephew }, { kind := .gift, value := 100000000, relation := .otherRelative }, { kind := .gift, value := 100000000, relation := .unrelated }] }
 #guard ((donation.run [] donationT []).map (·.due)) == [9472000, 11050000, 11074000, 15888000, 24884000, 26912000, 29882000, 34840000]

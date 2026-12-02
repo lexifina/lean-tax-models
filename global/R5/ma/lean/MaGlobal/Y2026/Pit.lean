@@ -90,6 +90,17 @@ def isDue26 (co : Company) (grossDividends : Int := -1) : Int :=
   let regular := if MaGlobal.isCfcInitialExempt co then 0 else divR .down (isRate26For co t * t) BP
   max regular (MaGlobal.isMinimumDue co grossDividends)
 
+/-- CGI art. 267-269: "une contribution sociale de solidarité sur les bénéfices et les revenus mise à la charge des
+sociétés" (those exempt for good under art. 6-I-A excepted), "calculée sur la base du même montant du bénéfice net servant
+pour le calcul de l'impôt sur les sociétés et qui est égal ou supérieur à un million (1.000.000) de dirhams", at the
+proportional rates of art. 269: "D'un million à moins de 5 millions 1,5% ; de 5 millions à moins de 10 millions 2,5% ; de
+10 millions à moins de 40 millions 3,5% ; de 40 millions et plus 5%". Art. 273 as replaced by the loi de finances n° 50-25
+pour 2026 (Bulletin officiel n° 7465 bis, 16-12-2025): it "s'applique au titre des années 2022 à 2028". The rate is on
+the whole profit (not marginal bands). Booked on its own line, beside the impôt sur les sociétés. -/
+def cssRate26 (t : Int) : Int :=
+  if t ≥ 40000000 then 500 else if t ≥ 10000000 then 350 else if t ≥ 5000000 then 250 else if t ≥ 1000000 then 150 else 0
+#guard cssRate26 999999 = 0 ∧ cssRate26 1000000 = 150 ∧ cssRate26 5000000 = 250 ∧ cssRate26 39999999 = 350 ∧ cssRate26 40000000 = 500
+
 def corporate26 : Family :=
   { MaGlobal.corporate with
     run := fun _ g _ =>
@@ -105,6 +116,9 @@ def corporate26 : Family :=
          else if co.flags.contains "casablancaFinanceCityPostExemption" && !(co.flags.contains "financial") then
           "CGI arts. 6-I-B-6°, 19-I-B-1), 247-XXXVII-A-2°: 20% in 2026 after exemption; art. 144-I-B/C/D minimum"
          else s!"CGI arts. 19-I-C, 247-XXXVII-A; LF 50-25 art. 7-I: {isRate26For co t} bp in 2026 (40 % for named financial institutions except qualifying microfinance companies; otherwise 20 % / 35 %), art. 144-I-B/C/D minimum")]
+      ++ (if cssRate26 t == 0 then [] else
+        [charge .cit "Contribution sociale de solidarité sur les bénéfices" t id (fun x => divR .down (cssRate26 x * x) BP)
+          (statute := "CGI arts. 267-269 (1,5 % / 2,5 % / 3,5 % / 5 % of the whole net profit from 1 000 000 dirhams); art. 273 as replaced by LF 50-25 pour 2026: années 2022 à 2028")])
       ++ ras26.charges co }
 
 def corporateFamilies26 : List Family := [corporate26]
