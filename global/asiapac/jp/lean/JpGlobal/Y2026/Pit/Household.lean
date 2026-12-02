@@ -119,7 +119,7 @@ def splitAmount (x : Int) (k : Nat) : List Int :=
 def insuredAdult (h : Household) (a : Adult) : Bool :=
   if h.year == 2026 && h.fullTimeOfficer then decide (a.wages > 0) else insuredEmployee a.wages
 
-/-- fable1, 2 Dec 2026 (BL-JP-02): the 23,000 yen a month limit is that of a 第2号被保険者 (確定拠出年金法 第62条第1項第2号,
+/-- model review, 2 Dec 2026 (BL-JP-02): the 23,000 yen a month limit is that of a 第2号被保険者 (確定拠出年金法 第62条第1項第2号,
 第69条; 同施行令 第36条), a person insured under the 厚生年金: `covered` is false for a wage earner whom 厚生年金保険法 第12条
 leaves out (under 20 hours a week, a small employer, a student: `coverMonths`), who is a 第1号被保険者 with the 68,000 yen
 limit unless a dependent spouse. -/

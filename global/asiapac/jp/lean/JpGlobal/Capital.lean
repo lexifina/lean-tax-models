@@ -25,7 +25,7 @@ def fam0 : Family :=
       ++ ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .dividend && !i.foreign).map fun (i, k) =>
         charge .pit "住民税 配当割 (5 %)" i.amount pos (fun b => divR .down (500 * b) BP) (event := s!"income {k + 1}") (level := .local) (statute := "地方税法 art. 71-28 (5 %)")) }
 
--- fable1, 2 Dec 2026 (X-136af566): 租税特別措置法第37条の10第2項第7号, 第37条の11第2項: 公社債 are 株式等 (since 2016), so a gain
+-- model review, 2 Dec 2026 (X-136af566): 租税特別措置法第37条の10第2項第7号, 第37条の11第2項: 公社債 are 株式等 (since 2016), so a gain
 -- on the disposal or redemption of bonds is taxed separately at 15.315 % + 5 % like a share gain (before: not taxed).
 def fam1 : Family :=
   { name := "1100 capital gains", covers := [.pit],

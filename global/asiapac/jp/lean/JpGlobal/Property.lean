@@ -152,7 +152,7 @@ def acquisitionCharges (g : CanonGlobal) (other : Bool) : List Charge :=
         (event := s!"purchase {i + 1}") (level := .state)
         (statute := if other then "地方税法 art. 73-15 (1)" else "地方税法 art. 73-15; 附則 11-2")
 
-/-- fable1, 2 Dec 2026 (BL-JP-07), e-Gov texts as of 2026-07-01. 登録免許税: the 課税標準 is the price registered in the
+/-- model review, 2 Dec 2026 (BL-JP-07), e-Gov texts as of 2026-07-01. 登録免許税: the 課税標準 is the price registered in the
 固定資産課税台帳 (登録免許税法 第十条第一項, 附則第七条 "固定資産課税台帳に登録された当該不動産の価格を基礎として"), read from the
 purchase's `assessed` value when it is given (else the price), cut to 1,000 yen (国税通則法 第百十八条第一項) and never
 under 1,000 yen (第十五条); the tax is cut to 100 yen (国税通則法 第百十九条第一項), at least 1,000 yen (第十九条).

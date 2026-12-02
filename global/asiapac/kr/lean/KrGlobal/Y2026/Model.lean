@@ -27,7 +27,7 @@ Research: (law.go.kr versions in force 2026; amendment tags per article).
 | 2200 국민연금 (employer) | changed: 4.75 %, caps 6.37 m / 6.59 m | `Y2026.Social` |
 | 4400 securities transaction tax | changed: listed 0.20 %; unlisted C | `Y2026.Capital` |
 | 2200 employer social contributions | changed (health/LTC + 실업급여 0.9 %; 고용안정 C) | `Y2026.Social` |
-| 1200 법인세법 제50조 asset exchange | new (opusA2, 30 Nov): 교환 양도차익 손금산입 on `assetExchanges` (시행령 제86조 ①-④) | `Y2026.AssetExchange` |
+| 1200 법인세법 제50조 asset exchange | new (30 Nov): 교환 양도차익 손금산입 on `assetExchanges` (시행령 제86조 ①-④) | `Y2026.AssetExchange` |
 | 2100 건강보험·장기요양보험 (employee) | new family: 직장가입자 employee health/LTC using krMonthlyPay + min 280,500 (§76①, §69⑤) | `Y2026.Other` |
 -/
 
