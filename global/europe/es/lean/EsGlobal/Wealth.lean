@@ -430,16 +430,153 @@ def regionalGiftCharges26 (g : CanonGlobal) : List Charge :=
     charge .estate "Impuesto sobre Donaciones" t.statutoryValue (fun v => v) (fun _ => regionalGiftDue cat deed wealth t)
       (event := s!"gift {i + 1}") (level := .state) (statute := st)
 
+/-! ## Inheritances and gifts in nine more communities, 2026 (consolidated texts on boe.es read 2 Dec 2026)
+State scale and coefficients (Ley 29/1987 arts. 21.2, 22) where the community has none of its own; its own kinship
+reductions and bonuses:
+* Andalucía, Ley 5/2021: art. 28 reduction «Grupo I ... 1.000.000 de euros», «Grupo II ... 1.000.000 euros», «Grupo III
+  ... 10.000 euros»; art. 37 own scale (7 % to 26 %); art. 38 coefficients 1,0 / 1,5 / 1,9; art. 39 «bonificación del
+  99% en la cuota tributaria derivada de adquisiciones mortis causa» (groups I, II); art. 40 the same inter vivos, with a
+  public deed «cuando la base imponible del impuesto sea superior a 5.000 euros».
+* Canarias, DLeg 1/2009: art. 20 kinship reductions; art. 24 ter «grupos I, II y III ... bonificación del 99,9 por 100»
+  mortis causa; art. 26 sexies groups I, II inter vivos «siempre que la donación se formalice en documento público».
+* Castilla y León, DLeg 1/2013: art. 13 reductions topped up to 400.000 euros; arts. 17 bis and 20 bis «bonificación
+  del 99 por 100 siempre que el adquirente sea cónyuge, descendiente o adoptado, o ascendiente o adoptante» (gifts: public deed).
+* Región de Murcia, DLeg 1/2010: art. 5 scale (31,75 % and 36,50 % in the two top bands); art. 3 Cinco «deducción
+  autonómica del 99 %» mortis causa groups I, II; art. 4 inter vivos groups I, II and III with a public deed.
+* Cantabria, DLeg 62/2008 art. 8: «bonificación autonómica del 100 por ciento» mortis causa and in gifts, groups I, II.
+* La Rioja, Ley 10/2017 arts. 37.2 and 41: «deducción del 99 %» groups I, II (gifts: notarial document).
+* Extremadura, DLeg 1/2018: art. 20 «bonificación autonómica del 99 %» mortis causa groups I, II; art. 30 inter vivos
+  «99 % ... si la base liquidable es inferior o igual a 300.000 euros. La bonificación será del 50 % para la parte de
+  base liquidable que supere los 300.000 euros con el límite de 600.000 euros» (public deed above a base of 10.000).
+* Illes Balears, DLeg 1/2014: art. 36 «bonificación del 100% sobre la cuota íntegra corregida» mortis causa and
+  art. 54.1 «deducción del 100% sobre la cuota líquida» inter vivos, groups I, II.
+* Castilla-La Mancha, Ley 8/2013: art. 17 (mortis causa, groups I, II: 100 % below a base of 175.000, 95 %, 90 %, 85 %,
+  80 % from 300.000); art. 17 bis (inter vivos: 95 % below 120.000, 90 %, 85 % from 240.000), art. 18.3 public deed.
+The key transfers[].publicDeed states the deed. Reductions other than kinship, the recipient's prior wealth above the
+first class and earlier gifts are not assessed. Cantabria and Illes Balears are computed for groups I and II only. -/
+def isdStateRows : List (Int × Int × Int) :=
+  [(0, 0, 765), (799346, 61150, 850), (1598091, 129043, 935), (2396836, 203726, 1020), (3195581, 285198, 1105),
+   (3994326, 373459, 1190), (4793072, 468510, 1275), (5591817, 570350, 1360), (6390562, 678979, 1445),
+   (7189307, 794398, 1530), (7988052, 916606, 1615), (11975767, 1560622, 1870), (15963483, 2306325, 2125),
+   (23938913, 4001104, 2550), (39877754, 8065508, 2975), (79755508, 19929140, 3400)]
+def isdMurciaRows : List (Int × Int × Int) :=
+  (isdStateRows.take 14) ++ [(39877754, 8065508, 3175), (79755508, 20726695, 3650)]
+def isdAndaluciaRows : List (Int × Int × Int) :=
+  [(0, 0, 700), (800000, 56000, 800), (1500000, 112000, 1000), (3000000, 262000, 1200), (5000000, 502000, 1400),
+   (7000000, 782000, 1600), (10000000, 1262000, 1800), (15000000, 2162000, 2000), (20000000, 3162000, 2200),
+   (40000000, 7562000, 2400), (80000000, 17162000, 2600)]
+
+/-- Cuota íntegra in cents x BP for a base in cents on a printed scale (limit, cuota, rate in bp). -/
+def rowsTicks (rows : List (Int × Int × Int)) (cents : Int) : Int :=
+  let c := pos cents
+  let row := rows.foldl (fun chosen r => if r.1 ≤ c then r else chosen) (0, 0, 0)
+  row.2.1 * BP + (c - row.1) * row.2.2
+
+def reg26 (r : String) : Nat :=
+  if ["Andalucía", "Andalucia", "AN"].contains r then 1
+  else if ["Canarias", "Islas Canarias", "CN"].contains r then 2
+  else if ["Castilla y León", "Castilla y Leon", "CL"].contains r then 3
+  else if ["Murcia", "Región de Murcia", "Region de Murcia", "MC"].contains r then 4
+  else if ["Cantabria", "CB"].contains r then 5
+  else if ["La Rioja", "Rioja", "RI"].contains r then 6
+  else if ["Extremadura", "EX"].contains r then 7
+  else if ["Illes Balears", "Islas Baleares", "Baleares", "Balears", "IB"].contains r then 8
+  else if ["Castilla-La Mancha", "Castilla La Mancha", "CM"].contains r then 9
+  else 0
+
+/-- Ley 29/1987 art. 20.2 a), in cents. -/
+def stateReductionCents (t : Transfer) : Int :=
+  let gr := grupo t
+  if gr == 1 then min 4785859 (1595687 + 399072 * (21 - (t.recipientAge : Int)))
+  else if gr == 2 then 1595687
+  else if gr == 3 then 799346
+  else 0
+
+def reg26ReductionCents (reg : Nat) (t : Transfer) : Int :=
+  if t.kind != .inheritance then 0 else
+  let gr := grupo t
+  let age : Int := t.recipientAge
+  if reg == 1 then (if gr ≤ 2 then 100000000 else if gr == 3 then 1000000 else 0)
+  else if reg == 2 then
+    (if gr == 1 then (if age < 10 then 13865000 else if age < 15 then 9215000 else if age < 18 then 5765000 else 4040000)
+     else if gr == 2 then (if t.relation == .spouse then 4040000 else if t.relation == .child then 2312500 else 1850000)
+     else if gr == 3 then 930000 else 0)
+  else if reg == 3 then (if gr ≤ 2 then 40000000 else stateReductionCents t)
+  else if reg == 8 then
+    (if gr == 1 then min 5000000 (2500000 + 625000 * (21 - age)) else if gr == 2 then 2500000
+     else if gr == 3 then 800000 else 100000)
+  else stateReductionCents t
+
+def reg26Covers (reg : Nat) (t : Transfer) : Bool :=
+  (t.kind == .gift || t.kind == .inheritance) && (if reg == 5 || reg == 8 then decide (grupo t ≤ 2) else true)
+
+/-- The kinship bonus in thousandths of the cuota. -/
+def reg26BonusPm (reg : Nat) (t : Transfer) (deed : Bool) (liq : Int) : Int :=
+  let gr := grupo t
+  let inh := t.kind == .inheritance
+  if reg == 1 then (if gr ≤ 2 && (inh || deed || t.statutoryValue ≤ 5000) then 990 else 0)
+  else if reg == 2 then (if inh then (if gr ≤ 3 then 999 else 0) else (if gr ≤ 2 && deed then 999 else 0))
+  else if reg == 3 then (if gr ≤ 2 && (inh || deed) then 990 else 0)
+  else if reg == 4 then (if inh then (if gr ≤ 2 then 990 else 0) else (if gr ≤ 3 && deed then 990 else 0))
+  else if reg == 5 then (if gr ≤ 2 then 1000 else 0)
+  else if reg == 6 then (if gr ≤ 2 && (inh || deed) then 990 else 0)
+  else if reg == 7 then (if gr ≤ 2 && inh then 990 else 0)
+  else if reg == 8 then (if gr ≤ 2 then 1000 else 0)
+  else if reg == 9 then
+    (if gr > 2 then 0
+     else if inh then (if liq < 17500000 then 1000 else if liq < 22500000 then 950 else if liq < 27500000 then 900
+       else if liq < 30000000 then 850 else 800)
+     else if deed then (if liq < 12000000 then 950 else if liq < 24000000 then 900 else 850) else 0)
+  else 0
+
+/-- Tax in euros on one transfer. -/
+def reg26Due (reg : Nat) (t : Transfer) (deed : Bool) : Int :=
+  let liq := pos (pos t.statutoryValue * 100 - reg26ReductionCents reg t)
+  let rows := if reg == 1 then isdAndaluciaRows else if reg == 4 then isdMurciaRows else isdStateRows
+  let gr := grupo t
+  let cf : Int := if reg == 1 then (if gr ≤ 2 then 10000 else if gr == 3 then 15000 else 19000) else coef t
+  let ticks := rowsTicks rows liq
+  if reg == 7 && t.kind == .gift && gr ≤ 2 && liq > 0 && (deed || t.statutoryValue ≤ 10000) then
+    let a := min liq 30000000
+    let b := pos (min liq 60000000 - 30000000)
+    divR .down (ticks * cf * (1000 * liq - 990 * a - 500 * b)) (100 * BP * BP * 1000 * liq)
+  else divR .down (ticks * cf * (1000 - reg26BonusPm reg t deed liq)) (100 * BP * BP * 1000)
+
+def reg26Statute (reg : Nat) : String :=
+  if reg == 1 then "Andalucía Ley 5/2021 arts. 28, 37, 38, 39, 40"
+  else if reg == 2 then "Canarias DLeg 1/2009 arts. 20, 24 ter, 26 sexies; Ley 29/1987 arts. 21.2, 22"
+  else if reg == 3 then "Castilla y León DLeg 1/2013 arts. 13, 17 bis, 20 bis; Ley 29/1987 arts. 20.2 a), 21.2, 22"
+  else if reg == 4 then "Región de Murcia DLeg 1/2010 arts. 3 Cinco, 4, 5; Ley 29/1987 arts. 20.2 a), 22"
+  else if reg == 5 then "Cantabria DLeg 62/2008 art. 8.1 y 8.3"
+  else if reg == 6 then "La Rioja Ley 10/2017 arts. 37.2, 41; Ley 29/1987 arts. 20.2 a), 21.2, 22"
+  else if reg == 7 then "Extremadura DLeg 1/2018 arts. 20, 30; Ley 29/1987 arts. 20.2 a), 21.2, 22"
+  else if reg == 8 then "Illes Balears DLeg 1/2014 arts. 21, 36, 54.1"
+  else "Castilla-La Mancha Ley 8/2013 arts. 17, 17 bis, 18; Ley 29/1987 arts. 20.2 a), 21.2, 22"
+
+def bonusRegionApplies (g : CanonGlobal) : Bool :=
+  g.entity == .household && g.year == 2026 && !g.transfers.isEmpty && reg26 (isdRegion g) != 0 &&
+  g.transfers.all (fun t => reg26Covers (reg26 (isdRegion g)) t)
+
+def bonusRegionCharges26 (g : CanonGlobal) : List Charge :=
+  let reg := reg26 (isdRegion g)
+  let js := (arrField g.raw "transfers").toList
+  (g.transfers.zipIdx.filter fun (t, _) => t.relation != .charity).map fun (t, i) =>
+    let deed := boolField (js.getD i Lean.Json.null) "publicDeed"
+    charge .estate (if t.kind == .inheritance then "Impuesto sobre Sucesiones" else "Impuesto sobre Donaciones") t.statutoryValue
+      (fun v => pos (v - reg26ReductionCents reg t / 100)) (fun _ => reg26Due reg t deed)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state) (statute := reg26Statute reg)
+
 def nonMadridIsdUnsupported (g : CanonGlobal) : Bool :=
   let r := isdRegion g
   !g.transfers.isEmpty && r != "" && r != "Madrid" && r != "Comunidad de Madrid" && !cataloniaGiftFacts25 g && (cataloniaSpouseInheritance? g).isNone &&
-    !regionalGiftApplies g
+    !regionalGiftApplies g && !bonusRegionApplies g
 
 -- Ley 22/2009 art. 32 & Ley 29/1987: regional ISD competence follows residence; non-Madrid regions never fall back to DLeg Madrid 1/2010
 def isdCharges (g : CanonGlobal) : List Charge :=
   if let some spouse := cataloniaSpouseInheritance? g then [spouse]
   else if cataloniaGiftFacts25 g then cataloniaGiftCharges25 g
   else if regionalGiftApplies g then regionalGiftCharges26 g
+  else if bonusRegionApplies g then bonusRegionCharges26 g
   else if nonMadridIsdUnsupported g then []
   else isdMadridCharges g
 
@@ -465,6 +602,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if (p16esDated g).any (fun (t, d) => t.relation != .charity && p17esUndated t d) then ["4300 ISD Madrid art. 25: a group III transfer (sibling, niece or nephew) has no \"date\"; the bonificación was 25 % to 30.6.2025 and 50 % from 1.7.2025 (Ley 2/2025): not charged (incomplete)"] else [])
   ++ (if (cataloniaSpouseInheritance? g).isSome then ["4300 Catalonia: esCataloniaOrdinarySoleSpouseInheritance confirms Catalan competence, sole full ownership, complete net assessed acquisition, and no other reductions, accumulated transfers or tax credits. homeValue is the qualifying portion only; positive homeValue additionally requires esDecedentHomeMaintenanceConfirmed (arts. 631-18/19). Whole euros are reported after the spouse rebate."] else [])
   ++ (if nonMadridIsdUnsupported g then ["4300 ISD: non-Madrid regional rules outside the qualified Catalan spouse inheritance, the 2025 Catalan gift profiles and the 2026 gift tariffs of Cataluña and the Comunitat Valenciana are not modelled; Madrid DLeg 1/2010 is not applied"] else [])
+  ++ (if bonusRegionApplies g && (cataloniaSpouseInheritance? g).isNone && !cataloniaGiftFacts25 g && !regionalGiftApplies g then ["4300 (2026, " ++ reg26Statute (reg26 (isdRegion g)) ++ "): kinship reduction, scale, first-class coefficient and the kinship bonus (transfers[].publicDeed where a deed is required); other reductions, prior wealth above the first class, earlier gifts and the remaining bonus conditions are not assessed"] else [])
   ++ (if regionalGiftApplies g then ["4300 gift (Cataluña / Comunitat Valenciana 2026): tariff, multiplier and, with transfers[].publicDeed, the reduced tariff or the 99 % bonus; reductions of the base, accumulation of earlier gifts and the bonus conditions other than the deed are not assessed"] else [])
 
 -- IP: base 1 000 000 (shares 1 700 000 less the mínimo): 2 506,86 + 331 500,25 x 0,9 % = 5 490,36

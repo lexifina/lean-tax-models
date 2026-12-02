@@ -49,7 +49,45 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => [] ++ droppedNotes args g }
 
-def model : GlobalModel := LaGlobal.model.forYear plan
+/-- Tax on an individual's business (2 Dec 2026). Law on Income Tax (amended, National Assembly resolution 164/NA of
+25 June 2025, in force 1 September 2025; Lao Official Gazette id 2597):
+* arts. 26-29: the profit tax of a micro-enterprise is charged on the difference between the receipts and the expenses
+  of the ordinary business of the year (art. 28) at «ຫ້າສວນຮ້ອຍ (5%) ຂອງກໍາໄລສຸດທິ» (five per cent of the net profit,
+  art. 29). `selfEmployment` is that net profit; the business is read as a registered micro-enterprise (art. 3 (10): the
+  smallest enterprise by workers, assets and yearly receipts as the regulations set). An enterprise above that size
+  bears the 20 % of art. 15 and is a company record.
+* art. 38 (3.4): «ອັດຕາ ສອງສວນຮ້ອຍ (2%) ຂອງລາຍໄດ້ທັງຫມົດ» (2 % of the whole receipts) for an individual's income from
+  agricultural production, handicraft and the supply of goods and services «ທີ່ມີລາຍໄດ້ເກີນ ຫນຶ່ງຮ້ອຍລ້ານກີບ» (above
+  100,000,000 kip): applied to `businessRevenue` of an adult stated `simplifiedRegime` (an individual who is not a
+  registered enterprise). Construction and repair services (5 %, art. 38 (4.5)) are not told apart. -/
+def microProfitTax (profit : Int) : Int := divR .down (500 * pos profit) BP
+def receiptsTax (receipts : Int) : Int := if receipts > 100000000 then divR .down (200 * receipts) BP else 0
+
+#guard microProfitTax 200000000 == 10000000 ∧ receiptsTax 100000000 == 0 ∧ receiptsTax 400000000 == 8000000
+
+def businessFamily26 : Family :=
+  { name := "1100 Tax on an individual's business", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let adultsJ := ((g.household.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        let j := adultsJ.getD i Lean.Json.null
+        let receipts := (j.getObjValAs? Int "businessRevenue").toOption.getD 0
+        let unregistered := (j.getObjValAs? Bool "simplifiedRegime").toOption.getD false
+        if unregistered then
+          if receipts ≤ 0 then none else
+          some (charge .pit "Income tax on an individual's receipts from goods and services (2 %)" receipts pos receiptsTax
+            (event := s!"adult {i + 1}") (level := .central)
+            (statute := "Law on Income Tax (amended 2025) art. 38 (3.4): 2 % of the whole receipts of an individual from agricultural production, handicraft and the supply of goods and services above LAK 100,000,000"))
+        else if a.selfEmployment ≤ 0 then none
+        else
+          some (charge .pit "Profit tax of a micro-enterprise (5 %)" a.selfEmployment pos microProfitTax
+            (event := s!"adult {i + 1}") (level := .central)
+            (statute := "Law on Income Tax (amended 2025) arts. 26-29: 5 % of the net profit of a micro-enterprise")) }
+
+def model : GlobalModel :=
+  { LaGlobal.model.forYear plan with
+    families := (LaGlobal.model.forYear plan).families ++ [businessFamily26] }
 
 #guard (LaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
