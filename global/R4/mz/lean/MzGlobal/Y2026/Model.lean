@@ -113,4 +113,25 @@ theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line)
 
 #guard modelledYears dated.forYear == [2025, 2026]
 
+/-- Fixer 3, 2 Dec 2026 (X-629766e7): domestic `incomes[]` dividend and interest records of the household are the
+aggregates the income-tax line taxes (CIRPS art. 57: 20 % on dividends, 10 % on term-deposit interest and, n.º 3 b),
+on « os rendimentos dos títulos cotados na Bolsa de Valores de Moçambique, excepto os de títulos de dívida »): a line
+given as records was taxed 0. When every dividend record says `listed` = true and no aggregate is given, the 10 % rate
+applies as with `dividendsListed`. -/
+def foldRecords (g : CanonGlobal) (c : Canon) : Canon :=
+  if g.entity == .company then c else
+  let raws := (arrField g.raw "incomes").toList
+  let divs := g.incomes.zipIdx.filter fun (r, _) => r.kind == .dividend && !r.foreign && r.amount > 0
+  let d := sumInts (divs.map fun (r, _) => r.amount)
+  let i := sumInts ((g.incomes.filter fun r => r.kind == .interest && !r.foreign && r.amount > 0).map (·.amount))
+  if d == 0 && i == 0 then c else
+  let allListed := d > 0 && c.dividends == 0 && divs.all fun (_, k) => boolField (raws.getD k Lean.Json.null) "listed"
+  let raw1 := (c.raw.setObjVal! "interest" (Lean.toJson (c.interest + i))).setObjVal! "dividends" (Lean.toJson (c.dividends + d))
+  { c with interest := c.interest + i, dividends := c.dividends + d,
+           raw := if allListed then raw1.setObjVal! "dividendsListed" (Lean.Json.bool true) else raw1 }
+
+def withRecords (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords g (m.route g) }
+
+def datedMF : DatedModel := { dated with base := withRecords dated.base, years := dated.years.map withRecords }
+
 end MzGlobal

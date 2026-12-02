@@ -25,7 +25,7 @@ namespace SaGlobal
 open TaxKernel TaxKernel.Global R5Common
 
 def citRate (co : Company) : Int :=
-  if co.flags.contains "hydrocarbons" then 8500 else if co.flags.contains "naturalGas" then 3000 else 2000
+  if co.flags.contains "hydrocarbons" then 8500 else if co.flags.contains "naturalGas" then 2000 /- Corrected 2 Dec 2026 (X-0c8deaac): ITL art. 7(b) as amended (held itl_2025.html): "سعر الضريبة على الوعاء الضريبي للمكلف الذي يعمل في مجال استثمار الغاز الطبيعي هو عشرون بالمائة (20%)" (was 30 %) -/ else 2000
 
 /-- The Saudi/GCC share, bp: the complement of the kernel 2.1 taxable share. -/
 def zakatShareBp (g : CanonGlobal) : Int :=
@@ -40,7 +40,8 @@ def whtNonResident : Wht :=
               { kind := .services, rateBp := 500, statute := "Implementing Regulations art. 63(1) technical or consulting services (5 %)" },
               { kind := .dividend, rateBp := 500, statute := "Implementing Regulations art. 63(1) dividends (5 %)" },
               { kind := .interest, rateBp := 500, statute := "Implementing Regulations art. 63(1) loan returns (5 %)" },
-              { kind := .other, rateBp := 500, statute := "Implementing Regulations art. 63(1) technical/consulting services and other payments (5 %)" }] }
+              -- Corrected 2 Dec 2026 (X-b02a1455, X-926e993a): ITL art. 68(a)(6) "أي دفعات أخرى تحددها اللائحة على ألا يتجاوز سعر الضريبة 15%"; Implementing Regulations art. 63(1): any other payments 15 % (technical and consulting services keep their own 5 % line above)
+              { kind := .other, rateBp := 1500, statute := "ITL art. 68(a)(6); Implementing Regulations art. 63(1): any other payments (15 %)" }] }
 
 /-- Kernel 2.1 `CorpRule`: CIT on the non-Saudi/non-GCC share (`zakatShareBp` read as the complement). -/
 def saRule (co : Company) : CorpRule := { regime := incomeTax co, shareKey := "zakatShareBp", shareComplement := true }

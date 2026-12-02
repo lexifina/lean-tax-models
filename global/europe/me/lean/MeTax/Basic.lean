@@ -30,7 +30,15 @@ def toEur (c : Int) : Int := divR .halfUp c 100
 def out (c : Canon) : Out :=
   let ws := c.adults.map (·.wages)
   let wageT := sumInts (ws.map wageTaxC)
-  let selfT := sumInts (c.adults.map fun a => divR .halfUp (annualSelfSchedule.ticks (pos a.selfEmployment * 100)) BP)
+  -- Corrected 2 Dec 2026 (X-9d307d08, X-c3fe9194; key adults[].meSelfEmploymentClass): Zakon o porezu na dohodak
+  -- fizičkih lica čl. 16 st. 4, čl. 48a st. 1: income from services done occasionally (not a registered trade) is
+  -- taxed "po stopi od 15% na poresku osnovicu koja predstavlja razliku između ostvarenih prihoda i rashoda"; the
+  -- class "occasional" states it; absent, the annual tariff of the registered trade applies as before.
+  let rawAdults := ((c.raw.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let occasional (i : Nat) : Bool :=
+    ((rawAdults.toList.getD i Lean.Json.null).getObjValAs? String "meSelfEmploymentClass").toOption == some "occasional"
+  let selfT := sumInts ((c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
+    if occasional i then pos a.selfEmployment * 15 else divR .halfUp (annualSelfSchedule.ticks (pos a.selfEmployment * 100)) BP)
   -- Corrected 2 Dec 2026 (X-d7c5f933, X-20d42e4f): Zakon o porezu na dohodak fizičkih lica čl. 35 st. 2 (Sl. list CG
   -- 86/2009 čl. 9: "riječ "40%" zamjenjuje se riječju "30%""): "Ukoliko se rashodi ... ne dokumentuju, priznaju se
   -- standardni rashodi u visini 30% ostvarenih prihoda od imovine": rent is taxed on 70 % of the gross (no documented

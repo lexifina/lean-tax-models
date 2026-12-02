@@ -61,10 +61,29 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- Decreto Presidencial n.º 97/22 de 2 de Maio (Diário da República I Série n.º 77, p. 2991), arts.
+8.º, 9.º: « o cálculo do montante das contribuições dos trabalhadores por conta própria tem por base a remuneração
+mensal declarada no momento da sua inscrição »; « A taxa contributiva ... na modalidade contributiva e de cobertura de
+prestações obrigatória, é de 8% do montante da remuneração declarada »; « 11% ... caso o trabalhador por conta própria
+opte pela modalidade contributiva e de prestações alargada ». Read per adult: `declaredRemuneration` (the monthly
+amount declared to the INSS), `contributionMonths` (default 12) and `aoExtendedScheme` (true: 11 %). No declared amount:
+no charge (the base is the declaration, not the taxable profit). -/
+def ownAccount (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  (arrField g.household.raw "adults").toList.zipIdx.filterMap fun (a, i) =>
+    let dr := pos (intField a "declaredRemuneration")
+    let months := min 12 (pos (intField a "contributionMonths" 12))
+    let bp : Int := if boolField a "aoExtendedScheme" then 1100 else 800
+    if dr ≤ 0 || months ≤ 0 then none else
+    some (flatCharge .sscSelf "INSS own-account worker contribution" (pct bp (dr * months))
+      (event := s!"adult {i + 1}") (base := dr * months)
+      (statute := "Decreto Presidencial n.º 97/22 arts. 8.º, 9.º n.º 1-2: 8 % (11 % extended scheme) of the declared monthly remuneration"))
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
+  ownAccount g ++
   (if true && (true) then viaRecord m args g "1100 Imposto sobre a Aplicação de Capitais on dividends (10 %)" .dividend (h.dividends) "household dividends" else [])
   ++ (if true && (true) then viaRecord m args g "1100 Imposto sobre a Aplicação de Capitais on bank deposit interest (10 %)" .interest (h.interest) "household interest" else [])
 
