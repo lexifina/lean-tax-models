@@ -162,9 +162,9 @@
 ]
 },
 "BG": {
-"currency": "BGN",
+"currency": "EUR",
 "exe": "global/europe/bg/lean/.lake/build/bin/bgglobal",
-"fx": 1.73,
+"fx": 0.885,
 "mtime": 1796042344,
 "years": [
 2025,

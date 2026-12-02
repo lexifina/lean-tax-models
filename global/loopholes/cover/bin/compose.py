@@ -624,6 +624,12 @@ def _hh(Y, W, **kw):
     return h
 
 
+# The currency of a country's scenario lines where it is not the one the executable's base (2025) model reports.
+# Bulgaria adopted the euro on 1 January 2026 (Council Regulation (EU) 2025/1407 of 8 July 2025; ЗВЕРБ чл. 12-13:
+# 1 EUR = 1,95583 BGN): Bulgarian amounts of a scenario are in EUR, like those of every other euro-area country.
+LINE_CURRENCY = {"BG": "EUR"}
+
+
 def _meta_full(cc):
     """{exe, mtime, years, currency, fx} for a country (cached in data/meta.json, refreshed when the exe changes)"""
     global _META
@@ -635,15 +641,16 @@ def _meta_full(cc):
         return None
     mt = int(os.path.getmtime(exe))
     m = _META.get(cc)
-    if m and m.get("exe") == exe and m.get("mtime") == mt and m.get("currency"):
+    if m and m.get("exe") == exe and m.get("mtime") == mt and m.get("currency") and \
+            m.get("currency") == LINE_CURRENCY.get(cc, m.get("currency")):
         return m
     #: the same executable under another path (a frozen tree, a bundle: same file name, same mtime) is not
     # probed again; the entry is what the probe would give: this path, the cached years and currency, and the rate
     # of the currency table now loaded. Kept in memory only (the cache file keeps its own path).
     if m and m.get("mtime") == mt and m.get("currency") and "yearsError" not in m and m.get("years") and \
             os.path.basename(str(m.get("exe") or "")) == os.path.basename(exe):
-        m = {"exe": exe, "mtime": mt, "years": list(m["years"]), "currency": m["currency"],
-             "fx": FX.get(m.get("currency") or "")}
+        _c40 = LINE_CURRENCY.get(cc, m["currency"])
+        m = {"exe": exe, "mtime": mt, "years": list(m["years"]), "currency": _c40, "fx": FX.get(_c40 or "")}
         _META[cc] = m
         return m
     m = {"exe": exe, "mtime": mt, "years": [2025], "currency": None}
@@ -666,6 +673,8 @@ def _meta_full(cc):
         o = run_exe(exe, [{"id": "v", "schema": "global/2.0", "entity": "household", "year": m["years"][-1],
                            "household": _hh(m["years"][-1], 1000)}])[0]
         m["currency"] = o.get("currency")
+    if m.get("currency"):
+        m["currency"] = LINE_CURRENCY.get(cc, m["currency"])
     m["fx"] = FX.get(m.get("currency") or "")
     _META[cc] = m
     _save_merge(META_FILE, {cc: m})
@@ -725,10 +734,11 @@ def ref_wage(cc):
 # ---------------------------------------------------------------------------------------------- running exes
 
 # MF (2026-11-25): a year key that computes in another currency than the country's lines. Bulgaria adopted the euro
-# on 1. 1. 2026 (ЗВЕРБ чл. 12-13: 1 EUR = 1,95583 BGN), so the BG 2026 key computes in EUR while every BG amount of a
-# scenario (and data/meta.json) is in BGN. At the exe boundary each 2026 BG line's amounts (registry type "amount",
-# plus the kernel's money fields) are converted to EUR at the fixed rate and the output's amounts back to BGN.
-KEY_CURRENCY = {("/europe/bg/lean/", 2026): (1.95583, "BGN")}
+# on 1. 1. 2026 (ЗВЕРБ чл. 12-13: 1 EUR = 1,95583 BGN). Since 2 Dec 2026 every BG amount of a scenario (and
+# data/meta.json) is in EUR (LINE_CURRENCY above), which is what the BG 2026 key computes in; the 2025 key still
+# computes in lev. At the exe boundary each 2025 BG line's amounts (registry type "amount", plus the kernel's money
+# fields) are converted to lev at the fixed rate and the output's amounts back to EUR.
+KEY_CURRENCY = {("/europe/bg/lean/", 2025): (1 / 1.95583, "EUR")}
 _AMT_KEYS = None
 
 
