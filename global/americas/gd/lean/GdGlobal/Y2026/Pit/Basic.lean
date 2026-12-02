@@ -99,7 +99,7 @@ def personForResidence (a : Adult) (isResident : Bool) : Person :=
 def out (c : Canon) : Out :=
   let rawAdults := arrField c.raw "adults"
   let ps := c.adults.zipIdx.map fun (a, i) =>
-    -- Income Tax Act Cap. 149 s. 7(5): a non-resident's income from a source other than a business "shall not
+    -- 2026-11-30: Income Tax Act Cap. 149 s. 7(5): a non-resident's income from a source other than a business "shall not
     -- form part of the assessable income"; s. 51(1): a person engaged in a business in Grenada paying "to a non-resident person
     -- employment income" deducts tax "at the rate specified in the third Schedule" (para. 3: "fifteen per cent of every dollar").
     -- So a non-resident's Grenada wages bear 15 % (employer taken as a Grenada business); NI stays uncomputed.

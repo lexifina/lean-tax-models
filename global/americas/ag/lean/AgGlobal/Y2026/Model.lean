@@ -69,9 +69,56 @@ def ubtFamily26 : Family :=
           (event := s!"adult {i + 1}") (level := .central)
           (statute := "Unincorporated Business Tax Act, 2016 (No. 7 of 2016) s. 3 and Schedule I (income year 2017 and subsequent years), sole trader: 0 % to $42,000, 8 % from $42,001 to $186,000, 25 % above")) }
 
-def model : GlobalModel :=
+def modelPreHome : GlobalModel :=
   { AgGlobal.model.forYear plan with
     families := (AgGlobal.model.forYear plan).families ++ [ubtFamily26] }
+
+/-- The standard home as property facts (2 Dec 2026). The property levies of this model read the line's "property"
+object. A household line without that object that holds a home (`assets[]` kind home) or buys one (`purchases[]`
+kind home) is read as the same facts: the home's assessed value where given, else its market value, as the
+property's market, assessed and cadastral value; use residential, owner-occupied; its region as the zone; a purchase
+as a transfer of an existing dwelling with the household as buyer (`firstHome` carried). The yearly levies are
+computed on the home owned, the transfer levies on the home bought. A line with a "property" object is left as it
+is. -/
+def homeFacts (value assessed : Int) (zone : String) (transfer : Option Purchase) : Lean.Json :=
+  let v := if assessed < 0 then value else assessed
+  Lean.Json.mkObj ([("marketValue", Lean.toJson value), ("assessedValue", Lean.toJson v), ("cadastralValue", Lean.toJson v),
+      ("use", Lean.Json.str "residential"), ("ownerOccupied", Lean.Json.bool true)]
+    ++ (if zone == "" then [] else [("zone", Lean.Json.str zone)])
+    ++ (match transfer with
+        | some p => [("transfers", Lean.Json.arr #[Lean.Json.mkObj [("price", Lean.toJson p.price), ("firstHome", Lean.Json.bool p.firstHome),
+            ("newBuild", Lean.Json.bool false), ("role", Lean.Json.str "buyer"), ("buyerType", Lean.Json.str (if p.nonResident then "nonResident" else "individual"))]])]
+        | none => []))
+
+def withProperty (g : CanonGlobal) (o : Lean.Json) : CanonGlobal :=
+  { g with raw := match g.raw with
+      | .obj _ => g.raw.setObjVal! "property" o
+      | _ => Lean.Json.mkObj [("property", o)] }
+
+/-- (the line as the home owned, the line as the home bought); `none` when the line is not bridged. -/
+def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlobal) :=
+  if g.entity == .company || (propObj? g.raw).isSome then none else
+  let own := (g.assets.find? (·.kind == .home)).map fun a => withProperty g (homeFacts a.value a.assessed a.region none)
+  let buy := (g.purchases.find? (·.kind == .home)).map fun p => withProperty g (homeFacts p.price p.assessed p.region (some p))
+  if own.isNone && buy.isNone then none else some (own, buy)
+
+def homeFamilies : List String := ["4400 Stamp tax on the sale of real property (F2)"]
+
+def model : GlobalModel :=
+  { modelPreHome with
+    families := modelPreHome.families.map fun f =>
+      if homeFamilies.contains f.name then
+        { f with run := fun a g p =>
+            match homeLines g with
+            | none => f.run a g p
+            | some (own, buy) =>
+              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+      else f,
+    unsupported := fun args g =>
+      match homeLines g with
+      | none => modelPreHome.unsupported args g
+      | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
 
 #guard (AgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
