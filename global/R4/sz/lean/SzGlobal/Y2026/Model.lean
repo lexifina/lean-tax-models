@@ -50,7 +50,26 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .cigarettes) then ["5121 Eswatini 2026 excise: the SACU common amounts from 25.2.2026 (Namibia GN 111 of 2026); Eswatini's own adopting notice for 2026 not read"] else []) ++ droppedNotes args g }
 
-def model : GlobalModel := SzGlobal.model.forYear plan
+/-- Municipal rates on a home (2 Dec 2026). Rating Act, 1995 (Act No. 4 of 1995): each rate is made, levied and
+assessed on immovable property on the basis of the valuation of the land and the improvements on it, at the
+percentage of the rateable value the council sets each year. Municipal Council of Mbabane (mbabane.org.sz, rates
+pages, read 2 Dec 2026): «The valuation roll forms the basis upon which Council levies rates on properties in the
+urban area». The Act's sections were not read on an official host today and no council's 2026 percentage was found,
+so the rate is an input without a default: `localRates.propertyTax` (percent of the valuation; on the line, in the
+household or on the asset), applied to the asset's assessed value (the valuation roll), else its market value.
+Without the rate nothing is booked and the line is listed. Separate rates on land and on improvements, where a
+council uses them, are not distinguished. -/
+def municipalRates : LocalTax :=
+  { key := "propertyTax", name := "Municipal rates", base := .assets [.home, .realEstate, .land],
+    unit := .percent,
+    statute := "Rating Act, 1995 (Act No. 4 of 1995): rates on the valuation of land and improvements at the council's yearly percentage" }
+
+def municipalRates26 : Family := municipalRates.family
+
+def model : GlobalModel :=
+  { SzGlobal.model.forYear plan with
+    families := (SzGlobal.model.forYear plan).families ++ [municipalRates26],
+    unsupported := fun args g => (SzGlobal.model.forYear plan).unsupported args g ++ municipalRates.unknown g }
 
 #guard (SzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

@@ -73,9 +73,42 @@ def individualIcrNotes26 (g : CanonGlobal) : List String :=
   if g.entity != .company && g.household.adults.any (fun a => a.selfEmployment > 0) then
     ["self-employment: read as commercial or industrial income under the imposto complementar de rendimentos (exempt to MOP 600 000, 12 % above); a liberal profession under the imposto profissional is not told apart"] else []
 
+/-- Stamp duty on the purchase of immovable property (2 Dec 2026). Tabela Geral do Imposto do Selo (Lei n.º 17/88/M,
+republished by Despacho do Chefe do Executivo n.º 87/2021), artigo 42, transmissões de bens imóveis a título oneroso:
+1 % up to 2 000 000 patacas, 2 % on the part from 2 000 000 to 4 000 000, 3 % on the part above 4 000 000; the
+duty is increased by 5 % of its amount (the stamp added to the artigo 42 duty), giving 1,05 % to 3,15 %., and the 5 % addition as stated in the held guide. Lei n.º 13/2025 (Orçamento 2026) artigo 12, read
+in the official text: «No ano económico de 2026 ... transmissão onerosa de imóvel destinado a habitação,
+referidos no artigo 42 da Tabela Geral do Imposto do Selo, estão isentos do imposto do selo sobre o valor até
+$6 000 000,00», for an acquirer who is a resident of the RAEM, of age, and has never had the exemption; «o
+remanescente [é] tributado de acordo com as regras gerais». The exemption is given to a household's `home` purchase
+marked `firstHome` and not `nonResident`; the remainder is taxed as the top slice (duty on the whole value less duty
+on 6 000 000), which is this model's reading. The base is the price, or the assessed value where higher. Not
+applied: the additional 10 % of artigo 42 for dwellings acquired by companies, commercial entrepreneurs and
+non-residents (Regulamento artigo 53.º-A). The acquirer is liable. -/
+def moSeloBands (v : Int) : Int :=
+  divR .down (1 * min v 2000000 + 2 * (max 0 (min v 4000000 - 2000000)) + 3 * max 0 (v - 4000000)) 100
+
+def seloTransmissao26 : Family :=
+  { name := "4400 Imposto do selo sobre transmissões de bens imóveis", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate then none else
+        let v := max p.price p.assessed
+        let exempt := g.entity != .company && p.kind == .home && p.firstHome && !p.nonResident
+        let duty := if exempt then moSeloBands v - moSeloBands (min v 6000000) else moSeloBands v
+        let due := duty + divR .down (5 * duty) 100
+        if due ≤ 0 then none else
+        some (flatCharge .transactions (if exempt then "Imposto do selo, transmissão de imóvel (first 6 000 000 exempt, 2026)" else "Imposto do selo, transmissão de imóvel (1 / 2 / 3 %, plus 5 %)") due
+          (event := s!"purchase {i + 1}") (base := v)
+          (statute := "Tabela Geral do Imposto do Selo (Lei n.º 17/88/M) artigo 42: 1 % to 2 000 000, 2 % to 4 000 000, 3 % above, plus 5 % of the duty; Lei n.º 13/2025 artigo 12: first 6 000 000 exempt for a resident's first exempted dwelling in 2026")) }
+
+#guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 8000000 }] } []).map (·.due)) == [189000]
+#guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 8000000, firstHome := true }] } []).map (·.due)) == [63000]
+#guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 5000000, firstHome := true }] } []).map (·.due)) == []
+
 def model : GlobalModel :=
   { CnmoGlobal.model.forYear plan with
-    families := (CnmoGlobal.model.forYear plan).families ++ [individualIcrFamily26],
+    families := (CnmoGlobal.model.forYear plan).families ++ [individualIcrFamily26, seloTransmissao26],
     unsupported := fun args g => (CnmoGlobal.model.forYear plan).unsupported args g ++ individualIcrNotes26 g }
 
 #guard (CnmoGlobal.model.families.filter plan.isUnknown).map (·.name) == []

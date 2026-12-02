@@ -38,7 +38,39 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => McGlobal.F2Gifts10.notes26 g ++ McGlobal.Consumption.franchiseNotes g ++ McGlobal.F2Property7.notes26 g ++ McGlobal.Corporate.mcIsbNotes g ++ McGlobal.Consumption.alcoholExciseNotes g ++ McGlobal.Other.registrationNotes g ++ McGlobal.Consumption.classifiedBasketNotes g ++ McGlobal.Social.unsupported args g }
 
-def model : GlobalModel := McGlobal.model.forYear plan
+/-- Contributions of a travailleur indépendant to the CAMTI and the CARTI (2 Dec 2026). Caisses Sociales de Monaco,
+«Lettre d'information aux Travailleurs indépendants, CAMTI - CARTI, oct. 2026»: CAMTI «cotisation trimestrielle
+... 1 128 €»; CARTI «montant de la cotisation trimestrielle» classe 1 564,84 €, classe 2 1 129,68 €, classe 3
+1 694,52 €, classe 4 2 259,36 € (1 to 4 points a month); the class is chosen each 1 October; classe 1 is a «régime
+dérogatoire» open at resources of a «moyenne mensuelle inférieure à 3 000 €» (Arrêté Ministériel 2026-366). Both are
+fixed amounts, not a share of income. The year is taken as four quarters at the amounts called from October 2026
+(the amounts of the exercice ending September 2026 are not held). Class: `adults[].mcCartiClass` (1-4); absent,
+classe 1 when `selfEmployment` / 12 is under 3 000 €, otherwise classe 2 (the lowest class then open). -/
+def camtiYear : Int := 4 * 1128
+def cartiClass (annual selected : Int) : Int :=
+  if selected ≥ 1 && selected ≤ 4 then selected else if pos annual < 12 * 3000 then 1 else 2
+def cartiYear (cls : Int) : Int := divR .halfUp (4 * 56484 * cls) 100
+
+#guard camtiYear == 4512 ∧ cartiYear 1 == 2259 ∧ cartiYear 2 == 4519 ∧ cartiYear 4 == 9037 ∧ cartiClass 100000 0 == 2 ∧ cartiClass 20000 0 == 1 ∧ cartiClass 20000 3 == 3
+
+def selfEmployedFamily26 : Family :=
+  { name := "2300 CAMTI and CARTI contributions (travailleur indépendant)", covers := [.sscSelf],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let records := ((g.household.raw.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+      (g.household.adults.zipIdx.filterMap fun (a, i) =>
+        if a.selfEmployment ≤ 0 then none else
+        let sel := ((records[i]?.getD Lean.Json.null).getObjValAs? Int "mcCartiClass").toOption.getD 0
+        some [charge .sscSelf "CAMTI (assurance maladie, accident et maternité des travailleurs indépendants)" a.selfEmployment pos (fun _ => camtiYear)
+            (event := s!"adult {i + 1}") (level := .social)
+            (statute := "CAMTI: cotisation trimestrielle 1 128 € (Caisses Sociales de Monaco, lettre d'information aux travailleurs indépendants, octobre 2026), four quarters"),
+          charge .sscSelf "CARTI (retraite des travailleurs indépendants)" a.selfEmployment pos (fun x => cartiYear (cartiClass x sel))
+            (event := s!"adult {i + 1}") (level := .social)
+            (statute := "CARTI: cotisation trimestrielle 564,84 € per class point (classes 1 to 4; classe 1 at resources under 3 000 € a month, Arrêté Ministériel 2026-366), four quarters")]).flatten }
+
+def model : GlobalModel :=
+  { McGlobal.model.forYear plan with
+    families := (McGlobal.model.forYear plan).families ++ [selfEmployedFamily26] }
 
 #guard (McGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

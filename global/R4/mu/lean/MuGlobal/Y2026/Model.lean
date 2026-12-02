@@ -60,7 +60,7 @@ def familyYear (n : String) : FamilyYear :=
 def bottleNote26 (g : CanonGlobal) : List String :=
   if g.consumption.any (fun c => c.good == .nonAlcoholic) then ["Excise Act s. 3AA and First Schedule 3923.30.10 (FA 2026): Rs 2 per plastic bottle containing goods from 1.10.2026 not computed (the container is not an input)"] else []
 
-/-- Social Contribution and Social Benefits Act 2021 s. 3 (1) (every participant pays monthly), s. 2
+/-- 2026-11-30: Social Contribution and Social Benefits Act 2021 s. 3 (1) (every participant pays monthly), s. 2
 ("participant" includes "(viii) a self-employed"), s. 4 (1) (d): net income of a month "not exceeding the amount specified
 in Part IV of the First Schedule" (10,000 rupees): "an amount of 150 rupees"; (e): above it up to Part II (50,000):
 "1.5 per cent of 90 per cent of that net income" or 150 rupees, whichever is higher; (f): above 50,000: "3 per cent of
@@ -92,7 +92,30 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => MuGlobal.RealProperty.notes g ++ MuGlobal.Y2026.customsUnsupported26 g ++ (MuGlobal.Y2026.Fsc.tdsNotes26 g) ++ MuGlobal.Y2026.bottleNote26 g ++ MuGlobal.consumptionNotes g }
 
-def model : GlobalModel := MuGlobal.model.forYear plan
+/-- General rate on a home in a municipal rating area (2 Dec 2026). Local Government Act 2011 (Act 36 of 2011,
+consolidated text, govmu.org, read 2 Dec 2026) s. 95 (1) (a): «an annual local rate may be levied on the owner of
+any immovable property situate in the rating area of a Municipal City Council or Municipal Town Council»; s. 95 (3):
+a percentage of the cadastral value prescribed by the Council; s. 95 (6): «where the cadastral value of an immovable
+property is not determined, a general rate in respect of that immovable property shall, on the basis of its net
+annual value ascertained by the Valuation Department, be levied»; s. 105D (1): the general rate based on the net
+annual value of s. 105B is payable for the financial year 2016-2017 and each later year until the cadastral value
+comes into force. The percentage is each municipal council's, by regulations: it is read from
+`localRates.propertyTax` (percent of the net annual value; on the line, in the household or on the asset) and applied
+to the asset's `annualValue`. No council's 2026 percentage was read on an official host, so there is no default:
+without the rate, or without the annual value, nothing is booked and the line is listed. A home outside the
+municipal rating areas (a district council area) bears no rate: give the rate 0. The Tenth Schedule exemptions are
+not applied. -/
+def generalRate : LocalTax :=
+  { key := "propertyTax", name := "General rate (municipal council)", base := .annualValue [.home, .realEstate],
+    unit := .percent,
+    statute := "Local Government Act 2011 ss. 95 (1), 95 (6), 105B, 105D (general rate on the net annual value, percentage set by the municipal council)" }
+
+def generalRate26 : Family := generalRate.family
+
+def model : GlobalModel :=
+  { MuGlobal.model.forYear plan with
+    families := (MuGlobal.model.forYear plan).families ++ [generalRate26],
+    unsupported := fun args g => (MuGlobal.model.forYear plan).unsupported args g ++ generalRate.unknown g }
 
 #guard (MuGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
