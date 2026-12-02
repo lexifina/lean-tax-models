@@ -60,7 +60,15 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4400 transfer duties", covers := [.transactions],
      run := fun args g prev =>
-       d0.charges g.purchases "TRLITPAJD art. 11.1 a) (6 %, tipo supletorio)" },
+       -- 2 Dec 2026: Ley 22/2009 art. 49: the region of the property sets the rate. `purchases[].region`:
+       -- Andalucía: Ley 5/2021 (BOE-A-2021-17915, consolidated) art. 41: general rate 7 % (the reduced rates of
+       -- art. 43, 6 % / 3,5 % for a main home up to 150.000 euros, need facts the line does not give);
+       -- Comunidad de Madrid: DLeg 1/2010, modalidad TPO: «se aplicará el tipo del 6 por 100»;
+       -- any other or no region: the state default of art. 11.1 a) (the other regions' rates are not coded).
+       let andalucia := fun (p : Purchase) => p.region == "Andalucía" || p.region == "Andalucia" || p.region == "AN"
+       d0.charges (g.purchases.filter fun p => !andalucia p) "TRLITPAJD art. 11.1 a) (6 %, tipo supletorio); Comunidad de Madrid: DLeg 1/2010 (6 %)" ++
+       ({ d0 with sched := Schedule.flat 700 } : TransferDuty).charges (g.purchases.filter andalucia)
+         "Ley 5/2021 de Tributos Cedidos de Andalucía art. 41 (tipo general 7 %)" },
    { name := "4100 IBI (Madrid)", covers := [.propertyRecurrent],
      run := fun args g prev =>
        ibiCharges g.assets g.year }]

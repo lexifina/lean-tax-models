@@ -550,7 +550,7 @@ def rules25 : List Rule := [
   { key := "childInvestmentIncome", who := .child, name := "Einkommen minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
     statute := "DBG Art. 9 (2) (das Einkommen Minderjähriger wird dem Inhaber der elterlichen Sorge zugerechnet, ausgenommen Erwerbseinkommen)",
     taxable := fun c _ => if num c "age" < 18 then num c "childInvestmentIncome" else 0, acts := [.add "interest" .pit] },
-  -- fable1 (2 Dec 2026): DBG Art. 9 Abs. 2, StHG Art. 3 Abs. 3: the same attribution when the minor's investment income
+  -- model review (2 Dec 2026): DBG Art. 9 Abs. 2, StHG Art. 3 Abs. 3: the same attribution when the minor's investment income
   -- is stated under the ordinary income keys on the child (before: not read, so the income left the tax base).
   { key := "interest", who := .child, name := "Zinsen minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
     statute := "DBG Art. 9 (2); StHG Art. 3 (3) (das Einkommen Minderjähriger wird dem Inhaber der elterlichen Sorge zugerechnet, ausgenommen Erwerbseinkommen)",

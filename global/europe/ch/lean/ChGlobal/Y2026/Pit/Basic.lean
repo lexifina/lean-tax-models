@@ -209,7 +209,7 @@ def out (o : Opts) (c : Canon) : Out :=
   let s (f : Result → Int) := sumInts (res.map f)
   -- capital withdrawal (adult 1), separate annual tax
   let cap := (c.int? "capitalWithdrawal").getD 0
-  -- DBG Art. 38 Abs. 2 ("zu einem Fünftel der Tarife nach Artikel 36 Absätze 1, 2 und 2bis erster
+  -- 2026-11-30: DBG Art. 38 Abs. 2 ("zu einem Fünftel der Tarife nach Artikel 36 Absätze 1, 2 und 2bis erster
   -- Satz") and StG ZH § 37 Abs. 1 with § 35 Abs. 2 (Verheiratetentarif for a single person living with children): an
   -- unmarried adult 1 who supports the children (alone, or the higher earner of an unmarried pair, as the returns above)
   -- takes the married tariff on the capital benefit; from 2026

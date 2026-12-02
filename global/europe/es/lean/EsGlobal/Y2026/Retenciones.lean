@@ -1,7 +1,7 @@
 import EsGlobal.Y2026.PitLine
 
 /-!
-# Spain 2026: IRPF withholding on wages (retenciones) when the line asks for it (opusB, 30 Nov 2026)
+# Spain 2026: IRPF withholding on wages (retenciones) when the line asks for it (30 Nov 2026)
 
 Withholding is a payment on account, not the tax: RIRPF (RD 439/2007, BOE-A-2007-6820, consolidated text updated
 25/11/2026) arts. 80-87 fix the tipo de retención once a year for each payer (art. 82: base = the year's expected

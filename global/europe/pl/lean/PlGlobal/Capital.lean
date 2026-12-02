@@ -40,7 +40,27 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1100 zyski kapitałowe i zbycie nieruchomości", covers := [],
      run := fun args g prev =>
-       charges g }]
+       charges g },
+   -- 2 Dec 2026: ustawa o PIT art. 30h ust. 1-2 (t.j. Dz.U. 2025 poz. 163): «daniny solidarnościowej w wysokości 4 %
+   -- podstawy»; the base is «nadwyżka ponad 1 000 000 zł sumy dochodów podlegających opodatkowaniu na zasadach
+   -- określonych w art. 27 ust. 1, 9 i 9a, art. 30b, art. 30c oraz art. 30f» less the social contributions deducted
+   -- from them. Per person: wages, self-employment and pension less the employee's social contributions; the
+   -- household's capital gains and securities disposals (art. 30b) are counted with the first adult. Income of the
+   -- year is used (the declaration of art. 30h ust. 4 follows the year's returns); contributions of the
+   -- self-employed are not deducted here. Booked on its own line under heading 6000, outside the 1100 charge on
+   -- capital gains, which is the 19 % of art. 30b alone.
+   { name := "6000 danina solidarnościowa (art. 30h)", covers := [.other],
+     run := fun args g prev =>
+       if g.entity == .company then [] else
+       let c := g.household
+       let gains := pos c.capitalGains + securitiesGain g.disposals
+       let over := isum (c.adults.zipIdx.map fun (a, i) =>
+         pos (pos a.wages + pos a.selfEmployment + pos a.pension - (PlTax.empSocial (pos a.wages)).total / 100
+           + (if i == 0 then gains else 0) - 1000000))
+       let levy := divR .down (400 * over) BP
+       if levy ≤ 0 then [] else
+       [flatCharge .other "Danina solidarnościowa (4 %)" levy (base := over)
+         (statute := "ustawa o PIT art. 30h ust. 1 i 2 (4 % nadwyżki ponad 1 000 000 zł sumy dochodów z art. 27, 30b, 30c, 30f)")] }]
 
 def absent : List Absent :=
   []
