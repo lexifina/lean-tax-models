@@ -62,6 +62,53 @@ def wealthUnsupported (g : CanonGlobal) : List String :=
   (if g.transfers.any (fun t => t.kind == .gift && t.relation == .charity) then
     ["gift to a charity: exemptions for public-utility bodies (art. 129) not modelled; not charged"] else [])
 
+/-! ## Taxe d'habitation and taxe de services communaux on a home (4100)
+
+Loi n° 47-06 relative à la fiscalité des collectivités territoriales (consolidated text of the Trésorerie Générale du
+Royaume, with loi n° 07-20; loi n° 14-25 of 2025 amends arts. 45, 82, 100, 116 and 167 only):
+* art. 19: the taxe d'habitation bears each year on built property occupied by its owner as main or second home;
+* art. 23: it is assessed "sur la valeur locative des immeubles, déterminée par voie de comparaison par la commission
+  de recensement": the rental value is a fact of the assessment, read from `assets[].rentalValue` (dirhams a year);
+* art. 24: "Un abattement de 75% est appliqué à la valeur locative de l'habitation principale";
+* art. 27: "de 0 à 5 000 dirhams exonérée; de 5 001 à 20 000 dirhams 10%; de 20 001 à 40 000 dirhams 20%; de 40 001
+  dirhams et plus 30%", applied by slices;
+* art. 35 a): the taxe de services communaux is assessed "sur la valeur locative servant de base au calcul" of the
+  taxe d'habitation (read: after the art. 24 abatement); art. 36: "10,50%" in urban perimeters, delimited centres and
+  resorts, "6,50 %" in the other zones covered by a development plan (`assets[].outsideUrbanPerimeter`).
+A home is taken as the main home unless `assets[].mainHome` is false. Without a rental value nothing is charged and
+the note says so. The five-year exemption of new buildings (art. 22) is not read. -/
+
+def thTax (v : Int) : Int :=
+  (10 * max 0 (min v 20000 - 5000) + 20 * max 0 (min v 40000 - 20000) + 30 * max 0 (v - 40000)) / 100
+
+def homeAssets (g : CanonGlobal) : List Json :=
+  if g.entity != .household then [] else
+  (arrField g.raw "assets").toList.filter fun a => strField a "kind" == "home"
+
+def homeTaxCharges (g : CanonGlobal) : List Charge :=
+  (homeAssets g).flatMap fun a =>
+    let vl := intField a "rentalValue"
+    if vl ≤ 0 then [] else
+    let base := if boolField a "mainHome" true then vl / 4 else vl
+    let th := thTax base
+    let rateBp : Int := if boolField a "outsideUrbanPerimeter" then 650 else 1050
+    (if th > 0 then
+      [flatCharge .propertyRecurrent "Taxe d'habitation" th (level := .local) (base := base)
+        (statute := "Loi n° 47-06 art. 23, 24 (abattement de 75 % pour l'habitation principale), 27 (0 / 10 / 20 / 30 % par tranche de valeur locative)")]
+     else []) ++
+    [flatCharge .propertyRecurrent "Taxe de services communaux" (base * rateBp / 10000) (level := .local) (base := base)
+      (statute := "Loi n° 47-06 art. 35 a), 36 (10,50 % en périmètre urbain, 6,50 % dans les autres zones couvertes par un plan d'aménagement)")]
+
+def homeTax : Family :=
+  { name := "4100 taxe d'habitation, taxe de services communaux", covers := [.propertyRecurrent],
+    run := fun _ g _ => homeTaxCharges g }
+
+def homeTaxUnsupported (g : CanonGlobal) : List String :=
+  if (homeAssets g).any (fun a => intField a "rentalValue" ≤ 0) then
+    ["4100 taxe d'habitation, taxe de services communaux: the rental value set by the census commission is not given (assets[].rentalValue, dirhams a year; loi n° 47-06 art. 23); not charged"] else []
+
+#guard thTax 5000 == 0 ∧ thTax 20000 == 1500 ∧ thTax 40000 == 5500 ∧ thTax 60000 == 11500
+
 #guard giftFamily.amount 150 1000000 == 15000
 #guard giftLand.amount 500 500000 == 25000
 #guard giftBuilt.amount 400 1000000 == 40000

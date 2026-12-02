@@ -71,7 +71,7 @@ def ppmvRule (fuels : List VehicleFuel) (eu : List (VehicleAttr × Int × Int)) 
     statute := s!"Zakon o posebnom porezu na motorna vozila čl. 12 st. 1: Tablica 1 {ppmvPct p.2.2} % + {tab} {ppmvPct c.2.2} % of the selling price (čl. 10 st. 2; kuna bands at 7,53450)" }
 def ppmvTab (fuels : List VehicleFuel) (eu : List (VehicleAttr × Int × Int)) (tab : String) (t : List (Int × Int)) : List VehicleTax :=
   ppmvPrice.flatMap fun p => (ppmvBands t).map fun c => ppmvRule fuels eu tab p c
-/-! Fix 2 Dec 2026 (fable1, X-a8b8365e): the percentages of Tablica 1-3 above are those of the 2013 text and are no longer
+/-! Fix 2 Dec 2026 (model review, X-a8b8365e): the percentages of Tablica 1-3 above are those of the 2013 text and are no longer
 the law. Zakon o posebnom porezu na motorna vozila čl. 12 with the Uredba o načinu izračuna i visinama sastavnica za
 izračun posebnog poreza na motorna vozila (NN 156/2022, in force 1.1.2023,
 narodne-novine.nn.hr/clanci/sluzbeni/2022_12_156_2525.html) čl. 2 st. 3: for a car first registered from 1.1.2021 (WLTP)

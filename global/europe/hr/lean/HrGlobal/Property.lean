@@ -43,7 +43,7 @@ def lfwG (s : String) : CanonGlobal :=
 def lfw4100P0 : LocalTax :=
   { key := "propertyTax",   name := "Porez na nekretnine",   base := .area [.realEstate],   unit := .perUnit,   minNum := 60,   minDen := 100,   maxNum := 800,   maxDen := 100,   statute := "Zakon o lokalnim porezima čl. 26 st. 1 (0,60-8,00 EUR/m² of useful area), čl. 27 st. 1 (permanent residence exempt)" }
 
-/-- fable1, 2 Dec 2026 (key request HR purchases[].realEstateCompanyShareDeal + propertyValue; X-52069c22). Opći porezni
+/-- model review, 2 Dec 2026 (key request HR purchases[].realEstateCompanyShareDeal + propertyValue; X-52069c22). Opći porezni
 zakon (NN 115/16) čl. 12: «Ako se prividnim pravnim poslom prikriva neki drugi pravni posao, tada je osnova za
 utvrđivanje porezne obveze prikriveni pravni posao»; Zakon o porezu na promet nekretnina (NN 115/16) čl. 14 st. 3: «Ako
 tijekom poreznog nadzora Porezna uprava utvrdi prividnost pravnog posla po osnovi kojeg je stečena nekretnina ...
