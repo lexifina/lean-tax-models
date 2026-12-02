@@ -46,7 +46,7 @@ def inssAnnual26 (annualWage : Int) : Int :=
   perPeriod 12 (fun m => (Rule.mk .halfUp 1).ofTicks (inss26.ticks m)) (annualWage * 100)
 
 /-- One declaration in 2026: (tax, simplified?) in centavos; `ti` taxable income, `prev` INSS, `deps` dependants.
-`force` (opusB, 30 Nov 2026): the form the taxpayer elects (Lei 9.250/1995 art. 10: the desconto simplificado
+`force` (30 Nov 2026): the form the taxpayer elects (Lei 9.250/1995 art. 10: the desconto simplificado
 replaces the deductions "à opção do contribuinte"; arts. 4 and 8 for the declaração completa): `some false` = completa,
 `some true` = simplificada, `none` = the lower tax (the model's default, unchanged). -/
 def decl26F (force : Option Bool) (ti prev : Int) (deps : Nat) : Int × Bool :=
@@ -73,7 +73,7 @@ def formOf (c : Canon) : Option Bool :=
 def unsup26 (c : Canon) : List String :=
   (if c.interest ≠ 0 then ["interest: taxed exclusively at source (Lei 11.033/2004 art. 1, rate by term) - not modelled, not included"] else []) ++
   (if c.capitalGains ≠ 0 then ["capital gains: taxed separately (ganho de capital) - not modelled"] else []) ++
-  (if c.dividends ≠ 0 then ["dividends aggregate 2026: excluded from the ordinary annual PIT return; this aggregate alone cannot establish Lei 9.250 art. 6º-A payer-month withholding or art. 16-A annual minimum IRPFM; complete optional inputs are assessed separately (Lei 15.270/2025)"] else []) ++
+  (if c.dividends ≠ 0 then ["dividends aggregate 2026: excluded from the ordinary annual PIT return; this aggregate alone cannot establish Lei 9.250 art. 6º-A payer-month withholding or art. 16-A annual minimum IRPFM; complete optional inputs are assessed separately (Lei 15.270/2025); a line with one earner, no interest or capital gains and no brIrpfmAnnual record gets the art. 16-A annual minimum on the aggregate (dividends taken as paid from results of 2026 on, no art. 16-B reducer)"] else []) ++
   (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employed INSS is outside this PIT/employeeSocial result; self-employment income is taxed in the annual table"] else []) ++
   ["13o salario (exclusive source taxation and separate INSS) not a contract input: wages assumed in 12 equal months",
    "medical, education, alimony, private-pension (PGBL) deductions: no contract input",
@@ -83,7 +83,7 @@ def out26 (c : Canon) : Out :=
   let n := c.nChildren
   let a1 := c.adult1
   let prev1 := inssAnnual26 a1.wages
-  -- Corrected 2 Dec 2026 (X-2f8be394): Lei 9.250/1995 art. 8º II e) and art. 11 (Lei 9.532/1997 art. 11): contributions
+  -- 2 Dec 2026: Lei 9.250/1995 art. 8º II e) and art. 11 (Lei 9.532/1997 art. 11): contributions
   -- to private pension entities (PGBL, FAPI) are deducted in the complete declaration up to 12 % of the declarant's
   -- taxable income; the household's pensionContributions are the first adult's, who contributes to the RGPS on wages.
   let pgOf := fun (ti : Int) => if a1.wages > 0 then min (max 0 c.pensionContributions * 100) (ti * 12 / 100) else 0

@@ -193,7 +193,7 @@ def mkHH (c : Canon) (args : List String := []) : HH :=
       | none => if i == 0 then half1 x else half2 x
     else x
   let dir := (c.bool? "ieDirector").getD false
-  -- fable1, 2 Dec 2026 (BL-IE-07). Household `ieNonDepositInterest`: the part of `interest` that is not deposit
+  -- model review, 2 Dec 2026 (BL-IE-07). Household `ieNonDepositInterest`: the part of `interest` that is not deposit
   -- interest of a relevant deposit taker (interest on bonds, government securities and loans). It is not "relevant
   -- interest" (TCA 1997 s. 256 (1)), so no DIRT is deducted and s. 261 (c) does not make it a final liability: it is
   -- charged under Schedule D Case III / IV (s. 18 (2)) at the person's marginal rates, is relevant income for USC
@@ -365,7 +365,11 @@ def outOf (args : List String) (c : Canon) : Out :=
   -- backdated to January 2026; 17 weeks of the 2025/26 season (w/c 5 January to the week ending 1 May, the season
   -- extended by four weeks for all recipients) and 14 of the 2026/27 season (w/c 28 September to 28 December) fall in
   -- 2026: 31 weeks. WFP recipients meet the means test.
-  let fuelWfp : Int := if c.year == 2026 && r.wfpWeekly > 0 && !args.contains "--oecd" then 31 * 3800 else 0
+  -- One-Parent Family Payment is on the same list of qualifying payments (gov.ie Fuel Allowance page, read 2 Dec 2026:
+  -- "You may qualify for a Fuel Allowance if you are getting: ... One-Parent Family Payment ... Working Family Payment";
+  -- "Only one Fuel Allowance is paid to each household"): a household with a declared One-Parent Family Payment gets
+  -- the same 31 weeks, once.
+  let fuelWfp : Int := if c.year == 2026 && (r.wfpWeekly > 0 || r.oneParentPayment > 0) && !args.contains "--oecd" then 31 * 3800 else 0
   let uns := (if c.charitable > 0 then ["charitable: no donor relief (TCA s. 848A relief goes to the charity)"] else [])
     ++ [(if c.year == 2025 || c.year == 2026 then "Rent tax credit (TCA473B): valid claim and actual annual qualifying payments are required; no credit inferred from missing facts." else "medical card (USC s. 531AN(3)) and rent tax credit (s. 473B) not in the household contract"),
         "PRSI on unearned income: Class S with EUR 650 minimum (SWCA ss. 20-21), or Ch. 5B percentage rate without EUR 650 minimum for employed/pensioner contributors without Case I/II income (SWCA ss. 30E-30F)",

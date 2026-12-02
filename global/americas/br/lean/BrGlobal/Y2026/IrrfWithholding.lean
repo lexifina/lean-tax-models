@@ -1,7 +1,7 @@
 import BrGlobal.Y2026.PitLine
 
 /-!
-# Brazil 2026: monthly IRRF withholding on wages when the line asks for it (opusB, 30 Nov 2026)
+# Brazil 2026: monthly IRRF withholding on wages when the line asks for it (30 Nov 2026)
 
 Lei 7.713/1988 art. 7 I (withholding on wages, monthly), Lei 9.250/1995 art. 4 (monthly deductions: INSS, R$ 189,59
 per dependant, or the desconto simplificado mensal) and art. 3-A (reduction from 2026, Lei 15.270/2025), with the 2026

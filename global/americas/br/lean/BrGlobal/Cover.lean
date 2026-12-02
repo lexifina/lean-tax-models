@@ -917,7 +917,25 @@ def irpfmSeriesAdvance6A (g : CanonGlobal) : Int :=
 def irpfmF (pitOf : List String → Canon → Int) : Family :=
   { name := "1100 IRPFM annual minimum tax and art. 16-B reducer (2026 optional input)", covers := [],
     run := fun args g _ =>
-      if g.entity == .company || !has g.raw "brIrpfmAnnual" then [] else
+      if g.entity == .company then [] else
+      if !has g.raw "brIrpfmAnnual" then
+        -- 2 Dec 2026: Lei 9.250/1995 art. 16-A caput, §§ 2º-3º (Lei 15.270/2025): a line that gives only the household's
+        -- `dividends` and has one earning adult is assessed on the year's aggregate: REND = that adult's wages,
+        -- self-employment and pension + rentalIncome + dividends (taken as paid out of results from 2026 on, so § 1º XII
+        -- does not apply); less the tax of the annual return (§ 3º I); no art. 16-B reducer without the payer's
+        -- statements (§ 4º). The art. 6º-A monthly withholding is an advance credited here (art. 16-A § 5º), so it does
+        -- not change the year's total. Lines with interest or capital gains (exclusive taxation, § 1º I-II) are left out.
+        let c := g.household
+        let earners := c.adults.filter fun a => a.wages + a.selfEmployment + a.pension != 0
+        if c.dividends ≤ 0 || earners.length > 1 || c.interest != 0 || c.capitalGains != 0 then [] else
+        let rend := isum (c.adults.map fun a => pos a.wages + pos a.selfEmployment + pos a.pension) + pos c.rentalIncome + c.dividends
+        let daa := pos (pitOf args c)
+        let due := pos (irpfmSchedule rend - daa)
+        if due == 0 then [] else
+        [charge .pit "IRPFM, tributação anual de altas rendas (Lei 9.250 art. 16-A)" rend (fun _ => rend) (fun _ => due)
+          (event := "year")
+          (statute := s!"Lei 9.250/1995 art. 16-A caput, §§ 2º-3º (Lei 15.270/2025): REND R$ {rend}; minimum R$ {irpfmSchedule rend} less the annual return's tax R$ {daa} (§ 3º I); dividends taken as paid from results of 2026 on; no art. 16-B reducer (payer statements not given)")]
+      else
       let j := g.raw.getObjValD "brIrpfmAnnual"
       if !irpfmValid j then [] else
       let nonDivGross := irpfmNonDivGross j

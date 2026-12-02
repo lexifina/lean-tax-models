@@ -63,7 +63,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4100 local property tax (2025)" => .replace [IeGlobal.Y2026.Property.family]
   | _ => .unknown
 
-/-! ## Domestic top-up tax (fable1, 2 Dec 2026; BL-IE-05)
+/-! ## Domestic top-up tax (model review, 2 Dec 2026; BL-IE-05)
 TCA 1997 Part 4A as inserted by Finance (No. 2) Act 2023 s. 94 (irishstatutebook.ie, as enacted). s. 111C (1): the Part
 applies where the group's consolidated revenue is no less than the consolidated revenue threshold (EUR 750,000,000,
 s. 111B) for at least 2 of the 4 preceding fiscal years. s. 111B: minimum tax rate 15 per cent. s. 111AD (2)-(4): top-up
