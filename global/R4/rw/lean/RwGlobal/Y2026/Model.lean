@@ -64,7 +64,46 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => RwGlobal.DeclaredExcise.notes g ++ droppedNotes args g }
 
-def model : GlobalModel := RwGlobal.model.forYear plan
+/-- Immovable property tax (2 Dec 2026). Law n° 048/2023 of 05/09/2023 determining the sources of revenue and
+property of decentralized entities, as set out in the Rwanda Revenue Authority Tax Handbook 2025, pp. 303-309:
+«0.5% of the market value of both the building and related plot of land for residential use»; «zero to FRW 80 per
+square meter of the surface of land» (set by the District Council); exempt: «One building intended by the owner to
+be occupied as his or her dwelling and its annex buildings located in a residential plot for one family», so that
+the owner pays «tax for the plot of land» only. A `home` asset is that dwelling: land tax on `areaM2` at the
+council's `landTaxPerM2` (capped at 80) when both are given. A `realEstate` asset is another residential building:
+0.5 % of its value (building and plot). A `land` asset bears the land tax alone. Not applied: 0.25 % for a
+residential building of three floors and 0.1 % above three, the commercial (0.3 %) and industrial (0.1 %) rates,
+the two-hectare farm exemption, vulnerable persons. -/
+def rwAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+def ipt26 : Family :=
+  { name := "4100 Immovable property tax", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.assets.zipIdx.flatMap fun (a, i) =>
+        let j := rwAssetJson g i
+        let area := intField j "areaM2"
+        let rate := min 80 (pos (intField j "landTaxPerM2"))
+        if a.kind == .realEstate then
+          [charge .propertyRecurrent "Immovable property tax (residential building and plot, 0.5 %)" a.statutoryValue pos
+            (fun x => divR .down (50 * x) BP) (event := s!"asset {i + 1}") (level := .local)
+            (statute := "Law n° 048/2023 of 05/09/2023 (RRA Tax Handbook 2025 p. 307): 0.5 % of the market value of the building and its plot, residential use")]
+        else if (a.kind == .home || a.kind == .land) && area > 0 && rate > 0 then
+          [charge .propertyRecurrent "Immovable property tax (land, per square metre)" area pos
+            (fun x => x * rate) (event := s!"asset {i + 1}") (level := .local)
+            (statute := "Law n° 048/2023 of 05/09/2023 (RRA Tax Handbook 2025 pp. 306-308): FRW 0 to 80 per square metre set by the District Council; the owner's dwelling itself is exempt")]
+        else [] }
+
+def iptNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company || g.assets.isEmpty then [] else
+  ["Immovable property tax: the owner's dwelling (home) is exempt and bears the land tax only, computed when the asset gives areaM2 and landTaxPerM2 (the District Council's rate, FRW 0 to 80 per square metre); other residential buildings 0.5 % of the value; the three-floor (0.25 %) and taller (0.1 %) rates, commercial and industrial rates and the farm and vulnerable-person exemptions are not applied"]
+
+def model : GlobalModel :=
+  { RwGlobal.model.forYear plan with
+    families := (RwGlobal.model.forYear plan).families ++ [ipt26],
+    unsupported := fun args g => (RwGlobal.model.forYear plan).unsupported args g ++ iptNotes g }
+
+#guard ((ipt26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .realEstate, value := 13000000 }] } []).map (·.due)) == [65000]
 
 #guard (RwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

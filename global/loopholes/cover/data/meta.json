@@ -348,7 +348,7 @@
 "currency": "CLP",
 "exe": "global/americas/cl/lean/.lake/build/bin/clglobal",
 "fx": 950.0,
-"mtime": 1796223844,
+"mtime": 1796238733,
 "years": [
 2025,
 2026
@@ -1069,7 +1069,7 @@
 "currency": "LRD",
 "exe": "global/R4/lr/lean/.lake/build/bin/lrglobal",
 "fx": 199.0,
-"mtime": 1796222943,
+"mtime": 1796238756,
 "years": [
 2025,
 2026
@@ -1556,7 +1556,7 @@
 "currency": "RWF",
 "exe": "global/R4/rw/lean/.lake/build/bin/rwglobal",
 "fx": 1430.0,
-"mtime": 1796011440,
+"mtime": 1796238704,
 "years": [
 2025,
 2026

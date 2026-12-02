@@ -43,7 +43,35 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => LrGlobal.exciseUsdNotes g }
 
-def model : GlobalModel := LrGlobal.model.forYear plan
+/-- Real property tax (2 Dec 2026). Liberia Revenue Authority, «Guideline for Valuation and Payment of Real Property
+Taxes» and the residential property page (revenue.lra.gov.lr, read 2 Dec 2026), applying the Revenue Code's real
+property tax: «apply appropriate tax rate (0.25% for residential property or 1.5% for income producing property) on
+the total estimated market value of land and building»; residential property «may be owner-occupied, but not rented
+for income». A `home` asset is residential (0.25 %); a `realEstate` asset with a rent (annualValue above 0) is income
+producing (1.5 %), otherwise residential. Vacant land, farmland and buildings on public land have their own rates
+(not applied; `land` assets are listed). -/
+def realProperty26 : Family :=
+  { name := "4100 Real property tax", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if a.kind == .home || a.kind == .realEstate then
+          let rented := a.kind == .realEstate && decide (a.annualValue > 0)
+          some (charge .propertyRecurrent (if rented then "Real property tax (income-producing property, 1.5 %)" else "Real property tax (residential property, 0.25 %)")
+            a.statutoryValue pos (fun x => divR .down ((if rented then 150 else 25) * x) BP) (event := s!"asset {i + 1}") (level := .central)
+            (statute := "Revenue Code real property tax as applied by the Liberia Revenue Authority guideline for valuation and payment of real property taxes: 0.25 % residential, 1.5 % income-producing, of the market value of land and building"))
+        else none }
+
+def realPropertyNotes (g : CanonGlobal) : List String :=
+  if g.entity != .company && g.assets.any (fun a => a.kind == .land) then
+    ["Real property tax on vacant land and farmland (rates by location and size) is not computed"] else []
+
+#guard ((realProperty26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 50000 }] } []).map (·.due)) == [125]
+
+def model : GlobalModel :=
+  { LrGlobal.model.forYear plan with
+    families := (LrGlobal.model.forYear plan).families ++ [realProperty26],
+    unsupported := fun args g => (LrGlobal.model.forYear plan).unsupported args g ++ realPropertyNotes g }
 
 #guard (LrGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
