@@ -42,6 +42,31 @@ def cnpsMonth (g : Int) : Int :=
 
 def cnpsYear (w : Int) : Int := sumInts (months.map fun m => cnpsMonth (monthOf w m))
 
+/-- Business and professional income of an individual, Code général des impôts (DGI-linked edition cgici.com V2025).
+Art. 73: « Sont soumises à la taxe d'Etat de l'Entreprenant, les personnes physiques ou morales dont le chiffre d'affaires
+annuel, toutes taxes incluses, est compris entre 5 000 001 francs et 50 000 000 de francs »; art. 72: it « se substitue à la
+patente, à l'impôt sur les bénéfices et à la taxe sur la valeur ajoutée »; art. 77: « Le taux de la taxe est fixé à 5%. Pour
+les contribuables exerçant des activités de commerce ou de négoce, ce taux est ramené à 4% ».
+Art. 71 bis: « Le régime des microentreprises est applicable aux contribuables dont le chiffre d'affaires annuel toutes taxes
+incluses, est compris entre 50 000 001 francs et 200 000 000 de francs. L'impôt est déterminé par application d'un taux au
+chiffre d'affaires annuel ... Le taux de l'impôt est fixé à 6 % » (4 % for members of an approved management centre: not
+modelled). Above 200 000 000 francs: the impôt sur les bénéfices, « 25 % pour les personnes morales et les personnes
+physiques » (BNC: art. 90, 25 %; « Toute fraction de revenu n'excédant pas 1 000 francs est négligée »), not below the
+minimum forfaitaire (0,5 % of the turnover, 3 000 000 to 35 000 000 francs, as for companies).
+Turnover = the adult's `businessRevenue`, else the profit (`selfEmployment`) taken as the turnover; `businessActivity`
+"goods" = commerce ou négoce. Up to 5 000 000 francs the State tax does not apply (the communal tax is not modelled). The
+options for another regime (arts. 46, 71 ter) are not modelled. -/
+def businessTax (se rev : Int) (goods : Bool) : Int :=
+  let turn := if rev > 0 then rev else pos se
+  if turn ≤ 5000000 then 0
+  else if turn ≤ 50000000 then divR .down (turn * (if goods then 400 else 500)) BP
+  else if turn ≤ 200000000 then divR .down (turn * 600) BP
+  else max (pos se / 1000 * 1000 * 25 / 100) (min 35000000 (max 3000000 (divR .down (turn * 50) BP)))
+
+#guard businessTax 20000000 0 false = 1000000 ∧ businessTax 20000000 0 true = 800000 ∧ businessTax 4000000 0 false = 0
+#guard businessTax 30000000 100000000 false = 6000000 ∧ businessTax 300000000 0 false = 75000000
+#guard businessTax (-5000000) 400000000 false = 3000000 ∧ businessTax 0 0 false = 0
+
 def out (c : Canon) : Out :=
   let kids : Int := c.childrenUnder childAgeLimit
   -- CGI 2025/2026 art. 120(2): « Marié sans enfant à charge 2 »; the spouse need not have a separate income record.
@@ -56,16 +81,20 @@ def out (c : Canon) : Out :=
     itsYear (halfParts married (if i == idxTop then kids else 0)) a.wages a.pension
       (a.age > 70 && a.pension > 0 && a.wages ≤ 0))
   let divT := divR .down (pos c.dividends * dividendRate) BP
+  let raws := (arrField c.raw "adults").toList
+  let bus := sumInts ((c.adults.zipIdx).map fun (a, i) =>
+    let j := raws.getD i Lean.Json.null
+    businessTax a.selfEmployment (intField j "businessRevenue") (match j.getObjVal? "businessActivity" with | .ok (.str s) => s == "goods" | _ => false))
   let soc := sumInts (ws.map cnpsYear)
   let unsup :=
     (if c.interest != 0 then ["interest: impôt sur le revenu des créances (CGI chapter on IRC) not read; not taxed here"] else []) ++
     (if c.rentalIncome != 0 then ["rentalIncome: impôt sur le revenu foncier not modelled"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: BIC/BNC and the entreprenant regime not modelled"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: by turnover (businessRevenue, else the profit): 5 000 001 to 50 000 000 F taxe d'Etat de l'entreprenant 5 % (4 % with businessActivity goods; CGI arts. 73, 77); to 200 000 000 F microentreprises 6 % (art. 71 bis); above, 25 % of the profit with the minimum forfaitaire; up to 5 000 000 F no State tax (communal tax not modelled); options and the 4 % management-centre rate not modelled"] else []) ++
     ["employeeSocial: CNPS retirement 6,3 % only (CNPS page, official secondary); CMU health contribution not modelled",
      "children aged 18-26 in education (art. 120 2°) cannot be expressed; not counted"]
-  Out.make c "CI" "XOF" (its + divT) (employeeSocial := soc)
-    (detail := [Out.d "its" its, Out.d "dividendTax" divT,
+  Out.make c "CI" "XOF" (its + divT + bus) (employeeSocial := soc)
+    (detail := [Out.d "its" its, Out.d "dividendTax" divT, Out.d "businessTax" bus,
                 Out.d "taxableIncome" (sumInts (c.adults.map fun a => pos a.wages)),
                 Out.dStr "note" "CGI art. 119 bis monthly barème on gross pay, RICF art. 120 by parts (Ord. 2023-719); IRVM 17 % (LF 2025 art. 37); CNPS 6,3 %"])
     (unsupported := unsup)

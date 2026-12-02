@@ -50,7 +50,7 @@ def familyYear (n : String) : FamilyYear :=
   | _ => .unknown
 
 set_option linter.unusedVariables false in
-/-! ## Major bank levy (fable1, 2 Dec 2026; BL-AU-03)
+/-! ## Major bank levy (model review, 2 Dec 2026; BL-AU-03)
 Major Bank Levy Act 2017 (No. 63, 2017, Authorised Version C2017A00063, legislation.gov.au). s. 4 (1): the levy is
 imposed on an ADI for a quarter if its total liabilities amount for the quarter exceeds the levy threshold; s. 4 (3):
 the threshold for the quarter starting on 1 July 2017 is $100 billion, indexed quarterly; s. 5 (1): the levy for the

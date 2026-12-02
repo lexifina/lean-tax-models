@@ -815,7 +815,7 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.alias "unearnedIncome"] },
   { key := "childEarnings", who := .child, name := "The child's own tax on employment income (excepted income)",
     statute := "ITAA 1936 s. 102AE (2) (a) (employment income of a minor taxed at ordinary rates)",
-    -- fable1, 2 Dec 2026 (key request AU childReasonableWage; X-7f4b15b0): ITAA 1997 s. 26-35 (4) (Compilation No. 265):
+    -- model review, 2 Dec 2026 (key request AU childReasonableWage; X-7f4b15b0): ITAA 1997 s. 26-35 (4) (Compilation No. 265):
     -- "To the extent that subsection (1) stops you deducting an amount, the amount is neither assessable income, nor
     -- exempt income, of the related entity": the part of the wage above `childReasonableWage` is not the child's income.
     taxable := fun c _ => if flag c "childEmployedByParent" && has c "childReasonableWage"
@@ -827,7 +827,7 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
     taxable := fun c _ => if flag c "childEmployedByParent" then
       (if has c "childReasonableWage" then min (num c "childEarnings") (pos (num c "childReasonableWage")) else num c "childEarnings") else 0,
     acts := [.sub "selfEmployment" .pit] },
-  -- fable1, 2 Dec 2026 (key request AU adults[].wagesPaidBySpouseBusiness; X-0185ea75). s. 26-35 (1), (2) (a) (a relative
+  -- model review, 2 Dec 2026 (key request AU adults[].wagesPaidBySpouseBusiness; X-0185ea75). s. 26-35 (1), (2) (a) (a relative
   -- is a related entity), (4). The payer's record states `relatedPartyWagesPaid` (the wage its business paid to the
   -- spouse or relative, already taken off `selfEmployment`) with `relatedPartyReasonableAmount`: the excess is added
   -- back. The recipient's record states `wagesPaidBySpouseBusiness` (part of its `wages`) with
