@@ -36,11 +36,11 @@ def out25 (c : Canon) : Out :=
 /-- The 1.x country with the 2005 barème (2025 fix). -/
 def country25 : Country := { HtTax.country with year := "2024-25", compute := out25, computeWith := fun _ c => out25 c }
 
--- 2025 fix guards: art. 149 A band edges; 600 000 of wages: CAS 6 000, base 594 000: 54 000 + 25 % x 114 000 = 82 500
--- (Code fiscal 2026: 12 % x 180 000 + 18 % x 54 000 = 31 320)
+-- 2025 fix guards: art. 149 A band edges; 600 000 of wages: CAS 6 000, ONA 6 % 36 000, base 558 000: 54 000 + 25 % x 78 000 = 73 500
+-- (Code fiscal 2026: 12 % x 180 000 + 18 % x 18 000 = 24 840)
 #guard [60000, 240000, 480000, 1000000, 2000000].map (sched2005.tax Rule.unitDown) == [0, 18000, 54000, 184000, 484000]
-#guard (person25 { age := 40, wages := 600000 }).tax == 82500
-#guard (HtTax.person { age := 40, wages := 600000 }).tax == 31320
+#guard (person25 { age := 40, wages := 600000 }).tax == 73500
+#guard (HtTax.person { age := 40, wages := 600000 }).tax == 24840
 end HtGlobal
 
 namespace HtGlobal
