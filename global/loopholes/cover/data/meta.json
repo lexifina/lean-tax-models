@@ -114,7 +114,7 @@
 "currency": "BAM",
 "exe": "global/europe/ba/lean/.lake/build/bin/baglobal",
 "fx": 1.73,
-"mtime": 1795915548,
+"mtime": 1796220135,
 "years": [
 2025,
 2026
@@ -318,7 +318,7 @@
 "currency": "XAF",
 "exe": "global/R4/cg/lean/.lake/build/bin/cgglobal",
 "fx": 580.0,
-"mtime": 1796218094,
+"mtime": 1796220055,
 "years": [
 2025,
 2026
@@ -665,7 +665,7 @@
 "currency": "GHS",
 "exe": "global/R4/gh/lean/.lake/build/bin/ghglobal",
 "fx": 12.5,
-"mtime": 1796217902,
+"mtime": 1796219891,
 "years": [
 2025,
 2026

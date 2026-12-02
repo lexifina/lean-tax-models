@@ -13,7 +13,6 @@ The opinion treats compensated transfers of shares and company capital interests
 namespace BaGlobal.Capital
 open TaxKernel TaxKernel.Global
 
-def families : List Family := []
 
 def shareDisposal : StackRule :=
   { name := "1100 Share disposal income (property rights; FBiH PIT)",
@@ -21,6 +20,30 @@ def shareDisposal : StackRule :=
     gainKinds := [.listedShares, .unlistedShares],
     gainRule := { indexCost := true },
     into := .selfEmployment }
+
+/-- Zakon o porezu na dohodak FBiH čl. 32 (4): "Porez na dohodak od otuđenja nekretnina i imovinskih prava plaćaju porezni
+obveznici na svaki takav pojedinačno ostvareni dohodak ... primjenom stope od 10%. Plaćeni porez smatra se konačnom
+poreznom obavezom i ovaj dohodak porezni obveznik ne unosi u godišnju poreznu prijavu." The tax on a share disposal is
+therefore 10 % of each gain (čl. 21 (3): proceeds less the indexed acquisition value, less actual costs), final: no
+personal deduction of čl. 24 and no set-off against a business loss or other income of the annual return (before: the
+gain was stacked on the annual income, so a person without pay got the deduction against it). A household
+`capitalGains` total given without disposal records is such a gain of the year. -/
+def shareDisposalFlat : Family :=
+  { name := "1100 Share disposal income (property rights; FBiH PIT)", covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let st := "Zakon o porezu na dohodak FBiH čl. 21 (1), (3), čl. 32 (4): 10 % of each gain, final, not in the annual return; FMF opće porezno mišljenje 28.4.2025 (shares and capital interests are property rights)"
+      let recs := (g.disposals.zipIdx.filter (fun (d, _) => d.kind.isShares)).filterMap fun (d, i) =>
+        let gain := shareDisposal.gainRule.gain d.indexBp 10000 d
+        if gain ≤ 0 then none else
+        some (charge .pit "1100 Share disposal income (property rights; FBiH PIT)" gain id (fun x => divR .halfUp (x * 1000) BP)
+          (event := s!"disposal {i + 1}") (statute := st))
+      let agg := if g.disposals.isEmpty && g.household.capitalGains > 0 then
+        [charge .pit "1100 Share disposal income (property rights; FBiH PIT)" g.household.capitalGains id
+          (fun x => divR .halfUp (x * 1000) BP) (event := "household capitalGains") (statute := st)] else []
+      recs ++ agg }
+
+def families : List Family := [shareDisposalFlat]
 
 def absent : List Absent := []
 
