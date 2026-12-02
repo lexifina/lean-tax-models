@@ -33,10 +33,10 @@ def pitEvidence : String :=
 def hh (w : Int) : Canon := { id := "g", adults := [{ age := 40, wages := w }] }
 
 -- 600 000 of wages: CAS 6 000, base 594 000: 54 000 + 25 % x 114 000 = 82 500 in keys 2025 and 2026;
--- key 2027 (Code fiscal 2026 art. 132): 12 % x 180 000 + 18 % x 54 000 = 31 320
-#guard (out26 (hh (600000))).incomeTax == 82500
-#guard (HtGlobal.out25 (hh (600000))).incomeTax == 82500
-#guard (HtTax.country.compute (hh (600000))).incomeTax == 31320
+-- key 2027 (Code fiscal 2026 art. 132): 12 % x 180 000 + 18 % x 18 000 = 24 840 (base less CAS 1 % and ONA 6 %)
+#guard (out26 (hh (600000))).incomeTax == 73500
+#guard (HtGlobal.out25 (hh (600000))).incomeTax == 73500
+#guard (HtTax.country.compute (hh (600000))).incomeTax == 24840
 -- band edges (base = wages less CAS 1 %): 1 000 000 base -> 184 000 in key 2026
 #guard [60000, 240000, 480000, 1000000].map (fun b => (out26 (hh (b * 100 / 99))).incomeTax) ==
   [60000, 240000, 480000, 1000000].map (fun b => (HtGlobal.out25 (hh (b * 100 / 99))).incomeTax)
