@@ -265,7 +265,7 @@
 "currency": "BYN",
 "exe": "global/europe/by/lean/.lake/build/bin/byglobal",
 "fx": 3.2,
-"mtime": 1796225938,
+"mtime": 1796226415,
 "years": [
 2025,
 2026
@@ -725,7 +725,7 @@
 "currency": "XOF",
 "exe": "global/R4/gw/lean/.lake/build/bin/gwglobal",
 "fx": 580.0,
-"mtime": 1796164224,
+"mtime": 1796226249,
 "years": [
 2025,
 2026

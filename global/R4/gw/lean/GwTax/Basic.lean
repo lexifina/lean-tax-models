@@ -96,12 +96,17 @@ def out (c : Canon) : Out :=
   let p := sumInts (c.adults.map fun a => pensionTax a.pension)
   let s := sumInts (c.adults.map fun a => selfTax a.selfEmployment)
   let wMarg := sumInts (c.adults.map fun a => twelve ipMarginalMonth a.wages)
+  /- Regulamento do regime geral de segurança social (Decreto-Lei n.º 5/86) art. 84 n.º 1, as read by the owner on the
+  copy: « A taxa contributiva do regime é de 22%, correspondendo 14% à entidade empregadora e 8% ao trabalhador »;
+  the official INSS Declaração de Remunerações of 2025 prints « 8%- Trabalhador », « 14% Patronato ». The 8 %
+  of the wages is booked (no ceiling in the regulation); it is not deducted from the wage tax here (not read). -/
+  let inssWorker := sumInts (c.adults.map fun a => pos a.wages * 8 / 100)
   Out.make c "GW" "XOF" (w + p + s)
-    (employeeSocial := 0)
+    (employeeSocial := inssWorker)
     (detail := [Out.d "ipTrabalhoContaOutrem" w, Out.d "ipPensoes" p, Out.d "ipContaPropria" s,
       Out.d "ipMarginalReadingWages" wMarg,
       Out.dStr "note" "CIP (Decreto 23/83) arts. 1, 2(c), 18, 27, 28; employee table art. 27(1) as replaced by Lei 1/2022 art. 12, corroborated by DGCI DIPA 1.0 (2025); printed monthly rate x income - parcela"])
-    (unsupported := ["INSS employee contributions: not modelled (employeeSocial = 0); Decreto-Lei 5/86 regulation arts. 1-5 and 81-84 and official INSS 2025 remuneration return read; current remuneration and exception handling, monthly rounding and allocation remain unresolved; 2026 law unverified",
+    (unsupported := ["INSS employee contribution: 8 % of the wages (Decreto-Lei 5/86 regulation art. 84 n.º 1; INSS 2025 remuneration return); exceptions, monthly rounding and the 2026 amendment chain not read; not deducted from the wage tax",
       "Imposto de Democracia (Lei 1/2021 art. 14, levied with the IP): text not reached",
       "Imposto Complementar (CIP art. 10): code not reached",
       "CIP employee table: Lei 1/2022 art. 12 read and corroborated by 2025 DGCI form; complete later amendment chain not read. Self-employment rates: 2022 statute and 2025 DIPA worksheet disagree; existing computation retained pending reconciliation"] ++
