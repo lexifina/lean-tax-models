@@ -1,7 +1,7 @@
 import JpGlobal.Y2026.PitLine
 
 /-!
-# Japan 2026: monthly wage withholding (源泉徴収) when the line asks for it (opusB, 30 Nov 2026)
+# Japan 2026: monthly wage withholding (源泉徴収) when the line asks for it (30 Nov 2026)
 
 所得税法 §185 ① and 別表第二 (the monthly table of income tax; e-Gov 340AC0000000033, revision in force 2026-10-01);
 復興財源確保法 §28 ② (2.1 % reconstruction income tax), §29 ① 一 (the payer may withhold the two together by the table
@@ -322,7 +322,7 @@ def charges (args : List String) (g : CanonGlobal) (prev : List Charge) : List C
       let a := c.adults.getD i default
       if a.wages ≤ 0 then [] else
       let pay := if i == 0 && intField c.raw "jpMonthlyPay" > 0 then intField c.raw "jpMonthlyPay" else a.wages / 12
-      -- fable1, 2 Dec 2026 (CALC-JP-1): a stated `jpMonthlySocialInsurance` is the month's 社会保険料等 also when it
+      -- model review, 2 Dec 2026 (CALC-JP-1): a stated `jpMonthlySocialInsurance` is the month's 社会保険料等 also when it
       -- is 0 (所得税法 別表第二: the row is "その月の社会保険料等控除後の給与等の金額"; nothing withheld = nothing taken off)
       let soc := if i == 0 && (c.raw.getObjVal? "jpMonthlySocialInsurance").toOption.isSome then pos (intField c.raw "jpMonthlySocialInsurance")
         else TaxKernel.Global.jInt ((pj i).getObjValD "deductions") "social_shakaiHokenryo" / 12

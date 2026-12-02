@@ -15,7 +15,7 @@ def copyLine (args : List String) (j : Json) : Json :=
   JpTax26R.resultJson h (JpTax26.compute h)
 
 def pitLine26 (args : List String) (j : Json) : Json :=
-  -- fable1, 2 Dec 2026 (BL-JP-1): 雇用保険法 第4条第1項, 第6条: a worker is insured unless one of the exclusions of 第6条
+  -- model review, 2 Dec 2026 (BL-JP-1): 雇用保険法 第4条第1項, 第6条: a worker is insured unless one of the exclusions of 第6条
   -- holds (under 20 hours a week, under 31 days, students ...); a wage row that states no exclusion is read as an
   -- ordinary insured worker: employee share 5.5/1000 to March 2026, 5/1000 from April (徴収法 第12条, 第31条).
   -- `employmentInsuranceStatus` = "excluded" still switches the premium off.

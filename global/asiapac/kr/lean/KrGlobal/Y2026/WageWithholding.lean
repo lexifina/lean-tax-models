@@ -2,7 +2,7 @@ import KrGlobal.Y2026.PitLine
 import KrTax.WithholdingData
 
 /-!
-# Korea 2026: monthly wage withholding by the 근로소득 간이세액표 when the line asks for it (opusB, 30 Nov 2026)
+# Korea 2026: monthly wage withholding by the 근로소득 간이세액표 when the line asks for it (30 Nov 2026)
 
 소득세법 §134 ①: the payer withholds on each month's wages "근로소득 간이세액표에 따라"; 시행령 §189 ①: the table is
 별표 2 (`KrTax.whtRows`, the 646 printed rows 770-10,000천원 x 공제대상가족 1-11, machine-extracted from the law.go.kr

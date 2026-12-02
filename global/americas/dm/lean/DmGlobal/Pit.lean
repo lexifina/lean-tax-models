@@ -17,18 +17,33 @@ def sched25 : Schedule := Schedule.ofList [(0, 1500), (20000, 2500), (50000, 350
 /-- Employee's Social Security 6.75 % of monthly insurable earnings up to 7,000 (DSS; S.R.O. 22 of 2019). -/
 def ssMonth25 (m : Int) : Int := divR .down (675 * min (pos m) 7000) 10000
 
-def person25 (a : Adult) : Person :=
+/-- 2 Dec 2026: dividends of a resident individual from a resident company. Income Tax Act Chap. 67:01 s. 36 (1)
+(the dividend is assessable income) and s. 63 (2) (held scan, read by OCR) as amended by Act 6 of 2018 s. 14
+(official copy read 2 Dec 2026: «thirty per cent» and «thirty-five» become «twenty-five»): «(a) where the tax
+payable by reason of the inclusion of dividend ... is payable at a rate of not more than [twenty-five] per cent, a tax
+credit equal to the whole amount of the tax; (b) where ... payable at a rate greater than [twenty-five] per cent, a
+tax credit equal to [twenty-five] per cent of the net dividend». The credit is taken as the lesser of the tax the
+dividend adds and 25 % of the dividend (it is not set against tax on other income). The household's `dividends` are
+read as dividends from a resident company, half to each of two adults. -/
+def person25 (a : Adult) (dividend : Int := 0) : Person :=
   let w := pos a.wages
   let ss := if a.age ≥ 16 && a.age < 65 then perPeriod 12 ssMonth25 w else 0
-  let assessable := w + pos a.selfEmployment + pos a.pension
-  let chargeable := pos (assessable - allowance)
-  { ss := ss, chargeable := chargeable, tax := sched25.tax Rule.unitDown chargeable }
+  let other := w + pos a.selfEmployment + pos a.pension
+  let d := pos dividend
+  let chargeable := pos (other + d - allowance)
+  let gross := sched25.tax Rule.unitDown chargeable
+  let added := gross - sched25.tax Rule.unitDown (pos (other - allowance))
+  let credit := min added (d * 25 / 100)
+  { ss := ss, chargeable := chargeable, tax := gross - credit }
 
 def out25 (c : Canon) : Out :=
-  let ps := c.adults.map person25
+  let n := c.adults.length
+  let ps := c.adults.zipIdx.map fun (a, i) =>
+    person25 a (if n == 2 then (if i == 0 then half1 c.dividends else half2 c.dividends) else if i == 0 then c.dividends else 0)
   let unsup :=
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
-      ["interest, dividends, rents (residential rent exempt, s. 27A) and gains not modelled"] else []) ++
+    (if c.dividends ≠ 0 then ["dividends: read as dividends of a resident company (s. 63 (2): credit of the whole tax up to the 25 % rate, otherwise 25 % of the dividend); dividends from abroad are not told apart"] else []) ++
+    (if c.interest ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
+      ["interest, rents (residential rent exempt, s. 27A) and gains not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pension exemptions (s. 25(1)(jj),(kk), SRO 4/2009) not modelled"] else [])
   Out.make c "DM" "XCD" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (·.ss)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.chargeable))), Out.d "socialSecurity" (sumInts (ps.map (·.ss))),

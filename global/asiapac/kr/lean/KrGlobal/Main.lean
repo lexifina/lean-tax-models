@@ -3,6 +3,7 @@ import KrGlobal.ReturnCreditInputs
 import KrGlobal.RefundDetail
 import KrGlobal.PropertyInputs
 import KrGlobal.Model
+import KrGlobal.ForeignIncome
 import KrGlobal.CxxConcepts
 import KrGlobal.Y2026.Model
 import KrGlobal.Cover
@@ -30,4 +31,4 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
 
 -- residence (G-gfr2b-KR, 2026-11-30): KrGlobal.Residence.dated is the outermost layer (비거주자: 소득세법 제121조 제2항, 제122조, 제156조)
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (KrGlobal.Residence.dated (KrGlobal.OwnerLoans.wrapDated KrGlobal.OwnerLoans.params KrGlobal.OwnerLoans.params26 (KrGlobal.CorporateLossInputs.dated (KrGlobal.ReturnCreditInputs.dated (KrGlobal.RefundDetail.dated (KrGlobal.PropertyInputs.dated (KrGlobal.AssetTreatmentConcepts.dated (KrGlobal.ThresholdAssessmentConcepts.dated (datedBusinessDisposalCoverage (KrGlobal.HouseholdConcepts.dated (KrGlobal.CxxConcepts.wrap (KrGlobal.CxeConcepts.wrapD KrGlobal.MF.dated)))))))))))) args
+  TaxKernel.Global.datedMain legacyMain (KrGlobal.Residence.dated (KrGlobal.ForeignIncome.dated (KrGlobal.OwnerLoans.wrapDated KrGlobal.OwnerLoans.params KrGlobal.OwnerLoans.params26 (KrGlobal.CorporateLossInputs.dated (KrGlobal.ReturnCreditInputs.dated (KrGlobal.RefundDetail.dated (KrGlobal.PropertyInputs.dated (KrGlobal.AssetTreatmentConcepts.dated (KrGlobal.ThresholdAssessmentConcepts.dated (datedBusinessDisposalCoverage (KrGlobal.HouseholdConcepts.dated (KrGlobal.CxxConcepts.wrap (KrGlobal.CxeConcepts.wrapD KrGlobal.MF.dated))))))))))))) args

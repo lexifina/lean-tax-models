@@ -337,7 +337,7 @@ def annualUnrelatedGiftCharges (g : CanonGlobal) : List Charge :=
       (statute := "相続税法21-2(1),21-7;租税特別措置法70-2-4;国税通則法118,119;同年同一受贈者の一般贈与")
 
 
-/-- fable1, 2 Dec 2026 (X-7cf0a10b). 相続税法 第21条の2 第1項 (the gift tax base is the total of the property a person
+/-- model review, 2 Dec 2026 (X-7cf0a10b). 相続税法 第21条の2 第1項 (the gift tax base is the total of the property a person
 acquired by gift «その年中において»), 第21条の5 (one 基礎控除 from that base; 租特 第70条の2の4: 110万円), 第21条の7 and
 租特 第70条の2の5 (the tariff on the base after the deduction): the gifts one donee receives in the year are one base,
 whoever the donors are. `transfers[].person` is the member of the household who receives the gift, so records with the
