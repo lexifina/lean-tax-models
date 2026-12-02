@@ -136,7 +136,7 @@ share leaves the old (uncomputed) treatment. The scalar `capitalGains` is charge
 the dated records are taken to be the same gains. -/
 def individualGain (g : CanonGlobal) : Int :=
   if !currentYear g || g.entity == .company || g.household.capitalGains != 0 ||
-      individualFacts.any (fun k => g.raw.getObjVal? k == .ok (Json.bool false)) ||
+      individualFacts.any (fun k => match g.raw.getObjVal? k with | .ok (.bool false) => true | _ => false) ||
       nonnegativeWhole g.raw "exemptShareBp" != some 0 then 0 else
   sumInts (g.disposals.map fun d => if d.kind.isShares then pos (d.proceeds - d.cost) else 0)
 
@@ -187,7 +187,7 @@ def businessCharges (g : CanonGlobal) : List Charge :=
   let raws := (arrField g.household.raw "adults").toList
   g.household.adults.zipIdx.flatMap fun (a, i) =>
     let j := raws.getD i Json.null
-    let given := nonnegativeWhole j "businessRevenue" none
+    let given := (nonnegativeWhole j "businessRevenue" none).bind fun r => if r > 0 then some r else none
     let costs := (nonnegativeWhole j "businessCosts" none).getD 0
     if a.selfEmployment == 0 && given.getD 0 <= 0 then [] else
     let rev := given.getD (pos a.selfEmployment)
@@ -213,7 +213,7 @@ def businessFamily : Family :=
 def businessNotes (g : CanonGlobal) : List String :=
   if (businessCharges g).isEmpty then [] else
   let raws := (arrField g.household.raw "adults").toList
-  if raws.any (fun j => intField j "selfEmployment" != 0 && (nonnegativeWhole j "businessRevenue" none).isNone) then
+  if raws.any (fun j => intField j "selfEmployment" != 0 && (nonnegativeWhole j "businessRevenue" none).getD 0 <= 0) then
     ["Business tax (TPS art. 183 / IBA arts. 63-64): businessRevenue not stated, the annual receipts are taken to be the net selfEmployment amount (a minimum; state businessRevenue for the exact tax)"]
   else []
 

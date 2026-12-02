@@ -191,11 +191,59 @@ def acqRate (j : Json) (p : Purchase) : Int :=
   else if !reg && n ≥ 4 then 1200 else if !reg && n == 3 then 800
   else KrGlobal.Property.homeRateBp (max p.price p.assessed)
 
+/-- fable1, 2 Dec 2026 (BL-KR-04; X-18c52207, X-8b088195, X-444f6610; owner decision of 2 Dec). The two surtaxes on
+an acquisition of real estate, each on its own line under heading 6000 so that heading 4400 holds 취득세 alone (the
+acquisition-tax reference grids compare 4400 with 취득세 only).
+
+**지방교육세**, 지방세법 제151조 제1항 제1호: 20 % of the amount at the 제11조 제1항
+제1호-제7호 rate less 1천분의 20 (other real estate 4 % -> 0.4 %, farmland 3 % -> 0.2 %); housing of 제11조 제1항 제8호:
+20 % of the amount at half the rate (1 % -> 0.1 %, 3 % -> 0.3 %); 나목, a 제13조의2 acquisition (company, multi-home):
+(4 % − 2 %) × 20 % = 0.4 %; 다목: where the 취득세 is reduced (first home, 지방세특례제한법 제36조의3) the 지방교육세 is
+reduced in the same proportion.
+
+**농어촌특별세**, 농어촌특별세법 제5조 제1항 제6호: "「지방세법」 제11조 및
+제12조의 표준세율을 100분의 2로 적용하여 ... 산출한 취득세액" × 100분의 10: 0.2 % of the value; a 제13조의2 acquisition at
+8 % (2 % + 2 × 2 %) 0.6 %, at 12 % (2 % + 4 × 2 %) 1.0 %; reduced in the proportion of a 취득세 reduction (the 20 % on the
+reduced amount of 제5조 제1항 제1호 is not computed). 제4조 제11호 exempts "서민주택 및 농가주택에 대한 취득세": a dwelling of
+국민주택규모 (85 m² or less). The area is read from `areaM2` (or `exclusiveAreaM2`, `area`) on the purchase; a home with
+no area stated is taken as 85 m² or less (no 농어촌특별세, see the note in the statute field of the 지방교육세 line). -/
+def acqSur (g : CanonGlobal) : List Charge :=
+  let rs := jArr g.raw "purchases"
+  g.purchases.zipIdx.flatMap fun (pp, i) =>
+    let j := rs.getD i Json.null
+    let v := max pp.price pp.assessed
+    let keyed := pp.kind == .home && (has j "homesAfter" || has j "dwellings" || has j "buyerCompany")
+    let up := strField j "usePurpose"
+    let realty := pp.kind == .home || ["realEstate", "land", "commercial", "building"].contains (strField j "kind")
+    let r := acqRate j pp
+    let edu : Int :=
+      if keyed && r ≥ 800 then v * 40 / 10000
+      else if pp.kind == .home then v * KrGlobal.Property.homeRateBp v / 100000
+      else if up == "agricultural" then v * 20 / 10000 else v * 40 / 10000
+    let rural : Int :=
+      if keyed && r ≥ 1200 then v * 100 / 10000 else if keyed && r ≥ 800 then v * 60 / 10000 else v * 20 / 10000
+    let area : Int := if has j "areaM2" then intField j "areaM2" 0 else if has j "exclusiveAreaM2" then intField j "exclusiveAreaM2" 0
+      else intField j "area" 0
+    let small := pp.kind == .home && area ≤ 85
+    let t0 := KrGlobal.Property.acqTaxWith pp up
+    let relief := (j.getObjVal? "krFirstHomeReliefApplied" >>= Json.getBool?).toOption.getD true
+    let t1 := if !keyed && relief then KrGlobal.Property.firstHomeRelief pp t0 g.year else t0
+    let cut := fun (x : Int) => if t0 > 0 && t1 < t0 then x * t1 / t0 else x
+    if !realty then [] else
+    (if cut edu > 0 then
+      [flatCharge .other "지방교육세 (취득세분)" (cut edu) (event := s!"purchase {i + 1}") (level := .local)
+        (statute := "지방세법 제151조 제1항 제1호 (20 % of the amount at the acquisition rate less 2 %; housing: at half the rate; 제13조의2: 0.4 %); 농어촌특별세 of 농어촌특별세법 제5조 제1항 제6호 is on its own line, none for a dwelling of 85 m² or less (제4조 제11호; a home with no area stated is taken as such)") (base := v)]
+     else []) ++
+    (if !small && cut rural > 0 then
+      [flatCharge .other "농어촌특별세 (취득세분)" (cut rural) (event := s!"purchase {i + 1}")
+        (statute := "농어촌특별세법 제5조 제1항 제6호 (10 % of the 취득세 computed with a standard rate of 2 %: 0.2 %; 제13조의2: 0.6 % or 1.0 %); 제4조 제11호 (dwellings of 85 m² or less exempt)") (base := v)]
+     else [])
+
 def wrapAcq (f : Family) : Family :=
   { f with run := fun a g p =>
       let rs := jArr g.raw "purchases"
       let keyed := fun (i : Nat) => let j := rs.getD i Json.null; has j "homesAfter" || has j "dwellings" || has j "buyerCompany"
-      if !(g.purchases.zipIdx.any fun (pp, i) => pp.kind == .home && keyed i) then f.run a g p else
+      if !(g.purchases.zipIdx.any fun (pp, i) => pp.kind == .home && keyed i) then f.run a g p ++ acqSur g else
       let rest := g.purchases.zipIdx.filter (fun (pp, i) => !(pp.kind == .home && keyed i)) |>.map (·.1)
       let own := g.purchases.zipIdx.filterMap fun (pp, i) =>
         if pp.kind == .home && keyed i then
@@ -203,7 +251,7 @@ def wrapAcq (f : Family) : Family :=
           some (charge .transactions "취득세 (주택, 13조의2)" v id (fun b => b * acqRate (rs.getD i Json.null) pp / 10000)
             (event := s!"purchase {i + 1}") (level := .local) (statute := "지방세법 11조 1항 8호, 13조의2 1항 (법인 12 %; 조정대상지역 2주택 8 %, 3주택 이상 12 %; 그 밖의 지역 3주택 8 %, 4주택 이상 12 %)"))
         else none
-      f.run a { g with purchases := rest } p ++ own }
+      f.run a { g with purchases := rest } p ++ own ++ acqSur g }
 
 /-! ## 상속세·증여세 -/
 
