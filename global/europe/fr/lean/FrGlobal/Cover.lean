@@ -214,7 +214,9 @@ def socialMinima (y : Nat) (pj : Json) (h : Json) : Int :=
     let fl : Int := if flag h "housingAidOrFreeHousing" then bp P.mfR (if couple || n ≥ 1 then (if couple && n ≥ 1 then 1650 else 1600) else 1200) else 0
     let rsa := pos (mfR - (earn + other + fl))
     let bonif := isum (es.map (bonifOf P))
-    let pa := pos (mfP + bp earn 6100 + bonif - max mfP (earn + other + fl + rsa))
+    -- CSS art. D843-3: the share of professional income is 59,85 % (61 % until the rights of March 2025;
+    -- service-public.gouv.fr F2882, verified 1 December 2026: «59,85 % des revenus professionnels»).
+    let pa := pos (mfP + bp earn 5985 + bonif - max mfP (earn + other + fl + rsa))
     (m : Int) * (rsa + (if pa < 1500 then 0 else pa))))
 
 /-! ## Assembly -/

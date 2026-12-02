@@ -645,9 +645,36 @@ def withCover (m : GlobalModel) (yr : Nat) (pit : List String → Json → Json)
   let m1 : GlobalModel := ({ m with families := m.families.map wrap ++ [family yr pit] }).withBenefits [agePension yr]
   { m1 with unsupported := fun a g => m.unsupported a g ++ benefitNotes [agePension yr] g }
 
+/-- Income year 2026-27 (key 2027), fable1, 2 Dec 2026: the 2027 model carries no optional-input layer, so a minor's
+unearned income was not taxed at all on that key. ITAA 1936 s. 102AC (1) (prescribed person: under 18 at the end of the
+income year), s. 102AE (1) (eligible assessable income: `unearnedIncome`, or the child's own `interest` / `dividends`);
+ITRA 1986 s. 13, Sch 11 Part I (nil to $416, 66 % of the excess to $1,307, then 45 % of the whole: `div6aa`); excepted
+trust income at the 2026-27 ordinary rates; Medicare Levy Act 1986 ss. 6-7 on the child's whole taxable income (the
+2026-27 line's own levy for a person with that income). -/
+def childCharges27 (pit : List String → Json → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+  ((arrField (hhRaw g) "children").toList.zipIdx.filter (fun (c, _) => has c "unearnedIncome" || has c "exceptedTrustIncome" || has c "interest" || has c "dividends")).map
+    fun (c, i) =>
+      let ex := pos (intField c "exceptedTrustIncome")
+      let u := pos (intField c "unearnedIncome") + pos (intField c "interest") + pos (intField c "dividends")
+      let age := intField c "age" 10
+      let mk := fun (se int : Int) => Json.mkObj [("id", "child"), ("adults", Json.arr #[Json.mkObj [("age", toJson age), ("selfEmployment", toJson se), ("interest", toJson int)]]), ("children", Json.arr #[])]
+      let ord := if ex == 0 then 0 else pitTax pit args (mk ex 0)
+      let whole := ((pit args (mk 0 (ex + u))).getObjValD "detail")
+      let levy := if age < 18 && c.getObjValD "taxResident" != Json.bool false then
+        pos (intField ((arrField whole "persons").getD 0 Json.null) "medicareLevy") else 0
+      flatCharge .pit s!"Income tax of a minor (child {i + 1})" (ord + div6aa u + levy)
+        (statute := "ITAA 1936 Div 6AA (ss. 102AC, 102AE); ITRA 1986 s. 13, Sch 11 Part I (nil to $416, 66 % of the excess to $1,307, then 45 % of the whole); Medicare Levy Act 1986 ss. 6-7; income year 2026-27")
+
+def minors27 : Family :=
+  { name := "minors (Div 6AA), 2026-27", covers := [],
+    run := fun args g _ => if g.companyOnly then [] else childCharges27 AuGlobal.Y2027.pitLine27 args g }
+
+def withMinors27 (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families ++ [minors27] }
+
 def dated : DatedModel :=
   { base := withCover AuGlobal.model 2025 AuGlobal.pitLine,
-    years := [withCover AuGlobal.Y2026.model 2026 AuGlobal.Y2026.pitLine26, AuGlobal.Y2027.model] }
+    years := [withCover AuGlobal.Y2026.model 2026 AuGlobal.Y2026.pitLine26, withMinors27 AuGlobal.Y2027.model] }
 
 #guard modelledYears dated.forYear == [2025, 2026, 2027]
 #guard div6aa 416 == 0
