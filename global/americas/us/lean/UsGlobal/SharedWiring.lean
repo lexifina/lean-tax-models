@@ -201,7 +201,11 @@ structure OwnerPteAdjust where
 
 def reduceAdultPassThrough (a : Json) (ded : Int) : Json :=
   if ded ≤ 0 then a else
-  let fields := ["partnershipShare", "sCorpShare", "guaranteedPayments", "selfEmployment"]
+  -- Notice 2020-75 s. 3.02 (2): the entity that pays the tax «is allowed a deduction for the Specified Income Tax
+  -- Payment in computing its taxable income»: an S corporation's payment lowers the shareholder's S corporation
+  -- share only (3 Dec 2026); other entity kinds keep the order below.
+  let fields := if strField (a.getObjValD "passThroughTaxAllocation") "entityKind" == "sCorp" then ["sCorpShare"]
+    else ["partnershipShare", "sCorpShare", "guaranteedPayments", "selfEmployment"]
   (fields.foldl (fun (cur, left) k =>
     if left ≤ 0 then (cur, 0) else
     let held := pos (intField cur k)

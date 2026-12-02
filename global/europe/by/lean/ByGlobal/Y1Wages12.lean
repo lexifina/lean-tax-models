@@ -67,10 +67,22 @@ def levies25 : List WLevy :=
    { name := "Взносы в ФСЗН на социальное страхование (наниматель, 6 %)", oecd := .sscEmployer, level := .social, bearer := .employer, field := .wages, rules := [{ rateNum := 3, rateDen := 50, statute := "Law 118-Z (obligatory insurance contributions to the Fund of social protection), art. 5: employer 6 % social insurance (temporary disability, maternity, family benefits)" }] },
    { name := "Взносы в ФСЗН на пенсионное страхование (работник, 1 %)", oecd := .sscEmployee, level := .social, bearer := .entity, field := .wages, rules := [{ rateNum := 1, rateDen := 100, statute := "Law 118-Z (obligatory insurance contributions to the Fund of social protection), art. 5: employee 1 % pension insurance" }] }]
 
+/-- The yearly ceiling of the contribution base for 2026 (3 Dec 2026). Law of 15 July 2021 No. 118-Z (pravo.by,
+read 3 Dec 2026) art. 2: the object of the contributions of employers and of working citizens is payments of all
+kinds «но не выше пятикратной величины средней заработной платы работников в республике за месяц, предшествующий
+месяцу, за который уплачиваются обязательные страховые взносы». The ceiling is monthly; on a yearly wage it is
+taken as five times the sum of the twelve preceding-month averages. Nominal average monthly wage, Belarusian
+roubles (Eurasian Economic Commission statistics series of 11 November 2026, compiled from the national
+statistics): December 2025 3 112.7; 2026: January 2 757.1, February 2 743.0, March 2 975.8, April 2 952.9, May
+3 003.5, June 3 104.1, July 3 172.0, August 3 136.0, September 3 099.0. October and November 2026 were not yet
+published: the September figure stands in for both. Sum 36 254.1; five times: 181 270 roubles a year, for pay spread
+evenly over the year. -/
+def byCap26 : Int := 181270
+
 def levies26 : List WLevy :=
-  [{ name := "Взносы в ФСЗН на пенсионное страхование (наниматель, 28 %)", oecd := .sscEmployer, level := .social, bearer := .employer, field := .wages, rules := [{ rateNum := 7, rateDen := 25, statute := "Law 118-Z (obligatory insurance contributions to the Fund of social protection), art. 5: employer 28 % pension insurance" }] },
-   { name := "Взносы в ФСЗН на социальное страхование (наниматель, 6 %)", oecd := .sscEmployer, level := .social, bearer := .employer, field := .wages, rules := [{ rateNum := 3, rateDen := 50, statute := "Law 118-Z (obligatory insurance contributions to the Fund of social protection), art. 5: employer 6 % social insurance (temporary disability, maternity, family benefits)" }] },
-   { name := "Взносы в ФСЗН на пенсионное страхование (работник, 1 %)", oecd := .sscEmployee, level := .social, bearer := .entity, field := .wages, rules := [{ rateNum := 1, rateDen := 100, statute := "Law 118-Z (obligatory insurance contributions to the Fund of social protection), art. 5: employee 1 % pension insurance" }] }]
+  [{ name := "Взносы в ФСЗН на пенсионное страхование (наниматель, 28 %)", oecd := .sscEmployer, level := .social, bearer := .employer, field := .wages, rules := [{ cap := byCap26, rateNum := 7, rateDen := 25, statute := "Law 118-Z (obligatory insurance contributions to the Fund of social protection), art. 5: employer 28 % pension insurance" }] },
+   { name := "Взносы в ФСЗН на социальное страхование (наниматель, 6 %)", oecd := .sscEmployer, level := .social, bearer := .employer, field := .wages, rules := [{ cap := byCap26, rateNum := 3, rateDen := 50, statute := "Law 118-Z (obligatory insurance contributions to the Fund of social protection), art. 5: employer 6 % social insurance (temporary disability, maternity, family benefits)" }] },
+   { name := "Взносы в ФСЗН на пенсионное страхование (работник, 1 %)", oecd := .sscEmployee, level := .social, bearer := .entity, field := .wages, rules := [{ cap := byCap26, rateNum := 1, rateDen := 100, statute := "Law 118-Z (obligatory insurance contributions to the Fund of social protection), art. 5: employee 1 % pension insurance" }] }]
 
 def adultsOf (g : CanonGlobal) : List (Adult × Nat) :=
   if g.entity == .company then [] else g.household.adults.zipIdx
@@ -110,13 +122,13 @@ def notes26 (g : CanonGlobal) : List String := unknownNotes levies26 g
 #guard (notes25 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40}]}}")).length == 0
 #guard dues family26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":1000}]}}") == [280, 60, 10]
 #guard dues family26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":50000}]}}") == [14000, 3000, 500]
-#guard dues family26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":3000000}]}}") == [840000, 180000, 30000]
+#guard dues family26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":3000000}]}}") == [50755, 10876, 1812]
 #guard dues family26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":1000}]}}") == [280, 60, 10]
 #guard dues family26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":50000}]}}") == [14000, 3000, 500]
-#guard dues family26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":3000000}]}}") == [840000, 180000, 30000]
+#guard dues family26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":3000000}]}}") == [50755, 10876, 1812]
 #guard dues family26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":1000}]}}") == [280, 60, 10]
 #guard dues family26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":50000}]}}") == [14000, 3000, 500]
-#guard dues family26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":3000000}]}}") == [840000, 180000, 30000]
+#guard dues family26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":3000000}]}}") == [50755, 10876, 1812]
 #guard dues family26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40}]}}") == []
 #guard (notes26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40}]}}")).length == 0
 

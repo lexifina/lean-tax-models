@@ -92,7 +92,7 @@ def out (c : Canon) : Out :=
   let divTax := pct divRate (pos c.dividends)
   let levyBase := sumInts ws + se + passive + pos c.dividends
   let levy := pct levyRate levyBase
-  -- Corrected 2 Dec 2026 (X-974266b0, X-c2270681): ПКУ ст. 166 (податкова знижка): пп. 166.3.2 gifts to non-profit
+  -- 2 Dec 2026: ПКУ ст. 166 (податкова знижка): пп. 166.3.2 gifts to non-profit
   -- bodies "у розмірі, що не перевищує 4 відсотки суми його загального оподатковуваного доходу такого звітного року";
   -- пп. 166.3.5 pension and long-term insurance contributions up to the monthly amount of пп. 169.4.1 (the PSP income
   -- limit) for each month; п. 166.4.2: the rebate is given against the year's wage income only.
