@@ -21,13 +21,20 @@ def basicYear : Int := min (12 * 30 * mrp) (360 * mrp)
 /-- art. 363 (3): dividends 5 % to 230 000 MRP, 15 % above. -/
 def divSched : Schedule := Schedule.ofList [(0, 500), (230000 * mrp, 1500)]
 
+/-- Law on OSMS (405-V) art. 28 п. 5-2 as added by Law No. 206-VIII of 14 July 2025, in force 1 January 2026: the
+monthly income taken for the employee's contributions "не должен превышать 20-кратный минимальный размер заработной
+платы" (10 MZP until 2025); confirmed on gov.kz (Committee press note "Повышение верхнего предела базы взносов для
+работников и работодателей": 20 MZP for workers, 40 MZP for employers from 1 January 2026). fable1, 2 Dec 2026,
+X-a579b004, X-5b32e2c3, X-353c85b5. -/
+def vosmsCapYear26 : Int := 12 * 20 * KzTax.mzp
+
 def adultRow (a : Adult) (ownMedical : Int := 0) (ownPension : Int := 0) (rawAdult : Lean.Json := .null) (retirementRules : Bool := true) : Int × Int × Int :=
   let w := pos a.wages
   -- Social Code art.248(3)(1): persons at art.207(1) retirement age are exempt.
   let opv := if !retirementRules || KzTax.OwnSocial.retirementAge? a rawAdult == some false then
     KzTax.pct KzTax.opvRate (min w KzTax.opvCapYear) else 0
   -- OSMS arts.26(1)(7),28(7)(1): “получатели пенсионных выплат”.
-  let vosms := if retirementRules && a.pension > 0 then 0 else KzTax.pct KzTax.vosmsRate (min w KzTax.vosmsCapYear)
+  let vosms := if retirementRules && a.pension > 0 then 0 else KzTax.pct KzTax.vosmsRate (min w vosmsCapYear26)
   -- TC2026 art.439(1): employee income minus art.400 exclusions and art.401 deductions;
   -- the former TC2017 art.356(1-1) 90 % employee-income reduction is absent.
   -- TC2025arts401(2)(2),402(1): own OPV is a self-assessed social-payment deduction.
@@ -71,9 +78,9 @@ def evidence : String :=
 /- 300 000 a month: base 3 600 000 - 432 000 - 1 557 000 = 1 611 000, tax 161 100 (2025 monthly-period sum: 250 740). -/
 def h1 : Canon := { id := "k", adults := [{ wages := 3600000 }] }
 #guard (k26.computeWith [] h1).incomeTax = 161100 ∧ (KzTax.country.computeWith [] h1).incomeTax = 250740
-/- 50 m a year: base 43 239 000; 3 676 250 + 15 % x 6 476 500 = 4 647 725 (2025 monthly-period sum: 4 413 540). -/
+/- 50 m a year: VOSMS 2 % of 20 MZP a month = 408 000 (OSMS art. 28 п. 5-2), base 43 035 000; 3 676 250 + 15 % x 6 272 500 = 4 617 125 (2025 monthly-period sum: 4 413 540). -/
 def h2 : Canon := { id := "k", adults := [{ wages := 50000000 }] }
-#guard (k26.computeWith [] h2).incomeTax = 4647725 ∧ (KzTax.country.computeWith [] h2).incomeTax = 4413540
+#guard (k26.computeWith [] h2).incomeTax = 4617125 ∧ (KzTax.country.computeWith [] h2).incomeTax = 4413540
 /- Band edge: 8 500 MRP = 36 762 500 taxed at 10 %; one tenge more at 15 %. -/
 #guard sched.tax Rule.unitHalfUp 36762500 = 3676250 ∧ sched.tax Rule.unitHalfUp 36762510 = 3676252
 /- Dividends 1 m: 50 000 in 2026 (2025: exempt within 30 000 MRP). -/

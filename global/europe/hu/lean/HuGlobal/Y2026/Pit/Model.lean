@@ -232,7 +232,9 @@ def kataTax (p : Person) : Int :=
 /-- Szja on separately taxed capital income (§§ 65-67: 15 %) and the individual's szocho: interest uncapped
 (Szocho tv. § 1 (5) f)), dividends and gains only until wages + self-employed base + these reach 24 × minimum wage
 (§ 2 (2)). -/
-def capitalSzja (p : Person) : Int := pct pitRate (p.interest + p.dividends + p.gains)
+-- Szja tv. 65. § (1), 66. § (1), 67. § (1): each separately taxed income is the amount received; a negative
+-- figure for one of them is not a deduction from the others or from the consolidated base.
+def capitalSzja (p : Person) : Int := pct pitRate (pos p.interest + pos p.dividends + pos p.gains)
 def capitalSzocho (p : Person) (s : Stage1) : Int :=
   if p.szochoForeign then 0 else
   let used := p.wages + (if p.atalany > 0 then s.atTaxable else 0)
@@ -240,7 +242,7 @@ def capitalSzocho (p : Person) (s : Stage1) : Int :=
   -- Szocho tv. §§ 1 (5) (d), 5 (3): qualifying controlled-market gains and EEA-listed dividends are outside this charge.
   let chargedDividends := if p.eeaRegulatedDividend then 0 else p.dividends
   let chargedGains := if p.controlledMarketGain then 0 else p.gains
-  (if interestSzochoFor p.year then pct szochoRate p.interest else 0) + pct szochoRate (min (pos (chargedDividends + chargedGains)) room)
+  (if interestSzochoFor p.year then pct szochoRate (pos p.interest) else 0) + pct szochoRate (min (pos (chargedDividends + chargedGains)) room)
 
 /-- The household-level inputs. -/
 structure House where

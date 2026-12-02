@@ -50,7 +50,8 @@ def adultIns (c : Canon) (p2Opt : Option Int) (paYears : Nat) (board : Bool) : L
       fieReducedWorkAbility := boolField rawAdult "fieReducedWorkAbility",
       fieCreditableSocialTaxPaidCents := intField rawAdult "fieCreditableSocialTaxPaidCents",
       pension := cents a.pension, interest := sh c.interest i, gains := sh c.capitalGains i,
-      rent := sh c.rentalIncome i, dividendsEE := sh c.dividends i, gifts := sh c.charitable i,
+      rent := max 0 (sh c.rentalIncome i), -- TuMS § 16 (1): tax is charged on rent received; a negative figure is not a deduction from other income
+      dividendsEE := sh c.dividends i, gifts := sh c.charitable i,
       pillar3 := sh c.pensionContributions i, p2Rate := p2r, year2026 := c.year ≥ 2026, year := c.year }
 
 /-- § 23^1, § 23^4 and § 28^2(1^1) (2022-2023 only): the extra exemptions, set on each adult. The child exemption

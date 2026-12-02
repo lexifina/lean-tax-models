@@ -38,11 +38,11 @@ def mvt25 : List VehicleTax :=
   [{ name := mvtNm, kinds := ["car"], fixed := 50, statute := "Mootorsõidukimaksu seadus § 12 (1): M1 base part 50 EUR" },
    { name := mvtNm, kinds := ["car"], fuels := iceF ++ [.pluginHybrid], parts := [(.co2GKm, { steps := [(117, 300), (150, 350), (200, 400)], den := 100 })], ageFactors := mvtAge,
      statute := "Mootorsõidukimaksu seadus § 12 (2), § 14: M1 CO2 part 3 / 3,5 / 4 EUR a gram (118-150 / 151-200 / 201+ g/km WLTP) x age factor" },
-   { name := mvtNm, kinds := ["car"], fuels := iceF, parts := [(.massKg, { steps := [(2000, 40)], den := 100 })], maxAmount := 400, ageFactors := mvtAge,
+   { name := mvtNm, kinds := ["car"], fuels := iceF, parts := [(.massKg, { steps := [(2000, 40), (3000, 0)], den := 100 })], maxAmount := 400, ageFactors := mvtAge, -- § 12 (1) 3): « kuid mitte rohkem kui 400 eurot » caps the mass part itself (1 000 kg x 0,40), before the § 14 factor
      statute := "Mootorsõidukimaksu seadus § 12 (3), § 14: M1 mass part 0,40 EUR a kg above 2 000 kg, at most 400, x age factor" },
-   { name := mvtNm, kinds := ["car"], fuels := [.pluginHybrid], parts := [(.massKg, { steps := [(2200, 40)], den := 100 })], maxAmount := 400, ageFactors := mvtAge,
+   { name := mvtNm, kinds := ["car"], fuels := [.pluginHybrid], parts := [(.massKg, { steps := [(2200, 40), (3200, 0)], den := 100 })], maxAmount := 400, ageFactors := mvtAge,
      statute := "Mootorsõidukimaksu seadus § 12 (3), § 14: M1 plug-in hybrid mass part 0,40 EUR a kg above 2 200 kg, at most 400, x age factor" },
-   { name := mvtNm, kinds := ["car"], fuels := [.electric], parts := [(.massKg, { steps := [(2400, 40)], den := 100 })], maxAmount := 440, ageFactors := mvtAge,
+   { name := mvtNm, kinds := ["car"], fuels := [.electric], parts := [(.massKg, { steps := [(2400, 40), (3500, 0)], den := 100 })], maxAmount := 440, ageFactors := mvtAge, -- § 12: 440 euro cap of the mass part (1 100 kg x 0,40), then § 14 (2) multiplies the rate less the base part
      statute := "Mootorsõidukimaksu seadus § 12 (4), § 14: fully electric M1 mass part 0,40 EUR a kg above 2 400 kg, at most 440, x age factor" },
    { name := mvtNm, kinds := ["van"], fuels := iceF ++ [.pluginHybrid], fixed := 50, statute := "Mootorsõidukimaksu seadus § 13 (1): N1 base part 50 EUR" },
    { name := mvtNm, kinds := ["van"], fuels := [.electric], fixed := 30, statute := "Mootorsõidukimaksu seadus § 13: fully electric N1, base part 30 EUR" },
