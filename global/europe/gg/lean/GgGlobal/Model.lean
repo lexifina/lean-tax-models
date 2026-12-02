@@ -134,7 +134,42 @@ def plan : YearPlan :=
     families := fun n => if n == "1200 company income tax" then .replace [citF 2026] else .unknown,
     notes := ["Guernsey 2026: gov.gg Budget 2026: personal allowance GBP 15,200, withdrawal above GBP 85,000 at GBP 1 per GBP 5, worldwide cap GBP 320,000; rate 20 %; company rates unchanged"] }
 
-def model26 : GlobalModel := model.forYear plan
+/-- Tax on Real Property on a dwelling (2 Dec 2026). The Taxation of Real Property (Guernsey and Alderney) Ordinance,
+2007, as applied by the States of Guernsey Cadastre (gov.gg/cadastre, read 2 Dec 2026): «1 square metre of built
+property or 50 square metres of land = 1 TRP unit», payable by the owner; «Tax on Real Property (TRP) Category
+Codes and Tariffs 2026 - Guernsey» (gov.gg document 196847), domestic whole unit or flat, local market and open
+market alike, pounds per assessable unit by plan area: less than 100 units 2.25; 100 to 149 2.32; 150 to 199 2.38;
+200 to 299 3.13; 300 to 399 3.94; 400 to 499 4.85; 500 and over 5.98. The tariff of the band of the plan area
+applies to every unit. The plan area is the asset's `areaM2`; without it nothing is booked and the line is listed.
+Not modelled: the land tariff (50 square metres a unit), parish rates, and document duty on a purchase (its rate
+schedule was not readable on an official host on 2 Dec 2026). -/
+def ggAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+/-- Pence per assessable unit. -/
+def ggTrpTariff (units : Int) : Int :=
+  if units < 100 then 225 else if units < 150 then 232 else if units < 200 then 238 else if units < 300 then 313
+  else if units < 400 then 394 else if units < 500 then 485 else 598
+
+def trp26 : Family :=
+  { name := "4100 Tax on Real Property (domestic)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if a.kind != .home then none else
+        let units := intField (ggAssetJson g i) "areaM2"
+        if units ≤ 0 then none else
+        some (flatCharge .propertyRecurrent "Tax on Real Property (domestic building)" (divR .halfUp (ggTrpTariff units * units) 100)
+          (event := s!"asset {i + 1}") (base := units)
+          (statute := "Taxation of Real Property (Guernsey and Alderney) Ordinance, 2007; TRP Category Codes and Tariffs 2026: domestic 2.25 to 5.98 pounds per assessable unit (square metre of plan area) by size band")) }
+
+def trpNotes26 (g : CanonGlobal) : List String :=
+  let js := (arrField g.raw "assets").toList
+  if (g.assets.zipIdx.any fun (a, i) => a.kind == .home && intField (js.getD i Lean.Json.null) "areaM2" ≤ 0) then
+    ["4100 Tax on Real Property: a home without areaM2 (plan area in square metres) is not computed"] else []
+
+def model26 : GlobalModel :=
+  { model.forYear plan with
+    families := (model.forYear plan).families ++ [trp26],
+    unsupported := fun args g => (model.forYear plan).unsupported args g ++ trpNotes26 g }
 
 def dated : DatedModel := { base := model, years := [model26] }
 

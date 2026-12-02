@@ -52,7 +52,30 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => [] ++ droppedNotes args g ++ (BiGlobal.Y2026.vatNotes26 g) }
 
-def model : GlobalModel := BiGlobal.model.forYear plan
+/-- Impôt foncier on built property (2 Dec 2026). Loi n°1/10 du 30 juin 2026 portant fixation du Budget général de
+l'Etat pour l'exercice 2026/2027 (finances.gov.bi, read 2 Dec 2026) art. 94: «par dérogation aux dispositions de
+l'article 33 de la loi n°1/09 du 15 mai 2025 relative à la fiscalité communale, la collecte de l'impôt foncier est
+rapatriée au sein de la fiscalité de l'Etat gérée par l'Office Burundais des Recettes» (60 % to the commune, 40 % to
+the Treasury); ordonnance ministérielle conjointe n°530/540/196 du 24/07/2026 art. 2: the rules of the communal tax
+law in force apply. The tariff articles of the law of 15 May 2025 were not found on an official host. Under the law
+it revised (loi n°1/02 du 03 mars 2016, presidence.gov.bi) the tax is «un impôt réel annuel sur les propriétés
+foncières bâties» (art. 34), due by the holder of the right (art. 35), on «la superficie extérieure cumulée de tous
+les niveaux de la construction» (art. 41), at an amount per square metre fixed by the communal council inside the
+law's bands (arts. 52 to 54). The amount per square metre is therefore an input without a default:
+`localRates.propertyTax` (francs per square metre; on the line, in the household or on the asset), applied to the
+asset's `areaM2`. Without either nothing is booked and the line is listed. Not applied: the two-year exemption of
+new buildings and the tax on dependent land. -/
+def impotFoncier : LocalTax :=
+  { key := "propertyTax", name := "Impôt foncier (superficie bâtie)", base := .area [.home, .realEstate],
+    unit := .perUnit,
+    statute := "Loi n°1/10 du 30 juin 2026 art. 94; loi relative à la fiscalité communale (impôt foncier: francs per built square metre fixed by the commune)" }
+
+def impotFoncier26 : Family := impotFoncier.family
+
+def model : GlobalModel :=
+  { BiGlobal.model.forYear plan with
+    families := (BiGlobal.model.forYear plan).families ++ [impotFoncier26],
+    unsupported := fun args g => (BiGlobal.model.forYear plan).unsupported args g ++ impotFoncier.unknown g }
 
 #guard (BiGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
