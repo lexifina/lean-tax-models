@@ -46,14 +46,14 @@ def out (c : Canon) : Out :=
   let es := if w5 then sumInts (ws.map cnssYear) else 0
   let its := sumInts (ws.map itsYear)
   let levy := sumInts (ws.map ortbYear)
-  let ircm := divR .down (pos c.dividends * dividendRate + pos c.interest * interestRate) BP
+  let ircm := divR .down (pos c.dividends * dividendRate + pos c.interest * interestRate + pos c.capitalGains * shareGainRate) BP -- art. 86 1): 5 % on share gains of individuals
   let irf := if c.rentalIncome > 0 then divR .down (c.rentalIncome * irfRate) BP + irfOrtb else 0
   let unsup :=
     ["lois de finances 2024 and 2025 not reached: amounts are the CGI 2023 edition's",
      (if w5 then "employeeSocial: CNSS salarié 3,6 % (CNSS page, official secondary), not deducted from the ITS (art. 122)" else "employeeSocial: CNSS employee contribution not modelled (rate not read)")] ++
     (if c.adults.any (·.pension != 0) then ["pension: tax treatment not modelled; CGI art. 472(2) requires declarations by Benin-domiciled recipients for specified foreign or diplomatic/international payers"] else []) ++
-    (if c.capitalGains != 0 then ["capitalGains: 5 % on share disposals (art. 86 1)) not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: IBA not modelled"] else [])
+    (if c.capitalGains != 0 then ["capitalGains: taken as net gains on disposals of shares by an individual, IRCM 5 % (arts. 68 3), 83 7), 86 1))"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taxe professionnelle synthétique / IBA charged in the global families (arts. 63, 64, 178, 183), not in this line"] else [])
   Out.make c "BJ" "XOF" (its + ircm + irf) (surtaxes := [("ORTB", levy)]) (employeeSocial := es)
     (detail := [Out.d "cnssEmployee" es, Out.d "its" its, Out.d "ortb" levy, Out.d "ircm" ircm, Out.d "irf" irf,
                 Out.d "taxableIncome" (sumInts (ws.map pos)),

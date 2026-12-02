@@ -129,20 +129,16 @@ def wrapCorporate (m : GlobalModel) (f : Family) : Family :=
       (f.run args (adjustedCompany g) previous).map (fun c =>
         if corporateCharge c then { c with statute := companyStatute } else c) }
 
+/-- CGI art. 83 7): « la différence entre le prix de cession et le prix d'acquisition »; art. 86 1): 5 % on share
+disposals by individuals. Every share disposal of the household with a positive difference is charged, whoever else
+lives in the household and whatever other income there is; an explicit false verification flag or a stated exempt
+share leaves the old (uncomputed) treatment. The scalar `capitalGains` is charged in the 1.x line: when it is stated
+the dated records are taken to be the same gains. -/
 def individualGain (g : CanonGlobal) : Int :=
-  if !currentYear g || g.entity == .company || g.household.adults.length != 1 ||
-      !individualFacts.all (verified g.raw) || !g.incomes.isEmpty || !noCapital g ||
+  if !currentYear g || g.entity == .company || g.household.capitalGains != 0 ||
+      individualFacts.any (fun k => g.raw.getObjVal? k == .ok (Json.bool false)) ||
       nonnegativeWhole g.raw "exemptShareBp" != some 0 then 0 else
-  match g.disposals with
-  | [d] =>
-    let raw := ((arrField g.raw "disposals")[0]?).getD Json.null
-    if d.kind.isShares && d.person == 0 && d.proceeds > 0 && d.cost >= 0 &&
-        d.costs == 0 && d.indexBp == 10000 &&
-        ["proceeds", "cost"].all (fun k => (nonnegativeWhole raw k none).isSome) &&
-        ["costs", "person", "indexBp"].all (fun k => (nonnegativeWhole raw k).isSome) &&
-        d.gain > 0 && d.gain % 20 == 0 && d.gain == d.proceeds - d.cost
-    then d.gain else 0
-  | _ => 0
+  sumInts (g.disposals.map fun d => if d.kind.isShares then pos (d.proceeds - d.cost) else 0)
 
 def individualQualified (m : GlobalModel) (args : List String) (g : CanonGlobal) : Bool :=
   individualGain g > 0 && !(m.computeGlobal args g).charges.any (fun c =>
@@ -159,6 +155,68 @@ def individualFamily (m : GlobalModel) : Family :=
         (fun x => divR .down (500 * x) BP) (event := "share disposal")
         (statute := individualStatute)] }
 
+/-- CGI art. 86 1): 5 % for « les dividendes distribués par les sociétés cotées sur une bourse des valeurs agréées par
+le Conseil régional de l'épargne publique et des marchés financiers au sein de l'UEMOA »: an income record of kind
+dividend with `"listed": true`; art. 86 2): 10 % for other dividends (the family's own rate). -/
+def listedFlags (g : CanonGlobal) : List Bool :=
+  (arrField g.raw "incomes").toList.map fun j => boolField j "listed"
+
+def wrapDividend (f : Family) : Family :=
+  { f with run := fun args g previous =>
+      let flags := listedFlags g
+      if g.entity == .company || flags.length != g.incomes.length || !flags.any id then f.run args g previous else
+      let rest : CanonGlobal := { g with incomes := g.incomes.zipIdx.map fun (x, i) =>
+        if x.kind == .dividend && flags.getD i false then { x with amount := 0 } else x }
+      (f.run args rest previous).filter (fun c => c.base != 0) ++
+        (g.incomes.zipIdx.filter fun (x, i) => x.kind == .dividend && !x.foreign && flags.getD i false).map fun (x, i) =>
+          charge .pit "IRCM on dividends of listed companies (5 %)" x.amount id (fun y => divR .down (500 * pos y) BP)
+            (event := s!"income {i + 1} (dividend, listed)")
+            (statute := "CGI 2025/2026 art. 86 1): 5 % pour les dividendes distribués par les sociétés cotées sur une bourse des valeurs agréée (UEMOA)") }
+
+/-- Individual businesses. CGI art. 178: IBA taxpayers « dont le chiffre d'affaires est inférieur ou égal à un seuil
+fixé par arrêté » (50 000 000 F: arrêté n° 529-c/MEF/DC/SGM/DGI/DLC du 3 mars 2022, DGI Rescrits 2026 p. 105) owe the
+taxe professionnelle synthétique in place of the IBA; art. 183: « application au montant des recettes annuelles, d'un
+taux de 5% », not below 10 000 F, plus « une redevance de 4.000 FCFA ». Above the threshold art. 63 1): 30 % of the
+profit, art. 64 1): not below 1,5 % of the produits encaissables, art. 64 3) a): nor below 250 000 F (500 000 F in
+the 2025 edition, before LF 2026), art. 64 4): plus 4 000 F. Receipts: the adult's `businessRevenue`; when only the net
+`selfEmployment` is stated the receipts are taken to be at least that profit. Not read: the exemptions of art. 180,
+the option of art. 181, the special minima of art. 64 2) and the halving of art. 65. -/
+def tpsThreshold : Int := 50000000
+def businessCharges (g : CanonGlobal) : List Charge :=
+  if !currentYear g || g.entity == .company then [] else
+  let raws := (arrField g.household.raw "adults").toList
+  g.household.adults.zipIdx.flatMap fun (a, i) =>
+    let j := raws.getD i Json.null
+    let given := nonnegativeWhole j "businessRevenue" none
+    let costs := (nonnegativeWhole j "businessCosts" none).getD 0
+    if a.selfEmployment == 0 && given.getD 0 <= 0 then [] else
+    let rev := given.getD (pos a.selfEmployment)
+    let profit := if a.selfEmployment != 0 then a.selfEmployment else rev - costs
+    let levy := fun (t : String) (s : String) =>
+      flatCharge .pit t 4000 (event := s!"adult {i + 1}") (statute := s)
+    if rev <= tpsThreshold then
+      [charge .pit "Taxe professionnelle synthétique" rev pos (fun y => max (divR .down (500 * y) BP) 10000)
+        (event := s!"adult {i + 1}")
+        (statute := "CGI 2025/2026 arts. 178, 183 1)-2): 5 % des recettes annuelles, minimum 10 000 F; seuil 50 000 000 F (arrêté 529-c du 3 mars 2022)"),
+       levy "Redevance radiodiffusion et télévision (TPS)" "CGI art. 183 3): 4 000 F en sus de la taxe"]
+    else
+      let floor : Int := if g.year == 2025 then 500000 else 250000
+      [charge .pit "Impôt sur les bénéfices d'affaires" profit pos
+        (fun y => max (divR .down (3000 * y) BP) (max (divR .down (150 * rev) BP) floor))
+        (event := s!"adult {i + 1}")
+        (statute := "CGI arts. 54, 63 1) (30 %), 64 1) (minimum 1,5 % des produits encaissables), 64 3) a) (250 000 F; 500 000 F en 2025)"),
+       levy "Redevance ORTB (IBA)" "CGI art. 64 4): 4 000 F"]
+
+def businessFamily : Family :=
+  { name := "1100 Taxe professionnelle synthétique / IBA", covers := [], run := fun _ g _ => businessCharges g }
+
+def businessNotes (g : CanonGlobal) : List String :=
+  if (businessCharges g).isEmpty then [] else
+  let raws := (arrField g.household.raw "adults").toList
+  if raws.any (fun j => intField j "selfEmployment" != 0 && (nonnegativeWhole j "businessRevenue" none).isNone) then
+    ["Business tax (TPS art. 183 / IBA arts. 63-64): businessRevenue not stated, the annual receipts are taken to be the net selfEmployment amount (a minimum; state businessRevenue for the exact tax)"]
+  else []
+
 def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
   if !currentYear g then [] else
   (if !companyFacts.any (verified g.raw) &&
@@ -174,9 +232,10 @@ def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List 
 def wrap (m : GlobalModel) : GlobalModel :=
   if m.year != "2025" && m.year != "2026" then m else
   { m with
-    families := m.families.map (fun f => if f.covers.contains .cit then wrapCorporate m f else f)
-      ++ [individualFamily m]
-    unsupported := fun args g => m.unsupported args g ++ diagnostics m args g }
+    families := m.families.map (fun f => if f.covers.contains .cit then wrapCorporate m f
+        else if f.name == "1100 IRCM on dividends (10 %)" then wrapDividend f else f)
+      ++ [individualFamily m, businessFamily]
+    unsupported := fun args g => m.unsupported args g ++ diagnostics m args g ++ businessNotes g }
 
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }

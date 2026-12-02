@@ -39,15 +39,41 @@ def fam0 : Family :=
         charge .pit "TDS on rent (10 %)" i.amount pos (fun b => divR .down (1000 * b) BP)
           (event := s!"income {k + 1}") (level := .central) (statute := "ITA 2058 s. 88")) }
 
+/-- s. 95A(2)(ka): the 5 % rate is for shares "held > 365 days". A disposal record that states `heldDays` is classed on
+the days (exactly 365 days is not more than 365: 7.5 %); without it the months stand in (12 or more). -/
+def longListed (g : CanonGlobal) (d : Disposal) (k : Nat) : Bool :=
+  let j := (arrField g.raw "disposals").toList.getD k Lean.Json.null
+  let ord? := fun (s : String) => (do
+    let key <- dateKey? s
+    let y := key / 10000
+    let day <- dayOfYear? y s
+    let prev := y - 1
+    pure (365 * prev + prev / 4 - prev / 100 + prev / 400 + day) : Option Nat)
+  if intField j "heldDays" (-1) >= 0 then decide (intField j "heldDays" > 365) else
+  -- a record with both dates and no day count: the days between them
+  match ord? (strField j "acquired"), ord? (strField j "date") with
+  | some a, some b => decide (b > a + 365)
+  | _, _ => decide ((d.heldMonths : Int) ≥ 12)
+
+/-- A household `capitalGains` total given without disposal records: a gain on non-business taxable assets of the year.
+Its class is not stated; 5 % is the lowest rate of s. 95A for a resident natural person in FY 2081/82 and FY 2082/83
+(listed shares held over 365 days, s. 95A(2)(ka); land and buildings held five years or more, s. 95A(5)(ka)), so at
+least that is due; the higher rates (7.5 % short holdings, 10 % unlisted) need the disposal record. -/
+def aggregateGains (g : CanonGlobal) : List Charge :=
+  if g.entity == .company || !g.disposals.isEmpty || g.household.capitalGains ≤ 0 then [] else
+  [charge .pit "Advance tax on gains of non-business taxable assets (household total; lowest rate 5 %)" g.household.capitalGains pos
+    (fun b => divR .down (500 * b) BP) (event := "household capitalGains") (level := .central)
+    (statute := "ITA 2058 s. 95A(2)(ka), (5)(ka): 5 % is the lowest rate; asset class and holding period not stated")]
+
 def fam1 : Family :=
   { name := "1100 capital gains", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       -- s. 95A(2)(ka): listed shares, resident natural person
-      ((g.disposals.zipIdx.filter fun (d, _) => d.kind == .listedShares && decide ((d.heldMonths : Int) < 12)).map fun (d, k) =>
+      ((g.disposals.zipIdx.filter fun (d, k) => d.kind == .listedShares && !longListed g d k).map fun (d, k) =>
         charge .pit "Advance tax on listed-share gains (7.5 %)" d.gain pos
           (fun b => divR .down (750 * b) BP)
           (event := s!"disposal {k + 1}") (level := .central) (statute := "ITA 2058 s. 95A(2)(ka)"))
-      ++ ((g.disposals.zipIdx.filter fun (d, _) => d.kind == .listedShares && decide ((d.heldMonths : Int) ≥ 12)).map fun (d, k) =>
+      ++ ((g.disposals.zipIdx.filter fun (d, k) => d.kind == .listedShares && longListed g d k).map fun (d, k) =>
         charge .pit "Advance tax on listed-share gains (5 %)" d.gain pos
           (fun b => divR .down (500 * b) BP)
           (event := s!"disposal {k + 1}") (level := .central) (statute := "ITA 2058 s. 95A(2)(ka)"))
@@ -64,7 +90,8 @@ def fam1 : Family :=
       ++ ((g.disposals.zipIdx.filter fun (d, _) => d.kind.isRealEstate && decide ((d.heldMonths : Int) < 60)).map fun (d, k) =>
         charge .pit "Advance tax on property gains held < 5 yr (7.5 %)" d.gain pos
           (fun b => divR .down (750 * b) BP)
-          (event := s!"disposal {k + 1}") (level := .central) (statute := "ITA 2058 s. 95A(5)(kha)")) }
+          (event := s!"disposal {k + 1}") (level := .central) (statute := "ITA 2058 s. 95A(5)(kha)"))
+      ++ aggregateGains g }
 
 def families : List Family := [fam0, fam1]
 

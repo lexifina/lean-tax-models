@@ -33,6 +33,8 @@ def firstBand : Int := 60000
 art. 88: "Pour les revenus des créances, dépôts et cautionnements, l'impôt est calculé ... d'un taux de 15%". -/
 def dividendRate : Int := 1000
 def interestRate : Int := 1500
+/-- Art. 68 3) and 86 1): "5% pour : ... les plus-values dégagées lors des cessions d'actions par les particuliers". -/
+def shareGainRate : Int := 500
 
 /-- Art. 103-104: IRF on "le montant brut des loyers" at 12 %, "majoré d'une redevance de quatre mille (4 000)
 francs CFA, au profit de l'ORTB". -/

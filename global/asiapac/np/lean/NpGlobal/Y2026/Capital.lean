@@ -49,6 +49,7 @@ def statute : String :=
 def family : Family :=
   { name := "1100 capital gains", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
+      NpGlobal.Capital.aggregateGains g ++
       g.disposals.zipIdx.filterMap fun (d, i) =>
         let j := (arrField g.raw "disposals").toList.getD i Lean.Json.null
         let resident := boolField g.raw "npResidentNatural" true
