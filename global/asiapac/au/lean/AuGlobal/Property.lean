@@ -321,6 +321,25 @@ def aggNotes (g : CanonGlobal) : List String :=
     s!"transfer duty: purchases {nums} aggregated as one dutiable transaction (Duties Act 1997 (NSW) s. 25 (1), (3), (4A): duty on the sum at the earliest part's thresholds, booked once)")
   ++ (if n ≥ 2 then [s!"transfer duty: {n} dutiable transactions taxed separately; s. 25 aggregates parts of, or interests in, property from the same transferor in one arrangement: give such purchases the same arrangement value"] else [])
 
+/-- Council rates on residential land (2 Dec 2026). City of Sydney, Operational Plan 2026/27 (the plan put to Council
+on 29 June 2026, section "Rating structure": "The rating structure set out in the following table reflects the rates
+made for 2026/27": "Residential rate – ordinary  $734.80 [minimum rate]  0.00101133 [ad valorem rates (in the $)]"; "we
+calculate rates on individual assessments by applying an ad valorem (rate in the dollar) multiplier to each rateable
+(unimproved) land value and subjecting it to a minimum amount". The land value is the asset's `assessed` value; where
+it is not given the minimum rate is booked (the least a rateable residential assessment pays). Other councils make
+their own rates; the stormwater and waste charges and the pensioner rebate are not inputs. In cents, then to dollars. -/
+def councilRatesCents (assessed : Int) : Int :=
+  max 73480 (if assessed < 0 then 0 else divR .down (101133 * assessed) 1000000)
+
+def ratesF : Family :=
+  { name := "4100 council rates (City of Sydney, residential ordinary rate)", covers := [.propertyRecurrent],
+    run := fun _ g _ => (g.assets.filter fun a => a.kind == .home || a.kind == .realEstate).map fun a =>
+      flatCharge .propertyRecurrent "Council rates: residential ordinary rate (City of Sydney 2026/27)"
+        ((councilRatesCents a.assessed + 50) / 100) (base := if a.assessed < 0 then 0 else a.assessed) (level := .local)
+        (statute := "Local Government Act 1993 (NSW); City of Sydney Operational Plan 2026/27, rates made for 2026/27: minimum $734.80, ad valorem 0.00101133 of the land value" ++ (if a.assessed < 0 then " (land value not given: the minimum rate)" else "")) }
+
+#guard councilRatesCents (-1) == 73480 && councilRatesCents 2000000 == 202266 && councilRatesCents 500000 == 73480
+
 def families : List Family := [landF, dutyF]
 
 def absent : List Absent :=

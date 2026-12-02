@@ -212,7 +212,7 @@ def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int)
   let hc := Json.mkObj [("id", Json.str s!"{g.id}#child{i + 1}"), ("year", toJson g.year),
     ("adults", Json.arr #[if adultFields.contains field then setI ad field x else ad]), ("married", Json.bool false),
     ("children", Json.arr #[])]
-  -- fable1, 2 Dec 2026: `interest+dividends` is ONE own return of the child holding both kinds (one set of allowances):
+  -- model review, 2 Dec 2026: `interest+dividends` is ONE own return of the child holding both kinds (one set of allowances):
   -- of the amount x, the child's own `dividends` (at most x) go to `dividends`, the rest to `interest`.
   let cDiv := if field == "interest+dividends" then min x (max 0 (num ((arr (hhJ g) "children").getD i Json.null) "dividends")) else 0
   let hc := if field == "interest+dividends" then setI (setI hc "interest" (x - cDiv)) "dividends" cDiv
@@ -490,7 +490,7 @@ def luCar (a : Json) : Int :=
 #guard luCar (Json.mkObj [("companyCarListPrice", toJson (50000 : Int)), ("carFirstRegistrationDate", Json.str "2024-06-01"), ("carCo2", toJson (120 : Int)), ("carFuelType", Json.str "petrol")]) == 9000
 #guard luCar (Json.mkObj [("companyCarListPrice", toJson (50000 : Int)), ("carEmployeeContribution", toJson (2000 : Int))]) == 10000
 
-/-! fable1, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
+/-! model review, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
 `unearnedIncome` (before: read by no rule, so the income was untaxed; only `childInvestmentIncome` was read). One rule
 set per child: the first of the three keys present leads and takes the child's whole investment income. -/
 def kidKeys : List String := ["dividends", "interest", "unearnedIncome"]

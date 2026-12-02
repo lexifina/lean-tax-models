@@ -18,7 +18,10 @@ def taxableGiftValue (g : CanonGlobal) : Int :=
   -- A top-level household line retains transfer JSON in raw even when the legacy parser leaves g.transfers empty.
   sumInts (((arrField g.raw "transfers").toList).filterMap fun raw =>
     let t := parseTransfer raw
-    if strField raw "kind" == "gift" && strField raw "relation" == "unrelated" && t.person == 0 then
+    -- 2 Dec 2026: Pasal 4(3)(a)(2) frees only «keluarga sedarah dalam garis keturunan lurus satu derajat»
+    -- (parent and child); a brother, sister, niece, nephew or grandchild is outside it and the gift is income.
+    if strField raw "kind" == "gift" &&
+        ["unrelated", "sibling", "nieceNephew", "grandchild"].contains (strField raw "relation") && t.person == 0 then
       some (pos t.statutoryValue) else none)
 
 def giftFamily : Family :=

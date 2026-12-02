@@ -346,7 +346,7 @@ def Person.ofAdult (a : Adult) : Person := { wages := a.wages, se := a.selfEmplo
 def Person.netC (p : Person) : Int :=
   (p.wages * 100 - min (foWage * 100) (pos p.wages * 100)) + (p.pension * 100 - min (foPension * 100) (pos p.pension * 100))
     + p.se * 100
-/- Corrected 2 Dec 2026 (X-50ffe22f): CSS art. 39 al. 5 and art. 43 al. 2 (health), art. 241 (pension): "Lorsque
+/- 2 Dec 2026: CSS art. 39 al. 5 and art. 43 al. 2 (health), art. 241 (pension): "Lorsque
 par suite du cumul de plusieurs activités ou prestations soumises à l'assurance, l'assiette de cotisation totale d'un
 assuré dépasse le maximum ... l'assuré a droit sur demande au remboursement": one ceiling of five minimum wages for the
 wage and the self-employed activity together. The wage takes the ceiling first; the activity pays on what is left. -/

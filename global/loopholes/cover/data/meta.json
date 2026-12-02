@@ -93,7 +93,7 @@
 "currency": "AUD",
 "exe": "global/asiapac/au/lean/.lake/build/bin/auglobal",
 "fx": 1.55,
-"mtime": 1796235893,
+"mtime": 1796242547,
 "years": [
 2025,
 2026,
@@ -521,7 +521,7 @@
 "currency": "USD",
 "exe": "global/americas/ec/lean/.lake/build/bin/ecglobal",
 "fx": 1.0,
-"mtime": 1796237041,
+"mtime": 1796242545,
 "years": [
 2025,
 2026
@@ -789,7 +789,7 @@
 "currency": "IDR",
 "exe": "global/asiapac/id/lean/.lake/build/bin/idglobal",
 "fx": 16400.0,
-"mtime": 1796224370,
+"mtime": 1796242371,
 "years": [
 2025,
 2026
@@ -1099,7 +1099,7 @@
 "currency": "EUR",
 "exe": "global/europe/lu/lean/.lake/build/bin/luglobal",
 "fx": 0.885,
-"mtime": 1796221946,
+"mtime": 1796242371,
 "years": [
 2025,
 2026
@@ -1975,7 +1975,7 @@
 "currency": "VND",
 "exe": "global/asiapac/vn/lean/.lake/build/bin/vnglobal",
 "fx": 25900.0,
-"mtime": 1796236101,
+"mtime": 1796242428,
 "years": [
 2025,
 2026

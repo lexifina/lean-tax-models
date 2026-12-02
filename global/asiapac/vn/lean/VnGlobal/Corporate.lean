@@ -22,6 +22,19 @@ def cit (co : Company) : CorpRegime :=
   { name := "Thuế thu nhập doanh nghiệp (corporate income tax)",
     sched := Schedule.flat (rateOf co) }
 
+/-- Luật 67/2025/QH15 art. 10 (3) and Nghị định 320/2025/NĐ-CP art. 11 (4): the revenue that picks the 15 % and 17 %
+rates is the total revenue of the preceding tax period («kỳ tính thuế năm trước liền kề»); an enterprise formed in
+the period is tested on the period's own revenue. `company.priorYearRevenue` gives the preceding period's revenue;
+`company.formedThisYear` true keeps the line's turnover; without the key the line's turnover stands in for it. -/
+def rateRevenue (g : CanonGlobal) : Int :=
+  let c := g.raw.getObjValD "company"
+  match (c.getObjValAs? Int "priorYearRevenue").toOption with
+  | some p => if c.getObjValD "formedThisYear" == Lean.Json.bool true then g.company.turnover else p
+  | none => g.company.turnover
+
+def citG (g : CanonGlobal) : CorpRegime :=
+  { cit g.company with sched := Schedule.flat (rateOf { g.company with turnover := rateRevenue g }) }
+
 def citStatute : String := "Luật 67/2025/QH15 art. 10 (1)-(3), art. 19 (1)"
 
 def wht : Wht :=
@@ -37,7 +50,7 @@ def wht : Wht :=
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [(cit g.company).citCharge g.company citStatute]
+       [(citG g).citCharge g.company citStatute]
        ++ wht.charges g.company }]
 
 def absent : List Absent :=
@@ -47,7 +60,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  (if true then ["revenue test on the preceding tax period read from the line's turnover; incentive rates (art. 13: 10 %, 15 %, 17 %) and sector rates (art. 10 (4)) not modelled"] else [])
+  (if true then ["revenue test on the preceding tax period: company.priorYearRevenue (without it the line's turnover); incentive rates (art. 13: 10 %, 15 %, 17 %) and sector rates (art. 10 (4)) not modelled"] else [])
 
 #guard wht.amount { kind := .interest, amount := 1000 } == 50
 #guard wht.amount { kind := .royalty, amount := 1000 } == 100

@@ -59,6 +59,16 @@ def siblingSuccessionDue (value legalShare : Int) : Int :=
   let full := (legal * 6 + (v - legal) * 15) * (10 + increment) / 1000
   if v ≤ 1250 then 0 else min full ((v - 1250) / 2)
 
+/-- Loi du 13 juin 1984 art. 10 (2) c): «entre oncles ou tantes et neveux ou nièces, entre l'adoptant et l'adopté, 9%»
+on the legal share; 15 % beyond it; the same whole-share surcharge, 1,250 exemption and half-excess ceiling as
+between brothers and sisters. -/
+def nephewSuccessionDue (value legalShare : Int) : Int :=
+  let v := pos value
+  let legal := min v (pos legalShare)
+  let increment := (successionSteps25.filter (fun r => r.1 < v)).foldl (fun acc r => max acc r.2) 0
+  let full := (legal * 9 + (v - legal) * 15) * (10 + increment) / 1000
+  if v ≤ 1250 then 0 else min full ((v - 1250) / 2)
+
 def siblingLegalShare (g : CanonGlobal) (value : Int) : Int :=
   (g.raw.getObjValAs? Int "legalShareValue").toOption.getD value
 
@@ -70,7 +80,7 @@ def siblingSuccessionScope (g : CanonGlobal) : Bool :=
     (g.raw.getObjValAs? Int "estateRecipientCount").toOption == some 1) &&
   ((g.raw.getObjVal? "eventDate").toOption.isNone ||
     (strField g.raw "eventDate").startsWith s!"{g.year}-") &&
-  g.transfers.all (fun t => t.kind == .inheritance && t.relation == .sibling && t.prior.isEmpty &&
+  g.transfers.all (fun t => t.kind == .inheritance && (t.relation == .sibling || t.relation == .nieceNephew) && t.prior.isEmpty &&
     t.statutoryValue >= 0 &&
     ((g.raw.getObjVal? "netEstateValue").toOption.isNone ||
       (g.raw.getObjValAs? Int "netEstateValue").toOption == some t.statutoryValue) &&
@@ -104,10 +114,12 @@ def successionFamily25 : Family :=
         (event := "inheritance 1")
         (statute := "Loi13juin1984 arts9,10(2e); Loi1aout2001 art25 (8bis): 15% ordinary rate and whole-share surcharge; single net resident estate"))
       else if siblingSuccessionScope g then g.transfers.map (fun t =>
-        charge .estate "Droits de succession: transmission entre frère et soeur" t.statutoryValue id
-          (fun v => siblingSuccessionDue v (siblingLegalShare g v))
+        charge .estate (if t.relation == .nieceNephew then "Droits de succession: transmission entre oncle ou tante et neveu ou nièce"
+            else "Droits de succession: transmission entre frère et soeur") t.statutoryValue id
+          (fun v => if t.relation == .nieceNephew then nephewSuccessionDue v (siblingLegalShare g v)
+            else siblingSuccessionDue v (siblingLegalShare g v))
           (event := "inheritance 1")
-          (statute := "Loi13juin1984 art10(2)(b):6% legal share; Loi31janvier1921 art1 (remplacant Loi7aout1920 art22):15% excess; Loi1aout2001 art25:whole-share surcharge; Loi1817 art24(4)/1984art9:1250 exemption and half-excess ceiling; ordinary resident net estate convention"))
+          (statute := "Loi13juin1984 art10(2)(b):6% legal share (brothers and sisters), art10(2)(c):9% (uncles, aunts, nephews, nieces); Loi31janvier1921 art1 (remplacant Loi7aout1920 art22):15% excess; Loi1aout2001 art25:whole-share surcharge; Loi1817 art24(4)/1984art9:1250 exemption and half-excess ceiling; ordinary resident net estate convention"))
       else if spouseMovableGiftScope g then g.transfers.map (fun transfer =>
         charge .estate "Droits d’enregistrement : donation mobilière entre époux" transfer.value id spouseMovableGiftDue
           (event := "gift 1")
