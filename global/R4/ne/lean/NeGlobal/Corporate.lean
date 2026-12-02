@@ -77,18 +77,37 @@ def isbIndividual : Family :=
     run := fun _ g _ =>
       if g.entity == .company then [] else
       g.household.adults.zipIdx.filterMap fun (a, i) =>
-        if a.selfEmployment ≥ isbIndividualThreshold then
+        let j := (arrField g.household.raw "adults").toList.getD i Lean.Json.null
+        let act := strField j "businessActivity"
+        let rev := intField j "businessRevenue"
+        let t := if rev > 0 then max rev a.selfEmployment else a.selfEmployment
+        let liberal := ["liberal", "profession", "professional"].contains act
+        if a.selfEmployment ≤ 0 && rev ≤ 0 then none
+        else if t ≥ isbIndividualThreshold || liberal then
+          if a.selfEmployment ≤ 0 then none else
           some (flatCharge .pit "Impôt sur les bénéfices (entreprise individuelle, régime réel)"
             (a.selfEmployment / 1000 * 1000 * 3000 / 10000) (event := s!"business adult {i + 1}")
             (base := a.selfEmployment / 1000 * 1000)
             (statute := "CGI 2025 art. 1, 2, 27 (30 %, base rounded down to 1 000 F), 197, 328"))
-        else none }
+        else
+          -- CGI 2025 arts. 197, 197 bis, 199 (tableaux M1, M2), 199 bis: impôt synthétique of an individual with a
+          -- turnover below 50 000 000 F: micro enterprises (up to 30 000 000) by the table, small ones 3 % (trade) or
+          -- 5 % (other) of the turnover, not below 400 000 / 450 000
+          let trade := ["goods", "trade", "negoce", "négoce"].contains act
+          let tab : List (Int × Int) :=
+            if trade then [(1000000, 30000), (2500000, 45000), (5000000, 65000), (7500000, 90000), (10000000, 150000), (15000000, 200000), (20000000, 275000), (25000000, 325000), (30000000, 400000)]
+            else [(1000000, 40000), (2500000, 60000), (5000000, 85000), (10000000, 125000), (15000000, 175000), (20000000, 250000), (25000000, 350000), (30000000, 450000)]
+          let due : Int := match tab.find? (fun (hi, _) => t ≤ hi) with
+            | some (_, x) => x
+            | none => max (if trade then 400000 else 450000) (t * (if trade then 3 else 5) / 100)
+          some (flatCharge .pit "Impôt synthétique (micro et petites entreprises)" due (event := s!"business adult {i + 1}") (base := t)
+            (statute := "CGI 2025 arts. 197 (chiffre d'affaires inférieur à 50 millions), 197 bis, 199 tableaux M1 (négoce) et M2 (autres activités), 199 bis (3 % / 5 %, minimum 400 000 / 450 000); turnover = businessRevenue, else the profit; businessActivity goods = négoce, liberal = régime réel (ISB)")) }
 
 def isbIndividualNotes (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
   g.household.adults.zipIdx.filterMap fun (a, i) =>
     if 0 < a.selfEmployment && a.selfEmployment < isbIndividualThreshold then
-      some s!"Business profit of adult {i + 1}: the ISB (CGI art. 27, 30 %) or the impôt synthétique (art. 197, turnover below 50 m TTC) applies depending on the turnover, which is not given; not computed (the ISB would be {a.selfEmployment / 1000 * 1000 * 3000 / 10000} F)"
+      some s!"Business profit of adult {i + 1}: turnover below 50 m TTC: impôt synthétique (arts. 197-199 bis) on businessRevenue, else on the profit taken as turnover, table M2 unless businessActivity is goods (M1); businessActivity liberal: ISB 30 % of the profit (art. 27); transport, drinks and restaurant tariffs (art. 199 ter) not read (the ISB would be {a.selfEmployment / 1000 * 1000 * 3000 / 10000} F)"
     else if a.selfEmployment ≥ isbIndividualThreshold then
       some s!"ISB of adult {i + 1}: 30 % of the profit; the minimum tax on turnover (CGI art. 37) and the précompte credit are not computed"
     else none

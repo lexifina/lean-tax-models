@@ -134,6 +134,21 @@ private def listedShareTax (g : CanonGlobal) : List Charge :=
         (statute := "CGI arts. 66-II-A, 67-II, 68-II, 70, 73-II-C-1°(a) : C.- 15% pour les profits nets résultant des cessions d’actions cotées en bourse (2025 et 2026)"))
     else none
 
+/-- CGI art. 73-II-F-2° (CGI 2025; LF 50-25 leaves it as it is): "F.- 20% : ... 2°- pour les profits nets résultant
+    des cessions : - d'obligations et autres titres de créance"; art. 68-II: no tax where the year's sales of
+    securities do not exceed 30 000 dirhams. Same holder and account conditions as the listed-share charge. -/
+private def bondTax (g : CanonGlobal) : List Charge :=
+  if !g.disposals.any (fun sale => sale.kind == .bonds) then [] else
+  let ordinary := ((securitiesSales g).filter fun (sale, facts) => ordinarySecuritiesSale g sale facts).map Prod.fst
+  (List.range g.household.adults.length).filterMap fun person =>
+    let sales := ordinary.filter (fun sale => sale.person == person)
+    let gain := ((sales.filter (fun sale => sale.kind == .bonds)).map Disposal.gain).sum
+    if (sales.map (·.proceeds)).sum > 30000 && gain > 0 then
+      some (charge .pit "IR sur cessions d’obligations et autres titres de créance" gain id (fun base => divR .down (2000 * base) BP)
+        (event := s!"bond sales, adult {person + 1}")
+        (statute := "CGI arts. 66-II-A, 68-II, 73-II-F-2° : 20% pour les profits nets résultant des cessions d’obligations et autres titres de créance (2025 et 2026)"))
+    else none
+
 def listedShareUnsupported (g : CanonGlobal) : List String :=
   if g.entity != .company && (securitiesSales g).any (fun (sale, facts) =>
       sale.kind == .listedShares && !ordinarySecuritiesSale g sale facts) then
@@ -159,6 +174,7 @@ def capitalAtDividendRate (dividendRateBp : Int) (dividendStatute : String) (ass
           (statute := dividendStatute)] else [])
       ++ fixedIncomeInterest assess g
       ++ listedShareTax g
+      ++ bondTax g
       ++ (props.zipIdx.map fun (d, i) =>
           charge .pit "IR profits fonciers" (d.proceeds - d.cost - d.costs) pos (fun x => divR .down (2000 * x) BP)
             (event := s!"disposal {i + 1}") (statute := "CGI art. 73-II-F-6° (20 %); art. 144-II-1° minimum not applied")) }

@@ -44,7 +44,11 @@ def employeeContributionBases (c : Canon) : List Int :=
 
 def outWithAnnualIncome (c : Canon) (gains pensions dividends : List Int) : Out :=
   let ps := c.adults.zipIdx.map fun (adult, owner) =>
-    personWithAdditionalIncome adult (gains[owner]?.getD 0 + pensions[owner]?.getD 0 + dividends[owner]?.getD 0)
+    -- LRC s. 201(b)(3): gross income includes interest, dividends and rents; s. 200(a): one annual table on the
+    -- resident's taxable income; the tax withheld on such payments (s. 905) is a payment on account, not a final
+    -- tax of a resident individual. The household scalars (net rent, which may be a loss) are the first adult's.
+    personWithAdditionalIncome adult (gains[owner]?.getD 0 + pensions[owner]?.getD 0 + dividends[owner]?.getD 0
+      + (if owner == 0 then pos c.interest + pos c.dividends + c.rentalIncome else 0))
   let suppliedSocial := c.int? "nasscorpEmployee"
   let bases := employeeContributionBases c
   let coveredPay := sumInts bases
@@ -56,7 +60,7 @@ def outWithAnnualIncome (c : Canon) (gains pensions dividends : List Int) : Out 
     else if missingBase then ["NASSCORP employee contribution: wages without an insurable earnings base are not assessed"]
     else []
   let unsup :=
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["interest, dividends and rents: final withholding rules not modelled"] else []) ++
+    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["interest, dividends and net rents: in the annual taxable income of the first adult (LRC ss. 200(a), 201(b)(3)); withholding (s. 905) is a credit and is not shown; the LRD 200 interest exclusion of s. 202 not applied"] else []) ++
     (if c.capitalGains ≠ 0 then ["gains not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
   Out.make c "LR" "LRD" (sumInts (ps.map (·.1))) (employeeSocial := pos soc)

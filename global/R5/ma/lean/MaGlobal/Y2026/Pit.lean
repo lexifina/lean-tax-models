@@ -42,7 +42,15 @@ def out26 (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let cn (g : Int) : Int := if w5 then cnssEmp g else 0
   let np (p : Int) : Int := if basic then 0 else netPension p
-  let ni1 := pos (netSalary a1.wages - cn a1.wages) + a1.selfEmployment + np a1.pension
+  let ni1g := pos (netSalary a1.wages - cn a1.wages) + a1.selfEmployment + np a1.pension
+  /- CGI art. 28-III-A: retirement-insurance premiums (contracts of 8 years or more, benefits from age 45) are
+     deducted "dans la limite de 10% du revenu global imposable"; a taxpayer with salary income may deduct them
+     "dans la limite de 50% de son salaire net imposable" instead (the higher limit is taken). Art. 28-I: "Le montant
+     des dons en argent ou en nature octroyés aux organismes visés à l'article 10-I-B-2°" is deducted from the
+     global taxable income. `pensionContributions` and `charitable` are the first adult's. -/
+  let sal1 := pos (netSalary a1.wages - cn a1.wages)
+  let penDed := min (pos c.pensionContributions) (max (divR .down (5000 * sal1) BP) (divR .down (1000 * ni1g) BP))
+  let ni1 := pos (ni1g - penDed - pos c.charitable)
   let (ni2, spouseDep) := match c.adult2? with
     | some a2 => (pos (netSalary a2.wages - cn a2.wages) + a2.selfEmployment + np a2.pension, (if c.married then 1 else 0))
     | none => (0, 0)

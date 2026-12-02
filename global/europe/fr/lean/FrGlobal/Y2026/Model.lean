@@ -62,6 +62,8 @@ def familyYear (n : String) : FamilyYear :=
   | "2300 micro-social contributions" => .replace [Social.microSocialF26]
   | "5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) (10)" => .replace Other.families
   | "5200 Taxe sur la masse en ordre de marche (malus au poids)" => .replace [Other.masseF26]
+  | "6000 Cotisation sur la valeur ajoutée des entreprises (CVAE)" =>
+    .same "CGI art. 1586 quater NOTA (france-law HEAD): loi 2025-127 art. 62 VI A, rates for the impositions due for 2026 and 2027; the family charges only in those years"
   | "5200 Taxe fixe sur les certificats d'immatriculation (10)" => .same "CIBS L. 421-30 1°, L. 421-38 (11 €), L. 421-39, L. 421-40 at france-law HEAD (LEGI consolidated, L. 421-30 NOTA: loi 2025-127 art. 29 II changes only 2° to 4° from 1.1.2026): unchanged; the family has no date window (fixed 11 € per registration)"
   | "1100 Plus-values mobilières (PFU + prélèvements sociaux) (F2)" => .replace [FrGlobal.F2Gains0.family26]
   | "4100 taxe foncière (Paris)" =>

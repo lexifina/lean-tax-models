@@ -971,17 +971,20 @@ def privateShareLineReady (g : CanonGlobal) (j : Lean.Json) : Bool :=
   let proceeds := intField j "proceeds" (-1)
   let costs := intField j "costs" 0
   0 <= owner && owner < Int.ofNat g.household.adults.length
-  && strField j "sourceCountry" == "TZ"
+  -- a typed unlistedShares disposal of a resident's household line is a domestic private shareholding unless the
+  -- line says otherwise (sourceCountry another State, foreign true): ITA s. 9(2)(b), First Schedule para. 1(2)-(3)
+  && (strField j "sourceCountry" == "TZ" || strField j "sourceCountry" == "")
   && !boolField j "listed" false && !boolField j "business" false
   && !boolField j "dealer" false && !boolField j "reorganisation" false
   && !boolField j "reorganization" false && !boolField j "foreign" false
   && 0 <= cost && 0 <= costs && cost + costs <= proceeds
   && 0 <= intField j "taxPaid" 0 && intField j "withheld" 0 == 0
-  && (isoYmd? (strField j "acquired")).isSome
-  && strField j "acquired" <= strField j "date"
-  && (match isoYmd? (strField j "date") with
+  -- dates, when stated, must be coherent and the sale in the year of the line; undated records are the year's
+  && (strField j "acquired" == "" || (isoYmd? (strField j "acquired")).isSome)
+  && (strField j "acquired" == "" || strField j "date" == "" || strField j "acquired" <= strField j "date")
+  && (strField j "date" == "" || (match isoYmd? (strField j "date") with
       | some (y, _, _) => y == g.year
-      | none => false)
+      | none => false))
 
 def privateShareReady (g : CanonGlobal) : Bool :=
   let lines := privateShareLines g

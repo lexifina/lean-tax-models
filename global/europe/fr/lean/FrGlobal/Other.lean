@@ -128,6 +128,47 @@ def masseUnsupported (g : CanonGlobal) : List String :=
       g.vehicles.any (fun v => v.newReg && v.kind == "car" && !capReady25 g v))
 
 set_option linter.unusedVariables false in
+/-- CGI art. 1586 quater I (france-law HEAD; NOTA: loi 2025-127 art. 62 VI A, "impositions dues au titre de 2026 et de
+2027"), the rate in hundredths of a percent: "a) ... chiffre d'affaires est inférieur à 500 000 €, le taux est nul ;
+b) ... entre 500 000 € et 3 000 000 € : 0,094 % × (montant du chiffre d'affaires-500 000 €)/2 500 000 € ; c) ... entre
+3 000 000 € et 10 000 000 € : 0,094 % + 0,169 % × (montant du chiffre d'affaires-3 000 000 €)/7 000 000 € ; d) ... entre
+10 000 000 € et 50 000 000 € : 0,263 % + 0,019 % × (montant du chiffre d'affaires-10 000 000 €)/40 000 000 € ; e) ...
+supérieur à 50 000 000 €, à 0,28 %. Les taux mentionnés aux b, c et d sont exprimés en pourcentages et arrondis au
+centième le plus proche." -/
+def cvaeRateBp26 (ca : Int) : Int :=
+  if ca < 500000 then 0
+  else if ca ≤ 3000000 then divR .halfUp (94 * (ca - 500000)) 25000000
+  else if ca ≤ 10000000 then divR .halfUp (94 * 7000000 + 169 * (ca - 3000000)) 70000000
+  else if ca ≤ 50000000 then divR .halfUp (263 * 40000000 + 19 * (ca - 10000000)) 400000000
+  else 28
+#guard cvaeRateBp26 499999 = 0 ∧ cvaeRateBp26 3000000 = 9 ∧ cvaeRateBp26 10000000 = 26 ∧ cvaeRateBp26 50000000 = 28 ∧ cvaeRateBp26 60000000 = 28
+
+/-- Cotisation sur la valeur ajoutée des entreprises, 2026 and 2027 (BL-FR-06). CGI art. 1586 ter I: due by
+enterprises "dont le chiffre d'affaires est supérieur à 152 500 €"; II: "égale à une fraction de la valeur ajoutée
+produite par l'entreprise". Art. 1586 sexies I 7: the value added "ne peut excéder" 80 % of turnover (turnover up to
+7,6 million €) or 85 %. Art. 1586 quater II: "Les entreprises dont le chiffre d'affaires est inférieur à 2 000 000 €
+bénéficient d'un dégrèvement de 188 €". Art. 1586 septies: not due "lorsque son montant annuel n'excède pas 63 euros".
+The value added is the input `company.valueAdded` (art. 1586 sexies I 4; it cannot be derived from profit): without it
+nothing is charged. The group turnover rule (I bis), the taxe additionnelle (art. 1600) and the art. 1647 B sexies cap
+are not applied. -/
+def cvaeDue26 (ca va : Int) : Int :=
+  if va ≤ 0 || ca ≤ 152500 then 0 else
+  let vaCap := min va (divR .down (ca * (if ca ≤ 7600000 then 80 else 85)) 100)
+  let due := divR .halfUp (vaCap * cvaeRateBp26 ca) 10000 - (if ca < 2000000 then 188 else 0)
+  if due ≤ 63 then 0 else due
+#guard cvaeDue26 20000000 8000000 = 21600 ∧ cvaeDue26 400000 300000 = 0 ∧ cvaeDue26 1900000 1500000 = 562
+
+set_option linter.unusedVariables false in
+def cvaeF : Family :=
+  { name := "6000 Cotisation sur la valeur ajoutée des entreprises (CVAE)", covers := [.other],
+    run := fun args g prev =>
+      if g.entity != .company || g.year < 2026 || g.year > 2027 then [] else
+      let va := intField (g.raw.getObjValD "company") "valueAdded"
+      let due := cvaeDue26 g.company.turnover va
+      if due ≤ 0 then [] else
+        [flatCharge .other "Cotisation sur la valeur ajoutée des entreprises (CVAE)" due (base := va)
+          (statute := "CGI art. 1586 ter, 1586 quater I and II (rates for 2026 and 2027, loi 2025-127 art. 62), 1586 sexies I 7, 1586 septies; value added as given (company.valueAdded)")] }
+
 def families : List Family :=
   [{ name := "5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) (10)", covers := [.useOfGoods],
      run := fun args g prev =>
@@ -135,7 +176,7 @@ def families : List Family :=
    { name := "5200 Taxe fixe sur les certificats d'immatriculation (10)", covers := [.useOfGoods],
      run := fun args g prev =>
        vehicleTaxCharges p10frFixe g (firstOnly := true) },
-   masseF]
+   masseF, cvaeF]
 
 def absent : List Absent :=
   []
