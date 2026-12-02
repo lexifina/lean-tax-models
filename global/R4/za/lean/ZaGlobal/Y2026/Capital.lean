@@ -30,14 +30,16 @@ def stackDue26 (g : CanonGlobal) : List Int :=
   ((stackProbe26.computeGlobal [] g).charges.filter (·.tax == zaCgt26.name)).map (·.due)
 
 -- Act 13 of 2016 ss. 11–12 and Act 3 of 2026 Sch. I para. 1: 80 000 included; 36 % to 673 000 and 39 % above.
-#guard stackDue26 zs1 == [29010] ∧ stackDue zs1 == [29010]
+-- CALC-ZA-1: 2027 table (36 % to 695 800): wages 600 000 + 80 000 included = 28 800 (2026-year table: 29 010)
+#guard stackDue26 zs1 == [28800] ∧ stackDue zs1 == [29010]
 #guard stackDue26 zs2 == [0]
 -- zs3: home gain 2 500 000 is below the R3 000 000 exclusion in 2026 (2025: 69 570)
 #guard stackDue26 zs3 == [0] ∧ stackDue zs3 == [69570]
 def zs4 : CanonGlobal := stackLine
   "{\"id\":\"z\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"z\",\"adults\":[{\"age\":40,\"wages\":600000}]},\"disposals\":[{\"kind\":\"home\",\"proceeds\":5000000,\"cost\":1500000,\"mainHome\":true}]}"
 -- Act 13 of 2016 ss. 11–12 and Act 3 of 2026 Sch. I para. 1: 36 % of 73 000 plus 39 % of 111 000.
-#guard stackDue26 zs4 == [69570]
+-- CALC-ZA-1: 2027 table: 36 % of 95 800 plus 39 % of 88 200 = 68 886 (2026-year table: 69 570)
+#guard stackDue26 zs4 == [68886]
 -- the 2026 PIT line is untouched by the stack
 #guard (stackProbe26.computeGlobal [] zs1).pit == (stackBase26.computeGlobal [] zs1).pit
 

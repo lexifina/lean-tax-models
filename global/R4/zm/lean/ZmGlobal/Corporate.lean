@@ -417,9 +417,14 @@ are taxed on residents under s. 14 (1) (b)). `company.foreignSourceProfit` (neut
 def foreignProfitExcl (g : CanonGlobal) : Int :=
   pos (intField (g.raw.getObjValD "company") "foreignSourceProfit" 0)
 
+/- Fixer 3, 2 Dec 2026 (X-b6ba2a7a): `company.profit` in schema global/2.0 is the accounts profit, already net of the
+donations paid (the shared company concepts, `donParts`: income before the donation = profit + donations). ITA s. 41 (1),
+(4): the deduction « shall not exceed fifteen per centum of the assessable income of a person for that charge year »,
+measured before the s. 41 deduction. So nothing is deducted a second time: only the part of the donations above 15 % of
+(profit + donations) is added back. The value returned is the further deduction (never positive): minus that excess. -/
 def charitableDed (g : CanonGlobal) (zmProfit : Int) : Int :=
   let don := pos (intField (g.raw.getObjValD "company") "charitableDonations" 0)
-  if don ≤ 0 then 0 else min don (divR .down (1500 * pos zmProfit) 10000)
+  if don ≤ 0 then 0 else min don (divR .down (1500 * pos (zmProfit + don)) 10000) - don
 
 /-- Approved collective investment scheme & private fund exemption (ITA Cap. 323 Second Schedule Part III para 5 (1) (l)-(m)):
 * 2025 (Income Tax (Amendment) Act No. 22 of 2024 s. 13, in operation 1 Jan 2025;
@@ -1120,7 +1125,7 @@ def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false
             let cd := charitableDed g p4
             let (effLoss, lossSt) := effectiveLossesForward is2026 g
             let co' :=
-              if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || mrD > 0 || afD > 0 || lcD > 0 || daD > 0 || cfDed > 0 || cd > 0 || effLoss != g.company.lossesForward then
+              if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || mrD > 0 || afD > 0 || lcD > 0 || daD > 0 || cfDed > 0 || cd != 0 || effLoss != g.company.lossesForward then
                 { g.company with profit := p4 - cd, ebitda := if cfDed > 0 then ebitdaFix else g.company.ebitda,
                                  lossesForward := effLoss }
               else g.company
@@ -1143,9 +1148,10 @@ def corporate26 : Family :=
 #guard ((corporate26.run [] { id := "tt26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true)])], company := { profit := 100000, turnover := 1000000 } } []).map (·.due)) == [48500]
 #guard ((corporate26.run [] { id := "tt26_ex", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true)])], company := { profit := 100000, turnover := 30000 } } []).map (·.due)) == [0]
 #guard ((corporate26.run [] { id := "tt26_hi", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true)])], company := { profit := 1000000, turnover := 5000001 } } []).map (·.due)) == [300000]
-#guard ((corporate.run [] { id := "ch_co1", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("charitableDonations", Lean.Json.num 100000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [270000]
-#guard ((corporate26.run [] { id := "ch_co2", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("charitableDonations", Lean.Json.num 250000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [255000]
-#guard ((corporate26.run [] { id := "ch_coloss", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("charitableDonations", Lean.Json.num 100000)])], company := { profit := 1000000, turnover := 10000000, lossesForward := 1000000 } } []).map (·.due)) == [135000]
+-- guards changed 2 Dec (X-b6ba2a7a): profit is net of the donations; only the excess over 15 % of (profit + donations) is added back
+#guard ((corporate.run [] { id := "ch_co1", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("charitableDonations", Lean.Json.num 100000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "ch_co2", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("charitableDonations", Lean.Json.num 250000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [318750]
+#guard ((corporate26.run [] { id := "ch_coloss", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("charitableDonations", Lean.Json.num 100000)])], company := { profit := 1000000, turnover := 10000000, lossesForward := 1000000 } } []).map (·.due)) == [150000]
 #guard ((corporate.run [] { id := "fsp25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("foreignSourceProfit", Lean.Json.num 400000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [180000]
 #guard ((corporate26.run [] { id := "fsp26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("foreignSourceProfit", Lean.Json.num 1000000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [0]
 #guard ((corporate.run [] { id := "sec_ag25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture")])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [100000]

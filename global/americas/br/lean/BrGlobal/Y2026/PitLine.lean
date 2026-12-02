@@ -83,9 +83,13 @@ def out26 (c : Canon) : Out :=
   let n := c.nChildren
   let a1 := c.adult1
   let prev1 := inssAnnual26 a1.wages
+  -- Corrected 2 Dec 2026 (X-2f8be394): Lei 9.250/1995 art. 8º II e) and art. 11 (Lei 9.532/1997 art. 11): contributions
+  -- to private pension entities (PGBL, FAPI) are deducted in the complete declaration up to 12 % of the declarant's
+  -- taxable income; the household's pensionContributions are the first adult's, who contributes to the RGPS on wages.
+  let pgOf := fun (ti : Int) => if a1.wages > 0 then min (max 0 c.pensionContributions * 100) (ti * 12 / 100) else 0
   match c.adult2? with
   | none =>
-    let (t, s) := decl26F (formOf c) (BrTax.taxable a1 c.rentalIncome) prev1 n
+    let (t, s) := decl26F (formOf c) (BrTax.taxable a1 c.rentalIncome) (prev1 + pgOf (BrTax.taxable a1 c.rentalIncome)) n
     Out.make c "BR" "BRL" (BrTax.toReais t) (employeeSocial := BrTax.toReais prev1)
       (detail := [Out.d "taxableIncome" (BrTax.toReais (BrTax.taxable a1 c.rentalIncome)), Out.dStr "form" (if s then "simplificado" else "completo")])
       (unsupported := unsup26 c)
@@ -93,8 +97,8 @@ def out26 (c : Canon) : Out :=
     let prev2 := inssAnnual26 a2.wages
     let ti1 := BrTax.taxable a1 (half1 c.rentalIncome)
     let ti2 := BrTax.taxable a2 (half2 c.rentalIncome)
-    let optA := (decl26F (formOf c) ti1 prev1 n).1 + (decl26F (formOf c) ti2 prev2 0).1
-    let optB := (decl26F (formOf c) ti1 prev1 0).1 + (decl26F (formOf c) ti2 prev2 n).1
+    let optA := (decl26F (formOf c) ti1 (prev1 + pgOf ti1) n).1 + (decl26F (formOf c) ti2 prev2 0).1
+    let optB := (decl26F (formOf c) ti1 (prev1 + pgOf ti1) 0).1 + (decl26F (formOf c) ti2 prev2 n).1
     let t := min optA optB
     Out.make c "BR" "BRL" (BrTax.toReais t) (employeeSocial := BrTax.toReais (prev1 + prev2))
       (detail := [Out.d "taxableIncome" (BrTax.toReais (ti1 + ti2)),
