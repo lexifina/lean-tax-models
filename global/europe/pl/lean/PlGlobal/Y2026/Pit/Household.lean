@@ -194,7 +194,7 @@ def stage1 (p : PersonIn) (fourPlus : Bool) (gainsShare : Int) : Stage1 :=
   let young := p.age ≤ 25
   let senior := p.pension = 0 && p.age ≥ (if p.female then 60 else 65)
   let other := fourPlus || senior || p.returning
-  -- Corrected 2 Dec 2026 (X-b28e1920): ustawa o PIT art. 21 ust. 44: one limit of 85 528 zł for the revenue exempt
+  -- 2 Dec 2026: ustawa o PIT art. 21 ust. 44: one limit of 85 528 zł for the revenue exempt
   -- under ust. 1 pkt 148 and 152-154, with no statutory order; the Ministry of Finance applies the relief "w sposób
   -- chronologiczny". Wages and business revenue received evenly through the year therefore share the limit in
   -- proportion (the młodzi relief of pkt 148 covers wages only and keeps the wages-first rule).

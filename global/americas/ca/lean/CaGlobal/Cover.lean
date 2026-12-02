@@ -815,9 +815,10 @@ def unsupported (g : CanonGlobal) : List String :=
   -- CRA T4127 (122nd ed., 1 January 2026) ch. 2: claim code 0 means no claim amount (TC and K1 nil), and a non-resident
   -- may have no claim amount on Form TD1. That is the employer's source deduction (ITA s. 153), a payment on account;
   -- the tax of the year keeps the basic personal amount of s. 118 (1) (c) (s. 118.94 for a non-resident). The model
-  -- has no source-deduction head, so a line that states a claim code is told so and gets no withholding figure.
+  -- has no source-deduction head: a line that states a claim code is told so, and for 2026 the deduction of
+  -- T4127 Option 1 is given in pit.detail (srcDeduction26).
   ++ when ((adultsOf g.household).any (fun a => has a "claimCode") || has g.household.raw "claimCode" || has g.raw "claimCode")
-    "claimCode: payroll source deductions by TD1 claim code (CRA T4127; claim code 0: no personal amounts in the deduction) are not modelled; the 1100 figures are the tax assessed for the year with the personal amounts of ITA s. 118 (s. 118.94 for a non-resident), not the amount withheld"
+    "claimCode: payroll source deductions by TD1 claim code (CRA T4127; claim code 0: no personal amounts in the deduction) are not in the tax heads; for the 2026 key the annual federal and Ontario deductions of each adult are in pit.detail (sourceDeductionFederalCents, sourceDeductionOntarioCents; divide by the pay periods); the 1100 figures are the tax assessed for the year with the personal amounts of ITA s. 118 (s. 118.94 for a non-resident), not the amount withheld"
   ++ when (g.household.adults.length == 2 && intField g.household.raw "investmentLoanInterest" > 0 &&
       !(adultsOf g.household).any (fun a => has a "investmentLoanInterest"))
     "Investment-loan interest allocation unpriced: supply each adult's own investmentLoanInterest; no deduction assigned from an undeclared multi-adult household total (ITA ss. 12(1)(c), 20(1)(c)(i); incomplete)"
@@ -887,10 +888,65 @@ def interestOwnershipReview (g : CanonGlobal) : List String :=
       !(g.household.int? "investmentShare1").any (fun share => share >= 0 && share <= 10000))
     "Household interest ownership unpriced: supply investmentShare1 (first adult's share, 0 to 10000) from ownership and applicable attribution facts; the numeric tax uses a reference allocation until a valid share is declared (ITA ss. 12(1)(c), 74.1(1); incomplete)"
 
+/-- Payroll source deductions for 2026 by TD1 claim code (ITA s. 153 (1); Income Tax Regulations s. 102). CRA T4127
+"Payroll Deductions Formulas", 122nd edition, effective 1 January 2026, Option 1, for an employee in Ontario with
+regular pay only: A = P × (I − F5A), F5 = C × (0.0100/0.0595) + C2; T3 = (R × A) − K − K1 − K2 − K4 with K1 = 0.14 × TC,
+K2 = 0.14 × (P × C × (0.0495/0.0595), maximum $3,519.45) + 0.14 × (P × EI, maximum $1,123.07), K4 = the lesser of
+0.14 × A and 0.14 × CEA ($1,501); T4 = (V × A) − KP − K1P − K2P with the 5.05 % rate; T2 = T4 + V1 + V2 − S (Ontario
+surtax 20 % above $5,818 and 36 % above $7,446 of T4, the health premium on A, the tax reduction with S2 = $300 and
+Y = 0). Tables 8.1, 8.3-8.7, 8.9 and 8.18: claim code 0 "No claim amount" (TC and TCP nil), code 1 the basic personal
+amount (BPAF formula: $16,452, falling to $14,829 between $181,440 and $258,482; Ontario $12,989), codes 2-10 the
+mid-points ($17,868.50 and $14,388.00, steps of $2,833 and $2,798). Returns the annual federal and Ontario deductions
+in cents (T1, T2); the amount of a pay period is that divided by P. Amounts inside are millionths of a dollar. -/
+def srcDeduction26 (wages : Int) (code : Nat) : Int × Int :=
+  let M : Int := 1000000
+  let w := wages * M
+  let cpp := min (max 0 (595 * (min w (74600 * M) - 3500 * M) / 10000)) (4230450000)
+  let cpp2 := min (max 0 (4 * (min w (85000 * M) - 74600 * M) / 100)) (416 * M)
+  let a := max 0 (w - (cpp * 100 / 595 + cpp2))
+  let ei := min (163 * (min w (68900 * M)) / 10000) 1123070000
+  let credits := min (cpp * 495 / 595) 3519450000 + ei
+  let pick (t : List (Int × Int × Int)) : Int × Int :=
+    match t.find? (fun r => a ≥ r.1 * M) with
+    | some r => (r.2.1, r.2.2)
+    | none => (0, 0)
+  let (r, k) := pick [(258482, 3300, 26024), (181440, 2900, 15685), (117045, 2600, 10241), (58523, 2050, 3804), (0, 1400, 0)]
+  let bpaf : Int := if a ≤ 181440 * M then 16452 * M else if a ≥ 258482 * M then 14829 * M
+    else 16452 * M - (a - 181440 * M) * 1623 / 77042
+  let tc : Int := if code == 0 then 0 else if code == 1 then bpaf else 17868500000 + ((min code 10 : Nat) - 2 : Int) * 2833 * M
+  let t3 := max 0 (r * a / 10000 - k * M - 14 * tc / 100 - 14 * credits / 100 - 14 * (min w (1501 * M)) / 100)
+  let (v, kp) := pick [(220000, 1316, 8076), (150000, 1216, 5876), (107785, 1116, 4376), (53891, 915, 2210), (0, 505, 0)]
+  let tcp : Int := if code == 0 then 0 else if code == 1 then 12989 * M else 14388 * M + ((min code 10 : Nat) - 2 : Int) * 2798 * M
+  let t4 := max 0 (v * a / 10000 - kp * M - 505 * tcp / 10000 - 505 * credits / 10000)
+  let v1 := 20 * max 0 (t4 - 5818 * M) / 100 + 36 * max 0 (t4 - 7446 * M) / 100
+  let v2 : Int :=
+    if a ≤ 20000 * M then 0
+    else if a ≤ 36000 * M then min (300 * M) (6 * (a - 20000 * M) / 100)
+    else if a ≤ 48000 * M then min (450 * M) (300 * M + 6 * (a - 36000 * M) / 100)
+    else if a ≤ 72000 * M then min (600 * M) (450 * M + 25 * (a - 48000 * M) / 100)
+    else if a ≤ 200000 * M then min (750 * M) (600 * M + 25 * (a - 72000 * M) / 100)
+    else min (900 * M) (750 * M + 25 * (a - 200000 * M) / 100)
+  let s := max 0 (min (t4 + v1) (600 * M - (t4 + v1)))
+  let t2 := max 0 (t4 + v1 + v2 - s)
+  ((t3 + 5000) / 10000, (t2 + 5000) / 10000)
+#guard srcDeduction26 52000 1 == (424391, 238152) ∧ srcDeduction26 52000 0 == (654719, 303747) ∧ srcDeduction26 0 1 == (0, 0)
+
 def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
   { m with
     pit := fun args c =>
       let j := m.pit args c
+      let j := match j with
+        | .obj _ =>
+          let as := adultsOf c
+          if y != 2026 || !(as.any (fun a => has a "claimCode") || has c.raw "claimCode") then j else
+          let codeOf (a : Json) : Nat := (intField (if has a "claimCode" then a else c.raw) "claimCode").toNat
+          let ds := as.map fun a => srcDeduction26 (intField a "wages") (codeOf a)
+          let ontario := !has c.raw "provinceDec31" || c.raw.getObjValD "provinceDec31" == Json.str "ON"
+          let d0 := j.getObjValD "detail"
+          let d := d0.setObjVal! "sourceDeductionFederalCents" (toJson (ds.map (·.1)))
+          let d := if ontario then d.setObjVal! "sourceDeductionOntarioCents" (toJson (ds.map (·.2))) else d
+          j.setObjVal! "detail" d
+        | _ => j
       if !keyedC c then j else
       match j with
       | .obj _ =>
