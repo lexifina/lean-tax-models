@@ -30,16 +30,24 @@ def toEur (c : Int) : Int := divR .halfUp c 100
 def out (c : Canon) : Out :=
   let ws := c.adults.map (·.wages)
   let wageT := sumInts (ws.map wageTaxC)
-  -- Corrected 2 Dec 2026 (X-9d307d08, X-c3fe9194; key adults[].meSelfEmploymentClass): Zakon o porezu na dohodak
+  -- 2 Dec 2026 (X-9d307d08, X-c3fe9194; key adults[].meSelfEmploymentClass): Zakon o porezu na dohodak
   -- fizičkih lica čl. 16 st. 4, čl. 48a st. 1: income from services done occasionally (not a registered trade) is
   -- taxed "po stopi od 15% na poresku osnovicu koja predstavlja razliku između ostvarenih prihoda i rashoda"; the
   -- class "occasional" states it; absent, the annual tariff of the registered trade applies as before.
   let rawAdults := ((c.raw.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
   let occasional (i : Nat) : Bool :=
     ((rawAdults.toList.getD i Lean.Json.null).getObjValAs? String "meSelfEmploymentClass").toOption == some "occasional"
+  -- 2 Dec 2026: Zakon o izmjenama i dopunama Zakona o porezu na dohodak fizičkih lica (Sl. list CG 160/2025, applied
+  -- from 1 Jan 2026) čl. 10 st. 1 tač. 3: the tax «iznosi 15% od poreske osnovice za prihode iz člana 12 stav 2 tačka 2
+  -- al. 2 i 3», that is «dopunske preduzetničke djelatnosti» and «povremene samostalne djelatnosti»; čl. 16 st. 4: the
+  -- supplementary kind is «prihod koji preduzetnik ostvari od privredne djelatnosti kao dopunske». The class
+  -- "supplementary" states it (2026 on); absent, the annual tariff of the primary trade applies as before.
+  let year2026 := ((c.raw.getObjValAs? Nat "year").toOption.getD 0) ≥ 2026
+  let supplementary (i : Nat) : Bool := year2026 &&
+    ((rawAdults.toList.getD i Lean.Json.null).getObjValAs? String "meSelfEmploymentClass").toOption == some "supplementary"
   let selfT := sumInts ((c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
-    if occasional i then pos a.selfEmployment * 15 else divR .halfUp (annualSelfSchedule.ticks (pos a.selfEmployment * 100)) BP)
-  -- Corrected 2 Dec 2026 (X-d7c5f933, X-20d42e4f): Zakon o porezu na dohodak fizičkih lica čl. 35 st. 2 (Sl. list CG
+    if occasional i || supplementary i then pos a.selfEmployment * 15 else divR .halfUp (annualSelfSchedule.ticks (pos a.selfEmployment * 100)) BP)
+  -- 2 Dec 2026: Zakon o porezu na dohodak fizičkih lica čl. 35 st. 2 (Sl. list CG
   -- 86/2009 čl. 9: "riječ "40%" zamjenjuje se riječju "30%""): "Ukoliko se rashodi ... ne dokumentuju, priznaju se
   -- standardni rashodi u visini 30% ostvarenih prihoda od imovine": rent is taxed on 70 % of the gross (no documented
   -- expenses are in the inputs; tourist letting is not distinguished).

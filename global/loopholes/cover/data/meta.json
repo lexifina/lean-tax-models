@@ -1162,7 +1162,7 @@
 "currency": "EUR",
 "exe": "global/europe/me/lean/.lake/build/bin/meglobal",
 "fx": 0.885,
-"mtime": 1796225656,
+"mtime": 1796239301,
 "years": [
 2025,
 2026
@@ -1925,7 +1925,7 @@
 "currency": "UYU",
 "exe": "global/americas/uy/lean/.lake/build/bin/uyglobal",
 "fx": 40.5,
-"mtime": 1796237619,
+"mtime": 1796239372,
 "years": [
 2025,
 2026

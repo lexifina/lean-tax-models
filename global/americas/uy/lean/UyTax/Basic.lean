@@ -406,6 +406,20 @@ def serviceHealthWithMinimumForFamily (year : Nat) (yrBpc receipts : Int)
   let secondNumerator := max annualNumerator (12 * secondCpe * minimumPercent * BP)
   divR .halfUp (6 * firstNumerator + 6 * secondNumerator) (12 * 100 * BP)
 
+-- 2 Dec 2026: Ley 18.211 art. 70 (impo.com.uy, read 2 Dec 2026): «se deberá comparar la suma del costo promedio
+-- equivalente ... correspondiente al beneficiario de dicho seguro, sus hijos y su cónyuge o concubino a quienes
+-- atribuya el mismo amparo, incrementada en un 25% (veinticinco por ciento), con los anticipos realizados en el
+-- ejercicio. En caso que la suma de los anticipos sea superior, el excedente será devuelto a los contribuyentes».
+-- Above the ceiling the year's contribution is therefore the ceiling itself, not nil.
+def serviceHealthAnnualForFamily (year : Nat) (yrBpc receipts : Int)
+    (minorChildren : Nat) (hasMinorChildren depSpouse : Bool) : Int :=
+  let paid := serviceHealthWithMinimumForFamily year yrBpc receipts hasMinorChildren depSpouse
+  if serviceHealthWithinAnnualCeilingForFamily year yrBpc receipts minorChildren hasMinorChildren depSpouse then paid else
+  let (annualCpe, _) := serviceHealthCpe year
+  let beneficiaries : Int :=
+    1 + (if depSpouse then 1 else 0) + (if hasMinorChildren then (minorChildren : Int) else 0)
+  if annualCpe ≤ 0 || receipts ≤ 0 then 0 else min paid (divR .halfUp (5 * annualCpe * beneficiaries) 4)
+
 -- Decreto 221/011 art. 41 (27.06.2011), in force for 2025 and 2026:
 -- "las sumas mensuales del costo promedio equivalente ... incrementados en un 25%";
 -- "aportes personales ... en su caracter de trabajador dependiente";
@@ -473,9 +487,8 @@ def outFor (monthlyAdvance : Bool) (c : Canon) : Out :=
     let hasMinorChildren := kids > 0 && healthChildrenEligibleFor idx
     if a.wages == 0 && a.pension == 0 &&
         adultBpsFirstCategoryFullYear c.raw a idx &&
-        serviceHealthWithinAnnualCeilingForFamily c.year yrBpc a.selfEmployment
-          kids hasMinorChildren depSpouse then
-      serviceHealthWithMinimumForFamily c.year yrBpc a.selfEmployment hasMinorChildren depSpouse
+        (serviceHealthCpe c.year).1 > 0 && a.selfEmployment > 0 then
+      serviceHealthAnnualForFamily c.year yrBpc a.selfEmployment kids hasMinorChildren depSpouse
     else if n == 1 && !c.married && kids == 0 && a.wages == 0 &&
         (a.pension == 0 || (a.pension > 0 && adultRetireeContinuedSnis c.raw a idx)) &&
         adultIrpfServicesNoFonasaRefund c.raw idx then
