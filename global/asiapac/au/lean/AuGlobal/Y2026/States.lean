@@ -335,11 +335,32 @@ def ownLandTax (g : CanonGlobal) : List Charge :=
   ++ (if tas > 0 then [flatCharge .propertyRecurrent "Land tax (TAS)" (tasLandTax tas) (level := .state) (base := tas)
       (statute := "Land Tax Rating Act 2000 (Tas) s. 6, Sch. 1 (from 1 July 2024)")] else [])
 
+/-- Queensland payroll tax and mental health levy of a year, whole dollars (fable1, 2 Dec 2026). Payroll Tax Act 1971
+(Qld) Part 2: rate 4.75 % for an employer paying $6.5 million or less in Australian taxable wages, 4.95 % above; the
+annual deduction of $1,300,000 falls by $1 for every $7 of wages above $1,300,000 and is nil from $10,400,000; mental
+health levy 0.25 % of wages above $10 million plus 0.5 % of wages above $100 million. Read on the Queensland Revenue
+Office pages "Payroll tax rates and thresholds", "Deductions" and "Calculating the mental health levy" (2 Dec 2026).
+`company.payroll` is read as the annual Australian taxable wages of a non-group employer, all paid in Queensland; the
+1 % regional discount is not applied (no input states a regional employer). Returns (tax, levy). -/
+def qldPayroll (w : Int) : Int × Int :=
+  let ded7 := pos (7 * 1300000 - pos (w - 1300000))
+  let taxable7 := pos (7 * w - ded7)
+  let rate : Int := if w ≤ 6500000 then 475 else 495
+  (taxable7 * rate / 70000, (pos (w - 10000000) * 25 + pos (w - 100000000) * 50) / 10000)
+
+def ownPayroll (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || companyState g != "QLD" then [] else
+  let (t, l) := qldPayroll g.company.payroll
+  (if t > 0 then [flatCharge .payroll "Payroll tax (QLD)" t (level := .state) (bearer := .entity) (base := g.company.payroll)
+      (statute := "Payroll Tax Act 1971 (Qld) Part 2: 4.75 % (4.95 % above $6.5 million of wages) on wages less the deduction of $1,300,000 reduced by $1 for every $7 above $1,300,000")] else [])
+  ++ (if l > 0 then [flatCharge .payroll "Mental health levy (QLD)" l (level := .state) (bearer := .entity) (base := g.company.payroll)
+      (statute := "Payroll Tax Act 1971 (Qld) mental health levy: 0.25 % of wages above $10 million and a further 0.5 % above $100 million")] else [])
+
 def charges (_args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let out := (prev.filter (outOfNsw g)).filter (·.due != 0)
   out.map (fun c => flatCharge c.oecd c.tax (-c.due) (event := c.event) (level := c.level) (bearer := c.bearer)
       (statute := "the item is in another State or Territory (input region): a NSW Act (Duties Act 1997, Land Tax Act 1956, Payroll Tax Act 2007) charges only land, vehicles and wages in NSW, so the NSW charge does not apply"))
-  ++ ownDuty g ++ ownVehicleDuty g out ++ ownLandTax g
+  ++ ownDuty g ++ ownVehicleDuty g out ++ ownLandTax g ++ ownPayroll g
 
 def family : Family :=
   { name := "4100/4400/5200/3000 State other than NSW (opusB)", covers := [], run := charges }
@@ -358,11 +379,14 @@ def unsupported (g : CanonGlobal) : List String :=
     ["land tax: land outside NSW: VIC (Table 1.6) and TAS (Sch. 1) general rates computed on the assets' statutory value (give `assessed` = site/land value); other States not modelled; NSW land tax removed (also for any NSW land held together with land elsewhere)"] else []
   let veh := if (List.range g.assets.length).any (fun i => (g.assets.getD i default).kind == .vehicle && other (assetState g i)) then
     ["vehicle registration duty outside NSW: computed for TAS (s. 197) and QLD (s. 383, Sch. 4C; needs cylinders unless electric or hybrid) where the model charged a registration; other States not modelled; NSW duty removed"] else []
-  let pay := if g.entity == .company && other (companyState g) then
+  let pay := if g.entity == .company && other (companyState g) && companyState g != "QLD" then
     [s!"payroll tax of {companyState g} not modelled; NSW payroll tax removed"] else []
   purs ++ land ++ veh ++ pay
 
 /-! Guards: hand figures from the statutes -/
+-- QLD payroll: $2,000,000: deduction 1,200,000, 4.75 % x 800,000 = 38,000; $3,500,000: 119,428; $10,400,000: 514,800 + levy 1,000
+#guard qldPayroll 2000000 == (38000, 0) && qldPayroll 3500000 == (119428, 0) && qldPayroll 10400000 == (514800, 1000)
+#guard qldPayroll 1300000 == (0, 0) && qldPayroll 8000000 == (379028, 0)
 -- QLD: $10,000 home 100 (s. 91 (3)); $600,000 home 3,500 + (17,325 + 4.5 x 600) - 10,675 = 12,850; general 600,000 = 20,025
 #guard qldHome 10000 == 100 && qldGeneral 350000 == 10675 && qldHome 600000 == 12850 && qldGeneral 600000 == 20025
 #guard qldGeneral 10000 == 75 && qldFirstHome 600000 == 0 && qldFirstHome 750000 == pos (qldHome 750000 - 8675)
