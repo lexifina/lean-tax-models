@@ -532,6 +532,15 @@ def ptRules (rmmg14 : Int) : List Rule := [
       let cap : Int := if age < 35 then 400 else if age ≤ 50 then 350 else 300
       min (pos (num h "pensionContributions")) (cap * 5),
     acts := [.credit "Dedução PPR" 2000 (-1) false] },
+  -- EBF art. 21.º n.º 3 b) (text of the Autoridade Tributária, redação da Lei n.º 71/2018 and Lei n.º 31/2024): on a
+  -- total or partial reimbursement "A matéria colectável é constituída por dois quintos do rendimento" and "A
+  -- tributação é autónoma, sendo efectuada à taxa de 20 %": 8 % of the income part of the payout. The input is that
+  -- income part (payout less the amounts applied), for a reimbursement within the conditions of the law; n.º 5
+  -- (21,5 % outside them) and n.º 3 a) (regular payments, category H) are not read.
+  { key := "pprPayoutIncome", who := .household, name := "Reembolso de plano de poupança-reforma",
+    statute := "EBF art. 21.º n.º 3 b) 1) e 2) (reembolso de PPR: matéria coletável de dois quintos do rendimento, tributação autónoma à taxa de 20 %)",
+    taxable := fun h _ => pos (num h "pprPayoutIncome"),
+    acts := [.flat "Tributação autónoma do reembolso de PPR (8 % do rendimento)" 800] },
   { key := "charitable", who := .household, name := "Dedução de donativos em dinheiro",
     statute := "EBF art. 63.º n.º 1 c) (25 % dos donativos em dinheiro a entidades do art. 62.º, até 15 % da coleta); CIRS art. 78.º n.º 1 k)",
     -- `charitable` is read as cash donations to entities other than the State (EBF art. 63.º n.º 1 a)-b): no limit there)

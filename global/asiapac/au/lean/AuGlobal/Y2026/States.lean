@@ -1,7 +1,7 @@
 import AuGlobal.Y2026.Duty
 
 /-!
-# Australia 2026: the state of the land, vehicle or employer (opusB, 30 Nov 2026)
+# Australia 2026: the state of the land, vehicle or employer (30 Nov 2026)
 
 The model's state taxes are those of New South Wales: transfer duty (Duties Act 1997 (NSW)), land tax (Land Tax Act 1956
 (NSW)), motor vehicle registration duty and payroll tax (Payroll Tax Act 2007 (NSW)). A State taxes land in that State,
@@ -335,7 +335,7 @@ def ownLandTax (g : CanonGlobal) : List Charge :=
   ++ (if tas > 0 then [flatCharge .propertyRecurrent "Land tax (TAS)" (tasLandTax tas) (level := .state) (base := tas)
       (statute := "Land Tax Rating Act 2000 (Tas) s. 6, Sch. 1 (from 1 July 2024)")] else [])
 
-/-- Queensland payroll tax and mental health levy of a year, whole dollars (fable1, 2 Dec 2026). Payroll Tax Act 1971
+/-- Queensland payroll tax and mental health levy of a year, whole dollars (model review, 2 Dec 2026). Payroll Tax Act 1971
 (Qld) Part 2: rate 4.75 % for an employer paying $6.5 million or less in Australian taxable wages, 4.95 % above; the
 annual deduction of $1,300,000 falls by $1 for every $7 of wages above $1,300,000 and is nil from $10,400,000; mental
 health levy 0.25 % of wages above $10 million plus 0.5 % of wages above $100 million. Read on the Queensland Revenue
@@ -356,11 +356,72 @@ def ownPayroll (g : CanonGlobal) : List Charge :=
   ++ (if l > 0 then [flatCharge .payroll "Mental health levy (QLD)" l (level := .state) (bearer := .entity) (base := g.company.payroll)
       (statute := "Payroll Tax Act 1971 (Qld) mental health levy: 0.25 % of wages above $10 million and a further 0.5 % above $100 million")] else [])
 
+/-- Victorian Emergency Services and Volunteers Fund, 2026-27 (2 Dec 2026). Fire Services Property Levy Act 2012 (Vic)
+as amended by the Fire Services Property Amendment (Emergency Services and Volunteers Fund) Act 2025 (No. 16/2025);
+rates of the year from the State Revenue Office Victoria page "Emergency Services and Volunteers Fund current rates"
+(updated 29 September 2026): fixed charge $139 residential (including vacant residential), $282 non-residential;
+variable rate in cents per $1,000 of capital improved value: residential 17.3, commercial 133, industrial 133,
+primary production 28.7, public benefit 5.7. Contribution = fixed charge + variable rate x capital improved value.
+Returns (fixed charge, variable rate per $1,000,000 of capital improved value). -/
+def esvfRate (cls : String) : Int × Int :=
+  let c := cls.toLower
+  if c == "commercial" || c == "industrial" then (282, 1330)
+  else if c == "primaryproduction" || c == "primary production" then (282, 287)
+  else if c == "publicbenefit" || c == "public benefit" then (282, 57)
+  else (139, 173)
+
+/-- Read from the asset record: `capitalImprovedValue` and `landUseClass` (residential | commercial | industrial |
+primaryProduction | publicBenefit; absent: residential). A Victorian asset without `capitalImprovedValue` gets no
+line (the levy is on the capital improved value, which the site value does not give). No concession, rebate or single
+farm enterprise exemption is applied. Whole dollars, half up. -/
+def ownEsvf (g : CanonGlobal) : List Charge :=
+  let arr := arrField g.raw "assets"
+  (List.range arr.size).filterMap fun i =>
+    let a := arr.getD i Json.null
+    let civ := intField a "capitalImprovedValue"
+    if civ ≤ 0 || assetState g i != "VIC" then none else
+    let fr := esvfRate (strField a "landUseClass")
+    some (flatCharge .propertyRecurrent "Emergency Services and Volunteers Fund (VIC)" (fr.1 + (civ * fr.2 + 500000) / 1000000)
+      (event := s!"asset {i + 1}") (level := .state) (base := civ)
+      (statute := "Fire Services Property Levy Act 2012 (Vic) as amended by Act No. 16/2025; 2026-27 rates (State Revenue Office): fixed charge $139 residential / $282 non-residential plus cents per $1,000 of capital improved value: residential 17.3, commercial and industrial 133, primary production 28.7, public benefit 5.7"))
+
+/-- NSW payroll tax of a group member or of an employer with interstate wages (2 Dec 2026). Payroll Tax Act 2007 (NSW)
+Part 5 and Sch. 1, as Revenue NSW states the rule ("What is payroll tax grouping?", calculating group liability,
+rates from 1 July 2026: 5.45 % and $1,200,000): only one member of a group claims the threshold, the designated group
+employer; its threshold is (group NSW wages / group Australian wages) x $1,200,000; every other member pays 5.45 % on
+all its NSW wages. Worked example of that page: NSW wages 500,000 and 100,000, interstate wages 800,000 and 600,000:
+threshold 360,000, designated employer (500,000 - 360,000) x 5.45 % = 7,630, the other member 100,000 x 5.45 % = 5,450.
+Company keys: `payrollGroupWages` (Australian taxable wages of the other group members), `payrollGroupNswWages` (their
+NSW wages; absent: all of them), `payrollInterstateWages` (this employer's own wages outside NSW; `company.payroll`
+stays its NSW wages), `payrollGroupDesignated` (false: this employer is not the designated group employer and has no
+threshold). None of the keys: nothing changes. The Act's text on legislation.nsw.gov.au could not be read (the host
+refuses); the rule is taken from the administrator's page. -/
+def groupPayroll (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  if g.entity != .company || other (companyState g) then [] else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null
+  let hasK (k : String) : Bool := match co.getObjVal? k with | .ok _ => true | _ => false
+  if !(hasK "payrollGroupWages" || hasK "payrollGroupNswWages" || hasK "payrollInterstateWages" || hasK "payrollGroupDesignated") then [] else
+  match prev.find? (fun c => c.oecd == .payroll && contains c.tax "NSW") with
+  | none => []
+  | some c0 =>
+    let own := pos g.company.payroll
+    let ownOut := pos (intField co "payrollInterstateWages")
+    let grpAus := pos (intField co "payrollGroupWages")
+    let grpNsw := if hasK "payrollGroupNswWages" then min grpAus (pos (intField co "payrollGroupNswWages")) else grpAus
+    let designated : Bool := match co.getObjVal? "payrollGroupDesignated" with | .ok (Json.bool false) => false | _ => true
+    let aus := own + ownOut + grpAus
+    let thr : Int := if !designated || aus ≤ 0 then 0 else 1200000 * (own + grpNsw) / aus
+    let due := 545 * pos (own - thr) / 10000
+    if due == c0.due then [] else
+    [flatCharge .payroll "Payroll tax (NSW): one threshold for the group, apportioned by NSW wages" (due - c0.due)
+      (level := .state) (bearer := .entity) (base := own)
+      (statute := s!"Payroll Tax Act 2007 (NSW) Part 5, Sch. 1: threshold {thr} = $1,200,000 x group NSW wages {own + grpNsw} / group Australian wages {aus} (nil for a member that is not the designated group employer); 5.45 % of the NSW wages above it")]
+
 def charges (_args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let out := (prev.filter (outOfNsw g)).filter (·.due != 0)
   out.map (fun c => flatCharge c.oecd c.tax (-c.due) (event := c.event) (level := c.level) (bearer := c.bearer)
       (statute := "the item is in another State or Territory (input region): a NSW Act (Duties Act 1997, Land Tax Act 1956, Payroll Tax Act 2007) charges only land, vehicles and wages in NSW, so the NSW charge does not apply"))
-  ++ ownDuty g ++ ownVehicleDuty g out ++ ownLandTax g ++ ownPayroll g
+  ++ ownDuty g ++ ownVehicleDuty g out ++ ownLandTax g ++ ownPayroll g ++ ownEsvf g ++ groupPayroll g prev
 
 def family : Family :=
   { name := "4100/4400/5200/3000 State other than NSW (opusB)", covers := [], run := charges }

@@ -72,7 +72,7 @@ def out25 (c : Canon) : Out :=
   let ss := sumInts (c.adults.map fun a => ssEmployee a.wages + solidarity a.wages)
   Out.make c "LY" "LYD" (t1 + t2 + p1 + p2 + intTax) (employeeSocial := ss)
     (detail := [Out.d "workIncomeTax" (t1 + t2), Out.d "professionalIncomeTax" (p1 + p2), Out.d "interestTax" intTax])
-    (unsupported := ["selfEmployment is taxed as income of an independent profession (Law 7/2010 arts. 53-54, 15 %); trade and craft income (art. 35 أ) and partners (art. 35 ب) are not told apart; rents and dividends not modelled",
+    (unsupported := ["selfEmployment is taxed as income of an independent profession (Law 7/2010 arts. 53-54, 15 %); trade and craft income (art. 35 أ) and partners (art. 35 ب) are not told apart; dividends: Law 7/2010 art. 34 (Tax Authority 2016 compilation, p. 20): the personal tax does not apply to income subject to the company tax nor to what is distributed of it to the shareholders (لا تسري على ما يوزع من هذه الدخول على المساهمين في الشركة): no tax on dividends of companies; rents not modelled",
       "post-2016 amendments not verified (source: the Tax Authority's 2016 encyclopaedia)",
       "Law 44/1970 arts. 1–2 wage/pension charge not computed: primary text for reported 2025 cancellation, effective pay date and transition unread",
       "pension input: ordinary income tax not charged; Law 7/2010 art. 33(12) exempts basic and retirement pensions (Tax Authority official 2016 compilation, PDF p. 19); 2025 status carried forward from 2016, year-specific provision unread; other pension kinds not classified; the separate Law 44/1970 charge is uncomputed pending primary current-year status"] ++

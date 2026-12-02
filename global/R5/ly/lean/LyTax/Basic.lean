@@ -59,7 +59,7 @@ def out (c : Canon) : Out :=
   let ss := sumInts (c.adults.map fun a => ssEmployee a.wages + solidarity a.wages)
   Out.make c "LY" "LYD" (t1 + t2 + intTax) (surtaxes := [("jihadTax", jh)]) (employeeSocial := ss)
     (detail := [Out.d "workIncomeTax" (t1 + t2), Out.d "interestTax" intTax])
-    (unsupported := ["trade, craft and professional income (art. 35 أ-ج) not modelled; rents and dividends not modelled",
+    (unsupported := ["trade, craft and professional income (art. 35 أ-ج) not modelled; dividends: Law 7/2010 art. 34 (Tax Authority 2016 compilation, p. 20): the personal tax does not apply to income subject to the company tax nor to what is distributed of it to the shareholders (لا تسري على ما يوزع من هذه الدخول على المساهمين في الشركة): no tax on dividends of companies; rents not modelled",
       "post-2016 amendments not verified (source: the Tax Authority's 2016 encyclopaedia)",
       "jihad tax 2025 status: listed without repeal in 2016; modelled as in force",
       "pensions: income-tax treatment not read (jihad tax applied)"])

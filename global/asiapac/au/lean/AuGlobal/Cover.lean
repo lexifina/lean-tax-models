@@ -348,7 +348,7 @@ def childCharges (pit : List String → Json → Json) (args : List String) (g :
       -- s102AG(2)(a)(i)/(2AA) estate-derived property/accumulations, with (3)/(4)
       -- restrictions already applied to exceptedTrustIncome; no inference from
       -- trust formation alone. Employment income has a separate owner path.
-      -- fable1 (2 Dec 2026): ITAA 1936 s. 102AC (1): a person under 18 at the end of the income year IS a prescribed
+      -- model review (2 Dec 2026): ITAA 1936 s. 102AC (1): a person under 18 at the end of the income year IS a prescribed
       -- person unless an excepted person (s. 102AC (2)), so the annual assessment (Sch 11 rates on the eligible income,
       -- Medicare Levy Act 1986 ss. 6-7 on the whole taxable income) is the default and needs no declaration; before,
       -- an undeclared minor paid 45 % with no Medicare levy (2 % less than the parent on the same income).
@@ -367,7 +367,7 @@ def childCharges (pit : List String → Json → Json) (args : List String) (g :
         !boolField c "residentDuringIncomeYear" && !boolField c "frankingResidentAtPayment" &&
         intField c "age" 10 < 18 && intField c "childEarnings" == 0 && intField c "wages" == 0
       -- ITAA 1936 s. 102AE (1): eligible assessable income is all the minor's assessable income that is not excepted
-      -- (s. 102AE (2)): the child's own `interest` and `dividends` are read as such (fable1, 2 Dec 2026).
+      -- (s. 102AE (2)): the child's own `interest` and `dividends` are read as such (model review, 2 Dec 2026).
       let u := pos (intField c "unearnedIncome") + pos (intField c "interest") + pos (intField c "dividends")
       let annual := Json.mkObj [("id", "child"), ("year", toJson g.year),
         ("adults", Json.arr #[Json.mkObj [("age", toJson (intField c "age" 10)),
@@ -645,7 +645,7 @@ def withCover (m : GlobalModel) (yr : Nat) (pit : List String → Json → Json)
   let m1 : GlobalModel := ({ m with families := m.families.map wrap ++ [family yr pit] }).withBenefits [agePension yr]
   { m1 with unsupported := fun a g => m.unsupported a g ++ benefitNotes [agePension yr] g }
 
-/-- Income year 2026-27 (key 2027), fable1, 2 Dec 2026: the 2027 model carries no optional-input layer, so a minor's
+/-- Income year 2026-27 (key 2027), model review, 2 Dec 2026: the 2027 model carries no optional-input layer, so a minor's
 unearned income was not taxed at all on that key. ITAA 1936 s. 102AC (1) (prescribed person: under 18 at the end of the
 income year), s. 102AE (1) (eligible assessable income: `unearnedIncome`, or the child's own `interest` / `dividends`);
 ITRA 1986 s. 13, Sch 11 Part I (nil to $416, 66 % of the excess to $1,307, then 45 % of the whole: `div6aa`); excepted
