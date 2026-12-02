@@ -46,6 +46,18 @@ structure Credit26 where
   fedLimited : Bool := false        -- pct_federal_cdcc: base is the federal credit as allowed after the IRC 26(a) tax limit
   pctRows : List (Int × Int) := []  -- pct_federal_cdcc: (state income below, rate bp) bands; above the last band 0; replaces pctBp when set
   pctByKids : List Int := []        -- pct_federal_eitc: rate (bp) for 1, 2, 3, ... children (last entry for more); none = 0 without children; replaces pctBp when set
+  -- fable1, 2 Dec 2026 (US-01):
+  pctNoKids : Int := 0              -- pct_federal_eitc without pctByKids: rate (bp) for a filer without children (0 = pctBp), e.g. 36 M.R.S. 5219-S (1-A)
+  ageUnder : Nat := 0               -- per_dependent: only children under this age count (0 = all)
+  maxKids : Int := 0                -- per_dependent: at most this many children (0 = no limit)
+  youngUnder : Nat := 0             -- per_dependent: children under this age get youngAmount instead of amount (0 = none)
+  youngAmount : Int := 0
+  -- per_dependent: the credit loses phPer for each phStep (or fraction) of state AGI above the start (phPer 0 = none)
+  phStartSingle : Int := 0
+  phStartMfj : Int := 0
+  phStartHoh : Int := 0
+  phPer : Int := 0
+  phStep : Int := 0
   prorateAgi : Bool := false        -- pct_eitc_2020: the credit is multiplied by state AGI / federal AGI (at most 1)
   deriving Inhabited
 
@@ -108,6 +120,12 @@ structure StateParams where
   -- `penIraAgeMin` years (the 59 1/2 tests are read as age 60 or more in whole years)
   penIra : Bool := false
   penIraAgeMin : Nat := 0
+  -- fable1, 2 Dec 2026 (US-01): "gross" = the capped exclusion of each filer is reduced by the social security
+  -- benefits that filer received (36 M.R.S. 5122 (2) (M-2) (1) (a) (ii)); "" = no reduction
+  penLessSs : String := ""
+  -- per filer: the amounts withheld from wages for social security and Medicare (7.65 % of wages) are deducted, at
+  -- most this amount each (M.G.L. c. 62 s. 3 B (a) (3)); 0 = no such deduction
+  payrollDedMax : Int := 0
   -- standard deduction by a published table: rows (state AGI less than, single, mfj, hoh, mfs); the first
   -- row whose bound exceeds state AGI applies, none = 0; when set it replaces the amounts and the phase-out
   stdTable : List (Int × Int × Int × Int × Int) := []
@@ -253,12 +271,17 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let eligible := fun (i : Nat) => ((adults.drop i).head?.map (fun a => decide (a.age ≥ p.penAgeMin))).getD false
   let penEx :=
     if !p.penHas then 0
-    else if p.penPerPerson then isum (idx.map (fun i => if eligible i then capOf (pensionOf i) else 0))
+    else if p.penPerPerson then isum (idx.map (fun i => if eligible i then
+        (if p.penLessSs == "gross" && p.penCapped && p.penPctTable.isEmpty then
+          min (pos (p.penMax - UsGlobal.StatePitB3.adultKey h i "socialSecurity")) (pensionOf i)
+         else capOf (pensionOf i)) else 0))
     else if idx.any eligible then capOf (isum (idx.map pensionOf)) else 0
   let gain := pos (g.household.capitalGains + ra.capitalGains)
   let cgEx := divR .halfUp (gain * p.cgPct) BP
   let divEx := divR .halfUp (pos (g.household.dividends + ra.dividends) * p.divPct) BP
-  let stAgi := start0 + addMuni - ssEx - penEx - cgEx - divEx - usEx
+  let payDed := if p.payrollDedMax > 0 then
+      isum (filers.map (fun a => min p.payrollDedMax (divR .halfUp (pos a.wages * 765) 10000))) else 0
+  let stAgi := start0 + addMuni - ssEx - penEx - cgEx - divEx - usEx - payDed
   -- standard or itemized deduction
   let n65 : Int := (filers.filter (fun a => a.age ≥ 65)).length
   let nBlind : Int := (idx.filter (fun i => adultBool h i "blind")).length
@@ -357,11 +380,18 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let ex0 := (if p.exCredit then take gross exTot else 0) + take (gross - (if p.exCredit then take gross exTot else 0)) pctT
   let step := fun (acc : Int × Int) (c : Credit26) =>   -- (tax left, credit applied)
     let amt : Int :=
-      if c.kind == "per_dependent" then c.amount * nKids
+      if c.kind == "per_dependent" then
+        let ks := if c.ageUnder > 0 then kids.filter (fun k => k.age < c.ageUnder) else kids
+        let n : Int := if c.maxKids > 0 then min c.maxKids (ks.length : Int) else (ks.length : Int)
+        let nY : Int := if c.youngUnder > 0 then min n ((ks.filter (fun k => k.age < c.youngUnder)).length : Int) else 0
+        let raw := c.amount * (n - nY) + c.youngAmount * nY
+        let st := if filing == "mfj" then c.phStartMfj else if filing == "hoh" then c.phStartHoh else c.phStartSingle
+        let red := if c.phPer > 0 && c.phStep > 0 && stAgi > st then c.phPer * ceilDiv (stAgi - st) c.phStep else 0
+        pos (raw - red)
       else if c.kind == "per_person" then c.amount * filers.length
       else if c.kind == "pct_federal_eitc" then
         let rate : Int :=
-          if c.pctByKids.isEmpty then c.pctBp
+          if c.pctByKids.isEmpty then (if nKids ≤ 0 && c.pctNoKids > 0 then c.pctNoKids else c.pctBp)
           else if nKids ≤ 0 then 0
           else (c.pctByKids.drop (min (nKids.toNat - 1) (c.pctByKids.length - 1))).headD 0
         let b := divR .halfUp (f.eitc * rate) BP

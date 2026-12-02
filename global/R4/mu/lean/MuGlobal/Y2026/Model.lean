@@ -75,7 +75,8 @@ def csgSelfMonthly (m : Int) : Int :=
 def csgSelf26 : Family :=
   { name := "2300 Social contribution of the self-employed (SCSBA 2021 s. 4 (1) (d)-(f))", covers := [.sscSelf],
     run := fun _ g _ => if g.entity == .company then [] else
-      (g.household.adults.zipIdx.filter fun (a, _) => a.selfEmployment > 0).map fun (a, i) =>
+      -- s. 4 (1) (d): a month's net income « not exceeding » 10,000 rupees (a loss included) still owes 150 rupees
+      (g.household.adults.zipIdx.filter fun (a, _) => a.selfEmployment != 0).map fun (a, i) =>
         flatCharge .sscSelf "Contribution Sociale Généralisée (self-employed)" (12 * csgSelfMonthly (divR .down a.selfEmployment 12))
           (event := s!"adult {i + 1}") (base := a.selfEmployment)
           (statute := "SCSBA 2021 ss. 2, 3 (1), 4 (1) (d)-(g), (3) (b), First Schedule Parts II (50,000) and IV (10,000): 150 rupees a month to 10,000; 1.5 % of 90 % (at least 150) to 50,000; 3 % of 90 % above; monthly net income = annual selfEmployment / 12") }

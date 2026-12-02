@@ -80,7 +80,11 @@ def capF : Family :=
     run := fun _ g _ => if g.entity == .company then [] else
       let rawDisps := (arrField g.raw "disposals").toList
       let gNonRes := boolField g.raw "nonResident"
-      (let d := isum ((g.incomes.filter fun i => i.kind == .dividend && !i.foreign).map (·.amount))
+      -- BL-MY-01: the household aggregate `dividends` is dividend income of the individual as well as the itemised
+      -- records (ITA 1967 Sch. 1 Part XXII; LHDN Explanatory Notes Form B 2025, item B8: "The amount of RM100,000
+      -- should be deducted from the dividend statutory income", 2 % on the rest). The apportionment of reliefs
+      -- between dividend and other chargeable income (P.U. (A) 148/2025: (A/B) x C) is not applied.
+      (let d := isum ((g.incomes.filter fun i => i.kind == .dividend && !i.foreign).map (·.amount)) + pos g.household.dividends
        if d ≤ 100000 then [] else [charge .pit "Dividend tax (2 % above RM 100,000)" d id divTax (statute := "ITA 1967 s. 6(1)(r), Sch. 1 Part XXII: 2 % on MY-sourced individual dividends above RM 100,000 (AGC text as at 2026-01-01)")])
       ++ (g.disposals.zipIdx.filterMap fun (d, i) =>
         let r := rawDisps.getD i Lean.Json.null
