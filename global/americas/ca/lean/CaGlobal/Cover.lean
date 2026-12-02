@@ -931,6 +931,63 @@ def srcDeduction26 (wages : Int) (code : Nat) : Int × Int :=
   ((t3 + 5000) / 10000, (t2 + 5000) / 10000)
 #guard srcDeduction26 52000 1 == (424391, 238152) ∧ srcDeduction26 52000 0 == (654719, 303747) ∧ srcDeduction26 0 1 == (0, 0)
 
+/-- Payroll source deductions for 2026 outside Ontario and Quebec (ITA s. 153 (1); Income Tax Regulations s. 102).
+CRA T4127, 122nd edition (1 January 2026), Option 1: T4 = (V × A) − KP − K1P − K2P − K4P − K5P with K1P = the lowest
+provincial rate × TCP and K2P = that rate × the CPP and EI amounts; T2 = T4 + V1 + V2 − S. Table 8.1 (rates V,
+thresholds A, constants KP), Table 8.2 (basic amounts) and Tables 8.10 to 8.21 (claim codes: 0 no claim amount, 1 the
+basic amount, 2 to 10 the mid-points). Province rules: Alberta K5P = ((K1P + K2P) − $4,896) × 0.25; British Columbia
+S = the lesser of T4 and $575, falling by 3.56 % of A above $25,570, nil above $41,722; Manitoba BPAMB $15,780 to
+$200,000 of net income, nil from $400,000; Yukon BPAYT = BPAF and K4P = the lesser of 0.064 × A and 0.064 × $1,501.
+Labour-sponsored fund credits (LCP) need a deduction the line does not state. Quebec has no T2 in T4127 (Revenu
+Québec). Returns the annual provincial or territorial deduction in cents; amounts inside are millionths of a dollar. -/
+def srcProvince26 (wages : Int) (code : Nat) (prov : String) : Option Int :=
+  let M : Int := 1000000
+  let w := wages * M
+  let cpp := min (max 0 (595 * (min w (74600 * M) - 3500 * M) / 10000)) (4230450000)
+  let cpp2 := min (max 0 (4 * (min w (85000 * M) - 74600 * M) / 100)) (416 * M)
+  let a := max 0 (w - (cpp * 100 / 595 + cpp2))
+  let ei := min (163 * (min w (68900 * M)) / 10000) 1123070000
+  let credits := min (cpp * 495 / 595) 3519450000 + ei
+  let bpaf : Int := if a ≤ 181440 * M then 16452 * M else if a ≥ 258482 * M then 14829 * M
+    else 16452 * M - (a - 181440 * M) * 1623 / 77042
+  let bpamb : Int := if a ≤ 200000 * M then 15780 * M else if a ≥ 400000 * M then 0
+    else 15780 * M - (a - 200000 * M) * 15780 / 200000
+  -- (rows (threshold $, V in ten-thousandths, KP $), lowest rate, basic amount, code 2 mid-point, step) per province
+  let table : Option (List (Int × Int × Int) × Int × Int × Int × Int) :=
+    if prov == "AB" then some ([(370220, 1500, 12331), (246813, 1400, 8628), (185111, 1300, 6160), (154259, 1200, 4309), (61200, 1000, 1224), (0, 800, 0)], 800, 22769 * M, 24397500000, 3257 * M)
+    else if prov == "BC" then some ([(265545, 2050, 23428), (190405, 1680, 13603), (140430, 1470, 9604), (115648, 1229, 6220), (100728, 1050, 4150), (50363, 770, 1330), (0, 506, 0)], 506, 13216 * M, 14703 * M, 2974 * M)
+    else if prov == "MB" then some ([(100000, 1740, 5567), (47000, 1275, 917), (0, 1080, 0)], 1080, bpamb, 16626500000, 1693 * M)
+    else if prov == "NB" then some ([(193861, 1950, 11286), (104666, 1600, 4501), (52333, 1400, 2407), (0, 940, 0)], 940, 13664 * M, 15062500000, 2797 * M)
+    else if prov == "NL" then some ([(1141275, 2180, 22823), (570638, 2130, 17117), (285319, 2080, 14263), (223340, 1980, 11410), (159528, 1780, 6943), (89354, 1580, 3753), (44678, 1450, 2591), (0, 870, 0)], 870, 11188 * M, 12396 * M, 2416 * M)
+    else if prov == "NS" then some ([(157124, 2100, 9283), (97417, 1750, 3784), (61991, 1667, 2976), (30995, 1495, 1909), (0, 879, 0)], 879, 11932 * M, 12770 * M, 1676 * M)
+    else if prov == "NT" then some ([(172346, 1405, 8436), (106009, 1220, 5247), (53003, 860, 1431), (0, 590, 0)], 590, 18198 * M, 19762500000, 3129 * M)
+    else if prov == "NU" then some ([(181439, 1150, 8442), (111602, 900, 3906), (55801, 700, 1674), (0, 400, 0)], 400, 19659 * M, 21248500000, 3179 * M)
+    else if prov == "PE" then some ([(142520, 1900, 6464), (106890, 1762, 4497), (65820, 1660, 3407), (33928, 1347, 1347), (0, 950, 0)], 950, 15000 * M, 15800 * M, 1600 * M)
+    else if prov == "SK" then some ([(155805, 1450, 4207), (54532, 1250, 1091), (0, 1050, 0)], 1050, 20381 * M, 21627500000, 2493 * M)
+    else if prov == "YT" then some ([(500000, 1500, 18193), (181440, 1280, 7193), (117045, 1090, 3745), (58523, 900, 1522), (0, 640, 0)], 640, bpaf, 17868500000, 2833 * M)
+    else none
+  match table with
+  | none => none
+  | some (rows, low, basic, mid2, step) =>
+    let vk : Int × Int := match rows.find? (fun r => a ≥ r.1 * M) with
+      | some r => (r.2.1, r.2.2)
+      | none => (0, 0)
+    let v := vk.1
+    let kp := vk.2
+    let tcp : Int := if code == 0 then 0 else if code == 1 then basic else mid2 + ((min code 10 : Nat) - 2 : Int) * step
+    let k1p := low * tcp / 10000
+    let k2p := low * credits / 10000
+    let k4p : Int := if prov == "YT" then 640 * (min w (1501 * M)) / 10000 else 0
+    let k5p : Int := if prov == "AB" then max 0 (k1p + k2p - 4896 * M) / 4 else 0
+    let t4 := max 0 (v * a / 10000 - kp * M - k1p - k2p - k4p - k5p)
+    let s : Int :=
+      if prov != "BC" then 0
+      else if a ≤ 25570 * M then min t4 (575 * M)
+      else if a ≤ 41722 * M then min t4 (max 0 (575 * M - 356 * (a - 25570 * M) / 10000))
+      else 0
+    some ((max 0 (t4 - s) + 5000) / 10000)
+#guard srcProvince26 0 1 "AB" == some 0 ∧ srcProvince26 52000 1 "ON" == none ∧ srcProvince26 52000 1 "QC" == none
+
 def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
   { m with
     pit := fun args c =>
@@ -945,6 +1002,10 @@ def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
           let d0 := j.getObjValD "detail"
           let d := d0.setObjVal! "sourceDeductionFederalCents" (toJson (ds.map (·.1)))
           let d := if ontario then d.setObjVal! "sourceDeductionOntarioCents" (toJson (ds.map (·.2))) else d
+          let prov := strField c.raw "provinceDec31"
+          let ps := as.filterMap fun a => srcProvince26 (intField a "wages") (codeOf a) prov
+          let d := if !ontario && !as.isEmpty && ps.length == as.length then
+              d.setObjVal! "sourceDeductionProvincialCents" (toJson ps) else d
           j.setObjVal! "detail" d
         | _ => j
       if !keyedC c then j else

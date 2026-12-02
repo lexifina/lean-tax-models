@@ -19,7 +19,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := consumption
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry DzTax.country) with
-    families := [consumption, corporate, capital, social, property, transfers, wealth, vehicles], unsupported := unsupported, absent := otherAbsent,
+    families := [consumption, corporate, capital, social, property, transfers, publicite, wealth, vehicles], unsupported := unsupported, absent := otherAbsent,
     notes := ["Algeria 2025, kernel 2.0 (global/R5/dz); statutes cited per charge"] }
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/

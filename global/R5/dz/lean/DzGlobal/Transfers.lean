@@ -24,10 +24,29 @@ def transfers : Family :=
   { name := "4400 droits d'enregistrement (mutations immobilières)", covers := [.transactions],
     run := fun _ g _ => mutation.charges g.purchases "Code de l'enregistrement art. 252 (5 %)" }
 
+/-- Taxe de publicité foncière on the same deed (2 Dec 2026). Code de l'enregistrement art. 353-1: «Il est perçu, à
+l'occasion de l'exécution de la formalité de publicité foncière dans les conservations foncières, une taxe dite de
+publicité foncière, pour : 1°) les actes ... portant mutation ... de droit de propriété immobilier»; art. 353-2 1):
+«1%, calculé sur la valeur de l'immeuble ou des immeubles, déclarée dans le document à publier, pour les actes ...
+portant ou constatant, entre vifs, une mutation ou constitution de droits réels immobiliers»; art. 353-10: «à la
+charge de l'acquéreur». Exemptions of arts. 353-5 and 353-6 are not inputs. It is a tax of its own, booked on its own
+line under heading 6000, outside the 4400 charge, which is the 5 % droit de mutation of art. 252 alone. -/
+def publiciteFonciere : TransferDuty := { name := "taxe de publicité foncière (رسم الإشهار العقاري)", sched := Schedule.flat 100 }
+
+def publicite : Family :=
+  { name := "6000 taxe de publicité foncière (art. 353-2)", covers := [.other],
+    run := fun _ g _ => g.purchases.filterMap fun p =>
+      if !p.kind.isRealEstate then none else
+      let a := publiciteFonciere.amount p
+      if a ≤ 0 then none else
+      some (flatCharge .other "Taxe de publicité foncière (1 %)" a (event := "purchase") (base := p.price)
+        (statute := "Code de l'enregistrement arts. 353-1, 353-2 1) (1 % of the declared value), 353-10 (acquirer)")) }
+
 def transfersUnsupported (g : CanonGlobal) : List String :=
   if g.purchases.any (fun p => p.kind.isRealEstate) then
-    ["registration duty: art. 258 exemptions and the taxe de publicité foncière not applied"] else []
+    ["registration duty: art. 258 exemptions and the arts. 353-5, 353-6 exemptions from the taxe de publicité foncière not applied"] else []
 
 #guard mutation.amount { kind := .home, price := 10000000 } == 500000
+#guard publiciteFonciere.amount { kind := .home, price := 10000000 } == 100000
 
 end DzGlobal

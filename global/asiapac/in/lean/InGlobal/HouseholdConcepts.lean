@@ -544,7 +544,7 @@ def inRules (y26 : Bool) : List Rule := [
     statute := inCite y26 "Income-tax Act s. 64 (1A) (income of a minor child clubbed with the parent's income); s. 10 (32) Rs 1,500 exemption disallowed under the default regime of s. 115BAC (2) (i)"
       "Income-tax Act, 2025 s. 99 (1) (c), (5) (b) (income of a minor child included in the parent's total income); Schedule III Sl. No. 17 ₹ 1,500 exclusion disallowed under the default regime of s. 202 (2) (a) (i)",
     taxable := fun c _ => if num c "age" < 18 then pos (num c "childInvestmentIncome") else 0, acts := [.add "interest" .pit] },
-  -- fable1 (2 Dec 2026): Income-tax Act, 2025 s. 99 (1) (c), (5) (b) (1961 Act s. 64 (1A)): the same inclusion when the
+  -- model review (2 Dec 2026): Income-tax Act, 2025 s. 99 (1) (c), (5) (b) (1961 Act s. 64 (1A)): the same inclusion when the
   -- minor's passive income is stated under the ordinary income keys on the child (before: not read at all).
   { key := "interest", who := .child, name := "Interest of a minor child included with the parent",
     statute := inCite y26 "Income-tax Act s. 64 (1A) (income of a minor child clubbed with the parent's income); s. 10 (32) Rs 1,500 exemption disallowed under the default regime of s. 115BAC (2) (i)"
