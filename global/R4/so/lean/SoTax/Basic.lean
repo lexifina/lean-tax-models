@@ -66,6 +66,16 @@ def taxWithGain (f : Int → Int) (other gain : Int) : Int :=
 #guard taxWithGain taxPrinted 12000 10000 = 2328 ∧ taxPrinted 22000 = 2508
 #guard taxWithGain taxPrinted 30000 5000 = 4638
 
+/-- Law No. 37 of 2025, First Schedule art. 5(1)(t)(i): "haddii ay tahay faa'idada saamiga (dividend), waxaa lagu
+canshuurayaa boqolkiiba shan (5%)" (a dividend is taxed at 5 %), withheld by the payer (art. 91). Ministry of Finance
+Income Tax Manual, November 2025, s. XV (arts. 14, 61; First Schedule art. 5): "Dividends paid by a resident company to a
+resident individual are subject to WHT at 5%. This WHT is final tax meaning the resident individual shall not declare these
+dividends again as chargeable income". `dividends` is read as dividends of resident companies received by resident
+individuals; the tax is on the gross dividend and stays outside the First Schedule para. 1 scale. -/
+def dividendTax (d : Int) : Int := divR .down (500 * pos d) BP
+
+#guard dividendTax 20000 = 1000 ∧ dividendTax 0 = 0 ∧ dividendTax (-500) = 0
+
 def out (c : Canon) : Out :=
   let band := (c.bool? "soBandReading").getD false
   let f := if band then taxBand else taxPrinted
@@ -74,11 +84,12 @@ def out (c : Canon) : Out :=
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
     taxWithGain f (pos (a.wages + a.selfEmployment)) (share c.capitalGains i)
   let unsup :=
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["interest, dividends and rents (withholding) not modelled"] else []) ++
+    (if c.interest ≠ 0 || c.rentalIncome ≠ 0 then ["interest and rents (withholding) not modelled"] else []) ++
+    (if c.dividends ≠ 0 then ["dividends read as paid by a resident company to resident individuals: 5 % final withholding (First Schedule art. 5(1)(t)(i)); foreign dividends not told apart"] else []) ++
     (if c.capitalGains ≠ 0 then ["capitalGains read as the net gain on chargeable investment assets (art. 6 (4)); First Schedule para. 1(3) 15 % slice applied; split equally for a couple"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
-  Out.make c "SO" "USD" (sumInts ps)
-    (detail := [Out.d "taxableIncome" (sumInts (c.adults.map fun a => pos (a.wages + a.selfEmployment)) + pos c.capitalGains),
+  Out.make c "SO" "USD" (sumInts ps + dividendTax c.dividends)
+    (detail := [Out.d "dividendWithholding" (dividendTax c.dividends), Out.d "taxableIncome" (sumInts (c.adults.map fun a => pos (a.wages + a.selfEmployment)) + pos c.capitalGains),
       Out.dStr "reading" (if band then "band-consistent ($1,728 at $18,000)" else "printed First Schedule ($1,788 + 18 % above $18,000)"),
       Out.dStr "authority" "Federal Government of Somalia (Law No. 37 of 11 May 2025); member states and Somaliland not modelled",
       Out.dStr "note" "annual tax on taxable income in US dollars; employment and business income on the same scale"])

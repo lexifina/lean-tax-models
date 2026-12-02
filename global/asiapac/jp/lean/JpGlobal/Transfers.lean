@@ -337,14 +337,32 @@ def annualUnrelatedGiftCharges (g : CanonGlobal) : List Charge :=
       (statute := "相続税法21-2(1),21-7;租税特別措置法70-2-4;国税通則法118,119;同年同一受贈者の一般贈与")
 
 
+/-- fable1, 2 Dec 2026 (X-7cf0a10b). 相続税法 第21条の2 第1項 (the gift tax base is the total of the property a person
+acquired by gift «その年中において»), 第21条の5 (one 基礎控除 from that base; 租特 第70条の2の4: 110万円), 第21条の7 and
+租特 第70条の2の5 (the tariff on the base after the deduction): the gifts one donee receives in the year are one base,
+whoever the donors are. `transfers[].person` is the member of the household who receives the gift, so records with the
+same `person` are added before the deduction and the tariff (records with earlier-year `prior`, a home or a business
+part stay apart). The general-rate and the special-rate gifts are each added among themselves; a donee with both kinds
+is prorated only on the stated facts above (租特 第70条の2の5 第3項). -/
+def mergeByRecipient (ts : List Transfer) : List Transfer :=
+  let plainP (t : Transfer) : Bool := t.prior.isEmpty && t.homeValue == 0 && t.businessValue == 0
+  let plain := ts.filter plainP
+  ((plain.map (·.person)).eraseDups.filterMap fun p =>
+    match plain.filter (·.person == p) with
+    | [] => none
+    | [t] => some t
+    | t :: more =>
+      let tot := (t :: more).foldl (fun s x => s + x.statutoryValue) 0
+      some { t with value := tot, assessed := tot }) ++ ts.filter (fun t => !plainP t)
+
 def inhF2 : Family :=
   { name := "4300 相続税・贈与税", covers := [.estate],
     run := fun _ g _ => if annualGiftRecordsFacts25 g then
       annualMixedGiftCharges25 (annualGiftRecordAggregate25 g)
       else if annualMixedGiftFacts25 g then annualMixedGiftCharges25 g
       else if annualUnrelatedGiftRecords g then annualUnrelatedGiftCharges g else inheritanceCharges g
-      ++ gift.charges (g.transfers.filter (fun t => t.kind == .gift && !isSpecialGift t)) "相続税法 arts. 21-5, 21-7; 租特 70-2-4 (一般税率)"
-      ++ giftSp.charges (g.transfers.filter isSpecialGift) "相続税法 art. 21-5; 租特 70-2-4, 70-2-5 (1) (特例税率: 直系尊属からの贈与, 18歳以上)" }
+      ++ gift.charges (mergeByRecipient (g.transfers.filter (fun t => t.kind == .gift && !isSpecialGift t))) "相続税法 arts. 21-2 (1), 21-5, 21-7; 租特 70-2-4 (一般税率; 同年同一受贈者の贈与は合算)"
+      ++ giftSp.charges (mergeByRecipient (g.transfers.filter isSpecialGift)) "相続税法 arts. 21-2 (1), 21-5; 租特 70-2-4, 70-2-5 (1) (特例税率: 直系尊属からの贈与, 18歳以上; 同年同一受贈者の贈与は合算)" }
 
 def families : List Family := [inhF2]
 

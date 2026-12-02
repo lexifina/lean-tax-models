@@ -160,10 +160,10 @@ def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool
   let w := wages * 100
   let contrib := wageContribWithPartner wages excludedSipaWages w5
   let net0 := w - contrib + self * 100 + rental * 100
-  -- Corrected 2 Dec 2026 (X-4c66ef09): LIG (t.o. 2019) art. 85 inc. c): donations to the fiscos and to the
+  -- 2 Dec 2026: LIG (t.o. 2019) art. 85 inc. c): donations to the fiscos and to the
   -- institutions of art. 26 e) and f) are deducted "hasta el límite del CINCO POR CIENTO (5 %) de la ganancia neta del
   -- ejercicio"; `donation` in centavos (the household's `charitable`, a qualifying gift).
-  -- Corrected 2 Dec 2026 (X-5182dfdb): LIG art. 85 inc. i) (and b)): contributions to private retirement insurance
+  -- 2 Dec 2026: LIG art. 85 inc. i) (and b)): contributions to private retirement insurance
   -- plans under the Superintendencia de Seguros, up to the yearly maximum: ARCA, Deducciones generales, tope 2026
   -- 753.472,14 (arca.gob.ar, read 2 Dec 2026); `retiro` in centavos (the household's `pensionContributions`).
   let net := net0 - min (pos donation) (pos net0 * 5 / 100) - min (pos retiro) 75347214

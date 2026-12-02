@@ -74,7 +74,7 @@ def out25 (c : Canon) : Out :=
     -- art. 214(8): the excess of wages + dividends over 220 000 is taxed at 25 % (deductions taken from the 13 % part)
     let agg := w + dv
     let excess := pos (agg - highFrom)
-    -- Corrected 2 Dec 2026 (X-12881e3d, X-f0ef3fac, X-1f374689, X-718bd76e): Tax Code (Special Part) art. 209 п. 2
+    -- 2 Dec 2026: Tax Code (Special Part) art. 209 п. 2
     -- with art. 199 п. 4: an individual entrepreneur with no main place of work takes the standard deductions from
     -- the entrepreneurial income: art. 209 п. 1.1 (192 a month while the income is at most 3 496 a quarter, read as
     -- 13 984 a year) and п. 1.2 (56 a month a child; 107 for a parent of two or more children and for a single parent).
@@ -114,7 +114,7 @@ def out26 (c : Canon) : Out :=
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rows := (c.adults.zip (List.range n)).map fun (a, i) =>
     let w := pos a.wages
-    -- Corrected 2 Dec 2026 (X-4e21e132): art. 210 п. 1.2, 1.3 (pravo.by text as amended by Law 127-З): premiums under
+    -- 2 Dec 2026: art. 210 п. 1.2, 1.3 (pravo.by text as amended by Law 127-З): premiums under
     -- voluntary life / supplementary pension insurance contracts and the supplementary funded pension insurance are a
     -- social deduction with no yearly limit; `pensionContributions` is read as such premiums of the first adult.
     let pen := if i = 0 then pos c.pensionContributions else 0
@@ -123,7 +123,7 @@ def out26 (c : Canon) : Out :=
     let ex25 := pos (min w band30From26 - band25From26)
     let ex30 := pos (w - band30From26)
     let exd := pos (dv - band25From26)
-    -- Corrected 2 Dec 2026: art. 209 п. 2 with art. 199 п. 4: the child deductions of п. 1.2 (2026 amounts: 63, 120 for
+    -- 2 Dec 2026: art. 209 п. 2 with art. 199 п. 4: the child deductions of п. 1.2 (2026 amounts: 63, 120 for
     -- two or more children or a single parent) against the entrepreneurial income of a person with no main place of
     -- work; п. 1.1 (216 a month) while the income net of art. 205 expenses is at most 3 930 a calendar quarter (п. 2 last
     -- sentence, pravo.by text as amended by Law 127-З, read 2 Dec 2026), read as 15 720 a year.

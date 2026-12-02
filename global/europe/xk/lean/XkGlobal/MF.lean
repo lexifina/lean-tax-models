@@ -102,8 +102,18 @@ private def foldReceipts (g : CanonGlobal) (c : Canon) (raw : Json) (kind : Inco
     toJson (isum ((receipts.filter (·.person == owner)).map (·.amount)))
   if byAdult.isEmpty && (arrField raw key).isEmpty then raw else raw.setObjVal! key (.arr byAdult)
 
+/-- 2 Dec 2026: Law 05/L-028 neni 14 par. 2 (Gazeta Zyrtare 22/2015): «Dhuratat në para apo gjësende të pranuara nga
+rezidentët përfshihen në të ardhurat tjera, nëse dhuratat e tilla tejkalojnë shumën pesëmijë euro (5.000 €) në një
+periudhë tatimore»; par. 3 exempts gifts between spouses, from a parent to a child and from children to parents. Gifts
+received (`transfers` of kind gift) by each adult, when above 5 000 in the year. -/
+private def giftsByAdult (g : CanonGlobal) (c : Canon) : Array Json :=
+  let tot (owner : Nat) : Int := isum ((g.transfers.filter fun t => t.kind == .gift && t.person == owner && t.relation != .spouse && t.relation != .child && t.relation != .parent).map (·.statutoryValue))
+  if c.adults.zipIdx.any (fun (_, o) => tot o > 5000) then c.adults.zipIdx.toArray.map fun (_, o) => toJson (if tot o > 5000 then tot o else 0) else #[]
+
 def foldRecords (g : CanonGlobal) (c : Canon) : Canon :=
-  { c with raw := foldReceipts g c (foldReceipts g c c.raw .rent rentByAdultKey) .interest interestByAdultKey }
+  let r := foldReceipts g c (foldReceipts g c c.raw .rent rentByAdultKey) .interest interestByAdultKey
+  let ga := giftsByAdult g c
+  { c with raw := if ga.isEmpty then r else r.setObjVal! "xkGiftsByAdult" (.arr ga) }
 
 private def receiptAt (amounts : Array Json) (owner : Nat) : Int :=
   match amounts[owner]? with
@@ -123,7 +133,8 @@ private def postRetirementForeignWorkWages (c : Canon) (owner : Nat) : Int :=
 private def pitWithReceipts (m : GlobalModel) (args : List String) (c : Canon) : Json :=
   let rents := arrField c.raw rentByAdultKey
   let interest := arrField c.raw interestByAdultKey
-  let foreignWages := postRetirementForeignWorkWages c
+  let gifts := arrField c.raw "xkGiftsByAdult"
+  let foreignWages := fun (owner : Nat) => postRetirementForeignWorkWages c owner + receiptAt gifts owner
   if rents.isEmpty && interest.isEmpty && !c.adults.zipIdx.any (fun (_, owner) => foreignWages owner > 0) then
     m.pit args c
   else

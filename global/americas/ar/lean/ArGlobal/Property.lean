@@ -41,7 +41,7 @@ def wealthF : Family :=
       if g.entity == .company then [] else
       (g.assets.map (·.person)).eraseDups.map fun p =>
         let as := g.assets.filter (·.person == p)
-        -- Corrected 2 Dec 2026 (X-e68de08d): Ley 23.966 Título VI art. 25 (Ley 27.743 art. 63), text of
+        -- 2 Dec 2026: Ley 23.966 Título VI art. 25 (Ley 27.743 art. 63), text of
         -- argentina.gob.ar/normativa/nacional/ley-23966-365/actualizacion read 2 Dec 2026: "d. Para el período fiscal 2026
         -- ... - 13.688.704,13 - 0,50% ... 13.688.704,13 en adelante 68.443,52 0,75%": two bands, no 1,00 % band. The
         -- minimum and the band limit stay at the fiscal-2025 amounts until ARCA publishes the indexed 2026 amounts.
