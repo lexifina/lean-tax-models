@@ -43,7 +43,29 @@ def cgF : Family :=
   { name := "1100 impuesto a la renta único: utilidad en la enajenación de acciones (LRTI)", covers := [.pit],
     run := fun _ g _ => cgtCharges "Impuesto a la renta único sobre utilidades en la enajenación de acciones (10 %)" "LRTI (last reform 24 Oct 2025) artículo innumerado: share gains of individuals \"estarán sujetas, al momento de la enajenación, a un impuesto a la renta único con tarifa del 10%\"; base: \"valor real de la enajenación\" less acquisition cost and \"gastos directamente relacionados\"; art. 9 num. 14 (RO 699 of 9 Dec 2024): \"la enajenación ocasional de inmuebles ... hasta por dos (2) enajenaciones por año\" exempt" (taxable g) gainOf taxOf g }
 
-def families : List Family := [capF, cgF]
+/-- 2 Dec 2026: LRTI art. 8 num. 3 («Las utilidades provenientes de la enajenación de bienes muebles o inmuebles
+ubicados en el país») with no separate rate for bonds: the gain is ordinary taxed income on the art. 36 scale, here as
+the 1.x tax with the gain less the 1.x tax without it. Art. 9 num. 15.1: exempt are the «rendimientos y beneficios»
+of fixed-income securities «que se negocien a través de las bolsas de valores del país», issued for 180 days or more
+and held «por lo menos 180 días de manera continua»: a `listed` bond held six months or more is not charged. -/
+def bondGain (g : CanonGlobal) : Int :=
+  pos (isum ((g.disposals.filter fun d => d.kind == .bonds && !(d.listed && d.heldMonths ≥ 6)).map (·.gain)))
+
+def bondFOf (pitOf : List String → Canon → Int) : Family :=
+  { name := "1100 utilidad en la enajenación de bonos (LRTI art. 8 num. 3, tarifa del art. 36)", covers := [.pit],
+    run := fun args g _ =>
+      let bg := bondGain g
+      if g.entity == .company || bg == 0 then [] else
+      let c := g.household
+      let c' := { c with interest := c.interest + bg, raw := c.raw.setObjVal! "interest" (Lean.toJson (c.interest + bg)) }
+      let t := pitOf args c' - pitOf args c
+      if t ≤ 0 then [] else
+      [flatCharge .pit "Impuesto a la renta sobre la utilidad en la enajenación de bonos (tarifa del art. 36)" t (base := bg)
+        (statute := "LRTI art. 8 num. 3, art. 36 lit. a; art. 9 num. 15.1 (exchange-traded fixed income held 180 days or more: exempt)")] }
+
+def bondF : Family := bondFOf pitOf
+
+def families : List Family := [capF, cgF, bondF]
 
 def absent : List Absent :=
   []
@@ -53,7 +75,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entity == .company then [] else
   when (g.disposals.any fun d => d.kind == .listedShares) "listed shares: exempt to 50 fracciones básicas a year (art. 9 num. 24; 2025 fracción básica not held), excess 5 %: not charged (incomplete)"
   ++ when (decide (reCount g > 2)) "more than two real-estate sales in the year: not occasional (art. 9 num. 14), progressive scale: not modelled (incomplete)"
-  ++ when (g.disposals.any fun d => !isRe d && d.kind != .unlistedShares && d.kind != .listedShares && !other3 d) "gains on other assets (bonds, movables, business): renta gravada at the art. 36 scale (no separate rate in the text): not modelled (incomplete)")
+  ++ when (g.disposals.any fun d => !isRe d && d.kind != .unlistedShares && d.kind != .listedShares && d.kind != .bonds && !other3 d) "gains on other assets (movables, business): renta gravada at the art. 36 scale (no separate rate in the text): not modelled (incomplete)")
   ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent) "additional income items other than interest, dividends and rent: not taxed by this family"
   ++ when (g.entity != .company && (g.disposals.any isLongListed || g.incomes.any fun i => i.kind == .interest || i.kind == .dividend || i.kind == .rent)) "additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"
 

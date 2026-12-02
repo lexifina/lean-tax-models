@@ -16,10 +16,64 @@ def copyRaw (_ : List String) (j : Json) : Json :=
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => (Compare26.Us.out c).toJson
 
-def pitLine26 (_ : List String) (j : Json) : Json :=
+def pitLine26Core (_ : List String) (j : Json) : Json :=
   match Compare26.parseCanon j with
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => (Compare26.Us.out { c with year := 2026 }).toJson
+
+/-! ## Supplemental Nutrition Assistance Program (2 Dec 2026)
+7 U.S.C. 2014 (c): a household is ineligible if its income after the deductions of (e) exceeds the poverty line, and,
+where it has no elderly or disabled member, if its income before those deductions exceeds the poverty line by more
+than 30 per centum; 2014 (e) (1) the standard deduction, (e) (2) (B) «a deduction of 20 percent of all earned income»;
+2017 (a): the allotment is the thrifty food plan «reduced by an amount equal to 30 per centum of the household's
+income ... rounded to the nearest lower whole dollar», with the minimum allotment for households of one and two.
+Monthly figures of the Food and Nutrition Service tables for the 48 States and the District of Columbia (fns.usda.gov,
+read 2 Dec 2026): fiscal year 2026 (October 2025 to September 2026) and fiscal year 2027 (from October 2026); calendar
+2026 is nine months of the first and three of the second. Household key `usSnapClaimed` true: the household takes
+part. Income: a twelfth of the year's wages and self-employment (earned), pensions, social security, interest,
+dividends and positive rents (unearned). Elderly: an adult of 60 or more (no gross test). Not applied (no inputs): the
+excess shelter, dependent care, medical and child support deductions, the resource limits, the work requirements,
+State broad-based categorical eligibility, Alaska, Hawaii and the territories (no figure there). No key: nothing. -/
+def snapPick (xs : List Int) (add : Int) (n : Nat) : Int :=
+  if n == 0 then 0 else if n ≤ 8 then xs.getD (n - 1) 0 else xs.getD 7 0 + add * ((n : Int) - 8)
+
+/-- (net limit, gross limit, maximum allotment, standard deduction, minimum allotment) of a month. -/
+def snapRow (fy27 : Bool) (n : Nat) : Int × Int × Int × Int × Int :=
+  if fy27 then
+    (snapPick [1330, 1804, 2277, 2750, 3224, 3697, 4170, 4644] 474 n, snapPick [1729, 2345, 2960, 3575, 4191, 4806, 5421, 6037] 616 n,
+     snapPick [306, 562, 808, 1023, 1217, 1463, 1616, 1841] 225 n, (if n ≤ 3 then 217 else if n == 4 then 229 else if n == 5 then 268 else 308), 25)
+  else
+    (snapPick [1305, 1763, 2221, 2680, 3138, 3596, 4055, 4513] 459 n, snapPick [1696, 2292, 2888, 3483, 4079, 4675, 5271, 5867] 596 n,
+     snapPick [298, 546, 785, 994, 1183, 1421, 1571, 1789] 218 n, (if n ≤ 3 then 209 else if n == 4 then 223 else if n == 5 then 261 else 299), 24)
+
+def snapMonth (fy27 : Bool) (n : Nat) (earned unearned : Int) (elderly : Bool) : Int :=
+  let (netLim, grossLim, maxA, std, minA) := snapRow fy27 n
+  let gross := earned + unearned
+  if n == 0 || (!elderly && gross > grossLim) then 0 else
+  let net := max 0 (gross - earned * 20 / 100 - std)
+  if net > netLim then 0 else
+  let b := maxA - (30 * net + 99) / 100
+  max 0 (if n ≤ 2 then max b minA else b)
+
+#guard snapMonth false 1 0 0 false == 298 ∧ snapMonth false 4 2000 0 false == 994 - (30 * (2000 - 400 - 223) + 99) / 100
+#guard snapMonth false 4 3500 0 false == 0 ∧ snapMonth true 1 1700 0 false == 25 ∧ snapMonth true 2 1900 0 false == 171
+
+def snapYear (j : Json) : Int :=
+  if !boolField j "usSnapClaimed" then 0 else
+  let st := (strField j "usState").toUpper
+  if st == "AK" || st == "HI" || st == "GU" || st == "VI" then 0 else
+  let adults := (arrField j "adults").toList
+  let n := adults.length + (arrField j "children").size
+  let earned := isum (adults.map fun a => max 0 (intField a "wages") + max 0 (intField a "selfEmployment")) / 12
+  let unearned := (isum (adults.map fun a => max 0 (intField a "pension") + max 0 (intField a "socialSecurity"))
+    + max 0 (intField j "interest") + max 0 (intField j "dividends") + max 0 (intField j "rentalIncome")) / 12
+  let elderly := adults.any fun a => intField a "age" 40 ≥ 60
+  9 * snapMonth false n earned unearned elderly + 3 * snapMonth true n earned unearned elderly
+
+def pitLine26 (args : List String) (j : Json) : Json :=
+  let o := pitLine26Core args j
+  let s := snapYear j
+  if s ≤ 0 then o else o.setObjVal! "benefits" (toJson (intField o "benefits" + s))
 
 /-- The 2026 federal income tax of a household (for stacking). -/
 def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine26 args c.raw)
