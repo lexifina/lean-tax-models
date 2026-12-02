@@ -28,13 +28,55 @@ activité professionnelle non salariée"; art. 19: professional profits of natur
 fraction de bénéfice inférieur à 1.000 FD est négligée. 2) Le taux de l'impôt sur les bénéfices professionnels est fixé
 à 25 % du bénéfice net imposable." `selfEmployment` is read as the net taxable profit. The impôt minimum forfaitaire
 (arts. 57-61: 1 % of turnover, at least 120,000 FD, due when above this tax) needs the turnover and is not computed. -/
+def djHas (j : Lean.Json) (k : String) : Bool := match j.getObjVal? k with | .ok _ => true | _ => false
+
+/-- fable1, 2 Dec 2026 (key request DJ adults[].turnover + patente; X-daaf693e, X-388e6546). CGI art. 59 (1) 1°: the
+base is «le chiffre d'affaire hors TVA de l'exercice précédent»; art. 60: «1 % du chiffre d'affaire ... En aucun cas le
+montant de l'impôt ne peut être inférieur à 120.000 FD»; art. 61 (1): «dû s'il est supérieur au montant de l'impôt sur
+les bénéfices ou dans l'hypothèse d'un résultat déficitaire»; art. 62 (2): for a taxpayer whose contribution des
+patentes is below 120.000 FD the minimum equals the patente. Adult keys `turnover` (prior-year turnover without VAT)
+and `patente` (the contribution des patentes due); neither given: no minimum is computed (as before). -/
+def imfOf (ra : Lean.Json) : Option Int :=
+  if !(djHas ra "turnover" || djHas ra "patente") then none else
+  let pat := intField ra "patente"
+  some (if djHas ra "patente" && pat < 120000 then pos pat else max 120000 (pos (intField ra "turnover") / 100))
+
+/-- fable1, 2 Dec 2026 (key request DJ adults[].patenteClass; X-099c62d3, X-104ffc71). Décret n° 2013-055/PR/MTRA
+(journalofficiel.dj) art. 7: «le taux de cotisation applicable au travailleur indépendant est fixé à 7%»; art. 9, table
+for workers with a NIF, by patente class: 1 to 4: base 300 000 a month, 252 000 a year; 5 to 6: 250 000, 210 000;
+7: 80 000, 67 200; 8: 60 000, 50 400; 9: 50 000, 42 000; 10: 25 000, 21 000. The contribution is on the theoretical base
+of the class, not on the profit. Adult key `patenteClass` (1 to 10); none: no contribution (as before). -/
+def patenteClassContribution (c : Int) : Int :=
+  if 1 ≤ c && c ≤ 4 then 252000 else if c == 5 || c == 6 then 210000 else if c == 7 then 67200
+  else if c == 8 then 50400 else if c == 9 then 42000 else if c == 10 then 21000 else 0
+
 def ibpPersons : Family :=
-  { name := "1100 Impôt sur les bénéfices professionnels (personnes physiques)", covers := [.pit],
+  { name := "1100 Impôt sur les bénéfices professionnels (personnes physiques)", covers := [.pit, .sscSelf],
     run := fun _ g _ => if g.entity == .company then [] else
-      (g.household.adults.zipIdx.filter fun (a, _) => a.selfEmployment > 0).map fun (a, k) =>
-        charge .pit "Impôt sur les bénéfices professionnels (personnes physiques, 25 %)" a.selfEmployment
-          (fun b => pos b / 1000 * 1000) (fun b => divR .down (2500 * b) BP) (event := s!"adult {k + 1}")
-          (statute := "CGI art. 18, 19, 56 (1) (fraction below 1,000 FD dropped), 56 (2) (25 % of the net taxable profit); impôt minimum forfaitaire (arts. 57-61) not computed") }
+      g.household.adults.zipIdx.flatMap fun (a, k) =>
+        let ra := (arrField g.household.raw "adults")[k]?.getD Lean.Json.null
+        let ibp := if a.selfEmployment > 0 then divR .down (2500 * (pos a.selfEmployment / 1000 * 1000)) BP else 0
+        let ibpCh := if a.selfEmployment > 0 then
+          [charge .pit "Impôt sur les bénéfices professionnels (personnes physiques, 25 %)" a.selfEmployment
+            (fun b => pos b / 1000 * 1000) (fun b => divR .down (2500 * b) BP) (event := s!"adult {k + 1}")
+            (statute := "CGI art. 18, 19, 56 (1) (fraction below 1,000 FD dropped), 56 (2) (25 % of the net taxable profit); impôt minimum forfaitaire (arts. 57-62) compared when the adult states turnover or patente")]
+          else []
+        let taxCh := match imfOf ra with
+          | some m => if m > ibp then
+              [flatCharge .pit "Impôt minimum forfaitaire (1 % du chiffre d'affaires hors TVA de l'exercice précédent)" m
+                (event := s!"adult {k + 1}") (base := pos (intField ra "turnover"))
+                (statute := "CGI art. 59 (1) 1°, 60 (1 %, at least 120.000 FD), 61 (1) (due when above the impôt sur les bénéfices or on a loss), 62 (2) (the patente when it is below 120.000 FD)")]
+            else ibpCh
+          | none => ibpCh
+        let cot := patenteClassContribution (intField ra "patenteClass")
+        taxCh ++ (if cot > 0 then
+          [flatCharge .sscSelf "Cotisation CNSS du travailleur indépendant (7 % de l'assiette théorique de la classe de patente)" cot
+            (event := s!"adult {k + 1}") (level := .social) (base := cot * 100 / 7)
+            (statute := "Décret n° 2013-055/PR/MTRA art. 7 (7 %), art. 9 (assiette par catégorie de patente)")]
+          else []) }
+
+#guard (ibpPersons.run [] { id := "t", household := { id := "t", adults := [{ selfEmployment := -720000 }] } } []).map (·.due) == []
+#guard patenteClassContribution 7 == 67200 ∧ patenteClassContribution 10 == 21000 ∧ patenteClassContribution 0 == 0
 
 #guard (ibpPersons.run [] { id := "t", household := { id := "t", adults := [{ selfEmployment := 8831250 }, { selfEmployment := 900000 }] } } []).map (·.due) == [2207750, 225000]
 
