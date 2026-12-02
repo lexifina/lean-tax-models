@@ -705,7 +705,7 @@
 "currency": "EUR",
 "exe": "global/europe/gr/lean/.lake/build/bin/grglobal",
 "fx": 0.885,
-"mtime": 1796222585,
+"mtime": 1796227014,
 "years": [
 2025,
 2026
@@ -989,7 +989,7 @@
 "currency": "KRW",
 "exe": "global/asiapac/kr/lean/.lake/build/bin/krglobal",
 "fx": 1420.0,
-"mtime": 1796226545,
+"mtime": 1796226787,
 "years": [
 2025,
 2026
@@ -1362,7 +1362,7 @@
 "currency": "NOK",
 "exe": "global/europe/no/lean/.lake/build/bin/noglobal",
 "fx": 10.4,
-"mtime": 1796218847,
+"mtime": 1796226873,
 "years": [
 2025,
 2026
@@ -1566,7 +1566,7 @@
 "currency": "SAR",
 "exe": "global/R5/sa/lean/.lake/build/bin/saglobal",
 "fx": 3.75,
-"mtime": 1796225527,
+"mtime": 1796226893,
 "years": [
 2025,
 2026
@@ -1975,7 +1975,7 @@
 "currency": "VND",
 "exe": "global/asiapac/vn/lean/.lake/build/bin/vnglobal",
 "fx": 25900.0,
-"mtime": 1796224507,
+"mtime": 1796226981,
 "years": [
 2025,
 2026

@@ -31,7 +31,10 @@ def citRate (co : Company) : Int :=
 def zakatShareBp (g : CanonGlobal) : Int :=
   BP - ({ regime := { name := "", sched := Schedule.flat 0 }, shareKey := "zakatShareBp", shareComplement := true } : CorpRule).shareOf g
 
-def incomeTax (co : Company) : CorpRegime := { name := "ضريبة الدخل", sched := Schedule.flat (citRate co) }
+-- Corrected 2 Dec 2026 (X-0ac8ec13): Implementing Regulations art. 11(1) (ZATCA Regulations_of_Income_Tax.pdf, read 2 Dec 2026):
+-- "على أن يكون الحد الأقصى المسموح بحسمه في كل سنة ضريبية لا يتجاوز (25%) من الربح السنوي طبقا لإقرار المكلف": losses carried
+-- forward reduce at most 25 % of the year profit.
+def incomeTax (co : Company) : CorpRegime := { name := "ضريبة الدخل", sched := Schedule.flat (citRate co), lossFull := 0, lossExcessBp := 2500 }
 
 def whtNonResident : Wht :=
   { name := "ضريبة الاستقطاع",
@@ -55,7 +58,7 @@ def corporate : Family :=
       ++ whtNonResident.charges co }
 
 def corporateUnsupported (g : CanonGlobal) : List String :=
-  (if g.entity == .company && g.company.lossesForward ≠ 0 then ["losses: annual cap of the Implementing Regulations not read; offset in full"] else [])
+  (if g.entity == .company && g.company.lossesForward ≠ 0 then ["losses carried forward: at most 25 % of the year profit is offset (Implementing Regulations art. 11(1))"] else [])
   ++ corpInputsUnread g false true false true
 
 #guard (incomeTax {}).citTax { profit := 1000000 } == 200000
