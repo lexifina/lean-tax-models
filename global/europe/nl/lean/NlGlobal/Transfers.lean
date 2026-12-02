@@ -90,9 +90,19 @@ def giftRecipientUnit (g : CanonGlobal) (t : Transfer) : Transfer :=
     { t with person := 0 }
   else t
 
+/-- Successiewet art. 28 (2025 and 2026 text): "Schenkingen, door ouders tezamen of afzonderlijk gedurende een
+kalenderjaar aan een kind gedaan, worden aangemerkt als één schenking ten belope van het gezamenlijk bedrag"; art. 26
+lid 1: "Partners worden voor de berekening van de schenkbelasting als één en dezelfde persoon aangemerkt". On a line
+of two adults who each give to a child (the stated recipient is younger than both adults, so it is not one of them)
+the two gifts are one gift: one exemption of art. 33 5° and one first bracket of art. 24. -/
+def parentsOneGift (g : CanonGlobal) (t : Transfer) : Transfer :=
+  if g.entity == .household && g.household.adults.length == 2 && t.relation == .child && t.person < 2 &&
+      g.household.adults.all (fun a => t.recipientAge < a.age) then { t with person := 0 }
+  else t
+
 def perDonorRecipient (g : CanonGlobal) : List Transfer :=
   let gifts := giftInputs g
-  if !donorGroupsKnown g then perRecipient (gifts.map (·.1)) else
+  if !donorGroupsKnown g then perRecipient (gifts.map (fun p => parentsOneGift g p.1)) else
   let grouped := gifts.foldl (fun acc p =>
     let key := donorGroup g p.2
     let recipient := giftRecipientUnit g p.1

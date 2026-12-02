@@ -39,11 +39,36 @@ def gxCompanyCharges (g : CanonGlobal) : List Charge :=
     charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
       (statute := st)
 
+/-- fable1, 2 Dec 2026. VKM Nr. 77, datë 28.1.2015, Kreu III (held `AL_vkm77.pdf`): pika 6 "I vetëpunësuari ... të
+paguajë për vete një kontribut të detyrueshëm për sigurimet shoqërore, në masën 23% të pagës, por jo më pak se paga
+minimale mujore dhe sipas përcaktimit të vetë personit, deri në nivelin e pagës maksimale"; pika 7 "... për sigurimin e
+kujdesit shëndetësor, në masën 3.4% të dyfishit të pagës minimale mujore". Minimum monthly wage for contributions:
+40,000 lekë to 31.12.2025, 50,000 lekë from 1 January 2026 (Tax Administration notice of 14.1.2026, held
+`AL_limits_2026.html`). The compulsory minimum is charged for 12 months (a higher chosen base is not an input);
+self-employed in agriculture (own scheme) and unpaid family members (pika 8-9) not modelled. Returns (social, health). -/
+def selfMinimum (year : Nat) : Int × Int :=
+  let minWage : Int := if year ≤ 2025 then 40000 else 50000
+  (12 * (minWage * 23 / 100), 12 * (2 * minWage * 34 / 1000))
+
+def selfCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.selfEmployment)).flatMap fun (_, i) =>
+    let (s, h) := selfMinimum g.year
+    [flatCharge .sscSelf "Kontributi i sigurimeve shoqërore (i vetëpunësuari, 23 % e pagës minimale)" s (level := .social)
+       (event := s!"adult {i + 1}") (statute := "VKM Nr. 77/2015 Kreu III pika 6: 23 % of the wage, not less than the minimum monthly wage (40,000 lekë in 2025, 50,000 lekë from 1.1.2026), 12 months"),
+     flatCharge .sscSelf "Kontributi i sigurimit shëndetësor (i vetëpunësuari, 3,4 % e dyfishit të pagës minimale)" h (level := .social)
+       (event := s!"adult {i + 1}") (statute := "VKM Nr. 77/2015 Kreu III pika 7: 3.4 % of twice the minimum monthly wage, 12 months")]
+
+#guard selfMinimum 2026 == (138000, 40800)
+#guard selfMinimum 2025 == (110400, 32640)
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200 employer contributions (gap)", covers := [.sscEmployer],
      run := fun args g prev =>
-       gxHouseholdCharges g ++ gxCompanyCharges g }]
+       gxHouseholdCharges g ++ gxCompanyCharges g },
+   { name := "2300 self-employed contributions (minimum)", covers := [.sscSelf],
+     run := fun args g prev => selfCharges g }]
 
 def absent : List Absent :=
   []
