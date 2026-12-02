@@ -32,7 +32,12 @@ def intRule : StackRule :=
     incomeKinds := [.interest], foreign := some false, into := .interest }
 
 /-- Entries 9 and 10: one family under the 2025 dividends family's name (the interest family maps to none). -/
-def capF26 : Family := stackRuleFamily base26.pit base26.route [divRule, intRule] imrDiv.name
+def routeP (g : CanonGlobal) : Canon :=
+  let c := base26.route g
+  let r (p : Nat) : Int := sumInts ((g.incomes.filter fun i => (i.kind == .dividend || i.kind == .interest) && !i.foreign && i.person == p).map (·.amount))
+  if r 0 + r 1 ≤ 0 then c else { c with raw := (c.raw.setObjVal! "cdCapRec0" (toJson (r 0))).setObjVal! "cdCapRec1" (toJson (r 1)) }
+
+def capF26 : Family := stackRuleFamily base26.pit routeP [divRule, intRule] imrDiv.name
 
 /-- Entry 10's 2025 family in 2026: its items are stacked by `capF26` (second rule); it books nothing itself. -/
 def intF26 : Family := { imrInt with run := fun _ _ _ => [] }

@@ -34,7 +34,11 @@ def fam0 : Family :=
       ++ ((adults g).map fun (a, k) =>
         -- 健康保険法40,156(1),160条の2,161(1): Apr–Dec support uses the same standard remuneration as medical premiums.
         charge .sscEmployer "子ども・子育て支援金 (employer 0.115 % from Apr 2026)" a.wages (fun w => (RetainedSocial.coverOf g k : Int) * JpTax.kenpoStd w) (fun b => divR .down (1035 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法40,156(1),160条の2,161(1); 協会けんぽ東京 令和8年度: standard monthly remuneration, 0.23% shared from April"))
-      ++ (((koyoAdults g).filter fun (_, k) => !((JpGlobal.Social.ordinaryEmploymentExcluded g k || JpGlobal.Social.ordinaryEmploymentUnresolved g k) && !a0.contains "--oecd")).map fun (a, k) =>
+      -- fable1, 2 Dec 2026 (CALC-JP-2): 雇用保険法 第4条第1項, 第6条; 徴収法 第12条, 第31条: a worker of 20 hours or more who
+      -- is no student is insured unless an exclusion is stated, and the employer owes its share whenever the worker
+      -- owes his: a missing jpEmploymentInsuranceStatus is read as insured on both sides (the employee side since
+      -- BL-JP-1); only "excluded" switches both off.
+      ++ (((koyoAdults g).filter fun (_, k) => !(JpGlobal.Social.ordinaryEmploymentExcluded g k && !a0.contains "--oecd")).map fun (a, k) =>
         -- Both-year source words, versions and conditions: owners/JP/LAW_EMPLOYMENT_SECTORS.md.
         let numerator := RetainedSocial.employmentNumerator (employerOf g k)
         charge .sscEmployer
@@ -48,10 +52,12 @@ def fam0 : Family :=
 def unsupported (g : CanonGlobal) : List String := RetainedSocial.unsupported g
 
 def hh (age : Nat) (w : Int) : CanonGlobal := { id := "h", household := { id := "h", adults := [{ age := age, wages := w }] } }
-/- Act4-6: helper hh omits insured status, so employment component is uncomputed.
+/- fable1, 2 Dec 2026 (CALC-JP-2): the helper hh states no insured status and full-time hours, so the worker is read
+as insured (雇用保険法 第4条第1項, 第6条) and the employer's 雇用 share (51 750, the figure this comment already gave) is
+the last amount of both guards; before, the guards pinned it as uncomputed.
 6 m, age 45: health 6 m x 59.16 / 1200 = 295 800 (2025: 297 650); 介護 48 450; 支援金 5 175; 雇用 51 750. -/
-#guard ((fam0.run [] (hh 45 6000000) []).map (·.due)) == [549000, 21600, 295800, 48450, 5175]
-#guard ((fam0.run [] (hh 30 6000000) []).map (·.due)) == [549000, 21600, 295800, 5175]
+#guard ((fam0.run [] (hh 45 6000000) []).map (·.due)) == [549000, 21600, 295800, 48450, 5175, 51750]
+#guard ((fam0.run [] (hh 30 6000000) []).map (·.due)) == [549000, 21600, 295800, 5175, 51750]
 #guard (((JpGlobal.Social.fam0.run [] (hh 30 6000000) []).map (·.due)).take 2) == [549000, 297650]
 
 #guard ((fam0.run [] { id := "company-check", year := 2026, entity := .company, household := { id := "company-check" }, company := { payroll := 1000000 } } []).map (·.due)) == [8625]

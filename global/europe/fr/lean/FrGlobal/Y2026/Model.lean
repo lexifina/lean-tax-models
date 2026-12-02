@@ -66,6 +66,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "CIBS art. L. 453-45, L. 453-82 as stated in the 2026 notice 3517-S (impots.gouv.fr): 3 %, thresholds 750 M€ and 25 M€; the family charges from 2026"
   | "4100 Cotisation foncière des entreprises (CFE)" =>
     .same "CGI art. 1447, 1467 (france-law HEAD): base and local rate are inputs; the family charges from 2026"
+  | "2300 cotisations des travailleurs indépendants (régime réel)" =>
+    .same "Urssaf 2026 rates page (Pass 48 060 €; décret n° 2024-688, LFSS 2024 art. 18): the family charges from 2026"
   | "6000 Cotisation sur la valeur ajoutée des entreprises (CVAE)" =>
     .same "CGI art. 1586 quater NOTA (france-law HEAD): loi 2025-127 art. 62 VI A, rates for the impositions due for 2026 and 2027; the family charges only in those years"
   | "5200 Taxe fixe sur les certificats d'immatriculation (10)" => .same "CIBS L. 421-30 1°, L. 421-38 (11 €), L. 421-39, L. 421-40 at france-law HEAD (LEGI consolidated, L. 421-30 NOTA: loi 2025-127 art. 29 II changes only 2° to 4° from 1.1.2026): unchanged; the family has no date window (fixed 11 € per registration)"

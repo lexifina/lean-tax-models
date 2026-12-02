@@ -108,7 +108,17 @@ def out (c : Canon) : Out :=
   -- (the 20 % withheld under art. 120 is credited, art. 121): the household's `capitalGains` joins it
   let cap := pos c.dividends + pos c.interest + pos c.capitalGains
   -- Y2026
-  let capBy (i : Nat) : Int := if n == 2 then (if i = 0 then half1 cap else half2 cap) else if i = 0 then cap else 0
+  /- Loi 23/053 arts. 58-59: the IRPP is on « la somme des revenus nets catégoriels, dont dispose le contribuable »: an
+  `incomes[]` dividend or interest record belongs to its `person`. The route (Y2026/Capital.lean) states the records'
+  totals per adult (`cdCapRec0`, `cdCapRec1`); the capital income then follows that ownership, and is split equally
+  only when no record names an owner (household aggregates). -/
+  let rec0 := pos ((c.int? "cdCapRec0").getD 0)
+  let rec1 := pos ((c.int? "cdCapRec1").getD 0)
+  let capBy (i : Nat) : Int :=
+    if n == 2 then
+      (if rec0 + rec1 > 0 then (if i = 0 then divR .down (cap * rec0) (rec0 + rec1) else cap - divR .down (cap * rec0) (rec0 + rec1))
+       else if i = 0 then half1 cap else half2 cap)
+    else if i = 0 then cap else 0
   -- Y2026: the IRPP of art. 118 on net wages (art. 71 deductions) plus capital income
   -- Loi 23/053 art. 58 4.-6.: business, professional and agricultural profits are categories of the global income
   -- (each adult's net `selfEmployment`); art. 122: the IRPP is then not below 1 % of the turnover of the year (the

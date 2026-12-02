@@ -69,8 +69,19 @@ def ordinaryBase (g : CanonGlobal) (i : Nat) : Int :=
   let raw := ((arrField g.household.raw "adults").toList).getD i Json.null
   (TzTax.person { a with pension := TzTax.pensionAmount a raw } (boolField raw "tzApprovedFundMember" true)).total + pos a.selfEmployment
 
+/-- ITA Cap. 332 s. 105 (1) and First Schedule para. 4 (b) (ii): « Where a resident person (a) pays a dividend, interest,
+natural resource payment, rent or royalty; and (b) the payment has a source in the United Republic ... the person shall
+withhold income tax from the payment »; « interest or rent paid to a non-resident withholdee - ten percent ». The
+recipient is a non-resident when the household or the line says `taxResident` = false or the adult `resident` = false;
+a household aggregate and a record not marked `foreign` have their source in the United Republic. The tax withheld is
+the non-resident's tax on that interest (final withholding payment, s. 86). -/
+def nonResident (g : CanonGlobal) (i : Nat) : Bool :=
+  bool? g.household.raw "taxResident" == some false || bool? g.raw "taxResident" == some false
+  || bool? (((arrField g.household.raw "adults").toList).getD i Json.null) "resident" == some false
+
 def supported (g : CanonGlobal) (x : Income) : Bool :=
   x.person < g.household.adults.length
+  && !nonResident g x.person
   && strField g.household.raw "region" != "zanzibar"
   && strField g.raw "region" != "zanzibar"
   && bool? g.household.raw "taxResident" != some false
@@ -102,12 +113,20 @@ def charges (g : CanonGlobal) : List Charge :=
       [{ (flatCharge .pit "Ordinary interest assessment after source-tax credit" (due - credit)
         (event := s!"adult {i + 1}") (statute := "ITA Cap.332 ss.9,112; First Schedule para.1(1)")
         (base := amount)) with gross := due, credit := credit }]
-  finals ++ source ++ assessed
+  let nonRes := xs.flatMap fun (x, j, event) =>
+    if x.person < g.household.adults.length && nonResident g x.person && !x.foreign && !boolField j "exempt" then
+      [charge .pit "Withholding tax on interest paid to a non-resident (10 %, final)" x.amount id
+        (fun a => pos a * 1000 / 10000) (event := event)
+        (statute := "ITA Cap.332 s.105(1); First Schedule para.4(b)(ii), 10%; final withholding payment (s.86)")]
+    else []
+  finals ++ source ++ assessed ++ nonRes
 
 def notes (g : CanonGlobal) : List String :=
   if g.companyOnly then [] else
   (items g).filterMap fun (x, j, event) =>
-    if !supported g x then some s!"1100 interest {event}: person, Mainland or resident scope unsupported"
+    if x.person < g.household.adults.length && nonResident g x.person then
+      (if x.foreign then some s!"1100 interest {event}: foreign-source interest of a non-resident is outside the Act" else none)
+    else if !supported g x then some s!"1100 interest {event}: person, Mainland or resident scope unsupported"
     else if scope x j == 0 then
       some s!"1100 interest {event}: assessment not computed; financial-institution deposit, business or foreign-source qualification not established (ITA s.111(1)(b)); any source withholding is separate"
     else none
