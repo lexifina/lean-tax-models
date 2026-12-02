@@ -66,6 +66,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5121 Akciza" => .replace [AlGlobal.Consumption.akF (AlGlobal.Y2026.Excise.ak26 ++ (AlGlobal.Consumption.ak25.filter (fun r => r.good == .beer || r.good == .wine || r.good == .spirits)).map fun r => { r with validFrom := "2026-01-01", validTo := "", statute := r.statute ++ "; carried forward, 2026 unverified" })]
   | "2200 employer contributions (gap)" => .same "Udhëzimi 23/2014 pika 10 (punëdhënësi 15 % + 1,7 %): the same blob e13d4ac06 in the QBZ versions of 2024-12-30, 2025-05-02 and 2026-07-21 (Udhëzimi 16/2026 changes pika 11 only); Ligji 7703 last version 2023-07-21 (albania-law); the 2026 minimum and maximum bases (VKM) not read, not applied as in 2025"
   | "1100 Gains of individuals on shares and property (G1)" => .same "PwC Albania 22.7.2026 (after Ligji 81/2025 amending Ligji 29/2023, in force 30.1.2026): 15 % on gains on shares and real estate, unchanged (B)"
+  | "2300 self-employed contributions (minimum)" => .same "VKM Nr. 77/2015 Kreu III pika 6-7; the rule reads the event year: minimum wage 50,000 lekë from 1 January 2026 (Tax Administration notice 14.1.2026)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
