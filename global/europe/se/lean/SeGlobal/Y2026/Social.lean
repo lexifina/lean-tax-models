@@ -105,6 +105,16 @@ def youthContribs26 : List (Contribution × Oecd × Int × String) :=
    (c1_26, .payroll, 631,
      "Lag2026:100s2 and commencement1/2; LAL3: Jan-Mar12.62%; Apr-Dec6.31% on first25000SEK/month and12.62% above")]
 
+/-- Lag (2025:1334) om återbetalning av vissa avgifter till växa-företag (in force 1 January 2026). 1 §: refund of
+arbetsgivaravgifter and allmän löneavgift on pay «till den första och andra personen som anställs i ett växa-företag»;
+8 §: «Rätt till återbetalning gäller för arbetsgivaravgifter, med undantag för ålderspensionsavgiften, och för
+löneavgift ...»; «endast avgifter som avser ersättning till den anställda upp till högst 35 000 kronor per
+kalendermånad»; «de 24 första månaderna av anställningen». The household key vaxaStod (true) states that the
+adult's employer is entitled to the refund for the whole year (the conditions of 3 to 9 §§ are the caller's);
+the pay is taken as even over twelve months (35 000 x 12). The charges are shown net of the refund. -/
+def vaxa26 (g : CanonGlobal) : Bool :=
+  (g.household.bool? "vaxaStod").getD false || (g.raw.getObjValAs? Bool "vaxaStod").toOption == some true
+
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   g.household.adults.zipIdx.flatMap fun (a, i) =>
@@ -119,6 +129,14 @@ def householdCharges26 (g : CanonGlobal) : List Charge :=
           charge o c.name w id
             (fun _ => youthAmount26 (if o == .sscEmployer then 1880 else 1262) reduced months)
             (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := st)
+    else if vaxa26 g && (applicable26 w birthYear).length == 2 then
+      let part := min w 420000
+      [charge .sscEmployer c0_26.name w id (fun x => c0_26.amount x - part * (1880 - 1021) / 10000)
+         (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+         (statute := "Socialavgiftslagen 2 kap. 26 § (18,80 %); Lag (2025:1334) 7-8 §§: refund of the contributions other than the ålderspensionsavgift (10,21 %) on pay up to 35 000 kronor a month"),
+       charge .payroll c1_26.name w id (fun x => c1_26.amount x - part * 1262 / 10000)
+         (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+         (statute := "Lag (1994:1920) om allmän löneavgift 3 § (12,62 %); Lag (2025:1334) 7-8 §§: refund on pay up to 35 000 kronor a month")]
     else (applicable26 w birthYear).map fun (c, o, st) =>
       charge o c.name w id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)

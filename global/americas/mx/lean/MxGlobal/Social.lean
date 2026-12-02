@@ -99,7 +99,7 @@ def householdEmployerImss (g : CanonGlobal) (ordinary : Int → Int)
     let raw := (rawAdults[idx]?).getD Lean.Json.null
     let declared := declaredMonthlyImssCdmx g.year raw
     let equity := if declared then pos (intField raw "mxImssEquitySbcPesos") else 0
-    -- Corrected 2 Dec 2026 (X-e871cab7): LSS art. 12 fr. I insures those who work under LFT arts. 20-21
+    -- 2 Dec 2026: LSS art. 12 fr. I insures those who work under LFT arts. 20-21
     -- (subordinated work); pay asimilado a salarios (LISR art. 94 fr. II-VI) is not such work: no cuotas patronales.
     if (adult.wages ≤ 0 && equity == 0) || boolField raw "mxAsimilado" then none else
     let rate := rateSbc - 54355 + initialRiskRate g
@@ -188,7 +188,7 @@ def isnAdultPayroll (c : Canon) : List Adult :=
   c.adults.zipIdx.map fun (adult, idx) =>
     let raw := (rawAdults[idx]?).getD Lean.Json.null
     let outlay := max 0 (intField raw "mxCdmxTaxableEquityOutlay")
-    -- Corrected 2 Dec 2026 (X-e871cab7): Código Fiscal CDMX art. 156 taxes "remuneración al trabajo personal
+    -- 2 Dec 2026: Código Fiscal CDMX art. 156 taxes "remuneración al trabajo personal
     -- subordinado"; pay asimilado a salarios (`mxAsimilado`) is not subordinated work: outside the payroll tax.
     if boolField raw "mxAsimilado" then { adult with wages := 0 } else
     { adult with wages := max 0 adult.wages + outlay }

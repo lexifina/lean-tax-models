@@ -107,6 +107,24 @@ def itpCharges (ps : List Purchase) : List Charge :=
     let duty : TransferDuty := { d0 with sched := sched }
     (duty.charges [p] st).map fun c => { c with event := s!"purchase {i + 1}" }
 
+/-- Andalucía, Ley 5/2021 art. 43.1: «a) Se aplicará el tipo del 6% siempre que el inmueble se destine a vivienda
+habitual del adquirente y que el valor de la misma no sea superior a 150.000 euros. b) Se aplicará el tipo del 3,5%
+siempre que el adquirente sea menor de 35 años, que el inmueble se destine a su vivienda habitual y que el valor de
+la misma no sea superior a 150.000 euros». The key purchases[].habitualHome states the use; the buyer is the first
+adult. The 3,5 % cases of letters c) to g) (disability, large family, victims, depopulated areas) need other facts. -/
+def itpChargesAt (g : CanonGlobal) : List Charge :=
+  let js := (arrField g.raw "purchases").toList
+  let age : Int := match g.household.adults.head? with
+    | some a => (a.age : Int)
+    | none => 99
+  g.purchases.zipIdx.flatMap fun (p, i) =>
+    let habitual := boolField (js.getD i Lean.Json.null) "habitualHome"
+    if ["Andalucía", "Andalucia", "AN"].contains p.region && p.kind == .home && habitual && p.price ≤ 150000 then
+      let duty : TransferDuty := { d0 with sched := Schedule.flat (if age < 35 then 350 else 600) }
+      (duty.charges [p] "Ley 5/2021 de Tributos Cedidos de Andalucía art. 43.1 a) (6 %: vivienda habitual de valor no superior a 150.000 euros), b) (3,5 %: adquirente menor de 35 años)").map
+        fun c => { c with event := s!"purchase {i + 1}" }
+    else (itpCharges [p]).map fun c => { c with event := s!"purchase {i + 1}" }
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4400 transfer duties", covers := [.transactions],
@@ -117,7 +135,7 @@ def families : List Family :=
        -- Comunidad de Madrid: DLeg 1/2010, modalidad TPO: «se aplicará el tipo del 6 por 100»;
        -- any other or no region: the state default of art. 11.1 a) (the other regions' rates are not coded).
        -- the other regions: `itpRegional` above; no or unknown region: the state default.
-       itpCharges g.purchases },
+       itpChargesAt g },
    { name := "4100 IBI (Madrid)", covers := [.propertyRecurrent],
      run := fun args g prev =>
        ibiCharges g.assets g.year }]
