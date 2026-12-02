@@ -16,4 +16,4 @@ private def plan2026 : TaxKernel.Global.YearPlan :=
 def main (args : List String) : IO UInt32 :=
   TaxKernel.Global.datedMain legacyMain
     (LcGlobal.CustomsLevy.dated (LcGlobal.HouseholdConcepts.dated
-      { LcGlobal.dated with years := [LcGlobal.model.forYear plan2026] })) args
+      { LcGlobal.dated with years := [LcGlobal.Y2026.withHome (LcGlobal.model.forYear plan2026)] })) args

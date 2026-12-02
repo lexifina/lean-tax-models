@@ -75,9 +75,12 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
 
 def homeFamilies : List String := ["4100/4400 property tax and stamp duty on conveyances (Land and House Tax Act, Stamp Duty Act)"]
 
-def model : GlobalModel :=
-  { modelPreHome with
-    families := modelPreHome.families.map fun f =>
+/-- The standard-home reading applied to a 2026 model: the property family reads a home owned or bought on a
+household line as the same facts as the line's "property" object. The executable applies it to the 2026 model it
+builds (2 Dec 2026: it had been left off there, so a plain home line booked nothing). -/
+def withHome (m : GlobalModel) : GlobalModel :=
+  { m with
+    families := m.families.map fun f =>
       if homeFamilies.contains f.name then
         { f with run := fun a g p =>
             match homeLines g with
@@ -88,8 +91,10 @@ def model : GlobalModel :=
       else f,
     unsupported := fun args g =>
       match homeLines g with
-      | none => modelPreHome.unsupported args g
-      | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
+      | none => m.unsupported args g
+      | some (own, buy) => m.unsupported args ((buy.orElse fun _ => own).getD g) }
+
+def model : GlobalModel := withHome modelPreHome
 
 #guard (LcGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

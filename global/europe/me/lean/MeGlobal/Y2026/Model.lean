@@ -52,7 +52,31 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => MeGlobal.K4Excise8.notes26 g ++ MeGlobal.G3Vehicles7.notes26 g ++ [] ++ droppedNotes args g ++ MeGlobal.Consumption.waterNotes g ++ MeGlobal.Social.unsupported args g ++ MeGlobal.Property.unsupported args g ++ MeGlobal.Capital.unsupported args g }
 
-def model : GlobalModel := MeGlobal.model.forYear plan
+/-- Porez na nepokretnosti on a dwelling the owner lives in (2 Dec 2026). Zakon o porezu na nepokretnosti (Sl. list
+CG 25/2019 ... 133/2025; Ministry of Finance consolidated text published 30.03.2026, gov.me, read 2 Dec 2026):
+član 4 the owner entered in the cadastre on 1 January; član 5 «Osnovica poreza na nepokretnosti je tržišna
+vrijednost nepokretnosti»; član 9 «Stopa poreza na nepokretnosti je proporcionalna i iznosi od 0,25% do 1,00%
+tržišne vrijednosti nepokretnosti»; član 12 (1) «Porez na nepokretnosti na stambenom objektu, odnosno stanu koji je
+prebivalište ili mjesto stalnog boravka poreskog obveznika, umanjuje se za 20% za poreskog obveznika i po 10% za
+svakog člana njegovog domaćinstva, a najviše do 50% poreske obaveze». The rate is the municipality's:
+`localRates.propertyTax` (percent of the market value; on the line, in the household or on the asset). The decision
+of the capital in force for 2026 (Odluka o porezu na nepokretnosti, Sl. list CG - Opštinski propisi 54/19, 03/20,
+49/22) was not readable, so without a rate the statutory minimum, 0,25 %, is used. A `home` asset is the taxpayer's
+residence: the taxpayer's own 20 % reduction is applied (the further 10 % for each household member is not).
+Not applied: the secondary-dwelling rates of član 10, the coefficients and depreciation of član 6a-6f, and the
+exemption of a total base up to 5.000 euros (član 13). -/
+def porezNepokretnosti : LocalTax :=
+  { key := "propertyTax", name := "Porez na nepokretnosti (stan, prebivalište)", base := .assets [.home],
+    unit := .percent, ratioNum := 4, ratioDen := 5, minNum := 25, minDen := 100, maxNum := 1, maxDen := 1,
+    default := some { municipality := "", num := 25, den := 100, source := "Zakon o porezu na nepokretnosti čl. 9: statutory minimum 0,25 % (no municipal decision read)", date := "2026-12-02" },
+    statute := "Zakon o porezu na nepokretnosti čl. 4, 5, 9 (0,25 % to 1,00 % of the market value), 12 (1) (20 % reduction for the taxpayer's residence)" }
+
+def porezNepokretnosti26 : Family := porezNepokretnosti.family
+
+def model : GlobalModel :=
+  { MeGlobal.model.forYear plan with
+    families := (MeGlobal.model.forYear plan).families ++ [porezNepokretnosti26],
+    unsupported := fun args g => (MeGlobal.model.forYear plan).unsupported args g ++ porezNepokretnosti.unknown g }
 
 #guard (MeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

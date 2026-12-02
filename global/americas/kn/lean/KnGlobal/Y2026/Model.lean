@@ -76,9 +76,37 @@ def selfEmployedFamily26 : Family :=
           (event := s!"adult {i + 1}") (level := .social)
           (statute := "Social Security Act Cap. 22.10 s. 19 (5), self-employed persons regulations reg. 7 (3) (a) and Schedule 2 Part One: one tenth of the selected category of weekly income ($200 to $1,350), 52 weeks")) }
 
+/-- Property tax on a residence (2 Dec 2026). Property Tax Act, 2006 (No. 13 of 2006; Inland Revenue Department,
+sknird.com, read 2 Dec 2026): tax on the market value of land and of improvements, payable by the owner on the
+valuation list; s. 7: «The sum of eighty thousand dollars shall be deducted in each year from the valuation of an
+improvement that is a building ... [that] is a residential use property». Rates under s. 49 as the Department's
+property tax page gives them: residential, St. Kitts building 0.002 and land 0.002; Nevis building 0.00156 and land
+0.0075; its example: land 20,000 x 0.002 = 40, building (120,000 - 80,000) x 0.002 = 80. The land value is the
+asset's `landValue`; the rest of the assessed (else market) value is the building. Without `landValue` the whole
+value is taken as the building. An asset whose `region` is Nevis takes the Nevis rates; otherwise St. Kitts. The
+stamp duty on a conveyance (Stamps Act Cap. 20.40, 10 %) is «to be paid by the vendor», so a buyer bears none. -/
+def knAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+def propertyTax26 : Family :=
+  { name := "4100 Property tax (residential)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if a.kind != .home then none else
+        let v := pos a.statutoryValue
+        let land := min v (pos (intField (knAssetJson g i) "landValue"))
+        let building := pos (v - land - 80000)
+        let nevis := a.region == "Nevis" || a.region == "nevis"
+        let due := if nevis then divR .down (land * 750 + building * 156) 100000 else divR .down ((land + building) * 2) 1000
+        if due ≤ 0 then none else
+        some (flatCharge .propertyRecurrent "Property tax (residential land and building)" due (event := s!"asset {i + 1}") (base := v)
+          (statute := "Property Tax Act, 2006 ss. 7, 49, 50: residential building above 80,000 dollars and land; St. Kitts 0.002 / 0.002, Nevis 0.00156 / 0.0075")) }
+
+#guard ((propertyTax26.run [] { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\":[{\"landValue\":20000}]}").toOption.getD Lean.Json.null, assets := [{ kind := .home, value := 140000 }] } []).map (·.due)) == [120]
+
 def model : GlobalModel :=
   { KnGlobal.model.forYear plan with
-    families := (KnGlobal.model.forYear plan).families ++ [selfEmployedFamily26] }
+    families := (KnGlobal.model.forYear plan).families ++ [selfEmployedFamily26, propertyTax26] }
 
 #guard (KnGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
