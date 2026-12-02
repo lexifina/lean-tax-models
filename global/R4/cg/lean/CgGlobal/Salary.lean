@@ -64,7 +64,12 @@ def dependents26 (c : Canon) : Nat :=
   c.childrenUnder 21 + studentDependents26 c + additionalInfirmDependents26 c
 
 def parts26 (married : Bool) (kids : Nat) (extraHalfParts : Int := 0) : Int :=
-  min 13 ((if married then 4 else 2) + Int.ofNat kids + extraHalfParts)
+  -- fable1, 2 Dec 2026 (BL-CG-01). CGI art. 116 B (LF 2026, JO spécial 3-2026 p. 65): "Célibataire, divorcé ou veuf (sans
+  -- enfant à charge) : 1 part ... Célibataire ou divorcé ayant un enfant à charge : 2 parts ... 2 enfants : 2,5 parts ...
+  -- Marié sans enfant : 2 parts, un enfant : 2,5 parts": the first child of a single parent gives a whole part (as
+  -- `CgTax.halfParts`). Before, this function gave 1.5 parts, and it is used only above the CNSS ceiling, so a single
+  -- parent's tax jumped by about 410,000 F at 14,400,000 F of pay.
+  min 13 ((if married then 4 else if kids == 0 then 2 else 3) + Int.ofNat kids + extraHalfParts)
 
 def isResident (c : Canon) : Bool :=
   boolField c.raw "taxResident" true &&
@@ -221,6 +226,8 @@ def out26 (c : Canon) : Out :=
     employeeSocial := previous.employeeSocial - reduction
     unsupported := previous.unsupported.filter fun n =>
       !n.startsWith "no CNSS ceiling applied" &&
+      -- fable1, 2 Dec 2026 (BL-CG-02): the IBA of CGI arts. 93, 95 is charged on selfEmployment by CgGlobal.SecuritiesIncome
+      !n.startsWith "self-employment not modelled" &&
       !(ircmHandled && n.startsWith "capital income (IRCM 15 %)") }
   let students := studentDependents26 c
   let infirm := adultInfirmDependents26 c

@@ -73,7 +73,7 @@ def rentFamily : Family :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    extra := [rentFamily, FolleEnchere.family],
+    extra := [FolleEnchere.family], -- the rent is charged in the income-tax line (TgTax.rentTax) for 2025 and 2026: the owner's whole rent on one art. 74 base
     pit := .same "OTR Cahier fiscal \"Principales dispositions de la loi de finances 2026\" (official summary of every CGI/LPF article the LF 2026 amends: CGI arts. 35-37 gambling gains, 95-2, 120, 171 ter, 183 bis, 197, 271, 407, 411, 443, 641, 642; LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Gap: JO issues after 3.12.2025 are not online, so a December 2025 LFR is not excluded. IRPP scale and salary rules not amended. New in LF 2026 (not modelled): gambling gains above 500 000 F per gain are BNC taxed by a 5 % final withholding (CGI arts. 35-37, LPF 99 bis). | earlier: not read. Unlock: Loi de finances gestion 2026 (Togo)",
     families := familyYear,
     absent := [{ oecd := .wealth, why := "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). (apply_same)" }],

@@ -346,13 +346,17 @@ def Person.ofAdult (a : Adult) : Person := { wages := a.wages, se := a.selfEmplo
 def Person.netC (p : Person) : Int :=
   (p.wages * 100 - min (foWage * 100) (pos p.wages * 100)) + (p.pension * 100 - min (foPension * 100) (pos p.pension * 100))
     + p.se * 100
+/- Corrected 2 Dec 2026 (X-50ffe22f): CSS art. 39 al. 5 and art. 43 al. 2 (health), art. 241 (pension): "Lorsque
+par suite du cumul de plusieurs activités ou prestations soumises à l'assurance, l'assiette de cotisation totale d'un
+assuré dépasse le maximum ... l'assuré a droit sur demande au remboursement": one ceiling of five minimum wages for the
+wage and the self-employed activity together. The wage takes the ceiling first; the activity pays on what is left. -/
 /-- Deductible compulsory contributions (art. 110 1., 2.). -/
-def Person.socialDedC (p : Person) : Int := wageSocialDedC p.wages + pensionSocialDedC p.pension + seSocialDedC (max 0 p.se)
+def Person.socialDedC (p : Person) : Int := wageSocialDedC p.wages + pensionSocialDedC p.pension + rateC (sePensionRate + seHealthRate) (cappedBaseC (max 0 p.wages + max 0 p.se) - cappedBaseC (max 0 p.wages))
 /-- All employee contributions incl. dépendance (output `employeeSocial`). -/
 def Person.socialC (p : Person) : Int := p.socialDedC + depC (p.wages + p.pension + p.se)
 def Person.socialDedCY (y : Nat) (p : Person) : Int :=
   rateC (pensionRate + healthRate + cashRate) (cappedBaseCY y p.wages) + rateC healthRate (cappedBaseCY y p.pension)
-    + rateC (sePensionRate + seHealthRate) (cappedBaseCY y (max 0 p.se))
+    + rateC (sePensionRate + seHealthRate) (cappedBaseCY y (max 0 p.wages + max 0 p.se) - cappedBaseCY y (max 0 p.wages))
 def Person.socialCY (y : Nat) (p : Person) : Int := p.socialDedCY y + depCY y (p.wages + p.pension + p.se)
 
 /-! ## `--eurostat`: Eurostat earn_net ESMS 3.4 (sha256 89ab2734..., `tests/data/_methodology/earn_net_esms.htm`):
@@ -373,7 +377,7 @@ def depCS (s : Bool) (y : Nat) (w : Int) : Int :=
   | some p => (depRate * (12 * pos (m4 - p.ssmC.headD 0)) + 2 * BP) / (4 * BP)
 def Person.socialDedCS (s : Bool) (y : Nat) (p : Person) : Int :=
   rateC (pensionRate + healthRate + cashRate) (cappedBaseCS s y p.wages) + rateC healthRate (cappedBaseCS s y p.pension)
-    + rateC (sePensionRate + seHealthRate) (cappedBaseCS s y (max 0 p.se))
+    + rateC (sePensionRate + seHealthRate) (cappedBaseCS s y (max 0 p.wages + max 0 p.se) - cappedBaseCS s y (max 0 p.wages))
 def Person.socialCS (s : Bool) (y : Nat) (p : Person) : Int := p.socialDedCS s y + depCS s y (p.wages + p.pension + p.se)
 theorem cappedBaseCS_false (y : Nat) (w : Int) : cappedBaseCS false y w = cappedBaseCY y w := by simp [cappedBaseCS]
 theorem depCS_false (y : Nat) (w : Int) : depCS false y w = depCY y w := by simp [depCS]
@@ -406,7 +410,7 @@ def depCJ (y : Nat) (w : Int) : Int :=
   (depRate * (12 * pos (m4 - ssmAt y juneIdx)) + 2 * BP) / (4 * BP)
 def Person.socialDedCJ (y : Nat) (p : Person) : Int :=
   rateC (pensionRate + healthRate + cashRate) (cappedBaseCJ y p.wages) + rateC healthRate (cappedBaseCJ y p.pension)
-    + rateC (sePensionRate + seHealthRate) (cappedBaseCJ y (max 0 p.se))
+    + rateC (sePensionRate + seHealthRate) (cappedBaseCJ y (max 0 p.wages + max 0 p.se) - cappedBaseCJ y (max 0 p.wages))
 def Person.socialCJ (y : Nat) (p : Person) : Int := p.socialDedCJ y + depCJ y (p.wages + p.pension + p.se)
 /-- `--euromod` annualizes the June index, except for 2022: the JRC Luxembourg report §2.5.1.4 uses
 the July 2022 amounts. CSS art. 272 monthly indexation is unchanged in statutory mode. -/

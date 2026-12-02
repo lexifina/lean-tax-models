@@ -25,12 +25,14 @@ def fam0 : Family :=
       ++ ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .dividend && !i.foreign).map fun (i, k) =>
         charge .pit "住民税 配当割 (5 %)" i.amount pos (fun b => divR .down (500 * b) BP) (event := s!"income {k + 1}") (level := .local) (statute := "地方税法 art. 71-28 (5 %)")) }
 
+-- fable1, 2 Dec 2026 (X-136af566): 租税特別措置法第37条の10第2項第7号, 第37条の11第2項: 公社債 are 株式等 (since 2016), so a gain
+-- on the disposal or redemption of bonds is taxed separately at 15.315 % + 5 % like a share gain (before: not taxed).
 def fam1 : Family :=
   { name := "1100 capital gains", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
-      ((g.disposals.zipIdx.filter fun (d, _) => [.listedShares, .unlistedShares].contains d.kind).map fun (d, k) =>
+      ((g.disposals.zipIdx.filter fun (d, _) => [.listedShares, .unlistedShares, .bonds].contains d.kind).map fun (d, k) =>
         charge .pit "所得税 + 復興特別所得税 (株式等の譲渡, 15.315 %)" d.gain pos (fun b => divR .down (15315 * b) 100000) (event := s!"disposal {k + 1}") (level := .central) (statute := "租特 arts. 37-10, 37-11; 復興 art. 28"))
-      ++ ((g.disposals.zipIdx.filter fun (d, _) => [.listedShares, .unlistedShares].contains d.kind).map fun (d, k) =>
+      ++ ((g.disposals.zipIdx.filter fun (d, _) => [.listedShares, .unlistedShares, .bonds].contains d.kind).map fun (d, k) =>
         charge .pit "住民税 (株式等の譲渡, 5 %)" d.gain pos (fun b => divR .down (500 * b) BP) (event := s!"disposal {k + 1}") (level := .local) (statute := if d.kind == .listedShares && (g.year == 2025 || g.year == 2026) then "地方税法 附則 35-2-2" else "地方税法 附則 35-2")) }
 
 def families : List Family := [fam0, fam1]

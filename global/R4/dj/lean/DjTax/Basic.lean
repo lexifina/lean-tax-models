@@ -85,8 +85,10 @@ def out (c : Canon) : Out :=
     let netTaxable := netWage + pos (pos a.pension - amuPension a.pension)
     perPeriod 12 (itsMonth thr) netTaxable)
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business profits not modelled"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["capital income, rents and gains not modelled"] else [])
+    -- fable1, 2 Dec 2026 (BL-DJ-01, BL-DJ-02): business profits (IBP 25 %), dividends (IRVM 5 %, 2026) and rents
+    -- (contribution foncière) are charged by families of DjGlobal/Property.lean; the notes now name only what is left.
+    (if (c.adults.map (·.selfEmployment)).any (· < 0) then ["impôt minimum forfaitaire on a loss-making business (CGI art. 57-62) not modelled: needs the turnover"] else []) ++
+    (if c.interest ≠ 0 || c.capitalGains ≠ 0 then ["interest and gains on securities (CGI art. 63-68) not modelled"] else [])
   Out.make c "DJ" "DJF" tax (employeeSocial := soc + sumInts (c.adults.map fun a => amuPension a.pension))
     (detail := [Out.d "its" tax, Out.d "threshold2021Reading" (if thr then 1 else 0),
       Out.dStr "note" "ITS monthly on wages net of mandatory CNSS employee contribution and on pensions, truncated down to 5,000 FDJ/month (CGI arts. 1, 3, 5(2), 6, 9, 14, 15; LF 2022 art. 7; Arrêté 2015-605 art. 1; Décret 2020-208 art. 4)"])
