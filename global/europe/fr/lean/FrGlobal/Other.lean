@@ -169,6 +169,31 @@ def cvaeF : Family :=
         [flatCharge .other "Cotisation sur la valeur ajoutée des entreprises (CVAE)" due (base := va)
           (statute := "CGI art. 1586 ter, 1586 quater I and II (rates for 2026 and 2027, loi 2025-127 art. 62), 1586 sexies I 7, 1586 septies; value added as given (company.valueAdded)")] }
 
+/-- BL-FR-04: taxe sur certains services numériques (CIBS art. L. 453-45 to L. 453-82), as the 2026 notice of the
+tax administration states it (impots.gouv.fr, notice 3517-S-NOT-SD n° 51306#18, ligne 93): "une taxe sur certains
+services fournis par les grandes entreprises du secteur numérique (intermédiation numérique et service de publicité
+ciblée), sous réserve de l'atteinte de seuils appréciés au niveau mondial (750 M€) et national (25 M€). La taxe est
+calculée en appliquant un taux de 3 % sur le montant des sommes perçues en contrepartie de ces services numériques,
+dans la mesure où ces sommes sont rattachables à la France." Inputs: `company.digitalServicesRevenueFrance` (the sums
+attributable to France) and `company.digitalServicesRevenueWorld`; both thresholds must be exceeded (the thresholds
+are those of the previous calendar year and of the group: the amounts given are taken as such). The articles of the
+code itself were not opened. -/
+def tsnDue (fr world : Int) : Int :=
+  if world > 750000000 && fr > 25000000 then divR .halfUp (fr * 300) 10000 else 0
+#guard tsnDue 100000000 2000000000 = 3000000 ∧ tsnDue 25000000 2000000000 = 0 ∧ tsnDue 100000000 750000000 = 0
+
+set_option linter.unusedVariables false in
+def tsnF : Family :=
+  { name := "5120 Taxe sur certains services numériques (TSN)", covers := [.goodsOther],
+    run := fun args g prev =>
+      if g.entity != .company || g.year < 2026 then [] else
+      let co := g.raw.getObjValD "company"
+      let fr := intField co "digitalServicesRevenueFrance"
+      let due := tsnDue fr (intField co "digitalServicesRevenueWorld")
+      if due ≤ 0 then [] else
+        [flatCharge .goodsOther "Taxe sur certains services numériques (TSN)" due (base := fr)
+          (statute := "CIBS art. L. 453-45, L. 453-82 (notice 3517-S 2026, ligne 93): 3 % of the sums received for taxable digital services attributable to France, above 750 M€ worldwide and 25 M€ in France")] }
+
 def families : List Family :=
   [{ name := "5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) (10)", covers := [.useOfGoods],
      run := fun args g prev =>
@@ -176,7 +201,7 @@ def families : List Family :=
    { name := "5200 Taxe fixe sur les certificats d'immatriculation (10)", covers := [.useOfGoods],
      run := fun args g prev =>
        vehicleTaxCharges p10frFixe g (firstOnly := true) },
-   masseF, cvaeF]
+   masseF, cvaeF, tsnF]
 
 def absent : List Absent :=
   []

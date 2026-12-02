@@ -317,7 +317,12 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Indonesia (UU PPh No. 7/1983 as amended by UU HPP 7/2021; PP 68/2009; PP 55/2022; PMK 66/2023) -/
 
-def idFinal (a : Json) : Bool := flag a "simplifiedRegime" && num a "businessRevenue" ≤ 4800000000
+/-- Corrected 2 Dec 2026 (X-312b1b1e): PP 55/2022 Pasal 58 (1), 61 (1): the Rp 4.8 billion test is on the turnover of
+the previous tax year; a taxpayer who passes it during the year stays at 0.5 % "sampai dengan akhir Tahun Pajak".
+`previousBusinessRevenue`, when stated, is the tested amount; without it the year's own revenue is tested as before. -/
+def idFinal (a : Json) : Bool :=
+  flag a "simplifiedRegime" &&
+    (if has a "previousBusinessRevenue" then num a "previousBusinessRevenue" else num a "businessRevenue") ≤ 4800000000
 
 def rules25 : List Rule := [
   { key := "terminationPayment", who := .adult, name := "PPh final atas uang pesangon",

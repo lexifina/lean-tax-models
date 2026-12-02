@@ -291,7 +291,11 @@ def out (c : Canon) : Out :=
       else
         -- s.10(1)(e)/s.43(1)(b)(ii): pension is not employment subject to s.40B.
         personTax (x - pension) (reliefsOf a i (x - pension)) + pension * 24 / 100
-    else personTax x (reliefsOf a i x)
+    -- Corrected 2 Dec 2026 (X-9b9df78a): Income Tax Act 1947 s. 37(3)(c), (3A): a deduction of 2.5 times a
+    -- donation of money to the Government or an institution of a public character (donations made up to 31 December
+    -- 2026), against statutory income and outside the personal-relief cap; the household's `charitable` is taken by
+    -- the adult who claims the family reliefs (`top`).
+    else personTax (x - (if i = top then pos c.charitable * 5 / 2 else 0)) (reliefsOf a i x)
   let cpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then cpfAnnual (cpfAgeForMonth c i a) a.wages else 0
   let employerCpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then employerCpfAnnual (cpfAgeForMonth c i a) a.wages else 0
   Out.make c "SG" "SGD" (sumInts taxes) (employeeSocial := sumInts cpfs)
