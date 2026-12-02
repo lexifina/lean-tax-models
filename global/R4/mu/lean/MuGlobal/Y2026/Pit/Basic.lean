@@ -79,7 +79,7 @@ def fsc (net leviable : Int) : Int :=
 def out (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
-  -- ITA 1995 s. 20 (1): a loss "in the production of gross income specified in section 10(1)(b), (c)
+  -- 2026-11-30: ITA 1995 s. 20 (1): a loss "in the production of gross income specified in section 10(1)(b), (c)
   -- and (d) ... (a) shall not be deducted from or set-off against his gross income specified in section 10(1)(a)"
   -- (emoluments, s. 10 (1) (a) (ii) pensions included) but (b) against other income of the year. A net loss of
   -- self-employment, rent and interest no longer lowers wages and pensions (income year 2026-27).

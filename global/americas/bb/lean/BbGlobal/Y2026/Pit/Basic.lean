@@ -75,7 +75,7 @@ def out (c : Canon) : Out :=
     | l => l.map (fun a => person a false cic)
   let unsup :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
-      ["interest and dividends (withholding ss. 48B, 48C), rents and gains not modelled"] else []) ++
+      ["interest (withholding s. 48B), rents and gains not modelled; dividends of a resident company bear the 15 % withholding of s. 65 (4A) on a line of their own (final, s. 48C)"] else []) ++
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employed NIS (17.00 %) not modelled"] else []) ++
     (if c.adults.any (fun a => a.wages > 0 && a.wages < 25000) then ["s. 65D reverse tax credit: no amount enacted for 2017 onwards in the Acts read (model: 0)"] else []) ++
     (if c.adults.any (fun a => a.wages > 25000 && a.wages ≤ 35000) && cic == 0 then ["s. 65G compensatory income credit: prescribed rate not found (input bbCicRateBp; model: 0)"] else []) ++

@@ -56,7 +56,28 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => BbGlobal.Z3Property7.notes26 g ++ BbGlobal.Y2Wages5.notes26 g ++ BbGlobal.Y2Property16.notes26 g ++ [] ++ droppedNotes args g ++ (BbGlobal.Y2026.Social.notes26 g) }
 
-def model : GlobalModel := BbGlobal.model.forYear plan
+/-- Withholding tax on dividends of a resident individual (2 Dec 2026). Income Tax Act Cap. 73 s. 65 (4A): «Every
+resident company shall withhold or deduct an amount equal to 12.5 per cent thereof from any amount paid by it as
+dividends, other than preference dividends, to a resident individual»; Income Tax (Amendment) Act, 2020-10 s. 9 (a):
+«in subsection (4A) by deleting the words "12.5 per cent" and substituting the words "15 per cent"»; s. 48C: the tax
+so withheld «is payment in full of the tax in respect of the income represented by the dividends of a resident
+individual». Household `dividends` are read as ordinary dividends of a resident company. Preference dividends and the
+exceptions of s. 65 (4B)-(4D) are not distinguished. -/
+def dividendWithholding (d : Int) : Int := divR .down (1500 * pos d) BP
+
+#guard dividendWithholding 100000 == 15000 ∧ dividendWithholding (-1) == 0
+
+def dividendFamily26 : Family :=
+  { name := "1100 Withholding tax on dividends (resident individual)", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company || g.household.dividends ≤ 0 then [] else
+      [charge .pit "Withholding tax on dividends (15 %)" g.household.dividends pos dividendWithholding (event := "household")
+        (level := .central) (bearer := .withheld)
+        (statute := "Income Tax Act Cap. 73 s. 65 (4A) as amended by Act 2020-10 s. 9 (a): 15 % withheld by a resident company from dividends paid to a resident individual; s. 48C: payment in full of the tax on that income")] }
+
+def model : GlobalModel :=
+  { BbGlobal.model.forYear plan with
+    families := (BbGlobal.model.forYear plan).families ++ [dividendFamily26] }
 
 #guard (BbGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard ((BbGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [capF26.name]

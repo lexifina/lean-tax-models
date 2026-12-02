@@ -56,7 +56,7 @@ def hsdlPerson (a : Adult) : Int := if a.age < 16 then 0 else hsdlYear threshold
 def out (c : Canon) : Out :=
   let s := sumInts (c.adults.map ssPerson)
   let h := sumInts (c.adults.map hsdlPerson)
-  let uns := if c.adults.any (fun a => a.selfEmployment > 0) then ["self-employed social security contributions not modelled"] else []
+  let uns := if c.adults.any (fun a => a.selfEmployment > 0) then ["self-employed social security contributions: on a line of their own (2300) on the 2026 key, by category of weekly income (Schedule 2)"] else []
   -- Housing and Social Development Levy Act Cap. 20.21 s. 14: proceeds go to the Consolidated Fund.
   Out.make c "KN" "XCD" 0 (surtaxes := [("housingSocialDevelopmentLevy", h)]) (employeeSocial := s)
     (detail := [Out.d "socialSecurity" s, Out.d "housingSocialDevelopmentLevy" h,

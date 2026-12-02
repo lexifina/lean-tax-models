@@ -46,7 +46,39 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => KnGlobal.Y2026.vatNotes26 g }
 
-def model : GlobalModel := KnGlobal.model.forYear plan
+/-- Social security contributions of a self-employed person (2 Dec 2026). Social Security Act Cap. 22.10 (Revised
+Edition at 31 December 2017) s. 19 (5): «every person who, being over the age of sixteen years and under the age of
+sixty-two years, is a self-employed person, shall be insured»; the self-employed persons regulations reg. 7 (3) (a):
+the person shall «select one of the categories of weekly income (A) to (L) listed in Schedule 2»; Schedule 2 Part
+One: weekly income $200 (A) to $1,200 (K) in steps of $100 and $1,350 (L), weekly contribution one tenth of it
+($20 to $135); «Special» $100 for mobile sole traders. The category is taken as the highest listed weekly income
+not above `selfEmployment` / 52 (at least category A), 52 contribution weeks; `adults[].knWeeklyIncomeCategory`
+(100, 200 ... 1200, 1350) states the category selected instead. The Part Two minimum by profession ($400 class II,
+$900 class III) is not applied. -/
+def seCategory (weekly : Int) : Int :=
+  if weekly ≥ 1350 then 1350 else max 200 (min 1200 (weekly / 100 * 100))
+
+def seContribution (annual selected : Int) : Int :=
+  let cat := if selected > 0 then (if selected ≥ 1350 then 1350 else max 100 (min 1200 (selected / 100 * 100))) else seCategory (pos annual / 52)
+  divR .down (cat * 52 * 1000) BP
+
+#guard seContribution 80000 0 == 7020 ∧ seContribution 30000 0 == 2600 ∧ seContribution 5000 0 == 1040 ∧ seContribution 80000 400 == 2080
+
+def selfEmployedFamily26 : Family :=
+  { name := "2300 Social Security (self-employed)", covers := [.sscSelf],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let records := ((g.household.raw.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        if a.selfEmployment ≤ 0 || a.age ≤ 16 || a.age ≥ 62 then none else
+        let sel := ((records[i]?.getD Lean.Json.null).getObjValAs? Int "knWeeklyIncomeCategory").toOption.getD 0
+        some (charge .sscSelf "Social Security (self-employed)" a.selfEmployment pos (fun x => seContribution x sel)
+          (event := s!"adult {i + 1}") (level := .social)
+          (statute := "Social Security Act Cap. 22.10 s. 19 (5), self-employed persons regulations reg. 7 (3) (a) and Schedule 2 Part One: one tenth of the selected category of weekly income ($200 to $1,350), 52 weeks")) }
+
+def model : GlobalModel :=
+  { KnGlobal.model.forYear plan with
+    families := (KnGlobal.model.forYear plan).families ++ [selfEmployedFamily26] }
 
 #guard (KnGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

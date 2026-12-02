@@ -70,7 +70,7 @@ def out (c : Canon) : Out :=
   let uns :=
     (if c.str? "nationality" = some "french" then
       ["French national resident in Monaco: French income tax under the 1963 Franco-Monegasque convention, not modelled"] else [])
-    ++ (if c.adults.any (fun a => a.selfEmployment > 0) then ["self-employed (CAMTI/CARTI) contributions not modelled"] else [])
+    ++ (if c.adults.any (fun a => a.selfEmployment > 0) then ["self-employed CAMTI and CARTI contributions: fixed quarterly amounts, on a line of their own (2300) on the 2026 key"] else [])
   Out.make c "MC" "EUR" 0 (employeeSocial := a + u + m)
     (detail := [Out.d "car" a, Out.d "unemploymentInsurance" u, Out.d "cmrc" m,
       Out.dStr "note" "no Monegasque tax on residents' wages; rates and ceilings: Caisses Sociales de Monaco tables (official secondary)"])

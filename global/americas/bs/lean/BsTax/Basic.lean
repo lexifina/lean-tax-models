@@ -45,7 +45,7 @@ def out (c : Canon) : Out :=
     ++ (if c.adults.any (fun a => a.age >= 60 && a.age < 65 && a.wages > 0 && a.wages <= 21060) then
       ["employed persons aged 60–64 earning no more than half the published July 2024 wage ceiling: employee contribution depends on retirement-benefit receipt and is not computed for this household class"] else [])
     ++ (if c.adults.any (fun a => a.selfEmployment > 0) then
-      ["self-employed persons' contributions (Fifth Schedule, income-based) not modelled"] else [])
+      ["self-employed persons' contributions (Fifth Schedule, income-based): on the 2300 line of the 2026 key, not in this line"] else [])
   Out.make c "BS" "BSD" 0 (employeeSocial := s)
     (detail := [Out.d "nationalInsurance" s,
       Out.dStr "note" "no income tax act in force (Bahamas Laws index at 2025-07-01); NI (Contributions) Regs Fifth Schedule (S.I. 37/2024) 3.9 % + reg. 23(1A) 0.75 %; ceiling $810 weekly effective July 2024 (National Insurance Board Contributions page; $42,120 annual equivalent under reg. 52)"])

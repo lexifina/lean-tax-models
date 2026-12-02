@@ -30,7 +30,7 @@ def outWith (amount : Int → Int) (above : Int → Bool) (aboveNote law : Strin
     ++ (if c.adults.any (fun a => a.age >= 60 && a.age < 65 && a.wages > 0 && a.wages <= 21060) then
       ["employed persons aged 60–64 earning no more than half the published July 2024 wage ceiling: employee contribution depends on retirement-benefit receipt and is not computed for this household class"] else [])
     ++ (if c.adults.any (fun a => a.selfEmployment > 0) then
-      ["self-employed persons' contributions (Fifth Schedule, income-based) not modelled"] else [])
+      ["self-employed persons' contributions (Fifth Schedule, income-based): on the 2300 line of the 2026 key, not in this line"] else [])
   Out.make c "BS" "BSD" 0 (employeeSocial := s)
     (detail := [Out.d "nationalInsurance" s,
       Out.dStr "note" law])
