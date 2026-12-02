@@ -771,9 +771,9 @@
    {
     "mechanism": "ebitda",
     "ebitdaBp": 3000,
-    "statute": "ЗКПО чл. 43а (превишение на разходите по заеми над 30 % от данъчната EBITDA; не се прилага до левовата равностойност на 3 000 000 евро: 5 867 490 лв.)",
+    "statute": "ЗКПО чл. 43а (превишение на разходите по заеми над 30 % от данъчната EBITDA; до 31.12.2025 г. не се прилага до левовата равностойност на 3 000 000 евро, 5 867 490 лв. по курс 1,95583; сумите на сценария са в евро, прагът е записан в евро: 3 000 000)",
     "read": "verdict 'partly' of the statute verifier (Закон за корпоративното подоходно облагане (ЗКПО) чл. 43а; https://lex.bg/laws/ldoc/2135540562; read 2026-11-28). Source: same as BG:0. The 5867490 BGN figure is 3000000 × 1.95583 (official EU fixed rate confirmed by EU official conversion). Table original says threshold=5867490, thresholdKind=cliff: confirmed right. Original says relatedOnly implied: wrong (all debt). Carry-forward present but not in original. BG:resume-older-lev-threshold (partly) confirms the numeric conversion from an EU official source.",
-    "threshold": 5867490,
+    "threshold": 3000000,
     "thresholdKind": "cliff",
     "until": "2025-12-31",
     "eng7Before": {

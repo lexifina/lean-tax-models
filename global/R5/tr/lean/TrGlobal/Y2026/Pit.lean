@@ -103,7 +103,7 @@ def out26WithHousing (c : Canon) (housingValues : List Int) (employeeRates : Lis
     ["2026: GSS 5 % and İSK 1 % employee rates, stamp duty 7,59 per mille and the GVK m. 23 (18) wording kept from 2025 (not re-read for 2026)"]
   Out.make c "TR" "TRY" (toTL (wageTax + decl)) (surtaxes := [("stampDutyOnWages", toTL stamp)])
     (employeeSocial := toTL prem)
-    (detail := [Out.d "wageTaxBase" (toTL (sumInts (ps.map (·.wage.base)))),
+    (detail := TrTax.professionalWithholdingDetail c ++ [Out.d "wageTaxBase" (toTL (sumInts (ps.map (·.wage.base)))),
                 Out.d "wageTaxBeforeExemption" (toTL (sumInts (ps.map (·.wage.taxGross)))),
                 Out.d "minimumWageExemption" (toTL (sumInts (ps.map (·.wage.exempt)))),
                 Out.d "wageTax" (toTL wageTax), Out.d "declaredIncomeTax" (toTL decl),
