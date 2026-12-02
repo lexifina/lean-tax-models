@@ -49,9 +49,31 @@ def plan : YearPlan :=
     -- LRTI arts. 9 num. 24 and 51.1-51.4 stay applicable in 2026: SRI official consolidation (PDF metadata 2025-10-31; SHA-256 850ced1bc295596c2519dfdae69363f91a19c9e728b7d663e7ca631a064b4a32; https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%c3%a9gimen%20Tributario%20Interno.pdf); no amendment in the 2026 screen above. Corporate carries the statutory conditions and rule-presence records.
     unsupported := fun args g => EcGlobal.Corporate.unsupported args g ++ EcGlobal.K3UsedVehicles13.notes26 g ++ EcGlobal.X4Vehicles13.notes26 g ++ EcGlobal.F3Wages7.notes26 g ++ EcGlobal.F2Gifts15.notes26 g ++ EcGlobal.Consumption.iceNotes g ++ EcGlobal.Y2026.Capital.unsupported26 args g }
 
+/-- Impuesto de alcabala on a purchase of immovable property (2 Dec 2026). Código Orgánico de Organización
+Territorial, Autonomía y Descentralización (COOTAD; consolidated copy of December 2015 on defensa.gob.ec, read
+2 Dec 2026; later reforms of these articles were not searched): art. 527 a) «Los títulos traslaticios de dominio
+onerosos de bienes raíces»; art. 531 «Son sujetos pasivos de la obligación tributaria, los contratantes que reciban
+beneficio en el respectivo contrato ... Salvo estipulación específica, se presumirá que el beneficio es mutuo y
+proporcional a la respectiva cuantía»; art. 532 «La base del impuesto será el valor contractual, si éste fuere
+inferior al avalúo de la propiedad que conste en el catastro, regirá este último»; art. 535 «Sobre la base imponible
+se aplicará el uno por ciento (1%)». Without a stipulation the benefit is mutual, so the buyer is booked half of the
+1 %. Not applied: the additional taxes of art. 536 and the exemptions of art. 534. -/
+def alcabala26 : Family :=
+  { name := "4400 Impuesto de alcabala (mitad del comprador)", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate then none else
+        let v := max p.price p.assessed
+        let due := divR .down v 200
+        if due ≤ 0 then none else
+        some (flatCharge .transactions "Impuesto de alcabala (1 %, mitad del comprador)" due (event := s!"purchase {i + 1}") (level := .local) (base := v)
+          (statute := "COOTAD arts. 527 a), 531, 532, 535: 1 % of the contract value or the cadastral value if higher; borne by both contracting parties, presumed mutual: half booked on the buyer")) }
+
+#guard ((alcabala26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 100000 }] } []).map (·.due)) == [500]
+
 def model : GlobalModel :=
   { EcGlobal.model.forYear plan with
-    families := (EcGlobal.model.forYear plan).families ++ [EcGlobal.Y2026.Capital.dividendFamily26] }
+    families := (EcGlobal.model.forYear plan).families ++ [EcGlobal.Y2026.Capital.dividendFamily26, alcabala26] }
 
 #guard EcGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"

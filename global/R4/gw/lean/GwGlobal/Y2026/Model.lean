@@ -42,7 +42,60 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => ["1100 IDPC 2026: not computed; new tax appears in official budget copy with blank law number/date, enacted provision not read. The predecessor2025 Imposto de Democracia was unpriced, so no amount can be carried. Other budget-amendment classifications/exemptions remain unverified."] ++ [] ++ droppedNotes args g ++ ((if g.consumption.any (fun s => s.good == .food || s.good == .transport) then ["5111 IVA: 2025 classification carried forward, 2026 unverified; current MEF budget PDF law number/date blank, enactment not read."] else [])) }
 
-def model : GlobalModel := GwGlobal.model.forYear plan
+/-- SISA (Contribuição de Registo) and Imposto de Selo Especial on a purchase of immovable property, and the
+Contribuição Predial Urbana (2 Dec 2026). Direção-Geral das Contribuições e Impostos, «SISA - Folha de Cálculo da
+Contribuição de Registo (SISA) e Imposto de Selo Especial» (version of 06/04/2021, kontaktu.mef.gw, read 2 Dec
+2026), citing art. 23º da Lei nº 3/2015 and art. 15-A da Lei nº 2/2018: «Taxa: 5%»; «Contribuinte: Adquirente»;
+«Valor tributável: O maior valor entre: a) valor da transmissão ou valor de aquisição/compra; b) mínimo fixado»
+(4.000 FCFA a square metre of urban land); «Imposto de Selo Especial: artigo 50º da tabela do Código do IS. Base
+tributável: valor da SISA, Taxa de 7%, mas valor mínimo deve ser 4.000 FCFA; Contribuinte é o adquirente». The two
+laws themselves were not read. The minimum by area is not applied (the price, or the assessed value where higher).
+Código da Contribuição Predial Urbana (DGCI text updated to 31-12-2020, same site): art. 1º a tax on «o rendimento
+de prédios urbanos»; art. 16º b) for a building not let «o valor da utilidade correspondente» fixed by valuation;
+art. 8º exempt where «o rendimento colectável não ultrapasse 120.000 FCFA»; art. 27º (Lei nº 03/2015): «a.
+Rendimento colectável excedente a 600.000 FCFA e não superior a 1.200.000 FCFA: 15%; b. Rendimento colectável
+excedente a 1.200.000 FCFA: 18%»; art. 26º nº 2 no assessment under 2.000 FCFA. The rendimento colectável is the
+asset's `annualValue`; the rate of its band is applied to the whole of it; the text names no rate from 120.001 to
+600.000 FCFA and nothing is booked there (listed). Not applied: art. 9º (five years' exemption of a new dwelling
+of its owner). -/
+def sisa26 : Family :=
+  { name := "4400 SISA e Imposto de Selo Especial (transmissão de imóveis)", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.flatMap fun (p, i) =>
+        if !p.kind.isRealEstate then [] else
+        let v := max p.price p.assessed
+        let sisa := divR .down (5 * v) 100
+        if sisa ≤ 0 then [] else
+        [flatCharge .transactions "SISA - Contribuição de Registo (5 %)" sisa (event := s!"purchase {i + 1}") (base := v)
+          (statute := "DGCI, folha de cálculo da SISA (art. 23º da Lei nº 3/2015; art. 15-A da Lei nº 2/2018): 5 % of the value of the transfer, on the acquirer"),
+         flatCharge .transactions "Imposto de Selo Especial (7 % da SISA)" (max 4000 (divR .down (7 * sisa) 100)) (event := s!"purchase {i + 1}") (base := sisa)
+          (statute := "Código do Imposto do Selo, tabela art. 50º (DGCI, folha de cálculo da SISA): 7 % of the SISA, minimum 4.000 FCFA, on the acquirer")] }
+
+#guard ((sisa26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 30000000 }] } []).map (·.due)) == [1500000, 105000]
+
+/-- Contribuição Predial Urbana: the rule and its source are set out above `sisa26`. -/
+def cpu26 : Family :=
+  { name := "4100 Contribuição Predial Urbana", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !(a.kind == .home || a.kind == .realEstate) || a.annualValue ≤ 600000 then none else
+        let due := divR .down ((if a.annualValue > 1200000 then 18 else 15) * a.annualValue) 100
+        if due < 2000 then none else
+        some (flatCharge .propertyRecurrent "Contribuição Predial Urbana" due (event := s!"asset {i + 1}") (base := a.annualValue)
+          (statute := "Código da Contribuição Predial Urbana arts. 1º, 16º, 27º (Lei nº 03/2015): 15 % of a rendimento colectável above 600.000 FCFA, 18 % above 1.200.000 FCFA")) }
+
+def cpuNotes26 (g : CanonGlobal) : List String :=
+  (if g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && a.annualValue < 0) then
+    ["4100 Contribuição Predial Urbana: a building without annualValue (the rendimento colectável fixed by valuation) is not computed"] else []) ++
+  (if g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && a.annualValue > 120000 && a.annualValue ≤ 600000) then
+    ["4100 Contribuição Predial Urbana: the text read names no rate for a rendimento colectável from 120.001 to 600.000 FCFA; nothing booked"] else [])
+
+#guard ((cpu26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 30000000, annualValue := 1000000 }] } []).map (·.due)) == [150000]
+
+def model : GlobalModel :=
+  { GwGlobal.model.forYear plan with
+    families := (GwGlobal.model.forYear plan).families ++ [sisa26, cpu26],
+    unsupported := fun args g => (GwGlobal.model.forYear plan).unsupported args g ++ cpuNotes26 g }
 
 #guard (GwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

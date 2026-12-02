@@ -833,8 +833,12 @@ def neEstate25 (t : Transfer) : Int :=
         t.relation != .parent && t.statutoryValue <= 10000) then 0 else
     let allowance : Int := if t.kind == .inheritance &&
         (t.relation == .child || t.relation == .parent) then 50000 else 0
+    -- LSucc art. 23 (1) a) (read again 2 Dec 2026): «pour les héritiers de la 1re parentèle, les pères et mères et les
+    -- grands-parents: 3%»; a grandchild is of the first parentèle. Art. 22 (2) gives the 50.000 deduction to the
+    -- descendants of a predeceased child «par souche»: that fact is not an input, so an inheriting grandchild
+    -- stays outside this route and only a gift to a grandchild is computed here.
     let rate : Int := match t.relation with
-      | .child | .parent => 300
+      | .child | .parent | .grandchild => 300
       | .sibling => 1500
       | .nieceNephew => 1800
       | _ => 4500
@@ -842,7 +846,7 @@ def neEstate25 (t : Transfer) : Int :=
 
 def statedNeEstate25 (g : CanonGlobal) : Bool :=
   statedEstateCanton25 g "NE" &&
-    g.transfers.all (fun t => t.relation != .grandchild &&
+    g.transfers.all (fun t => (t.relation != .grandchild || t.kind == .gift) &&
       (t.relation != .otherRelative || neEstate25 t == 0))
 
 def neEstateCharges25 (g : CanonGlobal) : List Charge :=
@@ -1126,7 +1130,14 @@ differ the input stays outside this assessment. Annual estate supplement5%
 independently published for both years; restructuring/business relief excluded.
 https://gesetze.gl.ch/api/de/texts_of_law/VI%20C%2F1%2F1/versions/2668
 https://www.landsgemeinde.gl.ch/traktandum/2024-05-05/3
-https://www.landsgemeinde.gl.ch/traktandum/2025-05-04/3 -/
+https://www.landsgemeinde.gl.ch/traktandum/2025-05-04/3
+2 Dec 2026, StG version 2668 read again on gesetze.gl.ch: art. 127 (2) levies the surcharges «a. 50 Prozent der
+Steuer bei mehr als 200 000 Franken Vermögensanfall; b. 100 Prozent ... bei mehr als 400 000 Franken
+Vermögensanfall; c. 150 Prozent ... bei mehr als 2 000 000 Franken Vermögensanfall», and art. 126 (2) says «Von
+Vermögensanfällen und Schenkungen können in Abzug gebracht werden ... 10 000 Franken für jeden übrigen Empfänger»:
+the Vermögensanfall is the amount before that allowance, so the surcharge class is read from the acquisition
+itself and the rate is applied to the amount after the allowance. A sibling without `glSiblingKind` is taken as a
+full sibling (art. 127 (1) b, 4,0 %); "half" gives class 3 (5,0 %). -/
 def glSiblingKind (g : CanonGlobal) : String :=
   match (g.raw.getObjValD "transfers").getArr?.toOption with
   | some a => strField (a[0]?.getD Lean.Json.null) "glSiblingKind"
@@ -1145,27 +1156,24 @@ def glEstateOrdinaryTax (t : Transfer) (siblingKind : String) : Int :=
   let b := glEstateBase t
   let rate : Int := match t.relation with
     | .parent => 250
-    | .sibling => if siblingKind == "full" then 400 else 500
+    | .sibling => if siblingKind == "half" then 500 else 400
     | .nieceNephew => 700
     | _ => 1000
-  divR .halfUp (b * rate * glEstateUplift b) (BP * 2)
+  divR .halfUp (b * rate * glEstateUplift t.statutoryValue) (BP * 2)
 
 def glEstateTotalTax (t : Transfer) (siblingKind : String) : Int :=
   let b := glEstateBase t
   let rate : Int := match t.relation with
     | .parent => 250
-    | .sibling => if siblingKind == "full" then 400 else 500
+    | .sibling => if siblingKind == "half" then 500 else 400
     | .nieceNephew => 700
     | _ => 1000
-  divR .halfUp (b * rate * glEstateUplift b * 105) (BP * 200)
+  divR .halfUp (b * rate * glEstateUplift t.statutoryValue * 105) (BP * 200)
 
 def statedGlEstate (g : CanonGlobal) : Bool :=
   statedEstateCanton25 g "GL" && g.transfers.all (fun t =>
     glEstateExempt t ||
-      ((t.relation == .parent || t.relation == .nieceNephew || t.relation == .unrelated ||
-         (t.relation == .sibling && (glSiblingKind g == "full" || glSiblingKind g == "half" ||
-           (t.value >= 0 && t.value == t.statutoryValue && glEstateBase t == 0)))) &&
-       glEstateUplift t.statutoryValue == glEstateUplift (glEstateBase t)))
+      (t.relation == .parent || t.relation == .nieceNephew || t.relation == .unrelated || t.relation == .sibling))
 
 def glEstateCharges (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.flatMap fun (t, i) =>
