@@ -1,4 +1,5 @@
 import PtGlobal.Y2026.Pit.Household
+import PtGlobal.Y2026.Pit.Withholding
 import PtGlobal.HomeLoan
 import PtGlobal.ActivePension
 import PtGlobal.ParallelEmployment
@@ -190,6 +191,17 @@ def out (args : List String) (c : Canon) : Out :=
      Out.d "abonoEscalao" esc,
      Out.d "firstDeclColetavel_cents" d0.coletavel]
     ++ (if azD == 0 then [] else [Out.d "azoresReinvestmentDeduction_cents" azD])
+    -- withholding mode (2026, mainland): an adult who states `ptMonthlyPay` (monthly remuneration, euros) or
+    -- `ptMonthlyPayCents` gets the month's withholding of Circular 1/2026 (Despacho 233-A/2026), Tabela I, II or III
+    -- by the household (married; single holder = the other adult states no wages; dependants = the children)
+    ++ (if y.year != 2026 then [] else
+        let rawAdults := (arrField c.raw "adults").toList
+        (rawAdults.zipIdx.filterMap fun (a, i) =>
+          let r := if intField a "ptMonthlyPayCents" > 0 then intField a "ptMonthlyPayCents" else 100 * intField a "ptMonthlyPay"
+          if r ≤ 0 then none else
+          let other := (rawAdults.zipIdx.filter fun (_, k) => k != i).map (·.1)
+          let singleHolder := other.all fun o => intField o "wages" ≤ 0 && intField o "ptMonthlyPay" ≤ 0 && intField o "ptMonthlyPayCents" ≤ 0 && intField o "pension" ≤ 0
+          some (Out.d s!"monthlyWithholdingAdult{i + 1}_cents" (wh26 r c.married singleHolder (ages.length : Int)))))
     ++ (if persons.any (·.finalWageTax.isSome) then
         [Out.d "nonresidentWageWithholding_cents" ((persons.map fun person => person.finalWageTax.getD 0).sum),
          Out.d (if serviceKnown then "nonresidentServiceWithholding_cents" else "knownNonresidentServiceWithholding_cents") ((persons.map (·.finalServiceTax)).sum),

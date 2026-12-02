@@ -27,7 +27,9 @@ def gxHouseholdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     gxContribs.map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+      -- Zakon o doprinosima član 7 (1)-(2) (from 1 July 2025): on the shortfall of the second half-year's base below
+      -- the lowest wage (`BaTax.contribBase`, stated full-time or hours only) the employer's 5 % is due too
+      charge o c.name a.wages id (fun x => c.amount x + divR .halfUp (500 * pos (BaTax.contribBase g.year ((arrField g.household.raw "adults")[i]?.getD Lean.Json.null) x - x)) BP) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/

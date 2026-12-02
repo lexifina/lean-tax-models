@@ -15,6 +15,28 @@ import BaTax.Params
 namespace BaTax
 open TaxKernel
 
+/-- Zakon o doprinosima FBiH član 7 (1) (consolidated text with SN FBiH 33/25, applied from 1 July 2025): "osnovica za
+obračun doprinosa ne može biti niža od najniže plaće utvrđene posebnim propisom"; (2): for a worker "zaposlen na nepuno
+radno vrijeme do četiri sata ili manje" the base "ne može biti niža od 50% iznosa najniže plaće". The lowest wage is set
+net: 1 000 KM a month for 2025, 1 027 KM for 2026 (Odluka Vlade FBiH 1930/2025 of 30.12.2025); its gross for a worker
+with the basic deduction of 300 KM a month: net = 0,69 g − 10 % × (0,69 g − 300), so g = (net − 30) / 0,621: 1 562,00 KM
+(2025) and 1 605,48 KM (2026). A low annual wage does not say whether the work is part-time or part-year, so the floor
+is applied only where the adult states it: `fullTime` true or `weeklyHours` (20 or less = four hours a day or less:
+half the floor), with `monthsWorked` (1-12, default 12). 2026: the floor for the months worked; 2025: only a full year
+is read, the second half-year floored (6 months). -/
+def contribBase (year : Nat) (adult : Lean.Json) (w : Int) : Int :=
+  let hours := intField adult "weeklyHours"
+  let stated := boolField adult "fullTime" || hours > 0
+  if w ≤ 0 || !stated then w else
+  let half := !boolField adult "fullTime" && hours ≤ 20
+  let m0 := intField adult "monthsWorked"
+  let m : Int := if m0 ≥ 1 && m0 ≤ 12 then m0 else 12
+  -- cents of the monthly gross floor
+  let f (c : Int) : Int := if half then c / 2 else c
+  if year ≥ 2026 then max w (divR .halfUp (f 160548 * m) 100)
+  else if year == 2025 && m == 12 then (w - w / 2) + max (w / 2) (divR .halfUp (f 156200 * 6) 100)
+  else w
+
 def contrib (w : Int) : Int :=
   if w ≤ 0 then 0 else
   divR .halfUp (w * pio) BP + divR .halfUp (w * health) BP + divR .halfUp (w * unemployment) BP
@@ -32,8 +54,8 @@ structure Person where
   taxable : Int
   tax : Int
 
-def person (w se ded : Int) : Person :=
-  let k := contrib w
+def person (w se ded : Int) (base : Int := -1) : Person :=
+  let k := contrib (if base < 0 then w else base)
   let taxable := pos (w - k + se - ded)
   { wage := w, contrib := k, ded, taxable, tax := taxOf taxable }
 
@@ -42,7 +64,8 @@ def out (c : Canon) : Out :=
   let kids := c.nChildren
   let cd := childDed kids
   let as := c.adults
-  let incomes := as.map fun a => pos (a.wages - contrib a.wages) + a.selfEmployment
+  let baseOf := fun (i : Nat) (w : Int) => contribBase c.year ((arrField c.raw "adults")[i]?.getD Lean.Json.null) w
+  let incomes := as.zipIdx.map fun (a, i) => pos (a.wages - contrib (baseOf i a.wages)) + a.selfEmployment
   let earners := (incomes.filter (· > 0)).length
   -- Article 24 (4) allocates equally among supporters unless they agree otherwise.
   -- No agreement or share input is available, so the statutory equal default is modelled.
@@ -60,7 +83,7 @@ def out (c : Canon) : Out :=
         (if share == 0 then (if i == 0 then half1 cd else half2 cd) else if share == i + 1 then cd else 0)
       else cd
     basicDeduction + spouse + child
-  let options := [0].map fun s => (as.zipIdx).map fun (a, i) => person a.wages a.selfEmployment (dedFor s i)
+  let options := [0].map fun s => (as.zipIdx).map fun (a, i) => person a.wages a.selfEmployment (dedFor s i) (baseOf i a.wages)
   let ps := options.foldl (fun best o => if sumInts (o.map (·.tax)) < sumInts (best.map (·.tax)) then o else best)
     (options.headD [])
   -- član 32 (1): the monthly advance on rent is set without the personal deduction ("ne uzima se u obzir lični odbitak");
@@ -79,7 +102,7 @@ def out (c : Canon) : Out :=
     (if c.adults.any (·.pension != 0) then ["pension: treatment of pensions not modelled"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else []) ++
     (if c.interest != 0 then ["interest: aggregate input is treated as exempt bank savings/account or state-bond interest (član 6(11)); loan interest (član 22(1)(1), “kamata od zajmova”) is a separate class the aggregate input cannot distinguish; the Article 33(1) withholding is not modelled"] else []) ++
-    ["contributions: the minimum base (Zakon o doprinosima član 7, the lowest wage) is not applied to low pay"]
+    ["contributions: the minimum base (Zakon o doprinosima član 7 (1)-(2): the lowest wage, half of it for four hours or less) is applied where the adult states fullTime or weeklyHours (and monthsWorked); a low wage without them is taken as paid for the time worked"]
   Out.make c "BA" "BAM" (empT + rentT) (employeeSocial := sumInts (ps.map (·.contrib)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "personalDeductions" (sumInts (ps.map (·.ded))),
                 Out.d "rentTax" rentT, Out.d "dividendsNotIncome" (pos c.dividends),

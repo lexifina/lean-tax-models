@@ -335,6 +335,10 @@ def out (c : Canon) : Out :=
     let employmentIncome := pos a.wages + pension40_1 c a i + separation40_1 c i -- Code40(1),42bis; Code47(1)(ฌ) contribution basis unchanged.
     let base := employmentIncome - expenseDeduction employmentIncome + pos a.selfEmployment + ownedBuildingRentNet c
     let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i - assessedHomeLoanInterestFor c i + dividendAnnualIncomeFor c i -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code48(1).
+    -- 2 Dec 2026: Revenue Code s. 47(7) (rd.go.th/5937.html): after the allowances of (1)-(6), donations are deducted
+    -- «เท่าจำนวนที่บริจาคแต่ต้องไม่เกินร้อยละ 10 ของเงินที่เหลือนั้น»; the household's `charitable` (a qualifying donation)
+    -- is taken by the adult with the higher assessable income.
+    let net := net - (if i = top then min (pos c.charitable) (pos net / 10) else 0)
     let intr := interestShare c i
     -- Code48(2): rental gross stays in the non-employment minimum-tax basis.
     let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c + dividendAnnualIncomeFor c i) intr

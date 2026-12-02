@@ -112,4 +112,43 @@ theorem compensation_2000 :
 art. 78-B maximum is 4 128,91 €: `results/withholding_2025.json`). -/
 theorem withheld2025_2000 : withheld2025 200000 = 392422 := by decide
 
+/-! ## Withholding tables for 2026 (mainland)
+
+AT Circular n.º 1/2026 (15 January 2026; info.portaldasfinancas.gov.pt, Circular_1_2026.pdf): tables of Despacho
+n.º 233-A/2026 of 6 January, "aplicáveis aos rendimentos do trabalho dependente e a pensões pagos ou colocados à
+disposição a partir de 1 de janeiro de 2026", the continent, 1 January to 31 December 2026. "Fórmula: (Remuneração
+mensal x Taxa) - Parcela a abater - (Parcela adicional a abater x nº dependentes)." Tabela I: "Não casado sem
+dependentes ou casado 2 titulares"; II: "Não casado com um ou mais dependentes"; III: "Casado, único titular".
+The tables for persons with a disability (IV-VII), pensions (VIII-XI) and the Regions are not carried. -/
+
+def tabI26 : List WLine :=
+  [⟨some 92000, 0, .value 0, 0⟩, ⟨some 104200, 1250, .formula 1250 260 127385, 2143⟩,
+   ⟨some 110800, 1570, .formula 1570 135 155483, 2143⟩, ⟨some 115400, 1570, .value 9471, 2143⟩,
+   ⟨some 121200, 2120, .value 15818, 2143⟩, ⟨some 181900, 2410, .value 19333, 2143⟩,
+   ⟨some 211900, 3110, .value 32066, 2143⟩, ⟨some 249900, 3490, .value 40119, 2143⟩,
+   ⟨some 330500, 3836, .value 48766, 2143⟩, ⟨some 554700, 3969, .value 53162, 2143⟩,
+   ⟨some 2022100, 4495, .value 82340, 2143⟩, ⟨none, 4717, .value 127231, 2143⟩]
+
+def tabII26 : List WLine := tabI26.map fun l => { l with perDep := if l.rate == 0 then 0 else 3429 }
+
+def tabIII26 : List WLine :=
+  [⟨some 99100, 0, .value 0, 0⟩, ⟨some 104200, 1250, .formula 1250 260 137215, 4286⟩,
+   ⟨some 110800, 1250, .formula 1250 135 167785, 4286⟩, ⟨some 111900, 1250, .value 9617, 4286⟩,
+   ⟨some 143200, 1272, .value 9864, 4286⟩, ⟨some 196200, 1570, .value 14132, 4286⟩,
+   ⟨some 224000, 1938, .value 21353, 4286⟩, ⟨some 277300, 2277, .value 28947, 4286⟩,
+   ⟨some 338900, 2570, .value 37072, 4286⟩, ⟨some 596500, 2881, .value 47612, 4286⟩,
+   ⟨some 2026500, 3843, .value 104996, 4286⟩, ⟨none, 4717, .value 282113, 4286⟩]
+
+/-- Monthly withholding 2026 (cents) on monthly pay `r` (cents): `married`, `single holder` (the spouse has no
+income), `n` dependants. -/
+def wh26 (r : Int) (married singleHolder : Bool) (n : Int) : Int :=
+  if married && singleHolder then wh tabIII26 r n
+  else if !married && n > 0 then wh tabII26 r n
+  else wh tabI26 r n
+
+-- the circular's own checks: the effective rate at the top of a band ("Taxa efetiva mensal de retenção no limite do
+-- escalão": 13,5 % at 1 819,00; 16,0 % at 2 119,00 in Tabela I; 8,5 % at 1 962,00 in Tabela III)
+#guard wh tabI26 181900 0 == 24505 ∧ wh tabI26 211900 0 == 33835 ∧ wh tabIII26 196200 0 == 16671
+#guard wh tabI26 92000 0 == 0 ∧ wh26 150000 false false 1 == wh tabII26 150000 1
+
 end PTTax26

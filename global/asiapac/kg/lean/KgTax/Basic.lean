@@ -82,7 +82,12 @@ def out (c : Canon) : Out :=
     let ded := match rp? with
       | some rp => divR .halfUp (12 * personalTenths * rp) 10 + 12 * deps * rp
       | none => 0
-    let base := pos (wBase + pos a.selfEmployment - deductibleSoc - ded)
+    -- 2 Dec 2026: Tax Code art. 187(2): where the month's wage does not exceed the average monthly wage, «налоговая база
+    -- принимается равной среднемесячной заработной плате»: the base itself is the average wage, with no deduction.
+    let floorApplies := match avg? with
+      | some avgW => !exemptWages && !(boolField adult "homeownersAssociationEmployee") && w > 0 && w ≤ 12 * avgW
+      | none => false
+    let base := if floorApplies then wBase + pos a.selfEmployment else pos (wBase + pos a.selfEmployment - deductibleSoc - ded)
     (sched.tax Rule.unitHalfUp base, soc, base)
   let earnTax := sumInts (rows.map (·.1))
   let soc := sumInts (rows.map (·.2.1))
