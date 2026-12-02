@@ -35,6 +35,22 @@ def person (age : Nat) (w se rent other : Int) : Person :=
   let taxable := pos (w - p) + se + rn + other
   { wage := w, contrib := p, rentNet := rn, other, taxable, tax := taxOf taxable }
 
+/-- 2 Dec 2026: Law 05/L-028 neni 43 par. 2.1 (Gazeta Zyrtare, ActID 11014, read 2 Dec 2026): a taxpayer with annual
+gross business income up to 50.000 € who does not keep the books of neni 33 pays each quarter «tre për qind (3%) të të
+ardhurave bruto nga tregtia, transporti, bujqësia» or «nëntë për qind (9%) të të ardhurave bruto nga shërbimet,
+veprimtaritë profesionale, të zanatit, të argëtimit», «por jo më pak se tridhjetë e shtatë pikë pesë euro (37.5€) për
+tre (3) mujor»; neni 48 par. 2.2: no annual return for that activity. Stated by `adults[].xkPresumptiveReceipts` (the
+year's gross receipts, taken as four equal active quarters) and `adults[].xkPresumptiveActivity` ("trade" for the 3 %
+class; otherwise services, 9 %). Absent key: nothing changes. Above 50.000 € the regime is not open and no tax is
+booked here (the net income then belongs in selfEmployment). -/
+def presumptiveTax (c : Canon) : Int :=
+  let records := ((c.raw.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  sumInts (records.toList.map fun r =>
+    let receipts := (r.getObjValAs? Int "xkPresumptiveReceipts").toOption.getD 0
+    let trade := (r.getObjValAs? String "xkPresumptiveActivity").toOption == some "trade"
+    if receipts ≤ 0 || receipts > 50000 then 0
+    else max (divR .halfUp (receipts * (if trade then 300 else 900)) BP) 150)
+
 def outWithReceipts (c : Canon) (ownedRent ownedInterest : Nat → Int)
     (postRetirementForeignWages : Nat → Int := fun _ => 0) : Out :=
   let n := c.adults.length
@@ -44,7 +60,7 @@ def outWithReceipts (c : Canon) (ownedRent ownedInterest : Nat → Int)
       -- 2 Dec 2026: Law 05/L-028 neni 31 par. 10 with neni 26 par. 5 (Gazeta Zyrtare 22/2015): a capital loss is carried
       -- under neni 26, «vetëm për biznesin i cili ka krijuar humbje»; it does not reduce wages or other income.
       (sh (c.interest + pos c.capitalGains) i + ownedInterest i + postRetirementForeignWages i)
-  let tax := sumInts (ps.map (·.tax))
+  let tax := sumInts (ps.map (·.tax)) + presumptiveTax c
   let unsup :=
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net income of a business keeping books (neni 33); the presumptive regime for gross up to 50 000 (neni 43) and the self-employed's pension contribution not modelled"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: Government pensions are exempt (neni 8 (1) 1.13); pension-fund payments (neni 38 (4)) not modelled"] else []) ++

@@ -50,9 +50,16 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
   if qfzp g then setProfit g 0 else setProfit g p
 def extra (_ : List String → Canon → Json) (_ : List String) (g : CanonGlobal) : List Charge :=
   if g.entity != .company || !(qfzp g) then [] else
-  let p := g.company.profit - pos (ci g "preRegimeGain")
-  [flatCharge .cit "Corporate Tax: Qualifying Free Zone Person (9 % on non-qualifying income)" (mulBp (pos (p - pos (ci g "qualifyingIncome"))) 900)
-    (statute := "Federal Decree-Law 47/2022 art. 3 (2) (b), art. 18; Cabinet Decision 100/2023 (de minimis 5 % / AED 5 m); Ministerial Decision 265/2023")]
+  -- 2 Dec 2026: Cabinet Decision 100/2023 art. 3 (1) (d) (Ministry of Finance text read): Qualifying Income includes
+  -- «Any other income provided that the Qualifying Free Zone Person satisfies the de minimis requirements under
+  -- Article (4)»; so within the de minimis limit the income from non-qualifying revenue is itself taxed at 0 %.
+  -- Only income the chapeau of art. 3 (1) takes out (attributable to a domestic or foreign permanent establishment,
+  -- art. 5; from immovable property, art. 6; art. 7 (2)) is Taxable Income at 9 %: stated by
+  -- `company.freeZoneExcludedIncome` (absent: none).
+  let excluded := pos (ci g "freeZoneExcludedIncome")
+  if excluded == 0 then [] else
+  [flatCharge .cit "Corporate Tax: Qualifying Free Zone Person (9 % on income outside Qualifying Income)" (mulBp excluded 900)
+    (statute := "Federal Decree-Law 47/2022 art. 3 (2) (b), art. 18; Cabinet Decision 100/2023 art. 3 (1) chapeau and (d), arts. 4 to 7 (de minimis 5 % / AED 5 m as set by the Minister)")]
 
 def wrap (f : Family) : Family :=
   if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p } else f
