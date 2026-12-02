@@ -26,7 +26,10 @@ as a dividend of the 1.x model. -/
 def addAll (g : CanonGlobal) : HouseholdAdd :=
   let r := routedAdd g
   let fd := foreignDividends g
-  { r with dividends := r.dividends - fd, interest := r.interest + fd,
+  -- ITA s. 12 (1) (g): "any amount received by the taxpayer in the year that was dependent on the use of or production
+  -- from property" (a royalty) is income of the year, taxed at the ordinary rates: routed with interest.
+  let roy := isum ((g.incomes.filter fun i => i.kind == .royalty).map (·.amount))
+  { r with dividends := r.dividends - fd, interest := r.interest + fd + roy,
            capitalGains := pos (isum ((g.disposals.filter fun d => !(d.mainHome && d.kind == .home)).map (·.gain))) }
 def capF : Family :=
   { name := "1100 capital income and gains (all disposals) stacked on the 1.x model", covers := [],
@@ -47,7 +50,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := when (g.entity != .company && g.disposals.any fun d => d.mainHome && d.kind == .home) "principal residence: the whole gain read as exempt (s. 40 (2) (b) formula with the designated years not applied)"
   ++ when (g.entity != .company && !g.disposals.isEmpty) "gains of the year netted against losses (no carry-over); lifetime capital gains exemption (s. 110.6) and ABIL not applied; Ontario surtax as in the 1.x model"
-  ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent) "additional income items other than interest, dividends and rent: not taxed by this family"
+  ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent && i.kind != .royalty) "additional income items other than interest, dividends and rent: not taxed by this family"
 
 #guard (addAll { id := "x", household := { id := "x" }, disposals := [{ kind := .realEstate, proceeds := 500, cost := 200, heldMonths := 3 }, { kind := .home, proceeds := 900, cost := 100, mainHome := true }] }).capitalGains == 300
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0

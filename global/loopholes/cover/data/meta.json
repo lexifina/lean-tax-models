@@ -285,7 +285,7 @@
 "currency": "CAD",
 "exe": "global/americas/ca/lean/.lake/build/bin/caglobal",
 "fx": 1.39,
-"mtime": 1796151631,
+"mtime": 1796219038,
 "years": [
 2022,
 2023,
@@ -829,7 +829,7 @@
 "currency": "INR",
 "exe": "global/asiapac/in/lean/.lake/build/bin/inglobal",
 "fx": 86.5,
-"mtime": 1796080800,
+"mtime": 1796219020,
 "years": [
 2025,
 2026

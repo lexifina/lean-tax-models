@@ -601,7 +601,7 @@ current 2026-10-29, SHA256
 def optionNeutralCashTransfers (g : CanonGlobal) : Bool :=
   let ts := arr (g.raw.getObjValD "transfers")
   ts.length == g.transfers.length && ts.all (fun t =>
-    strField t "kind" == "gift" && strField t "assetKind" == "cash"
+    strField t "kind" == "gift" && (strField t "assetKind" == "cash" || !has t "assetKind")
       && strField t "relation" == "unrelated" && has t "person"
       && intField t "person" 0 == 0 && intField t "value" > 0
       && CaGlobal.MinimumTax.known t ["kind", "assetKind", "relation", "person", "value"])
