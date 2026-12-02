@@ -50,7 +50,61 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => KgGlobal.Social.unsupported args g }
 
-def model : GlobalModel := KgGlobal.model.forYear plan
+/-- Налог на имущество on a dwelling (3 Dec 2026). Налоговый кодекс Кыргызской Республики, раздел XIII, edition of
+6 August 2026 of the Ministry of Justice database (cbd.minjust.gov.kg, copy, read 3 Dec 2026), as rewritten by
+the Law No. 243 of 29 October 2025. Ст. 373: the owner pays; ст. 376 (1): «Налоговой базой налога на имущество для
+здания, помещения, сооружения и земельного участка является площадь ... в квадратных метрах»; ст. 380 (1) 1):
+«Н = (НБж ⨯ Сж ⨯ Ки) + (НБзу ⨯ Сзу ⨯ Ки)»; ст. 379 (1) 1), soms per square metre by place and wall material:
+«г.Бишкек 63 / 42 / 1,8» (brick, wood, concrete, blocks, glass, sandwich panel / adobe, slag block, metal and other
+materials / the plot of the house), «г.Ош 57 / 38 / 1,8», other places down to 5,5 / 3,5 / 0,12; ст. 409 (1) 1):
+not taxed is «площадь только одного объекта жилого здания или помещения» up to, in a city of 500 thousand or more,
+150 m2 for a house and 80 m2 for a flat (larger areas in smaller places).
+Inputs on the asset: `areaM2` (floor area; without it nothing is booked and the line is listed); `kgRatePerM2`
+(the table figure for the place and material; default the capital, Bishkek, 63); `kgHouse` (true: a house, 150 m2
+not taxed; else a flat, 80 m2), for the first `home` only; `kgLandAreaM2` and `kgLandRatePerM2` (default 1,8) for
+the plot. The inflation coefficient Ки of 2026 fixed by the tax authority was not readable and is taken as 1.
+Not applied: the larger tax-free areas of smaller places, the exclusion of foreign citizens (ст. 409 (1-1)), the
+50 % reduction of ст. 409 (2), the land exemptions of ст. 411. -/
+def kgAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+def kgRate (j : Lean.Json) (k : String) (dNum dDen : Int) : Int × Int :=
+  match j.getObjValD k with
+  | .num n => if n.mantissa > 0 then (n.mantissa, (10 : Int) ^ n.exponent) else (dNum, dDen)
+  | _ => (dNum, dDen)
+
+def kgPropertyTax (area exempt rn rd land ln ld : Int) : Int :=
+  divR .down (max 0 (area - exempt) * rn) rd + divR .down (max 0 land * ln) ld
+
+def nalogNaImushchestvo26 : Family :=
+  { name := "4100 Налог на имущество (жилой объект)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let firstHome := (g.assets.zipIdx.find? fun (a, _) => a.kind == .home).map (·.2)
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !(a.kind == .home || a.kind == .realEstate) then none else
+        let j := kgAssetJson g i
+        let area := intField j "areaM2"
+        if area ≤ 0 then none else
+        let exempt : Int := if firstHome == some i then (if boolField j "kgHouse" then 150 else 80) else 0
+        let (rn, rd) := kgRate j "kgRatePerM2" 63 1
+        let (ln, ld) := kgRate j "kgLandRatePerM2" 18 10
+        let due := kgPropertyTax area exempt rn rd (intField j "kgLandAreaM2") ln ld
+        if due ≤ 0 then none else
+        some (flatCharge .propertyRecurrent "Налог на имущество, жилой объект" due (event := s!"asset {i + 1}") (level := .local) (base := area)
+          (statute := "Налоговый кодекс ст. 376, 379 (1) 1), 380 (1) 1), 409 (1) 1): soms per m2 by place and wall material (Bishkek 63), one dwelling free to 80 m2 (flat) or 150 m2 (house)")) }
+
+def nalogNaImushchestvoNotes26 (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  if (g.assets.zipIdx.any fun (a, i) => (a.kind == .home || a.kind == .realEstate) && intField (kgAssetJson g i) "areaM2" ≤ 0) then
+    ["4100 Налог на имущество: a dwelling without areaM2 is not computed (the tax is charged per square metre)"] else []
+
+#guard kgPropertyTax 100 80 63 1 0 18 10 == 1260
+#guard kgPropertyTax 200 150 63 1 400 18 10 == 3870
+
+def model : GlobalModel :=
+  { KgGlobal.model.forYear plan with
+    families := (KgGlobal.model.forYear plan).families ++ [nalogNaImushchestvo26],
+    unsupported := fun args g => (KgGlobal.model.forYear plan).unsupported args g ++ nalogNaImushchestvoNotes26 g }
 
 #guard KgGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"

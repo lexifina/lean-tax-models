@@ -69,7 +69,48 @@ def plan : YearPlan :=
        then TjGlobal.Property.unsupported args g
        else if g.vehicles.isEmpty then [] else ["5200 motor vehicle tax (Tax Code arts. 357-362) is not computed; no vehicle tax amount is reported"]) ++ droppedNotes args g }
 
-def model : GlobalModel := TjGlobal.model.forYear plan
+/-- State duty on notarising a sale of immovable property (3 Dec 2026). Закон Республики Таджикистан «О
+государственной пошлине» (No. 19 of 28 February 2004; consolidated copy of the Ministry of Justice, adliya.tj,
+amended to the Law No. 2006 of 13 November 2023; read 3 Dec 2026), ст. 4 ч. 7 п. 1: «за удостоверение договоров
+отчуждения (купля-продажа, дарение, мена и др.) недвижимого имущества (жилых домов, квартир, дач ...) для одного
+квадратного метра общей площади в размере»: в) to other natural and legal persons: «городе Душанбе - 40 % показателя
+для расчетов; городе Худжанд - 30 %; городах Бохтар, Куляб и Хорог - 20 %; других городах и поселках - 10 %», in the
+countryside 5 %; lower percentages for children, spouse and parents (а) and for siblings, grandchildren and
+grandparents (б). The показатель для расчетов of 2026 is 78 somoni (Budget Law 2026 art. 24 (1)). The duty is paid
+by the persons who apply for the notarial act: it is booked on the purchaser's line. Inputs on the purchase:
+`areaM2` (total area; without it nothing is booked and the line is listed) and `region` (dushanbe, khujand,
+bokhtar, kulob, khorog, town, rural; absent: the capital, Dushanbe). Amendments of 2024 to 2026 could not be
+checked; the family rates of а) and б) are not applied. -/
+def tjPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "purchases").toList.getD i Lean.Json.null
+
+def tjDutyPercent (region : String) : Int :=
+  let r := region.toLower
+  if r == "" || r == "dushanbe" then 40 else if r == "khujand" then 30
+  else if r == "bokhtar" || r == "kulob" || r == "kulyab" || r == "khorog" then 20
+  else if r == "rural" then 5 else 10
+
+def stateDutySale26 : Family :=
+  { name := "4400 State duty on notarising a sale of immovable property", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !(p.kind == .home || p.kind == .realEstate) then none else
+        let area := intField (tjPurchaseJson g i) "areaM2"
+        if area ≤ 0 then none else
+        some (flatCharge .transactions "State duty, notarised sale of immovable property" (divR .down (area * tjDutyPercent p.region * 78) 100)
+          (event := s!"purchase {i + 1}") (base := area)
+          (statute := "Law on State Duty art. 4 (7) 1) в): per m2 of total area, 40 % (Dushanbe) to 5 % (countryside) of the calculation indicator (78 somoni in 2026)")) }
+
+def stateDutySaleNotes26 (g : CanonGlobal) : List String :=
+  if (g.purchases.zipIdx.any fun (p, i) => (p.kind == .home || p.kind == .realEstate) && intField (tjPurchaseJson g i) "areaM2" ≤ 0) then
+    ["4400 State duty on notarising a sale: a purchase without areaM2 is not computed (the duty is charged per square metre of total area)"] else []
+
+#guard ((stateDutySale26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 500000 }] } []).map (·.due)) == []
+#guard tjDutyPercent "Dushanbe" == 40 && tjDutyPercent "rural" == 5
+
+def model : GlobalModel :=
+  { TjGlobal.model.forYear plan with
+    families := (TjGlobal.model.forYear plan).families ++ [stateDutySale26],
+    unsupported := fun args g => (TjGlobal.model.forYear plan).unsupported args g ++ stateDutySaleNotes26 g }
 
 #guard (TjGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
