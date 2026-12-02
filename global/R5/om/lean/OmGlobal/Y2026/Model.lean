@@ -88,7 +88,34 @@ def plan : YearPlan :=
       if g.purchases.any (fun p => p.kind.isRealEstate) then
         ["registration fee charged to the buyer (the regulation names no payer); transfers to own companies (flat OMR 40 from MD 2026/36), funds and Islamic-bank sales not distinguished: 3 % applied"] else [] }
 
-def model : GlobalModel := OmGlobal.model.forYear plan
+/-- Income tax on an establishment owned by a natural person (2 Dec 2026). Income Tax Law (Royal Decree 28/2009,
+text) art. 1(27): «المؤسسة: المؤسسة الفردية التي يملكها شخص طبيعي بمفرده وتمارس في عمان نشاطا تجاريا أو صناعيا
+أو مهنيا على وجه الاستقلال»; art. 112 as replaced by Royal Decree 9/2017: «بتطبيق معدل (١٥٪) خمسة عشر بالمائة من
+الدخل الخاضع للضريبة لأي مؤسسة أو شركة عمانية أو منشأة مستقرة». `selfEmployment` is the taxable income of the owner's
+establishment. The small-establishment regime of art. 159 bis (15) (3 %, or exempt, on the Regulations' criteria) is
+not applied: the criteria are not stated on a household. -/
+def establishmentTax (profit : Int) : Int := divR .down (1500 * pos profit) BP
+
+#guard establishmentTax 15000 == 2250 ∧ establishmentTax (-1) == 0
+
+def establishmentFamily26 : Family :=
+  { name := "1100 Income tax on a natural person's establishment", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        if a.selfEmployment ≤ 0 then none else
+        some (charge .pit "Income tax on a natural person's establishment" a.selfEmployment pos establishmentTax
+          (event := s!"adult {i + 1}") (level := .central)
+          (statute := "Income Tax Law (RD 28/2009) arts. 1(27), 112 (RD 9/2017): 15 % of the taxable income of an establishment owned by a natural person; art. 159 bis (15) small-establishment regime not applied")) }
+
+def establishmentNotes26 (g : CanonGlobal) : List String :=
+  if g.entity != .company && g.household.adults.any (fun a => a.selfEmployment > 0) then
+    ["self-employment: taxed as an establishment at 15 % (Income Tax Law art. 112); the 3 % rate or exemption of small establishments (art. 159 bis (15)) is not applied"] else []
+
+def model : GlobalModel :=
+  { OmGlobal.model.forYear plan with
+    families := (OmGlobal.model.forYear plan).families ++ [establishmentFamily26],
+    unsupported := fun args g => (OmGlobal.model.forYear plan).unsupported args g ++ establishmentNotes26 g }
 
 #guard (OmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

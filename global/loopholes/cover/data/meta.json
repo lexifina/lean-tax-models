@@ -13,7 +13,7 @@
 "currency": "AED",
 "exe": "global/R5/ae/lean/.lake/build/bin/aeglobal",
 "fx": 3.6725,
-"mtime": 1796240998,
+"mtime": 1796243540,
 "years": [
 2025,
 2026
@@ -1403,7 +1403,7 @@
 "currency": "OMR",
 "exe": "global/R5/om/lean/.lake/build/bin/omglobal",
 "fx": 0.3845,
-"mtime": 1795916222,
+"mtime": 1796243540,
 "years": [
 2025,
 2026
@@ -1516,7 +1516,7 @@
 "currency": "QAR",
 "exe": "global/R5/qa/lean/.lake/build/bin/qaglobal",
 "fx": 3.64,
-"mtime": 1796043490,
+"mtime": 1796243540,
 "years": [
 2025,
 2026
@@ -1566,7 +1566,7 @@
 "currency": "SAR",
 "exe": "global/R5/sa/lean/.lake/build/bin/saglobal",
 "fx": 3.75,
-"mtime": 1796226893,
+"mtime": 1796243540,
 "years": [
 2025,
 2026
@@ -1617,7 +1617,7 @@
 "currency": "SGD",
 "exe": "global/asiapac/sg/lean/.lake/build/bin/sgglobal",
 "fx": 1.31,
-"mtime": 1796224506,
+"mtime": 1796243264,
 "years": [
 2025,
 2026

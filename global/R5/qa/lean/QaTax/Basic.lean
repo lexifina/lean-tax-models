@@ -82,7 +82,7 @@ def out (c : Canon) : Out :=
   let se := persons.any (fun (a,k) => adultNationality c k nat != "national" && a.selfEmployment > 0)
   let uns :=
     (if se ∨ (nonQa ∧ c.rentalIncome > 0) then
-      ["non-Qatari business or real-estate income is within the Income Tax Law (Law 24/2018 art. 3; art. 4(12) exempts Qataris only): not modelled"] else [])
+      ["non-Qatari real-estate income is within the Income Tax Law (Law 24/2018 art. 3; art. 4(12) exempts Qataris only) and is not computed; business profit (selfEmployment) bears the 10 % of art. 9 on a line of its own on the 2026 key"] else [])
     ++ (if persons.any (fun (_,k) => adultNationality c k nat == "gcc") then
       ["GCC national: social insurance follows the home state's law (Law 4/2007), not modelled"] else [])
     ++ (if persons.any (fun (_,k) => adultNationality c k nat == "nonQatari") then

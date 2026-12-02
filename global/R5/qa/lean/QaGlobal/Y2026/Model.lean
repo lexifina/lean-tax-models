@@ -52,7 +52,28 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => QaGlobal.article4Value2026Notes g }
 
-def model : GlobalModel := QaGlobal.model.forYear plan
+/-- Income tax on a non-Qatari natural person's business (2 Dec 2026). Income Tax Law (Law 24/2018, text)
+art. 9: «يكون سعر الضريبة (10%) عشرة بالمائة من الدخل الخاضع للضريبة للمكلف خلال السنة الضريبية»; art. 4(12) exempts
+only «الدخل الإجمالي للأشخاص الطبيعيين القطريين المقيمين في الدولة»; wages are outside the law (issuing art. 2(3)).
+`selfEmployment` of an adult who is not Qatari is the taxable income of the activity. -/
+def businessTax (profit : Int) : Int := divR .down (1000 * pos profit) BP
+
+#guard businessTax 200000 == 20000 ∧ businessTax (-1) == 0
+
+def businessFamily26 : Family :=
+  { name := "1100 Income tax on a non-Qatari natural person's business", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let nat := QaTax.nationality g.household
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        if a.selfEmployment ≤ 0 || QaTax.adultNationality g.household i nat == "national" then none else
+        some (charge .pit "Income tax on a non-Qatari natural person's business" a.selfEmployment pos businessTax
+          (event := s!"adult {i + 1}") (level := .central)
+          (statute := "Income Tax Law (Law 24/2018) arts. 4(12), 9: 10 % of the taxable income of the year; the exemption of art. 4(12) covers resident Qatari natural persons only")) }
+
+def model : GlobalModel :=
+  { QaGlobal.model.forYear plan with
+    families := (QaGlobal.model.forYear plan).families ++ [businessFamily26] }
 
 #guard (QaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
