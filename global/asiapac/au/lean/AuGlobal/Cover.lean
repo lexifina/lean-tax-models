@@ -336,7 +336,7 @@ def minorNonResidentTaxC (ordinary eligible : Int) : Int :=
   tax ordinary + limited
 
 def childCharges (pit : List String → Json → Json) (args : List String) (g : CanonGlobal) : List Charge :=
-  ((arrField (hhRaw g) "children").toList.zipIdx.filter (fun (c, _) => has c "unearnedIncome" || has c "exceptedTrustIncome")).map
+  ((arrField (hhRaw g) "children").toList.zipIdx.filter (fun (c, _) => has c "unearnedIncome" || has c "exceptedTrustIncome" || has c "interest" || has c "dividends")).map
     fun (c, i) =>
       let ex := pos (intField c "exceptedTrustIncome")
       let one := Json.mkObj [("id", "child"), ("adults", Json.arr #[Json.mkObj [("age", toJson (intField c "age" 10)), ("selfEmployment", toJson ex)]]), ("children", Json.arr #[])]
@@ -348,8 +348,11 @@ def childCharges (pit : List String → Json → Json) (args : List String) (g :
       -- s102AG(2)(a)(i)/(2AA) estate-derived property/accumulations, with (3)/(4)
       -- restrictions already applied to exceptedTrustIncome; no inference from
       -- trust formation alone. Employment income has a separate owner path.
+      -- fable1 (2 Dec 2026): ITAA 1936 s. 102AC (1): a person under 18 at the end of the income year IS a prescribed
+      -- person unless an excepted person (s. 102AC (2)), so the annual assessment (Sch 11 rates on the eligible income,
+      -- Medicare Levy Act 1986 ss. 6-7 on the whole taxable income) is the default and needs no declaration; before,
+      -- an undeclared minor paid 45 % with no Medicare levy (2 % less than the parent on the same income).
       let qualified := (g.year == 2025 || g.year == 2026) &&
-        boolField c "prescribedMinor" && boolField c "minorOrdinaryAssessment" &&
         intField c "age" 10 < 18 && c.getObjValD "taxResident" != Json.bool false &&
         intField c "childEarnings" == 0 && intField c "wages" == 0
       -- nonResidentMinorOrdinary additionally declares complete full-year ordinary
@@ -363,7 +366,9 @@ def childCharges (pit : List String → Json → Json) (args : List String) (g :
         -- a positive anytime/payment status contradicts this full-year NR assessment.
         !boolField c "residentDuringIncomeYear" && !boolField c "frankingResidentAtPayment" &&
         intField c "age" 10 < 18 && intField c "childEarnings" == 0 && intField c "wages" == 0
-      let u := pos (intField c "unearnedIncome")
+      -- ITAA 1936 s. 102AE (1): eligible assessable income is all the minor's assessable income that is not excepted
+      -- (s. 102AE (2)): the child's own `interest` and `dividends` are read as such (fable1, 2 Dec 2026).
+      let u := pos (intField c "unearnedIncome") + pos (intField c "interest") + pos (intField c "dividends")
       let annual := Json.mkObj [("id", "child"), ("year", toJson g.year),
         ("adults", Json.arr #[Json.mkObj [("age", toJson (intField c "age" 10)),
           ("selfEmployment", toJson ex), ("interest", toJson u),

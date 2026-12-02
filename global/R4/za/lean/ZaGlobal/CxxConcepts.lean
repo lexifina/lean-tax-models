@@ -393,7 +393,7 @@ def vdvAdjust (g : CanonGlobal) : CanonGlobal :=
 /-- Eighth Schedule para 45 (2): where more than one person has an interest in a primary residence, the amount
 disregarded under para 45 (1) is apportioned in relation to each interest. Two or more `mainHome` disposals by
 different persons of one household in one line are read as their interests in the same primary residence (spouses'
-shares): each gets the part of R2 000 000 that its proceeds bear to the proceeds of all of them, taken here as base
+shares): each gets the part of the amount (the year's `mainHomeCap` of the capital gains rule) that its proceeds bear to the proceeds of all of them, taken here as base
 cost, and the kernel's per-disposal exclusion is switched off for them. -/
 def prApportion (cap : Int) (g : CanonGlobal) : CanonGlobal :=
   let homes := g.disposals.filter (·.mainHome)
@@ -416,7 +416,7 @@ def prApportion (cap : Int) (g : CanonGlobal) : CanonGlobal :=
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
   let rs := rules m.year
-  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs (prApportion 2000000 (vdvAdjust g)))) p }) ++ [family m.year m.pit] }
+  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs (prApportion (if m.year == "2026" then 3000000 else 2000000) (vdvAdjust g)))) p }) ++ [family m.year m.pit] }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end ZaGlobal.CxxConcepts

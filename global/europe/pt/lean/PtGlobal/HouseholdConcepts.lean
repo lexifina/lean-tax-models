@@ -105,6 +105,9 @@ structure Rule where
   taxable : Json → Json → Int
   acts : List Act
   nativePitDetail : String := ""
+  /-- above 0: a `credit` of this rule is also limited to this share (bp) of the art. 68 coleta of the model's own
+  return (`coletaArt68_cents`), as EBF art. 63.º n.º 1 c) limits donations -/
+  coletaCapBp : Int := 0
   /-- the incomes a `deduct` act reduces, in order, as the statute defines the base the deduction is taken from: an
   adult's `wages`, `selfEmployment`, `pension`; a household amount (`rentalIncome`, `interest`, `dividends`,
   `capitalGains`, …); `incomes:<kind>` for the domestic income records of that kind; `<field>*<bp>` for an income that
@@ -289,6 +292,8 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit r.name t (statute := r.statute) (base := x)] }
   | .credit name rate cap refundable =>
     let c0 := capAt cap (bp x rate)
+    let c0 := if r.coletaCapBp ≤ 0 then c0 else
+      min c0 (bp (num ((m.pit args g.household).getObjValD "detail") "coletaArt68_cents") r.coletaCapBp / 100)
     let c := if refundable then c0 else min c0 (pos (pitOf (chargesOf m args g) + pitOf st.out))
     if c == 0 then st else { st with out := st.out ++ [flatCharge .pit name (-c) (statute := r.statute) (base := x)] }
   | .own field =>
@@ -518,6 +523,20 @@ def ptRules (rmmg14 : Int) : List Rule := [
     statute := "CIRS art. 78.º-E n.º 1 b) (15 % dos juros, até 296 EUR, contratos celebrados até 31 de dezembro de 2011)",
     taxable := fun h _ => PtGlobal.HomeLoan.eligibleInterest h, acts := [.credit "Dedução juros habitação" 1500 296 false],
     nativePitDetail := "homeLoanInterestDeduction_cents" },
+  { key := "pensionContributions", who := .household, name := "Dedução de aplicações em planos de poupança-reforma",
+    statute := "EBF art. 21.º n.º 2 (20 % dos valores aplicados em PPR por sujeito passivo, até 400 EUR com menos de 35 anos, 350 EUR dos 35 aos 50 anos, 300 EUR com mais de 50 anos); CIRS art. 78.º n.º 1 k)",
+    -- the household amount is read as the first adult's applications; the limit of CIRS art. 78.º n.º 7 on the sum
+    -- of the deductions is not applied
+    taxable := fun h _ =>
+      let age := num ((arr h "adults").getD 0 Json.null) "age"
+      let cap : Int := if age < 35 then 400 else if age ≤ 50 then 350 else 300
+      min (pos (num h "pensionContributions")) (cap * 5),
+    acts := [.credit "Dedução PPR" 2000 (-1) false] },
+  { key := "charitable", who := .household, name := "Dedução de donativos em dinheiro",
+    statute := "EBF art. 63.º n.º 1 c) (25 % dos donativos em dinheiro a entidades do art. 62.º, até 15 % da coleta); CIRS art. 78.º n.º 1 k)",
+    -- `charitable` is read as cash donations to entities other than the State (EBF art. 63.º n.º 1 a)-b): no limit there)
+    taxable := fun h _ => pos (num h "charitable"),
+    acts := [.credit "Dedução donativos" 2500 (-1) false], coletaCapBp := 1500 },
   { key := "tuitionPaid", who := .household, name := "Dedução de despesas de educação e formação",
     statute := "CIRS art. 78.º-D n.º 1 (30 % das despesas de formação e educação, até 800 EUR por agregado)",
     taxable := fun h _ => num h "tuitionPaid", acts := [.credit "Dedução despesas de educação" 3000 800 false] },
