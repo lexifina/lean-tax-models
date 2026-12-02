@@ -71,12 +71,35 @@ def ppmvRule (fuels : List VehicleFuel) (eu : List (VehicleAttr × Int × Int)) 
     statute := s!"Zakon o posebnom porezu na motorna vozila čl. 12 st. 1: Tablica 1 {ppmvPct p.2.2} % + {tab} {ppmvPct c.2.2} % of the selling price (čl. 10 st. 2; kuna bands at 7,53450)" }
 def ppmvTab (fuels : List VehicleFuel) (eu : List (VehicleAttr × Int × Int)) (tab : String) (t : List (Int × Int)) : List VehicleTax :=
   ppmvPrice.flatMap fun p => (ppmvBands t).map fun c => ppmvRule fuels eu tab p c
+/-! Fix 2 Dec 2026 (fable1, X-a8b8365e): the percentages of Tablica 1-3 above are those of the 2013 text and are no longer
+the law. Zakon o posebnom porezu na motorna vozila čl. 12 with the Uredba o načinu izračuna i visinama sastavnica za
+izračun posebnog poreza na motorna vozila (NN 156/2022, in force 1.1.2023,
+narodne-novine.nn.hr/clanci/sluzbeni/2022_12_156_2525.html) čl. 2 st. 3: for a car first registered from 1.1.2021 (WLTP)
+PP = (VN + PC) + (ON + EN). Tablica 4 by the selling price: nil to 26.544,56; from 26.544,57 VN 398,17 + 3 %; 33.180,71
+597,25 + 5 %; 39.816,85 929,06 + 7 %; 46.452,99 1.393,59 + 9 %; 53.089,13 1.990,84 + 11 %; 59.725,27 2.720,82 + 13 %;
+66.361,41 3.583,51 + 15 %; 72.997,55 4.578,93 + 16 %; 79.633,70 5.640,71 + 17 % (each % of the price above the lower
+limit of the group; every VN is the sum of the groups below, so the table is the marginal scale below with the 398,17
+entering at 26.545). Tablica 5 (diesel) by CO2 g/km: 95 ON 11,28 + 13,94 per g; 125 429,48 + 24,55; 155 1.165,98 + 146,00;
+190 6.275,98 + 165,90; 215 10.423,48 + 179,18; 255 17.590,68 + 205,72. Tablica 6 (petrol, LPG, natural gas, other fuels
+but diesel): 95 ON 3,32 + 5,97; 125 182,42 + 18,58; 155 739,82 + 73,66; 175 2.213,02 + 96,22; 200 4.618,52 + 129,40;
+240 9.794,52 + 218,99 (below 95 g/km no CO2 part; each ON is the sum of the groups below). No Euro class distinction for
+diesel any more. Whole-euro price and whole g/km; each part rounded down to the euro. -/
+def ppmvPriceT4 : QtyTable :=
+  { steps := [(26544, 39817), (26545, 3), (33181, 5), (39817, 7), (46453, 9), (53089, 11), (59725, 13), (66361, 15), (72998, 16), (79634, 17)], den := 100 }
+def ppmvCo2T5 : QtyTable :=
+  { steps := [(94, 1128), (95, 1394), (125, 2455), (155, 14600), (190, 16590), (215, 17918), (255, 20572)], den := 100 }
+def ppmvCo2T6 : QtyTable :=
+  { steps := [(94, 332), (95, 597), (125, 1858), (155, 7366), (175, 9622), (200, 12940), (240, 21899)], den := 100 }
+def ppmvRule2 (fuels : List VehicleFuel) (tab : String) (co2 : QtyTable) : VehicleTax :=
+  { name := ppmvName, occasion := .registration, kinds := ["car"], fuels := fuels, proRata := false,
+    «when» := [(.age, -1, 0)],
+    parts := [(.listPrice, ppmvPriceT4), (.co2GKm, co2)],
+    statute := s!"Zakon o posebnom porezu na motorna vozila čl. 12; Uredba NN 156/2022 čl. 2 st. 3: PP = (VN + PC) + (ON + EN), Tablica 4 by the selling price and {tab} by CO2 g/km" }
 def ppmvVeh : List VehicleTax :=
   [{ name := ppmvName, occasion := .registration, kinds := ["car"], fuels := [.electric], proRata := false, «when» := [(.age, -1, 0)],
      statute := "Zakon o posebnom porezu na motorna vozila čl. 5 st. 2: vehicles driven only by electricity are not taxed" }]
-  ++ ppmvTab [.petrol, .lpg, .cng, .hybrid] [] "Tablica 3" ppmvT3
-  ++ ppmvTab [.diesel] [(.euroClass, 5, 6)] "Tablica 3 (EURO VI diesel)" ppmvT3
-  ++ ppmvTab [.diesel] [(.euroClass, -1, 5)] "Tablica 2" ppmvT2
+  ++ [ppmvRule2 [.petrol, .lpg, .cng, .hybrid] "Tablica 6 (benzin, UNP, prirodni plin i druga goriva osim dizelskog)" ppmvCo2T6,
+      ppmvRule2 [.diesel] "Tablica 5 (dizelsko gorivo)" ppmvCo2T5]
 def ppmvFamily : Family :=
   { name := "5200 Posebni porez na motorna vozila", covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges ppmvVeh g (firstOnly := true) }
 def ppmvNotes (g : CanonGlobal) : List String :=
@@ -110,12 +133,14 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 
 -- 2025 fix guards: new cars registered in 2025 (EUR; kuna bands converted at 7,53450)
 #guard ppmvPrice.take 2 == [(-1, 13272, 10), (13272, 19908, 20)]
-#guard ppmvVeh.length == 391
-#guard p11amt ppmvVeh { kind := "car", fuel := .petrol, listPrice := 20000, co2GKm := 125, firstRegYear := 2025, newReg := true } == 2000
-#guard p11amt ppmvVeh { kind := "car", fuel := .petrol, listPrice := 13200, co2GKm := 90, firstRegYear := 2025, newReg := true } == 132
-#guard p11amt ppmvVeh { kind := "car", fuel := .diesel, euroClass := 5, listPrice := 30000, co2GKm := 150, firstRegYear := 2025, newReg := true } == 6600
-#guard p11amt ppmvVeh { kind := "car", fuel := .diesel, euroClass := 6, listPrice := 30000, co2GKm := 150, firstRegYear := 2025, newReg := true } == 6000
-#guard p11amt ppmvVeh { kind := "car", fuel := .petrol, listPrice := 80000, co2GKm := 310, firstRegYear := 2025, newReg := true } == 34400
+#guard ppmvVeh.length == 3
+-- X-a8b8365e: petrol, 30,000 EUR, 91 g/km: 398,17 + 3 % x 3.455 = 501,82, no CO2 part
+#guard p11amt ppmvVeh { kind := "car", fuel := .petrol, listPrice := 30000, co2GKm := 91, firstRegYear := 2025, newReg := true } == 501
+#guard p11amt ppmvVeh { kind := "car", fuel := .petrol, listPrice := 20000, co2GKm := 125, firstRegYear := 2025, newReg := true } == 182
+#guard p11amt ppmvVeh { kind := "car", fuel := .petrol, listPrice := 13200, co2GKm := 90, firstRegYear := 2025, newReg := true } == 0
+#guard p11amt ppmvVeh { kind := "car", fuel := .diesel, euroClass := 5, listPrice := 30000, co2GKm := 150, firstRegYear := 2025, newReg := true } == 1544
+#guard p11amt ppmvVeh { kind := "car", fuel := .diesel, euroClass := 6, listPrice := 30000, co2GKm := 150, firstRegYear := 2025, newReg := true } == 1544
+#guard p11amt ppmvVeh { kind := "car", fuel := .petrol, listPrice := 80000, co2GKm := 310, firstRegYear := 2025, newReg := true } == 30825
 #guard p11amt ppmvVeh { kind := "car", fuel := .electric, listPrice := 40000, firstRegYear := 2025, newReg := true } == 0
 #guard p11amt ppmvVeh { kind := "car", fuel := .petrol, listPrice := 20000, co2GKm := 125, firstRegYear := 2020 } == -1
 

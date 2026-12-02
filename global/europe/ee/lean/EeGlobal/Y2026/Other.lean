@@ -38,12 +38,22 @@ def prep26 (g : CanonGlobal) : CanonGlobal :=
   | .ok g2 => g2
   | .error _ => g
 
-def families : List Family := [mvtF mvt25 prep26]
+/-- Mootorsõidukimaksu seadus § 14 (1) (RT I, 14.11.2025, 27, in force 2026): the factor is « 0,92, kui
+mootorsõiduki esmase registreerimise kuupäevast on maksustamisperioodi alguse kuupäevaks möödunud vähemalt 5
+aastat », 0,84 at « vähemalt 6 aastat », and so on. The period starts on 1 January, so a vehicle first registered
+during calendar year R has completed (year - R - 1) years by then: 5 years have passed from calendar difference 6.
+The input states the year of first registration only; every date in it but 1 January gives this count. -/
+def mvtAge26 : List (Int × Int) := mvtAge.map (fun (a, f) => (a + 1, f))
+def mvt26 : List VehicleTax := mvt25.map (fun t => if t.ageFactors.isEmpty then t else { t with ageFactors := mvtAge26 })
+def families : List Family := [mvtF mvt26 prep26]
 def notes26 (_g : CanonGlobal) : List String := []
 
 -- 2026: an 8-seat petrol car of 260 g/km, 3 years: N1 rules 50 + 46 x 3 + 10 x 3,5 = 223 (2025, M1: 50 + 99 + 175 + 240 = 564)
 #guard mvtSum mvt25 2026 (seats8 { kind := "car", fuel := .petrol, co2GKm := 260, seats := 8, firstRegYear := 2023 }) == 223
 #guard mvtSum mvt25 2025 { kind := "car", fuel := .petrol, co2GKm := 260, seats := 8, firstRegYear := 2023 } == 564
 #guard mvtSum mvt25 2026 (seats8 { kind := "car", fuel := .petrol, co2GKm := 160, massKg := 1500, seats := 5, firstRegYear := 2024 }) == 184
+-- § 14 (1) 1): first registered in 2020, on 1.1.2026 five full years have passed, not six: 50 + 0,92 x 99 = 141
+#guard mvtSum mvt26 2026 { kind := "car", fuel := .petrol, co2GKm := 150, massKg := 1590, firstRegYear := 2020 } == 141
+#guard mvtSum mvt26 2026 { kind := "car", fuel := .petrol, co2GKm := 150, massKg := 1590, firstRegYear := 2021 } == 149
 
 end EeGlobal.Y2026.Other
