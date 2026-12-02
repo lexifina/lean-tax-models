@@ -765,7 +765,7 @@
 "currency": "HTG",
 "exe": "global/americas/ht/lean/.lake/build/bin/htglobal",
 "fx": 131.0,
-"mtime": 1796235717,
+"mtime": 1796243228,
 "years": [
 2025,
 2026,
@@ -1660,7 +1660,7 @@
 "currency": "EUR",
 "exe": "global/europe/sm/lean/.lake/build/bin/smglobal",
 "fx": 0.885,
-"mtime": 1796165243,
+"mtime": 1796243121,
 "years": [
 2025,
 2026

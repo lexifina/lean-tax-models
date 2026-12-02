@@ -58,7 +58,43 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => [] ++ droppedNotes args g }
 
-def model : GlobalModel := SgGlobal.model.forYear plan
+/-- MediSave contribution of a self-employed person (2 Dec 2026). Central Provident Fund Board, «Table 1: MediSave
+Contribution Rates for SEPs (Non-Pensioners) – Applicable for 2026» (cpf.gov.sg, MARates2026.pdf): by «Age as at
+1 January» and «Net Trade Income»: «Above $6,000 to $12,000» 4.00 % / 4.50 % / 5.00 % / 5.25 % (below 35, 35 to below
+45, 45 to below 50, 50 and above); «Above $12,000 to $18,000» phased in by «[480+0.1600(NTI-12000)]» / «[540+0.1800
+(NTI-12000)]» / «[600+0.2000(NTI-12000)]» / «[630+0.2100(NTI-12000)]»; «Above $18,000» 8.00 % «(Maximum $7,680)» /
+9.00 % «(Maximum $8,640)» / 10.00 % «(Maximum $9,600)» / 10.50 % «(Maximum $10,080)». With r the full rate, the three
+bands are r/2 of the income, r (2 NTI - 18,000) and r of the income up to 96,000. `selfEmployment` is read as the net
+trade income of the year; whole dollars. The pensioner table (Table 2) is not applied. -/
+def medisave26 (age nti : Int) : Int :=
+  let r : Int := if age < 35 then 800 else if age < 45 then 900 else if age < 50 then 1000 else 1050
+  if nti ≤ 6000 then 0
+  else if nti ≤ 12000 then divR .halfUp (r * nti) (2 * BP)
+  else if nti ≤ 18000 then divR .halfUp (r * (2 * nti - 18000)) BP
+  else divR .halfUp (r * min nti 96000) BP
+
+#guard medisave26 30 6000 == 0 ∧ medisave26 30 12000 == 480 ∧ medisave26 30 18000 == 1440 ∧ medisave26 30 200000 == 7680
+#guard medisave26 40 15000 == 1080 ∧ medisave26 47 96000 == 9600 ∧ medisave26 60 12000 == 630 ∧ medisave26 60 500000 == 10080
+
+/-- One charge per self-employed adult who is a Singapore citizen or permanent resident (an adult stated `foreigner`
+pays none, as for the employee contributions). -/
+def medisaveFamily26 : Family :=
+  { name := "2300 MediSave contribution of self-employed persons", covers := [.sscSelf],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let adultsJ := ((g.household.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        let foreigner := ((adultsJ.getD i Lean.Json.null).getObjValAs? Bool "foreigner").toOption.getD false
+        let age : Int := a.age
+        let due := medisave26 age a.selfEmployment
+        if foreigner || due == 0 then none else
+        some (charge .sscSelf "MediSave contribution of a self-employed person" a.selfEmployment id (fun _ => due)
+          (event := s!"adult {i + 1}: net trade income of the year") (level := .social)
+          (statute := "Central Provident Fund Act 1953 (contributions of self-employed persons); CPF Board Table 1, MediSave Contribution Rates for SEPs (Non-Pensioners), applicable for 2026: by age at 1 January and net trade income, at most 8 % to 10.5 % of 96,000")) }
+
+def model : GlobalModel :=
+  { SgGlobal.model.forYear plan with
+    families := (SgGlobal.model.forYear plan).families ++ [medisaveFamily26] }
 
 #guard (SgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
