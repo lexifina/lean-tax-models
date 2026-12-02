@@ -168,6 +168,19 @@ def yelDailyBaseOf (c : Canon) (i : Nat) (age : Nat) (wages : Int) : Option Int 
   let base := topCents c "fiYelWorkIncome" 0
   if insured && i == 0 && age ≥ 18 && age < 68 && months == 12 && wages == 0 && base > 0 then some base else none
 
+/-- Voluntary pension saving (2 Dec 2026). Tuloverolaki 54 d § 1 mom (as amended 27.6.2025/377): «Verovelvollisella on
+oikeus vähentää 34 a §:ssä tarkoitetun oman eläkevakuutuksensa ja pitkäaikaissäästämissopimuksensa maksuja yhteensä
+5 000 euroa vuodessa. Vähennyskelpoinen enimmäismäärä on kuitenkin 2 500 euroa, jos verovelvollisen työnantaja on
+verovuonna maksanut verovelvolliselle ottamansa vapaaehtoisen yksilöllisen eläkevakuutuksen maksuja»; the deduction
+is from capital income, and where the deductions exceed the taxable capital income the taxpayer has the special
+deficit credit of 131 a and 132-134 § against the tax on earned income. `pensionContributions` are the first
+adult's premiums of the year (cents); `fiEmployerPaidPensionInsurance` true halves the cap. The excess over capital
+income goes through the person's deficit credit (30 %), within that credit's maximum. Tax year 2026. -/
+def pensionSavingDeduction (c : Canon) : Int :=
+  if c.year != 2026 then 0 else
+  min (pos (topCents c "pensionContributions" c.pensionContributions))
+    (if (c.bool? "fiEmployerPaidPensionInsurance").getD false then eur 2500 else eur 5000)
+
 /-- The persons of a household. -/
 def persons (c : Canon) : List Person :=
   let n := c.adults.length
@@ -180,7 +193,8 @@ def persons (c : Canon) : List Person :=
     { age := a.age, wages := adultCents c i "wages" a.wages, selfEmp := adultCents c i "selfEmployment" a.selfEmployment,
       pension := adultCents c i "pension" a.pension,
       earnedDiv := if i = 0 then ue else 0,
-      capital := (if n = 1 then cap else if i = 0 then half1 cap else half2 cap) + (if i = 0 then uc else 0),
+      capital := (if n = 1 then cap else if i = 0 then half1 cap else half2 cap) + (if i = 0 then uc else 0)
+        - (if i = 0 then pensionSavingDeduction c else 0),
       kids := kids, sole := sole, yel := yel && i = 0,
       yleExcludedInterest := 0, --TVL139 already removes source interest from capital;484/2012 section2(1).
       pensionWages := pensionBaseOf c i,
@@ -320,8 +334,11 @@ def out (c : Canon) : Out :=
         ++ "1510/2016) are the same wording in all four years"] else []) ++ (if c.adults.any (fun a => a.selfEmployment ≠ 0) then
         ["selfEmployment: taxed as earned income from work; YEL contributions and the business-income split are not modelled; a business loss (negative selfEmployment) is not deducted from earned income (TVL 119 §: carried forward against business income for 10 years, or on claim from capital income under 59 §; neither modelled)"]
       else []) ++
-      (if c.charitable ≠ 0 || c.pensionContributions ≠ 0 then
+      (if c.charitable ≠ 0 || (c.pensionContributions ≠ 0 && c.year != 2026) then
         ["charitable / pensionContributions: not deductible in this model (TVL 98 a § gifts to universities only)"]
+      else []) ++
+      (if c.pensionContributions ≠ 0 && c.year == 2026 then
+        ["pensionContributions: deducted from the first adult's capital income as premiums of a voluntary pension insurance or long-term savings contract (TVL 54 d §: at most 5 000 euros, 2 500 with fiEmployerPaidPensionInsurance), the excess through the deficit credit; the contract conditions of 54 d § 2-3 mom are taken as met; payouts (capital income, 34 a §) are not an input"]
       else []) ++ (if finalSourceInterestOf c > 0 then
         ["Source-taxed interest is outside ordinary TVL income; separate source-tax payment amounts are accounted for in the global profile with supplied payment facts."]
       else []))

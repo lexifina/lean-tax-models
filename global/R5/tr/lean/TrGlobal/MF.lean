@@ -632,8 +632,34 @@ def homeRentDividendCharges (m : GlobalModel) (g : CanonGlobal) (gross rent netR
     source ++ [domesticDividendSettlementCharges m g "Gelir vergisi: konut kirası"
       "GVK arts. 21, 74, 85, 86(1)(c), 103; dividend excluded from the return" rent netRent none].flatten
 
+/-- 2 Dec 2026: dividends of a resident from a company outside Türkiye (text of Kanun 193). GVK art. 22(3)
+exempts half only of dividends «Tam mükellef kurumlardan elde edilen»; art. 22(4) (Ek: 27/12/2023-7491/8 md.): of
+dividends from companies whose legal and business seat is not in Türkiye half is exempt «bu kurumların ödenmiş
+sermayesinin en az %50’sine sahip olunması ve kâr payının ... yıllık gelir vergisi beyannamesinin verilmesi gereken
+tarihe kadar Türkiye’ye transfer edilmesi şartıyla» (stated per record by `foreignParticipationHalfExempt`);
+art. 86(1)(d): no return for capital income «toplamı ... (22.000 TL) aşmayan, tevkifata ve istisna uygulamasına konu
+olmayan». Otherwise the dividend is declared in full on the art. 103 tariff. Route: 2026, one adult with no wages,
+trade or pension and no other capital income, every dividend foreign (an `incomes` record with foreign true, or the
+aggregate with payerResident false). The credit for foreign tax (art. 123) is not applied on this line. -/
+def foreignDividendCharges (m : GlobalModel) (g : CanonGlobal) : Option (List Charge) :=
+  let h := g.household
+  let items := incomeItems g .dividend
+  let isForeign := fun (item : IncomeItem) => item.foreign ||
+    (TrGlobal.Cover.has item.facts "payerResident" && !boolField item.facts "payerResident")
+  if m.year != "2026" || g.companyOnly || items.isEmpty || !items.all isForeign ||
+      h.adults.length != 1 || h.adults.any (fun a => a.wages != 0 || a.selfEmployment != 0 || a.pension != 0) ||
+      h.interest != 0 || h.rentalIncome != 0 || h.capitalGains != 0 || !g.disposals.isEmpty then none else
+  let half := fun (item : IncomeItem) => boolField item.facts "foreignParticipationHalfExempt"
+  let gross := (items.map (·.amount)).foldl (· + ·) 0
+  let taxable := (items.map fun item => if half item then item.amount * TrTax.KR / 2 else item.amount * TrTax.KR).foldl (· + ·) 0
+  if !items.any half && gross ≤ 22000 then some [] else
+  some [charge .pit "Gelir vergisi: yurt dışı kâr payı" gross (fun _ => TrTax.toTL taxable)
+    (fun _ => domesticDividendTax m taxable)
+    (statute := "GVK arts. 22(3), 22(4), 75(2)(1)-(3), 85, 86(1)(d), 103; foreign tax credit of art. 123 not applied here")]
+
 /-- GVK 22(3): half of dividends from an explicitly resident corporate payer is taxable. -/
 def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  if let some foreignCharges := foreignDividendCharges m g then foreignCharges else
   let g := domesticTradeDividendScenario g
   let p := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
   let limit := domesticDividendLimit m
