@@ -44,14 +44,17 @@ def profile (g : CanonGlobal) : Bool :=
   let province := strField hr "provinceDec31"
   let ar := (arrField hr "adults").toList.getD 0 .null
   let zeroFields := ["selfEmployment", "pension"]
-  let zeroHouse := ["married", "cohabiting", "children", "interest", "dividends",
+  -- interest received is in net income, hence in the adjusted taxable income of ITA 127.52 (1), with no adjustment;
+  -- interest on a home mortgage is no deduction of the return (it changes neither tax).
+  let zeroHouse := ["married", "cohabiting", "children", "dividends",
     "rentalIncome", "charitable", "pensionContributions"]
   -- ITA127.5: the minimum amount applies to every individual (127.55 aside); the declaration adds no fact.
   (neutral 20 (field g.raw "caOrdinaryMinimumReturn") || boolField g.raw "caOrdinaryMinimumReturn") && g.entity == .household
     && (g.year == 2025 || g.year == 2026) && h.year == g.year
     && h.adults.length == 1 && h.adult1.age >= 25 && h.adult1.age <= 64
     && (field ar "age").getInt?.toOption == some (Int.ofNat h.adult1.age)
-    && (field ar "wages").getInt?.toOption == some h.adult1.wages
+    -- a line that states no wages states none (the same return as wages 0)
+    && ((field ar "wages").getInt?.toOption == some h.adult1.wages || (neutral 20 (field ar "wages") && h.adult1.wages == 0))
     && h.adult1.wages >= 0 && h.capitalGains >= 0
     && zeroFields.all (fun k => neutral 20 (field ar k))
     && zeroHouse.all (fun k => neutral 20 (field hr k))
@@ -67,7 +70,8 @@ def profile (g : CanonGlobal) : Bool :=
       (field hr "inclusionRateProposal2024").getBool?.toOption.isSome)
     && (neutral 20 (field hr "country") || (field hr "country").getStr?.toOption == some "CA")
     && (neutral 20 (field hr "kind") || (field hr "kind").getStr?.toOption == some "household")
-    && known hr ["id", "year", "country", "kind", "adults", "capitalGains", "provinceDec31", "inclusionRateProposal2024"]
+    && (neutral 20 (field hr "interest") || (field hr "interest").getInt?.toOption.any (· >= 0))
+    && known hr ["id", "year", "country", "kind", "adults", "capitalGains", "interest", "homeLoanInterest", "provinceDec31", "inclusionRateProposal2024"]
     && (neutral 20 (field g.raw "country") || (field g.raw "country").getStr?.toOption == some "CA")
     && (neutral 20 (field g.raw "kind") || (field g.raw "kind").getStr?.toOption == some "household")
     && known g.raw ["id", "schema", "year", "date", "country", "kind", "entity", "household", "disposals", "caOrdinaryMinimumReturn"]
