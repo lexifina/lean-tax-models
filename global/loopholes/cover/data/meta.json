@@ -1362,7 +1362,7 @@
 "currency": "NOK",
 "exe": "global/europe/no/lean/.lake/build/bin/noglobal",
 "fx": 10.4,
-"mtime": 1796227116,
+"mtime": 1796237111,
 "years": [
 2025,
 2026
@@ -1935,7 +1935,7 @@
 "currency": "UZS",
 "exe": "global/asiapac/uz/lean/.lake/build/bin/uzglobal",
 "fx": 12700.0,
-"mtime": 1796231859,
+"mtime": 1796237214,
 "years": [
 2025,
 2026

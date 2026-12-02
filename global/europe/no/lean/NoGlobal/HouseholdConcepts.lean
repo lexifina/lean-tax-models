@@ -491,7 +491,7 @@ private def rulesFor (year : Nat) : List Rule := [
   { key := "childInvestmentIncome", who := .child, name := "Barnets egen skatt på kapitalinntekt (fra 17 år)",
     statute := "skatteloven § 2-14 (1) modsætningsvis (barn fra 17 år skattlegges særskilt)",
     taxable := fun c _ => if num c "age" < 17 then 0 else num c "childInvestmentIncome", acts := [.own "interest"] },
-  -- fable1 (2 Dec 2026): skatteloven § 2-14 (1): the same rule when the child's capital income is stated under the
+  -- model review (2 Dec 2026): skatteloven § 2-14 (1): the same rule when the child's capital income is stated under the
   -- ordinary income keys on the child (before: `dividends` / `interest` on a child were not read at all).
   { key := "dividends", who := .child, name := "Barns utbytte skattlagt hos foreldrene",
     statute := "skatteloven § 2-14 (1) (inntekt og formue til barn på 16 år eller yngre skattlegges sammen med foreldrene)",

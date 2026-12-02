@@ -83,6 +83,12 @@ def out (c : Canon) : Out :=
       (annualWageTax b, b)
   let seRows := c.adults.zipIdx.map fun (a, i) =>
     let b := if annualDeclarant c i then 0 else pos a.selfEmployment
+    -- 2 Dec 2026: Tax Code art. 461 part 1 (2), art. 465 and art. 467 row 5 as worded by ZRU-1108 of 25 December 2025, in
+    -- force 1 January 2026 (lex.uz/ru/docs/4674893): an individual entrepreneur whose income from sales in the year
+    -- «не превышает один миллиард сумов» pays the turnover tax at 1 % of that income, and art. 365 part 2: such
+    -- income «не являются объектом налогообложения» of the income tax. The line states the entrepreneur's income as
+    -- `selfEmployment`; it is taken as the sales income (the base is the receipts, never less than the profit).
+    if c.year ≥ 2026 && b ≤ 1000000000 then (divR .halfUp (100 * b) 10000, b) else
     (sched.tax Rule.unitHalfUp b, b)
   let earnTax := sumInts (rows.map (·.1)) + sumInts (seRows.map (·.1))
   let otherInterest := (c.str? "interestSource") == some "other"
@@ -102,7 +108,7 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts ((rows.map (·.2)) ++ (seRows.map (·.2)))), Out.d "earningsTax" earnTax,
       Out.d "dividendTax" divTax, Out.d "interestTax" intTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
       Out.dStr "note" "12 % monthly (TC art. 381, 385); dividends and interest 5 %; bank-deposit interest exempt (art. 378(13)); funded-pension contribution 0.1 % of wages (art. 385 p.7) in employeeSocial"])
-    (unsupported := ["self-employment taxed at 12 % on the given profit (annual); turnover-tax and fixed-tax regimes of entrepreneurs not modelled",
+    (unsupported := ["self-employment: 2025 and income above 1 000 000 000 sum: 12 % on the given profit; from 2026 up to 1 000 000 000 sum: turnover tax 1 % of the stated income in place of the income tax (arts. 365, 461, 467); VAT and profit tax above the threshold not modelled",
        "interest assumed bank-deposit interest: exempt (art. 378(13)); interestSource=other gives 5 %",
        "capital gains taxed at 12 %; exemptions for property held long term not modelled",
        "pensions assumed state pensions: exempt",
