@@ -101,7 +101,25 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => ZmGlobal.Y2026.exciseNotes26 g ++ flowNotes ZmGlobal.telecomFlowLevies g ++ recordLevyNotes ZmGlobal.insuranceDocLevies g ++ ZmGlobal.corporateNotes g ++ ZmGlobal.otherNotes26 g ++ ZmGlobal.socialNotes g ++ ZmGlobal.propertyNotes g ++ ZmGlobal.capitalNotes g ++ ZmGlobal.tariff26.unknown g }
 
-def model : GlobalModel := ZmGlobal.model.forYear plan
+/-- Council rates on a home (2 Dec 2026). Rating Act, 2018 (No. 21 of 2018; parliament.gov.zm, read 2 Dec 2026)
+s. 19 (1): «a rating authority shall, by resolution and with the approval of the Tribunal, determine and levy an
+ordinary rate on a rateable property»; s. 2: «"rateable value" means the price at which the rateable property is
+likely to be realised if the property is sold on the open market at the time of valuation». The rate is each
+council's: it is read from `localRates.propertyTax` (percent of the rateable value; on the line, in the household or
+on the asset) and applied to the asset's assessed value (the valuation roll), else its market value. No council's
+2026 rate was read on an official host, so there is no default: without the rate nothing is booked and the line is
+listed. The exemptions of the Act are not applied. -/
+def councilRates : LocalTax :=
+  { key := "propertyTax", name := "Council rates (ordinary rate)", base := .assets [.home, .realEstate, .land],
+    unit := .percent,
+    statute := "Rating Act, 2018 (No. 21 of 2018) s. 19 (1) (ordinary rate set by the council), s. 2 (rateable value: open-market price)" }
+
+def councilRates26 : Family := councilRates.family
+
+def model : GlobalModel :=
+  { ZmGlobal.model.forYear plan with
+    families := (ZmGlobal.model.forYear plan).families ++ [councilRates26],
+    unsupported := fun args g => (ZmGlobal.model.forYear plan).unsupported args g ++ councilRates.unknown g }
 
 #guard (ZmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

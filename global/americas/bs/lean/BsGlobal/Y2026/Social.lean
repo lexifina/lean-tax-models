@@ -52,6 +52,34 @@ def notes26 (g : CanonGlobal) : List String :=
   (when (g.household.adults.any (·.wages > 0)) "employer NI 6.65 % to the $810 weekly ceiling (January-June 2026) and $830 (from July 2026); employed persons 65 and over have separate retirement-benefit-dependent rates and are left out") ++
   (when (g.household.adults.any (fun a => a.age >= 60 && a.age < 65 && a.wages > 0 && a.wages <= 21060)) "National Insurance employee and employer contributions for an employed person aged 60–64 earning at most half the January–June 2026 wage ceiling depend on retirement-benefit receipt; full-year household amounts are not computed without that status")
 
+/-- Self-employed National Insurance, 2026 (2 Dec 2026). NI (Contributions) Regulations reg. 30 (1): a self-employed
+person pays «at the rates set out in the Fifth Schedule in relation to his income from self-employment for the year
+ended the thirty-first day of December immediately preceding that contribution week»; Fifth Schedule (S.I. 37/2024):
+«Self-employed persons under 65 years and not in receipt of retirement benefit», income, 8.8 %; reg. 30 (1A)
+(S.I. 37/2024): «a rate of contribution increase of one and one half percent ... which shall be paid by
+self-employed persons commencing the 1st day of July 2024»: 10.3 %. The income is insurable to the reg. 52 ceiling
+($810 a week to June 2026, $830 from July 2026). `selfEmployment` is taken as the income of the preceding calendar
+year (a steady business); the first-year rule of the proviso and the classes of persons 65 and over or in receipt
+of retirement benefit are not applied. -/
+def seNi26 (s : Int) : Int := insurable26 s * 1030 / 10000
+
+def seF26 : Family :=
+  { name := "2300 Self-employed National Insurance (G3)", covers := [.sscSelf],
+    run := fun _ g _ => if g.entity == .company then [] else
+      g.household.adults.zipIdx.filterMap fun (a, k) =>
+        if a.selfEmployment > 0 && a.age < 65 then
+          some (charge .sscSelf "National Insurance (self-employed)" a.selfEmployment insurable26 (fun b => b * 1030 / 10000)
+            (event := s!"adult {k + 1}") (level := .social)
+            (statute := "NI (Contributions) Regulations reg. 30 (1), (1A) and Fifth Schedule (S.I. 37/2024): self-employed person under 65 not in receipt of retirement benefit 8.8 % + 1.5 % = 10.3 % of income; reg. 52 ceiling $810 weekly to June 2026, $830 from 1 July 2026"))
+        else none }
+
+def seNotes26 (g : CanonGlobal) : List String :=
+  if g.entity != .company && g.household.adults.any (·.selfEmployment > 0) then
+    ["2300 Self-employed National Insurance: selfEmployment is taken as the income of the preceding calendar year (reg. 30 (1)) and the person as under 65 and not in receipt of retirement benefit (10.3 %); the first-year rule of the reg. 30 (1) proviso is not applied; persons 65 and over are not computed"]
+  else []
+
+#guard seNi26 60000 == 4391 && seNi26 20000 == 2060 && seNi26 0 == 0
+#guard (seF26.run [] { id := "t", household := { id := "t", adults := [{ age := 40, selfEmployment := 60000 }] } } []).map (·.due) == [4391]
 #guard BsGlobal.Social.ni.amount 100000 == 2800 && ni25.amount 100000 == 1958
 #guard insurable26 100000 == 42640 && ee26 100000 == 1982 && er26 100000 == 2835 && ee26 20000 == 930
 #guard (out26 { id := "t", adults := [{ wages := 100000 }] }).employeeSocial == 1982

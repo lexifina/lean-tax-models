@@ -48,7 +48,33 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => BhGlobal.consumptionUnsupported g ++ BhGlobal.corporateUnsupported g ++ BhGlobal.socialUnsupported g ++ BhGlobal.Y2026.payrollUnsupported26 g ++ BhGlobal.transfersUnsupported g ++ BhGlobal.customsUnsupported g ++ droppedNotes args g ++ ((((BhGlobal.model.families.filter (·.name == "5111 ضريبة القيمة المضافة, 5121 الضريبة الانتقائية")).flatMap fun f => f.run args g []).filter fun ch => ([] : List String).any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map fun t => s!"{t}: 2026 not modelled (incomplete)") ++ ((((BhGlobal.model.families.filter (·.name == "5111 ضريبة القيمة المضافة, 5121 الضريبة الانتقائية")).flatMap fun f => f.run args g []).filter fun ch => ["الضريبة الانتقائية"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map fun t => s!"{t}: 2026 not modelled (incomplete)") }
 
-def model : GlobalModel := BhGlobal.model.forYear plan
+/-- Municipal fee on an owned dwelling (2 Dec 2026). Executive regulations of the Municipalities Law (Decree-Law
+No. 35 of 2001), as stated by the Ministry of Municipalities Affairs and Agriculture (mun.gov.bh, «Update Municipal
+Fees Account», read 2 Dec 2026): «The monthly municipal fees depend on the construction area of the property so
+that the fee is not less than 2 BHD and not more than 11 BHD depending on the construction area and the
+corresponding Municipal Fee». The table of areas was not read: the monthly fee is the asset's
+`bhMunicipalFeeMonthly` (dinars, kept within 2 to 11) and, where that is absent, the minimum of 2 dinars a month.
+Twelve months are booked. The fee on rented premises (a share of the rent, on the tenant's account) is not a
+charge on the owner and is not booked. -/
+def bhAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+def municipalFee26 : Family :=
+  { name := "4100 Municipal fee on an owned dwelling", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if a.kind != .home then none else
+        let m := intField (bhAssetJson g i) "bhMunicipalFeeMonthly"
+        let monthly := if m ≤ 0 then 2 else min 11 (max 2 m)
+        some (flatCharge .propertyRecurrent "Municipal fee, owned dwelling (12 months)" (12 * monthly) (event := s!"asset {i + 1}") (level := .local)
+          (base := a.statutoryValue)
+          (statute := "Executive regulations of the Municipalities Law (Decree-Law No. 35 of 2001): monthly fee by construction area, 2 to 11 dinars; the minimum where bhMunicipalFeeMonthly is not given")) }
+
+#guard ((municipalFee26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 100000 }] } []).map (·.due)) == [24]
+
+def model : GlobalModel :=
+  { BhGlobal.model.forYear plan with
+    families := (BhGlobal.model.forYear plan).families ++ [municipalFee26] }
 
 #guard (BhGlobal.model.families.filter plan.isUnknown).map (·.name) == ["5123 customs import duty (WTO IDB 2025)"]
 #guard model.year == "2026"

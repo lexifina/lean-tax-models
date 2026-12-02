@@ -76,7 +76,31 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => BfGlobal.Z1Records4.notes26 g ++ notes26 g ++ droppedNotes args g }
 
-def model : GlobalModel := BfGlobal.model.forYear plan
+/-- Taxe de résidence on the owner-occupied main home (2 Dec 2026). Code général des impôts 2026, arts. 258 to 263:
+a yearly tax on the occupier of a dwelling, at a fixed tariff of 1 000 to 32 000 francs according to the zone (A, B
+or C) and the level of comfort of the dwelling (electricity supply and running water); the home so taxed is exempt
+from the contribution foncière (art. 271). The zone and the comfort level are not inputs: the tariff that applies is
+the asset's `bfTaxeResidence` (francs, kept within 1 000 to 32 000) and, where that is absent, the lowest tariff,
+1 000 francs. One charge for each `home` asset of a household. -/
+def bfAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+def taxeResidence26 : Family :=
+  { name := "4100 Taxe de résidence", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if a.kind != .home then none else
+        let t := intField (bfAssetJson g i) "bfTaxeResidence"
+        let due := if t ≤ 0 then 1000 else min 32000 (max 1000 t)
+        some (flatCharge .propertyRecurrent "Taxe de résidence (tarif fixe)" due (event := s!"asset {i + 1}") (level := .local)
+          (base := a.statutoryValue)
+          (statute := "CGI 2026 arts. 258-263: fixed tariff of 1 000 to 32 000 francs by zone and comfort level; the lowest tariff where bfTaxeResidence is not given")) }
+
+#guard ((taxeResidence26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 30000000 }] } []).map (·.due)) == [1000]
+
+def model : GlobalModel :=
+  { BfGlobal.model.forYear plan with
+    families := (BfGlobal.model.forYear plan).families ++ [taxeResidence26] }
 
 #guard (BfGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
