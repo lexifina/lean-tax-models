@@ -75,13 +75,44 @@ def familyYear (n : String) : FamilyYear :=
     .same "WTO IDB 2026 MFN applied rates equal to IDB 2025 on every pack line (91) (research errata 2026-11-22, B; the 2025 tariff rules reused for 2026 events)"
   | _ => .unknown
 
+/-! ## 고배당기업 주식 배당소득 과세특례 (fable1, 2 Dec 2026; X-2a581290)
+조세특례제한법 제104조의27 (본조신설 2025. 12. 23., law.go.kr lsiSeq 284389, in force 2026-09-18 version): ① the 특례배당소득 a
+resident receives from a 고배당기업 "「소득세법」 제14조 제2항에 따른 종합소득과세표준에 합산하지 아니한다"; ② its tax:
+2천만원 이하 14 %; 2천만원 초과 3억원 이하 280만원 + 20 %; 3억원 초과 50억원 이하 5,880만원 + 25 %; 50억원 초과 123,380만원 + 30 %;
+③ on the resident's 합산배제 신청. Inputs: household `highDividendCompanyDividends` (the part of `dividends` that is
+특례배당소득) with `highDividendSeparateTaxApplied` true (the application of ③). Without both keys nothing changes. The
+qualifying tests of the company (①1-3) are the reporter's statement, not checked. A married couple's amount is read half
+each, as the 1.x line reads household dividends. -/
+def hdAmount (raw : Lean.Json) (div : Int) : Int :=
+  if boolField raw "highDividendSeparateTaxApplied" then max 0 (min div (intField raw "highDividendCompanyDividends")) else 0
+
+def hdTax (x : Int) : Int :=
+  if x ≤ 20000000 then x * 14 / 100
+  else if x ≤ 300000000 then 2800000 + (x - 20000000) * 20 / 100
+  else if x ≤ 5000000000 then 58800000 + (x - 300000000) * 25 / 100
+  else 1233800000 + (x - 5000000000) * 30 / 100
+
+#guard hdTax 20000000 == 2800000 ∧ hdTax 300000000 == 58800000 ∧ hdTax 5000000000 == 1233800000 ∧ hdTax 6000000000 == 1533800000
+
+def hdFamily : Family :=
+  { name := "1100 고배당기업 배당소득 분리과세 (조세특례제한법 제104조의27)", covers := [],
+    run := fun _ g _ =>
+      let c := g.household
+      let hd := hdAmount c.raw c.dividends
+      if g.entity == .company || hd ≤ 0 then [] else
+      let t := if c.married && c.adults.length ≥ 2 then hdTax ((hd + 1) / 2) + hdTax (hd / 2) else hdTax hd
+      [flatCharge .pit "배당소득 분리과세 (고배당기업 특례배당소득)" t (base := hd)
+         (statute := "조세특례제한법 제104조의27 ①-③ (2025. 12. 23. 신설): 종합소득과세표준에 합산하지 아니하고 14 / 20 / 25 / 30 % (2천만원, 3억원, 50억원)"),
+       flatCharge .pit "개인지방소득세 (분리과세 배당소득)" (t / 10) (level := .local) (base := t)
+         (statute := "지방세법 제103조의13 ① (특별징수: 소득세의 10 %)")] }
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => KrGlobal.Y2026.pitLine26 args c) KrGlobal.Y2026.evidence,
+    pit := .line (fun args c => KrGlobal.Y2026.pitLine26 args { c with dividends := c.dividends - hdAmount c.raw c.dividends }) KrGlobal.Y2026.evidence,
     families := familyYear,
     absent := [],
-    extra := [Other.nhisEmployee, KrGlobal.Y2026.WageWithholding.family],
+    extra := [Other.nhisEmployee, hdFamily, KrGlobal.Y2026.WageWithholding.family],
     notes := ["Korea 2026: kernel 2.10.0 dated model; family statuses in KrGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     unsupported := fun args g => KrGlobal.Y2026.WageWithholding.unsupported g ++ Corporate.unsupported args g ++ AssetExchange.unsupported g ++ ((Other.unsupported args g).filter fun s => !s.startsWith "2200 고용보험 (employer) and 국민연금") ++ KrGlobal.Transfers.unsupported args g ++ Capital.unsupported g ++ Social.unsupported g ++ CompanyPension.unsupported g }

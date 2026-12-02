@@ -230,6 +230,8 @@ structure Foyer where
   gifts : Int
   pc : Int
   wagesTaxable : Bool := false
+  exceptional : Int := 0
+  priorAvg : Int := -1
 
 def boxes (y : Nat) (f : Foyer) (opt : Bool) : List (String × Int) :=
   let yi : Int := y
@@ -267,7 +269,9 @@ def boxes (y : Nat) (f : Foyer) (opt : Bool) : List (String × Int) :=
       [("6NS", f.pc), ("APS", ceil p1)] ++ (match p2 with
         | some q => [("APT", ceil q), ("6QR", 1)] | none => [])
     else []
-  status ++ t ++ births ++ kidBoxes ++ pay ++ inv ++ rent ++ gift ++ per
+  -- CGI art. 224 II, ninth paragraph: carried as two internal boxes read only by `cdhr`
+  let exc := if f.exceptional > 0 && f.priorAvg ≥ 0 then [("XEX", f.exceptional), ("XAV", f.priorAvg)] else []
+  status ++ t ++ births ++ kidBoxes ++ pay ++ inv ++ rent ++ gift ++ per ++ exc
 
 def decl (y : Nat) (f : Foyer) (opt : Bool) : Decl :=
   { year := y, boxes := (boxes y f opt).foldl (fun m (kv : String × Int) => m.insert kv.1 kv.2) {} }
@@ -339,6 +343,9 @@ def out (c : Canon) (args : List String := []) : Out :=
   let y := c.year
   let p := taxParams y args
   let fs := (foyers c).map (fun f => { f with wagesTaxable := c.frWagesTaxable })
+  let fs := match fs with
+    | [f] => [{ f with exceptional := c.frExceptionalIncome, priorAvg := c.frPriorAvg }]
+    | l => l
   let rs := fs.map (fun f => foyer p y f c.frCapitalScaleOption)
   let sum (g : FoyerRes → Int) : Int := rs.foldl (fun a x => a + g x) 0
   let cs := c.adults.map fun a => contribY y a.wages

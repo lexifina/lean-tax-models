@@ -36,6 +36,11 @@ structure Canon where
   frCapitalScaleOption : Bool := false
   /-- CGI art. 83: internal capital-income attribution may treat wages as the net taxable salary in box 1AJ. -/
   frWagesTaxable : Bool := false
+  /-- CGI art. 224 II, ninth paragraph: income of the year that by its nature is not received annually
+  (`exceptionalIncome`) and the average of the net incomes taxed for the three previous years
+  (`priorYearsNetIncome`, three values); -1 = not stated. -/
+  frExceptionalIncome : Int := 0
+  frPriorAvg : Int := -1
   rentalIncome : Int := 0
   charitable : Int := 0
   pensionContributions : Int := 0
@@ -83,6 +88,10 @@ def parseCanon (j : Json) : Except String Canon := do
          children := (arrField j "children").toList.map fun c => { age := natField c "age" },
          interest := intField j "interest", dividends := intField j "dividends",
          capitalGains := intField j "capitalGains", frCapitalScaleOption := boolField j "frCapitalScaleOption",
+         frExceptionalIncome := intField j "exceptionalIncome",
+         frPriorAvg := (match (arrField j "priorYearsNetIncome").toList with
+           | [a, b, c] => (max 0 (a.getInt?.toOption.getD 0) + max 0 (b.getInt?.toOption.getD 0) + max 0 (c.getInt?.toOption.getD 0)) / 3
+           | _ => -1),
          rentalIncome := intField j "rentalIncome",
          charitable := intField j "charitable", pensionContributions := intField j "pensionContributions" }
 
