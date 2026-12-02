@@ -93,7 +93,11 @@ aggregates for the income tax (the composer lands such income as aggregates for 
 was taxed 0 on them). -/
 def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
-  let i := s .interest
+  -- 2 Dec 2026: kursgevinstloven §§ 12, 14, stk. 1: «Gevinst og tab på fordringer medregnes ved opgørelsen af den
+  -- skattepligtige indkomst», only where the year's net gain or loss exceeds 2.000 kr.; it is capital income
+  -- (personskatteloven § 4), so the net gain of the bond disposals joins the interest. A net loss is not carried in.
+  let bonds := isum ((g.disposals.filter (·.kind == .bonds)).map (·.gain))
+  let i := s .interest + (if g.entity == .household && bonds > 2000 then bonds else 0)
   let d := s .dividend
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else

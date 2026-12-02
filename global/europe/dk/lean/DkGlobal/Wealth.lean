@@ -43,7 +43,7 @@ def giftCharges25 (g : CanonGlobal) : List Charge :=
 
 /-- SL § 4(1)(c), cf. § 5(1)(b): ordinary gifts from unrelated donors enter personal income unless `taxableCashGift` is explicitly `false`. -/
 def declaredCashGift (global : CanonGlobal) (transfer : Transfer) (raw : Json) : Bool :=
-  -- Corrected 2 Dec 2026 (X-90d551ea): Boafgiftsloven § 22, stk. 1 lists the gift circle (descendants, stepchildren,
+  -- 2 Dec 2026: Boafgiftsloven § 22, stk. 1 lists the gift circle (descendants, stepchildren,
   -- parents, cohabitants of two years, ...); a brother, sister, niece or nephew is not in it, so the gift is income
   -- under SL § 4, stk. 1, litra c (Den juridiske vejledning C.A.6.2.1: "Personer uden for gavekredsen skal betale
   -- indkomstskat af værdien af modtagne gaver"). `otherRelative` is left out: it may be a grandparent or stepparent (§ 22, stk. 2).
