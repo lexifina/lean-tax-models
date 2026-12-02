@@ -1,4 +1,5 @@
 import TwGlobal.Model
+import TwGlobal.Y2026.Pit.Basic
 
 /-!
 # Taiwan 2026: employer social insurance (2200)
@@ -61,6 +62,15 @@ def companyAssessment (g : CanonGlobal) : Bool :=
 def companyEvidence : String :=
   "2026 LI Act14-15; Rules27/28-1/33; EI Act5/8/40. BLI115 Files/25697,25694, effective2026-01-01 (MOL1140091863). Exactly one employee; explicit ordinary LI and EI status,30days per month,positive constant monthly pay,annual payroll=12*monthly pay. Company LI/EI only; occupational insurance,NHI,pension,multiple employees,changing wages and partial years require separate assessment."
 
+/-- 全民健康保險法 arts. 18-19, 27: « 第一類至第三類被保險人及其眷屬之保險費，依被保險人之投保金額及保險費率計算之 »;
+the insured amount is the grade of the 投保金額分級表 (MOHW order 衛部保字第1140153424號, in force 2026-01-01:
+29,500 to 313,000, `TwTax26.nhiGrades`) at or above the monthly pay. The insured unit pays 60 % of 5.17 % for the
+insured and the average 0.56 dependants, rounded to the dollar each month (grade 30,300: 1,466). Twelve equal
+months of the annual wages. -/
+def nhiEmployerAnnual (w : Int) : Int :=
+  if w <= 0 then 0 else
+  12 * divR .halfUp (TwTax26.gradeOf TwTax26.nhiGrades ((w + 11) / 12) * 517 * 60 * 156) 100000000
+
 def fam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then
@@ -74,7 +84,7 @@ def fam0 : Family :=
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer (if ordinaryAssessment g then "勞工保險 + 就業保險 (employer monthly assessment)" else "勞工保險 + 就業保險 (employer 8.75 %)") a.wages (laborBaseFor g) (laborAmountFor g) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := if ordinaryAssessment g then ordinaryEvidence else "勞工保險條例 arts. 13, 15; 就業保險法 art. 40; 2026: unchanged (11.5 % + 1 %, employer 70 %, top grade 45,800 a month; PwC Taiwan corporate other taxes 20.8.2026)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "全民健康保險 (employer 4.839 %)" a.wages (fun w => min (pos w) 3756000) (fun b => divR .down (4839 * b) 100000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "全民健康保險法 arts. 18, 27; 2026: 5.17 % x 60 % x 1.56 = 4.839 % unchanged, insured salary cap313000/month retained: MOHW1140153424 (2025-12-12), effective2026-01-01; already313000 under2025order1130154547. Existing annual ungraded employer approximation; monthly grading/rounding not implemented"))
+        charge .sscEmployer "全民健康保險 (employer 4.839 %)" a.wages (fun w => min (pos w) 3756000) (fun _ => nhiEmployerAnnual a.wages) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "全民健康保險法 arts. 18, 27; 2026: 5.17 % x 60 % x 1.56 = 4.839 % unchanged, insured salary cap313000/month retained: MOHW1140153424 (2025-12-12), effective2026-01-01; already313000 under2025order1130154547. Monthly premium on the grade of the 投保金額分級表 (arts. 18-19), rounded to the dollar, twelve equal months. Earlier note: annual ungraded employer approximation; monthly grading/rounding not implemented"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "勞工退休金 (employer 6 %)" a.wages (fun w => min (pos w) 1800000) (fun b => divR .down (600 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "勞工退休金條例 art. 14; 2026: 6 % up to 150,000 a month unchanged (PwC Taiwan corporate other taxes 20.8.2026)")) }
 
@@ -82,9 +92,11 @@ def families : List Family := [fam0]
 
 private def one (w : Int) : CanonGlobal := { id := "t", household := { id := "t", adults := [{ wages := w }] } }
 
-#guard (fam0.run [] (one 600000) []).map (·.due) == [48090, 29034, 36000]
+-- NHI by grade: 50,000 a month is grade 50,600: 2,449 a month; 29,501 a month is grade 30,300: 1,466 a month
+#guard (fam0.run [] (one 600000) []).map (·.due) == [48090, 29388, 36000]
+#guard nhiEmployerAnnual 354012 == 17592
 #guard (fam0.run [] (one 3756000) []).map (·.due) == [48090, 181752, 108000]
 #guard (fam0.run [] (one 5000000) []).map (·.due) == [48090, 181752, 108000]
-#guard (fam0.run [] (one 2634000) []).map (·.due) == [48090, 127459, 108000]
+#guard (fam0.run [] (one 2634000) []).map (·.due) == [48090, 127464, 108000]
 
 end TwGlobal.Y2026.Social
