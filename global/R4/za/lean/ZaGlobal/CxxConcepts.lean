@@ -330,9 +330,69 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
       | .null => []
       | _ => cs }
 
+/-- years from `a` to `b`, a part of a year counted as a year (Eighth Schedule para 30 (1): N and T) -/
+def zaYearsUp (a b : String) : Int :=
+  let m := monthsBetween a b
+  let sameDay := ((a.drop 8).take 2).toString == ((b.drop 8).take 2).toString
+  (m / 12 : Nat) + (if m % 12 != 0 || !sameDay then 1 else 0)
+
+/-- Income Tax Act 58 of 1962, Eighth Schedule paras 25-30: an asset acquired before the valuation date
+(1 October 2001) has base cost = valuation date value + expenditure from that date (para 25). Where the proceeds
+exceed the expenditure, para 26 (1) lets the person adopt (a) the market value on the valuation date, (b) 20 % of
+the proceeds less the later expenditure, or (c) the time-apportionment base cost of para 30:
+Y = B + [(P - B) x N / (T + N)], N and T the years before and from the valuation date, a part of a year counted
+as a year, and P = R x B / (A + B) where expenditure A was incurred from that date. SARS, 'Assets acquired
+before 1 October 2001': « Market value on 1 October 2001; Time-apportionment base cost (TAB); 20% x (Proceeds -
+post-valuation date expenditure) ». The highest of the values the line allows is taken (the person's choice);
+the market value only where the line states it (`marketValue2001`) and it leaves no loss. Disposals whose
+proceeds do not exceed the expenditure (paras 26 (2)-(3), 27) are left as stated. The line's own words for the
+asset (`asset`, `primaryResidence`) and the sale day (`disposalDate`) are read where `kind` and `date` are absent. -/
+def vdvAdjust (g : CanonGlobal) : CanonGlobal :=
+  let ra := (arrField g.raw "disposals").toList
+  if !(ra.any fun r => (optStr r ["acquisitionDate"]).isSome || (optStr r ["asset"]).isSome) then g else
+  let year : Int := (optInt g.raw ["year"]).getD ((optInt g.household.raw ["year"]).getD 2025)
+  let lineDate := (optStr g.raw ["date"]).getD s!"{year}-07-01"
+  let one (d : Disposal) (r : Json) : Disposal × Json :=
+    -- the asset named in the line's own word
+    let (d, r) := match optStr r ["kind"], optStr r ["asset"] with
+      | none, some a =>
+        let k := if a == "primaryResidence" then "home" else a
+        let home := d.mainHome || a == "primaryResidence"
+        ({ d with kind := AssetKind.ofString k, mainHome := home },
+          match r with
+          | .obj _ => (r.setObjVal! "kind" (Json.str k)).setObjVal! "mainHome" (Json.bool home)
+          | _ => r)
+      | _, _ => (d, r)
+    let r := match optStr r ["date"], optStr r ["disposalDate"], r with
+      | none, some s, .obj _ => r.setObjVal! "date" (Json.str s)
+      | _, _, _ => r
+    let sold := (optStr r ["date"]).getD lineDate
+    match optStr r ["acquisitionDate"] with
+    | none => (d, r)
+    | some a =>
+      let vd := "2001-10-01"
+      if a.length < 10 || !(decide (a < vd)) || decide (sold < vd) || !(decide (d.cost + d.costs < d.proceeds)) || decide (d.cost < 0) then (d, r) else
+      let n := zaYearsUp a vd
+      let t := zaYearsUp vd sold
+      let p := if d.costs == 0 then d.proceeds else divR .halfUp (d.proceeds * d.cost) (d.cost + d.costs)
+      let tab := d.cost + divR .halfUp ((p - d.cost) * n) (t + n)
+      let p20 := divR .halfUp ((d.proceeds - d.costs) * 20) 100
+      let mv := (optInt r ["marketValue2001"]).getD 0
+      let mvOk := if decide (mv ≤ d.proceeds - d.costs) then mv else 0
+      let vdv := max tab (max p20 mvOk)
+      ({ d with cost := vdv }, match r with | .obj _ => r.setObjVal! "cost" (toJson vdv) | _ => r)
+  let pairs := (g.disposals.zipIdx.map fun (d, i) => one d (ra.getD i Json.null))
+  let raw' := match g.raw with
+    | .obj _ => g.raw.setObjVal! "disposals" (Json.arr (pairs.map (·.2)).toArray)
+    | _ => g.raw
+  { g with disposals := pairs.map (·.1), raw := raw' }
+
+-- para 30: acquired 1 March 1985, sold 1 September 2025: N = 17, T = 24
+#guard zaYearsUp "1985-03-01" "2001-10-01" == 17 ∧ zaYearsUp "2001-10-01" "2025-09-01" == 24 ∧ zaYearsUp "2001-10-01" "2025-10-01" == 24
+
 def wrapModel (m : GlobalModel) : GlobalModel :=
   let rs := rules m.year
-  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit] }
+  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs (vdvAdjust g))) p }) ++ [family m.year m.pit] }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end ZaGlobal.CxxConcepts

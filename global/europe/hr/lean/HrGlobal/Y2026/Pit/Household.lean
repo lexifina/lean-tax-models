@@ -93,14 +93,23 @@ def mkOwn (y : YP) (o : Opts) (pausal : Bool) (a : Adult) (interest dividends ga
     interest := C * interest, dividends := C * dividends, rent := C * rent,
     receipts := w + pe + pos se + C * (pos interest + pos dividends + pos gains + pos rent) }
 
-def Own.person (x : Own) (paExtra donations : Int) : Person :=
-  { age := x.age, wageDoh := x.wages - x.ee, pensDoh := x.pension, seDoh := x.seDoh, paExtraMonthly := paExtra,
+/-- ZPD čl. 61 (fable1, 2 Dec 2026, X-79436891): a person whose receipts of a tax period from letting real or movable
+property exceed the amount for compulsory entry in the VAT register (ZPDV čl. 90 st. 1: 60,000 EUR from 1.1.2025,
+NN 152/24), whether the letting is taxed or exempt from VAT, determines the property income "u skladu s člancima 30. –
+35. ovoga Zakona", as for self-employment: receipts less the expenses of the books, in the annual base at the annual
+rates, with no 30 % flat expenses (čl. 57 st. 1) and no final 12 % tax (čl. 62 st. 1). The row states no expenses of
+the letting, so none are deducted. Applied from 2025 (the 60,000 threshold). Cents. -/
+def Own.rentBooks (y : YP) (x : Own) : Bool := decide (y.year ≥ 2025) && decide (x.rent > 60000 * C)
+
+def Own.person (y : YP) (x : Own) (paExtra donations : Int) : Person :=
+  { age := x.age, wageDoh := x.wages - x.ee, pensDoh := x.pension,
+    seDoh := x.seDoh + (if x.rentBooks y then x.rent else 0), paExtraMonthly := paExtra,
     donations, receipts := x.wages + x.pension + pos x.se }
 
 /-- Final taxes of one adult (cents); in 2023 with the prirez on the capital-income taxes and on the paušal tax
 (Pravilnik o paušalnom oporezivanju NN 1/20 čl. 4 st. 2: "povećava se i za prirez porezu na dohodak"). -/
 def Own.finalTax (y : YP) (x : Own) : Int :=
-  let cap := capTaxY y x.interest + capTaxY y x.dividends + rentTaxY y x.rent
+  let cap := capTaxY y x.interest + capTaxY y x.dividends + (if x.rentBooks y then 0 else rentTaxY y x.rent)
   cap + surtaxY y cap + x.pTax + surtaxY y x.pTax
 
 /-- Result for one adult: annual tax, final taxes, contributions (cents). -/
@@ -112,7 +121,7 @@ structure PR where
 
 /-- The annual tax includes the year's prirez (2023: 18 % of the tax after the young relief). -/
 def Own.result (y : YP) (r : Rates) (x : Own) (paExtra donations : Int) : PR :=
-  let p := x.person paExtra donations
+  let p := x.person y paExtra donations
   let t := p.taxY y r
   { annual := t + surtaxY y t, final := x.finalTax y, social := x.ee + x.seC, person := p }
 
