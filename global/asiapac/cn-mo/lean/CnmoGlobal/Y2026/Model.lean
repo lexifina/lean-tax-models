@@ -73,20 +73,31 @@ def individualIcrNotes26 (g : CanonGlobal) : List String :=
   if g.entity != .company && g.household.adults.any (fun a => a.selfEmployment > 0) then
     ["self-employment: read as commercial or industrial income under the imposto complementar de rendimentos (exempt to MOP 600 000, 12 % above); a liberal profession under the imposto profissional is not told apart"] else []
 
-/-- Stamp duty on the purchase of immovable property (2 Dec 2026). Tabela Geral do Imposto do Selo (Lei n.º 17/88/M,
-republished by Despacho do Chefe do Executivo n.º 87/2021), artigo 42, transmissões de bens imóveis a título oneroso:
-1 % up to 2 000 000 patacas, 2 % on the part from 2 000 000 to 4 000 000, 3 % on the part above 4 000 000; the
-duty is increased by 5 % of its amount (the stamp added to the artigo 42 duty), giving 1,05 % to 3,15 %., and the 5 % addition as stated in the held guide. Lei n.º 13/2025 (Orçamento 2026) artigo 12, read
-in the official text: «No ano económico de 2026 ... transmissão onerosa de imóvel destinado a habitação,
-referidos no artigo 42 da Tabela Geral do Imposto do Selo, estão isentos do imposto do selo sobre o valor até
-$6 000 000,00», for an acquirer who is a resident of the RAEM, of age, and has never had the exemption; «o
-remanescente [é] tributado de acordo com as regras gerais». The exemption is given to a household's `home` purchase
-marked `firstHome` and not `nonResident`; the remainder is taxed as the top slice (duty on the whole value less duty
-on 6 000 000), which is this model's reading. The base is the price, or the assessed value where higher. Not
-applied: the additional 10 % of artigo 42 for dwellings acquired by companies, commercial entrepreneurs and
-non-residents (Regulamento artigo 53.º-A). The acquirer is liable. -/
+/-- Stamp duty on the purchase of immovable property (2 Dec 2026; official texts read 3 Dec 2026 on the Boletim
+Oficial, bo.dsaj.gov.mo). Tabela Geral do Imposto do Selo artigo 42 as rewritten by the Lei n.º 5/2024 artigo 2.º:
+«Transmissões de bens imóveis a título oneroso: Até 2 000 000 patacas 1%; No que exceder 2 000 000 patacas e até
+4 000 000 patacas 2%; No que exceder 4 000 000 patacas 3%. Acresce o selo do artigo 15. Acresce o selo aplicável
+desta tabela segundo o tipo de documento, papel ou acto». Artigo 15: «Conhecimento das contribuições e impostos,
+sobre o seu valor: 5%». Artigo 13 (republication by Despacho do Chefe do Executivo n.º 87/2021): «Compra e venda ou
+cessão onerosa de bens móveis ou imóveis ... por escritura pública ou por instrumento notarial: 5‰», for immovables
+on the value used for the transfer duty; it is halved where the transfer was exempt from the artigo 42 duty.
+Regulamento artigo 53.º: the acquirer is liable; artigo 55.º n.º 2: the declared value or the matrix value,
+whichever is higher. The Lei n.º 5/2024 artigo 4.º repealed artigo 53.º-A (the additional 10 % for companies and
+non-residents) and the special and additional acquisition duties: none applies in 2026.
+Lei n.º 13/2025 (Orçamento 2026) artigo 12: «No ano económico de 2026 ... transmissão onerosa de imóvel destinado a
+habitação, referidos no artigo 42 da Tabela Geral do Imposto do Selo, estão isentos do imposto do selo sobre o
+valor até $6 000 000,00», for an acquirer who is a resident of the RAEM, of age, and has never had the exemption;
+«o remanescente [é] tributado de acordo com as regras gerais». The exemption is given to a household's `home`
+purchase marked `firstHome` and not `nonResident`; the remainder is taxed as the top slice (duty on the whole value
+less duty on 6 000 000), which is this model's reading. The deed duty of artigo 13 is booked at 5‰ of the value,
+and at half where the whole artigo 42 duty is exempt. Not applied: the fixed stamp of the deed itself (artigos 24
+or 27) and the co-acquirer rules of artigo 12 n.º 4. -/
 def moSeloBands (v : Int) : Int :=
   divR .down (1 * min v 2000000 + 2 * (max 0 (min v 4000000 - 2000000)) + 3 * max 0 (v - 4000000)) 100
+
+/-- Tabela Geral artigo 13: 5‰ on a sale by public deed, halved where the transfer duty was exempt. -/
+def moSeloEscritura (v : Int) (exemptTransfer : Bool) : Int :=
+  divR .down ((if exemptTransfer then 25 else 50) * v) 10000
 
 def seloTransmissao26 : Family :=
   { name := "4400 Imposto do selo sobre transmissões de bens imóveis", covers := [.transactions],
@@ -96,15 +107,15 @@ def seloTransmissao26 : Family :=
         let v := max p.price p.assessed
         let exempt := g.entity != .company && p.kind == .home && p.firstHome && !p.nonResident
         let duty := if exempt then moSeloBands v - moSeloBands (min v 6000000) else moSeloBands v
-        let due := duty + divR .down (5 * duty) 100
+        let due := duty + divR .down (5 * duty) 100 + moSeloEscritura v (exempt && duty == 0)
         if due ≤ 0 then none else
         some (flatCharge .transactions (if exempt then "Imposto do selo, transmissão de imóvel (first 6 000 000 exempt, 2026)" else "Imposto do selo, transmissão de imóvel (1 / 2 / 3 %, plus 5 %)") due
           (event := s!"purchase {i + 1}") (base := v)
-          (statute := "Tabela Geral do Imposto do Selo (Lei n.º 17/88/M) artigo 42: 1 % to 2 000 000, 2 % to 4 000 000, 3 % above, plus 5 % of the duty; Lei n.º 13/2025 artigo 12: first 6 000 000 exempt for a resident's first exempted dwelling in 2026")) }
+          (statute := "Tabela Geral do Imposto do Selo (Lei n.º 17/88/M) artigo 42: 1 % to 2 000 000, 2 % to 4 000 000, 3 % above, plus 5 % of the duty (artigo 15) and 5‰ on the deed (artigo 13); Lei n.º 13/2025 artigo 12: first 6 000 000 exempt for a resident's first exempted dwelling in 2026")) }
 
-#guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 8000000 }] } []).map (·.due)) == [189000]
-#guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 8000000, firstHome := true }] } []).map (·.due)) == [63000]
-#guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 5000000, firstHome := true }] } []).map (·.due)) == []
+#guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 8000000 }] } []).map (·.due)) == [229000]
+#guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 8000000, firstHome := true }] } []).map (·.due)) == [103000]
+#guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 5000000, firstHome := true }] } []).map (·.due)) == [12500]
 
 def model : GlobalModel :=
   { CnmoGlobal.model.forYear plan with

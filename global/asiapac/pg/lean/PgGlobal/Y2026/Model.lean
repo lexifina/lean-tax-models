@@ -43,6 +43,15 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => PgGlobal.Y3Income4.notes26 g ++ PgGlobal.F1Excise1.notes26 g ++ (PgGlobal.Consumption.unsupported args g).filter (fun t => !t.startsWith "excise (") ++ droppedNotes args g ++ (PgGlobal.Y2026.Corporate.unsupported26 g) }
 
+/-- First-time home buyer (3 Dec 2026). Stamp Duties (2025 Budget) (Amendment) Act 2024 (No. 20 of 2024, in
+operation 1 January 2025; certified copy on treasury.gov.pg, read through OCR), Schedule 1 Item 5 (a) (i): where
+«neither he nor (if he is married) his spouse has previously owned a residential property in Papua New Guinea or
+elsewhere and he is purchasing the property for use solely as his or their ... principal residence»: «Does not
+exceed K700,000.00: Nil. Exceeds K700,000.00: 5% of the value in excess of K700,000.00». The 2026 National Budget
+keeps the K700,000 threshold. Read on a `home` purchase marked `firstHome`. The rest of Schedule 1 Item 5 (the
+general bands) could still not be read in the Act itself: those rates stay as the Commission states them. -/
+def pgStampFirstHome (v : Int) : Int := divR .down (5 * max 0 (v - 700000)) 100
+
 /-- Stamp duty on the transfer of real property (2 Dec 2026). Stamp Duties Act, as stated by the Internal Revenue
 Commission (irc.gov.pg, Tax information, Stamp duty): «The stamp on the transfer of real property valued at over
 K140,000, is 5% of the value of the property»; 3 % for a value from K35,000 to K70,000 and 4 % from K70,000 to
@@ -58,14 +67,18 @@ def stampTransfer26 : Family :=
       g.purchases.zipIdx.filterMap fun (p, i) =>
         if !p.kind.isRealEstate then none else
         let v := max p.price p.assessed
-        let due := divR .down (pgStampRate v * v) 100
+        let first := p.kind == .home && p.firstHome
+        let due := if first then pgStampFirstHome v else divR .down (pgStampRate v * v) 100
         if due ≤ 0 then none else
         some (flatCharge .transactions "Stamp duty, transfer of real property" due (event := s!"purchase {i + 1}") (base := v)
           (statute := "Stamp Duties Act (Internal Revenue Commission, Stamp duty): 5 % of the value above K140,000, 4 % from K70,000, 3 % from K35,000; payable by the purchaser")) }
 
 def stampNotes26 (g : CanonGlobal) : List String :=
-  if g.purchases.any (fun p => p.kind.isRealEstate && max p.price p.assessed < 35000) then
+  if g.purchases.any (fun p => p.kind.isRealEstate && max p.price p.assessed < 35000 && !(p.kind == .home && p.firstHome)) then
     ["4400 Stamp duty on the transfer of real property: a transfer below K35,000 is not computed (rate not in the text held)"] else []
+
+#guard pgStampFirstHome 400000 == 0
+#guard pgStampFirstHome 1000000 == 15000
 
 #guard ((stampTransfer26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 400000 }] } []).map (·.due)) == [20000]
 #guard ((stampTransfer26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 100000 }] } []).map (·.due)) == [4000]
