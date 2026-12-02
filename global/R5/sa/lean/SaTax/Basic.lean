@@ -75,7 +75,7 @@ def out (c : Canon) : Out :=
       ["SANED unemployment insurance switched off (w5Contrib = false)"] else [])
     ++ (if newLaw ∧ nat = "national" then ["insured under the later social insurance law for new entrants: text not accessible, not modelled"] else [])
     ++ (if nat ≠ "national" ∧ (se ∨ c.rentalIncome > 0) then
-      ["non-Saudi resident's activity (professional, rental) is taxable under Income Tax Law art. 2(b): not modelled"] else [])
+      ["non-Saudi resident's rental activity is taxable under Income Tax Law art. 2(b) and is not computed; business and professional profit (selfEmployment) bears the 20 % of art. 7(a) on a line of its own on the 2026 key"] else [])
     ++ (if nat = "gcc" then ["GCC national: annuities follow the home state's law, not modelled"] else [])
   Out.make c "SA" "SAR" 0 (employeeSocial := empSoc)
     (detail := [Out.d "annuities" ann, Out.d "saned" san, Out.dStr "nationality" nat,

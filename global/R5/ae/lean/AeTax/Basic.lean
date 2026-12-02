@@ -106,7 +106,7 @@ def out (c : Canon) : Out :=
   let ilo := sumInts (parts.map (·.2))
   let se := c.adults.any (fun a => a.selfEmployment > 0)
   let uns :=
-    (if se then ["self-employment: UAE Corporate Tax on a natural person's Business (FDL 47/2022 art. 11(6), Cabinet decision not read) not modelled"] else [])
+    (if se then ["self-employment: Corporate Tax on a natural person's Business (FDL 47/2022 arts. 3, 11(6), 12(2)) is a line of its own on the 2026 key: charged where the business turnover (businessRevenue, else the profit) exceeds AED 1,000,000"] else [])
     ++ (if c.str? "emirate" = some "abudhabi" then ["Abu Dhabi pension scheme (Emiratis employed in Abu Dhabi) not modelled"] else [])
     ++ (if nat = "gcc" then ["GCC national: contributions follow the home state's law (GCC unified insurance extension), not modelled"] else [])
     ++ (if nat == "national" && c.str? "emirate" != some "abudhabi" && profiles.any (fun (adult, due) => adult.age ≥ 18 && adult.wages > 0 && due.isNone) then

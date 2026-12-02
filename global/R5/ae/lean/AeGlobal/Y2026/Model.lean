@@ -58,7 +58,35 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => AeGlobal.Y2026.unsupported26 g ++ AeGlobal.corporatePensionUnsupported g ++ AeGlobal.otherUnsupported g }
 
-def model : GlobalModel := AeGlobal.model.forYear plan
+/-- Corporate Tax on a natural person's Business (2 Dec 2026). Federal Decree-Law 47/2022 art. 11(3)(c): «A natural
+person who conducts a Business or Business Activity in the State» is a Resident Person; art. 12(2): taxable on income
+«insofar as it relates to the Business or Business Activity»; art. 3(1): 0 % on the Taxable Income up to the Cabinet
+threshold (AED 375,000) and 9 % above. Federal Tax Authority, «Basis of Taxation - Natural Person» (tax.gov.ae, page
+of 6 May 2024, held): «A Natural Person is subject to Corporate Tax only if: They Conduct Business or Business Activity
+in the UAE; and Total Turnover derived from Business or Business Activities exceeds AED 1 million within the calendar
+year»; wages, personal investment income and real estate investment income are not Business. `selfEmployment` is the
+taxable business profit of the year; the turnover is `adults[].businessRevenue`, and where it is not stated the profit
+stands for it (a profit above AED 1,000,000 implies such a turnover). The small business relief election is not
+applied. -/
+def naturalPersonCt (profit : Int) : Int := divR .down (900 * pos (profit - 375000)) BP
+
+#guard naturalPersonCt 375000 == 0 ∧ naturalPersonCt 1375000 == 90000 ∧ naturalPersonCt (-5) == 0
+
+def naturalPersonFamily26 : Family :=
+  { name := "1100 Corporate Tax on a natural person's Business", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let adultsJ := ((g.household.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        let turnover := ((adultsJ.getD i Lean.Json.null).getObjValAs? Int "businessRevenue").toOption.getD a.selfEmployment
+        if a.selfEmployment ≤ 0 || turnover ≤ 1000000 then none else
+        some (charge .pit "Corporate Tax on a natural person's Business" a.selfEmployment pos naturalPersonCt
+          (event := s!"adult {i + 1}: business turnover above AED 1,000,000") (level := .central)
+          (statute := "FDL 47/2022 arts. 3(1), 11(3)(c), 11(6), 12(2): 0 % to AED 375,000 of the business profit, 9 % above, for a natural person whose business turnover of the calendar year exceeds AED 1,000,000 (Federal Tax Authority, Basis of Taxation - Natural Person)")) }
+
+def model : GlobalModel :=
+  { AeGlobal.model.forYear plan with
+    families := (AeGlobal.model.forYear plan).families ++ [naturalPersonFamily26] }
 
 #guard (AeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

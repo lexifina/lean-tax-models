@@ -57,7 +57,53 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => SaGlobal.Y2026.unsupported26 g ++ SaGlobal.Y2026.socialUnsupported26 g ++ SaGlobal.Y2026.customsUnsupported26 g }
 
-def model : GlobalModel := SaGlobal.model.forYear plan
+/-- A natural person's activity (2 Dec 2026).
+* Saudi: Implementing Regulations for Zakat Collection 1445 H (Minister of Finance Decision 1007 of 19/08/1445 H,
+  zatca.gov.sa English text) art. 3(1): subject is a «Resident Saudi person, who practices an Activity under a license
+  within the Kingdom»; art. 15(1): «Zakat shall be levied at (2.5%) of Zakat Base for Hijri year»; art. 27(2)(b): where
+  the base of a payer holding accounts falls below the adjusted net profit, «the Zakat base for the Zakat Payer shall
+  be the amended net profit». `selfEmployment` is that net profit, and the base is taken at this minimum (the equity
+  and asset items of arts. 21-26 are not stated). A payer assessed on the estimated basis (`simplifiedRegime` true with
+  `businessRevenue`): art. 89(1) base «(Sales ÷ 8) + (sales × 15%)», art. 84 2.5 % of it, art. 86 «The minimum Zakat
+  of ZP-AA shall be (SAR 500)».
+* Non-Saudi resident: Income Tax Law art. 2(b) «الشخص الطبيعي المقيم غير السعودي الذي يمارس النشاط في المملكة» and
+  art. 7(a) «سعر الضريبة على الوعاء الضريبي هو عشرون بالمائة (20%)».
+A GCC national's activity is not computed. -/
+def zakatOnProfit (profit : Int) : Int := divR .down (250 * pos profit) BP
+def zakatEstimated (sales : Int) : Int := max 500 (divR .down (250 * (divR .down (pos sales) 8 + divR .down (15 * pos sales) 100)) BP)
+def activityTax (profit : Int) : Int := divR .down (2000 * pos profit) BP
+
+#guard zakatOnProfit 150000 == 3750 ∧ zakatEstimated 400000 == 2750 ∧ zakatEstimated 10000 == 500 ∧ activityTax 150000 == 30000
+
+def activityFamily26 : Family :=
+  { name := "1100 Zakat or income tax on a natural person's activity", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let nat := SaTax.nationality g.household
+      let adultsJ := ((g.household.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        let j := adultsJ.getD i Lean.Json.null
+        let sales := (j.getObjValAs? Int "businessRevenue").toOption.getD 0
+        let estimated := (j.getObjValAs? Bool "simplifiedRegime").toOption.getD false && decide (sales > 0)
+        if a.selfEmployment ≤ 0 && !estimated then none
+        else if nat == "national" then
+          if estimated then
+            some (charge .pit "Zakat on a natural person's activity (estimated basis)" sales pos zakatEstimated
+              (event := s!"adult {i + 1}") (level := .central)
+              (statute := "Implementing Regulations for Zakat Collection 1445 H arts. 84, 86, 89(1): 2.5 % of (sales / 8 + 15 % of sales), at least SAR 500"))
+          else
+            some (charge .pit "Zakat on a natural person's activity" a.selfEmployment pos zakatOnProfit
+              (event := s!"adult {i + 1}") (level := .central)
+              (statute := "Implementing Regulations for Zakat Collection 1445 H arts. 3(1), 15(1), 27(2)(b): 2.5 % of the zakat base, taken at its minimum, the adjusted net profit"))
+        else if nat == "gcc" then none
+        else
+          some (charge .pit "Income tax on a non-Saudi resident's activity" a.selfEmployment pos activityTax
+            (event := s!"adult {i + 1}") (level := .central)
+            (statute := "Income Tax Law (Royal Decree M/1 of 1425 H) arts. 2(b), 7(a): 20 % of the tax base of a resident non-Saudi natural person carrying on an activity")) }
+
+def model : GlobalModel :=
+  { SaGlobal.model.forYear plan with
+    families := (SaGlobal.model.forYear plan).families ++ [activityFamily26] }
 
 #guard (SaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
