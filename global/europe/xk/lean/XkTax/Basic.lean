@@ -41,7 +41,9 @@ def outWithReceipts (c : Canon) (ownedRent ownedInterest : Nat → Int)
   let sh := fun (x : Int) (i : Nat) => if n == 2 then (if i == 0 then half1 x else half2 x) else (if i == 0 then x else 0)
   let ps := (c.adults.zipIdx).map fun (a, i) =>
     person a.age a.wages a.selfEmployment (sh c.rentalIncome i + ownedRent i)
-      (sh (c.interest + c.capitalGains) i + ownedInterest i + postRetirementForeignWages i)
+      -- 2 Dec 2026: Law 05/L-028 neni 31 par. 10 with neni 26 par. 5 (Gazeta Zyrtare 22/2015): a capital loss is carried
+      -- under neni 26, «vetëm për biznesin i cili ka krijuar humbje»; it does not reduce wages or other income.
+      (sh (c.interest + pos c.capitalGains) i + ownedInterest i + postRetirementForeignWages i)
   let tax := sumInts (ps.map (·.tax))
   let unsup :=
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net income of a business keeping books (neni 33); the presumptive regime for gross up to 50 000 (neni 43) and the self-employed's pension contribution not modelled"] else []) ++

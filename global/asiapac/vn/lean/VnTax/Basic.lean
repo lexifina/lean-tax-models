@@ -168,7 +168,7 @@ def out (c : Canon) : Out :=
                       uiCapMonthly := (c.int? "vnUiBaseCapMonthly").getD uiCapRegionI }
   let rs := (c.adults.zip idx).map fun (a, i) =>
     let deps : Int := if i = top then (c.childrenUnder 18 : Nat) else 0
-    -- Corrected 2 Dec 2026 (X-986c4be6): Luật Thuế thu nhập cá nhân 109/2025/QH15 Điều 11 khoản 1 (before 2026:
+    -- 2 Dec 2026: Luật Thuế thu nhập cá nhân 109/2025/QH15 Điều 11 khoản 1 (before 2026:
     -- Luật 04/2007/QH12 Điều 20): contributions to charity, humanitarian and study-promotion funds are deducted
     -- from the income before tax; the household's `charitable` is taken by the adult with the dependants (`top`).
     let ti := pos (pos a.wages - insForAdult c i p (contributoryWages c i a.wages) - 12 * p.selfMonthly - 12 * p.depMonthly * deps

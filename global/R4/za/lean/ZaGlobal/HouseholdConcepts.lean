@@ -370,9 +370,29 @@ def runDisp (m : GlobalModel) (args : List String) (ds : List DispRule) (st : St
   { g := g', out := st.out ++ delta m args g g' .every (String.intercalate ", " (used.map (·.name)))
       (String.intercalate "; " (used.map (·.statute))) 0 }
 
+/-- Discount or premium accrued on a bond. Income Tax Act 58 of 1962 s. 24J (3), as the SARS Comprehensive Guide to
+Capital Gains Tax (Issue 9) states it: it "includes in gross income the amount of any interest determined under that
+section 'whether or not that amount constitutes a receipt or accrual of a capital nature'", and Eighth Schedule
+para 35 (3) (a) takes amounts included in gross income out of the proceeds of the disposal. A disposal record gives
+proceeds and cost only, so the part of the gain that is accrued interest is an input: `disposals[].accruedDiscount`.
+That part (at most the gain) is taxed as the household's interest and leaves the proceeds; absent = none. -/
+def runAccrued (m : GlobalModel) (args : List String) (st : St) : St :=
+  let g := st.g
+  let xs := dispOf g
+  let amt (d : Json) : Int := min (pos (num d "accruedDiscount")) (pos (num d "proceeds" - num d "cost"))
+  let tot := isum (xs.map amt)
+  if g.entity == .company || tot == 0 then st else
+  let ys := xs.map fun d => if amt d == 0 then d else addI d "proceeds" (-(amt d))
+  let g1 := { g with disposals := ys.map parseDisposal, raw := g.raw.setObjVal! "disposals" (Json.arr ys.toArray) }
+  let g' := withHh g1 (addI (hhJ g1) "interest" tot)
+  let sta := "Income Tax Act s. 24J (3) (interest accrued on an instrument is gross income whether or not of a capital nature); Eighth Schedule para 35 (3) (a) (proceeds less amounts included in gross income); disposals[].accruedDiscount"
+  let cs := delta m args g g' .every "Accrued discount on a bond taxed as interest" sta tot
+  { st with g := g', out := st.out ++ cs }
+
 def present (rs : List Rule) (ds : List DispRule) (g : CanonGlobal) : Bool :=
   let h := hhJ g
   rs.any (fun r => (people r h).any (fun (_, p) => has p r.key)) || ds.any (fun r => (dispOf g).any (fun d => has d r.key))
+    || (dispOf g).any (fun d => num d "accruedDiscount" > 0)
 
 /-- The deductions claimed instead of a standard deduction, person by person: their sum less the standard deduction
 (the first such rule's `std`), taken from the first such rule's `against`. -/
@@ -394,7 +414,7 @@ def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
       { st with g := g', out := st.out ++ delta m args st.g g' .pit nm sta x }) st
 
 def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal) : List Charge :=
-  let st := runDisp m args ds { g := g }
+  let st := runDisp m args ds (runAccrued m args { g := g })
   let st := rs.foldl (runRule m args (hhJ g)) st
   (if st.pool.isEmpty then st else runPool m args (hhJ g) st).out
 
