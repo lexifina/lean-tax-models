@@ -115,9 +115,20 @@ def out (c : Canon) : Out :=
   let transport := (c.adults.zipIdx).map fun (adult, index) =>
     if unpriced.getD index false then some 0 else transportExempt c.year adult.wages (adultFacts[index]?.getD .null)
   let wage := if modelYear then annualWage else person
+  /- CGI (édition officielle 2025) art. 1 II 2° and 4°, IV and art. 9 II: « Constituent les revenus du travail ... 2° Bénéfices
+  des activités industrielles, commerciales, artisanales, agricoles et minières ; ... 4° Bénéfices des professions non
+  commerciales »; « Le calcul de l'impôt sur les revenus du travail se fait par application du barème progressif aux
+  revenus visés à l'article 9-II »; « Le revenu du travail est constitué par la somme des revenus nets catégoriels du
+  travail ». Art. 31 keeps under the liberatory IGL the « personnes physiques réalisant un chiffre d'affaires annuel hors
+  taxe inférieur à 50 millions »: a net profit of 50 000 000 or more cannot come from such a turnover, so it is on the
+  scale with the pay; a smaller profit is on the scale when the adult states `tdRegimeReel` = true, and otherwise stays
+  uncomputed here (IGL by turnover class and zone: TdGlobal/RetailRegime.lean facts). -/
+  let seOn (a : Adult) (i : Nat) : Int :=
+    if modelYear && a.selfEmployment > 0 &&
+        (a.selfEmployment ≥ 50000000 || adultFacts[i]?.any (fun adult => boolField adult "tdRegimeReel")) then a.selfEmployment else 0
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
-    if unpriced.getD i false || adultFacts[i]?.any (fun adult => boolField adult "tdQualifyingDisability") then wage 0 0
-    else wage (a.wages - Int.ofNat ((transport[i]?.join).getD 0)) (share i)
+    if unpriced.getD i false || adultFacts[i]?.any (fun adult => boolField adult "tdQualifyingDisability") then wage (seOn a i) 0
+    else wage (a.wages - Int.ofNat ((transport[i]?.join).getD 0) + seOn a i) (share i)
   let wageTax := sumInts (ps.map (·.tax))
   -- art. 2 III also charges a non-resident's Chad-source capital income (household aggregates are domestic).
   let residentCapital := residentCapitalScope c || c.year == 2026
@@ -134,7 +145,7 @@ def out (c : Canon) : Out :=
     (if c.year == 2026 && !residentCapitalScope c then ["CGI art. 2 III (2026): a non-resident is taxed on Chad-source pay and capital income as a resident; treaty relief, deemed domicile and public-service cases not applied"] else []) ++
     (if unpriced.any id then ["CGI art. 2: wage IRPP not assessed for an earner outside the ordinary resident case. Chad-source pay, deemed domicile, public service and treaty treatment may affect liability. Omission is not an exemption; separate PSA and social amounts do not determine IRPP."] else []) ++
     (if transport.any (·.isNone) then ["CGI art. 45, 13°: incomplete or inconsistent monthly pay facts; the ordinary gross-wage estimate includes any unverified transport allowance."] else []) ++
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment (revenus du travail: BIC/BNC) not modelled"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment: a profit of 50 000 000 FCFA or more, or with tdRegimeReel = true, is taxed on the scale with the pay (CGI arts. 1 II, 1 IV, 9 II); below that the liberatory IGL (arts. 31-37) needs the turnover class and zone and is not computed from the profit; minimum tax and instalments not modelled"] else []) ++
     (if c.rentalIncome == 0 then (if c.capitalGains != 0 then ["annual rental income and capital gains not modelled"] else []) else
       (if !scopedRent then ["Annual aggregate rent not assessed: year or recipient residence is outside the ordinary resident case; ownership, source and treaty treatment not determined."]
        else if c.rentalIncome < 0 then ["Rental loss not offset against other categories; prior losses and carry-forward not assessed."]

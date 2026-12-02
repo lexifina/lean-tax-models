@@ -119,9 +119,13 @@ def splitAmount (x : Int) (k : Nat) : List Int :=
 def insuredAdult (h : Household) (a : Adult) : Bool :=
   if h.year == 2026 && h.fullTimeOfficer then decide (a.wages > 0) else insuredEmployee a.wages
 
-def idecoCap (a : Adult) (spouseInsured : Bool) (married : Bool) : Int :=
+/-- fable1, 2 Dec 2026 (BL-JP-02): the 23,000 yen a month limit is that of a 第2号被保険者 (確定拠出年金法 第62条第1項第2号,
+第69条; 同施行令 第36条), a person insured under the 厚生年金: `covered` is false for a wage earner whom 厚生年金保険法 第12条
+leaves out (under 20 hours a week, a small employer, a student: `coverMonths`), who is a 第1号被保険者 with the 68,000 yen
+limit unless a dependent spouse. -/
+def idecoCap (a : Adult) (spouseInsured : Bool) (married : Bool) (covered : Bool := true) : Int :=
   if a.age ≥ 65 then 0
-  else if insuredEmployee a.wages then 276000
+  else if insuredEmployee a.wages && covered then 276000
   else if married && spouseInsured && decide (a.wages + a.selfEmployment + a.pension < 1300000) then 276000
   else 816000
 
@@ -180,9 +184,10 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
   let incomes := base.map fun p => gokei p (incomeParts p).2.2.2
   let top := argmaxIdx incomes
   -- iDeCo
-  let insured := h.adults.map fun a => insuredEmployee a.wages
+  let insured := h.adults.map fun a => insuredEmployee a.wages &&
+    ((h.year == 2026 && h.fullTimeOfficer) || coverMonths h.year a.wages a.weeklyHours a.employerInsuredStaff a.student > 0)
   let caps := (List.range n).map fun i =>
-    idecoCap (h.adults.getD i default) (insured.getD (1 - i) false) h.married
+    idecoCap (h.adults.getD i default) (insured.getD (1 - i) false) h.married (insured.getD i true)
   let (idecos, left) := caps.foldl (fun (acc : List Int × Int) c =>
     let take := min c (pos acc.2); (acc.1 ++ [take], acc.2 - take)) ([], pos h.pensionContributions)
   let single := n = 1 && !h.married && rels.any (·.fuyo)

@@ -193,10 +193,18 @@ def mkHH (c : Canon) (args : List String := []) : HH :=
       | none => if i == 0 then half1 x else half2 x
     else x
   let dir := (c.bool? "ieDirector").getD false
+  -- fable1, 2 Dec 2026 (BL-IE-07). Household `ieNonDepositInterest`: the part of `interest` that is not deposit
+  -- interest of a relevant deposit taker (interest on bonds, government securities and loans). It is not "relevant
+  -- interest" (TCA 1997 s. 256 (1)), so no DIRT is deducted and s. 261 (c) does not make it a final liability: it is
+  -- charged under Schedule D Case III / IV (s. 18 (2)) at the person's marginal rates, is relevant income for USC
+  -- (s. 531AM (1) (b): only deposit interest under DIRT is left out) and unearned income for PRSI. The model taxes
+  -- it with the Schedule F income of the person, which bears exactly those charges. Foreign deposit interest
+  -- (s. 267M, the DIRT rate on assessment) stays in `interest`.
+  let ndi : Int := min (pos c.interest) (pos ((c.int? "ieNonDepositInterest").getD 0))
   let base := c.adults.zipIdx.map fun (a, i) =>
     ({ age := a.age, wages := toCents a.wages, pension := toCents a.pension, se := toCents a.selfEmployment,
-       dividends := toCents (sh c.dividends i), rent := toCents (sh c.rentalIncome i),
-       interest := toCents (sh c.interest i), gains := toCents (sh c.capitalGains i),
+       dividends := toCents (sh (c.dividends + ndi) i), rent := toCents (sh c.rentalIncome i),
+       interest := toCents (sh (c.interest - ndi) i), gains := toCents (sh c.capitalGains i),
        director := dir && i == 0, prsiClassJ := prsiClassJEmployment c i || euromodPrsiClassJ c i args,
        oneParentPayment := toCents (oneParentFamilyPayment c i),
        prsiRuleYear := c.year, prsiBusinessCapitalAllowances := businessCapitalAllowances c i,

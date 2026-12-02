@@ -614,7 +614,7 @@
 "currency": "EUR",
 "exe": "global/europe/fr/lean/.lake/build/bin/frglobal",
 "fx": 0.885,
-"mtime": 1796223040,
+"mtime": 1796224503,
 "years": [
 2024,
 2025,
@@ -789,7 +789,7 @@
 "currency": "IDR",
 "exe": "global/asiapac/id/lean/.lake/build/bin/idglobal",
 "fx": 16400.0,
-"mtime": 1796127495,
+"mtime": 1796224370,
 "years": [
 2025,
 2026
@@ -799,7 +799,7 @@
 "currency": "EUR",
 "exe": "global/europe/ie/lean/.lake/build/bin/ieglobal",
 "fx": 0.885,
-"mtime": 1796221247,
+"mtime": 1796224349,
 "years": [
 2025,
 2026
@@ -809,7 +809,7 @@
 "currency": "ILS",
 "exe": "global/R5/il/lean/.lake/build/bin/ilglobal",
 "fx": 3.55,
-"mtime": 1796217703,
+"mtime": 1796224415,
 "years": [
 2025,
 2026
@@ -909,7 +909,7 @@
 "currency": "JPY",
 "exe": "global/asiapac/jp/lean/.lake/build/bin/jpglobal",
 "fx": 150.0,
-"mtime": 1796224226,
+"mtime": 1796224434,
 "years": [
 2025,
 2026
@@ -919,7 +919,7 @@
 "currency": "KES",
 "exe": "global/R4/ke/lean/.lake/build/bin/keglobal",
 "fx": 129.0,
-"mtime": 1796224141,
+"mtime": 1796224325,
 "years": [
 2025,
 2026
@@ -1332,7 +1332,7 @@
 "currency": "NGN",
 "exe": "global/R4/ng/lean/.lake/build/bin/ngglobal",
 "fx": 1550.0,
-"mtime": 1796081332,
+"mtime": 1796224453,
 "years": [
 2025,
 2026
@@ -1617,7 +1617,7 @@
 "currency": "SGD",
 "exe": "global/asiapac/sg/lean/.lake/build/bin/sgglobal",
 "fx": 1.31,
-"mtime": 1796128377,
+"mtime": 1796224506,
 "years": [
 2025,
 2026
@@ -1750,7 +1750,7 @@
 "currency": "XAF",
 "exe": "global/R4/td/lean/.lake/build/bin/tdglobal",
 "fx": 580.0,
-"mtime": 1796075281,
+"mtime": 1796224337,
 "years": [
 2025,
 2026
@@ -1975,7 +1975,7 @@
 "currency": "VND",
 "exe": "global/asiapac/vn/lean/.lake/build/bin/vnglobal",
 "fx": 25900.0,
-"mtime": 1796078255,
+"mtime": 1796224507,
 "years": [
 2025,
 2026

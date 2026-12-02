@@ -65,6 +65,8 @@ structure Bpjs where
   jhtRate : Int := 200
   jpRate : Int := 100
   jpCapMonthly : Int := 7000000
+  /-- the cap of March to December when it differs from January-February (0: one cap all year) -/
+  jpCapLateMonthly : Int := 0
 
 /-- PP 44/2015 Pasal 16 (1) rate words: "tingkat risiko sangat rendah: 0,24%", "rendah: 0,54%",
 "sedang: 0,89%", "tinggi: 1,27%", "sangat tinggi: 1,74% dari Upah sebulan". Pasal 16 (2) assigns each
@@ -125,7 +127,12 @@ def employerPaid (b : Bpjs) (w : Int) (jkkRate : Option Int) : Int :=
 def employeeRetirement (b : Bpjs) (w : Int) : Int :=
   match b.override with
   | some r => divR .down (r * pos w) BP
-  | none => perPeriod 12 (fun m => divR .down (b.jhtRate * pos m) BP + divR .down (b.jpRate * min (pos m) b.jpCapMonthly) BP) w
+  | none => perPeriod 12 (fun m => divR .down (b.jhtRate * pos m) BP + divR .down (b.jpRate * min (pos m) b.jpCapMonthly) BP) w +
+      -- Corrected 2 Dec 2026 (X-7b06815f): PP 45/2015 Pasal 29 (2)-(4): the JP wage cap is adjusted every year from
+      -- March; the ten later months take the later cap.
+      (if b.jpCapLateMonthly > 0 then
+        10 * (divR .down (b.jpRate * min (pos (w / 12)) b.jpCapLateMonthly) BP - divR .down (b.jpRate * min (pos (w / 12)) b.jpCapMonthly) BP)
+       else 0)
 
 /- Net employment income: gross (cash wages + employer-paid insurance + taxable noncash benefits),
 less biaya jabatan on gross and the employee's own pension / JHT contributions on cash wages. -/
@@ -152,7 +159,10 @@ def bpjsFor (c : Canon) : Bpjs :=
       | none => if standardPayrollYear then none else some 0,
     employerHealthRate := if standardPayrollYear && employerOverride.isNone then 400 else 0,
     override := c.int? "idEmployeeRetirementRate",
-    jpCapMonthly := (c.int? "idJpWageCapMonthly").getD (if c.year == 2025 then 10547400 else 7000000) }
+    -- 2026: BPJS Ketenagakerjaan letter B/1226/022026 (the source of the model's own 2026 employer JP line, yearly cap
+    -- 131,957,800): Rp 10,547,400 a month in January-February, Rp 11,086,300 from March.
+    jpCapMonthly := (c.int? "idJpWageCapMonthly").getD (if c.year == 2025 || c.year == 2026 then 10547400 else 7000000),
+    jpCapLateMonthly := if c.year == 2026 && (c.int? "idJpWageCapMonthly").isNone then 11086300 else 0 }
 
 def employerRiskClassNotes (c : Canon) : List String :=
   c.adults.zipIdx.flatMap fun (a, k) =>
@@ -219,12 +229,23 @@ def out (c : Canon) : Out :=
   let b := bpjsFor c
   let netoAdult := fun (i : Nat) (a : Adult) =>
     empNetoWithBenefit b a.wages (employerJkkRateForAdult c i) (coverBenefitForAdult c i) +
-      pos (a.pension - pensiun a.pension) + a.selfEmployment
+      pos (a.pension - pensiun a.pension) + a.selfEmployment -
+      -- Corrected 2 Dec 2026 (X-0cd003ec): PMK 168/2023 Pasal 10 (1) b: "iuran terkait program pensiun dan hari tua"
+      -- paid to an approved pension fund reduce the gross employment income; the household's pensionContributions are
+      -- the first adult's (one contributor), at most the wages.
+      (if i = 0 then min (pos c.pensionContributions) (pos a.wages) else 0)
   let a1 := c.adult1
   let (t, ti) : Int × Int := match c.adult2? with
     | none => let ti := pos (netoAdult 0 a1 - ptkp c.married kids); (taxOn ti, ti) -- PMK 101/PMK.010/2016 Pasal 1(b): "tambahan untuk Wajib Pajak yang kawin"
     | some a2 =>
-      if c.married then
+      if c.married && (pos (a2.pension - pensiun a2.pension) + a2.selfEmployment > 0) then
+        -- Corrected 2 Dec 2026 (X-78ce126e): UU PPh Pasal 8 (1): the wife's employment income is left out of the
+        -- joint assessment only when her income is "semata-mata diterima atau diperoleh dari satu pemberi kerja";
+        -- with any other income all of it is joined to the husband's, with the Rp 54,000,000 addition for a wife
+        -- whose income is joined (PMK 101/PMK.010/2016 Pasal 1 c).
+        let ti := pos (netoAdult 0 a1 + netoAdult 1 a2 - ptkp true kids - ptkpSelf)
+        (taxOn ti, ti)
+      else if c.married then
         -- wife (second adult) taxed apart on her employment income with her own PTKP; any other income joined
         let wifeEmp := empNetoWithBenefit b a2.wages (employerJkkRateForAdult c 1) (coverBenefitForAdult c 1)
         let wifeOther := pos (a2.pension - pensiun a2.pension) + a2.selfEmployment

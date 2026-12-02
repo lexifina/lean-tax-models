@@ -150,7 +150,11 @@ def out (c : Canon) : Out :=
   let rs := (c.adults.zip idx).map fun (a, i) =>
     let deps : Int := if i = top then (c.childrenUnder 18 : Nat) else 0
     -- Y2026: BHXH + BHYT + BHTN deducted
-    let ti := pos (pos a.wages - insForAdult c i p (contributoryWages c i a.wages) - 12 * p.selfMonthly - 12 * p.depMonthly * deps)
+    -- Corrected 2 Dec 2026 (X-986c4be6): Luật Thuế thu nhập cá nhân 109/2025/QH15 Điều 11 khoản 1 (before 2026:
+    -- Luật 04/2007/QH12 Điều 20): contributions to charity, humanitarian and study-promotion funds are deducted
+    -- from the income before tax; the household's `charitable` is taken by the adult with the dependants (`top`).
+    let ti := pos (pos a.wages - insForAdult c i p (contributoryWages c i a.wages) - 12 * p.selfMonthly - 12 * p.depMonthly * deps
+      - (if i = top then pos c.charitable else 0))
     (sched.tax Rule.unitDown ti, ti)
   let divTax := sumInts (idx.map fun i => divR .down (dividendRate * pos (share c.dividends i)) BP)
   Out.make c "VN" "VND" (sumInts (rs.map (·.1))) (surtaxes := [("dividendTax", divTax)])

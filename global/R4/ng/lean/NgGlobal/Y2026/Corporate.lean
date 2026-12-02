@@ -53,7 +53,12 @@ def isProfServices (g : CanonGlobal) : Bool :=
     secs.any (fun s => s == "professionalServices" || s == "professional") ||
     ak == "professionalServices" || ak == "professional" || ek == "professionalServices"
 
-def small26G (g : CanonGlobal) : Bool := small26 g.company && !isProfServices g
+/- Fixer 3, 2 Dec 2026 (X-ac0a5df9): the two official prints differ. The National Assembly print (nass.gov.ng download
+11249, the re-issued Gazette text, PDF made 3 January 2026) reads in s. 201: « "small company" a business that earns
+gross turnover of N100,000,000 or less per annum with total fixed assets not exceeding N250,000,000. » and has no
+professional-services proviso; the proviso and the N50,000,000 line stand only in the earlier LIRS print (PDF of 22 July
+2025, s. 202). The model follows the National Assembly print whole: the N100 m line, no proviso. -/
+def small26G (g : CanonGlobal) : Bool := small26 g.company
 
 def pick26G (g : CanonGlobal) : CorpRegime × R4.MinTax :=
   (if small26G g then citSmall else citOther, NgGlobal.minB0)
@@ -121,7 +126,8 @@ def cit (co : Company) : Int := R4.corpTax (pick26 co).1 (pick26 co).2 co 1
 #guard ((devLevy { profit := 20000100, turnover := 200001000 }).map (·.due)) == [800004]
 #guard (devLevy { profit := 1000000, turnover := 50000000 }).isEmpty
 -- NTA 2025 s. 201 / s. 202 professional-services proviso & s. 59(1) non-resident exclusion:
-#guard ((corporate.run [] { id := "ps", entity := .company, household := { id := "ps" }, company := { profit := 10000000, turnover := 50000000, assets := 50000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("activityKind", Lean.Json.str "professionalServices")])] } []).map (·.due)) == [3000000, 400000]
+-- guard changed 2 Dec to the National Assembly print (no proviso): a professional-services company within the line is small
+#guard ((corporate.run [] { id := "ps", entity := .company, household := { id := "ps" }, company := { profit := 10000000, turnover := 50000000, assets := 50000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("activityKind", Lean.Json.str "professionalServices")])] } []).map (·.due)).all (· == 0)
 #guard ((corporate.run [] { id := "nr", entity := .company, household := { id := "nr" }, company := { profit := 20000000, turnover := 200000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("resident", Lean.Json.bool false)])] } []).map (·.due)) == [6000000]
 
 -- X-81f99f41: NTA 2025 ss. 27(1), 27(6)(b)-(c), 56(b), 198 same-business prior-year loss of N63,999,924 against N64,000,000 assessable profit -> N76 total profit -> N22 CIT (4 % dev levy stays on N64,000,000 assessable profit = N2,560,000):
