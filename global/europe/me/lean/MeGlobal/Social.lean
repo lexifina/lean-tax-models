@@ -159,7 +159,7 @@ def enterpriseNotes (context : CanonGlobal) : List String :=
       (if (enterpriseBaseCents record).isNone then [s!"2300 adult {index + 1}: supplementary turnover, months worked or elected monthly base not established; pension contribution not computed"] else [])
 
 set_option linter.unusedVariables false in
-/-- Corrected 2 Dec 2026 (X-24d652ee). Zakon o doprinosima za obavezno socijalno osiguranje čl. 5(1)(12), 9(7),
+/-- 2 Dec 2026. Zakon o doprinosima za obavezno socijalno osiguranje čl. 5(1)(12), 9(7),
 15(2), 18(2) (Sl. list CG 62/2013 čl. 1, 94/2024 čl. 1): an entrepreneur taxed on actual income pays the pension
 contribution (10 %) and the unemployment contribution (1 %) on a monthly base set by turnover: "do 9.000,00 eura, 60%
 prosječne mjesečne zarade u Crnoj Gori", to 15.000,00 eura 100 %, above 150 % (the same bands the owner read for čl.
@@ -175,7 +175,7 @@ def primaryTraderCharges (g : CanonGlobal) : List Charge :=
     -- wages (čl. 9(7): "Kada osiguranik ostvaruje prihode po više različitih osnova ... doprinos ... obračunava se i
     -- plaća po svim tim osnovima"); "occasional" states services with no trade and no contribution base.
     let cls := (((records[i]?).getD Lean.Json.null).getObjValAs? String "meSelfEmploymentClass").toOption.getD ""
-    if a.selfEmployment ≤ 0 || cls == "occasional" || (cls != "primary" && (a.wages != 0 || a.pension != 0)) ||
+    if a.selfEmployment ≤ 0 || cls == "occasional" || cls == "supplementary" || (cls != "primary" && (a.wages != 0 || a.pension != 0)) ||
         ((records[i]?).bind enterpriseRecord).isSome then [] else
     let avg : Int := if g.year == 2025 then 1083 else 1206
     let pct : Int := if a.selfEmployment ≤ 9000 then 60 else if a.selfEmployment ≤ 15000 then 100 else 150
