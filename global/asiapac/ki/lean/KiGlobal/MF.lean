@@ -210,7 +210,7 @@ def pit2026Citations (m : GlobalModel) (j : Json) : List Charge :=
     else if ch.tax == "localIncomeTax" then
       { ch with statute := "Local income-tax treatment not separately modelled; placeholder" }
     else if ch.tax == "employeeSocial" then
-      { ch with statute := "Employee contribution treatment not modelled; placeholder" }
+      { ch with statute := "Kiribati Provident Fund: employee share 7.5 % of salary or wages (kpf.com.ki FAQ, read 2 December 2026)" }
     else ch
 
 /-- Qualify a historical withholding citation whose present application is unread. -/

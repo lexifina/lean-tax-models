@@ -83,8 +83,6 @@ def unread (c : Canon) : List String :=
     ["1100 employment income: conflicting residence flags at the applicable level; wage tax for affected adults is not computed (incomplete)"] else []) ++
   (if c.year == 2025 && c.adults.zipIdx.any (fun (a, i) => 0 < a.wages && !residenceConflict c i && !residenceInvalid c i && !adultResident c i) then
     ["1100 non-resident employment: exact 2025 rate period is not confirmed; the 30% estimate is shown (incomplete)"] else []) ++
-  (if c.adults.any (fun a => 0 < a.wages) then
-    ["2100 employee contribution treatment: not modelled (incomplete); employeeSocial is a placeholder"] else []) ++
   (if c.adults.any (fun a => a.selfEmployment != 0) then
     ["1100 self-employment income: not modelled (incomplete); only the employment component is computed"] else []) ++
   (if c.adults.any (fun a => a.pension != 0) then
@@ -100,7 +98,12 @@ def unread (c : Canon) : List String :=
     ["1100 special employment exemptions or foreign-income relief: not modelled (incomplete); ordinary gross-wage tax is shown"] else [])
 
 def out (c : Canon) : Out :=
+  -- 2 Dec 2026: Kiribati Provident Fund (kpf.com.ki, FAQ «How is my Provident Fund contribution calculated?»): «employee
+  -- share from Basic Salary/Wage of $120 * 7.5% is equal to $9.00 • employer share for the deduction made is $9.00 •
+  -- both shares as a compulsory rate of 15%». The Provident Fund Act itself was not read; the employee share is not
+  -- deducted for income tax here.
   Out.make c "KI" "AUD" (sumInts (c.adults.zipIdx.map fun (a, i) => wageTax c i a))
+    (employeeSocial := sumInts (c.adults.map fun a => (pos a.wages * 75) / 1000))
     (detail := [Out.dStr "statute" "Income Tax Act 2023 Schedule 1; Tax Division January 2026 pamphlet p.2 (resident scale effective 2014 to date)",
                 Out.dStr "scope" "Ordinary cash employment income only; supplied residence and source status; special exemptions and foreign relief not determined",
                 Out.dStr "rounding" "Whole-AUD floor per adult (model convention)"])
