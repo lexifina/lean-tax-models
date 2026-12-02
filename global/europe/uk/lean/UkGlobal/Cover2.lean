@@ -118,7 +118,7 @@ def sdltP (p : Purchase) (r : Json) : List Purchase :=
   if num r "dwellings" ≥ 6 && p.kind == .home then [{ p1 with kind := .realEstate, additionalHome := false, firstHome := false }]
   else [p1]
 
-/-- fable1, 2 Dec 2026 (key request UK purchases[].linkedTransactions; X-34ad2f95). FA 2003 s. 108 (1): transactions
+/-- model review, 2 Dec 2026 (key request UK purchases[].linkedTransactions; X-34ad2f95). FA 2003 s. 108 (1): transactions
 are linked «if they form part of a single scheme, arrangement or series of transactions between the same vendor and
 purchaser»; s. 55 (4): the tax on each is the tax on «the total of the chargeable consideration for all those
 transactions» multiplied by its own share of that total, so together they bear the tax on the total. LBTT(S)A 2013

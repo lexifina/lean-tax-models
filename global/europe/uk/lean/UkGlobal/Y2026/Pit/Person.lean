@@ -33,7 +33,7 @@ structure Person where
   age : Nat := 40
   /-- Not UK resident for the tax year (input `adults[].resident = false`; absent = resident). -/
   nonResident : Bool := false
-  /-- fable1, 2 Dec 2026 (LEAD-UK-874): income tax deducted at source from the person's interest: yearly interest paid
+  /-- model review, 2 Dec 2026 (LEAD-UK-874): income tax deducted at source from the person's interest: yearly interest paid
   by a company bears a deduction "at the basic rate in force for the tax year" (ITA 2007 s. 874 (1) (a), (2)). It is
   amount A of the non-resident's limit (s. 811 (4) (a)). In ticks, like every tax figure (a millionth of a penny). -/
   interestDeducted : Int := 0
@@ -78,7 +78,7 @@ structure Elections where
   maAmount : Option Int := none
   deriving Repr, DecidableEq, Inhabited
 
-/-- fable1, 2 Dec 2026 (X-ca89f995). ITA 2007 s. 118 (1)-(3): a loss of a UK property business is carried forward against
+/-- model review, 2 Dec 2026 (X-ca89f995). ITA 2007 s. 118 (1)-(3): a loss of a UK property business is carried forward against
 later profits of that business; relief against general income (s. 120) only for a loss with a capital-allowances or
 agricultural connection, which no input states. A negative `property` therefore does not reduce the other components
 (before, a rental loss was set against wages). -/

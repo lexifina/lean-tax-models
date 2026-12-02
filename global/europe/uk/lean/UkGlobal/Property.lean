@@ -178,7 +178,7 @@ def regionalHomeCharges25 (g : CanonGlobal) : List Charge :=
       p.price id (fun _ => if sc then lbtt p else ltt p) (event := s!"purchase {i + 1}") (level := .state)
       (statute := if sc then "LBTT(S) Act 2013 ss. 24-26, Sch. 4A paras. 1, 3; SSI 2015/126 Sch. Table A; Sch. 2A paras. 2, 4, SSI 2024/367 art. 2 (8 % ADS)"
         else "LTT Act 2017 s. 24, Sch. 5 para. 3; WSI 2018/128 Sch. Tables 1-2 at 2025-07-01")
-/-! fable1, 2 Dec 2026 (CALC-UK-1). LBTT on a non-residential lease in Scotland, legislation.gov.uk texts read 2 Dec 2026.
+/-! model review, 2 Dec 2026 (CALC-UK-1). LBTT on a non-residential lease in Scotland, legislation.gov.uk texts read 2 Dec 2026.
 LBTT(S) Act 2013 Sch. 19 para. 4: "Calculate the net present value (NPV) of the rent payable over the term of the
 lease"; "For each tax band, multiply so much of the NPV as falls within the band by the tax rate for that band";
 para. 6: NPV = the sum over the years i = 1 .. n of r_i / (1 + T)^i; para. 7 (1): the temporal discount rate "is 3.5%".

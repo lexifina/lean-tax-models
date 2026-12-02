@@ -590,15 +590,21 @@ def rules25 : List Rule := [
     statute := "Law on PIT 04/2007/QH12 art. 2, art. 3 (2)",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
+/-- 2 Dec 2026: Nghị quyết 43/2026/QH16 art. 1(1) (in force 24 August 2026, tax periods 2026 and 2027): «Giảm 30% số thuế
+thu nhập cá nhân phải nộp ... đối với thu nhập từ kinh doanh của cá nhân cư trú có mức doanh thu hằng năm của năm 2026,
+năm 2027 không quá 10 tỷ đồng»; Nghị định 398/2026/NĐ-CP art. 2(2): on the whole business PIT «không phân biệt phương
+pháp tính thuế». Basis points of the tax left to pay. -/
+def vn26Reduced (r : Int) : Int := if r ≤ 10000000000 then 7000 else 10000
+
 def rules26 : List Rule := [
   { key := "businessRevenue", who := .adult, name := "PIT of a household business on revenue above VND 1 billion",
     statute := "PIT Law 109/2025/QH15 art. 7(3); Law 09/2026/QH16 art. 1; Decree 141/2026/NĐ-CP arts. 1(1), 3: from 1 Jan 2026, elected turnover method only above VND 1 billion and up to VND 3 billion; 0.5% goods, 2% services, 1.5% production/transport and attached-goods services, 5% listed digital content, 1% other on the excess revenue",
-    taxable := fun a _ => let r := vnRevenue a; if vn26Turnover a then bp (pos (r - 1000000000)) (vnRate26 a) else 0,
+    taxable := fun a _ => let r := vnRevenue a; if vn26Turnover a then bp (bp (pos (r - 1000000000)) (vnRate26 a)) (vn26Reduced r) else 0,
     acts := [.flat "PIT on household business revenue" 10000] },
   { key := "businessRevenue", who := .adult, name := "PIT of an individual business on net profit",
     statute := "Law on PIT 109/2025/QH15 art. 7 (2); Decree 141/2026/NĐ-CP art. 1 (1) (revenue above VND 1 billion on profit method or above VND 3 billion: 15 % up to VND 3 bn, 17 % to VND 50 bn, 20 % above)",
     taxable := fun a _ => let r := vnRevenue a;
-      if r > 1000000000 && !vn26Turnover a && vnHasCosts a then bp (pos (r - num a "businessCosts")) (vn26ProfitRate r) else 0,
+      if r > 1000000000 && !vn26Turnover a && vnHasCosts a then bp (bp (pos (r - num a "businessCosts")) (vn26ProfitRate r)) (vn26Reduced r) else 0,
     acts := [.flat "PIT on business profit" 10000] },
   { key := "employerHousingValue", who := .adult, name := "Housing provided by the employer",
     statute := "Decree 253/2026/NĐ-CP art. 5 (2) (h) (rent of housing paid by the employer is taxable up to 15 % of total taxable employment income excluding housing)",

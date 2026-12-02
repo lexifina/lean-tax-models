@@ -55,7 +55,7 @@ def s56Of (a : Json) : Bool :=
    "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"].contains
     ((a.getObjValAs? String "nationality").toOption.getD "").toUpper
 
-/-- fable1, 2 Dec 2026 (LEAD-UK-874): who pays the household's interest. -/
+/-- model review, 2 Dec 2026 (LEAD-UK-874): who pays the household's interest. -/
 def interestByCompanyOf (j : Json) : Bool :=
   (match j.getObjVal? "incomePayers" with
    | .ok o => (match o.getObjVal? "interest" with
