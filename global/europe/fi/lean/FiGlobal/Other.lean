@@ -58,7 +58,56 @@ def kvNotes (noVeh : List String) (vans : Bool) (rules : List VehicleTax) (g : C
 def kvSum (ts : List VehicleTax) (y : Nat) (v : Vehicle) : Int :=
   (ts.filter (·.computes y v)).foldl (fun a t => a + t.amount y v) 0
 
-def families : List Family := [kvF kv25]
+/-! Autovero on a new passenger car (2 Dec 2026). Autoverolaki 1482/1994 6 § (Finlex consolidated text, read 2 Dec
+2026): «Uudesta henkilöautosta ja pakettiautosta suoritettava vero on liitteen verotaulukon 1 tai 1 A mukainen
+prosenttimäärä auton verotusarvosta»; the percentage follows the CO2 emission of the WLTP measurement (verotaulukko
+1 A, column «1.1.2019 ja sen jälkeen sovellettava veroprosentti», 2,7 % at 0 g/km to 48,9 % at 360 g/km or more);
+«Jos ... ajoneuvon käyttövoima on yksinomaan sähkö, veron osuus on autoon sovellettavan verotaulukon pienin veron
+osuus». Booked for a vehicle of kind car registered in the year (`registeredThisYear`, or `firstRegYear` = the
+year) whose `value` is given: the value is read as the verotusarvo (11 §: the general retail value, tax included).
+A car without `co2GKm` that is not electric is not charged (the computed emission of verotaulukko 1 needs mass and
+power); vans (8 §), used imports and the reductions are not modelled. -/
+def autoveroTable1A : List Int :=
+  [27, 27, 27, 27, 27, 28, 28, 28, 28, 28, 28, 29, 29, 29, 29, 29, 29, 30, 30, 30, 30, 30, 31, 31,
+   31, 31, 32, 32, 32, 32, 32, 33, 33, 33, 34, 34, 34, 34, 35, 35, 35, 36, 36, 36, 36, 37, 37, 37,
+   38, 38, 39, 39, 39, 40, 40, 40, 41, 41, 42, 42, 43, 43, 43, 44, 44, 45, 45, 46, 46, 47, 47, 48,
+   48, 49, 50, 50, 51, 51, 52, 52, 53, 54, 54, 55, 56, 56, 57, 58, 59, 59, 60, 61, 62, 62, 63, 64,
+   65, 66, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 80, 81, 83, 84, 86, 88, 89, 91, 93,
+   95, 97, 99, 100, 102, 104, 106, 109, 111, 113, 115, 117, 120, 122, 124, 127, 129, 132, 134, 137, 139, 142, 145, 148,
+   150, 153, 156, 159, 162, 165, 168, 171, 174, 177, 180, 183, 186, 190, 193, 196, 200, 203, 206, 210, 213, 217, 220, 224,
+   227, 231, 234, 240, 242, 244, 246, 248, 250, 252, 254, 256, 258, 260, 262, 264, 266, 268, 270, 272, 274, 276, 278, 280,
+   282, 284, 286, 288, 290, 291, 293, 295, 297, 299, 301, 303, 305, 307, 309, 311, 313, 315, 317, 318, 320, 322, 324, 326,
+   328, 330, 331, 333, 335, 337, 339, 341, 342, 344, 346, 348, 349, 351, 353, 355, 356, 358, 360, 362, 363, 365, 367, 368,
+   370, 371, 373, 375, 376, 378, 379, 381, 383, 384, 386, 387, 389, 390, 392, 393, 395, 396, 398, 399, 400, 402, 403, 405,
+   406, 407, 409, 410, 411, 413, 414, 415, 417, 418, 419, 420, 422, 423, 424, 425, 426, 428, 429, 430, 431, 432, 433, 434,
+   436, 437, 438, 439, 440, 441, 442, 443, 444, 445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 454, 455, 456, 457, 458,
+   459, 460, 460, 461, 462, 463, 464, 464, 465, 466, 467, 467, 468, 469, 470, 470, 471, 472, 472, 473, 474, 474, 475, 476,
+   476, 477, 478, 478, 479, 479, 480, 481, 481, 482, 482, 483, 483, 484, 484, 485, 485, 486, 486, 487, 487, 488, 488, 489,
+   489]
+
+def autoveroPermille (v : Vehicle) : Option Int :=
+  if v.fuel == .electric then some (autoveroTable1A.getD 0 27)
+  else if v.co2GKm < 0 then none
+  else some (autoveroTable1A.getD (min v.co2GKm 360).toNat 489)
+
+def autoveroCharges (g : CanonGlobal) : List Charge :=
+  g.vehicles.zipIdx.filterMap fun (v, i) =>
+    if v.kind != "car" || !v.newReg || v.value ≤ 0 then none else
+    match autoveroPermille v with
+    | none => none
+    | some p =>
+      some (flatCharge .useOfGoods "Autovero (uusi henkilöauto)" (divR .halfUp (v.value * p) 1000)
+        (event := s!"vehicle {i + 1}") (base := v.value)
+        (statute := "Autoverolaki 1482/1994 6 §, liitteen verotaulukko 1 A (CO2, WLTP); verotusarvo 11 §"))
+
+def autoveroF : Family :=
+  { name := "5200 Autovero (uusi henkilöauto)", covers := [.useOfGoods], run := fun _ g _ => autoveroCharges g }
+
+#guard autoveroTable1A.length == 361
+#guard autoveroPermille { kind := "car", fuel := .petrol, co2GKm := 400 } == some 489
+#guard autoveroPermille { kind := "car", fuel := .electric } == some 27
+
+def families : List Family := [kvF kv25, autoveroF]
 
 def absent : List Absent :=
   []

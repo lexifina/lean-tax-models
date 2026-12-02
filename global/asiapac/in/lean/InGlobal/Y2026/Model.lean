@@ -23,7 +23,7 @@ namespace InGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 
-/-- Income-tax Act 2025 (in force 1.4.2026; india-law tag income-tax-act/2026-04-01) s. 196 (2) and
+/-- 2026-11-30: Income-tax Act 2025 (in force 1.4.2026; india-law tag income-tax-act/2026-04-01) s. 196 (2) and
 s. 198 (3): a resident's short-term (s. 196, 20 %) and long-term (s. 198, 12.5 % above 1,25,000) listed-equity gains are
 reduced by the part of the basic exemption (s. 202 (1) new regime: 4,00,000) that the other total income leaves unused;
 s. 156: the rebate is tested on the total income including these gains and limited to the tax on the other income
@@ -87,7 +87,38 @@ def plan : YearPlan :=
     -- India-Albania Article 12(2)-(6): keep the conditional eligibility diagnostic on this year key.
     unsupported := fun args g => InGlobal.Y2026.Consumption.unsupported args g ++ (if g.entity == .company || g.household.adults.any (fun a => a.wages > 0) then ["2026employer pension: representativeuniformmonthlywages, readrate/date andmonthlyceiling; June/September dayallocation, membership androunding carried forward, 2026 unverified. PrincipalG.S.R.527(E) notread; companypayrollcontributionsnotcomputed."] else []) ++ InGlobal.Corporate.albaniaArticle12MissingFacts g ++ InGlobal.Corporate.chileArticle10MissingFacts g ++ InGlobal.Corporate.chileArticle11MissingFacts g ++ InGlobal.Corporate.chileArticle12MissingFacts g ++ InGlobal.Corporate.chileArticle12AMissingFacts g }
 
-def model : GlobalModel := InGlobal.model.forYear plan
+/-- Stamp duty on transfers of securities (2 Dec 2026). Indian Stamp Act, 1899 (India Code consolidation), Part AA
+inserted by the Finance Act 2019 (in force 1 July 2020). S. 9A (1) (a): on a sale made through a stock exchange the
+duty is collected «from its buyer on the market value of such securities»; (b): on a transfer made by a depository
+otherwise «from the transferor of such securities on the consideration amount»; s. 9B (b): a transfer made otherwise
+than through a stock exchange or depository is «payable by the seller or transferor»; s. 9A (2): «at the rate
+specified in Schedule I». Schedule I art. 56A (security other than debentures): (b) transfer on delivery basis
+0.015%, (c) on non-delivery basis 0.003%; art. 27 (b) transfer of a debenture 0.0001%. A `securitiesTrades` record
+is a purchase on the exchange unless `side` is sell; the household bears the duty as buyer of a listed trade, or as
+seller when the record says `listed` false (off-market). `delivery` false marks a non-delivery trade; kind bond is a
+debenture. Issues (art. 56A (a), on the issuer), derivatives and government securities are not charged here. -/
+def stampTrades26 : Family :=
+  { name := "4400 Stamp duty on transfers of securities (Indian Stamp Act arts. 27, 56A)", covers := [.transactions],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      (arrField g.raw "securitiesTrades").toList.zipIdx.filterMap fun (r, i) =>
+        let v := intField r "value"
+        let sell := strField r "side" == "sell"
+        let offMarket := match r.getObjVal? "listed" with | .ok (.bool false) => true | _ => false
+        let nonDelivery := match r.getObjVal? "delivery" with | .ok (.bool false) => true | _ => false
+        let bond := strField r "kind" == "bond"
+        if v ≤ 0 || sell != offMarket then none else
+        let rate : Int × Int := if bond then (1, 1000000) else if nonDelivery then (3, 100000) else (15, 100000)
+        some (charge .transactions
+          (if bond then "Stamp duty on transfer of debentures (0.0001 %)" else if nonDelivery then "Stamp duty on transfer of securities, non-delivery (0.003 %)" else "Stamp duty on transfer of securities, delivery (0.015 %)")
+          v pos (fun x => divR .halfUp (rate.1 * x) rate.2) (event := s!"trade {i + 1}") (level := .local)
+          (statute := "Indian Stamp Act, 1899 ss. 9A (1) (a)-(b), (2), 9B (b); Schedule I art. 56A (b), (c), art. 27 (b) (Finance Act 2019, in force 1 July 2020)")) }
+
+#guard ((stampTrades26.run [] { id := "h", household := { id := "h" }, raw := Lean.Json.mkObj [("securitiesTrades", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "share"), ("value", Lean.toJson (1000000 : Int))]])] } []).map (·.due)) == [150]
+
+def model : GlobalModel :=
+  { InGlobal.model.forYear plan with
+    families := (InGlobal.model.forYear plan).families ++ [stampTrades26] }
 
 #guard (InGlobal.model.families.filter plan.isUnknown).map (fun f => f.name) == []
 #guard model.year == "2026"

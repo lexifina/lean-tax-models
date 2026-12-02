@@ -40,6 +40,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4300 Perintövero (veroluokat I ja II)" => .replace [FiGlobal.Y2026.Wealth.perintFamily]
   | "4300 Lahjavero (veroluokat I ja II)" => .replace [FiGlobal.Y2026.Wealth.lahjaFamily]
   | "5200 Ajoneuvovero (käyttövoimavero)" => .replace FiGlobal.Y2026.Other.families
+  | "5200 Autovero (uusi henkilöauto)" => .same "Autoverolaki 1482/1994 6 § and verotaulukko 1 A: unchanged for 2026"
   | _ => .unknown
 
 set_option linter.unusedVariables false in

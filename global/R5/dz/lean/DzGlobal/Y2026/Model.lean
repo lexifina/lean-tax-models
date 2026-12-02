@@ -35,6 +35,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "décret exécutif 94-187 art. 2 as last rewritten by décret exécutif 15-236 (JO n° 49 du 16.9.2015): employer 25 % + 0,5 % fonds des œuvres sociales; a decree, not touched by the LF 2026 (Loi 25-17); no amending decree for 2026 known, JORADP 2026 not searched (f33)"
   | "1100 الضريبة على الدخل الإجمالي: فوائض القيمة" =>
     .same "LF 2026 (Loi 25-17 du 14.12.2025, JO 88 of 31.12.2025) art. 11 restates CIDTA art. 104-5 (15 % final on property and share gains, 50 % less for the sole main home) and art. 104-II-4-b (10 % creditable withholding on interest; 1 % final <= 50,000 DA on household savings) sans changement, and reduces art. 104-II-4-a resident dividends from 15 % to 10 % libératoire (applied on the 2026 key in DzGlobal.MF); LF 2026 art. 9 adds a 40 % deemed cost in art. 78 only when acquisition price cannot be determined (A)"
+  | "6000 taxe de publicité foncière (art. 353-2)" =>
+    .same "code de l'enregistrement arts. 353-1, 353-2 1) (1 % of the declared value) not among the CENR articles amended by LF 2026 (Loi 25-17: 120-128, 213, 213 ter, 225, 252, 258, 266) (B)"
   | _ => .unknown
 
 /-- Read2026 LF54/56 expressly retain beer, unleaded and diesel tariffs; other declared classes carry. -/
