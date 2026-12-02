@@ -24,7 +24,7 @@ def fam0 : Family :=
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "Healthcare fund employer contribution (2.5 %)" a.wages pos (fun b => divR .down (250 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "41 PNCA § 924 (e) (Medical Savings Fund, RPPL 8-14)")) }
 
-/-- Employee contributions (fable1, 2 Dec 2026). 41 PNCA § 743 (a) (5): "An employee shall contribute to the Social
+/-- Employee contributions (model review, 2 Dec 2026). 41 PNCA § 743 (a) (5): "An employee shall contribute to the Social
 Security Administration ... with respect to remuneration paid after 1 October 2017 - seven percent (7%)", deducted by the
 employer (§ 743 (b)); § 742: no maximum remuneration from 1 October 2017. 41 PNCA § 924 (a): "Every participating
 employee shall be required to pay a minimum contribution of two point five percent (2.5%) of his or her remuneration"

@@ -13,7 +13,7 @@
 "currency": "AED",
 "exe": "global/R5/ae/lean/.lake/build/bin/aeglobal",
 "fx": 3.6725,
-"mtime": 1796243540,
+"mtime": 1796244158,
 "years": [
 2025,
 2026
@@ -561,7 +561,7 @@
 "currency": "EUR",
 "exe": "global/europe/es/lean/.lake/build/bin/esglobal",
 "fx": 0.885,
-"mtime": 1796243735,
+"mtime": 1796243927,
 "years": [
 2022,
 2023,

@@ -78,7 +78,8 @@ def naturalPersonFamily26 : Family :=
       if g.entity == .company then [] else
       let adultsJ := ((g.household.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
       g.household.adults.zipIdx.filterMap fun (a, i) =>
-        let turnover := ((adultsJ.getD i Lean.Json.null).getObjValAs? Int "businessRevenue").toOption.getD a.selfEmployment
+        let stated := ((adultsJ.getD i Lean.Json.null).getObjValAs? Int "businessRevenue").toOption.getD 0
+        let turnover := if stated > 0 then stated else a.selfEmployment
         if a.selfEmployment ≤ 0 || turnover ≤ 1000000 then none else
         some (charge .pit "Corporate Tax on a natural person's Business" a.selfEmployment pos naturalPersonCt
           (event := s!"adult {i + 1}: business turnover above AED 1,000,000") (level := .central)

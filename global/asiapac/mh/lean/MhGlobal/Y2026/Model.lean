@@ -57,7 +57,33 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => MhGlobal.PersonalTrade.notes26 g ++ MhGlobal.SoleTrade.notes26 g ++ MhGlobal.Y2026.FinancialVat.inputNotes g ++ MhGlobal.Consumption.importNotes g ++ MhGlobal.SoleTrade.wageHealthNotes g ++ MhGlobal.LandLease.notes26 g ++ MhGlobal.G2Excise3.notes26 g ++ MhGlobal.Y2026.RegisteredBusiness.profitNotes g ++ MhGlobal.Y2026.RegisteredBusiness.vatNotes g ++ [] ++ droppedNotes args g ++ (MhGlobal.ServiceFees.notes true g) }
 
-def model : GlobalModel := MhGlobal.model.forYear plan
+/-- Tax on gross revenues of a business (2 Dec 2026). Income Tax Act 1989 (48 MIRC Ch. 1) § 109: «a tax of $80 per
+year upon that portion of the amount of gross revenues earned by every business ... which does not exceed $10,000 per
+year; and ... a tax of three percent (3%) per year upon that portion ... which is in excess of $10,000 per year».
+The Net Profit Tax Act, 2025 (48 MIRC Ch. 7) § 748 repeals that Part and § 749 (2) applies the new Chapter «to tax
+years commencing on or after October 1, 2026», so the 2026 key keeps § 109. `adults[].businessRevenue` is the gross
+revenue of the business; where it is not stated the profit (`selfEmployment`) stands for it (the revenue is at least
+the profit). -/
+def grossRevenueTax (revenue : Int) : Int := if revenue ≤ 0 then 0 else 80 + divR .down (300 * pos (revenue - 10000)) BP
+
+#guard grossRevenueTax 10000 == 80 ∧ grossRevenueTax 20000 == 380 ∧ grossRevenueTax 0 == 0
+
+def grossRevenueFamily26 : Family :=
+  { name := "1100 Tax on gross revenues of a business", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let adultsJ := ((g.household.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        let stated := ((adultsJ.getD i Lean.Json.null).getObjValAs? Int "businessRevenue").toOption.getD 0
+        let revenue := if stated > 0 then stated else a.selfEmployment
+        if revenue ≤ 0 then none else
+        some (charge .pit "Tax on gross revenues ($80 and 3 %)" revenue pos grossRevenueTax
+          (event := s!"adult {i + 1}") (level := .central)
+          (statute := "Income Tax Act 1989 § 109: $80 a year on gross revenues to $10,000 and 3 % on the excess; in force until the Net Profit Tax Act, 2025 applies (tax years commencing on or after 1 October 2026, § 749 (2))")) }
+
+def model : GlobalModel :=
+  { MhGlobal.model.forYear plan with
+    families := (MhGlobal.model.forYear plan).families ++ [grossRevenueFamily26] }
 
 #guard (MhGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

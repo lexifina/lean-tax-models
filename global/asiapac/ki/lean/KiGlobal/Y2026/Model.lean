@@ -39,7 +39,34 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => KiGlobal.F3Company3.notes26 g ++ KiGlobal.F3Company2.notes26 g ++ [] ++ droppedNotes args g }
 
-def model : GlobalModel := KiGlobal.model.forYear plan
+/-- Income tax on an individual's business profit (2 Dec 2026). Kiribati Tax Division, Individual Income Tax Return and
+Instructions 2023 (tax.gov.ki, May 2025 publication): Boxes 26B-29 give the «Net Profit after Losses Brought Forward»
+of the business; Box 31: «Calculate Chargeable Income. Add Boxes 21B, 22B, 23B, 25B, 25D, 29 and 30»; Box 34: tax
+payable on the chargeable income by the resident tables (nil to $5,000, 20 % to $15,000, 25 % to $30,000, 30 %
+above), «Non-residents: Tax Payable (Box 34) is calculated on Chargeable Income (Box 31) at the standard rate: 30%».
+`selfEmployment` is the Box 29 profit; the charge is the tax on employment income plus the profit less the tax on the
+employment income alone, so the employment line is unchanged. -/
+def businessTax (resident : Bool) (wages profit : Int) : Int :=
+  if resident then
+    KiTax.residentScale.tax Rule.unitDown (pos wages + pos profit) - KiTax.residentScale.tax Rule.unitDown (pos wages)
+  else divR .down (30 * pos profit) 100
+
+#guard businessTax true 0 20000 == 3250 ∧ businessTax true 0 5000 == 0 ∧ businessTax true 30000 10000 == 3000 ∧ businessTax false 0 20000 == 6000
+
+def businessFamily26 : Family :=
+  { name := "1100 Income tax on an individual's business profit", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        if a.selfEmployment ≤ 0 || KiTax.residenceConflict g.household i || KiTax.residenceInvalid g.household i then none else
+        let resident := KiTax.adultResident g.household i
+        some (charge .pit "Income tax on business profit" a.selfEmployment id (fun p => businessTax resident a.wages p)
+          (event := s!"adult {i + 1}") (level := .central)
+          (statute := "Income Tax Act 2023 Schedule 1 as applied by the Tax Division individual return 2023, Boxes 29, 31, 34: the business profit joins the chargeable income on the individual scale (non-resident 30 %)")) }
+
+def model : GlobalModel :=
+  { KiGlobal.model.forYear plan with
+    families := (KiGlobal.model.forYear plan).families ++ [businessFamily26] }
 
 #guard (KiGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

@@ -66,7 +66,7 @@ def out (c : Canon) : Out :=
       | _ => none
     person citizen adult wageInput
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income: Business Profits Tax (RPPL 11-11) not modelled"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income: on the 2026 key the business profits tax (12 % of net income, gross revenue above $300,000) or the 4 % gross revenue tax of non-registered persons (gross revenue above $50,000) is a line of its own; the 2025 key does not compute it"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["investment income: not taxed by § 1101 (wages only); other provisions of RPPL 11-11 not modelled"] else [])
   Out.make c "PW" "USD" (sumInts (ps.map (·.tax)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.wages))), Out.d "taxBeforeCitizenRefund" (sumInts (ps.map (·.taxBeforeRefund))),

@@ -452,8 +452,31 @@ reductions and bonuses:
   art. 54.1 «deducción del 100% sobre la cuota líquida» inter vivos, groups I, II.
 * Castilla-La Mancha, Ley 8/2013: art. 17 (mortis causa, groups I, II: 100 % below a base of 175.000, 95 %, 90 %, 85 %,
   80 % from 300.000); art. 17 bis (inter vivos: 95 % below 120.000, 90 %, 85 % from 240.000), art. 18.3 public deed.
+* Galicia, DLeg 1/2011: art. 6 Dos reductions (group I 1.000.000 plus 100.000 a year under 21, limit 1.500.000; group
+  II 1.000.000; group III 25.000); art. 9 a) scale 5 % to 18 % mortis causa groups I, II; art. 9 b) 5 / 7 / 9 % for
+  gifts to groups I, II «y la donación se formalice en escritura pública»; art. 9 c) the state scale for groups III,
+  IV; art. 10 coefficients; art. 11 «deducción del 99 %» mortis causa group I.
+* Asturias, DLeg 2/2014: art. 17 reduction of groups I, II «será de 300.000 euros»; art. 21.1 general scale (31,25 %
+  and 36,50 % at the top), 21.2 scale for successions of groups I, II (21,25 % to 36,50 %), 21.3 scale for gifts to
+  groups I, II in a public document (2 % to 36,50 %); art. 22 coefficient 0,0000 for group I mortis causa.
+* Aragón, DLeg 1/2005: art. 131-5 reduction of 100 % for spouse, ascendants and descendants, all reductions together
+  not above 500.000 euros; art. 132-6 «bonificación del 99 por 100» for gifts to group II «siempre y cuando la base
+  imponible sea igual o inferior a 500.000 euros». Computed for group II only.
 The key transfers[].publicDeed states the deed. Reductions other than kinship, the recipient's prior wealth above the
 first class and earlier gifts are not assessed. Cantabria and Illes Balears are computed for groups I and II only. -/
+def isdGaliciaSuccRows : List (Int × Int × Int) :=
+  [(0, 0, 500), (5000000, 250000, 700), (12500000, 775000, 900), (30000000, 2350000, 1100),
+   (80000000, 7850000, 1500), (160000000, 19850000, 1800)]
+def isdGaliciaGiftRows : List (Int × Int × Int) := [(0, 0, 500), (20000000, 1000000, 700), (60000000, 3800000, 900)]
+def isdAsturiasRows : List (Int × Int × Int) :=
+  [(0, 0, 765), (800000, 61200, 850), (1600000, 129200, 935), (2400000, 204000, 1020), (3200000, 285600, 1105),
+   (4000000, 374000, 1190), (4800000, 469200, 1275), (5600000, 571200, 1360), (6400000, 680000, 1445),
+   (7200000, 795600, 1530), (8000000, 918000, 1615), (12000000, 1564000, 1870), (16000000, 2312000, 2125),
+   (24000000, 4012000, 2550), (40000000, 8092000, 3125), (80000000, 20592000, 3650)]
+def isdAsturiasSuccRows : List (Int × Int × Int) :=
+  [(0, 0, 2125), (5600000, 1190000, 2550), (21600000, 5270000, 3125), (61600000, 17770000, 3650)]
+def isdAsturiasGiftRows : List (Int × Int × Int) :=
+  [(0, 0, 200), (15000000, 300000, 1500), (30000000, 2550000, 2500), (45000000, 6300000, 3000), (60000000, 10800000, 3650)]
 def isdStateRows : List (Int × Int × Int) :=
   [(0, 0, 765), (799346, 61150, 850), (1598091, 129043, 935), (2396836, 203726, 1020), (3195581, 285198, 1105),
    (3994326, 373459, 1190), (4793072, 468510, 1275), (5591817, 570350, 1360), (6390562, 678979, 1445),
@@ -482,6 +505,9 @@ def reg26 (r : String) : Nat :=
   else if ["Extremadura", "EX"].contains r then 7
   else if ["Illes Balears", "Islas Baleares", "Baleares", "Balears", "IB"].contains r then 8
   else if ["Castilla-La Mancha", "Castilla La Mancha", "CM"].contains r then 9
+  else if ["Galicia", "GA"].contains r then 10
+  else if ["Asturias", "Principado de Asturias", "AS"].contains r then 11
+  else if ["Aragón", "Aragon", "AR"].contains r then 12
   else 0
 
 /-- Ley 29/1987 art. 20.2 a), in cents. -/
@@ -505,10 +531,15 @@ def reg26ReductionCents (reg : Nat) (t : Transfer) : Int :=
   else if reg == 8 then
     (if gr == 1 then min 5000000 (2500000 + 625000 * (21 - age)) else if gr == 2 then 2500000
      else if gr == 3 then 800000 else 100000)
+  else if reg == 10 then
+    (if gr == 1 then min 150000000 (100000000 + 10000000 * (21 - age)) else if gr == 2 then 100000000
+     else if gr == 3 then 2500000 else 0)
+  else if reg == 11 then (if gr ≤ 2 then 30000000 else stateReductionCents t)
+  else if reg == 12 then (if gr == 2 then 50000000 else stateReductionCents t)
   else stateReductionCents t
 
 def reg26Covers (reg : Nat) (t : Transfer) : Bool :=
-  (t.kind == .gift || t.kind == .inheritance) && (if reg == 5 || reg == 8 then decide (grupo t ≤ 2) else true)
+  (t.kind == .gift || t.kind == .inheritance) && (if reg == 5 || reg == 8 then decide (grupo t ≤ 2) else if reg == 12 then grupo t == 2 else true)
 
 /-- The kinship bonus in thousandths of the cuota. -/
 def reg26BonusPm (reg : Nat) (t : Transfer) (deed : Bool) (liq : Int) : Int :=
@@ -527,14 +558,22 @@ def reg26BonusPm (reg : Nat) (t : Transfer) (deed : Bool) (liq : Int) : Int :=
      else if inh then (if liq < 17500000 then 1000 else if liq < 22500000 then 950 else if liq < 27500000 then 900
        else if liq < 30000000 then 850 else 800)
      else if deed then (if liq < 12000000 then 950 else if liq < 24000000 then 900 else 850) else 0)
+  else if reg == 10 then (if inh && gr == 1 then 990 else 0)
+  else if reg == 12 then (if !inh && gr == 2 && t.statutoryValue ≤ 500000 then 990 else 0)
   else 0
 
 /-- Tax in euros on one transfer. -/
 def reg26Due (reg : Nat) (t : Transfer) (deed : Bool) : Int :=
   let liq := pos (pos t.statutoryValue * 100 - reg26ReductionCents reg t)
-  let rows := if reg == 1 then isdAndaluciaRows else if reg == 4 then isdMurciaRows else isdStateRows
   let gr := grupo t
-  let cf : Int := if reg == 1 then (if gr ≤ 2 then 10000 else if gr == 3 then 15000 else 19000) else coef t
+  let inh := t.kind == .inheritance
+  let rows := if reg == 1 then isdAndaluciaRows else if reg == 4 then isdMurciaRows
+    else if reg == 10 then (if gr > 2 then isdStateRows else if !inh && deed then isdGaliciaGiftRows else isdGaliciaSuccRows)
+    else if reg == 11 then (if gr > 2 then isdAsturiasRows else if inh then isdAsturiasSuccRows
+      else if deed then isdAsturiasGiftRows else isdAsturiasRows)
+    else isdStateRows
+  let cf : Int := if reg == 1 then (if gr ≤ 2 then 10000 else if gr == 3 then 15000 else 19000)
+    else if reg == 11 && inh && gr == 1 then 0 else coef t
   let ticks := rowsTicks rows liq
   if reg == 7 && t.kind == .gift && gr ≤ 2 && liq > 0 && (deed || t.statutoryValue ≤ 10000) then
     let a := min liq 30000000
@@ -551,6 +590,9 @@ def reg26Statute (reg : Nat) : String :=
   else if reg == 6 then "La Rioja Ley 10/2017 arts. 37.2, 41; Ley 29/1987 arts. 20.2 a), 21.2, 22"
   else if reg == 7 then "Extremadura DLeg 1/2018 arts. 20, 30; Ley 29/1987 arts. 20.2 a), 21.2, 22"
   else if reg == 8 then "Illes Balears DLeg 1/2014 arts. 21, 36, 54.1"
+  else if reg == 10 then "Galicia DLeg 1/2011 arts. 6 Dos, 9, 10, 11"
+  else if reg == 11 then "Asturias DLeg 2/2014 arts. 17, 21, 22; Ley 29/1987 arts. 20.2 a), 22"
+  else if reg == 12 then "Aragón DLeg 1/2005 arts. 131-5, 132-6; Ley 29/1987 arts. 21.2, 22"
   else "Castilla-La Mancha Ley 8/2013 arts. 17, 17 bis, 18; Ley 29/1987 arts. 20.2 a), 21.2, 22"
 
 def bonusRegionApplies (g : CanonGlobal) : Bool :=
