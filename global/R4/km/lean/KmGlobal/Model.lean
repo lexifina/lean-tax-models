@@ -18,7 +18,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry KmTax.country) with
-    families := [vat, excise, corporate, regImm, patente, vignette, pvImm] ++ [KmGlobal.Z1Records5.family25], unsupported := fun a g => unsupported a g ++ KmGlobal.Z1Records5.notes25 g, absent := absentList,
+    families := [vat, excise, corporate, regImm, ipfHome, patente, vignette, pvImm] ++ [KmGlobal.Z1Records5.family25], unsupported := fun a g => unsupported a g ++ KmGlobal.Z1Records5.notes25 g, absent := absentList,
     notes := ["Comoros 2025 (R4): CGI 2022 (local OCR) and LF 2024 pages 1-60; LF 2025 not held"] }
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/

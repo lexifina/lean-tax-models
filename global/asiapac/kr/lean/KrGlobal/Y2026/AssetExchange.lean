@@ -67,7 +67,7 @@ def deductionOf (j : Lean.Json) : Int :=
 def deduction (g : CanonGlobal) : Int :=
   ((exchanges g).filter (qualifies g)).foldl (fun s j => s + deductionOf j) 0
 
-/-! 부당행위계산의 부인 (fable1, 2 Dec 2026; X-10cbda8c, X-526016c5). 법인세법 제52조 ①: where a dealing with a 특수관계인
+/-! 부당행위계산의 부인 (model review, 2 Dec 2026; X-10cbda8c, X-526016c5). 법인세법 제52조 ①: where a dealing with a 특수관계인
 unfairly lowers the company's tax, the income is computed regardless of it; 시행령 제88조 ① 7호 (services or money
 received at more than the market 요율), 6호 (provided at less), 1호 / 3호 (assets bought above, sold below market); ③: only
 when the difference from the market price is 3억원 or more or 5 % of the market price or more. Inputs (company):

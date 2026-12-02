@@ -471,7 +471,7 @@ def rules25 : List Rule := [
     acts := [.add "selfEmployment" .pit] },
   { key := "businessRevenue", who := .adult, name := "8 % income tax on gross sales or receipts",
     statute := "NIRC s. 24 (A) (2) (b) (optional 8 % on gross sales or receipts above PHP 250,000, in lieu of the graduated rates and the percentage tax, up to the VAT threshold of PHP 3,000,000)",
-    -- Corrected 2 Dec 2026 (X-e870d644): NIRC s. 24 (A) (2) (b) and RR 8-2018: the PHP 250,000 is taken off only by a
+    -- 2 Dec 2026: NIRC s. 24 (A) (2) (b) and RR 8-2018: the PHP 250,000 is taken off only by a
     -- person earning purely from self-employment; a mixed-income earner has it in the graduated table on the
     -- compensation and pays 8 % on the whole gross receipts.
     taxable := fun a _ => if phEight a then pos (num a "businessRevenue" - (if num a "wages" > 0 then 0 else 250000)) else 0,
@@ -484,13 +484,27 @@ def rules25 : List Rule := [
     statute := "NIRC s. 33 (35 % on the grossed-up monetary value); RR 3-98 s. 2.33 (C) (leased residence: 50 % of the rental value)",
     taxable := fun a _ => if phOrdinaryFringe a "phHousingForEmployer" then (pos (bp (num a "employerHousingValue") 5000) * 100) / 65 else 0,
     acts := [.levy .pit .employer .central "Fringe benefit tax (housing)" 3500] },
-  -- Corrected 2 Dec 2026 (X-5bde3b83): NIRC s. 33 (A) leaves rank-and-file employees out of the fringe benefit tax;
+  -- 2 Dec 2026: NIRC s. 33 (A) leaves rank-and-file employees out of the fringe benefit tax;
   -- their housing or vehicle benefit is then "compensation for services in whatever form paid" (s. 32 (A) (1)) and
   -- is taxed with the wages at the graduated rates, unless it is for the convenience of the employer.
   { key := "employerHousingValue", who := .adult, name := "Housing benefit of a rank-and-file employee: compensation income",
     statute := "NIRC s. 32 (A) (1), s. 33 (A)",
     taxable := fun a _ => if strField a "phEmployeeClass" == "rankAndFile" && !flag a "phHousingForEmployer" then pos (num a "employerHousingValue") else 0,
     acts := [.add "wages" .pit] },
+  -- 2 Dec 2026: NIRC s. 34 (H) (1) (BIR text of the Code, Title II): contributions to the Government or to accredited
+  -- institutions are deducted «in an amount not in excess of ten percent (10%) in the case of an individual ... of the
+  -- taxpayer's taxable income derived from trade, business or profession as computed without the benefit of this and
+  -- the following subparagraphs»; s. 34 opening words: no deduction against compensation income. The household's
+  -- `charitable` is set against the first adult's `selfEmployment` (net business income), up to 10 % of it; nothing
+  -- under the 8 % option (s. 24 (A) (2) (b): in lieu of the graduated rates on net income).
+  { key := "charitable", who := .household, name := "Charitable contributions deducted from business or professional income",
+    statute := "NIRC s. 34 (H) (1)",
+    taxable := fun h _ =>
+      let se := match (h.getObjValD "adults") with
+        | .arr xs => (match xs[0]? with | some a => if phEight a then 0 else pos (num a "selfEmployment") | none => 0)
+        | _ => 0
+      min (pos (num h "charitable")) (se * 10 / 100),
+    acts := [.deduct], against := ["selfEmployment"] },
   { key := "childInvestmentIncome", who := .child, name := "Final tax on the child's interest",
     statute := "NIRC s. 24 (B) (1) (20 % final tax on interest from bank deposits)",
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },

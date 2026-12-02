@@ -183,7 +183,7 @@ def jbCharges (g : CanonGlobal) (prior : List Charge) : List Charge :=
 /-! ## 취득세 on homes -/
 
 def acqRate (j : Json) (p : Purchase) : Int :=
-  -- `dwellings` (homes of the household counting this one) is read as `homesAfter` when that key is absent (fable1, 2 Dec 2026)
+  -- `dwellings` (homes of the household counting this one) is read as `homesAfter` when that key is absent (model review, 2 Dec 2026)
   let n := if has j "homesAfter" then intField j "homesAfter" 1 else intField j "dwellings" 1
   let reg := boolField j "regulatedArea"
   if boolField j "buyerCompany" then 1200
@@ -191,7 +191,7 @@ def acqRate (j : Json) (p : Purchase) : Int :=
   else if !reg && n ≥ 4 then 1200 else if !reg && n == 3 then 800
   else KrGlobal.Property.homeRateBp (max p.price p.assessed)
 
-/-- fable1, 2 Dec 2026 (BL-KR-04; X-18c52207, X-8b088195, X-444f6610; owner decision of 2 Dec). The two surtaxes on
+/-- model review, 2 Dec 2026 (BL-KR-04; X-18c52207, X-8b088195, X-444f6610; owner decision of 2 Dec). The two surtaxes on
 an acquisition of real estate, each on its own line under heading 6000 so that heading 4400 holds 취득세 alone (the
 acquisition-tax reference grids compare 4400 with 취득세 only).
 

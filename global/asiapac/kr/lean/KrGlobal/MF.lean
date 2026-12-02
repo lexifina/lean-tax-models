@@ -122,7 +122,7 @@ def otherIncomeAmount (g : CanonGlobal) (i : Nat) : Int :=
   | some a => pos (pos a.wages - earnedDeduction (pos a.wages)) + pos a.selfEmployment + pos a.pension
   | none => 0
 
-/-- 소득세법 제14조 제3항 제7호, 제64조의2 제1항 제2호 가목, 제2항 (fable1, 2 Dec 2026, X-f07da07f): housing rent of at
+/-- 소득세법 제14조 제3항 제7호, 제64조의2 제1항 제2호 가목, 제2항 (model review, 2 Dec 2026, X-f07da07f): housing rent of at
 most 2천만원 a year may be taxed apart: 14 % of the receipts less necessary expenses of 50 % (unregistered) and less
 2백만원 where the other 종합소득금액 is at most 2천만원. National tax of the persons in `a`. -/
 def separateRentTax (g : CanonGlobal) (a : List (Nat × Int)) : Int :=
@@ -154,7 +154,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
       let isTaxableShare (d : Disposal) (rj : Json) : Bool :=
         let stake := max d.stakeBp (intField rj "participationBp" 0)
         KrGlobal.Capital.isUnlistedShare d rj || (KrGlobal.Capital.isListedShare d rj && decide (100 ≤ stake))
-      -- 제104조 제1항 제11호 나목 2) (fable1, 2 Dec 2026, X-42172652): a holder who is not a 대주주 pays 20 % on the
+      -- 제104조 제1항 제11호 나목 2) (model review, 2 Dec 2026, X-42172652): a holder who is not a 대주주 pays 20 % on the
       -- whole base; the 25 % above 3억 is 가목 2), 대주주 only. Unlisted: 대주주 from a 4 % stake or a holding of
       -- 50억원 (시행령 제157조); the proceeds stand for the value of the holding where it is not given.
       let isMinor (d : Disposal) (rj : Json) : Bool :=

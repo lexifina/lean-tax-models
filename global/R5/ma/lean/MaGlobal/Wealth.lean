@@ -81,9 +81,9 @@ the note says so. The five-year exemption of new buildings (art. 22) is not read
 def thTax (v : Int) : Int :=
   (10 * max 0 (min v 20000 - 5000) + 20 * max 0 (min v 40000 - 20000) + 30 * max 0 (v - 40000)) / 100
 
-def homeAssets (g : CanonGlobal) : List Json :=
+def homeAssets (g : CanonGlobal) : List Lean.Json :=
   if g.entity != .household then [] else
-  (arrField g.raw "assets").toList.filter fun a => strField a "kind" == "home"
+  (arrField g.raw "assets").toList.filter fun a => (a.getObjValAs? String "kind").toOption == some "home"
 
 def homeTaxCharges (g : CanonGlobal) : List Charge :=
   (homeAssets g).flatMap fun a =>

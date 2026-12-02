@@ -38,6 +38,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "Prelevement on real-estate gains not amended."
   | "5121 Taxes intérieures (alcools, tabacs, produits pétroliers, boissons sucrées)" =>
     .same "Taxes interieures on alcohol, tobacco, petroleum not amended (rice import licences are separate)."
+  | "4100 Impôt sur la propriété foncière (maison d'habitation, 3 000 F)" =>
+    .same "Impôt sur la propriété foncière (CGI arts. 185-192) not amended: the loi de finances 2026 (Loi n° 25-020/AU) amends the procedures book and adds art. 50 bis only."
   | "4400 Droit de timbre (Z1)" =>
     .same "official CGI 2023 edition of the Union of the Comoros (justice.gouv.km, posted 3.2025; research src km/rs/cgi2023.txt) arts. 368-400 read. R8 read the LF 2026 (Loi 25-020/AU) in full: no stamp rate amended; enactment and operative text of any separate 2025 amending law have not been verified. Dimension stamp by paper size (art. 381) halved when a one-page act is written on one face of a multi-page paper; proportional 1 % on bills, notes and warrants (art. 392; domiciled bills 1 %, art. 395); stamps of 400, 500, 1 000 KMF in the unique mobile series (art. 370). The text has no stamp on receipts or cheques. Joint liability of signatories (art. 372); State acts: the citizen bears (art. 373)."
   | _ => .unknown
