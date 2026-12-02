@@ -44,7 +44,29 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => [] ++ droppedNotes args g ++ (if NrGlobal.Corporate.isNonresident g || NrGlobal.Corporate.isPartnershipOrTrust g then NrGlobal.Corporate.unsupported args g else []) ++ (NrGlobal.Consumption.classifiedExciseUnknown g ++ NrGlobal.Consumption.nrDutyUnknown g) }
 
-def model : GlobalModel := NrGlobal.model.forYear plan
+/-- Business profits tax of a resident individual (2 Dec 2026). Business Tax Act 2016 s. 11 (1): «a tax to be known
+as "business profits tax" is imposed for each tax year at the rate or rates specified in Schedule 1 on a person
+conducting business that has taxable income for the year»; Schedule 1 (1) (a) (as substituted by SL 15 of 2018 and
+amended to Act 21 of 2026): «for a resident individual, is: $0 – $250,000 0%; Above $250,000 20%». `selfEmployment`
+is the taxable income of the business. The small business tax of s. 12 is for non-resident individuals and is not
+applied. -/
+def individualBusinessTax (profit : Int) : Int := divR .down (2000 * pos (profit - 250000)) BP
+
+#guard individualBusinessTax 250000 == 0 ∧ individualBusinessTax 300000 == 10000 ∧ individualBusinessTax 40000 == 0
+
+def individualBusinessFamily26 : Family :=
+  { name := "1100 Business profits tax of a resident individual", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        if a.selfEmployment ≤ 0 then none else
+        some (charge .pit "Business profits tax of a resident individual" a.selfEmployment pos individualBusinessTax
+          (event := s!"adult {i + 1}") (level := .central)
+          (statute := "Business Tax Act 2016 s. 11, Schedule 1 (1) (a): resident individual, 0 % of taxable income to $250,000, 20 % above")) }
+
+def model : GlobalModel :=
+  { NrGlobal.model.forYear plan with
+    families := (NrGlobal.model.forYear plan).families ++ [individualBusinessFamily26] }
 
 #guard (NrGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

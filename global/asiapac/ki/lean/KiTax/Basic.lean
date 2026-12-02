@@ -84,7 +84,7 @@ def unread (c : Canon) : List String :=
   (if c.year == 2025 && c.adults.zipIdx.any (fun (a, i) => 0 < a.wages && !residenceConflict c i && !residenceInvalid c i && !adultResident c i) then
     ["1100 non-resident employment: exact 2025 rate period is not confirmed; the 30% estimate is shown (incomplete)"] else []) ++
   (if c.adults.any (fun a => a.selfEmployment != 0) then
-    ["1100 self-employment income: not modelled (incomplete); only the employment component is computed"] else []) ++
+    ["1100 self-employment income: on the 2026 key the business profit is taxed on a line of its own, stacked on the employment income (individual return Boxes 29, 31, 34); the 2025 key shows the employment component only"] else []) ++
   (if c.adults.any (fun a => a.pension != 0) then
     ["1100 pension and annuity income: not modelled (incomplete); only the employment component is computed"] else []) ++
   (if c.interest != 0 || c.dividends != 0 || c.rentalIncome != 0 || c.capitalGains != 0 then

@@ -86,7 +86,7 @@ def out (c : Canon) : Out :=
   let cap := (c.str? "mhSSCap").getD "quarter" != "none"
   let ps := c.adults.map (person reading usc cap)
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment: gross revenue tax (§ 109) and Net Profit Act 2025 not modelled"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment: the § 109 tax on gross revenues ($80 and 3 % above $10,000) is a line of its own, on businessRevenue or else on the profit; the Net Profit Tax Act, 2025 applies to tax years commencing on or after 1 October 2026 and is not computed"] else []) ++
     (if c.rentalIncome ≠ 0 then ["rent: tax on income from immovable property (§ 116) not modelled"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.capitalGains ≠ 0 then ["interest, dividends, gains: not taxed by Part II (wages and salaries); other Parts not modelled"] else [])
   Out.make c "MH" "USD" (sumInts (ps.map (·.tax)))
