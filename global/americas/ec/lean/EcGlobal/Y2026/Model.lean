@@ -88,9 +88,37 @@ def predialUrbano : LocalTax :=
 
 def predialUrbano26 : Family := predialUrbano.family
 
+/-- Pago a cuenta sobre las utilidades no distribuidas (2 Dec 2026). Ley de Régimen Tributario Interno art. 39.2.1,
+as enacted by the Ley Orgánica de Transparencia Social (Registro Oficial, text on asambleanacional.gob.ec, read
+2 Dec 2026): «Las sociedades residentes y los establecimientos permanentes en el Ecuador de sociedades no residentes
+que, hasta el 31 de julio del ejercicio fiscal corriente, no distribuyan las utilidades acumuladas de los ejercicios
+anteriores, pagarán ... un porcentaje de dicho saldo»: to 100.000,00 0,00 %; to 1.000.000,00 0,75 %; to
+10.000.000,00 1,25 %; to 100.000.000,00 1,75 %; to 500.000.000,00 2,25 %; above 2,50 %; «En todos los casos se
+aplicará una única tarifa sobre el 100% de las utilidades no distribuidas, según el rango de la tabla». The balance
+is the company's `retainedProfits` (accumulated profits of earlier years not distributed by 31 July). The payment
+can be set against dividend withholding or income tax when the profits are distributed or capitalised and becomes a
+non-deductible cost after two further years: that later credit is not modelled. Investment funds and the other
+exempt entities of the article are not distinguished. -/
+def ecCompanyJson (g : CanonGlobal) : Lean.Json :=
+  match g.raw.getObjVal? "company" with
+  | .ok j => j
+  | .error _ => Lean.Json.null
+
+def pagoUtilidadesNoDistribuidas26 : Family :=
+  { name := "1200 Pago a cuenta sobre las utilidades no distribuidas", covers := [.cit],
+    run := fun _ g _ =>
+      if g.entity != .company then [] else
+      let b := intField (ecCompanyJson g) "retainedProfits"
+      let bp : Int := if b ≤ 100000 then 0 else if b ≤ 1000000 then 75 else if b ≤ 10000000 then 125
+        else if b ≤ 100000000 then 175 else if b ≤ 500000000 then 225 else 250
+      let due := divR .down (b * bp) 10000
+      if due ≤ 0 then [] else
+      [flatCharge .cit "Pago a cuenta sobre las utilidades no distribuidas" due (base := b)
+        (statute := "LRTI art. 39.2.1: a single rate on the whole undistributed balance of earlier years' profits at 31 July (0,75 % above 100.000 to 2,50 % above 500.000.000)")] }
+
 def model : GlobalModel :=
   { EcGlobal.model.forYear plan with
-    families := (EcGlobal.model.forYear plan).families ++ [EcGlobal.Y2026.Capital.dividendFamily26, alcabala26, predialUrbano26],
+    families := (EcGlobal.model.forYear plan).families ++ [EcGlobal.Y2026.Capital.dividendFamily26, alcabala26, predialUrbano26, pagoUtilidadesNoDistribuidas26],
     unsupported := fun args g => (EcGlobal.model.forYear plan).unsupported args g ++ predialUrbano.unknown g }
 
 #guard EcGlobal.model.families.all (fun f => !plan.isUnknown f)
