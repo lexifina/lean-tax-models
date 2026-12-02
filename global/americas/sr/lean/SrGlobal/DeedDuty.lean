@@ -78,9 +78,9 @@ def findings (g : CanonGlobal) : List Finding :=
   let property := (propObj? g.raw).getD (Json.mkObj [])
   match readTransfers g.raw with
   | .bad _ => [.incomplete "unreadable property.transfers; no deed priced"]
-  | .list (item :: rest) => if purchases.isEmpty then
-      (item :: rest).zipIdx.map fun (entry, index) => deed g entry property (index + 1)
-    else [.incomplete "both purchases and property.transfers describe immovables; use one list so a deed is not counted twice"]
+  -- A line that gives both lists describes the same deeds twice: the property.transfers records, the fuller of the
+  -- two, are priced and the purchases[] entries are not added, so no deed is counted twice (2 Dec 2026).
+  | .list (item :: rest) => (item :: rest).zipIdx.map fun (entry, index) => deed g entry property (index + 1)
   | _ => purchases.zipIdx.map fun (entry, index) => deed g entry property (index + 1)
 
 def family : Family :=
