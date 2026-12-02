@@ -317,7 +317,13 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Ukraine (Податковий кодекс України; zakon.rada.gov.ua). Minimum wage 2025: 8 000 UAH. -/
 
-def uaSingle (mzp : Int) (a : Json) : Bool := flag a "simplifiedRegime" && num a "businessRevenue" ≤ 1167 * mzp
+/-- Corrected 2 Dec 2026 (X-fd2c936e). ПКУ п. 293.4: the single tax is "15 відсотків ... до суми перевищення обсягу
+доходу, визначеного у підпунктах 1, 2 і 3 пункту 291.4"; п. 293.8: the payer moves to the general system from the first
+day of the month after the quarter of the excess. With twelve equal months the limit of 1 167 minimum wages is passed in
+the last quarter while the year's revenue is at most 4/3 of it: the whole year then stays in the third group, 5 % on all
+the revenue plus 10 points more (15 % in all) on the excess, the 1 % military levy on all. Above 4/3 of the limit the
+general system is applied to the year as before (the split by quarters is not modelled). -/
+def uaSingle (mzp : Int) (a : Json) : Bool := flag a "simplifiedRegime" && 3 * num a "businessRevenue" ≤ 4 * 1167 * mzp
 
 def uaRules (mzp : Int) : List Rule := [
   -- Tax Code 177.2 and Law 2464-VI 7(1)(2): general-system net profit also enters the ESV base.
@@ -326,6 +332,9 @@ def uaRules (mzp : Int) : List Rule := [
     taxable := fun a _ => if uaSingle mzp a then 0 else pos (num a "businessRevenue" - num a "businessCosts"), acts := [.add "selfEmployment" .income] },
   { key := "businessRevenue", who := .adult, name := "Єдиний податок третьої групи і військовий збір",
     statute := "ПКУ п. 291.4 (третя група: дохід до 1 167 мінімальних заробітних плат на 1 січня: 8 000 грн у 2025, 8 647 грн у 2026, Закон № 4695-IX), п. 293.3 (5 % доходу); підрозд. 10 розд. XX п. 16-1 (військовий збір 1 % доходу)",
+    taxable := fun a _ => if uaSingle mzp a then pos (num a "businessRevenue" - 1167 * mzp) else 0, acts := [.flat "Єдиний податок на суму перевищення (15 % замість 5 %)" 1000] },
+  { key := "businessRevenue", who := .adult, name := "Єдиний податок третьої групи і військовий збір",
+    statute := "ПКУ п. 291.4, п. 293.3 (5 % доходу), п. 293.4 (15 % до суми перевищення); підрозд. 10 розд. XX п. 16-1 (військовий збір 1 %)",
     taxable := fun a _ => if uaSingle mzp a then num a "businessRevenue" else 0, acts := [.flat "Єдиний податок (5 %)" 500, .flat "Військовий збір (1 %)" 100] },
   { key := "childInvestmentIncome", who := .child, name := "ПДФО дитини з процентів",
     statute := "ПКУ ст. 162 (платники податку), п. 167.1 (18 %)",

@@ -39,7 +39,11 @@ def person26 (uelIn : Option Int) (a : Adult) (w5 : Bool) (relief : Bool := true
   let penDed := min (nssf + pos pen) (min (pct pensionPct w) pensionCap)
   /- s. 15 (2) (w): "any donation in that year of income to a charitable organization whose income is exempt from
      tax under paragraph 10 of the First Schedule to this Act ..." is deducted (`don` = `charitable`). -/
-  let ti := pos (w - penDed - shif - ahl - pos don)
+  /- BL-KE-01: ITA s. 3 (2) (a) (i): income tax is charged on "gains or profits from any business, for whatever
+     period of time carried on", at the individual rates of Head B on the total income (s. 34 (1) (a)). The net
+     profit given as `selfEmployment` joins the chargeable income; a loss stays in its own source (s. 15 (7)) and is
+     not set against wages. Turnover tax (s. 12C) needs the gross turnover and is not applied. -/
+  let ti := pos (w - penDed - shif - ahl - pos don) + pos a.selfEmployment
   let t := pos (sched.tax Rule.unitDown ti - (if ti > 0 && relief then personalRelief else 0))
   { tax := t, taxable := ti, nssf := nssf, shif := shif, ahl := ahl }
 
@@ -51,8 +55,7 @@ def out26 (c : Canon) : Out :=
     person26 uelIn a w5 (match js[i]? with | some j => !adultNonResident j | none => true)
       (if i = 0 then c.pensionContributions else 0) (if i = 0 then c.charitable else 0))
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income not modelled"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 then ["interest and dividends: final withholding (Third Schedule Head B para. 3) not modelled"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income: net profit taxed at the individual rates (s. 3 (2) (a)); turnover tax (s. 12C), SHIF and NSSF of the self-employed not modelled"] else []) ++
     (if c.rentalIncome ≠ 0 then ["rental income (s. 6A residential rental income tax) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capital gains (Eighth Schedule) not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])

@@ -44,7 +44,16 @@ def allowedAllowances (w a : Int) : Int := min (pos a) (pct 7500 (pos (w - pos a
 def person (w soc allow : Int) : Int := ire (pos w - soc - allowedAllowances w allow)
 
 def out (c : Canon) : Out :=
-  let soc := (c.int? "inssEmployee").getD 0
+  /- Loi n° 1/011 du 29 novembre 2002 arts. 7-9 and INSS, Calcul des cotisations (inss.gov.bi, page of 13.4.2026, held
+): « La cotisation de la branche des pensions est répartie entre le
+  travailleur (4 %) et son employeur (6 %) », « dans les limites d'un plafond de 450.000 FBU ... (par mois et par
+  travailleur) »: 4 % of the wages up to 5 400 000 a year, unless `inssEmployee` states the amount withheld. -/
+  let socGiven := c.int? "inssEmployee"
+  let ownSoc (a : Adult) : Int := pct 400 (min (pos a.wages) 5400000)
+  let soc := match socGiven with | some x => x | none => sumInts (c.adults.map ownSoc)
+  /- art. 33 last paragraph: contributions to qualified pension funds and complementary bodies (`pensionContributions`)
+  « ne sont déductibles qu'à hauteur de vingt pour cent (20%) du revenu d'emploi brut de l'employé ». -/
+  let pc := pos c.pensionContributions
   let allow := (c.int? "allowances").getD 0
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n ≤ 1 then x else if i = 0 then half1 x else half2 x
@@ -56,14 +65,15 @@ def out (c : Canon) : Out :=
   let socBy (x : Int) (i : Nat) : Int :=
     if n ≤ 1 then x else if wsumS = 0 then (if i = 0 then half1 x else half2 x)
     else if i = 0 then x - divR .down (x * socW.getD 1 0) wsumS else divR .down (x * socW.getD 1 0) wsumS
-  let tax := sumInts ((c.adults.zip (List.range n)).map fun (a, i) => person a.wages (socBy soc i) (share allow i))
+  let tax := sumInts ((c.adults.zip (List.range n)).map fun (a, i) =>
+    person a.wages ((match socGiven with | some x => socBy x i | none => ownSoc a) + min (socBy pc i) (pct 2000 (pos a.wages))) (share allow i))
   let wh := pct withholdingRate (pos c.interest + pos c.dividends)
   let unsup :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income not modelled"] else []) ++
     (if c.rentalIncome ≠ 0 then ["rental income (same art. 21 tariff, separate base) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capital gains not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions: excluded by art. 32 5° (included by art. 30 6°; FINDINGS F2); not taxed"] else []) ++
-    (if soc = 0 then ["employee INSS / health contributions not modelled (rates not reached): give inssEmployee"] else [])
+    (if socGiven.isNone then ["employee INSS pension contribution: 4 % up to 450 000 BIF a month (INSS); health-insurance contributions (art. 33 2°) not modelled: give inssEmployee for the total actually withheld"] else [])
   Out.make c "BI" "BIF" (tax + wh) (employeeSocial := soc)
     (detail := [Out.d "ire" tax, Out.d "withholding15" wh,
       Out.dStr "note" "IRE: (wages - employee contributions - transport/housing allowances within 15 %/60 % of base salary) rounded to the nearest 1 000, art. 21: 0 / 20 % / 30 % above 1.8 M / 3.6 M; dividends and interest 15 % withholding (art. 122, LF 2025/2026)"])

@@ -92,6 +92,13 @@ def out (c : Canon) : Out :=
   let divTax := pct divRate (pos c.dividends)
   let levyBase := sumInts ws + se + passive + pos c.dividends
   let levy := pct levyRate levyBase
+  -- Corrected 2 Dec 2026 (X-974266b0, X-c2270681): ПКУ ст. 166 (податкова знижка): пп. 166.3.2 gifts to non-profit
+  -- bodies "у розмірі, що не перевищує 4 відсотки суми його загального оподатковуваного доходу такого звітного року";
+  -- пп. 166.3.5 pension and long-term insurance contributions up to the monthly amount of пп. 169.4.1 (the PSP income
+  -- limit) for each month; п. 166.4.2: the rebate is given against the year's wage income only.
+  let rebate := min (pos (sumInts ws - psps))
+    (min (pos c.charitable) (pct 400 levyBase) + min (pos c.pensionContributions) (12 * pspLimit))
+  let rebateTax := pct rate rebate
   -- Law 2464-VI arts. 4(6), 7(1)(2)-(3): per-person status and twelve equal months.
   -- Budget 4059-IX art. 8 / 4695-IX art. 8 supply the year's minimum wage.
   let rawAdults := ((c.raw.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
@@ -116,7 +123,7 @@ def out (c : Canon) : Out :=
     if explicitMinOpt == some true || inferredMin then 0 else
     let revenue := ac.int? "businessRevenue"
     let single := (ac.bool? "simplifiedRegime").getD false && revenue.isSome &&
-      0 <= revenue.getD 0 && revenue.getD 0 <= 1167 * (esvMonthlyMax / 20) && a.selfEmployment <= 0
+      0 <= revenue.getD 0 && 3 * revenue.getD 0 <= 4 * 1167 * (esvMonthlyMax / 20) && a.selfEmployment <= 0 -- п. 293.4: an excess reached in the last quarter stays in the single tax (see HouseholdConcepts.uaSingle)
     -- Law 2464-VI art. 4(6): eligible own activity and actual employer payments
     -- below the minimum in all twelve months; an own-payment base is elective.
     -- 2025: primary employer; 2026: Act 4536-IX II(2)(3) includes other employers.
@@ -133,7 +140,7 @@ def out (c : Canon) : Out :=
     else if a.selfEmployment <= 0 then 0 else
       min (max a.selfEmployment (12 * (esvMonthlyMax / 20))) (12 * esvMonthlyMax))
   let esv := pct esvRate esvBase
-  Out.make c "UA" "UAH" (wTax + seTax + pTax + divTax) (surtaxes := [("militaryLevy", levy)]) (employeeSocial := esv)
+  Out.make c "UA" "UAH" (wTax - rebateTax + seTax + pTax + divTax) (surtaxes := [("militaryLevy", levy)]) (employeeSocial := esv)
     (detail := [Out.d "taxBenefitPSP" psps, Out.d "wageTax" wTax, Out.d "passiveTax" pTax, Out.d "dividendTax" divTax,
       Out.d "militaryLevyBase" levyBase,
       Out.dStr "note" s!"PIT 18 % (art. 167.1), dividends 5 %; tax social benefit {pspBase} a month if the month's wage <= {pspLimit} (art. 169); military levy 5 % (XX/10/16-1); no employee ESV on wages (Law 2464-VI art. 4, 8)"])

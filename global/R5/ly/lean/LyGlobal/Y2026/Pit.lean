@@ -27,11 +27,13 @@ def out26 (c : Canon) : Out :=
   let a1 := c.adult1
   let t1 := workTax a1.wages (LyGlobal.exemption25 c kids)
   let t2 := match c.adult2? with | some a => workTax a.wages (exemption c.married 0) | none => 0
+  let p1 := LyGlobal.professionTax a1.selfEmployment (LyGlobal.exemptionLeft a1.wages (LyGlobal.exemption25 c kids))
+  let p2 := match c.adult2? with | some a => LyGlobal.professionTax a.selfEmployment (LyGlobal.exemptionLeft a.wages (exemption c.married 0)) | none => 0
   let intTax := LyGlobal.bankDepositInterestTax c
   let ss := sumInts (c.adults.map fun a => ssEmployee a.wages + solidarity a.wages)
-  Out.make c "LY" "LYD" (t1 + t2 + intTax) (employeeSocial := ss)
-    (detail := [Out.d "workIncomeTax" (t1 + t2), Out.d "interestTax" intTax])
-    (unsupported := ["trade, craft and professional income (art. 35 أ-ج) not modelled; rents and dividends not modelled",
+  Out.make c "LY" "LYD" (t1 + t2 + p1 + p2 + intTax) (employeeSocial := ss)
+    (detail := [Out.d "workIncomeTax" (t1 + t2), Out.d "professionalIncomeTax" (p1 + p2), Out.d "interestTax" intTax])
+    (unsupported := ["selfEmployment is taxed as income of an independent profession (Law 7/2010 arts. 53-54, 15 %); trade and craft income (art. 35 أ) and partners (art. 35 ب) are not told apart; rents and dividends not modelled",
       "2026: official Parliament Gazette Law 1/2025 art. 1 amended Law 7/2010 art. 25 only (23.1.2025; published 28.4.2025); no later tax-titled act was found in the public 2025-26 Gazette issue index through 25.11.2026 (not a full consolidated statute); arts. 36, 58 as in the Tax Authority's 2016 encyclopaedia",
       "Law 44/1970 arts. 1–2 wage/pension charge not computed: primary cancellation instrument, transition and 2026 status unread",
       "2026: Fund table (ssf.gov.ly/?page_id=654, read 26.11.2026) prints المضمون 3.750% from 1.6.1991 until now; Decision 182/1991 art. 1(b) allocates 25% of the total to the insured; Decision 270/2014 art. 29 prints a historical 22% pension component whose 2026 implementation is unresolved; the 1% Social Solidarity Fund charge is carried from Law 20/1428, with 2026 status unread",
