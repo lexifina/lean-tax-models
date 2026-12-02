@@ -75,7 +75,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "WTO IDB 2026 MFN applied rates equal to IDB 2025 on every pack line (91) (research errata 2026-11-22, B; the 2025 tariff rules reused for 2026 events)"
   | _ => .unknown
 
-/-! ## 고배당기업 주식 배당소득 과세특례 (fable1, 2 Dec 2026; X-2a581290)
+/-! ## 고배당기업 주식 배당소득 과세특례 (model review, 2 Dec 2026; X-2a581290)
 조세특례제한법 제104조의27 (본조신설 2025. 12. 23., law.go.kr lsiSeq 284389, in force 2026-09-18 version): ① the 특례배당소득 a
 resident receives from a 고배당기업 "「소득세법」 제14조 제2항에 따른 종합소득과세표준에 합산하지 아니한다"; ② its tax:
 2천만원 이하 14 %; 2천만원 초과 3억원 이하 280만원 + 20 %; 3억원 초과 50억원 이하 5,880만원 + 25 %; 50억원 초과 123,380만원 + 30 %;
@@ -106,13 +106,66 @@ def hdFamily : Family :=
        flatCharge .pit "개인지방소득세 (분리과세 배당소득)" (t / 10) (level := .local) (base := t)
          (statute := "지방세법 제103조의13 ① (특별징수: 소득세의 10 %)")] }
 
+/-! ## 연금계좌 연금수령 and 개인종합자산관리계좌 (2 Dec 2026)
+소득세법 (시행 2026. 7. 1., 법률 제21221호, law.go.kr lsiSeq 280405) 제129조 ① 5의2: 연금계좌 납입액이나 운용실적에 따라 증가된
+금액을 연금수령한 연금소득의 원천징수세율: 가. 나이(연금수령일 현재) 70세 미만 100분의 5, 70세 이상 80세 미만 100분의 4, 80세 이상
+100분의 3; 다. 종신계약에 따라 받는 연금소득 100분의 3; "각 목의 요건을 동시에 충족하는 때에는 낮은 세율". 제14조 ③ 9호 다목: 그
+연금소득의 합계액이 연 1천500만원 이하이면 분리과세연금소득 (the withholding is final). 제64조의4: above that the resident
+chooses between the aggregated tax and 100분의 15 of that pension income apart; the model charges the 15 % of 2호 (the
+aggregated tax of 1호 is not compared). 조세특례제한법 제91조의18 ①, ②: interest and dividends of an ISA are exempt up to
+200만원 (400만원 for the persons of ② 1호: 총급여액 5천만원 이하, 종합소득금액 3천8백만원 이하, 농어민), the excess bears 100분의 9
+and is not aggregated. 개인지방소득세: 10 % of the income tax (지방세법 제103조의13).
+Inputs, top-level `incomes` records: `{kind: "pensionAccountPayout", amount, person, age (absent: the adult's age),
+lifeAnnuity}` and `{kind: "isaClosing", gain (or amount), person, isaClass: "lowIncome" | "farmer" | "general"}`.
+No such record: nothing changes. -/
+def paRate (age : Int) (life : Bool) : Int :=
+  let a : Int := if age ≥ 80 then 3 else if age ≥ 70 then 4 else 5
+  if life then min a 3 else a
+
+#guard paRate 66 false == 5 ∧ paRate 72 false == 4 ∧ paRate 85 false == 3 ∧ paRate 66 true == 3
+
+def savingsFamily : Family :=
+  { name := "1100 연금계좌 연금수령 및 개인종합자산관리계좌 (소득세법 제129조 ① 5의2, 조세특례제한법 제91조의18)", covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let recs := (arrField g.raw "incomes").toList
+      let adults := arrField g.household.raw "adults"
+      let persons := List.range (max adults.size 1)
+      let ofKind := fun (k : String) (p : Nat) => recs.filter (fun r => strField r "kind" == k && (intField r "person").toNat == p)
+      let amt := fun (r : Lean.Json) => max (max (intField r "amount") (intField r "gain")) 0
+      let pa := persons.flatMap fun p =>
+        let mine := ofKind "pensionAccountPayout" p
+        let tot := isum (mine.map amt)
+        if tot ≤ 0 then [] else
+        let ageOf := fun (r : Lean.Json) => if intField r "age" > 0 then intField r "age" else intField (adults.getD p Lean.Json.null) "age"
+        let t := if tot ≤ 15000000 then isum (mine.map fun r => amt r * paRate (ageOf r) (boolField r "lifeAnnuity") / 100)
+                 else tot * 15 / 100
+        [flatCharge .pit "연금소득 분리과세 (연금계좌 연금수령)" t (event := s!"adult {p + 1}") (base := tot)
+           (statute := if tot ≤ 15000000 then "소득세법 제129조 ① 5의2 (70세 미만 5 %, 70세 이상 80세 미만 4 %, 80세 이상 3 %, 종신계약 3 %), 제14조 ③ 9호 다목 (연 1천500만원 이하: 분리과세)"
+                       else "소득세법 제64조의4 2호 가목: 연 1천500만원 초과, 100분의 15 (the aggregated tax of 1호 is not compared)"),
+         flatCharge .pit "개인지방소득세 (연금계좌 연금수령)" (t / 10) (event := s!"adult {p + 1}") (level := .local) (base := t)
+           (statute := "지방세법 제103조의13 ① (소득세의 10 %)")]
+      let isa := persons.flatMap fun p =>
+        let mine := ofKind "isaClosing" p
+        let tot := isum (mine.map amt)
+        if tot ≤ 0 then [] else
+        let low := mine.any fun r => let c := (strField r "isaClass").toLower; c == "lowincome" || c == "low-income" || c == "farmer"
+        let lim : Int := if low then 4000000 else 2000000
+        let t := max (tot - lim) 0 * 9 / 100
+        if t ≤ 0 then [] else
+        [flatCharge .pit "이자·배당소득 분리과세 (개인종합자산관리계좌)" t (event := s!"adult {p + 1}") (base := max (tot - lim) 0)
+           (statute := s!"조세특례제한법 제91조의18 ①, ②: 비과세 한도금액 {lim} 초과분 100분의 9, 종합소득과세표준에 합산하지 아니한다"),
+         flatCharge .pit "개인지방소득세 (개인종합자산관리계좌)" (t / 10) (event := s!"adult {p + 1}") (level := .local) (base := t)
+           (statute := "지방세법 제103조의13 ① (소득세의 10 %)")]
+      pa ++ isa }
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => KrGlobal.Y2026.pitLine26 args { c with dividends := c.dividends - hdAmount c.raw c.dividends }) KrGlobal.Y2026.evidence,
     families := familyYear,
     absent := [],
-    extra := [Other.nhisEmployee, hdFamily, KrGlobal.Y2026.WageWithholding.family],
+    extra := [Other.nhisEmployee, hdFamily, savingsFamily, KrGlobal.Y2026.WageWithholding.family],
     notes := ["Korea 2026: kernel 2.10.0 dated model; family statuses in KrGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     unsupported := fun args g => KrGlobal.Y2026.WageWithholding.unsupported g ++ Corporate.unsupported args g ++ AssetExchange.unsupported g ++ ((Other.unsupported args g).filter fun s => !s.startsWith "2200 고용보험 (employer) and 국민연금") ++ KrGlobal.Transfers.unsupported args g ++ Capital.unsupported g ++ Social.unsupported g ++ CompanyPension.unsupported g }
