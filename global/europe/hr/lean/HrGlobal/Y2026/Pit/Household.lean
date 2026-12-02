@@ -93,7 +93,7 @@ def mkOwn (y : YP) (o : Opts) (pausal : Bool) (a : Adult) (interest dividends ga
     interest := C * interest, dividends := C * dividends, rent := C * rent,
     receipts := w + pe + pos se + C * (pos interest + pos dividends + pos gains + pos rent) }
 
-/-- ZPD čl. 61 (fable1, 2 Dec 2026, X-79436891): a person whose receipts of a tax period from letting real or movable
+/-- ZPD čl. 61 (model review, 2 Dec 2026, X-79436891): a person whose receipts of a tax period from letting real or movable
 property exceed the amount for compulsory entry in the VAT register (ZPDV čl. 90 st. 1: 60,000 EUR from 1.1.2025,
 NN 152/24), whether the letting is taxed or exempt from VAT, determines the property income "u skladu s člancima 30. –
 35. ovoga Zakona", as for self-employment: receipts less the expenses of the books, in the annual base at the annual

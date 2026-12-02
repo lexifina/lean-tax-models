@@ -43,6 +43,32 @@ def newCompanyFirstOperatingExercise (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
   g.company.flags.contains "bfNewCompanyFirstOperatingExercise"
 
+/-- CGI (édition officielle 2026) art. 533: « Sont imposables à la contribution des micro-entreprises, les contribuables
+exerçant une activité professionnelle à titre indépendant dont le chiffre d'affaires annuel est inférieur à quinze millions
+(15.000.000) de francs CFA »; art. 533-1 (loi n°035-2020/AN art. 31, loi n°029-2022/ALT art. 59): « Sont soumises à la
+Contribution des micro-entreprises- régime déclaratif : ... Les personnes morales dont le chiffre d'affaires est inférieur à
+15 000 000 de francs CFA »; art. 534: not for a profession libérale « quelle que soit la forme juridique »; art. 535: option
+for the réel simplifié. A company with a stated turnover below 15 000 000 F therefore pays the contribution of art. 536 and
+not the impôt sur les sociétés with its minimum, unless an option (bfRsiOption, bfRniOption, bfRniRegimeContinues) or the
+profession libérale exception (flag bfLiberalProfession) is stated. A turnover that is not stated (0) changes nothing. -/
+def cmeCompany (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.company.turnover > 0 && g.company.turnover < 15000000 &&
+  !(effectiveRsiOption g) && !(g.company.flags.contains "bfRniOption") &&
+  !(g.company.flags.contains "bfRniRegimeContinues") && !(g.company.flags.contains "bfLiberalProfession")
+
+/-- Art. 536: tariff by class (turnover) and zone. Zone A (Ouagadougou and Bobo-Dioulasso) unless the flag bfCmeZoneB,
+bfCmeZoneC or bfCmeZoneD states another place. -/
+def cmeCompanyDue (g : CanonGlobal) : Int :=
+  let t := g.company.turnover
+  let k : Nat := if t ≤ 1500000 then 7 else if t ≤ 3000000 then 6 else if t < 5000000 then 5 else if t ≤ 7000000 then 4
+    else if t ≤ 9000000 then 3 else if t ≤ 11000000 then 2 else if t ≤ 13000000 then 1 else 0
+  let row : List Int :=
+    if g.company.flags.contains "bfCmeZoneD" then [80000, 48000, 30000, 18000, 14000, 6000, 3500, 2000]
+    else if g.company.flags.contains "bfCmeZoneC" then [120000, 80000, 54000, 42000, 30000, 12000, 9000, 2500]
+    else if g.company.flags.contains "bfCmeZoneB" then [160000, 120000, 80000, 60000, 42000, 20000, 12000, 6000]
+    else [200000, 160000, 120000, 80000, 60000, 30000, 20000, 10000]
+  row.getD k 0
+
 /-- Art. 89: round positive annual turnover down before computing the minimum. -/
 def corporateTurnoverBase (turnover : Int) : Int := pos turnover / 100000 * 100000
 
@@ -52,6 +78,10 @@ def corporateBaseFamily (f : Family) : Family :=
       let co := { g.company with turnover := corporateTurnoverBase g.company.turnover }
       (f.run args { g with company := co } prev).map fun c =>
         if c.tax == "Impôt sur les sociétés" && c.bearer == .entity then
+          if cmeCompany g then
+            { c with tax := "Contribution des micro-entreprises (régime déclaratif)", due := cmeCompanyDue g,
+                     statute := "CGI 2026 arts. 533, 533-1 (personnes morales, chiffre d'affaires inférieur à 15 000 000 F), 536 (tarif par classe et zone; zone A unless bfCmeZoneB/C/D); replaces the impôt sur les sociétés and its minimum; options of art. 535 and the art. 534 exceptions by flag" }
+          else
           let corrected := if newCompanyFirstOperatingExercise g then
             R4.citCharge citR { minT with bp := 0, fixed := 0, floor := 0 } co
               "CGI arts. 87/90 (2025/2026): newly created company in its first operating exercise, minimum exempt; ordinary profit tax retained; owners/BF/FIRST_EXERCISE_REVIEW.md" (step := 1000)

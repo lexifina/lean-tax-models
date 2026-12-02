@@ -180,7 +180,7 @@ def independentServiceSolidarity (m : GlobalModel) (g : CanonGlobal) : List Char
        (statute := "Ley 100 de 1993 art. 27(1)(a), 27(2)(b); Ley 2277 de 2022 art. 89")]
   | _ => []
 
-/-- Corrected 2 Dec 2026 (X-6209f4b8). Ley 100 de 1993 art. 27 (Ley 797 de 2003 art. 8) and art. 20: every
+/-- 2 Dec 2026. Ley 100 de 1993 art. 27 (Ley 797 de 2003 art. 8) and art. 20: every
 contributor whose base is at least 4 SMMLV pays 1 % more to the Fondo de Solidaridad Pensional, and from 16 SMMLV a
 further "de 16 a 17 smlmv de un 0.2%, de 17 a 18 smlmv de un 0.4%, de 18 a 19 smlmv de un 0.6%, de 19 a 20 smlmv de un
 0.8% y superiores a 20 smlmv de 1%". It is as compulsory as the 16 % pension contribution charged by
@@ -209,7 +209,7 @@ def independentServiceCharges (m : GlobalModel) (g : CanonGlobal) : List Charge 
   let in2026 := m.year == "2026"
   let annualMinimum := 12 * EmployeeContributions.minimumWage (if in2026 then 2026 else 2025)
   g.household.adults.zipIdx.filterMap fun (adult, index) =>
-    -- Corrected 2 Dec 2026 (X-02389517): Ley 2277 de 2022 art. 89 obliges only independents "con ingresos netos
+    -- 2 Dec 2026: Ley 2277 de 2022 art. 89 obliges only independents "con ingresos netos
     -- mensuales iguales o superiores a un (1) salario mínimo legal mensual vigente"; yearly income below twelve minimum
     -- wages, read as even months, never reaches it: no compulsory contribution.
     if adult.selfEmployment <= 0 || adult.selfEmployment < annualMinimum then none else

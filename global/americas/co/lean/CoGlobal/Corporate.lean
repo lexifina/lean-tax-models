@@ -76,7 +76,68 @@ def citF : Family :=
       (if simpleApplies g then [simpleCharge g] else [regime.citCharge g.company citStatute])
       ++ wht.charges g.company }
 
-def families : List Family := [citF]
+/-! ## Impuesto de industria y comercio (ICA) and avisos y tableros, Bogotá D.C. (2 Dec 2026)
+
+Ley 14 de 1983 arts. 32, 33 (a municipal tax on the gross income of industrial, commercial and service activities)
+and art. 37 (avisos y tableros, 15 % of the tax). Bogotá: Decreto Distrital 352 de 2002 art. 53 = Acuerdo 65 de 2002
+art. 3 («Tarifa 2003 y siguientes (Por mil)»): industrial 4,14 / 6,9 / 8 / 11,04; commercial 4,14 / 6,9 / 13,8 / 11,04;
+services 4,14 / 6,9 / 13,8 / 7 / 9,66; financial 11,04; as changed by Acuerdo 780 de 2020 arts. 6, 7 («Tarifa 2024 y
+siguientes»: pharmaceutical manufacture 12,14; professional consulting and building contractors 8,66; consulting in a
+liberal profession 7,66; civil engineering works 7,6; telecommunications 10,62; financial 13,1; delivery platforms
+11,04). Art. 59 of the Decreto: avisos y tableros «tomando como base el impuesto a cargo total de industria y comercio
+a la cual se aplicará una tarifa fija del 15%». The CIIU tariff of Acuerdo 1084 de 2026 art. 21 (Decreto Distrital 517
+de 2026 art. 79) applies to yearly filers «desde el 1° de enero de 2027» and is not coded here.
+Inputs: `company.icaMunicipality` = "bogota", `company.icaActivity` (a class below), `company.icaSigns` (true: the
+taxpayer displays signs); base `company.turnover` (ingresos netos of the year). Without the municipality no charge. -/
+def icaPerHundredThousand (a : String) : Option Int :=
+  match a with
+  | "industrialFoodFootwearClothing" => some 414
+  | "industrialSteelTransportEquipment" => some 690
+  | "industrialBookPublishing" => some 800
+  | "industrialPharmaceutical" => some 1214
+  | "industrialOther" => some 1104
+  | "commerceFoodBooksMedicines" => some 414
+  | "commerceBuildingMaterialsVehicles" => some 690
+  | "commerceTobaccoLiquorFuelJewellery" => some 1380
+  | "commerceOther" => some 1104
+  | "serviceTransportPublishingBroadcasting" => some 414
+  | "serviceCinema" => some 690
+  | "serviceProfessionalConsultingBuildingContractors" => some 866
+  | "serviceLiberalProfessionConsulting" => some 766
+  | "serviceCivilEngineeringWorks" => some 760
+  | "serviceTelecommunications" => some 1062
+  | "serviceRestaurantHotelPawnSecurity" => some 1380
+  | "servicePrivateSchool" => some 700
+  | "serviceDeliveryPlatform" => some 1104
+  | "serviceOther" => some 966
+  | "financial" => some 1310
+  | _ => none
+
+def icaF : Family :=
+  { name := "5113 Impuesto de industria y comercio, avisos y tableros (Bogotá)", covers := [.salesTax],
+    run := fun _ g _ =>
+      if g.entity != .company || simpleApplies g then [] else -- SIMPLE: the unified tax includes the ICA (ET art. 908)
+      let co := g.raw.getObjValD "company"
+      if strField co "icaMunicipality" != "bogota" then [] else
+      match icaPerHundredThousand (strField co "icaActivity") with
+      | none => []
+      | some r =>
+        let base := pos g.company.turnover
+        let ica := (base * r + 50000) / 100000
+        let av := if boolField co "icaSigns" then (ica * 15 + 50) / 100 else 0
+        (if ica > 0 then [flatCharge .salesTax "Impuesto de industria y comercio (Bogotá)" ica (level := .local) (base := base)
+            (statute := "Ley 14 de 1983 arts. 32, 33; Acuerdo 65 de 2002 art. 3 (Decreto Distrital 352 de 2002 art. 53); Acuerdo 780 de 2020 arts. 6, 7")] else []) ++
+        (if av > 0 then [flatCharge .salesTax "Impuesto complementario de avisos y tableros (Bogotá, 15 %)" av (level := .local) (base := ica)
+            (statute := "Ley 14 de 1983 art. 37; Decreto Distrital 352 de 2002 art. 59")] else []) }
+
+def icaNotes (g : CanonGlobal) : List String :=
+  let co := g.raw.getObjValD "company"
+  if g.entity == .company && strField co "icaMunicipality" != "" &&
+      (strField co "icaMunicipality" != "bogota" || (icaPerHundredThousand (strField co "icaActivity")).isNone) then
+    ["ICA: only the Bogotá tariff is coded (company.icaMunicipality = bogota with a company.icaActivity class of Acuerdo 65 de 2002 art. 3); not computed for this municipality or activity"]
+  else []
+
+def families : List Family := [citF, icaF]
 
 def absent : List Absent :=
   []
@@ -84,6 +145,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  icaNotes g ++
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
   ++ when (g.entity == .company && simpleApplies g) "SIMPLE (ET arts. 903-916, elected by flag smallBusinessElected): the consolidated rate includes the municipal ICA; activity numeral by flag (coSimpleShop, coSimpleFood, coSimpleProfessional, else numeral 2); recycling rates, the 8 % consumption tax, the pension credit and the art. 906 exclusions not applied"
   ++ when (g.entity == .company) "tasa mínima de tributación (art. 240 par. 6) and sector surcharges not modelled; payments abroad: 33 % on management fees (art. 408), 1 % reinsurance, reduced long-term-loan rates not modelled"

@@ -47,6 +47,8 @@ def familyYear (n : String) : FamilyYear :=
     .replace [MaGlobal.capitalAtDividendRate 1125 "CGI art. 247-XXXVII-C : 11,25% pour les montants distribués à compter du 1er janvier 2026" out26]
   | "4300 droits d'enregistrement (donations)" =>
     .same "CGI art. 133 gift duties not amended by LF 50-25; DGI note circulaire 737 (all LF 2026 measures; copy at a consultant site): its article index lists every CGI provision LF 50-25 touches"
+  | "4100 taxe d'habitation, taxe de services communaux" =>
+    .same "Loi n° 47-06 arts. 23, 24, 27, 35, 36 as consolidated with loi n° 07-20; loi n° 14-25 (BO n° 7418, 2025) amends arts. 45, 82, 100, 116 and 167 only"
   | "5200 taxe spéciale annuelle sur les véhicules" =>
     .same "CGI arts. 259-262, DGI 2025 edition; LF 50-25 art. 7-I does not amend those articles for 2026"
   | "2200/3000 CNSS, AMO, TFP (employer)" =>
@@ -64,7 +66,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["Morocco 2026: kernel 2.10.0 dated model; family statuses in MaGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => MaGlobal.Y2026.consumptionUnsupported26 g ++ MaGlobal.Y2026.corporateUnsupported26 g ++ MaGlobal.vehiclesUnsupported g ++ MaGlobal.Y2026.registrationPaymentCoverage26 g ++ MaGlobal.interestUnsupported g ++ MaGlobal.disposalUnsupported g }
+    unsupported := fun args g => MaGlobal.Y2026.consumptionUnsupported26 g ++ MaGlobal.Y2026.corporateUnsupported26 g ++ MaGlobal.vehiclesUnsupported g ++ MaGlobal.homeTaxUnsupported g ++ MaGlobal.Y2026.registrationPaymentCoverage26 g ++ MaGlobal.interestUnsupported g ++ MaGlobal.disposalUnsupported g }
 
 def model : GlobalModel := MaGlobal.model.forYear plan
 

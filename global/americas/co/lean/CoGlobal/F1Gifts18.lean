@@ -61,7 +61,7 @@ def giftBase25 (value : Int) : Int := pos (value - min (pos value / 5) (1625 * 4
 /-- DIAN Resolution238/2025 art1: "cincuenta y dos mil trescientos setenta y cuatro pesos ($52.374)" UVT2026. -/
 def giftBase26 (value : Int) : Int := pos (value - min (pos value / 5) (1625 * 52374))
 
-/-- Corrected 2 Dec 2026 (X-3ecfc421, X-68ec38b1). ET art. 307 (Ley 2277 de 2022 art. 30), DIAN normograma text:
+/-- 2 Dec 2026. ET art. 307 (Ley 2277 de 2022 art. 30), DIAN normograma text:
 numeral 3 "El equivalente a las primeras tres mil doscientas cincuenta (3.250) UVT del valor de las asignaciones que
 por concepto de porción conyugal o de herencia o legado reciban el cónyuge supérstite y cada uno de los herederos o
 legatarios": taken for the surviving spouse and the legitimarios (child, parent; Código Civil art. 1240); numeral 4:
@@ -111,14 +111,14 @@ def family26 : Family := { name := name, covers := [.estate], run := fun _ g _ =
 def notes25 (g : CanonGlobal) : List String := notesOf classes25 g
 def notes26 (g : CanonGlobal) : List String := notesOf classes26 g
 
-#guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"spouse\"}]}") == [0] -- ET art. 307 num. 3: 1,000,000 is below the 3.250 UVT of the surviving spouse (was 150000; corrected 2 Dec 2026)
+#guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"spouse\"}]}") == [0] -- ET art. 307 num. 3: 1,000,000 is below the 3.250 UVT of the surviving spouse (was 150000; 2 Dec 2026)
 #guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"spouse\"}]}") == [120000]
 #guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"charity\"}]}") == []
 #guard (notes25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"charity\"}]}")).length ≥ 1
 #guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"charity\"}]}") == []
 #guard (notes25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"charity\"}]}")).length ≥ 1
 #guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []
-#guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"spouse\"}]}") == [0] -- ET art. 307 num. 3: 1,000,000 is below the 3.250 UVT of the surviving spouse (was 150000; corrected 2 Dec 2026)
+#guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"spouse\"}]}") == [0] -- ET art. 307 num. 3: 1,000,000 is below the 3.250 UVT of the surviving spouse (was 150000; 2 Dec 2026)
 #guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"spouse\"}]}") == [120000]
 #guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"charity\"}]}") == []
 #guard (notes26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"charity\"}]}")).length ≥ 1
