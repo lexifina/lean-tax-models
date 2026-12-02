@@ -48,7 +48,28 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => ZwGlobal.Y2026.consumptionNotes26 g ++ ZwGlobal.corporateNotes g ++ ZwGlobal.otherNotes g ++ droppedNotes args g }
 
-def model : GlobalModel := ZwGlobal.model.forYear plan
+/-- Capital gains tax on a household's stated capital gains (2 Dec 2026). Capital Gains Tax Act [Chapter 23:01]
+s. 6: «There shall be charged, levied and collected ... a capital gains tax in respect of the capital gains, as
+defined in this Part, received by or accrued to or in favour of any person during any year of assessment»; Finance
+Act [Chapter 23:04] s. 38 (b) (consolidation to 1 December 2024, zimra.co.zw; Finance Act No. 7 of 2025 leaves it
+unchanged; read 2 Dec 2026): «in respect of a specified asset acquired after the 22nd February, 2019, at the rate
+of ... $ 0.20 for each dollar of the capital gain». The household's `capitalGains` is the capital gain so
+determined and is charged 20 %. Not distinguished, for want of the facts: an asset acquired before 22 February 2019
+(5 % of the gross capital amount, s. 38 (a)); listed securities (a final 1 % of the sale price withheld, s. 39 (a));
+the exemptions of s. 10 of the Act; and the special capital gains tax of s. 30C (Finance Act No. 7 of 2025 s. 51,
+from 1 January 2026: 20 % of the value of a transfer of shares in a land-holding entity, on the transferee). -/
+def capitalGainsTax26 : Family :=
+  { name := "1100 Capital gains tax", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let cg := max (intField g.household.raw "capitalGains") (intField g.raw "capitalGains")
+      if cg ≤ 0 then [] else
+      [flatCharge .pit "Capital gains tax (20 % of the capital gain)" (divR .down (20 * cg) 100) (base := cg)
+        (statute := "Capital Gains Tax Act [Chapter 23:01] s. 6; Finance Act [Chapter 23:04] s. 38 (b): 20 % of the capital gain on a specified asset acquired after 22 February 2019")] }
+
+def model : GlobalModel :=
+  { ZwGlobal.model.forYear plan with
+    families := (ZwGlobal.model.forYear plan).families ++ [capitalGainsTax26] }
 
 #guard (ZwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
