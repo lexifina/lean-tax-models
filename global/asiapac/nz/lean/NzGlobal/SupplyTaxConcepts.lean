@@ -37,7 +37,7 @@ def factualSupply (s : Supply) (j : Json) : Supply :=
   | "commercialLease" | "residentialLease" => { s with good := .rent, exported := false }
   | "healthService" => { s with good := .health, exported := false }
   | "educationService" | "childcare" => { s with good := .education, exported := false }
-  | "healthInsurance" => { s with good := .insurance, exported := false }
+  | "healthInsurance" | "generalInsurance" => { s with good := .insurance, exported := false }
   | _ => s
 
 def classedSupply (s : Supply) (j : Json) : Supply :=
@@ -64,7 +64,7 @@ def classedSpend (s : Spend) (j : Json) : Spend :=
     | "commercialLease" | "residentialLease" => { s with good := .rent }
     | "healthService" => { s with good := .health }
     | "educationService" | "childcare" => { s with good := .education }
-    | "healthInsurance" => { s with good := .insurance }
+    | "healthInsurance" | "generalInsurance" => { s with good := .insurance }
     | _ => s
   let taxable := intField j "consumptionTaxBase" (-1)
   let s := if taxable >= 0 then { s with amount := taxable } else s

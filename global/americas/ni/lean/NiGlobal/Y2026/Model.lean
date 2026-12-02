@@ -88,7 +88,7 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
 
 def homeFamilies : List String := ["4100 impuesto sobre bienes inmuebles (IBI, Decreto 3-95)"]
 
-def model : GlobalModel :=
+def modelBase26 : GlobalModel :=
   { modelPreHome with
     families := modelPreHome.families.map fun f =>
       if homeFamilies.contains f.name then
@@ -103,6 +103,38 @@ def model : GlobalModel :=
       match homeLines g with
       | none => modelPreHome.unsupported args g
       | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
+
+/-- Tasa registral on registering a purchase of real estate (3 Dec 2026). Ley N°. 920, Ley de Tasas de los Registros
+Públicos del Sistema Nacional de Registro (La Gaceta N°. 241 of 18 December 2015; legislacion.asamblea.gob.ni, read
+3 Dec 2026), art. 2: for immovables the fee is reckoned on «el avalúo fiscal o el valor declarado por las partes si
+este fuere de mayor valor»; art. 3 I: «se pagarán diez córdobas (C$10.00) por cada mil córdobas (C$ 1,000.00) o
+fracción, sin que el importe de los mismos pueda ser menor de ciento cincuenta córdobas (C$150.00) ni mayor de
+treinta mil córdobas (C$30,000.00)», for «cada inscripción definitiva del dominio de la propiedad inmueble». Booked
+on the purchaser, who registers the title. The adjustment of the two limits under art. 18 for 2026 was not found
+and they are taken as enacted. The 1 % to 7 % retención definitiva of the Ley de Concertación Tributaria art. 87
+num. 4 on a transfer is income tax of the seller and is not booked on a purchase; the fixed stamps of art. 240
+(C$70) are not booked. -/
+def niTasaRegistral (v : Int) : Int :=
+  if v ≤ 0 then 0 else min 30000 (max 150 (10 * divR .up v 1000))
+
+def tasaRegistral26 : Family :=
+  { name := "4400 Tasa registral (inscripción del dominio de un inmueble)", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate then none else
+        let v := max p.price p.assessed
+        let due := niTasaRegistral v
+        if due ≤ 0 then none else
+        some (flatCharge .transactions "Tasa registral, inscripción del dominio" due (event := s!"purchase {i + 1}") (base := v)
+          (statute := "Ley N°. 920 arts. 2, 3 I 1): C$10 per C$1,000 or fraction of the fiscal appraisal or the declared value, whichever is higher; at least C$150 and at most C$30,000")) }
+
+#guard niTasaRegistral 2500500 == 25010
+#guard niTasaRegistral 5000000 == 30000
+#guard niTasaRegistral 10000 == 150
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [tasaRegistral26] }
 
 #guard (NiGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
