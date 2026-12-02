@@ -988,6 +988,34 @@ def srcProvince26 (wages : Int) (code : Nat) (prov : String) : Option Int :=
     some ((max 0 (t4 - s) + 5000) / 10000)
 #guard srcProvince26 0 1 "AB" == some 0 ∧ srcProvince26 52000 1 "ON" == none ∧ srcProvince26 52000 1 "QC" == none
 
+/-- Federal source deduction for 2026 of an employee in Quebec. CRA T4127, 122nd edition (1 January 2026), Option 1:
+«Only for employees in Quebec: F5Q = C × (0.0100/0.0630) + C2»; «K2Q = [(0.14 × (0.0530 × (I1 – $3,500.00), maximum
+$3,768.30 × (PM/12))) + (0.14 × (0.0130 × I1, maximum $895.70)) + (0.14 × (0.0043 × I1, maximum $442.90))]» (Quebec
+Pension Plan, employment insurance at the Quebec rate, Quebec Parental Insurance Plan); «T1 = (T3 – LCF) – (0.165 × T3)»
+(the Quebec abatement). QPP contribution 6.30 % of pay above $3,500 up to $74,600 (maximum $4,479.30), second
+contribution 4 % from $74,600 to $85,000. Rates, constants, TC and the Canada employment amount as for the other
+provinces. LCF nil. Returns the annual deduction in cents; amounts inside are millionths of a dollar. -/
+def srcFederalQc26 (wages : Int) (code : Nat) : Int :=
+  let M : Int := 1000000
+  let w := wages * M
+  let qpp := min (max 0 (630 * (min w (74600 * M) - 3500 * M) / 10000)) (4479300000)
+  let qpp2 := min (max 0 (4 * (min w (85000 * M) - 74600 * M) / 100)) (416 * M)
+  let a := max 0 (w - (qpp * 100 / 630 + qpp2))
+  let ei := min (130 * (min w (68900 * M)) / 10000) 895700000
+  let qpip := min (43 * w / 10000) 442900000
+  let credits := min (qpp * 530 / 630) 3768300000 + ei + qpip
+  let rk : Int × Int :=
+    match [(258482, 3300, 26024), (181440, 2900, 15685), (117045, 2600, 10241), (58523, 2050, 3804), ((0 : Int), (1400 : Int), (0 : Int))].find? (fun r => a ≥ r.1 * M) with
+    | some r => (r.2.1, r.2.2)
+    | none => (0, 0)
+  let bpaf : Int := if a ≤ 181440 * M then 16452 * M else if a ≥ 258482 * M then 14829 * M
+    else 16452 * M - (a - 181440 * M) * 1623 / 77042
+  let tc : Int := if code == 0 then 0 else if code == 1 then bpaf else 17868500000 + ((min code 10 : Nat) - 2 : Int) * 2833 * M
+  let t3 := max 0 (rk.1 * a / 10000 - rk.2 * M - 14 * tc / 100 - 14 * credits / 100 - 14 * (min w (1501 * M)) / 100)
+  let t1 := max 0 (t3 - 165 * t3 / 1000)
+  (t1 + 5000) / 10000
+#guard srcFederalQc26 0 1 == 0
+
 def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
   { m with
     pit := fun args c =>
@@ -1000,7 +1028,9 @@ def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
           let ds := as.map fun a => srcDeduction26 (intField a "wages") (codeOf a)
           let ontario := !has c.raw "provinceDec31" || c.raw.getObjValD "provinceDec31" == Json.str "ON"
           let d0 := j.getObjValD "detail"
-          let d := d0.setObjVal! "sourceDeductionFederalCents" (toJson (ds.map (·.1)))
+          let quebec := c.raw.getObjValD "provinceDec31" == Json.str "QC"
+          let fed := if quebec then as.map (fun a => srcFederalQc26 (intField a "wages") (codeOf a)) else ds.map (·.1)
+          let d := d0.setObjVal! "sourceDeductionFederalCents" (toJson fed)
           let d := if ontario then d.setObjVal! "sourceDeductionOntarioCents" (toJson (ds.map (·.2))) else d
           let prov := strField c.raw "provinceDec31"
           let ps := as.filterMap fun a => srcProvince26 (intField a "wages") (codeOf a) prov
