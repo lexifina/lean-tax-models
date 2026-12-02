@@ -12,10 +12,13 @@ namespace KeGlobal
 open TaxKernel TaxKernel.Global
 
 def divWht : Family :=
-  R4.finalWhtFamily .dividend "Withholding tax on dividends (resident)" 1500 "ITA Third Schedule Head B para 5 (a) (15 %)"
+  -- BL-KE-02: ITA Third Schedule Head B para 5 (e) (KRA consolidation 2026): "in respect of a qualifying dividend,
+  -- five per cent of the amount payable which is a final tax"; s. 2: a qualifying dividend is the dividend chargeable
+  -- under s. 3 (2) (b) and not exempted (a resident's dividend); para 5 (a) (15 %) is the rate for other dividends.
+  R4.finalWhtFamily .dividend "Withholding tax on dividends (resident)" 500 "ITA Third Schedule Head B para 5 (e) (qualifying dividend: 5 %, final)"
 
 def divWhtT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .dividend, amount := 1000000 }] }
-#guard ((divWht.run [] divWhtT []).map (·.due)) == [150000]
+#guard ((divWht.run [] divWhtT []).map (·.due)) == [50000]
 
 def intWht : Family :=
   R4.finalWhtFamily .interest "Withholding tax on interest (resident)" 1500 "ITA Third Schedule Head B para 5 (b) (ii) (15 %)"

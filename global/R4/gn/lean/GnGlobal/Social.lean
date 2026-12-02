@@ -9,8 +9,22 @@ CNSS employer contributions (18 % up to 2 500 000 GNF a month) (CNSS Guinée, pa
 namespace GnGlobal
 open TaxKernel TaxKernel.Global
 
-def vf : Family :=
+def vfRaw : Family :=
   R4.payrollFamily .payroll "Versement forfaitaire sur les salaires (6 %)" 600 "CGI 2021 art. 201 (LF 2025 checked; LF 2022-2024 not held)" (level := .central)
+
+/-- CGI art. 201: the 6 % is on the pay « après déduction, le cas échéant, des cotisations pour les prestations
+familiales »: for a household's workers the employer's family-benefit contribution (6 % of the pay up to the CNSS
+ceiling of 2 500 000 GNF a month, Code de la sécurité sociale art. 34 and the CNSS schedule) is taken off the base. -/
+def vf : Family :=
+  { vfRaw with run := fun a g p =>
+      let base := vfRaw.run a g p
+      if g.entity == .company then base else
+      let fam := isum (g.household.adults.map fun x => divR .down (600 * min (pos x.wages) 30000000) BP)
+      let cut := divR .down (600 * fam) BP
+      match base with
+      | [c] => [{ c with relieved := c.relieved - fam, gross := c.gross - cut, due := c.due - cut,
+                  statute := c.statute ++ "; art. 201: base after the employer's family-benefit contributions (6 % up to 2 500 000 GNF a month)" }]
+      | _ => base }
 
 def vfT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000 } }
 #guard ((vf.run [] vfT []).map (·.due)) == [60000]

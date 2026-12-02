@@ -139,7 +139,9 @@ def c3sCharge (g : CanonGlobal) : List Charge :=
 /-- p8wht2 with the recipient-state rules (kernel 2.4.0 StateWht; an absent fact books the general rate) -/
 def p10frSw2 : StateWht :=
   { name := p8wht2.name, rules := [
-     { rule := { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 7500, statute := "CGI art. 125 A III: 75 % on interest paid outside France in a non-cooperative state or territory (art. 238-0 A)" }, tests := [.nonCooperative true], ifUnknown := .general }] ++ p8wht2.rules.map StateRule.plain, round := p8wht2.round }
+     { rule := { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 7500, statute := "CGI art. 125 A III: 75 % on interest paid outside France in a non-cooperative state or territory (art. 238-0 A)" }, tests := [.nonCooperative true], ifUnknown := .general },
+     -- BL-FR-03: CGI art. 187 2 (france-law HEAD): "Le taux de la retenue à la source prévue au 2 de l'article 119 bis est fixé à 75 % pour les produits mentionnés aux articles 108 à 117 bis ou 119 bis A et payés hors de France, dans un Etat ou territoire non coopératif au sens de l'article 238-0 A autre que ceux mentionnés au 2° du 2 bis"
+     { rule := { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 7500, statute := "CGI art. 119 bis 2, art. 187 2: 75 % on dividends paid outside France in a non-cooperative state or territory (art. 238-0 A other than its 2 bis 2°); the debtor's proof of no fraud purpose is not in the input" }, tests := [.nonCooperative true], ifUnknown := .general }] ++ p8wht2.rules.map StateRule.plain, round := p8wht2.round }
 
 set_option linter.unusedVariables false in
 def families : List Family :=

@@ -65,6 +65,19 @@ def person (w pension soc : Int) : Person :=
   let taxable := toMultiple .down 1000 (pos (g - frais - soc))   -- art. 80
   { frais := frais, taxable := taxable, tax := sched.tax Rule.unitDown taxable }
 
+/-- An individual business (CGI, édition officielle 2023). Art. 215: a turnover up to 30 000 000 F: impôt global
+unique in place of the income tax; art. 225: 8 % of the turnover (rounded down to the thousand) up to 10 000 000 F,
+10 % from 10 000 001 to 30 000 000 F. Above: art. 81, 30 % of the net profit, not below the art. 82 minimum of 1,85 %
+of the turnover (rounded down to the thousand) nor below 1 850 000 F (agricultural rates 20 % / 0,3 % / 300 000 F
+not read). Turnover: the adult's `businessRevenue`, else the profit itself. -/
+def businessTax (profit rev : Int) : Int :=
+  if profit ≤ 0 && rev ≤ 0 then 0 else
+  let t := if rev > 0 then max rev profit else pos profit
+  let tk := toMultiple .down 1000 t
+  if t ≤ 30000000 then (if t ≤ 10000000 then tk * 8 / 100 else tk * 10 / 100)
+  else max (pos profit * 30 / 100) (max (tk * 185 / 10000) 1850000)
+#guard businessTax 12600000 40000000 = 3780000 ∧ businessTax 4620000 40000000 = 1850000 ∧ businessTax 7166250 0 = 573280
+
 def out (c : Canon) : Out :=
   let soc := (c.int? "cnssEmployee").getD 0
   let n := c.adults.length
@@ -93,11 +106,13 @@ def out (c : Canon) : Out :=
   let rcm := pct rcmRate (pos c.dividends + (if housingSavings then 0 else pos c.interest))
   let unsup :=
     (if pensionUnread then ["pension exemptions or treatment for the stated pension type are not fully modelled (CGI art. 35)"] else []) ++
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment (art. 81: 30 % with a turnover minimum) not modelled"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment: impôt global unique (arts. 215, 225: 8 % / 10 % of a turnover up to 30 000 000 F) or, above, 30 % of the profit with the art. 82 minimum (1,85 % of turnover, at least 1 850 000 F); turnover = businessRevenue, else the profit; agricultural rates and art. 217 exclusions not read"] else []) ++
     (if c.rentalIncome ≠ 0 then ["rental income not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capital gains not modelled"] else []) ++
     (if soc = 0 then ["employee CNSS contributions not modelled (rates outside the CGI, not reached): give cnssEmployee to deduct them (art. 39)"] else [])
-  Out.make c "CF" "XAF" (wageTax + rcm) (employeeSocial := soc)
+  let bus := sumInts ((c.adults.zip (List.range n)).map fun (a, i) =>
+    businessTax a.selfEmployment (intField (adultInputs.getD i Lean.Json.null) "businessRevenue"))
+  Out.make c "CF" "XAF" (wageTax + rcm + bus) (employeeSocial := soc)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "irppWages" wageTax, Out.d "ircm" rcm,
       Out.dStr "note" "IRPP on wages: gross less 30 % frais (art. 38) and CNSS (art. 39), rounded down to 1 000 (art. 80), art. 86 bands 0/8/15/28/40 %; RCM 15 % (art. 84); individual assessment"])
     (unsupported := unsup ++

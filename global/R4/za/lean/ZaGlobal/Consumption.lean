@@ -113,8 +113,19 @@ brown bread (marketed as brown bread, at least 50 % brown bread meal or brown br
 BGR 46); white bread is not listed. Item 22 (from 1 April 2019): sanitary towels (pads); tampons, menstrual cups and
 period underwear do not fall under it (SARS BGR 49). Basket lines `food`/`"brownBread"` and `other`/`"sanitaryPads"`
 are charged at 0 %; the rest of the basket as before. -/
+/- BL-ZA-01 (2 Dec 2026): the other basic foodstuffs of Schedule 2 Part B, as SARS lists them (VAT 404 Guide for
+Vendors, Issue 15, para 6.3.1: "brown bread; brown bread flour (excluding wheaten bran); hens eggs; dried beans; maize
+meal; pilchards in tins or cans; milk, cultured milk, milk powder and dairy powder blend; dried mealies and mealie
+rice; samp; fresh vegetables and fruit; lentils; rice; vegetable cooking oil (excluding olive oil); edible legumes and
+pulses of leguminous plants"). The zero rate does not apply to food prepared for immediate consumption (a
+`restaurants` line stays at 15 %). The Act's item wording was not opened (the gov.za copy is an unreadable scan). -/
+def zeroRatedFoodSubs : List String :=
+  ["brownBread", "brownBreadFlour", "eggs", "driedBeans", "maizeMeal", "tinnedPilchards", "pilchards", "milk",
+   "culturedMilk", "milkPowder", "dairyPowderBlend", "driedMealies", "mealieRice", "samp", "vegetables", "fruit",
+   "freshVegetables", "freshFruit", "lentils", "rice", "vegetableOil", "legumes"]
+
 def zeroRatedLine (s : Spend) (x : SpendX) : Bool :=
-  (s.good == .food && x.sub == "brownBread") || (s.good == .other && x.sub == "sanitaryPads")
+  (s.good == .food && zeroRatedFoodSubs.contains x.sub) || (s.good == .other && x.sub == "sanitaryPads")
 
 def zeroRatedLines (g : CanonGlobal) : List Spend := ((consumptionX g).filter fun (s, x) => zeroRatedLine s x).map (·.1)
 
@@ -127,7 +138,7 @@ def zeroRatedCharges (g : CanonGlobal) : List Charge :=
   let zs := zeroRatedLines g
   if zs.isEmpty then [] else
   [charge .vat vatX.name (isum (zs.map (·.amount))) id (fun _ => 0) (event := "basket") (bearer := .consumer)
-    (statute := "VAT Act 89 of 1991 s. 11 (1) (j), Sch. 2 Part B item 1 (brown bread), item 22 (sanitary towels (pads), from 1 April 2019): zero rate (line sub-categories food/brownBread, other/sanitaryPads)")]
+    (statute := "VAT Act 89 of 1991 s. 11 (1) (j), Sch. 2 Part B (basic foodstuffs: brown bread, maize meal, rice, milk, eggs, fresh fruit and vegetables, dried beans, lentils, samp, mealie rice, tinned pilchards, milk powder, vegetable oil, legumes; SARS VAT 404 para 6.3.1), item 22 (sanitary towels (pads), from 1 April 2019): zero rate (food lines with one of those sub-categories, other/sanitaryPads)")]
 
 def vat : Family :=
   { name := vatLegacy.name, covers := [.vat], run := fun es g rs =>
