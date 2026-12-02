@@ -235,7 +235,7 @@
 "currency": "BSD",
 "exe": "global/americas/bs/lean/.lake/build/bin/bsglobal",
 "fx": 1.0,
-"mtime": 1796245803,
+"mtime": 1796254326,
 "years": [
 2025,
 2026
@@ -594,7 +594,7 @@
 "currency": "FJD",
 "exe": "global/asiapac/fj/lean/.lake/build/bin/fjglobal",
 "fx": 2.27,
-"mtime": 1795916350,
+"mtime": 1796254185,
 "years": [
 2025,
 2026
@@ -929,7 +929,7 @@
 "currency": "KGS",
 "exe": "global/asiapac/kg/lean/.lake/build/bin/kgglobal",
 "fx": 87.3,
-"mtime": 1796231052,
+"mtime": 1796254094,
 "years": [
 2025,
 2026
@@ -1780,7 +1780,7 @@
 "currency": "TJS",
 "exe": "global/asiapac/tj/lean/.lake/build/bin/tjglobal",
 "fx": 10.3,
-"mtime": 1795916533,
+"mtime": 1796254146,
 "years": [
 2025,
 2026

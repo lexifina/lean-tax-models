@@ -48,7 +48,80 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => BsGlobal.Y2026.seNotes26 g ++ [] ++ (BsGlobal.Y2026.Consumption.unsupported26 g) ++ (BsGlobal.Y2026.notes26 g ++ BsGlobal.Corporate.unsupported args g ++ BsGlobal.Capital.unsupported args g ++ BsGlobal.Transfers.unsupported args g) }
 
-def model : GlobalModel := BsGlobal.model.forYear plan
+/-- Real property tax on an owner-occupied home (3 Dec 2026). Real Property Tax Act (Ch. 375) s. 3 (2) (a), as it
+stands after the amending Acts posted by the Department of Inland Revenue (inlandrevenue.finance.gov.bs, read
+3 Dec 2026): Act No. 22 of 2022 s. 3 («two hundred and fifty» replaced by «three hundred»), the 2015 amendment
+(«three quarters» replaced by «five-eighths»), Act No. 14 of 2023 s. 2 and Act No. 43 of 2025 s. 3: owner-occupied
+property, other than the part exempt under s. 42: «upon that part of the market value which exceeds three hundred
+thousand dollars but does not exceed five hundred thousand dollars ... five-eighths of one per centum per annum»;
+above five hundred thousand dollars one per centum; «Provided that where the property has been occupied and resided
+in by the owner for a period not less than one hundred and eighty-three days in the year, the maximum annual tax
+shall not exceed one hundred and fifty thousand dollars». The Department's own table gives the same: first $300,000
+exempt, next $200,000 0.625 %, balance 1 %. The 2013 amending Act and the consolidated chapter after 2010 were not
+readable; the text is assembled from the amending Acts. Applied to a `home` (taken as occupied by the owner for 183
+days or more) on its `assessed` value, else its market value. Other residential, vacant and commercial property
+(s. 3 (2) (b) onwards) is not computed and is listed. -/
+def bsRpt (v : Int) : Int :=
+  let sl (lo hi : Int) : Int := max 0 (min v hi - lo)
+  min 150000 (divR .down (625 * sl 300000 500000 + 1000 * max 0 (v - 500000)) 100000)
+
+def realPropertyTax26 : Family :=
+  { name := "4100 Real property tax (owner-occupied)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if a.kind != .home then none else
+        let due := bsRpt a.statutoryValue
+        if due ≤ 0 then none else
+        some (flatCharge .propertyRecurrent "Real property tax, owner-occupied property" due (event := s!"asset {i + 1}") (base := a.statutoryValue)
+          (statute := "Real Property Tax Act (Ch. 375) s. 3 (2) (a) as amended to Act No. 43 of 2025: first $300,000 exempt, 0.625 % to $500,000, 1 % above, at most $150,000")) }
+
+/-- Value added tax on a conveyance of real property (3 Dec 2026). Value Added Tax Act (reprint of 1 July 2024,
+with Acts No. 3 and No. 45 of 2025, read 3 Dec 2026) s. 4 (1) (c): the tax is chargeable on every «supply of real
+property made to any person»; Third Schedule, a conveyance to a Bahamian individual: 2.5 % where the value does
+not exceed $100,000; 4 % to $300,000; 6 % to $500,000; 8 % to $700,000; 9 % to $1,000,000; 10 % above, on the whole
+value; First Schedule (zero rate): «an acquisition of a dwelling for the first time by a citizen of The Bahamas
+where the value does not exceed $300,000». Other acquirers pay the standard 10 %. S. 5 (1) (d): liability «in the
+case of a supply of real property, falls jointly and severally on the supplier and the recipient of the supply»:
+the Act fixes no split between them. This model books on the purchaser the share given in the purchase's
+`bsVatBuyerSharePercent`, and half where none is given (an assumption of the model, not a rule of the Act).
+`firstHome` marks the first dwelling of a citizen; `nonResident` an acquirer who is not Bahamian. -/
+def bsPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "purchases").toList.getD i Lean.Json.null
+
+def bsConveyanceVat (v : Int) (bahamian first : Bool) : Int :=
+  if !bahamian then divR .down (10 * v) 100 else
+  if first && v ≤ 300000 then 0 else
+  let bp : Int := if v ≤ 100000 then 250 else if v ≤ 300000 then 400 else if v ≤ 500000 then 600
+    else if v ≤ 700000 then 800 else if v ≤ 1000000 then 900 else 1000
+  divR .down (bp * v) 10000
+
+def conveyanceVat26 : Family :=
+  { name := "4400 Value added tax on a conveyance of real property (purchaser's share)", covers := [.transactions],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate then none else
+        let v := max p.price p.assessed
+        let sh := intField (bsPurchaseJson g i) "bsVatBuyerSharePercent" (-1)
+        let share : Int := if sh < 0 || sh > 100 then 50 else sh
+        let due := divR .down (share * bsConveyanceVat v (!p.nonResident) (p.kind == .home && p.firstHome)) 100
+        if due ≤ 0 then none else
+        some (flatCharge .transactions "Value added tax on a conveyance of real property, purchaser's share" due (event := s!"purchase {i + 1}") (base := v)
+          (statute := "Value Added Tax Act s. 4 (1) (c), s. 5 (1) (d) (joint and several liability; half booked on the purchaser unless a share is given), Third Schedule: 2.5 % to 10 % by value band; first dwelling of a citizen to $300,000 zero-rated")) }
+
+def bsPropertyNotes26 (g : CanonGlobal) : List String :=
+  if g.entity != .company && g.assets.any (fun a => a.kind.isRealEstate && a.kind != .home) then
+    ["4100 Real property tax: property other than the owner-occupied home (Real Property Tax Act s. 3 (2) (b) onwards) is not computed"] else []
+
+#guard bsRpt 500000 == 1250
+#guard bsRpt 1000000 == 6250
+#guard bsConveyanceVat 400000 true false == 24000
+#guard bsConveyanceVat 250000 true true == 0
+
+def model : GlobalModel :=
+  { BsGlobal.model.forYear plan with
+    families := (BsGlobal.model.forYear plan).families ++ [realPropertyTax26, conveyanceVat26],
+    unsupported := fun args g => (BsGlobal.model.forYear plan).unsupported args g ++ bsPropertyNotes26 g }
 
 #guard (BsGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard ((BsGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [capF26.name]

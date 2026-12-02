@@ -1,4 +1,5 @@
 import FjGlobal.Model
+import TaxKernel.Global2
 import FjGlobal.Y2026.PitLine
 
 /-!
@@ -38,7 +39,38 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => [] }
 
-def model : GlobalModel := FjGlobal.model.forYear plan
+/-- Municipal rates (3 Dec 2026). Local Government Act 1972 (Laws of Fiji, laws.gov.fj, consolidated text read
+3 Dec 2026) s. 58: «A Council may from time to time make and levy a general rate not exceeding in any one year
+10 cents in the dollar on the unimproved value of all rateable land within the municipality»; s. 59 (1) (a):
+special rates «shall not in the aggregate exceed 5 cents in the dollar on the unimproved value»; s. 61 (2): «The
+rate ... shall be assessed upon the unimproved value of such land»; s. 75: recoverable from the owner, or from the
+registered lessee. No exemption for an owner's dwelling (s. 60). The rate of the year is published by each council
+in a newspaper (s. 72) and the Suva City Council rate of 2026 was not readable, so the rate is an input without a
+default: `localRates.propertyTax` (percent of the unimproved value, general and special rates together, at most
+15), applied to the `landValue` of the line's real estate (the unimproved value on the council's valuation roll).
+Without both nothing is booked and the line is listed. The prompt-payment discount of s. 73A is not applied. -/
+def fjLandValue (g : CanonGlobal) : Int :=
+  let js := (arrField g.raw "assets").toList
+  (g.assets.zipIdx.map fun (a, i) => if a.kind.isRealEstate then max 0 (intField (js.getD i Lean.Json.null) "landValue") else 0).foldl (· + ·) 0
+
+def municipalRates : LocalTax :=
+  { key := "propertyTax", name := "Municipal rates (unimproved value)",
+    base := .amount (fun g => if g.entity == .company || fjLandValue g ≤ 0 then none else some (fjLandValue g)),
+    unit := .percent, maxNum := 15, maxDen := 1,
+    regionOf := fun g => (g.assets.find? (·.kind.isRealEstate)).map (·.region) |>.getD "",
+    statute := "Local Government Act 1972 ss. 58, 59, 61: general rate up to 10 cents and special rates up to 5 cents in the dollar of the unimproved value, fixed by the council" }
+
+def municipalRates26 : Family := municipalRates.family
+
+def municipalRatesNotes26 (g : CanonGlobal) : List String :=
+  if g.entity != .company && g.assets.any (·.kind.isRealEstate) && fjLandValue g ≤ 0 then
+    ["4100 Municipal rates: real estate without landValue (the unimproved value) is not computed"]
+  else municipalRates.unknown g
+
+def model : GlobalModel :=
+  { FjGlobal.model.forYear plan with
+    families := (FjGlobal.model.forYear plan).families ++ [municipalRates26],
+    unsupported := fun args g => (FjGlobal.model.forYear plan).unsupported args g ++ municipalRatesNotes26 g }
 
 #guard (FjGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

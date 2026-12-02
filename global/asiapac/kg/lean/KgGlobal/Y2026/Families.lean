@@ -67,7 +67,7 @@ def consumption26Of (f : Family) : Family :=
 #guard (capital26.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000 }] } []).map (·.due) == [0]
 #guard (KgGlobal.Capital.fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000 }] } []).map (·.due) == [0]
 
-/-- Tax Code 2022 (kyrgyzstan-law ed. 44293) art. 189
+/-- 2026-11-30: Tax Code 2022 (kyrgyzstan-law ed. 44293) art. 189
 ч. 1 п. 3: the aggregate annual income includes "стоимость безвозмездно полученного актива"; art. 191 ч. 5 п. 3 exempts
 "стоимость имущества, работ, услуг, полученных физическим лицом от близких родственников в порядке наследования или
 дарения" (art. 3 п. 4: spouses, adoptive parents/children, guardians, parents, children, siblings, grandparents,
