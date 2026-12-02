@@ -24,7 +24,20 @@ def fam0 : Family :=
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "Healthcare fund employer contribution (2.5 %)" a.wages pos (fun b => divR .down (250 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "41 PNCA § 924 (e) (Medical Savings Fund, RPPL 8-14)")) }
 
-def families : List Family := [fam0]
+/-- Employee contributions (fable1, 2 Dec 2026). 41 PNCA § 743 (a) (5): "An employee shall contribute to the Social
+Security Administration ... with respect to remuneration paid after 1 October 2017 - seven percent (7%)", deducted by the
+employer (§ 743 (b)); § 742: no maximum remuneration from 1 October 2017. 41 PNCA § 924 (a): "Every participating
+employee shall be required to pay a minimum contribution of two point five percent (2.5%) of his or her remuneration"
+into the Medical Savings Fund, deducted by the employer (§ 924 (b)). Same held consolidation as the employer charges. -/
+def famEmployee : Family :=
+  { name := "2100 employee social contributions", covers := [.sscEmployee],
+    run := fun _ g _ => if g.entity == .company then [] else
+      ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+        charge .sscEmployee "Social security employee contribution (7 %)" a.wages pos (fun b => divR .down (700 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .withheld) (statute := "41 PNCA § 743 (a) (5), (b), § 742 (no maximum from 1 Oct 2017)"))
+      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+        charge .sscEmployee "Healthcare fund employee contribution (2.5 %)" a.wages pos (fun b => divR .down (250 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .withheld) (statute := "41 PNCA § 924 (a), (b) (Medical Savings Fund, RPPL 8-14)")) }
+
+def families : List Family := [fam0, famEmployee]
 
 def absent : List Absent :=
   []
@@ -35,5 +48,6 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if true then ["employees are taken to be participating employees of a participating employer (§ 924); self-employed deemed remuneration (§ 741, § 924 (d)) not modelled"] else [])
 
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 20000 }] } } []).map (·.due) == [1400, 500]
+#guard (famEmployee.run [] { id := "t", household := { id := "t", adults := [{ wages := 20000 }] } } []).map (·.due) == [1400, 500]
 
 end PwGlobal.Social
