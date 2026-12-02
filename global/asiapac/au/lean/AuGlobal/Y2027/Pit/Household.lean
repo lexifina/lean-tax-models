@@ -241,7 +241,7 @@ def compute (h : Household) : Result :=
       smallBusinessOffset := min sb (pos (bt - lo)), incomeTax := it, levy := lv,
       surcharge := ms, div293 := div293C p x, contribTax := contribTaxC p x,
       help := if x.helpDebt then helpRepaymentC p bi else 0, broadIncome := bi : PersonResult }
-  -- HESA s. 154-1 (2) (compilation of 29.4.2026): "A person is not liable under this section to pay an
+  -- 2026-11-30: HESA s. 154-1 (2) (compilation of 29.4.2026): "A person is not liable under this section to pay an
   -- amount for an income year if, under section 8 of the Medicare Levy Act 1986: (a) no Medicare levy is payable by the
   -- person on the person's taxable income for the income year; or (b) the amount of the Medicare levy payable by the
   -- person on the person's taxable income for the income year is reduced." A person whose s. 8 levy is below the s. 7

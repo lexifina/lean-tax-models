@@ -1,7 +1,7 @@
 import UkGlobal.Y2026.PitLine
 
 /-!
-# UK 2026-27: the High Income Child Benefit Charge under 1100 when the line states the child benefit (opusB, 30 Nov 2026)
+# UK 2026-27: the High Income Child Benefit Charge under 1100 when the line states the child benefit (30 Nov 2026)
 
 ITEPA 2003 s. 681B (1): a person is "liable to a charge to income tax" for a tax year if their adjusted net income
 exceeds £60,000 and child benefit is paid (to them or their partner); s. 681C (2)-(3): the charge is the appropriate

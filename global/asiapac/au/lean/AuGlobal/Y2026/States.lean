@@ -147,7 +147,7 @@ def waFirstHome (v : Int) (outside land : Bool) : Int :=
   if land then (if v ≤ 350000 then 0 else if v ≤ 450000 then per100 [(350000, 0, 1539)] v else waGeneral v)
   else if outside then (if v ≤ 500000 then 0 else if v ≤ 750000 then per100 [(500000, 0, 1189)] v else waGeneral v)
   else (if v ≤ 500000 then 0 else if v ≤ 700000 then per100 [(500000, 0, 1363)] v else waGeneral v)
-/-- Duties Act 2008 (WA) Sch. 2 Div. 2 as amended by the Finance Legislation Amendment (Housing
+/-- 2026-11-30: Duties Act 2008 (WA) Sch. 2 Div. 2 as amended by the Finance Legislation Amendment (Housing
 Affordability) Act 2026 (No. 18 of 2026) s. 28 (in force 22 Oct 2026; global-law WA record to 29 Oct 2026), one schedule
 for the whole State: "If the property does not include a home | $0 - $450 000 $450 001 - $550 000 | Nil $20.14 per $100
 or part of $100 above $450 000"; "If the property includes a home | $0 - $600 000 $600 001 - $800 000 | Nil $16.15 per
@@ -214,7 +214,7 @@ def stateDuty (g : CanonGlobal) (i : Nat) (p : Purchase) (s : String) : Option (
   | "NT" => some (ntGeneral v, "Stamp Duty Act 1978 (NT) Sch. 1 cl. 1 (2)")
   | _ => none
 
-/-- each State's aggregation section: dutiable transactions that "together form, evidence, give effect
+/-- 2026-11-30: each State's aggregation section: dutiable transactions that "together form, evidence, give effect
 to or arise from what is, substantially, one arrangement" are "aggregated and treated as a single dutiable transaction" on
 the total of their dutiable values: Duties Act 2001 (Qld) s. 30 (1), (2), (5) (a); Duties Act 2000 (Vic) s. 24 (1);
 Duties Act 2008 (WA) s. 37 (1), (6) (a), only where all are chargeable at the same rate (s. 37 (3)); Stamp Duties Act
@@ -424,7 +424,7 @@ def charges (_args : List String) (g : CanonGlobal) (prev : List Charge) : List 
   ++ ownDuty g ++ ownVehicleDuty g out ++ ownLandTax g ++ ownPayroll g ++ ownEsvf g ++ groupPayroll g prev
 
 def family : Family :=
-  { name := "4100/4400/5200/3000 State other than NSW (opusB)", covers := [], run := charges }
+  { name := "4100/4400/5200/3000 State other than NSW", covers := [], run := charges }
 
 def unsupported (g : CanonGlobal) : List String :=
   let purs := (List.range g.purchases.length).filterMap fun i =>
