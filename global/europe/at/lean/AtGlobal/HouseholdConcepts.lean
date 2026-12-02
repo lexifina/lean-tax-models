@@ -687,7 +687,23 @@ def atRules (hbgl : Int) : List Rule := [
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
   { key := "employerHousingValue", who := .adult, name := "Sachbezug Dienstwohnung",
     statute := "EStG 1988 § 15 (2); Sachbezugswerteverordnung § 2; ASVG § 49 (geldwerter Vorteil aus der Überlassung von Wohnraum)",
-    taxable := fun a _ => pos (num a "employerHousingValue"), acts := [.add "wages" .income] } ]
+    taxable := fun a _ => pos (num a "employerHousingValue"), acts := [.add "wages" .income] },
+  -- EStG 1988 § 108g (RIS, version in force since 20.07.2024). Abs. 1: for contributions to a Zukunftsvorsorgeeinrichtung
+  -- income tax is refunded "mit einem Pauschalbetrag, der sich nach einem Prozentsatz der im jeweiligen Kalenderjahr
+  -- geleisteten Prämie bemisst. Der Prozentsatz beträgt 2,75% zuzüglich des nach § 108 Abs. 1 ermittelten
+  -- Prozentsatzes"; § 108 Abs. 1 Z 2: that percentage "darf nicht weniger als 1,5 und nicht mehr als 4 betragen".
+  -- Abs. 2: only "für Leistungen im Ausmaß von 1,53% des Sechsunddreißigfachen der Höchstbeitragsgrundlage zur
+  -- Sozialversicherung (§ 45 Abs. 1 ASVG) für einen Kalendermonat". Input: `adults[].atZukunftsvorsorgeContributions`
+  -- (euros paid in the year). The § 108 percentage follows the bond yield of the year before and is published each
+  -- year; its floor of 1,5 is used (4,25 % in all), unless the adult states `atBausparPraemieBp` (150 to 400).
+  -- The conditions of Abs. 1 Z 1-3 (no statutory old-age pension, ten-year waiver) are taken as met.
+  { key := "atZukunftsvorsorgeContributions", who := .adult, name := "Prämienbegünstigte Zukunftsvorsorge: Erstattung (Prämie)",
+    statute := "EStG 1988 § 108g Abs. 1-2, § 108 Abs. 1: 2,75 % plus the building-savings percentage (1,5 to 4 %; floor used) of the year's contributions, up to 1,53 % of 36 times the monthly Höchstbeitragsgrundlage",
+    taxable := fun a _ =>
+      let room := 153 * 36 * hbgl / 10000
+      let pct := if num a "atBausparPraemieBp" ≥ 150 && num a "atBausparPraemieBp" ≤ 400 then num a "atBausparPraemieBp" else 150
+      (min (pos (num a "atZukunftsvorsorgeContributions")) room) * (275 + pct) / 425,
+    acts := [.credit "Prämienbegünstigte Zukunftsvorsorge: Erstattung (Prämie)" 425 (-1) true] } ]
 
 def rules25 : List Rule := atRules 6450
 def rules26 : List Rule := atRules 6930

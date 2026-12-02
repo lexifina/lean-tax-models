@@ -80,7 +80,7 @@ def afpNumerator (w : Int) (smn : Option Int) (y : Nat) : Int :=
     let later : Int := if y ≥ 2026 then 464460 else 433496
     287 * (months * min w (12 * early) + (12 - months) * min w (12 * later))
 
-def person (a : Adult) (smn : Option Int) (y : Nat := 2025) (gain : Int := 0) : Person :=
+def person (a : Adult) (smn : Option Int) (y : Nat := 2025) (gain : Int := 0) (don : Int := 0) : Person :=
   let w := pos a.wages
   -- Ley 87-01 art. 143; TSS Res. 01-2024 SEGUNDO, 01-2025 TERCERO: cap each month's SFS wage.
   let sfsBaseScaled := match smn with
@@ -103,7 +103,11 @@ def person (a : Adult) (smn : Option Int) (y : Nat := 2025) (gain : Int := 0) : 
   -- afiliados estarán exentas de todo impuesto o carga directa o indirecta." The own cotizaciones (SFS and
   -- SVDS/AFP) are therefore outside the renta gravable of the wage; self-employment income is not reduced (these
   -- contributions are computed on the wage only).
-  let taxable := (w - social) + pos a.selfEmployment + taxablePension a.pension smn y + pos gain
+  -- 2 Dec 2026: Código Tributario art. 287 i): donations to public-benefit institutions are deducted «hasta un cinco
+  -- por ciento (5%) de la renta neta imponible del ejercicio»; a deduction of art. 287 is taken from business income,
+  -- so `don` (the household's `charitable`) is set against the self-employment income, up to 5 % of it.
+  let donDed := min (pos don) (pos a.selfEmployment * 5 / 100)
+  let taxable := (w - social) + pos a.selfEmployment - donDed + taxablePension a.pension smn y + pos gain
   { sfs := sfs, afp := afp, socialScaled := socialScaled, taxable := taxable, tax := printedTax taxable }
 
 def out (c : Canon) : Out :=
@@ -112,7 +116,8 @@ def out (c : Canon) : Out :=
   -- Household totals follow the canonical split: half each for a couple, otherwise all to the sole adult.
   let gain := pos c.capitalGains
   let ps := c.adults.zipIdx.map (fun (a, i) => person a smn c.year
-    (if c.isCouple then (if i == 0 then half1 gain else half2 gain) else gain))
+    (if c.isCouple then (if i == 0 then half1 gain else half2 gain) else gain)
+    (don := if i == (match c.adults with | [x, y] => if y.selfEmployment > x.selfEmployment then 1 else 0 | _ => 0) then pos c.charitable else 0))
   let unsup :=
     (if smn.isNone then ["SDSS: AFP and SFS monthly wages capped before summing at TSS Res. 01-2024/01-2025 effective topes; twelve equal payments assumed (input doSmn overrides)"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then

@@ -495,7 +495,19 @@ def rules25 : List Rule := [
     statute := "Szja tv. 67/B. § (tartós befektetésből származó jövedelem: az ötéves lekötési időszak utolsó napján megállapított lekötési hozam után az adó mértéke nulla százalék)",
     taxable := fun h _ => 0 - qualifiedOverlap h "dividends", acts := [.add "dividends" .income] } ]
 
-def rules26 : List Rule := rules25
+/-- Szja tv. 44/A. § (1) (text in force, njt.hu): the member of a voluntary mutual fund "rendelkezhet az összevont
+adóalapja adójának az adókedvezmények levonása után fennmaradó részéből" of the transfer to the fund account of
+"a) ... az adóévben az általa a tagi jogviszonyára tekintettel befizetett összeg ... 20 százaléka ... de legfeljebb
+az adóévben ... 150 ezer forint". Input: `adults[].huVoluntaryFundContributions` (forints paid into voluntary mutual
+funds in the year). The amount goes to the member's fund account, not to the member in cash; it is shown as a
+reduction of the tax, limited to the tax of the household. Not carried: the 10 % heads of b) (health-fund lock-up
+and prevention services), the 44/B. § pension savings account and 44/C. § pension insurance statements. -/
+def voluntaryFundRule : Rule :=
+  { key := "huVoluntaryFundContributions", who := .adult, name := "Önkéntes kölcsönös pénztári nyilatkozat (20 %)",
+    statute := "Szja tv. 44/A. § (1) a): 20 % of the year's payments into a voluntary mutual fund, at most 150 000 Ft, out of the tax on the consolidated base, transferred to the member's fund account",
+    taxable := fun a _ => pos (num a "huVoluntaryFundContributions"), acts := [.credit "Önkéntes kölcsönös pénztári nyilatkozat (20 %)" 2000 150000 false] }
+
+def rules26 : List Rule := rules25 ++ [voluntaryFundRule]
 def disp25 : List DispRule := []
 def disp26 : List DispRule := []
 

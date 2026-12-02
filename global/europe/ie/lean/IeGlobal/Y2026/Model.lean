@@ -63,9 +63,45 @@ def familyYear (n : String) : FamilyYear :=
   | "4100 local property tax (2025)" => .replace [IeGlobal.Y2026.Property.family]
   | _ => .unknown
 
+/-! ## Domestic top-up tax (fable1, 2 Dec 2026; BL-IE-05)
+TCA 1997 Part 4A as inserted by Finance (No. 2) Act 2023 s. 94 (irishstatutebook.ie, as enacted). s. 111C (1): the Part
+applies where the group's consolidated revenue is no less than the consolidated revenue threshold (EUR 750,000,000,
+s. 111B) for at least 2 of the 4 preceding fiscal years. s. 111B: minimum tax rate 15 per cent. s. 111AD (2)-(4): top-up
+tax percentage = MTR - ETR; excess profit = net qualifying income - substance-based income exclusion; top-up =
+percentage x excess profit. s. 111AE (2)-(4) with s. 111AX: for a fiscal year beginning in 2026 the exclusion is 9.4 per
+cent of eligible payroll costs plus 7.4 per cent of the carrying value of eligible tangible assets. s. 111AAC, 111AAD:
+a qualifying entity in the State is charged the domestic top-up tax computed as that top-up (without regard to the
+domestic top-up tax itself). Inputs (company): `groupRevenue` (consolidated revenue; the test is read as met when it
+is 750m or more, or as `groupRevenueTestMet` says), `globeIncome` (net qualifying income; default `profit`),
+`coveredTaxes` (default: the corporation tax of this line), `eligiblePayroll` (default `payroll`), `tangibleAssets`
+(default 0). Not modelled: the adjustments from accounting profit to qualifying income, the de minimis exclusion
+(s. 111AG, on election), safe harbours and additional top-up tax. No `groupRevenue`: no charge. -/
+def topUpFamily : Family :=
+  { name := "1200 domestic top-up tax (TCA 1997 Part 4A)", covers := [],
+    run := fun _ g prev =>
+      if g.entity != .company then [] else
+      let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+      let hasK (k : String) : Bool := match co.getObjVal? k with | .ok _ => true | _ => false
+      let inScope := if hasK "groupRevenueTestMet" then boolField co "groupRevenueTestMet" else decide (intField co "groupRevenue" ≥ 750000000)
+      if !hasK "groupRevenue" || !inScope then [] else
+      let nqi := if hasK "globeIncome" then intField co "globeIncome" else g.company.profit
+      if nqi ≤ 0 then [] else
+      let covered := if hasK "coveredTaxes" then intField co "coveredTaxes"
+        else ((prev.filter fun c => c.oecd == .cit).map (·.due)).foldl (· + ·) 0
+      let payroll := if hasK "eligiblePayroll" then intField co "eligiblePayroll" else g.company.payroll
+      let sbie := (94 * max payroll 0 + 74 * max (intField co "tangibleAssets") 0) / 1000
+      let excess := max (nqi - sbie) 0
+      -- (15 % - covered / nqi) x excess, in whole euro
+      let gap := max (15 * nqi - 100 * covered) 0
+      let due := gap * excess / (100 * nqi)
+      if due ≤ 0 then [] else
+      [flatCharge .cit "Domestic top-up tax (qualified domestic top-up tax, 15 % minimum)" due (base := excess)
+        (statute := s!"TCA 1997 ss. 111C (1), 111AD (2)-(4), 111AE, 111AX (2026: 9.4 % payroll, 7.4 % tangible assets), 111AAC, 111AAD: net qualifying income {nqi}, covered taxes {covered}, exclusion {sbie}")] }
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
+    extra := [topUpFamily],
     pit := .line (fun args c => pitLine26 args c.raw) "Revenue tax rates, bands and reliefs 2026 (credits and bands unchanged); USC 2 % band 16 688 / third band 41 344 (Revenue rate table, B: Finance Act 2025 not read); PRSI Class A1 4,2 % to 30.9.2026, 4,35 % from 1.10.2026 (DSP advance notices); 1.x copy IeGlobal/Y2026/Pit (yp2026); Class S, WFP thresholds, child benefit at 2025 values: B",
     families := familyYear,
     absent := [{ oecd := .wealth, why := "\"There are currently no net wealth/worth taxes on individuals in Ireland\" (PwC 5.8.2026)." }],

@@ -178,7 +178,7 @@ calculée en appliquant un taux de 3 % sur le montant des sommes perçues en con
 dans la mesure où ces sommes sont rattachables à la France." Inputs: `company.digitalServicesRevenueFrance` (the sums
 attributable to France) and `company.digitalServicesRevenueWorld`; both thresholds must be exceeded (the thresholds
 are those of the previous calendar year and of the group: the amounts given are taken as such). Checked on the code
-itself (shift 5, DILA LEGI archive of 8 Nov 2026): CIBS art. L. 453-65 "excède 750 millions d'euros", L. 453-66
+itself (DILA LEGI archive of 8 Nov 2026): CIBS art. L. 453-65 "excède 750 millions d'euros", L. 453-66
 "excède 25 millions d'euros", L. 453-70 "2° Le taux de 3 %". -/
 def tsnDue (fr world : Int) : Int :=
   if world > 750000000 && fr > 25000000 then divR .halfUp (fr * 300) 10000 else 0
