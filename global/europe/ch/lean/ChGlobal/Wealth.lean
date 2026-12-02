@@ -1319,8 +1319,9 @@ def statedVdOrdinaryEstate (g : CanonGlobal) : Bool :=
     -- REFEREE_NOTES/TEST_REQUESTS: e03193/e03205; ordinary tax above stays on.
     !(t.kind == .inheritance && t.statutoryValue == 10000 && t.relation != .child) &&
     (t.relation == .child || t.relation == .parent || t.relation == .sibling ||
-     t.relation == .nieceNephew || t.relation == .unrelated) &&
-    (t.relation != .child ||
+     t.relation == .nieceNephew || t.relation == .unrelated ||
+     (t.relation == .grandchild && t.kind == .gift)) &&
+    (!(t.relation == .child || t.relation == .grandchild) ||
      -- LMSD31: primarysouche≤1000000 is exempt without a general-table lookup.
      (t.kind == .inheritance && t.statutoryValue <= 1000000) ||
      ChGlobal.VaudEstate.childTableAvailable
@@ -1340,6 +1341,16 @@ def vdOrdinaryEstateTax (t : Transfer) : Int :=
       let rate := if t.kind == .gift then ChGlobal.VaudEstate.rateA b
                   else ChGlobal.VaudEstate.inheritanceRateA b
       divR .down (b * rate) 100000
+  else if t.relation == .grandchild then
+    -- A gift to a grandchild (3 Dec 2026). LMSD art. 34 and annexed barème A «Ligne directe descendante»: the same
+    -- scale as a child. LMSD art. 16 al. 1 let. c: no tax on gifts «égales ou inférieures à 10'000 francs par
+    -- bénéficiaire ... Au-delà de ce montant, elles sont imposables sur l'intégralité»; the 300'000 francs of let.
+    -- c bis are for the donor's children only (Administration cantonale des impôts, vd.ch: «Cette disposition
+    -- n'est applicable qu'aux enfants du donateur. Dès lors, les petits-enfants du donateur ... ne peuvent
+    -- bénéficier de l'exonération»). An inheritance by a grandchild (souche) stays uncomputed.
+    if t.statutoryValue <= 10000 then 0 else
+      let b := vdOrdinaryEstateBase t
+      divR .down (b * ChGlobal.VaudEstate.rateA b) 100000
   else if (if t.kind == .gift then t.statutoryValue <= 10000 else t.statutoryValue < 10000) then 0 else
     let b := vdOrdinaryEstateBase t
     let cls := match t.relation with

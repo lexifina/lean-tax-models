@@ -15,6 +15,15 @@ def ordinaryFinancialGainReady (c : Canon) : Bool :=
     (c.bool? "beFinancialGainNetBasisConfirmed").getD false &&
     (c.bool? "beFinancialGainSeparateAssessmentConfirmed").getD false
 
+/-- Plus-values internes (3 Dec 2026). CIR 92 art. 90, al. 1er, 9°, a), as replaced by the loi du 6 avril 2026
+introduisant un impôt sur les plus-values sur les actifs financiers (Moniteur belge 21 avril 2026, read 3 Dec 2026),
+effective 1 January 2026: gains on shares sold «par un cédant qui, à lui seul ou avec son conjoint, ses
+descendants, ascendants et collatéraux jusqu'au deuxième degré inclusivement et ceux de son conjoint, exerce sur le
+cessionnaire un contrôle direct ou indirect»; art. 171, 1°, a): «au taux de 33 %». The exempt first tranche of
+art. 96/2, al. 1er, 2° is for the gains of 9°, c) only, so none is deducted. The household states the fact with
+`beGainSaleToControlledCompany` (beside the three confirmations of the net gain). -/
+def internalGain26 (c : Canon) : Bool := (c.bool? "beGainSaleToControlledCompany").getD false
+
 /-- CIR1712(e), effective1January2026: «2° au taux de 10 %»;
 «les plus-values visées à l'article 90, alinéa 1er, 9°, c)».
 CIR96/2al1(2): «la première tranche de 4.855 euros» (base amount);
@@ -24,6 +33,7 @@ The net input is annual whole EUR before that EUR10000 allowance, for one taxpay
 No earlier-year allowance carry exists in the first year of this new exemption. -/
 def ordinaryFinancialGainTaxCents (c : Canon) : Int :=
   if ordinaryFinancialGainReady c then
+    if internalGain26 c then 33 * max 0 c.capitalGains else
     let base := max 0 (100 * c.capitalGains - 1000000)
     base / 10
   else 0
@@ -36,7 +46,7 @@ def fixOrdinaryFinancialGain26 (c : Canon) (o : Out) : Out :=
       ["capitalGains: income2026 CIR92art90(9)(c),92,96/2,102 and171; financial-asset class, net annual basis, taxpayer allocation, exemptions and assessment comparison are required; amount not computed for this profile"] }
   else
     let gain := max 0 (100 * c.capitalGains)
-    let allowance := min gain 1000000
+    let allowance := if internalGain26 c then 0 else min gain 1000000
     let tax := ordinaryFinancialGainTaxCents c
     match o.detail.lookup "federalCents" with
     | some (Json.num fed) =>
