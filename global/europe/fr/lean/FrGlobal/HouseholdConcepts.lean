@@ -115,6 +115,7 @@ inductive Act where
   | realActivityPension (pass minimumCents : Int) (complementary : Bool)
   | realActivityInsurance (pass minimumBp capPass rateBp : Int)
   | realActivityHealth (pass : Int)
+  | realActivityFamily (pass : Int)
   | pensionSocial (rateBp : Int)
   /-- Keep ordinary remuneration, including declared housing, before the CGI83(2°) income-tax inclusion. -/
   | capturePensionWages
@@ -383,6 +384,20 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
     let baseCents := pos (x * 100 - abatCents)
     let t := frHealthAmount pass baseCents
+    if t == 0 then st else
+    { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
+        (statute := r.statute) (base := divR .halfUp baseCents 100)] }
+  | .realActivityFamily pass =>
+    -- CSS L.613-1 and D.613-1 (decree 2024-688, periods from 2025): allocations familiales of the
+    -- travailleur indépendant on the L.131-6 base (L.136-3 III « abattement de 26 % », D.136-5 bounds).
+    -- D.613-1: 1° « Nul lorsque ce revenu est inférieur ou égal à 110 % » of the PASS; 2° between 110 %
+    -- and 140 %: « Taux = [(3,10 %) / (0,3 × PSS)] × (r - 1,1 × PSS) »; 3° « Egal à 3,10 % » from 140 %.
+    let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
+    let baseCents := pos (x * 100 - abatCents)
+    -- CSS L.133-10: « arrondi à l'euro le plus proche » for the annual contribution.
+    let t := if baseCents ≤ pass * 110 then 0
+      else if baseCents ≥ pass * 140 then divR .halfUp (baseCents * 310) 1000000
+      else divR .halfUp (baseCents * 310 * (baseCents - pass * 110)) (pass * 30 * 1000000)
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
         (statute := r.statute) (base := divR .halfUp baseCents 100)] }
@@ -958,6 +973,18 @@ def frRealHealth (pass : Int) : Rule :=
     taxable := fun a _ => if flag a "frIndependentStandardHealth" then frRealActivityProfit a else frRealL6311Profit a,
     acts := [.realActivityHealth pass] }
 
+/-- CSS L.613-1 (every travailleur indépendant owes the allocations familiales contribution on the
+L.131-6 base) and D.613-1 1°-3° as written by decree 2024-688 (periods from 2025): nil up to 110 % of
+the PASS, « Taux = [(3,10 %) / (0,3 × PSS)] × (r - 1,1 × PSS) » between 110 % and 140 %, 3,10 % from
+140 %. CLEISS 2026 (régime des indépendants): 52 866 EUR / 67 284 EUR, « 0 à 3,1 % », « 3,1 % ».
+Ordinary full-year real-regime activity, no contribution relief. -/
+def frRealFamily (pass : Int) : Rule :=
+  { key := "businessRevenue", otherKeys := ["selfEmployment", "frIndependentRealProfit"],
+    who := .adult, name := "Allocations familiales sur activité indépendante",
+    statute := "CSS L.613-1; D.613-1 1°-3° (decree 2024-688 art.6, periods from 2025): nil to 110 % PASS, progressive to 3,10 % at 140 % PASS; base L.131-6 I, L.136-3 I/III, D.136-5; L.133-10; ordinary full-year real-regime activity, no contribution relief",
+    taxable := fun a _ => frRealActivityProfit a,
+    acts := [.realActivityFamily pass] }
+
 /-- CSS D.621-3 I (both versions spanning 2025/2026), D.632-1 and D.632-2.
 Ordinary full-year active BIC trade/services use the same express real-regime base contract
 as the pension rules. Rates/floors/caps verified from official DILA XML;
@@ -1032,12 +1059,12 @@ def frCar (year evCap : Int) : Rule :=
     acts := [.add "wages" .income] }
 
 -- January2025 SMIC: décret2024-951 art.1 « 11,88 euros » (1188 cents); D.633-2 « 450 fois ».
-def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 2025 4582] ++ frPensionSocialRules 2025 ++ frRealServicePensions 47100 (450 * 1188) ++ frRealServiceInsurance 47100 ++ [frRealHealth 47100]
+def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 2025 4582] ++ frPensionSocialRules 2025 ++ frRealServicePensions 47100 (450 * 1188) ++ frRealServiceInsurance 47100 ++ [frRealHealth 47100, frRealFamily 47100]
 /-- 2026 non-regulated liberal micro-social rate: Service-Public F36232, verified 1 January 2026:
 « Le montant des cotisations sociales pour les activités libérales non réglementées est égal à 25,6 % du chiffre d'affaires. »
 https://entreprendre.service-public.gouv.fr/vosdroits/F36232 (`businessActivity = profession` denotes this activity class). -/
 -- CLEISS2026 publishes pension minimum base « 5 409 € » = D.633-2 450 * January SMIC1202 cents.
-def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 2026 4641] ++ frPensionSocialRules 2026 ++ frRealServicePensions 48060 (450 * 1202) ++ frRealServiceInsurance 48060 ++ [frRealHealth 48060]
+def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 2026 4641] ++ frPensionSocialRules 2026 ++ frRealServicePensions 48060 (450 * 1202) ++ frRealServiceInsurance 48060 ++ [frRealHealth 48060, frRealFamily 48060]
 
 def disp25 : List DispRule := [
   { key := "acquiredBy", name := "Prix d'acquisition d'un bien reçu par donation ou succession",
