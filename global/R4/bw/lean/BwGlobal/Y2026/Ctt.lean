@@ -3,7 +3,7 @@ import BwGlobal.Model
 /-!
 # Botswana 2026/27: capital transfer tax on gifts received (4300)
 
-. Capital Transfer Tax Act Cap. 53:02 (eLaws consolidation through Act 19 of 2019 and S.I. 17 of 2020,
+2026-11-30. Capital Transfer Tax Act Cap. 53:02 (eLaws consolidation through Act 19 of 2019 and S.I. 17 of 2020,
 BURS copy `bw_burs_ctt_act_20261130.txt`):
 * s. 2: "chargeable disposal" means "(a) any gratuitous disposal of property"; "tax year" means "any period of 12 months
   commencing on the first day of July".

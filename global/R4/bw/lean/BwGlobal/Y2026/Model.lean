@@ -82,7 +82,27 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => cttNotes g }
 
-def model : GlobalModel := BwGlobal.model.forYear plan
+/-- Council rates on a home (2 Dec 2026). Local Government (Valuation and Rating) Regulations, 2019 (S.I. No. 54 of
+2019, made under ss. 39 and 92 of the Local Government Act, Cap. 40:01; read 2 Dec 2026 through OCR of the
+published instrument): reg. 12 (1) «a Council may, not more than once in every financial year, assess, raise and
+levy a rate upon all different categories of rateable property within the Council area»; reg. 2: the valuation roll
+states for each property «the net annual value set by the assessor and the rateable value»; reg. 12 (4): the
+Minister may direct a lower rate or none for a class of property. The rate is each Council's and the rate of the
+Gaborone City Council in force was not found on an official host, so it is an input without a default:
+`localRates.propertyTax` (percent of the rateable value; on the line, in the household or on the asset), applied to
+the asset's assessed value (the valuation roll), else its market value. Without the rate nothing is booked and the
+line is listed. The body of Part VIII of the Act (non-rateable property) was not read. -/
+def councilRates : LocalTax :=
+  { key := "propertyTax", name := "Council rates", base := .assets [.home, .realEstate, .land],
+    unit := .percent,
+    statute := "Local Government (Valuation and Rating) Regulations, 2019 (S.I. 54 of 2019) reg. 12 (1): rate levied by the Council on rateable property" }
+
+def councilRates26 : Family := councilRates.family
+
+def model : GlobalModel :=
+  { BwGlobal.model.forYear plan with
+    families := (BwGlobal.model.forYear plan).families ++ [councilRates26],
+    unsupported := fun args g => (BwGlobal.model.forYear plan).unsupported args g ++ councilRates.unknown g }
 
 #guard (BwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
