@@ -246,10 +246,21 @@ def fhsaDeduction (a : Json) : Int :=
   min (pos (intField a "fhsaContribution"))
     (min (8000 + min 8000 (pos (intField a "fhsaCarryForward"))) (pos (40000 - intField a "fhsaLifetimeUsed")))
 
+/-- Income Tax Act s. 66.1 (3) (a) (Justice Laws consolidation of 29 October 2026): a taxpayer that is not a
+principal-business corporation "may ... deduct such amount as the taxpayer claims not exceeding ... the taxpayer's
+cumulative Canadian exploration expense at the end of the year"; s. 66.1 (6): the cumulative expense is the expense
+incurred (s. 66 (12.61): renounced expense is the shareholder's) less the amounts deducted in earlier years. Adult
+keys: `flowThroughCee` (renounced to the investor in the year), `cceeOpening` (the cumulative expense carried in from
+earlier years) and `cceeClaim` (the amount claimed; absent or 0: the whole pool, as before). -/
+def cceeDeduction (a : Json) : Int :=
+  let pool := pos (intField a "flowThroughCee") + pos (intField a "cceeOpening")
+  let claim := pos (intField a "cceeClaim")
+  if claim > 0 then min claim pool else pool
+
 /-- Ordinary income added to an adult (dollars; negative: a deduction). -/
 def ordinary (a : Json) : Int :=
   let (incl, ded) := stockOption a
-  incl - fhsaDeduction a + pos (intField a "rrspWithdrawal") - pos (intField a "flowThroughCee")
+  incl - fhsaDeduction a + pos (intField a "rrspWithdrawal") - cceeDeduction a
   + pos (intField a "oasPension") + pos (intField a "companyCarStandbyBenefit")
 
 /-- s. 127 (5), (9): 15 % of flow-through mining expenditure renounced to the investor, a federal credit (cents). -/
