@@ -196,7 +196,9 @@ def out (o : Opts) (c : Canon) : Out :=
         [mk a aFirst half1, mk b (!aFirst) half2]
     | _ =>
       let p := ps.headD {}
-      [{ persons := [p], parent := n > 0, kidHalves := 2 * n, kidCredits := n, interest := c.interest,
+      -- DBG Art. 33 Abs. 1 lit. g, Art. 35 Abs. 1 lit. c, Art. 36 Abs. 2; StG ZH § 31, § 35 Abs. 2: a household stated
+      -- as married with one adult listed is still a couple in undivided marriage (married tariff and deductions).
+      [{ persons := [p], married := c.married, parent := n > 0, kidHalves := 2 * n, kidCredits := n, interest := c.interest,
          dividends := c.dividends, qualifying := qual, rental := c.rentalIncome, famAllow := allowTx,
          charitable := c.charitable, privateInterest := privateInterest, yr := c.year }]
   -- FamZG Art. 19 Abs. 1bis-2: a household whose earners all stay below the minimum income counts as
