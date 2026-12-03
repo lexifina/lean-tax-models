@@ -1,3 +1,4 @@
+import SiGlobal.FamilyPay
 import SiGlobal.ShareAccounts
 import SiGlobal.HistoricalEmployer
 import SiGlobal.Model
@@ -13,4 +14,4 @@ import SiGlobal.MF
 /-- `siglobal`: without `--global` exactly the 1.x exe; with `--global` kernel 2.0. -/
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain SiGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (SiGlobal.ShareAccounts.dated (SiGlobal.HistoricalEmployer.dated (SiGlobal.HouseholdConcepts.dated (SiGlobal.CxxConcepts.wrap (SiGlobal.ShareGainParticipation.dated SiGlobal.MF.dated))))) args
+  TaxKernel.Global.datedMain legacyMain (SiGlobal.FamilyPay.dated (SiGlobal.ShareAccounts.dated (SiGlobal.HistoricalEmployer.dated (SiGlobal.HouseholdConcepts.dated (SiGlobal.CxxConcepts.wrap (SiGlobal.ShareGainParticipation.dated SiGlobal.MF.dated)))))) args

@@ -478,7 +478,7 @@
 "currency": "DKK",
 "exe": "global/europe/dk/lean/.lake/build/bin/dkglobal",
 "fx": 6.6,
-"mtime": 1796274116,
+"mtime": 1796282657,
 "years": [
 2022,
 2023,
@@ -799,7 +799,7 @@
 "currency": "EUR",
 "exe": "global/europe/ie/lean/.lake/build/bin/ieglobal",
 "fx": 0.885,
-"mtime": 1796236590,
+"mtime": 1796282657,
 "years": [
 2025,
 2026
@@ -1362,7 +1362,7 @@
 "currency": "NOK",
 "exe": "global/europe/no/lean/.lake/build/bin/noglobal",
 "fx": 10.4,
-"mtime": 1796279906,
+"mtime": 1796282657,
 "years": [
 2025,
 2026
@@ -1627,7 +1627,7 @@
 "currency": "EUR",
 "exe": "global/europe/si/lean/.lake/build/bin/siglobal",
 "fx": 0.885,
-"mtime": 1796252169,
+"mtime": 1796282814,
 "years": [
 2022,
 2023,
