@@ -34,13 +34,39 @@ def businessRates26 (rv : Int) : Int := divR .down (pos rv * multiplierFor26 rv)
 def councilTaxExcluded26 (region : String) : Bool :=
   isNorthernIrelandRegion region || isWalesRegion region || (isScotlandRegion region && !scotlandMapped26 region)
 
+/-- 2026-27 (3 Dec 2026): LGFA 1992 s. 11 (1) (a): «where on any day ... there is only one resident of the dwelling» the
+amount is reduced by 25 % (one adult in the household line; `ukOtherAdultResident` true: none); s. 13A and the billing
+authority's council tax reduction scheme: `ukCouncilTaxSupportPct` (the percentage the scheme takes off; schemes are local
+and not read). s. 6 (2) (b): a resident tenant is the liable person: household keys `ukRentedBand` ("A".."H") and
+`ukRentedRegion` (the billing authority's ONS code) charge the rented home. -/
+def ctReduce26 (g : CanonGlobal) (x : Int) : Int :=
+  let single := g.household.adults.length == 1 && !boolField g.household.raw "ukOtherAdultResident"
+  let y := if single then x * 3 / 4 else x
+  y * (100 - min 100 (pos (intField g.household.raw "ukCouncilTaxSupportPct"))) / 100
+
+def bandIdxOf (s : String) : Option Nat :=
+  match s.trimAscii.toString.toUpper with
+  | "A" => some 0 | "B" => some 1 | "C" => some 2 | "D" => some 3 | "E" => some 4 | "F" => some 5 | "G" => some 6 | "H" => some 7
+  | _ => none
+
+def tenantCouncilTax26 (g : CanonGlobal) : List Charge :=
+  if g.entity == .company || g.year != 2026 || g.assets.any (·.kind == .home) then [] else
+  match bandIdxOf (strField g.household.raw "ukRentedBand") with
+  | none => []
+  | some b =>
+    let r := strField g.household.raw "ukRentedRegion"
+    if councilTaxExcluded26 r then [] else
+    [flatCharge .propertyRecurrent "Council tax (resident tenant)" (ctReduce26 g (councilTax26ByBand 0 (some b) r)) (level := .local)
+      (statute := "LGFA 1992 ss. 5, 6 (2) (b), 11 (1) (a), 13A; MHCLG 2026-27 area Band D of the billing authority")]
+
 def councilTaxCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
+  tenantCouncilTax26 g ++
   (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && !councilTaxExcluded26 a.region).map fun (a, i) =>
     let bandOpt := assetBandIdx g i
     let byAuthority := UkGlobal.CouncilTaxRates.bandDByONS26.any (fun row => row.1 == a.region)
     charge .propertyRecurrent (if scotlandMapped26 a.region then "Council tax (Scotland authority)" else if byAuthority then "Council tax (England authority)" else "Council tax (Westminster)")
-      a.statutoryValue (fun v => v) (fun v => councilTax26ByBand v bandOpt a.region)
+      a.statutoryValue (fun v => v) (fun v => if g.year == 2026 then ctReduce26 g (councilTax26ByBand v bandOpt a.region) else councilTax26ByBand v bandOpt a.region)
       (event := s!"asset {i + 1}") (level := .local)
       (statute := if scotlandMapped26 a.region then "LGFA1992 s.74(1)-(2),(5); Scottish Government CTAS2026, Council Tax by Band2026-27, local-authority statutory returns; excludes water/sewerage and reductions; wholeGBP down; source https://www.gov.scot/publications/council-tax-datasets/"
         else if byAuthority then "LGFA 1992 ss. 1(2)(a), 5(1)-(2),(6), 30(1)-(2),(10)-(11), 31A, 36(1), 40; MHCLG 2026-27 CTR1 Line 17 area Band D council tax (incl. local and major precepts)"
