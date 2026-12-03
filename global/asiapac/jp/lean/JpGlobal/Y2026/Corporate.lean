@@ -45,16 +45,41 @@ def wageCredit (g : CanonGlobal) : Int :=
   let last := intField j "payLastYear"
   let co := g.company
   if now ≤ 0 || last ≤ 0 || now ≤ last then 0 else
-  if !co.flags.contains "sme" || co.flags.contains "nationalSmallExcluded" then 0 else
+  if !co.flags.contains "sme" || co.flags.contains "nationalSmallExcluded" then
+    -- 第1項 (Act No. 12 of 2026), 特定法人: 2,000 or fewer regular employees (10,000 with the companies it controls);
+    -- continuing-employee pay up 4 % or more: 10 % of the rise in total pay, 15 % from 5 %, 25 % from 6 %, + 5 %
+    -- certified; at most 20 % of the tax; business years beginning 1 April 2026 to 31 March 2027. Larger companies:
+    -- no credit (the general measure is repealed). `continuingPayThisYear` / `continuingPayLastYear` when given,
+    -- else the total pay figures; `regularEmployees` (else `employees`), `controlledCompaniesEmployees`; a company
+    -- with capital of 1,000,000,000 yen or more and 1,000 or more employees needs `multiStakeholderPublished`.
+    let start := measureStart g
+    let emp := intField j "regularEmployees" (intField j "employees" (-1))
+    let cap := intField j "paidUpCapital" (intField j "capital" 0)
+    let cNow := intField j "continuingPayThisYear" now
+    let cLast := intField j "continuingPayLastYear" last
+    if start < 20260401 || start > 20270331 || emp < 0 || emp > 2000
+        || emp + pos (intField j "controlledCompaniesEmployees") > 10000 || cLast ≤ 0 then 0 else
+    if cap ≥ 1000000000 && emp ≥ 1000 && !boolField j "multiStakeholderPublished" then 0 else
+    let r1 : Int := if cNow * 100 ≥ cLast * 106 then 25 else if cNow * 100 ≥ cLast * 105 then 15 else if cNow * 100 ≥ cLast * 104 then 10 else 0
+    if r1 == 0 then 0 else
+    let rate1 := r1 + (if boolField j "jpChildcareOrWomenCertified" then 5 else 0)
+    min (divR .down (rate1 * (now - last)) 100) (divR .down (20 * citTaxJ co) 100)
+  else
   let inc := now - last
   if 1000 * inc < 15 * last then 0 else
   let rate : Int := (if 1000 * inc ≥ 25 * last then 30 else 15) + (if boolField j "jpChildcareOrWomenCertified" then 5 else 0)
   min (divR .down (rate * inc) 100) (divR .down (20 * citTaxJ co) 100)
 
+/-- The wage-increase credit and the research credit of 租税特別措置法 42条の4 (`JpGlobal.Corporate.rdCredit`:
+`company.rdSpend`, `rdEntrustedAbroad` at 70 %, `rdComparison`, `averageSales`), together at most the tax. -/
+def creditsTotal (g : CanonGlobal) : Int :=
+  let t := citTaxJ g.company
+  min t (wageCredit g + rdCredit g t)
+
 def citChargeWithCredit (co : Company) (c : Int) : Charge :=
   let ch := citChargeJ co
   { ch with credit := c, due := ch.gross - c,
-            statute := ch.statute ++ "; 租税特別措置法 42条の12の5 第2項: wage-increase credit of 15 % (30 % from a 2.5 % rise, +5 % certified) of the rise in pay, limited to 20 % of the tax" }
+            statute := ch.statute ++ "; 租税特別措置法 42条の12の5 第2項: wage-increase credit of 15 % (30 % from a 2.5 % rise, +5 % certified) of the rise in pay, limited to 20 % of the tax; 第1項 (特定法人, 2,000 or fewer employees): 10 / 15 / 25 % from a 4 / 5 / 6 % rise of continuing-employee pay; 42条の4: research credit, research entrusted abroad at 70 %" }
 
 /-- A levy on the corporation tax, recomputed on the tax after the credit. -/
 def reTax (ch : Charge) (n rate : Int) : Charge :=
@@ -77,7 +102,7 @@ def defenceChargeFor (g : CanonGlobal) : Charge :=
   let active := start == 0 || start >= 20260401
   let months := min 12 (max 1 (intField j "accountingPeriodMonths" 12))
   let deduction := 5000000 * months / 12
-  let reference := citTaxJ g.company - wageCredit g
+  let reference := citTaxJ g.company - creditsTotal g
   let taxable := if active then base1000 (pos (reference - deduction)) else 0
   charge .cit "防衛特別法人税 (defence special corporation tax)" reference (fun _ => taxable)
     (fun _ => (Rule.downTo 100).apply (divR .down (400 * taxable) BP))
@@ -94,7 +119,7 @@ def families : List Family :=
        -- f29 correction (2026-11-26): the 2025 enterprise tax (ot5) was not on the 2026 key. 地方税法 72条の24の7 第1項
        -- and 特別法人事業税法 7条 as returned by the e-Gov API on 2026-11-26 (the text in force in 2026) carry the same rates
        -- as the 2025 family (3.5 / 5.3 / 7 % and 37 %; size-based 1.0 % and 260 %): the 2025 charges are used.
-       ++ (let c := wageCredit g; let n := citTaxJ g.company - c; [if c == 0 then citChargeJ g.company else citChargeWithCredit g.company c, if c == 0 then localCorp g.company else reTax (localCorp g.company) n 1030, defenceChargeFor g, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, if c == 0 then prefecturalInhabitants g.company else reTax (prefecturalInhabitants g.company) n 100, if c == 0 then municipalInhabitants g.company else reTax (municipalInhabitants g.company) n 600]) ++ gaikeiCharges g enterpriseCo }]
+       ++ (let c := creditsTotal g; let n := citTaxJ g.company - c; [if c == 0 then citChargeJ g.company else citChargeWithCredit g.company c, if c == 0 then localCorp g.company else reTax (localCorp g.company) n 1030, defenceChargeFor g, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, if c == 0 then prefecturalInhabitants g.company else reTax (prefecturalInhabitants g.company) n 100, if c == 0 then municipalInhabitants g.company else reTax (municipalInhabitants g.company) n 600]) ++ gaikeiCharges g enterpriseCo }]
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   JpGlobal.Corporate.unsupported args g
