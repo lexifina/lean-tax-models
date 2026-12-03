@@ -40,6 +40,9 @@ def families : List Family := [sscF]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if g.entity != .company && g.household.adults.any (·.wages > 0) && intField g.household.raw "employerOntarioPayroll" ≤ 0 then
+    ["3000 Ontario Employer Health Tax on a household's wages: 1.95 % of Ontario remuneration, with an exemption of $1,000,000 only for an employer whose total Ontario remuneration is at most $5,000,000 (EHT Act s. 2 (2), s. 2.1); the employer's total payroll is not known: not charged (state household.employerOntarioPayroll)"]
+   else []) ++
   CaGlobal.Social.wsibNote "2026" args g
 
 /-- 2026 (entry 18): WSIB 2026 premium rates (secondary): average "$1.23
