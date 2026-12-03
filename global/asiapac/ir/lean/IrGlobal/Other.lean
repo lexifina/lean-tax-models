@@ -10,7 +10,7 @@ lists: a cited absence where the registry records the tax as not levied, a C ent
 namespace IrGlobal.Other
 open TaxKernel TaxKernel.Global
 
-/-- Corrected 2 Dec 2026 (X-2da8a2ea, X-ecf6eda5). Direct Taxes Act ماده ۱۴۳ مکرر, Persian text republished by the
+/-- 2 Dec 2026. Direct Taxes Act ماده ۱۴۳ مکرر, Persian text republished by the
 Ministry of Economic Affairs and Finance in 1404 (https://www.mefa.ir/news/731658/,
 SHA-256 5841f1df…): "از هر نقل و انتقال سهام و حق تقدم سهام شرکتها اعم از ایرانی و خارجی در بورسها یا بازارهای خارج از
 بورس دارای مجوز، مالیات مقطوعی به میزان نیم‌درصد (۰. ۵%) ارزش فروش سهام و حق تقدم سهام وصول خواهد شد": a final 0.5 % of
