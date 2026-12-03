@@ -224,8 +224,29 @@ private def madridCashPairDue? (g : CanonGlobal) : Option (Nat × Int) := do
   let due := divR .down (isdGrossTicks totalBase * coef current * isdBase current) (100 * BP * BP * totalBase) -- LISD art. 30.1: apply the aggregate average only «a la base liquidable de la actual adquisición».
   return (index, due)
 
+/-- Ley 29/1987 art. 30.1 and 30.3: gifts by the same donor to the same donee «dentro del plazo de tres años, a
+contar desde la fecha de cada una, se considerarán como una sola transmisión»; the cuota applies to the base of the
+present gift «el tipo medio correspondiente a la base liquidable teórica del total de las adquisiciones acumuladas»,
+that total being the sum of the bases of the earlier gifts and the present one. A gift record's `prior` entries with
+`yearsBefore` from 1 to 3 are earlier gifts from the same donor (their value takes the reductions of the present
+gift's group); entries further back are outside the three years. -/
+def isdAccumulatedDue? (t : Transfer) (raw : Lean.Json) (d : String) : Option Int :=
+  if t.kind != .gift then none else
+  let priors := (arrField raw "prior").toList.filter fun p =>
+    let y := intField p "yearsBefore" (-1)
+    1 ≤ y && y ≤ 3 && intField p "value" > 0
+  if priors.isEmpty || isdBase t ≤ 0 then none else
+  let priorBase := isum (priors.map fun p => isdBase { t with value := intField p "value", assessed := -1 })
+  let totalBase := isdBase t + priorBase
+  some (divR .down (isdGrossTicks totalBase * coef t * isdBase t * (BP - bonifBpOn t d)) (100 * BP * BP * BP * totalBase))
+
 def isdMadridCharges (g : CanonGlobal) : List Charge :=
-  let pair := madridCashPairDue? g
+  let pair0 := madridCashPairDue? g
+  let rawsT := (arrField g.raw "transfers").toList
+  let accum : List (Nat × Int) := ((((p16esDated g).zipIdx.map (fun ((t, d), k) => (t, d, rawsT.getD k Lean.Json.null))).filter
+      (fun (t, _, _) => t.relation != .charity)).zipIdx.filter (fun ((t, d, _), _) => !p17esUndated t d)).filterMap fun ((t, d, r), i) =>
+    (isdAccumulatedDue? t r d).map (fun due => (i, due))
+  let pair : Option (Nat × Int) := match pair0 with | some p => some p | none => accum.head?
   (((p16esDated g).filter (fun (t, _) => t.relation != .charity)).zipIdx.filter (fun ((t, d), _) => !p17esUndated t d)).map fun ((t, d), i) =>
     let current := pair.filter (fun result => result.1 == i)
     charge .estate (if t.kind == .inheritance then "Impuesto sobre Sucesiones" else "Impuesto sobre Donaciones") t.statutoryValue
