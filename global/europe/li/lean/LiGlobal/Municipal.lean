@@ -55,7 +55,7 @@ def decideFor (year : String) (household : Canon) : Decision :=
   let business := fieldPlace household "businessMunicipality"
   let mode := (household.str? "municipalAssessment").getD ""
   if mode == "sourceOnly" then .sourceOnly
-  -- SteG Art. 6 Abs. 2, 5 Bst. c; Art. 23 Abs. 2 Bst. abis (ordinary assessment of a non-resident's domestic
+  -- 2026-11-30: SteG Art. 6 Abs. 2, 5 Bst. c; Art. 23 Abs. 2 Bst. abis (ordinary assessment of a non-resident's domestic
   -- employment income "sofern der Bruttoerwerb 211 400 Franken oder mehr beträgt"), Abs. 5 Bst. b ("in den übrigen Fällen ein
   -- jährlich im Finanzgesetz festzulegender" Zuschlag); Finanzgesetz für das Jahr 2026 (LGBl. 2025 Nr. 556) Art. 2: "wird für
   -- das Steuerjahr 2026 mit 150 % festgelegt". One non-resident adult with wages only (no business, property or rent, not an

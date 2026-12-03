@@ -65,7 +65,7 @@ def citF : Family :=
       if g.entity == .company && rerApplies g then [rerCharge g] ++ (whtFor g.company).charges g.company
       else (citFamilyFor (whtFor g.company)).run a g p }
 
-def families : List Family := [citF]
+def familiesBase0 : List Family := [citF]
 
 def absent : List Absent :=
   []
@@ -82,5 +82,31 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 300000
 #guard wht.amount { kind := .interest, amount := 1000000 } == 300000
 #guard wht.amount { kind := .services, amount := 1000000 } == 150000
+
+/-- TUO de la Ley del Impuesto a la Renta art. 32-A a): "Las normas de precios de transferencia serán de aplicación a las
+transacciones realizadas por los contribuyentes del impuesto con sus partes vinculadas"; art. 32 num. 4: the value is
+that of independent parties. Interest paid to the owner above the market rate is adjusted to market value (the limit
+of art. 37 a) num. 1, 30 % of the EBITDA of the previous year above 2,500 UIT of income, is not computed here).
+Company keys: `relatedLoanInterest` (interest paid to the owner or a related party, as deducted in the stated profit),
+`relatedLoanPrincipal` and `marketInterestRateBp` (the ceiling rate the provision names, basis points a year).
+The part not deductible is added back to the profit. Without the keys nothing changes. -/
+def relatedInterestExcess (g : CanonGlobal) : Int :=
+  if g.entity != .company then 0 else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let interest := max (intField co "relatedLoanInterest") 0
+  let principal := max (intField co "relatedLoanPrincipal") 0
+  if interest == 0 then 0 else
+  let overRate : Int := match co.getObjVal? "marketInterestRateBp" with
+    | .ok _ => if principal > 0 then max (interest - principal * max (intField co "marketInterestRateBp") 0 / 10000) 0 else 0
+    | _ => 0
+  let thin : Int := 0
+  min interest (overRate + thin)
+
+def withRelatedInterest (g : CanonGlobal) : CanonGlobal :=
+  if relatedInterestExcess g == 0 then g
+  else { g with company := { g.company with addBacks := g.company.addBacks + relatedInterestExcess g } }
+
+def families : List Family :=
+  familiesBase0.map fun f => { f with run := fun args g prev => f.run args (withRelatedInterest g) prev }
 
 end PeGlobal.Corporate

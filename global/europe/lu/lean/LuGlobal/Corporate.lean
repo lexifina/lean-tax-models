@@ -44,11 +44,40 @@ def p8wht : Wht :=
   { name := "Retenue à la source (revenus de capitaux)", rules := [
     { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "L.I.R. art. 146 (1) 1., art. 148 (1): retenue 15 % on dividends" },   { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 0, statute := "L.I.R. art. 146 (1) 3.: only profit-sharing bond interest is subject: none on ordinary interest" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 0, statute := "L.I.R. art. 146, 152: royalties are not among the income subject to retenue: none" },   { kind := .services, toCompany := none, minStakeBp := 0, rateBp := 0, statute := "L.I.R. art. 152: retenue only on literary, artistic and sports activities in Luxembourg and directors' fees: none on other service fees" }] }
 
+/-- Steueranpassungsgesetz § 6 (as replaced by the loi du 21 décembre 2018, Mémorial A 1164): "(1) La loi fiscale ne peut
+pas être contournée par un abus de formes et d'institutions du droit. ... (2) Si un abus ... est donné, les impôts sont
+à percevoir comme ils auraient dû l'être au cas où la voie juridique utilisée avait été authentique". One business
+divided among associated companies to take the lower bands of the L.I.R. art. 174 scale more than once is taxed as
+one authentic enterprise.
+Company key `associatedCompanies`: a list of records {`profit`, `artificialSplit`}. The profit of the records with
+`artificialSplit` true (the finding that one business was divided among associated companies to reduce tax) is added
+to the company's own profit, the tax is computed on the total, and the company bears its share by profit; the excess
+over its own tax is booked here. Without a flagged record nothing changes: association alone moves nothing. -/
+def associatedSplit (g : CanonGlobal) : List Charge :=
+  if g.entity != .company then [] else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let other := isum ((arrField co "associatedCompanies").toList.map fun r =>
+    if boolField r "artificialSplit" then max (intField r "profit" 0) 0 else 0)
+  let own := max g.company.profit 0
+  if other ≤ 0 || own ≤ 0 then [] else
+  -- the whole company charge moves with the profit: the tax, its 7 % surcharge for the employment fund and the
+  -- municipal business tax with its one allowance of EUR 17 500
+  let municipal := strField (g.raw.getObjValD "company") "municipality" "Luxembourg"
+  let city := municipal == "Luxembourg" || municipal == "Luxembourg City"
+  let t (p : Int) : Int :=
+    let c : Company := { g.company with profit := p }
+    let irc := cit.citTax c
+    irc + divR .down (700 * irc) BP + (if city then divR .down (675 * pos (cit.taxableProfit c - 17500)) BP else 0)
+  let d := t (own + other) * own / (own + other) - t own
+  if d ≤ 0 then [] else
+  [flatCharge .cit "Impôt sur le revenu des collectivités: une entreprise répartie entre sociétés liées (StAnpG § 6)" d (base := own + other)
+    (statute := "Steueranpassungsgesetz § 6 (abus de droit): the art. 174 scale is applied once to the combined profit and borne by profit share")]
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Impôt sur le revenu des collectivités", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [cit.citCharge g.company citStatute] ++ companyContributions g else []) },
+       (if g.entity == .company then [cit.citCharge g.company citStatute] ++ associatedSplit g ++ companyContributions g else []) },
    { name := "1200 Retenue à la source (revenus de capitaux) (8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p8wht.charges g.company else []) }]
