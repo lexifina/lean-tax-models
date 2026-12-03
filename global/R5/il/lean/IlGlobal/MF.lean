@@ -108,7 +108,7 @@ def substantialDividend (g : CanonGlobal) : List Charge :=
       amount id (pct 500) (event := "household dividends")
       (statute := "ITO125B(2)/88; Amendment147s40 and2011tax-burden amendment:30% rather than25%, substantial ownership at receipt or in preceding12months;121B additions computed separately")]
 
-/-- ITO s. 121ב (א1) (Amendment 276, ס"ח 3342 p. 150, from tax year 2025): "נוסף על האמור בסעיף קטן (א),
+/-- 2026-11-30: ITO s. 121ב (א1) (Amendment 276, ס"ח 3342 p. 150, from tax year 2025): "נוסף על האמור בסעיף קטן (א),
 יחיד אשר הכנסתו החייבת ממקורות הוניים בשנת המס עלתה על הסכום הקבוע באותו סעיף קטן, יהיה חייב במס נוסף ... בשיעור של 2%";
 "הכנסה חייבת ממקור הוני" = taxable income other than s. 2(1)-(2) and other personal-exertion income. Taxable residential
 rent (s. 2(6); the gross rent on the s. 122 (a) 10 % track, or the taxable part under the exemption law) is such income and
@@ -143,7 +143,7 @@ def rentSurtax (m : GlobalModel) (args : List String) (g : CanonGlobal) : List C
   [flatCharge .pit "Surtax s. 121ב (א), (א1) on residential rent" add (event := "household rent") (base := r)
     (statute := "ITO s. 121ב (א) 3 % and (א1) 2 % (Amendment 276, ס\"ח 3342 p. 150) above 721,560 (s. 120ב (ה)); rent is income from a capital source")]
 
-/-- National Health Insurance Law s. 14 (ה1) (Economic Policy Law 2004 s. 24(2), ס"ח התשס"ד p. 92): "מבוטח
+/-- 2026-11-30: National Health Insurance Law s. 14 (ה1) (Economic Policy Law 2004 s. 24(2), ס"ח התשס"ד p. 92): "מבוטח
 שמשתלמת לו פנסיה מוקדמת כהגדרתה בסעיף 345ב לחוק הביטוח הלאומי, חייב לשלם למוסד דמי ביטוח בריאות, בשיעורים המשתלמים
 מהכנסת עובד"; NI Law s. 345ב (א): an early pension is one paid under an enactment or employment agreement to an employee or
 former employee before retirement age after full or partial retirement; (ה): for one who also works, the reduced rate covers
@@ -163,9 +163,31 @@ def earlyPensionHealth (m : GlobalModel) (g : CanonGlobal) : List Charge :=
     some (flatCharge .sscEmployee "דמי ביטוח בריאות מפנסיה מוקדמת" he (event := s!"adult {i + 1} pension") (level := .social)
       (base := a.pension) (statute := "National Health Insurance Law s. 14 (ה1); NI Law s. 345ב (א), (ה) (Economic Policy Law 2004 ss. 24(2), 27(5)); employee health rates 2026"))
 
+/-- National Insurance Law s. 348 (ב): "מבוטח שאין לו הכנסה או שהכנסתו אינה מגיעה לסכום המזערי האמור לגביו בלוח י״א,
+ישתלמו בעדו דמי הביטוח כאילו היתה הכנסתו הסכום המזערי האמור". National Insurance Institute, rates from 1 January 2026
+(btl.gov.il, read 3 December 2026): "מי שאינו עובד ואין לו הכנסות חייבות בדמי ביטוח, חייב לשלם דמי ביטוח לאומי
+מינימליים: דמי ביטוח לאומי בסך 143 ש״ח לחודש דמי ביטוח בריאות בסך 123 ש״ח לחודש": 266 a month, 3,192 a year.
+Charged for an adult of 18 up to retirement age (under 62, a man under 67) who has no wage, business income, pension
+or employment benefit in the year. A married woman who does not work is not charged (the homemaker exemption), nor a
+person stated exempt (`ilNationalInsuranceExempt` on the adult: soldier, student arrangements, benefit recipients).
+One who has income not from work pays percentages of it "ולא פחות מהמינימום": only this minimum is booked here. -/
+def nonWorkerMinimum (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  if g.companyOnly || m.year != "2026" then [] else
+  let h := g.household
+  let raws := (arrField h.raw "adults").toList
+  h.adults.zipIdx.filterMap fun (a, i) =>
+    let j := raws.getD i Lean.Json.null
+    let woman := IlTax26.sexOf h i h.adults.length
+    let works := a.wages != 0 || a.selfEmployment != 0 || a.pension != 0 ||
+      intField j "employeeShareBenefit" != 0 || intField j "studyFundEmployer" != 0
+    if works || a.age < 18 || !(a.age < 62 || (!woman && a.age < 67)) || (woman && h.married) ||
+        boolField j "ilNationalInsuranceExempt" then none else
+    some (flatCharge .sscEmployee "דמי ביטוח לאומי ובריאות מינימליים (מי שאינו עובד)" 3192 (event := s!"adult {i + 1} non-worker") (level := .social)
+      (statute := "National Insurance Law s. 348 (ב), Schedule 11; National Health Insurance Law s. 14; National Insurance Institute rates from 1 January 2026: 143 a month national insurance and 123 a month health insurance for one who does not work; percentages on income not from work are not computed"))
+
 def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [.sscSelf],
-     run := fun args g _ => charges m args g ++ coCharges m args g ++ substantialDividend g ++ rentSurtax m args g ++ earlyPensionHealth m g }
+     run := fun args g _ => charges m args g ++ coCharges m args g ++ substantialDividend g ++ rentSurtax m args g ++ earlyPensionHealth m g ++ nonWorkerMinimum m g }
 
 
 def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family m] }
