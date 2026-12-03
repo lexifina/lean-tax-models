@@ -128,13 +128,16 @@ finances 2024, Loi n° 64/AN/23/9ème L arts. 11-17): withheld at source on dist
 négligée" (90K); "Le taux d'imposition applicable est fixé à 5%" (90L). Art. 90G as restored by Loi n° 189/AN/25/9ème L
 (27 Nov 2025) art. 7, without the former exemption below 10 million FDJ, and kept for 2026 by Loi n° 203/AN/25/9ème L
 Title II ("L'ensemble des mesures de la Loi de finances rectificative 2025 demeurent de stricte application").
-The household's `dividends` are read as dividends distributed by companies in Djibouti; event years from 2026 (2025:
-the scope was repealed until 27 November 2025, not dated here). -/
+The household's `dividends` and its dividend records not marked foreign are read as dividends distributed by
+companies in Djibouti; event years from 2026 (2025: the scope was repealed until 27 November 2025, not dated here). -/
+def irvmBase (g : CanonGlobal) : Int :=
+  pos g.household.dividends + pos (isum ((g.incomes.filter (fun x => x.kind == .dividend && !x.foreign)).map (·.amount)))
+
 def irvmHousehold : Family :=
   { name := "1100 Impôt sur les revenus des valeurs mobilières (dividends received)", covers := [.pit],
     run := fun _ g _ =>
-      if g.entity == .company || g.household.dividends ≤ 0 || g.year < 2026 then [] else
-      [charge .pit "Impôt sur les revenus des valeurs mobilières (5 %, withheld on dividends)" g.household.dividends
+      if g.entity == .company || irvmBase g ≤ 0 || g.year < 2026 then [] else
+      [charge .pit "Impôt sur les revenus des valeurs mobilières (5 %, withheld on dividends)" (irvmBase g)
         (fun b => pos b / 1000 * 1000) (fun b => divR .down (500 * b) BP) (bearer := .withheld)
         (statute := "CGI art. 90F-90L (LF 2024 arts. 11-17): 5 % of distributed dividends, fraction below 1,000 FDJ dropped; art. 90G as restored by Loi 189/AN/25 art. 7, kept by Loi 203/AN/25 Title II")] }
 
