@@ -31,10 +31,23 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 1500, statute := "ITA 2007 s. RF 7 (2) (x 0.15)" },
       WhtRule.zero .services "ITA 2007 s. RF 7 (1): NRWT applies only to 'non-resident passive income' (interest, royalties, dividends, YA 1); fees for services are not non-resident passive income; non-resident contractors tax (s. RD 18) only applies to services performed in New Zealand: 0 %" ] }
 
+/-- Investment Boost (Income Tax Act 2007 subpart DI, in force 22 May 2025), as set out by Inland Revenue, "New assets -
+Investment Boost" (ird.govt.nz, pages last updated 8 December 2025 and 31 March 2026): "From 22 May 2025, businesses can
+claim 20% of the cost of new assets as an expense, then claim depreciation as usual on the remaining 80%"; "There is no
+limit to the value of new investments you can claim Investment Boost for"; not for second-hand assets sourced from New
+Zealand, residential buildings or most fixed-life intangible assets. Input: `company.nzInvestmentBoostCost` = cost of
+new investment assets first available for use in the income year (business share); the stated profit is the profit
+before the deduction. Income on a later change of use is not modelled. -/
+def investmentBoost (g : CanonGlobal) : Int :=
+  if g.entity != .company || g.year < 2026 then 0 else
+  let c := intField (g.raw.getObjValD "company") "nzInvestmentBoostCost" 0
+  if c > 0 then c * 20 / 100 else 0
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [cit.citCharge g.company citStatute]
+       [cit.citCharge { g.company with profit := g.company.profit - investmentBoost g }
+           (citStatute ++ (if investmentBoost g > 0 then s!"; ITA 2007 subpart DI (Investment Boost): deduction {investmentBoost g} = 20 % of the cost of new investment assets first available for use in the year" else ""))]
        ++ wht.charges g.company }]
 
 def absent : List Absent :=
