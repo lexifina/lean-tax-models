@@ -56,7 +56,42 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => JoGlobal.F2Property4.notes26 g ++ [] }
 
-def model : GlobalModel := JoGlobal.model.forYear plan
+/-- Interest paid to related persons beyond the 3:1 limit (3 Dec 2026). Income Tax Law No. 34 of 2014 as amended
+to Law 38 of 2018 (Income and Sales Tax Department, English consolidation held with the model's sources, read
+3 Dec 2026) art. 6 (B) (2): deductible are «Interest and murabaha profits paid or accrued to related persons
+provided that the amount that may be deducted does not exceed a percentage of three to one (3:1) of the total debt
+to the paid in capital or to the average equity interest, whichever is greater. It is not permitted to deduct or
+carry forward the interest or murabaha in excess of the permissible limit». The Arabic original was not reachable.
+Inputs on the company: `relatedLoanInterest` (interest to related persons, already deducted in `profit`),
+`relatedLoanPrincipal` (the debt to them) and `paidUpCapital` (the paid-in capital, or the average equity where
+greater). The interest on the part of the debt above three times that capital is added back and bears the 20 %
+income tax and the 1 % national contribution of an ordinary company; other sectors' rates are not told apart. -/
+def joCompanyJson (g : CanonGlobal) : Lean.Json :=
+  match g.raw.getObjVal? "company" with
+  | .ok j => j
+  | .error _ => Lean.Json.null
+
+def joInterestDisallowed (interest debt capital : Int) : Int :=
+  if interest ≤ 0 || debt ≤ 0 then 0 else
+  divR .down (interest * max 0 (debt - 3 * max 0 capital)) debt
+
+def relatedInterest26 : Family :=
+  { name := "1200 Income tax on related-party interest above the 3:1 limit (art. 6 (B) (2))", covers := [.cit],
+    run := fun _ g _ =>
+      if g.entity != .company then [] else
+      let j := joCompanyJson g
+      let add := joInterestDisallowed (intField j "relatedLoanInterest") (intField j "relatedLoanPrincipal") (intField j "paidUpCapital")
+      let due := divR .down (21 * add) 100
+      if due ≤ 0 then [] else
+      [flatCharge .cit "Income tax and national contribution on non-deductible related-party interest" due (base := add)
+        (statute := "Income Tax Law 34/2014 art. 6 (B) (2): interest to related persons on debt above three times the paid-in capital is not deductible; 20 % income tax and 1 % national contribution")] }
+
+#guard joInterestDisallowed 54000 108000 0 == 54000
+#guard joInterestDisallowed 54000 108000 18000 == 27000
+
+def model : GlobalModel :=
+  { JoGlobal.model.forYear plan with
+    families := (JoGlobal.model.forYear plan).families ++ [relatedInterest26] }
 
 #guard (JoGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
