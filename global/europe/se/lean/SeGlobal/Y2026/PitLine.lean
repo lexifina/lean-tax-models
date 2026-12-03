@@ -86,7 +86,10 @@ def nrLine (args : List String) (j out : Json) : Json :=
       c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0
     let sink := c.adults.foldl (fun s a => s + max 0 a.wages * sinkRateBp / 10000) 0
     let useSink := sinkOk && decide (sink < ilTax)
-    let base := if useSink then (il.setObjVal! "incomeTax" (toJson sink)).setObjVal! "localIncomeTax" (toJson (0 : Int))
+    -- Lag (1994:1744) om allmän pensionsavgift 3 §: the fee is computed on earned income "om den enskilde är
+    -- skattskyldig för inkomsten enligt inkomstskattelagen (1999:1229)"; pay taxed under lagen (1991:586) om särskild
+    -- inkomstskatt för utomlands bosatta is not, so no pension fee is charged beside the 22.5 %.
+    let base := if useSink then ((il.setObjVal! "incomeTax" (toJson sink)).setObjVal! "localIncomeTax" (toJson (0 : Int))).setObjVal! "employeeSocial" (toJson (0 : Int))
       else il
     let base := match base.getObjVal? "surtaxes" with
       | .ok (.obj _) =>
