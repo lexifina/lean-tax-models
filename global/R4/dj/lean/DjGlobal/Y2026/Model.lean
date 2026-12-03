@@ -39,6 +39,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1100 Impôt sur les bénéfices professionnels (personnes physiques)" => .same "same: CGI art. 18, 19, 56 (25 % of the net taxable profit); LF 2026 (Loi 203/AN/25) and LFR 2025 (Loi 189/AN/25), read in full for this plan, do not amend them"
   | "4100 Contribution foncière sur les propriétés bâties (rents stated as rentalIncome)" => .same "same: CGI arts. 137-144 not amended (as for the asset family)"
   | "1100 Impôt sur les revenus des valeurs mobilières (dividends received)" => .same "2026 rule itself: CGI art. 90F-90L, art. 90G as restored by Loi 189/AN/25 art. 7 and kept by Loi 203/AN/25 Title II"
+  | "1100 Impôt sur les plus-values (titres sociaux)" => .same "same: CGI arts. 63-68 with LF 2016 arts. 10-11 and LF 2022 art. 16 (10 %); kept by Loi 203/AN/25 Title II"
   | "4300 Droits d'enregistrement on gifts inter vivos and transfers on death (2 %)" => .same "same: CGI art. 491 (2 %); LF 2026 (Loi 203/AN/25) and LFR 2025 (Loi 189/AN/25) do not amend it"
   | _ => .unknown
 

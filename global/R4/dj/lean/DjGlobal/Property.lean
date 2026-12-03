@@ -138,6 +138,26 @@ def irvmHousehold : Family :=
         (fun b => pos b / 1000 * 1000) (fun b => divR .down (500 * b) BP) (bearer := .withheld)
         (statute := "CGI art. 90F-90L (LF 2024 arts. 11-17): 5 % of distributed dividends, fraction below 1,000 FDJ dropped; art. 90G as restored by Loi 189/AN/25 art. 7, kept by Loi 203/AN/25 Title II")] }
 
+/-- model review, 3 Dec 2026. Impôt sur les plus-values on securities. CGI art. 63 as amended by the Loi de finances 2016
+(Loi n° 120/AN/15) art. 10: the tax "s'applique à la plus-value immobilière ainsi qu'à la plus-value des valeurs
+mobilières"; art. 64 (same law, art. 11): "La plus-value nette réalisée à l'occasion de la cession de titres sociaux";
+art. 66 5°: exempt "les personnes dont la plus-value nette imposable ne dépasse pas 100.000 FD par an"; art. 67 a):
+"toute fraction de la plus-value inférieure à 1.000 FD est négligée"; art. 67 b) as rewritten by the Loi de finances
+2022 (Loi n° 142/AN/21) art. 16: "Le taux de l'impôt est fixé à 10% de la plus-value nette pour la première cession";
+art. 68: the gain is the sale price less selling costs less the acquisition price. Kept for 2026 by Loi n° 203/AN/25
+Title II. The household's `capitalGains` is read as the year's net gain on company shares, first transfer. -/
+def plusValueTitres : Family :=
+  { name := "1100 Impôt sur les plus-values (titres sociaux)", covers := [.pit],
+    run := fun _ g _ =>
+      -- the year's net gain: the household figure plus the gains less losses of the share disposals on the line
+      let net := pos g.household.capitalGains + pos ((g.disposals.filter (·.kind.isShares)).foldl (fun s d => s + d.gain) 0)
+      if g.entity == .company || net ≤ 100000 then [] else
+      [charge .pit "Impôt sur les plus-values (10 %, première cession)" net
+        (fun b => pos b / 1000 * 1000) (fun b => divR .down (1000 * b) BP)
+        (statute := "CGI arts. 63-64 (LF 2016 arts. 10-11: cession de titres sociaux), 66 5° (net gain of 100,000 FD a year or less exempt), 67 a) (fraction below 1,000 FD dropped), 67 b) (LF 2022 art. 16: 10 % of the net gain, first transfer), 68")] }
+
+#guard (plusValueTitres.run [] { id := "t", household := { id := "t", capitalGains := 3473438 } } []).map (·.due) == [347300]
+
 /-- model review, 2 Dec 2026. CGI (Loi n° 42/AN/08/6ème L) art. 491: "Sont enregistrés au taux de 2 %, les donations entre
 vifs de biens meubles et immeubles et les droits de mutation par décès des mêmes biens." No allowance and no scale by
 relationship (art. 492 exempts only estates of 1,000 FD or less and certain military deaths: not modelled). -/
