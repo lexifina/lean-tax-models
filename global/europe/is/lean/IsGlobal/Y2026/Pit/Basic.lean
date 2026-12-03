@@ -360,7 +360,12 @@ def compute (args : List String) (c : Canon) : Out :=
   -- barnabætur (68. gr. A): income = earned base + gross capital income of the carers
   let n := c.childrenUnder 18
   let m := c.childrenUnder 7
-  let bbCoupleHH := coupleHH
+  -- 2026: Skatturinn, «Barnabætur» (read 3 Dec 2026): parents who keep a home together with their child are carers
+  -- and get barnabætur as a married couple even when their cohabitation is not registered; only the advance payments
+  -- follow the register and are corrected at assessment. Two adults of one household line with children are read as such
+  -- parents (`sharedResidence` (separated parents) or `isSeparateHomes` true: not).
+  let bbCoupleHH := coupleHH || (c.year == 2026 && c.isCouple && n > 0 &&
+    !((c.bool? "sharedResidence").getD false) && !((c.bool? "isSeparateHomes").getD false))
   let earnBase (p : Person) : Int := pos (p.earned - mandPension p - sereignDed p - giftDed p.gifts)
   -- a taxed share or property gain given as a disposal record counts as the same gain given as capitalGains
   let capGross := pos c.interest + pos c.dividends + pos c.capitalGains + pos c.rentalIncome +
