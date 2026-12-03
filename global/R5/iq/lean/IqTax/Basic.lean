@@ -53,7 +53,12 @@ def out (c : Canon) : Out :=
   let kids := c.childrenUnder 18
   let a1 := c.adult1
   -- Art. 7 (6) (أ), Direct Deduction Instructions 1/2007 art. 6 First, Law 18/2023 art. 45: retirement pensions exempt
-  let i1 := a1.wages + a1.selfEmployment - employee5 a1
+  -- Income Tax Law 113/1982 art. 8 (8): deducted from income are «التبرعات المصروفة في العراق الى دوائر الدولة والقطاع
+  -- الاشتراكي والجهات العلمية والتهذيبية والخيرية والروحانية المعترف بها قانونا», the bodies being named by the Minister
+  -- of Finance. The household's `charitable` is taken as such donations, paid in Iraq and documented; it is set
+  -- against the first adult's income, not below nil (3 Dec 2026).
+  let don := min (pos c.charitable) (pos (a1.wages + a1.selfEmployment - employee5 a1))
+  let i1 := a1.wages + a1.selfEmployment - employee5 a1 - don
   let (al1, al2, i2) := match c.adult2? with
     | some a2 =>
       let i2 := a2.wages + a2.selfEmployment - employee5 a2
