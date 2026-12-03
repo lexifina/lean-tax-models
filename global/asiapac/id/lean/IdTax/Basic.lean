@@ -224,6 +224,19 @@ def coverBenefitForAdult (c : Canon) (i : Nat) : Int :=
     | .ok (.num n) => pos (numToInt n)
     | _ => 0
 
+/-- PP 44/2015 arts. 11 (1), 20 (1)-(3) and Lampiran II (not amended on these points by PP 82/2019 or PP 49/2023;
+the JKK relief of PP 7/2025 and PP 36/2025 is for labour-intensive employers only): a non-wage-earner participant
+(Peserta bukan penerima Upah) pays JKK at the nominal amount of the Lampiran II band of the monthly income (1 % of the
+band's set income, Rp 10,000 up to Rp 207,000) and JKM of Rp 6,800 a month. Monthly JKK of income `m`. -/
+def bpuJkk (m : Int) : Int :=
+  if m < 1100000 then 10000
+  else if m < 2700000 then (1200000 + 200000 * ((m - 1100000) / 200000)) / 100
+  else if m < 8200000 then (2950000 + 500000 * ((m - 2700000) / 500000)) / 100
+  else if m < 20200000 then (8700000 + 1000000 * ((m - 8200000) / 1000000)) / 100
+  else 207000
+
+#guard bpuJkk 1000000 == 10000 && bpuJkk 2500000 == 26000 && bpuJkk 6900000 == 69500 && bpuJkk 31250000 == 207000
+
 def out (c : Canon) : Out :=
   let kids := c.nChildren
   let b := bpjsFor c
@@ -264,7 +277,12 @@ def out (c : Canon) : Out :=
         (taxOn ti1 + taxOn ti2, ti1 + ti2)
   Out.make c "ID" "IDR" t
     (employeeSocial := sumInts (c.adults.map fun a => employeeRetirement b a.wages) +
-      (if (c.bool? "w5Contrib").getD true then sumInts (c.adults.map fun a => kesehatan a.wages) else 0))
+      (if (c.bool? "w5Contrib").getD true then sumInts (c.adults.map fun a => kesehatan a.wages) else 0) +
+      -- BPU JKK + JKM for adults with idBpuParticipant true and selfEmployment, 2026
+      (let rawAs := (arrField c.raw "adults").toList
+       if c.year != 2026 then 0 else sumInts (c.adults.zipIdx.map fun (a, i) =>
+         if a.selfEmployment > 0 && boolField (rawAs.getD i Lean.Json.null) "idBpuParticipant" then
+           12 * (bpuJkk (a.selfEmployment / 12) + 6800) else 0)))
     (detail := [Out.d "taxableIncome" ti,
       Out.d "bpjsEmployerTaxableInsurance" (sumInts (c.adults.zipIdx.map fun (a, i) => employerPaid b a.wages (employerJkkRateForAdult c i))),
       Out.d "bpjsKesehatanEmployee" (if (c.bool? "w5Contrib").getD true then sumInts (c.adults.map fun a => kesehatan a.wages) else 0)])
