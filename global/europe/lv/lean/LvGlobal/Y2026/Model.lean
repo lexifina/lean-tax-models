@@ -78,7 +78,7 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => LvGlobal.VehicleOperation.notes g ++ LvGlobal.Y2026.Consumption.unsupported args g ++ LvGlobal.Property.unsupported args g ++ LvGlobal.Capital.unsupported args g ++ LvGlobal.Corporate.unsupported args g ++ LvGlobal.Social.minimumScope g ++ opt42 g }
 
-/-- likums "Par iedzīvotāju ienākuma nodokli" 9. panta 1. daļas 35. punkts (likumi.lv, redakcija
+/-- 2026-11-30: likums "Par iedzīvotāju ienākuma nodokli" 9. panta 1. daļas 35. punkts (likumi.lv, redakcija
 2025-07-01, unchanged for 2026): gifts from natural persons are not taxable "a) pilnā apmērā - ja
 dāvinātāju ar maksātāju saista laulība vai radniecība līdz trešajai pakāpei", "b) līdz 1425 euro taksācijas gada laikā -
 ja dāvinātājs ir šā punkta "a" apakšpunktā neminēta fiziskā persona", c) and d) in full when given for and used on
