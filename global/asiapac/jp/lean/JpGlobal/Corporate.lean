@@ -486,12 +486,110 @@ def corporationFacts (g : CanonGlobal) : Company :=
     ++ (if start ≥ 20250401 && (cit.taxableProfit g.company) > 1000000000 * months / 12 then ["reducedRateHighIncome"] else [])
   { g.company with flags := flags ++ [s!"corporatePeriodMonths:{months}"] }
 
+/-- The start of the business year for the measures below: the stated `businessYearStart`, else 1 April of the
+year key. -/
+def measureStart (g : CanonGlobal) : Int :=
+  if ((g.raw.getObjValD "company").getObjVal? "businessYearStart").isOk then businessYearStart g
+  else if decide (2026 ≤ g.year) then 20260401 else 20250401
+
+/-- The art. 59-3 deduction is taken by the shared company layer (`qualifyingIpIncome`, `nexusBp`); nothing more here. -/
+def ipBoxDeduction (_g : CanonGlobal) : Int := 0
+
+def afterIpBox (g : CanonGlobal) (co : Company) : Company := { co with profit := co.profit - ipBoxDeduction g }
+
+/-- 租税特別措置法 art. 42-4 (1), (4), (19), business years beginning 1 April 2026 to 31 March 2027. Credit base:
+the research costs, those entrusted to another person and carried out abroad counted at 70 %. Rate by the rate of
+increase r of the research costs over the comparison amount (the average of the three years before): above 12 %,
+11.5 % + (r − 12 %) × 0.375; from 0 to 12 %, 8.5 % + r × 0.25; below 0, 8.5 % − (−r) × 8.5/30, not below 0; 8.5 %
+when there is no comparison amount; raised by min(10 %, (s − 10 %) × 0.5) of itself where research costs exceed
+10 % of average sales (s); at most 14 %. Small and medium companies: 12 % (+ (r − 12 %) × 0.375), at most 17 %. Cap:
+25 % of the corporation tax, moved by ±min(5 %, (|r| − 4 %) × 0.625) when r is beyond ±4 %, or raised by
+min(10 %, (s − 10 %) × 2); small and medium: + 10 % when r is above 12 %. Rates in millionths, cut to 0.1 %.
+Inputs: `company.rdSpend`, `rdEntrustedAbroad`, `rdComparison` (when absent the rate of increase is taken as nil,
+8.5 % or 12 %), `averageSales` (when absent no intensity uplift). -/
+def rdCredit (g : CanonGlobal) (corpTax : Int) : Int :=
+  let j := g.raw.getObjValD "company"
+  let rd := jpPos (intField j "rdSpend")
+  let start := measureStart g
+  if rd == 0 || start < 20260401 || start > 20270331 then 0 else
+  let abroad := min rd (jpPos (intField j "rdEntrustedAbroad"))
+  let base := rd - divR .up (3 * abroad) 10
+  let cmp := intField j "rdComparison" (-1)
+  let hasCmp := cmp > 0
+  let r : Int := if hasCmp then (rd - cmp) * 1000000 / cmp else 0
+  let sales := intField j "averageSales" 0
+  let s : Int := if sales > 0 then rd * 1000000 / sales else 0
+  let sme := (corporationFacts g).flags.contains "sme"
+  let cut := fun (x : Int) => x / 1000 * 1000
+  let p0 : Int :=
+    if sme then (if r > 120000 then 120000 + (r - 120000) * 375 / 1000 else 120000)
+    else if !hasCmp then 85000
+    else if r > 120000 then 115000 + (r - 120000) * 375 / 1000
+    else if r >= 0 then 85000 + r / 4
+    else jpPos (85000 - (-r) * 85 / 300)
+  let up := if s > 100000 then min 100000 ((s - 100000) / 2) else 0
+  let p := min (if sme then 170000 else 140000) (cut (p0 * (1000000 + up) / 1000000))
+  let capS := if s > 100000 then min 100000 (cut ((s - 100000) * 2)) else 0
+  let capR : Int :=
+    if sme then (if r > 120000 then 100000 else 0)
+    else if r > 40000 then min 50000 (cut ((r - 40000) * 625 / 1000))
+    else if r < -40000 && s <= 100000 then - (min 50000 (cut ((-r - 40000) * 625 / 1000)))
+    else 0
+  let capBp := 250000 + (if capS > capR then capS else capR)
+  min (base * p / 1000000) (corpTax * capBp / 1000000)
+
+/-- 租税特別措置法 art. 42-12-5 as amended by Act No. 12 of 2026, business years beginning from 1 April 2026.
+Para. 1, specified corporation (2,000 or fewer regular employees, and 10,000 or fewer with the companies it
+controls): where the pay of continuing employees rose by 4 % or more, a credit of 10 % of the increase in total
+pay (15 % from 5 %, 25 % from 6 %; + 5 % with the stated certification); larger companies have no credit. Small
+and medium companies (para. 2): total pay up 1.5 % or more, 15 %; 2.5 % or more, 30 %. At most 20 % of the
+corporation tax. A company with capital of 1,000,000,000 yen or more and 1,000 or more employees needs the
+published declaration (`multiStakeholderPublished`). Inputs: `company.regularEmployees` (else `employees`),
+`controlledCompaniesEmployees`, `continuingPay`, `continuingPayPrior`, `totalPay`, `totalPayPrior` (each total
+falls back on the continuing figures), `wageCreditCertified`. -/
+def wageCredit (g : CanonGlobal) (corpTax : Int) : Int :=
+  let j := g.raw.getObjValD "company"
+  let start := measureStart g
+  let cont := intField j "continuingPay" 0
+  let contPrior := intField j "continuingPayPrior" 0
+  let tot := intField j "totalPay" cont
+  let totPrior := intField j "totalPayPrior" contPrior
+  if start < 20260401 || totPrior <= 0 || tot <= totPrior then 0 else
+  let sme := (corporationFacts g).flags.contains "sme"
+  let cert : Int := if boolField j "wageCreditCertified" then 500 else 0
+  let emp := intField j "regularEmployees" (intField j "employees" (-1))
+  let cap := intField j "paidUpCapital" (intField j "capital" 0)
+  let rate : Int :=
+    if sme then
+      (if tot * 1000 >= totPrior * 1025 then 3000 + cert else if tot * 1000 >= totPrior * 1015 then 1500 + cert else 0)
+    else if start > 20270331 || emp < 0 || emp > 2000 || emp + jpPos (intField j "controlledCompaniesEmployees") > 10000 then 0
+    else if cap >= 1000000000 && emp >= 1000 && !boolField j "multiStakeholderPublished" then 0
+    else if contPrior <= 0 then 0
+    else if cont * 100 >= contPrior * 106 then 2500 + cert
+    else if cont * 100 >= contPrior * 105 then 1500 + cert
+    else if cont * 100 >= contPrior * 104 then 1000 + cert
+    else 0
+  min (divR .down (rate * (tot - totPrior)) BP) (corpTax / 5)
+
+def specialCredits (g : CanonGlobal) : Int :=
+  let t := citTaxJ (afterIpBox g g.company)
+  min t (rdCredit g t + wageCredit g t)
+
+def citChargeSpecial (g : CanonGlobal) : Charge :=
+  let co := afterIpBox g g.company
+  let credits := specialCredits g
+  if ipBoxDeduction g == 0 && credits == 0 then citChargeJ g.company else
+  charge .cit (citOf co).name ((citOf co).beforeLosses g.company) (fun _ => base1000 ((citOf co).taxableProfit co)) (fun _ => citTaxJ co - credits)
+    (statute := citStatute ++ "; 租税特別措置法 art. 42-4 (research credit), art. 42-12-5 (wage-increase credit): the credits reduce the corporation tax only")
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
+       let g0 := g
+       let g := { g with company := afterIpBox g0 g0.company }
        let enterpriseCo := enterpriseFacts g
        paymentWithholding g
-       ++ [citChargeJ g.company, localCorp g.company, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, prefecturalInhabitants g.company, municipalInhabitants g.company] ++ gaikeiCharges g enterpriseCo }]
+       ++ [citChargeSpecial g0, localCorp g.company, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, prefecturalInhabitants g.company, municipalInhabitants g.company] ++ gaikeiCharges g enterpriseCo }]
 
 def absent : List Absent :=
   []
