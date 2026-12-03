@@ -100,10 +100,30 @@ def gewerbesteuerBase (hebesatz tradeIncome : Int) : Int :=
   -- GewStG §11(1) Sätze2–3,(2), §16(1): "auf volle 100 Euro nach unten abzurunden", then "3,5 Prozent".
   divR .down (35 * hebesatz * (toMultiple .down 100 (pos tradeIncome))) 100000
 
+/-- Two additions to a company's income, read from the company record:
+* KStG § 8 Abs. 3 Satz 2 (gesetze-im-internet.de): "Auch verdeckte Gewinnausschüttungen ... mindern das Einkommen
+  nicht." Rent paid to a shareholder above the market rent is such a distribution: `relatedRentPaid` (rent paid to the
+  shareholder, as deducted in the stated profit) less `marketRent` is added back (both keys needed).
+* UmwStG § 15 Abs. 2 Satz 2-5: § 11 Abs. 2 (book values) does not apply "wenn durch die Spaltung die Veräußerung an
+  außenstehende Personen vollzogen oder vorbereitet wird"; where within five years shares "die mehr als 20 Prozent des
+  Wertes der Anteile an der übertragenden Körperschaft ... ausmachen, an außenstehende Personen veräußert" are sold,
+  this "ist unwiderlegbar zu vermuten". `demergerHiddenReserves` (common value less book value of the assets split
+  off) is added to the transferring company's income when `demergedSharesSoldBp` is above 2000. -/
+def hiddenDistributionAddBack (g : CanonGlobal) : Int :=
+  let c := g.raw.getObjValD "company"
+  let rent := pos (intField c "relatedRentPaid" 0)
+  let vga : Int := match c.getObjVal? "marketRent" with
+    | .ok _ => pos (rent - pos (intField c "marketRent" 0))
+    | _ => 0
+  let dem : Int := if intField c "demergedSharesSoldBp" 0 > 2000 then pos (intField c "demergerHiddenReserves" 0) else 0
+  vga + dem
+
 def corporate : Family :=
   { name := "1200 KSt, SolZ, GewSt", covers := [.cit],
-    run := fun _ g _ =>
-      if g.entity != .company then [] else
+    run := fun _ g0 _ =>
+      if g0.entity != .company then [] else
+      let g : CanonGlobal := if hiddenDistributionAddBack g0 == 0 then g0
+        else { g0 with company := { g0.company with addBacks := g0.company.addBacks + hiddenDistributionAddBack g0 } }
       -- f29 correction (2026-11-26): KStG § 8b (1) Satz 2: "Satz 1
       -- gilt nur, soweit die Bezüge das Einkommen der leistenden Körperschaft nicht gemindert haben": the part of the
       -- dividends the payer deducted (`dividendsDeductibleAtSource`) is outside the 95 % exemption and stays in income.
