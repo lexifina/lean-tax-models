@@ -19,13 +19,20 @@ def cit26 : CorpRegime := { cit with smallSched := Schedule.ofList [(0, 1900), (
 def citErd26 : CorpRegime := { citErd with sched := Schedule.flat 2300, smallSched := Schedule.flat 2300 }
 def citFor26 (t : Int) : CorpRegime := if 1000000 ≤ t ∧ t < 10000000 then citErd26 else cit26
 
+/-- Ley 27/2014 art. 5.2 (entidad patrimonial: more than half of the assets are securities or assets not used in an
+economic activity), art. 29.1 (the reduced rates do not apply "cuando la entidad tenga la consideración de entidad
+patrimonial") and art. 101.1 (the small-entity regime excludes it): company flag `entidadPatrimonial` gives the general
+rate of 25 % whatever the turnover. -/
+def citPatrimonial26 : CorpRegime := { cit26 with smallSched := cit26.sched }
+
 def citStatute26 : String := "Ley 27/2014 art. 29.1 (25 %), DT 44.ª 2 a) (periods starting in 2026: 19 % / 21 % microempresas), 2 b) (23 % entidades de reducida dimensión, art. 101: cifra de negocios < 10 millones), art. 26.1 (70 %, 1 millón), art. 21 (exención 95 %); spain-law dt-6.md at HEAD (2026-11-05)"
 
 set_option linter.unusedVariables false in
 def familiesBase0 : List Family :=
   [{ name := "1200 Impuesto sobre Sociedades", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [(citFor26 g.company.turnover).citCharge g.company citStatute26] else [])
+       (if g.entity == .company then [(if g.company.flags.contains "entidadPatrimonial" then citPatrimonial26 else citFor26 g.company.turnover).citCharge g.company
+           (citStatute26 ++ (if g.company.flags.contains "entidadPatrimonial" then "; art. 5.2, art. 29.1 and art. 101.1: entidad patrimonial, general rate 25 %" else ""))] else [])
        ++ (if g.entity == .company then p10esSw.charges g else []) }]
 
 -- microempresa: 2026 19 % / 21 %, the same case through the 2025 definitions 21 % / 22 %
