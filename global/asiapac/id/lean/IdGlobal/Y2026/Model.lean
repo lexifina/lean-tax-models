@@ -39,6 +39,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "no PP or PMK on the final PPh for interest and dividends; DJP regulation catalogue (every PP, PMK and PER Aug 2025 - 29 Sep 2026) and PP 20/2026 recital (UU PPh as last amended by UU 6/2023)"
   | "1100 PPh final penjualan saham di bursa (0.1 %)" =>
     .same "no PP or PMK on the final PPh for listed-share sales; DJP regulation catalogue (every PP, PMK and PER Aug 2025 - 29 Sep 2026) and PP 20/2026 recital (UU PPh as last amended by UU 6/2023)"
+  | "1100 PPh final diskonto obligasi (10 %)" =>
+    .same "PP 91/2021 Pasal 2 (in force since 30 August 2021), read on the tax administration site in December 2026"
   | "1100 PPh final pengalihan tanah dan bangunan (2.5 %)" =>
     .same "no PP or PMK on the final PPh for land and building transfers; DJP regulation catalogue (every PP, PMK and PER Aug 2025 - 29 Sep 2026) and PP 20/2026 recital (UU PPh as last amended by UU 6/2023)"
   | "5111 PPN; 5121 cukai MMEA and tobacco" => .replace ((IdGlobal.model.families.filter (·.name == "5111 PPN; 5121 cukai MMEA and tobacco")).map fun f =>

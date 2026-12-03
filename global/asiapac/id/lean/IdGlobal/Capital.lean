@@ -26,6 +26,16 @@ def saleF : Family :=
     run := fun _ g _ =>
       (g.disposals.zipIdx.filter fun (d, _) => [.listedShares].contains d.kind).map fun (d, i) =>
         charge .pit "PPh final penjualan saham di bursa (0.1 %)" d.proceeds pos (fun b => divR .down (10 * b) BP) (event := s!"disposal {i + 1}") (statute := "PP 41/1994 Pasal 1(1); PP 14/1997 Pasal I(1)") }
+/-- PP 91/2021 Pasal 2 (1)-(3): income in the form of bond interest received by a resident taxpayer bears a final
+income tax of 10 % of the base; for the discount the base is «selisih lebih harga jual atau nilai nominal di atas
+harga perolehan Obligasi» (the excess of the sale price or nominal value over the acquisition price, accrued interest
+left out). A `disposals[]` record of kind bonds is charged 10 % on that excess; a loss gives no charge (the set-off
+of Pasal 2 (4) against running interest is not applied). -/
+def bondF : Family :=
+  { name := "1100 PPh final diskonto obligasi (10 %)", covers := [.pit],
+    run := fun _ g _ => if g.entity == .company then [] else
+      (g.disposals.zipIdx.filter fun (d, _) => d.kind == .bonds && d.proceeds > d.cost).map fun (d, i) =>
+        charge .pit "PPh final diskonto obligasi (10 %)" (d.proceeds - d.cost) pos (fun b => divR .down (1000 * b) BP) (event := s!"disposal {i + 1}") (statute := "PP 91/2021 Pasal 2 (1)-(3)") }
 def propF : Family :=
   { name := "1100 PPh final pengalihan tanah dan bangunan (2.5 %)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
@@ -61,7 +71,7 @@ def ordinaryNetGain : Family :=
       [flatCharge .pit "PPh ordinary net asset gain" due (base := v)
         (statute := "UU PPh Pasal 4(1)(d), as amended by UU 7/2021; ordinary rates Pasal 17(1)(a); reported net gain without typed disposal") ] }
 
-def families : List Family := [fam0, ordinaryNetGain, saleF, propF]
+def families : List Family := [fam0, ordinaryNetGain, saleF, propF, bondF]
 
 def absent : List Absent :=
   []

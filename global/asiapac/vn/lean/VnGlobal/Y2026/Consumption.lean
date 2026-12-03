@@ -240,7 +240,7 @@ def newspaperBasket26 (g : CanonGlobal) : List Charge :=
       (event := "basket") (bearer := .consumer)
       (statute := "Luật Thuế giá trị gia tăng 48/2024/QH15 Điều 5 khoản 15: xuất bản, phát hành báo không thuộc đối tượng chịu thuế")]
 
-def vatFamily26 : Family :=
+def vatFamily26Base : Family :=
   { name := "5111 Thuế giá trị gia tăng (two periods)", covers := [.vat], run := fun opts g ctx =>
     let legacy := (vnVat26.family "Thuế giá trị gia tăng (two periods)").run opts g ctx
     if socialHousingActive26 g then
@@ -260,6 +260,23 @@ def vatFamily26 : Family :=
     else if newspaperActive26 g then
       (legacy.filter fun ch => ch.event != "basket") ++ newspaperBasket26 g
     else legacy }
+
+/-- Luật Thuế giá trị gia tăng 48/2024/QH15 Điều 5 khoản 8 lists the insurance outside the tax (life, health,
+learner and other insurance of persons, livestock, crop and other agricultural insurance, fishing vessels and
+gear, reinsurance, certain oil and gas insurance); other non-life insurance is taxed at the 10 % of Điều 9 khoản 3,
+and Nghị quyết 204/2025/QH15 Điều 1 keeps insurance out of the reduction to 8 %. A company sale of good insurance
+stated with `insuranceClass` "nonLife" (or `sub` "vnNonlifeOrdinary") is put in the 10 % class for this family;
+insurance sales without it stay outside the tax. -/
+def nonLifeSales26 (g : CanonGlobal) : CanonGlobal :=
+  let raws := (arrField (g.raw.getObjValD "company") "sales").toList
+  { g with company := { g.company with sales := g.company.sales.zipIdx.map fun (s, i) =>
+      let r := raws.getD i Lean.Json.null
+      if s.good == .insurance && (strField r "insuranceClass" == "nonLife" || strField r "sub" == "vnNonlifeOrdinary")
+      then { s with good := .rent } else s } }
+
+def vatFamily26 : Family :=
+  { vatFamily26Base with run := fun opts g ctx => vatFamily26Base.run opts (nonLifeSales26 g) ctx }
+
 def exciseFamily26 : Family :=
   { name := "5121 Thuế tiêu thụ đặc biệt; thuế bảo vệ môi trường", covers := [.excise],
     run := fun _ g _ => sctCharges26 g ++ exciseRuleCharges eptRules26 g (firstOnly := true) }
