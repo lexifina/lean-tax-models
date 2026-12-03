@@ -839,7 +839,7 @@
 "currency": "IQD",
 "exe": "global/R5/iq/lean/.lake/build/bin/iqglobal",
 "fx": 1310.0,
-"mtime": 1796159896,
+"mtime": 1796256051,
 "years": [
 2025,
 2026
@@ -1690,7 +1690,7 @@
 "currency": "SRD",
 "exe": "global/americas/sr/lean/.lake/build/bin/srglobal",
 "fx": 37.0,
-"mtime": 1796252562,
+"mtime": 1796256804,
 "years": [
 2025,
 2026
