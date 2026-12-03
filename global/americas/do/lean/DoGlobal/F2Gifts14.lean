@@ -54,7 +54,14 @@ def classes26 : List Cls :=
 def classOf (cs : List Cls) (t : Transfer) : Option Cls :=
   cs.find? fun c => c.rels.contains t.relation && c.kinds.contains t.kind && decide (c.minAge ≤ t.recipientAge) && decide (t.recipientAge ≤ c.maxAge)
 
-def base (c : Cls) (t : Transfer) (x : TransferX) : Option Int := if c.real then realPropertyPart t x else some (pos t.statutoryValue)
+/-- Ley No. 2569 art. 15 as replaced by the Ley No. 253-12 art. 41 (Dirección General de Impuestos Internos,
+dgii.gov.do, read 3 Dec 2026): «Toda transmisión de bienes hecha por acto de donación entre vivos, queda sujeta al
+pago de un impuesto equivalente a la tasa del impuesto sobre la renta de personas jurídicas ... La base del
+impuesto será el valor donado». The value donated is the value of the gift: a lower assessed figure on the record
+does not reduce it. -/
+def valorDonado (t : Transfer) : Int := if t.kind == .gift then max t.value t.statutoryValue else t.statutoryValue
+
+def base (c : Cls) (t : Transfer) (x : TransferX) : Option Int := if c.real then realPropertyPart t x else some (pos (valorDonado t))
 
 def chargeOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) : Option Charge :=
   match c.unpriced, c.rate, base c t x with
@@ -91,7 +98,7 @@ def underLey30 (g : CanonGlobal) (i : Nat) : Bool :=
   | some j => (match j.getObjValAs? String "date" with | .ok d => !(d < "2026-06-18") | .error _ => true)
   | none => true
 def directLine (r : Relation) : Bool := r == .child || r == .grandchild || r == .parent
-def giftSum (g : CanonGlobal) : Int := isum ((g.transfers.filter fun t => t.kind == .gift).map fun t => pos t.statutoryValue)
+def giftSum (g : CanonGlobal) : Int := isum ((g.transfers.filter fun t => t.kind == .gift).map fun t => pos (valorDonado t))
 def exempt26 (g : CanonGlobal) (t : Transfer) (i : Nat) : Bool :=
   underLey30 g i &&
     (if t.kind == .inheritance then decide (t.statutoryValue < 1000000) || (directLine t.relation && decide (t.statutoryValue < 2000000))
