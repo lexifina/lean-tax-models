@@ -78,19 +78,28 @@ def taxable (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Option Int
   if x.stakeBp > 2500 || (historyPresent j && intField j "adShareMaxRelatedStakeBp" > 2500)
   then (if amount < 0 then currentLoss j amount else some amount) else none
 
+/-- Debt securities (3 Dec 2026). Llei 5/2014 de l'impost sobre la renda de les persones físiques art. 22 (2)
+(consolidated text of the Portal Jurídic d'Andorra): income from capital includes «les rendes que deriven de la
+transmissió, el reemborsament, l'amortització, el bescanvi o la conversió de qualsevol classe d'actius
+representatius de la captació i la utilització de capitals aliens»; art. 32 (1): it enters the savings base with
+the other income from movable capital and the gains; art. 37: that base is reduced by 3.000 euros; art. 43: 10 per
+cent. A `bonds` disposal therefore adds its result (proceeds less cost and costs) to its owner's savings base;
+no holding threshold applies to it. -/
+def debtIncome (x : Disposal) : Int := x.proceeds - x.cost - x.costs
+
 def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let c := m.route g
-  if !SavingsRecords.current g || g.entity == .company || !(g.disposals.any (fun x => x.kind.isShares))
+  if !SavingsRecords.current g || g.entity == .company || !(g.disposals.any (fun x => x.kind.isShares || x.kind == .bonds))
   then c else
   let projected := c.adults.zipIdx.map fun (_,i) =>
     let before := intField ((arrField c.raw "_adSavingsByAdult").getD i Json.null) "amount"
     let extra := isum ((PropertyGains.items g).map fun (x,j) =>
-      if x.person == i then (taxable g c x j).getD 0 else 0)
+      if x.person == i then (if x.kind == .bonds then debtIncome x else (taxable g c x j).getD 0) else 0)
     Json.mkObj [("amount", toJson (before + extra))]
   { c with raw := c.raw.setObjVal! "_adSavingsByAdult" (Json.arr projected.toArray) }
 
 def replaces (g : CanonGlobal) (s : String) : Bool :=
-  g.disposals.zipIdx.any fun (x,i) => x.kind.isShares &&
+  g.disposals.zipIdx.any fun (x,i) => (x.kind.isShares || x.kind == .bonds) &&
     s == s!"1100 IRPF disposal {i+1}: this asset class is not computed"
 
 def notes (m : GlobalModel) (g : CanonGlobal) : List String :=
