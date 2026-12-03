@@ -159,9 +159,19 @@ def earlyPensionHealth (m : GlobalModel) (g : CanonGlobal) : List Charge :=
     if a.pension ≤ 0 || a.age < 18 || !(a.age < 62 || (man && a.age < 67)) then none else
     let w := pos a.wages
     let he := (IlTax26.employeeContrib (w + a.pension)).2 - (IlTax26.employeeContrib w).2
-    if he ≤ 0 then none else
-    some (flatCharge .sscEmployee "דמי ביטוח בריאות מפנסיה מוקדמת" he (event := s!"adult {i + 1} pension") (level := .social)
-      (base := a.pension) (statute := "National Health Insurance Law s. 14 (ה1); NI Law s. 345ב (א), (ה) (Economic Policy Law 2004 ss. 24(2), 27(5)); employee health rates 2026"))
+    -- NI Law s. 345ב (ב): "מבוטח ... שמשתלמת לו פנסיה מוקדמת, חייב בתשלום דמי ביטוח ממלוא סכום הפנסיה המוקדמת";
+    -- National Insurance Institute, early-pension rates from 1 January 2026: national insurance 1.02 % of the part
+    -- of the pension up to 7,703 a month and 6.79 % above it up to 51,910 a month; (ה): for one who also works the
+    -- reduced band is only what the work income leaves.
+    let lo : Int := 12 * 7703
+    let hi : Int := 12 * 51910
+    let a0 := min w hi
+    let b0 := min (w + a.pension) hi
+    let red := pos (min b0 lo - min a0 lo)
+    let ni := divR .halfUp (102 * red + 679 * (b0 - a0 - red)) 10000
+    if he + ni ≤ 0 then none else
+    some (flatCharge .sscEmployee "דמי ביטוח בריאות מפנסיה מוקדמת" (he + ni) (event := s!"adult {i + 1} pension") (level := .social)
+      (base := a.pension) (statute := s!"National Health Insurance Law s. 14 (ה1) (health {he}); NI Law s. 345ב (א), (ב), (ה) (national insurance {ni}: 1.02 % / 6.79 %) (Economic Policy Law 2004 ss. 24(2), 27(5)); National Insurance Institute early-pension rates from 1 January 2026"))
 
 /-- National Insurance Law s. 348 (ב): "מבוטח שאין לו הכנסה או שהכנסתו אינה מגיעה לסכום המזערי האמור לגביו בלוח י״א,
 ישתלמו בעדו דמי הביטוח כאילו היתה הכנסתו הסכום המזערי האמור". National Insurance Institute, rates from 1 January 2026
