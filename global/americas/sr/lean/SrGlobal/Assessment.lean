@@ -152,10 +152,35 @@ def wageNotice (input : CanonGlobal) (household : Canon) : List String :=
     else ["2100 wage AOV not computed: full-year residence, wage attribution during a move, or the personal art. 19(2) determination is unresolved. The legacy PIT employeeSocial field assumes ordinary residence."]
   | some removed => if removed == 0 then [] else ["2100 wage AOV follows the individual scope of Wet AOV art. 19. The legacy PIT employeeSocial field is the unadjusted resident payroll calculation."]
 
+/-- AOV on the rest of the pure income of a person liable through wages or profit (3 Dec 2026). Wet Algemeen
+Oudedagsvoorzieningsfonds art. 19 (1): «Premieplichtig is de ingezetene van Suriname ... die ... winst uit bedrijf
+of beroep of loon uit dienstbetrekking geniet en de leeftijd van 60 jaar nog niet heeft bereikt»; art. 20 (1)-(3):
+«De grondslag van de heffing is het zuiver inkomen in de zin van de "Inkomstenbelasting 1922" en - ingeval
+loonbelasting verschuldigd is - het zuiver loon», «4% (vier percent) van de heffingsgrondslag», levied by
+withholding on the wage and by assessment. The premium on the wage and on the business profit is booked by the
+other lines; this line books, for one adult under 60 with wages or profit, 4 % of the household's net rent
+(`rentalIncome`), the part of the pure income the assessment adds. Other pure income is not added here. -/
+def otherIncomeFamily : Family :=
+  { name := "AOV premie op overig zuiver inkomen (aanslag)", covers := [.sscSelf],
+    run := fun _ g _ =>
+      if g.entity == .company || !(g.household.bool? "w5Contrib").getD true then [] else
+      match g.household.adults with
+      | [adult] =>
+        let facts := adultJson g 0
+        let age := (facts.getObjValD "age").getInt?.toOption
+        let rent := g.household.rentalIncome
+        if age.any (· >= 60) || !age.any (· >= 0) || rent ≤ 0 || !(0 < adult.wages || 0 < adult.selfEmployment) then [] else
+        match recordScope facts g.household.raw g.raw with
+        | .ordinary => [charge .sscSelf "AOV premie op zuiver inkomen (huuropbrengst)" rent id
+            (fun base => divR .down (4 * base) 100) (level := .social)
+            (statute := "Wet Algemeen Oudedagsvoorzieningsfonds art. 19(1), 20(1)-(3): 4% van het zuiver inkomen; premieplichtig door loon of winst, jonger dan 60 jaar")]
+        | _ => []
+      | _ => [] }
+
 def addAssessment (model : GlobalModel) : GlobalModel :=
   { model with
     pitCharges := fun result => (model.pitCharges result).filter (fun tax => tax.oecd != .sscEmployee)
-    families := wageLedger model :: (model.families ++ [family])
+    families := wageLedger model :: (model.families ++ [family, otherIncomeFamily])
     unsupported := fun args g => notices g (model.unsupported args g) ++ (if g.companyOnly then [] else wageNotice g (model.route g)) }
 
 def dated (model : DatedModel) : DatedModel :=
