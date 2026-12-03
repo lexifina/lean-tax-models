@@ -146,9 +146,34 @@ def propertyTaxNotes26 (g : CanonGlobal) : List String :=
 #guard gdPropertyTax 150000 350000 true == 1050
 #guard gdPropertyTax 150000 350000 false == 1350
 
+def gdPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json :=
+  (arrField g.raw "purchases").toList.getD i Lean.Json.null
+
+-- Property Transfer Tax Act Cap. 257C ss. 5(1)(d), 5(3) (amended by Act 23 of 2015, effective 14 August 2015):
+-- non-citizen purchaser of land (non-gift) pays 10 % on market value exceeding XCD 20,000.
+def gdNonCitizenTransferTax (marketValue : Int) : Int :=
+  divR .down (10 * max 0 (marketValue - 20000)) 100
+
+def propertyTransferTax26 : Family :=
+  { name := "4400 Property transfer tax (non-citizen purchaser)", covers := [.transactions],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !(p.kind == .home || p.kind == .realEstate) then none else
+        if !boolField (gdPurchaseJson g i) "gdNonCitizenPurchaser" then none else
+        let mv := if p.assessed > 0 then p.assessed else p.price
+        let due := gdNonCitizenTransferTax mv
+        if due ≤ 0 then none else
+        some (flatCharge .transactions "Property transfer tax (non-citizen purchaser)" due
+          (event := s!"purchase {i + 1}") (base := max 0 (mv - 20000))
+          (statute := "Property Transfer Tax Act Cap. 257C ss. 4, 5(1)(d), 5(3) (Act 23 of 2015): non-citizen purchaser of land pays 10 % on market value exceeding $20,000")) }
+
+#guard gdNonCitizenTransferTax 500000 == 48000
+#guard gdNonCitizenTransferTax 20000 == 0
+
 def model : GlobalModel :=
   { modelBase26 with
-    families := modelBase26.families ++ [propertyTax26],
+    families := modelBase26.families ++ [propertyTax26, propertyTransferTax26],
     unsupported := fun args g => modelBase26.unsupported args g ++ propertyTaxNotes26 g }
 
 #guard (GdGlobal.model.families.filter plan.isUnknown).map (·.name) == []

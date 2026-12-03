@@ -69,7 +69,23 @@ def plan : YearPlan :=
       ++ PlGlobal.Capital.unsupported args g ++ PlGlobal.Social.unsupported args g ++ Property.unsupported args g
       ++ PlGlobal.Wealth.unsupported args g ++ PlGlobal.Other.unsupported args g ++ Corporate.notes g ++ newTaxes g }
 
-def model : GlobalModel := PlGlobal.Cover.wrapModel 2026 (PlGlobal.model0.forYear plan)
+-- PIT t.j. Dz.U. 2026 poz. 592 art. 30 ust. 1 pkt 14, ust. 3, ust. 8; ustawa o IKE i IKZE t.j. Dz.U. 2026 poz. 91 art. 34a ust. 1:
+-- 10 % flat tax on qualifying IKZE payouts (without deducting costs, not combined with art. 27 scale income; no NFZ health contribution).
+set_option linter.unusedVariables false in
+def ikzePayout26 : Family :=
+  { name := "1100 zryczałtowany podatek od wypłaty z IKZE (art. 30 ust. 1 pkt 14)", covers := [],
+    run := fun args g prev =>
+      if g.entity == .company then [] else
+      let vH := intField g.household.raw "plIkzePayout"
+      let base := pos (if vH != 0 then vH else intField g.raw "plIkzePayout")
+      if base == 0 then [] else
+      [flatCharge .pit "Zryczałtowany podatek od wypłaty z IKZE (10 %, art. 30 ust. 1 pkt 14)"
+         base (divR .halfUp (10 * base) 100)
+         (statute := "ustawa o PIT t.j. Dz.U. 2026 poz. 592 art. 30 ust. 1 pkt 14, ust. 3, ust. 8")] }
+
+def model : GlobalModel :=
+  let m0 := PlGlobal.model0.forYear plan
+  PlGlobal.Cover.wrapModel 2026 { m0 with families := m0.families ++ [ikzePayout26] }
 
 -- every 2025 family has a 2026 status (none falls back to "not read")
 #guard PlGlobal.model0.families.all (fun f => !plan.isUnknown f)

@@ -42,19 +42,29 @@ def it : CorpRegime := { name := "ضريبة الدخل", sched := Schedule.flat
 /-- a constituent of a multinational group with consolidated revenue of EUR 750 million (DL 157/2024) -/
 def mneGroup (g : CanonGlobal) : Bool := g.company.flags.contains "mneGroup750"
 
+/-- Wholly Kuwaiti- or GCC-owned body corporate outside Decree 3/1955 as amended by Law 2/2008
+    (MoF Interpretation of 10 Oct 1955 appended to Decree 3/1955; MoF Executive Rules under MO 29/2008;
+    MoF DMTT scope 2025-2026: 15 % CIT applies to foreign bodies corporate). -/
+def kuwaitiGccOwned (g : CanonGlobal) : Bool :=
+  match g.raw.getObjValAs? Bool "kwKuwaitiGccOwned" with
+  | .ok true => true
+  | _ => false
+
 def corporate : Family :=
   { name := "1200 ضريبة الدخل على الهيئات المؤسسة", covers := [.cit],
     run := fun _ g _ =>
-      if g.entity != .company || mneGroup g then [] else -- Law 2/2008 art. 1; Executive Regulations art. 2: any corporate form/partners/place
+      if g.entity != .company || mneGroup g || kuwaitiGccOwned g then [] else -- Law 2/2008 art. 1; Executive Regulations art. 2; MoF 1955 Interpretation (foreign bodies corporate only)
       [it.citCharge g.company "Income Tax Decree 3/1955 art. 1, 3, 7 as replaced by Law 2/2008 (15 %); DL 157/2024 art. 1 (groups below EUR 750 m stay under it in 2025)"] }
 
 def corporateUnsupported (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if mneGroup g then
     ["1200: member of a multinational group with revenue of EUR 750 m: from 1/1/2025 the tax of Decree-Law 157/2024 (15 % top-up) replaces Decree 3/1955, NLST and zakat (DL 157/2024 art. 1): not computed"]
+  else if kuwaitiGccOwned g then
+    []
   else
-    ["corporate scope follows Law 2/2008 art. 1 and Executive Regulations art. 2; later scope amendments and administrative nationality exemptions unread for 2025 and 2026"])
-  ++ (if g.company.lossesForward ≠ 0 && !mneGroup g then ["losses: offset in full; art. 7 limits the carry-forward to three years"] else [])
+    ["corporate scope follows Law 2/2008 art. 1 and Executive Regulations art. 2; set kwKuwaitiGccOwned=true for a wholly Kuwaiti/GCC-owned company (MoF 1955 Interpretation)"])
+  ++ (if g.company.lossesForward ≠ 0 && !mneGroup g && !kuwaitiGccOwned g then ["losses: offset in full; art. 7 limits the carry-forward to three years"] else [])
 
 #guard (it.citTax { profit := 1000000 }) == 150000
 

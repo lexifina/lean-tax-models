@@ -212,6 +212,25 @@ def costOfLiving2022 (c : Canon) (h : HouseholdResult) : Int :=
     decide (x.age ≥ 18) && !nzSuper x && decide (0 < r.netIncome) && decide (r.netIncome ≤ nzd 70000)).length
   nzd 350 * (n : Int)
 
+/-- KiwiSaver member contribution (whole NZD) for adult `i`: reads `adults[i].nzKiwiSaverContribution`,
+falling back for adult 0 to household-level `nzKiwiSaverContribution`. Absence or <= 0 yields 0. -/
+def adultKiwiSaverContrib (c : Canon) (i : Nat) : Int :=
+  let a := (arrField c.raw "adults").getD i Json.null
+  let v := pos ((a.getObjVal? "nzKiwiSaverContribution").toOption.bind (fun j => j.getInt?.toOption) |>.getD 0)
+  if v > 0 then v else if i == 0 then pos ((c.int? "nzKiwiSaverContribution").getD 0) else 0
+
+/-- KiwiSaver government contribution for 2026-27 (Inland Revenue, updated 3 June 2026; ITA 2007 Subpart MK):
+25 cents per dollar of member contribution up to $260.72/year (26,072 cents; reached at $1,042.86),
+for NZ resident members aged 16-64 (full-year eligible) with annual taxable income <= $180,000. Cents. -/
+def kiwiSaverGovContrib2026 (c : Canon) (xs : List PersonIn) (ps : List PersonOut) : Int :=
+  if c.year != 2026 then 0 else
+  sumInts (((xs.zip ps).zipIdx).map fun ((x, r), i) =>
+    let contrib := adultKiwiSaverContrib c i
+    if contrib == 0 || adultNonResident c i then 0
+    else if decide (16 ≤ x.age) && decide (x.age ≤ 64) && decide (r.netIncome ≤ nzd 180000) then
+      min 26072 (contrib * 25)
+    else 0)
+
 def out (c : Canon) : Out :=
   let h := householdCalc c
   let p := paramsFor c.year
@@ -237,9 +256,10 @@ def out (c : Canon) : Out :=
         "ACC self-employed minimum liable earnings and work levy not modelled",
         "Best Start and paid parental leave interaction not modelled"]
   let pie := pieTax c
+  let ksGov := kiwiSaverGovContrib2026 c xs ps
   Out.make c "NZ" "NZD" (toDollars (it + nrwtTotal c)) (surtaxes := if pie = 0 then [] else [("PIEtax", toDollars pie)])
     (employeeSocial := toDollars acc) -- Statutory cash levy: Accident Compensation Act 2001 ss 219–221.
-    (benefits := toDollars (h.wff.total + costOfLiving2022 c h))
+    (benefits := toDollars (h.wff.total + costOfLiving2022 c h + ksGov))
     (detail := [
       ("incomeYear", Json.str p.year),
       ("taxableIncome", money ti), ("taxBeforeCredits", money t0), ("ietc", money ie),
