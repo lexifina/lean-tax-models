@@ -170,7 +170,21 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => KrGlobal.Y2026.WageWithholding.unsupported g ++ Corporate.unsupported args g ++ AssetExchange.unsupported g ++ ((Other.unsupported args g).filter fun s => !s.startsWith "2200 고용보험 (employer) and 국민연금") ++ KrGlobal.Transfers.unsupported args g ++ Capital.unsupported g ++ Social.unsupported g ++ CompanyPension.unsupported g }
 
-def model : GlobalModel := KrGlobal.model.forYear plan
+/-- 주민세 개인분 (2026): 지방세법 arts. 75, 77, 78: every head of household with an address in a municipality on 1 July,
+at the amount the municipality sets by ordinance within KRW 10,000; Seoul (Seoul Metropolitan Government, «서울시 관내에
+주소를 둔 개인: 4,800원», updated 12 March 2026) KRW 4,800, plus 지방교육세 of 25 % of it (지방세법 art. 151 (1) 4, cities
+of 500,000 or more): KRW 6,000 a household. Recipients of basic livelihood benefits are exempt (art. 77): household key
+`krBasicLivelihood`. The address is taken to be in Seoul (`krRegion` other than Seoul: not computed). -/
+def juminIndividual : Family :=
+  { name := "6000 주민세 개인분", covers := [.other],
+    run := fun _ g _ =>
+      if g.entity == .company || g.year != 2026 || g.household.adults.isEmpty then [] else
+      let r := strField g.household.raw "krRegion"
+      if boolField g.household.raw "krBasicLivelihood" || !(r == "" || r == "Seoul" || r == "서울") then [] else
+      [flatCharge .other "주민세 개인분 (서울)" 4800 (level := .local) (statute := "지방세법 arts. 75, 78; 서울특별시 조례: 4,800원"),
+       flatCharge .other "지방교육세 (주민세 개인분의 25 %)" 1200 (level := .local) (statute := "지방세법 art. 151 (1) 4: 25 % of 주민세 개인분")] }
+
+def model : GlobalModel := { (KrGlobal.model.forYear plan) with families := (KrGlobal.model.forYear plan).families ++ [juminIndividual] }
 
 #guard (KrGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

@@ -91,9 +91,59 @@ def epitmenyado : LocalTax :=
 
 def epitmenyado26 : Family := epitmenyado.family
 
+/-- Regisztrációs adó on passenger cars, 2026: 2003. évi CX. törvény §§ 1, 3, 8 (5) and Melléklet I. 1 and II. (njt.hu,
+read 3 Dec 2026), with the 2026 unit of the opening text of Part I valorised under § 8 (5) to 47 000 Ft (NAV, «Regisztrációs
+adó – 2026. január 1-jétől változnak az adótételek», published 27 Oct 2025): tax = unit x the multiplier of the engine
+power category (0-80, 81-100, 101-120, 121-140, 141-180, 181-250, over 250 kW: 1, 1.5, 2, 3, 4, 6, 9) x the column factor
+(environmental class over 14 and first registered after 31 Dec 2020, or a hybrid: 1; over 14 registered earlier: 1.5;
+12-14: 6; 9-11: 12; 8 or below: 24), reduced by Part II for the commenced months since first registration (0 for a car
+new in Hungary); electric and zero-emission cars (5E, 5Z): 0. Read from `assets[]` vehicles of `vehicleKind` car with
+`engineKw`, `fuel`, `firstRegYear` and `euroClass` euro6 (else `huEnvClass`): a car first registered in the line's year
+is taken as placed into circulation new in Hungary that year; an older car only with `huFirstRegistrationInHungary` true
+and `ageMonths`. -/
+def regadoReduction (m : Int) : Int :=
+  if m ≤ 0 then 0 else if m ≤ 2 then 3 else if m ≤ 4 then 8 else if m ≤ 6 then 13 else if m ≤ 12 then 18
+  else if m ≤ 18 then 23 else if m ≤ 24 then 28 else if m ≤ 30 then 33 else if m ≤ 36 then 38 else if m ≤ 48 then 45
+  else if m ≤ 60 then 53 else if m ≤ 72 then 59 else if m ≤ 84 then 65 else if m ≤ 96 then 70 else if m ≤ 108 then 74
+  else if m ≤ 120 then 78 else if m ≤ 132 then 81 else if m ≤ 144 then 84 else if m ≤ 156 then 86 else if m ≤ 168 then 88 else 90
+
+/-- multiplier of Part I.1 column 1 in halves, by engine power -/
+def regadoHalves (kw : Int) : Int :=
+  if kw ≤ 80 then 2 else if kw ≤ 100 then 3 else if kw ≤ 120 then 4 else if kw ≤ 140 then 6
+  else if kw ≤ 180 then 8 else if kw ≤ 250 then 12 else 18
+
+def regado26 : Family :=
+  { name := "5200 Regisztrációs adó (személygépkocsi)", covers := [.useOfGoods],
+    run := fun _ g _ =>
+      if g.year != 2026 then [] else
+      ((arrField g.raw "assets").toList.zipIdx).filterMap fun (j, i) =>
+        if strField j "kind" != "vehicle" || !(strField j "vehicleKind" == "car" || strField j "vehicleKind" == "") then none else
+        let fr := intField j "firstRegYear"
+        let newHere := fr == (g.year : Int) && boolField j "huFirstRegistrationInHungary" true
+        let usedImport := fr < (g.year : Int) && boolField j "huFirstRegistrationInHungary"
+        if !(newHere || usedImport) then none else
+        let fuel := (strField j "fuel").toLower
+        let kw := intField j "engineKw"
+        if kw <= 0 then none else
+        let env := if (strField j "euroClass").toLower == "euro6" then 15 else intField j "huEnvClass"
+        let hybrid := fuel == "hybrid" || fuel == "phev" || fuel == "pluginhybrid"
+        if fuel == "electric" then some (flatCharge .useOfGoods "Regisztrációs adó (környezetkímélő gépkocsi)" 0 (event := s!"asset {i + 1}") (level := .central)
+          (statute := "2003. évi CX. tv. Melléklet I. 1. 8. kategória: 0")) else
+        if env <= 0 && !hybrid then none else
+        -- column factor in tenths
+        let col : Int := if hybrid || (env > 14 && fr > 2020) then 10 else if env > 14 then 15
+          else if env ≥ 12 then 60 else if env ≥ 9 then 120 else 240
+        let months := if newHere then 0 else intField j "ageMonths" ((g.year - fr) * 12)
+        let base := 47000 * regadoHalves kw * col / 20
+        let due := base * (100 - regadoReduction months) / 100
+        some (flatCharge .useOfGoods "Regisztrációs adó (személygépkocsi)" due (event := s!"asset {i + 1}") (level := .central) (base := base)
+          (statute := "2003. évi CX. tv. §§ 1, 3, 8 (5), Melléklet I. 1 and II.; 2026 unit 47 000 Ft (NAV, 27 Oct 2025)")) }
+
+#guard 47000 * regadoHalves 251 * 10 / 20 == 423000 && 47000 * regadoHalves 250 * 10 / 20 == 282000
+
 def model : GlobalModel :=
   { modelBase26 with
-    families := modelBase26.families ++ [epitmenyado26],
+    families := modelBase26.families ++ [epitmenyado26, regado26],
     unsupported := fun args g => modelBase26.unsupported args g ++ epitmenyado.unknown g }
 
 #guard (HuGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
