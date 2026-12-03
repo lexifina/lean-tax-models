@@ -575,6 +575,19 @@ def minTaxF : Family :=
       let camtApplies := ci g "afsiAverage" > 1000000000
       let tmt := pos (15 * pos (ci g "afsi") / 100 - pos (ci g "camtForeignTaxCredit"))
       let camt := if camtApplies then pos (tmt - (regular + beat)) else 0
+      -- 26 U.S.C. § 541: "a personal holding company tax equal to 20 percent of the undistributed personal holding
+      -- company income". § 542 (a): at least 60 percent of adjusted ordinary gross income is personal holding company
+      -- income (`personalHoldingIncome` against `adjustedOrdinaryGrossIncome`, else turnover, else the profit) and more
+      -- than 50 percent in value of the stock is owned by not more than 5 individuals in the last half of the year
+      -- (`closelyHeld`). § 545 (a), (b) (1): taxable income less the federal income tax accrued and the dividends paid
+      -- deduction (`dividendsPaid`); the other § 545 (b) adjustments and the § 542 (c) exceptions other than banks are
+      -- not tested.
+      let phcIncome := pos (ci g "personalHoldingIncome")
+      let aogi := if ci g "adjustedOrdinaryGrossIncome" > 0 then ci g "adjustedOrdinaryGrossIncome" else if g.company.turnover > 0 then g.company.turnover else pos g.company.profit
+      let phcApplies := cb g "closelyHeld" && !bank && phcIncome > 0 && 100 * phcIncome ≥ 60 * aogi
+      let upi := pos (pos g.company.profit - regular - pos (ci g "dividendsPaid"))
+      (if phcApplies then [flatCharge .cit "Personal holding company tax (§ 541)" (20 * upi / 100) (base := upi)
+          (statute := "26 U.S.C. § 541 (20 percent of the undistributed personal holding company income), § 542 (a) (1)-(2), § 543 (a), § 545 (a), (b) (1), § 561")] else []) ++
       (if beatApplies then [flatCharge .cit "Base erosion and anti-abuse tax (§ 59A)" beat (base := mti)
           (statute := s!"26 U.S.C. § 59A (a), (b) (1) ({beatBp / 100}.{beatBp % 100} % of modified taxable income less the regular tax liability; Pub. L. 119-21 § 70323), (c) (1), (e) (1) (average gross receipts of $500,000,000 and a base erosion percentage of {if bank then 2 else 3} %)")] else [])
       ++ (if camtApplies then [flatCharge .cit "Corporate alternative minimum tax (§ 55)" camt (base := pos (ci g "afsi"))

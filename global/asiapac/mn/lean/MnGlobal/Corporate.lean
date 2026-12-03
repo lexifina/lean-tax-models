@@ -86,11 +86,36 @@ file separate returns per licence (losses ring-fenced by licence). -/
 def extractiveSectors : List String := ["mining", "petroleum", "oil", "minerals", "radioactive"]
 def isExtractive (g : CanonGlobal) : Bool := (sectorsOf g).any (fun s => extractiveSectors.contains s)
 
+/-- CIT law (2019) art. 14 limits on interest paid to related parties, read from the company record
+(`relatedLoanInterest` = that interest as deducted in the stated profit):
+* art. 14.6: interest on a loan from an individual shareholder permanently resident in Mongolia is not deducted
+  (`relatedLoanFromResidentIndividualShareholder`): the whole amount is added back;
+* art. 14.3: interest on the part of an investor's loan above three times the investment the investor made earlier is
+  not deducted (`relatedLoanFromInvestor`, `relatedLoanPrincipal`, `investorEquity`); its taxation as a dividend of
+  the investor is not booked here;
+* art. 14.2: the deduction of the remaining related-party interest is limited to 30 % of sales income less the
+  qualifying expenses other than interest, depreciation and amortisation (`ebitda`; not stated: limit not applied).
+Art. 14.5 (banks, non-bank financial institutions) is not tested. The amount returned is added back to the profit. -/
+def interestDisallowed (g : CanonGlobal) : Int :=
+  let c := g.raw.getObjValD "company"
+  let interest := pos (intField c "relatedLoanInterest")
+  if g.entity != .company || interest == 0 then 0 else
+  if boolField c "relatedLoanFromResidentIndividualShareholder" then interest else
+  let principal := pos (intField c "relatedLoanPrincipal")
+  let equity := pos (intField c "investorEquity")
+  let d3 : Int := if boolField c "relatedLoanFromInvestor" && principal > 3 * equity then min interest (interest * (principal - 3 * equity) / principal) else 0
+  let rest := interest - d3
+  let d2 : Int := match c.getObjVal? "ebitda" with
+    | .ok _ => pos (rest - 3000 * pos (intField c "ebitda") / 10000)
+    | _ => 0
+  d3 + d2
+
 /-- CIT law (2019) arts. 9.1.3, 18.6.2, 20.2.1 (10 % gross on dividends received, excluded from art. 20.1 / 20.2.7 / 22.1),
 arts. 13.1, 18.2, 19.6, 26.9-26.13 (ringFencedLoss: ring-fenced per licence in extractive sectors, deductible otherwise),
 and arts. 16.1.12, 22.7, 22.9 (CSR/charitable donation add-back and 1 % turnover CIT credit).
 When dividendsReceived == 0, ringFencedLoss == 0, and charitableDonations == 0 the ordinary citCharge path is unchanged. -/
-def corpCitCharges (g : CanonGlobal) : List Charge × Int :=
+def corpCitCharges (g0 : CanonGlobal) : List Charge × Int :=
+  let g : CanonGlobal := { g0 with company := { g0.company with addBacks := g0.company.addBacks + interestDisallowed g0 } }
   let small := smallEntity g
   let reg := cit small
   let compJ := g.raw.getObjValD "company"

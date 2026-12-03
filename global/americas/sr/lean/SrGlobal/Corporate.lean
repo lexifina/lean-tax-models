@@ -97,14 +97,35 @@ def casinoProfit (input : CanonGlobal) (entry : Charge) : Option Charge :=
   | .unresolved => none
   | .exclusive => some (({ regime with sched := Schedule.flat 4000 } : CorpRegime).citCharge input.company "Wet Hazardspelen art. 18(1), S.B. 2023 no. 135: \"De inkomstenbelasting van opbrengsten uit het casino en een online casino wordt geheven naar het tarief van 40%.\" Inkomstenbelasting 1922 arts. 19–20: taxable income attributable to the casino.")
 
+/-- Inkomstenbelasting 1922 art. 23 sub 2°: "geen aftrek toegelaten van ... renten van opgenomen gelden ... toekomende
+aan personen of lichamen, die tot de belastingplichtige in een bijzondere verhouding staan, tenzij aannemelijk wordt
+gemaakt dat de rechtshandelingen ... in overeenstemming zijn met de in het bedrijfsleven gebruikelijke wijze van
+voorziening in de behoefte aan gelden ...; in dit geval kunnen die renten ... worden afgetrokken voor zover aannemelijk
+is gemaakt dat zij niet hoger zijn dan het geval zou zijn, indien deze bijzondere verhouding niet bestond".
+Inputs: `company.relatedLoanInterest` (interest to related parties deducted in the stated profit),
+`company.relatedLoanCustomary` (the financing is customary between independent parties; not stated: not shown, so no
+deduction), and for the rate test `company.relatedLoanPrincipal` with `company.marketInterestRateBp` (interest above
+the principal at the independent rate is not deducted). The amount returned is added back to the profit. -/
+def art23Disallowed (input : CanonGlobal) : Int :=
+  let company := input.raw.getObjValD "company"
+  let interest := pos (intField company "relatedLoanInterest")
+  if input.entity != .company || interest == 0 then 0 else
+  if !(boolField company "relatedLoanCustomary") then interest else
+  let principal := pos (intField company "relatedLoanPrincipal")
+  let rate := pos (intField company "marketInterestRateBp")
+  if principal == 0 || rate == 0 then 0 else pos (interest - principal * rate / 10000)
+
 def sourced (year26 : Bool) : Family :=
-  { citF with run := fun args input prior => ((citF.run args input prior).filterMap (bondPayment input) |>.filterMap (casinoProfit input)).map fun entry =>
+  { citF with run := fun args input0 prior =>
+      let input : CanonGlobal := { input0 with company := { input0.company with addBacks := input0.company.addBacks + art23Disallowed input0 } }
+      ((citF.run args input prior).filterMap (bondPayment input) |>.filterMap (casinoProfit input)).map fun entry =>
       let profitTax := entry.tax == regime.name
       let yearNote := if !year26 || (profitTax && casinoScope input == .exclusive) then "" else if profitTax then "; 2026: ordinary corporate rate, Inkomstenbelasting 1922 art. 36(1); the temporary art. 36(2) levy expired on 1 January 2022. No separate 2026 rate instrument verified."
         else if entry.statute.startsWith "Wet Dividendbelasting" then "; 2026: Dividendbelasting 25 % (Wet Dividendbelasting 1973 art. 5 lid 1) unchanged: the 2026 budget states no measure and the amending bill is pending at DNA, not enacted (B)"
         else "; 2026: carried forward, 2026 unverified (Y26 y26b)"
       let lossNote := if profitTax && input.company.lossesForward > 0 then "; Art. 20(3): the declared carryforward is treated as an eligible unused balance; vintage, start-up status, books and prior use are not established." else ""
-      { entry with statute := entry.statute ++ yearNote ++ lossNote } }
+      let art23Note := if profitTax && art23Disallowed input0 > 0 then s!"; art. 23 sub 2°: interest of {art23Disallowed input0} to a related party not deducted" else ""
+      { entry with statute := entry.statute ++ yearNote ++ lossNote ++ art23Note } }
 
 def families : List Family := [sourced false]
 
