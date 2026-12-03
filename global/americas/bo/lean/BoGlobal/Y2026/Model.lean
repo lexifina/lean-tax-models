@@ -87,7 +87,7 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
 
 def homeFamilies : List String := ["4100 recurrent property (4100) (F2)"]
 
-def model : GlobalModel :=
+def modelBase26 : GlobalModel :=
   { modelPreHome with
     families := modelPreHome.families.map fun f =>
       if homeFamilies.contains f.name then
@@ -102,6 +102,43 @@ def model : GlobalModel :=
       match homeLines g with
       | none => modelPreHome.unsupported args g
       | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
+
+/-- Interest on loans from the owners that is not deductible (3 Dec 2026). Decreto Supremo N° 24051 (Reglamento
+del Impuesto sobre las Utilidades de las Empresas; Servicio de Impuestos Nacionales, compendio of September 2025,
+read 3 Dec 2026) art. 18 k: not deductible are «Los intereses pagados por los capitales invertidos en préstamo a la
+empresa por los dueños o socios de la misma, en la porción que dichos intereses excedan ... la tasa bancaria activa
+publicada por el Banco Central de Bolivia vigente en cada fecha de pago. Los intereses deducibles no podrán superar
+el treinta por ciento (30%) del total de intereses pagados por la empresa a terceros en la misma gestión. Los
+intereses pagados no deducibles ... se agregarán al monto imponible para la liquidación de este impuesto».
+Inputs on the company: `relatedLoanInterest` (interest paid to owners or partners, already deducted in `profit`)
+and `thirdPartyInterest` (interest paid to third parties in the year). The part above 30 % of the third-party
+interest is added back and bears the tax at 25 %. The first limit (the central bank's lending rate at each payment
+date) needs the loan and its rate and is not applied; interest on loans from abroad (LIBOR + 3 %) is not told
+apart. -/
+def boCompanyJson (g : CanonGlobal) : Lean.Json :=
+  match g.raw.getObjVal? "company" with
+  | .ok j => j
+  | .error _ => Lean.Json.null
+
+def boInteresNoDeducible (related third : Int) : Int := max 0 (max 0 related - divR .down (30 * max 0 third) 100)
+
+def interesesSocios26 : Family :=
+  { name := "1200 IUE sobre intereses a dueños o socios no deducibles (D.S. 24051 art. 18 k)", covers := [.cit],
+    run := fun _ g _ =>
+      if g.entity != .company then [] else
+      let j := boCompanyJson g
+      let add := boInteresNoDeducible (intField j "relatedLoanInterest") (intField j "thirdPartyInterest")
+      let due := divR .down (25 * add) 100
+      if due ≤ 0 then [] else
+      [flatCharge .cit "IUE, intereses a dueños o socios no deducibles" due (base := add)
+        (statute := "D.S. 24051 art. 18 k: interest paid to owners or partners above 30 % of the interest paid to third parties is added to the taxable amount; IUE 25 %")] }
+
+#guard boInteresNoDeducible 198000 0 == 198000
+#guard boInteresNoDeducible 198000 400000 == 78000
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [interesesSocios26] }
 
 #guard (BoGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
