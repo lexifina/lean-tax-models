@@ -491,7 +491,7 @@
 "currency": "XCD",
 "exe": "global/americas/dm/lean/.lake/build/bin/dmglobal",
 "fx": 2.7,
-"mtime": 1796246196,
+"mtime": 1796287795,
 "years": [
 2025,
 2026
@@ -541,7 +541,7 @@
 "currency": "EGP",
 "exe": "global/R5/eg/lean/.lake/build/bin/egglobal",
 "fx": 50.0,
-"mtime": 1796077311,
+"mtime": 1796287655,
 "years": [
 2025,
 2026

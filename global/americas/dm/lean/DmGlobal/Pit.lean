@@ -27,7 +27,10 @@ dividend adds and 25 % of the dividend (it is not set against tax on other incom
 read as dividends from a resident company, half to each of two adults. -/
 def person25 (a : Adult) (dividend : Int := 0) : Person :=
   let w := pos a.wages
-  let ss := if a.age ≥ 16 && a.age < 65 then perPeriod 12 ssMonth25 w else 0
+  -- Social Security (Collection of Contributions) Regulations, S.R.O. 5 of 1976 reg. 4 (1) with S.R.O. 22 of 2019: the
+  -- contribution is the scheduled rate on the wages of each month up to 7,000; 6.75 % of 7,000 is 472.50, not rounded
+  -- down to the dollar each month: the year's amount is rounded once.
+  let ss := if a.age ≥ 16 && a.age < 65 then divR .down (675 * perPeriod 12 (fun m => min (pos m) 7000) w) 10000 else 0
   let other := w + pos a.selfEmployment + pos a.pension
   let d := pos dividend
   let chargeable := pos (other + d - allowance)

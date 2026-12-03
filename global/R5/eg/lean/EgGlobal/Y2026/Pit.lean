@@ -34,7 +34,15 @@ def out26 (c : Canon) : Out :=
   let rs := c.adults.zipIdx.map fun (a, k) =>
     let si := if w5 then socialInsurance26 a.wages else 0
     if residentAdult c k then
-      let ni := pos (a.wages - si - exemption) + a.selfEmployment + netRent.getD 0
+      -- Income Tax Law No. 91 of 2005 art. 13 (3)-(4) as amended by Law No. 30 of 2023: the employee's contributions to
+      -- private insurance funds and premiums for a pension are exempt up to 15 % of the net taxable income or 10 000
+      -- pounds a year, whichever is less (household `pensionContributions`, first adult).
+      let wageNet := pos (a.wages - si - exemption)
+      let pc := if k == 0 then min (pos c.pensionContributions) (min 10000 (15 * wageNet / 100)) else 0
+      -- art. 23 (8): donations to registered Egyptian associations and institutions are deducted from business or
+      -- professional profit up to 10 % of the year's net profit (household `charitable`, first adult).
+      let don := if k == 0 then min (pos c.charitable) (pos a.selfEmployment / 10) else 0
+      let ni := (wageNet - pc) + (a.selfEmployment - don) + netRent.getD 0
       (taxOn ni, ni, si)
     else
       let ni := a.selfEmployment + netRent.getD 0
