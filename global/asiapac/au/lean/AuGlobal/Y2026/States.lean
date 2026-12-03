@@ -592,7 +592,7 @@ def unsupported (g : CanonGlobal) : List String :=
     else if p.nonResident then some s!"purchase {i + 1} ({s}): foreign-purchaser additional duty of {s} not modelled"
     else none
   let land := if (landIdx g).any (fun i => other (assetState g i)) then
-    ["land tax: land outside NSW: VIC (Table 1.6) and TAS (Sch. 1) general rates computed on the assets' statutory value (give `assessed` = site/land value); other States not modelled; NSW land tax removed (also for any NSW land held together with land elsewhere)"] else []
+    ["land tax: land outside NSW: VIC (general, trust, absentee owner), TAS (general, foreign investor), QLD (individual, company, absentee) and SA (general, trust) computed on the assets' statutory value (give `assessed` = site/land value; `ownerKind` trust, `foreignOwner`); WA, ACT and NT not modelled; NSW land tax removed (also for any NSW land held together with land elsewhere)"] else []
   let veh := if (List.range g.assets.length).any (fun i => (g.assets.getD i default).kind == .vehicle && other (assetState g i)) then
     ["vehicle registration duty outside NSW: computed for TAS (s. 197) and QLD (s. 383, Sch. 4C; needs cylinders unless electric or hybrid) where the model charged a registration; other States not modelled; NSW duty removed"] else []
   let pay := if g.entity == .company && other (companyState g) && companyState g != "QLD" then
