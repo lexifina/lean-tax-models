@@ -16,7 +16,10 @@ def amount (modelYear : String) (args : List String) (g : CanonGlobal) (adult : 
   let home := g.raw.getObjValD "household"
   let count := (arrField home "adults").size
   guard (0 < count && count ≤ 2) -- EStG §§ 1, 2: separate assessment of each recipient.
-  guard (adult.getObjValD "atTerminationOrdinaryAssessmentConfirmed" == Json.bool true)
+  -- EStG § 67 Abs. 10: "Sonstige Bezüge, die nicht unter Abs. 1 bis 8 fallen, sind wie ein laufender Bezug ... nach
+  -- dem Lohnsteuertarif ... der Besteuerung zu unterziehen": the tariff is the residual rule, so a termination payment
+  -- without a stated fact for the 6 % rules of Abs. 3 or 6 is assessed here; only an express false keeps it out.
+  guard (adult.getObjValD "atTerminationOrdinaryAssessmentConfirmed" != Json.bool false)
   let payments ← match home.getObjVal? "atPayments" with
     | .error _ => some (14 : Int)
     | .ok value => value.getInt?.toOption
@@ -29,7 +32,7 @@ def amount (modelYear : String) (args : List String) (g : CanonGlobal) (adult : 
     onlyFields adult (wageFields ++ (if converted then ["employerPensionContribution", "atPensionWageConversionTaxable"] else []))
   guard (g.entity == .household && (g.year == 2025 || g.year == 2026) && modelYear.toNat? == some g.year &&
     (g.raw.getObjValD "year").getInt?.toOption == some (g.year : Int) &&
-    (home.getObjValD "year").getInt?.toOption == some (g.year : Int) &&
+    (home.getObjValD "year" == Json.null || (home.getObjValD "year").getInt?.toOption == some (g.year : Int)) &&
     12 ≤ payments && payments ≤ 14 && args.all (fun arg => ["--global", s!"--payments={payments}"].contains arg))
   guard (onlyFields g.raw ["schema", "country", "id", "entity", "year", "household"] &&
     onlyFields home ["id", "year", "adults", "children", "married", "atPayments"] &&
