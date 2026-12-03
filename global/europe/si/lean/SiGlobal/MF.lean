@@ -124,12 +124,34 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let i := s .interest
   let d := s .dividend
   let r := s .rent
+  -- 2026 key: a dividend record of an adult of the line stays that adult's income (ZDoh-2 čl. 6: the resident who
+  -- receives it), not a household aggregate split between the spouses
+  let adults := arrField c.raw "adults"
+  let own (p : Nat) : Int := isum ((g.incomes.filter (fun x => x.kind == .dividend && x.person == p)).map (·.amount))
+  let perPerson := 2026 ≤ g.year && ks.contains .dividend && adults.size ≥ 1
+  let dOwn := if perPerson then (List.range adults.size).foldl (fun acc p => acc + own p) 0 else 0
+  let dHh := d - dOwn
+  let raw1 := if dOwn == 0 then c.raw else
+    c.raw.setObjVal! "adults" (Json.arr (adults.zipIdx.map (fun (a, p) =>
+      if own p == 0 then a else a.setObjVal! "siRecordDividends" (toJson (own p)))))
   if i == 0 && d == 0 && r == 0 then c else
-  { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+  { c with interest := c.interest + i, dividends := c.dividends + dHh, rentalIncome := c.rentalIncome + r,
+           raw := ((raw1.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
+             (toJson (c.dividends + dHh))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.interest, .dividend, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+/-- 2026 key, ZUPJS čl. 12 with PRAV12104 čl. 2: the family income for otroški dodatek counts a taxed share or property
+gain given as a disposal record, net of its tax (as a gain given as `capitalGains` already counts). -/
+def cbGains (g : CanonGlobal) (c : Canon) : Canon :=
+  if g.year < 2026 || g.entity == .company then c else
+  let ds := g.disposals
+  let gain := pos (isum ((ds.filter (fun d => SiGlobal.Capital.p6cgSecSel d || SiGlobal.Capital.p6cgReSel d)).map (·.gain)))
+  if gain == 0 then c else
+  let tax := SiGlobal.Capital.p6cgSecTaxD ds + SiGlobal.Capital.p6cgReTaxD ds
+  match c.raw with
+  | .obj _ => { c with raw := c.raw.setObjVal! "siCbDisposalNetCents" (toJson ((gain - tax) * 100)) }
+  | _ => c
+
+def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => cbGains g (foldRecords [.interest, .dividend, .rent] g (m.route g)), families := m.families.map (wrapCit m) ++ [family m] }
 
 -- base: SiGlobal.dated
 def before : DatedModel := SiGlobal.dated

@@ -97,9 +97,32 @@ def payerYear (perMonth : Int → Nat → Int × Int) (annual : Int) : Payer :=
     { contrib := acc.contrib + ct, base := acc.base + b, tax := acc.tax + t,
       baseAdj := acc.baseAdj + reaj b i, taxAdj := acc.taxAdj + reaj t i }) {}
 
-def wageMonth (cm : Int) (g : Int) (i : Nat) (pensionOffset : Int) (profile : ClTax.PensionPayroll) : Int × Int :=
+/-- LIR art. 42° bis N° 1 (version 2026-10-17): month-end UF values (centavos; SII uf2026.htm, Dec 9-12-2026). -/
+def ufEnd : List Int := [3970607, 3979063, 3984172, 4012020, 4061069, 4082031,
+  4084479, 4087377, 4105720, 4124763, 4143989, 4150194]
+
+/-- DL 3.500 art. 17 inc. 1 mandatory 10 % AFP contribution (for art. 20 O 10x APV-A limit). -/
+def afpArt17Year (annual : Int) (profile : ClTax.PensionPayroll) : Int :=
+  if annual ≤ 0 || profile.oldAge then 0 else
+  months.foldl (fun acc i =>
+    let b := min (monthOf annual i) (ufCap (topeUFTenthsOfMonth i) (at! ufPrev i))
+    acc + divR .halfUp (b * rateAFP) BP) 0
+
+/-- DL 3.500 art. 20 O (version 2026-11-30): APV Régimen A 15 % fiscal bonus, capped at 6 Dec UTM (436,812)
+and qualifying savings capped at 10x annual art. 17 inc. 1 mandatory AFP contributions. -/
+def apvRegimeABonus (apvA wage : Int) (profile : ClTax.PensionPayroll) : Int :=
+  if apvA ≤ 0 then 0 else
+  let qual := min apvA (10 * afpArt17Year wage profile)
+  min (divR .halfUp (qual * 1500) BP) (6 * utm.getLast!)
+
+def wageMonth (cm : Int) (g : Int) (i : Nat) (pensionOffset : Int) (profile : ClTax.PensionPayroll)
+    (apvB : Int := 0) : Int × Int :=
   let (a, h, c) := wageContrib cm g i pensionOffset profile
-  (a + h + c, g - a - h - c)
+  if apvB ≤ 0 then (a + h + c, g - a - h - c)
+  else
+    -- LIR art. 42° bis N° 1 (version 2026-10-17): APV Régimen B payroll deduction, max 50 UF/month.
+    let apvDed := min apvB (ufCap 500 (at! ufEnd i))
+    (a + h + c, pos (g - a - h - c - apvDed))
 
 def pensionMonth (p : Int) (i : Nat) (firstOfMonth : Bool) : Int × Int :=
   let h := pensionContrib p i firstOfMonth
@@ -122,9 +145,9 @@ structure Person where
   deriving Repr
 
 def person (reliquidar : Bool) (cm : Int) (wage pension fees interest rent : Int)
-    (profile : ClTax.PensionPayroll := {}) : Person :=
+    (profile : ClTax.PensionPayroll := {}) (apvB : Int := 0) : Person :=
   let w := payerYear (fun gross i =>
-    wageMonth cm gross i (if profile.oldAge then monthOf pension i else 0) profile) wage
+    wageMonth cm gross i (if profile.oldAge then monthOf pension i else 0) profile (monthOf apvB i)) wage
   let p := payerYear (fun gross i => pensionMonth gross i profile.firstOfMonth) pension
   let feesNet := if fees ≤ 0 then 0 else fees - min (divR .down (fees * presumedRate) BP) (presumedCapUTA * utaDec)
   let onlyDependent := fees ≤ 0 && rent ≤ 0
@@ -173,10 +196,23 @@ def out (args : List String) (c : Canon) : Out :=
   let nrA (index : Nat) : Bool :=
     let a := (arrField c.raw "adults").getD index Lean.Json.null
     a.getObjValD "resident" == Lean.Json.bool false || a.getObjValD "taxResident" == Lean.Json.bool false
+  let adultInt (index : Nat) (k : String) : Int :=
+    let a := (arrField c.raw "adults").getD index Lean.Json.null
+    intField a k 0
+  let hhApvA := pos ((c.int? "clApvRegimeA").getD 0)
+  let hhApvB := pos ((c.int? "clApvRegimeB").getD 0)
+  let anyAdultA := (List.range n).any (fun k => adultInt k "clApvRegimeA" > 0)
+  let anyAdultB := (List.range n).any (fun k => adultInt k "clApvRegimeB" > 0)
+  let apvAOf (k : Nat) : Int :=
+    if anyAdultA then pos (adultInt k "clApvRegimeA") else if k == 0 then hhApvA else 0
+  let apvBOf (k : Nat) : Int :=
+    if anyAdultB then pos (adultInt k "clApvRegimeB") else if k == 0 then hhApvB else 0
   let rows := ((adults.zip (sh c.interest)).zip (sh c.rentalIncome)).zipIdx
   let ps := rows.map fun ((((a, profile), i), r), k) =>
-    if nrA k then person reliq cm a.wages a.pension a.selfEmployment 0 0 profile
-    else person reliq cm a.wages a.pension a.selfEmployment i r profile
+    if nrA k then person reliq cm a.wages a.pension a.selfEmployment 0 0 profile (apvBOf k)
+    else person reliq cm a.wages a.pension a.selfEmployment i r profile (apvBOf k)
+  let apvBonus := sumInts (rows.map fun ((((a, profile), _), _), k) =>
+    apvRegimeABonus (apvAOf k) a.wages profile)
   let ia := sumInts (rows.map fun ((((_, _), i), r), k) =>
     if nrA k then divR .halfUp ((pos i + pos r) * 3500) BP else 0)
   let wageTax (p : Person) : Int := if oecd then (scale julyUTA).tax Rule.unitHalfUp p.wage.base else p.wage.tax
@@ -198,11 +234,11 @@ def out (args : List String) (c : Canon) : Out :=
     ["asignación familiar, aporte familiar permanente, bolsillo familiar electrónico and the education credit of LIR art. 55 ter not modelled"] ++
     (if oecd then ["--oecd: OECD Taxing Wages conventions (employeeSocial = health only; AFP commission 1,15 %; annual scale at 12 x the June UTM)"] else [])
   let unsup := unsup ++ (if ia = 0 then [] else ["impuesto adicional (LIR arts. 59, 60): a non-resident adult's interest and rent at 35 %, final; the 4 % interest of art. 59 N° 1, the art. 63 credit for first-category tax paid on the rent and treaty rates are not modelled"])
-  Out.make c "CL" "CLP" (iuTot + extra + ia) (employeeSocial := social)
+  Out.make c "CL" "CLP" (iuTot + extra + ia) (employeeSocial := social) (benefits := apvBonus)
     (detail := [Out.d "impuestoUnico" iuTot, Out.d "globalComplementario" extra,
                 Out.d "taxableIncome" (sumInts (ps.map fun p => p.wage.base + p.pension.base + p.fees + p.interest + p.rent)),
                 Out.d "afpHealthCesantia" social,
-                Out.dBool "annualOverlay" (ps.any (·.overlay))] ++ (if ia = 0 then [] else [Out.d "impuestoAdicional" ia]))
+                Out.dBool "annualOverlay" (ps.any (·.overlay))] ++ (if ia = 0 then [] else [Out.d "impuestoAdicional" ia]) ++ (if apvBonus = 0 then [] else [Out.d "apvRegimeABonus" apvBonus]))
     (unsupported := unsup)
 
 def country : Country :=

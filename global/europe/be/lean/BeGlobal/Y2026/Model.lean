@@ -67,7 +67,7 @@ def plan : YearPlan :=
 
 def model : GlobalModel :=
   { BeGlobal.model.forYear plan with
-    families := (BeGlobal.model.forYear plan).families ++ [ordinaryListedGainFamily] }
+    families := (BeGlobal.model.forYear plan).families ++ [ordinaryListedGainFamily, longTermSavingsTaxFamily] }
 
 #guard (BeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
