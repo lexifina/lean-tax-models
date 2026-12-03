@@ -258,7 +258,33 @@ def bolsaF : Family :=
           if d.kind == .listedShares then listedShareDisposalCharge g d i else none
       else [] }
 
-def families : List Family := [capF, gcF, bolsaF]
+/-- Lei 8.981/1995 art. 21 § 3: "Na hipótese de alienação em partes do mesmo bem ou direito, a partir da segunda operação,
+desde que realizada até o final do ano-calendário seguinte ao da primeira operação, o ganho de capital deve ser somado aos
+ganhos auferidos nas operações anteriores, para fins da apuração do imposto na forma do caput, deduzindo-se o montante do
+imposto pago nas operações anteriores". Disposals carrying the same `brSameAsset` are parts of one asset; `brEarlierPartsGain`
+(reais) gives the gains of parts of it sold earlier within that period. The parts taxed alone by `gcF` (no exemption,
+reinvestment or reduction) get here the tax on the summed gains less the tax each part bears alone. -/
+def plainGc (g : CanonGlobal) (d : Disposal) (i : Nat) : Bool :=
+  isGc d && !solePropertyExempt g d i && (residentialReinvestmentTaxable g d i).isNone && (art40Reduced g d i (pos d.gain)).isNone
+
+def sameAssetF : Family :=
+  { name := "1100 ganho de capital: alienação em partes do mesmo bem (Lei 8.981 art. 21 § 3)", covers := [.pit],
+    run := fun _ g _ => if g.entity == .company then [] else
+      let tagged := (g.disposals.zipIdx.filter fun (d, i) => plainGc g d i).filterMap fun (d, i) =>
+        let j := disposalInput g i
+        let k := strField j "brSameAsset"
+        if k.isEmpty then none else some (k, d, intField j "brEarlierPartsGain" 0)
+      let keys := (tagged.map (·.1)).eraseDups
+      keys.filterMap fun k =>
+        let parts := tagged.filter (·.1 == k)
+        let earlier := pos ((parts.map (·.2.2)).foldl max 0)
+        let gains := parts.map (fun p => pos p.2.1.gain)
+        let extra := gcTax (earlier + isum gains) - gcTax earlier - isum (gains.map gcTax)
+        if extra ≤ 0 then none else
+        some (charge .pit "Imposto sobre a renda: ganhos somados das partes do mesmo bem" (isum gains) id (fun _ => extra)
+          (event := s!"asset {k}") (statute := "Lei 8.981/1995 art. 21 § 3 (Lei 13.259/2016): partes do mesmo bem alienadas até o fim do ano seguinte; ganhos somados, deduzido o imposto das operações anteriores")) }
+
+def families : List Family := [capF, gcF, bolsaF, sameAssetF]
 
 def absent : List Absent :=
   []
