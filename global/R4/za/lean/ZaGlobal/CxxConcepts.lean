@@ -371,6 +371,15 @@ def vdvAdjust (g : CanonGlobal) : CanonGlobal :=
     | none => (d, r)
     | some a =>
       let vd := "2001-10-01"
+      let mv0 := (optInt r ["marketValue2001"]).getD 0
+      -- Eighth Schedule para 27 (3) (a) (2026 key on): proceeds not above expenditure, pre-valuation-date expenditure at
+      -- least the proceeds and above the market value on valuation date: the valuation date value is the higher of that
+      -- market value and the proceeds less the expenditure incurred on or after the valuation date.
+      if year ≥ 2026 && a.length ≥ 10 && decide (a < vd) && !(decide (sold < vd)) && !(decide (d.cost + d.costs < d.proceeds)) &&
+          mv0 > 0 && d.cost ≥ d.proceeds && d.cost > mv0 then
+        let vdv := max mv0 (d.proceeds - d.costs)
+        ({ d with cost := vdv }, match r with | .obj _ => r.setObjVal! "cost" (toJson vdv) | _ => r)
+      else
       if a.length < 10 || !(decide (a < vd)) || decide (sold < vd) || !(decide (d.cost + d.costs < d.proceeds)) || decide (d.cost < 0) then (d, r) else
       let n := zaYearsUp a vd
       let t := zaYearsUp vd sold
@@ -379,7 +388,9 @@ def vdvAdjust (g : CanonGlobal) : CanonGlobal :=
       let p20 := divR .halfUp ((d.proceeds - d.costs) * 20) 100
       let mv := (optInt r ["marketValue2001"]).getD 0
       let mvOk := if decide (mv ≤ d.proceeds - d.costs) then mv else 0
-      let vdv := max tab (max p20 mvOk)
+      -- para 26 (3) (2026 key on): market value adopted and the proceeds do not exceed it: the valuation date value is the
+      -- proceeds less the expenditure incurred on or after the valuation date (no gain).
+      let vdv := if year ≥ 2026 && mv > 0 && mv ≥ d.proceeds - d.costs then d.proceeds - d.costs else max tab (max p20 mvOk)
       ({ d with cost := vdv }, match r with | .obj _ => r.setObjVal! "cost" (toJson vdv) | _ => r)
   let pairs := (g.disposals.zipIdx.map fun (d, i) => one d (ra.getD i Json.null))
   let raw' := match g.raw with
