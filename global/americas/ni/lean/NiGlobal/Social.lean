@@ -14,7 +14,7 @@ de 50 trabajadores"; Riesgos Profesionales "A cargo del empleador: 1.50%"; Víct
 Companies: by `employees` (50 or more: 22.5 %; a company without a head count is taken as below 50). Households:
 per-worker `employerEmployees`; when unknown the lower band is assumed and disclosed. The INSS Consejo Directivo resolution 1/325 of 28 January 2019, art. 11(2), confirms the inclusive headcount boundary; no new annual rate. 
 
-INATEC (3000): consolidated Ley 582 arts. 34–36 (La Gaceta 72, 21 April 2022, p. 4313): employer's contribution on eligible wages, not a levy on average employee pay. Art. 36 specifies the remaining payroll of the Education and Health Ministries, not all education or health establishments. Ley 1092 art. 4 and annex III item 115 list Decreto 40-94 as historical. The two indexed ministry categories identify the employer, not any individual employee's eligibility.
+INATEC (3000): consolidated Ley 582 arts. 34–36 (La Gaceta 72, 21 April 2022, p. 4313): employer's contribution on eligible wages, not a levy on average employee pay. Art. 36 specifies the remaining payroll of the Education and Health Ministries, not all education or health establishments. Ley N°. 1092, Ley del Digesto Jurídico Nicaragüense de la Materia de Educación (approved 9 November 2021, La Gaceta N°. 72, 21 April 2022, p. 4210), art. 4 and annex III item 115 list Decreto 40-94 as historical. The two indexed ministry categories identify the employer, not any individual employee's eligibility.
 -/
 
 namespace NiGlobal.Social
