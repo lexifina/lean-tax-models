@@ -302,7 +302,13 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
     | some t => if has co "netTonnage" then tonDeemed t (pos (num co "netTonnage")) else 0
     | none => 0
   let eRd := match p.rd with
-    | some r => if has co "rdSpend" then tiers r.extra (pos (num co "rdSpend")) else 0
+    | some r => if has co "rdSpend" then
+        -- CTA 2009 s. 1044 (2), (2A), (5A), (8): a small or medium-sized company that meets the R&D intensity
+        -- condition (s. 1045ZA: relevant R&D expenditure at least 30 % of total relevant expenditure; flag
+        -- `rdIntensiveSme`) and makes a trading loss has an additional deduction of 86 % of the expenditure, in
+        -- place of the expenditure credit of Chapter 1A.
+        if (flagsOf co).contains "rdIntensiveSme" && num co "profit" + num co "addBacks" - num co "exemptIncome" < 0
+        then bpOf (pos (num co "rdSpend")) 8600 else tiers r.extra (pos (num co "rdSpend")) else 0
     | none => 0
   let aRing := match p.ring with
     | some _ => if has co "ringFencedLoss" then pos (num co "ringFencedLoss") else 0
@@ -404,8 +410,17 @@ def extraCharges (p : P) (g : CanonGlobal) (prev : List Charge) : List Charge :=
         let b1 := if r.creditBaseCap < 0 then b else min b r.creditBaseCap
         let c0 := bpOf b1 r.creditBp
         let c1 := if r.creditCap < 0 then c0 else min c0 r.creditCap
-        let c := if r.refundable then c1 else min c1 (pos cit)
-        if c == 0 then [] else [flatCharge .cit r.tax (0 - c) (statute := r.statute) (base := b1)]
+        -- CTA 2009 s. 1054, s. 1055 (2): the surrenderable loss is the unrelieved trading loss (after the 86 %
+        -- deduction) or, if less, 186 % of the expenditure; s. 1058 (1): the payable credit is 14.5 % of it, at most
+        -- the cap of s. 1112B (£20,000 plus three times the PAYE and NIC liabilities: `payeNicLiabilities`, applied
+        -- only when stated).
+        let intensive := (flagsOf co).contains "rdIntensiveSme" && base0 < 0
+        let loss := pos (0 - (base0 - bpOf b 8600))
+        let eris0 := bpOf (min loss (bpOf b 18600)) 1450
+        let eris := if has co "payeNicLiabilities" then min eris0 (20000 + 3 * pos (num co "payeNicLiabilities")) else eris0
+        let c := if intensive then eris else if r.refundable then c1 else min c1 (pos cit)
+        if c == 0 then [] else [flatCharge .cit (if intensive then "R&D tax credit (R&D-intensive SME)" else r.tax) (0 - c)
+          (statute := if intensive then "CTA 2009 s. 1044 (2), (2A), (5A), (8) (additional deduction 86 %), s. 1045ZA (R&D intensity 30 %), s. 1055 (2) (surrenderable loss: the loss or 186 % of the expenditure), s. 1058 (1) (14.5 %), s. 1112B (cap)" else r.statute) (base := b1)]
       else []
     | none => []
   let donC := match p.don with
