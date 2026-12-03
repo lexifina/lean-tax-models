@@ -103,11 +103,11 @@ def independentJub : Family :=
       let annualBase := divR .halfUp annualBaseCents 100
       let due := divR .halfUp (annualBaseCents * 750) (100 * BP)
       if g.entity == .company || cents == 0 then [] else
-        (g.household.adults.zipIdx.filter fun (a, i) =>
+        ((g.household.adults.zipIdx.filter fun (a, i) =>
           UyTax.adultBpsFirstCategoryFullYear g.household.raw a i).map fun (_, i) =>
           charge .sscEmployer "Aporte jubilatorio patronal no dependiente" annualBase id
             (fun _ => due) (event := s!"adult {i + 1}") (level := .social)
-            (bearer := .employer) (statute := "Ley 16.713 art. 173; Ley 18.083 art. 87") ++
+            (bearer := .employer) (statute := "Ley 16.713 art. 173; Ley 18.083 art. 87")) ++
         -- Ley 18.211 art. 71 (wording Ley 18.731 art. 15), BPS 2026 guide: the employer FONASA contribution of 5 % on
         -- 6.5 BPC a month for a single-owner capital-and-labour business; 2026.
         (if g.household.year != 2026 then [] else

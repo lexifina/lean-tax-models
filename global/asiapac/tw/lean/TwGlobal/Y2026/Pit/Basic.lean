@@ -279,6 +279,16 @@ def out (c : Canon) : Out :=
             | some b => if noOcc b then cat6Annual 0 else 0
             | none => 0)
   let prem (i : Nat) : Int × Int := ((prem i).1, (prem i).2 + cat6 i)
+  -- NHI Act arts. 10 (1) (1) 4-5, 20 (1) 2-3, 27 (1) 1 (3) (law.moj.gov.tw) with the 2026 insured-amount table (Executive
+  -- Yuan Gazette vol. 31 no. 235): an employer or self-employed business owner or professional (Category 1, items 4-5)
+  -- is insured on the grade at or above the monthly business or practice income and pays the whole 5.17 % premium.
+  -- Adults with selfEmployment, no wages and twNhiProprietor true; 2026. Dependants' premiums are not added here.
+  let rawAs := (arrField c.raw "adults").toList
+  let propNhi (i : Nat) : Int := match adults[i]? with
+    | some a => if c.year == 2026 && a.selfEmployment > 0 && a.wages <= 0 && boolField (rawAs.getD i Lean.Json.null) "twNhiProprietor" then
+        12 * divR .halfUp (gradeOf nhiGrades ((a.selfEmployment + 11) / 12) * 517) 10000 else 0
+    | none => 0
+  let prem (i : Nat) : Int × Int := ((prem i).1, (prem i).2 + propNhi i)
   let liTot := (prem 0).1 + (prem 1).1
   let nhiTot := (prem 0).2 + (prem 1).2
   let dedOf (i : Nat) : Int := -- 所得稅法施行細則第25條：未列舉扣除額，亦未填明適用標準扣除額者，視為已選定適用標準扣除額。
