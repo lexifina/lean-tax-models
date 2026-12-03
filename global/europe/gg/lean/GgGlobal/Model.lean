@@ -166,9 +166,27 @@ def trpNotes26 (g : CanonGlobal) : List String :=
   if (g.assets.zipIdx.any fun (a, i) => a.kind == .home && intField (js.getD i Lean.Json.null) "areaM2" ≤ 0) then
     ["4100 Tax on Real Property: a home without areaM2 (plan area in square metres) is not computed"] else []
 
+-- Social Insurance (Guernsey) Law, 1978; States of Guernsey Leaflet 50 (effective 01.01.2026):
+-- Class 1 employed person full rate 7.5% on gross earnings up to UEL GBP 196,560/yr (GBP 3,780/wk)
+-- when earnings reach LEL GBP 9,984/yr (GBP 192/wk); exempt above pension age (66y 2m in 2026).
+def sscEmployee26 : Family :=
+  { name := "2100 Class 1 social insurance (employee)", covers := [.sscEmployee],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      match g.household.raw.getObjVal? "ggSocialInsurance" with
+      | .ok (.bool true) =>
+        g.household.adults.zipIdx.filterMap fun (a, i) =>
+          if a.wages < 9984 || a.age ≥ 66 then none else
+          let base := min a.wages 196560
+          let amt := divR .halfUp (base * 750) BP
+          some (flatCharge .sscEmployee "Class 1 social insurance (employee)" amt
+            (event := s!"adult {i + 1}") (base := base)
+            (statute := "Social Insurance (Guernsey) Law, 1978; States of Guernsey Leaflet 50 (01.01.2026): Class 1 employee 7.5% on gross earnings up to GBP 196,560/yr when at least GBP 9,984/yr, under pension age (66y 2m in 2026)"))
+      | _ => [] }
+
 def model26 : GlobalModel :=
   { model.forYear plan with
-    families := (model.forYear plan).families ++ [trp26],
+    families := (model.forYear plan).families ++ [trp26, sscEmployee26],
     unsupported := fun args g => (model.forYear plan).unsupported args g ++ trpNotes26 g }
 
 def dated : DatedModel := { base := model, years := [model26] }

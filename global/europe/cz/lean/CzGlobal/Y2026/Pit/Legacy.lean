@@ -77,8 +77,13 @@ def parseHousehold (j : Json) : Household :=
     -- NVG (2026-11-25): zákon č. 152/2025 Sb. čl. XIV bod 1: a přídavek na dítě granted under the law in force before
     -- 1.10.2025 "se vyplácí příjemci ve stejné výši" (a) "do 30. června 2026, je-li do 31. prosince 2025" an application for
     -- the dávka státní sociální pomoci filed, (b) otherwise to 31.12.2025: at most six months of 2026
-    pridavekMonths := min 6 (jInt j "czPridavekMonths" 6), coopPct := jInt j "czCoopPct",
-    shortGains := jInt j "czShortGains" }
+    pridavekMonths := min 6 (jInt j "czPridavekMonths" 6),
+    superdavkaMonths := jInt j "czSuperdavkaMonths",
+    coopPct := jInt j "czCoopPct",
+    shortGains := jInt j "czShortGains",
+    dpsStateBonus := jBool j "czDpsStateBonus",
+    dpsPayout := jInt j "czDpsPayout",
+    dpsPaidContributions := jInt j "czDpsPaidContributions" }
 
 def ji (i : Int) : Json := toJson i
 

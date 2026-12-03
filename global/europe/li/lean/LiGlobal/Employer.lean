@@ -31,7 +31,8 @@ private def family (year : String) : Family :=
       entity.household.adults.zipIdx.flatMap fun (adult, index) =>
         if adult.wages <= 0 || (why year entity adult index).isSome then [] else
           let raw := ((arrField entity.household.raw "adults")[index]?).getD .null
-          let eligible := adult.age >= 18 && adult.age < 65
+          let retMonth := if adult.age == 65 then Payroll.retirementMonth? raw else none
+          let eligible := (adult.age >= 18 && adult.age < 65) || retMonth.isSome
           let statute := "AHVG Art. 34, 36, 38, 47-48; IVG Art. 27; " ++ (if year == "2026" then "FZEG" else "FZG") ++ " Art. 44-45; ALVG Art. 3-4, 30"
           let amount := fun wage insured event => charge .sscEmployer "AHV / IV / FAK / ALV Arbeitgeberbeiträge" wage
             (fun wages => if eligible then wages else 0)
@@ -43,7 +44,11 @@ private def family (year : String) : Family :=
           if Payroll.hasJobList raw then
             ((Payroll.allocatedJobs year raw adult.wages).getD []).zipIdx.map fun (job, number) =>
               amount job.wages job.insured s!"adult {index + 1} employment {number + 1}"
-          else [amount adult.wages ((Payroll.coveredPay year raw adult.wages).getD 0) s!"adult {index + 1}"] }
+          else match retMonth with
+            | some m =>
+              let w := divR .halfUp (adult.wages * m) 12
+              [amount w (min w (min LiTax.alvCeiling (m * 10500))) s!"adult {index + 1}"]
+            | none => [amount adult.wages ((Payroll.coveredPay year raw adult.wages).getD 0) s!"adult {index + 1}"] }
 
 private def issues (year : String) (entity : CanonGlobal) : List String := Id.run do
   let reports := fun index => Payroll.hasJobList (((arrField entity.household.raw "adults")[index]?).getD .null)

@@ -78,8 +78,12 @@ structure Household where
   deductionsBy : Nat := 0               -- czDeductionsBy
   childClaimants : List Nat := []       -- czChildClaimants (per child; see householdPersons for the default)
   pridavekMonths : Int := 6             -- czPridavekMonths (2026: paid to 30 June 2026 at the latest, zákon č. 152/2025 Sb. čl. XIV)
+  superdavkaMonths : Int := 0           -- czSuperdavkaMonths: zákon č. 151/2025 Sb. §§ 38–41 (2026: child bonus + work bonus months, 0..12)
   shortGains : Int := 0                 -- czShortGains: § 10 gains on securities held ≤ 3 years (not exempt)
   coopPct : Int := 0                    -- czCoopPct: share (≤ 50 %) of adult 0's § 7 income given to the spouse (§ 13)
+  dpsStateBonus : Bool := false         -- czDpsStateBonus: zákon č. 427/2011 Sb. §§ 12–14 (2026: 20 % of 500–1 699 Kč/mo, max 340 Kč/mo)
+  dpsPayout : Int := 0                  -- czDpsPayout: ZDP § 8 odst. 1 písm. e), odst. 6, § 36 odst. 2 písm. k) (15 % WHT on payout gain)
+  dpsPaidContributions : Int := 0       -- czDpsPaidContributions: paid participant and state contributions deducted under ZDP § 8 odst. 6
   /-- `cztax --oecd` (convention mode, never the default): the OECD's arithmetic (no monthly rounding, no base
   rounding), see `eeSocialOecd`, `eeHealthOecd` and `TaxIn.noRound`. -/
   oecd : Bool := false
@@ -390,7 +394,9 @@ private def householdPersons (h : Household) : List PersonOut :=
 
 def compute (h : Household) : Result :=
   let ps := householdPersons h
-  let wht := withheld (h.interest + h.dividends)
+  -- ZDP § 8 odst. 1 písm. e), odst. 6; § 36 odst. 2 písm. k), odst. 3 (2026): 15 % final WHT on DPS payout net of paid contributions
+  let dpsWht := if h.dpsPayout > 0 then withheld (pos (h.dpsPayout - pos h.dpsPaidContributions)) else 0
+  let wht := withheld (h.interest + h.dividends) + dpsWht
   let pit := (ps.map (fun p => p.pit + p.sroCit + p.sroDivTax)).foldl (· + ·) 0
   let soc := (ps.map (fun p => p.social + p.health + p.sroEmployer + p.sroOwnHealth)).foldl (· + ·) 0
   let net := (ps.map (·.netForBenefit)).foldl (· + ·) 0
@@ -407,7 +413,44 @@ def compute (h : Household) : Result :=
     if ok then (kids.map (fun c => pY.pridavek raisedM c.age)).foldl (· + ·) 0 else 0
   let awards := (List.range 12).map fun index => (index + 1, monthAmt (index + 1))
   let meansTestMonths := awards.filterMap fun (month, award) => if award > 0 then some month else none
-  let ben := (awards.map Prod.snd).foldl (· + ·) 0 * h.pridavekMonths / 12
+  -- Zákon č. 427/2011 Sb. §§ 13–14 (2026): monthly DPS state bonus 20 % for 500–1 699 Kč/mo, 340 Kč/mo for ≥ 1 700 Kč/mo; none if old-age pensioner
+  let dpsBonus :=
+    if h.dpsStateBonus && (h.adults.head?.map (fun a => a.pension == 0) |>.getD false) then
+      let m := pos h.pensionContributions / 12
+      if m < 500 then 0 else if m < 1700 then 12 * (m * 20 / 100) else 12 * 340
+    else 0
+  -- Zákon č. 151/2025 Sb. §§ 7, 18, 38–41 (effective 2026-01-01): dávka státní sociální pomoci (bonus na dítě + pracovní bonus)
+  let superMonths := max 0 (min 12 h.superdavkaMonths)
+  let hasChildUnder4 := h.children.any (fun c => c.age < 4)
+  let hasChildUnder7 := h.children.any (fun c => c.age < 7)
+  let isWorkActive (a : Adult) : Bool :=
+    a.wages > 0 || a.selfEmployment > 0 || a.selfReceipts > 0 || a.dppMonthly > 0 || a.sroSalary > 0
+  let nonActiveNonAgeVuln := (h.adults.filter (fun a => !isWorkActive a && !(a.age > 68 || a.pension > 0))).length
+  -- § 7 odst. 1 písm. e) and odst. 2: at most one parent caring for child < 4 (or single parent caring for child < 7) is vulnerable
+  let careVulnSlots := if hasChildUnder4 || (h.adults.length == 1 && hasChildUnder7) then 1 else 0
+  let allWorkOrVuln := nonActiveNonAgeVuln ≤ careVulnSlots
+  let allVuln := h.adults.all (fun a => a.age > 68 || a.pension > 0) ||
+    (h.adults.length == 1 && (hasChildUnder4 || hasChildUnder7))
+  let superMonthly : Int :=
+    if superMonths > 0 && !kids.isEmpty && zm > 0 && allWorkOrVuln && netM ≤ 4 * zm then
+      let cd : Int := 10000 * zm
+      let childPerNum : Int :=
+        if netM * 100 ≤ 143 * zm then (if allVuln then 1000 else 500) * cd
+        else if netM < 3 * zm then 1000 * cd
+        else 1000 * 10000 * (4 * zm - netM)
+      let childNum := childPerNum * kids.length
+      -- § 40–41: pracovní bonus when work income > 0 and another component > 0
+      let workM := netM
+      let workNum : Int :=
+        if childNum > 0 && workM > 0 then
+          if netM * 100 ≤ 160 * zm then 4000 * workM * zm
+          else
+            let eNum := 100 * netM - 160 * zm
+            pos (40 * pos (100 * workM - eNum) - 30 * eNum) * zm
+        else 0
+      (childNum + workNum + cd - 1) / cd
+    else 0
+  let ben := (awards.map Prod.snd).foldl (· + ·) 0 * h.pridavekMonths / 12 + superMonthly * superMonths + dpsBonus
   let notes :=
     (if h.adults.any (fun a => a.regime = .pausal) && ps.any (fun p => p.regime = .pausal && p.pausalBand = 0)
       then ["czRegime pausal requested but not eligible (§ 2a): taxed in the standard regime"] else [])
