@@ -858,11 +858,21 @@ def compute (o : Opts) (c : Canon) : Out :=
   let wbf := sumInts (per.map fun (_, _, ba, bb, _, _) => fiscalWorkBonus ba bb P)
   -- CIR92 art289ter §1: on a joint return, compute the activity credit for the
   -- principal worker before art87-89 spouse quotient; this profile has one worker.
+  -- CIR 92 art. 289ter §§ 1-2 (official text of the tax administration, read 3 Dec 2026): «l'habitant du Royaume a
+  -- droit à un crédit d'impôt dont le montant est déterminé en fonction du montant des revenus d'activités»: the
+  -- same credit for one resident adult whose only income is a principal independent activity stated net of
+  -- expenses and social dues (selfEmploymentNetTaxableConfirmed with the continuing-trader confirmation).
+  let singlePrincipalNet := c.year == 2026 && !joint? && ads.length == 1 &&
+    (c.bool? "bePrincipalIndependentContinuingFourQuartersConfirmed").getD false &&
+    (c.bool? "selfEmploymentNetTaxableConfirmed").getD false &&
+    c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0 &&
+    ads.all (fun a => a.selfEmployment > 0 && a.wages == 0 && a.pension == 0)
   let independentCredit := if principalBeforeSocial then
     sumInts (ads.map fun a => if a.selfEmployment > 0 then
       principalActivityCreditCents26
         (pos (cents a.selfEmployment - principalIndependentDueCents26 a.selfEmployment))
       else 0)
+    else if singlePrincipalNet then sumInts (ads.map fun a => principalActivityCreditCents26 (cents a.selfEmployment))
     else 0
   -- CIR 92 art. 304 § 2, resident: «289ter et 289ter/1 ... le surplus est restitué».
   let federal := pos (red + movable) + inrCentimes - wbf - independentCredit - pos0.childCredit
