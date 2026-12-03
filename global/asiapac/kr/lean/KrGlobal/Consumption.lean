@@ -23,7 +23,7 @@ found through the site's version list) has the same art. 52 (1) 1. 가.
   12), so the year's tax is A × (1 - 0.05 (n - 2)); **(1) 3** other passenger cars (no displacement: electric, hydrogen)
   100,000 won (비영업용); **(3)**: a local government may set up to 50 % more by ordinance (standard rates applied).
 * **arts. 150, 151 (1) 7** 지방교육세: 30 % of the 자동차세 payable.
-* 차령 is defined by the Enforcement Decree (not read): taken as the tax year less the year of first registration plus 1.
+* 차령 is defined by the Enforcement Decree of the Local Tax Act (지방세법 시행령) (not read): taken as the tax year less the year of first registration plus 1.
 * Art. 130 / 128 (5): part-year ownership by days; modelled by months held (kernel `months`).
 -/
 
