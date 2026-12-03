@@ -102,9 +102,22 @@ def relatedInterestExcess (g : CanonGlobal) : Int :=
   let thin : Int := 0
   min interest (overRate + thin)
 
+/-- TUO de la Ley del Impuesto a la Renta art. 105-A num. 1 (sunat.gob.pe text): after an escisión "se presume, sin admitir
+prueba en contrario, que ... La sociedad o empresa que adquiere uno o más bloques patrimoniales escindidos por otra,
+genera renta gravada por la diferencia entre el valor de mercado y el costo computable de los activos recibidos", if the
+shareholders transfer more than 50 % of the shares issued to them up to the close of the year after the split.
+Company keys: `demergerHiddenReserves` (market value less tax cost of the assets received) and
+`demergedSharesSoldBp` (the share of those shares transferred in that period, basis points): above 5000 the
+difference is taxed income of the company. -/
+def demergerGainTaxed (g : CanonGlobal) : Int :=
+  if g.entity != .company then 0 else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  if intField co "demergedSharesSoldBp" > 5000 then max (intField co "demergerHiddenReserves") 0 else 0
+
 def withRelatedInterest (g : CanonGlobal) : CanonGlobal :=
-  if relatedInterestExcess g == 0 then g
-  else { g with company := { g.company with addBacks := g.company.addBacks + relatedInterestExcess g } }
+  let x := relatedInterestExcess g + demergerGainTaxed g
+  if x == 0 then g
+  else { g with company := { g.company with addBacks := g.company.addBacks + x } }
 
 def families : List Family :=
   familiesBase0.map fun f => { f with run := fun args g prev => f.run args (withRelatedInterest g) prev }

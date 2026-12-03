@@ -218,7 +218,7 @@ def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int)
   let hc := Json.mkObj [("id", Json.str s!"{g.id}#child{i + 1}"), ("year", toJson g.year),
     ("adults", Json.arr #[if adultFields.contains field then setI ad field x else ad]), ("married", Json.bool false),
     ("children", Json.arr #[])]
-  -- fable1, 2 Dec 2026: `interest+dividends` is ONE own return of the child holding both kinds (one set of allowances):
+  -- model review, 2 Dec 2026: `interest+dividends` is ONE own return of the child holding both kinds (one set of allowances):
   -- of the amount x, the child's own `dividends` (at most x) go to `dividends`, the rest to `interest`.
   let cDiv := if field == "interest+dividends" then min x (max 0 (num ((arr (hhJ g) "children").getD i Json.null) "dividends")) else 0
   let hc := if field == "interest+dividends" then setI (setI hc "interest" (x - cDiv)) "dividends" cDiv
@@ -980,7 +980,7 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Germany (gesetze-im-internet.de; EStG, SvEV) -/
 
-/-! fable1, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
+/-! model review, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
 `unearnedIncome` (before: read by no rule, so the income was untaxed; only `childInvestmentIncome` was read). One rule
 set per child: the first of the three keys present leads and takes the child's whole investment income. -/
 def kidKeys : List String := ["dividends", "interest", "unearnedIncome"]
@@ -995,7 +995,7 @@ def kidRulesFor (k : String) : List Rule := [
 def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
 
 def deRules (bbg minijobLimit : Int) : List Rule := kidRules ++ [
-  -- fable1, 2 Dec 2026 (X-b0ade94e). EStG § 3 Nr. 21 (in force 1.1.2026; gesetze-im-internet.de): "Einnahmen aus
+  -- model review, 2 Dec 2026 (X-b0ade94e). EStG § 3 Nr. 21 (in force 1.1.2026; gesetze-im-internet.de): "Einnahmen aus
   -- nichtselbständiger Arbeit nach § 19 Absatz 1 Satz 1 Nummer 1 bis zu einer Höhe von insgesamt 24 000 Euro im Jahr, soweit
   -- die Einnahmen für vom Steuerpflichtigen ab dem Folgemonat nach Erreichen der Regelaltersgrenze gemäß § 35 Satz 2 oder
   -- § 235 SGB VI erbrachte Leistungen zufließen und der Arbeitgeber für diese Leistungen Beiträge nach ... § 172 Absatz 1

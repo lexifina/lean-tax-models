@@ -93,9 +93,21 @@ def relatedInterestExcess (g : CanonGlobal) : Int :=
   let thin : Int := 0
   min interest (overRate + thin)
 
+/-- Steuergesetz Art. 3 (gesetze.li consolidation): "Rechtliche oder tatsächliche Gestaltungen, die den wirtschaftlichen
+Gegebenheiten unangemessen erscheinen und deren einziger wirtschaftlicher Zweck in der Erlangung von Steuervorteilen
+besteht, sind missbräuchlich"; then "sind die Steuern so zu erheben, wie sie bei einer ... angemessenen rechtlichen
+Gestaltung zu erheben wären"; Art. 52 (tax-neutral splits need a continuing Teilbetrieb). A split made to sell the
+business as shares is taxed as the sale of the business by the company. Company keys: `demergerHiddenReserves` (market
+value less tax value of the assets split off) and `demergerSaleArtificial` (true: the finding of Art. 3). -/
+def demergerGainTaxed (g : CanonGlobal) : Int :=
+  if g.entity != .company then 0 else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  if co.getObjValD "demergerSaleArtificial" == Lean.Json.bool true then max (intField co "demergerHiddenReserves") 0 else 0
+
 def withRelatedInterest (g : CanonGlobal) : CanonGlobal :=
-  if relatedInterestExcess g == 0 then g
-  else { g with company := { g.company with addBacks := g.company.addBacks + relatedInterestExcess g } }
+  let x := relatedInterestExcess g + demergerGainTaxed g
+  if x == 0 then g
+  else { g with company := { g.company with addBacks := g.company.addBacks + x } }
 
 def families : List Family :=
   familiesBase0.map fun f => { f with run := fun args g prev => f.run args (withRelatedInterest g) prev }
