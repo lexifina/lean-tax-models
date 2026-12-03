@@ -80,7 +80,7 @@ def ikzePayout26 : Family :=
       let base := pos (if vH != 0 then vH else intField g.raw "plIkzePayout")
       if base == 0 then [] else
       [flatCharge .pit "Zryczałtowany podatek od wypłaty z IKZE (10 %, art. 30 ust. 1 pkt 14)"
-         base (divR .halfUp (10 * base) 100)
+         (divR .halfUp (10 * base) 100)
          (statute := "ustawa o PIT t.j. Dz.U. 2026 poz. 592 art. 30 ust. 1 pkt 14, ust. 3, ust. 8")] }
 
 def model : GlobalModel :=
