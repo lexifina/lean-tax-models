@@ -116,9 +116,35 @@ def stampTrades26 : Family :=
 
 #guard ((stampTrades26.run [] { id := "h", household := { id := "h" }, raw := Lean.Json.mkObj [("securitiesTrades", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "share"), ("value", Lean.toJson (1000000 : Int))]])] } []).map (·.due)) == [150]
 
+/-- Gains on bonds and debentures (Income-tax Act 2025). S. 76 (1)-(2) (b): the gain on an unlisted bond or
+debenture transferred, redeemed or maturing on or after 23 July 2024 «shall be treated as short-term capital gains»
+whatever the holding period; s. 2 (101): a security listed on a recognised stock exchange in India is short-term
+when held for not more than twelve months. S. 196 gives the 20 % rate to equity only, so a short-term bond gain is
+taxed in the total income at the rates of s. 202 (1): here the income tax, surcharge and cess of the household with
+the gain added to its other income, less those without it. S. 197 (1) (b): a long-term gain (a listed bond held over
+twelve months) bears 12.5 %, with the cess of 4 % (Finance Act 2026 s. 3 (15)). A `disposals[]` record of kind bonds
+is listed only when it says `listed` true. Not applied: the reduction of s. 197 (2) where the other income is below
+the basic exemption, the surcharge on a long-term gain, market linked debentures stated as listed. -/
+def bondsF26 : Family :=
+  { name := "1100 capital gains on bonds and debentures (ss. 76, 197)", covers := [.pit],
+    run := fun args g _ =>
+      if g.entity == .company then [] else
+      let ds := g.disposals.filter (·.kind == .bonds)
+      if ds.isEmpty then [] else
+      let isLong := fun (d : Disposal) => d.listed && d.heldMonths > 12
+      let lt := pos (isum ((ds.filter isLong).map (·.gain)))
+      let st := pos (isum ((ds.filter (fun d => !isLong d)).map (·.gain)))
+      let a := args.filter (fun x => x != "--sd-literal")
+      let stTax := if st <= 0 then 0 else stackedTax (InGlobal.pitOf a) g.household { interest := st }
+      let ltTax := divR .down (1250 * lt) BP
+      (if st > 0 then [charge .pit "Tax on short-term gains on bonds and debentures (slab rates, s. 76)" st id (fun _ => stTax)
+        (event := "bond disposals") (statute := "Income-tax Act 2025 ss. 2 (101), 76 (1)-(3), 202 (1)")] else []) ++
+      (if lt > 0 then [charge .pit "Tax on long-term gains on listed bonds (s. 197: 12.5 %, cess 4 %)" lt id (fun _ => ltTax + ltTax * 4 / 100)
+        (event := "bond disposals") (statute := "Income-tax Act 2025 ss. 2 (101), 197 (1) (b); Finance Act 2026 s. 3 (15)")] else []) }
+
 def model : GlobalModel :=
   { InGlobal.model.forYear plan with
-    families := (InGlobal.model.forYear plan).families ++ [stampTrades26] }
+    families := (InGlobal.model.forYear plan).families ++ [stampTrades26, bondsF26] }
 
 #guard (InGlobal.model.families.filter plan.isUnknown).map (fun f => f.name) == []
 #guard model.year == "2026"
