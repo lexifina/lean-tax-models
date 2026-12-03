@@ -27,10 +27,33 @@ def wht : Wht :=
       { kind := .services, toCompany := some false, rateBp := 2400, statute := "ITA 1947 s. 12 (7) (c) management fees, s. 45A, s. 45 (1) (a) (i) (24 % for individuals)" },
       { kind := .services, rateBp := 1700, statute := "ITA 1947 s. 12 (7) (c) management fees, s. 45A, s. 45 (1) (a) (ii) (17 %)" }] }
 
+/-- Income Tax Act 1947 s. 33 (1)-(2) (Singapore Statutes Online, current version 3 December 2026): where "the purpose or
+effect of any arrangement is directly or indirectly ... to reduce or avoid any liability imposed or which would
+otherwise have been imposed on any person by this Act", "the Comptroller must disregard or vary the arrangement and
+make any adjustment that the Comptroller considers appropriate, including ... the computation or recomputation of
+gains or profits ... so as to counteract any tax advantage". One business divided among associated companies to take
+the partial exemption of s. 43 (6) more than once is such an arrangement. The 50 % surcharge of s. 33A is not charged.
+Company key `associatedCompanies`: a list of records {`profit`, `artificialSplit`}. The profit of the records with
+`artificialSplit` true (the finding that one business was divided among associated companies to reduce tax) is added
+to the company's own profit, the tax is computed on the total, and the company bears its share by profit; the excess
+over its own tax is booked here. Without a flagged record nothing changes: association alone moves nothing. -/
+def associatedSplit (g : CanonGlobal) : List Charge :=
+  if g.entity != .company then [] else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let other := isum ((arrField co "associatedCompanies").toList.map fun r =>
+    if boolField r "artificialSplit" then max (intField r "profit" 0) 0 else 0)
+  let own := max g.company.profit 0
+  if other ≤ 0 || own ≤ 0 then [] else
+  let t (p : Int) : Int := (cit.citCharge { g.company with profit := p } citStatute).due
+  let d := t (own + other) * own / (own + other) - t own
+  if d ≤ 0 then [] else
+  [flatCharge .cit "Corporate income tax: one business divided among associated companies (s. 33)" d (base := own + other)
+    (statute := "ITA 1947 s. 33 (1) (c), (2): the arrangement is disregarded and the tax recomputed on the combined profit (the s. 43 (6) partial exemption once), borne by profit share")]
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [cit.citCharge g.company citStatute]
+       ([cit.citCharge g.company citStatute] ++ associatedSplit g)
        ++ wht.charges g.company }]
 
 def absent : List Absent :=
