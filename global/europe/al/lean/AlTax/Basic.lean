@@ -23,11 +23,11 @@ def monthOf (annual : Int) (m : Int) : Int := annual * m / 12 - annual * (m - 1)
 health insurance has the minimum but no maximum (Udhëzimi 23/2014 pika 3.1.7:
 "nuk mund të jetë nën kufirin e pagës minimale në shkallë vendi dhe pa kufi maksimal").
 The existing combined monthly half-up rounding is retained. -/
-def contribMonth (g : Int) (year : Nat := 2025) : Int :=
+def contribMonth (g : Int) (year : Nat := 2025) (ss : Int := ssEmployee) : Int :=
   if g ≤ 0 then 0 else
   let socialBase := clamp (minWageFor year) (maxWageFor year) g
   let healthBase := max (minWageFor year) g
-  divR .halfUp (socialBase * ssEmployee + healthBase * healthEmployee) BP
+  divR .halfUp (socialBase * ss + healthBase * healthEmployee) BP
 
 /-- VKM 77/2015 III.1: "Shuma minimale mujore e kontributeve"; III.3(a)-(b):
 "pjesa e të punësuarit 9.5%" social and "pjesa e të punësuarit 1.7%" health.
@@ -39,21 +39,21 @@ retains the existing twelve-month ceiling computation. Applies 2025 and 2026.
 Official DPT consolidation through VKM 702/2024 (13.11.2024), held AL_vkm77.pdf,
 SHA256 7a861489d34dccf3e974a92e7777931c3590edb9cce1bee7022fcb0536097c7e;
 https://tatime.gov.al/wp-content/uploads/2026/09/vkm-nr.-77-date-28.1.2015-_per-kontributet-e-detyrueshme-dhe-perfitimet-nga-sistemi-i-sigurimeve-shoqerore-dhe-sigurimi-i-kujdesit-shendetesor_-ndryshuar_.pdf -/
-def contribYear (w : Int) (year : Nat := 2025) : Int :=
+def contribYear (w : Int) (year : Nat := 2025) (ss : Int := ssEmployee) : Int :=
   sumInts (months.map fun m =>
     if w < 12 * minWageFor year then
-      divR .halfUp (pos (monthOf w m) * (ssEmployee + healthEmployee)) BP
-    else contribMonth (monthOf w m) year)
+      divR .halfUp (pos (monthOf w m) * (ss + healthEmployee)) BP
+    else contribMonth (monthOf w m) year ss)
 
 /-- VKM 77/2015 III.1, III.3 (a)-(b): the monthly contribution is computed on not less than the minimum monthly wage
 (40 000 lekë in 2025, 50 000 lekë from 1 January 2026) for each month worked. With the input `adults[].monthsPaid`
 (the number of months of the year in which the wage was paid, 1 to 12) the stated wage is spread over those months
 and each month bears the minimum and the maximum base; without it a wage below twelve minima is read as part of a
 year (see `contribYear`). -/
-def contribPaid (w mp : Int) (year : Nat := 2025) : Int :=
+def contribPaid (w mp : Int) (year : Nat := 2025) (ss : Int := ssEmployee) : Int :=
   sumInts ((List.range mp.toNat).map fun k =>
-    let m : Int := k + 1
-    contribMonth (w * m / mp - w * (m - 1) / mp) year)
+    let m : Int := Int.ofNat k + 1
+    contribMonth (w * m / mp - w * (m - 1) / mp) year ss)
 
 /-- Employment income tax of one person with `kids` children allotted (neni 21, 22, 24). -/
 def empTax (wage kids : Int) : Int :=
@@ -101,7 +101,10 @@ def out (c : Canon) : Out :=
   let soc := sumInts (ws.zipIdx.map fun (w, i) =>
     let j := (adultsRaw[i]?).getD Lean.Json.null
     let mp := (j.getObjValAs? Int "monthsPaid").toOption.getD 0
-    if 1 ≤ mp && mp ≤ 12 && w > 0 then contribPaid w mp c.year else contribYear w c.year)
+    -- VKM 77/2015 Kreu III pika 4 (contracts of less than 87 hours a month: "13.9% dhe pjesa e të punësuarit 9.4%"): the employee's social insurance share is 9.4 %
+    -- (employer 13.9 %) in place of 9.5 % (15 %): `adults[].alUnder87Hours`.
+    let ss : Int := if (j.getObjValAs? Bool "alUnder87Hours").toOption.getD false then 940 else ssEmployee
+    if 1 ≤ mp && mp ≤ 12 && w > 0 then contribPaid w mp c.year ss else contribYear w c.year ss)
   let unsup :=
     (if liquidationInput > 0 then ["liquidation dividend uncomputed: ownCompanyLiquidationGain uses share acquisition price and does not identify a portion of capitalGains. Proceeds, owner-attributable contributed cash/in-kind capital and aggregate allocation are needed under Ligj29/2023 neni3(19)(d),24(3)(a). Declared investment aggregates retain their existing calculation."] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as both gross and net business income; employment-like self-employment (neni 12 (1) (ç)) and the self-employed's contributions not modelled"] else []) ++

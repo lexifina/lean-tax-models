@@ -32,7 +32,9 @@ def gxHouseholdCharges (g : CanonGlobal) : List Charge :=
     let mp := intField j "monthsPaid"
     let base := if 1 ≤ mp && mp ≤ 12 then max a.wages (mp * (if g.year ≤ 2025 then 40000 else 50000)) else a.wages
     gxContribs.map fun (c, o, st) =>
-      charge o c.name a.wages (fun _ => base) (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+      charge o c.name a.wages (fun _ => base)
+        (fun x => if boolField j "alUnder87Hours" && c.name == gxc0.name then divR .halfUp (1390 * x) 10000 else c.amount x)
+        (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
