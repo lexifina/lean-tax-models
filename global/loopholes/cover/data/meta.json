@@ -398,7 +398,7 @@
 "currency": "COP",
 "exe": "global/americas/co/lean/.lake/build/bin/coglobal",
 "fx": 4100.0,
-"mtime": 1796236757,
+"mtime": 1796283132,
 "years": [
 2025,
 2026
@@ -561,7 +561,7 @@
 "currency": "EUR",
 "exe": "global/europe/es/lean/.lake/build/bin/esglobal",
 "fx": 0.885,
-"mtime": 1796271398,
+"mtime": 1796283124,
 "years": [
 2022,
 2023,
@@ -829,7 +829,7 @@
 "currency": "INR",
 "exe": "global/asiapac/in/lean/.lake/build/bin/inglobal",
 "fx": 86.5,
-"mtime": 1796270971,
+"mtime": 1796283125,
 "years": [
 2025,
 2026
