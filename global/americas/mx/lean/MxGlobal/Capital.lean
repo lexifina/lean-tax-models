@@ -36,9 +36,15 @@ open TaxKernel TaxKernel.Global AmerCommon MxGlobal
 
 def capF : Family := stackFamily pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)"
 
+/-- Arts. 119-120 cover every "enajenación de bienes" of the chapter, not only real estate. A disposal record of
+another kind (a crypto-asset, a work of art: any kind the input reader does not know, such as "crypto") is a "bien
+mueble distinto de títulos valor y partes sociales" and takes the same art. 120 computation; its cost is the stated
+cost updated by `indexBp`, without the 10 % a year reduction of art. 124 (the option of the following paragraph for
+"bienes muebles que no pierdan valor con el transcurso del tiempo" is assumed taken). -/
+def isOtherGoodMx (d : Disposal) : Bool := d.kind == .other
 /-- LISR Capítulo IV (arts. 119-126): real estate of an individual. The casa habitación (art. 93 fr. XIX a), exempt up
 to 700,000 UDIs of the price) is not here: it is listed incomplete (the UDI value of the date of sale is not an input). -/
-def isReMx (d : Disposal) : Bool := d.kind == .realEstate || d.kind == .land || (d.kind == .home && !d.mainHome)
+def isReMx (d : Disposal) : Bool := d.kind == .realEstate || d.kind == .land || (d.kind == .home && !d.mainHome) || isOtherGoodMx d
 /-- Full years between acquisition and sale. -/
 def fullYears (d : Disposal) : Int := ((d.heldMonths / 12 : Nat) : Int)
 /-- Art. 120 fr. I: the years, at most 20 (a sale within the first year divides by 1: our reading, flagged). -/
@@ -46,6 +52,7 @@ def yearsOf (d : Disposal) : Int := max 1 (min 20 (fullYears d))
 /-- Art. 124 fr. I-II: land 20 % of the cost when not separated (all of it for land), the construction less 3 % a year
 (at least 20 % of it), updated by the INPC factor (`indexBp`); art. 121 fr. I: at least 10 % of the proceeds. -/
 def costMx (d : Disposal) : Int :=
+  if isOtherGoodMx d then divR .down (d.cost * d.indexBp) BP else
   let land := if d.kind == .land then d.cost else divR .down (2000 * d.cost) BP
   let built := divR .down ((d.cost - land) * max 2000 (10000 - 300 * fullYears d)) BP
   max (divR .down ((land + built) * d.indexBp) BP) (divR .down (1000 * d.proceeds) BP)
