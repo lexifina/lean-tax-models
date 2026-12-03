@@ -2624,7 +2624,29 @@ def cookSellerF : Family :=
           (event := s!"disposal {i+1}") (level := .local)
           (statute := "Cook County Code §§ 74-102, 74-103 (Cook County Clerk table): 25 cents per $500 or fraction, paid by the seller")] }
 
-def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
+/-- Cook County property tax on a Chicago home, bills payable in 2026 (tax year 2025), from official county sources read
+3 Dec 2026: Cook County Assessor ("residential properties are assessed at 10% of their market value"); Illinois Department
+of Revenue final equalization factor for Cook County, tax year 2025: 3.0300; Cook County Clerk, 2025 Tax Rate Report (23 Sep
+2026): City of Chicago composite rate 6.853 %; general homestead exemption 10,000 of equalized assessed value
+(35 ILCS 200/15-175) when the asset states homestead true. Assets: kind home, region IL-CHICAGO; the assessed value is
+`assessed` when given, else 10 % of `value`. Other exemptions (senior, freeze) and other Cook taxing districts are not
+modelled. -/
+def chicagoPropertyF : Family :=
+  { name := "4100 Cook County property tax (City of Chicago, payable 2026)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.year != 2026 then [] else
+      (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j, i) =>
+        if strField j "kind" != "home" || strField j "region" != "IL-CHICAGO" then [] else
+        let av := if intField j "assessed" > 0 then intField j "assessed" else divR .halfUp (pos (intField j "value")) 10
+        if av ≤ 0 then [] else
+        let eav := divR .halfUp (av * 30300) 10000
+        let taxable := pos (eav - (if boolField j "homestead" then 10000 else 0))
+        [charge .propertyRecurrent "Cook County property tax (City of Chicago composite)" taxable id
+          (fun x => divR .halfUp (x * 6853) 100000)
+          (event := s!"asset {i+1}") (level := .local)
+          (statute := "Cook County Assessor (10 % assessment level, class 2), IDOR final 2025 equalizer 3.0300, Cook County Clerk 2025 Tax Rate Report: City of Chicago composite 6.853 %; 35 ILCS 200/15-175 general homestead 10,000 EAV")] }
+
+def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)

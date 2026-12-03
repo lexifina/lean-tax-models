@@ -35,7 +35,39 @@ def dttF : Family :=
     (versions [("2026-01-01", dttWith 5300000 10600000 "LAMC Art. 1.9 Measure ULA (Office of Finance FAQ): 4 % over $5,300,000, 5.5 % from $10,600,000 (FY 2025-26, to 30 June 2026)"),
                ("2026-07-01", dttWith 5400000 10900000 "LAMC Art. 1.9 Measure ULA (Office of Finance FAQ, read 2026-11-22): 4 % over $5,400,000, 5.5 % from $10,900,000 (transactions closing after 30 June 2026)")])
 
-def families : List Family := [dttF]
+/-- San Mateo County documentary transfer tax: Cal. R&TC § 11911 and San Mateo County Ordinance Code ch. 2.93 (County
+Assessor-Clerk-Recorder, read 3 Dec 2026: "levied at the rate of 55 cents per $500, or fraction thereof", when the value
+exclusive of remaining liens "exceeds one hundred dollars ($100)"). Purchases of realty with region CA-San-Mateo. The City
+of San Mateo's additional conveyance tax is not modelled. -/
+def sanMateoF : Family :=
+  { name := "4400 documentary transfer tax (San Mateo County)", covers := [.transactions],
+    run := fun _ g _ =>
+      if g.year != 2026 then [] else
+      (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && p.region == "CA-San-Mateo").map fun (p, i) =>
+        charge .transactions "Documentary transfer tax (San Mateo County)" p.price id countyDtt (event := s!"purchase {i + 1}")
+          (level := .local) (statute := "Cal. R&TC § 11911; San Mateo County Ordinance Code ch. 2.93: $0.55 per $500 or fraction above $100") }
+
+/-- Legal-entity change in control: R&TC § 64 (c) (1) and Property Tax Rule 462.180 (d) (1) (Board of Equalization pages
+read 3 Dec 2026): when a person obtains control of more than 50 % of a legal entity, the entity's California real property
+changes ownership; under 926 North Ardmore Ave., LLC v. County of Los Angeles (2017) 3 Cal.5th 319 such a transfer is
+"realty sold" for the county documentary transfer tax of § 11911. A purchases[] record of kind listedShares or
+unlistedShares with caChangeInControl true and caEntityRealtyValue (the value of the entity's realty in Los Angeles
+County, net of remaining liens) bears the LA County tax on that value. The City of LA tax and Measure ULA on entity
+transfers are not modelled. -/
+def entityControlF : Family :=
+  { name := "4400 documentary transfer tax on a legal-entity change in control (LA County)", covers := [.transactions],
+    run := fun _ g _ =>
+      if g.year != 2026 then [] else
+      (UsGlobal.States.arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (j, i) =>
+        let k := strField j "kind"
+        if !(k == "listedShares" || k == "unlistedShares") || !boolField j "caChangeInControl" then none else
+        let v := pos (intField j "caEntityRealtyValue")
+        if v == 0 then none else
+        some (charge .transactions "Documentary transfer tax (LA County, legal-entity change in control)" v id countyDtt
+          (event := s!"purchase {i + 1}") (level := .local)
+          (statute := "Cal. R&TC §§ 11911, 64 (c) (1); Property Tax Rule 462.180 (d) (1); 926 North Ardmore Ave. v. County of Los Angeles (2017) 3 Cal.5th 319: $0.55 per $500 on the entity's realty")) }
+
+def families : List Family := [dttF, sanMateoF, entityControlF]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.purchases.any (fun p => p.kind.isRealEstate && ((p.region == "" && !UsGlobal.Transfers.otherState g) || p.region == "CA-LA")) then
