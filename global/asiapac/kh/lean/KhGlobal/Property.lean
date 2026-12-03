@@ -29,10 +29,28 @@ def fam0 : Family :=
 def duty0 : TransferDuty :=
   { name := "Registration tax (4 %)", sched := Schedule.flat 400, kinds := [.home, .realEstate, .land] }
 
+/-- Registration (stamp) tax on a transfer of shares: Prakas 577 MEF.Prk.GDT of 19 Sep 2024 on the collection of
+stamp tax, as stated by the General Department of Taxation (official FAQ, read 3 Dec 2026): a transfer of the whole or
+part of the shares of a company bears 0.1 % of the transferred share value, and 4 % when the company's total immovable
+property divided by its total assets is more than 50 %. Purchases of kind listedShares or unlistedShares; the ratio is
+the input khImmovableAssetRatioPct on the purchase (missing: 0.1 %). 2026 only. -/
+def shareDuty (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  ((match g.raw.getObjValD "purchases" with | .arr a => a.toList | _ => [])).zipIdx.filterMap fun (j, i) =>
+    let k := strField j "kind"
+    if !(k == "listedShares" || k == "unlistedShares") then none else
+    let price := intField j "price"
+    if price ≤ 0 then none else
+    let ratio := intField j "khImmovableAssetRatioPct"
+    let bp : Int := if ratio > 50 then 400 else 10
+    some (charge .transactions (if bp == 400 then "Registration tax on share transfer (4 %, immovable property over 50 % of assets)" else "Registration tax on share transfer (0.1 %)")
+      price id (fun b => divR .down (bp * b) BP) (event := s!"purchase {i + 1}") (level := .central)
+      (statute := "Prakas 577 MEF.Prk.GDT (19 Sep 2024) on stamp tax, GDT FAQ: 0.1 % of the share value; 4 % when immovable property exceeds 50 % of total assets"))
+
 def fam1 : Family :=
   { name := "4400 transfer duties on property", covers := [.transactions],
     run := fun _ g _ => 
-      duty0.charges g.purchases "Law on Taxation 2023 (registration tax)" (level := .central) }
+      duty0.charges g.purchases "Law on Taxation 2023 (registration tax)" (level := .central) ++ shareDuty g }
 
 def families : List Family := [fam0, fam1]
 
