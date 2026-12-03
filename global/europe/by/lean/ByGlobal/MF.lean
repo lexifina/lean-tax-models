@@ -204,7 +204,18 @@ def householdCorrectionCharges (g : CanonGlobal) (c : Canon) : List Charge :=
           inc.amount (fun _ => taxable) (fun _ => grossTax) ftc
           (event := s!"income {idx + 1}") (statute := st)]
       (agg, out ++ chs)) (aggAfterInt, [])
-  intCharges ++ incCharges
+  -- 3. Rent paid by an organisation: Tax Code (Special Part) art. 214 (1): 13 %, withheld by the tax
+  -- (art. 214 (2) and art. 221 fixed monthly sums apply only to letting to individuals). household.rentalIncome
+  -- with incomePayers.rentalIncome payer company; 2026. Rent let to individuals (fixed sums by region) is not computed.
+  let pRent := (g.raw.getObjValD "incomePayers").getObjValD "rentalIncome"
+  let rentGross := pos g.household.rentalIncome
+  let rentCharges : List Charge :=
+    if g.year != 2026 || rentGross == 0 || strField pRent "payer" != "company" then [] else
+    let due := roundPct 1300 rentGross
+    if due == 0 then [] else
+    [flatCharge .pit "Подоходный налог с физических лиц (арендная плата от организации, 13 %)" due (base := rentGross)
+      (statute := "Налоговый кодекс Республики Беларусь (Особенная часть) ст. 214 п. 1 (2026): 13 % on rent paid by an organisation, withheld by the tax")]
+  intCharges ++ incCharges ++ rentCharges
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
