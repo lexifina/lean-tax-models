@@ -74,10 +74,34 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
 set_option linter.unusedVariables false in
+/-- Inkomstskattelagen 57 kap. 21 § (lag 2025:1361): "Kapitalvinst på en kvalificerad andel till den del den
+överstiger gränsbeloppet ska tas upp i inkomstslaget tjänst. Kapitalvinst som motsvarar gränsbeloppet ska tas upp till
+två tredjedelar i inkomstslaget kapital."; 22 §: not in tjänst beyond 100 inkomstbasbelopp (83 400 kr for 2026) for
+the year of sale and the five years before (earlier years are not an input: the whole ceiling is taken as free).
+A disposal record with `seQualifiedShare` true is such a share; `seGransbelopp` is the gränsbelopp available to it
+(absent: none). The capital-gains family charges 30 % of every share gain; this line replaces that for the record:
+two thirds of the part within the gränsbelopp at 30 %, the part above it at the scale on top of the person's other
+earned income (income tax only: a capital gain bears no social contributions), anything above the ceiling at 30 %. -/
+def qualifiedShareCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let raws := (arrField g.raw "disposals").toList
+  g.disposals.zipIdx.filterMap fun (d, k) =>
+    let r := raws.getD k Json.null
+    if r.getObjValD "seQualifiedShare" != Json.bool true || d.gain ≤ 0 then none else
+    let gb := max (intField r "seGransbelopp") 0
+    let within := min d.gain gb
+    let excess := d.gain - within
+    let service := min excess (100 * 83400)
+    let rest := excess - service
+    let stacked := stackedFrom m args g "wages" [] [(d.person, service)]
+    let due := within * 2 / 3 * 30 / 100 + stacked + rest * 30 / 100 - d.gain * 30 / 100
+    some (flatCharge .pit "Kvalificerad andel: kapitalvinst över gränsbeloppet i inkomstslaget tjänst (57 kap. 21 §)" due
+      (event := s!"disposal {k + 1}") (base := d.gain)
+      (statute := s!"Inkomstskattelagen 57 kap. 21-22 §§ (lag 2025:1361): within the gränsbelopp {within} at two thirds, {service} taxed as tjänst, {rest} above the 100 inkomstbasbelopp ceiling; the amount is the difference from the 30 % already charged on the gain"))
+
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
-  let h := g.household
-  []
+  qualifiedShareCharges m args g
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by

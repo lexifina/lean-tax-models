@@ -498,6 +498,9 @@ def arCat (tab : List (Int × Int × Int × Int × Int)) (svcMax : Nat) (a : Jso
   rows.find? (fun r => decide (num a "businessRevenue" ≤ r.1))
 
 def arRules (tab : List (Int × Int × Int × Int × Int)) (svcMax : Nat) (src : String) : List Rule := [
+  { key := "employeeShareBenefit", who := .adult, name := "Ganancias: acciones o participaciones recibidas del empleador",
+    statute := "Ley de Impuesto a las Ganancias (t.o. 2019) art. 82: son ganancias de cuarta categoría las del trabajo personal en relación de dependencia, y las compensaciones en dinero y en especie; el valor de las acciones recibidas del empleador menos lo pagado por ellas tributa por la escala del art. 94, no por el impuesto cedular del art. 98 (aportes y contribuciones sobre el beneficio: no computados)",
+    taxable := fun a _ => num a "employeeShareBenefit", acts := [.add "wages" .pit] },
   { key := "businessRevenue", who := .adult, name := "Ganancias: rentas de actividades por cuenta propia (régimen general)",
     statute := "Ley 20.628 de Impuesto a las Ganancias (t.o. 2019) arts. 53 y 82 (rentas de actividades por cuenta propia: ingresos menos gastos)",
     taxable := fun a _ => if (arCat tab svcMax a).isSome then 0 else pos (num a "businessRevenue" - num a "businessCosts"),
@@ -535,6 +538,9 @@ def arCatCents (tab : List (Int × Int × Int × Int × Int)) (svcMax : Nat) (a 
   rows.find? (fun r => decide (num a "businessRevenue" * 100 ≤ r.1))
 
 def arRulesCents (tab : List (Int × Int × Int × Int × Int)) (svcMax : Nat) (src : String) : List Rule := [
+  { key := "employeeShareBenefit", who := .adult, name := "Ganancias: acciones o participaciones recibidas del empleador",
+    statute := "Ley de Impuesto a las Ganancias (t.o. 2019) art. 82: son ganancias de cuarta categoría las del trabajo personal en relación de dependencia, y las compensaciones en dinero y en especie; el valor de las acciones recibidas del empleador menos lo pagado por ellas tributa por la escala del art. 94, no por el impuesto cedular del art. 98 (aportes y contribuciones sobre el beneficio: no computados)",
+    taxable := fun a _ => num a "employeeShareBenefit", acts := [.add "wages" .pit] },
   { key := "businessRevenue", who := .adult, name := "Ganancias: rentas de actividades por cuenta propia (régimen general)",
     statute := "Ley 20.628 de Impuesto a las Ganancias (t.o. 2019) arts. 53 y 82 (rentas de actividades por cuenta propia: ingresos menos gastos)",
     taxable := fun a _ => if (arCatCents tab svcMax a).isSome then 0 else pos (num a "businessRevenue" - num a "businessCosts"),
