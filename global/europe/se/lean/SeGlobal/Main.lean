@@ -1,3 +1,4 @@
+import SeGlobal.FamilyPay
 import SeGlobal.Model
 import SeGlobal.CxxConcepts
 import SeGlobal.Y2026.Model
@@ -23,4 +24,4 @@ private def withLocalityNotes (d : TaxKernel.Global.DatedModel) : TaxKernel.Glob
 /-- `seglobal`: without `--global` exactly the 1.x exe; with `--global` kernel 2.0. -/
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain SeGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (SeGlobal.OwnerLoans.wrapDated SeGlobal.OwnerLoans.params SeGlobal.OwnerLoans.params26 (withLocalityNotes (SeGlobal.HistoricalEmployer.dated (SeGlobal.Y2026.Property.datedPropertyNotes (SeGlobal.Other.datedVehicleStatus (SeGlobal.HouseholdConcepts.dated (SeGlobal.CxxConcepts.wrap (SeGlobal.ShareLoss.dated (SeGlobal.CxeConcepts.wrapD SeGlobal.MF.dated))))))))) args
+  TaxKernel.Global.datedMain legacyMain (SeGlobal.FamilyPay.dated (SeGlobal.OwnerLoans.wrapDated SeGlobal.OwnerLoans.params SeGlobal.OwnerLoans.params26 (withLocalityNotes (SeGlobal.HistoricalEmployer.dated (SeGlobal.Y2026.Property.datedPropertyNotes (SeGlobal.Other.datedVehicleStatus (SeGlobal.HouseholdConcepts.dated (SeGlobal.CxxConcepts.wrap (SeGlobal.ShareLoss.dated (SeGlobal.CxeConcepts.wrapD SeGlobal.MF.dated)))))))))) args
