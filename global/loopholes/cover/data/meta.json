@@ -3,7 +3,7 @@
 "currency": "EUR",
 "exe": "global/europe/ad/lean/.lake/build/bin/adglobal",
 "fx": 0.885,
-"mtime": 1796256684,
+"mtime": 1796259587,
 "years": [
 2025,
 2026
@@ -1780,7 +1780,7 @@
 "currency": "TJS",
 "exe": "global/asiapac/tj/lean/.lake/build/bin/tjglobal",
 "fx": 10.3,
-"mtime": 1796256395,
+"mtime": 1796259818,
 "years": [
 2025,
 2026

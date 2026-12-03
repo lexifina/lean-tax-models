@@ -255,7 +255,15 @@ private def pricedVatResult (g : CanonGlobal) : List Charge × List String :=
     if potentialCredit && (g.company.turnover > vat.threshold || (registered g && g.company.turnover >= 0)) &&
         g.company.sales.any (fun line => line.net > 0 && !line.exported && line.good == .financial) &&
         g.company.sales.any (fun line => line.net > 0 && (line.exported || vat.rateOf line.good != 0)) then
-      ([], ["5111 VAT total not computed: for financial and other supplies, establish which operations are exempt and the eligible invoice VAT received in each reporting month. The taxable share of that month's operations determines the credit, not an annual rounded percentage (Tax Code arts. 251(2)(2), 265, 266(3)-(7), 268, 273)"])
+      -- Tax Code art. 266 (7), art. 268 (2)-(3): a taxpayer with taxable and exempt operations in one reporting period
+      -- credits input VAT by the proportional method, by the share of taxable operations in all operations of the
+      -- period. `company.vatUniformMonthlyShares` true states that the yearly sales and inputs of the line fall in
+      -- every reporting month in the same proportions, so the yearly share is each month's share.
+      (if boolField (g.raw.getObjValD "company") "vatUniformMonthlyShares" then
+        (basket ++ [({ vat with attributeInputs := false, threshold := -1 } : Vat).businessCharge g.company
+          (vatStatute ++ "; arts. 266 (7), 268 (2)-(3): input VAT credited by the share of taxable operations in all operations (the same share stated for every reporting month)")], [])
+      else
+        ([], ["5111 VAT total not computed: for financial and other supplies, establish which operations are exempt and the eligible invoice VAT received in each reporting month. The taxable share of that month's operations determines the credit, not an annual rounded percentage (Tax Code arts. 251(2)(2), 265, 266(3)-(7), 268, 273)"]))
     else
     let exact := exactSalesTax? g
     let rawSales := (arrField (g.raw.getObjValD "company") "sales").toList
