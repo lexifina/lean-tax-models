@@ -137,7 +137,7 @@ def icaNotes (g : CanonGlobal) : List String :=
     ["ICA: only the Bogotá tariff is coded (company.icaMunicipality = bogota with a company.icaActivity class of Acuerdo 65 de 2002 art. 3); not computed for this municipality or activity"]
   else []
 
-def families : List Family := [citF, icaF]
+def familiesBase0 : List Family := [citF, icaF]
 
 def absent : List Absent :=
   []
@@ -155,5 +155,37 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 200000
 #guard wht.amount { kind := .services, amount := 1000000 } == 200000
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 200000
+
+/-- Estatuto Tributario art. 117: "El gasto por intereses devengado a favor de terceros será deducible en la parte que no
+exceda la tasa más alta que se haya autorizado cobrar a los establecimientos bancarios"; art. 118-1: interest on debts
+to related parties is deductible only "en cuanto el monto total promedio de las mismas ... no exceda el resultado de
+multiplicar por dos (2) el patrimonio líquido" of 31 December of the previous year; "no será deducible la proporción
+de los intereses que exceda el límite".
+Company keys: `relatedLoanInterest` (interest paid to the owner or a related party, as deducted in the stated profit),
+`relatedLoanPrincipal` and `marketInterestRateBp` (the ceiling rate the provision names, basis points a year);
+`equity` (the equity the ceiling of 2 times is measured on).
+The part not deductible is added back to the profit. Without the keys nothing changes. -/
+def relatedInterestExcess (g : CanonGlobal) : Int :=
+  if g.entity != .company then 0 else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let interest := max (intField co "relatedLoanInterest") 0
+  let principal := max (intField co "relatedLoanPrincipal") 0
+  if interest == 0 then 0 else
+  let overRate : Int := match co.getObjVal? "marketInterestRateBp" with
+    | .ok _ => if principal > 0 then max (interest - principal * max (intField co "marketInterestRateBp") 0 / 10000) 0 else 0
+    | _ => 0
+  let thin : Int := match co.getObjVal? "equity" with
+    | .ok _ =>
+      let eq := max (intField co "equity") 0
+      if principal > 2 * eq then (if principal > 0 then (interest - overRate) * (principal - 2 * eq) / principal else interest - overRate) else 0
+    | _ => 0
+  min interest (overRate + thin)
+
+def withRelatedInterest (g : CanonGlobal) : CanonGlobal :=
+  if relatedInterestExcess g == 0 then g
+  else { g with company := { g.company with addBacks := g.company.addBacks + relatedInterestExcess g } }
+
+def families : List Family :=
+  familiesBase0.map fun f => { f with run := fun args g prev => f.run args (withRelatedInterest g) prev }
 
 end CoGlobal.Corporate

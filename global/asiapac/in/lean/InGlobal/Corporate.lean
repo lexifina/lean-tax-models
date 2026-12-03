@@ -157,7 +157,7 @@ def citIn80M (g : CanonGlobal) : Charge :=
   charge .cit "Income-tax (s. 115BAA) + surcharge + cess" (cit.beforeLosses co) (fun _ => pos (cit.taxableProfit co - d)) inTax
     (statute := "ITA 1961 s. 115BAA (2); Finance Act 2025 (surcharge 10 %, cess 4 %); s. 80M (1): dividends received deducted up to the dividends distributed")
 
-def families : List Family :=
+def familiesBase0 : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        withholdingCharges g
@@ -232,5 +232,32 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .royalty, amount := 1000, toCompany := true } == 208
 #guard wht.amount { kind := .services, amount := 1000, toCompany := true } == 208
 #guard wht.amount { kind := .dividend, amount := 10000, toCompany := false } == 2080
+
+/-- Income-tax Act, 2025 s. 36 (2) (text of Act 30 of 2025): "If the assessee incurs any expenditure for which payment
+has been or is to be made to any “specified person”, which in the opinion of the Assessing Officer is excessive or
+unreasonable having regard to the— (a) fair market value of the goods, services or facilities ... so much of the
+expenditure as considered excessive or unreasonable by him shall not be allowed as a deduction." Interest on a loan from
+a director, a substantial shareholder or their relative above the fair market rate is such expenditure.
+Company keys: `relatedLoanInterest` (interest paid to the owner or a related party, as deducted in the stated profit),
+`relatedLoanPrincipal` and `marketInterestRateBp` (the ceiling rate the provision names, basis points a year).
+The part not deductible is added back to the profit. Without the keys nothing changes. -/
+def relatedInterestExcess (g : CanonGlobal) : Int :=
+  if g.entity != .company then 0 else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let interest := max (intField co "relatedLoanInterest") 0
+  let principal := max (intField co "relatedLoanPrincipal") 0
+  if interest == 0 then 0 else
+  let overRate : Int := match co.getObjVal? "marketInterestRateBp" with
+    | .ok _ => if principal > 0 then max (interest - principal * max (intField co "marketInterestRateBp") 0 / 10000) 0 else 0
+    | _ => 0
+  let thin : Int := 0
+  min interest (overRate + thin)
+
+def withRelatedInterest (g : CanonGlobal) : CanonGlobal :=
+  if relatedInterestExcess g == 0 then g
+  else { g with company := { g.company with addBacks := g.company.addBacks + relatedInterestExcess g } }
+
+def families : List Family :=
+  familiesBase0.map fun f => { f with run := fun args g prev => f.run args (withRelatedInterest g) prev }
 
 end InGlobal.Corporate
