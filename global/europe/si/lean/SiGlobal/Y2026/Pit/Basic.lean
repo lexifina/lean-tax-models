@@ -406,7 +406,7 @@ def persons (c : Canon) : List Person :=
         | .ok Lean.Json.null => none
         | .ok _ => some (eurC (jInt r "siPriorContributionProfit"))
         | .error _ => none),
-      interest := share (eurC c.interest) i, dividends := share (eurC c.dividends) i,
+      interest := share (eurC c.interest) i, dividends := share (eurC c.dividends) i + eurC (jInt r "siRecordDividends"),
       gains := share (eurC c.capitalGains) i, rent := share (eurC c.rentalIncome) i, year := c.year,
       nonResident := nonResidentSi r,
       noAllowances := nonResidentSi r && !eeaResidentSi r }
@@ -528,7 +528,9 @@ def compute (c : Canon) (oecd : Bool := false) (janTable : Bool := false) (start
   -- Explicit siChildBenefitAssessmentIncomeCents supplies the complete actual annualized
   -- assessment income for this family/period; it does not derive history from current wages.
   -- Absent/invalid input retains the stationary profile. Sources: jobs/ownsi/cb_assessment_sources.json.
-  let computedFamilyIncome := pos (sumL (fam.map netOf))
+  -- a share or property gain given as a disposal record (taxed by the capital-gains family) counts net of its tax,
+  -- as a gain given as capitalGains does in netOf
+  let computedFamilyIncome := pos (sumL (fam.map netOf)) + pos ((c.int? "siCbDisposalNetCents").getD 0)
   let famNet := match c.int? "siChildBenefitAssessmentIncomeCents" with
     | some income => if 0 ≤ income then income else computedFamilyIncome
     | none => computedFamilyIncome

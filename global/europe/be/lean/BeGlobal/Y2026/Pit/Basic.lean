@@ -851,7 +851,20 @@ def compute (o : Opts) (c : Canon) : Out :=
   let nonRes := c.year == 2026 && allNonResident c
   let red := if nonRes then etat - pensionRelief else reduit (etat - pensionRelief)
   let reg := if nonRes then 0 else regionalTax red
-  let inrCentimes := if nonRes then hu (red * 7) 100 else 0  -- CIR 92 art. 245, 1°; AR/CIR 92 art. 80
+  -- CIR 92 arts. 145^1(5°), 145^2, 145^8 § 1er, 145^9 (revenus 2026 / AI 2027, SPF indexation 03.08.2026):
+  -- 30 % federal tax reduction up to EUR 1,050 per adult aged 18..64, or elected 25 % above EUR 1,050 up to EUR 1,350;
+  -- non-refundable against federal reduced State tax; reduces municipal tax base (CIR 92 art. 466) but not regional tax.
+  let rawPenSavingsRed := if c.year != 2026 then 0 else
+    sumInts (((arrField c.raw "adults").toList.zip ads).map fun (j, a) =>
+      let contrib := intField j "bePensionSavingsContribution"
+      let highCap := j.getObjValD "bePensionSavingsHighCap" == Lean.Json.bool true
+      if contrib > 0 && 18 <= a.age && a.age < 65 then
+        if highCap && contrib > 1050 then hu (cents (min contrib 1350) * 25) 100
+        else hu (cents (min contrib 1050) * 30) 100
+      else 0)
+  let penSavingsRed := min (pos red) rawPenSavingsRed
+  let redAfterFedRed := if penSavingsRed == 0 then red else pos (red - penSavingsRed)
+  let inrCentimes := if nonRes then hu (redAfterFedRed * 7) 100 else 0  -- CIR 92 art. 245, 1°; AR/CIR 92 art. 80
   -- separately taxed movable income (art. 171): dividends above the art. 21, 14° exemption per taxpayer, interest
   let nTaxpayers : Int := if ads.length = 2 then 2 else 1
   let divTaxable := pos (cents c.dividends - P.dividendExempt * nTaxpayers)
@@ -877,9 +890,9 @@ def compute (o : Opts) (c : Canon) : Out :=
     else if singlePrincipalNet then sumInts (ads.map fun a => principalActivityCreditCents26 (cents a.selfEmployment))
     else 0
   -- CIR 92 art. 304 § 2, resident: «289ter et 289ter/1 ... le surplus est restitué».
-  let federal := pos (red + movable) + inrCentimes - wbf - independentCredit - pos0.childCredit
+  let federal := pos (redAfterFedRed + movable) + inrCentimes - wbf - independentCredit - pos0.childCredit
   -- municipal tax (art. 466): on the "impôt total" (federal + regional), less the tax on movable income (al. 2)
-  let commune := if nonRes then 0 else pctBp communeBp (red + reg)
+  let commune := if nonRes then 0 else pctBp communeBp (redAfterFedRed + reg)
   -- CSSS (loi 30.03.1994 art. 108): household income = Σ taxable income, joint or individual scale
   let hhIncome := sumInts pos0.taxable
   let hasWage := per.any fun (w, _, _, _, _, _) => w > 0
@@ -922,7 +935,7 @@ def compute (o : Opts) (c : Canon) : Out :=
      -- these dues from before-social net business income in income year 2026.
      else if secondaryBeforeSocial then ["Income2026 supplementary independent profile: CIR92 art52(7°) deducts certified legally due 2026 INASTI contributions from before-social net business income; actual provisional payments and fund fees not represented"]
      else if ads.any (·.selfEmployment > 0) then ["self-employed contribution payments and PIT deductibility not modelled; the certified 2026 principal minimum is a separate global charge"] else []) ++
-    (if c.charitable ≠ 0 || c.pensionContributions ≠ 0 then ["federal tax reductions (gifts art. 145/33, pension savings art. 145/16) not modelled"] else []) ++
+    (if c.charitable ≠ 0 || (c.pensionContributions ≠ 0 && penSavingsRed == 0) then ["federal tax reductions (gifts art. 145/33, pension savings art. 145/16) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capitalGains: shares held privately, normal management (art. 90, 1°): 0 in 2025"] else []) ++
     -- Y2026: what income year 2026 keeps at 2025
     (if c.year = 2026 then ["income year 2026 (AI 2027): fiscal work bonus (loi du 15.7.2026: rate 63 % and cap 970 not modelled), Brussels family allowances, City of Brussels rate and dividend exemption kept at income year 2025 (incomplete); household allowances and age-dependent quotient caps from official AI2027 publication; caller spouse ages are January1assessment-year ages; shared custody/disability/resource qualification and L15July2026arts41/42minimum-child-credit transition not modelled"] else []) ++
@@ -940,6 +953,7 @@ def compute (o : Opts) (c : Canon) : Out :=
       Out.d "taxBeforeCredits" (euros pos0.basic), Out.d "basicTaxCents" pos0.basic,
       Out.d "exemptSumTaxCents" pos0.exemptTax, Out.d "impotEtatCents" etat, Out.d "impotEtatReduitCents" red,
       Out.d "regionalCents" reg, Out.d "municipalCents" commune, Out.d "movableTaxCents" movable,
+      Out.d "pensionSavingsReductionCents" penSavingsRed,
       Out.d "fiscalWorkBonusCents" wbf, Out.d "principalActivityCreditCents" independentCredit,
       Out.d "childCreditCents" pos0.childCredit,
       Out.d "quotientCents" pos0.quotient, Out.d "childrenToAdult" pos0.childrenTo,

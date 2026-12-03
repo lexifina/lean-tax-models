@@ -122,4 +122,18 @@ def ordinaryListedGainFamily : Family :=
             (statute := "CIR92arts90al1(9c),92§1a,96/2al1(2),102§1,171(2e),466;income2026;listed shares acquired and sold in2026;indexedAI2027allowanceEUR10000;separate10percent;nootherincome;Fisconet/AI2027 official sources")]
         | _ => [] }
 
+/-- CDTD arts. 184 § 1er, 185 § 2/1, 187/1 (Justel mise à jour 01.06.2026):
+8 % anticipative tax on theoretical surrender value or savings balance of a pension-savings
+insurance contract or collective/individual savings account at age 60 (or 10th anniversary >= 60). -/
+def longTermSavingsTaxFamily : Family :=
+  { name := "1100 2026 taxe sur l'épargne à long terme (épargne-pension)",
+    covers := [.pit],
+    run := fun _ g _ =>
+      if g.year != 2026 || g.entity != .household then [] else
+      let base := intField g.raw "beLongTermSavingsTaxBase"
+      if base <= 0 || !g.household.adults.any (fun a => a.age >= 60) then [] else
+        [charge .pit "Taxe sur l'épargne à long terme (épargne-pension)"
+          base id (fun b => (b * 8 + 50) / 100)
+          (statute := "CDTD arts. 184 § 1er, 185 § 2/1, 187/1 (Justel 01.06.2026): 8 % taxe sur l'épargne à long terme at age 60")] }
+
 end BeGlobal.Y2026

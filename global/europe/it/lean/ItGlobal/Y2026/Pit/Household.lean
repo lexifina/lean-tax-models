@@ -116,7 +116,10 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
   -- gfr1b: TUIR art. 23 c. 1 b): a non-resident's interest, taken as deposit interest (bonds not distinguished),
   -- is not produced in Italy and bears no imposta sostitutiva.
   let interestIt := if allAdultsNonResident c.raw then 0 else c.interest
-  let cap := divR .halfUp (eur (interestIt + c.dividends + max 0 c.capitalGains) * sostitutiva) BP
+  let capBase := interestIt + c.dividends + max 0 c.capitalGains
+  -- L. 232/2016 art. 1 cc. 100-106 (vigente 2026-01-01): PIR capital income and capital gains exempt for resident individuals
+  let pirExempt := if allAdultsNonResident c.raw then 0 else min capBase (pos (intField c.raw "itPirExemptCapitalIncome"))
+  let cap := divR .halfUp (eur (capBase - pirExempt) * sostitutiva) BP
   -- AUU
   let ages := c.children.map (·.age)
   let allWork := c.adults.all fun a => a.wages + a.selfEmployment > 0

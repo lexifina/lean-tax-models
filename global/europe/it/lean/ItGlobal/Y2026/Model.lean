@@ -77,13 +77,32 @@ def bolloFinFamily : Family :=
 #guard bolloFinDue 100000 == 200
 #guard bolloFinDue 0 == 0
 
+/-- D.Lgs. 252/2005 art. 17 c. 1 (L. 190/2014 art. 1 c. 621, vigente 2026-01-01): 20 % substitute tax on the
+annual net accrued return of complementary pension funds; L. 190/2014 art. 1 c. 622 reduces the base for
+12.5 % public-debt/whitelist bond income by 12.5 / 20 = 62.5 %. The caller passes the c. 622-adjusted net
+return base in `itPensionFundNetReturn`. -/
+def pensionFundReturnDue (b : Int) : Int := divR .halfUp (2000 * pos b) BP
+def pensionFundReturnFamily : Family :=
+  { name := "1100 Imposta sostitutiva risultato netto fondi pensione (20 %)", covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let b := pos (intField g.raw "itPensionFundNetReturn")
+      if b ≤ 0 then [] else
+      [charge .pit "Imposta sostitutiva fondi pensione (20 %)" b id pensionFundReturnDue
+        (event := "annual net accrued return of complementary pension fund")
+        (statute := "D.Lgs. 252/2005 art. 17 c. 1 (L. 190/2014 art. 1 c. 621): 20 % sul risultato netto maturato; L. 190/2014 art. 1 c. 622: titoli di Stato al 62,5 % della base")] }
+
+#guard pensionFundReturnDue 10000 == 2000
+#guard pensionFundReturnDue 6250 == 1250
+#guard pensionFundReturnDue 0 == 0
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) "TUIR art. 11 c. 1 b) 33 % (L. 199/2025 art. 1 c. 3, italy-law); INPS 2026 band 56.224 and massimale 122.295 (INPS circ. 6/2026), employee 9,19 % unchanged; art. 16-ter c. 5-bis (440 EUR above 200.000) applies to 19 % oneri, party gifts and catastrophe insurance, none modelled; addizionale Lazio 2026 (L.R. 20/2025: 60 EUR detrazione band 28 001-30 000, A) and Roma Capitale 0,9 % / 14 000 unchanged (no 2026 delibera)",
     families := familyYear,
     absent := [],
-    extra := [Irap.family, bolloFinFamily],
+    extra := [Irap.family, bolloFinFamily, pensionFundReturnFamily],
     notes := ["Italy 2026: kernel 2.10.0 dated model; family statuses in ItGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     unsupported := fun args g => Irap.unsupported g ++ ItGlobal.Social.tfrTransferNotes g ++ ItGlobal.F2Gains0.notes26 g ++ ItGlobal.Other.sbUnsupported g ++ (if !g.vehicles.isEmpty then ["5200 bollo 2026: the region of Roma (Lazio) is taken, tariffario 2026 rates (as 2025); the 10 % reduction for payment by bank direct debit (L.R. Lazio 15/2025, from 1.1.2026) not applied"] else []) ++ Consumption.unsupported args g ++ ItGlobal.Corporate.unsupported args g ++ ItGlobal.Property.unsupported args g ++ ItGlobal.Wealth.unsupported args g ++ ([] : List String) /- f35 (2026-11-26): the note "addizionale regionale Lazio and comunale Roma Capitale 2026 not read: the 2025 rates applied" stood beside a charge that applies the 2026 rules (Y2026/Pit/Local.lean: L.R. Lazio 20/2025, detrazione band 28 001 - 30 000; Roma Capitale 0,9 % unchanged; both in the charge's own statute text). Note removed; the charge is unchanged. -/ }
