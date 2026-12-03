@@ -43,7 +43,7 @@
 "currency": "ALL",
 "exe": "global/europe/al/lean/.lake/build/bin/alglobal",
 "fx": 90.0,
-"mtime": 1796265595,
+"mtime": 1796290400,
 "years": [
 2025,
 2026
@@ -1925,7 +1925,7 @@
 "currency": "UYU",
 "exe": "global/americas/uy/lean/.lake/build/bin/uyglobal",
 "fx": 40.5,
-"mtime": 1796255473,
+"mtime": 1796290518,
 "years": [
 2025,
 2026

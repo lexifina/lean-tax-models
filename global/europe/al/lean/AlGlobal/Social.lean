@@ -31,8 +31,12 @@ def gxHouseholdCharges (g : CanonGlobal) : List Charge :=
     let j := ((arrField g.household.raw "adults")[i]?).getD Lean.Json.null
     let mp := intField j "monthsPaid"
     let base := if 1 ≤ mp && mp ≤ 12 then max a.wages (mp * (if g.year ≤ 2025 then 40000 else 50000)) else a.wages
+    -- Ligji 7703/1993 neni 10 and VKM 77/2015 III.3 (a): the employer's 15 % social contribution is computed on not
+    -- more than the maximum monthly wage (176 416 lekë to 31 December 2025, 186 416 lekë from 1 January 2026); the
+    -- 1,7 % health contribution has no maximum. Applied for each month paid when `adults[].monthsPaid` is stated.
+    let cap : Int := mp * (if g.year ≤ 2025 then 176416 else 186416)
     gxContribs.map fun (c, o, st) =>
-      charge o c.name a.wages (fun _ => base)
+      charge o c.name a.wages (fun _ => if 1 ≤ mp && mp ≤ 12 && c.name == gxc0.name then min base cap else base)
         (fun x => if boolField j "alUnder87Hours" && c.name == gxc0.name then divR .halfUp (1390 * x) 10000 else c.amount x)
         (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
@@ -60,7 +64,12 @@ def selfMinimum (year : Nat) : Int × Int :=
 def selfCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.selfEmployment)).flatMap fun (_, i) =>
-    let (s, h) := selfMinimum g.year
+    let (s0, h) := selfMinimum g.year
+    -- Ligji 7703/1993 neni 15/1 (shtuar me ligjin 64/2023): "Përjashtohen nga detyrimi për të paguar kontributet e
+    -- detyrueshme të sigurimeve shoqërore përfituesit e pensionit të pleqërisë, që vetëpunësohen si të vetëm në
+    -- sektorin privat." Stated by `adults[].alOldAgePensionerSoleSelfEmployed`; the health contribution stays due.
+    let j := ((arrField g.household.raw "adults")[i]?).getD Lean.Json.null
+    let s : Int := if boolField j "alOldAgePensionerSoleSelfEmployed" then 0 else s0
     [flatCharge .sscSelf "Kontributi i sigurimeve shoqërore (i vetëpunësuari, 23 % e pagës minimale)" s (level := .social)
        (event := s!"adult {i + 1}") (statute := "VKM Nr. 77/2015 Kreu III pika 6: 23 % of the wage, not less than the minimum monthly wage (40,000 lekë in 2025, 50,000 lekë from 1.1.2026), 12 months"),
      flatCharge .sscSelf "Kontributi i sigurimit shëndetësor (i vetëpunësuari, 3,4 % e dyfishit të pagës minimale)" h (level := .social)

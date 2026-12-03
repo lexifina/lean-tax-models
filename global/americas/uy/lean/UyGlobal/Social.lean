@@ -21,7 +21,42 @@ open TaxKernel TaxKernel.Global AmerCommon UyGlobal
 def jub : Contribution := { name := "Aporte jubilatorio patronal", sched := Schedule.flat 750 }
 def fonasa : Contribution := { name := "Fonasa aporte patronal básico", sched := Schedule.flat 500 }
 def frl : Contribution := { name := "Fondo de Reconversión Laboral (patronal)", sched := Schedule.flat 10 }
-def fam1 : Family := employerFamily "2200 BPS employer contributions" [jub, fonasa, frl] "BPS guide 2026: jubilatorio patronal 7.5 %; Fonasa 5 %; FRL 0.10 %" (inBp := 10000) (oecd := .sscEmployer) (level := .social)
+def fam1Base : Family := employerFamily "2200 BPS employer contributions" [jub, fonasa, frl] "BPS guide 2026: jubilatorio patronal 7.5 %; Fonasa 5 %; FRL 0.10 %" (inBp := 10000) (oecd := .sscEmployer) (level := .social)
+-- Ley 16.713 arts. 7 C, 12 and 14 A; BPS, Tributación y recaudación de CESS, edición 2026, p. 26: "A los efectos de
+-- determinar el monto imponible para la aplicación de las tasas del aporte jubilatorio personal y patronal, se debe
+-- tener presente que para dependientes y no dependientes que integran el régimen mixto o el SPC, existe un monto
+-- gravado tope de cotización ($ 288.836, valor 2/2026)." BPS Valores Históricos, tope C: Febrero/2024 $ 256.821,
+-- Febrero/2025 $ 272.564, Febrero/2026 $ 288.836 (the preceding value applies to January). The employer's 7,5 % is
+-- capped for an adult stated to belong to the mixed regime or the Sistema Previsional Común
+-- (`adults[].uyMixedOrCommonPensionSystem`); twelve equal monthly wages assumed. Fonasa and FRL are not capped.
+def jubMember (raw : Lean.Json) (i : Nat) : Bool :=
+  match raw.getObjVal? "adults" with
+  | .ok (.arr xs) =>
+    match xs[i]? with
+    | some aj =>
+      match aj.getObjVal? "uyMixedOrCommonPensionSystem" with
+      | .ok (.bool true) => true
+      | _ => false
+    | none => false
+  | _ => false
+def jubCappedBase (year : Nat) (w : Int) : Int :=
+  if year ≤ 2025 then UyTax.regularJubBase w UyTax.montepioMonthlyCap24 UyTax.montepioMonthlyCap
+  else UyTax.regularJubBase w UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26
+def capJub (g : CanonGlobal) (cs : List Charge) : List Charge :=
+  if g.entity == .company then cs else
+  cs.map fun c =>
+    if c.tax != jub.name then c else
+    match (g.household.adults.zipIdx.find? fun (_, i) => s!"adult {i + 1}" == c.event) with
+    | some (a, i) =>
+      if jubMember g.household.raw i then
+        let b := jubCappedBase g.household.year a.wages
+        let d := jub.amount b
+        { c with relieved := b, gross := d, due := d,
+                 statute := "Ley 16.713 arts. 7 C, 12, 14 A: aporte patronal jubilatorio 7,5 % hasta el tope de cotización (BPS tope C)" }
+      else c
+    | none => c
+def fam1 : Family :=
+  { fam1Base with run := fun a g b => capJub g (fam1Base.run a g b) }
 -- Ley 19.690 art. 10 (in force for 2025 and 2026): "Créase una contribución especial de
 -- seguridad social de 0,025% de las partidas que constituyan materia gravada" under
 -- Ley 16.713 art. 153. Official text https://www.impo.com.uy/bases/leyes/19690-2018,
