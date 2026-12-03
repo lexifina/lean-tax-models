@@ -60,6 +60,11 @@ financial products, 2 per mille a year of their market value (the EUR 14,000 cap
 individuals); nota 3-ter: pension funds and health funds are not subject. Read from each `assets[]` record of an individual
 household of kind listedShares, unlistedShares or bonds held at home (a region starting "FOREIGN:" falls under IVAFE,
 DL 201/2011 art. 19 c. 20, not modelled here). Deposits (EUR 34.20 a year above an average EUR 5,000) are not read. -/
+def bolloFinAsset (a : Asset) : Bool :=
+  (a.kind == .listedShares || a.kind == .unlistedShares || a.kind == .bonds) && !a.region.startsWith "FOREIGN:"
+def bolloFinBase (g : CanonGlobal) : Int := isum ((g.assets.filter bolloFinAsset).map (fun a => pos a.value))
+def bolloFinDue (b : Int) : Int := divR .halfUp (20 * pos b) BP
+
 /-- DPR 642/1972 Tariffa parte I art. 13 c. 2-bis (lett. a) and nota 3-bis, as read by Agenzia delle Entrate Risoluzione
 84/E of 16 Sep 2014: bank and postal current account and savings-book statements of a natural person bear «euro 34,20»
 a year, not due when the average balance is not above EUR 5,000; deposits that are financial products (conti deposito,
@@ -78,19 +83,15 @@ def bolloDeposits (g : CanonGlobal) : List Charge :=
     else some (flatCharge .wealth "Imposta di bollo su conto corrente / libretto (persona fisica)" 34 (event := s!"asset {i + 1}") (base := v)
       (statute := "DPR 642/1972 Tariffa parte I art. 13 c. 2-bis lett. a), nota 3-bis; Risoluzione 84/E 2014: euro 34,20 a year, nil at an average balance up to EUR 5,000"))
 
-def bolloFinAsset (a : Asset) : Bool :=
-  (a.kind == .listedShares || a.kind == .unlistedShares || a.kind == .bonds) && !a.region.startsWith "FOREIGN:"
-def bolloFinBase (g : CanonGlobal) : Int := isum ((g.assets.filter bolloFinAsset).map (fun a => pos a.value))
-def bolloFinDue (b : Int) : Int := divR .halfUp (20 * pos b) BP
 def bolloFinFamily : Family :=
   { name := "4200 Imposta di bollo sui prodotti finanziari", covers := [],
     run := fun _ g _ =>
       if g.entity == .company then [] else
       let b := bolloFinBase g
-      if b ≤ 0 then [] else
+      (if b ≤ 0 then [] else
       [charge .wealth "Imposta di bollo sui prodotti finanziari (2 per mille)" b id bolloFinDue
         (event := "financial products held")
-        (statute := "DPR 642/1972 Tariffa parte I art. 13 c. 2-ter (L. 147/2013 art. 1 c. 581): 2 per mille a year of the market value; nota 3-ter: pension and health funds not subject")] ++
+        (statute := "DPR 642/1972 Tariffa parte I art. 13 c. 2-ter (L. 147/2013 art. 1 c. 581): 2 per mille a year of the market value; nota 3-ter: pension and health funds not subject")]) ++
       bolloDeposits g }
 
 #guard bolloFinDue 100000 == 200
