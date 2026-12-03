@@ -60,7 +60,77 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => MxGlobal.Y2026.Consumption.unsupported args g ++ MxGlobal.Capital.unsupported args g ++ MxGlobal.Corporate.unsupported args g ++ MxGlobal.Y2026.Social.unsupported26 g }
 
-def model : GlobalModel := MxGlobal.Cover.wrapModel (MxGlobal.model0.forYear plan)
+def modelBase26 : GlobalModel := MxGlobal.Cover.wrapModel (MxGlobal.model0.forYear plan)
+
+/-- Guadalajara, Jalisco: impuesto predial and impuesto sobre transmisiones patrimoniales (3 Dec 2026). Ley de
+Hacienda Municipal del Estado de Jalisco (Congreso del Estado, Biblioteca Virtual, text updated 11 November 2025)
+art. 93 I: the predial is owed by «los propietarios, copropietarios y condóminos de predios»; art. 94 I: on «el
+valor fiscal de los predios y de las construcciones»; art. 113: the transfer tax is owed by the person who
+«adquiera el dominio» of the immovable. Ley de Ingresos del Municipio de Guadalajara para el ejercicio fiscal 2026
+(same source, read 3 Dec 2026): art. 23, tabla 1: the predial «se causará y pagará de forma bimestral»,
+«((VF-LI)*T)+CF = Impuesto Predial a pagar en el bimestre», ten bands from a rate of 0.0002540 on the first
+776,142.90 pesos to 0.0004572 above 42,976,151.22; art. 28, tabla 1: transmisiones patrimoniales, eleven bands
+from 2.50 % on the first 337,050.00 pesos to 3.50 % above 42,976,151.22, each with its cuota fija.
+Applied to an asset or a purchase whose `region` is Guadalajara (also written GDL). The predial of the year is six
+times the two-month amount on the asset's `assessed` value (the valor fiscal), else its market value; the transfer
+tax is on the price, or the assessed value where higher. Not applied: the 10 % reduction for paying the year
+before 1 March (art. 24), the reliefs of art. 27 (pensioners, persons of 60 or more and others), the restoration
+factor of art. 28. Other municipalities of Jalisco have their own yearly laws and are not built. -/
+def gdlRegion (r : String) : Bool := let x := r.toLower; x == "guadalajara" || x == "gdl"
+
+/-- (lower limit in centavos, cuota fija in centavos, rate in ten-millionths). -/
+def gdlPredialBands : List (Int × Int × Int) :=
+  [(0, 0, 2540), (77614291, 19715, 2540), (105340042, 26758, 2794), (132585638, 34371, 3048), (166873976, 44823, 3302),
+   (218881900, 61997, 3556), (314668552, 96059, 3810), (494426947, 164547, 4064), (985815602, 364248, 4318),
+   (4297615122, 1794284, 4572)]
+
+/-- (lower limit in centavos, cuota fija in centavos, rate in ten-thousandths). -/
+def gdlTransmisionBands : List (Int × Int × Int) :=
+  [(1, 0, 250), (33705001, 842625, 260), (77614291, 1984266, 270), (105340042, 2732862, 280), (132585638, 3495738, 290),
+   (166873976, 4490100, 300), (218881900, 6050338, 310), (314668552, 9019724, 320), (494426947, 14771993, 330),
+   (985815602, 30987818, 340), (4297615122, 143589002, 350)]
+
+def gdlBand (bands : List (Int × Int × Int)) (c : Int) : Int × Int × Int :=
+  bands.foldl (fun acc b => if b.1 ≤ c then b else acc) (bands.headD (0, 0, 0))
+
+/-- Predial of the year in pesos on a valor fiscal in pesos. -/
+def gdlPredial (v : Int) : Int :=
+  if v ≤ 0 then 0 else
+  let c := 100 * v
+  let (lo, cf, t) := gdlBand gdlPredialBands c
+  divR .halfUp (6 * (divR .down ((c - lo) * t) 10000000 + cf)) 100
+
+/-- Transfer tax in pesos on a base in pesos. -/
+def gdlTransmision (v : Int) : Int :=
+  if v ≤ 0 then 0 else
+  let c := 100 * v
+  let (lo, cf, t) := gdlBand gdlTransmisionBands c
+  divR .halfUp (divR .down ((c - lo) * t) 10000 + cf) 100
+
+def guadalajara26 : Family :=
+  { name := "4100/4400 Guadalajara: impuesto predial e impuesto sobre transmisiones patrimoniales (2026)", covers := [.propertyRecurrent, .transactions],
+    run := fun _ g _ =>
+      (g.assets.zipIdx.filterMap fun (a, i) =>
+        if !a.kind.isRealEstate || !gdlRegion a.region then none else
+        let due := gdlPredial a.statutoryValue
+        if due ≤ 0 then none else
+        some (flatCharge .propertyRecurrent "Impuesto predial (Guadalajara)" due (event := s!"asset {i + 1}") (level := .local) (base := a.statutoryValue)
+          (statute := "Ley de Hacienda Municipal del Estado de Jalisco arts. 92-94; Ley de Ingresos del Municipio de Guadalajara 2026 art. 23 tabla 1: six two-month amounts ((VF-LI)*T)+CF")))
+      ++ (g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate || !gdlRegion p.region then none else
+        let v := max p.price p.assessed
+        let due := gdlTransmision v
+        if due ≤ 0 then none else
+        some (flatCharge .transactions "Impuesto sobre transmisiones patrimoniales (Guadalajara)" due (event := s!"purchase {i + 1}") (level := .local) (base := v)
+          (statute := "Ley de Hacienda Municipal del Estado de Jalisco arts. 112-114; Ley de Ingresos del Municipio de Guadalajara 2026 art. 28 tabla 1: 2.50 % to 3.50 % by band with a cuota fija, on the acquirer"))) }
+
+#guard gdlPredial 1000000 == 1524
+#guard gdlTransmision 3000000 == 85650
+#guard gdlTransmision 300000 == 7500
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [guadalajara26] }
 
 #guard (MxGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

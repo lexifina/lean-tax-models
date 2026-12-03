@@ -127,9 +127,14 @@ def modelBase26 : GlobalModel :=
         { f with covers := MyGlobal.Social.legacyFam0.covers }
       else f } : GlobalModel).forYear plan
 
-/-- Assessment rates (cukai taksiran) on a home (2 Dec 2026). Local Government Act 1976 (Act 171), Part XV (rating
-and valuation): each local authority imposes its rate on the annual value of the holdings in its area. The Act's
-sections were not read today; the rule below is the capital's own statement of it. The rate is the local authority's: it is read from `localRates.propertyTax` (percent of the annual
+/-- Assessment rates (cukai taksiran) on a home (2 Dec 2026). Local Government Act 1976 (Act 171; Laws of
+Malaysia reprint as at 1 December 2012 on the Attorney General's Chambers site, lom.agc.gov.my, read 3 Dec 2026)
+s. 127: «The local authority may, with the approval of the State Authority ... impose ... the annual rate or rates
+within a local authority area»; s. 130 (1): assessed «upon the annual value of holdings or upon the improved value
+of holdings as the State Authority may determine»; s. 130 (2) (a): on annual value the rates «shall not exceed
+thirty-five per centum of the annual value»; ss. 133, 146: payable half-yearly by the owner; s. 136: «When the rate
+in respect of any holding imposed is less than five ringgit in one year, no rate shall be payable» (not applied
+here). The Act extends to Peninsular Malaysia only; amending Acts after 2012 were not checked. The rate is the local authority's: it is read from `localRates.propertyTax` (percent of the annual
 value; on the line, in the household or on the asset). Without it the rate of Dewan Bandaraya Kuala Lumpur for a
 residential building is used, as published by its valuation department (dbkl.gov.my, Jabatan Penilaian dan
 Pengurusan Harta, read 2 Dec 2026): «Bangunan Kediaman 4 [%]», «Nilai Tahunan x Kadar peratusan cukai taksiran»,
@@ -139,9 +144,9 @@ tanah, a State rate per square metre under the National Land Code), the 2 % rate
 buildings, and commercial rates. -/
 def assessmentTax : LocalTax :=
   { key := "propertyTax", name := "Cukai taksiran (assessment rates, residential)", base := .annualValue [.home],
-    unit := .percent,
+    unit := .percent, maxNum := 35, maxDen := 1,
     default := some { municipality := "Kuala Lumpur", num := 4, den := 1, source := "Dewan Bandaraya Kuala Lumpur, Jabatan Penilaian dan Pengurusan Harta: Bangunan Kediaman 4 %", date := "2026-12-02" },
-    statute := "Local Government Act 1976 (Act 171), Part XV: the local authority's rate on the annual value" }
+    statute := "Local Government Act 1976 (Act 171) ss. 127, 130 (1)-(2): the local authority's rate on the annual value, at most 35 %" }
 
 def assessment26 : Family := assessmentTax.family
 

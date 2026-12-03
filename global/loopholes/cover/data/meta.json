@@ -1282,7 +1282,7 @@
 "currency": "MXN",
 "exe": "global/americas/mx/lean/.lake/build/bin/mxglobal",
 "fx": 19.3,
-"mtime": 1796244526,
+"mtime": 1796256224,
 "years": [
 2025,
 2026
@@ -1292,7 +1292,7 @@
 "currency": "MYR",
 "exe": "global/asiapac/my/lean/.lake/build/bin/myglobal",
 "fx": 4.3,
-"mtime": 1796245506,
+"mtime": 1796256299,
 "years": [
 2025,
 2026
@@ -1780,7 +1780,7 @@
 "currency": "TJS",
 "exe": "global/asiapac/tj/lean/.lake/build/bin/tjglobal",
 "fx": 10.3,
-"mtime": 1796254146,
+"mtime": 1796256395,
 "years": [
 2025,
 2026
