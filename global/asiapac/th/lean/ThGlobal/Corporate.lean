@@ -50,10 +50,29 @@ def citStatuteFor (g : CanonGlobal) : String :=
   if smeApplies g then "พระราชกฤษฎีกา (ฉบับที่ 530) พ.ศ. 2554 มาตรา 6 (3) (ข) (ฉบับที่ 603), มาตรา 7 (2) (ฉบับที่ 564): SME (paid-up capital not above 5 m baht, revenue not above 30 m baht): 0 % to 300 000, 15 % to 3 m, 20 % above"
   else citStatute
 
+/-- Extra deductions (income tax exemptions equal to a share of the outlay) of two Royal Decrees of B.E. 2569 (2026),
+read in the Royal Gazette copies published by the Revenue Department (rd.go.th, dc805.pdf and dc808.pdf):
+* No. 805 (Gazette 2 March 2569) s. 4: companies are exempt on income equal to "ร้อยละห้าสิบ" (50 %) of what is paid for
+  investment in high-efficiency machinery or equipment, or energy-conservation materials or equipment, certified with
+  the five-star energy label, from the day the decree takes effect to 31 December B.E. 2571 (s. 5: paid to a VAT
+  registrant against an electronic tax invoice). Input `company.thFiveStarEquipmentCost`.
+* No. 808 (Gazette 12 October 2569) ss. 4-5: income equal to "ร้อยละหนึ่งร้อย" (100 %) of the outlay from 1 January
+  B.E. 2569 to 31 December B.E. 2570 on e-tax invoice / e-receipt and e-withholding systems
+  (`company.thEtaxSystemInvestment`); s. 7: the same for service fees paid to the licensed service providers
+  (`company.thEtaxServiceFees`).
+The stated profit is the profit before these exemptions. -/
+def decreeExemptions (g : CanonGlobal) : Int :=
+  if g.entity != .company then 0 else
+  let co := g.raw.getObjValD "company"
+  let p (k : String) : Int := let v := intField co k 0; if v > 0 then v else 0
+  (if g.year ≥ 2026 && g.year ≤ 2028 then p "thFiveStarEquipmentCost" * 50 / 100 else 0)
+  + (if g.year ≥ 2026 && g.year ≤ 2027 then p "thEtaxSystemInvestment" + p "thEtaxServiceFees" else 0)
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [(citFor g).citCharge g.company (citStatuteFor g)]
+       [(citFor g).citCharge { g.company with profit := g.company.profit - decreeExemptions g }
+           (citStatuteFor g ++ (if decreeExemptions g > 0 then s!"; Royal Decrees No. 805 s. 4 and No. 808 ss. 4, 5, 7 (B.E. 2569): income exempt {decreeExemptions g} (50 % of five-star energy-efficient equipment, 100 % of e-tax system outlay and service fees)" else ""))]
        ++ wht.charges g.company }]
 
 def absent : List Absent :=

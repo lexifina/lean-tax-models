@@ -1392,7 +1392,7 @@
 "currency": "NZD",
 "exe": "global/asiapac/nz/lean/.lake/build/bin/nzglobal",
 "fx": 1.71,
-"mtime": 1796279159,
+"mtime": 1796279261,
 "years": [
 2024,
 2025,
@@ -1770,7 +1770,7 @@
 "currency": "THB",
 "exe": "global/asiapac/th/lean/.lake/build/bin/thglobal",
 "fx": 33.5,
-"mtime": 1796245066,
+"mtime": 1796279375,
 "years": [
 2025,
 2026

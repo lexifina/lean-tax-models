@@ -438,7 +438,7 @@ def rules25 : List Rule := [
   { key := "investmentLoanInterest", who := .household, name := "Interest on money borrowed to derive income",
     statute := "Income Tax Act 2007 s. DB 6, DB 7 (interest deductible); subpart DH (residential rental interest, 100 % from 1 April 2025); deducted from income of every kind (s. BC 4: net income is assessable income less deductions); dividends not used as a base here (imputation credits, subpart LE)",
     taxable := fun h _ => num h "investmentLoanInterest", acts := [.deduct],
-    against := ["wages", "selfEmployment", "pension", "rentalIncome", "incomes:rent", "interest", "incomes:interest"] },
+    against := ["interest", "incomes:interest", "rentalIncome", "incomes:rent", "wages", "selfEmployment", "pension"] },
   { key := "childInvestmentIncome", who := .child, name := "The child's own tax on interest",
     statute := "Income Tax Act 2007 s. BB 1, BC 1 (income of each person, the child included)",
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },
