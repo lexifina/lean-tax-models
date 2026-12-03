@@ -111,11 +111,38 @@ def defenceChargeFor (g : CanonGlobal) : Charge :=
 def whtEvidence26 : String :=
   "; 2026: unchanged (e-Gov texts as of 2025-07-01 and 2026-11-22: 所得税法 161, 212, 213 and 復興財源確保法 28 identical)"
 
+/-- 法人住民税均等割 (per-capita levy), due whatever the result: 地方税法第52条 (道府県民税, standard rates by 資本金等の額:
+10 million yen or less 20,000; to 100 million 50,000; to 1 billion 130,000; to 5 billion 540,000; above 800,000) and
+第312条 (市町村民税, by 資本金等の額 and 従業者数 in the municipality, 50 or fewer / more: 10 million or less 50,000 /
+120,000; to 100 million 130,000 / 150,000; to 1 billion 160,000 / 400,000; above 410,000, with more than 50 employees to
+5 billion 1,750,000 and above 3,000,000), e-Gov text read 3 Dec 2026. Standard rates (標準税率); an ordinance may raise
+them to 1.2 times. `company.employees` is read as the employees in one municipality. -/
+def kintoPref (cap : Int) : Int :=
+  if cap ≤ 10000000 then 20000 else if cap ≤ 100000000 then 50000 else if cap ≤ 1000000000 then 130000
+  else if cap ≤ 5000000000 then 540000 else 800000
+
+def kintoMuni (cap emp : Int) : Int :=
+  let big := emp > 50
+  if cap ≤ 10000000 then (if big then 120000 else 50000)
+  else if cap ≤ 100000000 then (if big then 150000 else 130000)
+  else if cap ≤ 1000000000 then (if big then 400000 else 160000)
+  else if !big then 410000 else if cap ≤ 5000000000 then 1750000 else 3000000
+
+def kintoCharges (g : CanonGlobal) : List Charge :=
+  let cap := shihonkintou g
+  let emp : Int := g.company.employees
+  [flatCharge .cit "道府県民税 均等割 (corporate per-capita levy)" (kintoPref cap) (level := .local) (base := cap)
+     (statute := "地方税法第52条 (standard rate by 資本金等の額)"),
+   flatCharge .cit "市町村民税 均等割 (corporate per-capita levy)" (kintoMuni cap emp) (level := .local) (base := cap)
+     (statute := "地方税法第312条 (standard rate by 資本金等の額 and 従業者数)")]
+
+#guard kintoPref 15000000 + kintoMuni 15000000 25 == 180000
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        let enterpriseCo := enterpriseFacts g
-       (paymentWithholding g).map (fun ch => { ch with statute := ch.statute ++ whtEvidence26 })
+       kintoCharges g ++ (paymentWithholding g).map (fun ch => { ch with statute := ch.statute ++ whtEvidence26 })
        -- f29 correction (2026-11-26): the 2025 enterprise tax (ot5) was not on the 2026 key. 地方税法 72条の24の7 第1項
        -- and 特別法人事業税法 7条 as returned by the e-Gov API on 2026-11-26 (the text in force in 2026) carry the same rates
        -- as the 2025 family (3.5 / 5.3 / 7 % and 37 %; size-based 1.0 % and 260 %): the 2025 charges are used.
