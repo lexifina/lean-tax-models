@@ -292,6 +292,14 @@ def adultIrpfServicesNoFonasaRefund (raw : Json) (i : Nat) : Bool :=
     | none => false
   | _ => false
 
+def adultCapitalLabourUnipersonal (raw : Json) (i : Nat) : Bool :=
+  match raw.getObjVal? "adults" with
+  | .ok (.arr as) =>
+    match as[i]? with
+    | some aj => match aj.getObjVal? "uyCapitalLabourUnipersonal" with | .ok (.bool true) => true | _ => false
+    | none => false
+  | _ => false
+
 def independentFonasaFor (yrBpc : Int) (receipts : Int) : Int :=
   let baseHundredths := pos receipts * 70
   let rate := if baseHundredths ≤ 30 * yrBpc * 100 then fonasaLow else fonasaNoChildren
@@ -485,6 +493,13 @@ def outFor (monthlyAdvance : Bool) (c : Canon) : Out :=
     -- starts in the following fiscal year); the art. 41 bound excludes annual refunds.
     let depSpouse := depSpouseFor idx
     let hasMinorChildren := kids > 0 && healthChildrenEligibleFor idx
+    -- Ley 18.211 art. 71 (wording Ley 18.731 art. 15) and the BPS 2026 guide: a single-owner business combining
+    -- capital and labour without staff contributes FONASA on a fixed 6.5 BPC a month at the art. 61 personal rates
+    -- (3 % + 1.5 %, or + 3 % with minor children; + 2 % for a dependent spouse); 2026, adults[].uyCapitalLabourUnipersonal.
+    let capLab := c.year == 2026 && adultCapitalLabourUnipersonal c.raw idx
+    if capLab && adultBpsFirstCategoryFullYear c.raw a idx then
+      divR .halfUp (65 * yrBpc * 12 * ((if hasMinorChildren then fonasaChildren else fonasaNoChildren) + (if depSpouse then fonasaSpouse else 0))) (10 * BP)
+    else
     if a.wages == 0 && a.pension == 0 &&
         adultBpsFirstCategoryFullYear c.raw a idx &&
         (serviceHealthCpe c.year).1 > 0 && a.selfEmployment > 0 then
