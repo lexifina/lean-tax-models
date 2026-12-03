@@ -142,19 +142,24 @@ def person (p : Params) (year : Nat) (x : PersonIn) (ietcAllowed : Bool) : Perso
   let ic := (nzd (x.dividends - x.unimputedDividends) * companyRate) / (BP - companyRate)
   let ni := nzd (x.wages + x.selfEmployment + x.pension + x.interest + x.rental + x.dividends) + ic
   let t := taxOn p.sched (pos ni)
-  let icUsed := min (pos t) ic
   -- IRD enacted-Act special report June2024, LC13-LC15, p12: "11 is the number of
   -- credit period months" and "($520 - 0) x (11/12)". Current IRD guidance:
   -- "IETC is worked out on whole months". Source hashes/year/conditions in owners/NZ/FIXES.md.
   -- Keep the existing cents-down arithmetic; the report's printed $477.66 is inconsistent.
   let ieFull := if year == 2024 then ietc2024 ni else ietc p ni
   let ie := if ietcAllowed then ieFull * clamp 0 12 (x.ietcEligibleMonths.getD 12) / 12 else 0
+  -- Inland Revenue IR3G 2026 (individual return guide), Question 36 tax calculation, boxes 2-10: the tax credit of
+  -- box 33 (independent earner tax credit, ss LC 13-LC 15, non-refundable) comes off the tax on taxable income first
+  -- ("If Box 3 is larger than Box 2 print 0.00"); imputation credits come off what is left ("If Box 9 is larger than
+  -- Box 6 print 0.00"), the excess being carried forward (s LE 1), never refunded.
+  let afterIetc := pos (pos t - ie)
+  let icUsed := min afterIetc ic
   let dc := min (nzd (pos x.gifts)) (pos ni) * donationNum / donationDen
   -- Accident Compensation Act 2001 s 9(1): employee earnings are based on “PAYE income payments”.
   let accEarnings := x.wages + (if year == 2025 || year == 2026 then pos x.selfEmployment else x.selfEmployment)
   { imputationCredit := ic, netIncome := ni, taxOnIncome := t, imputationUsed := icUsed,
     imputationExcess := ic - icUsed, ietc := ie, donationCredit := dc,
-    incomeTax := t - icUsed - ie - dc,
+    incomeTax := afterIetc - icUsed - dc,
     acc := accLevy p (nzd accEarnings),
     studentLoan := if x.studentLoan then studentLoan p ni else 0 }
 
