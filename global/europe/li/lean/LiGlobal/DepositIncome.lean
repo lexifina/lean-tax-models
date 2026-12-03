@@ -6,6 +6,12 @@ open TaxKernel TaxKernel.Global Lean
 private def marker := "_liOpeningDepositAssessment"
 private def source := "SteG Art. 5 Abs. 1, Art. 6, 9-12, 14 Abs. 2 Bst. l, 15 Abs. 1 Bst. a, 18 Abs. 1, 19 und 75-77"
 private def issue (reason : String) := "4200 Sollertrag not included in income tax: " ++ reason
+/-- SteG Art. 9 Abs. 1 (all movable and immovable wealth), Art. 12 Abs. 2 (buildings and land at their yield value, at
+least the Steuerschätzwert), Art. 15 Abs. 1 Bst. a (the rent of property on which wealth tax is paid is not Erwerb):
+household key `liRealEstateTaxValue` (CHF) gives the tax value of the domestic real estate the adult owns at the start
+of the year; it enters the Sollertrag (Art. 5 Abs. 1: 4 %) with the deposits. -/
+private def realEstateValue (entity : CanonGlobal) : Nat :=
+  ((entity.household.raw.getObjValD "liRealEstateTaxValue").getNat?.toOption).getD 0
 
 private def missing (obj : Json) (key : String) := obj.getObjValD key == .null
 private def allowed (obj : Json) (key : String) (values : List Json) := missing obj key || values.contains (obj.getObjValD key)
@@ -31,7 +37,7 @@ private def assessment (year : String) (entity : CanonGlobal) : Except String (O
   let records := (arrField entity.raw "assets").toList
   let summary := entity.raw.getObjValD "netWealth"
   if entity.entity != .household || missing entity.raw "household" then return none
-  if !(records.any fun record => strField record "kind" == "deposits") then
+  if !(records.any fun record => strField record "kind" == "deposits") && realEstateValue entity == 0 then
     if summary == .null || summary == .mkObj [] || aggregateMatches summary 0 then return none
     throw "aggregate net worth does not establish the classes, exemptions or statutory values of its holdings (SteG Art. 9-12)"
   let household := entity.household
@@ -43,9 +49,9 @@ private def assessment (year : String) (entity : CanonGlobal) : Except String (O
       !["property", "company", "holdings"].all (fun key => allowed entity.raw key [.arr #[], .mkObj []]) ||
       !(arrField entity.raw "incomes").all (fun raw => ordinary raw year && allowed raw "sourceCountry" [.str "LI"] &&
         ["interest", "wages", "selfEmployment", "pension"].contains (strField raw "kind")) ||
-      !entity.transfers.isEmpty || household.rentalIncome != 0 || household.charitable != 0 || household.pensionContributions != 0 || adult.selfEmployment < 0 then
+      !entity.transfers.isEmpty || (household.rentalIncome != 0 && realEstateValue entity == 0) || household.charitable != 0 || household.pensionContributions != 0 || adult.selfEmployment < 0 then
     throw "ordinary full-year resident, debt and private-asset assessment not established (SteG Art. 6-12, 18)"
-  let mut total := 0
+  let mut total := realEstateValue entity
   for record in records do
     if strField record "kind" != "deposits" then throw "mixed portfolio requires valuation, exemptions and debt allocation (SteG Art. 9-12)"
     let some value := (record.getObjValD "value").getNat?.toOption | throw "nonnegative opening deposit value not established (SteG Art. 12)"
