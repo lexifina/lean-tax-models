@@ -857,6 +857,10 @@ def stateRate (st : String) : Int :=
   else if st == "KS" then 650
   -- Ala.Code40-23-2(1),HB479/HB386Section1,2025/2026:"four percent".
   else if st == "AL" then 400
+  -- Ark. Code 26-52-301 (as amended by Act 1008 of 2025 s. 7, from 1 Jan 2026) and 26-52-302 levies 5.875 %, Ark. Const.
+  -- Amendment 75 s. 2 conservation tax 0.125 % and the Amendment 91 / 101 highway tax 0.5 %: combined state rate 6.5 %
+  -- (DFA "State Sales and Use Tax Rates", read 3 Dec 2026); groceries 0 % from 2026 (s. 26-52-457), not this class.
+  else if st == "AR" then 650
   -- Miss.Code27-65-17(1)(a),HB1(2025)sec3: "seven percent (7%) of the gross proceeds";700bp,state only.
   else if st == "MS" then 700
   -- SDCL10-45-2,SL2023ch32sec1,2025/2026: "four and two-tenths percent";420bp,state only.
