@@ -28,7 +28,7 @@ def vat : Vat :=
       | .food | .electricity | .water | .heatingOil | .medicines | .health | .education | .books | .newspapers | .transport | .financial | .rent => .exempt
       | _ => .standard }
 
-def vatStatute : String := "VAT Act 2052 s. 7 (13 % by the Finance Act), Schedule 1 Groups 1-3, 5-7, 9, 11, 12"
+def vatStatute : String := "Value-Added Tax Act, 1996 (2052) (Act No. 14 of 2052) s. 7(1) (13 %, amended by the Financial Act, 2018 (2075)), Schedule 1 Groups 1-3, 5-7, 9, 11, 12"
 
 def families : List Family :=
   [{ name := "5111 Value added tax", covers := [.vat],

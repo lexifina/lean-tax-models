@@ -73,7 +73,7 @@ def minWageK (year : Nat) (month : Int) : Int :=
 
 /- Law 5510 art. 82 in force 2022–2024 sets the lower daily base to one-thirtieth of the age-applicable minimum wage
 and the ordinary upper daily base to 7.5 times that amount. It says: “Günlük kazançları alt sınırın altında ise bu
-kazanç ile alt sınır arasındaki farka ait sigorta primleri ... tümünü işveren öder.” Law 6761 art. 8 made the
+kazanç ile alt sınır arasındaki farka ait sigorta primleri ... tümünü işveren öder.” Law No. 6761 of 16 November 2016 art. 8 made the
 multiple 7.5 from 2017-01-01; Law 7566 art. 24 changed it to 9 only from 2026-01-01. This historical ceiling is
 therefore 7.5 times that month's official minimum wage in each 2022–2024 effective period. -/
 def ceilingK (year : Nat) (month : Int) : Int := minWageK year month * 15 / 2
