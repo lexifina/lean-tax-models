@@ -59,11 +59,36 @@ def rerCharge (g : CanonGlobal) : Charge :=
 
 #guard divR .down (150 * pos 500000) BP == 7500
 
+-- TUO LIR art. 122 (mod. D. Leg. 1269, vig. 1.1.2017): cuotas RER (1,5 %) anteriores al mes de superación tienen carácter cancelatorio.
+def rerPriorRevenue (g : CanonGlobal) : Int :=
+  if g.entity != .company then 0 else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  if (g.company.flags.contains "peRER" || g.company.flags.contains "smallBusinessElected")
+      && decide (g.company.turnover > 525000)
+      && decide (g.company.employees ≤ 10)
+      && !(g.raw.getObjValD "resident" == Lean.Json.bool false) then
+    min (max (intField co "peRerPriorRevenue") 0) 525000
+  else 0
+
+def rerPriorProfit (g : CanonGlobal) : Int :=
+  if rerPriorRevenue g == 0 then 0 else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  max (intField co "peRerPriorProfit") 0
+
+def rerPriorCharge (rev : Int) : Charge :=
+  charge .cit "Impuesto a la renta (Régimen Especial, meses previos)" rev id (fun x => divR .down (150 * pos x) BP)
+    (statute := "TUO LIR arts. 118 a), 120, 122 (cuotas RER de 1,5 % anteriores al mes de superación con carácter cancelatorio)")
+
 def citF : Family :=
   let standard := citFamilyFor wht
   { standard with run := fun a g p =>
       if g.entity == .company && rerApplies g then [rerCharge g] ++ (whtFor g.company).charges g.company
-      else (citFamilyFor (whtFor g.company)).run a g p }
+      else
+        let priorRev := rerPriorRevenue g
+        if priorRev > 0 then
+          let gPost := { g with company := { g.company with profit := pos (g.company.profit - rerPriorProfit g) } }
+          [rerPriorCharge priorRev] ++ (citFamilyFor (whtFor gPost.company)).run a gPost p
+        else (citFamilyFor (whtFor g.company)).run a g p }
 
 def familiesBase0 : List Family := [citF]
 
