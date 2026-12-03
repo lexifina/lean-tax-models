@@ -227,13 +227,19 @@ def coverBenefitForAdult (c : Canon) (i : Nat) : Int :=
 def out (c : Canon) : Out :=
   let kids := c.nChildren
   let b := bpjsFor c
-  let netoAdult := fun (i : Nat) (a : Adult) =>
+  let netoAdult0 := fun (i : Nat) (a : Adult) =>
     empNetoWithBenefit b a.wages (employerJkkRateForAdult c i) (coverBenefitForAdult c i) +
       pos (a.pension - pensiun a.pension) + a.selfEmployment -
       -- 2 Dec 2026: PMK 168/2023 Pasal 10 (1) b: "iuran terkait program pensiun dan hari tua"
       -- paid to an approved pension fund reduce the gross employment income; the household's pensionContributions are
       -- the first adult's (one contributor), at most the wages.
       (if i = 0 then min (pos c.pensionContributions) (pos a.wages) else 0)
+  -- 3 Dec 2026: PP 60/2010 Pasal 1 (1): "Zakat atau sumbangan keagamaan yang sifatnya wajib yang dapat dikurangkan dari
+  -- penghasilan bruto" (zakat paid to a badan or lembaga amil zakat formed or approved by the Government, or an obligatory
+  -- religious donation to an approved religious body; Pasal 2: not when paid elsewhere); PMK 168/2023 Pasal 10 (1) c for a
+  -- permanent employee paying through the employer. Household key idZakatPaid (rupiah): the first adult's such payments.
+  let netoAdult := fun (i : Nat) (a : Adult) =>
+    netoAdult0 i a - (if i = 0 then min (pos ((c.int? "idZakatPaid").getD 0)) (pos (netoAdult0 i a)) else 0)
   let a1 := c.adult1
   let (t, ti) : Int × Int := match c.adult2? with
     | none => let ti := pos (netoAdult 0 a1 - ptkp c.married kids); (taxOn ti, ti) -- PMK 101/PMK.010/2016 Pasal 1(b): "tambahan untuk Wajib Pajak yang kawin"
