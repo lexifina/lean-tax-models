@@ -29,11 +29,32 @@ def re26 : StackRule := { CzGlobal.Capital.p10czRe with statute := CzGlobal.Capi
 def share26 : StackRule := CzGlobal.Capital.p10czShare
 def stack26 : List StackRule := [sec26, share26, re26]
 
+/-- ZDP § 10 odst. 1 písm. b), § 4 odst. 1 písm. zj): income from the transfer of crypto-assets is exempt "pokud jejich
+úhrn u poplatníka nepřesáhne ve zdaňovacím období částku 100 000 Kč"; písm. zk): exempt "přesáhne-li doba mezi nabytím
+a úplatným převodem tohoto kryptoaktiva ... dobu 3 let" (czechia-law text of the act in force in 2026). A disposal
+record of kind "crypto" (the kernel reads it as kind other) is otherwise stacked on the income tax like the other
+gains of § 10. The 40 000 000 Kč ceiling of § 4 odst. 3 on the exempt amount is not tested. -/
+def crypto26 : StackRule :=
+  { name := "Daň z příjmů fyzických osob: úplatný převod kryptoaktiva (§ 10)",
+    statute := "zákon 586/1992 Sb. § 5 odst. 3; § 10 odst. 1 písm. b), odst. 4; § 4 odst. 1 písm. zj) (aggregate annual proceeds up to CZK 100,000), zk) (exempt after 3 years); rates § 16 on the 2026 income tax",
+    gainKinds := [.other], gainRule := { exemptAfterMonths := 37 }, into := .capitalGains }
+
+/-- The line with only its crypto records left among the disposals of kind other (the others carry no gain here), and
+none when the year's crypto proceeds are within CZK 100,000. -/
+def cryptoInput (g : CanonGlobal) : CanonGlobal :=
+  let raws := (arrField g.raw "disposals").toList
+  let isCrypto := fun (i : Nat) => strField (raws.getD i Json.null) "kind" == "crypto"
+  let proceeds := isum ((g.disposals.zipIdx.filter fun (_, i) => isCrypto i).map fun (d, _) => pos d.proceeds)
+  { g with disposals := g.disposals.zipIdx.map fun (d, i) =>
+      if d.kind == .other && !(isCrypto i && proceeds > 100000) then { d with proceeds := 0, cost := 0, costs := 0 } else d }
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1100 gains stacked on the 1.x income tax (10)", covers := [.pit],
      run := fun args g prev =>
-       (CzGlobal.Capital.disposalSlices base26 stack26 args g).flatMap (·.charges) }]
+       if g.disposals.any (fun d => d.kind == .other) then
+         (CzGlobal.Capital.disposalSlices base26 (stack26 ++ [crypto26]) args (cryptoInput g)).flatMap (·.charges)
+       else (CzGlobal.Capital.disposalSlices base26 stack26 args g).flatMap (·.charges) }]
 
 def gLine (s : String) : CanonGlobal :=
   match Json.parse s with
