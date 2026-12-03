@@ -51,10 +51,14 @@ def evidence : String :=
 def gains26 : Family :=
   { LkGlobal.Capital.fam1 with
     run := fun _ g _ => if g.entity == .company then [] else
-      -- IRA 2017 s. 7 (2) (b) and s. 195: a gain from the realisation of an investment asset (a security
+      -- 2026-11-30: IRA 2017 s. 7 (2) (b) and s. 195: a gain from the realisation of an investment asset (a security
       -- or other financial instrument among them) is investment income taxed at the para 1 (2) (a) rate; the Third
       -- Schedule (h) exempts only shares quoted on a licensed stock exchange, so bond disposals are charged too.
-      ((g.disposals.zipIdx.filter fun (d, _) => [.realEstate, .land, .unlistedShares, .bonds].contains d.kind).map fun (d, k) =>
+      -- s. 195 "capital asset" (a) (iii): "a security or other financial asset"; "investment asset": "a capital asset
+      -- held as part of an investment". A disposal record whose kind is written "crypto" (a crypto-asset held as an
+      -- investment, read here as such another financial asset) is charged like the other investment assets.
+      ((g.disposals.zipIdx.filter fun (d, k) => [.realEstate, .land, .unlistedShares, .bonds].contains d.kind
+          || strField ((arrField g.raw "disposals").getD k Lean.Json.null) "kind" == "crypto").map fun (d, k) =>
         -- IRA No. 11 of 2026 ss. 1 (2), 36 (1): the rate follows each realisation.
         let item := (arrField g.raw "disposals").getD k Lean.Json.null
         let date := strField item "date"
