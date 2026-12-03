@@ -589,7 +589,7 @@ def families : List Family :=
        let g := { g with company := afterIpBox g0 g0.company }
        let enterpriseCo := enterpriseFacts g
        paymentWithholding g
-       ++ [citChargeSpecial g0, localCorp g.company, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, prefecturalInhabitants g.company, municipalInhabitants g.company] ++ gaikeiCharges g enterpriseCo }]
+       ++ [citChargeJ g.company, localCorp g.company, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, prefecturalInhabitants g.company, municipalInhabitants g.company] ++ gaikeiCharges g enterpriseCo }]
 
 def absent : List Absent :=
   []

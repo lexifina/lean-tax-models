@@ -586,16 +586,18 @@ def pensionCashWagesCents (a h : Json) : Int :=
   else if !(flag a "pensionQualifiedExemptRight") && cents "employerPensionContribution" > 0 then
     let contribution := pos (cents "employerPensionContribution")
     let payBase := if has a "pensionableAnnualPay" then pos (cents "pensionableAnnualPay")
-      else pos (cents "wages" + cents "bonus" + cents "taxableBenefits" + contribution)
+      -- art. 18a (1): the room is 30 % of the pensioengrondslag, built on the pay of the year; the employer's
+      -- funding is not itself pay, so it is no longer added to the base when `pensionableAnnualPay` is absent.
+      else pos (cents "wages" + cents "bonus" + cents "taxableBenefits")
     pos (contribution - ordinaryPensionAllowanceCents year payBase)
   else 0
 
 #guard pensionCashWagesCents
   (Json.mkObj [("wages", toJson (8628 : Int)), ("employerPensionContribution", toJson (345140 : Int))])
-  (Json.mkObj [("year", toJson (2025 : Int))]) == 30934250
+  (Json.mkObj [("year", toJson (2025 : Int))]) == 34514000
 #guard pensionCashWagesCents
   (Json.mkObj [("wages", toJson (19415 : Int)), ("employerPensionContribution", toJson (6471 : Int))])
-  (Json.mkObj [("year", toJson (2026 : Int))]) == 445680
+  (Json.mkObj [("year", toJson (2026 : Int))]) == 639810
 #guard pensionCashWagesCents
   (Json.mkObj [("wages", toJson (60000 : Int)), ("employerPensionContribution", toJson (8000 : Int))])
   (Json.mkObj [("year", toJson (2026 : Int))]) == 0
