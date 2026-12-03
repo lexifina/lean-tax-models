@@ -43,9 +43,32 @@ def ordinaryKnown (g : CanonGlobal) (p : Purchase) (j : Json) : Bool :=
   valueKnown p j &&
   ["ordinary", "residentialLettingFiveYears"].contains (transferClass j)
 
+/-- ITP act art. 3 (2) (a) (consolidated text, portaljuridicandorra.ad, read 3 December 2026): "La transmissió
+d’accions o de participacions de societats mercantils ... quan almenys el 50 per cent de l’actiu de les dites societats
+estigui compost per béns immobles o drets reals sobre els mateixos i que, com a resultat de la transmissió ...,
+l’adquirent tingui més d’una cinquena part del capital de la societat o dels seus drets de vot." Inputs on a share
+purchase: `realEstateCompanyShareDeal` (the 50 per cent asset condition holds) and `adItpStakeAfterBp` (the buyer's
+share of capital or votes after the transfer, in basis points). -/
+def shareDeal (g : CanonGlobal) (p : Purchase) (j : Json) : Bool :=
+  p.kind.isShares && (g.year == 2025 || g.year == 2026) && dateOk g j && !outside j &&
+  boolField j "realEstateCompanyShareDeal" && intField j "adItpStakeAfterBp" > 2000
+
+/-- Art. 7 (10): "la base de tributació és la proporció del capital que representen les accions o participacions o els
+drets de vot que s’ostenten com a resultat de la transmissió ..., aplicat al total del valor real de les accions o
+participacions de la societat" (`adItpCompanyShareValue`; not stated: the price, taking the shares bought as the whole
+holding). -/
+def shareBase (p : Purchase) (j : Json) : Int :=
+  let total := intField j "adItpCompanyShareValue"
+  if total > 0 then divR .halfUp (total * intField j "adItpStakeAfterBp") 10000 else max 0 p.price
+
 def charges (g : CanonGlobal) : List Charge :=
   g.purchases.zipIdx.flatMap fun (p,i) =>
     let j := (arrField g.raw "purchases").getD i Json.null
+    if shareDeal g p j then
+      (if shareBase p j == 0 then [] else
+      [charge .transactions "Impost sobre transmissions patrimonials immobiliàries (Estat)" (shareBase p j) id
+        (fun v => divR .halfUp (v * 100) 10000) (event := s!"purchase {i+1}")
+        (statute := "ITP act art. 3 (2) (a) (shares of a company whose assets are at least 50 % immovable, buyer above one fifth), art. 7 (10) (base: the holding's proportion of the real value of all the shares), art. 8 (1) 1 %")]) else
     if !p.kind.isRealEstate || outside j || exempt j || !ordinaryKnown g p j then [] else
     let base := realValue p j
     if base == 0 then [] else
@@ -67,8 +90,10 @@ def unsupported (g : CanonGlobal) : List String :=
     let j := (arrField g.raw "purchases").getD i Json.null
     if outside j then [] else
     if !p.kind.isRealEstate then
-      (if p.kind.isShares || p.kind == .other then
-        [s!"4400 ITP purchase {i+1}: shares, rights and other transaction classes are not computed"] else [])
+      (if shareDeal g p j then
+        [s!"4400 ITP art3(2)(a), purchase {i+1}: share transfer of a real-estate company: national component only; the communal rate on a share transfer is not computed"]
+      else if p.kind.isShares || p.kind == .other then
+        [s!"4400 ITP purchase {i+1}: shares, rights and other transaction classes are not computed (a share purchase is charged under art3(2)(a) when realEstateCompanyShareDeal and adItpStakeAfterBp above 2000 are stated)"] else [])
     else if exempt j then []
     else if transferClass j == "businessSeller" then
       [s!"4400 ITP art1(2), purchase {i+1}: business/professional seller transaction outside ITP; related IGI is not computed by this family"]
