@@ -45,6 +45,15 @@ def familyYear (n : String) : FamilyYear :=
   | "5200 Kílómetragjald (K3)" => .replace [IsGlobal.K3Km6.family26]
   | _ => .unknown
 
+/-- 68. gr. A: barnabætur are reduced by the carers' income including their capital income (fjármagnstekjur,
+66. gr.); a gain taxed under 15. or 66. gr. that the line gives as a disposal record enters that income as the same
+gain given as `capitalGains` does. -/
+def bbRoute (g : CanonGlobal) (c : Canon) : Canon :=
+  let gain := pos (isum ((g.disposals.filter (fun d => IsGlobal.Capital.p6cgSecSel d || IsGlobal.Capital.p6cgReSel d)).map (·.gain)))
+  match c.raw with
+  | .obj _ => if gain == 0 then c else { c with raw := c.raw.setObjVal! "bbDisposalGains" (Lean.toJson gain) }
+  | _ => c
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
@@ -63,7 +72,9 @@ def plan : YearPlan :=
       ++ ((IsGlobal.Other.unsupported args g).filter fun t => t.startsWith "5200 bifreiðagjald")
       ++ IsGlobal.Y2026.Other.notes26 g }
 
-def model : GlobalModel := IsGlobal.model.forYear plan
+def model : GlobalModel :=
+  let m := IsGlobal.model.forYear plan
+  { m with route := fun g => bbRoute g (m.route g) }
 
 #guard IsGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"
