@@ -163,13 +163,26 @@ def phPercentage (g : CanonGlobal) : List Charge :=
     (fun gross => divR .down (gross*3) 100)
     (event := "quarterly_supplies") (bearer := .entity) (statute := phScopedStatute)]
 
-def families : List Family :=
+def familiesBase : List Family :=
   [{ name := "5111 VAT, 5121 excise on fuels", covers := [.vat, .salesTax, .excise, .useOfGoods],
      run := fun _ g _ =>
        phBasket g
        ++ phBusiness g ++ phPercentage g
        ++ excise.charges g.consumption
        ++ vehicleTaxCharges phMvuc g (firstOnly := true) }]
+
+/-- NIRC Sec. 108 (A) as amended by RA 10963 s. 33: a value-added tax of twelve percent of gross receipts from the sale
+of services, which include those of "non-life insurance companies (except their crop insurances), including surety,
+fidelity, indemnity and bonding companies". A company sale of good insurance stated with `insuranceClass` "nonLife"
+is taxed at the standard rate; other insurance sales stay outside the tax (life insurance bears the premium tax of
+Sec. 123, not booked here). -/
+def nonLifeInput (g : CanonGlobal) : CanonGlobal :=
+  let raws := (arrField (g.raw.getObjValD "company") "sales").toList
+  { g with company := { g.company with sales := g.company.sales.zipIdx.map fun (s, i) =>
+      if s.good == .insurance && strField (raws.getD i Lean.Json.null) "insuranceClass" == "nonLife" then { s with good := .other } else s } }
+
+def families : List Family :=
+  familiesBase.map fun f => { f with run := fun a g p => f.run a (nonLifeInput g) p }
 
 def absent : List Absent :=
   []

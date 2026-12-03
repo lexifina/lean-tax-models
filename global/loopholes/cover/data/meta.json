@@ -511,7 +511,7 @@
 "currency": "DZD",
 "exe": "global/R5/dz/lean/.lake/build/bin/dzglobal",
 "fx": 133.0,
-"mtime": 1796241322,
+"mtime": 1796269022,
 "years": [
 2025,
 2026
@@ -1443,7 +1443,7 @@
 "currency": "PHP",
 "exe": "global/asiapac/ph/lean/.lake/build/bin/phglobal",
 "fx": 57.5,
-"mtime": 1796235231,
+"mtime": 1796268906,
 "years": [
 2025,
 2026

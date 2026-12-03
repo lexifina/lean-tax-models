@@ -344,11 +344,23 @@ private def dzInterestAssessment (g : CanonGlobal) : List Charge × Int :=
     -- CIDTA art. 106: « un crédit d’impôt d’un montant égal à cette retenue »; only the amount imputed reduces this assessment.
     (chSav ++ chWht10 ++ chRole, wht10StatTot - cr10Tot)
 
+/-- CIDTA art. 55 (1°) (income from claims includes the products of bonds and other negotiable debt securities) and
+art. 60 al. 2: « En ce qui concerne les placements à intérêts précomptés, le vendeur est tenu de verser ... un précompte
+calculé sur la différence entre le prix de vente et le prix d'achat, au taux de la retenue à la source ». The gain on
+a bond disposal stated with `preDiscountedPlacement` true is income from claims: it joins the household's ordinary
+interest (10 % withholding credited against the annual scale, arts. 104 II.4.b and 106). Other bond disposals are not
+charged here. -/
+def dzPrecompte (g : CanonGlobal) : CanonGlobal :=
+  let raws := (arrField g.raw "disposals").toList
+  let extra := isum (g.disposals.zipIdx.map fun (d, i) =>
+    if d.kind == .bonds && boolField (raws.getD i Json.null) "preDiscountedPlacement" then pos (d.proceeds - d.cost) else 0)
+  if extra <= 0 then g else { g with household := { g.household with interest := pos g.household.interest + extra } }
+
 def dzInterestCharges (_year : String) (g : CanonGlobal) : List Charge :=
-  (dzInterestAssessment g).1
+  (dzInterestAssessment (dzPrecompte g)).1
 
 def capitalUnsupported (g : CanonGlobal) : List String :=
-  let unusedCredit := (dzInterestAssessment g).2
+  let unusedCredit := (dzInterestAssessment (dzPrecompte g)).2
   dzDisposalUnsupported g ++ (if unusedCredit > 0 then
     [s!"CIDTA art. 106 : crédit sur la retenue d'intérêts non imputé dans ce calcul : {unusedCredit} DZD ; remboursement ou report non modélisé."] else [])
 
