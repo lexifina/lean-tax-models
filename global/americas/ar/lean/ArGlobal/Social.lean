@@ -93,8 +93,20 @@ def partnerEmployerSipaExcluded (g : CanonGlobal) (i : Nat) : Bool :=
   (declaredPartnerPayerRate g i).isSome &&
     ArTax.excludedPartnerWages g.household i == (g.household.adults.getD i default).wages
 
+/-- RG 712/99 t.o. RG 3834 Anexo II: for a re-employed SIPA retiree («Condición Jubilado») only the SIPA (jubilación)
+component of the Ley 27.541 art. 19 contribution is assessed (INSSJP, asignaciones familiares, FNE at 0 %): 10.77 % (19 b))
+or 12.35 % (19 a)) to October 2026 and 10.17 % or 11.74 % from November 2026 (RG ARCA 5907/2026 art. 18), here
+averaged over the year: 10.67 % or 12.25 %. 2026. -/
+def arRetireeG (g : CanonGlobal) (i : Nat) : Bool :=
+  match g.household.adults[i]? with
+  | some a => g.year == 2026 && a.wages > 0 &&
+      (match ((arrField g.household.raw "adults")[i]?.getD Lean.Json.null).getObjValD "arCondicionJubilado" with
+       | .bool b => b | _ => a.pension > 0)
+  | none => false
+
 def employerPartnerRate (g : CanonGlobal) (i : Nat) : Int :=
   let rate := (declaredPartnerPayerRate g i).getD (employerRate2025 g)
+  if arRetireeG g i then (if rate == 2040 then 1225 else 1067) else
   if !partnerEmployerSipaExcluded g i then rate -- Ley24.241 art2(d)(1.1): ordinary rate otherwise.
   else if rate == 1800 then rate - 1077 -- Ley27.541 art20; SICOSS Contribución SIJP, 2025/2026.
   else if rate == 2040 then rate - 1235 -- Same operative allocation, art19(a) employer.
@@ -119,7 +131,11 @@ def sscF : Family :=
 /-- Ley 23.660 art. 16 a): "Una contribución a cargo del empleador equivalente al seis por ciento (6%) de la
 remuneración de los trabajadores que presten servicios en relación de dependencia". -/
 def obraSocial : Contribution := { name := "Obra social (contribución del empleador)", sched := Schedule.flat 600 }
-def osF : Family := employerFamily "2200 obra social (employer)" [obraSocial] "Ley 23.660 art. 16 a): 6 % de la remuneración (texto actualizado, InfoLEG)"
+def osF0 : Family := employerFamily "2200 obra social (employer)" [obraSocial] "Ley 23.660 art. 16 a): 6 % de la remuneración (texto actualizado, InfoLEG)"
+/-- RG 3834 Anexo II: obra social for «Condición Jubilado» «a tasa CERO (0)»: the retiree is covered as a pensioner. -/
+def osF : Family :=
+  { osF0 with run := fun a g p => (osF0.run a g p).filter fun ch =>
+      !((List.range g.household.adults.length).any fun i => arRetireeG g i && ch.event == s!"adult {i + 1}") }
 
 def families : List Family := [sscF, osF]
 

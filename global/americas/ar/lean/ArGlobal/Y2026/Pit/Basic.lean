@@ -155,10 +155,19 @@ def judicialContribCents (c : Canon) (i : Nat) (w5 : Bool) : Int :=
     let replaced := 1100 * (ordBase (pos ad.wages) - ordBase (pos ad.wages - salary))
     divR .halfUp (1800 * salary * 1200 - replaced) (12 * BP)
 
+/-- A SIPA retiree re-employed in a dependent job (Ley 24.241 art. 34; RG 712/99 t.o. RG 3834 Anexo II, «Condición
+Jubilado»): adults[].arCondicionJubilado, by default an adult with both wages and a pension; 2026. -/
+def arRetiree26 (year : Nat) (raw : Lean.Json) (a : Adult) (i : Nat) : Bool :=
+  year == 2026 && a.wages > 0 &&
+    (match ((arrField raw "adults")[i]?.getD Lean.Json.null).getObjValD "arCondicionJubilado" with
+     | .bool b => b | _ => a.pension > 0)
+
 def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool := false)
-    (excludedSipaWages : Int := 0) (donation : Int := 0) (retiro : Int := 0) : Int × Int × Int :=
+    (excludedSipaWages : Int := 0) (donation : Int := 0) (retiro : Int := 0) (retiree : Bool := false) : Int × Int × Int :=
   let w := wages * 100
-  let contrib := wageContribWithPartner wages excludedSipaWages w5
+  -- RG 3834 Anexo II: for «Condición Jubilado» the employee pays only the 11 % SIPA contribution (Ley 24.241 arts.
+  -- 11, 34 (2)); the 3 % INSSJP (Ley 19.032) and 3 % obra social (Ley 23.660 art. 16 b)) are at rate zero.
+  let contrib := if retiree && w5 then divR .halfUp (1100 * sipaBaseTwelfths w) (12 * BP) else wageContribWithPartner wages excludedSipaWages w5
   let net0 := w - contrib + self * 100 + rental * 100
   -- 2 Dec 2026: LIG (t.o. 2019) art. 85 inc. c): donations to the fiscos and to the
   -- institutions of art. 26 e) and f) are deducted "hasta el límite del CINCO POR CIENTO (5 %) de la ganancia neta del
@@ -198,6 +207,7 @@ def out (c : Canon) : Out :=
       -- art. 85 c): the household's donation is deducted by the adult with the higher earned income (the donor is not in the inputs)
       (if i = (match c.adults with | [x, y] => if y.wages + y.selfEmployment > x.wages + x.selfEmployment then 1 else 0 | _ => 0) then pos c.charitable * 100 else 0)
       (if i = (match c.adults with | [x, y] => if y.wages + y.selfEmployment > x.wages + x.selfEmployment then 1 else 0 | _ => 0) then pos c.pensionContributions * 100 else 0)
+      (arRetiree26 c.year c.raw a i)
   let judCents := sumInts ((List.range n).map fun i => judicialContribCents c i w5)
   let empSocCents := sumInts (rs.map (·.2.2)) + judCents
   let toP (x : Int) := divR .halfUp x 100
