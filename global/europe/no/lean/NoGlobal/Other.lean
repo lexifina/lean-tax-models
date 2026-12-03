@@ -191,8 +191,47 @@ private def combustionRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.
     let øre := 240000 + pos (mass - 500) * 1271 + pos (mass - 1200) * 26000 + emissions
     some (mass, øre / 100, "FOR-2025-12-18-2755 §§ 1–3(a) and 5; FOR-2001-03-19-268 § 3-1.")
 
+/-- Forskrift om engangsavgift på motorvogner (FOR-2001-03-19-268, lovdata.no) § 3-3: "Ved første gangs registrering
+av brukte motorvogner gjøres det følgende fradrag i avgiften": per cent by age ("Alder over 1 måned 2 pst." ...
+"Alder over 5 år 50 pst." ... "Alder 20 år eller eldre 100 pst"). `months` = complete months of age, `extra` = days
+beyond them. -/
+private def bruksfradragPct (months : Nat) (extra : Bool) : Int :=
+  if months ≥ 240 then 100 else
+  let table : List (Nat × Int) := [(1, 2), (2, 4), (3, 6), (4, 8), (5, 10), (6, 12), (7, 14), (8, 15), (9, 16), (10, 17),
+    (11, 18), (12, 19), (14, 20), (16, 21), (18, 22), (20, 23), (22, 24), (24, 26), (30, 30), (36, 33), (42, 37), (48, 40),
+    (54, 44), (60, 50), (66, 54), (72, 58), (78, 62), (84, 66), (90, 70), (96, 74), (102, 78), (108, 82), (120, 90),
+    (132, 91), (144, 92), (156, 93), (168, 94), (180, 95), (192, 96), (216, 98)]
+  table.foldl (fun acc (t, p) => if months > t || (months == t && extra) then p else acc) 0
+
+/-- A used petrol or diesel passenger car first registered abroad in an earlier year and registered in Norway in 2026
+(Stortingsvedtak om engangsavgift 2026, FOR-2025-12-18-2755, § 2: 12,71 kr per kg above 500 kg; § 3 (a): 260 kr per kg
+above 1 200 kg and CO₂ per g/km 800 / 1 600 / 3 200 / 5 000; § 4: bruksfradrag in the avgift of §§ 2 and 3 by age;
+§ 5: vrakpantavgift 2 400 kr, not reduced). Read from the record: `massKg` (egenvekt), `co2GKm`, first registration
+(`firstRegYear`, month and day when given) and the day of registration here (`heldFrom`, else 1 July). The floor of
+§ 3-3 (never below the avgift of a vehicle 20 years old) and the alternative value-based deduction of § 3-4 are not
+modelled. -/
+private def usedImportRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) : Option (Int × Int × String) := do
+  if year != 2026 || vehicle.kind != "car" || (vehicle.fuel != .petrol && vehicle.fuel != .diesel) then none else
+  if !vehicle.newReg || vehicle.firstRegYear == 0 || vehicle.firstRegYear ≥ year || vehicle.massKg ≤ 0 || vehicle.co2GKm < 0 then none else
+  let (regMonth, regDay) : Nat × Nat := match isoYmd? (strField raw "heldFrom") with
+    | some (y, m, d) => if y == year then (m, d) else (7, 1)
+    | none => (7, 1)
+  let firstMonth := if vehicle.firstRegMonth == 0 then regMonth else vehicle.firstRegMonth
+  let firstDay := if vehicle.firstRegMonth == 0 || vehicle.firstRegDay == 0 then regDay else vehicle.firstRegDay
+  let total : Int := ((year - vehicle.firstRegYear) * 12 + regMonth : Nat) - (firstMonth : Int) - (if regDay < firstDay then 1 else 0)
+  let months := total.toNat
+  let pct := bruksfradragPct months (regDay != firstDay)
+  let mass := vehicle.massKg
+  let emissions := QtyTable.marginalNum [(0, 80000), (100, 160000), (150, 320000), (225, 500000)] vehicle.co2GKm
+  let before := pos (mass - 500) * 1271 + pos (mass - 1200) * 26000 + emissions
+  let øre := 240000 + before * (100 - pct) / 100
+  some (mass, øre / 100, s!"FOR-2025-12-18-2755 §§ 1, 2, 3 (a), 4 and 5; FOR-2001-03-19-268 § 3-3 (bruksfradrag {pct} % for an age of {months} months).")
+
 private def verifiedRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) : Option (Int × Int × String) :=
-  if vehicle.kind == "motorcycle" then motorcycleRegistration year vehicle raw else combustionRegistration year vehicle raw
+  if vehicle.kind == "motorcycle" then motorcycleRegistration year vehicle raw else
+  match combustionRegistration year vehicle raw with
+  | some r => some r
+  | none => usedImportRegistration year vehicle raw
 
 def registrationCharges (legacy : List VehicleTax) (g : CanonGlobal) : List Charge :=
   (vehicleRecords g).zipIdx.filterMap fun ((vehicle, raw), index) =>
