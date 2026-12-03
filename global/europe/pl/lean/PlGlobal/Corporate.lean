@@ -57,11 +57,23 @@ def smallTaxpayerCap (y : Nat) : Int :=
 def priorSales (g : CanonGlobal) : Int :=
   intField (g.raw.getObjValD "company") "priorYearRevenue" g.company.turnover
 
+/-- ustawa o CIT art. 19 ust. 1a (t.j. Dz.U. 2026 poz. 554): a taxpayer formed by transformation, merger or division
+(other than of a company into another company), by transformation of a sole trader or partnership, or to which a
+business or its assets above 10 000 euro were contributed "nie stosuje przepisu ust. 1 pkt 2 w roku podatkowym, w
+którym rozpoczął działalność, oraz w roku podatkowym bezpośrednio po nim następującym"; ust. 1c: the same for the
+divided company and the contributing taxpayer "w roku podatkowym, w którym dokonano podziału albo wniesiono wkład,
+oraz w roku podatkowym bezpośrednio po nim następującym"; ust. 1b: "nie stosuje się do podatkowych grup kapitałowych
+oraz fundacji rodzinnych". Inputs: `company.restructuredThisOrPreviousYear` (one of the cases of ust. 1a or 1c falls
+in this or the preceding tax year), flags `taxCapitalGroup`, `familyFoundation`. -/
+def rate9Barred (g : CanonGlobal) : Bool :=
+  boolField (g.raw.getObjValD "company") "restructuredThisOrPreviousYear" ||
+    g.company.flags.contains "taxCapitalGroup" || g.company.flags.contains "familyFoundation"
+
 /-- The 9 % rate applies (art. 19 ust. 1 pkt 2 with ust. 1d): a stated turnover within the year's limit and a small
 taxpayer by the previous year's sales. -/
 def rate9 (g : CanonGlobal) : Bool :=
   decide (0 ≤ revenueCap9 g.year) && decide (0 < g.company.turnover) && decide (g.company.turnover ≤ revenueCap9 g.year)
-    && decide (priorSales g ≤ smallTaxpayerCap g.year)
+    && decide (priorSales g ≤ smallTaxpayerCap g.year) && !rate9Barred g
 
 /-- The CIT regime for this company: 9 % under art. 19 ust. 1 pkt 2, else 19 %. -/
 def citFor (g : CanonGlobal) : CorpRegime :=
