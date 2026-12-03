@@ -2583,7 +2583,48 @@ def waMotorSaleNotes (g : CanonGlobal) : List String :=
       [s!"5112 incomplete purchase {i+1}: Washington STATE vehicle supplements are conditional on stipulated ordinary passenger-car dealer retail,noncommercial GVWR<=10000lb,no trade-in/exemption/rental/lease and WA purchaser. Optional vehicleKind=car,gvwrPounds and waVehiclePassengerCar,waVehicleNoncommercial,waVehicleDealerRetail,waVehicleNoTradeIn,waVehicleNoExemption confirm scope;contrary/malformed facts withhold these components. RCW82.08.020(3) add-on {if g.year == 2026 then "0.5" else "0.3"}%;luxury applies from2026-01-01 with 8% excess over dated deduction{waMotorLuxuryDeduction (strField p "date")}. General retail sales tax and local components remain separately unresolved for this vehicle input;these supplements do not replace them. Fractional-cent aggregate settlement law not newly determined;wholeUSD interface display convention"]
 
 -- usb3 30 Nov: WA RCW 82.87, FL ch. 220/443; usb3b 30 Nov: TN; usbaws1 30 Nov: local (NYC, Yonkers)
-def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
+/-- Va. Code § 58.1-802 A-B (official text read 3 Dec 2026): on each deed conveying realty sold, "when the consideration or
+value of the interest, whichever is greater, exceeds $100", a tax of "50 cents for each $500 or fraction thereof" (net of
+liens assumed), paid by the grantor; the clerk returns one-half to the state and one-half to the locality. Charged on the
+household's sale (disposals[] of Virginia realty: kind realEstate, home or land, region VA), on the greater of the
+proceeds and the stated assessmentValue. The buyer's recordation tax (§ 58.1-801) is the purchase-side charge. -/
+def vaGrantorF : Family :=
+  { name := "4400 Virginia grantor tax (Va. Code 58.1-802)", covers := [.transactions],
+    run := fun _ g _ =>
+      if g.year != 2026 then [] else
+      (arr (g.raw.getObjValD "disposals")).zipIdx.flatMap fun (j, i) =>
+        let k := strField j "kind"
+        if strField j "region" != "VA" || !(k == "realEstate" || k == "home" || k == "land") then [] else
+        let base := max (pos (intField j "proceeds")) (pos (intField j "assessmentValue"))
+        if base ≤ 100 then [] else
+        [charge .transactions "Virginia grantor tax" base id (fun x => divR .halfUp (((x + 499) / 500) * 50) 100)
+          (event := s!"disposal {i+1}") (level := .state)
+          (statute := "Va. Code § 58.1-802 A-B: 50 cents per $500 or fraction of the greater of consideration and value above $100, paid by the grantor, one-half to the state and one-half to the locality")] }
+
+/-- Cook County Code §§ 74-102 to 74-106 and 35 ILCS 200/31-10, 31-15 (Cook County Clerk's official transfer-tax table, read
+3 Dec 2026: "STATE OF ILLINOIS | SELLER | .50/500.00", "COOK COUNTY | SELLER | .25/500.00"): both are paid by the seller
+per $500 of consideration or fraction. Charged on the household's sale (disposals[] of realty with region IL-COOK or
+IL-CHICAGO, a Cook County location the state-code engine does not price); a purchase bears neither. Exemptions
+(35 ILCS 200/31-45; Code § 74-106) and the Chicago seller CTA portion are not modelled. -/
+def cookSellerF : Family :=
+  { name := "4400 Illinois and Cook County seller transfer taxes", covers := [.transactions],
+    run := fun _ g _ =>
+      if g.year != 2026 then [] else
+      (arr (g.raw.getObjValD "disposals")).zipIdx.flatMap fun (j, i) =>
+        let k := strField j "kind"
+        let r := strField j "region"
+        if !(r == "IL-COOK" || r == "IL-CHICAGO") || !(k == "realEstate" || k == "home" || k == "land") then [] else
+        let base := pos (intField j "proceeds")
+        if base == 0 then [] else
+        let units := (base + 499) / 500
+        [charge .transactions "Illinois real estate transfer tax" base id (fun _ => divR .halfUp (units * 50) 100)
+          (event := s!"disposal {i+1}") (level := .state)
+          (statute := "35 ILCS 200/31-10, 31-15: 50 cents per $500 or fraction, paid by the seller"),
+         charge .transactions "Cook County real estate transfer tax" base id (fun _ => divR .halfUp (units * 25) 100)
+          (event := s!"disposal {i+1}") (level := .local)
+          (statute := "Cook County Code §§ 74-102, 74-103 (Cook County Clerk table): 25 cents per $500 or fraction, paid by the seller")] }
+
+def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
