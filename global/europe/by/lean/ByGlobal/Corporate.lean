@@ -44,11 +44,30 @@ def p10whti : Wht :=
   { name := "Подоходный налог с физических лиц (налоговый агент: услуги нерезидентам)", rules := [
     { kind := .services, toCompany := some false, minStakeBp := 0, rateBp := 1300, statute := "НК ст. 197 п. 1 пп. 1.6, ст. 214 п. 1, ст. 216 п. 1: remuneration for services received from a Belarusian organisation is Belarusian-source income; the organisation withholds 13 %" }] }
 
+/-- Tax Code (Special Part) art. 172 (2026, controlled debt): debt to a founder or participant holding more than 20 %
+(resident individuals included) is controlled; interest on it is deducted only up to interest / K, where
+K = controlled debt / (equity x the lender's share x 3), or x 1 for producers of excisable goods; with equity at or below
+zero nothing is deducted. company.profit is after company.interestExpense; the excess is added back. Inputs on company:
+byLenderOwnershipPct (> 20), debt, equity, byExcisableProducer. 2026. -/
+def byControlledDebtAddBack (g : CanonGlobal) : Int :=
+  if g.year != 2026 then 0 else
+  let co := g.raw.getObjValD "company"
+  let ie := pos (intField co "interestExpense")
+  let share := intField co "byLenderOwnershipPct"
+  let debt := pos (intField co "debt")
+  if ie == 0 || share <= 20 || debt == 0 then 0 else
+  let eq := intField co "equity"
+  if eq <= 0 then ie else
+  let mult : Int := if boolField co "byExcisableProducer" then 1 else 3
+  let cap := eq * (min share 100) * mult  -- K = debt * 100 / cap
+  if debt * 100 <= cap then 0 else
+  pos (ie - divR .down (ie * cap) (debt * 100))
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Налог на прибыль", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [citChargeOf g.company] else [])
+       (if g.entity == .company then [citChargeOf { g.company with profit := g.company.profit + byControlledDebtAddBack g }] else [])
        ++ (if g.entity == .company then wht.charges g.company else []) },
    { name := "1200 Налог на доходы иностранных организаций (услуги) (9)", covers := [.cit],
      run := fun args g prev =>

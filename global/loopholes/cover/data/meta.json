@@ -265,7 +265,7 @@
 "currency": "BYN",
 "exe": "global/europe/by/lean/.lake/build/bin/byglobal",
 "fx": 3.2,
-"mtime": 1796305207,
+"mtime": 1796305547,
 "years": [
 2025,
 2026
@@ -574,7 +574,7 @@
 "currency": "ETB",
 "exe": "global/R4/et/lean/.lake/build/bin/etglobal",
 "fx": 135.0,
-"mtime": 1796224609,
+"mtime": 1796305416,
 "years": [
 2025,
 2026
