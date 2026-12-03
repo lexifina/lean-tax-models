@@ -28,7 +28,29 @@ def wht : Wht :=
 
 def citF : Family := corpFamily "1200 Impuesto a las ganancias (sociedades)" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
 
-def families : List Family := [citF]
+/-- Ley 11.683 (t.o. 1998, InfoLEG texto actualizado) art. 2: "Para determinar la verdadera naturaleza del hecho
+imponible se atenderá a los actos, situaciones y relaciones económicas que efectivamente realicen, persigan o
+establezcan los contribuyentes"; inadequate legal forms are set aside and "se considerará la situación económica
+real". One business divided among associated companies to stay in the lower bands of the LIG art. 73 scale more than
+once is taxed on its real economic situation.
+Company key `associatedCompanies`: a list of records {`profit`, `artificialSplit`}. The profit of the records with
+`artificialSplit` true (the finding that one business was divided among associated companies to reduce tax) is added
+to the company's own profit, the tax is computed on the total, and the company bears its share by profit; the excess
+over its own tax is booked here. Without a flagged record nothing changes: association alone moves nothing. -/
+def associatedSplit (g : CanonGlobal) : List Charge :=
+  if g.entity != .company then [] else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let other := isum ((arrField co "associatedCompanies").toList.map fun r =>
+    if boolField r "artificialSplit" then max (intField r "profit" 0) 0 else 0)
+  let own := max g.company.profit 0
+  if other ≤ 0 || own ≤ 0 then [] else
+  let t (p : Int) : Int := regime.citTax { g.company with profit := p }
+  let d := t (own + other) * own / (own + other) - t own
+  if d ≤ 0 then [] else
+  [flatCharge .cit "Impuesto a las ganancias: una explotación dividida entre sociedades vinculadas (Ley 11.683 art. 2)" d (base := own + other)
+    (statute := "Ley 11.683 art. 2 (realidad económica): the art. 73 scale is applied once to the combined profit and borne by profit share")]
+
+def families : List Family := [{ citF with run := fun args g prev => citF.run args g prev ++ associatedSplit g }]
 
 def absent : List Absent :=
   []
