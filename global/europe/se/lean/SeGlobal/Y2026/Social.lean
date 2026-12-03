@@ -115,10 +115,20 @@ the pay is taken as even over twelve months (35 000 x 12). The charges are shown
 def vaxa26 (g : CanonGlobal) : Bool :=
   (g.household.bool? "vaxaStod").getD false || (g.raw.getObjValAs? Bool "vaxaStod").toOption == some true
 
+/-- IL 11 kap. 22-23 §§, SAL (2000:980) 2 kap. 12 § 1, LAL (1994:1920) 1 § (2026):
+25 % tax-free remuneration under Forskarskattenämnden expert-tax approval is also fee-exempt. -/
+def expertApproved26 (g : CanonGlobal) (i : Nat) : Bool :=
+  match g.household.raw.getObjVal? "adults" with
+  | .ok (.arr arr) => match arr[i]? with
+    | some j => (j.getObjValAs? Bool "seExpertTaxApproved").toOption == some true
+    | none => false
+  | _ => false
+
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   g.household.adults.zipIdx.flatMap fun (a, i) =>
-    let w := householdSscWage g i a.wages
+    let w0 := householdSscWage g i a.wages
+    let w := if expertApproved26 g i then w0 * 75 / 100 else w0
     if w ≤ 0 then [] else
     -- Socialavgiftslagen (2000:980) 2 kap. 4 § 2: include declared eligible foreign remuneration.
     let birthYear := householdBirth26 g a.age
