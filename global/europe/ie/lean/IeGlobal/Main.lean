@@ -1,3 +1,4 @@
+import IeGlobal.BondDiscount
 import IeGlobal.FamilyPay
 import IeGlobal.Model
 import IeGlobal.CxxConcepts
@@ -18,4 +19,4 @@ import IeGlobal.OwnerLoans
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain IeGlobal.model args
 def main (args : List String) : IO UInt32 :=
   -- Act20/2024 ss.58-59,61: separately report actual notified employer contributions.
-  TaxKernel.Global.datedMain legacyMain (IeGlobal.FamilyPay.dated (IeGlobal.OwnerLoans.wrapDated IeGlobal.OwnerLoans.params IeGlobal.OwnerLoans.params26 (IeGlobal.EmployerRetirement.dated (IeGlobal.ShareLoss.dated (IeGlobal.AssetTreatmentConcepts.dated (IeGlobal.IncomeCharacterConcepts.dated (IeGlobal.HouseholdConcepts.dated (IeGlobal.CxxConcepts.wrap (IeGlobal.CxeConcepts.wrapD IeGlobal.MF.dated))))))))) args
+  TaxKernel.Global.datedMain legacyMain (IeGlobal.BondDiscount.dated (IeGlobal.FamilyPay.dated (IeGlobal.OwnerLoans.wrapDated IeGlobal.OwnerLoans.params IeGlobal.OwnerLoans.params26 (IeGlobal.EmployerRetirement.dated (IeGlobal.ShareLoss.dated (IeGlobal.AssetTreatmentConcepts.dated (IeGlobal.IncomeCharacterConcepts.dated (IeGlobal.HouseholdConcepts.dated (IeGlobal.CxxConcepts.wrap (IeGlobal.CxeConcepts.wrapD IeGlobal.MF.dated)))))))))) args

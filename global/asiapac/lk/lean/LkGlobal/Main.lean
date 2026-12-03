@@ -1,3 +1,4 @@
+import LkGlobal.BondDiscount
 import LkGlobal.Model
 import LkGlobal.Y2026.Model
 import LkGlobal.Periods
@@ -18,4 +19,4 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.headingMain legacyMain (datedBusinessDisposalCoverage (LkGlobal.HouseholdConcepts.dated (LkGlobal.CxeConcepts.wrapD LkGlobal.MF.dated))) LkGlobal.periods LkGlobal.headings args
+  TaxKernel.Global.headingMain legacyMain (LkGlobal.BondDiscount.dated (datedBusinessDisposalCoverage (LkGlobal.HouseholdConcepts.dated (LkGlobal.CxeConcepts.wrapD LkGlobal.MF.dated)))) LkGlobal.periods LkGlobal.headings args
