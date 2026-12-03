@@ -66,7 +66,9 @@ open TaxKernel TaxKernel.Global Lean
 def soloDetail (args : List String) (g : CanonGlobal) (i : Nat) : Json :=
   let a := (arrField g.household.raw "adults").getD i Json.null
   let hh := Json.mkObj [("id", Json.str "solo"), ("year", toJson (2026 : Nat)), ("adults", Json.arr #[a]),
-    ("chNbuBp", g.household.raw.getObjValD "chNbuBp")]
+    ("chNbuBp", g.household.raw.getObjValD "chNbuBp"),
+    -- the stated BVG contribution of this adult (key bvg<n>) is that adult's bvg1 in the one-person line
+    ("bvg1", g.household.raw.getObjValD ("bvg" ++ toString (i + 1)))]
   (ChGlobal.Y2026.pitLine26 args hh).getObjValD "detail"
 
 /-- What every canton below reads from the line. -/

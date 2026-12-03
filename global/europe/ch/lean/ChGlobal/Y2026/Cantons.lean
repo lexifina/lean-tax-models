@@ -124,7 +124,9 @@ deductions (Art. 52 (4)), times the Steuerfuss 2026 of Kanton 105 % and Stadt St
 def soloDetail (args : List String) (g : CanonGlobal) (i : Nat) : Json :=
   let a := (arrField g.household.raw "adults").getD i Json.null
   let hh := Json.mkObj [("id", Json.str "solo"), ("year", toJson (2026 : Nat)), ("adults", Json.arr #[a]),
-    ("chNbuBp", g.household.raw.getObjValD "chNbuBp")]
+    ("chNbuBp", g.household.raw.getObjValD "chNbuBp"),
+    -- the stated BVG contribution of this adult (key bvg<n>) is that adult's bvg1 in the one-person line
+    ("bvg1", g.household.raw.getObjValD ("bvg" ++ toString (i + 1)))]
   (ChGlobal.Y2026.pitLine26 args hh).getObjValD "detail"
 
 /-- The employee contributions of adult `i` (AHV/IV/EO, ALV, NBU in Rappen; BVG in francs), in francs. -/
