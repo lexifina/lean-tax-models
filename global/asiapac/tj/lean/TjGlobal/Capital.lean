@@ -112,7 +112,9 @@ private def shareBases (g : CanonGlobal) : Option (List (Nat × Int)) := do
     guard (proceeds > 0 && cost > 0)
     let person ← if record.getObjValD "person" == .null then some 0 else (record.getObjValD "person").getNat?.toOption
     let adult ← adults[person]?
-    guard (ordinaryResident adult && ordinaryFields adult (["age", "nationality", "residence"] ++ residenceKeys))
+    -- Tax Code art. 183 (3): income outside employment is taxed at 15 % whatever the person's wages, so an adult
+    -- with wages, business income or a pension is assessed on the share gain as well (3 Dec 2026)
+    guard (ordinaryResident adult && ordinaryFields adult (["age", "nationality", "residence", "wages", "selfEmployment", "pension"] ++ residenceKeys))
     guard (adult.getObjValD "residence" == .null || (strField adult "residence").toUpper == "TJ")
     return (person, proceeds - cost)
   return (sales.map Prod.fst).eraseDups.map fun person => (person, sumInts ((sales.filter (fun sale => sale.1 == person)).map Prod.snd))
