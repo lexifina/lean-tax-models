@@ -4,7 +4,7 @@ import TaxKernel.Global2
 # BO 11: Impuesto al Juego (IJ) (5120), generated (2026-11-23)
 
 Kind `flat_on_base`, input `records`. (PwC WWTS Bolivia, reviewed 21.7.2026); SIN form 770 (siatinfo.impuestos.gob.bo, read 23.11.2026).
-2025: PwC WWTS Bolivia (2026 edition): Ley 060 Impuesto al Juego 30 % on lottery and games of chance, 10 % on commercial promotions in 2025; SIN form 770: base = gross income less IVA 13 % (B)
+2025: PwC WWTS Bolivia (2026 edition): Ley N° 060 de 25 de noviembre de 2010 (Ley de Juegos de Lotería y de Azar) Impuesto al Juego 30 % on lottery and games of chance, 10 % on commercial promotions in 2025; SIN form 770: base = gross income less IVA 13 % (B)
 2026: PwC WWTS Bolivia (pages last reviewed 21.7.2026). Gambling tax (Ley 060): lottery and gambling games 30 %, unchanged; Ley 1733 of 27.5.2026 excludes commercial promotions with prizes from the regime, so the 10 % rate on promotional games no longer applies. 2025 incomplete (not read). NOT BUILDABLE: no gambling or promotion input. SIN form 770: base = gross income less IVA 13 %.
 Parameters:
 * tax on lottery and gambling games: 30 (2025) -> 30 (2026); Ley 060 (IJ); DS 782

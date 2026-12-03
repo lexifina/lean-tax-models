@@ -14,7 +14,7 @@ Sources (read 2026-11-20):
   a balance in the taxpayer's favour is carried forward to the following months.
 * D.S. 5383 of 1 May 2025 art. 7: Salario Minimo Nacional "Bs2.750.-", Disposicion Final Primera I: "efecto retroactivo
   al 1 de enero de 2025" (impuestos.gob.bo/wp-content/uploads/2025/09/DS-5383.pdf).
-* Ley 065 art. 66 (quoted in the same compilation under art. 19): pensions "no constituyen hecho generador de tributos".
+* Ley N° 065 de 10 de diciembre de 2010 (Ley de Pensiones) art. 66 (quoted in the same compilation under art. 19): pensions "no constituyen hecho generador de tributos".
 
 Unit: the individual (art. 22). The year is twelve equal months; the monthly balances in favour carry forward
 (mantenimiento de valor in UFV ignored), so the year's tax is max(0, sum of monthly taxes - sum of credits).
