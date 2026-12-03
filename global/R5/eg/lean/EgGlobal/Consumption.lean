@@ -86,10 +86,21 @@ def vatTaggedSupplies (ss : List Supply) (raws : List Lean.Json) : List Supply :
     if s.good == .water && strField (raws.getD i Lean.Json.null) "sub" == "egBottledStillWater"
     then { s with good := .other } else s
 
+/-- VAT Law 67/2016 art. 10 (2): the taxable value includes "(أ) المبالغ التي يتم تحصيلها من المشترى أو متلقى الخدمة تحت
+أي مسمى طالما كانت بمناسبة بيع السلع أو أداء الخدمات" and "(ب) جميع المصاريف العرضية كتكاليف العمولة، والتغليف، والتستيف،
+والنقل، والتأمين، المفروضة من قبل البائع على المشترى". An insurance charge of a company that also sells other goods or
+services is part of the value of its taxable supplies (standard rate); the premium of an insurer (a sale record with
+`egInsurerPremium` true, or a company selling only insurance) stays exempt (art. 23, table of exempt services, item 37). -/
+def egIncidentalInsurance (ss : List Supply) (raws : List Lean.Json) : List Supply :=
+  let sellsOther := ss.any (fun s => s.good != .insurance)
+  ss.zipIdx.map fun (s, i) =>
+    if sellsOther && s.good == .insurance && !boolField (raws.getD i Lean.Json.null) "egInsurerPremium"
+    then { s with good := .other } else s
+
 def vatBusinessCompany (g : CanonGlobal) : Company :=
   let j := vatCompanyRaw g
   { g.company with
-    sales := vatTaggedSupplies g.company.sales (arrField j "sales").toList,
+    sales := egIncidentalInsurance (vatTaggedSupplies g.company.sales (arrField j "sales").toList) (arrField j "sales").toList,
     inputs := vatTaggedSupplies g.company.inputs (arrField j "inputs").toList }
 
 def vatBelowRegistration (g : CanonGlobal) : Bool :=
