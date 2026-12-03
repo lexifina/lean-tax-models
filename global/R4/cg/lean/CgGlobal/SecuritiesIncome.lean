@@ -38,9 +38,19 @@ def carried (g : CanonGlobal) (person : Nat) : Int :=
   let losses := (arrField g.household.raw "cgSecuritiesLossCarryforward").toList.filter fun j =>
       intField j "person" 0 == Int.ofNat person && intField j "year" 0 >= 2023 && intField j "year" 0 < 2026
   losses.foldl (fun s j => s + pos (intField j "amount" 0)) 0
+/-- Règlement n° 14/07-UEAC-175-CM-15 du 19 mars 2007 (régime fiscal spécifique des opérations effectuées sur la BVMAC;
+a CEMAC regulation, directly applicable): art. 5 c) exempts "les plus-values réalisées au titre de la cession des
+valeurs mobilières"; art. 7: "Le taux de la retenue à la source sur les dividendes ... provenant de valeurs mobilières
+privées admises à la cote de la BVMAC est fixé à 10%. ... Elle constitue un prélèvement libératoire de toute autre
+imposition"; art. 16: "Le bénéfice du régime fiscal spécifique est soumis à la production d'une Attestation
+d'inscription à la cote de la BVMAC." A disposal or dividend record with `bvmacListingCertificate` true takes that
+regime; the 2026 CGI arts. 103-110 A (15 %) apply to every other security. -/
+def bvmac (j : Json) : Bool := boolField j "bvmacListingCertificate" false
+
 def base (g : CanonGlobal) (person : Nat) : Int :=
-  pos (((g.disposals.filter fun d => security d && d.person == person).foldl
-    (fun s d => s + d.proceeds - d.cost) 0) - carried g person)
+  let raw := (arrField g.raw "disposals").toList
+  pos (((g.disposals.zipIdx.filter fun (d, i) => security d && d.person == person && !bvmac (raw.getD i Json.null)).foldl
+    (fun s (d, _) => s + d.proceeds - d.cost) 0) - carried g person)
 
 def ircmRate (g : CanonGlobal) : Int :=
   if boolField g.household.raw "undisclosed" false then 35 else 15
@@ -51,8 +61,17 @@ record was not charged. -/
 def typedIncome (g : CanonGlobal) (k : IncomeKind) : Int :=
   sumInts ((g.incomes.filter (fun x => x.kind == k)).map fun x => pos x.amount)
 
+def bvmacDividends (g : CanonGlobal) : Int :=
+  let raw := (arrField g.raw "incomes").toList
+  sumInts ((g.incomes.zipIdx.filter fun (x, i) => x.kind == .dividend && bvmac (raw.getD i Json.null)).map fun (x, _) => pos x.amount)
+
 def dividendCharges (g : CanonGlobal) : List Charge :=
-  let gross := pos g.household.dividends + typedIncome g .dividend
+  let listed := bvmacDividends g
+  let gross := pos g.household.dividends + typedIncome g .dividend - listed
+  (if listed <= 0 then [] else
+    [charge .pit "Retenue sur dividendes de valeurs cotées à la BVMAC (10 %, libératoire)" listed id
+      (fun b => divR .halfUp (10 * b) 100) (event := "BVMAC dividends")
+      (statute := "Règlement n° 14/07-UEAC-175-CM-15 arts. 7, 16: 10 % final withholding on dividends of securities listed on the BVMAC, with the listing certificate")]) ++
   if gross <= 0 || boolField g.household.raw "cgIrcmExempt" false then [] else
   let r := ircmRate g
   [charge .pit s!"IRCM (revenus des valeurs mobilières, {r}%)" gross id
