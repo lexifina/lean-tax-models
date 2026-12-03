@@ -295,16 +295,34 @@ less). A company without the flag is under the size-based regime: income levy 1.
 value-added levy (1.2 %) and capital levy (0.5 %) need amounts the line does not carry and are not charged. -/
 def sizeBased (co : Company) : Bool := !co.flags.contains "sme"
 
+-- Local Tax Act supplementary art. 8-3-3 (business years beginning from 1 April 2025): a corporation with stated capital
+-- of 1億円 or less that was size-based in the preceding business year and whose paid-in capital (払込資本の額) exceeds
+-- 十億円 stays size-based: inputs `company.priorYearSizeBased`, `company.paidInCapital`. Art. 72-2 (1) (i) (ロ) (1)-(2)
+-- (business years beginning from 1 April 2026): a corporation wholly controlled by a 特定法人 (paid-in capital over
+-- 五十億円) and itself with paid-in capital over 二億円 is size-based: `company.whollyOwnedBySpecifiedCorporation`.
+-- Act No. 4 of 2024 supplementary art. 8 (2): for a business year beginning from 1 April 2026 to 31 March 2027 a
+-- corporation newly caught by (ロ) (1)-(2) deducts two thirds of the excess of its size-based enterprise tax over the
+-- income-only enterprise tax (hundred-yen fractions rounded up), see gaikeiCharges. The certified restructuring
+-- carve-out of supplementary art. 8-3-4 is not tested.
 /-- Local Tax Act 72-2(1)(1)(ro), current e-Gov text fetched 2026-11-26:
 資本金の額若しくは出資金の額が一億円以下 or 資本若しくは出資を有しない.
 An explicit capital amount at year end takes precedence over the size flag.
 An absent amount is not zero capital: the existing flag is the supplied classification.
 Without either fact the residual size-based category remains an input convention,
 not a statutory presumption of capital above JPY100m; report that uncertainty. -/
+def reducedCapitalRule (g : CanonGlobal) : Bool :=
+  let j := g.raw.getObjValD "company"
+  boolField j "priorYearSizeBased" && intField j "paidInCapital" > 1000000000
+
+def whollyOwnedRule (g : CanonGlobal) : Bool :=
+  let j := g.raw.getObjValD "company"
+  decide (2026 ≤ g.year) && boolField j "whollyOwnedBySpecifiedCorporation" && intField j "paidInCapital" > 200000000
+
 def enterpriseFacts (g : CanonGlobal) : Company :=
   let j := g.raw.getObjValD "company"
   let cap := intField j "capital" (intField j "paidUpCapital" (-1))
-  let small := if cap < 0 then g.company.flags.contains "sme" else cap ≤ 100000000
+  let small0 := if cap < 0 then g.company.flags.contains "sme" else cap ≤ 100000000
+  let small := small0 && !reducedCapitalRule g && !whollyOwnedRule g
   { g.company with flags := (g.company.flags.filter (· != "sme")) ++ (if small then ["sme"] else []) }
 
 
@@ -385,6 +403,14 @@ def gaikeiCharges (g : CanonGlobal) (co : Company) : List Charge :=
     [charge .cit "事業税 資本割 (enterprise tax, capital levy)" (shihonWariBase g) id (fun _ => shihonWari g)
       (level := .local) (statute := "地方税法第72条の24の7第1項第1号ロ (0.5 %), 第72条の21; 第20条の4の2")]
    else [])
+  ++ (if !(whollyOwnedRule g && !reducedCapitalRule g && g.year == 2026) then [] else
+    let incomeOnly := jigyozeiSched.tax (Rule.downTo 100) (base1000 ((citOf co).taxableProfit co))
+    let sizeTax := jigyozei co + (if fukaKachiInputs g then fukaKachiWari g co else 0) + (if shihonkintou g > 0 then shihonWari g else 0)
+    let excess := sizeTax - incomeOnly
+    if excess ≤ 0 then [] else
+    let relief := ((2 * excess + 2) / 3 + 99) / 100 * 100
+    [flatCharge .cit "事業税 経過措置 (transitional deduction for newly size-based subsidiaries)" (0 - relief) (base := excess)
+      (level := .local) (statute := "地方税法等の一部を改正する法律 (令和6年法律第4号) 附則第8条第2項: two thirds of the excess of the size-based enterprise tax over the income-only enterprise tax, business years beginning 1 April 2026 to 31 March 2027")])
 
 /-- Corporate inhabitants income levies at the statutory standard local rates.
 Local Tax Act 51 (prefecture: 1 %) and 314-4 (municipality: 6 %);

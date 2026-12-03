@@ -85,9 +85,30 @@ def businessFamily26 : Family :=
             (event := s!"adult {i + 1}") (level := .central)
             (statute := "Law on Income Tax (amended 2025) arts. 26-29: 5 % of the net profit of a micro-enterprise")) }
 
+/-- Law on Income Tax (amended), No. 88/NA of 25 June 2025, in force 1 September 2025 (art. 74), art. 38 (5.6):
+10 % of the whole income from brokerage fees, consultancy fees and service fees ("ອັດຕາ ສິບສ່ວນຮ້ອຍ (10%) ຂອງລາຍໄດ້
+ທັງໝົດ"; scanned official text read by character recognition, the rate in words and in figures, and the same rate
+for non-residents in art. 48 (2.4)). Input `adults[].laServiceFees`: the gross fees of an individual who is not a
+registered enterprise; fees entered as `selfEmployment` stay the profit of a micro-enterprise. -/
+def feesTax (fees : Int) : Int := divR .down (1000 * pos fees) BP
+
+def feesFamily26 : Family :=
+  { name := "1100 Income tax on fees of an individual", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let adultsJ := ((g.household.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
+      g.household.adults.zipIdx.filterMap fun (_, i) =>
+        let fees := ((adultsJ.getD i Lean.Json.null).getObjValAs? Int "laServiceFees").toOption.getD 0
+        if fees ≤ 0 then none else
+        some (charge .pit "Income tax on brokerage, consultancy and service fees (10 %)" fees pos feesTax
+          (event := s!"adult {i + 1}") (level := .central)
+          (statute := "Law on Income Tax (amended 2025) art. 38 (5.6): 10 % of the whole income from brokerage, consultancy and service fees")) }
+
+#guard feesTax 90000000 == 9000000
+
 def model : GlobalModel :=
   { LaGlobal.model.forYear plan with
-    families := (LaGlobal.model.forYear plan).families ++ [businessFamily26] }
+    families := (LaGlobal.model.forYear plan).families ++ [businessFamily26, feesFamily26] }
 
 #guard (LaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
