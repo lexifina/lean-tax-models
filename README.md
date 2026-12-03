@@ -26,6 +26,18 @@ This repository is a history of the model sources only. It is written by a snaps
 five minutes: one commit per pass in which something changed, with the countries and shared files named in the
 message. Tests, held-out test cases, statute texts, results, and tooling folders are not here.
 
+## Earlier models
+
+These models supersede the tax year 2025 models that began in global-law's lean-proofs folder. Those stay readable at
+the last commit that held them:
+
+| Earlier model | What it covered |
+|---|---|
+| [global-tax](https://github.com/lexifina/global-law/tree/fd254993f7e8980a4c0c5eee860b123d239aef0f/lean-proofs/global-tax) | personal income tax on wages, 197 jurisdictions, 2025 |
+| [global-tax-full](https://github.com/lexifina/global-law/tree/fd254993f7e8980a4c0c5eee860b123d239aef0f/lean-proofs/global-tax-full) | every OECD tax heading, 199 jurisdictions, 2025 |
+| [five-tax-systems](https://github.com/lexifina/global-law/tree/fd254993f7e8980a4c0c5eee860b123d239aef0f/lean-proofs/five-tax-systems) | the US, French, UK, German and Japanese income taxes compared, 2025 |
+| [FrTax](https://github.com/lexifina/global-law/tree/fd254993f7e8980a4c0c5eee860b123d239aef0f/lean-proofs/FrTax) | the French income tax for income 2020 to 2025, checked against the DGFiP's own program |
+
 ## Quick start
 
 Each country is its own Lake project that imports the shared kernel by a relative path, so a plain clone builds with
