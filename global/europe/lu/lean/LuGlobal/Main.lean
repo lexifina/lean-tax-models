@@ -1,3 +1,4 @@
+import LuGlobal.BondDiscount
 import LuGlobal.Model
 import LuGlobal.CxxConcepts
 import LuGlobal.Y2026.Model
@@ -91,7 +92,7 @@ def datedCigaretteReporting (d : TaxKernel.Global.DatedModel) : TaxKernel.Global
   { d with base := cigaretteReportingCoverage d.base, years := d.years.map cigaretteReportingCoverage }
 
 def main (args : List String) : IO UInt32 := do
-  let dm := datedCigaretteReporting <| datedBusinessDisposalCoverage (LuGlobal.OwnerLoans.wrapDated LuGlobal.OwnerLoans.params LuGlobal.OwnerLoans.params26 (LuGlobal.HouseholdConcepts.dated (LuGlobal.CxxConcepts.wrap (LuGlobal.CxeConcepts.wrapD LuGlobal.MF.dated))))
+  let dm := LuGlobal.BondDiscount.dated <| datedCigaretteReporting <| datedBusinessDisposalCoverage (LuGlobal.OwnerLoans.wrapDated LuGlobal.OwnerLoans.params LuGlobal.OwnerLoans.params26 (LuGlobal.HouseholdConcepts.dated (LuGlobal.CxxConcepts.wrap (LuGlobal.CxeConcepts.wrapD LuGlobal.MF.dated))))
   let (lawDate, rest) := TaxKernel.Global.dateArg (args.filter (· != "--global"))
   if !args.contains "--global" || rest.contains "--version" || rest.contains "--years" then
     return ← TaxKernel.Global.datedMain legacyMain dm args
