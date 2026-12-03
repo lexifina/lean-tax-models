@@ -264,7 +264,12 @@ def outWith (args : List String) (c : Canon) : Out :=
   let rs := ps.map (person o)
   let n := c.childrenUnder childAgeLimit
   let fam := familyIncome ps
-  let cb := childBenefit n fam o.year
+  -- Child Benefit Law 167(I)/2002 s. 4 (3) as amended by 118(I)/2017 (wbas.dmsw.gov.cy): no benefit when the family's
+  -- property, deposits, shares, securities and bonds exceed €1,200,000; s. 4 (4) proviso: assets alienated in the
+  -- 24 months before the application count, unless their necessity is explained. Household keys cyFamilyAssets and
+  -- cyAssetsAlienated24m (euros); 2026.
+  let cbAssets := pos (centsOf c.raw "cyFamilyAssets") + pos (centsOf c.raw "cyAssetsAlienated24m")
+  let cb := if o.year == 2026 && cbAssets > 120000000 then 0 else childBenefit n fam o.year
   let sp := singleParent (ps.length == 1) n fam o.year
   let it := sumBy rs (·.tax)
   let pd (k : String) (f : PersonOut → Int) : List (String × Json) :=
