@@ -46,9 +46,25 @@ def whtD : List R4.DatedWhtRule :=
 #guard (R4.whtAtDay "Income tax on non-residents' Ethiopian-source payments (Schedule D)" whtD ((R4.isoDay? "2025-08-07").getD 0)).amount { kind := .interest, amount := 1000000 } == 100000
 #guard (R4.whtAtDay "Income tax on non-residents' Ethiopian-source payments (Schedule D)" whtD ((R4.isoDay? "2025-01-01").getD 0)).amount { kind := .services, amount := 1000000 } == 150000
 #guard (R4.whtAtDay "Income tax on non-residents' Ethiopian-source payments (Schedule D)" whtD ((R4.isoDay? "2025-08-07").getD 0)).amount { kind := .services, amount := 1000000 } == 150000
+/-- Proclamation 979/2016 art. 23 (2) (art. 25 after the renumbering by Proclamation 1395/2025 art. 1 (11), (40); not
+amended by it): no deduction for (a) interest above the National Bank of Ethiopia inter-bank lending rate plus 2 %,
+unless paid to a financial institution recognised by the NBE or a foreign bank allowed to lend in Ethiopia; (b) interest
+paid to a related person resident in Ethiopia unless it is included in that person's business income. company.profit
+is after company.interestExpense; the part disallowed is added back. Inputs on company: etLenderFinancialInstitution,
+etLenderRelatedResident, etInterestInLenderBusinessIncome, etNbeInterbankRateBp with debt. 2026. -/
+def etInterestAddBack (g : CanonGlobal) : Int :=
+  if g.year != 2026 then 0 else
+  let co := g.raw.getObjValD "company"
+  let ie := pos (intField co "interestExpense")
+  if ie == 0 || boolField co "etLenderFinancialInstitution" then 0 else
+  if boolField co "etLenderRelatedResident" && !boolField co "etInterestInLenderBusinessIncome" then ie else
+  let rate := intField co "etNbeInterbankRateBp" (-1)
+  let debt := pos (intField co "debt")
+  if rate < 0 || debt == 0 then 0 else pos (ie - divR .down ((rate + 200) * debt) BP)
+
 def corporate : Family :=
   { name := "1200 Business income tax (bodies)", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "Federal Income Tax Proclamation No. 979/2016 art. 19 (1) (business income tax rate for bodies 30 %); unchanged by Proclamation 1395/2025" (step := 1)] ++ R4.datedWhtCharges "Income tax on non-residents' Ethiopian-source payments (Schedule D)" whtD g }
+    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT { g.company with profit := g.company.profit + etInterestAddBack g } "Federal Income Tax Proclamation No. 979/2016 art. 19 (1) (business income tax rate for bodies 30 %); unchanged by Proclamation 1395/2025" (step := 1)] ++ R4.datedWhtCharges "Income tax on non-residents' Ethiopian-source payments (Schedule D)" whtD g }
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else

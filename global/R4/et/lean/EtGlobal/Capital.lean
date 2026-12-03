@@ -178,7 +178,7 @@ def shareGainEligible (g : CanonGlobal) : Bool :=
     let owner := (g.household.adults.length == 1 && d.person == 0) ||
       (g.household.adults.length == 2 && explicitPerson && decide (d.person < g.household.adults.length))
     !g.companyOnly && g.entity != .company && (g.year == 2025 || g.year == 2026) &&
-      -- 1395/2025 art. 2(23), new art. 61(7): "“taxable asset” means shares, bonds and buildings" (any
+      -- 2026-11-30: 1395/2025 art. 2(23), new art. 61(7): "“taxable asset” means shares, bonds and buildings" (any
       -- shares, listed or not), and new art. 61(3) fixes the "30% (Thrity percent) inflation adjustment" itself, so from
       -- 7 August 2025 an unstated basis is the statutory 130 % (an explicit `indexBp` must still be 13000).
       owner && (d.kind == .listedShares || d.kind == .unlistedShares || d.kind == .bonds) &&
