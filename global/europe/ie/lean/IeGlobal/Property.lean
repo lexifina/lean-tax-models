@@ -78,9 +78,39 @@ def lptCharges (g : CanonGlobal) : List Charge :=
       (event := s!"asset {i + 1}") (level := .local)
       (statute := "Finance (Local Property Tax) Act 2012 ss. 5, 17, 20; Finance (Local Property Tax) (Amendment) Act 2021 ss. 9, 24, 26; 2025, valuation 1 November 2021")
 
+/-- SDCA 1999 Sch. 1, CONVEYANCE or TRANSFER on sale, para. (2) (as substituted by FA 2012 Sch. 2; unchanged by FA 2024
+s. 90 and FA 2025 s. 80): where the transaction "forms part of a larger transaction or of a series of transactions", the
+duty is A x B / C, A being the duty of para. (1) on the aggregate residential consideration C of that transaction or
+series and B the consideration of the sale concerned, rounded down to the euro. Purchases carrying the same
+`ieLinkedGroup` form one such series; the duty of each instrument alone is booked by the residential family, the
+difference to the para. (2) duty here. -/
+def ieLinkedKey (g : CanonGlobal) (i : Nat) : String :=
+  strField (((arrField g.raw "purchases")[i]?).getD Lean.Json.null) "ieLinkedGroup"
+
+def ieLinkedCharges (g : CanonGlobal) : List Charge :=
+  let st := "SDCA 1999 Sch. 1, CONVEYANCE or TRANSFER on sale, para. (2): larger transaction or series of transactions (A x B / C)"
+  let alone (p : Purchase) : Int := isum ((p6ieSdRes.charges [p] st).map (·.due))
+  let tagged := (g.purchases.zipIdx.filter fun (p, i) => p6ieSdRes.kinds.contains p.kind && !(ieLinkedKey g i).isEmpty)
+  let keys := (tagged.map fun (_, i) => ieLinkedKey g i).eraseDups
+  keys.filterMap fun k =>
+    let parts := (tagged.filter fun (_, i) => ieLinkedKey g i == k).map (·.1)
+    match parts.head? with
+    | none => none
+    | some p0 =>
+      let c := isum (parts.map (·.price))
+      if parts.length < 2 || c ≤ 0 then none else
+      let a := alone { p0 with price := c }
+      let due := isum (parts.map fun p => divR .down (a * p.price) c)
+      let extra := due - isum (parts.map alone)
+      if extra == 0 then none else
+      some (charge .transactions "Stamp duty on conveyances (residential property): linked transactions" c id (fun _ => extra)
+        (event := s!"series {k}") (statute := st))
+
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "4400 Stamp duty on conveyances (residential property)", covers := [.transactions],
+  [{ name := "4400 Stamp duty on conveyances (residential property): linked transactions", covers := [.transactions],
+     run := fun _ g _ => ieLinkedCharges g },
+   { name := "4400 Stamp duty on conveyances (residential property)", covers := [.transactions],
      run := fun args g prev =>
        p6ieSdRes.charges g.purchases "SDCA 1999 Sch. 1, CONVEYANCE or TRANSFER on sale: residential property 1 % to EUR 1 000 000, 2 % to EUR 1 500 000, 6 % above" },
    { name := "4400 Stamp duty on conveyances (non-residential property)", covers := [.transactions],
