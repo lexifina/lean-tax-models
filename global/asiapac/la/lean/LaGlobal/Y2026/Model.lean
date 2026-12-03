@@ -106,9 +106,32 @@ def feesFamily26 : Family :=
 
 #guard feesTax 90000000 == 9000000
 
+/-- Law on Land Tax, No. 35/NA of 17 July 2023, in force 1 January 2024 (scanned official text read by character
+recognition). Art. 9: the yearly tax is due from the holder of the land-use right, the user or the possessor;
+art. 12: tax = base x rate; art. 13: the base is the area of the plot in square metres times the assessed price of
+land per square metre of its zone, set by decision of the provincial governor or the mayor of the capital; art. 14,
+table: residential construction land 0.02 % for 2024-2026 (0.03 % for 2027-2029, 0.04 % from 2030; the figures of the
+table are read once each, the rows and columns forming one regular progression). Art. 11 (2): no general exemption of
+an owner-occupied home (poor households certified by the district are exempt: not tested). Input
+`assets[].landValue`: the assessed value of the plot (area times the zone price); without it nothing is charged. -/
+def landTax26 (v : Int) : Int := divR .down (2 * pos v) 10000
+
+def landFamily26 : Family :=
+  { name := "4100 Land tax", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      let raws := ((g.raw.getObjValAs? (Array Lean.Json) "assets").toOption.getD #[]).toList
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        let lv := ((raws.getD i Lean.Json.null).getObjValAs? Int "landValue").toOption.getD 0
+        if !a.kind.isRealEstate || lv ≤ 0 then none else
+        some (charge .propertyRecurrent "Land tax (residential construction land, 0.02 %)" lv pos landTax26
+          (event := s!"asset {i + 1}") (level := .local)
+          (statute := "Law on Land Tax No. 35/NA of 17 July 2023 arts. 9, 12, 13, 14: 0.02 % (2024-2026) of the assessed value of residential construction land (area x zone price)")) }
+
+#guard landTax26 500000000 == 100000
+
 def model : GlobalModel :=
   { LaGlobal.model.forYear plan with
-    families := (LaGlobal.model.forYear plan).families ++ [businessFamily26, feesFamily26] }
+    families := (LaGlobal.model.forYear plan).families ++ [businessFamily26, feesFamily26, landFamily26] }
 
 #guard (LaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
