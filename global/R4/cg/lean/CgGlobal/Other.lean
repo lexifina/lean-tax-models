@@ -15,6 +15,38 @@ def tvtsT0 : CanonGlobal := { id := "c", entity := .company, household := { id :
 def tvtsT1 : CanonGlobal := { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\": [{\"kind\": \"vehicle\", \"value\": 1, \"fiscalHp\": 9}]}").toOption.getD Lean.Json.null }
 #guard ((tvts.run [] tvtsT1 []).map (·.due)) == [0]
 
+/-- CGI tome 2, livre 1 (finances.gouv.cg edition), art. 238: gifts inter vivos bear the duties of art. 243 for
+transfers on death; art. 239: earlier gifts by the same donor are added to place the new one in the higher bands;
+art. 241: a manual gift is dutiable when an act holds the donee's declaration of it or its judicial recognition;
+art. 243: duty on each heir's or donee's net share, by degree of kinship, in the bands 1-200 000, 200 001-1 000 000,
+1 000 001-2 000 000 and above: direct line and spouses exempt; brothers and sisters 10/18/22/25 %; uncles, aunts,
+nephews and nieces 13/22/25/27 %; great-uncles, great-aunts, grand-nephews and first cousins 15/24/26/30 % (here
+`otherRelative`); kin beyond the fourth degree and non-relatives 18/28/30/35 %. LF 2026 (Loi 42-2025) amends
+arts. 8 bis, 8 ter, 226, 259 and 263 of tome 2, not arts. 238-243. A gift record is dutiable when it carries
+`cgDeclaredGift` true (a deed of gift, or a declared or judicially recognised manual gift); an inheritance always.
+Not modelled: the reductions of art. 247 and the 25 % reduction for a gift by marriage contract. -/
+def mgSched (r : Relation) : Option Schedule :=
+  match r with
+  | .spouse | .child | .grandchild | .parent => none
+  | .sibling => some (Schedule.ofList [(0, 1000), (200000, 1800), (1000000, 2200), (2000000, 2500)])
+  | .nieceNephew => some (Schedule.ofList [(0, 1300), (200000, 2200), (1000000, 2500), (2000000, 2700)])
+  | .otherRelative => some (Schedule.ofList [(0, 1500), (200000, 2400), (1000000, 2600), (2000000, 3000)])
+  | _ => some (Schedule.ofList [(0, 1800), (200000, 2800), (1000000, 3000), (2000000, 3500)])
+
+def mutGratuit : Family :=
+  { name := "4300 Droits de mutation à titre gratuit (CGI tome 2 arts. 238-243)", covers := [.estate],
+    run := fun _ g _ => if g.entity == .company then [] else
+      let raws := (arrField g.raw "transfers").toList
+      (g.transfers.zipIdx.filter fun (t, i) =>
+          t.kind != .gift || boolField ((raws[i]?).getD Lean.Json.null) "cgDeclaredGift").filterMap fun (t, i) =>
+        match mgSched t.relation with
+        | none => none
+        | some s =>
+          let prior := isum (t.prior.map (·.1))
+          some (charge .estate (if t.kind == .gift then "Droit de donation" else "Droit de mutation par décès") (pos t.value) id
+            (fun v => s.tax {} (prior + v) - s.tax {} prior) (event := s!"transfer {i + 1}")
+            (statute := "CGI tome 2, livre 1, arts. 238, 239, 241, 243 (unchanged by LF 2026 Loi 42-2025)")) }
+
 def otherNotes (g : CanonGlobal) : List String :=
   []
 

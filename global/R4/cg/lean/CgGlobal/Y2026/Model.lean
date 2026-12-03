@@ -41,6 +41,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "LF 2026 (Loi n 42-2025 of 31.12.2025, JO special 3-2026) read: art. 47 paragraph 1 lists every CGI change (1. transposition of CEMAC Directive 0119/25 rewriting IS, ITS and IRCM; 2. transfers and abolitions; 3-19 other articles), paragraph 2 the non-codified texts (20 VAT law, 21 excise, 22 pylons, 23 TUS). LF 2026 item 23 changes only the split of the taxe unique sur les salaires (Etat 27 %, FIGA 10 %, FONEA 23 %, ACPE 10 %, FNH 5 %, ADPME 5 %, ACPCE 5 %, Universite 5 %, ANIRSJ 10 %), not its rate. Errata: the 2025 model charges FNC 2 % + ACPE/FONEA 0,5 % from CLEISS 2023; the TUS of LF 2025 point 26 may have replaced them (rate not read). | earlier: not read. Unlock: Loi de finances 2026 (Congo)"
   | "5121 Droits d'accises" => .replace [CgGlobal.Y2026.excise26]
   | "1200 Impôt sur les sociétés" => .replace [CgGlobal.Y2026.corporate26]
+  | "4300 Droits de mutation à titre gratuit (CGI tome 2 arts. 238-243)" =>
+    .same "LF 2026 (Loi 42-2025) amends tome 2 arts. 8 bis, 8 ter, 226, 259, 263, not arts. 238-243 (read 3 Dec 2026); CGI tome 2 finances.gouv.cg edition (edition date not established)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
