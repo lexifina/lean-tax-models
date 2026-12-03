@@ -19,10 +19,22 @@ def formue26 : WealthTax :=
   { p6formue with name := "Formuesskatt (stat 0,65/0,75 %, kommune 0,35 %)", sched := Schedule.ofList [(0, 100), (19600000, 110)], allowance := 1900000 }
 def formue26For (married : Bool) : WealthTax := if married then { formue26 with allowance := 3800000, sched := Schedule.ofList [(0, 100), (39200000, 110)] } else formue26
 
+/-- Skatteloven § 4-10 (2) as amended by LOV-2026-06-23-66 II (from income year 2026, lovdata): «Verdien av primærbolig
+settes til 25 prosent av en beregnet omsetningsverdi ... Prosentandelen skal likevel være 70 for den delen av den beregnede
+eller dokumenterte omsetningsverdien som overstiger 14 000 000 kroner». An `assets[]` home given at its market value (no
+`assessed`) is valued so; an `assessed` value is taken as the formuesverdi already. -/
+def primaerbolig (v : Int) : Int := (min (pos v) 14000000) * 25 / 100 + pos (v - 14000000) * 70 / 100
+
+def assets26 (g : CanonGlobal) : List Asset :=
+  g.assets.map fun a => if a.kind == .home && a.assessed == 0 then { a with value := primaerbolig a.value } else a
+
+#guard primaerbolig 18000000 == 6300000
+
 def charges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company || g.assets.isEmpty then [] else
   let w := formue26For g.household.married
-  [charge .wealth w.name (w.netWealth g.assets) (fun _ => w.base g.assets) (fun _ => w.gross g.assets)
+  let as := assets26 g
+  [charge .wealth w.name (w.netWealth as) (fun _ => w.base as) (fun _ => w.gross as)
      (event := "2026") (level := .central) (statute := "Stortingets skattevedtak 2026 (FOR-2025-12-18-2747) §§ 2-1, 2-3 (allowance 1 900 000 kr, 3 800 000 kr for spouses taxed jointly; state 0,65 % to 21 500 000 kr, 0,75 % above; municipal at most 0,35 %)")]
 
 set_option linter.unusedVariables false in
@@ -31,7 +43,7 @@ def families : List Family :=
      run := fun args g prev => charges26 g }]
 
 def unsupported (g : CanonGlobal) : List String :=
-  (if !g.assets.isEmpty then ["4200 asset values: the input's assessed value is taken as the formuesverdi; the skatteloven ch. 4 valuation discounts are not applied to market values"] else [])
+  (if !g.assets.isEmpty then ["4200 asset values: the input's assessed value is taken as the formuesverdi; a home given at market value is valued under skatteloven § 4-10 (2) (25 % to 14 000 000 kr, 70 % above); other ch. 4 valuation discounts are not applied to market values"] else [])
 
 #guard formue26.gross [{ kind := .deposits, value := 1900000 }] == 0
 #guard p6formue.gross [{ kind := .deposits, value := 1900000 }] == 1400
