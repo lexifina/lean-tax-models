@@ -90,7 +90,9 @@ SHA256 675c14956e1c4ebe632ef59cb135b72822394068ae896b5964052e2ac87518a3. -/
 def mumbaiCityResidential (g : CanonGlobal) : Bool :=
   boolField g.raw "inMumbaiCityProperty" ||
     match g.raw.getObjVal? "inBmcCalculatorInput" with
-    | .ok bmc => strField bmc "ptashWardid" == "1"
+    -- Mumbai City District is wards A to G/N (BMC ward ids 1 to 9); the 2012 residential Employment Guarantee Cess
+    -- notification covers only the Collector, Mumbai Suburban District
+    | .ok bmc => ["1", "2", "3", "4", "5", "6", "7", "8", "9"].contains (strField bmc "ptashWardid")
     | .error _ => false
 
 def residentialAmount (capital carpetHundredths : Int) (metered : Bool)
