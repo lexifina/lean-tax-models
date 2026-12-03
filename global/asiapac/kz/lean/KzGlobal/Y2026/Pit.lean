@@ -16,6 +16,8 @@ open TaxKernel
 def mrp : Int := 4325
 /-- art. 363 (1): 10 % to 8 500 MRP, 15 % above. -/
 def sched : Schedule := Schedule.ofList [(0, 1000), (8500 * mrp, 1500)]
+/-- art. 363 (4): the taxable income of an individual entrepreneur on the general regime, 10 % to 230 000 MRP, 15 % above. -/
+def ipSched : Schedule := Schedule.ofList [(0, 1000), (230000 * mrp, 1500)]
 /-- art. 403: 30 MRP a month, at most 360 MRP a year. -/
 def basicYear : Int := min (12 * 30 * mrp) (360 * mrp)
 /-- art. 363 (3): dividends 5 % to 230 000 MRP, 15 % above. -/
@@ -41,7 +43,12 @@ def adultRow (a : Adult) (ownMedical : Int := 0) (ownPension : Int := 0) (rawAdu
   let base := pos (w + pos a.selfEmployment - opv - vosms - ownMedical - ownPension - basicYear)
   -- TC2025 art.441: employee PIT uses “нарастающим итогом с 1 января календарного года”
   -- minus prior periods' computed PIT. The final annual cumulative amount retains annual rounding.
-  (sched.tax Rule.unitHalfUp base, opv + vosms, base)
+  -- art. 363 (1) and (4): wages run on the 8 500 MRP scale, the entrepreneur's income on its own 230 000 MRP scale;
+  -- the wage deductions come off the wages first and what they leave unused comes off the entrepreneur's income.
+  let wageNet := w - opv - vosms - basicYear
+  let wageBase := min base (pos wageNet)
+  let ipBase := base - wageBase
+  (sched.tax Rule.unitHalfUp wageBase + ipSched.tax Rule.unitHalfUp ipBase, opv + vosms, base)
 
 def out26 (c : Canon) : Out :=
   let large := c.childrenUnder 18 ≥ 4
