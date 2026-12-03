@@ -60,8 +60,12 @@ def familyYear (n : String) : FamilyYear :=
   | "5121 excises" => .replace CaGlobal.Y2026.Excise.families
   | "5123 customs import duties (Customs Tariff)" =>
     .replace CaGlobal.Y2026.Customs.families
+  | "4400 Ontario Non-Resident Speculation Tax" =>
+    .same "Land Transfer Tax Act (Ont.) s. 2 (2.1) & O. Reg. 182/17: 25 % rate effective 25 Oct 2022, unchanged in 2026 (Ontario Ministry of Finance, updated 2026-05-04)"
   | "4400 Toronto Municipal Land Transfer Tax" =>
     .replace CaGlobal.Y2026.Transfers.mlttFamilies
+  | "4400 Toronto Municipal Non-Resident Speculation Tax" =>
+    .same "City of Toronto Council item 2024.EX11.1: 10 % MNRST effective 1 Jan 2025, unchanged in 2026 (City of Toronto MLTT/MNRST Rates page, modified 2026-04-07)" 
   | "4100 Toronto property tax (residential)" =>
     .replace CaGlobal.Y2026.Transfers.propFamilies
   | "1100 minimum tax (declared ordinary return)" => .replace [CaGlobal.MinimumTax.family (fun args c => pitLine26 args c.raw)]

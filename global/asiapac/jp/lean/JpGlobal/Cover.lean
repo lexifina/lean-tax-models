@@ -213,6 +213,14 @@ def insuredEmployee (a : Json) (yr : Nat) : Bool := coverMonthsOf yr a == 12
 
 def incomeOf (a : Json) : Int := pos (intField a "wages" - kyuyoKojo (intField a "wages")) + pos (intField a "selfEmployment")
 
+-- 国民健康保険法施行令 29条の7 2項 4号: the income levy is spread over "地方税法第三百十四条の二第一項に規定する総所得金額及び
+-- 山林所得金額並びに他の所得と区分して計算される所得の金額の合計額から同条第二項の規定による控除をした後の" amount
+-- (基礎控除後の総所得金額等). 総所得金額 holds the public-pension 雑所得 (所得税法 35条 2項 1号: receipts less 公的年金等控除額);
+-- a retirement lump sum (退職所得) is not named in the definition and stays outside.
+def nhiIncomeOf (a : Json) : Int :=
+  let other := incomeOf a
+  other + JpTax.nenkinZatsu (pos (intField a "pension")) other (decide (intField a "age" 40 ≥ 65))
+
 def dependentSpouse (g : CanonGlobal) (i : Nat) (a : Json) : Bool :=
   boolField (hhRaw g) "married" && i == 1 && insuredEmployee ((adults g).getD 0 Json.null) g.year
     && intField a "wages" + intField a "selfEmployment" < 1300000
@@ -583,8 +591,10 @@ def legacyNiCharges (yr : Nat) (g : CanonGlobal) (assessmentRequested : Bool) : 
      match (a.getObjValAs? Int "nhiIncomeRateBp").toOption with
      | none => []
      | some rate =>
-       let nhi := min 1090000 (mulBp (pos (incomeOf a - 430000)) rate + pos (intField a "nhiPerCapita"))
-       [flatCharge .sscSelf s!"国民健康保険 (adult {i + 1})" nhi (level := .local) (statute := "国民健康保険法 76条; 地方税法 703条の4 (municipal rate input); 令 29条の7 (109万)")])
+       -- 令 29条の7 (text in force 1 July 2026): 基礎賦課額 67万, 後期高齢者支援金等賦課額 26万, 介護納付金賦課額 17万,
+       -- 子ども・子育て支援納付金賦課額 3万: 113万 in all from FY2026 (109万 before)
+       let nhi := min (if yr ≥ 2026 then 1130000 else 1090000) (mulBp (pos (nhiIncomeOf a - 430000)) rate + pos (intField a "nhiPerCapita"))
+       [flatCharge .sscSelf s!"国民健康保険 (adult {i + 1})" nhi (level := .local) (statute := "国民健康保険法 76条; 地方税法 703条の4 (municipal rate input); 令 29条の7 (賦課限度額: 109万, 113万 from FY2026)")])
 
 def niCharges (yr : Nat) (g : CanonGlobal) : List Charge :=
   -- 国民健康保険法76(1),81: a requested municipal household assessment cannot be replaced by a per-adult estimate.

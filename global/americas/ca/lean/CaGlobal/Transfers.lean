@@ -176,7 +176,31 @@ def propF : Family :=
        charge .propertyRecurrent "Property tax, education (Ontario)" a.statutoryValue id eduTax (event := s!"asset {i + 1}") (level := .state)
          (statute := "Ontario 2025 residential education rate 0.153 % (toronto.ca rate table)")] }
 
-def families : List Family := [lttF, mlttF, propF]
+/-- Ontario LTTA R.S.O. 1990 c. L.6 s. 2 (2.1) & O. Reg. 182/17 (eff. 25 Oct 2022, in force 2025/2026):
+25 % Non-Resident Speculation Tax on designated land (1 to 6 single-family residences) in Ontario. -/
+def onNrst (v : Int) : Int := divR .down (pos v * 25) 100
+
+def nrstF : Family :=
+  { name := "4400 Ontario Non-Resident Speculation Tax", covers := [.transactions],
+    run := fun _ g _ => (g.purchases.zipIdx.filter fun (p, i) =>
+      let raw := ((arrField g.raw "purchases").toList).getD i Lean.Json.null
+      p.kind.isRealEstate && ontarioLocation p.region && boolField raw "caOntarioNrstApplies").map fun (p, i) =>
+      charge .transactions "Non-Resident Speculation Tax (Ontario)" p.price id onNrst (event := s!"purchase {i + 1}")
+        (level := .state) (statute := "Land Transfer Tax Act (Ont.) s. 2 (2.1); O. Reg. 182/17 (25 % eff. 25 Oct 2022, in force 2025/2026)") }
+
+/-- City of Toronto Council item 2024.EX11.1 (eff. 1 Jan 2025, in force 2025/2026):
+10 % Municipal Non-Resident Speculation Tax on qualifying residential properties in Toronto. -/
+def toMnrst (v : Int) : Int := divR .down (pos v * 10) 100
+
+def mnrstF : Family :=
+  { name := "4400 Toronto Municipal Non-Resident Speculation Tax", covers := [.transactions],
+    run := fun _ g _ => (g.purchases.zipIdx.filter fun (p, i) =>
+      let raw := ((arrField g.raw "purchases").toList).getD i Lean.Json.null
+      p.kind.isRealEstate && torontoLocation p.region && boolField raw "caTorontoMnrstApplies").map fun (p, i) =>
+      charge .transactions "Municipal Non-Resident Speculation Tax (Toronto)" p.price id toMnrst (event := s!"purchase {i + 1}")
+        (level := .local) (statute := "City of Toronto Council item 2024.EX11.1: 10 % Municipal Non-Resident Speculation Tax (eff. 1 Jan 2025, in force 2025/2026)") }
+
+def families : List Family := [lttF, nrstF, mlttF, mnrstF, propF]
 
 def absent : List Absent :=
   []
