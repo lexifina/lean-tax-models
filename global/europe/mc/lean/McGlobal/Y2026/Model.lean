@@ -38,7 +38,7 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => McGlobal.F2Gifts10.notes26 g ++ McGlobal.Consumption.franchiseNotes g ++ McGlobal.F2Property7.notes26 g ++ McGlobal.Corporate.mcIsbNotes g ++ McGlobal.Consumption.alcoholExciseNotes g ++ McGlobal.Other.registrationNotes g ++ McGlobal.Consumption.classifiedBasketNotes g ++ McGlobal.Social.unsupported args g }
 
-/-- Contributions of a travailleur indépendant to the CAMTI and the CARTI (2 Dec 2026). Caisses Sociales de Monaco,
+/- Contributions of a travailleur indépendant to the CAMTI and the CARTI (2 Dec 2026). Caisses Sociales de Monaco,
 «Lettre d'information aux Travailleurs indépendants, CAMTI - CARTI, oct. 2026»: CAMTI «cotisation trimestrielle
 ... 1 128 €»; CARTI «montant de la cotisation trimestrielle» classe 1 564,84 €, classe 2 1 129,68 €, classe 3
 1 694,52 €, classe 4 2 259,36 € (1 to 4 points a month); the class is chosen each 1 October; classe 1 is a «régime
@@ -46,12 +46,17 @@ dérogatoire» open at resources of a «moyenne mensuelle inférieure à 3 000 �
 fixed amounts, not a share of income. The year is taken as four quarters at the amounts called from October 2026
 (the amounts of the exercice ending September 2026 are not held). Class: `adults[].mcCartiClass` (1-4); absent,
 classe 1 when `selfEmployment` / 12 is under 3 000 €, otherwise classe 2 (the lowest class then open). -/
-def camtiYear : Int := 4 * 1128
+/-- The calendar year 2026 spans two social-fund years (each from 1 October): nine months at the rates of 2025-26 and
+three at those of 2026-27 (3 Dec 2026, from the ministerial orders held with the model's sources). CAMTI: Arrêté
+Ministériel n° 2025-580, «3,7449 % du plafond» (9 800 €: 367 € a month) and n° 2026-633, «3,76 % du plafond»
+(10 000 €: 376 € a month). CARTI, lowest class: 12 % of the basic salary of the Arrêtés Ministériels n° 2025-584
+(1 528 €: 183,36 € a month) and n° 2026-638 (1 569 €: 188,28 € a month); Loi n° 644 art. 10. -/
+def camtiYear : Int := 9 * 367 + 3 * 376
 def cartiClass (annual selected : Int) : Int :=
   if selected ≥ 1 && selected ≤ 4 then selected else if pos annual < 12 * 3000 then 1 else 2
-def cartiYear (cls : Int) : Int := divR .halfUp (4 * 56484 * cls) 100
+def cartiYear (cls : Int) : Int := divR .halfUp ((3 * 55008 + 56484) * cls) 100
 
-#guard camtiYear == 4512 ∧ cartiYear 1 == 2259 ∧ cartiYear 2 == 4519 ∧ cartiYear 4 == 9037 ∧ cartiClass 100000 0 == 2 ∧ cartiClass 20000 0 == 1 ∧ cartiClass 20000 3 == 3
+#guard camtiYear == 4431 ∧ cartiYear 1 == 2215 ∧ cartiYear 2 == 4430 ∧ cartiYear 4 == 8860 ∧ cartiClass 100000 0 == 2 ∧ cartiClass 20000 0 == 1 ∧ cartiClass 20000 3 == 3
 
 def selfEmployedFamily26 : Family :=
   { name := "2300 CAMTI and CARTI contributions (travailleur indépendant)", covers := [.sscSelf],
@@ -63,14 +68,15 @@ def selfEmployedFamily26 : Family :=
         let sel := ((records[i]?.getD Lean.Json.null).getObjValAs? Int "mcCartiClass").toOption.getD 0
         some [charge .sscSelf "CAMTI (assurance maladie, accident et maternité des travailleurs indépendants)" a.selfEmployment pos (fun _ => camtiYear)
             (event := s!"adult {i + 1}") (level := .social)
-            (statute := "CAMTI: cotisation trimestrielle 1 128 € (Caisses Sociales de Monaco, lettre d'information aux travailleurs indépendants, octobre 2026), four quarters"),
+            (statute := "CAMTI: 3,7449 % of the 9 800 € ceiling to September 2026 (A.M. 2025-580), 3,76 % of 10 000 € from October (A.M. 2026-633): 9 x 367 € + 3 x 376 €"),
           charge .sscSelf "CARTI (retraite des travailleurs indépendants)" a.selfEmployment pos (fun x => cartiYear (cartiClass x sel))
             (event := s!"adult {i + 1}") (level := .social)
-            (statute := "CARTI: cotisation trimestrielle 564,84 € per class point (classes 1 to 4; classe 1 at resources under 3 000 € a month, Arrêté Ministériel 2026-366), four quarters")]).flatten }
+            (statute := "CARTI: 12 % of the basic salary per class point (Loi 644 art. 10): 550,08 € a quarter to September 2026 (A.M. 2025-584), 564,84 € from October (A.M. 2026-638); classe 1 at resources under 3 000 € a month (A.M. 2026-366)")]).flatten }
 
 def model : GlobalModel :=
   { McGlobal.model.forYear plan with
-    families := (McGlobal.model.forYear plan).families ++ [selfEmployedFamily26] }
+    families := (McGlobal.model.forYear plan).families ++ [selfEmployedFamily26],
+    unsupported := fun args g => ((McGlobal.model.forYear plan).unsupported args g).filter (fun s => !s.startsWith "2300 Independent-worker contributions not computed") }
 
 #guard (McGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
