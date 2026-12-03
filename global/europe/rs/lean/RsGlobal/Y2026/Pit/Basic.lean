@@ -36,7 +36,7 @@ def salaryTaxWithPen (w pen : Int) : Int :=
 
 def salaryTax (w : Int) : Int := salaryTaxWithPen w 0
 
-/-! ## Y2026 (opusA2, 30 Nov 2026): новонастањени обвезник, ЗПДГ чл. 15в and Закон о доприносима чл. 15а
+/-! ## Y2026 (30 Nov 2026): новонастањени обвезник, ЗПДГ чл. 15в and Закон о доприносима чл. 15а
 
 ЗПДГ чл. 15в ст. 1 (Сл. гласник РС 138/2022, in force 1.1.2026; global-law serbia zakon/2001/24-1 clan-015-03): the salary
 tax base of a newly settled taxpayer employed indefinitely by a qualified employer "чини основица из члана 15а став 2.
@@ -100,7 +100,7 @@ def contribMonth (floorBp? : Option Int) (g : Int) : Int :=
 def contrib (floorBp? : Option Int) (w : Int) : Int :=
   if w ≤ 0 then 0 else sumInts (months.map fun m => contribMonth floorBp? (monthOf w m))
 
-/-- Y2026 (opusA2): employee contributions of adult `i` (Закон о доприносима чл. 15а: 30 % of the wage when чл. 15в applies). -/
+/-- Y2026: employee contributions of adult `i` (Закон о доприносима чл. 15а: 30 % of the wage when чл. 15в applies). -/
 def contribFor (floorBp? : Option Int) (c : Canon) (i : Nat) (w : Int) : Int :=
   if w ≤ 0 then 0 else
   if newlySettled c i w then sumInts (months.map fun m => contribMonth floorBp? (thirty (monthOf w m)))
