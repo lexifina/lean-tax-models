@@ -160,9 +160,19 @@ def impuestoInmuebles26 : Family :=
 #guard paInmuebles 800000 true == 3600
 #guard paInmuebles 300000 false == 1720
 
+/-- Interest the line states as paid by a resident company on a loan (incomePayers.interest) is ordinary taxable
+income of the resident individual (Código Fiscal arts. 694, 700, 701 h)); bank-deposit interest stays outside. -/
+def paLoanRoute (g : CanonGlobal) (c : Canon) : Canon :=
+  let ip := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  let isLoan := strField ip "payer" == "company" && strField ip "instrument" == "loan" && boolField ip "payerResident" true
+  match c.raw with
+  | .obj _ => if !isLoan || c.interest <= 0 then c else { c with raw := c.raw.setObjVal! "paLoanInterest" (Lean.toJson c.interest) }
+  | _ => c
+
 def model : GlobalModel :=
   { modelBase26 with
-    families := modelBase26.families ++ [impuestoInmuebles26] }
+    families := modelBase26.families ++ [impuestoInmuebles26],
+    route := fun g => paLoanRoute g (modelBase26.route g) }
 
 #guard PaGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"

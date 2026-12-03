@@ -99,8 +99,12 @@ def out (c : Canon) : Out :=
   let css := if w5 then sumInts (c.adults.map fun a => cssEmployee a.wages) else 0
   let education := educationFor c w5
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
+  -- Código Fiscal arts. 694, 700, 701 h): interest paid by a resident company on a loan is Panamanian-source taxable
+  -- income of a resident individual at the art. 700 scale (Art. 708 exempts bank deposits and State bonds, not this);
+  -- set from incomePayers.interest (payer company, instrument loan) by the 2026 route; first adult.
+  let loanInt := if c.year >= 2026 then pos ((c.int? "paLoanInterest").getD 0) else 0
   let ps := ((c.adults.zip (sh c.rentalIncome)).zipIdx).map fun ((a, r), i) =>
-    person a.wages a.selfEmployment r (if i == 0 then c.pensionContributions else 0)
+    person a.wages a.selfEmployment (r + (if i == 0 then loanInt else 0)) (if i == 0 then c.pensionContributions else 0)
   let unsup :=
     ["Seguro Educativo employee: wages supply the annual basic salary unless paEducationBasic1/2 is provided; paEducationCovered1/2 overrides coverage; self-employment, other years and thirteenth-month treatment not modelled; CSS/educational income-tax deduction not read",
      "personal deductions of the Codigo Fiscal (not read) not modelled",
