@@ -26,11 +26,26 @@ def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.disposals.isEmpty then [] else
   [charge .pit "Kapitalvinstskatt (inkomst av kapital) (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := "Inkomstskattelagen 41-48 kap., 65 kap. 7 § (30 %; private real property 22/30 of the gain = 22 %)"),  charge .pit "Kapitalvinstskatt (inkomst av kapital) (real estate)" (isum ((g.disposals.filter p6cgReSel).map (·.gain))) (fun _ => p6cgReBase g.disposals) (fun _ => p6cgReTax (p6cgReBase g.disposals)) (event := "disposals 2025") (statute := "Inkomstskattelagen 41-48 kap., 65 kap. 7 § (30 %; private real property 22/30 of the gain = 22 %)")]
 
+/-- Inkomstskattelagen 52 kap. (avyttring av andra tillgångar: sweden-law text) 1 §, 3 § (genomsnittsmetoden), 5 §: "I
+inkomstslaget kapital ska 70 procent av en kapitalförlust dras av"; 65 kap. 7 §: "den statliga inkomstskatten på
+kapitalinkomster 30 procent av överskottet i inkomstslaget kapital". A disposal record of kind "crypto" (a
+crypto-asset is such another asset, not a personal-use asset) is charged 30 % of the year's gains less 70 % of the
+year's losses on such records. -/
+def cryptoCharges (g : CanonGlobal) : List Charge :=
+  let raws := (arrField g.raw "disposals").toList
+  let ds := (g.disposals.zipIdx.filter fun (_, i) => strField (raws.getD i Lean.Json.null) "kind" == "crypto").map (·.1)
+  if ds.isEmpty then [] else
+  let gains := isum (ds.map fun d => pos d.gain)
+  let losses := isum (ds.map fun d => pos (0 - d.gain))
+  let base := pos (gains - divR .down (7000 * losses) BP)
+  [charge .pit "Kapitalvinstskatt (inkomst av kapital) (kryptotillgångar)" (gains - losses) (fun _ => base) (fun b => (Schedule.flat 3000).tax {} b)
+    (event := "crypto disposals") (statute := "Inkomstskattelagen 52 kap. 1, 3, 5 §§ (andra tillgångar; 70 % of a loss), 65 kap. 7 § (30 %)")]
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1100 Kapitalvinstskatt (inkomst av kapital)", covers := [],
      run := fun args g prev =>
-       p6cgCharges g }]
+       p6cgCharges g ++ cryptoCharges g }]
 
 def absent : List Absent :=
   []
