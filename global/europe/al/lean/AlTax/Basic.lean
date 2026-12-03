@@ -45,6 +45,16 @@ def contribYear (w : Int) (year : Nat := 2025) : Int :=
       divR .halfUp (pos (monthOf w m) * (ssEmployee + healthEmployee)) BP
     else contribMonth (monthOf w m) year)
 
+/-- VKM 77/2015 III.1, III.3 (a)-(b): the monthly contribution is computed on not less than the minimum monthly wage
+(40 000 lekë in 2025, 50 000 lekë from 1 January 2026) for each month worked. With the input `adults[].monthsPaid`
+(the number of months of the year in which the wage was paid, 1 to 12) the stated wage is spread over those months
+and each month bears the minimum and the maximum base; without it a wage below twelve minima is read as part of a
+year (see `contribYear`). -/
+def contribPaid (w mp : Int) (year : Nat := 2025) : Int :=
+  sumInts ((List.range mp.toNat).map fun k =>
+    let m : Int := k + 1
+    contribMonth (w * m / mp - w * (m - 1) / mp) year)
+
 /-- Employment income tax of one person with `kids` children allotted (neni 21, 22, 24). -/
 def empTax (wage kids : Int) : Int :=
   if wage ≤ 0 then 0 else
@@ -87,7 +97,11 @@ def out (c : Canon) : Out :=
     else 0
   let invBase := pos c.interest + pos c.rentalIncome + pos c.capitalGains
   let invT := divR .halfUp (invBase * investmentRate) BP
-  let soc := sumInts (ws.map fun w => contribYear w c.year)
+  let adultsRaw := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
+  let soc := sumInts (ws.zipIdx.map fun (w, i) =>
+    let j := (adultsRaw[i]?).getD Lean.Json.null
+    let mp := (j.getObjValAs? Int "monthsPaid").toOption.getD 0
+    if 1 ≤ mp && mp ≤ 12 && w > 0 then contribPaid w mp c.year else contribYear w c.year)
   let unsup :=
     (if liquidationInput > 0 then ["liquidation dividend uncomputed: ownCompanyLiquidationGain uses share acquisition price and does not identify a portion of capitalGains. Proceeds, owner-attributable contributed cash/in-kind capital and aggregate allocation are needed under Ligj29/2023 neni3(19)(d),24(3)(a). Declared investment aggregates retain their existing calculation."] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as both gross and net business income; employment-like self-employment (neni 12 (1) (ç)) and the self-employed's contributions not modelled"] else []) ++

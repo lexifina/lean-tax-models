@@ -26,8 +26,13 @@ def gxContribs : List (Contribution × Oecd × String) :=
 def gxHouseholdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+    -- VKM 77/2015 III.1, III.3: with `adults[].monthsPaid` stated the employer's base is not less than the minimum
+    -- monthly wage (40 000 lekë in 2025, 50 000 lekë from 1 January 2026) for each month paid.
+    let j := ((arrField g.household.raw "adults")[i]?).getD Lean.Json.null
+    let mp := intField j "monthsPaid"
+    let base := if 1 ≤ mp && mp ≤ 12 then max a.wages (mp * (if g.year ≤ 2025 then 40000 else 50000)) else a.wages
     gxContribs.map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+      charge o c.name a.wages (fun _ => base) (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
@@ -39,7 +44,7 @@ def gxCompanyCharges (g : CanonGlobal) : List Charge :=
     charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
       (statute := st)
 
-/-- fable1, 2 Dec 2026. VKM Nr. 77, datë 28.1.2015, Kreu III (held `AL_vkm77.pdf`): pika 6 "I vetëpunësuari ... të
+/-- model review, 2 Dec 2026. VKM Nr. 77, datë 28.1.2015, Kreu III (held `AL_vkm77.pdf`): pika 6 "I vetëpunësuari ... të
 paguajë për vete një kontribut të detyrueshëm për sigurimet shoqërore, në masën 23% të pagës, por jo më pak se paga
 minimale mujore dhe sipas përcaktimit të vetë personit, deri në nivelin e pagës maksimale"; pika 7 "... për sigurimin e
 kujdesit shëndetësor, në masën 3.4% të dyfishit të pagës minimale mujore". Minimum monthly wage for contributions:
