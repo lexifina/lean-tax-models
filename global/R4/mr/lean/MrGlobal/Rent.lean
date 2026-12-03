@@ -30,7 +30,7 @@ def annualRent : Family :=
         [charge .pit taxName base (fun _ => relieved) (fun amount => amount / 10) (event := "annual rents")
           (statute := "CGI arts. 99, 101, 102: « montant total des loyers échus », « exclusifs de tout autre revenu […] inférieurs ou égaux à six mille (6.000) Ouguiya », « dizaine d’Ouguiya inférieure »; art. 105: « fixé à 10 % »")] }
 
-/-- CGI 2023 arts. 119, 121, 126: IRCM 10 % on interest of claims and deposits; the typed `incomes` record
+/-- 2026-11-30: CGI 2023 arts. 119, 121, 126: IRCM 10 % on interest of claims and deposits; the typed `incomes` record
 is charged by `MrGlobal.ircmInt`, the household `interest` scalar was charged nothing. The same 10 % on the scalar (domestic
 ordinary deposit interest; art. 122 exemptions such as savings-bank passbooks are not inputs here). -/
 def scalarInterest : Family :=

@@ -66,7 +66,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4400 Droit de timbre (Z1)" => .same "Official Ministry CGI, March 2023 (LFI 2020 wording), arts. 364-366; SHA-256 2972be620009381468a05ee21295c8b5b01cdebc15e4a7692c1fcdf861edd71f. LF 2025 Art. 362 changes the scope, not the rates. Initial and rectifying 2024-26 fiscal texts show no later tariff change."
   | _ => .unknown
 
-/-- impôt sur les bénéfices d'affaires of individuals, CGI (Ministry edition, March 2023, held
+/-- 2026-11-30: impôt sur les bénéfices d'affaires of individuals, CGI (Ministry edition, March 2023, held
 pp. 36-37; LF 2025 and LF 2026 rewrite other articles):
 * art. 81 (1): "Le régime du forfait s'applique aux personnes physiques dont le chiffre d'affaires annuel hors taxes est
   strictement inférieur à trois millions (3.000.000) d'Ouguiya"; art. 88: the tax "est égal à 3 % du chiffre d'affaires";

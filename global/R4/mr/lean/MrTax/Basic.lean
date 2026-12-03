@@ -100,8 +100,13 @@ def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let privateWages := (c.bool? "mrCnamPrivateWages").getD true
   let it := sumInts (c.adults.map fun a => (if w5 then wageTaxNet a.wages privateWages else wageTax a.wages) + pensionTax a.pension)
-  let es := if w5 then sumInts (c.adults.map fun a =>
-    if privateWages then privateEmployeeSocialYear a.wages else cnssYear a.wages) else 0
+  -- Décret 2012-261 (JO 1277 du 15/12/2012) arts. 2-4, Groupe VII, confirmed by CNAM's affiliation page: retirees
+  -- drawing a pension of a private company owe the insured CNAM contribution of 2.5 % of the gross pension.
+  -- Input mrCnamPrivatePension (default false); 2026.
+  let pens := if w5 && c.year >= 2026 && (c.bool? "mrCnamPrivatePension").getD false then
+    sumInts (c.adults.map fun a => (pos a.pension * 25 + 500) / 1000) else 0
+  let es := (if w5 then sumInts (c.adults.map fun a =>
+    if privateWages then privateEmployeeSocialYear a.wages else cnssYear a.wages) else 0) + pens
   Out.make c "MR" "MRU" it (employeeSocial := es)
     (detail := [Out.d "taxableIncome" (sumInts (c.adults.map fun a => pos (a.wages - 12 * exemptMonthly) + pos a.pension))])
     (unsupported := [if w5 then "CNAM employee contribution and ITS deduction scoped to covered private wages; pension and other coverage, and remaining CNSS exceptions not modelled" else "CNSS / CNAM employee contributions not modelled and not deducted (art. 113 2) a))",
