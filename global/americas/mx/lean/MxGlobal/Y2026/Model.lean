@@ -128,9 +128,24 @@ def guadalajara26 : Family :=
 #guard gdlTransmision 3000000 == 85650
 #guard gdlTransmision 300000 == 7500
 
+/-- LISR art. 8 (DOF text in force for 2026): interest includes «la ganancia en la enajenación de bonos, valores y otros
+títulos de crédito, siempre que sean de los que se colocan entre el gran público inversionista»; arts. 133-134: an
+individual accumulates the real interest into the art. 152 annual base. A disposal of kind bonds with listed true
+(publicly placed) adds its gain, less the stated mxInflationAdjustment (the art. 134 adjustment, default 0), to the
+household's interest. Bonds not publicly placed (art. 120 disposal of goods) are not computed here. -/
+def mxBondRoute (g : CanonGlobal) (c : Canon) : Canon :=
+  let ds := (match g.raw.getObjValD "disposals" with | .arr a => a.toList | _ => []).filter fun j =>
+    strField j "kind" == "bonds" && boolField j "listed"
+  let gain := isum (ds.map fun j => pos (intField j "proceeds" - intField j "cost" - intField j "costs" - intField j "mxInflationAdjustment"))
+  match c.raw with
+  | .obj _ => if gain == 0 then c else
+      { c with interest := c.interest + gain, raw := c.raw.setObjVal! "interest" (Lean.toJson (c.interest + gain)) }
+  | _ => c
+
 def model : GlobalModel :=
   { modelBase26 with
-    families := modelBase26.families ++ [guadalajara26] }
+    families := modelBase26.families ++ [guadalajara26],
+    route := fun g => mxBondRoute g (modelBase26.route g) }
 
 #guard (MxGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

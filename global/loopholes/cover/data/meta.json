@@ -1232,7 +1232,7 @@
 "currency": "MRU",
 "exe": "global/R4/mr/lean/.lake/build/bin/mrglobal",
 "fx": 39.8,
-"mtime": 1796221606,
+"mtime": 1796305928,
 "years": [
 2025,
 2026
@@ -1282,7 +1282,7 @@
 "currency": "MXN",
 "exe": "global/americas/mx/lean/.lake/build/bin/mxglobal",
 "fx": 19.3,
-"mtime": 1796279751,
+"mtime": 1796305721,
 "years": [
 2025,
 2026
