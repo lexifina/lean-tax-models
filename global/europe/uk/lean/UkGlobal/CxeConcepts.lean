@@ -418,7 +418,16 @@ def extraCharges (p : P) (g : CanonGlobal) (prev : List Charge) : List Charge :=
         let loss := pos (0 - (base0 - bpOf b 8600))
         let eris0 := bpOf (min loss (bpOf b 18600)) 1450
         let eris := if has co "payeNicLiabilities" then min eris0 (20000 + 3 * pos (num co "payeNicLiabilities")) else eris0
-        let c := if intensive then eris else if r.refundable then c1 else min c1 (pos cit)
+        -- CTA 2009 s. 1042I: step 1, the expenditure credit discharges the corporation tax of the period; step 2,
+        -- what remains is limited by the notional tax deduction of s. 1042K (it may not exceed the credit less the
+        -- tax on it at the main rate, where the company has profits chargeable at the main rate without the credit,
+        -- otherwise at the standard small profits rate of 19 %); step 3, the PAYE and NIC cap when stated. The
+        -- amounts withheld carry to later periods and are not booked here.
+        let applied := min c1 (pos cit)
+        let notional := bpOf c1 (if base0 > 250000 then 2500 else 1900)
+        let rest0 := pos (min (c1 - applied) (c1 - notional))
+        let rest := if has co "payeNicLiabilities" then min rest0 (20000 + 3 * pos (num co "payeNicLiabilities")) else rest0
+        let c := if intensive then eris else if r.refundable then applied + rest else min c1 (pos cit)
         if c == 0 then [] else [flatCharge .cit (if intensive then "R&D tax credit (R&D-intensive SME)" else r.tax) (0 - c)
           (statute := if intensive then "CTA 2009 s. 1044 (2), (2A), (5A), (8) (additional deduction 86 %), s. 1045ZA (R&D intensity 30 %), s. 1055 (2) (surrenderable loss: the loss or 186 % of the expenditure), s. 1058 (1) (14.5 %), s. 1112B (cap)" else r.statute) (base := b1)]
       else []
@@ -482,7 +491,7 @@ def params : P :=
     ip := some { tiers := [((-1), 6000)], statute := "CTA 2010 Part 8A s. 357A (patent box: deduction of relevant IP profits x (main rate 25 % - 10 %)/main rate; nexus fraction s. 357BLB)" },
     ton := some { bands := [(1000, 60), (10000, 45), (25000, 30), ((-1), 15)], statute := "FA 2000 Sch. 22 para. 4 (Step One: daily profit per 100 net tons of an operated ship: GBP 0.60 to 1 000; 0.45 to 10 000; 0.30 to 25 000; 0.15 above)" },
     grp := some { minStakeBp := 7500, statute := "CTA 2010 ss. 99, 131, 151 (group relief between a company and its 75 % subsidiary)" },
-    rd := some { extra := [((-1), (-2000))], creditBp := 2000, refundable := true, tax := "Research and development expenditure credit", statute := "CTA 2009 Part 13 Ch. 1A ss. 1042A-1042G (merged scheme: credit of 20 % of qualifying expenditure, s. 1042G (1) (b); taxable as a receipt, payable)" },
+    rd := some { extra := [((-1), (-2000))], creditBp := 2000, refundable := true, tax := "Research and development expenditure credit", statute := "CTA 2009 Part 13 Ch. 1A ss. 1042A-1042G (merged scheme: credit of 20 % of qualifying expenditure, s. 1042G (1) (b); taxable as a receipt, s. 1042H; set against the tax and paid after the notional tax deduction, ss. 1042I, 1042K)" },
     reit := some { minDistBp := 9000, statute := "CTA 2010 s. 534 (profits of the property rental business exempt) and s. 530 (1) (at least 90 % distributed)" },
     loan := some { chargeBp := 3375, tax := "Tax on loans to participators", statute := "CTA 2010 s. 455 (2) (tax at the dividend upper rate of ITA 2007 s. 8 (2), 33.75 % for 2025-26, on a loan by a close company to a participator outstanding nine months after the year end; repaid: s. 458)" },
     don := some { capProfitBp := 10000, statute := "CTA 2010 Part 6 s. 189 (qualifying charitable donations deducted from total profits)" },
@@ -496,7 +505,7 @@ def params26 : P :=
     ip := some { tiers := [((-1), 6000)], statute := "CTA 2010 Part 8A s. 357A (patent box: deduction of relevant IP profits x (main rate 25 % - 10 %)/main rate; nexus fraction s. 357BLB)" },
     ton := some { bands := [(1000, 60), (10000, 45), (25000, 30), ((-1), 15)], statute := "FA 2000 Sch. 22 para. 4 (Step One: daily profit per 100 net tons of an operated ship: GBP 0.60 to 1 000; 0.45 to 10 000; 0.30 to 25 000; 0.15 above)" },
     grp := some { minStakeBp := 7500, statute := "CTA 2010 ss. 99, 131, 151 (group relief between a company and its 75 % subsidiary)" },
-    rd := some { extra := [((-1), (-2000))], creditBp := 2000, refundable := true, tax := "Research and development expenditure credit", statute := "CTA 2009 Part 13 Ch. 1A ss. 1042A-1042G (merged scheme: credit of 20 % of qualifying expenditure, s. 1042G (1) (b); taxable as a receipt, payable)" },
+    rd := some { extra := [((-1), (-2000))], creditBp := 2000, refundable := true, tax := "Research and development expenditure credit", statute := "CTA 2009 Part 13 Ch. 1A ss. 1042A-1042G (merged scheme: credit of 20 % of qualifying expenditure, s. 1042G (1) (b); taxable as a receipt, s. 1042H; set against the tax and paid after the notional tax deduction, ss. 1042I, 1042K)" },
     reit := some { minDistBp := 9000, statute := "CTA 2010 s. 534 (profits of the property rental business exempt) and s. 530 (1) (at least 90 % distributed)" },
     loan := some { chargeBp := 3575, tax := "Tax on loans to participators", statute := "CTA 2010 s. 455 (2) with ITA 2007 s. 8 (2) as amended by FA 2026 (dividend upper rate 35.75 % for 2026-27) (tax on a loan by a close company to a participator outstanding nine months after the year end; repaid: s. 458)" },
     don := some { capProfitBp := 10000, statute := "CTA 2010 Part 6 s. 189 (qualifying charitable donations deducted from total profits)" },
