@@ -459,22 +459,41 @@ open TaxKernel TaxKernel.Global Lean
 def peNrus (a : Json) : Bool := flag a "simplifiedRegime" && num a "businessRevenue" ≤ 96000
 def peRer (a : Json) : Bool := flag a "simplifiedRegime" && !peNrus a && num a "businessRevenue" ≤ 525000
 
+-- D. Leg. 937 art. 12.1 (mod. D. Leg. 1270, vig. 1.1.2017): cuotas NRUS anteriores al mes de superación tienen carácter cancelatorio.
+-- TUO LIR art. 122 (mod. D. Leg. 1269, vig. 1.1.2017): cuotas RER (1,5 %) anteriores al mes de superación tienen carácter cancelatorio.
+def peNrusPriorRev (a : Json) : Int :=
+  if flag a "simplifiedRegime" && num a "businessRevenue" > 96000 && num a "peNrusPriorMonths" > 0
+  then min (pos (num a "peNrusPriorRevenue")) 96000 else 0
+
+def peRerPriorRev (a : Json) : Int :=
+  if flag a "simplifiedRegime" && num a "businessRevenue" > 525000 && num a "peRerPriorRevenue" > 0
+  then min (pos (num a "peRerPriorRevenue")) 525000 else 0
+
+def pePostSwitchNet (a : Json) : Int :=
+  let priorRev := peRerPriorRev a + peNrusPriorRev a
+  let priorCosts := if peRerPriorRev a > 0 then pos (num a "peRerPriorCosts") else 0
+  pos ((num a "businessRevenue" - priorRev) - pos (num a "businessCosts" - priorCosts))
+
 def peRules (uit : Int) : List Rule := [
   { key := "businessRevenue", who := .adult, name := "Impuesto a la renta del Régimen MYPE Tributario",
-    statute := "D. Leg. 1269 art. 3 y 5 (ingresos hasta 1 700 UIT: 10 % hasta 15 UIT de renta neta, 29,5 % por el exceso); LIR art. 28; UIT S/ 5 350 en 2025 y S/ 5 500 en 2026 (D.S. 301-2025-EF)",
+    statute := "D. Leg. 1269 art. 3 y 5 (ingresos hasta 1 700 UIT: 10 % hasta 15 UIT de renta neta, 29,5 % por el exceso); LIR art. 28, 122; UIT S/ 5 350 en 2025 y S/ 5 500 en 2026 (D.S. 301-2025-EF)",
     taxable := fun a _ => if (flag a "simplifiedRegime" && num a "businessRevenue" ≤ 525000) || num a "businessRevenue" > 1700 * uit then 0
-      else pos (num a "businessRevenue" - num a "businessCosts"),
+      else pePostSwitchNet a,
     acts := [.scale "Impuesto a la renta RMT" [(0, 1000), (15 * uit, 2950)] 10000] },
   { key := "businessRevenue", who := .adult, name := "Impuesto a la renta de tercera categoría (régimen general)",
-    statute := "LIR art. 28, 55 (rentas de tercera categoría: 29,5 % de la renta neta); D. Leg. 1269 art. 3 (el RMT no comprende ingresos de más de 1 700 UIT)",
-    taxable := fun a _ => if num a "businessRevenue" > 1700 * uit then pos (num a "businessRevenue" - num a "businessCosts") else 0,
+    statute := "LIR art. 28, 55, 122 (rentas de tercera categoría: 29,5 % de la renta neta); D. Leg. 1269 art. 3 (el RMT no comprende ingresos de más de 1 700 UIT)",
+    taxable := fun a _ => if num a "businessRevenue" > 1700 * uit then pePostSwitchNet a else 0,
     acts := [.flat "Impuesto a la renta (régimen general)" 2950] },
   { key := "businessRevenue", who := .adult, name := "Régimen Especial: cuota de 1,5 % de los ingresos netos",
-    statute := "LIR art. 117-120 (Régimen Especial: ingresos hasta S/ 525 000, cuota 1,5 % de los ingresos netos mensuales)",
-    taxable := fun a _ => if peRer a then num a "businessRevenue" else 0, acts := [.flat "Régimen Especial (1,5 %)" 150] },
+    statute := "LIR art. 117-120, 122 (Régimen Especial: ingresos hasta S/ 525 000, cuota 1,5 % de los ingresos netos mensuales con carácter cancelatorio hasta el mes anterior al cambio)",
+    taxable := fun a _ => if peRer a then pos (num a "businessRevenue" - peNrusPriorRev a) else peRerPriorRev a,
+    acts := [.flat "Régimen Especial (1,5 %)" 150] },
   { key := "businessRevenue", who := .adult, name := "Nuevo Régimen Único Simplificado",
-    statute := "D. Leg. 937 art. 7 (cuota mensual S/ 20 hasta S/ 5 000 de ingresos mensuales, S/ 50 hasta S/ 8 000; sustituye el impuesto a la renta, el IGV y el IPM)",
-    taxable := fun a _ => if peNrus a then (if num a "businessRevenue" ≤ 60000 then 240 else 600) else 0,
+    statute := "D. Leg. 937 art. 7, 8, 12.1 (cuota mensual S/ 20 hasta S/ 5 000, S/ 50 hasta S/ 8 000; cuotas pagadas antes del mes de cambio con carácter cancelatorio)",
+    taxable := fun a _ => if peNrus a then (if num a "businessRevenue" ≤ 60000 then 240 else 600)
+      else if flag a "simplifiedRegime" && num a "businessRevenue" > 96000 && num a "peNrusPriorMonths" > 0 then
+        min (pos (num a "peNrusPriorMonths")) 11 * (if num a "peNrusPriorCategory" == 1 then 20 else 50)
+      else 0,
     acts := [.flat "Cuota NRUS" 10000] },
   { key := "childEarnings", who := .child, name := "Impuesto del hijo por rentas de quinta categoría",
     statute := "LIR art. 7, art. 34",
