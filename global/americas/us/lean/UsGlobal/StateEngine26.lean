@@ -233,8 +233,18 @@ def schedule (p : StateParams) (filing : String) : List (Int × Int) :=
   let b := if filing == "mfj" then p.brMfj else if filing == "hoh" then p.brHoh else if filing == "mfs" then p.brMfs else p.brSingle
   if b.isEmpty then p.brSingle else b
 
+/-- Ark. Code 26-51-201 (a) (4) (B)-(C) as amended by Act 1 of 2026 (1st Ex. Sess.), tax years from 1 Jan 2026: net income
+above $94,700 is taxed "From $0 to $4,700: 2%", "From $4,701 and above: 3.7%", less a bracket adjustment of $290 for
+$94,701-$94,800 falling by $10 each $100 to $10 for $97,501-$97,600. Dollars x bp, as `bracketBp`. -/
+def arHighBp (x : Int) : Int :=
+  let base := 4700 * 200 + pos (x - 4700) * 370
+  let adj := if x ≤ 97600 then (290 - 10 * ((x - 94701) / 100)) * 10000 else 0
+  base - adj
+
 def taxBp (p : StateParams) (filing : String) (x : Int) : Int :=
-  if p.flat then pos x * p.flatBp else bracketBp (schedule p filing) (pos x)
+  if p.flat then pos x * p.flatBp
+  else if p.state == "AR" && x > 94700 then arHighBp x
+  else bracketBp (schedule p filing) (pos x)
 
 def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   guard (g.year == 2026)
