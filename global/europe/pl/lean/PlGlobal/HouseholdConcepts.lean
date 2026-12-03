@@ -561,9 +561,12 @@ def plRules (ryczLim : Int) : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Przychód z akcji w programie motywacyjnym",
     statute := "updof art. 24 ust. 11-12b (program motywacyjny: brak przychodu przy nabyciu, opodatkowanie przy zbyciu); poza programem art. 11 ust. 2a (wartość rynkowa)",
     taxable := fun a _ => let x := num a "employeeShareBenefit"; if flag a "employeeShareScheme" then 0 else x, acts := [.add "wages" .income] },
+  { key := "terminationPayment", who := .adult, name := "Wypłata nazwana odprawą przy trwającym zatrudnieniu (wynagrodzenie)",
+    statute := "rozporządzenie MPiPS z 18.12.1998 (Dz.U. 2025 poz. 316) § 2 ust. 1 pkt 3: outside the contribution base are only «odprawy, odszkodowania i rekompensaty wypłacane pracownikom z tytułu wygaśnięcia lub rozwiązania stosunku pracy»; a payment stated with employmentContinues true is not paid on the ending of the employment and is ordinary pay (updof art. 12 ust. 1), in the contribution base",
+    taxable := fun a _ => if flag a "employmentContinues" then num a "terminationPayment" else 0, acts := [.add "wages" .income] },
   { key := "terminationPayment", who := .adult, name := "PIT od odprawy",
     statute := "updof art. 12 ust. 1 (niezwolniona odprawa jako przychód ze stosunku pracy); art. 21 ust. 1 pkt 3 (wyjątki od zwolnienia); art. 22 ust. 2 pkt 1 (koszty pracownicze); art. 27 ust. 1 (skala); rozporządzenie MPiPS z 18.12.1998 § 2 ust. 1 pkt 3 (poza podstawą składek)",
-    taxable := fun a _ => num a "terminationPayment",
+    taxable := fun a _ => if flag a "employmentContinues" then 0 else num a "terminationPayment",
     -- PIT art. 12 ust. 1, art. 22 ust. 2 pkt 1 and art. 27 ust. 1 (Dz.U. 2025 poz. 163; 2026 poz. 592): employment PIT base, not a direct PIT charge.
     acts := [.alias "plPitOnlyEmploymentBenefit"] },
   { key := "employerPensionContribution", who := .adult, name := "PIT od wpłaty pracodawcy do PPK",
