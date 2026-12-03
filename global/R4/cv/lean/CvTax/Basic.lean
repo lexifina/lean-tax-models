@@ -73,7 +73,15 @@ def out (c : Canon) : Out :=
      "art. 46.º rates read as band rates (reading A); see FINDINGS for the whole-income reading"] ++
     (if c.capitalGains != 0 then ["capitalGains: category E (1 % / 20 %) not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: category B not modelled"] else [])
-  let es := sumInts (c.adults.map q)
+  -- INPS self-employed (Trabalhador por Conta Própria) ordinary regime, inps.cv contribution table of February 2026:
+  -- 19.5 % of the declared monthly base, at least CVE 17,000 (CVE 3,315 a month). Adults with selfEmployment in 2026;
+  -- adults[].cvInpsMonthlyBase for a higher declared base; cvRempe true (REMPE unified tax) leaves it out.
+  let raws := (arrField c.raw "adults").toList
+  let seInps := if c.year != 2026 || (c.bool? "cvRempe").getD false then 0 else
+    sumInts ((c.adults.zipIdx).map fun (a, i) => if a.selfEmployment <= 0 then 0 else
+      let m := max 17000 (intField (raws.getD i Lean.Json.null) "cvInpsMonthlyBase")
+      12 * divR .halfUp (1950 * m) BP)
+  let es := sumInts (c.adults.map q) + seInps
   Out.make c "CV" "CVE" (catA + capT + rentT) (employeeSocial := es)
     (detail := [Out.d "inpsEmployee" es, Out.d "irpsCategoryA" catA, Out.d "capitalTax" capT, Out.d "rentalTax" rentT,
                 Out.d "taxableIncome" (if married then pos (sumInts incs - 2 * minimoExistencia)

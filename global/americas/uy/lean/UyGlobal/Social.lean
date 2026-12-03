@@ -107,7 +107,16 @@ def independentJub : Family :=
           UyTax.adultBpsFirstCategoryFullYear g.household.raw a i).map fun (_, i) =>
           charge .sscEmployer "Aporte jubilatorio patronal no dependiente" annualBase id
             (fun _ => due) (event := s!"adult {i + 1}") (level := .social)
-            (bearer := .employer) (statute := "Ley 16.713 art. 173; Ley 18.083 art. 87") }
+            (bearer := .employer) (statute := "Ley 16.713 art. 173; Ley 18.083 art. 87") ++
+        -- Ley 18.211 art. 71 (wording Ley 18.731 art. 15), BPS 2026 guide: the employer FONASA contribution of 5 % on
+        -- 6.5 BPC a month for a single-owner capital-and-labour business; 2026.
+        (if g.household.year != 2026 then [] else
+         (g.household.adults.zipIdx.filter fun (a, i) =>
+           UyTax.adultBpsFirstCategoryFullYear g.household.raw a i && UyTax.adultCapitalLabourUnipersonal g.household.raw i).map fun (_, i) =>
+           let b := 65 * UyTax.bpc26 * 12 / 10
+           charge .sscEmployer "Aporte patronal FONASA unipersonal (5 %)" b id (fun x => divR .halfUp (500 * x) BP)
+             (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+             (statute := "Ley 18.211 art. 71 (Ley 18.731 art. 15): 5 % on 6.5 BPC a month")) }
 
 def families : List Family := [fam1, fam2, independentJub]
 
