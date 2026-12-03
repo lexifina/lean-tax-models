@@ -18,8 +18,11 @@ def supported (d : Disposal) : Bool := FiGlobal.SecuritiesCost.selected d || pro
 def otherCapital (m : GlobalModel) (g : CanonGlobal) : List Int :=
   if m.year == "2026" then (FiTax26.persons (m.route g)).map (·.capital)
   else (FiTax.persons (m.route g)).map (·.capital)
-def propertyBasisKnown (d : Disposal) : Bool :=
-  !propertySelected d || decide (10000*(d.cost+d.costs) >= (if d.heldMonths == 0 || d.heldMonths >= 120 then 4000 else 2000)*d.proceeds)
+/-- TVL 46 § 1 mom. (Finlex consolidated text, read 3 Dec 2026): the amount deducted from the sale price of any property
+of an individual is "aina vähintään 20 prosenttia ja, jos luovutettu omaisuus on ollut luovuttajalla vähintään 10 vuoden
+ajan, vähintään 40 prosenttia luovutushinnasta": property gains now take the deemed cost like securities, so a
+property whose actual cost is below it is priced here instead of being left at the full gain. -/
+def propertyBasisKnown (_ : Disposal) : Bool := true
 def scope (m : GlobalModel) (g : CanonGlobal) : Bool :=
   let c := m.route g
   g.entity == .household && !g.disposals.isEmpty &&
@@ -31,7 +34,7 @@ def scope (m : GlobalModel) (g : CanonGlobal) : Bool :=
 def secCents (g : CanonGlobal) (person : Nat) : Int :=
   divR .down (isum ((g.disposals.filter (fun d => d.person == person && FiGlobal.SecuritiesCost.selected d)).map (FiGlobal.SecuritiesCost.gainNumerator g))) 100
 def propertyCents (g : CanonGlobal) (person : Nat) : Int :=
-  100*isum ((g.disposals.filter (fun d => d.person == person && propertySelected d)).map (·.gain))
+  divR .down (isum ((g.disposals.filter (fun d => d.person == person && propertySelected d)).map FiGlobal.SecuritiesCost.minimumGainNumerator)) 100
 def taxNumerator (capitalCents : Int) : Int :=
   3000*min (pos capitalCents) 3000000 + 3400*pos (capitalCents-3000000)
 def increments (m : GlobalModel) (g : CanonGlobal) : Int × Int :=
@@ -53,7 +56,7 @@ def wrapFamily (m : GlobalModel) (f : Family) : Family :=
           let b := divR .down (isum ((otherCapital m g).zipIdx.map (fun (_,i) => secCents g i))) 100
           { c with relieved := b, gross := secDue, due := secDue-c.credit, statute := "Tuloverolaki30,32,45,46(1),48(6),124(2); per-person sharedcapital-income band2025/2026" }
         else if c.oecd == .pit && c.tax == "Luovutusvoittovero (pääomatulo) (real estate)" then
-          { c with gross := propDue, due := propDue-c.credit, statute := "Tuloverolaki30,32,45,124(2); per-person sharedcapital-income band2025/2026; securities-first reportallocation" }
+          { c with gross := propDue, due := propDue-c.credit, statute := "Tuloverolaki30,32,45,46(1),124(2); minimum acquisition-cost deduction 20 % / 40 %; per-person sharedcapital-income band2025/2026; securities-first reportallocation" }
         else c }
 def warning (m : GlobalModel) (g : CanonGlobal) (s : String) : String :=
   if scope m g && (s.startsWith "1100 shared capital-income band" || s.startsWith "1100 the 30 000 band") then

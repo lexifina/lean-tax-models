@@ -658,7 +658,9 @@ def optionMinimumProfile (y : Nat) (g : CanonGlobal) : Bool :=
     && g.year == y && g.household.year == y
     && (single || supportedCouple) && g.household.adult1.age >= 25
     && g.household.adult1.age <= 64 && (province == "" || province == "ON")
-    && intField a "wages" == 0 && intField a "stockOptionBenefit" > 0
+    -- ITA ss. 127.51, 127.52 (1), 127.531: wages enter net income, the CPP/EI credits enter the basic minimum tax
+    -- credit (fedNrtc) and the enhanced CPP deduction is carried (cppEnhancedCents), so wages do not leave the profile
+    && intField a "wages" >= 0 && intField a "stockOptionBenefit" > 0
     -- HouseholdConcepts maps employeeShareBenefit into stockOptionBenefit while retaining the alias field.
     && (neutral 20 (field a "employeeShareBenefit")
       || (field a "employeeShareBenefit").getInt?.toOption.any (fun v => v >= 0 && v <= intField a "stockOptionBenefit"))
