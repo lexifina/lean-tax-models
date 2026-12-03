@@ -31,9 +31,25 @@ def whtR : Wht :=
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 180000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 180000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 250000
+/-- Code Général des Impôts art. 139 I (official 2025 edition, unchanged by the loi de finances 2026): "Les intérêts servis
+aux associés ou actionnaires à raison des sommes versées par eux dans la caisse sociale en sus de leur part du capital
+ne sont admis dans les charges déductibles ... que dans la limite de ceux calculés au taux des avances de la banque
+d'émission majoré de deux (2) points." Company keys: `relatedLoanInterest` (interest paid to the partners, as deducted
+in the stated profit), `relatedLoanPrincipal` and `marketInterestRateBp` (the BEAC advances rate plus two points, basis
+points). The interest above principal x that rate is added back. The limit of II for managing owners (sums up to half
+the paid-up capital) is not computed. Without the keys nothing changes. -/
+def relatedInterestExcess (g : CanonGlobal) : Int :=
+  if g.entity != .company then 0 else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let interest := max (intField co "relatedLoanInterest") 0
+  let principal := max (intField co "relatedLoanPrincipal") 0
+  match co.getObjVal? "marketInterestRateBp" with
+  | .ok _ => if principal > 0 then min interest (max (interest - principal * max (intField co "marketInterestRateBp") 0 / 10000) 0) else 0
+  | _ => 0
+
 def corporate : Family :=
   { name := "1200 Impôt sur les sociétés", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "CGI arts. 143, 149–152 : IS ordinaire à 30 % du bénéfice imposable par tranches entières de 20 000 FCFA ; minimum fiscal de 2 % du chiffre d’affaires HT, produits divers ou accessoires compris, imputable au titre de la même année." (step := 20000)] ++ whtR.charges g.company }
+    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT { g.company with addBacks := g.company.addBacks + relatedInterestExcess g } "CGI arts. 143, 149–152 : IS ordinaire à 30 % du bénéfice imposable par tranches entières de 20 000 FCFA ; minimum fiscal de 2 % du chiffre d’affaires HT, produits divers ou accessoires compris, imputable au titre de la même année." (step := 20000)] ++ whtR.charges g.company }
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else

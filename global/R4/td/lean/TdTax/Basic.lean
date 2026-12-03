@@ -108,7 +108,7 @@ def out (c : Canon) : Out :=
   let modelYear := c.year == 2025 || c.year == 2026
   let unpriced := c.adults.zipIdx.map fun (adult, index) =>
     let facts := adultFacts[index]?.getD .null
-    -- CGI 2025 art. 2 III: "Les personnes physiques de nationalité tchadienne ou étrangère n'ayant ni
+    -- 2026-11-30: CGI 2025 art. 2 III: "Les personnes physiques de nationalité tchadienne ou étrangère n'ayant ni
     -- domicile ni résidence dans la République du Tchad pour autant qu'elles aient des revenus réalisés dans l'État ou en
     -- provenant, et à raison desdits revenus" are liable to the IRPP: from 2026 a non-resident's Chad pay is on the barème.
     c.year == 2025 && adult.wages > 0 && !ordinaryResident facts && !boolField facts "tdQualifyingDisability"
@@ -130,7 +130,7 @@ def out (c : Canon) : Out :=
     if unpriced.getD i false || adultFacts[i]?.any (fun adult => boolField adult "tdQualifyingDisability") then wage (seOn a i) 0
     else wage (a.wages - Int.ofNat ((transport[i]?.join).getD 0) + seOn a i) (share i)
   let wageTax := sumInts (ps.map (·.tax))
-  -- art. 2 III also charges a non-resident's Chad-source capital income (household aggregates are domestic).
+  -- 2026-11-30: art. 2 III also charges a non-resident's Chad-source capital income (household aggregates are domestic).
   let residentCapital := residentCapitalScope c || c.year == 2026
   let scopedRent := modelYear && residentCapital
   let rentTax := if scopedRent then pct (if c.year == 2026 then 1000 else 2000) (pos c.rentalIncome) else 0
