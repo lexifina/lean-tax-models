@@ -36,7 +36,18 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Statlig inkomstskatt för juridiska personer" => .replace ((SeGlobal.model.families.filter (·.name == "1200 Statlig inkomstskatt för juridiska personer")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding on interest, royalties, services", "Kommunal fastighetsavgift (småhus)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IL (1999:1229) 65 kap. 10 § at sweden-law HEAD: 20,6 procent, Lag (2018:1206), no later amendment (RESEARCH_ERRATA 2026-11-22)" } })
   | "1100 Kapitalvinstskatt (inkomst av kapital)" => .replace ((SeGlobal.model.families.filter (·.name == "1100 Kapitalvinstskatt (inkomst av kapital)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding on interest, royalties, services", "Kommunal fastighetsavgift (småhus)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IL 65 kap. 7 § (30 %) and 45 kap. 33 § in the sweden-law consolidated texts dated 2026 (A)" } })
+      { f with run := fun a g p =>
+          let baseCh := ((f.run a g p).filter fun ch => !(["Withholding on interest, royalties, services", "Kommunal fastighetsavgift (småhus)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IL 65 kap. 7 § (30 %) and 45 kap. 33 § in the sweden-law consolidated texts dated 2026 (A)" }
+          let penCap := max (intField g.raw "sePensionCapitalBase") ((g.household.int? "sePensionCapitalBase").getD 0)
+          -- Lag (1990:661) om avkastningsskatt på pensionsmedel 3 d § and 9 § (2026):
+          -- 2025 average SLR = 2.36 % (Riksgälden, >= 0.50 % floor); tax = 15 % of base.
+          let penCh := if g.entity != .company && penCap > 0 then
+              let yieldBase := penCap * 236 / 10000
+              [charge .pit "Avkastningsskatt på pensionsmedel" penCap (fun _ => yieldBase) (fun b => b * 15 / 100)
+                (event := "pension capital base 2026")
+                (statute := "Lag (1990:661) 3 d § (2025 avg SLR 2.36 %, floor 0.50 %), 9 § (15 %)")]
+            else []
+          baseCh ++ penCh })
   | "1200 Kupongskatt (8)" => .replace ((SeGlobal.model.families.filter (·.name == "1200 Kupongskatt (8)")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding on interest, royalties, services", "Kommunal fastighetsavgift (småhus)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: kupongskattelag 5 § (30 %) in the 2026 text; Lag 2026:840 only adds a 4 § exemption for foreign states (A)" } })
   | "5200 Fordonsskatt (10; 9 a § window, 17)" => .replace ((SeGlobal.model.families.filter (·.name == "5200 Fordonsskatt (10; 9 a § window, 17)")).map fun f =>

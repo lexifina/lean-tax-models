@@ -214,6 +214,17 @@ def fullSicknessOrActivityCompensationAt (c : Canon) (i : Nat) : Bool :=
     | _ => false
   | _ => false
 
+/-- IL (1999:1229) 42 kap. 36 § and 48 § (Lag 2024:1132, in force 2026): ISK capital base per adult;
+2026 schablonintäkt rate is SLR on 2025-11-28 (2.55 %, Riksgälden) + 1.00 % = 3.55 % (floor 1.25 %);
+tax-free base allowance SEK 300,000 per person. -/
+def iskBaseAt (c : Canon) (i : Nat) : Int :=
+  let fromAdult := match c.raw.getObjVal? "adults" with
+    | .ok (.arr a) => match a[i]? with
+      | some j => (j.getObjValAs? Int "seIskBase").toOption.getD 0
+      | none => 0
+    | _ => 0
+  if fromAdult > 0 then fromAdult else if i == 0 then (c.int? "seIskBase").getD 0 else 0
+
 def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
   let kap := capitalSurplus c
   let gifts := pos c.charitable
@@ -221,13 +232,22 @@ def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
   let one (i : Nat) (a : Adult) : PersonResult :=
     let k0 := if n = 2 then (if i = 0 then half1 kap else half2 kap) else kap
     let g0 := if n = 2 then (if i = 0 then half1 gifts else half2 gifts) else gifts
-    let k := (perAdult c "seKapital" i).getD k0
+    let iskSchablon := if p.year == 2026 then pos (iskBaseAt c i - 300000) * 355 / 10000 else 0
+    let k := (perAdult c "seKapital" i).getD k0 + iskSchablon
     let g := (perAdult c "seGifts" i).getD g0
     let fullPension := (p.year == 2025 || p.year == 2026) && a.pension > 0
       && fullYearGeneralPensionAt c i
     let fullCompensation := (p.year == 2025 || p.year == 2026)
       && fullSicknessOrActivityCompensationAt c i
-    person p stateFirst a.age a.wages a.selfEmployment a.pension k g (fullPension || fullCompensation)
+    -- IL (1999:1229) 11 kap. 22-23 a §§ (Lag 2024:1131, in force 2026): 25 % of wages exempt upon
+    -- Forskarskattenämnden approval (competence or monthly wage > 1.5 x PBB 59,200 = 88,800 SEK/mo).
+    let expertApproved := match c.raw.getObjVal? "adults" with
+      | .ok (.arr arr) => match arr[i]? with
+        | some j => (j.getObjValAs? Bool "seExpertTaxApproved").toOption == some true
+        | none => false
+      | _ => false
+    let taxWages := if p.year == 2026 && expertApproved then a.wages * 75 / 100 else a.wages
+    person p stateFirst a.age taxWages a.selfEmployment a.pension k g (fullPension || fullCompensation)
       (employeePensionWagesAt c i) (passiveRentalProfitAt c i)
       ((p.year == 2025 || p.year == 2026) && selfEmploymentReductionAt c i)
   { persons := (c.adults.zipIdx).map fun (a, i) => one i a,

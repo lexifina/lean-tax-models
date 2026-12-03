@@ -61,16 +61,23 @@ def corporate : Family :=
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let r := idpc g.company
-      let foreignDividends := intField (g.raw.getObjValD "company") "foreignDividendsReceived" 0
+      let rawCo := g.raw.getObjValD "company"
+      let rawPay := arrField rawCo "paymentsAbroad"
+      let foreignDividends := intField rawCo "foreignDividendsReceived" 0
       let co := eligibleLossInput r g.company foreignDividends
       let rateStatute := if isProPyme co then
         "LIR art. 20 inc. 1: Pro Pyme (art. 14 D) 12,5 % (Ley 21.755 art. 25, ejercicio 2025)"
         else "LIR art. 20 inc. 1: art. 14 A 27 %"
       [r.citCharge co (rateStatute ++ "; LIR art. 31 N° 3: supplied eligible CPI-adjusted loss balance offsets only the non-dividend base")]
       ++ ((co.paymentsAbroad.zipIdx.filter fun (p, _) => p.kind == .dividend).map fun (p, i) =>
+            -- LIR art. 63 inc. final (version 2026-10-17): treaty resident exempt from 35 % credit restitution
+            let hasTreaty := boolField (rawPay.getD i Lean.Json.null) "treaty" false
+            let restit := !isProPyme co && !hasTreaty
             charge (if p.toCompany then .cit else .pit) "Impuesto adicional (dividendos)" p.amount id
-              (fun x => adicionalDividend (idpcRate co) x (!isProPyme co)) (event := s!"payment {i + 1} (dividend)") (bearer := .withheld)
-              (statute := "LIR art.58 N2,art.63; ProPyme credit has no restitution (SII Circular53/2025); ordinary14A credit subject to35% restitution"))
+              (fun x => adicionalDividend (idpcRate co) x restit) (event := s!"payment {i + 1} (dividend)") (bearer := .withheld)
+              (statute := if isProPyme co then "LIR art. 58 N° 2, art. 63; Pro Pyme credit has no restitution (SII Circular 53/2025)"
+                else if hasTreaty then "LIR art. 58 N° 2, art. 63 inc. final: treaty resident exempt from 35 % IDPC credit restitution (100 % credit)"
+                else "LIR art. 58 N° 2, art. 63: ordinary 14 A credit subject to 35 % restitution"))
       ++ whtOther.charges { co with paymentsAbroad := co.paymentsAbroad.filter (·.kind != .dividend) } }
 
 def families : List Family := [corporate]
