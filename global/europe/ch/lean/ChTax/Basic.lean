@@ -141,7 +141,7 @@ def personOf (o : Opts) (c : Canon) (i : Nat) (a : Adult) : Person :=
     | some v => 100 * v
     | none => if o.oecd then bvgOecdRp a.wages c.year else bvgStatutoryRp a.age a.wages c.year
   { age := a.age, wage := a.wages, self := a.selfEmployment, pension := a.pension, ahvRp := ahv,
-    alvRp := alvRp a.age a.wages c.year, nbuRp := nbuRp (if o.nbuBp != 0 then o.nbuBp else (c.int? "chNbuBp").getD 0) a.wages, bvgRp := bvg,
+    alvRp := alvRp a.age a.wages c.year, nbuRp := nbuRp o.nbuBp a.wages, bvgRp := bvg,
     buyIn := (c.int? ("buyIn" ++ k)).getD 0 }
 
 /-- Säule 3a cap of a person (BVV 3 Art. 7 Abs. 1). -/
