@@ -39,7 +39,7 @@ def rentRate : Int := 500
 def divRate : Int := 500
 /-- art. 131(1): interest, 5 % at source (not for interest from a licensed financial institution, 131(5)). -/
 def intRate : Int := 500
-/-- Law №3303 art. 3(6)(ბ): employee contribution 2 % of taxable salary. -/
+/-- Law of Georgia on Funded Pensions (No. 3303-რს of 21 July 2018) art. 3(6)(ბ): employee contribution 2 % of taxable salary. -/
 def penEmployee : Int := 200
 /-- art. 3(6)(გ): voluntary self-employed contribution 4 % of income (art. 3(3): voluntary). -/
 def penSelf : Int := 400

@@ -95,7 +95,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "art. 8 g) lossesForward offset 100 % (3-yr / 5-yr expiry not tracked); art. 9 bis + Ley 9635 Tr. XX UAIIDA interest cap 24 % (2025) / 22 % (2026) applied to net interestExpense (supervised-bank & public-infrastructure exclusions and carry-forward not inputs)"
-  ++ when (g.entity == .company) "small-company scale uses the annual gross-income ceiling; MEIC/MAG registration and first-six-year reductions (Ley 7092 art. 15 b), Ley 10392) not inputs"
+  ++ when (g.entity == .company) "small-company scale uses the annual gross-income ceiling; MEIC/MAG registration and first-six-year reductions (Ley 7092 art. 15 b), Ley N.° 10392 del 14 de noviembre de 2023 (Ley para ampliar la reducción del impuesto sobre la renta para las nuevas Mipymes de personas jurídicas y aplicar la reducción del impuesto a las nuevas Mipymes de personas físicas)) not inputs"
   ++ when (g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind != .interest && p.kind != .royalty && p.kind != .services && p.kind != .dividend && p.kind != .wages && p.kind != .pension && p.kind != .rent && p.kind != .selfEmployment)) "payments abroad of a kind without a rule read get no withholding"
   ++ when (g.entity == .company) "art. 59: 5.5 % interest to supervised foreign banks, transport/communications 8.5 %, reinsurance 5.5 %, films/news 20 %, public shows 15 %, catch-all 30 % (art. 59 l) not separately modelled (arts. 18-19 5 % dividend tier repealed by Ley 9635)"
 

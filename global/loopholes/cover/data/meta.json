@@ -328,7 +328,7 @@
 "currency": "CHF",
 "exe": "global/europe/ch/lean/.lake/build/bin/chglobal",
 "fx": 0.83,
-"mtime": 1796310541,
+"mtime": 1796316151,
 "years": [
 2025,
 2026
@@ -408,7 +408,7 @@
 "currency": "CRC",
 "exe": "global/americas/cr/lean/.lake/build/bin/crglobal",
 "fx": 505.0,
-"mtime": 1796283615,
+"mtime": 1796315891,
 "years": [
 2025,
 2026
@@ -645,7 +645,7 @@
 "currency": "GEL",
 "exe": "global/R5/ge/lean/.lake/build/bin/geglobal",
 "fx": 2.75,
-"mtime": 1795749691,
+"mtime": 1796316150,
 "years": [
 2025,
 2026
@@ -1362,7 +1362,7 @@
 "currency": "NOK",
 "exe": "global/europe/no/lean/.lake/build/bin/noglobal",
 "fx": 10.4,
-"mtime": 1796315826,
+"mtime": 1796315969,
 "years": [
 2025,
 2026

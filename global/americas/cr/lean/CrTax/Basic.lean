@@ -55,7 +55,7 @@ def personFor (p : YearParams) (aguinaldo : Bool) (wage pension se interest divi
     Person :=
   let s := monthlySalary aguinaldo (pos wage)
   let sal12 := 12 * s
-  -- Ley 7983 art. 71 (SINALEVI v145867): voluntary pension contributions exempt from ISR and CCSS/BP up to 10 % of gross
+  -- Ley N.° 7983 del 16 de febrero de 2000 (Ley de Protección al Trabajador) art. 71 (SINALEVI v145867): voluntary pension contributions exempt from ISR and CCSS/BP up to 10 % of gross
   let penDedSal := min (pos penContrib) (divR .down (sal12 * 1000) BP)
   let sal12Net := pos (sal12 - penDedSal)
   let sNet := sal12Net / 12

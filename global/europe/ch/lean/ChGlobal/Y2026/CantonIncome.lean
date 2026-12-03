@@ -99,7 +99,7 @@ def facts (args : List String) (g : CanonGlobal) : Facts :=
   { married := c.married && n == 2,
     earned := per.map (·.1),
     pillar := per.any (·.2 > 0) || p3aIn > 0,
-    other := (c.adults.map (·.pension)).foldl (· + ·) 0 + c.interest + c.dividends + c.rentalIncome,
+    other := (c.adults.map (·.pension)).foldl (· + ·) 0 + c.interest + c.dividends + c.rentalIncome + ChTax26.chEmwNet c,
     p3a := min p3aIn (7258 * earners),
     kids := (c.children.filter (·.age < 25)).length,
     u7 := (c.children.filter (·.age < 7)).length,

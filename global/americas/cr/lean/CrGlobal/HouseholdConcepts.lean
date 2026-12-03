@@ -345,7 +345,7 @@ def rules25 : List Rule := [
     taxable := fun a _ => pos (num a "farmIncome"),
     acts := [.add "selfEmployment" .income] },
   { key := "retirementLumpSum", who := .adult, name := "Complementary pension regime benefit / lump sum (exempt)",
-    statute := "Ley 7983 art. 71 bis (Ley 9324, SINALEVI v145867): 'Las prestaciones o los beneficios derivados del Régimen Obligatorio y Voluntario de Pensiones Complementarias, previstos en esta ley, estarán exentos de toda clase de tributos'; Ley 7092 art. 28 bis inc. 1 (early-withdrawal clawback under art. 73 not modelled)",
+    statute := "Ley 7983 art. 71 bis (Ley N.° 9324 del 3 de septiembre de 2015, SINALEVI v145867): 'Las prestaciones o los beneficios derivados del Régimen Obligatorio y Voluntario de Pensiones Complementarias, previstos en esta ley, estarán exentos de toda clase de tributos'; Ley 7092 art. 28 bis inc. 1 (early-withdrawal clawback under art. 73 not modelled)",
     taxable := fun _ _ => 0,
     acts := [] },
   { key := "businessRevenue", who := .adult, name := "Individual business net profit (ordinary Title I regime)",

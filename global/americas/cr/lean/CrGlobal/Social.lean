@@ -30,7 +30,7 @@ def lptF : Family := employerFamily "2200 Ley de Protección al Trabajador (empl
 def fodesaf : Contribution := { name := "FODESAF (Asignaciones Familiares)", sched := Schedule.flat 500 }
 def imas : Contribution := { name := "IMAS", sched := Schedule.flat 50 }
 def ina : Contribution := { name := "INA", sched := Schedule.flat 150 }
-def payStatute : String := "Ley 5662 art. 15 b) 5 %; Ley 4760 art. 14 a) 0.5 %; Ley 6868 art. 15 a) 1.5 % (5 or more permanent workers); on the 12 monthly salaries"
+def payStatute : String := "Ley N.° 5662 del 23 de diciembre de 1974 (Ley de Desarrollo Social y Asignaciones Familiares) art. 15 b) 5 %; Ley N.° 4760 del 4 de mayo de 1971 (Ley de Creación del Instituto Mixto de Ayuda Social (IMAS)) art. 14 a) 0.5 %; Ley N.° 6868 del 6 de mayo de 1983 (Ley Orgánica del Instituto Nacional de Aprendizaje (INA)) art. 15 a) 1.5 % (5 or more permanent workers); on the 12 monthly salaries"
 def payF : Family :=
   { name := "3000 FODESAF, IMAS and INA (employer)", covers := [.payroll],
     run := fun _ g _ =>

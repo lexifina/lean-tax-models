@@ -146,7 +146,7 @@ def prsiClassSNum : Int := 41250
 def prsiClassSDen : Int := 1000000
 def prsiClassSMin : Int := eur 650
 /-- Reckonable income below €5,000 in the year: not a self-employed contributor (SWCA Sch. 1 Pt 3 and the
-Contributions Regulations; the threshold as the Department publishes it). -/
+Social Welfare (Consolidated Contributions and Insurability) Regulations 1996 (S.I. No. 312 of 1996), art. 92, as amended by S.I. No. 684 of 2010, art. 6; the threshold as the Department publishes it). -/
 def prsiClassSThreshold : Int := eur 5000
 /-- Pensionable age 66 (SWCA s. 2): no employment or self-employment contribution from then (s. 12, s. 20). -/
 def prsiAgeLimit : Nat := 66
