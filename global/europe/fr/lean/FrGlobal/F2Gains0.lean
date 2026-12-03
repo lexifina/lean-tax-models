@@ -104,8 +104,22 @@ def notesOf (cs : List DCls) (g : CanonGlobal) : List String :=
   ++ (g.disposals.zipIdx.filterMap fun (d, i) =>
     if (classIdx cs d).isNone then some ("1100 Plus-values mobilières (PFU + prélèvements sociaux): disposal " ++ toString (i + 1) ++ " (" ++ d.kind.name ++ "): no rule for it (incomplete)") else none)
 
-def family25 : Family := { name := name, covers := [], run := fun _ g _ => charges classes25 g }
-def family26 : Family := { name := name, covers := [], run := fun _ g _ => charges classes26 g }
+/-- CGI art. 150 VH bis I, II B and art. 200 C: the gains of a resident individual on disposals of crypto-assets
+for consideration are taxed at the flat rate of 12.8 %, and bear the social levies on capital income (CSS
+L. 136-6, L. 136-8: 18.6 % with the CSG of 10.6 % from 2025 income), 31.4 % together; no tax when the year's
+disposals do not exceed 305 euros. Read from `disposals[]` records of kind "crypto": the year's gains and losses
+are netted, and `cost` is the part of the total acquisition price that art. 150 VH bis III gives to the sale. -/
+def cryptoCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  let raws := (arrField g.raw "disposals").toList
+  let ds := (g.disposals.zipIdx.filter fun (_, i) => strField (raws.getD i Lean.Json.null) "kind" == "crypto").map (·.1)
+  let net := isum (ds.map fun d => d.proceeds - d.cost - d.costs)
+  if ds.isEmpty || net <= 0 || isum (ds.map (·.proceeds)) <= 305 then [] else
+  [charge .pit "Plus-values sur actifs numériques (12,8 % + prélèvements sociaux)" net id (fun v => divR .down (v * 157) 500)
+    (event := "crypto disposals") (statute := "CGI art. 150 VH bis I, II B, III, art. 200 C (12,8 %); CSS art. L136-6, L136-8 (18,6 %)")]
+
+def family25 : Family := { name := name, covers := [], run := fun _ g _ => charges classes25 g ++ cryptoCharges g }
+def family26 : Family := { name := name, covers := [], run := fun _ g _ => charges classes26 g ++ cryptoCharges g }
 def notes25 (g : CanonGlobal) : List String := notesOf classes25 g
 def notes26 (g : CanonGlobal) : List String := notesOf classes26 g
 
