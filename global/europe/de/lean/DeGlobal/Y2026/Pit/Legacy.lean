@@ -41,6 +41,8 @@ def parseAdult (j : Json) : Adult :=
     occupationalCapital := max 0 (min (field j "retirementLumpSum") (field j "deOrdinaryOccupationalCapital")),
     pensionStartYear := ((j.getObjValD "pensionStartYear").getInt?.toOption).getD 0,
     pensionAnnualTaxFreeCents := (j.getObjValD "pensionAnnualTaxFreeCents").getInt?.toOption,
+    versorgungsbezug := max 0 (field j "deVersorgungsbezug"),
+    versorgungsbeginn := ((j.getObjValD "deVersorgungsbeginn").getInt?.toOption).getD 0,
     ordinaryTermination := field j "deOrdinaryTerminationIncome", -- EStG §§19,24,32a; internal assessment component
     pensionPayrollOnly := max 0 (min (field j "employerPensionContribution") (field j "dePensionPayrollOnly")),
     minijobPensionInsured := j.getObjValD "minijobPensionInsured" == Json.bool true,
