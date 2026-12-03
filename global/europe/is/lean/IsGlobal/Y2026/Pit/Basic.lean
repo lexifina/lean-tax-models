@@ -362,7 +362,9 @@ def compute (args : List String) (c : Canon) : Out :=
   let m := c.childrenUnder 7
   let bbCoupleHH := coupleHH
   let earnBase (p : Person) : Int := pos (p.earned - mandPension p - sereignDed p - giftDed p.gifts)
-  let capGross := pos c.interest + pos c.dividends + pos c.capitalGains + pos c.rentalIncome
+  -- a taxed share or property gain given as a disposal record counts as the same gain given as capitalGains
+  let capGross := pos c.interest + pos c.dividends + pos c.capitalGains + pos c.rentalIncome +
+    pos ((c.int? "bbDisposalGains").getD 0)
   let bbInc := match c.adult2? with
     | some a2 => if bbCoupleHH then earnBase (personOf a1 ser1 g1) + earnBase (personOf a2 ser2 g2) + capGross
                  else earnBase (personOf a1 ser1 g1) + half1 capGross
