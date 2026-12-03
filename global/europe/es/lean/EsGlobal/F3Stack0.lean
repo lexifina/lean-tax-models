@@ -47,7 +47,7 @@ private def valuedSale? (global : CanonGlobal) (kind : AssetKind) (confirmation 
   guard ((adult.getObjValAs? Bool "taxResident").toOption == some true &&
     !boolField adult "inboundRegimeElected" && !boolField adult "impatriateRegime")
   guard (boolField record confirmation && !boolField record "donatedToCharity" &&
-    !boolField record "fundTransfer" && sale.proceeds > 0 && sale.cost > 0 && sale.costs ≥ 0)
+    !boolField record "fundTransfer" && sale.proceeds > 0 && sale.cost ≥ 0 && sale.costs ≥ 0) -- LIRPF art. 35.1: the acquisition value may be nil (shares subscribed at no cost)
   let market ← minimum record
   guard (market > 0)
   let valued := { sale with proceeds := max sale.proceeds market } -- LIRPF arts. 35.2, 37.1(a): normal market value for property; disposal-date regulated-market quotation for shares.
