@@ -96,9 +96,16 @@ def personForResidence (a : Adult) (isResident : Bool) : Person :=
   let p := person a
   if isResident then p else { p with ni := 0, chargeable := 0, tax := 0 }
 
+/-- Rent received (3 Dec 2026). Income Tax Act Cap. 149 (laws.gov.gd) s. 29 (1): «the assessable income of any
+person shall include the gains or profits from or by way of ... (c) rentals and royalties»; s. 34 (a): «the rental
+payable by the lessee, tenant or occupier of any property»; s. 36: expenses of producing the income are deducted.
+The household's `rentalIncome` (net rent) is assessed on the first adult, as the owner, with the other income. -/
+def rentToOwner (c : Canon) : List Adult :=
+  c.adults.zipIdx.map fun (a, i) => if i == 0 then { a with selfEmployment := pos a.selfEmployment + pos c.rentalIncome } else a
+
 def out (c : Canon) : Out :=
   let rawAdults := arrField c.raw "adults"
-  let ps := c.adults.zipIdx.map fun (a, i) =>
+  let ps := (rentToOwner c).zipIdx.map fun (a, i) =>
     -- 2026-11-30: Income Tax Act Cap. 149 s. 7(5): a non-resident's income from a source other than a business "shall not
     -- form part of the assessable income"; s. 51(1): a person engaged in a business in Grenada paying "to a non-resident person
     -- employment income" deducts tax "at the rate specified in the third Schedule" (para. 3: "fifteen per cent of every dollar").
@@ -110,8 +117,8 @@ def out (c : Canon) : Out :=
       ["nonresident wages: 15 % under Cap. 149 ss. 7(5), 51(1) and the Third Schedule para. 3 (Grenada business employer assumed; treaty rates under s. 50(5) not applied)"] else []) ++
     (if hasExplicitNonresidentIncome c then ["income tax for an individual marked nonresident is not computed for self-employment: Income Tax Act Cap. 149 ss. 7(5), 8(b) and 10(1)(a) require Grenada-source and charging-route facts, while s. 42A(1) reserves the statutory deduction for residents; annual wages or trade income do not establish the nonresident charge"] else []) ++
     (if hasExplicitUnknownEmployedNI c then ["employed National Insurance for an adult marked nonresident is not computed: National Insurance Act Cap. 205 ss. 24(1), 26(2) require insured-person status; income-tax residence does not establish registration, prescribed ordinary residence, work location or an outside-employment exception"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
-      ["interest, dividends, rents and gains not modelled"] else []) ++
+    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.capitalGains ≠ 0 then
+      ["interest, dividends and gains not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pension source classification not modelled; approved-fund and employment-years pensions exempt under s. 25(1)(gg),(hh), Act 1/2017, while other periodic receipts may be assessable under s. 29(1)(f); pension amount left out of computed income tax"] else []) ++
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employed NI is reported as a separate Global 2300 charge, outside this legacy PIT line"] else [])
   Out.make c "GD" "XCD" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (·.ni)))

@@ -61,16 +61,23 @@ def person (a : Adult) (kids : Int) (secondJob overtime : Int) : Person :=
   let chargeable := pos (total - ded)
   { nis := nis, total := total, chargeable := chargeable, tax := sched.tax Rule.unitDown chargeable }
 
+/-- Rent received (3 Dec 2026). Income Tax Act Cap. 81:01 (Guyana Revenue Authority revision, read 3 Dec 2026)
+s. 5 (e): income tax is payable on «rents, royalties, premiums, and any other profits arising from property»;
+s. 16 (1): outgoings wholly and exclusively incurred in producing the income are deducted. The household's
+`rentalIncome` (net rent) is assessed on the first adult, as the owner, with the other income. -/
+def rentToOwner (c : Canon) : List Adult :=
+  c.adults.zipIdx.map fun (a, i) => if i == 0 then { a with selfEmployment := pos a.selfEmployment + pos c.rentalIncome } else a
+
 def out (c : Canon) : Out :=
   let kids : Int := c.childrenUnder 18
   let to2 := c.int? "gyChildTo" == some 2 && c.isCouple
   let sj := (c.int? "secondJobIncome").getD 0
   let ot := (c.int? "overtimeIncome").getD 0
-  let ps := (List.range c.adults.length).zip c.adults |>.map (fun (i, a) =>
+  let ps := (List.range c.adults.length).zip (rentToOwner c) |>.map (fun (i, a) =>
     person a (if (i == 0 && !to2) || (i == 1 && to2) then kids else 0) (if i == 0 then sj else 0) (if i == 0 then ot else 0))
   let unsup :=
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
-      ["interest and dividends (withholding s. 39), rents and gains (Capital Gains Tax Act) not modelled"] else []) ++
+    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.capitalGains ≠ 0 then
+      ["interest and dividends (withholding s. 39) and gains (Capital Gains Tax Act) not modelled"] else []) ++
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employed: NIS 12.5 % and presumptive/minimum tax (ss. 28A, 37A) not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
   Out.make c "GY" "GYD" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (·.nis)))
