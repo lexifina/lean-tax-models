@@ -127,6 +127,25 @@ def pensionInputIncomplete (g : CanonGlobal) : Bool :=
       (0 < intField j "paid" && !(boolField j "privateFund" && boolField j "employee" && boolField j "pensionMember"))
   | .ok _ => true
 
+-- Federal Decree-Law No. 47/2022 art. 1 and art. 3(3) (as amended by FDL 60/2023) and Cabinet Decision No. 142/2024
+-- (effective for financial years starting on or after 1 Jan 2025, confirmed for 2026 by Ministerial Decision No. 133/2026):
+-- Domestic Minimum Top-up Tax (UAE DMTT) bringing effective tax rate to 15 % on Excess Profit for MNE groups with
+-- consolidated global revenues >= EUR 750m in at least two of the four preceding financial years.
+def dmttCharge (g : CanonGlobal) (co : Company) : List Charge :=
+  let rawCo := pensionCompanyRaw g
+  if !boolField rawCo "aeDmttInScope" then [] else
+  let base := ct.taxableProfit co
+  let citDue := ct.citTax co
+  let sbie := pos (intField rawCo "aeDmttSubstanceExclusion")
+  let excess := pos (base - sbie)
+  let topUp :=
+    if base ≤ 0 || excess ≤ 0 then 0
+    else pos (divR .down (pos (divR .down (base * 1500) BP - citDue) * excess) base)
+  if topUp == 0 then [] else
+  [flatCharge .cit "Domestic Minimum Top-up Tax (UAE DMTT)" topUp
+    (statute := "FDL 47/2022 art. 1, art. 3(3) (by FDL 60/2023); Cabinet Decision No. 142/2024 (15 % minimum effective tax rate for MNEs >= EUR 750m, effective FY >= 1 Jan 2025)")
+    (base := excess)]
+
 def corporate : Family :=
   { name := "1200 Corporate Tax", covers := [.cit, .incomeOther],
     run := fun _ g _ =>
@@ -136,7 +155,7 @@ def corporate : Family :=
       let baseStatute := "FDL 47/2022 art. 3(1) (0 % to AED 375,000 [Cabinet decision, not read], 9 % above), art. 22(1)-(2), art. 23, art. 37(2) (75 %)"
       let pensionStatute := if delta == 0 then "" else
         "; Ministerial Decision 115/2023 art. 5(1)-(2) (نسبة (%15) خمسة عشر بالمائة per member of CT-deductible remuneration)"
-      [ct.citCharge co (baseStatute ++ pensionStatute)] ++ aeWht.charges g.company }
+      [ct.citCharge co (baseStatute ++ pensionStatute)] ++ dmttCharge g co ++ aeWht.charges g.company }
 
 def corporatePensionUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company && pensionInputIncomplete g then
@@ -146,7 +165,11 @@ def corporatePensionUnsupported (g : CanonGlobal) : List String :=
 def corporateUnsupported (g : CanonGlobal) : List String :=
   corpInputsUnread g false true false false
   ++ corporatePensionUnsupported g
-  ++ (if g.entity == .company then ["small business relief (Ministerial Decision 73/2023), free-zone 0 % and DMTT not modelled"] else [])
+  ++ (if g.entity == .company then
+        [if boolField (pensionCompanyRaw g) "aeDmttInScope"
+         then "small business relief (Ministerial Decision 73/2023) and free-zone 0 % not modelled"
+         else "small business relief (Ministerial Decision 73/2023), free-zone 0 % and DMTT not modelled"]
+      else [])
 
 #guard ct.citTax { profit := 375000 } == 0
 #guard aeWht.amount { kind := .royalty, amount := 100000 } == 0

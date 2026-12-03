@@ -61,8 +61,28 @@ def shareBase (p : Purchase) (j : Json) : Int :=
   let total := intField j "adItpCompanyShareValue"
   if total > 0 then divR .halfUp (total * intField j "adItpStakeAfterBp") 10000 else max 0 p.price
 
-def charges (g : CanonGlobal) : List Charge :=
+/-- Llei 3/2024, de l'1 de febrer, de l'impost sobre la inversió estrangera immobiliària, arts. 5 i 8
+(modificats pels arts. 28 i 29 de la Llei 2/2026, del 22 de gener): 6 % sobre el valor real per a un habitatge
+o parcel·la unifamiliar (+ fins a 3 aparcaments i 3 trasters); 10 % per a la resta d'inversions (art. 8.1.a-b). -/
+def foreignInvestmentCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
   g.purchases.zipIdx.flatMap fun (p,i) =>
+    let j := (arrField g.raw "purchases").getD i Json.null
+    if !p.kind.isRealEstate || outside j || !dateOk g j || !valueKnown p j ||
+       !boolField j "adForeignInvestmentTaxable" then [] else
+    let base := realValue p j
+    if base <= 0 then [] else
+    let high := boolField j "adForeignInvestmentHighBand"
+    let bp : Int := if high then 1000 else 600
+    [charge .transactions "Impost sobre la inversió estrangera immobiliària" base id
+      (fun v => divR .halfUp (v * bp) 10000) (event := s!"purchase {i+1}")
+      (statute := if high then
+        "Llei 3/2024 arts. 5, 8.1.b (mod. Llei 2/2026 arts. 28-29): 10 % valor real, inversió estrangera immobiliària fora dels límits de l'art. 8.1.a"
+       else
+        "Llei 3/2024 arts. 5, 8.1.a (mod. Llei 2/2026 arts. 28-29): 6 % valor real, inversió estrangera immobiliària en un habitatge o parcel·la unifamiliar")]
+
+def charges (g : CanonGlobal) : List Charge :=
+  (g.purchases.zipIdx.flatMap fun (p,i) =>
     let j := (arrField g.raw "purchases").getD i Json.null
     if shareDeal g p j then
       (if shareBase p j == 0 then [] else
@@ -80,7 +100,7 @@ def charges (g : CanonGlobal) : List Charge :=
       [charge .transactions "Impost sobre transmissions patrimonials immobiliàries (Andorra la Vella)" base id
         (fun v => divR .halfUp (v * 300) 10000) (event := s!"purchase {i+1}") (level := .local)
         (statute := s!"Andorra la Vella ordinació tributària{g.year},art53(2)3%; ordinary ownership acquisition")]
-     else [])
+     else [])) ++ foreignInvestmentCharges g
 
 def unsupported (g : CanonGlobal) : List String :=
   (if (arrField g.raw "transfers").any (fun j => strField j "kind" == "gift" &&
@@ -105,7 +125,7 @@ def unsupported (g : CanonGlobal) : List String :=
     else if !valueKnown p j then
       [s!"4400 ITP art7, purchase {i+1}: real-value basis unresolved or negative; not computed"]
     else
-      (if p.nonResident then [s!"4400 ITP purchase {i+1}: separate foreign real-property investment tax is not computed"] else []) ++
+      (if p.nonResident && !(g.year == 2026 && boolField j "adForeignInvestmentTaxable") then [s!"4400 ITP purchase {i+1}: separate foreign real-property investment tax is not computed"] else []) ++
       (if !alv p then [s!"4400 ITP purchase {i+1}: communal rate for the stated or missing parish is not computed; national component only"] else []) ++
       (if transferClass j == "residentialLettingFiveYears" then
         [s!"4400 ITP art8(1), purchase {i+1}: current national residential-letting exemption applied; future five-year breach/interest not automatically tracked"] else [])

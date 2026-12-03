@@ -92,6 +92,13 @@ def coveredPay (year : String) (raw : Json) (wages : Int) : Option Int := do
   let annual ← year.toNat?
   payForDuration annual days wages
 
+-- AHVG Art. 36 Abs. 1 (01.01.2026): contribution duty through the last day of the month in which age 65 is attained;
+-- ALVG Art. 3 Abs. 2 Bst. a, Art. 4 Abs. 4, Art. 30 Abs. 2 (01.01.2026): exempt after retirement month; ceiling CHF 10,500/month.
+def retirementMonth? (raw : Json) : Option Int :=
+  if statedPeriod raw || hasJobList raw then none else
+  let m := intField raw "liRetirementMonth"
+  if 1 ≤ m && m ≤ 12 then some m else none
+
 def localPeriod (raw : Json) : Bool :=
   ["foreign", "nonResident", "partYear", "_liMunicipalLimited", "_liUnresolvedJobPay"].all (fun key => [Json.null, .bool false].contains (raw.getObjValD key)) &&
   ["resident", "taxResident"].all (fun key => [Json.null, .bool true].contains (raw.getObjValD key)) &&
@@ -111,7 +118,7 @@ def employmentReason (year : String) (context : Json) (adult : Adult) (raw : Jso
     let assessed := intField raw "socialContributionAssessmentBase"
     if assessed > 0 && assessed != adult.wages then
       return some "one adjusted contribution base does not identify both AHV wages and the per-employment ALV base (AHVG Art. 38; ALVG Art. 4)"
-    if adult.age == 65 then
+    if adult.age == 65 && (retirementMonth? raw).isNone then
       return some "pay through the end of the retirement month and the per-employment ALV ceiling are not established (AHVG Art. 36; ALVG Art. 3-4)"
     if statedPeriod raw && (!(localPeriod context && localPeriod raw) ||
         (raw.getObjValD "age").getNat?.toOption != some adult.age || adult.age < 18 || adult.age > 64 ||
@@ -134,9 +141,15 @@ private def changed (year : String) (household : Canon) : Bool :=
 
 private def dueRp (year : String) (adult : Adult) (raw : Json) : Int :=
   if adult.wages ≤ 0 || adult.age < 18 || adult.age > 65 then 0 else
-    let base := adult.wages
     let common := LiTax.ahv + LiTax.iv + (if year == "2026" then 200 else 0)
-    divR .halfUp ((base * common + (coveredPay year raw base).getD 0 * LiTax.alv) * 100) LiTax.TBP
+    match (if adult.age == 65 then retirementMonth? raw else none) with
+    | some m =>
+      let base := divR .halfUp (adult.wages * m) 12
+      let alvBase := min base (min LiTax.alvCeiling (m * 10500))
+      divR .halfUp ((base * common + alvBase * LiTax.alv) * 100) LiTax.TBP
+    | none =>
+      let base := adult.wages
+      divR .halfUp ((base * common + (coveredPay year raw base).getD 0 * LiTax.alv) * 100) LiTax.TBP
 
 private def partialJob (year : String) (raw : Json) : Bool :=
   statedPeriod raw && !(strField raw "employmentStartDate" == year ++ "-01-01" && strField raw "employmentEndDate" == year ++ "-12-31")
