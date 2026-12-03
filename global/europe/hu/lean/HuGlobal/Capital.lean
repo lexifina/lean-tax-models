@@ -22,11 +22,27 @@ def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.disposals.isEmpty then [] else
   [charge .pit "Árfolyamnyereség adója (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := "Szja tv. 67. § (15 %)")]
 
+/-- Szja tv. 67/C. § (1)-(2): the income from transactions in crypto-assets is the year's transaction profit, the
+excess of the year's receipts from such transactions over the year's certified spending on acquiring the assets
+and on fees; a separately taxed income at the 15 % rate of 8. § (1). Read from `disposals[]` records of kind
+"crypto" (gains and losses of the year netted; the small-receipt exclusion of (2) and the carry of earlier
+losses are not applied). -/
+def cryptoBase (g : CanonGlobal) : Int :=
+  let raws := (arrField g.raw "disposals").toList
+  pos (isum (g.disposals.zipIdx.map fun (d, i) =>
+    if strField (raws.getD i Lean.Json.null) "kind" == "crypto" then d.proceeds - d.cost - d.costs else 0))
+
+def cryptoCharges (g : CanonGlobal) : List Charge :=
+  if cryptoBase g <= 0 then [] else
+  [charge .pit "Kriptoeszközzel végrehajtott ügyletből származó jövedelem adója (15 %)" (cryptoBase g) pos
+    (fun b => (Schedule.flat 1500).tax {} b) (event := "crypto disposals")
+    (statute := "Szja tv. 67/C. § (1)-(2), 8. § (1) (15 %)")]
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1100 Árfolyamnyereség adója", covers := [],
      run := fun args g prev =>
-       p6cgCharges g }]
+       p6cgCharges g ++ cryptoCharges g }]
 
 def absent : List Absent :=
   []

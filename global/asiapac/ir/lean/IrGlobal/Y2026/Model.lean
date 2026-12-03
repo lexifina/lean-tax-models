@@ -17,7 +17,34 @@ def plan : YearPlan :=
     -- rc 1 Dec 2026: VAT 10 % on household purchases with the art. 9 exemptions (Y2026/Vat26.lean)
     keepUnsupported := false,
     unsupported := fun args g => (baseline.unsupported args g).filter (· != "IR VAT outside the 1404 standard clothing basket not modelled") ++ IrGlobal.Y2026.Vat26.notes g }
-def model : GlobalModel := baseline.forYear plan
+/-- Direct Taxes Act art. 131 as amended on 31.4.1394 (text as published by the Majlis and the Ministry of Economic
+Affairs and Finance news services; the consolidated Act was not reached): the taxable income of natural persons is
+taxed 15 % up to 500,000,000 rials, 20 % from there to 1,000,000,000 rials and 25 % above. Art. 101 with Budget Law
+1404 Part One Note 1(ث): 2,000,000,000 rials of a person's yearly business income are exempt (one exemption per
+person). Business income is assessed on its own, person by person, apart from salary. The reduction of the rate for
+a rise in declared income (note to art. 131) is not applied. -/
+def businessTax (income : Int) : Int :=
+  (Schedule.ofList [(0, 1500), (500000000, 2000), (1000000000, 2500)]).tax {} (pos (income - 2000000000))
+
+def businessFamily26 : Family :=
+  { name := "1100 Income tax on business income of an individual", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        if a.selfEmployment ≤ 0 then none else
+        some (charge .pit "Income tax on business income (art. 131: 15 / 20 / 25 %)" a.selfEmployment
+          (fun v => pos (v - 2000000000)) (fun _ => businessTax a.selfEmployment)
+          (event := s!"adult {i + 1}") (level := .central)
+          (statute := "Direct Taxes Act arts. 93, 94, 101, 131 (amendment of 31.4.1394); Budget Law 1404 Part One Note 1(ث) (exemption 2,000,000,000 rials)")) }
+
+#guard businessTax 2553750000 == 85750000
+#guard businessTax 2000000000 == 0
+
+def model : GlobalModel :=
+  { baseline.forYear plan with
+    families := (baseline.forYear plan).families ++ [businessFamily26],
+    unsupported := fun args g => ((baseline.forYear plan).unsupported args g).filter
+      (· != "business income (DTA art. 131 rates; art. 101 exemption 2,000,000,000 rials by Note 1(ث)): not modelled") }
 #guard model.year == "2026"
 #guard (baseline.families.filter plan.isUnknown).map (·.name) == []
 end IrGlobal.Y2026
