@@ -113,6 +113,10 @@ structure PersonIn where
   business : Int
   other : Int      -- interest + dividends (head "Income from other sources")
   c80 : Int
+  /-- donations of the year (household `charitable`), old regime only: Income-tax Act, 2025 s. 133 -/
+  don : Int := 0
+  /-- the donations are to the funds of s. 133 (1) (a) (deducted in whole, no ceiling) -/
+  donFull : Bool := false
 
 /- Income-taxAct2025s109(1)(a), taxyear2026, Gazette21August2025p148:
 "loss under the head ... Profits and gains of business or profession ... shall not be set off
@@ -130,9 +134,15 @@ SHA25625ef127233492a8821e20c8e9b1cb9ef95a879ecbf2b2b367cb7bf2681064d48. -/
 def personTI (newRegime literal : Bool) (p : PersonIn) (protectSalary : Bool := false) : Int :=
   let sd := if newRegime then (if literal then sdOld else sdNew) else sdOld
   let sal := pos (p.salary - min (pos p.salary) sd)
-  let ded := if newRegime then 0 else min p.c80 cap80C
   let nonSalary := if protectSalary && p.business < 0 then
     p.other + max p.business (-(pos p.other)) else p.business + p.other
+  let c80d := min p.c80 cap80C
+  -- Income-tax Act, 2025 s. 133 (1) (a): "the whole of the aggregate of the sum or the sums paid ... as donations" to
+  -- the funds listed there; s. 133 (1) (b) (ii) and (2): 50 % of donations to other approved institutions, counted up
+  -- to 10 % of the gross total income less the other deductions; s. 202 (2) (a) (xii): not in the new regime.
+  let donDed := if p.don ≤ 0 then 0 else if p.donFull then p.don
+    else min p.don (pos (sal + nonSalary - c80d) / 10) / 2
+  let ded := if newRegime then 0 else c80d + donDed
   round10 (pos (sal + nonSalary - ded))
 
 def personBest (literal : Bool) (p : PersonIn) (ag : Int := 0) (protectSalary : Bool := false) : Bool × Int × Int × Int × Int :=
@@ -416,7 +426,9 @@ def compute (literal : Bool) (c : Canon) : Out :=
       intField a "inAssessedHousingPerquisite" else 0
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
     ({ age := a.age, salary := a.wages + a.pension + assessedHousing i, business := a.selfEmployment,
-       other := investmentIncome i + receiptIncome i, c80 := if i = 0 then c.pensionContributions else 0 } : PersonIn)
+       other := investmentIncome i + receiptIncome i, c80 := if i = 0 then c.pensionContributions else 0,
+       don := if i = 0 && (c.year == 2026 || c.year == 2027) then max 0 c.charitable else 0,
+       donFull := c.raw.getObjValD "inDonationFullyDeductible" == Lean.Json.bool true } : PersonIn)
   /- Income-tax Act2025 s198(1)(b)-(c),(2),(3),(7), effective 1 April 2026:
   "securities transaction tax ... been paid on acquisition and transfer";
   "long-term capital gains exceeding ₹ 125000 at the rate of 12.5%".
