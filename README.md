@@ -1,5 +1,10 @@
 # Lean tax models
 
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="data/effort-dark.svg">
+<img alt="Lean tax models in this repository: 202 tax systems in 188 country models, commits per day, the taxes the models include, and how far they agree with official tax calculators" src="data/effort-light.svg" width="880">
+</picture>
+
 Lean 4 models of the tax systems of 202 countries and territories, with the shared kernel they import, the
 composer that chains entities, payments and years across countries, and the concept layers that give the models
 shared inputs.
