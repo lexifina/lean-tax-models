@@ -64,7 +64,7 @@ def out (c : Canon) : Out :=
     (benefits := h.childAllowance)
     (detail := [Out.dStr "taxYear" (s!"{c.year} (귀속 {c.year}, calendar year); Seoul resident; 장려금 claimed May {c.year + 1}"),
       Out.d "taxableIncome" taxable, Out.d "taxBeforeCredits" ct,
-      -- STA (Law 21138) art. 100-7(4) deems the payment income tax already paid;
+      -- Restriction of Special Taxation Act (조세특례제한법, Law No. 21138 of 11 November 2025) art. 100-7(4) deems the payment income tax already paid;
       -- art. 100-8(1) refunds it. Report national tax before those refundable credits separately.
       -- Official text and original-language quotation: global/household/hw2/sources/kr_refund_classification.txt.
       -- Accounting presentation for every year; no annual rate or entitlement amount is changed here.
