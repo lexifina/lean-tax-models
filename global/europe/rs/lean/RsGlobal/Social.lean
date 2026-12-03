@@ -140,11 +140,14 @@ def gxCompanyCharges (minB maxB : Int) (g : CanonGlobal) : List Charge :=
       (fun _ => n * empContribYear minB maxB rateBp floorBp? avg) (event := "payroll") (level := .social) (statute := st)
 
 /-- 2300 Self-employed social contributions (preduzetnici paying on actual taxable profit, art. 22(1)(2) & 44(1)). -/
-def selfCharges (minB maxB : Int) (g : CanonGlobal) : List Charge :=
+def selfCharges (minB maxB : Int) (g : CanonGlobal) (inclLoss : Bool := false) : List Charge :=
   if g.entity == .company then [] else
   let floorBp? := workingTimeBpOf g
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.selfEmployment)).flatMap fun (a, i) =>
-    let b := selfAnnualBase minB maxB floorBp? a.wages a.selfEmployment
+  -- 2026: Закон о доприносима чл. 22 (base: taxable profit), 36: «Месечна основица доприноса не може бити нижа од
+  -- најниже месечне основице доприноса»: a preduzetnik with a loss pays on the lowest base too.
+  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.selfEmployment || (inclLoss && a.selfEmployment < 0))).flatMap fun (a, i) =>
+    -- a loss: taxable profit 0, the lowest base applies (чл. 36)
+    let b := selfAnnualBase minB maxB floorBp? a.wages (if a.selfEmployment < 0 then 1 else a.selfEmployment)
     -- ЗЗО чл. 11(1)(18)(24), 15(1)(2)-(3): "приоритетни основ осигурања, који искључује друге основе осигурања"; domestic pension precedes entrepreneur health (CROSO held 25/2019, unchanged by 92/2023).
     let specs := if 0 < a.wages then selfPioOnlySpecs
       else if 0 < a.pension then selfPensionSpecs else selfAllSpecs
@@ -172,7 +175,7 @@ def selfFamily25 : Family :=
 set_option linter.unusedVariables false in
 def selfFamily26 : Family :=
   { name := "2300 Доприноси предузетника (self-employed SSC)", covers := [.sscSelf],
-    run := fun args g prev => selfCharges minMonthlyBase26 maxMonthlyBase26 g }
+    run := fun args g prev => selfCharges minMonthlyBase26 maxMonthlyBase26 g (inclLoss := true) }
 
 def families : List Family := [family25, selfFamily25]
 
