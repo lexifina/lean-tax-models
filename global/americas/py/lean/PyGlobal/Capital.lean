@@ -86,7 +86,7 @@ The true boolean states this particular earlier IRP deduction of acquisition cos
 deduction or a deduction inferred from the historical cost amount. Ordinary art59(1) remains unflagged.
 Art56(3)'s individual annual exemption still applies through taxable. -/
 def priorCost (g : CanonGlobal) (n : Nat) (d : Disposal) : Bool :=
-  -- Corrected 2 Dec 2026 (X-35047bfc): Ley 6380/2019 art. 66, last paragraph (held dnit_ley6380_current.html): "En
+  -- 2 Dec 2026: Ley 6380/2019 art. 66, last paragraph (held dnit_ley6380_current.html): "En
   -- el caso de bienes inmuebles que hayan sido deducidos conforme a este artículo, no serán deducibles al momento de su
   -- enajenación": the same 30 % of the price (art. 59.1 a) with no cost for a home or other immovable whose purchase
   -- was deducted, as for movables (art. 64 last paragraph, Decreto 7047/2022).
@@ -101,7 +101,7 @@ def taxFor (g : CanonGlobal) (n : Nat) (d : Disposal) : Int := divR .down (800 *
 def priorCostStatute : String :=
   "Decreto7047/2022 art1 replacing Decreto3184/2019 Annex31: acquisition cost previously deducted under Ley6380 art64(3) or pre-law fiscal years,30% of sale value; no second acquisition-cost or selling-expense offset against this prescribed base. Ley6380 arts51,56(3),60: individual annual movable-sale exemption remains,8% IRP. Primary fixed rule for2025/2026."
 
-/-- Corrected 2 Dec 2026 (X-674fac5a, X-6417b5de, X-94581e96, X-4b932eaa). Ley 6380/2019 (held
+/-- 2 Dec 2026. Ley 6380/2019 (held
 ) art. 57 num. 9: capital income includes "La incorporación gratuita al
 patrimonio del contribuyente, de bienes muebles e inmuebles situados en el Paraguay"; art. 58: imputed "en el ejercicio
 fiscal en que se obtengan o generen, cuando se trate de dinero" (other property: when the recipient sells it); art. 60:
