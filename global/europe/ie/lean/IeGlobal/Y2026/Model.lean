@@ -50,6 +50,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "Neither amends TCA 1997 s. 28 (33 %) or s. 601 (annual exemption EUR 1 270). The 2025 text therefore stands for 2026."
   | "4400 Stamp duty on conveyances (residential property)" =>
     .same "Neither amends SDCA 1999 Schedule 1 (FA 2025 Part 4 amends ss. 81C, 83D and Part 7 reliefs only). The 2025 text therefore stands for 2026.; Neither amends SDCA 1999 Schedule 1 (FA 2025 Part 4 amends ss. 81C, 83D and Part 7 reliefs only). The 2025 text therefore stands for 2026."
+  | "4400 Stamp duty on conveyances (residential property): linked transactions" =>
+    .same "SDCA 1999 Sch. 1 para. (2) (FA 2012 Sch. 2), not amended by FA 2024 s. 90 or FA 2025 s. 80 (irishstatutebook.ie, read 3 Dec 2026) (A)"
   | "4400 Stamp duty on conveyances (non-residential property)" =>
     .same "Neither amends SDCA 1999 Schedule 1 (FA 2025 Part 4 amends ss. 81C, 83D and Part 7 reliefs only). The 2025 text therefore stands for 2026.; Neither amends SDCA 1999 Schedule 1 (FA 2025 Part 4 amends ss. 81C, 83D and Part 7 reliefs only). The 2025 text therefore stands for 2026."
   | "4400 Stamp duty on stocks or marketable securities" =>
