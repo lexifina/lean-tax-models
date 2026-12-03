@@ -477,6 +477,10 @@ def trRules (tavan : Int) (basitCap : Int) : List Rule := [
       -- GVK md. 25(7)(a), 1475 md. 14: an unreported service period does not establish a taxable excess.
       if serviceYears > 0 then pos (num a "terminationPayment" - tavan * serviceYears) else 0,
     acts := [.add "wages" .pit] },
+  { key := "terminationPayment", who := .adult, name := "Damga vergisi: kıdem tazminatı (binde 7,59)",
+    statute := "488 sayılı Damga Vergisi Kanunu (1) sayılı tablo IV/1-b (maaş, ücret, ... tazminat ve benzeri her ne adla olursa olsun hizmet karşılığı alınan paralar için verilen makbuzlar: binde 7,59); (2) sayılı tablo IV/34 exempts only the wage up to the minimum wage, not a severance payment exempt from income tax under GVK md. 25/7",
+    taxable := fun a _ => pos (num a "terminationPayment"),
+    acts := [.scale "Damga vergisi: kıdem tazminatı (binde 7,59)" [(0, 759)] 1000] },
   { key := "employerHousingValue", who := .adult, name := "İşverence sağlanan konut (ayni ücret)",
     statute := "GVK md. 61, 63 (konut tedariki suretiyle sağlanan menfaatler emsal kirasına göre değerlenir; md. 23/9 100 m2'ye kadar işverene ait konut istisnası uygulanmaz)",
     taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },

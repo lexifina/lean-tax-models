@@ -103,11 +103,27 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   -- of bond disposals held up to 60 months joins the household's capital gains (bonds held longer, 15 %, are not read).
   let bg0 := isum ((g.disposals.filter fun x => x.kind == .bonds && x.heldMonths ≤ 60).map (·.gain))
   let bg := if g.entity == .household && bg0 > 0 then bg0 else 0
-  if i == 0 && d == 0 && r == 0 && bg == 0 then c else
+  -- Income-tax Act 2023 Sixth Schedule Part 1 para (36) and Seventh Schedule para 1 (b): disposal records of listed
+  -- shares (not those of a sponsor, director or placement holder: record flags `sponsor`, `director`, `placement`) are
+  -- each person's annual listed-share gain: exempt up to Tk 50 lakh a person, 15 % above. They are passed on as the
+  -- classified record the income tax already reads (`bdListedShareGains`), when the household states no other gain.
+  let lraws := (arrField g.raw "disposals").toList
+  let lgOf (p : Nat) : Int := pos (isum ((g.disposals.zipIdx.filter fun (x, k) => x.kind == .listedShares && x.person == p &&
+      (let rj := lraws.getD k Lean.Json.null
+       !(boolField rj "sponsor" false) && !(boolField rj "director" false) && !(boolField rj "placement" false))).map (·.1.gain)))
+  let lgs := (List.range c.adults.length).map lgOf
+  let lg := if g.entity == .household && c.capitalGains == 0 && bg == 0 && c.adults.length ≤ 2
+      && !(c.raw.getObjVal? "bdListedShareGains").isOk then isum lgs else 0
+  if i == 0 && d == 0 && r == 0 && bg == 0 && lg == 0 then c else
+  let raw1 := (((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
+             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r))).setObjVal! "capitalGains" (toJson (c.capitalGains + bg + lg))
+  let recs : List Lean.Json := (lgs.zipIdx.filter fun (x, _) => x > 0).map fun (x, p) =>
+    Lean.Json.mkObj [("person", toJson p), ("annualNetGain", toJson x), ("resident", Lean.Json.bool true),
+      ("listedCompanyShares", Lean.Json.bool true), ("sponsor", Lean.Json.bool false), ("director", Lean.Json.bool false),
+      ("placement", Lean.Json.bool false)]
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           capitalGains := c.capitalGains + bg,
-           raw := (((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r))).setObjVal! "capitalGains" (toJson (c.capitalGains + bg)) }
+           capitalGains := c.capitalGains + bg + lg,
+           raw := if lg > 0 then raw1.setObjVal! "bdListedShareGains" (Lean.Json.arr recs.toArray) else raw1 }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with families := m.families ++ [family m], route := fun g => foldRecords [.interest, .dividend, .rent] g (m.route g) }
