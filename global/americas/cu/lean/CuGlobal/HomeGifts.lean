@@ -19,7 +19,7 @@ def name : String := "Impuesto sobre Transmisión de Bienes (donación de vivien
 def rawTransfer (g : CanonGlobal) (i : Nat) : Json :=
   (arrField g.raw "transfers").toList.getD i Json.null
 
-/-- fable1, 2 Dec 2026 (key request CU transfers[].byNotarialDeed; X-39193102, X-1c0717e3). Ley 113 art. 196, 197 a),
+/-- model review, 2 Dec 2026 (key request CU transfers[].byNotarialDeed; X-39193102, X-1c0717e3). Ley 113 art. 196, 197 a),
 199 b), 205 a): a gift of movables or rights (deposits, participations) is a taxed transmisión when it is «sujeto a
 registro público, escritura notarial» or disposed by resolution: 4 % of the value acquired. The line states it with
 `byNotarialDeed` or `registered` true on the transfer; without it such a gift stays outside the tax. -/

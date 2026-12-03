@@ -405,7 +405,25 @@ def extraCharges (p : P) (g : CanonGlobal) (prev : List Charge) : List Charge :=
         let b1 := if r.creditBaseCap < 0 then b else min b r.creditBaseCap
         let c0 := bpOf b1 r.creditBp
         let c1 := if r.creditCap < 0 then c0 else min c0 r.creditCap
-        let c := if r.refundable then c1 else min c1 (pos cit)
+        -- ITA s. 127 (5): the credit is deducted "from the tax otherwise payable ... under this Part" (the federal
+        -- line only). s. 127 (10.1): a Canadian-controlled private corporation (flag `ccpc`) or an eligible Canadian
+        -- public corporation (flag `eligiblePublic`) adds 20 % of the expenditure up to its expenditure limit;
+        -- s. 127 (10.2), (10.6): limit $6 million x ($60 million - A) / $60 million, A = the excess over $15 million
+        -- (at most $60 million) of the prior-year taxable capital employed in Canada (`taxableCapitalPriorYear`,
+        -- private) or of the three-year average revenue (`priorRevenueAverage`, public). s. 127.1 (2), (2.01): the
+        -- 35 % credit on current expenditure within the limit is refunded where it exceeds the tax; the 15 % credit
+        -- on the rest only reduces the tax (carried over otherwise). `rdSpend` is taken as current expenditure.
+        let fl := flagsOf co
+        let fed := pos ((prev.filter fun ch => isCit ch && ch.tax == "Federal corporate income tax").foldl (fun s ch => s + ch.due) 0)
+        let enh := fl.contains "ccpc" || fl.contains "eligiblePublic"
+        let x := pos (num co (if fl.contains "ccpc" then "taxableCapitalPriorYear" else "priorRevenueAverage"))
+        let a : Int := if x ≤ 15000000 then 0 else min 60000000 (x - 15000000)
+        let within := if enh then min b (6000000 * (60000000 - a) / 60000000) else 0
+        let refund := bpOf within 3500
+        let other := bpOf (b - within) 1500
+        -- the tax is reduced first (s. 127 (5)); what is left of the credit is refunded up to the 35 % part
+        let deducted := min (refund + other) fed
+        let c := if r.refundable then c1 else deducted + min refund (refund + other - deducted)
         if c == 0 then [] else [flatCharge .cit r.tax (0 - c) (statute := r.statute) (base := b1)]
       else []
     | none => []
@@ -466,7 +484,7 @@ def params : P :=
   { divAlways := true,
     div := some { tiers := [(0, (-1), 0, 10000)], statute := "Income Tax Act (R.S.C. 1985, c. 1 (5th Supp.)) s. 112 (1) (a taxable dividend received by a corporation from a taxable Canadian corporation, or from a corporation resident in Canada and controlled by it, may be deducted in computing taxable income); payer class is required by s.112(1)(a)-(b); deduction denied by s.112(2.1), (2.2), (2.3), (2.4) when the resolved condition is true (including applicable exceptions/qualifications in (2.21), (2.5), (2.6)); current Act to 2026-10-29, amended 2026-06-18; The ordinary domestic taxable-dividend input bucket denotes a taxable Canadian corporation when payer class is unstated; this is an input convention, not a statutory presumption. A stated ineligible payer class or any resolved statutory denial leaves ordinary corporate tax on.", denyFlags := ["dividendTermPreferredDenied112", "dividendGuaranteeDenied112", "dividendRentalDenied112", "dividendCollateralDenied112"], requiredValues := [("dividendPayerClass112", ["taxableCanadianCorporation", "controlledResidentTaxableCorporation", ""])] },
     gain := some { tiers := [(0, (-1), 0, 5000)], statute := "ITA s. 38 (a) (taxable capital gain: one half of the gain)" },
-    rd := some { creditBp := 1500, tax := "SR&ED investment tax credit", statute := "ITA s. 127 (5), (9) (SR&ED investment tax credit 15 %; 35 % refundable for CCPCs not modelled)" },
+    rd := some { creditBp := 1500, tax := "SR&ED investment tax credit", statute := "ITA s. 127 (5), (9) (SR&ED investment tax credit 15 %, against the federal tax); s. 127 (10.1), (10.2), (10.6) (35 % up to the expenditure limit of $6 million for a Canadian-controlled private or eligible Canadian public corporation); s. 127.1 (2), (2.01) (the 35 % part refunded above the tax)" },
     coop := some { statute := "ITA s. 135 (1) (patronage payments deducted)" },
     don := some { capProfitBp := 7500, statute := "ITA s. 110.1 (1) (a) (gifts up to 75 % of net income)" },
     fdiv := some { tiers := [], statute := "Income Tax Act (R.S.C. 1985, c. 1 (5th Supp.)) s. 112 (1) (a taxable dividend received by a corporation from a taxable Canadian corporation, or from a corporation resident in Canada and controlled by it, may be deducted in computing taxable income) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)" },
@@ -477,7 +495,7 @@ def params26 : P :=
   { divAlways := true,
     div := some { tiers := [(0, (-1), 0, 10000)], statute := "Income Tax Act (R.S.C. 1985, c. 1 (5th Supp.)) s. 112 (1) (a taxable dividend received by a corporation from a taxable Canadian corporation, or from a corporation resident in Canada and controlled by it, may be deducted in computing taxable income); payer class is required by s.112(1)(a)-(b); deduction denied by s.112(2.1), (2.2), (2.3), (2.4) when the resolved condition is true (including applicable exceptions/qualifications in (2.21), (2.5), (2.6)); current Act to 2026-10-29, amended 2026-06-18; The ordinary domestic taxable-dividend input bucket denotes a taxable Canadian corporation when payer class is unstated; this is an input convention, not a statutory presumption. A stated ineligible payer class or any resolved statutory denial leaves ordinary corporate tax on.", denyFlags := ["dividendTermPreferredDenied112", "dividendGuaranteeDenied112", "dividendRentalDenied112", "dividendCollateralDenied112"], requiredValues := [("dividendPayerClass112", ["taxableCanadianCorporation", "controlledResidentTaxableCorporation", ""])] },
     gain := some { tiers := [(0, (-1), 0, 5000)], statute := "ITA s. 38 (a) (taxable capital gain: one half of the gain)" },
-    rd := some { creditBp := 1500, tax := "SR&ED investment tax credit", statute := "ITA s. 127 (5), (9) (SR&ED investment tax credit 15 %; 35 % refundable for CCPCs not modelled)" },
+    rd := some { creditBp := 1500, tax := "SR&ED investment tax credit", statute := "ITA s. 127 (5), (9) (SR&ED investment tax credit 15 %, against the federal tax); s. 127 (10.1), (10.2), (10.6) (35 % up to the expenditure limit of $6 million for a Canadian-controlled private or eligible Canadian public corporation); s. 127.1 (2), (2.01) (the 35 % part refunded above the tax)" },
     coop := some { statute := "ITA s. 135 (1) (patronage payments deducted)" },
     don := some { capProfitBp := 7500, statute := "ITA s. 110.1 (1) (a) (gifts up to 75 % of net income)" },
     fdiv := some { tiers := [], statute := "Income Tax Act (R.S.C. 1985, c. 1 (5th Supp.)) s. 112 (1) (a taxable dividend received by a corporation from a taxable Canadian corporation, or from a corporation resident in Canada and controlled by it, may be deducted in computing taxable income) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)" },

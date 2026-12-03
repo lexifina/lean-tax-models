@@ -51,7 +51,7 @@ def ordinaryPrivate (g : CanonGlobal) (j : Lean.Json) : Bool :=
 def foreignPurchase (j : Lean.Json) : Bool :=
   boolField j "foreign" || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU")
 
-/-- fable1, 2 Dec 2026 (key request CU purchases[].byNotarialDeed; X-71c9f2fe). Ley 113 art. 196: the tax falls on
+/-- model review, 2 Dec 2026 (key request CU purchases[].byNotarialDeed; X-71c9f2fe). Ley 113 art. 196: the tax falls on
 «las transmisiones de bienes muebles e inmuebles, sujetos a registro público, escritura notarial o que se dispongan
 mediante resolución administrativa o judicial»; art. 205 a): 4 % «sobre el valor del bien o derecho que se adquiera».
 A purchase of movables outside the listed kinds (company participations, shares, a business) is charged only when the

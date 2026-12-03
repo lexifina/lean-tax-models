@@ -739,7 +739,11 @@ def ordinaryRightsGain (g : CanonGlobal) : Option Int :=
     (c.adults.length == 2 && c.capitalGains == 0 &&
       ((g.disposals.length == 1 && paidWhole j "person" == some 0) ||
        (g.disposals.isEmpty && hhDisps.size == 1 && paidWhole hj "person" == some 0)) &&
-      c.adults.all (fun x => x.wages == 0 && x.selfEmployment == 0 && x.pension == 0))
+      -- Ley 113 art. 18 (f): a pension stated as a social-security pension is not taxed, so it does not change
+      -- the charge on the attributed sale; any other pension keeps the household outside this scope.
+      c.adults.zipIdx.all (fun (x, n) => x.wages == 0 && x.selfEmployment == 0 &&
+        (x.pension == 0 || c.str? "cuPensionSource" == some "socialSecurity" ||
+          strField (((arrField c.raw "adults")[n]?).getD Lean.Json.null) "cuPensionSource" == "socialSecurity")))
   if !(g.entity == .household && (g.year == 2025 || g.year == 2026) &&
       ownerScope && a.wages == 0 && a.selfEmployment <= 0 && a.pension >= 0 &&
       (a.pension == 0 || c.str? "cuPensionSource" == some "socialSecurity" || strField adult "cuPensionSource" == "socialSecurity") &&
