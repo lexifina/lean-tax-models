@@ -80,7 +80,30 @@ def fee : Family :=
           (event := s!"purchase {i+1}") (level := .state)
           (statute := "N.J.A.C. 18:16-4.2(a),(b),(e); N.J.S.A. 46:15-7,7.1; New Jersey state/county combined grantor RTF; partial category eligibility supplied (18:16-1.1, 2.5, 5.2, 5.12); 2025/2026 base schedule confirmed by NJ Treasury 2026-11-13") }
 
-def families : List Family := [fee]
+/-- P.L. 2025, c. 69 (in force 10 July 2025; N.J. Division of Taxation notices read 3 Dec 2026): the former grantee 1 %
+fee becomes a Graduated Percent Fee on the grantor, "a straight application of a percentage of total consideration":
+1 % above $1,000,000 to $2,000,000, 2 % to $2,500,000, 2.5 % to $3,000,000, 3 % to $3,500,000, 3.5 % above, on Class 2,
+3A, 4A and 4C property (not vacant land), in addition to the realty transfer fee. Deeds recorded from 10 July 2025. -/
+def gpfRateBp (price : Int) : Int :=
+  if price > 3500000 then 350 else if price > 3000000 then 300 else if price > 2500000 then 250
+  else if price > 2000000 then 200 else if price > 1000000 then 100 else 0
+
+def gpfApplies (g : CanonGlobal) (p : Purchase) (i : Nat) : Bool :=
+  let j := facts g i
+  let d := strField j "date"
+  eligible g p i && p.kind != .land && strField j "usNjRtfCategory" != "partial" &&
+    (g.year == 2026 || (g.year == 2025 && d.length >= 10 && d >= "2025-07-10")) && gpfRateBp p.price > 0
+
+def gpf : Family :=
+  { name := "4400 New Jersey graduated percent fee (P.L. 2025, c. 69)", covers := [.transactions],
+    run := fun _ g _ =>
+      (g.purchases.zipIdx.filter fun (p,i) => gpfApplies g p i).map fun (p,i) =>
+        charge .transactions "New Jersey Graduated Percent Fee" p.price id
+          (fun price => divR .down (price * gpfRateBp price) 10000)
+          (event := s!"purchase {i+1}") (level := .state)
+          (statute := "P.L. 2025, c. 69 (N.J.S.A. 46:15-7.2 as amended), from 10 July 2025: grantor fee of 1 / 2 / 2.5 / 3 / 3.5 % of the total consideration above $1,000,000, $2,000,000, $2,500,000, $3,000,000, $3,500,000; Class 2, 3A, 4A, 4C") }
+
+def families : List Family := [fee, gpf]
 
 /-- A specifically established New Jersey deed is outside the Los Angeles levy.
 Every pre-existing event without the explicit eligibility flag is unchanged. -/
@@ -92,6 +115,6 @@ def wrapLa (fs : List Family) : List Family := fs.map fun f =>
 
 def unsupported (g : CanonGlobal) : List String :=
   when (g.purchases.zipIdx.any fun (p,i) => eligible g p i)
-    "New Jersey RTF: grantor deed consideration and category eligibility are supplied facts; separate graduated percent fee, non-deed transfers and recording fees are not included"
+    "New Jersey RTF: grantor deed consideration and category eligibility are supplied facts; the graduated percent fee is charged from 10 July 2025 on non-partial categories; non-deed transfers and recording fees are not included"
 
 end UsGlobal.NjRtf
