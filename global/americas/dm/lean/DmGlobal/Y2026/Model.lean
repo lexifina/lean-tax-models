@@ -72,9 +72,34 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
 
 def homeFamilies : List String := ["4400 Stamp duty on the transfer of immovable property (F2)"]
 
+def dmPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json :=
+  (arrField g.raw "purchases").toList.getD i Lean.Json.null
+
+-- Aliens Land Holding Regulation Act 1995 (Act No. 17 of 1995) ss. 4(2), 16 (Gazetted 25 May 1995; in force 2026):
+-- an alien acquiring land pays a fee equivalent to 10 % of the market value of the land.
+def dmAlienLandFee (marketValue : Int) : Int :=
+  divR .down (10 * max 0 marketValue) 100
+
+def alienLandFee26 : Family :=
+  { name := "4400 Alien landholding fee", covers := [.transactions],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate then none else
+        if !boolField (dmPurchaseJson g i) "dmAlienPurchaser" then none else
+        let mv := if p.assessed > p.price then p.assessed else p.price
+        let due := dmAlienLandFee mv
+        if due ≤ 0 then none else
+        some (flatCharge .transactions "Alien landholding fee" due
+          (event := s!"purchase {i + 1}") (base := mv)
+          (statute := "Aliens Land Holding Regulation Act 1995 (Act No. 17 of 1995) ss. 4(2), 16: alien acquiring land pays 10 % of market value")) }
+
+#guard dmAlienLandFee 500000 == 50000
+#guard dmAlienLandFee 600000 == 60000
+
 def model : GlobalModel :=
   { modelPreHome with
-    families := modelPreHome.families.map fun f =>
+    families := (modelPreHome.families.map fun f =>
       if homeFamilies.contains f.name then
         { f with run := fun a g p =>
             match homeLines g with
@@ -82,7 +107,7 @@ def model : GlobalModel :=
             | some (own, buy) =>
               (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
               ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
-      else f,
+      else f) ++ [alienLandFee26],
     unsupported := fun args g =>
       match homeLines g with
       | none => modelPreHome.unsupported args g

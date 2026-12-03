@@ -51,7 +51,28 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => SkGlobal.Y2026.Consumption.unsupported args g ++ SkGlobal.Corporate.unsupported args g ++ SkGlobal.Y2026.Social.unsupported args g ++ SkGlobal.Capital.unsupported args g ++ SkGlobal.Property.unsupported args g }
 
-def model : GlobalModel := SkGlobal.model.forYear plan
+-- ZDP 595/2003 Z. z. (znenie od 1. 1. 2026) § 7 ods. 1 písm. d), ods. 3, § 43 ods. 1 písm. b), ods. 3 písm. e), ods. 5 písm. a), ods. 6:
+-- 19 % final withholding tax on DDS/PEPP payouts (base = payout minus paid contributions attributable to the payout).
+set_option linter.unusedVariables false in
+def ddsPayout26 : Family :=
+  { name := "1100 daň vyberaná zrážkou z dávky z DDS (19 %, § 43 ods. 3 písm. e))", covers := [],
+    run := fun args g prev =>
+      if g.entity == .company then [] else
+      let pH := intField g.household.raw "skDdsPayout"
+      let payout := pos (if pH != 0 then pH else intField g.raw "skDdsPayout")
+      if payout == 0 then [] else
+      let cH := intField g.household.raw "skDdsPaidContributions"
+      let paid := pos (if cH != 0 then cH else intField g.raw "skDdsPaidContributions")
+      let base := pos (payout - paid)
+      if base == 0 then [] else
+      [flatCharge .pit "Daň vyberaná zrážkou z dávky z DDS (19 %, § 43 ods. 3 písm. e))"
+        (divR .halfUp (19 * base) 100)
+        (statute := "zákon č. 595/2003 Z. z. (znenie od 1. 1. 2026) § 7 ods. 1 písm. d), § 43 ods. 1 písm. b), ods. 3 písm. e), ods. 5 písm. a)")
+        (base := base)] }
+
+def model : GlobalModel :=
+  let m0 := SkGlobal.model.forYear plan
+  { m0 with families := m0.families ++ [ddsPayout26] }
 
 #guard (SkGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

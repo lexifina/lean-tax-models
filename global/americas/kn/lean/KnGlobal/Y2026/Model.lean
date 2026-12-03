@@ -104,9 +104,39 @@ def propertyTax26 : Family :=
 
 #guard ((propertyTax26.run [] { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\":[{\"landValue\":20000}]}").toOption.getD Lean.Json.null, assets := [{ kind := .home, value := 140000 }] } []).map (·.due)) == [120]
 
+/-- Stamp duty on a licence granted under the Aliens Land Holding Regulation Act. Stamps Act,
+Cap. 20.40 (Revision Date 31 Dec 2020) ss. 97, 98(2) and Schedule (Substituted by Act 6 of 1980):
+10 % of the value of the land or XCD 750 whichever is the greater, payable by the alien licensee
+under Aliens Land Holding Regulation Act, Cap. 10.01 (Revision Date 31 Dec 2009) ss. 2, 4(1), 18.
+Applies to real-estate purchases when `purchases[].knAlienLicenceRequired` is true (capturing alien
+status and non-exemption under Cap. 10.01 s. 19 Schedules); absent/false leaves ordinary vendor-paid
+stamp duty unchanged. -/
+def knPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "purchases").toList.getD i Lean.Json.null
+
+def knAlienLicenceDuty (v : Int) : Int :=
+  if v ≤ 0 then 0 else max 750 (divR .down (10 * v) 100)
+
+#guard knAlienLicenceDuty 500000 == 50000 ∧ knAlienLicenceDuty 5000 == 750 ∧ knAlienLicenceDuty 0 == 0
+
+def alienLandLicence26 : Family :=
+  { name := "4400 Alien landholding licence stamp duty", covers := [.transactions],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate then none else
+        if !boolField (knPurchaseJson g i) "knAlienLicenceRequired" then none else
+        let v := max (pos p.price) (pos p.assessed)
+        let due := knAlienLicenceDuty v
+        if due ≤ 0 then none else
+        some (flatCharge .transactions "Alien landholding licence stamp duty" due
+          (event := s!"purchase {i + 1}") (base := v)
+          (statute := "Stamps Act Cap. 20.40 ss. 97, 98(2) and Schedule (Act 6 of 1980); Aliens Land Holding Regulation Act Cap. 10.01 ss. 2, 4(1), 18: 10 % of the value of the land or XCD 750 whichever is the greater")) }
+
+#guard ((alienLandLicence26.run [] { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"purchases\":[{\"knAlienLicenceRequired\":true}]}").toOption.getD Lean.Json.null, purchases := [{ kind := .home, price := 500000 }] } []).map (·.due)) == [50000]
+
 def model : GlobalModel :=
   { KnGlobal.model.forYear plan with
-    families := (KnGlobal.model.forYear plan).families ++ [selfEmployedFamily26, propertyTax26] }
+    families := (KnGlobal.model.forYear plan).families ++ [selfEmployedFamily26, propertyTax26, alienLandLicence26] }
 
 #guard (KnGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

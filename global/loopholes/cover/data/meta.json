@@ -491,7 +491,7 @@
 "currency": "XCD",
 "exe": "global/americas/dm/lean/.lake/build/bin/dmglobal",
 "fx": 2.7,
-"mtime": 1796287795,
+"mtime": 1796291860,
 "years": [
 2025,
 2026
@@ -969,7 +969,7 @@
 "currency": "XCD",
 "exe": "global/americas/kn/lean/.lake/build/bin/knglobal",
 "fx": 2.7,
-"mtime": 1796250617,
+"mtime": 1796292023,
 "years": [
 2025,
 2026
@@ -1463,7 +1463,7 @@
 "currency": "PLN",
 "exe": "global/europe/pl/lean/.lake/build/bin/plglobal",
 "fx": 3.77,
-"mtime": 1796282454,
+"mtime": 1796291822,
 "years": [
 2022,
 2023,
@@ -1640,7 +1640,7 @@
 "currency": "EUR",
 "exe": "global/europe/sk/lean/.lake/build/bin/skglobal",
 "fx": 0.885,
-"mtime": 1795994967,
+"mtime": 1796291969,
 "years": [
 2025,
 2026
