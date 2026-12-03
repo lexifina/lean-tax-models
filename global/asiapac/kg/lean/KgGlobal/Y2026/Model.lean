@@ -101,9 +101,27 @@ def nalogNaImushchestvoNotes26 (g : CanonGlobal) : List String :=
 #guard kgPropertyTax 100 80 63 1 0 18 10 == 1260
 #guard kgPropertyTax 200 150 63 1 400 18 10 == 3870
 
+/-- Individual entrepreneur social insurance contributions (2300): Law No. 8 of 24 Jan 2004 arts. 6(1) (>=6%) and
+6(2-1) (>=3% market traders), active 2026-07-22, on prior-year average monthly wage (2026 STI republic average: 36,047 KGS). -/
+def famSe26 : Family :=
+  { name := "2300 Страховые взносы ИП", covers := [.sscSelf],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.household.adults.zipIdx.filterMap fun (a, k) =>
+        let adult := (arrField g.household.raw "adults")[k]?.getD Lean.Json.null
+        if a.selfEmployment > 0 && boolField adult "kgEntrepreneurSocial" then
+          let avgMoRaw := intField g.household.raw "avgMonthlyWage"
+          let avgMo := if avgMoRaw > 0 then avgMoRaw else 36047
+          let rateBp := if boolField adult "kgMarketTrader" then 300 else 600
+          let annualBase := 12 * avgMo
+          let due := divR .down (rateBp * annualBase) 10000
+          some (flatCharge .sscSelf "Страховые взносы ИП" due (event := s!"adult {k + 1}") (level := .social) (base := annualBase)
+            (statute := "Law No. 8 of 24 Jan 2004 arts. 6(1), 6(2-1): >=6% (>=3% market traders) of prior-year average monthly wage (2026 STI table: 36,047 KGS/mo)"))
+        else none }
+
 def model : GlobalModel :=
   { KgGlobal.model.forYear plan with
-    families := (KgGlobal.model.forYear plan).families ++ [nalogNaImushchestvo26],
+    families := (KgGlobal.model.forYear plan).families ++ [nalogNaImushchestvo26, famSe26],
     unsupported := fun args g => (KgGlobal.model.forYear plan).unsupported args g ++ nalogNaImushchestvoNotes26 g }
 
 #guard KgGlobal.model.families.all (fun f => !plan.isUnknown f)

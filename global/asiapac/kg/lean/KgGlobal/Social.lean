@@ -34,8 +34,13 @@ def fam0 : Family :=
           -- the adult's `kgEmployerArticle2: true`. The art. 13(3) minimum base (100 % of the district average wage) is not
           -- applied: the district and the wage series are not in the inputs.
           let adult := (arrField g.household.raw "adults")[k]?.getD Lean.Json.null
+          -- Law No. 8 of 24 Jan 2004 art. 13(4) (2026): combined SSC base capped at 20x prior-year republic average monthly wage (240x annual).
+          let repCap := match g.household.raw.getObjValAs? Int "kgRepublicAvgMonthlyWage" with
+            | .ok r => if r > 0 then 240 * r else 0
+            | .error _ => 0
+          let capBase (b : Int) : Int := if repCap > 0 then min b repCap else b
           if boolField adult "kgEmployerArticle2" then
-            [charge .sscEmployer "Страховые взносы (employer 17.25 %)" a.wages pos (fun b => divR .down (1725 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on Tariffs of Insurance Contributions art. 2(1)(а), for the employers of art. 2-2(3)")]
+            [charge .sscEmployer "Страховые взносы (employer 17.25 %)" a.wages (fun w => capBase (pos w)) (fun b => divR .down (1725 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on Tariffs of Insurance Contributions art. 2(1)(а), art. 13(4)")]
           else
             -- 2 Dec 2026: art. 13(3)(б): the employer contribution of art.
             -- 2-2(1) «не может быть меньше суммы, исчисленной от 100 процентов среднемесячной заработной платы». The average
@@ -44,7 +49,7 @@ def fam0 : Family :=
             let avg := match g.household.raw.getObjValAs? Int "avgMonthlyWage" with
               | .ok x => if x > 0 then 12 * x else 0
               | .error _ => 0
-            [charge .sscEmployer "Страховые взносы (employer 2.25 %)" a.wages (fun w => if w > 0 then max w avg else 0) (fun b => divR .down (225 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on Tariffs of Insurance Contributions art. 2-2(1)(а) (Law No. 136 of 23 July 2024 art. 7)")]) }
+            [charge .sscEmployer "Страховые взносы (employer 2.25 %)" a.wages (fun w => if w > 0 then capBase (max w avg) else 0) (fun b => divR .down (225 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on Tariffs of Insurance Contributions art. 2-2(1)(а), art. 13(4)")]) }
 
 def families : List Family := [fam0]
 

@@ -462,7 +462,16 @@ def other (c : Canon) (o : Options) : Other :=
   -- gross dividend = net / (1 − 35 %), to the euro; credit = gross − net (art. 31: dividend "to include tax")
   let dGross := if o.dividendsDeclared then divR .halfUp (c.dividends * 10000) (10000 - companyRateBp) else 0
   let dCred := dGross * 35  -- cents: 35 % of the gross (before the art. 12(1)(c)(iii) split)
-  { declared := iDecl + rDecl, divCredit := dCred, flatCents := iWht + rFin,
+  -- Income Tax Act (Cap. 123, consolidation up to Act III of 2026):
+  -- art. 4(1)(c): foreign dividends outside the Maltese taxed-account full-imputation exclusion of art. 68(1)
+  -- enter chargeable income at progressive rates (art. 56(1)) without the 35 % domestic imputation credit;
+  -- art. 4(1) & art. 5(1)(a): taxable capital gains (non-exempt securities, business, IP, or immovable property
+  -- outside art. 5A) enter chargeable income at progressive rates;
+  -- art. 5A(5)(a): standard final property transfer tax is 8 % of transfer value (800 bp).
+  let foreignDiv := if inScope then pos (intField c.raw "mtForeignDividends") else 0
+  let taxableCg := if inScope then pos (intField c.raw "mtTaxableCapitalGains") else 0
+  let propTransferFin := if inScope then pos (intField c.raw "mtPropertyTransferValue") * 8 else 0
+  { declared := iDecl + rDecl + foreignDiv + taxableCg, divCredit := dCred, flatCents := iWht + rFin + propTransferFin,
     interestWht := toEuro iWht, rentFinal := toEuro rFin, divGross := dGross }
 
 /-- Part-time 10 % (art. 90A): the qualifying part of `pt` (capped at €10,000) and the tax on it (cents). -/

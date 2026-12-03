@@ -12,7 +12,7 @@ import TaxKernel.Global2
 |---|---|
 | VAT | unchanged (consolidation to Act III of 2026) | |
 | excise | unchanged (TEDB) | |
-| CIT | unchanged; art. 14 (1) (n) childcare cap on `employerChildcareFees` (opusA2, 30 Nov) | `Y2026.Childcare` |
+| CIT | unchanged; art. 14 (1) (n) childcare cap on `employerChildcareFees` (30 Nov) | `Y2026.Childcare` |
 | PIT | art. 56 (1) tables of Act III of 2026 transcribed (NVG, 2026-11-25); contributions and allowance at 2025 values (B) | |
 | others | unknown | |
 -/

@@ -61,6 +61,8 @@ def out (c : Canon) : Out :=
   let uncomputed := uncomputedEmployeeAdults c
   let rp? := some (c.int? "rp" |>.getD 100)  -- расчетный показатель: 100 KGS (Law No. 6 of 24.01.2004 ст. 1; unchanged; Cabinet KR gov.kg 2022: "в 1-кратном размере расчетного показателя (100 сомов)", SHA256 48b206d664b61033a695b147aabcc110621454f3a87773f93e77c5cac4e4dedd)
   let avg? := c.int? "avgMonthlyWage"
+  -- Law No. 8 of 24 Jan 2004 art. 13(4) (2026): monthly SSC base capped at 20x prior-year republic average monthly wage (240x annual).
+  let repAvg? := c.int? "kgRepublicAvgMonthlyWage"
   let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
     let w := pos a.wages
     -- Art. 191(2)(4), effective 2024-01-01 by Law 78 art. 18(1)(7): employment income before age 16.
@@ -75,7 +77,10 @@ def out (c : Canon) : Out :=
     -- Tariffs Law art. 11(3), unchanged in 2025/2026: lawful under-16 employment is exempt.
     -- If that hiring qualification is missing, this class is uncomputed and identified below.
     -- The ordinary employee tariff remains applicable from age 16.
-    let soc := if exemptWages then 0 else pct (employeeRate c i) w
+    let socW := match repAvg? with
+      | some r => if r > 0 then min w (240 * r) else w
+      | none => w
+    let soc := if exemptWages then 0 else pct (employeeRate c i) socW
     -- Art. 194(3) excludes contributions on income exempt from PIT from the deduction.
     let deductibleSoc := if exemptWages then 0 else soc
     let deps := if i = 0 then (c.childrenUnder 18 : Int) else 0
@@ -87,8 +92,18 @@ def out (c : Canon) : Out :=
     let floorApplies := match avg? with
       | some avgW => !exemptWages && !(boolField adult "homeownersAssociationEmployee") && w > 0 && w ≤ 12 * avgW
       | none => false
-    let base := if floorApplies then wBase + pos a.selfEmployment else pos (wBase + pos a.selfEmployment - deductibleSoc - ded)
-    (sched.tax Rule.unitHalfUp base, soc, base)
+    -- Tax Code (No. 3 of 18 Jan 2022) arts. 185(3), 414(1), 416(1)-(2), 416(4)(1), 417(2) (ed45757, 2026):
+    -- patent tax in lieu of 10% PIT; 8,000,000 KGS 12-month cap (except trading); 15% reduction for 365-day non-trading patent.
+    let patMo := intField adult "kgPatentMonthlyTax"
+    let patTrading := boolField adult "kgPatentTrading"
+    let patEligible := patMo > 0 && (pos a.selfEmployment ≤ 8000000 || patTrading)
+    let seForPit := if patEligible then 0 else pos a.selfEmployment
+    let patAnnual := if patEligible then
+      let raw := 12 * patMo
+      if boolField adult "kgPatentAnnualDiscount" && !patTrading then divR .halfUp (85 * raw) 100 else raw
+    else 0
+    let base := if floorApplies then wBase + seForPit else pos (wBase + seForPit - deductibleSoc - ded)
+    (sched.tax Rule.unitHalfUp base + patAnnual, soc, base)
   let earnTax := sumInts (rows.map (·.1))
   let soc := sumInts (rows.map (·.2.1))
   let rentTax := pct rate (pos c.rentalIncome)
