@@ -49,9 +49,13 @@ def inssAnnual26 (annualWage : Int) : Int :=
 `force` (30 Nov 2026): the form the taxpayer elects (Lei 9.250/1995 art. 10: the desconto simplificado
 replaces the deductions "à opção do contribuinte"; arts. 4 and 8 for the declaração completa): `some false` = completa,
 `some true` = simplificada, `none` = the lower tax (the model's default, unchanged). -/
-def decl26F (force : Option Bool) (ti prev : Int) (deps : Nat) : Int × Bool :=
+def decl26F (force : Option Bool) (ti prev : Int) (deps : Nat) (incent : Int := 0) : Int × Bool :=
   let red := fun (t : Int) => pos (t - reduction26 ti)
-  let full := red ((Rule.mk .halfUp 1).ofTicks (annual26 (pos (ti - prev - BrTax.dependent * deps))))
+  let fullT := red ((Rule.mk .halfUp 1).ofTicks (annual26 (pos (ti - prev - BrTax.dependent * deps))))
+  -- Lei 9.250/1995 art. 12 I-III (caput as amended by Lei 15.270/2025): contributions to the funds of the councils of
+  -- children's and of elderly people's rights, PRONAC cultural projects and audiovisual investments are deducted from the
+  -- tax; Lei 9.532/1997 art. 22: together at most 6 % of the tax due; only in the declaração completa (art. 10)
+  let full := pos (fullT - min (pos incent) (divR .down (600 * fullT) BP))
   let simp := red ((Rule.mk .halfUp 1).ofTicks
     (annual26 (pos (ti - min simplifiedCap26 (divR .down (BrTax.simplifiedPct * ti) BP)))))
   match force with
@@ -81,6 +85,8 @@ def unsup26 (c : Canon) : List String :=
 
 def out26 (c : Canon) : Out :=
   let n := c.nChildren
+  -- household `brArt12Contributions` (reais): the year's contributions under Lei 9.250 art. 12 I-III, made by the first adult
+  let inc := pos ((c.int? "brArt12Contributions").getD 0) * 100
   let a1 := c.adult1
   let prev1 := inssAnnual26 a1.wages
   -- 2 Dec 2026: Lei 9.250/1995 art. 8º II e) and art. 11 (Lei 9.532/1997 art. 11): contributions
@@ -89,7 +95,7 @@ def out26 (c : Canon) : Out :=
   let pgOf := fun (ti : Int) => if a1.wages > 0 then min (max 0 c.pensionContributions * 100) (ti * 12 / 100) else 0
   match c.adult2? with
   | none =>
-    let (t, s) := decl26F (formOf c) (BrTax.taxable a1 c.rentalIncome) (prev1 + pgOf (BrTax.taxable a1 c.rentalIncome)) n
+    let (t, s) := decl26F (formOf c) (BrTax.taxable a1 c.rentalIncome) (prev1 + pgOf (BrTax.taxable a1 c.rentalIncome)) n inc
     Out.make c "BR" "BRL" (BrTax.toReais t) (employeeSocial := BrTax.toReais prev1)
       (detail := [Out.d "taxableIncome" (BrTax.toReais (BrTax.taxable a1 c.rentalIncome)), Out.dStr "form" (if s then "simplificado" else "completo")])
       (unsupported := unsup26 c)
@@ -97,8 +103,8 @@ def out26 (c : Canon) : Out :=
     let prev2 := inssAnnual26 a2.wages
     let ti1 := BrTax.taxable a1 (half1 c.rentalIncome)
     let ti2 := BrTax.taxable a2 (half2 c.rentalIncome)
-    let optA := (decl26F (formOf c) ti1 (prev1 + pgOf ti1) n).1 + (decl26F (formOf c) ti2 prev2 0).1
-    let optB := (decl26F (formOf c) ti1 (prev1 + pgOf ti1) 0).1 + (decl26F (formOf c) ti2 prev2 n).1
+    let optA := (decl26F (formOf c) ti1 (prev1 + pgOf ti1) n inc).1 + (decl26F (formOf c) ti2 prev2 0).1
+    let optB := (decl26F (formOf c) ti1 (prev1 + pgOf ti1) 0 inc).1 + (decl26F (formOf c) ti2 prev2 n).1
     let t := min optA optB
     Out.make c "BR" "BRL" (BrTax.toReais t) (employeeSocial := BrTax.toReais (prev1 + prev2))
       (detail := [Out.d "taxableIncome" (BrTax.toReais (ti1 + ti2)),
