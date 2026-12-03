@@ -91,7 +91,8 @@ def contractingEntityCharges (g : CanonGlobal) : List Charge :=
   let ias : Int := if g.year == 2025 then 52250 else 53713
   (arrField g.household.raw "adults").toList.zipIdx.flatMap fun (adult, i) =>
     let share := intField adult "mainClientShare"
-    let services := max 0 (intField adult "selfEmployment") + max 0 (intField adult "businessRevenue")
+    -- the gross receipts: businessRevenue when given (selfEmployment then holds the taxable part derived from it)
+    let services := if intField adult "businessRevenue" > 0 then intField adult "businessRevenue" else max 0 (intField adult "selfEmployment")
     if share ≤ 50 || share > 100 || services * 100 < 6 * ias then [] else
     let client := services * share / 100
     let rate : Int := if share > 80 then 10 else 7
