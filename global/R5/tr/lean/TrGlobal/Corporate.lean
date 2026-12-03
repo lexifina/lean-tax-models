@@ -26,8 +26,8 @@ open TaxKernel TaxKernel.Global R5Common
 
 /-! KVK art. 32(1) says “kurum kazancı üzerinden %25 oranında alınır” ordinarily,
 and “kurumlar vergisi %30 oranında alınır” for listed institutions and the
-companies operating as contracting parties on Law 3996 build-operate-transfer
-or Law 6428 health partnership projects. Law 7524 arts. 35, 60(f) apply the
+companies operating as contracting parties on Law No. 3996 of 8 June 1994 build-operate-transfer
+or Law No. 6428 of 21 February 2013 health partnership projects. Law 7524 arts. 35, 60(f) apply the
 added project categories to ordinary 2025+ tax periods and special accounting
 periods beginning in calendar 2025 or later; the official 2026 consolidation
 retains the rate.
