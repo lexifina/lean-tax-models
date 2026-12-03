@@ -86,8 +86,23 @@ def capital26 : Family :=
            (statute := "SDC Law 117(Ι)/2002 s. 3(1)(α), transitional rule of the 2026 reform: 17 % on dividends paid to 31.12.2031 out of profits of tax years up to and including 2025")] else []) ++ cgt26Charges g
       else cgt26Charges g }
 
+/-- SDC Law 117(Ι)/2002 s. 3(1)(α) as replaced by Law 245(I)/2025: dividends paid to 31.12.2031 out of profits of tax
+years up to 2025 keep 17 %. The PIT line charges household dividends at 5 %; the part of them named in
+`dividendsFromPre2026Profits` (after what the dividend records used) bears the 12-point difference here. -/
+def hhPre26 : Family :=
+  { name := "1100 SDC dividends of pre-2026 profits (household)", covers := [],
+    run := fun args g _ =>
+      if g.entity == .company || args.contains "--non-dom" then [] else
+      let domesticDiv := isum ((g.incomes.filter (fun x => x.kind == .dividend && !x.foreign)).map (·.amount))
+      let key := pos ((g.household.int? "dividendsFromPre2026Profits").getD 0)
+      let top := min (pos g.household.dividends) (pos (key - pos domesticDiv))
+      if top == 0 then [] else
+      [charge .pit "Έκτακτη εισφορά για την άμυνα (μερίσματα από κέρδη έως το 2025, 17 % αντί 5 %)" top pos
+         (fun x => divR .down (1200 * x) BP) (event := "household dividends of pre-2026 profits")
+         (statute := "SDC Law 117(Ι)/2002 s. 3(1)(α) as replaced by Law 245(I)/2025: 17 % stays on dividends paid to 31.12.2031 out of profits of tax years up to 2025 (5 % of it on the PIT line)")] }
+
 def families26 : List Family := [corporate26]
-def capitalFamilies26 : List Family := [capital26]
+def capitalFamilies26 : List Family := [capital26, hhPre26]
 
 def unsupported26 (g : CanonGlobal) : List String :=
   (if g.entity == .company then ["Φόρος παρακράτησης (μη κάτοικοι) on dividends and interest (SDC s. 3(2) (a1), (b1)): 2026 not modelled (incomplete)"] else [])
