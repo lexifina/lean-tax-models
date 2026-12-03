@@ -1526,7 +1526,7 @@
 "currency": "RON",
 "exe": "global/europe/ro/lean/.lake/build/bin/roglobal",
 "fx": 4.45,
-"mtime": 1796232081,
+"mtime": 1796287103,
 "years": [
 2025,
 2026
@@ -1770,7 +1770,7 @@
 "currency": "THB",
 "exe": "global/asiapac/th/lean/.lake/build/bin/thglobal",
 "fx": 33.5,
-"mtime": 1796279375,
+"mtime": 1796286959,
 "years": [
 2025,
 2026

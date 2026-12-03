@@ -476,7 +476,13 @@ def rules25 : List Rule := [
     statute := "Codul fiscal art. 59 alin. (1) lit. a), art. 76, art. 78, art. 139, art. 157",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
-def rules26 : List Rule := rules25
+def rules26 : List Rule := rules25 ++ [
+  { key := "pensionContributions", who := .household, name := "Deducerea contribuțiilor la fonduri de pensii facultative",
+    statute := "Codul fiscal art. 78 alin. (2) lit. a) (iii) (ANAF consolidated text, received 28 November 2026): contribuțiile la fondurile de pensii facultative potrivit Legii nr. 204/2006, suportate de angajați, «care la nivelul anului să nu se depășească echivalentul în lei al sumei de 400 euro», are deducted from the wage tax base; the euro is taken at 4.9741 lei (the rate already used in this model), household key roEurLeiX10000 to state another",
+    taxable := fun h _ => if (arr h "adults").any (fun a => num a "wages" > 0) then
+        0 - min (pos (num h "pensionContributions")) (400 * (if num h "roEurLeiX10000" > 0 then num h "roEurLeiX10000" else 49741) / 10000) else 0,
+    -- the deduction comes off the wage tax base after the social contributions: 10 % of it less income tax (art. 64)
+    acts := [.flat "Impozit pe venit: deducerea contribuțiilor la pensii facultative (10 %)" 1000] }]
 def disp25 : List DispRule := []
 def disp26 : List DispRule := []
 

@@ -1,3 +1,4 @@
+import ThGlobal.ForeignRemitted
 import ThGlobal.SsoScope
 import ThGlobal.Model
 import ThGlobal.CxxConcepts
@@ -33,4 +34,4 @@ def datedPropertyTransferCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
   { d with base := propertyTransferCoverage d.base, years := d.years.map propertyTransferCoverage }
 
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (ThGlobal.SsoScope.dated (datedPropertyTransferCoverage (ThGlobal.EntityPitConcepts.wrapD (datedBusinessDisposalCoverage (ThGlobal.HouseholdConcepts.dated (ThGlobal.CxxConcepts.wrap (ThGlobal.CxeConcepts.wrapD ThGlobal.SsoScope.beforeConcepts))))))) args
+  TaxKernel.Global.datedMain legacyMain (ThGlobal.ForeignRemitted.dated (ThGlobal.SsoScope.dated (datedPropertyTransferCoverage (ThGlobal.EntityPitConcepts.wrapD (datedBusinessDisposalCoverage (ThGlobal.HouseholdConcepts.dated (ThGlobal.CxxConcepts.wrap (ThGlobal.CxeConcepts.wrapD ThGlobal.SsoScope.beforeConcepts)))))))) args
