@@ -75,9 +75,30 @@ def prometNotes26 (g : CanonGlobal) : List String :=
 
 #guard ((prometNekretnina26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 250000 }] } []).map (·.due)) == [12500]
 
+/-- Zakon o porezu na promet nekretnina i porezu na naslijeđe i poklone (Službene novine Kantona Sarajevo 28/18).
+Član 17 (2): the tax falls also on movables, «uključujući i gotov novac, novčana potraživanja i vrijednosne papire
+ako je pojedinačna vrijednost veća od 5.000 KM»; član 18: the taxpayer is the individual who inherits or receives
+the gift in the Canton; član 20 (1): the base is the value received; član 21: «Porez na nasljeđe plaća se po stopi
+od 8%», «Porez na poklone plaća se po stopi od 10%»; član 22 (2): children, the spouse and parents are exempt.
+A `transfers[]` record received by a household in Kanton Sarajevo (household `region`; the Canton when none is
+named, as for purchases) is charged on its whole value when above 5,000 KM; records to a child, spouse, parent or
+a charity are not charged. Real property passes on the same rates without the 5,000 KM test of član 17 (2); the
+record does not say what passes, so every record is tested against the 5,000 KM. -/
+def poklon26 : Family :=
+  { name := "4300 Porez na naslijeđe i poklone (Kanton Sarajevo)", covers := [.estate],
+    run := fun _ g _ =>
+      let region := strField g.household.raw "region" (strField g.raw "region")
+      if !baSarajevo region then [] else
+      g.transfers.zipIdx.filterMap fun (t, i) =>
+        if [Relation.child, .spouse, .parent, .charity].contains t.relation || t.value ≤ 5000 then none else
+        let gift := t.kind != .inheritance
+        some (charge .estate (if gift then "Porez na poklone (10 %)" else "Porez na naslijeđe (8 %)") t.value id
+          (fun v => divR .down ((if gift then 10 else 8) * v) 100) (event := s!"transfer {i + 1}") (level := .state)
+          (statute := "Zakon o porezu na promet nekretnina i porezu na naslijeđe i poklone (Sl. novine Kantona Sarajevo 28/18) čl. 17 (2), 18, 20 (1), 21, 22 (2)")) }
+
 def model : GlobalModel :=
   { BaGlobal.model.forYear plan with
-    families := (BaGlobal.model.forYear plan).families ++ [prometNekretnina26],
+    families := (BaGlobal.model.forYear plan).families ++ [prometNekretnina26, poklon26],
     unsupported := fun args g => (BaGlobal.model.forYear plan).unsupported args g ++ prometNotes26 g }
 
 #guard (BaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
