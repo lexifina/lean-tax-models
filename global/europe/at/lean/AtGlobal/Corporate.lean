@@ -95,11 +95,27 @@ private def nonDividendCharges (g : CanonGlobal) : List Charge :=
       if payment.kind == .royalty then rates.chargeOf { payment with stakeBp := max 0 payment.stakeBp } index
       else rates.chargeOf payment index
 
+/-- EStG 1988 § 11 Abs. 1 (RIS, Fassung 1 June 2026; KStG § 7 Abs. 2 applies the income rules to corporations): "kann
+ein Investitionsfreibetrag als Betriebsausgabe geltend gemacht werden"; Z 2: "insgesamt höchstens von Anschaffungs-
+oder Herstellungskosten in Höhe von 1 000 000 Euro im Wirtschaftsjahr". § 124b Z 480: for cost falling after
+31 October 2025 and before 1 January 2027 the allowance is "20 % der begünstigten Anschaffungs- oder Herstellungskosten
+und 22 % ... bei Wirtschaftsgütern, deren Anschaffung oder Herstellung dem Bereich Ökologisierung zuzuordnen ist".
+Inputs for the 2026 calendar business year: `company.atInvestmentAllowanceCost` (qualifying cost of new depreciable
+fixed assets under § 11 Abs. 2-3, other than ecological) and `company.atInvestmentAllowanceEcoCost` (ecological
+assets); the stated profit is the profit before the allowance. The ceiling is used for the ecological cost first. -/
+def investitionsfreibetrag (g : CanonGlobal) : Int :=
+  if g.entity != .company || g.year != 2026 then 0 else
+  let co := g.raw.getObjValD "company"
+  let eco := min 1000000 (pos (intField co "atInvestmentAllowanceEcoCost"))
+  let other := min (1000000 - eco) (pos (intField co "atInvestmentAllowanceCost"))
+  (22 * eco + 20 * other) / 100
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Körperschaftsteuer", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [cit.citCharge g.company citStatute] else [])
+       (if g.entity == .company then [cit.citCharge { g.company with profit := g.company.profit - investitionsfreibetrag g }
+           (citStatute ++ (if investitionsfreibetrag g > 0 then s!"; EStG § 11 Abs. 1 Z 1-2, § 124b Z 480: Investitionsfreibetrag {investitionsfreibetrag g} (20 % / 22 % of at most EUR 1,000,000 of cost)" else ""))] else [])
        ++ (if g.entity == .company then
              if g.year == 2025 || g.year == 2026 then dividendCharges g else []
            else []) },

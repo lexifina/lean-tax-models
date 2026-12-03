@@ -465,7 +465,7 @@ def params : P :=
 def params26 : P :=
   { div := some { tiers := [(1000, (-1), 365, 10000)], statute := "ZDP § 19 (1) (ze), (3) (mateřská společnost: at least 10 % for at least 12 months)" },
     gain := some { tiers := [(1000, (-1), 365, 10000)], statute := "ZDP § 19 (1) (zi) (gains on a holding meeting the § 19 (3) conditions: at least 10 % for 12 months)" },
-    rd := some { extra := [((-1), 10000)], statute := "ZDP § 34 (4), §§ 34a-34e (odpočet na podporu výzkumu a vývoje: 100 % of the expenses; 110 % on the increase not modelled)" },
+    rd := some { extra := [(50000000, 15000), ((-1), 10000)], statute := "ZDP § 34 (4), § 34a (1)-(2) as amended by zákon 360/2025 Sb. for periods beginning from 1 January 2026 (odpočet na podporu výzkumu a vývoje: 150 % of the expenses up to the limit of 50 000 000 Kč and 100 % above it; the limit shared inside an odpočtový celek, § 34a (3)-(4), § 34aa, and its reduction for a short period, § 34a (5), are not tested)" },
     don := some { capProfitBp := 1000, statute := "ZDP § 20 (8) (gifts at most 10 % of the reduced base)" },
     amort := some { den := 15, statute := "ZDP § 23 odst. 15 (kladný oceňovací rozdíl při koupi obchodního závodu se zahrnuje do výdajů rovnoměrně během 180 měsíců)" } }
 
