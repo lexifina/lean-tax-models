@@ -75,6 +75,7 @@ def decideFor (year : String) (household : Canon) : Decision :=
   else if (["municipality", "region", "businessMunicipality", "municipalAssessment"].any fun key =>
       present raw key && (household.str? key).isNone) then .unsupported "invalid municipal assessment or place (SteG Art. 75-77)"
   else match year, town with
+    | "2026", "" => .assessed 150 "SteG Art. 75 Abs. 3 minimum 150 %, the rate every municipality verified for Steuerjahr 2026 set (ten of eleven; Triesenberg not read): municipality not given"
     | _, "" => .legacy
     | "2025", "schaan" => .assessed 150 "Schaan GR 281, 26.11.2025: 150% auf die Landessteuer für das Steuerjahr 2025"
     | "2025", "ruggell" => .assessed 160 "Ruggell GR 15/25, Gemeindefinanzen, 25.11.2025, Steuerjahr 2025"
@@ -83,8 +84,15 @@ def decideFor (year : String) (household : Canon) : Decision :=
     | "2025", "vaduz" => .assessed 150 "Vaduz Voranschlag 2025, 06.11.2024"
     | "2026", "vaduz" => .assessed 150 "Vaduz Voranschlag 2026, 26.11.2025"
     | "2025", "planken" => .assessed 150 "Planken GRB 2025/238, 25.11.2025"
-    | "2026", "eschen" => .unsupported "Eschen 2026: referendum outcome not established (notice of 16.11.2026)"
-    | "2026", "planken" => .unsupported "Planken 2026: referendum outcome not established (GRB 2026/339)"
+    | "2026", "eschen" => .assessed 150 "Eschen GR 15/26, 11.11.2026: 150 % for Veranlagungsjahr 2026"
+    | "2026", "planken" => .assessed 150 "Planken GR 39, Beschluss 2026/339, 24.11.2026: 150 % for Steuerjahr 2026"
+    | "2026", "balzers" => .assessed 150 "Balzers GR 61/26, 25.11.2026: 150 % for Steuerjahr 2026"
+    | "2026", "gamprin" => .assessed 150 "Gamprin GR 15/26, 11.11.2026: 150 % for Steuerjahr 2026"
+    | "2026", "mauren" => .assessed 150 "Mauren GR 64/26, 25.11.2026: 150 % for Steuerjahr 2026"
+    | "2026", "ruggell" => .assessed 150 "Ruggell GR 15/26, 25.11.2026: 150 % for Steuerjahr 2026"
+    | "2026", "schaan" => .assessed 150 "Schaan municipal tax page (read 3.12.2026): 150 %"
+    | "2026", "schellenberg" => .assessed 150 "Schellenberg GR 11/26, 18.11.2026: Voranschlag 2027, 150 %"
+    | "2026", "triesen" => .assessed 150 "Triesen GR 16/26, 17.11.2026: 150 % for Steuerjahr 2026"
     | _, _ => .unsupported "annual rate not established for this municipality (SteG Art. 75 Abs. 3)"
 
 private def stateRappen (household : Canon) (result : Json) : Int :=

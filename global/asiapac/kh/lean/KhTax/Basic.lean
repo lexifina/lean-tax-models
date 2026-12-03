@@ -11,7 +11,7 @@ Original quotes, versions and conditions
 PDFs, original Khmer quotations, hashes, URLs and conditions
 Ordinary wages default to resident covered employment. Explicit adult.taxResident=false selects
 ordinary taxable Cambodian-source salary for the nonresident calculation. Residence does not
-by itself determine Labour Law pension coverage; that contribution remains separate.
+by itself determine Labour Law (Royal Kram No. CS/RKM/0397/01 of 13 March 1997) pension coverage; that contribution remains separate.
 An adult's factual nssfPensionCovered=false excludes wages outside that scheme; public-sector
 schemes, voluntary contributions and benefits, and partial-year employment are not computed.
 Mandatory contributions end at age60; the annual age field is treated as the status throughout the year.
