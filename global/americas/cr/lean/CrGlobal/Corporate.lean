@@ -61,7 +61,32 @@ def citFor (y : Nat) : Family :=
 def citF : Family :=
   { citFor 2025 with run := fun args g prev => (citFor g.year).run args g prev }
 
-def families : List Family := [citF]
+/-- Ley 7092 art. 15 b), last paragraph (SINALEVI text): for the reduced scale of legal persons with gross income up to
+the yearly ceiling, "Reglamentariamente, la Administración Tributaria podrá establecer las condiciones que se estimen
+necesarias para prevenir o corregir el fraccionamiento artificioso de la actividad"; Código de Normas y Procedimientos
+Tributarios art. 8 ("Cuando las formas jurídicas sean manifiestamente inapropiadas a la realidad de los hechos
+gravados ... la ley tributaria se debe aplicar prescindiendo de tales formas") and art. 12 bis.
+Company key `associatedCompanies`: a list of records {`profit`, `revenue`, `artificialSplit`}. The profit and gross
+income of the records with `artificialSplit` true are added to the company's own, the regime (reduced scale or 30 %)
+and the tax are found on the totals, and the company bears its share by profit; the excess over its own tax is booked
+here. Without a flagged record nothing changes. -/
+def associatedSplit (g : CanonGlobal) : List Charge :=
+  if g.entity != .company then [] else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let flagged := (arrField co "associatedCompanies").toList.filter fun r => r.getObjValD "artificialSplit" == Lean.Json.bool true
+  let other := isum (flagged.map fun r => max (intField r "profit") 0)
+  let otherRev := isum (flagged.map fun r => max (intField r "revenue") 0)
+  let own := max g.company.profit 0
+  if other ≤ 0 || own ≤ 0 then [] else
+  let t (p rev : Int) : Int :=
+    let c : Company := { g.company with profit := p, turnover := rev }
+    (regimeFor g.year c).citTax c
+  let d := t (own + other) (g.company.turnover + otherRev) * own / (own + other) - t own g.company.turnover
+  if d ≤ 0 then [] else
+  [flatCharge .cit "Impuesto sobre las utilidades: actividad fraccionada entre sociedades vinculadas (art. 15 b))" d (base := own + other)
+    (statute := "Ley 7092 art. 15 b) último párrafo; CNPT arts. 8, 12 bis: regime and tax found on the combined gross income and profit, borne by profit share")]
+
+def familiesBase0 : List Family := [{ citF with run := fun args g prev => citF.run args g prev ++ associatedSplit g }]
 
 def absent : List Absent :=
   []
@@ -100,5 +125,33 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (regimeForYear 2026).citTax { profit := 60000000, interestExpense := 40000000 } == 23400000
 -- Ley 7092 art. 8 g): 100 % loss offset up to taxable profit
 #guard (regimeForYear 2025).citTax { profit := 10000000, lossesForward := 4000000 } == 1800000
+
+/-- Ley 7092 art. 8 d): "No serán deducibles, por considerarlos asimilables a dividendos o participaciones sociales, los
+intereses y otros gastos financieros pagados en favor de socios de sociedades de responsabilidad limitada"; art. 81 bis
+(principio de libre competencia): operations with related parties are valued at the price independent parties would
+agree. The 20 % limit of art. 9 bis is read from `interestExpense` elsewhere.
+Company keys: `relatedLoanInterest` (interest paid to the owner or a related party, as deducted in the stated profit),
+`relatedLoanPrincipal` and `marketInterestRateBp` (the ceiling rate the provision names, basis points a year);
+`relatedLoanToSrlPartner` (true: the whole interest is not deductible).
+The part not deductible is added back to the profit. Without the keys nothing changes. -/
+def relatedInterestExcess (g : CanonGlobal) : Int :=
+  if g.entity != .company then 0 else
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let interest := max (intField co "relatedLoanInterest") 0
+  let principal := max (intField co "relatedLoanPrincipal") 0
+  if interest == 0 then 0 else
+  if co.getObjValD "relatedLoanToSrlPartner" == Lean.Json.bool true then interest else
+  let overRate : Int := match co.getObjVal? "marketInterestRateBp" with
+    | .ok _ => if principal > 0 then max (interest - principal * max (intField co "marketInterestRateBp") 0 / 10000) 0 else 0
+    | _ => 0
+  let thin : Int := 0
+  min interest (overRate + thin)
+
+def withRelatedInterest (g : CanonGlobal) : CanonGlobal :=
+  if relatedInterestExcess g == 0 then g
+  else { g with company := { g.company with addBacks := g.company.addBacks + relatedInterestExcess g } }
+
+def families : List Family :=
+  familiesBase0.map fun f => { f with run := fun args g prev => f.run args (withRelatedInterest g) prev }
 
 end CrGlobal.Corporate

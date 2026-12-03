@@ -9,7 +9,7 @@ import LiGlobal.Pit
 namespace LiGlobal.Social
 open TaxKernel TaxKernel.Global
 
-/-- Corrected 2 Dec 2026 (X-fed937df, X-67fe9445). Official consolidated texts on gesetze.li, read 2 Dec 2026:
+/-- 2 Dec 2026. Official consolidated texts on gesetze.li, read 2 Dec 2026:
 AHVG Art. 41 Abs. 1 "Vom Einkommen aus selbständiger Erwerbstätigkeit wird ein Beitrag von 8.25 % erhoben, wobei das
 Einkommen auf die nächsten 100 Franken abgerundet wird" (Abs. 2: under 3 000 Franken a fixed minimum contribution, not
 modelled); IVG Art. 27 Abs. 4 "die Beiträge vom Einkommen aus selbständiger Erwerbstätigkeit betragen 1.35 %";
