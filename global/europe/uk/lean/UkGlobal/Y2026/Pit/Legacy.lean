@@ -74,6 +74,9 @@ def parseHousehold (j : Json) : Household :=
     children := (getArr j "children").toList.map fun c => (getI c "age" 0).toNat
     interest := getI j "interest", dividends := getI j "dividends", capitalGains := getI j "capitalGains",
     interestByCompany := interestByCompanyOf j,
+    investmentTo := (match j.getObjVal? "investmentTo" with
+      | .ok (.num n) => if n.mantissa == 1 && n.exponent == 0 then 1 else if n.mantissa == 2 && n.exponent == 0 then 2 else 0
+      | _ => 0),
     rentalIncome := getI j "rentalIncome", charitable := getI j "charitable",
     pensionContributions := getI j "pensionContributions",
     scottish := (getS j "region").toLower == "scotland"

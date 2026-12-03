@@ -50,6 +50,10 @@ structure Household where
   /-- The household's interest is paid by a company (top-level `incomePayers.interest.payer` = "company", or the
   household key `interestPayer`): ITA 2007 s. 874 deduction at the basic rate (20 % for 2026-27). -/
   interestByCompany : Bool := false
+  /-- Whose the household's investment income is: 0 = held jointly (split equally: ITA 2007 s. 836, income from
+  property held in the spouses' joint names is treated as theirs in equal shares); 1 or 2 = the income of that adult
+  alone (household key `investmentTo`, or income records that all name one person). -/
+  investmentTo : Nat := 0
   dividends : Int := 0
   capitalGains : Int := 0
   rentalIncome : Int := 0
@@ -84,8 +88,9 @@ def persons (h : Household) : List Person :=
         pension := x.pension, property := k h.rentalIncome, interest := k h.interest, dividends := k h.dividends,
         interestDeducted := (if h.interestByCompany then pos (k h.interest) * 200000 else 0),
         gains := k h.capitalGains }
-    let pa := base a share1
-    let pb := base b share2
+    let none0 : Int → Int := fun _ => 0
+    let pa := base a (if h.investmentTo == 1 then id else if h.investmentTo == 2 then none0 else share1)
+    let pb := base b (if h.investmentTo == 1 then none0 else if h.investmentTo == 2 then id else share2)
     -- Gift Aid by the adult with the larger total income
     let aGives := decide (pa.totalIncome ≥ pb.totalIncome)
     -- pension contributions in proportion to relevant UK earnings
