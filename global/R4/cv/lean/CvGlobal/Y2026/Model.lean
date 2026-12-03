@@ -47,7 +47,24 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => [] ++ droppedNotes args g ++ (CvGlobal.Y2026.Corp.unsupported26 g) }
 
-def model : GlobalModel := CvGlobal.model.forYear plan
+/-- Código do IRPS (Lei n.º 78/VIII/2014 as republished by Lei n.º 116/IX/2021) art. 17.º (1) (c): gains on the
+sale of shares and other securities are category E; art. 41.º: category E «é tributado pelo seu valor bruto, sem
+qualquer dedução, mediante taxa liberatória»; art. 42.º (1) (d): the gains are taxable «em função do valor de
+alienação ... o valor da respectiva contraprestação»; art. 51.º a): 1 % withheld, final (art. 73.º). A `disposals[]`
+record of shares or bonds bears 1 % of its proceeds; a bare household `capitalGains` figure states no sale price and
+is not charged. -/
+def shareSales26 : Family :=
+  { name := "1100 IRPS categoria E: alienação de partes sociais (1 %)", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.disposals.zipIdx.filterMap fun (d, i) =>
+        if !(d.kind.isShares || d.kind == .bonds) || d.proceeds ≤ 0 then none else
+        some (charge .pit "IRPS categoria E: alienação de partes sociais (1 % do valor de alienação)" d.proceeds id
+          (fun v => divR .down v 100) (event := s!"disposal {i + 1}") (level := .central)
+          (statute := "Código do IRPS arts. 17.º (1) (c), 41.º, 42.º (1) (d), 51.º a), 73.º")) }
+
+def model : GlobalModel :=
+  { CvGlobal.model.forYear plan with families := (CvGlobal.model.forYear plan).families ++ [shareSales26] }
 
 #guard (CvGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

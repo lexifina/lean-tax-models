@@ -656,10 +656,12 @@ def optionMinimumProfile (y : Nat) (g : CanonGlobal) : Bool :=
     && (field a "yearsResident" == .null || ((field a "yearsResident").getInt?.toOption.any (· >= 1)))
     && deduction > 0 && boolField a "stockOptionPriceAtFmv"
     && boolField a "stockOptionDeductionConditionsMet"
-    && known a ["age", "wages", "stockOptionBenefit", "employeeShareBenefit", "stockOptionPriceAtFmv", "stockOptionDeductionConditionsMet", "taxResident", "yearsResident"]
+    -- ITA s. 127.52 (1) adds back no ordinary business or rental loss (only the listed shelter and CCA items), so
+    -- a line that also states self-employment or rental income, a loss included, stays within this profile.
+    && known a ["age", "wages", "stockOptionBenefit", "employeeShareBenefit", "stockOptionPriceAtFmv", "stockOptionDeductionConditionsMet", "taxResident", "yearsResident", "selfEmployment"]
     && (neutral 20 (field h "country") || (field h "country").getStr?.toOption == some "CA")
     && (neutral 20 (field h "kind") || (field h "kind").getStr?.toOption == some "household")
-    && known h ["id", "year", "country", "kind", "adults", "provinceDec31", "married"]
+    && known h ["id", "year", "country", "kind", "adults", "provinceDec31", "married", "rentalIncome"]
     && (neutral 20 (field g.raw "country") || (field g.raw "country").getStr?.toOption == some "CA")
     && (neutral 20 (field g.raw "kind") || (field g.raw "kind").getStr?.toOption == some "household")
     && known g.raw ["id", "schema", "year", "date", "country", "kind", "entity", "household", "caOrdinaryMinimumReturn", "transfers"]
