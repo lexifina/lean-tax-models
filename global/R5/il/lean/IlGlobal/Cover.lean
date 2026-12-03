@@ -120,7 +120,7 @@ def assessedShareSocialEligible (c : Canon) (i : Nat) (a : Json) : Bool :=
     (c.year == 2025 && age >= 18 && (age < 60 ||
       (age < 67 && beforeRetirement && wage + shares <= 12 * IlTax.reducedBandMonth)))
   -- NI Law s. 344(a): employment pay is sourced separately from a business loss.
-  dated && shares > 0 && intField a "studyFundEmployer" == 0 && intField a "terminationPayment" == 0 &&
+  dated && shares > 0 && intField a "terminationPayment" == 0 &&
     intField a "selfEmployment" <= 0 && !boolField a "employeeShareScheme"
 
 def assessedShareSocialAdds (c : Canon) : List (Nat × Int) :=
@@ -166,7 +166,10 @@ def seniorNonrecipient (c : Canon) (i : Nat) : Bool :=
   | none => false
   | some a =>
     let raw := ((arrField c.raw "adults")[i]?).getD Json.null
-    a.age >= 67 && a.age < 70 && boolField raw "ilSeniorOrdinaryNoOldAgePension"
+    -- NI Law s. 351 (ב): no contributions are paid for the time for which an old-age pension is due; a worker of
+    -- 67 to 69 without that pension pays the reduced senior rates. Not receiving it is taken as the case unless
+    -- the input says otherwise (ilSeniorOrdinaryNoOldAgePension false).
+    a.age >= 67 && a.age < 70 && boolField raw "ilSeniorOrdinaryNoOldAgePension" true
 
 /-- NII table: 2025–26 employee NI is 0.70% (3.93% less 3.23%
 health) and 4.86% (10.03% less 5.17% health), for this category.

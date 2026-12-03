@@ -26,7 +26,7 @@ def bandOn (name statute : String) (rateBp lo hi : Int) (g : CanonGlobal) : List
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter fun (a, _) => a.wages > lo).map fun (a, i) =>
     let raw := ((arrField g.household.raw "adults")[i]?).getD Lean.Json.null
-    let senior := a.age >= 67 && a.age < 70 && boolField raw "ilSeniorOrdinaryNoOldAgePension"
+    let senior := a.age >= 67 && a.age < 70 && boolField raw "ilSeniorOrdinaryNoOldAgePension" true
     -- NII 2025–26 employer table: 4.13% reduced, 6.96% full (NI Law ss. 337, 342).
     let rate := if senior then (if lo == 0 then 413 else 696) else rateBp
     let cite := if senior then "NI Law ss. 337, 342; NII 2025-2026 rates for age 67-69 nonrecipients of old-age pension" else statute
