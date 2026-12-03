@@ -86,7 +86,12 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
     atalany := if kata then 0 else selfInc, ordinary,
     -- Tbj. § 40 (3), Szocho tv. § 8 (3): an explicitly full-year ordinary trader retains the monthly minimum bases when booked withdrawal is zero or negative.
     fullYearTrader := (overLimit && intField j "huActiveDays" 365 ≥ 365) ||
-      (regime == "ordinary" && intField j "huActiveDays" (-1) ≥ 365),
+      (regime == "ordinary" && intField j "huActiveDays" (-1) ≥ 365) ||
+      -- 2026: a negative selfEmployment cannot be flat-rate (átalány) income: it is an ordinary sole trader's loss, and
+      -- the monthly minimum bases still apply (Tbj. § 40; Szocho tv. § 8 (3); NAV 100 (2026-02-20): «A biztosított egyéni
+      -- vállalkozó társadalombiztosítási járulékának alapja 2026-ban is havonta legalább a minimálbér»), all year unless
+      -- `huActiveDays` says otherwise.
+      (c.year == 2026 && a.selfEmployment < 0 && regime == "atalany" && rev < 0 && intField j "huActiveDays" 365 ≥ 365),
     -- Szocho tv. § 8 (3), NAV 03: annual active days below a full year do not identify the monthly minimum periods.
     partialOverLimit := overLimit && intField j "huActiveDays" 365 < 365,
     skilled := boolField j "huSkilled",
