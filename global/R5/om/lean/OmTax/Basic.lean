@@ -52,14 +52,26 @@ def jobSecurity : Contribution := { name := "jobSecurity", sched := Schedule.fla
 def out (c : Canon) : Out :=
   let nat := nationality c
   let ws := if nat = "national" then c.adults.map (·.wages) else []
-  let pensionCollection := if (c.bool? "annualContributionSettlement").getD false ||
-      (c.bool? "contributionCeilingExemptionNotice").getD false then oldAgeAnnual else oldAge
-  let oa := sumInts (ws.map pensionCollection.amount)
+  let cappedAtSource := (c.bool? "annualContributionSettlement").getD false ||
+      (c.bool? "contributionCeilingExemptionNotice").getD false
+  -- R/2023/7 (31 Dec 2023) arts. 99(1), 110: excess above OMR 3,000/mo ceiling enters savings and may be withdrawn at year-end.
+  let withdrawExcess := (c.bool? "omExcessSavingsWithdrawal").getD false
+  let pensionCollection := if cappedAtSource then oldAgeAnnual else oldAge
+  let oaCollected := sumInts (ws.map pensionCollection.amount)
+  let oaCapped := sumInts (ws.map oldAgeAnnual.amount)
+  let excessWithdrawn := if withdrawExcess && !cappedAtSource then oaCollected - oaCapped else 0
+  let oa := oaCollected - excessWithdrawn
   let js := sumInts (ws.map jobSecurity.amount)
   let uns := if nat = "gcc" then ["GCC national: contributions follow the home state's law, not modelled"] else []
+  let extraDetail := if withdrawExcess then [Out.d "savingsExcessWithdrawn" excessWithdrawn] else []
+  let noteStr :=
+    if withdrawExcess then
+      "no personal income tax before 2028: RD 56/2025; employee contributions collected under RD 52/2023 art. 52, 70, 116; excess above OMR 3,000/mo ceiling withdrawn from savings under R/2023/7 art. 99(1), 110"
+    else
+      "no personal income tax before 2028: RD 56/2025; employee contributions collected under RD 52/2023 art. 52, 70, 116; annual settlement classes: R/2023/7 art. 9; savings allocation and withdrawals: art. 99, 110, not modelled"
   Out.make c "OM" "OMR" 0 (employeeSocial := oa + js)
-    (detail := [Out.d "oldAgeDisabilityDeath" oa, Out.d "jobSecurity" js, Out.dStr "nationality" nat,
-      Out.dStr "note" "no personal income tax before 2028: RD 56/2025; employee contributions collected under RD 52/2023 art. 52, 70, 116; annual settlement classes: R/2023/7 art. 9; savings allocation and withdrawals: art. 99, 110, not modelled"])
+    (detail := [Out.d "oldAgeDisabilityDeath" oa, Out.d "jobSecurity" js] ++ extraDetail ++ [Out.dStr "nationality" nat,
+      Out.dStr "note" noteStr])
     (unsupported := uns)
 
 def country : Country :=

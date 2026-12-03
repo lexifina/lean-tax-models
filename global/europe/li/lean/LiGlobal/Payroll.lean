@@ -99,6 +99,13 @@ def retirementMonth? (raw : Json) : Option Int :=
   let m := intField raw "liRetirementMonth"
   if 1 ≤ m && m ≤ 12 then some m else none
 
+-- AHVG Art. 36 Abs. 1 (01.01.2026): contribution duty through the last day of the month in which age 65 is attained;
+-- ALVG Art. 3 Abs. 2 Bst. a, Art. 4 Abs. 4, Art. 30 Abs. 2 (01.01.2026): exempt after retirement month; ceiling CHF 10,500/month.
+def retirementMonth? (raw : Json) : Option Int :=
+  if statedPeriod raw || hasJobList raw then none else
+  let m := intField raw "liRetirementMonth"
+  if 1 ≤ m && m ≤ 12 then some m else none
+
 def localPeriod (raw : Json) : Bool :=
   ["foreign", "nonResident", "partYear", "_liMunicipalLimited", "_liUnresolvedJobPay"].all (fun key => [Json.null, .bool false].contains (raw.getObjValD key)) &&
   ["resident", "taxResident"].all (fun key => [Json.null, .bool true].contains (raw.getObjValD key)) &&

@@ -231,6 +231,25 @@ def kiwiSaverGovContrib2026 (c : Canon) (xs : List PersonIn) (ps : List PersonOu
       min 26072 (contrib * 25)
     else 0)
 
+/-- KiwiSaver member contribution (whole NZD) for adult `i`: reads `adults[i].nzKiwiSaverContribution`,
+falling back for adult 0 to household-level `nzKiwiSaverContribution`. Absence or <= 0 yields 0. -/
+def adultKiwiSaverContrib (c : Canon) (i : Nat) : Int :=
+  let a := (arrField c.raw "adults").getD i Json.null
+  let v := pos ((a.getObjVal? "nzKiwiSaverContribution").toOption.bind (fun j => j.getInt?.toOption) |>.getD 0)
+  if v > 0 then v else if i == 0 then pos ((c.int? "nzKiwiSaverContribution").getD 0) else 0
+
+/-- KiwiSaver government contribution for 2026-27 (Inland Revenue, updated 3 June 2026; ITA 2007 Subpart MK):
+25 cents per dollar of member contribution up to $260.72/year (26,072 cents; reached at $1,042.86),
+for NZ resident members aged 16-64 (full-year eligible) with annual taxable income <= $180,000. Cents. -/
+def kiwiSaverGovContrib2026 (c : Canon) (xs : List PersonIn) (ps : List PersonOut) : Int :=
+  if c.year != 2026 then 0 else
+  sumInts (((xs.zip ps).zipIdx).map fun ((x, r), i) =>
+    let contrib := adultKiwiSaverContrib c i
+    if contrib == 0 || adultNonResident c i then 0
+    else if decide (16 ≤ x.age) && decide (x.age ≤ 64) && decide (r.netIncome ≤ nzd 180000) then
+      min 26072 (contrib * 25)
+    else 0)
+
 def out (c : Canon) : Out :=
   let h := householdCalc c
   let p := paramsFor c.year

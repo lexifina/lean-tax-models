@@ -88,6 +88,14 @@ def out (c : Canon) : Out :=
   let dependants := fun (i : Nat) => kids + (if spouseDep i then 1 else 0)
   let up := fun (i : Nat) (x : Int) => if dependants i > 2 then x + divR .halfUp (x * familyUplift) BP else x
   let contrib := (c.int? "sm_employeeContributions").getD 0
+  -- ISS Circolare Prot. n. 1376/UC/2026 (2 March 2026), Legge 157/2022 art. 21 c. 1 a) & c. 4:
+  -- 2026 employee social contributions are 7.80 % ISS (incl. 6.90 % pension) + 2.50 % FONDISS = 10.30 %,
+  -- deductible from employment income under Legge 166/2013 art. 15 c. 1 a) & art. 24 c. 4.
+  let eeSocOn := c.year == 2026 && (c.bool? "smEmployeeSocialConfirmed").getD false
+  let contribFor := fun (a : Adult) (i : Nat) =>
+    if i == 0 && (c.int? "sm_employeeContributions").isSome then contrib
+    else if eeSocOn then divR .halfUp (pos a.wages * 1030) 10000 else 0
+  let eeSoc := if eeSocOn then sumInts ((as.zipIdx).map fun (a, i) => contribFor a i) else 0
   let spend := (c.int? "sm_smacSpending").getD 0
   -- child credits: share s = 0 equal halves, 1 all to the first adult, 2 all to the second
   let credFor := fun (s : Nat) (i : Nat) =>
@@ -96,7 +104,7 @@ def out (c : Canon) : Out :=
     up i (kidC + (if spouseDep i then spouseCreditC else 0))
   let options := [0, 1, 2].map fun s => (as.zipIdx).map fun (a, i) =>
     -- Y2026: the 2026 person
-    (if c.year = 2026 then person26 else person) a.wages a.pension (if i == 0 then contrib else 0) (if i == 0 then spend else 0) (credFor s i)
+    (if c.year = 2026 then person26 else person) a.wages a.pension (contribFor a i) (if i == 0 then spend else 0) (credFor s i)
   let ps := options.foldl (fun b o => if sumInts (o.map (·.tax)) < sumInts (b.map (·.tax)) then o else b) (options.headD [])
   -- Legge 166/2013 art. 13 c. 1 a) and c. 2 a) as replaced by Legge 141/2025 art. 4 (from periodo d'imposta 2026,
   -- art. 54 c. 1): «redditi di lavoro autonomo e redditi d'impresa ... conseguiti da operatori economici» are taxed
@@ -111,7 +119,7 @@ def out (c : Canon) : Out :=
         pos (max p.gross stacked - p.credits) + divR .halfUp (s * 17) 100)
     else sumInts (ps.map (·.tax))
   let unsup :=
-    (if (c.int? "sm_employeeContributions").isNone && as.any (·.wages > 0) then
+    (if (c.int? "sm_employeeContributions").isNone && !eeSocOn && as.any (·.wages > 0) then
       ["employee social-security contributions (ISS/FONDISS): the rates are not in the Global law record; not computed and not deducted (input sm_employeeContributions)"] else []) ++
     (if (c.int? "sm_smacSpending").isNone then ["assumption: no in-territory electronic (SMaC) spending; the art. 14 c. 1 a) deduction is 0 (input sm_smacSpending)"] else []) ++
     (if c.interest != 0 || c.dividends != 0 then [if c.year = 2026 then "dividends: read as profits distributed by resident companies, 5 % final withholding (art. 103 c. 6), counted in the income tax; interest: final withholding (art. 103) not modelled" else "interest/dividends: final withholding (arts. 102-104, 2025 wording) not modelled"] else []) ++
@@ -127,6 +135,7 @@ def out (c : Canon) : Out :=
   -- the household's `dividends` are read as such profits. Foreign dividends (art. 13 c. 1 g): 3 % on option) are not separated.
   let divTaxC := if c.year = 2026 then divR .halfUp (cents (pos c.dividends) * 5) 100 else 0
   Out.make c "SM" "EUR" (divR .halfUp (taxC + divTaxC) 100)
+    (employeeSocial := eeSoc)
     (detail := [Out.d "taxableIncome" (divR .halfUp (sumInts (ps.map (·.taxable))) 100),
                 Out.d "taxBeforeCredits" (divR .halfUp (sumInts (ps.map (·.gross))) 100),
                 Out.d "credits" (divR .halfUp (sumInts (ps.map (·.credits))) 100),

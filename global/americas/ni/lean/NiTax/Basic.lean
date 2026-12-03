@@ -78,11 +78,25 @@ def out (c : Canon) : Out :=
      "Ley 822 as of Ley 891 (2014); later reforms (Ley 987/2019 and after) not reached",
      "art. 21 num. 1 expenses need niExpenses; taken as 0",
      "art. 19 num. 2 décimo tercer mes exempt only with niThirteenthMonth (wages = 13 equal salaries); default: none in wages"] ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: IR de actividades económicas by the art. 52 table on the net income; the 1 % minimum payment (art. 61) and the cuota fija regime (arts. 245-253) not read"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then
+      if (c.int? "niBusinessGrossIncome").getD 0 > 0 then
+        ["selfEmployment: IR de actividades económicas (Ley 822 art. 52/55) compared against PMD (arts. 61-62, Ley 987); cuota fija (arts. 245-253) not modelled"]
+      else
+        ["selfEmployment: IR de actividades económicas by the art. 52 table on the net income; the 1 % minimum payment (art. 61) and the cuota fija regime (arts. 245-253) not read"]
+    else []) ++
     (if c.interest != 0 || c.dividends != 0 || c.rentalIncome != 0 then ["capital income (rentas de capital, arts. 80-89): charged by the global families, not in this line"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: 15 % (art. 87 num. 2, Ley 987) on the net gain; later amendments of the rate not read"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pensions: not modelled"] else [])
-  let bus := sumInts (c.adults.map fun a => businessTax a.selfEmployment)
+  -- Ley 822 arts. 52, 55, 61-62 (art. 61-62 as reformed by Ley 987, La Gaceta 41, 28 Feb 2019):
+  -- when niBusinessGrossIncome > 0, apply 30% flat IR if gross > C$12,000,000 else art. 52 slab table,
+  -- and take max(IR, PMD) where PMD = 1% (other) / 2% (principal) / 3% (large) of gross income.
+  let busGross := (c.int? "niBusinessGrossIncome").getD 0
+  let busClass := (c.str? "niTaxpayerClass").getD "other"
+  let busIr :=
+    if busGross > 12000000 then sumInts (c.adults.map fun a => divR .down (pos a.selfEmployment * 3000) BP)
+    else sumInts (c.adults.map fun a => businessTax a.selfEmployment)
+  let busPmdBp : Int := if busClass == "large" then 300 else if busClass == "principal" then 200 else 100
+  let bus := if busGross > 0 then max busIr (divR .down (busGross * busPmdBp) BP) else busIr
   -- Ley 822 arts. 82-83, 87 num. 2 (Ley 987): 15 % on capital gains; `capitalGains` is the year's net gain
   let gains := divR .down (pos c.capitalGains * 1500) BP
   Out.make c "NI" "NIO" (sumInts (ps.map (·.tax)) + bus + gains) (employeeSocial := pos inss)
