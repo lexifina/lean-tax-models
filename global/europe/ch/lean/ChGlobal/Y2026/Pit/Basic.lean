@@ -97,6 +97,17 @@ def famAllowance (oecd : Bool) (age : Nat) (yr : Nat := 2025) : Int :=
 
 /-! ## The household -/
 
+/-- Eigenmietwert (imputed rent of an owner-occupied home), 2026: DBG art. 21 (1) b and StG ZH § 21 (1) b tax it until the
+abolition takes effect on 1 January 2029; DBG art. 32 (4) with SR 642.116 art. 5 (2): the flat maintenance deduction is
+10 % of it for a building up to ten years old at the start of the period, 20 % for an older one (fedlex.admin.ch, read
+3 Dec 2026). Household keys `chEigenmietwert` (the assessed imputed rent, CHF) and `chBuildingAgeYears` (default: over ten).
+The net amount enters the income like rent. Not applied: Zürich's 20 % flat deduction for new buildings too (StG ZH § 30
+(5)) and its hardship reduction (§ 21 (2) d). -/
+def chEmwNet (c : Canon) : Int :=
+  let emw := pos ((c.int? "chEigenmietwert").getD 0)
+  if c.year != 2026 || emw == 0 then 0
+  else emw - (if (c.int? "chBuildingAgeYears").getD 11 ≤ 10 then emw / 10 else emw / 5)
+
 def personOf (o : Opts) (c : Canon) (i : Nat) (a : Adult) : Person :=
   let k := toString (i + 1)
   let ahv := ahvWageRp a.age a.wages + ahvSelfRp a.age a.selfEmployment
@@ -184,7 +195,7 @@ def out (o : Opts) (c : Canon) : Out :=
     | [a, b] =>
       if c.married then
         [{ persons := [a, b], married := true, kidHalves := 2 * n, kidCredits := n, interest := c.interest,
-           dividends := c.dividends, qualifying := qual, rental := c.rentalIncome, famAllow := allowTx,
+           dividends := c.dividends, qualifying := qual, rental := c.rentalIncome + chEmwNet c, famAllow := allowTx,
            charitable := c.charitable, privateInterest := privateInterest, yr := c.year }]
       else
         -- concubinage: two returns; the higher earner supports the children (Elterntarif, 263 credits, the
@@ -193,7 +204,7 @@ def out (o : Opts) (c : Canon) : Out :=
         let mk (p : Person) (main : Bool) (inv : Int → Int) : Ret :=
           { persons := [p], married := false, parent := main && n > 0, kidHalves := n,
             kidCredits := if main then n else 0, interest := inv c.interest, dividends := inv c.dividends,
-            qualifying := qual, rental := inv c.rentalIncome, famAllow := if main then allowTx else 0,
+            qualifying := qual, rental := inv (c.rentalIncome + chEmwNet c), famAllow := if main then allowTx else 0,
             charitable := inv c.charitable, privateInterest := inv privateInterest, yr := c.year }
         [mk a aFirst half1, mk b (!aFirst) half2]
     | _ =>
@@ -201,7 +212,7 @@ def out (o : Opts) (c : Canon) : Out :=
       -- DBG Art. 33 Abs. 1 lit. g, Art. 35 Abs. 1 lit. c, Art. 36 Abs. 2; StG ZH § 31, § 35 Abs. 2: a household stated
       -- as married with one adult listed is still a couple in undivided marriage (married tariff and deductions).
       [{ persons := [p], married := c.married, parent := n > 0, kidHalves := 2 * n, kidCredits := n, interest := c.interest,
-         dividends := c.dividends, qualifying := qual, rental := c.rentalIncome, famAllow := allowTx,
+         dividends := c.dividends, qualifying := qual, rental := c.rentalIncome + chEmwNet c, famAllow := allowTx,
          charitable := c.charitable, privateInterest := privateInterest, yr := c.year }]
   -- FamZG Art. 19 Abs. 1bis-2: a household whose earners all stay below the minimum income counts as
   -- non-employed and gets the allowances only if its taxable income (here: federal, before the allowances)

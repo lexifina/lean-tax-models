@@ -26,7 +26,7 @@ eller dokumenterte omsetningsverdien som overstiger 14 000 000 kroner». An `ass
 def primaerbolig (v : Int) : Int := (min (pos v) 14000000) * 25 / 100 + pos (v - 14000000) * 70 / 100
 
 def assets26 (g : CanonGlobal) : List Asset :=
-  g.assets.map fun a => if a.kind == .home && a.assessed == 0 then { a with value := primaerbolig a.value } else a
+  g.assets.map fun a => if a.kind == .home && a.assessed < 0 then { a with value := primaerbolig a.value } else a
 
 #guard primaerbolig 18000000 == 6300000
 

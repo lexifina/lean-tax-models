@@ -6,7 +6,7 @@ import TaxKernel.World
 Global law holds no Costa Rican text (corpus "metadata-only"). Source: the official publisher SINALEVI / SCIJ
 (Procuraduría General de la República, https://sinalevi.go.cr, reached from http://www.pgrweb.go.cr/scij/):
 * Ley 7092 del Impuesto sobre la Renta (IdFichaNorma 10969, version 83 of 83, `ley7092_v83.txt`): structure of art. 1,
-  15, 29, 29 bis, 31 ter, 32-35; prints the 2026 amounts (Decreto 45333-H & Ley 10667).
+  15, 29, 29 bis, 31 ter, 32-35; prints the 2026 amounts (Decreto 45333-H & Ley N.° 10667 del 17 de marzo de 2025 (Ley para reducir el impuesto sobre la renta a las personas trabajadoras independientes de menores ingresos)).
 * **2022**: Decreto Ejecutivo 43375-H (IdFichaNorma 96018, version 134054,
   SHA-256 `70c6202ab1f5cf91646fd470a2b9d9aad1a18589bdaae51e4cb1c3d11dbfe6da`), arts. 1, 2, 4, 5, 7 ("Rige a partir del
   primero de enero de dos mil veintidós").
