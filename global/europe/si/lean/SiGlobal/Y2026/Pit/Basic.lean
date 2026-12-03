@@ -48,12 +48,6 @@ structure Person where
   dividends : Int := 0
   gains : Int := 0
   rent : Int := 0
-  /-- ZDoh-2 čl. 117(1): employee-paid voluntary supplementary pension (PDPZ) premium (cents). -/
-  pdpz : Int := 0
-  /-- ZDoh-2 čl. 104.a, 104.c(1) (ZINR UL RS 40/25, effective 2026-03-05): paid-out INR return (cents). -/
-  inrReturnPayout : Int := 0
-  /-- ZDoh-2 čl. 104.b(1): INR payout exempt after 15 years from opening or last payout. -/
-  inrExempt15y : Bool := false
   /-- tax year (2022-2025, `Years.yp`) -/
   year : Nat := 2025
   /-- `--eurostat`: contributions at the 1 January parameters (`ypStart2025`) -/
@@ -285,26 +279,8 @@ def youngAllowance (p : Person) : Int :=
     let months := if 0 ≤ p.youngMonths ∧ p.youngMonths ≤ 12 then p.youngMonths else 12
     divR .halfUp ((yp p.year).young * months) 12
   else 0
-/-- Mandatory ZPIZ contribution (15.50 % + 8.85 %) for an actual-expense self-employed person (cents). -/
-def actualZpiz (p : Person) (share : Int) : Int :=
-  ((List.range 12).map fun m =>
-    let (lo, hi) := actualMonthlyBounds p m
-    let base := divR .halfUp (clamp lo hi (actualMonthlyProfit p) * share) BP
-    pct base 1550 + pct base 885).foldl (· + ·) 0
-
-/-- ZDoh-2 čl. 117(1), 118, 119(1); Pravilnik UL RS 104/25 (2026): PDPZ relief up to 24 % of mandatory
-ZPIZ contributions (5.844 % of wage or pension) and at most 3,224.18 EUR in 2026 (3,054.65 EUR in 2025). -/
-def pdpzAllowance (p : Person) : Int :=
-  if p.noAllowances || p.year < 2025 || p.pdpz ≤ 0 then 0
-  else
-    let wagePenCap := divR .halfUp ((pos p.wages + pos p.pension) * 5844) 100000
-    let seZpizCap :=
-      if businessActive p && activityShare p > 0 then pct (actualZpiz p (activityShare p)) 2400 else 0
-    let yearCap := if p.year ≥ 2026 then 322418 else 305465
-    min (pos p.pdpz) (min (wagePenCap + seZpizCap) yearCap)
-
 def ownAllowances (p : Person) : Int :=
-  if p.noAllowances then 0 else generalAllowance p + ageAllowance p + youngAllowance p + pdpzAllowance p
+  if p.noAllowances then 0 else generalAllowance p + ageAllowance p + youngAllowance p
 
 /-- Base before dependants' allowances. -/
 def base0 (p : Person) : Int := annualBase p - ownAllowances p
@@ -332,16 +308,10 @@ def pensionCredit (p : Person) (d : Int) : Int :=
 
 def personTax (p : Person) (d : Int) : Int := taxBefore p d - pensionCredit p d
 
-/-- ZDoh-2 čl. 80(1)(4), 104.a-104.c, 132(3) (ZINR UL RS 40/25, effective 2026-03-05):
-15 % final tax on paid-out INR return, exempt after 15 years from opening or last payout. -/
-def inrTax (p : Person) : Int :=
-  if p.year ≥ 2026 && !p.inrExempt15y then pct (pos p.inrReturnPayout) 1500 else 0
-
 /-- Final taxes on capital income and rent (čl. 132, 133, 135.č) and on flat-rate s.p. income (čl. 135.a). -/
 def capitalTax (p : Person) (holding : Int) : Int :=
   pct (pos (p.interest - (if p.nonResident then 0 else interestExempt))) capitalRate + pct (pos p.dividends) capitalRate
     + pct (pos p.gains) (gainsRate holding) + pct (pos p.rent - pct (pos p.rent) rentCostPct) (rentRateY p.year)
-    + inrTax p
 
 def normTax (p : Person) : Int :=
   if p.year ≥ 2026 then (if p.normFull then normSchedFull26 else normSchedPart26).tax Rule.unitHalfUp (normProfit p)
@@ -558,9 +528,7 @@ def compute (c : Canon) (oecd : Bool := false) (janTable : Bool := false) (start
   -- Explicit siChildBenefitAssessmentIncomeCents supplies the complete actual annualized
   -- assessment income for this family/period; it does not derive history from current wages.
   -- Absent/invalid input retains the stationary profile. Sources: jobs/ownsi/cb_assessment_sources.json.
-  -- a share or property gain given as a disposal record (taxed by the capital-gains family) counts net of its tax,
-  -- as a gain given as capitalGains does in netOf
-  let computedFamilyIncome := pos (sumL (fam.map netOf)) + pos ((c.int? "siCbDisposalNetCents").getD 0)
+  let computedFamilyIncome := pos (sumL (fam.map netOf))
   let famNet := match c.int? "siChildBenefitAssessmentIncomeCents" with
     | some income => if 0 ≤ income then income else computedFamilyIncome
     | none => computedFamilyIncome
