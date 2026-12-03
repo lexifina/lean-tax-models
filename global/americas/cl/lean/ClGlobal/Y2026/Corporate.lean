@@ -22,11 +22,38 @@ def evAdic26 : String :=
 
 def proPyme26 (g : CanonGlobal) : Bool := g.entity == .company && isProPyme { g.company with lossesForward := 0 }
 
+/-- Crédito por remuneraciones de servicios del conocimiento exportados (3 Dec 2026). Ley sobre Impuesto a la Renta
+art. 33° ter, inserted by the Ley N° 21.850 art. 7 (Biblioteca del Congreso Nacional, bcn.cl, read 3 Dec 2026; in
+force from 1 November 2026, the first day of the month after its publication on 17 October 2026): first category
+taxpayers on full accounts who export knowledge-based services credit against the first category tax 15 % of the
+remunerations paid in the year to workers domiciled and resident in Chile linked to those services, the linked
+part being found by applying to the remunerations «el porcentaje que representan los ingresos por la exportación de
+los referidos servicios ... sobre los ingresos totales anuales del contribuyente»; «Dicho crédito se aumentará en 5
+puntos porcentuales» for a head office or branch outside the Región Metropolitana or in its rural communes; «en
+ningún caso el presente crédito podrá superar para un mismo ejercicio comercial, el equivalente a 75 unidades
+tributarias mensuales, por cada trabajador, según el valor de ésta al 31 de diciembre»; the excess gives no refund
+and is carried forward. Inputs on the company: `exportKnowledgeServicesIncome`, `linkedPayroll` (the remunerations
+of the year that qualify: for 2026 those the article reaches after its entry into force, which the line states),
+`linkedWorkers`, `outsideMetropolitanRegion`; total income is `turnover`. The UTM of December 2026 is 72.802 pesos
+(SII). The credit is limited to the tax of the year; the carry-forward is not modelled. -/
+def credito33ter (g : CanonGlobal) : Int :=
+  let j := g.raw.getObjValD "company"
+  let exp := intField j "exportKnowledgeServicesIncome"
+  let pay := intField j "linkedPayroll"
+  let n := intField j "linkedWorkers"
+  let total := g.company.turnover
+  if exp ≤ 0 || pay ≤ 0 || n ≤ 0 || total ≤ 0 then 0 else
+  let rate : Int := if boolField j "outsideMetropolitanRegion" then 20 else 15
+  min (75 * 72802 * n) (divR .down (rate * divR .down (pay * min exp total) total) 100)
+
 def corporate : Family :=
   { ClGlobal.Corporate.corporate with
     run := fun a g p =>
       (ClGlobal.Corporate.corporate.run a g p).map
-        fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Impuesto adicional" then evAdic26 else if proPyme26 g then "; LIR art.14 D N3; Ley21.755 art.25 and SII Circular53/2025:12.5% for2026" else ev2026) } }
+        fun ch =>
+          let ch := { ch with statute := ch.statute ++ (if ch.tax.startsWith "Impuesto adicional" then evAdic26 else if proPyme26 g then "; LIR art.14 D N3; Ley21.755 art.25 and SII Circular53/2025:12.5% for2026" else ev2026) }
+          let c := if ch.tax.startsWith "Impuesto de primera categoría" then min ch.gross (credito33ter g) else 0
+          if c ≤ 0 then ch else { ch with credit := ch.credit + c, due := ch.due - min ch.due c, statute := ch.statute ++ "; LIR art. 33° ter (Ley 21.850): crédito por remuneraciones de servicios del conocimiento exportados" } }
 
 def families : List Family := [corporate]
 

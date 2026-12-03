@@ -145,7 +145,7 @@
 "currency": "EUR",
 "exe": "global/europe/be/lean/.lake/build/bin/beglobal",
 "fx": 0.885,
-"mtime": 1796254549,
+"mtime": 1796257283,
 "years": [
 2025,
 2026
@@ -348,7 +348,7 @@
 "currency": "CLP",
 "exe": "global/americas/cl/lean/.lake/build/bin/clglobal",
 "fx": 950.0,
-"mtime": 1796238733,
+"mtime": 1796257124,
 "years": [
 2025,
 2026
@@ -1392,7 +1392,7 @@
 "currency": "NZD",
 "exe": "global/asiapac/nz/lean/.lake/build/bin/nzglobal",
 "fx": 1.71,
-"mtime": 1796255357,
+"mtime": 1796257398,
 "years": [
 2024,
 2025,

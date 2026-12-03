@@ -30,7 +30,23 @@ def brightLine : StackRule :=
     gainRule := { exemptAfterMonths := 24, mainHomeExempt := true },
     into := .rentalIncome }
 
-def rules : List StackRule := [brightLine]
+/-- Gain on the sale or maturity of a debt instrument (3 Dec 2026). Income Tax Act 2007 s. CC 3 (1): «If a person
+who is a party to a financial arrangement is treated as deriving an amount of income under the financial
+arrangement under subpart EW (Financial arrangements rules), the amount is income of the person». Inland Revenue,
+Individual income tax return guide IR3G 2026 (ird.govt.nz, read 3 Dec 2026), «Sale or maturity of financial
+arrangements»: «Whether or not the exemption from the spreading method applies, you must do a 'wash-up'
+calculation ... [when] a financial arrangement matures, is sold, remitted or transferred ... The calculation
+ensures that the total gains or losses from the financial arrangement are brought to account. This applies in
+every case - you do not have to be in the business of buying or selling financial arrangements». The sections of
+subpart EW themselves were not readable on the legislation site. A `bonds` disposal therefore adds its gain to the
+owner's income, taxed with the other income at the scale rates. -/
+def financialArrangement : StackRule :=
+  { name := "Financial arrangements: gain on the sale or maturity of a debt instrument (income)",
+    statute := "Income Tax Act 2007 s. CC 3 (1) and subpart EW (base price adjustment on sale or maturity: Inland Revenue IR3G 2026); rates: Sch. 1 Part A (1.x model)",
+    gainKinds := [.bonds],
+    into := .interest }
+
+def rules : List StackRule := [brightLine, financialArrangement]
 
 #guard brightLine.gainRule.exemptAfterMonths == 24
 
