@@ -28,14 +28,14 @@ message. Tests, held-out test cases, statute texts, results, and tooling folders
 
 ## Earlier models
 
-These models supersede the tax year 2025 models in global-law's [lean-proofs/tax](https://github.com/lexifina/global-law/tree/main/lean-proofs/tax) folder, which stay there as the 2025 record:
+These models supersede the tax year 2025 models in global-law's [lean-proofs/tax/archive](https://github.com/lexifina/global-law/tree/main/lean-proofs/tax/archive) folder, kept as the record:
 
 | Earlier model | What it covered |
 |---|---|
-| [global-tax](https://github.com/lexifina/global-law/tree/main/lean-proofs/tax/global-tax) | personal income tax on wages, 197 jurisdictions, 2025 |
-| [global-tax-full](https://github.com/lexifina/global-law/tree/main/lean-proofs/tax/global-tax-full) | every OECD tax heading, 199 jurisdictions, 2025 |
-| [five-tax-systems](https://github.com/lexifina/global-law/tree/main/lean-proofs/tax/five-tax-systems) | the US, French, UK, German and Japanese income taxes compared, 2025 |
-| [FrTax](https://github.com/lexifina/global-law/tree/main/lean-proofs/tax/france/FrTax) | the French income tax for income 2020 to 2025, checked against the DGFiP's own program |
+| [global-tax](https://github.com/lexifina/global-law/tree/main/lean-proofs/tax/archive/global-tax) | personal income tax on wages, 197 jurisdictions, 2025 |
+| [global-tax-full](https://github.com/lexifina/global-law/tree/main/lean-proofs/tax/archive/global-tax-full) | every OECD tax heading, 199 jurisdictions, 2025 |
+| [five-tax-systems](https://github.com/lexifina/global-law/tree/main/lean-proofs/tax/archive/five-tax-systems) | the US, French, UK, German and Japanese income taxes compared, 2025 |
+| [FrTax](https://github.com/lexifina/global-law/tree/main/lean-proofs/tax/archive/france/FrTax) | the French income tax for income 2020 to 2025, checked against the DGFiP's own program |
 
 ## Quick start
 
