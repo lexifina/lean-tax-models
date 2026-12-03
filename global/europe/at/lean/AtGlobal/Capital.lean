@@ -35,15 +35,35 @@ def immoGain (d : Disposal) : Int :=
 def kapitalGains (ds : List Disposal) : Int := pos (isum ((ds.filter isKapital).map (·.gain)))
 def immoGains (ds : List Disposal) : Int := pos (isum ((ds.filter (·.kind.isRealEstate)).map immoGain))
 
+/-- EStG 1988 § 27 (4a), § 27b (3) (RIS, 2026): "Zu den Einkünften aus realisierten Wertsteigerungen von
+Kryptowährungen gehören Einkünfte aus der Veräußerung sowie dem Tausch gegen andere Wirtschaftsgüter und Leistungen";
+§ 27a (1) Z 2: 27,5 %. § 124b Z 384 lit. a: the rules are "erstmals auf Kryptowährungen anzuwenden, die nach dem
+28. Februar 2021 angeschafft wurden": a disposal record of kind "crypto" with an acquisition year before 2021 stays
+outside (old stock); 2021 or no year is taken as new stock. -/
+def cryptoNew (g : CanonGlobal) : List Disposal :=
+  ((g.disposals.zip (arrField g.raw "disposals").toList).filter fun (d, j) =>
+    strField j "kind" == "crypto" && !(decide (0 < d.acquiredYear) && decide (d.acquiredYear < 2021))).map (·.1)
+
+def kapitalList (g : CanonGlobal) : List Disposal := g.disposals.filter isKapital ++ cryptoNew g
+
+/-- § 27b (2): "laufende Einkünfte aus Kryptowährungen" (consideration for lending cryptocurrencies, and acquisition
+by providing transaction processing other than staking), 27,5 % (§ 27a (1) Z 2): `household.atCryptoYield`. -/
+def cryptoYield (g : CanonGlobal) : Int := pos (intField g.household.raw "atCryptoYield")
+
 def kest (x : Int) : Int := divR .down (2750 * pos x) BP
 def immoESt (x : Int) : Int := divR .down (3000 * pos x) BP
 
 def charges (g : CanonGlobal) : List Charge :=
-  if g.entity == .company || g.disposals.isEmpty then [] else
-  [charge .pit "Einkommensteuer auf Einkünfte aus Kapitalvermögen (§ 27 (3), 27,5 %)" (isum ((g.disposals.filter isKapital).map (·.gain)))
-     (fun _ => kapitalGains g.disposals) kest (event := "shares and bonds") (statute := "EStG 1988 § 27 (3), § 27a (1) Z 2"),
+  if g.entity == .company then [] else
+  (if g.disposals.isEmpty then [] else
+  [charge .pit "Einkommensteuer auf Einkünfte aus Kapitalvermögen (§ 27 (3), 27,5 %)" (isum ((kapitalList g).map (·.gain)))
+     (fun _ => pos (isum ((kapitalList g).map (·.gain)))) kest (event := "shares and bonds")
+     (statute := "EStG 1988 § 27 (3), § 27a (1) Z 2" ++ (if (cryptoNew g).isEmpty then "" else "; § 27 (4a), § 27b (3): cryptocurrencies acquired after 28 February 2021 (§ 124b Z 384)")),
    charge .pit "Immobilienertragsteuer (§ 30a, 30 %)" (isum ((g.disposals.filter (·.kind.isRealEstate)).map (·.gain)))
-     (fun _ => immoGains g.disposals) immoESt (event := "land") (statute := "EStG 1988 § 30 (2) Z 1, (4), § 30a (1)")]
+     (fun _ => immoGains g.disposals) immoESt (event := "land") (statute := "EStG 1988 § 30 (2) Z 1, (4), § 30a (1)")]) ++
+  (if cryptoYield g == 0 then [] else
+  [charge .pit "Einkommensteuer auf laufende Einkünfte aus Kryptowährungen (§ 27b (2), 27,5 %)" (cryptoYield g) id kest
+     (event := "crypto yield") (statute := "EStG 1988 § 27 (4a), § 27b (2), § 27a (1) Z 2")])
 
 set_option linter.unusedVariables false in
 def families : List Family :=
