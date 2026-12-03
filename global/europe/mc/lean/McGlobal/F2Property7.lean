@@ -9,14 +9,14 @@ Loi 1.548 arts. 9 et 30: « 4,50% » remplacé par « 4,75% », actes présenté
 Loi 580 art. 2, loi 1.225 art. 6: « minimum de perception »; loi 1.247 art. 16, euros;
 loi 1.548 art. 1: « dix » remplacé par « cinquante ». Loi 1.211 art. 4: « à l’euro le plus proche »;
 « La fraction de franc ou d’euro égale à 0,50 est comptée pour un », aussi au résultat de la liquidation.
-Loi 842 art. 1 (loi 1.548 art. 18): « exonération de moitié des droits d’enregistrement applicables »
+Loi n° 842 du 1er mars 1968 tendant à modifier le régime des droits d'enregistrement applicable aux opérations immobilières soumises à la taxe sur la valeur ajoutée, art. 1er (loi 1.548 art. 18): « exonération de moitié des droits d’enregistrement applicables »
 sous réserve des arts. 2 et 3. Loi 1.560 art. 11: régime distinct des marchands de biens.
 Loi 1.381 art. 17, loi 580 art. 12(1): « société civile immatriculée à Monaco, autre que celles ayant
 la forme anonyme ou en commandite », associés « exclusivement des personnes physiques agissant pour
 leur propre compte lorsque leur identité est connue de la Direction des services fiscaux » et actif
 comprenant « des biens immeubles ou des droits réels » immobiliers situés en Principauté.
 Voir owners/MC/CORPORATE_DEEDS.md pour les conditions et les autres classes non liquidées.
-Loi 223, art. 18 (loi 1.225, art. 1), « biens immeubles, situés en pays étranger », « à l’enregistrement le droit fixe » ; loi 1.247, art. 10 ; loi 1.548, arts. 3 et 30. La situation de l’immeuble est distincte du lieu de présentation. Ce droit fixe n’est pas liquidé ici. Voir owners/MC/FOREIGN_DEEDS.md.
+Loi n° 223 du 27 juillet 1936 portant codification et modification des droits d'enregistrement, de timbre et d'hypothèques, art. 18 (loi 1.225, art. 1), « biens immeubles, situés en pays étranger », « à l’enregistrement le droit fixe » ; loi 1.247, art. 10 ; loi 1.548, arts. 3 et 30. La situation de l’immeuble est distincte du lieu de présentation. Ce droit fixe n’est pas liquidé ici. Voir owners/MC/FOREIGN_DEEDS.md.
 Sources officielles, versions, empreintes et contrat des entrées: global/owners/MC/PROPERTY_EVIDENCE.md.
 -/
 

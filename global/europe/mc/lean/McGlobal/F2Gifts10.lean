@@ -12,7 +12,7 @@ Parameters:
 * inheritance and gift duty by relation (share received): 0 (2025) -> 0 (2026); Ordonnance du 29.4.1828 and Loi n. 1.381 (droits de mutation par deces); Mon Service Public
 * inheritance and gift duty by relation (share received): 0 (2025) -> 0 (2026); Ordonnance du 29.4.1828 and Loi n. 1.381 (droits de mutation par deces); Mon Service Public
 * inheritance and gift duty by relation (share received): 8 (2025) -> 8 (2026); Ordonnance du 29.4.1828 and Loi n. 1.381 (droits de mutation par deces); Mon Service Public
-* inheritance and gift duty by relation (share received): 10 (2025) -> 10 (2026); Successions : loi 276 art. 1 (loi 1.481 art. 56) ; libéralités : loi 580 art. 16. Entre oncles ou tantes, neveux ou nièces : 10 %.
+* inheritance and gift duty by relation (share received): 10 (2025) -> 10 (2026); Successions : Loi n° 276 du 2 octobre 1939 portant réforme en matière de droits de mutations par décès, art. 1er (loi 1.481 art. 56) ; libéralités : Loi n° 580 du 29 juillet 1953 portant aménagement des droits d'enregistrement et d'hypothèques, art. 16. Entre oncles ou tantes, neveux ou nièces : 10 %.
 * inheritance and gift duty by relation (share received): 13 (2025) -> 13 (2026); Ordonnance du 29.4.1828 and Loi n. 1.381 (droits de mutation par deces); Mon Service Public
 * inheritance and gift duty by relation (share received): 16 (2025) -> 16 (2026); Ordonnance du 29.4.1828 and Loi n. 1.381 (droits de mutation par deces); Mon Service Public
 * unpriced: inheritance charity: None (2025) -> None (2026); 
