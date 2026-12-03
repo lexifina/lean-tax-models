@@ -125,9 +125,18 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let d := s .dividend
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
+  -- Income records that all name one adult, in a household with no joint investment income of its own, are that
+  -- adult's income (2026 key): the aggregates then carry `investmentTo`, which the income tax line reads.
+  let folded := g.incomes.filter (fun x => ks.contains x.kind && (x.kind == .interest || x.kind == .dividend || x.kind == .rent))
+  let owner : Nat := match folded with
+    | [] => 0
+    | x :: xs => if xs.all (fun y => y.person == x.person) && x.person < 2 then x.person + 1 else 0
+  let sole := g.year ≥ 2026 && c.adults.length == 2 && owner != 0 && c.interest == 0 && c.dividends == 0
+    && c.rentalIncome == 0 && c.capitalGains == 0 && !(c.raw.getObjVal? "investmentTo").isOk
+  let raw1 := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
+             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r))
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := if sole then raw1.setObjVal! "investmentTo" (toJson owner) else raw1 }
 
 /-- OWN3 2026-11-29. ITTOIA 2005 s. 579 (1) (legislation.gov.uk, revised text): «Income tax is charged on royalties and other
 income from intellectual property.» It is not savings income (ITA 2007 s. 18 (3) lists only ITTOIA Part 4 Chapters 2, 7, 8 and
