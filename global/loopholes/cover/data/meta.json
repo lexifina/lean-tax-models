@@ -665,7 +665,7 @@
 "currency": "GHS",
 "exe": "global/R4/gh/lean/.lake/build/bin/ghglobal",
 "fx": 12.5,
-"mtime": 1796219891,
+"mtime": 1796304354,
 "years": [
 2025,
 2026
@@ -809,7 +809,7 @@
 "currency": "ILS",
 "exe": "global/R5/il/lean/.lake/build/bin/ilglobal",
 "fx": 3.55,
-"mtime": 1796263084,
+"mtime": 1796304176,
 "years": [
 2025,
 2026

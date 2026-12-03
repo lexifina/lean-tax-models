@@ -40,7 +40,25 @@ def social26 : Family :=
       ++ bandOn "דמי ביטוח לאומי – מעסיק (מעל מדרגת הגבייה המופחתת)"
         "NI Law לוח י׳ (temporary 2025-2026): 14.60 − 7.00 = 7.60 % above 7,703 a month, to 5 × 10,382 a month from 2026-01-01 (לוח י״א; NII table)" 760 ilBand26 ilCeil26 g }
 
-def socialFamilies26 : List Family := [social26]
+/-- National Health Insurance Law 1994 s. 14 (e) (1)-(2), (4) (consolidated text and National Insurance Institute rates from
+1 Jan 2026, btl.gov.il, read 3 Dec 2026): a person paid an old-age pension pays a fixed health insurance contribution,
+deducted from the pension: 237 a month (single), 123 with income supplement (s. 14 (e) (1)), 340 for a couple (spouse
+increment, or both spouses paid an old-age pension: charged once for the couple); and under (e) (4) none on other income.
+Adults with ilOldAgePensionReceived true; ilIncomeSupplement true for (e) (1). The exemption of (e) (4) on wages and the
+employee rates of a recipient who works are not applied here. -/
+def nhiPensioner26 : Family :=
+  { name := "2100 health insurance deducted from an old-age pension (NHI s. 14 (e))", covers := [.sscEmployee],
+    run := fun _ g _ =>
+      if g.entity == .company || g.year != 2026 then [] else
+      let raws := (arrField g.household.raw "adults").toList
+      let recips := raws.zipIdx.filter fun (r, _) => boolField r "ilOldAgePensionReceived" false
+      let couple := g.household.married && (recips.length == 2 || recips.any (fun (r, _) => boolField r "ilSpouseIncrement" false))
+      (if couple then recips.take 1 else recips).map fun (r, i) =>
+        let monthly : Int := if boolField r "ilIncomeSupplement" false then 123 else if couple then 340 else 237
+        flatCharge .sscEmployee "דמי ביטוח בריאות מקצבת אזרח ותיק" (12 * monthly) (event := s!"adult {i + 1}")
+          (level := .social) (statute := "National Health Insurance Law s. 14 (e) (1)-(2): fixed contribution deducted from the old-age pension; NII amounts from 1 Jan 2026: 237 single / 340 couple / 123 with income supplement a month") }
+
+def socialFamilies26 : List Family := [social26, nhiPensioner26]
 
 /- Employer, wages 120,000: 4.51 % x 92,436 = 4,168 and 7.60 % x 27,564 = 2,094 in 2026; 2025: 4,070 + 2,259. -/
 #guard ilBand26 == 92436 && ilCeil26 == 622920

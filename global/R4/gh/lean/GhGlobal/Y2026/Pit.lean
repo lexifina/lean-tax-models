@@ -42,7 +42,7 @@ def mie26 : Int := 69000
 def person26 (chain : Bool) (a : Adult) (relief : Int) : Person :=
   let w := pos a.wages
   let ssnit := pct ssnitRate (min w (12 * mie26))
-  -- Act 896 s. 2 (2) "determine chargeable income from each source separately"; s. 17 (1), (4) (as
+  -- 2026-11-30: Act 896 s. 2 (2) "determine chargeable income from each source separately"; s. 17 (1), (4) (as
   -- amended by Act 1094 s. 3): an unrelieved business loss is deducted from the business's income of later years or
   -- "in calculating income from an investment", never from employment income. A negative `selfEmployment` no longer
   -- lowers the wage base (the PIT base here holds no investment income it could reduce).
@@ -74,16 +74,26 @@ def personNR26 (a : Adult) : Person :=
   let ci := pos (w - ssnit) + pos a.selfEmployment   -- Act 896 ss. 2 (2), 17 (4): no business loss against wages
   { tax := pct nrRate ci, chargeable := ci, ssnit := ssnit, relief := 0 }
 
+/-- Income Tax Act 2015 (Act 896) Fifth Schedule personal reliefs as amended, stated by the GRA ("Amendments to the
+Income Tax 2015 Act 896", updated September 2026, gra.gov.gh): marriage / responsibility GH¢1,200 a year, children's
+education GH¢600 per child (at most three), old age (60 and above) GH¢1,500 a year. A relief is granted to the
+resident individual who claims it: the old-age relief applies when adults[].ghAgedReliefClaimed is true (PAYE
+withholding grants none unclaimed); the family relief keeps its ghFamilyReliefEligible input. -/
+def reliefFamily26 : Int := 1200
+def reliefEducation26 : Int := 600
+def reliefAged26 : Int := 1500
+
 def out26 (c : Canon) : Out :=
   let chain := (c.str? "gh1111Reading").getD "" == "next"
   let inSchool := Int.ofNat (min ((c.int? "childrenInSchool").getD 0).toNat reliefEducationMax)
-  let r1 := GhTax.familyReliefFor c + reliefEducation * inSchool +
-            (if c.adult1.age ≥ 60 then reliefAged else 0)
   let js := arrField c.raw "adults"
+  let agedClaimed (i : Nat) : Bool := match js[i]? with | some j => boolField j "ghAgedReliefClaimed" | none => false
+  let r1 := (if GhTax.familyReliefFor c > 0 then reliefFamily26 else 0) + reliefEducation26 * inSchool +
+            (if c.adult1.age ≥ 60 && agedClaimed 0 then reliefAged26 else 0)
   let nr (i : Nat) : Bool := match js[i]? with | some j => adultNonResident j | none => false
   let p1 := if nr 0 then personNR26 c.adult1 else person26 chain c.adult1 r1
   let ps := p1 :: (match c.adult2? with
-    | some b => [if nr 1 then personNR26 b else person26 chain b (if b.age ≥ 60 then reliefAged else 0)]
+    | some b => [if nr 1 then personNR26 b else person26 chain b (if b.age ≥ 60 && agedClaimed 1 then reliefAged26 else 0)]
     | none => [])
   let unsup :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["interest, dividends and rents: final withholding not modelled"] else []) ++
@@ -92,7 +102,7 @@ def out26 (c : Canon) : Out :=
   Out.make c "GH" "GHS" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (·.ssnit)))
     (detail := [Out.d "chargeableIncome" (sumInts (ps.map (·.chargeable))), Out.d "reliefs" (sumInts (ps.map (·.relief))),
       Out.dStr "reading" "2026: 8/12 of the Act 1111 bands (January-August) + 4/12 of the Act 1178 bands (from 1 September 2026, GRA PAYE page)",
-      Out.dStr "note" "individual taxation; employee SSNIT contribution 5.5 % exempt (Act 766 s. 89) and capped at 2026 MIE GHS69,000; Fifth Schedule reliefs (spouse/children 200, aged 200, education 200 per child up to 3)"])
+      Out.dStr "note" "individual taxation; employee SSNIT contribution 5.5 % exempt (Act 766 s. 89) and capped at 2026 MIE GHS69,000; Fifth Schedule reliefs as stated by the GRA (marriage/responsibility 1,200, aged 1,500 when claimed, education 600 per child up to 3)"])
     (unsupported := unsup ++ ["family relief needs ghFamilyReliefEligible for the first adult's confirmed dependency and eligibility (default false)",
       "education relief needs input childrenInSchool (default 0)", "disability and dependant-relative reliefs need inputs not in the contract",
       "business income taxed on the same scale without business deductions",
