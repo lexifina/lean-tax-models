@@ -65,6 +65,8 @@ def familyYear (n : String) : FamilyYear :=
   | "2300 contribuinte individual (Lei 8.212 art. 21)" => .replace [BrGlobal.Y2026.Social.ciF26]
   | "1100 ganho de capital de pessoa física (Lei 8.981 art. 21)" =>
     .same "Planalto compiled text, copy of 26.10.2026: Lei 8.981/1995 art. 21 I-IV (15 / 17,5 / 20 / 22,5 %, wording of Lei 13.259/2016); no 2024-2026 amendment note in the article."
+  | "1100 ganho de capital: alienação em partes do mesmo bem (Lei 8.981 art. 21 § 3)" =>
+    .same "Lei 8.981/1995 art. 21 § 3 (Câmara dos Deputados compiled text, read 3 Dec 2026): gains of parts of the same asset sold up to the end of the following calendar year are summed, the tax paid on earlier parts deducted (A)"
   | "2200 contribuição patronal (Lei 8.212 art. 22 I)" =>
     .same "Planalto compiled text, copy of 18.10.2026: Lei 8.212/1991 art. 22 I 20 % unchanged; the only 2024-26 notes in art. 22 are Lei 14.973/2024 (already in force in 2025)."
   | "2200 RAT/GILRAT (Lei 8.212 art. 22 II a))" =>
