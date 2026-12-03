@@ -1009,7 +1009,7 @@
 "currency": "KZT",
 "exe": "global/asiapac/kz/lean/.lake/build/bin/kzglobal",
 "fx": 515.0,
-"mtime": 1796237667,
+"mtime": 1796274720,
 "years": [
 2025,
 2026
@@ -1172,7 +1172,7 @@
 "currency": "MGA",
 "exe": "global/R4/mg/lean/.lake/build/bin/mgglobal",
 "fx": 4500.0,
-"mtime": 1796222262,
+"mtime": 1796274812,
 "years": [
 2025,
 2026

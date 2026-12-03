@@ -60,6 +60,23 @@ def employerSsc26 (name : String) (rate : Int) (evidence : String) (wageBase : I
         (fun base => divR .down (base * rate) 10000)
         (event := line.event) (level := line.level) (bearer := line.bearer) (statute := evidence) }
 
+/-- Loi n° 2017-025 art. 2-3 (1 % of «la masse salariale brute soumise à cotisations sociales») and Décret
+n° 2018-1509 art. 3: «Le plancher ainsi que le plafond des rémunérations prévues par l'article 37 du Code de
+Prévoyance Sociale s'appliquent à la collecte de la cotisation»: the levy runs on the same floored and capped base
+as the CNaPS contributions. -/
+def fmfp26 : Family :=
+  let name := "Fonds malgache de formation professionnelle (1 %)"
+  let evidence := "Loi n° 2017-025 arts. 2-3; Décret n° 2018-1509 art. 3 (floor and ceiling of CPS art. 37); Arrêté n° 911/2019"
+  let uncapped := R4.payrollCapFamily .payroll name 100 (-1) evidence
+  { uncapped with
+    run := fun args companyOrHousehold previous => (uncapped.run args companyOrHousehold previous).map fun line =>
+      charge line.oecd line.tax line.base
+        (fun wage => if companyOrHousehold.entity == .company then
+          (if companyOrHousehold.company.employees > 0 then perPeriod companyOrHousehold.company.employees cnapsBase26 wage else wage)
+          else cnapsBase26 wage)
+        (fun base => divR .down (base * 100) 10000)
+        (event := line.event) (level := line.level) (bearer := line.bearer) (statute := evidence) }
+
 def cnapsEmployer26 : Family :=
   employerSsc26 "CNaPS employer contributions (pensions, work accidents, family benefits: 13 %)" 1300 cnapsEvidence26 cnapsBase26
 
@@ -132,6 +149,7 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "2200 CNaPS employer contributions (pensions, work accidents, family benefits: 13 %)" => .replace [cnapsEmployer26]
+  | "3000 Fonds malgache de formation professionnelle (1 %)" => .replace [fmfp26]
   | "2200 Inter-company medical service (OSTIE / SMIE), employer contribution (5 %)" => .replace [smieEmployer26]
   | "1100 Impôt sur les revenus des capitaux mobiliers (dividendes)" => .replace [capital26 MgGlobal.ircmDiv true]
   | "1100 Impôt sur les revenus des capitaux mobiliers (intérêts)" => .replace [capital26 MgGlobal.ircmInt false]
