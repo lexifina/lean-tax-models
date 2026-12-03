@@ -8,7 +8,7 @@ import TaxKernel.Global2
 
 
 ## 4400 Valsts nodeva (zemesgrāmata)
-Cabinet Regulation No. 1250, points 5.1, 5.2, 8.1 and 8.6; Cadastre Act transitional point 43¹(1).
+Cabinet Regulation No. 1250, points 5.1, 5.2, 8.1 and 8.6; State Immovable Property Cadastre Law (adopted 1 December 2005) transitional point 43¹(1).
 The ordinary purchase uses the higher of the deal and the fiscal cadastral valuation, with the fee capped per property.
 
 

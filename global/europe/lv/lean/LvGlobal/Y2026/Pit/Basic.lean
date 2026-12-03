@@ -63,7 +63,7 @@ structure Person where
   year : Nat := 2025
   /-- gfr1b: a non-resident with no neapliekamais minimums and no reliefs (`lvNoNtm`). -/
   noNtm : Bool := false
-  /-- gifts received from natural persons that IIN 9. panta 1. daļas 35. punkts leaves taxable (the year's
+  /-- 2026-11-30: gifts received from natural persons that IIN 9. panta 1. daļas 35. punkts leaves taxable (the year's
   gifts from persons other than the spouse and relatives to the third degree above 1 425 euro, `lvGiftsTaxable`, set by
   `LvGlobal.Y2026.withGifts` from `transfers`), cents: income at the progressive rates of 15. panta 2. daļa. -/
   gift : Int := 0
@@ -135,7 +135,7 @@ def personRes (p : Person) (reliefs : Int) : Res :=
   let seGen := p.generalProfit
   let g := p.progressiveIncome
   let pens := p.pension > 0 || p.pensioner
-  -- MK noteikumi Nr. 786, 3. punkts (2026): "darba ņēmējam, kurš sasniedzis vecumu, kas dod tiesības
+  -- 2026-11-30: MK noteikumi Nr. 786, 3. punkts (2026): "darba ņēmējam, kurš sasniedzis vecumu, kas dod tiesības
   -- saņemt valsts vecuma pensiju" pays 9,25 % whether or not a pension is drawn; aged 66 or more = that age was reached
   -- before the year began (Par valsts pensijām 11(1): 65 gadi), as the employer share in LvGlobal/Social.lean reads it.
   let rate := if pens || (p.year == 2026 && p.sePensionAge) then eeRatePensioner else eeRate
@@ -232,7 +232,7 @@ def lvNoNtm (c : Canon) (i : Nat) : Bool :=
     "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"].contains rc
   nr && !eea
 
-/-- the adult's taxable gifts (`lvGiftsTaxable`, euros; IIN 9. panta 1. daļas 35. punkts), in cents. -/
+/-- 2026-11-30: the adult's taxable gifts (`lvGiftsTaxable`, euros; IIN 9. panta 1. daļas 35. punkts), in cents. -/
 def lvGift (c : Canon) (i : Nat) : Int :=
   eur (pos (intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "lvGiftsTaxable"))
 

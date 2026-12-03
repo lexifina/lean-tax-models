@@ -51,7 +51,7 @@ def annualMinimum (year : Nat) : Int :=
   else if year == 2026 then 12 * 780 else 0 -- MK Nr. 656, 2. punkts (2026): “ir 780 euro”
 
 def minimumShortfall (g : CanonGlobal) (adult : Adult) (input : Lean.Json) : Int :=
-  -- VSAOI 20⁴(1) "Ja persona ir ... vienlaikus darba ņēmēja un pašnodarbinātā, personai deklarētos
+  -- 2026-11-30: VSAOI 20⁴(1) "Ja persona ir ... vienlaikus darba ņēmēja un pašnodarbinātā, personai deklarētos
   -- obligāto iemaksu objektus summē", (2) the employer pays on the difference for an employee "kurš vienlaikus ir
   -- pašnodarbinātais" too (2025-07-01 and 2026 texts): self-employment no longer exempts; its object (a profit, a loss
   -- counts 0) is added to the wages.
