@@ -106,8 +106,11 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   -- CIRS art. 31.º n.º 13: after the coefficients of n.º 1 b) and c), the positive difference between 15 % of the
   -- gross service income and the sum of a) the art. 25.º n.º 1 a) amount or, if higher, the compulsory social
   -- contributions, and b)-f) documented expenses (no input: none counted) is added to the taxable income.
+  -- the compulsory contributions compared are those on all the independent receipts (CRC arts. 162 (1) (a), 168 (1):
+  -- 21,4 % of 70 % of the services), the n.º 1 c) services included
+  let ssAll := max ssB (ssIndependent (bReceipts + otherServiceReceipts) y)
   let addBack13 := if y.year == 2025 || y.year == 2026 then
-    pos (pctOf 15 (bReceipts + otherServiceReceipts) - max y.dedEsp ssB) else 0
+    pos (pctOf 15 (bReceipts + otherServiceReceipts) - max y.dedEsp ssAll) else 0
   let bTax := pctOf coefProfessional bReceipts + pctOf 35 otherServiceReceipts + bProfit + addBack13  -- CIRS art. 31(1)(b)–(c), (13) and art. 32.
   -- art. 12-B: exemption on A and B income, capped at 55 × IAS
   let pct := if y.jovem && decide (p.age ≤ jovemMaxAge) then jovemPct p.jovemYear else 0
