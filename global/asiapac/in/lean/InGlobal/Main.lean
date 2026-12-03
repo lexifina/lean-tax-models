@@ -1,3 +1,4 @@
+import InGlobal.Clubbing
 import InGlobal.Residence
 import InGlobal.Model
 import InGlobal.CxxConcepts
@@ -16,4 +17,4 @@ import InGlobal.OwnerLoans
 -- optional statutory inputs: InGlobal.Cover (keys absent by default)
 -- residence (G-gfr2-IN, 2026-11-30): InGlobal.Residence.dated is the outermost layer (non-resident, Income-tax Act 2025 ss. 156, 207)
 def main (args : List String) : IO UInt32 :=
-  InGlobal.PropertyRun.main legacyMain (InGlobal.OwnerLoans.wrapDated InGlobal.OwnerLoans.params InGlobal.OwnerLoans.params26 (InGlobal.Residence.dated (InGlobal.HouseholdConcepts.dated (InGlobal.CxxConcepts.wrap (InGlobal.CxeConcepts.wrapD InGlobal.MF.dated))))) InGlobal.periods args
+  InGlobal.PropertyRun.main legacyMain (InGlobal.Clubbing.dated (InGlobal.OwnerLoans.wrapDated InGlobal.OwnerLoans.params InGlobal.OwnerLoans.params26 (InGlobal.Residence.dated (InGlobal.HouseholdConcepts.dated (InGlobal.CxxConcepts.wrap (InGlobal.CxeConcepts.wrapD InGlobal.MF.dated)))))) InGlobal.periods args
