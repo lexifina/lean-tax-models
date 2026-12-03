@@ -72,7 +72,22 @@ def plan : YearPlan :=
       ++ (if args.any (·.startsWith "--kist=") then ["6000 Kirchensteuer: 2026 rate not read (incomplete); the PIT line applies the --kist rate as in 2025"] else [])
       ++ ["1100 ESt 2026: Entfernungspauschale (0,38 € from km 1) not modelled (no commuting input); § 22 / § 24a cohort tables as in 2025"] }
 
-def model : GlobalModel := DeGlobal.fullModel.forYear plan
+/-- Rundfunkbeitrag (broadcasting contribution), counted here as a tax: Rundfunkbeitragsstaatsvertrag § 2 (1): «Im
+privaten Bereich ist für jede Wohnung von deren Inhaber (Beitragsschuldner) ein Rundfunkbeitrag zu entrichten»; € 18.36 a
+month (ARD ZDF Deutschlandradio Beitragsservice), € 220.32 a year, one per dwelling whatever the number of residents or
+devices. § 4: exemption on application for recipients of the listed benefits (Bürgergeld, Grundsicherung, Sozialhilfe,
+BAföG away from the parents, and others): household key `deRundfunkExempt`. A household line is taken to hold one
+dwelling (`deNoOwnDwelling` true: none, e.g. living in another holder's dwelling). Legally a contribution, not a tax
+(BVerfG 18 July 2018, 1 BvR 1675/16). -/
+def rundfunk26 : Family :=
+  { name := "5200 Rundfunkbeitrag (broadcasting contribution)", covers := [.useOfGoods],
+    run := fun _ g _ =>
+      if g.entity == .company || g.year != 2026 || g.household.adults.isEmpty ||
+          boolField g.household.raw "deRundfunkExempt" || boolField g.household.raw "deNoOwnDwelling" then [] else
+      [flatCharge .useOfGoods "Rundfunkbeitrag (broadcasting contribution, one per dwelling)" 220 (level := .state)
+        (statute := "Rundfunkbeitragsstaatsvertrag §§ 2, 4; € 18.36 a month (€ 220.32 a year) per dwelling")] }
+
+def model : GlobalModel := { (DeGlobal.fullModel.forYear plan) with families := (DeGlobal.fullModel.forYear plan).families ++ [rundfunk26] }
 
 #guard (DeGlobal.fullModel.families.filter plan.isUnknown).map (·.name)
   == []
