@@ -139,12 +139,16 @@ def out (c : Canon) : Out :=
   let prem := min 100000 (pos c.pensionContributions)
   let raws := (arrField c.raw "adults").toList
   let floorOf (a : Adult) (i : Nat) : Int := minTax a.selfEmployment (intField (raws.getD i Lean.Json.null) "businessRevenue")
+  -- Art. 36: foreign-source income not taxed in the country of origin ("autres revenus"), from 2026 lines.
+  let fo (k : String) : Int := if c.year >= 2026 then pos ((c.int? k).getD 0) else 0
+  let fo0 := fo "tnForeignOtherOfPerson0"
+  let fo1 := fo "tnForeignOtherOfPerson1"
   let rs := match c.adult2? with
     | some a2 =>
-      [person a1 (half1 rest + r0) ((if a1Chef then chefDed else 0) + prem) (cnOf a1) (half1 intr) (floorOf a1 0),
-       person a2 (half2 rest + r1) (if a1Chef then 0 else chefDed) (cnOf a2) (half2 intr) (floorOf a2 1)]
+      [person a1 (half1 rest + r0) ((if a1Chef then chefDed else 0) + prem) (cnOf a1) (half1 intr + fo0) (floorOf a1 0),
+       person a2 (half2 rest + r1) (if a1Chef then 0 else chefDed) (cnOf a2) (half2 intr + fo1) (floorOf a2 1)]
     | none =>
-      [person a1 rent ((if a1Chef then chefDed else 0) + prem) (cnOf a1) intr (floorOf a1 0)]
+      [person a1 rent ((if a1Chef then chefDed else 0) + prem) (cnOf a1) (intr + fo0 + fo1) (floorOf a1 0)]
   let it := sumInts (rs.map (·.tax))
   -- LF 2018 art. 53, DL 2022-79 art. 22, LF 2026 (Loi 2025-17) art. 87(2), DGI NC 1/2018 ex. 8 & NC 1/2026:
   -- 0.5 % CSS extended through 2026; retain each person's fractional annual charge until whole-dinar output conversion.

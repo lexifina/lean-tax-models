@@ -114,7 +114,19 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r))).setObjVal! "tnRentOfPerson0"
              (toJson (rOf 0))).setObjVal! "tnRentOfPerson1" (toJson (rOf 1)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.rent, .interest] g (m.route g), families := m.families ++ [family m] }
+/-- Code IRPP-IS art. 36: "Les autres revenus sont constitués des revenus de source étrangère n'ayant pas été soumis
+au paiement de l'impôt dans le pays d'origine", part of the global income on the art. 44 barème. incomes[] records of
+kind other with foreign true and no foreignTaxPaid (nor taxedAbroad true) go to the named person's income. -/
+def foreignOtherRoute (g : CanonGlobal) (c : Canon) : Canon :=
+  let recs := (match g.raw.getObjValD "incomes" with | .arr a => a.toList | _ => []).filter fun j =>
+    strField j "kind" == "other" && boolField j "foreign" && intField j "foreignTaxPaid" <= 0 && !boolField j "taxedAbroad"
+  let of (p : Nat) : Int := isum ((recs.filter fun j => (if p == 0 then intField j "person" == 0 else intField j "person" != 0)).map fun j => pos (intField j "amount"))
+  match c.raw with
+  | .obj _ => if of 0 == 0 && of 1 == 0 then c else
+      { c with raw := (c.raw.setObjVal! "tnForeignOtherOfPerson0" (toJson (of 0))).setObjVal! "tnForeignOtherOfPerson1" (toJson (of 1)) }
+  | _ => c
+
+def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foreignOtherRoute g (foldRecords [.rent, .interest] g (m.route g)), families := m.families ++ [family m] }
 
 -- base: TnGlobal.dated
 def before : DatedModel := TnGlobal.dated
