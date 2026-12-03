@@ -87,9 +87,36 @@ def ehtGroup (payroll group : Int) (alloc : Option Int) : Int :=
   divR .down (195 * pos (payroll - ex)) BP
 #guard ehtGroup 1663200 1663200 none == 32432 ∧ ehtGroup 3000000 3000000 none == 58500 ∧ ehtGroup 1663200 1663200 (some 1000000) == 12932 ∧ ehtGroup 1663200 1663200 (some 500000) == 22682
 
+/-- The employment is in Ontario: the stated work or employer province, else the household's province other than
+Alberta (the model's Ontario default). -/
+def ehtOntarioWork (g : CanonGlobal) (i : Nat) : Bool :=
+  let h := g.household.raw
+  let a := (arrField h "adults").getD i Lean.Json.null
+  let work := strField a "workProvince"
+  let employer := strField a "employerProvince"
+  let shared := strField h "employerProvince"
+  if work != "" then work == "ON"
+  else if employer != "" then employer == "ON"
+  else if shared != "" then shared == "ON"
+  else strField h "provinceDec31" != "AB"
+
+/-- A household line: the tax depends on the employer's total Ontario remuneration for the year (EHT Act s. 2 (2),
+s. 2.1), which a wage alone does not state. With `household.employerOntarioPayroll` (that total) the employer's tax
+on it (`eht`: 1.95 %, less the $1,000,000 exemption where the total is at most $5,000,000; s. 2.1 (2): "the exemption
+amount of the employer for the year is nil" above it) is attributed to each Ontario wage in proportion. -/
+def ehtHousehold (g : CanonGlobal) : List Charge :=
+  let payroll := intField g.household.raw "employerOntarioPayroll"
+  if payroll ≤ 0 then [] else
+  g.household.adults.zipIdx.filterMap fun (a, i) =>
+    let w := min (pos a.wages) payroll
+    if w == 0 || !ehtOntarioWork g i then none else
+    some (flatCharge .payroll "Employer Health Tax (Ontario)" (divR .down (eht payroll * w) payroll) (base := w)
+      (event := s!"adult {i + 1}") (level := .state) (bearer := .employer)
+      (statute := "EHT Act s. 2 (2) (c) 1.95 %; s. 2.1: exemption $1,000,000 (2020-2028), nil where the employer's total Ontario remuneration exceeds $5,000,000; the employer's tax on household.employerOntarioPayroll attributed to this wage in proportion"))
+
 def ehtF : Family :=
   { name := "3000 Ontario Employer Health Tax", covers := [.payroll],
-    run := fun _ g _ => if g.entity != .company then [] else
+    run := fun _ g _ => if g.entity != .company then ehtHousehold g else
       let co := g.raw.getObjValD "company"
       let grp := intField co "payrollGroupWages"
       if grp > 0 then
@@ -188,7 +215,7 @@ def notes : List String := []
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company && g.company.payroll > 0 && (g.year != 2025 || g.company.employees == 0)) "company: employer CPP/EI on its payroll need per-employee earnings: not computed (household lines carry them)"
   ++ when (g.year == 2025 && g.entity == .company && g.company.payroll > 0 && g.company.employees > 0) "company CPP/EI: equal annual earnings per employee; all full-year ordinarily insured adults aged 18-64 in Ontario. Unequal pay, pension elections, partial years, exempt employment and reduced EI premium plans are not represented; WSIB is not computed for companies."
-  ++ when (g.entity != .company && g.household.adults.any (·.wages > 0)) "Ontario EHT on a household's wages: the employer's total payroll is not known: not charged"
+  ++ when (g.entity != .company && g.household.adults.any (·.wages > 0) && intField g.household.raw "employerOntarioPayroll" ≤ 0) "Ontario EHT on a household's wages: the employer's total payroll is not known: not charged (state household.employerOntarioPayroll)"
   ++ wsibNote "2025" args g
 
 #guard eht 900000 == 0
