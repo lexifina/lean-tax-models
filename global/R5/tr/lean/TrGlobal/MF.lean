@@ -886,12 +886,24 @@ Demand payments before 1 February 2025, longer terms and special products are ou
 def ordinaryShortTryDepositRate (g : CanonGlobal) (item : IncomeItem) : Option Int := do
   let facts := item.facts
   let term := intField facts "depositTermMonths" (-1)
+  -- 2026 key: an ordinary lira deposit record with neither term nor dates is read as a demand account paid in 2026
+  -- (17.5 %, CK 10041 arts. 2, 3 (b)), as the household aggregate is.
+  if g.year == 2026 && term < 0 && !TrGlobal.Cover.has facts "date" && !TrGlobal.Cover.has facts "depositOpenedOrRenewedOn"
+      && privateDomesticBankDepositItem item && boolField facts "ordinaryTryDeposit" && strField facts "depositCurrency" == "TRY"
+      && !TrGlobal.Cover.has facts "withheld" then some 1750 else
   if !privateDomesticBankDepositItem item || !boolField facts "ordinaryTryDeposit" ||
       strField facts "depositCurrency" != "TRY" || term < 0 || term > 6 ||
       TrGlobal.Cover.has facts "withheld" || (g.year != 2025 && g.year != 2026) then none
   else if term == 0 then
     let date := if TrGlobal.Cover.has facts "date" then strField facts "date" else strField g.raw "date"
-    let paid ← depositDateKey date
+    -- A demand account opened on or after 2025-07-09 can only be paid interest from that day on (CK 10041 art. 3 (b)):
+    -- without a payment date the opening date settles the rate.
+    let paid ← match depositDateKey date with
+      | some p => some p
+      | none => if g.year == 2026 then some 20260101 else -- every payment of 2026 on a demand account is after 2025-07-09
+        match depositDateKey (strField facts "depositOpenedOrRenewedOn") with
+        | some o => if o ≥ 20250709 then some (max o (g.year * 10000 + 101)) else none
+        | none => none
     -- GVK temporary art. 67(4); CK 10041 arts. 2, 3(b): the demand rate changes on the payment date.
     if paid / 10000 != g.year || paid < 20250201 then none
     else some (if paid < 20250709 then 1500 else 1750)
@@ -969,14 +981,29 @@ def recordedBankDepositCharge (gross paid : Int) : Charge :=
     (event := "bank deposit withholding") (base := gross)
     (statute := "GVK art. 75(7), provisional art. 67(4), (7), (19); documented final withholding, no annual assessment")
 
-def bankDepositInterestCharges (g : CanonGlobal) : List Charge :=
-  if g.companyOnly then [] else -- GVK temporary art. 67(7): this branch covers private personal receipts.
-  let g := bankDepositScenario g
+/-- The household aggregate `interest` with nothing said about its payer (no `incomePayers.interest`, no interest
+record), 2026 key: read as interest on ordinary lira bank deposits on demand or of up to six months paid in 2026. GVK
+geçici madde 67 (4): "75 inci maddenin ikinci fıkrasının (7), (12) ve (14) numaralı bentlerinde yazılı menkul sermaye
+iratlarından ödemeyi yapanlarca %15 oranında vergi tevkifatı yapılır", the rate set by decision: CK 10041 arts. 2,
+3 (b) (17.5 % on demand and up-to-six-month deposits from 2025-07-09; 15 % to one year, 10 % beyond), in force to
+31 December 2030 by CK 10680; para. (7): no annual return for the withheld income. Longer terms, other currencies
+and other payers are stated with the interest records. -/
+def aggregateDepositCharge26 (g : CanonGlobal) : List Charge :=
+  let gross := g.household.interest
+  let stated := match (g.raw.getObjValD "incomePayers").getObjValD "interest" with | .obj _ => true | _ => false
+  if g.year != 2026 || gross ≤ 0 || stated || g.incomes.any (fun i => i.kind == .interest) then [] else
+  [flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (hesaplanan)" (TrTax.toTL (divR .down (gross * TrTax.KR * 1750) BP))
+    (event := "bank deposit withholding") (base := gross)
+    (statute := "GVK geçici madde 67 (4), (7); CK 10041 arts. 2, 3 (b), CK 10680: household interest with no payer stated is read as ordinary lira deposits on demand or up to six months paid in 2026: 17.5 % final withholding")]
+
+def bankDepositInterestCharges (g0 : CanonGlobal) : List Charge :=
+  if g0.companyOnly then [] else -- GVK temporary art. 67(7): this branch covers private personal receipts.
+  let g := bankDepositScenario g0
   match documentedBankDepositWithholding g with
   | some (gross, paid) => [recordedBankDepositCharge gross paid]
   | none =>
     match projectedShortTryDepositWithholding g with
-    | none => []
+    | none => aggregateDepositCharge26 g0
     | some (gross, tax) =>
       [flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (hesaplanan)" tax
         (event := "bank deposit withholding") (base := gross)
