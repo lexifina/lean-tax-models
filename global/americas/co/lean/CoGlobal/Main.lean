@@ -1,3 +1,4 @@
+import CoGlobal.BondDiscount
 import CoGlobal.ShareLoss
 import CoGlobal.SharedWiring
 import CoGlobal.Model
@@ -35,4 +36,4 @@ def currentMF : TaxKernel.Global.DatedModel :=
 
 -- residence (G-gfr2c-CO, 2026-11-30): CoGlobal.Residence.dated is the outermost layer (foreign non-resident individual: 20 % withholdings as the tax, ET arts. 6, 245, 406, 408, 592)
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain currentLegacyMain (CoGlobal.Residence.dated (CoGlobal.ShareLoss.dated (CoGlobal.DirectForeignTaxCredit.dated (CoGlobal.ExternalCreditInterest.dated (CoGlobal.SpousalCashInheritance.dated (CoGlobal.HomeSaleExemption.dated (CoGlobal.DomesticDividendWithholding.dated (CoGlobal.CompanyOccasionalGains.dated (CoGlobal.OrdinaryDisposals.dated (CoGlobal.IncomeCharacterConcepts.dated (CoGlobal.SharedWiring.dated (CoGlobal.HouseholdConcepts.dated (CoGlobal.CxxConcepts.wrap (CoGlobal.CxeConcepts.wrapD currentMF)))))))))))))) args
+  TaxKernel.Global.datedMain currentLegacyMain (CoGlobal.BondDiscount.dated (CoGlobal.Residence.dated (CoGlobal.ShareLoss.dated (CoGlobal.DirectForeignTaxCredit.dated (CoGlobal.ExternalCreditInterest.dated (CoGlobal.SpousalCashInheritance.dated (CoGlobal.HomeSaleExemption.dated (CoGlobal.DomesticDividendWithholding.dated (CoGlobal.CompanyOccasionalGains.dated (CoGlobal.OrdinaryDisposals.dated (CoGlobal.IncomeCharacterConcepts.dated (CoGlobal.SharedWiring.dated (CoGlobal.HouseholdConcepts.dated (CoGlobal.CxxConcepts.wrap (CoGlobal.CxeConcepts.wrapD currentMF))))))))))))))) args
