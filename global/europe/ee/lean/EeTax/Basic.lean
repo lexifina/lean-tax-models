@@ -48,7 +48,14 @@ def adultIns (c : Canon) (p2Opt : Option Int) (paYears : Nat) (board : Bool) : L
     { pensionAge := a.age ≥ paYears, boardMember := board, wages := cents a.wages, business := cents a.selfEmployment,
       fieFullYearStatePensioner := optBoolField rawAdult "fieFullYearStatePensioner",
       fieReducedWorkAbility := boolField rawAdult "fieReducedWorkAbility",
-      fieCreditableSocialTaxPaidCents := intField rawAdult "fieCreditableSocialTaxPaidCents",
+      -- Sotsiaalmaksuseadus § 2 (7): the trader's yearly minimum is met as far as "tööandja ... poolt tema eest ja
+      -- ettevõtlusest saadud tulu alusel makstav sotsiaalmaksu summa kokku on vähemalt võrdne sellelt summalt arvutatud
+      -- maksusummaga". From the 2026 key, when the key is not stated, the social tax the line itself charges the
+      -- employer on this person's wages (33 % of the pay, at least of 12 x the monthly rate of 886 euros) is counted.
+      fieCreditableSocialTaxPaidCents :=
+        (if (rawAdult.getObjVal? "fieCreditableSocialTaxPaidCents").isOk || c.year < 2026 || a.wages ≤ 0
+          then intField rawAdult "fieCreditableSocialTaxPaidCents"
+          else 33 * max (cents a.wages) 1063200 / 100),
       pension := cents a.pension, interest := sh c.interest i, gains := sh c.capitalGains i,
       rent := max 0 (sh c.rentalIncome i), -- TuMS § 16 (1): tax is charged on rent received; a negative figure is not a deduction from other income
       dividendsEE := sh c.dividends i, gifts := sh c.charitable i,
