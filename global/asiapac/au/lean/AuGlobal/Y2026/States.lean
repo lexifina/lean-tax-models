@@ -196,6 +196,11 @@ def stateDuty (g : CanonGlobal) (i : Nat) (p : Purchase) (s : String) : Option (
     else some (qldGeneral v, "Duties Act 2001 (Qld) s. 24 (2), Sch. 3 general rate")
   | "VIC" =>
     if home && p.firstHome then some (vicFirstHome v, "Duties Act 2000 (Vic) s. 57JA (1)-(3): first home buyer exemption to $600,000, concession to $750,000 (duty on the PPR transfer x (A - 600 000) / 150 000)")
+    -- Duties Act 2000 (Vic) s. 60 (1)-(3), s. 60AA (Authorised Version No. 141): a transfer to an eligible pensioner
+    -- concession cardholder as principal place of residence is exempt where the dutiable value is not more than
+    -- $600 000 (contracts from 1 July 2023), with the concession ((A - $600 000) / $150 000) x B up to $750 000.
+    -- The purchase record states it with `pensionerConcessionCard` true.
+    else if home && boolField (rawPur g i) "pensionerConcessionCard" then some (vicFirstHome v, "Duties Act 2000 (Vic) s. 60 (1)-(3), s. 60AA: eligible pensioner exemption to $600,000, concession to $750,000 (duty x (A - 600 000) / 150 000)")
     else if home then some (vicPpr v, "Duties Act 2000 (Vic) s. 57J PPR concession to $550,000, s. 28 general rate above")
     else some (vicGeneral v, "Duties Act 2000 (Vic) s. 28 (1) general rate")
   | "WA" =>
