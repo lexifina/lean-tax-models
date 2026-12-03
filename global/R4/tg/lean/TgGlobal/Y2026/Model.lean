@@ -52,7 +52,7 @@ def familyYear (n : String) : FamilyYear :=
   | "2200 Assurance maladie obligatoire (employer share)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
   | _ => .unknown
 
-/-- CGI arts. 14-16, 74, 77 (OTR consolidation 2025; loi n° 2025-002 art. 21 leaves them unchanged for
+/-- 2026-11-30: CGI arts. 14-16, 74, 77 (OTR consolidation 2025; loi n° 2025-002 art. 21 leaves them unchanged for
 2026): rent of built property is property income (art. 14); art. 16 deducts a standard 50 % of the gross rent (and the
 property tax paid, unless real expenses are elected: neither is an input here); art. 77 applies the art. 74 barème to the net
 property income, as its own category, as the model taxes wages and pensions each on its own base (base rounded down to the
@@ -81,7 +81,29 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => [] ++ FolleEnchere.unsupported g ++ droppedNotes args g ++ ((if g.consumption.isEmpty then [] else ["LF 2026 art. 18: VAT exemption for feed for local livestock and fishery products and for sales of those products processed by registered operators: not modelled (no such purchase kind)"]) ++ (if g.entity != .company then [] else ["LF 2026: no VAT deduction on restaurant, lodging, reception and show expenses (art. 197-2) and VAT on digital services of non-residents (art. 183 bis): not modelled"])) }
 
-def model : GlobalModel := TgGlobal.model.forYear plan
+/-- Décret n° 2023-096/PR (assurance maladie universelle) art. 19 (official text read by character recognition): for
+pensioners "Le taux de cotisations est fixé à 5% du montant de la pension mensuelle soumise à cotisation", withheld by
+the paying fund (art. 38). Code général des impôts art. 74: compulsory social contributions come off the income before
+the pension abatement of arts. 27 and 76, so the income tax on the pension is recomputed on the pension less the
+contribution. The loi de finances 2026 was not read for changes. -/
+def amuPensionFamily26 : Family :=
+  { name := "2100 AMU: cotisation des pensionnés (5 %)", covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      (g.household.adults.zipIdx.flatMap fun (a, i) =>
+        if a.pension ≤ 0 then [] else
+        let amu := divR .down (5 * a.pension) 100
+        let less := TgTax.pensionTax (a.pension - amu) - TgTax.pensionTax a.pension
+        [charge .sscEmployee "AMU: cotisation des pensionnés (5 %)" a.pension id (fun _ => amu)
+          (event := s!"adult {i + 1}") (level := .social)
+          (statute := "Décret n° 2023-096/PR arts. 18, 19, 38: 5 % of the pension")] ++
+        (if less == 0 then [] else
+          [flatCharge .pit "IRPP: cotisation AMU déduite de la pension (CGI art. 74)" less (base := amu)
+            (statute := "CGI arts. 27, 74, 76: the compulsory contribution is deducted before the pension abatement")])) }
+
+def model : GlobalModel :=
+  { TgGlobal.model.forYear plan with
+    families := (TgGlobal.model.forYear plan).families ++ [amuPensionFamily26] }
 
 #guard (TgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
