@@ -59,7 +59,7 @@ def giftFactsMissing (global : CanonGlobal) : Bool :=
     !declaredCashGift global transfer ((arrField global.raw "transfers")[idx]?.getD Json.null)
 
 /-- The explicit adult annual amount takes precedence over event amounts for that adult. -/
-def routeCashGifts (global : CanonGlobal) : Canon :=
+def routeCashGifts0 (global : CanonGlobal) : Canon :=
   if global.transfers.isEmpty then global.household else
   let declared := (global.transfers.zip (arrField global.raw "transfers").toList).filterMap
     fun (transfer, raw) => if declaredCashGift global transfer raw then some transfer else none
@@ -70,6 +70,26 @@ def routeCashGifts (global : CanonGlobal) : Canon :=
     if amount == 0 || ((adult.getObjVal? "taxableCashGifts").bind Json.getInt?).isOk then adult
     else adult.setObjVal! "taxableCashGifts" (toJson amount)
   { global.household with raw := household.setObjVal! "adults" (Json.arr adults.toArray) }
+
+/-- Statsskatteloven § 5, stk. 1, litra a (sales of private assets are outside income unless made in trade or
+speculation) as applied in Den juridiske vejledning C.C.2.1.3.3.5.2: crypto-currency is as a main rule a
+speculation asset, and «Fortjeneste ved salg af aktiver, som er anskaffet med spekulationshensigt, skal medregnes
+som personlig indkomst»; no labour-market contribution falls on it. The gain on `disposals[]` records of kind
+"crypto" joins the personal income of the adult the record names (through the same route as an income-taxed gift).
+A loss is a ligningsmæssigt fradrag and is not applied here: each gain counts, losses are left out. -/
+def routeCashGifts (global : CanonGlobal) : Canon :=
+  let h := routeCashGifts0 global
+  if global.entity == .company then h else
+  let raws := (arrField global.raw "disposals").toList
+  let gains : List (Nat × Int) := global.disposals.zipIdx.filterMap fun (d, i) =>
+    let r := raws.getD i Json.null
+    if strField r "kind" == "crypto" && d.proceeds - d.cost - d.costs > 0 then
+      some ((intField r "person").toNat, d.proceeds - d.cost - d.costs) else none
+  if gains.isEmpty then h else
+  let adults := (arrField h.raw "adults").toList.zipIdx.map fun (adult, idx) =>
+    let amount := isum ((gains.filter (·.1 == idx)).map (·.2))
+    if amount == 0 then adult else adult.setObjVal! "taxableCashGifts" (toJson (intField adult "taxableCashGifts" + amount))
+  { h with raw := h.raw.setObjVal! "adults" (Json.arr adults.toArray) }
 
 set_option linter.unusedVariables false in
 def families : List Family :=
