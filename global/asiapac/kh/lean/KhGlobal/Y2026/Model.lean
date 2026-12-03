@@ -91,7 +91,32 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => KhGlobal.Y2026.cgtUnsupported26 g ++ KhGlobal.Y2026.customsUnsupported26 g ++ (if g.company.flags.contains "evChargingService" || (consumptionX g).any (fun (_, x) => x.sub == "evCharging") then ["Read Prakas715articles3/4/6: EVchargingVATsuspension20Oct-31Dec2026; nooutputtax/noproducerelectricity+constructioninputcredit. Explicitsub/producerflagsrequired; undatedserviceVAT/timing carried forward, 2026 unverified. Mixed-businessinputallocationnotcomputed."] else []) }
 
-def model : GlobalModel := KhGlobal.model.forYear plan
+/-- Prakas on capital gains tax of the Ministry of Economy and Finance (31 December 2025; scanned official text of the
+General Department of Taxation, read by character recognition, the figures given in digits and in words and checked
+on the worked examples of its annex). Art. 5: "អត្រាពន្ធលើចំណេញមូលធន ត្រូវបានកំណត់តាមអត្រា ២០ (ម្ភៃ) ភាគរយនៃចំណេញមូលធន"
+(20 % of the capital gain). Art. 3 (4): six classes of capital asset (immovable property, leases, investment assets,
+goodwill, intellectual property, foreign currency). Art. 18 (1): leases, investment assets, goodwill, intellectual
+property and foreign currency from 1 January 2026; art. 18 (2) and the notice of January 2026: immovable property
+from 1 January 2027, so a disposal of land or a building is not charged on this key. Art. 8 (2)-(3): for assets other
+than immovable property only actual expenses are deducted, and a loss is neither refunded nor set against the gain on
+another asset. The household's `capitalGains` is taken as a net gain on investment assets; a `disposals[]` record of
+shares or bonds reaches this charge through the same amount, one event for each disposal. The exemptions of art. 6 concern immovable property and are not needed here. -/
+def khCapitalGainsTax (gain : Int) : Int := divR .down (2000 * pos gain) BP
+
+def capitalGainsFamily26 : Family :=
+  { name := "1100 Capital gains tax", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      (if g.household.capitalGains > 0 then
+        [charge .pit "Capital gains tax (20 %)" g.household.capitalGains pos khCapitalGainsTax (event := "household gains")
+          (level := .central) (statute := "Prakas on capital gains tax (MEF, 31 December 2025) art. 5 (20 % of the capital gain), art. 3 (4)-(5) (investment assets: shares, bonds, securities; gain = proceeds less allowed expenses), art. 8 (2)-(3) (actual expenses only; a loss is not set against other gains), art. 18 (1) (gains arising from 1 January 2026; immovable property from 1 January 2027)")]
+       else []) }
+
+#guard khCapitalGainsTax 5000000 == 1000000
+
+def model : GlobalModel :=
+  { KhGlobal.model.forYear plan with
+    families := (KhGlobal.model.forYear plan).families ++ [capitalGainsFamily26] }
 
 #guard (KhGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
