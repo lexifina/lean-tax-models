@@ -77,6 +77,11 @@ structure Adult where
   occupationalCapital : Int := 0
   pensionStartYear : Int := 0
   pensionAnnualTaxFreeCents : Option Int := none
+  /-- EStG § 19 (2): Versorgungsbezüge (a civil-service pension, or a direct occupational pension paid by the former
+  employer for reaching an age limit from 63, reduced earning capacity or as survivor's pension), annual EUR -/
+  versorgungsbezug : Int := 0
+  /-- the year the Versorgungsbezug began (Jahr des Versorgungsbeginns); 0: the tax year -/
+  versorgungsbeginn : Int := 0
   minijobPensionInsured : Bool := false -- SGB VI §6(1b): confirmed insured
   minijobIndividuallyTaxed : Bool := false
   minijobFlatTax : Bool := false
@@ -262,6 +267,29 @@ def taxablePensionC (a : Adult) (yr : Int) : Int :=
     let start := (pensionStartFor a yr).getD (rentenbeginn a.age yr)
     ct a.pension * (ypFor yr).besteuerungsanteil start / 1000
 
+/-- EStG § 19 (2) Satz 3 table (gesetze-im-internet.de, read 3 Dec 2026): by the year the Versorgungsbezug began, the
+Versorgungsfreibetrag in ‰ of the Bezüge, its Höchstbetrag and the Zuschlag (EUR): to 2005 40,0 % / 3 000 / 900, then
+-1,6 points / -120 / -36 a year to 2020 (16,0 % / 1 200 / 360), 2021 15,2 % / 1 140 / 342, 2022 14,4 % / 1 080 / 324,
+from 2023 -0,4 points / -30 / -9 a year (2026: 12,8 % / 960 / 288), 0 from 2058. -/
+def vfbRow (start : Int) : Int × Int × Int :=
+  if start ≤ 2005 then (400, 3000, 900)
+  else if start ≤ 2020 then (400 - 16 * (start - 2005), 3000 - 120 * (start - 2005), 900 - 36 * (start - 2005))
+  else if start == 2021 then (152, 1140, 342)
+  else if start == 2022 then (144, 1080, 324)
+  else if start ≥ 2058 then (0, 0, 0)
+  else (140 - 4 * (start - 2023), 1050 - 30 * (start - 2023), 315 - 9 * (start - 2023))
+
+/-- EStG § 19 (1) Nr. 2, (2): Versorgungsbezüge are wages less the Versorgungsfreibetrag and its Zuschlag (the Zuschlag at
+most the Bezüge left after the Freibetrag), and less the Werbungskosten-Pauschbetrag of § 9a Satz 1 Nr. 1 b (102 EUR);
+they are not a pension of § 22 Nr. 1. EUR. -/
+def versorgungE19 (a : Adult) (yr : Int) : Int :=
+  let vb := a.versorgungsbezug
+  if vb ≤ 0 then 0 else
+  let start := if a.versorgungsbeginn > 0 && a.versorgungsbeginn ≤ yr then a.versorgungsbeginn else yr
+  let (pct, cap, zus) := vfbRow start
+  let vfb := min cap (vb * pct / 1000)
+  pos (pos (vb - vfb - zus) - 102)
+
 /-- Einkünfte of one member, in cents: (wages § 19, self-employment § 18, pension § 22, wage counted for § 24a). -/
 def memberEinkuenfte (a : Adult) (s : Sv) (yr : Int := 2025) : Int × Int × Int × Int :=
   let P := ypFor yr
@@ -270,7 +298,7 @@ def memberEinkuenfte (a : Adult) (s : Sv) (yr : Int := 2025) : Int × Int × Int
   let w := (if s.minijob && !individual then 0 else a.wages) + pos a.ordinaryTermination -- EStG §§19,24,9a
   -- 2022: the Energiepreispauschale (EStG § 119 (1)) is part of an employee's Einnahmen
   let we := if w > 0 then w + P.epp else w
-  let e19 := we - min P.arbeitnehmerPausch we
+  let e19 := we - min P.arbeitnehmerPausch we + versorgungE19 a yr
   let rentC := taxablePensionC a yr
   let e22C := rentC - min (ct P.wkPausch22) rentC
   (ct e19, ct a.selfEmployment, e22C, ct w)
