@@ -71,7 +71,25 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => PyGlobal.Personal.unsupported args g ++ PyGlobal.RealProperty.notes g ++ PyGlobal.Corporate.serviceNotes g ++ PyGlobal.Corporate.creditNotes g ++ PyGlobal.Capital.territorialNotes g ++ PyGlobal.Capital.royaltyNotes g ++ droppedNotes args g ++ PyGlobal.Social.unsupported args g ++ PyGlobal.Consumption.energyNotes g ++ PyGlobal.Consumption.dieselNotes g ++ PyGlobal.Consumption.beverageNotes g ++ PyGlobal.Consumption.zeroBeerNotes g ++ PyGlobal.Consumption.iscImportNotes g }
 
-def model : GlobalModel := PyGlobal.model.forYear plan
+/-- Decreto-Ley N° 1860/50 art. 17 inc. i) as replaced by Ley N° 98/1992 art. 2 (official BACN text; reprinted unchanged by
+Ley N° 3990/2010 and not amended by Ley N° 7446/2024): among the resources of the Instituto de Previsión Social, "La
+cuota del beneficiario de Jubilaciones y Pensiones, que será del 6% (seis por ciento) del monto de los respectivos
+beneficios". An adult's `pension` is taken as a retirement or survivor's pension of the Instituto; a pension of
+another fund is stated with `pyPensionNotIps` true on the adult. -/
+def ipsPensionerFamily26 : Family :=
+  { name := "2100 IPS: cuota del beneficiario de jubilaciones y pensiones (6 %)", covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      (g.household.adults.zipIdx.filterMap fun (a, i) =>
+        let raw := (arrField g.household.raw "adults").toList.getD i Lean.Json.null
+        if a.pension ≤ 0 || raw.getObjValD "pyPensionNotIps" == Lean.Json.bool true then none else
+        some (charge .sscEmployee "IPS: cuota del beneficiario de jubilaciones y pensiones (6 %)" a.pension id
+          (fun b => divR .halfUp (6 * b) 100) (event := s!"adult {i + 1}") (level := .social)
+          (statute := "Decreto-Ley N° 1860/50 art. 17 inc. i) (Ley N° 98/1992 art. 2): 6 % of the pension paid by the Instituto de Previsión Social"))) }
+
+def model : GlobalModel :=
+  { PyGlobal.model.forYear plan with
+    families := (PyGlobal.model.forYear plan).families ++ [ipsPensionerFamily26] }
 
 #guard (PyGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
