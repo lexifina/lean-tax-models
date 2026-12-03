@@ -95,8 +95,11 @@ def surtax (year : Nat) (gross : Int) : Int :=
 
 def amounts (year : Nat) (person : Json) : Int × Int :=
   -- ITA127.52(1)(d)(i): "1/1"; (j)(iii): "1/2" of60(e)/(e.1)/(g).
+  -- ITA 127.52 (1) (j) (ii): half of the interest deducted under 20 (1) (c) on money borrowed to earn income from
+  -- property is not deducted (`investmentLoanInterestCents`, nil when absent).
   let adjusted := integer person "netIncomeCents" + integer person "taxableCapitalGainsCents"
     + divR .halfUp (integer person "cppEnhancedCents") 2
+    + divR .halfUp (pos ((person.getObjValAs? Int "investmentLoanInterestCents").toOption.getD 0)) 2
   -- ITA127.51 A "20.5%";127.531(a) "1/2" of ordinary118/118.7 credits.
   let gross := divR .halfUp (2050 * pos (adjusted - exemption year)) 10000
   let credit := divR .halfUp (integer person "fedNrtcCents") 2

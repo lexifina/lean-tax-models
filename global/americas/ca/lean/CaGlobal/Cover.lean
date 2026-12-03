@@ -661,7 +661,7 @@ def optionMinimumProfile (y : Nat) (g : CanonGlobal) : Bool :=
     && known a ["age", "wages", "stockOptionBenefit", "employeeShareBenefit", "stockOptionPriceAtFmv", "stockOptionDeductionConditionsMet", "taxResident", "yearsResident", "selfEmployment"]
     && (neutral 20 (field h "country") || (field h "country").getStr?.toOption == some "CA")
     && (neutral 20 (field h "kind") || (field h "kind").getStr?.toOption == some "household")
-    && known h ["id", "year", "country", "kind", "adults", "provinceDec31", "married", "rentalIncome"]
+    && known h ["id", "year", "country", "kind", "adults", "provinceDec31", "married", "rentalIncome", "interest", "investmentLoanInterest"]
     && (neutral 20 (field g.raw "country") || (field g.raw "country").getStr?.toOption == some "CA")
     && (neutral 20 (field g.raw "kind") || (field g.raw "kind").getStr?.toOption == some "household")
     && known g.raw ["id", "schema", "year", "date", "country", "kind", "entity", "household", "caOrdinaryMinimumReturn", "transfers"]
@@ -675,6 +675,8 @@ def optionMinimum (y : Nat) (g : CanonGlobal) (r : Res) : List Charge :=
       ("netIncomeCents", toJson (nthD r.taxables 0 + 100 * deduction)),
       ("taxableCapitalGainsCents", toJson (0 : Int)),
       ("cppEnhancedCents", toJson (nthD r.cppEnhanced 0)),
+      -- the interest deducted is at most the household's stated investment interest expense
+      ("investmentLoanInterestCents", toJson (100 * (if intField g.household.raw "investmentLoanInterest" > 0 then intField g.household.raw "investmentLoanInterest" else 0))),
       ("fedNrtcCents", toJson (nthD r.fedNrtc 0)),
       ("fedTaxCents", toJson (nthD r.fedBasic 0)),
       ("onBasicTaxCents", toJson (nthD r.onBasicTax 0)),
