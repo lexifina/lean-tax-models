@@ -288,6 +288,15 @@ def vehicleDuty (s : String) (a : Json) : Option (Int × String) :=
         else 4 * units
       some (d, "Duties Act 2001 (Tas) s. 197 (2): passenger vehicle")
     else some (3 * units, "Duties Act 2001 (Tas) s. 197 (1): $3 per $100 or part")
+  | "SA" =>
+    -- Stamp Duties Act 1923 (SA) Sch. 2 (RevenueSA "Stamp duty on vehicles: rates"): non-commercial $1 per $100 or part to
+    -- $1,000 (minimum $5), $10 + $2 to $2,000, $30 + $3 to $3,000, $60 + $4 above; commercial $30 + $3 above $2,000.
+    let u := fun (x : Int) => (x + 99) / 100
+    let commercial := heavy || ["truck", "van", "ute", "commercial", "bus"].contains kind
+    let d := if v ≤ 1000 then max 5 (u v) else if v ≤ 2000 then 10 + 2 * u (v - 1000)
+      else if commercial then 30 + 3 * u (v - 2000)
+      else if v ≤ 3000 then 30 + 3 * u (v - 2000) else 60 + 4 * u (v - 3000)
+    some (d, "Stamp Duties Act 1923 (SA) Sch. 2 (RevenueSA vehicle rates): " ++ (if commercial then "commercial" else "non-commercial"))
   | "QLD" =>
     let cyl := intField a "cylinders"
     let rate : Option Int :=
@@ -330,15 +339,156 @@ def tasLandTax (v : Int) : Int :=
   if v < 125000 then 0 else if v < 500000 then 50 + (v - 125000) * 45 / 10000
   else (173750 + (v - 500000) * 15 / 10) / 100
 
+/-! ### More State land tax, payroll tax and insurance duty (3 Dec 2026)
+
+Read on the State revenue offices' pages and the Tasmanian Acts (3 Dec 2026):
+* QLD Land Tax Act 2010 Schs. 1-3 (Queensland Revenue Office, "Calculate land tax": individual, company and trust,
+  absentee): individuals nil below $600,000, $500 + 1 c per $1 above $600,000, $4,500 + 1.65 c above $1M, $37,500 + 1.25 c
+  above $3M, $62,500 + 1.75 c above $5M, $150,000 + 2.25 c above $10M; companies and trustees nil below $350,000,
+  $1,450 + 1.7 c, $33,750 + 1.5 c above $2.25M, $75,000 + 2.25 c above $5M, $187,500 + 2.75 c above $10M; absentees as
+  companies to $5M, then $75,000 + 2.0 c and $175,000 + 2.5 c above $10M, plus the absentee surcharge (taxable value -
+  $350,000) x 3 %.
+* VIC Land Tax Act 2005 Sch. 1 (SRO "Land tax current rates", from the 2024 land tax year): trust surcharge rates
+  (nil below $25,000; $82 / $676 / $1,338 + 0.375 %; $1,901 + 0.675 % above $250,000; $4,263 + 0.975 % above $600,000;
+  $8,163 + 1.275 % above $1M; $18,363 + 1.1072 % above $1.8M; $31,650 + 2.65 % above $3M); absentee owner surcharge
+  4 % of the taxable value.
+* SA Land Tax Act 1936 (RevenueSA "Rates and thresholds"): 2025-26 (the model's 2026) general rates nil to $833,000,
+  50 c per $100 or part above, $2,525 + $1 above $1,338,000, $8,605 + $2 above $1,946,000, $32,005 + $2.40 above
+  $3,116,000; trust rates $125 + 50 c above $25,000, $4,165 + $1 above $833,000, $9,215 + $1.50 above $1,338,000,
+  $18,335 + $2.40 above $1,946,000, $46,415 + $2.40 above $3,116,000; 2026-27 (2027) with the 2026-27 thresholds.
+* TAS Land Tax Rating Act 2000 s. 6A: land on which foreign investor land tax is payable (Land Tax Act 2000) bears 2 % of
+  its assessed land value.
+* SA Payroll Tax Act 2009 (RevenueSA): from 1 Jan 2019 nil when Australian wages are $1.5M or less, a rate rising from 0 %
+  to 4.95 % between $1.5M and $1.7M (read as linear), 4.95 % above; deduction $600,000 a year.
+* TAS Payroll Tax Act 2008 (SRO Tasmania "Rates and thresholds", 2025-26 and 2026-27): nil to $1,250,000, 4 % to
+  $2,000,000, 6.1 % above.
+* QLD Duties Act 2001 Ch. 8 (QRO "Insurance duty rates"): general insurance 9 % of the premium; CTP 10 c; term life 5 % of
+  the first year's premium; other life 0.05 % of the first $2,000 of the sum insured and 0.1 % of the rest; WorkCover 5 %.
+* TAS Duties Act 2001 s. 166: 10 % of the premium; s. 174: life $0.10 per $200 or part to $2,000, then $1 + $0.20 per
+  $200 or part; term 5 % of the first year's premium; mortgage insurance 2 %.
+Keys: `assets[].ownerKind` ("trust"), `assets[].foreignOwner` (absentee / foreign owner); a company line takes the company
+rates; `company.payroll` = annual Australian wages all paid in the State; `documents[]` of kind `insurancePolicy` with
+`region`, `class` (general, ctp, term, life, accident, mortgage), `premium` (or `amount`) and `sumInsured`. -/
+
+def qldLandInd (v : Int) : Int :=
+  if v < 600000 then 0 else if v < 1000000 then 500 + (v - 600000) / 100
+  else if v < 3000000 then 4500 + (v - 1000000) * 165 / 10000
+  else if v < 5000000 then 37500 + (v - 3000000) * 125 / 10000
+  else if v < 10000000 then 62500 + (v - 5000000) * 175 / 10000
+  else 150000 + (v - 10000000) * 225 / 10000
+
+def qldLandCo (absentee : Bool) (v : Int) : Int :=
+  if v < 350000 then 0 else if v < 2250000 then 1450 + (v - 350000) * 170 / 10000
+  else if v < 5000000 then 33750 + (v - 2250000) * 150 / 10000
+  else if v < 10000000 then 75000 + (v - 5000000) * (if absentee then 200 else 225) / 10000
+  else (if absentee then 175000 else 187500) + (v - 10000000) * (if absentee then 250 else 275) / 10000
+
+def vicTrustLandTax (v : Int) : Int :=
+  if v < 25000 then 0 else if v < 50000 then 82 + (v - 25000) * 375 / 100000
+  else if v < 100000 then 676 + (v - 50000) * 375 / 100000
+  else if v < 250000 then 1338 + (v - 100000) * 375 / 100000
+  else if v < 600000 then 1901 + (v - 250000) * 675 / 100000
+  else if v < 1000000 then 4263 + (v - 600000) * 975 / 100000
+  else if v < 1800000 then 8163 + (v - 1000000) * 1275 / 100000
+  else if v < 3000000 then 18363 + (v - 1800000) * 11072 / 1000000
+  else 31650 + (v - 3000000) * 265 / 10000
+
+/-- SA: base + cents per $100 or part of the excess over each threshold (bands: threshold, base, cents). -/
+def saBands (bs : List (Int × Int × Int)) (v : Int) : Int :=
+  match (bs.filter fun (t, _, _) => v > t).getLast? with
+  | some (t, b, c) => b + c * ((v - t + 99) / 100) / 100
+  | none => 0
+
+def saLandTax (year : Nat) (trust : Bool) (v : Int) : Int :=
+  if year ≤ 2026 then
+    if trust then saBands [(25000, 125, 50), (833000, 4165, 100), (1338000, 9215, 150), (1946000, 18335, 240), (3116000, 46415, 240)] v
+    else saBands [(833000, 0, 50), (1338000, 2525, 100), (1946000, 8605, 200), (3116000, 32005, 240)] v
+  else
+    if trust then saBands [(25000, 125, 50), (936000, 4680, 100), (1504000, 10360, 150), (2188000, 20620, 240), (3504000, 52204, 240)] v
+    else saBands [(936000, 0, 50), (1504000, 2840, 100), (2188000, 9680, 200), (3504000, 36000, 240)] v
+
+def assetRaw (g : CanonGlobal) (i : Nat) : Json := (arrField g.raw "assets").getD i Json.null
+
 def ownLandTax (g : CanonGlobal) : List Charge :=
-  let valueIn := fun (s : String) => isum (((landIdx g).filter (fun i => assetState g i == s)).map
-    (fun i => (g.assets.getD i default).statutoryValue))
-  let vic := valueIn "VIC"
-  let tas := valueIn "TAS"
-  (if vic > 0 then [flatCharge .propertyRecurrent "Land tax (VIC)" (vicLandTax vic) (level := .state) (base := vic)
+  let idxIn := fun (s : String) => (landIdx g).filter (fun i => assetState g i == s)
+  let valOf := fun (is : List Nat) => isum (is.map (fun i => (g.assets.getD i default).statutoryValue))
+  let trustI := fun (i : Nat) => strField (assetRaw g i) "ownerKind" == "trust"
+  let foreignI := fun (i : Nat) => boolField (assetRaw g i) "foreignOwner"
+  let co := g.entity == .company
+  let vicIs := idxIn "VIC"
+  let vicT := valOf (vicIs.filter trustI)
+  let vicG := valOf (vicIs.filter (fun i => !trustI i))
+  let vicAbs := valOf (vicIs.filter foreignI)
+  let tasIs := idxIn "TAS"
+  let tas := valOf tasIs
+  let tasF := valOf (tasIs.filter foreignI)
+  let qldIs := idxIn "QLD"
+  let qld := valOf qldIs
+  let qldAbs := !co && qldIs.any foreignI
+  let saIs := idxIn "SA"
+  let saT := valOf (saIs.filter trustI)
+  let saG := valOf (saIs.filter (fun i => !trustI i))
+  let ch := fun (nm : String) (amt base : Int) (st : String) =>
+    if amt > 0 then [flatCharge .propertyRecurrent nm amt (level := .state) (base := base) (statute := st)] else []
+  (if vicG > 0 then [flatCharge .propertyRecurrent "Land tax (VIC)" (vicLandTax vicG) (level := .state) (base := vicG)
       (statute := "Land Tax Act 2005 (Vic) s. 35, Sch. 1 Part 1 cl. 1.6 Table 1.6 (2024-2033 general rates)")] else [])
+  ++ ch "Land tax, trust surcharge rates (VIC)" (vicTrustLandTax vicT) vicT "Land Tax Act 2005 (Vic) Sch. 1 trust surcharge rates (SRO, from the 2024 land tax year)"
+  ++ ch "Land tax, absentee owner surcharge (VIC)" (vicAbs * 4 / 100) vicAbs "Land Tax Act 2005 (Vic) absentee owner surcharge 4 % (SRO, from the 2024 land tax year)"
   ++ (if tas > 0 then [flatCharge .propertyRecurrent "Land tax (TAS)" (tasLandTax tas) (level := .state) (base := tas)
       (statute := "Land Tax Rating Act 2000 (Tas) s. 6, Sch. 1 (from 1 July 2024)")] else [])
+  ++ ch "Foreign investor land tax (TAS)" (tasF * 2 / 100) tasF "Land Tax Rating Act 2000 (Tas) s. 6A (2): 2 % of the assessed land value (from 1 July 2022)"
+  ++ ch "Land tax (QLD)" (if co || qldAbs then qldLandCo qldAbs qld else qldLandInd qld) qld
+       (if qldAbs then "Land Tax Act 2010 (Qld) Sch. 3 (absentees, QRO)" else if co then "Land Tax Act 2010 (Qld) Sch. 2 (companies and trustees, QRO)" else "Land Tax Act 2010 (Qld) Sch. 1 (individuals, QRO)")
+  ++ ch "Land tax, absentee surcharge (QLD)" (if qldAbs then pos (qld - 350000) * 3 / 100 else 0) qld "Land Tax Act 2010 (Qld): absentee surcharge 3 % of the taxable value above $350,000 (QRO)"
+  ++ ch "Land tax (SA)" (saLandTax g.year false saG) saG (if g.year ≤ 2026 then "Land Tax Act 1936 (SA): 2025-26 general rates (RevenueSA)" else "Land Tax Act 1936 (SA): 2026-27 general rates (RevenueSA)")
+  ++ ch "Land tax, trust rates (SA)" (saLandTax g.year true saT) saT (if g.year ≤ 2026 then "Land Tax Act 1936 (SA): 2025-26 trust rates (RevenueSA)" else "Land Tax Act 1936 (SA): 2026-27 trust rates (RevenueSA)")
+
+def saPayroll (w : Int) : Int :=
+  if w ≤ 1500000 then 0
+  else if w < 1700000 then 495 * (w - 1500000) * (w - 600000) / (200000 * 10000)
+  else 495 * (w - 600000) / 10000
+
+def tasPayroll (w : Int) : Int :=
+  pos (min w 2000000 - 1250000) * 4 / 100 + pos (w - 2000000) * 61 / 1000
+
+def ownPayrollSaTas (g : CanonGlobal) : List Charge :=
+  if g.entity != .company then [] else
+  let s := companyState g
+  let w := g.company.payroll
+  let t := if s == "SA" then saPayroll w else if s == "TAS" then tasPayroll w else 0
+  if t ≤ 0 then [] else
+  [flatCharge .payroll s!"Payroll tax ({s})" t (level := .state) (bearer := .entity) (base := w)
+    (statute := if s == "SA" then "Payroll Tax Act 2009 (SA) Sch. 1 (RevenueSA): nil to $1.5M, 0-4.95 % to $1.7M, 4.95 %; deduction $600,000"
+      else "Payroll Tax Act 2008 (Tas) (SRO Tasmania 2025-26 / 2026-27): nil to $1,250,000, 4 % to $2,000,000, 6.1 % above")]
+
+def insuranceDuty (s cls : String) (premium sumIns : Int) : Option (Int × String) :=
+  let pct := fun (bp : Int) => divR .halfUp (premium * bp) 10000
+  match s with
+  | "QLD" =>
+    if cls == "ctp" then none
+    else if cls == "term" then some (pct 500, "Duties Act 2001 (Qld) Ch. 8: term life 5 % of the first year's premium (QRO)")
+    else if cls == "life" then some (divR .halfUp (min sumIns 2000 * 5 + pos (sumIns - 2000) * 10) 10000, "Duties Act 2001 (Qld) Ch. 8: life 0.05 % of the first $2,000 and 0.1 % of the rest of the sum insured (QRO)")
+    else if cls == "accident" then some (pct 500, "Duties Act 2001 (Qld) Ch. 8: WorkCover accident insurance 5 % of the net premium (QRO)")
+    else some (pct 900, "Duties Act 2001 (Qld) Ch. 8: general insurance (class 1 and 2) 9 % of the premium (QRO)")
+  | "TAS" =>
+    if cls == "term" then some (pct 500, "Duties Act 2001 (Tas) s. 174 (2): 5 % of the first year's premium")
+    else if cls == "mortgage" then some (pct 200, "Duties Act 2001 (Tas) s. 174 (3): 2 % of the premium")
+    else if cls == "life" then
+      let u := fun (x : Int) => (x + 199) / 200
+      some (if sumIns ≤ 2000 then divR .halfUp (10 * u sumIns) 100 else divR .halfUp (100 + 20 * u (sumIns - 2000)) 100,
+        "Duties Act 2001 (Tas) s. 174 (1): $0.10 per $200 or part to $2,000; $1 + $0.20 per $200 or part above")
+    else some (pct 1000, "Duties Act 2001 (Tas) s. 166: 10 % of the premium")
+  | _ => none
+
+def ownInsuranceDuty (g : CanonGlobal) : List Charge :=
+  ((arrField g.raw "documents").toList.zipIdx).filterMap fun (d, i) =>
+    if strField d "kind" != "insurancePolicy" then none else
+    let s := codeOf (let r := strField d "region"; if r == "" then lineState g else r)
+    let premium := pos (let p := intField d "premium"; if p != 0 then p else intField d "amount")
+    match insuranceDuty s (strField d "class").toLower premium (pos (intField d "sumInsured")) with
+    | some (t, st) => if t ≤ 0 then none else
+        some (flatCharge .transactions s!"Insurance duty ({s})" t (event := s!"document {i + 1}") (level := .state) (base := premium) (statute := st))
+    | none => none
 
 /-- Queensland payroll tax and mental health levy of a year, whole dollars (model review, 2 Dec 2026). Payroll Tax Act 1971
 (Qld) Part 2: rate 4.75 % for an employer paying $6.5 million or less in Australian taxable wages, 4.95 % above; the
@@ -426,7 +576,7 @@ def charges (_args : List String) (g : CanonGlobal) (prev : List Charge) : List 
   let out := (prev.filter (outOfNsw g)).filter (·.due != 0)
   out.map (fun c => flatCharge c.oecd c.tax (-c.due) (event := c.event) (level := c.level) (bearer := c.bearer)
       (statute := "the item is in another State or Territory (input region): a NSW Act (Duties Act 1997, Land Tax Act 1956, Payroll Tax Act 2007) charges only land, vehicles and wages in NSW, so the NSW charge does not apply"))
-  ++ ownDuty g ++ ownVehicleDuty g out ++ ownLandTax g ++ ownPayroll g ++ ownEsvf g ++ groupPayroll g prev
+  ++ ownDuty g ++ ownVehicleDuty g out ++ ownLandTax g ++ ownPayroll g ++ ownPayrollSaTas g ++ ownInsuranceDuty g ++ ownEsvf g ++ groupPayroll g prev
 
 def family : Family :=
   { name := "4100/4400/5200/3000 State other than NSW", covers := [], run := charges }
