@@ -58,7 +58,7 @@ def entityControlF : Family :=
   { name := "4400 documentary transfer tax on a legal-entity change in control (LA County)", covers := [.transactions],
     run := fun _ g _ =>
       if g.year != 2026 then [] else
-      (UsGlobal.States.arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (j, i) =>
+      ((match g.raw.getObjValD "purchases" with | .arr a => a.toList | _ => [])).zipIdx.filterMap fun (j, i) =>
         let k := strField j "kind"
         if !(k == "listedShares" || k == "unlistedShares") || !boolField j "caChangeInControl" then none else
         let v := pos (intField j "caEntityRealtyValue")
