@@ -115,19 +115,24 @@ def serviceContributionsPaid (adult : Adult) (record : Json) : Int :=
   if amount <= adult.selfEmployment then amount else 0
 
 /-- ET55/56 mandatory contributions are excluded before ET206(10), 336(3), 241. -/
-def revise (y : Nat) (a : Adult) (p : CoTax.Person) (w5 : Bool) (servicePaid interestPaid homeInterest : Int) (employeePensionCeased : Bool := false) : CoTax.Person :=
+-- ET art. 126-1 (Ley 1819/2016 art. 15) & ET art. 336 num. 3 (Ley 2277/2022 art. 7):
+-- worker voluntary pension contributions exempt up to min(30% gross income, 3,800 UVT),
+-- counted inside the ET art. 336(3) joint cap of min(40% net income, 1,340 UVT) (2026 UVT 52,374 COP).
+def revise (y : Nat) (a : Adult) (p : CoTax.Person) (w5 : Bool) (servicePaid interestPaid homeInterest : Int) (employeePensionCeased : Bool := false) (voluntaryPension : Int := 0) : CoTax.Person :=
   let (pc, hc) := contributions y a.wages
   let payrollIncr := if w5 then (if employeePensionCeased then 0 else pc) + hc else p.incr -- Ley 100 arts. 17, 20, 27, 204: wage health remains due.
-  if payrollIncr == p.incr && servicePaid == 0 && interestPaid == 0 && homeInterest == 0 && p.depExtra == 0 then p else
+  if payrollIncr == p.incr && servicePaid == 0 && interestPaid == 0 && homeInterest == 0 && voluntaryPension == 0 && p.depExtra == 0 then p else
   let labourIncr := payrollIncr + servicePaid
   let incr := labourIncr + interestPaid -- ET art. 336(2): «imputables a cada ingreso».
   let uvt := if y == 2026 then CoTax26.uvtFor y else CoTax.uvt
   let afterIncr := pos (p.grossGeneral - incr)
-  let labourNet := pos (pos a.wages + pos a.selfEmployment - labourIncr - p.depDed - p.depExtra - homeInterest)
+  let volCap := min (divR .down (p.grossGeneral * 3000) BP) (uvt * 3800) -- ET art. 126-1: 30% / 3,800 UVT.
+  let volEx := min (pos voluntaryPension) volCap
+  let labourNet := pos (pos a.wages + pos a.selfEmployment - labourIncr - p.depDed - p.depExtra - homeInterest - volEx)
   let exempt25 := min (divR .down (labourNet * CoTax.exempt25Rate) BP)
     (uvt * CoTax.exempt25CapUVT)
   let limit := min (divR .down (afterIncr * CoTax.limitRate) BP) (uvt * CoTax.limitCapUVT)
-  let limited := min (exempt25 + p.depDed + homeInterest) limit -- ET 206(10), 336(3): «rentas exentas y las deducciones especiales».
+  let limited := min (exempt25 + p.depDed + homeInterest + volEx) limit -- ET 126-1, 206(10), 336(3): «rentas exentas y las deducciones especiales».
   let general := pos (afterIncr - limited - p.depExtra)
   let base := general + p.pension + p.dividends
   let tax := if y == 2026 then CoTax26.tax241Y y base else tax2412025 base
@@ -273,9 +278,12 @@ def out (args : List String) (original : Canon) : Out :=
   let totalServicePaid := sumInts servicePaid
   let interestPaid := bankInterestPaid original c.interest
   let rentContext := { c with interest := c.interest - interestPaid }
+  let volPenConfirmed := !oecd && c.adults.length == 1 && residentProfile c.raw &&
+    boolField c.raw "coVoluntaryPensionConfirmed" && c.pensionContributions > 0
+  let volPen := if volPenConfirmed then c.pensionContributions else 0
   let ps := ((c.adults.zip originalPs).zip servicePaid).zipIdx.map fun (((a, p), paid), index) =>
     let personalHome := if homePayer == some index then homeInterest else 0 -- ET art. 119: «para cada contribuyente».
-    let beforeRent := normalizeTax c.year (revise c.year a p w5 paid interestPaid personalHome (employeePensionCeased a index))
+    let beforeRent := normalizeTax c.year (revise c.year a p w5 paid interestPaid personalHome (employeePensionCeased a index) volPen)
     let assessed := applyCurrentRentalOffset c.year beforeRent (currentRentalOffset rentContext beforeRent)
     let revised := if !paidSelected then assessed else
       PaidPensionHealth.revise c minimumAnnual healthAssessment assessed
@@ -285,7 +293,7 @@ def out (args : List String) (original : Canon) : Out :=
         divR .halfUp (pos a.pension * CoTax.healthRatePensioner) BP
     { revised with social := revised.social + pensionChange }
   let rentalOffset := sumInts (ps.map (currentRentalOffset rentContext))
-  if rentalOffset == 0 && !paidSelected && totalServicePaid == 0 && interestPaid == 0 && homeInterest == 0 && deps == legacyDeps && (ps.zip originalPs).all (fun (p, q) =>
+  if rentalOffset == 0 && !paidSelected && totalServicePaid == 0 && interestPaid == 0 && homeInterest == 0 && volPen == 0 && deps == legacyDeps && (ps.zip originalPs).all (fun (p, q) =>
     p.incr == q.incr && p.exempt25 == q.exempt25 && p.social == q.social && p.tax == q.tax && p.divDiscount == q.divDiscount) then old else
   let detail := (old.detail.map fun (k, v) =>
     let value : Option Int := match k with
@@ -408,10 +416,28 @@ private def planOut (args : List String) (c : Canon) (ordinary : Out) : Option O
     incomeTax := tax
     detail := payroll.detail.filter (fun entry => !(details.any fun item => item.1 == entry.1)) ++ details }
 
+-- Ley 21 de 1982 arts. 1, 18, 20; Ley 789 de 2002 art. 3 & par. 1 num. 1:
+-- subsidio familiar en dinero (cuota monetaria) for permanent workers earning <= 4 SMMLV
+-- (>= 96 hrs/mo) whose combined household income <= 6 SMMLV, per dependant child <= 18
+-- (2026 SMMLV 1,750,905 COP, Decreto 1469/2025 & Decreto 0159/2026; 2025 SMMLV 1,423,500 COP).
+private def withSubsidioFamiliar (args : List String) (c : Canon) (o : Out) : Out :=
+  let cuota := intField c.raw "coSubsidioFamiliarMonthlyCuota"
+  if cuota <= 0 || args.contains "--oecd" || !(c.year == 2025 || c.year == 2026) || !residentProfile c.raw then o else
+  let minAnnual := 12 * minimumWage c.year
+  let totalIncome := sumInts (c.adults.map fun a => pos a.wages + pos a.selfEmployment + pos a.pension) +
+    pos c.interest + pos c.rentalIncome + pos c.dividends
+  let eligibleWorker := c.adults.any fun a => a.wages > 0 && a.wages <= 4 * minAnnual
+  let eligibleDeps := c.childrenUnder 19
+  let sub := if eligibleWorker && totalIncome <= 6 * minAnnual && eligibleDeps > 0 then 12 * cuota * (eligibleDeps : Int) else 0
+  { o with
+    benefits := o.benefits + sub
+    unsupported := o.unsupported.filter (fun s => !s.startsWith "subsidio familiar")
+    detail := o.detail ++ [Out.d "subsidioFamiliarMonthlyCuota" cuota, Out.d "subsidioFamiliarAnnual" sub] }
+
 private def assessedOut (args : List String) (c : Canon) : Out :=
   let wages := out args c
-  let ordinary := if !hasEmployerPlan c then wages else
-    (planOut args c wages).getD { wages with unsupported := wages.unsupported ++ [planNote] }
+  let ordinary := withSubsidioFamiliar args c (if !hasEmployerPlan c then wages else
+    (planOut args c wages).getD { wages with unsupported := wages.unsupported ++ [planNote] })
   if c.capitalGains == 0 then ordinary else
   let gain := confirmedFixedGain c
   let retained := ordinary.unsupported.filter (fun note => !note.startsWith "capitalGains:")

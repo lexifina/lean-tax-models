@@ -63,7 +63,25 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => DkGlobal.Corporate.unsupported args g ++ DkGlobal.Property.unsupported args g ++ DkGlobal.Y2026.Wealth.unsupported g ++ droppedNotes args g }
 
-def model : GlobalModel := DkGlobal.model.forYear plan
+/-- Pensionsafkastskat (PAL) 15.3% (LBK nr. 12 af 06/01/2023, PAL § 2) and aktiesparekontoskat 17%
+(LBK nr. 281 af 13/03/2025, Aktiesparekontoloven §§ 13-14; 2026 deposit ceiling DKK 174 200 per § 9, stk. 1 / SKM 2026). -/
+def savingYield26 : Family :=
+  { name := "1100 Pensionsafkastskat (PAL) og aktiesparekontoskat", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let palBase := pos (intField g.household.raw "dkPalTaxableReturn")
+      let askBase := pos (intField g.household.raw "dkAskTaxableReturn")
+      let pal := if palBase == 0 then [] else
+        [flatCharge .pit "Pensionsafkastskat (PAL)" (divR .halfUp (palBase * 153) 1000) (base := palBase)
+          (statute := "Pensionsafkastbeskatningsloven (LBK nr. 12 af 06/01/2023) § 2: 15,3 pct. af det skattepligtige afkast (2026)")]
+      let ask := if askBase == 0 then [] else
+        [flatCharge .pit "Aktiesparekontoskat" (divR .halfUp (askBase * 17) 100) (base := askBase)
+          (statute := "Aktiesparekontoloven (LBK nr. 281 af 13/03/2025) §§ 13-14: 17 pct. af beskatningsgrundlaget (2026; indskudsloft 174 200 kr. efter § 9, stk. 1)")]
+      pal ++ ask }
+
+def model : GlobalModel :=
+  let base := DkGlobal.model.forYear plan
+  { base with families := base.families ++ [savingYield26] }
 
 #guard (DkGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

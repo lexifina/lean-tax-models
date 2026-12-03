@@ -741,7 +741,9 @@ def compute (o : Opts) (c : Canon) : Out :=
     -- amount does not remove the pension reduction. The SPF AI2027 indexed
     -- art. 96/2 allowance «10.000» exempts the first EUR10,000 of an
     -- eligible ordinary gain in income year 2026.
-    c.dividends == 0 &&
+    -- LSF 16.01.1989 art. 5/2 § 2, 1°, 4° a), 5° and 7°; CIR 92 art. 21 al. 1, 14° (AI 2027 indexed EUR 833):
+    -- exempt or separately taxed dividends remain outside the globally taxed progressive principal.
+    (c.dividends == 0 || (c.bool? "beSeparateDividendsConfirmed").getD false) &&
     c.rentalIncome == 0 && c.charitable == 0 && c.pensionContributions == 0
   -- CIR 92 art. 147, al. 1, 2° b): «à l'exclusion ... des revenus d'activités»
   -- where a legal pension is received at legal retirement age below the indexed 10,160-euro amount.
