@@ -1,6 +1,6 @@
 import UsGlobal.Pit
 
-/-!
+/-
 # Los Angeles County per-TRA ad valorem property tax rate lookup (2025 and 2026)
 
 Sources:
@@ -698,12 +698,131 @@ def laTraLandRate (year : Int) (tra : String) : Nat :=
   else if year == 2026 then 244030
   else 0
 
+/-!
+## Statewide 58-county California ad valorem property tax (Cal. Const. art. XIII A § 1(a)-(b))
+
+Source: California State Board of Equalization (BOE) Open Data Portal, Table 14/15
+`Property_Tax_Allocations` (`https://www.boe.ca.gov/dataportal/api/odata/Property_Tax_Allocations`,
+updated 2025-12-12, FY 2024-25 assessment roll — latest official statewide 58-county table,
+SHA256 `235d7eca9f47a5d37b025b3d398fef375145a5b205761609f228dfbd4f4a1ff1`).
+Cal. Const. art. XIII A § 1(a): "The maximum amount of any ad valorem tax on real property
+shall not exceed One percent (1%) of the full cash value of such property."
+Cal. Const. art. XIII A § 1(b): excludes "ad valorem taxes or special assessments to pay the
+interest and redemption charges on ... any indebtedness approved by the voters".
+Conditions:
+* Tax years 2025 and 2026 (`g.year == 2025 || g.year == 2026`), `usState == "CA"`,
+  positive `assessedValue`, and either `county` or explicit `caOverrideRateE8` in `g.household.raw`.
+* County average total ad valorem rate (1.00% general levy + voter-approved bond/special-district
+  overrides) from BOE FY 2024-25 is used for both 2025 and 2026 unless parcel-level
+  `caOverrideRateE8` (voter-approved override rate in parts per 10^8 above 1%) is given.
+* Existing Los Angeles County asset-level TRA rows (`assets` with `usLaAnnualAdValorem`) are untouched.
+-/
+
+private def caTrimStr (s : String) : String :=
+  let cs := s.toList.dropWhile Char.isWhitespace
+  String.ofList (cs.reverse.dropWhile Char.isWhitespace).reverse
+
+private def caNormCounty (s : String) : String :=
+  let t := (caTrimStr s).toLower
+  if t.endsWith " county" then
+    let cs := t.toList
+    caTrimStr (String.ofList (cs.take (cs.length - 7)))
+  else t
+
+/-- California 58-county average ad valorem property tax rate (parts per 10^8; 1000000 = 1.00%).
+    BOE Table 14/15 (`Property_Tax_Allocations`, FY 2024-25). Default 1000000 (1.00% Prop 13 base). -/
+def caCountyRateE8 (county : String) : Nat :=
+  match caNormCounty county with
+  | "alameda" => 1220000
+  | "alpine" => 1030000
+  | "amador" => 1013000
+  | "butte" => 1114000
+  | "calaveras" => 1075000
+  | "colusa" => 1096000
+  | "contra costa" => 1151000
+  | "del norte" => 1037000
+  | "el dorado" => 1058000
+  | "fresno" => 1213000
+  | "glenn" => 1100000
+  | "humboldt" => 1093000
+  | "imperial" => 1171000
+  | "inyo" => 1050000
+  | "kern" => 1248000
+  | "kings" => 1070000
+  | "lake" => 1115000
+  | "lassen" => 1018000
+  | "los angeles" => 1181000
+  | "madera" => 1122000
+  | "marin" => 1133000
+  | "mariposa" => 1031000
+  | "mendocino" => 1152000
+  | "merced" => 1074000
+  | "modoc" => 1000000
+  | "mono" => 1113000
+  | "monterey" => 1099000
+  | "napa" => 1104000
+  | "nevada" => 1052000
+  | "orange" => 1064000
+  | "placer" => 1068000
+  | "plumas" => 1095000
+  | "riverside" => 1173000
+  | "sacramento" => 1155000
+  | "san benito" => 1204000
+  | "san bernardino" => 1127000
+  | "san diego" => 1171000
+  | "san francisco" => 1174000
+  | "san joaquin" => 1122000
+  | "san luis obispo" => 1090000
+  | "san mateo" => 1123000
+  | "santa barbara" => 1068000
+  | "santa clara" => 1193000
+  | "santa cruz" => 1097000
+  | "shasta" => 1104000
+  | "sierra" => 1000000
+  | "siskiyou" => 1045000
+  | "solano" => 1179000
+  | "sonoma" => 1139000
+  | "stanislaus" => 1117000
+  | "sutter" => 1089000
+  | "tehama" => 1055000
+  | "trinity" => 1040000
+  | "tulare" => 1100000
+  | "tuolumne" => 1074000
+  | "ventura" => 1116000
+  | "yolo" => 1114000
+  | "yuba" => 1097000
+  | _ => 1000000
+
+/-- Statewide 58-county California ad valorem property tax charge from household-level inputs
+    (`usState == "CA"`, `assessedValue`, and `county` or `caOverrideRateE8`), years 2025 and 2026. -/
+def caCountyPropCharges (g : CanonGlobal) : List Charge :=
+  if !(g.year == 2025 || g.year == 2026) then []
+  else
+  let h := g.household.raw
+  if strField h "usState" "" != "CA" then []
+  else
+  let assessed := pos (intField h "assessedValue" 0)
+  let county := strField h "county" ""
+  let overrideE8 := pos (intField h "caOverrideRateE8" 0)
+  if assessed <= 0 || (county == "" && overrideE8 <= 0) then []
+  else
+  let rateE8 : Int :=
+    if overrideE8 > 0 then 1000000 + overrideE8
+    else Int.ofNat (caCountyRateE8 county)
+  let due := divR .down (assessed * rateE8) 100000000
+  let statute :=
+    "Cal. Const. art. XIII A § 1(a) (1% general levy) and § 1(b) (voter-approved bond and "
+    ++ "special-district ad valorem overrides; Cal. BOE Table 14/15 Property Tax Allocations FY 2024-25)"
+  [charge .propertyRecurrent "Property tax (California county ad valorem)" assessed
+    (fun _ => assessed) (fun _ => due) (level := .local) (statute := statute)]
+
 /-- LA County ad valorem charges for CA-LA real estate assets.
     Statute: Cal. Const. art. XIII A § 1 (a) (1 % general levy) and § 1 (b)
     (voter-approved bonds; Cal. Rev. & Tax. Code § 93; per-TRA TYPE_2 net-assessed and
     TYPE_1 land-only rates from LA County Secured Tax Roll FY 2025-26 and FY 2026-27). -/
 def laCharges (g : CanonGlobal) : List Charge :=
-  let js := match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []
+  let assetCharges : List Charge :=
+    let js := match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []
   (g.assets.zip js).zipIdx.filterMap fun ((a, j), i) =>
     if !(a.kind == .realEstate && (a.region == "" || a.region == "CA-LA")) then none
     else if !boolField j "usLaAnnualAdValorem" then none
@@ -723,6 +842,7 @@ def laCharges (g : CanonGlobal) : List Charge :=
       (fun _ => base)
       (fun _ => due)
       (event := s!"asset {i + 1}") (level := .local) (statute := statute))
+  assetCharges ++ caCountyPropCharges g
 
 -- Guards: TRA "00013" 2026 rate 1185824/10^8, assessed 814324 → 9656
 #guard laTraRate2026 "00013" == 1185824
@@ -732,5 +852,14 @@ def laCharges (g : CanonGlobal) : List Charge :=
 #guard laTraRate 2025 "00013" == laTraRate2025 "00013"
 #guard laTraRate 2026 "00013" == laTraRate2026 "00013"
 #guard laTraRate 2027 "00013" == 1000000
+
+-- Guards: CA 58-county ad valorem rates (BOE Table 14/15 FY 2024-25)
+#guard caCountyRateE8 "Alameda" == 1220000
+#guard caCountyRateE8 "Alameda County" == 1220000
+#guard caCountyRateE8 "Los Angeles" == 1181000
+#guard caCountyRateE8 "San Francisco" == 1174000
+#guard caCountyRateE8 "Modoc" == 1000000
+#guard caCountyRateE8 "Kern" == 1248000
+#guard divR .down (1000000 * 1220000) 100000000 == 12200
 
 end UsGlobal.LaAdValorem

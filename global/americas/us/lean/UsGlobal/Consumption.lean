@@ -36,6 +36,816 @@ def vat : Vat :=
 
 def vatStatute : String := "CDTFA rate table eff. 2025-07-01: City of Los Angeles 9.750 %"
 
+/-
+## California district transactions & use taxes and software/SaaS rules (2025 and 2026)
+
+Sources:
+* Cal. Rev. & Tax. Code § 7251.1 (`https://www.cdtfa.ca.gov/lawguides/vol1/tutl/7251-1.html`,
+  SHA256 `a3bb4c4ef784daa32ef5a2670e5f15a9fad857b367661c6648478e87379354ad`):
+  "The combined rate of all taxes imposed in accordance with this part in any county may not exceed 2 percent."
+  (Special statutory exceptions authorize higher combined caps in designated counties/cities, reflected in CDTFA tables.)
+* Cal. Rev. & Tax. Code § 7261 (`https://www.cdtfa.ca.gov/lawguides/vol1/tutl/7261.html`,
+  SHA256 `c72eb1261be3f60edbb05045f656566be220eb8ada6dab866fcdd757a583ec20`):
+  "imposing a tax for the privilege of selling tangible personal property at retail upon every retailer in the
+  district at a rate of one-eighth of 1 percent, or a multiple thereof".
+* CDTFA "California City & County Sales & Use Tax Rates" eff. July 1, 2025 (
+  SHA256 `d41f63dc9dfff4129097d90580c913ef9f87842286d008ef8fcf7a145a57e090`, includes LA Measure A +0.25% eff. Apr 1, 2025)
+  and eff. October 1, 2026 (`https://www.cdtfa.ca.gov/taxes-and-fees/rates.aspx`, fetched 2026-12-04,
+  SHA256 `b141d12798d59631491624b0f913cbd620f408701748c12a7ab840e2587dced8`, includes LA County +0.50% eff. Oct 1, 2026;
+  combined rates 7.250% to 11.750%).
+* Cal. Rev. & Tax. Code § 6010.9 (`https://www.cdtfa.ca.gov/lawguides/vol1/sutr/6010-9.html`,
+  SHA256 `97753399ab8b87cdf832f8b73364796e79f65e5a30d4d17d73ba8b83cb00bfea`):
+  '"Sale" and "purchase," for the purposes of this part, do not include the design, development, writing, translation,
+  fabrication, lease, or transfer for a consideration of title or possession, of a custom computer program'.
+* 18 CCR § 1502(f)(1)(D) & (f)(2) (`https://www.cdtfa.ca.gov/lawguides/vol1/sutr/1502.html`,
+  SHA256 `191c9bee8c3ba0d0536c0a07799a16c64ea8158268793369e9515d2353f11984`):
+  "(D) The sale or lease of a prewritten program is not a taxable transaction if the program is transferred by remote
+  telecommunications from the seller's place of business, to or through the purchaser's computer and the purchaser does
+  not obtain possession of any tangible personal property, such as storage media, in the transaction."
+
+Conditions:
+* Guarded to `g.year == 2025 || g.year == 2026` and `usState == "CA"` on `g.household.raw`.
+* District retail sales/use tax fires only when `retailPurchases > 0` in `g.household.raw`.
+* Software/SaaS rule fires only when one of `saasPurchase`, `electronicSoftwarePurchase`,
+  `customSoftwarePurchase`, or `cannedTangibleSoftwarePurchase` is > 0 in `g.household.raw`.
+* Existing `consumption`-basket Los Angeles sales tax lines are untouched.
+-/
+
+/-- CDTFA combined sales & use tax rate (parts per 10^8) eff. July 1, 2025 (also 2026-01-01 to 2026-09-30). -/
+def caDistrictRate2025Lookup (loc : String) : Option Nat :=
+  match loc with
+  | "adelanto" => some 7750000
+  | "agoura hills" => some 9750000
+  | "alameda" => some 10750000
+  | "alameda county" => some 10250000
+  | "albany" => some 10750000
+  | "alhambra" => some 10500000
+  | "aliso viejo" => some 7750000
+  | "alpine county" => some 7250000
+  | "alturas" => some 7250000
+  | "amador city" => some 8000000
+  | "amador county" => some 7750000
+  | "american canyon" => some 7750000
+  | "anaheim" => some 7750000
+  | "anderson" => some 7750000
+  | "angels camp" => some 8750000
+  | "antioch" => some 9750000
+  | "apple valley" => some 8750000
+  | "arcadia" => some 10500000
+  | "arcata" => some 10250000
+  | "arroyo grande" => some 8750000
+  | "artesia" => some 10500000
+  | "arvin" => some 8250000
+  | "atascadero" => some 8750000
+  | "atherton" => some 9375000
+  | "atwater" => some 8750000
+  | "auburn" => some 7250000
+  | "avalon" => some 10250000
+  | "avenal" => some 8250000
+  | "azusa" => some 10750000
+  | "bakersfield" => some 8250000
+  | "baldwin park" => some 10500000
+  | "banning" => some 7750000
+  | "barstow" => some 8750000
+  | "beaumont" => some 7750000
+  | "bell" => some 9750000
+  | "bell gardens" => some 10500000
+  | "bellflower" => some 10500000
+  | "belmont" => some 9875000
+  | "belvedere" => some 8250000
+  | "benicia" => some 9625000
+  | "berkeley" => some 10250000
+  | "beverly hills" => some 9750000
+  | "big bear lake" => some 7750000
+  | "biggs" => some 8250000
+  | "bishop" => some 8750000
+  | "blue lake" => some 9750000
+  | "blythe" => some 8750000
+  | "bradbury" => some 9750000
+  | "brawley" => some 8750000
+  | "brea" => some 7750000
+  | "brentwood" => some 8750000
+  | "brisbane" => some 9875000
+  | "buellton" => some 7750000
+  | "buena park" => some 8750000
+  | "burbank" => some 10500000
+  | "burlingame" => some 9625000
+  | "butte county" => some 8250000
+  | "calabasas" => some 9750000
+  | "calaveras county" => some 8250000
+  | "calexico" => some 8250000
+  | "california city" => some 8250000
+  | "calimesa" => some 7750000
+  | "calipatria" => some 7750000
+  | "calistoga" => some 7750000
+  | "camarillo" => some 7250000
+  | "campbell" => some 9875000
+  | "canyon lake" => some 7750000
+  | "capitola" => some 9250000
+  | "carlsbad" => some 7750000
+  | "carmel-by-the-sea" => some 9250000
+  | "carpinteria" => some 9000000
+  | "carson" => some 10500000
+  | "cathedral city" => some 9250000
+  | "ceres" => some 8375000
+  | "cerritos" => some 9750000
+  | "chico" => some 9250000
+  | "chino" => some 8750000
+  | "chino hills" => some 7750000
+  | "chowchilla" => some 8750000
+  | "chula vista" => some 8750000
+  | "citrus heights" => some 7750000
+  | "city of commerce" => some 10500000
+  | "city of industry" => some 9750000
+  | "claremont" => some 9750000
+  | "clayton" => some 8750000
+  | "clearlake" => some 8750000
+  | "cloverdale" => some 10000000
+  | "clovis" => some 8975000
+  | "coachella" => some 8750000
+  | "coalinga" => some 8975000
+  | "colfax" => some 7250000
+  | "colma" => some 9875000
+  | "colton" => some 8750000
+  | "colusa" => some 8750000
+  | "colusa county" => some 7750000
+  | "compton" => some 10750000
+  | "concord" => some 9750000
+  | "contra costa county" => some 8750000
+  | "corcoran" => some 8250000
+  | "corning" => some 7750000
+  | "corona" => some 8750000
+  | "coronado" => some 7750000
+  | "corte madera" => some 9000000
+  | "costa mesa" => some 7750000
+  | "cotati" => some 10250000
+  | "covina" => some 10500000
+  | "crescent city" => some 8250000
+  | "cudahy" => some 10500000
+  | "culver city" => some 10500000
+  | "cupertino" => some 9125000
+  | "cypress" => some 7750000
+  | "daly city" => some 9875000
+  | "dana point" => some 7750000
+  | "danville" => some 8750000
+  | "davis" => some 9250000
+  | "del mar" => some 8750000
+  | "del rey oaks" => some 9250000
+  | "delano" => some 8250000
+  | "desert hot springs" => some 8750000
+  | "diamond bar" => some 9750000
+  | "dinuba" => some 8500000
+  | "dixon" => some 8375000
+  | "dorris" => some 7250000
+  | "dos palos" => some 7750000
+  | "downey" => some 10500000
+  | "duarte" => some 10500000
+  | "dublin" => some 10250000
+  | "dunsmuir" => some 7750000
+  | "east palo alto" => some 9875000
+  | "eastvale" => some 7750000
+  | "el cajon" => some 8250000
+  | "el centro" => some 8250000
+  | "el cerrito" => some 10250000
+  | "el dorado county" => some 7250000
+  | "el monte" => some 10500000
+  | "el segundo" => some 9750000
+  | "elk grove" => some 8750000
+  | "emeryville" => some 10500000
+  | "encinitas" => some 7750000
+  | "escalon" => some 8750000
+  | "escondido" => some 8750000
+  | "etna" => some 7250000
+  | "eureka" => some 10250000
+  | "exeter" => some 8750000
+  | "fairfax" => some 9000000
+  | "fairfield" => some 8375000
+  | "farmersville" => some 8750000
+  | "ferndale" => some 9500000
+  | "fillmore" => some 7250000
+  | "firebaugh" => some 7975000
+  | "folsom" => some 7750000
+  | "fontana" => some 8750000
+  | "fort bragg" => some 9250000
+  | "fort jones" => some 7250000
+  | "fortuna" => some 9500000
+  | "foster city" => some 9375000
+  | "fountain valley" => some 8750000
+  | "fowler" => some 8975000
+  | "fremont" => some 10250000
+  | "fresno" => some 8350000
+  | "fresno county" => some 7975000
+  | "fullerton" => some 7750000
+  | "galt" => some 9250000
+  | "garden grove" => some 8750000
+  | "gardena" => some 10500000
+  | "gilroy" => some 9125000
+  | "glendale" => some 10500000
+  | "glendora" => some 10750000
+  | "glenn county" => some 7250000
+  | "goleta" => some 8750000
+  | "gonzales" => some 8750000
+  | "grand terrace" => some 7750000
+  | "grass valley" => some 8875000
+  | "greenfield" => some 9500000
+  | "gridley" => some 8250000
+  | "grover beach" => some 8750000
+  | "guadalupe" => some 8750000
+  | "gustine" => some 8250000
+  | "half moon bay" => some 9875000
+  | "hanford" => some 8250000
+  | "hawaiian gardens" => some 10500000
+  | "hawthorne" => some 10500000
+  | "hayward" => some 10750000
+  | "healdsburg" => some 9750000
+  | "hemet" => some 8750000
+  | "hercules" => some 9250000
+  | "hermosa beach" => some 9750000
+  | "hesperia" => some 7750000
+  | "hidden hills" => some 9750000
+  | "highland" => some 7750000
+  | "hillsborough" => some 9375000
+  | "hollister" => some 9250000
+  | "holtville" => some 7750000
+  | "hughson" => some 7875000
+  | "humboldt county" => some 8750000
+  | "huntington beach" => some 7750000
+  | "huntington park" => some 10500000
+  | "huron" => some 8975000
+  | "imperial" => some 7750000
+  | "imperial beach" => some 8750000
+  | "imperial county" => some 7750000
+  | "indian wells" => some 7750000
+  | "indio" => some 8750000
+  | "inglewood" => some 10250000
+  | "inyo county" => some 7750000
+  | "ione" => some 7750000
+  | "irvine" => some 7750000
+  | "irwindale" => some 10750000
+  | "isleton" => some 8750000
+  | "jackson" => some 7750000
+  | "jurupa valley" => some 7750000
+  | "kerman" => some 8975000
+  | "king city" => some 8750000
+  | "kings county" => some 7250000
+  | "kingsburg" => some 8975000
+  | "la cañada flintridge" => some 10500000
+  | "la habra" => some 8750000
+  | "la habra heights" => some 9750000
+  | "la mesa" => some 8500000
+  | "la mirada" => some 9750000
+  | "la palma" => some 8750000
+  | "la puente" => some 10250000
+  | "la quinta" => some 8750000
+  | "la verne" => some 10500000
+  | "lafayette" => some 9250000
+  | "laguna beach" => some 7750000
+  | "laguna hills" => some 7750000
+  | "laguna niguel" => some 7750000
+  | "laguna woods" => some 7750000
+  | "lake county" => some 7250000
+  | "lake elsinore" => some 8750000
+  | "lake forest" => some 7750000
+  | "lakeport" => some 8750000
+  | "lakewood" => some 10500000
+  | "lancaster" => some 11250000
+  | "larkspur" => some 9250000
+  | "lassen county" => some 7250000
+  | "lathrop" => some 8750000
+  | "lawndale" => some 10500000
+  | "lemon grove" => some 8750000
+  | "lemoore" => some 8250000
+  | "lincoln" => some 7250000
+  | "lindsay" => some 8750000
+  | "live oak" => some 7250000
+  | "livermore" => some 10250000
+  | "livingston" => some 8750000
+  | "lodi" => some 8250000
+  | "loma linda" => some 7750000
+  | "lomita" => some 10500000
+  | "lompoc" => some 8750000
+  | "long beach" => some 10500000
+  | "loomis" => some 7500000
+  | "los alamitos" => some 9250000
+  | "los altos" => some 9125000
+  | "los altos hills" => some 9125000
+  | "los angeles" => some 9750000
+  | "los angeles county" => some 9750000
+  | "los banos" => some 8750000
+  | "los gatos" => some 9250000
+  | "loyalton" => some 7250000
+  | "lynwood" => some 10750000
+  | "madera" => some 8250000
+  | "madera county" => some 7750000
+  | "malibu" => some 10250000
+  | "mammoth lakes" => some 7750000
+  | "manhattan beach" => some 10250000
+  | "manteca" => some 9000000
+  | "maricopa" => some 8250000
+  | "marin county" => some 8250000
+  | "marina" => some 9250000
+  | "mariposa county" => some 8250000
+  | "martinez" => some 9750000
+  | "marysville" => some 8250000
+  | "maywood" => some 9750000
+  | "mcfarland" => some 8250000
+  | "mendocino county" => some 7875000
+  | "mendota" => some 9225000
+  | "menifee" => some 8750000
+  | "menlo park" => some 9375000
+  | "merced" => some 8250000
+  | "merced county" => some 7750000
+  | "mill valley" => some 9250000
+  | "millbrae" => some 9375000
+  | "milpitas" => some 9375000
+  | "mission viejo" => some 7750000
+  | "modesto" => some 8875000
+  | "modoc county" => some 7250000
+  | "mono county" => some 7250000
+  | "monrovia" => some 10500000
+  | "montague" => some 7250000
+  | "montclair" => some 9000000
+  | "monte sereno" => some 9125000
+  | "montebello" => some 10500000
+  | "monterey" => some 9250000
+  | "monterey park" => some 10500000
+  | "moorpark" => some 7250000
+  | "moraga" => some 9750000
+  | "moreno valley" => some 8750000
+  | "morgan hill" => some 9125000
+  | "morro bay" => some 8750000
+  | "mount shasta" => some 7500000
+  | "mountain house" => some 7750000
+  | "mountain view" => some 9125000
+  | "murrieta" => some 8750000
+  | "napa" => some 8750000
+  | "napa county" => some 7750000
+  | "national city" => some 8750000
+  | "needles" => some 7750000
+  | "nevada city" => some 8875000
+  | "nevada county" => some 7500000
+  | "newark" => some 10750000
+  | "newman" => some 7875000
+  | "newport beach" => some 7750000
+  | "norco" => some 8750000
+  | "norwalk" => some 10500000
+  | "novato" => some 9250000
+  | "oakdale" => some 8375000
+  | "oakland" => some 10250000
+  | "oakley" => some 8750000
+  | "oceanside" => some 8250000
+  | "ojai" => some 7250000
+  | "ontario" => some 8750000
+  | "orange" => some 7750000
+  | "orange county" => some 7750000
+  | "orange cove" => some 7975000
+  | "orinda" => some 9750000
+  | "orland" => some 8250000
+  | "oroville" => some 9250000
+  | "oxnard" => some 9250000
+  | "pacific grove" => some 9250000
+  | "pacifica" => some 9875000
+  | "palm desert" => some 8750000
+  | "palm springs" => some 9250000
+  | "palmdale" => some 11250000
+  | "palo alto" => some 9125000
+  | "palos verdes estates" => some 9750000
+  | "paradise" => some 8750000
+  | "paramount" => some 10500000
+  | "parlier" => some 8975000
+  | "pasadena" => some 10500000
+  | "paso robles" => some 8750000
+  | "patterson" => some 7875000
+  | "perris" => some 7750000
+  | "petaluma" => some 10250000
+  | "pico rivera" => some 10750000
+  | "piedmont" => some 10250000
+  | "pinole" => some 10250000
+  | "pismo beach" => some 8250000
+  | "pittsburg" => some 9250000
+  | "placentia" => some 8750000
+  | "placer county" => some 7250000
+  | "placerville" => some 8250000
+  | "pleasant hill" => some 9250000
+  | "pleasanton" => some 10250000
+  | "plumas county" => some 7250000
+  | "plymouth" => some 7750000
+  | "point arena" => some 9250000
+  | "pomona" => some 10500000
+  | "port hueneme" => some 8750000
+  | "porterville" => some 9250000
+  | "portola" => some 7250000
+  | "portola valley" => some 9375000
+  | "poway" => some 7750000
+  | "rancho cordova" => some 8750000
+  | "rancho cucamonga" => some 7750000
+  | "rancho mirage" => some 7750000
+  | "rancho palos verdes" => some 9750000
+  | "rancho santa margarita" => some 7750000
+  | "red bluff" => some 7500000
+  | "redding" => some 7250000
+  | "redlands" => some 8750000
+  | "redondo beach" => some 9750000
+  | "redwood city" => some 9875000
+  | "reedley" => some 9225000
+  | "rialto" => some 7750000
+  | "richmond" => some 9750000
+  | "ridgecrest" => some 9250000
+  | "rio dell" => some 9500000
+  | "rio vista" => some 9125000
+  | "ripon" => some 7750000
+  | "riverbank" => some 7875000
+  | "riverside" => some 8750000
+  | "riverside county" => some 7750000
+  | "rocklin" => some 7250000
+  | "rohnert park" => some 9750000
+  | "rolling hills" => some 9750000
+  | "rolling hills estates" => some 9750000
+  | "rosemead" => some 9750000
+  | "roseville" => some 7750000
+  | "ross" => some 8250000
+  | "sacramento" => some 8750000
+  | "sacramento county" => some 7750000
+  | "salinas" => some 9250000
+  | "san anselmo" => some 9250000
+  | "san benito county" => some 8250000
+  | "san bernardino" => some 8750000
+  | "san bernardino county" => some 7750000
+  | "san bruno" => some 9875000
+  | "san carlos" => some 9375000
+  | "san clemente" => some 7750000
+  | "san diego" => some 7750000
+  | "san diego county" => some 7750000
+  | "san dimas" => some 9750000
+  | "san fernando" => some 10500000
+  | "san francisco" => some 8625000
+  | "san francisco county" => some 8625000
+  | "san gabriel" => some 10500000
+  | "san jacinto" => some 8750000
+  | "san joaquin" => some 7975000
+  | "san joaquin county" => some 7750000
+  | "san jose" => some 9375000
+  | "san juan bautista" => some 9000000
+  | "san juan capistrano" => some 7750000
+  | "san leandro" => some 10750000
+  | "san luis obispo" => some 8750000
+  | "san luis obispo county" => some 7250000
+  | "san marcos" => some 8750000
+  | "san marino" => some 9750000
+  | "san mateo" => some 9625000
+  | "san mateo county" => some 9375000
+  | "san pablo" => some 9500000
+  | "san rafael" => some 9250000
+  | "san ramon" => some 9750000
+  | "sand city" => some 9250000
+  | "sanger" => some 8725000
+  | "santa ana" => some 9250000
+  | "santa barbara" => some 9250000
+  | "santa barbara county" => some 7750000
+  | "santa clara" => some 9125000
+  | "santa clara county" => some 9125000
+  | "santa clarita" => some 9750000
+  | "santa cruz" => some 9750000
+  | "santa fe springs" => some 10750000
+  | "santa maria" => some 8750000
+  | "santa monica" => some 10750000
+  | "santa paula" => some 9250000
+  | "santa rosa" => some 10000000
+  | "santee" => some 7750000
+  | "saratoga" => some 9125000
+  | "sausalito" => some 9250000
+  | "scotts valley" => some 9750000
+  | "seal beach" => some 9250000
+  | "seaside" => some 9250000
+  | "sebastopol" => some 10250000
+  | "selma" => some 8475000
+  | "shafter" => some 7250000
+  | "shasta county" => some 7250000
+  | "shasta lake" => some 7250000
+  | "sierra county" => some 7250000
+  | "sierra madre" => some 10500000
+  | "signal hill" => some 10500000
+  | "simi valley" => some 7250000
+  | "siskiyou county" => some 7250000
+  | "solana beach" => some 8750000
+  | "solano county" => some 7375000
+  | "soledad" => some 9250000
+  | "solvang" => some 8750000
+  | "sonoma" => some 10250000
+  | "sonoma county" => some 9250000
+  | "sonora" => some 8750000
+  | "south el monte" => some 10750000
+  | "south gate" => some 10750000
+  | "south lake tahoe" => some 8750000
+  | "south pasadena" => some 10500000
+  | "south san francisco" => some 9875000
+  | "st. helena" => some 8250000
+  | "stanislaus county" => some 7875000
+  | "stanton" => some 8750000
+  | "stockton" => some 9000000
+  | "suisun city" => some 9125000
+  | "sunnyvale" => some 9125000
+  | "susanville" => some 8250000
+  | "sutter county" => some 7250000
+  | "sutter creek" => some 8750000
+  | "taft" => some 8250000
+  | "tehachapi" => some 8250000
+  | "tehama" => some 7250000
+  | "tehama county" => some 7250000
+  | "temecula" => some 8750000
+  | "temple city" => some 9750000
+  | "thousand oaks" => some 7250000
+  | "tiburon" => some 8250000
+  | "torrance" => some 10250000
+  | "tracy" => some 8250000
+  | "trinidad" => some 9500000
+  | "trinity county" => some 7250000
+  | "truckee" => some 9000000
+  | "tulare" => some 8250000
+  | "tulare county" => some 7750000
+  | "tulelake" => some 7250000
+  | "tuolumne county" => some 7250000
+  | "turlock" => some 8625000
+  | "tustin" => some 7750000
+  | "twentynine palms" => some 7750000
+  | "ukiah" => some 8875000
+  | "union city" => some 10750000
+  | "upland" => some 7750000
+  | "vacaville" => some 8125000
+  | "vallejo" => some 9250000
+  | "ventura" => some 7750000
+  | "ventura county" => some 7250000
+  | "vernon" => some 10500000
+  | "victorville" => some 8750000
+  | "villa park" => some 7750000
+  | "visalia" => some 8500000
+  | "vista" => some 8250000
+  | "walnut" => some 9750000
+  | "walnut creek" => some 9250000
+  | "wasco" => some 8250000
+  | "waterford" => some 7875000
+  | "watsonville" => some 9750000
+  | "weed" => some 7500000
+  | "west covina" => some 9750000
+  | "west hollywood" => some 10500000
+  | "west sacramento" => some 9250000
+  | "westlake village" => some 9750000
+  | "westminster" => some 9250000
+  | "westmorland" => some 7750000
+  | "wheatland" => some 7750000
+  | "whittier" => some 10500000
+  | "wildomar" => some 8750000
+  | "williams" => some 8250000
+  | "willits" => some 9125000
+  | "willows" => some 8750000
+  | "windsor" => some 9250000
+  | "winters" => some 8250000
+  | "woodlake" => some 8750000
+  | "woodland" => some 8000000
+  | "woodside" => some 9375000
+  | "yolo county" => some 7250000
+  | "yorba linda" => some 7750000
+  | "yountville" => some 7750000
+  | "yreka" => some 8750000
+  | "yuba city" => some 7250000
+  | "yucaipa" => some 8750000
+  | "yucca valley" => some 8750000
+  | "del norte county unincorporated area" => some 8250000
+  | "kern county unincorporated area" => some 8250000
+  | "monterey county unincorporated area" => some 8750000
+  | "santa cruz county unincorporated area" => some 9500000
+  | "yuba county unincorporated area" => some 8250000
+  | _ => none
+
+/-- CDTFA combined sales & use tax rate changes eff. October 1, 2026 (parts per 10^8). -/
+def caDistrictRate2026Delta (loc : String) : Option Nat :=
+  match loc with
+  | "agoura hills" => some 10250000
+  | "alhambra" => some 11000000
+  | "arcadia" => some 11000000
+  | "artesia" => some 11000000
+  | "avalon" => some 10750000
+  | "azusa" => some 11250000
+  | "baldwin park" => some 11000000
+  | "bell" => some 10250000
+  | "bell gardens" => some 11250000
+  | "bellflower" => some 11000000
+  | "beverly hills" => some 10250000
+  | "bradbury" => some 10250000
+  | "burbank" => some 11000000
+  | "calabasas" => some 11250000
+  | "campbell" => some 10500000
+  | "carson" => some 11000000
+  | "cerritos" => some 10250000
+  | "city of commerce" => some 11250000
+  | "city of industry" => some 10250000
+  | "claremont" => some 10250000
+  | "compton" => some 11250000
+  | "covina" => some 11250000
+  | "cudahy" => some 11000000
+  | "culver city" => some 11250000
+  | "cupertino" => some 9750000
+  | "del norte county unincorporated area" => some 8250000
+  | "diamond bar" => some 10250000
+  | "dos palos" => some 8250000
+  | "downey" => some 11000000
+  | "duarte" => some 11000000
+  | "dunsmuir" => some 8250000
+  | "el monte" => some 11000000
+  | "el segundo" => some 10750000
+  | "gardena" => some 11250000
+  | "gilroy" => some 9750000
+  | "glendale" => some 11000000
+  | "glendora" => some 11250000
+  | "hawaiian gardens" => some 11000000
+  | "hawthorne" => some 11000000
+  | "hermosa beach" => some 10250000
+  | "hidden hills" => some 10250000
+  | "huntington park" => some 11000000
+  | "inglewood" => some 10750000
+  | "irwindale" => some 11250000
+  | "kern county unincorporated area" => some 8250000
+  | "la cañada flintridge" => some 11000000
+  | "la habra heights" => some 10250000
+  | "la mirada" => some 10250000
+  | "la puente" => some 10750000
+  | "la verne" => some 11000000
+  | "lakewood" => some 11000000
+  | "lancaster" => some 11750000
+  | "lawndale" => some 11000000
+  | "lomita" => some 11000000
+  | "long beach" => some 11000000
+  | "los altos" => some 9750000
+  | "los altos hills" => some 9750000
+  | "los angeles" => some 10250000
+  | "los angeles county" => some 10250000
+  | "los gatos" => some 9875000
+  | "lynwood" => some 11250000
+  | "malibu" => some 10750000
+  | "manhattan beach" => some 10750000
+  | "maywood" => some 10250000
+  | "mcfarland" => some 9250000
+  | "milpitas" => some 10000000
+  | "monrovia" => some 11000000
+  | "monte sereno" => some 9750000
+  | "montebello" => some 11000000
+  | "monterey county unincorporated area" => some 8750000
+  | "monterey park" => some 11000000
+  | "morgan hill" => some 9750000
+  | "mountain view" => some 9750000
+  | "norwalk" => some 11000000
+  | "oakland" => some 10750000
+  | "palmdale" => some 11750000
+  | "palo alto" => some 9750000
+  | "palos verdes estates" => some 10250000
+  | "paramount" => some 11000000
+  | "pasadena" => some 11000000
+  | "perris" => some 8750000
+  | "pico rivera" => some 11250000
+  | "pomona" => some 11000000
+  | "rancho palos verdes" => some 10250000
+  | "red bluff" => some 8500000
+  | "redondo beach" => some 10250000
+  | "rolling hills" => some 10250000
+  | "rolling hills estates" => some 10250000
+  | "rosemead" => some 10250000
+  | "san dimas" => some 10250000
+  | "san fernando" => some 11000000
+  | "san gabriel" => some 11000000
+  | "san jose" => some 10000000
+  | "san marino" => some 11250000
+  | "santa clara" => some 9750000
+  | "santa clara county" => some 9750000
+  | "santa clarita" => some 10250000
+  | "santa cruz county unincorporated area" => some 9500000
+  | "santa fe springs" => some 11500000
+  | "santa monica" => some 11250000
+  | "saratoga" => some 9750000
+  | "sebastopol" => some 10500000
+  | "sierra madre" => some 11000000
+  | "signal hill" => some 11000000
+  | "south el monte" => some 11250000
+  | "south gate" => some 11250000
+  | "south pasadena" => some 11000000
+  | "sunnyvale" => some 9750000
+  | "temple city" => some 11000000
+  | "torrance" => some 10750000
+  | "vernon" => some 11000000
+  | "walnut" => some 10250000
+  | "west covina" => some 10250000
+  | "west hollywood" => some 11000000
+  | "westlake village" => some 10250000
+  | "whittier" => some 11000000
+  | "yuba county unincorporated area" => some 8250000
+  | _ => none
+
+private def caTrimStr (s : String) : String :=
+  let cs := s.toList.dropWhile Char.isWhitespace
+  String.ofList (cs.reverse.dropWhile Char.isWhitespace).reverse
+
+def caDistrictRateLookup (year : Int) (saleDate : String) (loc : String) : Option Nat :=
+  let key := (caTrimStr loc).toLower
+  if year == 2026 && (saleDate == "" || saleDate >= "2026-10-01") then
+    match caDistrictRate2026Delta key with
+    | some r => some r
+    | none => caDistrictRate2025Lookup key
+  else
+    caDistrictRate2025Lookup key
+
+/-- Resolve CA combined sales & use tax rate (parts per 10^8; statewide base 7250000 = 7.250%)
+    from city and/or county for tax years 2025 and 2026. -/
+def caCombinedSalesRateE8 (year : Int) (saleDate city county : String) : Nat :=
+  let cCity := (caTrimStr city).toLower
+  let cCounty := (caTrimStr county).toLower
+  let fromCity := if cCity != "" then caDistrictRateLookup year saleDate cCity else none
+  match fromCity with
+  | some r => r
+  | none =>
+    if cCounty == "" then 7250000
+    else
+      let c1 := if cCounty.endsWith " county" then cCounty else cCounty ++ " county"
+      match caDistrictRateLookup year saleDate c1 with
+      | some r => r
+      | none =>
+        match caDistrictRateLookup year saleDate (c1 ++ " unincorporated area") with
+        | some r => r
+        | none =>
+          match caDistrictRateLookup year saleDate cCounty with
+          | some r => r
+          | none => 7250000
+
+/-- California statewide + district transactions and use tax charges on `retailPurchases` (2025 and 2026). -/
+def caDistrictSalesCharges (g : CanonGlobal) : List Charge :=
+  if !(g.year == 2025 || g.year == 2026) then []
+  else
+  let h := g.household.raw
+  if strField h "usState" != "CA" then []
+  else
+  let amt := pos (intField h "retailPurchases")
+  if amt <= 0 then []
+  else
+  let city := strField h "city"
+  let county := strField h "county"
+  let saleDate :=
+    let d := strField h "saleDate"
+    if d != "" then d else strField h "date"
+  let rateE8 : Int := Int.ofNat (caCombinedSalesRateE8 g.year saleDate city county)
+  let baseRateE8 : Int := 7250000
+  let totalDue := divR .down (amt * rateE8) 100000000
+  let baseDue := divR .down (amt * baseRateE8) 100000000
+  let distDue := totalDue - baseDue
+  let place := if city != "" then city else if county != "" then county else "California"
+  let baseStat :=
+    "Cal. Rev. & Tax. Code §§ 6051, 6201 (6.00% state sales/use) and §§ 7202-7203 (1.25% uniform Bradley-Burns local)"
+  let distStat :=
+    "Cal. Rev. & Tax. Code §§ 7251.1, 7261 (district transactions and use taxes; CDTFA rate table "
+    ++ (if g.year == 2026 && (saleDate == "" || saleDate >= "2026-10-01") then "eff. 2026-10-01" else "eff. 2025-07-01")
+    ++ s!": {place})"
+  let cBase := charge .salesTax "California state and uniform local sales and use tax" amt
+    (fun _ => amt) (fun _ => baseDue) (level := .state) (statute := baseStat)
+  if rateE8 > baseRateE8 then
+    let cDist := charge .salesTax "California district transactions and use (sales) tax" amt
+      (fun _ => amt) (fun _ => distDue) (level := .local) (statute := distStat)
+    [cBase, cDist]
+  else
+    [cBase]
+
+/-- California computer software and SaaS sales & use tax treatment (2025 and 2026):
+    custom software (R&TC § 6010.9; 18 CCR § 1502(f)(2)) and electronically transferred software / SaaS
+    (18 CCR § 1502(f)(1)(D)) are exempt ($0); prewritten/canned software delivered on tangible storage
+    media (18 CCR § 1502(f)(1)) is taxable at the applicable California combined sales/use tax rate. -/
+def caSoftwareSalesCharges (g : CanonGlobal) : List Charge :=
+  if !(g.year == 2025 || g.year == 2026) then []
+  else
+  let h := g.household.raw
+  if strField h "usState" != "CA" then []
+  else
+  let saas := pos (intField h "saasPurchase")
+  let elec := pos (intField h "electronicSoftwarePurchase")
+  let cust := pos (intField h "customSoftwarePurchase")
+  let tang := pos (intField h "cannedTangibleSoftwarePurchase")
+  let exemptAmt := saas + elec + cust
+  let city := strField h "city"
+  let county := strField h "county"
+  let saleDate :=
+    let d := strField h "saleDate"
+    if d != "" then d else strField h "date"
+  let exemptCharges : List Charge :=
+    if exemptAmt > 0 then
+      [charge .salesTax "California software and SaaS sales and use tax (exempt)" exemptAmt
+        (fun _ => 0) (fun _ => 0) (level := .state)
+        (statute := "Cal. Rev. & Tax. Code § 6010.9 (custom computer program excluded from sale/purchase); 18 CCR § 1502(f)(1)(D) & (f)(2) (prewritten software transferred by remote telecommunications / SaaS without tangible storage media exempt)")]
+    else []
+  let tangCharges : List Charge :=
+    if tang > 0 then
+      let rateE8 : Int := Int.ofNat (caCombinedSalesRateE8 g.year saleDate city county)
+      let due := divR .down (tang * rateE8) 100000000
+      [charge .salesTax "California canned tangible software sales and use tax" tang
+        (fun _ => tang) (fun _ => due) (level := .state)
+        (statute := "Cal. Rev. & Tax. Code §§ 6051, 6201, 7251.1, 7261; 18 CCR § 1502(f)(1) (prewritten software transferred on tangible storage media taxable at applicable CA combined sales/use rate)")]
+    else []
+  exemptCharges ++ tangCharges
+
 /-- Select City of Los Angeles sales tax only for basket lines with that purchase place. -/
 def citySalesFamily (f : Family) : Family :=
   { f with run := fun args g prev =>
@@ -45,7 +855,9 @@ def citySalesFamily (f : Family) : Family :=
       let lines := if js.length == g.consumption.length then
         ((g.consumption.zip js).filter fun (_, j) => strField j "salesTaxCity" == "Los Angeles").map (·.1)
         else []
-      f.run args { g with consumption := lines } prev }
+      f.run args { g with consumption := lines } prev
+        ++ caDistrictSalesCharges g
+        ++ caSoftwareSalesCharges g }
 
 def vatF : Family := citySalesFamily (vatFamily "5112 California sales and use tax" vat vatStatute .salesTax .state)
 
@@ -395,5 +1207,16 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := (when (g.co
 #guard (tariff.charges (custLine "{\"good\":\"clothing\",\"amount\":10975,\"hs\":\"6109.10\",\"origin\":\"MX\"}")).map (·.due) == [0]
 -- Chapter 99 flag on every foreign line
 #guard (customsUnknown (custLine "{\"good\":\"clothing\",\"amount\":10975,\"hs\":\"6109.10\",\"origin\":\"VN\"}")).length == 1
+
+-- Guards: CA district sales/use rates (2025 and 2026) and software/SaaS
+#guard caCombinedSalesRateE8 2025 "" "Alhambra" "" == 10500000
+#guard caCombinedSalesRateE8 2026 "" "Alhambra" "" == 11000000
+#guard caCombinedSalesRateE8 2026 "2026-06-15" "Alhambra" "" == 10500000
+#guard caCombinedSalesRateE8 2026 "" "Lancaster" "" == 11750000
+#guard caCombinedSalesRateE8 2025 "" "Lancaster" "" == 11250000
+#guard caCombinedSalesRateE8 2026 "" "Los Angeles" "" == 10250000
+#guard caCombinedSalesRateE8 2026 "" "" "Alpine" == 7250000
+#guard divR .down (10000 * 11000000) 100000000 == 1100
+#guard divR .down (50000 * 7250000) 100000000 == 3625
 
 end UsGlobal.Consumption
