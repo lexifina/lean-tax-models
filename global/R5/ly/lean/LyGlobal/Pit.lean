@@ -61,17 +61,42 @@ as the net income of an independent profession; trade and craft income (art. 35 
 def exemptionLeft (w ex : Int) : Int := pos (ex - pos (w - ssEmployee w))
 def professionTax (se exLeft : Int) : Int := pos (pos se - exLeft) * 15 / 100
 
+/-- Law 7/2010 art. 36 (Tax Authority official 2016 compilation, https://tax.gov.ly/assets/m2016.pdf,
+PDF p. 20, SHA-256 2bbd8962f6d55ac6a2f7306b36e8e99dc80b4a7e25a210c50c7cd0f35d4338e0):
+"(2400) ... إذا كان متزوجاً وليس له أطفال يعولهم فضلا عن تمتعه بإعفاء قدره (300) ... عن كل طفل أو طفلة من
+أطفاله القصر ... ولا يجوز أن يتمتع الشخص بالإعفاء المشار إليه أكثر من مرة واحدة في السنة الضريبية".
+The 300 LYD minor-child exemption belongs to the supporting parent once per tax year, not by adult list
+position. Because `Canon` does not identify spouse sex or a designated claimant, for a two-adult household
+the minor-child exemption (`exemption25 c kids`) is allocated to whichever adult yields the lower combined
+work + professional income tax (with the other adult receiving `exemption c.married 0`), breaking ties by
+lower `workIncomeTax` (art. 36 and Exec. Reg. Decision 592/2010 art. 66, PDF p. 57:
+"يستنزل مبلغ الإعفاء من وعاء الضريبة الأقل سعراً"). -/
+def coupleWorkProfTax (c : Canon) (kids : Nat) : Int × Int :=
+  let a1 := c.adult1
+  let exWithKids := exemption25 c kids
+  let exNoKids := exemption c.married 0
+  match c.adult2? with
+  | none =>
+    (workTax a1.wages exWithKids,
+     professionTax a1.selfEmployment (exemptionLeft a1.wages exWithKids))
+  | some a2 =>
+    let wA := workTax a1.wages exWithKids + workTax a2.wages exNoKids
+    let pA := professionTax a1.selfEmployment (exemptionLeft a1.wages exWithKids) +
+              professionTax a2.selfEmployment (exemptionLeft a2.wages exNoKids)
+    let wB := workTax a1.wages exNoKids + workTax a2.wages exWithKids
+    let pB := professionTax a1.selfEmployment (exemptionLeft a1.wages exNoKids) +
+              professionTax a2.selfEmployment (exemptionLeft a2.wages exWithKids)
+    let totA := wA + pA
+    let totB := wB + pB
+    if totA < totB || (totA == totB && wA ≤ wB) then (wA, pA) else (wB, pB)
+
 def out25 (c : Canon) : Out :=
   let kids := c.childrenUnder 18
-  let a1 := c.adult1
-  let t1 := workTax a1.wages (exemption25 c kids)
-  let t2 := match c.adult2? with | some a => workTax a.wages (exemption c.married 0) | none => 0
-  let p1 := professionTax a1.selfEmployment (exemptionLeft a1.wages (exemption25 c kids))
-  let p2 := match c.adult2? with | some a => professionTax a.selfEmployment (exemptionLeft a.wages (exemption c.married 0)) | none => 0
+  let (workT, profT) := coupleWorkProfTax c kids
   let intTax := bankDepositInterestTax c
   let ss := sumInts (c.adults.map fun a => ssEmployee a.wages + solidarity a.wages)
-  Out.make c "LY" "LYD" (t1 + t2 + p1 + p2 + intTax) (employeeSocial := ss)
-    (detail := [Out.d "workIncomeTax" (t1 + t2), Out.d "professionalIncomeTax" (p1 + p2), Out.d "interestTax" intTax])
+  Out.make c "LY" "LYD" (workT + profT + intTax) (employeeSocial := ss)
+    (detail := [Out.d "workIncomeTax" workT, Out.d "professionalIncomeTax" profT, Out.d "interestTax" intTax])
     (unsupported := ["selfEmployment is taxed as income of an independent profession (Law 7/2010 arts. 53-54, 15 %); trade and craft income (art. 35 أ) and partners (art. 35 ب) are not told apart; dividends: Law 7/2010 art. 34 (Tax Authority 2016 compilation, p. 20): the personal tax does not apply to income subject to the company tax nor to what is distributed of it to the shareholders (لا تسري على ما يوزع من هذه الدخول على المساهمين في الشركة): no tax on dividends of companies; rents not modelled",
       "post-2016 amendments not verified (source: the Tax Authority's 2016 encyclopaedia)",
       "Law 44/1970 arts. 1–2 wage/pension charge not computed: primary text for reported 2025 cancellation, effective pay date and transition unread",
@@ -89,4 +114,21 @@ def hJ : Canon := { id := "a", adults := [{ age := 40, wages := 24000, pension :
 -- arts. 36, 53-54: (28,800 - 1,800) at 15 % = 4,050; with wages the exemption is used on the wages first
 #guard professionTax 28800 (exemptionLeft 0 1800) = 4050 ∧ professionTax 72000 (exemptionLeft 0 1800) = 10530
 #guard professionTax 28800 (exemptionLeft 24000 1800) = 4320 ∧ exemptionLeft 1000 1800 = 837
+-- art. 36: minor-child exemption is symmetric under swapping the two adults
+def hSwapA : Canon :=
+  { id := "qa", adults := [{ age := 45, selfEmployment := 3000 }, { age := 45 }],
+    married := true, children := [{ age := 10 }] }
+def hSwapB : Canon :=
+  { id := "qa", adults := [{ age := 45 }, { age := 45, selfEmployment := 3000 }],
+    married := true, children := [{ age := 10 }] }
+#guard (country25.computeWith [] hSwapA).incomeTax = 45 ∧
+       (country25.computeWith [] hSwapB).incomeTax = 45
+def hOrdA : Canon :=
+  { id := "ord", adults := [{ age := 40, wages := 60000 }, { age := 38, wages := 12000 }],
+    married := true, children := [{ age := 8 }, { age := 5 }] }
+def hOrdB : Canon :=
+  { id := "ord", adults := [{ age := 38, wages := 12000 }, { age := 40, wages := 60000 }],
+    married := true, children := [{ age := 8 }, { age := 5 }] }
+#guard (country25.computeWith [] hOrdA).incomeTax = 5332 ∧
+       (country25.computeWith [] hOrdB).incomeTax = 5332
 end LyGlobal

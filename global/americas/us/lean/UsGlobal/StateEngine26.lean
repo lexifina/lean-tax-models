@@ -292,7 +292,16 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let penEx :=
     if !p.penHas then 0
     else if p.penPerPerson then isum (idx.map (fun i => if eligible i then
-        (if p.penLessSs == "gross" && p.penCapped && p.penPctTable.isEmpty then
+        (if p.state == "KY" then
+          -- KRS 141.019(1)(g), Schedule P: pre-1998 federal/KY state/local govt service 100% exempt,
+          -- post-1997 retirement distributions excluded up to $31,110 per person
+          let aPct := pos (UsGlobal.StatePitB3.adultKey h i "kyPre1998GovPensionPct")
+          let prePct := min 100 (if aPct > 0 then aPct else if i == 0 then pos (intField h "kyPre1998GovPensionPct") else 0)
+          let aAmt := pos (UsGlobal.StatePitB3.adultKey h i "kyPre1998GovPension")
+          let preAmt := if aAmt > 0 then aAmt else if i == 0 then pos (intField h "kyPre1998GovPension") else 0
+          let preEx := max (divR .halfUp (pensionOf i * prePct) 100) preAmt
+          if preEx > 0 then min (pensionOf i) (preEx + p.penMax) else capOf (pensionOf i)
+         else if p.penLessSs == "gross" && p.penCapped && p.penPctTable.isEmpty then
           min (pos (p.penMax - UsGlobal.StatePitB3.adultKey h i "socialSecurity")) (pensionOf i)
          else capOf (pensionOf i)) else 0))
     else if idx.any eligible then capOf (isum (idx.map pensionOf)) else 0
@@ -345,7 +354,12 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   -- exemptions
   let nKids : Int := kids.length
   let exOwn := if filing == "hoh" && p.exTaxpayerHoh ≥ 0 then p.exTaxpayerHoh else p.exTaxpayer
-  let exRaw := exOwn + (if married then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind
+  -- KRS 141.020(3)(a)8: $20 nonrefundable personal credit for Kentucky National Guard members
+  let kyGuard : Int :=
+    if p.state != "KY" then 0 else
+    let nAd : Int := (idx.filter (fun i => adultBool h i "kyNationalGuard")).length
+    if nAd > 0 then 20 * nAd else if boolField h "kyNationalGuard" false then 20 else 0
+  let exRaw := exOwn + (if married then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind + kyGuard
   let phStart := if filing == "mfj" then p.phStartMfj else if filing == "hoh" && p.phStartHoh ≥ 0 then p.phStartHoh else p.phStartSingle
   let phRed := if p.phPer > 0 && p.phStep > 0 && stAgi > phStart then p.phPer * ceilDiv (stAgi - phStart) p.phStep else 0
   let exTot := pos (exRaw - phRed)
@@ -456,8 +470,40 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
         | none => 0
       else 0
     if c.refundable then (acc.1, acc.2 + pos amt) else (acc.1 - take acc.1 amt, acc.2 + take acc.1 amt)
-  let r := p.credits.foldl step (gross - ex0, ex0)
-  pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2, taxLeft := pos r.1, exCr := ex0 }
+  -- KRS 141.066(1)-(3) & 2026 HHS Poverty Guidelines (91 FR 1797; KY TY2026 E-File Handbook Pub 1345):
+  -- Family Size Tax Credit (nonrefundable, applied after KRS 141.020(3) personal credits per KRS 141.0205)
+  let kyFstc : Int :=
+    if p.state != "KY" then 0 else
+    let fs := min 4 (filers.length + kids.length)
+    let thr : Int := if fs ≤ 1 then 15960 else if fs == 2 then 21640 else if fs == 3 then 27320 else 33000
+    let mgi : Int := if (h.getObjVal? "kyModifiedGrossIncome").toOption.isSome then pos (intField h "kyModifiedGrossIncome")
+      else max f.agi stAgi
+    let bp : Int :=
+      if mgi * 100 ≤ thr * 100 then 10000
+      else if mgi * 100 ≤ thr * 104 then 9000
+      else if mgi * 100 ≤ thr * 108 then 8000
+      else if mgi * 100 ≤ thr * 112 then 7000
+      else if mgi * 100 ≤ thr * 116 then 6000
+      else if mgi * 100 ≤ thr * 120 then 5000
+      else if mgi * 100 ≤ thr * 124 then 4000
+      else if mgi * 100 ≤ thr * 127 then 3000
+      else if mgi * 100 ≤ thr * 130 then 2000
+      else if mgi * 100 ≤ thr * 133 then 1000
+      else 0
+    take (gross - ex0) (divR .halfUp (pos (gross - ex0) * bp) BP)
+  let r := p.credits.foldl step (pos (gross - ex0 - kyFstc), ex0 + kyFstc)
+  -- KRS 141.069: Kentucky Education Tuition Tax Credit (25% of federal AOTC/LLC, nonrefundable, not MFS)
+  let kyEduCr : Int :=
+    if p.state != "KY" || filing == "mfs" then 0 else
+    let fedEdu := pos (intField h "fedAotc") + pos (intField h "fedLlc") + pos (intField h "kyEduTuitionFedCredit") +
+      isum (idx.map (fun i => pos (UsGlobal.StatePitB3.adultKey h i "fedAotc") + pos (UsGlobal.StatePitB3.adultKey h i "fedLlc")))
+    take r.1 (divR .halfUp (fedEdu * 2500) BP)
+  -- KRS 141.209(3): Kentucky elective PTET 100% refundable owner credit (Form PTE K-1)
+  let kyPtetCr : Int :=
+    if p.state != "KY" then 0 else
+    pos (intField h "kyPtetCredit") + pos (intField h "kyPtetTaxPaid") +
+      isum (idx.map (fun i => pos (UsGlobal.StatePitB3.adultKey h i "kyPtetCredit") + pos (UsGlobal.StatePitB3.adultKey h i "kyPtetTaxPaid")))
+  pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2 + kyEduCr + kyPtetCr, taxLeft := pos (r.1 - kyEduCr), exCr := ex0 }
 
 /-- A part-year filer (`arrivalDate` / `departureDate` on an adult of the return) with the state's part-year income
 given as `<st>SourceIncome` / `<st>SourceWages` (income while resident plus state-source income while nonresident). -/
