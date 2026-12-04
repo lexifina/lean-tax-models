@@ -18,23 +18,26 @@ def monthly26 (meticais : Int) (dependants : Nat) : Int :=
     Tributária CIRPS Guide, Q. 45 and Q. 55). Art. 65-A (Lei n.º 11/2025 art. 1)
     governs monthly wage withholding; art. 60 n.º 1 b) grants the annual dependant
     credit on non-wage income when the adult has no wages. -/
-def depSaving26 (a : Adult) (d : Nat) : Int :=
+def depSaving26 (a : Adult) (i : Nat) (rent : Int) (d : Nat) : Int :=
   if d == 0 then 0
   else if a.wages > 0 then
     let m := divR .down a.wages 12
     12 * (monthly26 m 0 - monthly26 m d)
   else
-    MzTax.annualTax (pos a.selfEmployment) 0 - MzTax.annualTax (pos a.selfEmployment) d
+    let base := pos a.selfEmployment + (if i == 0 then rent else 0)
+    MzTax.annualTax base 0 - MzTax.annualTax base d
 
 /-- Index of the single adult claiming household dependants when no explicit choice is
     supplied in the input (CIRPS art. 18 n.º 6; AT CIRPS Guide Q. 45, Q. 55).
     Chooses the adult with the largest dependant tax reduction, breaking ties by
     higher wages, then higher self-employment income, then lowest adult index. -/
 def depClaimantIdx (c : Canon) : Nat :=
+  let r := c.rentalIncome
+  let rent := if r ≤ 0 then r else if c.year ≥ 2026 then r else r - r * 30 / 100
   let indexed := c.adults.zip (List.range c.adults.length)
   let better (a b : Adult × Nat) : Bool :=
-    let sa := depSaving26 a.1 c.nChildren
-    let sb := depSaving26 b.1 c.nChildren
+    let sa := depSaving26 a.1 a.2 rent c.nChildren
+    let sb := depSaving26 b.1 b.2 rent c.nChildren
     if sa ≠ sb then sa > sb
     else if a.1.wages ≠ b.1.wages then a.1.wages > b.1.wages
     else if a.1.selfEmployment ≠ b.1.selfEmployment then a.1.selfEmployment > b.1.selfEmployment

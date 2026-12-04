@@ -100,8 +100,11 @@ def out (c : Canon) : Out :=
     if n ≤ 1 then x else if wsumS = 0 then (if i = 0 then half1 x else half2 x)
     else if i = 0 then x - divR .down (x * socW.getD 1 0) wsumS else divR .down (x * socW.getD 1 0) wsumS
   let share (i : Nat) : Int := if useStat then stat.getD i 0 else socBy soc i
-  -- art. 90: the wife and the children are dependants of the (first) earner
-  let deps (i : Nat) : Nat := if i = 0 then c.nChildren + (if c.married && n = 2 then 1 else 0) else 0
+  -- Y2026: Loi n° 23/053 du 30 novembre 2023 (JO RDC 29.12.2023 n° spécial, in force 2026 by art. 153),
+  -- arts. 123–124: « le conjoint » (gender-neutral, replacing old O.-L. 69/009 art. 90 « l'épouse ») and
+  -- unmarried children are family dependants for the 2 % reduction (max 9, up to the third bracket).
+  -- Assign dependants symmetrically to the adult whose art. 123 reduction is largest, never by list index.
+  let totalDeps : Nat := c.nChildren + (if c.married && n = 2 then 1 else 0)
   -- Y2026: Loi 23/053 arts. 72, 81, 116: the household's dividends and interest enter the global income (gross),
   -- split equally between two adults
   -- Loi 23/053 arts. 58 3., 82, 84: gains of individuals on private assets are a category of the global income
@@ -137,9 +140,13 @@ def out (c : Canon) : Out :=
     let k := (match j.getObjVal? "businessKind" with | .ok (.str s) => s | _ => "")
     if (match j.getObjVal? "businessRegime" with | .ok (.str s) => s | _ => "") == "real" || turn i < 25000001 || turn i > 300000000 then 0
     else if k == "services" then 200 else if k == "sales" || k == "goods" then 100 else 0
-  let tax := sumInts ((c.adults.zip (List.range n)).map fun (a, i) =>
-    if smallBp i > 0 then irpp (pos (pos a.wages - share i) + capBy i) (deps i) + turn i * smallBp i / 10000
-    else max (irpp (pos (pos a.wages - share i) + capBy i + pos a.selfEmployment) (deps i)) (turn i / 100))
+  let adultTax (a : Adult) (i : Nat) (d : Nat) : Int :=
+    if smallBp i > 0 then irpp (pos (pos a.wages - share i) + capBy i) d + turn i * smallBp i / 10000
+    else max (irpp (pos (pos a.wages - share i) + capBy i + pos a.selfEmployment) d) (turn i / 100)
+  let pairs := c.adults.zip (List.range n)
+  let baseTax := sumInts (pairs.map fun (a, i) => adultTax a i 0)
+  let maxSaving := (pairs.map fun (a, i) => adultTax a i 0 - adultTax a i totalDeps).foldl max 0
+  let tax := baseTax - maxSaving
   -- Rents are outside the IRPP (Loi 23/053, exposé des motifs: « les revenus locatifs ne sont pas repris parmi les
   -- revenus catégoriels ... l'impôt y relatif relève de la compétence exclusive des Provinces »): the impôt sur les
   -- revenus locatifs stays at 22 % of the gross rent (O.-L. 69/009 titre II art. 11)
@@ -154,7 +161,7 @@ def out (c : Canon) : Out :=
   Out.make c "CD" "CDF" tax (employeeSocial := soc)
     (detail := [Out.d "ipr" tax,
       Out.dStr "note" "IRPP 2026 (Loi 23/053; detail key ipr kept): net wages (pension contributions deducted, art. 71) plus dividends and interest, rounded down to 1 000 FC, art. 118 bands 3/15/30/40 % capped at 30 % of the income, less 2 % per dependant (max 9) on the tax up to the third bracket (art. 123); final tax rounded to 100 FC (art. 150); no minimum"])
-    (unsupported := unsup ++ ["dependants (the wife and all children) are given to the first adult", "housing/transport allowances immune within art. 48 3° limits are not in the household contract",
+    (unsupported := unsup ++ ["art. 124 dependants (spouse and children) are assigned to the adult maximizing the art. 123 reduction; ascendants and child resource limits (art. 124 al. 2) are not in the household contract", "housing/transport allowances immune within art. 48 3° limits are not in the household contract",
       "IRPP (Loi 23/053, in force for 2026 by its art. 153): arts. 68-72, 81, 116-125, 150 read in the JO scan (OCR); LF 2026 (n. 25/060) and LFR 26/032 read by article"])
 
 def country : Country := { code := "CD", name := "DR Congo (IRPP)", currency := "CDF", year := "2026", compute := out }
@@ -174,5 +181,15 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard irpp 57000000 3 = 14437500 ∧ ipr 57000000 3 = 14106317
 #guard irpp 570000 0 = 17100 ∧ ipr 570000 0 = 24000
 #guard irpp 5000901 0 = 516700 ∧ ipr 5000901 0 = 516855
+
+-- Y2026 Loi 23/053 arts. 123–124 symmetry guards: swapping spouses must not change household IRPP
+private def qaMarried (w0 w1 : Int) (nCh : Nat) : Canon :=
+  { id := "qa", year := 2026, married := true, children := List.replicate nCh { age := 10 },
+    adults := [{ age := 45, wages := w0 }, { age := 45, wages := w1 }] }
+
+#guard (out (qaMarried 0 2000000 0)).incomeTax = 55900 ∧
+       (out (qaMarried 2000000 0 0)).incomeTax = 55900
+#guard (out (qaMarried 1000000 10000000 2)).incomeTax =
+       (out (qaMarried 10000000 1000000 2)).incomeTax
 
 end CdTax26
