@@ -2,7 +2,9 @@ import XkGlobal.Model
 import XkGlobal.CxxConcepts
 import XkGlobal.Y2026.Model
 import XkGlobal.HouseholdConcepts
+import XkGlobal.Y2026.ChildAllowance
 import TaxKernel.Global2
+import TaxKernel.Global2.Benefits
 
 /-!
 # XK: statutory corrections to the household and company lines (cover/MF, cover/MF6), 2025 and the 2026 key
@@ -296,7 +298,9 @@ def dated : DatedModel :=
   { before with
     base := withRoadVehicleScope (withDisposals (withMF before.base) XkGlobal.F3Stack0.rules25)
     years := before.years.map fun model =>
-      if model.year == "2026" then withRoadVehicleScope (withDisposals (withMF model) XkGlobal.F3Stack0.rules26)
+      if model.year == "2026" then
+        (withRoadVehicleScope (withDisposals (withMF model) XkGlobal.F3Stack0.rules26)).withBenefits
+          [XkGlobal.Y2026.ChildAllowance.rule]
       else withMF model }
 
 end XkGlobal.MF

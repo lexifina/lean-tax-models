@@ -685,10 +685,21 @@ def azCompute (g : CanonGlobal) : Option AzR := do
   let fNoSs ← fed? g (zeroKeys ["socialSecurity"] g.raw)
   let agi := f.agi
   let married := g.household.married
+  -- A.R.S. § 43-1041(D) (https://www.azleg.gov/ars/43/01041.htm, fetched 2026-12-04T18:34Z, sha256 dfbd73e1fa029615; TY 2025-2026):
+  -- Quote: "In the case of a husband and wife, the standard deduction provided for in subsection A of this section is
+  -- not allowed to either if the taxable income of one of the spouses is determined without regard to the standard deduction."
+  -- Conditions: married filing separately (input flag filingSeparately / filingStatus) - modelled; spouse itemizes
+  -- (input flag spouseItemizes) - modelled; itemized deductions amount (optional input itemizedDeductions) - modelled.
+  let mfs := boolField h "filingSeparately"
+    || strField h "filingStatus" == "married_separate"
+    || strField h "filingStatus" == "married_filing_separately"
+  let spouseItemizes := boolField h "spouseItemizes"
+  let noStd := spouseItemizes && (mfs || married)
+  let isJoint := married && !mfs
   let adults := g.household.adults
-  let nFilers : Nat := if married then min 2 adults.length else min 1 adults.length
+  let nFilers : Nat := if isJoint then min 2 adults.length else min 1 adults.length
   let filers := adults.take nFilers
-  let hoh := !married && !g.household.children.isEmpty
+  let hoh := !married && !mfs && !g.household.children.isEmpty
   -- 43-1022 10: social security and railroad retirement included in federal AGI under IRC 86
   let ss := pos (agi - fNoSs.agi)
   let azAgi0 := agi - ss
@@ -698,10 +709,10 @@ def azCompute (g : CanonGlobal) : Option AzR := do
   let ajs := (arr (h.getObjValD "adults")).take nFilers
   let nBlind : Int := (ajs.filter (fun a => boolField a "blind")).length + (if ajs.all (fun a => !boolField a "blind") && boolField h "blind" then 1 else 0)
   let exemptions := 2100 * n65 + 1500 * nBlind + 2300 * pos (intField h "stillbirths")
-  -- 43-1041 A, H; I 2 (2026 on): plus charitable contributions, at most $1,000 ($2,000 joint)
+  -- 43-1041 A, D, H; I 2 (2026 on): plus charitable contributions, at most $1,000 ($2,000 joint), only if std ded allowed
   let charity := hhAdultSum h "charitable" + pos (intField h "charitableContributions")
-  let charInc := if y ≥ 2026 then min charity (if married then 2000 else 1000) else 0
-  let deduction := azStandard y married hoh + charInc
+  let charInc := if noStd then 0 else if y ≥ 2026 then min charity (if isJoint then 2000 else 1000) else 0
+  let deduction := if noStd then pos (intField h "itemizedDeductions") else azStandard y isJoint hoh + charInc
   -- 43-1011 A: a nonresident is taxed on taxable income derived from Arizona sources (deductions and exemptions in
   -- the Arizona share, 43-1095)
   -- 43-1097: a part-year resident (arrivalDate / departureDate) is taxed on the income while resident plus the
@@ -716,7 +727,7 @@ def azCompute (g : CanonGlobal) : Option AzR := do
   let tax := divR .halfUp (taxable * azRateBp) BP
   -- 43-1073.01: $125 a dependent under 17, $25 otherwise; less 5 % a $1,000 (or part) over $200,000 / $400,000 of
   -- federal AGI; nonresident share
-  let over := pos (agi - (if married then 400000 else 200000))
+  let over := pos (agi - (if isJoint then 400000 else 200000))
   let cut := min 100 (5 * ((over + 999) / 1000))
   let kids := g.household.children
   let base : Int := 125 * (kids.filter (fun c => c.age < 17)).length + 25 * (kids.filter (fun c => c.age ≥ 17)).length
@@ -724,18 +735,52 @@ def azCompute (g : CanonGlobal) : Option AzR := do
   let credit := min tax depCr
   pure { agi, azAgi := azIncome, deduction, exemptions, taxable, tax, credit, fedStd := f.std }
 
+/-- A.R.S. § 43-1311(A), (B)(4) and § 43-244(B)(2) (https://www.azleg.gov/ars/43/01311.htm, sha256 0e884f87d4a6702b;
+https://www.azleg.gov/ars/43/00244.htm, sha256 4f7207f9d3c23282; fetched 2026-12-04T18:34Z/18:42Z; TY 2025-2026):
+Quote 43-1311(A): "Except for trusts that are taxable as partnerships or corporations under the internal revenue code,
+the income of estates or of any kind of property held in trust is subject only to the income tax imposed by subsection
+B of this section."
+Quote 43-1311(B)(4): "For taxable years beginning from and after December 31 of the year in which notice is provided to
+the department pursuant to section 43-244, subsection B, paragraph 2, the tax is 2.5% of taxable income." (Trigger met
+for TY 2023+.)
+Conditions: entityType is "trust" or "estate" - input flag; not taxable as partnership/corp under IRC
+(taxableAsPartnershipOrCorp) - input flag; Arizona taxable income (A.R.S. §§ 43-1331/43-1332) from taxableIncome /
+income / federalTaxableIncome plus fiduciaryAdjustmentAdd minus fiduciaryAdjustmentSub minus federalEstateTaxPaid (for
+estates) or azSourceIncome for nonresident estates/trusts - modelled; tax years 2025-2026 - modelled. -/
+def azFiduciaryCharges (g : CanonGlobal) : Option (List Charge) :=
+  let h := hr g
+  let et := (strField h "entityType").toLower
+  if (et != "trust" && et != "estate") || (g.year != 2025 && g.year != 2026) then none
+  else if boolField h "taxableAsPartnershipOrCorp" then some []
+  else
+    let rawBase :=
+      if nonresident h && anyKey h ["azSourceIncome"] then pos (intField h "azSourceIncome")
+      else if anyKey h ["taxableIncome"] then pos (intField h "taxableIncome")
+      else if anyKey h ["income"] then pos (intField h "income")
+      else pos (intField h "federalTaxableIncome")
+    let addAdj := pos (intField h "fiduciaryAdjustmentAdd")
+    let subAdj := pos (intField h "fiduciaryAdjustmentSub")
+    let fedEst := if et == "estate" then pos (intField h "federalEstateTaxPaid") else 0
+    let ti := pos (rawBase + addAdj - subAdj - fedEst)
+    let tax := divR .halfUp (ti * azRateBp) BP
+    some [charge .pit s!"Arizona {et} income tax" rawBase (fun _ => ti) (fun _ => tax) (level := .state)
+      (statute := s!"A.R.S. §§ 43-1311(A), (B)(4), 43-244(B)(2): 2.5% flat income tax on Arizona {et} taxable income {ti}; tax year {g.year}")]
+
 def azCharges (g : CanonGlobal) : List Charge :=
-  match azCompute g with
-  | none => []
-  | some r =>
-    -- 43-1077 B: "the portion of the tax paid by the partnership or S corporation under section 43-1014 that is
-    -- attributable to the partner's or shareholder's share" (household key `azPtetCredit`, input); C: the unused part
-    -- "may be carried forward for not more than five consecutive taxable years" (`azPtetCreditCarryforward`, the
-    -- amount brought from those years, input); not refundable.
-    let pt := pos (intField (hr g) "azPtetCredit") + pos (intField (hr g) "azPtetCreditCarryforward")
-    [charge .pit "Arizona income tax" r.azAgi (fun _ => r.taxable) (fun _ => r.tax)
-      (credit := min r.tax (r.credit + pt)) (level := .state)
-      (statute := s!"A.R.S. 43-1022 10 (federal AGI {r.agi} less social security; Arizona income {r.azAgi}), 43-1041 A, H, I 2 (standard deduction {r.deduction}; federal standard {r.fedStd}), 43-1023 (exemptions {r.exemptions}), 43-1011 A 9 (2.5 % on {r.taxable}), 43-1073.01 (dependent credit {r.credit}); tax years 2025, 2026")]
+  match azFiduciaryCharges g with
+  | some cs => cs
+  | none =>
+    match azCompute g with
+    | none => []
+    | some r =>
+      -- 43-1077 B: "the portion of the tax paid by the partnership or S corporation under section 43-1014 that is
+      -- attributable to the partner's or shareholder's share" (household key `azPtetCredit`, input); C: the unused part
+      -- "may be carried forward for not more than five consecutive taxable years" (`azPtetCreditCarryforward`, the
+      -- amount brought from those years, input); not refundable.
+      let pt := pos (intField (hr g) "azPtetCredit") + pos (intField (hr g) "azPtetCreditCarryforward")
+      [charge .pit "Arizona income tax" r.azAgi (fun _ => r.taxable) (fun _ => r.tax)
+        (credit := min r.tax (r.credit + pt)) (level := .state)
+        (statute := s!"A.R.S. 43-1022 10 (federal AGI {r.agi} less social security; Arizona income {r.azAgi}), 43-1041 A, D, H, I 2 (standard deduction {r.deduction}; federal standard {r.fedStd}), 43-1023 (exemptions {r.exemptions}), 43-1011 A 9 (2.5 % on {r.taxable}), 43-1073.01 (dependent credit {r.credit}); tax years 2025, 2026")]
 
 def azNotes (g : CanonGlobal) : List String :=
   let h := hr g
@@ -747,11 +792,7 @@ def azNotes (g : CanonGlobal) : List String :=
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Arizona income tax is read only for 2025 and 2026"] else
   ["1100 incomplete: Arizona publishes only current text: the 43-1073.01 $125 credit a dependent under 17 is applied to 2025 and 2026; itemized deductions (43-1042), the 43-1022 subtractions other than social security (U.S. and Arizona public pensions, military retirement, U.S. obligation interest), 43-1021 additions, the family income tax credit (43-1073), the excise tax credit (43-1072.01) and other-state credits are not modelled"] ++
   (if g.year == 2025 && (hhAdultSum h "charitable" + pos (intField h "charitableContributions")) > 0 then
-    ["1100 incomplete: Arizona 2025 standard deduction increase for charitable deductions (43-1041 I 1) is not applied: its percentage (25 % adjusted by the Phoenix CPI) is set by the department and was not read"] else []) ++
-  (if (h.getObjValD "entityType") == Json.str "trust" || (h.getObjValD "entityType") == Json.str "estate" then
-    ["1100 incomplete: Arizona estates and trusts (43-1311) are not modelled for a household line"] else []) ++
-  (if g.household.married && (boolField h "filingSeparately" || strField h "filingStatus" == "married_filing_separately" || strField h "filingStatus" == "married_separate") then
-    ["1100 incomplete: Arizona separate returns (43-1041 D: no standard deduction when the spouse itemizes) are not modelled: the federal model files married couples jointly"] else [])
+    ["1100 incomplete: Arizona 2025 standard deduction increase for charitable deductions (43-1041 I 1) is not applied: its percentage (25 % adjusted by the Phoenix CPI) is set by the department and was not read"] else [])
 
 /-! ## Indiana (IC 6-3), tax years 2025 and 2026
 
@@ -1095,15 +1136,64 @@ level at a tax rate that is the same as the highest tax rate prescribed by secti
 on the income attributable to resident owners plus the Arizona-source income attributable to nonresident owners.
 Company key `azPtet`: `elected` (the consent, input), `taxableIncome` (that attributable income, after the C
 exclusions of owners that are not individuals, estates or trusts and of owners who opt out; input). The owners'
-43-1077 credit (nonrefundable, 5-year carryforward) is not on the company line. -/
+43-1077 credit (nonrefundable, 5-year carryforward) is not on the company line.
+
+A.R.S. § 43-1014(A), (C)(1)-(2), (D) (https://www.azleg.gov/ars/43/01014.htm, lawcache sha256 6d4e3de326951491; TY 2023-2026):
+Quote (C)(1): "The portion of the taxable income attributable to a partner or shareholder that is not an individual,
+estate or trust is not included in the entity-level tax under subsection A of this section."
+Quote (C)(2): "The portion of the taxable income attributable to a partner or shareholder who is an individual, estate
+or trust that opts out of or does not consent to the election pursuant to subsection D of this section is not included
+in the entity-level tax under subsection A of this section."
+Quote (D): "The notice shall allow each partner or shareholder who is an individual, estate or trust at least sixty
+days after receiving the notice to notify the partnership or S corporation that the partner or shareholder... is
+exercising the partner's or shareholder's right to opt out of the election."
+Conditions: partnership or S corporation election (elected / ptetElection / azPtetElected) - input flag; year >= 2023 -
+modelled; exclusion of non-individual/estate/trust owners (ineligibleOwnerIncome / corporatePartnerIncome /
+ineligibleOwnerPct / corporatePartnerPct / corporatePartner) - modelled; exclusion of opted-out eligible owners after
+>=60-day notice (optOutNoticeDays default 60, optOutIncome / optOutPct / optedOut) - modelled. -/
 def azPtetCharges (g : CanonGlobal) : List Charge :=
-  match (g.raw.getObjValD "company").getObjVal? "azPtet" with
-  | .ok m =>
-    let ti := pos (intField m "taxableIncome")
-    if !boolField m "elected" || g.year < 2023 || ti == 0 then [] else
-    [flatCharge .cit "Arizona pass-through entity tax" (divR .down (ti * 25) 1000) (level := .state)
-      (statute := s!"A.R.S. §§ 43-1014 A (entity-level tax at the highest 43-1011 rate), 43-1011 A 9 (2.5 %) on attributable taxable income {ti}")]
-  | _ => []
+  if g.year < 2023 then [] else
+  let c := g.raw.getObjValD "company"
+  let mOpt : Option Json :=
+    match c.getObjVal? "azPtet" with
+    | .ok m => some m
+    | _ =>
+      if strField c "usState" == "AZ" && (boolField c "ptetElection" || boolField c "azPtetElected") then some c
+      else none
+  match mOpt with
+  | none => []
+  | some m =>
+    let elected := boolField m "elected" || boolField m "ptetElection" || boolField m "azPtetElected"
+    if !elected then [] else
+    let ti0 :=
+      let t := pos (intField m "taxableIncome")
+      if t > 0 then t else pos (intField m "profit")
+    let hasEligibleOverride := anyKey m ["eligibleOwnerIncome"]
+    let hasInelig := anyKey m ["ineligibleOwnerIncome", "corporatePartnerIncome", "ineligibleOwnerPct", "corporatePartnerPct"]
+      || boolField m "corporatePartner"
+    let noticeDays := if anyKey m ["optOutNoticeDays"] then intField m "optOutNoticeDays" else 60
+    let optOutValid := noticeDays >= 60
+    let hasOptOut := optOutValid && (anyKey m ["optOutIncome", "optOutPct"] || boolField m "optedOut")
+    let ti : Int :=
+      if hasEligibleOverride then pos (intField m "eligibleOwnerIncome")
+      else
+        let ineligAmt : Int :=
+          if anyKey m ["ineligibleOwnerIncome"] then pos (intField m "ineligibleOwnerIncome")
+          else if anyKey m ["corporatePartnerIncome"] then pos (intField m "corporatePartnerIncome")
+          else if anyKey m ["ineligibleOwnerPct"] then divR .halfUp (ti0 * min 100 (pos (intField m "ineligibleOwnerPct"))) 100
+          else if anyKey m ["corporatePartnerPct"] then divR .halfUp (ti0 * min 100 (pos (intField m "corporatePartnerPct"))) 100
+          else if boolField m "corporatePartner" then ti0
+          else 0
+        let optOutAmt : Int :=
+          if !optOutValid then 0
+          else if anyKey m ["optOutIncome"] then pos (intField m "optOutIncome")
+          else if anyKey m ["optOutPct"] then divR .halfUp (ti0 * min 100 (pos (intField m "optOutPct"))) 100
+          else if boolField m "optedOut" then ti0
+          else 0
+        pos (ti0 - ineligAmt - optOutAmt)
+    if ti == 0 && !hasInelig && !hasOptOut && !hasEligibleOverride then [] else
+    [flatCharge .cit "Arizona pass-through entity tax" (divR .down (ti * 25) 1000) (level := .state) (base := ti)
+      (statute := s!"A.R.S. §§ 43-1014(A), (C)(1)-(2), (D), 43-1011(A)(9): 2.5% entity-level tax on eligible non-opting-out owner taxable income {ti} (tax year {g.year})")]
 
 /-- 35 ILCS 5/201(p)(1)-(3) (ilga.gov via copy of 2025-04-21, through P.A. 103-605):
 (p)(1) "For taxable years ending on or after December 31, 2021 and beginning prior to January 1, 2026, a partnership

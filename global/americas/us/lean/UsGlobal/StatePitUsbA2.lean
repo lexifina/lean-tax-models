@@ -47,6 +47,37 @@ def noMinAge (j : Json) : Json :=
     let age := intField a "age" 40
     if age < 25 && age ≥ 18 then setKey a "age" (toJson (25 : Nat)) else a) j
 
+
+/-- Md. Code, Tax-Gen. § 10-104 (fetched 2026-12-03, mgaleg.maryland.gov): exempt entities
+(IRC § 501 organizations, exempt trusts, common trust funds, mutual funds / RICs). Guarded to TY 2026. -/
+def isMdExemptEntity (g : CanonGlobal) : Bool :=
+  if g.year != 2026 then false else
+  let h := hr g
+  let st := if strField h "usState" != "" then strField h "usState" else strField g.raw "usState"
+  if st != "MD" then false else
+  let e1 := (strField h "entity").toLower
+  let e2 := (strField h "entityType").toLower
+  let e3 := (strField g.raw "entity").toLower
+  let e4 := (strField g.raw "entityType").toLower
+  let exempts : List String :=
+    ["irc501c3", "irc501", "501c3", "exempttrust", "exempt_trust",
+     "commontrustfund", "common_trust_fund", "mutualfund", "mutual_fund", "ric"]
+  exempts.contains e1 || exempts.contains e2 || exempts.contains e3 || exempts.contains e4
+
+/-- Md. Code, Tax-Gen. § 10-217(a)(1)(ii) (fetched 2026-12-03, mgaleg.maryland.gov):
+a fiduciary may not elect to use the standard deduction. Guarded to TY 2026. -/
+def isMdFiduciary (g : CanonGlobal) : Bool :=
+  if g.year != 2026 then false else
+  let h := hr g
+  let st := if strField h "usState" != "" then strField h "usState" else strField g.raw "usState"
+  if st != "MD" then false else
+  let e1 := (strField h "entity").toLower
+  let e2 := (strField h "entityType").toLower
+  let e3 := (strField g.raw "entity").toLower
+  let e4 := (strField g.raw "entityType").toLower
+  let fids : List String := ["fiduciary", "estate", "trust"]
+  fids.contains e1 || fids.contains e2 || fids.contains e3 || fids.contains e4
+
 structure MdR where
   agi : Int
   mdagi : Int
@@ -81,7 +112,29 @@ def compute (g : CanonGlobal) : Option MdR := do
   let ss := pos (agi - fNoSs.agi)
   let usOblig := min (pos (intField h "usTreasuryInterest") + pos (intField h "usBondInterest"))
     (pos (g.household.interest + (routedAdd g).interest))
-  let mdagi := agi - ss - usOblig
+  -- Md. Code, Tax-Gen. § 10-209(b),(e) (fetched 2026-12-03, mgaleg.maryland.gov): retired forest, park, or
+  -- wildlife ranger age 55-64 pension subtraction capped at $15,000. Guarded to TY 2026.
+  let adultJs := arr (h.getObjValD "adults")
+  let rangerPair : Int × Int :=
+    if g.year != 2026 then (0, 0) else
+    let fromAdults := adultJs.foldl (fun (acc : Int × Int) a =>
+      let age := intField a "age" 0
+      let rp := pos (intField a "rangerPension")
+      let p := pos (intField a "pension")
+      if rp > 0 && age ≥ 55 && age < 65 then
+        let addAmt := if p == 0 then rp else 0
+        let subAmt := min rp 15000
+        (acc.1 + addAmt, acc.2 + subAmt)
+      else acc) (0, 0)
+    if fromAdults.2 > 0 then fromAdults
+    else
+      let hrp := pos (intField h "rangerPension")
+      let age0 := if adults.isEmpty then intField h "age" 0 else ageOf 0
+      if hrp > 0 && age0 ≥ 55 && age0 < 65 then
+        let hp := pos (intField h "pension")
+        (if hp == 0 then hrp else 0, min hrp 15000)
+      else (0, 0)
+  let mdagi := agi - ss - usOblig + rangerPair.1 - rangerPair.2
   -- 10-217 (b): $3,350 / $6,700 (HoH, surviving spouse) / $6,700 (joint), 2025; 10-218: itemized only if itemized
   -- federally, less state and local income taxes, less 7.5 % of federal AGI over $200,000 ($100,000 MFS)
   -- 10-217 (c) (1)-(3), taxable years after 2025: (b) amount times the IRC 1 (f) (3) cost-of-living adjustment with
@@ -120,7 +173,28 @@ def compute (g : CanonGlobal) : Option MdR := do
   let prorate : Int → Int → Int := fun x num => if agi > 0 then divR .down (x * min num agi) agi else x
   let fullTi := pos (mdagi - prorate (ded + exemptions) (pos mdagi))
   let srcTi := pos (src - prorate (ded + exemptions) src)
-  let taxable := if nr then srcTi else pos (mdagi - ded - exemptions)
+  -- Md. Code, Tax-Gen. § 10-220(a)-(b) (fetched 2026-12-03, mgaleg.maryland.gov): part-year resident
+  -- deductions and exemptions prorated by MD resident-period income fraction (or partYearMonths / 12 when
+  -- mdSourceIncome / mdAgi is not separately given). Guarded to TY 2026.
+  let pym := intField h "partYearMonths" 0
+  let isPartYear2026 := g.year == 2026 && !nr &&
+    ((hasKey h "partYearMonths" && pym ≥ 1 && pym ≤ 11) || boolField h "partYear")
+  let pyMdAgi :=
+    if isPartYear2026 && hasKey h "mdSourceIncome" then min (pos mdagi) (pos (intField h "mdSourceIncome"))
+    else if isPartYear2026 && hasKey h "mdAgi" then min (pos mdagi) (pos (intField h "mdAgi"))
+    else mdagi
+  let pyDed :=
+    if !isPartYear2026 then ded
+    else if (hasKey h "mdSourceIncome" || hasKey h "mdAgi") && agi > 0 then divR .down (ded * min (pos pyMdAgi) agi) agi
+    else if hasKey h "partYearMonths" && pym ≥ 1 && pym ≤ 11 then divR .down (ded * pym) 12
+    else ded
+  let pyEx :=
+    if !isPartYear2026 then exemptions
+    else if (hasKey h "mdSourceIncome" || hasKey h "mdAgi") && agi > 0 then divR .down (exemptions * min (pos pyMdAgi) agi) agi
+    else if hasKey h "partYearMonths" && pym ≥ 1 && pym ≤ 11 then divR .down (exemptions * pym) 12
+    else exemptions
+  let effMdAgi := if isPartYear2026 then pyMdAgi else mdagi
+  let taxable := if nr then srcTi else pos (effMdAgi - pyDed - pyEx)
   let tax := if nr then (if fullTi > 0 then divR .down (sched.tax {} fullTi * srcTi) fullTi else 0)
     else sched.tax {} taxable
   -- 10-704 (c) (1)-(2): with a qualifying child, nonrefundable lesser of 50 % of the federal EIC and the State tax;
@@ -150,11 +224,25 @@ def compute (g : CanonGlobal) : Option MdR := do
   -- nonresident: the 10-704, 10-754 and 10-751 credits are not applied (their nonresident rules were not read)
   let nonref := if nr then 0 else min tax (eicNon + senior)
   let refund := if nr then 0 else eicRef + childCr
-  pure { agi, mdagi := (if nr then src else mdagi), taxable, tax, nonref, refund, nr, src, fullTaxable := fullTi,
+  pure { agi, mdagi := (if nr then src else effMdAgi), taxable, tax, nonref, refund, nr, src, fullTaxable := fullTi,
          how := s!"{if nr then s!"nonresident (10-210 (b) Maryland source {src}, 10-219 proration, 10-105 (d) tax on {fullTi} times {srcTi}/{fullTi}), " else ""}{if joint then "joint" else if hoh then "head of household" else if mfs then "married separate" else "single"}, {if fedItemizes then "itemized" else "standard"}" }
 
 def mdCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
+  if isMdExemptEntity g then
+    let inc := pos (max (intField h "income") (intField g.raw "income"))
+    [flatCharge .pit "Maryland income tax" 0 (level := .state) (base := inc)
+      (statute := "Md. Code, Tax-Gen. § 10-104: exempt from Maryland income tax (IRC § 501 organization, exempt trust, common trust fund, or mutual fund); 2026")]
+  else if isMdFiduciary g then
+    let ti :=
+      if hasKey h "taxableIncome" then pos (intField h "taxableIncome")
+      else if hasKey g.raw "taxableIncome" then pos (intField g.raw "taxableIncome")
+      else match compute g with
+        | some r => pos (r.mdagi - (if hasKey h "itemizedDeductions" then pos (intField h "itemizedDeductions") else 0))
+        | none => 0
+    [charge .pit "Maryland fiduciary income tax" ti id (fun b => rateSingle.tax {} b) (level := .state)
+      (statute := "Md. Code, Tax-Gen. §§ 10-105(a)(1), 10-217(a)(1)(ii): fiduciary ineligible for standard deduction; single rate schedule applied to fiduciary taxable income; 2026")]
+  else
   let regular := match compute g with
     | none => []
     | some r =>

@@ -1871,10 +1871,179 @@ def r_9f4c54c5 (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"Cook County Class 7c incentive property tax" mv id (fun _ => tax)
        (level := .local) (statute := s!"Cook County, IL Code § 74-64(11): Class 7c assessment 10% yrs 1-3, 15% yr 4, 20% yr 5 (Class 5a 25% thereafter); {g.year}")]
 
+-- snippet az_03b54e49
+-- USC-AZ-03b54e49 | A.R.S. §§ 23-622(B)(1)(b), 23-729, 23-730(1)-(3)
+-- Sources: https://www.azleg.gov/ars/23/00622.htm (fetched 2026-12-04T18:34Z, sha256 690fe971681cc00e),
+--          https://www.azleg.gov/ars/23/00729.htm (fetched 2026-12-04T18:34Z, sha256 6009b8b5536860d8),
+--          https://www.azleg.gov/ars/23/00730.htm (fetched 2026-12-04T18:34Z, sha256 0bc22d3f863a47a2); TY 2025-2026.
+-- Quote 23-622(B)(1)(b): "Eight thousand dollars paid in any calendar year after December 31, 2022."
+-- Quote 23-729: "an employer... shall pay contributions at the reduced rate of two per cent" (new employer 2.00%).
+-- Quote 23-730(1): "If an employer's reserve equals zero, the employer's contribution rate for the ensuing calendar year
+-- shall be two and seven-tenths per cent... Positive Reserve Ratio: Less than 3% 2.60%, 3-<4 2.40%, 4-<5 2.15%,
+-- 5-<6 1.90%, 6-<7 1.65%, 7-<8 1.40%, 8-<9 1.15%, 9-<10 0.90%, 10-<11 0.65%, 11-<12 0.40%, 12-<13 0.15%, 13%+ 0.02%."
+-- Quote 23-730(2): "Negative Reserve Ratio... subject to increases but not to reduction: Less than 3% 2.85%,
+-- 3-<4 3.05%, 4-<5 3.30%, 5-<6 3.55%, 6-<7 3.80%, 7-<8 4.05%, 8-<9 4.30%, 9-<10 4.55%, 10-<11 4.80%, 11-<12 5.05%,
+-- 12-<13 5.30%, 13%+ 5.40%."
+-- Conditions: tax years 2025-2026 - modelled; $8,000 per-employee wage cap (optional employees count, default 1) - modelled;
+-- newEmployer 2.0% rate (23-729) - input flag; experience reserve ratio (reserveRatioPct / reserveRatioBp /
+-- negativeReserveRatioPct) - modelled; annual fund-yield adjustment (23-730(3), optional fundAdjustmentBp; cannot reduce
+-- negative-reserve employer rate) - input flag; skipped when azUiWages already present to avoid double counting.
+def azUiScheduleRateBp (o : Json) : Int × String :=
+  if boolField o "newEmployer" then
+    (200, "A.R.S. § 23-729 (2.00% new employer rate)")
+  else
+    let fundAdj := intField o "fundAdjustmentBp"
+    let hasNegExplicit := has o "negativeReserveRatioPct"
+    let hasPosBp := has o "reserveRatioBp"
+    let hasPct := has o "reserveRatioPct"
+    if !hasNegExplicit && !hasPosBp && !hasPct then
+      let adjRate := max 0 (270 + fundAdj)
+      (adjRate, s!"A.R.S. § 23-730(1) (2.70% zero-reserve standard rate; adj {fundAdj} bp)")
+    else
+      let ratioBp : Int :=
+        if hasNegExplicit then -(pos (intField o "negativeReserveRatioPct") * 100)
+        else if hasPosBp then intField o "reserveRatioBp"
+        else intField o "reserveRatioPct" * 100
+      if ratioBp == 0 then
+        (max 0 (270 + fundAdj), s!"A.R.S. § 23-730(1) (2.70% zero-reserve standard rate; adj {fundAdj} bp)")
+      else if ratioBp > 0 then
+        let baseBp : Int :=
+          if ratioBp < 300 then 260
+          else if ratioBp < 400 then 240
+          else if ratioBp < 500 then 215
+          else if ratioBp < 600 then 190
+          else if ratioBp < 700 then 165
+          else if ratioBp < 800 then 140
+          else if ratioBp < 900 then 115
+          else if ratioBp < 1000 then 90
+          else if ratioBp < 1100 then 65
+          else if ratioBp < 1200 then 40
+          else if ratioBp < 1300 then 15
+          else 2
+        (max 0 (baseBp + fundAdj), s!"A.R.S. § 23-730(1) (positive reserve {ratioBp} bp -> base {baseBp} bp, adj {fundAdj} bp)")
+      else
+        let negBp := -ratioBp
+        let baseBp : Int :=
+          if negBp < 300 then 285
+          else if negBp < 400 then 305
+          else if negBp < 500 then 330
+          else if negBp < 600 then 355
+          else if negBp < 700 then 380
+          else if negBp < 800 then 405
+          else if negBp < 900 then 430
+          else if negBp < 1000 then 455
+          else if negBp < 1100 then 480
+          else if negBp < 1200 then 505
+          else if negBp < 1300 then 530
+          else 540
+        -- 23-730(2): negative-reserve rate is "subject to increases but not to reduction"
+        let adjRate := baseBp + max 0 fundAdj
+        (adjRate, s!"A.R.S. § 23-730(2) (negative reserve {negBp} bp -> base {baseBp} bp, adj +{max 0 fundAdj} bp)")
+
+def r_az_03b54e49 (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  match input g "azUiWages" with
+  | some _ => []
+  | none =>
+    let stTop := strField g.household.raw "usState" == "AZ" || strField g.raw "usState" == "AZ"
+      || strField (g.raw.getObjValD "company") "usState" == "AZ"
+    let hasUiKeys (o : Json) : Bool :=
+      has o "wages" && (has o "newEmployer" || has o "reserveRatioPct" || has o "reserveRatioBp"
+        || has o "negativeReserveRatioPct" || boolField o "uiExperienced" || strField o "entityType" == "employer")
+    let oOpt : Option Json :=
+      match input g "azUiSchedule" with
+      | some o => some o
+      | none =>
+        if !stTop then none
+        else if hasUiKeys g.household.raw then some g.household.raw
+        else if hasUiKeys g.raw then some g.raw
+        else
+          let c := g.raw.getObjValD "company"
+          if hasUiKeys c then some c else none
+    match oOpt with
+    | none => []
+    | some o =>
+      let w := pos (intField o "wages")
+      if w == 0 then [] else
+      let emps := max 1 (intField o "employees")
+      let taxable := min w (8000 * emps)
+      let (rateBp, desc) := azUiScheduleRateBp o
+      let due := bpOf taxable rateBp
+      [charge .sscEmployer "Arizona unemployment insurance (employer)" taxable id (fun _ => due)
+        (level := .state) (statute := s!"A.R.S. § 23-622(B)(1)(b) ($8,000 wage base); {desc}; {g.year}")]
+
+-- snippet az_108f5017
+-- USC-AZ-108f5017 | A.R.S. §§ 42-5010(A)(1), 42-5010.01(A), 42-6001, 42-6105, 42-6105.01, 42-6109.01; Phoenix City Code Ch. 14, Ord. G-7369
+-- Sources: https://www.azleg.gov/ars/42/05010.htm (sha256 dd426a72f08516a4),
+--          https://www.azleg.gov/ars/42/05010-01.htm (sha256 7cd17427691c86c7),
+--          https://www.azleg.gov/ars/42/06105.htm (sha256 9776f2bcd0c7ed00),
+--          https://www.azleg.gov/ars/42/06105-01.htm (sha256 13a7285c05fd800a),
+--          https://www.azleg.gov/ars/42/06109-01.htm (sha256 90b24b19c5fee6c4),
+--          https://www.phoenix.gov/content/dam/phoenix/financesite/documents/privilege-use-tax/PIO-Approved-Enclosure-Taxpayer-Bulletin-to-Filers-2025.pdf (sha256 701c000e8d67a7c0); fetched 2026-12-04T18:34Z-18:45Z; TY 2025-2026.
+-- Quotes: 42-5010(A)(1) "Five per cent" retail TPT; 42-5010.01(A) "six-tenths of one per cent" additional education TPT (total 5.6%);
+--         42-6105 / 42-6105.01 Maricopa County transportation excise "not more than ten per cent" of 5% = 0.5% (extended eff. Jan 1, 2026);
+--         42-6109.01 Maricopa County jail facilities excise "four per cent" of 5% = 0.2% (total Maricopa County 0.7%);
+--         Phoenix Taxpayer Bulletin 2025 (Ord. G-7369): effective July 1, 2025, Phoenix TPT Level 1 Retail rate increased from 2.3% to 2.8%;
+--         two-level single-item threshold $13,886 (2025) and $14,338 (effective Jan 1, 2026), Level 2 above threshold 2.0%.
+-- Conditions: tax years 2025-2026 - modelled; state retail TPT 5.6% - modelled; Maricopa County 0.7% (or explicit countyRateBp) - modelled;
+-- Phoenix City 2.8% Level 1 (2.3% if 2025 beforeJuly2025) and 2.0% Level 2 above $14,338/$13,886 when singleItem=true (or explicit cityRateBp) - modelled;
+-- other Arizona counties/cities without countyRateBp/cityRateBp not modelled (0 local tax unless rate given).
+def r_az_108f5017 (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  let stTop := strField g.household.raw "usState" == "AZ" || strField g.raw "usState" == "AZ"
+    || strField (g.raw.getObjValD "company") "usState" == "AZ"
+  let hasTpt (o : Json) : Bool := pos (intField o "taxableSales") > 0
+  let oOpt : Option Json :=
+    match input g "azTpt" with
+    | some o => some o
+    | none =>
+      if !stTop then none
+      else if hasTpt g.household.raw then some g.household.raw
+      else if hasTpt g.raw then some g.raw
+      else
+        let c := g.raw.getObjValD "company"
+        if hasTpt c then some c else none
+  match oOpt with
+  | none => []
+  | some o =>
+    let sales := pos (intField o "taxableSales")
+    if sales == 0 then [] else
+    let stateDue := bpOf sales 560
+    let county := (strField o "county").toLower
+    let countyBp : Int :=
+      if has o "countyRateBp" then pos (intField o "countyRateBp")
+      else if county == "maricopa" then 70
+      else 0
+    let countyDue := bpOf sales countyBp
+    let city := (strField o "city").toLower
+    let cityDue : Int :=
+      if has o "cityRateBp" then bpOf sales (pos (intField o "cityRateBp"))
+      else if city == "phoenix" then
+        let lvl1Bp : Int := if g.year == 2025 && boolField o "beforeJuly2025" then 230 else 280
+        if boolField o "singleItem" then
+          let thr : Int := if g.year >= 2026 then 14338 else 13886
+          let lvl1 := min sales thr
+          let lvl2 := pos (sales - thr)
+          bpOf lvl1 lvl1Bp + bpOf lvl2 200
+        else bpOf sales lvl1Bp
+      else 0
+    let stateCh :=
+      [charge .salesTax "Arizona transaction privilege tax (state)" sales id (fun _ => stateDue)
+        (level := .state) (statute := s!"A.R.S. §§ 42-5010(A)(1), 42-5010.01(A): 5.6% state retail TPT; {g.year}")]
+    let countyCh :=
+      if countyBp == 0 then [] else
+      [charge .salesTax s!"Arizona transaction privilege tax ({strField o "county"} county)" sales id (fun _ => countyDue)
+        (level := .local) (statute := s!"A.R.S. §§ 42-6105, 42-6105.01, 42-6109.01: {countyBp} bp county TPT; {g.year}")]
+    let cityCh :=
+      if cityDue == 0 then [] else
+      [charge .salesTax s!"Arizona transaction privilege tax ({strField o "city"} city)" sales id (fun _ => cityDue)
+        (level := .local) (statute := s!"A.R.S. § 42-6001; Phoenix City Code Ch. 14, Ord. G-7369: municipal TPT; {g.year}")]
+    stateCh ++ countyCh ++ cityCh
+
 def family : Family :=
   { name := "1200 usb5g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_06e7b8b7 g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_29dac68c g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_c9f3c944 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_15d20725 g ++ r_34274969 g ++ r_36a1517c g ++ r_568b9aeb g ++ r_6459bf80 g ++ r_7e50d723 g ++ r_93cc9d47 g ++ r_96bdc37f g ++ r_9950499b g ++ r_9daa646e g ++ r_a3bce1d6 g ++ r_ad5c097f g ++ r_b95eab0f g ++ r_e7411a21 g ++ r_eb28bbf2 g ++ r_fac94555 g ++ r_az_property g ++ r_7fae710b g ++ r_dd3cc5a0 g ++ r_ac0e2a27 g ++ r_9f4c54c5 g }
+    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_06e7b8b7 g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_29dac68c g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_c9f3c944 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_15d20725 g ++ r_34274969 g ++ r_36a1517c g ++ r_568b9aeb g ++ r_6459bf80 g ++ r_7e50d723 g ++ r_93cc9d47 g ++ r_96bdc37f g ++ r_9950499b g ++ r_9daa646e g ++ r_a3bce1d6 g ++ r_ad5c097f g ++ r_b95eab0f g ++ r_e7411a21 g ++ r_eb28bbf2 g ++ r_fac94555 g ++ r_az_property g ++ r_7fae710b g ++ r_dd3cc5a0 g ++ r_ac0e2a27 g ++ r_9f4c54c5 g ++ r_az_03b54e49 g ++ r_az_108f5017 g }
 
 def families : List Family := [family]
 

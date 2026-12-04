@@ -72,15 +72,83 @@ def sscMonthPub (m : Int) : Int := divR .halfUp (800 * pos m) BP
 /-- Instruction 0819/MoF art. 33 ex. 1-2 and Law 67/NA art. 35(9): the salary-tax base is the wage less the employee's social contribution. -/
 def pubTax (wages : Int) : Int := perPeriodIdx 12 (fun i m => monthTax i (pos m - sscMonthPub m)) wages
 
+-- Y2026: Law on Income Tax (amended, NA resolution 164/NA of 25 June 2025, in force 1 September 2025 per art. 74;
+-- Lao Official Gazette id 2597, held pit2025.pdf p. 25, sha256 25b7fe4d6eabb1047fc1b3890bd7346c87b99df883cfe36d2ead5b99de92deed):
+-- Art. 50 (Amended) annual reconciliation schedule for Art. 33(1) employment income, kip.
+def sched2025Annual : Schedule :=
+  Schedule.ofList [(0, 0), (30000000, 500), (60000000, 1000), (180000000, 1500), (300000000, 2000), (780000000, 2500)]
+
+/- Art. 50 (Amended) printed cumulative column (p. 25): 1,500,000; 13,500,000; 31,500,000; 127,500,000. -/
+#guard sched2025Annual.tax Rule.unitDown 60000000 = 1500000 ∧
+  sched2025Annual.tax Rule.unitDown 180000000 = 13500000 ∧
+  sched2025Annual.tax Rule.unitDown 300000000 = 31500000 ∧
+  sched2025Annual.tax Rule.unitDown 780000000 = 127500000
+
+/-- Law on Income Tax (amended 2025) art. 51 (Amended): annual dependent deduction from annual employment income
+("ລາຍຈ່າຍທີ່ອະນຸຍາດໃຫ້ຫັກອອກຈາກລາຍໄດ້ປະຈໍາປີ ແມ່ນ ລາຍຈ່າຍຂອງຜູ້ມີພາລະລ້ຽງດູບຸກຄົນ ທີ່ບໍ່ມີລາຍຮັບພາຍໃນຄອບຄົວ ທີ່ມີຊື່ໃນສໍາມະໂນຄົວຂອງຜູ້ກ່ຽວ ເປັນຕົ້ນ ພໍ່, ແມ່, ເມຍ ຫຼື ຜົວ, ລູກອາຍຸ ຕ່ຳກວ່າ ສິບແປດປີ ແລະ ຜູ້ບໍ່ມີຄວາມສາມາດທາງດ້ານການປະພຶດ ແຕ່ບໍ່ໃຫ້ເກີນ ສາມຄົນ ສູງສຸດບໍ່ໃຫ້ເກີນ ຫ້າລ້ານກີບ ຕໍ່ຄົນຕໍ່ປີ"):
+LAK 5,000,000 per qualifying dependent per year, capped at 3 dependents per taxpayer (max LAK 15,000,000/year).
+Conditions (art. 51 and MoF Instruction No. 0819/MoF art. 36, gazette id 1792):
+- child under 18 (`age < 18`): modelled (unable to work by age under law);
+- no income (`income`, `wages`, `childEarnings`, `childInvestmentIncome` <= 0; absent defaults to 0): modelled;
+- registered in the taxpayer's family book: assumed for household children;
+- spouse/parents/incapacitated adult dependents: not modelled (requires official certification of inability to work
+  due to old age, disability, or chronic illness under MoF Instruction art. 36, not represented in canonical input). -/
+def depDedPerPerson : Int := 5000000
+def depMaxPerTaxpayer : Nat := 3
+
+def childHasNoIncome (c : Canon) (i : Nat) : Bool :=
+  match c.raw.getObjVal? "children" with
+  | .ok (Lean.Json.arr xs) =>
+    match xs[i]? with
+    | some cj =>
+      intField cj "income" + intField cj "wages" + intField cj "childEarnings" + intField cj "childInvestmentIncome" ≤ 0
+    | none => true
+  | _ => true
+
+def qualifyingChildren (c : Canon) : Nat :=
+  (c.children.zipIdx.filter fun (ch, i) => ch.age < 18 && childHasNoIncome c i).length
+
+/-- Annual employment income tax for one adult with `n` qualifying dependents under arts. 50-51 (Amended).
+When `n = 0`, returns `baseTax` unchanged. -/
+def adultTaxWithDeps (baseTax annBase : Int) (n : Nat) : Int :=
+  if n == 0 then baseTax
+  else
+    let ded := depDedPerPerson * Int.ofNat (min depMaxPerTaxpayer n)
+    min baseTax (sched2025Annual.tax Rule.unitDown (pos (annBase - ded)))
+
+/-- Household employment income tax after arts. 50-51 annual dependent deduction.
+Under MoF Instruction art. 36 (pp. 49-53), earning taxpayers in the same family book allocate qualifying dependents
+among themselves (each dependent claimed once, at most 3 per taxpayer); for a two-adult household the minimum total
+tax over valid allocations `(d0, d1)` with `d0 <= 3`, `d1 <= 3`, `d0 + d1 <= nKids` is taken (symmetric in adult order). -/
+def householdSalaryTax (c : Canon) : Int :=
+  let nKids := qualifyingChildren c
+  let pairs := c.adults.zipIdx.map fun (a, k) =>
+    let isPub := pubAt c k
+    let base := if isPub then pubTax a.wages else salaryTax a.wages
+    let annBase := if isPub then pos (a.wages - perPeriod 12 sscMonthPub a.wages) else pos a.wages
+    (base, annBase)
+  match pairs with
+  | [] => 0
+  | [(b0, a0)] => adultTaxWithDeps b0 a0 (min depMaxPerTaxpayer nKids)
+  | [(b0, a0), (b1, a1)] =>
+    if nKids == 0 then b0 + b1
+    else
+      let maxD0 := min depMaxPerTaxpayer nKids
+      (List.range (maxD0 + 1)).foldl (fun best d0 =>
+        let d1 := min depMaxPerTaxpayer (nKids - d0)
+        let t := adultTaxWithDeps b0 a0 d0 + adultTaxWithDeps b1 a1 d1
+        min best t) (b0 + b1)
+  | ps => sumInts (ps.map Prod.fst)
+
 def out (c : Canon) : Out :=
-  let wt := sumInts (c.adults.zipIdx.map fun (a, k) => if pubAt c k then pubTax a.wages else salaryTax a.wages)
+  let wt := householdSalaryTax c
   let ss := sumInts (c.adults.zipIdx.map fun (a, k) => if pubAt c k then perPeriod 12 sscMonthPub a.wages else ssc a.wages)
   let divTax := divR .down (1000 * pos c.dividends) BP
   let rentTax := divR .down (1000 * pos c.rentalIncome) BP
   Out.make c "LA" "LAK" wt (surtaxes := [("dividendTax", divTax), ("rentalIncomeTax", rentTax)])
     (employeeSocial := ss)
     (detail := [Out.d "salaryTaxJanAug" (sumInts (c.adults.map fun a => perPeriodIdx 12 (fun i m => if i < 8 then monthTax i m else 0) a.wages)),
-      Out.dStr "note" "2026: amended Law on Income Tax (2025) art. 38(1) for every month (in force from 1 September 2025, art. 74); bank-deposit interest exempt (art. 34(12)); dividends and rent 10 %"])
+      Out.dStr "note" "2026: amended Law on Income Tax (2025) art. 38(1) for every month (in force from 1 September 2025, art. 74) and arts. 50-51 annual dependent deduction (LAK 5,000,000 per qualifying child under 18, max 3 per taxpayer); bank-deposit interest exempt (art. 34(12)); dividends and rent 10 %"])
     (unsupported := (if c.adults.any (fun a => a.wages > 0) then ["social security: the insured-wage ceiling of LAK 4,500,000 a month is PwC's (2026); the government decision of SSL art. 77 itself was not read"] else []) ++
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employment: taxed on a line of its own: 5 % of the net profit as a micro-enterprise (arts. 26-29), or with simplifiedRegime 2 % of businessRevenue above LAK 100,000,000 (art. 38 (3.4)); an enterprise above micro size bears 20 % (art. 15) as a company"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains: 2 % of the sale price of shares or land (art. 39(3) / 38(3)) needs the price"] else []) ++
@@ -98,5 +166,17 @@ abbrev sched := sched2019
 /- The 2025 law cuts tax at every income: the bands above 1,300,000 shift down by 60,000 of tax at most. -/
 #guard (List.range 200).all fun k => let m : Int := 500000 * k; sched2025.tax Rule.unitDown m ≤ sched2019.tax Rule.unitDown m
 #guard sched2019.tax Rule.unitDown 70000000 - sched2025.tax Rule.unitDown 70000000 = 60000
+
+/- Art. 50-51 (Amended) annual dependent deduction guards (2026):
+   Single earner at LAK 180,000,000 (top of 10 % band): 0/1/2/3/4 children under 18 -> 13.5M / 13.0M / 12.5M / 12.0M / 12.0M;
+   child age 18 does not qualify; two-earner household allocation is symmetric in adult order. -/
+#guard (out { id := "g0", year := 2026, adults := [{ age := 35, wages := 180000000 }], children := [] }).incomeTax = 13500000
+#guard (out { id := "g1", year := 2026, adults := [{ age := 35, wages := 180000000 }], children := [{ age := 5 }] }).incomeTax = 13000000
+#guard (out { id := "g2", year := 2026, adults := [{ age := 35, wages := 180000000 }], children := [{ age := 5 }, { age := 8 }] }).incomeTax = 12500000
+#guard (out { id := "g3", year := 2026, adults := [{ age := 35, wages := 180000000 }], children := [{ age := 5 }, { age := 8 }, { age := 12 }] }).incomeTax = 12000000
+#guard (out { id := "g4", year := 2026, adults := [{ age := 35, wages := 180000000 }], children := [{ age := 5 }, { age := 8 }, { age := 12 }, { age := 15 }] }).incomeTax = 12000000
+#guard (out { id := "g18", year := 2026, adults := [{ age := 35, wages := 180000000 }], children := [{ age := 18 }] }).incomeTax = 13500000
+#guard (out { id := "gsym1", year := 2026, adults := [{ age := 35, wages := 300000000 }, { age := 35, wages := 120000000 }], children := [{ age := 5 }, { age := 8 }, { age := 12 }, { age := 15 }] }).incomeTax =
+  (out { id := "gsym2", year := 2026, adults := [{ age := 35, wages := 120000000 }, { age := 35, wages := 300000000 }], children := [{ age := 5 }, { age := 8 }, { age := 12 }, { age := 15 }] }).incomeTax
 
 end LaTax26
