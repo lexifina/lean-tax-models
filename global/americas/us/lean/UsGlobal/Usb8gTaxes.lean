@@ -449,10 +449,11 @@ def r_caf4f86b (g : CanonGlobal) : List Charge :=
        (level := .state)
        (statute := s!"HRS §§ 247-1, 247-2, 247-3 ({if isExempt then "exempt" else s!"{rateBp} bp, min $1"}); {g.year}")]
 
+-- r_1ba5d40a r_caf4f86b also called from another slot file with the same input key (charged twice); dropped here, kept there
 def family : Family :=
   { name := "1200 usb8g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_0a23841f g ++ r_1ba5d40a g ++ r_1c1cf914 g ++ r_2d84ac9b g ++ r_3c60ed83 g ++ r_4131d3f7 g ++ r_453c432e g ++ r_48c9edc5 g ++ r_56578ad8 g ++ r_5c7d9dc4 g ++ r_604ec918 g ++ r_74efa39b g ++ r_88890279 g ++ r_8daf68c5 g ++ r_8ef781a0 g ++ r_9166cca6 g ++ r_96046175 g ++ r_971dbfa2 g ++ r_98898771 g ++ r_a2716eca g ++ r_a44c4080 g ++ r_a7fea2ec g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_b59f5127 g ++ r_b62ba5c3 g ++ r_b7528443 g ++ r_c93e0e12 g ++ r_d2e96998 g ++ r_db97f622 g ++ r_e4ee5dce g ++ r_e9af0d3b g ++ r_ec71404c g ++ r_f624b9ea g ++ r_f8be7ed9 g ++ r_ffaae218 g ++ r_aa33a1d3 g ++ r_caf4f86b g }
+    run := fun _ g _ => r_0a23841f g ++ r_1c1cf914 g ++ r_2d84ac9b g ++ r_3c60ed83 g ++ r_4131d3f7 g ++ r_453c432e g ++ r_48c9edc5 g ++ r_56578ad8 g ++ r_5c7d9dc4 g ++ r_604ec918 g ++ r_74efa39b g ++ r_88890279 g ++ r_8daf68c5 g ++ r_8ef781a0 g ++ r_9166cca6 g ++ r_96046175 g ++ r_971dbfa2 g ++ r_98898771 g ++ r_a2716eca g ++ r_a44c4080 g ++ r_a7fea2ec g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_b59f5127 g ++ r_b62ba5c3 g ++ r_b7528443 g ++ r_c93e0e12 g ++ r_d2e96998 g ++ r_db97f622 g ++ r_e4ee5dce g ++ r_e9af0d3b g ++ r_ec71404c g ++ r_f624b9ea g ++ r_f8be7ed9 g ++ r_ffaae218 g ++ r_aa33a1d3 g }
 
 
 /-!
