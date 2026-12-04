@@ -2,7 +2,7 @@ import TaxKernel.Global2
 import MdGlobal.Model
 
 /-!
-# MD 2026: taxes read from the official texts (lexifina/global-law#35, #28)
+# MD 2026: taxes read from the official texts (lexifina/global-law#35, #28, #27)
 
 The acts, articles and rates below were read on legis.md by Anikor (global-law#28 and #35: the editions in force on
 01.01.2025, the current ones and those of 01.01.2027) and checked here against the Codul fiscal, consolidated text of
@@ -37,6 +37,8 @@ an act this model does not hold, the source and grade are named on the charge.
   edition; the edition of 01.11.2026 adds rows for electric vehicles only): for 2026.
 * 4300: Codul fiscal art. 20 lit. i) (text of 20.11.2026): non-taxable is "patrimoniul primit de către persoanele fizice
   cetăţeni ai Republicii Moldova cu titlu de donaţie sau de moştenire".
+* global-law#27 (demithras): the employee's 9 % health premium is deducted (art. 35² (1)), so the art. 33 (1) test of
+  360 000 lei is met on wages up to 395 604 lei; the guards below pin it.
 -/
 
 namespace MdGlobal.Y2026.Texts
@@ -273,5 +275,8 @@ def extra : List Family := [gainFamily, wealthFamily, stampFamily, payrollFamily
 #guard dues payrollFamily (gl "{\"id\":\"c\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"flags\":[\"itParkResident\"],\"turnover\":20000000,\"profit\":4000000,\"payroll\":9000000,\"employees\":10}}") == []
 -- 5200: a lorry of 18 t, a bus of 17 seats, a road tractor
 #guard (vehicleTaxCharges heavy (gl "{\"id\":\"c\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":1,\"profit\":0,\"vehicles\":[{\"kind\":\"lorry\",\"massKg\":18000,\"fuel\":\"diesel\"},{\"kind\":\"bus\",\"seats\":17,\"fuel\":\"diesel\"},{\"kind\":\"tractor\",\"fuel\":\"diesel\"}]}}")).map (·.due) == [4500, 3600, 2250]
+-- global-law#27: wages of 395 604 lei keep the art. 33 (1) exemption, 395 605 lei lose it
+#guard (MdTax.tax1 395604 0 (MdTax.employeeHealthRate * 395604)).1 == 39635
+#guard (MdTax.tax1 395605 0 (MdTax.employeeHealthRate * 395605)).1 == 43200
 
 end MdGlobal.Y2026.Texts
