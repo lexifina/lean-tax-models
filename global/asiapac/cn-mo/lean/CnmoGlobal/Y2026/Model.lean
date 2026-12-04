@@ -1,4 +1,5 @@
 import CnmoGlobal.Model
+import TaxKernel.Global2.Benefits
 
 /-!
 # Macao SAR: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -117,10 +118,76 @@ def seloTransmissao26 : Family :=
 #guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 8000000, firstHome := true }] } []).map (·.due)) == [103000]
 #guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 5000000, firstHome := true }] } []).map (·.due)) == [12500]
 
+/-- Explicit non-resident flag on the input JSON line (`"nonResident": true`, `"resident": false`,
+`"moResidentStatus": "nonResident"`, or `"residentStatus": "nonResident"`). Absent means a Macao SAR resident,
+matching `Social.lean` and `seloTransmissao26`. -/
+def isNonResident26 (g : CanonGlobal) : Bool :=
+  boolField g.raw "nonResident" false ||
+  !boolField g.raw "resident" true ||
+  g.str? "moResidentStatus" == some "nonResident" ||
+  g.str? "residentStatus" == some "nonResident"
+
+/-- Explicit non-permanent resident flag on the input JSON line (`"nonPermanentResident": true`,
+`"moResidentStatus": "nonPermanent"`, or `"residentStatus": "nonPermanent"`). Absent means a Macao SAR permanent
+resident. -/
+def isNonPermanent26 (g : CanonGlobal) : Bool :=
+  boolField g.raw "nonPermanentResident" false ||
+  g.str? "moResidentStatus" == some "nonPermanent" ||
+  g.str? "residentStatus" == some "nonPermanent"
+
+/-- Plano de comparticipação pecuniária no desenvolvimento económico para o ano de 2026 (Wealth Partaking Scheme 2026).
+Official text read on Boletim Oficial da Região Administrativa Especial de Macau, I Série, BO n.º 22/2026, pp. 57–64,
+published 2026-06-01, URL https://bo.dsaj.gov.mo/bo/i/2026/22/regadm17.asp
+(SHA-256 of fetched HTML: 4de8a9f91a7608c48a8996cbfcaa42c541d3a85e53347e3d11fa0fe1fbe1911e).
+Regulamento Administrativo n.º 17/2026 (in force 2026-06-15, art. 17.º; applies to tax year 2026):
+- Artigo 1.º n.º 2 (tax-exempt): «A comparticipação pecuniária recebida ao abrigo do presente regulamento administrativo
+  não é considerada rendimento para efeitos das disposições legais que tenham por base esse conceito para a estipulação
+  de deveres e direitos.»
+- Artigo 2.º (natural persons): «Os indivíduos que preencham cumulativamente os requisitos referidos nos dois artigos
+  seguintes são beneficiários do plano de comparticipação pecuniária no desenvolvimento económico.»
+- Artigo 3.º n.º 1 (identity document on 31 Dec 2025): «1) Bilhete de identidade de residente permanente da RAEM;
+  2) Bilhete de identidade de residente não permanente da RAEM.»
+- Artigo 3.º n.º 2, 1) (children under 5): «Em 31 de Dezembro de 2025, não tenham completado cinco anos de idade,
+  não sendo, por isso, obrigatória a titularidade do bilhete de identidade de residente... desde que venham a adquirir
+  os documentos de identificação referidos no número anterior».
+- Artigo 4.º n.º 1 (presence): «tenham permanecido na RAEM pelo menos 183 dias no decurso de 2025».
+- Artigo 4.º n.º 2, 1) (minors/dependents under 22): «Em 31 de Dezembro de 2025, não tenham completado 22 anos de idade,
+  mas qualquer dos seus pais seja beneficiário do plano de comparticipação pecuniária no desenvolvimento económico para
+  o ano 2026».
+- Artigo 6.º n.º 1 (amounts, 2026): «O montante da comparticipação pecuniária a atribuir aos beneficiários titulares dos
+  documentos de identificação referidos nas alíneas 1) ou 2) do n.º 1 do artigo 3.º é de 10 000 patacas e de 6 000
+  patacas, respectivamente.»
+- Artigo 10.º n.º 2 (payment for minors): «Se os beneficiários referidos no número anterior forem menores, o cheque pode
+  ser depositado em conta bancária do próprio, de qualquer um dos pais ou de quem exercer a tutela.»
+Conditions:
+- Natural person (art. 2.º): modelled (`g.entity != .company`; `benefitItems` also excludes `companyOnly`).
+- Macao SAR resident status on 31 Dec 2025 (art. 3.º n.º 1 & n.º 2, 1)): input flag / default (default permanent
+  resident MOP 10 000/person; `nonPermanentResident` / `moResidentStatus = "nonPermanent"` MOP 6 000/person;
+  `nonResident = true` / `resident = false` MOP 0).
+- 183-day presence in Macao in 2025, exemptions (under 22 with eligible parent, disability, 8 deemed-presence grounds,
+  humanitarian discretion) and overseas old-ID holders (arts. 3.º n.º 2, 2), 4.º): not modelled; standard resident
+  households are treated as meeting the presence requirement.
+- Tax exemption (art. 1.º n.º 2): modelled (booked in `benefits`, excluded from taxable income). -/
+def wealthPartaking26 : BenefitRule :=
+  { name := "Plano de comparticipação pecuniária no desenvolvimento económico (2026)",
+    statute := "Regulamento Administrativo n.º 17/2026 (BO n.º 22/2026, I Série, 1.6.2026), arts. 1.º, 2.º, 3.º, 4.º, 6.º n.º 1, 10.º n.º 2: MOP 10 000 por residente permanente / MOP 6 000 por residente não permanente (incluindo menores)",
+    amount := fun g =>
+      if g.entity == .company || isNonResident26 g then none else
+      let n : Int := (g.household.adults.length + g.household.children.length : Nat)
+      if n ≤ 0 then none else
+      let perPerson : Int := if isNonPermanent26 g then 6000 else 10000
+      some (n * perPerson) }
+
 def model : GlobalModel :=
-  { CnmoGlobal.model.forYear plan with
+  ({ CnmoGlobal.model.forYear plan with
     families := (CnmoGlobal.model.forYear plan).families ++ [individualIcrFamily26, seloTransmissao26],
-    unsupported := fun args g => (CnmoGlobal.model.forYear plan).unsupported args g ++ individualIcrNotes26 g }
+    unsupported := fun args g => (CnmoGlobal.model.forYear plan).unsupported args g ++ individualIcrNotes26 g }).withBenefits [wealthPartaking26]
+
+#guard (model.computeGlobal [] { id := "h0", year := 2026, household := { id := "h0", year := 2026, adults := [{ age := 40, wages := 300000 }], raw := Lean.Json.mkObj [] }, raw := Lean.Json.mkObj [] }).benefits == 10000
+#guard (model.computeGlobal [] { id := "h3", year := 2026, household := { id := "h3", year := 2026, adults := [{ age := 40, wages := 300000 }], children := [{ age := 5 }, { age := 8 }, { age := 10 }], raw := Lean.Json.mkObj [] }, raw := Lean.Json.mkObj [] }).benefits == 40000
+#guard (model.computeGlobal [] { id := "hnp", year := 2026, household := { id := "hnp", year := 2026, adults := [{ age := 40, wages := 300000 }], children := [{ age := 5 }, { age := 8 }], raw := Lean.Json.mkObj [("nonPermanentResident", Lean.Json.bool true)] }, raw := Lean.Json.mkObj [("nonPermanentResident", Lean.Json.bool true)] }).benefits == 18000
+#guard (model.computeGlobal [] { id := "hnr", year := 2026, household := { id := "hnr", year := 2026, adults := [{ age := 40, wages := 300000 }], children := [{ age := 5 }], raw := Lean.Json.mkObj [("nonResident", Lean.Json.bool true)] }, raw := Lean.Json.mkObj [("nonResident", Lean.Json.bool true)] }).benefits == 0
+#guard (model.computeGlobal [] { id := "co", year := 2026, entity := .company, household := { id := "co", year := 2026, adults := [], raw := Lean.Json.mkObj [] }, company := { profit := 1000000 }, raw := Lean.Json.mkObj [] }).benefits == 0
 
 #guard (CnmoGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

@@ -1754,10 +1754,148 @@ def r_90e19ddb (g : CanonGlobal) : List Charge :=
        taxableVal id (fun x => divR .halfUp (pos x * ratePer100k) 100000)
        (level := .state) (statute := s!"36 M.R.S. §§ 1601-1612, 1602(1),(4),(5), 683; {g.year}")]
 
+
+-- snippet 54a5ced8
+-- USC-IN-54a5ced8 | Ind. Const. Art. 10 § 1; Ind. Code §§ 6-1.1-1-3, 6-1.1-12-13, 6-1.1-12-14,
+--   6-1.1-12-37, 6-1.1-12-37.5, 6-1.1-12-47, 6-1.1-20.6-3, 6-1.1-20.6-7.5, 6-1.1-20.6-7.7,
+--   6-1.1-20.6-8.5, 6-1.1-51.3-0.6, 6-1.1-51.3-1, 6-1.1-51.3-2 (SEA 1-2025; HEA 1210-2026)
+-- Verified from official Indiana DLGF 2025/2026 legal memos, legislative presentations, and 2026 Certified Tax Rates:
+--   * 260527-Cockerill-Memo-Legislation-Affecting-Deductions-Credits-and-Exemptions.pdf (May 27, 2026):
+--     - IC 6-1.1-12-37(c) Homestead Standard Deduction: "(2) for the 2025 assessment date [Pay 2026], $48,000" (60% cap removed by SEA 1-2025).
+--     - IC 6-1.1-12-37.5 Supplemental Homestead Deduction: "assessed value of property as reduced by the homestead standard deduction ... multiplied by: (1) 40%, for taxes due and payable in 2026" ($600K split tier removed by SEA 1-2025).
+--     - IC 6-1.1-12-47 Deduction for 2% Circuit Breaker Credit Properties: "(1) 6% of AV for 2025 Pay 2026".
+--     - IC 6-1.1-12-13 Service-connected disabled veteran deduction: $24,960 (applies for 2025 Pay 2026; repealed eff. Jan 1, 2026 for Pay 2027).
+--     - IC 6-1.1-12-14 Totally disabled / 62+ 10%+ disabled veteran deduction: $14,000 if AV <= $240,000 (2025 Pay 2026).
+--     - IC 6-1.1-20.6-3(3) Order of Operations (p. 9): 1 Exemptions -> 2 Deductions -> 3 Local PTC -> 4 Property Tax Caps (1%/2%/3%, referendum exempt) -> 5 Over 65 / Blind-Disabled Credits -> 6 Supplemental Homestead Credit (1% bucket, referendum exempt) -> 7A Over 65 Circuit Breaker Credit.
+--   * 250618-Crisler-Lucas-Marusarz-Presentation-2025-Legislative-Overview-10-am.pdf (June 18, 2025):
+--     - IC 6-1.1-51.3-1 Over 65 Credit: "$150" (first applies 25 Pay 26; income limit $60,000 single / $70,000 MFJ; AV limit removed).
+--     - IC 6-1.1-51.3-2 Blind/Disabled Credit: "$125" (no income limit; first applies 25 Pay 26).
+--     - IC 6-1.1-20.6-7.7 Supplemental Homestead Credit: "lesser of A) $300 or B) the property tax liability for the year multiplied by one-tenth (0.1)" (beginning Pay 2026).
+--     - IC 6-1.1-20.6-8.5 Over 65 Circuit Breaker Credit: caps annual homestead tax growth at 2% (1.02 * prior year tax); income limits "$60,000/$70,000" (confirmed in Apr 20, 2026 DLGF Memo); AV limit removed.
+--   * 2026_Certifed_Tax_Rates_By_District.pdf (DLGF 2026 Certified Tax Rates by District):
+--     - Default certified rate when no district rate is provided: Marion County District 101 INDIANAPOLIS CENTER = $2.7291 per $100 AV (2.7291%).
+-- Guarded strictly to tax year 2026, usState == "IN" (or `inProperty`), no `assets` array (avoids overlap with PropertyEngine26), and explicit `propertyValue` / `grossAssessedValue`.
+private def inPctE8? (j : Json) (k : String) : Option Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) => some (divR .halfUp (n.mantissa * 1000000) ((10 : Int) ^ n.exponent))
+  | .ok (.str s) =>
+    let t := s.trimAscii.toString
+    match t.toInt? with
+    | some v => some (v * 1000000)
+    | none =>
+      match t.splitOn "." with
+      | [a, b] =>
+        match a.toInt?, b.toInt? with
+        | some ai, some bi =>
+          let scale : Int := (10 : Int) ^ b.length
+          let frac := divR .halfUp (bi * 1000000) scale
+          some (ai * 1000000 + (if ai < 0 || t.startsWith "-" then -frac else frac))
+        | _, _ => none
+      | _ => none
+  | _ => none
+
+def r_54a5ced8 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := g.household.raw
+  let hasAssets := !(arr (g.raw.getObjValD "assets")).isEmpty || !(arr (h.getObjValD "assets")).isEmpty
+  if hasAssets then [] else
+  let objOpt : Option Json :=
+    match input g "inProperty" with
+    | some o => some o
+    | none =>
+      let c := g.raw.getObjValD "company"
+      if (strField h "usState" == "IN" || strField g.raw "usState" == "IN") &&
+         (pos (intField h "propertyValue") > 0 || pos (intField h "grossAssessedValue") > 0) then some h
+      else if strField g.raw "usState" == "IN" &&
+         (pos (intField g.raw "propertyValue") > 0 || pos (intField g.raw "grossAssessedValue") > 0) then some g.raw
+      else if strField c "usState" == "IN" &&
+         (pos (intField c "propertyValue") > 0 || pos (intField c "grossAssessedValue") > 0) then some c
+      else none
+  match objOpt with
+  | none => []
+  | some o =>
+    let grossAV :=
+      let g1 := pos (intField o "grossAssessedValue")
+      if g1 > 0 then g1 else pos (intField o "propertyValue")
+    if grossAV <= 0 then [] else
+    let pClass := (strField o "propertyClass").toLower
+    let isHomestead := boolField o "homestead" || pClass == "homestead"
+    let capBucket : Int :=
+      if isHomestead then 1
+      else if pClass == "commercial" || pClass == "industrial" || pClass == "personal" || pClass == "other" || pClass == "3pct" then 3
+      else if pClass == "residential" || pClass == "rental" || pClass == "nonhomestead_residential" ||
+              pClass == "agricultural" || pClass == "ag" || pClass == "long_term_care" || pClass == "2pct" then 2
+      else if g.entity == .company then 3
+      else 2
+    -- Step 2: Deductions (2025 Pay 2026)
+    let stdHomesteadDed := if isHomestead then min grossAV 48000 else 0
+    let suppHomesteadDed := if isHomestead then divR .halfUp (pos (grossAV - stdHomesteadDed) * 40) 100 else 0
+    let ded2PctProp := if capBucket == 2 then divR .halfUp (grossAV * 6) 100 else 0
+    let vetServiceDed := if boolField o "serviceConnectedVeteran" then 24960 else 0
+    let vetTotalDed := if boolField o "totallyDisabledVeteran" && grossAV <= 240000 then 14000 else 0
+    let totalDed := stdHomesteadDed + suppHomesteadDed + ded2PctProp + vetServiceDed + vetTotalDed
+    let netAV := pos (grossAV - totalDed)
+    -- Certified tax rate (per $100 AV; default Marion County Dist. 101 Indianapolis Center = $2.7291/$100)
+    let rateE8 : Int :=
+      let rPer100x10000 := pos (intField o "taxRatePer100x10000")
+      if rPer100x10000 > 0 then rPer100x10000 * 100
+      else match inPctE8? o "localRatePct" with
+      | some v => pos v
+      | none =>
+        match inPctE8? o "taxRatePct" with
+        | some v => pos v
+        | none => 2729100
+    let refRateE8 : Int :=
+      let refPer100x10000 := pos (intField o "referendumRatePer100x10000")
+      if refPer100x10000 > 0 then refPer100x10000 * 100
+      else match inPctE8? o "referendumRatePct" with
+      | some v => pos v
+      | none => 0
+    let grossNonRefTax := divR .halfUp (netAV * rateE8) 100000000
+    let grossRefTax := divR .halfUp (netAV * refRateE8) 100000000
+    -- Step 3: Local Property Tax Credits (optional)
+    let localPtc := pos (intField o "localPtcAmount")
+    let taxAfterStep3 := pos (grossNonRefTax - localPtc)
+    -- Step 4: Property Tax Caps / Circuit Breaker Credits (1% / 2% / 3% of gross AV; referendum exempt)
+    let capAmount := divR .halfUp (grossAV * capBucket) 100
+    let nonRefAfterCap := min taxAfterStep3 capAmount
+    -- Step 5: Over 65 Credit ($150, IC 6-1.1-51.3-1) and Blind/Disabled Credit ($125, IC 6-1.1-51.3-2)
+    let agi :=
+      if has o "agi" then pos (intField o "agi")
+      else if has o "adjustedGrossIncome" then pos (intField o "adjustedGrossIncome")
+      else if has h "agi" then pos (intField h "agi")
+      else pos (intField h "wages")
+    let fs := (if strField o "filingStatus" != "" then strField o "filingStatus" else strField h "filingStatus").toLower
+    let isMarried := fs == "mfj" || fs == "married_joint" || boolField o "married"
+    let over65IncLimit : Int := if isMarried then 70000 else 60000
+    let ageVal := if has o "age" then intField o "age" else intField h "age"
+    let isOver65 := boolField o "over65" || ageVal >= 65
+    let over65Credit : Int := if isOver65 && agi <= over65IncLimit then 150 else 0
+    let blindDisabledCredit : Int :=
+      if boolField o "blindOrDisabled" || boolField o "disabled" || boolField o "blind" then 125 else 0
+    let step5Credits := over65Credit + blindDisabledCredit
+    let usedOnNonRef := min nonRefAfterCap step5Credits
+    let nonRefAfterStep5 := pos (nonRefAfterCap - usedOnNonRef)
+    let refAfterStep5 := pos (grossRefTax - (step5Credits - usedOnNonRef))
+    -- Step 6: Supplemental Homestead Credit (IC 6-1.1-20.6-7.7): min($300, 10% of homestead non-ref liability)
+    let suppHsCredit : Int :=
+      if isHomestead then min 300 (divR .halfUp (nonRefAfterStep5 * 10) 100) else 0
+    let nonRefAfterStep6 := pos (nonRefAfterStep5 - suppHsCredit)
+    let totalAfterStep6 := nonRefAfterStep6 + refAfterStep5
+    -- Step 7A: Over 65 Circuit Breaker Credit (IC 6-1.1-20.6-8.5): 2% annual liability cap on homestead
+    let priorTax := pos (intField o "priorYearTax")
+    let finalTax :=
+      if isHomestead && isOver65 && agi <= over65IncLimit && priorTax > 0 then
+        min totalAfterStep6 (divR .halfUp (priorTax * 102) 100)
+      else totalAfterStep6
+    [charge .propertyRecurrent s!"Indiana local property tax ({capBucket}% cap class)" netAV id (fun _ => finalTax)
+       (level := .local)
+       (statute := s!"Ind. Const. Art. 10 § 1; Ind. Code §§ 6-1.1-12-37, 6-1.1-12-37.5, 6-1.1-12-47, 6-1.1-20.6-7.5, 6-1.1-20.6-7.7, 6-1.1-20.6-8.5, 6-1.1-51.3-1, -2 (2025 Pay 2026); grossAV={grossAV}, ded={totalDed}, netAV={netAV}, cap={capAmount}, suppHsCred={suppHsCredit}")]
+
 def family : Family :=
   { name := "1200 usb7g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_00a78183 g ++ r_00ede426 g ++ r_0149ff73 g ++ r_01ad5350 g ++ r_01feb8bd g ++ r_0263f75e g ++ r_043b2ee2 g ++ r_05f35b92 g ++ r_0e9ebe50 g ++ r_12c93a19 g ++ r_1465d072 g ++ r_1477f01c g ++ r_1951992e g ++ r_1ff35952 g ++ r_20b5c1be g ++ r_225b1abe g ++ r_243d057a g ++ r_2447c8b1 g ++ r_25d69258 g ++ r_26cb1217 g ++ r_2b42df98 g ++ r_2f627631 g ++ r_301db128 g ++ r_31868a85 g ++ r_31a1002f g ++ r_36fb757a g ++ r_371f5d17 g ++ r_3729ae98 g ++ r_3a251a63 g ++ r_3b3e179f g ++ r_3d6b85e4 g ++ r_3dc8490a g ++ r_3fc819bd g ++ r_464b10d9 g ++ r_48247610 g ++ r_48c9fd98 g ++ r_4fb09101 g ++ r_50a60a28 g ++ r_549a3bf2 g ++ r_56d1bc23 g ++ r_5b820a9b g ++ r_5cafcbc0 g ++ r_5eaf7d69 g ++ r_62aed482 g ++ r_63e4f159 g ++ r_65f769d5 g ++ r_6a3600ab g ++ r_6a873c9b g ++ r_7065277f g ++ r_728f9ef9 g ++ r_7296f7e4 g ++ r_741b2363 g ++ r_75981087 g ++ r_76e74df0 g ++ r_7a1561ec g ++ r_7ab4a23b g ++ r_7b9c38a0 g ++ r_7e89d578 g ++ r_82f53233 g ++ r_87816dd5 g ++ r_8b81fcda g ++ r_8e13b331 g ++ r_91a0b9aa g ++ r_956e5dc0 g ++ r_959101d0 g ++ r_9fd25119 g ++ r_9fe5cc7e g ++ r_a0099333 g ++ r_a0bf199b g ++ r_a2a92fbb g ++ r_a7c0feb4 g ++ r_ab9e893b g ++ r_acddcf0b g ++ r_ad5eb678 g ++ r_ade92848 g ++ r_af2076dd g ++ r_af31cd4f g ++ r_b12854a2 g ++ r_b3a1da21 g ++ r_b87ce879 g ++ r_b9c2e464 g ++ r_bc1f03cb g ++ r_bd8982f2 g ++ r_be709aff g ++ r_c1f71dca g ++ r_c2b7469f g ++ r_c30ebb3e g ++ r_c50ee372 g ++ r_c766973b g ++ r_ceec3089 g ++ r_d125f390 g ++ r_d6c27402 g ++ r_d797d414 g ++ r_d7b18c23 g ++ r_d8f82cb9 g ++ r_ddb7da6b g ++ r_df95a441 g ++ r_e6122e5d g ++ r_e82128da g ++ r_e99260fe g ++ r_eaed4fdc g ++ r_ebc63253 g ++ r_ec751eed g ++ r_ecf33a96 g ++ r_ed3a7c3d g ++ r_f40286c4 g ++ r_f75142ee g ++ r_fa26c536 g ++ r_ff119083 g ++ r_502e875e g ++ r_553aab79 g ++ r_5ea837fd g ++ r_8110f23f g ++ r_8357eece g ++ r_bfe9c471 g ++ r_c62e0d7d g ++ r_90e19ddb g }
+    run := fun _ g _ => r_00a78183 g ++ r_00ede426 g ++ r_0149ff73 g ++ r_01ad5350 g ++ r_01feb8bd g ++ r_0263f75e g ++ r_043b2ee2 g ++ r_05f35b92 g ++ r_0e9ebe50 g ++ r_12c93a19 g ++ r_1465d072 g ++ r_1477f01c g ++ r_1951992e g ++ r_1ff35952 g ++ r_20b5c1be g ++ r_225b1abe g ++ r_243d057a g ++ r_2447c8b1 g ++ r_25d69258 g ++ r_26cb1217 g ++ r_2b42df98 g ++ r_2f627631 g ++ r_301db128 g ++ r_31868a85 g ++ r_31a1002f g ++ r_36fb757a g ++ r_371f5d17 g ++ r_3729ae98 g ++ r_3a251a63 g ++ r_3b3e179f g ++ r_3d6b85e4 g ++ r_3dc8490a g ++ r_3fc819bd g ++ r_464b10d9 g ++ r_48247610 g ++ r_48c9fd98 g ++ r_4fb09101 g ++ r_50a60a28 g ++ r_549a3bf2 g ++ r_56d1bc23 g ++ r_5b820a9b g ++ r_5cafcbc0 g ++ r_5eaf7d69 g ++ r_62aed482 g ++ r_63e4f159 g ++ r_65f769d5 g ++ r_6a3600ab g ++ r_6a873c9b g ++ r_7065277f g ++ r_728f9ef9 g ++ r_7296f7e4 g ++ r_741b2363 g ++ r_75981087 g ++ r_76e74df0 g ++ r_7a1561ec g ++ r_7ab4a23b g ++ r_7b9c38a0 g ++ r_7e89d578 g ++ r_82f53233 g ++ r_87816dd5 g ++ r_8b81fcda g ++ r_8e13b331 g ++ r_91a0b9aa g ++ r_956e5dc0 g ++ r_959101d0 g ++ r_9fd25119 g ++ r_9fe5cc7e g ++ r_a0099333 g ++ r_a0bf199b g ++ r_a2a92fbb g ++ r_a7c0feb4 g ++ r_ab9e893b g ++ r_acddcf0b g ++ r_ad5eb678 g ++ r_ade92848 g ++ r_af2076dd g ++ r_af31cd4f g ++ r_b12854a2 g ++ r_b3a1da21 g ++ r_b87ce879 g ++ r_b9c2e464 g ++ r_bc1f03cb g ++ r_bd8982f2 g ++ r_be709aff g ++ r_c1f71dca g ++ r_c2b7469f g ++ r_c30ebb3e g ++ r_c50ee372 g ++ r_c766973b g ++ r_ceec3089 g ++ r_d125f390 g ++ r_d6c27402 g ++ r_d797d414 g ++ r_d7b18c23 g ++ r_d8f82cb9 g ++ r_ddb7da6b g ++ r_df95a441 g ++ r_e6122e5d g ++ r_e82128da g ++ r_e99260fe g ++ r_eaed4fdc g ++ r_ebc63253 g ++ r_ec751eed g ++ r_ecf33a96 g ++ r_ed3a7c3d g ++ r_f40286c4 g ++ r_f75142ee g ++ r_fa26c536 g ++ r_ff119083 g ++ r_502e875e g ++ r_553aab79 g ++ r_5ea837fd g ++ r_8110f23f g ++ r_8357eece g ++ r_bfe9c471 g ++ r_c62e0d7d g ++ r_90e19ddb g ++ r_54a5ced8 g }
 
 def families : List Family := [family]
 

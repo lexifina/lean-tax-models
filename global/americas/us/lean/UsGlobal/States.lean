@@ -1935,6 +1935,178 @@ def asCharges26 (g : CanonGlobal) : List Charge :=
   [flatCharge .pit "American Samoa Territorial income tax" netTax (level := .state)
     (statute := "ASCA Title 11 § 11.0403; AS Form 390 (2025) & Schedule T8812; 2000 IRC rates (15%-39.6%), std ded $4,400/$6,450/$7,350/$3,675, exemption $2,800, 4% AGI minimum tax, NCTC $2,200/ODC $500/ACTC $1,700; 2% wage tax repealed PL 37-2")]
 
+/-- Utah individual income tax (Utah Code §§ 59-10-104, 59-10-104.1, 59-10-114, 59-10-116,
+    59-10-1018, 59-10-1019, 59-10-1042, 59-10-1043, 59-10-1045) and entity PTET (§ 59-10-1403.2). -/
+def utCharges (g : CanonGlobal) : List Charge :=
+  let y := g.year
+  if y != 2025 && y != 2026 then [] else
+  let h := hr g
+  let f := (UsGlobal.StatePitB3.fed? g g.raw).getD
+    { agi := 0, eitc := 0, regular := 0, itemized := 0, std := 0 }
+  let fNoSs := (UsGlobal.StatePitB3.fed? g (UsGlobal.StatePitB2.zeroKeys ["socialSecurity"] g.raw)).getD f
+  let fedTaxableSs := pos (f.agi - fNoSs.agi)
+  let adWages := isum (g.household.adults.map (fun a => pos a.wages))
+  let topWages := if adWages == 0 then pos (intField h "wages") else 0
+  let nAdults := max 1 g.household.adults.length
+  let milPen := isum ((List.range nAdults).map (fun i =>
+    pos (UsGlobal.StatePitB3.adultKey h i "militaryPension") +
+    pos (UsGlobal.StatePitB3.adultKey h i "militaryRetirement")))
+  let adPension := isum (g.household.adults.map (fun a => pos a.pension))
+  let fagi := f.agi + topWages + (if adPension == 0 then milPen else 0)
+  -- Filing status
+  let fsRaw := (strField h "filingStatus").toLower
+  let fs :=
+    if fsRaw == "mfs" || fsRaw == "married_separate" || fsRaw == "marriedfilingseparately" then "mfs"
+    else if fsRaw == "hoh" || fsRaw == "head_of_household" || fsRaw == "headofhousehold" then "hoh"
+    else if fsRaw == "mfj" || fsRaw == "qss" || fsRaw == "joint" || fsRaw == "married_joint" || fsRaw == "marriedfilingjointly" then "mfj"
+    else if fsRaw == "single" then "single"
+    else if g.household.married then "mfj"
+    else if g.household.adults.length == 1 && g.household.children.any (·.age < 19) then "hoh"
+    else "single"
+  -- Dependents (Utah Code § 59-10-1018(1)(g), (2)(b))
+  let nDeps := max (g.household.children.length : Int)
+    (pos (intField h "dependents") + pos (intField h "qualifyingDependents"))
+  let birthYearDeps := pos (intField h "birthYearDependents")
+  -- PTET owner credit (Utah Code § 59-10-1045, TC-40A Part 4 Code AP) & addback (§ 59-10-114(1)(i))
+  let ptetCreditIn := pos (intField h "ptetCredit") + pos (intField h "utPtetCredit")
+  let hasExplicitPtetAdd := has h "utPtetAddback" || has h "ptetAddback"
+  let ptetAddback :=
+    if hasExplicitPtetAdd then pos (intField h "utPtetAddback") + pos (intField h "ptetAddback")
+    else ptetCreditIn
+  -- Additions (Utah Code § 59-10-114(1))
+  let addLump := pos (intField h "lumpSumDistribution")
+  let add529 := pos (intField h "nonqualified529Withdrawal")
+  let addMuni := pos (intField h "otherStateMuniInterest") +
+    pos (intField h "municipalBondInterestOutOfState") +
+    pos (intField h "nonUtahMuniInterest")
+  let additions := addLump + add529 + addMuni + ptetAddback
+  -- Subtractions (Utah Code § 59-10-114(2))
+  let rawUsGov := pos (intField h "usGovInterest") +
+    pos (intField h "usBondInterest") +
+    pos (intField h "usTreasuryInterest")
+  let usGovSub :=
+    if g.household.interest > 0 then min rawUsGov g.household.interest
+    else min rawUsGov (pos fagi)
+  let subRefund := pos (intField h "stateTaxRefund")
+  let subRr := pos (intField h "railroadRetirement")
+  let subMilSpouse := pos (intField h "utMilitarySpouseIncome")
+  let subTribal := pos (intField h "utTribalIncome")
+  let subtractions := usGovSub + subRefund + subRr + subMilSpouse + subTribal
+  let utTaxable := pos (fagi + additions - subtractions)
+  -- Modified Adjusted Gross Income (Utah Code §§ 59-10-104.1(1)(c), 59-10-1019(1)(b), 59-10-1042(1)(c))
+  let taxExemptInt := pos (intField h "taxExemptInterest") + pos (intField h "muniInterest")
+  let utMagi := pos (fagi + taxExemptInt + additions)
+  -- Flat rate (Utah Code § 59-10-104(2)(b): 4.5% for 2025, 4.45% for 2026 Ch. 250)
+  let rateBp : Int := if y == 2026 then 445 else 450
+  -- Low-income exemption (Utah Code § 59-10-104.1(2): basic federal std deduction excl. age/blind add-on)
+  let lowIncLimit : Int :=
+    if y == 2026 then
+      if fs == "mfj" then 32200 else if fs == "hoh" then 24150 else 16100
+    else
+      if fs == "mfj" then 31500 else if fs == "hoh" then 23625 else 15750
+  if utMagi <= lowIncLimit then
+    [charge .pit "Utah income tax" utTaxable (fun _ => utTaxable) (fun _ => 0) (credit := 0) (level := .state)
+      (statute := s!"Utah Code § 59-10-104.1(2) ({y}): low-income exemption (MAGI {utMagi} ≤ {lowIncLimit})")]
+  else
+    let grossTax := divR .halfUp (utTaxable * rateBp) 10000
+    -- Taxpayer Tax Credit (Utah Code § 59-10-1018, Ch. 299 eff. 1/1/2026)
+    let rawItemized := if has h "itemizedDeductions" then pos (intField h "itemizedDeductions") else f.itemized
+    let stateIncTaxDed := pos (intField h "stateIncomeTax") +
+      pos (intField h "stateIncomeTaxDeducted") +
+      pos (intField h "saltIncomeTax")
+    let qbiDed := pos (intField h "qbiDeduction")
+    let fedStdBase := if f.std > 0 then f.std else lowIncLimit
+    let utDedBase :=
+      if rawItemized > fedStdBase then pos (rawItemized - stateIncTaxDed - qbiDed)
+      else fedStdBase
+    -- CPI-indexed per-dependent exemption (§ 59-10-1018(1)(g), (6)): 2025 $2,111; 2026 $2,167
+    let perDepEx : Int := if y == 2026 then 2167 else 2111
+    let ttcInit := divR .halfUp ((utDedBase + perDepEx * (nDeps + birthYearDeps)) * 600) 10000
+    -- CPI-indexed phaseout threshold (§ 59-10-1018(4)-(5))
+    let ttcThresh : Int :=
+      if y == 2026 then
+        if fs == "mfj" then 37392 else if fs == "hoh" then 28045 else 18696
+      else
+        if fs == "mfj" then 36426 else if fs == "hoh" then 27320 else 18213
+    let ttc := pos (ttcInit - divR .halfUp (pos (utTaxable - ttcThresh) * 130) 10000)
+    -- Retirement Tax Credit (Utah Code § 59-10-1019: $450 per claimant born ≤ 1952)
+    let filers := if fs == "mfj" then g.household.adults.take 2 else g.household.adults.take 1
+    let retMinAge : Int := if y == 2026 then 74 else 73
+    let retCount : Int :=
+      ((List.range filers.length).filter (fun i =>
+        let byr := UsGlobal.StatePitB3.adultKey h i "birthYear"
+        let ageI :=
+          if i == 0 && has h "age" then intField h "age"
+          else (filers.getD i { age := 0 }).age
+        if byr > 0 then byr <= 1952 else ageI >= retMinAge)).length
+    let retThresh : Int :=
+      if fs == "mfs" then 16000 else if fs == "single" then 25000 else 32000
+    let retCr :=
+      if retCount == 0 then 0
+      else pos (450 * retCount - divR .halfUp (pos (utMagi - retThresh) * 250) 10000)
+    -- Social Security Benefits Tax Credit (Utah Code § 59-10-1042)
+    let ssThresh : Int :=
+      if y == 2026 then
+        if fs == "mfs" then 45000 else if fs == "single" then 54000 else 90000
+      else
+        if fs == "mfs" then 37500 else if fs == "single" then 45000 else 75000
+    let ssCr :=
+      if fedTaxableSs <= 0 then 0
+      else pos (divR .halfUp (fedTaxableSs * rateBp) 10000 - divR .halfUp (pos (utMagi - ssThresh) * 250) 10000)
+    -- Military Retirement Tax Credit (Utah Code § 59-10-1043, TC-40A Code AJ)
+    let milCr := if milPen <= 0 then 0 else divR .halfUp (milPen * rateBp) 10000
+    -- Mutual exclusion (§ 59-10-1019(3)(b)): cannot claim § 59-10-1019 if claiming § 59-10-1042 or § 59-10-1043
+    let retireOrSsMil := max retCr (ssCr + milCr)
+    -- Apportionable nonrefundable credits capped at grossTax (§ 59-10-1018(3), § 59-10-1019(3), § 59-10-1043)
+    let appCr := min grossTax (ttc + retireOrSsMil)
+    -- Part-year & nonresident apportionment (Utah Code § 59-10-116, TC-40B Line 25)
+    let resStr := (strField h "residency").toLower
+    let isPartOrNon := resStr == "part_year" || resStr == "partyear" || resStr == "nonresident" ||
+      UsGlobal.StatePitB.partYearAny h || UsGlobal.StatePitB.nonresidentAny h
+    let ratioBp : Int :=
+      if !isPartOrNon then 10000
+      else if has h "utApportionmentRatioBp" then min 10000 (pos (intField h "utApportionmentRatioBp"))
+      else if (has h "utSourceIncome" || has h "utahSourceIncome") && utTaxable > 0 then
+        let utSrc := pos (intField h "utSourceIncome") + pos (intField h "utahSourceIncome")
+        min 10000 (divR .halfUp (utSrc * 10000) utTaxable)
+      else if has h "utMonths" then
+        min 10000 (divR .halfUp (min 12 (pos (intField h "utMonths")) * 10000) 12)
+      else 10000
+    let taxAfterApp :=
+      if ratioBp == 10000 then pos (grossTax - appCr)
+      else divR .halfUp (pos (grossTax - appCr) * ratioBp) 10000
+    -- Nonapportionable nonrefundable PTET credit (Utah Code § 59-10-1045, TC-40A Part 4 Code AP)
+    let ptetCr := min taxAfterApp ptetCreditIn
+    let chargeGross := if ratioBp == 10000 then grossTax else taxAfterApp
+    let chargeCredit := if ratioBp == 10000 then appCr + ptetCr else ptetCr
+    [charge .pit "Utah income tax" utTaxable (fun _ => utTaxable) (fun _ => chargeGross)
+      (credit := chargeCredit) (level := .state)
+      (statute := s!"Utah Code §§ 59-10-104(2)(b), 59-10-114, 59-10-116, 59-10-1018, 59-10-1019, 59-10-1042, 59-10-1043, 59-10-1045 ({y}): rate {rateBp}bp, taxable {utTaxable}, ttc {ttc}, ret/ss/mil {retireOrSsMil}, ratio {ratioBp}bp, ptetCr {ptetCr}")]
+
+/-- Utah Pass-Through Entity Tax (Utah Code § 59-10-1403.2(2)): voluntary entity-level tax on
+Utah-source distributive income at the individual income tax rate under § 59-10-104(2)(b)
+(4.5% for 2025; 4.45% for 2026 Ch. 250). -/
+def utPtetCompanyCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || (g.year != 2025 && g.year != 2026) then [] else
+  let c := co g
+  let rateBp : Int := if g.year == 2026 then 445 else 450
+  if has c "utPtet" then
+    let j := c.getObjValD "utPtet"
+    let elected := !has j "elected" || boolField j "elected"
+    let ti := if has j "voluntaryTaxableIncome" then pos (intField j "voluntaryTaxableIncome")
+      else pos (intField j "taxableIncome")
+    if !elected || ti == 0 then [] else
+    [flatCharge .cit "Utah pass-through entity tax" (divR .halfUp (ti * rateBp) 10000) (level := .state)
+      (statute := s!"Utah Code § 59-10-1403.2(2) ({g.year}): elective PTET at {rateBp}bp on {ti}")]
+  else if strField c "usState" == "UT" then
+    let elected := boolField c "ptetElection" || boolField c "utPtetElected"
+    let ti := if has c "voluntaryTaxableIncome" then pos (intField c "voluntaryTaxableIncome")
+      else pos (intField c "taxableIncome")
+    if !elected || ti == 0 then [] else
+    [flatCharge .cit "Utah pass-through entity tax" (divR .halfUp (ti * rateBp) 10000) (level := .state)
+      (statute := s!"Utah Code § 59-10-1403.2(2) ({g.year}): elective PTET at {rateBp}bp on {ti}")]
+  else []
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -1955,6 +2127,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if g.year == 2026 && st == "MT" then mtCharges26 g
   else if st == "OK" then okCharges g
   else if g.year == 2026 && st == "HI" && hiNeedsCustom g then hiPitCustom g  -- uso24: HRS Ch. 235 rules beyond StateEngine26
+  else if (g.year == 2025 || g.year == 2026) && st == "UT" then utCharges g  -- uso27: UT 2025-2026 PIT (Utah Code §§ 59-10-104 et seq.)
   else if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParams26.charges26 st g  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
   else if st == "CA" then
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
@@ -3410,6 +3583,94 @@ def vtEdPropertyCharge26 (j : Json) (ev : String) : Option Charge :=
     (fun _ => netTax) (event := ev) (level := .state)
     (statute := "32 V.S.A. §§ 5401(7), 5410 (homestead leased >182 days classified nonhomestead), § 6066(a) (Property Tax Credit); VT Dept. of Taxes FY27 (2026-2027) Education Tax Rate FAQs & PTC page read 2026-12-04: statewide nonhomestead rate $1.643/$100, homestead property yield $9,401 ($1.00/$100 base), income yield $12,960 (2% base), parity spending $15,446, 2026 claim max household income $115,400, max state education credit $5,600 (housesite cap and low-income circuit breaker not modelled)"))
 
+
+/-- Wisconsin 2026 general property tax and Wis. Stat. ch. 79 property tax credits.
+    Official WI DOR primary sources (fetched 2026-12-04):
+    - Wis. Stat. §§ 70.05, 70.32(1),(2),(4), 70.111 (2023 WI Act 12 eff. Jan 1, 2024):
+      WI DOR 2026 Guide for Property Owners (pb060.pdf, SHA256 e5ad5e54be5c) &
+      Property Tax Overview 2025 (PropTaxOverview2025.pdf, SHA256 7608cf69c1d6).
+      Class 1 residential/commercial/mfg/productive forest assessed at 100% FMV;
+      Class 5 undeveloped and Class 5m agricultural forest at 50% FMV (§ 70.32(4));
+      all items of personal property exempt eff. Jan 1, 2024 (§ 70.111).
+    - WI DOR 2025 Town, Village and City Taxes — Levied 2025, Collected 2026
+      (tvc25.PDF, SHA256 3cc9b75ee10e): Table VI All Districts gross rate 0.01468 (1468000 e8),
+      School Levy Tax Credit 0.00130 (130000 e8), effective rate net of SLTC 0.01338 (1338000 e8);
+      town (1149000/122000), village (1434000/128000), city (1743000/137000);
+      p. A-72 State Totals statewide equalized school tax rate = $6,578,094,218 / $936,075,811,837 = 0.0070273 (702730 e8).
+    - Wis. Stat. § 79.10(4) School Levy Tax Credit ($1,275,000,000, School_Levy_Paper_2025.pdf, SHA256 be8ce25dde90).
+    - Wis. Stat. § 79.10(5m) First Dollar Credit: min(value, MCV) * schoolRate on improved real property.
+      2025 payable 2026 MCV = $9,000 (2025fdcrno.pdf, Nov 20, 2025, SHA256 226a6bb6acd2; First_Dollar_Paper_2025.pdf);
+      2026 payable 2027 MCV = $9,200 (2026fdcrno.pdf, Nov 20, 2026, SHA256 db2c78ef29cd).
+    - Wis. Stat. § 79.10(5) Lottery and Gaming Credit: min(value, MCV) * schoolRate on owner-occupied primary residence.
+      2025 payable 2026 MCV = $27,000 (2025lgcrno.pdf, Nov 20, 2025, SHA256 8895342e98c1; ltcr25.pdf);
+      2026 payable 2027 MCV = $29,900 (2026lgcrno.pdf, Nov 20, 2026, SHA256 dbff66b4ea00). -/
+def wiPropertyCalc (fullValue : Int) (propClass muniType : String)
+    (hasImprovements primaryRes : Bool) (levyYear grossE8Ov sltcE8Ov schoolE8Ov : Int) : Int × Int × Int × Int × Int :=
+  let cls := propClass.toLower
+  let isHalfClass := cls == "undeveloped" || cls == "5" || cls == "agforest" || cls == "5m" || cls == "agricultural_forest"
+  let assessed := if isHalfClass then divR .halfUp (fullValue * 5000) 10000 else fullValue
+  let (dGross, dSltc) :=
+    match muniType.toLower with
+    | "town" => (1149000, 122000)
+    | "village" => (1434000, 128000)
+    | "city" => (1743000, 137000)
+    | _ => (1468000, 130000)
+  let grossE8 := if grossE8Ov > 0 then grossE8Ov else dGross
+  let sltcE8 := if sltcE8Ov >= 0 then sltcE8Ov else dSltc
+  let schoolE8 := if schoolE8Ov > 0 then schoolE8Ov else 702730
+  let grossTax := divR .halfUp (assessed * grossE8) 100000000
+  let sltc := divR .halfUp (assessed * sltcE8) 100000000
+  let fdcMcv := if levyYear == 2026 then 9200 else 9000
+  let lgcMcv := if levyYear == 2026 then 29900 else 27000
+  let improved := hasImprovements && !isHalfClass
+  let fdc := if improved && assessed > 0 then divR .halfUp (min assessed fdcMcv * schoolE8) 100000000 else 0
+  let lgc := if primaryRes && improved && assessed > 0 then divR .halfUp (min assessed lgcMcv * schoolE8) 100000000 else 0
+  let netTax := pos (grossTax - sltc - fdc - lgc)
+  (assessed, grossTax, sltc, fdc + lgc, netTax)
+
+#guard (wiPropertyCalc 350000 "" "" true false 2025 0 (-1) 0).2.2.2.2 == 4620
+#guard (wiPropertyCalc 350000 "" "" true true 2025 0 (-1) 0).2.2.2.2 == 4430
+#guard (wiPropertyCalc 100000 "" "" false false 2025 0 (-1) 0).2.2.2.2 == 1338
+#guard (wiPropertyCalc 100000 "undeveloped" "" true false 2025 0 (-1) 0).2.2.2.2 == 669
+#guard (wiPropertyCalc 350000 "" "" true true 2026 0 (-1) 0).2.2.2.2 == 4408
+#guard (wiPropertyCalc 20000 "" "" true true 2025 0 (-1) 0).2.2.2.2 == 64
+#guard (wiPropertyCalc 350000 "" "city" true true 2025 0 (-1) 0).2.2.2.2 == 5368
+
+def wiStatePropertyCharges (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  if g.year != 2026 || strField h "usState" != "WI" then [] else
+  let fullVal :=
+    if has h "homeValue" then pos (intField h "homeValue")
+    else if has h "wiPropertyValue" then pos (intField h "wiPropertyValue")
+    else if has h "wiAssessedValue" then pos (intField h "wiAssessedValue")
+    else if has h "propertyValue" then pos (intField h "propertyValue")
+    else 0
+  let ppVal := pos (intField h "wiPersonalPropertyValue")
+  let realCh : List Charge :=
+    if fullVal <= 0 then [] else
+    let propClass := strField h "wiPropertyClass"
+    let muniType := strField h "wiMuniType"
+    let hasImp :=
+      if has h "hasImprovements" then boolField h "hasImprovements"
+      else if boolField h "vacantLand" then false
+      else true
+    let primaryRes := boolField h "primaryResidence" || boolField h "homestead"
+    let levyYear := intField h "wiLevyYear" 2025
+    let grossOv := pos (intField h "wiGrossRateE8")
+    let sltcOv := if has h "wiSltcRateE8" then pos (intField h "wiSltcRateE8") else -1
+    let schoolOv := pos (intField h "wiSchoolRateE8")
+    let (assessed, grossTax, sltc, billCredits, netTax) :=
+      wiPropertyCalc fullVal propClass muniType hasImp primaryRes levyYear grossOv sltcOv schoolOv
+    [charge .propertyRecurrent "Wisconsin local general property tax (net of ch. 79 credits)" assessed id (fun _ => netTax)
+      (event := "property") (level := .local)
+      (statute := s!"Wis. Stat. §§ 70.32(1),(4), 79.10(4),(5),(5m): gross {grossTax} minus School Levy Credit {sltc} minus First Dollar/Lottery credits {billCredits} = {netTax}; WI DOR TVC 2025 (collected 2026) & certified 2025/2026 DOR MCV notices")]
+  let ppCh : List Charge :=
+    if ppVal <= 0 then [] else
+    [charge .propertyRecurrent "Wisconsin personal property tax (exempt)" ppVal id (fun _ => 0)
+      (event := "personal property") (level := .local)
+      (statute := "Wis. Stat. § 70.111 (2023 WI Act 12, eff. Jan 1, 2024): all items of personal property exempt from taxation")]
+  realCh ++ ppCh
+
 def propertyCharges (g : CanonGlobal) : List Charge :=
   let ksHrProp : List Charge :=
     if g.year == 2026 && strField (hr g) "usState" == "KS" && has (hr g) "property" then
@@ -3456,7 +3717,7 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       | some ch => [ch]
       | none => []
     else []
-  ksHrProp ++ ctHrProp ++ nmHrProp ++ nyNonNycPropertyCharges g ++ orHrProp ++ propItems.zipIdx.filterMap fun (j, i) =>
+  ksHrProp ++ ctHrProp ++ nmHrProp ++ nyNonNycPropertyCharges g ++ orHrProp ++ wiStatePropertyCharges g ++ propItems.zipIdx.filterMap fun (j, i) =>
     let isNyc := nycRegion j
     if !has j "propertyState" && !isNyc then none else
     let st := strField j "propertyState"
@@ -4148,8 +4409,14 @@ def keyed (g : CanonGlobal) : Bool :=
   has (hr g) "usState" || (g.year == 2026 && strField (hr g) "salesTaxState" == "KS") || ((strField (hr g) "region").startsWith "SC-Horry" && has (hr g) "propertyType") || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
   || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
   || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal" || ((strField j "region").startsWith "SC-Horry" && has j "propertyType"))
-  || (g.year == 2026 && (nycRegion (hr g) || (arr ((hr g).getObjValD "assets")).any nycRegion))
+  || (g.year == 2026 && (nycRegion (hr g) || (arr ((hr g).getObjValD "assets")).any nycRegion
+      || (has (hr g) "propertyState" && (boolField (hr g) "schoolDistrictLevy" || has (hr g) "priorAssessedValue" || has (hr g) "justValue"
+          || has (hr g) "leasedDays" || has (hr g) "householdIncome" || has (hr g) "priorSchoolTaxCeiling"
+          || boolField (hr g) "disabledVeteran100Pct" || has (hr g) "districtPropertyValueGrowth"
+          || has (hr g) "enrichmentPennies"))
+      || (arr ((hr g).getObjValD "assets")).any (has · "propertyState")))
   || (g.entity == .company && (["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo", "vaPtet", "azPtet", "ncPtet", "ilPtet", "ilPassThroughWithholding", "guEmployerWithholding"].any (has (co g) ·) || (strField (co g) "usState" == "IL" && ["ptetElection", "ilPtetElected", "nonresidentDistributiveShare", "ilNonresidentShare"].any (has (co g) ·)) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added
+  || (g.entity == .company && (g.year == 2025 || g.year == 2026) && (has (co g) "utPtet" || (strField (co g) "usState" == "UT" && ["ptetElection", "utPtetElected"].any (has (co g) ·))))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "AL" && ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales"].any (has (co g) ·))
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
@@ -4319,7 +4586,7 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g ++ StatePitB3.ptetCompanyCharges g ++ StatePitB2.ncCompanyCharges g ++ UsGlobal.WvPit.wvCompanyCharges g ++ alCompanyCharges g else statePit g ++ PaPit.nonresCharges g ++ UsGlobal.StateParams26.nonres26 g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ MaEstate.charges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g ++ StatePitB3.ptetCompanyCharges g ++ StatePitB2.ncCompanyCharges g ++ UsGlobal.WvPit.wvCompanyCharges g ++ alCompanyCharges g ++ utPtetCompanyCharges g else statePit g ++ PaPit.nonresCharges g ++ UsGlobal.StateParams26.nonres26 g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ MaEstate.charges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           -- usb1 30 Nov 2026: N.Y. Tax Law § 954 (a) (3): taxable gifts (IRC § 2503) within three years of death, deaths before 2032

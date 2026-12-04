@@ -186,7 +186,7 @@ def sdPropertyClassCharges (g : CanonGlobal) : List Charge :=
 def engineCharges (table : List (String × PropertyParams)) (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := g.household.raw
-  (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j, i) =>
+  let assetCharges := (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j, i) =>
     -- model review, 2 Dec 2026 (CALC-US-1): a record without a region lies in the state the household states (not California:
     -- that stays with the Los Angeles default of UsGlobal/Transfers.lean)
     let r0 := strField j "region"
@@ -214,7 +214,7 @@ def engineCharges (table : List (String × PropertyParams)) (g : CanonGlobal) : 
          [charge .propertyRecurrent s!"{p.stateName} local property tax levies (state average effective rate)" v id
            (fun x => divR .halfUp (x * p.defaultEffE8) 100000000) (event := s!"asset {i+1}") (level := .local)
            (statute := stmt p p.defaultCite s!"no local rate given: the published state average effective rate {p.defaultEffE8} x 1e-8 of market value {v}")])
-  ++ sdPropertyClassCharges g
+  assetCharges ++ sdPropertyClassCharges g
 
 def engineNotes (table : List (String × PropertyParams)) (g : CanonGlobal) : List String :=
   if g.year != 2026 then [] else
