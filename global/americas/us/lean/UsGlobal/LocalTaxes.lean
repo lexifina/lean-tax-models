@@ -1887,7 +1887,176 @@ def ohMuniIncomeF : Family :=
 #guard ohMuniIncomeCalc 75000 250 100 250 1500 75000 true == 375
 #guard ohMuniIncomeCalc 75000 125 75 94 1500 75000 true == 233
 
-def families : List Family := [family, hotelFeeF, gaLocalSalesF, cookCountyPropertyF, miCityIncomeF, moEarningsTaxF, chicagoUseF, deMuniEventLodgingF, inMuniWheelF, txLocalPropertyF, orExtraF, wilmingtonDeEitF, paMuniEitF, ohMuniIncomeF]
+
+/-!
+## Pennsylvania school district earned income tax, Local Services Tax, and Philadelphia School Income Tax (uso77, 2026-12-04)
+
+Official primary sources read (fetched 2026-12-04):
+1. PA Act 511 of 1965 (Local Tax Enabling Act), https://www.legis.state.pa.us/WU01/LI/LI/US/HTM/1965/0/0511..HTM:
+   - 53 P.S. § 6924.311(3) (Sec. 311(3)): "On wages, salaries, commissions and other earned income of individuals,
+     one percent." Duplication sharing clause: "one-half of the rate, as above limited" (0.5% each for municipality
+     and school district absent agreement or statutory exception).
+   - 53 P.S. § 6924.301.1(f)(5) (Sec. 301.1(f)(5)) & § 6924.312: prohibits school districts of the 2nd, 3rd, and 4th
+     classes from levying a tax on "salaries, wages, commissions, compensation and earned income of nonresidents".
+   - 53 P.S. § 6924.311(8) & § 6924.301.1(f)(9)(vi): "The local services tax shall be no more than fifty-two dollars
+     ($52) on each person for each calendar year"; school district share capped at "five dollars ($5)" unless grandfathered.
+   - 53 P.S. § 6924.301.1(e)(1): mandatory low-income exemption for persons with earned income and net profits of
+     "less than twelve thousand dollars ($12,000) in the calendar year" when combined LST exceeds ten dollars ($10).
+2. PA Act 1 of 2006 (Taxpayer Relief Act), https://www.legis.state.pa.us/WU01/LI/LI/US/HTM/2006/1/0001..HTM:
+   - 53 P.S. §§ 6926.321, 6926.322: authorizes voter-approved additional resident school district earned income tax
+     above the Act 511 0.5% split to fund homestead and farmstead property tax exclusions.
+3. PA Act 508 of 1961 (24 P.S. § 588.2), https://www.legis.state.pa.us/WU01/LI/LI/US/HTM/1961/0/0508..HTM, and
+   PA DCED Taxation Manual (Nov 2022), https://dced.pa.gov/download/taxation-manual/ (Table: First Class A School
+   Districts Potential Tax Sources): "Earned Income | 2 percent | 24 P.S. §§ 588.2 & 6-652.1(a)(2)" (School District
+   of Pittsburgh separate statutory 2.0% resident EIT).
+4. PA DCED Local Services Tax official page, https://dced.pa.gov/local-government/local-income-tax-information/local-services-tax/:
+   confirms $52 annual cap, $5 school district cap, and mandatory $12,000 low-income exemption when combined LST > $10.
+5. City of Philadelphia Tax Rate Schedule, https://www.phila.gov/documents/tax-rate-schedule/:
+   "School Income Tax (School District): 2026 3.735% on unearned income; 2025 3.74% on unearned income"
+   (53 P.S. § 16101; Phila. Code § 19-1804).
+
+Years in force: 2025 and 2026 (guarded to `g.year == 2025 || g.year == 2026`).
+Conditions:
+- Philadelphia School Income Tax (flat household input without `paPhilaBusinessAndSchoolTax`): `usState == "PA"`,
+  `city` = Philadelphia, resident (default true), unearned base (`dividends + shortTermCapGains + taxableUnearnedIncome`),
+  2025 rate 3.74% (`3740`/100000), 2026 rate 3.735% (`3735`/100000).
+- School District of Pittsburgh resident EIT: `usState == "PA"`, `schoolDistrict` = Pittsburgh, resident, 2.0% (`200` bp;
+  overrideable via `sdEitRateBp`).
+- Act 511 / Act 1 non-Philadelphia, non-Pittsburgh school district EIT: `usState == "PA"` and `schoolDistrict` or
+  `workMunicipality` given. Nonresidents (`residentState != "" && residentState != "PA"`, or `schoolDistrictResident == false`
+  / `resident == false`) owe $0 school district EIT and pay only municipal nonresident EIT (`muniNonresEitRateBp`, default
+  statutory Act 511 `100` bp). Residents pay Act 511 standard 0.5% (`50` bp) split (overrideable via `sdEitRateBp`), plus
+  optional Act 1 referendum additional rate (`act1SdEitRateBp`, input flag since local district referendum schedules vary).
+  When `municipality` is also provided without `homeRuleException`, combined Act 511 municipal + school district rate is
+  capped at 1.0% (`100` bp) with 50/50 sharing.
+- PA Local Services Tax: triggered when `schoolDistrict` = Pittsburgh or any of `lstCombined`, `lstMuni`, `lstSd` is
+  supplied; caps school district share at $5 unless `lstSdGrandfathered`, caps combined annual LST at $52, and applies the
+  mandatory $12,000 low-income earned income exemption whenever combined LST > $10.
+- Not modelled: per-district municipal/SD ordinance lookup table, interstate reciprocity
+  credits, Philadelphia SIT exclusions for S-corp/mutual-fund specifics beyond supplied taxable unearned income.
+-/
+
+def paPhilaSitCalc (yr : Nat) (base : Int) : Int :=
+  let rate : Int := if yr == 2025 then 3740 else 3735
+  divR .halfUp (pos base * rate) 100000
+
+def paLstCalc (earned muniLst sdLst combinedOpt : Int) (hasCombined grandfathered : Bool) : Int :=
+  let effSd := if grandfathered then pos sdLst else min 5 (pos sdLst)
+  let raw := if hasCombined then pos combinedOpt else pos muniLst + effSd
+  let capped := min 52 raw
+  if pos earned == 0 then 0
+  else if capped > 10 && pos earned < 12000 then 0
+  else capped
+
+def paAct511CombinedBp (rawSdBp rawMuniBp act1Bp : Int) (homeRule : Bool) : Int × Int :=
+  let effSdBase :=
+    if homeRule then pos rawSdBp
+    else if pos rawSdBp + pos rawMuniBp > 100 then min (pos rawSdBp) 50
+    else pos rawSdBp
+  let effMuni :=
+    if homeRule then pos rawMuniBp
+    else min (pos rawMuniBp) (pos (100 - effSdBase))
+  (effSdBase + pos act1Bp, effMuni)
+
+def paSchoolDistrictCharges (g : CanonGlobal) : List Charge :=
+  if !(g.year == 2025 || g.year == 2026) || g.entity == .company then [] else
+  let h := hr g
+  if strField h "usState" != "PA" then [] else
+  let resState := (strField h "residentState").trimAscii.toString.toUpper
+  let stateRes := resState == "" || resState == "PA"
+  let rawCity := (strField h "city").trimAscii.toString
+  let ck := normCityKey rawCity
+  let isPhilaCity := ck == "philadelphia" || ck == "phila" || ck == "city of philadelphia"
+  -- 1. Philadelphia School Income Tax on flat household inputs (when paPhilaBusinessAndSchoolTax object is absent)
+  let philaSitCharges : List Charge :=
+    if !isPhilaCity || hasK h "paPhilaBusinessAndSchoolTax" then [] else
+    let res := stateRes && boolField h "cityResident" (boolField h "resident" true)
+    if !res then [] else
+    let sitBase := pos g.household.dividends + pos (intField h "shortTermCapGains") + pos (intField h "taxableUnearnedIncome")
+    if sitBase == 0 then [] else
+    let due := paPhilaSitCalc g.year sitBase
+    let rateStr := if g.year == 2025 then "3.74%" else "3.735%"
+    [flatCharge .pit "Philadelphia school income tax" due (level := .local) (base := sitBase)
+      (statute := s!"53 P.S. § 16101; Phila. Code § 19-1804 (Philadelphia School Income Tax, {rateStr} on resident unearned income); {g.year}")]
+  -- 2. PA school district EIT, Act 511 combined cap, Act 1 additional rate, nonresident rule, and Local Services Tax
+  let rawSd := (strField h "schoolDistrict").trimAscii.toString
+  let sdKey := normCityKey rawSd
+  let isPgh := sdKey == "pittsburgh" || sdKey == "pittsburghsd"
+    || sdKey == "pittsburgh school district" || sdKey == "school district of pittsburgh"
+  let isPhilaSd := sdKey == "philadelphia" || sdKey == "philadelphiasd"
+    || sdKey == "school district of philadelphia"
+  let rawMuni := (strField h "municipality").trimAscii.toString
+  let rawWorkMuni := (strField h "workMunicipality").trimAscii.toString
+  let hasLstInput := isPgh || hasK h "lstCombined" || hasK h "lstMuni" || hasK h "lstSd"
+  let sdRes := stateRes && boolField h "schoolDistrictResident" (boolField h "resident" true)
+  let base := householdEarnedBase g h "paSdEarnings" "paSourceEarnings" sdRes
+  let eitCharges : List Charge :=
+    if rawSd == "" && rawWorkMuni == "" then []
+    else if !sdRes then
+      -- 53 P.S. §§ 6924.301.1(f)(5), 6924.312: PA 2nd/3rd/4th class school districts cannot tax nonresidents;
+      -- workplace nonresidents pay only municipal nonresident EIT.
+      let muniName := if rawWorkMuni != "" then rawWorkMuni else rawMuni
+      if muniName == "" || ck != "" then [] else
+      let nonresBp := if hasK h "muniNonresEitRateBp" then pos (intField h "muniNonresEitRateBp") else 100
+      let due := paMuniEitCalc base nonresBp
+      [flatCharge .pit s!"Pennsylvania municipal nonresident earned income tax ({muniName})" due (level := .local) (base := base)
+        (statute := s!"53 P.S. §§ 6924.301.1(f)(5), 6924.311(3), 6924.312 (nonresident exempt from PA school district EIT; municipal nonresident EIT {nonresBp} bp, {muniName}, PA); {g.year}")]
+    else if rawSd == "" || isPhilaSd then []
+    else if isPgh then
+      -- 24 P.S. §§ 588.2, 6-652.1(a)(2): School District of Pittsburgh separate statutory 2.0% resident EIT.
+      let sdBp := if hasK h "sdEitRateBp" then pos (intField h "sdEitRateBp") else 200
+      let due := paMuniEitCalc base sdBp
+      [flatCharge .pit s!"Pennsylvania school district earned income tax ({rawSd})" due (level := .local) (base := base)
+        (statute := s!"24 P.S. §§ 588.2, 6-652.1(a)(2); 53 P.S. § 6924.311(3) (School District of Pittsburgh statutory resident EIT {sdBp} bp); {g.year}")]
+    else
+      let act1Bp := pos (intField h "act1SdEitRateBp")
+      let homeRule := boolField h "homeRuleException" false
+      if rawMuni != "" && ck == "" then
+        let rawSdBp := if hasK h "sdEitRateBp" then pos (intField h "sdEitRateBp") else 50
+        let rawMuniBp := if hasK h "muniEitRateBp" then pos (intField h "muniEitRateBp") else 50
+        let (effSdBp, effMuniBp) := paAct511CombinedBp rawSdBp rawMuniBp act1Bp homeRule
+        let sdDue := paMuniEitCalc base effSdBp
+        let muniDue := paMuniEitCalc base effMuniBp
+        [flatCharge .pit s!"Pennsylvania school district earned income tax ({rawSd})" sdDue (level := .local) (base := base)
+          (statute := s!"53 P.S. §§ 6924.301.1, 6924.311(3){if act1Bp > 0 then ", 6926.321, 6926.322" else ""} (PA Act 511 combined 1% cap / sharing split; SD {rawSd} {effSdBp} bp); {g.year}"),
+         flatCharge .pit s!"Pennsylvania municipal earned income tax ({rawMuni})" muniDue (level := .local) (base := base)
+          (statute := s!"53 P.S. § 6924.311(3) (PA Act 511 combined 1% cap / sharing split; municipality {rawMuni} {effMuniBp} bp); {g.year}")]
+      else
+        let baseSdBp := if hasK h "sdEitRateBp" then pos (intField h "sdEitRateBp") else 50
+        let totalSdBp := baseSdBp + act1Bp
+        let due := paMuniEitCalc base totalSdBp
+        [flatCharge .pit s!"Pennsylvania school district earned income tax ({rawSd})" due (level := .local) (base := base)
+          (statute := s!"53 P.S. §§ 6924.301.1, 6924.311(3){if act1Bp > 0 then "; 53 P.S. §§ 6926.321, 6926.322 (Act 1 voter-approved additional rate " ++ toString act1Bp ++ " bp)" else ""} (PA school district resident EIT, {rawSd}, {totalSdBp} bp); {g.year}")]
+  let lstCharges : List Charge :=
+    if !hasLstInput then [] else
+    let muniLst := intField h "lstMuni" 47
+    let sdLst := intField h "lstSd" 5
+    let hasComb := hasK h "lstCombined"
+    let combOpt := intField h "lstCombined"
+    let gf := boolField h "lstSdGrandfathered" false
+    let lstDue := paLstCalc base muniLst sdLst combOpt hasComb gf
+    let place := if rawMuni != "" then rawMuni else if rawSd != "" then rawSd else rawWorkMuni
+    [flatCharge .other s!"Pennsylvania local services tax ({place})" lstDue (level := .local) (base := base)
+      (statute := s!"53 P.S. §§ 6924.301.1(e)(1), 6924.311(8) (PA Local Services Tax, $52 combined cap, $5 SD cap unless grandfathered, mandatory $12,000 low-income exemption when combined > $10; {place}); {g.year}")]
+  philaSitCharges ++ eitCharges ++ lstCharges
+
+def paSchoolDistrictF : Family :=
+  { name := "1155 Pennsylvania school district EIT, LST, and Philadelphia SIT (53 P.S. §§ 6924.301.1, 6924.311, 6924.312, 6926.321, 16101; 24 P.S. § 588.2)",
+    covers := [],
+    run := fun _ g _ => paSchoolDistrictCharges g }
+
+#guard paPhilaSitCalc 2025 25000 == 935
+#guard paPhilaSitCalc 2026 20000 == 747
+#guard paMuniEitCalc 75000 200 == 1500
+#guard paMuniEitCalc 90000 50 == 450
+#guard paAct511CombinedBp 80 80 0 false == (50, 50)
+#guard paAct511CombinedBp 50 50 45 false == (95, 50)
+#guard paLstCalc 45000 47 5 0 false false == 52
+#guard paLstCalc 45000 47 10 0 false false == 52
+#guard paLstCalc 10500 47 5 0 false false == 0
+#guard paLstCalc 10500 5 5 0 false false == 10
+
+def families : List Family := [family, hotelFeeF, gaLocalSalesF, cookCountyPropertyF, miCityIncomeF, moEarningsTaxF, chicagoUseF, deMuniEventLodgingF, inMuniWheelF, txLocalPropertyF, orExtraF, wilmingtonDeEitF, paMuniEitF, ohMuniIncomeF, paSchoolDistrictF]
 
 -- hand figures: single NYC TI 92,000 -> 1,813 + 3.876 % x 42,000 = 3,440
 #guard nycTax "S" 92000 == 3440

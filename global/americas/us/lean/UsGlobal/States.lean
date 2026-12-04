@@ -3885,6 +3885,87 @@ def neCharges26 (g : CanonGlobal) : List Charge :=
     (credit := totalCredit) (refundable := true) (level := .state)
     (statute := s!"Neb. Rev. Stat. §§ 77-2715, 77-2716(15), 77-2733, 77-3101 to 77-3106; 50 U.S.C. § 4001 (tax year 2026)")]
 
+/-- Massachusetts 2026 individual income tax extensions beyond StateEngine26:
+  1. College tuition deduction above 25% of MA AGI (M.G.L. c. 62, § 3(B)(a)(11), residents only)
+     and MA 529 college savings / prepaid tuition deduction up to $1,000 ($2,000 MFJ)
+     (M.G.L. c. 62, § 3(B)(a)(19)).
+  2. Net Part A / Part C capital loss offset against Part A interest and dividends up to $2,000/yr
+     (M.G.L. c. 62, § 2(c)(2), (4)).
+  3. Resident credit for income taxes paid to another state, US territory, or Canadian province,
+     net of any federal credit, capped at MA tax * (other-state MA income / total MA income)
+     (M.G.L. c. 62, § 6(a)).
+  4. Undergraduate student loan interest deduction (M.G.L. c. 62, § 3(B)(a)(12), full deduction,
+     no income phase-out) and charitable contribution deduction (M.G.L. c. 62, § 3(B)(a)(13),
+     allowed for TY 2026 since 2025 Part B rate was 5.0%; available to non-itemizers; excludes
+     household goods/used clothing; IRC § 170 60% AGI cap; static Jan 1, 2024 IRC conformity
+     per TIR 26-4). -/
+def maCharges26 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let extKeys : List String := [
+    "maCollegeTuition", "collegeTuition", "tuitionPaid",
+    "ma529Contribution", "collegeSavingsContribution", "maCollegeSavings",
+    "shortTermCapitalGains", "maCapitalLoss", "capitalLoss", "netCapitalLoss",
+    "otherStateTaxPaid", "otherStateIncomeTaxPaid", "foreignIncomeTaxPaid",
+    "maStudentLoanInterest", "undergraduateStudentLoanInterest", "studentLoanInterest",
+    "maCharitableContributions", "charitableContributions"
+  ]
+  if !(extKeys.any (has h ·)) then
+    UsGlobal.StateParams26.charges26 "MA" g
+  else
+    match UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pMA g with
+    | none => UsGlobal.StateParams26.charges26 "MA" g
+    | some r =>
+      let p := UsGlobal.StateParams26.pMA
+      let isNonres := strField h "residency" == "nonresident" || boolField h "nonresident" false || !(boolField h "resident" true)
+      let isPartYear := strField h "residency" == "partYear" || strField h "residency" == "part_year" || boolField h "partYear" false
+      let isFullRes := !isNonres && !isPartYear
+      -- Statutory MA AGI (M.G.L. c. 62, § 2(d)) is before the § 3(B)(a)(3) FICA deduction (payrollDedMax = $2,000/filer).
+      let filers := if g.household.married && r.filing == "mfj" then g.household.adults.take 2 else g.household.adults.take 1
+      let payDed := isum (filers.map (fun a => min p.payrollDedMax (divR .halfUp (pos a.wages * 765) 10000)))
+      let stAgi := pos (r.stAgi + payDed)
+      -- 1a. College tuition deduction (M.G.L. c. 62, § 3(B)(a)(11)): residents only; excess over 25% of MA AGI.
+      let rawTuition := pos (intField h "maCollegeTuition") + pos (intField h "collegeTuition") + pos (intField h "tuitionPaid")
+      let aid := pos (intField h "collegeScholarships") + pos (intField h "scholarships") + pos (intField h "financialAid")
+      let netTuition := pos (rawTuition - aid)
+      let tuitionDed := if isFullRes && netTuition > 0 then pos (netTuition - divR .halfUp (stAgi * 25) 100) else 0
+      -- 1b. MA 529 college savings / prepaid tuition deduction (M.G.L. c. 62, § 3(B)(a)(19)): $1,000 ($2,000 MFJ).
+      let contrib529 := pos (intField h "ma529Contribution") + pos (intField h "collegeSavingsContribution") + pos (intField h "maCollegeSavings")
+      let cap529 := if r.filing == "mfj" then 2000 else 1000
+      let ded529 := min cap529 contrib529
+      -- 2. Net capital loss offset against Part A interest & dividends (M.G.L. c. 62, § 2(c)(2), (4)): max $2,000/yr.
+      let stcgLoss := pos (- (intField h "shortTermCapitalGains"))
+      let explCapLoss := pos (intField h "maCapitalLoss") + pos (intField h "capitalLoss") + pos (intField h "netCapitalLoss")
+      let capLoss := stcgLoss + explCapLoss
+      let partAIntDiv := pos g.household.interest + pos g.household.dividends
+      let capLossDed := min 2000 (min capLoss partAIntDiv)
+      -- 4a. Undergraduate student loan interest deduction (M.G.L. c. 62, § 3(B)(a)(12)): full amount paid.
+      let stuLoanDed := pos (intField h "maStudentLoanInterest") + pos (intField h "undergraduateStudentLoanInterest") + pos (intField h "studentLoanInterest")
+      -- 4b. Charitable contribution deduction (M.G.L. c. 62, § 3(B)(a)(13)): allowed in 2026 (2025 Part B rate was 5.0%);
+      -- non-itemizers eligible; excludes household goods & used clothing; IRC § 170(b)(1)(G) 60% AGI limit.
+      let rawChar := pos (intField h "maCharitableContributions") + pos (intField h "charitableContributions")
+      let exclChar := pos (intField h "householdGoodsCharitable") + pos (intField h "usedClothingCharitable")
+      let charDed := min (pos (rawChar - exclChar)) (divR .halfUp (stAgi * 60) 100)
+      let extraDed := tuitionDed + ded529 + capLossDed + stuLoanDed + charDed
+      let adjTaxable := pos (r.taxable - extraDed)
+      let adjGross := divR .halfUp (UsGlobal.StateEngine26.taxBp p r.filing adjTaxable) 10000
+      -- 3. Resident credit for income taxes paid to other states/territories/Canada (M.G.L. c. 62, § 6(a)).
+      let rawOtherTax := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStateIncomeTaxPaid") + pos (intField h "foreignIncomeTaxPaid")
+      let fedFtc := pos (intField h "federalForeignTaxCredit")
+      let netOtherTax := pos (rawOtherTax - fedFtc)
+      let otherIncRaw := pos (intField h "otherStateIncome") + pos (intField h "otherStateWages") + pos (intField h "otherStateSourceIncome")
+      let otherIncNum := if otherIncRaw > 0 then min otherIncRaw stAgi else stAgi
+      let osCap := if stAgi > 0 then divR .down (adjGross * otherIncNum) stAgi else 0
+      let osCr := if !isNonres && netOtherTax > 0 then min adjGross (min netOtherTax osCap) else 0
+      if extraDed == 0 && osCr == 0 then
+        UsGlobal.StateParams26.charges26 "MA" g
+      else
+        -- All credits in pMA.credits (EITC 40% and CFTC $440/dep) are refundable; osCr is capped at adjGross (nonrefundable).
+        let totCr := osCr + r.credit
+        [charge .pit "Massachusetts income tax" r.stAgi (fun _ => adjTaxable) (fun _ => adjGross)
+          (credit := totCr) (refundable := true) (level := .state)
+          (statute := s!"Massachusetts income tax, tax year 2026 (M.G.L. c. 62, §§ 2(c)(2),(4), 3(B)(a)(11),(12),(13),(19), 4, 6(a),(h),(x); TIR 26-4): {r.filing} filing, MA AGI {r.stAgi}, base taxable {r.taxable}, extra deductions {extraDed} (tuition {tuitionDed}, 529 {ded529}, capLoss {capLossDed}, stuLoan {stuLoanDed}, charity {charDed}), taxable {adjTaxable}, gross {adjGross}, other-state credit {osCr}, refundable credits {r.credit}")]
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -3912,6 +3993,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if g.year == 2026 && st == "WI" then wiCharges26 g  -- uso28: WI 2026 MFS, credits, Homestead, SB L5/L16/L17, PTET
   else if g.year == 2026 && st == "DC" then dcCharges26 g  -- uso73: DC 2026 Schedule H property tax credit (D.C. Code § 47-1806.06)
   else if g.year == 2026 && st == "NE" then neCharges26 g  -- uso82: NE 2026 military/Form 9N & Volunteer Emergency Responders credit
+  else if g.year == 2026 && st == "MA" then maCharges26 g  -- uso63: MA 2026 tuition/529, cap-loss, other-state credit, student loan & charity
   else if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParams26.charges26 st g  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
   else if st == "CA" then
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
