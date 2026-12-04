@@ -927,8 +927,11 @@ def soleJobPayroll? (year : Nat) (household : Canon) (adult : Adult) (index : Na
   return (toEuro employee, toEuro employer)
 
 def classOneWeekBasisMissing (year : Nat) (household : Canon) (adult : Adult) (index : Nat) : Bool := Id.run do
-  -- Cap.318 arts.5,7(1), First Schedule II.3; L.N.462/2021,334/2022 arts.2–3, L.N.287/2023,342/2024 and S.L.452.139 arts.3–4: ordinary full-year projection only.
-  unless classOneWeeklyEvidenceYear year && household.year == year && adult.age ≥ 18 && adult.age < 65 &&
+  -- Social Security Act (Cap. 318) art. 5, First Schedule Part II item 3 (employment <8 hours/week is excepted),
+  -- art. 7(2)(a) first proviso, Tenth Schedule Part I Category B; S.L. 452.139 (2026 weekly NMW EUR 229.44):
+  -- Cap. 318 sets no annual-wage cutoff for Class 1 liability. For 2026, only explicit weekly-hour or payroll
+  -- facts except an employee (<8 h/wk via soleJobBelowEight / soleJobPayroll?); retain 2022–2025 behavior unchanged.
+  unless (2022 ≤ year && year ≤ 2025) && household.year == year && adult.age ≥ 18 && adult.age < 65 &&
       adult.wages > 0 && adult.selfEmployment == 0 && adult.pension == 0 do return false
   let some minimum := nmwWeekly18 year | return false
   unless (adult.wages * 100 + 50) * 40 < minimum * 8 * contribWeeks year do return false
@@ -1009,7 +1012,13 @@ def outWith (args : List String) (c : Canon) : Out :=
   let oth := other c o
   let ss := c.adults.map (projectedSocialY c.year)
   let ordinaryC1 := sumInts (ss.map (·.c1))
-  let elections := (arrField c.raw "adults").map (fun person => boolField person "mtInsurablePartTimeElection")
+  -- Social Security Act (Cap. 318) art. 7(2)(a) first proviso, Tenth Schedule Part I Category B; S.L. 452.139
+  -- (2026 NMW EUR 229.44/wk): for 2026, part-time employees earning below weekly NMW may elect 10% of actual basic
+  -- weekly wage; apply the 10% election when mtInsurablePartTimeElection is not stated, and honor explicit true/false.
+  let elections := (arrField c.raw "adults").map fun person =>
+    match (person.getObjVal? "mtInsurablePartTimeElection").bind Lean.Json.getBool? with
+    | .ok b => b
+    | .error _ => c.year == 2026
   let payrolls := c.adults.zipIdx.map fun (adult, index) => soleJobPayroll? c.year c adult index
   -- Cap. 318 art. 7(2)(a), Tenth Schedule I: the published 2025/2026 A/B tables start at “0.10” per week.
   let belowWeeklyTable := fun (adult : Adult) =>
@@ -1024,7 +1033,7 @@ def outWith (args : List String) (c : Canon) : Out :=
     else
       let ordinary := socialY c.year adult
       { ordinary with c1 := if belowWeeklyTable adult || classOneWeekBasisMissing c.year c adult index then 0 else
-          ordinary.c1 - class1ElectionReduction c.year adult ((elections[index]?).getD false) }
+          ordinary.c1 - class1ElectionReduction c.year adult ((elections[index]?).getD (c.year == 2026)) }
   let c1 := sumInts (current.map (·.c1))
   let unassessed := classOneUnassessedAdults c.year c
   let coveredClassTwo := fun (amounts : List Social) => sumInts (amounts.zipIdx.map fun (social, index) =>

@@ -28,6 +28,8 @@ structure PIn where
   pillar2 : Bool := false
   /-- optional: the 12 monthly wages (cents) for the withholding path (20 str. 2, 8 d.); empty = equal months -/
   months : List Int := []
+  /-- insured by the state under SDĮ (No. I-1343) 6 str. 4 d. (minor < 18, pensioner, or qualifying parent) -/
+  stateInsured : Bool := false
 
 structure POut where
   gmp : Int
@@ -79,16 +81,30 @@ def gmpOf (p : PIn) : Int := pos p.wages + pos p.ia + pos p.dividends + otherTax
 def employeeSocial (yp : YP) (p : PIn) : Int :=
   (vsd yp).amount (pos p.wages) + psd.amount (pos p.wages) + (if p.pillar2 then pillar2.amount (pos p.wages) else 0)
 
-/-- Individual-activity contributions: 90 % base capped at 43 VDU for both VSD (12.52 %) and PSD (6.98 %) (SDĮ 17 str.
-5 d., VMI `ia_vmi_gpm_2026.pdf` p. 13: "Metinė PSD įmoka nuo individualios veiklos apmokestinamųjų pajamų skaičiuojama
-nuo ne didesnės kaip 43VDU suma"), with the MMA monthly PSD minimum when the person has no employment insuring them. -/
+/-- Individual-activity and independent PSD contributions:
+- Individual activity (SDĮ No. I-1343 17 str. 5 d., VMI `ia_vmi_gpm_2026.pdf` pp. 13, 15-16): 90 % base capped at
+  43 VDU for both VSD (12.52 %) and PSD (6.98 %); monthly PSD floor of 6.98 % × MMA applies unless insured via
+  employment (17 str. 1 d.) or by the state (6 str. 4 d.).
+- Independent PSD from 2026 (SDĮ No. I-1343 17 str. 9 d.; EC DG EMPL `ec_ssr_lithuania_lt.pdf` pp. 15-16:
+  "Jei nepatenkate nė į vieną iš šių grupių, turite draustis privalomuoju sveikatos draudimu savarankiškai";
+  VMI `ia_vmi_gpm_2026.pdf` pp. 15-16): residents not insured via employment (wages > 0) and not state-insured
+  under 6 str. 4 d. pay 6.98 % × MMA monthly even when individual-activity income is 0. Guarded by `yp.year ≥ 2026`
+  so 2022-2025 outputs are unchanged. -/
 def iaSocial (yp : YP) (p : PIn) : Int :=
-  if p.ia ≤ 0 then 0 else
-  let base := min (divR .halfUp (iaBasePct * p.ia) 100) (iaCeilingVdu * yp.vdu)
-  let v := divR .halfUp (vsdRate * base) BP
-  let h := divR .halfUp (psdRate * base) BP
-  let hmin := if p.wages ≤ 0 then 12 * divR .halfUp (psdRate * yp.mma) BP else 0
-  v + max h hmin
+  if yp.year ≥ 2026 then
+    let hmin := if p.wages ≤ 0 && !p.stateInsured then 12 * divR .halfUp (psdRate * yp.mma) BP else 0
+    if p.ia ≤ 0 then hmin else
+    let base := min (divR .halfUp (iaBasePct * p.ia) 100) (iaCeilingVdu * yp.vdu)
+    let v := divR .halfUp (vsdRate * base) BP
+    let h := divR .halfUp (psdRate * base) BP
+    v + max h hmin
+  else
+    if p.ia ≤ 0 then 0 else
+    let base := min (divR .halfUp (iaBasePct * p.ia) 100) (iaCeilingVdu * yp.vdu)
+    let v := divR .halfUp (vsdRate * base) BP
+    let h := divR .halfUp (psdRate * base) BP
+    let hmin := if p.wages ≤ 0 then 12 * divR .halfUp (psdRate * yp.mma) BP else 0
+    v + max h hmin
 
 def person (yp : YP) (p : PIn) : POut :=
   let other := otherTaxable p
@@ -144,13 +160,29 @@ def persons (c : Canon) : List PIn :=
     let l := (arrField c.raw k).toList.filterMap fun j => match j.getNum? with
       | .ok n => some (cents (numToInt n)) | .error _ => none
     if l.length = 12 then l else []
-  let mk (a : Adult) (f : Int → Int) (ms : List Int) : PIn :=
+  -- SDĮ (No. I-1343) 6 str. 4 d. state-insured groups observable in `Canon`:
+  -- (1) pension recipients (`pension > 0`), (3) persons under 18 (`age < 18`), and
+  -- (7) one parent raising a child under 8 or raising two or more minor children (`age < 18`).
+  let hasParentCredit : Bool := c.children.any (fun ch => decide (ch.age < 8)) || decide (c.childrenUnder 18 ≥ 2)
+  let indivInsured (a : Adult) : Bool := decide (a.age < 18) || decide (a.pension > 0)
+  let mk (a : Adult) (f : Int → Int) (ms : List Int) (si : Bool) : PIn :=
     { wages := if ms.length = 12 then sumInts ms else cents a.wages, months := ms, ia := cents a.selfEmployment, interest := f (cents c.interest),
       dividends := f (cents c.dividends), gains := f (cents c.capitalGains), rent := f (cents c.rentalIncome),
-      ded := f (cents c.pensionContributions), pillar2 := p2 }
+      ded := f (cents c.pensionContributions), pillar2 := p2, stateInsured := si }
   match c.adults with
-  | [a] => [mk a id (monthsOf "monthlyWages1")]
-  | a :: b :: _ => [mk a half1 (monthsOf "monthlyWages1"), mk b half2 (monthsOf "monthlyWages2")]
+  | [a] => [mk a id (monthsOf "monthlyWages1") (indivInsured a || hasParentCredit)]
+  | a :: b :: _ =>
+    let msA := monthsOf "monthlyWages1"
+    let msB := monthsOf "monthlyWages2"
+    let wA := if msA.length = 12 then sumInts msA else cents a.wages
+    let wB := if msB.length = 12 then sumInts msB else cents b.wages
+    let indA := indivInsured a
+    let indB := indivInsured b
+    let needA := decide (wA ≤ 0) && !indA
+    let needB := decide (wB ≤ 0) && !indB
+    let parA := hasParentCredit && needA && (!needB || decide (a.selfEmployment ≤ b.selfEmployment))
+    let parB := hasParentCredit && needB && !parA
+    [mk a half1 msA (indA || parA), mk b half2 msB (indB || parB)]
   | [] => []
 
 /-- Child benefits (Išmokų vaikams įstatymas): universal 1.75 BSI per child; additional 1.03 BSI per child for 3+
@@ -218,7 +250,8 @@ def outWith (yp : YP) (c : Canon) : Out :=
       "pensions treated as exempt state social insurance pensions (17 str.)",
       "21 str. expenses: only the household pensionContributions (III pillar / life insurance), split equally",
       "additional child benefit for a disabled child; children 18-22 in education",
-      "2026: agricultural individual-activity 15/20 % schedule (GPMĮ 6 str. 9 d.) not separated from general individual activity"])
+      "2026: agricultural individual-activity 15/20 % schedule (GPMĮ 6 str. 9 d.) not separated from general individual activity",
+      "2026: SDĮ 6 str. 4 d. state-insured groups beyond minors (<18), pensioners (pension > 0) and qualifying parents (child <8 or 2+ under 18) — e.g. registered unemployed, full-time students, disabled without pension — are not in Canon"])
 
 def out (c : Canon) : Out := outWith (yearParams c.year) c
 

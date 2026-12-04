@@ -137,12 +137,14 @@ Official 2024 Code SHA256 557324ea7bd53515f953997ceaf912a1f161fe9d2daf8084315adc
 these nonindexed rules apply in 2025 and 2026. The existing household contract
 attributes its aggregate general business result to the head; ministry pay
 remains attributed to each specified adult. -/
-def seWithMinistry (computeSE : Int → Int → Int) (general : Int)
+def seWithMinistry (computeSE : Int → Int → Int) (generalHead generalSpouse : Int)
     (people : List Adult) (law : Nat) : Int :=
   match people with
-  | [] => computeSE general 0
-  | head :: rest =>
-    computeSE (general + ministerSeBase head law) (ficaWages head law)
+  | [] => computeSE generalHead 0
+  | [head] => computeSE (generalHead + ministerSeBase head law) (ficaWages head law)
+  | head :: spouse :: rest =>
+    computeSE (generalHead + ministerSeBase head law) (ficaWages head law)
+      + computeSE (generalSpouse + ministerSeBase spouse law) (ficaWages spouse law)
       + rest.foldl (fun acc p => acc + computeSE (ministerSeBase p law) (ficaWages p law)) 0
 
 /-- Pass-through income outside self-employment income (a limited partner's share, an S corporation share, § 1366);
@@ -159,7 +161,8 @@ def passiveBusiness (a : Adult) : Int :=
   else Compare.Extra.pos ((if a.x.limitedPartner then a.x.partnershipShare else 0) + a.x.sCorpShare)
 
 def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
-    (interest dividends gains rents gifts pc : Int) (hx : Compare.Extra.HouseX := {}) : Household :=
+    (interest dividends gains rents gifts pc : Int) (hx : Compare.Extra.HouseX := {})
+    (year : Nat := 2026) : Household :=
   let head := people.headD {}
   let spouse := people.tail.head?
   let sumP (f : Adult → Int) : Int := people.foldl (fun a p => a + f p) 0
@@ -174,6 +177,9 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
       wages := sumP (fun p => boxWages p hx.law),
       wagesSpouse := (match spouse with | some s => boxWages s hx.law | none => 0),
       seIncome := sumP seOf + Compare.Extra.activityBusiness hx + (if hx.oilGasWorkingInterest then og else 0),
+      -- 26 U.S.C. §§ 1401(a)-(b), 1402(b)(1)-(2), 164(f)(1): per-individual self-employment income for tax year 2026
+      -- (us_usc2024_1402.html SHA256 557324ea7bd53515f953997ceaf912a1f161fe9d2daf8084315adc842a800275)
+      seIncomeSpouse := if year >= 2026 then (match spouse with | some s => seOf s | none => 0) else 0,
       taxableInterest := interest + Compare.Extra.bondInterestTaxable hx,
       taxExemptInterest := Compare.Extra.exemptInterest hx,
       ordinaryDividends := dividends, qualifiedDividends := dividends,
@@ -221,7 +227,7 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
   -- IRC 164(f), 1402(a)(12),(b)(1): replace the general-business-only
   -- half-tax deduction by the deduction on combined earnings, without duplication.
   let halfAdjustment := if people.any (fun p => p.x.minister) then
-    seWithMinistry A.halfSeTaxCore h0.seIncome people hx.law - A.halfSeTax h0 else 0
+    seWithMinistry A.halfSeTaxCore (A.headSeIncome h0) h0.seIncomeSpouse people hx.law - A.halfSeTax h0 else 0
   let h0 := { h0 with otherIncome := h0.otherIncome - halfAdjustment }
   let rep := people.any (fun p => p.x.realEstateProfessional)
   -- IRC 469(a)(1),(c)(2),(d)(1),(i)(1)-(3): canonical and optional rental
@@ -270,21 +276,21 @@ def returns (c : Canon) : List Ret :=
   let fs (kids : List Child) : Filing := if kids.isEmpty then .single else .hoh
   match c.adults with
   | [a] => [{ h := mkHousehold (fs c.children) [a] c.children c.interest c.dividends c.capitalGains c.rentalIncome
-                c.charitable c.pensionContributions c.hx, rents := c.rentalIncome, people := [a], x := c.hx,
+                c.charitable c.pensionContributions c.hx c.year, rents := c.rentalIncome, people := [a], x := c.hx,
               pcShare := c.pensionContributions }]
   | [a, b] =>
     if c.married then
       [{ h := mkHousehold .mfj [a, b] c.children c.interest c.dividends c.capitalGains c.rentalIncome c.charitable
-          c.pensionContributions c.hx, rents := c.rentalIncome, people := [a, b], x := c.hx,
+          c.pensionContributions c.hx c.year, rents := c.rentalIncome, people := [a, b], x := c.hx,
          pcShare := c.pensionContributions / 2 }]
     else
       let x1 := c.hx.split half1
       let x2 := c.hx.split half2
       [{ h := mkHousehold (fs c.children) [a] c.children (half1 c.interest) (half1 c.dividends)
-          (half1 c.capitalGains) (half1 c.rentalIncome) (half1 c.charitable) (half1 c.pensionContributions) x1,
+          (half1 c.capitalGains) (half1 c.rentalIncome) (half1 c.charitable) (half1 c.pensionContributions) x1 c.year,
          rents := half1 c.rentalIncome, people := [a], x := x1, pcShare := half1 c.pensionContributions },
        { h := mkHousehold .single [b] [] (half2 c.interest) (half2 c.dividends) (half2 c.capitalGains)
-          (half2 c.rentalIncome) (half2 c.charitable) (half2 c.pensionContributions) x2,
+          (half2 c.rentalIncome) (half2 c.charitable) (half2 c.pensionContributions) x2 c.year,
          rents := half2 c.rentalIncome, people := [b], x := x2, pcShare := half2 c.pensionContributions }]
   | _ => []
 
@@ -357,7 +363,7 @@ def extraTaxes (x : Ret) (l : Line) : Int × Int :=
   -- IRC 1402(a),(a)(8),(12),(b): one tax on combined net earnings;
   -- replace, rather than add to, the general-business-only tax already in `l`.
   let seMin := if x.people.any (fun p => p.x.minister) then
-    seWithMinistry A.seTaxCore x.h.seIncome x.people x.x.law - l.seTax else 0
+    seWithMinistry A.seTaxCore (A.headSeIncome x.h) x.h.seIncomeSpouse x.people x.x.law - l.seTax else 0
   -- `law` pre-2013: no 20 % rate on net capital gain (§ 1 (h) (1) (D) before Pub. L. 112-240)
   let pre13 : Int := if Compare.Extra.preLaw x.x.law 2013 && ncg > 0 then
       0 - roundDollar (5 * (C.qdcg x.h.filing l.taxableIncome ncg).l20) 100 else 0
@@ -403,7 +409,7 @@ def Res.add (r : Res) (x : Ret) : Res :=
       if Compare.Extra.preLaw x.x.law 2013 then 0 else
       A.additionalMedicareCore x.h.filing
         (x.people.foldl (fun acc p => acc + ficaWages p x.x.law) 0)
-        (seWithMinistry (fun se _ => A.seIncome10k se) x.h.seIncome x.people x.x.law)
+        (seWithMinistry (fun se _ => A.seIncome10k se) (A.headSeIncome x.h) x.h.seIncomeSpouse x.people x.x.law)
       else l.additionalMedicare),
     fica := r.fica + x.people.foldl (fun a p => a + Compare26.Us.fica (ficaWages p x.x.law)) 0,
     se := r.se + l.seTax + xt.2, agi := r.agi + l.agi, ti := r.ti + l.taxableIncome, regular := r.regular + l.regularTax,
@@ -506,7 +512,7 @@ def out (c : Canon) : Out :=
   let i (x : Int) : Json := Lean.toJson x
   let unsup : List String :=
     ["state and local income taxes (not modelled; the federal return only)"] ++ priorUnsupported c
-      ++ (if c.adults.length = 2 && c.married && c.adults.all (fun p => p.selfEmployment ≠ 0) then
+      ++ (if c.year < 2026 && c.adults.length = 2 && c.married && c.adults.all (fun p => p.selfEmployment ≠ 0) then
             ["self-employment tax per spouse (the model puts all self-employment income on the head)"] else [])
       ++ (if c.adults.any (fun p => p.pension ≠ 0) then
             ["Social Security benefits (pensions read as fully taxable private pensions)"] else [])

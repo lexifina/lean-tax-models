@@ -95,9 +95,9 @@ def iraCoverage (h : Household) : Coverage := if h.activeParticipant then .self 
 
 /-- §219(f)(1) compensation of the head: wages plus earned income (§401(c)(2): net self-employment earnings after the
 §164(f) deduction). A self-employment loss does not reduce wages (Pub 590-A, "Self-employment loss"). -/
-def headCompensation (h : Household) : Int := max 0 (headWages h) + max 0 (h.seIncome - halfSeTax h)
+def headCompensation (h : Household) : Int := max 0 (headWages h) + max 0 (headSeIncome h - halfSeTaxHead h)
 
-def spouseCompensation (h : Household) : Int := max 0 h.wagesSpouse
+def spouseCompensation (h : Household) : Int := max 0 h.wagesSpouse + max 0 (h.seIncomeSpouse - halfSeTaxSpouse h)
 
 /-- §219 deduction for the household, given the §219(g)(3)(A) MAGI. `iraContributions` is the couple's total; its
 split between spouses is not in `Household`, so the most favourable split is assumed: on a joint return the total is
