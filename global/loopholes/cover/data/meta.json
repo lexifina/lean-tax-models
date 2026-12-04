@@ -145,7 +145,7 @@
 "currency": "EUR",
 "exe": "global/europe/be/lean/.lake/build/bin/beglobal",
 "fx": 0.885,
-"mtime": 1796296469,
+"mtime": 1796388571,
 "years": [
 2025,
 2026
@@ -1009,7 +1009,7 @@
 "currency": "KZT",
 "exe": "global/asiapac/kz/lean/.lake/build/bin/kzglobal",
 "fx": 515.0,
-"mtime": 1796387980,
+"mtime": 1796388825,
 "years": [
 2025,
 2026
@@ -2005,7 +2005,7 @@
 "currency": "EUR",
 "exe": "global/europe/xk/lean/.lake/build/bin/xkglobal",
 "fx": 0.885,
-"mtime": 1796240933,
+"mtime": 1796388669,
 "years": [
 2025,
 2026
