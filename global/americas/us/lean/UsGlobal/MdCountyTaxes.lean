@@ -168,7 +168,13 @@ def frederickRate2026Bp (jointLike : Bool) (ti : Int) : Int :=
 
 def countyCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
-  if (g.year != 2025 && g.year != 2026) || strField h "usState" != "MD" || strField h "county" == "" then [] else
+  let milDom : String :=
+    if g.year == 2026 && (boolField h "militarySpouse" || boolField h "activeDutyMilitary") then
+      let el := (strField h "electedTaxState").toUpper
+      if el != "" then el else (strField h "domicileState").toUpper
+    else ""
+  let effMdSt : String := if milDom != "" then milDom else strField h "usState"
+  if (g.year != 2025 && g.year != 2026) || effMdSt != "MD" || strField h "county" == "" then [] else
   let isMdExemptEntityLocal : Bool :=
     if g.year != 2026 then false else
     let e1 := (strField h "entity").toLower
@@ -199,7 +205,8 @@ def countyCharges (g : CanonGlobal) : List Charge :=
       let earned := g.household.gross
       let pov := if boolField h "mdPovertyEligible" then min (tax - eicCr) (frac (mulR earned effBp)) else 0
       let paid := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStatePteTax") + pos (intField h "otherStatePtetPaid")
-      let x := min ti (if has h "otherStateIncome" then pos (intField h "otherStateIncome") else pos (intField h "otherStateSourceIncome"))
+      let rawOth := if has h "otherStateIncome" then pos (intField h "otherStateIncome") else pos (intField h "otherStateSourceIncome")
+      let x := min ti (if g.year ≥ 2026 && strField h "otherState" != "" && paid > 0 && rawOth == 0 then ti else rawOth)
       let oth :=
         if paid == 0 || x == 0 || !(single g || has h "mdTaxableIncome") then 0 else
         let st : Int → Int := fun b => mdStateRate.tax {} b
@@ -238,7 +245,8 @@ def countyCharges (g : CanonGlobal) : List Charge :=
     -- § 10-703(d)(2): a member's pro rata share of pass-through entity tax paid to another state
     -- (`otherStatePteTax`, alias `otherStatePtetPaid`)
     let paid := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStatePteTax") + pos (intField h "otherStatePtetPaid")
-    let x := min ti (if has h "otherStateIncome" then pos (intField h "otherStateIncome") else pos (intField h "otherStateSourceIncome"))
+    let rawOth := if has h "otherStateIncome" then pos (intField h "otherStateIncome") else pos (intField h "otherStateSourceIncome")
+    let x := min ti (if g.year ≥ 2026 && strField h "otherState" != "" && paid > 0 && rawOth == 0 then ti else rawOth)
     let oth :=
       if !resident || paid == 0 || x == 0 || !(single g || has h "mdTaxableIncome") then 0 else
       let st : Int → Int := fun b => mdStateRate.tax {} b

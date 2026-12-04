@@ -62,13 +62,9 @@ def employerSuperYear26 (p : String) (w : Int) : Int :=
 def isEmployerSuperExempt (g : CanonGlobal) : Bool :=
   (g.household.bool? "nrSuperEmployerExempt").getD false
 
-/-- Unsupported notes for 2026 employer superannuation when required pay-period or individual-employee facts are absent. -/
+/-- Unsupported notes for 2026 employer superannuation when required pay-period facts are absent. -/
 def employerSuperUnsupported26 (g : CanonGlobal) : List String :=
-  if g.entity == .company then
-    if g.company.payroll > 0 then
-      ["2200 Naoero Super Scheme employer contribution: individual employee residency, age (18+), basic salary by pay period and Schedule 2 ownership/asset exemption are not in aggregate company payroll (Naoero Superannuation Act 2018 ss. 22, 23, 28, 50A, Sch. 2); not assessed (incomplete)"]
-    else []
-  else
+  if g.entity == .company then [] else
     let resident := (g.household.bool? "resident").getD true
     let p := (g.household.str? "payPeriod").getD "monthly"
     if !isEmployerSuperExempt g && !NrTax.isStandardPeriod p && g.household.adults.any (NrTax.eligibleForSuper resident) then

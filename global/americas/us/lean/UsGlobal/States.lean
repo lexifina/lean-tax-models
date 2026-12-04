@@ -65,6 +65,7 @@ import UsGlobal.ArkansasFranchise
 import UsGlobal.NorthCarolinaInsurancePremiums
 import UsGlobal.NewYorkCiderNycAlcohol
 import UsGlobal.IndianaSalesDisclosure
+import UsGlobal.PittsburghPayrollExpense
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -3987,16 +3988,284 @@ def maCharges26 (g : CanonGlobal) : List Charge :=
           (credit := totCr) (refundable := true) (level := .state)
           (statute := s!"Massachusetts income tax, tax year 2026 (M.G.L. c. 62, §§ 2(c)(2),(4), 3(B)(a)(11),(12),(13),(19), 4, 6(a),(h),(x); TIR 26-4): {r.filing} filing, MA AGI {r.stAgi}, base taxable {r.taxable}, extra deductions {extraDed} (tuition {tuitionDed}, 529 {ded529}, capLoss {capLossDed}, stuLoan {stuLoanDed}, charity {charDed}), taxable {adjTaxable}, gross {adjGross}, other-state credit {osCr}, refundable credits {r.credit}")]
 
+/-- Interstate individual income tax rules for tax year 2026 (uso69, 4 Neon, 2026-12-04):
+  1. Cal. Rev. & Tax. Code §§ 17041(b),(i), 17951, 17952, 18002 (FTB Form 540NR / Pub. 1031 / Sched. S):
+     nonresident California Method proration, intangible business-situs test (§ 17952), reverse credit
+     for AZ/GU/OR/VA residents (§ 18002; IN removed eff. 2017), 4 U.S.C. § 114 retirement/10-yr NQDC ban,
+     and 49 U.S.C. §§ 11502, 14503, 40116(f) interstate carrier crew (>50% airline duty threshold).
+  2. Va. Code §§ 58.1-302, 58.1-325: 183-day statutory residency, nonresident allocation, DC/KY/MD/PA/WV reciprocity.
+  3. Iowa Code §§ 422.5(1)(j), 422.8(1)-(2): nonresident workState sourcing with Illinois wage reciprocity.
+  4. N.Y. Tax Law §§ 601(e), 605(b)(1)(B), 631; 20 NYCRR § 132.18(a): statutory residency (>11 mo abode +
+     184+ days), nonresident worldwide-rate proration, convenience-of-the-employer rule, 4 U.S.C. § 114(b)(1)(I).
+  5. N.J.S.A. § 54A:5-8(a)(3): nonresident sourcing, PA reciprocity, retaliatory convenience rule (DE, NE, NY).
+  6. Conn. Gen. Stat. § 12-711(b)(2)(C): nonresident sourcing and reciprocal convenience rule (DE, NE, NY, PA).
+  7. 30 Del. C. §§ 1103, 1121-1124: >183-day statutory residency and workState nonresident proration.
+  8. Md. Code, Tax-Gen. §§ 10-101(k), 10-210: 183-day statutory residency, nonresident proration, DC/PA/VA/WV reciprocity.
+  9. 72 P.S. §§ 7301(k), 7308, 7314: 183-day residency, nonresident 3.07% tax, IN/MD/NJ/OH/VA/WV reciprocity.
+  10. 35 ILCS 5/301, 5/302(b), 5/601(b)(3): nonresident allocation and IA/KY/MI/WI wage reciprocity.
+Guarded strictly to tax year 2026 so 2022-2025 rows are untouched. -/
+def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let workSt : String := (strField h "workState").toUpper
+  let empSt : String := (strField h "employerState").toUpper
+  let formerSt : String := (strField h "formerState").toUpper
+  let adultWages : Int := isum (g.household.adults.map (·.wages))
+  let hhWages : Int := if adultWages > 0 then adultWages else pos (intField h "wages")
+  let worldX : Int := max x hhWages
+  -- 49 U.S.C. §§ 11502, 14503, 40116(f): interstate rail/motor carrier crew exempt from nonresident wage tax;
+  -- air carrier crew subject to nonresident tax only in a state where >50% of pay/duty is earned.
+  let railOrMotor : Bool := boolField h "railEmployee" || boolField h "motorCarrierEmployee"
+  let isAir : Bool := boolField h "airlineCrew"
+  let nonresWagesOk : Bool := !railOrMotor && !isAir
+  -- 4 U.S.C. § 114(b)(1)(I): nonqualified deferred compensation exempt from nonresident state tax when paid
+  -- over life/life expectancy or substantially equal periodic payments for >= 10 years.
+  let nqdcAmt : Int := pos (intField h "periodicDeferredComp")
+  let nqdcYears : Int := intField h "payoutYears"
+  let nqdcTaxableNr : Bool := nqdcAmt > 0 && !boolField h "lifeAnnuity" && nqdcYears > 0 && nqdcYears < 10
+  let bonaFide : Bool := boolField h "bonaFideEmployerOffice"
+  let remDays : Int := pos (intField h "remoteDays")
+  -- 1. California nonresident (Cal. R&TC §§ 17041(b),(i), 17951, 17952, 18002; 4 U.S.C. § 114; 49 U.S.C. § 40116(f))
+  let caNr : List Charge :=
+    if effSt == "CA" then [] else
+    let caDuty : Int := pos (intField h "caDutyPct")
+    let caAirWages : Int :=
+      if isAir && caDuty > 50 then
+        if has h "caSourceWages" then pos (intField h "caSourceWages")
+        else divR .halfUp (hhWages * caDuty) 100
+      else 0
+    -- R&TC § 17952: income of nonresidents from intangible personal property (e.g., brokerage interest) is not
+    -- CA-source unless the property has acquired a business situs in California (`businessSitusCA = true`).
+    let caIntang : Int := if boolField h "businessSitusCA" then pos (intField h "caBrokerageInterest") else 0
+    -- 4 U.S.C. § 114(a): qualified pensions (`caSourcePension`) are completely exempt; NQDC only if <10 yr non-life.
+    let caNqdc : Int := if formerSt == "CA" && nqdcTaxableNr then nqdcAmt else 0
+    let caWagePart : Int := if nonresWagesOk then pos (intField h "caSourceWages") else 0
+    let caSrc : Int := pos (intField h "caSourceIncome") + caWagePart + caAirWages + caIntang + caNqdc
+    if caSrc ≤ 0 then [] else
+    let caWorld : Int := max (max caBase worldX) caSrc
+    let baseCharges := CaPit.charges g caWorld
+    match baseCharges.find? (fun c => c.tax == "California personal income tax") with
+    | none => []
+    | some c =>
+      let nrGross : Int := if caWorld ≤ 0 then 0 else divR .down (pos c.gross * min caSrc caWorld) caWorld
+      let nrBaseCr : Int := if caWorld ≤ 0 then 0 else divR .down (pos c.credit * min caSrc caWorld) caWorld
+      let nrNetBeforeRev : Int := pos (nrGross - nrBaseCr)
+      -- R&TC § 18002 & FTB Schedule S Instructions: reverse credit for AZ, GU, OR, VA residents (IN ended 2017).
+      let revEligible : Bool := ["AZ", "GU", "OR", "VA"].contains effSt
+      let revCr : Int := if revEligible then min nrNetBeforeRev (pos (intField h "homeStateTaxPaid")) else 0
+      [charge .pit "California personal income tax (nonresident)" caSrc (fun _ => min caSrc (pos c.relieved))
+        (fun _ => nrGross) (credit := nrBaseCr + revCr) (level := .state)
+        (statute := s!"Cal. R&TC §§ 17041(b),(i), 17951, 17952, 18002; 4 U.S.C. § 114; 49 U.S.C. § 40116(f) (2026): CA-source {caSrc} / worldwide {caWorld}, prorated gross {nrGross}, base credit {nrBaseCr}, reverse credit {revCr}")]
+  -- 2. Virginia statutory residency & nonresident (Va. Code §§ 58.1-302, 58.1-325)
+  let vaNr : List Charge :=
+    if effSt == "VA" then [] else
+    if intField h "vaDaysPresent" ≥ 183 then
+      UsGlobal.StatePitB3.vaCharges g
+    else
+      let vaRecip : Bool := ["DC", "KY", "MD", "PA", "WV"].contains effSt
+      let vaWageSrc : Int :=
+        if vaRecip || !nonresWagesOk then 0
+        else if has h "vaSourceWages" then pos (intField h "vaSourceWages")
+        else if workSt == "VA" && !has h "vaSourceIncome" then hhWages
+        else 0
+      let vaSrc : Int := pos (intField h "vaSourceIncome") + vaWageSrc
+      if vaSrc ≤ 0 then [] else
+      match UsGlobal.StatePitB3.vaComputeRes g with
+      | none => []
+      | some r =>
+        let denom : Int := max r.agi vaSrc
+        if denom ≤ 0 || r.taxable ≤ 0 then [] else
+        let tx : Int := divR .down (r.taxable * min vaSrc denom) denom
+        let tax : Int := UsGlobal.StatePitB3.vaTax tx
+        [charge .pit "Virginia income tax (nonresident)" vaSrc (fun _ => tx) (fun _ => tax) (level := .state)
+          (statute := s!"Va. Code §§ 58.1-302, 58.1-325(A) (2026): VA-source {vaSrc} / AGI {denom}, prorated VA taxable {tx}, tax {tax}")]
+  -- 3. New York statutory residency, nonresident & convenience rule (N.Y. Tax Law §§ 601(e), 605(b)(1)(B), 631; 20 NYCRR § 132.18(a))
+  let nyNr : List Charge :=
+    if effSt == "NY" then [] else
+    if intField h "nyAbodeMonths" > 11 && intField h "nyDaysPresent" ≥ 184 then
+      NyPit.charges g worldX
+    else
+      let nyCoeWages : Int :=
+        if !nonresWagesOk || empSt != "NY" || has h "nySourceWages" || has h "nySourceIncome" then 0
+        else if !bonaFide then hhWages
+        else
+          let nyDays : Int := pos (intField h "nyWorkDays")
+          let totDays : Int := nyDays + remDays
+          if totDays > 0 then divR .halfUp (hhWages * nyDays) totDays else hhWages
+      let nyWageSrc : Int := (if nonresWagesOk then pos (intField h "nySourceWages") else 0) + nyCoeWages
+      let nyNqdc : Int := if formerSt == "NY" && nqdcTaxableNr then nqdcAmt else 0
+      let nySrc : Int := pos (intField h "nySourceIncome") + nyWageSrc + nyNqdc
+      if nySrc ≤ 0 then [] else
+      let nyWorld : Int := max worldX nySrc
+      let nyBase := NyPit.charges g nyWorld
+      match nyBase.head? with
+      | none => []
+      | some c =>
+        let resNet : Int := pos c.due
+        let nrTax : Int := if nyWorld ≤ 0 then 0 else divR .halfUp (resNet * min nySrc nyWorld) nyWorld
+        [charge .pit "New York personal income tax (nonresident)" nySrc (fun _ => min nySrc (pos c.relieved))
+          (fun _ => nrTax) (level := .state)
+          (statute := s!"N.Y. Tax Law §§ 601(e), 631; 20 NYCRR § 132.18(a); 4 U.S.C. § 114(b)(1)(I) (2026): NY-source {nySrc} / worldwide {nyWorld}, base tax {resNet}, prorated {nrTax}")]
+  -- 4. New Jersey nonresident & retaliatory convenience rule (N.J.S.A. § 54A:5-8(a)(3); P.L. 2023, c. 125)
+  let njNr : List Charge :=
+    if effSt == "NJ" then [] else
+    let njRecip : Bool := effSt == "PA"
+    let njCoeStates : Bool := ["DE", "NE", "NY"].contains effSt
+    let njCoeWages : Int :=
+      if njRecip || !nonresWagesOk || empSt != "NJ" || has h "njSourceWages" || has h "njSourceIncome" then 0
+      else if njCoeStates && !bonaFide then hhWages
+      else
+        let njDays : Int := pos (intField h "njWorkDays")
+        let totDays : Int := njDays + remDays
+        if totDays > 0 then divR .halfUp (hhWages * njDays) totDays else hhWages
+    let njWageSrc : Int := (if njRecip || !nonresWagesOk then 0 else pos (intField h "njSourceWages")) + njCoeWages
+    let njSrc : Int := pos (intField h "njSourceIncome") + njWageSrc
+    if njSrc ≤ 0 then [] else
+    let njWorld : Int := max worldX njSrc
+    let njBase := NjPit.charges g
+    match njBase.head? with
+    | none => []
+    | some c =>
+      let resNet : Int := pos c.due
+      let nrTax : Int := if njWorld ≤ 0 then 0 else divR .halfUp (resNet * min njSrc njWorld) njWorld
+      [charge .pit "New Jersey personal income tax (nonresident)" njSrc (fun _ => min njSrc (pos c.relieved))
+        (fun _ => nrTax) (level := .state)
+        (statute := s!"N.J.S.A. § 54A:5-8(a)(3), P.L. 2023, c. 125 (2026): NJ-source {njSrc} / worldwide {njWorld}, base tax {resNet}, prorated {nrTax}")]
+  -- 5. Connecticut nonresident & reciprocal convenience rule (Conn. Gen. Stat. § 12-711(b)(2)(C))
+  let ctNr : List Charge :=
+    if effSt == "CT" then [] else
+    let ctCoeStates : Bool := ["DE", "NE", "NY", "PA"].contains effSt
+    let ctCoeWages : Int :=
+      if !nonresWagesOk || empSt != "CT" || has h "ctSourceWages" || has h "ctSourceIncome" then 0
+      else if ctCoeStates && !bonaFide then hhWages
+      else
+        let ctDays : Int := pos (intField h "ctWorkDays")
+        let totDays : Int := ctDays + remDays
+        if totDays > 0 then divR .halfUp (hhWages * ctDays) totDays else hhWages
+    let ctWageSrc : Int := (if !nonresWagesOk then 0 else pos (intField h "ctSourceWages")) + ctCoeWages
+    let ctSrc : Int := pos (intField h "ctSourceIncome") + ctWageSrc
+    if ctSrc ≤ 0 then [] else
+    match UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pCT g with
+    | none => []
+    | some r =>
+      let denom : Int := max r.stAgi ctSrc
+      if denom ≤ 0 then [] else
+      let resNet : Int := pos (r.gross - r.credit)
+      let nrTax : Int := divR .halfUp (resNet * min ctSrc denom) denom
+      [charge .pit "Connecticut income tax (nonresident)" ctSrc (fun _ => r.taxable) (fun _ => nrTax) (level := .state)
+        (statute := s!"Conn. Gen. Stat. §§ 12-700(b), 12-711(b)(2)(C) (2026): CT-source {ctSrc} / AGI {denom}, base tax {resNet}, prorated {nrTax}")]
+  -- 6. Iowa workState nonresident with Illinois reciprocity (Iowa Code §§ 422.5(1)(j), 422.8(1)-(2))
+  -- (Explicit iaSourceWages/iaSourceIncome are already handled by StateParams26.nonres26.)
+  let iaNr : List Charge :=
+    if effSt == "IA" || effSt == "IL" || !nonresWagesOk then [] else
+    if workSt != "IA" || has h "iaSourceWages" || has h "iaSourceIncome" || hhWages ≤ 0 then [] else
+    match UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pIA g with
+    | none => []
+    | some r =>
+      let denom : Int := max r.stAgi hhWages
+      if denom ≤ 0 then [] else
+      let resNet : Int := pos (r.gross - r.credit)
+      let nrTax : Int := divR .halfUp (resNet * min hhWages denom) denom
+      [charge .pit "Iowa income tax (nonresident)" hhWages (fun _ => r.taxable) (fun _ => nrTax) (level := .state)
+        (statute := s!"Iowa Code §§ 422.5(1)(j), 422.8(2) (2026): IA-source {hhWages} / AGI {denom}, base tax {resNet}, prorated {nrTax}")]
+  -- 7. Delaware statutory residency (>183 days) & workState nonresident (30 Del. C. §§ 1103, 1121-1124)
+  -- (Explicit deSourceWages/deSourceIncome are already handled by StateParams26.nonres26.)
+  let deNr : List Charge :=
+    if effSt == "DE" then [] else
+    if intField h "deDaysPresent" > 183 && !has h "deSourceWages" && !has h "deSourceIncome" then
+      UsGlobal.DelawarePit26.charges g
+    else if nonresWagesOk && workSt == "DE" && !has h "deSourceWages" && !has h "deSourceIncome" && hhWages > 0 then
+      let deBase := UsGlobal.DelawarePit26.charges g
+      match deBase.head? with
+      | none => []
+      | some c =>
+        let denom : Int := max worldX hhWages
+        let nrTax : Int := if denom ≤ 0 then 0 else divR .halfUp (pos c.due * min hhWages denom) denom
+        [charge .pit "Delaware income tax (nonresident)" hhWages (fun _ => min hhWages (pos c.relieved))
+          (fun _ => nrTax) (level := .state)
+          (statute := s!"30 Del. C. §§ 1103, 1121-1124 (2026): DE-source {hhWages} / worldwide {denom}, prorated {nrTax}")]
+    else []
+  -- 8. Maryland statutory residency (183+ days + abode) & nonresident (Md. Code, Tax-Gen. §§ 10-101(k), 10-210)
+  let mdNr : List Charge :=
+    if effSt == "MD" then [] else
+    if intField h "mdDaysPresent" ≥ 183 && (boolField h "mdPlaceOfAbode" || intField h "mdAbodeMonths" ≥ 6) then
+      UsGlobal.StatePitA2.mdCharges g
+    else
+      let mdRecip : Bool := ["DC", "PA", "VA", "WV"].contains effSt
+      let mdWageSrc : Int :=
+        if mdRecip || !nonresWagesOk then 0
+        else if has h "mdSourceWages" then pos (intField h "mdSourceWages")
+        else if workSt == "MD" && !has h "mdSourceIncome" then hhWages
+        else 0
+      let mdSrc : Int := pos (intField h "mdSourceIncome") + mdWageSrc
+      if mdSrc ≤ 0 then [] else
+      let mdBase := UsGlobal.StatePitA2.mdCharges g
+      match mdBase.head? with
+      | none => []
+      | some c =>
+        let denom : Int := max worldX mdSrc
+        let nrTax : Int := if denom ≤ 0 then 0 else divR .halfUp (pos c.due * min mdSrc denom) denom
+        [charge .pit "Maryland income tax (nonresident)" mdSrc (fun _ => min mdSrc (pos c.relieved))
+          (fun _ => nrTax) (level := .state)
+          (statute := s!"Md. Code, Tax-Gen. §§ 10-101(k), 10-210 (2026): MD-source {mdSrc} / worldwide {denom}, prorated {nrTax}")]
+  -- 9. Pennsylvania statutory residency (183+ days + abode) & nonresident + reciprocity (72 P.S. §§ 7301(k),(p), 7308, 7314)
+  -- (Explicit paSourceIncome is already handled by PaPit.nonresCharges.)
+  let paNr : List Charge :=
+    if effSt == "PA" then [] else
+    if intField h "paDaysPresent" ≥ 183 && (boolField h "paPermanentAbode" || intField h "paAbodeMonths" ≥ 6) then
+      PaPit.charges g
+    else
+      let paRecip : Bool := ["IN", "MD", "NJ", "OH", "VA", "WV"].contains effSt
+      let paWageSrc : Int :=
+        if paRecip || !nonresWagesOk then 0
+        else if has h "paSourceWages" then pos (intField h "paSourceWages")
+        else if workSt == "PA" && !has h "paSourceIncome" then hhWages
+        else 0
+      if paWageSrc ≤ 0 then [] else
+      let nrTax : Int := divR .halfUp (paWageSrc * 307) 10000
+      [charge .pit "Pennsylvania personal income tax (nonresident)" paWageSrc id (fun _ => nrTax) (level := .state)
+        (statute := s!"72 P.S. §§ 7302(b), 7308, 7356 (2026): 3.07% on PA-source wages {paWageSrc} (non-reciprocal state {effSt})")]
+  -- 10. Illinois nonresident & reciprocity (35 ILCS 5/301, 5/302(b), 5/601(b)(3); IA, KY, MI, WI)
+  let ilNr : List Charge :=
+    if effSt == "IL" then [] else
+    let ilRecip : Bool := ["IA", "KY", "MI", "WI"].contains effSt
+    let ilWageSrc : Int :=
+      if ilRecip || !nonresWagesOk then 0
+      else if has h "ilSourceWages" then pos (intField h "ilSourceWages")
+      else if workSt == "IL" && !has h "ilSourceIncome" then hhWages
+      else 0
+    let ilSrc : Int := pos (intField h "ilSourceIncome") + ilWageSrc
+    if ilSrc ≤ 0 then [] else
+    let ilBase := UsGlobal.StatePitB.ilCharges g
+    match ilBase.head? with
+    | none => []
+    | some c =>
+      let denom : Int := max worldX ilSrc
+      let nrTax : Int := if denom ≤ 0 then 0 else divR .halfUp (pos c.due * min ilSrc denom) denom
+      [charge .pit "Illinois income tax (nonresident)" ilSrc (fun _ => min ilSrc (pos c.relieved))
+        (fun _ => nrTax) (level := .state)
+        (statute := s!"35 ILCS 5/301, 5/302(b) (2026): IL-source {ilSrc} / worldwide {denom}, prorated {nrTax}")]
+  caNr ++ vaNr ++ nyNr ++ njNr ++ ctNr ++ iaNr ++ deNr ++ mdNr ++ paNr ++ ilNr
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
-  let st := strField h "usState"
+  let rawSt := strField h "usState"
+  -- 50 U.S.C. § 4001(a)(2)-(3) (SCRA / MSRRA / VBTA 2022): military servicemember and spouse may elect
+  -- domicile of servicemember, domicile of spouse, or permanent duty station (`electedTaxState` / `domicileState`).
+  let st :=
+    if g.year == 2026 && (boolField h "militarySpouse" || boolField h "activeDutyMilitary") then
+      let el := (strField h "electedTaxState").toUpper
+      let dom := (strField h "domicileState").toUpper
+      if el != "" then el else if dom != "" then dom else rawSt
+    else rawSt
   let y := g.year
   let married := g.household.married
   let x := gross g
   let ing := pos (intField h "ingTrustIncome")
   -- R&TC § 17082 (from 2023): income of an incomplete-gift non-grantor trust is the grantor's; before, the trust's
   let caBase := if boolField h "ingRulesBefore2023" || decide (strField g.raw "lawAsOf" (strField h "lawAsOf" "9999-12-31") < "2023-01-01") then x - ing else x
-  if g.year == 2026 && st == "DE" then UsGlobal.DelawarePit26.charges g
+  let resPit : List Charge :=
+   if g.year == 2026 && st == "DE" then UsGlobal.DelawarePit26.charges g
   else if g.year == 2026 && st == "ID" then idCharges26 g  -- uso31: ID 2026 extensions
   else if g.year == 2026 && st == "GU" then guCharges26 g  -- uso19 4 Dec 2026: Guam mirror PIT/NRA/withholding (48 U.S.C. § 1421i; 26 U.S.C. § 935)
   else if g.year == 2026 && st == "AS" then asCharges26 g  -- uso6 4 Dec 2026: American Samoa territorial PIT (ASCA Title 11; AS Form 390)
@@ -4039,12 +4308,13 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if st == "MI" then UsGlobal.StatePitB3.miCharges g  -- usb2c 30 Nov: Michigan 2025-26 in UsGlobal/StatePitUsb2c.lean
   else if st == "AZ" then UsGlobal.StatePitB3.azCharges g  -- usb2c 30 Nov: Arizona 2025-26 in UsGlobal/StatePitUsb2c.lean
   else if st == "IN" then UsGlobal.StatePitB3.inCharges g  -- usb2c 30 Nov: Indiana 2025-26 in UsGlobal/StatePitUsb2c.lean
-  else if noWageTax.contains st && has h "caSourceIncome" then
+  else if g.year < 2026 && noWageTax.contains st && has h "caSourceIncome" then
     let src := pos (intField h "caSourceIncome")
     let t := caTax married x
     [charge .pit "California personal income tax (nonresident, California-source income)" src id (fun _ => if x <= 0 then 0 else divR .down (t * min src x) x) (level := .state)
       (statute := "R&TC § 17041 (b), (i): a nonresident pays the tax on total income times California-source income over total income; § 17951 (sourcing)")]
   else []
+  resPit ++ interstatePit26 g st caBase x
 
 def nyRates : Schedule := Schedule.ofList [(0, 306), (500000, 500), (1000000, 550), (1500000, 650), (2100000, 800), (2600000, 880),
   (3100000, 960), (3600000, 1040), (4100000, 1120), (5100000, 1200), (6100000, 1280), (7100000, 1360), (8100000, 1440), (9100000, 1520), (10100000, 1600)]
@@ -8922,7 +9192,7 @@ def viFranchiseCorp26F : Family :=
 #guard viFranchiseFee26 "llc" 0 0 == 300
 #guard viFranchiseFee26 "lp" 0 0 == 150
 
-def families : List Family := [stateF, waMotorSaleF, sdUiF, txEtiaF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF, vtProperty26F, prProperty26F, prPayroll26F, viGrossReceipts26F, viExcise26F, viFranchiseCorp26F] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families ++ GeorgiaTaxes.families ++ IdProperty.families ++ ConnecticutTaxes.families ++ MassachusettsPit.families ++ MassachusettsCircuitBreaker.families ++ NewHampshireTaxes.families ++ MinnesotaStdDeduction.families ++ TennesseeUiExperience.families ++ UtahTaxes.families ++ ColoradoFamli.families ++ OhioUiConstruction.families ++ SouthDakotaTransfer.families ++ NorthCarolinaEvFee.families ++ IndianaCorporate.families ++ AlabamaOccupational.families ++ KentuckyLouisville.families ++ IllinoisPropertyNonCook.families ++ ColoradoPtet.families ++ ColoradoRetailDelivery.families ++ ColoradoLiquorExcise.families ++ ArkansasFranchise.families ++ NorthCarolinaInsurancePremiums.families ++ NewYorkCiderNycAlcohol.families ++ IndianaSalesDisclosure.families ++ ColoradoAmt.families ++ MinnesotaMinimumFee.families -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
+def families : List Family := [stateF, waMotorSaleF, sdUiF, txEtiaF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF, vtProperty26F, prProperty26F, prPayroll26F, viGrossReceipts26F, viExcise26F, viFranchiseCorp26F] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families ++ GeorgiaTaxes.families ++ IdProperty.families ++ ConnecticutTaxes.families ++ MassachusettsPit.families ++ MassachusettsCircuitBreaker.families ++ NewHampshireTaxes.families ++ MinnesotaStdDeduction.families ++ TennesseeUiExperience.families ++ UtahTaxes.families ++ ColoradoFamli.families ++ OhioUiConstruction.families ++ SouthDakotaTransfer.families ++ NorthCarolinaEvFee.families ++ IndianaCorporate.families ++ AlabamaOccupational.families ++ KentuckyLouisville.families ++ IllinoisPropertyNonCook.families ++ ColoradoPtet.families ++ ColoradoRetailDelivery.families ++ ColoradoLiquorExcise.families ++ ArkansasFranchise.families ++ NorthCarolinaInsurancePremiums.families ++ NewYorkCiderNycAlcohol.families ++ IndianaSalesDisclosure.families ++ PittsburghPayrollExpense.families ++ ColoradoAmt.families ++ MinnesotaMinimumFee.families -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
