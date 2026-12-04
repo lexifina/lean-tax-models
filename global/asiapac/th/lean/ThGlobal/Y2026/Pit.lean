@@ -21,7 +21,7 @@ def out26 (c : Canon) : Out :=
   let excluded := ThTax.section4Excluded c
   let ssOf (a : Adult) : Int := if w5 && !excluded then socialSecurity26 a else 0
   let idx := List.range c.adults.length
-  let assess (a : Adult) (i : Nat) : Int := pos a.wages + pos a.selfEmployment + pension40_1 c a i + separation40_1 c i + dividendAnnualIncomeFor c i
+  let assess (a : Adult) (i : Nat) : Int := pos a.wages + pos a.selfEmployment + pension40_1 c a i + separation40_1 c i + dividendAnnualIncomeFor c i + foreignRemittedFor c i
   let top : Nat := match c.adults with
     | [a0, a1] => if assess a1 1 > assess a0 0 then 1 else 0
     | _ => 0
@@ -44,12 +44,12 @@ def out26 (c : Canon) : Out :=
     let employmentIncome := employmentIncome0 - exE
     let seAfter := pos a.selfEmployment - min (elder - exE) (pos a.selfEmployment)
     let base := employmentIncome - expenseDeduction employmentIncome + seAfter + ownedBuildingRentNet c
-    let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i - assessedHomeLoanInterestFor c i + dividendAnnualIncomeFor c i -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code48(1).
+    let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i - assessedHomeLoanInterestFor c i + dividendAnnualIncomeFor c i + foreignRemittedFor c i -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code41p2, Code48(1).
     -- 2 Dec 2026: Revenue Code s. 47(7): donations up to 10 % of what is left after the allowances of (1)-(6).
     let net := net - (if i = top then min (pos c.charitable) (pos net / 10) else 0)
     let intr := interestShare c i
     -- Code48(2): rental gross stays in the non-employment minimum-tax basis.
-    let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c + dividendAnnualIncomeFor c i) intr
+    let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c + dividendAnnualIncomeFor c i + foreignRemittedNonEmpFor c i) intr
       (c.bool? "thInterestSeparateElection")
     -- Code48(1),48(3)(a): inclusion reports interest unless the separate tax is elected.
     (t - dividendAssessmentCreditFor c i, pos (if (c.bool? "thInterestSeparateElection") == some true then net else net + intr))

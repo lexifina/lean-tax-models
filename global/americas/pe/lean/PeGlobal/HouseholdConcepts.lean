@@ -465,13 +465,23 @@ def peNrusPriorRev (a : Json) : Int :=
   if flag a "simplifiedRegime" && num a "businessRevenue" > 96000 && num a "peNrusPriorMonths" > 0
   then min (pos (num a "peNrusPriorRevenue")) 96000 else 0
 
+def peRerPriorMonths (a : Json) : Int :=
+  if flag a "simplifiedRegime" && num a "businessRevenue" > 525000 && num a "peNrusPriorMonths" ≤ 0
+  then min 11 (6300000 / num a "businessRevenue") else 0
+
 def peRerPriorRev (a : Json) : Int :=
-  if flag a "simplifiedRegime" && num a "businessRevenue" > 525000 && num a "peRerPriorRevenue" > 0
-  then min (pos (num a "peRerPriorRevenue")) 525000 else 0
+  if flag a "simplifiedRegime" && num a "businessRevenue" > 525000 then
+    if num a "peRerPriorRevenue" > 0 then min (pos (num a "peRerPriorRevenue")) 525000
+    else min ((num a "businessRevenue" * peRerPriorMonths a) / 12) 525000
+  else 0
 
 def pePostSwitchNet (a : Json) : Int :=
   let priorRev := peRerPriorRev a + peNrusPriorRev a
-  let priorCosts := if peRerPriorRev a > 0 then pos (num a "peRerPriorCosts") else 0
+  let priorCosts :=
+    if peRerPriorRev a > 0 then
+      if num a "peRerPriorRevenue" > 0 then pos (num a "peRerPriorCosts")
+      else (pos (num a "businessCosts") * peRerPriorMonths a) / 12
+    else 0
   pos ((num a "businessRevenue" - priorRev) - pos (num a "businessCosts" - priorCosts))
 
 def peRules (uit : Int) : List Rule := [

@@ -3,6 +3,7 @@ import PtGlobal.Y2026.Corporate
 import PtGlobal.Y2026.PitLine
 import PtGlobal.Y2026.Property
 import PtGlobal.Y2026.Consumption
+import PtGlobal.Y2026.Req46AzoresReinvest
 
 /-!
 # Portugal: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -61,7 +62,7 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => PtGlobal.F1Gifts14.notes26 g ++ PtGlobal.Capital.unsupported args g ++ PtGlobal.Corporate.unsupported args g ++ PtGlobal.Y2026.Consumption.unsupported args g ++ PtGlobal.Social.unsupported args g ++ PtGlobal.Y2026.Property.unsupported args g ++ ((PtGlobal.Other.unsupported args g).filter (·.startsWith "5200")) }
 
-def model : GlobalModel := PtGlobal.Cover.wrapModel 2026 (PtGlobal.model0.forYear plan)
+def model : GlobalModel := (PtGlobal.Cover.wrapModel 2026 (PtGlobal.model0.forYear plan)).withFamily PtGlobal.Y2026.Req46AzoresReinvest.family
 
 #guard (PtGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
