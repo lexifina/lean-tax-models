@@ -196,6 +196,23 @@ def classifiedInterest (c : Canon) : Option Int :=
     some (if partnership || boolField c.raw "interestPaidBySingaporeBranch" then amount else 0)
   | _ => if amount == 0 then some 0 else none
 
+/-- MediSave contribution of a self-employed person (2 Dec 2026). Central Provident Fund Board,
+«Table 1: MediSave Contribution Rates for SEPs (Non-Pensioners) – Applicable for 2026»
+(cpf.gov.sg, MARates2026.pdf): by «Age as at 1 January» and «Net Trade Income»:
+«Above $6,000 to $12,000» 4.00 % / 4.50 % / 5.00 % / 5.25 % (below 35, 35 to below 45, 45 to below 50,
+50 and above); «Above $12,000 to $18,000» phased in by «[480+0.1600(NTI-12000)]» /
+«[540+0.1800(NTI-12000)]» / «[600+0.2000(NTI-12000)]» / «[630+0.2100(NTI-12000)]»;
+«Above $18,000» 8.00 % «(Maximum $7,680)» / 9.00 % «(Maximum $8,640)» / 10.00 % «(Maximum $9,600)» /
+10.50 % «(Maximum $10,080)». With r the full rate, the three bands are r/2 of the income,
+r (2 NTI - 18,000) and r of the income up to 96,000. `selfEmployment` is read as the net trade income
+of the year; whole dollars. The pensioner table (Table 2) is not applied. -/
+def medisave26 (age nti : Int) : Int :=
+  let r : Int := if age < 35 then 800 else if age < 45 then 900 else if age < 50 then 1000 else 1050
+  if nti ≤ 6000 then 0
+  else if nti ≤ 12000 then divR .halfUp (r * nti) (2 * BP)
+  else if nti ≤ 18000 then divR .halfUp (r * (2 * nti - 18000)) BP
+  else divR .halfUp (r * min nti 96000) BP
+
 def out (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -293,8 +310,15 @@ def out (c : Canon) : Out :=
   let baseReliefs (a : Adult) (i : Nat) : Int :=
     let eir := min (eirMax a.age) (earnedForRelief i a)
     let cpf := if cpfMember i then cpfAnnual (cpfAgeForMonth c i a) a.wages else 0
+    -- Income Tax Act 1947 s. 39(2)(haa) (YA 2026 and subsequent years of assessment; model year 2026 =
+    -- income year 2026 = YA 2027): obligatory self-employed MediSave contributions under the CPF Act 1953
+    -- are deductible in full without the s. 39(2)(ha) 37 % / $37,740 voluntary-contribution cap,
+    -- subject to the s. 39A $80,000 total personal income tax relief cap.
+    -- Official IRAS page "Central Provident Fund (CPF) relief for self-employed / employee who is also
+    -- self-employed" (updated 23 Nov 2026, SHA256 d61733661c74e9b3af4a1c1c328f89062620c93fa64ee6ae130bb766aac2aebc).
+    let medisave := if cpfMember i then medisave26 a.age a.selfEmployment else 0
     let sp := if c.isCouple ∧ c.married ∧ earnedForRelief i a > 0 ∧ (others i).all (· ≤ spouseIncomeLimit) ∧ i = top then spouseRelief else 0
-    eir + cpf + sp + pos (srsField i "srsRelief")
+    eir + cpf + medisave + sp + pos (srsField i "srsRelief")
   -- QCR: "You may share the QCR ... on the same child with your spouse/ex-spouse based on an agreed apportionment ...
   -- the total claim amounts must not exceed $4,000 (QCR) ... for each child" (IRAS QCR page, sha256
   -- 7b04979…). An election: the two adults' split is the one with the lowest total tax (`bestQcrSplit`); a single
@@ -347,8 +371,7 @@ def out (c : Canon) : Out :=
       (if c.capitalGains ≠ 0 then ["gains on property/shares: taxable only if trading (IRAS); not modelled"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pension assessed as taxable unless government, CPF or qualified approved-fund pre-1993 exemption facts are supplied"] else []) ++
       (if c.nChildren > 0 ∧ c.adults.any (fun a => a.wages > 0) then ["working mother's child relief (WMCR) not modelled (needs the mother and the child's birth year)"] else []) ++
-      (if c.adults.any (fun a => a.selfEmployment < 0) then ["negative selfEmployment is current qualifying domestic trade loss; prior balances, loss transfers and unabsorbed carry-forward not modelled"] else []) ++
-      (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employed MediSave contributions are charged on their own line (2300); the income tax relief for them is not deducted"] else []))
+      (if c.adults.any (fun a => a.selfEmployment < 0) then ["negative selfEmployment is current qualifying domestic trade loss; prior balances, loss transfers and unabsorbed carry-forward not modelled"] else []))
 
 def country : Country := { code := "SG", name := "Singapore (YA 2026)", currency := "SGD", year := "2025", compute := out }
 
@@ -372,5 +395,15 @@ private def sgFam (se : Int) : Canon :=
 #guard (out (sgFam 24428)).incomeTax = 0 ∧ (out (sgFam 26936)).incomeTax = 0
 /- Single earner couple: all QCR on the earner (the spouse has no income), as before. -/
 #guard bestQcrSplit 60000 1000 0 0 8000 8000 = 8000
+
+/- Compulsory self-employed MediSave relief (ITA 1947 s. 39(2)(haa), YA 2026+):
+   - age 45, NTI $244,200: EIR $1,000 + MediSave $9,600 = $10,600 -> chargeable $233,600 -> tax $27,534.
+   - age 55, NTI $100,080: EIR $6,000 + MediSave $10,080 = $16,080 -> chargeable $84,000 -> tax $3,810.
+   - age 45, wages $96,000 + NTI $100,000: EIR $1,000 + CPF $19,200 + MediSave $9,600 = $29,800 -> chargeable $166,200 -> tax $15,066.
+   - age 45, NTI $6,000: MediSave $0 -> tax $0. -/
+#guard (out { id := "se1", adults := [{ age := 45, selfEmployment := 244200 }] }).incomeTax = 27534
+#guard (out { id := "se2", adults := [{ age := 55, selfEmployment := 100080 }] }).incomeTax = 3810
+#guard (out { id := "se3", adults := [{ age := 45, wages := 96000, selfEmployment := 100000 }] }).incomeTax = 15066
+#guard (out { id := "se4", adults := [{ age := 45, selfEmployment := 6000 }] }).incomeTax = 0
 
 end SgTax26
