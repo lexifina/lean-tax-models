@@ -328,7 +328,7 @@
 "currency": "CHF",
 "exe": "global/europe/ch/lean/.lake/build/bin/chglobal",
 "fx": 0.83,
-"mtime": 1796322777,
+"mtime": 1796387348,
 "years": [
 2025,
 2026
@@ -1009,7 +1009,7 @@
 "currency": "KZT",
 "exe": "global/asiapac/kz/lean/.lake/build/bin/kzglobal",
 "fx": 515.0,
-"mtime": 1796387155,
+"mtime": 1796387523,
 "years": [
 2025,
 2026
