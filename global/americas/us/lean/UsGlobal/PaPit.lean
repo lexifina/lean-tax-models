@@ -73,6 +73,100 @@ def forgivenPct (married : Bool) (nDep : Int) (poverty : Int) : Int :=
   let steps := (poverty - lim + 249) / 250
   if steps ≥ 10 then 0 else 100 - 10 * steps
 
+/-- Pennsylvania Property Tax/Rent Rebate Program (53 P.S. §§ 6926.1303, 6926.1304(a)(2), 6926.704(d),
+Taxpayer Relief Act as amended by Act 7 of 2023; 2025 claim-year CPI-indexed schedule from PA DOR 2025
+PA-1000 Instruction Booklet pp. 2-3, 13 & REV-1900, also applied for 2026 as latest published schedule).
+Triggers for year >= 2025 when `propertyTaxPaid` or `rentPaid` is given for a PA resident:
+- Eligibility (§ 6926.1304(a)(2)): age >= 65 (claimant or spouse), widow/widower age >= 50, or permanently disabled age >= 18.
+- Eligibility income (§ 6926.1303): excludes 50% of Social Security (`socialSecurity` / `socialSecurityBenefits`),
+  SSI (`ssi`), SSP (`ssp`), and Railroad Retirement Tier 1 (`railroadRetirementTier1`); includes wages, net self-employment,
+  pensions/annuities/IRA/RR Tier 2, interest (including tax-exempt), dividends, net capital gains, net rent, gambling, other income.
+- 2025-2026 standard schedule: $0-$8,550 -> $1,000; $8,551-$16,040 -> $770; $16,041-$19,240 -> $460; $19,241-$48,110 -> $380; >$48,110 -> $0.
+  Capped at `propertyTaxPaid + 20% of rentPaid`.
+- Supplemental homeowner rebate (§§ 6926.1304(a)(2), 6926.704(d); PA-1000 p. 13): +50% of base rebate for homeowners
+  with eligibility income <= $32,070 in Philadelphia, Pittsburgh, or Scranton, or statewide paying > 15% of eligibility income
+  in property taxes; total rebate capped at qualifying tax/rent paid.
+Not modelled: partial-year ownership/residency schedules A-G, nursing home / co-op special rules, deceased claimant prorations. -/
+def paPropertyRebateCharges (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  let hh := g.household
+  let y := g.year
+  let hasKey (j : Json) (k : String) : Bool :=
+    match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
+  let a0 := (adultsRaw g).headD Json.null
+  let nonres : Bool := (h.getObjValD "resident") == Json.bool false || boolField h "nonresident"
+    || (a0.getObjValD "resident") == Json.bool false || (a0.getObjValD "taxResident") == Json.bool false
+  if y < 2025 || nonres || (!hasKey h "propertyTaxPaid" && !hasKey h "rentPaid") then [] else
+  let propTax : Int := pos (intField h "propertyTaxPaid")
+  let rentPaid : Int := pos (intField h "rentPaid")
+  let qualAmt : Int := propTax + divR .down (rentPaid * 20) 100
+  let maxAge : Int :=
+    if hh.adults.isEmpty then pos (intField h "age")
+    else hh.adults.foldl (fun acc a => max acc a.age) (pos (intField h "age"))
+  let isWidow : Bool :=
+    boolField h "widow" || boolField h "widower"
+    || (adultsRaw g).any (fun a => boolField a "widow" || boolField a "widower")
+  let isDisabled : Bool :=
+    boolField h "disabled" || boolField h "permanentlyDisabled"
+    || (adultsRaw g).any (fun a => boolField a "disabled" || boolField a "permanentlyDisabled")
+  let eligible : Bool := maxAge ≥ 65 || (isWidow && maxAge ≥ 50) || (isDisabled && maxAge ≥ 18)
+  let inc (p : IncomeKind → Bool) : Int := isum ((g.incomes.filter (fun i => p i.kind)).map (·.amount))
+  let ssTotal : Int :=
+    if hh.adults.isEmpty then
+      pos (intField h "socialSecurity") + pos (intField h "socialSecurityBenefits")
+        + pos (intField h "ssi") + pos (intField h "ssp") + pos (intField h "railroadRetirementTier1")
+    else
+      isum (hh.adults.zipIdx.map fun (_, i) =>
+        let ssA := max (pos (akey g i "socialSecurity")) (pos (akey g i "socialSecurityBenefits"))
+        ssA + pos (akey g i "ssi") + pos (akey g i "ssp") + pos (akey g i "railroadRetirementTier1"))
+  let wagesAll : Int :=
+    max (pos (intField h "wages")) (isum (hh.adults.map (fun a => pos a.wages)))
+    + pos (inc (fun k => k == IncomeKind.wages))
+  let seAll : Int :=
+    pos ((if hh.adults.isEmpty then intField h "selfEmployment"
+          else isum (hh.adults.map (·.selfEmployment)))
+         + inc (fun k => k == IncomeKind.selfEmployment || k == IncomeKind.services))
+  let pensionAll : Int :=
+    if hh.adults.isEmpty then
+      pos (intField h "pension") + pos (intField h "iraDistributions") + pos (intField h "railroadRetirementTier2")
+    else
+      isum (hh.adults.zipIdx.map fun (a, i) =>
+        pos a.pension + pos (akey g i "iraDistributions") + pos (akey g i "railroadRetirementTier2"))
+  let otherInc : Int :=
+    pos (hh.interest + inc (fun k => k == IncomeKind.interest))
+    + pos (hh.dividends + inc (fun k => k == IncomeKind.dividend))
+    + pos hh.capitalGains
+    + pos (hh.rentalIncome + inc (fun k => k == IncomeKind.rent || k == IncomeKind.royalty))
+    + pos (intField h "gamblingWinnings" + intField h "lotteryWinnings" - pos (intField h "gamblingLosses"))
+    + pos (intField h "estateTrustIncome")
+    + pos (intField h "alimonyReceived")
+    + pos (intField h "unemployment")
+    + pos (intField h "otherIncome")
+  let eligInc : Int :=
+    if hasKey h "eligibilityIncome" then pos (intField h "eligibilityIncome")
+    else if hasKey h "householdIncome" then pos (intField h "householdIncome")
+    else divR .down ssTotal 2 + wagesAll + seAll + pensionAll + otherInc
+  let maxReb : Int :=
+    if eligInc ≤ 8550 then 1000
+    else if eligInc ≤ 16040 then 770
+    else if eligInc ≤ 19240 then 460
+    else if eligInc ≤ 48110 then 380
+    else 0
+  let baseRebate : Int := if eligible && maxReb > 0 then min maxReb qualAmt else 0
+  let cityNorm : String :=
+    (if strField h "city" != "" then strField h "city"
+     else if strField h "municipality" != "" then strField h "municipality"
+     else strField h "localJurisdiction").toLower.trimAscii.toString
+  let isSuppCity : Bool := cityNorm == "philadelphia" || cityNorm == "pittsburgh" || cityNorm == "scranton"
+  let suppQual : Bool :=
+    eligible && propTax > 0 && baseRebate > 0 && eligInc ≤ 32070
+    && (isSuppCity || propTax * 100 > eligInc * 15)
+  let suppRebate : Int := if suppQual then divR .down (baseRebate * 50) 100 else 0
+  let totalRebate : Int := min qualAmt (baseRebate + suppRebate)
+  [charge .propertyRecurrent "Pennsylvania property tax/rent rebate" qualAmt id (fun _ => 0)
+    (credit := totalRebate) (refundable := true) (level := .state)
+    (statute := s!"53 P.S. §§ 6926.1303, 6926.1304(a)(2), 6926.704(d) (PA-1000 2025/2026 PTRR: eligible={eligible}, eligInc={eligInc} incl. 50% of SS/SSI/RR1 {ssTotal}, maxReb={maxReb}, base={baseRebate}, supp={suppRebate}, total={totalRebate})")]
+
 def charges (g : CanonGlobal) : List Charge :=
   let h := hr g
   let hh := g.household
@@ -102,6 +196,7 @@ def charges (g : CanonGlobal) : List Charge :=
   let forgiven := divR .down ((tax - osCr) * pct) 100
   [charge .pit "Pennsylvania personal income tax" taxable id (fun _ => tax) (credit := min tax (osCr + forgiven)) (level := .state)
     (statute := s!"Tax Reform Code of 1971 § 302 (a) (3.07 % on each dollar), § 303 (a) (1)-(8) classes [{cls}] each floored at nil (no cross-class or spousal loss offset, no carryover), (a.2) (no federal bonus depreciation), (a.6), (a.7) (529 to $19,000 per beneficiary), (a.11), § 301 (d) (retirement benefits and Social Security outside compensation), § 304 (d) (tax forgiveness {pct} %), § 314 (resident credit){if nonres then ", § 302 (b) (nonresident: Pennsylvania-source classes)" else ""}")]
+  ++ paPropertyRebateCharges g
 
 /-- § 302 (b): a nonresident pays 3.07 % on the classes of income from Pennsylvania sources (`paSourceIncome`). -/
 def nonresCharges (g : CanonGlobal) : List Charge :=
