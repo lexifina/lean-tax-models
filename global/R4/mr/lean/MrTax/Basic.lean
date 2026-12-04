@@ -96,6 +96,44 @@ def privateEmployeeSocialYear (annual : Int) : Int :=
 #guard privateEmployeeSocialYear 0 = 0 ∧ privateEmployeeSocialYear 179999 = 8999 ∧
   privateEmployeeSocialYear 180000 = 9000 ∧ privateEmployeeSocialYear 180025 = 9001
 
+/-- Décret n°2022-189 du 22 décembre 2022 (JO n°1524 du 30 décembre 2022, p. 739) art. 1:
+    « Allocations familiales…… cinquante (50) ouguiya MRU par mois et par enfant. »
+    Art. 2: effective 1 January 2023; unchanged through JO 2026-1617 (in force for 2026). -/
+def allocFamMonth : Int := 50
+
+/-- Décret n°2026-064 du 23 avril 2026 (JO n°1608 du 30 juin 2026, p. 479) arts. 1, 4:
+    hourly SMIG 28.846 MRU for 40h/week (= 5,000 MRU/month, 60,000 MRU/year), effective 1 April 2026. -/
+def smigAnnual2026 : Int := 60000
+
+/-- Loi n°67-039 du 3 février 1967 (JO n°202-203, p. 97) art. 32(1):
+    unmarried, non-salaried dependent child under 14 (« jusqu'à l'âge de quatorze ans »), or under 21
+    (« jusqu'à vingt et un ans au plus ») if student, apprentice, or disabled. -/
+def eligibleAllocFamChild (ch : Child) (rawChild : Lean.Json) : Bool :=
+  let unmarried := !(boolField rawChild "married")
+  let nonSalaried := intField rawChild "wages" <= 0
+  let ageOk := ch.age < 14 ||
+    (ch.age < 21 && (boolField rawChild "student" || boolField rawChild "inEducation" ||
+      boolField rawChild "apprentice" || boolField rawChild "disabled"))
+  unmarried && nonSalaried && ageOk
+
+/-- Annual CNSS family allowances (2026): Loi n°67-039 arts. 28, 32(1), 36(1), 38(1);
+    Loi n°2021-007 du 22 février 2021 (JO n°1481, p. 191) art. 54(5) (pensioners);
+    Décret n°2022-189 art. 1 (50 MRU/month per child); Décret n°2026-064 arts. 1, 4 (SMIG);
+    exempt from ITS under CGI 2023 art. 110(3).
+    Paid once per eligible child per household when at least one adult is a CNSS-covered salaried worker
+    earning at least annual SMIG (60,000 MRU) or a CNSS old-age/invalidity pensioner (`mrCnamPrivatePension`). -/
+def cnssAllocFam2026 (c : Canon) (w5 : Bool) : Int :=
+  if !(w5 && c.year >= 2026) then 0
+  else
+    let cnssPens := (c.bool? "mrCnamPrivatePension").getD false
+    let entitled := c.adults.any fun a => a.wages >= smigAnnual2026 || (cnssPens && a.pension > 0)
+    if !entitled then 0
+    else
+      let rawKids := arrField c.raw "children"
+      let nEligible := (c.children.zipIdx.filter fun (ch, i) =>
+        eligibleAllocFamChild ch (rawKids.getD i Lean.Json.null)).length
+      Int.ofNat nEligible * (12 * allocFamMonth)
+
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let privateWages := (c.bool? "mrCnamPrivateWages").getD true
@@ -107,8 +145,10 @@ def out (c : Canon) : Out :=
     sumInts (c.adults.map fun a => (pos a.pension * 25 + 500) / 1000) else 0
   let es := (if w5 then sumInts (c.adults.map fun a =>
     if privateWages then privateEmployeeSocialYear a.wages else cnssYear a.wages) else 0) + pens
-  Out.make c "MR" "MRU" it (employeeSocial := es)
-    (detail := [Out.d "taxableIncome" (sumInts (c.adults.map fun a => pos (a.wages - 12 * exemptMonthly) + pos a.pension))])
+  let allocFam := cnssAllocFam2026 c w5
+  Out.make c "MR" "MRU" it (employeeSocial := es) (benefits := allocFam)
+    (detail := [Out.d "taxableIncome" (sumInts (c.adults.map fun a => pos (a.wages - 12 * exemptMonthly) + pos a.pension))] ++
+      (if allocFam > 0 then [Out.d "cnssAllocationsFamiliales" allocFam] else []))
     (unsupported := [if w5 then "CNAM employee contribution and ITS deduction scoped to covered private wages; pension and other coverage, and remaining CNSS exceptions not modelled" else "CNSS / CNAM employee contributions not modelled and not deducted (art. 113 2) a))",
       "self-employment (IBAPP/BIC), rents (IRF) and capital income (IRCM) not modelled"])
 
@@ -127,5 +167,33 @@ theorem sched_progressive : sched.progressive = true := by decide
 /- Art. 114 is a monthly withholding with no annual reconciliation in arts. 109-115: 180,000 paid as 6 months of 30,000
    costs 33,300; paid as 12 months of 15,000 it costs 16,200 (FINDINGS F2). -/
 #guard 6 * monthlyTax (30000 - exemptMonthly) = 33300 ∧ 12 * monthlyTax (15000 - exemptMonthly) = 16200
+
+/- CNSS allocations familiales (2026): Loi 67-039 arts. 28, 32(1), 36(1), 38(1); Loi 2021-007 art. 54(5);
+   Décret 2022-189 art. 1 (50 MRU/mo = 600 MRU/yr); Décret 2026-064 arts. 1, 4 (SMIG 60,000 MRU/yr);
+   exempt from ITS (CGI art. 110(3)). Year-guarded to 2026+; 2025 unchanged. -/
+private def checkOut (s : String) : Out :=
+  match Lean.Json.parse s >>= parseCanon with
+  | .ok c => out c
+  | .error _ => Out.make { id := "err" } "MR" "MRU" (-1)
+
+#guard (checkOut "{\"id\":\"g25\",\"year\":2025,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":5}]}").benefits = 0
+#guard (checkOut "{\"id\":\"g26_0\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[]}").benefits = 0
+#guard (checkOut "{\"id\":\"g26_1\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":5}]}").benefits = 600
+#guard (checkOut "{\"id\":\"g26_2\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":5},{\"age\":8}]}").benefits = 1200
+#guard (checkOut "{\"id\":\"g26_3\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":1},{\"age\":5},{\"age\":13}]}").benefits = 1800
+#guard (checkOut "{\"id\":\"g26_it0\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[]}").incomeTax =
+       (checkOut "{\"id\":\"g26_it2\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":5},{\"age\":8}]}").incomeTax
+#guard (checkOut "{\"id\":\"g26_sub\",\"year\":2026,\"adults\":[{\"wages\":59999}],\"children\":[{\"age\":5}]}").benefits = 0
+#guard (checkOut "{\"id\":\"g26_smig\",\"year\":2026,\"adults\":[{\"wages\":60000}],\"children\":[{\"age\":5}]}").benefits = 600
+#guard (checkOut "{\"id\":\"g26_se\",\"year\":2026,\"adults\":[{\"wages\":0,\"selfEmployment\":200000}],\"children\":[{\"age\":5}]}").benefits = 0
+#guard (checkOut "{\"id\":\"g26_now5\",\"year\":2026,\"w5Contrib\":false,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":5}]}").benefits = 0
+#guard (checkOut "{\"id\":\"g26_swap1\",\"year\":2026,\"married\":true,\"adults\":[{\"wages\":120000},{\"wages\":0}],\"children\":[{\"age\":5}]}").benefits = 600
+#guard (checkOut "{\"id\":\"g26_swap2\",\"year\":2026,\"married\":true,\"adults\":[{\"wages\":0},{\"wages\":120000}],\"children\":[{\"age\":5}]}").benefits = 600
+#guard (checkOut "{\"id\":\"g26_both\",\"year\":2026,\"married\":true,\"adults\":[{\"wages\":120000},{\"wages\":120000}],\"children\":[{\"age\":5}]}").benefits = 600
+#guard (checkOut "{\"id\":\"g26_14p\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":14}]}").benefits = 0
+#guard (checkOut "{\"id\":\"g26_16s\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":16,\"student\":true}]}").benefits = 600
+#guard (checkOut "{\"id\":\"g26_20d\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":20,\"disabled\":true}]}").benefits = 600
+#guard (checkOut "{\"id\":\"g26_21s\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":21,\"student\":true}]}").benefits = 0
+#guard (checkOut "{\"id\":\"g26_pens\",\"year\":2026,\"mrCnamPrivatePension\":true,\"adults\":[{\"pension\":100000}],\"children\":[{\"age\":5}]}").benefits = 600
 
 end MrTax

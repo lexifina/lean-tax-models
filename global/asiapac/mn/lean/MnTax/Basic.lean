@@ -132,6 +132,63 @@ Art. 23.17, official pages dated 2025-06-25 and 2026-03-15:
 an effective 1 % of a positive gain. Shares outside that contract use explicit disposal records. -/
 def listedCapitalGainsTax (gain : Int) : Int := divR .down (100 * pos gain) BP
 
+/-- Child Money cash benefit (Хүүхдийн мөнгөн тэтгэмж), 2026 (national rule, all of Mongolia).
+Sources (fetched live from official legalinfo.mn in 2026, status "Хүчинтэй эрх зүйн акт"):
+* Social Welfare Law (2012-01-19, lawId=393, sha256 d2347b8596ebe592...) arts. 4.1, 13.1.6 ("хүүхдийн мөнгөн тэтгэмж"),
+  13.14 (protected from debt deduction), 13.15 (Government sets disbursement rules).
+* Parliament Resolution No. 71 of 2022-11-11 (lawId=16532125719341, sha256 ad1c2399102ee327...), cl. 1 as reworded by
+  Parliament Resolution No. 45 of 2023-06-16 (sole amendment on dvid=1594867474310172, sha256 fa8774291cadfd15...;
+  fixed non-indexed statutory rate in force in 2026):
+  "1.Эцэг, эх, асран хамгаалагч, харгалзан дэмжигчийн гаргасан хүсэлтэд үндэслэн Монгол Улсын 0-18 хүртэлх насны
+  хүүхэд бүрд 100,000 /зуун мянга/ төгрөгийн хүүхдийн мөнгөн тэтгэмжийг сар бүр олгосугай."
+  Universal since 2023-06-16 (no household livelihood score threshold): 100,000 MNT/month = 1,200,000 MNT/year per child.
+* Government Resolution No. 236 of 2023-06-21 (lawId=16759738288411, sha256 49c1ce9f1c923a94...) & active Annex
+  (lawId=16759738360881&showType=1, sha256 44f39e93e6e6703d...), as amended by Govt. Res. No. 247 of 2025-05-21
+  (lawId=17431488013042, sha256 2dec074622dcb578...):
+  - cl. 1.1: eligible child aged 0 to under 18 of a Mongolian citizen or a lawful resident foreign/stateless person
+    covered by a social-protection treaty with Mongolia;
+  - cl. 2.1: paid upon application (e-Mongolia / eHalamj / social worker);
+  - cl. 3.1 & 4.1.4: optional redirection to the Children's Fund terminates direct cash payment;
+  - cl. 4.1.1: "4.1.1.хүүхэд 18 нас хүрсэн;" (ceases at age 18); cl. 4.1.3 (ceases on loss of MN citizenship).
+* Law on Personal Income Tax (2019-03-22, lawId=14410) art. 22.1.1: statutory benefits are exempt from PIT.
+Conditions:
+- Age 0 to under 18 (cl. 1.1, 4.1.1): modelled (`ch.age < 18`).
+- Mongolian citizen or treaty-covered lawful resident (cl. 1.1, 4.1.3): modelled (`nationality` defaults to `"MN"` and
+  `national` to `true`, checked on child then household raw JSON; input flag `socialSecurityTreaty` defaults to `false`).
+- Application submitted & not redirected to Children's Fund (Res. 71 cl. 1; Annex 2.1, 3.1, 4.1.4): full take-up assumed;
+  input flag `childMoneyToFund` (defaults to `false`) opts a child or household out.
+- Mid-year birth, turning 18 mid-year, mid-year application, or suspension under Annex 4.2: not modelled (annual model).
+Guarded strictly to tax year 2026 so 2025 outputs remain unchanged. -/
+def childMoneyMonthly : Int := 100000
+
+def childMoneyChild (c : Canon) (ch : Child) (childRaw : Lean.Json) : Int :=
+  if c.year != 2026 || ch.age ≥ 18 then 0
+  else
+    let nat := match childRaw.getObjVal? "nationality" with
+      | .ok (.str s) => s
+      | _ => match c.raw.getObjVal? "nationality" with
+        | .ok (.str s) => s
+        | _ => "MN"
+    let isNational := nat == "MN" && boolField childRaw "national" (boolField c.raw "national" true)
+    let hasTreaty := boolField childRaw "socialSecurityTreaty" (boolField c.raw "socialSecurityTreaty" false)
+    let optedToFund := boolField childRaw "childMoneyToFund" (boolField c.raw "childMoneyToFund" false)
+    if (isNational || hasTreaty) && !optedToFund then 12 * childMoneyMonthly else 0
+
+def childMoney (c : Canon) : Int :=
+  if c.year != 2026 then 0
+  else
+    let rawChildren := arrField c.raw "children"
+    sumInts (c.children.zipIdx.map fun (ch, i) =>
+      childMoneyChild c ch (rawChildren.getD i Lean.Json.null))
+
+#guard childMoney { id := "t", year := 2025, children := [{ age := 5 }, { age := 10 }] } == 0
+#guard childMoney { id := "t", year := 2026, children := [] } == 0
+#guard childMoney { id := "t", year := 2026, children := [{ age := 0 }, { age := 17 }] } == 2400000
+#guard childMoney { id := "t", year := 2026, children := [{ age := 18 }] } == 0
+#guard childMoney { id := "t", year := 2026, children := [{ age := 5 }], raw := (Lean.Json.parse "{\"nationality\":\"US\"}").toOption.getD Lean.Json.null } == 0
+#guard childMoney { id := "t", year := 2026, children := [{ age := 5 }], raw := (Lean.Json.parse "{\"nationality\":\"US\",\"socialSecurityTreaty\":true}").toOption.getD Lean.Json.null } == 1200000
+#guard childMoney { id := "t", year := 2026, children := [{ age := 5 }], raw := (Lean.Json.parse "{\"childMoneyToFund\":true}").toOption.getD Lean.Json.null } == 0
+
 /-- One adult: (income tax on employment income after the credit, tax before the credit, taxable income, contributions). -/
 def person (a : Adult) (year : Nat := 2025) : Int × Int × Int × Int :=
   let ss := employeeSocial a.wages year
@@ -155,11 +212,14 @@ def out (c : Canon) : Out :=
   let ownHealth := sumInts (c.adults.zipIdx.map fun (a, i) =>
     ownAccountHealth c a ((arrField c.raw "adults").getD i Lean.Json.null))
   let ss := sumInts (ps.map (·.2.2.2)) + ownHealth
+  let childBenefit := childMoney c
   Out.make c "MN" "MNT" wageTax (surtaxes := [("investmentIncomeTax", invTax), ("businessIncomeTax", seTax)])
     (employeeSocial := ss)
+    (benefits := childBenefit)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.2.2.1))),
       Out.d "taxBeforeCredits" (sumInts (ps.map (·.2.1))),
-      Out.dStr "note" "pensions paid under the law are exempt (art. 22.1.1); self-employment taxed at 10 % of the given net income (art. 15.1, 21.2.4); its voluntary social insurance is not modelled"])
+      Out.dStr "note" "pensions paid under the law are exempt (art. 22.1.1); self-employment taxed at 10 % of the given net income (art. 15.1, 21.2.4); its voluntary social insurance is not modelled"]
+      ++ (if childBenefit > 0 then [Out.d "childMoney" childBenefit] else []))
     (unsupported := (if c.capitalGains ≠ 0 && c.year != 2025 && c.year != 2026 then ["capital gains: PIT law arts. 17.1.3, 21.2.4, 23.17 relief for this year has not been read"] else []) ++
       (if c.adults.any (fun a => a.selfEmployment > 0 && a.wages ≤ 0) then
         ["Own-account health insurance (Health Insurance Law arts. 6.1.2, 8.1.2, 8.2.2; Gov. Res. 02/2025 and 01/2026 para. 2): ordinary national full-year worker pays 2 % of each month's minimum wage (2025 182,160; 2026 190,080 MNT). Age <=18 is state-paid. Explicit non-national status is unsupported; nationality defaults to MN. State-paid coverage and other payroll coverage can be stated by mnHealthStateFunded and mnHealthPayrollCovered. Partial-year status and zero-profit own-account activity are not inferred from annual net income; voluntary social insurance remains separate."] else []))
