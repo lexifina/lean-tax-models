@@ -32,8 +32,7 @@ def notes : List String := []
 
 def personalBusinessUnsupported (g : CanonGlobal) : List String :=
   when (!g.companyOnly && (g.household.int? "niBusinessGrossIncome").getD 0 <= 0 &&
-    (g.household.adults.any (·.selfEmployment != 0) ||
-    g.incomes.any fun item => item.kind == .selfEmployment && item.amount != 0))
+    g.incomes.any (fun item => item.kind == .selfEmployment && item.amount != 0))
     "Personal business income (selfEmployment): IR de actividades económicas not computed (Ley 822 arts. 52, 55 and 245–251)."
 
 def coverageNotes (g : CanonGlobal) : List String :=

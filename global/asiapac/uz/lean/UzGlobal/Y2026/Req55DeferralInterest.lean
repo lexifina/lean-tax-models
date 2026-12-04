@@ -1,4 +1,4 @@
-import TaxKernel.Global2.Engine
+import TaxKernel.Global2
 
 /-!
 # Tax deferral and installment interest (Tax Code art. 100 parts 5-6; tax year 2026)
