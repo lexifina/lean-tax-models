@@ -1222,7 +1222,7 @@
 "currency": "MNT",
 "exe": "global/asiapac/mn/lean/.lake/build/bin/mnglobal",
 "fx": 3550.0,
-"mtime": 1796397443,
+"mtime": 1796412788,
 "years": [
 2025,
 2026
@@ -1232,7 +1232,7 @@
 "currency": "MRU",
 "exe": "global/R4/mr/lean/.lake/build/bin/mrglobal",
 "fx": 39.8,
-"mtime": 1796305928,
+"mtime": 1796412926,
 "years": [
 2025,
 2026
@@ -1915,7 +1915,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1796412329,
+"mtime": 1796412816,
 "years": [
 2025,
 2026
