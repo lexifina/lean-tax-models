@@ -2390,6 +2390,182 @@ def family : Family :=
     covers := [],
     run := fun _ g _ => r_00320039 g ++ r_01934b2c g ++ r_07426512 g ++ r_07bb53a0 g ++ r_0894acd2 g ++ r_0adf8649 g ++ r_0d335b5b g ++ r_12a66952 g ++ r_1659ce54 g ++ r_16e42f2f g ++ r_172e917b g ++ r_1b0b0099 g ++ r_1c1cf914 g ++ r_1cb7d160 g ++ r_1d1ce27b g ++ r_22361f17 g ++ r_23c506e9 g ++ r_23c70b55 g ++ r_24b28815 g ++ r_257647af g ++ r_259e150a g ++ r_28725cfa g ++ r_30516870 g ++ r_341c22ea g ++ r_35048821 g ++ r_35453454 g ++ r_38d87882 g ++ r_3a7f49aa g ++ r_3c60ed83 g ++ r_401c9328 g ++ r_40e158c1 g ++ r_4131d3f7 g ++ r_4134eca2 g ++ r_41e65a78 g ++ r_453c432e g ++ r_47a5dad7 g ++ r_48d1c2d0 g ++ r_4972e175 g ++ r_4c7a91a6 g ++ r_4d0b1f5d g ++ r_4e4a563b g ++ r_4e548cad g ++ r_4ee4a41c g ++ r_4fa45807 g ++ r_534df339 g ++ r_586edd4f g ++ r_59b3cd7e g ++ r_5a2201b0 g ++ r_5b7441d8 g ++ r_5beab348 g ++ r_5d8aec68 g ++ r_5f2bda7f g ++ r_5f8247c2 g ++ r_61ba9b27 g ++ r_61dffcc9 g ++ r_61f17057 g ++ r_6204c465 g ++ r_66a0c4f8 g ++ r_67338eb9 g ++ r_68312f20 g ++ r_684b69fb g ++ r_68d51045 g ++ r_69e419e2 g ++ r_6aa05ce0 g ++ r_6b33e3ca g ++ r_6b8962f8 g ++ r_6e3a95fb g ++ r_6e724e1f g ++ r_719aa5d7 g ++ r_72f8e7c4 g ++ r_78928401 g ++ r_7a8e0f68 g ++ r_7aa0d0a1 g ++ r_7b2dfc33 g ++ r_7bef53ec g ++ r_7c286cbf g ++ r_7cd945b7 g ++ r_8105a514 g ++ r_828b4d05 g ++ r_845f17d8 g ++ r_867e4967 g ++ r_8701a4b5 g ++ r_8703eccf g ++ r_873ce667 g ++ r_89602a8a g ++ r_8999e2f4 g ++ r_8a8440e8 g ++ r_8c025e99 g ++ r_8d69262c g ++ r_8e430fc2 g ++ r_93cf6a4c g ++ r_96046175 g ++ r_966dba00 g ++ r_9b935761 g ++ r_9bb28c04 g ++ r_9c48b2a6 g ++ r_a40a199e g ++ r_a6ae318c g ++ r_a7fea2ec g ++ r_a8715716 g ++ r_a9129306 g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_ababad05 g ++ r_ad17a58e g ++ r_b1ecc655 g ++ r_b328cea5 g ++ r_b56a1def g ++ r_b9f259df g ++ r_bd4cd222 g ++ r_c0dac692 g ++ r_c14ea034 g ++ r_c3788936 g ++ r_c4b39fad g ++ r_c93e0e12 g ++ r_cbcb6622 g ++ r_ccb58704 g ++ r_cfdaa5e0 g ++ r_d0a7a071 g ++ r_d27db66d g ++ r_d3111154 g ++ r_d40ee7bc g ++ r_d7464bdf g ++ r_d8e1feef g ++ r_dd891282 g ++ r_e111c22b g ++ r_e49f1208 g ++ r_e4db53b9 g ++ r_e4ee5dce g ++ r_e6031356 g ++ r_e7b133c6 g ++ r_e9af0d3b g ++ r_e9f6dd70 g ++ r_ea7926f4 g ++ r_ee60bfae g ++ r_efe8fe8a g ++ r_f0692e51 g ++ r_f06fc7bc g ++ r_f137c2a1 g ++ r_f2b4162a g ++ r_f340030d g ++ r_f49b3836 g ++ r_f7454539 g ++ r_fabd73c3 g ++ r_ffaae218 g ++ r_05f40463 g ++ r_108f5017 g ++ r_1649eedd g ++ r_2d0c6115 g ++ r_3e1cd374 g ++ r_4664fb02 g ++ r_5201cb84 g ++ r_56a07160 g ++ r_5e1c8bfe g ++ r_5ee94f4d g ++ r_5f9b494b g ++ r_72206059 g ++ r_76d13a8b g ++ r_8ae36edf g ++ r_943922c9 g ++ r_99e1d344 g ++ r_9c7d8009 g ++ r_9e57b86b g ++ r_b435fe2b g ++ r_bde8b7f6 g ++ r_c32c8a7f g ++ r_d2341807 g ++ r_f5774e20 g ++ r_f93de897 g }
 
-def families : List Family := [family]
+
+namespace GeorgiaBpp
+/-!
+# Georgia: Business personal property ad valorem valuation and taxation (2025-2026)
+
+Official texts read (uso49, fetched 2026-12-04, 
+- Ga. Comp. R. & Regs. r. 560-11-10-.10 (O.C.G.A. §§ 48-2-12, 48-5-269, 48-5-269.1; adopted Dec. 16, 2024,
+  eff. Jan. 5, 2025; law.cornell.edu/regulations/georgia/Ga-Comp-R-Regs-R-560-11-10-.10,
+  sha256 68aadc81951b2ba666ba06878c451329b2284ade9d359292e309ebe6a139cf3e):
+  "Commencing with the 2025 calendar year", county boards of tax assessors apply composite conversion
+  factors by economic life group and age to original cost new:
+  - Group I (5-7 yr): Y1=.84, Y2=.68, Y3=.60, Y4=.43, Y5=.22, Y6=.20, residual=.15
+  - Group II (8-12 yr): Y1=.91, Y2=.82, Y3=.80, Y4=.78, Y5=.66, Y6=.54, Y7=.42, Y8=.29, Y9=.21, residual=.15
+  - Group III (13+ yr): Y1=.95, Y2=.90, Y3=.89, Y4=.87, Y5=.86, Y6=.84, Y7=.83, Y8=.76, Y9=.67, Y10=.59,
+    Y11=.51, Y12=.43, Y13=.36, Y14=.28, Y15=.23, residual=.15
+  - Group IV (<=4 yr / computers, IRS Pub 946 Asset Class 00.12): Y1=.76, Y2=.51, Y3=.30, residual=.10
+- Ga. Comp. R. & Regs. r. 560-11-10-.08(3)(f)4.(v) (law.cornell.edu/regulations/georgia/Ga-Comp-R-Regs-R-560-11-10-.08,
+  sha256 b210dab812d0d7b46fe78b460f1b8e9bfd55cb314533ab19e2df51743eafed9c):
+  salvage value (out of service at or after end of typical economic life) = 10% of original cost new;
+  backup equipment withdrawn from active use = 50% of otherwise applicable basic cost approach value.
+- O.C.G.A. § 48-5-7(a) & GA DOR Property Tax Valuation (dor.georgia.gov/property-tax-valuation,
+  sha256 fbc60348be206a62890c38ffba824003973428e14fcd61f9bdee921e1a9049e8):
+  "In Georgia property is required to be assessed at 40% of the fair market value unless otherwise
+  specified by law. (O.C.G.A. 48-5-7)" / "Equipment, machinery, and fixtures are assessed at 40 percent
+  of fair market value."
+- O.C.G.A. § 48-5-8 & GA DOR Millage Rates (dor.georgia.gov/property-tax-millage-rates,
+  sha256 d5ae055b16dea8b4adfc1b398161b468d18412460934b075d2a9ab7f91717c5f):
+  no State levy for ad valorem taxation since Jan. 1, 2016 (state millage = 0). Local ad valorem taxes
+  are levied at county, municipal, and school-district millage rates (1 mill = $1 per $1,000 assessed).
+- O.C.G.A. § 48-5-311 & GA DOR Real and Personal Property FAQ
+  (dor.georgia.gov/property-tax-real-and-personal-property-faq,
+  sha256 86e373d1d13cb5dcec9078e07f2a59d1be01bf7228e885fe17c2c1875648992c):
+  "Upon receipt of this Assessment Notice, the property owner desiring to appeal the assessment may do
+  so within 45 days of the date the Assessment Notice was mailed."
+
+Conditions:
+- Tax years: 2025 and 2026 (modelled; Rule 560-11-10-.10 effective Jan. 5, 2025 "Commencing with the 2025 calendar year").
+- Economic life group (1-4) and age in years: input flags (default group 1, age 1 when omitted).
+- Salvage value / backup equipment reductions (Rule 560-11-10-.08): input flags (`salvage`, `backupEquipment`).
+- 40% statutory assessment ratio (O.C.G.A. § 48-5-7(a)): modelled.
+- State millage = 0 (O.C.G.A. § 48-5-8): modelled; local millage rate: input flag (`millage`, `millageThousandths`, `localRateBp`).
+- 45-day assessment appeal window (O.C.G.A. § 48-5-311): modelled in `appealTimely`.
+- Small-account tangible personal property exemption (O.C.G.A. § 48-5-42.1) and Freeport inventory
+  exemptions (O.C.G.A. § 48-5-48.2): not modelled.
+-/
+
+def hasKey (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .ok .null => false
+  | .ok _ => true
+  | .error _ => false
+
+def strFieldLocal (j : Json) (k : String) : String :=
+  match j.getObjVal? k with
+  | .ok (.str s) => s
+  | _ => ""
+
+def bppYearOk (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
+
+def isGaState (j : Json) : Bool :=
+  let s := strFieldLocal j "usState"
+  let s2 := strFieldLocal j "state"
+  s == "GA" || s == "ga" || s2 == "GA" || s2 == "ga"
+
+def isGeorgia (g : CanonGlobal) : Bool :=
+  isGaState g.household.raw || isGaState g.raw || isGaState (g.raw.getObjValD "company")
+
+def bppInput (g : CanonGlobal) : Option Json :=
+  let co := g.raw.getObjValD "company"
+  if hasKey g.household.raw "gaBusinessPersonalProperty" then
+    some (g.household.raw.getObjValD "gaBusinessPersonalProperty")
+  else if hasKey g.raw "gaBusinessPersonalProperty" then
+    some (g.raw.getObjValD "gaBusinessPersonalProperty")
+  else if hasKey co "gaBusinessPersonalProperty" then
+    some (co.getObjValD "gaBusinessPersonalProperty")
+  else if isGeorgia g then
+    if hasKey g.household.raw "businessPersonalPropertyCost" then some g.household.raw
+    else if hasKey g.raw "businessPersonalPropertyCost" then some g.raw
+    else if hasKey co "businessPersonalPropertyCost" then some co
+    else none
+  else none
+
+/-- Composite conversion factor in percent (0-100) under Ga. Comp. R. & Regs. r. 560-11-10-.10. -/
+def factorPct (group age : Int) : Int :=
+  let a := if age ≤ 1 then 1 else age
+  match group with
+  | 1 =>
+    match a with
+    | 1 => 84 | 2 => 68 | 3 => 60 | 4 => 43 | 5 => 22 | 6 => 20 | _ => 15
+  | 2 =>
+    match a with
+    | 1 => 91 | 2 => 82 | 3 => 80 | 4 => 78 | 5 => 66 | 6 => 54 | 7 => 42 | 8 => 29 | 9 => 21 | _ => 15
+  | 3 =>
+    match a with
+    | 1 => 95 | 2 => 90 | 3 => 89 | 4 => 87 | 5 => 86 | 6 => 84 | 7 => 83 | 8 => 76
+    | 9 => 67 | 10 => 59 | 11 => 51 | 12 => 43 | 13 => 36 | 14 => 28 | 15 => 23 | _ => 15
+  | 4 =>
+    match a with
+    | 1 => 76 | 2 => 51 | 3 => 30 | _ => 10
+  | _ =>
+    match a with
+    | 1 => 84 | 2 => 68 | 3 => 60 | 4 => 43 | 5 => 22 | 6 => 20 | _ => 15
+
+def bppFmv (cost group age : Int) (salvage backup : Bool) : Int :=
+  if cost ≤ 0 then 0
+  else if salvage then divR .halfUp (cost * 10) 100
+  else
+    let basic := divR .halfUp (cost * factorPct group age) 100
+    if backup then divR .halfUp (basic * 50) 100 else basic
+
+def bppAssessed (fmv : Int) : Int :=
+  if fmv ≤ 0 then 0 else divR .halfUp (fmv * 40) 100
+
+def bppLocalTax (assessed millage millageThousandths localRateBp : Int) : Int :=
+  if assessed ≤ 0 then 0
+  else if millageThousandths > 0 then divR .halfUp (assessed * millageThousandths) 1000000
+  else if millage > 0 then divR .halfUp (assessed * millage) 1000
+  else if localRateBp > 0 then divR .halfUp (assessed * localRateBp) BP
+  else 0
+
+def appealTimely (daysSinceNoticeMailed : Int) : Bool :=
+  0 ≤ daysSinceNoticeMailed && daysSinceNoticeMailed ≤ 45
+
+def bppCharges (g : CanonGlobal) : List Charge :=
+  match bppInput g with
+  | none => []
+  | some o =>
+    if !bppYearOk g then [] else
+    let cost :=
+      if hasKey o "businessPersonalPropertyCost" then pos (intField o "businessPersonalPropertyCost")
+      else pos (intField o "originalCost")
+    if cost ≤ 0 then [] else
+    let grp := if hasKey o "economicLifeGroup" then intField o "economicLifeGroup" 1 else 1
+    let age := if hasKey o "ageYears" then intField o "ageYears" 1 else 1
+    let salvage := boolField o "salvage" false
+    let backup := boolField o "backupEquipment" false
+    let fmv := bppFmv cost grp age salvage backup
+    let assessed := bppAssessed fmv
+    let millage := pos (intField o "millage")
+    let millTh := pos (intField o "millageThousandths")
+    let locBp := pos (intField o "localRateBp")
+    let locTax := bppLocalTax assessed millage millTh locBp
+    let stCharge :=
+      charge .propertyRecurrent "Georgia state business personal property ad valorem tax" assessed id
+        (fun _ => 0) (level := .state)
+        (statute := s!"O.C.G.A. §§ 48-5-7(a), 48-5-8, 48-5-269, 48-5-269.1, 48-5-311; Ga. Comp. R. & Regs. r. 560-11-10-.08, -.10 ({g.year}): group {grp} age {age} FMV=${fmv}, 40% assessed=${assessed}, state millage=0 since 2016, 45-day appeal window")
+    let locCharges :=
+      if locTax > 0 then
+        [charge .propertyRecurrent "Georgia local business personal property ad valorem tax" assessed id
+          (fun _ => locTax) (level := .local)
+          (statute := s!"O.C.G.A. §§ 48-5-7(a), 48-5-269, 48-5-269.1; Ga. Comp. R. & Regs. r. 560-11-10-.10 ({g.year}): 40% assessed=${assessed} (group {grp} age {age}, FMV=${fmv}) at supplied local millage")]
+      else []
+    stCharge :: locCharges
+
+def family : Family :=
+  { name := "1200 Georgia business personal property ad valorem tax (2025-2026, DOR composite conversion factors, 40% assessment)",
+    covers := [.propertyRecurrent],
+    run := fun _ g _ => bppCharges g }
+
+#guard factorPct 1 1 == 84 && factorPct 1 6 == 20 && factorPct 1 7 == 15
+#guard factorPct 2 1 == 91 && factorPct 2 9 == 21 && factorPct 2 10 == 15
+#guard factorPct 3 1 == 95 && factorPct 3 15 == 23 && factorPct 3 16 == 15
+#guard factorPct 4 1 == 76 && factorPct 4 3 == 30 && factorPct 4 4 == 10
+#guard bppFmv 100000 1 1 false false == 84000
+#guard bppAssessed 84000 == 33600
+#guard bppLocalTax 33600 30 0 0 == 1008
+#guard bppLocalTax 33600 0 30500 0 == 1025
+#guard bppLocalTax 33600 0 0 300 == 1008
+#guard bppLocalTax (bppAssessed (bppFmv 100000 4 2 false false)) 30 0 0 == 612
+#guard bppLocalTax (bppAssessed (bppFmv 200000 2 3 false true)) 25 0 0 == 800
+#guard bppLocalTax (bppAssessed (bppFmv 100000 3 10 true false)) 30 0 0 == 120
+#guard bppLocalTax (bppAssessed (bppFmv 100000 3 16 false false)) 30 0 0 == 180
+#guard appealTimely 0 == true && appealTimely 45 == true && appealTimely 46 == false && appealTimely (-1) == false
+
+end GeorgiaBpp
+
+def families : List Family := [family, GeorgiaBpp.family]
 
 end UsGlobal.Usb2gTaxes

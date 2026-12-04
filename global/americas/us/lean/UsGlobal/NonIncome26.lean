@@ -3,6 +3,7 @@ import UsGlobal.ExciseParams26
 import UsGlobal.SalesParams26
 import UsGlobal.PropertyParams26
 import UsGlobal.EstateParams26
+import UsGlobal.PayrollParamsHand26
 
 /-!
 # United States: the 2026 non-income parameter engines (nix plan, 30 Nov 2026)
@@ -16,7 +17,7 @@ namespace UsGlobal.NonIncome26
 open TaxKernel TaxKernel.Global
 
 def families : List Family :=
-  PayrollParams26.families ++ ExciseParams26.families ++ SalesParams26.families ++ PropertyParams26.families
+  PayrollParamsHand26.families ++ ExciseParams26.families ++ SalesParams26.families ++ PropertyParams26.families
     ++ EstateParams26.families
 
 def notes (g : CanonGlobal) : List String :=

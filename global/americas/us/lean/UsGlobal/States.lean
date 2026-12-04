@@ -68,6 +68,7 @@ import UsGlobal.IndianaSalesDisclosure
 import UsGlobal.PittsburghPayrollExpense
 import UsGlobal.MinnesotaStateGeneralTax
 import UsGlobal.OhioUiSurcharge
+import UsGlobal.StateParamsHand26
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -4337,7 +4338,8 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if g.year == 2026 && st == "DC" then dcCharges26 g  -- uso73: DC 2026 Schedule H property tax credit (D.C. Code § 47-1806.06)
   else if g.year == 2026 && st == "NE" then neCharges26 g  -- uso82: NE 2026 military/Form 9N & Volunteer Emergency Responders credit
   else if g.year == 2026 && st == "MA" then maCharges26 g  -- uso63: MA 2026 tuition/529, cap-loss, other-state credit, student loan & charity
-  else if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParams26.charges26 st g  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
+  else if g.year == 2026 && st == "VI" && (UsGlobal.StateParams26.lookup26 "VI").isNone then UsGlobal.StateParamsHand26.viCharges26 g  -- 4 Dec: uso20 VI rules restored (lost from the generated file)
+  else if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParamsHand26.charges st g  -- 4 Dec: MS/ME hand rules restored  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
   else if st == "CA" then
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
     CaPit.charges g caBase
