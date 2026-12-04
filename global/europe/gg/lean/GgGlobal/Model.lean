@@ -75,7 +75,10 @@ def out (y : Nat) (c : Canon) : Out :=
   let det := [Out.d "taxYear" (y : Int), Out.d "income" hhIncome]
     ++ (if y ≥ 2026 && famAllow > 0 then [Out.d "familyAllowance" famAllow] else [])
     ++ (if y ≥ 2026 && coc then [Out.d "chargeOfChildrenAllowance" 9800] else [])
-  let unsup := ["social security contributions not modelled (incomplete)", "capital gains excluded; tax treatment not fully verified"]
+  let unsup :=
+    (if y ≥ 2026 then ["Class 2 (self-employed) and Class 3 (non-employed) social insurance contributions not modelled"]
+     else ["social security contributions not modelled (incomplete)"])
+    ++ ["capital gains excluded; tax treatment not fully verified"]
     ++ (if y < 2026 && !c.children.isEmpty then ["child and other personal reliefs not modelled"] else [])
   Out.make c "GG" "GBP" t (benefits := famAllow) (detail := det) (unsupported := unsup)
 
@@ -211,27 +214,60 @@ def trpNotes26 (g : CanonGlobal) : List String :=
   if (g.assets.zipIdx.any fun (a, i) => a.kind == .home && intField (js.getD i Lean.Json.null) "areaM2" ≤ 0) then
     ["4100 Tax on Real Property: a home without areaM2 (plan area in square metres) is not computed"] else []
 
--- Social Insurance (Guernsey) Law, 1978; States of Guernsey Leaflet 50 (effective 01.01.2026):
--- Class 1 employed person full rate 7.5% on gross earnings up to UEL GBP 196,560/yr (GBP 3,780/wk)
--- when earnings reach LEL GBP 9,984/yr (GBP 192/wk); exempt above pension age (66y 2m in 2026).
+-- Social Insurance (Guernsey) Law, 1978, ss. 5, 6, 8;
+-- Social Insurance (Rates of Contributions and Benefits, etc.) Ordinance, 2025 (approved 26 Nov 2025,
+-- States Resolution III; in force 1 Jan 2026 per s. 13(2); applicable in Guernsey, Alderney, Herm
+-- and Jethou per s. 12):
+--   s. 1(a): primary (employee) Class 1 contribution rate = 7.5% (750 bp)
+--   s. 1(b): secondary (employer) Class 1 contribution rate = 7.1% (710 bp)
+--   s. 2(a)-(b): upper earnings limit = GBP 3,780/wk, GBP 16,380/mo = GBP 196,560/yr
+-- States of Guernsey Leaflet 50 (effective 01.01.2026, pp. 19-20):
+--   lower earnings limit = GBP 192/wk, GBP 832/mo = GBP 9,984/yr (charged on whole gross earnings
+--   once LEL is reached, capped at UEL);
+--   primary Class 1 applies over school-leaving age (16) and under pension age (66y 2m-4m in 2026,
+--   modelled as integer age < 66); secondary Class 1 applies over school-leaving age including
+--   over pension age ("Employer only: 7.1%").
+-- Conditions not modelled: weekly/monthly pay-period aggregation, multiple employments, Sark
+-- territorial exclusion, Class 2 (self-employed), Class 3 (non-employed), and private-company
+-- dividend rules (Social Insurance (Contributions) Regulations 2000 reg. 8(5)(c)).
+def ggSsc26Lel : Int := 9984
+def ggSsc26Uel : Int := 196560
+
+def ggSscEmployee26Amt (a : Adult) : Int :=
+  if a.wages < ggSsc26Lel || a.age < 16 || a.age ≥ 66 then 0
+  else divR .halfUp (min a.wages ggSsc26Uel * 750) BP
+
+def ggSscEmployer26Amt (a : Adult) : Int :=
+  if a.wages < ggSsc26Lel || a.age < 16 then 0
+  else divR .halfUp (min a.wages ggSsc26Uel * 710) BP
+
 def sscEmployee26 : Family :=
   { name := "2100 Class 1 social insurance (employee)", covers := [.sscEmployee],
     run := fun _ g _ =>
       if g.entity == .company then [] else
-      match g.household.raw.getObjVal? "ggSocialInsurance" with
-      | .ok (.bool true) =>
-        g.household.adults.zipIdx.filterMap fun (a, i) =>
-          if a.wages < 9984 || a.age ≥ 66 then none else
-          let base := min a.wages 196560
-          let amt := divR .halfUp (base * 750) BP
-          some (flatCharge .sscEmployee "Class 1 social insurance (employee)" amt
-            (event := s!"adult {i + 1}") (base := base)
-            (statute := "Social Insurance (Guernsey) Law, 1978; States of Guernsey Leaflet 50 (01.01.2026): Class 1 employee 7.5% on gross earnings up to GBP 196,560/yr when at least GBP 9,984/yr, under pension age (66y 2m in 2026)"))
-      | _ => [] }
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        let amt := ggSscEmployee26Amt a
+        if amt == 0 then none else
+        let base := min a.wages ggSsc26Uel
+        some (flatCharge .sscEmployee "Class 1 social insurance (employee)" amt
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .entity) (base := base)
+          (statute := "Social Insurance (Guernsey) Law, 1978 ss. 5-6; Social Insurance (Rates of Contributions and Benefits, etc.) Ordinance, 2025 ss. 1(a), 2, 12, 13(2) (in force 01.01.2026); States of Guernsey Leaflet 50 (01.01.2026): primary Class 1 rate 7.5% on gross earnings up to GBP 196,560/yr when at least GBP 9,984/yr, over school-leaving age and under pension age")) }
+
+def sscEmployer26 : Family :=
+  { name := "2200 Class 1 social insurance (employer)", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        let amt := ggSscEmployer26Amt a
+        if amt == 0 then none else
+        let base := min a.wages ggSsc26Uel
+        some (flatCharge .sscEmployer "Class 1 social insurance (employer)" amt
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (base := base)
+          (statute := "Social Insurance (Guernsey) Law, 1978 ss. 5-6; Social Insurance (Rates of Contributions and Benefits, etc.) Ordinance, 2025 ss. 1(b), 2, 12, 13(2) (in force 01.01.2026); States of Guernsey Leaflet 50 (01.01.2026): secondary Class 1 rate 7.1% on gross earnings up to GBP 196,560/yr when at least GBP 9,984/yr, over school-leaving age (including over pension age)")) }
 
 def model26 : GlobalModel :=
   { model.forYear plan with
-    families := (model.forYear plan).families ++ [trp26, sscEmployee26],
+    families := (model.forYear plan).families ++ [trp26, sscEmployee26, sscEmployer26],
     unsupported := fun args g => (model.forYear plan).unsupported args g ++ trpNotes26 g }
 
 def dated : DatedModel := { base := model, years := [model26] }
@@ -248,5 +284,17 @@ def dated : DatedModel := { base := model, years := [model26] }
 #guard familyAllowance 2026 { id := "t", children := [{ age := 5 }] } 124999 == 957
 #guard familyAllowance 2026 { id := "t", children := [{ age := 5 }] } 125000 == 0
 #guard familyAllowance 2025 { id := "t", children := [{ age := 5 }] } 40000 == 0
+#guard ggSscEmployee26Amt { wages := 9983 } == 0
+#guard ggSscEmployer26Amt { wages := 9983 } == 0
+#guard ggSscEmployee26Amt { wages := 9984 } == 749
+#guard ggSscEmployer26Amt { wages := 9984 } == 709
+#guard ggSscEmployee26Amt { wages := 38000 } == 2850
+#guard ggSscEmployer26Amt { wages := 38000 } == 2698
+#guard ggSscEmployee26Amt { wages := 250000 } == 14742
+#guard ggSscEmployer26Amt { wages := 250000 } == 13956
+#guard ggSscEmployee26Amt { age := 67, wages := 38000 } == 0
+#guard ggSscEmployer26Amt { age := 67, wages := 38000 } == 2698
+#guard ggSscEmployee26Amt { age := 15, wages := 38000 } == 0
+#guard ggSscEmployer26Amt { age := 15, wages := 38000 } == 0
 
 end GgGlobal

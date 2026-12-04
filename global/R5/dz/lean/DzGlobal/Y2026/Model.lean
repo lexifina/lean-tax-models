@@ -1,6 +1,7 @@
 import DzGlobal.Model
 import DzGlobal.Y2026.Vehicles
 import DzGlobal.Y2026.Req80WhtSurcharge
+import TaxKernel.Global2.Benefits
 
 /-!
 # Algeria: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -82,7 +83,102 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun _ g => retainedExciseNotes26 g ++ DzGlobal.Y2026.Vehicles.unsupported26 g ++ DzGlobal.Y2026.Req80WhtSurcharge.whtUnsupported26 g ++ DzGlobal.capitalUnsupported g ++ DzGlobal.socialUnsupported g }
 
-def model : GlobalModel := DzGlobal.model.forYear plan
+/-- Check whether an adult JSON object indicates a resident (default true when unstated). -/
+private def adultResident26 (hh : Lean.Json) (i : Nat) : Bool :=
+  let a := (arrField hh "adults").toList.getD i Lean.Json.null
+  boolField a "resident" true && boolField a "taxResident" true && !(boolField a "nonResident" false)
+
+/-- Check whether the household entity itself is resident (default true when unstated). -/
+private def householdResident26 (g : CanonGlobal) : Bool :=
+  boolField g.raw "resident" true && !(boolField g.raw "nonResident" false) &&
+    boolField g.household.raw "resident" true && !(boolField g.household.raw "nonResident" false)
+
+/-- Annual salaried wages of the claiming resident adult for CNAS family allowances.
+Only salaried employees (`wages > 0`) of a resident household qualify (non-resident households,
+company-only entities, and non-salaried households return `none`). Under CIDTA art. 128(6),
+family allowances are claimed once per household (not duplicated across two salaried spouses);
+taking the maximum resident adult wage is symmetric under swapping spouses. -/
+def claimingSalariedWages26 (g : CanonGlobal) : Option Int :=
+  if g.companyOnly || g.entity == .company || !householdResident26 g then none
+  else
+    let ws := g.household.adults.zipIdx.filterMap fun (a, i) =>
+      if adultResident26 g.household.raw i && a.wages > 0 then some a.wages else none
+    match ws with
+    | [] => none
+    | w :: rest => some (rest.foldl max w)
+
+/-- CNAS *allocations familiales* for salaried employees with dependent children under 18 (2026).
+- Base rate: 300 DA/month (3,600 DA/year) per dependent child (Décret exécutif n° 94-326 du 15.10.1994,
+  JO n° 68 du 23.10.1994, art. 1er).
+- Majoration: +300 DA/month (total 600 DA/month = 7,200 DA/year) for up to 5 children when monthly
+  social-security wage does not exceed 15,000 DA (180,000 DA/year); 6th+ child and workers above
+  15,000 DA/month receive 300 DA/month (Décret exécutif n° 95-289 du 26.09.1995, JO n° 56, arts. 2-3;
+  Décret exécutif n° 96-298 du 08.09.1996, JO n° 52, art. 2).
+- Dependent child age limit: under 18 (Loi n° 83-11 du 02.07.1983, JO n° 28, art. 67; extensions to
+  age 21 for students/apprentices and for disabled children are not modelled because `Canon.Child`
+  carries only `age`).
+- Tax-exempt under CIDTA art. 68(g) (unchanged by LF 2026 Loi n° 25-17, JO n° 88 du 31.12.2025);
+  non-cumulation between spouses under CIDTA art. 128(6).
+- Paid 100% by the employer directly to the employee (Arrêté interministériel du 02.01.1999, JO n° 7).
+- Post-30 April 1997 general wage increases excluded from the 15,000 DA cap (DE n° 97-330 art. 7 bis)
+  and semi-annual wage evaluation (DE n° 95-289 art. 4) are not modelled. -/
+def allocationsFamilialesRule26 : BenefitRule :=
+  { name := "Allocations familiales (CNAS)",
+    statute := "DE 94-326 art. 1 (300 DA/mois), DE 95-289 arts. 2-3 & DE 96-298 art. 2 (600 DA/mois <= 5 enfants si salaire <= 15 000 DA/mois), Loi 83-11 art. 67 (< 18 ans), CIDTA arts. 68(g) & 128(6)",
+    amount := fun g =>
+      match claimingSalariedWages26 g with
+      | none => none
+      | some w =>
+        let n := (g.household.children.filter (fun c => c.age < 18)).length
+        if n == 0 then none
+        else if w ≤ 180000 then
+          let maj := min n 5
+          some (Int.ofNat maj * 7200 + Int.ofNat (n - maj) * 3600)
+        else
+          some (Int.ofNat n * 3600) }
+
+/-- CNAS *prime de scolarité* for salaried employees with school-age children (2026).
+- Flat annual allowance of 3,000 DA per schooled child, with no salary cap and no 5-child limit
+  (Décret exécutif n° 19-239 du 04.09.2019, JO n° 53 du 04.09.2019, arts. 2-4, repealing DE 96-298
+  arts. 5-7 and art. 7 bis on prime de scolarité conditions).
+- Compulsory schooling age: 6 to 16 inclusive (Loi n° 08-04 du 23.01.2008, JO n° 04, art. 12;
+  voluntary schooling at ages 17-20 is not modelled because `Canon.Child` carries only `age`).
+- Tax-exempt under CIDTA art. 68(g); civil-service-only *indemnité pour salaire unique*
+  (Décret n° 65-75, DE n° 07-292 art. 1) is excluded for generic salaried households. -/
+def primeDeScolariteRule26 : BenefitRule :=
+  { name := "Prime de scolarité (CNAS)",
+    statute := "DE 19-239 arts. 2-4 (3 000 DA/an par enfant scolarisé), Loi 08-04 art. 12 (6-16 ans), CIDTA art. 68(g)",
+    amount := fun g =>
+      match claimingSalariedWages26 g with
+      | none => none
+      | some _ =>
+        let nSchool := (g.household.children.filter (fun c => 6 ≤ c.age && c.age ≤ 16)).length
+        if nSchool == 0 then none
+        else some (Int.ofNat nSchool * 3000) }
+
+def model : GlobalModel :=
+  (DzGlobal.model.forYear plan).withBenefits [allocationsFamilialesRule26, primeDeScolariteRule26]
+
+private def testHH (adults : List Adult) (children : List Child) (raw : Lean.Json := Lean.Json.mkObj []) : CanonGlobal :=
+  { id := "t", household := { id := "t", adults := adults, children := children, raw := raw }, raw := raw }
+
+-- 0 children: no benefits
+#guard (model.computeGlobal [] (testHH [{ age := 35, wages := 1000000 }] [])).benefits == 0
+-- 3 children (ages 5, 10, 15), wages 1,000,000 (> 180k): 3*3,600 AF + 2*3,000 scolarité = 16,800
+#guard (model.computeGlobal [] (testHH [{ age := 35, wages := 1000000 }] [{ age := 5 }, { age := 10 }, { age := 15 }])).benefits == 16800
+-- Low wage <= 180,000 with 6 children (ages 2, 4, 6, 10, 16, 17): 5*7,200 + 1*3,600 = 39,600 AF; 3 school-age (6,10,16)*3,000 = 9,000 => 48,600
+#guard (model.computeGlobal [] (testHH [{ age := 35, wages := 180000 }] [{ age := 2 }, { age := 4 }, { age := 6 }, { age := 10 }, { age := 16 }, { age := 17 }])).benefits == 48600
+-- Wage 180,001 (> 180,000) with 1 child age 5: 3,600 AF only
+#guard (model.computeGlobal [] (testHH [{ age := 35, wages := 180001 }] [{ age := 5 }])).benefits == 3600
+-- Child age 18 excluded from both AF and prime de scolarité
+#guard (model.computeGlobal [] (testHH [{ age := 35, wages := 1000000 }] [{ age := 18 }])).benefits == 0
+-- Self-employed only (no wages): 0 benefits
+#guard (model.computeGlobal [] (testHH [{ age := 35, selfEmployment := 1000000 }] [{ age := 10 }])).benefits == 0
+-- Dual-earner spouse-swap invariance and non-cumulation (CIDTA art. 128(6)): 1 child age 10 => 3,600 + 3,000 = 6,600 in both orders
+#guard (model.computeGlobal [] (testHH [{ age := 35, wages := 150000 }, { age := 34, wages := 1000000 }] [{ age := 10 }])).benefits == 6600
+#guard (model.computeGlobal [] (testHH [{ age := 34, wages := 1000000 }, { age := 35, wages := 150000 }] [{ age := 10 }])).benefits == 6600
+-- Non-resident household: 0 benefits
+#guard (model.computeGlobal [] (testHH [{ age := 35, wages := 1000000 }] [{ age := 10 }] (Lean.Json.mkObj [("resident", Lean.toJson false)]))).benefits == 0
 
 #guard (DzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
