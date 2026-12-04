@@ -19,7 +19,7 @@ Three repositories share these models and one source of law.
 | Repository | What it holds |
 |---|---|
 | **lean-tax-models** (this repository) | the Lean 4 models and their shared kernel |
-| [tax-calculator-search](https://github.com/lexifina/tax-calculator-search) | official tax calculators run against these models, and the calculator mistakes found (private for now) |
+| [tax-calculator-search](https://github.com/lexifina/tax-calculator-search) | official tax calculators run against these models, and the calculator mistakes found |
 | [tax-code-search](https://github.com/lexifina/tax-code-search) | drafting faults in the text of tax laws: dead references, contradictions, language versions that differ |
 
 This repository is a history of the model sources only. Most commits come from a snapshot job on the build server
