@@ -235,7 +235,80 @@ def ptetFamily : Family :=
     covers := [],
     run := fun _ g _ => mdPtetCharges g }
 
-def families : List Family := [family, ptetFamily]
+
+/-- Md. Code, Tax-Prop. §§ 8-103(a)(3), 8-104(b)-(c) (fetched mgaleg.maryland.gov 2026-12-04):
+- § 8-103(a)(3): "Phased in value" means for the 1st, 2nd, or 3rd year of a 3-year cycle:
+  (i) the prior value increased by 1/3, 2/3, or the full amount of the increase;
+  (ii) if the value has not increased, the most recent valuation.
+- § 8-104(c)(1)(iii): mid-cycle revaluation when "substantially completed improvements are made
+  which add at least $100,000 in value to the property". -/
+def mdPhasedValue (fullVal : Int) (hasPrior : Bool) (priorVal phaseYear improvements : Int) : Int :=
+  let phased0 :=
+    if !hasPrior then fullVal
+    else if fullVal ≤ priorVal then fullVal
+    else if phaseYear == 1 then priorVal + divR .halfUp (fullVal - priorVal) 3
+    else if phaseYear == 2 then priorVal + divR .halfUp ((fullVal - priorVal) * 2) 3
+    else fullVal
+  phased0 + (if improvements ≥ 100000 then improvements else 0)
+
+/-- Md. Code, Tax-Prop. §§ 8-103, 8-104, 9-105, 6-301, 6-302 (fetched mgaleg.maryland.gov 2026-12-04):
+Triennial phased reassessment and mandatory Homestead Property Tax Credit (§ 9-105(a)(5), (e)(1)-(5), (k):
+principal dwelling occupied > 6 months; State homestead cap 110%; county cap 100%-110%, default 110%).
+County and State rates (cents per $100 = basis points) are supplied via countyRateBp / stateRateBp
+(county rate schedules/404; no unverified rate is defaulted).
+Guarded to tax year 2026. -/
+def mdCountyPropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  if strField h "usState" != "MD" || !has h "county" then [] else
+  if !(has h "assessedValue" || has h "marketValue") then [] else
+  if !(has h "countyRateBp" || has h "stateRateBp") then [] else
+  let fullVal := if has h "assessedValue" then pos (intField h "assessedValue") else pos (intField h "marketValue")
+  let hasPrior := has h "priorValue"
+  let priorVal := pos (intField h "priorValue")
+  let phaseYear := intField h "phaseYear" 3
+  let improvements := pos (intField h "improvements")
+  let phased := mdPhasedValue fullVal hasPrior priorVal phaseYear improvements
+  let homesteadQual := boolField h "homestead" && (if has h "monthsOccupied" then intField h "monthsOccupied" > 6 else true)
+  let priorTaxable :=
+    if has h "priorTaxableAssessment" then pos (intField h "priorTaxableAssessment")
+    else if hasPrior then priorVal
+    else 0
+  let cCapPct := max 100 (min 110 (if has h "homesteadCapPct" then intField h "homesteadCapPct" else 110))
+  let countyTaxable :=
+    if homesteadQual && priorTaxable > 0 then min phased (divR .halfUp (priorTaxable * cCapPct) 100)
+    else phased
+  let stateTaxable :=
+    if homesteadQual && priorTaxable > 0 then min phased (divR .halfUp (priorTaxable * 110) 100)
+    else phased
+  let cRate := pos (intField h "countyRateBp")
+  let sRate := pos (intField h "stateRateBp")
+  let countyName := strField h "county"
+  let cCharge :=
+    if cRate ≤ 0 then [] else
+    [flatCharge .propertyRecurrent s!"Maryland county real property tax ({countyName})"
+      (divR .halfUp (countyTaxable * cRate) 10000) (level := .local) (base := countyTaxable)
+      (statute := s!"Md. Code, Tax-Prop. §§ 8-103(a)(3), 8-104(b)-(c), 9-105(a)(5),(e),(k), 6-302 ({countyName}; phased {phased}, taxable {countyTaxable}, county rate {cRate} bp, homestead cap {cCapPct}%); 2026")]
+  let sCharge :=
+    if sRate ≤ 0 then [] else
+    [flatCharge .propertyRecurrent "Maryland state real property tax"
+      (divR .halfUp (stateTaxable * sRate) 10000) (level := .state) (base := stateTaxable)
+      (statute := s!"Md. Code, Tax-Prop. §§ 8-103(a)(3), 8-104(b)-(c), 9-105(e)(2)(i), 6-301 (phased {phased}, state taxable {stateTaxable}, state rate {sRate} bp, state homestead cap 110%); 2026")]
+  cCharge ++ sCharge
+
+def mdPropertyFamily : Family :=
+  { name := "4110 Maryland county real property tax (Tax-Prop. §§ 8-103, 8-104, 9-105)",
+    covers := [],
+    run := fun _ g _ => mdCountyPropertyCharges g }
+
+#guard mdPhasedValue 420000 true 360000 1 0 == 380000
+#guard mdPhasedValue 420000 true 360000 2 0 == 400000
+#guard mdPhasedValue 420000 true 360000 3 0 == 420000
+#guard mdPhasedValue 330000 true 360000 1 0 == 330000
+#guard mdPhasedValue 420000 true 360000 1 120000 == 500000
+#guard mdPhasedValue 420000 true 360000 1 80000 == 380000
+
+def families : List Family := [family, ptetFamily, mdPropertyFamily]
 
 -- hand figures: Baltimore City single wages 60,000 (2025): TI 53,450, tax 1,710
 #guard mulR 53450 320 == 1710

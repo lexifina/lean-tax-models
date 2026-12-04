@@ -16,7 +16,6 @@ Sub-national scope: republican tax (no regional, provincial, or municipal rate v
    - Live Adilet RU: `https://old.adilet.zan.kz/rus/docs/K2500000214` (revisions 18.07.2025, 11.06.2026; fetched
      2026-12-04; SHA-256 `9d235c2caeeac559ed6929e7e1acbc3a3ef6d1eba2dec5676831e30c0062a513`).
    - Live Adilet KK: `https://old.adilet.zan.kz/kaz/docs/K2500000214` (fetched 2026-12-04; SHA-256
-     `8dc3417d66eac559ed6929e7e1acbc3a3ef6d1eba2dec5676831e30c0062a513` / full html
      `8dc3417d66eac55fff0058d10952b49e4957abd77a6fce90fff7e693bac38945`).
    - Operative text of art. 781(2) (RU):
      «В случае, если уровень рентабельности по месторождению (группе месторождений по одному контракту на

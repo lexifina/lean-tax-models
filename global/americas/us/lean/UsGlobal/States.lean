@@ -2706,10 +2706,13 @@ def caKeys : List String := ["baseYearValue", "transferredBase", "changeInOwners
 
 /-- Explicit NYC tax-class and borough tag, paired with a supplied billable assessed value. -/
 def nycRegion (j : Json) : Bool :=
-  match (strField j "region").splitOn ":" with
-  | ["NYC", cls, _] => ["1", "2", "3", "4"].contains cls   -- (2026-11-26): an unknown class keeps the general levy
-  | ["NYC", cls] => ["1", "2", "3", "4"].contains cls      -- usbaws2 (2026-11-30): class without borough tag; the class rate does not vary by borough
-  | _ => false
+  if strField j "region" == "US-NY-NYC" then
+    ["1", "2", "3", "4"].contains (strField j "taxClass")
+  else
+    match (strField j "region").splitOn ":" with
+    | ["NYC", cls, _] => ["1", "2", "3", "4"].contains cls   -- (2026-11-26): an unknown class keeps the general levy
+    | ["NYC", cls] => ["1", "2", "3", "4"].contains cls      -- usbaws2 (2026-11-30): class without borough tag; the class rate does not vary by borough
+    | _ => false
 
 /-- uso31 (2026-12-04): New York non-NYC real property taxes (N.Y. Real Prop. Tax Law art. 3, art. 13)
 and STAR school property tax exemption (N.Y. Real Prop. Tax Law § 425), tax year 2026 / 2026-2027 school year.
@@ -3691,7 +3694,7 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
     else if g.year == 2026 then
       let hhAssets := arr ((hr g).getObjValD "assets")
       if !hhAssets.isEmpty then hhAssets
-      else if nycRegion (hr g) && (boolField (hr g) "coopCondo" || has (hr g) "section581Value" || has (hr g) "marketValue") then [hr g]
+      else if nycRegion (hr g) && (boolField (hr g) "coopCondo" || has (hr g) "section581Value" || has (hr g) "marketValue" || has (hr g) "billableAssessed" || has (hr g) "assessed" || has (hr g) "assessedValue") then [hr g]
       else if has (hr g) "propertyState" &&
           (boolField (hr g) "schoolDistrictLevy" || has (hr g) "priorAssessedValue" || has (hr g) "justValue"
             || has (hr g) "leasedDays" || has (hr g) "householdIncome" || has (hr g) "priorSchoolTaxCeiling"
@@ -3724,7 +3727,9 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
     let v := pos (intField j "value")
     let ev := s!"asset {i + 1}"
     if isNyc then
-      let taxClass := match (strField j "region").splitOn ":" with
+      let taxClass :=
+        if strField j "region" == "US-NY-NYC" then strField j "taxClass"
+        else match (strField j "region").splitOn ":" with
         | ["NYC", cls, _] => cls
         | ["NYC", cls] => cls
         | _ => ""
@@ -3753,7 +3758,9 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
           else v
         else v
       let assessed :=
-        if coopCondo26 then
+        if g.year == 2026 && has j "billableAssessed" then
+          pos (intField j "billableAssessed")
+        else if coopCondo26 then
           if has j "assessed" || has j "assessedValue" then
             pos (intField j "assessed" (intField j "assessedValue" 0))
           else
@@ -3763,18 +3770,61 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
             bp mv 4500
         else
           pos (intField j "assessed" (intField j "assessedValue" v))   -- usbaws2: assessedValue alias
-      let taxFn : Int → Int :=
+      -- uso12 (2026-12-04): N.Y. RPTL §§ 467 (SCHE), 459-c (DHE), 467-a (NYC Class 2 Co-op/Condo Abatement),
+      -- §§ 1802, 1803-a (TY 2026-27 rates from https://www.nyc.gov/site/finance/property/property-tax-rates.page;
+      -- SCHE/DHE from https://www.tax.ny.gov/pit/property/exemption/seniorexempt.htm & disablexempt.htm:
+      -- up to 50% for income <= $50,000, sliding scale < $55,700 -> 20%, < $57,500 -> 10%, < $58,400 -> 5%;
+      -- Co-op/Condo abatement from https://www.nyc.gov/site/finance/property/landlords-coop-condo.page:
+      -- <= $50,000 -> 28.1%, <= $55,000 -> 25.2%, <= $60,000 -> 22.5%, > $60,000 -> 17.5%, with prevailing-wage check).
+      -- Guarded to tax year 2026 and explicit sche / dhe / coopCondoAbatement inputs; unstated inputs unchanged.
+      let nycExPct : Int :=
+        if g.year != 2026 || !(boolField j "sche" || boolField j "dhe") then 0
+        else if has j "exemptionPct" then min 65 (pos (intField j "exemptionPct"))
+        else if has j "income" then
+          let inc := pos (intField j "income")
+          if inc ≤ 50000 then 50
+          else if inc < 55700 then 20
+          else if inc < 57500 then 10
+          else if inc < 58400 then 5
+          else 0
+        else 50
+      let nycTaxable :=
+        if nycExPct > 0 then pos (assessed - divR .halfUp (assessed * nycExPct) 100)
+        else assessed
+      let coopAbatePermille : Int :=
+        if g.year != 2026 || !boolField j "coopCondoAbatement" || taxClass != "2" then 0
+        else if boolField j "businessOwned" then 0
+        else if has j "primaryResidence" && !boolField j "primaryResidence" then 0
+        else
+          let avg := if has j "avgUnitAssessed" then pos (intField j "avgUnitAssessed") else assessed
+          let units := pos (intField j "units")
+          let pwFail := has j "prevailingWage" && !boolField j "prevailingWage" &&
+            ((units ≥ 30 && avg > 60000) || (units > 0 && units < 30 && avg > 100000))
+          if pwFail then 0
+          else if avg ≤ 50000 then 281
+          else if avg ≤ 55000 then 252
+          else if avg ≤ 60000 then 225
+          else 175
+      let baseTaxFn : Int → Int :=
         if coopCondo26 && has j "taxRateBp" then
           fun b => bp b (intField j "taxRateBp" 0)
         else
           fun b => divR .down (b * rate) 100000
+      let taxFn : Int → Int :=
+        if coopAbatePermille > 0 then
+          fun b =>
+            let gt := baseTaxFn b
+            pos (gt - divR .halfUp (gt * coopAbatePermille) 1000)
+        else baseTaxFn
       let stNote :=
         if coopCondo26 then
           s!"N.Y. RPTL §§ 581, 1801-1803 (NYC Class 2 co-op/condo rental-income valuation and 45% level of assessment); NYC DOF Property Tax Rates FY {fy} Class 2 (12.423% default or supplied taxRateBp): https://www.nyc.gov/site/finance/property/property-tax-rates.page; https://www.nyc.gov/site/finance/property/property-determining-your-assessed-value.page."
+        else if nycExPct > 0 || coopAbatePermille > 0 then
+          s!"N.Y. RPTL §§ 1802, 1803-a, 467, 459-c, 467-a; NYC DOF FY {fy} Class {taxClass} (exemption {nycExPct}%, co-op/condo abatement {coopAbatePermille}/1000): https://www.nyc.gov/site/finance/property/property-tax-rates.page; https://www.nyc.gov/site/finance/property/landlords-coop-condo.page."
         else
           s!"N.Y. RPTL §§ 1801-1803 (special assessing units and class base proportions); New York City DOF, Property Tax Rates by Class, fiscal year {fy}, class {taxClass}: https://www.nyc.gov/site/finance/property/property-tax-rates.page (2025/26 also https://data.cityofnewyork.us/resource/7zb8-7bpk.csv). The supplied assessed value is the tax base; assessment, exemption and abatement eligibility are not recomputed."
       if (g.year != 2025 && g.year != 2026) || rate == 0 then none else
-        some (charge .propertyRecurrent s!"Real property tax (New York City, class {taxClass})" gross (fun _ => assessed) taxFn
+        some (charge .propertyRecurrent s!"Real property tax (New York City, class {taxClass})" gross (fun _ => nycTaxable) taxFn
           (event := ev) (level := .local)
           (statute := stNote))
     else if st == "FL" then
