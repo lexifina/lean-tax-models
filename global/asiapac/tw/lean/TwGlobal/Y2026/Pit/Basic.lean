@@ -255,12 +255,12 @@ def out (c : Canon) : Out :=
   -- to the lower-wage insured parent minimizes household NHI premiums and is invariant to adult order.
   let w5 := (c.bool? "w5Contrib").getD true
   let holder : Nat :=
-    match adults[0]?, adults[1]? with
-    | some a0, some a1 =>
-      if a0.wages > 0 && a1.wages > 0 then
-        if a0.wages ≤ a1.wages then 0 else 1
-      else if a0.wages > 0 then 0 else 1
-    | _, _ => if c.adult1.wages > 0 then 0 else 1
+    match c.adult2? with
+    | some a1 =>
+      if c.adult1.wages > 0 ∧ a1.wages > 0 then
+        if c.adult1.wages ≤ a1.wages then 0 else 1
+      else if c.adult1.wages > 0 then 0 else 1
+    | none => if c.adult1.wages > 0 then 0 else 1
   let spouseDep : Nat := match adults[1 - holder]? with
     | some s => if couple ∧ s.wages ≤ 0 ∧ s.selfEmployment ≤ 0 then 1 else 0
     | none => 0

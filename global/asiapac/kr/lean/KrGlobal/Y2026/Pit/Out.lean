@@ -59,7 +59,12 @@ def computeHh (c : Canon) : HhOut :=
     let a := household c 0 std inc
     let b := household c 1 std inc
     if b.net c.gross > a.net c.gross then b else a
-  | _ => household c ((c.int? "krClaimant").getD 0).toNat std inc
+  | _ =>
+    let isOecd := c.str? "krConvention" == some "oecd"
+    let cl := match c.int? "krClaimant" with
+      | some k => k.toNat
+      | none => if isOecd then 0 else defaultClaimant c
+    household c cl std inc
 
 def out (c : Canon) : Out :=
   let h := computeHh c
