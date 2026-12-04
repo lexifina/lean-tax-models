@@ -269,7 +269,16 @@ def ncCompute (g : CanonGlobal) : Option NcR := do
   let bailey := if hasKey h "baileyPension" then min (pos (intField h "baileyPension")) pensions
     else if boolField h "baileyVested" then pensions else 0
   let milRet := min (hhAdultSum h "militaryRetirement" + hhAdultSum h "militaryPension") (pos (pensions - bailey))
-  let modAgi := agi + nonNcMuni + addBonus + add179 - priorAdd - ssIncl - usOblig - bailey - milRet
+  -- 105-153.5 (c3) (1), (3) (deduction for NC-source income taxed at entity level to taxed S-corp or taxed partnership,
+  -- conditioned on entity payment under 105-131.1A (g) / 105-154.1 (f)); (1a), (3a) (resident deduction for out-of-state
+  -- PTE income taxed at entity level in another state/DC); (2), (4) (add-back of NC-source net taxable loss from taxed PTE)
+  let nonres := nonresidentAny h
+  let entityPaid := if hasKey h "ncPtetEntityPaid" then boolField h "ncPtetEntityPaid" else true
+  let ptetIncRaw := pos (intField h "ptetDistributiveIncome") + pos (intField h "ncPtetDistributiveIncome")
+  let ptetDedNc := if entityPaid then min ptetIncRaw (pos agi) else 0
+  let ptetDedOther := if !nonres then min (pos (intField h "otherStatePtetIncome")) (pos (pos agi - ptetDedNc)) else 0
+  let ptetLossAdd := pos (intField h "ptetDistributiveLoss") + pos (intField h "ncPtetDistributiveLoss")
+  let modAgi := agi + nonNcMuni + addBonus + add179 + ptetLossAdd - priorAdd - ssIncl - usOblig - bailey - milRet - ptetDedNc - ptetDedOther
   -- (a) (1) standard deduction (none for a person not eligible under IRC 63, e.g. a nonresident alien; no amount
   -- for age or blindness); (a) (2) itemized: IRC 163(h) interest + IRC 164 real property tax at most $20,000,
   -- IRC 170, IRC 213 (over 7.5 % of AGI), claim-of-right repayments
@@ -286,13 +295,16 @@ def ncCompute (g : CanonGlobal) : Option NcR := do
   let childDed := ncChildDeduction status agi * kids
   let ncti0 := pos (modAgi - deduction - childDed)
   -- 105-153.4 (b): a nonresident's NC taxable income times NC-source gross income over gross income (as modified)
-  let nonres := nonresidentAny h
   let src := srcOrWages h ["ncSourceIncome", "ncSourceWages"] (isum (g.household.adults.map (fun a => a.wages + a.selfEmployment)))
   let ncti := if nonres && modAgi > 0 then divR .halfUp (ncti0 * min src modAgi) modAgi else ncti0
   let tax := divR .halfUp (ncti * ncRateBp y) BP
-  -- 105-153.9 (a) (2): residents, the smaller of tax x (income taxed elsewhere / gross income as modified) and the tax
-  -- paid to the other state
-  let otherTax := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStateTax")
+  -- 105-153.9 (a) (2), (d)-(f): residents, credit for tax paid to another state; under (f), no credit is allowed for
+  -- taxes paid to another state or DC on income eligible for the G.S. 105-153.5 (c3) deduction
+  let otherTaxRegular := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStateTax")
+  let otherPtetTax := pos (intField h "otherStatePtetTaxPaid") + pos (intField h "otherStatePtetPaid")
+  let otherTax :=
+    (if boolField h "otherStateTaxEligibleForC3" then 0 else otherTaxRegular)
+    + (if boolField h "otherStatePtetIneligibleForC3" then otherPtetTax else 0)
   let otherInc := if hasKey h "otherStateIncome" then pos (intField h "otherStateIncome") else pos modAgi
   let credit := if !nonres && otherTax > 0 && modAgi > 0 then min tax (min otherTax (divR .halfUp (tax * min otherInc modAgi) modAgi)) else 0
   pure { agi, modAgi, deduction, childDed, ncti, tax, credit }
@@ -318,5 +330,99 @@ def ncNotes (g : CanonGlobal) : List String :=
     ["1100 incomplete: North Carolina estates and trusts (G.S. 105-160 to 105-161.1) are not modelled for a household line"] else []) ++
   (if (pos (intField h "otherStateTaxPaid") + pos (intField h "otherStateTax")) > 0 && !hasKey h "otherStateIncome" then
     ["1100 incomplete: North Carolina credit for tax paid to another state without otherStateIncome: all income read as taxed there (G.S. 105-153.9 (a) (2) fraction)"] else [])
+
+/-- North Carolina corporate franchise tax (G.S. 105-122(d2)), C-corporation income tax (G.S. 105-130.3),
+and elective pass-through entity taxes for taxed partnerships (G.S. 105-154.1) and taxed S corporations
+(G.S. 105-131.1A), tax years 2025 and 2026.
+- G.S. 105-122(d2) (eff. taxable years beginning on or after Jan. 1, 2025): C-corp $1.50/$1,000 capped at $500 on
+  first $1,000,000 plus $1.50/$1,000 over $1,000,000, minimum $200; S-corp $200 on first $1,000,000 plus $1.50/$1,000
+  over $1,000,000, minimum $200.
+- G.S. 105-130.3: C-corp State net income tax 2.25% in 2025, 2.00% in 2026 (S-corp not subject).
+- G.S. 105-154.1(a)-(b): Taxed partnership PTET at G.S. 105-153.7 rate (4.25% in 2025, 3.99% in 2026) on NC-source
+  distributive share of qualifying partners under (a)(1)-(4) only; partners under (a)(5) (pass-through/corporate/tiered)
+  are excluded from the base; election barred for publicly traded partnerships (IRC 7704(c)) or ineligible partners.
+- G.S. 105-131.1A(b): Taxed S-corporation PTET at G.S. 105-153.7 rate (4.25% in 2025, 3.99% in 2026) on NC-source
+  pro rata share of shareholders. -/
+def ncCompanyCharges (g : CanonGlobal) : List Charge :=
+  let y := g.year
+  if g.entity != .company || (y != 2025 && y != 2026) then [] else
+  let c := g.raw.getObjValD "company"
+  let pObj := if hasKey c "ncPtet" then c.getObjValD "ncPtet" else c
+  let isNc := strField c "usState" == "NC" || hasKey c "ncPtet"
+  if !isNc then [] else
+  let et :=
+    let e0 := (strField pObj "entityType").toLower
+    if e0 != "" then e0 else (strField c "entityType").toLower
+  -- 1. Corporate franchise tax (G.S. 105-122(d2)), skipped if Usb6gTaxes wrapper key is present
+  let fran : List Charge :=
+    if !hasKey c "ncNetWorth" then []
+    else if et == "s_corp" then
+      if hasKey c "ncSCorpFranchiseTax" then [] else
+      let nw := pos (intField c "ncNetWorth")
+      [charge .other "North Carolina S-corporation franchise tax" nw id
+        (fun x => 200 + divR .halfUp (pos (x - 1000000) * 15) BP)
+        (level := .state)
+        (statute := s!"N.C. Gen. Stat. § 105-122(d2): S corporation $200 first $1,000,000 + $1.50/$1,000 excess, min $200; {y}")]
+    else if et == "c_corp" || et == "corporation" || et == "" then
+      if hasKey c "ncCorporateFranchiseTax" then [] else
+      let nw := pos (intField c "ncNetWorth")
+      [charge .other "North Carolina corporate franchise tax" nw id
+        (fun x =>
+          let firstM := min 500 (divR .halfUp (min x 1000000 * 15) BP)
+          let excess := divR .halfUp (pos (x - 1000000) * 15) BP
+          max (firstM + excess) 200)
+        (level := .state)
+        (statute := s!"N.C. Gen. Stat. § 105-122(d2): C corporation $1.50/$1,000 capped at $500 on first $1,000,000 + $1.50/$1,000 excess, min $200; {y}")]
+    else []
+  -- 2. C-corporation corporate income tax (G.S. 105-130.3), skipped if Usb6gTaxes wrapper key is present
+  let cit : List Charge :=
+    if !hasKey c "ncNetIncome" || hasKey c "ncCorporateIncomeTax2026" || boolField c "ptetElection" then []
+    else if et == "c_corp" || et == "corporation" || et == "" then
+      let inc := pos (intField c "ncNetIncome")
+      let rate := if y == 2025 then 225 else 200
+      [charge .cit "North Carolina corporate income tax" inc id
+        (fun x => divR .halfUp (x * rate) BP)
+        (level := .state)
+        (statute := s!"N.C. Gen. Stat. § 105-130.3: C corporation income tax ({rate} bp); {y}")]
+    else []
+  -- 3. Elective PTET: taxed partnership (G.S. 105-154.1) and taxed S-corporation (G.S. 105-131.1A)
+  let elected := boolField c "ptetElection" || boolField pObj "elected" || boolField pObj "ptetElection"
+  let ptet : List Charge :=
+    if !elected then [] else
+    let inc :=
+      if hasKey pObj "ncNetIncome" then pos (intField pObj "ncNetIncome")
+      else if hasKey pObj "taxableIncome" then pos (intField pObj "taxableIncome")
+      else if hasKey c "ncNetIncome" then pos (intField c "ncNetIncome")
+      else pos (intField c "taxableIncome")
+    let r := ncRateBp y
+    if et == "partnership" then
+      let barred := boolField pObj "publiclyTradedPartnership" || boolField c "publiclyTradedPartnership"
+        || boolField pObj "ineligiblePartner" || boolField c "ineligiblePartner"
+      let tiered := boolField pObj "tieredPartner" || boolField c "tieredPartner"
+      let qualBase :=
+        if barred then 0
+        else if hasKey pObj "qualifyingPartnerIncome" then
+          let q := pos (intField pObj "qualifyingPartnerIncome")
+          if inc > 0 then min inc q else q
+        else if tiered then
+          if hasKey pObj "qualifyingPartnerShareBp" then
+            divR .halfUp (inc * min BP (pos (intField pObj "qualifyingPartnerShareBp"))) BP
+          else if hasKey pObj "tieredPartnerShareBp" then
+            divR .halfUp (inc * pos (BP - min BP (pos (intField pObj "tieredPartnerShareBp")))) BP
+          else 0
+        else if hasKey pObj "tieredPartnerShareBp" then
+          divR .halfUp (inc * pos (BP - min BP (pos (intField pObj "tieredPartnerShareBp")))) BP
+        else inc
+      [charge .cit "North Carolina taxed partnership income tax (PTET)" inc (fun _ => qualBase)
+        (fun b => divR .halfUp (b * r) BP)
+        (level := .state)
+        (statute := s!"N.C. Gen. Stat. §§ 105-154.1(a)-(b), 105-153.7(a): taxed partnership PTET at {r} bp on qualifying (a)(1)-(4) partners' NC-source income ({qualBase}); (a)(5) tiered/pass-through/corporate partners excluded; {y}")]
+    else if et == "s_corp" then
+      [charge .cit "North Carolina taxed S-corporation income tax (PTET)" inc id
+        (fun b => divR .halfUp (b * r) BP)
+        (level := .state)
+        (statute := s!"N.C. Gen. Stat. §§ 105-131.1A(b), 105-153.7(a): taxed S-corporation PTET at {r} bp on shareholders' NC-source income ({inc}); {y}")]
+    else []
+  fran ++ cit ++ ptet
 
 end UsGlobal.StatePitB2

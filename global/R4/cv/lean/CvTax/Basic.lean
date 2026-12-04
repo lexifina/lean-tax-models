@@ -63,6 +63,13 @@ def out (c : Canon) : Out :=
   let catA :=
     if !annual then sumInts (c.adults.map fun a => annualWageWithholding a.wages)
     else if married then irps 2 (sumInts incs) kids
+    -- 2026 key: CIRPS (Lei n.º 78/VIII/2014, rep. Lei n.º 116/IX/2021) arts. 19.º(2)(b), 45.º(1)-(2), 46.º(2),
+    -- 53.º(1), 54.º(a): under englobamento a married couple is assessed as a single agregado familiar; when only
+    -- one spouse has positive collectable income (no two-holder splitting under art. 45.º(2)), the art. 54.º(a)
+    -- dependant deduction applies to the household colecta regardless of adult order.
+    else if c.year == 2026 && c.married && c.adults.length == 2 then
+      let tot := sumInts (incs.map pos)
+      if tot ≤ 0 then 0 else irps 1 tot kids
     else sumInts ((incs.zipIdx).map fun (x, i) => if x ≤ 0 then 0 else irps 1 x (if i == 0 then kids else 0))
   let capT := divR .down ((pos c.interest + pos c.dividends) * capitalRate) BP
   let rentT := divR .down (pos c.rentalIncome * rentalRate) BP
@@ -73,21 +80,33 @@ def out (c : Canon) : Out :=
      "art. 46.º rates read as band rates (reading A); see FINDINGS for the whole-income reading"] ++
     (if c.capitalGains != 0 then ["capitalGains: category E (1 % / 20 %) not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: category B not modelled"] else [])
-  -- INPS self-employed (Trabalhador por Conta Própria) ordinary regime, inps.cv contribution table of February 2026:
-  -- 19.5 % of the declared monthly base, at least CVE 17,000 (CVE 3,315 a month). Adults with selfEmployment in 2026;
-  -- adults[].cvInpsMonthlyBase for a higher declared base; cvRempe true (REMPE unified tax) leaves it out.
-  let raws := (arrField c.raw "adults").toList
-  let seInps := if c.year != 2026 || (c.bool? "cvRempe").getD false then 0 else
-    sumInts ((c.adults.zipIdx).map fun (a, i) => if a.selfEmployment <= 0 then 0 else
-      let m := max 17000 (intField (raws.getD i Lean.Json.null) "cvInpsMonthlyBase")
-      12 * divR .halfUp (1950 * m) BP)
-  let es := sumInts (c.adults.map q) + seInps
+  -- Employee INPS (OECD 2100) only: Portaria Conjunta n.º 28/2024 art. 2.º(1)(a).
+  -- 2026 self-employed INPS (Decreto-Lei n.º 48/2009 arts. 4.º, 17.º, 27.º, 30.º) is booked under OECD 2300
+  -- in CvGlobal/Y2026/Model.lean (`seInps26`).
+  let es := sumInts (c.adults.map q)
   Out.make c "CV" "CVE" (catA + capT + rentT) (employeeSocial := es)
     (detail := [Out.d "inpsEmployee" es, Out.d "irpsCategoryA" catA, Out.d "capitalTax" capT, Out.d "rentalTax" rentT,
                 Out.d "taxableIncome" (if married then pos (sumInts incs - 2 * minimoExistencia)
                   else sumInts (incs.map fun x => pos (x - minimoExistencia))), -- CIRPS arts. 45(2), 46(2)
                 Out.dStr "note" "Código do IRPS (Lei 78/VIII/2014, republished by Lei 116/IX/2021): ordinary wage withholding art. 71 or elected englobamento arts. 45-46; cat. D 20 %, cat. C 10 %"])
     (unsupported := unsup)
+
+/-- 2026 key: CIRPS (Lei n.º 78/VIII/2014, rep. Lei n.º 116/IX/2021) arts. 1.º(2), 19.º(2)(b), 28.º(2)(a),
+29.º(1)(b), 32.º(2)-(3), 45.º(1)-(2), 46.º(1)-(2), 53.º(1), 54.º(a): annual englobamento combining category A
+(wages less art. 28.º(2)(a) employee INPS, plus pensions above the art. 6.º(2) 960,000 CVE exemption) and
+category B (net business/professional income under contabilidade organizada, without employee INPS deduction). -/
+def englobamentoCatAB (c : Canon) (catB : List Int) : Int :=
+  let kids : Int := c.childrenUnder childAgeLimit
+  let w5 := (c.bool? "w5Contrib").getD true
+  let q (a : Adult) : Int := if w5 then inps a.wages else 0
+  let incs := c.adults.zipIdx.map fun (a, i) =>
+    pos a.wages - q a + pos (a.pension - 960000) + pos (catB.getD i 0)
+  let married := c.married && c.adults.length == 2 && incs.all (fun x => 0 < x)
+  if married then irps 2 (sumInts incs) kids
+  else if c.married && c.adults.length == 2 then
+    let tot := sumInts (incs.map pos)
+    if tot ≤ 0 then 0 else irps 1 tot kids
+  else sumInts ((incs.zipIdx).map fun (x, i) => if x ≤ 0 then 0 else irps 1 x (if i == 0 then kids else 0))
 
 def country : Country :=
   { code := "CV", name := "Cabo Verde (IRPS)", currency := "CVE", year := "2025", compute := out }

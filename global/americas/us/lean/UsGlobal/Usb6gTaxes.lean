@@ -540,15 +540,20 @@ def r_5e629826 (g : CanonGlobal) : List Charge :=
        (level := .state) (statute := s!"Md. Code, Transp. § 13-912(b)(1)-(3); {g.year}")]
 
 -- snippet 5f5e7305
--- USC-NC-5f5e7305 | N.C. Gen. Stat. § 105-122(d)
+-- USC-NC-5f5e7305 | N.C. Gen. Stat. § 105-122(d2) (eff. taxable years beginning on or after Jan. 1, 2025: $1.50/$1,000
+-- capped at $500 on first $1,000,000 + $1.50/$1,000 excess, minimum $200)
 def r_5f5e7305 (g : CanonGlobal) : List Charge :=
   match input g "ncCorporateFranchiseTax" with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let nw := pos (intField o "ncNetWorth")
-    [charge .other s!"North Carolina corporate franchise tax" nw id (fun x => max (bpOf x 15) 200)
-       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-122(d); {g.year}")]
+    [charge .other s!"North Carolina corporate franchise tax" nw id
+       (fun x =>
+         let firstM := min 500 (bpOf (min x 1000000) 15)
+         let excess := bpOf (pos (x - 1000000)) 15
+         max (firstM + excess) 200)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-122(d2); {g.year}")]
 
 -- snippet 62088218
 -- USC-MD-62088218 | Md. Code, Tax-Gen. § 7-309(b)(3)(i)6, (b)(9)

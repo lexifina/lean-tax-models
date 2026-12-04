@@ -428,7 +428,7 @@
 "currency": "CVE",
 "exe": "global/R4/cv/lean/.lake/build/bin/cvglobal",
 "fx": 97.5,
-"mtime": 1796306050,
+"mtime": 1796396122,
 "years": [
 2025,
 2026
@@ -1242,7 +1242,7 @@
 "currency": "EUR",
 "exe": "global/europe/mt/lean/.lake/build/bin/mtglobal",
 "fx": 0.885,
-"mtime": 1796394889,
+"mtime": 1796396229,
 "years": [
 2025,
 2026
@@ -1312,7 +1312,7 @@
 "currency": "NAD",
 "exe": "global/R4/na/lean/.lake/build/bin/naglobal",
 "fx": 18.1,
-"mtime": 1796245675,
+"mtime": 1796396180,
 "years": [
 2025,
 2026
@@ -1760,7 +1760,7 @@
 "currency": "XOF",
 "exe": "global/R4/tg/lean/.lake/build/bin/tgglobal",
 "fx": 580.0,
-"mtime": 1796288782,
+"mtime": 1796396248,
 "years": [
 2025,
 2026
