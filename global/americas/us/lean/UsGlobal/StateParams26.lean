@@ -1135,7 +1135,116 @@ def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.
 def uniq26 : List (String × StateParams) :=
   enabled26.foldl (fun acc e => if acc.any (fun x => x.1 == e.1) then acc else acc ++ [e]) []
 
+
+/-- Mississippi 2026 individual income tax extensions (Miss. Code Ann. §§ 27-7-5, 27-7-15(4)(v), 27-7-17(3)(a)(i),
+27-7-18(3)-(8), 27-7-31 et seq., 27-7-77, 27-7-901; MS DOR Form 80-100-25 & Form 80-205):
+- National Guard/Reserve pay exclusion up to $15,000 per taxpayer (§ 27-7-15(4)(v))
+- Adjustments: 50% federal SE tax (§ 27-7-18(6)(c), 2026 OASDI cap $184,500), HSA, SE health insurance, IRA,
+  moving expenses (§ 27-7-18(3)-(7)), MS ABLE ($19,000/$38,000 per SB 2311 / IRC § 2503(b)), FTHB (Line 62;
+  statutory annual/lifetime caps under § 89-33-5 not modelled)
+- Itemized deductions mirroring Federal Schedule A excluding state income tax and MS gaming losses (§ 27-7-17(3)(a)(i))
+- 3% non-refundable tax on MS casino gambling winnings, excluded from regular MS income (§ 27-7-901)
+- Resident credit for income taxes paid to another state (§ 27-7-77; Form 80-100-25 Line 18)
+- Nonresident/part-year resident proration of deductions and exemptions by MS-source / total income (§ 27-7-31; Form 80-205) -/
+def msCharges26 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := g.household.raw
+  let res := strField h "residency"
+  let isPyNr := res == "part_year" || res == "nonresident"
+  let msWages := pos (intField h "msWages") + pos (intField h "msSourceWages") + pos (intField h "msSourceIncome")
+  let totWagesIn := pos (intField h "totalWages") + pos (intField h "totalIncome")
+  let ngPay := pos (intField h "nationalGuardPay") + pos (intField h "reservePay")
+  let topWages := pos (intField h "wages")
+  let topSe := pos (intField h "selfEmploymentIncome")
+  let adults := g.household.adults
+  let married := g.household.married
+  let filers := if married then adults.take 2 else adults.take 1
+  let adSe := isum (filers.map (fun a => pos a.selfEmployment))
+  let hsa := pos (intField h "hsaContribution") + pos (intField h "hsaContributions")
+  let seHealth := pos (intField h "selfEmployedHealthInsurance") + pos (intField h "seHealthInsurance")
+  let ira := pos (intField h "iraContribution") + pos (intField h "iraContributions")
+  let moving := pos (intField h "movingExpenses") + pos (intField h "movingExpense")
+  let able := pos (intField h "ableContribution") + pos (intField h "ableContributions")
+  let fthb := pos (intField h "firstTimeHomeBuyerContribution") + pos (intField h "fthbContribution")
+  let schedA := pos (intField h "mortgageInterest") + pos (intField h "charity") + pos (intField h "charitable")
+    + pos (intField h "charitableContributions") + pos (intField h "propertyTaxPaid") + pos (intField h "propertyTaxes")
+    + pos (intField h "medicalExpenses")
+  let stateTaxExcl := pos (intField h "stateIncomeTaxDeducted") + pos (intField h "stateIncomeTax")
+  let gamingLossExcl := pos (intField h "msGamingLosses") + pos (intField h "gamblingLosses")
+  let casinoWin := pos (intField h "msCasinoGamblingWinnings") + pos (intField h "msGamingWinnings")
+  let otherStTax := pos (intField h "otherStateTaxPaid")
+  let hasMsExt := isPyNr || msWages > 0 || ngPay > 0 || topWages > 0 || topSe > 0
+    || hsa > 0 || seHealth > 0 || ira > 0 || moving > 0 || able > 0 || fthb > 0
+    || schedA > 0 || stateTaxExcl > 0 || gamingLossExcl > 0 || casinoWin > 0 || otherStTax > 0
+  if !hasMsExt then engineCharges pMS g else
+  match engineCompute pMS g with
+  | none => []
+  | some base =>
+    let fItem := match fed26? g g.raw with | some f => pos f.itemized | none => 0
+    let kids := g.household.children
+    let filing := base.filing
+    let adWages := isum (filers.map (fun a => pos a.wages))
+    let addWages := if adWages == 0 then topWages else 0
+    let addSe := if adSe == 0 then topSe else 0
+    -- National Guard/Reserve pay: $15,000 exclusion per taxpayer (Miss. Code Ann. § 27-7-15(4)(v))
+    let ngTaxable := pos (ngPay - 15000)
+    -- 50% federal SE tax deduction (Miss. Code Ann. § 27-7-18(6)(c); 2026 OASDI cap $184,500)
+    let halfSeOf := fun (w se : Int) =>
+      if se ≤ 0 then 0 else
+      let netSe := divR .halfUp (se * 9235) 10000
+      let oasdiBase := min netSe (pos (184500 - pos w))
+      divR .halfUp (oasdiBase * 1240 + netSe * 290) 20000
+    let halfSe :=
+      if adSe > 0 then isum (filers.map (fun a => halfSeOf a.wages a.selfEmployment))
+      else halfSeOf (adWages + addWages) addSe
+    let ableCap := if married then 38000 else 19000
+    let ableDed := min ableCap able
+    let adjTot := halfSe + hsa + seHealth + ira + moving + ableDed + fthb
+    let stAgi := pos (base.stAgi + addWages + addSe + ngTaxable - adjTot)
+    -- Standard vs MS itemized deductions (Miss. Code Ann. § 27-7-17(3)(a)(i))
+    let stdAmt := if filing == "mfj" then pMS.stdMfj else if filing == "hoh" then pMS.stdHoh else pMS.stdSingle
+    let msItem :=
+      if (h.getObjVal? "itemizedDeductions").toOption.isSome then
+        pos (pos (intField h "itemizedDeductions") - stateTaxExcl - gamingLossExcl)
+      else max (pos (fItem - stateTaxExcl - gamingLossExcl)) schedA
+    let ded := max stdAmt msItem
+    let exDed := base.exemptions
+    -- Nonresident / part-year proration (Miss. Code Ann. § 27-7-31 et seq.; Form 80-205 Lines 13a-18)
+    let (taxAgi, taxable, isProrated) :=
+      if isPyNr || (msWages > 0 && totWagesIn > msWages) then
+        let msInc := if msWages > 0 then msWages else stAgi
+        let totInc := max msInc (max totWagesIn stAgi)
+        if totInc ≤ 0 then (0, 0, true) else
+        let pAdj := if msWages > 0 && totWagesIn > 0 then divR .halfUp (adjTot * msInc) totInc else 0
+        let msAgi := pos (msInc - pAdj)
+        let pDed := divR .halfUp (ded * msInc) totInc
+        let pEx := divR .halfUp (exDed * msInc) totInc
+        (msAgi, pos (msAgi - pDed - pEx), true)
+      else (stAgi, pos (stAgi - ded - exDed), false)
+    -- Regular tax: 0% on first $10,000, 4% on excess (Miss. Code Ann. § 27-7-5, 2026)
+    let gross :=
+      if married && !isProrated && addWages == 0 && addSe == 0 && ngTaxable == 0 && adjTot == 0 && msItem ≤ stdAmt then
+        base.gross
+      else divR .halfUp (taxBp pMS filing taxable) BP
+    -- Resident credit for income tax paid to another state (Miss. Code Ann. § 27-7-77; Form 80-100-25 Line 18)
+    let otherStInc := pos (intField h "otherStateIncome")
+    let otherCap := if otherStInc > 0 then divR .halfUp (taxBp pMS filing otherStInc) BP else gross
+    let credit := if isPyNr || isProrated then 0 else min gross (min otherCap otherStTax)
+    let pitName := if isProrated then "Mississippi income tax (part-year/nonresident)" else "Mississippi income tax"
+    let pitCharge := charge .pit pitName taxAgi (fun _ => taxable) (fun _ => gross)
+      (credit := credit) (refundable := false) (level := .state)
+      (statute := s!"Mississippi income tax, tax year 2026 (Miss. Code Ann. §§ 27-7-5, 27-7-15, 27-7-17, 27-7-18, 27-7-21, 27-7-31, 27-7-77); filing {filing}, MS AGI {taxAgi}, ded {ded}, ex {exDed}, taxable {taxable}, credit {credit}")
+    -- 3% non-refundable tax on MS casino gambling winnings (Miss. Code Ann. § 27-7-901)
+    let casinoCharges :=
+      if casinoWin ≤ 0 then [] else
+      let cTax := divR .halfUp (casinoWin * 300) BP
+      [charge .pit "Mississippi casino gambling winnings tax" casinoWin (fun _ => casinoWin) (fun _ => cTax)
+        (level := .state)
+        (statute := "Miss. Code Ann. § 27-7-901 (2026): 3% non-refundable tax on Mississippi casino gambling winnings, excluded from regular Mississippi gross income")]
+    pitCharge :: casinoCharges
+
 def charges26 (st : String) (g : CanonGlobal) : List Charge :=
+  if st == "MS" then msCharges26 g else
   match lookup26 st with
   | some p => engineCharges p g
   | none => []

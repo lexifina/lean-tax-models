@@ -200,7 +200,7 @@ def ordinaryCalabriaCharge (g : CanonGlobal) (v : Vehicle) (j : Json) (k : Nat) 
             statute := "L. 449/1997 art. 17 c. 5(a); L.R. Calabria 30/2002 art. 2 c. 1 (+10% su Tabella 2 L. 296/2006 art. 1 c. 321): omologazione esclusiva GPL/metano conforme direttive UE, un quarto di 2,84 EUR/kW, minimo 21,02 EUR (intero)" }
         else t
       let ch := t.toChargeIn g v k
-      some (ch, ch.amount)
+      some (ch, ch.gross - ch.credit)
 
 /-- Build the zero-EUR exemption charge for L.R. Calabria 30/2002 art. 2-bis. -/
 def exemptCharge (v : Vehicle) (k : Nat) (statute : String) : Charge :=
@@ -287,11 +287,11 @@ def unsupported (g : CanonGlobal) : List String :=
 
 private def mkCanon (jsonStr : String) : CanonGlobal :=
   match Lean.Json.parse jsonStr with
-  | .ok j => parseCanonGlobal j
+  | .ok j => (parseGlobal j).toOption.getD default
   | .error _ => default
 
 private def sumCal (jsonStr : String) : Int :=
-  (charges (mkCanon jsonStr)).foldl (fun acc c => acc + c.amount) 0
+  (charges (mkCanon jsonStr)).foldl (fun acc c => acc + (c.gross - c.credit)) 0
 
 -- 1. 75 kW, Euro 6, petrol, 1199 cc, Calabria ONLUS (substantive c. 1): exempt = 0 EUR
 #guard sumCal "{\"schema\":\"global/2.0\",\"id\":\"t1\",\"country\":\"IT\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"t1\",\"country\":\"IT\",\"year\":2026,\"revenue\":200000,\"profit\":30000,\"calBolloOnlus\":true,\"vehicles\":[{\"kind\":\"car\",\"fuel\":\"petrol\",\"engineKw\":75,\"engineCcm\":1199,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Calabria\"}]}}" == 0

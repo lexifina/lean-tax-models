@@ -1698,10 +1698,110 @@ def r_nv_lodging (g : CanonGlobal) : List Charge :=
        (level := .local)
        (statute := s!"Nevada Dept. of Taxation (tax.nv.gov/tax-types/lodging-tax/): statutory lodging base by county population ({baseBp} bp) + local ({extraBp} bp); {g.year}")]
 
+
+-- CT Estate & Gift Tax rules (uso4, 4 Neon, 2026-12-04)
+-- Sources (held official CGA 2025 statutory copies):
+--   1. Conn. Gen. Stat. § 12-391(d)(1)(E), (g)(9) — Chapter 217 (2025), copy
+--      (CGA docid 86482,
+--      SHA256 861a01eb1844e1285bada9e8871aa9be2067e70f24a8f4816be2bde31b333dec):
+--      "In no event shall the amount of tax payable under this section exceed fifteen million dollars.
+--       Such fifteen-million-dollar limit shall be reduced by the amount of (I) any taxes paid to this state
+--       pursuant to section 12-642 by the decedent or the decedent's estate for Connecticut taxable gifts made
+--       on or after January 1, 2016..."
+--   2. Conn. Gen. Stat. §§ 12-642(a)(11), (c)(2), 12-643(1), (3)(A) — Chapter 228c (2025), copy
+--      (CGA docid 86494,
+--      SHA256 87fd33fae9be5849067c34dd7cb2757de5ea9e8f18aabfbe1c7f4cd628629c61):
+--      § 12-642(a)(11): "With respect to Connecticut taxable gifts, as defined in section 12-643, made by a
+--      donor during a calendar year commencing on or after January 1, 2023, including the aggregate amount of
+--      all Connecticut taxable gifts made by the donor during all calendar years commencing on or after
+--      January 1, 2005, the tax imposed by section 12-640 for the calendar year shall be at the rate set forth
+--      in the following schedule [Over the federal basic exclusion amount: 12% of the excess over the federal
+--      basic exclusion amount], with a credit allowed against such tax for any tax previously paid to this state..."
+--      § 12-642(c)(2): "the aggregate amount of tax imposed by section 12-640 for all calendar years commencing
+--      on or after January 1, 2016, shall not exceed fifteen million dollars."
+--      § 12-643(3)(A): "'Connecticut taxable gifts' means taxable gifts made during a calendar year commencing
+--      on or after January 1, 2005, that are, (A) for residents of this state, taxable gifts, wherever located,
+--      but excepting gifts of real estate or tangible personal property located outside this state..."
+--   3. Federal basic exclusion & annual exclusion: IRS Rev. Proc. 2024-40 §§ 2.41, 2.43 (2025: $13,990,000 / $19,000);
+--      P.L. 119-21 § 70106 & IRS Rev. Proc. 2025-32 §§ 2.14, 3.42 (2026: $15,000,000 / $19,000).
+-- Years in force: 2025-2026.
+-- Conditions:
+--   - r_ct_10b3719a: resident CT estate with explicit priorCtGiftTaxPaidPost2016 (modelled); out-of-state apportionment /
+--     private-fund reductions not modelled.
+--   - r_ct_6e647025: resident CT gift with explicit priorCtTaxableGifts (modelled; stated current-year value is CT taxable
+--     gift post-§2503(b) annual exclusion; optional priorCtGiftTaxPaid / priorCtGiftTaxPaidPost2016 input flags);
+--     pre-2016 vs post-2016 split defaults to schedule tax on priorCtTaxableGifts unless explicit flag provided.
+--   - r_ct_10c24848: resident CT gift with explicit situsState and propertyType (modelled); non-CT real estate or tangible
+--     personal property excluded ($0); in-state or intangible property taxed at 12% above exclusion (after $19,000 annual
+--     exclusion) up to $15M cap.
+
+private def ctExclAmt (year : Nat) : Int :=
+  if year == 2026 then 15000000 else 13990000
+
+private def ctTransfers (g : CanonGlobal) : List Json :=
+  match input g "transfers" with
+  | none => []
+  | some j => arr j
+
+def r_ct_10b3719a (g : CanonGlobal) : List Charge :=
+  if !yearOk g || strField g.household.raw "usState" != "CT" then [] else
+  (ctTransfers g).zipIdx.flatMap fun (t, i) =>
+    let k := strField t "kind"
+    if (k != "estate" && k != "inheritance") || !has t "priorCtGiftTaxPaidPost2016" then [] else
+    let val := pos (intField t "value")
+    let priorPaid := pos (intField t "priorCtGiftTaxPaidPost2016")
+    let cap := pos (15000000 - priorPaid)
+    let excl := ctExclAmt g.year
+    let rawTax := divR .halfUp (pos (val - excl) * 1200) 10000
+    let due := min cap rawTax
+    [charge .estate "Connecticut resident estate tax" val id (fun _ => due)
+       (event := s!"transfer {i+1}") (level := .state)
+       (statute := s!"Conn. Gen. Stat. § 12-391(d)(1)(E), (g)(9): 12% above ${excl}, $15,000,000 cap less ${priorPaid} post-2016 CT gift tax paid (cap ${cap}); {g.year}")]
+
+def r_ct_6e647025 (g : CanonGlobal) : List Charge :=
+  if !yearOk g || strField g.household.raw "usState" != "CT" then [] else
+  (ctTransfers g).zipIdx.flatMap fun (t, i) =>
+    if strField t "kind" != "gift" || !has t "priorCtTaxableGifts" then [] else
+    if has t "situsState" && has t "propertyType" then [] else
+    let curGift := pos (intField t "value")
+    let priorGifts := pos (intField t "priorCtTaxableGifts")
+    let excl := ctExclAmt g.year
+    let aggTax := divR .halfUp (pos (curGift + priorGifts - excl) * 1200) 10000
+    let priorSchedTax := min 15000000 (divR .halfUp (pos (priorGifts - excl) * 1200) 10000)
+    let priorTaxCredit := if has t "priorCtGiftTaxPaid" then pos (intField t "priorCtGiftTaxPaid") else priorSchedTax
+    let priorPost2016Paid := if has t "priorCtGiftTaxPaidPost2016" then pos (intField t "priorCtGiftTaxPaidPost2016") else priorTaxCredit
+    let rawCurrent := pos (aggTax - priorTaxCredit)
+    let remCap := pos (15000000 - priorPost2016Paid)
+    let due := min rawCurrent remCap
+    [charge .estate "Connecticut resident gift tax" curGift id (fun _ => due)
+       (event := s!"transfer {i+1}") (level := .state)
+       (statute := s!"Conn. Gen. Stat. § 12-642(a)(11), (c)(2): 12% on aggregate CT taxable gifts above ${excl}, credit ${priorTaxCredit} for prior CT gift tax, $15,000,000 aggregate cap since 2016 (remaining cap ${remCap}); {g.year}")]
+
+def r_ct_10c24848 (g : CanonGlobal) : List Charge :=
+  if !yearOk g || strField g.household.raw "usState" != "CT" then [] else
+  (ctTransfers g).zipIdx.flatMap fun (t, i) =>
+    if strField t "kind" != "gift" || !has t "situsState" || !has t "propertyType" then [] else
+    let val := pos (intField t "value")
+    let situs := (strField t "situsState").toUpper
+    let ptype := (strField t "propertyType").toLower
+    let isRealOrTang := ptype == "realestate" || ptype == "real_estate" || ptype == "real" ||
+      ptype == "tangiblepersonalproperty" || ptype == "tangible_personal_property" || ptype == "tangible"
+    if situs != "" && situs != "CT" && isRealOrTang then
+      [charge .estate "Connecticut resident gift tax" val (fun _ => 0) (fun _ => 0)
+         (event := s!"transfer {i+1}") (level := .state)
+         (statute := s!"Conn. Gen. Stat. § 12-643(3)(A): resident gift of {ptype} located outside CT ({situs}) excluded from Connecticut taxable gifts; {g.year}")]
+    else
+      let taxable := pos (val - 19000)
+      let excl := ctExclAmt g.year
+      let due := min 15000000 (divR .halfUp (pos (taxable - excl) * 1200) 10000)
+      [charge .estate "Connecticut resident gift tax" taxable id (fun _ => due)
+         (event := s!"transfer {i+1}") (level := .state)
+         (statute := s!"Conn. Gen. Stat. §§ 12-642(a)(11), (c)(2), 12-643(1), (3)(A): resident gift ({ptype}, situs {situs}) subject to 12% above ${excl} after $19,000 annual exclusion, $15,000,000 cap; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb1g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_03553f83 g ++ r_044753d1 g ++ r_04e81bb6 g ++ r_092ac73d g ++ r_0e7c551c g ++ r_0f08c33c g ++ r_0f869291 g ++ r_142cd310 g ++ r_144d0de5 g ++ r_14b4ddb4 g ++ r_15e2843e g ++ r_162630b2 g ++ r_1791bd05 g ++ r_179c73b7 g ++ r_189ded73 g ++ r_18bd2ade g ++ r_1a3e5e99 g ++ r_1b00884d g ++ r_1ba85d5a g ++ r_1bf2d154 g ++ r_1e474c84 g ++ r_23c6042f g ++ r_247b6e14 g ++ r_24ebaace g ++ r_26886a39 g ++ r_27fa344c g ++ r_284348ff g ++ r_29102169 g ++ r_3077c02c g ++ r_31503366 g ++ r_35dcf15c g ++ r_36f68967 g ++ r_372dd3c3 g ++ r_466b74bb g ++ r_4b5afb91 g ++ r_4ef90765 g ++ r_4f8ed043 g ++ r_52b14a49 g ++ r_55e48f20 g ++ r_589c0dc3 g ++ r_5965d8c6 g ++ r_5a4a485b g ++ r_5bd50e40 g ++ r_61620e44 g ++ r_63207aa0 g ++ r_648bedb8 g ++ r_64ec197a g ++ r_6712f184 g ++ r_69136ba2 g ++ r_6a308214 g ++ r_6dffba4a g ++ r_727d7a26 g ++ r_72ec0f8d g ++ r_796a01c0 g ++ r_809b27be g ++ r_815c39bd g ++ r_82d7bfad g ++ r_851a493b g ++ r_85aae615 g ++ r_86318630 g ++ r_86b7d30b g ++ r_8c44b805 g ++ r_8d62d0a8 g ++ r_8dfe9f46 g ++ r_8fb4312c g ++ r_9285c92a g ++ r_92b6aa53 g ++ r_946def7f g ++ r_968e6ee0 g ++ r_985267a4 g ++ r_997cbdb6 g ++ r_9a281933 g ++ r_9b06828c g ++ r_9fd13651 g ++ r_a1409efd g ++ r_a4f10e2a g ++ r_a64ba0f1 g ++ r_a7a279e3 g ++ r_aa14208b g ++ r_ab9f54cb g ++ r_b046da6f g ++ r_b4b9d1b3 g ++ r_b738c2eb g ++ r_b86f3d97 g ++ r_ba39040d g ++ r_bba2e57b g ++ r_bc0ac61d g ++ r_bd67e25a g ++ r_c1780e5e g ++ r_c2a5a15b g ++ r_c4570196 g ++ r_c4b78aa2 g ++ r_c62e0d7d g ++ r_c75b1509 g ++ r_c7ec450a g ++ r_c8568e0e g ++ r_cdc677aa g ++ r_d08c2418 g ++ r_d31e4953 g ++ r_d5a80f16 g ++ r_d7a7cf47 g ++ r_da97ea48 g ++ r_db93460c g ++ r_e26da004 g ++ r_e4ce8ba6 g ++ r_e6f68742 g ++ r_e73b9bb4 g ++ r_e889d009 g ++ r_e8dcb535 g ++ r_ee188a1f g ++ r_ee5342ba g ++ r_f07aada5 g ++ r_f1fb9893 g ++ r_f23ca0c2 g ++ r_f4fd18e8 g ++ r_f53730a3 g ++ r_f5c0a26b g ++ r_f5e50761 g ++ r_f8c94f40 g ++ r_fd259c27 g ++ r_fd93f3cc g ++ r_ff1a39d9 g ++ r_ff2b6012 g ++ r_23670df9 g ++ r_4548fba7 g ++ r_64f52735 g ++ r_6b115fab g ++ r_e5306ad3 g  ++ r_nv_mbt g ++ r_nv_lodging g }
+    run := fun _ g _ => r_03553f83 g ++ r_044753d1 g ++ r_04e81bb6 g ++ r_092ac73d g ++ r_0e7c551c g ++ r_0f08c33c g ++ r_0f869291 g ++ r_142cd310 g ++ r_144d0de5 g ++ r_14b4ddb4 g ++ r_15e2843e g ++ r_162630b2 g ++ r_1791bd05 g ++ r_179c73b7 g ++ r_189ded73 g ++ r_18bd2ade g ++ r_1a3e5e99 g ++ r_1b00884d g ++ r_1ba85d5a g ++ r_1bf2d154 g ++ r_1e474c84 g ++ r_23c6042f g ++ r_247b6e14 g ++ r_24ebaace g ++ r_26886a39 g ++ r_27fa344c g ++ r_284348ff g ++ r_29102169 g ++ r_3077c02c g ++ r_31503366 g ++ r_35dcf15c g ++ r_36f68967 g ++ r_372dd3c3 g ++ r_466b74bb g ++ r_4b5afb91 g ++ r_4ef90765 g ++ r_4f8ed043 g ++ r_52b14a49 g ++ r_55e48f20 g ++ r_589c0dc3 g ++ r_5965d8c6 g ++ r_5a4a485b g ++ r_5bd50e40 g ++ r_61620e44 g ++ r_63207aa0 g ++ r_648bedb8 g ++ r_64ec197a g ++ r_6712f184 g ++ r_69136ba2 g ++ r_6a308214 g ++ r_6dffba4a g ++ r_727d7a26 g ++ r_72ec0f8d g ++ r_796a01c0 g ++ r_809b27be g ++ r_815c39bd g ++ r_82d7bfad g ++ r_851a493b g ++ r_85aae615 g ++ r_86318630 g ++ r_86b7d30b g ++ r_8c44b805 g ++ r_8d62d0a8 g ++ r_8dfe9f46 g ++ r_8fb4312c g ++ r_9285c92a g ++ r_92b6aa53 g ++ r_946def7f g ++ r_968e6ee0 g ++ r_985267a4 g ++ r_997cbdb6 g ++ r_9a281933 g ++ r_9b06828c g ++ r_9fd13651 g ++ r_a1409efd g ++ r_a4f10e2a g ++ r_a64ba0f1 g ++ r_a7a279e3 g ++ r_aa14208b g ++ r_ab9f54cb g ++ r_b046da6f g ++ r_b4b9d1b3 g ++ r_b738c2eb g ++ r_b86f3d97 g ++ r_ba39040d g ++ r_bba2e57b g ++ r_bc0ac61d g ++ r_bd67e25a g ++ r_c1780e5e g ++ r_c2a5a15b g ++ r_c4570196 g ++ r_c4b78aa2 g ++ r_c62e0d7d g ++ r_c75b1509 g ++ r_c7ec450a g ++ r_c8568e0e g ++ r_cdc677aa g ++ r_d08c2418 g ++ r_d31e4953 g ++ r_d5a80f16 g ++ r_d7a7cf47 g ++ r_da97ea48 g ++ r_db93460c g ++ r_e26da004 g ++ r_e4ce8ba6 g ++ r_e6f68742 g ++ r_e73b9bb4 g ++ r_e889d009 g ++ r_e8dcb535 g ++ r_ee188a1f g ++ r_ee5342ba g ++ r_f07aada5 g ++ r_f1fb9893 g ++ r_f23ca0c2 g ++ r_f4fd18e8 g ++ r_f53730a3 g ++ r_f5c0a26b g ++ r_f5e50761 g ++ r_f8c94f40 g ++ r_fd259c27 g ++ r_fd93f3cc g ++ r_ff1a39d9 g ++ r_ff2b6012 g ++ r_23670df9 g ++ r_4548fba7 g ++ r_64f52735 g ++ r_6b115fab g ++ r_e5306ad3 g  ++ r_nv_mbt g ++ r_nv_lodging g ++ r_ct_10b3719a g ++ r_ct_6e647025 g ++ r_ct_10c24848 g }
 
 def families : List Family := [family]
 

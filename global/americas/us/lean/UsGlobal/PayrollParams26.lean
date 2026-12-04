@@ -79,7 +79,7 @@ def pDC : PayrollParams :=
       { name := "universal paid leave (employer)", program := "family_leave", employer := true, oecd := "", rateE8 := 750000, wageBase := 0, maxCents := 0, minEmployees := 0, rateKey := "", cite := "D.C. Code § 32-541.03(a); DC Paid Family Leave Tax Calculators (2026 Q1-Q4)" }],
     deferKeys := [],
     cites := "D.C. Code § 51-103(c)(3)(A), (e)(6); D.C. Code § 51-103(c)(3)(A), (e)(6), (m)(1)-(2); D.C. Code § 51-103(e)(6), (m)(1); D.C. Code § 51-103(e)(6), (m)(1)-(2); D.C. Code § 32-541.03(a); D.C. Code § 51-103(c)(3)(A), (e)(6); DOES Tax Rate Questions; DOL Significant Provisions Jan 2026; D.C. Code § 51-103(m)(1)-(2); Form DOES-UC30; DOES UI Tax Employer Handbook p. 18; D.C. Code § 32-541.03(a); DC Paid Family Leave Tax Calculators (2026 Q1-Q4)",
-    notModelled := ["experience-rated employer UI schedule across six trust-fund tables (D.C. Code § 51-103(c)): the employer's assigned rate is an input (stateUiRatePct)", "0.1 % UI interest surcharge (D.C. Code § 51-103(l)): applies only if interest-bearing federal advances remain outstanding on Oct 1; not active on Form DOES-UC30 / DOL 2026", "Universal Paid Leave self-employed opt-in tax at 0.75 % (D.C. Code § 32-541.03(b)): self-employment elections are outside payroll", "reimbursable employer option for nonprofits and government entities (D.C. Code § 51-103(f), (h))"] }
+    notModelled := ["experience-rated employer UI schedule across six trust-fund tables (D.C. Code § 51-103(c)): the employer's assigned rate is an input (stateUiRatePct)", "0.1 % UI interest surcharge (D.C. Code § 51-103(l)): applies only if interest-bearing federal advances remain outstanding on Oct 1; not active on Form DOES-UC30 / DOL 2026", "reimbursable employer option for nonprofits and government entities (D.C. Code § 51-103(f), (h))"] }
 
 def pDE : PayrollParams :=
   { state := "DE",
@@ -442,9 +442,31 @@ def pWV : PayrollParams :=
 
 def enabled : List (String × PayrollParams) := [("AK", pAK), ("AL", pAL), ("AR", pAR), ("AZ", pAZ), ("CA", pCA), ("CO", pCO), ("CT", pCT), ("DC", pDC), ("DE", pDE), ("FL", pFL), ("GA", pGA), ("HI", pHI), ("IA", pIA), ("ID", pID), ("IL", pIL), ("IN", pIN), ("KS", pKS), ("KY", pKY), ("MA", pMA), ("MD", pMD), ("ME", pME), ("MI", pMI), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("NC", pNC), ("ND", pND), ("NE", pNE), ("NH", pNH), ("NJ", pNJ), ("NV", pNV), ("NY", pNY), ("OH", pOH), ("OK", pOK), ("OR", pOR), ("PA", pPA), ("PR", pPR), ("RI", pRI), ("SC", pSC), ("SD", pSD), ("TN", pTN), ("TX", pTX), ("VA", pVA), ("VI", pVI), ("VT", pVT), ("WA", pWA), ("WI", pWI), ("WV", pWV)]
 
+/-- D.C. Code § 32-541.03(b) (amended through D.C. Law 26-189, Oct. 2, 2026;
+fetched 2026-12-04 from code.dccouncil.gov):
+"A covered employer who is a self-employed individual who has opted-in to the
+paid-leave program established pursuant to this subchapter shall contribute an
+amount equal to 0.75% of his or her annual self-employment income to the
+District in a manner prescribed by the Mayor."
+Conditions: tax year 2026 (guarded by g.year == 2026), DC state, self-employed
+opt-in (uplOptIn == true), positive annual self-employment income. -/
+def dcSelfEmployedUplCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company || g.year != 2026 then [] else
+  let h := g.household.raw
+  (adultsOf g).filterMap fun ((ad, j), i) =>
+    let st := wageStateOf h j
+    let optIn := boolField j "uplOptIn" || boolField h "uplOptIn"
+    let seAdult := if ad.selfEmployment > 0 then ad.selfEmployment else intField j "selfEmploymentIncome"
+    let se := if seAdult > 0 then seAdult else if i == 0 then intField h "selfEmploymentIncome" else 0
+    if st != "DC" || !optIn || se <= 0 then none else
+    let amt := divR .halfUp (pos se * 750000) 100000000
+    some (charge .sscSelf "District of Columbia universal paid leave (self-employed opt-in)" se id (fun _ => amt)
+      (event := s!"adult {i + 1}") (level := .state) (bearer := .entity)
+      (statute := s!"D.C. Code § 32-541.03(b) (through D.C. Law 26-189, Oct. 2, 2026); tax year 2026: self-employed opt-in 0.75% of annual self-employment income {se}"))
+
 def family : Family :=
-  { name := "2100/2200 state payroll contributions (PayrollEngine26)", covers := [.sscEmployee, .sscEmployer, .payroll],
-    run := fun _ g _ => engineCharges enabled g }
+  { name := "2100/2200 state payroll contributions (PayrollEngine26)", covers := [.sscEmployee, .sscEmployer, .sscSelf, .payroll],
+    run := fun _ g _ => engineCharges enabled g ++ dcSelfEmployedUplCharges g }
 
 def families : List Family := [family]
 
