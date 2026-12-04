@@ -9,20 +9,29 @@ Codul fiscal art. 112 alin. (1) (registration threshold, turnover in 12 months),
 from 1.3.2026; current text "a efectuat livrări de mărfuri, servicii în sumă ce depăşeşte 1,7 milioane de lei" (A); PwC
 (24.6.2026): "As of 1 March 2026, the threshold for VAT registration has been increased from MDL 1.5 million to MDL 1.7
 million" (so MDL 1 500 000 from 1.1.2026). By the line's event date (`Family.dated`).
-Rates: art. 96 20 % and 8 % kept. The 8 % list (art. 96 lit. b)) was amended from 1.1.2026 and 1.5.2026; PwC Moldova
-corporate other taxes, last reviewed 24.6.2026 (sha256
-f6d4fc68...), after both dates, lists at 8 % bread and bakery products, milk and dairy, natural-gas transport and
-distribution, biofuels, phytotechnical, horticultural and zootechnical products, and hotels, restaurants and cafes: of the
-model's goods only hotels and restaurants are at 8 %, as in 2025. Exemptions as 2025.
+Rates: art. 96 20 % and 8 % kept. The 8 % list (art. 96 lit. b)) was amended from 1.1.2026 and 1.5.2026. Read in the
+consolidated text of 20.11.2026 (as Anikor read the 2025 edition, global-law#35): 8 % for "mărfurile înregistrate în
+Nomenclatorul de stat al medicamentelor", for "livrarea ... a gazelor naturale" and "gazelor lichefiate de la poziţia
+tarifară 2711", for accommodation and for food served for immediate consumption; art. 103 alin. (1) pct. 20) exempts
+"producţia de carte şi publicaţiile periodice". Of the model's goods: medicines, gas, hotels and restaurants at 8 %;
+books and newspapers exempt (an earlier pass, from PwC's list, had medicines, gas, books and newspapers at 20 %).
+Bread and dairy are at 8 % but not separable from the basket's food line (listed).
 -/
 
 namespace MdGlobal.Y2026.Consumption
 open TaxKernel TaxKernel.Global MdGlobal.Consumption
 
-def vat26 (thr : Int) : Vat := { vat with threshold := thr }
+/-- art. 96 lit. b), art. 103 alin. (1) (text of 20.11.2026): the model's goods by VAT class. -/
+def classOf26 (gd : Good) : RateClass :=
+  match gd with
+  | .health | .education | .financial | .insurance | .rent | .books | .newspapers => .exempt
+  | .medicines | .gas | .hotels | .restaurants => .reduced
+  | _ => .standard
 
-def st26a : String := "Codul fiscal Titlul III art. 96 (20 %, 8 %: of the model's goods hotels and restaurants, PwC 24.6.2026); art. 112 (1) as amended by Legea 318/2025: registration at MDL 1 500 000 from 1.1.2026 (B)"
-def st26b : String := "Codul fiscal Titlul III art. 96 (20 %, 8 %: of the model's goods hotels and restaurants, PwC 24.6.2026); art. 112 (1) as amended by Legea 12/2026: registration at MDL 1 700 000 from 1.3.2026 (A)"
+def vat26 (thr : Int) : Vat := { vat with threshold := thr, classOf := classOf26 }
+
+def st26a : String := "Codul fiscal Titlul III art. 96 lit. a) 20 %, lit. b) 8 % (of the model's goods: medicines, natural and liquefied gas, hotels, restaurants), art. 103 alin. (1) pct. 10), 20) (exempt: medical services, books and periodicals) (consolidated text of 20.11.2026; read by Anikor, global-law#35); art. 112 (1) as amended by Legea 318/2025: registration at MDL 1 500 000 from 1.1.2026 (B)"
+def st26b : String := "Codul fiscal Titlul III art. 96 lit. a) 20 %, lit. b) 8 % (of the model's goods: medicines, natural and liquefied gas, hotels, restaurants), art. 103 alin. (1) pct. 10), 20) (exempt: medical services, books and periodicals) (consolidated text of 20.11.2026; read by Anikor, global-law#35); art. 112 (1) as amended by Legea 12/2026: registration at MDL 1 700 000 from 1.3.2026 (A)"
 
 def famWith (thr : Int) (st : String) : Family :=
   { name := "5111 Taxa pe valoarea adăugată", covers := [.vat],
@@ -56,7 +65,13 @@ def dues (fs : List Family) (g : CanonGlobal) : List Int := (fs.flatMap fun f =>
 #guard dues families (coD "2026-02-15" 1600000) == [320000]
 #guard dues families (coD "2026-07-01" 1600000) == [0]
 #guard dues families (coD "2026-07-01" 2000000) == [400000]
--- rates as 2025: hotels 8 %
+-- hotels 8 %
 #guard (vat26 1700000).embedded { good := .hotels, amount := 10800 } == 800
+-- art. 96 lit. b): medicines and gas 8 %; art. 103 alin. (1) pct. 20): books and newspapers exempt (global-law#35)
+#guard (vat26 1700000).embedded { good := .medicines, amount := 10800 } == 800
+#guard (vat26 1700000).embedded { good := .gas, amount := 10800 } == 800
+#guard (vat26 1700000).embedded { good := .books, amount := 10800 } == 0
+#guard (vat26 1700000).embedded { good := .newspapers, amount := 10800 } == 0
+#guard (vat26 1700000).embedded { good := .other, amount := 12000 } == 2000
 
 end MdGlobal.Y2026.Consumption

@@ -1,6 +1,7 @@
 import TaxKernel.Global2
 import MdGlobal.Model
 import MdGlobal.Y2026.Consumption
+import MdGlobal.Y2026.Texts
 
 /-!
 # MD: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -11,6 +12,12 @@ import MdGlobal.Y2026.Consumption
 |---|---|
 | 1200 Impozitul pe venit (persoane juridice) | same: Codul fiscal consolidated text of 20.11.2026 (MF link) screened article by article for amendment notes in force 2025-202 |
 | 1200 Impozit reținut la sursă (servicii) | same: Codul fiscal consolidated text of 20.11.2026 (MF link) screened article by article for amendment notes in force 2025-202 |
+
+New for 2026 from the official texts (`MdGlobal/Y2026/Texts.lean`, read by Anikor in global-law#35 and #28): gains of
+individuals (1100), the wealth tax (4200), the state duty on real-estate transfers (4400, replacing the record that none is
+levied), the farm, 4 % and IT-park regimes (1200), employer contributions on a company's payroll (2200), road tax on
+lorries, buses and road tractors (5200); medicines and gas at 8 % and books exempt from VAT (`Y2026/Consumption.lean`).
+Taxes still not computed are listed on the line, never charged 0.
 -/
 
 namespace MdGlobal.Y2026
@@ -26,7 +33,7 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "1200 Impozitul pe venit (persoane juridice)" => .replace ((MdGlobal.model.families.filter (·.name == "1200 Impozitul pe venit (persoane juridice)")).map fun f =>
+  | "1200 Impozitul pe venit (persoane juridice)" => .replace (List.map MdGlobal.Y2026.Texts.regimes <| (MdGlobal.model.families.filter (·.name == "1200 Impozitul pe venit (persoane juridice)")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["withholding tax on payments abroad", "Taxa pe valoarea adăugată"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Codul fiscal consolidated text of 20.11.2026 (MF link) screened article by article for amendment notes in force 2025-2027 (Laws 214/2024, 187/2025, 139/2025, 140/2025, 228/2025, 318/2025, 12/2026, 41/2026, 54/2026, 111/2026, 112/2026, 235/2026, 247/2026)." } })
   | "1200 Impozit reținut la sursă (servicii) (9)" => .replace ((MdGlobal.model.families.filter (·.name == "1200 Impozit reținut la sursă (servicii) (9)")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["withholding tax on payments abroad", "Taxa pe valoarea adăugată"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Codul fiscal consolidated text of 20.11.2026 (MF link) screened article by article for amendment notes in force 2025-2027 (Laws 214/2024, 187/2025, 139/2025, 140/2025, 228/2025, 318/2025, 12/2026, 41/2026, 54/2026, 111/2026, 112/2026, 235/2026, 247/2026)." } })
@@ -36,7 +43,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5111 Taxa pe valoarea adăugată" =>
     .replace MdGlobal.Y2026.Consumption.families
   | "5121 Accize (Codul fiscal Titlul IV) (F1)" => .replace [MdGlobal.F1Excise2.family26]
-  | "5200 Taxa pentru folosirea drumurilor (F2)" => .replace [MdGlobal.F2Vehicles6.family26]
+  | "5200 Taxa pentru folosirea drumurilor (F2)" => .replace [MdGlobal.Y2026.Texts.roadFamily26]
   | "2200 Contribuții de asigurări sociale de stat (angajator) (F3)" => .replace [MdGlobal.F3Wages10.family26]
   | _ => .unknown
 
@@ -45,10 +52,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "Codul fiscal, consolidated text of 20.11.2026 (Ministry of Finance link, https://demo.weblex.md/item/view/iddbtype/1/id/LPLP199704241163/specialview/1/ref/mf), screened article by article for amendment notes in force 2025-2027: art. 15 lit. a) 12 %, art. 33 (1) personal exemption 29 700 lei below 360 000 lei and art. 35 9 900 lei per dependant carry no 2026 note (pit). Ordinary employee health premium: Legea 321/2025 art. 4(1), contribuție procentuală la salariu și la alte recompense ... în mărime de 9,0%; deduction under Codul fiscal art. 35^2(1). Not applied (no input): art. 33 (1^1) as amended by Legea 187/2025 (income of cap. 10^2 and 10^3 counts in the 360 000 lei test from 1.1.2026) and the art. 35^2 (6) education deduction of Legea 318/2025. The 6 % final withholding on dividends and interest: carried forward, 2026 unverified (Y26, 2026-11-26)",
     families := familyYear,
-    absent := [] ++ [{ oecd := .transactions, why := "4400: no real-estate transfer or stamp tax in 2026: Codul fiscal consolidated 20.11.2026 (Laws 12/2026 ... 247/2026 screened) levies none" }] ++ [{ oecd := .estate, why := "4300: not levied in 2025 and 2026: Not levied in 2025 and 2026: Deloitte Moldova Highlights 2025 (updated January 2025) and 2026 (updated May 2026), Other taxes, same wording; PwC 2025 and 2026: inheritance received by Moldovan citizens is not taxable and there is no separate gift tax (gifts follow the income tax rules)." }] ++ [{ oecd := .other, why := "6000: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, MDA, general government S13, heading 6000, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years.  (dataset, no tax guide reviewed in 2026 contradicts)." }],
+    extra := MdGlobal.Y2026.Texts.extra,
+    absent := [] ++ [{ oecd := .estate, why := "4300: not levied in 2026: Codul fiscal art. 20 lit. i) (consolidated text of 20.11.2026): non-taxable income includes \"patrimoniul primit de către persoanele fizice cetăţeni ai Republicii Moldova cu titlu de donaţie sau de moştenire\", except money donated under art. 90¹ alin. (3¹), which bears a 6 % income tax withheld by the payer (read by Anikor, global-law#35); Deloitte Moldova Highlights 2026: no inheritance or estate tax" }] ++ [{ oecd := .other, why := "6000: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, MDA, general government S13, heading 6000, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years.  (dataset, no tax guide reviewed in 2026 contradicts)." }],
     notes := ["MD 2026: kernel 2.10.0 dated model; family statuses in MdGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => MdGlobal.F3Wages10.notes26 g ++ MdGlobal.F2Vehicles6.notes26 g ++ MdGlobal.F1Excise2.notes26 g ++ MdGlobal.RealProperty.notes g ++ [] ++ droppedNotes args g }
+    unsupported := fun args g => MdGlobal.F3Wages10.notes26 g ++ MdGlobal.Y2026.Texts.roadNotes26 g ++ MdGlobal.Y2026.Texts.notes g ++ MdGlobal.F1Excise2.notes26 g ++ MdGlobal.RealProperty.notes g ++ [] ++ droppedNotes args g }
 
 def model : GlobalModel := MdGlobal.model.forYear plan
 
