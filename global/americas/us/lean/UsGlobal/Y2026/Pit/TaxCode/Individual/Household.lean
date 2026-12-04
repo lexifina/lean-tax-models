@@ -39,6 +39,7 @@ structure Household where
   wages : Int := 0                 -- Form W-2 box 1 (both spouses)
   wagesSpouse : Int := 0           -- the spouse's share of `wages` (for per-person limits)
   seIncome : Int := 0              -- net earnings from self-employment before §1402(a)(12)
+  seIncomeSpouse : Int := 0        -- spouse's share of `seIncome` (for per-individual §1402(b) limits)
   taxableInterest : Int := 0
   taxExemptInterest : Int := 0
   ordinaryDividends : Int := 0

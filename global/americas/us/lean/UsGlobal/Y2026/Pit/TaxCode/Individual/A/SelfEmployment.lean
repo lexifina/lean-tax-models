@@ -7,8 +7,9 @@ import UsGlobal.Y2026.Pit.TaxCode.Individual.Household
 of `se` dollars, i.e. §1402(a)(12)). Taxes are computed exactly and rounded once to the nearest dollar, half up.
 Schedule SE and Form 8959 work in cents line by line; the difference is at most a dollar (see FINDINGS.md).
 
-**Who earns what.** `Household` has one `seIncome` and does not say which spouse earned it; this file treats all of
-it as the head's, and the head's wages as `wages - wagesSpouse` for the §1402(b)(1) wage-base coordination.
+**Who earns what.** `Household` tracks `wagesSpouse` (the spouse's share of `wages`) and `seIncomeSpouse` (the spouse's
+share of `seIncome`), so §§1401(a), 1401(b)(1), 1402(b)(1)–(2), and 164(f) are computed per individual with each
+spouse's own wages against the OASDI contribution and benefit base.
 -/
 
 namespace TaxCode26.Individual.A
@@ -45,11 +46,29 @@ def halfSeTaxCore (se wages : Int) : Int :=
 /-- The head's wages, for §1402(b)(1). -/
 def headWages (h : Household) : Int := h.wages - h.wagesSpouse
 
-/-- Self-employment tax (§§1401(a), 1401(b)(1)) for the household. -/
-def seTax (h : Household) : Int := seTaxCore h.seIncome (headWages h)
+/-- The head's net earnings from self-employment before §1402(a)(12). -/
+def headSeIncome (h : Household) : Int := h.seIncome - h.seIncomeSpouse
 
-/-- §164(f) deduction (an adjustment under §62(a)(1) by §164(f)(2)). -/
-def halfSeTax (h : Household) : Int := halfSeTaxCore h.seIncome (headWages h)
+/-- Head's self-employment tax (26 U.S.C. §§ 1401(a), 1401(b)(1), 1402(b)(1)–(2)). -/
+def seTaxHead (h : Household) : Int := seTaxCore (headSeIncome h) (headWages h)
+
+/-- Spouse's self-employment tax (26 U.S.C. §§ 1401(a), 1401(b)(1), 1402(b)(1)–(2)). -/
+def seTaxSpouse (h : Household) : Int := seTaxCore h.seIncomeSpouse h.wagesSpouse
+
+/-- Head's §164(f)(1) deduction for one-half of self-employment tax. -/
+def halfSeTaxHead (h : Household) : Int := halfSeTaxCore (headSeIncome h) (headWages h)
+
+/-- Spouse's §164(f)(1) deduction for one-half of self-employment tax. -/
+def halfSeTaxSpouse (h : Household) : Int := halfSeTaxCore h.seIncomeSpouse h.wagesSpouse
+
+/-- Self-employment tax (26 U.S.C. §§ 1401(a), 1401(b)(1), 1402(b)(1)–(2)) for the household,
+computed per individual using each spouse's own wages against the OASDI contribution and benefit base.
+Official 2024 Code us_usc2024_1402.html SHA256 557324ea7bd53515f953997ceaf912a1f161fe9d2daf8084315adc842a800275. -/
+def seTax (h : Household) : Int := seTaxHead h + seTaxSpouse h
+
+/-- 26 U.S.C. § 164(f)(1) deduction (an adjustment under § 62(a)(1) by § 164(f)(2)),
+summed across head and spouse. -/
+def halfSeTax (h : Household) : Int := halfSeTaxHead h + halfSeTaxSpouse h
 
 /-! ## Properties of the self-employment tax -/
 
@@ -72,9 +91,10 @@ def additionalMedicareCore (f : Filing) (wages seInc10k : Int) : Int :=
   let seExcess := max 0 (seInc10k - 10000 * max 0 (t - wages))
   roundDollar (9 * (10000 * wageExcess + seExcess)) 10000000
 
-/-- Additional Medicare tax for the household: `wages` (both spouses, as the joint threshold is a combined one) and
-self-employment income. `Household.wages` is Form W-2 box 1; the statute reads Medicare wages (box 5). -/
+/-- Additional Medicare tax for the household (26 U.S.C. §§ 3101(b)(2), 1401(b)(2)): `wages` (both spouses,
+as the joint threshold is a combined one) and combined self-employment income after each individual's §1402(b)(2)
+$400 floor. `Household.wages` is Form W-2 box 1; the statute reads Medicare wages (box 5). -/
 def additionalMedicare (h : Household) : Int :=
-  additionalMedicareCore h.filing h.wages (seIncome10k h.seIncome)
+  additionalMedicareCore h.filing h.wages (seIncome10k (headSeIncome h) + seIncome10k h.seIncomeSpouse)
 
 end TaxCode26.Individual.A

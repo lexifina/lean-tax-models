@@ -250,6 +250,33 @@ def chooseElections (p : Params) (rd : Reading) (h : Household) (xs : List Perso
 
 def sumBy (rs : List PersonResult) (f : PersonResult → Int) : Int := (rs.map f).foldl (· + ·) 0
 
+/-- Social Fund Winter Fuel Payment Regulations 2025 (SI 2025/969, England and Wales), for tax year 2026-27 (4 Dec 2026).
+reg. 2: paid to a person who "in or before the qualifying week" (the week beginning on the third Monday in September,
+21 September 2026) "has reached pensionable age" and is ordinarily resident in England or Wales; pensionable age is
+taken as aged 66 or more (Pensions Act 1995 Sch. 4 para. 1; the rise to 67 from 6 May 2026 reaches few people by the
+qualifying week). reg. 3, for a person with no relevant benefit and not in residential care (neither is modelled):
+(1) under 80, £200; (2) under 80 and living with another person entitled, £100; (4) 80 or more, £300; (5) 80 or more
+and living with an entitled person under 80, £200; (6) 80 or more and living with an entitled person of 80 or more,
+£150. Pence. -/
+def wfpEntitled (a : Adult) : Bool := decide (a.age ≥ 66) && !a.nonResident
+
+def winterFuelPayment (a : Adult) (other : Option Adult) : Int :=
+  if !wfpEntitled a then 0 else
+  match other.filter wfpEntitled with
+  | none => if a.age ≥ 80 then gbp 300 else gbp 200
+  | some o => if a.age < 80 then gbp 100 else if o.age < 80 then gbp 200 else gbp 150
+
+#guard winterFuelPayment { age := 70 } none = 20000
+#guard winterFuelPayment { age := 70 } (some { age := 72 }) = 10000
+#guard winterFuelPayment { age := 82 } (some { age := 72 }) = 20000
+#guard winterFuelPayment { age := 82 } (some { age := 85 }) = 15000
+#guard winterFuelPayment { age := 82 } (some { age := 50 }) = 30000
+
+/-- ITEPA 2003 s. 681I (inserted by Finance Act 2026 Sch. 10, for 2025-26 and later): P "is liable to a charge to
+income tax" if entitled to a winter fuel payment for the qualifying week and P's "total income for the tax year exceeds
+£35,000"; (3) the charge equals the payment; (4) none if P gets a relevant benefit (not modelled). Pence. -/
+def winterFuelCharge (w : Int) (r : PersonResult) : Int := if r.totalIncome > gbp 35000 then w else 0
+
 /-- The household's figures under the contract. -/
 def householdCalc (p : Params) (rd : Reading) (h : Household) : HouseholdResult :=
   let xs := persons h
@@ -272,6 +299,13 @@ def householdCalc (p : Params) (rd : Reading) (h : Household) : HouseholdResult 
     | some 1, [_, r] => hicbcF r.ani cb
     | _, _ => 0
   let liab := sumBy rs fun r => ticksToPence r.liability
+  let wfp : List Int :=
+    if h.year ≠ 2026 || h.scottish then [] else
+    match h.adults with
+    | [a] => [winterFuelPayment a none]
+    | [a, b] => [winterFuelPayment a (some b), winterFuelPayment b (some a)]
+    | _ => []
+  let wfpNet : Int := ((wfp.zip rs).map fun (w, r) => w - winterFuelCharge w r).foldl (· + ·) 0
   let ras := sumBy rs fun r => ticksToPence r.rasRelief
   let unsupported : List String :=
     (if h.adults.length = 0 || h.adults.length > 2 then ["households of other than one or two adults"] else [])
@@ -279,7 +313,7 @@ def householdCalc (p : Params) (rd : Reading) (h : Household) : HouseholdResult 
     ++ (if h.year < 2022 || (h.year > 2025 && h.year ≠ 2026) then [s!"tax year {h.year} not modelled; computed with the {p.taxYear} rules"] else [])
     ++ (if h.year ≠ 2025 && h.year ≠ 2026 && h.scottish then ["Scottish rates are modelled for 2025-26 and 2026-27 only; rest-of-UK rates used"] else [])
     ++ (if h.year = 2024 && h.capitalGains > 0 then ["CGT 2024-25: rates changed on 30 October 2024 (10/20 % to 18/24 %); the earlier rates are used"] else [])
-    ++ (if h.adults.any (fun a => decide (a.age ≥ 66)) then
+    ++ (if h.adults.any (fun a => decide (a.age ≥ 66)) && (h.year ≠ 2026 || h.scottish) then
           ["winter fuel payment and its charge (Finance Act 2026 Sch. 10) not modelled"] else [])
     ++ (if h.capitalGains < 0 then ["capital losses (carried forward) not modelled"] else [])
     ++ (if xs.any (fun x => decide (x.rasGross > 60000)) then ["pension annual allowance charge not modelled"] else [])
@@ -287,7 +321,9 @@ def householdCalc (p : Params) (rd : Reading) (h : Household) : HouseholdResult 
     incomeTax := liab - ras,
     cgt := sumBy rs fun r => ticksToPence r.cgt,
     employeeSocial := sumBy rs fun r => ticksToPence (r.class1 + r.class4),
-    benefits := if h.cbStated ≥ 0 then cb else cb - charge,
+    -- Y2026 (4 Dec 2026): the winter fuel payment, net of its charge (booked like the model's own child benefit net of
+    -- the HICBC); 2026-27 in England and Wales only (Scotland pays the Pension Age Winter Heating Payment instead)
+    benefits := (if h.cbStated ≥ 0 then cb else cb - charge) + wfpNet,
     unsupported }
 
 end UkTax26
