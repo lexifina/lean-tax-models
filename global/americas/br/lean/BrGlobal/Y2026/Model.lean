@@ -7,6 +7,7 @@ import BrGlobal.Y2026.IrrfWithholding
 import BrGlobal.Y2026.Excise
 import BrGlobal.Y2026.Social
 import BrGlobal.Y2026.Req57SimplesSublimit
+import BrGlobal.Y2026.Req61IbsCbsVehicle
 
 /-!
 # Brazil: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -88,11 +89,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) "Receita Federal Tabelas 2026 (annual table ano-calendario 2026); Lei 9.250 art. 11-A reducao anual and art. 10 X desconto simplificado 17.640,00 (Lei 15.270/2025); Portaria Interministerial MPS/MF 13/2026 INSS employee bands 2026 (Y2026/PitLine.lean); Lei 9.250 arts. 6º-A, 16-A and 16-B dividend withholding, annual minimum IRPFM and reducer modelled on complete optional inputs (Cover.lean)",
     families := familyYear,
-    extra := [BrGlobal.Y2026.IrrfWithholding.family, BrGlobal.Y2026.Req57SimplesSublimit.family],
+    extra := [BrGlobal.Y2026.IrrfWithholding.family, BrGlobal.Y2026.Req57SimplesSublimit.family, BrGlobal.Y2026.Req61IbsCbsVehicle.family],
     absent := [{ oecd := .wealth, why := "PwC WWTS Brazil (pages last reviewed 23.9.2026): there are no net wealth/worth taxes in Brazil (the federal large-fortunes tax of Constituicao art. 153 VII has never been instituted), as in the 20 ..." }] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, BRA, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The contribuicao de melhoria yields no recorded revenue. (dataset, no tax guide reviewed in 2026 contradicts)." }],
     notes := ["Brazil 2026: kernel 2.10.0 dated model; family statuses in BrGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => BrGlobal.Y2026.Req57SimplesSublimit.unsupported g ++ BrGlobal.Y2026.IrrfWithholding.unsupported g ++ BrGlobal.K3Records12.notes26 g ++ BrGlobal.Y2026.Transfers.unsupported26 g ++ BrGlobal.Consumption.unsupported args g ++ BrGlobal.Corporate.unsupported args g ++ BrGlobal.Capital.unsupported args g ++ BrGlobal.Social.unsupported args g ++ BrGlobal.Y2026.Property.unsupported args g ++ BrGlobal.Transfers.unsupported args g ++ BrGlobal.Y2026.Excise.unsupported args g ++ (BrGlobal.Y2026.Corporate.unsupported26 g) }
+    unsupported := fun args g => BrGlobal.Y2026.Req61IbsCbsVehicle.unsupported g ++ BrGlobal.Y2026.Req57SimplesSublimit.unsupported g ++ BrGlobal.Y2026.IrrfWithholding.unsupported g ++ BrGlobal.K3Records12.notes26 g ++ BrGlobal.Y2026.Transfers.unsupported26 g ++ BrGlobal.Consumption.unsupported args g ++ BrGlobal.Corporate.unsupported args g ++ BrGlobal.Capital.unsupported args g ++ BrGlobal.Social.unsupported args g ++ BrGlobal.Y2026.Property.unsupported args g ++ BrGlobal.Transfers.unsupported args g ++ BrGlobal.Y2026.Excise.unsupported args g ++ (BrGlobal.Y2026.Corporate.unsupported26 g) }
 
 def model : GlobalModel :=
   -- Lei 8.212/1991 arts. 20, 28 I, § 9º "j" + Portaria Interministerial MPS/MF 13/2026: wire 2026 INSS bands into Cover.plrF
