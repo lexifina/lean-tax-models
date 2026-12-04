@@ -12,8 +12,8 @@ have personal-exertion income, and either may ask for it, (1א)). Per person:
   (s. 66(ג)(4) for the mother, (5) for the father; a single adult with children gets the mother's schedule, s. 40(ב)(1));
 * capital income: dividends 25 % (s. 125ב(1)); unindexed interest 15 % (s. 125ג(ג)(1), assessed on the registered spouse under s. 65); real capital gains capped at 25 % (s. 91(ב)(1));
 * surtax s. 121ב: 3 % of taxable income above 721.560, and 2 % of capital income above it.
-The canonical household has no sex: optional fields `adult1Sex` / `adult2Sex` ("F"/"M"); defaults: a single adult
-"M", a couple "M" then "F" (detail.sexes).
+Optional per-adult `adults[k].sex` ("F"/"M"/"female"/"male"), with fallback to legacy `adult1Sex` / `adult2Sex`;
+when no sex is stated, follows the OECD Taxing Wages convention: a single adult "M", a couple "M" then "F" (detail.sexes).
 -/
 
 namespace IlTax26
@@ -94,10 +94,35 @@ def residentAdult (c : Canon) (k : Nat) : Bool :=
   let a := (arrField c.raw "adults").getD k Lean.Json.null
   boolField a "resident" true && boolField a "taxResident" true
 
+/-- Parse an optional sex string (`"F"`/`"female"` -> `some true`, `"M"`/`"male"` -> `some false`;
+empty or unrecognized -> `none`). Used for ITO s. 36א (woman's 1/2 credit point), s. 66(ג)(3)-(4),
+and National Insurance Law ss. 241(א), 351(ט)-(י). -/
+def parseSex (s : String) : Option Bool :=
+  match s.trimAscii.toString.toLower with
+  | "f" | "female" => some true
+  | "m" | "male" => some false
+  | _ => none
+
+/-- Read adult `k`'s stated sex from the per-adult `adults[k].sex` field first, falling back to the
+legacy top-level `adult1Sex` / `adult2Sex` keys when `k < 2`. Returns `some true` for female,
+`some false` for male, or `none` if unspecified. -/
+def adultSex? (c : Canon) (k : Nat) : Option Bool :=
+  let a := (arrField c.raw "adults").getD k Lean.Json.null
+  let fromAdult := match a.getObjVal? "sex" with
+    | .ok (.str s) => parseSex s
+    | _ => none
+  match fromAdult with
+  | some b => some b
+  | none =>
+    if k < 2 then (c.str? (if k == 0 then "adult1Sex" else "adult2Sex")).bind parseSex else none
+
+/-- Effective female indicator for adult `k` of an `n`-adult household (ITO s. 36א, s. 66(ג)(3)-(4);
+National Insurance Law ss. 241(א), 351(ט)-(י)). Uses the adult's stated sex (`adults[k].sex`, or
+legacy `adult1Sex`/`adult2Sex`) whenever present. When no sex is stated, follows the OECD Taxing
+Wages convention (first adult male, second female for a 2-adult household; single adult male). -/
 def sexOf (c : Canon) (k : Nat) (n : Nat) : Bool :=
-  let key := if k == 0 then "adult1Sex" else "adult2Sex"
-  match c.str? key with
-  | some s => s == "F" || s == "f"
+  match adultSex? c k with
+  | some f => f
   | none => n == 2 && k == 1
 
 def out (c : Canon) : Out :=

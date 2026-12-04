@@ -154,8 +154,7 @@ def earlyPensionHealth (m : GlobalModel) (g : CanonGlobal) : List Charge :=
   if g.companyOnly || m.year != "2026" then [] else
   let h := g.household
   h.adults.zipIdx.filterMap fun (a, i) =>
-    let sex := (h.str? (if i == 0 then "adult1Sex" else "adult2Sex")).getD ""
-    let man := i < 2 && (sex == "M" || sex == "m")
+    let man := IlTax26.adultSex? h i == some false
     if a.pension ≤ 0 || a.age < 18 || !(a.age < 62 || (man && a.age < 67)) then none else
     let w := pos a.wages
     let he := (IlTax26.employeeContrib (w + a.pension)).2 - (IlTax26.employeeContrib w).2

@@ -51,11 +51,11 @@ Other employment benefits, termination payments and self-employment are
 excluded from this extension pending coordinated calculations. -/
 def studySocialAgeSupported (c : Canon) (i : Nat) (a : Json) : Bool :=
   let age := ((c.adults[i]?).map (·.age)).getD 0
-  let sex := (c.str? (if i == 0 then "adult1Sex" else "adult2Sex")).getD ""
-  let man := i < 2 && (sex == "M" || sex == "m")
+  let sex? := IlTax26.adultSex? c i
+  let man := sex? == some false
   -- NII retirement age for women is at most 65; reject contradictory explicit sex/age.
   let beforeRetirement := boolField a "ilOrdinaryEmployeeBelowRetirement" &&
-    ((sex != "F" && sex != "f") || age < 65)
+    (sex? != some true || age < 65)
   -- NI Law s. 344(a); NII 2025 reduced-band and 2026 ordinary employee tables.
   let aged := (c.year == 2026 && age >= 60 && (age < 62 || (age < 67 && (man || beforeRetirement)))) ||
     (c.year == 2025 && age >= 60 && age < 67 && beforeRetirement &&
@@ -108,13 +108,13 @@ positive self-employment combinations remain outside. A loss does not change
 the employment base; separate insurance remains incomplete. -/
 def assessedShareSocialEligible (c : Canon) (i : Nat) (a : Json) : Bool :=
   let age := ((c.adults[i]?).map (·.age)).getD 0
-  let sex := (c.str? (if i == 0 then "adult1Sex" else "adult2Sex")).getD ""
-  let man := i < 2 && (sex == "M" || sex == "m")
+  let sex? := IlTax26.adultSex? c i
+  let man := sex? == some false
   let shares := pos (intField a "employeeShareBenefit")
   let wage := pos (intField a "wages")
   -- NII retirement age for women is at most 65; reject contradictory explicit sex/age.
   let beforeRetirement := boolField a "ilOrdinaryEmployeeBelowRetirement" &&
-    ((sex != "F" && sex != "f") || age < 65)
+    (sex? != some true || age < 65)
   -- NI Law s. 344(a); NII 2025 and 2026 ordinary employee tables.
   let dated := (c.year == 2026 && age >= 18 && (age < 62 || (age < 67 && (man || beforeRetirement)))) ||
     (c.year == 2025 && age >= 18 && (age < 60 ||
@@ -274,8 +274,8 @@ def earlyPensionLowEligible (c : Canon) : Bool :=
   match c.adults with
   | [a] =>
     let raw := ((arrField c.raw "adults")[0]?).getD Json.null
-    let sex := (c.str? "adult1Sex").getD ""
-    let ageOK := a.age >= 18 && a.age < 67 && ((sex != "F" && sex != "f") || a.age < 65)
+    let sex? := IlTax26.adultSex? c 0
+    let ageOK := a.age >= 18 && a.age < 67 && (sex? != some true || a.age < 65)
     let band := if c.year == 2026 then IlTax26.reducedBandMonth else IlTax.reducedBandMonth
     (c.year == 2025 || c.year == 2026) && !c.married && c.children.isEmpty &&
       boolField raw "ilEarlyOccupationalPensionLowBandConfirmed" && ageOK &&
