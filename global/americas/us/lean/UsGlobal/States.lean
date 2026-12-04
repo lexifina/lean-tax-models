@@ -755,7 +755,22 @@ def scSingleDeduction2026 (agi : Int) : Int :=
   15000 - min 15000 ((15000 * pos (agi - 40000) / 550000) * 10)
 
 def scCharges (g : CanonGlobal) : List Charge :=
-  if g.year != 2026 || !hiSimpleScope g then [] else
+  if !hiSimpleScope g then []
+  else if g.year == 2025 then
+    -- uso91 (2026-12-04): S.C. Code §§ 12-6-40(A)(1)(a) (2025 Act No. 63: IRC as amended through
+    -- December 31, 2024), 12-6-510(B)(1)-(3), 12-6-520, 12-6-560; SCDOR SC1040_2025, SC1040ES_2025
+    -- ("$0 to $3,560: 0%", "$3,560 to $17,830: 3% times the amount minus $107", "$17,830 or more"),
+    -- and SC1040TT_2025 rev. 6/17/25 ("Multiply the amount on line 5 by 6%; Subtract $642").
+    -- Federal single standard deduction under IRC § 63 as of Dec 31, 2024 (Rev. Proc. 2024-40 § 2.15) = $15,000.
+    let agi := gross g
+    let taxable := pos (agi - 15000)
+    [charge .pit "South Carolina resident single regular income tax" agi (fun _ => taxable)
+      (fun b =>
+        if b < 3560 then 0
+        else if b < 17830 then divR .halfUp ((b - 3560) * 300) BP
+        else divR .halfUp (b * 600 - 642 * BP) BP) (level := .state)
+      (statute := "S.C. Code §§ 12-6-40(A)(1)(a), 12-6-510(B)(1)-(3), 12-6-520, 12-6-560 (2025 Act No. 63; SCDOR SC1040ES_2025 & SC1040TT_2025 rev. 6/17/25): 2025 full-year resident single aged 18-64, wage-only, federal taxable income start with $15,000 IRC § 63 standard deduction (IRC as of 12/31/2024); 0% under $3,560, 3% on $3,560-$17,830, 6% minus $642 at $17,830+; regular gross tax before credits")]
+  else if g.year == 2026 then
     let agi := gross g
     -- S.C.Code12-6-50(21) disallows IRC63(b)-(g) standard/itemized deductions.
     let taxable := pos (agi - scSingleDeduction2026 agi)
@@ -766,15 +781,41 @@ def scCharges (g : CanonGlobal) : List Charge :=
         if b < 30000 then divR .halfUp (b * 199) BP
         else divR .halfUp (b * 521 - 966 * BP) BP) (level := .state)
       (statute := "S.C.Code12-6-50(21),12-6-510(C)(1),12-6-1140(15);2026Act110 Sections1-3,8 first applies after2025: resident single under65, wage-only, no dependent status or other adjustments; SCIAD15000 phased fromAGI40000 to95000 with reduction floored to10dollars; taxable below30000 at1.99percent, otherwise5.21percent minus966; regular gross component before credits")]
+  else []
 
 def scNotes (g : CanonGlobal) : List String :=
   if strField (hr g) "usState" != "SC" then [] else
-    when (g.year != 2026)
-      "1100 incomplete: South Carolina regular income tax for this year is unresolved;2026Act110 first applies after2025 and its rates/deduction are not carried into2025" ++
-    when (g.year == 2026 && !hiSimpleScope g)
-      "1100 incomplete: South Carolina2026 regular income tax requires further modelling for these facts; current calculation covers full-year resident single wage-only filers aged18-64 without dependents, dependent status or other adjustments" ++
-    when (g.year == 2026 && hiSimpleScope g)
-      "1100 incomplete: South Carolina2026 regular gross state income tax is priced before credits; credits and other state adjustments are not modelled"
+    when (g.year != 2025 && g.year != 2026)
+      "1100 incomplete: South Carolina regular income tax for this year is unresolved" ++
+    when ((g.year == 2025 || g.year == 2026) && !hiSimpleScope g)
+      "1100 incomplete: South Carolina regular income tax requires further modelling for these facts; current calculation covers full-year resident single wage-only filers aged18-64 without dependents, dependent status or other adjustments" ++
+    when ((g.year == 2025 || g.year == 2026) && hiSimpleScope g)
+      "1100 incomplete: South Carolina regular gross state income tax is priced before credits; credits and other state adjustments are not modelled"
+
+/-- uso91 (2026-12-04): S.C. Code § 12-6-545(B)(2), (G)(1)-(9) (2021 Act No. 61; 2025-2026 unchanged
+per SCDOR Information Letter #26-23). Elective pass-through entity tax on active trade or business income
+of a qualified S corporation or partnership (including an LLC taxed as a partnership or S corporation)
+at 3% ("after 2013: 3 percent"). Qualified owners exclude the taxed income from SC taxable income under
+§ 12-6-545(G)(3). Official statute: https://www.scstatehouse.gov/code/t12c006.php (through 2026 Act 110). -/
+def scPtetCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 && g.year != 2026 then [] else
+  let o := if g.entity == .company then co g else hr g
+  if strField o "usState" != "SC" then [] else
+  if !(boolField o "ptetElection" || boolField o "scPtetElected") then [] else
+  let et := (strField o "entityType").toLower
+  if has o "entityType" && !(["partnership", "scorp", "s_corp", "s-corp", "llc", "passthrough", "pass_through", "pass-through", "pte"] : List String).contains et then [] else
+  let hasBase := has o "scSourceIncome" || has o "scActiveTradeBusinessIncome" || has o "activeTradeBusinessIncome" || has o "scPtetIncome" || has o "ptetIncome"
+  if !hasBase then [] else
+  let inc := pos (
+    if has o "scSourceIncome" then intField o "scSourceIncome"
+    else if has o "scActiveTradeBusinessIncome" then intField o "scActiveTradeBusinessIncome"
+    else if has o "activeTradeBusinessIncome" then intField o "activeTradeBusinessIncome"
+    else if has o "scPtetIncome" then intField o "scPtetIncome"
+    else intField o "ptetIncome")
+  [charge .cit "South Carolina pass-through entity tax (SC PTET)" inc id
+    (fun b => divR .halfUp (b * 300) BP)
+    (level := .state)
+    (statute := "S.C. Code § 12-6-545(B)(2), (G)(1)-(9) (tax years 2025-2026): elective pass-through entity tax at 3% on active trade or business income of qualified S corporation or partnership; owners exclude taxed income under § 12-6-545(G)(3)")]
 
 /-- Iowa Code2025/2026,422.5(1)(a),422.7: full-year single resident,
 non-dependent aged18-64, wages only and no other state adjustments.
@@ -6819,9 +6860,12 @@ def keyed (g : CanonGlobal) : Bool :=
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "WI" && ["ptetElection", "wiPtet"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "KS" && ["employerNew", "ptetElection", "ksPtetElected"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "SC" && ["grossReceipts", "accommodationsReceipts", "hospitalityReceipts", "preparedMealsReceipts"].any (has (co g) ·))
+  || (g.entity == .company && (g.year == 2025 || g.year == 2026) && strField (co g) "usState" == "SC" && ["ptetElection", "scPtetElected", "scSourceIncome", "scActiveTradeBusinessIncome", "activeTradeBusinessIncome", "scPtetIncome", "ptetIncome"].any (has (co g) ·))
   || (g.year == 2026 && ((arr (g.raw.getObjValD "assets")) ++ (arr ((hr g).getObjValD "assets"))).any (fun j => strField j "kind" == "vehicle" && (strField j "region").startsWith "SC-"))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "WV" && ["wvUtilityGrossIncome", "wvGasStorageDekatherms", "wvElectricCapacityKw", "wvElectricOutOfStateKwh", "wvFireworksRetailSales", "wvCorpIncome", "wvUnitaryUsIncome", "wvCombinedGroupIncome", "wvPropertyMarketValue", "wvPropertyAssessedValue", "wvTaxableSales", "wvFuelSales", "wvJuneAcceleratedSales"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "NM" && ["ptetElection", "nmPtetElected", "pteDistributedNetIncome", "nmPteDistributedNetIncome", "grossVehicleWeight", "surfaceCoalTons", "undergroundCoalTons", "uraniumTaxableValue"].any (has (co g) ·))
+  || (g.entity == .company && (g.year == 2025 || g.year == 2026) && strField (co g) "usState" == "MI" && ["ptetElection", "miPtet", "miPtetElected", "employerWithholding", "supplementalWages", "miWithholding", "withholdingExemptions"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "AZ" && ["ptetElection", "azPtetElected"].any (has (co g) ·))
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
@@ -6997,7 +7041,7 @@ def stateF : Family :=
           let e := pos (intField t "nyTaxableEstate") + (if g.year < 2032 then pos (intField t "nyGiftsWithin3Years") else 0)
           some (charge .estate "New York estate tax" e id (fun _ => nyEstateTax g.year e) (event := s!"transfer {i + 1}") (level := .state)
             (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
-      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ scHorryPropertyCharges g ++ scLocalBusinessCharges g ++ scWithholdingCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g ++ ksNewEmployerUiCharges g ++ ksPtetCharges g ++ ksVehicleCharges g ++ nmPtetCharges g ++ nmWeightDistanceCharges g ++ nmSeveranceCharges g ++ alWithholdingCharges g ++ alPtetCompositeCharges g }
+      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ scHorryPropertyCharges g ++ scLocalBusinessCharges g ++ scWithholdingCharges g ++ scPtetCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g ++ ksNewEmployerUiCharges g ++ ksPtetCharges g ++ ksVehicleCharges g ++ nmPtetCharges g ++ nmWeightDistanceCharges g ++ nmSeveranceCharges g ++ alWithholdingCharges g ++ alPtetCompositeCharges g }
 
 /-- F.S. 201.02(1)(a), 2025 and 2026: "on each $100 of the consideration
 therefor the tax shall be 70 cents"; "for each $100 or fractional part thereof".

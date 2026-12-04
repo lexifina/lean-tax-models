@@ -63,6 +63,45 @@ def ohNonbusiness (y : Nat) (b : Int) : Int :=
   else if b ≤ 100000 then 34200000 + 2750 * (b - 26050)
   else 239432000 + 3125 * (b - 100000)
 
+/-- R.C. 5747.02 (A) (1)-(2), (A) (3) (c) (as amended by H.B. 96, 136th G.A.): 2026 fiduciary tax on
+trusts (modified Ohio taxable income) and estates (Ohio taxable income): 1.27448% on income up to
+$26,050; $332.00 plus 2.75% of the excess over $26,050. -/
+def ohFiduciary2026 (b : Int) : Int :=
+  if b ≤ 0 then 0
+  else if b ≤ 26050 then divR .halfUp (127448 * b) 10000000
+  else divR .halfUp (33200000 + 2750 * (b - 26050)) 100000
+
+/-- 26 CFR § 1.72-9 Table V (Ordinary Life Annuities One Life — Expected Return Multiples), in tenths
+of a year, used by R.C. 5747.055 (C) for the Ohio lump sum retirement credit. -/
+def ohTableVLifeTenth (age : Int) : Int :=
+  let table : Array Int := #[
+    766, 756, 747, 737, 727, 717, 707, 697, 688, 678,
+    668, 658, 648, 639, 629, 619, 609, 599, 590, 580,
+    570, 560, 551, 541, 531, 522, 512, 502, 493, 483,
+    473, 464, 454, 444, 435, 425, 415, 406, 396, 387,
+    377, 368, 359, 349, 340, 331, 322, 313, 304, 295,
+    286, 277, 268, 259, 250, 242, 233, 225, 216, 208,
+    200, 192, 184, 176, 168, 160, 153, 146, 139, 132,
+    125, 119, 112, 106, 100,  95,  89,  84,  79,  74,
+     69,  65,  61,  57,  53,  50,  47,  44,  41,  39,
+     37,  34,  32,  30,  28,  27,  25,  23,  21,  19,
+     18,  16,  14,  13,  11,  10,   9,   8,   7,   6,
+      5
+  ]
+  let idx := (max 5 (min 115 age) - 5).toNat
+  table.getD idx 200
+
+/-- R.C. 5747.055 (C): lump sum retirement credit for taxpayers with MAGI less exemptions under
+$100,000. Divide the lump-sum distribution by the taxpayer's remaining life expectancy under 26 CFR
+§ 1.72-9 Table V, compute the division (B) retirement income credit on that quotient, and multiply by
+that life expectancy. -/
+def ohLumpSumRetirementCredit (lumpSum : Int) (age : Int) : Int :=
+  if lumpSum ≤ 0 then 0
+  else
+    let life := ohTableVLifeTenth age
+    let q := divR .halfUp (lumpSum * 10) life
+    divR .halfUp (ohRetirementCredit q * life) 10
+
 /-- States with an Ohio reciprocity agreement under R.C. 5747.05 (A) (2) (Ohio IT 1040 2025 instructions, Schedule
 of Adjustments line 14). -/
 def ohReciprocity : List String := ["IN", "KY", "MI", "PA", "WV"]
@@ -94,9 +133,20 @@ def ohCompute (g : CanonGlobal) : Option OhR := do
   let nonres := nonresidentAny h
   -- 5747.20 (B) (7): Ohio casino and sports gaming winnings (gross income, IRC 61; no federal-model input)
   let gaming := pos (intField h "ohSportsGamingWinnings") + pos (intField h "ohCasinoWinnings")
-  let agi := agi0 + gaming
+  -- R.C. 5747.01 (A) (28), 5747.02 (A) (1)-(2), (A) (3) (c): 2026 trust/estate fiduciary schedule (ineligible for BID)
+  let ent := strField h "entityType"
+  if y == 2026 && (ent == "trust" || ent == "estate") then
+    let fidInc := pos (intField h "taxableIncome") + pos (intField h "businessIncome") + pos (agi0 + gaming)
+    let fidTax := ohFiduciary2026 fidInc
+    pure { agi := fidInc, ohAgi := fidInc, magi := fidInc, exemption := 0,
+           nonbusBase := fidInc, tbi := 0, tax := fidTax, personal := 0,
+           nrc := 0, rc := 0, additions := 0, deductions := 0 }
+  else
+  let topBi := if y == 2026 then pos (intField h "businessIncome") else 0
+  let lumpSum := if y == 2026 then pos (intField h "lumpSumPension") else 0
+  let agi := agi0 + gaming + topBi + lumpSum
   let ssIncl := pos (agi0 - agiNoSs)
-  let business := pos (agiNoSs - agiNoSsSe)
+  let business := pos (agiNoSs - agiNoSsSe) + topBi
   -- additions: (A) (1) other states' bond interest; (A) (17) 5/6 (2/3; whole with a federal NOL) of 168(k)/179
   let bonus := hhAdultSum h "bonusDepreciation"
   let addBonus :=
@@ -105,7 +155,9 @@ def ohCompute (g : CanonGlobal) : Option OhR := do
     else divR .halfUp (bonus * 5) 6
   let additions := pos (intField h "nonOhMuniBondInterest") + addBonus
   -- deductions
-  let bid := min business 250000                                         -- (A) (28)
+  let mfs := strField h "filingStatus" == "MFS" || boolField h "filingSeparately"
+  let bidCap : Int := if y == 2026 && mfs then 125000 else 250000       -- R.C. 5747.01 (A) (28)
+  let bid := min business bidCap                                         -- (A) (28)
   let priorBonus := divR .down (pos (intField h "ohBonusAddbackPrior5y")) 5   -- (A) (18) (a) (i)
   let c529 := min (hhAdultSum h "oh529Contribution") (4000 * max 1 (intField h "oh529Beneficiaries" 1))   -- 5747.70 (A)
   let homebuyer := min (pos (intField h "ohHomebuyerPlusContribution"))
@@ -122,7 +174,9 @@ def ohCompute (g : CanonGlobal) : Option OhR := do
   let ohAgi := agi + additions - deductions
   let magi := ohAgi + bid
   -- 5747.025: taxpayer, spouse, each dependent; a filer claimable by another has none
-  let nEx : Int := filers.length + g.household.children.length - (if boolField h "claimedAsDependent" then 1 else 0)
+  let filerCount : Int :=
+    if filers.isEmpty && y == 2026 && (topBi > 0 || lumpSum > 0) then 1 else filers.length
+  let nEx : Int := filerCount + g.household.children.length - (if boolField h "claimedAsDependent" then 1 else 0)
   let exemption := ohExemption y magi * nEx
   let tbi := business - bid
   let nonbus := ohAgi - tbi
@@ -135,7 +189,10 @@ def ohCompute (g : CanonGlobal) : Option OhR := do
   -- 5747.98 order; (B): each nonrefundable credit at most the tax left after the credits before it
   let take := fun (rem c : Int) => min (pos rem) (pos c)
   let retInc := pos (pensions - milRet) + isum ((arr (h.getObjValD "adults")).map (fun a => pos (intField a "iraDistributions")))
-  let c1 := take tax (if small then ohRetirementCredit retInc else 0)                   -- 5747.055 (B)
+  let lsAge : Int := match filers.head? with | some a => a.age | none => intField h "age" 65
+  let c1 := take tax (if small then
+    (if y == 2026 && lumpSum > 0 then ohLumpSumRetirementCredit lumpSum lsAge else ohRetirementCredit retInc)
+    else 0)                                                                                -- 5747.055 (B), (C)
   let r1 := tax - c1
   let c2 := take r1 (if small && filers.any (fun a => a.age ≥ 65) then 50 else 0)       -- 5747.055 (F)
   let r2 := r1 - c2
@@ -197,9 +254,9 @@ def ohNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "OH" then [] else
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Ohio income tax is read only for 2025 and 2026"] else
-  (if g.household.married && boolField h "filingSeparately" then
+  (if g.year != 2026 && g.household.married && boolField h "filingSeparately" then
     ["1100 incomplete: Ohio married-filing-separately ($125,000 business income deduction each, R.C. 5747.01 (A) (28)) is not modelled: the federal model files married couples jointly"] else []) ++
-  (if (h.getObjValD "entityType") == Json.str "trust" || (h.getObjValD "entityType") == Json.str "estate" then
+  (if g.year != 2026 && ((h.getObjValD "entityType") == Json.str "trust" || (h.getObjValD "entityType") == Json.str "estate") then
     ["1100 incomplete: Ohio trust and estate income tax (R.C. 5747.02 (A) (1), (2)) is not modelled for a household line"] else []) ++
   (if hasKey h "lumpSumPension" || hasKey h "lumpSumDistribution" then
     ["1100 incomplete: Ohio lump sum retirement and lump sum distribution credits (R.C. 5747.055 (C)-(G)) are not modelled: no lump-sum input or IRC annuity table"] else []) ++

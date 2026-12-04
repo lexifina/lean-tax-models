@@ -523,22 +523,43 @@ def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
     else if status == "MFJ" then 16050 else if status == "HOH" then 11200 else 8000
   -- § 616 (a): $1,000 for each dependent (IRC § 151 (c))
   let exemp : Int := 1000 * hh.children.length
-  -- § 612 (c): subtractions from federal AGI (see `nySubtractions`)
-  let nyAgi : Int := pos (agi - nySubtractions g agi)
+  -- § 601 (e): resident / nonresident status (determined before § 612(b)(43) addback)
+  let a0 := (match h.getObjValD "adults" with | Json.arr xs => xs.toList | _ => []).head?.getD Json.null
+  let resident : Bool := boolField h "nyResident" (boolField h "resident" true) && !boolField h "nonresident"
+    && (a0.getObjValD "resident") != Json.bool false && (a0.getObjValD "taxResident") != Json.bool false
+  -- USC-US-ST-b007e415: N.Y. Tax Law §§ 606(kkk), 863, 612(b)(43) (IT-653 & IT-225 code A-219):
+  --   direct owner's refundable NY PTET credit and mandatory federal AGI addback.
+  -- USC-US-ST-a755103d: N.Y. Tax Law §§ 620(b), 612(b)(43) (IT-112-R & IT-225 code A-220):
+  --   resident credit for substantially similar other-state PTET and mandatory federal AGI addback.
+  let getI (k : String) (d : Int := 0) : Int := intField h k (intField g.raw k d)
+  let getB (k : String) (d : Bool := false) : Bool := boolField h k (boolField g.raw k d)
+  let nyPtetCr : Int := if y ≥ 2025 then pos (getI "nyPtetCredit") else 0
+  let ostPtet : Int := if y ≥ 2025 then pos (getI "otherStatePtetPaid") else 0
+  let hasPtet : Bool := nyPtetCr > 0 || ostPtet > 0
+  let agiBase : Int := if agi > 0 || !hasPtet then agi else pos (getI "nyAgi" (getI "fedAgi" (getI "otherStateSourceIncome")))
+  let ptetAdd : Int :=
+    if !hasPtet || getB "ptetAlreadyAddedBack" then 0
+    else nyPtetCr + (if resident then ostPtet else 0)
+  -- § 612 (b)(43) & (c): PTET addback and subtractions from federal AGI (see `nySubtractions`)
+  let nyAgi : Int := pos (agiBase + ptetAdd - nySubtractions g agiBase)
   let ti := pos (nyAgi - std - exemp)
   -- § 601 (d-1): supplemental tax (worksheets) on New York AGI over $107,650
   let regular := nyRecaptureTax y status nyAgi ti
   let tax := regular
-  -- § 601 (e): nonresident
-  let a0 := (match h.getObjValD "adults" with | Json.arr xs => xs.toList | _ => []).head?.getD Json.null
-  let resident : Bool := boolField h "nyResident" (boolField h "resident" true) && !boolField h "nonresident"
-    && (a0.getObjValD "resident") != Json.bool false && (a0.getObjValD "taxResident") != Json.bool false
   let wagesSe : Int := hh.adults.foldl (fun s p => s + p.wages + p.selfEmployment) 0
   let src : Int := intField h "nySourceIncome" (intField h "nySourceWages" wagesSe)
-  let due : Int := if resident || agi ≤ 0 then tax else divR .down (tax * max 0 (min src agi)) agi
-  -- § 620: resident credit for income tax of another state
-  let ostInc : Int := min (pos (intField h "otherStateIncome" agi)) (pos agi)
-  let ost : Int := if !resident || agi ≤ 0 then 0 else min (pos (intField h "otherStateTaxPaid")) (divR .down (due * ostInc) agi)
+  let allocDenom : Int := if hasPtet then nyAgi else agi
+  let due : Int := if resident || allocDenom ≤ 0 then tax else divR .down (tax * max 0 (min src allocDenom)) allocDenom
+  -- § 620 & § 620(b): resident credit for income tax (and substantially similar PTET) of another state
+  let ost : Int :=
+    if ostPtet == 0 then
+      let ostInc : Int := min (pos (intField h "otherStateIncome" agi)) (pos agi)
+      if !resident || agi ≤ 0 then 0 else min (pos (intField h "otherStateTaxPaid")) (divR .down (due * ostInc) agi)
+    else
+      let ostSrc : Int := getI "otherStateSourceIncome" (getI "otherStateIncome" nyAgi)
+      let ostInc : Int := min (pos ostSrc) (pos nyAgi)
+      if !resident || nyAgi ≤ 0 then 0
+      else min (pos (getI "otherStateTaxPaid") + ostPtet) (divR .down (due * ostInc) nyAgi)
   let dep := boolField h "claimedAsDependent"
   -- § 606 (b): household credit (nonrefundable, after the § 620 credit); not for a dependent of another taxpayer
   let joint : Bool := status == "MFJ" || status == "HOH"
@@ -605,7 +626,7 @@ def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
         else TaxCode.Individual.D.eicWorksheet k j ncEarn (pos agi)
       max (divR .down (w 1 false * 20) 100) (divR .down (w 0 (status == "MFJ") * 25) 10)
   let eicUsed : Int := max nyEic ncEic
-  [charge .pit "New York State personal income tax" agi (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + eicUsed + rpt + tuitCr) (refundable := true) (level := .state)
+  [charge .pit "New York State personal income tax" (if hasPtet then nyAgi else agi) (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + eicUsed + rpt + tuitCr + nyPtetCr) (refundable := true) (level := .state)
     (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (IT-201-I 2025 / IT-2105-I 2026 worksheets), § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and § 606 (d) earned income credit (30 % of federal, less household credit; IT-215 2025), § 606 (e) real property tax credit (IT-214; heat-inclusion rent factors as input `nyAdjustedRent`, six-month residence not modelled) and (t) college tuition credit (IT-272; itemized-deduction alternative not modelled); (d) (6) noncustodial parent EIC (IT-209, input `nyNoncustodialParent`); STAR and other § 606 credits not modelled")] ++ mctmtCharges g ++ nyAdditionalCharges g
 
 /-- Tax Law § 801 (a) (1): MCTMT on an employer's payroll expense in the MCTD, per calendar quarter, at one rate on the

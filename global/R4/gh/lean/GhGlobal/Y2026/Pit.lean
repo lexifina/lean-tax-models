@@ -74,26 +74,92 @@ def personNR26 (a : Adult) : Person :=
   let ci := pos (w - ssnit) + pos a.selfEmployment   -- Act 896 ss. 2 (2), 17 (4): no business loss against wages
   { tax := pct nrRate ci, chargeable := ci, ssnit := ssnit, relief := 0 }
 
-/-- Income Tax Act 2015 (Act 896) Fifth Schedule personal reliefs as amended, stated by the GRA ("Amendments to the
-Income Tax 2015 Act 896", updated September 2026, gra.gov.gh): marriage / responsibility GH¢1,200 a year, children's
-education GH¢600 per child (at most three), old age (60 and above) GH¢1,500 a year. A relief is granted to the
-resident individual who claims it: the old-age relief applies when adults[].ghAgedReliefClaimed is true (PAYE
-withholding grants none unclaimed); the family relief keeps its ghFamilyReliefEligible input. -/
+/-- Income Tax Act, 2015 (Act 896) s. 51 and Fifth Schedule (held official Act 896 scan, retrieved 2026-11-26,
+https://gra.gov.gh/wp-content/uploads/2020/09/INCOME-TAX-ACT-2015-ACT-896.pdf, SHA-256
+9a3f9c91702e01eabd7e900d313baae38dad8f7b68dd034e1e8e5c29cea948b8) as amended for 2026, stated by the GRA Personal Tax
+Relief page (official secondary, retrieved 2026-11-26 & verified live,
+https://www.gra.gov.gh/domestic-tax/personal-tax-relief/, SHA-256
+154667db875657f4269eae65db28bd83ab0d2669bf0418244215c0de4d258515) and GRA Tax Relief Application Form (retrieved
+2026-11-26, https://gra.gov.gh/wp-content/uploads/2020/09/Tax-Relief-Application-Form.pdf, SHA-256
+c15c23e0681ac93261cfe70a9f04073153157ac2659766900cff6bb200c09e32):
+- s. 51: "In arriving at the chargeable income of a resident individual for a year of assessment under section 2,
+  deduct the personal reliefs specified in the Fifth Schedule."
+- Fifth Schedule para. 1(a) & para. 3 (Marriage / Responsibility Relief): "in the case of an individual who has a
+  dependant spouse or at least two dependant children, that individual is entitled to a personal relief of [GH¢1,200]"
+  (GRA page: "This relief is granted to a resident individual who takes care of his wife or her husband or takes care
+  of at least two children. The relief is GH¢1,200 per Year"; para. 3: "'dependant child, spouse or relative' ...
+  means a child, spouse or relative of the individual for whom that individual provides the necessities of life.").
+- Fifth Schedule para. 1(d) & para. 2 (Child Education Relief): "in the case of an individual who is sponsoring the
+  education of the child or ward of that individual in a recognised registered educational institution in the country,
+  that individual is entitled to a personal relief of [GH¢600] per child or ward up to a maximum of three children or
+  wards" (GRA page: "The relief is granted to a maximum of three children attending any recognized registered
+  educational institution in Ghana. ... Both parents cannot claim this relief in respect of the same child /children
+  The relief is GH¢600 per Child per Year.").
+- Fifth Schedule para. 1(c) (Old Age Relief, 60 and above): GH¢1,500 per year; kept gated on
+  `adults[].ghAgedReliefClaimed` (unclaimed PAYE withholding grants none).
+Conditions (2026):
+  1. Resident individual (s. 51): modelled (`!adultNonResident`).
+  2. Dependant spouse / >= 2 dependant children (para. 1(a), 3): modelled from `married` with one non-earning or
+     unlisted spouse, or `children.length >= 2`; explicit override via input flag `ghFamilyReliefEligible`.
+  3. School-attending child in recognised institution in Ghana, max 3 (para. 1(d)): modelled from `children` with
+     `age >= 4` (kindergarten/basic education entry age) capped at 3; explicit override via input flag
+     `childrenInSchool`; institution registration and fee receipts are not contract inputs.
+  4. Single claimant per household / child (para. 2; GRA Form NOTE): modelled by allocating household reliefs to the
+     resident adult with higher post-aged assessable income (tie -> adult 1). -/
 def reliefFamily26 : Int := 1200
 def reliefEducation26 : Int := 600
 def reliefAged26 : Int := 1500
 
+def assessable26 (a : Adult) : Int :=
+  let w := pos a.wages
+  let ssnit := pct ssnitRate (min w (12 * mie26))
+  pos (w - ssnit) + pos a.selfEmployment
+
+def adultGross26 (a : Adult) : Int :=
+  pos a.wages + pos a.selfEmployment + pos a.pension
+
+def familyReliefEligible26 (c : Canon) : Bool :=
+  match c.bool? "ghFamilyReliefEligible" with
+  | some b => b
+  | none =>
+      let depSpouse :=
+        if !c.married then false
+        else match c.adult2? with
+          | none => true
+          | some b =>
+              let g1 := adultGross26 c.adult1
+              let g2 := adultGross26 b
+              (g1 == 0 && g2 > 0) || (g2 == 0 && g1 > 0)
+      depSpouse || c.children.length ≥ 2
+
+def childrenInSchool26 (c : Canon) : Nat :=
+  let rawCount : Nat :=
+    match c.int? "childrenInSchool" with
+    | some n => n.toNat
+    | none => (c.children.filter (fun ch => ch.age ≥ 4)).length
+  min rawCount reliefEducationMax
+
 def out26 (c : Canon) : Out :=
   let chain := (c.str? "gh1111Reading").getD "" == "next"
-  let inSchool := Int.ofNat (min ((c.int? "childrenInSchool").getD 0).toNat reliefEducationMax)
+  let inSchool := Int.ofNat (childrenInSchool26 c)
+  let hhRelief := (if familyReliefEligible26 c then reliefFamily26 else 0) + reliefEducation26 * inSchool
   let js := arrField c.raw "adults"
   let agedClaimed (i : Nat) : Bool := match js[i]? with | some j => boolField j "ghAgedReliefClaimed" | none => false
-  let r1 := (if GhTax.familyReliefFor c > 0 then reliefFamily26 else 0) + reliefEducation26 * inSchool +
-            (if c.adult1.age ≥ 60 && agedClaimed 0 then reliefAged26 else 0)
   let nr (i : Nat) : Bool := match js[i]? with | some j => adultNonResident j | none => false
+  let aged1 := if c.adult1.age ≥ 60 && agedClaimed 0 then reliefAged26 else 0
+  let hhToSecond : Bool :=
+    match c.adult2? with
+    | none => false
+    | some b =>
+        let aged2 := if b.age ≥ 60 && agedClaimed 1 then reliefAged26 else 0
+        !(nr 1) && (nr 0 || pos (assessable26 b - aged2) > pos (assessable26 c.adult1 - aged1))
+  let r1 := (if !hhToSecond then hhRelief else 0) + aged1
   let p1 := if nr 0 then personNR26 c.adult1 else person26 chain c.adult1 r1
   let ps := p1 :: (match c.adult2? with
-    | some b => [if nr 1 then personNR26 b else person26 chain b (if b.age ≥ 60 && agedClaimed 1 then reliefAged26 else 0)]
+    | some b =>
+        let aged2 := if b.age ≥ 60 && agedClaimed 1 then reliefAged26 else 0
+        let r2 := (if hhToSecond then hhRelief else 0) + aged2
+        [if nr 1 then personNR26 b else person26 chain b r2]
     | none => [])
   let unsup :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["interest, dividends and rents: final withholding not modelled"] else []) ++
@@ -102,11 +168,11 @@ def out26 (c : Canon) : Out :=
   Out.make c "GH" "GHS" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (·.ssnit)))
     (detail := [Out.d "chargeableIncome" (sumInts (ps.map (·.chargeable))), Out.d "reliefs" (sumInts (ps.map (·.relief))),
       Out.dStr "reading" "2026: 8/12 of the Act 1111 bands (January-August) + 4/12 of the Act 1178 bands (from 1 September 2026, GRA PAYE page)",
-      Out.dStr "note" "individual taxation; employee SSNIT contribution 5.5 % exempt (Act 766 s. 89) and capped at 2026 MIE GHS69,000; Fifth Schedule reliefs as stated by the GRA (marriage/responsibility 1,200, aged 1,500 when claimed, education 600 per child up to 3)"])
-    (unsupported := unsup ++ ["family relief needs ghFamilyReliefEligible for the first adult's confirmed dependency and eligibility (default false)",
-      "education relief needs input childrenInSchool (default 0)", "disability and dependant-relative reliefs need inputs not in the contract",
+      Out.dStr "note" "individual taxation; employee SSNIT contribution 5.5 % exempt (Act 766 s. 89) and capped at 2026 MIE GHS69,000; Fifth Schedule reliefs as stated by the GRA (marriage/responsibility 1,200 for dependant spouse or 2+ dependant children, education 600 per school-age child up to 3, aged 1,500 when claimed)"])
+    (unsupported := unsup ++ ["marriage/responsibility and child-education reliefs assume claim/TRC and school registration for children age 4+ unless overridden by ghFamilyReliefEligible / childrenInSchool",
+      "disability and dependant-relative reliefs need inputs not in the contract",
       "business income taxed on the same scale without business deductions",
-      "2026: Act 1178 bands from the GRA PAYE page (Act text not read); January-August taken at the 2025 bands; relief amounts not re-read",
+      "2026: Act 1178 bands from the GRA PAYE page (Act text not read); January-August taken at the 2025 bands; relief amounts from GRA Personal Tax Relief page",
       "SSNIT cap uses annual wages divided into 12 equal monthly periods; basic-salary components, joining-age history, and section 60 transition status are not inputs"])
 
 def k26 : Country := { GhTax.country with year := "2026", compute := out26, computeWith := fun _ c => out26 c }
@@ -141,5 +207,31 @@ def mieAbove : Adult := { age := 40, wages := 12 * 70000 }
 def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
 def h1NR : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 50000 }], raw := rawNR }
 #guard (k26.computeWith [] h1NR).incomeTax = 12500
+
+/- Act 896 s. 51 & Fifth Schedule para. 1(a), 1(d), 2, 3 (2026 only):
+At wages GHS 36,000 (SSNIT 1,980, assessable 34,020, 17.5% marginal rate in both 2025 & 2026 tables):
+- 0 children, unmarried: relief 0, tax 4,597
+- 1 child age 8: education relief 600 -> tax drops 105 to 4,492
+- 2 children ages 8, 10: responsibility 1,200 + education 1,200 = 2,400 -> tax drops 420 to 4,177
+- 3 children ages 6, 9, 12: responsibility 1,200 + education 1,800 = 3,000 -> tax drops 525 to 4,072
+- 4 children ages 4, 6, 9, 12: capped at 3 education reliefs (total 3,000) -> tax 4,072
+- married single-earner (either spouse order): responsibility relief 1,200 -> tax drops 210 to 4,387
+- explicit overrides (`childrenInSchool: 0`, `ghFamilyReliefEligible: false`): relief 0 -> tax 4,597
+- 2025 key unchanged (4,642 for 0 or 3 children). -/
+def hW36 (ch : List Child) (married : Bool := false) (raw : Lean.Json := Lean.Json.null) : Canon :=
+  { id := "w36", year := 2026, married := married, adults := [{ age := 35, wages := 36000 }], children := ch, raw := raw }
+#guard (k26.computeWith [] (hW36 [])).incomeTax = 4597
+#guard (k26.computeWith [] (hW36 [{ age := 8 }])).incomeTax = 4492
+#guard (k26.computeWith [] (hW36 [{ age := 8 }, { age := 10 }])).incomeTax = 4177
+#guard (k26.computeWith [] (hW36 [{ age := 6 }, { age := 9 }, { age := 12 }])).incomeTax = 4072
+#guard (k26.computeWith [] (hW36 [{ age := 4 }, { age := 6 }, { age := 9 }, { age := 12 }])).incomeTax = 4072
+def hM1 : Canon := { id := "m1", year := 2026, married := true, adults := [{ age := 35, wages := 36000 }, { age := 33, wages := 0 }] }
+def hM2 : Canon := { id := "m2", year := 2026, married := true, adults := [{ age := 33, wages := 0 }, { age := 35, wages := 36000 }] }
+#guard (k26.computeWith [] hM1).incomeTax = 4387
+#guard (k26.computeWith [] hM2).incomeTax = 4387
+def rawNoRelief : Lean.Json := Lean.Json.mkObj [("childrenInSchool", Lean.toJson (0 : Int)), ("ghFamilyReliefEligible", Lean.Json.bool false)]
+#guard (k26.computeWith [] (hW36 [{ age := 6 }, { age := 9 }, { age := 12 }] false rawNoRelief)).incomeTax = 4597
+#guard (GhTax.country.computeWith [] (hW36 [])).incomeTax = 4642
+#guard (GhTax.country.computeWith [] (hW36 [{ age := 6 }, { age := 9 }, { age := 12 }])).incomeTax = 4642
 
 end GhGlobal.Y2026.Pit

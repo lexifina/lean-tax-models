@@ -314,6 +314,7 @@ structure MiR where
   tax : Int
   eitc : Int
   homestead : Int
+  ptetCredit : Int := 0
   option : String
   deriving Inhabited
 
@@ -434,16 +435,115 @@ def miCompute (g : CanonGlobal) : Option MiR := do
   let special := nSpecial > 0
   let tvOk := !hasKey h "homesteadTaxableValue" || intField h "homesteadTaxableValue" ≤ miTvCap y
   let homestead := if nonres || taxes == 0 || !tvOk then 0 else miHomesteadCredit y senior special taxes thr
+  -- MCL 206.254 (1), (4): refundable member credit for Michigan flow-through entity tax (PTET) paid on member's share
+  let ptetCredit := pos (intField h "miPtetCredit") + pos (intField h "ptetCredit")
   pure { agi, ss := (if ssOk then ss else 0), retirement := retDed, taxable, exemptions := exAll, tax, eitc, homestead,
-         option := optName }
+         ptetCredit, option := optName }
+
+/-- MCL 206.36 (PA 2 of 2026, legislature.mi.gov), MCL 206.51(1)(b) (4.25% rate, 2025 & 2026),
+MCL 206.16, 206.18, 206.110: Michigan fiduciary income tax on resident estates and trusts
+(federal taxable income from Form 1041, which already reflects federal IRC s. 642(b) exemptions,
+plus MCL 206.36(a)-(b) additions less U.S. obligation interest and fiduciary subtractions, at 4.25%;
+grantor trusts pass through with $0 fiduciary tax; nonresidents taxed on MI-source income).
+Conditions: year 2025-2026 (modelled); resident vs nonresident/grantor (input flags); federal Form 1041
+taxable income and MI additions/subtractions (inputs). -/
+def miFiduciaryCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 && g.year != 2026 then [] else
+  let h := hr g
+  if strField h "usState" != "MI" then [] else
+  let active := hasKey h "fiduciaryIncome" || hasKey h "miFiduciary" || hasKey h "miFiduciaryIncome"
+  if !active then [] else
+  let sub := match h.getObjVal? "miFiduciary" with | .ok m => m | _ => h
+  let grantor := boolField sub "grantorTrust" || strField sub "fiduciaryType" == "grantor"
+  let nonres := nonresident sub || nonresident h || boolField sub "nonresidentNoMiNexus"
+  let fedTi := pos (intField sub "fiduciaryIncome") + pos (intField sub "miFiduciaryIncome")
+    + pos (intField sub "federalTaxableIncome")
+  let adds := pos (intField sub "nonMiMuniInterest") + pos (intField sub "municipalBondInterestOutOfState")
+    + pos (intField sub "fiduciaryAdditions") + pos (intField sub "incomeTaxDeducted")
+  let subs := pos (intField sub "usBondInterest") + pos (intField sub "usTreasuryInterest")
+    + pos (intField sub "fiduciarySubtractions")
+  let base := if grantor then 0 else if nonres then pos (intField sub "miSourceIncome") else pos (fedTi + adds - subs)
+  let due := divR .halfUp (base * miRateBp) BP
+  [flatCharge .pit "Michigan fiduciary income tax" due (level := .state) (base := base)
+    (statute := s!"MCL 206.36, 206.51(1)(b) (4.25% on fiduciary taxable income {base}; grantor={grantor}, nonresident={nonres}; tax year {g.year})")]
+
+/-- MCL 206.703(2) (legislature.mi.gov via copy of 2025-09-10), MCL 206.51(1)(b), MCL 206.30(2),(7),
+Michigan Treasury Withholding Calendar Year Tax Information (michigan.gov via copy of 2026-10-13:
+2025 rate 4.25% and personal exemption $5,800; 2026 rate 4.25% and personal exemption $5,900):
+Employer withholding equals 4.25% of regular compensation less prorated personal/dependency exemptions
+plus 4.25% flat on supplemental wages; $0 for reciprocal-state exempt employees (MCL 206.256).
+Conditions: year 2025-2026 (modelled); exemption count, pay periods, supplemental wages, reciprocal
+exemption (input flags). -/
+def miWithholdingChargesFor (g : CanonGlobal) (o : Json) : List Charge :=
+  if g.year != 2025 && g.year != 2026 then [] else
+  if strField o "usState" != "MI" then [] else
+  let active := hasKey o "supplementalWages" || hasKey o "miWithholding"
+    || boolField o "employerWithholding" || hasKey o "withholdingExemptions"
+  if !active then [] else
+  let sub := match o.getObjVal? "miWithholding" with | .ok m => m | _ => o
+  let exAmt := miExemption g.year
+  let exCount : Int :=
+    if hasKey sub "withholdingExemptions" then pos (intField sub "withholdingExemptions")
+    else if hasKey sub "personalExemptions" then pos (intField sub "personalExemptions")
+    else if hasKey sub "exemptions" then pos (intField sub "exemptions")
+    else if g.entity == .household && !g.household.adults.isEmpty then
+      (if g.household.married then min 2 g.household.adults.length else 1) + g.household.children.length
+    else 1
+  let payPeriods : Int :=
+    if hasKey sub "payPeriods" && intField sub "payPeriods" > 0 then intField sub "payPeriods" else 1
+  let exDed := divR .down (exCount * exAmt) payPeriods
+  let regWages :=
+    if hasKey sub "wages" then pos (intField sub "wages")
+    else if g.entity == .household then isum (g.household.adults.map (fun a => pos a.wages))
+    else 0
+  let suppWages := pos (intField sub "supplementalWages")
+  let reciprocal := boolField sub "reciprocalStateExempt"
+  let regTax := if reciprocal then 0 else divR .halfUp (pos (regWages - exDed) * miRateBp) BP
+  let suppTax := if reciprocal then 0 else divR .halfUp (suppWages * miRateBp) BP
+  let due := regTax + suppTax
+  [flatCharge .pit "Michigan employer income tax withholding" due (level := .state) (base := regWages + suppWages)
+    (statute := s!"MCL 206.703(2), 206.51(1)(b), 206.30(2) (4.25% on regular wages {regWages} less {exCount} exemption(s) x ${exAmt}/{payPeriods} = ${exDed}, plus 4.25% on supplemental wages {suppWages}; reciprocal={reciprocal}; tax year {g.year})")]
+
+/-- MCL 206.813 (3-year irrevocable election, 2024 PA 216), MCL 206.815(1),(5) (legislature.mi.gov):
+Elective Michigan Flow-Through Entity Tax (PTET) levied on positive MI-apportioned business income tax
+base at the MCL 206.51 individual rate (4.25% for 2025 & 2026), excluding shares allocable to
+corporations, insurance companies, or financial institutions (MCL 206.815(5)); negative base yields $0.
+Members claim a refundable credit under MCL 206.254(1),(4).
+Conditions: year 2025-2026 (modelled); valid 3-year election, MI apportionment, corporate member share
+exclusion (input flags). -/
+def miPtetChargesFor (g : CanonGlobal) (o : Json) : List Charge :=
+  if g.year != 2025 && g.year != 2026 then [] else
+  if strField o "usState" != "MI" then [] else
+  let active := hasKey o "ptetElection" || hasKey o "miPtet" || hasKey o "miPtetElected"
+  if !active then [] else
+  let sub := match o.getObjVal? "miPtet" with | .ok m => m | _ => o
+  let elected := boolField sub "elected" || boolField sub "ptetElection"
+    || boolField sub "miPtetElected" || boolField o "ptetElection" || boolField o "miPtetElected"
+  let rawInc := pos (intField sub "passThroughIncome") + pos (intField sub "miBusinessIncome")
+    + pos (intField sub "businessIncome") + pos (intField sub "taxableIncome")
+  let appInc := if hasKey sub "apportionmentPct"
+    then divR .halfUp (rawInc * pos (intField sub "apportionmentPct")) 100
+    else rawInc
+  let corpExcl :=
+    if hasKey sub "corporateMemberShare" then pos (intField sub "corporateMemberShare")
+    else if hasKey sub "corporateMemberSharePct" then
+      divR .halfUp (appInc * min 100 (pos (intField sub "corporateMemberSharePct"))) 100
+    else 0
+  let base := if elected then pos (appInc - corpExcl) else 0
+  let due := divR .halfUp (base * miRateBp) BP
+  [flatCharge .cit "Michigan flow-through entity tax (PTET)" due (level := .state) (base := base)
+    (statute := s!"MCL 206.813, 206.815(1),(5) (4.25% elective flow-through entity tax on eligible MI base {base} after corporate exclusion {corpExcl}; elected={elected}; tax year {g.year})")]
 
 def miCharges (g : CanonGlobal) : List Charge :=
-  match miCompute g with
-  | none => []
-  | some r =>
-    [charge .pit "Michigan income tax" r.agi (fun _ => r.taxable) (fun _ => r.tax)
-      (credit := r.eitc + r.homestead) (refundable := true) (level := .state)
-      (statute := s!"MCL 206.30 (1) (federal AGI {r.agi}; additions (a); subtractions (d), (e), (f) (iii) social security {r.ss}, (t), (x); retirement {r.retirement} under {r.option} of (9), (10): (f) (iv) maximum {miIvMax g.year false}/{miIvMax g.year true}), (2)-(7) (exemptions {r.exemptions}: {miExemption g.year} each, special {miSpecialExemption g.year}), 206.51 (1) (b) (4.25 % on {r.taxable}), 206.272 (30 % of the federal EIC: {r.eitc}), 206.520, 206.522 (homestead property tax credit {r.homestead}, maximum {miHomesteadMax g.year}); refundable credits; tax years 2025, 2026")]
+  let pit :=
+    match miCompute g with
+    | none => []
+    | some r =>
+      let ptetNote := if r.ptetCredit > 0 then s!", 206.254 (flow-through entity tax credit {r.ptetCredit})" else ""
+      [charge .pit "Michigan income tax" r.agi (fun _ => r.taxable) (fun _ => r.tax)
+        (credit := r.eitc + r.homestead + r.ptetCredit) (refundable := true) (level := .state)
+        (statute := s!"MCL 206.30 (1) (federal AGI {r.agi}; additions (a); subtractions (d), (e), (f) (iii) social security {r.ss}, (t), (x); retirement {r.retirement} under {r.option} of (9), (10): (f) (iv) maximum {miIvMax g.year false}/{miIvMax g.year true}), (2)-(7) (exemptions {r.exemptions}: {miExemption g.year} each, special {miSpecialExemption g.year}), 206.51 (1) (b) (4.25 % on {r.taxable}), 206.272 (30 % of the federal EIC: {r.eitc}), 206.520, 206.522 (homestead property tax credit {r.homestead}, maximum {miHomesteadMax g.year}){ptetNote}; refundable credits; tax years 2025, 2026")]
+  pit ++ miFiduciaryCharges g ++ miWithholdingChargesFor g (hr g) ++ miPtetChargesFor g (hr g)
 
 def miNotes (g : CanonGlobal) : List String :=
   let h := hr g
@@ -1269,5 +1369,7 @@ def ilPassThroughWithholdingCharges (g : CanonGlobal) : List Charge :=
 
 def ptetCompanyCharges (g : CanonGlobal) : List Charge :=
   vaPtetCharges g ++ azPtetCharges g ++ ilPtetCharges g ++ ilPassThroughWithholdingCharges g
+    ++ miPtetChargesFor g (g.raw.getObjValD "company")
+    ++ miWithholdingChargesFor g (g.raw.getObjValD "company")
 
 end UsGlobal.StatePitB3
