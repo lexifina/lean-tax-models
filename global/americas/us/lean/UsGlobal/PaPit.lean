@@ -36,6 +36,9 @@ namespace UsGlobal.PaPit
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 
 def hr (g : CanonGlobal) : Json := g.household.raw
+
+def hasObjKey (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
 def rateBp : Int := 307
 
 def adultsRaw (g : CanonGlobal) : List Json :=
@@ -54,14 +57,28 @@ def classes (g : CanonGlobal) : List Int :=
     pos (a.wages + pos (akey g i "electiveDeferrals") + (if a.age ≥ 60 then 0 else a.pension + pos (akey g i "iraDistributions"))
       - pos (akey g i "unreimbursedEmployeeExpenses") - pos (akey g i "hsaContribution")))
     + pos (inc (fun k => k == IncomeKind.wages))
+  let h := hr g
+  -- 72 P.S. § 7303(a)(2), (a.2) and 72 P.S. §§ 216, 217 (Act 45 of 2025, eff. tax years > 2024):
+  -- PA PIT does not incorporate IRC § 174/174A (allows current deduction for ordinary/necessary R&E expenses);
+  -- IRC § 168(n) QPP bonus depreciation is disallowed and added back; IRC § 163(j) has no effect in PA PIT.
+  let extraProfit : Int :=
+    if g.year ≥ 2025 && (hasObjKey h "businessNetProfit" || hasObjKey h "qualifiedProductionProperty") then
+      pos (intField h "businessNetProfit" - pos (intField h "researchExpenditures")
+        + pos (intField h "qualifiedProductionProperty") - pos (intField h "paQppDepreciation"))
+    else 0
   let profit : Int := isum (hh.adults.zipIdx.map fun (a, i) =>
     pos (a.selfEmployment + pos (akey g i "federalBonusDepreciation") - pos (akey g i "paDepreciation")))
     + pos (inc (fun k => k == IncomeKind.selfEmployment || k == IncomeKind.services))
-  let gains : Int := pos hh.capitalGains
+    + extraProfit
+  -- 72 P.S. § 7303(a)(3)(vii) (principal residence sale gain exclusion when ownership & use requirements are met):
+  let homeGain : Int :=
+    if g.year ≥ 2025 && hasObjKey h "homeSaleGain" && !boolField h "principalResidence" then
+      pos (intField h "homeSaleGain")
+    else 0
+  let gains : Int := pos (hh.capitalGains + homeGain)
   let rents : Int := pos (hh.rentalIncome + inc (fun k => k == IncomeKind.rent || k == IncomeKind.royalty))
   let divs : Int := pos (hh.dividends + inc (fun k => k == IncomeKind.dividend))
   let intr : Int := pos (hh.interest - pos (intField (hr g) "usObligationInterest") + inc (fun k => k == IncomeKind.interest))
-  let h := hr g
   let gamb : Int := pos (intField h "gamblingWinnings" + intField h "lotteryWinnings" - pos (intField h "gamblingLosses"))
   let trust : Int := pos (intField h "estateTrustIncome")
   [comp, profit, gains, rents, divs, intr, gamb, trust]
@@ -194,20 +211,57 @@ def charges (g : CanonGlobal) : List Charge :=
   let poverty := income + pos (intField h "usObligationInterest")
   let pct := forgivenPct married (hh.children.length : Int) poverty
   let forgiven := divR .down ((tax - osCr) * pct) 100
+  -- 72 P.S. § 7304.2 (Child and Dependent Care Enhancement Tax Credit; PA-40 Schedule DC / Act 45 of 2025):
+  -- 100% of federal IRC § 21 credit calculated using 2022 IRC percentages (35% at AGI <= $15,000, -1% per $2,000
+  -- down to 20% above $43,000), qualifying expenses capped at $3,000 (1 dependent) or $6,000 (2+ dependents),
+  -- max credit $1,050 / $2,100, 100% refundable.
+  let cdccCharges : List Charge :=
+    if y ≥ 2025 && !nonres && hasObjKey h "childCareExpenses" then
+      let deps : Int := max (hh.children.length : Int) (pos (intField h "dependents"))
+      let expCap : Int := if deps ≥ 2 then 6000 else if deps == 1 then 3000 else 0
+      let qualExp : Int := min expCap (pos (intField h "childCareExpenses"))
+      let agi : Int := if hasObjKey h "federalAgi" then pos (intField h "federalAgi") else income
+      let steps : Int := if agi ≤ 15000 then 0 else (agi - 15000 + 1999) / 2000
+      let cdccPct : Int := max 20 (35 - steps)
+      let cdcc : Int := divR .down (qualExp * cdccPct) 100
+      [charge .pit "Pennsylvania personal income tax (Child and Dependent Care Enhancement Credit)" qualExp id (fun _ => 0)
+        (credit := cdcc) (refundable := true) (level := .state)
+        (statute := s!"72 P.S. § 7304.2 (PA-40 Schedule DC; 2022 IRC § 21 percentages, {cdccPct}% of ${qualExp} capped at ${expCap} for {deps} dependent(s), 100% refundable)")]
+    else []
+  -- 72 P.S. Art. XVI-W.1 (Working Pennsylvanians Tax Credit, Act 45 of 2025, eff. tax years 2025-2026):
+  -- Refundable state EITC equal to 10% of the federal Earned Income Tax Credit.
+  let wptcCharges : List Charge :=
+    if y ≥ 2025 && !nonres && hasObjKey h "federalEitc" then
+      let fedEitc : Int := pos (intField h "federalEitc")
+      let wptc : Int := divR .down (fedEitc * 10) 100
+      [charge .pit "Pennsylvania personal income tax (Working Pennsylvanians Tax Credit)" fedEitc id (fun _ => 0)
+        (credit := wptc) (refundable := true) (level := .state)
+        (statute := s!"72 P.S. Art. XVI-W.1 (Act 45 of 2025 Working Pennsylvanians Tax Credit: 10% of federal EITC ${fedEitc}, refundable)")]
+    else []
   [charge .pit "Pennsylvania personal income tax" taxable id (fun _ => tax) (credit := min tax (osCr + forgiven)) (level := .state)
     (statute := s!"Tax Reform Code of 1971 § 302 (a) (3.07 % on each dollar), § 303 (a) (1)-(8) classes [{cls}] each floored at nil (no cross-class or spousal loss offset, no carryover), (a.2) (no federal bonus depreciation), (a.6), (a.7) (529 to $19,000 per beneficiary), (a.11), § 301 (d) (retirement benefits and Social Security outside compensation), § 304 (d) (tax forgiveness {pct} %), § 314 (resident credit){if nonres then ", § 302 (b) (nonresident: Pennsylvania-source classes)" else ""}")]
-  ++ paPropertyRebateCharges g
+  ++ cdccCharges ++ wptcCharges ++ paPropertyRebateCharges g
 
 /-- § 302 (b): a nonresident pays 3.07 % on the classes of income from Pennsylvania sources (`paSourceIncome`). -/
 def nonresCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   if strField h "usState" == "PA" then [] else
-  match h.getObjVal? "paSourceIncome" with
-  | .ok (.num _) =>
-    let src := pos (intField h "paSourceIncome")
-    [charge .pit "Pennsylvania personal income tax (nonresident)" src id (fun b => divR .down (b * rateBp) BP) (level := .state)
-      (statute := "Tax Reform Code of 1971 § 302 (b): 3.07 % on each dollar of the § 303 classes received from sources within the Commonwealth (reciprocal agreements on compensation are not applied)")]
-  | _ => []
+  let baseNonres : List Charge :=
+    match h.getObjVal? "paSourceIncome" with
+    | .ok (.num _) =>
+      let src := pos (intField h "paSourceIncome")
+      [charge .pit "Pennsylvania personal income tax (nonresident)" src id (fun b => divR .down (b * rateBp) BP) (level := .state)
+        (statute := "Tax Reform Code of 1971 § 302 (b): 3.07 % on each dollar of the § 303 classes received from sources within the Commonwealth (reciprocal agreements on compensation are not applied)")]
+    | _ => []
+  -- 72 P.S. § 7324(a) (Tax Reform Code of 1971 § 324(a)): mandatory 3.07% withholding by partnerships and
+  -- PA S corporations on PA-source income allocable to nonresidents.
+  let pteWithholding : List Charge :=
+    if g.year ≥ 2025 && (hasObjKey h "paPartnershipIncome" || hasObjKey h "paSCorpIncome" || hasObjKey h "paPteIncome") then
+      let pteInc : Int := pos (intField h "paPartnershipIncome") + pos (intField h "paSCorpIncome") + pos (intField h "paPteIncome")
+      [charge .pit "Pennsylvania nonresident pass-through entity withholding" pteInc id (fun b => divR .down (b * rateBp) BP) (level := .state)
+        (statute := "72 P.S. § 7324(a) (Tax Reform Code of 1971 § 324(a)): mandatory 3.07% withholding by partnerships and PA S corporations on nonresident PA-source income")]
+    else []
+  baseNonres ++ pteWithholding
 
 /-- Corporate net income tax (Tax Reform Code of 1971 Article IV) for a company line with `stateCit.state` "PA":
 § 401 (3) 1. (a) federal taxable income `income`; (q) the IRC § 168 (k) deduction `federalBonusDepreciation` added back,
@@ -237,12 +291,26 @@ def cnitCharges (g : CanonGlobal) (sc : Json) : List Charge :=
     if boolField sc "addBackRulesBefore2015" || treatyEx || ppEx || conduitEx then 0
     else pos (intangible + interest - conduitPaid)
   let dep : Int := pos (intField sc "federalBonusDepreciation") - pos (intField sc "paDepreciation")
-  let ti1 : Int := inc + add + dep
+  -- 72 P.S. §§ 216, 217 (Act 45 of 2025, eff. tax years beginning after Dec 31, 2024):
+  -- CNIT decouples from OBBBA: add back federal domestic/foreign R&E expensing under IRC § 174A/174 and deduct
+  -- 20% per taxable year (5-year amortization); add back IRC § 168(n) QPP expensing; apply IRC § 163(j) as in effect Dec 31, 2024.
+  let reTotal : Int := pos (intField sc "domesticResearchExpensing") + pos (intField sc "foreignResearchExpensing")
+  let reDed : Int := if hasKey "paResearchAmortization" then pos (intField sc "paResearchAmortization") else divR .down (reTotal * 20) 100
+  let reAdd : Int := pos (reTotal - reDed)
+  let qppAdd : Int := pos (intField sc "qualifiedProductionProperty") - pos (intField sc "paQppDepreciation")
+  let s163jAdd : Int := pos (intField sc "sec163jObbbaAdjustment")
+  let act45Add : Int := if y ≥ 2025 then reAdd + qppAdd + s163jAdd else 0
+  let ti1 : Int := inc + add + dep + act45Add
   let total := intField sc "totalSales"
   let hasPaSales : Bool := match sc.getObjVal? "paSales" with | .ok (.num _) => true | _ => false
   let ti2 : Int := if total > 0 && hasPaSales
     then divR .down (ti1 * min total (pos (intField sc "paSales"))) total else ti1
-  let base0 := pos ti2
+  -- 72 P.S. §§ 7401(3)2.(a)(18), 7402(c); PA DOR Corporation Tax Bulletin 2019-04:
+  -- Separate-company filing (no combined reporting); $500,000 PA-source gross receipts bright-line economic nexus threshold.
+  let noNexus : Bool := y ≥ 2025 && hasKey "paGrossReceipts"
+    && (sc.getObjValD "physicalPresence" == Json.bool false)
+    && pos (intField sc "paGrossReceipts") < 500000
+  let base0 := if noNexus then 0 else pos ti2
   let d1 : Int := min (pos (intField sc "nolCarryforward")) (divR .down (base0 * 40) 100)
   let d2 : Int := if y ≥ 2026 then min (pos (intField sc "nolCarryforward2025")) (pos (divR .down (base0 * 50) 100 - d1)) else 0
   let base := pos (base0 - d1 - d2)
@@ -268,23 +336,43 @@ gifts within a year of death (§ 2107 (c) (3)) are not modelled. -/
 def inheritanceCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   let ts : List Json := match g.raw.getObjValD "transfers" with | .arr a => a.toList | _ => []
-  ts.zipIdx.filterMap fun (t, i) =>
-    if strField t "kind" != "inheritance" || !(strField t "region" == "PA" || (strField t "region" == "" && strField h "usState" == "PA")) then none else
-    let rel := strField t "relation"
-    let young (k : String) : Bool := match t.getObjVal? k with | .ok (.num _) => intField t k ≤ 21 | _ => false
-    let rate : Int :=
-      if rel == "spouse" then 0
-      else if rel == "parent" && young "decedentAge" then 0
-      else if rel == "child" && young "heirAge" then 0
-      else if (["child", "grandchild", "lineal", "parent", "grandparent", "childSpouse"] : List String).contains rel then 450
-      else if rel == "sibling" then 1200
-      else 1500
-    let base := pos (intField t "value" - pos (intField t "deductions"))
-    let tax := divR .down (base * rate) BP
-    let disc : Int := match t.getObjVal? "paidWithinMonths" with
-      | .ok (.num _) => if intField t "paidWithinMonths" ≤ 3 then divR .down (tax * 5) 100 else 0
-      | _ => 0
-    some (charge .estate "Pennsylvania inheritance tax" base id (fun _ => tax) (credit := disc) (event := s!"transfer {i + 1}") (level := .state)
-      (statute := s!"Tax Reform Code of 1971 §§ 2106, 2116 (a) ({rel}: {rate} bp), (b) (1), 2127 (deductions), 2142 (5 % discount within three months)"))
+  let transferCharges : List Charge :=
+    ts.zipIdx.filterMap fun (t, i) =>
+      if strField t "kind" != "inheritance" || !(strField t "region" == "PA" || (strField t "region" == "" && strField h "usState" == "PA")) then none else
+      let rel := strField t "relation"
+      let young (k : String) : Bool := match t.getObjVal? k with | .ok (.num _) => intField t k ≤ 21 | _ => false
+      let rate : Int :=
+        if rel == "spouse" then 0
+        else if rel == "parent" && young "decedentAge" then 0
+        else if rel == "child" && young "heirAge" then 0
+        else if (["child", "grandchild", "lineal", "parent", "grandparent", "childSpouse"] : List String).contains rel then 450
+        else if rel == "sibling" then 1200
+        else 1500
+      let base := pos (intField t "value" - pos (intField t "deductions"))
+      let tax := divR .down (base * rate) BP
+      let disc : Int := match t.getObjVal? "paidWithinMonths" with
+        | .ok (.num _) => if intField t "paidWithinMonths" ≤ 3 then divR .down (tax * 5) 100 else 0
+        | _ => 0
+      some (charge .estate "Pennsylvania inheritance tax" base id (fun _ => tax) (credit := disc) (event := s!"transfer {i + 1}") (level := .state)
+        (statute := s!"Tax Reform Code of 1971 §§ 2106, 2116 (a) ({rel}: {rate} bp), (b) (1), 2127 (deductions), 2142 (5 % discount within three months)"))
+  -- 72 P.S. § 9107(c)(3) (Tax Reform Code of 1971 § 2107(c)(3), PA DOR REV-584):
+  -- Transfers made within one year of death are included in the decedent's taxable estate to the extent
+  -- exceeding $3,000 per donee per calendar year, taxed at § 2116(a) rates.
+  let giftCharges : List Charge :=
+    if g.year ≥ 2025 && strField h "usState" == "PA" && hasObjKey h "giftWithinOneYearOfDeath" then
+      let gross : Int := pos (intField h "giftWithinOneYearOfDeath")
+      let donees : Int := max 1 (intField h "doneeCount" 1)
+      let base : Int := pos (gross - 3000 * donees)
+      let rel : String := if strField h "doneeRelation" != "" then strField h "doneeRelation" else strField h "relation"
+      let rate : Int :=
+        if rel == "spouse" then 0
+        else if (["child", "grandchild", "lineal", "parent", "grandparent", "childSpouse"] : List String).contains rel then 450
+        else if rel == "sibling" then 1200
+        else 1500
+      let tax : Int := divR .down (base * rate) BP
+      [charge .estate "Pennsylvania inheritance tax (gift within one year of death)" base id (fun _ => tax) (level := .state)
+        (statute := s!"72 P.S. § 9107(c)(3) (REV-584: transfers within 1 year of death less $3,000 per donee; {rel}: {rate} bp)")]
+    else []
+  transferCharges ++ giftCharges
 
 end UsGlobal.PaPit

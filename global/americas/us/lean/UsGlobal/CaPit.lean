@@ -192,10 +192,22 @@ def charges (g : CanonGlobal) (caBase : Int) : List Charge :=
   let careCr : Int := divR .down (careBase * fedCarePct y married fedAgi * caCarePct agi) 10000
   -- § 17052.25
   let adoptCr : Int := min (divR .down (pos (intField h "adoptionCosts") * 50) 100) (2500 * max 1 (intField h "adoptedChildren" 1))
-  -- § 18001 (a) (3)
-  let ostInc : Int := min (pos (intField h "otherStateIncome" agi)) (pos agi)
-  let ostCr : Int := if agi ≤ 0 then 0 else min (pos (intField h "otherStateTaxPaid")) (divR .down (netTax * ostInc) agi)
-  let nonref : Int := min netTax (renterCr + jcCr + shCr + careCr + adoptCr + ostCr)
+  -- Cal. R&TC §§ 17052.10(e)(2), 17052.11 (PTET credit ordering), 18001(a)(3), 18006(b)(2) (resident Schedule S credit
+  -- for pro rata share of another state's PTET; reverse-credit states AZ, OR, VA excluded per FTB Schedule S):
+  -- For 2026+, `otherStateSourceIncome` supplies doubly-taxed out-of-state income when `otherStateIncome` is omitted;
+  -- `otherStatePtetShare` adds the partner/shareholder's pro rata share of another non-reverse-credit state's PTET;
+  -- net tax payable for OSTC is increased by (computed before reducing by) `caPtetCreditShare` (§ 17052.10(e)(2)).
+  let ostInc : Int :=
+    if y ≥ 2026 && (h.getObjVal? "otherStateSourceIncome").toOption.isSome && (h.getObjVal? "otherStateIncome").toOption.isNone
+    then min (pos (intField h "otherStateSourceIncome")) (pos agi)
+    else min (pos (intField h "otherStateIncome" agi)) (pos agi)
+  let otherSt : String := (strField h "otherState").toUpper
+  let ostPtet : Int :=
+    if y ≥ 2026 && !(["AZ", "OR", "VA"].contains otherSt) then pos (intField h "otherStatePtetShare") else 0
+  let ostPaid : Int := pos (intField h "otherStateTaxPaid") + ostPtet
+  let caPtetCr : Int := if y ≥ 2026 then pos (intField h "caPtetCreditShare") else 0
+  let ostCr : Int := if agi ≤ 0 then 0 else min ostPaid (divR .down (netTax * ostInc) agi)
+  let nonref : Int := min netTax (renterCr + jcCr + shCr + careCr + adoptCr + ostCr + caPtetCr)
   -- refundable: §§ 17052, 17052.1, 17052.2
   let invInc : Int := pos hh.interest + pos hh.dividends + pos hh.capitalGains + pos hh.rentalIncome + pos (isum (g.incomes.map (·.amount)))
   let ageOk : Bool := !hh.children.isEmpty || filers.any (fun a => a.age ≥ 18)

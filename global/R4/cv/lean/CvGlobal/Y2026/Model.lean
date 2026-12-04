@@ -1,5 +1,6 @@
 import CvGlobal.Model
 import CvGlobal.Y2026.Corp
+import TaxKernel.Global2.Benefits
 
 /-!
 # CV: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -80,8 +81,101 @@ def seInps26 : Family :=
           (event := s!"adult {i + 1}") (level := .social) (base := 12 * m)
           (statute := "Decreto-Lei n.º 48/2009 arts. 4.º, 17.º, 27.º(1), 30.º; INPS Obrigações (19.5 %) e tabela fevereiro 2026 (base mínima CVE 17.000/mês)")) }
 
+/-- Active INPS employee or invalidity/old-age pensioner under Decreto-Lei n.º 5/2004 (B.O. I Série n.º 5,
+16 Feb 2004), art. 24.º(1): «Têm direito ao abono de família e prestações complementares, os segurados activos
+e os pensionistas de invalidez e velhice que tenham a seu cargo descendentes ou equiparados, próprios ou do
+cônjuge...». Self-employed workers under Decreto-Lei n.º 48/2009 (B.O. I Série n.º 44, 23 Nov 2009), art. 34.º
+are excluded from family benefits (material scope covers sickness, maternity/paternity/adoption, invalidity,
+old-age and death only). Symmetric across all adults in the household (DL 5/2004 arts. 28.º(2), 29.º(1)). -/
+def isInpsFamilyInsured (g : CanonGlobal) : Bool :=
+  if g.companyOnly then false else
+  let w5 := (g.household.bool? "w5Contrib").getD true
+  g.household.adults.any fun a => (w5 && 0 < a.wages) || 0 < a.pension
+
+/-- INPS Abono de Família (2026):
+- Decreto-Lei n.º 5/2004 (B.O. I Série n.º 5, 16 Feb 2004, as amended by Decreto-Lei n.º 51/2005, B.O. I Série
+  n.º 30, 25 Jul 2005):
+  - art. 24.º(1): active insured workers and invalidity/old-age pensioners with dependent descendants;
+  - art. 28.º(2), art. 29.º(1): paid once per eligible descendant per household (no double claiming);
+  - art. 30.º(1)(a): descendants with «idade não superior a 15 anos» (age ≤ 15) without paid employment;
+    extensions for students aged 16–25 (art. 30.º(1)(b)) and disabled descendants (art. 30.º(1)(c)) require
+    annual school/medical proof (art. 33.º) and are not modelled unconditionally;
+  - art. 32.º(3)–(4): «O abono de família é pago, no máximo, por quatro descendentes por segurado... Se ambos
+    os progenitores forem segurados, o limite aplica-se ao conjunto dos descendentes de um e de outro e de ambos
+    em comum» (household cap of 4 eligible descendants).
+- Portaria Conjunta n.º 15/2022 (B.O. I Série n.º 43, 3 May 2022, p. 1066), art. 2.º: «Os montantes mensais do
+  Abono de Família, a que se refere o artigo 32º do Decreto-lei nº 5/2004... são fixados em 700$00 (setecentos
+  escudos), por cada beneficiário com direito reconhecido, até o limite fixado em lei» (700 × 12 = 8,400 CVE/yr;
+  unchanged in force for 2026). -/
+def abonoFamilia26 : BenefitRule :=
+  { name := "Abono de Família (INPS)",
+    statute := "Decreto-Lei n.º 5/2004 (alt. DL n.º 51/2005) arts. 24.º(1), 28.º(2), 29.º(1), 30.º(1)(a), 32.º(3)–(4); Portaria Conjunta n.º 15/2022 art. 2.º (700 CVE/mês × 12 = 8.400 CVE/ano, máx. 4 descendentes até 15 anos)",
+    amount := fun g =>
+      if !isInpsFamilyInsured g then none else
+      let eligible := (g.household.children.filter fun ch => ch.age ≤ 15).length
+      let capped := min 4 eligible
+      if capped == 0 then none else some (Int.ofNat capped * 8400) }
+
+/-- Annual Subsídio de Regresso às Aulas amount for one descendant aged 4–15 under Portaria Conjunta n.º 49/2024
+(B.O. I Série n.º 116, 26 Nov 2024, p. 2361), art. 2.º(1)–(2): 2,500 CVE (ages 4–5), 3,000 CVE (ages 6–10),
+3,500 CVE (ages 11–15). Ages 16–18 (4,000 CVE) require active Abono de Família and annual school proof under
+Decreto-Lei n.º 51/2024 art. 36.º-B(2) and are not modelled without a student flag. -/
+def regressoAulasForAge (age : Nat) : Int :=
+  if 4 ≤ age && age ≤ 5 then 2500
+  else if 6 ≤ age && age ≤ 10 then 3000
+  else if 11 ≤ age && age ≤ 15 then 3500
+  else 0
+
+/-- INPS Subsídio de Regresso às Aulas (2026):
+- Decreto-Lei n.º 51/2024 (B.O. I Série n.º 98, 18 Oct 2024):
+  - art. 23.º(4): annual lump-sum benefit paid in September for school supplies;
+  - art. 36.º-A(1): insured workers and pensioners with dependent descendants;
+  - art. 36.º-B(1): «O subsídio de regresso às aulas não depende de requerimento e é atribuído, sem qualquer
+    condicionalismo, a todos os descendentes e equiparados inscritos no sistema de proteção social obrigatória,
+    com idade compreendida entre quatro e quinze anos» (no cap on number of beneficiaries per holder);
+  - art. 36.º-B(2): ages 16–18 require active Abono de Família and school declaration (not modelled without flag).
+- Portaria Conjunta n.º 49/2024 (B.O. I Série n.º 116, 26 Nov 2024, p. 2361), art. 2.º(1)–(2): 2,500 / 3,000 /
+  3,500 CVE for ages 4–5 / 6–10 / 11–15 (in force for 2026). -/
+def regressoAulas26 : BenefitRule :=
+  { name := "Subsídio de Regresso às Aulas (INPS)",
+    statute := "Decreto-Lei n.º 51/2024 arts. 23.º(4), 36.º-A(1), 36.º-B(1); Portaria Conjunta n.º 49/2024 art. 2.º(1) (2.500/3.000/3.500 CVE/ano para 4–5/6–10/11–15 anos, sem limite de beneficiários)",
+    amount := fun g =>
+      if !isInpsFamilyInsured g then none else
+      let total := isum (g.household.children.map fun ch => regressoAulasForAge ch.age)
+      if total ≤ 0 then none else some total }
+
+def familyBenefits26 : List BenefitRule := [abonoFamilia26, regressoAulas26]
+
 def model : GlobalModel :=
-  { CvGlobal.model.forYear plan with families := (CvGlobal.model.forYear plan).families ++ [shareSales26, seInps26] }
+  ({ CvGlobal.model.forYear plan with
+     families := (CvGlobal.model.forYear plan).families ++ [shareSales26, seInps26] } : GlobalModel).withBenefits
+    familyBenefits26
+
+private def mkTestGlobal (adults : List Adult) (ages : List Nat) (married : Bool := false)
+    (w5 : Bool := true) (ent : EntityKind := .household) : CanonGlobal :=
+  let raw := Lean.Json.mkObj [
+    ("id", Lean.Json.str "test"),
+    ("year", Lean.toJson (2026 : Int)),
+    ("married", Lean.toJson married),
+    ("w5Contrib", Lean.toJson w5)]
+  { id := "test", year := 2026, entity := ent,
+    household := { id := "test", year := 2026, married, adults,
+                   children := ages.map fun a => { age := a }, raw } }
+
+#guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }] [])).benefits == 0
+#guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }] [5, 8, 12])).benefits == 34200
+#guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }] [4, 6, 8, 11, 14])).benefits == 49100
+#guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }] [2])).benefits == 8400
+#guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }] [16])).benefits == 0
+#guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }, { wages := 0 }] [5, 8, 12] true)).benefits == 34200
+#guard (model.computeGlobal [] (mkTestGlobal [{ wages := 0 }, { wages := 1800000 }] [5, 8, 12] true)).benefits == 34200
+#guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }, { wages := 0 }] [5, 8, 12] true)).net 1800000 ==
+       (model.computeGlobal [] (mkTestGlobal [{ wages := 0 }, { wages := 1800000 }] [5, 8, 12] true)).net 1800000
+#guard (model.computeGlobal [] (mkTestGlobal [{ selfEmployment := 1800000 }] [5, 8, 12])).benefits == 0
+#guard (model.computeGlobal [] (mkTestGlobal [{ pension := 600000 }] [5, 12])).benefits == 22800
+#guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }] [5, 8, 12] false false)).benefits == 0
+#guard (model.computeGlobal [] (mkTestGlobal [{ wages := 0 }] [5, 8, 12])).benefits == 0
+#guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }] [5, 8, 12] false true .company)).benefits == 0
 
 #guard (CvGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

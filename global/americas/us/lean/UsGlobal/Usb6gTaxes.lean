@@ -1512,6 +1512,90 @@ def hiPropertyF : Family :=
 #guard hiRealPropertyCalc "Hawaii" "" true 800000 == 4760
 #guard hiRealPropertyCalc "Hawaii" "Residential" false 2500000 == 29000
 
-def families : List Family := [family, hiPropertyF]
+/-- USC-HI-caf4f86b | HRS §§ 247-1, 247-2, 247-3 (Hawaii conveyance tax, 2025-2026).
+Sources:
+- Hawaii Dept. of Taxation Unofficial Compilation of HRS Ch. 247 as of Dec. 31, 2025
+  (https://files.hawaii.gov/tax/legal/hrs/hrs_247.pdf, fetched 2026-12-04).
+- Hawaii Dept. of Taxation "An Outline of Hawaii Tax Laws" as of July 1, 2026
+  (lawcache 0c1aeb8609e93fc4d261b8f94f3ee0d3b163cccd.txt): confirms unchanged rates for 2026.
+Operative words (HRS § 247-2): "The tax imposed by section 247-1 shall be based on the actual and full
+consideration (whether cash or otherwise, including any promise, act, forbearance, property interest, value,
+gain, advantage, benefit, or profit), paid or to be paid for all transfers or conveyance of realty or any
+interest therein, that shall include any liens or encumbrances thereon at the time of sale, lease, sublease,
+assignment, transfer, or conveyance, and shall be at the following rates:
+(1) Except as provided in paragraph (2): 10/20/30/50/70/90/100 cents per $100 for properties with a value of
+    less than $600k / $600k-<$1M / $1M-<$2M / $2M-<$4M / $4M-<$6M / $6M-<$10M / $10M or greater;
+(2) For the sale of a condominium or single family residence for which the purchaser is ineligible for a
+    county homeowner's exemption on property tax: 15/25/40/60/85/110/125 cents per $100 across the same
+    7 brackets; ... Provided that the tax imposed for each transaction shall be not less than $1."
+Exemptions (HRS § 247-3): (5) actual and full consideration of $100 or less; (14) lease with unexpired
+term of less than 5 years; other statutory exemptions via `exemptConveyance`.
+Conditions: tax years 2025-2026 (modelled); usState == "HI" and explicit conveyance input (modelled);
+ineligible condo/SFR flag (input); $100 consideration and <5-year lease exemptions (modelled);
+other § 247-3 exemptions (input flag `exemptConveyance`). -/
+def hiConveyanceRateBp (cons : Int) (ineligible : Bool) : Int :=
+  if ineligible then
+    if cons < 600000 then 15
+    else if cons < 1000000 then 25
+    else if cons < 2000000 then 40
+    else if cons < 4000000 then 60
+    else if cons < 6000000 then 85
+    else if cons < 10000000 then 110
+    else 125
+  else
+    if cons < 600000 then 10
+    else if cons < 1000000 then 20
+    else if cons < 2000000 then 30
+    else if cons < 4000000 then 50
+    else if cons < 6000000 then 70
+    else if cons < 10000000 then 90
+    else 100
+
+def hiConveyanceCalc (cons : Int) (ineligible exempt : Bool) : Int :=
+  if exempt || cons <= 100 then 0
+  else
+    let bp := hiConveyanceRateBp cons ineligible
+    max 1 (divR .halfUp (cons * bp) 10000)
+
+def hiConveyanceCharges (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  let srcOpt : Option Json :=
+    match input g "hiConveyance" with
+    | some o => some o
+    | none =>
+      let hh := g.household.raw
+      let c := g.raw.getObjValD "company"
+      let keys := ["conveyanceConsideration", "realEstateSalePrice", "transferConsideration"]
+      if strField hh "usState" == "HI" && keys.any (has hh ·) then some hh
+      else if strField g.raw "usState" == "HI" && keys.any (has g.raw ·) then some g.raw
+      else if strField c "usState" == "HI" && keys.any (has c ·) then some c
+      else none
+  match srcOpt with
+  | none => []
+  | some o =>
+    let cons := pos (intField o "conveyanceConsideration"
+      (intField o "realEstateSalePrice" (intField o "transferConsideration" (intField o "consideration"))))
+    let ineligible := boolField o "homeownerExemptionIneligible" || boolField o "ineligibleForHomeownerExemption"
+    let shortLease := boolField o "isLease" && has o "leaseTermYears" && intField o "leaseTermYears" < 5
+    let exempt := boolField o "exemptConveyance" || shortLease || cons <= 100
+    let due := hiConveyanceCalc cons ineligible exempt
+    let bp := hiConveyanceRateBp cons ineligible
+    [charge .transactions "Hawaii conveyance tax" cons id (fun _ => due)
+      (event := "conveyance") (level := .state)
+      (statute := s!"HRS §§ 247-1, 247-2, 247-3 ({if exempt then "exempt" else s!"{bp} bp on whole consideration, min $1"}); {g.year}")]
+
+def hiConveyanceF : Family :=
+  { name := "4400 Hawaii conveyance tax (HRS Ch. 247, 2025-2026)",
+    covers := [.transactions],
+    run := fun _ g _ => hiConveyanceCharges g }
+
+#guard hiConveyanceCalc 500000 false false == 500
+#guard hiConveyanceCalc 1500000 false false == 4500
+#guard hiConveyanceCalc 1500000 true false == 6000
+#guard hiConveyanceCalc 10000000 true false == 125000
+#guard hiConveyanceCalc 500 false false == 1
+#guard hiConveyanceCalc 100 false false == 0
+
+def families : List Family := [family, hiPropertyF, hiConveyanceF]
 
 end UsGlobal.Usb6gTaxes

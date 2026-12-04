@@ -756,8 +756,17 @@ def ptetCharges (g : CanonGlobal) : List Charge :=
   let c := g.raw.getObjValD "company"
   match c.getObjVal? "nyPtet" with
   | .ok m =>
-    let elected := boolField m "elected"
-    let ti := pos (intField m "taxableIncome")
+    -- N.Y. Tax Law § 862(c)-(d) (2026): electing resident S corporation (all shareholders NY residents) includes
+    -- all items of income/gain/loss/deduction (worldwide); electing standard S corporation includes NY-source share.
+    let sCorpMode : Bool := g.year ≥ 2026 && boolField m "sCorp" && pos (intField m "taxableIncome") == 0 && pos (intField m "income") > 0
+    let elected : Bool :=
+      if sCorpMode && (m.getObjVal? "elected").toOption.isNone then true else boolField m "elected"
+    let ti : Int :=
+      if sCorpMode then
+        let inc := pos (intField m "income")
+        if boolField m "allShareholdersNyResidents" then inc
+        else divR .down (inc * min 100 (pos (intField m "nySourceSharePct"))) 100
+      else pos (intField m "taxableIncome")
     let st : Int :=
       if ti ≤ 2000000 then divR .down (ti * 685) BP
       else if ti ≤ 5000000 then 137000 + divR .down ((ti - 2000000) * 965) BP
@@ -766,11 +775,28 @@ def ptetCharges (g : CanonGlobal) : List Charge :=
     let city : Int := if elected && boolField m "nycElected" then divR .down (pos (intField m "nycTaxableIncome") * 3876) 100000 else 0
     (if !elected then [] else
       [flatCharge .cit "New York pass-through entity tax" st (level := .state)
-        (statute := s!"N.Y. Tax Law §§ 861 (annual election), 862 (rates on pass-through entity taxable income {ti})")])
+        (statute := s!"N.Y. Tax Law §§ 861 (annual election), 862(a),(c)-(d) ({if sCorpMode then (if boolField m "allShareholdersNyResidents" then "electing resident S corp worldwide" else "electing standard S corp NY-source") ++ " " else ""}pass-through entity taxable income {ti})")])
     ++ (if city == 0 then [] else
       [flatCharge .cit "New York City pass-through entity tax" city (level := .local)
         (statute := "N.Y. Tax Law §§ 868 (election with the art. 24-A election), 869 (3.876 %)")])
-  | _ => []
+  | _ =>
+    -- N.Y. Tax Law §§ 860(h)(2)-(3), 861, 862 (2025-2026): electing resident S corporation includes all
+    -- shareholder items (worldwide income); electing standard S corporation includes NY-source share.
+    if (g.year == 2025 || g.year == 2026) && strField c "usState" == "NY" && boolField c "sCorp"
+      && ((c.getObjVal? "allShareholdersNyResidents").toOption.isSome
+          || (c.getObjVal? "nySourceSharePct").toOption.isSome) then
+      let inc := pos (intField c "income")
+      let resScorp := boolField c "allShareholdersNyResidents"
+      let pct := max 0 (min 100 (intField c "nySourceSharePct" 100))
+      let ti := if resScorp then inc else divR .halfUp (inc * pct) 100
+      let st : Int :=
+        if ti ≤ 2000000 then divR .down (ti * 685) BP
+        else if ti ≤ 5000000 then 137000 + divR .down ((ti - 2000000) * 965) BP
+        else if ti ≤ 25000000 then 426500 + divR .down ((ti - 5000000) * 1030) BP
+        else 2486500 + divR .down ((ti - 25000000) * 1090) BP
+      [flatCharge .cit "New York pass-through entity tax" st (level := .state)
+        (statute := s!"N.Y. Tax Law §§ 860(h)(2)-(3), 861, 862 ({if resScorp then "electing resident S corporation" else "electing standard S corporation"}, taxable income {ti}); TY {g.year}")]
+    else []
 
 /-- Tax Law art. 9-A § 210 (1): the tax is (A) for a C corporation the highest of (a) 6.5 % of the business income base
 (7.25 % when the base exceeds $5,000,000, taxable years 2021-2029), (b) 0.1875 % of the business capital base (2021-2029;

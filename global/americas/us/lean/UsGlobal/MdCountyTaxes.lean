@@ -387,6 +387,23 @@ def mdPhasedValue (fullVal : Int) (hasPrior : Bool) (priorVal phaseYear improvem
     else fullVal
   phased0 + (if improvements ≥ 100000 then improvements else 0)
 
+/-- Md. Code, Tax-Prop. § 9-103(d)(1),(5) (mgaleg.maryland.gov, fetched 2026-12-04,
+sha256 c5591a6be589f93062c7f391d7a48747e02a757747acb9ec85645c480d953cef):
+Enterprise zone property tax credit percentage on eligible assessment:
+- Focus area (§ 9-103(d)(5)(ii)): 80% for each of the 10 taxable years.
+- Standard enterprise zone (§ 9-103(d)(1)(i)-(vi)): 80% in years 1-5, 70% year 6,
+  60% year 7, 50% year 8, 40% year 9, 30% year 10; 0% after year 10.
+State property tax is not affected (§ 9-103(e)(4)). -/
+def mdEnterpriseZonePct (yr : Int) (focusArea : Bool) : Int :=
+  if yr < 1 || yr > 10 then 0
+  else if focusArea then 80
+  else if yr ≤ 5 then 80
+  else if yr == 6 then 70
+  else if yr == 7 then 60
+  else if yr == 8 then 50
+  else if yr == 9 then 40
+  else 30
+
 /-- Md. Code, Tax-Prop. §§ 8-103, 8-104, 9-105, 6-301, 6-302 (fetched mgaleg.maryland.gov 2026-12-04):
 Triennial phased reassessment and mandatory Homestead Property Tax Credit (§ 9-105(a)(5), (e)(1)-(5), (k):
 principal dwelling occupied > 6 months; State homestead cap 110%; county cap 100%-110%, default 110%).
@@ -397,20 +414,23 @@ def mdCountyPropertyCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
   if strField h "usState" != "MD" || !has h "county" then [] else
-  if !(has h "assessedValue" || has h "marketValue") then [] else
+  if !(has h "assessedValue" || has h "marketValue" || has h "principalResidenceAssessedValue") then [] else
   if !(has h "countyRateBp" || has h "stateRateBp") then [] else
-  let fullVal := if has h "assessedValue" then pos (intField h "assessedValue") else pos (intField h "marketValue")
+  let fullVal :=
+    if has h "assessedValue" then pos (intField h "assessedValue")
+    else if has h "principalResidenceAssessedValue" then pos (intField h "principalResidenceAssessedValue")
+    else pos (intField h "marketValue")
   let hasPrior := has h "priorValue"
   let priorVal := pos (intField h "priorValue")
   let phaseYear := intField h "phaseYear" 3
   let improvements := pos (intField h "improvements")
   let phased := mdPhasedValue fullVal hasPrior priorVal phaseYear improvements
-  -- Md. Code, Tax-Prop. § 9-105(a)(3), (d)(4) (mgaleg.maryland.gov, fetched 2026-12-04):
-  -- "'Agricultural ownership entity' means a family corporation, general partnership, limited liability company, or
-  -- limited liability partnership that... includes land receiving an agricultural use assessment under § 8-209... and
-  -- includes land used as a homesite"; "(d)(4)(i) For a homeowner who is an active member of an agricultural ownership
-  -- entity to qualify for the property tax credit under this section..." (`agEntityHomesite` input flag).
-  let homesteadQual := (boolField h "homestead" || boolField h "agEntityHomesite") && (if has h "monthsOccupied" then intField h "monthsOccupied" > 6 else true)
+  -- Md. Code, Tax-Prop. § 9-105(a)(3), (a)(5), (d)(4), (e)(1)-(5) (mgaleg.maryland.gov, fetched 2026-12-04,
+  -- sha256 394103d972f1be5e69641cdca7b2120222d9ae8a2b1993910948c421d77c3b8e):
+  -- Homestead credit for principal residence (`homestead`, `agEntityHomesite`, or `principalResidenceAssessedValue`
+  -- unless `homestead` is explicitly false), occupied > 6 months (`monthsOccupied`).
+  let isPrinRes := has h "principalResidenceAssessedValue" && (!has h "homestead" || boolField h "homestead")
+  let homesteadQual := (boolField h "homestead" || boolField h "agEntityHomesite" || isPrinRes) && (if has h "monthsOccupied" then intField h "monthsOccupied" > 6 else true)
   let priorTaxable :=
     if has h "priorTaxableAssessment" then pos (intField h "priorTaxableAssessment")
     else if hasPrior then priorVal
@@ -425,11 +445,32 @@ def mdCountyPropertyCharges (g : CanonGlobal) : List Charge :=
   let cRate := pos (intField h "countyRateBp")
   let sRate := pos (intField h "stateRateBp")
   let countyName := strField h "county"
+  -- Md. Code, Tax-Prop. § 9-103(a)(5)-(6), (b)(1), (d)(1),(5), (e)(1)-(4):
+  -- Enterprise zone credit applies only to nonresidential qualified property (`!homesteadQual && !residential`),
+  -- against county/municipal property tax (not State property tax under § 9-103(e)(4)), on eligible assessment
+  -- (actual value less base year value).
+  let ezYr := intField h "enterpriseZoneYear"
+  let ezFocus := boolField h "enterpriseZoneFocusArea"
+  let ezPct :=
+    if ezYr ≥ 1 && !homesteadQual && !boolField h "residential" && !boolField h "enterpriseZoneClosedPost2025"
+    then mdEnterpriseZonePct ezYr ezFocus
+    else 0
+  let ezEligible :=
+    if ezPct ≤ 0 then 0
+    else if has h "enterpriseZoneEligibleAssessment" then min countyTaxable (pos (intField h "enterpriseZoneEligibleAssessment"))
+    else pos (countyTaxable - pos (intField h "enterpriseZoneBaseValue"))
+  let grossCountyTax := divR .halfUp (countyTaxable * cRate) 10000
+  let ezCredit :=
+    if ezPct ≤ 0 || ezEligible ≤ 0 || cRate ≤ 0 then 0
+    else
+      let ezTax := divR .halfUp (ezEligible * cRate) 10000
+      divR .halfUp (ezTax * ezPct) 100
+  let netCountyTax := pos (grossCountyTax - ezCredit)
   let cCharge :=
     if cRate ≤ 0 then [] else
     [flatCharge .propertyRecurrent s!"Maryland county real property tax ({countyName})"
-      (divR .halfUp (countyTaxable * cRate) 10000) (level := .local) (base := countyTaxable)
-      (statute := s!"Md. Code, Tax-Prop. §§ 8-103(a)(3), 8-104(b)-(c), 9-105(a)(3),(a)(5),(d)(4),(e),(k), 6-302 ({countyName}; phased {phased}, taxable {countyTaxable}, county rate {cRate} bp, homestead cap {cCapPct}%); 2026")]
+      netCountyTax (level := .local) (base := countyTaxable)
+      (statute := s!"Md. Code, Tax-Prop. §§ 8-103(a)(3), 8-104(b)-(c), 9-105(a)(3),(a)(5),(d)(4),(e),(k), 9-103(d)(1),(5),(e), 6-302 ({countyName}; phased {phased}, taxable {countyTaxable}, county rate {cRate} bp, homestead cap {cCapPct}%, EZ year {ezYr} pct {ezPct}% credit {ezCredit}); 2026")]
   let sCharge :=
     if sRate ≤ 0 then [] else
     [flatCharge .propertyRecurrent "Maryland state real property tax"
@@ -446,6 +487,10 @@ def mdPropertyFamily : Family :=
 #guard mdPhasedValue 420000 true 360000 2 0 == 400000
 #guard mdPhasedValue 420000 true 360000 3 0 == 420000
 #guard mdPhasedValue 330000 true 360000 1 0 == 330000
+#guard mdEnterpriseZonePct 1 false == 80
+#guard mdEnterpriseZonePct 6 false == 70
+#guard mdEnterpriseZonePct 8 true == 80
+#guard mdEnterpriseZonePct 11 false == 0
 #guard mdPhasedValue 420000 true 360000 1 120000 == 500000
 #guard mdPhasedValue 420000 true 360000 1 80000 == 380000
 
