@@ -83,6 +83,89 @@ def person26 (wTL seTL rentTL : Int) (housingTL : Int := 0) (employeeRate : Int 
     if decl then pos (genT26 (wy.base + other) - genT26 wy.base) else genT26 other
   { wage := wy, rent := rn, se, wagesDeclared := decl, declTax := dt }
 
+/-! ### Birth grant (Doğum Yardımı) — Decree-Law No. 633 Ek Madde 4 (as amended by Law No. 7546 Art. 14)
+
+Official sources verified verbatim (tax year 2026):
+1. Law No. 7546 Art. 14 (adopted 27.03.2025, Official Gazette No. 32857, 30.03.2025),
+   URL: https://www.resmigazete.gov.tr/eskiler/2025/03/20250330-1.htm
+   amending Decree-Law No. 633 (03.06.2011) Ek Madde 4 (consolidated text verified on Mevzuat Bilgi Sistemi:
+   https://www.mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatTur=4&MevzuatNo=633&MevzuatTertip=5):
+   * Ek Madde 4(1): "Türk vatandaşlarına, 1/1/2025 ve sonrasında canlı doğan çocukları için başvuru yapılması ve
+     Türkiye'de ikamet ediyor olmaları koşuluyla; a) Birinci çocuk için tek seferlik 5.000 TL, b) İkinci çocuk için
+     başvurunun yapıldığı ay itibarıyla 5 yaşını tamamlayana kadar (altmışıncı ay dâhil) aylık 1.500 TL, c) Üçüncü
+     ve sonraki çocuklar için başvurunun yapıldığı ay itibarıyla 5 yaşını tamamlayana kadar (altmışıncı ay dâhil)
+     aylık 5.000 TL, tutarında doğum yardımı yapılır."
+   * Ek Madde 4(2): "Doğum yardımı ödemeleri, 29/5/1986 tarihli ve 3294 sayılı Sosyal Yardımlaşma ve Dayanışmayı
+     Teşvik Kanununun 2 nci maddesi kapsamında muhtaçlık şartı aranmaksızın Sosyal Yardımlaşma ve Dayanışmayı
+     Teşvik Fonundan yapılır." (non-means-tested)
+   * Ek Madde 4(3): "Doğum yardımı, hiçbir vergi ve kesintiye tabi tutulmaksızın ödenir ve haczedilemez."
+     (tax-exempt cash benefit booked in `benefits`, excluded from `incomeTax` and `employeeSocial`)
+2. Doğum Yardımı Yönetmeliği (Presidential Decision No. 9721 of 09.04.2025, RG No. 32866, 10.04.2025),
+   consolidated live text verified on Mevzuat Bilgi Sistemi:
+   https://www.mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatTur=21&MevzuatNo=9721&MevzuatTertip=5
+   (amounts unchanged at 5.000 TL / 1.500 TL / 5.000 TL in 2026; no Presidential revaluation decree under
+   Ek Madde 4(1) has amended Madde 9(4)):
+   * Madde 5(1): (a) live birth on or after 1/1/2025; (b) mother or father or both Turkish citizen;
+     (c) residence in Turkey; (ç) duly filed application.
+   * Madde 8(3): "Çocuk sayısının tespitinde, 1/1/2025 tarihinden önce doğmuş olan çocuklar da dikkate alınır."
+     (older children born before 1/1/2025 count toward birth order while receiving 0 themselves)
+   * Madde 9(4): 5.000 TL one-time (1st child), 1.500 TL/month (2nd child), 5.000 TL/month (3rd+ child) through
+     completion of age 5 (60th month inclusive).
+
+Conditions status (2026):
+* Birth date >= 1/1/2025: modelled (`age ≤ 1` in tax year 2026; `age == 0` born 2026, `age == 1` born 2025).
+* Birth order including pre-2025 children (Madde 8(3)): modelled by sorting `c.children` by `age` descending.
+* 1st child one-time 5.000 TL: modelled in birth year (`rank == 1 && age == 0`); 1st child aged 1 in 2026 was born
+  in 2025 (0 in 2026).
+* 2nd child (18.000 TL/year) & 3rd+ child (60.000 TL/year) through age 5 (60th month inclusive): modelled for
+  `age ≤ 1` in 2026 (annualized 12 months; partial birth-month proration in birth year not modelled because
+  `Canon.Child` stores whole-year `age` only).
+* Residence in Turkey (Madde 5(1)(c)): input flag (`resident`, `taxResident`, `nonResident`; defaults to resident
+  when unstated).
+* Turkish citizenship of at least one parent (Madde 5(1)(b)): input flag (`citizen`, `turkishCitizen`; defaults to
+  Turkish citizen when unstated).
+* Application filed & live birth (Madde 5(1)(a),(ç)): not modelled as separate flags (assumed satisfied).
+* Non-means-tested (Ek Madde 4(2)) & tax-exempt (Ek Madde 4(3)): modelled. National central-government benefit. -/
+def dogumYardimiFirstOneTimeTL26 : Int := 5000
+def dogumYardimiSecondMonthlyTL26 : Int := 1500
+def dogumYardimiThirdPlusMonthlyTL26 : Int := 5000
+
+def dogumYardimiEligible26 (c : Canon) : Bool :=
+  if c.adults.isEmpty then false else
+  let topResident :=
+    boolField c.raw "resident" true &&
+    boolField c.raw "taxResident" true &&
+    !boolField c.raw "nonResident" false
+  let topCitizen :=
+    boolField c.raw "citizen" true &&
+    boolField c.raw "turkishCitizen" true
+  let adultsJson := (arrField c.raw "adults").toList
+  let anyAdultResident :=
+    if adultsJson.isEmpty then true
+    else adultsJson.any fun a =>
+      boolField a "resident" true &&
+      boolField a "taxResident" true &&
+      !boolField a "nonResident" false
+  let anyAdultCitizen :=
+    if adultsJson.isEmpty then true
+    else adultsJson.any fun a =>
+      boolField a "citizen" true &&
+      boolField a "turkishCitizen" true
+  topResident && topCitizen && anyAdultResident && anyAdultCitizen
+
+/-- Annual 2026 birth-grant cash benefit (TL) under Decree-Law No. 633 Ek Madde 4
+    as amended by Law No. 7546 Art. 14. Invoked exclusively by the 2026 model. -/
+def dogumYardimi26 (c : Canon) : Int :=
+  if !dogumYardimiEligible26 c || c.children.isEmpty then 0 else
+  let agesDesc := (c.children.map (·.age)).mergeSort (fun a b => decide (a ≥ b))
+  sumInts (agesDesc.zipIdx.map fun (age, idx) =>
+    let rank := idx + 1
+    if age > 1 then 0
+    else if rank == 1 then
+      if age == 0 then dogumYardimiFirstOneTimeTL26 else 0
+    else if rank == 2 then dogumYardimiSecondMonthlyTL26 * 12
+    else dogumYardimiThirdPlusMonthlyTL26 * 12)
+
 /-- `TrTax.out` with the 2026 person; one more unsupported line names the values kept from 2025. -/
 def out26WithHousing (c : Canon) (housingValues : List Int) (employeeRates : List Int := [])
     (rentOwner : Option Nat := none) : Out :=
@@ -93,6 +176,7 @@ def out26WithHousing (c : Canon) (housingValues : List Int) (employeeRates : Lis
   let decl := sumInts (ps.map (·.declTax))
   let stamp := sumInts (ps.map (·.wage.stamp))
   let prem := sumInts (ps.map (·.wage.premiums))
+  let dogumYardimi := dogumYardimi26 c
   let unsup :=
     (if c.interest != 0 then ["interest: final withholding at rates set by presidential decision (GVK geçici 67); not modelled"] else []) ++
     (if c.dividends != 0 then ["dividends: half exempt (GVK art. 22 (3)) with withholding under art. 94 at a rate set by presidential decision not reached; not modelled"] else []) ++
@@ -103,12 +187,14 @@ def out26WithHousing (c : Canon) (housingValues : List Int) (employeeRates : Lis
     ["2026: GSS 5 % and İSK 1 % employee rates, stamp duty 7,59 per mille and the GVK m. 23 (18) wording kept from 2025 (not re-read for 2026)"]
   Out.make c "TR" "TRY" (toTL (wageTax + decl)) (surtaxes := [("stampDutyOnWages", toTL stamp)])
     (employeeSocial := toTL prem)
+    (benefits := dogumYardimi)
     (detail := TrTax.professionalWithholdingDetail c ++ [Out.d "wageTaxBase" (toTL (sumInts (ps.map (·.wage.base)))),
                 Out.d "wageTaxBeforeExemption" (toTL (sumInts (ps.map (·.wage.taxGross)))),
                 Out.d "minimumWageExemption" (toTL (sumInts (ps.map (·.wage.exempt)))),
                 Out.d "wageTax" (toTL wageTax), Out.d "declaredIncomeTax" (toTL decl),
                 Out.d "taxableIncome" (toTL (sumInts (ps.map fun p => p.wage.base + p.rent + p.se))),
-                Out.dStr "note" "individual assessment; no child relief: GVK art. 31 has disability amounts only; art. 32 (asgari geçim indirimi) is among the repealed provisions (193-mulga)"])
+                Out.d "dogumYardimi" dogumYardimi,
+                Out.dStr "note" "individual assessment; no PIT child relief (GVK art. 31 disability only; art. 32 repealed by Law 7349); tax-exempt cash birth benefit under Decree-Law 633 Ek Madde 4 (Law 7546 art. 14) for children born >= 1.1.2025"])
     (unsupported := unsup)
 
 def out26 (c : Canon) : Out := out26WithHousing c []
@@ -117,7 +203,7 @@ def k26 : Country :=
   { TrTax.country with year := "2026", compute := out26, computeWith := fun _ c => out26 c }
 
 def evidence : String :=
-  "GVK m. 103 tariffs 2026 (GVGT 332, RG 31.12.2025), minimum wage 33 030 TL (AÜTK 2025/1), 5510 s. 82 ceiling 9 x (Kanun 7566 md. 24), rent exemption 58 000 TL; employee MYÖ 9 % unchanged; GSS 5 %, İSK 1 %, stamp duty 7,59 per mille kept (not re-read); Y2026/Pit.lean"
+  "GVK m. 103 tariffs 2026 (GVGT 332, RG 31.12.2025), minimum wage 33 030 TL (AÜTK 2025/1), 5510 s. 82 ceiling 9 x (Kanun 7566 md. 24), rent exemption 58 000 TL; birth grant Decree-Law 633 Ek Madde 4 (Law 7546 art. 14, RG 30.03.2025; Regulation 9721, RG 10.04.2025); employee MYÖ 9 % unchanged; GSS 5 %, İSK 1 %, stamp duty 7,59 per mille kept (not re-read); Y2026/Pit.lean"
 
 /- A minimum-wage earner (12 x 33 030 = 396 360 TL): the exemption takes all the wage tax. -/
 def hMw : Canon := { id := "a", adults := [{ age := 35, wages := 396360 }] }
@@ -148,5 +234,22 @@ def hSeRent : Canon := { id := "a", adults := [{ age := 45, selfEmployment := 50
 #guard (TrTax.country.computeWith [] hSeRent).incomeTax = 149900
 def hRentOnly200k : Canon := { id := "a", adults := [{ age := 45 }], rentalIncome := 200000 }
 #guard (k26.computeWith [] hRentOnly200k).incomeTax = 18105
+
+
+/- Decree-Law 633 Ek Madde 4 (Law 7546 art. 14) & Regulation 9721 arts. 5, 8(3), 9(4): 2026 birth grant checks. -/
+#guard (k26.computeWith [] hMw).benefits = 0
+#guard (k26.computeWith [] { hMw with children := [{ age := 0 }] }).benefits = 5000
+#guard (k26.computeWith [] { hMw with children := [{ age := 1 }] }).benefits = 0
+#guard (k26.computeWith [] { hMw with children := [{ age := 5 }] }).benefits = 0
+#guard (k26.computeWith [] { hMw with children := [{ age := 8 }, { age := 0 }] }).benefits = 18000
+#guard (k26.computeWith [] { hMw with children := [{ age := 2 }, { age := 1 }] }).benefits = 18000
+#guard (k26.computeWith [] { hMw with children := [{ age := 1 }, { age := 0 }] }).benefits = 18000
+#guard (k26.computeWith [] { hMw with children := [{ age := 0 }, { age := 0 }] }).benefits = 23000
+#guard (k26.computeWith [] { hMw with children := [{ age := 10 }, { age := 6 }, { age := 0 }] }).benefits = 60000
+#guard (k26.computeWith [] { hMw with children := [{ age := 2 }, { age := 1 }, { age := 0 }] }).benefits = 78000
+#guard (k26.computeWith [] { hMw with children := [{ age := 6 }, { age := 11 }] }).benefits = 0
+#guard (k26.computeWith [] { hMw with children := [{ age := 0 }], raw := Lean.Json.mkObj [("resident", Lean.Json.bool false)] }).benefits = 0
+#guard (k26.computeWith [] { hMw with children := [{ age := 0 }], raw := Lean.Json.mkObj [("citizen", Lean.Json.bool false)] }).benefits = 0
+#guard (TrTax.country.computeWith [] { hMw with children := [{ age := 0 }] }).benefits = 0
 
 end TrGlobal.Y2026.Pit

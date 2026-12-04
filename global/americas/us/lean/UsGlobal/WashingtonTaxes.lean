@@ -708,6 +708,87 @@ def seattleSocialHousingFamily : Family :=
   { name := "2111 Seattle Social Housing Tax (2026)",
     covers := [.sscEmployer], run := fun _ g _ => seattleSocialHousingCharges g }
 
+/-- Seattle Mun. Code Ch. 5.38 (RCW 35.22.280; Director's Rule 5-980): Seattle JumpStart Payroll Expense Tax.
+Official source: seattle.gov/city-finance/business-taxes-and-licenses/seattle-taxes/payroll-expense-tax
+and seattle.gov/city-finance/about-city-finance/directors-rules/directors-rule-5-980 (fetched 2026-12-04).
+- Subject-to-tax gate (SMC 5.38.040.A.1, prior calendar year Seattle payroll expense):
+  * TY 2025: prior-year (2024) Seattle payroll >= $8,837,302 and >= 1 employee with comp >= $189,371.
+  * TY 2026: prior-year (2025) Seattle payroll >= $9,074,409 and >= 1 employee with comp >= $194,452.
+- Business tier (current calendar year Seattle payroll expense, SMC 5.38.030; Rule 5-980 Ex. 19):
+  * TY 2025: Tier 1 < $126,247,176 | Tier 2 [$126,247,176, $1,262,471,758) | Tier 3 >= $1,262,471,758.
+  * TY 2026: Tier 1 < $129,634,413 | Tier 2 [$129,634,413, $1,296,344,132) | Tier 3 >= $1,296,344,132.
+- Rates on ENTIRE annual Seattle compensation of each employee meeting threshold (Rule 5-980(4)(a), Ex. 17-19):
+  * Mid tier (2025: [$189,371, $504,989); 2026: [$194,452, $518,538)): 0.746% / 0.746% / 1.492%.
+  * High tier (2025: >= $504,989; 2026: >= $518,538): 1.811% / 2.024% / 2.557%.
+- Conditions: prior-year payroll gate (modelled); current-year business tier (modelled, defaults to max of
+  priorYearSeattlePayroll and summed employee comps if currentYearSeattlePayroll omitted); statutory entity
+  exemptions under SMC 5.38.040.B (grocery, government, etc.: input flag `isExempt`); nonprofit healthcare
+  partial exemption (SMC 5.38.040.B.4: not separately modelled unless `isExempt` set).
+- Accepts `seattleJumpStart` / `seattlePayrollExpense` nested object or flat company keys (`usState`: "WA",
+  `city`: "Seattle", `priorYearSeattlePayroll`, `employeeCompensation` / `employeeComp` / `employeeComps`). -/
+def seattleJumpStartTax (year : Int) (priorPayroll currentPayroll : Int) (comps : List Int)
+    (isExempt : Bool := false) : Int × Int × Int :=
+  let (minPrior, tier1Max, tier2Max, empMin, empHigh) :=
+    if year == 2025 then (8837302, 126247176, 1262471758, 189371, 504989)
+    else (9074409, 129634413, 1296344132, 194452, 518538)
+  let totalComp := isum (comps.map pos)
+  if isExempt || priorPayroll < minPrior then
+    (totalComp, 0, 0)
+  else
+    let bizPayroll := if currentPayroll > 0 then currentPayroll else max priorPayroll totalComp
+    let (midRate, highRate) : Int × Int :=
+      if bizPayroll < tier1Max then (746, 1811)
+      else if bizPayroll < tier2Max then (746, 2024)
+      else (1492, 2557)
+    let (taxableBase, taxNum) := comps.foldl (fun (accBase, accNum) rawC =>
+      let c := pos rawC
+      if c >= empHigh then (accBase + c, accNum + c * highRate)
+      else if c >= empMin then (accBase + c, accNum + c * midRate)
+      else (accBase, accNum)) (0, 0)
+    (totalComp, taxableBase, divR .halfUp taxNum 100000)
+
+def seattleJumpStartCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 && g.year != 2026 then [] else
+  let c := g.raw.getObjValD "company"
+  let objOpt : Option Json :=
+    match targetObj g "seattleJumpStart" with
+    | some o => some o
+    | none =>
+      match targetObj g "seattlePayrollExpense" with
+      | some o => some o
+      | none =>
+        if g.entity == .company && strField c "usState" == "WA" && strField c "city" == "Seattle"
+           && has c "priorYearSeattlePayroll"
+           && (has c "employeeCompensation" || has c "employeeComp" || has c "employeeComps") then some c
+        else none
+  match objOpt with
+  | none => []
+  | some o =>
+    let priorPayroll := pos (intField o "priorYearSeattlePayroll")
+    let currPayroll :=
+      if has o "currentYearSeattlePayroll" then pos (intField o "currentYearSeattlePayroll")
+      else if has o "seattlePayroll" then pos (intField o "seattlePayroll")
+      else 0
+    let isExempt := boolField o "isExempt" || boolField o "exemptGrocery"
+    let comps : List Int :=
+      match o.getObjVal? "employeeComps" with
+      | .ok (.arr a) => a.toList.map (fun j => match j with | .num n => pos (numToInt n) | _ => 0)
+      | _ =>
+        if has o "employeeCompensation" then [pos (intField o "employeeCompensation")]
+        else if has o "employeeComp" then [pos (intField o "employeeComp")]
+        else []
+    if comps.isEmpty then [] else
+    let (totalComp, taxableBase, tax) := seattleJumpStartTax g.year priorPayroll currPayroll comps isExempt
+    [charge .sscEmployer "Seattle JumpStart payroll expense tax" totalComp (fun _ => taxableBase) (fun _ => tax)
+      (level := .local) (bearer := .employer)
+      (statute := s!"SMC ch. 5.38 (SMC 5.38.030, 5.38.040; RCW 35.22.280; Director's Rule 5-980; TY {g.year}): Seattle payroll expense tax on full annual Seattle compensation of employees at or above statutory threshold for businesses meeting prior-year payroll gate")]
+
+def seattleJumpStartFamily : Family :=
+  { name := "2112 Seattle JumpStart payroll expense tax (2025-2026)",
+    covers := [.sscEmployer], run := fun _ g _ => seattleJumpStartCharges g }
+
+
+
 
 /-- Round up to the nearest $1,000 per RCW 84.36.385(8) ("The adjusted thresholds must be rounded up to
 the nearest one thousand dollars"). -/
@@ -853,7 +934,7 @@ def waSeniorPropertyExemptionFamily : Family :=
   { name := "4106 Washington senior/disabled/veteran residence property exemption and freeze (2025-2026)",
     covers := [.propertyRecurrent], run := fun _ g _ => waSeniorPropertyExemptionCharges g }
 
-def families : List Family := [family, boFamily, premiumFamily, waPropertyFamily, waSeniorPropertyExemptionFamily, waUiFamily, waWorkersCompFamily, seattleSocialHousingFamily]
+def families : List Family := [family, boFamily, premiumFamily, waPropertyFamily, waSeniorPropertyExemptionFamily, waUiFamily, waWorkersCompFamily, seattleSocialHousingFamily, seattleJumpStartFamily]
 
 #guard seattleSocialHousingTax [1200000] == (1200000, 200000, 10000)
 #guard seattleSocialHousingTax [1000000] == (1000000, 0, 0)
@@ -888,5 +969,13 @@ def families : List Family := [family, boFamily, premiumFamily, waPropertyFamily
 #guard waSeniorExemptionEval true 50 false 80 false false 80000 60000 72000 84000 650000 500000 0 == (true, 3, 500000, 500000)
 #guard waSeniorExemptionEval true 68 false 0 false false 90000 60000 72000 84000 650000 500000 0 == (false, 0, 650000, 650000)
 #guard waSeniorExemptionEval true 55 false 70 false false 40000 60000 72000 84000 650000 0 0 == (false, 0, 650000, 650000)
+
+-- 2025-2026 Seattle JumpStart payroll expense tax checks (SMC ch. 5.38; Director's Rule 5-980)
+#guard seattleJumpStartTax 2025 15000000 0 [250000] == (250000, 250000, 1865)
+#guard seattleJumpStartTax 2026 15000000 0 [250000] == (250000, 250000, 1865)
+#guard seattleJumpStartTax 2026 15000000 0 [192000] == (192000, 0, 0)
+#guard seattleJumpStartTax 2026 150000000 0 [600000] == (600000, 600000, 12144)
+#guard seattleJumpStartTax 2026 1500000000 0 [150000, 300000, 600000] == (1050000, 900000, 19818)
+#guard seattleJumpStartTax 2026 8000000 0 [250000] == (250000, 0, 0)
 
 end UsGlobal.WashingtonTaxes

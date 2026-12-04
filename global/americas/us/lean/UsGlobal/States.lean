@@ -38,6 +38,7 @@ import UsGlobal.DelawarePit26
 import UsGlobal.NonIncome26
 import UsGlobal.WvPit
 import UsGlobal.KentuckyTaxes
+import UsGlobal.IdProperty
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -3255,15 +3256,35 @@ def waSalesNotes (g : CanonGlobal) : List String :=
 
 def salesOtherCharges (g : CanonGlobal) : List Charge :=
   let ksHrCharge : List Charge :=
-    if g.year == 2026 && ksSalesExtra26 (hr g) g.year then
-      let p := hr g
+    let p := hr g
+    let lbp := pos (intField p "localRateBp")
+    if g.year == 2026 && ksSalesExtra26 p g.year then
       let price := pos (intField p "price")
       let svc := strField p "serviceType"
-      [charge .salesTax "Sales and use tax (KS)" price id (fun b => divR .halfUp (b * 650) BP)
+      let stateCh := charge .salesTax "Sales and use tax (KS)" price id (fun b => divR .halfUp (b * 650) BP)
         (level := .state)
         (statute := if strField p "kind" == "service"
-          then s!"K.S.A. 79-3603 (tax year 2026): 6.5% Kansas state sales tax on enumerated taxable service ({svc}); local rates not modelled"
-          else "K.S.A. 79-3603(a),(d) and 79-3603d (tax year 2026): 6.5% Kansas state sales tax on non-qualified/prepared food (ksQualifiedFood=false); local rates not modelled")]
+          then s!"K.S.A. 79-3603 (tax year 2026): 6.5% Kansas state sales tax on enumerated taxable service ({svc})"
+          else "K.S.A. 79-3603(a),(d) and 79-3603d (tax year 2026): 6.5% Kansas state sales tax on non-qualified/prepared food (ksQualifiedFood=false)")
+      let localCh :=
+        if lbp > 0 then
+          [charge .salesTax "Kansas local retailers sales tax (KS)" price id (fun b => divR .halfUp (b * lbp) BP)
+            (level := .local)
+            (statute := "K.S.A. 12-189 and 12-192 (tax year 2026): city/county local retailers sales tax at supplied destination localRateBp")]
+        else []
+      stateCh :: localCh
+    else if g.year == 2026 && strField p "salesTaxState" == "KS" && has p "price" && intField p "price" >= 0 && lbp > 0 then
+      -- K.S.A. 12-189 (2026): city (up to 2% general + 1% special in 0.05% increments) and county (up to 1% in 0.25% increments plus statutory exceptions) retailers' sales tax; K.S.A. 79-3603 (6.5% state non-food) and K.S.A. 79-3603d(a)(3) (0% state qualified food, local tax still applies).
+      let price := pos (intField p "price")
+      let stateBp : Int := if ksFoodQualified p then 0 else 650
+      [charge .salesTax "Sales and use tax (KS)" price id (fun b => divR .halfUp (b * stateBp) BP)
+        (level := .state)
+        (statute := if ksFoodQualified p
+          then "K.S.A. 79-3603d(a)(3) (tax year 2026): 0% Kansas state sales tax on qualified food"
+          else "K.S.A. 79-3603(a) (tax year 2026): 6.5% Kansas state retailers sales tax on tangible personal property"),
+       charge .salesTax "Kansas local retailers sales tax (KS)" price id (fun b => divR .halfUp (b * lbp) BP)
+        (level := .local)
+        (statute := "K.S.A. 12-189 and 12-192 (tax year 2026): destination city/county retailers sales tax at supplied localRateBp (applies to both non-food and qualified food)")]
     else []
   let sdHrCharge : List Charge :=
     if g.year == 2026 && (arr (g.raw.getObjValD "purchases")).isEmpty then
@@ -5197,6 +5218,134 @@ def ctGiftNotes (g : CanonGlobal) : List String :=
 
 /-! ## Families and hooks -/
 
+/-- K.S.A. 44-710a(a)(1)(B)(i)(a) (tax year 2026): new employer UI contribution rate
+1.75% of taxable wages ("Each employer who is not eligible for a rate contribution shall
+pay contributions equal to 1.75% of wages paid during each calendar year with regard to
+employment, except such employers engaged in the construction industry shall pay a rate
+equal to 5.55%"). Construction industry identified by NAICS prefix "23" or constructionIndustry=true. -/
+def ksNewEmployerUiCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let o := if g.entity == .company then co g else hr g
+  if strField o "usState" != "KS" || !boolField o "employerNew" || !has o "taxablePayroll" || intField o "taxablePayroll" < 0 then [] else
+  let base := pos (intField o "taxablePayroll")
+  let naics := strField o "naics"
+  let isConstr := naics.startsWith "23" || boolField o "constructionIndustry"
+  let bp : Int := if isConstr then 555 else 175
+  [charge .sscEmployer "Kansas unemployment insurance new employer contribution (KS)" base id
+    (fun b => divR .halfUp (b * bp) BP)
+    (level := .state)
+    (statute := if isConstr
+      then "K.S.A. 44-710a(a)(1)(B)(i)(a) (tax year 2026): 5.55% new employer UI rate for construction industry (NAICS 23)"
+      else "K.S.A. 44-710a(a)(1)(B)(i)(a) (tax year 2026): 1.75% new employer UI contribution rate on taxable payroll")]
+
+/-- K.S.A. 79-32,287(a) and K.S.A. 79-32,110(a) (tax year 2026): electing pass-through entity
+tax at highest individual income tax rate (5.58% for 2024 and all tax years thereafter) on
+electing owners' share of Kansas income. -/
+def ksPtetCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let o := if g.entity == .company then co g else hr g
+  if strField o "usState" != "KS" then [] else
+  if !(boolField o "ptetElection" || boolField o "ksPtetElected") then [] else
+  if !(has o "ksIncome" || has o "ksPtetIncome") then [] else
+  let et := (strField o "entityType").toLower
+  if has o "entityType" && !(["partnership", "scorp", "s_corp", "s-corp", "llc", "passthrough", "pass_through", "pass-through"] : List String).contains et then [] else
+  let inc := pos (if has o "ksIncome" then intField o "ksIncome" else intField o "ksPtetIncome")
+  [charge .cit "Kansas pass-through entity tax (KS PTET)" inc id
+    (fun b => divR .halfUp (b * 558) BP)
+    (level := .state)
+    (statute := "K.S.A. 79-32,287(a) and K.S.A. 79-32,110(a) (tax year 2026): electing pass-through entity tax at 5.58% highest individual rate")]
+
+/-- K.S.A. 79-5104(a) and K.S.A. 79-5105(b)(1): motor vehicle class midpoint from trade-in value. -/
+def ksVehicleMidpointFromValue (val : Int) : Int :=
+  if val < 750 then 375
+  else if val < 1500 then 1125
+  else if val < 2250 then 1875
+  else if val < 3000 then 2625
+  else if val < 3750 then 3375
+  else if val < 4500 then 4125
+  else if val < 5250 then 4875
+  else if val < 6000 then 5625
+  else if val < 7000 then 6500
+  else if val < 8000 then 7500
+  else if val < 9000 then 8500
+  else if val < 10000 then 9500
+  else if val < 11000 then 10500
+  else if val < 12000 then 11500
+  else if val < 13000 then 12500
+  else if val < 14000 then 13500
+  else if val < 16000 then 15000
+  else if val < 18000 then 17000
+  else if val < 20000 then 19000
+  else if val <= 22000 then 21000
+  else 21000 + 2000 * ((val - 22000 + 1999) / 2000)
+
+/-- K.S.A. 79-5104(a) class 1-20 midpoint by class number (class 20 base $21,000). -/
+def ksVehicleMidpointFromClass (cls : Int) : Int :=
+  match cls with
+  | 1 => 375 | 2 => 1125 | 3 => 1875 | 4 => 2625 | 5 => 3375
+  | 6 => 4125 | 7 => 4875 | 8 => 5625 | 9 => 6500 | 10 => 7500
+  | 11 => 8500 | 12 => 9500 | 13 => 10500 | 14 => 11500 | 15 => 12500
+  | 16 => 13500 | 17 => 15000 | 18 => 17000 | 19 => 19000 | _ => 21000
+
+/-- K.S.A. 8-143(a)-(b) (tax year 2026): annual Kansas motor vehicle registration fee. -/
+def ksVehicleRegFee (v : Json) : Int :=
+  let vtype := (if has v "vehicleType" then strField v "vehicleType" else strField v "vehicleKind").toLower
+  let fuel := (strField v "fuelType").toLower
+  let weight := intField v "grossWeightLbs" 3500
+  let isAllEv := (["electric", "all-electric", "ev", "bev"] : List String).contains fuel
+  let isPhev := (["phev", "plug-in hybrid", "plugin-hybrid", "plug_in_hybrid"] : List String).contains fuel
+  let isHybrid := (["hybrid", "electric hybrid", "hev"] : List String).contains fuel
+  if vtype == "motorizedbicycle" || vtype == "moped" then 11
+  else if vtype == "motorcycle" then if isAllEv then 30 else 16
+  else if vtype == "truck" && weight <= 12000 then
+    if isAllEv then 200 else if isPhev || isHybrid then 125 else 40
+  else
+    if isAllEv then 165 else if isPhev then 100 else if isHybrid then 70
+    else if weight > 4500 then 40 else 30
+
+/-- K.S.A. 8-143(a)-(b), K.S.A. 79-5104, K.S.A. 79-5105(a)(2),(b)-(c) (tax year 2026):
+Kansas motor vehicle registration fee and county motor vehicle property tax
+(class midpoint depreciated 15% compounded per year of age * 20% assessment * county average tax rate;
+minimum $24 or $12 for motorcycles; model year 1980 or earlier flat $12 or $6 for motorcycles). -/
+def ksVehicleCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let o := hr g
+  if strField o "usState" != "KS" then [] else
+  if !(has o "ksVehicle" || has o "ksVehicleValue" || has o "ksVehicleClass" || has o "ksVehicleMidpoint") then [] else
+  let v := if has o "ksVehicle" then o.getObjValD "ksVehicle" else o
+  let vtype := (if has v "vehicleType" then strField v "vehicleType" else strField v "vehicleKind").toLower
+  let isMoto := vtype == "motorcycle"
+  let regFee := ksVehicleRegFee v
+  let regCharge := charge .excise "Kansas motor vehicle registration fee (KS)" regFee id id
+    (level := .state)
+    (statute := "K.S.A. 8-143(a)-(b) (tax year 2026): annual Kansas motor vehicle license/registration fee")
+  let hasRate := has v "countyAvgMillRate" || has v "countyAvgMillRateHundredths" || has v "countyAvgTaxRateBp"
+  let propCharge : List Charge :=
+    if !hasRate then [] else
+    let modelYear := intField v "modelYear" 2026
+    let midpoint :=
+      if has v "ksVehicleMidpoint" then pos (intField v "ksVehicleMidpoint")
+      else if has v "ksVehicleValue" then ksVehicleMidpointFromValue (pos (intField v "ksVehicleValue"))
+      else if has v "tradeInValue" then ksVehicleMidpointFromValue (pos (intField v "tradeInValue"))
+      else if has v "ksVehicleClass" then ksVehicleMidpointFromClass (intField v "ksVehicleClass")
+      else 0
+    let propTax : Int :=
+      if modelYear <= 1980 then (if isMoto then 6 else 12)
+      else
+        let age : Nat := min 40 (if modelYear < 2026 then (2026 - modelYear).toNat else 0)
+        let (rNum, rDen) : Int × Int :=
+          if has v "countyAvgMillRateHundredths" then (pos (intField v "countyAvgMillRateHundredths"), 100000)
+          else if has v "countyAvgTaxRateBp" then (pos (intField v "countyAvgTaxRateBp"), 10000)
+          else (pos (intField v "countyAvgMillRate"), 1000)
+        let num := midpoint * ((85 : Int) ^ age) * 20 * rNum
+        let den := ((100 : Int) ^ age) * 100 * rDen
+        let raw := divR .halfUp num den
+        max (if isMoto then 12 else 24) raw
+    [charge .propertyRecurrent "Kansas motor vehicle property tax (KS)" midpoint id (fun _ => propTax)
+      (level := .local)
+      (statute := "K.S.A. 79-5104 and 79-5105(a)(2),(b)-(c) (tax year 2026): class midpoint depreciated 15%/yr * 20% assessment * county average tax rate ($24 min; $12 motorcycle)")]
+  regCharge :: propCharge
+
 def keyed (g : CanonGlobal) : Bool :=
   (g.entity == .company && strField (co g) "usState" == "PA" && (has (co g) "corporateIncome" || has (co g) "affiliateIntangibleExpense" || has (co g) "affiliateInterestExpense" || !(arr ((co g).getObjValD "purchases")).isEmpty)) ||
   has (hr g) "usState" || (g.year == 2026 && strField (hr g) "salesTaxState" == "KS") || ((strField (hr g) "region").startsWith "SC-Horry" && has (hr g) "propertyType") || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
@@ -5214,6 +5363,7 @@ def keyed (g : CanonGlobal) : Bool :=
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "AL" && ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "MO" && ["ptetElection", "moPtetElected", "moPtet", "ptetCredit", "moPtetCredit", "moCorporateIncome"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "WI" && ["ptetElection", "wiPtet"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "KS" && ["employerNew", "ptetElection", "ksPtetElected"].any (has (co g) ·))
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
@@ -5389,7 +5539,7 @@ def stateF : Family :=
           let e := pos (intField t "nyTaxableEstate") + (if g.year < 2032 then pos (intField t "nyGiftsWithin3Years") else 0)
           some (charge .estate "New York estate tax" e id (fun _ => nyEstateTax g.year e) (event := s!"transfer {i + 1}") (level := .state)
             (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
-      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ scHorryPropertyCharges g ++ scWithholdingCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g }
+      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ scHorryPropertyCharges g ++ scWithholdingCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g ++ ksNewEmployerUiCharges g ++ ksPtetCharges g ++ ksVehicleCharges g }
 
 /-- F.S. 201.02(1)(a), 2025 and 2026: "on each $100 of the consideration
 therefor the tax shall be 70 cents"; "for each $100 or fractional part thereof".
@@ -6698,7 +6848,7 @@ def prProperty26F : Family :=
 #guard prPersonalPropertyCalc26 50000 true 833 false == 0
 #guard prPersonalPropertyCalc26 80000 true 833 true == 2374
 
-def families : List Family := [stateF, waMotorSaleF, sdUiF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF, vtProperty26F, prProperty26F] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
+def families : List Family := [stateF, waMotorSaleF, sdUiF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF, vtProperty26F, prProperty26F] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean) ++ IdProperty.families
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)

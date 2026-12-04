@@ -127,15 +127,123 @@ def r_0d335b5b (g : CanonGlobal) : List Charge :=
        (fun x => x * 400 / 10000)
        (level := .state) (statute := s!"S.D. Codified Laws § 32-5B-1; {g.year}")]
 
+-- USC-AZ-f9aaf12f | A.R.S. §§ 43-1111(5), 43-1139(A)(7), 43-1139(B), 43-1168(A)-(B) (TY 2026)
+-- A.R.S. § 43-1111(5): "greater of fifty dollars or: ... 4.9 per cent of net income"
+-- A.R.S. § 43-1139(A)(7): election between (a) (property + payroll + 2*sales)/4 or (b) 100% single sales factor;
+--   (B): air commerce (>= 50% gross income from air commerce) apportions by Arizona revenue miles / total revenue miles.
+-- A.R.S. § 43-1168(A)(1)(b)-(c), (B): R&D credit for TY beginning before Dec 31, 2030 = 24% of first $2,500,000 of
+--   qualified research excess + basic research payments, plus 15% over $2,500,000 ($600,000 + 15% of excess); nonrefundable.
+private def azRatioE8 (num den : Int) : Int :=
+  if den <= 0 then 0 else divR .halfUp (pos num * 100000000) den
+
+def r_az_f9aaf12f (g : CanonGlobal) : List Charge :=
+  match input g "azCorporateApportionment" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let bizInc := pos (intField o "businessIncome")
+    let nonBizAz := pos (intField o "nonbusinessAzIncome")
+    let appE8 :=
+      if boolField o "isAirCommerce" then
+        azRatioE8 (intField o "azRevenueMiles") (intField o "totalRevenueMiles")
+      else if boolField o "singleSalesElection" then
+        azRatioE8 (intField o "azSales") (intField o "totalSales")
+      else
+        let tp := intField o "totalProperty"
+        let tpay := intField o "totalPayroll"
+        let ts := intField o "totalSales"
+        let w := (if tp > 0 then 1 else 0) + (if tpay > 0 then 1 else 0) + (if ts > 0 then 2 else 0)
+        if w <= 0 then 0
+        else divR .halfUp
+          (azRatioE8 (intField o "azProperty") tp + azRatioE8 (intField o "azPayroll") tpay + 2 * azRatioE8 (intField o "azSales") ts) w
+    let azInc := divR .halfUp (bizInc * appE8) 100000000 + nonBizAz
+    let grossTax := max 50 (divR .halfUp (azInc * 49) 1000)
+    let rdBase := pos (intField o "qualifiedResearchExcess") + pos (intField o "basicResearchPayments")
+    let rdCredit :=
+      if rdBase <= 2500000 then divR .halfUp (rdBase * 24) 100
+      else 600000 + divR .halfUp ((rdBase - 2500000) * 15) 100
+    let netTax := max 50 (pos (grossTax - rdCredit))
+    [charge .cit "Arizona corporate income tax (apportioned)" azInc id (fun _ => netTax)
+       (level := .state)
+       (statute := s!"A.R.S. §§ 43-1111(5), 43-1139(A)(7)/(B), 43-1168(A)-(B): 4.9% ($50 min), apportionment & R&D credit; {g.year}")]
+
+-- USC-AZ-a5154526 | A.R.S. §§ 23-622(A), (B)(1)(b), (B)(2)-(16), (C), (D), 23-728, 23-729 (TY 2026)
+-- A.R.S. § 23-622(B)(1)(b): excludes remuneration in excess of "$8,000 paid in the 2023 calendar year or in a calendar year thereafter".
+-- A.R.S. § 23-622(B)(9)(b): includes reported tips; excludes unreported tips; (B)(3)-(16), (D): excludes IRC § 3306(b) FUTA exclusions.
+-- A.R.S. § 23-622(C)(1)-(3): includes 401(k) elective deferrals, IRC § 414(h)(2) pick-up deferrals, and nonqualified deferred compensation.
+-- A.R.S. § 23-729: new-employer reduced rate "two per cent" (200 bp); § 23-728 standard rate 5.4% (540 bp); experienced rate via rateBp.
+def r_az_a5154526 (g : CanonGlobal) : List Charge :=
+  match input g "azUiWages" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let gross := pos (pos (intField o "baseWages") + pos (intField o "reportedTips")
+      + pos (intField o "defer401k") + pos (intField o "defer414h")
+      + pos (intField o "nonqualDeferred") - pos (intField o "futaExcluded"))
+    let capRem := pos (8000 - pos (intField o "priorStateUiWages"))
+    let taxable := min gross capRem
+    let rateBp := if has o "rateBp" then pos (intField o "rateBp") else 200
+    let due := divR .halfUp (taxable * rateBp) 10000
+    [charge .sscEmployer "Arizona unemployment insurance (UI wage base)" taxable id (fun _ => due)
+       (level := .state)
+       (statute := s!"A.R.S. §§ 23-622(A)-(D), 23-729: $8,000 UI wage cap, tips/401(k)/414(h) included, FUTA § 3306(b) excluded; {g.year}")]
+
+-- USC-AZ-2adc5706 | A.R.S. §§ 42-15003, 15-972(B),(D),(E), 42-11111(C)-(J),(N); Ariz. Const. Art. 9 § 18 (TY 2026)
+-- A.R.S. § 42-15003: Class 3 residential assessed valuation = 10% of limited property value. State rate = $0 (Laws 1996 / Laws 2022 Ch. 317).
+-- A.R.S. § 42-11111(C),(F): 100% service-connected disabled veteran / TDIU (or surviving spouse) primary residence fully exempt.
+-- A.R.S. § 42-11111(D),(G): <100% service-connected or nonservice-connected disabled veteran exemption = base ($4,188 statutory, indexed under (H)(1)) * disability%.
+-- A.R.S. § 42-11111(E),(J): widow/widower or totally disabled exemption = base ($4,188) if totalAssessment <= $28,459 (indexed under (H)(2)) and income <= $34,901 ($41,870 with minor/disabled child).
+-- A.R.S. § 15-972(B),(D): homeowner rebate = min(50% of QTR, 50% of primary school rate) * NAV, capped at $600 per parcel.
+-- A.R.S. § 15-972(E) & Ariz. Const. Art. 9 § 18: total primary property tax on residential property capped at 1% of corresponding LPV.
+def r_az_2adc5706 (g : CanonGlobal) : List Charge :=
+  match input g "azResidentialProperty" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let lpv := pos (intField o "limitedPropertyValue")
+    let assessed := divR .halfUp (lpv * 10) 100
+    let exBase := if has o "exemptionBase" then pos (intField o "exemptionBase") else 4188
+    let assessLim := if has o "assessmentLimit" then pos (intField o "assessmentLimit") else 28459
+    let incLim :=
+      if has o "incomeLimit" then pos (intField o "incomeLimit")
+      else if boolField o "hasMinorOrDisabledChild" then 41870 else 34901
+    let exemption :=
+      if boolField o "disabledVet100" then assessed
+      else if intField o "veteranDisabilityPct" > 0 then
+        let pct := min 100 (pos (intField o "veteranDisabilityPct"))
+        divR .halfUp (exBase * pct) 100
+      else if boolField o "widowOrDisabled" then
+        let totAss := if has o "totalAssessment" then pos (intField o "totalAssessment") else assessed
+        if totAss <= assessLim && pos (intField o "householdIncome") <= incLim then exBase else 0
+      else 0
+    let nav := pos (assessed - exemption)
+    let priSchoolRate := pos (intField o "primarySchoolRatePer100Cents")
+    let qtrRate := if has o "qtrPer100Cents" then pos (intField o "qtrPer100Cents") else priSchoolRate
+    let otherPriRate := pos (intField o "otherPrimaryRatePer100Cents")
+    let secRate := pos (intField o "secondaryRatePer100Cents")
+    let grossPriSchool := divR .halfUp (nav * priSchoolRate) 10000
+    let rebateRate := min (divR .halfUp qtrRate 2) (divR .halfUp priSchoolRate 2)
+    let rebate := min 600 (divR .halfUp (nav * rebateRate) 10000)
+    let otherPri := divR .halfUp (nav * otherPriRate) 10000
+    let priBeforeCap := pos (grossPriSchool - rebate) + otherPri
+    let cap1Pct := divR .halfUp (nav * 10) 100
+    let priTax := min priBeforeCap cap1Pct
+    let secTax := divR .halfUp (nav * secRate) 10000
+    let totalTax := priTax + secTax
+    [charge .propertyRecurrent "Arizona Class 3 residential property tax" nav id (fun _ => totalTax)
+       (level := .local)
+       (statute := s!"A.R.S. §§ 42-15003, 15-972(B)/(D)/(E), 42-11111(C)-(J); Ariz. Const. Art. 9 § 18; {g.year}")]
+
 -- snippet 12a66952
 -- USC-AZ-12a66952 | A.R.S. § 43-1111(5)
 def r_12a66952 (g : CanonGlobal) : List Charge :=
-  match input g "azCorporateIncome" with
+  (match input g "azCorporateIncome" with
   | none => []
   | some o =>
     if !yearOk g then [] else
     [charge .cit s!"Arizona corporate income tax" (pos (intField o "netIncome")) id (fun x => x * 490 / 10000)
-       (level := .state) (statute := s!"A.R.S. § 43-1111: 4.9% corporate income tax; {g.year}")]
+       (level := .state) (statute := s!"A.R.S. § 43-1111: 4.9% corporate income tax; {g.year}")])
+  ++ r_az_f9aaf12f g ++ r_az_a5154526 g ++ r_az_2adc5706 g
 
 -- snippet 1659ce54
 -- USC-WY-1659ce54 | W.S. 39-15-105(a)(v)(E)

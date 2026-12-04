@@ -1757,10 +1757,97 @@ def r_az_property (g : CanonGlobal) : List Charge :=
        (statute := s!"A.R.S. §§ 42-15001..15004, 15-972, 42-11111, Art. IX § 18 (Class {pClass}, ratio {ratioBp} bp, assessed {assessed}, exempt {exemption}, rebate {rebate}, state rate 0%); {g.year}")]
 
 
+-- snippet 7fae710b
+-- USC-AK-7fae710b | AS 43.55.011(f)(2)
+-- Source: https://www.akleg.gov/basis/statutes.asp?media=print&type=fetch&secstart=43.55.000&secend=43.55.015 (fetched 2026-12-04T18:20Z, sha256 8c80273e4cc6f70a; TY 2025-2026)
+-- Quote: "(2) oil produced on and after January 1, 2022, from leases or properties that include land north of 68 degrees North latitude, may not be less than (A) four percent of the gross value at the point of production when the average price per barrel for Alaska North Slope crude oil for sale on the United States West Coast during the calendar year for which the tax is due is more than $25; (B) three percent ... over $20 but not over $25; (C) two percent ... over $17.50 but not over $20; (D) one percent ... over $15 but not over $17.50; or (E) zero percent ... $15 or less."
+def r_7fae710b (g : CanonGlobal) : List Charge :=
+  match input g "akNorthSlopeOilMinTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let gv := pos (intField o "grossValue")
+    let regTax := bpOf (pos (intField o "productionTaxValue")) 3500
+    let northOf68 := if has o "northOf68" then boolField o "northOf68" else true
+    let priceCents := if has o "ansPriceCents" then intField o "ansPriceCents" else intField o "ansPrice" * 100
+    let floorBp :=
+      if !northOf68 then 0
+      else if priceCents > 2500 then 400
+      else if priceCents > 2000 then 300
+      else if priceCents > 1750 then 200
+      else if priceCents > 1500 then 100
+      else 0
+    let floorTax := bpOf gv floorBp
+    let tax := max regTax floorTax
+    [charge .excise s!"Alaska North Slope oil minimum production tax" gv id (fun _ => tax)
+       (level := .state) (statute := s!"AS 43.55.011(f)(2), (e)(3): 0%-4% gross value minimum floor by ANS price; {g.year}")]
+
+-- snippet dd3cc5a0
+-- USC-AK-dd3cc5a0 | AS 43.20.011(e); AS 43.20.012(a); AS 43.20.021(a)
+-- Source: https://www.akleg.gov/basis/statutes.asp?media=print&type=fetch&secstart=43.20.000&secend=43.20.015 (fetched 2026-12-04T18:20Z, sha256 7da08a2d7ed2dfa3; TY 2025-2026)
+-- Quote: "(e) There is imposed for each taxable year upon the entire taxable income of every corporation derived from sources within the state a tax computed as follows: Less than $25,000 zero; $25,000 but less than $49,000 2 percent of the taxable income over $25,000 ... $222,000 or more $10,830 plus 9.4 percent of the taxable income over $222,000."
+def r_dd3cc5a0 (g : CanonGlobal) : List Charge :=
+  match input g "akCorporateIncomeTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let inc := pos (intField o "taxableIncome")
+    let et := (strField o "entityType").toLower
+    let exempt := boolField o "isSCorp" || et == "s_corp" || et == "scorp" || et == "individual" || et == "fiduciary"
+    let tax :=
+      if exempt || inc < 25000 then 0
+      else if inc < 49000 then bpOf (inc - 25000) 200
+      else if inc < 74000 then 480 + bpOf (inc - 49000) 300
+      else if inc < 99000 then 1230 + bpOf (inc - 74000) 400
+      else if inc < 124000 then 2230 + bpOf (inc - 99000) 500
+      else if inc < 148000 then 3480 + bpOf (inc - 124000) 600
+      else if inc < 173000 then 4920 + bpOf (inc - 148000) 700
+      else if inc < 198000 then 6670 + bpOf (inc - 173000) 800
+      else if inc < 222000 then 8670 + bpOf (inc - 198000) 900
+      else 10830 + bpOf (inc - 222000) 940
+    [charge .cit s!"Alaska corporate income tax" inc id (fun _ => tax)
+       (level := .state) (statute := s!"AS 43.20.011(e), 43.20.012(a), 43.20.021(a): 10-bracket 0%-9.4% corporate net income tax; {g.year}")]
+
+-- snippet ac0e2a27
+-- USC-AK-ac0e2a27 | AS 29.45.080; AS 29.45.090; AS 43.56.010(b)-(c)
+-- Source: https://www.akleg.gov/basis/statutes.asp?media=print&type=fetch&secstart=29.45.070&secend=29.45.095 (fetched 2026-12-04T18:20Z, sha256 67fc38754973a0cf; TY 2025-2026)
+-- Quote: "Sec. 29.45.080. (a) A municipality may levy and collect taxes on taxable property taxable under AS 43.56 only by using one of the methods set out in (b) or (c) ... (b) ... revenue from the total municipal property tax equivalent to $1,500 a year for each person residing in its boundaries. (c) ... combined with the value of property otherwise taxable by the municipality, does not exceed the product of the percentage determined in (f) ... (f) Not more than 18.0 mills: 375 percent; More than 18.0 mills but not more than 19.0 mills: 300 percent; More than 19.0 mills: 225 percent. Sec. 29.45.090. (a) ... not ... in excess of three percent of the assessed value of property in the municipality."
+def r_ac0e2a27 (g : CanonGlobal) : List Charge :=
+  match input g "akMunicipalOilGasPropertyTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let ogVal := pos (intField o "oilGasValue")
+    let effRateBp := min (pos (intField o "millRateBp")) 300
+    let pop := pos (intField o "population")
+    let localBase := pos (intField o "localBase")
+    let totalOg := max (pos (intField o "totalOilGasBase")) ogVal
+    let method := (strField o "method").toLower
+    let tax :=
+      if method == "b" then
+        let rawTax := bpOf ogVal effRateBp
+        let totBase := localBase + totalOg
+        if pop > 0 && totBase > 0 then
+          let revCap := pop * 1500
+          let cappedTax := divR .halfUp (revCap * ogVal) totBase
+          min rawTax cappedTax
+        else rawTax
+      else
+        let pct : Int := if effRateBp <= 180 then 375 else if effRateBp <= 190 then 300 else 225
+        let spc := pos (intField o "statePerCapitaValue")
+        if pop > 0 && spc > 0 && totalOg > 0 then
+          let maxCombined := divR .halfUp (pct * spc * pop) 100
+          let allowedTotalOg := max 0 (maxCombined - localBase)
+          let taxableOg := if totalOg <= allowedTotalOg then ogVal else divR .halfUp (allowedTotalOg * ogVal) totalOg
+          bpOf taxableOg effRateBp
+        else bpOf ogVal effRateBp
+    [charge .propertyRecurrent s!"Alaska municipal oil and gas property tax" ogVal id (fun _ => tax)
+       (level := .local) (statute := s!"AS 29.45.080, 29.45.090, 43.56.010(b)-(c): municipal oil/gas property tax with method (b)/(c) cap; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb5g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_06e7b8b7 g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_29dac68c g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_c9f3c944 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_15d20725 g ++ r_34274969 g ++ r_36a1517c g ++ r_568b9aeb g ++ r_6459bf80 g ++ r_7e50d723 g ++ r_93cc9d47 g ++ r_96bdc37f g ++ r_9950499b g ++ r_9daa646e g ++ r_a3bce1d6 g ++ r_ad5c097f g ++ r_b95eab0f g ++ r_e7411a21 g ++ r_eb28bbf2 g ++ r_fac94555 g ++ r_az_property g }
+    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_06e7b8b7 g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_29dac68c g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_c9f3c944 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_15d20725 g ++ r_34274969 g ++ r_36a1517c g ++ r_568b9aeb g ++ r_6459bf80 g ++ r_7e50d723 g ++ r_93cc9d47 g ++ r_96bdc37f g ++ r_9950499b g ++ r_9daa646e g ++ r_a3bce1d6 g ++ r_ad5c097f g ++ r_b95eab0f g ++ r_e7411a21 g ++ r_eb28bbf2 g ++ r_fac94555 g ++ r_az_property g ++ r_7fae710b g ++ r_dd3cc5a0 g ++ r_ac0e2a27 g }
 
 def families : List Family := [family]
 

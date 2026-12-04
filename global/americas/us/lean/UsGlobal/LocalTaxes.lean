@@ -788,7 +788,113 @@ def miCityIncomeF : Family :=
 #guard miCityTaxCalc 60000 700 1 100 true 6 == 597
 #guard miCityTaxCalc 600 600 1 150 false 12 == 0
 
-def families : List Family := [family, hotelFeeF, gaLocalSalesF, cookCountyPropertyF, miCityIncomeF]
+/-- Missouri constitutional charter city earnings tax (Kansas City and St. Louis, tax year 2026;
+uso68 / 4 Neon, 2026-12-04).
+Sub-national level: municipal (City of Kansas City, MO; City of St. Louis, MO).
+Official sources (all fetched 2026-12-04T18:23Z-18:24Z):
+- https://revisor.mo.gov/main/OneSection.aspx?section=92.111 (eff. 02 Nov 2010; sha256 6492aca7be4577ded440afec12bff7598047a4a2788580ac9e84f2b009c97bf9):
+  § 92.111.1: "After December 31, 2011, no city, including any constitutional charter city, shall impose or
+  levy an earnings tax, except a constitutional charter city that imposed or levied an earnings tax on
+  November 2, 2010, may continue to impose the earnings tax if it submits to the voters of such city
+  pursuant to section 92.115 the question whether to continue such earnings tax for a period of five years
+  and a majority of such qualified voters voting thereon approve such question".
+  § 92.111.2: "the term 'earnings tax' means a tax on the: (1) Salaries, wages, commissions and other
+  compensation earned by its residents; (2) Salaries, wages, commissions and other compensation earned by
+  nonresidents of the city for work done or services performed or rendered in the city; (3) Net profits of
+  associations, businesses or other activities conducted by residents; (4) Net profits of associations,
+  businesses or other activities conducted in the city by nonresidents; (5) Net profits earned by all
+  corporations as the result of work done or services performed or rendered and business or other activities."
+- https://revisor.mo.gov/main/OneSection.aspx?section=92.115 (eff. 02 Nov 2010; sha256 7a5af15f6ef6a0550233a28b495de3cbf6a3fdadc0d43e7174418c03b0956423):
+  5-year voter continuation ballot requirement.
+- https://revisor.mo.gov/main/OneSection.aspx?section=92.120 (eff. 28 Aug 1959; sha256 f161d12784950c9e8d6eed8457903da5c3a8de2338b26812ef95fa072b6c2b6b):
+  "The tax on salaries, wages, commissions and other compensation of individuals, subject to tax, and on the
+  net profits or earnings of associations, businesses or other activities, and corporations, subject to tax,
+  shall not be in excess of one percent per annum."
+- https://revisor.mo.gov/main/OneSection.aspx?section=92.130 (eff. 28 Aug 1973; sha256 c343e0cbc32488bdad31d0cbae10d3653fac445854956290c32440316903d66a):
+  exempt entities and exempt income (passive investment income is outside the § 92.111.2 base).
+- https://revisor.mo.gov/main/OneSection.aspx?section=92.150 (eff. 28 Aug 1953; sha256 25eec2e70ef5df5e935d28f76515bff4c4b7c11cd970100655544f9db063e180):
+  "The net profits or earnings of associations, businesses or other activities, and corporations shall be
+  ascertained and determined by deducting the necessary expenses of operation from the gross profits or earnings."
+- https://dor.mo.gov/faq/taxation/individual/general.html (sha256 13f2ce1b74642dc533f4ccf812538ea8e459fd5e2452d66c4db1f3de4cf0c087):
+  "The cities of St. Louis City and Kansas City levy a city earnings tax."
+
+Year in force: 2026 (guarded to `g.year == 2026` so 2025 rows are untouched).
+Conditions:
+- usState = "MO" and city in {Kansas City, St. Louis} (modelled); other MO cities return no charge (§ 92.111.1).
+- Resident vs. nonresident (`cityResident` / `resident` input flag, default resident true when city is given):
+  residents taxed on wages/compensation + business/self-employment net profits (§ 92.111.2(1),(3));
+  nonresidents taxed on city-sourced earnings (`moCitySourceEarnings`, `citySourceIncome`, or prorated via
+  `cityWorkDays`/`totalWorkDays`, else earned compensation/net profits; § 92.111.2(2),(4)).
+- Corporations (`entity == .company`): 1% on city-sourced net profits (§ 92.111.2(5), § 92.150).
+- Passive/unearned income (interest, dividends, capital gains, retirement): excluded (§ 92.111.2).
+- Not modelled: § 92.130.1 exempt-entity status, resident credit for earnings tax paid to another city,
+  multi-factor corporate apportionment formula when city-sourced profits are not directly supplied. -/
+
+def moEarningsCity (city : String) : Option String :=
+  let t := city.trimAscii.toString.toLower
+  let t := if t.startsWith "city of " then (t.drop 8).toString.trimAscii.toString else t
+  if t == "kansas city" || t == "kc" || t == "kcmo" then some "Kansas City"
+  else if t == "st. louis" || t == "st louis" || t == "saint louis" || t == "st. louis city" || t == "st louis city" then some "St. Louis"
+  else none
+
+def moEarningsCalc (base : Int) : Int :=
+  divR .halfUp (pos base * 100) 10000
+
+def moEarningsTaxCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  if g.entity == .company then
+    let c := g.raw.getObjValD "company"
+    if strField c "usState" != "MO" then [] else
+    match moEarningsCity (strField c "city") with
+    | none => []
+    | some disp =>
+      let base :=
+        if hasK c "moCityNetProfits" then pos (intField c "moCityNetProfits")
+        else if hasK c "netProfits" then pos (intField c "netProfits")
+        else if hasK c "taxableIncome" then pos (intField c "taxableIncome")
+        else if hasK c "profit" then pos (intField c "profit")
+        else pos (intField c "netIncome")
+      let due := moEarningsCalc base
+      [flatCharge .cit s!"Missouri city earnings tax ({disp})" due (level := .local) (base := base)
+        (statute := s!"RSMo §§ 92.111.1-.2, 92.115, 92.120, 92.150 (City of {disp}, MO; 1% municipal earnings tax on corporate net profits); {g.year}")]
+  else
+    let h := hr g
+    if strField h "usState" != "MO" then [] else
+    match moEarningsCity (strField h "city") with
+    | none => []
+    | some disp =>
+      let res := boolField h "cityResident" (boolField h "resident" true)
+      let adultEarned := isum (g.household.adults.map (fun a => pos a.wages + pos a.selfEmployment))
+      let earned :=
+        (if adultEarned > 0 then adultEarned else pos (intField h "wages") + pos (intField h "selfEmployment"))
+        + pos (intField h "businessNetProfits")
+      let base :=
+        if hasK h "moCityEarnings" then pos (intField h "moCityEarnings")
+        else if res then earned
+        else if hasK h "moCitySourceEarnings" then pos (intField h "moCitySourceEarnings")
+        else if hasK h "citySourceIncome" then pos (intField h "citySourceIncome")
+        else if hasK h "cityWorkDays" && hasK h "totalWorkDays" && intField h "totalWorkDays" > 0 then
+          let wd := min (pos (intField h "cityWorkDays")) (pos (intField h "totalWorkDays"))
+          divR .halfUp (earned * wd) (pos (intField h "totalWorkDays"))
+        else earned
+      let due := moEarningsCalc base
+      [flatCharge .pit s!"Missouri city earnings tax ({disp})" due (level := .local) (base := base)
+        (statute := s!"RSMo §§ 92.111.1-.2, 92.115, 92.120, 92.150 (City of {disp}, MO; 1% municipal earnings tax, {if res then "resident wages and net profits" else "nonresident city-sourced wages and net profits"}); {g.year}")]
+
+def moEarningsTaxF : Family :=
+  { name := "1151 Missouri city earnings tax (RSMo §§ 92.111, 92.115, 92.120)",
+    covers := [],
+    run := fun _ g _ => moEarningsTaxCharges g }
+
+#guard moEarningsCalc 80000 == 800
+#guard moEarningsCalc 85000 == 850
+#guard moEarningsCalc 50000 == 500
+#guard moEarningsCalc 250000 == 2500
+#guard moEarningsCity "Kansas City" == some "Kansas City"
+#guard moEarningsCity "St. Louis" == some "St. Louis"
+#guard moEarningsCity "Springfield" == none
+
+def families : List Family := [family, hotelFeeF, gaLocalSalesF, cookCountyPropertyF, miCityIncomeF, moEarningsTaxF]
 
 -- hand figures: single NYC TI 92,000 -> 1,813 + 3.876 % x 42,000 = 3,440
 #guard nycTax "S" 92000 == 3440
