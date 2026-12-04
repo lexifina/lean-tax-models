@@ -24,12 +24,11 @@ def noReliefsIfNonResident (c : Canon) : Canon :=
     | _ => c
   | none => c
 
+-- Per-adult residency for ITA 1995 s. 27 (1) is enforced symmetrically in `MuTax26.out`.
 def k26 : Country :=
   { MuTax26.country with
     year := "2026-27"
-    name := "Mauritius (income year 2026-27)"
-    compute := fun c => MuTax26.country.compute (noReliefsIfNonResident c)
-    computeWith := fun a c => MuTax26.country.computeWith a (noReliefsIfNonResident c) }
+    name := "Mauritius (income year 2026-27)" }
 
 def evidence : String :=
   "income year 2026-27: FA 2026 s. 7 (v) First Schedule Part I 0/10/20/35 % (35 % above Rs 12 m), s. 7 (b) no individual FSC (A); CSG untouched (s. 18); dependent deductions not re-read; NSF cap29,710 from MRA1July2026 table and statutory ages18-64; 1.x copy MuTax26 +"
@@ -50,5 +49,24 @@ def hLo : Canon := { id := "a", adults := [{ age := 40, wages := 1000000 }] }
 -- PIT below12m is unchanged; the higher2026 NSF ceiling adds132 rupees annually here.
 #guard (k26.computeWith [] hLo).incomeTax == (MuTax.country.computeWith [] hLo).incomeTax
 #guard (k26.computeWith [] hLo).employeeSocial == (MuTax.country.computeWith [] hLo).employeeSocial + 132
+-- ITA 1995 s. 27 (2), (4), (5) (a), (6): dependent claiming is symmetric across both spouses.
+private def hSwapA : Canon := { id := "sa", married := true, adults := [{ age := 45, wages := 1000000 }, { age := 45, wages := 0 }] }
+private def hSwapB : Canon := { id := "sb", married := true, adults := [{ age := 45, wages := 0 }, { age := 45, wages := 1000000 }] }
+#guard (MuTax.country.computeWith [] hSwapA).incomeTax == 39000
+#guard (MuTax.country.computeWith [] hSwapB).incomeTax == 39000
+#guard (k26.computeWith [] hSwapA).incomeTax == 39000
+#guard (k26.computeWith [] hSwapB).incomeTax == 39000
+private def hChA : Canon := { id := "ca", married := true, children := [{ age := 5 }], adults := [{ age := 45, wages := 2000000 }, { age := 45, wages := 500000 }] }
+private def hChB : Canon := { id := "cb", married := true, children := [{ age := 5 }], adults := [{ age := 45, wages := 500000 }, { age := 45, wages := 2000000 }] }
+#guard (MuTax.country.computeWith [] hChA).incomeTax == 228000
+#guard (MuTax.country.computeWith [] hChB).incomeTax == 228000
+#guard (k26.computeWith [] hChA).incomeTax == 228000
+#guard (k26.computeWith [] hChB).incomeTax == 228000
+private def hChSpA : Canon := { id := "csa", married := true, children := [{ age := 5 }], adults := [{ age := 45, wages := 2000000 }, { age := 45, wages := 110000 }] }
+private def hChSpB : Canon := { id := "csb", married := true, children := [{ age := 5 }], adults := [{ age := 45, wages := 110000 }, { age := 45, wages := 2000000 }] }
+#guard (MuTax.country.computeWith [] hChSpA).incomeTax == 234000
+#guard (MuTax.country.computeWith [] hChSpB).incomeTax == 234000
+#guard (k26.computeWith [] hChSpA).incomeTax == 234000
+#guard (k26.computeWith [] hChSpB).incomeTax == 234000
 
 end MuGlobal.Y2026
