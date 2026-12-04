@@ -1,6 +1,7 @@
 import PaGlobal.Model
 import TaxKernel.Global2
 import PaGlobal.Y2026.Capital
+import TaxKernel.Global2.Benefits
 
 /-!
 # PA: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -169,10 +170,65 @@ def paLoanRoute (g : CanonGlobal) (c : Canon) : Canon :=
   | .obj _ => if !isLoan || c.interest <= 0 then c else { c with raw := c.raw.setObjVal! "paLoanInterest" (Lean.toJson c.interest) }
   | _ => c
 
+/-- PASE-U (Programa de Asistencia Social Educativa Universal), national universal education cash transfer (tax year 2026).
+
+Official sources (fetched 2026-12-04):
+- Ley N° 148 de 21 de abril de 2020 (Gaceta Oficial Digital N° 29007, 21 April 2020), arts. 1, 4, 6, 7 and 14,
+  https://s3-legispan.asamblea.gob.pa/legispan/NORMAS/2020/2020/LEY/Administrador%20Legispan_29007_2020_4_21_ASAMBLEA%20NACIONAL_148/law.pdf
+- Ley N° 385 de 28 de junio de 2023 (Gaceta Oficial Digital N° 29813-C, 28 June 2023), amending arts. 2-5 and adding art. 6-A,
+  https://s3-legispan.asamblea.gob.pa/legispan/NORMAS/2020/2023/LEY/Administrador%20Legispan_29813-C_2023_6_28_ASAMBLEA%20NACIONAL_385/law.pdf
+- IFARHU official PASE-U page (dated 4 December 2026, confirming unindexed amounts active in 2026):
+  https://www.ifarhu.gob.pa/pase-u/
+
+Operative text:
+- Art. 4: "El beneficio que se otorgará a los estudiantes que participen del Programa tendrá una asignación anual que se
+  desglosará en tres pagos y que dependerá del nivel de enseñanza en que se encuentre cada estudiante, de conformidad con lo
+  siguiente: 1. Doscientos setenta balboas (B/.270.00) para educación primaria, lo que corresponde a noventa balboas (B/.90.00)
+  cada tres meses. 2. Trescientos sesenta balboas (B/.360.00) para educación premedia, lo que corresponde a ciento veinte
+  balboas (B/.120.00) cada tres meses. 3. Cuatrocientos cincuenta balboas (B/.450.00) para educación media, lo que corresponde
+  a ciento cincuenta balboas (B/.150.00) cada tres meses."
+- Art. 7: "no habrá restricción en cuanto al número de beneficiarios en un mismo núcleo familiar."
+- Art. 14: covers official and recognized private schools without an income test; private-school cap: "la suma de la matrícula
+  y las mensualidades no deberá exceder los dos mil trescientos balboas (B/.2 300.00) anuales".
+
+Statutory conditions:
+- National scope (Republic of Panama): modelled (applied to 2026 household entities; excluded for company-only entities).
+- No income test (universal): modelled.
+- No cap on number of beneficiaries per household (art. 7): modelled.
+- Education level (art. 4): approximated from child age (6-11 primaria B/.270, 12-14 premedia B/.360, 15-17 media B/.450);
+  actual enrolment/grade and special or non-regular education (Ley 385/2023) are not modelled.
+- Regular attendance, conduct, guardian school visits, vaccination/health control card, Escuela para Padres (art. 6), and the
+  private-school B/.2,300 annual tuition+fees cap (art. 14): not modelled. -/
+def paPaseUChild (age : Nat) : Int :=
+  if 6 ≤ age && age ≤ 11 then 270
+  else if 12 ≤ age && age ≤ 14 then 360
+  else if 15 ≤ age && age ≤ 17 then 450
+  else 0
+
+def paPaseUTotal (g : CanonGlobal) : Int :=
+  isum (g.household.children.map fun c => paPaseUChild c.age)
+
+def paPaseURule26 : BenefitRule :=
+  { name := "PASE-U (Programa de Asistencia Social Educativa Universal)",
+    statute := "Ley 148 de 21 de abril de 2020 arts. 4, 6, 7 y 14 (modificada por Ley 385 de 28 de junio de 2023; IFARHU, 2026): B/.270 primaria (6-11), B/.360 premedia (12-14), B/.450 media (15-17) por estudiante; sin prueba de ingresos ni límite de beneficiarios",
+    amount := fun g =>
+      let amt := paPaseUTotal g
+      if amt > 0 then some amt else none }
+
+#guard paPaseUChild 0 == 0
+#guard paPaseUChild 5 == 0
+#guard paPaseUChild 6 == 270
+#guard paPaseUChild 11 == 270
+#guard paPaseUChild 12 == 360
+#guard paPaseUChild 14 == 360
+#guard paPaseUChild 15 == 450
+#guard paPaseUChild 17 == 450
+#guard paPaseUChild 18 == 0
+
 def model : GlobalModel :=
-  { modelBase26 with
+  ({ modelBase26 with
     families := modelBase26.families ++ [impuestoInmuebles26],
-    route := fun g => paLoanRoute g (modelBase26.route g) }
+    route := fun g => paLoanRoute g (modelBase26.route g) }).withBenefits [paPaseURule26]
 
 #guard PaGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"

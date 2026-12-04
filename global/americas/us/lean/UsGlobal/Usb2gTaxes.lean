@@ -482,9 +482,80 @@ def r_3a7f49aa (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Arizona Phoenix municipal TPT" (pos (intField o "taxableSales")) id (fun x => bpOf x 280)
        (level := .local) (statute := s!"A.R.S. § 42-6001(A); Phoenix Ord. G-7369 (2.8% general rate); {g.year}")]
 
+-- USC-WI-3d0521be | Wis. Stat. §§ 78.01, 78.015, 78.017, 78.40, 78.405, 78.407
+-- Official texts: 2023-24 Wis. Stats. updated through 2025 Wis. Act 103 (effective Apr 3, 2026) and
+-- WI DOR 2026 FAQs (revenue.wi.gov/Pages/FAQS/ise-mofuel.aspx, ise-altfuel.aspx, ise-pifee.aspx).
+-- Wis. Stat. § 78.01(1): "An excise tax at the rate determined under ss. 78.015 and 78.017 is imposed on
+-- all motor vehicle fuel received by a supplier for sale in this state..." (30.9 cents/gal; CPI indexing
+-- under § 78.015(1) frozen after April 1, 2006; § 78.017 adds 1 cent effective Nov 1, 1997).
+-- Wis. Stat. § 78.40(1): "An excise tax at the rate determined under ss. 78.405 and 78.407 is imposed on
+-- the use of alternate fuels." 2026 DOR BTU-ratio rates: CNG 24.7 cents/gal, LPG 22.6 cents/gal,
+-- LNG 19.7 cents/gal. Petroleum inspection fee (§ 168.12(1), 2.0 cents/gal) applies optionally to
+-- petroleum motor vehicle fuels only, not CNG/LPG/LNG (§ 168.01(3)).
+-- Conditions: motor vehicle fuel exemptions § 78.01(2),(2m) (export, US gov, urban mass transit,
+-- off-highway mobile machinery, aviation dealer >=100 gal, heating oil, rail, dyed diesel) and
+-- § 78.01(2n) (first 1,000 gal/yr personal renewable fuel) modelled via flags/fields;
+-- alternate fuel exemptions § 78.40(2) (US gov, urban mass transit, off-highway) modelled via flags.
+def r_3d0521be (g : CanonGlobal) : List Charge :=
+  match input g "wiMotorFuel" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let commonExempt := boolField o "exemptUsGov" || boolField o "exemptMassTransit" || boolField o "exemptOffHighway"
+    let gasExempt := commonExempt || boolField o "exemptExport" || boolField o "exemptAviationDealer"
+    let dieselExempt := commonExempt || boolField o "exemptExport" || boolField o "exemptHeatingOil"
+      || boolField o "exemptRail" || boolField o "exemptDyedDiesel"
+    let gasGal := pos (intField o "gasolineGallons") + pos (intField o "motorFuelGallons")
+    let dieselGal := pos (intField o "dieselGallons")
+    let renewRaw := pos (intField o "personalRenewableGallons")
+    let renewTaxable := if commonExempt then 0 else pos (renewRaw - 1000)
+    let mvfTaxable := (if gasExempt then 0 else gasGal) + (if dieselExempt then 0 else dieselGal) + renewTaxable
+    let mvfRaw := gasGal + dieselGal + renewRaw
+    let mvfCharges :=
+      if mvfRaw > 0 then
+        [charge .excise "Wisconsin motor vehicle fuel excise tax" mvfTaxable id
+          (fun x => divR .halfUp (x * 309) 1000)
+          (level := .state)
+          (statute := "Wis. Stat. §§ 78.01(1), 78.015, 78.017: 30.9 cents/gal motor vehicle fuel excise; 2026")]
+      else []
+    let pifCharges :=
+      if boolField o "includeInspectionFee" && (gasGal + dieselGal > 0) then
+        let pifGal := (if boolField o "exemptExport" then 0 else gasGal + dieselGal)
+        [charge .excise "Wisconsin petroleum inspection fee" pifGal id
+          (fun x => divR .halfUp (x * 20) 1000)
+          (level := .state)
+          (statute := "Wis. Stat. § 168.12(1): 2.0 cents/gal petroleum inspection fee (excludes CNG/LPG/LNG); 2026")]
+      else []
+    let cngGal := pos (intField o "cngGallons")
+    let lpgGal := pos (intField o "lpgGallons")
+    let lngGal := pos (intField o "lngGallons")
+    let cngCharges :=
+      if cngGal > 0 then
+        [charge .excise "Wisconsin alternate fuel excise tax (CNG)" (if commonExempt then 0 else cngGal) id
+          (fun x => divR .halfUp (x * 247) 1000)
+          (level := .state)
+          (statute := "Wis. Stat. §§ 78.40(1), 78.405, 78.407: 24.7 cents/gal CNG excise; 2026")]
+      else []
+    let lpgCharges :=
+      if lpgGal > 0 then
+        [charge .excise "Wisconsin alternate fuel excise tax (LPG)" (if commonExempt then 0 else lpgGal) id
+          (fun x => divR .halfUp (x * 226) 1000)
+          (level := .state)
+          (statute := "Wis. Stat. §§ 78.40(1), 78.405, 78.407: 22.6 cents/gal LPG excise; 2026")]
+      else []
+    let lngCharges :=
+      if lngGal > 0 then
+        [charge .excise "Wisconsin alternate fuel excise tax (LNG)" (if commonExempt then 0 else lngGal) id
+          (fun x => divR .halfUp (x * 197) 1000)
+          (level := .state)
+          (statute := "Wis. Stat. §§ 78.40(1), 78.405, 78.407: 19.7 cents/gal LNG excise; 2026")]
+      else []
+    mvfCharges ++ pifCharges ++ cngCharges ++ lpgCharges ++ lngCharges
+
 -- snippet 3c60ed83
 -- USC-WI-3c60ed83 | Wis. Stat. § 77.9972
 def r_3c60ed83 (g : CanonGlobal) : List Charge :=
+  r_3d0521be g ++
   match input g "wiEvChargingExcise" with
   | none => []
   | some o =>

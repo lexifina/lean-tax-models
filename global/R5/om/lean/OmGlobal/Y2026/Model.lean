@@ -188,16 +188,18 @@ def regDues (m : GlobalModel) : List Int :=
 
 -- Childhood Benefit (RD 52/2023 art. 37) checks: 2026 vs 2025, boundaries, nationality, residency, company, spouse swap
 def childCase26 (w : Int) (ages : List Nat) (raw : Lean.Json := Lean.Json.mkObj []) : CanonGlobal :=
-  { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ age := 35, wages := w }],
-    children := ages.map fun a => { age := a } }, raw := raw }
+  let h : Canon :=
+    { id := "t", year := 2026, adults := [{ age := 35, wages := w }],
+      children := ages.map fun a => { age := a }, raw := raw }
+  { id := "t", year := 2026, household := h, raw := raw }
 
 #guard (model.computeGlobal [] (childCase26 18000 [])).benefits == 0
-#guard (model.computeGlobal [] (childCase26 18000 [])).net == 16560
+#guard (let o := model.computeGlobal [] (childCase26 18000 []); o.net o.gross) == 16560
 #guard (model.computeGlobal [] (childCase26 18000 [4, 8, 12])).benefits == 360
-#guard (model.computeGlobal [] (childCase26 18000 [4, 8, 12])).net == 16920
+#guard (let o := model.computeGlobal [] (childCase26 18000 [4, 8, 12]); o.net o.gross) == 16920
 -- 2025 base model untouched
 #guard (OmGlobal.model.computeGlobal [] (childCase26 18000 [4, 8, 12])).benefits == 0
-#guard (OmGlobal.model.computeGlobal [] (childCase26 18000 [4, 8, 12])).net == 16560
+#guard (let o := OmGlobal.model.computeGlobal [] (childCase26 18000 [4, 8, 12]); o.net o.gross) == 16560
 -- age boundary: 17 eligible, 18 ineligible
 #guard (model.computeGlobal [] (childCase26 18000 [17])).benefits == 120
 #guard (model.computeGlobal [] (childCase26 18000 [18])).benefits == 0
@@ -211,16 +213,22 @@ def childCase26 (w : Int) (ages : List Nat) (raw : Lean.Json := Lean.Json.mkObj 
 #guard (model.computeGlobal [] { childCase26 0 [4, 8] with entity := .company }).benefits == 0
 -- married couple spouse-swap invariance
 def coupleA26 : CanonGlobal :=
-  { id := "t", year := 2026, household := { id := "t", year := 2026, married := true,
-    adults := [{ age := 35, wages := 18000 }, { age := 33, wages := 12000 }],
-    children := [{ age := 4 }, { age := 8 }, { age := 12 }] } }
+  let h : Canon :=
+    { id := "t", year := 2026, married := true,
+      adults := [{ age := 35, wages := 18000 }, { age := 33, wages := 12000 }],
+      children := [{ age := 4 }, { age := 8 }, { age := 12 }],
+      raw := Lean.Json.mkObj [] }
+  { id := "t", year := 2026, household := h, raw := Lean.Json.mkObj [] }
 def coupleB26 : CanonGlobal :=
-  { id := "t", year := 2026, household := { id := "t", year := 2026, married := true,
-    adults := [{ age := 33, wages := 12000 }, { age := 35, wages := 18000 }],
-    children := [{ age := 4 }, { age := 8 }, { age := 12 }] } }
+  let h : Canon :=
+    { id := "t", year := 2026, married := true,
+      adults := [{ age := 33, wages := 12000 }, { age := 35, wages := 18000 }],
+      children := [{ age := 4 }, { age := 8 }, { age := 12 }],
+      raw := Lean.Json.mkObj [] }
+  { id := "t", year := 2026, household := h, raw := Lean.Json.mkObj [] }
 #guard (model.computeGlobal [] coupleA26).benefits == 360
 #guard (model.computeGlobal [] coupleB26).benefits == 360
-#guard (model.computeGlobal [] coupleA26).net == (model.computeGlobal [] coupleB26).net
+#guard (let oa := model.computeGlobal [] coupleA26; let ob := model.computeGlobal [] coupleB26; oa.net oa.gross == ob.net ob.gross)
 
 end OmGlobal.Y2026
 

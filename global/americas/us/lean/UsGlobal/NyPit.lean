@@ -251,6 +251,264 @@ def mctmtCharges (g : CanonGlobal) : List Charge :=
 § 612 (a) starts from federal adjusted gross income; the caller's income sum does not carry this key (usbaws7, 30 Nov 2026). -/
 def iraSum (g : CanonGlobal) : Int := isum ((arrJ ((hr g).getObjValD "adults")).map (fun a => pos (intField a "iraDistributions")))
 
+private def hasKey (j : Json) (k : String) : Bool :=
+  (j.getObjVal? k).toOption.isSome && j.getObjValD k != Json.null
+
+private def fdmNycBct (r : Int) : Int :=
+  if r ≤ 100000 then 25 else if r ≤ 250000 then 75 else if r ≤ 500000 then 175 else if r ≤ 1000000 then 500
+  else if r ≤ 5000000 then 1500 else if r ≤ 25000000 then 3500 else if r ≤ 50000000 then 5000
+  else if r ≤ 100000000 then 10000 else if r ≤ 250000000 then 20000 else if r ≤ 500000000 then 50000
+  else if r ≤ 1000000000 then 100000 else 200000
+
+/-- NYC Unincorporated Business Tax (N.Y.C. Admin. Code tit. 11 ch. 5, §§ 11-503, 11-510) and
+NYC Business / General Corporation Tax (tit. 11 ch. 6 subch. 3-A BCT / subch. 2 GCT).
+Official sources: nyc.gov/site/finance/business/business-unincorporated-business-tax-ubt.page,
+Form NYC-204 (2025), nyc.gov/.../business-corporation-tax.page, Form NYC-3L (2025).
+- UBT: 4% on NYC-allocated taxable income; business tax credit (§ 11-503(b)) is 100% when tax ≤ $3,400,
+  0 when tax ≥ $5,400, and tax × (5,400 - tax) / 2,000 when $3,400 < tax < $5,400.
+- BCT / GCT: highest of Business Income Base (8.85% standard; 6.5% small business ≤ $1M; 9% financial),
+  Capital Base (0.15% less $10,000 reduction, cap $10M for BCT; cap $1M for GCT), and Fixed Dollar Minimum.
+Triggered only when `nycBusinessIncome`, `nycUbt`, `nycBct`, or `nycGct` is present (tax years 2025–2026). -/
+def nycBusinessCharges (g : CanonGlobal) : List Charge :=
+  let y := g.year
+  let h := hr g
+  if !(y == 2025 || y == 2026) then [] else
+  let hasInc := hasKey h "nycBusinessIncome"
+  let hasUbt := hasKey h "nycUbt"
+  let hasBct := hasKey h "nycBct"
+  let hasGct := hasKey h "nycGct"
+  if !(hasInc || hasUbt || hasBct || hasGct) then [] else
+  let et := (strField h "entityType").toLower
+  let isCorp := et == "corporation" || et == "c_corp" || et == "s_corp" || et == "ccorp" || et == "scorp"
+  let ubtList : List Charge :=
+    if !(hasUbt || (hasInc && !isCorp)) then [] else
+    let o := match h.getObjValD "nycUbt" with | .obj _ => h.getObjValD "nycUbt" | _ => h
+    let ti0 : Int :=
+      if hasKey o "taxableIncome" then pos (intField o "taxableIncome")
+      else if hasKey o "nycBusinessIncome" then pos (intField o "nycBusinessIncome")
+      else if hasKey o "grossIncome" then pos (pos (intField o "grossIncome") - pos (intField o "specificExemption" 5000))
+      else pos (intField h "nycBusinessIncome")
+    let ti := pos (ti0 - pos (intField h "nycUbtSpecificExemption"))
+    let gross := divR .down (ti * 400) BP
+    let cr : Int :=
+      if gross ≤ 3400 then gross
+      else if gross ≥ 5400 then 0
+      else divR .down (gross * (5400 - gross)) 2000
+    [charge .cit "New York City unincorporated business tax (UBT)" ti id (fun _ => gross) (credit := cr) (level := .local)
+      (statute := "N.Y.C. Admin. Code §§ 11-503 (a), (b), 11-510: 4% on NYC-allocated taxable income; full business tax credit if tax ≤ $3,400, phased out $3,400–$5,400 (Form NYC-204)")]
+  let bctList : List Charge :=
+    if !(hasBct || hasGct || (hasInc && isCorp)) then [] else
+    let isGct := hasGct || et == "s_corp" || et == "scorp"
+    let o := match h.getObjValD "nycBct" with
+      | .obj _ => h.getObjValD "nycBct"
+      | _ => match h.getObjValD "nycGct" with | .obj _ => h.getObjValD "nycGct" | _ => h
+    let bi := pos (intField o "businessIncomeBase" (intField o "nycBusinessIncome" (intField o "taxableIncome" (intField h "nycBusinessIncome"))))
+    let cap := pos (intField o "capitalBase")
+    let rec' := pos (intField o "nycReceipts" (intField o "receipts"))
+    let rateBp : Int :=
+      if isGct then 885
+      else if boolField o "financialCorp" then 900
+      else if boolField o "smallBusiness" && bi ≤ 1000000 then 650
+      else 885
+    let incTax := divR .down (bi * rateBp) BP
+    let capTax :=
+      if isGct then min 1000000 (divR .down (cap * 15) BP)
+      else min 10000000 (pos (divR .down (cap * 15) BP - 10000))
+    let fdm := fdmNycBct rec'
+    let due := max incTax (max capTax fdm)
+    [flatCharge .cit (if isGct then "New York City general corporation tax (GCT)" else "New York City business corporation tax (BCT)") due (level := .local)
+      (statute := s!"N.Y.C. Admin. Code tit. 11 ch. 6 {if isGct then "subch. 2 (GCT)" else "subch. 3-A (BCT)"}: highest of income base ({rateBp} bp = {incTax}), capital base ({capTax}), and fixed dollar minimum ({fdm})")]
+  ubtList ++ bctList
+
+/-- NYC Commercial Rent Tax (N.Y.C. Admin. Code tit. 11 ch. 7, §§ 11-702, 11-704(h)(2), 11-704.3, 11-704.4).
+Official sources: nyc.gov/site/finance/business/business-commercial-rent-tax-crt.page, Form CR-A (2025-26).
+Manhattan south of the center line of 96th Street; annual base rent ≥ $250,000; 35% statutory base rent
+reduction (§ 11-704(h)(2)); 6% tax rate (3.9% effective); sliding-scale credit for $250,000–$300,000
+(§ 11-704.3); Small Business Tax Credit when total income < $10M and base rent < $550,000 (§ 11-704.4).
+Triggered only when `commercialRent` or `nycCommercialRent` is present (tax years 2025–2026). -/
+def nycCrtCharges (g : CanonGlobal) : List Charge :=
+  let y := g.year
+  let h := hr g
+  if !(y == 2025 || y == 2026) then [] else
+  if !(hasKey h "commercialRent" || hasKey h "nycCommercialRent") then [] else
+  let o := match h.getObjValD "nycCommercialRent" with | .obj _ => h.getObjValD "nycCommercialRent" | _ => h
+  let br := pos (intField o "commercialRent" (intField o "baseRent" (intField h "commercialRent" (intField h "nycCommercialRent"))))
+  let south96 := boolField o "manhattanSouth96" (boolField h "nycManhattanSouth96" true)
+  if !south96 || br < 250000 then
+    [charge .goodsOther "New York City commercial rent tax (CRT)" br (fun _ => 0) (fun _ => 0) (level := .local)
+      (statute := "N.Y.C. Admin. Code §§ 11-702, 11-704(h)(2): exempt (annual base rent under $250,000 or outside Manhattan south of 96th Street)")]
+  else
+    let tbr := divR .down (br * 65) 100
+    let gross := divR .down (tbr * 6) 100
+    let cr1 : Int := if br < 300000 then divR .down (gross * (300000 - br)) 50000 else 0
+    let sbtc : Int :=
+      if hasKey o "crtTotalIncome" || hasKey o "totalIncome" then
+        let totInc := pos (intField o "crtTotalIncome" (intField o "totalIncome"))
+        if totInc < 10000000 && br < 550000 then
+          let incFac : Int := if totInc ≤ 5000000 then 100 else divR .halfUp ((10000000 - totInc) * 100) 5000000
+          let rentFac : Int := if br < 500000 then 100 else divR .halfUp ((550000 - br) * 100) 50000
+          divR .down (pos (gross - cr1) * incFac * rentFac) 10000
+        else 0
+      else 0
+    let cr := min gross (cr1 + sbtc)
+    [charge .goodsOther "New York City commercial rent tax (CRT)" br (fun _ => tbr) (fun _ => gross) (credit := cr) (level := .local)
+      (statute := "N.Y.C. Admin. Code §§ 11-702, 11-704(h)(2), 11-704.3, 11-704.4: 6% of base rent after 35% reduction (3.9% effective) on Manhattan premises south of 96th St with base rent ≥ $250,000; sliding-scale and small business credits (Form CR-A)")]
+
+/-- New York Mortgage Recording Tax (N.Y. Tax Law art. 11, §§ 253(1), 253(1-a), 253(2), 253-a et seq.).
+Official sources: tax.ny.gov/pit/mortgage/mtgidx.htm (updated Dec 30, 2025), Form MT-15 (1/25) Tables 1–5.
+Per $100 (or major fraction > $50) of principal: basic $0.50, special additional $0.25, additional $0.30
+in MCTD / $0.25 other counties / $0 opt-out counties (less $10,000 principal exemption for 1- or 2-family
+residence), plus local tax (NYC $1.00 < $500k, $1.125 ≥ $500k 1-3 family, $1.75 ≥ $500k other; county/city
+local rates per Tables 4–5). Triggered only when `nyMortgage` or `nyMortgageAmount` is present (2025–2026). -/
+def nyMrtCharges (g : CanonGlobal) : List Charge :=
+  let y := g.year
+  let h := hr g
+  if !(y == 2025 || y == 2026) then [] else
+  if !(hasKey h "nyMortgage" || hasKey h "nyMortgageAmount") then [] else
+  let o := match h.getObjValD "nyMortgage" with | .obj _ => h.getObjValD "nyMortgage" | _ => h
+  let amt := pos (intField o "amount" (intField h "nyMortgageAmount"))
+  if amt == 0 then [] else
+  let units := (amt + 49) / 100
+  let res12 := boolField o "residential1to2"
+  let res13 := boolField o "residential1to3" res12
+  let addAmt := pos (amt - (if res12 then 10000 else 0))
+  let addUnits := (addAmt + 49) / 100
+  let county := (strField o "county" (strField h "county")).toLower
+  let city := (strField o "city" (strField h "city")).toLower
+  let isNyc : Bool := city == "nyc" || city == "new york" ||
+    (["new york", "manhattan", "bronx", "kings", "brooklyn", "queens", "richmond", "staten island"] : List String).contains county
+  let isMctd : Bool := isNyc ||
+    (["dutchess", "nassau", "orange", "putnam", "rockland", "suffolk", "westchester"] : List String).contains county
+  let isAddOptOut : Bool :=
+    (["chemung", "jefferson", "montgomery", "st. lawrence", "st lawrence", "tioga", "ulster",
+      "broome", "chenango", "columbia", "greene", "hamilton", "herkimer", "lewis", "madison",
+      "otsego", "schoharie", "sullivan", "yates"] : List String).contains county
+  let addRate : Int := if isMctd then 300 else if isAddOptOut then 0 else 250
+  let local25Counties : List String :=
+    ["albany", "broome", "cattaraugus", "chautauqua", "chenango", "cortland", "essex", "genesee",
+     "hamilton", "herkimer", "lewis", "livingston", "madison", "otsego", "rensselaer", "rockland",
+     "schenectady", "schoharie", "steuben", "sullivan", "warren", "washington", "wayne",
+     "westchester", "wyoming", "yates"]
+  let localRate : Int :=
+    if isNyc then (if amt < 500000 then 1000 else if res13 then 1125 else 1750)
+    else if city == "yonkers" then 750
+    else if county == "columbia" || county == "greene" then 500
+    else if local25Counties.contains county then 250
+    else 0
+  let stateTax := divR .halfUp (units * 750 + addUnits * addRate) 1000
+  let localTax := divR .halfUp (units * localRate) 1000
+  [charge .transactions "New York mortgage recording tax (state)" amt id (fun _ => stateTax) (level := .state)
+    (statute := s!"N.Y. Tax Law art. 11 §§ 253(1) ($0.50/$100 basic), 253(1-a) ($0.25/$100 special additional), 253(2) (${addRate}/1000 per $100 additional{if res12 then ", less $10,000 1-2 family exemption" else ""})")]
+  ++ (if localTax == 0 then [] else
+    [charge .transactions "New York mortgage recording tax (local)" amt id (fun _ => localTax) (level := .local)
+      (statute := s!"N.Y. Tax Law art. 11 § 253-a et seq. / Form MT-15 Tables 4–5: local mortgage recording tax ({localRate}/1000 per $100)")])
+
+/-- New York Stock Transfer Tax (N.Y. Tax Law art. 12, §§ 270, 280-a).
+Official source: tax.ny.gov/bus/stock/stktridx.htm (updated Dec 31, 2024).
+Per-share rates (§ 270): non-sale $0.025; sale < $5: $0.0125; $5–<$10: $0.025; $10–<$20: $0.0375; ≥ $20: $0.05.
+Statutory 100% rebate (§ 280-a) reduces net tax due to $0.
+Triggered only when `nyStockTransfer` is present (tax years 2025–2026). -/
+def nySttCharges (g : CanonGlobal) : List Charge :=
+  let y := g.year
+  let h := hr g
+  if !(y == 2025 || y == 2026) || !hasKey h "nyStockTransfer" then [] else
+  let o := h.getObjValD "nyStockTransfer"
+  let shares := pos (intField o "shares")
+  let priceCents : Int :=
+    if hasKey o "pricePerShareCents" then pos (intField o "pricePerShareCents")
+    else pos (intField o "pricePerShare") * 100
+  let isSale := boolField o "isSale" true
+  let rate10000 : Int :=
+    if !isSale then 250
+    else if priceCents < 500 then 125
+    else if priceCents < 1000 then 250
+    else if priceCents < 2000 then 375
+    else 500
+  let gross := divR .halfUp (shares * rate10000) 10000
+  [charge .transactions "New York stock transfer tax" shares id (fun _ => gross) (credit := gross) (level := .state)
+    (statute := s!"N.Y. Tax Law art. 12 §§ 270 ({rate10000}/10000 per share = ${gross} gross), 280-a (100% statutory rebate; $0 net tax due)")]
+
+/-- Schedule 1 Table 1 (laden non-Thruway miles, tractors and trucks) HUT rates in ten-thousandths of $1/mile
+(N.Y. Tax Law §§ 503, 503-b; Form MT-903-I). Automotive fuel carriers (Schedule 2 Table 6) are 10/14 of Table 1. -/
+private def nyHutTable1Rate (w : Int) : Int :=
+  if w ≤ 18000 then 0 else if w ≤ 20000 then 84 else if w ≤ 22000 then 98
+  else if w ≤ 24000 then 112 else if w ≤ 26000 then 126 else if w ≤ 28000 then 133
+  else if w ≤ 30000 then 140 else if w ≤ 32000 then 147 else if w ≤ 34000 then 154
+  else if w ≤ 36000 then 161 else if w ≤ 38000 then 168 else if w ≤ 40000 then 175
+  else if w ≤ 42000 then 182 else if w ≤ 44000 then 196 else if w ≤ 46000 then 210
+  else if w ≤ 48000 then 224 else if w ≤ 50000 then 238 else if w ≤ 52000 then 252
+  else if w ≤ 54000 then 266 else if w ≤ 56000 then 280 else if w ≤ 58000 then 294
+  else if w ≤ 60000 then 308 else if w ≤ 62000 then 322 else if w ≤ 64000 then 336
+  else if w ≤ 66000 then 357 else if w ≤ 68000 then 378 else if w ≤ 70000 then 399
+  else if w ≤ 72000 then 420 else if w ≤ 74000 then 455 else if w ≤ 76000 then 490
+  else if w ≤ 78000 then 518 else if w ≤ 80000 then 546
+  else 546 + 28 * ((w - 80000 + 1999) / 2000)
+
+/-- New York Highway Use Tax (HUT, N.Y. Tax Law art. 21 §§ 503, 503-b; Form MT-903-I) and
+Fuel Use Tax / IFTA (N.Y. Tax Law art. 21-A § 523; Form IFTA-105 Q1 2026 NY rates: diesel $0.3805/gal,
+gasoline/ethanol $0.398/gal, propane/LPG $0.24/gal).
+Triggered only when `nyHut` (2025–2026) or `nyIfta` (2026) is present. -/
+def nyHutIftaCharges (g : CanonGlobal) : List Charge :=
+  let y := g.year
+  let h := hr g
+  let hutList : List Charge :=
+    if !(y == 2025 || y == 2026) || !hasKey h "nyHut" then [] else
+    let o := h.getObjValD "nyHut"
+    let w := pos (intField o "grossWeight")
+    let miles := pos (intField o "miles")
+    let r0 := nyHutTable1Rate w
+    let rate := if boolField o "fuelCarrier" then (r0 * 10) / 14 else r0
+    let due := divR .halfUp (miles * rate) 10000
+    [charge .goodsOther "New York highway use tax (HUT)" miles id (fun _ => due) (level := .state)
+      (statute := s!"N.Y. Tax Law art. 21 §§ 503, 503-b (Form MT-903-I Table {if boolField o "fuelCarrier" then "6" else "1"}): {w} lbs gross weight, rate {rate}/10000 per mile on {miles} non-Thruway miles")]
+  let iftaList : List Charge :=
+    if y != 2026 || !hasKey h "nyIfta" then [] else
+    let o := h.getObjValD "nyIfta"
+    let gal := pos (intField o "gallons")
+    let ft := (strField o "fuelType" "diesel").toLower
+    let rate10000 : Int :=
+      if ft == "gasoline" || ft == "gasohol" || ft == "ethanol" then 3980
+      else if ft == "propane" || ft == "lpg" then 2400
+      else 3805
+    let due := divR .halfUp (gal * rate10000) 10000
+    [charge .goodsOther "New York fuel use tax (IFTA)" gal id (fun _ => due) (level := .state)
+      (statute := s!"N.Y. Tax Law art. 21-A § 523 (Form IFTA-105 Q1 2026): {ft} rate {rate10000}/10000 per gallon on {gal} gallons")]
+  hutList ++ iftaList
+
+/-- New York TNC Assessment (N.Y. Tax Law art. 29-B § 1292) and Manhattan Congestion Surcharge
+(N.Y. Tax Law art. 29-C § 1299-a).
+Official sources: tax.ny.gov/bus/tnc/assessment.htm, tax.ny.gov/bus/cs/csidx.htm (updated Dec 30, 2025).
+- TNC assessment: 4% of gross trip fare on TNC prearranged trips originating in NY outside NYC and
+  terminating anywhere in NY.
+- Congestion surcharge (Manhattan south of and excluding 96th Street): $2.75 per non-medallion FHV trip,
+  $2.50 per medallion taxicab trip, $0.75 per pool trip.
+Triggered only when `nyTnc`, `nyTncGrossFares`, or `nyCongestionSurcharge` is present (2025–2026). -/
+def nyTncCongestionCharges (g : CanonGlobal) : List Charge :=
+  let y := g.year
+  let h := hr g
+  if !(y == 2025 || y == 2026) then [] else
+  let tncList : List Charge :=
+    if !(hasKey h "nyTnc" || hasKey h "nyTncGrossFares") then [] else
+    let o := match h.getObjValD "nyTnc" with | .obj _ => h.getObjValD "nyTnc" | _ => h
+    let fares := pos (intField o "grossTripFares" (intField h "nyTncGrossFares"))
+    let qual := boolField o "originOutsideNyc" true && boolField o "destinationInNy" true
+    let due := if qual then divR .down (fares * 400) BP else 0
+    [charge .goodsOther "New York TNC assessment (art. 29-B)" fares id (fun _ => due) (level := .state)
+      (statute := "N.Y. Tax Law art. 29-B § 1292: 4% assessment on gross trip fare of prearranged TNC trips originating in NY outside NYC and terminating in NY")]
+  let csList : List Charge :=
+    if !hasKey h "nyCongestionSurcharge" then [] else
+    let o := h.getObjValD "nyCongestionSurcharge"
+    let fhv := pos (intField o "fhvTrips")
+    let taxi := pos (intField o "taxiTrips")
+    let pool := pos (intField o "poolTrips")
+    let due := divR .halfUp (fhv * 275 + taxi * 250 + pool * 75) 100
+    [charge .goodsOther "New York congestion surcharge (art. 29-C)" (fhv + taxi + pool) id (fun _ => due) (level := .state)
+      (statute := "N.Y. Tax Law art. 29-C § 1299-a: Manhattan south of 96th St congestion surcharge ($2.75 FHV, $2.50 medallion taxi, $0.75 pool trip)")]
+  tncList ++ csList
+
+def nyAdditionalCharges (g : CanonGlobal) : List Charge :=
+  nycBusinessCharges g ++ nycCrtCharges g ++ nyMrtCharges g ++ nySttCharges g ++ nyHutIftaCharges g ++ nyTncCongestionCharges g
+
 def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
   let h := hr g
   -- § 612 (a): federal AGI includes the IRA distributions (§ 612 (c) (3-a) subtraction in `nySubtractions`)
@@ -348,7 +606,7 @@ def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
       max (divR .down (w 1 false * 20) 100) (divR .down (w 0 (status == "MFJ") * 25) 10)
   let eicUsed : Int := max nyEic ncEic
   [charge .pit "New York State personal income tax" agi (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + eicUsed + rpt + tuitCr) (refundable := true) (level := .state)
-    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (IT-201-I 2025 / IT-2105-I 2026 worksheets), § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and § 606 (d) earned income credit (30 % of federal, less household credit; IT-215 2025), § 606 (e) real property tax credit (IT-214; heat-inclusion rent factors as input `nyAdjustedRent`, six-month residence not modelled) and (t) college tuition credit (IT-272; itemized-deduction alternative not modelled); (d) (6) noncustodial parent EIC (IT-209, input `nyNoncustodialParent`); STAR and other § 606 credits not modelled")] ++ mctmtCharges g
+    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (IT-201-I 2025 / IT-2105-I 2026 worksheets), § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and § 606 (d) earned income credit (30 % of federal, less household credit; IT-215 2025), § 606 (e) real property tax credit (IT-214; heat-inclusion rent factors as input `nyAdjustedRent`, six-month residence not modelled) and (t) college tuition credit (IT-272; itemized-deduction alternative not modelled); (d) (6) noncustodial parent EIC (IT-209, input `nyNoncustodialParent`); STAR and other § 606 credits not modelled")] ++ mctmtCharges g ++ nyAdditionalCharges g
 
 /-- Tax Law § 801 (a) (1): MCTMT on an employer's payroll expense in the MCTD, per calendar quarter, at one rate on the
 whole quarterly payroll by its size. Quarters beginning before 1 July 2025 ((A) suburban counties, (B) New York City):

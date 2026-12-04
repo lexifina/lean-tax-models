@@ -1,20 +1,29 @@
 import TaxKernel.World
 
 -- Copied from the vendored 1.x `EcTax/Basic.lean` (namespace EcTax26); only the
--- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
+-- 2026 parameters and 2026-specific provisions are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
-# Ecuador 2025: Impuesto a la Renta of a resident individual (personas naturales)
+# Ecuador 2026: Impuesto a la Renta of a resident individual (personas naturales)
 
-Sources (read 2026-11-20):
-* Ley Organica de Regimen Tributario Interno (LRTI), SRI's codified text (PDF of 2025-10-31,
-  `sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-.../Ley de Regimen Tributario Interno.pdf`):
-  art. 36 a) Tabla No. 1 "IMPUESTO A LA RENTA DE PERSONAS NATURALES Ano 2025" (as substituted by SRI Resolucion
-  NAC-DGERCGC24-00000041, Registro Oficial Quinto Suplemento 708, 20-12-2024); the personal-expenses rebate article
-  ("Art. (...)" after art. 10, Ley s/n RO Suplemento 461, 20-12-2023): 18 % of the lesser of the expenses and 7 canastas
-  familiares basicas (no dependants).
+Sources (read 2026-11-20; 2026 personal-expenses rebate updated 2026-12):
+* Ley Organica de Regimen Tributario Interno (LRTI), SRI's codified text (ultima reforma 2025-10-24, held at
+):
+  - art. 36 a) Tabla No. 1 "IMPUESTO A LA RENTA DE PERSONAS NATURALES" (2026 brackets per SRI Resolucion
+    NAC-DGERCGC25-00000043, R.O. 2.o Supl. 194, 30-12-2025);
+  - unnumbered article after art. 10 ("Art. (...)", added by Ley s/n R.O. Supl. 587 of 29-11-2021; substituted by
+    art. 3 of Decreto-Ley de Emergencia No. 742, R.O. Supl. 335 of 20-06-2023; lit. c substituted by art. 7 of
+    Ley s/n R.O. Supl. 461 of 20-12-2023) and SRI Resolucion NAC-DGERCGC23-00000020 (4S R.O. 344, 03-07-2023):
+    personal-expenses tax rebate ("rebaja por gastos personales") equal to 18% of the lesser of declared personal
+    expenses and n times the January Canasta Familiar Basica (CFB), where n depends on cargas familiares
+    (0 -> 7, 1 -> 9, 2 -> 11, 3 -> 14, 4 -> 17, 5+ -> 20; disability/catastrophic illness -> 100, not modelled).
+    Non-refundable; qualifying children up to age 21 and dependent spouse without taxable income; shared cargas
+    may be distributed between spouses without double-counting.
+* INEC Boletin Tecnico N.o 01-2026-IPC (enero 2026, published 2026-02-05,
+  `ecuadorencifras.gob.ec/documentos/web-inec/Inflacion/2026/enero/BOLETIN_TECNICO_IPC_2026_01.pdf`):
+  January 2026 Canasta Familiar Basica (CFB) = USD 821.80.
 * SRI page "Impuesto a la Renta" (`sri.gob.ec/impuesto-renta`): the base of employment income is "el ingreso gravado
   menos el valor de los aportes personales al IESS"; "Los adultos mayores se descontaran una fraccion basica gravada
-  con tarifa cero" (official secondary for the LRTI art. 9 exemption); SRI "Tablas de calculo" PDF (same 2025 table).
+  con tarifa cero" (official secondary for the LRTI art. 9 exemption).
 
 Unit: the individual. Amounts in US dollars.
 
@@ -30,7 +39,7 @@ for changes to the private-sector totals. The contribution (given or computed) i
 namespace EcTax26
 open TaxKernel
 
-/-- LRTI art. 36 a), Tabla No. 1, Ano 2025 (Fraccion basica, Impuesto fraccion basica, % impuesto fraccion excedente). -/
+/-- LRTI art. 36 a), Tabla No. 1, Ano 2026 (Fraccion basica, Impuesto fraccion basica, % impuesto fraccion excedente). -/
 def tabla2025 : List CumRow :=
   -- Y2026: Tabla 2026 (Res. NAC-DGERCGC25-00000043); fracción básica column derived (B)
   [⟨0, 0, 0⟩, ⟨12208, 0, 500⟩, ⟨15549, 167, 1000⟩, ⟨20188, 631, 1200⟩, ⟨26700, 1412, 1500⟩, ⟨35136, 2678, 2000⟩,
@@ -44,13 +53,44 @@ def bands2025 : Schedule :=
 /-- The printed table, applied literally (tax at the fraccion basica + rate on the excess), rounded to the dollar. -/
 def tax2025 (base : Int) : Int := divR .halfUp (cumTicks tabla2025 base) BP
 
-/-- First fraccion basica (the 0 % band): 12.081 USD. -/
+/-- First fraccion basica (the 0 % band): 12.208 USD in 2026. -/
 -- Y2026
 def fraccionBasica : Int := 12208
-/-- Rebate "equivalente al 18% del menor valor entre: los gastos personales ... y el valor de la canasta familiar
-basica multiplicado por siete (7)". -/
+
+/-- Y2026: Personal-expenses tax rebate rate: 18% (LRTI Art. (...) after Art. 10, substituted by
+Decreto-Ley de Emergencia No. 742, R.O. Supl. 335 of 20-06-2023). -/
 def rebateRate : Int := 1800
+
+/-- Baseline CFB multiplier with 0 cargas familiares (kept for compatibility). -/
 def canastasNoDependants : Int := 7
+
+/-- Y2026: January 2026 INEC Canasta Familiar Basica (CFB) in USD cents: USD 821.80
+(INEC Boletin Tecnico N.o 01-2026-IPC, enero 2026, published 5 Feb 2026; LRTI Art. (...) after Art. 10). -/
+def canasta2026Cents : Int := 82180
+
+/-- Y2026: Statutory CFB multiplier by number of cargas familiares
+(LRTI Art. (...) after Art. 10 lit. a-b, Decreto-Ley de Emergencia No. 742, R.O. Supl. 335 of 20-06-2023, p. 19;
+SRI Resolucion NAC-DGERCGC23-00000020, 4S R.O. 344 of 03-07-2023):
+0 -> 7, 1 -> 9, 2 -> 11, 3 -> 14, 4 -> 17, 5 or more -> 20. -/
+def canastasForCargas : Nat → Int
+  | 0 => 7
+  | 1 => 9
+  | 2 => 11
+  | 3 => 14
+  | 4 => 17
+  | _ => 20
+
+/-- Convert a JSON number to exact USD cents (half up). -/
+def numToCents (n : Lean.JsonNumber) : Int :=
+  let d : Int := (10 : Int) ^ n.exponent
+  (2 * n.mantissa * 100 + d) / (2 * d)
+
+/-- Y2026: Personal-expenses rebate = 18% of min(declared personal expenses, canastas * CFB), capped at tax caused
+(non-refundable per LRTI Art. (...) after Art. 10). `expenses` in whole USD, `canastaCents` in USD cents. -/
+def rebateAmount (tax expenses canastas canastaCents : Int) : Int :=
+  if canastaCents > 0 then
+    min tax (divR .halfUp (min (pos expenses * 100) (canastas * canastaCents) * rebateRate) (BP * 100))
+  else 0
 
 structure Person where
   base : Int
@@ -59,15 +99,33 @@ structure Person where
   net : Int
   deriving Repr
 
-/-- `iess` = the person's personal IESS contributions (optional input); `expenses`/`canasta` = declared personal
-expenses and the INEC January canasta familiar basica (optional inputs). -/
-def person (wage se rent interest iess expenses canasta : Int) (age : Nat) : Person :=
+/-- Compute taxable gross income, taxable base and pre-rebate tax for one adult. -/
+private def personTax (wage se rent interest iess : Int) (age : Nat) : Int × Int × Int :=
   let gross := pos wage + pos se + pos rent + pos interest
   let afterIess := pos (gross - pos iess)
   let base := if age ≥ 65 then pos (afterIess - fraccionBasica) else afterIess
   let tax := tax2025 base
-  let rebate := if canasta > 0 then min tax (divR .halfUp (min (pos expenses) (canastasNoDependants * canasta) * rebateRate) BP) else 0
+  (gross, base, tax)
+
+/-- `iess` = the person's personal IESS contributions (optional input); `expenses`/`canastaCents` = declared personal
+expenses (USD) and the INEC January canasta familiar basica (USD cents); `cargas` = qualifying cargas familiares. -/
+def person (wage se rent interest iess expenses canastaCents : Int) (age : Nat) (cargas : Nat := 0) : Person :=
+  let (_, base, tax) := personTax wage se rent interest iess age
+  let rebate := rebateAmount tax expenses (canastasForCargas cargas) canastaCents
   { base, tax, rebate, net := tax - rebate }
+
+/-- Y2026: Discretionary allocation of shared child cargas between two adults without double-counting
+(LRTI Art. (...) after Art. 10: "podran ser distribuidas entre ellos de forma discrecional, pero, en ningun caso,
+dos o mas contribuyentes podran considerar a la misma carga familiar para la rebaja por gastos personales"),
+choosing the split (k, childCargas - k) that maximizes the combined rebate. -/
+private def bestCoupleRebates
+    (t0 e0 : Int) (sp0 : Nat) (t1 e1 : Int) (sp1 : Nat) (childCargas : Nat) (canastaCents : Int) : Int × Int :=
+  let eval (k : Nat) : Int × Int :=
+    (rebateAmount t0 e0 (canastasForCargas (sp0 + k)) canastaCents,
+     rebateAmount t1 e1 (canastasForCargas (sp1 + (childCargas - k))) canastaCents)
+  (List.range (childCargas + 1)).foldl (fun best k =>
+    let cur := eval k
+    if cur.1 + cur.2 > best.1 + best.2 then cur else best) (eval 0)
 
 def out (c : Canon) : Out :=
   let n := c.adults.length
@@ -91,15 +149,43 @@ def out (c : Canon) : Out :=
     | some x => shW x
     | none => if w5 then statIess else shW 0
   let exps := (c.int? "ecPersonalExpenses").getD 0
-  let canasta := (c.int? "ecCanasta").getD 0
-  let rows := ((((c.adults.zip (sh c.rentalIncome)).zip (sh c.interest)).zip iessBy).zip (sh exps))
-  let ps := rows.map fun ((((a, r), i), s), e) => person a.wages a.selfEmployment r i s e canasta a.age
+  -- Y2026: Default CFB to January 2026 INEC figure (USD 821.80) unless explicitly overridden via `ecCanasta`.
+  let canastaCents : Int :=
+    match c.raw.getObjVal? "ecCanasta" with
+    | .ok (.num num) => pos (numToCents num)
+    | _ => canasta2026Cents
+  -- Y2026: Qualifying child cargas familiares: "hijos hasta los 21 anos" (LRTI Art. (...) after Art. 10).
+  let childCargas : Nat := (c.children.filter (fun ch => ch.age ≤ 21)).length
+  let baseRows := (((c.adults.zip (sh c.rentalIncome)).zip (sh c.interest)).zip iessBy)
+  let pre := baseRows.map fun (((a, r), i), s) => personTax a.wages a.selfEmployment r i s a.age
+  let ps : List Person :=
+    match pre with
+    | [(_, b0, t0)] =>
+      let r0 := rebateAmount t0 exps (canastasForCargas childCargas) canastaCents
+      [{ base := b0, tax := t0, rebate := r0, net := t0 - r0 }]
+    | [(g0, b0, t0), (g1, b1, t1)] =>
+      -- Symmetric household expense allocation: direct to sole taxpayer, or half1/half2 ordered by tax then gross.
+      let (e0, e1) :=
+        if t0 > 0 && t1 == 0 then (exps, 0)
+        else if t1 > 0 && t0 == 0 then (0, exps)
+        else if t0 > t1 || (t0 == t1 && g0 ≥ g1) then (half1 exps, half2 exps)
+        else (half2 exps, half1 exps)
+      -- Y2026: Dependent spouse carga ("conyuge o pareja en union de hecho ... siempre que no perciban ingresos gravados").
+      let sp0 : Nat := if c.married && g1 == 0 && g0 > 0 then 1 else 0
+      let sp1 : Nat := if c.married && g0 == 0 && g1 > 0 then 1 else 0
+      let (r0, r1) := bestCoupleRebates t0 e0 sp0 t1 e1 sp1 childCargas canastaCents
+      [{ base := b0, tax := t0, rebate := r0, net := t0 - r0 },
+       { base := b1, tax := t1, rebate := r1, net := t1 - r1 }]
+    | _ =>
+      pre.zipIdx.map fun ((_, b, t), idx) =>
+        let r := if idx == 0 then rebateAmount t exps (canastasForCargas childCargas) canastaCents else 0
+        { base := b, tax := t, rebate := r, net := t - r }
   let unsup :=
-    -- Y2026
+    -- Y2026 (+ cargas familiares update)
     ["2026: LRTI art. 36 a) Tabla 2026 (Res. NAC-DGERCGC25-00000043); the impuesto fracción básica column derived from the brackets (B)"] ++
     (if w5 then (if given.isNone then ["personal IESS 9.45 % (C.D. 515) computed on all wages; public-sector and other affiliate tables not applied"] else [])
      else ["personal IESS contributions: rate law (Ley de Seguridad Social) not reached; pass ecIessPersonal (annual household total) or the base is overstated"]) ++ [
-     "personal-expenses rebate needs ecPersonalExpenses and ecCanasta (INEC January canasta familiar basica, not reached); the dependants' table (RO Supl. 335, 20-06-2023, p. 19) not reached, so 7 canastas are used for everyone"] ++
+     "personal-expenses rebate (LRTI Art. (...) after Art. 10, Res. NAC-DGERCGC23-00000020): pass ecPersonalExpenses to claim; uses Jan 2026 INEC CFB USD 821.80 (override with ecCanasta) and cargas familiares table (0->7, 1->9, 2->11, 3->14, 4->17, 5+->20) for children age <= 21 and non-earning married spouse; 100-CFB disability/catastrophic-illness cap and dependent parents not modelled"] ++
     (if c.dividends != 0 then ["dividends: LRTI art. 39.3 / withholding regime not modelled; ignored"] else []) ++
     (if c.interest != 0 then ["interest: taxed in the global base; the art. 9 exemption for deposits of a year or more not modelled"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else []) ++
@@ -119,5 +205,20 @@ def country : Country :=
 #guard tax2025 12208 == 0
 #guard tax2025 15549 == 167
 #guard tax2025 109956 == 24572
+
+-- Y2026: cargas familiares multiplier table and 18% personal-expenses rebate (LRTI Art. (...) after Art. 10)
+#guard [0, 1, 2, 3, 4, 5, 6].map canastasForCargas == [7, 9, 11, 14, 17, 20, 20]
+#guard rebateAmount 1482 10000 (canastasForCargas 0) 82000 == 1033
+#guard rebateAmount 1482 10000 (canastasForCargas 1) 82000 == 1328
+#guard rebateAmount 1482 10000 (canastasForCargas 0) canasta2026Cents == 1035
+#guard rebateAmount 1482 10000 (canastasForCargas 1) canasta2026Cents == 1331
+#guard rebateAmount 6905 20000 (canastasForCargas 2) canasta2026Cents == 1627
+#guard rebateAmount 6905 20000 (canastasForCargas 3) canasta2026Cents == 2071
+#guard rebateAmount 6905 20000 (canastasForCargas 4) canasta2026Cents == 2515
+#guard rebateAmount 6905 20000 (canastasForCargas 5) canasta2026Cents == 2958
+#guard rebateAmount 6905 20000 (canastasForCargas 6) canasta2026Cents == 2958
+#guard rebateAmount 1482 4000 (canastasForCargas 1) canasta2026Cents == 720
+#guard rebateAmount 1482 0 (canastasForCargas 1) canasta2026Cents == 0
+#guard rebateAmount 1482 20000 (canastasForCargas 2) canasta2026Cents == 1482
 
 end EcTax26

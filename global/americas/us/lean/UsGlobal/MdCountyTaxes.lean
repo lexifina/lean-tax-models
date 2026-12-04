@@ -308,7 +308,190 @@ def mdPropertyFamily : Family :=
 #guard mdPhasedValue 420000 true 360000 1 120000 == 500000
 #guard mdPhasedValue 420000 true 360000 1 80000 == 380000
 
-def families : List Family := [family, ptetFamily, mdPropertyFamily]
+
+/-- Object under `k` on household, top-level record, or company record (for optional 2026 rules). -/
+def inputObj (g : CanonGlobal) (k : String) : Option Json :=
+  if has g.household.raw k then some (g.household.raw.getObjValD k)
+  else if has g.raw k then some (g.raw.getObjValD k)
+  else
+    let c := g.raw.getObjValD "company"
+    if has c k then some (c.getObjValD k) else none
+
+/-- Md. Code, Tax-Gen. § 9-305(a)(2),(3),(5), (b)(2)-(7) (fetched mgaleg.maryland.gov 2026-12-04,
+sha256 68dcad20):
+- Base rates: (a)(2) "23.5 cents for each gallon of gasoline other than aviation gasoline";
+  (a)(3) "24.25 cents for each gallon of special fuel other than clean-burning fuel or turbine fuel";
+  (a)(5) "23.5 cents for each gasoline-equivalent gallon of clean-burning fuel except electricity".
+- (b)(2),(5): July 1 annual CPI-U increase "rounded to the nearest one-tenth of a cent".
+- (b)(6)(i): "If there is a decline or no growth in the Consumer Price Index for All Urban Consumers,
+  the motor fuel tax rates shall remain unchanged."
+- (b)(6)(ii): "Any increase in the motor fuel tax rates under paragraph (5) of this subsection may not
+  be greater than 8% of the motor fuel tax rate effective in the previous year."
+- (b)(7): floor-stock tax on inventory of tax-paid motor fuel held for sale at start of business on
+  date of increase, remitted within 30 days.
+Returns (newRateHundredthsCent, increaseHundredthsCent). -/
+def mdIndexedFuelRate (priorRateH : Int) (cpiGrowthBp : Int) : Int × Int :=
+  if priorRateH ≤ 0 || cpiGrowthBp ≤ 0 then (pos priorRateH, 0)
+  else
+    let cappedBp := min 800 cpiGrowthBp
+    let maxIncH := (priorRateH * 800) / 10000
+    let roundedTenths := divR .halfUp (priorRateH * cappedBp) 100000
+    let incH := min (roundedTenths * 10) ((maxIncH / 10) * 10)
+    (priorRateH + incH, incH)
+
+def mdMotorFuelIndexCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match inputObj g "mdMotorFuelIndex" with
+  | none => []
+  | some o =>
+    let fuelType := strField o "fuelType"
+    let defaultBaseH : Int := if fuelType == "special" || fuelType == "diesel" then 2425 else 2350
+    let priorRateH := if has o "priorRateHundredthsCent" then pos (intField o "priorRateHundredthsCent") else defaultBaseH
+    let cpiGrowthBp := intField o "cpiGrowthBp" 0
+    let (newRateH, incH) := mdIndexedFuelRate priorRateH cpiGrowthBp
+    let gallons := pos (intField o "gallons")
+    let floorStock := pos (intField o "floorStockGallons")
+    let fuelDue := if gallons > 0 then divR .halfUp (gallons * newRateH) 10000 else 0
+    let floorDue := if floorStock > 0 && incH > 0 then divR .halfUp (floorStock * incH) 10000 else 0
+    let totalDue := fuelDue + floorDue
+    [flatCharge .excise "Maryland indexed motor fuel excise and floor-stock tax" totalDue
+      (level := .state) (base := gallons + floorStock)
+      (statute := s!"Md. Code, Tax-Gen. § 9-305(b)(2)-(7) (prior {priorRateH}/100c, CPI {cpiGrowthBp} bp -> new {newRateH}/100c, inc {incH}/100c; gallons {gallons}, floorStock {floorStock}); 2026")]
+
+def mdMotorFuelIndexFamily : Family :=
+  { name := "5121 Maryland motor fuel CPI-U indexing and floor-stock tax (Tax-Gen. § 9-305(b))",
+    covers := [],
+    run := fun _ g _ => mdMotorFuelIndexCharges g }
+
+/-- Md. Code, Tax-Prop. § 6-301(a), (b)(1)-(2) (fetched mgaleg.maryland.gov 2026-12-04,
+sha256 88bff005):
+- (a): "the Board of Public Works annually shall set the rates for State property tax for the next
+  taxable year as authorized by the General Assembly" (real and operating personal property;
+  BPW rate page, so annual rates are supplied via input fields in tenths of a cent per
+  $100 assessment or basis points).
+- (b)(1): "Intangible personal property is subject to State property tax as otherwise provided in
+  this title at the rate set annually by the Board of Public Works under subsection (a) of this
+  section, if: (i) ... paid interest or dividends during the 12 months that precede the date of
+  finality; (ii) interest or dividends were withheld ... to avoid the tax; (iii) ... newly issued
+  bonds, certificates of indebtedness, or evidences of debt on which interest is not in default; or
+  (iv) a stock dividend has been declared ... during the 12 months that precede the date of finality."
+- (b)(2): "The State property tax rate for the intangible personal property may not exceed 15 cents
+  for each $100 of an assessment." (150 tenths of a cent per $100 = 15 bp). -/
+def mdStatePropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match inputObj g "mdStatePropertyTax" with
+  | none => []
+  | some o =>
+    let realVal := pos (intField o "realAssessment")
+    let realRateT :=
+      if has o "realRateTenthsCentPer100" then pos (intField o "realRateTenthsCentPer100")
+      else pos (intField o "realRateBp") * 10
+    let opVal := pos (intField o "operatingPersonalAssessment")
+    let opRateT :=
+      if has o "operatingRateTenthsCentPer100" then pos (intField o "operatingRateTenthsCentPer100")
+      else pos (intField o "operatingRateBp") * 10
+    let realOpDue :=
+      (if realVal > 0 && realRateT > 0 then divR .halfUp (realVal * realRateT) 100000 else 0) +
+      (if opVal > 0 && opRateT > 0 then divR .halfUp (opVal * opRateT) 100000 else 0)
+    let realOpCharge :=
+      if realVal + opVal ≤ 0 then [] else
+      [flatCharge .propertyRecurrent "Maryland state property tax (BPW real and operating personal)"
+        realOpDue (level := .state) (base := realVal + opVal)
+        (statute := s!"Md. Code, Tax-Prop. § 6-301(a) (real {realVal} @ {realRateT}/1000 pct, operating {opVal} @ {opRateT}/1000 pct); 2026")]
+    let intangVal := pos (intField o "intangibleAssessment")
+    let rawIntangRateT :=
+      if has o "bpwIntangibleRateTenthsCentPer100" then pos (intField o "bpwIntangibleRateTenthsCentPer100")
+      else pos (intField o "bpwIntangibleRateBp") * 10
+    let effIntangRateT := min 150 rawIntangRateT
+    let subjectIntang :=
+      boolField o "paidInterestOrDividends" ||
+      boolField o "withheldToAvoidTax" ||
+      boolField o "newlyIssuedBondsNotInDefault" ||
+      boolField o "stockDividendDeclared"
+    let intangDue :=
+      if intangVal > 0 && subjectIntang && effIntangRateT > 0 then divR .halfUp (intangVal * effIntangRateT) 100000
+      else 0
+    let intangCharge :=
+      if intangVal ≤ 0 then [] else
+      [flatCharge .propertyRecurrent "Maryland state intangible personal property tax"
+        intangDue (level := .state) (base := if subjectIntang then intangVal else 0)
+        (statute := s!"Md. Code, Tax-Prop. § 6-301(b)(1)-(2) (subject={subjectIntang}, capped rate {effIntangRateT}/1000 pct, max 15c/$100); 2026")]
+    realOpCharge ++ intangCharge
+
+def mdStatePropertyFamily : Family :=
+  { name := "4111 Maryland state property tax (Tax-Prop. § 6-301(a),(b))",
+    covers := [],
+    run := fun _ g _ => mdStatePropertyCharges g }
+
+/-- Md. Code, Tax-Prop. § 12-103(a)(1)-(2), (a-1), (b)(1)-(3) (fetched mgaleg.maryland.gov 2026-12-04,
+sha256 9b5b2a1a):
+- (a)(1): applied to "each $500 or fraction of $500 of consideration payable or of the principal
+  amount of the debt secured for an instrument of writing".
+- (a)(2): consideration "(i) includes the amount of any mortgage or deed of trust assumed by the
+  grantee; and (ii) ... includes only the amount paid or delivered in return for the sale of the
+  property and does not include the amount of any debt forgiven or no longer secured by a mortgage
+  or deed of trust on the property."
+- (a-1)(1)-(2): controlling interest transfer in real property entity (§ 12-117) owning IRC § 42
+  low-income housing: per $500 or fraction of actual payment made by purchaser to seller.
+- (b)(1): Baltimore City / county governing body sets local recordation tax rate per $500.
+- (b)(2): optional local exemption of specified consideration for owner-occupied residential real
+  property if grantee intends to occupy as principal residence for at least 7 months of 12-month period.
+- (b)(3): optional local exemption for residentially improved owner-occupied real property with
+  grantee sworn statement that (i) grantee never owned MD principal residence and will occupy as
+  principal residence, or (ii) co-maker/guarantor of purchase money mortgage (§ 12-108(i)) who will
+  not occupy as principal residence. -/
+def mdRecordationDue (grossBase exemption rateCentsPer500 : Int) : Int :=
+  let taxable := pos (pos grossBase - pos exemption)
+  let units := if taxable > 0 then (taxable + 499) / 500 else 0
+  divR .halfUp (units * pos rateCentsPer500) 100
+
+def mdLocalRecordationCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match inputObj g "mdLocalRecordationTax" with
+  | none => []
+  | some o =>
+    let rateCents := pos (intField o "rateCentsPer500")
+    if rateCents ≤ 0 then [] else
+    let juris := let j := strField o "jurisdiction"; if j == "" then "County" else j
+    let isLihtc := boolField o "lihtcControllingInterest"
+    let paid := pos (intField o "considerationPaid")
+    let assumed := pos (intField o "assumedMortgage")
+    let debt := pos (intField o "debtSecured")
+    -- forgivenDebt is explicitly excluded under § 12-103(a)(2)(ii)
+    let grossBase := if isLihtc then paid else max (paid + assumed) debt
+    let firstTimeQual :=
+      boolField o "localFirstTimeExemption" &&
+      boolField o "residentialOwnerOccupied" &&
+      boolField o "granteeSwornStatement" &&
+      (boolField o "firstTimeMdHomebuyer" || boolField o "purchaseMoneyGuarantor")
+    let firstTimeEx :=
+      if !firstTimeQual then 0
+      else if has o "firstTimeExemptionAmount" then pos (intField o "firstTimeExemptionAmount")
+      else grossBase
+    let prinResQual :=
+      boolField o "ownerOccupied" &&
+      (if has o "monthsOccupied" then intField o "monthsOccupied" ≥ 7 else true)
+    let prinResEx := if prinResQual then pos (intField o "principalResidenceExemption") else 0
+    let totalEx := min grossBase (max firstTimeEx prinResEx)
+    let taxable := pos (grossBase - totalEx)
+    let due := mdRecordationDue grossBase totalEx rateCents
+    [flatCharge .transactions s!"Maryland local recordation tax ({juris})" due
+      (level := .local) (base := taxable)
+      (statute := s!"Md. Code, Tax-Prop. § 12-103(a)(1)-(2),(a-1),(b)(1)-(3) ({juris}; base {grossBase}, exemption {totalEx}, taxable {taxable}, rate {rateCents}c/$500); 2026")]
+
+def mdLocalRecordationFamily : Family :=
+  { name := "4410 Maryland local recordation tax (Tax-Prop. § 12-103(a),(a-1),(b))",
+    covers := [],
+    run := fun _ g _ => mdLocalRecordationCharges g }
+
+#guard mdIndexedFuelRate 4610 300 == (4750, 140)
+#guard mdIndexedFuelRate 4000 1000 == (4320, 320)
+#guard mdIndexedFuelRate 4000 (-200) == (4000, 0)
+#guard mdRecordationDue 250100 0 500 == 2505
+#guard mdRecordationDue 300000 50000 445 == 2225
+#guard mdRecordationDue 300000 300000 500 == 0
+
+def families : List Family := [family, ptetFamily, mdPropertyFamily, mdMotorFuelIndexFamily, mdStatePropertyFamily, mdLocalRecordationFamily]
 
 -- hand figures: Baltimore City single wages 60,000 (2025): TI 53,450, tax 1,710
 #guard mulR 53450 320 == 1710

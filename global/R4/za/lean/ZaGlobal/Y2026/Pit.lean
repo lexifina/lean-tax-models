@@ -1,10 +1,15 @@
 import ZaTax.Basic
 
-/-! # South Africa 2026: normal tax on individuals, 2027 year of assessment (1 March 2026 - 28 February 2027)
+/-! # South Africa 2026: normal tax on individuals, 2027 year of assessment (1 March 2026 - 28 February 2027), and Child Support Grant
 
 The 2026 calendar key uses the 2027 assessment period. Act 3 of 2026 s. 2(3)(a) and Schedule I para. 1
 apply to assessment years commencing on or after 1 March 2025. The Income Tax Act s. 6(2) rebates are
-as amended by Act 19 of 2023 s. 3. B34-2026 proposals are not reflected pending enactment. -/
+as amended by Act 19 of 2023 s. 3. B34-2026 proposals are not reflected pending enactment.
+
+Cash social assistance (2026 key): Child Support Grant under the Social Assistance Act 13 of 2004
+(GG 26446, 10 June 2004), ss. 1, 4(a), 5(1), 6; Social Assistance Regulations, 2022 (GN R.2119,
+GG 46459, 31 May 2022), regs. 1, 7, 20–22 and Annexure B; and GN R.7287 (GG 54397, 23 March 2026),
+increasing the monthly grant from R560 to R580 effective 1 April 2026 (no October 2026 increase). -/
 
 namespace ZaGlobal.Y2026.Pit
 open TaxKernel
@@ -61,6 +66,86 @@ def interestPayerExempt (raw : Lean.Json) : Bool :=
     | _ => false
   | _ => false
 
+/-- Child Support Grant (2026/27 rate in force from 1 April 2026; 2026 calendar key only).
+Primary sources:
+* Social Assistance Act 13 of 2004 (GG 26446, 10 June 2004; commenced 1 April 2006), ss. 1, 4(a), 5(1), 6:
+  s. 1: `"child" means a person under the age of 18 years;` `"primary care giver" means a person older than 16 years`;
+  s. 4(a): `"make available— (a) a child support grant"`; s. 5(1): resident in the Republic and SA citizen or prescribed
+  category; s. 6: eligible if primary care giver of that child.
+* Social Assistance Regulations, 2022 (GN R.2119, GG 46459, 31 May 2022), regs. 1, 7, 20–22 and Annexure B:
+  reg. 7(1)(f): `"South African citizen, a permanent resident or a refugee residing in the Republic of South Africa"`;
+  reg. 7(3): `"until the child reaches the age of 18 years"`;
+  reg. 21(1): `"the income of the applicant is deemed to be the annual income for an applicant not in a spousal
+  relationship, or half the annual income of the applicant and his or her spouse, where the applicant is in a spousal
+  relationship"` (compensation, business/farm profits, employee payments, pensions/annuities excl. Act grants, rentals,
+  interest, dividends);
+  reg. 22: permissible deductions for (a) pension/provident/RA contributions, (b) employee's tax or standard income tax,
+  (c) approved medical scheme membership fees, (d) UIF contributions;
+  Annexure B(2)(a)–(b): eligible if net income is strictly below `A = B x 10`, where `B` is the annual value of the grant.
+* Increase in respect of social grants (GN R.7287, GG 54397, 23 March 2026):
+  `"Child Support: Current Amount R 560 | New Amount 01 April 2026 R 580 | October 2026 0"`.
+Annualised 2026/27 rate effective 1 April 2026: `12 × R580 = R6,960` per qualifying child (`A = R69,600` single,
+combined `2A = R139,200` married).
+
+Conditions status:
+* child under age 18 (s. 1, reg. 7(3)): modelled (`ch.age < 18`);
+* primary caregiver older than 16 years (s. 1): modelled (`a.age > 16`);
+* resident in RSA (s. 5(1)(b), reg. 7(1)(f)): input flag (`resident`/`taxResident`/`nonResident`, default true);
+* citizen / permanent resident / refugee (s. 5(1)(c), reg. 7(1)(f)): input flag (`citizen` default true, or
+  `permanentResident`/`refugee`);
+* spousal relationship & combined income / 2 (reg. 1, reg. 20(2), reg. 21(1)): modelled (`c.married`);
+* income types (reg. 21(1)(a)–(i)): wages, self-employment, pension, interest, dividends, rental modelled; capital gains
+  not included;
+* permissible deductions (reg. 22): income tax (b), UIF (d), pension contributions (a) modelled (22% non-obligatory cap
+  not separately flagged); medical scheme fees (c) not modelled (no input);
+* means-test threshold `A = B × 10` strictly below (Annexure B(2)): modelled;
+* own child vs non-biological/non-adopted 6-child cap (reg. 7(1)(a), 7(2)), non-employment to care (reg. 7(1)(c)),
+  non-institutionalised child (reg. 7(1)(d)), school enrolment 7–18 (reg. 7(6)), deserted spouse >= 3 months
+  (reg. 20(3), Annexure B(3)), orphan Top-Up (+R290/mo): not modelled (no inputs). -/
+def csgMonthly26 : Int := 580
+def csgAnnual26 : Int := 12 * csgMonthly26
+def csgThreshold26 : Int := 10 * csgAnnual26
+
+#guard csgAnnual26 = 6960
+#guard csgThreshold26 = 69600
+
+def csgStatusOk (j : Lean.Json) : Bool :=
+  boolField j "citizen" true || boolField j "permanentResident" false || boolField j "refugee" false
+
+def csgJsonResidentOk (j : Lean.Json) : Bool :=
+  boolField j "resident" true && boolField j "taxResident" true && !boolField j "nonResident" false && csgStatusOk j
+
+def csgAmount26 (c : Canon) (js : Array Lean.Json) (taxes : List Int) (it ss : Int) : Int :=
+  let qualChildren : Nat := (c.children.filter fun ch => ch.age < 18).length
+  if qualChildren == 0 || !csgJsonResidentOk c.raw then 0
+  else
+    let adultOk (a : Adult) (i : Nat) : Bool :=
+      a.age > 16 && match js[i]? with | some j => csgJsonResidentOk j | none => true
+    let indexed := c.adults.zip (List.range c.adults.length)
+    let eligible : Bool :=
+      if c.married then
+        let hasCaregiver := indexed.any fun (a, i) => adultOk a i
+        let combinedGross :=
+          sumInts (c.adults.map fun a => a.wages + a.selfEmployment + a.pension) +
+            c.interest + c.dividends + c.rentalIncome
+        let combinedNet := combinedGross - it - ss - pos c.pensionContributions
+        hasCaregiver && decide (combinedNet < 2 * csgThreshold26)
+      else
+        let n := c.adults.length
+        indexed.any fun (a, i) =>
+          if !adultOk a i then false
+          else
+            let tax_i := taxes[i]?.getD 0
+            let uif_i := ZaTax.uif.amount a.wages
+            let ownNet := a.wages + a.selfEmployment + a.pension - tax_i - uif_i
+            let sharedNet := c.interest + c.dividends + c.rentalIncome - pos c.pensionContributions
+            if n == 1 then
+              decide (ownNet + sharedNet < csgThreshold26)
+            else
+              -- Exact half of shared household investment income / pension contributions (spouse-swap invariant)
+              decide (2 * ownNet + sharedNet < 2 * csgThreshold26)
+    if eligible then (qualChildren : Int) * csgAnnual26 else 0
+
 def out26 (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -70,13 +155,17 @@ def out26 (c : Canon) : Out :=
     (a.age, ZaTax.personTI a (if nr i then 0 else share c.interest i) (share c.rentalIncome i))
   let nrInt := sumInts ((List.range c.adults.length).map fun i => if nr i then pos (share c.interest i) else 0)
   let wti := if interestPayerExempt c.raw then 0 else divR .down (wtiRate * nrInt) BP
-  let it := sumInts (tis.map fun (age, ti) => personTax26 age ti)
+  let taxes := tis.map fun (age, ti) => personTax26 age ti
+  let it := sumInts taxes
   let dt := divR .down (ZaTax.dividendsTaxRate * c.dividends) BP
   let ss := sumInts (c.adults.map fun a => ZaTax.uif.amount a.wages)
+  let csg := csgAmount26 c js taxes it ss
   Out.make c "ZA" "ZAR" it (surtaxes := [("dividendsTax", dt)] ++ (if wti ≠ 0 then [("withholdingTaxOnInterest", wti)] else []))
     (employeeSocial := ss)
+    (benefits := csg)
     (detail := [Out.d "taxableIncome" (sumInts (tis.map (·.2))),
-      Out.d "taxBeforeCredits" (sumInts (tis.map fun (_, ti) => sched26.tax Rule.unitDown (pos ti)))])
+      Out.d "taxBeforeCredits" (sumInts (tis.map fun (_, ti) => sched26.tax Rule.unitDown (pos ti)))] ++
+      (if csg ≠ 0 then [Out.d "childSupportGrant" csg] else []))
     (unsupported := (if c.capitalGains ≠ 0 then ["capital gains (Eighth Schedule inclusion and annual exclusion) not modelled"] else []) ++
       (if c.pensionContributions ≠ 0 then ["retirement-fund contribution deduction (s. 11F) not modelled"] else []) ++
       (if nrInt ≠ 0 then ["non-resident not present over 183 days: interest exempt from normal tax (s. 10(1)(h)); withholding tax on interest 15 % unless paid by a bank or government (ss. 50B, 50D); treaty rates and a fixed place of business are not inputs"] else []) ++
@@ -90,7 +179,7 @@ def k26 : Country :=
     computeWith := fun _ c => out26 c }
 
 def evidence : String :=
-  "2027 year of assessment (1.3.2026-28.2.2027): SARS Rates of Tax for Individuals, 2027 tax year (page of 28.10.2026; Budget 2026, Rates Bill B34-2026, Income Tax Act s. 5 (2)): 18 % through R245 100; 45 % over R1 878 600; rebates R17 820 / R9 765 / R3 249 (s. 6 (2))."
+  "2027 year of assessment (1.3.2026-28.2.2027): SARS Rates of Tax for Individuals, 2027 tax year (page of 28.10.2026; Budget 2026, Rates Bill B34-2026, Income Tax Act s. 5 (2)): 18 % through R245 100; 45 % over R1 878 600; rebates R17 820 / R9 765 / R3 249 (s. 6 (2)). Child Support Grant (2026/27): Social Assistance Act 13 of 2004 ss. 1, 4(a), 5(1), 6; Social Assistance Regulations, 2022 (GN R.2119) regs. 7, 20–22, Annexure B; GN R.7287 (GG 54397, 23 March 2026): R580/month (R6,960/year) per child under 18 from 1 April 2026, means-test threshold A = B × 10 = R69,600 single / R139,200 married combined."
 
 def h1 : Canon := { id := "h", adults := [{ age := 40, wages := 500000, selfEmployment := 0, pension := 0 }] }
 -- CALC-ZA-1: 2027 table: 79 998 + 31 % x (500 000 - 383 100) - 17 820 = 98 417 (the 2026-year table gives 100 272)
@@ -108,5 +197,39 @@ def hNR (days : Option Int) : Canon := { id := "h", adults := h1.adults, interes
 #guard (k26.computeWith [] (hNR none)).incomeTax = 98417
 #guard (k26.computeWith [] (hNR (some 200))).incomeTax = (k26.computeWith [] hRes).incomeTax
 #guard (k26.computeWith [] hRes).incomeTax > 98417
+
+-- Child Support Grant (2026/27) guards:
+-- Single caregiver, 3 children under 18, low wages (R30,000): 3 × R6,960 = R20,880; 0 children -> R0.
+def hCsgSingle0 : Canon :=
+  { id := "s0", year := 2026, adults := [{ age := 35, wages := 30000 }], married := false, children := [] }
+def hCsgSingle3 : Canon :=
+  { id := "s3", year := 2026, adults := [{ age := 35, wages := 30000 }], married := false,
+    children := [{ age := 4 }, { age := 8 }, { age := 12 }] }
+#guard (k26.computeWith [] hCsgSingle0).benefits = 0
+#guard (k26.computeWith [] hCsgSingle3).benefits = 20880
+-- Single means-test boundary (Annexure B(2): strictly < R69,600 after Reg 22 deductions; self-employment has no UIF):
+#guard (k26.computeWith [] { hCsgSingle3 with adults := [{ age := 35, selfEmployment := 69599 }] }).benefits = 20880
+#guard (k26.computeWith [] { hCsgSingle3 with adults := [{ age := 35, selfEmployment := 69600 }] }).benefits = 0
+-- Single high-wage ordinary household (R300,000): above threshold -> R0.
+#guard (k26.computeWith [] { hCsgSingle3 with adults := [{ age := 35, wages := 300000 }] }).benefits = 0
+-- Married couple means-test boundary (Reg 21(1) combined / 2 < R69,600 <=> combined < R139,200) and spouse-swap invariance:
+def hCsgMarriedA : Canon :=
+  { id := "mA", year := 2026, adults := [{ age := 35, wages := 60000 }, { age := 35, wages := 40000 }],
+    married := true, children := [{ age := 4 }, { age := 8 }, { age := 12 }] }
+def hCsgMarriedB : Canon :=
+  { id := "mB", year := 2026, adults := [{ age := 35, wages := 40000 }, { age := 35, wages := 60000 }],
+    married := true, children := [{ age := 4 }, { age := 8 }, { age := 12 }] }
+#guard (k26.computeWith [] hCsgMarriedA).benefits = 20880
+#guard (k26.computeWith [] hCsgMarriedB).benefits = 20880
+#guard (k26.computeWith [] { hCsgMarriedA with adults := [{ age := 35, selfEmployment := 69600 }, { age := 35, selfEmployment := 69599 }] }).benefits = 20880
+#guard (k26.computeWith [] { hCsgMarriedA with adults := [{ age := 35, selfEmployment := 69600 }, { age := 35, selfEmployment := 69600 }] }).benefits = 0
+-- Married single-earner R140,000 wages: PIT R7,380 + UIF R1,400 deducted under Reg 22(b),(d) -> net R131,220 < R139,200 -> eligible:
+#guard (k26.computeWith [] { hCsgMarriedA with adults := [{ age := 35, wages := 140000 }, { age := 35, wages := 0 }] }).benefits = 20880
+-- Child age boundary (s. 1, Reg 7(3): age < 18): age 17 qualifies, age 18 does not:
+#guard (k26.computeWith [] { hCsgSingle3 with children := [{ age := 17 }, { age := 18 }] }).benefits = 6960
+-- Non-resident caregiver (s. 5(1)(b), Reg 7(1)(f)): ineligible:
+#guard (k26.computeWith [] { hCsgSingle3 with raw := rawNR none }).benefits = 0
+-- 2025 key unchanged:
+#guard (ZaTax.country.computeWith [] { hCsgSingle3 with year := 2025 }).benefits = 0
 
 end ZaGlobal.Y2026.Pit

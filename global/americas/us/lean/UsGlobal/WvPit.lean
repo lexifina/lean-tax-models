@@ -230,7 +230,178 @@ def wvDvMvCharges (y : Nat) (h : Json) : List Charge :=
     else []
   cDv ++ cMv
 
+/-- `W. Va. Code §§ 11-13-2d, 11-13-2e, 11-13-2o`: West Virginia Public Utility Business and Occupation Tax (2026).
+- `§ 11-13-2d(a)`: gross income rates: street/electric railway 1.4% (140 bp), water 4.4% (440 bp, excl. municipal),
+  natural gas 4.29% (429 bp; exempt if separately metered for chemical mfg hydrogen/CO), toll bridge 4.29% (429 bp),
+  other public utility 2.86% (286 bp); railroad, pipeline, telephone, telegraph, water carrier, motor carrier excluded (0%).
+- `§ 11-13-2e(a)`: gas storage business $0.05 per net dekatherm injected or withdrawn (adjusted by storage utilization index if supplied).
+- `§ 11-13-2o(b)`: electric power capacity $22.78/kW ($20.70/kW with flue gas desulfurization); out-of-state generated
+  electricity sold to WV consumers $0.0019/kWh ($0.0005/kWh for large manufacturing >200,000 kWh/yr). -/
+def wvUtilityBoCharges (y : Nat) (obj : Json) : List Charge :=
+  if y != 2026 then [] else
+  let gross := pos (intField obj "wvUtilityGrossIncome")
+  let dth := pos (intField obj "wvGasStorageDekatherms")
+  let kw := pos (intField obj "wvElectricCapacityKw")
+  let kwh := pos (intField obj "wvElectricOutOfStateKwh")
+  let cGross :=
+    if !hasKey obj "wvUtilityGrossIncome" then [] else
+    let ut := (strField obj "wvUtilityType").toLower
+    let rateBp : Int :=
+      if ut == "streetrailway" || ut == "street_railway" || ut == "electricrailway" then 140
+      else if ut == "water" then 440
+      else if ut == "naturalgas" || ut == "natural_gas" || ut == "gas" then
+        if boolField obj "chemicalMfgExemptGas" then 0 else 429
+      else if ut == "tollbridge" || ut == "toll_bridge" then 429
+      else if ["railroad", "railroadcar", "express", "pipeline", "telephone", "telegraph",
+               "watercarrier", "water_carrier", "motorcarrier", "motor_carrier",
+               "municipalwater", "municipal_water"].contains ut then 0
+      else 286
+    let due := divR .halfUp (gross * rateBp) BP
+    [charge .excise "West Virginia public utility business and occupation tax" gross id (fun _ => due) (level := .state)
+      (statute := s!"W. Va. Code § 11-13-2d(a): public utility B&O tax on gross income {gross} (type={if ut == "" then "other" else ut}, rate {rateBp} bp): {due}; {y}")]
+  let cStorage :=
+    if dth <= 0 then [] else
+    let due :=
+      if hasKey obj "wvStorageUtilIndexBp" && pos (intField obj "wvStorageUtilIndexBp") > 0 then
+        divR .halfUp (dth * 5 * pos (intField obj "wvStorageUtilIndexBp")) (100 * BP)
+      else divR .halfUp (dth * 5) 100
+    [charge .excise "West Virginia public utility business and occupation tax (gas storage)" dth id (fun _ => due) (level := .state)
+      (statute := s!"W. Va. Code § 11-13-2e(a): gas storage B&O tax $0.05/dekatherm on {dth} net dekatherms: {due}; {y}")]
+  let cCap :=
+    if kw <= 0 then [] else
+    let centsPerKw : Int := if boolField obj "flueGasDesulfurization" then 2070 else 2278
+    let due := divR .halfUp (kw * centsPerKw) 100
+    [charge .excise "West Virginia public utility business and occupation tax (electric capacity)" kw id (fun _ => due) (level := .state)
+      (statute := s!"W. Va. Code § 11-13-2o(b)(1): electric generating capacity B&O tax {centsPerKw} cents/kW on {kw} kW: {due}; {y}")]
+  let cKwh :=
+    if kwh <= 0 then [] else
+    let tenThousandths : Int := if boolField obj "largeManufacturing200kKwh" then 5 else 19
+    let due := divR .halfUp (kwh * tenThousandths) 10000
+    [charge .excise "West Virginia public utility business and occupation tax (electric sales)" kwh id (fun _ => due) (level := .state)
+      (statute := s!"W. Va. Code § 11-13-2o(b)(2): out-of-state electric sales B&O tax {tenThousandths}/10000 $/kWh on {kwh} kWh: {due}; {y}")]
+  cGross ++ cStorage ++ cCap ++ cKwh
+
+/-- `W. Va. Code § 29-3E-7(a)`: West Virginia Fireworks Safety Fee (Form FSF-200, 2026).
+12% (1200 bp) on retail sales of consumer fireworks in West Virginia, in addition to consumers sales tax. -/
+def wvFireworksFeeCharges (y : Nat) (obj : Json) : List Charge :=
+  if y != 2026 then [] else
+  let sales := pos (intField obj "wvFireworksRetailSales")
+  if sales <= 0 then [] else
+  let fee := divR .halfUp (sales * 1200) BP
+  [charge .excise "West Virginia fireworks safety fee" sales id (fun _ => fee) (level := .state)
+    (statute := s!"W. Va. Code § 29-3E-7(a): 12% (1200 bp) fireworks safety fee (FSF-200) on consumer fireworks retail sales {sales}: {fee}; {y}")]
+
+/-- `W. Va. Code §§ 11-24-4(8), 11-24-6(d), 11-24-7(e), 11-24-13a(j), 11-24-13f`: West Virginia Corporate Net Income Tax (2026).
+- Rate (`§ 11-24-4(8)`): 6.5% (650 bp) of West Virginia taxable income.
+- Unitary combined reporting (`§§ 11-24-13a(j), 11-24-13f`): mandatory unitary combined reporting; Water's Edge default
+  absent affirmative 10-year binding Worldwide election on Form CIT-120OPT (`§ 11-24-13f(b)(5)`).
+- Apportionment (`§ 11-24-7(e), (e)(11)(B), (e)(13)`): single sales factor with market-based sourcing for services
+  (delivered to WV location) and intangibles (used in WV); throwback eliminated for sales on or after Jan. 1, 2022.
+- NOL (`§§ 11-24-6(d), 11-24-3(a)`): post-apportionment deduction conforming to IRC § 172; carryback eliminated
+  starting TY 2021; pre-2018 NOL carryforwards up to 100%, post-2017 NOL carryforwards capped at 80% of remaining WV income. -/
+def wvCorporateIncomeCharges (y : Nat) (obj : Json) : List Charge :=
+  if y != 2026 then [] else
+  let isUnitary := hasKey obj "wvUnitaryUsIncome" || hasKey obj "wvCombinedGroupIncome"
+  if !isUnitary && !hasKey obj "wvCorpIncome" then [] else
+  let worldwide := boolField obj "wvWorldwideElection"
+  let bizInc : Int :=
+    if isUnitary then
+      let usInc := intField obj "wvUnitaryUsIncome" + intField obj "wvCombinedGroupIncome"
+      let weAdd := intField obj "wvUs20PctForeignIncome" + intField obj "wvForeignEciIncome" + intField obj "wvCfcSubpartFIncome"
+      let nonUs := intField obj "wvNonUsForeignIncome"
+      pos (usInc + weAdd + (if worldwide then nonUs else 0))
+    else
+      pos (intField obj "wvCorpIncome")
+  -- Single sales factor numerator (market-based sourcing; wvThrowbackSales excluded per § 11-24-7(e)(11)(B))
+  let hasDetailSales :=
+    hasKey obj "wvTangibleSales" || hasKey obj "wvMarketServiceSales" || hasKey obj "wvMarketIntangibleSales"
+  let wvNum : Int :=
+    if hasDetailSales then
+      pos (intField obj "wvTangibleSales") + pos (intField obj "wvMarketServiceSales") + pos (intField obj "wvMarketIntangibleSales")
+    else if hasKey obj "wvCorpSales" then pos (intField obj "wvCorpSales")
+    else pos (intField obj "wvSales")
+  let totSales : Int :=
+    if isUnitary && worldwide then
+      if hasKey obj "wvWorldwideTotalSales" then pos (intField obj "wvWorldwideTotalSales")
+      else if hasKey obj "wvWaterEdgeTotalSales" then pos (intField obj "wvWaterEdgeTotalSales") + pos (intField obj "wvNonUsForeignSales")
+      else pos (intField obj "totalSales") + pos (intField obj "wvNonUsForeignSales")
+    else
+      if hasKey obj "wvWaterEdgeTotalSales" then pos (intField obj "wvWaterEdgeTotalSales")
+      else pos (intField obj "totalSales")
+  let apportInc : Int :=
+    if totSales > 0 then divR .halfUp (bizInc * min wvNum totSales) totSales else bizInc
+  let sfBp : Int :=
+    if totSales > 0 then divR .halfUp (min wvNum totSales * BP) totSales else BP
+  let preNol : Int := apportInc + pos (intField obj "wvAllocatedIncome")
+  -- Post-apportionment NOL deduction (§ 11-24-6(d), § 11-24-3(a), IRC § 172): carryback disallowed
+  let pre18Ded := min preNol (pos (intField obj "wvPre2018NolCarryforward"))
+  let remAfterPre18 := pos (preNol - pre18Ded)
+  let post17Cap := divR .halfUp (remAfterPre18 * 80) 100
+  let post17Ded := min post17Cap (pos (intField obj "wvNolCarryforward"))
+  let nolDed := pre18Ded + post17Ded
+  let taxable := pos (preNol - nolDed)
+  let taxDue := divR .halfUp (taxable * 650) BP
+  let basisStr := if !isUnitary then "separate" else if worldwide then "worldwide (CIT-120OPT, 10-yr binding)" else "water's-edge default"
+  [charge .cit "West Virginia corporate net income tax" bizInc (fun _ => taxable) (fun _ => taxDue) (level := .state)
+    (statute := s!"W. Va. Code §§ 11-24-4(8), 11-24-6(d), 11-24-7(e), 11-24-13a(j), 11-24-13f: {basisStr} income {bizInc}, single sales factor {wvNum}/{totSales} ({sfBp} bp, throwback excluded), pre-NOL {preNol}, NOL carryforward {nolDed} (carryback disallowed), WV taxable {taxable}, 6.5% CIT = {taxDue}; {y}")]
+
+/-- `W. Va. Code §§ 11-3-1, 11-8-5, 11-8-6, 11-8-6a..6d`: West Virginia Local Property Tax (2026).
+- Assessed at 60% of true and actual value (`§ 11-3-1(a)`).
+- Statutory maximum regular aggregate levy rates per $100 of assessed value (`§ 11-8-6`, sum of state `§ 11-8-6a`,
+  county `§ 11-8-6b`, board of education `§ 11-8-6c`, and municipal `§ 11-8-6d`):
+  Class I = $0.50 (50 bp), Class II = $1.00 (100 bp), Class III = $1.50 (150 bp), Class IV = $2.00 (200 bp). -/
+def wvPropertyTaxCharges (y : Nat) (obj : Json) (defaultClass : Int) : List Charge :=
+  if y != 2026 then [] else
+  if !hasKey obj "wvPropertyMarketValue" && !hasKey obj "wvPropertyAssessedValue" then [] else
+  let assessed : Int :=
+    if hasKey obj "wvPropertyAssessedValue" then pos (intField obj "wvPropertyAssessedValue")
+    else divR .halfUp (pos (intField obj "wvPropertyMarketValue") * 60) 100
+  if assessed <= 0 then [] else
+  let clsStr := (strField obj "wvPropertyClass").toUpper
+  let clsNum : Int :=
+    if clsStr == "I" || clsStr == "1" then 1
+    else if clsStr == "II" || clsStr == "2" then 2
+    else if clsStr == "III" || clsStr == "3" then 3
+    else if clsStr == "IV" || clsStr == "4" then 4
+    else if hasKey obj "wvPropertyClass" && intField obj "wvPropertyClass" ≥ 1 && intField obj "wvPropertyClass" ≤ 4 then
+      intField obj "wvPropertyClass"
+    else defaultClass
+  let stdRateBp : Int :=
+    if clsNum == 1 then 50
+    else if clsNum == 2 then 100
+    else if clsNum == 3 then 150
+    else 200
+  let rateBp : Int :=
+    if hasKey obj "wvLevyRateBp" && pos (intField obj "wvLevyRateBp") > 0 then pos (intField obj "wvLevyRateBp")
+    else stdRateBp
+  let taxDue := divR .halfUp (assessed * rateBp) BP
+  [charge .propertyRecurrent "West Virginia local property tax" assessed id (fun _ => taxDue) (level := .local)
+    (statute := s!"W. Va. Code §§ 11-3-1(a), 11-8-5, 11-8-6, 11-8-6a..6d: Class {clsNum} property assessed at 60% = {assessed}, levy rate {rateBp} bp: {taxDue}; {y}")]
+
+/-- `W. Va. Code §§ 11-15-3(b), 11-15-16(h), 11-15A-10(g), 11-15B-1`: West Virginia Consumers Sales and Use Tax (2026).
+- General rate 6% (600 bp); gasoline and special fuel 5% (500 bp) (`§ 11-15-3(b)`).
+- Governed by Streamlined Sales and Use Tax Administration Act (`W. Va. Code art. 11-15B`).
+- SB 615 (eff. April 7, 2025; `§§ 11-15-16(h), 11-15A-10(g)`): June accelerated payment repealed ($0 prepayment). -/
+def wvSalesTaxCharges (y : Nat) (obj : Json) : List Charge :=
+  if y != 2026 then [] else
+  if !hasKey obj "wvTaxableSales" && !hasKey obj "wvFuelSales" && !hasKey obj "wvJuneAcceleratedSales" then [] else
+  let genSales := pos (intField obj "wvTaxableSales")
+  let fuelSales := pos (intField obj "wvFuelSales")
+  let stateTax := divR .halfUp (genSales * 600 + fuelSales * 500) BP
+  let muniBp := min 100 (pos (intField obj "wvMunicipalSalesRateBp"))
+  let muniTax := if muniBp > 0 && genSales > 0 then divR .halfUp (genSales * muniBp) BP else 0
+  let cState :=
+    [charge .salesTax "West Virginia consumers sales and use tax" (genSales + fuelSales) id (fun _ => stateTax) (level := .state)
+      (statute := s!"W. Va. Code §§ 11-15-3(b), 11-15-16(h), 11-15A-10(g), 11-15B-1: 6% general sales ({genSales}) + 5% fuel ({fuelSales}) = {stateTax}; June accelerated payment repealed by SB 615 ($0); {y}")]
+  let cMuni :=
+    if muniTax > 0 then
+      [charge .salesTax "West Virginia municipal consumers sales and use tax" genSales id (fun _ => muniTax) (level := .local)
+        (statute := s!"W. Va. Code § 8-1-5a: municipal sales and use tax {muniBp} bp on {genSales}: {muniTax}; {y}")]
+    else []
+  cState ++ cMuni
+
 /-- All West Virginia household/individual/fiduciary/PTE charges for tax years 2025 and 2026. -/
+
 def wvCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   let y := g.year
@@ -244,7 +415,10 @@ def wvCharges (g : CanonGlobal) : List Charge :=
   let sb1 := wvSb1Charges y h
   let schJ := wvScheduleJCharges y h
   let dvMv := wvDvMvCharges y h
-  let extra := sev ++ uInt ++ k1Pen ++ pteAp ++ sb1 ++ schJ ++ dvMv
+  let propTax26 := wvPropertyTaxCharges y h 2
+  let fw26 := wvFireworksFeeCharges y h
+  let sales26 := wvSalesTaxCharges y h
+  let extra := sev ++ uInt ++ k1Pen ++ pteAp ++ sb1 ++ schJ ++ dvMv ++ propTax26 ++ fw26 ++ sales26
 
   -- 2. Fiduciary income tax IT-141 (`W. Va. Code § 11-21-18`)
   if et == "trust" || et == "estate" then
@@ -403,6 +577,11 @@ def wvCompanyCharges (g : CanonGlobal) : List Charge :=
     ++ wvScheduleJCharges y c
     ++ wvUnderpaymentCharges y c
     ++ wvK1PenaltyCharges y c
+    ++ wvUtilityBoCharges y c
+    ++ wvFireworksFeeCharges y c
+    ++ wvCorporateIncomeCharges y c
+    ++ wvPropertyTaxCharges y c 4
+    ++ wvSalesTaxCharges y c
 
 def wvNotes (g : CanonGlobal) : List String :=
   let h := hr g

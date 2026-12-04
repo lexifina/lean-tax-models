@@ -319,6 +319,8 @@ def ncLocalRatePerM (o : Json) : Int :=
   else
     let c := (strField o "county").toLower
     if c == "wake" || c == "" then 5371
+    else if c == "dare" then 2632
+    else if c == "currituck" then 6000
     else 5371
 
 /-- North Carolina property tax provisions for tax year 2026 only (local ad valorem rates; 0% state rate):
@@ -338,12 +340,31 @@ def ncLocalRatePerM (o : Json) : Int :=
 - N.C. Gen. Stat. § 105-275(31) (NCDOR Types of Property to be Taxed): Intangible personal property and non-business
   household personal effects 100% exempt.
 - N.C. Gen. Stat. § 105-333 (NCDOR Public Service Company Section): Public service company property centrally appraised
-  annually by NCDOR at 100% true value and allocated to localities for local ad valorem taxation (0% state rate). -/
+  annually by NCDOR at 100% true value and allocated to localities for local ad valorem taxation (0% state rate).
+- N.C. Gen. Stat. §§ 105-330.2, 105-330.4 (Tag and Tax Together; NCDOR 2026-27 Property Tax Rates workbook, Wake $0.5371/$100,
+  Dare $0.2632/$100, Currituck $0.60/$100): "An assessor must appraise a classified motor vehicle at its true value in money as
+  prescribed by G.S. 105-283." Taxes on registered classified motor vehicles under the staggered system are due annually at
+  registration renewal (15th day of month after expiration). Conditions: year 2026 (modelled); registered classified motor
+  vehicle (input flag `registeredVehicleValue`); 100% true value at county/local ad valorem rate (modelled via `ncLocalRatePerM`
+  or caller `localRatePerMillion`/`localRateBp`); short-year proration and antique auto $500 cap (§ 105-330.9) not modelled.
+- N.C. Gen. Stat. § 20-97(b1), (d): "A city or town may levy an annual municipal vehicle tax upon any vehicle resident in the
+  city or town. The aggregate annual municipal vehicle tax levied, including any annual municipal vehicle tax authorized by
+  local legislation, may not exceed thirty dollars ($30.00) per vehicle." § 20-97(d): "not more than fifteen dollars ($15.00)
+  per year upon each vehicle operated in the city or town as a taxicab." Conditions: year 2026 (modelled); resident in a
+  municipality (input flag `municipality` non-empty or `municipalVehicleTaxRate` supplied); statutory cap $30/vehicle ($15/taxicab)
+  modelled; municipality-specific rate below cap via `municipalVehicleTaxRate`/`municipalTaxicabTaxRate` (default $30/$15 cap
+  when municipality supplied); exempt vehicles not modelled.
+- S.L. 1985-525 (SB 716, 1985 Session, grandfathered local acts; Dare County Tax Dept Land Transfer Tax): "The land transfer tax
+  rate for Dare County is 1% of the total consideration or value of the interest conveyed." Applies to the 7 grandfathered
+  northeastern coastal counties (Dare, Currituck, Camden, Chowan, Pasquotank, Perquimans, Washington) at up to 1% (100 bp).
+  Conditions: year 2026 (modelled); real estate conveyance in one of the 7 grandfathered counties (modelled via `county` and
+  `realEstateTransferValue`); rate capped at 100 bp (input `localLandTransferRateBp`, default 100 bp); statutory exemptions not modelled. -/
 def ncPropertyCharges (y : Nat) (o : Json) (adultAges : List Nat) (adultInc : Int) : List Charge :=
   if y != 2026 then [] else
   let propKeys := ["homeValue", "appraisedValue", "agriculturalLandValue", "presentUseValue",
     "businessInventory", "businessEquipment", "intangibleAssets", "householdPersonalEffects",
-    "publicServiceProperty"]
+    "publicServiceProperty", "registeredVehicleValue", "registeredVehicles", "taxicabs",
+    "realEstateTransferValue"]
   if !(propKeys.any (hasKey o ·)) then [] else
   let rate := ncLocalRatePerM o
   let countyLabel := let c := strField o "county"; if c == "" then "Wake" else c
@@ -452,7 +473,46 @@ def ncPropertyCharges (y : Nat) (o : Json) (adultAges : List Nat) (adultInc : In
     [charge .propertyRecurrent s!"North Carolina {countyLabel} County public service company property tax"
       psc id (fun b => taxOf b) (level := .local)
       (statute := s!"N.C. Gen. Stat. § 105-333: public service company property centrally appraised by NCDOR at 100% true value ({psc}) and allocated to {countyLabel} County at local rate {rate}/1,000,000 (0% state rate); {y}")]
-  homeCharges ++ puvCharges ++ invCharges ++ equipCharges ++ intangCharges ++ pscCharges
+  -- 6. Registered motor vehicle ad valorem property tax (§§ 105-330.2, 105-330.4, Tag and Tax Together)
+  let regVehCharges : List Charge :=
+    if !hasKey o "registeredVehicleValue" then [] else
+    let vehVal := pos (intField o "registeredVehicleValue")
+    [charge .propertyOther s!"North Carolina {countyLabel} County registered motor vehicle property tax"
+      vehVal id (fun b => taxOf b) (level := .local)
+      (statute := s!"N.C. Gen. Stat. §§ 105-330.2, 105-330.4: registered classified motor vehicle appraised at 100% true value ({vehVal}) taxed at {countyLabel} County local rate {rate}/1,000,000 via Tag and Tax Together; {y}")]
+  -- 7. Municipal motor vehicle license tax (§ 20-97(b1) up to $30/vehicle, § 20-97(d) up to $15/taxicab)
+  let muniVehCharges : List Charge :=
+    let muni := strField o "municipality"
+    let muniLabel := if muni == "" then "municipal" else muni
+    let vehPart : List Charge :=
+      if !hasKey o "registeredVehicles" then [] else
+      if muni == "" && !hasKey o "municipalVehicleTaxRate" then [] else
+      let n := pos (intField o "registeredVehicles")
+      let perVeh := if hasKey o "municipalVehicleTaxRate" then min (pos (intField o "municipalVehicleTaxRate")) 30 else 30
+      [charge .useOfGoods s!"North Carolina {muniLabel} municipal motor vehicle license tax"
+        n id (fun cnt => cnt * perVeh) (level := .local)
+        (statute := s!"N.C. Gen. Stat. § 20-97(b1): municipal motor vehicle tax on {n} resident vehicle(s) in {muniLabel} at ${perVeh}/vehicle (statutory cap $30); {y}")]
+    let cabPart : List Charge :=
+      if !hasKey o "taxicabs" then [] else
+      if muni == "" && !hasKey o "municipalTaxicabTaxRate" then [] else
+      let tc := pos (intField o "taxicabs")
+      let perCab := if hasKey o "municipalTaxicabTaxRate" then min (pos (intField o "municipalTaxicabTaxRate")) 15 else 15
+      [charge .useOfGoods s!"North Carolina {muniLabel} municipal taxicab license tax"
+        tc id (fun cnt => cnt * perCab) (level := .local)
+        (statute := s!"N.C. Gen. Stat. § 20-97(d): municipal taxicab license tax on {tc} taxicab(s) in {muniLabel} at ${perCab}/taxicab (statutory cap $15); {y}")]
+    vehPart ++ cabPart
+  -- 8. Local land transfer tax in 7 grandfathered northeastern coastal counties (S.L. 1985-525 / SB 716)
+  let lttCharges : List Charge :=
+    if !hasKey o "realEstateTransferValue" then [] else
+    let cLower := (strField o "county").toLower
+    let grandfathered := ["dare", "currituck", "camden", "chowan", "pasquotank", "perquimans", "washington"]
+    if !(grandfathered.contains cLower) then [] else
+    let val := pos (intField o "realEstateTransferValue")
+    let rateBp := if hasKey o "localLandTransferRateBp" then min (pos (intField o "localLandTransferRateBp")) 100 else 100
+    [charge .transactions s!"North Carolina {countyLabel} County local land transfer tax"
+      val id (fun b => divR .halfUp (b * rateBp) BP) (level := .local)
+      (statute := s!"S.L. 1985-525 (grandfathered coastal county local acts): {countyLabel} County local land transfer tax at {rateBp} bp (cap 100 bp = 1%) on consideration {val}; {y}")]
+  homeCharges ++ puvCharges ++ invCharges ++ equipCharges ++ intangCharges ++ pscCharges ++ regVehCharges ++ muniVehCharges ++ lttCharges
 
 def ncCharges (g : CanonGlobal) : List Charge :=
   let pit := match ncCompute g with
