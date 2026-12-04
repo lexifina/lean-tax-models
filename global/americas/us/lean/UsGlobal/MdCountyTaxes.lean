@@ -109,11 +109,117 @@ def taxableIncome (g : CanonGlobal) (agi : Int) : Option Int :=
 
 def mulR (x r : Int) : Int := divR .down (x * r) 10000
 
+
+/-- Full 2026 Maryland local income tax flat rates (22 flat-rate jurisdictions) from Maryland Resident Tax Booklet
+2025 p. 20 (marylandcomptroller.gov, fetched 2026-12-03) and Comptroller Tax Alert revised Dec 22, 2025
+(Allegany 3.20% TY 2026, Kent 3.30% TY 2026). Anne Arundel (progressive) and Frederick (4-tier) handled below.
+Guarded to tax year 2026. -/
+def normCountyName (c : String) : String :=
+  let s := c.toLower.replace " county" ""
+  s
+
+def isAnneArundel (c : String) : Bool := normCountyName c == "anne arundel"
+def isFrederick (c : String) : Bool := normCountyName c == "frederick"
+
+def countyRate2026Bp (c : String) : Option Int :=
+  match normCountyName c with
+  | "allegany" => some 320
+  | "baltimore city" | "city of baltimore" => some 320
+  | "baltimore" => some 320
+  | "calvert" => some 320
+  | "caroline" => some 320
+  | "carroll" => some 303
+  | "cecil" => some 274
+  | "charles" => some 303
+  | "dorchester" => some 330
+  | "garrett" => some 265
+  | "harford" => some 306
+  | "howard" => some 320
+  | "kent" => some 330
+  | "montgomery" => some 320
+  | "prince george's" | "prince georges" => some 320
+  | "queen anne's" | "queen annes" => some 320
+  | "st. mary's" | "st mary's" | "st marys" | "saint mary's" | "saint marys" => some 320
+  | "somerset" => some 320
+  | "talbot" => some 240
+  | "washington" => some 295
+  | "wicomico" => some 320
+  | "worcester" => some 225
+  | _ => none
+
+/-- Anne Arundel County 2026 progressive local income tax (Md. Code, Tax-Gen. § 10-106(c); 2025 MD Resident Booklet
+p. i & Comptroller Tax Alert II.A): single/MFS 2.70% <= $50k, 2.94% $50k-$400k, 3.20% > $400k;
+joint/HoH 2.70% <= $75k, 2.94% $75k-$480k, 3.20% > $480k. -/
+def anneArundelSched (jointLike : Bool) : Schedule :=
+  if jointLike then Schedule.ofList [(0, 270), (75000, 294), (480000, 320)]
+  else Schedule.ofList [(0, 270), (50000, 294), (400000, 320)]
+
+def anneArundelTax (jointLike : Bool) (ti : Int) : Int :=
+  (anneArundelSched jointLike).tax {} (pos ti)
+
+/-- Frederick County 2026 4-tier local income tax (Md. Code, Tax-Gen. § 10-106(c); 2025 MD Resident Booklet p. 20):
+single/MFS: <=$25k 2.25%, <=$50k 2.75%, <=$150k 2.96%, >$150k 3.20%;
+joint/HoH: <=$25k 2.25%, <=$100k 2.75%, <=$250k 2.96%, >$250k 3.20%. -/
+def frederickRate2026Bp (jointLike : Bool) (ti : Int) : Int :=
+  if jointLike then
+    if ti ≤ 25000 then 225 else if ti ≤ 100000 then 275 else if ti ≤ 250000 then 296 else 320
+  else
+    if ti ≤ 25000 then 225 else if ti ≤ 50000 then 275 else if ti ≤ 150000 then 296 else 320
+
 def countyCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   if (g.year != 2025 && g.year != 2026) || strField h "usState" != "MD" || strField h "county" == "" then [] else
+  let isMdExemptEntityLocal : Bool :=
+    if g.year != 2026 then false else
+    let e1 := (strField h "entity").toLower
+    let e2 := (strField h "entityType").toLower
+    let e3 := (strField g.raw "entity").toLower
+    let e4 := (strField g.raw "entityType").toLower
+    let exempts : List String :=
+      ["irc501c3", "irc501", "501c3", "exempttrust", "exempt_trust",
+       "commontrustfund", "common_trust_fund", "mutualfund", "mutual_fund", "ric"]
+    exempts.contains e1 || exempts.contains e2 || exempts.contains e3 || exempts.contains e4
+  if isMdExemptEntityLocal then [] else
   let resident := boolField h "resident" true
-  match rateBp g resident, taxableIncome g (agiOf g) with
+  let married := g.household.married
+  let mfs := married && boolField h "marriedFilingSeparately"
+  let jointLike := (married && !mfs) || (!married && !g.household.children.isEmpty)
+  let cName := strField h "county"
+  if g.year == 2026 && resident && !has h "mdCountyRateBp" && isAnneArundel cName then
+    match taxableIncome g (agiOf g) with
+    | some ti =>
+      let tax := anneArundelTax jointLike ti
+      let effBp := if ti > 0 then divR .down (tax * 10000) ti else 270
+      let agi := agiOf g
+      let frac : Int → Int := fun x =>
+        if boolField h "partYear" && agi > 0 then divR .down (x * pos (intField h "mdAgi" agi)) agi else x
+      let eic := frac (pos (intField h "federalEic"))
+      let eicCr := min tax (divR .down (eic * 10 * effBp) 10000)
+      let eicRef := if boolField h "mdCountyRefundableEic" then pos (divR .down (eic * 5 * effBp) 10000 - tax) else 0
+      let earned := g.household.gross
+      let pov := if boolField h "mdPovertyEligible" then min (tax - eicCr) (frac (mulR earned effBp)) else 0
+      let paid := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStatePteTax") + pos (intField h "otherStatePtetPaid")
+      let x := min ti (if has h "otherStateIncome" then pos (intField h "otherStateIncome") else pos (intField h "otherStateSourceIncome"))
+      let oth :=
+        if paid == 0 || x == 0 || !(single g || has h "mdTaxableIncome") then 0 else
+        let st : Int → Int := fun b => mdStateRate.tax {} b
+        let statePart := min paid (st ti - st (ti - x))
+        let total := min paid (st ti + anneArundelTax jointLike ti - st (ti - x) - anneArundelTax jointLike (ti - x))
+        min (tax - eicCr - pov) (pos (total - statePart))
+      [charge .pit "Maryland county income tax" ti id (fun _ => tax)
+        (credit := eicCr + pov + oth + eicRef) (refundable := true) (level := .local)
+        (statute := s!"Md. Tax-General §§ 10-103, 10-106(a),(c) (Anne Arundel County 2026 progressive brackets 2.70%/2.94%/3.20% on Maryland taxable income {ti}); 2026")]
+    | none => []
+  else
+  let effRateOpt : Option Int :=
+    if g.year == 2026 && resident && !has h "mdCountyRateBp" then
+      if isFrederick cName then
+        (taxableIncome g (agiOf g)).map (fun ti => frederickRate2026Bp jointLike ti)
+      else match countyRate2026Bp cName with
+        | some r => some r
+        | none => rateBp g resident
+    else rateBp g resident
+  match effRateOpt, taxableIncome g (agiOf g) with
   | some r, some ti =>
     let agi := agiOf g
     let tax := mulR ti r
@@ -518,7 +624,212 @@ def mdLocalRecordationFamily : Family :=
 #guard mdRecordationDue 300000 50000 445 == 2225
 #guard mdRecordationDue 300000 300000 500 == 0
 
-def families : List Family := [family, ptetFamily, mdPropertyFamily, mdMotorFuelIndexFamily, mdStatePropertyFamily, mdLocalRecordationFamily]
+
+/-!
+## Maryland Estate & Inheritance Taxes (TY 2026)
+Official text read (mgaleg.maryland.gov, fetched 2026-12-03):
+- Md. Code, Tax-Gen. §§ 7-202, 7-204(a)-(b): 10% collateral inheritance tax on clear value.
+- Md. Code, Tax-Gen. § 7-203(b)(2): 0% exemption for grandparent, parent, spouse, child, stepparent, stepchild,
+  lineal descendant, sibling, spouse of child/lineal descendant, and charitable organizations.
+- Md. Code, Tax-Gen. § 7-203(f): exemption if total property passing to any one person does not exceed $1,000.
+- Md. Code, Tax-Gen. § 7-203(g); Est. & Trusts § 5-601(a): small-estate exemption (estate <= $50,000).
+- Md. Code, Tax-Gen. §§ 7-304(b)(1)(i), 7-309(b)(1)-(3); 26 U.S.C. § 2011 (2000): estate tax capped at lesser
+  of 2000 IRC § 2011 credit or 16% above $5,000,000 exclusion (+ DSUE), less other state death taxes / MD inheritance tax.
+Guarded strictly to TY 2026 and skipped on legacy mdInheritanceKnown / mdEstateKnown inputs.
+-/
+private def arrJ (j : Json) : List Json :=
+  match j with | .arr a => a.toList | _ => []
+
+private def mdExemptRelation (rel : String) : Bool :=
+  let r := rel.toLower
+  (["grandparent", "parent", "stepparent", "spouse", "surviving_spouse", "child", "stepchild",
+    "grandchild", "lineal_descendant", "descendant", "sibling", "brother", "sister",
+    "child_spouse", "lineal_descendant_spouse", "charity", "501c3", "exempt"] : List String).contains r
+
+private def mdEstateCreditMills (estate excl : Int) : Int :=
+  if estate ≤ excl then 0 else
+    let adjusted := estate - 60000
+    let credit := 290800000
+      + 112 * min 1000000 (pos (adjusted - 4040000))
+      + 120 * min 1000000 (pos (adjusted - 5040000))
+      + 128 * min 1000000 (pos (adjusted - 6040000))
+      + 136 * min 1000000 (pos (adjusted - 7040000))
+      + 144 * min 1000000 (pos (adjusted - 8040000))
+      + 152 * min 1000000 (pos (adjusted - 9040000))
+      + 160 * pos (adjusted - 10040000)
+    min credit (160 * (estate - excl))
+
+def mdEstateInheritance2026Charges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let st := if strField h "usState" != "" then strField h "usState" else strField g.raw "usState"
+  if st != "MD" then [] else
+  -- Never collide with legacy mdInheritanceKnown / mdEstateKnown contracts in States.lean
+  if has h "mdInheritanceResidentDecedent" || has h "mdEstateResidentDecedent" then [] else
+  let tsRaw := arrJ (g.raw.getObjValD "transfers")
+  let ts := if tsRaw.isEmpty then arrJ (h.getObjValD "transfers") else tsRaw
+  if ts.isEmpty then [] else
+  if ts.all (fun t => !has t "amount" && has t "region" && has t "date") then [] else
+  let inhTransfers := ts.filter (fun t => (strField t "kind").toLower == "inheritance")
+  let estTransfers := ts.filter (fun t => (strField t "kind").toLower == "estate")
+  let inhClear (t : Json) : Int :=
+    let gross := if has t "amount" then pos (intField t "amount") else pos (intField t "value")
+    pos (gross - pos (intField t "expenses"))
+  let totalInh : Int := inhTransfers.foldl (fun acc t => acc + inhClear t) 0
+  let hasEstVal := has h "estateValue" || has g.raw "estateValue"
+  let estValField := max (pos (intField h "estateValue")) (pos (intField g.raw "estateValue"))
+  let isSmallEstate :=
+    boolField h "smallEstate" || boolField g.raw "smallEstate" ||
+    (if hasEstVal then estValField ≤ 50000
+     else totalInh ≤ 50000 && !boolField h "regularEstate" && !boolField g.raw "regularEstate")
+  let inhCharges : List Charge :=
+    if inhTransfers.isEmpty then [] else
+    let taxTotal := inhTransfers.foldl (fun acc t =>
+      let v := inhClear t
+      let rel := strField t "relation"
+      if isSmallEstate || mdExemptRelation rel || v ≤ 1000 then acc
+      else acc + divR .halfUp (v * 1000) 10000) 0
+    [flatCharge .estate "Maryland inheritance tax" taxTotal (level := .state) (base := totalInh)
+      (statute := s!"Md. Code, Tax-Gen. §§ 7-202, 7-203(b)(2),(f),(g), 7-204(a)-(b); Est. & Trusts § 5-601(a) (10% collateral rate; exempt lineal/spouse/sibling/charity, <=$1,000 per recipient, and <=$50,000 small estate; clear value {totalInh}, tax {taxTotal}); 2026")]
+  let estCharges : List Charge :=
+    if estTransfers.isEmpty then [] else
+    estTransfers.map (fun t =>
+      let est := if has t "amount" then pos (intField t "amount") else pos (intField t "value")
+      let excl := 5000000 + pos (intField t "dsue")
+      let other := pos (intField t "otherStateDeathTax") + pos (intField t "mdInheritanceTax")
+      let grossTax := divR .halfUp (mdEstateCreditMills est excl) 1000
+      let netTax := pos (grossTax - other)
+      flatCharge .estate "Maryland estate tax" netTax (level := .state) (base := est)
+        (statute := s!"Md. Code, Tax-Gen. §§ 7-304(b)(1)(i), 7-309(b)(1)-(3); 26 U.S.C. § 2011 (2000) (estate {est}, exclusion {excl}, gross {grossTax}, other death tax credit {other}, net {netTax}); 2026"))
+  inhCharges ++ estCharges
+
+def mdEstateInheritance2026Family : Family :=
+  { name := "4300 Maryland estate and inheritance taxes (TY 2026; Tax-Gen. §§ 7-202..7-204, 7-304, 7-309)",
+    covers := [],
+    run := fun _ g _ => mdEstateInheritance2026Charges g }
+
+/-!
+## Maryland Special Income Tax Withholding (TY 2026)
+Official text read (mgaleg.maryland.gov, Tax-Gen. § 10-908, fetched 2026-12-03):
+- § 10-908(c): elective withholding on annuity, sick pay, or retirement distributions upon payee request.
+- § 10-908(d)(1): wagering winnings withholding for residents = 3.0% + top individual state rate (6.50%) = 9.50%.
+- § 10-908(d)(2): wagering winnings withholding for nonresidents = § 10-106.1 rate (2.25%) + top state rate (6.50%) = 8.75%.
+- § 10-908(e): SRPS death benefit withholding = 4.75% + county rate.
+- § 10-908(f): eligible rollover distribution withholding = 7.75%.
+Guarded strictly to TY 2026.
+-/
+def mdWithholding2026Charges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let st := if strField h "usState" != "" then strField h "usState" else strField g.raw "usState"
+  if st != "MD" then [] else
+  let reqWh := pos (max (intField h "requestedWithholding") (intField g.raw "requestedWithholding"))
+  let cElective :=
+    if reqWh ≤ 0 then [] else
+    let retDist := pos (max (intField h "retirementDistribution") (intField g.raw "retirementDistribution"))
+    [flatCharge .pit "Maryland elective retirement withholding" reqWh (level := .state) (base := if retDist > 0 then retDist else reqWh)
+      (statute := s!"Md. Code, Tax-Gen. § 10-908(c): elective income tax withholding on annuity, sick pay, or retirement distribution per payee request ({reqWh}); 2026")]
+  let wag := pos (max (intField h "wageringWinnings") (intField g.raw "wageringWinnings"))
+  let cWag :=
+    if wag ≤ 0 then [] else
+    let res := if has h "resident" then boolField h "resident" true else boolField g.raw "resident" true
+    let rBp := if res then 950 else 875
+    let tax := divR .down (wag * rBp) 10000
+    [flatCharge .pit "Maryland wagering winnings withholding" tax (level := .state) (base := wag)
+      (statute := s!"Md. Code, Tax-Gen. § 10-908(d)({if res then "1" else "2"}): wagering winnings withholding at {rBp} bp ({if res then "3.0% + 6.50% top state rate = 9.50% resident" else "2.25% § 10-106.1 + 6.50% top state rate = 8.75% nonresident"}); 2026")]
+  let srps := pos (max (intField h "srpsDeathBenefit") (intField g.raw "srpsDeathBenefit"))
+  let cSrps :=
+    if srps ≤ 0 then [] else
+    let cBp :=
+      if has h "mdCountyRateBp" then max 225 (min 330 (intField h "mdCountyRateBp"))
+      else match countyRate2026Bp (strField h "county") with
+        | some r => r
+        | none => lowestCountyBp
+    let rBp := 475 + cBp
+    let tax := divR .down (srps * rBp) 10000
+    [flatCharge .pit "Maryland SRPS death benefit withholding" tax (level := .state) (base := srps)
+      (statute := s!"Md. Code, Tax-Gen. § 10-908(e): SRPS death benefit withholding at 4.75% + county rate ({cBp} bp) = {rBp} bp; 2026")]
+  let roll := pos (max (intField h "eligibleRolloverDistribution") (intField g.raw "eligibleRolloverDistribution"))
+  let cRoll :=
+    if roll ≤ 0 then [] else
+    let tax := divR .down (roll * 775) 10000
+    [flatCharge .pit "Maryland eligible rollover withholding" tax (level := .state) (base := roll)
+      (statute := "Md. Code, Tax-Gen. § 10-908(f): eligible rollover distribution withholding at 7.75%; 2026")]
+  cElective ++ cWag ++ cSrps ++ cRoll
+
+def mdWithholding2026Family : Family :=
+  { name := "1190 Maryland special income tax withholding (TY 2026; Tax-Gen. § 10-908(c)-(f))",
+    covers := [],
+    run := fun _ g _ => mdWithholding2026Charges g }
+
+/-!
+## Maryland Employer Unemployment Insurance (TY 2026 Table A + 0.15% Admin Fee)
+Official text read (mgaleg.maryland.gov, Lab. & Empl. §§ 8-605.1(b), 8-612(a)(1)-(2),(d)(1), fetched 2026-12-03;
+U.S. DOL Significant Provisions of State UI Laws Jan 2026 confirming Table A 0.30%-7.50% and $8,500 wage base):
+- Table A (§ 8-612(d)(1)): benefit ratio 0.0000 -> 0.30%; each 0.0027 band adds 0.30% up to 7.50% max.
+- § 8-605.1(b)(1)-(2) (CY 2026): 0.15% UI administrative fee, and regular UI rate reduced by 0.15% (min 0%).
+Guarded strictly to TY 2026 and explicit `benefitRatio` / `benefitRatioBp`.
+-/
+private def jsonTo10k (j : Json) : Option Int :=
+  match j with
+  | .num n =>
+    let m := n.mantissa
+    let e := n.exponent
+    if e ≤ 4 then some (m * (10 ^ (4 - e) : Nat))
+    else some (divR .halfUp m (10 ^ (e - 4) : Nat))
+  | _ => none
+
+def mdUiTableABp (br10k : Int) : Int :=
+  if br10k ≤ 0 then 30
+  else
+    let step := (br10k - 1) / 27 + 1
+    min 750 (30 + step * 30)
+
+def mdUi2026Charges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let c := g.raw.getObjValD "company"
+  let st :=
+    if strField c "usState" != "" then strField c "usState"
+    else if strField h "usState" != "" then strField h "usState"
+    else strField g.raw "usState"
+  if st != "MD" then [] else
+  let srcObj := if has c "benefitRatio" || has c "benefitRatioBp" then c
+    else if has h "benefitRatio" || has h "benefitRatioBp" then h
+    else g.raw
+  let brOpt : Option Int :=
+    if has srcObj "benefitRatioBp" then some (pos (intField srcObj "benefitRatioBp"))
+    else match srcObj.getObjVal? "benefitRatio" with
+      | .ok v => jsonTo10k v
+      | .error _ => none
+  match brOpt with
+  | none => []
+  | some br10k =>
+    let rawWages :=
+      if has srcObj "uiTaxableWages" then pos (intField srcObj "uiTaxableWages")
+      else if has srcObj "wages" then pos (intField srcObj "wages")
+      else pos g.household.gross
+    let wages := min rawWages 8500
+    let tableBp := mdUiTableABp br10k
+    let adjBp := pos (tableBp - 15)
+    let uiTax := divR .halfUp (wages * adjBp) 10000
+    let adminFee := divR .halfUp (wages * 15) 10000
+    [flatCharge .sscEmployer "Maryland employer unemployment insurance contribution" uiTax (level := .state) (base := wages)
+       (statute := s!"Md. Code, Lab. & Empl. §§ 8-612(a)(1)-(2),(d)(1), 8-605.1(b)(2)(i) (TY 2026 Table A rate {tableBp} bp less 15 bp admin reduction = {adjBp} bp on taxable wages {wages} capped at $8,500); 2026"),
+     flatCharge .sscEmployer "Maryland employer unemployment insurance administrative fee" adminFee (level := .state) (base := wages)
+       (statute := s!"Md. Code, Lab. & Empl. § 8-605.1(b)(1)(i) (TY 2026 UI administrative fee 0.15% on taxable wages {wages} capped at $8,500); 2026")]
+
+def mdUi2026Family : Family :=
+  { name := "2210 Maryland employer unemployment insurance (TY 2026; Lab. & Empl. §§ 8-612, 8-605.1)",
+    covers := [],
+    run := fun _ g _ => mdUi2026Charges g }
+
+#guard mdUiTableABp 0 == 30
+#guard mdUiTableABp 200 == 270
+#guard mdUiTableABp 650 == 750
+#guard mdEstateCreditMills 6000000 5000000 == 160000000
+
+def families : List Family := [family, ptetFamily, mdPropertyFamily, mdMotorFuelIndexFamily, mdStatePropertyFamily, mdLocalRecordationFamily, mdEstateInheritance2026Family, mdWithholding2026Family, mdUi2026Family]
 
 -- hand figures: Baltimore City single wages 60,000 (2025): TI 53,450, tax 1,710
 #guard mulR 53450 320 == 1710
