@@ -129,7 +129,7 @@ def cassSelfEmployed26 : Family :=
         [generalCharge, retirementCharge] }
 
 #guard ((cassSelfEmployed26.run [] { id := "se", household := { id := "se", year := 2026, adults := [{ age := 40, selfEmployment := 30000 }] } } []).map (·.due)) == [3207, 3848]
-#guard ((cassSelfEmployed26.run [] { id := "se_ret", household := { id := "se_ret", year := 2026, adults := [{ age := 67, selfEmployment := 30000 }], raw := (Lean.Json.parse "{"adults":[{"age":67,"selfEmployment":30000,"adCassRetirementBeneficiary":true}]}").toOption.getD Lean.Json.null } } []).map (·.due)) == [3207]
+#guard ((cassSelfEmployed26.run [] { id := "se_ret", household := { id := "se_ret", year := 2026, adults := [{ age := 67, selfEmployment := 30000 }], raw := (Lean.Json.parse "{\"adults\":[{\"age\":67,\"selfEmployment\":30000,\"adCassRetirementBeneficiary\":true}]}").toOption.getD Lean.Json.null } } []).map (·.due)) == [3207]
 #guard ((cassSelfEmployed26.run [] { id := "w", household := { id := "w", year := 2026, adults := [{ age := 45, wages := 40000 }] } } []).map (·.due)) == []
 
 def model : GlobalModel :=

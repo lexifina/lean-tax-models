@@ -469,7 +469,7 @@ def evaluate (c : Config) (ctx : TaxCtx) (availableAutonomicCuotaEur : Int) : Ou
 
   -- 4. Art. 4.Uno.m): public-grant habitual residence acquisition/rehab (112 EUR prorated or
   --    urbanRegen autonomic avg general rate). Incompatible with k/l on same grant amounts; DA 16.ª.
-  let mIncompatible := c.grantAlsoClaimedKL && (preK > 0 || preL > 0)
+  let mIncompatible := c.grantAlsoClaimedKL
   let mEligible := c.housingGrantM > 0 && c.paidViaDa16 && !mIncompatible
   let preM :=
     if !mEligible then 0
