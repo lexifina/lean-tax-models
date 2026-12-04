@@ -3,6 +3,7 @@ import LkGlobal.Y2026.Pit
 import LkGlobal.Y2026.Customs
 import LkGlobal.Y2026.Req18VatFinServ
 import LkGlobal.Y2026.TrustGains
+import LkGlobal.Y2026.Req53TrustCgt
 
 /-!
 # Sri Lanka: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -26,7 +27,7 @@ def familyYear (n : String) : FamilyYear :=
   match n with
   | "5111 Value added tax" =>
     .same "VAT (Amendment) Act No. 14 of 2026 read: general 18 % rate (s. 2 (1) (ix)), Rs 60 million domestic registration threshold (s. 10 (1) (viii)) and modelled First Schedule Part III domestic items untouched; SSCL (Amendment) Act No. 10 of 2026 ss. 2 (2), 3 (3) read: 2.5 % rate untouched and registration threshold lowered from Rs 60 million to Rs 36 million on or after 2026-07-01 (ss. 4 (1) (d), 5 (1) (d), modelled in Consumption.ssclThreshold)"
-  | "1100 capital gains" => .replace LkGlobal.Y2026.TrustGains.families
+  | "1100 capital gains" => .replace LkGlobal.Y2026.Req53TrustCgt.capitalFamilies
   | "1200 corporate income tax and withholding" =>
     .same "First Schedule para. 4 (1) (company rate 30 %) not amended; s. 84A (1A), s. 85 (1B), s. 73 (1) (c) and First Schedule para. 10 (1) (d) (non-resident withholding rates: dividends 15 %, interest 10 %, royalties 14 %, technical/service fees 14 %) not amended: Inland Revenue (Amendment) Act No. 11 of 2026 (text) amends s. 84 (2), 84 (3) (f), 85 (1C) (c), 86, 87 and First Schedule paras 1, 2, 3, 5, 7, 4 (2B) (b)"
   | "1100 capital income (final/schedular)" =>
@@ -47,7 +48,7 @@ def plan : YearPlan :=
                { oecd := .estate, why := "Not levied in 2026: not levied in 2026: sri-lanka-law catalogue (625 acts, in force to 2026-10-06; 135 tax acts): the 2025-26 tax acts are IRA (Amendment) No. 2 of 2025 and No. 11 of 2026, VAT (Amendment) No. 4 of 2025 and No. 14 of 2026, SSCL (Amendment) No. 24 of 2025 and No. 1" }],
     notes := ["Sri Lanka 2026: kernel 2.10.0 dated model; family statuses in LkGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => LkGlobal.Excise.unsupported g ++ LkGlobal.Corporate.unsupported args g ++ LkGlobal.Property.unsupported args g ++ LkGlobal.Consumption.unsupported args g ++ LkGlobal.Y2026.Req18VatFinServ.unsupported g ++ LkGlobal.Y2026.TrustGains.unsupported g }
+    unsupported := fun args g => LkGlobal.Excise.unsupported g ++ LkGlobal.Corporate.unsupported args g ++ LkGlobal.Property.unsupported args g ++ LkGlobal.Consumption.unsupported args g ++ LkGlobal.Y2026.Req18VatFinServ.unsupported g ++ LkGlobal.Y2026.Req53TrustCgt.unsupported g }
 
 def model : GlobalModel :=
   let m := LkGlobal.model.forYear plan

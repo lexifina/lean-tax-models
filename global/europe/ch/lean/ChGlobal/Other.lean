@@ -42,11 +42,44 @@ def p13chZhKg : QtyTable := QtyTable.ofCeilings [(1200, 50), (1400, 70), (1600, 
 def p13chZhVeh : List VehicleTax :=
   [ { name := "Verkehrsabgabe (Kanton Zürich)", kinds := ["car"], fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .other],     when := [(.engineCcm, -1, 11000), (.massKg, -1, 3500)], parts := [(.engineCcm, p13chZhCcm), (.massKg, p13chZhKg)], level := .local,     statute := "Verkehrsabgabengesetz ZH (LS 741.1), Verkehrsabgabenverordnung (LS 741.11): Hubraum + Gesamtgewicht" } ]
 
+/-- Cantone Ticino, Imposta di circolazione per automobili (LITC, RL 760.300; formula del Gran Consiglio
+11.12.2023, in vigore dal 01.01.2024, applies 2024-2026; verified on
+https://www4.ti.ch/di/sc/veicoli/imposta-di-circolazione/calcolo-imposta/imposta-automobile):
+«((massa a vuoto x 0.1) + (kW x coefficiente CO2 Kv)) x coefficiente cantonale K» with K = 1.
+Kv: Benzina 2.4, Benzina/Elettrico 1.4, Diesel 2.5, Diesel/Elettrico 1.9 (not separately distinguished in
+canonical VehicleFuel; .hybrid / .pluginHybrid use petrol-hybrid Kv 1.4), Elettrico 0.2, LPG 2.0, CNG 1.9,
+Idrogeno 0.7, Altri carburanti 2.7. Input massKg is read as massa a vuoto for TI vehicles.
+Each Kv is stored as 10*Kv and scaled by multiplierBp := 1000 (x 0.1), rounded half-up to CHF 1. -/
+def p13chTiRule (fuel : VehicleFuel) (kv10 : Int) : VehicleTax :=
+  { name := "Imposta di circolazione (Cantone Ticino)",
+    kinds := ["car"],
+    fuels := [fuel],
+    region := "TI",
+    when := [(.massKg, -1, -1), (.engineKw, -1, -1)],
+    parts := [(.massKg, QtyTable.perUnit 1 1), (.engineKw, QtyTable.perUnit kv10 1)],
+    multiplierBp := 1000,
+    round := { mode := .halfUp },
+    level := .local,
+    statute := "Cantone Ticino, Legge sulle imposte e tasse di circolazione dei veicoli a motore (LITC, RL 760.300; formula del Gran Consiglio 11.12.2023, in vigore dal 2024): ((massa a vuoto × 0.1) + (kW × Kv)) × K (K = 1)" }
+
+def p13chTiVeh : List VehicleTax :=
+  [ p13chTiRule .petrol 24
+  , p13chTiRule .diesel 25
+  , p13chTiRule .electric 2
+  , p13chTiRule .hybrid 14
+  , p13chTiRule .pluginHybrid 14
+  , p13chTiRule .lpg 20
+  , p13chTiRule .cng 19
+  , p13chTiRule .hydrogen 7
+  , p13chTiRule .other 27 ]
+
+def p13chAllVeh : List VehicleTax := p13chTiVeh ++ p13chZhVeh
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5200 Verkehrsabgabe (Kanton Zürich) (13)", covers := [.useOfGoods],
      run := fun args g prev =>
-       vehicleTaxCharges p13chZhVeh g (firstOnly := true) }]
+       vehicleTaxCharges p13chAllVeh g (firstOnly := true) }]
 
 def absent : List Absent :=
   []
@@ -55,10 +88,11 @@ def notes : List String := ["CH 5200 Verkehrsabgabe (Kanton Zürich) zh.ch, Verk
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !(vehicleTaxUnknown "Verkehrsabgabe (Kanton Zürich)" p13chZhVeh g).isEmpty then ["5200 Verkehrsabgabe (Kanton Zürich): a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Verkehrsabgabe (Kanton Zürich)" p13chZhVeh g).isEmpty then ["5200 Verkehrsabgabe (Kanton Zürich): a vehicle no rule reaches: electric and fuel-cell cars (their tariff was not read), cars above 3,5 t or 11 000 cm3, vans, motorcycles, lorries and trailers (incomplete)"] else [])
-  ++ (if !g.vehicles.isEmpty then ["5200 Verkehrsabgabe (Zürich): the input's mass is read as the total weight (Gesamtgewicht, field 33); the canton is taken as Zürich for every vehicle"] else [])
-  ++ (if g.vehicles.any (fun v => decide (2022 ≤ v.firstRegYear)) then ["5200 Verkehrsabgabe (Zürich): the 80 % / 50 % rebate for efficiency categories A and B (at most 130 g/km) in the first four years is not applied: the category is not an input (incomplete)"] else [])
+  let nonTi := g.vehicles.any (fun v => v.region != "TI")
+  (if !(vehicleTaxUnknown "Verkehrsabgabe (Kanton Zürich)" p13chAllVeh g).isEmpty then ["5200 Verkehrsabgabe / Imposta di circolazione: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Verkehrsabgabe (Kanton Zürich)" p13chAllVeh g).isEmpty then ["5200 Verkehrsabgabe (Kanton Zürich): a vehicle no rule reaches: electric and fuel-cell cars (their tariff was not read), cars above 3,5 t or 11 000 cm3, vans, motorcycles, lorries and trailers (incomplete)"] else [])
+  ++ (if nonTi then ["5200 Verkehrsabgabe (Zürich): the input's mass is read as the total weight (Gesamtgewicht, field 33); the canton is taken as Zürich for every non-TI vehicle"] else [])
+  ++ (if g.vehicles.any (fun v => v.region != "TI" && decide (2022 ≤ v.firstRegYear)) then ["5200 Verkehrsabgabe (Zürich): the 80 % / 50 % rebate for efficiency categories A and B (at most 130 g/km) in the first four years is not applied: the category is not an input (incomplete)"] else [])
 
 #guard p11amt p13chZhVeh { kind := "car", fuel := .petrol, engineCcm := 1984, massKg := 1950, firstRegYear := 2019 } == 308
 #guard p11amt p13chZhVeh { kind := "car", fuel := .petrol, engineCcm := 1200, massKg := 1200, firstRegYear := 2019 } == 119
@@ -68,5 +102,10 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p11amt p13chZhVeh { kind := "car", fuel := .hybrid, engineCcm := 1798, massKg := 1800, firstRegYear := 2019 } == 258
 #guard p11amt p13chZhVeh { kind := "car", fuel := .electric, massKg := 2100, firstRegYear := 2023 } == -1
 #guard p11amt p13chZhVeh { kind := "car", fuel := .petrol, engineCcm := 1984, massKg := 3600, firstRegYear := 2019 } == -1
+#guard p11amt p13chTiVeh { kind := "car", fuel := .diesel, engineKw := 100, massKg := 2600, region := "TI" } == 510
+#guard p11amt p13chTiVeh { kind := "car", fuel := .petrol, engineKw := 100, massKg := 2600, region := "TI" } == 500
+#guard p11amt p13chTiVeh { kind := "car", fuel := .diesel, engineKw := 100, massKg := 3000, region := "TI" } == 550
+#guard p11amt p13chTiVeh { kind := "car", fuel := .electric, engineKw := 150, massKg := 3000, region := "TI" } == 330
+#guard p11amt p13chTiVeh { kind := "car", fuel := .petrol, engineKw := 100, massKg := 3000, region := "TI" } == 540
 
 end ChGlobal.Other

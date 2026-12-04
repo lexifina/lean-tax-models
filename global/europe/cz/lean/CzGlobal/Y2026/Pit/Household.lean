@@ -215,23 +215,67 @@ band, other (capital, rent) income at most 50 000 Kč besides withheld income. -
 def pausalBand (h : Household) (i : Nat) (a : Adult) : Nat :=
   pausalBandAtReceipts h i a (seLinesH h i).2
 
-/-- ZVZP § 7 odst. 1: the state pays the health premium for (among others) pensioners and a parent caring for a child
-under 7 or for two children under 15 (písm. b): «alespoň o jedno dítě do 7 let věku nebo nejméně o dvě děti do 15 let
-věku»). Default: an adult with a pension or aged 65+, and the lower earner of a household with a child under 7 or two
-children under 15;
-`czStateInsured` overrides. -/
+/-- ZVZP (Act No. 48/1997 Coll., version 2026-01-01) § 7 odst. 1:
+- písm. b): "poživatele důchodů z důchodového pojištění" (pensioners);
+- písm. k): "osoby osobně a řádně pečující alespoň o jedno dítě do 7 let věku, nejde-li o osoby
+  uvedené v písmenu c) nebo d) nebo není-li dítě umístěno v zařízení s týdenním nebo celoročním
+  pobytem; za takové osoby se považuje vždy pouze jedna osoba, a to buď otec nebo matka dítěte".
+Effective 2026-01-01 the former two-children-under-15 category in písm. k) was repealed.
+`czStateInsured` overrides. When omitted in a two-adult household with a qualifying care child,
+the single § 7(1)(k) slot is assigned symmetrically to the adult not already state-insured
+(pensioner/65+) or a minor, then without insured work/self-employment (non-OECD mode), then with
+strictly lower total income (including pension), tie-breaking to `i = 1` only on an exact tie. -/
 def stateInsured (h : Household) (i : Nat) (inferCare : Bool := true) : Bool :=
   let a := h.adults.getD i default
   match a.stateInsured with
   | some b => b
   | none =>
-    let o := h.adults.getD (if i = 0 then 1 else 0) default
-    let ea := a.wages + pos a.selfEmployment + pos a.selfReceipts
-    let eo := o.wages + pos o.selfEmployment + pos o.selfReceipts
-    decide (a.pension > 0) || decide (a.age ≥ 65) ||
-    (inferCare && (h.children.any (fun c => decide (c.age < 7)) ||
-        decide ((h.children.filter (fun c => decide (c.age < 15))).length ≥ 2)) &&
-      (decide (h.adults.length = 1) || decide (ea < eo) || (decide (ea = eo) && decide (i = 1))))
+    let baseInsured (x : Adult) : Bool :=
+      match x.stateInsured with
+      | some b => b
+      | none => decide (x.pension > 0) || decide (x.age ≥ 65)
+    if baseInsured a then true
+    else
+      let hasCareChild :=
+        if h.year ≥ 2026 then
+          h.children.any (fun c => decide (c.age < 7))
+        else
+          h.children.any (fun c => decide (c.age < 7)) ||
+            decide ((h.children.filter (fun c => decide (c.age < 15))).length ≥ 2)
+      if !(inferCare && hasCareChild) then false
+      else if h.adults.length = 1 then true
+      else if h.adults.length = 2 then
+        let otherIdx := if i = 0 then 1 else 0
+        let o := h.adults.getD otherIdx default
+        let nonCarer (x : Adult) : Bool := baseInsured x || decide (x.age < 18)
+        let hasWork (idx : Nat) (x : Adult) : Bool :=
+          let isSro := x.regime = .sro
+          let sroS := if isSro then min (pos x.sroSalary) (pos x.selfEmployment) else 0
+          let dppSmall := decide (x.dppMonthly > 0) && decide (x.dppMonthly < dppLimitY h.year)
+          let wagesContrib := x.wages + sroS + (if dppSmall then 0 else 12 * pos x.dppMonthly)
+          let (seP, seR) := seLinesH h idx
+          let seProfit := if isSro then 0 else seP
+          let seRec := if isSro then 0 else seR
+          let band := if x.regime = .pausal then pausalBand h idx x else 0
+          decide (wagesContrib > 0) || decide (seProfit ≠ 0) || decide (seRec > 0) || decide (band > 0)
+        let totalInc (x : Adult) : Int :=
+          let sroS := if x.regime = .sro then min (pos x.sroSalary) (pos x.selfEmployment) else 0
+          pos x.wages + pos x.selfEmployment + pos x.selfReceipts + pos x.pension + sroS +
+            12 * pos x.dppMonthly + pos x.taxableCashGifts + pos x.disposalBase
+        if nonCarer a then false
+        else if o.stateInsured == some false || nonCarer o then true
+        else
+          let wa := !h.oecd && hasWork i a
+          let wo := !h.oecd && hasWork otherIdx o
+          if !wa && wo then true
+          else if wa && !wo then false
+          else
+            let ea := totalInc a
+            let eo := totalInc o
+            decide (ea < eo) ||
+              (decide (ea = eo) &&
+                (decide (a.wages < o.wages) || (decide (a.wages = o.wages) && decide (i = 1))))
+      else false
 
 private def personWithChildCredits (h : Household) (i : Nat) (credits : Int) : PersonOut :=
   let a := h.adults.getD i default
@@ -365,31 +409,52 @@ def zmFamilyAt (h : Household) (z : ZmP) : Int :=
   (if nA ≥ 1 then z.first else 0) + (if nA ≥ 2 then z.adult * (nA - 1) else 0)
     + (h.children.map (fun c => z.child c.age)).foldl (· + ·) 0
 
-/-- §35c(2)–(4), (6), (9): an unstated household election, not a transfer of either spouse's bonus. -/
+/-- Act No. 586/1992 Coll. (ZDP, version 2026-01-01) § 35c(1)–(4), (6), (9):
+"(9) Vyživuje-li dítě v jedné společně hospodařící domácnosti více poplatníků, může daňové
+zvýhodnění uplatnit ve zdaňovacím období nebo v tomtéž kalendářním měsíci zdaňovacího období jen
+jeden z nich."
+When `czChildClaimants` is omitted in a 2026 two-adult household, pick symmetrically between
+adult 0 and adult 1 to minimize combined household PIT (tie-breaking toward lower combined positive
+PIT so sleva is preferred over bonus when combined PIT is equal). -/
 private def householdPersons (h : Household) : List PersonOut :=
   let persons := (List.range h.adults.length).map (person h)
   match persons with
   | [first, second] =>
-    let wagesOnly := h.adults.all (fun adult => adult.selfEmployment == 0 && adult.selfReceipts == 0 &&
-      adult.pension == 0 && adult.dppMonthly == 0 && adult.sroSalary == 0) &&
-      h.interest == 0 && h.dividends == 0 && h.capitalGains == 0 && h.shortGains == 0 && h.rentalIncome == 0
-    if (h.year == 2025 || h.year == 2026 || (2022 ≤ h.year && h.year ≤ 2024 && wagesOnly)) &&
-        -- ZDP §35c(1),(9): a child in the common household may be claimed by either parent, married or not
-        h.childClaimants.isEmpty &&
-        first.regime == .standard && second.regime == .standard &&
-        h.children.all (fun child => decide (0 ≤ child.age ∧ child.age < 18)) &&
-        first.tax.childSleva == 0 && first.tax.bonus == 0 && first.tax.bonusLost > 0 then
-      let elected := { h with childClaimants := h.children.map fun _ => 1 }
-      -- §35c(6),(9): elect the child credit only; the historical §35bb preschool-fee claimant is unchanged.
-      let spouse := personWithChildCredits h 1 (childCreditsFor elected 1)
-      if spouse.tax.childSleva + spouse.tax.bonus == first.tax.bonusLost then
+    if h.year == 2026 then
+      if h.childClaimants.isEmpty && !h.children.isEmpty then
+        let elected := { h with childClaimants := h.children.map fun _ => 1 }
         let filer := personWithChildCredits h 0 (childCreditsFor elected 0)
-        -- ZDP §§38k(4),38ch(4); ZSSP §§5(3)(a),6(a): an annual election is not a payroll declaration.
-        if wagesOnly then
-          [{ filer with netForBenefit := first.netForBenefit }, { spouse with netForBenefit := second.netForBenefit }]
-        else [filer, spouse]
+        let spouse := personWithChildCredits h 1 (childCreditsFor elected 1)
+        let pit0 := first.pit + second.pit
+        let pit1 := filer.pit + spouse.pit
+        let posPit0 := pos first.pit + pos second.pit
+        let posPit1 := pos filer.pit + pos spouse.pit
+        if pit1 < pit0 || (pit1 == pit0 && posPit1 < posPit0) then
+          [filer, spouse]
+        else
+          persons
       else persons
-    else persons
+    else
+      let wagesOnly := h.adults.all (fun adult => adult.selfEmployment == 0 && adult.selfReceipts == 0 &&
+        adult.pension == 0 && adult.dppMonthly == 0 && adult.sroSalary == 0) &&
+        h.interest == 0 && h.dividends == 0 && h.capitalGains == 0 && h.shortGains == 0 && h.rentalIncome == 0
+      if (h.year == 2025 || (2022 ≤ h.year && h.year ≤ 2024 && wagesOnly)) &&
+          -- ZDP §35c(1),(9): a child in the common household may be claimed by either parent, married or not
+          h.childClaimants.isEmpty &&
+          first.regime == .standard && second.regime == .standard &&
+          h.children.all (fun child => decide (0 ≤ child.age ∧ child.age < 18)) &&
+          first.tax.childSleva == 0 && first.tax.bonus == 0 && first.tax.bonusLost > 0 then
+        let elected := { h with childClaimants := h.children.map fun _ => 1 }
+        -- §35c(6),(9): elect the child credit only; the historical §35bb preschool-fee claimant is unchanged.
+        let spouse := personWithChildCredits h 1 (childCreditsFor elected 1)
+        if spouse.tax.childSleva + spouse.tax.bonus == first.tax.bonusLost then
+          let filer := personWithChildCredits h 0 (childCreditsFor elected 0)
+          -- ZDP §§38k(4),38ch(4); ZSSP §§5(3)(a),6(a): an annual election is not a payroll declaration.
+          if wagesOnly then
+            [{ filer with netForBenefit := first.netForBenefit }, { spouse with netForBenefit := second.netForBenefit }]
+          else [filer, spouse]
+        else persons
+      else persons
   | _ => persons
 
 def compute (h : Household) : Result :=
