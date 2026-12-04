@@ -1915,7 +1915,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1796409475,
+"mtime": 1796409757,
 "years": [
 2025,
 2026
@@ -1935,7 +1935,7 @@
 "currency": "UZS",
 "exe": "global/asiapac/uz/lean/.lake/build/bin/uzglobal",
 "fx": 12700.0,
-"mtime": 1796392601,
+"mtime": 1796409784,
 "years": [
 2025,
 2026
@@ -2025,7 +2025,7 @@
 "currency": "ZAR",
 "exe": "global/R4/za/lean/.lake/build/bin/zaglobal",
 "fx": 18.1,
-"mtime": 1796311343,
+"mtime": 1796409783,
 "years": [
 2025,
 2026

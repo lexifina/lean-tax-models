@@ -1140,7 +1140,71 @@ def ndTaxesF : Family :=
       r_ndZoneIncentives g ++ r_ndAirTransportationTax g ++
       r_ndHomeRuleCityTax g ++ r_ndHomeRuleCountyTax g ++ r_ndVehicleRegistration g }
 
-def families : List Family := [family, alPropertyF, vtIncomeF, coTaxesF, dcMotorFuelF, ndTaxesF]
+-- Alaska cigarette personal import exemption (2026)
+-- AS 43.50.090(a),(d); AS 43.50.190(a)(3),(c):
+--   38 mills + 62 mills = 100 mills ($0.10) per cigarette.
+--   "The tax imposed under (a) of this section does not apply to the first 400 cigarettes
+--   personally transported into the state by an individual for that individual's personal
+--   consumption during the calendar month."
+-- Official copy: (akleg.gov print).
+def akCigaretteExciseCalc (cigs : Int) (personalImport : Bool) : Int :=
+  let taxable := if personalImport then pos (cigs - 400) else pos cigs
+  divR .halfUp (taxable * 10) 100
+
+def r_akCigaretteExcise (g : CanonGlobal) : List Charge :=
+  match input g "akCigaretteExcise" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let cigs := pos (intField o "cigarettes")
+    let personal := boolField o "personalImport"
+    let taxable := if personal then pos (cigs - 400) else cigs
+    [charge .excise "Alaska cigarette excise tax" taxable id
+       (fun _ => akCigaretteExciseCalc cigs personal)
+       (level := .state)
+       (statute := "AS 43.50.090(a),(d), 43.50.190(a)(3),(c): 100 mills/cigarette, first 400/month personal import exempt; 2026")]
+
+#guard akCigaretteExciseCalc 400 true == 0
+#guard akCigaretteExciseCalc 500 true == 10
+#guard akCigaretteExciseCalc 400 false == 40
+
+-- Alaska alcohol bonded warehouse exemption (2026)
+-- AS 43.60.010(a)(3)-(4): $2.50/gallon (21% ABV or less), $12.80/gallon (>21% ABV).
+-- AS 43.60.011: "The tax imposed in AS 43.60.010 may not be levied on consigned shipments of
+--   alcoholic beverages into the state if the consignments are to state licensed bonded
+--   warehouses in this state until the alcoholic beverage is removed from the warehouse for
+--   sale or consignment to retailers."
+-- Official copy: (akleg.gov print).
+def akAlcoholBondedCalc (gallons : Int) (highAbv : Bool) (bondedWarehouse removedFromWarehouse : Bool) : Int :=
+  if bondedWarehouse && !removedFromWarehouse then 0
+  else
+    let centsPerGal := if highAbv then 1280 else 250
+    divR .halfUp (pos gallons * centsPerGal) 100
+
+def r_akAlcoholBondedExcise (g : CanonGlobal) : List Charge :=
+  match input g "akAlcoholBondedExcise" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let gals := pos (intField o "gallons")
+    let highAbv := intField o "abvBp" > 2100 || strField o "good" == "spirits"
+    let bonded := boolField o "bondedWarehouse"
+    let removed := boolField o "removedFromWarehouse"
+    [charge .excise "Alaska alcoholic beverage excise tax" gals id
+       (fun _ => akAlcoholBondedCalc gals highAbv bonded removed)
+       (level := .state)
+       (statute := "AS 43.60.010(a)(3)-(4), 43.60.011: $2.50/gal <=21% ABV, $12.80/gal >21% ABV; bonded warehouse exempt until removed; 2026")]
+
+#guard akAlcoholBondedCalc 10 false true false == 0
+#guard akAlcoholBondedCalc 10 false true true == 25
+#guard akAlcoholBondedCalc 10 true false false == 128
+
+def akExciseF : Family :=
+  { name := "Alaska cigarette personal import and alcohol bonded warehouse excises (2026)",
+    covers := [],
+    run := fun _ g _ => r_akCigaretteExcise g ++ r_akAlcoholBondedExcise g }
+
+def families : List Family := [family, alPropertyF, vtIncomeF, coTaxesF, dcMotorFuelF, ndTaxesF, akExciseF]
 
 end UsGlobal.Usb10gTaxes
 

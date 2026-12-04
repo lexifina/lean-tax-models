@@ -1840,9 +1840,90 @@ def r_f0692e51 (g : CanonGlobal) : List Charge :=
        (fun x => if nexus then bpOf x 530 else 0)
        (level := .state) (statute := s!"Va. Code Ann. § 58.1-612(C): 5.3% over $100k or 200 tx; {g.year}")]
 
+-- USC-IN-3da4f90f | IC 6-8.1-6-1(c), IC 6-8.1-10-2.1(b); IN DOR Individual Income Tax Overview
+-- Official texts: in.gov/dor/individual-income-taxes/individual-income-tax-overview/ (fetched 2026-12-04)
+-- and IN DOR Income Tax Information Bulletin #15 (ib15.pdf, References: IC 6-8.1-6-1; IC 6-8.1-10-2.1).
+-- DOR Overview: "Interest will be added to any amount owed after the original tax due date, but the
+-- penalty will be waived if both of these conditions are met: You pay at least 90% of the tax expected
+-- to be owed by the original due date. The remaining balance due (including interest) is paid in full
+-- no later than November 16, 2026."
+-- IB #15: "A 10% penalty will be assessed against a taxpayer who files its Indiana ... return past the
+-- due date of the return and does not attach a valid extension of time to file or has not prepaid at
+-- least 90% of the tax reasonably expected to be due by the original due date. ... The penalty is
+-- imposed under IC 6-8.1-10-2.1." ($5 minimum penalty under IC 6-8.1-10-2.1(b)).
+-- Conditions: valid extension flag (extended), >=90% paid by original due date (paidByDueDate*10 >= taxDue*9),
+-- remaining balance paid by extended due date (paidByExtensionDate, default true when extended) all modelled;
+-- statutory interest (IC 6-8.1-10-1) and reasonable-cause abatement not modelled.
+def r_3da4f90f (g : CanonGlobal) : List Charge :=
+  match input g "inExtensionPenalty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let taxDue := pos (intField o "taxDue")
+    let paid := pos (intField o "paidByDueDate")
+    let unpaidAtDue := pos (taxDue - paid)
+    let extended := boolField o "extended"
+    let paidByExt := if has o "paidByExtensionDate" then boolField o "paidByExtensionDate" else true
+    let met90 := paid * 10 >= taxDue * 9
+    let penBase :=
+      if unpaidAtDue <= 0 then 0
+      else if extended && met90 && paidByExt then 0
+      else if extended && met90 && !paidByExt then
+        if has o "unpaidAfterExtension" then pos (intField o "unpaidAfterExtension") else unpaidAtDue
+      else unpaidAtDue
+    let penAmt :=
+      if penBase <= 0 then 0
+      else max (bpOf penBase 1000) 5
+    [charge .other "Indiana extension failure-to-pay penalty" penBase id (fun _ => penAmt)
+      (level := .state)
+      (statute := s!"IC 6-8.1-6-1(c), IC 6-8.1-10-2.1(b): 10% failure-to-pay penalty ($5 min), waived if valid extension + >=90% paid by due date + balance paid by extended due date; {g.year}")]
+
+-- USC-IN-4aceb651 | IC 6-3-2.1; IN DOR Income Tax Information Bulletin #72B (Nov 2026)
+-- Official texts: in.gov/dor/files/reference/ib72b.pdf (Publication Date: November 2026; References:
+-- IC 6-3-2.1) and in.gov/dor/tax-forms/other-forms/ptet/ (fetched 2026-12-04).
+-- IB #72B p. 6 (Tax Computation-General Rule): "To determine the tax, determine the total shares of
+-- adjusted gross income for each owner and multiply the total share by the state individual adjusted
+-- gross income tax rate in effect on the last day of the taxable year. The following rates shall be
+-- used: ... 2025: 3.00%, 2026: 2.95%, 2027 and later: 2.90%."
+-- IB #72B p. 5: Nonresident owners taxed after apportionment and after removal of qualifying investment
+-- partnership income; resident owners taxed either pre-apportionment or post-apportionment; negative
+-- owner AGI treated as zero.
+-- IB #72B p. 11 (2025+): Allowable credits against PTET include passed-through PTET from another entity,
+-- other-state tax credit for resident owners (pre-apportionment) / reverse-credit states, and eligible
+-- pass-through Indiana credits.
+-- Conditions: ptetElection flag (default true when key present), ineligibleEntity flag (trust/estate/
+-- C corp/PTP), residentPreApportionment election, apportionmentBp (default 10000 = 100%),
+-- qualifyingInvPartnershipIncome removal for nonresidents, and 2025+ entity-level credits modelled;
+-- tiered PTE excess-PTET ordering rules and owner-level refundable credit modelled via input credits/separate return.
+def r_4aceb651 (g : CanonGlobal) : List Charge :=
+  match input g "inPtet" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let elected := if has o "ptetElection" then boolField o "ptetElection" else true
+    if !elected || boolField o "ineligibleEntity" then
+      [charge .cit "Indiana pass-through entity tax (PTET)" 0 id (fun _ => 0)
+        (level := .state)
+        (statute := "IC 6-3-2.1, IN DOR IB #72B (Nov 2026): no PTET without valid election by eligible partnership/S corp; 2026")]
+    else
+      let appBp := if has o "apportionmentBp" then min 10000 (pos (intField o "apportionmentBp")) else 10000
+      let directInc := pos (intField o "passThroughIncome")
+      let resRaw := pos (intField o "residentIncome")
+      let resBase := if boolField o "residentPreApportionment" then resRaw else bpOf resRaw appBp
+      let nonresRaw := pos (pos (intField o "nonresidentIncome") - pos (intField o "qualifyingInvPartnershipIncome"))
+      let nonresBase := bpOf nonresRaw appBp
+      let base := directInc + resBase + nonresBase
+      let grossTax := bpOf base 295
+      let credits := pos (intField o "priorEntityPtetCredit") + pos (intField o "otherStateCredit") + pos (intField o "passThroughCredits")
+      let netTax := pos (grossTax - credits)
+      [charge .cit "Indiana pass-through entity tax (PTET)" base id (fun _ => netTax)
+        (level := .state)
+        (statute := "IC 6-3-2.1, IC 6-3-2-1, IN DOR IB #72B (Nov 2026): elective PTET at 2.95% state individual AGI rate less allowable entity credits; 2026")]
+
 -- snippet f06fc7bc
 -- USC-IN-f06fc7bc | DOR Rates, Fees & Penalties (Late Payment Penalty)
 def r_f06fc7bc (g : CanonGlobal) : List Charge :=
+  r_3da4f90f g ++ r_4aceb651 g ++
   match input g "inLatePaymentPenalty" with
   | none => []
   | some o =>

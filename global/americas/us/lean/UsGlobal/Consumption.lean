@@ -1033,21 +1033,38 @@ def alaskaCigaretteBase : ExLine :=
   { good := .cigarettes, name := "Alaska cigarette base excise", num := 1, den := 10,
     statute := "Alaska AS 43.50.090(a)-(b), 43.50.190(a)(3),(b): 38 + 62 mills per cigarette after June 30, 2007, unchanged for 2025/2026; first taxable commercial acquisition; base levy before additional charges and remittance adjustments" }
 
+-- AS 43.50.090(d), AS 43.50.190(c): "The tax imposed under (a) of this section does not apply
+-- to the first 400 cigarettes personally transported into the state by an individual for that
+-- individual's personal consumption during the calendar month." (2025/2026; excess over 400
+-- cigarettes = 400,000 milli-cigarettes taxed at 38 + 62 = 100 mills/cigarette in 2026.)
 def alaskaCigaretteSpends (g : CanonGlobal) : List Spend :=
   let js := (arrField g.raw "consumption").toList
   let d := strField g.raw "date"
   if js.length == g.consumption.length && (g.year == 2025 || g.year == 2026)
       && (dateKey? d).isSome && d.startsWith s!"{g.year}-" then
-    ((g.consumption.zip js).filter fun (s, j) =>
-      s.good == .cigarettes && strField j "good" == "cigarettes" &&
-      strField j "region" == "AK" && strField j "cigaretteDistributionState" == "AK" &&
-      strField j "cigaretteDistributionEvent" == "untaxedSale" &&
-      (strField j "date" == "" || strField j "date" == d) &&
-      s.quantity >= 0 && s.quantity % 1000 == 0 &&
-      strField j "exemption" == "" &&
-      (j.getObjValD "firstAcquisition").compress != "false" &&
-      (["previouslyTaxed", "personalImport", "federalExempt", "tribalExempt"] : List String).all
-        (fun k => (j.getObjValD k).compress != "true")).map (·.1)
+    ((g.consumption.zip js).filterMap fun (s, j) =>
+      let isPersonal := (j.getObjValD "personalImport").compress == "true"
+      let eventOk := strField j "cigaretteDistributionEvent" == "untaxedSale" ||
+        (g.year == 2026 && isPersonal &&
+          (strField j "cigaretteDistributionEvent" == "personalImport" ||
+           strField j "cigaretteDistributionEvent" == ""))
+      let stateOk := strField j "cigaretteDistributionState" == "AK" ||
+        (g.year == 2026 && isPersonal && strField j "cigaretteDistributionState" == "")
+      if s.good == .cigarettes && strField j "good" == "cigarettes" &&
+        strField j "region" == "AK" && stateOk && eventOk &&
+        (strField j "date" == "" || strField j "date" == d) &&
+        s.quantity >= 0 && s.quantity % 1000 == 0 &&
+        strField j "exemption" == "" &&
+        (j.getObjValD "firstAcquisition").compress != "false" &&
+        (["previouslyTaxed", "federalExempt", "tribalExempt"] : List String).all
+          (fun k => (j.getObjValD k).compress != "true")
+      then
+        if isPersonal then
+          if g.year == 2026 && s.quantity > 400000 then
+            some { s with quantity := s.quantity - 400000 }
+          else none
+        else some s
+      else none)
   else []
 
 def alaskaCigaretteScope (g : CanonGlobal) : List String :=
@@ -1083,8 +1100,12 @@ def alaskaAlcoholSpends (g : CanonGlobal) (high : Bool) : List Spend :=
       (j.getObjValD "firstTaxableSale").compress != "false" &&
       -- AS43.60.020(a)(1),(b): complete preceding-month class volume must be explicit.
       (j.getObjValD "monthlyClassTotal").compress == "true" &&
-      (["previouslyTaxed", "bondedMovement", "bondedWarehouse", "exempt"] : List String).all
-        (fun k => (j.getObjValD k).compress != "true")).map (·.1)
+      -- AS 43.60.011: alcohol consigned to a state-licensed bonded warehouse is exempt until
+      -- removed from the warehouse for sale or consignment to retailers.
+      (["previouslyTaxed", "bondedMovement", "exempt"] : List String).all
+        (fun k => (j.getObjValD k).compress != "true") &&
+      ((j.getObjValD "bondedWarehouse").compress != "true" ||
+        (g.year == 2026 && (j.getObjValD "removedFromWarehouse").compress == "true"))).map (·.1)
   else []
 
 /-- AS43.60.020(a)(1),(b): "total number of gallons, including fractional gallons";

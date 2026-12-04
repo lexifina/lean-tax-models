@@ -133,6 +133,7 @@ def boCharges (g : CanonGlobal) : List Charge :=
   let c := g.raw.getObjValD "company"
   if g.entity != .company || !has c "waBo" || !(g.year == 2025 || g.year == 2026) then [] else
   let o := c.getObjValD "waBo"
+  if boolField o "applySmallBusinessCredit" || has o "reportingPeriodMonths" || has o "reportingPeriod" then [] else
   let cls := ["retailing", "wholesaling", "manufacturing", "extracting", "intlInvestmentMgmt"].filter (has o ·)
   (cls.map fun k =>
     let b := pos (intField o k)
@@ -934,7 +935,208 @@ def waSeniorPropertyExemptionFamily : Family :=
   { name := "4106 Washington senior/disabled/veteran residence property exemption and freeze (2025-2026)",
     covers := [.propertyRecurrent], run := fun _ g _ => waSeniorPropertyExemptionCharges g }
 
-def families : List Family := [family, boFamily, premiumFamily, waPropertyFamily, waSeniorPropertyExemptionFamily, waUiFamily, waWorkersCompFamily, seattleSocialHousingFamily, seattleJumpStartFamily]
+/-! ## Small business B&O tax credit (RCW 82.04.4451, 2025-2026)
+
+Official text: RCW 82.04.4451(1)-(3) (eff. until Jan 1, 2029; 2026 c 250 s 7; 2022 c 295 s 1,
+https://app.leg.wa.gov/RCW/default.aspx?cite=82.04.4451):
+- (1): "Except for taxpayers that report at least 50 percent of their taxable amount under RCW 82.04.255,
+  82.04.290(2)(a), 82.04.285, and 82.04.405, the maximum credit for a taxpayer for a reporting period is $55
+  multiplied by the number of months in the reporting period... For a taxpayer that reports at least 50 percent
+  of its taxable amount under RCW 82.04.255, 82.04.290(2)(a), 82.04.285, and 82.04.405, the maximum credit for
+  a taxpayer for a reporting period is $160 multiplied by the number of months in the reporting period"
+- (2): "When the amount of tax otherwise due under this chapter is equal to or less than the maximum credit,
+  a credit is allowed equal to the amount of tax otherwise due under this chapter."
+- (3): "When the amount of tax otherwise due under this chapter exceeds the maximum credit, a reduced credit is
+  allowed equal to twice the maximum credit, minus the tax otherwise due under this chapter, but not less than zero."
+
+Classification rates for the 50%-test provisions:
+- RCW 82.04.255 (real estate brokers): 1.5% (1500/100000).
+- RCW 82.04.290(2)(a) (service and other activities): 1.5% (<$1M prior-year), 1.75% ($1M-<$5M), 2.1% (>=$5M from Oct 1, 2025).
+- RCW 82.04.285(1)-(2) (contests of chance): 1.5% plus 0.26% problem gambling surcharge when >=$50,000/yr (eff. until Jan 1, 2027).
+- RCW 82.04.405 (credit unions non-exempt activities): 1.5% (1500/100000).
+-/
+
+def waBoServiceRateForYear (year : Nat) (prior group : Int) (fromOct2025 : Bool) : Int :=
+  if prior < 1000000 && group < 1000000 then 1500
+  else if year == 2025 && !fromOct2025 then 1750
+  else serviceRate prior group
+
+def waBoSbcEval (grossTax svcCatTaxable totalTaxable months : Int) : Int × Int × Int :=
+  let m := if months > 0 then months else 12
+  let isSvc50 := totalTaxable > 0 && svcCatTaxable * 2 >= totalTaxable
+  let maxCredit := (if isSvc50 then 160 else 55) * m
+  let credit :=
+    if grossTax <= maxCredit then grossTax
+    else pos (2 * maxCredit - grossTax)
+  (maxCredit, credit, pos (grossTax - credit))
+
+def waBoPeriodMonths (o : Json) : Int :=
+  let m := intField o "reportingPeriodMonths"
+  if m > 0 then m
+  else
+    let p := strField o "reportingPeriod"
+    if p == "monthly" then 1
+    else if p == "quarterly" then 3
+    else 12
+
+def waBoComputeWithSbc (year : Nat) (o : Json) : List Charge :=
+  let retail := pos (intField o "retailing")
+  let wholesale := pos (intField o "wholesaling")
+  let mfg := pos (intField o "manufacturing")
+  let extract := pos (intField o "extracting")
+  let intlInv := pos (intField o "intlInvestmentMgmt")
+  let svc := pos (if has o "services" then intField o "services" else intField o "serviceGrossReceipts")
+  let reBrokers := pos (intField o "realEstateBrokers")
+  let gambling := pos (intField o "contestsOfChance")
+  let creditUnions := pos (intField o "creditUnions")
+  let totalTaxable := retail + wholesale + mfg + extract + intlInv + svc + reBrokers + gambling + creditUnions
+  if totalTaxable <= 0 then [] else
+  let prior := pos (intField o "priorYearServiceGross")
+  let group := if has o "affiliatedPriorYearServiceGross" then pos (intField o "affiliatedPriorYearServiceGross") else prior
+  let fromOct2025 := if has o "fromOct2025" then boolField o "fromOct2025" else true
+  let svcRate := waBoServiceRateForYear year prior group fromOct2025
+  let gamblingRate := if gambling >= 50000 then 1760 else 1500
+  let grossTax :=
+    divR .halfUp (retail * 471) 100000
+    + divR .halfUp ((wholesale + mfg + extract) * 484) 100000
+    + divR .halfUp (intlInv * 275) 100000
+    + divR .halfUp (svc * svcRate) 100000
+    + divR .halfUp (reBrokers * 1500) 100000
+    + divR .halfUp (gambling * gamblingRate) 100000
+    + divR .halfUp (creditUnions * 1500) 100000
+  let svcCatTaxable := svc + reBrokers + gambling + creditUnions
+  let months := waBoPeriodMonths o
+  let (maxCred, cred, _) := waBoSbcEval grossTax svcCatTaxable totalTaxable months
+  [charge .other "Washington B&O tax (small business credit)" totalTaxable id (fun _ => grossTax)
+    (credit := cred) (level := .state)
+    (statute := s!"RCW 82.04.4451(1)-(3) (2026 c 250 s 7; 2022 c 295 s 1, TY {year}): gross B&O ${grossTax}, {months}-month max credit ${maxCred}, credit ${cred}")]
+
+def waBoSmallBusinessCharges (g : CanonGlobal) : List Charge :=
+  if !(g.year == 2025 || g.year == 2026) then [] else
+  match targetObj g "waBoSmallBusiness" with
+  | some o => waBoComputeWithSbc g.year o
+  | none =>
+    let c := g.raw.getObjValD "company"
+    let h := g.household.raw
+    if g.entity == .company && has c "waBo" then
+      let o := c.getObjValD "waBo"
+      if boolField o "applySmallBusinessCredit" || has o "reportingPeriodMonths" || has o "reportingPeriod" then
+        waBoComputeWithSbc g.year o
+      else []
+    else
+      let isWa := strField g.raw "usState" == "WA" || strField h "usState" == "WA" || strField c "usState" == "WA"
+      if !isWa then []
+      else if has g.raw "serviceGrossReceipts" then waBoComputeWithSbc g.year g.raw
+      else if has h "serviceGrossReceipts" then waBoComputeWithSbc g.year h
+      else if has c "serviceGrossReceipts" then waBoComputeWithSbc g.year c
+      else []
+
+def waBoSmallBusinessFamily : Family :=
+  { name := "6001 Washington B&O tax with small business credit (RCW 82.04.4451, 2025-2026)",
+    covers := [.other], run := fun _ g _ => waBoSmallBusinessCharges g }
+
+/-! ## Luxury motor vehicle excise tax on sales and leases (RCW 82.08.817; Laws 2026 ch. 255 s. 201)
+
+Official text: RCW 82.08.817(1)-(6) (2026 c 255 s 201; 2025 c 417 s 203, copy
+):
+- (1)(a)-(b): "an additional tax of eight percent" on (i) "the portion of the selling price plus trade-in
+  property of like kind for purchased vehicles in excess of the deduction amount" or (ii) "In the case of a
+  lease requiring periodic payments, is the value of the motor vehicle in excess of the deduction amount
+  specified in subsection (2) of this section, at the inception of the lease, multiplied by eight percent."
+- (2): "The deduction amount is $100,000 for fiscal year 2026. The deduction amount must be annually adjusted
+  on July 1st of each year by increasing the amount by two percent and rounding the result to the nearest
+  whole dollar." -> $100,000 Jan 1-Jun 30, 2026; $102,000 Jul 1-Dec 31, 2026.
+- (3)(a)-(b): Lease tax may be collected proportionally over scheduled lease payments; unpaid balance due on early termination.
+- (4)(a): Exempts (i) commercial motor vehicle (RCW 46.25.010), (ii) GVWR > 10,000 lb other than motor homes
+  (RCW 46.04.305), (iii) "From July 1, 2026, through December 31, 2026, a motor home, as defined in RCW 46.04.305."
+- (4)(b), (6)(b): Exempts RCW 82.08.0317/0264 sales, farm vehicles (except cannabis production), off-road,
+  nonhighway vehicles, and snowmobiles.
+- (6)(c): '"Value of the motor vehicle" means the fair market value of the motor vehicle plus the value of
+  trade-in property of like kind.'
+-/
+
+def waMotorLuxuryDeduction2026 (saleDate : String) : Int :=
+  if decide (saleDate >= "2026-07-01") then 102000 else 100000
+
+def waMotorLuxuryEval (saleDate : String) (priceOrFmv tradeIn : Int)
+    (isCommercial : Bool) (gvwrPounds : Int) (isMotorHome : Bool)
+    (isFarm cannabisUse isOffRoad isNonhighway isSnowmobile statutoryExempt : Bool) : Int × Int × Int :=
+  let ded := waMotorLuxuryDeduction2026 saleDate
+  let totalVal := pos priceOrFmv + pos tradeIn
+  let exempt :=
+    isCommercial
+    || (gvwrPounds > 10000 && !isMotorHome)
+    || (isMotorHome && decide (saleDate >= "2026-07-01"))
+    || (isFarm && !cannabisUse)
+    || isOffRoad || isNonhighway || isSnowmobile || statutoryExempt
+  if exempt then (totalVal, 0, 0)
+  else
+    let excess := pos (totalVal - ded)
+    let tax := divR .halfUp (excess * 800) BP
+    (totalVal, excess, tax)
+
+def waMotorLuxuryCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let c := g.raw.getObjValD "company"
+  let h := g.household.raw
+  let optO : Option Json :=
+    match targetObj g "waMotorLuxury" with
+    | some o => some o
+    | none =>
+      let isWa :=
+        strField g.raw "salesTaxState" == "WA" || strField g.raw "usState" == "WA"
+        || strField h "salesTaxState" == "WA" || strField h "usState" == "WA"
+        || strField c "salesTaxState" == "WA" || strField c "usState" == "WA"
+      if !isWa then none
+      else if has g.raw "motorVehicleLeaseValue" then some g.raw
+      else if has h "motorVehicleLeaseValue" then some h
+      else if has c "motorVehicleLeaseValue" then some c
+      else none
+  match optO with
+  | none => []
+  | some o =>
+    let saleDate :=
+      let d1 := strField o "saleDate"
+      if d1 != "" then d1
+      else let d2 := strField o "date"
+      if d2 != "" then d2
+      else let d3 := strField g.raw "date"
+      if d3 != "" then d3 else "2026-01-01"
+    let basePrice :=
+      if has o "motorVehicleLeaseValue" then pos (intField o "motorVehicleLeaseValue")
+      else if has o "fairMarketValue" then pos (intField o "fairMarketValue")
+      else if has o "sellingPrice" then pos (intField o "sellingPrice")
+      else pos (intField o "price")
+    let tradeIn := pos (intField o "tradeInValue")
+    let isLease := boolField o "isLease" || has o "motorVehicleLeaseValue"
+    let isCommercial := boolField o "isCommercial" || boolField o "commercialMotorVehicle"
+    let gvwr := pos (intField o "gvwrPounds")
+    let isMotorHome := boolField o "isMotorHome" || strField o "vehicleKind" == "motorHome"
+    let isFarm := boolField o "isFarmVehicle"
+    let cannabis := boolField o "cannabisUse"
+    let isOffRoad := boolField o "isOffRoad"
+    let isNonhighway := boolField o "isNonhighway"
+    let isSnowmobile := boolField o "isSnowmobile"
+    let statEx := boolField o "statutoryExempt"
+    let (totalVal, excess, fullTax) :=
+      waMotorLuxuryEval saleDate basePrice tradeIn isCommercial gvwr isMotorHome
+        isFarm cannabis isOffRoad isNonhighway isSnowmobile statEx
+    let leasePayments := pos (intField o "leasePayments")
+    let perPayment := boolField o "perPayment"
+    let dueTax :=
+      if isLease && leasePayments > 0 && perPayment then divR .halfUp fullTax leasePayments
+      else fullTax
+    let ded := waMotorLuxuryDeduction2026 saleDate
+    let mode := if isLease then "lease" else "purchase"
+    [charge .salesTax "Washington luxury motor vehicle tax" totalVal (fun _ => excess) (fun _ => dueTax)
+      (level := .state)
+      (statute := s!"RCW 82.08.817(1)-(4), (6) (2026 c 255 s 201; 2025 c 417 s 203, date {saleDate}): 8.0% {mode} luxury motor vehicle tax above ${ded} deduction")]
+
+def waMotorLuxuryFamily : Family :=
+  { name := "5113 Washington luxury motor vehicle tax (RCW 82.08.817, sales/leases/exemptions, 2026)",
+    covers := [.salesTax], run := fun _ g _ => waMotorLuxuryCharges g }
+
+def families : List Family := [family, boFamily, waBoSmallBusinessFamily, premiumFamily, waPropertyFamily, waSeniorPropertyExemptionFamily, waMotorLuxuryFamily, waUiFamily, waWorkersCompFamily, seattleSocialHousingFamily, seattleJumpStartFamily]
 
 #guard seattleSocialHousingTax [1200000] == (1200000, 200000, 10000)
 #guard seattleSocialHousingTax [1000000] == (1000000, 0, 0)
@@ -977,5 +1179,23 @@ def families : List Family := [family, boFamily, premiumFamily, waPropertyFamily
 #guard seattleJumpStartTax 2026 150000000 0 [600000] == (600000, 600000, 12144)
 #guard seattleJumpStartTax 2026 1500000000 0 [150000, 300000, 600000] == (1050000, 900000, 19818)
 #guard seattleJumpStartTax 2026 8000000 0 [250000] == (250000, 0, 0)
+
+
+-- 2025-2026 WA small business B&O credit checks (RCW 82.04.4451(1)-(3), 2026 c 250 s 7)
+#guard waBoSbcEval 1800 120000 120000 12 == (1920, 1800, 0)
+#guard waBoSbcEval 2400 160000 160000 12 == (1920, 1440, 960)
+#guard waBoSbcEval 4500 300000 300000 12 == (1920, 0, 4500)
+#guard waBoSbcEval 942 0 200000 12 == (660, 378, 564)
+#guard waBoSbcEval 471 0 100000 12 == (660, 471, 0)
+#guard waBoSbcEval 200 15000 15000 1 == (160, 120, 80)
+
+-- 2026 WA luxury motor vehicle tax checks (RCW 82.08.817(1)-(4), (6); 2026 c 255 s 201)
+#guard waMotorLuxuryEval "2026-03-01" 130000 0 false 4500 false false false false false false false == (130000, 30000, 2400)
+#guard waMotorLuxuryEval "2026-08-01" 130000 0 false 4500 false false false false false false false == (130000, 28000, 2240)
+#guard waMotorLuxuryEval "2026-03-01" 90000 35000 false 4500 false false false false false false false == (125000, 25000, 2000)
+#guard waMotorLuxuryEval "2026-03-01" 150000 0 true 8000 false false false false false false false == (150000, 0, 0)
+#guard waMotorLuxuryEval "2026-03-01" 150000 0 false 14000 false false false false false false false == (150000, 0, 0)
+#guard waMotorLuxuryEval "2026-03-01" 150000 0 false 18000 true false false false false false false == (150000, 50000, 4000)
+#guard waMotorLuxuryEval "2026-08-01" 150000 0 false 18000 true false false false false false false == (150000, 0, 0)
 
 end UsGlobal.WashingtonTaxes
