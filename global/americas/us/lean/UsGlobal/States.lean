@@ -792,6 +792,96 @@ def gaPitNotes (g : CanonGlobal) : List String :=
       when (g.year == 2026 && (intField a "tips" > 0 || intField a "overtimePremium" > 0))
         s!"1100 incomplete: Georgia2026 statutory regular tax starts with federal AGI{(gaFederalAgi? g).getD 0},qualified compensation exclusion{gaCompensationExclusion g};4.99percent applies after elected standard/qualified dependent/retirement deductions;wholeUSD display is a convention,2026 settlement rounding not read;standard-versus-itemized election/dependent claim facts and other modifications retain their separate limits"
 
+
+/-- Alabama 2026 PIT extensions (Ala. Code § 40-18-15(a)(13), (a)(23), (a)(28), (a)(29) as amended by
+2026RS HB 527 Enrolled, eff. Oct 1, 2026, operative for tax years beginning on and after Jan 1, 2026).
+Delegates to `StateParams26.charges26 "AL"` unchanged when none of the AL-specific extension keys are present. -/
+def alCharges26 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let married := g.household.married
+  let adults := g.household.adults
+  let filers := if married then adults.take 2 else adults.take 1
+  let adWages := isum (filers.map (fun a => pos a.wages))
+  let topWages := pos (intField h "wages")
+  let addWages := if adWages == 0 then topWages else 0
+  let medExp := pos (intField h "medicalExpenses")
+  let empBizExp := pos (intField h "employeeBusinessExpenses") + pos (intField h "unreimbursedEmployeeBusinessExpenses")
+  let al529 := pos (intField h "al529Contribution") + pos (intField h "alPactContribution")
+  let al529Nq := pos (intField h "al529NonqualifiedWithdrawal")
+  let qualOt := pos (intField h "qualifiedOvertime") + pos (intField h "alQualifiedOvertime")
+  let hasAlExt := medExp > 0 || empBizExp > 0 || al529 > 0 || al529Nq > 0 || qualOt > 0
+  if !hasAlExt then UsGlobal.StateParams26.charges26 "AL" g else
+  let p := UsGlobal.StateParams26.pAL
+  let (filing, baseStAgi, exDed) :=
+    match UsGlobal.StateEngine26.engineCompute p g with
+    | some b => (b.filing, b.stAgi, b.exemptions)
+    | none => (if married then "mfj" else "single", 0, 0)
+  let rawAgi := baseStAgi + addWages
+  -- Ala. Code § 40-18-15(a)(28): PACT/529 contribution deduction up to $5,000/yr; nonqualified withdrawal + 10% addback
+  let al529Ded := min 5000 al529
+  let al529Add := al529Nq + divR .halfUp (al529Nq * 10) 100
+  -- Ala. Code § 40-18-15(a)(29) (2026RS HB 527 Enrolled): qualified overtime deduction up to $1,000/taxpayer, 2026-2028
+  let otCap := if married then 2000 else 1000
+  let otDed := min otCap qualOt
+  let stAgi := pos (rawAgi + al529Add - al529Ded - otDed)
+  -- Optional standard deduction from pAL.stdTable (Ala. Code § 40-18-15(b))
+  let stdAmt :=
+    match p.stdTable.find? (fun r => stAgi < r.1) with
+    | some r =>
+      if filing == "mfj" then r.2.2.1
+      else if filing == "hoh" then r.2.2.2.1
+      else if filing == "mfs" then r.2.2.2.2
+      else r.2.1
+    | none => 0
+  -- Itemized deductions: medical excess over 4.0% of AGI (§ 40-18-15(a)(13)); unreimbursed employee business expenses excess over 2.0% of AGI (§ 40-18-15(a)(23))
+  let baseItem := if (h.getObjVal? "itemizedDeductions").toOption.isSome then pos (intField h "itemizedDeductions") else 0
+  let medDed := pos (medExp - divR .halfUp (stAgi * 400) BP)
+  let empBizDed := pos (empBizExp - divR .halfUp (stAgi * 200) BP)
+  let itemTot := baseItem + medDed + empBizDed
+  let ded := max stdAmt itemTot
+  let taxable := pos (stAgi - ded - exDed)
+  let gross := divR .halfUp (UsGlobal.StateEngine26.taxBp p filing taxable) BP
+  [charge .pit "Alabama income tax" stAgi (fun _ => taxable) (fun _ => gross) (level := .state)
+    (statute := s!"Alabama income tax, tax year 2026 (Ala. Code §§ 40-18-5, 40-18-15(a)(13),(23),(28),(29), 2026RS HB 527 Enrolled); filing {filing}, AL AGI {stAgi}, ded {ded}, taxable {taxable}")]
+
+/-- Parse a decimal share in [0, 1] from JSON into basis points [0, 10000]. -/
+def alShareBp (j : Json) (k : String) (defaultBp : Int := 10000) : Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) => min 10000 (pos (divR .halfUp (n.mantissa * 10000) ((10 : Int) ^ n.exponent)))
+  | _ => defaultBp
+
+/-- Alabama 2026 Corporate Income Tax (6.5%, single sales factor apportionment, apportioned federal income tax
+deduction; Ala. Const. Amend. 662; Ala. Code §§ 40-18-1 to 40-18-59, 40-27-1 to 40-27-6) and Financial Institution
+Excise Tax (6.5%; Ala. Code §§ 40-16-1 to 40-16-11). -/
+def alCompanyCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.year != 2026 then [] else
+  let c := co g
+  if strField c "usState" != "AL" then [] else
+  let hasAlCo := ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales"].any (has c ·)
+  if !hasAlCo then [] else
+  let et := strField c "entityType"
+  let inc := if has c "netIncome" then pos (intField c "netIncome") else pos (intField c "alNetIncome")
+  let sBp :=
+    if has c "alSalesShare" then alShareBp c "alSalesShare" 10000
+    else if pos (intField c "totalSales") > 0 && has c "alSales" then
+      min 10000 (pos (divR .halfUp (pos (intField c "alSales") * 10000) (pos (intField c "totalSales"))))
+    else 10000
+  if et == "financial_institution" || et == "bank" || et == "fiet" then
+    let alInc := divR .halfUp (inc * sBp) BP
+    let tax := divR .halfUp (alInc * 650) BP
+    [charge .cit "Alabama financial institution excise tax" inc (fun _ => alInc) (fun _ => tax) (level := .state)
+      (statute := "Ala. Code §§ 40-16-1 to 40-16-11 (2026): Financial Institution Excise Tax at 6.5% of taxable net income")]
+  else if et == "c_corp" || et == "corporation" || et == "" then
+    let alInc := divR .halfUp (inc * sBp) BP
+    let fedTax := if has c "fedTax" then pos (intField c "fedTax") else pos (intField c "federalIncomeTax")
+    let fedDed := divR .halfUp (fedTax * sBp) BP
+    let taxable := pos (alInc - fedDed)
+    let tax := divR .halfUp (taxable * 650) BP
+    [charge .cit "Alabama corporate income tax" inc (fun _ => taxable) (fun _ => tax) (level := .state)
+      (statute := "Ala. Const. Amend. 662; Ala. Code §§ 40-18-1 to 40-18-59, 40-27-1 to 40-27-6 (2026): 6.5% corporate income tax with single sales factor apportionment and apportioned federal income tax deduction")]
+  else []
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -804,6 +894,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   if g.year == 2026 && st == "DE" then UsGlobal.DelawarePit26.charges g
   else if st == "WV" then UsGlobal.WvPit.wvCharges g  -- uso4: WV 2025-2026 in UsGlobal/WvPit.lean
   else if g.year == 2026 && st == "IA" then []  -- uso8: IA 2026 PIT handled in UsGlobal/IaSurtaxes.lean
+  else if g.year == 2026 && st == "AL" then alCharges26 g
   else if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParams26.charges26 st g  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
   else if st == "CA" then
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
@@ -1116,12 +1207,27 @@ SHA256703c725af938b3204fa4ec0c4ebbb97af7695fce9c555a5108e257a6dbe5ac63.
 2025/2026 ordinary tangible retail; price is retailer gross receipts before tax.
 The native ordinary purchase class supplies retail/nonexemption facts; explicit contrary facts exclude it.
 Special goods,exemptions,special jurisdictions,municipal levies and use tax need separate rules. -/
+-- SDCL §§ 10-45-11 (motor fuel taxed under ch. 10-47B), 10-45-12.1 (health services SIC 80,
+-- educational services SIC 82 except 8299), 10-45-14 (qualifying educational institutions & nonprofit
+-- hospitals), 10-45-14.7 (SNAP food stamps), 10-45-14.10 (prescribed human drugs), 10-45-14.11
+-- (prescribed DME & prosthetics), 10-45-14.12 (prescribed medical devices). 2026 statutory exemptions.
+def sdSalesExempt26 (p : Json) : Bool :=
+  let ex := (strField p "exemption").toLower
+  ex == "medical" || ex == "healthcare" || ex == "health_services" || ex == "healthservices"
+    || ex == "rx" || ex == "prescription" || ex == "prescription_drug" || ex == "prescription_drugs" || ex == "prescriptiondrug"
+    || ex == "dme" || ex == "prosthetic" || ex == "medical_device" || ex == "medicaldevice"
+    || ex == "snap" || ex == "food_stamps" || ex == "foodstamps"
+    || ex == "motor_fuel" || ex == "motorfuel" || ex == "gasoline"
+    || ex == "nonprofit_school" || ex == "nonprofitschool" || ex == "school" || ex == "educational_services" || ex == "educationalservices"
+    || ex == "nonprofit_hospital" || ex == "nonprofithospital"
+
 def sdSalesKnown (p : Json) (year : Nat) : Bool :=
   (year == 2025 || year == 2026)
     && has p "kind" && strField p "kind" == "other"
     && has p "region" && strField p "region" == "SD"
     && has p "price" && intField p "price" >= 0
-    && strField p "exemption" == "" && intField p "localRateBp" == 0
+    && (strField p "exemption" == "" || (year == 2026 && sdSalesExempt26 p))
+    && intField p "localRateBp" == 0
     && boolField p "usOrdinaryTaxableRetail" true
     && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp","exemption","usOrdinaryTaxableRetail"]
 
@@ -1130,7 +1236,7 @@ def sdSalesNotes (g : CanonGlobal) : List String :=
     if strField p "salesTaxState" != "SD" then [] else
       when (!sdSalesKnown p g.year)
         s!"5112 incomplete purchase {i+1}: South Dakota retailer sales tax under10-45-2 requires ordinary nonexempt tangible retail inSD,kind=other,region=SD,nonnegative pretax gross receipts and localRateBp=0. Special goods,jurisdictions,exemptions,municipal levies,use tax and years outside2025/2026 require their provisions; missing charge does not determine zero liability" ++
-      when (sdSalesKnown p g.year && (intField p "price" * 420) % BP != 0)
+      when (sdSalesKnown p g.year && !(g.year == 2026 && sdSalesExempt26 p) && (intField p "price" * 420) % BP != 0)
         s!"5112 incomplete purchase {i+1}: South Dakota retailer state tax before integerUSD display is {intField p "price" * 420}/10000 USD under10-45-2; half-up dollar display is an interface convention without a statutory transaction-rounding determination"
 
 /-- W.S.39-15-103(a)(i)(A),104(a)-(b),(f)(i)(A),2025/2026:
@@ -1231,9 +1337,9 @@ def salesOtherCharges (g : CanonGlobal) : List Charge :=
     if st == "KS" && (g.year == 2025 || g.year == 2026) && !ksSalesKnown p g.year then none else
     if st == "AL" && (g.year == 2025 || g.year == 2026) && !alSalesKnown p g.year then none else
     let r := (if (st == "IA" || st == "OK" || st == "LA" || st == "KS" || st == "AL") && g.year != 2025 && g.year != 2026 then 0 else stateRate st) + (if st == "WY" then 0 else if st == "TX" then min 200 (pos (intField p "localRateBp" 0)) else intField p "localRateBp" 0)
-    some (charge .salesTax (if st == "WA" then "Washington local retail sales tax (input rate)" else if st == "WY" then "Wyoming state retail sales tax" else if st == "SD" then "Retail sales tax (SD)" else s!"Sales and use tax ({st})") (pos (intField p "price")) (fun b => if salesExempt p st || (st == "IA" && g.year == 2026 && iaSalesExempt26 p) then 0 else b) (fun b => if st == "WA" then divR .halfUp (waSalesCents b (650 + intField p "localRateBp") - waSalesCents b 650) 100 else if st == "WY" then divR .halfUp (b * 400) BP else if st == "SD" then divR .halfUp (b * 420) BP else if st == "MS" then divR .halfUp (b * 700) BP else if st == "AL" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 400) BP else if st == "KS" && (g.year == 2025 || g.year == 2026) then (if ksFoodQualified p then 0 else divR .halfUp (b * 650) BP) else if st == "LA" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 500) BP else if st == "OK" && (g.year == 2025 || g.year == 2026) then divR .halfUp (okSalesCents b) 100 else if st == "IA" && g.year == 2026 then divR .halfUp (divR .halfUp (b * r) 100) 100 else bp b r)
+    some (charge .salesTax (if st == "WA" then "Washington local retail sales tax (input rate)" else if st == "WY" then "Wyoming state retail sales tax" else if st == "SD" then "Retail sales tax (SD)" else s!"Sales and use tax ({st})") (pos (intField p "price")) (fun b => if salesExempt p st || (st == "IA" && g.year == 2026 && iaSalesExempt26 p) || (st == "SD" && g.year == 2026 && sdSalesExempt26 p) then 0 else b) (fun b => if st == "WA" then divR .halfUp (waSalesCents b (650 + intField p "localRateBp") - waSalesCents b 650) 100 else if st == "WY" then divR .halfUp (b * 400) BP else if st == "SD" then divR .halfUp (b * 420) BP else if st == "MS" then divR .halfUp (b * 700) BP else if st == "AL" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 400) BP else if st == "KS" && (g.year == 2025 || g.year == 2026) then (if ksFoodQualified p then 0 else divR .halfUp (b * 650) BP) else if st == "LA" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 500) BP else if st == "OK" && (g.year == 2025 || g.year == 2026) then divR .halfUp (okSalesCents b) 100 else if st == "IA" && g.year == 2026 then divR .halfUp (divR .halfUp (b * r) 100) 100 else bp b r)
       (event := s!"purchase {i + 1}") (level := if st == "WA" then .local else .state)
-      (statute := if st == "WA" then "RCW82.08.054:local input-rate component,rounded aggregate state/local cents less state cents;local ordinance/rate not determined" else if st == "WY" then s!"W.S.39-15-103(a)(i)(A),39-15-104(a)-(b),(f)(i)(A);{g.year}:4percent state component on ordinary nonexempt tangible retail received withinWyoming;kind=other,region=WY,explicit ordinary-retail declaration;local levies,special goods,services and use tax excluded;integerUSD display convention" else if st == "SD" then s!"SDCL10-45-2,SL2023ch32secs1/19,{g.year}:4.2percent retailer privilege tax on pretax gross receipts from ordinary nonexempt tangible retail inSouthDakota;SDCL10-45-22 permits price addition;municipal levies,use tax,special classes and exemptions excluded;integerUSDdisplay convention" else if st == "MS" then s!"Miss.Code27-65-17(1)(a),HB1(2025)secs3/30,{g.year}:ordinary nonexempt tangible retail inMississippi,7percentstateonly;year-only scenario representsJuly1,explicitdate from2025-07-01;kind=other,region=MS,localRateBp=0;specialclasses/exemptions/food excluded;integerUSDdisplay convention" else if st == "AL" && (g.year == 2025 || g.year == 2026) then s!"Ala.Code40-23-2(1),HB479(2023RS)Section1,HB386(2025RS)Section1,{g.year}:ordinary nonexempt tangible Alabama retail,general4percentstatecomponent,localRateBp=0;food/vehicles/machinery/specialclasses excluded;integerUSDdisplay convention" else if st == "KS" && (g.year == 2025 || g.year == 2026) then s!"K.S.A.79-3603 openingparagraph,(a),79-3603d(a)(3),(b),{g.year}: ordinary nonexempt Kansas tangible retail generalstate component6.5percent; declared qualifyingfood0percent;local/specialdistrictlevies excluded;integerUSDdisplay convention" else if st == "LA" && (g.year == 2025 || g.year == 2026) then s!"LouisianaR.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1),Act11(2024ThirdES)Sections2,6,{g.year}:ordinary nonexempt tangible retail inLouisiana,state-only combined5percent,localRateBp=0;integerUSD display rounding" else if st == "OK" && (g.year == 2025 || g.year == 2026) then s!"68O.S.1354(A)(1),1362(B),{g.year}:4.5percent ordinary nonexempt tangible retail withinOklahoma,declaredkind=other/region=OK,stateportion only,localRateBp=0;statutory whole-cent rounding followed by integerUSD interface display rounding" else if st == "IA" && (g.year == 2025 || g.year == 2026) then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 321.101 (f) (combined local sales and use taxes at most two percent at any location; an input local rate above 2 % is read as 2 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
+      (statute := if st == "WA" then "RCW82.08.054:local input-rate component,rounded aggregate state/local cents less state cents;local ordinance/rate not determined" else if st == "WY" then s!"W.S.39-15-103(a)(i)(A),39-15-104(a)-(b),(f)(i)(A);{g.year}:4percent state component on ordinary nonexempt tangible retail received withinWyoming;kind=other,region=WY,explicit ordinary-retail declaration;local levies,special goods,services and use tax excluded;integerUSD display convention" else if st == "SD" then (if g.year == 2026 && sdSalesExempt26 p then "SDCL 10-45-11, 10-45-12.1, 10-45-14, 10-45-14.7, 10-45-14.10 to 10-45-14.12 (2026): statutory South Dakota retail sales tax exemption ($0)" else s!"SDCL10-45-2,SL2023ch32secs1/19,{g.year}:4.2percent retailer privilege tax on pretax gross receipts from ordinary nonexempt tangible retail inSouthDakota;SDCL10-45-22 permits price addition;municipal levies,use tax,special classes and exemptions excluded;integerUSDdisplay convention") else if st == "MS" then s!"Miss.Code27-65-17(1)(a),HB1(2025)secs3/30,{g.year}:ordinary nonexempt tangible retail inMississippi,7percentstateonly;year-only scenario representsJuly1,explicitdate from2025-07-01;kind=other,region=MS,localRateBp=0;specialclasses/exemptions/food excluded;integerUSDdisplay convention" else if st == "AL" && (g.year == 2025 || g.year == 2026) then s!"Ala.Code40-23-2(1),HB479(2023RS)Section1,HB386(2025RS)Section1,{g.year}:ordinary nonexempt tangible Alabama retail,general4percentstatecomponent,localRateBp=0;food/vehicles/machinery/specialclasses excluded;integerUSDdisplay convention" else if st == "KS" && (g.year == 2025 || g.year == 2026) then s!"K.S.A.79-3603 openingparagraph,(a),79-3603d(a)(3),(b),{g.year}: ordinary nonexempt Kansas tangible retail generalstate component6.5percent; declared qualifyingfood0percent;local/specialdistrictlevies excluded;integerUSDdisplay convention" else if st == "LA" && (g.year == 2025 || g.year == 2026) then s!"LouisianaR.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1),Act11(2024ThirdES)Sections2,6,{g.year}:ordinary nonexempt tangible retail inLouisiana,state-only combined5percent,localRateBp=0;integerUSD display rounding" else if st == "OK" && (g.year == 2025 || g.year == 2026) then s!"68O.S.1354(A)(1),1362(B),{g.year}:4.5percent ordinary nonexempt tangible retail withinOklahoma,declaredkind=other/region=OK,stateportion only,localRateBp=0;statutory whole-cent rounding followed by integerUSD interface display rounding" else if st == "IA" && (g.year == 2025 || g.year == 2026) then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 321.101 (f) (combined local sales and use taxes at most two percent at any location; an input local rate above 2 % is read as 2 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
 
 /-! ### Virginia additional sales taxes by locality (2025/2026)
 Va. Code § 58.1-603.1 A-B (text of 11/30/2026): "a retail sales tax at the rate of 0.70 percent" in each county
@@ -1575,7 +1681,16 @@ def flHomesteadUnresolved (j : Json) (assessed : Int) : Bool :=
       (school.isNone || (assessed > 75000 && school != some true)))
 
 def propertyCharges (g : CanonGlobal) : List Charge :=
-  (arr (g.raw.getObjValD "assets")).zipIdx.filterMap fun (j, i) =>
+  let topAssets := arr (g.raw.getObjValD "assets")
+  let propItems :=
+    if !topAssets.isEmpty then topAssets
+    else if g.year == 2026 then
+      let hhAssets := arr ((hr g).getObjValD "assets")
+      if !hhAssets.isEmpty then hhAssets
+      else if nycRegion (hr g) && (boolField (hr g) "coopCondo" || has (hr g) "section581Value" || has (hr g) "marketValue") then [hr g]
+      else []
+    else []
+  propItems.zipIdx.filterMap fun (j, i) =>
     let isNyc := nycRegion j
     if !has j "propertyState" && !isNyc then none else
     let st := strField j "propertyState"
@@ -1596,11 +1711,45 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
           (if taxClass == "1" then 19972 else if taxClass == "2" then 12423 else if taxClass == "3" then 11119 else if taxClass == "4" then 10859 else 0)
         else
           (if taxClass == "1" then 19843 else if taxClass == "2" then 12439 else if taxClass == "3" then 11108 else if taxClass == "4" then 10848 else 0)
-      let assessed := pos (intField j "assessed" (intField j "assessedValue" v))   -- usbaws2: assessedValue alias
+      -- uso14 (2026-12-04): N.Y. Real Prop. Tax Law §§ 581, 1802 (TY 2026 / FY 2026-27): NYC Class 2 co-op/condo
+      -- rental-income valuation ("State law mandates that condos and co-ops be valued as rental buildings", NYC DOF
+      -- Class 2 Guide, https://www.nyc.gov/assets/finance/downloads/pdf/brochures/class_2_guide.pdf, SHA256 56b2655b...;
+      -- "Tax class 2, 3, and 4: 45%" assessment ratio, https://www.nyc.gov/site/finance/property/property-determining-your-assessed-value.page,
+      -- SHA256 b2128b38...; FY 2026-27 Class 2 rate 12.423%, https://www.nyc.gov/site/finance/property/property-tax-rates.page,
+      -- SHA256 4b4c96ac...). Guarded to tax year 2026 and explicit coopCondo / section581Value / marketValue inputs.
+      let coopCondo26 := g.year == 2026 && taxClass == "2" &&
+        (boolField j "coopCondo" || has j "section581Value" || has j "marketValue")
+      let gross :=
+        if coopCondo26 && !has j "value" then
+          if has j "marketValue" then pos (intField j "marketValue")
+          else if has j "section581Value" then pos (intField j "section581Value")
+          else v
+        else v
+      let assessed :=
+        if coopCondo26 then
+          if has j "assessed" || has j "assessedValue" then
+            pos (intField j "assessed" (intField j "assessedValue" 0))
+          else
+            let mv := if has j "section581Value" then pos (intField j "section581Value")
+                      else if has j "marketValue" then pos (intField j "marketValue")
+                      else v
+            bp mv 4500
+        else
+          pos (intField j "assessed" (intField j "assessedValue" v))   -- usbaws2: assessedValue alias
+      let taxFn : Int → Int :=
+        if coopCondo26 && has j "taxRateBp" then
+          fun b => bp b (intField j "taxRateBp" 0)
+        else
+          fun b => divR .down (b * rate) 100000
+      let stNote :=
+        if coopCondo26 then
+          s!"N.Y. RPTL §§ 581, 1801-1803 (NYC Class 2 co-op/condo rental-income valuation and 45% level of assessment); NYC DOF Property Tax Rates FY {fy} Class 2 (12.423% default or supplied taxRateBp): https://www.nyc.gov/site/finance/property/property-tax-rates.page; https://www.nyc.gov/site/finance/property/property-determining-your-assessed-value.page."
+        else
+          s!"N.Y. RPTL §§ 1801-1803 (special assessing units and class base proportions); New York City DOF, Property Tax Rates by Class, fiscal year {fy}, class {taxClass}: https://www.nyc.gov/site/finance/property/property-tax-rates.page (2025/26 also https://data.cityofnewyork.us/resource/7zb8-7bpk.csv). The supplied assessed value is the tax base; assessment, exemption and abatement eligibility are not recomputed."
       if (g.year != 2025 && g.year != 2026) || rate == 0 then none else
-        some (charge .propertyRecurrent s!"Real property tax (New York City, class {taxClass})" v (fun _ => assessed) (fun b => divR .down (b * rate) 100000)
+        some (charge .propertyRecurrent s!"Real property tax (New York City, class {taxClass})" gross (fun _ => assessed) taxFn
           (event := ev) (level := .local)
-          (statute := s!"N.Y. RPTL §§ 1801-1803 (special assessing units and class base proportions); New York City DOF, Property Tax Rates by Class, fiscal year {fy}, class {taxClass}: https://www.nyc.gov/site/finance/property/property-tax-rates.page (2025/26 also https://data.cityofnewyork.us/resource/7zb8-7bpk.csv). The supplied assessed value is the tax base; assessment, exemption and abatement eligibility are not recomputed."))
+          (statute := stNote))
     else if st == "FL" then
       if FloridaHomestead.requested j then FloridaHomestead.chargeFor g.year j ev else
       let cap := min 300 (intField j "cpiBp" 290)
@@ -2175,7 +2324,8 @@ def keyed (g : CanonGlobal) : Bool :=
   has (hr g) "usState" || ((strField (hr g) "region").startsWith "SC-Horry" && has (hr g) "propertyType") || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
   || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
   || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal" || ((strField j "region").startsWith "SC-Horry" && has j "propertyType"))
-  || (g.entity == .company && (["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo", "vaPtet", "azPtet", "ncPtet", "ilPtet", "ilPassThroughWithholding"].any (has (co g) ·) || (strField (co g) "usState" == "IL" && ["ptetElection", "ilPtetElected", "nonresidentDistributiveShare", "ilNonresidentShare"].any (has (co g) ·)) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added
+  || (g.year == 2026 && (nycRegion (hr g) || (arr ((hr g).getObjValD "assets")).any nycRegion))
+  || (g.entity == .company && (["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo", "vaPtet", "azPtet", "ncPtet", "ilPtet", "ilPassThroughWithholding"].any (has (co g) ·) || (strField (co g) "usState" == "IL" && ["ptetElection", "ilPtetElected", "nonresidentDistributiveShare", "ilNonresidentShare"].any (has (co g) ·)) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added (|| (g.year == 2026 && strField (co g) "usState" == "AL" && ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales"].any (has (co g) ·)))
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
@@ -2344,7 +2494,7 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g ++ StatePitB3.ptetCompanyCharges g ++ StatePitB2.ncCompanyCharges g ++ UsGlobal.WvPit.wvCompanyCharges g else statePit g ++ PaPit.nonresCharges g ++ UsGlobal.StateParams26.nonres26 g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ MaEstate.charges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g ++ StatePitB3.ptetCompanyCharges g ++ StatePitB2.ncCompanyCharges g ++ UsGlobal.WvPit.wvCompanyCharges g ++ alCompanyCharges g else statePit g ++ PaPit.nonresCharges g ++ UsGlobal.StateParams26.nonres26 g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ MaEstate.charges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           -- usb1 30 Nov 2026: N.Y. Tax Law § 954 (a) (3): taxable gifts (IRC § 2503) within three years of death, deaths before 2032
@@ -2842,7 +2992,96 @@ def chicagoPropertyF : Family :=
           (event := s!"asset {i+1}") (level := .local)
           (statute := "Cook County Assessor (10 % assessment level, class 2), IDOR final 2025 equalizer 3.0300, Cook County Clerk 2025 Tax Rate Report: City of Chicago composite 6.853 %; 35 ILCS 200/15-175 general homestead 10,000 EAV")] }
 
-def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
+/-- SDCL § 61-5-25.7 (SL 2025, ch. 199, § 2, eff. Jan 1, 2026): 2026 employer contribution rate
+schedules A, B and C by reserve ratio in basis points (e.g. -700 = -7.00%, 0 = 0.00%, 225 = 2.25%).
+U.S. DOL ETA Significant Provisions of State UI Laws (Effective January 2026) confirms 2026 SD
+range 0.00%-8.52% (Schedule C active under SDCL § 61-5-25). -/
+def sdUiScheduleBp (sched : String) (rrBp : Int) : Int :=
+  let (a, b, c) : Int × Int × Int :=
+    if rrBp < -700 then (939, 924, 852)
+    else if rrBp < -650 then (889, 874, 802)
+    else if rrBp < -600 then (839, 824, 752)
+    else if rrBp < -550 then (789, 774, 702)
+    else if rrBp < -500 then (739, 724, 652)
+    else if rrBp < -450 then (689, 674, 602)
+    else if rrBp < -400 then (639, 624, 552)
+    else if rrBp < -350 then (589, 574, 502)
+    else if rrBp < -300 then (539, 524, 452)
+    else if rrBp < -250 then (489, 474, 402)
+    else if rrBp < -200 then (439, 424, 352)
+    else if rrBp < -150 then (389, 374, 302)
+    else if rrBp < -100 then (339, 324, 252)
+    else if rrBp < -75 then (289, 274, 202)
+    else if rrBp < -50 then (239, 224, 152)
+    else if rrBp < -25 then (189, 174, 102)
+    else if rrBp < 0 then (139, 124, 52)
+    else if rrBp < 50 then (89, 74, 2)
+    else if rrBp < 75 then (64, 49, 0)
+    else if rrBp < 100 then (49, 34, 0)
+    else if rrBp < 125 then (29, 14, 0)
+    else if rrBp < 150 then (19, 4, 0)
+    else if rrBp < 175 then (9, 0, 0)
+    else (0, 0, 0)
+  if sched == "A" then a else if sched == "B" then b else c
+
+/-- SDCL § 61-5-29: Investment in South Dakota's Future fee (0.55% for new employers;
+experience-rated scale 0.53% down to 0.00% by reserve ratio). -/
+def sdUiInvestmentBp (expRated : Bool) (rrBp : Int) : Int :=
+  if !expRated then 55
+  else if rrBp < 100 then 53
+  else if rrBp < 120 then 50
+  else if rrBp < 130 then 40
+  else if rrBp < 140 then 30
+  else if rrBp < 150 then 20
+  else if rrBp < 160 then 10
+  else 0
+
+/-- SDCL §§ 61-1-46 ($15,000 wage base), 61-5-24 (new employer 1.20%/1.00% non-construction,
+6.00%/3.00% construction), 61-5-25, 61-5-25.7 (2026 experience-rated Schedules A-C, Schedule C
+active per USDOL Jan 2026), 61-5-28.1 (SL 2025, ch. 199, § 3: 0.08% administrative fee for
+experience-rated employers with reserve ratio < 2.25%), 61-5-29 (investment fee). -/
+def sdEmployerUiCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let triggered := (strField g.raw "usState" == "SD" && has g.raw "employerWages") || has g.raw "sdEmployerUi"
+  if !triggered then [] else
+  let o := if has g.raw "sdEmployerUi" then g.raw.getObjValD "sdEmployerUi" else g.raw
+  let wageBase : Int := 15000
+  let taxable : Int :=
+    if has o "wages" then
+      (arr (o.getObjValD "wages")).foldl (fun s w =>
+        let v := match w with | .num n => numToInt n | _ => 0
+        s + min (pos v) wageBase) 0
+    else
+      let emps := max 1 (intField o "employees" 1)
+      min (pos (intField o "employerWages")) (emps * wageBase)
+  let expRated := boolField o "experienceRating" false
+  let rrBp := intField o "reserveRatioBp" 0
+  let schedRaw := (strField o "uiSchedule").toUpper
+  let sched := if schedRaw == "A" || schedRaw == "B" || schedRaw == "C" then schedRaw else "C"
+  let yr := max 1 (intField o "employerYear" 1)
+  let posBal := boolField o "positiveBalance" true
+  let cons := boolField o "construction" false
+  let raBp :=
+    if expRated then
+      if has o "experienceRateBp" then pos (intField o "experienceRateBp")
+      else sdUiScheduleBp sched rrBp
+    else if cons then
+      (if yr >= 2 && posBal then 300 else 600)
+    else
+      (if yr >= 2 && posBal then 100 else 120)
+  let invBp := sdUiInvestmentBp expRated rrBp
+  let admBp := if expRated && rrBp < 225 then 8 else 0
+  let totalBp := raBp + invBp + admBp
+  let due := divR .halfUp (taxable * totalBp) BP
+  [flatCharge .sscEmployer "South Dakota reemployment assistance tax and fees" due
+    (level := .state) (base := taxable) (bearer := .employer)
+    (statute := s!"SDCL §§ 61-1-46 ($15,000 wage base), 61-5-24, 61-5-25, 61-5-25.7 (Schedule {sched}), 61-5-28.1 (admin fee {admBp} bp), 61-5-29 (investment fee {invBp} bp); 2026 total rate {totalBp} bp (RA {raBp} bp + investment {invBp} bp + admin {admBp} bp)")]
+
+def sdUiF : Family :=
+  { name := "2106 South Dakota reemployment assistance tax and fees (2026)",
+    covers := [.sscEmployer], run := fun _ g _ => sdEmployerUiCharges g }
+
+def families : List Family := [stateF, waMotorSaleF, sdUiF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
