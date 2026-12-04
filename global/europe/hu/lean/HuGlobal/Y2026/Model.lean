@@ -112,12 +112,20 @@ def regadoHalves (kw : Int) : Int :=
   if kw ≤ 80 then 2 else if kw ≤ 100 then 3 else if kw ≤ 120 then 4 else if kw ≤ 140 then 6
   else if kw ≤ 180 then 8 else if kw ≤ 250 then 12 else 18
 
+/-- 2003. évi CX. tv. Melléklet I. 2. (motorkerékpárok): multiplier by engine power (kW). -/
+def regadoMotoMult (kw : Int) : Int :=
+  if kw ≤ 10 then 1 else if kw ≤ 40 then 2 else if kw ≤ 70 then 4 else 5
+
 def regado26 : Family :=
-  { name := "5200 Regisztrációs adó (személygépkocsi)", covers := [.useOfGoods],
+  { name := "5200 Regisztrációs adó (személygépkocsi és motorkerékpár)", covers := [.useOfGoods],
     run := fun _ g _ =>
       if g.year != 2026 then [] else
       ((arrField g.raw "assets").toList.zipIdx).filterMap fun (j, i) =>
-        if strField j "kind" != "vehicle" || !(strField j "vehicleKind" == "car" || strField j "vehicleKind" == "") then none else
+        if strField j "kind" != "vehicle" then none else
+        let vk := (strField j "vehicleKind").toLower
+        let isCar := vk == "car" || vk == ""
+        let isMoto := vk == "motorcycle"
+        if !(isCar || isMoto) then none else
         let fr := intField j "firstRegYear"
         let newHere := fr == (g.year : Int) && boolField j "huFirstRegistrationInHungary" true
         let usedImport := fr < (g.year : Int) && boolField j "huFirstRegistrationInHungary"
@@ -125,6 +133,17 @@ def regado26 : Family :=
         let fuel := (strField j "fuel").toLower
         let kw := intField j "engineKw"
         if kw <= 0 then none else
+        let months := if newHere then 0 else intField j "ageMonths" ((g.year - fr) * 12)
+        if isMoto then
+          if fuel == "electric" then
+            some (flatCharge .useOfGoods "Regisztrációs adó (elektromos motorkerékpár)" 0 (event := s!"asset {i + 1}") (level := .central)
+              (statute := "2003. évi CX. tv. Melléklet I. 2. 6. kategória: 0"))
+          else
+            let base := 47000 * regadoMotoMult kw
+            let due := base * (100 - regadoReduction months) / 100
+            some (flatCharge .useOfGoods "Regisztrációs adó (motorkerékpár)" due (event := s!"asset {i + 1}") (level := .central) (base := base)
+              (statute := "2003. évi CX. tv. §§ 1, 3, 8 (5), Melléklet I. 2 and II.; 2026 unit 47 000 Ft (NAV, 27 Oct 2025)"))
+        else
         let env := if (strField j "euroClass").toLower == "euro6" then 15 else intField j "huEnvClass"
         let hybrid := fuel == "hybrid" || fuel == "phev" || fuel == "pluginhybrid"
         if fuel == "electric" then some (flatCharge .useOfGoods "Regisztrációs adó (környezetkímélő gépkocsi)" 0 (event := s!"asset {i + 1}") (level := .central)
@@ -133,13 +152,14 @@ def regado26 : Family :=
         -- column factor in tenths
         let col : Int := if hybrid || (env > 14 && fr > 2020) then 10 else if env > 14 then 15
           else if env ≥ 12 then 60 else if env ≥ 9 then 120 else 240
-        let months := if newHere then 0 else intField j "ageMonths" ((g.year - fr) * 12)
         let base := 47000 * regadoHalves kw * col / 20
         let due := base * (100 - regadoReduction months) / 100
         some (flatCharge .useOfGoods "Regisztrációs adó (személygépkocsi)" due (event := s!"asset {i + 1}") (level := .central) (base := base)
           (statute := "2003. évi CX. tv. §§ 1, 3, 8 (5), Melléklet I. 1 and II.; 2026 unit 47 000 Ft (NAV, 27 Oct 2025)")) }
 
 #guard 47000 * regadoHalves 251 * 10 / 20 == 423000 && 47000 * regadoHalves 250 * 10 / 20 == 282000
+#guard 47000 * regadoMotoMult 5 == 47000 && 47000 * regadoMotoMult 40 == 94000 && 47000 * regadoMotoMult 70 == 188000 && 47000 * regadoMotoMult 71 == 235000
+#guard 47000 * regadoMotoMult 55 * (100 - regadoReduction 120) / 100 == 41360 && 47000 * regadoMotoMult 55 * (100 - regadoReduction 12) / 100 == 154160 && 47000 * regadoMotoMult 55 * (100 - regadoReduction 48) / 100 == 103400
 
 def model : GlobalModel :=
   { modelBase26 with

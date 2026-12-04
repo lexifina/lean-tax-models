@@ -303,14 +303,22 @@ def compute (h : House) : Result :=
     else famFrameYear h.year h.deps h.bens h.disabledKids))
   let frame := frameAfterInYearCredit frame0 h.inYearCredit
   let famBases := List.zipWith (fun b e => if e then b else 0) rests2 eligible
-  -- Szja tv. § 29/B (1a), (1d): joint claimants choose the allocation by amount.
-  -- For two positive bases without declared shares, this simulation divides the frame equally.
+  -- Szja tv. (1995. évi CXVII. tv.) § 29/B (1a), (1d): joint claimants choose the allocation by amount.
+  -- In 2026, for two positive bases without declared shares, split 50/50 first and spill any unused
+  -- share to the other spouse's remaining positive base so no eligible family allowance is discarded.
   let fam :=
     match famBases with
     | [b1, b2] =>
       if h.couple && b1 > 0 && b2 > 0 then
         let half := frame / 2
-        [min (pos b1) half, min (pos b2) (frame - half)]
+        let a1 := min (pos b1) half
+        let a2 := min (pos b2) (frame - half)
+        if h.year == 2026 then
+          let spill1 := min (pos b1 - a1) (pos (frame - half - a2))
+          let spill2 := min (pos b2 - a2) (pos (half - a1))
+          [a1 + spill1, a2 + spill2]
+        else
+          [a1, a2]
       else fillOrder famBases frame
     | _ => fillOrder famBases frame
   let unused := pos (frame - sumInts fam)

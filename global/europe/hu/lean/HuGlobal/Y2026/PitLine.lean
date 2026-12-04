@@ -43,8 +43,10 @@ def both (s : String) : (Int × Json) × (Int × Json) :=
 #guard HuTax26.szochoMinMonthlyFor 2026 == 322800 && HuTax26.szochoMinMonthlySkilledFor 2026 == 373200 && HuTax26.personalMonthlyFor 2026 == 107600
 #guard HuTax26.szochoMinYearFor 2026 false == 3873600 && HuTax26.szochoMinYearFor 2026 true == 4478400
 #guard HuTax26.szochoMinYearFor 2025 false == 3925800
--- Szja tv. § 29/A (2), § 29/B (1a), (1d): 2026 two-child frame 266 660 x 2 x 12 = 6 399 840; equal allocation with one base below half (2025 frame 3 999 960).
-#guard both "{\"id\":\"f\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":7000000},{\"age\":38,\"wages\":3000000}],\"married\":true,\"children\":[{\"age\":4},{\"age\":8}]}" == ((570012, toJson (1850000 : Int)), (900006, toJson (1850000 : Int)))
+-- Szja tv. § 29/A (2), § 29/B (1a), (1d): 2026 two-child frame 266 660 x 2 x 12 = 6 399 840; 50/50 with unused-share spillover (3 399 840 + 3 000 000 = 6 399 840; PIT 540 024; 2025 frame 3 999 960).
+#guard both "{\"id\":\"f\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":7000000},{\"age\":38,\"wages\":3000000}],\"married\":true,\"children\":[{\"age\":4},{\"age\":8}]}" == ((540024, toJson (1850000 : Int)), (900006, toJson (1850000 : Int)))
+-- Szja tv. § 29/B (1a), (1d): unused share spills from low-wage spouse (wages 1) to higher-wage spouse (4 227 743), zero PIT in 2026.
+#guard jsonIncomeTax (pitLine26 [] (P "{\"id\":\"f2\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":1},{\"age\":38,\"wages\":4227743}],\"married\":true,\"children\":[{\"age\":3},{\"age\":12}]}")) == 0
 -- under 25 all year, 9 600 000: cap 12 x 715 765 = 8 589 180 (2025: 12 x 656 785)
 #guard both "{\"id\":\"y\",\"year\":2025,\"adults\":[{\"age\":22,\"wages\":9600000,\"huBirthMonth\":7}],\"married\":false,\"children\":[]}" == ((151623, toJson (1776000 : Int)), (257787, toJson (1776000 : Int)))
 -- under-30 mother, 12 000 000, one child: no cap in 2026 (2025: 12 x 656 785)
