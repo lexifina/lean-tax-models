@@ -22,9 +22,11 @@ Three repositories share these models and one source of law.
 | [tax-calculator-search](https://github.com/lexifina/tax-calculator-search) | official tax calculators run against these models, and the calculator mistakes found (private for now) |
 | [tax-code-search](https://github.com/lexifina/tax-code-search) | drafting faults in the text of tax laws: dead references, contradictions, language versions that differ |
 
-This repository is a history of the model sources only. It is written by a snapshot job on the build server every
-five minutes: one commit per pass in which something changed, with the countries and shared files named in the
-message. Tests, held-out test cases, statute texts, results, and tooling folders are not here.
+This repository is a history of the model sources only. Most commits come from a snapshot job on the build server
+every five minutes: one commit per pass in which something changed, with the countries and shared files named in the
+message. Corrections sent as issues or pull requests to [Global law](https://github.com/lexifina/global-law) are
+committed under their authors' names. Tests, held-out test cases, statute texts, results, and tooling folders are not
+here.
 
 ## Earlier models
 
