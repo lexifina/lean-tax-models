@@ -65,7 +65,20 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then (let a := seOf g; if a.any (0 < ·.2) then [flatCharge .pit "IRPS on categoria B income" (stackedFrom m args g ([]) a) (event := "business income") (statute := "Código do IRPS categoria B, aggregated with categoria A at the progressive rates") (base := sumInts (a.map (·.2)))] else []) else [])
+  (let a := seOf g
+   if a.any (0 < ·.2) then
+     if m.year == "2026" then
+       let c := m.route g
+       let catB := a.map (·.2)
+       let due := CvTax.englobamentoCatAB c catB - CvTax.englobamentoCatAB c (catB.map fun _ => 0)
+       [flatCharge .pit "IRPS on categoria B income" due (event := "business income")
+         (statute := "Código do IRPS (Lei n.º 78/VIII/2014, rep. Lei n.º 116/IX/2021) arts. 1.º(2), 28.º(2)(a), 29.º(1)(b), 32.º(2)-(3), 45.º, 46.º: categoria B (contabilidade organizada), englobamento sem dedução específica do art. 28.º(2)(a)")
+         (base := sumInts catB)]
+     else
+       [flatCharge .pit "IRPS on categoria B income" (stackedFrom m args g ([]) a) (event := "business income")
+         (statute := "Código do IRPS categoria B, aggregated with categoria A at the progressive rates")
+         (base := sumInts (a.map (·.2)))]
+   else [])
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=

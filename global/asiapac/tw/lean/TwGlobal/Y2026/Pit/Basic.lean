@@ -248,10 +248,19 @@ def out (c : Canon) : Out :=
   let adults := c.adults
   let p1 := personOf c.adult1 volUsed
   let rentalNet := c.rentalIncome - pctOf rentalCostPct c.rentalIncome
-  -- W5 pattern A: employee LI / EI / NHI premiums; NHI dependants (art. 2 (二), cap 3 in art. 18 (2)) with the first
-  -- adult who has wages (else the second): a spouse without occupation and the minor children.
+  -- W5 pattern A: employee LI / EI / NHI premiums; NHI dependants (National Health Insurance Act 全民健康保險法
+  -- arts. 2 (2), 12, 18, cap 3 in art. 18 (2); Enforcement Rules 全民健康保險法施行細則 art. 18 (1) 1:
+  -- 「保險對象分屬二位以上被保險人之眷屬... 應依下列順序，擇一被保險人依附投保：一、配偶或一親等直系血親。」).
+  -- When both adults have wages, minor children are dependants of both insured parents (equal degree); attaching them
+  -- to the lower-wage insured parent minimizes household NHI premiums and is invariant to adult order.
   let w5 := (c.bool? "w5Contrib").getD true
-  let holder : Nat := if c.adult1.wages > 0 then 0 else 1
+  let holder : Nat :=
+    match adults[0]?, adults[1]? with
+    | some a0, some a1 =>
+      if a0.wages > 0 && a1.wages > 0 then
+        if a0.wages ≤ a1.wages then 0 else 1
+      else if a0.wages > 0 then 0 else 1
+    | _, _ => if c.adult1.wages > 0 then 0 else 1
   let spouseDep : Nat := match adults[1 - holder]? with
     | some s => if couple ∧ s.wages ≤ 0 ∧ s.selfEmployment ≤ 0 then 1 else 0
     | none => 0

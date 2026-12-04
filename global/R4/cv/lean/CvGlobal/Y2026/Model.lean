@@ -63,8 +63,25 @@ def shareSales26 : Family :=
           (fun v => divR .down v 100) (event := s!"disposal {i + 1}") (level := .central)
           (statute := "Código do IRPS arts. 17.º (1) (c), 41.º, 42.º (1) (d), 51.º a), 73.º")) }
 
+/-- Decreto-Lei n.º 48/2009 (B.O. I Série n.º 44, 23 Nov 2009) arts. 4.º, 17.º, 27.º(1), 30.º;
+INPS Obrigações (19.5 %) and February 2026 contribution table (minimum declared monthly base CVE 17,000,
+CVE 3,315/month, CVE 39,780/year). Booked under OECD heading 2300 (self-employed social security).
+Higher declared monthly base via `adults[].cvInpsMonthlyBase`; `cvRempe: true` excludes the ordinary regime. -/
+def seInps26 : Family :=
+  { name := "2300 INPS trabalhador por conta própria (19.5 %)", covers := [.sscSelf],
+    run := fun _ g _ =>
+      if g.entity == .company || (g.household.bool? "cvRempe").getD false then [] else
+      let raws := (arrField g.household.raw "adults").toList
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        if a.selfEmployment ≤ 0 then none else
+        let m := max 17000 (intField (raws.getD i Lean.Json.null) "cvInpsMonthlyBase")
+        let due := 12 * divR .halfUp (1950 * m) BP
+        some (flatCharge .sscSelf "INPS trabalhador por conta própria (19.5 %)" due
+          (event := s!"adult {i + 1}") (level := .social) (base := 12 * m)
+          (statute := "Decreto-Lei n.º 48/2009 arts. 4.º, 17.º, 27.º(1), 30.º; INPS Obrigações (19.5 %) e tabela fevereiro 2026 (base mínima CVE 17.000/mês)")) }
+
 def model : GlobalModel :=
-  { CvGlobal.model.forYear plan with families := (CvGlobal.model.forYear plan).families ++ [shareSales26] }
+  { CvGlobal.model.forYear plan with families := (CvGlobal.model.forYear plan).families ++ [shareSales26, seInps26] }
 
 #guard (CvGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

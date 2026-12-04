@@ -1,6 +1,7 @@
 import MtGlobal.Model
 import MtGlobal.Y2026.Social
 import MtGlobal.Y2026.Req58Childcare14n
+import MtGlobal.Y2026.Req76Rental20
 import TaxKernel.Global2
 
 /-!
@@ -51,7 +52,7 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => MtGlobal.Consumption.unsupported args g ++ MtGlobal.Other.lcNotes [] g ++ MtGlobal.Y2026.Social.notes26 g }
 
-def model : GlobalModel := MtGlobal.Cover.wrapModel 2026 (MtGlobal.model0.forYear plan)
+def model : GlobalModel := (MtGlobal.Cover.wrapModel 2026 (MtGlobal.model0.forYear plan)).withFamily MtGlobal.Y2026.Req76Rental20.family
 
 #guard (MtGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
