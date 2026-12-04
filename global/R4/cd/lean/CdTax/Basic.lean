@@ -86,9 +86,35 @@ def out (c : Canon) : Out :=
     if n ≤ 1 then x else if wsumS = 0 then (if i = 0 then half1 x else half2 x)
     else if i = 0 then x - divR .down (x * socW.getD 1 0) wsumS else divR .down (x * socW.getD 1 0) wsumS
   let share (i : Nat) : Int := if useStat then stat.getD i 0 else socBy soc i
-  -- art. 90: the wife and the children are dependants of the (first) earner
-  let deps (i : Nat) : Nat := if i = 0 then c.nChildren + (if c.married && n = 2 then 1 else 0) else 0
-  let tax := sumInts ((c.adults.zip (List.range n)).map fun (a, i) => ipr (pos a.wages - share i) (deps i))
+  -- O.-L. 69/009 arts. 63 §2, 89, 90, 91 (Code des impôts 2023, calendar year 2025):
+  -- 2 % reduction per dependant (max 9). Art. 90 a) names "l'épouse" (and art. 63 §2 names "le mari"):
+  -- when adult JSON states "sex" ("M"/"male" vs "F"/"female") for a married couple, assign dependants
+  -- to the husband; when sex is unstated (the default global/2.0 household schema), never use list
+  -- index 0 — assign dependants symmetrically to the adult whose art. 89 reduction is largest
+  -- (minimizing household tax).
+  let rawsB := (arrField c.raw "adults").toList
+  let totalDeps : Nat := c.nChildren + (if c.married && n = 2 then 1 else 0)
+  let sexOf (i : Nat) : String :=
+    (match (rawsB.getD i Lean.Json.null).getObjVal? "sex" with | .ok (.str s) => s.toLower | _ => "")
+  let isMale (s : String) : Bool := s == "m" || s == "male"
+  let isFemale (s : String) : Bool := s == "f" || s == "female"
+  let husbandIdx? : Option Nat :=
+    if c.married && n = 2 then
+      if isMale (sexOf 0) && isFemale (sexOf 1) then some 0
+      else if isMale (sexOf 1) && isFemale (sexOf 0) then some 1
+      else none
+    else none
+  let pairs := c.adults.zip (List.range n)
+  let tax :=
+    match husbandIdx? with
+    | some h =>
+      sumInts (pairs.map fun (a, i) => ipr (pos a.wages - share i) (if i = h then totalDeps else 0))
+    | none =>
+      let baseTax := sumInts (pairs.map fun (a, i) => ipr (pos a.wages - share i) 0)
+      let maxSaving := (pairs.map fun (a, i) =>
+        let r := pos a.wages - share i
+        ipr r 0 - ipr r totalDeps).foldl max 0
+      baseTax - maxSaving
   let unsup :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income: impôt professionnel 30 % on the net profit (O.-L. 69/009 art. 83, droit commun); small-enterprise regimes not read"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["impôt sur les revenus locatifs 22 % of the gross rent (O.-L. 69/009 titre II art. 11) in the income-tax line; impôt mobilier on scalar interest and dividends in the global families; capital gains not modelled"] else []) ++
@@ -103,7 +129,6 @@ def out (c : Canon) : Out :=
   vente ; 2% pour les activités de prestation de services »; art. 9: option for the droit commun. Keys on the adult:
   `businessRevenue`, `businessKind` ("services" or "sales"), `businessRegime` = "real"; without `businessKind` the old
   result stands. Micro-enterprises (up to 10 000 000): forfait not read. -/
-  let rawsB := (arrField c.raw "adults").toList
   let bic := sumInts (c.adults.zipIdx.map fun (a, i) =>
     let j := rawsB.getD i Lean.Json.null
     let r := pos (intField j "businessRevenue")
@@ -118,7 +143,7 @@ def out (c : Canon) : Out :=
   Out.make c "CD" "CDF" tax (employeeSocial := soc)
     (detail := [Out.d "ipr" tax,
       Out.dStr "note" "IPR: wages less pension contributions, rounded to 10 FC, art. 84 bands 3/15/30/40 % capped at 30 % of the income, less 2 % per dependant (max 9, art. 89), at least 2 500 FC a month"])
-    (unsupported := unsup ++ ["dependants (the wife and all children) are given to the first adult", "housing/transport allowances immune within art. 48 3° limits are not in the household contract",
+    (unsupported := unsup ++ ["art. 90 dependants (spouse and children) are assigned to the husband when sex is stated, and otherwise symmetrically to the adult maximizing the art. 89 reduction; ascendants and child resource limits (art. 90 al. 2) are not in the household contract", "housing/transport allowances immune within art. 48 3° limits are not in the household contract",
       "other finance-law amendments remain unreviewed; the IPR minimum follows LF23/056 art.35 and the DGI Août2025 guide"])
 
 def country : Country := { code := "CD", name := "DR Congo (IPR)", currency := "CDF", year := "2025", compute := out }
@@ -131,5 +156,20 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard ipr 100000000 0 = 30000000
 /- LF23/056 art.35, applicable2025: 600000 taxable remuneration gives18000 before the2500monthly minimum (30000 annually). -/
 #guard ipr 600000 0 = 30000
+
+-- Y2025 O.-L. 69/009 arts. 63 §2, 89–90 symmetry guards: swapping spouses must not change household IPR
+private def qaMarried25 (w0 w1 : Int) (nCh : Nat) (raw : Lean.Json := Lean.Json.null) : Canon :=
+  { id := "qa", year := 2025, married := true, children := List.replicate nCh { age := 10 },
+    adults := [{ age := 45, wages := w0 }, { age := 45, wages := w1 }], raw := raw }
+
+#guard (out (qaMarried25 0 2000000 0)).incomeTax = 55860 ∧
+       (out (qaMarried25 2000000 0 0)).incomeTax = 55860
+#guard (out (qaMarried25 1000000 10000000 2)).incomeTax = 1150217 ∧
+       (out (qaMarried25 10000000 1000000 2)).incomeTax = 1150217
+#guard
+  let rawMF := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("sex", "M")], Lean.Json.mkObj [("sex", "F")]])]
+  let rawFM := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("sex", "F")], Lean.Json.mkObj [("sex", "M")]])]
+  (out (qaMarried25 0 2000000 0 rawMF)).incomeTax = 57000 ∧
+  (out (qaMarried25 2000000 0 0 rawFM)).incomeTax = 57000
 
 end CdTax
