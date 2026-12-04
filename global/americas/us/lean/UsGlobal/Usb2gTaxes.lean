@@ -85,26 +85,6 @@ def r_07bb53a0 (g : CanonGlobal) : List Charge :=
       else if intField o "ageYears" < 6 then 355 else 100)
        (level := .state) (statute := s!"A.R.S. § 28-5801(C)-(E): flat VLT for noncommercial trailers and ATVs; {g.year}")]
 
--- snippet 0894acd2
--- USC-IN-0894acd2 | DOR Rates, Fees & Penalties (UST & HazChem)
-def r_0894acd2 (g : CanonGlobal) : List Charge :=
-  match input g "inUstFees" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    (if intField o "undergroundStorageTanks" > 0 then
-      [charge .excise s!"Indiana underground storage tank fee" (pos (intField o "undergroundStorageTanks")) id (fun x => x * 200)
-         (level := .state) (statute := s!"IN DOR Rates, Fees & Penalties (UST); {g.year}")]
-     else []) ++
-    (if intField o "petroleumTanks" > 0 then
-      [charge .excise s!"Indiana petroleum storage tank fee" (pos (intField o "petroleumTanks")) id (fun x => x * 90)
-         (level := .state) (statute := s!"IN DOR Rates, Fees & Penalties (UST); {g.year}")]
-     else []) ++
-    (if intField o "otherRegulatedTanks" > 0 then
-      [charge .excise s!"Indiana regulated-substance tank fee" (pos (intField o "otherRegulatedTanks")) id (fun x => x * 45)
-         (level := .state) (statute := s!"IN DOR Rates, Fees & Penalties (UST); {g.year}")]
-     else [])
-
 -- snippet 0adf8649
 -- USC-SD-0adf8649 | S.D. Codified Laws ch. 10-52A
 def r_0adf8649 (g : CanonGlobal) : List Charge :=
@@ -363,16 +343,6 @@ def r_38d87882 (g : CanonGlobal) : List Charge :=
     [charge .cit s!"South Dakota bank franchise tax tier 6" (pos (intField o "netIncome")) id
        (fun x => (min (max (x - 500000000) 0) 100000000) * 100 / 10000)
        (level := .state) (statute := s!"S.D. Codified Laws § 10-43-4(6); {g.year}")]
-
--- snippet 3a7f49aa
--- USC-AZ-3a7f49aa | A.R.S. § 42-6001(A); Phoenix Ord. G-7369
-def r_3a7f49aa (g : CanonGlobal) : List Charge :=
-  match input g "azPhoenixTpt" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Arizona Phoenix municipal TPT" (pos (intField o "taxableSales")) id (fun x => bpOf x 280)
-       (level := .local) (statute := s!"A.R.S. § 42-6001(A); Phoenix Ord. G-7369 (2.8% general rate); {g.year}")]
 
 -- snippet 3c60ed83
 -- USC-WI-3c60ed83 | Wis. Stat. § 77.9972
@@ -1750,20 +1720,40 @@ def r_ffaae218 (g : CanonGlobal) : List Charge :=
        (fun x => min (max (if boolField o "isSCorp" then bpOf x 20 else bpOf (bpOf x 790) 300) 25) 9800)
        (level := .state) (statute := s!"Wis. Stat. §§ 77.93(1),(4), 77.94; {g.year}")]
 
--- snippet 05f40463
--- USC-SD-05f40463 | SDCL ch. 10-33A (centrally assessed utility property in lieu)
-def r_05f40463 (g : CanonGlobal) : List Charge :=
-  match input g "sdWirelessInLieuTax" with
+-- snippet 0894acd2
+-- USC-IN-0894acd2 | DOR Rates, Fees & Penalties (UST & HazChem)
+def r_0894acd2 (g : CanonGlobal) : List Charge :=
+  match input g "inUstFees" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"South Dakota wireless gross receipts tax in lieu of property tax" (pos (intField o "grossReceipts")) id (fun x => bpOf x 400)
-       (level := .state) (statute := s!"SDCL ch. 10-33A: 4% wireless gross receipts tax in lieu of property tax (other centrally assessed utilities taxed at local rates under SDCL chs. 10-28, 10-29, 10-33, 10-35, 10-36, 10-37); {g.year}")]
+    (if intField o "undergroundStorageTanks" > 0 then
+      [charge .excise s!"Indiana underground storage tank fee" (pos (intField o "undergroundStorageTanks")) id (fun x => x * 200)
+         (level := .state) (statute := s!"IN DOR Rates, Fees & Penalties (UST); {g.year}")]
+     else []) ++
+    (if intField o "petroleumTanks" > 0 then
+      [charge .excise s!"Indiana petroleum storage tank fee" (pos (intField o "petroleumTanks")) id (fun x => x * 90)
+         (level := .state) (statute := s!"IN DOR Rates, Fees & Penalties (UST); {g.year}")]
+     else []) ++
+    (if intField o "otherRegulatedTanks" > 0 then
+      [charge .excise s!"Indiana regulated-substance tank fee" (pos (intField o "otherRegulatedTanks")) id (fun x => x * 45)
+         (level := .state) (statute := s!"IN DOR Rates, Fees & Penalties (UST); {g.year}")]
+     else [])
+
+-- snippet 3a7f49aa
+-- USC-AZ-3a7f49aa | A.R.S. § 42-6001(A); Phoenix Ord. G-7369
+def r_3a7f49aa (g : CanonGlobal) : List Charge :=
+  match input g "azPhoenixTpt" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Arizona Phoenix municipal TPT" (pos (intField o "taxableSales")) id (fun x => bpOf x 280)
+       (level := .local) (statute := s!"A.R.S. § 42-6001(A); Phoenix Ord. G-7369 (2.8% general rate); {g.year}")]
 
 def family : Family :=
   { name := "1200 usb2g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_00320039 g ++ r_01934b2c g ++ r_07426512 g ++ r_07bb53a0 g ++ r_0894acd2 g ++ r_0adf8649 g ++ r_0d335b5b g ++ r_12a66952 g ++ r_1659ce54 g ++ r_16e42f2f g ++ r_172e917b g ++ r_1b0b0099 g ++ r_1c1cf914 g ++ r_1cb7d160 g ++ r_1d1ce27b g ++ r_22361f17 g ++ r_23c506e9 g ++ r_23c70b55 g ++ r_24b28815 g ++ r_257647af g ++ r_259e150a g ++ r_28725cfa g ++ r_30516870 g ++ r_341c22ea g ++ r_35048821 g ++ r_35453454 g ++ r_38d87882 g ++ r_3a7f49aa g ++ r_3c60ed83 g ++ r_401c9328 g ++ r_40e158c1 g ++ r_4131d3f7 g ++ r_4134eca2 g ++ r_41e65a78 g ++ r_453c432e g ++ r_47a5dad7 g ++ r_48d1c2d0 g ++ r_4972e175 g ++ r_4c7a91a6 g ++ r_4d0b1f5d g ++ r_4e4a563b g ++ r_4e548cad g ++ r_4ee4a41c g ++ r_4fa45807 g ++ r_534df339 g ++ r_586edd4f g ++ r_59b3cd7e g ++ r_5a2201b0 g ++ r_5b7441d8 g ++ r_5beab348 g ++ r_5d8aec68 g ++ r_5f2bda7f g ++ r_5f8247c2 g ++ r_61ba9b27 g ++ r_61dffcc9 g ++ r_61f17057 g ++ r_6204c465 g ++ r_66a0c4f8 g ++ r_67338eb9 g ++ r_68312f20 g ++ r_684b69fb g ++ r_68d51045 g ++ r_69e419e2 g ++ r_6aa05ce0 g ++ r_6b33e3ca g ++ r_6b8962f8 g ++ r_6e3a95fb g ++ r_6e724e1f g ++ r_719aa5d7 g ++ r_72f8e7c4 g ++ r_78928401 g ++ r_7a8e0f68 g ++ r_7aa0d0a1 g ++ r_7b2dfc33 g ++ r_7bef53ec g ++ r_7c286cbf g ++ r_7cd945b7 g ++ r_8105a514 g ++ r_828b4d05 g ++ r_845f17d8 g ++ r_867e4967 g ++ r_8701a4b5 g ++ r_8703eccf g ++ r_873ce667 g ++ r_89602a8a g ++ r_8999e2f4 g ++ r_8a8440e8 g ++ r_8c025e99 g ++ r_8d69262c g ++ r_8e430fc2 g ++ r_93cf6a4c g ++ r_96046175 g ++ r_966dba00 g ++ r_9b935761 g ++ r_9bb28c04 g ++ r_9c48b2a6 g ++ r_a40a199e g ++ r_a6ae318c g ++ r_a7fea2ec g ++ r_a8715716 g ++ r_a9129306 g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_ababad05 g ++ r_ad17a58e g ++ r_b1ecc655 g ++ r_b328cea5 g ++ r_b56a1def g ++ r_b9f259df g ++ r_bd4cd222 g ++ r_c0dac692 g ++ r_c14ea034 g ++ r_c3788936 g ++ r_c4b39fad g ++ r_c93e0e12 g ++ r_cbcb6622 g ++ r_ccb58704 g ++ r_cfdaa5e0 g ++ r_d0a7a071 g ++ r_d27db66d g ++ r_d3111154 g ++ r_d40ee7bc g ++ r_d7464bdf g ++ r_d8e1feef g ++ r_dd891282 g ++ r_e111c22b g ++ r_e49f1208 g ++ r_e4db53b9 g ++ r_e4ee5dce g ++ r_e6031356 g ++ r_e7b133c6 g ++ r_e9af0d3b g ++ r_e9f6dd70 g ++ r_ea7926f4 g ++ r_ee60bfae g ++ r_efe8fe8a g ++ r_f0692e51 g ++ r_f06fc7bc g ++ r_f137c2a1 g ++ r_f2b4162a g ++ r_f340030d g ++ r_f49b3836 g ++ r_f7454539 g ++ r_fabd73c3 g ++ r_ffaae218 g ++ r_05f40463 g }
+    run := fun _ g _ => r_00320039 g ++ r_01934b2c g ++ r_07426512 g ++ r_07bb53a0 g ++ r_0adf8649 g ++ r_0d335b5b g ++ r_12a66952 g ++ r_1659ce54 g ++ r_16e42f2f g ++ r_172e917b g ++ r_1b0b0099 g ++ r_1c1cf914 g ++ r_1cb7d160 g ++ r_1d1ce27b g ++ r_22361f17 g ++ r_23c506e9 g ++ r_23c70b55 g ++ r_24b28815 g ++ r_257647af g ++ r_259e150a g ++ r_28725cfa g ++ r_30516870 g ++ r_341c22ea g ++ r_35048821 g ++ r_35453454 g ++ r_38d87882 g ++ r_3c60ed83 g ++ r_401c9328 g ++ r_40e158c1 g ++ r_4131d3f7 g ++ r_4134eca2 g ++ r_41e65a78 g ++ r_453c432e g ++ r_47a5dad7 g ++ r_48d1c2d0 g ++ r_4972e175 g ++ r_4c7a91a6 g ++ r_4d0b1f5d g ++ r_4e4a563b g ++ r_4e548cad g ++ r_4ee4a41c g ++ r_4fa45807 g ++ r_534df339 g ++ r_586edd4f g ++ r_59b3cd7e g ++ r_5a2201b0 g ++ r_5b7441d8 g ++ r_5beab348 g ++ r_5d8aec68 g ++ r_5f2bda7f g ++ r_5f8247c2 g ++ r_61ba9b27 g ++ r_61dffcc9 g ++ r_61f17057 g ++ r_6204c465 g ++ r_66a0c4f8 g ++ r_67338eb9 g ++ r_68312f20 g ++ r_684b69fb g ++ r_68d51045 g ++ r_69e419e2 g ++ r_6aa05ce0 g ++ r_6b33e3ca g ++ r_6b8962f8 g ++ r_6e3a95fb g ++ r_6e724e1f g ++ r_719aa5d7 g ++ r_72f8e7c4 g ++ r_78928401 g ++ r_7a8e0f68 g ++ r_7aa0d0a1 g ++ r_7b2dfc33 g ++ r_7bef53ec g ++ r_7c286cbf g ++ r_7cd945b7 g ++ r_8105a514 g ++ r_828b4d05 g ++ r_845f17d8 g ++ r_867e4967 g ++ r_8701a4b5 g ++ r_8703eccf g ++ r_873ce667 g ++ r_89602a8a g ++ r_8999e2f4 g ++ r_8a8440e8 g ++ r_8c025e99 g ++ r_8d69262c g ++ r_8e430fc2 g ++ r_93cf6a4c g ++ r_96046175 g ++ r_966dba00 g ++ r_9b935761 g ++ r_9bb28c04 g ++ r_9c48b2a6 g ++ r_a40a199e g ++ r_a6ae318c g ++ r_a7fea2ec g ++ r_a8715716 g ++ r_a9129306 g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_ababad05 g ++ r_ad17a58e g ++ r_b1ecc655 g ++ r_b328cea5 g ++ r_b56a1def g ++ r_b9f259df g ++ r_bd4cd222 g ++ r_c0dac692 g ++ r_c14ea034 g ++ r_c3788936 g ++ r_c4b39fad g ++ r_c93e0e12 g ++ r_cbcb6622 g ++ r_ccb58704 g ++ r_cfdaa5e0 g ++ r_d0a7a071 g ++ r_d27db66d g ++ r_d3111154 g ++ r_d40ee7bc g ++ r_d7464bdf g ++ r_d8e1feef g ++ r_dd891282 g ++ r_e111c22b g ++ r_e49f1208 g ++ r_e4db53b9 g ++ r_e4ee5dce g ++ r_e6031356 g ++ r_e7b133c6 g ++ r_e9af0d3b g ++ r_e9f6dd70 g ++ r_ea7926f4 g ++ r_ee60bfae g ++ r_efe8fe8a g ++ r_f0692e51 g ++ r_f06fc7bc g ++ r_f137c2a1 g ++ r_f2b4162a g ++ r_f340030d g ++ r_f49b3836 g ++ r_f7454539 g ++ r_fabd73c3 g ++ r_ffaae218 g ++ r_0894acd2 g ++ r_3a7f49aa g }
 
 def families : List Family := [family]
 
