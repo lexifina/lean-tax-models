@@ -312,12 +312,25 @@ RD5937 version17-11-2026, source/hash/operative words in owners/TH/FIXES.md. -/
 def assessedHomeLoanInterestFor (c : Canon) (i : Nat) : Int :=
   pos (intField (((arrField c.raw "adults")[i]?).getD Lean.Json.null) "thAssessedHomeLoanInterest")
 
+/-- Revenue Code s. 41 para 2, RD Orders P.161/2566 (Clause 1, 3: eff. 1 Jan 2024) and P.162/2566;
+s. 47(2), s. 48(1)-(2), s. 57 ฉ. Both 2025 and 2026 (RD 5937 updated 17-11-2026,
+dn161A.pdf, dn162A.pdf; sources/hashes/operative words X-7e6de037).
+Per-adult remitted foreign assessable income populated by `ThGlobal.ForeignRemitted`:
+included in s. 48(1) progressive net income (never s. 48(3)(a) separate interest tax),
+attributed to the recipient adult under s. 57 ฉ, and non-s. 40(1) amounts join the
+s. 48(2) minimum-tax basis. -/
+def foreignRemittedFor (c : Canon) (i : Nat) : Int :=
+  pos (intField (((arrField c.raw "adults")[i]?).getD Lean.Json.null) "thForeignRemitted")
+
+def foreignRemittedNonEmpFor (c : Canon) (i : Nat) : Int :=
+  pos (intField (((arrField c.raw "adults")[i]?).getD Lean.Json.null) "thForeignRemittedNonEmp")
+
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let excluded := ThTax.section4Excluded c
   let ssOf (a : Adult) : Int := if w5 && !excluded then socialSecurity a else 0
   let idx := List.range c.adults.length
-  let assess (a : Adult) (i : Nat) : Int := pos a.wages + pos a.selfEmployment + pension40_1 c a i + separation40_1 c i + dividendAnnualIncomeFor c i
+  let assess (a : Adult) (i : Nat) : Int := pos a.wages + pos a.selfEmployment + pension40_1 c a i + separation40_1 c i + dividendAnnualIncomeFor c i + foreignRemittedFor c i
   let top : Nat := match c.adults with
     | [a0, a1] => if assess a1 1 > assess a0 0 then 1 else 0
     | _ => 0
@@ -334,14 +347,14 @@ def out (c : Canon) : Out :=
     let ch := if familyAllowancesClaimed ∧ i = top then childrenAllowance (c.children.map (·.age)) 2025 (childDeductionExclusions c 2025) (childHigherEducation c) (childCourtCapacity c) else 0
     let employmentIncome := pos a.wages + pension40_1 c a i + separation40_1 c i -- Code40(1),42bis; Code47(1)(ฌ) contribution basis unchanged.
     let base := employmentIncome - expenseDeduction employmentIncome + pos a.selfEmployment + ownedBuildingRentNet c
-    let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i - assessedHomeLoanInterestFor c i + dividendAnnualIncomeFor c i -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code48(1).
+    let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i - assessedHomeLoanInterestFor c i + dividendAnnualIncomeFor c i + foreignRemittedFor c i -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code41p2, Code48(1).
     -- 2 Dec 2026: Revenue Code s. 47(7) (rd.go.th/5937.html): after the allowances of (1)-(6), donations are deducted
     -- «เท่าจำนวนที่บริจาคแต่ต้องไม่เกินร้อยละ 10 ของเงินที่เหลือนั้น»; the household's `charitable` (a qualifying donation)
     -- is taken by the adult with the higher assessable income.
     let net := net - (if i = top then min (pos c.charitable) (pos net / 10) else 0)
     let intr := interestShare c i
     -- Code48(2): rental gross stays in the non-employment minimum-tax basis.
-    let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c + dividendAnnualIncomeFor c i) intr
+    let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c + dividendAnnualIncomeFor c i + foreignRemittedNonEmpFor c i) intr
       (c.bool? "thInterestSeparateElection")
     -- Code48(1),48(3)(a): inclusion reports interest unless the separate tax is elected.
     (t - dividendAssessmentCreditFor c i, pos (if (c.bool? "thInterestSeparateElection") == some true then net else net + intr))
