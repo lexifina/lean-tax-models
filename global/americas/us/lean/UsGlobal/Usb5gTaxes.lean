@@ -1505,10 +1505,253 @@ def r_f88bc9f6 (g : CanonGlobal) : List Charge :=
        (level := .local)
        (statute := s!"65 ILCS 5/8-11-1 ({rateBp} bp on general {genAmt}), 65 ILCS 5/8-11-24(a) (1% 2026 municipal grocery tax {grocTax} on {grocAmt}); {g.year}")]
 
+
+-- snippet 39c175c6
+-- USC-NE-39c175c6 | Neb. Rev. Stat. §§ 77-3501 to 77-3529, 77-3506, 77-3506.02, 77-3506.03, 77-3507, 77-3508
+-- Sources (revenue.nebraska.gov, fetched 2026-12-04):
+--   - 2026 Income Table (2026%20Income%20Table.pdf), 2025 Homestead Income Table (2025%20Homestead%20Income%20Table.pdf)
+--   - 2026 Homestead Category Requirements Table; Homestead Exemption Information Guide (Feb 19, 2026)
+--   - 2026 Certified Average Residential Values (Sep-26, 93 counties; statewide average $259,507)
+-- Quote (Guide p. 2, p. 9): "There are no income and homestead value limits for categories 4V, 4S, 5, and 7."
+-- "For homesteads valued at or above the maximum value, the exempt amount shall be reduced by ten percent for each
+-- $2,500.00 of value by which the homestead exceeds the maximum value. Any homestead which exceeds the maximum value
+-- by $20,000.00 or more is not eligible for an exemption."
+-- Age 65+ (Cat 1, § 77-3507): Max Exempt = max($40,000, 100% countyAvg); Max Value = max($95,000, 200% countyAvg).
+-- Disabled (Cat 2, 3, 6, § 77-3508): Max Exempt = max($50,000, ceil(120% countyAvg)); Max Value = max($110,000, ceil(225% countyAvg)).
+-- Conditions: owner-occupied homestead (explicit neHomestead input), category (1/2/3/6/4V/4S/5/7), marital status,
+-- household income (2025/2026 sliding scale), county avg residential value (default $259,507), local tax rate (default 1.7244%).
+def neHomesteadPct (inc : Int) (cuts : List Int) : Int :=
+  match cuts with
+  | [c100, c90, c80, c70, c60, c50, c40, c30, c20, c10] =>
+    if inc <= c100 then 100
+    else if inc <= c90 then 90
+    else if inc <= c80 then 80
+    else if inc <= c70 then 70
+    else if inc <= c60 then 60
+    else if inc <= c50 then 50
+    else if inc <= c40 then 40
+    else if inc <= c30 then 30
+    else if inc <= c20 then 20
+    else if inc <= c10 then 10
+    else 0
+  | _ => 0
+
+def neCountyAvg2026 (county : String) : Int :=
+  match county.toLower with
+  | "douglas" => 302282
+  | "lancaster" => 333050
+  | "sarpy" => 344147
+  | "buffalo" => 261650
+  | "hall" => 231084
+  | "cass" => 259084
+  | "adams" => 217082
+  | _ => 259507
+
+def r_39c175c6 (g : CanonGlobal) : List Charge :=
+  match input g "neHomestead" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let homeVal := pos (intField o "homeValue") + pos (intField o "assessedValue")
+    if homeVal == 0 then [] else
+    let cat := strField o "category"
+    let married := boolField o "married"
+    let inc := pos (intField o "householdIncome") + pos (intField o "income") + pos (intField o "wages")
+    let countyAvg :=
+      let cIn := pos (intField o "countyAvgResValue")
+      if cIn > 0 then cIn else neCountyAvg2026 (strField o "county")
+    let rateE8 : Int :=
+      let rBp := pos (intField o "effectiveRateBp")
+      if rBp > 0 then rBp * 10000 else 1724400
+    let isUnlimited := cat == "4V" || cat == "4v" || cat == "4S" || cat == "4s" || cat == "5" || cat == "7"
+    let isAge65 := cat == "1" || cat == "age65" || cat == "senior"
+    let isDisabled := cat == "2" || cat == "3" || cat == "6" || cat == "disabled"
+    let exemptVal : Int :=
+      if isUnlimited then homeVal
+      else if isAge65 || isDisabled then
+        let maxExempt : Int :=
+          if isAge65 then max 40000 countyAvg
+          else max 50000 (divR .up (countyAvg * 120) 100)
+        let maxValue : Int :=
+          if isAge65 then max 95000 (countyAvg * 2)
+          else max 110000 (divR .up (countyAvg * 225) 100)
+        let cuts : List Int :=
+          if g.year == 2025 then
+            if isAge65 then
+              if married then [42300, 44600, 46900, 49100, 51400, 53700, 56000, 58200, 60500, 62800]
+              else [36000, 37900, 39800, 41600, 43500, 45400, 47300, 49100, 51000, 52900]
+            else
+              if married then [46500, 48700, 51000, 53300, 55600, 57800, 60100, 62400, 64700, 67000]
+              else [40600, 42400, 44300, 46200, 48100, 49900, 51800, 53700, 55600, 57400]
+          else
+            if isAge65 then
+              if married then [43400, 45800, 48100, 50400, 52800, 55100, 57500, 59800, 62100, 64500]
+              else [37000, 38900, 40800, 42700, 44700, 46600, 48500, 50400, 52400, 54300]
+            else
+              if married then [47700, 50000, 52400, 54700, 57000, 59400, 61700, 64100, 66400, 68700]
+              else [41600, 43600, 45500, 47400, 49300, 51300, 53200, 55100, 57000, 59000]
+        let incPct := neHomesteadPct inc cuts
+        let valPct : Int :=
+          if homeVal < maxValue then 100
+          else
+            let excess := homeVal - maxValue
+            if excess >= 20000 then 0
+            else pos (100 - ((excess / 2500) + 1) * 10)
+        let baseExempt := min homeVal maxExempt
+        let afterVal := divR .halfUp (baseExempt * valPct) 100
+        divR .halfUp (afterVal * incPct) 100
+      else 0
+    let taxable := pos (homeVal - exemptVal)
+    let due := divR .halfUp (taxable * rateE8) 100000000
+    [charge .propertyRecurrent "Nebraska local property tax after homestead exemption" taxable id (fun _ => due)
+       (level := .local)
+       (statute := s!"Neb. Rev. Stat. §§ 77-3506 to 77-3508 (Cat {cat}, exempt {exemptVal} of {homeVal}, taxable {taxable}); {g.year}")]
+
+-- snippet a230b46f
+-- USC-NE-a230b46f | Neb. Rev. Stat. §§ 77-2715.03, 77-2717 (fiduciary income tax); § 77-2753 (employer withholding)
+-- Sources (revenue.nebraska.gov, fetched 2026-12-04):
+--   - 2025 Nebraska Fiduciary Income Tax Booklet (Form 1041N): $0-660 (2.46%), $660-6,290 ($16.24 + 3.51%),
+--     $6,290-20,300 ($213.85 + 5.01%), >$20,300 ($915.75 + 5.20%).
+--   - 2026 Form 1040N-ES: "The tax year 2026 individual income tax rates for the third and fourth brackets are at
+--     the same rate of 4.55% per Neb. Rev. Stat. § 77-2715.03(2)(c)(v)." (2026 Form 1041N indexed bracket cutoffs
+--     unpublished as of Dec 2026; 2025 cutoffs carried with 2026 statutory rates 2.46%/3.51%/4.55%).
+--   - 2025 Circular EN (2025cir_en_whole.pdf): Annual allowance $2,360; Table 7 Single/Married; flat supplemental 5%.
+--   - 2026 Circular EN (2026cir_en_whole.pdf): Annual allowance $2,440; Table 7 Single/Married; flat supplemental 3.5%;
+--     1.5% minimum withholding rule for employers with >24 employees.
+def neFidTax (year ti : Int) : Int :=
+  if ti <= 0 then 0 else
+  let r3 : Int := if year == 2025 then 501 else 455
+  let r4 : Int := if year == 2025 then 520 else 455
+  -- Exact sum in 1/10000 dollars (basis-point products), then round halfUp to whole dollars
+  let b1 := min ti 660
+  let b2 := max 0 (min ti 6290 - 660)
+  let b3 := max 0 (min ti 20300 - 6290)
+  let b4 := max 0 (ti - 20300)
+  let totalE4 := b1 * 246 + b2 * 351 + b3 * r3 + b4 * r4
+  divR .halfUp totalE4 10000
+
+def neWhTable7 (year : Int) (married : Bool) (adj : Int) : Int :=
+  -- Each bracket entry: (floor, baseCents, rateBp). Computes exact cents then rounds halfUp to whole dollars.
+  let cents : Int :=
+    if year == 2025 then
+      if !married then
+        if adj <= 3310 then 0
+        else if adj <= 6480 then divR .halfUp ((adj - 3310) * 226) 100
+        else if adj <= 21050 then 7164 + divR .halfUp ((adj - 6480) * 322) 100
+        else if adj <= 30510 then 54079 + divR .halfUp ((adj - 21050) * 491) 100
+        else if adj <= 38740 then 100528 + divR .halfUp ((adj - 30510) * 507) 100
+        else if adj <= 72750 then 142254 + divR .halfUp ((adj - 38740) * 523) 100
+        else 320126 + divR .halfUp ((adj - 72750) * 537) 100
+      else
+        if adj <= 7910 then 0
+        else if adj <= 12560 then divR .halfUp ((adj - 7910) * 226) 100
+        else if adj <= 31270 then 10509 + divR .halfUp ((adj - 12560) * 322) 100
+        else if adj <= 48650 then 70755 + divR .halfUp ((adj - 31270) * 491) 100
+        else if adj <= 60360 then 156091 + divR .halfUp ((adj - 48650) * 507) 100
+        else if adj <= 80040 then 215461 + divR .halfUp ((adj - 60360) * 523) 100
+        else 318387 + divR .halfUp ((adj - 80040) * 537) 100
+    else
+      if !married then
+        if adj <= 3430 then 0
+        else if adj <= 6710 then divR .halfUp ((adj - 3430) * 226) 100
+        else if adj <= 21810 then 7413 + divR .halfUp ((adj - 6710) * 322) 100
+        else if adj <= 31610 then 56035 + divR .halfUp ((adj - 21810) * 421) 100
+        else if adj <= 40130 then 97293 + divR .halfUp ((adj - 31610) * 435) 100
+        else if adj <= 75370 then 134355 + divR .halfUp ((adj - 40130) * 448) 100
+        else 292230 + divR .halfUp ((adj - 75370) * 460) 100
+      else
+        if adj <= 8190 then 0
+        else if adj <= 13010 then divR .halfUp ((adj - 8190) * 226) 100
+        else if adj <= 32400 then 10893 + divR .halfUp ((adj - 13010) * 322) 100
+        else if adj <= 50400 then 73329 + divR .halfUp ((adj - 32400) * 421) 100
+        else if adj <= 62530 then 149109 + divR .halfUp ((adj - 50400) * 435) 100
+        else if adj <= 82920 then 201875 + divR .halfUp ((adj - 62530) * 448) 100
+        else 293222 + divR .halfUp ((adj - 82920) * 460) 100
+  divR .halfUp cents 100
+
+def r_a230b46f (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  let fidCh : List Charge :=
+    match input g "neFiduciary" with
+    | none => []
+    | some o =>
+      let ti := pos (intField o "taxableIncome")
+      if ti == 0 then [] else
+      let rawTax := neFidTax g.year ti
+      let neSrc := pos (intField o "neSourceIncome")
+      let totInc := pos (intField o "totalIncome")
+      let tax := if neSrc > 0 && totInc > 0 then divR .halfUp (rawTax * min neSrc totInc) totInc else rawTax
+      [charge .pit "Nebraska fiduciary income tax" ti id (fun _ => tax)
+         (level := .state)
+         (statute := s!"Neb. Rev. Stat. §§ 77-2715.03, 77-2717 (Form 1041N fiduciary tax on taxable income {ti}); {g.year}")]
+  let whCh : List Charge :=
+    match input g "neWithholding" with
+    | none => []
+    | some o =>
+      let regWages := pos (intField o "wages")
+      let suppWages := pos (intField o "supplementalWages")
+      if regWages == 0 && suppWages == 0 then [] else
+      let allowances := pos (intField o "allowances")
+      let allowAmt := if g.year == 2025 then 2360 else 2440
+      let married := boolField o "married"
+      let adj := pos (regWages - allowances * allowAmt)
+      let regBase := if regWages > 0 then neWhTable7 g.year married adj else 0
+      let regTax :=
+        if regWages > 0 && intField o "employeeCount" > 24 && boolField o "enforceMinimum" then
+          max regBase (bpOf regWages 150)
+        else regBase
+      let suppRateBp := if g.year == 2025 then 500 else 350
+      let suppTax := bpOf suppWages suppRateBp
+      [charge .pit "Nebraska employer income tax withholding" (regWages + suppWages) id (fun _ => regTax + suppTax)
+         (level := .state)
+         (statute := s!"Neb. Rev. Stat. § 77-2753, Circular EN Table 7 (allowances {allowances}, supplemental {suppRateBp} bp); {g.year}")]
+  fidCh ++ whCh
+
+/-- Nebraska elective pass-through entity tax (PTET), Neb. Rev. Stat. §§ 77-2727(6), 77-2734.01(8).
+Source: Nebraska Department of Revenue PTET FAQs (revenue.nebraska.gov, updated 2026-08-17) and Form PTET-E.
+Quote: "For tax years beginning on or after January 1, 2018... The PTET rate is equal to the highest individual income
+tax rate in effect for the tax year: 2018-2022: 6.84%; 2023: 6.64%; 2024: 5.84%; 2025: 5.20%; 2026: 4.55%; 2027+: 3.99%."
+Estimated payments required for tax years beginning after 2023 when PTET liability after credits is $400 or more.
+Conditions: partnership (excluding PTP) or S corporation - input flag (C corp and disregarded LLC ineligible);
+annual irrevocable election - input flag; Nebraska-sourced pass-through net income - input. -/
+def r_43c7cd62 (g : CanonGlobal) : List Charge :=
+  if g.year < 2018 then [] else
+  let c := g.raw.getObjValD "company"
+  let mOpt : Option Json :=
+    match c.getObjVal? "nePtet" with
+    | .ok m => some m
+    | _ =>
+      if strField c "usState" == "NE" && (boolField c "ptetElection" || boolField c "nePtetElected") then some c
+      else none
+  match mOpt with
+  | none => []
+  | some m =>
+    let elected := boolField m "elected" || boolField m "ptetElection" || boolField m "nePtetElected"
+    let et := strField m "entityType"
+    let badEntity := et == "c_corp" || et == "C_corp" || et == "corporation"
+      || et == "disregardedLlc" || et == "disregarded_llc" || et == "smllc"
+    if !elected || boolField m "isPtp" || badEntity then [] else
+    let base := pos (intField m "passThroughIncome") + pos (intField m "nebraskaNetIncome")
+      + pos (intField m "netIncome") + pos (intField m "taxableIncome")
+    if base == 0 then [] else
+    let rateBp : Int :=
+      if g.year <= 2022 then 684
+      else if g.year == 2023 then 664
+      else if g.year == 2024 then 584
+      else if g.year == 2025 then 520
+      else if g.year == 2026 then 455
+      else 399
+    let gross := divR .halfUp (base * rateBp) 10000
+    let credits := pos (intField m "credits")
+    let due := pos (gross - credits)
+    let estNote := if g.year > 2023 && due >= 400 then "; estimated payments required (>= $400)" else ""
+    [flatCharge .cit "Nebraska pass-through entity tax" due (level := .state) (base := base)
+      (statute := s!"Neb. Rev. Stat. §§ 77-2727(6), 77-2734.01(8) ({rateBp} bp on NE pass-through income {base}{estNote}); tax year {g.year}")]
+
 def family : Family :=
   { name := "1200 usb5g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_06e7b8b7 g ++ r_29dac68c g ++ r_c9f3c944 g ++ r_30c3f7cf g ++ r_d1571c24 g ++ r_00247d97 g ++ r_f88bc9f6 g }
+    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_06e7b8b7 g ++ r_29dac68c g ++ r_c9f3c944 g ++ r_30c3f7cf g ++ r_d1571c24 g ++ r_00247d97 g ++ r_f88bc9f6 g ++ r_39c175c6 g ++ r_a230b46f g ++ r_43c7cd62 g }
 
 def families : List Family := [family]
 

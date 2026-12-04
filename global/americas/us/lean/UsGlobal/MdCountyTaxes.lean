@@ -149,7 +149,93 @@ def family : Family :=
     covers := [.pit],
     run := fun _ g _ => countyCharges g }
 
-def families : List Family := [family]
+private def hasKey (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .ok .null => false
+  | .ok _ => true
+  | .error _ => false
+
+/-- Maryland pass-through entity tax (mandatory nonresident & elective all-member), Md. Code, Tax-Gen. § 10-102.1.
+Sources:
+  - Md. Code, Tax-Gen. § 10-102.1 (mgaleg.maryland.gov, fetched 2026-12-04):
+    (b)(2): "Each pass-through entity: (i) shall pay the tax imposed under paragraph (1) of this subsection with respect
+    to the distributive shares or pro rata shares of the nonresident and nonresident entity members-through
+    entity; or (ii) may elect to pay the tax imposed under paragraph (1) of this subsection with respect to the
+    distributive shares or pro rata shares of all members-through entity."
+    (d)(1)/(3)/(5): individual members taxed at "a rate equal to the sum of the rate of the tax imposed under § 10-106.1
+    of this subtitle and the top marginal State tax rate for individuals under § 10-105(a) of this subtitle"; entity
+    members taxed at "the rate of the tax for a corporation under § 10-105(b) of this subtitle".
+    (d)(7): tax "may not exceed ... the sum of all of the [applicable] members' shares-through entity's
+    distributable cash flow."
+    (f)(1)-(2), (j): mandatory nonresident tax exempts MD-formed/qualified PTE members, REITs (§ 856), § 501 exempt
+    entities, and complying PTPs.
+  - Md. Code, Tax-Gen. § 10-105(a)-(b) (Ch. 604 of 2025 / HB 352, held md_gtg_10-105.body): top individual rate 6.50%
+    for tax years beginning after Dec 31, 2024; corporate rate 8.25%.
+  - Md. Code, Tax-Gen. § 10-106.1(b) & § 10-106(a)(1) (mgaleg.maryland.gov, fetched 2026-12-04): lowest county rate >= 2.25%.
+  - Comptroller of Maryland Tax Alert (revised Dec. 22, 2025, marylandcomptroller.gov):
+    "For periods beginning after December 31, 2024, PTE tax rates are as follows: 8.75 percent on individual and fiduciary
+    members' shares, and 8.25 percent on entity members' shares. See Tax-General Article, § 10-102.1."
+Conditions: tax year >= 2025 (modelled); eligible PTE under § 10-102.1(a)(7) (input flag, C corp excluded);
+election under (b)(2)(ii) vs mandatory nonresident under (b)(2)(i) (input flag); individual vs entity member shares
+(input); DCF cap under (d)(7) (optional input); statutory exemptions under (f)/(j) (input flags). -/
+def mdPtetCharges (g : CanonGlobal) : List Charge :=
+  if g.year < 2025 then [] else
+  let ptetKeys := ["ptetElection", "mdPtetElected", "ptetTaxableIncome",
+    "nonresidentIndividualShare", "nonresidentEntityShare", "nonresidentTaxableIncome"]
+  let c := g.raw.getObjValD "company"
+  let mOpt : Option Json :=
+    match c.getObjVal? "mdPtet" with
+    | .ok m => some m
+    | _ =>
+      match g.raw.getObjVal? "mdPtet" with
+      | .ok m => some m
+      | _ =>
+        if strField c "usState" == "MD" && ptetKeys.any (hasKey c ·) then some c
+        else if strField g.raw "usState" == "MD" && ptetKeys.any (hasKey g.raw ·) then some g.raw
+        else none
+  match mOpt with
+  | none => []
+  | some m =>
+    let et := (if strField m "entityType" != "" then strField m "entityType" else strField m "entity").toLower
+    let badEntity := et == "c_corp" || et == "corporation" || et == "c_corporation"
+    if badEntity then [] else
+    let elected := boolField m "elected" || boolField m "ptetElection" || boolField m "mdPtetElected"
+    if !elected && (boolField m "isPtp" || boolField m "isReit" || boolField m "isTaxExempt" || boolField m "isMdPteMember") then [] else
+    let indivBase :=
+      if elected then
+        pos (intField m "individualShare") + pos (intField m "residentIndividualShare")
+        + pos (intField m "nonresidentIndividualShare") + pos (intField m "ptetTaxableIncome")
+        + pos (intField m "passThroughIncome") + pos (intField m "taxableIncome")
+      else
+        pos (intField m "nonresidentIndividualShare") + pos (intField m "nonresidentTaxableIncome")
+    let entityBase :=
+      if elected then
+        pos (intField m "entityShare") + pos (intField m "residentEntityShare")
+        + pos (intField m "nonresidentEntityShare") + pos (intField m "entityMemberIncome")
+        + pos (intField m "corporateMemberShare")
+      else
+        pos (intField m "nonresidentEntityShare")
+    let totalBase := indivBase + entityBase
+    if totalBase == 0 then [] else
+    let lowestCountyBp := if hasKey m "mdLowestCountyRateBp" then pos (intField m "mdLowestCountyRateBp") else 225
+    let indivRateBp := 650 + lowestCountyBp
+    let entityRateBp := 825
+    let gross := divR .halfUp (indivBase * indivRateBp + entityBase * entityRateBp) 10000
+    let due :=
+      if hasKey m "distributableCashFlow" then min gross (pos (intField m "distributableCashFlow"))
+      else if hasKey m "dcf" then min gross (pos (intField m "dcf"))
+      else if !elected && hasKey m "nonresidentDcf" then min gross (pos (intField m "nonresidentDcf"))
+      else gross
+    let modeNote := if elected then "elective all-member § 10-102.1(b)(2)(ii)" else "mandatory nonresident § 10-102.1(b)(2)(i)"
+    [flatCharge .cit "Maryland pass-through entity tax" due (level := .state) (base := totalBase)
+      (statute := s!"Md. Code, Tax-Gen. § 10-102.1(d) ({modeNote}; {indivRateBp} bp on individual share {indivBase}, {entityRateBp} bp on entity share {entityBase}); tax year {g.year}")]
+
+def ptetFamily : Family :=
+  { name := "1311 Maryland pass-through entity tax (Tax-Gen. § 10-102.1)",
+    covers := [],
+    run := fun _ g _ => mdPtetCharges g }
+
+def families : List Family := [family, ptetFamily]
 
 -- hand figures: Baltimore City single wages 60,000 (2025): TI 53,450, tax 1,710
 #guard mulR 53450 320 == 1710

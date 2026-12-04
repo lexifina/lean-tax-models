@@ -1,5 +1,6 @@
 import AeGlobal.Model
 import AeGlobal.Y2026.Consumption
+import AeGlobal.Y2026.Benefits
 
 /-!
 # United Arab Emirates: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -86,8 +87,8 @@ def naturalPersonFamily26 : Family :=
           (statute := "FDL 47/2022 arts. 3(1), 11(3)(c), 11(6), 12(2): 0 % to AED 375,000 of the business profit, 9 % above, for a natural person whose business turnover of the calendar year exceeds AED 1,000,000 (Federal Tax Authority, Basis of Taxation - Natural Person)")) }
 
 def model : GlobalModel :=
-  { AeGlobal.model.forYear plan with
-    families := (AeGlobal.model.forYear plan).families ++ [naturalPersonFamily26] }
+  ({ AeGlobal.model.forYear plan with
+    families := (AeGlobal.model.forYear plan).families ++ [naturalPersonFamily26] }).withBenefits benefitRules26
 
 #guard (AeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

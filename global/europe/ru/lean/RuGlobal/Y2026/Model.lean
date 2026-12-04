@@ -1,6 +1,7 @@
 import RuGlobal.Model
 import RuGlobal.Y2026.Consumption
 import RuGlobal.Y2026.Other
+import RuGlobal.Y2026.Req91IpDutyRefund
 
 /-!
 # Russia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -48,11 +49,12 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "НДФЛ 2026 unchanged: Федеральный закон от 28.11.2025 425-ФЗ changes no НДФЛ rate (ст. 224) or deduction (ст. 218) per the ФНС notice (RESEARCH_ERRATA ru); the 2026 text of ст. 224 / 218 not read",
     families := familyYear,
+    extra := [RuGlobal.Y2026.Req91IpDutyRefund.family],
     absent := [{ oecd := .wealth, why := "Налоговый кодекс РФ ст. 12 п. 6 with the closed lists of ст. 13 (federal), 14 (regional), 15 (local); only 2025-26 change: налог на игорный бизнес moved from ст. 14 to ст. 13 (425-ФЗ of 28.11.2025): \"Не могут устанавливаться федеральные, региональные или местные налоги и сборы, не предусмотренные настоящим Кодексом.\" (pravo.gov.ru IPS (official), НК РФ ч. 1 text rdk=247 via copy of 2026-06-20, with per-item amendment notes; cross-check legalacts.ru captures 2025-12-17 (art....; A, 2026)" },
                { oecd := .estate, why := "Налоговый кодекс РФ ст. 12 п. 6 with the closed lists of ст. 13 (federal), 14 (regional), 15 (local); only 2025-26 change: налог на игорный бизнес moved from ст. 14 to ст. 13 (425-ФЗ of 28.11.2025): \"Не могут устанавливаться федеральные, региональные или местные налоги и сборы, не предусмотренные настоящим Кодексом.\" (pravo.gov.ru IPS (official), НК РФ ч. 1 text rdk=247 via copy of 2026-06-20, with per-item amendment notes; cross-check legalacts.ru captures 2025-12-17 (art....; A, 2026)" }],
     notes := ["Russia 2026: kernel 2.10.0 dated model; family statuses in RuGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => RuGlobal.G3Gains0.notes26 g ++ RuGlobal.F2Property9.notes26 g ++ RuGlobal.Y2026.Consumption.unsupported args g ++ RuGlobal.Social.unsupported args g ++ RuGlobal.Y2026.Other.unsupported g }
+    unsupported := fun args g => RuGlobal.G3Gains0.notes26 g ++ RuGlobal.F2Property9.notes26 g ++ RuGlobal.Y2026.Consumption.unsupported args g ++ RuGlobal.Social.unsupported args g ++ RuGlobal.Y2026.Other.unsupported g ++ RuGlobal.Y2026.Req91IpDutyRefund.notes g }
 
 def modelPreHome : GlobalModel := RuGlobal.Cover.wrapModel 2026 (RuGlobal.model0.forYear plan)
 

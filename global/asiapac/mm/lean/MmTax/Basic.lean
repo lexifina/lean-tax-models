@@ -245,7 +245,12 @@ def out26 (c : Canon) : Out :=
   { base with employeeSocial := empSsb, unsupported := unsup }
 
 def country26 : Country :=
-  { country with name := "Myanmar (FY 2026-27)", year := "2026", compute := out26 }
+  { code := "MM", name := "Myanmar (FY 2026-27)", currency := "MMK", year := "2026",
+    compute := out26, computeWith := fun _ c => out26 c }
+
+#guard (country26.computeWith [] { id := "t", adults := [{ age := 40, wages := 2400000 }] }).employeeSocial = 48000
+#guard (country26.computeWith [] { id := "t", adults := [{ age := 40, wages := 4800000 }] }).employeeSocial = 72000
+#guard (country.computeWith [] { id := "t", adults := [{ age := 40, wages := 4800000 }] }).employeeSocial = 0
 
 #guard employeeSsb 2400000 = 48000
 #guard employeeSsb 3600000 = 72000
