@@ -30,6 +30,7 @@ private def immovablePurchase (purchase : Purchase) : Bool :=
 private def propertyActNotes (year2026 : Bool) (canon : CanonGlobal) : List String :=
   canon.purchases.zipIdx.filterMap fun (purchase, index) =>
     if !immovablePurchase purchase then none
+    else if year2026 && Y2026.Req75FolleEnchere.isFolle canon purchase index then none
     else if year2026 then
       some s!"CGI arts. 443, 641 and 642 (2026), purchase {index + 1}: registration duty not estimated; title status and land-conservation act not specified"
     else

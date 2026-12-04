@@ -68,12 +68,37 @@ s. 16 (1): outgoings wholly and exclusively incurred in producing the income are
 def rentToOwner (c : Canon) : List Adult :=
   c.adults.zipIdx.map fun (a, i) => if i == 0 then { a with selfEmployment := pos a.selfEmployment + pos c.rentalIncome } else a
 
+/-- Income Tax Act Cap. 81:01 s. 20 (1) (b) and s. 20 (2), as substituted by the Income Tax (Amendment) Act 2025
+(No. 2 of 2025, Official Gazette 6 February 2025) s. 3 (unchanged for 2026 under the Fiscal Enactments (Amendment)
+Act 2026, No. 3 of 2026, Official Gazette 17 February 2026): where more than one person is entitled to the
+GYD 120,000 per-child deduction, "the persons shall elect for one of them to receive the deductions". Honours an
+explicit `gyChildTo` (1 or 2); otherwise, for a two-adult household with qualifying children, elects the adult whose
+claim yields the lower combined income tax (breaking ties by lower combined chargeable income, then the first adult). -/
+def electChildTo2 (adults : List Adult) (kids sj ot : Int) (choice : Option Int) : Bool :=
+  match adults with
+  | [a0, a1] =>
+    match choice with
+    | some 1 => false
+    | some 2 => true
+    | _ =>
+      if kids ≤ 0 then false
+      else
+        let p0k := person a0 kids sj ot
+        let p10 := person a1 0 0 0
+        let p00 := person a0 0 sj ot
+        let p1k := person a1 kids 0 0
+        let t0 := p0k.tax + p10.tax
+        let t1 := p00.tax + p1k.tax
+        t1 < t0 || (t1 == t0 && p00.chargeable + p1k.chargeable < p0k.chargeable + p10.chargeable)
+  | _ => false
+
 def out (c : Canon) : Out :=
   let kids : Int := c.childrenUnder 18
-  let to2 := c.int? "gyChildTo" == some 2 && c.isCouple
   let sj := (c.int? "secondJobIncome").getD 0
   let ot := (c.int? "overtimeIncome").getD 0
-  let ps := (List.range c.adults.length).zip (rentToOwner c) |>.map (fun (i, a) =>
+  let adults := rentToOwner c
+  let to2 := electChildTo2 adults kids sj ot (c.int? "gyChildTo")
+  let ps := (List.range adults.length).zip adults |>.map (fun (i, a) =>
     person a (if (i == 0 && !to2) || (i == 1 && to2) then kids else 0) (if i == 0 then sj else 0) (if i == 0 then ot else 0))
   let unsup :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.capitalGains ≠ 0 then
@@ -98,5 +123,11 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard basicDeduction 6000000 = 2000000
 #guard nisMonth 280000 = 15680
 #guard nisMonth 500000 = 15680
+#guard electChildTo2 [{ age := 45, wages := 3000000 }, { age := 45, wages := 0 }] 1 0 0 none = false
+#guard electChildTo2 [{ age := 45, wages := 0 }, { age := 45, wages := 3000000 }] 1 0 0 none = true
+#guard electChildTo2 [{ age := 45, wages := 6000000 }, { age := 45, wages := 3000000 }] 1 0 0 none = false
+#guard electChildTo2 [{ age := 45, wages := 3000000 }, { age := 45, wages := 6000000 }] 1 0 0 none = true
+#guard electChildTo2 [{ age := 45, wages := 0 }, { age := 45, wages := 3000000 }] 1 0 0 (some 1) = false
+#guard electChildTo2 [{ age := 45, wages := 3000000 }, { age := 45, wages := 0 }] 1 0 0 (some 2) = true
 
 end GyTax26
