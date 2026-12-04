@@ -93,7 +93,7 @@
 "currency": "AUD",
 "exe": "global/asiapac/au/lean/.lake/build/bin/auglobal",
 "fx": 1.55,
-"mtime": 1796387276,
+"mtime": 1796390497,
 "years": [
 2025,
 2026,
@@ -561,7 +561,7 @@
 "currency": "EUR",
 "exe": "global/europe/es/lean/.lake/build/bin/esglobal",
 "fx": 0.885,
-"mtime": 1796285371,
+"mtime": 1796390571,
 "years": [
 2022,
 2023,
@@ -614,7 +614,7 @@
 "currency": "EUR",
 "exe": "global/europe/fr/lean/.lake/build/bin/frglobal",
 "fx": 0.885,
-"mtime": 1796272843,
+"mtime": 1796390471,
 "years": [
 2024,
 2025,

@@ -3,6 +3,7 @@ import ItGlobal.Y2026.Consumption
 import ItGlobal.Y2026.Social
 import ItGlobal.Y2026.PitLine
 import ItGlobal.Y2026.Irap
+import ItGlobal.Y2026.Req52ErIrapSurcharge
 
 /-!
 # Italy: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -122,10 +123,10 @@ def plan : YearPlan :=
     pit := .line (fun args c => pitLine26 args c.raw) "TUIR art. 11 c. 1 b) 33 % (L. 199/2025 art. 1 c. 3, italy-law); INPS 2026 band 56.224 and massimale 122.295 (INPS circ. 6/2026), employee 9,19 % unchanged; art. 16-ter c. 5-bis (440 EUR above 200.000) applies to 19 % oneri, party gifts and catastrophe insurance, none modelled; addizionale Lazio 2026 (L.R. 20/2025: 60 EUR detrazione band 28 001-30 000, A) and Roma Capitale 0,9 % / 14 000 unchanged (no 2026 delibera)",
     families := familyYear,
     absent := [],
-    extra := [Irap.family, bolloFinFamily, pensionFundReturnFamily],
+    extra := [Irap.family, Req52ErIrapSurcharge.family, bolloFinFamily, pensionFundReturnFamily],
     notes := ["Italy 2026: kernel 2.10.0 dated model; family statuses in ItGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => Irap.unsupported g ++ ItGlobal.Social.tfrTransferNotes g ++ ItGlobal.F2Gains0.notes26 g ++ ItGlobal.Other.sbUnsupported g ++ (if !g.vehicles.isEmpty then ["5200 bollo 2026: the region of Roma (Lazio) is taken, tariffario 2026 rates (as 2025); the 10 % reduction for payment by bank direct debit (L.R. Lazio 15/2025, from 1.1.2026) not applied"] else []) ++ Consumption.unsupported args g ++ ItGlobal.Corporate.unsupported args g ++ ItGlobal.Property.unsupported args g ++ ItGlobal.Wealth.unsupported args g ++ ([] : List String) /- f35 (2026-11-26): the note "addizionale regionale Lazio and comunale Roma Capitale 2026 not read: the 2025 rates applied" stood beside a charge that applies the 2026 rules (Y2026/Pit/Local.lean: L.R. Lazio 20/2025, detrazione band 28 001 - 30 000; Roma Capitale 0,9 % unchanged; both in the charge's own statute text). Note removed; the charge is unchanged. -/ }
+    unsupported := fun args g => Irap.unsupported g ++ Req52ErIrapSurcharge.unsupported g ++ ItGlobal.Social.tfrTransferNotes g ++ ItGlobal.F2Gains0.notes26 g ++ ItGlobal.Other.sbUnsupported g ++ (if !g.vehicles.isEmpty then ["5200 bollo 2026: the region of Roma (Lazio) is taken, tariffario 2026 rates (as 2025); the 10 % reduction for payment by bank direct debit (L.R. Lazio 15/2025, from 1.1.2026) not applied"] else []) ++ Consumption.unsupported args g ++ ItGlobal.Corporate.unsupported args g ++ ItGlobal.Property.unsupported args g ++ ItGlobal.Wealth.unsupported args g ++ ([] : List String) /- f35 (2026-11-26): the note "addizionale regionale Lazio and comunale Roma Capitale 2026 not read: the 2025 rates applied" stood beside a charge that applies the 2026 rules (Y2026/Pit/Local.lean: L.R. Lazio 20/2025, detrazione band 28 001 - 30 000; Roma Capitale 0,9 % unchanged; both in the charge's own statute text). Note removed; the charge is unchanged. -/ }
 
 def model : GlobalModel := ItGlobal.Cover.wrapModel 2026 (ItGlobal.model0.forYear plan)
 

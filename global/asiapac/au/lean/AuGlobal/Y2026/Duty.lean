@@ -24,20 +24,58 @@ def dutyReFH26 : TransferDuty := { duty26 with kinds := [.realEstate] }
 /-- The line's event date as yyyymmdd. -/
 def eventDay (g : CanonGlobal) : Nat := (((eventDate g).replace "-" "").toNat?).getD 0
 
-/-- s. 32 / 32A / 78A (1) duty on dated transactions (`AuGlobal.Property.txns`: s. 25 groups joined): 2025-26 thresholds
-before 1 July 2026, 2026-27 thresholds from it. -/
+/-- Exact statutory duty in ticks (1/10000 AUD) on dutiable value `v` from Revenue NSW published bands. -/
+def publishedTicks26 (bands : List (Int × Int × Int)) (v : Int) : Int :=
+  let (lo, fixed, rate) := bands.foldl (fun acc row => if row.1 ≤ v then row else acc) (0, 0, 0)
+  fixed * 10000 + rate * pos (v - lo)
+
+/-- Published-band transfer duty for the 2026 key, including the First Home Buyers Assistance Scheme
+sliding-scale concession under Duties Act 1997 (NSW) s. 78A(2) (homes over $800,000 and less than $1,000,000)
+and s. 78A(2A) (vacant residential land over $350,000 and less than $450,000).
+Foreign purchasers are excluded under s. 73(5).
+Formula: `A = N - (D * (U - V) / S)`, where `N` is ordinary duty on dutiable value `V`, `D` is ordinary duty at
+the full-exemption cap (`$800,000` home / `$350,000` land), `U` is the upper threshold (`$1,000,000` / `$450,000`),
+and `S = U - cap` (`$200,000` / `$100,000`).
+Source: Duties Act 1997 (NSW) ss. 73(5), 74(3), 78A(1)-(2A) (
+SHA256 37334d338f7d1cc6ba07b759ce0bcb7f797d5565623318b9ab5afcd68e1324d8) and Revenue NSW 2026-27 table
+(https://www.nsw.gov.au/housing-and-construction/home-buying-assistance/first-home-buyers-assistance-scheme). -/
+def publishedAmount26 (d : TransferDuty) (bands : List (Int × Int × Int)) (p : Purchase) : Int :=
+  if d.amount p == 0 then 0 else
+  let v := d.base p
+  let nTicks := publishedTicks26 bands v
+  let upper := if d.firstHomeCap == 800000 then 1000000 else if d.firstHomeCap == 350000 then 450000 else 0
+  let ticks :=
+    if p.firstHome && !p.nonResident && upper > 0 && v > d.firstHomeCap && v ≤ upper then
+      let dTicks := publishedTicks26 bands d.firstHomeCap
+      let span := upper - d.firstHomeCap
+      nTicks - (dTicks * (upper - v)) / span
+    else
+      nTicks
+  TaxKernel.Rule.unitHalfUp.ofTicks ticks
+
+def publishedCharges26 (d : TransferDuty) (bands : List (Int × Int × Int))
+    (ps : List Purchase) (statute : String) (level : Level := .central) : List Charge :=
+  (ps.zipIdx.filter fun (p, _) => d.kinds.contains p.kind).map fun (p, i) =>
+    let ordinary := publishedAmount26 d bands p
+    let minimum := !p.nonResident && 0 < ordinary && ordinary < 20
+    charge .transactions d.name p.price (fun _ => d.base p) (fun _ => if minimum then 20 else ordinary)
+      (event := s!"purchase {i + 1}") (level := level)
+      (statute := statute ++ "; s.33AD published base" ++ if minimum then "; s. 273 minimum $20" else "")
+
+/-- s. 32 / 32A / 78A (1)-(2A) duty on dated transactions (`AuGlobal.Property.txns`: s. 25 groups joined):
+2025-26 thresholds before 1 July 2026, 2026-27 thresholds from it. -/
 def dutyOn26 (ts : List (Purchase × Nat)) : List Charge :=
-  let st := "Duties Act 1997 (NSW) ss. 32, 32A, 33AC, 78A (1)"
+  let st := "Duties Act 1997 (NSW) ss. 32, 32A, 33AC, 78A (1)-(2A)"
   let pre := (ts.filter (·.2 < 20260701)).map (·.1)
   let post := (ts.filter (·.2 ≥ 20260701)).map (·.1)
   let st25 := st ++ " (thresholds from 1 July 2025)"
   let st26 := st ++ " (thresholds from 1 July 2026, Revenue NSW 2026/27)"
-  publishedCharges dutyHomeFH25 publishedHome25 (pre.filter fhEligible) st25 (level := .state) ++ publishedCharges dutyLandFH25 published25 (pre.filter fhEligible) st25 (level := .state)
-  ++ publishedCharges dutyReFH25 published25 (pre.filter fhEligible) st25 (level := .state)
-  ++ publishedCharges dutyHome25 publishedHome25 (pre.filter (!fhEligible ·)) st25 (level := .state) ++ publishedCharges duty25 published25 (pre.filter (!fhEligible ·)) st25 (level := .state)
-  ++ publishedCharges dutyHomeFH26 publishedHome26 (post.filter fhEligible) st26 (level := .state) ++ publishedCharges dutyLandFH26 published26 (post.filter fhEligible) st26 (level := .state)
-  ++ publishedCharges dutyReFH26 published26 (post.filter fhEligible) st26 (level := .state)
-  ++ publishedCharges dutyHome26 publishedHome26 (post.filter (!fhEligible ·)) st26 (level := .state) ++ publishedCharges duty26 published26 (post.filter (!fhEligible ·)) st26 (level := .state)
+  publishedCharges26 dutyHomeFH25 publishedHome25 (pre.filter fhEligible) st25 (level := .state) ++ publishedCharges26 dutyLandFH25 published25 (pre.filter fhEligible) st25 (level := .state)
+  ++ publishedCharges26 dutyReFH25 published25 (pre.filter fhEligible) st25 (level := .state)
+  ++ publishedCharges26 dutyHome25 publishedHome25 (pre.filter (!fhEligible ·)) st25 (level := .state) ++ publishedCharges26 duty25 published25 (pre.filter (!fhEligible ·)) st25 (level := .state)
+  ++ publishedCharges26 dutyHomeFH26 publishedHome26 (post.filter fhEligible) st26 (level := .state) ++ publishedCharges26 dutyLandFH26 published26 (post.filter fhEligible) st26 (level := .state)
+  ++ publishedCharges26 dutyReFH26 published26 (post.filter fhEligible) st26 (level := .state)
+  ++ publishedCharges26 dutyHome26 publishedHome26 (post.filter (!fhEligible ·)) st26 (level := .state) ++ publishedCharges26 duty26 published26 (post.filter (!fhEligible ·)) st26 (level := .state)
 def dutyF26 : Family :=
   { name := "4400 transfer duty (NSW)", covers := [.transactions],
     run := fun _ g _ =>
@@ -99,8 +137,19 @@ def splitEq26 (k : AssetKind) (v : Int) (d : Nat) : Bool :=
 -- s. 25 (4A): parts dated 10.7.2026 and 20.6.2026 take the 2025-26 thresholds; both after 1.7.2026 the 2026-27 ones
 #guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 500100 }, some 20260710, "a"), ({ kind := .home, price := 500000 }, some 20260620, "a")])) == 39417
 #guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 500100 }, some 20260710, "a"), ({ kind := .home, price := 500000 }, some 20260720, "a")])) == 39192
--- s. 78A (1) on the aggregate value
+-- s. 78A (1)-(2A) on the aggregate value and sliding-scale concessions (2025-26 and 2026-27)
 #guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 400000, firstHome := true }, some 20260801, "a"), ({ kind := .home, price := 400000, firstHome := true }, some 20260801, "a")])) == 0
-#guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 400000, firstHome := true }, some 20260801, "a"), ({ kind := .home, price := 400100, firstHome := true }, some 20260801, "a")])) == dutyHome26.amount { kind := .home, price := 800100 }
+#guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 400000, firstHome := true }, some 20260801, "a"), ({ kind := .home, price := 400100, firstHome := true }, some 20260801, "a")])) == 20
+#guard dueOn26 [({ kind := .home, price := 860000, firstHome := true }, 20250915)] == 11824
+#guard dueOn26 [({ kind := .home, price := 1000000, firstHome := true }, 20250915)] == 39412
+#guard dueOn26 [({ kind := .home, price := 850000, firstHome := true }, 20260801)] == 9797
+#guard dueOn26 [({ kind := .home, price := 900000, firstHome := true }, 20260801)] == 19594
+#guard dueOn26 [({ kind := .home, price := 950000, firstHome := true }, 20260801)] == 29390
+#guard dueOn26 [({ kind := .home, price := 990000, firstHome := true }, 20260801)] == 37228
+#guard dueOn26 [({ kind := .home, price := 1000000, firstHome := true }, 20260801)] == 39187
+#guard dueOn26 [({ kind := .land, price := 350000, firstHome := true }, 20260801)] == 0
+#guard dueOn26 [({ kind := .land, price := 370000, firstHome := true }, 20260801)] == 2761
+#guard dueOn26 [({ kind := .land, price := 390000, firstHome := true }, 20260801)] == 5553
+#guard dueOn26 [({ kind := .land, price := 450000, firstHome := true }, 20260801)] == 14437
 
 end AuGlobal.Y2026.Duty
