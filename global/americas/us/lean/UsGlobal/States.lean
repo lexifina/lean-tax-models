@@ -2588,6 +2588,111 @@ def guCharges26 (g : CanonGlobal) : List Charge :=
   pitCharges ++ rptCharges
 
 
+/-- CNMI Chapter 2 Wage and Salary Tax cliff rate schedule (4 CMC §§ 1201, 1202, 1204;
+CNMI Form 1040NMI (2026)): rate applies to total wages and salaries, not marginally. -/
+def mpWageTax26 (wages : Int) : Int :=
+  let w := pos wages
+  let pct : Int :=
+    if w <= 1000 then 0
+    else if w <= 5000 then 2
+    else if w <= 7000 then 3
+    else if w <= 15000 then 4
+    else if w <= 22000 then 5
+    else if w <= 30000 then 6
+    else if w <= 40000 then 7
+    else if w <= 50000 then 8
+    else 9
+  divR .halfUp (w * pct) 100
+
+/-- CNMI Chapter 7 NMTIT Rebate Offset schedule (4 CMC § 1708(b)(1)(i), amended through PL 24-05 § 3;
+CNMI Form 1040CM Schedule OS-3405A (2026)): 90% up to $20,000; $18,000 + 70% over $20,000 up to $100,000;
+$74,000 + 50% over $100,000. -/
+def mpRebateOffset26 (rebateBase : Int) : Int :=
+  let rb := pos rebateBase
+  if rb <= 0 then 0
+  else if rb <= 20000 then divR .halfUp (rb * 90) 100
+  else if rb <= 100000 then 18000 + divR .halfUp ((rb - 20000) * 70) 100
+  else 74000 + divR .halfUp ((rb - 100000) * 50) 100
+
+/-- Northern Mariana Islands (MP) 2026 territorial taxes (4 CMC Div. 1, Ch. 2, Ch. 7, Ch. 8):
+- Chapter 2 Wage and Salary Tax (4 CMC §§ 1201, 1204, 1205) with optional Education Tax Credit (max $5,000);
+- Chapter 7 NMTIT mirror IRC Subtitle A (4 CMC §§ 1701, 1702), less nonrefundable § 1206 wage tax credit
+  (and optional § 1307 BGRT credit), less § 1708(b)-(c) rebate offset (90%/70%/50%);
+- Employer payroll withholding mode (`mpEmployerWithholding` / `employerWithholding`):
+  Chapter 2 wage withholding (4 CMC § 1821), Chapter 7 NMTIT withholding (4 CMC § 1702(a)(2);
+  26 U.S.C. § 3402; IRS Pub. 15-T Worksheet 1A), and $0 UI (excluded from FUTA under 26 U.S.C. § 3306(j)). -/
+def mpCharges26 (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  let topW := pos (intField h "wages")
+  let adultW := isum (g.household.adults.map (fun a => pos a.wages))
+  let wagesTot := if adultW > 0 then adultW else topW
+  let fSt := strField h "filingStatus" (if g.household.married then "mfj" else "single")
+  let isMarried := g.household.married || fSt == "mfj" || fSt == "marriedJoint" || fSt == "married"
+  if boolField h "mpEmployerWithholding" || boolField h "employerWithholding" then
+    let w := if wagesTot > 0 then wagesTot else pos g.household.gross
+    [ charge .pit "CNMI Chapter 2 wage withholding (4 CMC § 1821)" w (fun b => b) (fun b => mpWageTax26 b) (level := .state)
+        (statute := "4 CMC §§ 1201, 1204, 1821(a); CNMI Form OS-3710 Col. 1A (2026): employer withholding of Chapter 2 Wage and Salary Tax (0%/2%/3%/4%/5%/6%/7%/8%/9% cliff rate on total wages)")
+    , charge .pit "CNMI Chapter 7 NMTIT wage withholding (4 CMC § 1702)" w (fun b => b) (fun b => guWithholdTax26 fSt b) (level := .state)
+        (statute := "4 CMC § 1702(a)(2); 26 U.S.C. § 3402(a)(1); IRS Pub. 15-T (2026) Worksheet 1A; CNMI Form OS-3710 Col. 1B: employer withholding of Chapter 7 NMTIT")
+    , charge .sscEmployer "CNMI unemployment insurance (not levied)" w (fun _ => 0) (fun _ => 0) (level := .state)
+        (statute := "26 U.S.C. § 3306(j)(1)-(2); 4 CMC Div. 1 (2026): CNMI is excluded from FUTA definition of State and levies no territorial unemployment insurance tax")
+    ]
+  else
+    let wageTaxGross := mpWageTax26 wagesTot
+    let eduCr := min 5000 (pos (intField h "educationTaxCredit"))
+    let eduCrApplied := min eduCr wageTaxGross
+    let wageTaxNet := wageTaxGross - eduCrApplied
+    let wageCharges : List Charge :=
+      if wagesTot > 0 then
+        [charge .pit "CNMI Wage and Salary Tax (4 CMC § 1201)" wagesTot (fun b => b) (fun _ => wageTaxGross)
+          (credit := eduCrApplied) (level := .state)
+          (statute := s!"4 CMC §§ 1201, 1202, 1204, 1205; CNMI Form 1040NMI (2026): cliff tax on total CNMI wages ({wagesTot}), gross={wageTaxGross}, § 1205 education credit={eduCrApplied}, net={wageTaxNet}")]
+      else []
+    let topSe := pos (intField h "selfEmploymentIncome") + pos (intField h "selfEmployment")
+    let nKids := pos (intField h "children")
+    let synthKids : List Compare26.Child := List.replicate nKids.toNat { age := 5 }
+    let cOpt : Option Compare26.Canon :=
+      match Compare26.parseCanon g.raw with
+      | .ok c0 =>
+        let hasAdultInc := c0.adults.any (fun a => a.wages > 0 || a.selfEmployment > 0 || a.pension > 0)
+        let kids := if c0.children.isEmpty && nKids > 0 then synthKids else c0.children
+        if !hasAdultInc && (topW > 0 || topSe > 0) then
+          some { c0 with year := 2026, married := isMarried, adults := [{ wages := topW, selfEmployment := topSe }], children := kids }
+        else
+          some { c0 with year := 2026, married := isMarried, children := kids }
+      | .error _ =>
+        if topW > 0 || topSe > 0 then
+          some { id := "mp", year := 2026, married := isMarried, adults := [{ wages := topW, selfEmployment := topSe }], children := synthKids }
+        else none
+    let nmtitCharges : List Charge :=
+      match cOpt with
+      | none => []
+      | some c1 =>
+        let o := Compare26.Us.out c1
+        let niit := isum (o.surtaxes.map (·.2))
+        let grossNmtit := o.incomeTax + niit
+        let nonCnmiBp := min 10000 (pos (intField h "nonCnmiSourceRatioBp"))
+        let bgrtCr := pos (intField h "bgrtCredit")
+        let nonrefCr := wageTaxNet + bgrtCr
+        let (crApplied, rebateBase, rebateAmt, netNmtit) :=
+          if grossNmtit <= 0 then (0, 0, 0, grossNmtit)
+          else
+            let nonCnmiTax := if nonCnmiBp > 0 then divR .halfUp (grossNmtit * nonCnmiBp) 10000 else 0
+            let cnmiGrossTax := grossNmtit - nonCnmiTax
+            let crApp := min cnmiGrossTax nonrefCr
+            let rb := cnmiGrossTax - crApp
+            let reb := mpRebateOffset26 rb
+            (crApp, rb, reb, (rb - reb) + nonCnmiTax)
+        let seInc := isum (c1.adults.map (·.selfEmployment))
+        [flatCharge .pit "CNMI Territorial Income Tax (NMTIT, net of § 1206 credit and § 1708 rebate)" netNmtit (level := .state)
+          (statute := s!"4 CMC §§ 1701, 1702, 1206, 1708(b)-(c); CNMI Form 1040CM / Sch. OS-3405A (2026): mirror IRC Subtitle A gross NMTIT={grossNmtit}, § 1206/1307 credit={crApplied}, rebate base={rebateBase}, § 1708 rebate (90%/70%/50%)={rebateAmt}, net NMTIT={netNmtit}")]
+        ++ (if seInc > 0 then
+          [charge .sscEmployee "CNMI Territorial self-employment tax (excluded under 4 CMC § 1702)" seInc (fun b => b) (fun _ => 0) (level := .state)
+            (statute := "4 CMC § 1702(a)(1); 26 U.S.C. §§ 1401-1403: IRC Chapter 2 self-employment tax excluded from NMTIT; paid to IRS")]
+        else [])
+    wageCharges ++ nmtitCharges
+
+
 /-- Minnesota 2026 Net Investment Income Tax (Minn. Stat. § 290.033, Laws 2026 c 128 art 1 s 21):
 1% on net investment income of individuals, estates, and trusts in excess of $1,000,000 (unindexed);
 class 2a agricultural land gain under § 273.13 subd. 23 excluded. -/
@@ -3176,6 +3281,51 @@ def wiCompanyCharges (g : CanonGlobal) : List Charge :=
   else []
 
 
+
+/-- D.C. Code § 47-1806.06 (tax year 2026; OTR Notice of Oct. 1, 2026 Tax Changes):
+    District of Columbia Schedule H Homeowner and Renter Property Tax Credit.
+    - Full-year DC resident homeowner (property tax paid) or renter (20% of rent paid), § 47-1806.06(a)(1),(b)(4),(b)(8)(B),(e).
+    - Non-senior claimant (AGI <= $67,600 for 2026): 100% of property tax* exceeding 3% ($0-$24,999),
+      4% ($25,000-$51,999), or 5% ($52,000-$67,600) of AGI of tax filing unit, § 47-1806.06(a)(2)(D),(b)(13)(C),(j)(1).
+    - Eligible senior claimant (age >= 70, AGI <= $92,100 for 2026): 100% of property tax* exceeding 3% of AGI,
+      § 47-1806.06(a)(2A),(b)(9),(b)(13)(C).
+    - Maximum credit for 2026: $1,475, § 47-1806.06(b)(14)(C); reduced by Title III Rental Housing Act supplements, § 47-1806.06(a)(4).
+    - Disallowed if claimed as a dependent unless age >= 65 (§ 47-1806.06(k)) or home is exempt from DC real property tax (§ 47-1806.06(n)).
+    - Refundable credit against DC income tax (§ 47-1806.06(g)).
+    Delegates unchanged to StateParams26.charges26 "DC" when neither rentPaid nor property tax is provided. -/
+def dcCharges26 (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  let rentPaid := pos (intField h "rentPaid")
+  let propTax := pos (intField h "propertyTaxPaid") + pos (intField h "propertyTaxesPaid") + pos (intField h "realEstateTax")
+  let isNonres := strField h "residency" == "nonresident" || boolField h "nonresident" false || !(boolField h "resident" true)
+  let isPartYear := strField h "residency" == "partYear" || strField h "residency" == "part_year" || boolField h "partYear" false
+  if g.year != 2026 || (rentPaid == 0 && propTax == 0) || isNonres || isPartYear then
+    UsGlobal.StateParams26.charges26 "DC" g
+  else
+    match UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pDC g with
+    | none => UsGlobal.StateParams26.charges26 "DC" g
+    | some r =>
+      let filers := if g.household.married then g.household.adults.take 2 else g.household.adults.take 1
+      let isSenior := filers.any (fun a => a.age >= 70)
+      let any65 := filers.any (fun a => a.age >= 65)
+      let isDep := boolField h "dependent" false || boolField h "claimedAsDependent" false
+      let exemptHome := boolField h "exemptProperty" false || boolField h "publicHousing" false || boolField h "taxExemptHome" false
+      let unitAgi := pos r.fedAgi
+      let limit := if isSenior then 92100 else 67600
+      let eligible := !exemptHome && (!isDep || any65) && unitAgi <= limit
+      let pct := if isSenior then 3 else if unitAgi <= 24999 then 3 else if unitAgi <= 51999 then 4 else 5
+      let agiPct := divR .halfUp (unitAgi * pct) 100
+      let taxBase := if propTax > 0 then propTax else divR .halfUp (rentPaid * 20) 100
+      let rentalSupp := pos (intField h "rentalSupplement") + pos (intField h "rentalSupplements")
+      let schedH := if eligible then pos (min 1475 (pos (taxBase - agiPct)) - rentalSupp) else 0
+      if schedH == 0 then
+        UsGlobal.StateParams26.charges26 "DC" g
+      else
+        let totCr := r.credit + schedH
+        [charge .pit "District of Columbia income tax" r.stAgi (fun _ => r.taxable) (fun _ => r.gross)
+          (credit := totCr) (refundable := true) (level := .state)
+          (statute := s!"District of Columbia income tax, tax year 2026 (D.C. Code §§ 47-1803.03, 47-1806.02, 47-1806.03, 47-1806.06; OTR Notice of Oct. 1, 2026 Tax Changes): {r.filing} filing, federal AGI {r.fedAgi}, taxable income {r.taxable}, tax before credits {r.gross}, base credits {r.credit}, Schedule H refundable property tax credit {schedH} (AGI {unitAgi}, {pct}% threshold {agiPct}, tax base {taxBase}, max $1,475)")]
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -3189,6 +3339,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if g.year == 2026 && st == "ID" then idCharges26 g  -- uso31: ID 2026 extensions
   else if g.year == 2026 && st == "GU" then guCharges26 g  -- uso19 4 Dec 2026: Guam mirror PIT/NRA/withholding (48 U.S.C. § 1421i; 26 U.S.C. § 935)
   else if g.year == 2026 && st == "AS" then asCharges26 g  -- uso6 4 Dec 2026: American Samoa territorial PIT (ASCA Title 11; AS Form 390)
+  else if g.year == 2026 && st == "MP" then mpCharges26 g  -- uso86 4 Dec 2026: CNMI Ch. 2 Wage & Salary Tax, Ch. 7 NMTIT + § 1708 rebate, Ch. 8 withholding (4 CMC Div. 1)
   else if st == "WV" then UsGlobal.WvPit.wvCharges g  -- uso4: WV 2025-2026 in UsGlobal/WvPit.lean
   else if g.year == 2026 && st == "IA" then []  -- uso8: IA 2026 PIT handled in UsGlobal/IaSurtaxes.lean
   else if g.year == 2026 && st == "AL" then alCharges26 g
@@ -3200,6 +3351,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if g.year == 2026 && st == "HI" && hiNeedsCustom g then hiPitCustom g  -- uso24: HRS Ch. 235 rules beyond StateEngine26
   else if (g.year == 2025 || g.year == 2026) && st == "UT" then utCharges g  -- uso27: UT 2025-2026 PIT (Utah Code §§ 59-10-104 et seq.)
   else if g.year == 2026 && st == "WI" then wiCharges26 g  -- uso28: WI 2026 MFS, credits, Homestead, SB L5/L16/L17, PTET
+  else if g.year == 2026 && st == "DC" then dcCharges26 g  -- uso73: DC 2026 Schedule H property tax credit (D.C. Code § 47-1806.06)
   else if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParams26.charges26 st g  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
   else if st == "CA" then
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
@@ -5417,10 +5569,25 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
     [charge .sscEmployer "California UI (employer, optional input)" (n * 7000) id (fun b => bp b r) (level := .state)
       (statute := "Cal. UIC § 977 (a) (3.4 % for a new employer), §§ 982-985 (experience rates), § 977 (c) (maximum rate plus 2 % after evasion, `sutaEvasion`), § 1061 (b) (an employer acquiring the business or workforce of one under common ownership takes its reserve account; before 2005: `rulesBefore2005`); wages to $7,000 a worker")])
   ++ (if !has c "seattleBo" then [] else
-    -- SMC §§ 5.45.050.C/F, 5.45.100.W, 5.55.040.D; Ord 127259 §§ 3-4, Ord 127267 § 1
+    -- SMC §§ 5.45.050.C/F, 5.45.100.W, 5.45.105.A/B, 5.55.040.D; Ord 127259 §§ 3-5, Ord 127267 § 1
+    -- Held official copy: (Ord 127259 § 5, eff. Jan 1, 2026):
+    --   SMC 5.45.105.A: "Credit for comprehensive cancer centers. Persons taxable under Section 5.45.050 that receive
+    --     gross receipts that are exempt from state business and occupation tax under RCW 82.04.4265 shall be allowed a
+    --     credit against those taxes equal to the amount of gross receipts that is exempt from state business and
+    --     occupation tax under RCW 82.04.4265 multiplied by: the rate of the tax for that business, minus the rate
+    --     immediately preceding the effective date of this ordinance."
+    --   SMC 5.45.105.B: "Credit for pediatric hospitals. Nonprofit hospitals specializing primarily in pediatric medicine
+    --     taxable under Section 5.45.050 shall be allowed a credit against those taxes equal to the amount of gross receipts
+    --     that is taxable under Section 5.45.050 multiplied by: the rate of the tax for that business, minus the rate
+    --     immediately preceding the effective date of this ordinance. ... 2. The calculation of the credit applies solely
+    --     to gross receipts from hospital services and shall not include gross receipts from retail, wholesale, or
+    --     manufacturing business activity."
     let sb := c.getObjValD "seattleBo"
     let cl := strField sb "classification"
-    let rev := pos (intField c "turnover") -- SMC § 5.45.100.W: "gross receipts"
+    let rev :=
+      if has c "turnover" then pos (intField c "turnover")
+      else if has sb "grossReceipts" then pos (intField sb "grossReceipts")
+      else pos (intField c "grossReceipts") -- SMC § 5.45.100.W: "gross receipts"
     -- usbaws1 30 Nov 2026: SMC 5.45.050 A (extracting), B (manufacturing), C (retailing, wholesaling), D (printing,
     -- processing for hire): Ord 127267 "through December 31, 2025, by the rate of .00222, and beginning January 1, 2026,
     -- through December 31, 2032, by the rate of .00342"
@@ -5434,8 +5601,20 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
     -- Ord 127267 § 1: rates per 100,000 of gross receipts
     let rate100k : Int := if isRetail then (if y ≥ 2026 then 342 else 222) else (if y ≥ 2026 then 658 else 427)
     let tax := if exempt2025 then 0 else divR .down (base * rate100k) 100000
-    [flatCharge .other s!"Seattle B&O tax ({cl})" tax (level := .local)
-      (statute := s!"SMC §§5.45.050.{if isRetail then "C" else "F"},5.45.100.W,5.55.040.D;Ord127259§§3-4,Ord127267§1;Seattle,WA,municipal;{y};{if isRetail then "retail" else "services"} rate {rate100k}/100000 on{if y ≥ 2026 then " gross less $2,000,000 deduction" else " gross receipts"}{if y ≤ 2025 then "; exempt below $100,000" else ""}")])
+    -- Ord 127259 § 5 (SMC § 5.45.105, eff. 2026): rate increase is 0.00120 (retail/mfg/wholesale) or 0.00231 (services)
+    let diff100k : Int := if isRetail then 120 else 231
+    let cancerCredit :=
+      if y ≥ 2026 then divR .down (pos (intField sb "cancerCenterExemptReceipts") * diff100k) 100000 else 0
+    let pedReceipts :=
+      if !(y ≥ 2026 && isServices) then 0
+      else if has sb "pediatricHospitalServicesReceipts" then pos (intField sb "pediatricHospitalServicesReceipts")
+      else if boolField sb "pediatricHospital" then base
+      else 0
+    let pedCredit := if y ≥ 2026 && isServices then divR .down (pedReceipts * diff100k) 100000 else 0
+    let credit := if y ≥ 2026 then min tax (cancerCredit + pedCredit) else 0
+    let due := pos (tax - credit)
+    [flatCharge .other s!"Seattle B&O tax ({cl})" due (level := .local)
+      (statute := s!"SMC §§5.45.050.{if isRetail then "C" else "F"},5.45.100.W,5.45.105,5.55.040.D;Ord127259§§3-5,Ord127267§1;Seattle,WA,municipal;{y};{if isRetail then "retail" else "services"} rate {rate100k}/100000 on{if y ≥ 2026 then " gross less $2,000,000 deduction" else " gross receipts"}{if credit > 0 then s!"; SMC 5.45.105 credit ${credit}" else ""}{if y ≤ 2025 then "; exempt below $100,000" else ""}")])
 
 /-! ## Pennsylvania ordinary annual truck registration -/
 
@@ -6156,6 +6335,7 @@ def keyed (g : CanonGlobal) : Bool :=
       || (arr ((hr g).getObjValD "assets")).any (has · "propertyState")))
   || (g.entity == .company && (StatesKeys.companyKeys.any (fun k => has (co g) k) || (strField (co g) "usState" == "IL" && ["ptetElection", "ilPtetElected", "nonresidentDistributiveShare", "ilNonresidentShare"].any (has (co g) ·)) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "MN" && has (co g) "ptetElection")
+  || (g.entity == .company && g.year == 2026 && (has (co g) "hiPtet" || (strField (co g) "usState" == "HI" && ["ptetElection", "hiPtetElected"].any (has (co g) ·))))  -- HRS s. 235-51.5 (2026): routes companies to hiPtetCompanyCharges
   || (g.entity == .company && (g.year == 2025 || g.year == 2026) && (has (co g) "utPtet" || (strField (co g) "usState" == "UT" && ["ptetElection", "utPtetElected"].any (has (co g) ·))))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "AL" && ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "MO" && ["ptetElection", "moPtetElected", "moPtet", "ptetCredit", "moPtetCredit", "moCorporateIncome"].any (has (co g) ·))
@@ -7076,6 +7256,33 @@ def sdUiF : Family :=
   { name := "2106 South Dakota reemployment assistance tax and fees (2026)",
     covers := [.sscEmployer], run := fun _ g _ => sdEmployerUiCharges g }
 
+/-- Tex. Lab. Code § 204.121(a): "an employment and training investment assessment is imposed on or
+  after January 1, 2006, on each employer paying contributions under this subtitle as a separate
+  assessment of one-tenth of one percent of wages paid by the employer" on taxable wages up to
+  $9,000 per employee (§ 201.082(1); USDOL Significant Provisions Jan/Jul 2026). § 204.123 governs
+  holding-fund transfers and does not suspend the 0.1 % assessment. Guarded to 2026 and explicit
+  `etia: true` so unstated TX payroll rows are unchanged. -/
+def txEtiaCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let src := if boolField h "etia" || strField h "usState" == "TX" then h else g.raw
+  if strField src "usState" != "TX" || !boolField src "etia" then [] else
+  let wageBase : Int := 9000
+  let taxable : Int :=
+    if has src "employerWagesPerEmployee" then
+      let emps := max 1 (intField src "employees" 1)
+      min (pos (intField src "employerWagesPerEmployee")) wageBase * emps
+    else
+      g.household.adults.foldl (fun acc a => acc + min (pos a.wages) wageBase) 0
+  let due := divR .halfUp taxable 1000
+  [flatCharge .payroll "Texas Employment and Training Investment Assessment (ETIA)" due
+    (level := .state) (base := taxable) (bearer := .employer)
+    (statute := "Tex. Lab. Code § 204.121(a) (0.1 % assessment on taxable wages up to $9,000 per employee under § 201.082(1); § 204.123 governs holding-fund allocation)")]
+
+def txEtiaF : Family :=
+  { name := "3000 Texas Employment and Training Investment Assessment (2026)",
+    covers := [.payroll], run := fun _ g _ => txEtiaCharges g }
+
 
 /-- Parse a decimal percentage (or dollars-per-$100) JSON number into parts per 10^8.
 E.g., 1.12 -> 1_120_000 (1.12% = $1.12 per $100), 49 -> 49_000_000 (49%). -/
@@ -7834,7 +8041,7 @@ def viFranchiseCorp26F : Family :=
 #guard viFranchiseFee26 "llc" 0 0 == 300
 #guard viFranchiseFee26 "lp" 0 0 == 150
 
-def families : List Family := [stateF, waMotorSaleF, sdUiF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF, vtProperty26F, prProperty26F, viGrossReceipts26F, viExcise26F, viFranchiseCorp26F] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families ++ GeorgiaTaxes.families ++ IdProperty.families -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
+def families : List Family := [stateF, waMotorSaleF, sdUiF, txEtiaF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF, vtProperty26F, prProperty26F, viGrossReceipts26F, viExcise26F, viFranchiseCorp26F] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families ++ GeorgiaTaxes.families ++ IdProperty.families -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)

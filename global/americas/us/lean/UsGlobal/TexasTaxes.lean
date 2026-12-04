@@ -66,10 +66,12 @@ def compLimit (y : Nat) : Int := if y ≥ 2026 then 480000 else 450000
 def groupAdd (tx : Json) : Int :=
   (arr (tx.getObjValD "groupMemberRevenue")).foldl (fun s w => s + pos (match w with | .num n => numToInt n | _ => 0)) 0
     - pos (intField tx "groupIntercompanyRevenue")
+    - pos (intField tx "intercompanySales")
 
-/-- § 171.1011: total revenue less the stated flow-through funds, plus the group amount. -/
+/-- § 171.1011: total revenue less the stated flow-through funds, plus the group amount and any
+  lower-tier partnership revenue attributed under § 171.1015(a)-(b). -/
 def totalRevenue (tx : Json) : Int :=
-  pos (pos (intField tx "revenue") - pos (intField tx "flowThroughFunds") + groupAdd tx)
+  pos (pos (intField tx "revenue") - pos (intField tx "flowThroughFunds") + groupAdd tx + pos (intField tx "lowerTierRevenue"))
 
 /-- § 171.1013: wages and cash compensation capped per person, plus benefits; else the stated total. -/
 def compensation (y : Nat) (tx : Json) : Int :=
@@ -86,28 +88,68 @@ def margin (y : Nat) (tx : Json) : Int :=
   let cogs := if noCogs tx then 0 else intField tx "cogs"
   min (bp rev 7000) (min (rev - cogs) (min (rev - compensation y tx) (rev - 1000000)))
 
-/-- § 171.106: Texas gross receipts over gross receipts everywhere, when both are stated. -/
+/-- True when JSON numeric field `k` is at least 0.5 (50 %). -/
+def geHalf (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .ok (.num n) => 2 * n.mantissa >= (10 : Int) ^ n.exponent
+  | _ => false
+
+/-- Tex. Tax Code § 171.002(b)-(c), (c-1), (c-2): reduced 0.375 % rate applies only if primarily
+  engaged in retail or wholesale trade, less than 50 % of retail/wholesale revenue comes from
+  self-produced or affiliated-group-produced products (excluding SIC Major Group 58 under (c-1)),
+  and the entity does not provide retail or wholesale utilities (excluding prepaid calling cards
+  under (c-2)). -/
+def qualifiesRetail (tx : Json) : Bool :=
+  boolField tx "retail"
+    && !(geHalf tx "selfProducedShare" && !boolField tx "sicMajorGroup58")
+    && !(boolField tx "providesUtilities" && !boolField tx "prepaidCallingCardsOnly")
+
+/-- Tex. Tax Code §§ 171.0005, 171.001(d); 89th Leg., R.S., H.B. 346, Sec. 2 (eff. Sept. 1, 2025,
+  repealing the Jan. 1, 2026 expiration): qualifying new veteran-owned business is exempt for its
+  initial five-year period. -/
+def newVeteranExempt (tx : Json) : Bool :=
+  boolField tx "newVeteranOwned" && (!has tx "yearsOperating" || intField tx "yearsOperating" < 5)
+
+/-- 34 Tex. Admin. Code § 3.586(d)-(f) (eff. Feb. 10, 2021): an out-of-state entity without physical
+  presence or a Texas use tax permit has economic nexus only if Texas gross receipts are $500,000
+  or more. -/
+def noEconomicNexus (tx : Json) : Bool :=
+  boolField tx "outOfState" && !boolField tx "physicalNexus" && !boolField tx "txUseTaxPermit"
+    && has tx "txGrossReceipts" && pos (intField tx "txGrossReceipts") < 500000
+
+/-- Tex. Tax Code § 171.1015(d) and Comptroller tiered-partnership guidance: no-tax-due thresholds
+  (§ 171.002(d)) and E-Z computation (§ 171.1016) do not apply to an upper-tier entity making the
+  tiered partnership election unless the lower-tier entity qualified before attribution. -/
+def tieredDisallowed (tx : Json) : Bool :=
+  boolField tx "tieredPartnershipElection" && !boolField tx "lowerTierQualifies"
+
+/-- Tex. Tax Code §§ 171.105, 171.106: Texas gross receipts over gross receipts everywhere, when
+  both are stated, or Texas gross receipts over total revenue for an out-of-state entity stating
+  `txGrossReceipts`. -/
 def apportion (tx : Json) (x : Int) : Int :=
   if has tx "txGrossReceipts" && has tx "everywhereGrossReceipts" && intField tx "everywhereGrossReceipts" > 0 then
     divR .halfUp (x * pos (intField tx "txGrossReceipts")) (intField tx "everywhereGrossReceipts")
+  else if boolField tx "outOfState" && has tx "txGrossReceipts" && totalRevenue tx > 0 then
+    divR .halfUp (x * pos (intField tx "txGrossReceipts")) (totalRevenue tx)
   else x
 
-def ez (tx : Json) : Bool := boolField tx "ezComputation" && totalRevenue tx ≤ 20000000
+def ez (tx : Json) : Bool := boolField tx "ezComputation" && totalRevenue tx ≤ 20000000 && !tieredDisallowed tx
 
 def nonTaxableEntity (tx : Json) : Bool :=
   ["generalPartnershipNaturalPersons", "soleProprietor", "passiveEntity"].contains (strField tx "entityKind")
 
 def exempt (y : Nat) (tx : Json) : Bool :=
-  nonTaxableEntity tx || totalRevenue tx ≤ noTaxDue y
+  nonTaxableEntity tx || newVeteranExempt tx || noEconomicNexus tx
+    || (!tieredDisallowed tx && totalRevenue tx ≤ noTaxDue y)
 
 def base (y : Nat) (tx : Json) : Int :=
   if exempt y tx then 0 else if ez tx then apportion tx (totalRevenue tx) else pos (apportion tx (pos (margin y tx)))
 
 def tax (tx : Json) (b : Int) : Int :=
   let computed := if ez tx then divR .down (b * 331) 100000
-    else if boolField tx "retail" then divR .down (b * 375) 100000 else bp b 75
-  -- Tex. Tax Code §171.002(d)(1): "less than $1,000"; unchanged for 2025/2026.
-  if computed < 1000 then 0 else computed
+    else if qualifiesRetail tx then divR .down (b * 375) 100000 else bp b 75
+  -- Tex. Tax Code §171.002(d)(1): "less than $1,000"; disallowed for tiered partnership upper tier (§ 171.1015(d)).
+  if !tieredDisallowed tx && computed < 1000 then 0 else computed
 
 /-- Tex. Tax Code ch. 171, Subch. T (§§ 171.9201-171.9209), enacted by S.B. 2206 (89th Leg., R.S. 2025,
   eff. Jan. 1, 2026; § 3(2) repeals Subch. M, § 5(a) applies to reports originally due on or after Jan. 1, 2026,
@@ -116,7 +158,7 @@ def tax (tx : Json) (b : Int) : Int :=
   - § 171.9204(b): 10.903 % if contracting with one or more public/private institutions of higher education;
   - § 171.9204(c)-(d): 4.361 % (5.451 % higher-ed) if no QRE in one or more of the three preceding tax periods. -/
 def rdCreditEarned (y : Nat) (tx : Json) : Int :=
-  if y < 2026 || nonTaxableEntity tx || boolField tx "rdSalesTaxExempt1513182" then 0 else
+  if y < 2026 || nonTaxableEntity tx || noEconomicNexus tx || boolField tx "rdSalesTaxExempt1513182" then 0 else
   let qre := pos (if has tx "rdExpenses" then intField tx "rdExpenses" else intField tx "qualifiedResearchExpenses")
   if qre ≤ 0 then 0 else
   let higherEd := boolField tx "rdHigherEdContract"
@@ -143,8 +185,8 @@ def franchiseCharges (y : Nat) (tx : Json) : List Charge :=
   -- Subch. T § 171.9205 (refundable for taxable entity owing no tax under § 171.001(d)/171.002(d), no 50% cap),
   -- § 171.9207 (capped at 50 % of tax due before any other applicable tax credits, incl. carryforward).
   let rdCurr := rdCreditEarned y tx
-  let rdCarry := if y ≥ 2026 && !nonTaxableEntity tx then pos (intField tx "rdCarryforward") else 0
-  let rdRefund := y ≥ 2026 && !nonTaxableEntity tx && t == 0 && rdCurr > 0
+  let rdCarry := if y ≥ 2026 && !nonTaxableEntity tx && !noEconomicNexus tx then pos (intField tx "rdCarryforward") else 0
+  let rdRefund := y ≥ 2026 && !nonTaxableEntity tx && !noEconomicNexus tx && t == 0 && rdCurr > 0
   let rdUsed := if rdRefund then rdCurr else min (rdCurr + rdCarry) (divR .down (t * 50) 100)
   -- § 172.106(b): historic structure credit limited to tax due "after any other applicable tax credits"
   let hist := min (pos (t - rdUsed)) (divR .halfUp (pos (intField tx "historicRehabCosts") * 25) 100)
@@ -176,5 +218,17 @@ def franchiseCharges (y : Nat) (tx : Json) : List Charge :=
 #guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (10000000 : Int)), ("cogs", toJson (4000000 : Int)), ("rdExpenses", toJson (500000 : Int)), ("rdPrior3Avg", toJson (400000 : Int))])).map (·.due) == [22500]
 #guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (2000000 : Int)), ("rdExpenses", toJson (200000 : Int))])).map (·.due) == [-8722]
 #guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (10000000 : Int)), ("cogs", toJson (4000000 : Int))])).map (·.due) == [45000]
+
+-- 2026 hand-figure checks for § 171.002(c), §§ 171.0005/171.001(d), § 171.1014, § 171.1015, 34 TAC § 3.586(f)
+#guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (5000000 : Int)), ("retail", toJson true), ("selfProducedShare", Json.num ⟨6, 1⟩)])).map (·.due) == [26250]
+#guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (5000000 : Int)), ("retail", toJson true), ("selfProducedShare", Json.num ⟨4, 1⟩)])).map (·.due) == [13125]
+#guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (4000000 : Int)), ("newVeteranOwned", toJson true), ("yearsOperating", toJson (2 : Int))])).map (·.due) == [0]
+#guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (4000000 : Int)), ("newVeteranOwned", toJson true), ("yearsOperating", toJson (5 : Int))])).map (·.due) == [21000]
+#guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (10000000 : Int)), ("unitaryCombinedGroup", toJson true), ("intercompanySales", toJson (2000000 : Int))])).map (·.due) == [42000]
+#guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (6000000 : Int)), ("tieredPartnershipElection", toJson true)])).map (·.due) == [31500]
+#guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (2000000 : Int)), ("tieredPartnershipElection", toJson true)])).map (·.due) == [7500]
+#guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (6000000 : Int)), ("tieredPartnershipElection", toJson true), ("ezComputation", toJson true)])).map (·.due) == [31500]
+#guard (franchiseCharges 2026 (Json.mkObj [("outOfState", toJson true), ("txGrossReceipts", toJson (600000 : Int)), ("revenue", toJson (5000000 : Int))])).map (·.due) == [31500 / 10]
+#guard (franchiseCharges 2026 (Json.mkObj [("outOfState", toJson true), ("txGrossReceipts", toJson (400000 : Int)), ("revenue", toJson (5000000 : Int))])).map (·.due) == [0]
 
 end UsGlobal.TexasTaxes

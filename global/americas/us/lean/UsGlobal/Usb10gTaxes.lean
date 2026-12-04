@@ -755,10 +755,22 @@ private def r_vtPit (g : CanonGlobal) : List Charge :=
           let proCr := divR .halfUp (rawCr * min 12 months) 12
           let rmCr := if boolField h "roommate" then divR .halfUp proCr 2 else proCr
           if rentPaid > 0 then min rmCr rentPaid else rmCr
-    let refCredits := vtEitc + vtCtc + vtCdcc + vtRenter
+    -- 5. VT Veteran Tax Credit (Act 71 of 2025 (S.51), Secs. 4-5; Schedule IN-112 Part II Lines 8-12; 2026)
+    -- Official sources: https://tax.vermont.gov/sites/tax/files/documents/IN-112-Instr-2025.pdf (sha256 4cc7c402c590b687294c99da6a1edbd38c4460dd1daf96e68047098ce2672b26)
+    -- and https://tax.vermont.gov/tax-law-and-guidance/tax-legislation/2025 (unchanged in 2026 per /tax-legislation/2026).
+    -- Conditions: VT resident/part-year resident (usState="VT"), qualifying veteran discharge/separation (input flag veteran),
+    -- AGI <= $25,000 -> $250 refundable; $25,000 < AGI < $30,000 -> $250 - floor((AGI - 25000)/100) * $5; AGI >= $30,000 -> $0.
+    -- Part-year proration not modeled.
+    let isVet := boolField h "veteran" || boolField h "vtVeteran"
+      || (List.range filers.length).any (fun i => UsGlobal.StatePitB3.adultBool h i "veteran")
+    let vtVetCredit :=
+      if g.year != 2026 || !isVet || fedAgi >= 30000 then 0
+      else if fedAgi <= 25000 then 250
+      else pos (250 - divR .down (fedAgi - 25000) 100 * 5)
+    let refCredits := vtEitc + vtCtc + vtCdcc + vtRenter + vtVetCredit
     [charge .pit "Vermont personal income tax" vtAgi (fun _ => vtTaxable) (fun _ => taxAfterNonRef)
       (credit := refCredits) (refundable := true) (level := .state)
-      (statute := s!"32 V.S.A. §§ 5811(21), 5822, 5825, 5828b, 5828c, 5830e, 5830f, 6066a ({g.year})")]
+      (statute := s!"32 V.S.A. §§ 5811(21), 5822, 5825, 5828b, 5828c, 5830e, 5830f, 6066a; Act 71 of 2025 Secs. 4-5 ({g.year})")]
 
 -- Unit guards for Vermont brackets and CTC (verified against 2025/2026 official schedules)
 #guard vtBracketTax 60050 49400 119700 249700 == 2358 -- Official 2025 VT Tax Table: Single $60,050 taxable = $2,358
@@ -767,10 +779,61 @@ private def r_vtPit (g : CanonGlobal) : List Charge :=
 #guard vtBracketTax 40000 3300 7750 11900 == 3178     -- 2025 FIT-161 Fiduciary: $40,000 taxable -> $3,178
 #guard vtCtcPerChild 80000 == 1000 && vtCtcPerChild 125001 == 980 && vtCtcPerChild 174000 == 20 && vtCtcPerChild 174001 == 0
 
+/-- Helper for Vermont Veteran Tax Credit formula (Act 71 of 2025, Secs. 4-5; Schedule IN-112 Part II Lines 8-12). -/
+private def vtVetCreditAmt (fedAgi : Int) : Int :=
+  if fedAgi >= 30000 then 0
+  else if fedAgi <= 25000 then 250
+  else pos (250 - divR .down (fedAgi - 25000) 100 * 5)
+
+#guard vtVetCreditAmt 20000 == 250
+#guard vtVetCreditAmt 25000 == 250
+#guard vtVetCreditAmt 27550 == 125
+#guard vtVetCreditAmt 29999 == 5
+#guard vtVetCreditAmt 30000 == 0
+#guard vtVetCreditAmt 50000 == 0
+
+/-- Vermont Health Care Fund Contribution Assessment (HCFCA), 32 V.S.A. Ch. 245 (Act 182 of 2018; Form HC-1 Rev. 10/25).
+Official sources (read 2026-12-04):
+- https://tax.vermont.gov/sites/tax/files/documents/WHT-436-2025.pdf (Form HC-1 Rev. 10/25, sha256 d74e2df55bf6e281f93d65436b2bda369c4cbb362ed5f3c45567c8d0e4c93e78):
+  "03/31/2026 - 12/31/2026: $301.99" per reportable FTE per quarter after 4 exempt FTEs; 520 hrs/FTE/quarter rounded down.
+- https://tax.vermont.gov/sites/tax/files/documents/GB-1158.pdf (sha256 3be7e123fe01e360b16f2284227eb1409f575fdb3fad540b33f6ef7a880c7a0a)
+- https://tax.vermont.gov/business/hcfca/assessment-calculation
+Conditions: VT employer (usState="VT"), 2026 tax year, explicit uncovered FTE count (`uncoveredFte`) or quarterly
+uncovered hours (`uncoveredHours`, divided by 520 rounded down; per-employee 520-hr cap assumed in input), first 4 FTEs exempt.
+Annualized to 4 quarters by default unless `quarterly: true` or `quarters` (1..4) is specified. -/
+private def r_vtHcfca (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 || vtStateCode g != "VT" then [] else
+  let c := g.raw.getObjValD "company"
+  let h := g.household.raw
+  let hasK (k : String) : Bool :=
+    UsGlobal.StatePitB2.hasKey c k || UsGlobal.StatePitB2.hasKey h k || UsGlobal.StatePitB2.hasKey g.raw k
+  if !["uncoveredFte", "hcfcaUncoveredFte", "uncoveredHours", "hcfcaUncoveredHours"].any hasK then [] else
+  let pickInt (k : String) : Int :=
+    if UsGlobal.StatePitB2.hasKey c k then intField c k
+    else if UsGlobal.StatePitB2.hasKey h k then intField h k
+    else intField g.raw k
+  let pickBool (k : String) : Bool :=
+    boolField c k || boolField h k || boolField g.raw k
+  let hrs := max (pos (pickInt "uncoveredHours")) (pos (pickInt "hcfcaUncoveredHours"))
+  let fteRaw := max (pos (pickInt "uncoveredFte")) (pos (pickInt "hcfcaUncoveredFte"))
+  let unadjFte := if hrs > 0 then divR .down hrs 520 else fteRaw
+  let adjFte := pos (unadjFte - 4)
+  let qtrsRaw := pickInt "quarters"
+  let qtrs := if qtrsRaw > 0 then min 4 qtrsRaw else if pickBool "quarterly" then 1 else 4
+  let due := divR .halfUp (adjFte * 30199 * qtrs) 100
+  [charge .payroll "Vermont health care fund contribution assessment" unadjFte (fun _ => adjFte) (fun _ => due)
+    (level := .state)
+    (statute := s!"32 V.S.A. Ch. 245 (Act 182 of 2018; VT Form HC-1 Rev. 10/25, 2026): {adjFte} reportable FTEs (after 4 exempt) * $301.99/qtr * {qtrs} qtr(s)")]
+
+#guard divR .halfUp (pos (5 - 4) * 30199 * 4) 100 == 1208
+#guard divR .halfUp (pos (10 - 4) * 30199 * 4) 100 == 7248
+#guard divR .halfUp (pos (4 - 4) * 30199 * 4) 100 == 0
+#guard divR .halfUp (pos (5 - 4) * 30199 * 1) 100 == 302
+
 def vtIncomeF : Family :=
-  { name := "Vermont personal, fiduciary, and business entity income taxes (2025-2026)",
+  { name := "Vermont personal, fiduciary, business entity, and HCFCA taxes (2025-2026)",
     covers := [],
-    run := fun _ g _ => r_vtPit g ++ r_vtFiduciary g ++ r_vtBusinessEntity g }
+    run := fun _ g _ => r_vtPit g ++ r_vtFiduciary g ++ r_vtBusinessEntity g ++ r_vtHcfca g }
 
 
 /-! ## Colorado local and vehicle taxes (2026; uso62)

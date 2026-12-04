@@ -165,10 +165,12 @@ def wvPteApportionAndPtetCharges (y : Nat) (obj : Json) : List Charge :=
   let inc0 :=
     if hasKey obj "wvTaxableIncome" then pos (intField obj "wvTaxableIncome")
     else if hasKey obj "ptetIncome" then pos (intField obj "ptetIncome")
+    else if y == 2026 && hasKey obj "wvIncome" then pos (intField obj "wvIncome")
     else if hasKey obj "netIncome" then pos (intField obj "netIncome")
     else pos (intField obj "taxableIncome")
   let wvInc :=
-    if hasApport && !hasKey obj "wvTaxableIncome" then divR .halfUp (inc0 * min wvSales totSales) totSales
+    if hasApport && !hasKey obj "wvTaxableIncome" && !(y == 2026 && hasKey obj "wvIncome") then
+      divR .halfUp (inc0 * min wvSales totSales) totSales
     else inc0
   let rateBp := wvTopRateBp y
   let cPtet :=
@@ -352,19 +354,24 @@ def wvCorporateIncomeCharges (y : Nat) (obj : Json) : List Charge :=
   Class I = $0.50 (50 bp), Class II = $1.00 (100 bp), Class III = $1.50 (150 bp), Class IV = $2.00 (200 bp). -/
 def wvPropertyTaxCharges (y : Nat) (obj : Json) (defaultClass : Int) : List Charge :=
   if y != 2026 then [] else
-  if !hasKey obj "wvPropertyMarketValue" && !hasKey obj "wvPropertyAssessedValue" then [] else
+  let hasAssessed := hasKey obj "wvPropertyAssessedValue" || hasKey obj "assessedValue"
+  let hasMarket := hasKey obj "wvPropertyMarketValue" || hasKey obj "marketValue"
+  if !hasAssessed && !hasMarket then [] else
   let assessed : Int :=
     if hasKey obj "wvPropertyAssessedValue" then pos (intField obj "wvPropertyAssessedValue")
-    else divR .halfUp (pos (intField obj "wvPropertyMarketValue") * 60) 100
+    else if hasKey obj "assessedValue" then pos (intField obj "assessedValue")
+    else if hasKey obj "wvPropertyMarketValue" then divR .halfUp (pos (intField obj "wvPropertyMarketValue") * 60) 100
+    else divR .halfUp (pos (intField obj "marketValue") * 60) 100
   if assessed <= 0 then [] else
-  let clsStr := (strField obj "wvPropertyClass").toUpper
+  let clsKey := if hasKey obj "wvPropertyClass" then "wvPropertyClass" else "propertyClass"
+  let clsStr := (strField obj clsKey).toUpper
   let clsNum : Int :=
     if clsStr == "I" || clsStr == "1" then 1
     else if clsStr == "II" || clsStr == "2" then 2
     else if clsStr == "III" || clsStr == "3" then 3
     else if clsStr == "IV" || clsStr == "4" then 4
-    else if hasKey obj "wvPropertyClass" && intField obj "wvPropertyClass" ≥ 1 && intField obj "wvPropertyClass" ≤ 4 then
-      intField obj "wvPropertyClass"
+    else if hasKey obj clsKey && intField obj clsKey ≥ 1 && intField obj clsKey ≤ 4 then
+      intField obj clsKey
     else defaultClass
   let stdRateBp : Int :=
     if clsNum == 1 then 50
@@ -377,6 +384,35 @@ def wvPropertyTaxCharges (y : Nat) (obj : Json) (defaultClass : Int) : List Char
   let taxDue := divR .halfUp (assessed * rateBp) BP
   [charge .propertyRecurrent "West Virginia local property tax" assessed id (fun _ => taxDue) (level := .local)
     (statute := s!"W. Va. Code §§ 11-3-1(a), 11-8-5, 11-8-6, 11-8-6a..6d: Class {clsNum} property assessed at 60% = {assessed}, levy rate {rateBp} bp: {taxDue}; {y}")]
+
+/-- `W. Va. Code § 11-21-71`, `§ 11-21-4j` & WV Tax Division Form WV IT-100.2A (March 2026, Table 5 Annual):
+West Virginia employer income tax withholding (2026).
+- `§ 11-21-71(a)`: every employer maintaining an office or transacting business in WV paying taxable wages
+  must deduct and withhold state income tax.
+- `§ 11-21-71(b)(2)`: $2,000 annual withholding exemption per claimed exemption (`withholdingExemptions`, default 0).
+- Form WV IT-100.2A Table 5 Annual (2026 rates: 2.11% / 2.81% / 3.16% / 4.22% / 4.58%):
+  - Optional One Earner / One Job (default): thresholds $10,000 / $25,000 / $40,000 / $60,000.
+  - Two Earner / Two or More Jobs (`twoEarner` or `twoJobs`): thresholds $7,500 / $18,750 / $30,000 / $45,000. -/
+def wvEmployerWithholdingCharges (y : Nat) (obj : Json) : List Charge :=
+  if y != 2026 then [] else
+  if !hasKey obj "employerWithholdingWages" then [] else
+  let wages := pos (intField obj "employerWithholdingWages")
+  if wages <= 0 then [] else
+  let exemptions := pos (intField obj "withholdingExemptions")
+  let taxable := pos (wages - 2000 * exemptions)
+  let twoEarner := boolField obj "twoEarner" || boolField obj "twoJobs"
+  let due :=
+    if twoEarner then
+      let t1 := min taxable 7500
+      let t2 := min (pos (taxable - 7500)) 11250
+      let t3 := min (pos (taxable - 18750)) 11250
+      let t4 := min (pos (taxable - 30000)) 15000
+      let t5 := pos (taxable - 45000)
+      divR .halfUp (t1 * 211 + t2 * 281 + t3 * 316 + t4 * 422 + t5 * 458) BP
+    else
+      wvTax 2026 false taxable
+  [charge .payroll "West Virginia employer income tax withholding" wages (fun _ => taxable) (fun _ => due) (level := .state)
+    (statute := s!"W. Va. Code §§ 11-21-71, 11-21-4j & Form WV IT-100.2A (March 2026): annual withholding on wages {wages}, {exemptions} exemptions (taxable {taxable}, twoEarner={twoEarner}): {due}; {y}")]
 
 /-- `W. Va. Code §§ 11-15-3(b), 11-15-16(h), 11-15A-10(g), 11-15B-1`: West Virginia Consumers Sales and Use Tax (2026).
 - General rate 6% (600 bp); gasoline and special fuel 5% (500 bp) (`§ 11-15-3(b)`).
@@ -418,7 +454,8 @@ def wvCharges (g : CanonGlobal) : List Charge :=
   let propTax26 := wvPropertyTaxCharges y h 2
   let fw26 := wvFireworksFeeCharges y h
   let sales26 := wvSalesTaxCharges y h
-  let extra := sev ++ uInt ++ k1Pen ++ pteAp ++ sb1 ++ schJ ++ dvMv ++ propTax26 ++ fw26 ++ sales26
+  let empWh26 := wvEmployerWithholdingCharges y h
+  let extra := sev ++ uInt ++ k1Pen ++ pteAp ++ sb1 ++ schJ ++ dvMv ++ propTax26 ++ fw26 ++ sales26 ++ empWh26
 
   -- 2. Fiduciary income tax IT-141 (`W. Va. Code § 11-21-18`)
   if et == "trust" || et == "estate" then
@@ -428,7 +465,7 @@ def wvCharges (g : CanonGlobal) : List Charge :=
     let tax := wvTax y false ti
     extra ++ [charge .pit "West Virginia fiduciary income tax" ti id (fun _ => tax) (level := .state)
       (statute := s!"W. Va. Code §§ 11-21-18, {if y == 2025 then "11-21-4i" else "11-21-4j"}: fiduciary IT-141 ({et}) on WV taxable income {ti}; {y}")]
-  else if et == "partnership" || et == "s_corp" || et == "scorp" || et == "llc" || et == "pte" then
+  else if et == "partnership" || et == "s_corp" || et == "s-corp" || et == "scorp" || et == "llc" || et == "pte" then
     extra
   else
   let nonres := nonresidentAny h || boolField h "nonresident"
@@ -466,7 +503,8 @@ def wvCharges (g : CanonGlobal) : List Charge :=
   let hasAdultsIncome := g.household.adults.any (fun a => a.wages != 0 || a.selfEmployment != 0 || a.pension != 0)
     || g.household.interest != 0 || g.household.dividends != 0 || g.household.capitalGains != 0 || g.household.rentalIncome != 0
     || !g.incomes.isEmpty
-  let fedAgi := if fedAgi0 == 0 && !hasAdultsIncome && fallbackAgi > 0 then fallbackAgi else fedAgi0
+  let usedFallbackAgi := fedAgi0 == 0 && !hasAdultsIncome && fallbackAgi > 0
+  let fedAgi := if usedFallbackAgi then fallbackAgi else fedAgi0
   let hasPitCreditInputs := boolField h "volunteerFirefighter" || boolField h "spouseVolunteerFirefighter"
     || pos (intField h "adoptionExpenses") > 0 || pos (intField h "nonfamilyAdoptions") > 0
     || pos (intField h "concealedCarryTrainingCost") > 0 || pos (intField h "concealedCarryPermitFee") > 0
@@ -479,8 +517,28 @@ def wvCharges (g : CanonGlobal) : List Charge :=
   -- Federally taxable Social Security (`W. Va. Code § 11-21-12(c)(8)`):
   -- 2025: 100% exempt if FAGI ≤ $50,000 ($100,000 MFJ), else 65% exempt (`(c)(8)(D)`).
   -- 2026: 100% exempt for all filers (`(c)(8)(E)`).
+  -- When FAGI is supplied via top-level `agi` alongside `socialSecurity` (without adults[] income) in 2026,
+  -- solve IRC § 86(a)-(c) for the taxable Social Security portion included in FAGI (otherInc = FAGI - ssIncl).
   let fedAgiNoSs := (fedAgiEitc? g (zeroKeys ["socialSecurity"] g.raw)).map Prod.fst |>.getD fedAgi
-  let ssIncl := pos (fedAgi - fedAgiNoSs)
+  let ssIncl :=
+    if y >= 2026 && usedFallbackAgi then
+      let topSs := pos (intField h "socialSecurity")
+      if topSs <= 0 then 0 else
+      let (b1, b2) : Int × Int :=
+        if mfs then (0, 0) else if mfj then (32000, 44000) else (25000, 34000)
+      let halfSs := divR .halfUp topSs 2
+      let cap85 := divR .halfUp (topSs * 85) 100
+      let tier1 := min halfSs (divR .halfUp (b2 - b1) 2)
+      let agiB2 := b2 - halfSs + tier1
+      let rawIncl :=
+        if fedAgi + halfSs <= b1 then 0
+        else if fedAgi <= agiB2 then
+          min halfSs (divR .halfUp (fedAgi + halfSs - b1) 3)
+        else
+          min cap85 (divR .halfUp (85 * (fedAgi + halfSs - b2) + 100 * tier1) 185)
+      min fedAgi (pos rawIncl)
+    else
+      pos (fedAgi - fedAgiNoSs)
   let ssEx :=
     if y >= 2026 then ssIncl
     else if fedAgi ≤ (if mfj then 100000 else 50000) then ssIncl
@@ -492,9 +550,11 @@ def wvCharges (g : CanonGlobal) : List Charge :=
   let filers := g.household.adults.take (if mfj then 2 else 1)
   let qualCount : Int :=
     let fromAdults := (filers.filter (fun a => a.age >= 65)).length
+    let fromTopAge : Int :=
+      if y >= 2026 && fromAdults == 0 && hasKey h "age" && intField h "age" >= 65 then 1 else 0
     let disFlag := if boolField h "permanentlyDisabled" then 1 else 0
     let spDisFlag := if mfj && boolField h "spousePermanentlyDisabled" then 1 else 0
-    max fromAdults (disFlag + spDisFlag)
+    max (max fromAdults fromTopAge) (disFlag + spDisFlag)
   let seniorMod := min (pos (fedAgi - ssEx - usOblig)) (pos (8000 * qualCount - (ssEx + usOblig)))
   let wvAgi := pos (fedAgi - ssEx - usOblig - seniorMod)
   -- Personal exemptions (`W. Va. Code § 11-21-16`): $2,000 per exemption, or $500 if claimed as a dependent on another return.
@@ -582,6 +642,7 @@ def wvCompanyCharges (g : CanonGlobal) : List Charge :=
     ++ wvCorporateIncomeCharges y c
     ++ wvPropertyTaxCharges y c 4
     ++ wvSalesTaxCharges y c
+    ++ wvEmployerWithholdingCharges y c
 
 def wvNotes (g : CanonGlobal) : List String :=
   let h := hr g

@@ -45,39 +45,43 @@ def esvMonthlyMax : Int := 20 * 8647
 def pmAble : Int := 3328
 /-- art. 169.1.1: 50 % of the subsistence minimum (monthly). -/
 def pspBase : Int := divR .halfUp pmAble 2
+/-- art. 169.1.3(а): 150 % of the art. 169.1.1 benefit (monthly) per child under 18 for a single parent. -/
+def psp150 : Int := divR .halfUp (3 * pspBase) 2
 /-- art. 169.4.1: subsistence minimum x 1.4 rounded to the nearest 10 hryvnias. -/
 def pspLimit : Int := 10 * divR .halfUp (pmAble * 14) 100
-#guard pspBase = 1664 ∧ pspLimit = 4660
+#guard pspBase = 1664 ∧ psp150 = 2496 ∧ pspLimit = 4660
 
-/-- Annual PSP for wages paid evenly over twelve months. ПКУ 169.1.1-169.1.2:
-"50 відсоткам" of the January subsistence minimum, "у розрахунку на кожну таку дитину"
-for a taxpayer supporting at least two children under 18. Under 169.4.1 only the
-extended income limit is elected by "одному з батьків"; both eligible parents may
-receive the per-child amount, the other within the ordinary limit.
-Official editions 15.06.2025 / 17.09.2026 and yearly amount evidence:
--/
-def psp (w : Int) (kids : Nat) (extended : Bool := true) : Int :=
+/-- Annual PSP for wages paid evenly over twelve months.
+Tax Code of Ukraine (Law 2755-VI, edition 17.09.2026) and State Budget Law for 2026 (Law 4695-IX) art. 7:
+* art. 169.1.1: 50 % of the 1 January able-bodied subsistence minimum (1,664 UAH/month in 2026).
+* art. 169.1.2: 100 % of the art. 169.1.1 benefit per child under 18 for a taxpayer supporting 2+ children.
+* art. 169.1.3(а): 150 % of the art. 169.1.1 benefit (2,496 UAH/month in 2026) per child under 18 for a single
+  parent ("одинокою матір'ю (батьком), вдовою (вдівцем) або опікуном, піклувальником").
+* art. 169.3.1: when multiple grounds apply (other than 169.1.3(б)), only the single largest benefit applies.
+* art. 169.4.1: monthly wage ceiling 4,660 UAH in 2026 (3,328 x 1.4 rounded to nearest 10 UAH), multiplied by
+  the number of children under 18 for one parent under 169.1.2 and 169.1.3(а). -/
+def psp (w : Int) (kids : Nat) (extended : Bool := true) (singleParent : Bool := false) : Int :=
   let general := if w ≤ 12 * pspLimit then 12 * pspBase else 0
   let limit := 12 * pspLimit * (if extended then (kids : Int) else 1)
   let child := if kids ≥ 2 && w ≤ limit then 12 * pspBase * kids else 0
-  max general child
+  let single := if singleParent && kids ≥ 1 && w ≤ limit then 12 * psp150 * kids else 0
+  max (max general child) single
 
 /-- ПКУ 169.2.1-169.2.2: one workplace; application and supporting documents.
-The `uaPsp` input declares employer receipt of the application and documents (default false).
-ПКУ 169.2.2: "з дня отримання роботодавцем заяви платника податку про застосування
-пільги та документів, що підтверджують таке право". Held official editions
-2025-06-15 and 2026-09-17
+In tax year 2026, `uaPsp` defaults to true for eligible wage earners (pass `uaPsp: false` when no
+application is filed under art. 169.2.2).
 Compare the exact evenly paid wage with the monthly limit before rounding tax. -/
-def wageTax (claim : Bool) (w : Int) (kids : Nat) (extended : Bool := true) : Int × Int :=
-  let b := if w > 0 && claim then min w (psp w kids extended) else 0
+def wageTax (claim : Bool) (w : Int) (kids : Nat) (extended : Bool := true) (singleParent : Bool := false) : Int × Int :=
+  let b := if w > 0 && claim then min w (psp w kids extended singleParent) else 0
   (sched.tax Rule.unitHalfUp (pos (w - b)), b)
 
 def out (c : Canon) : Out :=
-  let claim := (c.bool? "uaPsp").getD false -- ПКУ 169.2.2: application and documents received.
+  let claim := (c.bool? "uaPsp").getD true -- ПКУ 169.2.2: claimed at primary workplace unless uaPsp=false.
   let kids := c.childrenUnder 18
+  let singleParent := !c.married && c.adults.length == 1 -- ПКУ 169.1.3(а): unmarried single adult with children under 18.
   let ws := c.adults.map (fun a => pos a.wages)
   -- art. 169.4.1: elect the extended income limit for one parent; each retains the per-child amount.
-  let opt (j : Nat) : List (Int × Int) := (ws.zip (List.range ws.length)).map fun (w, i) => wageTax claim w kids (i = j)
+  let opt (j : Nat) : List (Int × Int) := (ws.zip (List.range ws.length)).map fun (w, i) => wageTax claim w kids (i = j) singleParent
   let rowsA := opt 0
   let rowsB := opt 1
   let taxA := sumInts (rowsA.map (·.1))
@@ -143,23 +147,27 @@ def out (c : Canon) : Out :=
   Out.make c "UA" "UAH" (wTax - rebateTax + seTax + pTax + divTax) (surtaxes := [("militaryLevy", levy)]) (employeeSocial := esv)
     (detail := [Out.d "taxBenefitPSP" psps, Out.d "wageTax" wTax, Out.d "passiveTax" pTax, Out.d "dividendTax" divTax,
       Out.d "militaryLevyBase" levyBase,
-      Out.dStr "note" s!"PIT 18 % (art. 167.1), dividends 5 %; tax social benefit {pspBase} a month if the month's wage <= {pspLimit} (art. 169); military levy 5 % (XX/10/16-1); no employee ESV on wages (Law 2464-VI art. 4, 8)"])
+      Out.dStr "note" s!"PIT 18 % (art. 167.1), dividends 5 %; tax social benefit {pspBase} a month (art. 169.1.1, 169.1.2) or {psp150} a month per child for a single parent (art. 169.1.3(a)) if the month's wage <= {pspLimit} (x children under 18 for one parent, art. 169.4.1); military levy 5 % (XX/10/16-1); no employee ESV on wages (Law 2464-VI art. 4, 8)"])
     (unsupported := (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled: art. 167.4 taxes the excess over an amount 'defined in 164.2.19', a subparagraph deleted by Law 466-IX (see FINDINGS)"] else []) ++
       ["wages assumed paid evenly over 12 months at the employer where the benefit is claimed",
-       "PSP: household children are declared supported eligible children of each adult; uaPsp declares the claim and documents; child status changes and exclusion for concurrent budget-funded allowances are not modelled",
+       "PSP: household children are declared supported eligible children of each adult; single parent is modelled as one unmarried adult with children under 18 (art. 169.1.3(a)); uaPsp defaults to true in 2026 (false suppresses the claim); child status changes, guardianship for married taxpayers, and exclusion for concurrent budget-funded allowances are not modelled",
        s!"self-employment: twelve equal months; ESV 22 % with monthly base capped at {esvMonthlyMax} UAH per adult and minimum {esvMonthlyMax / 20} UAH in each positive-profit month; declared businessRevenue plus simplifiedRegime uses uaSelfSocialMonthlyBase, default minimum, for twelve registered months; positive wages with ordinary primary employment (or non-primary/non-fixed wages at least the 2026 annual minimum) apply the art4(6) exemption unless overridden by uaEmployerPaidMinimum/uaPrimaryEmployerPaidMinimum: false or below-minimum flags; uaEmployerPaidMinimum (or the narrower uaPrimaryEmployerPaidMinimum) declares or overrides actual employer payments at least the 2026 minimum for every month under art4(6), as amended by Act4536-IX II(2)(3); uaEmployerPaidBelowMinimum or uaPrimaryEmployerPaidBelowMinimum declares an eligible art4(1)(4)/(5) payer with actual positive employer payments below minimum in every month; when own activity is represented by nonzero selfEmployment or nonnegative declared businessRevenue, absent uaSelfSocialMonthlyBase elects no own payment and a present base elects payment bounded by the statutory minimum and maximum; mixed general/simplified income, partial-year or unequal months, pension/disability and other exemptions not modelled",
        "interest, rent and capital gains taxed as passive/other income at 18 % + 5 %; deposit-interest and once-a-year property-sale rules (art. 172, 173) not modelled",
-       "special 150 %/200 % benefits (art. 169.1.3-169.1.4) not modelled"])
+       "other special 150 %/200 % benefits (art. 169.1.3(b)-(e), 169.1.4) not modelled"])
 
 -- Y2026: year 2026; the 1.x guards at the 2026 amounts
 def country : Country := { code := "UA", name := "Ukraine (PIT + military levy)", currency := "UAH", year := "2026", compute := out }
 
 theorem sched_progressive : sched.progressive = true := by decide
 
-/- ПКУ 169.2.2: employer has received the application and documents in these guards. -/
+/- ПКУ 169.1.1, 169.1.2, 169.1.3(а), 169.4.1 (2026): ordinary, 2+ children, and single-parent PSP guards. -/
 #guard (out { id := "u", adults := [{ wages := 48000 }], raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool true)] }).incomeTax = 5046
-/- Annual wages tested against the applicable year’s monthly income limit, with an explicit claim. -/
 #guard (out { id := "u", adults := [{ wages := 50892 }], raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool true)] }).incomeTax = 5566
+#guard (out { id := "u", adults := [{ wages := 48000 }], children := [{ age := 5 }] }).incomeTax = 3249
+#guard (out { id := "u", adults := [{ wages := 96000 }], children := [{ age := 5 }, { age := 8 }] }).incomeTax = 6497
+#guard (out { id := "u", adults := [{ wages := 120000 }], children := [{ age := 5 }, { age := 8 }] }).incomeTax = 21600
+#guard (out { id := "u", married := true, adults := [{ wages := 96000 }, { wages := 0 }], children := [{ age := 5 }, { age := 8 }] }).incomeTax = 10092
+#guard (out { id := "u", adults := [{ wages := 96000 }], children := [{ age := 5 }, { age := 8 }], raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool false)] }).incomeTax = 17280
 
 /- Law 2464-VI art. 4(6), Act 4536-IX II(2)(3): any employer paying >= 2026 minimum exempts own ESV. -/
 #guard (out { id := "u", adults := [{ wages := 27153, selfEmployment := 271528 }] }).employeeSocial = 0

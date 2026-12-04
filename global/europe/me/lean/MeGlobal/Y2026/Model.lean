@@ -148,15 +148,15 @@ private def parseCg (s : String) : CanonGlobal :=
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
 
-#guard (model.computeGlobal [] (parseCg "{"id":"g0","year":2026,"adults":[{"wages":12000}]}")).benefits == 0
-#guard (model.computeGlobal [] (parseCg "{"id":"g1","year":2026,"adults":[{"wages":12000}],"children":[{"age":5}]}")).benefits == 360
-#guard (model.computeGlobal [] (parseCg "{"id":"g17","year":2026,"adults":[{"wages":12000}],"children":[{"age":17}]}")).benefits == 360
-#guard (model.computeGlobal [] (parseCg "{"id":"g18","year":2026,"adults":[{"wages":12000}],"children":[{"age":18}]}")).benefits == 0
-#guard (model.computeGlobal [] (parseCg "{"id":"g5","year":2026,"adults":[{"wages":12000}],"children":[{"age":1},{"age":3},{"age":5},{"age":7},{"age":9}]}")).benefits == 1800
-#guard (model.computeGlobal [] (parseCg "{"id":"g6","year":2026,"adults":[{"wages":12000}],"children":[{"age":1},{"age":3},{"age":5},{"age":7},{"age":9},{"age":11}]}")).benefits == 1800
-#guard (model.computeGlobal [] (parseCg "{"id":"gnr","year":2026,"nonResident":true,"adults":[{"wages":12000}],"children":[{"age":5}]}")).benefits == 0
-#guard (model.computeGlobal [] (parseCg "{"id":"gco","entity":"company","year":2026,"company":{"profit":10000},"children":[{"age":5}]}")).benefits == 0
-#guard (MeGlobal.model.computeGlobal [] (parseCg "{"id":"g25","year":2025,"adults":[{"wages":12000}],"children":[{"age":5}]}")).benefits == 0
+#guard (model.computeGlobal [] (parseCg "{\"id\":\"g0\",\"year\":2026,\"adults\":[{\"wages\":12000}]}")).benefits == 0
+#guard (model.computeGlobal [] (parseCg "{\"id\":\"g1\",\"year\":2026,\"adults\":[{\"wages\":12000}],\"children\":[{\"age\":5}]}")).benefits == 360
+#guard (model.computeGlobal [] (parseCg "{\"id\":\"g17\",\"year\":2026,\"adults\":[{\"wages\":12000}],\"children\":[{\"age\":17}]}")).benefits == 360
+#guard (model.computeGlobal [] (parseCg "{\"id\":\"g18\",\"year\":2026,\"adults\":[{\"wages\":12000}],\"children\":[{\"age\":18}]}")).benefits == 0
+#guard (model.computeGlobal [] (parseCg "{\"id\":\"g5\",\"year\":2026,\"adults\":[{\"wages\":12000}],\"children\":[{\"age\":1},{\"age\":3},{\"age\":5},{\"age\":7},{\"age\":9}]}")).benefits == 1800
+#guard (model.computeGlobal [] (parseCg "{\"id\":\"g6\",\"year\":2026,\"adults\":[{\"wages\":12000}],\"children\":[{\"age\":1},{\"age\":3},{\"age\":5},{\"age\":7},{\"age\":9},{\"age\":11}]}")).benefits == 1800
+#guard (model.computeGlobal [] (parseCg "{\"id\":\"gnr\",\"year\":2026,\"nonResident\":true,\"adults\":[{\"wages\":12000}],\"children\":[{\"age\":5}]}")).benefits == 0
+#guard (model.computeGlobal [] (parseCg "{\"id\":\"gco\",\"entity\":\"company\",\"year\":2026,\"company\":{\"profit\":10000},\"children\":[{\"age\":5}]}")).benefits == 0
+#guard (MeGlobal.model.computeGlobal [] (parseCg "{\"id\":\"g25\",\"year\":2025,\"adults\":[{\"wages\":12000}],\"children\":[{\"age\":5}]}")).benefits == 0
 
 end MeGlobal.Y2026
 

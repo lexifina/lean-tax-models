@@ -1575,7 +1575,223 @@ def orExtraF : Family :=
 #guard orWeightMileRateMills10 105500 9 == 2411
 
 
-def families : List Family := [family, hotelFeeF, gaLocalSalesF, cookCountyPropertyF, miCityIncomeF, moEarningsTaxF, chicagoUseF, deMuniEventLodgingF, inMuniWheelF, txLocalPropertyF, orExtraF]
+
+/-!
+## Wilmington, Delaware municipal earned income tax (22 Del. C. §§ 901-903) (uso72, 2026-12-04)
+
+Official statute read:
+- https://delcode.delaware.gov/title22/c009/index.html (fetched 2026-12-04):
+  22 Del. C. § 901: "Any municipality of this State with a population in excess of 50,000 persons is hereby authorized
+  to levy, assess and collect a tax for general revenue purposes on earned income of its residents and on any income
+  earned within the city by persons not residing within such city but engaged or employed in any business, profession
+  or occupation within such city."
+  22 Del. C. § 902: "Any tax assessed within this tax shall not exceed 1.25 percent of the income of residents of such
+  city per annum and 1.25 percent of the income of nonresidents earned within the city per annum."
+
+Year in force: 2026 (guarded to `g.year == 2026`).
+Conditions:
+- `usState == "DE"` and `city` = Wilmington (modelled).
+- Resident vs nonresident (`cityResident`/`resident` input flag, default true): residents taxed on earned income,
+  nonresidents taxed on Wilmington-sourced earned income (`deCitySourceEarnings`, `citySourceIncome`, or prorated via
+  `cityWorkDays`/`totalWorkDays`; input flags).
+- Not modelled: city-level exemptions/deductions not stated in 22 Del. C. §§ 901-903.
+-/
+
+def normCityKey (city : String) : String :=
+  ((city.trimAscii.toString.toLower).replace "." "").replace "  " " "
+
+def householdEarnedBase (g : CanonGlobal) (h : Json) (explicitKey sourceKey : String) (res : Bool) : Int :=
+  let adultEarned := isum (g.household.adults.map (fun a => pos a.wages + pos a.selfEmployment))
+  let earned :=
+    (if adultEarned > 0 then adultEarned else pos (intField h "wages") + pos (intField h "selfEmployment"))
+    + pos (intField h "businessNetProfits")
+  if hasK h explicitKey then pos (intField h explicitKey)
+  else if res then earned
+  else if hasK h sourceKey then pos (intField h sourceKey)
+  else if hasK h "citySourceIncome" then pos (intField h "citySourceIncome")
+  else if hasK h "cityWorkDays" && hasK h "totalWorkDays" && intField h "totalWorkDays" > 0 then
+    let wd := min (pos (intField h "cityWorkDays")) (pos (intField h "totalWorkDays"))
+    divR .halfUp (earned * wd) (pos (intField h "totalWorkDays"))
+  else earned
+
+def wilmingtonDeEitCalc (base : Int) : Int := divR .halfUp (pos base * 125) 10000
+
+def wilmingtonDeEitCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 || g.entity == .company then [] else
+  let h := hr g
+  if strField h "usState" != "DE" then [] else
+  let ck := normCityKey (strField h "city")
+  if ck != "wilmington" && ck != "city of wilmington" then [] else
+  let res := boolField h "cityResident" (boolField h "resident" true)
+  let base := householdEarnedBase g h "deCityEarnings" "deCitySourceEarnings" res
+  let due := wilmingtonDeEitCalc base
+  [flatCharge .pit "Wilmington DE municipal earned income tax" due (level := .local) (base := base)
+    (statute := s!"22 Del. C. §§ 901-903 (City of Wilmington, DE; 1.25% municipal earned income tax, {if res then "resident" else "nonresident city-sourced"}); {g.year}")]
+
+def wilmingtonDeEitF : Family :=
+  { name := "1152 Wilmington DE municipal earned income tax (22 Del. C. §§ 901-903)",
+    covers := [],
+    run := fun _ g _ => wilmingtonDeEitCharges g }
+
+/-!
+## Pennsylvania Act 511 municipal earned income tax (53 P.S. §§ 6924.301.1, 6924.311(3)) (uso72, 2026-12-04)
+
+Official statute read:
+- https://www.legis.state.pa.us/WU01/LI/LI/US/HTM/1965/0/0511..HTM (Local Tax Enabling Act, Act 511 of 1965,
+  fetched 2026-12-04):
+  Section 311(3): "Limitations on Rates of Specific Taxes.--No taxes levied under the provisions of this chapter shall
+  be levied by any political subdivision on the following subjects exceeding the rates specified in this section: ...
+  (3) On wages, salaries, commissions and other earned income of individuals, one percent."
+- https://dced.pa.gov/local-government/local-income-tax-information/local-withholding-tax-faqs/ (fetched 2026-12-04):
+  explains Act 511 resident/nonresident earned income tax withholding across Pennsylvania municipalities outside
+  Philadelphia (which levies under the Sterling Act, Phila. Code §§ 19-1502, 19-1503, modelled in UsGlobal/Usb4gTaxes).
+
+Year in force: 2026 (guarded to `g.year == 2026`).
+Conditions:
+- `usState == "PA"` and non-empty `city` other than Philadelphia (modelled).
+- Rate: statutory Act 511 1.00% (`100` bp) default; optional `localEitRateBp` input flag for municipalities/school
+  districts levying a combined or home-rule rate above 1%.
+- Resident vs nonresident (`cityResident`/`resident` input flag, default true).
+-/
+
+def paMuniEitCalc (base rateBp : Int) : Int := divR .halfUp (pos base * pos rateBp) 10000
+
+def paMuniEitCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 || g.entity == .company then [] else
+  let h := hr g
+  if strField h "usState" != "PA" then [] else
+  let rawCity := (strField h "city").trimAscii.toString
+  let ck := normCityKey rawCity
+  if ck == "" || ck == "philadelphia" || ck == "phila" || ck == "city of philadelphia" then [] else
+  let res := boolField h "cityResident" (boolField h "resident" true)
+  let base := householdEarnedBase g h "paCityEarnings" "paCitySourceEarnings" res
+  let rateBp := if hasK h "localEitRateBp" then pos (intField h "localEitRateBp") else 100
+  let due := paMuniEitCalc base rateBp
+  [flatCharge .pit s!"Pennsylvania municipal earned income tax ({rawCity})" due (level := .local) (base := base)
+    (statute := s!"53 P.S. §§ 6924.301.1, 6924.311(3) (PA Act 511 municipal EIT, {rawCity}, PA; {rateBp} bp, {if res then "resident" else "nonresident"}); {g.year}")]
+
+def paMuniEitF : Family :=
+  { name := "1153 Pennsylvania Act 511 municipal earned income tax (53 P.S. §§ 6924.301.1, 6924.311(3))",
+    covers := [],
+    run := fun _ g _ => paMuniEitCharges g }
+
+/-!
+## Ohio municipal income taxes (Ohio Rev. Code § 718.04; CCA Tax Year 2026 schedule) (uso72, 2026-12-04)
+
+Official source read:
+- https://ccatax.ci.cleveland.oh.us/?p=taxrates (Central Collection Agency — City of Cleveland Division of Taxation,
+  Tax Year 2026 municipal income tax rate and credit schedule, fetched 2026-12-04):
+  2026 rows: Burton 1.00% (50% credit, 0.50% limit), Clayton 2.50% (100%, 2.50%), Cleveland 2.50% (100%, 2.50%),
+  Dalton 1.50% (100%, 1.50%), Edon 1.75% (100%, 1.75%), Elida 0.75% (0%, 0%), Geneva-on-the-Lake 1.50% (100%, 1.00%),
+  Grand Rapids 1.00% (50%, 0.50%), Grand River 2.00% (100%, 2.00%), Highland Hills 2.50% (100%, 2.50%),
+  Linndale 2.00% (100%, 2.00%), Marble Cliff 2.00% (100%, 2.00%), Mentor-on-the-Lake 2.00% (100%, 2.00%),
+  Montpelier 1.80% (100%, 1.80%), Munroe Falls 2.25% (100%, 2.25%), New Carlisle 1.50% (0%, 0%),
+  New Madison 1.00% (100%, 1.00%), New Miami 1.75% (100%, 1.75%), New Paris 1.00% (100%, 0.50%),
+  North Baltimore 1.00% (0%, 0%), North Randall 2.75% (100%, 2.75%), Oakwood (Paulding County) 1.00% (100%, 1.00%),
+  Obetz 2.50% (100%, 2.50%), Orwell 1.50% (100%, 1.50%), Paulding 1.00% (0%, 0%), Phillipsburg 1.50% (100%, 1.00%),
+  Pitsburg 1.00% (0%, 0%), Riverside 2.50% (100%, 2.50%), Rock Creek 1.00% (100%, 1.00%),
+  Russells Point 1.00% (0%, 0%), Seville 1.00% (0%, 0%), Shreve 1.00% (100%, 0.50%), Somerset 1.00% (0%, 0%),
+  South Russell 1.25% (75%, 0.94%), Union 1.50% (100%, 1.50%), West Milton 1.50% (0%, 0%).
+
+Year in force: 2026 (guarded to `g.year == 2026`).
+Conditions:
+- `usState == "OH"` and `city` in the 2026 CCA table (modelled), or explicit `localRateBp` input flag for other Ohio
+  municipalities (non-CCA cities without `localRateBp` emit no charge).
+- Resident credit for tax paid to another municipality (`taxPaidOtherCity`, optional input flag, limited by `creditPct`
+  and `creditLimitBp` from the CCA 2026 schedule).
+- Not modelled: JEDD/JEDZ district splits, net-profit loss carryforwards, non-CCA municipal tables when `localRateBp`
+  is omitted.
+-/
+
+/-- (display name, rateBp, creditPct [0..100], creditLimitBp) from CCA Tax Year 2026 schedule. -/
+def ohCca2026Rate? (city : String) : Option (String × Int × Int × Int) :=
+  match normCityKey city with
+  | "burton" => some ("Burton", 100, 50, 50)
+  | "clayton" => some ("Clayton", 250, 100, 250)
+  | "cleveland" | "city of cleveland" => some ("Cleveland", 250, 100, 250)
+  | "dalton" => some ("Dalton", 150, 100, 150)
+  | "edon" => some ("Edon", 175, 100, 175)
+  | "elida" => some ("Elida", 75, 0, 0)
+  | "geneva-on-the-lake" | "geneva on the lake" => some ("Geneva-on-the-Lake", 150, 100, 100)
+  | "grand rapids" => some ("Grand Rapids", 100, 50, 50)
+  | "grand river" => some ("Grand River", 200, 100, 200)
+  | "highland hills" => some ("Highland Hills", 250, 100, 250)
+  | "linndale" => some ("Linndale", 200, 100, 200)
+  | "marble cliff" => some ("Marble Cliff", 200, 100, 200)
+  | "mentor-on-the-lake" | "mentor on the lake" => some ("Mentor-on-the-Lake", 200, 100, 200)
+  | "montpelier" => some ("Montpelier", 180, 100, 180)
+  | "munroe falls" => some ("Munroe Falls", 225, 100, 225)
+  | "new carlisle" => some ("New Carlisle", 150, 0, 0)
+  | "new madison" => some ("New Madison", 100, 100, 100)
+  | "new miami" => some ("New Miami", 175, 100, 175)
+  | "new paris" => some ("New Paris", 100, 100, 50)
+  | "north baltimore" => some ("North Baltimore", 100, 0, 0)
+  | "north randall" => some ("North Randall", 275, 100, 275)
+  | "oakwood" | "oakwood (paulding county)" => some ("Oakwood", 100, 100, 100)
+  | "obetz" => some ("Obetz", 250, 100, 250)
+  | "orwell" => some ("Orwell", 150, 100, 150)
+  | "paulding" => some ("Paulding", 100, 0, 0)
+  | "phillipsburg" => some ("Phillipsburg", 150, 100, 100)
+  | "pitsburg" => some ("Pitsburg", 100, 0, 0)
+  | "riverside" => some ("Riverside", 250, 100, 250)
+  | "rock creek" => some ("Rock Creek", 100, 100, 100)
+  | "russells point" => some ("Russells Point", 100, 0, 0)
+  | "seville" => some ("Seville", 100, 0, 0)
+  | "shreve" => some ("Shreve", 100, 100, 50)
+  | "somerset" => some ("Somerset", 100, 0, 0)
+  | "south russell" => some ("South Russell", 125, 75, 94)
+  | "union" => some ("Union", 150, 100, 150)
+  | "west milton" => some ("West Milton", 150, 0, 0)
+  | _ => none
+
+def ohMuniIncomeCalc (base rateBp creditPct creditLimBp otherTax otherBase : Int) (res : Bool) : Int :=
+  let gross := divR .halfUp (pos base * pos rateBp) 10000
+  let cr :=
+    if res && otherTax > 0 && creditPct > 0 && creditLimBp > 0 then
+      let pctCr := divR .halfUp (pos otherTax * creditPct) 100
+      let limCr := divR .halfUp (pos otherBase * creditLimBp) 10000
+      min gross (min pctCr limCr)
+    else 0
+  pos (gross - cr)
+
+def ohMuniIncomeCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 || g.entity == .company then [] else
+  let h := hr g
+  if strField h "usState" != "OH" then [] else
+  let rawCity := (strField h "city").trimAscii.toString
+  let spec? : Option (String × Int × Int × Int) :=
+    match ohCca2026Rate? rawCity with
+    | some sp => some sp
+    | none =>
+      if rawCity != "" && hasK h "localRateBp" then
+        let r := pos (intField h "localRateBp")
+        let cp := intField h "localCreditPct" 100
+        let cl := intField h "localCreditLimitBp" r
+        some (rawCity, r, cp, cl)
+      else none
+  match spec? with
+  | none => []
+  | some (disp, rateBp, crPct, crLimBp) =>
+    let res := boolField h "cityResident" (boolField h "resident" true)
+    let base := householdEarnedBase g h "ohCityEarnings" "ohCitySourceEarnings" res
+    let otherTax := pos (intField h "taxPaidOtherCity")
+    let otherBase := if hasK h "otherCityTaxedIncome" then pos (intField h "otherCityTaxedIncome") else base
+    let due := ohMuniIncomeCalc base rateBp crPct crLimBp otherTax otherBase res
+    [flatCharge .pit s!"Ohio municipal income tax ({disp})" due (level := .local) (base := base)
+      (statute := s!"Ohio Rev. Code § 718.04; CCA Tax Year 2026 schedule ({disp}, OH; {rateBp} bp, {if res then "resident" else "nonresident"}); {g.year}")]
+
+def ohMuniIncomeF : Family :=
+  { name := "1154 Ohio municipal income tax (Ohio Rev. Code § 718.04; CCA 2026)",
+    covers := [],
+    run := fun _ g _ => ohMuniIncomeCharges g }
+
+#guard wilmingtonDeEitCalc 75000 == 938
+#guard paMuniEitCalc 75000 100 == 750
+#guard ohMuniIncomeCalc 75000 250 100 250 0 75000 true == 1875
+#guard ohMuniIncomeCalc 75000 250 100 250 1500 75000 true == 375
+#guard ohMuniIncomeCalc 75000 125 75 94 1500 75000 true == 233
+
+def families : List Family := [family, hotelFeeF, gaLocalSalesF, cookCountyPropertyF, miCityIncomeF, moEarningsTaxF, chicagoUseF, deMuniEventLodgingF, inMuniWheelF, txLocalPropertyF, orExtraF, wilmingtonDeEitF, paMuniEitF, ohMuniIncomeF]
 
 -- hand figures: single NYC TI 92,000 -> 1,813 + 3.876 % x 42,000 = 3,440
 #guard nycTax "S" 92000 == 3440

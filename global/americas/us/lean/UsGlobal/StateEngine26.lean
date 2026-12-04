@@ -405,6 +405,10 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     if !p.penPctTable.isEmpty then divR .halfUp (pos x * penPct) BP
     else if p.penCapped then min p.penMax x else x
   let eligible := fun (i : Nat) => ((adults.drop i).head?.map (fun a => decide (a.age ≥ p.penAgeMin))).getD false
+  let arMilRetOf := fun (i : Nat) =>
+    pos (UsGlobal.StatePitB3.adultKey h i "militaryRetirement")
+      + pos (UsGlobal.StatePitB3.adultKey h i "militaryPension")
+      + (if i == 0 then pos (intField h "militaryRetirement") + pos (intField h "militaryPension") else 0)
   let penEx :=
     if !p.penHas then 0
     else if p.penPerPerson then isum (idx.map (fun i => if eligible i then
@@ -415,6 +419,13 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
           let preAmt := pos (UsGlobal.StatePitB3.adultKey h i "kyPre1998GovPension")
           let preEx := max (divR .halfUp (pensionOf i * prePct) 100) preAmt
           if preEx > 0 then min (pensionOf i) (preEx + p.penMax) else capOf (pensionOf i)
+         else if p.state == "AR" then
+          -- Ark. Code §§ 26-51-307(a),(e),(f) (Act 358 of 2023, 2026): military retirement/survivor benefits
+          -- are 100% exempt; if military retirement < $6,000, remaining employer retirement is exempt up to
+          -- ($6,000 - militaryRetirement); if >= $6,000, the $6,000 regular retirement exemption is unavailable.
+          let mil := min (arMilRetOf i) (pensionOf i)
+          let reg := pos (pensionOf i - mil)
+          mil + min reg (pos (p.penMax - mil))
          else if p.penLessSs == "gross" && p.penCapped && p.penPctTable.isEmpty then
           min (pos (p.penMax - UsGlobal.StatePitB3.adultKey h i "socialSecurity")) (pensionOf i)
          else capOf (pensionOf i)) else 0))
@@ -436,7 +447,13 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       isum (idx.map (fun i => if ageOf i < 65 then min 3000 (pensionOf i) else 0))
     else penEx
   let gain := pos (g.household.capitalGains + ra.capitalGains)
-  let cgEx := divR .halfUp (gain * p.cgPct) BP
+  -- Ark. Code § 26-51-815(b)-(c) (2026; 2025 AR1000D): 50% of net long-term capital gain up to $10,000,000
+  -- and 100% of net long-term capital gain above $10,000,000 is exempt; short-term capital gains are 100% taxable.
+  let arLtcg := pos (intField h "longTermCapitalGains")
+  let arExtraLtcg : Int := if p.state == "AR" && gain == 0 && arLtcg > 0 then arLtcg else 0
+  let cgEx :=
+    if p.state == "AR" && arLtcg > 0 then divR .halfUp (min arLtcg 10000000) 2 + pos (arLtcg - 10000000)
+    else divR .halfUp (gain * p.cgPct) BP
   let divEx := divR .halfUp (pos (g.household.dividends + ra.dividends) * p.divPct) BP
   let payDed := if p.payrollDedMax > 0 then
       isum (filers.map (fun a => min p.payrollDedMax (divR .halfUp (pos a.wages * 765) 10000))) else 0
@@ -475,11 +492,20 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       let irc280e := pos (intField h "irc280eDisallowedExpenses")
       nmNol + tribal + activeMil + milRet + irc280e
     else 0
+  -- Ark. Code § 26-51-306 (2026; 2025 AR1000F Instructions): active-duty military compensation is 100% exempt.
+  let arActMil : Int :=
+    if p.state == "AR" then
+      min (isum (filers.map (fun a => pos a.wages)))
+        (isum (idx.map (fun i => pos (UsGlobal.StatePitB3.adultKey h i "activeDutyMilitaryPay")))
+          + pos (intField h "activeDutyMilitaryPay"))
+    else 0
   let stAgi :=
     if p.state == "KS" && (ksAdd > 0 || ksSub > 0) then
       pos (start0 + addMuni + ksAdd - ssEx - penEx - cgEx - divEx - usEx - payDed - ksSub)
     else if p.state == "NM" && (nmAdd > 0 || nmSub > 0) then
       pos (start0 + addMuni + nmAdd - ssEx - penEx - cgEx - divEx - usEx - payDed - nmSub)
+    else if p.state == "AR" then
+      pos (start0 + arExtraLtcg + addMuni - ssEx - penEx - cgEx - divEx - usEx - payDed - arActMil)
     else start0 + addMuni - ssEx - penEx - cgEx - divEx - usEx - payDed
   -- standard or itemized deduction
   let n65 : Int := (filers.filter (fun a => a.age ≥ 65)).length
@@ -574,7 +600,14 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     let nmDepDed := if !nmDep && (filing == "mfj" || filing == "hoh") && nmDepN > 1 then 4000 * (nmDepN - 1) else 0
     let nmTeach := if !nmDep then min 1000 (pos (intField h "teacherSupplies")) else 0
     nm529 + nmOrg + nmDepDed + nmTeach
-  let exRaw := exOwn + (if isMfj then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind + kyGuard + ksExtraEx + nmEx52 + nmEx58 + nmEx59 + nmNetDed
+  -- Ark. Code § 26-51-501 (2026_Final_AR1000ES_2.pdf; 2025 AR1000F Instructions): $29 credit per deaf filer and
+  -- $29 "65 Special" credit per filer age 65+ who does not claim a retirement income exemption under § 26-51-307.
+  let arExtraCr : Int :=
+    if p.state != "AR" then 0 else
+    let nDeaf : Int := (idx.filter (fun i => adultBool h i "deaf")).length
+    let n65Spec : Int := (idx.filter (fun i => ageOf i ≥ 65 && pensionOf i == 0 && arMilRetOf i == 0)).length
+    29 * (nDeaf + n65Spec)
+  let exRaw := exOwn + (if isMfj then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind + kyGuard + ksExtraEx + nmEx52 + nmEx58 + nmEx59 + arExtraCr + nmNetDed
   let phStart := if filing == "mfj" then p.phStartMfj else if filing == "hoh" && p.phStartHoh ≥ 0 then p.phStartHoh else p.phStartSingle
   let phRed := if p.phPer > 0 && p.phStep > 0 && stAgi > phStart then p.phPer * ceilDiv (stAgi - phStart) p.phStep else 0
   let exTot := pos (exRaw - phRed)
@@ -605,7 +638,19 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       let own := fun (a : Adult) => p.exTaxpayer + (if a.age ≥ 65 then p.exAge65 else 0)
       let x0 := if p.exCredit then 0 else own a0 + (if hi0 then p.exDependent * nKids else 0)
       let x1 := if p.exCredit then 0 else own a1 + (if hi0 then 0 else p.exDependent * nKids)
-      divR .halfUp (taxBp p "mfs" (b0 - sd - sdx 0 a0 - x0) + taxBp p "mfs" (b1 - sd - sdx 1 a1 - x1)) BP
+      let sepBp := taxBp p "mfs" (b0 - sd - sdx 0 a0 - x0) + taxBp p "mfs" (b1 - sd - sdx 1 a1 - x1)
+      -- Ark. Code §§ 26-51-201, 26-51-430 (2025 AR1000F Instructions, 2026_Final_AR1000ES_2.pdf): married filers
+      -- may elect Filing Status 2 (MFJ combined, $4,940 std ded) or Filing Status 4 (MFS on same return, $2,470 each),
+      -- taking the lower tax unless filingStatus explicitly requests Status 2 or Status 4 (or one spouse has negative income).
+      let useBp :=
+        if p.state == "AR" then
+          let jntBp := taxBp p "mfj" taxable
+          if b0 < 0 || b1 < 0 then jntBp
+          else if rawFs == "mfj" || rawFs == "marriedjoint" || rawFs == "married_joint" || rawFs == "marriedfilingjointly" || rawFs == "status2" then jntBp
+          else if rawFs == "mfs" || rawFs == "marriedseparate" || rawFs == "married_separate" || rawFs == "marriedfilingseparately" || rawFs == "status4" then sepBp
+          else min sepBp jntBp
+        else sepBp
+      divR .halfUp useBp BP
     else if married && p.marriage == "combined_divisible" && filers.length == 2 then
       -- one combined return: each spouse is taxed on own income on the separate schedule; the total
       -- deductions and exemptions may be divided between the spouses in any manner; the lower of this and
