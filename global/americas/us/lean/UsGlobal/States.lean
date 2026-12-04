@@ -42,6 +42,7 @@ import UsGlobal.IdProperty
 import UsGlobal.GeorgiaTaxes
 import UsGlobal.StatesKeys.All
 import UsGlobal.ConnecticutTaxes
+import UsGlobal.MassachusettsPit
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -1503,21 +1504,24 @@ def mtSimpleScope (g : CanonGlobal) : Bool :=
       && intField a "age" >= 18 && intField a "age" < 65 && intField a "wages" >= 0)
     && intField h "capitalGains" >= 0
 
-def mtSingleNumerator (year : Nat) (taxable netGain : Int) : Int :=
-  -- MCA15-30-2103(1)(c): "4.7%" then "5.9%" in2025; "5.65%" in2026.
-  -- DOR2025: "First $21,100"; HB337sec1(1)(c): "on the first ... $47,500" in2026.
-  let threshold : Int := if year == 2026 then 47500 else 21100
+def mtBracketNumerator (year : Nat) (threshold taxable netGain : Int) : Int :=
   let gain := min (pos taxable) (pos netGain)
   let ordinary := pos taxable - gain
-  -- MCA15-30-2103(2)(c): "3.0%" within the bracket less nonqualified taxable income;
-  -- "all of the net long-term capital gains are taxed at4.1%" when ordinary reaches the bracket.
+  -- MCA15-30-2103(2): "3.0%" within the bracket less nonqualified taxable income;
+  -- "all of the net long-term capital gains are taxed at 4.1%" when ordinary reaches the bracket.
   let lowerGain := min gain (pos (threshold - ordinary))
   min ordinary threshold * 470 + pos (ordinary - threshold) * (if year == 2026 then 565 else 590)
     + lowerGain * 300 + (gain - lowerGain) * 410
 
+def mtSingleNumerator (year : Nat) (taxable netGain : Int) : Int :=
+  -- MCA15-30-2103(1)(c): "4.7%" then "5.9%" in2025; "5.65%" in2026.
+  -- DOR2025: "First $21,100"; HB337sec1(1)(c): "on the first ... $47,500" in2026.
+  mtBracketNumerator year (if year == 2026 then 47500 else 21100) taxable netGain
+
 def mtCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   let isMfs := g.household.married && (boolField h "filingSeparately" || strField h "filingStatus" == "mfs")
+  let isExplicitHoh := !g.household.married && (boolField h "headOfHousehold" || strField h "filingStatus" == "hoh")
   if g.year == 2025 && isMfs then
     -- MCA 15-30-2103(1)(d), (2)(d) (2023 SB 121 sec 1): 2025 married filing separately uses the $21,100
     -- first-bracket threshold (4.7% up to $21,100, 5.9% over $21,100; net LTCG 3.0% / 4.1%).
@@ -1533,6 +1537,28 @@ def mtCharges (g : CanonGlobal) : List Charge :=
       (fun b => divR .halfUp (mtSingleNumerator 2025 b g.household.capitalGains) BP)
       (level := .state)
       (statute := "MCA 15-30-2103(1)(d), (2)(d), 15-30-2120(1); 2023 SB 121 sec 1 (2025): married filing separately 4.7% on first $21,100 and 5.9% on excess (net LTCG 3.0% / 4.1%), federal MFS standard deduction $15,750")]
+  else if g.year == 2025 && g.household.married && !isMfs then
+    -- MCA 15-30-2103(1)(a), (2)(a) (2023 SB 121 sec 1); MT DOR 2025 Tax Tables & 2025 Form 2 Instructions:
+    -- 2025 MFJ/surviving spouse "First $42,200" at 4.7%, excess at 5.9%;
+    -- net LTCG 3.0% up to $42,200 minus ordinary, 4.1% above. Federal 2025 MFJ standard deduction $31,500 (IRC 63(c)(2), Rev. Proc. 2025-32 sec 4.14).
+    let agi := gross g
+    let deduction : Int := 31500
+    let taxable := pos (agi - deduction)
+    [charge .pit "Montana income tax (married filing jointly)" agi (fun _ => taxable)
+      (fun b => divR .halfUp (mtBracketNumerator 2025 42200 b g.household.capitalGains) BP)
+      (level := .state)
+      (statute := "MCA 15-30-2103(1)(a), (2)(a), 15-30-2120(1); 2023 SB 121 sec 1; MT DOR 2025 Form 2: married filing jointly 4.7% on first $42,200 and 5.9% on excess (net LTCG 3.0% / 4.1%), federal MFJ standard deduction $31,500")]
+  else if g.year == 2025 && isExplicitHoh then
+    -- MCA 15-30-2103(1)(b), (2)(b) (2023 SB 121 sec 1); MT DOR 2025 Tax Tables & 2025 Form 2 Instructions:
+    -- 2025 head of household "First $31,700" at 4.7%, excess at 5.9%;
+    -- net LTCG 3.0% up to $31,700 minus ordinary, 4.1% above. Federal 2025 HoH standard deduction $23,625 (IRC 63(c)(2), Rev. Proc. 2025-32 sec 4.14).
+    let agi := gross g
+    let deduction : Int := 23625
+    let taxable := pos (agi - deduction)
+    [charge .pit "Montana income tax (head of household)" agi (fun _ => taxable)
+      (fun b => divR .halfUp (mtBracketNumerator 2025 31700 b g.household.capitalGains) BP)
+      (level := .state)
+      (statute := "MCA 15-30-2103(1)(b), (2)(b), 15-30-2120(1); 2023 SB 121 sec 1; MT DOR 2025 Form 2: head of household 4.7% on first $31,700 and 5.9% on excess (net LTCG 3.0% / 4.1%), federal HoH standard deduction $23,625")]
   else if !mtSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
     let agi := gross g
     -- MCA15-30-2120(1): additions/subtractions "from federal taxable income".
@@ -1587,7 +1613,14 @@ def mtCharges26 (g : CanonGlobal) : List Charge :=
     "mobileHomeParkSaleGain", "ammoManufacturingIncome", "ammoLoanIncome"
   ]
   let hasMods := modKeys.any (fun k => intField h k > 0)
-  let hasMtExt := mfs || explicitHoh || isNonres || hasSalesElec || hasGain || hasItemAdd || hasOtherCr || hasMods
+  let adultsJson := arr (h.getObjValD "adults")
+  let blindAdultCount := (adultsJson.filter (fun a => boolField a "blind")).length
+  let blindCount : Nat := if blindAdultCount > 0 then blindAdultCount else if boolField h "blind" then 1 else 0
+  let hasBlind := blindCount > 0
+  let volAdultCount := (adultsJson.filter (fun a => boolField a "volunteerFirefighter" || boolField a "volunteerEmt" || boolField a "volunteerEmergencyCareProvider")).length
+  let volFfCount : Nat := if volAdultCount > 0 then volAdultCount else if boolField h "volunteerFirefighter" || boolField h "volunteerEmt" || boolField h "volunteerEmergencyCareProvider" then 1 else 0
+  let hasVolFf := volFfCount > 0
+  let hasMtExt := mfs || explicitHoh || isNonres || hasSalesElec || hasGain || hasItemAdd || hasOtherCr || hasMods || hasBlind || hasVolFf
   if !hasMtExt then UsGlobal.StateParams26.charges26 "MT" g
   else if hasSalesElec then
     -- MCA 15-30-2104(2): optional 0.5% tax on Montana gross sales <= $100,000 when only activity in Montana is sales
@@ -1602,23 +1635,28 @@ def mtCharges26 (g : CanonGlobal) : List Charge :=
       let hoh := autoHoh || explicitHoh
       let mfj := g.household.married && !mfs
       let filing := if mfs then "mfs" else if mfj then "mfj" else if hoh then "hoh" else "single"
-      -- IRC 63(c)(2), Rev. Proc. 2025-32 sec 3.01 (2026): single/MFS $16,100, HoH $24,150, MFJ $32,200
+      -- IRC 63(c)(2), (f)(2), Rev. Proc. 2025-32 secs 3.01, 4.14(3) (2026):
+      -- single/MFS $16,100, HoH $24,150, MFJ $32,200; blind addition $2,050 unmarried / $1,650 married per blind spouse
+      let blindAddPer : Int := if g.household.married then 1650 else 2050
+      let blindAdd : Int := Int.ofNat blindCount * blindAddPer
       let fedStd : Int := if mfs then 16100 else if explicitHoh then 24150 else f.std
+      let fedStdWithBlind : Int := fedStd + blindAdd
       let rawItem := pos (intField h "itemizedDeductions")
       let effItem := max (pos f.itemized) rawItem
       let extraLtcg := pos (ltcgField - pos (g.household.capitalGains + ra.capitalGains))
       let effAgi := f.agi + extraLtcg
+      let origDed := max fedStd (pos f.itemized)
+      let newDed := max fedStdWithBlind effItem
       let baseTi : Int :=
-        if mfs || explicitHoh || extraLtcg > 0 then pos (effAgi - max fedStd effItem)
-        else if rawItem > max fedStd (pos f.itemized) then pos (f.ti - (rawItem - max fedStd (pos f.itemized)))
-        else f.ti
+        if mfs || explicitHoh || extraLtcg > 0 then pos (effAgi - newDed)
+        else pos (f.ti - pos (newDed - origDed))
       -- MCA 15-30-2120(2) additions to federal taxable income
       let addMuni := pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
       let addScorp := pos (intField h "scorpFederalTaxPaid")
       let addNonqual := pos (intField h "nonqualifiedMsaWithdrawal") + pos (intField h "nonqualifiedHomebuyerWithdrawal")
       let addQbi := pos (intField h "qbiDeduction")
       let sitDed := max (pos (intField h "stateIncomeTaxPaid")) (pos (intField h "stateIncomeTaxDeducted"))
-      let addSit := if effItem > fedStd then min sitDed (pos (effItem - fedStd)) else 0
+      let addSit := if effItem > fedStd then min sitDed (pos (effItem - fedStdWithBlind)) else 0
       let addPtet := pos (intField h "ptetAddback")
       let additions := addMuni + addScorp + addNonqual + addQbi + addSit + addPtet
       -- MCA 15-30-2120(3), (5), (6), (8)-(9) subtractions from federal taxable income
@@ -1635,7 +1673,10 @@ def mtCharges26 (g : CanonGlobal) : List Charge :=
       let sub529 := min cap529 (pos (intField h "plan529Contribution"))
       let capAble : Int := if mfj then 6000 else 3000
       let subAble := min capAble (pos (intField h "ableContribution"))
-      let subSpecial := pos (intField h "mobileHomeParkSaleGain") + pos (intField h "ammoManufacturingIncome") + pos (intField h "ammoLoanIncome")
+      -- MCA 15-30-2120(3)(o), (7), (10) (2025 HB 129, eff. TY 2026); MT DOR Publication 1 (2026) pp. 1, 9:
+      -- "$3,000" subtraction per qualified volunteer firefighter or volunteer emergency care provider.
+      let subVolFf : Int := Int.ofNat volFfCount * 3000
+      let subSpecial := pos (intField h "mobileHomeParkSaleGain") + pos (intField h "ammoManufacturingIncome") + pos (intField h "ammoLoanIncome") + subVolFf
       let subtractions := subUsBond + subRailroad + subMilActive + subMsa + subMilPen + sub529 + subAble + subSpecial
       let mtTaxable := pos (baseTi + additions - subtractions)
       -- MCA 15-30-2103(1)-(2), 2025 HB 337 sec 1: ordinary 4.7%/5.65%, net LTCG 3.0%/4.1%
@@ -6061,7 +6102,7 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   -- usb3b 30 Nov: the computation moved to TexasTaxes.franchiseCharges (same figure when its new keys are absent)
   (if !has c "txFranchise" then [] else TexasTaxes.franchiseCharges y tx)
   ++ (if y == 2026 && has c "guEmployerWithholding" then guEmployerWithholdingCharges g (c.getObjValD "guEmployerWithholding") else [])
-  ++ (if !has sc "state" then (if strField c "usState" == "PA" && (has c "corporateIncome" || has c "affiliateIntangibleExpense" || has c "affiliateInterestExpense") then PaPit.cnitCharges g c else []) else if strField sc "state" == "PA" then PaPit.cnitCharges g sc else  -- usb1 30 Nov 2026: PA CNIT in UsGlobal/PaPit.lean
+  ++ (if !has sc "state" then (if strField c "usState" == "PA" && (has c "corporateIncome" || has c "affiliateIntangibleExpense" || has c "affiliateInterestExpense" || has c "paGrossReceipts" || has c "domesticResearchExpensing" || has c "foreignResearchExpensing" || has c "qualifiedProductionProperty" || has c "sec163jObbbaAdjustment") then PaPit.cnitCharges g c else []) else if strField sc "state" == "PA" then PaPit.cnitCharges g sc else  -- usb1 30 Nov 2026: PA CNIT in UsGlobal/PaPit.lean
     let st := strField sc "state"
     let inc := pos (intField sc "income")
     let add := if st == "PA" && !boolField sc "addBackRulesBefore2015" then pos (intField sc "intangibleExpensesToAffiliates") else 0
@@ -6192,6 +6233,52 @@ def paTruckCharges (g : CanonGlobal) : List Charge :=
             (statute := if post then
               "75 Pa.C.S. §§ 1904(c)(3), 1916(a)(1); PennDOT MV-70S (7-25), p. 7, ordinary one-year truck fee (also MV-70S (4-26))"
               else "75 Pa.C.S. §§ 1904(c)(3), 1916(a)(1); PennDOT MV-70S (4-25), p. 7, ordinary one-year truck fee before July 2025")
+
+/-- 75 Pa.C.S. § 1901(c)(16) (retired-status processing fee: $11 before Jul 2025, $12 Jul 2025-2026;
+income limit $29,906 in 2025, $30,778 in 2026 per PennDOT MV-70S (4-26), 1 vehicle <= 9,000 lbs)
+and 75 Pa.C.S. § 1901(c)(17)-(23) ($0 exempt for 100% disabled veterans, ex-POWs, Medal of Honor, Purple Heart). -/
+def paVehicleSpecialCharges (g : CanonGlobal) : List Charge :=
+  if g.year < 2025 then [] else
+  let h := hr g
+  let assets := arr (g.raw.getObjValD "assets") ++ arr (h.getObjValD "assets")
+  let retiredFlag (a : Json) := boolField h "retired" || boolField g.raw "retired" || boolField a "retired"
+  let exemptFlag (a : Json) :=
+    boolField h "disabledVeteran100Pct" || boolField g.raw "disabledVeteran100Pct" || boolField a "disabledVeteran100Pct"
+    || boolField h "exPow" || boolField g.raw "exPow"
+    || boolField h "medalOfHonor" || boolField g.raw "medalOfHonor"
+    || boolField h "purpleHeart" || boolField g.raw "purpleHeart"
+  let incVal : Int :=
+    if has h "income" then intField h "income"
+    else if has g.raw "income" then intField g.raw "income"
+    else sumInts ((arr (h.getObjValD "people") ++ arr (g.raw.getObjValD "people")).map (fun p => intField p "wages" + intField p "pension" + intField p "otherIncome" + intField p "interest" + intField p "dividends"))
+  let retLimit : Int := if g.year ≥ 2026 then 30778 else 29906
+  assets.zipIdx.filterMap fun (a, i) =>
+    let knd := strField a "kind"
+    if (knd != "vehicle" && knd != "") || strField a "region" != "PA"
+        || has a "usPaRegisteredGrossWeightPounds"
+        || !(retiredFlag a || exemptFlag a) then none
+    else if exemptFlag a then
+      some (flatCharge .useOfGoods "Pennsylvania vehicle registration fee (exempt status)" 0
+        (event := s!"asset {i + 1}") (level := .state)
+        (statute := "75 Pa.C.S. § 1901(c)(17)-(23); PennDOT MV-70S (4-26): exempt registration for totally disabled veterans, ex-POWs, Medal of Honor and Purple Heart recipients"))
+    else
+      let wt := intField a "grossWeightPounds" (intField a "weightPounds" 0)
+      let cat := strField a "vehicleCategory" (strField a "category" "")
+      let postJul25 := g.year ≥ 2026 || !boolField a "beforeJuly2025"
+      let qualifies := incVal ≤ retLimit && wt ≤ 9000
+      if qualifies then
+        let fee : Int := if postJul25 then 12 else 11
+        some (flatCharge .useOfGoods "Pennsylvania retired-status vehicle registration processing fee" fee
+          (event := s!"asset {i + 1}") (level := .state)
+          (statute := "75 Pa.C.S. § 1901(c)(16); PennDOT MV-70S (4-26): retired-status processing fee ($12 from Jul 2025, $11 prior) for one vehicle <= 9,000 lbs with total income <= $30,778 (2026) / $29,906 (2025)"))
+      else
+        let ordFee : Int :=
+          if cat == "truck" || cat == "truckTractor" then
+            (paTruckAmount? (if wt > 0 then wt else 5000) postJul25).getD 82
+          else 48
+        some (flatCharge .useOfGoods "Pennsylvania annual vehicle registration fee" ordFee
+          (event := s!"asset {i + 1}") (level := .state)
+          (statute := "75 Pa.C.S. §§ 1901(c)(16), 1912, 1916(a)(1); PennDOT MV-70S (4-26): ordinary annual registration fee where retired-status income or weight limit is exceeded"))
 
 /-- Fairfax County adopted General Fund Property Tax Rates FY2026/2027:
 "Personal Property" "$4.57" "per $100 assessed valuation".
@@ -6582,6 +6669,61 @@ def ctGiftNotes (g : CanonGlobal) : List String :=
 
 /-! ## Families and hooks -/
 
+/-- Montana 2026 Unemployment Insurance (UI) employer contribution and Administrative Fund Tax (AFT):
+- MCA 39-51-1108; MT DLI 2026 UI Employer Taxes: taxable wage base "$47,300" per employee in 2026.
+- MCA 39-51-1217, 39-51-1218; MT DLI 2026 Rate-Explanation.pdf (Schedule I):
+  Eligible 01-10: 0.00%, 0.00%, 0.00%, 0.02%, 0.22%, 0.42%, 0.62%, 0.82%, 1.02%, 1.22%;
+  Deficit 01-10: 2.72%, 2.92%, 3.12%, 3.32%, 3.52%, 3.72%, 3.92%, 4.12%, 4.32%, 6.12%;
+  New Employer Schedule I by NAICS industry A-K: A(11) 1.30%, B(21) 1.30%, C(23) 2.00%,
+  D(31-33) 1.00%, E(22,48-49) 1.00%, F(42) 1.00%, G(44-45) 1.00%, H(52-53) 1.00%,
+  I(51,54-56,61-62,71-72,81,92) 1.10%, K(unclassified/default) 2.00%.
+- MCA 39-51-404: AFT is 0.13% for Eligible 01-02 and 0.18% for Eligible 03-10, Deficit 01-10, and New Employers. -/
+def mtUiRateBp26 (rateClass naics : String) : Int × Int :=
+  let rc := rateClass.toUpper
+  if rc == "E01" || rc == "ELIGIBLE01" || rc == "1" then (0, 13)
+  else if rc == "E02" || rc == "ELIGIBLE02" || rc == "2" then (0, 13)
+  else if rc == "E03" || rc == "ELIGIBLE03" || rc == "3" then (0, 18)
+  else if rc == "E04" || rc == "ELIGIBLE04" || rc == "4" then (2, 18)
+  else if rc == "E05" || rc == "ELIGIBLE05" || rc == "5" then (22, 18)
+  else if rc == "E06" || rc == "ELIGIBLE06" || rc == "6" then (42, 18)
+  else if rc == "E07" || rc == "ELIGIBLE07" || rc == "7" then (62, 18)
+  else if rc == "E08" || rc == "ELIGIBLE08" || rc == "8" then (82, 18)
+  else if rc == "E09" || rc == "ELIGIBLE09" || rc == "9" then (102, 18)
+  else if rc == "E10" || rc == "ELIGIBLE10" || rc == "10" then (122, 18)
+  else if rc == "D01" || rc == "DEFICIT01" then (272, 18)
+  else if rc == "D02" || rc == "DEFICIT02" then (292, 18)
+  else if rc == "D03" || rc == "DEFICIT03" then (312, 18)
+  else if rc == "D04" || rc == "DEFICIT04" then (332, 18)
+  else if rc == "D05" || rc == "DEFICIT05" then (352, 18)
+  else if rc == "D06" || rc == "DEFICIT06" then (372, 18)
+  else if rc == "D07" || rc == "DEFICIT07" then (392, 18)
+  else if rc == "D08" || rc == "DEFICIT08" then (412, 18)
+  else if rc == "D09" || rc == "DEFICIT09" then (432, 18)
+  else if rc == "D10" || rc == "DEFICIT10" then (612, 18)
+  else if naics.startsWith "11" || naics.startsWith "21" then (130, 18)
+  else if naics.startsWith "23" then (200, 18)
+  else if (["22", "31", "32", "33", "42", "44", "45", "48", "49", "52", "53"] : List String).any (fun p => naics.startsWith p) then (100, 18)
+  else if (["51", "54", "55", "56", "61", "62", "71", "72", "81", "92"] : List String).any (fun p => naics.startsWith p) then (110, 18)
+  else (200, 18)
+
+def mtUiCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let o := if g.entity == .company then co g else hr g
+  if strField o "usState" != "MT" then [] else
+  let rawWages :=
+    if has o "employerWagesPaid" then pos (intField o "employerWagesPaid")
+    else if has o "taxablePayroll" then pos (intField o "taxablePayroll")
+    else 0
+  if rawWages <= 0 then [] else
+  let empCount : Int := max 1 (intField o "employeeCount" 1)
+  let base := min rawWages (empCount * 47300)
+  let (uiBp, aftBp) := mtUiRateBp26 (strField o "uiRateClass") (strField o "naics")
+  let totBp := uiBp + aftBp
+  [charge .sscEmployer "Montana unemployment insurance and administrative fund tax (MT)" base id
+    (fun b => divR .halfUp (b * totBp) BP)
+    (level := .state)
+    (statute := s!"MCA 39-51-404, 39-51-1108, 39-51-1217, 39-51-1218; MT DLI 2026 UI Schedule I: taxable wage base $47,300/employee, UI {uiBp} bp + AFT {aftBp} bp = {totBp} bp")]
+
 /-- K.S.A. 44-710a(a)(1)(B)(i)(a) (tax year 2026): new employer UI contribution rate
 1.75% of taxable wages ("Each employer who is not eligible for a rate contribution shall
 pay contributions equal to 1.75% of wages paid during each calendar year with regard to
@@ -6843,7 +6985,7 @@ def nmSeveranceCharges (g : CanonGlobal) : List Charge :=
   coalCharge ++ urCharge
 
 def keyed (g : CanonGlobal) : Bool :=
-  (g.entity == .company && strField (co g) "usState" == "PA" && (has (co g) "corporateIncome" || has (co g) "affiliateIntangibleExpense" || has (co g) "affiliateInterestExpense" || !(arr ((co g).getObjValD "purchases")).isEmpty)) ||
+  (g.entity == .company && strField (co g) "usState" == "PA" && (has (co g) "corporateIncome" || has (co g) "affiliateIntangibleExpense" || has (co g) "affiliateInterestExpense" || has (co g) "paGrossReceipts" || has (co g) "domesticResearchExpensing" || has (co g) "foreignResearchExpensing" || has (co g) "qualifiedProductionProperty" || has (co g) "sec163jObbbaAdjustment" || !(arr ((co g).getObjValD "purchases")).isEmpty)) ||
   has (hr g) "usState" || (g.year == 2026 && has (hr g) "hiEstate") || (g.year == 2026 && strField (hr g) "salesTaxState" == "KS") || ((strField (hr g) "region").startsWith "SC-Horry" && has (hr g) "propertyType") || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
   || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
   || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal" || ((strField j "region").startsWith "SC-Horry" && has j "propertyType"))
@@ -6859,6 +7001,7 @@ def keyed (g : CanonGlobal) : Bool :=
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "MO" && ["ptetElection", "moPtetElected", "moPtet", "ptetCredit", "moPtetCredit", "moCorporateIncome"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "WI" && ["ptetElection", "wiPtet"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "KS" && ["employerNew", "ptetElection", "ksPtetElected"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "MT" && ["employerWagesPaid", "taxablePayroll"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "SC" && ["grossReceipts", "accommodationsReceipts", "hospitalityReceipts", "preparedMealsReceipts"].any (has (co g) ·))
   || (g.entity == .company && (g.year == 2025 || g.year == 2026) && strField (co g) "usState" == "SC" && ["ptetElection", "scPtetElected", "scSourceIncome", "scActiveTradeBusinessIncome", "activeTradeBusinessIncome", "scPtetIncome", "ptetIncome"].any (has (co g) ·))
   || (g.year == 2026 && ((arr (g.raw.getObjValD "assets")) ++ (arr ((hr g).getObjValD "assets"))).any (fun j => strField j "kind" == "vehicle" && (strField j "region").startsWith "SC-"))
@@ -6866,6 +7009,7 @@ def keyed (g : CanonGlobal) : Bool :=
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "NM" && ["ptetElection", "nmPtetElected", "pteDistributedNetIncome", "nmPteDistributedNetIncome", "grossVehicleWeight", "surfaceCoalTons", "undergroundCoalTons", "uraniumTaxableValue"].any (has (co g) ·))
   || (g.entity == .company && (g.year == 2025 || g.year == 2026) && strField (co g) "usState" == "MI" && ["ptetElection", "miPtet", "miPtetElected", "employerWithholding", "supplementalWages", "miWithholding", "withholdingExemptions"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "AZ" && ["ptetElection", "azPtetElected"].any (has (co g) ·))
+  || (g.year ≥ 2025 && ((arr (g.raw.getObjValD "assets")) ++ (arr ((hr g).getObjValD "assets"))).any (fun a => strField a "region" == "PA" && !has a "usPaRegisteredGrossWeightPounds" && (boolField (hr g) "retired" || boolField g.raw "retired" || boolField a "retired" || boolField (hr g) "disabledVeteran100Pct" || boolField g.raw "disabledVeteran100Pct" || boolField a "disabledVeteran100Pct" || boolField (hr g) "exPow" || boolField g.raw "exPow" || boolField (hr g) "medalOfHonor" || boolField g.raw "medalOfHonor" || boolField (hr g) "purpleHeart" || boolField g.raw "purpleHeart")))
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
@@ -7041,7 +7185,7 @@ def stateF : Family :=
           let e := pos (intField t "nyTaxableEstate") + (if g.year < 2032 then pos (intField t "nyGiftsWithin3Years") else 0)
           some (charge .estate "New York estate tax" e id (fun _ => nyEstateTax g.year e) (event := s!"transfer {i + 1}") (level := .state)
             (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
-      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ scHorryPropertyCharges g ++ scLocalBusinessCharges g ++ scWithholdingCharges g ++ scPtetCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g ++ ksNewEmployerUiCharges g ++ ksPtetCharges g ++ ksVehicleCharges g ++ nmPtetCharges g ++ nmWeightDistanceCharges g ++ nmSeveranceCharges g ++ alWithholdingCharges g ++ alPtetCompositeCharges g }
+      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ scHorryPropertyCharges g ++ scLocalBusinessCharges g ++ scWithholdingCharges g ++ scPtetCharges g ++ paTruckCharges g ++ paVehicleSpecialCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g ++ ksNewEmployerUiCharges g ++ mtUiCharges g ++ ksPtetCharges g ++ ksVehicleCharges g ++ nmPtetCharges g ++ nmWeightDistanceCharges g ++ nmSeveranceCharges g ++ alWithholdingCharges g ++ alPtetCompositeCharges g }
 
 /-- F.S. 201.02(1)(a), 2025 and 2026: "on each $100 of the consideration
 therefor the tax shall be 70 cents"; "for each $100 or fractional part thereof".
@@ -8673,7 +8817,7 @@ def viFranchiseCorp26F : Family :=
 #guard viFranchiseFee26 "llc" 0 0 == 300
 #guard viFranchiseFee26 "lp" 0 0 == 150
 
-def families : List Family := [stateF, waMotorSaleF, sdUiF, txEtiaF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF, vtProperty26F, prProperty26F, prPayroll26F, viGrossReceipts26F, viExcise26F, viFranchiseCorp26F] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families ++ GeorgiaTaxes.families ++ IdProperty.families ++ ConnecticutTaxes.families -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
+def families : List Family := [stateF, waMotorSaleF, sdUiF, txEtiaF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF, vtProperty26F, prProperty26F, prPayroll26F, viGrossReceipts26F, viExcise26F, viFranchiseCorp26F] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families ++ GeorgiaTaxes.families ++ IdProperty.families ++ ConnecticutTaxes.families ++ MassachusettsPit.families -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)

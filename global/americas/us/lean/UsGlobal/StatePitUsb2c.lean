@@ -1302,10 +1302,15 @@ may elect to apply the provisions of this subsection. A separate election shall 
 once made, is irrevocable." (p)(2) "in an amount equal to 4.95% of the taxpayer's net income for the taxable year."
 (p)(3)(A)-(B): deduction for retired partner distributions exempt under 203(a)(2)(F) and tiered electing-partnership
 distributive share subtraction; no standard exemption (204) or net loss deduction (207).
-Conditions: year 2021-2025 - modelled (2026 sunset removal unverified); partnership/S corp (not PTP) - input flag;
-annual irrevocable election - input flag; Illinois net income - input. -/
+Conditions: year 2021-2026 - modelled; partnership/S corp (not PTP) - input flag;
+annual irrevocable election - input flag; Illinois net income - input.
+the 2026 sunset is gone. Illinois Department of Revenue Informational Bulletin FY 2027-01
+(tax.illinois.gov/research/publications/bulletins/fy-2027-01.html, sha256 462009400c3b2c68...): "Pass-Through Entity (PTE)
+Tax - Expanded Election for Partnerships 35 ILCS 5/201(p)(2.1) For tax years ending on or after December 31, 2026,
+partnerships electing to compute and pay PTE tax may now choose between two methods"; its estimate worksheet: "PTE Tax.
+Multiply Line 20 by 4.95 percent (.0495)". Tax year 2026 is therefore taxed as 2025 (net income method). -/
 def ilPtetCharges (g : CanonGlobal) : List Charge :=
-  if g.year < 2021 || g.year > 2025 then [] else
+  if g.year < 2021 || g.year > 2026 then [] else
   let c := g.raw.getObjValD "company"
   let mOpt : Option Json :=
     match c.getObjVal? "ilPtet" with

@@ -1,5 +1,6 @@
 import UsGlobal.Pit
 import UsGlobal.StatePitUsb2c
+import UsGlobal.PayrollParams26
 
 /-!
 # Shared pool states: rules added by snippet writer slot usb10g (30 Nov 2026)
@@ -898,29 +899,102 @@ def r_coDenverOpt (g : CanonGlobal) : List Charge :=
       (statute := "Colo. Const. art. XX, § 6; Denver Rev. Mun. Code ch. 53: $5.75/mo employee (>= $500/mo) and $4.00/mo employer/owner (2026)")]
 
 -- USC-CO-99877560 | Colo. Rev. Stat. §§ 39-1-111, 29-1-301
+-- USC-CO-220c977e | Colo. Rev. Stat. § 39-1-104.2 (2026 residential assessment rates & value reduction)
+-- USC-CO-ffa3fe94 | Colo. Rev. Stat. § 39-1-104 (2026 non-residential assessment rates)
+-- Source: Boulder County Assessor, Property Tax Calculation (fetched 2026-12-04T18:54Z,
+-- https://bouldercounty.gov/property-and-land/assessor/assessment/tax-calculation/,
+-- SHA256 0d64edbcfb67f123716afcf3e0e2f6183761c458a97bb27260c9ed05c7790a30):
+--   "2025 and 2026 Assessment Rates and Value Reductions":
+--   2026 Residential-school districts: 7.05%, $0 value adjustment;
+--   2026 Residential-local government: 6.8%, 10% of the first $700k in actual value (max $70,000);
+--   2026 Commercial / Agricultural / Renewable Energy: 25%, $0;
+--   2026 Business Personal Property / Industrial / Vacant Land: 26%, $0;
+--   2026 Oil & Gas Production: 87.5%, $0.
 def coMillLevyTax (assessedValue millsMilli mills : Int) : Int :=
   let av := pos assessedValue
   if millsMilli > 0 then divR .halfUp (av * millsMilli) 1000000
   else divR .halfUp (av * pos mills) 1000
+
+def coNonResRateBp26 (propClass : String) : Int :=
+  let c := propClass.toLower
+  if c == "commercial" || c == "agricultural" || c == "renewableenergy" || c == "renewable_energy" || c == "renewable" then
+    2500
+  else if c == "oilandgas" || c == "oil_and_gas" || c == "oilgas" || c == "oil&gas" then
+    8750
+  else
+    -- industrial, businessPersonalProperty, vacantLand (26% in 2026)
+    2600
+
+def coIsResidentialClass (propClass : String) : Bool :=
+  let c := propClass.toLower
+  c == "" || c == "residential" || c == "multifamily" || c == "multi-family" || c == "multi_family"
 
 def r_coLocalPropertyTax (g : CanonGlobal) : List Charge :=
   match input g "coLocalPropertyTax" with
   | none => []
   | some o =>
     if g.year != 2026 then [] else
-    let av := pos (intField o "assessedValue")
-    let millsMilli :=
-      pos (intField o "millsMilli") + pos (intField o "countyMillsMilli") +
-      pos (intField o "municipalMillsMilli") + pos (intField o "schoolMillsMilli") +
-      pos (intField o "districtMillsMilli")
-    let mills :=
-      pos (intField o "mills") + pos (intField o "countyMills") +
-      pos (intField o "municipalMills") + pos (intField o "schoolMills") +
-      pos (intField o "districtMills")
-    let due := coMillLevyTax av millsMilli mills
-    [charge .propertyRecurrent "Colorado local property tax (mill levy)" av id (fun _ => due)
-      (level := .local)
-      (statute := "Colo. Rev. Stat. §§ 39-1-111, 29-1-301: Property Tax Due = Assessed Value x Mill Levy (1 mill = $0.001; 2026)")]
+    let hasActual := !has o "assessedValue" && (has o "actualValue" || has o "assessedMarketValue")
+    if !hasActual then
+      let av := pos (intField o "assessedValue")
+      let millsMilli :=
+        pos (intField o "millsMilli") + pos (intField o "countyMillsMilli") +
+        pos (intField o "municipalMillsMilli") + pos (intField o "schoolMillsMilli") +
+        pos (intField o "districtMillsMilli")
+      let mills :=
+        pos (intField o "mills") + pos (intField o "countyMills") +
+        pos (intField o "municipalMills") + pos (intField o "schoolMills") +
+        pos (intField o "districtMills")
+      let due := coMillLevyTax av millsMilli mills
+      [charge .propertyRecurrent "Colorado local property tax (mill levy)" av id (fun _ => due)
+        (level := .local)
+        (statute := "Colo. Rev. Stat. §§ 39-1-111, 29-1-301: Property Tax Due = Assessed Value x Mill Levy (1 mill = $0.001; 2026)")]
+    else
+      let actualVal := pos (if has o "actualValue" then intField o "actualValue" else intField o "assessedMarketValue")
+      let propClass :=
+        if has o "propertyClass" then strField o "propertyClass"
+        else if has o "propertyType" then strField o "propertyType"
+        else "residential"
+      if coIsResidentialClass propClass then
+        -- C.R.S. § 39-1-104.2 (2026): 7.05% school districts ($0 reduction);
+        -- 6.8% local government after 10% reduction on first $700,000 of actual value (max $70,000).
+        let schoolAv := divR .halfUp (actualVal * 705) 10000
+        let valRed := min (divR .halfUp (actualVal * 10) 100) 70000
+        let localAv := divR .halfUp (pos (actualVal - valRed) * 680) 10000
+        let sMillsMilli := pos (intField o "schoolMillsMilli")
+        let sMills := pos (intField o "schoolMills")
+        let lMillsMilli :=
+          pos (intField o "localMillsMilli") + pos (intField o "countyMillsMilli") +
+          pos (intField o "municipalMillsMilli") + pos (intField o "districtMillsMilli")
+        let lMills :=
+          pos (intField o "localMills") + pos (intField o "countyMills") +
+          pos (intField o "municipalMills") + pos (intField o "districtMills")
+        let hasSplit := sMillsMilli > 0 || sMills > 0 || lMillsMilli > 0 || lMills > 0
+        let due :=
+          if hasSplit then
+            coMillLevyTax schoolAv sMillsMilli sMills + coMillLevyTax localAv lMillsMilli lMills
+          else
+            coMillLevyTax localAv (pos (intField o "millsMilli")) (pos (intField o "mills"))
+        [charge .propertyRecurrent "Colorado local property tax (mill levy)" actualVal (fun _ => localAv) (fun _ => due)
+          (level := .local)
+          (statute := "Colo. Rev. Stat. §§ 39-1-104.2, 39-1-111, 29-1-301 (2026 residential): school AV = actual value x 7.05%; local gov AV = (actual value - min(10% actual value, $70,000)) x 6.8%; tax = school AV x school mills + local AV x local mills")]
+      else
+        -- C.R.S. § 39-1-104 (2026 non-residential): 25% commercial/agricultural/renewable energy,
+        -- 26% industrial/business personal property/vacant land, 87.5% oil & gas production.
+        let rateBp := coNonResRateBp26 propClass
+        let av := divR .halfUp (actualVal * rateBp) 10000
+        let millsMilli :=
+          pos (intField o "millsMilli") + pos (intField o "localMillsMilli") +
+          pos (intField o "countyMillsMilli") + pos (intField o "municipalMillsMilli") +
+          pos (intField o "schoolMillsMilli") + pos (intField o "districtMillsMilli")
+        let mills :=
+          pos (intField o "mills") + pos (intField o "localMills") +
+          pos (intField o "countyMills") + pos (intField o "municipalMills") +
+          pos (intField o "schoolMills") + pos (intField o "districtMills")
+        let due := coMillLevyTax av millsMilli mills
+        [charge .propertyRecurrent "Colorado local property tax (mill levy)" actualVal (fun _ => av) (fun _ => due)
+          (level := .local)
+          (statute := "Colo. Rev. Stat. §§ 39-1-104, 39-1-111, 29-1-301 (2026 non-residential): 25% commercial/agricultural/renewable energy, 26% industrial/BPP/vacant land, 87.5% oil & gas; tax = assessed value x mill levy")]
 
 -- USC-CO-aaead964 | Colo. Rev. Stat. §§ 42-3-304(25)(a), (25)(a.5), 43-4-217
 def coEvFeeCents (vehicleType fiscalYear : String) (vehicles : Int) : Int :=
@@ -1267,7 +1341,308 @@ def akExciseF : Family :=
     covers := [],
     run := fun _ g _ => r_akCigaretteExcise g ++ r_akAlcoholBondedExcise g }
 
-def families : List Family := [family, alPropertyF, vtIncomeF, coTaxesF, dcMotorFuelF, ndTaxesF, akExciseF]
+-- ============================================================================
+-- Multi-state employer UI localization, transfer wage-base credit, mobile-workforce
+-- withholding safe harbors, Virginia reciprocity, and MSRRA military spouse
+-- duty-station withholding exemption (TY 2025-2026).
+-- ============================================================================
+
+/-- Enclosing JSON object containing key `k`: household first, then top-level, then company. -/
+def findObj (g : CanonGlobal) (k : String) : Option Json :=
+  if has g.household.raw k then some g.household.raw
+  else if has g.raw k then some g.raw
+  else
+    let c := g.raw.getObjValD "company"
+    if has c k then some c else none
+
+/-- Extract a list of strings from a JSON array field. -/
+def strListField (j : Json) (k : String) : List String :=
+  (arr (j.getObjValD k)).filterMap fun x => match x with | .str s => some s | _ => none
+
+/-- Look up 2026 employer UI `(wageBase, rateE8)` from `PayrollParams26.enabled`. -/
+def uiParams26 (st : String) : Option (Int × Int) :=
+  match UsGlobal.PayrollParams26.enabled.find? (fun p => p.1 == st) with
+  | none => none
+  | some (_, pp) =>
+    match pp.contribs.find? (fun c => c.program == "ui" && c.employer) with
+    | none => none
+    | some c => some (c.wageBase, c.rateE8)
+
+/-- Progressive bracket tax calculator where `brackets` are `(upperBound, rateBp)` and `topBp` is above last bound. -/
+def progTaxBp (inc : Int) (brackets : List (Int × Int)) (topBp : Int) : Int :=
+  let rec go (prev : Int) (acc : Int) : List (Int × Int) → Int
+    | [] => acc + pos (inc - prev) * topBp
+    | (ub, bp) :: rest =>
+      let slice := pos (min inc ub - prev)
+      go ub (acc + slice * bp) rest
+  divR .halfUp (go 0 0 brackets) 10000
+
+-- 1. Four-tier UI localization cascade (Cal. Unemp. Ins. Code §§ 602-603; N.Y. Lab. Law § 511(2)-(3))
+-- N.Y. Lab. Law § 511(2)-(3): (1) localized in state; (2) base of operations in state where some service
+-- performed; (3) place of direction or control in state where some service performed; (4) employee residence
+-- in state where some service performed.
+def uiLocalizeState (loc base dir res : String) (workStates : List String) : String :=
+  let inWork (s : String) : Bool := s != "" && (workStates.isEmpty || workStates.contains s)
+  if loc != "" then loc
+  else if inWork base then base
+  else if inWork dir then dir
+  else if inWork res then res
+  else workStates.headD ""
+
+def uiTaxCalc (wages wb rateE8 : Int) : Int :=
+  divR .halfUp (min (pos wages) (pos wb) * pos rateE8) 100000000
+
+#guard uiLocalizeState "" "" "NY" "NJ" ["NY", "PA", "CT"] == "NY"
+#guard uiLocalizeState "" "" "TX" "NJ" ["NJ", "PA"] == "NJ"
+#guard uiTaxCalc 80000 17600 4025000 == 708
+#guard uiTaxCalc 80000 44800 2682500 == 1202
+
+def r_uiLocalization (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  let oOpt :=
+    match findObj g "workStates" with
+    | some o => some o
+    | none =>
+      match findObj g "localizedState" with
+      | some o => some o
+      | none =>
+        match findObj g "baseOfOperationsState" with
+        | some o => some o
+        | none => findObj g "directionControlState"
+  match oOpt with
+  | none => []
+  | some o =>
+    if !boolField o "employer" then [] else
+    let ws := strListField o "workStates"
+    let st := uiLocalizeState (strField o "localizedState") (strField o "baseOfOperationsState")
+                (strField o "directionControlState") (strField o "employeeResidence") ws
+    if st == "" then [] else
+    match uiParams26 st with
+    | none => []
+    | some (wb, r8) =>
+      let wages := pos (intField o "wages")
+      let taxable := min wages wb
+      let tax := uiTaxCalc wages wb r8
+      [charge .sscEmployer s!"Multi-state employer UI localization ({st})" wages (fun _ => taxable) (fun _ => tax)
+        (level := .state)
+        (statute := s!"Cal. Unemp. Ins. Code §§ 602-603; N.Y. Lab. Law § 511(2)-(3): 4-tier UI localization cascade -> {st} (wage base ${wb}, rate {r8}/1e8); TY {g.year}")]
+
+-- 2. Mid-year transfer SUTA wage-base credit (Cal. Unemp. Ins. Code §§ 930, 930.1, 930.5; N.Y. Lab. Law § 518(1)(a)-(b))
+-- Cal. Unemp. Ins. Code § 930.1 / EDD DE 231D: credit granted for wages reported to another state in the same calendar year;
+-- N.Y. Lab. Law § 518(1)(a): "The term 'employment' includes ... services constituting employment under any unemployment
+-- compensation law of another state".
+def uiTransferTaxCalc (newWages priorTaxed wb rateE8 : Int) : Int :=
+  let remBase := pos (pos wb - pos priorTaxed)
+  let taxable := min (pos newWages) remBase
+  divR .halfUp (taxable * pos rateE8) 100000000
+
+#guard uiTransferTaxCalc 40000 12800 7000 3400000 == 0
+#guard uiTransferTaxCalc 40000 4000 7000 3400000 == 102
+
+def r_uiTransferCredit (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  match findObj g "priorStateUiTaxedWages" with
+  | none => []
+  | some o =>
+    if !boolField o "employer" || !boolField o "employeeTransferred" then [] else
+    let newSt := strField o "newState"
+    if newSt == "" then [] else
+    match uiParams26 newSt with
+    | none => []
+    | some (wb, r8) =>
+      let priorPaid := pos (intField o "priorStateUiTaxedWages")
+      let newWages :=
+        if has o "caWages" then pos (intField o "caWages")
+        else if has o "newStateWages" then pos (intField o "newStateWages")
+        else pos (intField o "wages")
+      let remBase := pos (wb - priorPaid)
+      let taxable := min newWages remBase
+      let tax := uiTransferTaxCalc newWages priorPaid wb r8
+      [charge .sscEmployer s!"Multi-state employer UI transfer credit ({newSt})" newWages (fun _ => taxable) (fun _ => tax)
+        (level := .state)
+        (statute := s!"Cal. Unemp. Ins. Code §§ 930, 930.1, 930.5; N.Y. Lab. Law § 518(1)(a)-(b): prior-state UI-taxed wages ${priorPaid} credited against {newSt} ${wb} wage base; TY {g.year}")]
+
+-- 3. New York 14-day nonresident employer wage-withholding safe harbor (20 NYCRR § 171.6(b); TSB-M-12(5)I)
+-- TSB-M-12(5)I: "employer withholding on the wages paid to certain nonresident employees whose primary work location
+-- is outside of New York State and who are expected to work 14 days or fewer in New York State during the calendar year."
+def nyNrWhCalc (days nyWages : Int) : Int :=
+  if days ≤ 14 then 0
+  else progTaxBp (pos nyWages) [(8500, 400), (11700, 450), (13900, 525), (80650, 550), (215400, 600)] 685
+
+#guard nyNrWhCalc 10 6000 == 0
+#guard nyNrWhCalc 20 10000 == 408
+
+def r_nyNrWithholding14d (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  match findObj g "nyWorkDays" with
+  | none => []
+  | some o =>
+    if !boolField o "employer" || strField o "employeeResidence" == "NY" then [] else
+    let days := pos (intField o "nyWorkDays")
+    let totDays := max 1 (intField o "totalWorkDays" 260)
+    let nyWages :=
+      if has o "annualNyWages" then pos (intField o "annualNyWages")
+      else divR .halfUp (pos (intField o "wages") * days) totDays
+    let wh := nyNrWhCalc days nyWages
+    [charge .pit "New York nonresident employer wage withholding" nyWages
+      (fun _ => if days ≤ 14 then 0 else nyWages) (fun _ => wh) (level := .state)
+      (statute := s!"20 NYCRR § 171.6(b); TSB-M-12(5)I: NY 14-day nonresident employer withholding safe harbor ({days} days); TY {g.year}")]
+
+-- 4. Illinois 30-working-day nonresident mobile-workforce exemption (35 ILCS 5/701(a-5), 5/304(a)(2)(B)(iii), 5/201(b)(5.4))
+-- 35 ILCS 5/304(a)(2)(B)(iii): "service is performed within this State for more than 30 working days during the tax year."
+def ilNrWhCalc (days ilWages : Int) : Int :=
+  if days ≤ 30 then 0 else divR .halfUp (pos ilWages * 495) 10000
+
+#guard ilNrWhCalc 20 9231 == 0
+#guard ilNrWhCalc 52 26000 == 1287
+
+def r_ilNrWithholding30d (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  match findObj g "ilWorkDays" with
+  | none => []
+  | some o =>
+    if !boolField o "employer" || strField o "employeeResidence" == "IL" then [] else
+    let days := pos (intField o "ilWorkDays")
+    let totDays := max 1 (intField o "totalWorkDays" 260)
+    let ilWages :=
+      if has o "annualIlWages" then pos (intField o "annualIlWages")
+      else divR .halfUp (pos (intField o "wages") * days) totDays
+    let wh := ilNrWhCalc days ilWages
+    [charge .pit "Illinois nonresident employer wage withholding" ilWages
+      (fun _ => if days ≤ 30 then 0 else ilWages) (fun _ => wh) (level := .state)
+      (statute := s!"35 ILCS 5/701(a-5), 5/304(a)(2)(B)(iii), 5/201(b)(5.4): IL 30-working-day nonresident withholding exemption ({days} days, 4.95% rate); TY {g.year}")]
+
+-- 5. Connecticut 15-day nonresident wage-withholding and sourcing exemption (Conn. Gen. Stat. § 12-711(b)(2)(A), § 12-700)
+-- Conn. Gen. Stat. § 12-711(b)(2)(A): "present in this state for not more than fifteen days during a taxable year
+-- shall not constitute income derived from sources within this state."
+def ctNrWhCalc (days ctWages : Int) : Int :=
+  if days ≤ 15 then 0
+  else progTaxBp (pos ctWages) [(10000, 200), (50000, 450), (100000, 550), (200000, 600), (250000, 650), (500000, 690)] 699
+
+#guard ctNrWhCalc 12 5077 == 0
+#guard ctNrWhCalc 26 11000 == 245
+
+def r_ctNrWithholding15d (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  match findObj g "ctWorkDays" with
+  | none => []
+  | some o =>
+    if !boolField o "employer" || strField o "employeeResidence" == "CT" then [] else
+    let days := pos (intField o "ctWorkDays")
+    let totDays := max 1 (intField o "totalWorkDays" 260)
+    let ctWages :=
+      if has o "annualCtWages" then pos (intField o "annualCtWages")
+      else divR .halfUp (pos (intField o "wages") * days) totDays
+    let wh := ctNrWhCalc days ctWages
+    [charge .pit "Connecticut nonresident employer wage withholding" ctWages
+      (fun _ => if days ≤ 15 then 0 else ctWages) (fun _ => wh) (level := .state)
+      (statute := s!"Conn. Gen. Stat. §§ 12-711(b)(2)(A), 12-700: CT 15-day nonresident sourcing and withholding exemption ({days} days); TY {g.year}")]
+
+-- 6. Arizona (<60 days: A.R.S. § 43-403(A)(5), § 43-401(A)) and West Virginia (<=30 days: W. Va. Code § 11-21-31, § 11-21-4h)
+-- A.R.S. § 43-403(A)(5): "Physically present in this state for less than sixty days in a calendar year..."
+-- W. Va. Code § 11-21-31: exempt for nonresidents performing duties in WV for 30 days or fewer in the calendar year.
+def azNrWhCalc (days azWages : Int) : Int :=
+  if days < 60 then 0 else divR .halfUp (pos azWages * 200) 10000
+
+def wvNrWhCalc (days wvWages : Int) : Int :=
+  if days ≤ 30 then 0
+  else progTaxBp (pos wvWages) [(10000, 211), (25000, 281), (40000, 316), (60000, 422)] 458
+
+#guard azNrWhCalc 45 17308 == 0
+#guard azNrWhCalc 65 25000 == 500
+#guard wvNrWhCalc 20 7692 == 0
+#guard wvNrWhCalc 52 20000 == 492
+
+def r_azWvNrWithholding (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  let azCh :=
+    match findObj g "azWorkDays" with
+    | none => []
+    | some o =>
+      if !boolField o "employer" || strField o "employeeResidence" == "AZ" then [] else
+      let days := pos (intField o "azWorkDays")
+      let totDays := max 1 (intField o "totalWorkDays" 260)
+      let azWages :=
+        if has o "annualAzWages" then pos (intField o "annualAzWages")
+        else divR .halfUp (pos (intField o "wages") * days) totDays
+      let wh := azNrWhCalc days azWages
+      [charge .pit "Arizona nonresident employer wage withholding" azWages
+        (fun _ => if days < 60 then 0 else azWages) (fun _ => wh) (level := .state)
+        (statute := s!"Ariz. Rev. Stat. §§ 43-403(A)(5), 43-401(A): AZ <60-day nonresident withholding safe harbor ({days} days, 2.0% default rate); TY {g.year}")]
+  let wvCh :=
+    match findObj g "wvWorkDays" with
+    | none => []
+    | some o =>
+      if !boolField o "employer" || strField o "employeeResidence" == "WV" then [] else
+      let days := pos (intField o "wvWorkDays")
+      let totDays := max 1 (intField o "totalWorkDays" 260)
+      let wvWages :=
+        if has o "annualWvWages" then pos (intField o "annualWvWages")
+        else divR .halfUp (pos (intField o "wages") * days) totDays
+      let wh := wvNrWhCalc days wvWages
+      [charge .pit "West Virginia nonresident employer wage withholding" wvWages
+        (fun _ => if days ≤ 30 then 0 else wvWages) (fun _ => wh) (level := .state)
+        (statute := s!"W. Va. Code §§ 11-21-31, 11-21-4h: WV <=30-day nonresident withholding safe harbor ({days} days); TY {g.year}")]
+  azCh ++ wvCh
+
+-- 7. Virginia reciprocity withholding exemption (Va. Code §§ 58.1-461, 58.1-320; Form VA-4; Va. Tax Reciprocity)
+-- Reciprocal states: DC, KY, MD, PA, WV. With Form VA-4 filed, employer is exempt from VA withholding.
+def vaRecipWhCalc (res : String) (va4Filed : Bool) (wages : Int) : Int :=
+  let recip := ["DC", "KY", "MD", "PA", "WV"].contains res
+  if recip && va4Filed then 0
+  else progTaxBp (pos (pos wages - 8750 - 930)) [(3000, 200), (5000, 300), (17000, 500)] 575
+
+#guard vaRecipWhCalc "MD" true 90000 == 0
+#guard vaRecipWhCalc "NC" false 90000 == 4361
+
+def r_vaReciprocityWh (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  let oOpt :=
+    match findObj g "va4Filed" with
+    | some o => some o
+    | none =>
+      match findObj g "workState" with
+      | some o => if strField o "workState" == "VA" && has o "employeeResidence" then some o else none
+      | none => none
+  match oOpt with
+  | none => []
+  | some o =>
+    if !boolField o "employer" || strField o "workState" != "VA" then [] else
+    let res := strField o "employeeResidence"
+    let va4 := boolField o "va4Filed"
+    let wages := pos (intField o "wages")
+    let recip := ["DC", "KY", "MD", "PA", "WV"].contains res
+    let wh := vaRecipWhCalc res va4 wages
+    [charge .pit "Virginia nonresident employer wage withholding" wages
+      (fun _ => if recip && va4 then 0 else pos (wages - 8750 - 930)) (fun _ => wh) (level := .state)
+      (statute := s!"Va. Code §§ 58.1-461, 58.1-320; Form VA-4: VA reciprocity withholding exemption for DC/KY/MD/PA/WV commuters (res={res}, va4={va4}); TY {g.year}")]
+
+-- 8. MSRRA military spouse duty-station employer withholding exemption (50 U.S.C. § 4001(a)(2)-(3), (c); IRS Pub. 15)
+-- 50 U.S.C. § 4001(c): income of a servicemember's spouse for services performed in a tax jurisdiction shall not
+-- be deemed income from sources within that jurisdiction when the spouse elects a non-duty-station domicile.
+def r_msrraMilitarySpouseWh (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  match findObj g "militarySpouse" with
+  | none => []
+  | some o =>
+    if !boolField o "employer" || !boolField o "militarySpouse" then [] else
+    let duty := strField o "dutyStationState"
+    let dom := strField o "electedDomicileState"
+    if duty == "" || dom == "" || duty == dom then [] else
+    let wages := pos (intField o "wages")
+    [charge .pit s!"Military spouse duty-station employer withholding ({duty})" wages
+      (fun _ => 0) (fun _ => 0) (level := .state)
+      (statute := s!"50 U.S.C. § 4001(a)(2)-(3), (c); IRS Pub. 15 (2026): MSRRA duty-station withholding exemption (duty={duty}, domicile={dom}); TY {g.year}")]
+
+def usMultiStatePayrollF : Family :=
+  { name := "Multi-state employer UI localization/transfer, mobile-workforce withholding, VA reciprocity, and MSRRA (2025-2026)",
+    covers := [],
+    run := fun _ g _ =>
+      r_uiLocalization g ++ r_uiTransferCredit g ++ r_nyNrWithholding14d g ++
+      r_ilNrWithholding30d g ++ r_ctNrWithholding15d g ++ r_azWvNrWithholding g ++
+      r_vaReciprocityWh g ++ r_msrraMilitarySpouseWh g }
+
+def families : List Family := [family, alPropertyF, vtIncomeF, coTaxesF, dcMotorFuelF, ndTaxesF, akExciseF, usMultiStatePayrollF]
 
 end UsGlobal.Usb10gTaxes
 
