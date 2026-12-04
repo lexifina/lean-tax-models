@@ -53,4 +53,12 @@ def familyUplift : Int := 2000
 def lowIncomeLimitC : Int := 1500000
 def lowIncomeCreditC : Int := 10000
 
+/-- Legge 16 dicembre 2013 n. 166 (IGR, testo coordinato 22.12.2025) art. 16 c. 3 (kept for 2025 by art. 148 c. 8):
+"Le persone indicate alle lettere a), c), d) ed e) del comma 1 si considerano a carico se hanno redditi lordi propri
+per un ammontare non superiore a quello di cui alla pensione sociale nella misura prevista dall'articolo 45, primo
+comma della Legge 11 febbraio 1983 n.15 e successive modifiche, se residenti."
+Under Legge 15/1983 art. 45 c. 1 and 13 monthly instalments (tredicesima, confirmed by UO Ufficio Tributario IGR
+circulars), ISS publishes the 2025 monthly pensione sociale at EUR 611.44 (annual: 13 * 611.44 = EUR 7,948.72). -/
+def spouseDepLimitC : Int := 794872
+
 end SmTax

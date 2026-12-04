@@ -16,8 +16,10 @@ import AtTax.Household
   field `"atChildrenInEducation": true` (lit. b, not checked further). Kinderabsetzbetrag with each.
 * Familienbonus Plus (§ 33 Abs. 3a Z 3): a couple may claim each child's amount on one partner or half each; the
   model tries every allocation and keeps the cheapest (`--fbp=a1|a2|half` fixes it).
-* Familienbeihilfe recipient (for § 33 Abs. 7 lit. b): the second adult (FLAG § 2a: the household-running parent,
-  "vorrangig … die Mutter"; assumption).
+* Familienbeihilfe recipient (for § 33 Abs. 7 lit. b): under FLAG 1967 § 2a Abs. 2 the priority parent may waive
+  priority in favour of the other parent ("kann der Elternteil, der einen vorrangigen Anspruch hat, zugunsten des
+  anderen Elternteiles verzichten"); when both spouses are active and no claimant is specified, select the active
+  partner with lower pre-credit tariff tax t1 (ties keep adult 2).
 Options: `--oecd` (OECD convention for the age band of the 6-year-old child, FINDINGS F2), `--kmb-literal`
 (literal reading of § 33 Abs. 7; default is the BMF's per-child reading, FINDINGS), `--payments=N`, `--fbp=…`.
 -/
@@ -176,17 +178,22 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
 /-- Has income from § 2 Abs. 3 Z 1-4 (the 30-day condition of § 33 Abs. 7; assumed met when there is any). -/
 def active (p : PersonIn) : Bool := p.wagePay > 0 ∨ p.pensionPay > 0 ∨ p.self ≠ 0 ∨ p.farm ≠ 0
 
-/-- § 33 Abs. 7: who receives the Kindermehrbetrag (at most one taxpayer). Eligibility threshold: "unter 700 Euro"
+/-- EStG 1988 § 33 Abs. 7 (BGBl. I Nr. 97/2025; BGBl. I Nr. 62/2026) and FLAG 1967 § 2a Abs. 1–2:
+who receives the Kindermehrbetrag (at most one taxpayer). Eligibility threshold: "unter 700 Euro"
 (`literal`) or 700 € per child (BMF: "Einkommensteuer unter 1.400 Euro" for two children). Lit. a: the taxpayer with
-the AVAB/AEAB; lit. b: both partners below the threshold, then "nur der Familienbeihilfeberechtigte" (the second
-adult, assumption). -/
+the AVAB/AEAB; lit. b: both partners below the threshold, then "nur der Familienbeihilfeberechtigte". Because
+FLAG 1967 § 2a Abs. 2 allows the priority parent to waive priority in favour of the other parent and adult order in
+the input carries no statutory priority, when both spouses are active select the partner with lower tariff tax `t1`
+(higher Kindermehrbetrag; ties keep adult 2). -/
 def kmbRecipient (literal : Bool) (nKids : Nat) (couple av1 av2 : Bool) (t1a t1b : Int) (act1 act2 : Bool)
     (y : YP := yp2025) : Option Nat :=
   let thr := if literal then y.kmbPerChild else y.kmbPerChild * (nKids : Int)
   if nKids = 0 then none
   else if av1 ∧ t1a < thr ∧ act1 then some 0
   else if av2 ∧ t1b < thr ∧ act2 then some 1
-  else if couple ∧ t1a < thr ∧ t1b < thr then (if act2 then some 1 else if act1 then some 0 else none)
+  else if couple ∧ t1a < thr ∧ t1b < thr then
+    if act1 ∧ act2 then (if t1a < t1b then some 0 else some 1)
+    else if act2 then some 1 else if act1 then some 0 else none
   else none
 
 structure HhResult where

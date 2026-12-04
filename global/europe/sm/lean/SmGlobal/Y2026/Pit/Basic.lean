@@ -11,7 +11,7 @@ Global law record does not hold: unsupported) and the 7 % abatement (max 2 800 �
 abatement; the C1 c. 3 deduction (9 000 € tapered from 9 000 to 40 000 €, ratio truncated to 4 decimals); the art. 14
 spending deduction (input `sm_smacSpending`, default 0); the tariff; then the art. 16 credits, not below 0.
 Children are minors (art. 16 c. 2 a); their 250 € credits go to one parent or 50/50 (art. 16 c. 5): the cheaper.
-A spouse is dependent when he or she has no income (art. 16 c. 3 limit = the social pension, not cited: reading).
+A spouse is dependent when his or her gross income does not exceed the annual social pension (art. 16 c. 3, Legge 15/1983 art. 45 c. 1: EUR 7,948.72 for 2025, EUR 8,187.14 for 2026).
 -/
 
 namespace SmTax26
@@ -84,7 +84,14 @@ def out (c : Canon) : Out :=
   let n := as.length
   let kids : Int := c.childrenUnder 18
   let incomes := as.map fun a => a.wages + a.pension + a.selfEmployment
-  let spouseDep := fun (i : Nat) => c.married && n == 2 && incomes.getD (1 - i) 0 ≤ 0 && incomes.getD i 0 > 0
+  -- Legge 166/2013 art. 16 c. 1 a), c. 3: spouse dependent if own gross income <= annual social pension
+  -- (2025: 13 * EUR 611.44 = EUR 7,948.72; 2026: 13 * EUR 629.78 = EUR 8,187.14).
+  let depLimitC := if c.year = 2026 then spouseDepLimit26C else spouseDepLimitC
+  let spouseDep := fun (i : Nat) =>
+    let own := incomes.getD i 0
+    let other := incomes.getD (1 - i) 0
+    c.married && n == 2 && cents other ≤ depLimitC && own > 0 &&
+      (own > other || (own == other && i == 0))
   let dependants := fun (i : Nat) => kids + (if spouseDep i then 1 else 0)
   let up := fun (i : Nat) (x : Int) => if dependants i > 2 then x + divR .halfUp (x * familyUplift) BP else x
   let contrib := (c.int? "sm_employeeContributions").getD 0
