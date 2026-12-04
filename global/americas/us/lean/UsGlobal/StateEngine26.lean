@@ -295,10 +295,8 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
         (if p.state == "KY" then
           -- KRS 141.019(1)(g), Schedule P: pre-1998 federal/KY state/local govt service 100% exempt,
           -- post-1997 retirement distributions excluded up to $31,110 per person
-          let aPct := pos (UsGlobal.StatePitB3.adultKey h i "kyPre1998GovPensionPct")
-          let prePct := min 100 (if aPct > 0 then aPct else if i == 0 then pos (intField h "kyPre1998GovPensionPct") else 0)
-          let aAmt := pos (UsGlobal.StatePitB3.adultKey h i "kyPre1998GovPension")
-          let preAmt := if aAmt > 0 then aAmt else if i == 0 then pos (intField h "kyPre1998GovPension") else 0
+          let prePct := min 100 (pos (UsGlobal.StatePitB3.adultKey h i "kyPre1998GovPensionPct"))
+          let preAmt := pos (UsGlobal.StatePitB3.adultKey h i "kyPre1998GovPension")
           let preEx := max (divR .halfUp (pensionOf i * prePct) 100) preAmt
           if preEx > 0 then min (pensionOf i) (preEx + p.penMax) else capOf (pensionOf i)
          else if p.penLessSs == "gross" && p.penCapped && p.penPctTable.isEmpty then
@@ -495,14 +493,13 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   -- KRS 141.069: Kentucky Education Tuition Tax Credit (25% of federal AOTC/LLC, nonrefundable, not MFS)
   let kyEduCr : Int :=
     if p.state != "KY" || filing == "mfs" then 0 else
-    let fedEdu := pos (intField h "fedAotc") + pos (intField h "fedLlc") + pos (intField h "kyEduTuitionFedCredit") +
+    let fedEdu := pos (intField h "kyEduTuitionFedCredit") +
       isum (idx.map (fun i => pos (UsGlobal.StatePitB3.adultKey h i "fedAotc") + pos (UsGlobal.StatePitB3.adultKey h i "fedLlc")))
     take r.1 (divR .halfUp (fedEdu * 2500) BP)
   -- KRS 141.209(3): Kentucky elective PTET 100% refundable owner credit (Form PTE K-1)
   let kyPtetCr : Int :=
     if p.state != "KY" then 0 else
-    pos (intField h "kyPtetCredit") + pos (intField h "kyPtetTaxPaid") +
-      isum (idx.map (fun i => pos (UsGlobal.StatePitB3.adultKey h i "kyPtetCredit") + pos (UsGlobal.StatePitB3.adultKey h i "kyPtetTaxPaid")))
+    isum (idx.map (fun i => pos (UsGlobal.StatePitB3.adultKey h i "kyPtetCredit") + pos (UsGlobal.StatePitB3.adultKey h i "kyPtetTaxPaid")))
   pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2 + kyEduCr + kyPtetCr, taxLeft := pos (r.1 - kyEduCr), exCr := ex0 }
 
 /-- A part-year filer (`arrivalDate` / `departureDate` on an adult of the return) with the state's part-year income
