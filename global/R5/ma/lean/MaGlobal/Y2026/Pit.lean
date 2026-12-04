@@ -54,8 +54,13 @@ def out26 (c : Canon) : Out :=
   let (ni2, spouseDep) := match c.adult2? with
     | some a2 => (pos (netSalary a2.wages - cn a2.wages) + a2.selfEmployment + np a2.pension, (if c.married then 1 else 0))
     | none => (0, 0)
+  /- CGI art. 74-II (CGI 2025; amounts 600 / 3,600 MAD in 2026 per LF 50-25 art. 7-I & 7-IV-10, BO 7465 bis pp. 9675, 9685):
+     "II.- Sont à la charge du contribuable : A.- son épouse ; B.- ses propres enfants ... La femme contribuable bénéficie
+     des réductions pour charge de famille au titre de son époux et de ses enfants lorsqu'ils sont légalement à sa charge
+     et dans les conditions prévues ci-dessus." When adult 1 has zero taxable income and adult 2 is the sole earner
+     (`claim2`), adult 2 receives the family reduction for both the dependent spouse and children. -/
   let claim2 := ni1 == 0 && ni2 > 0
-  let red := familyReduction26 (kids + (if claim2 then 0 else spouseDep))
+  let red := familyReduction26 (kids + spouseDep)
   let t1 := taxOn ni1
   let t2 := taxOn ni2
   let (t1', t2') := if claim2 then (t1, pos (t2 - red)) else (pos (t1 - red), t2)
@@ -153,5 +158,14 @@ def hP : Canon := { id := "p", adults := [{ age := 65, pension := 240000 }] }
 #guard isDue26 { profit := 1000000, turnover := 2000000, flags := ["casablancaFinanceCityInitialExemption"] } == 5000
 #guard isDue26 { profit := 1000000, turnover := 2000000, flags := ["casablancaFinanceCityInitialExemption", "minimumContributionInitialExemption"] } == 0
 #guard isDue26 { profit := 1000000, turnover := 2000000, flags := ["financial", "casablancaFinanceCityInitialExemption"] } == 400000
+
+/- CGI art. 74-I/II (2026): sole earner receives spouse and child family reductions regardless of adult order;
+   ordinary dual-earner couples and 2025 computations remain unchanged. -/
+def hL172a : Canon := { id := "qa1", married := true, adults := [{ age := 45, wages := 100000 }, { age := 45, wages := 0 }] }
+def hL172b : Canon := { id := "qa2", married := true, adults := [{ age := 45, wages := 0 }, { age := 45, wages := 100000 }] }
+def hOrd : Canon := { id := "ord", married := true, adults := [{ age := 40, wages := 100000 }, { age := 40, wages := 67000 }], children := [{ age := 8 }, { age := 5 }] }
+#guard (out26 hL172a).incomeTax = 3303 ∧ (out26 hL172b).incomeTax = 3303
+#guard (out26 hOrd).incomeTax = 2103
+#guard (MaTax.out hL172a).incomeTax = 3403 ∧ (MaTax.out hL172b).incomeTax = 3903 ∧ (MaTax.out hOrd).incomeTax = 2403
 
 end MaGlobal.Y2026

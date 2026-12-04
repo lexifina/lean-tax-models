@@ -12,7 +12,7 @@ Korea taxes each resident separately (no joint filing). The household chooses wh
 claims every child; investment income is split equally between spouses; 연금계좌 and 기부금 are the first adult's.
 
 Korea-only optional input fields (all optional):
-* `krClaimant`: 0 or 1, which adult claims the children (default 0); `"best"` tries both.
+* `krClaimant`: 0 or 1, which adult claims the children (default: higher 종합소득금액 per 소득세법 시행령 §106②2; 0 in `oecd` convention); `"best"` tries both.
 * `krStandard`: `"auto"` (default; each employee takes the cheaper of itemising and the 13만원 표준세액공제),
   `"itemise"`, `"standard"`.
 * `krNoIncentives`: true to leave out 근로·자녀장려금 (a household that does not apply, or fails the asset test).
@@ -74,11 +74,18 @@ def childBenefits (c : Canon) : Int :=
     + (if c.year = 2022 ∨ c.year = 2023 then 0 else if k.age = 0 then 1000000 * 12 else if k.age = 1 then 500000 * 12 else 0)
     + (if home ∧ 2 ≤ k.age ∧ k.age ≤ 7 then 100000 * 12 else 0)).foldl (· + ·) 0
 
+/-- 소득세법 §50①·③, §59의2①, 소득세법 시행령 §106①·②2: 공제대상부양가족이 둘 이상의 거주자에게 해당하고
+신고서 지정(`krClaimant`)이 없는 경우 해당 과세기간의 종합소득금액이 가장 많은 거주자의 공제대상부양가족으로 한다. -/
+def defaultClaimant (c : Canon) : Nat :=
+  match c.adult2? with
+  | none => 0
+  | some a2 =>
+    let inv := c.interest / 2 + c.dividends / 2
+    if depIncome a2 inv > depIncome c.adult1 inv then 1 else 0
+
 def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Bool) : HhOut :=
   let a1 := c.adult1
   let couple := c.isCouple
-  let inv1 := if couple then half1 c.interest + half1 c.dividends else c.interest + c.dividends
-  let inv2 := half2 c.interest + half2 c.dividends
   let kids := kidAges c
   let bo := birthOrders c
   let rawAdults := arrField c.raw "adults"
@@ -148,9 +155,9 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
     let a2 := pos (intField c.raw "assetsTotal")
     if a0 > 0 then a0 else if a1 > 0 then a1 else a2
   let krChildNat : Bool := (c.bool? "krChildNational").getD false
-  -- 국민건강보험법 §5②1·시행령 §9①·시행규칙 별표 1의2: 직장가입자의 배우자로서 사업소득이 없고 연간 합산소득이 2,000만원 이하이면 피부양자
-  let nhiDepOf (m : Bool) (spWp : Bool) (self : Adult) (selfInv : Int) (selfRent : Int) : Bool :=
-    m && spWp && self.wages ≤ 0 && self.selfEmployment ≤ 0 && selfRent ≤ 0 && pos self.pension + pos selfInv ≤ 20000000
+  -- 국민건강보험법 §5②1·§6②4·③·시행령 §9①1·시행규칙 §2①2·별표 1의2: 직장가입자 제외 단시간근로자(60시간 미만)를 포함하여 본인이 직장가입자가 아닌 배우자로서 사업소득이 없고 연간 합산소득(근로·연금·금융 등)이 2,000만원 이하이면 피부양자
+  let nhiDepOf (m : Bool) (spWp : Bool) (selfWp : Bool) (self : Adult) (selfInv : Int) (selfRent : Int) : Bool :=
+    m && spWp && !selfWp && self.selfEmployment ≤ 0 && selfRent ≤ 0 && pos self.wages + pos self.pension + pos selfInv ≤ 20000000
   let mk (idx : Nat) (a : Adult) (i d r : Int) (claims : Bool) (spouseOk : Bool) (spouseOld : Bool) (first : Bool) (nhiDep : Bool := false) : PersonIn :=
     { age := a.age, wages := a.wages, biz := a.selfEmployment, pension := a.pension,
       interest := i, dividends := d,
@@ -183,26 +190,36 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
       childAllowance := childBenefits c }
   | some a2 =>
     let m := c.married
+    let c0 := claimant == 0
+    let i1 := if c0 then half1 c.interest else half2 c.interest
+    let i2 := if c0 then half2 c.interest else half1 c.interest
+    let dv1 := if c0 then half1 c.dividends else half2 c.dividends
+    let dv2 := if c0 then half2 c.dividends else half1 c.dividends
+    let inv1 := i1 + dv1
+    let inv2 := i2 + dv2
+    let r1 := if c0 then half1 rawRent else half2 rawRent
+    let r2 := if c0 then half2 rawRent else half1 rawRent
     let s2ok := m && spouseQualifies a2 inv2
     let s1ok := m && spouseQualifies a1 inv1
     let wp1 := a1.wages > 0 && !ptOf 0 a1
     let wp2 := a2.wages > 0 && !ptOf 1 a2
-    let r1 := half1 rawRent
-    let r2 := half2 rawRent
-    let d1 := nhiDepOf m wp2 a1 inv1 r1
-    let d2 := nhiDepOf m wp1 a2 inv2 r2 || (m && !wp1 && !wp2 && a2.wages ≤ 0 && a2.selfEmployment ≤ 0 && r2 ≤ 0 && a2.pension ≤ 0 && inv2 ≤ 10000000)
-    let p1 := mk 0 a1 (half1 c.interest) (half1 c.dividends) r1 (claimant == 0) s2ok (a2.age ≥ 70) true d1
-    let p2 := mk 1 a2 (half2 c.interest) (half2 c.dividends) r2 (claimant == 1) s1ok (a1.age ≥ 70) false d2
+    -- 국민건강보험법 §69⑤: 지역가입자 세대 단위 부과 — 소득 없는 배우자 1인을 세대 내 피부양·합산 처리 (claimant 기준으로 대칭 적용)
+    let regUnitDep (a : Adult) (r inv : Int) : Bool :=
+      m && !wp1 && !wp2 && a.wages ≤ 0 && a.selfEmployment ≤ 0 && r ≤ 0 && a.pension ≤ 0 && inv ≤ 10000000
+    let d1 := nhiDepOf m wp2 wp1 a1 inv1 r1 || (!c0 && regUnitDep a1 r1 inv1)
+    let d2 := nhiDepOf m wp1 wp2 a2 inv2 r2 || (c0 && regUnitDep a2 r2 inv2)
+    let p1 := mk 0 a1 i1 dv1 r1 c0 s2ok (a2.age ≥ 70) c0 d1
+    let p2 := mk 1 a2 i2 dv2 r2 (!c0) s1ok (a1.age ≥ 70) (!c0) d2
     let o1 := person p1
     let o2 := person p2
     let e1 := pos a1.wages + pos a1.selfEmployment
     let e2 := pos a2.wages + pos a2.selfEmployment
-    let earned := if m then e1 + e2 else (if claimant == 0 then e1 else e2)
+    let earned := if m then e1 + e2 else (if c0 then e1 else e2)
     -- 조세특례제한법 시행령 제100조의3 제1항 ("그 수가 음수인 경우 영으로 본다. 다만, 비과세소득을 제외한다")
     let rentTot := if rentExempt then 0 else pos c.rentalIncome
     let tot := if m then earned + pos a1.pension + pos a2.pension + pos c.interest + pos c.dividends + rentTot
-      else earned + (if claimant == 0 then pos a1.pension + pos (half1 c.interest) + pos (half1 c.dividends) + half1 rentTot
-                     else pos a2.pension + pos (half2 c.interest) + pos (half2 c.dividends) + half2 rentTot)
+      else earned + (if c0 then pos a1.pension + pos i1 + pos dv1 + half1 rentTot
+                     else pos a2.pension + pos i2 + pos dv2 + half1 rentTot)
     let nChild := (c.children.filter (fun k => k.age ≤ dependentChildMaxAge)).length
     let kind : Nat :=
       if m then (if e1 ≥ dualEarnerMin ∧ e2 ≥ dualEarnerMin then 2 else 1)
