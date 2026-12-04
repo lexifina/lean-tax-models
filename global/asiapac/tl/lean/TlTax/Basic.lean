@@ -35,6 +35,9 @@ def nonresidentWageTax (annual : Int) : Int :=
 /-- Anexo VI a): annual income tax of a resident individual on non-wage income, 10 % above US$ 6,000. -/
 def incomeSched : Schedule := Schedule.flatAbove 6000 1000
 
+/-- Lei 8/2008 (republished by Lei 5/2019) arts. 55.º(1)-(2), 61.º(1)(c), 61.º(4)(b): final withholding tax of 10 % on gross rent from land or buildings, excluded from the Anexo VI(a) base for individuals. -/
+def rentTax (gross : Int) : Int := (Schedule.flat 1000).tax Rule.unitDown (pos gross)
+
 /-- DL 20/2017 art. 10: employee contribution 4 %, no ceiling. -/
 def social : Contribution := { name := "INSS", sched := Schedule.flat 400 }
 
@@ -53,7 +56,7 @@ def ordinaryInterestSupported (c : Canon) (adultIndex : Nat) : Bool :=
 def nonWageIncome (c : Canon) (index : Nat) (adult : Adult) : Int :=
   let share (amount : Int) :=
     if c.adults.length == 1 then amount else if index == 0 then half1 amount else half2 amount
-  pos adult.selfEmployment + pos (share c.rentalIncome) +
+  pos adult.selfEmployment +
     (if ordinaryInterestSupported c index then pos (share c.interest) else 0)
 
 def out (c : Canon) : Out :=
@@ -61,9 +64,10 @@ def out (c : Canon) : Out :=
     if isTaxResident c index then wageTax adult.wages else nonresidentWageTax adult.wages)
   let otherIncs := c.adults.zipIdx.map fun (adult, index) => nonWageIncome c index adult
   let it := sumInts (otherIncs.map fun x => incomeSched.tax Rule.unitDown x)
+  let rt := rentTax c.rentalIncome
   let ss := sumInts (c.adults.zipIdx.map fun (adult, index) => social.amount (contributionBase c index adult.wages))
-  Out.make c "TL" "USD" (wt + it) (employeeSocial := ss)
-    (detail := [Out.d "wageTax" wt, Out.d "incomeTaxOtherIncome" it, Out.d "taxableIncome" (sumInts otherIncs)])
+  Out.make c "TL" "USD" (wt + it + rt) (employeeSocial := ss)
+    (detail := [Out.d "wageTax" wt, Out.d "incomeTaxOtherIncome" it, Out.d "rentalWithholdingTax" rt, Out.d "taxableIncome" (sumInts otherIncs)])
     (unsupported :=
       (if c.interest != 0 && (c.adults.zipIdx.any fun (_, adultIndex) => !ordinaryInterestSupported c adultIndex) then
         ["interest: non-residence, mixed rental income or pension contribution deductions not modelled"] else []) ++
@@ -79,5 +83,6 @@ def sched : Schedule := wageSched
 /- Anexo V: nothing at US$ 500 a month; 10 % of the excess above. -/
 #guard wageTaxMonthly 500 = 0 ∧ wageTaxMonthly 1500 = 100
 #guard wageTax 18000 = 12 * 100
+#guard rentTax 2000 = 200 ∧ rentTax 10000 = 1000
 
 end TlTax
