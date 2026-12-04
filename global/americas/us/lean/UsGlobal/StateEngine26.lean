@@ -246,6 +246,108 @@ def taxBp (p : StateParams) (filing : String) (x : Int) : Int :=
   else if p.state == "AR" && x > 94700 then arHighBp x
   else bracketBp (schedule p filing) (pos x)
 
+-- NMSA 1978 § 7-2-2(S) (2026): resident means an individual domiciled in New Mexico during any part of the
+-- taxable year or physically present in New Mexico for 185 days or more during the taxable year.
+private def nmIsResident (h : Lean.Json) : Bool :=
+  let days := intField h "daysInState"
+  let dom := (strField h "domicile").toLower
+  if days ≥ 185 then true
+  else if dom == "nm" || dom == "new mexico" then true
+  else if boolField h "nonresident" false then false
+  else if !(boolField h "resident" true) then false
+  else if dom != "" && dom != "nm" && dom != "new mexico" then false
+  else if days > 0 && days < 185 then false
+  else true
+
+-- NMSA 1978 § 7-2-5.2 (2026): age 65+ or blind exemption per qualifying individual by federal AGI.
+private def nmEx52Per (filing : String) (fAgi : Int) : Int :=
+  let tbl : List (Int × Int) :=
+    if filing == "mfs" then
+      [(15000, 8000), (16500, 7000), (18000, 6000), (19500, 5000),
+       (21000, 4000), (22500, 3000), (24000, 2000), (25500, 1000)]
+    else if filing == "mfj" || filing == "hoh" then
+      [(30000, 8000), (33000, 7000), (36000, 6000), (39000, 5000),
+       (42000, 4000), (45000, 3000), (48000, 2000), (51000, 1000)]
+    else
+      [(18000, 8000), (19500, 7000), (21000, 6000), (22500, 5000),
+       (24000, 4000), (25500, 3000), (27000, 2000), (28500, 1000)]
+  match tbl.find? (fun r => fAgi ≤ r.1) with
+  | some r => r.2
+  | none => 0
+
+-- NMSA 1978 § 7-2-5.8 (2026): low- and middle-income exemption per federal exemption by federal AGI.
+private def nmEx58Per (filing : String) (fAgi : Int) : Int :=
+  if filing == "mfs" then
+    if fAgi > 27500 then 0
+    else if fAgi ≤ 15000 then 2500
+    else pos (2500 - divR .halfUp ((fAgi - 15000) * 20) 100)
+  else if filing == "mfj" || filing == "hoh" then
+    if fAgi > 55000 then 0
+    else if fAgi ≤ 30000 then 2500
+    else pos (2500 - divR .halfUp ((fAgi - 30000) * 10) 100)
+  else
+    if fAgi > 36667 then 0
+    else if fAgi ≤ 20000 then 2500
+    else pos (2500 - divR .halfUp ((fAgi - 20000) * 15) 100)
+
+-- NMSA 1978 § 7-2-14(C),(F) (2026): Low-Income Comprehensive Tax Rebate (LICTR) 2021 base table
+-- indexed by BLS CPI-U (Sept 2025 = 324.800 / Sept 2021 = 274.310), rounded down to nearest $1.
+private def nmLictrTable : List (Int × List Int) :=
+  [(1000,  [195, 260, 325, 390, 455, 520]),
+   (1500,  [220, 315, 405, 505, 570, 675]),
+   (2500,  [220, 315, 405, 505, 570, 705]),
+   (7500,  [220, 315, 405, 505, 570, 730]),
+   (8000,  [205, 310, 390, 495, 575, 730]),
+   (9000,  [185, 285, 375, 480, 575, 700]),
+   (10000, [170, 250, 340, 425, 510, 665]),
+   (11500, [145, 210, 275, 360, 445, 600]),
+   (13000, [130, 185, 235, 295, 365, 480]),
+   (14500, [115, 170, 220, 275, 315, 390]),
+   (16500, [105, 155, 185, 235, 285, 335]),
+   (18000, [100, 130, 165, 210, 250, 300]),
+   (19500, [90,  115, 145, 180, 220, 260]),
+   (21000, [80,  105, 140, 165, 185, 230]),
+   (23000, [80,  105, 140, 165, 185, 230]),
+   (24500, [75,  100, 120, 145, 170, 195]),
+   (26000, [65,  90,  115, 140, 155, 180]),
+   (27500, [55,  80,  105, 130, 140, 170]),
+   (29500, [50,  75,  100, 115, 130, 155]),
+   (31000, [40,  55,  80,  100, 115, 130]),
+   (32500, [35,  50,  65,  80,  100, 105]),
+   (34000, [25,  40,  50,  65,  80,  90]),
+   (36000, [15,  35,  40,  55,  65,  75])]
+
+private def nmLictrBase (mgi : Int) (exCnt : Int) : Int :=
+  if exCnt ≤ 0 || mgi > 36000 then 0 else
+  match nmLictrTable.find? (fun r => mgi ≤ r.1) with
+  | none => 0
+  | some r =>
+    let idx := (min 6 (max 1 exCnt) - 1).toNat
+    (r.2.drop idx).headD 0
+
+-- NMSA 1978 § 7-2-14.3(C) (2026): local-option low-income property tax rebate percentage (MGI ≤ $24,000).
+private def nmProp143Pct (mgi : Int) : Int :=
+  let tbl : List (Int × Int) :=
+    [(8000, 75), (10000, 70), (12000, 65), (14000, 60), (16000, 55),
+     (18000, 50), (20000, 45), (22000, 40), (24000, 35)]
+  match tbl.find? (fun r => mgi ≤ r.1) with
+  | some r => r.2
+  | none => 0
+
+-- NMSA 1978 § 7-2-18(F),(G) (2026): elderly (65+) maximum property tax liability by MGI.
+private def nmProp18MaxLiab (resCounty : Bool) (mgi : Int) : Option Int :=
+  let base : List (Int × Int) :=
+    [(1000, 20), (2000, 25), (3000, 30), (4000, 35), (5000, 40),
+     (6000, 45), (7000, 50), (8000, 55), (9000, 60), (10000, 75),
+     (11000, 90), (12000, 105), (13000, 120), (14000, 135), (15000, 150)]
+  let tbl :=
+    if resCounty then
+      base ++ [(16000, 165), (17000, 180), (18000, 195), (19000, 210), (20000, 225),
+               (21000, 240), (22000, 255), (23000, 270), (24000, 285), (25000, 300)]
+    else
+      base ++ [(16000, 180)]
+  (tbl.find? (fun r => mgi ≤ r.1)).map (fun r => r.2)
+
 def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   guard (g.year == 2026)
   let h := hr g
@@ -259,14 +361,14 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   -- K.S.A. 79-32,110(a)(1)-(2), 79-32,119(c)(2),(d), 79-32,121(a)(1)-(2),(b)(1) (2026):
   -- honor explicit filingStatus when provided for KS; otherwise keep default inference.
   let filing :=
-    if p.state == "KS" && rawFs != "" then
-      if rawFs == "headofhousehold" || rawFs == "hoh" then "hoh"
-      else if rawFs == "marriedfilingseparately" || rawFs == "mfs" then "mfs"
-      else if rawFs == "marriedfilingjointly" || rawFs == "mfj" then "mfj"
+    if (p.state == "KS" || p.state == "NM") && rawFs != "" then
+      if rawFs == "headofhousehold" || rawFs == "head_of_household" || rawFs == "hoh" then "hoh"
+      else if rawFs == "marriedfilingseparately" || rawFs == "marriedseparate" || rawFs == "married_separate" || rawFs == "mfs" then "mfs"
+      else if rawFs == "marriedfilingjointly" || rawFs == "marriedjoint" || rawFs == "married_joint" || rawFs == "mfj" then "mfj"
       else "single"
     else if married then "mfj" else if adults.length == 1 && kids.any (fun c => c.age < 19) then "hoh" else "single"
-  let isMfj := if p.state == "KS" then filing == "mfj" else married
-  let isMarriedStd := if p.state == "KS" then filing == "mfj" || filing == "mfs" else married
+  let isMfj := if p.state == "KS" || p.state == "NM" then filing == "mfj" else married
+  let isMarriedStd := if p.state == "KS" || p.state == "NM" then filing == "mfj" || filing == "mfs" else married
   let ra := routedAdd g
   -- starting figure
   let earnedOf := fun (a : Adult) => a.wages + a.selfEmployment + a.pension
@@ -283,7 +385,10 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     + g.household.capitalGains + g.household.rentalIncome + ra.interest + ra.dividends + ra.capitalGains + ra.rentalIncome
   let start0 := if p.start == "federal_taxable_income" then f.ti else if p.start == "gross_income" then grossInc else f.agi
   let ssIncl := if p.start == "gross_income" then 0 else pos (f.agi - fNoSs.agi)
-  let ssBelow := if filing == "mfj" then p.ssBelowMfj else p.ssBelowSingle
+  let ssBelow :=
+    if p.state == "NM" then
+      if filing == "mfj" || filing == "hoh" then 150000 else if filing == "mfs" then 75000 else 100000
+    else if filing == "mfj" then p.ssBelowMfj else p.ssBelowSingle
   let ssEx := if p.ssRule == "full" then ssIncl else if p.ssRule == "agi_below" && f.agi < ssBelow then ssIncl else 0
   -- additions and exclusions
   let addMuni := if p.addMuni then pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState") else 0
@@ -350,9 +455,29 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
         + min capAd (pos (intField h "ksAdoptionExpenses"))
         + min 5000 (pos (intField h "ksOrganDonorExpenses"))
     else 0
+  -- NMSA 1978 § 7-2-2(B)(2)-(3) (2026): base income adds out-of-state muni bond interest, federal NOL deduction, and PTET credit.
+  let nmAdd : Int :=
+    if p.state == "NM" then
+      pos (intField h "muniBondInterestOutOfState")
+        + pos (intField h "federalNolDeduction") + pos (intField h "fedNolDeduction")
+        + pos (intField h "ptetCredit") + pos (intField h "nmPtetCredit")
+    else 0
+  -- NMSA 1978 §§ 7-2-2(N)(4),(6), 7-2-5.5, 7-2-5.11, 7-2-5.13 (2026):
+  -- NM NOL carryover (up to 20 years), tribal reservation income, active-duty military pay, and $30,000 armed forces retirement pay.
+  let nmSub : Int :=
+    if p.state == "NM" then
+      let nolYrs := intField h "nmNolCarryoverYears"
+      let nmNol := if nolYrs ≤ 20 then pos (intField h "nmNolCarryover") + pos (intField h "stateNolCarryover") else 0
+      let tribal := if boolField h "tribalMemberDomiciledOnReservation" true then pos (intField h "tribalReservationIncome") else 0
+      let activeMil := pos (intField h "activeDutyMilitaryPay")
+      let milRet := min 30000 (pos (intField h "militaryRetirementPay") + pos (intField h "armedForcesRetirementPay"))
+      nmNol + tribal + activeMil + milRet
+    else 0
   let stAgi :=
     if p.state == "KS" && (ksAdd > 0 || ksSub > 0) then
       pos (start0 + addMuni + ksAdd - ssEx - penEx - cgEx - divEx - usEx - payDed - ksSub)
+    else if p.state == "NM" && (nmAdd > 0 || nmSub > 0) then
+      pos (start0 + addMuni + nmAdd - ssEx - penEx - cgEx - divEx - usEx - payDed - nmSub)
     else start0 + addMuni - ssEx - penEx - cgEx - divEx - usEx - payDed
   -- standard or itemized deduction
   let n65 : Int := (filers.filter (fun a => a.age ≥ 65)).length
@@ -367,7 +492,7 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       s - (pos s * (f.agi - stdStartF) / stdRangeF) / rnd * rnd
   let stdAmt :=
     if p.start == "federal_taxable_income" then 0
-    else if p.stdRule == "federal" then f.std
+    else if p.stdRule == "federal" then (if p.state == "NM" && filing == "mfs" && married && adults.length ≥ 2 then divR .halfUp f.std 2 else f.std)
     else if p.stdRule == "none" then 0
     else (if !p.stdTable.isEmpty then
         (match p.stdTable.find? (fun r => stAgi < r.1) with
@@ -389,6 +514,14 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     else 0
   let itemAmt := if p.itemizedLessStateTax then
       pos (itemAmt - min itemAmt (pos (intField h "stateIncomeTaxDeducted"))) else itemAmt
+  -- NMSA 1978 § 7-2-2(N)(2) (2026): net income excludes state and local income and general sales taxes included in federal itemized deductions.
+  let itemAmt :=
+    if p.state == "NM" && itemAmt > 0 then
+      let nmSalt := pos (intField h "stateIncomeTaxDeducted")
+        + pos (intField h "stateLocalSalesTaxDeducted")
+        + pos (intField h "stateSalesTaxDeducted")
+      pos (itemAmt - min itemAmt nmSalt)
+    else itemAmt
   -- 36 M.R.S. § 5125(4), (7) & 2026 MRS Deduction Phaseout Worksheet: Maine itemized deductions are capped at
   -- $37,100 (2026 indexed) excluding medical and dental expenses, then subject to the § 5124-C(2)/§ 5125(7) phaseout.
   let itemAmt :=
@@ -413,7 +546,16 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       else if boolField h "newborn" false || boolField h "stillbirth" false then 1 else 0
     let dv := if boolField h "disabledVeteran100" false then 1 else 0
     2320 * (nb + dv)
-  let exRaw := exOwn + (if isMfj then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind + kyGuard + ksExtraEx
+  let nmDep := boolField h "isDependent" false || boolField h "claimedAsDependent" false
+  let nmFedEx : Int := if pos (intField h "exemptions") > 0 then pos (intField h "exemptions") else filers.length + nKids
+  let nmMed : Int := pos (intField h "medicalExpenses") + pos (intField h "unreimbursedMedicalExpenses")
+  -- NMSA 1978 § 7-2-5.2 (2026): age 65+ or blind exemption up to $8,000 per qualifying individual.
+  let nmEx52 : Int := if p.state == "NM" then nmEx52Per filing f.agi * (n65 + nBlind) else 0
+  -- NMSA 1978 § 7-2-5.8 (2026): low- and middle-income exemption up to $2,500 per federal exemption.
+  let nmEx58 : Int := if p.state == "NM" then nmEx58Per filing f.agi * nmFedEx else 0
+  -- NMSA 1978 § 7-2-5.9 (2026): age 65+ additional $3,000 exemption if unreimbursed medical expenses exceed $28,000.
+  let nmEx59 : Int := if p.state == "NM" && n65 > 0 && nmMed > 28000 then 3000 else 0
+  let exRaw := exOwn + (if isMfj then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind + kyGuard + ksExtraEx + nmEx52 + nmEx58 + nmEx59
   let phStart := if filing == "mfj" then p.phStartMfj else if filing == "hoh" && p.phStartHoh ≥ 0 then p.phStartHoh else p.phStartSingle
   let phRed := if p.phPer > 0 && p.phStep > 0 && stAgi > phStart then p.phPer * ceilDiv (stAgi - phStart) p.phStep else 0
   let exTot := pos (exRaw - phRed)
@@ -423,7 +565,9 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let scBaseSciad := if filing == "mfj" then p.stdMfj else if filing == "hoh" then p.stdHoh else p.stdSingle
   let scBelowFilingThreshold := p.state == "SC" && !(boolField h "nonresident" false)
     && pos (start0 + addMuni - ssEx - usEx) ≤ scBaseSciad + p.exAge65 * n65
-  let taxable := if scBelowFilingThreshold then 0 else pos (stAgi - ded - exDed)
+  -- NMSA 1978 § 7-2-5.7 (2026): individual age 100+ who is not a dependent is exempt from NM individual income tax.
+  let nmAll100 := p.state == "NM" && !nmDep && !filers.isEmpty && filers.all (fun a => a.age ≥ 100)
+  let taxable := if scBelowFilingThreshold || nmAll100 then 0 else pos (stAgi - ded - exDed)
   -- tax
   let gross :=
     if married && p.marriage == "separate_combined" && filers.length == 2 then
@@ -462,7 +606,11 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       divR .halfUp (min best (taxBp p "mfj" taxable)) BP
     else if married && p.marriage == "mfj_double_single" then
       divR .halfUp (2 * taxBp p "single" (taxable / 2)) BP
-    else divR .halfUp (taxBp p filing taxable) BP
+    else
+      -- NMSA 1978 § 7-2-7(D) (2026): lump-sum distribution taxed at 5x tax difference on 20% of lump sum.
+      let nmLump := if p.state == "NM" && !nmAll100 then pos (intField h "lumpSumDistribution") else 0
+      let nmLumpBp := if nmLump > 0 then 5 * pos (taxBp p filing (taxable + divR .halfUp nmLump 5) - taxBp p filing taxable) else 0
+      divR .halfUp (taxBp p filing taxable + nmLumpBp) BP
   -- credits in order: the exemption credit first
   -- 26 U.S.C. 21 (2026 percentages, OBBBA): the federal child and dependent care credit before the 26 limit,
   -- from the household's care expenses, for credits stated as a percentage of the federal credit
@@ -570,7 +718,66 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let kyPtetCr : Int :=
     if p.state != "KY" then 0 else
     isum (idx.map (fun i => pos (UsGlobal.StatePitB3.adultKey h i "kyPtetCredit") + pos (UsGlobal.StatePitB3.adultKey h i "kyPtetTaxPaid")))
-  pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2 + kyEduCr + kyInvCr + kyPtetCr, taxLeft := pos (r.1 - kyEduCr - kyInvCr), exCr := ex0 }
+  -- NMSA 1978 §§ 7-2-14, 7-2-14.3, 7-2-18, 7-2-18.1, 7-2-18.13 (2026): New Mexico refundable rebates & credits.
+  let nmRefCr : Int :=
+    if p.state != "NM" then 0 else
+    let ssTot : Int := pos (UsGlobal.StatePitB.hhAdultSum h "socialSecurity")
+    let nmMgi : Int :=
+      if pos (intField h "modifiedGrossIncome") > 0 then pos (intField h "modifiedGrossIncome")
+      else max f.agi (grossInc + ssTot + addMuni + pos (intField h "muniBondInterestOutOfState"))
+    let nmRes := nmIsResident h
+    let nmInmate6Mo := boolField h "inmate6Months" false || boolField h "nmInmate6Mo" false
+    let nmPhys6Mo := boolField h "nmPhysicallyPresent6Months" true
+    let nmPropTax := pos (intField h "propertyTax") + pos (intField h "propertyTaxPaid") + pos (intField h "propertyTaxesPaid")
+    -- § 7-2-14: Low-Income Comprehensive Tax Rebate (LICTR), CPI-U indexed (324.800 / 274.310, rounded down to $1), MFS halved.
+    let nmLictr :=
+      if nmRes && !nmDep && !nmInmate6Mo && nmPhys6Mo && nmMgi ≤ 36000 then
+        let base := nmLictrBase nmMgi (nmFedEx + 2 * n65 + nBlind)
+        let adj := Int.tdiv (base * 324800) 274310
+        if filing == "mfs" then Int.tdiv adj 2 else adj
+      else 0
+    -- § 7-2-14.3: county-option low-income property tax rebate (35%-75%, MGI ≤ $24,000, cap $350 / $175 MFS).
+    let countyLc := (strField h "county").toLower
+    let nmHas143County := boolField h "nmLowIncomePropTaxCounty" false
+      || boolField h "localOptionLowIncomePropTaxRebate" false
+      || countyLc == "los alamos" || countyLc == "santa fe"
+    let nmReb143 :=
+      if nmRes && !nmDep && !nmInmate6Mo && nmPhys6Mo && nmPropTax > 0 && nmHas143County && nmMgi ≤ 24000 then
+        let pct := nmProp143Pct nmMgi
+        let raw := divR .halfUp (nmPropTax * pct) 100
+        if filing == "mfs" then min 175 (divR .halfUp raw 2) else min 350 raw
+      else 0
+    -- § 7-2-18: age 65+ property tax rebate (owned property tax or 6% of gross rent over max liability, cap $250 / $125 MFS).
+    let nmProp18Due :=
+      if nmPropTax > 0 then nmPropTax
+      else divR .halfUp (pos (intField h "grossRent" + intField h "rentPaid") * 6) 100
+    let nmResCounty18 := boolField h "nmElderlyPropTaxCountyResolution" false || boolField h "elderlyPropTaxResolutionCounty" false
+    let nmReb18 :=
+      if nmRes && n65 > 0 && !nmDep && !nmInmate6Mo && nmPhys6Mo && nmProp18Due > 0 then
+        match nmProp18MaxLiab nmResCounty18 nmMgi with
+        | none => 0
+        | some maxL =>
+          let exc := pos (nmProp18Due - maxL)
+          if filing == "mfs" then min 125 (divR .halfUp exc 2) else min 250 exc
+      else 0
+    -- § 7-2-18.1: refundable child day care credit (40% up to $480/child, $1,200 max, MGI ≤ $30,160, less federal CDCC deductible).
+    let nmCcExp := UsGlobal.StatePitB.hhAdultSum h "childCareExpenses"
+    let nQual15 : Int := (kids.filter (fun c => c.age < 15)).length
+    let nmEmpOk :=
+      if isMfj then (eh > 0 && es > 0) || ((eh > 0 || es > 0) && boolField h "nmSpouseDisabled" false)
+      else eh > 0
+    let nmDayCare :=
+      if nmRes && !nmDep && !(boolField h "receivesPublicAssistance" false) && nmMgi ≤ 30160 && nQual15 > 0 && nmCcExp > 0 && nmEmpOk then
+        let raw := min 1200 (min (480 * nQual15) (divR .halfUp (nmCcExp * 40) 100))
+        let fedDed := min fedCdcc (pos f.taxBeforeCredits)
+        let net := pos (raw - fedDed)
+        if filing == "mfs" then divR .halfUp net 2 else net
+      else 0
+    -- § 7-2-18.13: refundable $2,800 ($1,400 MFS) credit for age 65+ with ≥ $28,000 unreimbursed medical expenses.
+    let nmMedCr :=
+      if n65 > 0 && !nmDep && nmMed ≥ 28000 then (if filing == "mfs" then 1400 else 2800) else 0
+    nmLictr + max nmReb143 nmReb18 + nmDayCare + nmMedCr
+  pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2 + kyEduCr + kyInvCr + kyPtetCr + nmRefCr, taxLeft := pos (r.1 - kyEduCr - kyInvCr), exCr := ex0 }
 
 /-- A part-year filer (`arrivalDate` / `departureDate` on an adult of the return) with the state's part-year income
 given as `<st>SourceIncome` / `<st>SourceWages` (income while resident plus state-source income while nonresident). -/
@@ -643,6 +850,16 @@ def engineCharges (p : StateParams) (g : CanonGlobal) : List Charge :=
       [charge .pit "Kansas income tax (nonresident)" s (fun _ => r.taxable) (fun _ => tax) (level := .state)
         (statute := s!"K.S.A. 79-32,110(b) (tax year 2026): nonresident tax equals resident tax ({r.gross}) times Kansas source income ({s}) / Kansas AGI ({r.stAgi})")]
     else
+    -- NMSA 1978 §§ 7-2-2(S), 7-2-11(A) (2026): nonresident tax equals resident tax times NM source income / NM base income.
+    if g.year == 2026 && p.state == "NM" && !(nmIsResident (hr g)) then
+      let h := hr g
+      let nmSrc := pos (intField h "nmSourceIncome") + pos (intField h "nmSourceWages")
+      if r.stAgi ≤ 0 || nmSrc ≤ 0 then [] else
+      let s := min nmSrc r.stAgi
+      let tax := divR .halfUp (pos r.gross * s) r.stAgi
+      [charge .pit "New Mexico income tax (nonresident)" s (fun _ => r.taxable) (fun _ => tax) (level := .state)
+        (statute := s!"NMSA 1978 §§ 7-2-2(S), 7-2-11(A) (tax year 2026): nonresident tax equals resident tax ({r.gross}) times New Mexico source income ({s}) / New Mexico base income ({r.stAgi})")]
+    else
     [charge .pit s!"{p.stateName} income tax" r.stAgi (fun _ => r.taxable) (fun _ => r.gross)
       (credit := r.credit) (refundable := true) (level := .state)
       (statute := s!"{p.stateName} income tax, tax year 2026 ({p.cites}); parameter engine StateEngine26: {r.filing} filing, federal AGI {r.fedAgi}, starting figure {p.start}, state income after additions and exclusions {r.stAgi}, deductions {r.deductions}, exemptions {r.exemptions}, taxable income {r.taxable}, tax before credits {r.gross}, credits {r.credit}")]
@@ -695,6 +912,23 @@ then ignores the engine-computed taxes (the input is the full tax paid). -/
 def engineOtherCredit (p : StateParams) (others : List (String × StateParams)) (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
+  -- NMSA 1978 § 7-2-13(A) (2026): resident credit for income tax paid to another state,
+  -- capped at NM income tax liability attributable to the out-of-state income.
+  if g.year == 2026 && p.state == "NM" && (partYearSource p g).isNone && nmIsResident h then
+    let paid := pos (intField h "otherStateIncomeTaxPaid") + pos (intField h "otherStateTaxPaid")
+    if paid ≤ 0 then [] else
+    match engineCompute p g with
+    | none => []
+    | some r =>
+      if r.stAgi ≤ 0 || r.taxLeft ≤ 0 then [] else
+      let inc := if (h.getObjVal? "otherStateIncome").toOption.isSome then pos (intField h "otherStateIncome")
+        else if (h.getObjVal? "otherStateSourceIncome").toOption.isSome then pos (intField h "otherStateSourceIncome") else r.stAgi
+      let lim := divR .down (r.taxLeft * min (pos inc) r.stAgi) r.stAgi
+      let cr := min r.taxLeft (min paid lim)
+      if cr ≤ 0 then [] else
+      [flatCharge .pit "New Mexico credit for income tax paid to another state" (0 - cr) (level := .state)
+        (statute := s!"NMSA 1978 § 7-2-13(A) (tax year 2026): resident credit for tax paid to another state ({paid}), capped at NM tax attributable to out-of-state income ({lim})")]
+  else
   if g.year != 2026 || p.otherCredit == "" || (partYearSource p g).isSome then [] else
   match engineCompute p g with
   | none => []
