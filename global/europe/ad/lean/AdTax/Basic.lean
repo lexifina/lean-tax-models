@@ -63,8 +63,10 @@ def spouseTransfer (otherGeneral : Int) (minimum : Int := personalMin) : Int :=
 "1.000 euros per cada descendent"; equal shares among legally entitled claimants, even if a share cannot be used.
 Household children are ordinary cohabiting direct descendants with no undeclared income; the extra facts below
 state exceptions, disability, other claimants and actual annual income. Official guide Renda2025 pp26-27
-publishes17367.96 euros as the2025 annual income ceiling. The2026 ceiling for positive income remains unread.
-Source URL/hash and all conditions: owners/AD/FAMILY_REVIEW.md. -/
+publishes 17,367.96 euros as the 2025 annual income ceiling (Decret 4/2025, BOPA 6, 16 Jan 2025: 1,447.33 EUR/mo * 12).
+For 2026, the annual statutory minimum wage ceiling is 18,564.00 euros (Decret 8/2026, BOPA 3, 14 Jan 2026: 1,525.33 EUR/mo from 1 Jan 2026;
+Decret 253/2026, BOPA 77, 8 Jul 2026: 1,568.67 EUR/mo from 1 Jul 2026; 6 * 1,525.33 + 6 * 1,568.67 = 18,564.00 EUR).
+Source URL/hash and all conditions-/
 def familyCurrent (c : Canon) : Bool := c.year == 2025 || c.year == 2026
 
 /-- IRPF35(1)/46, Llei42/2014arts3/5, unchanged2025/2026:
@@ -83,6 +85,18 @@ def childAnnualCents (j : Lean.Json) : Int :=
   intField j "adAnnualIncomeCents"
     (100 * intField j "adAnnualIncome" (intField j "childEarnings" + intField j "childInvestmentIncome"))
 
+/-- Llei 5/2014 IRPF art. 35(2)(a)-(d) (amended by Llei 5/2025 art. 79(3)): annual dependent-income ceiling
+equals the annual statutory minimum wage ("no percebi rendes anuals superiors al salari mínim interprofessional").
+- 2025: Decret 4/2025 (BOPA 6, 16 Jan 2025): 1,447.33 EUR/mo * 12 = 17,367.96 EUR (1736796 cents).
+- 2026: Decret 8/2026 (BOPA 3, 14 Jan 2026: 1,525.33 EUR/mo from 1 Jan 2026) and Decret 253/2026
+  (BOPA 77, 8 Jul 2026: 1,568.67 EUR/mo from 1 Jul 2026): 6 * 1,525.33 + 6 * 1,568.67 = 18,564.00 EUR
+  (1856400 cents). -/
+def dependentIncomeCeilingCents (year : Nat) : Int :=
+  if year == 2025 then 1736796 else if year == 2026 then 1856400 else 0
+
+#guard dependentIncomeCeilingCents 2025 == 1736796
+#guard dependentIncomeCeilingCents 2026 == 1856400
+
 /-- IRPF7/35(3): only entitled resident taxpayers share a family reduction.
 The government2025guide p27 gives the resident parent the whole reduction when
 its other parent is nonresident. The stated external count already includes only
@@ -100,7 +114,7 @@ def familyReduction (c : Canon) (i : Nat) : Int :=
     let disability := boolField j "adConavaDisability"
     let relationship := !(boolField j "adLivesSeparately" && boolField j "adNotDependent") && !boolField j "adAffinityOnly"
     let incomeCents := childAnnualCents j
-    let incomeOk := if c.year == 2025 then decide (incomeCents ≤ 1736796) else decide (incomeCents ≤ 0)
+    let incomeOk := decide (incomeCents ≤ dependentIncomeCeilingCents c.year)
     let selected := natField j "adClaimantAdult"
     let inside := familyEntitledInside c selected
     let claimants := inside + natField j "adOtherEntitledClaimants"
@@ -114,8 +128,6 @@ def familyReduction (c : Canon) (i : Nat) : Int :=
 def familyUnknown (c : Canon) : List String :=
   if !familyCurrent c then [] else
   let js := arrField c.raw "children"
-  (if c.year == 2026 && js.any (fun j => decide (0 < childAnnualCents j)) then
-    ["IRPF art35:2026 annual dependent-income ceiling not read; reductions for children with positive declared annual income are not computed"] else []) ++
   (if js.any (fun j => boolField j "adChildDiedDuringYear" && decide (intField j "adDaysBeforeDeath" ≤ 0)) then
     ["IRPF art36(2): eligible days before child death not supplied; that child reduction is not computed"] else []) ++
   (if js.any (fun j => decide (c.adults.length < natField j "adClaimantAdult")) then
@@ -144,7 +156,7 @@ def tuitionReduction (c : Canon) (i : Nat) : Int :=
     let selected := tuitionSelected j
     let claimants := familyEntitledInside c selected + tuitionExternal j
     let relationship := !(boolField j "adLivesSeparately" && boolField j "adNotDependent") && !boolField j "adAffinityOnly"
-    let incomeOk := if c.year == 2025 then decide (childAnnualCents j ≤ 1736796) else decide (childAnnualCents j ≤ 0)
+    let incomeOk := decide (childAnnualCents j ≤ dependentIncomeCeilingCents c.year)
     if child.age < 25 && relationship && incomeOk && tuitionFeesKnown j &&
        !boolField j "adTuitionUnresolved" && !boolField j "adChildDiedDuringYear" &&
        familyEntitledHere c selected i && claimants > 0
@@ -218,7 +230,7 @@ def relativeReduction (c : Canon) (i : Nat) : Int :=
     let ageOk := relativeKind j != "ascendant" || enhanced || intField j "age" > 65
     let relation := !(boolField j "adLivesSeparately" && boolField j "adNotDependent") &&
       (relativeKind j != "ascendant" || !boolField j "adAffinityOnly")
-    let incomeOk := if c.year == 2025 then decide (relativeIncomeCents j <= 1736796) else decide (relativeIncomeCents j <= 0)
+    let incomeOk := decide (relativeIncomeCents j <= dependentIncomeCeilingCents c.year)
     let selected := (relativeSelected c j).getD 0
     let claimants := familyEntitledInside c selected + natField j "adOtherEntitledClaimants"
     if relativeKnown c j && ageOk && relation && incomeOk && familyEntitledHere c selected i && claimants > 0
@@ -232,8 +244,6 @@ def relativesUnknown (c : Canon) : List String :=
    | _ => ["IRPF35 dependent-relative list is malformed; reductions not computed"]) ++
   ((arrField c.raw "adDependentRelatives").toList.zipIdx.flatMap fun (j,k) =>
     (if !relativeKnown c j then [s!"IRPF35 dependent relative {k+1}: relationship class, income, age/recognition, claimant allocation or period facts unresolved; reduction not computed"] else []) ++
-    (if c.year == 2026 && relativeIncomeKnown j && relativeIncomeCents j > 0 then
-      [s!"IRPF35 dependent relative {k+1}:2026 positive-income ceiling not read; reduction not computed"] else []) ++
     (if relativeKind j == "ascendant" && boolField j "adConavaDisability" && !relativeEnhanced j then
       [s!"IRPF35 dependent relative {k+1}: enhancement requires CONAVA assessment before65 or recognised COVASS dependency; only any ordinary age-qualified amount is computed"] else []))
 
@@ -345,6 +355,13 @@ def retiredWages (c : Canon) (i : Nat) (wages : Int) : Int :=
   if !(c.year == 2025 || c.year == 2026) || boolField j "adCassRetirementSuspended" then 0 else
   let entitled := pensionClass j == "cassRetirement" || boolField j "adCassRetirementBeneficiary"
   min (pos wages) (pos (intField j "adCassRetiredWages" (if entitled then pos wages else 0)))
+
+/-- Llei 17/2008 CASS art. 205(3): active retirement-pension beneficiary contributes only to the general
+branch (10 % for self-employed, no 12 % retirement-branch contribution) unless suspended. -/
+def isCassRetirementBeneficiary (c : Canon) (i : Nat) : Bool :=
+  let j := (arrField c.raw "adults").getD i Lean.Json.null
+  (c.year == 2025 || c.year == 2026) && !boolField j "adCassRetirementSuspended" &&
+    (pensionClass j == "cassRetirement" || boolField j "adCassRetirementBeneficiary")
 
 def cassFor (c : Canon) (i : Nat) (wages : Int) : Int :=
   let retired := retiredWages c i wages
@@ -647,7 +664,8 @@ def out (c : Canon) : Out :=
     (if creditUnusedC > 0 then ["IRPF art47(2): unused current municipal credit reported; carry-forward into the next three tax years is not automatically tracked"] else []) ++
     rentalUnknown c ++
     (if c.dividends - intField (savingsRecordTotals c) "dividends" != 0 then ["dividends: put in the savings base; the exemptions of art. 5 for some dividends were not checked"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net income of an activity (arts. 14-17); CASS for the self-employed not modelled"] else []) ++
+    (if c.year != 2026 && c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net income of an activity (arts. 14-17); CASS for the self-employed not modelled"] else []) ++
+    (if c.year == 2026 && c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net income of an activity (arts. 14-17); 2026 CASS self-employed contributions use the statutory 100 % default base of 2,672.52 EUR/mo (Decret 28/2026; Llei 17/2008 art. 101(6)); prior-year income/turnover bands (25 %-137.5 %, art. 101(2)) are not modelled without a declaration"] else []) ++
     (if familyCurrent c && c.adults.any (fun a => a.selfEmployment < 0) then
       ["IRPF art31: current net activity loss included; unused general losses carried to other periods are not tracked"] else []) ++
     contributionUnknown c ++ donationUnknown c gens ++

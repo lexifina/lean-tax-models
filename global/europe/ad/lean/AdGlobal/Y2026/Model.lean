@@ -95,9 +95,46 @@ def propietatNotes26 (g : CanonGlobal) : List String :=
 
 #guard ((propietatImmobiliaria26.run [] { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\":[{\"areaM2\":100}]}").toOption.getD Lean.Json.null, assets := [{ kind := .home, value := 300000 }] } []).map (·.due)) == [38]
 
+/-- CASS self-employed contributions (2026): Llei 17/2008 arts. 101(2)(g), 101(6), 101(7), 101(8), 104(1)-(2),
+and 205(3); Decret 28/2026 (BOPA núm. 8, 28 Jan 2026): "El salari global mensual mitjà cotitzat pel conjunt de
+persones assalariades a la Caixa Andorrana de Seguretat Social per a l’any 2025 es fixa en 2.672,52 €."
+- Annual 100 % statutory default base (art. 101(2)(g), art. 101(6) "A manca de declaració es liquida sobre la
+  base del 100% del salari mensual global mitjà"): 12 * 2,672.52 = 32,070.24 EUR (3,207,024 cents).
+- General branch (art. 101(8) "El percentatge de cotització a la branca general és del 10%"): 3,207 EUR.
+- Retirement branch (art. 104(2) "El percentatge de cotització és del 12%"): 3,848 EUR (exempt under art. 205(3)
+  for a working CASS retirement-pension beneficiary: `adCassRetirementBeneficiary` / `cassRetirement` pension
+  class, unless `adCassRetirementSuspended`).
+- Conditions: active self-employed adult (`selfEmployment > 0`, full year) modelled; retirement-beneficiary
+  exemption via input flag; reduced/elevated prior-year income/turnover bands (25 %-137.5 %, art. 101(2)(a)-(f),
+  requiring formal CASS application/declaration under art. 101(7)) and partial-year pro-rating not modelled. -/
+def cassSelfEmployed26 : Family :=
+  { name := "2300 CASS self-employed contributions (2026 default 100% base)", covers := [.sscSelf],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let annualBaseCents : Int := 3207024
+      let annualBaseEur : Int := 32070
+      let generalDue : Int := divR .halfUp (annualBaseCents * 10) 10000
+      let retirementDue : Int := divR .halfUp (annualBaseCents * 12) 10000
+      g.household.adults.zipIdx.flatMap fun (a, i) =>
+        if a.selfEmployment ≤ 0 then [] else
+        let generalCharge :=
+          charge .sscSelf "Cotització CASS compte propi, branca general (10 %)" annualBaseEur id
+            (fun _ => generalDue) (event := s!"adult {i + 1}") (level := .social)
+            (statute := "Llei 17/2008 art. 101(2)(g), 101(6), 101(8) i Decret 28/2026 (BOPA 8, 28-1-2026): base per defecte 100 % del salari global mensual mitjà (2.672,52 €/mes = 32.070,24 €/any), tipus branca general 10 %; 2026")
+        if AdTax.isCassRetirementBeneficiary g.household i then [generalCharge] else
+        let retirementCharge :=
+          charge .sscSelf "Cotització CASS compte propi, branca jubilació (12 %)" annualBaseEur id
+            (fun _ => retirementDue) (event := s!"adult {i + 1}") (level := .social)
+            (statute := "Llei 17/2008 art. 104(1)-(2), 205(3) i Decret 28/2026 (BOPA 8, 28-1-2026): base per defecte 100 % del salari global mensual mitjà (2.672,52 €/mes = 32.070,24 €/any), tipus branca jubilació 12 % (exempt per a persones beneficiàries de pensió de jubilació); 2026")
+        [generalCharge, retirementCharge] }
+
+#guard ((cassSelfEmployed26.run [] { id := "se", household := { id := "se", year := 2026, adults := [{ age := 40, selfEmployment := 30000 }] } } []).map (·.due)) == [3207, 3848]
+#guard ((cassSelfEmployed26.run [] { id := "se_ret", household := { id := "se_ret", year := 2026, adults := [{ age := 67, selfEmployment := 30000 }], raw := (Lean.Json.parse "{"adults":[{"age":67,"selfEmployment":30000,"adCassRetirementBeneficiary":true}]}").toOption.getD Lean.Json.null } } []).map (·.due)) == [3207]
+#guard ((cassSelfEmployed26.run [] { id := "w", household := { id := "w", year := 2026, adults := [{ age := 45, wages := 40000 }] } } []).map (·.due)) == []
+
 def model : GlobalModel :=
   { AdGlobal.model.forYear plan with
-    families := (AdGlobal.model.forYear plan).families ++ [propietatImmobiliaria26],
+    families := (AdGlobal.model.forYear plan).families ++ [propietatImmobiliaria26, cassSelfEmployed26],
     unsupported := fun args g => (AdGlobal.model.forYear plan).unsupported args g ++ propietatNotes26 g }
 
 #guard (AdGlobal.model.families.filter plan.isUnknown).map (·.name) == []
