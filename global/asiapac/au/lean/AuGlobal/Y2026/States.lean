@@ -581,11 +581,58 @@ def groupPayroll (g : CanonGlobal) (prev : List Charge) : List Charge :=
       (level := .state) (bearer := .entity) (base := own)
       (statute := s!"Payroll Tax Act 2007 (NSW) Part 5, Sch. 1: threshold {thr} = $1,200,000 x group NSW wages {own + grpNsw} / group Australian wages {aus} (nil for a member that is not the designated group employer); 5.45 % of the NSW wages above it")]
 
+/-- Employer state payroll tax on household employee wages for tax year 2026 (FY 2025-26).
+State payroll tax is imposed on the employer on all taxable wages paid or payable to employees,
+including mandatory employer superannuation guarantee contributions (12 % from 1 July 2025 up to
+the quarterly maximum contribution base of $62,500, i.e. $250,000 a year, maximum $30,000 super;
+Superannuation Guarantee (Administration) Act 1992 (Cth) ss. 15(5)-(6), 19(2) Table item 13, 19(4);
+ITAA 1997 s. 291-20 concessional cap $30,000 for FY 2025-26):
+* NSW (default when no State is stated, or `region` = NSW): Payroll Tax Act 2007 (NSW) ss. 6, 7, 8,
+  13(1), 17(1)-(2), Sch. 1 cl. 1: 5.45 % on taxable wages (including superannuation) where the
+  employer's annual taxable wages exceed $1,200,000 (FY 2025-26; Revenue NSW thresholds and rates).
+* VIC (`region` = VIC): Payroll Tax Act 2007 (Vic) ss. 17(1)-(2), Sch. 1 cl. 1: ordinary rate 4.85 %
+  on taxable wages (including superannuation) where the employer's annual taxable wages exceed
+  $1,000,000 in FY 2025-26 (regional 1.2125 % rate and >$10M surcharges not modelled for households).
+* TAS (`region` = TAS): Payroll Tax Act 2008 (Tas) s. 17(1)-(2): 4.00 % on taxable wages above
+  $1,250,000 up to $2,000,000, and 6.10 % above $2,000,000 (superannuation included).
+When `employerPayroll` is absent (-1), the employer is treated as above the annual threshold (the
+benchmark employer in OECD Taxing Wages). When `employerPayroll` is given and at or below the
+State's annual threshold, no payroll tax is charged. Whole-dollar down-rounding matches `Social.lean`. -/
+def ownHouseholdPayroll (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 || g.entity != .household then [] else
+  let s := lineState g
+  let st := if s == "" then "NSW" else s
+  if st != "NSW" && st != "VIC" && st != "TAS" then [] else
+  g.household.adults.zipIdx.filterMap fun (a, i) =>
+    if a.wages ≤ 0 then none else
+    let emp := employerOf g i
+    let taxableHundredths : Int := 100 * a.wages + 12 * min a.wages 250000
+    let base : Int := divR .down taxableHundredths 100
+    let (bp, cite) : Int × String :=
+      if st == "NSW" then
+        if emp.payroll ≥ 0 && emp.payroll ≤ 1200000 then (0, "")
+        else (545, "Payroll Tax Act 2007 (NSW) ss. 6, 7, 8, 13(1), 17(1)-(2), Sch. 1 cl. 1 (5.45 % above $1,200,000 threshold, FY 2025-26); Superannuation Guarantee (Administration) Act 1992 (Cth) ss. 15(5), 19(2) item 13, 19(4) (12 % SG capped at $250,000/yr)")
+      else if st == "VIC" then
+        if emp.payroll ≥ 0 && emp.payroll ≤ 1000000 then (0, "")
+        else (485, "Payroll Tax Act 2007 (Vic) ss. 17(1)-(2), Sch. 1 cl. 1 (4.85 % above $1,000,000 threshold, FY 2025-26); Superannuation Guarantee (Administration) Act 1992 (Cth) ss. 15(5), 19(2) item 13, 19(4) (12 % SG capped at $250,000/yr)")
+      else -- TAS
+        if emp.payroll ≥ 0 && emp.payroll ≤ 1250000 then (0, "")
+        else if emp.payroll > 1250000 && emp.payroll ≤ 2000000 then
+          (400, "Payroll Tax Act 2008 (Tas) s. 17(1)-(2) (4.00 % on $1,250,001-$2,000,000, FY 2025-26); Superannuation Guarantee (Administration) Act 1992 (Cth) ss. 15(5), 19(2) item 13, 19(4) (12 % SG capped at $250,000/yr)")
+        else
+          (610, "Payroll Tax Act 2008 (Tas) s. 17(1)-(2) (6.10 % above $2,000,000, FY 2025-26); Superannuation Guarantee (Administration) Act 1992 (Cth) ss. 15(5), 19(2) item 13, 19(4) (12 % SG capped at $250,000/yr)")
+    if bp ≤ 0 then none else
+    let due := divR .down (bp * taxableHundredths) 1000000
+    if due ≤ 0 then none else
+    some (flatCharge .payroll s!"Payroll tax ({st}, employer)" due
+      (event := s!"adult {i + 1} wages") (level := .state) (bearer := .employer)
+      (base := base) (statute := cite))
+
 def charges (_args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let out := (prev.filter (outOfNsw g)).filter (·.due != 0)
   out.map (fun c => flatCharge c.oecd c.tax (-c.due) (event := c.event) (level := c.level) (bearer := c.bearer)
       (statute := "the item is in another State or Territory (input region): a NSW Act (Duties Act 1997, Land Tax Act 1956, Payroll Tax Act 2007) charges only land, vehicles and wages in NSW, so the NSW charge does not apply"))
-  ++ ownDuty g ++ ownVehicleDuty g out ++ ownLandTax g ++ ownPayroll g ++ ownPayrollSaTas g ++ ownInsuranceDuty g ++ ownEsvf g ++ groupPayroll g prev
+  ++ ownDuty g ++ ownVehicleDuty g out ++ ownLandTax g ++ ownPayroll g ++ ownPayrollSaTas g ++ ownInsuranceDuty g ++ ownEsvf g ++ groupPayroll g prev ++ ownHouseholdPayroll g
 
 def family : Family :=
   { name := "4100/4400/5200/3000 State other than NSW", covers := [], run := charges }
@@ -664,5 +711,20 @@ private def half (st fh : String) : String :=
 #guard (ownDuty (purLine (half "WA" "" ++ "," ++ half "WA" ""))).map (·.due) == [32316]
 #guard (ownDuty (purLine (half "QLD" ",\"firstHome\":true" ++ "," ++ half "QLD" ",\"firstHome\":true"))).map (·.due) == [21850]
 #guard (ownDuty (purLine (half "VIC" ",\"firstHome\":true" ++ "," ++ half "VIC" ",\"firstHome\":true"))).map (·.due) == [43070]
+
+-- Employer state payroll tax on household wages (FY 2025-26 / key 2026): NSW 5.45 %, VIC 4.85 %, TAS 4.00 % / 6.10 %, 12 % SG capped at $250,000
+private def wageLine (w : Nat) (extraAdult : String := "") (extraTop : String := "") (yr : Nat := 2026) : CanonGlobal :=
+  lineOf ("{\"id\":\"w\",\"year\":" ++ toString yr ++ ",\"schema\":\"global/2.0\"" ++ extraTop ++
+    ",\"household\":{\"id\":\"w\",\"adults\":[{\"age\":35,\"wages\":" ++ toString w ++ extraAdult ++ "}]}}")
+#guard (ownHouseholdPayroll (wageLine 54337)).map (·.due) == [3316]
+#guard (ownHouseholdPayroll (wageLine 108674)).map (·.due) == [6633]
+#guard (ownHouseholdPayroll (wageLine 217348)).map (·.due) == [13266]
+#guard (ownHouseholdPayroll (wageLine 543370)).map (·.due) == [31248]
+#guard (ownHouseholdPayroll (wageLine 108674 ",\"employerPayroll\":1000000")).isEmpty
+#guard (ownHouseholdPayroll (wageLine 108674 "" ",\"region\":\"VIC\"")).map (·.due) == [5903]
+#guard (ownHouseholdPayroll (wageLine 108674 ",\"employerPayroll\":1000000" ",\"region\":\"VIC\"")).isEmpty
+#guard (ownHouseholdPayroll (wageLine 108674 "" ",\"region\":\"TAS\"")).map (·.due) == [7424]
+#guard (ownHouseholdPayroll (wageLine 108674 ",\"employerPayroll\":1500000" ",\"region\":\"TAS\"")).map (·.due) == [4868]
+#guard (ownHouseholdPayroll (wageLine 108674 "" "" 2025)).isEmpty
 
 end AuGlobal.Y2026.States

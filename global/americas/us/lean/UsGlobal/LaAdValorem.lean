@@ -816,7 +816,20 @@ def caCountyPropCharges (g : CanonGlobal) : List Charge :=
   [charge .propertyRecurrent "Property tax (California county ad valorem)" assessed
     (fun _ => assessed) (fun _ => due) (level := .local) (statute := statute)]
 
-/-- LA County ad valorem charges for CA-LA real estate assets.
+/-- Whether an LA County real-estate asset uses per-TRA ad valorem rates.
+    2025 and other years require explicit `usLaAnnualAdValorem = true`.
+    In 2026, per-TRA rates also apply automatically when `usLaAnnualAdValorem` is omitted
+    and a Tax Rate Area (`usLaTaxRateArea` or `tra`) is supplied
+    (Cal. Const. art. XIII A § 1(b); Cal. Rev. & Tax. Code § 93(a); FY 2026-27 LA County Secured Tax Roll). -/
+def useLaTra (year : Int) (j : Lean.Json) : Bool :=
+  if boolField j "usLaAnnualAdValorem" then true
+  else if year == 2026 then
+    match j.getObjVal? "usLaAnnualAdValorem" with
+    | .ok (.bool _) => false
+    | _ => strField j "usLaTaxRateArea" "" != "" || strField j "tra" "" != ""
+  else false
+
+/-- LA County ad valorem charges for CA-LA real estate assets (and 2026 `laProperty` household key).
     Statute: Cal. Const. art. XIII A § 1 (a) (1 % general levy) and § 1 (b)
     (voter-approved bonds; Cal. Rev. & Tax. Code § 93; per-TRA TYPE_2 net-assessed and
     TYPE_1 land-only rates from LA County Secured Tax Roll FY 2025-26 and FY 2026-27). -/
@@ -825,13 +838,13 @@ def laCharges (g : CanonGlobal) : List Charge :=
     let js := match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []
   (g.assets.zip js).zipIdx.filterMap fun ((a, j), i) =>
     if !(a.kind == .realEstate && (a.region == "" || a.region == "CA-LA")) then none
-    else if !boolField j "usLaAnnualAdValorem" then none
+    else if !useLaTra g.year j then none
     else
-    let tra := strField j "usLaTaxRateArea" ""
+    let tra := let t := strField j "usLaTaxRateArea" ""; if t != "" then t else strField j "tra" ""
     let rate : Int := laTraRate g.year tra
     let landRate : Int := laTraLandRate g.year tra
     let assessed := pos a.assessed
-    let landVal := pos (intField j "usLaLandValue" 0)
+    let landVal := let v := pos (intField j "usLaLandValue" 0); if v > 0 then v else pos (intField j "landValue" 0)
     let base := if assessed > 0 then assessed else if landRate > 0 then landVal else 0
     let due := divR .down (assessed * rate + landVal * landRate) 100000000
     let statute :=
@@ -842,7 +855,32 @@ def laCharges (g : CanonGlobal) : List Charge :=
       (fun _ => base)
       (fun _ => due)
       (event := s!"asset {i + 1}") (level := .local) (statute := statute))
-  assetCharges ++ caCountyPropCharges g
+  let hhTraCharges : List Charge :=
+    if g.year != 2026 then []
+    else
+    let h := g.household.raw
+    let st := strField h "usState" ""
+    if st != "" && st != "CA" then []
+    else
+    match h.getObjVal? "laProperty" with
+    | .ok obj =>
+      let tra := let t := strField obj "tra" ""; if t != "" then t else strField obj "usLaTaxRateArea" ""
+      let assessed := let v := pos (intField obj "assessed" 0); if v > 0 then v else pos (intField obj "assessedValue" 0)
+      let landVal := let v := pos (intField obj "landValue" 0); if v > 0 then v else pos (intField obj "usLaLandValue" 0)
+      let rate : Int := laTraRate 2026 tra
+      let landRate : Int := laTraLandRate 2026 tra
+      if tra == "" || (assessed <= 0 && (landVal <= 0 || landRate <= 0)) then []
+      else
+      let base := if assessed > 0 then assessed else landVal
+      let due := divR .down (assessed * rate + landVal * landRate) 100000000
+      let statute :=
+        "Cal. Const. art. XIII A § 1 (a) (1 % general levy) and § 1 (b) (voter-approved debt;"
+        ++ " Cal. Rev. & Tax. Code § 93(a); TYPE_2 net-assessed and TYPE_1 land-only rates from"
+        ++ " LA County Secured Tax Roll FY 2026-27)"
+      [charge .propertyRecurrent "Property tax (Los Angeles County)" base
+        (fun _ => base) (fun _ => due) (level := .local) (statute := statute)]
+    | _ => []
+  assetCharges ++ hhTraCharges ++ caCountyPropCharges g
 
 -- Guards: TRA "00013" 2026 rate 1185824/10^8, assessed 814324 → 9656
 #guard laTraRate2026 "00013" == 1185824
@@ -861,5 +899,8 @@ def laCharges (g : CanonGlobal) : List Charge :=
 #guard caCountyRateE8 "Modoc" == 1000000
 #guard caCountyRateE8 "Kern" == 1248000
 #guard divR .down (1000000 * 1220000) 100000000 == 12200
+
+#guard divR .down (1000000 * laTraRate 2026 "00013") 100000000 == 11858
+#guard divR .down (600000 * laTraLandRate 2026 "04657") 100000000 == 1464
 
 end UsGlobal.LaAdValorem
