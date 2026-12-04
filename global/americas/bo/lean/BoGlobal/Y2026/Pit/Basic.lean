@@ -47,6 +47,29 @@ def creditSMNs : Int := 1
 def rcivaRate : Int := 1300
 /-- Ley 843 art. 26 I: minimo no imponible of two SMN a month for employees. -/
 def mniSMN : Int := 2
+/-- Bono Juancito Pinto (2026: Bs 300/year per eligible school-age child, national level).
+Legal basis: Decreto Supremo N° 28899 (26 October 2006) arts. 1–2, official Ministerio de Educación PDF
+`https://www.minedu.gob.bo/files/ministerio-educacion/Creacion-Unidad-Ejecutora-DSN-28899.pdf`
+(SHA256 `67f62ef553fd75b81f1396591ce40ff42dfc950093eb737ef2024d29c40215d9`):
+Art. 1 I: "Instituir el subsidio de incentivo a la permanencia escolar denominado 'Bono Juancito Pinto'";
+Art. 2 I: "como incentivo a la matriculación, permanencia y culminación del año escolar ... en las unidades
+educativas públicas de todo el territorio nacional."
+2026 amount & scope: Ministerio de Educación official release (26 October 2026),
+`https://www.minedu.gob.bo/index.php?option=com_content&view=article&id=8504:bonojp-beneficia-2-2-mill-estudiantes&catid=182&Itemid=854`
+(SHA256 `a7e2371a5758becc2c6584a8fdc515db25e4548392951c873e5f9175986ad3db`):
+"El Gobierno nacional iniciará el pago del Bono Juancito Pinto 2026 el lunes 26 de octubre, con un monto
+incrementado de Bs 200 a Bs 300 por estudiante, un aumento del 50%" and
+"dirigido a estudiantes matriculados como efectivos en unidades educativas fiscales y de convenio de los
+niveles de primaria y secundaria del Subsistema de Educación Regular."
+Compulsory primary (6 years, ages 6–11) and secondary (6 years, ages 12–17) levels: Ley N° 070 de la Educación
+(20 December 2010) arts. 1, 13, 14. Tax-exempt (outside RC-IVA object, Ley 843 art. 19, T.O. 31/10/2026).
+Conditions:
+- Regular-education primary/secondary age (6–17): modelled.
+- Resident in national territory: input flag `nonResident` (default false).
+- Fiscal or convenio school vs private school: input flag `boPrivateSchool` (default false = fiscal/convenio).
+- Effective enrolment/attendance, registered collector, students aged 18–20 still in school, and special
+  education (Educación Especial fiscal/convenio, any age): not modelled. -/
+def bonoJuancitoPintoPerChild : Int := 300
 
 structure Person where
   baseYear : Int
@@ -213,6 +236,12 @@ def out (c : Canon) : Out :=
     then pos c.capitalGains else 0
   let listedShareBrokerTax := divR .halfUp (listedShareBrokerGain * rcivaRate) BP
   let pensionHealth := BoGlobal.pensionHealthAdditional c
+  let bjpPrivateSchool := (c.bool? "boPrivateSchool").getD false
+  let bjpNonResident := (c.bool? "nonResident").getD false
+  let bjpEligibleChildren : Int :=
+    if bjpPrivateSchool || bjpNonResident then 0
+    else Int.ofNat (c.children.filter (fun ch => 6 <= ch.age && ch.age <= 17)).length
+  let bonoJuancitoPinto : Int := bjpEligibleChildren * bonoJuancitoPintoPerChild
   let unsup :=
     (if given.isNone && w5 then ["SIP contributions computed (Ley 065, D.S. 778): monthly wage = annual / 12; ANS rates and thresholds: Ley 1582 art. 2 II, from 2024"] else
      ["employee SIP outside the computed wage profile uses boEmployeeContrib (annual wage contribution total); paid independent contributions use boIndependentContrib separately"]) ++ [
@@ -225,10 +254,16 @@ def out (c : Canon) : Out :=
     (if c.capitalGains != 0 then
       if (c.bool? "boListedShareBrokerRciva").getD false then ["capitalGains: certified domestic broker RC-IVA gain, DS5301art49/Ley843art30; resident private investor outside IUE and special instrument exclusions"]
       else ["capitalGains: not modelled; domestic broker/private-investor gain classification requires boListedShareBrokerRciva"]
+     else []) ++
+    (if !c.children.isEmpty then
+      ["Bono Juancito Pinto (2026: Bs 300/student, D.S. 28899 arts. 1-2 & MINEDU 26.10.2026): modelled for ages 6-17 (Ley 070 arts. 13-14) assuming resident fiscal/convenio enrolment unless boPrivateSchool=true or nonResident=true; students aged 18-20, special education and attendance/registration checks not modelled"]
      else [])
   Out.make c "BO" "BOB" (sumInts (ps.map (·.wageTax)) + sumInts (independent.map fun p => p.2.2) + interestWithholding + listedShareBrokerTax)
     (employeeSocial := pos contrib + independentContrib + pensionHealth) -- Ley 065 arts. 60/67; D.S. 822 arts. 32/33.
-    (detail := [Out.d "pensionHealthAdditional" pensionHealth,
+    (benefits := bonoJuancitoPinto) -- D.S. 28899 arts. 1-2; MINEDU 26.10.2026 (2026: Bs 300/eligible student).
+    (detail := [Out.d "bonoJuancitoPinto" bonoJuancitoPinto,
+                Out.d "bjpEligibleChildren" bjpEligibleChildren,
+                Out.d "pensionHealthAdditional" pensionHealth,
                 Out.d "interestTaxable" taxableInterest,
                 Out.d "interestWithheld" withheldInterest,
                 Out.d "interestWithholding" interestWithholding,

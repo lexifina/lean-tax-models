@@ -43,6 +43,7 @@ import UsGlobal.GeorgiaTaxes
 import UsGlobal.StatesKeys.All
 import UsGlobal.ConnecticutTaxes
 import UsGlobal.MassachusettsPit
+import UsGlobal.NewHampshireTaxes
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -7007,6 +7008,7 @@ def keyed (g : CanonGlobal) : Bool :=
   || (g.year == 2026 && ((arr (g.raw.getObjValD "assets")) ++ (arr ((hr g).getObjValD "assets"))).any (fun j => strField j "kind" == "vehicle" && (strField j "region").startsWith "SC-"))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "WV" && ["wvUtilityGrossIncome", "wvGasStorageDekatherms", "wvElectricCapacityKw", "wvElectricOutOfStateKwh", "wvFireworksRetailSales", "wvCorpIncome", "wvUnitaryUsIncome", "wvCombinedGroupIncome", "wvPropertyMarketValue", "wvPropertyAssessedValue", "wvTaxableSales", "wvFuelSales", "wvJuneAcceleratedSales"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "NM" && ["ptetElection", "nmPtetElected", "pteDistributedNetIncome", "nmPteDistributedNetIncome", "grossVehicleWeight", "surfaceCoalTons", "undergroundCoalTons", "uraniumTaxableValue"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "NY" && ["nyPremiums", "nyAccidentHealthPremiums", "nyOtherPremiums", "nyTelecomReceipts", "nyMobileTelecomReceipts", "nyUtilityGrossIncome", "lifeInsurer"].any (has (co g) ·))
   || (g.entity == .company && (g.year == 2025 || g.year == 2026) && strField (co g) "usState" == "MI" && ["ptetElection", "miPtet", "miPtetElected", "employerWithholding", "supplementalWages", "miWithholding", "withholdingExemptions"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "AZ" && ["ptetElection", "azPtetElected"].any (has (co g) ·))
   || (g.year ≥ 2025 && ((arr (g.raw.getObjValD "assets")) ++ (arr ((hr g).getObjValD "assets"))).any (fun a => strField a "region" == "PA" && !has a "usPaRegisteredGrossWeightPounds" && (boolField (hr g) "retired" || boolField g.raw "retired" || boolField a "retired" || boolField (hr g) "disabledVeteran100Pct" || boolField g.raw "disabledVeteran100Pct" || boolField a "disabledVeteran100Pct" || boolField (hr g) "exPow" || boolField g.raw "exPow" || boolField (hr g) "medalOfHonor" || boolField g.raw "medalOfHonor" || boolField (hr g) "purpleHeart" || boolField g.raw "purpleHeart")))
@@ -8817,7 +8819,7 @@ def viFranchiseCorp26F : Family :=
 #guard viFranchiseFee26 "llc" 0 0 == 300
 #guard viFranchiseFee26 "lp" 0 0 == 150
 
-def families : List Family := [stateF, waMotorSaleF, sdUiF, txEtiaF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF, vtProperty26F, prProperty26F, prPayroll26F, viGrossReceipts26F, viExcise26F, viFranchiseCorp26F] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families ++ GeorgiaTaxes.families ++ IdProperty.families ++ ConnecticutTaxes.families ++ MassachusettsPit.families -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
+def families : List Family := [stateF, waMotorSaleF, sdUiF, txEtiaF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF, vtProperty26F, prProperty26F, prPayroll26F, viGrossReceipts26F, viExcise26F, viFranchiseCorp26F] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families ++ GeorgiaTaxes.families ++ IdProperty.families ++ ConnecticutTaxes.families ++ MassachusettsPit.families ++ NewHampshireTaxes.families -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)

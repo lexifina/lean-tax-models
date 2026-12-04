@@ -2,6 +2,8 @@ import MkGlobal.Model
 import TaxKernel.Global2
 import MkGlobal.Y2026.Consumption
 import MkGlobal.Y2026.PitLine
+import TaxKernel.Global2.Benefits
+import MkGlobal.Y2026.Benefits
 
 /-!
 # MK: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -103,8 +105,9 @@ def danokNaPromet26 : Family :=
 #guard ((danokNaImot26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 6000000 }] } []).map (·.due)) == [3000]
 
 def model : GlobalModel :=
-  { MkGlobal.model.forYear plan with
-    families := (MkGlobal.model.forYear plan).families ++ [danokNaImot26, danokNaPromet26] }
+  ({ MkGlobal.model.forYear plan with
+    families := (MkGlobal.model.forYear plan).families ++ [danokNaImot26, danokNaPromet26] }).withBenefits
+    [MkGlobal.Y2026.Benefits.detskiDodatokRule]
 
 #guard (MkGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
