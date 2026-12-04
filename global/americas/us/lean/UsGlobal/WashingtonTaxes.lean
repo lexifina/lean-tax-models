@@ -708,7 +708,152 @@ def seattleSocialHousingFamily : Family :=
   { name := "2111 Seattle Social Housing Tax (2026)",
     covers := [.sscEmployer], run := fun _ g _ => seattleSocialHousingCharges g }
 
-def families : List Family := [family, boFamily, premiumFamily, waPropertyFamily, waUiFamily, waWorkersCompFamily, seattleSocialHousingFamily]
+
+/-- Round up to the nearest $1,000 per RCW 84.36.385(8) ("The adjusted thresholds must be rounded up to
+the nearest one thousand dollars"). -/
+def ceilTo1000 (x : Int) : Int :=
+  if x <= 0 then 0 else ((x + 999) / 1000) * 1000
+
+/-- Income thresholds 1, 2, 3 for taxes levied for collection in 2024–2026 under
+RCW 84.36.383(7)-(9) (renumbered (8)-(10)) and RCW 84.36.385(8), as amended by Laws 2023 c. 147 s. 2-3
+(eff. taxes levied for collection in 2024–2026; Laws 2026 c. 163 s. 102, 402 raises percentages to
+60%/70%/80% only for taxes levied for collection in 2027 and thereafter):
+- Threshold 1: greater of $30,000 (or prior threshold) or 50% of county median household income, rounded up to $1,000
+- Threshold 2: greater of $35,000 (or prior threshold) or 60% of county median household income, rounded up to $1,000
+- Threshold 3: greater of $40,000 (or prior threshold) or 70% of county median household income, rounded up to $1,000. -/
+def waSeniorThresholds2025_2026 (countyMhi t1Override t2Override t3Override : Int) : Int × Int × Int :=
+  let t1Base := if countyMhi > 0 then max 30000 (ceilTo1000 (divR .halfUp (countyMhi * 50) 100)) else 30000
+  let t2Base := if countyMhi > 0 then max 35000 (ceilTo1000 (divR .halfUp (countyMhi * 60) 100)) else 35000
+  let t3Base := if countyMhi > 0 then max 40000 (ceilTo1000 (divR .halfUp (countyMhi * 70) 100)) else 40000
+  let t1 := if t1Override > 0 then t1Override else t1Base
+  let t2 := if t2Override > 0 then t2Override else t2Base
+  let t3 := if t3Override > 0 then t3Override else t3Base
+  (t1, t2, t3)
+
+/-- Core pure calculation for WA Senior, Disabled, and Veteran Primary-Residence Property Tax Exemption
+and Valuation Freeze for taxes levied for collection in 2025 and 2026:
+- RCW 84.36.381(1)-(3), (5)-(6) as amended by Laws 2023 c. 147 s. 1 (SHB 1355.SL, eff. taxes levied for
+  collection in 2024–2026; Laws 2025 c. 200 s. 1, 3 lowering veteran rating to 40% and Laws 2026 c. 163
+  s. 101, 402 raising regular-levy exemptions to $70k/45% up to $200k and $80k/80% apply only to taxes
+  levied for collection in 2027 and thereafter).
+- Sources (verified official copies):
+  * https://app.leg.wa.gov/RCW/default.aspx?cite=84.36.381 (RCW 84.36.381)
+  * https://app.leg.wa.gov/RCW/default.aspx?cite=84.36.383 (RCW 84.36.383)
+  * https://app.leg.wa.gov/RCW/default.aspx?cite=84.36.385 (RCW 84.36.385)
+  * https://app.leg.wa.gov/RCW/default.aspx?cite=84.52.065 (RCW 84.52.065)
+  * https://lawfilesext.leg.wa.gov/biennium/2023-24/Pdf/Bills/Session%20Laws/House/1355-S.SL.pdf (Laws 2023 c. 147)
+- Eligibility conditions:
+  1. Owned and occupied as principal place of residence (>6 months/yr, RCW 84.36.381(1)-(2), 84.36.383(10)): input flags (default true when key is provided).
+  2. Status (RCW 84.36.381(3)): age >= 61, OR retired from regular gainful employment by reason of disability,
+     OR veteran receiving VA compensation at >= 80% combined service-connected rating or total disability rating
+     (2024–2026; 40% is 2027+), OR surviving spouse/domestic partner >= 57 of a person receiving the exemption at death.
+  3. Combined disposable income <= income threshold 3 (RCW 84.36.381(5)(a)).
+- Returns `(qualifies, tier, frozenVal, regularTaxableVal)` where `tier` is 1, 2, 3, or 0 (non-qualifying). -/
+def waSeniorExemptionEval
+    (ownedPrincipal : Bool) (age : Int) (retiredDisability : Bool)
+    (vetDisabilityPct : Int) (vetTotalDisability : Bool) (survivingSpouse : Bool)
+    (cdi t1 t2 t3 assessedVal frozenAssessedVal subsequentImpr : Int)
+    : Bool × Nat × Int × Int :=
+  let av := pos assessedVal
+  let statusOk :=
+    age >= 61 ||
+    retiredDisability ||
+    vetDisabilityPct >= 80 ||
+    vetTotalDisability ||
+    (survivingSpouse && age >= 57)
+  if !ownedPrincipal || !statusOk || cdi > t3 then
+    (false, 0, av, av)
+  else
+    -- RCW 84.36.381(6)(a)-(c): valuation freeze capped at current true & fair value plus subsequent improvements
+    let baseFrozen := if frozenAssessedVal > 0 then min av frozenAssessedVal else av
+    let frozenVal := baseFrozen + pos subsequentImpr
+    -- RCW 84.36.381(5)(b)(i)-(ii) (2023 c. 147 s. 1, eff. 2024–2026)
+    if cdi <= t1 then
+      let regExempt := max 60000 (divR .halfUp (frozenVal * 60) 100)
+      (true, 1, frozenVal, pos (frozenVal - regExempt))
+    else if cdi <= t2 then
+      let regExempt := min 70000 (max 50000 (divR .halfUp (frozenVal * 35) 100))
+      (true, 2, frozenVal, pos (frozenVal - regExempt))
+    else
+      (true, 3, frozenVal, frozenVal)
+
+def waSeniorPropertyExemptionCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 && g.year != 2026 then [] else
+  match targetObj g "waSeniorPropertyExemption" with
+  | none => []
+  | some o =>
+    let av := pos (intField o "assessedValue")
+    if av <= 0 then [] else
+    let county := if strField o "county" != "" then strField o "county" else "Washington"
+    let owned := if has o "ownedAndOccupied" then boolField o "ownedAndOccupied" else true
+    let principal := if has o "principalResidence" then boolField o "principalResidence" else true
+    let age := intField o "age"
+    let retiredDis := boolField o "retiredDisability"
+    let vetPct := pos (intField o "veteranDisabilityPct")
+    let vetTotal := boolField o "veteranTotalDisability"
+    let survSpouse := boolField o "survivingSpouse"
+    let cdi :=
+      if has o "combinedDisposableIncome" then pos (intField o "combinedDisposableIncome")
+      else pos (intField o "householdIncome" - pos (intField o "medicalDeductions"))
+    let (t1, t2, t3) := waSeniorThresholds2025_2026
+      (pos (intField o "countyMedianIncome"))
+      (pos (intField o "incomeThreshold1"))
+      (pos (intField o "incomeThreshold2"))
+      (pos (intField o "incomeThreshold3"))
+    let frozenIn := pos (intField o "frozenAssessedValue")
+    let impr := pos (intField o "subsequentImprovements")
+    let (qualifies, tier, frozenVal, regTaxable) :=
+      waSeniorExemptionEval (owned && principal) age retiredDis vetPct vetTotal survSpouse
+        cdi t1 t2 t3 av frozenIn impr
+    let rateE5 (kE5 kF : String) : Int :=
+      if has o kE5 then pos (intField o kE5)
+      else if has o kF then pos (numScaled o kF 5)
+      else 0
+    let regRateE5 := rateE5 "regularLevyRatePer1000E5" "regularLevyRatePer1000"
+    let excRateE5 := rateE5 "excessLevyRatePer1000E5" "excessLevyRatePer1000"
+    let lidRateE5 := rateE5 "lidLiftExemptRatePer1000E5" "lidLiftExemptRatePer1000"
+    let p1Raw := rateE5 "stateSchoolPart1RatePer1000E5" "stateSchoolPart1RatePer1000"
+    let p2Raw := rateE5 "stateSchoolPart2RatePer1000E5" "stateSchoolPart2RatePer1000"
+    let p1E5 := min p1Raw 360000
+    let p2E5 := min p2Raw (pos (360000 - p1E5))
+    let indE4 := if has o "indicatedRatio" then pos (numScaled o "indicatedRatio" 4) else 10000
+    let eqVal (v : Int) : Int :=
+      if indE4 > 0 && indE4 != 10000 then divR .halfUp (v * 10000) indE4 else v
+    let tierNote :=
+      if qualifies then s!"qualifying Tier {tier} (frozen valuation ${frozenVal}, regular taxable ${regTaxable}; exempt from excess levies, RCW 84.52.065(2) Part 2, and exempt RCW 84.55.050 lid lifts)"
+      else s!"non-qualifying (full assessed valuation ${av}, all levies apply)"
+    let cReg := if regRateE5 > 0 then
+        [charge .propertyRecurrent s!"Washington senior residence regular property levy ({county} County)" av
+          (fun _ => regTaxable) (fun b => divR .halfUp (b * regRateE5) 100000000) (level := .local)
+          (statute := s!"RCW 84.36.381(5)(b), (6) (Laws 2023 c. 147 s. 1, TY {g.year}): {tierNote}")]
+      else []
+    let cExc := if excRateE5 > 0 && !qualifies then
+        [charge .propertyRecurrent s!"Washington senior residence excess property levy ({county} County)" av
+          id (fun b => divR .halfUp (b * excRateE5) 100000000) (level := .local)
+          (statute := s!"RCW 84.36.381(5)(a), RCW 84.52.052 (TY {g.year}): excess property levy (exempt if qualifying)")]
+      else []
+    let cLid := if lidRateE5 > 0 && !qualifies then
+        [charge .propertyRecurrent s!"Washington senior residence lid-lift property levy ({county} County)" av
+          id (fun b => divR .halfUp (b * lidRateE5) 100000000) (level := .local)
+          (statute := s!"RCW 84.36.381(5)(a), RCW 84.55.050 (TY {g.year}): designated exempt regular levy lid lift (exempt if qualifying)")]
+      else []
+    let cP1 := if p1E5 > 0 then
+        [charge .propertyRecurrent "Washington senior residence state common school property levy (Part 1)" (eqVal av)
+          (fun _ => eqVal regTaxable) (fun b => divR .halfUp (b * p1E5) 100000000) (level := .state)
+          (statute := s!"RCW 84.52.065(1), RCW 84.36.381(5)(b), (6) (TY {g.year}): State common school levy Part 1 on regular taxable value ({tierNote})")]
+      else []
+    let cP2 := if p2E5 > 0 && !qualifies then
+        [charge .propertyRecurrent "Washington senior residence state common school property levy (Part 2)" (eqVal av)
+          id (fun b => divR .halfUp (b * p2E5) 100000000) (level := .state)
+          (statute := s!"RCW 84.52.065(2), RCW 84.36.381(5)(a) (TY {g.year}): State common school levy Part 2 (exempt if qualifying)")]
+      else []
+    cReg ++ cExc ++ cLid ++ cP1 ++ cP2
+
+def waSeniorPropertyExemptionFamily : Family :=
+  { name := "4106 Washington senior/disabled/veteran residence property exemption and freeze (2025-2026)",
+    covers := [.propertyRecurrent], run := fun _ g _ => waSeniorPropertyExemptionCharges g }
+
+def families : List Family := [family, boFamily, premiumFamily, waPropertyFamily, waSeniorPropertyExemptionFamily, waUiFamily, waWorkersCompFamily, seattleSocialHousingFamily]
 
 #guard seattleSocialHousingTax [1200000] == (1200000, 200000, 10000)
 #guard seattleSocialHousingTax [1000000] == (1000000, 0, 0)
@@ -733,5 +878,15 @@ def families : List Family := [family, boFamily, premiumFamily, waPropertyFamily
 #guard (compute 2025 (Json.mkObj [("longTermGain", toJson (800000 : Int))]) 278000).relieved == 522000
 #guard (compute 2025 (Json.mkObj [("longTermGain", toJson (-50000 : Int))]) 278000).gross == 0
 #guard (compute 2025 (Json.mkObj [("longTermGain", toJson (800000 : Int)), ("charitableDonations", toJson (389000 : Int))]) 278000).relieved == 411000
+
+
+-- 2025-2026 WA senior/disabled/veteran residence property tax exemption & freeze checks (RCW 84.36.381, 2023 c. 147)
+#guard waSeniorThresholds2025_2026 120000 0 0 0 == (60000, 72000, 84000)
+#guard waSeniorThresholds2025_2026 121500 0 0 0 == (61000, 73000, 86000)
+#guard waSeniorExemptionEval true 68 false 0 false false 55000 60000 72000 84000 650000 0 0 == (true, 1, 650000, 260000)
+#guard waSeniorExemptionEval true 68 false 0 false false 68000 60000 72000 84000 650000 550000 50000 == (true, 2, 600000, 530000)
+#guard waSeniorExemptionEval true 50 false 80 false false 80000 60000 72000 84000 650000 500000 0 == (true, 3, 500000, 500000)
+#guard waSeniorExemptionEval true 68 false 0 false false 90000 60000 72000 84000 650000 500000 0 == (false, 0, 650000, 650000)
+#guard waSeniorExemptionEval true 55 false 70 false false 40000 60000 72000 84000 650000 0 0 == (false, 0, 650000, 650000)
 
 end UsGlobal.WashingtonTaxes

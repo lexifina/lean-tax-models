@@ -319,6 +319,7 @@ def unsupported (g : CanonGlobal) : List String :=
    else if cc == "AI" then
     [s!"Canton AI: ordinary cantonal and district income tax not modelled (the Zürich tax is removed); the separate tax on pension capital benefits (capitalWithdrawal, StG AI Art. 40) is computed for Appenzell (Kanton 96 % + 56 %)"]
    else if cc == "NW" then []
+   else if cc == "GL" then []
    else
     [s!"Canton {cc}: cantonal and communal income tax (and church tax) of {cc} not modelled; the Zürich tax of the model's reference canton is removed, so 1100 holds the direct federal tax only"])
   ++ (if g.assets.isEmpty then [] else

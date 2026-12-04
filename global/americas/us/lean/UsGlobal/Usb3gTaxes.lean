@@ -282,18 +282,6 @@ def r_0de9a86d (g : CanonGlobal) : List Charge :=
        (fun x => x * pos (intField o "schoolMoRateBp") / 10000)
        (level := .local) (statute := s!"Tex. Gov't Code Ch. 403, Subch. T; {g.year}")]
 
--- snippet 108f2769
--- USC-TN-108f2769 | Tenn. Code Ann. § 55-4-116(a)(2)(A)-(B), (b)(1)
-def r_108f2769 (g : CanonGlobal) : List Charge :=
-  match input g "tnHybridVehicleFee" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let cnt := max (pos (intField o "vehicles")) (if boolField o "hybrid" || boolField o "plugInHybrid" then 1 else 0)
-    [charge .other s!"Tennessee hybrid vehicle supplemental registration fee" cnt id
-       (fun x => x * 100)
-       (level := .state) (statute := s!"Tenn. Code Ann. § 55-4-116(a)(2)(A)-(B), (b)(1); {g.year}")]
-
 -- snippet 1202a976
 -- USC-TX-1202a976 | Tex. Tax Code §§ 160.021, 160.022, 160.026
 def r_1202a976 (g : CanonGlobal) : List Charge :=
@@ -2234,24 +2222,6 @@ def r_b07012a9 (g : CanonGlobal) : List Charge :=
        (fun x => x * min (pos (intField o "centsPerTon")) 15 / 100)
        (level := .local) (statute := s!"Tenn. Code Ann. § 67-7-203; {g.year}")]
 
--- snippet b0eca14e
--- USC-US-ST-b0eca14e | N.Y. Tax Law §§ 209(1)(b), 210(1)(a), 210-A
-def r_b0eca14e (g : CanonGlobal) : List Charge :=
-  match input g "nyCorporateNexusApportionment" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let nyRec := pos (intField o "nyReceipts")
-    let allRec := pos (intField o "everywhereReceipts")
-    let netInc := pos (intField o "netIncome")
-    let grpRec := pos (intField o "unitaryGroupNyReceipts")
-    let hasNexus := nyRec >= 1283000 || (nyRec >= 12000 && grpRec >= 1283000) || boolField o "physicalNexus" || boolField o "domesticCorp"
-    let apportioned := if hasNexus && allRec > 0 then netInc * min nyRec allRec / allRec else 0
-    let rateBp := if apportioned > 5000000 then 725 else 650
-    [charge .cit s!"New York corporate franchise tax" apportioned id
-       (fun x => bpOf x rateBp)
-       (level := .state) (statute := s!"N.Y. Tax Law §§ 209(1)(b), 210(1)(a), 210-A; {g.year}")]
-
 -- snippet b295bef2
 -- USC-KS-b295bef2 | K.S.A. 79-3603(c)
 def r_b295bef2 (g : CanonGlobal) : List Charge :=
@@ -2294,8 +2264,11 @@ def r_b96b5898 (g : CanonGlobal) : List Charge :=
   | some o =>
     if !yearOk g then [] else
     [charge .salesTax s!"Texas qualified research equipment sales tax" (pos (intField o "price")) id
-       (fun x => if boolField o "qualifiedResearch" && !boolField o "claimedFranchiseCredit" then 0 else x * 625 / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code § 151.3182; {g.year}")]
+       -- S.B.2206 (89R, 2025) SECTION 3: "The following provisions are repealed: (1) Section 151.3182, Tax Code";
+       -- SECTION 6: "This Act takes effect January 1, 2026". 2026: no 151.3182 exemption, state rate 6.25% (151.051).
+       -- capitol.texas.gov/tlodocs/89R/billtext/html/SB02206F.htm, sha256 426adecd04b98cdf.
+       (fun x => if g.year == 2025 && boolField o "qualifiedResearch" && !boolField o "claimedFranchiseCredit" then 0 else x * 625 / 10000)
+       (level := .state) (statute := if g.year == 2025 then s!"Tex. Tax Code § 151.3182; {g.year}" else s!"Tex. Tax Code § 151.051; § 151.3182 repealed eff. 2026-01-01 by S.B.2206 (2025) §§ 3(1), 6; {g.year}")]
 
 -- snippet bb168413
 -- USC-US-CNTY-bb168413 | Cook County, IL Code §§ 74-106(3), 74-106(7)
@@ -3112,361 +3085,213 @@ def r_fff27108 (g : CanonGlobal) : List Charge :=
        (fun x => x * pos (intField o "localRateBp") / 10000)
        (level := .local) (statute := s!"Tex. Tax Code § 11.145; {g.year}")]
 
--- snippet 09ff3249
--- USC-HI-09ff3249 | HRS Ch. 238
-def r_09ff3249 (g : CanonGlobal) : List Charge :=
-  match input g "hiUseTax" with
+-- snippet 108f2769
+-- USC-TN-108f2769 | Tenn. Code Ann. § 55-4-116(a)(2)(A)-(B), (b)(1)
+def r_108f2769 (g : CanonGlobal) : List Charge :=
+  match input g "tnHybridVehicleFee" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Hawaii use tax" (pos (intField o "purchasePrice")) id
-       (fun x =>
-         if boolField o "forResale" then bpOf x 50
-         else if boolField o "excludeCountySurcharge" then bpOf x 400
-         else if g.year <= 2030 then bpOf x 450
-         else bpOf x 400)
-       (level := .state) (statute := s!"HRS Ch. 238; {g.year}")]
+    let cnt := max (pos (intField o "vehicles")) (if boolField o "hybrid" || boolField o "plugInHybrid" then 1 else 0)
+    [charge .other s!"Tennessee hybrid vehicle supplemental registration fee" cnt id
+       (fun x => x * 100)
+       (level := .state) (statute := s!"Tenn. Code Ann. § 55-4-116(a)(2)(A)-(B), (b)(1); {g.year}")]
 
--- snippet 14028b4f
--- USC-NE-14028b4f | Neb. Rev. Stat. §§ 77-3004, 77-3004.01
-def r_14028b4f (g : CanonGlobal) : List Charge :=
-  match input g "neMechanicalAmusementDevice" with
+-- snippet b0eca14e
+-- USC-US-ST-b0eca14e | N.Y. Tax Law §§ 209(1)(b), 210(1)(a), 210-A
+def r_b0eca14e (g : CanonGlobal) : List Charge :=
+  match input g "nyCorporateNexusApportionment" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let nonCash := pos (intField o "nonCashDecals")
-    let cash := pos (intField o "cashDecals")
-    let cashRate := if g.year >= 2027 then 350 else 250
-    [charge .excise s!"Nebraska mechanical amusement device tax" (nonCash + cash) id
-       (fun _ => nonCash * 70 + cash * cashRate)
-       (level := .state) (statute := s!"Neb. Rev. Stat. §§ 77-3004, 77-3004.01; {g.year}")]
-
--- snippet 1e3c062e
--- USC-NE-1e3c062e | Neb. Rev. Stat. §§ 77-3803, 77-3804
-def r_1e3c062e (g : CanonGlobal) : List Charge :=
-  match input g "neFinancialInstitutionTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let deposits := pos (intField o "averageDeposits")
-    let netInc := pos (intField o "netFinancialIncome")
-    let depCentsPerK := if g.year == 2025 then 31 else 27
-    let limBp := if g.year == 2025 then 254 else 222
-    [charge .cit s!"Nebraska financial institution tax" deposits id
-       (fun x => min (x * depCentsPerK / 100000) (bpOf netInc limBp))
-       (level := .state) (statute := s!"Neb. Rev. Stat. §§ 77-3803, 77-3804; {g.year}")]
-
--- snippet 22d5e0c5
--- USC-WV-22d5e0c5 | W. Va. Code § 22-15-11(a)(1)-(2)
-def r_22d5e0c5 (g : CanonGlobal) : List Charge :=
-  match input g "wvSolidWasteFee" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let rateCents :=
-      if g.year < 2025 then 175
-      else if g.year == 2025 then (if boolField o "preJuly2025" then 175 else 275)
-      else 275
-    [charge .excise s!"West Virginia solid waste assessment fee" (pos (intField o "solidWasteTons")) id
-       (fun x => x * rateCents / 100)
-       (level := .state) (statute := s!"W. Va. Code § 22-15-11(a)(1)-(2); {g.year}")]
-
--- snippet 260f04e8
--- USC-WV-260f04e8 | W. Va. Code §§ 11-27-9, 11-27-10a
-def r_260f04e8 (g : CanonGlobal) : List Charge :=
-  match input g "wvHealthCareProviderTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let inpatient := pos (intField o "inpatientGrossReceipts")
-    let med := pos (intField o "medicaidMemberMonths")
-    let nonMed := pos (intField o "nonMedicaidMemberMonths")
-    let medTax :=
-      (min med 250000 * 362600 +
-       max (min med 500000 - 250000) 0 * 207200 +
-       max (med - 500000) 0 * 10360) / 10000
-    let nonMedTax :=
-      (min nonMed 150000 * 2590 +
-       max (nonMed - 150000) 0 * 1036) / 10000
-    [charge .excise s!"West Virginia health care provider tax" (inpatient + med + nonMed) id
-       (fun _ => bpOf inpatient 250 + medTax + nonMedTax)
-       (level := .state) (statute := s!"W. Va. Code §§ 11-27-9, 11-27-10a; {g.year}")]
-
--- snippet 4c7176d2
--- USC-WV-4c7176d2 | W. Va. Code §§ 7-18-1, 7-18-2
-def r_4c7176d2 (g : CanonGlobal) : List Charge :=
-  match input g "wvLocalHotelOccupancy" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let rateRaw := pos (intField o "localRateBp")
-    let rateBp := if rateRaw > 0 then min rateRaw 600 else 300
-    [charge .salesTax s!"West Virginia local hotel occupancy tax" (pos (intField o "lodgingCharge")) id
+    let nyRec := pos (intField o "nyReceipts")
+    let allRec := pos (intField o "everywhereReceipts")
+    let netInc := pos (intField o "netIncome")
+    let grpRec := pos (intField o "unitaryGroupNyReceipts")
+    let hasNexus := nyRec >= 1283000 || (nyRec >= 12000 && grpRec >= 1283000) || boolField o "physicalNexus" || boolField o "domesticCorp"
+    let apportioned := if hasNexus && allRec > 0 then netInc * min nyRec allRec / allRec else 0
+    let rateBp := if apportioned > 5000000 then 725 else 650
+    [charge .cit s!"New York corporate franchise tax" apportioned id
        (fun x => bpOf x rateBp)
-       (level := .local) (statute := s!"W. Va. Code §§ 7-18-1, 7-18-2; {g.year}")]
+       (level := .state) (statute := s!"N.Y. Tax Law §§ 209(1)(b), 210(1)(a), 210-A; {g.year}")]
 
--- snippet 4f21362e
--- USC-HI-4f21362e | HRS § 431:7-202
-def r_4f21362e (g : CanonGlobal) : List Charge :=
-  match input g "hiInsurancePremiumsTax" with
+-- snippet 609d5873
+-- USC-ND-609d5873 | N.D.C.C. § 57-02-27.2; § 57-02-27(1)(b); § 57-02-01(3)
+-- Official source: https://ndlegis.gov/cencode/t57c02.pdf (2025/2026 NDCC)
+-- "True and full value" of agricultural lands is the "capitalized average annual gross return"
+-- (30% cropland, 20% sugar beets/potatoes, 25% grazing; 50% irrigated cropland additional expense;
+-- divided by prices-paid index ratio and capitalized by 10-yr trimmed Agribank rate).
+-- Assessed valuation = 50% of true and full value (§ 57-02-01(3)); taxable = 10% of assessed (§ 57-02-27(1)(b)).
+def r_609d5873 (g : CanonGlobal) : List Charge :=
+  match input g "ndAgLandProductivity" with
   | none => []
   | some o =>
-    if !yearOk g then [] else
-    let life := pos (intField o "lifePremiums")
-    let surplus := pos (intField o "surplusLinesPremiums")
-    let marine := pos (intField o "oceanMarineProfit")
-    let other := pos (intField o "otherPremiums")
-    let credit := pos (intField o "regulatoryOversightCredit")
-    let totalBase := life + surplus + marine + other
-    [charge .excise s!"Hawaii insurance premiums tax" totalBase id
-       (fun _ =>
-         let gross := life * 2750 / 100000 + surplus * 4680 / 100000 + marine * 8775 / 1000000 + other * 4265 / 100000
-         max (gross - credit) 0)
-       (level := .state) (statute := s!"HRS § 431:7-202; {g.year}")]
+    if g.year != 2026 then [] else
+    let acres := pos (intField o "acres")
+    let trueFull :=
+      if boolField o "isInundated" && acres >= 10 then
+        pos (intField o "inundatedValuePerAcre") * acres
+      else
+        let cropKind := (o.getObjValAs? String "cropKind").toOption.getD ""
+        let rawReturn :=
+          if pos (intField o "avgAnnualGrossReturnPerAcre") > 0 then
+            pos (intField o "avgAnnualGrossReturnPerAcre")
+          else
+            let inc := pos (intField o "annualGrossIncomePerAcre")
+            let netInc := if boolField o "isIrrigated" then divR .halfUp (inc * 5000) 10000 else inc
+            let shareBp :=
+              if cropKind == "sugarBeetsPotatoes" then 2000
+              else if cropKind == "grazing" then 2500
+              else 3000
+            divR .halfUp (netInc * shareBp) 10000
+        let idxBp := let v := intField o "pricesPaidIndexRatioBp"; if v > 0 then v else 10000
+        let adjReturn := divR .halfUp (rawReturn * 10000) idxBp
+        let capBp := pos (intField o "capRateBp")
+        let valPerAcre := if capBp > 0 then divR .halfUp (adjReturn * 10000) capBp else 0
+        valPerAcre * acres
+    let assessed := divR .halfUp (trueFull * 5000) 10000
+    let taxable := divR .halfUp (assessed * 1000) 10000
+    let localMills := pos (intField o "localMills")
+    let localRateBp := pos (intField o "localRateBp")
+    [charge .propertyRecurrent s!"North Dakota agricultural land productivity property tax" taxable id
+       (fun x => if localMills > 0 then divR .halfUp (x * localMills) 1000 else bpOf x localRateBp)
+       (level := .local) (statute := s!"N.D.C.C. § 57-02-27.2; § 57-02-27(1)(b); {g.year}")]
 
--- snippet 6092c98e
--- USC-NE-6092c98e | Neb. Rev. Stat. §§ 60-3,186, 77-2703
-def r_6092c98e (g : CanonGlobal) : List Charge :=
-  match input g "neMotorVehicleTax" with
+-- snippet f05d77d0
+-- USC-ND-f05d77d0 | N.D.C.C. §§ 57-15-01.2, 57-15-06, 57-15-08, 57-15-14, 57-15-14.2
+-- Official source: https://ndlegis.gov/cencode/t57c15.pdf (2025/2026 NDCC)
+-- § 57-15-01.2(1),(6)(b): 3% allowable percentage limit on district property tax dollars without voter
+-- approval (greater of base year levy or adjusted year levy, plus 5-yr excess % carryforward).
+-- General fund mill caps: county 60 mills (§ 57-15-06), city 105 mills + up to 10 voted (§ 57-15-08),
+-- school district 60+10 = 70 mills general fund (§ 57-15-14.2(1)-(2)) plus voter-approved excess (§ 57-15-14).
+def r_f05d77d0 (g : CanonGlobal) : List Charge :=
+  match input g "ndPropertyLevyLimitation" with
   | none => []
   | some o =>
-    if !yearOk g then [] else
-    let msrp := pos (intField o "vehicleMsrp")
-    let ageRaw := intField o "vehicleAgeYears"
-    let age := if ageRaw > 0 then ageRaw else 1
-    let baseTax :=
-      if msrp <= 0 then 0
-      else if msrp < 4000 then 25
-      else if msrp < 6000 then 35
-      else if msrp < 8000 then 45
-      else if msrp < 10000 then 60
-      else if msrp < 100000 then 100 + ((msrp - 10000) / 2000) * 40
-      else 1900
-    let agePct :=
-      if age <= 1 then (if boolField o "priorModelYear" then 95 else 100)
-      else if age == 2 then 90
-      else if age == 3 then 80
-      else if age == 4 then 70
-      else if age == 5 then 60
-      else if age == 6 then 51
-      else if age == 7 then 42
-      else if age == 8 then 33
-      else if age == 9 then 24
-      else if age <= 11 then 15
-      else if age <= 13 then 7
+    if g.year != 2026 then [] else
+    let taxable :=
+      let tv := pos (intField o "taxableValue")
+      if tv > 0 then tv
+      else
+        let pctBp := if boolField o "isResidential" then 900 else 1000
+        divR .halfUp (pos (intField o "assessedValue") * pctBp) 10000
+    let dt := (o.getObjValAs? String "districtType").toOption.getD ""
+    let mills := pos (intField o "localMills")
+    let extraVoted := pos (intField o "voterApprovedExtraMills")
+    let cappedMills :=
+      if dt == "county" then min mills (60 + extraVoted)
+      else if dt == "city" then min mills (105 + min extraVoted 10)
+      else if dt == "school" then min mills (70 + extraVoted)
+      else mills
+    let millTax := divR .halfUp (taxable * cappedMills) 1000
+    let refLevy := max (pos (intField o "baseYearLevy")) (pos (intField o "adjustedYearLevy"))
+    let distTv := pos (intField o "districtTaxableValue")
+    let dollarCappedTax :=
+      if !boolField o "voterApprovedCapOverride" && distTv > 0 && refLevy > 0 then
+        let maxDistLevy := divR .halfUp (refLevy * (10000 + 300 + pos (intField o "carryforwardBp"))) 10000
+        min millTax (divR .halfUp (taxable * maxDistLevy) distTv)
+      else millTax
+    let exemptTax := divR .halfUp (taxable * pos (intField o "exemptMills")) 1000
+    [charge .propertyRecurrent s!"North Dakota property tax under levy limitation" taxable id
+       (fun _ => dollarCappedTax + exemptTax)
+       (level := .local) (statute := s!"N.D.C.C. §§ 57-15-01.2, 57-15-06, 57-15-08, 57-15-14.2; {g.year}")]
+
+-- snippet cce461c8
+-- USC-ND-cce461c8 | N.D.C.C. §§ 57-55-04, 57-55-05, 57-55-10
+-- Official source: https://ndlegis.gov/cencode/t57c55.pdf (2025/2026 NDCC)
+-- Mobile home tax in lieu of property tax: taxable valuation = assessed value (50% true & full)
+-- times § 57-02-27 percentage (9% residential / 10% commercial), taxed at preceding year's local
+-- total mill levies, prorated by remaining months/12; exemptions under § 57-55-10.
+def r_cce461c8 (g : CanonGlobal) : List Charge :=
+  match input g "ndMobileHomeTax" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let exempt :=
+      boolField o "isPermanentFoundation" ||
+      boolField o "isNonresidentMilitary" ||
+      boolField o "isWelfareRecipient" ||
+      boolField o "isDisabledVeteranExempt" ||
+      boolField o "isDisabledOrBlindExempt" ||
+      boolField o "isRecreationalTrailer" ||
+      boolField o "isHomesteadExempt"
+    let assessed := divR .halfUp (pos (intField o "mobileHomeValue") * 5000) 10000
+    let pctBp := if boolField o "isCommercial" then 1000 else 900
+    let taxable := pos (divR .halfUp (assessed * pctBp) 10000 - pos (intField o "homesteadTaxableReduction"))
+    let fullYear := divR .halfUp (taxable * pos (intField o "priorYearMills")) 1000
+    let months := let m := intField o "monthsRemaining"; if m <= 0 then 12 else min m 12
+    let due := if exempt then 0 else divR .halfUp (fullYear * months) 12
+    [charge .propertyRecurrent s!"North Dakota mobile home tax" taxable id
+       (fun _ => due)
+       (level := .local) (statute := s!"N.D.C.C. §§ 57-55-04, 57-55-05, 57-55-10; {g.year}")]
+
+-- snippet 7e516a11
+-- USC-WV-7e516a11 | W. Va. Const. Art. X, §§ 1, 1b(A), 1b(C); W. Va. Code §§ 11-3-1, 11-8-5, 11-8-6
+-- Official sources:
+--   https://www.wvlegislature.gov/WVCODE/WV_CON.cfm (sha256 bb4b5bd0fee6b70bd9d52516e7cd2c9a7a5bcc8ec8f772005169a33621f7f034)
+--   https://code.wvlegislature.gov/11-3-1/ (sha256 79b4c53dd2da2c988ccc743040ae1ed9187155664d34fb9f698e8e5e94786179)
+--   https://code.wvlegislature.gov/11-8-5/ (sha256 b9491df015390df7760d00b4365ed059401115ac6b393b3ed17cd37a5e5f8294)
+--   https://code.wvlegislature.gov/11-8-6/ (sha256 05c67da188db553f3d21fe583c0086614cabb5e739989ccd8f34c1860ce832bf)
+-- W. Va. Const. Art. X, § 1b(A) & W. Va. Code § 11-3-1(a): "assessed annually as of July 1 at sixty percent
+--   of its true and actual value".
+-- W. Va. Const. Art. X, § 1 & W. Va. Code §§ 11-8-5, 11-8-6: "The aggregate of taxes assessed in any one
+--   year by all levying bodies, except as provided by section twenty-three of this article, shall not exceed
+--   50¢ on each one hundred dollars' assessed valuation on Class I property; $1 on Class II property;
+--   $1.50 on Class III property; and $2 on Class IV property."
+-- Excess levy cap (Art. X, § 1): "shall never exceed by more than fifty percent the maximum rate".
+-- Homestead exemption (Art. X, § 1b(C)): "the first twenty thousand dollars of assessed valuation" for
+--   owner-occupied residential property of WV citizen age 65+ or permanently and totally disabled.
+def r_7e516a11 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src? : Option Json :=
+    match input g "wvPropertyTax" with
+    | some o => some o
+    | none =>
+      let h := g.household.raw
+      if strField h "usState" == "WV" && has h "propertyClass" &&
+         (has h "assessedValue" || has h "trueValue" || has h "marketValue") then some h
+      else none
+  match src? with
+  | none => []
+  | some o =>
+    let cls :=
+      let rc := intField o "reclassifiedPropertyClass"
+      if rc >= 1 && rc <= 4 then rc else intField o "propertyClass"
+    let maxRegBp :=
+      if cls == 1 then 50
+      else if cls == 2 then 100
+      else if cls == 3 then 150
+      else if cls == 4 then 200
       else 0
-    let purchasePrice := pos (intField o "purchasePrice")
-    let localRateBp := min (pos (intField o "localRateBp")) 200
-    [charge .propertyRecurrent s!"Nebraska motor vehicle tax" (msrp + purchasePrice) id
-       (fun _ => baseTax * agePct / 100 + bpOf purchasePrice (550 + localRateBp))
-       (level := .local) (statute := s!"Neb. Rev. Stat. §§ 60-3,186, 77-2703; {g.year}")]
-
--- snippet 62783a63
--- USC-WV-62783a63 | W. Va. Code § 11-22-2
-def r_62783a63 (g : CanonGlobal) : List Charge :=
-  match input g "wvRealEstateTransfer" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let price := pos (intField o "price")
-    let countyCentsRaw := pos (intField o "countyCentsPer500")
-    let countyCents := if countyCentsRaw > 0 then min countyCentsRaw 110 else 55
-    [charge .transactions s!"West Virginia real estate transfer tax" price id
-       (fun x => if x <= 0 then 0 else ((x + 499) / 500) * (110 + countyCents) / 100 + 20)
-       (level := .state) (statute := s!"W. Va. Code § 11-22-2; {g.year}")]
-
--- snippet 79535fc2
--- USC-WV-79535fc2 | W. Va. Code §§ 11-16-13, 60-3-9d
-def r_79535fc2 (g : CanonGlobal) : List Charge :=
-  match input g "wvAlcoholTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let beerGal := pos (intField o "beerGallons")
-    let liquorWine := pos (intField o "liquorWinePurchasePrice")
-    [charge .excise s!"West Virginia alcohol excise tax" (beerGal + liquorWine) id
-       (fun _ => beerGal * 550 / 3100 + bpOf liquorWine 500)
-       (level := .state) (statute := s!"W. Va. Code §§ 11-16-13, 60-3-9d; {g.year}")]
-
--- snippet 92b41ead
--- USC-NE-92b41ead | Neb. Rev. Stat. §§ 86-903, 81-1558, 81-15,163
-def r_92b41ead (g : CanonGlobal) : List Charge :=
-  match input g "neWirelessLitterRecycling" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let wireless := pos (intField o "prepaidWirelessSales")
-    let wirelessBp := if boolField o "douglasCounty" then 550 else 590
-    let litterGross := pos (intField o "litterGrossProceeds")
-    let locs := pos (intField o "qualifyingLocations")
-    [charge .excise s!"Nebraska prepaid wireless, litter and recycling fee" (wireless + litterGross) id
-       (fun _ => bpOf wireless wirelessBp + litterGross * 175 / 1000000 + locs * 25)
-       (level := .state) (statute := s!"Neb. Rev. Stat. §§ 86-903, 81-1558, 81-15,163; {g.year}")]
-
--- snippet 9d91b6e1
--- USC-HI-9d91b6e1 | HRS Ch. 251
-def r_9d91b6e1 (g : CanonGlobal) : List Charge :=
-  match input g "hiRentalVehicleSurcharge" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let rentalDays := pos (intField o "rentalDays")
-    let carShareDays := pos (intField o "carShareDays")
-    let carShareHalfHours := pos (intField o "carShareHalfHours")
-    let largeTourMonths := pos (intField o "largeTourVehicleMonths")
-    let smallTourMonths := pos (intField o "smallTourVehicleMonths")
-    let dayCents := if g.year >= 2027 then 800 else 750
-    let baseUnits := rentalDays + carShareDays + carShareHalfHours + largeTourMonths + smallTourMonths
-    [charge .excise s!"Hawaii rental motor vehicle surcharge" baseUnits id
-       (fun _ => ((rentalDays + carShareDays) * dayCents + carShareHalfHours * 25) / 100 + largeTourMonths * 66 + smallTourMonths * 16)
-       (level := .state) (statute := s!"HRS Ch. 251; {g.year}")]
-
--- snippet 9e2bd5ca
--- USC-WV-9e2bd5ca | W. Va. Code § 17A-10-3
-def r_9e2bd5ca (g : CanonGlobal) : List Charge :=
-  match input g "wvVehicleRegistration" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let classA := pos (intField o "classAVehicles")
-    let truckW := pos (intField o "classBTruckWeightLbs")
-    let truckFee := if truckW > 0 then 28 + ((truckW + 999) / 1000) * 5 else 0
-    [charge .other s!"West Virginia vehicle registration fee" (classA + truckW) id
-       (fun _ => classA * 50 + truckFee)
-       (level := .state) (statute := s!"W. Va. Code § 17A-10-3; {g.year}")]
-
--- snippet a06bab16
--- USC-HI-a06bab16 | HRS Ch. 244D
-def r_a06bab16 (g : CanonGlobal) : List Charge :=
-  match input g "hiLiquorTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let spirits := pos (intField o "distilledSpiritsGallons")
-    let sparkling := pos (intField o "sparklingWineGallons")
-    let still := pos (intField o "stillWineGallons")
-    let cooler := pos (intField o "coolerGallons")
-    let beer := pos (intField o "beerGallons")
-    let draft := pos (intField o "draftBeerGallons")
-    let totalGal := spirits + sparkling + still + cooler + beer + draft
-    [charge .excise s!"Hawaii liquor tax" totalGal id
-       (fun _ => (spirits * 598 + sparkling * 212 + still * 138 + cooler * 85 + beer * 93 + draft * 54) / 100)
-       (level := .state) (statute := s!"HRS Ch. 244D; {g.year}")]
-
--- snippet a7722c18
--- USC-WV-a7722c18 | W. Va. Code §§ 11-17-3, 11-17-4b
-def r_a7722c18 (g : CanonGlobal) : List Charge :=
-  match input g "wvTobaccoTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let packs := pos (intField o "cigarettePacks")
-    let otp := pos (intField o "otpWholesalePrice")
-    let ecigMl := pos (intField o "eCigLiquidMl")
-    [charge .excise s!"West Virginia tobacco tax" (packs + otp + ecigMl) id
-       (fun _ => (packs * 1200 + ecigMl * 75) / 1000 + bpOf otp 1200)
-       (level := .state) (statute := s!"W. Va. Code §§ 11-17-3, 11-17-4b; {g.year}")]
-
--- snippet b9ce5333
--- USC-HI-b9ce5333 | HRS Ch. 249
-def r_b9ce5333 (g : CanonGlobal) : List Charge :=
-  match input g "hiVehicleRoadUsage" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let miles := pos (intField o "evMiles")
-    let hiRuc :=
-      if boolField o "militaryExempt" then 0
-      else if boolField o "flatOption" then 50
-      else min 50 (miles * 8 / 1000)
-    let latePenalty :=
-      if boolField o "lateRenewal" then (if boolField o "commercial" then 40 else 16) else 0
-    [charge .other s!"Hawaii vehicle road usage charge" miles id
-       (fun _ => hiRuc + latePenalty)
-       (level := .state) (statute := s!"HRS Ch. 249; {g.year}")]
-
--- snippet d155fbaa
--- USC-HI-d155fbaa | HRS § 46-1.5; Ch. 237D; Ch. 237
-def r_d155fbaa (g : CanonGlobal) : List Charge :=
-  match input g "hiCountyLocalTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let tatReceipts := pos (intField o "transientAccommodationsReceipts")
-    let ctatRateRaw := pos (intField o "ctatRateBp")
-    let ctatRate := if ctatRateRaw > 0 then min ctatRateRaw 300 else 300
-    let getSales := pos (intField o "getTaxableSales")
-    let getSurcharge := if g.year <= 2030 then bpOf getSales 50 else 0
-    [charge .salesTax s!"Hawaii county local tax" (tatReceipts + getSales) id
-       (fun _ => bpOf tatReceipts ctatRate + getSurcharge)
-       (level := .local) (statute := s!"HRS § 46-1.5; Ch. 237D; Ch. 237; {g.year}")]
-
--- snippet e5ff1913
--- USC-HI-e5ff1913 | HRS Ch. 239
-def r_e5ff1913 (g : CanonGlobal) : List Charge :=
-  match input g "hiPublicServiceTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let utilGross := pos (intField o "utilityGrossIncome")
-    let utilNet := pos (intField o "utilityNetIncome")
-    let carrierGross := pos (intField o "carrierGrossIncome")
-    let wholesaleGross := pos (intField o "wholesaleGrossIncome")
-    let airlineGross := pos (intField o "airlineGrossIncome")
-    let rawExcess := if utilGross > 0 then min 42000 (max 18850 (267500 * utilNet / utilGross - 21275)) else 18850
-    let excessPpm := if boolField o "countyPropertyExempt" then rawExcess else if utilNet > 0 then rawExcess else 0
-    let airlineBp := if boolField o "studentFareSchedule" then 300 else 400
-    let totalGross := utilGross + carrierGross + wholesaleGross + airlineGross
-    [charge .excise s!"Hawaii public service company tax" totalGross id
-       (fun _ =>
-         utilGross * (40000 + excessPpm) / 1000000 +
-         bpOf carrierGross 535 +
-         bpOf wholesaleGross 50 +
-         bpOf airlineGross airlineBp)
-       (level := .state) (statute := s!"HRS Ch. 239; {g.year}")]
-
--- snippet eb236722
--- USC-WV-eb236722 | W. Va. Code § 11-19-2
-def r_eb236722 (g : CanonGlobal) : List Charge :=
-  match input g "wvSoftDrinkTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let bottled := pos (intField o "bottledUnits")
-    let syrup := pos (intField o "syrupGallons")
-    let dryOz := pos (intField o "dryOunces")
-    [charge .excise s!"West Virginia soft drink tax" (bottled + syrup + dryOz) id
-       (fun _ => (bottled + dryOz + syrup * 80) / 100)
-       (level := .state) (statute := s!"W. Va. Code § 11-19-2; {g.year}")]
-
--- snippet f29b01ba
--- USC-HI-f29b01ba | HRS Ch. 241
-def r_f29b01ba (g : CanonGlobal) : List Charge :=
-  match input g "hiFinancialCorpFranchise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .cit s!"Hawaii financial corporation franchise tax" (pos (intField o "netIncome")) id
-       (fun x => bpOf x 792)
-       (level := .state) (statute := s!"HRS Ch. 241; {g.year}")]
-
--- snippet f939e84a
--- USC-WV-f939e84a | W. Va. Code § 11-14C-5
-def r_f939e84a (g : CanonGlobal) : List Charge :=
-  match input g "wvMotorFuelTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let awpCents := max (intField o "avgWholesalePriceCents") 304
-    let rateTenThousandths := 2050 + awpCents * 5
-    [charge .excise s!"West Virginia motor fuel excise tax" (pos (intField o "gallons")) id
-       (fun x => x * rateTenThousandths / 10000)
-       (level := .state) (statute := s!"W. Va. Code § 11-14C-5; {g.year}")]
+    if maxRegBp == 0 then [] else
+    let assessed :=
+      let adj := pos (intField o "adjustedAssessedValue")
+      if adj > 0 then adj
+      else
+        let av := pos (intField o "assessedValue")
+        if av > 0 then av
+        else
+          let mv := max (pos (intField o "trueValue")) (pos (intField o "marketValue"))
+          divR .halfUp (mv * 60) 100
+    let homesteadEx :=
+      if cls == 2 && (boolField o "isHomesteadSeniorOrDisabled" || boolField o "homesteadExemption") then 20000 else 0
+    let taxable := pos (assessed - homesteadEx)
+    let regSupplied := max (pos (intField o "regularLevyBp")) (pos (intField o "levyRateBp"))
+    let regBp := if regSupplied > 0 then min regSupplied maxRegBp else maxRegBp
+    let excessBp := min (pos (intField o "excessLevyBp")) (maxRegBp / 2)
+    let bondBp := pos (intField o "bondLevyBp")
+    let totalBp := regBp + excessBp + bondBp
+    let exempt := boolField o "isExempt" || boolField o "determinedExempt"
+    let due := if exempt then 0 else divR .halfUp (taxable * totalBp) 10000
+    [charge .propertyRecurrent s!"West Virginia Class {cls} property tax" taxable id
+       (fun _ => due)
+       (level := .local)
+       (statute := s!"W. Va. Const. Art. X, §§ 1, 1b; W. Va. Code §§ 11-3-1, 11-8-5, 11-8-6; {g.year}")]
 
 def family : Family :=
   { name := "1200 usb3g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_014768f0 g ++ r_02e28704 g ++ r_033b9d5a g ++ r_03a4d20a g ++ r_03bbb193 g ++ r_03cbfead g ++ r_04842ac9 g ++ r_04dad652 g ++ r_0611cd4f g ++ r_06366b28 g ++ r_06aea0c0 g ++ r_06c9c727 g ++ r_08302dd1 g ++ r_08981f73 g ++ r_0a23841f g ++ r_0b2f5ff1 g ++ r_0de9a86d g ++ r_108f2769 g ++ r_1202a976 g ++ r_12fe14fa g ++ r_1393e6da g ++ r_143c0ec1 g ++ r_179b9ead g ++ r_18f214fc g ++ r_19506a39 g ++ r_197adeb5 g ++ r_19f86792 g ++ r_1b1a8ff8 g ++ r_1ba5d40a g ++ r_1d8bd019 g ++ r_1dc46b73 g ++ r_1e7cde26 g ++ r_20324099 g ++ r_22f9b533 g ++ r_230f23eb g ++ r_24333ff5 g ++ r_260cd238 g ++ r_29f98643 g ++ r_2a2d53cb g ++ r_2b1d065d g ++ r_2c0680e1 g ++ r_2c288824 g ++ r_2c40e45c g ++ r_2cc5fa30 g ++ r_2cf564ac g ++ r_2f7de211 g ++ r_2fe87839 g ++ r_30497270 g ++ r_3134f796 g ++ r_31d2789e g ++ r_339d170d g ++ r_35f154f3 g ++ r_37db4d43 g ++ r_387a5399 g ++ r_39079f2b g ++ r_3a25f896 g ++ r_3a7f31d3 g ++ r_3c4db687 g ++ r_3ca537fa g ++ r_3e2d6145 g ++ r_3f54e13d g ++ r_406aac44 g ++ r_41400058 g ++ r_41cb83f6 g ++ r_45ef5b33 g ++ r_478b92cc g ++ r_4960acca g ++ r_4afe850f g ++ r_4c672a4c g ++ r_4d147ba2 g ++ r_4f5c91f8 g ++ r_4fa07d9b g ++ r_4fcb64c1 g ++ r_4ff2b69b g ++ r_513633e9 g ++ r_52d24cd2 g ++ r_540f072a g ++ r_546fcde0 g ++ r_54a03e94 g ++ r_54d2b25b g ++ r_55a51ef7 g ++ r_563b8730 g ++ r_56625a42 g ++ r_56f4cdf1 g ++ r_57b31b4f g ++ r_581fadc9 g ++ r_590a8211 g ++ r_5a1f6a56 g ++ r_5c833bed g ++ r_5e066147 g ++ r_634a4bcc g ++ r_654c4422 g ++ r_66740b7b g ++ r_6c7092b1 g ++ r_6c9e2fef g ++ r_6cf230b9 g ++ r_6e7fa276 g ++ r_6f6f7ee7 g ++ r_70287530 g ++ r_735adc7b g ++ r_739ed285 g ++ r_7553a9c5 g ++ r_75acfb65 g ++ r_7690602f g ++ r_7b764bdc g ++ r_7c217ad1 g ++ r_7c32c3cf g ++ r_7d345b9d g ++ r_7d6cf984 g ++ r_7e3dba9c g ++ r_80634db8 g ++ r_8284cbec g ++ r_82dd282b g ++ r_834a2088 g ++ r_84fad157 g ++ r_86665f97 g ++ r_87054fc3 g ++ r_87659a12 g ++ r_888cd4d1 g ++ r_88d7cec0 g ++ r_88ee2948 g ++ r_8abf477a g ++ r_8b270b1d g ++ r_8bf2061c g ++ r_8c318a79 g ++ r_8cf5f7f0 g ++ r_8d402464 g ++ r_8e03b941 g ++ r_8e6a51de g ++ r_8f065dfc g ++ r_9108a43a g ++ r_910ad5e4 g ++ r_9166cca6 g ++ r_9226880f g ++ r_93477c27 g ++ r_9414ac45 g ++ r_943cacc0 g ++ r_951899f9 g ++ r_96578aed g ++ r_98231b2c g ++ r_98458458 g ++ r_99f06e43 g ++ r_9b31fefb g ++ r_9cfd76da g ++ r_9ee483fa g ++ r_9f325b1c g ++ r_9fa224a5 g ++ r_9fe66c72 g ++ r_a040888c g ++ r_a06aef64 g ++ r_a2fd4b50 g ++ r_a5f9042e g ++ r_a72b48bd g ++ r_a73e7298 g ++ r_a88f44ee g ++ r_a9b03d7d g ++ r_ab08e66e g ++ r_ab1f1e34 g ++ r_ab78cd24 g ++ r_ad6bb789 g ++ r_ae670279 g ++ r_aef14d11 g ++ r_aefba536 g ++ r_aeff330e g ++ r_afd5c8f5 g ++ r_b07012a9 g ++ r_b0eca14e g ++ r_b295bef2 g ++ r_b708b1c1 g ++ r_b88e4198 g ++ r_b96b5898 g ++ r_bb168413 g ++ r_bdde4895 g ++ r_bea0a5a8 g ++ r_bf5a5b88 g ++ r_bfca038d g ++ r_bfe73749 g ++ r_c094d7f9 g ++ r_c2138360 g ++ r_c3b42e4b g ++ r_c3cdda5b g ++ r_c428163a g ++ r_c8f51bae g ++ r_c910a2f7 g ++ r_c97298a9 g ++ r_c9b6e790 g ++ r_c9bb3631 g ++ r_ca404fe3 g ++ r_cc16c188 g ++ r_cc3a179b g ++ r_cf2a31da g ++ r_cfc2cd5f g ++ r_d3939f0e g ++ r_d5000071 g ++ r_d66970d5 g ++ r_d72bfce9 g ++ r_d7e2df73 g ++ r_d862e401 g ++ r_d99885dc g ++ r_dc46ba4a g ++ r_dd7501e1 g ++ r_ddf109ae g ++ r_de09112a g ++ r_de457282 g ++ r_de6e8eb0 g ++ r_df252ec2 g ++ r_e020b50a g ++ r_e0fcf674 g ++ r_e1142a6a g ++ r_e2ad7f33 g ++ r_e3102302 g ++ r_e7afc537 g ++ r_ebc11fde g ++ r_ed76e9bb g ++ r_edc0a7e0 g ++ r_eeec4701 g ++ r_eef3a987 g ++ r_efb4728a g ++ r_f157a940 g ++ r_f2728384 g ++ r_f305e858 g ++ r_f330b1fe g ++ r_f390d207 g ++ r_f9cc89ba g ++ r_fa900e3e g ++ r_fb5f297b g ++ r_fe0e9812 g ++ r_fe433630 g ++ r_feee1383 g ++ r_ff3feb7e g ++ r_fff27108 g ++ r_09ff3249 g ++ r_14028b4f g ++ r_1e3c062e g ++ r_22d5e0c5 g ++ r_260f04e8 g ++ r_4c7176d2 g ++ r_4f21362e g ++ r_6092c98e g ++ r_62783a63 g ++ r_79535fc2 g ++ r_92b41ead g ++ r_9d91b6e1 g ++ r_9e2bd5ca g ++ r_a06bab16 g ++ r_a7722c18 g ++ r_b9ce5333 g ++ r_d155fbaa g ++ r_e5ff1913 g ++ r_eb236722 g ++ r_f29b01ba g ++ r_f939e84a g }
+    run := fun _ g _ => r_014768f0 g ++ r_02e28704 g ++ r_033b9d5a g ++ r_03a4d20a g ++ r_03bbb193 g ++ r_03cbfead g ++ r_04842ac9 g ++ r_04dad652 g ++ r_0611cd4f g ++ r_06366b28 g ++ r_06aea0c0 g ++ r_06c9c727 g ++ r_08302dd1 g ++ r_08981f73 g ++ r_0a23841f g ++ r_0b2f5ff1 g ++ r_0de9a86d g ++ r_1202a976 g ++ r_12fe14fa g ++ r_1393e6da g ++ r_143c0ec1 g ++ r_179b9ead g ++ r_18f214fc g ++ r_19506a39 g ++ r_197adeb5 g ++ r_19f86792 g ++ r_1b1a8ff8 g ++ r_1ba5d40a g ++ r_1d8bd019 g ++ r_1dc46b73 g ++ r_1e7cde26 g ++ r_20324099 g ++ r_22f9b533 g ++ r_230f23eb g ++ r_24333ff5 g ++ r_260cd238 g ++ r_29f98643 g ++ r_2a2d53cb g ++ r_2b1d065d g ++ r_2c0680e1 g ++ r_2c288824 g ++ r_2c40e45c g ++ r_2cc5fa30 g ++ r_2cf564ac g ++ r_2f7de211 g ++ r_2fe87839 g ++ r_30497270 g ++ r_3134f796 g ++ r_31d2789e g ++ r_339d170d g ++ r_35f154f3 g ++ r_37db4d43 g ++ r_387a5399 g ++ r_39079f2b g ++ r_3a25f896 g ++ r_3a7f31d3 g ++ r_3c4db687 g ++ r_3ca537fa g ++ r_3e2d6145 g ++ r_3f54e13d g ++ r_406aac44 g ++ r_41400058 g ++ r_41cb83f6 g ++ r_45ef5b33 g ++ r_478b92cc g ++ r_4960acca g ++ r_4afe850f g ++ r_4c672a4c g ++ r_4d147ba2 g ++ r_4f5c91f8 g ++ r_4fa07d9b g ++ r_4fcb64c1 g ++ r_4ff2b69b g ++ r_513633e9 g ++ r_52d24cd2 g ++ r_540f072a g ++ r_546fcde0 g ++ r_54a03e94 g ++ r_54d2b25b g ++ r_55a51ef7 g ++ r_563b8730 g ++ r_56625a42 g ++ r_56f4cdf1 g ++ r_57b31b4f g ++ r_581fadc9 g ++ r_590a8211 g ++ r_5a1f6a56 g ++ r_5c833bed g ++ r_5e066147 g ++ r_634a4bcc g ++ r_654c4422 g ++ r_66740b7b g ++ r_6c7092b1 g ++ r_6c9e2fef g ++ r_6cf230b9 g ++ r_6e7fa276 g ++ r_6f6f7ee7 g ++ r_70287530 g ++ r_735adc7b g ++ r_739ed285 g ++ r_7553a9c5 g ++ r_75acfb65 g ++ r_7690602f g ++ r_7b764bdc g ++ r_7c217ad1 g ++ r_7c32c3cf g ++ r_7d345b9d g ++ r_7d6cf984 g ++ r_7e3dba9c g ++ r_80634db8 g ++ r_8284cbec g ++ r_82dd282b g ++ r_834a2088 g ++ r_84fad157 g ++ r_86665f97 g ++ r_87054fc3 g ++ r_87659a12 g ++ r_888cd4d1 g ++ r_88d7cec0 g ++ r_88ee2948 g ++ r_8abf477a g ++ r_8b270b1d g ++ r_8bf2061c g ++ r_8c318a79 g ++ r_8cf5f7f0 g ++ r_8d402464 g ++ r_8e03b941 g ++ r_8e6a51de g ++ r_8f065dfc g ++ r_9108a43a g ++ r_910ad5e4 g ++ r_9166cca6 g ++ r_9226880f g ++ r_93477c27 g ++ r_9414ac45 g ++ r_943cacc0 g ++ r_951899f9 g ++ r_96578aed g ++ r_98231b2c g ++ r_98458458 g ++ r_99f06e43 g ++ r_9b31fefb g ++ r_9cfd76da g ++ r_9ee483fa g ++ r_9f325b1c g ++ r_9fa224a5 g ++ r_9fe66c72 g ++ r_a040888c g ++ r_a06aef64 g ++ r_a2fd4b50 g ++ r_a5f9042e g ++ r_a72b48bd g ++ r_a73e7298 g ++ r_a88f44ee g ++ r_a9b03d7d g ++ r_ab08e66e g ++ r_ab1f1e34 g ++ r_ab78cd24 g ++ r_ad6bb789 g ++ r_ae670279 g ++ r_aef14d11 g ++ r_aefba536 g ++ r_aeff330e g ++ r_afd5c8f5 g ++ r_b07012a9 g ++ r_b295bef2 g ++ r_b708b1c1 g ++ r_b88e4198 g ++ r_b96b5898 g ++ r_bb168413 g ++ r_bdde4895 g ++ r_bea0a5a8 g ++ r_bf5a5b88 g ++ r_bfca038d g ++ r_bfe73749 g ++ r_c094d7f9 g ++ r_c2138360 g ++ r_c3b42e4b g ++ r_c3cdda5b g ++ r_c428163a g ++ r_c8f51bae g ++ r_c910a2f7 g ++ r_c97298a9 g ++ r_c9b6e790 g ++ r_c9bb3631 g ++ r_ca404fe3 g ++ r_cc16c188 g ++ r_cc3a179b g ++ r_cf2a31da g ++ r_cfc2cd5f g ++ r_d3939f0e g ++ r_d5000071 g ++ r_d66970d5 g ++ r_d72bfce9 g ++ r_d7e2df73 g ++ r_d862e401 g ++ r_d99885dc g ++ r_dc46ba4a g ++ r_dd7501e1 g ++ r_ddf109ae g ++ r_de09112a g ++ r_de457282 g ++ r_de6e8eb0 g ++ r_df252ec2 g ++ r_e020b50a g ++ r_e0fcf674 g ++ r_e1142a6a g ++ r_e2ad7f33 g ++ r_e3102302 g ++ r_e7afc537 g ++ r_ebc11fde g ++ r_ed76e9bb g ++ r_edc0a7e0 g ++ r_eeec4701 g ++ r_eef3a987 g ++ r_efb4728a g ++ r_f157a940 g ++ r_f2728384 g ++ r_f305e858 g ++ r_f330b1fe g ++ r_f390d207 g ++ r_f9cc89ba g ++ r_fa900e3e g ++ r_fb5f297b g ++ r_fe0e9812 g ++ r_fe433630 g ++ r_feee1383 g ++ r_ff3feb7e g ++ r_fff27108 g ++ r_108f2769 g ++ r_b0eca14e g ++ r_609d5873 g ++ r_f05d77d0 g ++ r_cce461c8 g ++ r_7e516a11 g }
 
 def families : List Family := [family]
 
