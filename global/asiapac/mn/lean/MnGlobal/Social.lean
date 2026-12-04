@@ -137,7 +137,12 @@ def workSvcCharges (year : Nat) (g : CanonGlobal) : List Charge :=
     let domSvc := isum ((pIncs.filter fun i => i.kindStr == "services" && !i.foreign).map (·.amount))
     let forSvc := isum ((pIncs.filter fun i => i.kindStr == "services" && i.foreign).map (·.amount))
     let forSvcWht := isum ((pIncs.filter fun i => i.kindStr == "services" && i.foreign).map (·.withheld))
-    let w := (g.household.adults.getD p default).wages
+    let a := g.household.adults.getD p default
+    let w := a.wages
+    let priorOwnHi :=
+      if year == 2026 && g.household.year == 2026 && (domW > 0 || domDir > 0 || domSvc > 0) then
+        MnTax.ownAccountHealth g.household a ((arrField g.household.raw "adults").getD p Lean.Json.null)
+      else 0
     let ev := s!"adult {p + 1}"
     let tiWage := pos (w - MnTax.employeeSocial w year) -- PIT 14.1; SIGL 18.1/19.4, monthly minimum in this rule year.
     let net0 := if w > 0 then MnTax.netTaxAt tiWage else 0
@@ -245,6 +250,9 @@ def workSvcCharges (year : Nat) (g : CanonGlobal) : List Charge :=
     ++ (if ftcForSvc > 0 then [flatCharge .pit "ХХОАТ гадаад улсад төлсөн татварын хөнгөлөлт (FTC — services)" (-ftcForSvc)
         (event := ev) (level := .central) (bearer := .entity) (base := forSvcWht)
         (statute := "PIT law (2019) arts. 24.1-24.3; CIT law art. 23 (ordinary FTC capped at MN PIT due)")] else [])
+    ++ (if priorOwnHi > 0 then [flatCharge .sscEmployee "Эрүүл мэндийн даатгал — 6.1.1 давхардал хасалт (Art. 6.1.1 HI supersedes flat HI)" (-priorOwnHi)
+        (event := ev) (level := .social) (bearer := .entity) (base := 0)
+        (statute := "Health Insurance Law (2015, lawId 10922) arts. 6.1.1, 6.1.12 (person covered by 6.1.1 remuneration HI does not also pay flat 6.1.2/6.1.12 HI)")] else [])
 
 def workServiceFam (year : Nat) : Family :=
   { name := "1100/2100/2200 work and hired-service contracts (SIGL 7.4.10, PIT 7.1.6)",
@@ -299,5 +307,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (workSvcCharges 2026 { id := "t", household := { id := "t", adults := [{ wages := 0 }] }, incomes := [{ kind := .services, amount := 50000000, foreign := true, withheld := 2000000 }] }).map (·.due) == [5000000, -2000000]
 -- Foreign wages via incomes array (50m, withheld=2m): pit=5,000,000, ftc=-2,000,000
 #guard (workSvcCharges 2026 { id := "t", household := { id := "t", adults := [{ wages := 0 }] }, incomes := [{ kind := .wages, amount := 50000000, foreign := true, withheld := 2000000 }] }).map (·.due) == [5000000, -2000000]
+
+-- 2026 domestic services with wages=0: Art. 6.1.1 HI supersedes flat Art. 6.1.12 HI (-190,080 offset)
+#guard (workSvcCharges 2026 { id := "t", household := { id := "t", year := 2026, adults := [{ wages := 0 }] }, incomes := [{ kind := .services, amount := 50000000 }] }).map (·.due) == [4649996, 999996, 4750000, 1000000, 4435000, -190080]
 
 end MnGlobal.Social

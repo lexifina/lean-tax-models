@@ -1,5 +1,6 @@
 import BdGlobal.Model
 import BdGlobal.Y2026.Pit
+import BdGlobal.Y2026.Req70AdvanceTaxInterest
 
 /-!
 # Bangladesh: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -46,10 +47,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => (Pit.k26.computeWith args c).toJson) Pit.evidence,
     families := familyYear,
+    extra := [BdGlobal.Y2026.Req70AdvanceTaxInterest.family],
     absent := [{ oecd := .payroll, why := "Not levied: FA 2026 creates no payroll tax; Finance Act 2026 (Act 96 of 2026, gazette 30.6.2026; Bengali OCR): its section headers list every ITA 2023 section it amends" }],
     notes := ["Bangladesh 2026: kernel 2.10.0 dated model; family statuses in BdGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => BdGlobal.Corporate.unsupported args g ++ BdGlobal.Transfers.unsupported args g ++ BdGlobal.Capital.unsupported args g ++ BdGlobal.Consumption.carriedUnsupported2026 (carryInput g) ++ ((BdGlobal.Customs.unsupported args (carryInput g)).map (fun s => s ++ "; carried tariff schedule, 2026 unverified")) }
+    unsupported := fun args g => BdGlobal.Corporate.unsupported args g ++ BdGlobal.Transfers.unsupported args g ++ BdGlobal.Capital.unsupported args g ++ BdGlobal.Consumption.carriedUnsupported2026 (carryInput g) ++ ((BdGlobal.Customs.unsupported args (carryInput g)).map (fun s => s ++ "; carried tariff schedule, 2026 unverified")) ++ BdGlobal.Y2026.Req70AdvanceTaxInterest.unsupported args g }
 
 def model : GlobalModel := BdGlobal.model.forYear plan
 

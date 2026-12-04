@@ -257,7 +257,23 @@ def out (c : Canon) : Out :=
   let (t, ti) : Int × Int := match c.adult2? with
     | none => let ti := pos (netoAdult 0 a1 - ptkp c.married kids); (taxOn ti, ti) -- PMK 101/PMK.010/2016 Pasal 1(b): "tambahan untuk Wajib Pajak yang kawin"
     | some a2 =>
-      if c.married && (pos (a2.pension - pensiun a2.pension) + a2.selfEmployment > 0) then
+      let a1NoIncome := a1.wages <= 0 && a1.selfEmployment <= 0 && a1.pension <= 0 && coverBenefitForAdult c 0 <= 0
+      if c.married && c.year >= 2024 && a1NoIncome then
+        -- UU No. 7 Tahun 2021 (HPP) amending UU PPh Pasal 7 ayat (1) huruf a, b, d (effective tax year 2022)
+        -- and PMK No. 168 Tahun 2023 Pasal 9 ayat (3) (effective 1 January 2024, Pasal 25):
+        -- "Dalam hal karyawati kawin dapat menunjukkan keterangan tertulis dari pemerintah daerah setempat
+        -- serendah-rendahnya kecamatan yang menyatakan bahwa suaminya tidak menerima atau memperoleh penghasilan,
+        -- besarnya Penghasilan Tidak Kena Pajak merupakan Penghasilan Tidak Kena Pajak untuk dirinya sendiri ditambah
+        -- Penghasilan Tidak Kena Pajak untuk status kawin dan Penghasilan Tidak Kena Pajak untuk anggota keluarga
+        -- sedarah dan/ atau keluarga semenda dalam garis keturunan lurus serta anak angkat yang menjadi tanggungan
+        -- sepenuhnya."
+        -- When the first adult has no income, the earning spouse receives the married and dependant PTKP (K/x)
+        -- regardless of adult order (the local-government certificate condition is not a schema input and is
+        -- treated as satisfied when the other spouse has zero income; UU PPh Pasal 7(1)(c) Rp54,000,000 joined-spouse
+        -- addition applies only when both spouses have income joined).
+        let ti := pos (netoAdult 1 a2 - ptkp true kids)
+        (taxOn ti, ti)
+      else if c.married && (pos (a2.pension - pensiun a2.pension) + a2.selfEmployment > 0) then
         -- 2 Dec 2026: UU PPh Pasal 8 (1): the wife's employment income is left out of the
         -- joint assessment only when her income is "semata-mata diterima atau diperoleh dari satu pemberi kerja";
         -- with any other income all of it is joined to the husband's, with the Rp 54,000,000 addition for a wife
@@ -297,5 +313,23 @@ def out (c : Canon) : Out :=
 def country : Country := { code := "ID", name := "Indonesia (PPh orang pribadi)", currency := "IDR", year := "2025", compute := out }
 
 theorem sched_progressive : sched.progressive = true := by decide
+
+private def marriedPairProbe (year : Nat) (w1 w2 : Int) (nKids : Nat) : Canon :=
+  let kidsJson := String.intercalate "," (List.replicate nKids "{\"age\":10}")
+  let js := "{\"id\":\"t\",\"year\":" ++ toString year ++ ",\"married\":true,\"adults\":[{\"age\":45,\"wages\":" ++ toString w1 ++ "},{\"age\":45,\"wages\":" ++ toString w2 ++ "}],\"children\":[" ++ kidsJson ++ "]}"
+  match Lean.Json.parse js with
+  | .ok j => (match parseCanon j with | .ok c => c | .error _ => default)
+  | .error _ => default
+
+-- PMK 168/2023 Pasal 9 ayat (3): married one-earner couple receives K/x PTKP regardless of adult order (2025 & 2026)
+#guard (out (marriedPairProbe 2025 0 80000000 0)).incomeTax == (out (marriedPairProbe 2025 80000000 0 0)).incomeTax
+#guard (out (marriedPairProbe 2026 0 80000000 0)).incomeTax == (out (marriedPairProbe 2026 80000000 0 0)).incomeTax
+#guard (out (marriedPairProbe 2025 0 80000000 0)).incomeTax == 927500
+#guard (out (marriedPairProbe 2026 0 80000000 0)).incomeTax == 927500
+#guard (out (marriedPairProbe 2025 0 80000000 2)).incomeTax == (out (marriedPairProbe 2025 80000000 0 2)).incomeTax
+#guard (out (marriedPairProbe 2026 0 80000000 2)).incomeTax == (out (marriedPairProbe 2026 80000000 0 2)).incomeTax
+-- Ordinary two-earner married household unchanged (2025 & 2026)
+#guard (out (marriedPairProbe 2025 80000000 40000000 0)).incomeTax == 927500
+#guard (out (marriedPairProbe 2026 80000000 40000000 0)).incomeTax == 927500
 
 end IdTax

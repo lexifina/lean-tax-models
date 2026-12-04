@@ -65,7 +65,7 @@ og kvinder"), implied monthly hours = (annual wages / 12) / timelønssats across
 mapped to the Bilag 1 tiers (< 39 h/mo = 0, 39–<78 = 1/3, 78–<117 = 2/3, >= 117 = full A-sats).
 Returns `(employee, employer)` annual DKK; defaults to the male divisor when sex is unstated. -/
 def isFemaleSex (s : String) : Bool :=
-  let t := s.trim.toLower
+  let t := (String.ofList (s.toList.filter (!·.isWhitespace))).toLower
   t == "f" || t == "female" || t == "k" || t == "kvinde" || t == "woman"
 
 def adultSexJson (a : Lean.Json) : String :=

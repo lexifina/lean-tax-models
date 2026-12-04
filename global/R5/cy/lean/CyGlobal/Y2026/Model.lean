@@ -3,6 +3,7 @@ import CyGlobal.Y2026.Families
 import CyGlobal.Y2026.Consumption
 import CyGlobal.Y2026.Gratuity
 import CyGlobal.Y2026.Req77HomeLoan14B
+import CyGlobal.Y2026.Req81Ev14B
 
 /-!
 # Cyprus: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -39,11 +40,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => CyGlobal.Y2026.pitLine26 args c.raw) CyGlobal.Y2026.evidence,
     families := familyYear,
-    extra := [CyGlobal.Y2026.Gratuity.family, CyGlobal.Y2026.Req77HomeLoan14B.family, CyGlobal.landRegistryFees],
+    extra := [CyGlobal.Y2026.Gratuity.family, CyGlobal.Y2026.Req77HomeLoan14B.family, CyGlobal.Y2026.Req81Ev14B.family, CyGlobal.landRegistryFees],
     absent := [{ oecd := .propertyRecurrent, why := "Immovable property tax abolished from 1 January 2017 (Immovable Property Tax (Amendment) Law 2017); municipal and sewerage charges are fees" }],
     notes := ["Stamp duty: repealed from 1 January 2026 (Law 239(I)/2025)", "Cyprus 2026: kernel 2.10.0 dated model; family statuses in CyGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => CyGlobal.Y2026.unsupported26 g ++ CyGlobal.socialUnsupported g ++ CyGlobal.Y2026.Consumption.unsupported26 g ++ CyGlobal.Y2026.Gratuity.unsupported g ++ CyGlobal.Y2026.Req77HomeLoan14B.unsupported g }
+    unsupported := fun args g => CyGlobal.Y2026.unsupported26 g ++ CyGlobal.socialUnsupported g ++ CyGlobal.Y2026.Consumption.unsupported26 g ++ CyGlobal.Y2026.Gratuity.unsupported g ++ CyGlobal.Y2026.Req77HomeLoan14B.unsupported g ++ CyGlobal.Y2026.Req81Ev14B.unsupported g }
 
 def model : GlobalModel := CyGlobal.model.forYear plan
 
