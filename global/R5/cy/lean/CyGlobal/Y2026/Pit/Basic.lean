@@ -55,6 +55,9 @@ structure Person where
   p : Int := 0
   i : Int := 0
   d : Int := 0
+  /-- 2026-12-03: SDC Law 117(I)/2002 art. 3(1)(α) proviso (ii) (Law 245(I)/2025): household dividends from
+  profits of tax years up to and including 2025 paid by a Cyprus-resident company within 6 years of 2026-01-01 (cents). -/
+  dPre26 : Int := 0
   r : Int := 0
   g : Int := 0
   c : Int := 0
@@ -111,8 +114,17 @@ def sdc (o : Opts) (x : Person) : Int × Int × Int :=
   let ir := if total ≤ sdcInterestLowLimit then sdcInterestLow else sdcInterest
   -- The current SDC Law charges dividends (art. 3) and interest (art. 3Β);
   -- the 2025 rent charge in art. 3(2)(δ) is absent in the 2026 consolidation.
-  -- Y2026: SDC on dividends 5 % from 2026-01-01 (Law 245(I)/2025)
-  (mulBp (pos x.d) (if o.year == 2026 then 500 else sdcDividend), mulBp (pos x.i) ir,
+  -- Y2026: SDC Law 117(I)/2002 art. 3(1)(α) as replaced by Law 245(I)/2025 (effective 2026-01-01):
+  -- general rate 5 % ("σε ποσοστό πέντε τοις εκατό (5%)"); proviso (ii): dividends from a CY-resident
+  -- company within 6 years of 2026-01-01 out of profits of tax years up to and including 2025 bear 17 %
+  -- ("σε ποσοστό δεκαεπτά τοις εκατό (17%)").
+  let sdcD :=
+    if o.year == 2026 then
+      let pre := min (pos x.d) (pos x.dPre26)
+      mulBp (pos x.d - pre) 500 + mulBp pre sdcDividend
+    else
+      mulBp (pos x.d) sdcDividend
+  (sdcD, mulBp (pos x.i) ir,
     if o.year == 2026 then 0 else divR .halfUp (pos x.r * sdcRentBase * sdcRent) 100000000)
 
 /-- Income tax on taxable income `ti` (cents), Second Schedule 1(β). -/
@@ -185,7 +197,8 @@ def people (c : Canon) : List Person :=
     if n ≤ 1 then tot k else if idx = 0 then half1 (tot k) else half2 (tot k)
   (adults.zipIdx).map fun (a, idx) =>
     { age := (a.getObjValAs? Nat "age").toOption.getD 40, w := centsOf a "wages", s := centsOf a "selfEmployment", p := centsOf a "pension",
-      i := share "interest" idx, d := share "dividends" idx, r := share "rentalIncome" idx,
+      i := share "interest" idx, d := share "dividends" idx, dPre26 := share "dividendsFromPre2026Profits" idx,
+      r := share "rentalIncome" idx,
       g := share "capitalGains" idx, c := share "charitable" idx, pc := share "pensionContributions" idx,
       ex := strOf a "cyFirstEmployment" }
 
