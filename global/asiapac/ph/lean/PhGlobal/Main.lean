@@ -1,5 +1,6 @@
 import PhGlobal.Model
 import PhGlobal.Y2026.Model
+import PhGlobal.Y2026.FourPs
 import PhGlobal.CxeConcepts
 import PhGlobal.MF
 import PhGlobal.Residence
@@ -21,6 +22,7 @@ def businessDisposalCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Glob
 def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
--- residence (G-gfr2c-PH, 2026-11-30): PhGlobal.Residence.dated is the outermost layer (non-resident alien engaged in trade or business, NIRC s. 25 (A) (2))
+-- residence (G-gfr2c-PH, 2026-11-30): PhGlobal.Residence.dated wraps the concept layers (non-resident alien engaged in trade or business, NIRC s. 25 (A) (2))
+-- 4Ps (fixq_gs136, 2026-12-04): PhGlobal.Y2026.FourPs.dated adds statutory RA 11310 conditional cash grants on the 2026 key only
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (PhGlobal.Residence.dated (datedBusinessDisposalCoverage (PhGlobal.HouseholdConcepts.dated (PhGlobal.CxeConcepts.wrapD PhGlobal.MF.dated)))) args
+  TaxKernel.Global.datedMain legacyMain (PhGlobal.Y2026.FourPs.dated (PhGlobal.Residence.dated (datedBusinessDisposalCoverage (PhGlobal.HouseholdConcepts.dated (PhGlobal.CxeConcepts.wrapD PhGlobal.MF.dated))))) args
