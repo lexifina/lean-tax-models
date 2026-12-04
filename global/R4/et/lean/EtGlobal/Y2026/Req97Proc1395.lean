@@ -200,6 +200,19 @@ def catBAndMatInteractionCharges (g : CanonGlobal) : List Charge :=
     else []
   art50Charge ++ literalMatCharge ++ excludedNonBodyMat
 
+/-- Resolve corporate MAT base and statutory basis label (Art. 23(2)(a)-(d), (8)(a)). -/
+def companyMatBase (g : CanonGlobal) : Int × String :=
+  let co := g.raw.getObjValD "company"
+  let bankBase := pos (getInt g "etNetBankingIncome")
+  let insurerBase := pos (getInt g "etGrossPremiumIncome")
+  let commBase := pos (getInt g "etRegulatedCommission")
+  let revFallback := if g.company.turnover == 0 then pos (intField co "revenue") else 0
+  if bankBase > 0 then (bankBase, "bank net banking income (art. 23(2)(b))")
+  else if insurerBase > 0 then (insurerBase, "insurer gross premium income (art. 23(2)(c))")
+  else if commBase > 0 then (commBase, "price-regulated commission (art. 23(2)(d))")
+  else if revFallback > 0 then (revFallback, "company turnover/revenue (art. 23(2)(a), (8)(a))")
+  else (0, "")
+
 /-- Sub-rule 2: Corporate Minimum Alternative Tax (Art. 23(2)(a)-(d), (3), (6)-(7)).
     Handles `company.revenue` when `company.turnover == 0` (so `EtGlobal.corporate` has not yet assessed MAT),
     plus specialized bank, insurer, and price-regulated commission MAT bases. -/
@@ -208,18 +221,8 @@ def companyMatCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || isNonBody then []
   else if getBool g "etUnderLiquidation" false || getBool g "etDebtRestructuring" false then []
   else
-    let co := g.raw.getObjValD "company"
-    let bankBase := pos (getInt g "etNetBankingIncome")
-    let insurerBase := pos (getInt g "etGrossPremiumIncome")
-    let commBase := pos (getInt g "etRegulatedCommission")
-    let revFallback := if g.company.turnover == 0 then pos (intField co "revenue") else 0
-    let (matBase, basisLabel) :=
-      if bankBase > 0 then (bankBase, "bank net banking income (art. 23(2)(b))")
-      else if insurerBase > 0 then (insurerBase, "insurer gross premium income (art. 23(2)(c))")
-      else if commBase > 0 then (commBase, "price-regulated commission (art. 23(2)(d))")
-      else if revFallback > 0 then (revFallback, "company turnover/revenue (art. 23(2)(a), (8)(a))")
-      else (0, "")
-    if matBase <= 0 then []
+    let pair := companyMatBase g
+    if pair.1 <= 0 then []
     else
       let citBilled := R4.corpTax EtGlobal.citR EtGlobal.minT
         { g.company with profit := g.company.profit + EtGlobal.etInterestAddBack g } 1
@@ -227,8 +230,8 @@ def companyMatCharges (g : CanonGlobal) : List Charge :=
       let postHolidayCit := pos (getInt g "etPostHolidayCit")
       let creditAmt := if holiday then min citBilled postHolidayCit else citBilled
       [charge .cit "Minimum Alternative Tax (Proc. 1395/2025 art. 23)"
-        matBase id matGross (credit := creditAmt)
-        (event := s!"year ({basisLabel})")
+        pair.1 id matGross (credit := creditAmt)
+        (event := s!"year ({pair.2})")
         (statute := "Proc. 1395/2025 art. 2(11) (new art. 23(1)-(3), (6)-(8)); 2.5% MAT reduced by business income tax; in force 2026 (EFY 2019)")]
 
 /-- Sub-rule 3: Domestic transaction withholding tax (Proc. 1395/2025 art. 2(36)-(37), renumbered art. 97(1), (4)).
@@ -336,8 +339,7 @@ theorem companyMatCharges_wf (g : CanonGlobal) :
   · simp at hc
   · split at hc
     · simp at hc
-    · dsimp only at hc
-      split at hc
+    · split at hc
       · simp at hc
       · simp_all [charge_wf]
 
@@ -348,8 +350,7 @@ theorem domesticWhtCharges_wf (g : CanonGlobal) :
   dsimp only at hc
   split at hc
   · simp at hc
-  · dsimp only at hc
-    simp only [List.mem_append] at hc
+  · simp only [List.mem_append] at hc
     rcases hc with hc | hc <;> (split at hc <;> simp_all [charge_wf])
 
 theorem selfWithholdingCharges_wf (g : CanonGlobal) :
@@ -374,7 +375,6 @@ theorem run_wf (args : List String) (g : CanonGlobal) (prev : List Charge) :
     ∀ c ∈ run args g prev, c.WF := by
   intro c hc
   unfold run at hc
-  dsimp only at hc
   split at hc
   · simp at hc
   · simp only [List.mem_append] at hc

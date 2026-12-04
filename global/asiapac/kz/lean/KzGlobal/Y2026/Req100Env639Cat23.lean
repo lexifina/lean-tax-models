@@ -480,7 +480,10 @@ private def itemWasteRow? (j : Lean.Json) : Option WasteRow :=
   match fromKey "row" with
   | some r => some r
   | none =>
-    match fromKey "waste" with
+    match fromKey "code" with
+    | some r => some r
+    | none =>
+      match fromKey "waste" with
     | some r => some r
     | none =>
       match fromKey "pollutant" with

@@ -17,6 +17,7 @@ import KzGlobal.Y2026.Req83Env639
 import KzGlobal.Y2026.Req93Env639Water
 import KzGlobal.Y2026.Req98Map232
 import KzGlobal.Y2026.Req99Met781
+import KzGlobal.Y2026.Req100Env639Cat23
 
 /-!
 # Kazakhstan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -69,13 +70,13 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => (Pit.k26.computeWith args c).toJson) Pit.evidence,
     families := familyYear,
-    extra := (Subsoil.extra.filter (fun f => f.name != Subsoil.propertyTax.name && f.name != Subsoil.landTaxFamily.name && f.name != Subsoil.envFee.name)) ++ [Req36Prop592.family, Req37Land579.family, Req38Veh830.family, Req48Ukm538.family, Req60Osms820.family, Req67CondoLand583.family, Req68Div370.family, Req71Env640.family, Req83Env639.family, Req93Env639Water.family, Req98Map232.family, Req99Met781.family, SinglePayment.family],
+    extra := (Subsoil.extra.filter (fun f => f.name != Subsoil.propertyTax.name && f.name != Subsoil.landTaxFamily.name && f.name != Subsoil.envFee.name)) ++ [Req36Prop592.family, Req37Land579.family, Req38Veh830.family, Req48Ukm538.family, Req60Osms820.family, Req67CondoLand583.family, Req68Div370.family, Req71Env640.family, Req83Env639.family, Req93Env639Water.family, Req98Map232.family, Req99Met781.family, Req100Env639Cat23.family, SinglePayment.family],
     absent := [{ oecd := .wealth, why := "Not levied in 2026: not levied in 2026: Tax Code of 18 July 2025 No. 214-VIII (in force 1 Jan 2026; old.adilet.zan.kz text) art. 201 lists every tax: corporate and individual income tax, VAT, excise, rent tax on exports, subsoil taxes, social tax" },
                { oecd := .estate, why := "Not levied in 2026: not levied in 2026: Tax Code of 18 July 2025 No. 214-VIII (in force 1 Jan 2026; old.adilet.zan.kz text) art. 201 lists every tax: corporate and individual income tax, VAT, excise, rent tax on exports, subsoil taxes, social tax" },
                { oecd := .transactions, why := "Taxes on property transfers: not levied in 2026: Налоговый кодекс РК (2025) ст. 22 п. 2 and ст. 201 п. 1 (taxes: CIT, PIT, VAT, excise, export rent tax, subsoil-user taxes, social, vehicle, land, property, gambling business). The state duty for notarising contracts alienating real estate or vehicles (Tax Code 2025 art. 667 (1) 1)-3), e.g. \"другим лицам – 7 МРП;\") and the registration fees (art. 615 (1): \"Ставки регистрационных сборов определяются в размере, кратном месячному расчетному показателю (далее по тексту настоящей главы – МРП)\") are fixed amounts in MRP per act, not set by the transaction value (one step at a value of 30 MRP): charges for a service, not taxes in the OECD sense (a fee is a tax only when clearly out of proportion to the service), so heading 4400 holds no tax (old.adilet.zan.kz text)" }],
     notes := ["Kazakhstan 2026: kernel 2.10.0 dated model; family statuses in KzGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => Consumption.unsupported args g ++ KzGlobal.Y2026.Social.notes26 g ++ ((Subsoil.unsupported g).filter (fun s => !s.startsWith "4100 налог на имущество:" && !s.startsWith "4100 земельный налог:")) ++ Req36Prop592.unsupported g ++ Req37Land579.unsupported g ++ Req38Veh830.unsupported g ++ Req48Ukm538.unsupported g ++ Req60Osms820.unsupported g ++ Req67CondoLand583.unsupported g ++ Req68Div370.unsupported g ++ Req71Env640.unsupported g ++ Req83Env639.unsupported g ++ Req93Env639Water.unsupported g ++ Req98Map232.unsupported g ++ Req99Met781.unsupported g ++ SinglePayment.unsupported g }
+    unsupported := fun args g => Consumption.unsupported args g ++ KzGlobal.Y2026.Social.notes26 g ++ ((Subsoil.unsupported g).filter (fun s => !s.startsWith "4100 налог на имущество:" && !s.startsWith "4100 земельный налог:")) ++ Req36Prop592.unsupported g ++ Req37Land579.unsupported g ++ Req38Veh830.unsupported g ++ Req48Ukm538.unsupported g ++ Req60Osms820.unsupported g ++ Req67CondoLand583.unsupported g ++ Req68Div370.unsupported g ++ Req71Env640.unsupported g ++ Req83Env639.unsupported g ++ Req93Env639Water.unsupported g ++ Req98Map232.unsupported g ++ Req99Met781.unsupported g ++ Req100Env639Cat23.unsupported g ++ SinglePayment.unsupported g }
 
 def model : GlobalModel := KzGlobal.model.forYear plan
 

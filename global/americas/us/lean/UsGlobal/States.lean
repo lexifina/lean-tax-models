@@ -2360,6 +2360,186 @@ def utPtetCompanyCharges (g : CanonGlobal) : List Charge :=
       (statute := s!"Utah Code § 59-10-1403.2(2) ({g.year}): elective PTET at {rateBp}bp on {ti}")]
   else []
 
+structure WiEval26 where
+  wiAgi : Int
+  stdAmt : Int
+  exemp : Int
+  taxable : Int
+  gross : Int
+  nonrefCr : Int
+  refCr : Int
+  totalCr : Int
+  netTax : Int
+  usedLine16 : Bool
+
+def wiCharges26 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let ptetFlag := boolField h "ptetElection" false || boolField h "wiPtet" false
+  let pInc := pos (intField h "partnershipIncome")
+  let sInc := pos (intField h "sCorpIncome")
+  let ptetCharges : List Charge :=
+    (if ptetFlag && pInc > 0 then
+      let pTax := divR .halfUp (pInc * 790) BP
+      [charge .pit "Wisconsin partnership pass-through entity tax (PTET)" pInc id (fun _ => pTax) (level := .state)
+        (statute := "Wis. Stat. § 71.21(6)(a) (tax year 2026): electing partnership entity-level tax at 7.9% of Wisconsin-reportable net income")]
+    else [])
+    ++ (if ptetFlag && sInc > 0 then
+      let sTax := divR .halfUp (sInc * 790) BP
+      [charge .pit "Wisconsin S-corporation pass-through entity tax (PTET)" sInc id (fun _ => sTax) (level := .state)
+        (statute := "Wis. Stat. § 71.365(4m)(a) (tax year 2026): electing tax-option (S) corporation entity-level tax at 7.9% of Wisconsin-reportable net income")]
+    else [])
+  let p := UsGlobal.StateParams26.pWI
+  if g.household.adults.isEmpty then ptetCharges else
+  match UsGlobal.StateEngine26.fed26? g g.raw with
+  | none => ptetCharges
+  | some f =>
+    let married := g.household.married
+    let adults := g.household.adults
+    let kids := g.household.children
+    let fsRaw := (strField h "filingStatus").toLower
+    let filing : String :=
+      if fsRaw == "mfs" || fsRaw == "separate" || fsRaw == "marriedfilingseparately" || fsRaw == "married_filing_separately" then "mfs"
+      else if fsRaw == "hoh" || fsRaw == "headofhousehold" || fsRaw == "head_of_household" then "hoh"
+      else if fsRaw == "mfj" || fsRaw == "joint" || fsRaw == "marriedfilingjointly" || fsRaw == "married_filing_jointly" then "mfj"
+      else if fsRaw == "single" then "single"
+      else if married then "mfj"
+      else if adults.length == 1 && kids.any (fun c => c.age < 19) then "hoh"
+      else "single"
+    let filers := if filing == "mfj" then adults.take 2 else adults.take 1
+    let ssEx :=
+      if (arr (h.getObjValD "adults")).any (fun a => intField a "socialSecurity" > 0) then
+        match UsGlobal.StateEngine26.fed26? g (UsGlobal.StatePitB2.zeroKeys ["socialSecurity"] g.raw) with
+        | some f0 => pos (f.agi - f0.agi)
+        | none => 0
+      else 0
+    let usOblig := pos (intField h "usGovInterest") + pos (intField h "usTreasuryInterest")
+    let cg := pos g.household.capitalGains
+    let farmCgRaw := pos (intField h "farmCapitalGains") + pos (intField h "farmAssetCapitalGains")
+    let farmPortion := min cg farmCgRaw
+    let cgEx := divR .halfUp ((cg - farmPortion) * 3000 + farmPortion * 6000) BP
+    let both67 := filing == "mfj" && filers.length >= 2 && filers.all (fun a => a.age >= 67)
+    let pen16 :=
+      if both67 then min 48000 (isum (filers.map (fun a => pos a.pension)))
+      else isum (filers.map (fun a => if a.age >= 67 then min 24000 (pos a.pension) else 0))
+    let pen17Lim := if filing == "mfj" || filing == "mfs" then 30000 else 15000
+    let pen17 :=
+      if f.agi < pen17Lim then
+        isum (filers.map (fun a => if a.age >= 65 then min 5000 (pos a.pension) else 0))
+      else 0
+    let propTax := pos (intField h "propertyTaxPaid") + pos (intField h "propertyTaxesPaid") + pos (intField h "propertyTax")
+    let rentPaid := pos (intField h "rentPaid")
+    let rentEquiv := divR .halfUp (rentPaid * (if boolField h "heatIncluded" false then 20 else 25)) 100
+    let propRentTotal := propTax + rentEquiv
+    let wiItemAmt :=
+      if has h "wiItemizedDeductions" then pos (intField h "wiItemizedDeductions")
+      else if has h "itemizedDeductions" then pos (intField h "itemizedDeductions")
+      else pos (intField h "mortgageInterest") + pos (intField h "charitableContributions") + pos g.household.charitable
+    let earnedTot := isum (filers.map (fun a => pos a.wages + pos a.selfEmployment))
+    let evalWi := fun (useLine16 : Bool) =>
+      let penEx := if useLine16 then pen16 else pen17
+      let wiAgi := pos (f.agi - ssEx - usOblig - cgEx - penEx)
+      let stdAmt :=
+        match p.stdTable.find? (fun r => wiAgi < r.1) with
+        | some r =>
+          if filing == "mfj" then r.2.2.1
+          else if filing == "hoh" then r.2.2.2.1
+          else if filing == "mfs" then r.2.2.2.2
+          else r.2.1
+        | none => 0
+      let exemp := p.exTaxpayer
+        + (if filing == "mfj" then p.exSpouse else 0)
+        + kids.length * p.exDependent
+        + (filers.filter (fun a => a.age >= 65)).length * p.exAge65
+      let taxable := pos (wiAgi - stdAmt - exemp)
+      let gross := divR .halfUp (UsGlobal.StateEngine26.taxBp p filing taxable) BP
+      let nonrefCr : Int :=
+        if useLine16 then 0 else
+        let itemCr : Int := if wiItemAmt > stdAmt then divR .halfUp ((wiItemAmt - stdAmt) * 5) 100 else 0
+        let sptCap : Int := if filing == "mfs" || (married && filing == "hoh") then 150 else 300
+        let sptCr : Int := min sptCap (divR .halfUp (min (2500 : Int) propRentTotal * 12) 100)
+        let mccCr : Int :=
+          if filing == "mfj" && filers.length >= 2 then
+            let e0 := pos (filers[0]!.wages + filers[0]!.selfEmployment)
+            let e1 := pos (filers[1]!.wages + filers[1]!.selfEmployment)
+            min (480 : Int) (divR .halfUp (min (16000 : Int) (min e0 e1) * 3) 100)
+          else 0
+        min gross (itemCr + sptCr + mccCr)
+      let refCr : Int :=
+        if useLine16 then 0 else
+        let wiEitc : Int :=
+          if filing != "mfs" && kids.length >= 1 && f.eitc > 0 then
+            let pct := if kids.length == 1 then 4 else if kids.length == 2 then 11 else 34
+            divR .halfUp (f.eitc * pct) 100
+          else 0
+        let hhInc := pos (wiAgi + ssEx - 500 * kids.length)
+        let homesteadElig := propRentTotal > 0 && hhInc < 24680
+          && filers.any (fun a => a.age >= 18)
+          && (filers.any (fun a => a.age >= 62) || boolField h "disabled" false || earnedTot > 0)
+        let homesteadCr : Int :=
+          if !homesteadElig then 0 else
+          let propBase : Int := min (1460 : Int) propRentTotal
+          let red := if hhInc <= 8060 then 0 else divR .halfUp ((hhInc - 8060) * 8785) 100000
+          let diff := pos (propBase - red)
+          if diff == 0 then 0 else max (10 : Int) (min (1168 : Int) (divR .halfUp (diff * 80) 100))
+        wiEitc + homesteadCr
+      let totalCr := nonrefCr + refCr
+      ({ wiAgi, stdAmt, exemp, taxable, gross, nonrefCr, refCr, totalCr, netTax := gross - totalCr, usedLine16 := useLine16 } : WiEval26)
+    let chosen :=
+      if pen16 > 0 then
+        let optA := evalWi true
+        let optB := evalWi false
+        if optA.netTax <= optB.netTax then optA else optB
+      else evalWi false
+    let pitCharges :=
+      match UsGlobal.StateEngine26.partYearSource p g with
+      | some src =>
+        if chosen.wiAgi ≤ 0 then [] else
+        let s := min src chosen.wiAgi
+        let tax := divR .halfUp (pos chosen.gross * s) chosen.wiAgi
+        [charge .pit "Wisconsin income tax (part-year resident)" s (fun _ => chosen.taxable) (fun _ => tax) (level := .state)
+          (statute := s!"Wis. Stat. §§ 71.05, 71.06 (tax year 2026): part-year resident tax prorated {s}/{chosen.wiAgi}")]
+      | none =>
+        [charge .pit "Wisconsin income tax" chosen.wiAgi (fun _ => chosen.taxable) (fun _ => chosen.gross)
+          (credit := chosen.totalCr) (refundable := true) (level := .state)
+          (statute := s!"Wis. Stat. §§ 71.05, 71.06, 71.07, 71.51-.55 (tax year 2026): {filing} filing, WI AGI {chosen.wiAgi}, std ded {chosen.stdAmt}, exemp {chosen.exemp}, taxable {chosen.taxable}, gross {chosen.gross}, nonref credits {chosen.nonrefCr}, refundable credits {chosen.refCr}, Line16={chosen.usedLine16}")]
+    pitCharges ++ ptetCharges
+
+def wiCompanyCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.year != 2026 then [] else
+  let c := co g
+  if strField c "usState" != "WI" then [] else
+  let ptet := boolField c "ptetElection" false || boolField c "wiPtet" false
+  if !ptet then [] else
+  let et := (strField c "entityType").toLower
+  let pInc := pos (intField c "partnershipIncome")
+  let sInc := pos (intField c "sCorpIncome")
+  let genInc :=
+    if has c "wiNetIncome" then pos (intField c "wiNetIncome")
+    else if has c "netIncome" then pos (intField c "netIncome")
+    else pos (intField c "taxableIncome")
+  if pInc > 0 || sInc > 0 then
+    (if pInc > 0 then
+      let pTax := divR .halfUp (pInc * 790) BP
+      [charge .cit "Wisconsin partnership pass-through entity tax (PTET)" pInc id (fun _ => pTax) (level := .state)
+        (statute := "Wis. Stat. § 71.21(6)(a) (tax year 2026): electing partnership entity-level tax at 7.9% of Wisconsin-reportable net income")]
+    else [])
+    ++ (if sInc > 0 then
+      let sTax := divR .halfUp (sInc * 790) BP
+      [charge .cit "Wisconsin S-corporation pass-through entity tax (PTET)" sInc id (fun _ => sTax) (level := .state)
+        (statute := "Wis. Stat. § 71.365(4m)(a) (tax year 2026): electing tax-option (S) corporation entity-level tax at 7.9% of Wisconsin-reportable net income")]
+    else [])
+  else if genInc > 0 then
+    let tax := divR .halfUp (genInc * 790) BP
+    if et == "scorp" || et == "s_corp" || et == "s-corp" || et == "tax_option" then
+      [charge .cit "Wisconsin S-corporation pass-through entity tax (PTET)" genInc id (fun _ => tax) (level := .state)
+        (statute := "Wis. Stat. § 71.365(4m)(a) (tax year 2026): electing tax-option (S) corporation entity-level tax at 7.9% of Wisconsin-reportable net income")]
+    else
+      [charge .cit "Wisconsin partnership pass-through entity tax (PTET)" genInc id (fun _ => tax) (level := .state)
+        (statute := "Wis. Stat. § 71.21(6)(a) (tax year 2026): electing partnership entity-level tax at 7.9% of Wisconsin-reportable net income")]
+  else []
+
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -2382,6 +2562,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if st == "OK" then okCharges g
   else if g.year == 2026 && st == "HI" && hiNeedsCustom g then hiPitCustom g  -- uso24: HRS Ch. 235 rules beyond StateEngine26
   else if (g.year == 2025 || g.year == 2026) && st == "UT" then utCharges g  -- uso27: UT 2025-2026 PIT (Utah Code §§ 59-10-104 et seq.)
+  else if g.year == 2026 && st == "WI" then wiCharges26 g  -- uso28: WI 2026 MFS, credits, Homestead, SB L5/L16/L17, PTET
   else if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParams26.charges26 st g  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
   else if st == "CA" then
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
@@ -4893,6 +5074,7 @@ def keyed (g : CanonGlobal) : Bool :=
   || (g.entity == .company && (g.year == 2025 || g.year == 2026) && (has (co g) "utPtet" || (strField (co g) "usState" == "UT" && ["ptetElection", "utPtetElected"].any (has (co g) ·))))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "AL" && ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "MO" && ["ptetElection", "moPtetElected", "moPtet", "ptetCredit", "moPtetCredit", "moCorporateIncome"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "WI" && ["ptetElection", "wiPtet"].any (has (co g) ·))
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
@@ -5061,7 +5243,7 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g ++ StatePitB3.ptetCompanyCharges g ++ StatePitB2.ncCompanyCharges g ++ UsGlobal.WvPit.wvCompanyCharges g ++ alCompanyCharges g ++ moCompanyCharges g ++ utPtetCompanyCharges g else statePit g ++ PaPit.nonresCharges g ++ UsGlobal.StateParams26.nonres26 g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ MaEstate.charges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g ++ StatePitB3.ptetCompanyCharges g ++ StatePitB2.ncCompanyCharges g ++ UsGlobal.WvPit.wvCompanyCharges g ++ alCompanyCharges g ++ moCompanyCharges g ++ utPtetCompanyCharges g ++ wiCompanyCharges g else statePit g ++ PaPit.nonresCharges g ++ UsGlobal.StateParams26.nonres26 g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ MaEstate.charges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           -- usb1 30 Nov 2026: N.Y. Tax Law § 954 (a) (3): taxable gifts (IRC § 2503) within three years of death, deaths before 2032
