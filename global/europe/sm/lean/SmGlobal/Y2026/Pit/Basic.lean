@@ -95,13 +95,24 @@ def out (c : Canon) : Out :=
   let dependants := fun (i : Nat) => kids + (if spouseDep i then 1 else 0)
   let up := fun (i : Nat) (x : Int) => if dependants i > 2 then x + divR .halfUp (x * familyUplift) BP else x
   let contrib := (c.int? "sm_employeeContributions").getD 0
-  -- ISS Circolare Prot. n. 1376/UC/2026 (2 March 2026), Legge 157/2022 art. 21 c. 1 a) & c. 4:
-  -- 2026 employee social contributions are 7.80 % ISS (incl. 6.90 % pension) + 2.50 % FONDISS = 10.30 %,
-  -- deductible from employment income under Legge 166/2013 art. 15 c. 1 a) & art. 24 c. 4.
-  let eeSocOn := c.year == 2026 && (c.bool? "smEmployeeSocialConfirmed").getD false
+  -- 2026 employee social contributions (ISS + FONDISS), deductible from employment income under
+  -- Legge 166/2013 art. 15 c. 1 a) & art. 24 c. 4 and Legge 191/2011 art. 21:
+  -- * Fondo Pensioni Obbligatorio (ISS): 6.90 % — Legge 29 novembre 2022 n. 157 art. 21 c. 1 a) & c. 4
+  --   ("a carico del dipendente: 6,90%" from 1 Jan 2026); ISS Circolare Prot. n. 1376/UC/2026.
+  -- * Cassa Ammortizzatori Sociali (ISS): 0.50 % — Legge 31 marzo 2010 n. 73 art. 9 c. 1 b)
+  --   ("a carico di tutti i lavoratori dipendenti nella misura dello 0,5%"); ISS Circolare 1376/UC/2026.
+  -- * FONDISS (previdenza complementare): 2.50 % — Legge 6 dicembre 2011 n. 191 arts. 3, 15, 21 and
+  --   Legge 157/2022 art. 21 c. 3 & c. 4 ("a carico del dipendente: 2,50%" from 1 Jan 2026); workers who
+  --   had turned 50 at entry into force on 22 Dec 2011 (age >= 65 in 2026) are exempt under L. 191/2011 art. 3.
+  -- Total statutory OECD 2100 rate: 9.90 % (age < 65) or 7.40 % (age >= 65); the 0.40 % trade-union quota
+  -- (Legge 59/2016 arts. 12 & 38 c. 2) is excluded from OECD 2100.
+  let eeSocOn := c.year == 2026
   let contribFor := fun (a : Adult) (i : Nat) =>
     if i == 0 && (c.int? "sm_employeeContributions").isSome then contrib
-    else if eeSocOn then divR .halfUp (pos a.wages * 1030) 10000 else 0
+    else if eeSocOn then
+      let rate := if a.age < 65 then 990 else 740
+      divR .halfUp (pos a.wages * rate) 10000
+    else 0
   let eeSoc := if eeSocOn then sumInts ((as.zipIdx).map fun (a, i) => contribFor a i) else 0
   let spend := (c.int? "sm_smacSpending").getD 0
   -- child credits: share s = 0 equal halves, 1 all to the first adult, 2 all to the second

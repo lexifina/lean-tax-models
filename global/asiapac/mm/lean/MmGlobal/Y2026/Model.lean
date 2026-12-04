@@ -35,8 +35,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 corporate income tax and withholding" => .same "Union Taxation Law 2026 (NDSC Law No. 18/2026, in force 1.4.2026) s. 23 (a) 22 % on companies, non-resident aliens (non-salary), MIC businesses and SEEs, (b) 22 % cooperatives, (c) 17 % YSX-listed companies, s. 24 (a) 25 % oil and gas: same as UTL 2025 (research/src/mm/r4/utl2026.txt; A); the family books only the company income tax"
   | "5123 customs import duty (WTO IDB 2025)" =>
     .same "WTO IDB applied tariff notified for 2026 (HS 2022, member C104) read --year 2026 (cache customs/cache/idb/C104_2026, 186 requests) for the 22 HS6 of customs/packs/mm.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C104): 16 ..."
-  | "2200 employer social contributions" =>
-    .same "PwC Worldwide Tax Summaries Myanmar, corporate other taxes, last reviewed 9 September 2026: employer 3 % (employee 2 %) of total salaries, maximum MMK 9,000 a month for the employer (MMK 6,000 employee), employers with five or more employees: the 2025 model values."
+  | "2200 employer social contributions" => .replace [MmGlobal.Social.fam26]
   | "1100 Capital gains tax of individuals (Union Taxation Law s. 27 (b)) (Y3)" => .replace [MmGlobal.Y3Income5.family26]
   | _ => .unknown
 
@@ -47,7 +46,7 @@ def plan : YearPlan :=
     -- Official original:, PDF p. 24, effective 2026-04-01,
     -- SHA256 7633e46e26dc6d59147ccbe3264d6a8ff40908b524ee0160f4d6df2af35c29d3; URL in owners/MM/SOURCES.md.
     -- The 2025 s. 19(a) citation is already recorded in the shared MmTax/Basic.lean source.
-    pit := .same "Union Taxation Law 2026 (NDSC Law No. 18/2026 of 15.3.2026, in force 1.4.2026; IRD PDF) ss. 19 (a) (annual individual salary up to MMK 4 800 000 exempt), 19 (b) (salary above that limit taxed), 19 (c) (0/5/10/15/20/25 % at 2 000 000 / 10 000 000 / 30 000 000 / 50 000 000 / 70 000 000), 21-22 reliefs, 24, 27 (b) (gains 10 %), 28 (10 000 000): equal to UTL 2025, which the 1.x model encodes (no year branch in the 1.x) (mm pit, A)",
+    pit := .line (fun args c => (MmTax.country26.computeWith args c).toJson) "Union Taxation Law 2026 (NDSC Law No. 18/2026 of 15.3.2026, in force 1.4.2026; IRD PDF) ss. 19 (a)-(c), 21-22, 24, 27 (b), 28 (PIT equal to UTL 2025); Social Security Law 2012 (Law 15/2012) ss. 11(a), 15(a), 17, 18 and Social Security Rules (Notification 41/2014) Rules 54(a), 55(a)(i), 56(a): 2 % employee social security contribution capped at MMK 300,000/month (MMK 6,000/month max; MOL mol.gov.mm/?p=38850 and FY 2026-27 MOL aggregate receipts)",
     families := familyYear,
     absent := [{ oecd := .payroll, why := "V-IX hold every Union tax and rate for FY 2026-27 and s. 34 (a)-(u) lists the other Union taxes left to existing law; the s. 34 list is the same 21 items as UTL 2025 s. 34 (excise, licence fees, l ... (apply_same)" }, { oecd := .wealth, why := "V-IX hold every Union tax and rate for FY 2026-27 and s. 34 (a)-(u) lists the other Union taxes left to existing law; the s. 34 list is the same 21 items as UTL 2025 s. 34 (excise, licence fees, l ... (apply_same)" }, { oecd := .estate, why := "V-IX hold every Union tax and rate for FY 2026-27 and s. 34 (a)-(u) lists the other Union taxes left to existing law; the s. 34 list is the same 21 items as UTL 2025 s. 34 (excise, licence fees, l ... (apply_same)" }],
     notes := ["Myanmar 2026: kernel 2.10.0 dated model; family statuses in MmGlobal/Y2026/Model.lean"],

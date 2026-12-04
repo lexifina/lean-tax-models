@@ -313,6 +313,12 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     else 0))
   let ssEx := if p.ssRule == "age_tiers" then 0 else ssEx
   let penEx := if p.ssRule == "age_tiers" then tierEx else penEx
+  -- S.C. Code § 12-6-1170(A)(1) (tax year 2026): up to $3,000 qualified retirement income deduction per original owner under age 65;
+  -- at age 65+, the $10,000 (A)(1) deduction reduces the $15,000 (B) resident deduction dollar-for-dollar (modelled by exAge65 = 15000).
+  let penEx :=
+    if p.state == "SC" then
+      isum (idx.map (fun i => if ageOf i < 65 then min 3000 (pensionOf i) else 0))
+    else penEx
   let gain := pos (g.household.capitalGains + ra.capitalGains)
   let cgEx := divR .halfUp (gain * p.cgPct) BP
   let divEx := divR .halfUp (pos (g.household.dividends + ra.dividends) * p.divPct) BP
@@ -362,7 +368,12 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let phRed := if p.phPer > 0 && p.phStep > 0 && stAgi > phStart then p.phPer * ceilDiv (stAgi - phStart) p.phStep else 0
   let exTot := pos (exRaw - phRed)
   let exDed := if p.exCredit then 0 else exTot
-  let taxable := pos (stAgi - ded - exDed)
+  -- S.C. Code § 12-6-4910(1) (2026 Act 110 § 4, effective for tax years beginning after 2025):
+  -- resident filing threshold is base SCIAD (§ 12-6-1140(15)(a)) plus age-65+ deduction (§ 12-6-1170(B)).
+  let scBaseSciad := if filing == "mfj" then p.stdMfj else if filing == "hoh" then p.stdHoh else p.stdSingle
+  let scBelowFilingThreshold := p.state == "SC" && !(boolField h "nonresident" false)
+    && pos (start0 + addMuni - ssEx - usEx) ≤ scBaseSciad + p.exAge65 * n65
+  let taxable := if scBelowFilingThreshold then 0 else pos (stAgi - ded - exDed)
   -- tax
   let gross :=
     if married && p.marriage == "separate_combined" && filers.length == 2 then
@@ -515,7 +526,33 @@ def partYearSource (p : StateParams) (g : CanonGlobal) : Option Int :=
     some (pos (intField h (lc ++ "SourceIncome")) + pos (intField h (lc ++ "SourceWages")))
   else none
 
+/-- S.C. Code § 12-6-1720(2)(a)(i) (2026 Act 110 § 5, effective for tax years beginning after 2025):
+nonresident individual prorates the South Carolina Income Adjusted Deduction (SCIAD) in the ratio of
+South Carolina adjusted gross income to federal adjusted gross income; resident-only § 12-6-1170(B)
+age-65+ deduction and § 12-6-3632 full-year-resident EITC do not apply. -/
+def scNonresCharge (p : StateParams) (g : CanonGlobal) (scAgi : Int) : List Charge :=
+  match engineCompute p g with
+  | none => []
+  | some r =>
+    let s := pos scAgi
+    let proratedSciad := if r.fedAgi ≤ 0 then 0 else divR .halfUp (r.deductions * min s r.fedAgi) r.fedAgi
+    let tx := pos (s - proratedSciad)
+    let tax := divR .halfUp (taxBp p r.filing tx) BP
+    [charge .pit "South Carolina income tax (nonresident)" s (fun _ => tx) (fun _ => tax) (level := .state)
+      (statute := s!"South Carolina nonresident income tax, tax year 2026 (S.C. Code §§ 12-6-510(C), 12-6-1720(2)(a)(i), 2026 Act 110 § 5): SC AGI {s}, federal AGI {r.fedAgi}, full SCIAD {r.deductions}, prorated SCIAD {proratedSciad}, taxable {tx}, tax {tax}")]
+
 def engineCharges (p : StateParams) (g : CanonGlobal) : List Charge :=
+  if p.state == "SC" && g.year == 2026 && boolField (hr g) "nonresident" false then
+    match engineCompute p g with
+    | none => []
+    | some r =>
+      let h := hr g
+      let scAgi :=
+        if ["scSourceIncome", "scSourceWages"].any (fun k => (h.getObjVal? k).toOption.isSome) then
+          pos (intField h "scSourceIncome") + pos (intField h "scSourceWages")
+        else r.stAgi
+      scNonresCharge p g scAgi
+  else
   match engineCompute p g with
   | none => []
   | some r =>
@@ -555,6 +592,10 @@ def nonresSource (p : StateParams) (st : String) (g : CanonGlobal) : Int :=
 then the tax (before credits, or after the nonrefundable credits) times state-source income over state income
 (at most one). Refundable credits are not applied. -/
 def engineNonresCharges (st : String) (p : StateParams) (g : CanonGlobal) : List Charge :=
+  if g.year == 2026 && st == "SC" && strField (hr g) "usState" != "SC" then
+    let src := nonresSource p "SC" g
+    if src ≤ 0 then [] else scNonresCharge p g src
+  else
   if g.year != 2026 || p.nonres == "" || strField (hr g) "usState" == st then [] else
   let src := nonresSource p st g
   if src ≤ 0 then [] else

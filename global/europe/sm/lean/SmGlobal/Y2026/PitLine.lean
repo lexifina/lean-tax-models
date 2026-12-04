@@ -38,16 +38,20 @@ def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[ad w])
 def hhs (w s : Nat) : Json := Json.mkObj [("id", "s"), ("sm_smacSpending", s), ("adults", Json.arr #[ad w])]
 -- 9000: taxable8370, E3(2)no-SMaC751.50;753.30-751.50=1.80,wholeEUR2; 2025: C1 c. 3 deduction 0 tax.
 -- 15 000: 2026 no art. 16 c. 9 credit (2025: 100 EUR up to 15 000). 30 000: C1 c. 3 gone (2025: 3 512,70 deducted)
-#guard [8000, 9000, 12000, 15000, 30000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [0, 2, 550, 1164, 3623]
+-- 2026 with statutory employee SSC (9.90 % for age 40: 6.90 % pension + 0.50 % unemployment + 2.50 % FONDISS) deducted under L. 166/2013 art. 15 c. 1 a) & art. 24 c. 4
+#guard [8000, 9000, 12000, 15000, 30000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [0, 0, 290, 838, 3118]
 #guard [8000, 9000, 12000, 15000, 30000].map (fun w => jsonIncomeTax (origLine [] (hh w))) == [0, 0, 151, 475, 3026]
 -- E3 at10000EUR:no-SMaC604.80read. ExistingdocumentedSMaCbandcomponent360.68retainedunverified;sum965.48, notanindependentlegalcontrol.
 #guard SmTax26.e3Credit 1000000 112500 == 96548
 -- Undocumentedquota iscontinuousat8360; existingdocumentedSMaCtopband retained.
 #guard (SmTax26.e3Credit 836000 0, SmTax26.e3Credit 836001 0, SmTax26.e3Credit 4250001 2000000) == (75240, 75240, 190000)
--- SMaC spending 10 000 at 50 000: 2026 credit 1 900 (6 140); 2025 art. 14 deduction 9 000 (5 790)
-#guard (jsonIncomeTax (pitLine26 [] (hhs 50000 10000)), jsonIncomeTax (origLine [] (hhs 50000 10000))) == (6140, 5790)
--- unchanged above 42 500 without spending (tariff, abatement as in 2025)
-#guard jsonIncomeTax (pitLine26 [] (hh 60000)) == jsonIncomeTax (origLine [] (hh 60000))
+-- SMaC spending 10 000 at 50 000: 2026 credit 1 900 with 9.90 % employee SSC deducted (4 903); 2025 art. 14 deduction 9 000 (5 790)
+#guard (jsonIncomeTax (pitLine26 [] (hhs 50000 10000)), jsonIncomeTax (origLine [] (hhs 50000 10000))) == (4903, 5790)
+-- 60 000 without spending: 2026 deducts 9.90 % employee SSC (9 093) vs 2025 without SSC (10 756)
+#guard (jsonIncomeTax (pitLine26 [] (hh 60000)), jsonIncomeTax (origLine [] (hh 60000))) == (9093, 10756)
+-- 2026 employee SSC at 40 000: 9.90 % (3 960) for age 40, 7.40 % (2 960) for age 65 (FONDISS exempt)
+#guard (SmTax26.out { id := "sm", year := 2026, adults := [{ age := 40, wages := 40000 }] }).employeeSocial == 3960
+#guard (SmTax26.out { id := "sm", year := 2026, adults := [{ age := 65, wages := 40000 }] }).employeeSocial == 2960
 -- 2025 lines through the copy are the 1.x lines
 #guard copyLine [] (hh 12000) == origLine [] (hh 12000)
 
