@@ -68,41 +68,28 @@ def capital26 : Family :=
   { CyGlobal.capital with
     run := fun args g _ =>
       if g.entity == .company then [] else
-      let dom := !args.contains "--non-dom"
+      -- SDC Law 117(I)/2002 art. 2 & 3(1)(α): only resident and domiciled individuals bear SDC.
+      let dom := !args.contains "--non-dom" && !CYTax26.boolOf g.household.raw "cyNonDom" && !CYTax26.allNonResidentCy g.household.raw
       let div := CyGlobal.incomesOf g .dividend
-      -- NVG (2026-11-25): dividends of a Cypriot company paid to 31.12.2031 out of profits of tax years up to 2025 keep
-      -- 17 % (transitional rule of the 2026 reform; EY Global Tax Alert 2026-0140); the household says how much of its
-      -- dividends that is (`dividendsFromPre2026Profits`, absent = none)
-      -- SDC Law art. 3(1)(α)(ii): "από εταιρεία κάτοικο της Δημοκρατίας".
-      -- Bound the transitional amount by domestic-source dividends.
+      -- SDC Law 117(I)/2002 art. 3(1)(α) proviso (ii) as replaced by Law 245(I)/2025 (from 2026-01-01):
+      -- dividends from a CY-resident company ("από εταιρεία κάτοικο της Δημοκρατίας") within 6 years of
+      -- 2026-01-01 out of profits of tax years up to and including 2025 bear 17 % (`dividendsFromPre2026Profits`,
+      -- absent = 0). Household dividends are computed in CYTax26.sdc; any remaining pre-2026 amount applies here.
       let domesticDiv := isum ((g.incomes.filter (fun x => x.kind == .dividend && !x.foreign)).map (·.amount))
-      let pre := min (pos domesticDiv) (pos ((g.household.int? "dividendsFromPre2026Profits").getD 0))
+      let key := pos ((g.household.int? "dividendsFromPre2026Profits").getD 0)
+      let rem := pos (key - pos g.household.dividends)
+      let pre := min (pos domesticDiv) rem
       if dom && div ≠ 0 then
         (if div - pre ≠ 0 then
         [charge .pit "Έκτακτη εισφορά για την άμυνα (μερίσματα)" (div - pre) pos (fun x => divR .down (500 * x) BP) (event := "dividends")
            (statute := "SDC Law 117(Ι)/2002 s. 3(1)(α) as replaced by Law 245(I)/2025 (5 % from 2026-01-01)")] else []) ++
         (if pre > 0 then
         [charge .pit "Έκτακτη εισφορά για την άμυνα (μερίσματα από κέρδη έως το 2025)" pre pos (fun x => divR .down (1700 * x) BP) (event := "dividends of pre-2026 profits")
-           (statute := "SDC Law 117(Ι)/2002 s. 3(1)(α), transitional rule of the 2026 reform: 17 % on dividends paid to 31.12.2031 out of profits of tax years up to and including 2025")] else []) ++ cgt26Charges g
+           (statute := "SDC Law 117(Ι)/2002 s. 3(1)(α) proviso (ii) as replaced by Law 245(I)/2025: 17 % on dividends paid within 6 years of 2026-01-01 out of profits of tax years up to and including 2025")] else []) ++ cgt26Charges g
       else cgt26Charges g }
 
-/-- SDC Law 117(Ι)/2002 s. 3(1)(α) as replaced by Law 245(I)/2025: dividends paid to 31.12.2031 out of profits of tax
-years up to 2025 keep 17 %. The PIT line charges household dividends at 5 %; the part of them named in
-`dividendsFromPre2026Profits` (after what the dividend records used) bears the 12-point difference here. -/
-def hhPre26 : Family :=
-  { name := "1100 SDC dividends of pre-2026 profits (household)", covers := [],
-    run := fun args g _ =>
-      if g.entity == .company || args.contains "--non-dom" then [] else
-      let domesticDiv := isum ((g.incomes.filter (fun x => x.kind == .dividend && !x.foreign)).map (·.amount))
-      let key := pos ((g.household.int? "dividendsFromPre2026Profits").getD 0)
-      let top := min (pos g.household.dividends) (pos (key - pos domesticDiv))
-      if top == 0 then [] else
-      [charge .pit "Έκτακτη εισφορά για την άμυνα (μερίσματα από κέρδη έως το 2025, 17 % αντί 5 %)" top pos
-         (fun x => divR .down (1200 * x) BP) (event := "household dividends of pre-2026 profits")
-         (statute := "SDC Law 117(Ι)/2002 s. 3(1)(α) as replaced by Law 245(I)/2025: 17 % stays on dividends paid to 31.12.2031 out of profits of tax years up to 2025 (5 % of it on the PIT line)")] }
-
 def families26 : List Family := [corporate26]
-def capitalFamilies26 : List Family := [capital26, hhPre26]
+def capitalFamilies26 : List Family := [capital26]
 
 def unsupported26 (g : CanonGlobal) : List String :=
   (if g.entity == .company then ["Φόρος παρακράτησης (μη κάτοικοι) on dividends and interest (SDC s. 3(2) (a1), (b1)): 2026 not modelled (incomplete)"] else [])
@@ -113,8 +100,8 @@ def unsupported26 (g : CanonGlobal) : List String :=
     ["HRDA fee for self-employed from 6 April 2026: insurable-earnings ceiling and earning period not computed (Κ.Δ.Π. 128/2026 regs. 5(3), 11)"] else [])
   ++ (if g.entity != .company && CyGlobal.incomesOf g .interest ≠ 0 then
     ["SDC on extra interest income: 2026 not modelled (art. 3Β)"] else [])
-  ++ (if g.entity != .company && CyGlobal.incomesOf g .dividend ≠ 0 then
-    ["SDC on dividends: 5 %; distributions of pre-2026 profits stay at 17 % for six years: only the amount given in dividendsFromPre2026Profits is charged at 17 %"] else [])
+  ++ (if g.entity != .company && (CyGlobal.incomesOf g .dividend ≠ 0 || (g.household.dividends ≠ 0 && (g.household.int? "dividendsFromPre2026Profits").isNone)) then
+    ["SDC on dividends: 5 %; distributions of pre-2026 profits from a CY-resident company stay at 17 % for six years (SDC Law 117(I)/2002 art. 3(1)(α) proviso (ii)): supply dividendsFromPre2026Profits"] else [])
   ++ (if g.entity != .company && g.disposals.any (·.kind.isRealEstate) then ["CGT 2026: the lifetime exemption taken as unused; cost indexation (s. 6) not applied; the €50.000 for a farmer's agricultural land (s. 5(1)) not applied (occupation not an input); a main home taken as meeting s. 5(2) (five years' own use, up to 1,5 dekar)"] else [])
   ++ (if g.entity != .company && g.disposals.any (·.kind.isShares) then ["gains on shares are outside CGT unless the company holds Cypriot immovable property (s. 2): not computed; s. 5(3A) (2026: listed on a non-regulated market, €50.000 a year) not computed"] else [])
   ++ ["PIT 2026 (1.x copy): dependant and child reliefs of the 2026 reform not re-read"]
@@ -125,6 +112,13 @@ taxed on the 2026 scale gives less tax than the 2025 line (the bands are wider).
 #guard (capital26.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 10000 }] } []).map (·.due) == [500]
 #guard (capital26.run [] { id := "t", household := { id := "t", raw := Json.mkObj [("dividendsFromPre2026Profits", (4000 : Nat))] }, incomes := [{ kind := .dividend, amount := 10000 }] } []).map (·.due) == [300, 680]
 #guard (capital26.run [] { id := "t", household := { id := "t", raw := Json.mkObj [("dividendsFromPre2026Profits", (99999 : Nat))] }, incomes := [{ kind := .dividend, amount := 10000 }] } []).map (·.due) == [1700]
+#guard (CYTax26.sdc { year := 2026 } { d := 10000000 }).1 == 500000
+#guard (CYTax26.sdc { year := 2026 } { d := 10000000, dPre26 := 10000000 }).1 == 1700000
+#guard (CYTax26.sdc { year := 2026 } { d := 10000000, dPre26 := 4000000 }).1 == 980000
+#guard (CYTax26.sdc { year := 2026, nonDom := true } { d := 10000000, dPre26 := 10000000 }).1 == 0
+#guard (CYTax26.sdc { year := 2025 } { d := 10000000 }).1 == 1700000
+#guard (capital26.run [] { id := "t", household := { id := "t", raw := Json.mkObj [("cyNonDom", true), ("dividendsFromPre2026Profits", (10000 : Nat))] }, incomes := [{ kind := .dividend, amount := 10000 }] } []).isEmpty
+#guard (capital26.run [] { id := "t", household := { id := "t", raw := Json.mkObj [("adults", Json.arr #[Json.mkObj [("resident", false)]]), ("dividendsFromPre2026Profits", (10000 : Nat))] }, incomes := [{ kind := .dividend, amount := 10000 }] } []).isEmpty
 def j60 : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", (60000 : Nat))]])]
 #guard jsonIncomeTax (pitLine26 [] j60) < jsonIncomeTax (CyGlobal.pitLine [] j60)
 def j18 : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", (18000 : Nat))]])]

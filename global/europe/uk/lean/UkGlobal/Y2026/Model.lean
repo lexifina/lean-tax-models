@@ -7,6 +7,7 @@ import UkGlobal.Y2026.Capital
 import UkGlobal.Y2026.CapitalIncome
 import UkGlobal.Y2026.Other
 import UkGlobal.Y2026.Req06VedNonCar
+import UkGlobal.Y2026.Req50Vct266
 import UkGlobal.Y2026.Property
 import UkGlobal.Req07LbttLease
 
@@ -83,7 +84,7 @@ def model : GlobalModel :=
         covers := [.sscEmployer, .payroll]
         run := fun a g p => f.run a g p ++ (if g.entity != .company then [] else
           ((UkGlobal.model.families.flatMap fun old => old.run a { g with year := 2025 } p).filter fun ch => ch.oecd == .payroll).map fun ch =>
-            { ch with statute := ch.statute ++ "; Finance Act2016 ss99(5)-(6),100, consolidated26November2026; HMRC2026-27 employer rates: levy0.5% and standardallowance15000 confirmed. AnnualClass1earningsbill and standalone/full-or-zero allocation convention retained; partialconnected-group allocations notmodelled." }) } else f) ++ [UkGlobal.Req07LbttLease.family, Req06VedNonCar.family] }
+            { ch with statute := ch.statute ++ "; Finance Act2016 ss99(5)-(6),100, consolidated26November2026; HMRC2026-27 employer rates: levy0.5% and standardallowance15000 confirmed. AnnualClass1earningsbill and standalone/full-or-zero allocation convention retained; partialconnected-group allocations notmodelled." }) } else f) ++ [UkGlobal.Req07LbttLease.family, Req06VedNonCar.family, Req50Vct266.family] }
 
 #guard (UkGlobal.model.families.filter plan.isUnknown).map (·.name)
   == []
