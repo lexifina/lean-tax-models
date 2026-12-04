@@ -136,9 +136,19 @@ The existing employee rate is retained for both keys; only missing-base handling
 Section 19(1) allocates employee 10% and employer 18.33% to the retirement fund.
 ITA s. 8(2)(च) includes employer retirement contributions in employment income;
 ITA s. 63(2)-(3) / Rule 21 limit the combined contribution deduction.
-pensionContributions remains additional approved retirement contributions. -/
-def ssfContribution (rateBp : Int) (c : Canon) (i : Nat) (a : Adult) : Int :=
-  if (c.bool? "npSSF").getD false && a.wages > 0 then
+pensionContributions remains additional approved retirement contributions.
+
+Contribution-based Social Security Act 2074 (योगदानमा आधारित सामाजिक सुरक्षा ऐन, २०७४,
+official SSF PDF https://ssf.gov.np/list/act_regulation/contribution-based-social-security-act-2074,
+SHA256 73bc8c4461cd94de6539b858cb81dd52b98a3b28c8aca8502c31cc2e9308bda8) ss. 4(1), 7(1), 19(1), 20(1), 9(4)
+mandate enlistment and contributions of formal employers and workers.
+For FY 2082/83 (tax year key 2026, `defaultSsf = true`), wage earners default to SSF participation unless
+`npSSF = false` is stated. For FY 2081/82 (tax year key 2025, `defaultSsf = false`), prior behavior is preserved. -/
+def ssfEnabled (defaultSsf : Bool) (c : Canon) : Bool :=
+  (c.bool? "npSSF").getD (defaultSsf && c.adults.any (·.wages > 0))
+
+def ssfContributionWith (defaultSsf : Bool) (rateBp : Int) (c : Canon) (i : Nat) (a : Adult) : Int :=
+  if ssfEnabled defaultSsf c && a.wages > 0 then
     match c.int? (if i = 0 then "npBasicSalary1" else "npBasicSalary2") with
     | some basic => divR .down (rateBp * min (pos basic) (pos a.wages)) BP
     | none =>
@@ -151,6 +161,9 @@ def ssfContribution (rateBp : Int) (c : Canon) (i : Nat) (a : Adult) : Int :=
       | _ => divR .down (rateBp * pos a.wages) BP -- Procedure 2075 s.25: stated wages denote basic pay.
   else 0
 
+def ssfContribution (rateBp : Int) (c : Canon) (i : Nat) (a : Adult) : Int :=
+  ssfContributionWith false rateBp c i a
+
 -- Procedure 2075 s.25: "आधारभूत पारिश्रमिकबाट ११ प्रतिशत" (total employee SSF).
 def ssfEmployee (c : Canon) (i : Nat) (a : Adult) : Int := ssfContribution 1100 c i a
 -- Procedure 2075 s.19(1): "श्रमिकले सञ्चयकोष वापत गर्ने १० प्रतिशत योगदान".
@@ -159,10 +172,13 @@ def ssfEmployeeRetirement (c : Canon) (i : Nat) (a : Adult) : Int := ssfContribu
 -- Unamended s.19(1) applies in FY2081/82 and FY2082/83; ITA s.8(2)(च) includes it in employment income.
 def ssfEmployerRetirement (c : Canon) (i : Nat) (a : Adult) : Int := ssfContribution 1833 c i a
 
-def compute (c : Canon) : Out :=
+def computeWithSsfDefault (defaultSsf : Bool) (c : Canon) : Out :=
   let n := c.adults.length
   let female (i : Nat) := c.str? (if i = 0 then "npSex1" else "npSex2") == some "female"
-  let ssf := (c.bool? "npSSF").getD false
+  let ssf := ssfEnabled defaultSsf c
+  let empSsf (i : Nat) (a : Adult) := ssfContributionWith defaultSsf 1100 c i a
+  let empRet (i : Nat) (a : Adult) := ssfContributionWith defaultSsf 1000 c i a
+  let erRet (i : Nat) (a : Adult) := ssfContributionWith defaultSsf 1833 c i a
   -- Income Tax Act 2058 s. 2 (sa) proviso and s. 88 (1) (5) (kha): house rent received by a natural person "other than a
   -- sole proprietorship firm" is not rent under the Act (it is left to the local house-rent tax); received by the
   -- firm it is income of the year, set against the firm's result. A line with rentalIncome and a business result does
@@ -170,9 +186,9 @@ def compute (c : Canon) : Out :=
   -- first adult's firm's income; absent or false = private rent, as before.
   let firmRent : Int := if (c.bool? "rentReceivedByFirm").getD false then pos c.rentalIncome else 0
   let mk (i : Nat) (a : Adult) : ReturnIn :=
-    { isCouple := false, emp := a.wages + ssfEmployerRetirement c i a, -- ITA s.8(2)(च): employer retirement contributions.
+    { isCouple := false, emp := a.wages + erRet i a, -- ITA s.8(2)(च): employer retirement contributions.
       bus := a.selfEmployment + (if i = 0 then firmRent else 0), pension := a.pension,
-      retirement := (if i = 0 then c.pensionContributions else 0) + ssfEmployeeRetirement c i a + ssfEmployerRetirement c i a, -- ITA s.63(2)-(3), Rule 21: one capped deduction.
+      retirement := (if i = 0 then c.pensionContributions else 0) + empRet i a + erRet i a, -- ITA s.63(2)-(3), Rule 21: one capped deduction.
       donation := if i = 0 then c.charitable else 0,
       ssf := ssf, womanOnlyRemuneration := female i && a.selfEmployment = 0 && (i != 0 || firmRent = 0) }
   let sep := (c.adults.zip (List.range n)).map fun (a, i) => taxReturn (mk i a)
@@ -183,9 +199,9 @@ def compute (c : Canon) : Out :=
       let a := c.adult1
       let b := c.adults[1]!
       let r : ReturnIn :=
-        { isCouple := true, emp := a.wages + b.wages + ssfEmployerRetirement c 0 a + ssfEmployerRetirement c 1 b, -- ITA s.8(2)(च).
+        { isCouple := true, emp := a.wages + b.wages + erRet 0 a + erRet 1 b, -- ITA s.8(2)(च).
           bus := a.selfEmployment + b.selfEmployment + firmRent, pension := a.pension + b.pension,
-          retirement := c.pensionContributions + ssfEmployeeRetirement c 0 a + ssfEmployeeRetirement c 1 b + ssfEmployerRetirement c 0 a + ssfEmployerRetirement c 1 b, -- ITA s.63/Rule 21.
+          retirement := c.pensionContributions + empRet 0 a + empRet 1 b + erRet 0 a + erRet 1 b, -- ITA s.63/Rule 21.
           donation := c.charitable,
           ssf := ssf, womanOnlyRemuneration := false }
       some (taxReturn r)
@@ -198,14 +214,19 @@ def compute (c : Canon) : Out :=
   let (tax, ti, sstT) := match coupleR, useCouple with
     | some r, true => (r.tax, r.ti, r.sstAmt)
     | _, _ => (sepTax, sumInts (sep.map (·.ti)), sumInts (sep.map (·.sstAmt)))
+  let ssfDesc :=
+    if defaultSsf then
+      "women's 10 % rebate (para 1 (11)) applied only with npSex1/npSex2 = female; Social Security Fund employee contributions (Act 2074 ss. 2(छ), 4(1), 7, 19(1), 20(1); Procedure 2075 ss. 19(1), 25): 11 % of basic remuneration (10 % employee + 18.33 % employer retirement allocation under ITA ss. 8(2)(च), 63), applied by default to wage earners unless npSSF is false; explicit npBasicSalary1/npBasicSalary2 takes precedence, otherwise npBasicShare specifies the basic fraction of wages, defaulting to one; pensionContributions is additional approved retirement contributions"
+    else
+      "women's 10 % rebate (para 1 (11)) applied only with npSex1/npSex2 = female; Social Security Fund employee contributions: section 25, 11 % of basic remuneration when npSSF is true; explicit npBasicSalary1/npBasicSalary2 takes precedence, otherwise npBasicShare specifies the basic fraction of wages, defaulting to one; pensionContributions is additional approved retirement contributions"
   Out.make c "NP" "NPR" (tax - sstT)
-    (employeeSocial := sumInts ((c.adults.zipIdx).map fun (a, i) => ssfEmployee c i a))
+    (employeeSocial := sumInts ((c.adults.zipIdx).map fun (a, i) => empSsf i a))
     (surtaxes := [("socialSecurityTax1pct", sstT), ("interestFinal6", divR .halfUp (interestRate * pos c.interest) BP),
                   ("dividendFinal5", divR .halfUp (dividendRate * pos c.dividends) BP)])
     (detail := [Out.d "taxableIncome" ti, Out.dStr "unit" (if useCouple then "couple (s. 50 election)" else "individual")])
     (unsupported := (if c.rentalIncome ≠ 0 && firmRent = 0 then ["rental income of a non-business natural person: final payment (s. 92 (1)(ख)) taxed by local government house-rent tax; not modelled (rent received by a sole proprietorship firm: state rentReceivedByFirm)"] else []) ++
       (if c.capitalGains ≠ 0 then ["gains on non-business taxable assets (para 1 (4): 5 %/7.5 %/10 % by asset and holding) not modelled"] else []) ++
-      ["women's 10 % rebate (para 1 (11)) applied only with npSex1/npSex2 = female; Social Security Fund employee contributions: section 25, 11 % of basic remuneration when npSSF is true; explicit npBasicSalary1/npBasicSalary2 takes precedence, otherwise npBasicShare specifies the basic fraction of wages, defaulting to one; pensionContributions is additional approved retirement contributions"] ++
+      [ssfDesc] ++
       -- Act 2074 s.2(छ) and Procedure 2075 s.25 retain basic remuneration as the base.
       -- Household convention applies only when neither basic salary nor a basic share is stated.
       (if ssf && (match c.raw.getObjVal? "npBasicShare" with | .ok (.num _) => false | _ => true) && (c.adults.zipIdx.any fun (a, i) =>
@@ -213,8 +234,18 @@ def compute (c : Canon) : Out :=
        then ["SSF input convention: without npBasicSalary1/npBasicSalary2, stated wages of an enrolled earner are treated as wholly basic remuneration"]
        else []))
 
+def compute (c : Canon) : Out := computeWithSsfDefault false c
+
+/-- FY 2082/83 (tax year key 2026): statutory mandatory SSF default for wage earners (Act 2074 ss. 4(1), 7, 19(1), 20(1);
+Procedure 2075 ss. 19(1), 25; ITA 2058 ss. 8(2)(च), 63, Schedule 1 para 1(1)(क)/(2)(क) provisos). -/
+def compute26 (c : Canon) : Out := computeWithSsfDefault true c
+
 def country : Country :=
   { code := "NP", name := "Nepal (income year 2081/82)", currency := "NPR", year := "2081/82 (2024-25)", compute := compute }
+
+def country26 : Country :=
+  { code := "NP", name := "Nepal (income year 2082/83)", currency := "NPR", year := "2082/83 (2025-26)",
+    compute := compute26, computeWith := fun _ c => compute26 c }
 
 theorem sched_progressive : single.progressive = true := by decide
 abbrev sched : Schedule := single
@@ -222,5 +253,16 @@ abbrev sched : Schedule := single
 -- ITA 2058 ss. 6, 20(1): business loss does not reduce employment assessable/taxable income.
 #guard (let o := taxReturn { isCouple := false, emp := 7500000, bus := -5000000, pension := 0, retirement := 0, donation := 0, ssf := false, womanOnlyRemuneration := false }; (o.ti, o.tax, o.sstAmt) == (7500000, 2440000, 5000))
 #guard (let o := taxReturn { isCouple := false, emp := 750000, bus := -500000, pension := 0, retirement := 0, donation := 0, ssf := false, womanOnlyRemuneration := false }; (o.ti, o.tax, o.sstAmt) == (750000, 35000, 5000))
+
+-- FY 2082/83 (2026) SSF default vs opt-out and FY 2081/82 (2025) preservation guards (5,000,000 NPR wage).
+#guard (let c : Canon := { id := "np26-ssf-default", adults := [{ wages := 5000000 }] }
+        let o := country26.computeWith [] c
+        (o.incomeTax, o.employeeSocial) == (1622435, 550000))
+#guard (let c : Canon := { id := "np26-ssf-optout", adults := [{ wages := 5000000 }], raw := Lean.Json.mkObj [("npSSF", Lean.toJson false)] }
+        let o := compute26 c
+        (o.incomeTax, o.employeeSocial) == (1460000, 0))
+#guard (let c : Canon := { id := "np25-ssf-preserved", adults := [{ wages := 5000000 }] }
+        let o := compute c
+        (o.incomeTax, o.employeeSocial) == (1460000, 0))
 
 end NpTax

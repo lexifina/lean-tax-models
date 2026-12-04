@@ -206,7 +206,12 @@ def charges (g : CanonGlobal) (caBase : Int) : List Charge :=
     if y ≥ 2026 && !(["AZ", "OR", "VA"].contains otherSt) then pos (intField h "otherStatePtetShare") else 0
   let ostPaid : Int := pos (intField h "otherStateTaxPaid") + ostPtet
   let caPtetCr : Int := if y ≥ 2026 then pos (intField h "caPtetCreditShare") else 0
-  let ostCr : Int := if agi ≤ 0 then 0 else min ostPaid (divR .down (netTax * ostInc) agi)
+  -- Cal. Rev. & Tax. Code § 18001(b) & FTB Schedule S Instructions (fetched 2026-12-04):
+  -- California residents are barred from claiming the OSTC on income taxed by reverse-credit
+  -- jurisdictions (AZ, GU, OR, VA; Indiana ceased to be a reverse-credit state for tax years >= 2017),
+  -- unless the taxpayer is a dual resident (dualResident = true). Guarded to tax year 2026+.
+  let revCrState : Bool := y ≥ 2026 && ["AZ", "GU", "OR", "VA"].contains otherSt && !boolField h "dualResident"
+  let ostCr : Int := if agi ≤ 0 || revCrState then 0 else min ostPaid (divR .down (netTax * ostInc) agi)
   let nonref : Int := min netTax (renterCr + jcCr + shCr + careCr + adoptCr + ostCr + caPtetCr)
   -- refundable: §§ 17052, 17052.1, 17052.2
   let invInc : Int := pos hh.interest + pos hh.dividends + pos hh.capitalGains + pos hh.rentalIncome + pos (isum (g.incomes.map (·.amount)))
@@ -230,10 +235,18 @@ def charges (g : CanonGlobal) (caBase : Int) : List Charge :=
   -- the work is done in California); deductions are allocated by the share of source income in AGI (not read: §§ 17301,
   -- 17951 not held). Credits are prorated by the same share (§ 17055 not held, leginfo 403; not read).
   let a0j := (match h.getObjValD "adults" with | Json.arr xs => xs.toList | _ => []).head?.getD Json.null
+  -- Cal. Rev. & Tax. Code § 17041(b), (i) & FTB Pub. 1031 / Form 540NR Instructions (fetched 2026-12-04):
+  -- Part-year residents compute tax on worldwide taxable income and prorate by CA-source share (partYearMonths in 1..11).
+  let pyMonths : Int := intField h "partYearMonths"
+  let partYear : Bool := y ≥ 2026 && pyMonths > 0 && pyMonths < 12
   let nonres : Bool := h.getObjValD "resident" == Json.bool false || boolField h "nonresident"
     || a0j.getObjValD "resident" == Json.bool false || a0j.getObjValD "taxResident" == Json.bool false
+    || partYear
   let srcGiven : Bool := (h.getObjVal? "caSourceIncome").toOption.isSome || (h.getObjVal? "caSourceWages").toOption.isSome
-  let src : Int := if srcGiven then pos (intField h "caSourceIncome") + pos (intField h "caSourceWages") else pos earned
+  let src : Int :=
+    if srcGiven then pos (intField h "caSourceIncome") + pos (intField h "caSourceWages")
+    else if partYear then divR .down (pos agi * pyMonths) 12
+    else pos earned
   let share (x : Int) : Int := if !nonres then x else if agi ≤ 0 then 0 else divR .down (x * max 0 (min src agi)) agi
   let nrTaxable : Int := share taxable
   let resTax : Int := grossTax + edTax + amt

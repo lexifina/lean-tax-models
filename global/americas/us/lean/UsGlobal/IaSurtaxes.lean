@@ -161,7 +161,14 @@ def iaCompute26 (g : CanonGlobal) : Option IaRes := do
 def pit26Charges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 || g.entity != .household then [] else
   let h := hr g
-  if strField h "usState" != "IA" then [] else
+  -- 50 U.S.C. § 4001(a)(2)-(3) (SCRA / MSRRA / VBTA): servicemember/spouse residence election.
+  let milDom : String :=
+    if boolField h "militarySpouse" || boolField h "activeDutyMilitary" then
+      let el := (strField h "electedTaxState").toUpper
+      if el != "" then el else (strField h "domicileState").toUpper
+    else ""
+  let effIaSt : String := if milDom != "" then milDom else strField h "usState"
+  if effIaSt != "IA" then [] else
   let mainPit :=
     match iaCompute26 g with
     | none => []

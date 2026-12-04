@@ -163,7 +163,13 @@ input flag, credit refused; reverse credit by the other state (`otherStateGrants
 State rate = § 10-105(a)(1) or (a)(2) schedule (joint or head of household), as in StatePitUsbA2. -/
 def mdCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let h := hr g
-  if !yearOk g || strField h "usState" != "MD" then [] else
+  let milDom : String :=
+    if g.year == 2026 && (boolField h "militarySpouse" || boolField h "activeDutyMilitary") then
+      let el := (strField h "electedTaxState").toUpper
+      if el != "" then el else (strField h "domicileState").toUpper
+    else ""
+  let effMdSt : String := if milDom != "" then milDom else strField h "usState"
+  if !yearOk g || effMdSt != "MD" then [] else
   if (h.getObjValD "resident") == Json.bool false || boolField h "nonresident" || boolField h "partYear"
     || boolField h "otherStateGrantsReverseCredit" then [] else
   match prev.find? (fun c => c.tax == "Maryland income tax") with
@@ -176,7 +182,10 @@ def mdCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
     let st : Int → Int := fun b => sched.tax {} (pos b)
     let paid := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStatePteTax") + pos (intField h "otherStatePtetPaid")
     let ti := pos c.relieved
-    let x := min ti (otherInc h)
+    -- Md. Code, Tax-Gen. § 10-703(d)(1),(e)(1): when otherState and otherStateTaxPaid are supplied without
+    -- an explicit otherStateIncome sub-amount in 2026+, treat full MD taxable income as taxed by the other state.
+    let rawOth := otherInc h
+    let x := min ti (if g.year ≥ 2026 && strField h "otherState" != "" && paid > 0 && rawOth == 0 then ti else rawOth)
     let cr := if paid == 0 || x == 0 then 0 else min (pos c.due) (min paid (st ti - st (ti - x)))
     if cr == 0 then [] else
     [flatCharge .pit "Maryland credit for income tax paid to another state (State part)" (0 - cr) (level := .state) (base := x)

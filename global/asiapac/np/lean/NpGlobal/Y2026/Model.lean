@@ -64,19 +64,43 @@ def basicSalary26 (c : Canon) (i : Nat) : Option Int :=
   | 1 => c.int? "npBasicSalary2"
   | _ => none
 
+/-- FY 2082/83 (2026): Contribution-based Social Security Act 2074 ss. 2(छ), 4(1), 7(1), 19(1), 20(1), 9(4)
+(official SSF PDF https://ssf.gov.np/list/act_regulation/contribution-based-social-security-act-2074,
+SHA256 73bc8c4461cd94de6539b858cb81dd52b98a3b28c8aca8502c31cc2e9308bda8) and Social Security Scheme
+Operation Procedure 2075 (5th amendment consolidation, effective 2082 Baisakh 1) s. 25 (p. 17:
+"रोजगारदाताले श्रमिकको आधारभूत पारिश्रमिकबाट ११ प्रतिशत रकम कट्टी गरी सो रकममा श्रमिकको आधारभूत पारिश्रमिकको
+२० प्रतिशत रकम थप गरी कुल ३१ प्रतिशत रकम कोषमा जम्मा गर्नेछन्").
+Mandatory formal-sector SSF participation defaults to true for wage earners unless `npSSF = false` is stated.
+Explicit `npBasicSalary1`/`npBasicSalary2` takes precedence (capped at wages), otherwise `npBasicShare` (exact
+decimal in [0, 1]), otherwise stated wages are taken as basic remuneration. -/
 def employerFamily26 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ =>
-      if g.entity == .company || !(g.household.bool? "npSSF").getD false then [] else
+      if g.entity == .company || !(g.household.bool? "npSSF").getD true then [] else
+      let statuteRef := "Contribution-based Social Security Act 2074 ss. 2(छ), 4(1), 7, 19(1), 20(1); Social Security Scheme Operation Procedure 2075 s. 25; FY 2082/83"
       (g.household.adults.zipIdx.filterMap fun (a, k) =>
         if a.wages <= 0 then none else
         match basicSalary26 g.household k with
         | some basic =>
           if basic <= 0 then none else
-          some (charge .sscEmployer "Social security fund employer contribution (20 % of basic remuneration)" basic pos
+          let base := min (pos basic) (pos a.wages)
+          some (charge .sscEmployer "Social security fund employer contribution (20 % of basic remuneration)" base pos
             (fun b => divR .down (2000 * b) BP) (event := s!"adult {k + 1}") (level := .social)
-            (bearer := .employer) (statute := "Social Security Scheme Operation Procedure 2075 s. 25; FY 2082/83"))
-        | none => none) }
+            (bearer := .employer) (statute := statuteRef))
+        | none =>
+          match g.household.raw.getObjVal? "npBasicShare" with
+          | .ok (.num share) =>
+            let den : Int := (10 : Int) ^ share.exponent
+            let num := min den (pos share.mantissa)
+            let base := divR .down (pos a.wages * num) den
+            if base <= 0 then none else
+            some (charge .sscEmployer "Social security fund employer contribution (20 % of basic remuneration)" base pos
+              (fun _ => divR .down (2000 * pos a.wages * num) (BP * den)) (event := s!"adult {k + 1}") (level := .social)
+              (bearer := .employer) (statute := statuteRef))
+          | _ =>
+            some (charge .sscEmployer "Social security fund employer contribution (20 % of basic remuneration)" (pos a.wages) pos
+              (fun b => divR .down (2000 * b) BP) (event := s!"adult {k + 1}") (level := .social)
+              (bearer := .employer) (statute := statuteRef))) }
 
 def employerCompanyProbe26 : CanonGlobal :=
   match parseGlobal (Lean.Json.mkObj
@@ -85,7 +109,7 @@ def employerCompanyProbe26 : CanonGlobal :=
   | .ok g => g
   | .error _ => default
 
-/-- The company input has aggregate payroll and headcount only, not per-worker SSF participation or basic pay. -/
+/-- Notes on SSF defaults and aggregate company payroll. -/
 def employerNotes26 (g : CanonGlobal) : List String :=
   if g.entity == .company then
     if g.company.payroll > 0 || g.company.employees > 0 then
@@ -94,11 +118,15 @@ def employerNotes26 (g : CanonGlobal) : List String :=
   else if !(g.household.adults.any fun a => a.wages > 0) then [] else
   match g.household.bool? "npSSF" with
   | some false => []
-  | none => ["Nepal employer social contributions are not computed: actual SSF participation is unknown; supply household.npSSF and annual basic remuneration for each participating wage earner."]
-  | some true =>
-    if g.household.adults.zipIdx.any (fun (a, k) => a.wages > 0 && (basicSalary26 g.household k).isNone) then
-      ["Nepal employer social contributions are not computed for wage earners without explicit annual basic remuneration; basic pay is not inferred from gross wages."]
-    else []
+  | flag =>
+    let hasShare := match g.household.raw.getObjVal? "npBasicShare" with | .ok (.num _) => true | _ => false
+    let missingBasic := !hasShare && g.household.adults.zipIdx.any (fun (a, k) => a.wages > 0 && (basicSalary26 g.household k).isNone)
+    (if flag.isNone then
+      ["Nepal SSF employer contributions (Act 2074 ss. 4(1), 7, 19(1), 20(1); Procedure 2075 s. 25) applied by default for wage earners (set household.npSSF = false if exempt or outside formal SSF)."]
+     else []) ++
+    (if missingBasic then
+      ["Nepal SSF employer contributions: without household.npBasicSalary1/npBasicSalary2 or npBasicShare, stated wages are treated as basic remuneration."]
+     else [])
 
 def employerProbeFrom26 (id : String) (fields : List (String × Json)) : CanonGlobal :=
   let household := Lean.Json.mkObj
@@ -137,7 +165,8 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "Income Tax Act 2058 consolidated to the Finance Act 2082 (the 1.x text; every provision used last changed by FA 2080 or earlier): Schedule 1 para 1 bands, SST 1 %, ss. 12, 63 caps and ss. 88, 92 rates of FY 2082/83 equal the 1.x",
+    pit := .line (fun args c => (NpTax.country26.computeWith args c).toJson)
+      "FY 2082/83: Income Tax Act 2058 consolidated to Finance Act 2082 (Schedule 1 para 1 bands, SST 1 % exemption for SSF contributors, ss. 8(2)(च), 12, 63, 88, 92) with mandatory formal-sector SSF default under Contribution-based Social Security Act 2074 ss. 2(छ), 4(1), 7, 19(1), 20(1) and Procedure 2075 ss. 19(1), 25 (effective 2082 Baisakh 1)",
     families := familyYear,
     absent := [],
     notes := ["Nepal 2026: kernel 2.10.0 dated model; family statuses in NpGlobal/Y2026/Model.lean"],
@@ -150,12 +179,15 @@ def model : GlobalModel := NpGlobal.model.forYear plan
 #guard model.year == "2026"
 #guard employerFamily26.name == "2200 employer social contributions"
 #guard (employerFamily26.run [] (employerProbe26 true 60000) []).map (·.due) == [12000]
+#guard (employerNotes26 (employerProbe26 true 60000)).isEmpty
 #guard (employerFamily26.run [] (employerProbe26 false 60000) []).isEmpty
+#guard (employerNotes26 (employerProbe26 false 60000)).isEmpty
 #guard (employerFamily26.run [] (employerProbe26 true 0) []).isEmpty
-#guard (employerFamily26.run [] employerMissingBasicProbe26 []).isEmpty
+#guard (employerFamily26.run [] employerMissingBasicProbe26 []).map (·.due) == [20000]
 #guard !(employerNotes26 employerMissingBasicProbe26).isEmpty
-#guard (employerFamily26.run [] employerMissingFlagProbe26 []).isEmpty
+#guard (employerFamily26.run [] employerMissingFlagProbe26 []).map (·.due) == [12000]
 #guard !(employerNotes26 employerMissingFlagProbe26).isEmpty
+#guard (employerFamily26.run [] (employerProbeFrom26 "NP employer plain probe" []) []).map (·.due) == [20000]
 #guard !(employerNotes26 employerCompanyProbe26).isEmpty
 
 end NpGlobal.Y2026
