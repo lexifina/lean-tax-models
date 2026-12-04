@@ -77,32 +77,128 @@ def nyTi (g : CanonGlobal) (status : String) (agi : Int) : Int :=
     else if status == "MFJ" then 16050 else if status == "HOH" then 11200 else 8000
   pos (agi - std - 1000 * g.household.children.length)
 
+/-- N.Y. Tax Law § 1310(f) / Form IT-215-I (fetched 2026-12-04): NYC earned income credit rate in basis points (per 10,000)
+as a function of NYAGI: 30% (<$5,000), phased down by 0.002% per $1 over $4,999 to 25% ($7,500-$14,999), 20% ($17,500-$19,999),
+15% ($22,500-$39,999), and 10% (≥$42,500). -/
+def nycEicRateBp (agi : Int) : Int :=
+  if agi < 5000 then 3000
+  else if agi < 7500 then 3000 - divR .halfUp ((agi - 4999) * 2) 10
+  else if agi < 15000 then 2500
+  else if agi < 17500 then 2500 - divR .halfUp ((agi - 14999) * 2) 10
+  else if agi < 20000 then 2000
+  else if agi < 22500 then 2000 - divR .halfUp ((agi - 19999) * 2) 10
+  else if agi < 40000 then 1500
+  else if agi < 42500 then 1500 - divR .halfUp ((agi - 39999) * 2) 10
+  else 1000
+
+/-- N.Y. Tax Law § 1310(g) / Form IT-216-I (fetched 2026-12-04): NYC child and dependent care credit for
+households with FAGI ≤ $30,000 and qualifying child under age 4 (up to 75% of NYS child care credit attributable to under-4 expenses,
+phased down from 73.5% at $25,001 by 3% per $200 to 0% over $30,000). -/
+def nycChildCareCreditFull (g : CanonGlobal) (status : String) (agi : Int) : Int :=
+  let h := hr g
+  let exp := pos (intField h "childCareExpenses")
+  let hasUnder4 := g.household.children.any (fun c => c.age < 4) || intField h "nycChildCareExpensesUnder4" > 0
+  if agi > 30000 || exp ≤ 0 || !hasUnder4 || status == "MFS" then 0 else
+  let filers := if g.household.married then g.household.adults.take 2 else g.household.adults.take 1
+  let earns : List Int := filers.map (fun a => pos (a.wages + a.selfEmployment))
+  let lowEarn : Int := earns.foldl min (earns.headD 0)
+  let nQual : Nat := (g.household.children.filter (fun c => c.age < 13)).length
+  let nysCare := divR .down (NyPit.fedCare2025 agi exp nQual lowEarn * NyPit.nyCarePctBp agi) 10000
+  let u4Bp : Int :=
+    match h.getObjVal? "nycChildCareExpensesUnder4" with
+    | .ok _ => min 10000 (divR .halfUp (pos (intField h "nycChildCareExpensesUnder4") * 10000) exp)
+    | _ => 10000
+  let limPermille : Int :=
+    if agi ≤ 25000 then 750
+    else max 0 (735 - 30 * ((agi - 25001) / 200))
+  divR .down (divR .down (nysCare * u4Bp) 10000 * limPermille) 1000
+
 def nycCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   if !yearOk g || strField h "usState" != "NY" || !isNyc h then [] else
-  if !boolField h "nycResident" (boolField h "nyResident" (boolField h "resident" true)) then [] else
+  let pyMonthsRaw : Int := intField h "nycPartYearMonths" (intField h "nycMonths" 0)
+  let isPartYear : Bool := g.year == 2026 && pyMonthsRaw ≥ 1 && pyMonthsRaw ≤ 11
+  let isFullRes : Bool := !isPartYear && boolField h "nycResident" (boolField h "nyResident" (boolField h "resident" true))
+  if !isFullRes && !isPartYear then [] else
   -- Tax Law § 1304-B / NYC Admin. Code § 11-1712: the city AGI is the state § 612 AGI, with IRA distributions (usbaws7)
   let agi := agiOf g + isum ((match h.getObjValD "adults" with | .arr a => a.toList | _ => []).map (fun a => pos (intField a "iraDistributions")))
   let status := nyStatus g
-  let ti := nyTi g status agi
-  let tax := nycTax status ti
   let dep := boolField h "claimedAsDependent"
   let nEx : Int := (if status == "MFJ" then 2 else 1) + g.household.children.length
-  let hhc := if dep then 0 else min tax (nycHouseholdCredit status nEx agi)
-  let fixed := if dep || agi > 250000 then 0 else (if status == "MFJ" then 125 else 63)
-  let rr := if agi > 500000 then 0 else nycRateReduction status ti
-  [charge .pit "New York City resident personal income tax" agi (fun _ => ti) (fun _ => tax)
-    (credit := hhc + fixed + rr) (refundable := true) (level := .local)
-    (statute := s!"NYC Admin. Code § 11-1701 / N.Y. Tax Law § 1304 (rates as published in IT-201-I 2025 and IT-2105-I 2026; {status}); NYC household credit (IT-201-I Tables 4-6); NYC school tax credit, fixed amount and rate reduction amount (Tax Law § 1310 (e), IT-201-I lines 69, 69a); {g.year}")]
+  if isPartYear then
+    -- N.Y. Tax Law art. 30 / NYC Admin. Code § 11-1754 / Form IT-360.1 (fetched 2026-12-04): part-year NYC resident PIT (TY 2026)
+    let m := pyMonthsRaw
+    let nycAgi : Int :=
+      match h.getObjVal? "nycSourceIncome" with
+      | .ok _ => pos (intField h "nycSourceIncome")
+      | _ => divR .halfUp (agi * m) 12
+    let stdFull : Int := if dep then 3100 else if status == "MFJ" then 16050 else if status == "HOH" then 11200 else 8000
+    let stdPr := divR .halfUp (stdFull * m) 12
+    let exPr := divR .halfUp (1000 * g.household.children.length * m) 12
+    let ti := pos (nycAgi - stdPr - exPr)
+    let tax := nycTax status ti
+    let hhc := if dep then 0 else min tax (divR .halfUp (nycHouseholdCredit status nEx agi * m) 12)
+    let fixed := if dep || agi > 250000 then 0 else divR .halfUp ((if status == "MFJ" then 125 else 63) * m) 12
+    let rr := if agi > 500000 then 0 else nycRateReduction status ti
+    let ratioBp : Int := if agi ≤ 0 then 0 else min 10000 (divR .halfUp (nycAgi * 10000) agi)
+    let fedE : Int := pos ((NyPit.fedEitc? g g.raw).getD 0)
+    let nycEic : Int := if fedE ≤ 0 then 0 else divR .down (divR .down (fedE * nycEicRateBp agi) 10000 * ratioBp) 10000
+    let careFull := nycChildCareCreditFull g status agi
+    let careNonref := min (pos (tax - hhc)) careFull
+    let careRef := divR .down ((careFull - careNonref) * ratioBp) 10000
+    let careCr := careNonref + careRef
+    [charge .pit "New York City part-year resident personal income tax" nycAgi (fun _ => ti) (fun _ => tax)
+      (credit := hhc + fixed + rr + nycEic + careCr) (refundable := true) (level := .local)
+      (statute := s!"NYC Admin. Code §§ 11-1701, 11-1754 / N.Y. Tax Law §§ 1304, 1310(e)-(g) (Form IT-360.1, {m}/12 months; {status}; NYC household, school, EIC, child care credits); {g.year}")]
+  else
+    let ti := nyTi g status agi
+    let tax := nycTax status ti
+    let hhc := if dep then 0 else min tax (nycHouseholdCredit status nEx agi)
+    let fixed := if dep || agi > 250000 then 0 else (if status == "MFJ" then 125 else 63)
+    let rr := if agi > 500000 then 0 else nycRateReduction status ti
+    -- N.Y. Tax Law §§ 1310(f) (NYC EIC, IT-215-I) and 1310(g) (NYC child care credit, IT-216-I), strictly TY 2026
+    let fedE : Int := if g.year != 2026 then 0 else pos ((NyPit.fedEitc? g g.raw).getD 0)
+    let nycEic : Int := if g.year != 2026 || fedE ≤ 0 then 0 else divR .down (fedE * nycEicRateBp agi) 10000
+    let careCr : Int := if g.year != 2026 then 0 else nycChildCareCreditFull g status agi
+    [charge .pit "New York City resident personal income tax" agi (fun _ => ti) (fun _ => tax)
+      (credit := hhc + fixed + rr + nycEic + careCr) (refundable := true) (level := .local)
+      (statute := s!"NYC Admin. Code § 11-1701 / N.Y. Tax Law § 1304 (rates as published in IT-201-I 2025 and IT-2105-I 2026; {status}); NYC household credit (IT-201-I Tables 4-6); NYC school tax credit, fixed amount and rate reduction amount (Tax Law § 1310 (e), IT-201-I lines 69, 69a); NYC EIC § 1310(f) and child care credit § 1310(g) (2026); {g.year}")]
 
 def yonkersCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   if !yearOk g || strField h "usState" != "NY" || strField h "city" != "Yonkers" then [] else
-  if !boolField h "yonkersResident" (boolField h "nyResident" (boolField h "resident" true)) then [] else
-  let agi := agiOf g
-  let nys : Int := isum ((NyPit.charges g agi).filter (fun c => c.tax == "New York State personal income tax") |>.map (fun c => pos c.due))
-  [charge .pit "Yonkers resident income tax surcharge" nys id (fun x => divR .down (x * 1675) 10000) (level := .local)
-    (statute := s!"N.Y. Tax Law § 1321 (Yonkers resident income tax surcharge, 16.75 % of the net state tax as in the IT-201-I 2025 worksheet and IT-2105-I 2026 line 22a); nonresident earnings tax not modelled; {g.year}")]
+  let isYonkersRes : Bool := boolField h "yonkersResident" (boolField h "nyResident" (boolField h "resident" true)) && !boolField h "nonresident"
+  if isYonkersRes then
+    let agi := agiOf g
+    let nys : Int := isum ((NyPit.charges g agi).filter (fun c => c.tax == "New York State personal income tax") |>.map (fun c => pos c.due))
+    [charge .pit "Yonkers resident income tax surcharge" nys id (fun x => divR .down (x * 1675) 10000) (level := .local)
+      (statute := s!"N.Y. Tax Law § 1321 (Yonkers resident income tax surcharge, 16.75 % of the net state tax as in the IT-201-I 2025 worksheet and IT-2105-I 2026 line 22a); {g.year}")]
+  else if g.year != 2026 then []
+  else
+    -- N.Y. Tax Law art. 30-B § 1340 / Form Y-203 & Y-203-I (fetched 2026-12-04): Yonkers nonresident earnings tax,
+    -- 0.5% (.005) on wages + net self-employment earnings from Yonkers less START-UP NY wages and monthly prorated
+    -- exclusion ($3,000 if ≤$10,000; $2,000 if $10,001-$20,000; $1,000 if $20,001-$30,000; $0 if >$30,000).
+    let w : Int :=
+      match h.getObjVal? "yonkersWages" with
+      | .ok _ => pos (intField h "yonkersWages")
+      | _ => isum (g.household.adults.map (fun a => pos a.wages))
+    let se : Int :=
+      match h.getObjVal? "yonkersSelfEmployment" with
+      | .ok _ => pos (intField h "yonkersSelfEmployment")
+      | _ => isum (g.household.adults.map (fun a => pos a.selfEmployment))
+    let su : Int := pos (intField h "startupNyWages")
+    let earn : Int := pos (w + se - su)
+    if earn ≤ 0 then [] else
+    let m : Int := min 12 (max 1 (intField h "yonkersNonresidentMonths" 12))
+    let excl : Int :=
+      if earn > 30000 then 0
+      else if earn ≤ 10000 then divR .halfUp (3000 * m) 12
+      else if earn ≤ 20000 then divR .halfUp (2000 * m) 12
+      else divR .halfUp (1000 * m) 12
+    let taxable := pos (earn - excl)
+    let due := divR .down (taxable * 5) 1000
+    [charge .pit "Yonkers nonresident earnings tax" earn (fun _ => taxable) (fun _ => due) (level := .local)
+      (statute := s!"N.Y. Tax Law art. 30-B § 1340 / Form Y-203 (2026): 0.5% on Yonkers nonresident earnings ({earn}) less exclusion ({excl} for {m} mo)")]
 
 /-! ## Oregon local personal income taxes (usbaws1, 30 Nov 2026)
 Official text read:

@@ -72,4 +72,19 @@ def se (x : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.m
 -- the copy answers every other year as the 1.x
 #guard copyLine [] (hh 240000) == origLine [] (hh 240000)
 
+-- Bono Juancito Pinto (2026: Bs 300/year per school-age child 6-17 in fiscal/convenio schools;
+-- D.S. 28899 arts. 1-2, Ley 070 arts. 13-14, MINEDU 26.10.2026). 2025 unchanged.
+def hhChildren (w : Nat) (ages : List Nat) (extra : List (String × Json) := []) : Json :=
+  Json.mkObj ([("id", Json.str "a"),
+    ("adults", Json.arr #[Json.mkObj [("age", toJson (35 : Nat)), ("wages", toJson w)]]),
+    ("children", Json.arr ((ages.map fun a => Json.mkObj [("age", toJson a)]).toArray))] ++ extra)
+#guard (pitLine26 [] (hhChildren 60000 [])).getObjValD "benefits" == toJson (0 : Int)
+#guard (pitLine26 [] (hhChildren 60000 [6, 10, 15])).getObjValD "benefits" == toJson (900 : Int)
+#guard ((pitLine26 [] (hhChildren 60000 [6, 10, 15])).getObjValD "detail").getObjValD "bonoJuancitoPinto" == toJson (900 : Int)
+#guard (pitLine26 [] (hhChildren 60000 [3, 5, 18])).getObjValD "benefits" == toJson (0 : Int)
+#guard (pitLine26 [] (hhChildren 60000 [6, 10, 15] [("boPrivateSchool", Json.bool true)])).getObjValD "benefits" == toJson (0 : Int)
+#guard (pitLine26 [] (hhChildren 60000 [6, 10, 15] [("nonResident", Json.bool true)])).getObjValD "benefits" == toJson (0 : Int)
+#guard (pit25 [] (hhChildren 60000 [6, 10, 15])).getObjValD "benefits" == toJson (0 : Int)
+#guard ((pitLine26 [] (hhChildren 60000 [6, 10, 15])).getObjValD "detail").getObjValD "bjpEligibleChildren" == toJson (3 : Int)
+
 end BoGlobal.Y2026

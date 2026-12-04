@@ -506,8 +506,150 @@ def nyTncCongestionCharges (g : CanonGlobal) : List Charge :=
       (statute := "N.Y. Tax Law art. 29-C § 1299-a: Manhattan south of 96th St congestion surcharge ($2.75 FHV, $2.50 medallion taxi, $0.75 pool trip)")]
   tncList ++ csList
 
+/-- N.Y. Tax Law § 952(b) / Form ET-706 (2026) Tax Table (tax.ny.gov/pdf/current_forms/et/et706.pdf,
+fetched 2026-12-04): 15 brackets from 3.06% up to $500,000 through $1,082,800 + 16% over $10,100,000. -/
+private def nyEstateTaxTable (e : Int) : Int :=
+  if e ≤ 0 then 0
+  else if e ≤ 500000 then divR .halfUp (e * 306) 10000
+  else if e ≤ 1000000 then 15300 + divR .halfUp ((e - 500000) * 500) 10000
+  else if e ≤ 1500000 then 40300 + divR .halfUp ((e - 1000000) * 550) 10000
+  else if e ≤ 2100000 then 67800 + divR .halfUp ((e - 1500000) * 650) 10000
+  else if e ≤ 2600000 then 106800 + divR .halfUp ((e - 2100000) * 800) 10000
+  else if e ≤ 3100000 then 146800 + divR .halfUp ((e - 2600000) * 880) 10000
+  else if e ≤ 3600000 then 190800 + divR .halfUp ((e - 3100000) * 960) 10000
+  else if e ≤ 4100000 then 238800 + divR .halfUp ((e - 3600000) * 1040) 10000
+  else if e ≤ 5100000 then 290800 + divR .halfUp ((e - 4100000) * 1120) 10000
+  else if e ≤ 6100000 then 402800 + divR .halfUp ((e - 5100000) * 1200) 10000
+  else if e ≤ 7100000 then 522800 + divR .halfUp ((e - 6100000) * 1280) 10000
+  else if e ≤ 8100000 then 650800 + divR .halfUp ((e - 7100000) * 1360) 10000
+  else if e ≤ 9100000 then 786800 + divR .halfUp ((e - 8100000) * 1440) 10000
+  else if e ≤ 10100000 then 930800 + divR .halfUp ((e - 9100000) * 1520) 10000
+  else 1082800 + divR .halfUp ((e - 10100000) * 1600) 10000
+
+/-- N.Y. Tax Law § 952(c) / Form ET-706-I (2026) Applicable Credit Worksheet (tax.ny.gov/pit/estate/etidx.htm,
+tax.ny.gov/pdf/current_forms/et/et706i.pdf, fetched 2026-12-04): "for dates of death on or after January 1, 2026,
+through December 31, 2026 is $7,350,000"; 5% cliff ($367,500) to $7,717,500; zero credit above $7,717,500. -/
+def nyEstateTax2026 (taxable : Int) : Int :=
+  if taxable ≤ 7350000 then 0
+  else if taxable ≤ 7717500 then
+    let ratio := divR .down ((taxable - 7350000) * 10000) 367500
+    let creditBase := divR .halfUp (7350000 * (10000 - ratio)) 10000
+    pos (nyEstateTaxTable taxable - nyEstateTaxTable creditBase)
+  else nyEstateTaxTable taxable
+
+/-- N.Y. Tax Law §§ 955(c), 960 (Form ET-706 / ET-706-I 2026, fetched 2026-12-04):
+- § 960 nonresident estate tax: excludes intangible property and out-of-state real/tangible property,
+  and excludes works of art loaned to a public gallery in New York solely for exhibition (`nyLoanedGalleryArt`).
+- § 955(c) New York-only QTIP election on Form ET-706 when no federal estate tax return is required
+  (`!federalEstateReturnRequired`): reduces NY taxable estate by `nyQtipElection`.
+Guarded strictly to tax year 2026; triggers only when estate keys are present on household. -/
+def nyEstateCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  if strField h "usState" != "NY" then [] else
+  let estateKeys : List String := ["nyTaxableEstate", "nyRealProperty", "nyTangibleProperty", "nyQtipElection", "nyIncludibleQtip"]
+  if !(estateKeys.any (hasKey h ·)) then [] else
+  let resident : Bool := boolField h "nyResident" (boolField h "resident" true) && !boolField h "nonresident"
+  let qtipDed : Int := if boolField h "federalEstateReturnRequired" then 0 else pos (intField h "nyQtipElection")
+  let gifts3 : Int := pos (intField h "nyGiftsWithin3Years")
+  let inclQtip : Int := pos (intField h "nyIncludibleQtip")
+  let loanedArt : Int := pos (intField h "nyLoanedGalleryArt")
+  let estateDed : Int := pos (intField h "nyEstateDeductions")
+  let nyTaxable : Int :=
+    if !resident then
+      if hasKey h "nyRealProperty" || hasKey h "nyTangibleProperty" then
+        pos (pos (intField h "nyRealProperty") + pos (intField h "nyTangibleProperty") + gifts3 + inclQtip - estateDed - loanedArt - qtipDed)
+      else
+        pos (pos (intField h "nyTaxableEstate") + gifts3 + inclQtip - estateDed - loanedArt - qtipDed)
+    else
+      pos (pos (intField h "nyTaxableEstate") + gifts3 + inclQtip - estateDed - qtipDed)
+  let due := nyEstateTax2026 nyTaxable
+  [charge .estate "New York estate tax" nyTaxable id (fun _ => due) (level := .state)
+    (statute := s!"N.Y. Tax Law §§ 952(b)-(c), 955(c), 960 (2026 BEA $7,350,000; resident={resident}, QTIP ded={qtipDed}, loaned gallery art excl={loanedArt}; Form ET-706/ET-706-I 2026)")]
+
+/-- N.Y. Tax Law art. 9 (§§ 186-a, 186-c, 186-e) and art. 33 (§§ 1501, 1502-a, 1505, 1505-a)
+(Forms CT-33-NL-I, CT-33, CT-186-E, tax.ny.gov, fetched 2026-12-04):
+- Art. 33 non-life insurer (CT-33-NL): 1.75% accident & health premiums, 2.0% other premiums, $250 minimum; 17% MTA surcharge (§ 1505-a).
+- Art. 33 life insurer (CT-33): max(7.1% ENI, 0.16% capital, 9.0% alt base, $250) + 0.08% subsidiary capital + 0.7% premiums,
+  subject to 1.5% premium floor (§ 1505(b)) and 2.0% premium cap (§ 1505(a)(2)); 17% MTA surcharge (§ 1505-a).
+- Art. 9 § 186-e telecom: 2.5% general telecom receipts (+ 0.595% MCTD surcharge § 186-c); 2.9% mobile telecom (+ 0.721% MCTD surcharge).
+- Art. 9 § 186-a utility gross income: 2.5% of gross income if > $500 (+ 0.595% MCTD surcharge § 186-c(1)(a)).
+Guarded strictly to tax year 2026. -/
+def nyArt9And33ChargesFrom (y : Nat) (o : Json) : List Charge :=
+  if y != 2026 || strField o "usState" != "NY" then [] else
+  let et := strField o "entityType"
+  let county := strField o "county"
+  let inMctd : Bool := boolField o "inMctd" || (["Bronx", "Kings", "New York", "Queens", "Richmond", "Dutchess", "Nassau", "Orange", "Putnam", "Rockland", "Suffolk", "Westchester"] : List String).contains county
+  let mctdBp : Int := min 10000 (pos (intField o "mctdShareBp" (if inMctd then 10000 else 0)))
+  -- Article 33 insurance corporation franchise tax
+  let isLife : Bool := et == "lifeInsurer" || boolField o "lifeInsurer"
+  let isInsurer : Bool := isLife || et == "insurer" || et == "nonLifeInsurer"
+    || hasKey o "nyPremiums" || hasKey o "nyAccidentHealthPremiums" || hasKey o "nyOtherPremiums"
+  let insCharges : List Charge :=
+    if !isInsurer then []
+    else if isLife then
+      let prem := pos (intField o "nyPremiums") + pos (intField o "nyAccidentHealthPremiums") + pos (intField o "nyOtherPremiums")
+      let eni := pos (intField o "nyEni")
+      let cap := pos (intField o "nyCapital")
+      let alt := pos (intField o "nyAltBase")
+      let subCap := pos (intField o "nySubsidiaryCapital")
+      let b1 := divR .halfUp (eni * 71) 1000
+      let b2 := divR .halfUp (cap * 16) 10000
+      let b3 := divR .halfUp (alt * 90) 1000
+      let base := max (max b1 b2) (max b3 250) + divR .halfUp (subCap * 8) 10000 + divR .halfUp (prem * 7) 1000
+      let flr := divR .halfUp (prem * 15) 1000
+      let capLim := divR .halfUp (prem * 20) 1000
+      let tax := if prem > 0 then min (max base flr) capLim else max base 250
+      let mta := if mctdBp == 0 then 0 else divR .halfUp (tax * mctdBp * 17) 1000000
+      [charge .cit "New York Article 33 life insurance franchise tax" prem id (fun _ => tax) (level := .state)
+        (statute := "N.Y. Tax Law art. 33 §§ 1501, 1502, 1505(a)(2), 1505(b) (Form CT-33, 2026): base tax + 0.7% premiums subject to 1.5% floor and 2.0% cap")]
+      ++ (if mta == 0 then [] else
+        [flatCharge .cit "New York Article 33 MTA surcharge (§ 1505-a)" mta (level := .state)
+          (statute := s!"N.Y. Tax Law § 1505-a (2026): 17% MTA surcharge on Article 33 tax attributable to MCTD ({mctdBp} bp)")])
+    else
+      let ah := pos (intField o "nyAccidentHealthPremiums")
+      let oth := pos (intField o "nyOtherPremiums")
+      let totP := if hasKey o "nyAccidentHealthPremiums" || hasKey o "nyOtherPremiums" then ah + oth else pos (intField o "nyPremiums")
+      let rawTax :=
+        if hasKey o "nyAccidentHealthPremiums" || hasKey o "nyOtherPremiums" then
+          divR .halfUp (ah * 175) 10000 + divR .halfUp (oth * 200) 10000
+        else
+          divR .halfUp (pos (intField o "nyPremiums") * 200) 10000
+      let tax := max 250 rawTax
+      let mta := if mctdBp == 0 then 0 else divR .halfUp (tax * mctdBp * 17) 1000000
+      [charge .cit "New York Article 33 insurance franchise tax" totP id (fun _ => tax) (level := .state)
+        (statute := "N.Y. Tax Law art. 33 § 1502-a (Form CT-33-NL, 2026): 1.75% accident & health premiums, 2.0% other premiums, $250 minimum")]
+      ++ (if mta == 0 then [] else
+        [flatCharge .cit "New York Article 33 MTA surcharge (§ 1505-a)" mta (level := .state)
+          (statute := s!"N.Y. Tax Law § 1505-a (2026): 17% MTA surcharge on Article 33 tax attributable to MCTD ({mctdBp} bp)")])
+  -- Article 9 § 186-e telecom excise and § 186-a utility gross income tax
+  let tel := pos (intField o "nyTelecomReceipts")
+  let mob := pos (intField o "nyMobileTelecomReceipts")
+  let util := pos (intField o "nyUtilityGrossIncome")
+  let telTax := divR .halfUp (tel * 25) 1000
+  let mobTax := divR .halfUp (mob * 29) 1000
+  let utilTax := if util > 500 then divR .halfUp (util * 25) 1000 else 0
+  let mctdTel := if hasKey o "mctdTelecomReceipts" then pos (intField o "mctdTelecomReceipts") else divR .halfUp (tel * mctdBp) 10000
+  let mctdMob := if hasKey o "mctdMobileTelecomReceipts" then pos (intField o "mctdMobileTelecomReceipts") else divR .halfUp (mob * mctdBp) 10000
+  let mctdUtil := if hasKey o "mctdUtilityGrossIncome" then pos (intField o "mctdUtilityGrossIncome") else divR .halfUp (util * mctdBp) 10000
+  let telMta := divR .halfUp (mctdTel * 595) 100000
+  let mobMta := divR .halfUp (mctdMob * 721) 100000
+  let utilMta := if util > 500 then divR .halfUp (mctdUtil * 595) 100000 else 0
+  let art9Charges : List Charge :=
+    (if tel + mob == 0 then [] else
+      [charge .goodsOther "New York Article 9 telecommunications excise (§ 186-e)" (tel + mob) id (fun _ => telTax + mobTax) (level := .state)
+        (statute := "N.Y. Tax Law § 186-e (Form CT-186-E, 2026): 2.5% general telecommunication services, 2.9% mobile telecommunications")])
+    ++ (if util == 0 then [] else
+      [charge .goodsOther "New York Article 9 utility gross income tax (§ 186-a)" util id (fun _ => utilTax) (level := .state)
+        (statute := "N.Y. Tax Law § 186-a (Form CT-186-E, 2026): 2.5% of gross income exceeding $500")])
+    ++ (if telMta + mobMta + utilMta == 0 then [] else
+      [flatCharge .goodsOther "New York Article 9 MTA surcharge (§ 186-c)" (telMta + mobMta + utilMta) (level := .state)
+        (statute := "N.Y. Tax Law § 186-c (Form CT-186-E, 2026): 0.595% MCTD general telecom/utility surcharge, 0.721% MCTD mobile telecom surcharge")])
+  insCharges ++ art9Charges
+
 def nyAdditionalCharges (g : CanonGlobal) : List Charge :=
   nycBusinessCharges g ++ nycCrtCharges g ++ nyMrtCharges g ++ nySttCharges g ++ nyHutIftaCharges g ++ nyTncCongestionCharges g
+    ++ nyEstateCharges g ++ nyArt9And33ChargesFrom g.year (hr g)
 
 def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
   let h := hr g
@@ -626,7 +768,27 @@ def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
         else TaxCode.Individual.D.eicWorksheet k j ncEarn (pos agi)
       max (divR .down (w 1 false * 20) 100) (divR .down (w 0 (status == "MFJ") * 25) 10)
   let eicUsed : Int := max nyEic ncEic
-  [charge .pit "New York State personal income tax" (if hasPtet then nyAgi else agi) (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + eicUsed + rpt + tuitCr + nyPtetCr) (refundable := true) (level := .state)
+  -- N.Y. Tax Law § 606(eee) (tax.ny.gov/star/types.htm, eligibility.htm, fetched 2026-12-04):
+  -- STAR property tax credit (2026): primary residence homeowners with income ≤ $500,000 (Basic STAR, first $30,000 full value)
+  -- or age 65+ with income ≤ $110,750 (Enhanced STAR, 2026-2027 school year). Guarded strictly to y == 2026.
+  let starEligBasic : Bool := y == 2026 && resident && boolField h "homeowner" && boolField h "primaryResidence" && agi ≤ 500000
+  let starEligEnh : Bool := starEligBasic && senior && agi ≤ 110750 && (hasKey h "nyEnhancedStarExemption" || boolField h "enhancedStar")
+  let starBase : Int :=
+    if starEligEnh && hasKey h "nyEnhancedStarExemption" then
+      min (pos (intField h "homeValue" (pos (intField h "nyEnhancedStarExemption")))) (pos (intField h "nyEnhancedStarExemption"))
+    else
+      min (pos (intField h "homeValue" 30000)) 30000
+  let starCr : Int :=
+    if !starEligBasic then 0
+    else if hasKey h "nyStarCreditAmount" then
+      if boolField h "enhancedStar" && !(senior && agi ≤ 110750) then 0
+      else pos (intField h "nyStarCreditAmount")
+    else if hasKey h "schoolTaxRateBp" then
+      divR .down (starBase * pos (intField h "schoolTaxRateBp")) 10000
+    else if hasKey h "schoolTaxRateMills" then
+      divR .down (starBase * pos (intField h "schoolTaxRateMills")) 1000
+    else 0
+  [charge .pit "New York State personal income tax" (if hasPtet then nyAgi else agi) (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + eicUsed + rpt + tuitCr + nyPtetCr + starCr) (refundable := true) (level := .state)
     (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (IT-201-I 2025 / IT-2105-I 2026 worksheets), § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and § 606 (d) earned income credit (30 % of federal, less household credit; IT-215 2025), § 606 (e) real property tax credit (IT-214; heat-inclusion rent factors as input `nyAdjustedRent`, six-month residence not modelled) and (t) college tuition credit (IT-272; itemized-deduction alternative not modelled); (d) (6) noncustodial parent EIC (IT-209, input `nyNoncustodialParent`); STAR and other § 606 credits not modelled")] ++ mctmtCharges g ++ nyAdditionalCharges g
 
 /-- Tax Law § 801 (a) (1): MCTMT on an employer's payroll expense in the MCTD, per calendar quarter, at one rate on the
@@ -839,7 +1001,7 @@ def art9aCharges (g : CanonGlobal) : List Charge :=
         (statute := s!"N.Y. Tax Law § 209-B (1) (a): 30 % of the art. 9-A tax attributable to the MCTD ({share} bp)")])
   | _ => []
 
-def companyCharges (g : CanonGlobal) : List Charge := mctmtEmployerCharges g ++ ptetCharges g ++ art9aCharges g
+def companyCharges (g : CanonGlobal) : List Charge := mctmtEmployerCharges g ++ ptetCharges g ++ art9aCharges g ++ nyArt9And33ChargesFrom g.year (g.raw.getObjValD "company")
 
 /-- Tax Law art. 31 real estate transfer taxes on a household's conveyance: purchases[] with `kind` "realEstate", `region`
 "NY" or "NYC" (a city of one million or more), `amount` (consideration), `residential`, `nyRole` ("grantee", the default,

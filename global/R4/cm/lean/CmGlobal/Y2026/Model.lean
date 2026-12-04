@@ -8,6 +8,7 @@ import CmGlobal.Y2026.Req43CitInstalment
 import CmGlobal.Y2026.Req63Book3LocalIgs
 import CmGlobal.Y2026.Req66Book3C37C38
 import CmGlobal.Y2026.Req96WritCopyFormatFine
+import CmGlobal.Y2026.FamilyBenefits
 
 /-!
 # Cameroon: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -76,7 +77,7 @@ def plan : YearPlan :=
     unsupported := fun args g => CmGlobal.consumptionNotes g ++ CmGlobal.Y2026.propertyOwnerNotes g
       ++ CmGlobal.shareholderInterestNotes g ++ CmGlobal.Y2026.Lf2026.unsupported g ++ CmGlobal.Y2026.Req34StayDeposit.unsupported g ++ CmGlobal.Y2026.Req41StampReusePenalty.unsupported g ++ CmGlobal.Y2026.Req39TsrTiers.unsupported g ++ CmGlobal.Y2026.Req43CitInstalment.unsupported g ++ CmGlobal.Y2026.Req63Book3LocalIgs.unsupported g ++ CmGlobal.Y2026.Req66Book3C37C38.unsupported g ++ CmGlobal.Y2026.Req96WritCopyFormatFine.unsupported g } -- CGI art. 7B: report the uncomputed shareholder-interest conditions in 2026.
 
-def model : GlobalModel := CmGlobal.model.forYear plan
+def model : GlobalModel := (CmGlobal.model.forYear plan).withBenefits [CmGlobal.Y2026.FamilyBenefits.rule]
 
 #guard (CmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
