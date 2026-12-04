@@ -31,7 +31,7 @@ fetched 2026-12-04:
   disabled, former POW/hostage — input flag or adult age >= 65), home value within county median
   ceiling (`exceedsValueLimit` input flag, default false), total 2026 income after medical
   expenses <= $40,030.
-- 100% Service-Connected Disabled Veterans Property Tax Benefit: Idaho Code § 63-675; Idaho State
+- 100% Service-Connected Disabled Veterans Property Tax Benefit: Idaho Code § 63-705A; Idaho State
   Tax Commission Pub. 650 (EBR00650_09-22-2026.pdf): "property taxes on your home and up to one
   acre of land might be reduced by as much as $1,500. The program doesn't have an income limit."
   Conditions: 100% VA service-connected disability or 100% TDIU (or surviving spouse on same
@@ -105,7 +105,7 @@ def resCharges (g : CanonGlobal) (o : Json) : List Charge :=
   let netTax := pos (grossHomeTax - ptrCredit - vetCredit) + extraLandTax
   [charge .propertyRecurrent "Idaho county real property tax" (taxableHome + extraLand) id
     (fun _ => netTax) (level := .local)
-    (statute := "Idaho Code §§ 63-205(1), 63-602G(1) (2026 HB 843), 63-675, 63-701 to 63-710; EPB00168_09-22-2026 / EBR00650_09-22-2026; 2026")]
+    (statute := "Idaho Code §§ 63-205(1), 63-602G(1) (2026 HB 843), 63-705A, 63-701 to 63-710; EPB00168_09-22-2026 / EBR00650_09-22-2026; 2026")]
 
 def ppCharges (o : Json) : List Charge :=
   if !has o "personalPropertyValue" then [] else
@@ -133,8 +133,13 @@ def opCharges (o : Json) : List Charge :=
 def charges (g : CanonGlobal) : List Charge :=
   if !yearOk g then [] else
   match input g "idProperty" with
-  | none => []
   | some o => resCharges g o ++ ppCharges o ++ opCharges o
+  | none =>
+    let h := g.household.raw
+    if (strField h "usState").toUpper == "ID" &&
+        (has h "homeMarketValue" || has h "personalPropertyValue" || has h "operatingSystemValue") then
+      resCharges g h ++ ppCharges h ++ opCharges h
+    else []
 
 def family : Family :=
   { name := "1200 Idaho county property tax, homeowner exemption, business personal property, operating property, PTR and disabled veterans benefit (2026, stated amounts)",

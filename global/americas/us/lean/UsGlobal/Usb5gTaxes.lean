@@ -250,9 +250,10 @@ def r_21604bb2 (g : CanonGlobal) : List Charge :=
   | none => []
   | some o =>
     if !yearOk g then [] else
+    -- AS 43.60.011: consigned shipments to state-licensed bonded warehouses exempt until removed for sale
     [charge .excise s!"Alaska malt beverage excise tax" (pos (intField o "gallons")) id
-       (fun x => x * 107 / 100)
-       (level := .state) (statute := s!"AS 43.60.010(a)(1): $1.07 per gallon; {g.year}")]
+       (fun x => if g.year == 2026 && boolField o "bondedWarehouse" && !boolField o "removedFromWarehouse" then 0 else x * 107 / 100)
+       (level := .state) (statute := s!"AS 43.60.010(a)(1), 43.60.011: $1.07 per gallon (bonded warehouse exempt until removed); {g.year}")]
 
 -- snippet 220a846f
 -- USC-IL-220a846f | 35 ILCS 200/15-175
@@ -274,9 +275,10 @@ def r_26de87fa (g : CanonGlobal) : List Charge :=
   | none => []
   | some o =>
     if !yearOk g then [] else
+    -- AS 43.60.011: consigned shipments to state-licensed bonded warehouses exempt until removed for sale
     [charge .excise s!"Alaska cider excise tax" (pos (intField o "gallons")) id
-       (fun x => x * 107 / 100)
-       (level := .state) (statute := s!"AS 43.60.010(a)(2): $1.07 per gallon; {g.year}")]
+       (fun x => if g.year == 2026 && boolField o "bondedWarehouse" && !boolField o "removedFromWarehouse" then 0 else x * 107 / 100)
+       (level := .state) (statute := s!"AS 43.60.010(a)(2), 43.60.011: $1.07 per gallon (bonded warehouse exempt until removed); {g.year}")]
 
 -- snippet 28a44419
 -- USC-OH-28a44419 | Ohio Rev. Code § 4301.43
@@ -583,9 +585,10 @@ def r_5aea154f (g : CanonGlobal) : List Charge :=
   | none => []
   | some o =>
     if !yearOk g then [] else
+    -- AS 43.60.011: consigned shipments to state-licensed bonded warehouses exempt until removed for sale
     [charge .excise s!"Alaska small brewer malt beverage excise tax" (pos (intField o "gallons")) id
-       (fun x => min x 1860000 * 35 / 100 + max (x - 1860000) 0 * 107 / 100)
-       (level := .state) (statute := s!"AS 43.60.010(c): $0.35 per gallon on first 60,000 barrels; {g.year}")]
+       (fun x => if g.year == 2026 && boolField o "bondedWarehouse" && !boolField o "removedFromWarehouse" then 0 else min x 1860000 * 35 / 100 + max (x - 1860000) 0 * 107 / 100)
+       (level := .state) (statute := s!"AS 43.60.010(c), 43.60.011: $0.35/gal first 60,000 bbl (bonded warehouse exempt until removed); {g.year}")]
 
 -- snippet 5eec7370
 -- USC-OH-5eec7370 | Ohio Rev. Code § 5735.05

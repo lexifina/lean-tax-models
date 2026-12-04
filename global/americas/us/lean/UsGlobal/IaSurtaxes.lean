@@ -98,8 +98,18 @@ def iaCompute26 (g : CanonGlobal) : Option IaRes := do
   let any65 := filers.any (fun a => a.age >= 65)
   let isJointOrHoh := effFiling == "mfj" || effFiling == "hoh" || effFiling == "qss"
   let thr : Int := if any65 then (if isJointOrHoh then 32000 else 24000) else (if isJointOrHoh then 13500 else 9000)
+  -- § 422.5(2)(a),(3)(a): dependent-claimed-by-another exclusion and MFS combined-income exclusion
+  let isClaimedDep := boolField h "claimedAsDependent" false || boolField h "isDependent" false
+  let claimerMarried := boolField h "claimerMarried" true
+  let claimerThr : Int :=
+    if any65 then (if claimerMarried then 32000 else 24000)
+    else (if claimerMarried then 13500 else 9000)
+  let depBar := isClaimedDep && (!has h "claimerNetIncome" || intField h "claimerNetIncome" > claimerThr)
+  let mfsLim : Int := if any65 then 32000 else 13500
+  let mfsBar := effFiling == "mfs" && has h "spouseNetIncome" && (iaNet + pos (intField h "spouseNetIncome") > mfsLim)
   let (gross0, altApplied) :=
-    if iaNet <= thr then (0, false)
+    if depBar || mfsBar then (regGross, false)
+    else if iaNet <= thr then (0, false)
     else if isJointOrHoh && pre23Nol == 0 && !boolField h "nolElection" then
       let altTax := divR .halfUp ((iaNet - thr) * 430) 10000
       let gCap := min regGross (min altTax (iaNet - thr))
@@ -107,19 +117,44 @@ def iaCompute26 (g : CanonGlobal) : Option IaRes := do
     else
       (min regGross (iaNet - thr), false)
   let ex0 := min gross0 exTot'
-  let taxLeft0 := pos (gross0 - ex0)
+  -- § 422.12(2)(b): Tuition & Textbook credit (nonrefundable, 25% of first $2,000 per K-12 dependent; applied after § 422.12(2)(a))
+  let ttExp := pos (intField h "iaTuitionTextbookExpenses") + pos (intField h "tuitionTextbookExpenses")
+  let k12Deps : Int :=
+    if has h "k12Dependents" then pos (intField h "k12Dependents")
+    else Int.ofNat (g.household.children.filter (fun c => c.age >= 5 && c.age <= 18)).length
+  let ttQual := min ttExp (2000 * k12Deps)
+  let rawTtCr := if ttQual > 0 then divR .halfUp (ttQual * 2500) 10000 else 0
+  let ttCr := min (pos (gross0 - ex0)) rawTtCr
+  -- § 422.11S(1)-(3): School Tuition Organization (STO) credit (nonrefundable, 5-yr carryforward; 75% of certified contribution; after § 422.12)
+  let stoContrib := pos (intField h "iaStoContribution") + pos (intField h "schoolTuitionOrgContribution")
+  let stoEligible := stoContrib > 0
+    && boolField h "iaStoCertified" true
+    && !boolField h "iaStoDeductedState170" false
+    && !boolField h "iaStoDesignatedDependent" false
+  let rawStoCr := if stoEligible then divR .halfUp (stoContrib * 7500) 10000 else 0
+  let stoCr := min (pos (gross0 - ex0 - ttCr)) rawStoCr
+  let nonRefCr := ex0 + ttCr + stoCr
+  let taxLeft0 := pos (gross0 - nonRefCr)
   -- § 422.5(6): distressed sale / foreclosure gain cap at net worth before transaction
   let nwCap := pos (intField h "netWorthBefore") + pos (intField h "assetsTransferred120Days")
   let (taxLeft, gross) :=
-    if fcGain > 0 && has h "netWorthBefore" && taxLeft0 > nwCap then (nwCap, nwCap + ex0)
+    if fcGain > 0 && has h "netWorthBefore" && taxLeft0 > nwCap then (nwCap, nwCap + nonRefCr)
     else (taxLeft0, gross0)
-  -- Refundable credits from StateEngine26 (EITC/CDCC) + § 422.16C(5)(a) PTET owner credit (96.2% in 2026)
+  -- § 422.12C(2)-(3): Early Childhood Development credit (refundable, 25% of first $1,000 per dependent ages 3-5; iaNet < $90,000; not if CDCC claimed)
+  let ecExp := pos (intField h "iaEarlyChildhoodExpenses") + pos (intField h "earlyChildhoodExpenses")
+  let hasCdcc := UsGlobal.StatePitB.hhAdultSum h "childCareExpenses" > 0 || pos (intField h "childcareExpenses") > 0
+  let ecDeps : Int :=
+    if has h "earlyChildhoodDependents" then pos (intField h "earlyChildhoodDependents")
+    else Int.ofNat (g.household.children.filter (fun c => c.age >= 3 && c.age <= 5)).length
+  let ecQual := if iaNet < 90000 && !hasCdcc && ecExp > 0 && ecDeps > 0 then min ecExp (1000 * ecDeps) else 0
+  let ecCr := if ecQual > 0 then divR .halfUp (ecQual * 2500) 10000 else 0
+  -- Refundable credits from StateEngine26 (EITC § 422.12B / CDCC § 422.12C(1)) + § 422.16C(5)(a) PTET owner credit (96.2% in 2026) + Early Childhood
   let ptetPaid := pos (intField h "iaPtetTaxPaid") + pos (intField h "iaPtetCredit")
   let ptetOwnerCr := if ptetPaid > 0 then divR .halfUp (ptetPaid * 9620) 10000 else 0
-  let refCr := pos (r.credit - r.exCr) + ptetOwnerCr
+  let refCr := pos (r.credit - r.exCr) + ptetOwnerCr + ecCr
   some {
     filing := effFiling, fedAgi := f.agi, stAgi := adjStAgi, taxable := taxable,
-    gross := gross, exCr := ex0, taxLeft := taxLeft, credit := ex0 + refCr,
+    gross := gross, exCr := ex0, taxLeft := taxLeft, credit := nonRefCr + refCr,
     iaNet := iaNet, altApplied := altApplied
   }
 
