@@ -793,8 +793,36 @@ def caCountyRateE8 (county : String) : Nat :=
   | "yuba" => 1097000
   | _ => 1000000
 
-/-- Statewide 58-county California ad valorem property tax charge from household-level inputs
-    (`usState == "CA"`, `assessedValue`, and `county` or `caOverrideRateE8`), years 2025 and 2026. -/
+/-- California Disabled Veterans' Property Tax Exemption (Cal. Const. art. XIII § 4(a);
+    Cal. Rev. & Tax. Code § 205.5; BOE LTA 2024/015 for 2025 and LTA 2025/014 for 2026).
+    Returns the indexed exemption amount subtracted from assessed value. -/
+def caDisabledVeteranExemption (year : Int) (lowIncomeClaim : Bool) (householdIncome : Int) : Int :=
+  if year == 2025 then
+    if lowIncomeClaim && householdIncome <= 78718 then 262950 else 175298
+  else if year == 2026 then
+    if lowIncomeClaim && householdIncome <= 81131 then 271009 else 180671
+  else 0
+
+/-- California Williamson Act open-space land interest component (parts per 10^8) under
+    Cal. Rev. & Tax. Code § 423(b)(1): 3.00% for 2025 (BOE LTA 2024/034, Sept. 19, 2024)
+    and 3.75% for 2026 (BOE LTA 2025/035, Sept. 30, 2025). -/
+def caWilliamsonInterestE8 (year : Int) : Int :=
+  if year == 2025 then 3000000
+  else if year == 2026 then 3750000
+  else 0
+
+/-- Statewide 58-county California ad valorem property tax charge and local non-ad valorem
+    Mello-Roos / parcel special taxes from household-level inputs (`usState == "CA"`),
+    years 2025 and 2026.
+    Covers:
+    - Cal. Const. art. XIII A § 1(a)-(b) ad valorem 1% general levy + county voter-approved debt overrides
+    - Cal. Const. art. XIII § 4(a); Cal. Rev. & Tax. Code § 205.5 Disabled Veterans' Exemption
+      (BOE LTA 2024/015: 2025 basic $175,298 / low-income $262,950 at <=$78,718;
+       BOE LTA 2025/014: 2026 basic $180,671 / low-income $271,009 at <=$81,131)
+    - Cal. Const. art. XIII § 4(b); Cal. Rev. & Tax. Code § 214 Welfare Exemption (100% nonprofit exemption)
+    - Cal. Rev. & Tax. Code § 423 Williamson Act open-space income capitalization valuation
+      (BOE LTA 2024/034: 2025 interest 3.00%; BOE LTA 2025/035: 2026 interest 3.75%)
+    - Cal. Gov. Code §§ 53311, 53340; Cal. Const. art. XIII A § 4 Mello-Roos CFD & local parcel taxes. -/
 def caCountyPropCharges (g : CanonGlobal) : List Charge :=
   if !(g.year == 2025 || g.year == 2026) then []
   else
@@ -804,17 +832,78 @@ def caCountyPropCharges (g : CanonGlobal) : List Charge :=
   let assessed := pos (intField h "assessedValue" 0)
   let county := strField h "county" ""
   let overrideE8 := pos (intField h "caOverrideRateE8" 0)
-  if assessed <= 0 || (county == "" && overrideE8 <= 0) then []
-  else
+  let isDv := boolField h "disabledVeteran100"
+  let dvLowClaim := boolField h "disabledVeteranLowIncome"
+  let isWelfare := boolField h "nonprofitWelfareProperty"
+  let isWilliamson := boolField h "williamsonAct"
+  let wNetInc := pos (intField h "williamsonNetIncome" 0)
+  let hasSpecialRule := isDv || isWelfare || isWilliamson
   let rateE8 : Int :=
     if overrideE8 > 0 then 1000000 + overrideE8
-    else Int.ofNat (caCountyRateE8 county)
-  let due := divR .down (assessed * rateE8) 100000000
-  let statute :=
-    "Cal. Const. art. XIII A § 1(a) (1% general levy) and § 1(b) (voter-approved bond and "
-    ++ "special-district ad valorem overrides; Cal. BOE Table 14/15 Property Tax Allocations FY 2024-25)"
-  [charge .propertyRecurrent "Property tax (California county ad valorem)" assessed
-    (fun _ => assessed) (fun _ => due) (level := .local) (statute := statute)]
+    else if county != "" then Int.ofNat (caCountyRateE8 county)
+    else 1000000
+  let adValoremCharges : List Charge :=
+    if !hasSpecialRule then
+      if assessed <= 0 || (county == "" && overrideE8 <= 0) then []
+      else
+      let due := divR .down (assessed * rateE8) 100000000
+      let statute :=
+        "Cal. Const. art. XIII A § 1(a) (1% general levy) and § 1(b) (voter-approved bond and "
+        ++ "special-district ad valorem overrides; Cal. BOE Table 14/15 Property Tax Allocations FY 2024-25)"
+      [charge .propertyRecurrent "Property tax (California county ad valorem)" assessed
+        (fun _ => assessed) (fun _ => due) (level := .local) (statute := statute)]
+    else if isWelfare then
+      if assessed <= 0 then []
+      else
+      let statute :=
+        "Cal. Const. art. XIII § 4(b); Cal. Rev. & Tax. Code § 214 (100% Welfare Exemption for "
+        ++ "qualifying nonprofit religious, hospital, scientific, or charitable property; BOE Pub. 149)"
+      [charge .propertyRecurrent "Property tax (California county ad valorem)" assessed
+        (fun _ => 0) (fun _ => 0) (level := .local) (statute := statute)]
+    else
+      let baseVal : Int :=
+        if isWilliamson && wNetInc > 0 then
+          let interestE8 := caWilliamsonInterestE8 g.year
+          let riskE8 := pos (intField h "williamsonRiskBps" 0) * 10000
+          let customCapBps := pos (intField h "williamsonCapRateBps" 0)
+          let capRateE8 :=
+            if customCapBps > 0 then customCapBps * 10000
+            else interestE8 + riskE8 + rateE8
+          let capVal := if capRateE8 > 0 then divR .down (wNetInc * 100000000) capRateE8 else assessed
+          if assessed > 0 then min assessed capVal else capVal
+        else assessed
+      if baseVal <= 0 && assessed <= 0 then []
+      else
+      let dvIncome : Int :=
+        let explicit := intField h "dvHouseholdIncome" (-1)
+        if explicit >= 0 then explicit else g.household.gross
+      let dvExemption : Int :=
+        if isDv then caDisabledVeteranExemption g.year dvLowClaim dvIncome else 0
+      let taxableVal := max 0 (baseVal - dvExemption)
+      let due := divR .down (taxableVal * rateE8) 100000000
+      let statute :=
+        if isDv then
+          "Cal. Const. art. XIII § 4(a); Cal. Rev. & Tax. Code § 205.5 (Disabled Veterans' Exemption: "
+          ++ "BOE LTA 2024/015 for 2025 & LTA 2025/014 for 2026); Cal. Const. art. XIII A § 1"
+        else
+          "Cal. Rev. & Tax. Code § 423 (Williamson Act open-space income capitalization valuation: "
+          ++ "BOE LTA 2024/034 for 2025 3.00% & LTA 2025/035 for 2026 3.75%); Cal. Const. art. XIII A § 1"
+      let reportedBase := if assessed > 0 then assessed else baseVal
+      [charge .propertyRecurrent "Property tax (California county ad valorem)" reportedBase
+        (fun _ => taxableVal) (fun _ => due) (level := .local) (statute := statute)]
+  let parcelTax := pos (intField h "parcelTax" 0)
+  let melloRoosTax := pos (intField h "melloRoosTax" 0)
+  let specialTotal := parcelTax + melloRoosTax
+  let specialCharges : List Charge :=
+    if specialTotal <= 0 then []
+    else
+    let statute :=
+      "Cal. Gov. Code §§ 53311, 53340 (Mello-Roos Community Facilities Act of 1982); "
+      ++ "Cal. Const. art. XIII A § 4 (local non-ad valorem special and parcel taxes)"
+    [charge .propertyRecurrent "Property tax (California Mello-Roos / local parcel special tax)"
+      specialTotal (fun _ => specialTotal) (fun _ => specialTotal)
+      (level := .local) (statute := statute)]
+  adValoremCharges ++ specialCharges
 
 /-- Whether an LA County real-estate asset uses per-TRA ad valorem rates.
     2025 and other years require explicit `usLaAnnualAdValorem = true`.
@@ -902,5 +991,21 @@ def laCharges (g : CanonGlobal) : List Charge :=
 
 #guard divR .down (1000000 * laTraRate 2026 "00013") 100000000 == 11858
 #guard divR .down (600000 * laTraLandRate 2026 "04657") 100000000 == 1464
+
+
+-- Guards: CA Disabled Veterans' Exemption (R&TC § 205.5; BOE LTA 2024/015 & 2025/014)
+#guard caDisabledVeteranExemption 2025 false 0 == 175298
+#guard caDisabledVeteranExemption 2025 true 78718 == 262950
+#guard caDisabledVeteranExemption 2025 true 78719 == 175298
+#guard caDisabledVeteranExemption 2026 false 0 == 180671
+#guard caDisabledVeteranExemption 2026 true 81131 == 271009
+#guard caDisabledVeteranExemption 2026 true 81132 == 180671
+#guard divR .down ((500000 - caDisabledVeteranExemption 2025 false 0) * 1000000) 100000000 == 3247
+#guard divR .down ((500000 - caDisabledVeteranExemption 2026 false 0) * 1000000) 100000000 == 3193
+
+-- Guards: CA Williamson Act interest component (R&TC § 423(b)(1); BOE LTA 2024/034 & 2025/035)
+#guard caWilliamsonInterestE8 2025 == 3000000
+#guard caWilliamsonInterestE8 2026 == 3750000
+#guard divR .down (47500 * 100000000) (caWilliamsonInterestE8 2026 + 1000000) == 1000000
 
 end UsGlobal.LaAdValorem

@@ -647,7 +647,150 @@ def family : Family :=
     covers := [.pit],
     run := fun _ g prev => vaCharges g prev ++ deCharges g prev ++ iaCharges g prev ++ ilCharges g prev ++ mdCharges g prev ++ ndCharges g prev ++ orCharges g prev}
 
-def families : List Family := [family, orPteFamily]
+
+/-! ## Wyoming, W.S. 39-13-109(c)(v)-(vi) (2025 HB0039 § 1, eff. July 1, 2025)
+
+Official texts read:
+- Wyoming Statutes Title 39 (`https://wyoleg.gov/statutes/compress/title39.pdf`, sha256 `c7a5dd52faea30903d707e4e6a412cd1d7066b0ce16dedae3cda98eba79de0a6`), W.S. 39-13-109(c)(v)-(vi);
+- 2025 Enrolled Act No. 29 (HB0039, copy, sha256 `4f607728eb7ae843997eca3142c3e93b6e3e0dd182e48049787d77c05c214150`, eff. July 1, 2025);
+- WY Economic Analysis Division 2025 Median Household Income (Feb 19, 2026) and WY DOR 2025 County Median Property Tax Calculation + 2025 Property Tax Refund Program Brochure (COLI-adjusted asset cap $169,866/adult for the 2025 tax year / 2026 refund cycle, deadline June 1, 2026).
+
+Conditions modelled:
+- State refund `(v)`: WY principal residence (`usState == "WY"`, `homeowner` default true), 5-year residency (`wyResidencyYears`, default 5), occupied >= 9 months (`occupancyMonths`, default 12), household income <= greater of 145% county or statewide median (`householdIncome` else `g.household.wages`), non-exempt assets <= $169,866 × adult count (waived if `propertyTaxPaid * 10 > householdIncome`, excluding statutory items (I)-(VI)), refund <= 75% prior-year property tax and <= 1/2 county median residential property tax (when county or `countyMedianPropertyTax` provided), tiered 100% (<=125%) or 65% (125%-145%).
+- County-optional refund `(vi)`: fires for Teton County (unless `countyOptionalRefund == false`) or when `countyOptionalRefund == true`; occupied > 9 months; household income <= 145% county median; same asset cap (or stricter county cap via `countyAssetCapPerAdult`) waived if `propertyTaxPaid * 10 > householdIncome`; refund <= min(75%, `countyMaxRefundPct`) of prior-year tax and <= 1/2 county median residential tax, adjusted 100%/65%; combined state + county refund capped at 100% of prior-year property tax.
+-/
+
+/-- 2025 tax year / 2026 refund cycle WY county table: (canonical lowercase name, 125% MHI USD, 145% MHI USD, 1/2 county median residential property tax in cents). -/
+def wyCountyData25 (countyRaw : String) : Option (Int × Int × Int) :=
+  let c := ((countyRaw.toLower).replace " county" "").trimAscii.toString
+  match c with
+  | "albany"      => some (82500, 95700, 81591)
+  | "big horn"    => some (83250, 96570, 43679)
+  | "campbell"    => some (116775, 135459, 64591)
+  | "carbon"      => some (94050, 109098, 41230)
+  | "converse"    => some (107138, 124280, 56373)
+  | "crook"       => some (108175, 125483, 58579)
+  | "fremont"     => some (85413, 99079, 65020)
+  | "goshen"      => some (76963, 89277, 45662)
+  | "hot springs" => some (78863, 91481, 44699)
+  | "johnson"     => some (96713, 112187, 73650)
+  | "laramie"     => some (105938, 122888, 79672)
+  | "lincoln"     => some (121638, 141100, 80047)
+  | "natrona"     => some (94138, 109200, 60835)
+  | "niobrara"    => some (81938, 95048, 22944)
+  | "park"        => some (95925, 111273, 96546)
+  | "platte"      => some (87900, 101964, 48408)
+  | "sheridan"    => some (97363, 112941, 89484)
+  | "sublette"    => some (112663, 130689, 72095)
+  | "sweetwater"  => some (98313, 114043, 60629)
+  | "teton"       => some (175650, 203754, 436955)
+  | "uinta"       => some (103750, 120350, 56642)
+  | "washakie"    => some (85788, 99514, 50954)
+  | "weston"      => some (97438, 113028, 43828)
+  | _             => none
+
+def wyStateMhi125_25 : Int := 98313
+def wyStateMhi145_25 : Int := 114043
+def wyAssetCapPerAdult25 : Int := 169866
+
+def wyTierPct (income m125 m145 : Int) : Int :=
+  if income ≤ m125 then 100
+  else if income ≤ m145 then 65
+  else 0
+
+/-- Compute WY state refund (USD) and county-optional refund (USD) for a 2026-cycle household. -/
+def wyComputeRefunds (taxPaid income nonExemptAssets adults resYears occMonths : Int)
+    (isHomeowner : Bool) (countyData : Option (Int × Int × Int))
+    (overrideCountyMedTaxCents overrideCountyMhi125 overrideCountyMhi145 : Int)
+    (countyOptEnabled : Bool) (countyMaxPct countyAssetCapPerAdult : Int) : Int × Int :=
+  if taxPaid ≤ 0 || !isHomeowner then (0, 0) else
+  let waiver := taxPaid * 10 > income
+  let stateAssetOk := waiver || nonExemptAssets ≤ wyAssetCapPerAdult25 * adults
+  let (c125, c145, cHalfMedCents, hasCounty) :=
+    match countyData with
+    | some (m125, m145, halfCents) =>
+      let hCents := if overrideCountyMedTaxCents > 0 then overrideCountyMedTaxCents / 2 else halfCents
+      let m125' := if overrideCountyMhi125 > 0 then overrideCountyMhi125 else m125
+      let m145' := if overrideCountyMhi145 > 0 then overrideCountyMhi145 else m145
+      (m125', m145', hCents, true)
+    | none =>
+      if overrideCountyMedTaxCents > 0 || overrideCountyMhi125 > 0 || overrideCountyMhi145 > 0 then
+        (overrideCountyMhi125, overrideCountyMhi145, overrideCountyMedTaxCents / 2, true)
+      else (0, 0, 0, false)
+  let effState125 := max wyStateMhi125_25 c125
+  let effState145 := max wyStateMhi145_25 c145
+  let stateTier := wyTierPct income effState125 effState145
+  let stateRefund :=
+    if resYears < 5 || occMonths < 9 || !stateAssetOk || stateTier == 0 then 0 else
+    let pct75Cents := taxPaid * 75
+    let capCents := if cHalfMedCents > 0 then min pct75Cents cHalfMedCents else pct75Cents
+    divR .halfUp (capCents * stateTier) 10000
+  let countyRefund :=
+    if !countyOptEnabled || !hasCounty || occMonths ≤ 9 then 0 else
+    let effCapPerAdult := if countyAssetCapPerAdult > 0 then min wyAssetCapPerAdult25 countyAssetCapPerAdult else wyAssetCapPerAdult25
+    let countyAssetOk := waiver || nonExemptAssets ≤ effCapPerAdult * adults
+    let cTier := if c125 > 0 && c145 > 0 then wyTierPct income c125 c145 else stateTier
+    if !countyAssetOk || cTier == 0 then 0 else
+    let maxPct := if countyMaxPct > 0 then min 75 countyMaxPct else 75
+    let pctCents := taxPaid * maxPct
+    let capCents := if cHalfMedCents > 0 then min pctCents cHalfMedCents else pctCents
+    let rawCounty := divR .halfUp (capCents * cTier) 10000
+    min rawCounty (pos (taxPaid - stateRefund))
+  (stateRefund, countyRefund)
+
+def wyPropertyRefundCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 || g.entity != .household then [] else
+  let h := hr g
+  if strField h "usState" != "WY" || !has h "propertyTaxPaid" then [] else
+  let taxPaid := pos (intField h "propertyTaxPaid")
+  if taxPaid == 0 then [] else
+  let isHomeowner := if has h "homeowner" then boolField h "homeowner" else true
+  let income := if has h "householdIncome" then pos (intField h "householdIncome") else pos (g.household.gross)
+  let resYears := if has h "wyResidencyYears" then intField h "wyResidencyYears" else 5
+  let occMonths := if has h "occupancyMonths" then intField h "occupancyMonths" else 12
+  let adultsFromJson := Int.ofNat (g.household.adults.filter (fun a => a.age >= 18)).length
+  let adultsDefault := max (if g.household.married then 2 else 1) adultsFromJson
+  let adults := if has h "adultCount" then max 1 (intField h "adultCount") else adultsDefault
+  let excludedAssets :=
+    pos (intField h "primaryHomeValue") + pos (intField h "personalVehicleValue") +
+    pos (intField h "householdFurnishingsValue") + pos (intField h "retirementAccountValue") +
+    pos (intField h "lifeInsuranceCashValue") + pos (intField h "medicalSavingsValue")
+  let nonExemptAssets :=
+    if has h "nonExemptAssets" then pos (intField h "nonExemptAssets")
+    else pos (pos (intField h "assets") - excludedAssets)
+  let countyStr := strField h "county"
+  let countyNorm := ((countyStr.toLower).replace " county" "").trimAscii.toString
+  let countyData := wyCountyData25 countyStr
+  let overrideMedTaxCents := pos (intField h "countyMedianPropertyTax") * 100
+  let overrideMedInc := pos (intField h "countyMedianIncome")
+  let overrideMhi125 := if overrideMedInc > 0 then divR .halfUp (overrideMedInc * 125) 100 else 0
+  let overrideMhi145 := if overrideMedInc > 0 then divR .halfUp (overrideMedInc * 145) 100 else 0
+  let countyOptEnabled :=
+    if has h "countyOptionalRefund" then boolField h "countyOptionalRefund"
+    else countyNorm == "teton"
+  let countyMaxPct := pos (intField h "countyMaxRefundPct")
+  let countyAssetCap := pos (intField h "countyAssetCapPerAdult")
+  let (stateRef, countyRef) :=
+    wyComputeRefunds taxPaid income nonExemptAssets adults resYears occMonths isHomeowner
+      countyData overrideMedTaxCents overrideMhi125 overrideMhi145
+      countyOptEnabled countyMaxPct countyAssetCap
+  let stateCh :=
+    charge .propertyRecurrent "Wyoming state property tax refund" taxPaid id (fun _ => 0)
+      (credit := stateRef) (refundable := true) (level := .state)
+      (statute := s!"W.S. 39-13-109(c)(v)(A)-(C) (2025 HB0039 § 1; principal-residence refund up to 75% prior-year tax {taxPaid} capped at 1/2 county median residential tax, income <=145% median, assets <=$169,866/adult waived if tax >10% income); {g.year}")
+  let countyCh :=
+    if !countyOptEnabled then [] else
+    [charge .propertyRecurrent "Wyoming county-optional property tax refund" taxPaid id (fun _ => 0)
+      (credit := countyRef) (refundable := true) (level := .local)
+      (statute := s!"W.S. 39-13-109(c)(vi)(A)-(E) (2025 HB0039 § 1; county-optional refund additional to state refund, combined state+county <=100% prior-year tax {taxPaid}); {g.year}")]
+  [stateCh] ++ countyCh
+
+def wyPropertyRefundFamily : Family :=
+  { name := "1312 Wyoming state and county-optional property tax refunds (W.S. 39-13-109(c)(v)-(vi))",
+    covers := [.propertyRecurrent],
+    run := fun _ g _ => wyPropertyRefundCharges g }
+
+def families : List Family := [family, orPteFamily, wyPropertyRefundFamily]
 
 -- hand figure (2051e266): min(3100, 4936 × 70000 / 90320 = 3825) = 3100
 #guard vaCredit 3100 70000 4936 90320 == 3100
@@ -676,4 +819,14 @@ def families : List Family := [family, orPteFamily]
 #guard orQbirtrTax 100000 == 7000
 #guard orQbirtrTax 600000 == 42500
 #guard orPteTaxAmt 300000 == 27450
+
+-- WY 2026 refund cycle hand checks (W.S. 39-13-109(c)(v)-(vi); 2025 HB0039 § 1)
+#guard wyComputeRefunds 3000 70000 0 1 5 12 true none 0 0 0 false 0 0 == (2250, 0)
+#guard wyComputeRefunds 3000 115000 0 1 5 12 true (wyCountyData25 "Laramie") 0 0 0 false 0 0 == (518, 0)
+#guard wyComputeRefunds 3000 125000 0 1 5 12 true (wyCountyData25 "Laramie") 0 0 0 false 0 0 == (0, 0)
+#guard wyComputeRefunds 3000 70000 200000 1 5 12 true none 0 0 0 false 0 0 == (0, 0)
+#guard wyComputeRefunds 3000 25000 200000 1 5 12 true none 0 0 0 false 0 0 == (2250, 0)
+#guard wyComputeRefunds 3000 70000 200000 2 5 12 true none 0 0 0 false 0 0 == (2250, 0)
+#guard wyComputeRefunds 6000 110000 0 1 5 12 true (wyCountyData25 "Teton") 0 0 0 true 0 0 == (4370, 1630)
+#guard wyComputeRefunds 6000 190000 0 1 5 12 true (wyCountyData25 "Teton") 0 0 0 true 0 0 == (2840, 2840)
 end UsGlobal.StateCredits

@@ -277,8 +277,263 @@ def hiSimpleScope (g : CanonGlobal) : Bool :=
     && adults.all (fun a => mdOnlyKeys a ["age", "wages", "id", "departureDate", "arrivalDate", "yearsSinceArrival", "resident", "taxResident"]
       && intField a "age" >= 18 && intField a "age" < 65)
 
+private def hiSchedSingle : List (Int × Int) :=
+  -- HRS § 235-51(c) (post-2024; Act 46 SLH 2024): Single and MFS 12-bracket table (1.40% to 11.00% over $325,000)
+  [(9600, 140), (14400, 320), (19200, 550), (24000, 640), (36000, 680), (48000, 720),
+   (125000, 760), (175000, 790), (225000, 825), (275000, 900), (325000, 1000), (0, 1100)]
+
+private def hiSchedMfj : List (Int × Int) :=
+  -- HRS § 235-51(a) (post-2024): MFJ and surviving spouse 12-bracket table (1.40% to 11.00% over $650,000)
+  [(19200, 140), (28800, 320), (38400, 550), (48000, 640), (72000, 680), (96000, 720),
+   (250000, 760), (350000, 790), (450000, 825), (550000, 900), (650000, 1000), (0, 1100)]
+
+private def hiSchedHoh : List (Int × Int) :=
+  -- HRS § 235-51(b) (post-2024): Head of household 12-bracket table (1.40% to 11.00% over $487,500)
+  [(14400, 140), (21600, 320), (28800, 550), (36000, 640), (54000, 680), (72000, 720),
+   (187500, 760), (262500, 790), (337500, 825), (412500, 900), (487500, 1000), (0, 1100)]
+
+private def hiSchedFiduciary : List (Int × Int) :=
+  -- HRS § 235-51(d): Estates and trusts 9-bracket table (1.40% to 8.25% over $40,000)
+  [(2000, 140), (4000, 320), (8000, 550), (12000, 640), (16000, 680), (20000, 720),
+   (30000, 760), (40000, 790), (0, 825)]
+
+private def hiRateTax (sched : List (Int × Int)) (below725 ncg taxable : Int) : Int :=
+  let t := pos taxable
+  let regBp := UsGlobal.StateEngine26.bracketBp sched t
+  let reg := divR .halfUp regBp BP
+  if ncg <= 0 then reg
+  else
+    -- HRS § 235-51(f): alternative maximum 7.25% rate on net capital gain
+    let ordBase := max (pos (t - ncg)) (min t below725)
+    let altBp := UsGlobal.StateEngine26.bracketBp sched ordBase + pos (t - ordBase) * 725
+    min reg (divR .halfUp altBp BP)
+
+/-- True when a Hawaii 2025/2026 input supplies facts handled by `hiPitCustom` rather than `StateEngine26`
+or `hiSimpleScope` (MFS, fiduciary, cap gains cap, dependent std ded/exemption, blind/deaf/disabled $7,000,
+Pease/2% misc, SALT threshold, casualty/NOL/§179/no 72(t), exclusions, nonresident/part-year, other-state
+credit, child care credit, or top-level flat wage inputs). -/
+def hiNeedsCustom (g : CanonGlobal) : Bool :=
+  let h := hr g
+  let ent := (strField h "entityType").toLower
+  let fs := (strField h "filingStatus").toLower
+  ent == "estate" || ent == "trust"
+    || fs == "mfs" || fs == "marriedfilingseparately" || fs == "hoh" || fs == "headofhousehold"
+    || boolField h "headOfHousehold" || boolField h "survivingSpouse"
+    || boolField h "claimedAsDependent"
+    || boolField h "blind" || boolField h "deaf" || boolField h "totallyDisabled"
+    || boolField h "spouseBlind" || boolField h "spouseDeaf" || boolField h "spouseTotallyDisabled"
+    || intField h "longTermCapitalGains" > 0 || intField h "netCapitalGain" > 0
+    || intField h "miscItemizedDeductions" > 0
+    || (intField h "itemizedDeductions" > 0 && (g.household.gross > 83400 || intField h "wages" > 83400))
+    || intField h "propertyTaxPaid" > 0 || intField h "stateIncomeTaxPaid" > 0
+    || intField h "localIncomeTaxPaid" > 0 || intField h "salesTaxPaid" > 0
+    || intField h "casualtyLoss" > 0 || intField h "earlyRetirementDistribution" > 0
+    || intField h "nolCarryforward" > 0 || intField h "section179Expensing" > 0
+    || intField h "publicPension" > 0 || intField h "ersPension" > 0
+    || intField h "qualifiedPension" > 0 || intField h "reservePay" > 0
+    || (has h "socialSecurity" && intField h "socialSecurity" > 0)
+    || (has h "usInterest" && intField h "usInterest" > 0)
+    || (has h "resident" && !boolField h "resident")
+    || boolField h "partYear"
+    || has h "hiSourceWages" || has h "hiSourceIncome"
+    || intField h "otherStateTaxPaid" > 0
+    || intField h "childCareExpenses" > 0
+    || (has h "wages" && intField h "wages" > 0 && g.household.gross == 0)
+
+/-- Full Hawaii 2025/2026 personal and fiduciary income tax per HRS Chapter 235. -/
+def hiPitCustom (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 && g.year != 2026 then [] else
+  let h := hr g
+  let ent := (strField h "entityType").toLower
+  -- Estates and trusts: HRS § 235-51(d) 9-bracket rates and § 235-54(b) exemptions ($400/$200/$80)
+  if ent == "estate" || ent == "trust" then
+    let inc := pos (intField h "income") + pos (intField h "wages")
+      + pos (intField h "interest") + pos (intField h "dividends")
+      + pos (intField h "capitalGains") + pos (intField h "longTermCapitalGains")
+      + pos (intField h "netCapitalGain") + g.household.gross + isum (g.incomes.map (·.amount))
+    let usEx := pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest") + pos (intField h "usInterest")
+    let fidAgi := pos (inc - usEx)
+    let fidEx : Int :=
+      if ent == "estate" then 400
+      else if (strField h "trustType").toLower == "simple" then 200
+      else 80
+    let ncg := pos (intField h "longTermCapitalGains") + pos (intField h "netCapitalGain")
+    let preNol := pos (fidAgi - fidEx)
+    let nolDed := min (pos (intField h "nolCarryforward")) (divR .halfUp (preNol * 8000) BP)
+    let taxable := pos (preNol - nolDed)
+    let tax := hiRateTax hiSchedFiduciary 20000 ncg taxable
+    [charge .pit "Hawaii fiduciary income tax" fidAgi (fun _ => taxable) (fun _ => tax) (level := .state)
+      (statute := s!"HRS §§ 235-51(d), (f), 235-54(b) ({g.year}): entity {ent}, exemption {fidEx}, taxable {taxable}, tax {tax}")]
+  else
+  let fs := (strField h "filingStatus").toLower
+  let isMfs := fs == "mfs" || fs == "marriedfilingseparately"
+  let isMfj := !isMfs && (g.household.married || fs == "mfj" || fs == "marriedfilingjointly" || boolField h "survivingSpouse")
+  let isHoh := !isMfs && !isMfj && (fs == "hoh" || fs == "headofhousehold" || boolField h "headOfHousehold" || !g.household.children.isEmpty)
+  let filing := if isMfj then "mfj" else if isHoh then "hoh" else if isMfs then "mfs" else "single"
+  let sched := if isMfj then hiSchedMfj else if isHoh then hiSchedHoh else hiSchedSingle
+  let below725 : Int := if isMfj then 96000 else if isHoh then 72000 else 48000
+
+  -- Income aggregation (supports both canonical adults[] and top-level flat household keys)
+  let adWages := isum (g.household.adults.map (·.wages))
+  let adSe := isum (g.household.adults.map (·.selfEmployment))
+  let wages := if adWages > 0 then adWages else pos (intField h "wages")
+  let selfEmp := if adSe > 0 then adSe else pos (intField h "selfEmployment")
+  let interest := pos g.household.interest
+  let dividends := pos g.household.dividends
+  let capGains := pos g.household.capitalGains
+  let ltcg := pos (intField h "longTermCapitalGains")
+  let ncgIn := pos (intField h "netCapitalGain")
+  let ncg := ltcg + ncgIn
+  let earlyDist := pos (intField h "earlyRetirementDistribution") -- HRS § 235-2.4(d): no 10% IRC § 72(t) penalty
+  let extraInc := isum (g.incomes.map (·.amount))
+  let addMuni := pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
+
+  -- HRS § 235-7(a)(1)-(3),(5),(7): Exclusions (US interest, Social Security, ERS/public/qualified pensions, Reserve pay)
+  let usIntRaw := pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest") + pos (intField h "usInterest")
+  let usEx := min usIntRaw interest
+  -- Reserve / Hawaii National Guard drill + annual training pay exclusion (E-5 >8 yrs 48 drills + 15 days ≈ $8,000 cap)
+  let resPay := pos (intField h "reservePay")
+  let resEx := min resPay 8000
+  -- HRS § 235-2.4(o): IRC § 179 expensing limited to $25,000 phased out over $200,000 property cost
+  let s179Req := pos (intField h "section179Expensing")
+  let s179Cost := pos (intField h "section179PropertyCost")
+  let s179Limit := pos (25000 - pos (s179Cost - 200000))
+  let s179Ded := min s179Req s179Limit
+
+  -- Social Security and public/ERS/qualified pensions (adult.pension, publicPension, ersPension, qualifiedPension, retirementIncome)
+  -- are fully excluded under HRS § 235-2.3(b)(3) and § 235-7(a)(2)-(3), so they contribute $0 to HI AGI.
+  let totalAgi := pos (wages + selfEmp + pos (interest - usEx) + dividends + capGains + ncg + earlyDist + extraInc + addMuni + pos (resPay - resEx) - s179Ded)
+  let fedAgiForSalt := totalAgi + usEx + resEx
+
+  -- Nonresident / part-year sourcing: HRS §§ 235-4(b)-(c), 235-5(b)-(d)
+  let isNonres := (has h "resident" && !boolField h "resident") || boolField h "nonresident"
+  let isPartYear := boolField h "partYear"
+  let isProrated := isNonres || isPartYear
+  let hiAgi :=
+    if isProrated then
+      if has h "hiSourceWages" || has h "hiSourceIncome" then
+        pos (intField h "hiSourceWages") + pos (intField h "hiSourceIncome")
+      else totalAgi
+    else totalAgi
+
+  -- Standard deduction: HRS § 235-2.4(a)(2)(E) (2025) / (F) (2026); § 235-2.4(a)(3) dependent cap; § 235-2.4(a)(1) no 65+/blind extra
+  let baseStd : Int :=
+    if g.year == 2026 then
+      if isMfj then 16000 else if isHoh then 12000 else 8000
+    else
+      if isMfj then 8800 else if isHoh then 6424 else 4400
+  let isDep := boolField h "claimedAsDependent"
+  let earned := wages + selfEmp
+  let stdDed := if isDep then min baseStd (max 500 earned) else baseStd
+
+  -- Itemized deductions:
+  -- HRS § 235-2.4(b): 2% AGI floor on misc itemized deductions (IRC § 67(g) inoperative)
+  let miscRaw := pos (intField h "miscItemizedDeductions")
+  let miscAllowed := pos (miscRaw - divR .halfUp (totalAgi * 200) BP)
+  -- HRS § 235-2.4(k)(1)-(2): no $10k SALT cap; state/local income & sales taxes disallowed at fed AGI >= $100k/$150k/$200k
+  let propTax := pos (intField h "propertyTaxPaid")
+  let saltIncSales := pos (intField h "stateIncomeTaxPaid") + pos (intField h "localIncomeTaxPaid") + pos (intField h "salesTaxPaid")
+  let saltLimit : Int := if isMfj then 200000 else if isHoh then 150000 else 100000
+  let saltIncAllowed := if fedAgiForSalt < saltLimit then saltIncSales else 0
+  -- HRS § 235-2.4(l): non-disaster personal casualty loss deductible over $100 and 10% of AGI (exempt from Pease per IRC § 68(c)(3))
+  let casRaw := pos (intField h "casualtyLoss")
+  let casAllowed := if casRaw > 0 then pos (casRaw - 100 - divR .halfUp (totalAgi * 1000) BP) else 0
+  let baseItem := pos (intField h "itemizedDeductions")
+  let peaseReducible := baseItem + miscAllowed + propTax + saltIncAllowed
+  -- HRS § 235-2.4(c): IRC § 68 Pease limitation with 2009 thresholds ($166,800 S/MFJ/HoH, $83,400 MFS)
+  let peaseThr : Int := if isMfs then 83400 else 166800
+  let peaseCut :=
+    if totalAgi > peaseThr && peaseReducible > 0 then
+      min (divR .halfUp (pos (totalAgi - peaseThr) * 300) BP) (divR .halfUp (peaseReducible * 8000) BP)
+    else 0
+  let itemDed := pos (peaseReducible - peaseCut) + casAllowed
+  let fullDed := max stdDed itemDed
+
+  -- Personal exemptions: HRS § 235-54(a) ($1,144 + $1,144 age 65+; $0 if dependent) and § 235-54(c) ($7,000 blind/deaf/totally disabled in lieu)
+  let ad0Age := match g.household.adults.head? with | some a => a.age | none => 0
+  let ad1Age := match g.household.adults.drop 1 |>.head? with | some a => a.age | none => 0
+  let topAge := intField h "age"
+  let tpAge := if topAge > 0 then topAge else ad0Age
+  let spAge := if intField h "spouseAge" > 0 then intField h "spouseAge" else ad1Age
+  let tpDis := boolField h "blind" || boolField h "deaf" || boolField h "totallyDisabled"
+  let spDis := isMfj && (boolField h "spouseBlind" || boolField h "spouseDeaf" || boolField h "spouseTotallyDisabled")
+  let nKids : Int := g.household.children.length
+  let fullExemp : Int :=
+    if isDep then 0
+    else if tpDis && spDis then 14000
+    else if tpDis then
+      -- HRS § 235-54(c): $7,000 in lieu for disabled individual; non-disabled spouse and dependents get regular § 235-54(a) exemptions
+      7000 + (if isMfj then 1144 + (if spAge >= 65 then 1144 else 0) else 0) + nKids * 1144
+    else if spDis then
+      7000 + 1144 + (if tpAge >= 65 then 1144 else 0) + nKids * 1144
+    else
+      let tpEx := 1144 + (if tpAge >= 65 then 1144 else 0)
+      let spEx := if isMfj then 1144 + (if spAge >= 65 then 1144 else 0) else 0
+      tpEx + spEx + nKids * 1144
+
+  -- Proration for nonresidents and part-year residents: HRS § 235-5(c)
+  let ded := if isProrated && totalAgi > 0 then divR .halfUp (fullDed * min hiAgi totalAgi) totalAgi else fullDed
+  let exemp := if isProrated && totalAgi > 0 then divR .halfUp (fullExemp * min hiAgi totalAgi) totalAgi else fullExemp
+
+  -- HRS § 235-2.4(n): post-2017 NOL carryforward limited to 80% of pre-NOL taxable income
+  let preNol := pos (hiAgi - ded - exemp)
+  let nolDed := min (pos (intField h "nolCarryforward")) (divR .halfUp (preNol * 8000) BP)
+  let taxable := pos (preNol - nolDed)
+  let grossTax := hiRateTax sched below725 ncg taxable
+
+  -- HRS § 235-55(a)-(b): Resident nonrefundable credit for income tax paid to another state/territory/country
+  let otherPaid := pos (intField h "otherStateTaxPaid")
+  let otherInc := pos (intField h "otherStateIncome")
+  let otherCap :=
+    if otherInc > 0 then
+      let hiOnlyTaxable := pos (pos (hiAgi - otherInc) - ded - exemp - nolDed)
+      pos (grossTax - hiRateTax sched below725 (min ncg (pos (hiAgi - otherInc))) hiOnlyTaxable)
+    else grossTax
+  let otherCredit := if !isNonres && otherPaid > 0 then min (min otherPaid otherCap) grossTax else 0
+
+  -- HRS § 235-55.6(a)-(d): Resident refundable child and dependent care credit (15%-25%, up to $10k/$20k, not MFS/dependent)
+  let careExp := pos (intField h "childCareExpenses")
+  let qualKids : Nat :=
+    if intField h "qualifyingIndividuals" > 0 then (intField h "qualifyingIndividuals").toNat
+    else (g.household.children.filter (fun c => c.age < 13)).length
+  let careCredit :=
+    if isNonres || isDep || isMfs || careExp <= 0 || qualKids == 0 then 0
+    else
+      let cap : Int := if qualKids >= 2 then 20000 else 10000
+      let eh := match g.household.adults.head? with
+        | some a => let v := pos a.wages + pos a.selfEmployment; if v > 0 then v else earned
+        | none => earned
+      let es := match g.household.adults.drop 1 |>.head? with
+        | some a => pos a.wages + pos a.selfEmployment
+        | none => 0
+      let earnCap := if isMfj && es > 0 then min eh es else eh
+      let elig := min (min careExp cap) earnCap
+      let rateBp : Int :=
+        if hiAgi <= 25000 then 2500
+        else if hiAgi <= 30000 then 2400
+        else if hiAgi <= 35000 then 2300
+        else if hiAgi <= 40000 then 2200
+        else if hiAgi <= 45000 then 2100
+        else if hiAgi <= 50000 then 2000
+        else 1500
+      let cr := divR .halfUp (elig * rateBp) BP
+      if cr >= 1 then cr else 0
+
+  -- HRS § 235-55.75(a): 40% refundable Hawaii EITC in 2026 for full-year residents (matches StateEngine26/HI.json)
+  let hiEitc :=
+    if g.year == 2026 && !isProrated && !isDep && !isMfs then
+      match UsGlobal.StateEngine26.fed26? g g.raw with
+      | some f => divR .halfUp (f.eitc * 4000) BP
+      | none => 0
+    else 0
+
+  let totalCredits := otherCredit + careCredit + hiEitc
+  [charge .pit "Hawaii income tax" hiAgi (fun _ => taxable) (fun _ => grossTax) (credit := totalCredits) (refundable := (careCredit + hiEitc > 0)) (level := .state)
+    (statute := s!"HRS Ch. 235 ({g.year}, {filing}): AGI {hiAgi}, ded {ded}, exemp {exemp}, taxable {taxable}, gross {grossTax}, credits {totalCredits} (otherState {otherCredit}, care {careCredit}, eitc {hiEitc})")]
+
 def hiCharges (g : CanonGlobal) : List Charge :=
-  if !hiSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
+  if g.year == 2025 && !hiSimpleScope g && hiNeedsCustom g then hiPitCustom g
+  else if !hiSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
   let agi := gross g
   -- HRS235-2.4(a)(2)(E)(iii): "$4,400" single from2024;
   -- (F)(iii): "$8,000" single "after December31,2025" (2026 amount).
@@ -1699,6 +1954,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if g.year == 2026 && st == "LA" then laCharges26 g  -- uso25: LA 2026 extensions (falls back to StateParams26)
   else if g.year == 2026 && st == "MT" then mtCharges26 g
   else if st == "OK" then okCharges g
+  else if g.year == 2026 && st == "HI" && hiNeedsCustom g then hiPitCustom g  -- uso24: HRS Ch. 235 rules beyond StateEngine26
   else if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParams26.charges26 st g  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
   else if st == "CA" then
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
@@ -2282,6 +2538,106 @@ def nycRegion (j : Json) : Bool :=
   | ["NYC", cls] => ["1", "2", "3", "4"].contains cls      -- usbaws2 (2026-11-30): class without borough tag; the class rate does not vary by borough
   | _ => false
 
+/-- uso31 (2026-12-04): New York non-NYC real property taxes (N.Y. Real Prop. Tax Law art. 3, art. 13)
+and STAR school property tax exemption (N.Y. Real Prop. Tax Law § 425), tax year 2026 / 2026-2027 school year.
+Official sources (NYS Dept. of Taxation and Finance, www.tax.ny.gov, fetched 2026-12-04):
+- STAR base amounts & formula: https://www.tax.ny.gov/pit/property/star/starcalculation.htm (Updated Apr 28, 2026,
+  SHA256 089d1f796ddfbb111e6f196be848f9ec69649f392260aad279c86016fbefa84b):
+  "For the 2026-2027 school year, the Enhanced STAR base amount is $88,500 and the Basic STAR base amount is $30,000."
+  Formula: base x prior-year equalization rate x sales price differential factor, rounded to nearest $10
+  (Assessor Manual Vol. 4 RPTL § 425, sec425.htm, SHA256 01018c25b59450bc12149c1fd3617219c1929177ec3f586040aac864f582c51c);
+  applied only to school district levy (excluding library levy), after all other exemptions, savings capped by
+  maxStarSavings when supplied.
+- STAR eligibility & 2026 income limits: https://www.tax.ny.gov/pit/property/star/eligibility.htm (Updated Oct 27, 2026,
+  SHA256 3d51655b4c852eb1e9854868e7af0aef3a63cb2d98fbc826e441a8829b47e53b):
+  Basic STAR exemption: "$250,000 or less for the STAR exemption";
+  Enhanced STAR: "For 2026 benefits: $110,750 or less", age >= 65 as of Dec 31 (or surviving spouse >= 62).
+  Seniors over $110,750 but <= $250,000 remain eligible for Basic STAR.
+- Non-NYC property tax formula: https://www.tax.ny.gov/pit/property/learn/proptaxcalc.htm
+  (SHA256 57784e7e7d985185fee133144d7d63f9bbb863a7ba8001b9291637d7b5a9bf28):
+  "Taxes owed = taxable assessment x property tax rate per thousand";
+  separate non-school (county/city/town/village/special/library) and school district levies (proptaxbill.htm,
+  SHA256 a58cb8b9602734c8e8bcedbeb6626be3b2c6720d7e1d07d88f07693d144cb506).
+Guarded to g.year == 2026, usState == "NY", non-NYC, and explicit property/rate inputs. -/
+def nyNonNycPropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  if strField h "usState" != "NY" then [] else
+  if nycRegion h then [] else
+  let cty := (strField h "county").toLower
+  let isNycCounty := ["new york", "kings", "queens", "bronx", "richmond", "manhattan", "brooklyn", "staten island", "nyc"].contains cty
+  if isNycCounty then [] else
+  let rate100k (k100k k1000 : String) : Int :=
+    if has h k100k then pos (intField h k100k)
+    else if has h k1000 then pos (intField h k1000) * 100
+    else 0
+  let schRate := rate100k "schoolRatePer100k" "schoolRatePer1000"
+  let ctyRate := rate100k "countyRatePer100k" "countyRatePer1000"
+  let munRate := rate100k "municipalRatePer100k" "municipalRatePer1000"
+    + rate100k "townRatePer100k" "townRatePer1000"
+    + rate100k "cityRatePer100k" "cityRatePer1000"
+  let vilRate := rate100k "villageRatePer100k" "villageRatePer1000"
+  let spcRate := rate100k "specialDistrictRatePer100k" "specialDistrictRatePer1000"
+  let libRate := rate100k "libraryRatePer100k" "libraryRatePer1000"
+  let genRate :=
+    if ctyRate + munRate + vilRate + spcRate + libRate > 0 then
+      ctyRate + munRate + vilRate + spcRate + libRate
+    else if schRate == 0 then
+      rate100k "taxRatePer100k" "taxRatePer1000" + (if has h "millage" then pos (intField h "millage") * 100 else 0)
+    else 0
+  if schRate == 0 && genRate == 0 then [] else
+  let eqBp := if has h "equalizationRateBp" then pos (intField h "equalizationRateBp") else 10000
+  let assessed : Int :=
+    if has h "assessedValue" then pos (intField h "assessedValue")
+    else if has h "assessmentValue" then pos (intField h "assessmentValue")
+    else if has h "marketValue" then divR .halfUp (pos (intField h "marketValue") * eqBp) 10000
+    else 0
+  if assessed <= 0 then [] else
+  let otherEx := pos (intField h "otherExemptions")
+  let baseTaxable := pos (assessed - otherEx)
+  let starRequested := boolField h "starExemption"
+  let isHomeowner := if has h "homeowner" then boolField h "homeowner" else true
+  let isPrimary := if has h "primaryResidence" then boolField h "primaryResidence" else true
+  let isPre2015 := if has h "pre2015Star" then boolField h "pre2015Star" else true
+  let starInc : Int :=
+    if has h "starIncome" then pos (intField h "starIncome")
+    else if has h "income" then pos (intField h "income")
+    else gross g
+  let maxAdultAge : Int := g.household.adults.foldl (fun acc a => max acc a.age) 0
+  let ownerAge : Int := if has h "ownerAge" then pos (intField h "ownerAge") else maxAdultAge
+  let seniorQual := ownerAge >= 65 || boolField h "enhancedStar" || (boolField h "survivingSpouse" && ownerAge >= 62)
+  let starBase : Int :=
+    if !(starRequested && isHomeowner && isPrimary && isPre2015) then 0
+    else if seniorQual && starInc <= 110750 then 88500
+    else if starInc <= 250000 then 30000
+    else 0
+  let spdfBp := if has h "salesPriceDiffBp" then pos (intField h "salesPriceDiffBp") else 10000
+  let rawStar := divR .halfUp (starBase * eqBp * spdfBp) 100000000
+  let starEx := min baseTaxable (divR .halfUp rawStar 10 * 10)
+  let starKind :=
+    if starBase == 88500 then "Enhanced STAR ($88,500 base)"
+    else if starBase == 30000 then "Basic STAR ($30,000 base)"
+    else "none"
+  let genCharges : List Charge :=
+    if genRate <= 0 then [] else
+    let genTax := divR .halfUp (baseTaxable * genRate) 100000
+    [charge .propertyRecurrent "New York non-NYC real property tax (county/municipal/village/special/library)"
+      assessed (fun _ => baseTaxable) (fun _ => genTax) (level := .local)
+      (statute := s!"N.Y. Real Prop. Tax Law art. 3 (2026): non-NYC taxable assessment {baseTaxable} x combined non-school rate {genRate}/100,000 = {genTax} (STAR does not apply to non-school or library levies)")]
+  let schCharges : List Charge :=
+    if schRate <= 0 then [] else
+    let grossSch := divR .halfUp (baseTaxable * schRate) 100000
+    let rawSavings := divR .halfUp (starEx * schRate) 100000
+    let savings :=
+      if has h "maxStarSavings" then min rawSavings (pos (intField h "maxStarSavings"))
+      else rawSavings
+    let netSch := pos (grossSch - savings)
+    let schTaxable := pos (baseTaxable - starEx)
+    [charge .propertyRecurrent "New York non-NYC school district real property tax"
+      assessed (fun _ => schTaxable) (fun _ => netSch) (level := .local)
+      (statute := s!"N.Y. Real Prop. Tax Law art. 13 & § 425 (2026-27): school levy on taxable assessment {baseTaxable} at rate {schRate}/100,000 (gross {grossSch}); {starKind} exemption {starEx} (savings {savings}) -> net {netSch}")]
+  genCharges ++ schCharges
+
 def forCaProperty (g : CanonGlobal) : CanonGlobal :=
   let js := arr (g.raw.getObjValD "assets")
   if js.length != g.assets.length || !(js.any fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j) then g else
@@ -2853,7 +3209,7 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       | some ch => [ch]
       | none => []
     else []
-  ksHrProp ++ ctHrProp ++ nmHrProp ++ propItems.zipIdx.filterMap fun (j, i) =>
+  ksHrProp ++ ctHrProp ++ nmHrProp ++ nyNonNycPropertyCharges g ++ propItems.zipIdx.filterMap fun (j, i) =>
     let isNyc := nycRegion j
     if !has j "propertyState" && !isNyc then none else
     let st := strField j "propertyState"
