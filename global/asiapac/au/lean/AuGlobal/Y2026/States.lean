@@ -525,20 +525,29 @@ def esvfRate (cls : String) : Int × Int :=
   else if c == "publicbenefit" || c == "public benefit" then (282, 57)
   else (139, 173)
 
-/-- Read from the asset record: `capitalImprovedValue` and `landUseClass` (residential | commercial | industrial |
-primaryProduction | publicBenefit; absent: residential). A Victorian asset without `capitalImprovedValue` gets no
-line (the levy is on the capital improved value, which the site value does not give). No concession, rebate or single
-farm enterprise exemption is applied. Whole dollars, half up. -/
+/-- Read from the asset record: `capitalImprovedValue`, `landUseClass` (residential | commercial | industrial |
+primaryProduction | publicBenefit; absent: residential), and optional `pensionerConcessionCard` / `pensionerConcession` /
+`dvaGoldCard` (boolean, $50 concession under Fire Services Property Levy Act 2012 (Vic) s. 29 for eligible Pensioner
+Concession Card or DVA Gold Card holder on their residential principal place of residence; `ppr` defaults true unless
+explicitly false). A Victorian asset without `capitalImprovedValue` gets no line (the levy is on the capital improved
+value, which the site value does not give). Whole dollars, half up. -/
 def ownEsvf (g : CanonGlobal) : List Charge :=
   let arr := arrField g.raw "assets"
   (List.range arr.size).filterMap fun i =>
     let a := arr.getD i Json.null
     let civ := intField a "capitalImprovedValue"
     if civ ≤ 0 || assetState g i != "VIC" then none else
-    let fr := esvfRate (strField a "landUseClass")
-    some (flatCharge .propertyRecurrent "Emergency Services and Volunteers Fund (VIC)" (fr.1 + (civ * fr.2 + 500000) / 1000000)
+    let cls := (strField a "landUseClass").toLower
+    let fr := esvfRate cls
+    let isRes := cls == "" || cls == "residential"
+    let isPpr := match a.getObjValAs? Bool "ppr" with | .ok false => false | _ => true
+    let hasConc := isRes && isPpr &&
+      (boolField a "pensionerConcessionCard" || boolField a "pensionerConcession" || boolField a "dvaGoldCard")
+    let rawAmt := fr.1 + (civ * fr.2 + 500000) / 1000000 - (if hasConc then 50 else 0)
+    let amt := if rawAmt < 0 then 0 else rawAmt
+    some (flatCharge .propertyRecurrent "Emergency Services and Volunteers Fund (VIC)" amt
       (event := s!"asset {i + 1}") (level := .state) (base := civ)
-      (statute := "Fire Services Property Levy Act 2012 (Vic) as amended by Act No. 16/2025; 2026-27 rates (State Revenue Office): fixed charge $139 residential / $282 non-residential plus cents per $1,000 of capital improved value: residential 17.3, commercial and industrial 133, primary production 28.7, public benefit 5.7"))
+      (statute := "Fire Services Property Levy Act 2012 (Vic) as amended by Act No. 16/2025; 2026-27 rates (State Revenue Office): fixed charge $139 residential / $282 non-residential plus cents per $1,000 of capital improved value: residential 17.3, commercial and industrial 133, primary production 28.7, public benefit 5.7" ++ (if hasConc then "; s. 29: less $50 pensioner concession on residential PPR" else "")))
 
 /-- NSW payroll tax of a group member or of an employer with interstate wages (2 Dec 2026). Payroll Tax Act 2007 (NSW)
 Part 5 and Sch. 1, as Revenue NSW states the rule ("What is payroll tax grouping?", calculating group liability,

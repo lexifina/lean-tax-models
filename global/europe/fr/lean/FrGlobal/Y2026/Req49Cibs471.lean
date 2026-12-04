@@ -105,8 +105,12 @@ inductive Sector where
   | corpsGras
   deriving BEq, Repr
 
+private def trimStr (s : String) : String :=
+  let cs := (s.toList.dropWhile Char.isWhitespace).reverse.dropWhile Char.isWhitespace
+  String.ofList cs.reverse
+
 def parseSector (s : String) : Option Sector :=
-  match s.trim.toLower with
+  match (trimStr s).toLower with
   | "horlogerie" => some .horlogerie
   | "cuir" => some .cuir
   | "habillement" => some .habillement
@@ -163,8 +167,11 @@ def sectorStatute : Sector -> String
 
 /-- Normalize a CPF rev. 2.1 code by stripping whitespace and trailing `(p)` markers. -/
 def normCpf (cpf : String) : String :=
-  let s := cpf.trim
-  if s.endsWith "(p)" then (s.dropRight 3).trim else s
+  let s := trimStr cpf
+  if s.endsWith "(p)" then
+    let cs := s.toList
+    trimStr (String.ofList (cs.take (cs.length - 3)))
+  else s
 
 /--
 For the 7 CPF groups in CIBS art. A. 471-96 whose enacted exclusion clause carries a mismatched
