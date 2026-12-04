@@ -45,11 +45,12 @@ def taxOf (taxable : Int) : Int :=
   let t := sched.tax Rule.unitDown taxable
   if t < 1 then 0 else t
 
-/-- NIS employee contribution for one month of pay `m` (index 0 = January): 11 % to the 5,280 ceiling, plus the
-    Catastrophe Fund (0.1 % insurable, Jan-Mar) or Resilience Fund (0.25 % gross, Apr-Dec). In cents. -/
-def nisMonthCents (i : Nat) (m : Int) : Int :=
-  let ins := min (pos m) 5280
-  1100 * ins + (if i < 3 then 10 * ins else 25 * pos m)
+/-- NIS employee contribution for one month of pay `m` (income year 2026; National Insurance and Social Security Act
+    Cap. 47, NIS Contribution Rates & Earnings Ceilings, nis.gov.bb): 11 % to the BBD 5,360 monthly ceiling (effective
+    1 January 2026), plus 0.25 % Resilience and Regeneration Fund on gross earnings (effective 1 April 2025). In ten-thousandths of BBD. -/
+def nisMonthCents (_i : Nat) (m : Int) : Int :=
+  let ins := min (pos m) 5360
+  1100 * ins + 25 * pos m
 
 structure Person where
   nis : Int
@@ -82,7 +83,7 @@ def out (c : Canon) : Out :=
     (if c.adults.any (fun a => a.age ≥ 65) then ["NIS at pensionable age (class E: 0.50 %) not modelled: the pensionable age was not read"] else [])
   Out.make c "BB" "BBD" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (·.nis)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "nis" (sumInts (ps.map (·.nis))),
-      Out.dStr "note" "individual taxation; s. 38B allowance 25,000 (40,000 pensioners 60+, +3,000 spouse without income); s. 42 12.5 %/28.5 % at 50,000; NIS class R 11 % to 5,280/month + Catastrophe/Resilience Fund (official secondary)"])
+      Out.dStr "note" "individual taxation; s. 38B allowance 25,000 (40,000 pensioners 60+, +3,000 spouse without income); s. 42 12.5 %/28.5 % at 50,000; NIS class R 11 % to 5,360/month + 0.25 % Resilience and Regeneration Fund on gross earnings (nis.gov.bb)"])
     (unsupported := unsup ++ ["NIS rates and ceiling: official secondary (nis.gov.bb), regulations not reached",
       "wages assumed paid evenly over 12 months (NIS is monthly)"])
 
@@ -94,7 +95,7 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard taxOf 50000 = 5750
 #guard taxOf 60000 = 8500
 #guard taxOf 7 = 0
-#guard nisMonthCents 0 5280 = 5808000 + 52800
-#guard nisMonthCents 5 10000 = 5808000 + 250000
+#guard nisMonthCents 0 5360 = 5896000 + 134000
+#guard nisMonthCents 5 10000 = 5896000 + 250000
 
 end BbTax26

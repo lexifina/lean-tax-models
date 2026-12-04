@@ -212,7 +212,7 @@ structure Result where
 /-- Net operation value derived from consumer sale price under LC 214/2025 art. 12 § 2º V
     (excluding São Paulo ICMS 18% and non-cumulative PIS/COFINS 9.25% on price net of ICMS). -/
 def netOperationValueFromPrice (consumerPrice : Int) : Int :=
-  let sp : Spend := { good := .vehicle, amount := pos consumerPrice }
+  let sp : Spend := { good := .other, amount := pos consumerPrice }
   pos (pos consumerPrice - BrGlobal.Consumption.icms sp - BrGlobal.Consumption.pisCofins sp)
 
 /-- Pure statutory calculation for LC 214/2025 arts. 12, 149–155, 343, 346, 348 (as amended by LC 227/2026). -/
@@ -361,7 +361,7 @@ private def vehicleConsumptionItems (raw : Lean.Json) : List Lean.Json :=
   | _ => []
 
 private def vehicleConsumptionTotal (g : CanonGlobal) : Int :=
-  isum ((g.consumption.filter (fun s => s.good == .vehicle)).map (fun s => pos s.amount))
+  isum ((vehicleConsumptionItems g.raw).map (fun item => pos ((optInt? item "amount").getD 0)))
 
 private def parseFromJson (cfg : Lean.Json) (fallbackPrice : Int) (fallbackDisabled : Bool) : Input :=
   { consumerPrice              := (optInt? cfg "consumerPrice" <|> optInt? cfg "amount").getD fallbackPrice,
@@ -413,7 +413,7 @@ def parseInput? (g : CanonGlobal) : Option Input :=
       else
         none
 
-private def statusNote (inp : Input) (res : Result) : String :=
+private def statusNote (res : Result) : String :=
   match res.status with
   | .disabledEligible =>
     s!"LC 214/2025 art. 149 caput II & § 2º II (LC 227/2026 art. 174): zero-rate up to R$ {disabledBenefitCap} of operation value (exempt R$ {res.exemptBase} of R$ {res.operationValue}; consumer price tested R$ {res.priceTestedAgainstCap} <= R$ {disabledPriceCap})"
@@ -436,7 +436,7 @@ def charges (_args : List String) (g : CanonGlobal) (_prev : List Charge) : List
   | none => []
   | some inp =>
     let res := compute inp
-    let stNote := statusNote inp res
+    let stNote := statusNote res
     let accSuffix := if res.accessoriesBase > 0 then s!"; art. 154 optional accessories R$ {res.accessoriesBase} taxed normally" else ""
     let waiverSuffix :=
       if inp.simplesSeller then "; art. 348 III 'c' Simples Nacional seller excluded"
@@ -447,7 +447,7 @@ def charges (_args : List String) (g : CanonGlobal) (_prev : List Charge) : List
          res.ibsDue (event := "basket") (level := .state) (bearer := .consumer) (base := res.totalTaxableBase)
          (statute := s!"LC 214/2025 art. 343 (IBS {inp.ibsRateBp} bp), art. 348 III 'a'; {stNote}{accSuffix}{waiverSuffix}"),
        flatCharge .vat "CBS — aquisição de automóvel (LC 214/2025 art. 149)"
-         res.cbsDue (event := "basket") (level := .federal) (bearer := .consumer) (base := res.totalTaxableBase)
+         res.cbsDue (event := "basket") (level := .central) (bearer := .consumer) (base := res.totalTaxableBase)
          (statute := s!"LC 214/2025 art. 346 (CBS {inp.cbsRateBp} bp), art. 348 III 'a'; {stNote}{accSuffix}{waiverSuffix}")]
     let recaptureCharges : List Charge :=
       if res.ibsRecapture > 0 || res.cbsRecapture > 0 then
@@ -455,7 +455,7 @@ def charges (_args : List String) (g : CanonGlobal) (_prev : List Charge) : List
            res.ibsRecapture (event := "basket") (level := .state) (bearer := .consumer) (base := res.exemptBase)
            (statute := s!"LC 214/2025 art. 155 caput & art. 152 II (LC 227/2026): recapture of exempted IBS ({inp.ibsRateBp} bp on R$ {res.exemptBase}) on resale within 3 years to non-eligible buyer"),
          flatCharge .vat "CBS — recolhimento por alienação antecipada (LC 214/2025 art. 155)"
-           res.cbsRecapture (event := "basket") (level := .federal) (bearer := .consumer) (base := res.exemptBase)
+           res.cbsRecapture (event := "basket") (level := .central) (bearer := .consumer) (base := res.exemptBase)
            (statute := s!"LC 214/2025 art. 155 caput & art. 152 II (LC 227/2026): recapture of exempted CBS ({inp.cbsRateBp} bp on R$ {res.exemptBase}) on resale within 3 years to non-eligible buyer")]
       else []
     mainCharges ++ recaptureCharges
