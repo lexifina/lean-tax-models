@@ -803,6 +803,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   let caBase := if boolField h "ingRulesBefore2023" || decide (strField g.raw "lawAsOf" (strField h "lawAsOf" "9999-12-31") < "2023-01-01") then x - ing else x
   if g.year == 2026 && st == "DE" then UsGlobal.DelawarePit26.charges g
   else if st == "WV" then UsGlobal.WvPit.wvCharges g  -- uso4: WV 2025-2026 in UsGlobal/WvPit.lean
+  else if g.year == 2026 && st == "IA" then []  -- uso8: IA 2026 PIT handled in UsGlobal/IaSurtaxes.lean
   else if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParams26.charges26 st g  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
   else if st == "CA" then
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
@@ -900,16 +901,41 @@ def salesExempt (p : Json) (st : String) : Bool :=
 sold at retail in the state to consumers or users except as otherwise provided".
 The ordinary purchase class supplies those facts; special classes/exemptions
 and a nonzero local-rate component are outside this state-only calculation. -/
+-- Iowa Code § 423.3(47),(57),(60),(68): 2026 statutory sales tax exemptions.
+def iaSalesExempt26 (p : Json) : Bool :=
+  let ex := (strField p "exemption").toLower
+  let k := (strField p "kind").toLower
+  let foodEx := boolField p "preparedFood" false || boolField p "candy" false || boolField p "softDrink" false
+    || boolField p "alcoholicBeverage" false || boolField p "dietarySupplement" false
+    || boolField p "vendingMachine" false || boolField p "tobacco" false
+  ex == "grocery" || ex == "groceries" || ex == "food" || ex == "food_and_food_ingredients"
+    || ex == "rx" || ex == "prescription" || ex == "prescription_drug" || ex == "prescription_drugs"
+    || ex == "manufacturing" || ex == "manufacturing_machinery"
+    || ((ex == "holiday" || ex == "clothing_holiday" || ex == "back_to_school" || ex == "sales_tax_holiday") && intField p "price" < 100)
+    || (k == "food" && !foodEx)
+
 def iaSalesKnown (p : Json) (year : Nat) : Bool :=
-  (year == 2025 || year == 2026)
-    && strField p "region" == "IA" && strField p "kind" == "other"
-    
+  if year == 2025 then
+    strField p "region" == "IA" && strField p "kind" == "other"
     -- Iowa423.2(1): taxable ordinary retail event and nonexemption are input facts (QA3#81-85).
     && has p "kind" && has p "region" && has p "exemption"
     && boolField p "usOrdinaryTaxableRetail"
     && has p "price" && intField p "price" >= 0
     && strField p "exemption" == "" && intField p "localRateBp" == 0
     && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption", "usOrdinaryTaxableRetail"]
+  else if year == 2026 then
+    strField p "region" == "IA"
+    && (strField p "kind" == "other" || strField p "kind" == "food")
+    && has p "kind" && has p "region"
+    && has p "price" && intField p "price" >= 0
+    && intField p "localRateBp" == 0
+    && (if strField p "kind" == "other" && strField p "exemption" == "" then
+          has p "exemption" && boolField p "usOrdinaryTaxableRetail"
+        else
+          iaSalesExempt26 p || strField p "kind" == "food")
+    && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption", "usOrdinaryTaxableRetail",
+      "preparedFood", "candy", "softDrink", "alcoholicBeverage", "dietarySupplement", "vendingMachine", "tobacco"]
+  else false
 
 def iaSalesNotes (g : CanonGlobal) : List String :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p, i) =>
@@ -1205,7 +1231,7 @@ def salesOtherCharges (g : CanonGlobal) : List Charge :=
     if st == "KS" && (g.year == 2025 || g.year == 2026) && !ksSalesKnown p g.year then none else
     if st == "AL" && (g.year == 2025 || g.year == 2026) && !alSalesKnown p g.year then none else
     let r := (if (st == "IA" || st == "OK" || st == "LA" || st == "KS" || st == "AL") && g.year != 2025 && g.year != 2026 then 0 else stateRate st) + (if st == "WY" then 0 else if st == "TX" then min 200 (pos (intField p "localRateBp" 0)) else intField p "localRateBp" 0)
-    some (charge .salesTax (if st == "WA" then "Washington local retail sales tax (input rate)" else if st == "WY" then "Wyoming state retail sales tax" else if st == "SD" then "Retail sales tax (SD)" else s!"Sales and use tax ({st})") (pos (intField p "price")) (fun b => if salesExempt p st then 0 else b) (fun b => if st == "WA" then divR .halfUp (waSalesCents b (650 + intField p "localRateBp") - waSalesCents b 650) 100 else if st == "WY" then divR .halfUp (b * 400) BP else if st == "SD" then divR .halfUp (b * 420) BP else if st == "MS" then divR .halfUp (b * 700) BP else if st == "AL" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 400) BP else if st == "KS" && (g.year == 2025 || g.year == 2026) then (if ksFoodQualified p then 0 else divR .halfUp (b * 650) BP) else if st == "LA" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 500) BP else if st == "OK" && (g.year == 2025 || g.year == 2026) then divR .halfUp (okSalesCents b) 100 else bp b r)
+    some (charge .salesTax (if st == "WA" then "Washington local retail sales tax (input rate)" else if st == "WY" then "Wyoming state retail sales tax" else if st == "SD" then "Retail sales tax (SD)" else s!"Sales and use tax ({st})") (pos (intField p "price")) (fun b => if salesExempt p st || (st == "IA" && g.year == 2026 && iaSalesExempt26 p) then 0 else b) (fun b => if st == "WA" then divR .halfUp (waSalesCents b (650 + intField p "localRateBp") - waSalesCents b 650) 100 else if st == "WY" then divR .halfUp (b * 400) BP else if st == "SD" then divR .halfUp (b * 420) BP else if st == "MS" then divR .halfUp (b * 700) BP else if st == "AL" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 400) BP else if st == "KS" && (g.year == 2025 || g.year == 2026) then (if ksFoodQualified p then 0 else divR .halfUp (b * 650) BP) else if st == "LA" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 500) BP else if st == "OK" && (g.year == 2025 || g.year == 2026) then divR .halfUp (okSalesCents b) 100 else if st == "IA" && g.year == 2026 then divR .halfUp (divR .halfUp (b * r) 100) 100 else bp b r)
       (event := s!"purchase {i + 1}") (level := if st == "WA" then .local else .state)
       (statute := if st == "WA" then "RCW82.08.054:local input-rate component,rounded aggregate state/local cents less state cents;local ordinance/rate not determined" else if st == "WY" then s!"W.S.39-15-103(a)(i)(A),39-15-104(a)-(b),(f)(i)(A);{g.year}:4percent state component on ordinary nonexempt tangible retail received withinWyoming;kind=other,region=WY,explicit ordinary-retail declaration;local levies,special goods,services and use tax excluded;integerUSD display convention" else if st == "SD" then s!"SDCL10-45-2,SL2023ch32secs1/19,{g.year}:4.2percent retailer privilege tax on pretax gross receipts from ordinary nonexempt tangible retail inSouthDakota;SDCL10-45-22 permits price addition;municipal levies,use tax,special classes and exemptions excluded;integerUSDdisplay convention" else if st == "MS" then s!"Miss.Code27-65-17(1)(a),HB1(2025)secs3/30,{g.year}:ordinary nonexempt tangible retail inMississippi,7percentstateonly;year-only scenario representsJuly1,explicitdate from2025-07-01;kind=other,region=MS,localRateBp=0;specialclasses/exemptions/food excluded;integerUSDdisplay convention" else if st == "AL" && (g.year == 2025 || g.year == 2026) then s!"Ala.Code40-23-2(1),HB479(2023RS)Section1,HB386(2025RS)Section1,{g.year}:ordinary nonexempt tangible Alabama retail,general4percentstatecomponent,localRateBp=0;food/vehicles/machinery/specialclasses excluded;integerUSDdisplay convention" else if st == "KS" && (g.year == 2025 || g.year == 2026) then s!"K.S.A.79-3603 openingparagraph,(a),79-3603d(a)(3),(b),{g.year}: ordinary nonexempt Kansas tangible retail generalstate component6.5percent; declared qualifyingfood0percent;local/specialdistrictlevies excluded;integerUSDdisplay convention" else if st == "LA" && (g.year == 2025 || g.year == 2026) then s!"LouisianaR.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1),Act11(2024ThirdES)Sections2,6,{g.year}:ordinary nonexempt tangible retail inLouisiana,state-only combined5percent,localRateBp=0;integerUSD display rounding" else if st == "OK" && (g.year == 2025 || g.year == 2026) then s!"68O.S.1354(A)(1),1362(B),{g.year}:4.5percent ordinary nonexempt tangible retail withinOklahoma,declaredkind=other/region=OK,stateportion only,localRateBp=0;statutory whole-cent rounding followed by integerUSD interface display rounding" else if st == "IA" && (g.year == 2025 || g.year == 2026) then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 321.101 (f) (combined local sales and use taxes at most two percent at any location; an input local rate above 2 % is read as 2 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
 
@@ -2025,7 +2051,7 @@ def keyed (g : CanonGlobal) : Bool :=
   has (hr g) "usState" || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
   || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
   || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal")
-  || (g.entity == .company && (["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo", "vaPtet", "azPtet", "ncPtet"].any (has (co g) ·) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added
+  || (g.entity == .company && (["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo", "vaPtet", "azPtet", "ncPtet", "ilPtet", "ilPassThroughWithholding"].any (has (co g) ·) || (strField (co g) "usState" == "IL" && ["ptetElection", "ilPtetElected", "nonresidentDistributiveShare", "ilNonresidentShare"].any (has (co g) ·)) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
@@ -2460,50 +2486,91 @@ def dcTitleRate (weight cityMpg : Int) (electric : Bool) : Int :=
     else if cityMpg <= 30 then 310 else if cityMpg <= 39 then 220 else 150
   first + (if weight <= 3499 then 0 else if weight <= 4999 then 100 else 200)
 
+/-- D.C. Code § 50-2201.03(j)(1) statutory weight-class excise tax rates (basis points):
+"Class I (3,499 pounds or less) 6%; Class II (3,500-4,999 pounds) 7%;
+Class III (5,000 pounds or greater) 8%."
+Applies without the § 50-2201.03(j)(1A) fuel-efficiency modification to trailers
+(§ 50-2201.03(j)(1A)(G)(i)(II)), EITC claimants (§ 50-2201.03(j)(1A)(G)(i)(I);
+DC DMV Vehicle Title and Excise Tax Fees page read 2026-12-04: EITC claimants may elect
+weight class 6%/7%/8% or MPG schedule depending on lowest cost), and non-passenger
+motor vehicles without window-label city MPG (§ 50-2201.03(j)(1), (1A)(B)). -/
+def dcTitleBaseRate (weight : Int) : Int :=
+  if weight <= 3499 then 600 else if weight <= 4999 then 700 else 800
+
+def dcTitleHasMpgInfo (j : Json) : Bool :=
+  let fuel := strField j "fuel"
+  ["gasoline", "diesel", "hybrid", "electric"].contains fuel
+    && (fuel == "electric" || intField j "cityMpg" > 0)
+
+def dcTitleEffectiveRate (j : Json) : Int :=
+  let w := intField j "unladenWeightLb"
+  let vk := strField j "vehicleKind"
+  let baseR := dcTitleBaseRate w
+  if vk == "trailer" then baseR
+  else if j.getObjValD "dcEitcClaimedAndReceived" == Json.bool true then
+    if dcTitleHasMpgInfo j then
+      min baseR (dcTitleRate w (intField j "cityMpg") (strField j "fuel" == "electric"))
+    else baseR
+  else if dcTitleHasMpgInfo j then
+    dcTitleRate w (intField j "cityMpg") (strField j "fuel" == "electric")
+  else baseR
+
+def dcTitlePurchases (g : CanonGlobal) : List Json :=
+  arr (g.raw.getObjValD "purchases") ++ arr (g.household.raw.getObjValD "purchases")
+
 -- Code50-2201.03(j)(1): a possible purchase triggers a notice; title issuance must be explicit to price it.
 def dcTitleCandidate (j : Json) : Bool :=
   strField j "kind" == "vehicle" && strField j "region" == "DC"
     && j.getObjValD "dcTitleIssued" != Json.bool false
 
-/-- Code50-2201.03(j)(1)-(2): tax at title issuance on determined fair-market
+/-- Code50-2201.03(j)(1)-(2), (1A)(G): tax at title issuance on determined fair-market
 value. The fixture's assessed is stipulated FMV; fairMarketValue also accepted.
-Only dated ordinary passenger-sale titles from the DMV-published2025-02-17
-schedule are priced. EITC claims and special vehicle/document types are unresolved.
-Exemption eligibility under(j)(1),(3) is supplied as dcTitleExempt. -/
+For 2025: unchanged (dated ordinary passenger-sale titles from 2025-02-17 with
+dcEitcClaimedAndReceived=false).
+For 2026: also models trailers (§ 50-2201.03(j)(1A)(G)(i)(II)), EITC claimants
+(§ 50-2201.03(j)(1A)(G)(i)(I), lowest of 6%/7%/8% weight class or MPG schedule),
+and non-passenger motor vehicles (suv, truck, van, motorcycle, commercial).
+Exemption eligibility under (j)(1),(3) is supplied as dcTitleExempt. -/
 def dcTitleKnown (j : Json) (year : Nat) : Bool :=
   let date := strField j "date"
-  let fuel := strField j "fuel"
-  (year == 2025 || year == 2026) && date.startsWith s!"{year}-"
-    && decide (date >= "2025-02-17")
-    && (has j "fairMarketValue" || has j "assessed")
+  let vk := strField j "vehicleKind"
+  let common := (has j "fairMarketValue" || has j "assessed")
     && intField j "unladenWeightLb" > 0
-    && ["gasoline", "diesel", "hybrid", "electric"].contains fuel
-    && (fuel == "electric" || intField j "cityMpg" > 0)
-    -- Code50-2201.03(j)(1),(1A)(G),(3), both2025/2026: issuance, ordinary sale,
-    -- passenger class, EITC exclusion and exemption determination are supplied facts.
     && j.getObjValD "dcTitleIssued" == Json.bool true
     && j.getObjValD "dcTitleOrdinarySale" == Json.bool true
-    && ["car", "passenger"].contains (strField j "vehicleKind")
-    && j.getObjValD "dcEitcClaimedAndReceived" == Json.bool false
     && ([Json.bool false, Json.bool true].contains (j.getObjValD "dcTitleExempt"))
+  if year == 2025 then
+    date.startsWith "2025-" && decide (date >= "2025-02-17") && common
+      && dcTitleHasMpgInfo j
+      && ["car", "passenger"].contains vk
+      && j.getObjValD "dcEitcClaimedAndReceived" == Json.bool false
+  else if year == 2026 then
+    date.startsWith "2026-" && common && (
+      if vk == "trailer" then true
+      else if j.getObjValD "dcEitcClaimedAndReceived" == Json.bool true then
+        ["car", "passenger", "suv", "truck", "van", "motorcycle", "commercial"].contains vk
+      else if j.getObjValD "dcEitcClaimedAndReceived" == Json.bool false then
+        (["car", "passenger", "suv", "truck", "van", "motorcycle", "commercial"].contains vk && dcTitleHasMpgInfo j)
+          || ["motorcycle", "commercial"].contains vk
+      else false)
+  else false
 
 def dcTitleF : Family :=
   { name := "5121 District of Columbia vehicle titling excise", covers := [.excise],
     run := fun _ g _ =>
-      (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (j, i) =>
+      (dcTitlePurchases g).zipIdx.filterMap fun (j, i) =>
         if !dcTitleCandidate j || !dcTitleKnown j g.year then none else
         let fmv := pos (intField j "fairMarketValue" (intField j "assessed"))
-        let rate := dcTitleRate (intField j "unladenWeightLb") (intField j "cityMpg")
-          (strField j "fuel" == "electric")
+        let rate := dcTitleEffectiveRate j
         some (charge .excise "District of Columbia vehicle titling excise" fmv id
           (fun b => if boolField j "dcTitleExempt" then 0 else bp b rate)
           (event := s!"purchase {i + 1}") (level := .state)
-          (statute := "D.C.Code50-2201.03(j)(1),(1A),(2),(3);D.C.Law25-217Sections6072-6073,18DCMR401.19;DC-DMV table effective2025-02-17: ordinary dated passenger-sale title, determinedFMV supplied, city-mpg/weight schedule, declared exempt determination; EITC claims and special document categories not priced; fees separate")) }
+          (statute := "D.C. Code § 50-2201.03(j)(1), (1A)(G), (2), (3); D.C. Law 25-217 §§ 6072-6073, 18 DCMR § 401.19; DC DMV Vehicle Title and Excise Tax Fees (read 2026-12-04): 2026 includes MPG/weight schedule, EITC election (lowest of 6%/7%/8% weight class or MPG schedule), trailers (6%/7%/8%), and non-passenger kinds; fees separate")) }
 
 def dcTitleNotes (g : CanonGlobal) : List String :=
-  when ((arr (g.raw.getObjValD "purchases")).any (fun j =>
+  when ((dcTitlePurchases g).any (fun j =>
       dcTitleCandidate j && !dcTitleKnown j g.year))
-    "5121 incomplete: District of Columbia titling excise is unresolved for this purchase: require explicit dcTitleIssued=true, dcTitleOrdinarySale=true, vehicleKind car/passenger, boolean dcTitleExempt and dcEitcClaimedAndReceived=false; also a same-year title date from2025-02-17, determined fairMarketValue or stipulated assessedFMV, unladenWeightLb, fuel and cityMpg (except electric). EITC claims require documented election/OTR eligibility; non-passenger or special-title categories are outside the ordinary-sale rule. This notice does not establish zero liability"
+    "5121 incomplete: District of Columbia titling excise is unresolved for this purchase: require explicit dcTitleIssued=true, dcTitleOrdinarySale=true, boolean dcTitleExempt, same-year title date (from 2025-02-17 in 2025), determined fairMarketValue or stipulated assessed FMV, unladenWeightLb, and for non-trailer/non-EITC vehicles fuel and cityMpg (except electric, motorcycle, commercial in 2026). This notice does not establish zero liability"
 
 /-- Washington STATE motor-vehicle retail supplements, RCW82.08.020(3),.817.
 2025 c417(ESSB5801) secs201,203 effectiveJanuary1,2026:

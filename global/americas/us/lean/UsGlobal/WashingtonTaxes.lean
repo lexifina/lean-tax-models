@@ -202,7 +202,483 @@ def premiumFamily : Family :=
   { name := "2100 WA Cares and Washington paid family and medical leave premiums (stated wages)",
     covers := [.sscEmployee, .sscEmployer], run := fun _ g _ => premiumCharges g }
 
-def families : List Family := [family, boFamily, premiumFamily]
+
+
+/-!
+## 2026 Washington real property levies, employer UI schedule, and state-fund workers' compensation (uso12)
+Official sources fetched 2026-12-04:
+- RCW 84.52.010 ("The rate percent of all taxes ... must be determined, calculated and fixed by the county assessors ... upon the assessed valuation"), https://app.leg.wa.gov/RCW/default.aspx?cite=84.52.010
+- RCW 84.56.010 ("taxes levied and extended" on certified rolls), https://app.leg.wa.gov/RCW/default.aspx?cite=84.56.010
+- WAC 458-19-005(2)(n) ("Levy rate means the dollar amount per thousand dollars of assessed value applied to taxable property within a taxing district"), https://app.leg.wa.gov/WAC/default.aspx?cite=458-19-005
+- RCW 84.52.065(1)-(2) ("a tax of $3.60 per $1,000 of assessed value upon the assessed valuation of all taxable property within the state adjusted to the state equalized value in accordance with the indicated ratio fixed by the state department", subject to RCW 84.55.010), https://app.leg.wa.gov/RCW/default.aspx?cite=84.52.065
+- RCW 50.29.025(1)(a)-(b) (40-class array calculation factor rate 0.00% to 5.40%, graduated social cost factor 40% to 120% of flat social cost factor, 6.00% combined cap or 5.40% for specified NAICS) and RCW 50.24.010; 2026 taxable wage base $78,200 (US DOL Significant Provisions of State UI Laws, Jan 2026), https://app.leg.wa.gov/RCW/default.aspx?cite=50.29.025
+- RCW 51.16.035, RCW 51.16.140(1)-(2) (employer deducts 1/2 medical aid; Accident Fund 100% employer), RCW 51.32.090(6) (Stay at Work up to 1/2 from workers), RCW 51.32.073(1); WAC 296-17-895 (2026 hourly base rates, WSR 25-24-041 eff. 1/1/2026) and WAC 296-17-920 ("95.6 mils ($0.0956) shall be retained by each employer from the earnings of each worker ... matched in an equal amount by each employer", WSR 25-24-041 eff. 1/1/2026), https://app.leg.wa.gov/WAC/default.aspx?cite=296-17-895
+
+All new families are guarded to `g.year == 2026` and fire only when their explicit optional key (`waProperty`,
+`waStateSchoolLevy`, `waEmployerUi`, `waWorkersComp`) is present; unkeyed households/companies and prior years are unchanged.
+-/
+
+def numScaled (j : Json) (k : String) (scale : Nat) : Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) =>
+    if scale >= n.exponent then n.mantissa * (10 ^ (scale - n.exponent))
+    else divR .halfUp n.mantissa (10 ^ (n.exponent - scale))
+  | _ => 0
+
+def targetObj (g : CanonGlobal) (k : String) : Option Json :=
+  let h := g.household.raw
+  let c := g.raw.getObjValD "company"
+  if g.entity == .company && has c k then some (c.getObjValD k)
+  else if g.entity != .company && has h k then some (h.getObjValD k)
+  else if has g.raw k then some (g.raw.getObjValD k)
+  else none
+
+/-- State common school levy Parts 1 and 2 (RCW 84.52.065(1)-(2)), 2026.
+Rates are in $/1,000 scaled by 100,000 (E5); statutory Part 1+2 ceiling is $3.60/$1,000 (360000 E5).
+`indicatedRatio` (default 1.0000) adjusts assessed value to state equalized value. -/
+def stateSchoolCharges (o : Json) : List Charge :=
+  let av := pos (intField o "assessedValue")
+  let indE4 := if has o "indicatedRatio" then pos (numScaled o "indicatedRatio" 4) else 10000
+  let eqBase := if indE4 > 0 && indE4 != 10000 then divR .halfUp (av * 10000) indE4 else av
+  let p1Raw :=
+    if has o "part1RatePer1000E5" then pos (intField o "part1RatePer1000E5")
+    else if has o "part1RatePer1000" then pos (numScaled o "part1RatePer1000" 5)
+    else if has o "stateSchoolPart1RatePer1000" then pos (numScaled o "stateSchoolPart1RatePer1000" 5)
+    else if boolField o "useStatutoryCap" then 360000
+    else 0
+  let p2Raw :=
+    if boolField o "seniorExempt" then 0
+    else if has o "part2RatePer1000E5" then pos (intField o "part2RatePer1000E5")
+    else if has o "part2RatePer1000" then pos (numScaled o "part2RatePer1000" 5)
+    else if has o "stateSchoolPart2RatePer1000" then pos (numScaled o "stateSchoolPart2RatePer1000" 5)
+    else 0
+  let p1E5 := min p1Raw 360000
+  let p2E5 := min p2Raw (pos (360000 - p1E5))
+  let county := if strField o "county" != "" then strField o "county" else "Washington"
+  let c1 := if p1E5 > 0 then
+      [charge .propertyRecurrent "Washington state common school property levy (Part 1)" eqBase id
+        (fun b => divR .halfUp (b * p1E5) 100000000) (level := .state)
+        (statute := s!"RCW 84.52.065(1): state common school levy Part 1 on state-equalized value ({county} County, 2026; statutory cap $3.60/$1,000 subject to RCW 84.55.010)")]
+    else []
+  let c2 := if p2E5 > 0 then
+      [charge .propertyRecurrent "Washington state common school property levy (Part 2)" eqBase id
+        (fun b => divR .halfUp (b * p2E5) 100000000) (level := .state)
+        (statute := s!"RCW 84.52.065(2): state common school levy Part 2 on state-equalized value ({county} County, 2026; senior residence exempt under RCW 84.36.381)")]
+    else []
+  c1 ++ c2
+
+/-- Combined real property levy for any Washington county (RCW 84.52.010; RCW 84.56.010; WAC 458-19-005(2)(n))
+and State common school levy Parts 1 & 2 (RCW 84.52.065(1)-(2)), tax year 2026 only. -/
+def waPropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let fromProp := match targetObj g "waProperty" with
+    | none => []
+    | some o =>
+      let av := pos (intField o "assessedValue")
+      let rateE5 :=
+        if has o "combinedLevyRatePer1000E5" then pos (intField o "combinedLevyRatePer1000E5")
+        else if has o "combinedLevyRatePer1000" then pos (numScaled o "combinedLevyRatePer1000" 5)
+        else if has o "localLevyRatePer1000" then pos (numScaled o "localLevyRatePer1000" 5)
+        else 0
+      let county := if strField o "county" != "" then strField o "county" else "Washington"
+      let code := strField o "levyCode"
+      let codeNote := if code != "" then s!" levy code {code}" else ""
+      let loc := if rateE5 > 0 && av > 0 then
+          [charge .propertyRecurrent s!"Washington real property levy ({county} County)" av id
+            (fun b => divR .halfUp (b * rateE5) 100000000) (level := .local)
+            (statute := s!"RCW 84.52.010, 84.56.010; WAC 458-19-005(2)(n): certified combined levy rate ({county} County{codeNote}), 2026")]
+        else []
+      loc ++ stateSchoolCharges o
+  let fromSchool := match targetObj g "waStateSchoolLevy" with
+    | none => []
+    | some o => stateSchoolCharges o
+  fromProp ++ fromSchool
+
+def waPropertyFamily : Family :=
+  { name := "4105 Washington real property and state common school levies (2026)",
+    covers := [.propertyRecurrent], run := fun _ g _ => waPropertyCharges g }
+
+/-- RCW 50.29.025(1)(a)(ii): 40-class array calculation factor rate in basis points (100 bp = 1.00%). -/
+def uiArrayRateBp (rateClass : Int) : Int :=
+  match rateClass with
+  | 1 => 0   | 2 => 11  | 3 => 22  | 4 => 33  | 5 => 43
+  | 6 => 54  | 7 => 65  | 8 => 76  | 9 => 88  | 10 => 101
+  | 11 => 114 | 12 => 128 | 13 => 141 | 14 => 154 | 15 => 167
+  | 16 => 180 | 17 => 194 | 18 => 207 | 19 => 220 | 20 => 238
+  | 21 => 250 | 22 => 263 | 23 => 275 | 24 => 288 | 25 => 300
+  | 26 => 313 | 27 => 325 | 28 => 338 | 29 => 350 | 30 => 363
+  | 31 => 375 | 32 => 400 | 33 => 425 | 34 => 450 | 35 => 475
+  | 36 => 500 | 37 => 515 | 38 => 525 | 39 => 530 | _ => 540
+
+/-- RCW 50.29.025(1)(b)(ii)(A)-(U): graduated social cost factor multiplier (percentage of flat social cost factor). -/
+def uiSocialMultPct (rateClass : Int) : Int :=
+  let c := max 1 (min 40 rateClass)
+  if c <= 20 then 40 + 4 * (c - 1) else 120
+
+/-- RCW 50.29.025(1)(a)-(b): combined UI contribution rate in 10^-6 (E6, i.e., 10000 = 1.0000%).
+`flatSocialBp` is the flat social cost factor in bp (default statutory floor 60 bp = 0.60% under RCW 50.29.025(1)(b)(i)(C)). -/
+def uiCombinedRateE6 (rateClass flatSocialBp : Int) (agFoodNaics : Bool) : Int :=
+  let c := max 1 (min 40 rateClass)
+  let arrE6 := uiArrayRateBp c * 100
+  let socE6 := pos flatSocialBp * uiSocialMultPct c
+  let capE6 := if agFoodNaics then 54000 else 60000
+  min (arrE6 + socE6) capE6
+
+/-- RCW 50.24.010; DOL Significant Provisions Jan 2026: 2026 Washington UI taxable wage base is $78,200. -/
+def uiWageBase2026 : Int := 78200
+
+def waEmployerUiCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match targetObj g "waEmployerUi" with
+  | none => []
+  | some o =>
+    let rc := if has o "uiRateClass" then max 1 (min 40 (intField o "uiRateClass")) else 1
+    let flatBp :=
+      if has o "flatSocialRateBp" then pos (intField o "flatSocialRateBp")
+      else if has o "flatSocialRatePct" then pos (numScaled o "flatSocialRatePct" 2)
+      else 60
+    let ag := boolField o "agFoodNaics"
+    let rateE6 := uiCombinedRateE6 rc flatBp ag
+    let taxable :=
+      if has o "wages" then
+        (arr (o.getObjValD "wages")).foldl (fun s w =>
+          let v := match w with | .num n => numToInt n | _ => 0
+          s + min (pos v) uiWageBase2026) 0
+      else
+        min (pos (intField o "employerWages")) uiWageBase2026
+    let due := divR .halfUp (taxable * rateE6) 1000000
+    [flatCharge .sscEmployer "Washington employer unemployment insurance tax" due (level := .state)
+      (base := taxable) (bearer := .employer)
+      (statute := s!"RCW 50.29.025(1)(a)-(b), 50.24.010: rate class {rc} (array {uiArrayRateBp rc} bp + {uiSocialMultPct rc}% of {flatBp} bp flat social, capped at {if ag then "5.40%" else "6.00%"}); 2026 taxable wage base $78,200")]
+
+def waUiFamily : Family :=
+  { name := "2105 Washington employer unemployment insurance experience and social tax (2026)",
+    covers := [.sscEmployer], run := fun _ g _ => waEmployerUiCharges g }
+
+/-- WAC 296-17-895 (WSR 25-24-041, eff. Jan 1, 2026): hourly base rates in $0.0001/hr (E4) for
+(Accident Fund, Stay at Work, Medical Aid Fund). -/
+def wcBaseRates2026 (riskClass : String) : Option (Int × Int × Int) :=
+  match riskClass with
+  | "1002" => some (11301, 167, 4653)
+  | "1003" => some (8837, 130, 3758)
+  | "1004" => some (9586, 143, 2661)
+  | "1005" => some (83628, 1235, 34430)
+  | "1006" => some (4053, 60, 1667)
+  | "1007" => some (5011, 74, 2181)
+  | "1101" => some (14529, 215, 6018)
+  | "1102" => some (27788, 415, 8080)
+  | "1103" => some (15619, 231, 5962)
+  | "1104" => some (9282, 136, 4787)
+  | "1105" => some (11438, 169, 4479)
+  | "1106" => some (5596, 81, 3172)
+  | "1108" => some (9734, 143, 4426)
+  | "1109" => some (32373, 481, 11108)
+  | "1301" => some (9745, 144, 4066)
+  | "1303" => some (6714, 100, 2400)
+  | "1304" => some (294, 4, 108)
+  | "1305" => some (7966, 118, 2630)
+  | "1401" => some (4996, 73, 2915)
+  | "1404" => some (11691, 170, 6549)
+  | "1405" => some (12136, 179, 5438)
+  | "1407" => some (12575, 185, 5437)
+  | "1408" => some (5168, 69, 2251)
+  | "1501" => some (15107, 224, 5280)
+  | "1507" => some (6646, 97, 3437)
+  | "1701" => some (11762, 174, 4827)
+  | "1702" => some (22789, 342, 4869)
+  | "1703" => some (16574, 248, 4724)
+  | "1704" => some (11762, 174, 4827)
+  | "1801" => some (9717, 145, 3150)
+  | "1802" => some (15548, 231, 5041)
+  | "2002" => some (11687, 173, 4761)
+  | "2004" => some (8689, 127, 4901)
+  | "2007" => some (9699, 142, 4817)
+  | "2008" => some (4204, 62, 1994)
+  | "2009" => some (5276, 77, 3158)
+  | "2101" => some (9127, 133, 5068)
+  | "2102" => some (9366, 137, 5110)
+  | "2103" => some (23072, 340, 9893)
+  | "2104" => some (4686, 66, 4321)
+  | "2105" => some (14606, 216, 5686)
+  | "2106" => some (8341, 122, 4531)
+  | "2201" => some (4849, 70, 3107)
+  | "2202" => some (13871, 205, 5458)
+  | "2203" => some (7733, 112, 4546)
+  | "2204" => some (4849, 70, 3107)
+  | "2401" => some (6714, 99, 2676)
+  | "2903" => some (8819, 128, 5161)
+  | "2904" => some (10012, 148, 4311)
+  | "2905" => some (8028, 117, 4760)
+  | "2906" => some (8214, 120, 4100)
+  | "2907" => some (5971, 86, 3796)
+  | "2908" => some (10745, 156, 6221)
+  | "2909" => some (6247, 91, 3784)
+  | "3101" => some (11904, 175, 5463)
+  | "3102" => some (5196, 77, 1945)
+  | "3103" => some (5521, 81, 2354)
+  | "3104" => some (11468, 168, 5948)
+  | "3105" => some (12268, 179, 6922)
+  | "3303" => some (5949, 87, 2789)
+  | "3304" => some (10348, 151, 5546)
+  | "3309" => some (6531, 96, 2848)
+  | "3402" => some (6641, 97, 3380)
+  | "3403" => some (2239, 33, 1090)
+  | "3404" => some (8746, 129, 3923)
+  | "3405" => some (3765, 55, 2003)
+  | "3406" => some (3790, 56, 1891)
+  | "3407" => some (15595, 232, 4905)
+  | "3408" => some (4127, 61, 1742)
+  | "3409" => some (2520, 37, 1449)
+  | "3410" => some (2520, 37, 1449)
+  | "3411" => some (7552, 112, 3105)
+  | "3412" => some (10882, 162, 3444)
+  | "3414" => some (13083, 193, 5256)
+  | "3415" => some (22006, 325, 9201)
+  | "3501" => some (4846, 71, 2733)
+  | "3503" => some (5678, 83, 2857)
+  | "3506" => some (12746, 189, 4433)
+  | "3509" => some (7733, 114, 3498)
+  | "3510" => some (5329, 77, 3373)
+  | "3511" => some (12422, 182, 6562)
+  | "3512" => some (5098, 74, 2996)
+  | "3513" => some (8103, 120, 3434)
+  | "3602" => some (1417, 21, 706)
+  | "3603" => some (7270, 106, 3795)
+  | "3604" => some (14232, 208, 7155)
+  | "3605" => some (6641, 97, 3380)
+  | "3701" => some (5196, 77, 1945)
+  | "3702" => some (4549, 66, 2611)
+  | "3708" => some (10165, 150, 4523)
+  | "3802" => some (2814, 41, 1539)
+  | "3808" => some (5852, 86, 2535)
+  | "3901" => some (1779, 26, 1254)
+  | "3902" => some (7897, 115, 4577)
+  | "3903" => some (11637, 169, 6745)
+  | "3905" => some (1893, 27, 1294)
+  | "3906" => some (7970, 116, 4469)
+  | "3909" => some (3973, 57, 2586)
+  | "4101" => some (2623, 38, 1572)
+  | "4103" => some (9308, 136, 5180)
+  | "4107" => some (3089, 46, 1123)
+  | "4108" => some (3218, 47, 1627)
+  | "4109" => some (3320, 48, 1866)
+  | "4201" => some (15848, 237, 4055)
+  | "4301" => some (11625, 169, 6856)
+  | "4302" => some (12820, 189, 5791)
+  | "4304" => some (11130, 161, 7437)
+  | "4305" => some (21294, 316, 7369)
+  | "4401" => some (5949, 87, 2789)
+  | "4402" => some (10503, 155, 4341)
+  | "4404" => some (9333, 137, 4800)
+  | "4501" => some (2422, 35, 1292)
+  | "4502" => some (922, 14, 383)
+  | "4504" => some (1987, 29, 1446)
+  | "4802" => some (7623, 111, 4047)
+  | "4803" => some (6217, 89, 4660)
+  | "4804" => some (8493, 124, 4434)
+  | "4805" => some (5233, 75, 3659)
+  | "4806" => some (2082, 30, 1384)
+  | "4808" => some (8489, 124, 4335)
+  | "4809" => some (3898, 56, 2450)
+  | "4810" => some (3650, 53, 2179)
+  | "4811" => some (6969, 100, 4996)
+  | "4812" => some (6568, 96, 3229)
+  | "4813" => some (5044, 73, 3525)
+  | "4900" => some (2374, 35, 869)
+  | "4901" => some (721, 11, 242)
+  | "4902" => some (1027, 15, 411)
+  | "4903" => some (3474, 51, 1294)
+  | "4904" => some (209, 3, 99)
+  | "4905" => some (6285, 91, 3829)
+  | "4906" => some (1923, 28, 786)
+  | "4907" => some (744, 11, 573)
+  | "4908" => some (1258, 18, 1136)
+  | "4909" => some (503, 7, 455)
+  | "4910" => some (8027, 118, 3553)
+  | "4911" => some (1157, 17, 452)
+  | "5001" => some (150755, 2253, 41495)
+  | "5002" => some (9413, 139, 3892)
+  | "5003" => some (47330, 706, 13934)
+  | "5004" => some (14850, 217, 7653)
+  | "5005" => some (17918, 267, 5382)
+  | "5006" => some (21857, 326, 6231)
+  | "5101" => some (15154, 225, 5280)
+  | "5103" => some (13597, 199, 7204)
+  | "5106" => some (13597, 199, 7204)
+  | "5108" => some (13429, 199, 5101)
+  | "5109" => some (7366, 109, 2915)
+  | "5201" => some (4187, 61, 2330)
+  | "5204" => some (20646, 309, 5691)
+  | "5206" => some (5532, 82, 2302)
+  | "5207" => some (2580, 37, 1717)
+  | "5208" => some (8442, 124, 4211)
+  | "5209" => some (8349, 123, 3955)
+  | "5300" => some (1403, 21, 588)
+  | "5301" => some (336, 5, 174)
+  | "5302" => some (109, 2, 38)
+  | "5305" => some (819, 12, 353)
+  | "5306" => some (697, 10, 301)
+  | "5307" => some (11857, 176, 4268)
+  | "5308" => some (1572, 23, 887)
+  | "6103" => some (1398, 20, 959)
+  | "6104" => some (6052, 89, 2846)
+  | "6105" => some (9952, 148, 3515)
+  | "6107" => some (2182, 31, 2012)
+  | "6108" => some (3791, 55, 2614)
+  | "6109" => some (2333, 35, 859)
+  | "6110" => some (7933, 118, 2606)
+  | "6120" => some (6587, 98, 2139)
+  | "6121" => some (8370, 124, 2905)
+  | "6201" => some (8404, 124, 3754)
+  | "6202" => some (14132, 207, 7170)
+  | "6203" => some (1279, 18, 1218)
+  | "6204" => some (1809, 26, 1143)
+  | "6205" => some (3033, 44, 1819)
+  | "6206" => some (2872, 42, 1698)
+  | "6207" => some (13545, 198, 6845)
+  | "6208" => some (2615, 37, 2232)
+  | "6209" => some (3843, 55, 2773)
+  | "6301" => some (2233, 33, 849)
+  | "6303" => some (752, 11, 344)
+  | "6305" => some (1471, 21, 999)
+  | "6306" => some (6637, 97, 3192)
+  | "6308" => some (1385, 20, 601)
+  | "6309" => some (3533, 52, 1904)
+  | "6402" => some (2945, 42, 2166)
+  | "6403" => some (2560, 37, 1493)
+  | "6404" => some (4759, 69, 2814)
+  | "6405" => some (9479, 139, 4290)
+  | "6406" => some (2724, 40, 1509)
+  | "6407" => some (4440, 65, 2430)
+  | "6408" => some (9734, 143, 4624)
+  | "6409" => some (11828, 175, 4577)
+  | "6410" => some (4776, 70, 2505)
+  | "6411" => some (828, 12, 540)
+  | "6501" => some (1425, 21, 637)
+  | "6502" => some (303, 4, 148)
+  | "6503" => some (1577, 24, 460)
+  | "6504" => some (3468, 50, 2617)
+  | "6505" => some (1953, 28, 1731)
+  | "6506" => some (1858, 27, 918)
+  | "6509" => some (4208, 61, 2608)
+  | "6510" => some (8131, 122, 2144)
+  | "6511" => some (3801, 55, 2179)
+  | "6512" => some (1671, 25, 723)
+  | "6601" => some (3847, 56, 1825)
+  | "6602" => some (9496, 138, 5253)
+  | "6603" => some (4214, 61, 2521)
+  | "6604" => some (977, 14, 518)
+  | "6605" => some (4658, 68, 2540)
+  | "6607" => some (1894, 27, 1177)
+  | "6608" => some (9039, 136, 2070)
+  | "6620" => some (61661, 914, 22405)
+  | "6704" => some (2110, 31, 1018)
+  | "6705" => some (10963, 155, 9798)
+  | "6706" => some (3467, 50, 2241)
+  | "6707" => some (105889, 1459, 123547)
+  | "6708" => some (118151, 1679, 98579)
+  | "6709" => some (3716, 54, 2098)
+  | "6801" => some (13878, 208, 3403)
+  | "6802" => some (16298, 240, 6880)
+  | "6803" => some (10771, 162, 2310)
+  | "6804" => some (4729, 70, 2143)
+  | "6809" => some (46841, 678, 29698)
+  | "6901" => some (0, 0, 677)
+  | "6902" => some (13733, 204, 5054)
+  | "6903" => some (66646, 996, 18388)
+  | "6904" => some (36023, 542, 7455)
+  | "6905" => some (28610, 431, 4907)
+  | "6906" => some (0, 0, 7328)
+  | "6907" => some (11906, 174, 6290)
+  | "6908" => some (6415, 94, 3384)
+  | "6909" => some (1823, 27, 926)
+  | "7100" => some (309, 5, 99)
+  | "7101" => some (516, 8, 159)
+  | "7103" => some (21052, 314, 6099)
+  | "7104" => some (465, 7, 193)
+  | "7105" => some (320, 5, 136)
+  | "7106" => some (3691, 54, 2040)
+  | "7107" => some (6827, 100, 3219)
+  | "7108" => some (4872, 71, 2978)
+  | "7109" => some (1896, 28, 825)
+  | "7110" => some (7753, 114, 3190)
+  | "7111" => some (7570, 114, 1679)
+  | "7112" => some (9933, 144, 6182)
+  | "7113" => some (7562, 111, 3776)
+  | "7114" => some (10523, 153, 6411)
+  | "7115" => some (9019, 131, 5479)
+  | "7116" => some (10519, 155, 4431)
+  | "7117" => some (15754, 231, 7391)
+  | "7118" => some (24529, 362, 10042)
+  | "7119" => some (31162, 462, 11516)
+  | "7120" => some (106471, 1581, 36843)
+  | "7121" => some (135875, 2031, 37427)
+  | "7122" => some (5308, 77, 3431)
+  | "7200" => some (51971, 779, 12850)
+  | "7201" => some (34025, 508, 9825)
+  | "7202" => some (281, 4, 122)
+  | "7203" => some (1258, 18, 1020)
+  | "7204" => some (0, 0, 0)
+  | "7205" => some (0, 0, 0)
+  | "7301" => some (9722, 141, 6092)
+  | "7302" => some (14448, 210, 8825)
+  | "7307" => some (5999, 87, 3394)
+  | "7308" => some (4118, 59, 3087)
+  | "7400" => some (59766, 895, 14778)
+  | _ => none
+
+/-- RCW 51.16.035, 51.16.140(1)-(2), 51.32.090(6), 51.32.073(1); WAC 296-17-895 & 296-17-920 (eff. 1/1/2026).
+Returns (employerDue, employeeDue) in whole dollars, half up. Supplemental pension is $0.0956/hr each side (not exp-modified). -/
+def wcPremiumShares2026 (hours accE4 sawE4 medE4 expE4 : Int) (employerPaysSaw : Bool) : Int × Int :=
+  let h := pos hours
+  let accE8 := h * pos accE4 * pos expE4
+  let sawE8 := h * pos sawE4 * pos expE4
+  let medE8 := h * pos medE4 * pos expE4
+  let supHalfE8 := h * 956 * 10000
+  let sawEeE8 := if employerPaysSaw then 0 else sawE8 / 2
+  let sawErE8 := sawE8 - sawEeE8
+  let medEeE8 := medE8 / 2
+  let medErE8 := medE8 - medEeE8
+  (divR .halfUp (accE8 + sawErE8 + medErE8 + supHalfE8) 100000000,
+   divR .halfUp (sawEeE8 + medEeE8 + supHalfE8) 100000000)
+
+def waWorkersCompCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match targetObj g "waWorkersComp" with
+  | none => []
+  | some o =>
+    let hrs := pos (intField o "hoursWorked")
+    let rc := strField o "riskClass"
+    let baseOpt :=
+      if has o "accidentRateE4" then
+        some (pos (intField o "accidentRateE4"), pos (intField o "stayAtWorkRateE4"), pos (intField o "medicalAidRateE4"))
+      else wcBaseRates2026 rc
+    match baseOpt with
+    | none => []
+    | some (accE4, sawE4, medE4) =>
+      let expE4 := if has o "experienceFactor" then pos (numScaled o "experienceFactor" 4) else 10000
+      let empPaysSaw := boolField o "employerPaysStayAtWork"
+      let (erDue, eeDue) := wcPremiumShares2026 hrs accE4 sawE4 medE4 expE4 empPaysSaw
+      [flatCharge .sscEmployer "Washington workers' compensation premium (employer)" erDue (level := .state)
+        (base := hrs) (bearer := .employer)
+        (statute := s!"RCW 51.16.035, 51.16.140(1)-(2), 51.32.090(6), 51.32.073(1); WAC 296-17-895, 296-17-920 (eff. 1/1/2026): risk class {rc}, Accident Fund 100% + 1/2 Medical Aid + Stay at Work share + $0.0956/hr Supplemental Pension"),
+       flatCharge .sscEmployee "Washington workers' compensation premium (employee)" eeDue (level := .state)
+        (base := hrs)
+        (statute := s!"RCW 51.16.140(1), 51.32.090(6), 51.32.073(1); WAC 296-17-895, 296-17-920 (eff. 1/1/2026): risk class {rc}, 1/2 Medical Aid + Stay at Work share + $0.0956/hr Supplemental Pension")]
+
+def waWorkersCompFamily : Family :=
+  { name := "2110 Washington state-fund workers' compensation hourly premiums (2026)",
+    covers := [.sscEmployer, .sscEmployee], run := fun _ g _ => waWorkersCompCharges g }
+
+def families : List Family := [family, boFamily, premiumFamily, waPropertyFamily, waUiFamily, waWorkersCompFamily]
+-- 2026 WA property, UI, and workers' compensation hand-verified statutory checks
+#guard uiCombinedRateE6 12 60 false == 17840
+#guard uiCombinedRateE6 40 120 false == 60000
+#guard uiCombinedRateE6 40 120 true == 54000
+#guard divR .halfUp (min 70000 uiWageBase2026 * uiCombinedRateE6 12 60 false) 1000000 == 1249
+#guard wcBaseRates2026 "5301" == some (336, 5, 174)
+#guard wcPremiumShares2026 2000 336 5 174 10000 false == (276, 209)
+
 
 #guard serviceRate 6000000 6000000 == 2100
 #guard serviceRate 500000 500000 == 1500
