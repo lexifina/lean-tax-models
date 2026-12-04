@@ -581,12 +581,19 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let g' := withHh g h'
     { st with g := g', out := st.out ++ delta m args g g' .every r.name r.statute x }
   | .separate =>
-    match arr h "adults" with
-    | a0 :: a1 :: _ =>
-      let g1 := withHh g ((h.setObjVal! "adults" (Json.arr #[a0])).setObjVal! "married" (Json.bool false))
-      let g2 := soloLine g a1
-      { st with out := st.out ++ deltaCs (chargesOf m args g1 ++ chargesOf m args g2) (chargesOf m args g) r.name r.statute x }
-    | _ => st
+    if g.year == 2026 then
+      -- EStG §§ 26 (1)-(2), 26a (1), 24b (3), 31 S. 4, 32 (6) S. 1; SGB XI § 55 (3); RBStV § 2 (1):
+      -- In 2026, married separate assessment is applied directly in Y2026/PitLine.lean (`pitLine26` passes
+      -- `--separate` to DeTax26) on the single household dwelling, preserving both parents' child status,
+      -- half child allowances, no § 24b relief, and one Rundfunkbeitrag per dwelling.
+      st
+    else
+      match arr h "adults" with
+      | a0 :: a1 :: _ =>
+        let g1 := withHh g ((h.setObjVal! "adults" (Json.arr #[a0])).setObjVal! "married" (Json.bool false))
+        let g2 := soloLine g a1
+        { st with out := st.out ++ deltaCs (chargesOf m args g1 ++ chargesOf m args g2) (chargesOf m args g) r.name r.statute x }
+      | _ => st
   | .levy o br lv name rate =>
     -- EStG §40a(2): the flat wage tax follows the existing equal-monthly-pay
     -- convention; round monthly to cents and the annual charge to euros.
@@ -1007,7 +1014,10 @@ def deRules (bbg minijobLimit : Int) : List Rule := kidRules ++ [
     taxable := fun a _ => if bbg == 101400 && num a "age" ≥ 67 && num a "wages" > minijobLimit then min (num a "wages") 24000 else 0,
     acts := [.deduct], against := ["wages"] },
   { key := "assessmentUnit", who := .household, name := "Einzelveranlagung von Ehegatten",
-    statute := "EStG § 26 (1) und (2) (Ehegatten wählen zwischen Einzelveranlagung und Zusammenveranlagung), § 26a (1) (Einzelveranlagung: jedem Ehegatten sind die von ihm bezogenen Einkünfte zuzurechnen; Grundtarif, § 32a (1)); die Kinder dem ersten Ehegatten zugeordnet",
+    statute := if bbg == 101400 then
+      "EStG §§ 26 (1)-(2), 26a (1), 24b (3), 31 S. 4, 32 (6) S. 1 (Einzelveranlagung von Ehegatten: Grundtarif § 32a (1), halbe Kinderfreibeträge, kein Entlastungsbetrag für Alleinerziehende); SGB XI § 55 (3) (Elterneigenschaft für beide Ehegatten); RBStV § 2 (1) (ein Rundfunkbeitrag je Wohnung)"
+    else
+      "EStG § 26 (1) und (2) (Ehegatten wählen zwischen Einzelveranlagung und Zusammenveranlagung), § 26a (1) (Einzelveranlagung: jedem Ehegatten sind die von ihm bezogenen Einkünfte zuzurechnen; Grundtarif, § 32a (1)); die Kinder dem ersten Ehegatten zugeordnet",
     taxable := fun h _ => if str h "assessmentUnit" == "separate" && flag h "married" then 1 else 0,
     acts := [.separate] },
   { key := "businessRevenue", who := .adult, name := "Gewinn aus Gewerbebetrieb oder selbständiger Arbeit",

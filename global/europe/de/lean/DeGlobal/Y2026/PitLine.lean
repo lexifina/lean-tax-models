@@ -103,6 +103,18 @@ def nrLineDe (args : List String) (j out : Json) : Json :=
       | _ => out
     | _ => out
 
-def pitLine26 (args : List String) (j : Json) : Json := nrLineDe args (at2026 j) (copyLine args (at2026 j))
+-- EStG §§ 26 (1)-(2), 26a (1), 24b (3), 31 S. 4, 32 (6) S. 1; SGB XI § 55 (3):
+-- Married spouses electing separate assessment (`assessmentUnit = "separate"`) in 2026 are assessed
+-- individually through DeTax26 (`--separate`), retaining both parents' child status, half child
+-- allowances (§ 32 (6) S. 1), half Kindergeld comparison (§ 31 S. 4), and no § 24b single-parent relief.
+def pitLine26 (args : List String) (j : Json) : Json :=
+  let j26 := at2026 j
+  let args' :=
+    if !args.contains "--separate" &&
+       (j26.getObjValAs? String "assessmentUnit").toOption == some "separate" &&
+       (j26.getObjValAs? Bool "married").toOption == some true then
+      args ++ ["--separate"]
+    else args
+  nrLineDe args' j26 (copyLine args' j26)
 
 end DeGlobal.Y2026

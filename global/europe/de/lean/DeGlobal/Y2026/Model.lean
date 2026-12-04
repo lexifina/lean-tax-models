@@ -105,6 +105,9 @@ def model : GlobalModel := { (DeGlobal.fullModel.forYear plan) with families := 
 #guard has (pitLine26 [] (hhJ "{\"id\":\"a\",\"married\":true,\"adults\":[{\"age\":40,\"wages\":40000},{\"age\":40,\"wages\":0}],\"children\":[{\"age\":5},{\"age\":8}]}")) "\"kindergeldPaid\":6216"
 -- nothing changed: a household with no income pays nothing in either year
 #guard jsonIncomeTax (pitLine26 [] (hhJ "{\"id\":\"a\",\"adults\":[{\"age\":40,\"wages\":0}]}")) == jsonIncomeTax (origLine [] (hhJ "{\"id\":\"a\",\"adults\":[{\"age\":40,\"wages\":0}]}"))
+-- Separate assessment (§ 26a): married couple with 1 child gets half child allowances each, no § 24b relief, no childless PV surcharge
+#guard jsonIncomeTax (pitLine26 [] (hhJ "{\"id\":\"a\",\"married\":true,\"assessmentUnit\":\"separate\",\"adults\":[{\"age\":40,\"wages\":50025},{\"age\":40,\"wages\":16675}],\"children\":[{\"age\":4}]}")) == 6924
+#guard jsonIncomeTax (pitLine26 [] (hhJ "{\"id\":\"a\",\"married\":true,\"adults\":[{\"age\":40,\"wages\":50025},{\"age\":40,\"wages\":16675}],\"children\":[{\"age\":4}]}")) == 6174
 
 end DeGlobal.Y2026
 

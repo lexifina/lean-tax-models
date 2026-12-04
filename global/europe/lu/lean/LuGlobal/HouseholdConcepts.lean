@@ -87,6 +87,8 @@ inductive Act where
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
+  /-- a married couple taxed individually under L.I.R. art. 3ter (2) via `--individual` (class 1 for each spouse) -/
+  | separateIndiv
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
@@ -307,6 +309,12 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       let g1 := withHh g ((h.setObjVal! "adults" (Json.arr #[a0])).setObjVal! "married" (Json.bool false))
       let g2 := soloLine g a1
       { st with out := st.out ++ deltaCs (chargesOf m args g1 ++ chargesOf m args g2) (chargesOf m args g) r.name r.statute x }
+    | _ => st
+  | .separateIndiv =>
+    match arr h "adults" with
+    | _ :: _ :: _ =>
+      if args.contains "--individual" then st else
+      { st with out := st.out ++ deltaCs (chargesOf m ("--individual" :: args) g) (chargesOf m args g) r.name r.statute x }
     | _ => st
   | .levy o br lv name rate =>
     let t := bp x rate
@@ -537,7 +545,17 @@ def rules25 : List Rule := kidRules ++ [
     statute := "L.I.R. art. 4 (2) (les revenus que les enfants tirent d'une occupation salariée ne tombent pas sous l'imposition collective, même dans l'entreprise du contribuable, art. 46 n° 3)",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
-def rules26 : List Rule := rules25
+-- 2026 individual taxation of spouses: L.I.R. art. 3ter (1)-(2) (Texte coordonné en vigueur au 1.1.2026, ACD,
+-- 08/05/2026, lu_acd_lir_2026_adj3.pdf): "Par dérogation à l'article 119, numéro 2, lettres b) et c), la classe
+-- d'impôt 1 est attribuée à chacun des deux conjoints"; art. 129b (1) (abattement extra-professionnel de 2 250 EUR
+-- par conjoint lorsque les deux réalisent des revenus professionnels); art. 154ter (1) (CIM réservé aux contribuables
+-- non mariés). Placed at the end of rules26 so the delta telescopes after wage/income additions (company car, housing).
+def rules26 : List Rule :=
+  (rules25.filter fun r => r.key != "assessmentUnit") ++ [
+    { key := "assessmentUnit", who := .household, name := "Imposition individuelle des conjoints",
+      statute := "L.I.R. art. 3ter (1)-(2) (sur demande conjointe, imposition individuelle pure : par dérogation à l'art. 119 n° 2 b) et c), classe d'impôt 1 pour chacun des deux conjoints; option avec réallocation de l'art. 3ter (3) non modélisée), art. 129b (1) (abattement extra-professionnel de 2 250 EUR par conjoint), art. 154ter (1) (CIM réservé aux contribuables non mariés)",
+      taxable := fun h _ => if str h "assessmentUnit" == "separate" && flag h "married" then 1 else 0,
+      acts := [.separateIndiv] } ]
 def disp25 : List DispRule := []
 def disp26 : List DispRule := []
 
