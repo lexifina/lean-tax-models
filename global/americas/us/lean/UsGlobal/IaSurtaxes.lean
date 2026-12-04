@@ -270,8 +270,122 @@ def sales26HhFamily : Family :=
     covers := [.salesTax],
     run := fun _ g _ => sales26HhCharges g }
 
-def families : List Family := [family, pit26Family, ptet26Family, sales26HhFamily]
+
+/-- Iowa 2026 property tax assessment limitation (rollback), homestead exemptions, military service exemption,
+and 100% disabled veteran homestead tax credit.
+
+Official primary sources fetched and verified (SHA-256 recorded):
+1. Iowa Code § 441.21(4), (5), (9) (`legis.iowa.gov/docs/code/441.21.pdf`, SHA256 179fd1451fb6e480...) and
+   Iowa DOR Order Certifying Percentages for Assessment Limitations dated Oct 27, 2026 / issued Nov 1, 2026
+   (`revenue.iowa.gov/media/102/download?inline`, SHA256 94b09f09e7ccc882...):
+   2026 rollback percentages: agricultural 61.2546%, residential (incl. ag dwellings) 45.6926%,
+   commercial/industrial/railroad two-tier (45.6926% on first $150,000 of actual value, 90.0000% on excess),
+   utility ch. 437 100.0000%, utility ch. 428/438 96.0000%.
+2. 2026 Iowa Acts, Senate File 2472, Div. XX (signed May 18, 2026; Sec. 148 retroactive to assessment years
+   beginning on or after Jan 1, 2026; `legis.iowa.gov/docs/publications/LGE/91/SF2472.pdf`, SHA256 e80dd20907f0ada4...):
+   - Sec. 134, Iowa Code § 425.1A(1A)(a): 2026 general homestead exemption = 10% of taxable value, min $5,500,
+     max $20,000 (replacing the pre-2026 § 425.1(2)(c) homestead credit).
+   - Sec. 133, Iowa Code § 425.1A(1)(b): additional $6,500 taxable-value exemption for homestead owners age 65+
+     by Jan 1, applied following the subsection 1A homestead exemption.
+   - Sec. 132 & 145, Iowa Code § 425.1(2)(b) (relocating repealed § 425.15): 100% homestead credit equal to the
+     entire amount of tax levied on the homestead for eligible disabled veterans (100% service-connected / P&T IU /
+     DIC surviving spouse); bars claiming § 426A.11 military exemption (§ 425.1(2)(b)(3)).
+3. Iowa Code § 426A.11(2)(b) (`legis.iowa.gov/docs/code/426A.11.pdf`, SHA256 bb8676222df8ed4e...):
+   $4,000 taxable-value military service property tax exemption for honorably separated/discharged veterans.
+
+Conditions:
+- Property class rollback: modelled via `propertyClass` (default residential for household, commercial for company).
+- Homestead / age 65+ / veteran / disabled veteran eligibility: input flags (`homestead`, `age`/`age65`/`senior65`,
+  `veteran`/`militaryExemption`, `disabledVeteran`).
+- Local consolidated levy rate ($ per $1,000 taxable value): input fact (`levyRatePerThousand`, `millage`,
+  `levyRatePerThousandBp`, or `taxRateBp`); no statewide placeholder rate is invented if omitted.
+- Ownership/occupancy filing deadlines, multi-parcel commercial aggregation across contiguous parcels, and
+  special urban revitalization/TIF abatements: not modelled. -/
+def iaRollback26 (cls : String) (actualVal : Int) : Int :=
+  match cls.toLower with
+  | "agricultural" | "ag" => divR .halfUp (actualVal * 612546) 1000000
+  | "commercial" | "industrial" | "railroad" =>
+      let tier1 := min actualVal 150000
+      let tier2 := pos (actualVal - 150000)
+      divR .halfUp (tier1 * 456926 + tier2 * 900000) 1000000
+  | "utility" | "utility437" => actualVal
+  | "utility428" | "utility438" => divR .halfUp (actualVal * 960000) 1000000
+  | _ => divR .halfUp (actualVal * 456926) 1000000
+
+def iaPropertyTax26 (cls : String) (actualVal rate100k : Int)
+    (isHomestead isAge65 isVeteran isDisabledVet : Bool) : Int × Int :=
+  let taxable0 := iaRollback26 cls actualVal
+  let isRes := match cls.toLower with
+    | "agricultural" | "ag" | "commercial" | "industrial" | "railroad"
+    | "utility" | "utility437" | "utility428" | "utility438" => false
+    | _ => true
+  let hom := isRes && isHomestead
+  let disVet := hom && isDisabledVet
+  let homesteadEx : Int :=
+    if !hom || disVet then 0
+    else min taxable0 (clamp 5500 20000 (divR .halfUp (taxable0 * 10) 100))
+  let afterHom := pos (taxable0 - homesteadEx)
+  let age65Ex : Int :=
+    if !hom || !isAge65 || disVet then 0
+    else min afterHom 6500
+  let afterAge := pos (afterHom - age65Ex)
+  let milEx : Int :=
+    if !isVeteran || disVet then 0
+    else min afterAge 4000
+  let netTaxable := pos (afterAge - milEx)
+  let tax := if disVet then 0 else divR .halfUp (netTaxable * rate100k) 100000
+  (netTaxable, tax)
+
+def property26Charges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src := if g.entity == .company then (g.raw.getObjValD "company") else hr g
+  if strField src "usState" != "IA" then [] else
+  let hasAssetIa :=
+    (arr (g.raw.getObjValD "assets") ++ arr ((hr g).getObjValD "assets")).any
+      (fun j => strField j "propertyState" == "IA")
+  if hasAssetIa then [] else
+  let hasVal := has src "propertyAssessedValue" || has src "assessedValue" || has src "actualValue"
+  if !hasVal then [] else
+  let actualVal := pos (intField src "propertyAssessedValue" (intField src "assessedValue" (intField src "actualValue" 0)))
+  if actualVal == 0 then [] else
+  let rate100k : Int :=
+    if has src "levyRatePerThousandBp" then pos (intField src "levyRatePerThousandBp")
+    else if has src "taxRateBp" then pos (intField src "taxRateBp") * 10
+    else if has src "levyRatePerThousand" then pos (intField src "levyRatePerThousand") * 100
+    else if has src "millage" then pos (intField src "millage") * 100
+    else 0
+  if rate100k == 0 then [] else
+  let cls := strField src "propertyClass" (if g.entity == .company then "commercial" else "residential")
+  let isHomestead := boolField src "homestead"
+  let ownerAge :=
+    intField src "age"
+      (match (arr (src.getObjValD "adults")).head? with
+       | some a => intField a "age" 0
+       | none => 0)
+  let isAge65 := boolField src "age65" || boolField src "senior65" || ownerAge >= 65
+  let isVeteran := boolField src "veteran" || boolField src "militaryExemption"
+  let isDisabledVet := boolField src "disabledVeteran"
+  let (netTaxable, tax) := iaPropertyTax26 cls actualVal rate100k isHomestead isAge65 isVeteran isDisabledVet
+  [charge .propertyRecurrent "Property tax (IA)" actualVal (fun _ => netTaxable) (fun _ => tax)
+    (event := "property") (level := .local)
+    (statute := s!"Iowa Code § 441.21(4)-(5) & DOR Order Oct 27, 2026 (2026 rollback for {cls}); SF 2472 Div. XX §§ 132-134 (Iowa Code §§ 425.1(2)(b) 100% disabled veteran credit, 425.1A(1A) 10% [$5,500-$20,000] homestead exemption, 425.1A(1)(b) age 65+ $6,500 exemption); § 426A.11(2)(b) $4,000 military exemption; net taxable {netTaxable}, levy {rate100k}/100 per $1,000")]
+
+def property26Family : Family :=
+  { name := "1324 Iowa 2026 property tax rollback and exemptions",
+    covers := [.propertyRecurrent],
+    run := fun _ g _ => property26Charges g }
+
+def families : List Family := [family, pit26Family, ptet26Family, sales26HhFamily, property26Family]
 
 -- hand figure: single wages 80,000, 2025: (80,000 - 15,750) x 3.8 % = 2,441.50 -> 2,441; less 40 = 2,401
 #guard iaSingleTax 2025 80000 == 2401
+
+-- hand figures for 2026 IA property tax (rate100k = millage * 100):
+#guard iaPropertyTax26 "residential" 300000 3500 false false false false == (137078, 4798)
+#guard iaPropertyTax26 "agricultural" 300000 3000 false false false false == (183764, 5513)
+#guard iaPropertyTax26 "commercial" 400000 4000 false false false false == (293539, 11742)
+#guard iaPropertyTax26 "residential" 250000 3500 true false false false == (102809, 3598)
+#guard iaPropertyTax26 "residential" 100000 3500 true true false false == (33693, 1179)
+#guard iaPropertyTax26 "residential" 600000 3500 true false true false == (250156, 8755)
+#guard iaPropertyTax26 "residential" 250000 3500 true false false true == (114232, 0)
 end UsGlobal.IaSurtaxes

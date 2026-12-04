@@ -2753,19 +2753,37 @@ def r_e020b50a (g : CanonGlobal) : List Charge :=
        (level := .state) (statute := s!"Tenn. Code Ann. § 55-4-111(a)(1) Class (A); {g.year}")]
 
 -- snippet e0fcf674
--- USC-AK-e0fcf674 | Juneau CBJ FY26 Budget; Charter § 9.7
+-- USC-AK-e0fcf674; USC-US-CITY-acea1fc1 | Juneau CBJ Charter § 9.7(c); Oct 7, 2025 Prop 1
+-- Official copy ak_juneau_election_2025_archive.pdf (SHA256 3f89d4e4...): "not levy on real or
+-- personal property any tax exceeding the total of 9 mills plus that additional millage required to
+-- service general obligation indebtedness"; https://juneau.org/finance/property-tax (SHA256 0c7d0ff2...):
+-- "voters approved a cap on the Mill Rate at 9.0 Mills" (effective FY27 / TY 2026; 2025 unchanged at 12-mill cap).
 def r_e0fcf674 (g : CanonGlobal) : List Charge :=
-  match input g "akJuneauPropertyTax" with
+  let direct2026 : Option Json :=
+    if g.year == 2026 &&
+       (strField g.household.raw "usState").toUpper == "AK" &&
+       (strField g.household.raw "city").toLower == "juneau" &&
+       pos (intField g.household.raw "assessedValue") > 0 then
+      some g.household.raw
+    else none
+  match (input g "akJuneauPropertyTax").orElse (fun _ => direct2026) with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let nonDebtRaw := intField o "nonDebtMillsHundredths"
-    let nonDebt := min (if nonDebtRaw > 0 then nonDebtRaw else 916) 1200
     let debtRaw := intField o "debtMillsHundredths"
     let debt := if boolField o "zeroDebtMills" then 0 else if debtRaw > 0 then debtRaw else 108
-    [charge .propertyRecurrent s!"Alaska Juneau property tax" (pos (intField o "assessedValue")) id
-       (fun x => x * (nonDebt + debt) / 100000)
-       (level := .local) (statute := s!"Juneau CBJ FY26 Budget; Charter § 9.7; {g.year}")]
+    if g.year >= 2026 then
+      let nonDebtCap := if boolField o "voterApprovedExceedCap" then 100000 else 900
+      let nonDebt := min (if nonDebtRaw > 0 then nonDebtRaw else 900) nonDebtCap
+      [charge .propertyRecurrent s!"Alaska Juneau property tax" (pos (intField o "assessedValue")) id
+         (fun x => divR .halfUp (x * (nonDebt + debt)) 100000)
+         (level := .local) (statute := s!"Juneau CBJ Charter § 9.7(c) (Oct 7, 2025 Prop 1: 9.00-mill non-debt cap + GO debt); {g.year}")]
+    else
+      let nonDebt := min (if nonDebtRaw > 0 then nonDebtRaw else 916) 1200
+      [charge .propertyRecurrent s!"Alaska Juneau property tax" (pos (intField o "assessedValue")) id
+         (fun x => x * (nonDebt + debt) / 100000)
+         (level := .local) (statute := s!"Juneau CBJ FY26 Budget; Charter § 9.7; {g.year}")]
 
 -- snippet e1142a6a
 -- USC-TX-e1142a6a | Tex. Tax Code §§ 26.04, 26.07, 26.08
@@ -3288,10 +3306,53 @@ def r_7e516a11 (g : CanonGlobal) : List Charge :=
        (level := .local)
        (statute := s!"W. Va. Const. Art. X, §§ 1, 1b; W. Va. Code §§ 11-3-1, 11-8-5, 11-8-6; {g.year}")]
 
+-- snippet 86a3e24d
+-- USC-US-CITY-86a3e24d | City of Hartford FY 2025-26 & FY 2026-27 Tax Levy Ordinances (Adopted Substitutes 139628 & 158986)
+-- Held official copies ct_hartford_council_agenda_26.1.body (SHA256 090854d6...): Columbia St SSD 3.07 mills,
+-- Park St SSD 3.5 mills, Hartford BID 1.6648 mills, Parkville SSD 2.0 mills (contingent on referendum);
+-- ct_hartford_council_agenda_27.1.body (SHA256 665ab362...): Columbia St SSD 2.30 mills, Park St SSD 3.5 mills,
+-- Hartford BID 1.7294 mills, Parkville SSD omitted. Guarded to TY 2026 and explicit Hartford SSD input.
+def hartfordHasSub (s sub : String) : Bool := (s.splitOn sub).length > 1
+
+def hartfordSsdRate10k (fy district : String) (referendumApproved : Bool) : Int :=
+  let d := district.toLower
+  let f := fy.toLower
+  let is2627 := f == "" || f == "2026-27" || f == "2027" || f == "fy27" || f == "fy2026-27"
+  if hartfordHasSub d "columbia" then
+    if is2627 then 23000 else 30700
+  else if hartfordHasSub d "park st" || d == "park" then
+    35000
+  else if hartfordHasSub d "bid" || hartfordHasSub d "business improvement" then
+    if is2627 then 17294 else 16648
+  else if hartfordHasSub d "parkville" then
+    if is2627 then 0 else if referendumApproved then 20000 else 0
+  else 0
+
+def r_86a3e24d (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let direct : Option Json :=
+    if (strField g.household.raw "usState").toUpper == "CT" &&
+       (strField g.household.raw "city").toLower == "hartford" &&
+       strField g.household.raw "district" != "" then
+      some g.household.raw
+    else none
+  match (input g "ctHartfordSsd").orElse (fun _ => direct) with
+  | none => []
+  | some o =>
+    let district := strField o "district"
+    let fy := strField o "fy"
+    let b1 := pos (intField o "assessedValue")
+    let b := if b1 > 0 then b1 else pos (intField o "assessed")
+    let r10k := hartfordSsdRate10k fy district (boolField o "referendumApproved")
+    if b == 0 || r10k == 0 then [] else
+    [charge .propertyRecurrent s!"Hartford Special Services District levy ({district})" b id
+       (fun x => divR .halfUp (x * r10k) 10000000)
+       (level := .local) (statute := s!"City of Hartford Tax Levy Ordinance (Adopted Substitutes 139628/158986); {if fy == "" then "FY 2026-27" else fy}; {district}; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb3g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_014768f0 g ++ r_02e28704 g ++ r_033b9d5a g ++ r_03a4d20a g ++ r_03bbb193 g ++ r_03cbfead g ++ r_04842ac9 g ++ r_04dad652 g ++ r_0611cd4f g ++ r_06366b28 g ++ r_06aea0c0 g ++ r_06c9c727 g ++ r_08302dd1 g ++ r_08981f73 g ++ r_0a23841f g ++ r_0b2f5ff1 g ++ r_0de9a86d g ++ r_1202a976 g ++ r_12fe14fa g ++ r_1393e6da g ++ r_143c0ec1 g ++ r_179b9ead g ++ r_18f214fc g ++ r_19506a39 g ++ r_197adeb5 g ++ r_19f86792 g ++ r_1b1a8ff8 g ++ r_1ba5d40a g ++ r_1d8bd019 g ++ r_1dc46b73 g ++ r_1e7cde26 g ++ r_20324099 g ++ r_22f9b533 g ++ r_230f23eb g ++ r_24333ff5 g ++ r_260cd238 g ++ r_29f98643 g ++ r_2a2d53cb g ++ r_2b1d065d g ++ r_2c0680e1 g ++ r_2c288824 g ++ r_2c40e45c g ++ r_2cc5fa30 g ++ r_2cf564ac g ++ r_2f7de211 g ++ r_2fe87839 g ++ r_30497270 g ++ r_3134f796 g ++ r_31d2789e g ++ r_339d170d g ++ r_35f154f3 g ++ r_37db4d43 g ++ r_387a5399 g ++ r_39079f2b g ++ r_3a25f896 g ++ r_3a7f31d3 g ++ r_3c4db687 g ++ r_3ca537fa g ++ r_3e2d6145 g ++ r_3f54e13d g ++ r_406aac44 g ++ r_41400058 g ++ r_41cb83f6 g ++ r_45ef5b33 g ++ r_478b92cc g ++ r_4960acca g ++ r_4afe850f g ++ r_4c672a4c g ++ r_4d147ba2 g ++ r_4f5c91f8 g ++ r_4fa07d9b g ++ r_4fcb64c1 g ++ r_4ff2b69b g ++ r_513633e9 g ++ r_52d24cd2 g ++ r_540f072a g ++ r_546fcde0 g ++ r_54a03e94 g ++ r_54d2b25b g ++ r_55a51ef7 g ++ r_563b8730 g ++ r_56625a42 g ++ r_56f4cdf1 g ++ r_57b31b4f g ++ r_581fadc9 g ++ r_590a8211 g ++ r_5a1f6a56 g ++ r_5c833bed g ++ r_5e066147 g ++ r_634a4bcc g ++ r_654c4422 g ++ r_66740b7b g ++ r_6c7092b1 g ++ r_6c9e2fef g ++ r_6cf230b9 g ++ r_6e7fa276 g ++ r_6f6f7ee7 g ++ r_70287530 g ++ r_735adc7b g ++ r_739ed285 g ++ r_7553a9c5 g ++ r_75acfb65 g ++ r_7690602f g ++ r_7b764bdc g ++ r_7c217ad1 g ++ r_7c32c3cf g ++ r_7d345b9d g ++ r_7d6cf984 g ++ r_7e3dba9c g ++ r_80634db8 g ++ r_8284cbec g ++ r_82dd282b g ++ r_834a2088 g ++ r_84fad157 g ++ r_86665f97 g ++ r_87054fc3 g ++ r_87659a12 g ++ r_888cd4d1 g ++ r_88d7cec0 g ++ r_88ee2948 g ++ r_8abf477a g ++ r_8b270b1d g ++ r_8bf2061c g ++ r_8c318a79 g ++ r_8cf5f7f0 g ++ r_8d402464 g ++ r_8e03b941 g ++ r_8e6a51de g ++ r_8f065dfc g ++ r_9108a43a g ++ r_910ad5e4 g ++ r_9166cca6 g ++ r_9226880f g ++ r_93477c27 g ++ r_9414ac45 g ++ r_943cacc0 g ++ r_951899f9 g ++ r_96578aed g ++ r_98231b2c g ++ r_98458458 g ++ r_99f06e43 g ++ r_9b31fefb g ++ r_9cfd76da g ++ r_9ee483fa g ++ r_9f325b1c g ++ r_9fa224a5 g ++ r_9fe66c72 g ++ r_a040888c g ++ r_a06aef64 g ++ r_a2fd4b50 g ++ r_a5f9042e g ++ r_a72b48bd g ++ r_a73e7298 g ++ r_a88f44ee g ++ r_a9b03d7d g ++ r_ab08e66e g ++ r_ab1f1e34 g ++ r_ab78cd24 g ++ r_ad6bb789 g ++ r_ae670279 g ++ r_aef14d11 g ++ r_aefba536 g ++ r_aeff330e g ++ r_afd5c8f5 g ++ r_b07012a9 g ++ r_b295bef2 g ++ r_b708b1c1 g ++ r_b88e4198 g ++ r_b96b5898 g ++ r_bb168413 g ++ r_bdde4895 g ++ r_bea0a5a8 g ++ r_bf5a5b88 g ++ r_bfca038d g ++ r_bfe73749 g ++ r_c094d7f9 g ++ r_c2138360 g ++ r_c3b42e4b g ++ r_c3cdda5b g ++ r_c428163a g ++ r_c8f51bae g ++ r_c910a2f7 g ++ r_c97298a9 g ++ r_c9b6e790 g ++ r_c9bb3631 g ++ r_ca404fe3 g ++ r_cc16c188 g ++ r_cc3a179b g ++ r_cf2a31da g ++ r_cfc2cd5f g ++ r_d3939f0e g ++ r_d5000071 g ++ r_d66970d5 g ++ r_d72bfce9 g ++ r_d7e2df73 g ++ r_d862e401 g ++ r_d99885dc g ++ r_dc46ba4a g ++ r_dd7501e1 g ++ r_ddf109ae g ++ r_de09112a g ++ r_de457282 g ++ r_de6e8eb0 g ++ r_df252ec2 g ++ r_e020b50a g ++ r_e0fcf674 g ++ r_e1142a6a g ++ r_e2ad7f33 g ++ r_e3102302 g ++ r_e7afc537 g ++ r_ebc11fde g ++ r_ed76e9bb g ++ r_edc0a7e0 g ++ r_eeec4701 g ++ r_eef3a987 g ++ r_efb4728a g ++ r_f157a940 g ++ r_f2728384 g ++ r_f305e858 g ++ r_f330b1fe g ++ r_f390d207 g ++ r_f9cc89ba g ++ r_fa900e3e g ++ r_fb5f297b g ++ r_fe0e9812 g ++ r_fe433630 g ++ r_feee1383 g ++ r_ff3feb7e g ++ r_fff27108 g ++ r_108f2769 g ++ r_b0eca14e g ++ r_609d5873 g ++ r_f05d77d0 g ++ r_cce461c8 g ++ r_7e516a11 g }
+    run := fun _ g _ => r_014768f0 g ++ r_02e28704 g ++ r_033b9d5a g ++ r_03a4d20a g ++ r_03bbb193 g ++ r_03cbfead g ++ r_04842ac9 g ++ r_04dad652 g ++ r_0611cd4f g ++ r_06366b28 g ++ r_06aea0c0 g ++ r_06c9c727 g ++ r_08302dd1 g ++ r_08981f73 g ++ r_0a23841f g ++ r_0b2f5ff1 g ++ r_0de9a86d g ++ r_1202a976 g ++ r_12fe14fa g ++ r_1393e6da g ++ r_143c0ec1 g ++ r_179b9ead g ++ r_18f214fc g ++ r_19506a39 g ++ r_197adeb5 g ++ r_19f86792 g ++ r_1b1a8ff8 g ++ r_1ba5d40a g ++ r_1d8bd019 g ++ r_1dc46b73 g ++ r_1e7cde26 g ++ r_20324099 g ++ r_22f9b533 g ++ r_230f23eb g ++ r_24333ff5 g ++ r_260cd238 g ++ r_29f98643 g ++ r_2a2d53cb g ++ r_2b1d065d g ++ r_2c0680e1 g ++ r_2c288824 g ++ r_2c40e45c g ++ r_2cc5fa30 g ++ r_2cf564ac g ++ r_2f7de211 g ++ r_2fe87839 g ++ r_30497270 g ++ r_3134f796 g ++ r_31d2789e g ++ r_339d170d g ++ r_35f154f3 g ++ r_37db4d43 g ++ r_387a5399 g ++ r_39079f2b g ++ r_3a25f896 g ++ r_3a7f31d3 g ++ r_3c4db687 g ++ r_3ca537fa g ++ r_3e2d6145 g ++ r_3f54e13d g ++ r_406aac44 g ++ r_41400058 g ++ r_41cb83f6 g ++ r_45ef5b33 g ++ r_478b92cc g ++ r_4960acca g ++ r_4afe850f g ++ r_4c672a4c g ++ r_4d147ba2 g ++ r_4f5c91f8 g ++ r_4fa07d9b g ++ r_4fcb64c1 g ++ r_4ff2b69b g ++ r_513633e9 g ++ r_52d24cd2 g ++ r_540f072a g ++ r_546fcde0 g ++ r_54a03e94 g ++ r_54d2b25b g ++ r_55a51ef7 g ++ r_563b8730 g ++ r_56625a42 g ++ r_56f4cdf1 g ++ r_57b31b4f g ++ r_581fadc9 g ++ r_590a8211 g ++ r_5a1f6a56 g ++ r_5c833bed g ++ r_5e066147 g ++ r_634a4bcc g ++ r_654c4422 g ++ r_66740b7b g ++ r_6c7092b1 g ++ r_6c9e2fef g ++ r_6cf230b9 g ++ r_6e7fa276 g ++ r_6f6f7ee7 g ++ r_70287530 g ++ r_735adc7b g ++ r_739ed285 g ++ r_7553a9c5 g ++ r_75acfb65 g ++ r_7690602f g ++ r_7b764bdc g ++ r_7c217ad1 g ++ r_7c32c3cf g ++ r_7d345b9d g ++ r_7d6cf984 g ++ r_7e3dba9c g ++ r_80634db8 g ++ r_8284cbec g ++ r_82dd282b g ++ r_834a2088 g ++ r_84fad157 g ++ r_86665f97 g ++ r_87054fc3 g ++ r_87659a12 g ++ r_888cd4d1 g ++ r_88d7cec0 g ++ r_88ee2948 g ++ r_8abf477a g ++ r_8b270b1d g ++ r_8bf2061c g ++ r_8c318a79 g ++ r_8cf5f7f0 g ++ r_8d402464 g ++ r_8e03b941 g ++ r_8e6a51de g ++ r_8f065dfc g ++ r_9108a43a g ++ r_910ad5e4 g ++ r_9166cca6 g ++ r_9226880f g ++ r_93477c27 g ++ r_9414ac45 g ++ r_943cacc0 g ++ r_951899f9 g ++ r_96578aed g ++ r_98231b2c g ++ r_98458458 g ++ r_99f06e43 g ++ r_9b31fefb g ++ r_9cfd76da g ++ r_9ee483fa g ++ r_9f325b1c g ++ r_9fa224a5 g ++ r_9fe66c72 g ++ r_a040888c g ++ r_a06aef64 g ++ r_a2fd4b50 g ++ r_a5f9042e g ++ r_a72b48bd g ++ r_a73e7298 g ++ r_a88f44ee g ++ r_a9b03d7d g ++ r_ab08e66e g ++ r_ab1f1e34 g ++ r_ab78cd24 g ++ r_ad6bb789 g ++ r_ae670279 g ++ r_aef14d11 g ++ r_aefba536 g ++ r_aeff330e g ++ r_afd5c8f5 g ++ r_b07012a9 g ++ r_b295bef2 g ++ r_b708b1c1 g ++ r_b88e4198 g ++ r_b96b5898 g ++ r_bb168413 g ++ r_bdde4895 g ++ r_bea0a5a8 g ++ r_bf5a5b88 g ++ r_bfca038d g ++ r_bfe73749 g ++ r_c094d7f9 g ++ r_c2138360 g ++ r_c3b42e4b g ++ r_c3cdda5b g ++ r_c428163a g ++ r_c8f51bae g ++ r_c910a2f7 g ++ r_c97298a9 g ++ r_c9b6e790 g ++ r_c9bb3631 g ++ r_ca404fe3 g ++ r_cc16c188 g ++ r_cc3a179b g ++ r_cf2a31da g ++ r_cfc2cd5f g ++ r_d3939f0e g ++ r_d5000071 g ++ r_d66970d5 g ++ r_d72bfce9 g ++ r_d7e2df73 g ++ r_d862e401 g ++ r_d99885dc g ++ r_dc46ba4a g ++ r_dd7501e1 g ++ r_ddf109ae g ++ r_de09112a g ++ r_de457282 g ++ r_de6e8eb0 g ++ r_df252ec2 g ++ r_e020b50a g ++ r_e0fcf674 g ++ r_e1142a6a g ++ r_e2ad7f33 g ++ r_e3102302 g ++ r_e7afc537 g ++ r_ebc11fde g ++ r_ed76e9bb g ++ r_edc0a7e0 g ++ r_eeec4701 g ++ r_eef3a987 g ++ r_efb4728a g ++ r_f157a940 g ++ r_f2728384 g ++ r_f305e858 g ++ r_f330b1fe g ++ r_f390d207 g ++ r_f9cc89ba g ++ r_fa900e3e g ++ r_fb5f297b g ++ r_fe0e9812 g ++ r_fe433630 g ++ r_feee1383 g ++ r_ff3feb7e g ++ r_fff27108 g ++ r_108f2769 g ++ r_b0eca14e g ++ r_609d5873 g ++ r_f05d77d0 g ++ r_cce461c8 g ++ r_7e516a11 g ++ r_86a3e24d g }
 
 def families : List Family := [family]
 
