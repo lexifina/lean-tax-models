@@ -244,13 +244,34 @@ def bern : P :=
     social := beSocial, dNum := 1, dDen := 1, tariff := ChGlobal.Cover.beIncomeTicks26,
     statute := "StG BE (BSG 661.11) Art. 31, 38 (1) g, 38 (2), 40 (1)-(3), (6)-(7), 42; Steueranlage 2026 Kanton 2.975 + Stadt Bern 1.54" }
 
+/-- Kanton Aargau, StG AG (SAR 651.100) § 42 Abs. 1bis (unindexed by § 57 Abs. 1, in force 2026):
+«Zusätzlich werden von dem um die Sozialabzüge gemäss Absatz 1 verminderten Reineinkommen abgezogen:
+a) bis zum so ermittelten Einkommen von Fr. 14'999.– Fr. 12'000.–;
+b) zwischen Fr. 15'000.– und Fr. 19'999.– Fr. 7'500.–;
+c) zwischen Fr. 20'000.– und Fr. 24'999.– Fr. 3'000.–;
+d) zwischen Fr. 25'000.– und Fr. 29'999.– Fr. 2'000.–;
+e) zwischen Fr. 30'000.– und Fr. 34'999.– Fr. 1'000.–».
+Conditions: applies to net income after Abs. 1 social deductions (modelled). StG AG § 43 Abs. 3 Satz 2
+(100 % marginal-rate cap at the § 42 Abs. 1bis step transitions) is not modelled. -/
+def agLow (a : Int) : Int :=
+  if a ≤ 14999 then 12000
+  else if a ≤ 19999 then 7500
+  else if a ≤ 24999 then 3000
+  else if a ≤ 29999 then 2000
+  else if a ≤ 34999 then 1000
+  else 0
+
+def agSocial (f : Facts) (rein : Int) : Int :=
+  let base := 9300 * f.u14 + 10300 * (f.u18 - f.u14) + 12400 * (f.kids - f.u18)
+  base + agLow (pos (rein - base))
+
 def aargau : P :=
   { cc := "AG", place := "Aarau", bfs := "4001", units := 10300 + 9600,
     bk := clampPct 300 2000 4000, insS := 3800, insM := 7600, insSNo := 3800, insMNo := 7600, insKid := 0, insKidNo := 0,
     second := fun _ _ => 600,
-    social := fun f _ => 9300 * f.u14 + 10300 * (f.u18 - f.u14) + 12400 * (f.kids - f.u18),
+    social := agSocial,
     dNum := 2, dDen := 1, tariff := fun _ b => agTicks b,
-    statute := "StG AG (SAR 651.100) §§ 35, 40 g, h, 42 (1) a, 43 (1)-(3) (2026 amounts as published by the ESTV); Steuerfuss 2026 Kanton 103 % + Aarau 96 %" }
+    statute := "StG AG (SAR 651.100) §§ 35, 40 g, h, 42 (1) a, (1bis), 43 (1)-(3) (2026 amounts as published by the ESTV); Steuerfuss 2026 Kanton 103 % + Aarau 96 %" }
 
 def stGallen : P :=
   { cc := "SG", place := "Stadt St. Gallen", bfs := "3203", units := 10500 + 13800,

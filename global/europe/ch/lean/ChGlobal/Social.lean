@@ -253,44 +253,6 @@ def nonEmployedReferenceIssues (g : CanonGlobal) : List Lean.Json :=
         ("reason", Lean.Json.str "AHVG3(1bis)/21 and AHV21 transitional provision(a), 2025/2026: the age64 non-employed contribution period needs sex/birthdate/reference-month facts. No annual waiver is established by the omitted charge. The non-employed assessment remains uncomputed until full-calendar liability or the actual partial contribution period is established.")])
     else none
 
-def nonEmployedFamily : Family :=
-  { name := "2100 AHV/IV/EO non-employed", covers := [.sscEmployee],
-    run := fun _ g _ =>
-      if (g.year != 2025 && g.year != 2026) || g.entity == .company then [] else
-      let noActivity := !(g.household.adults.zipIdx.any fun (a,i) => a.wages > 0 || selfActive g i a)
-      ((g.household.adults.zipIdx.filter fun (a,i) =>
-        a.age >= 21 && nonEmployedReferenceFullYear g i a && a.wages <= 0 && !selfActive g i a &&
-        (noActivity || !g.household.married || adultFlag g i "chAhvNonEmployed") &&
-        adultFlag g i "chAhvInsured" true && adultFlag g i "chAhvFullYear" true &&
-        !adultFlag g i "chAhvExempt" && !adultFlag g i "chAhvSpouseMinimumPaid").map fun (a,i) =>
-        let b := if !g.household.married && g.household.adults.length > 1 then
-          pos (((adultRaw g i).getObjValAs? Int "chAhvNetWealth").toOption.getD 0) +
-            20 * pos a.pension
-          else nonEmployedBasis g
-        charge .sscEmployee "AHV/IV/EO Nichterwerbstätige" b id
-          (fun x => if adultFlag g i "chAhvMinimumOnly" then 530 else nonEmployedAmount x)
-          (event := s!"adult {i + 1}") (level := .social) (bearer := .entity)
-          (statute := s!"AHVG3(1bis),(3),10; {g.year} officialAHV/IV contributions: full-year non-employed; wealth plus20-times pension income; minimumCHF530; administration excluded")) ++
-      -- 2026: AHVV art. 28bis, AHV/IV leaflet 2.03 (Stand 1 January 2026): a person not permanently fully employed (under
-      -- nine months a year or under 50 % of the usual working time) whose contributions on earned income, employer's share
-      -- included, are less than half the non-employed contribution pays as a non-employed person, the contributions on the
-      -- wage credited; «Der jährlich einzuzahlende Mindestbeitrag beträgt in jedem Fall 530 Franken». Adults with wages and
-      -- no self-employment; `chAhvNotFullyEmployed` (default: true when the wage is under CHF 2,500, which no full-time
-      -- year of work pays).
-      (if g.year != 2026 then [] else
-      (g.household.adults.zipIdx.filter fun (a,i) =>
-        a.age >= 21 && a.wages > 0 && !selfActive g i a && adultFlag g i "chAhvNotFullyEmployed" (a.wages < 2500) &&
-        adultFlag g i "chAhvInsured" true && !adultFlag g i "chAhvExempt" && !adultFlag g i "chAhvSpouseMinimumPaid").filterMap fun (a,i) =>
-        let b := if g.household.adults.length > 1 then
-          pos (((adultRaw g i).getObjValAs? Int "chAhvNetWealth").toOption.getD 0) + 20 * pos a.pension
-          else nonEmployedBasis g
-        let ne := nonEmployedAmount b
-        let onWage := divR .halfUp (a.wages * 1060) 10000
-        if 2 * onWage >= ne || ne - onWage <= 0 then none else
-        some (flatCharge .sscEmployee "AHV/IV/EO Nichterwerbstätige (nicht dauernd voll erwerbstätig)" (ne - onWage)
-          (event := s!"adult {i + 1}") (level := .social) (bearer := .entity) (base := b)
-          (statute := "AHVV art. 28bis; AHV/IV-Merkblatt 2.03 (Stand 1.1.2026): Vergleichsrechnung, Beiträge auf dem Erwerbseinkommen angerechnet, Mindestbeitrag CHF 530"))) }
-
 def selfRate2025 (w : Int) : Int :=
   let bands : List (Int × Int) :=
     [(17600,5371),(23000,5494),(25500,5617),(28000,5741),
@@ -337,6 +299,80 @@ def art19Default (g : CanonGlobal) (a : Adult) : Bool :=
   let relevant := if net > 0 then net else a.selfEmployment
   (g.raw.getObjValAs? Bool "chSelfAncillaryExempt").toOption.isNone &&
     0 < a.wages && a.selfEmployment < a.wages && relevant ≤ 2500
+
+/-- AHVG Art. 3 Abs. 3 lit. a; AHVV Art. 28bis; AHV/IV-Merkblatt 2.03 Ziff. 3 (Stand 1.1.2026,
+https://www.ahv-iv.ch/p/2.03.d, held PDF ahv_nonemployed_2026.pdf):
+«Sie müssen keine eigenen Beiträge bezahlen, wenn Ihre Ehefrau oder Ihr Ehemann im Sinne der AHV
+erwerbstätig ist (siehe «Auf einen Blick») und jährlich mindestens 1 060 Franken (doppelter Mindestbeitrag)
+entrichtet.»
+Conditions for adult `i` in 2026:
+- married (`g.household.married`): modelled;
+- explicit `chAhvSpouseMinimumPaid` flag on adult `i`: input flag (overrides computed rule when present);
+- other spouse `j != i` is insured (`chAhvInsured`, default true) and aged >= 18 (AHVG Art. 3 Abs. 2 lit. a): modelled;
+- other spouse's combined employee+employer AHV/IV/EO contributions on wages (10.6 %, with AHVV Art. 6quater
+  Rentnerfreibetrag at age >= 66) plus self-employment AHV/IV/EO contributions are at least CHF 1,060: modelled;
+- other spouse is gainfully employed in the AHV sense (permanently fully employed, or passing the
+  Vergleichsrechnung `2 * contrib >= nonEmployedAmount (nonEmployedBasis g)`): modelled. -/
+def spouseDoubleMinExempt2026 (g : CanonGlobal) (i : Nat) : Bool :=
+  match ((adultRaw g i).getObjValAs? Bool "chAhvSpouseMinimumPaid").toOption with
+  | some b => b
+  | none =>
+    g.household.married &&
+    (g.household.adults.zipIdx.any fun (s, j) =>
+      j != i && s.age >= 18 && adultFlag g j "chAhvInsured" true &&
+      (s.wages > 0 || selfActive g j s) &&
+      let wageBase := if s.age >= 66 then employerAhvBasis g j s else pos s.wages
+      let onWage := divR .halfUp (wageBase * 1060) 10000
+      let onSelf :=
+        if selfActive g j s && !art19Default g s then
+          let sb := ((if s.age >= 66 then pos (s.selfEmployment - 16800) else pos s.selfEmployment) / 100) * 100
+          if sb <= 0 then 0
+          else if sb < 10100 && s.wages <= 0 then 530
+          else divR .down (sb * selfRate2025 sb) 100000
+        else 0
+      let contrib := onWage + onSelf
+      let sNotFull := !selfActive g j s && adultFlag g j "chAhvNotFullyEmployed" (s.wages < 2500)
+      let sGainful := !sNotFull || 2 * contrib >= nonEmployedAmount (nonEmployedBasis g)
+      sGainful && contrib >= 1060)
+
+def nonEmployedFamily : Family :=
+  { name := "2100 AHV/IV/EO non-employed", covers := [.sscEmployee],
+    run := fun _ g _ =>
+      if (g.year != 2025 && g.year != 2026) || g.entity == .company then [] else
+      let noActivity := !(g.household.adults.zipIdx.any fun (a,i) => a.wages > 0 || selfActive g i a)
+      ((g.household.adults.zipIdx.filter fun (a,i) =>
+        a.age >= 21 && nonEmployedReferenceFullYear g i a && a.wages <= 0 && !selfActive g i a &&
+        (noActivity || !g.household.married || adultFlag g i "chAhvNonEmployed") &&
+        adultFlag g i "chAhvInsured" true && adultFlag g i "chAhvFullYear" true &&
+        !adultFlag g i "chAhvExempt" && !adultFlag g i "chAhvSpouseMinimumPaid").map fun (a,i) =>
+        let b := if !g.household.married && g.household.adults.length > 1 then
+          pos (((adultRaw g i).getObjValAs? Int "chAhvNetWealth").toOption.getD 0) +
+            20 * pos a.pension
+          else nonEmployedBasis g
+        charge .sscEmployee "AHV/IV/EO Nichterwerbstätige" b id
+          (fun x => if adultFlag g i "chAhvMinimumOnly" then 530 else nonEmployedAmount x)
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .entity)
+          (statute := s!"AHVG3(1bis),(3),10; {g.year} officialAHV/IV contributions: full-year non-employed; wealth plus20-times pension income; minimumCHF530; administration excluded")) ++
+      -- 2026: AHVV art. 28bis, AHV/IV leaflet 2.03 (Stand 1 January 2026): a person not permanently fully employed (under
+      -- nine months a year or under 50 % of the usual working time) whose contributions on earned income, employer's share
+      -- included, are less than half the non-employed contribution pays as a non-employed person, the contributions on the
+      -- wage credited; «Der jährlich einzuzahlende Mindestbeitrag beträgt in jedem Fall 530 Franken». Adults with wages and
+      -- no self-employment; `chAhvNotFullyEmployed` (default: true when the wage is under CHF 2,500, which no full-time
+      -- year of work pays). Married adults are exempt when the other spouse is gainfully employed in the AHV sense and
+      -- pays at least CHF 1,060 (double minimum, AHVG Art. 3 Abs. 3 lit. a; Merkblatt 2.03 Ziff. 3).
+      (if g.year != 2026 then [] else
+      (g.household.adults.zipIdx.filter fun (a,i) =>
+        a.age >= 21 && a.wages > 0 && !selfActive g i a && adultFlag g i "chAhvNotFullyEmployed" (a.wages < 2500) &&
+        adultFlag g i "chAhvInsured" true && !adultFlag g i "chAhvExempt" && !spouseDoubleMinExempt2026 g i).filterMap fun (a,i) =>
+        let b := if g.household.adults.length > 1 then
+          pos (((adultRaw g i).getObjValAs? Int "chAhvNetWealth").toOption.getD 0) + 20 * pos a.pension
+          else nonEmployedBasis g
+        let ne := nonEmployedAmount b
+        let onWage := divR .halfUp (a.wages * 1060) 10000
+        if 2 * onWage >= ne || ne - onWage <= 0 then none else
+        some (flatCharge .sscEmployee "AHV/IV/EO Nichterwerbstätige (nicht dauernd voll erwerbstätig)" (ne - onWage)
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .entity) (base := b)
+          (statute := "AHVG art. 3(3)(a); AHVV art. 28bis; AHV/IV-Merkblatt 2.03 (Stand 1.1.2026): Vergleichsrechnung, Beiträge auf dem Erwerbseinkommen angerechnet, Mindestbeitrag CHF 530"))) }
 
 def selfFamily2025 : Family :=
   { name := "2300 AHV/IV/EO self-employed", covers := [.sscSelf],

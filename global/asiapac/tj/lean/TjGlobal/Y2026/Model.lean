@@ -1,5 +1,6 @@
 import TjGlobal.Model
 import TjGlobal.Y2026.Budget
+import TjGlobal.Y2026.Req56OverCollectedInterest
 import TaxKernel.Global2
 
 /-!
@@ -109,8 +110,8 @@ def stateDutySaleNotes26 (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   { TjGlobal.model.forYear plan with
-    families := (TjGlobal.model.forYear plan).families ++ [stateDutySale26],
-    unsupported := fun args g => (TjGlobal.model.forYear plan).unsupported args g ++ stateDutySaleNotes26 g }
+    families := (TjGlobal.model.forYear plan).families ++ [stateDutySale26, Req56OverCollectedInterest.family],
+    unsupported := fun args g => (TjGlobal.model.forYear plan).unsupported args g ++ stateDutySaleNotes26 g ++ Req56OverCollectedInterest.unsupported g }
 
 #guard (TjGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
