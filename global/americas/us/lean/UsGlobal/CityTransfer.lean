@@ -63,6 +63,69 @@ def njGradBp (c : Int) : Int :=
 
 def njGrad (c : Int) : Int := divR .down (pos c * njGradBp c) BP
 
+/-- Conforming general-law city documentary transfer tax (Cal. Rev. & Tax. Code § 11911(b),
+    copy, SHA256
+    `84d6de85b847c274b60de11a8cd8e24df38c6f964ff972e0e35cc55cd1213992`): one-half of the
+    $0.55 county rate ($0.275 per $500 or fractional part thereof when consideration exceeds $100). -/
+def laConformingCityDtt (p : Int) : Int :=
+  if p > 100 then divR .down (55 * ((pos p + 499) / 500)) 200 else 0
+
+/-- LA County documentary transfer tax net of the Cal. Rev. & Tax. Code § 11911(c) conforming city
+    credit: "A credit shall be allowed against the tax imposed by a county ordinance pursuant to
+    subdivision (a) for the amount of any tax due to any city by reason of an ordinance adopted
+    pursuant to subdivision (b). No credit shall be allowed against any county tax for a city tax
+    which is not in conformity with this part." -/
+def laCountyDttAfterCredit (p : Int) : Int :=
+  UsGlobal.Transfers.countyDtt p - laConformingCityDtt p
+
+/-- City of Culver City real property transfer tax (CCMC § 3.08.400(A), Measure RE, copy
+    SHA256
+    `09e9cef875b925d91ef26a321c46b5281ccdae1336ac6f4766ebd8158821745d`).
+    Charter city tax not in conformity with R&TC Part 6.7 (no § 11911(c) credit against LA County DTT).
+    Marginal tiers when consideration exceeds $100: "0.45% of the amount of consideration or value
+    of $1,499,999 or less; and 1.5% ... from $1,500,000 to $2,999,999; and 3.0% ... from $3,000,000
+    to $9,999,999; and 4.00% ... equal to or over $10,000,000."
+    Statutory base thresholds modelled for 2026; optional 5-year CPI threshold adjustment (§ 3.08.400(B))
+    and affordable-housing/first-transfer exemptions (§ 3.08.400(C)) not modelled. -/
+def culverCity (p : Int) : Int :=
+  if p ≤ 100 then 0 else
+  let t1 := min p 1499999
+  let t2 := max 0 (min p 2999999 - 1499999)
+  let t3 := max 0 (min p 9999999 - 2999999)
+  let t4 := max 0 (p - 9999999)
+  divR .down (t1 * 45 + t2 * 150 + t3 * 300 + t4 * 400) BP
+
+/-- Household-key LA County documentary transfer tax & Cal. R&TC § 11911(b)-(c) conforming city
+    credit / Culver City charter transfer tax (`caLaTransfer` object on household, 2026 only). -/
+def laTransferHhCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := g.household.raw
+  match h.getObjVal? "caLaTransfer" with
+  | .ok obj =>
+    let p := let v := pos (intField obj "transferConsideration" 0); if v > 0 then v else pos (intField obj "price" 0)
+    if p ≤ 100 then [] else
+    let city := (strField obj "city" "").toLower
+    let conforming := boolField obj "conformingCity"
+    if city == "culver city" then
+      [charge .transactions "Documentary transfer tax (LA County, Culver City sale)" p id UsGlobal.Transfers.countyDtt
+         (level := .local)
+         (statute := "Cal. R&TC § 11911(a), (c): $0.55 per $500; no credit for non-conforming charter city tax"),
+       charge .transactions "Real property transfer tax (City of Culver City)" p id culverCity
+         (level := .local)
+         (statute := "Culver City Municipal Code § 3.08.400(A) (Measure RE): marginal 0.45% / 1.5% / 3.0% / 4.00%")]
+    else if conforming then
+      [charge .transactions "Documentary transfer tax (LA County, after § 11911(c) city credit)" p id laCountyDttAfterCredit
+         (level := .local)
+         (statute := "Cal. R&TC § 11911(a), (c): $0.55 per $500 county rate less $0.275 per $500 conforming city credit"),
+       charge .transactions "Documentary transfer tax (LA County conforming city)" p id laConformingCityDtt
+         (level := .local)
+         (statute := "Cal. R&TC § 11911(b): conforming city half-rate $0.275 per $500")]
+    else
+      [charge .transactions "Documentary transfer tax (LA County)" p id UsGlobal.Transfers.countyDtt
+         (level := .local)
+         (statute := "Cal. R&TC § 11911(a): $0.55 per $500 county documentary transfer tax")]
+  | _ => []
+
 def isSeller (j : Json) : Bool :=
   let r := strField j "propertySaleRole"
   r == "seller" || r == "grantor"
@@ -71,7 +134,7 @@ def cityF : Family :=
   { name := "4400 city transfer taxes (Santa Monica, Berkeley)", covers := [.transactions],
     run := fun _ g _ =>
       if g.year != 2026 then [] else
-      g.purchases.zipIdx.flatMap fun (p, i) =>
+      (g.purchases.zipIdx.flatMap fun (p, i) =>
         if !p.kind.isRealEstate || p.price ≤ 0 then [] else
         if p.region == "CA-SM" then
           [charge .transactions "Documentary transfer tax (LA County, Santa Monica sale)" p.price id UsGlobal.Transfers.countyDtt
@@ -88,7 +151,21 @@ def cityF : Family :=
           [charge .transactions "Property transfer tax (City of Berkeley)" p.price id bkCity
              (event := s!"purchase {i + 1}") (level := .local)
              (statute := "City of Berkeley property transfer tax 2026: \"1.5% for properties up to $1.7M and 2.5% for properties over $1.7M\" (whole price)")]
-        else [] }
+        else if p.region == "CA-CC" then
+          [charge .transactions "Documentary transfer tax (LA County, Culver City sale)" p.price id UsGlobal.Transfers.countyDtt
+             (event := s!"purchase {i + 1}") (level := .local)
+             (statute := "Cal. R&TC § 11911(a), (c): $0.55 per $500; no credit for non-conforming charter city tax"),
+           charge .transactions "Real property transfer tax (City of Culver City)" p.price id culverCity
+             (event := s!"purchase {i + 1}") (level := .local)
+             (statute := "Culver City Municipal Code § 3.08.400(A) (Measure RE): marginal 0.45% / 1.5% / 3.0% / 4.00%")]
+        else if p.region == "CA-LA-CONF" then
+          [charge .transactions "Documentary transfer tax (LA County, after § 11911(c) city credit)" p.price id laCountyDttAfterCredit
+             (event := s!"purchase {i + 1}") (level := .local)
+             (statute := "Cal. R&TC § 11911(a), (c): $0.55 per $500 county rate less $0.275 per $500 conforming city credit"),
+           charge .transactions "Documentary transfer tax (LA County conforming city)" p.price id laConformingCityDtt
+             (event := s!"purchase {i + 1}") (level := .local)
+             (statute := "Cal. R&TC § 11911(b): conforming city half-rate $0.275 per $500")]
+        else []) ++ laTransferHhCharges g }
 
 def njGradF : Family :=
   { name := "4400 New Jersey graduated percent fee", covers := [.transactions],
@@ -126,5 +203,10 @@ def notes (g : CanonGlobal) : List String :=
 #guard njGrad 1000001 == 10000
 #guard njGrad 3500001 == 122500
 #guard njGrad 3500000 == 105000
+
+#guard laConformingCityDtt 800000 == 440
+#guard laCountyDttAfterCredit 800000 == 440
+#guard culverCity 800000 == 3600
+#guard UsGlobal.Transfers.countyDtt 800000 + culverCity 800000 == 4480
 
 end UsGlobal.CityTransfer

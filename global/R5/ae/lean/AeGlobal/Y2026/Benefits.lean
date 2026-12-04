@@ -32,7 +32,7 @@ Tax year in force: 2026 (federal nationwide programme; emirate top-ups are not m
    - Total household monthly income `< AED 25,000` (`< AED 300,000/yr`): **modelled**.
    - Married family: primary beneficiary age `>= 21` and beneficiary or spouse employed & pension-insured
      (`age >= 18 && wages > 0`) or retired (`pension > 0`) or senior (`age >= 60`): **modelled**.
-   - Single custodian with `>= 1` child under 21 (`!isMarried && adults.length == 1 && eligibleChildren > 0 && age >= 21`):
+   - Single custodian with `>= 1` child under 21 (`!isMarried && adults.length == 1 && eligibleChildren > 0 && age >= 21`, employed/insured, retired, or senior):
      **modelled** (widowed/divorced marital subcategory not distinguished in `Canon`).
    - Senior citizen (`age >= 60`): **modelled**.
    - Child age `< 21`, capped at 4 children: **modelled**.
@@ -56,7 +56,7 @@ Tax year in force: 2026 (federal nationwide programme; emirate top-ups are not m
 
    Conditions & modelling status:
    - UAE national (`AeTax.nationality c == "national"`): **modelled**.
-   - Permanent UAE residence: **assumed** for resident household inputs.
+   - Permanent UAE residence: **not modelled** (no residence field in `Canon`; applies to resident household inputs).
    - Primary beneficiary age `>= 21`: **modelled** (using `max` of adult ages for spouse-swap invariance).
    - Able-bodied work / retirement condition (if age `< 55`, employed & pension-insured or retired): **modelled**.
    - Eligible family categories (married family, single parent with child `< 21`, or senior `age >= 60`; able-bodied
@@ -114,7 +114,7 @@ def inflationFoodMonthly (g : CanonGlobal) : Int :=
         (if hasSpouse c then 1000 else 500) + 250 * Int.ofNat chCap
       else 0
     else if c.adults.length == 1 && nCh > 0 then
-      if pAge >= 21 then 500 + 250 * Int.ofNat chCap else 0
+      if pAge >= 21 && (anyEmployedOrRetired c || anySenior c) then 500 + 250 * Int.ofNat chCap else 0
     else if c.adults.length == 1 && nCh == 0 && pAge >= 60 then
       500
     else 0

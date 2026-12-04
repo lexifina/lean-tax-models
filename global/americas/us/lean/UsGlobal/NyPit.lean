@@ -205,13 +205,39 @@ def nyCarePctBp (agi : Int) : Int :=
 of the profit) attributable to the MCTD: 2025 0.60 % in Bronx, Kings, New York, Queens, Richmond and 0.34 % in Dutchess,
 Nassau, Orange, Putnam, Rockland, Suffolk, Westchester above $50,000; from 2026 zone one 0.60 %, zone two 0.34 % above
 $150,000. Household `county` (or `city` "NYC") places all of the earnings in the district. -/
+private def hasK (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
+
+/-- N.Y. Tax Law §§ 800(e), 801(a)(3): for TY 2026, explicit MCTD self-employment net earnings
+(`netSelfEmploymentEarnings`, `solePropMctdEarnings`, `partnerMctdEarnings` with `activePartner`) use IRC § 1402(a)
+net earnings without Social Security wage cap; active partners are included and passive limited partners excluded
+under IRC § 1402(a)(13). Threshold is $150,000 (Zone 1: 0.60%, Zone 2: 0.34%). Existing adult-loop path is unchanged. -/
 def mctmtCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   let c := strField h "county"
-  let zone : Nat :=
+  let zone0 : Nat :=
     if strField h "city" == "NYC" || (["Bronx", "Kings", "New York", "Queens", "Richmond"] : List String).contains c then 1
     else if (["Dutchess", "Nassau", "Orange", "Putnam", "Rockland", "Suffolk", "Westchester"] : List String).contains c then 2
     else 0
+  if g.year == 2026 && (hasK h "netSelfEmploymentEarnings" || hasK h "solePropMctdEarnings" || hasK h "partnerMctdEarnings") then
+    let zone : Nat :=
+      if intField h "mctdZone" == 1 then 1
+      else if intField h "mctdZone" == 2 then 2
+      else zone0
+    let soleProp := pos (intField h "solePropMctdEarnings")
+    let partner := if boolField h "activePartner" then pos (intField h "partnerMctdEarnings") else 0
+    let directNe :=
+      if hasK h "netSelfEmploymentEarnings" then
+        if hasK h "activePartner" && !boolField h "activePartner" && !hasK h "solePropMctdEarnings" && !hasK h "partnerMctdEarnings" then 0
+        else pos (intField h "netSelfEmploymentEarnings")
+      else 0
+    let ne := soleProp + partner + directNe
+    if zone == 0 || ne ≤ 150000 then [] else
+    let rate : Int := if zone == 1 then 60 else 34
+    [charge .pit "New York MCTMT (self-employment)" ne id (fun b => divR .down (b * rate) BP) (level := .state)
+      (statute := s!"N.Y. Tax Law §§ 800(e), 801(a)(3) ({rate} bp, zone {zone}, over $150,000; IRC § 1402(a) net earnings without SS cap, active partners included); TY {g.year}")]
+  else
+  let zone : Nat := zone0
   if zone == 0 then [] else
   let thr : Int := if g.year ≥ 2026 then 150000 else 50000
   let rate : Int := if zone == 1 then 60 else 34
@@ -337,25 +363,55 @@ def mctmtEmployerRate (newRules : Bool) (zone : Nat) (q : Int) : Int :=
   else if !newRules || q ≤ 2500000 then (if zone == 1 then 600 else 340)
   else (if zone == 1 then 895 else 635)
 
+/-- N.Y. Tax Law § 800(b): employers exempt from MCTMT include U.S. agencies/instrumentalities, UN,
+interstate compact agencies, federally chartered credit unions, household employers on household wages,
+eligible schools/BOCES/public and free association libraries, and Zone 2 local government employers
+(eff. July 1, 2025). Zone 1 local government employers stay at 0.60% above $2,500,000. -/
+private def mctmtExemptEmployerTypes : List String :=
+  ["usAgency", "unitedNations", "un", "interstateCompact", "federalCreditUnion", "householdEmployer",
+   "eligibleSchool", "publicSchoolDistrict", "boces", "publicLibrary", "freeAssociationLibrary",
+   "eligibleLibrary", "localGovZone2"]
+
 def mctmtEmployerCharges (g : CanonGlobal) : List Charge :=
   let c := g.raw.getObjValD "company"
   match c.getObjVal? "nyMctmt" with
   | .ok m =>
     let county := strField m "county"
+    let y := g.year
+    let zNum : Int := if hasK m "zone" then intField m "zone" else if y == 2026 then intField m "mctdZone" else 0
     let zone : Nat :=
-      if intField m "zone" == 1 || (["Bronx", "Kings", "New York", "Queens", "Richmond"] : List String).contains county then 1
-      else if intField m "zone" == 2 || (["Dutchess", "Nassau", "Orange", "Putnam", "Rockland", "Suffolk", "Westchester"] : List String).contains county then 2
+      if zNum == 1 || (["Bronx", "Kings", "New York", "Queens", "Richmond"] : List String).contains county then 1
+      else if zNum == 2 || (["Dutchess", "Nassau", "Orange", "Putnam", "Rockland", "Suffolk", "Westchester"] : List String).contains county then 2
       else 0
     if zone == 0 then [] else
+    let empType := if y == 2026 then strField m "employerType" else ""
+    let isLocalGov := (["localGov", "localGovernment"] : List String).contains empType
+    let isExempt : Bool := y == 2026 && (boolField m "statutoryExemptEmployer"
+      || mctmtExemptEmployerTypes.contains empType || (isLocalGov && zone == 2))
+    if isExempt then
+      [flatCharge .sscEmployer "New York MCTMT (employer payroll)" 0 (level := .state)
+        (statute := s!"N.Y. Tax Law § 800(b) (exempt employer: {if empType == "" then "statutoryExemptEmployer" else empType}, zone {zone}); TY {y}")]
+    else
+    let localGovZ1 : Bool := y == 2026 && zone == 1 && (boolField m "localGovZone1" || isLocalGov || empType == "localGovZone1")
+    let exemptPay : Int :=
+      if y == 2026 then
+        pos (intField m "usAgencyPayroll") + pos (intField m "unPayroll") +
+        pos (intField m "interstateCompactPayroll") + pos (intField m "federalCreditUnionPayroll") +
+        pos (intField m "householdWages") + pos (intField m "eligibleSchoolLibraryPayroll")
+      else 0
     let qs : List Int := match m.getObjVal? "quarters" with
       | .ok (.arr a) => a.toList.map (fun j => match j with | .num n => numToInt n | _ => 0)
-      | _ => List.replicate 4 (pos (intField m "quarterlyPayroll"))
-    let y := g.year
+      | _ =>
+        if y == 2026 && hasK m "quarter" then [pos (intField m "quarterlyPayroll")]
+        else List.replicate 4 (pos (intField m "quarterlyPayroll"))
     let taxes : List Int := qs.zipIdx.map fun (q, i) =>
       let newRules : Bool := y ≥ 2026 || (y == 2025 && i ≥ 2)
-      divR .down (pos q * mctmtEmployerRate newRules zone (pos q)) 100000
+      let adjQ : Int := pos (pos q - exemptPay)
+      let r0 := mctmtEmployerRate newRules zone adjQ
+      let r := if localGovZ1 then min r0 600 else r0
+      divR .down (adjQ * r) 100000
     [flatCharge .sscEmployer "New York MCTMT (employer payroll)" (isum taxes) (level := .state)
-      (statute := s!"N.Y. Tax Law § 801 (a) (1) ({if y ≥ 2026 then "(C)/(D)" else "(A)/(B) to June, (C)/(D) from July 2025"}), zone {zone}, quarterly payroll {qs}: tax {taxes}")]
+      (statute := s!"N.Y. Tax Law § 801 (a) (1) ({if y ≥ 2026 then "(C)/(D)" else "(A)/(B) to June, (C)/(D) from July 2025"}), § 800(b), zone {zone}, quarterly payroll {qs}: tax {taxes}")]
   | _ => []
 
 /-- Tax Law art. 24-A §§ 861, 862 (pass-through entity tax of an electing partnership or S corporation, taxable years from

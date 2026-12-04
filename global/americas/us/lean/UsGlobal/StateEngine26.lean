@@ -255,7 +255,18 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let adults := g.household.adults
   let filers := if married then adults.take 2 else adults.take 1
   let kids := g.household.children
-  let filing := if married then "mfj" else if adults.length == 1 && kids.any (fun c => c.age < 19) then "hoh" else "single"
+  let rawFs := (strField h "filingStatus").toLower
+  -- K.S.A. 79-32,110(a)(1)-(2), 79-32,119(c)(2),(d), 79-32,121(a)(1)-(2),(b)(1) (2026):
+  -- honor explicit filingStatus when provided for KS; otherwise keep default inference.
+  let filing :=
+    if p.state == "KS" && rawFs != "" then
+      if rawFs == "headofhousehold" || rawFs == "hoh" then "hoh"
+      else if rawFs == "marriedfilingseparately" || rawFs == "mfs" then "mfs"
+      else if rawFs == "marriedfilingjointly" || rawFs == "mfj" then "mfj"
+      else "single"
+    else if married then "mfj" else if adults.length == 1 && kids.any (fun c => c.age < 19) then "hoh" else "single"
+  let isMfj := if p.state == "KS" then filing == "mfj" else married
+  let isMarriedStd := if p.state == "KS" then filing == "mfj" || filing == "mfs" else married
   let ra := routedAdd g
   -- starting figure
   let earnedOf := fun (a : Adult) => a.wages + a.selfEmployment + a.pension
@@ -324,7 +335,25 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let divEx := divR .halfUp (pos (g.household.dividends + ra.dividends) * p.divPct) BP
   let payDed := if p.payrollDedMax > 0 then
       isum (filers.map (fun a => min p.payrollDedMax (divR .halfUp (pos a.wages * 765) 10000))) else 0
-  let stAgi := start0 + addMuni - ssEx - penEx - cgEx - divEx - usEx - payDed
+  -- K.S.A. 79-32,117(b) (additions: out-of-state muni bond interest, state income tax deducted)
+  -- and 79-32,117(c) (subtractions: federal/military pensions, 529/ABLE/FTHB $3k/$6k, adoption $6k/$12k, organ donor $5k)
+  let ksAdd := if p.state == "KS" then
+      pos (intField h "outOfStateMuniInterest") + pos (intField h "stateIncomeTaxDeductedInAgi")
+    else 0
+  let ksSub := if p.state == "KS" then
+      let cap36 := if isMfj then 6000 else 3000
+      let capAd := if isMfj then 12000 else 6000
+      pos (intField h "federalPension") + pos (intField h "militaryPension")
+        + min cap36 (pos (intField h "ks529Contribution"))
+        + min cap36 (pos (intField h "ksAbleContribution"))
+        + min cap36 (pos (intField h "ksFthbContribution"))
+        + min capAd (pos (intField h "ksAdoptionExpenses"))
+        + min 5000 (pos (intField h "ksOrganDonorExpenses"))
+    else 0
+  let stAgi :=
+    if p.state == "KS" && (ksAdd > 0 || ksSub > 0) then
+      pos (start0 + addMuni + ksAdd - ssEx - penEx - cgEx - divEx - usEx - payDed - ksSub)
+    else start0 + addMuni - ssEx - penEx - cgEx - divEx - usEx - payDed
   -- standard or itemized deduction
   let n65 : Int := (filers.filter (fun a => a.age ≥ 65)).length
   let nBlind : Int := (idx.filter (fun i => adultBool h i "blind")).length
@@ -345,25 +374,38 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
          | some r => if filing == "mfj" then r.2.2.1 else if filing == "hoh" then r.2.2.2.1
              else if filing == "mfs" then r.2.2.2.2 else r.2.1
          | none => 0)
-      else stdCut (if filing == "mfj" then p.stdMfj else if filing == "hoh" then p.stdHoh else p.stdSingle))
-      + (if married then p.stdExtra65Mfj * n65 + p.stdExtraBlindMfj * nBlind
+      else stdCut (if filing == "mfj" then p.stdMfj else if filing == "hoh" then p.stdHoh else if p.state == "KS" && filing == "mfs" then p.stdMfs else p.stdSingle))
+      + (if isMarriedStd then p.stdExtra65Mfj * n65 + p.stdExtraBlindMfj * nBlind
          else p.stdExtra65Single * n65 + p.stdExtraBlindSingle * nBlind)
+  -- K.S.A. 79-32,120(a)(1)(B),(a)(5),(b) (2026): KS itemized deductions electable regardless of federal choice
+  let ksItemSum := if p.state == "KS" then
+      pos (intField h "charitableContributions") + pos (intField h "medicalExpenses")
+        + pos (intField h "mortgageInterest") + pos (intField h "propertyTaxesPaid")
+    else 0
   let itemAmt := if p.itemizedAllowed && p.start != "federal_taxable_income" then
       (if (h.getObjVal? "itemizedDeductions").toOption.isSome then pos (intField h "itemizedDeductions")
+       else if p.state == "KS" && ksItemSum > 0 then ksItemSum
        else if p.itemizedFederal then pos f.itemized else 0)
     else 0
   let itemAmt := if p.itemizedLessStateTax then
       pos (itemAmt - min itemAmt (pos (intField h "stateIncomeTaxDeducted"))) else itemAmt
   let ded := max stdAmt itemAmt
   -- exemptions
-  let nKids : Int := kids.length
+  let nKids : Int := if p.state == "KS" && kids.isEmpty then pos (intField h "dependents") else kids.length
   let exOwn := if filing == "hoh" && p.exTaxpayerHoh ≥ 0 then p.exTaxpayerHoh else p.exTaxpayer
   -- KRS 141.020(3)(a)8: $20 nonrefundable personal credit for Kentucky National Guard members
   let kyGuard : Int :=
     if p.state != "KY" then 0 else
     let nAd : Int := (idx.filter (fun i => adultBool h i "kyNationalGuard")).length
     if nAd > 0 then 20 * nAd else if boolField h "kyNationalGuard" false then 20 else 0
-  let exRaw := exOwn + (if married then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind + kyGuard
+  -- K.S.A. 79-32,121(a)(4) ($2,320 newborn/stillbirth) and (b)(2) ($2,320 100% disabled veteran)
+  let ksExtraEx : Int :=
+    if p.state != "KS" then 0 else
+    let nb := if (h.getObjVal? "newbornCount").toOption.isSome then pos (intField h "newbornCount")
+      else if boolField h "newborn" false || boolField h "stillbirth" false then 1 else 0
+    let dv := if boolField h "disabledVeteran100" false then 1 else 0
+    2320 * (nb + dv)
+  let exRaw := exOwn + (if isMfj then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind + kyGuard + ksExtraEx
   let phStart := if filing == "mfj" then p.phStartMfj else if filing == "hoh" && p.phStartHoh ≥ 0 then p.phStartHoh else p.phStartSingle
   let phRed := if p.phPer > 0 && p.phStep > 0 && stAgi > phStart then p.phPer * ceilDiv (stAgi - phStart) p.phStep else 0
   let exTot := pos (exRaw - phRed)
@@ -542,7 +584,13 @@ def scNonresCharge (p : StateParams) (g : CanonGlobal) (scAgi : Int) : List Char
       (statute := s!"South Carolina nonresident income tax, tax year 2026 (S.C. Code §§ 12-6-510(C), 12-6-1720(2)(a)(i), 2026 Act 110 § 5): SC AGI {s}, federal AGI {r.fedAgi}, full SCIAD {r.deductions}, prorated SCIAD {proratedSciad}, taxable {tx}, tax {tax}")]
 
 def engineCharges (p : StateParams) (g : CanonGlobal) : List Charge :=
-  if p.state == "SC" && g.year == 2026 && boolField (hr g) "nonresident" false then
+  -- K.S.A. 79-32,110(d) (2026): estates and trusts fiduciary income taxed at single individual rates
+  if g.year == 2026 && p.state == "KS" && (strField (hr g) "entityType").toLower == "fiduciary" then
+    let ti := pos (intField (hr g) "taxableIncome")
+    let tax := divR .halfUp (taxBp p "single" ti) BP
+    [charge .pit "Kansas fiduciary income tax" ti id (fun _ => tax) (level := .state)
+      (statute := "K.S.A. 79-32,110(d) (tax year 2026): fiduciary income of estates and trusts taxed at single individual rates (5.2% up to $23,000; $1,196 plus 5.58% over $23,000)")]
+  else if p.state == "SC" && g.year == 2026 && boolField (hr g) "nonresident" false then
     match engineCompute p g with
     | none => []
     | some r =>
@@ -568,6 +616,16 @@ def engineCharges (p : StateParams) (g : CanonGlobal) : List Charge :=
       [charge .pit s!"{p.stateName} income tax (part-year resident)" s (fun _ => r.taxable) (fun _ => tax) (level := .state)
         (statute := s!"{p.stateName} income tax of a resident for part of the year, tax year 2026 ({p.cites}); parameter engine StateEngine26, method {p.nonres}: tax as if a full-year resident {base} times income while resident plus state-source income {s} / state income {r.stAgi}; refundable credits not applied")]
     | none =>
+    -- K.S.A. 79-32,110(b) (2026): nonresident tax equals resident tax times modified KS source income / KS AGI
+    if g.year == 2026 && p.state == "KS" && !(boolField (hr g) "resident" true) then
+      let h := hr g
+      let ksSrc := pos (intField h "ksSourceIncome") + pos (intField h "ksSourceWages")
+      if r.stAgi ≤ 0 || ksSrc ≤ 0 then [] else
+      let s := min ksSrc r.stAgi
+      let tax := divR .halfUp (pos r.gross * s) r.stAgi
+      [charge .pit "Kansas income tax (nonresident)" s (fun _ => r.taxable) (fun _ => tax) (level := .state)
+        (statute := s!"K.S.A. 79-32,110(b) (tax year 2026): nonresident tax equals resident tax ({r.gross}) times Kansas source income ({s}) / Kansas AGI ({r.stAgi})")]
+    else
     [charge .pit s!"{p.stateName} income tax" r.stAgi (fun _ => r.taxable) (fun _ => r.gross)
       (credit := r.credit) (refundable := true) (level := .state)
       (statute := s!"{p.stateName} income tax, tax year 2026 ({p.cites}); parameter engine StateEngine26: {r.filing} filing, federal AGI {r.fedAgi}, starting figure {p.start}, state income after additions and exclusions {r.stAgi}, deductions {r.deductions}, exemptions {r.exemptions}, taxable income {r.taxable}, tax before credits {r.gross}, credits {r.credit}")]

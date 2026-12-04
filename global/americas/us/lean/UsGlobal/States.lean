@@ -882,6 +882,85 @@ def alCompanyCharges (g : CanonGlobal) : List Charge :=
       (statute := "Ala. Const. Amend. 662; Ala. Code §§ 40-18-1 to 40-18-59, 40-27-1 to 40-27-6 (2026): 6.5% corporate income tax with single sales factor apportionment and apportioned federal income tax deduction")]
   else []
 
+/-- Guam Territorial Income Tax and Wage Withholding (2026).
+Sources (fetched 2026-12-04):
+- 48 U.S.C. § 1421i(a)-(b), (d)(1), (d)(3) (LII https://www.law.cornell.edu/uscode/text/48/1421i, sha256 13b3b6ca2ca366ef):
+  "(a) The income-tax laws in force in the United States of America ... shall be held to be likewise in force in Guam"
+  "(d)(1) ... Subtitle A (not including chapter 2 and section 931); chapters 24 and 25 of subtitle C ..."
+  "(d)(3) ... the rate of tax under sections 871, 881, 884, 1441, 1442, 1443, 1445, and 1446 ... shall be the same as the rate which would apply ... were Guam treated as part of the United States for purposes of the treaty obligations of the United States. The preceding sentence shall not apply ... if, for any taxable year, the taxes of the Guam payor were rebated under Guam law."
+- 26 U.S.C. §§ 871(a)(1), 1441(a) (sha256 be746021f3e8789d, 95f50c20b557ecac): 30% statutory withholding on FDAP income.
+- 26 U.S.C. § 935; 26 CFR § 1.935-1(a)(2)(i); IRS Pub. 570 (sha256 83a581d18f09f610, 76f166adeb2b6630, f4b6074e0fd7b027):
+  bona fide residents of Guam file a single Form 1040 with Guam DRT reporting worldwide income; non-residents file with IRS.
+- 26 U.S.C. § 3402(a)(1) (sha256 b915da9d8ff52ef0); IRS Pub. 15-T (2026) Worksheet 1A Standard Withholding Rate Schedules
+  (https://www.irs.gov/publications/p15t, sha256 e4cc7add72d2afa9): 2026 annual percentage method (Single std $16,100; MFJ $32,200; HOH $24,150). -/
+def guWithholdTax26 (status : String) (wages : Int) : Int :=
+  let (stdDed, sched) : Int × Schedule :=
+    if status == "mfj" || status == "marriedJoint" || status == "married" then
+      (32200, Schedule.ofList [(0, 1000), (24800, 1200), (100800, 2200), (211400, 2400), (403550, 3200), (512450, 3500), (768700, 3700)])
+    else if status == "hoh" || status == "headOfHousehold" then
+      (24150, Schedule.ofList [(0, 1000), (17700, 1200), (67450, 2200), (105700, 2400), (201750, 3200), (256200, 3500), (640600, 3700)])
+    else
+      (16100, Schedule.ofList [(0, 1000), (12400, 1200), (50400, 2200), (105700, 2400), (201775, 3200), (256225, 3500), (640600, 3700)])
+  let taxable := pos (pos wages - stdDed)
+  sched.tax {} taxable
+
+def guEmployerWithholdingCharges (_g : CanonGlobal) (j : Json) : List Charge :=
+  let w := pos (intField j "wages")
+  let st := strField j "filingStatus" "single"
+  [charge .pit "Guam wage withholding (Form W-1 / W-2GU)" w (fun b => b) (fun b => guWithholdTax26 st b) (level := .state)
+    (statute := "48 U.S.C. § 1421i(d)(1); 26 U.S.C. § 3402(a)(1); IRS Pub. 15-T (2026) Worksheet 1A Standard Withholding Rate Schedule (Guam DRT Form W-1 / W-2GU)")]
+
+def guCharges26 (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  if boolField h "guEmployerWithholding" then
+    let w := pos (intField h "wages" (if g.household.gross > 0 then g.household.gross else 0))
+    let st := strField h "filingStatus" (if g.household.married then "mfj" else "single")
+    [charge .pit "Guam wage withholding (Form W-1 / W-2GU)" w (fun b => b) (fun b => guWithholdTax26 st b) (level := .state)
+      (statute := "48 U.S.C. § 1421i(d)(1); 26 U.S.C. § 3402(a)(1); IRS Pub. 15-T (2026) Worksheet 1A Standard Withholding Rate Schedule (Guam DRT Form W-1 / W-2GU)")]
+  else if boolField h "nonresidentAlien" then
+    let fdap := pos (intField h "guamSourceDividends") + pos (intField h "guamSourceFdap") + pos (intField h "guamSourceInterest") + pos (intField h "guamSourceRoyalties")
+    let rebated := boolField h "guamPayorRebated"
+    let treatyBp := intField h "treatyRateBp" (-1)
+    let rateBp : Int := if !rebated && treatyBp ≥ 0 && treatyBp < 3000 then treatyBp else 3000
+    [charge .pit "Guam nonresident alien FDAP withholding" fdap (fun b => b) (fun b => bp b rateBp) (level := .state)
+      (statute := if !rebated && treatyBp ≥ 0 && treatyBp < 3000 then
+        s!"48 U.S.C. § 1421i(d)(3); 26 U.S.C. §§ 871(a)(1), 1441(a): U.S. treaty rate ({rateBp} bp) applies to Guam-source FDAP from non-rebated Guam payor"
+      else if rebated && treatyBp ≥ 0 && treatyBp < 3000 then
+        "48 U.S.C. § 1421i(d)(3); 26 U.S.C. §§ 871(a)(1), 1441(a): 30% statutory rate (treaty reduction inapplicable where Guam payor taxes were rebated under Guam law)"
+      else
+        "48 U.S.C. § 1421i(d)(3); 26 U.S.C. §§ 871(a)(1), 1441(a): 30% statutory rate on Guam-source FDAP income")]
+  else if (has h "bonaFideResident" && !boolField h "bonaFideResident" && !boolField h "resident")
+      || (has h "resident" && !boolField h "resident" && !boolField h "bonaFideResident") then
+    []
+  else
+    let topW := pos (intField h "wages")
+    let topSe := pos (intField h "selfEmploymentIncome") + pos (intField h "selfEmployment")
+    let cOpt : Option Compare26.Canon :=
+      match Compare26.parseCanon g.raw with
+      | .ok c0 =>
+        let hasAdultInc := c0.adults.any (fun a => a.wages > 0 || a.selfEmployment > 0 || a.pension > 0)
+        if !hasAdultInc && (topW > 0 || topSe > 0) then
+          some { c0 with year := 2026, adults := [{ wages := topW, selfEmployment := topSe }] }
+        else
+          some { c0 with year := 2026 }
+      | .error _ =>
+        if topW > 0 || topSe > 0 then
+          some { id := "gu", year := 2026, married := g.household.married, adults := [{ wages := topW, selfEmployment := topSe }] }
+        else none
+    match cOpt with
+    | none => []
+    | some c1 =>
+      let o := Compare26.Us.out c1
+      let niit := isum (o.surtaxes.map (·.2))
+      let tax := pos (o.incomeTax + niit)
+      let seInc := isum (c1.adults.map (·.selfEmployment))
+      [flatCharge .pit "Guam Territorial income tax" tax (level := .state)
+        (statute := "48 U.S.C. § 1421i(a)-(b), (d)(1); 26 U.S.C. § 935; 26 CFR § 1.935-1: Guam mirror IRC Subtitle A (excl. Ch. 2 SE tax and § 931), single Form 1040 filed with Guam DRT")]
+      ++ (if seInc > 0 then
+        [charge .sscEmployee "Guam Territorial self-employment tax (excluded under 48 U.S.C. § 1421i(d)(1))" seInc (fun b => b) (fun _ => 0) (level := .state)
+          (statute := "48 U.S.C. § 1421i(d)(1): IRC Chapter 2 (26 U.S.C. §§ 1401-1403) self-employment tax excluded from Guam Territorial Income Tax; paid to IRS")]
+      else [])
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -892,6 +971,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   -- R&TC § 17082 (from 2023): income of an incomplete-gift non-grantor trust is the grantor's; before, the trust's
   let caBase := if boolField h "ingRulesBefore2023" || decide (strField g.raw "lawAsOf" (strField h "lawAsOf" "9999-12-31") < "2023-01-01") then x - ing else x
   if g.year == 2026 && st == "DE" then UsGlobal.DelawarePit26.charges g
+  else if g.year == 2026 && st == "GU" then guCharges26 g  -- uso19 4 Dec 2026: Guam mirror PIT/NRA/withholding (48 U.S.C. § 1421i; 26 U.S.C. § 935)
   else if st == "WV" then UsGlobal.WvPit.wvCharges g  -- uso4: WV 2025-2026 in UsGlobal/WvPit.lean
   else if g.year == 2026 && st == "IA" then []  -- uso8: IA 2026 PIT handled in UsGlobal/IaSurtaxes.lean
   else if g.year == 2026 && st == "AL" then alCharges26 g
@@ -1097,6 +1177,18 @@ def laSalesNotes (g : CanonGlobal) : List String :=
       when (laSalesKnown p g.year && pos (intField p "price") * 5 % 100 != 0)
         s!"5112 incomplete purchase {i + 1}: Louisiana ordinary state sales tax is {pos (intField p "price") * 5} cents under R.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1); integerUSD charge fields use half-up display rounding without a statutory whole-dollar rounding determination"
 
+/-- K.S.A. 79-3603(c),(d),(e),(g),(h),(m),(p),(q),(s) (2026): enumerated taxable services at 6.5%. -/
+def ksTaxableServiceType (svc : String) : Bool :=
+  (["hotel", "lodging", "restaurant", "meals", "utilities", "admissions", "repairs", "repair", "installation", "prewrittenSoftware", "software", "telecommunications", "telecom", "dryCleaning", "laundry"] : List String).contains svc
+
+/-- K.S.A. 79-3603(a),(d),(g),(p),(q),(s) and 79-3603d (2026): non-qualified/prepared food
+(`kind="food"`, `ksQualifiedFood=false`) and enumerated taxable services (`kind="service"`) taxed at 6.5% state rate. -/
+def ksSalesExtra26 (p : Json) (year : Nat) : Bool :=
+  year == 2026 && strField p "salesTaxState" == "KS"
+    && has p "price" && intField p "price" >= 0
+    && ((strField p "kind" == "food" && has p "ksQualifiedFood" && !boolField p "ksQualifiedFood" && !boolField p "usOrdinaryTaxableRetail")
+      || (strField p "kind" == "service" && ksTaxableServiceType (strField p "serviceType")))
+
 /-- Kansas K.S.A.79-3603 opening paragraph and(a): "a tax at the rate
 of6.5%"; "gross receipts ... tangible personal property at retail within
 this state". Nonindexed rate unchanged for2025/2026; current history ends
@@ -1113,9 +1205,8 @@ The ordinary retail event, tangible item class and nonexempt status require
 explicit usOrdinaryTaxableRetail=true; missing purchase facts stay unresolved. -/
 def ksSalesKnown (p : Json) (year : Nat) : Bool :=
   let kind := strField p "kind"
-  (year == 2025 || year == 2026)
+  ((year == 2025 || year == 2026)
     && strField p "region" "KS" == "KS"
-    
     -- K.S.A.79-3603(a): taxable ordinary retail event and nonexemption are input facts (QA3#81-85).
     && has p "kind" && has p "region" && has p "exemption"
     && boolField p "usOrdinaryTaxableRetail"
@@ -1123,7 +1214,8 @@ def ksSalesKnown (p : Json) (year : Nat) : Bool :=
     && strField p "exemption" == "" && intField p "localRateBp" == 0
     && ((kind == "other" && !boolField p "ksQualifiedFood")
       || (kind == "food" && boolField p "ksQualifiedFood"))
-    && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp","exemption","ksQualifiedFood","usOrdinaryTaxableRetail"]
+    && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp","exemption","ksQualifiedFood","usOrdinaryTaxableRetail"])
+  || ksSalesExtra26 p year
 
 /-- K.S.A.79-3603d(a)(3),(b): only a declared food item satisfying the full
 statutory qualification uses the zero state rate; other classes remain unresolved. -/
@@ -1320,7 +1412,18 @@ def waSalesNotes (g : CanonGlobal) : List String :=
         s!"5112 incomplete purchase {i+1}: Washington local component uses supplied localRateBp;place-specific local ordinance and effective rate are not determined;RCW82.08.054 aggregate tax is {waSalesCents (intField p "price") (650 + intField p "localRateBp")} cents before integerUSD display"
 
 def salesOtherCharges (g : CanonGlobal) : List Charge :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (p, i) =>
+  let ksHrCharge : List Charge :=
+    if g.year == 2026 && ksSalesExtra26 (hr g) g.year then
+      let p := hr g
+      let price := pos (intField p "price")
+      let svc := strField p "serviceType"
+      [charge .salesTax "Sales and use tax (KS)" price id (fun b => divR .halfUp (b * 650) BP)
+        (level := .state)
+        (statute := if strField p "kind" == "service"
+          then s!"K.S.A. 79-3603 (tax year 2026): 6.5% Kansas state sales tax on enumerated taxable service ({svc}); local rates not modelled"
+          else "K.S.A. 79-3603(a),(d) and 79-3603d (tax year 2026): 6.5% Kansas state sales tax on non-qualified/prepared food (ksQualifiedFood=false); local rates not modelled")]
+    else []
+  ksHrCharge ++ (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (p, i) =>
     if !has p "salesTaxState" then none else
     let st := strField p "salesTaxState"
     if st == "MA" || st == "NJ" then none else  -- usb1: MA in UsGlobal/MaEstate.lean, NJ in UsGlobal/NjPit.lean salesCharges
@@ -1680,7 +1783,41 @@ def flHomesteadUnresolved (j : Json) (assessed : Int) : Bool :=
     (boolField j "homestead" && assessed > 50000 &&
       (school.isNone || (assessed > 75000 && school != some true)))
 
+/-- Kan. Const. Art. 11, § 1; K.S.A. 79-1439(b)(1) (2026): real property assessment ratios in basis points.
+Residential 11.5%, commercial/industrial 25%, agricultural 30%, public utility 33%, vacant 12%, other 30%. -/
+def ksAssessBp (cls : String) : Int :=
+  match cls.toLower with
+  | "residential" => 1150
+  | "commercial" | "industrial" | "commercialindustrial" => 2500
+  | "agricultural" | "ag" => 3000
+  | "publicutility" | "utility" => 3300
+  | "vacant" | "vacantlot" => 1200
+  | _ => 3000
+
+/-- Kan. Const. Art. 11, § 1; K.S.A. 79-1439(b)(1); K.S.A. 72-5142(b) (20 mills statewide school levy);
+K.S.A. 79-201x ($75,000 appraised value residential exemption from the 20-mill school levy, 2024+). -/
+def ksPropertyCharge (j : Json) (ev : String) : Option Charge :=
+  let mv := pos (intField j "marketValue" (intField j "value"))
+  let cls := strField j "type" (strField j "propertyClass" "residential")
+  let mill := pos (intField j "millage")
+  if mv == 0 || mill == 0 then none else
+  let rateBp := ksAssessBp cls
+  let assessed := divR .halfUp (mv * rateBp) BP
+  let isRes := cls.toLower == "residential"
+  let exAssessed := if isRes then divR .halfUp (min mv 75000 * 1150) BP else 0
+  let schoolMills := min mill 20
+  let tax := divR .halfUp (pos (assessed * mill - exAssessed * schoolMills)) 1000
+  some (charge .propertyRecurrent "Property tax (KS)" mv (fun _ => assessed) (fun _ => tax)
+    (event := ev) (level := .local)
+    (statute := s!"Kan. Const. Art. 11, § 1; K.S.A. 79-1439(b)(1) ({cls} assessed at {rateBp}/100 % = {assessed}); K.S.A. 72-5142(b) (20-mill school levy); K.S.A. 79-201x ($75,000 appraised residential exemption = {exAssessed} assessed exempt from {schoolMills} school mills); total millage {mill}"))
+
 def propertyCharges (g : CanonGlobal) : List Charge :=
+  let ksHrProp : List Charge :=
+    if g.year == 2026 && strField (hr g) "usState" == "KS" && has (hr g) "property" then
+      match ksPropertyCharge ((hr g).getObjValD "property") "property" with
+      | some ch => [ch]
+      | none => []
+    else []
   let topAssets := arr (g.raw.getObjValD "assets")
   let propItems :=
     if !topAssets.isEmpty then topAssets
@@ -1690,7 +1827,7 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       else if nycRegion (hr g) && (boolField (hr g) "coopCondo" || has (hr g) "section581Value" || has (hr g) "marketValue") then [hr g]
       else []
     else []
-  propItems.zipIdx.filterMap fun (j, i) =>
+  ksHrProp ++ propItems.zipIdx.filterMap fun (j, i) =>
     let isNyc := nycRegion j
     if !has j "propertyState" && !isNyc then none else
     let st := strField j "propertyState"
@@ -1806,6 +1943,8 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
     else if st == "LA" then
       some (charge .propertyRecurrent "Ad valorem tax (Louisiana, industrial property)" v (fun b => bp (bp b 1500) (BP - clamp 0 BP (intField j "itepExemptBp" 0))) (fun b => divR .down (b * intField j "millage" 100) 1000)
         (event := ev) (level := .local) (statute := "La. Const. art. VII § 18 (B) (industrial property assessed at 15 %), § 21 (F) (industrial tax exemption contracts: the exempt share from the line, 80 % under the 2018 rules)"))
+    else if st == "KS" && g.year == 2026 && (has j "type" || has j "propertyClass" || has j "marketValue") then
+      ksPropertyCharge j ev
     else if st == "TN" && !(has j "millage" && has j "assessmentValue") then
       -- usbaws2 (2026-11-30): outside the Davidson Metro ordinances no Tennessee county or city levy is read; the
       -- local rate (millage) and the lawful assessment are facts to supply. No placeholder rate (tnLocalNotes).
@@ -1826,6 +1965,7 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let ui := c.getObjValD "caUi"
   -- usb3b 30 Nov: the computation moved to TexasTaxes.franchiseCharges (same figure when its new keys are absent)
   (if !has c "txFranchise" then [] else TexasTaxes.franchiseCharges y tx)
+  ++ (if y == 2026 && has c "guEmployerWithholding" then guEmployerWithholdingCharges g (c.getObjValD "guEmployerWithholding") else [])
   ++ (if !has sc "state" then [] else if strField sc "state" == "PA" then PaPit.cnitCharges g sc else  -- usb1 30 Nov 2026: PA CNIT in UsGlobal/PaPit.lean
     let st := strField sc "state"
     let inc := pos (intField sc "income")
@@ -2321,11 +2461,11 @@ def ctGiftNotes (g : CanonGlobal) : List String :=
 /-! ## Families and hooks -/
 
 def keyed (g : CanonGlobal) : Bool :=
-  has (hr g) "usState" || ((strField (hr g) "region").startsWith "SC-Horry" && has (hr g) "propertyType") || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
+  has (hr g) "usState" || (g.year == 2026 && strField (hr g) "salesTaxState" == "KS") || ((strField (hr g) "region").startsWith "SC-Horry" && has (hr g) "propertyType") || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
   || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
   || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal" || ((strField j "region").startsWith "SC-Horry" && has j "propertyType"))
   || (g.year == 2026 && (nycRegion (hr g) || (arr ((hr g).getObjValD "assets")).any nycRegion))
-  || (g.entity == .company && (["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo", "vaPtet", "azPtet", "ncPtet", "ilPtet", "ilPassThroughWithholding"].any (has (co g) ·) || (strField (co g) "usState" == "IL" && ["ptetElection", "ilPtetElected", "nonresidentDistributiveShare", "ilNonresidentShare"].any (has (co g) ·)) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added (|| (g.year == 2026 && strField (co g) "usState" == "AL" && ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales"].any (has (co g) ·)))
+  || (g.entity == .company && (["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo", "vaPtet", "azPtet", "ncPtet", "ilPtet", "ilPassThroughWithholding", "guEmployerWithholding"].any (has (co g) ·) || (strField (co g) "usState" == "IL" && ["ptetElection", "ilPtetElected", "nonresidentDistributiveShare", "ilNonresidentShare"].any (has (co g) ·)) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added (|| (g.year == 2026 && strField (co g) "usState" == "AL" && ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales"].any (has (co g) ·)))
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)

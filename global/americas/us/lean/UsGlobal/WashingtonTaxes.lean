@@ -670,7 +670,49 @@ def waWorkersCompFamily : Family :=
   { name := "2110 Washington state-fund workers' compensation hourly premiums (2026)",
     covers := [.sscEmployer, .sscEmployee], run := fun _ g _ => waWorkersCompCharges g }
 
-def families : List Family := [family, boFamily, premiumFamily, waPropertyFamily, waUiFamily, waWorkersCompFamily]
+/-- Seattle Mun. Code Ch. 5.37 (eff. Jan. 1, 2025; TY 2026): Seattle Social Housing Tax.
+5% employer payroll tax on annual compensation paid in Seattle to an employee exceeding $1,000,000.
+Not indexed for inflation; no small-business exemption.
+Accepts `seattleSocialHousing` object (`employeeComp` or `employeeComps`), or flat company keys
+(`usState`: "WA", `city`: "Seattle", `employeeComp` / `employeeComps`). -/
+def seattleSocialHousingTax (comps : List Int) : Int × Int × Int :=
+  let totalComp := isum (comps.map pos)
+  let excess := isum (comps.map (fun x => pos (pos x - 1000000)))
+  let tax := divR .down (excess * 5) 100
+  (totalComp, excess, tax)
+
+def seattleSocialHousingCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let c := g.raw.getObjValD "company"
+  let objOpt : Option Json :=
+    match targetObj g "seattleSocialHousing" with
+    | some o => some o
+    | none =>
+      if g.entity == .company && strField c "usState" == "WA" && strField c "city" == "Seattle"
+         && (has c "employeeComp" || has c "employeeComps") then some c
+      else none
+  match objOpt with
+  | none => []
+  | some o =>
+    let comps : List Int :=
+      match o.getObjVal? "employeeComps" with
+      | .ok (.arr a) => a.toList.map (fun j => match j with | .num n => pos (numToInt n) | _ => 0)
+      | _ => if has o "employeeComp" then [pos (intField o "employeeComp")] else []
+    if comps.isEmpty then [] else
+    let (totalComp, excess, tax) := seattleSocialHousingTax comps
+    [charge .sscEmployer "Seattle Social Housing Tax" totalComp (fun _ => excess) (fun _ => tax)
+      (level := .local) (bearer := .employer)
+      (statute := "Seattle Mun. Code Ch. 5.37 (eff. Jan. 1, 2025; TY 2026): 5% on annual Seattle employee compensation exceeding $1,000,000 per employee; unindexed, no small-business exemption")]
+
+def seattleSocialHousingFamily : Family :=
+  { name := "2111 Seattle Social Housing Tax (2026)",
+    covers := [.sscEmployer], run := fun _ g _ => seattleSocialHousingCharges g }
+
+def families : List Family := [family, boFamily, premiumFamily, waPropertyFamily, waUiFamily, waWorkersCompFamily, seattleSocialHousingFamily]
+
+#guard seattleSocialHousingTax [1200000] == (1200000, 200000, 10000)
+#guard seattleSocialHousingTax [1000000] == (1000000, 0, 0)
+#guard seattleSocialHousingTax [1500000, 900000] == (2400000, 500000, 25000)
 -- 2026 WA property, UI, and workers' compensation hand-verified statutory checks
 #guard uiCombinedRateE6 12 60 false == 17840
 #guard uiCombinedRateE6 40 120 false == 60000

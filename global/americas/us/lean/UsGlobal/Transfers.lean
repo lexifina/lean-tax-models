@@ -48,9 +48,18 @@ def propF : Family :=
       let annual := UsGlobal.LaAdValorem.laCharges g
       -- Prop 13 1 % fallback for CA-LA real estate not on the annual secured roll
       let js := match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []
+      -- Matches UsGlobal.LaAdValorem.useLaTra: in 2026, assets specifying a TRA use per-TRA rates
+      -- unless `usLaAnnualAdValorem` is explicitly false; 2025 fallback behavior is unchanged.
       let fallbackAssets := (g.assets.zip js).filterMap fun (a, j) =>
+        let usesTra :=
+          if boolField j "usLaAnnualAdValorem" then true
+          else if g.year == 2026 then
+            match j.getObjVal? "usLaAnnualAdValorem" with
+            | .ok (.bool _) => false
+            | _ => strField j "usLaTaxRateArea" "" != "" || strField j "tra" "" != ""
+          else false
         if a.kind.isRealEstate && ((a.region == "" && !otherState g) || a.region == "CA-LA")
-           && !boolField j "usLaAnnualAdValorem"
+           && !usesTra
         then some a else none
       let fallback := prop13.charges fallbackAssets
         "Cal. Const. art. XIII A § 1 (a); LA County FY 2025-26 Tax Rate Resolution: Countywide General Tax Levy 1.000000 %"
