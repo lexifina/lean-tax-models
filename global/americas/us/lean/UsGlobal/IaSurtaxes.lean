@@ -375,7 +375,86 @@ def property26Family : Family :=
     covers := [.propertyRecurrent],
     run := fun _ g _ => property26Charges g }
 
-def families : List Family := [family, pit26Family, ptet26Family, sales26HhFamily, property26Family]
+
+/-- Iowa 2026 locally imposed hotel and motel tax (Iowa Code §§ 423A.4, 423A.5).
+Official primary sources fetched 2026-12-04 from legis.iowa.gov (Iowa Code 2026):
+- Iowa Code § 423A.4(1) (`https://www.legis.iowa.gov/docs/code/423A.4.pdf`):
+  "A city, a county, or a land use district created under chapter 303 may impose ... a hotel and motel tax,
+  at a rate not to exceed seven percent, which shall be imposed in increments of one or more full percentage
+  points upon the sales price from the renting of lodging."
+- Iowa Code § 423A.5(1)-(4) (`https://www.legis.iowa.gov/docs/code/423A.5.pdf`):
+  Exemptions for: (1)(a) lodging rented by the same person for more than 31 consecutive days (non-hotel lodging),
+  (1)(b) period beginning after 90 consecutive days for a room/apartment/sleeping quarter in a hotel, motel, inn,
+  public lodging house, or rooming house furnished to a transient guest, (2) Iowa college/university dormitories,
+  (3) religious retreat/function lodging exempt under § 427.1(8), (4) 501(c)(3) nonprofit hospital-guest lodging.
+- Iowa Code § 423A.3 (`https://www.legis.iowa.gov/docs/code/423A.3.pdf`): 5% state hotel and motel tax (emitted
+  only when `includeStateHotelTax` is explicitly true so existing state excise families are never duplicated).
+
+Conditions:
+- Tax year 2026: modelled (`g.year == 2026`).
+- City/county/land-use-district local rate: input fact (`localHotelRateBp`, `localRateBp`, or `localHotelRatePct`),
+  capped at 7% (700 bp) and floored to full percentage-point increments per § 423A.4(1); no charge if omitted/0.
+- Stay length & statutory exemptions: modelled via `consecutiveDays`, `lodgingType`, `exemptDormitory`,
+  `exemptReligious`, `exemptHospitalNonprofit`.
+- Jurisdiction boundary overlap (city vs unincorporated county vs ch. 303 land use district): not modelled. -/
+def iaLocalHotelRateBp (rawBp : Int) : Int :=
+  (min 700 (pos rawBp) / 100) * 100
+
+def iaHotelTaxableBase (salesPrice consecutiveDays : Int) (isNonHotel exemptOther : Bool) : Int :=
+  if salesPrice <= 0 || exemptOther then 0
+  else if isNonHotel && consecutiveDays > 31 then 0
+  else if !isNonHotel && consecutiveDays > 90 then divR .halfUp (salesPrice * 90) consecutiveDays
+  else salesPrice
+
+def iaLocalHotelTax26 (salesPrice rawLocalBp consecutiveDays : Int) (isNonHotel exemptOther : Bool) : Int :=
+  let base := iaHotelTaxableBase salesPrice consecutiveDays isNonHotel exemptOther
+  let rate := iaLocalHotelRateBp rawLocalBp
+  divR .halfUp (base * rate) 10000
+
+def hotel26Charges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src := if g.entity == .company then (g.raw.getObjValD "company") else hr g
+  let (obj, stateOk) :=
+    if has src "iaLocalHotelTax" then (src.getObjValD "iaLocalHotelTax", true)
+    else if has g.raw "iaLocalHotelTax" then (g.raw.getObjValD "iaLocalHotelTax", true)
+    else (src, strField src "usState" == "IA")
+  if !stateOk then [] else
+  let salesPrice := pos (intField obj "lodgingSalesPrice"
+    (intField obj "hotelSalesPrice" (intField obj "salesPrice" 0)))
+  if salesPrice == 0 then [] else
+  let rawLocalBp : Int :=
+    if has obj "localHotelRateBp" then pos (intField obj "localHotelRateBp")
+    else if has obj "localRateBp" then pos (intField obj "localRateBp")
+    else if has obj "localHotelRatePct" then pos (intField obj "localHotelRatePct") * 100
+    else 0
+  let rateBp := iaLocalHotelRateBp rawLocalBp
+  let days := intField obj "consecutiveDays" 1
+  let isNonHotel := (strField obj "lodgingType").toLower == "non_hotel"
+    || boolField obj "nonHotelLodging"
+  let exemptOther := boolField obj "exemptDormitory"
+    || boolField obj "exemptReligious"
+    || boolField obj "exemptHospitalNonprofit"
+  let base := iaHotelTaxableBase salesPrice days isNonHotel exemptOther
+  let localCh : List Charge :=
+    if rateBp <= 0 then [] else
+    [charge .excise "Iowa local option hotel and motel tax" salesPrice (fun _ => base)
+      (fun b => divR .halfUp (b * rateBp) 10000)
+      (event := "lodging") (level := .local)
+      (statute := s!"Iowa Code §§ 423A.4(1) (local hotel/motel tax up to 7% in full percentage-point increments; input {rateBp / 100}%), 423A.5(1)-(4) (exemptions); 2026")]
+  let stateCh : List Charge :=
+    if !boolField obj "includeStateHotelTax" then [] else
+    [charge .excise "Iowa state hotel and motel tax" salesPrice (fun _ => base)
+      (fun b => divR .halfUp (b * 500) 10000)
+      (event := "lodging") (level := .state)
+      (statute := "Iowa Code §§ 423A.3 (5% state hotel/motel tax), 423A.5(1)-(4) (exemptions); 2026")]
+  localCh ++ stateCh
+
+def hotel26Family : Family :=
+  { name := "1325 Iowa 2026 local option hotel and motel tax",
+    covers := [.excise],
+    run := fun _ g _ => hotel26Charges g }
+
+def families : List Family := [family, pit26Family, ptet26Family, sales26HhFamily, property26Family, hotel26Family]
 
 -- hand figure: single wages 80,000, 2025: (80,000 - 15,750) x 3.8 % = 2,441.50 -> 2,441; less 40 = 2,401
 #guard iaSingleTax 2025 80000 == 2401
@@ -388,4 +467,12 @@ def families : List Family := [family, pit26Family, ptet26Family, sales26HhFamil
 #guard iaPropertyTax26 "residential" 100000 3500 true true false false == (33693, 1179)
 #guard iaPropertyTax26 "residential" 600000 3500 true false true false == (250156, 8755)
 #guard iaPropertyTax26 "residential" 250000 3500 true false false true == (114232, 0)
+
+-- hand figures for 2026 IA local option hotel and motel tax (Iowa Code §§ 423A.4, 423A.5):
+#guard iaLocalHotelTax26 1000 700 5 false false == 70
+#guard iaLocalHotelTax26 1000 500 10 false false == 50
+#guard iaLocalHotelTax26 1000 900 5 false false == 70
+#guard iaLocalHotelTax26 1000 700 35 true false == 0
+#guard iaLocalHotelTax26 1000 700 100 false false == 63
+#guard iaLocalHotelTax26 1000 700 5 false true == 0
 end UsGlobal.IaSurtaxes

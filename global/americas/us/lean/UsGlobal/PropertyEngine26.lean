@@ -295,6 +295,238 @@ def miPropertyCharges (g : CanonGlobal) : List Charge :=
       pptSet ++ pptLocal
   realCharges ++ pptCharges
 
+/-- Nevada 2026 countywide average combined property tax rates ($ per $100 of assessed value, expressed in 1e-8
+of assessed value, i.e., 2.9656% = 2965600), from Nevada Dept. of Taxation, "Property Tax Rates for Nevada Local
+Governments FY 2026-2027" (Redbook, certified June 25, 2026, revised 9/8/2026, p. 4; NRS 361.0445).
+Each combined rate includes the $0.17/$100 state levy ($0.15 + $0.02 under SB 502 (2025, 35th Spec. Sess.) outside
+the $3.64 statutory cap of NRS 361.453, for a $3.66 maximum combined rate). -/
+private def nvRedbookRateE8 (county : String) : Int :=
+  match county.toLower with
+  | "carson city" | "carson" => 3540000
+  | "churchill"              => 3063500
+  | "clark"                  => 2965600
+  | "douglas"                => 3114300
+  | "elko"                   => 3050200
+  | "esmeralda"              => 3119100
+  | "eureka"                 => 2078200
+  | "humboldt"               => 2575400
+  | "lander"                 => 3359300
+  | "lincoln"                => 3072800
+  | "lyon"                   => 3561100
+  | "mineral"                => 3660000
+  | "nye"                    => 3420100
+  | "pershing"               => 3126300
+  | "storey"                 => 3460700
+  | "washoe"                 => 3523300
+  | "white pine"             => 3658300
+  | _                        => 3108600  -- FY 2026-27 statewide average combined nominal rate (Redbook p. 4)
+
+/-- 200% double-declining balance depreciation with 5% residual floor for Nevada personal property
+(NRS 361.227(4); NAC 361.1375; NV Dept. of Taxation Property Tax Elements and Applications p. 31, 39). -/
+private def nvDdbDepreciate (cost lifeYears ageYears : Int) : Int :=
+  if cost <= 0 then 0
+  else if lifeYears <= 0 || ageYears <= 0 then cost
+  else
+    let floorVal := divR .halfUp (cost * 5) 100
+    let steps := (min ageYears 50).toNat
+    let rec loop (n : Nat) (v : Int) : Int :=
+      match n with
+      | 0 => v
+      | k + 1 =>
+        let dep := divR .halfUp (v * 2) lifeYears
+        let next := max floorVal (v - dep)
+        loop k next
+    loop steps cost
+
+/-- Nevada 2026 ad valorem property tax special rules for explicit `nvProperty` inputs (when no top-level `assets`
+array is supplied, leaving `PropertyParams26.pNV` / `assets[]` unchanged). Supports both household and company
+entities when `nvProperty` object is present in `household` or `company`.
+Official sources (NV Dept. of Taxation, fetched 2026-12-04):
+- Local levies & Redbook county rates (NRS 361.0445, NRS 361.453, NRS 361.225): FY 2026-2027 Redbook (certified
+  June 25, 2026, revised 9/8/2026): 35% assessment ratio, $0.17/$100 state rate ($0.15 + $0.02 SB 502 outside
+  $3.64 statutory cap -> $3.66 max), countywide average nominal rates per county.
+- Property tax abatement caps (NRS 361.471–361.4735; AB 489): 3% cap on primary residence / qualifying HUD low-income
+  rental (NRS 361.4723, 361.4724); general abatement cap up to 8% on other parcels (NRS 361.4722); new construction
+  and change-in-use excluded from abatement (Elements pp. 49–50).
+- Agricultural & open-space special valuation and 7-year deferred tax recapture (NRS 361A, NRS 361A.140, NRS 361A.230,
+  NRS 361A.280): agricultural capitalized-earnings use value + homesite at FCV; non-golf open-space 0.74 discount
+  factor; up to 7-year deferred tax recapture upon conversion (Elements pp. 34–38).
+- Real improvement depreciation (1.5%/yr up to 50 yrs = 75% max, 25% residual; NRS 361.227), personal property
+  200% DDB depreciation with 5% residual (NRS 361.227(4)), and mobile homes (NRS 361.325; Elements pp. 31, 39, 46).
+- Centrally assessed real & personal mining property transmitted to county assessors (NRS 362.100(1)(b),
+  NRS 361.265; Elements p. 42 & tax.nv.gov/tax-types/property-tax/). -/
+def nvPropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let baseObj := if g.entity == .company then g.raw.getObjValD "company" else g.household.raw
+  let st := strField baseObj "usState"
+  let stOk := st == "NV" || (st == "" && strField g.household.raw "usState" == "NV")
+  if !stOk then [] else
+  let hasAssets := !(arr (g.raw.getObjValD "assets")).isEmpty || !(arr (baseObj.getObjValD "assets")).isEmpty
+  if hasAssets then [] else
+  match baseObj.getObjVal? "nvProperty" with
+  | .ok o@(.obj _) =>
+    let propClass := (strField o "propertyClass").toLower
+    let county := strField o "county"
+    let stateE8 : Int := 170000  -- $0.17 / $100 AV (FY 2026-27 Redbook, incl. $0.02 SB 502)
+    let capE8 : Int := 3660000   -- $3.64 statutory cap (NRS 361.453) + $0.02 SB 502 outside cap
+    let capExemptE8 : Int :=
+      match pctE8? o "capExemptRatePer100" with
+      | some v => pos v
+      | none => 0
+    let combinedBaseE8 : Int :=
+      match pctE8? o "combinedRatePer100" with
+      | some v => min capE8 (max stateE8 (pos v))
+      | none =>
+        match pctE8? o "localRatePct" with
+        | some lr => min capE8 (stateE8 + pos lr)
+        | none => nvRedbookRateE8 county
+    let totalRateE8 := combinedBaseE8 + capExemptE8
+    -- Helper: real improvement depreciation at 1.5%/yr up to 50 yrs (max 75%, residual 25%, NRS 361.227)
+    let deprReal (rcn age : Int) : Int :=
+      let yrs := min 50 (max 0 age)
+      let remPctBps := 10000 - yrs * 150  -- 1.5% = 150 bps/yr, min 2500 bps (25%)
+      divR .halfUp (pos rcn * remPctBps) 10000
+    -- Compute taxable value based on propertyClass
+    let ageYears := pos (intField o "ageYears")
+    let landVal := pos (intField o "landValue")
+    let rcn := pos (intField o "replacementCostNew")
+    let acqCost := pos (intField o "acquisitionCost")
+    let fcv := pos (intField o "fullCashValue")
+    let mktVal := pos (intField o "marketValue")
+    let (taxableVal, classLabel, classCite) : Int × String × String :=
+      if propClass == "agricultural" || propClass == "ag" then
+        let agUse := pos (intField o "agUseValue")
+        let homesite := pos (intField o "homesiteValue")
+        let tv := if agUse > 0 || homesite > 0 then agUse + homesite else pos (intField o "taxableValue")
+        (tv, "agricultural (NRS 361A.140)",
+         "NRS 361A.140; NRS 361A.090; NRS 361.225 (35% AV); NV Dept. of Taxation Elements pp. 34-36; tax year 2026")
+      else if propClass == "openspace" || propClass == "open_space" || propClass == "open-space" then
+        let tv :=
+          if hasKey o "openSpaceTaxableValue" then pos (intField o "openSpaceTaxableValue")
+          else divR .halfUp (mktVal * 74) 100
+        (tv, "open-space (NRS 361A.230)",
+         "NRS 361A.230 (0.74 open-space discount factor); NRS 361.225 (35% AV); NV Dept. of Taxation Elements p. 38; tax year 2026")
+      else if propClass == "personalproperty" || propClass == "personal" || propClass == "personal_property" then
+        let tv :=
+          if hasKey o "taxableValue" then pos (intField o "taxableValue")
+          else if hasKey o "netPercentGoodPct" then
+            let pctE8 := match pctE8? o "netPercentGoodPct" with | some v => max 5000000 (min 100000000 v) | none => 100000000
+            divR .halfUp (acqCost * pctE8) 100000000
+          else
+            let life := pos (intField o "lifeYears")
+            nvDdbDepreciate acqCost life ageYears
+        (tv, "personal property (NRS 361.227)",
+         "NRS 361.227(4); NAC 361.1371-361.1375 (200% DDB, 5% residual); NRS 361.225 (35% AV); NV Dept. of Taxation Elements pp. 31, 39; tax year 2026")
+      else if propClass == "mobilehome" || propClass == "mobile_home" || propClass == "manufactured" then
+        let tv :=
+          if hasKey o "taxableValue" then pos (intField o "taxableValue")
+          else if hasKey o "netPercentGoodPct" then
+            let baseCost := if acqCost > 0 then acqCost else rcn
+            let pctE8 := match pctE8? o "netPercentGoodPct" with | some v => max 5000000 (min 100000000 v) | none => 100000000
+            divR .halfUp (baseCost * pctE8) 100000000
+          else if rcn > 0 then
+            let depVal := landVal + deprReal rcn ageYears
+            if fcv > 0 then min depVal fcv else depVal
+          else
+            let life := pos (intField o "lifeYears")
+            nvDdbDepreciate acqCost life ageYears
+        (tv, "mobile home (NRS 361.325)",
+         "NRS 361.325; NRS 361.227 (1.5%/yr depreciation up to 50 yrs, 25% residual); NRS 361.225 (35% AV); NV Dept. of Taxation Elements pp. 31, 39; tax year 2026")
+      else if propClass == "mining" then
+        let tv :=
+          if hasKey o "taxableValue" then pos (intField o "taxableValue")
+          else
+            let realPart :=
+              if hasKey o "realTaxableValue" then pos (intField o "realTaxableValue")
+              else if rcn > 0 || landVal > 0 then landVal + deprReal rcn ageYears
+              else 0
+            let persPart :=
+              if hasKey o "personalTaxableValue" then pos (intField o "personalTaxableValue")
+              else if acqCost > 0 then nvDdbDepreciate acqCost (pos (intField o "lifeYears")) ageYears
+              else 0
+            realPart + persPart
+        (tv, "centrally assessed mining property (NRS 362.100(1)(b))",
+         "NRS 362.100(1)(b); NRS 361.265; NRS 361.225 (35% AV); NV Dept. of Taxation Elements p. 42 & tax.nv.gov/tax-types/property-tax/; tax year 2026")
+      else
+        let tv :=
+          if hasKey o "taxableValue" then pos (intField o "taxableValue")
+          else if rcn > 0 || landVal > 0 then
+            let depVal := landVal + deprReal rcn ageYears
+            if fcv > 0 then min depVal fcv else depVal
+          else mktVal
+        (tv, "ad valorem (Redbook)",
+         "NRS 361.0445; NRS 361.225 (35% AV); NRS 361.453 ($3.64 cap + $0.02 SB 502); FY 2026-27 Redbook; tax year 2026")
+    -- Assessed value = 35% of taxable value (NRS 361.225) unless explicit assessedValue given
+    let existingAV : Int :=
+      if hasKey o "assessedValue" then pos (intField o "assessedValue")
+      else divR .halfUp (taxableVal * 35) 100
+    let newAV : Int :=
+      if hasKey o "newAssessedValue" then pos (intField o "newAssessedValue")
+      else divR .halfUp (pos (intField o "newTaxableValue") * 35) 100
+    let exemptAV := pos (intField o "exemptAssessedValue")
+    let netExistingAV := max 0 (existingAV - exemptAV)
+    let totalAV := netExistingAV + newAV
+    if totalAV <= 0 then [] else
+    -- Nominal tax & AB 489 partial abatement (NRS 361.471–361.4735)
+    let nominalExisting := divR .halfUp (netExistingAV * combinedBaseE8) 100000000
+    let priorTax := pos (intField o "priorYearTax")
+    let firstYear := boolField o "firstYearOnRoll"
+    let changeInUse := boolField o "changeInUse"
+    let isPrimary := boolField o "primaryResidence" || boolField o "qualifyingRental"
+    let generalCapE8 : Int :=
+      match pctE8? o "generalCapPct" with
+      | some v => min 8000000 (max 0 v)
+      | none => 8000000  -- 8% statutory ceiling (NRS 361.4722)
+    let capPctE8 : Int := if isPrimary then min 3000000 generalCapE8 else generalCapE8
+    let (abatedExisting, abatementAmt, abateNote) : Int × Int × String :=
+      if priorTax > 0 && !firstYear && !changeInUse then
+        let capFactorE8 := 100000000 + capPctE8
+        let capped := divR .halfUp (priorTax * capFactorE8) 100000000
+        if nominalExisting > capped then
+          (capped, nominalExisting - capped,
+           s!"AB 489 abatement (NRS 361.4722-361.4724): prior {priorTax}, cap {capPctE8} x 1e-8, capped {capped}, abated {nominalExisting - capped}")
+        else
+          (nominalExisting, 0, s!"AB 489 cap not triggered (nominal {nominalExisting} <= capped {capped})")
+      else
+        (nominalExisting, 0, "no prior-year abatement applied")
+    let capExemptTax := divR .halfUp (netExistingAV * capExemptE8) 100000000
+    let newPropTax := divR .halfUp (newAV * totalRateE8) 100000000
+    let totalDue := abatedExisting + capExemptTax + newPropTax
+    let stateDue := if totalRateE8 > 0 then divR .halfUp (totalDue * stateE8) totalRateE8 else 0
+    let localDue := max 0 (totalDue - stateDue)
+    let countyLbl := if county == "" then "statewide average" else county
+    let cite := s!"{classCite}; FY 2026-27 Redbook ({countyLbl} rate {combinedBaseE8} x 1e-8); {abateNote}"
+    let mainCharges : List Charge :=
+      (if stateDue <= 0 then [] else
+        [charge .propertyRecurrent s!"Nevada state property tax ({classLabel})" totalAV id
+          (fun _ => stateDue) (level := .state)
+          (statute := s!"{cite}; taxable {taxableVal}, AV {totalAV}, state $0.17/$100")]) ++
+      (if localDue <= 0 then [] else
+        [charge .propertyRecurrent s!"Nevada local property tax ({classLabel})" totalAV id
+          (fun _ => localDue) (level := .local)
+          (statute := s!"{cite}; taxable {taxableVal}, AV {totalAV}, abatement {abatementAmt}")])
+    -- Deferred tax recapture upon conversion of agricultural / open-space land (NRS 361A.280, up to 7 years)
+    let converted := boolField o "convertedToHigherUse"
+    let isAgOrOpen := propClass == "agricultural" || propClass == "ag" ||
+                      propClass == "openspace" || propClass == "open_space" || propClass == "open-space"
+    let recaptureCharges : List Charge :=
+      if isAgOrOpen && converted && mktVal > taxableVal then
+        let yrs := if hasKey o "deferredYears" then min 7 (max 0 (pos (intField o "deferredYears"))) else 7
+        let mktAV := divR .halfUp (mktVal * 35) 100
+        let mktAnnualTax := divR .halfUp (mktAV * totalRateE8) 100000000
+        let useAnnualTax := divR .halfUp (existingAV * totalRateE8) 100000000
+        let annualDiff := max 0 (mktAnnualTax - useAnnualTax)
+        let recaptureTotal :=
+          if hasKey o "deferredTaxOverride" then pos (intField o "deferredTaxOverride")
+          else yrs * annualDiff
+        if recaptureTotal <= 0 then [] else
+        [charge .propertyRecurrent "Nevada deferred property tax recapture (NRS 361A.280)" (mktAV - existingAV) id
+          (fun _ => recaptureTotal) (level := .local)
+          (statute := s!"NRS 361A.280 (7-year deferred tax recapture); NV Dept. of Taxation Elements pp. 35, 38; market AV {mktAV}, use AV {existingAV}, annual diff {annualDiff}, years {yrs}; tax year 2026")]
+      else []
+    mainCharges ++ recaptureCharges
+  | _ => []
+
 def engineCharges (table : List (String × PropertyParams)) (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := g.household.raw
@@ -326,7 +558,7 @@ def engineCharges (table : List (String × PropertyParams)) (g : CanonGlobal) : 
          [charge .propertyRecurrent s!"{p.stateName} local property tax levies (state average effective rate)" v id
            (fun x => divR .halfUp (x * p.defaultEffE8) 100000000) (event := s!"asset {i+1}") (level := .local)
            (statute := stmt p p.defaultCite s!"no local rate given: the published state average effective rate {p.defaultEffE8} x 1e-8 of market value {v}")])
-  assetCharges ++ sdPropertyClassCharges g ++ miPropertyCharges g
+  assetCharges ++ sdPropertyClassCharges g ++ miPropertyCharges g ++ nvPropertyCharges g
 
 def engineNotes (table : List (String × PropertyParams)) (g : CanonGlobal) : List String :=
   if g.year != 2026 then [] else

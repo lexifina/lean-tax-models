@@ -485,7 +485,72 @@ def tnPropertyFamily : Family :=
 #guard tnFreezeCredit (Json.mkObj [("region", toJson "TN-Davidson-GSD"), ("baseTax", toJson (2000 : Int))]) 2434 50000 68 true == 434
 #guard tnFreezeCredit (Json.mkObj [("region", toJson "TN-Davidson-GSD"), ("baseTax", toJson (2000 : Int))]) 2434 65000 68 true == 0
 
-def families : List Family := [family, tnPropertyFamily]
+/-! ## County motor vehicle privilege (wheel) tax (Tenn. Code Ann. § 5-8-102, 2026)
+
+Official source fetched 2026-12-04:
+- Metro Government of Nashville and Davidson County Clerk, Vehicle Registration Fees
+  (`https://www.nashville.gov/departments/county-clerk/motor-vehicle-services/fees`, "© 2026 Official website of
+  Metro Nashville & Davidson County", sha256 `7a4348c099e6b4083258b4d760d68b03775b53bcffc93b54d70431d285d99f39`):
+  - Private Passenger Vehicles: "Metro Vehicle Regulatory Fee (Wheel Tax) $55.00"
+  - Motorcycles: "Metro Vehicle Regulatory Fee (Wheel Tax) $55.00"
+  - Commercial Vehicles: "Metro Vehicle Regulatory Fee (Wheel Tax) $66.00"
+
+Conditions (Tenn. Code Ann. § 5-8-102): county-adopted flat annual privilege tax per registered vehicle; rate varies
+by adopting county (Davidson County 2026 rates modelled above; other counties require an explicit `wheelTaxRate` in
+USD per vehicle; military/disabled exemptions not modelled). Guarded strictly to `g.year == 2026` and explicit
+`registeredVehicles > 0` so existing rows without `registeredVehicles` are unchanged.
+-/
+
+private def tnWheelObj (g : CanonGlobal) : Json :=
+  match input g "tnWheelTax" with
+  | some o => o
+  | none =>
+    if has g.household.raw "registeredVehicles" then g.household.raw
+    else g.raw
+
+def tnWheelTaxRate (o : Json) : Option (Int × String) :=
+  if has o "wheelTaxRate" && intField o "wheelTaxRate" > 0 then
+    some (intField o "wheelTaxRate", "stated county wheel tax rate")
+  else
+    let cty := (strField o "county").toLower
+    if cty == "davidson" || cty == "davidson county" || cty == "nashville" || cty == "metro nashville" then
+      let vc := (strField o "vehicleClass").toLower
+      let isComm := tnBool o "commercial" || vc == "commercial" || vc == "commercial_freight"
+      if isComm then some (66, "Davidson County commercial wheel tax ($66/vehicle)")
+      else some (55, "Davidson County passenger/motorcycle wheel tax ($55/vehicle)")
+    else none
+
+def tnWheelTaxCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let o := tnWheelObj g
+  let st :=
+    let s1 := strField o "usState"
+    if s1 != "" then s1
+    else
+      let s2 := strField g.household.raw "usState"
+      if s2 != "" then s2 else strField g.raw "usState"
+  if st != "TN" && !has g.household.raw "tnWheelTax" && !has g.raw "tnWheelTax" then [] else
+  let n := pos (intField o "registeredVehicles")
+  if n ≤ 0 then [] else
+  match tnWheelTaxRate o with
+  | none => []
+  | some (rate, label) =>
+    [charge .other "Tennessee county motor vehicle privilege (wheel) tax" n id (fun cnt => cnt * rate)
+      (level := .local)
+      (statute := s!"Tenn. Code Ann. § 5-8-102 (2026): {label}; Metro Nashville/Davidson County Clerk Vehicle Registration Fees (2026)")]
+
+def tnWheelTaxFamily : Family :=
+  { name := "4200 Tennessee county motor vehicle privilege (wheel) tax (2026)",
+    covers := [.other],
+    run := fun _ g _ => tnWheelTaxCharges g }
+
+-- 2026 hand-checked wheel tax guards
+#guard (tnWheelTaxRate (Json.mkObj [("county", toJson "Davidson")])).map Prod.fst == some 55
+#guard (tnWheelTaxRate (Json.mkObj [("county", toJson "Davidson"), ("vehicleClass", toJson "commercial")])).map Prod.fst == some 66
+#guard (tnWheelTaxRate (Json.mkObj [("county", toJson "Knox"), ("wheelTaxRate", toJson (36 : Int))])).map Prod.fst == some 36
+#guard (tnWheelTaxRate (Json.mkObj [("county", toJson "Unknown")])).isNone
+
+def families : List Family := [family, tnPropertyFamily, tnWheelTaxFamily]
 
 -- hand figures from the statute
 #guard exciseTax 450000 == 29250

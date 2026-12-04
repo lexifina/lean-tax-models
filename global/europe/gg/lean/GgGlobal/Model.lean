@@ -20,19 +20,64 @@ def incomeOf (c : Canon) (i : Nat) (a : Adult) : Int :=
   let sh (x : Int) : Int := if c.adults.length == 2 then (if i == 0 then half1 x else half2 x) else x
   pos (a.wages + a.selfEmployment + a.pension + sh c.interest + sh c.dividends + sh c.rentalIncome)
 
-def allowance (y : Nat) (x : Int) : Int :=
+/-- Children qualifying for Guernsey Family Allowance (age under 18).
+Family Allowances (Guernsey) Law, 1950; States of Guernsey guidance (gov.gg/familyallowance, 2026 rules):
+payable for children under school leaving age, aligned from 1 September 2026 to the academic year in which
+the child turns 18 (post-18 full-time education extension not separately flagged in Canon.Child). -/
+def eligibleChildren (c : Canon) : Int :=
+  ((c.children.filter fun ch => ch.age < 18).length : Int)
+
+/-- Whether the household qualifies for the 2026 Charge of Children income tax allowance.
+Income Tax (Guernsey) Law, 1975 s. 36; States of Deliberation Resolution (5 November 2025, Budget 2026
+Proposition 22); Revenue Service Monetary Values 2026 (V2, 16 July 2026) and Rates & Allowances guidance
+(gov.gg/RStax-rates-and-allowances): flat GBP 9,800 allowance (one per claimant) for a lone/single parent
+not cohabiting with a spouse or partner who is eligible for Guernsey Family Allowance (including where
+Family Allowance is not paid solely because gross household income is at or above GBP 125,000).
+Not modelled: married/cohabiting couple incapacity carer exception and adult children in higher education. -/
+def qualifiesChargeOfChildren (y : Nat) (c : Canon) : Bool :=
+  y ≥ 2026 && c.adults.length == 1 && !c.married && eligibleChildren c > 0
+
+/-- Guernsey Family Allowance (tax-free cash benefit) for 2026.
+Family Allowances (Guernsey) Law, 1950; States of Deliberation Resolution (5 November 2025, P.2025/123
+Resolution II.6) and States of Guernsey Leaflet 50 (Benefit Payment & Contribution Rates for 2026, p. 13):
+GBP 18.40 per eligible child per week from 5 January 2026 (52 weeks = GBP 956.80/yr per child), payable
+when gross household income is below GBP 125,000/yr. Guarded to tax year 2026+. -/
+def familyAllowance (y : Nat) (c : Canon) (hhIncome : Int) : Int :=
+  if y < 2026 || c.adults.isEmpty then 0 else
+  let n := eligibleChildren c
+  if n ≤ 0 || hhIncome ≥ 125000 then 0 else
+  divR .halfUp (n * 52 * 1840) 100
+
+/-- Personal allowance plus (for qualifying lone parents in 2026+) Charge of Children allowance (GBP 9,800),
+withdrawn consecutively at GBP 1 per GBP 5 of income above the withdrawal threshold (GBP 85,000 in 2026;
+gov.gg/wopa: Personal allowance withdrawn first, then Charge of children). -/
+def allowanceWith (y : Nat) (chargeOfChildren : Bool) (x : Int) : Int :=
   let (pa, thr) : Int × Int := if y ≥ 2026 then (15200, 85000) else (14600, 82500)
-  pos (pa - divR .down (pos (x - thr)) 5)
+  let coc : Int := if y ≥ 2026 && chargeOfChildren then 9800 else 0
+  pos (pa + coc - divR .down (pos (x - thr)) 5)
 
-def unitTax (y : Nat) (x : Int) : Int := min 320000 (bp (pos (x - allowance y x)) 2000)
+def allowance (y : Nat) (x : Int) : Int := allowanceWith y false x
 
-def taxOf (y : Nat) (c : Canon) : Int := isum (c.adults.zipIdx.map fun (a, i) => unitTax y (incomeOf c i a))
+def unitTaxWith (y : Nat) (chargeOfChildren : Bool) (x : Int) : Int :=
+  min 320000 (bp (pos (x - allowanceWith y chargeOfChildren x)) 2000)
+
+def unitTax (y : Nat) (x : Int) : Int := unitTaxWith y false x
+
+def taxOf (y : Nat) (c : Canon) : Int :=
+  let coc := qualifiesChargeOfChildren y c
+  isum (c.adults.zipIdx.map fun (a, i) => unitTaxWith y coc (incomeOf c i a))
 
 def out (y : Nat) (c : Canon) : Out :=
+  let hhIncome := isum (c.adults.zipIdx.map fun (a, i) => incomeOf c i a)
+  let coc := qualifiesChargeOfChildren y c
   let t := taxOf y c
-  Out.make c "GG" "GBP" t (detail := [Out.d "taxYear" (y : Int), Out.d "income" (isum ((c.adults.zipIdx.map fun (a, i) => incomeOf c i a)))])
-    (unsupported := ["social security contributions not modelled (incomplete)", "capital gains excluded; tax treatment not fully verified"]
-      ++ (if c.children.isEmpty then [] else ["child and other personal reliefs not modelled"]))
+  let famAllow := familyAllowance y c hhIncome
+  let det := [Out.d "taxYear" (y : Int), Out.d "income" hhIncome]
+    ++ (if y ≥ 2026 && famAllow > 0 then [Out.d "familyAllowance" famAllow] else [])
+    ++ (if y ≥ 2026 && coc then [Out.d "chargeOfChildrenAllowance" 9800] else [])
+  let unsup := ["social security contributions not modelled (incomplete)", "capital gains excluded; tax treatment not fully verified"]
+    ++ (if y < 2026 && !c.children.isEmpty then ["child and other personal reliefs not modelled"] else [])
+  Out.make c "GG" "GBP" t (benefits := famAllow) (detail := det) (unsupported := unsup)
 
 def country : Country := { code := "GG", name := "Guernsey", currency := "GBP", year := "2025", compute := out 2025 }
 def country26 : Country := { code := "GG", name := "Guernsey", currency := "GBP", year := "2026", compute := out 2026 }
@@ -195,5 +240,13 @@ def dated : DatedModel := { base := model, years := [model26] }
 #guard unitTax 2026 30000 == 2960
 #guard allowance 2025 155500 == 0
 #guard unitTax 2025 10000000 == 320000
+#guard allowanceWith 2026 true 85000 == 25000
+#guard allowanceWith 2026 true 161000 == 9800
+#guard allowanceWith 2026 true 210000 == 0
+#guard unitTaxWith 2026 true 40000 == 3000
+#guard familyAllowance 2026 { id := "t", children := [{ age := 5 }, { age := 8 }, { age := 12 }] } 70000 == 2870
+#guard familyAllowance 2026 { id := "t", children := [{ age := 5 }] } 124999 == 957
+#guard familyAllowance 2026 { id := "t", children := [{ age := 5 }] } 125000 == 0
+#guard familyAllowance 2025 { id := "t", children := [{ age := 5 }] } 40000 == 0
 
 end GgGlobal

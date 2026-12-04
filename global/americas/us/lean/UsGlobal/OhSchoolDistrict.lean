@@ -357,7 +357,230 @@ def ohPropertyFamily : Family :=
     covers := [.propertyRecurrent],
     run := fun _ g _ => ohPropertyCharges g }
 
-def families : List Family := [family, ohPropertyFamily]
+
+/-! ## Part 3: Ohio 2026 school district income tax employer withholding and sales/use tax rules (uso67, 4 Dec 2026)
+
+
+Official texts fetched & verified (2026-12-04):
+- R.C. 5747.06 (Employer's duty to withhold tax, incl. Ch. 5748 SDIT): fetched via https://codes.ohio.gov/ohio-revised-code/section-5747.06
+  ("every employer, including the state and its political subdivisions, maintaining an office or transacting business
+  within this state and making payment of any compensation to an employee who is a taxpayer shall deduct and withhold
+  from such compensation for each payroll period a tax ... substantially equivalent to the tax reasonably estimated
+  to be due from the employee under this chapter and Chapter 5748. of the Revised Code").
+  Statutory exclusions (A)(1)-(6): agricultural labor, domestic service, casual service <$300/quarter, foreign gov/intl org,
+  newspaper delivery under age 18, non-cash non-business services [all 6 modelled].
+  Conditions: OH employer nexus (`ohEmployerNexus`) [input], employee resides in taxing school district
+  (`schoolDistrictResident`) [input], enacted district rate (`schoolDistrictRateBp`) [input], base type
+  (`schoolTaxBase`: earnedIncome vs traditional with R.C. 5747.025 personal exemptions) [modelled].
+- R.C. 5739.02(A)(1) (5.75% state sales tax), (B)(18)-(19), (B)(42)(a),(g),(q), (B)(48), (B)(55), (B)(56), (B)(60)-(62), (B)(64):
+  fetched via https://codes.ohio.gov/ohio-revised-code/section-5739.02.
+- R.C. 5739.021, 5739.023, 5739.026 (County & transit authority permissive sales/use taxes):
+  ODT FY 2025 Annual Report, p. 139 (dam.assets.ohio.gov/.../2025annualreport.pdf):
+  "counties the option of levying a sales tax of up to 1.00 percent for county general revenue, plus an additional tax
+  of up to 0.50 percent ... R.C. 5739.026. ... counties other than those which have adopted a charter under Article X,
+  Section 3 of the Ohio Constitution (Cuyahoga and Summit) may levy an additional 0.50 percent tax exclusively for ...
+  a detention facility ... decreased by the amount the transit authority's rate exceeds 1.00 percent. ... Transit
+  authorities are also authorized to levy additional permissive sales and use taxes at rates of 0.05 percent to 1.50
+  percent, also in 0.05 percent increments. However, the transit authority rate cannot exceed 1.50 percent minus the
+  amount by which the rate of the county in the territory of the transit authority levied pursuant to R.C. 5739.021
+  exceeds 1.00 percent."
+- 2026 Ohio Sales Tax Holiday (R.C. 5739.02(B)(55) vs (B)(64) / § 5739.41):
+  ODT official announcement "Ohio Sales Tax Holiday 2026" (May 01, 2026, tax.ohio.gov):
+  "In 2026, Ohio will host the standard back-to-school sales tax holiday of three days, starting 12:00 a.m. Friday,
+  August 7th until 11:59 p.m. Sunday, August 9th. The exemption will apply to all items of clothing priced at $75 or
+  less, school supplies priced at $20 or less, and school instructional materials priced at $20 or less. Note: There
+  will be no expanded sales tax holiday on items $500 and under in 2026."
+  Conditions: Aug 7-9, 2026 (`holidayPeriod`) [input], non-business (`!tradeOrBusiness`) [modelled], per-item price
+  caps ($75 clothing, $20 school supplies/instructional materials) [modelled].
+-/
+
+/-- R.C. 5747.06(A) (2026): Ohio school district income tax employer withholding calculation. -/
+def ohSditWithholdingCalc2026 (comp rateBp : Int) (ohNexus sdResident excluded traditional : Bool) (exemptions : Int) : Int × Int :=
+  if !ohNexus || !sdResident || excluded || comp ≤ 0 || rateBp ≤ 0 then (0, 0)
+  else
+    let exDed :=
+      if traditional && exemptions > 0 then pos exemptions * UsGlobal.StatePitB2.ohExemption 2026 comp
+      else 0
+    let base := pos (comp - exDed)
+    let wh := divR .halfUp (base * pos rateBp) 10000
+    (base, wh)
+
+def ohSditWithholdingCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := g.household.raw
+  let c := g.raw.getObjValD "company"
+  let objOpt : Option Json :=
+    if has c "ohSditWithholding" then some (c.getObjValD "ohSditWithholding")
+    else if has h "ohSditWithholding" then some (h.getObjValD "ohSditWithholding")
+    else none
+  match objOpt with
+  | none => []
+  | some o =>
+    let st :=
+      if strField o "usState" != "" then strField o "usState"
+      else if strField c "usState" != "" then strField c "usState"
+      else strField h "usState"
+    if st != "OH" then [] else
+    let comp :=
+      if has o "compensation" then pos (intField o "compensation")
+      else if has o "wages" then pos (intField o "wages")
+      else isum (g.household.adults.map (·.wages))
+    let rateBp :=
+      if has o "schoolDistrictRateBp" then pos (intField o "schoolDistrictRateBp")
+      else pos (intField o "ohSchoolDistrictRateBp")
+    let ohNexus := boolVal o "ohEmployerNexus" true
+    let sdResident := boolVal o "schoolDistrictResident" true
+    let excluded :=
+      boolVal o "agriculturalLabor" false ||
+      boolVal o "domesticService" false ||
+      boolVal o "casualServiceUnder300Quarter" false ||
+      boolVal o "foreignGovOrIntlOrg" false ||
+      boolVal o "newspaperDeliveryUnder18" false ||
+      boolVal o "nonCashNonBusiness" false
+    let traditional := strField o "schoolTaxBase" == "traditional"
+    let exemptions := pos (intField o "exemptions")
+    let (base, wh) := ohSditWithholdingCalc2026 comp rateBp ohNexus sdResident excluded traditional exemptions
+    let dist := strField o "schoolDistrict"
+    [charge .payroll "Ohio school district income tax employer withholding" base id (fun _ => wh)
+      (level := .local)
+      (statute := s!"R.C. 5747.06(A) (employer duty to withhold Ch. 5748 SDIT; district {dist} rate {rateBp} bp; nexus={ohNexus}, sdResident={sdResident}, excluded={excluded}, traditional={traditional}, exemptions={exemptions}); 2026")]
+
+def ohSditWithholdingFamily : Family :=
+  { name := "1322 US Ohio school district income tax employer withholding", covers := [.payroll],
+    run := fun _ g _ => ohSditWithholdingCharges g }
+
+/-- Snap permissive rate (basis points) down to a statutory 0.05% (5 bp) multiple (R.C. 5739.021, 5739.023, 5739.026). -/
+def ohSnap5Bp (bp : Int) : Int := (pos bp / 5) * 5
+
+/-- Effective county & transit authority permissive sales/use tax rates (bp) enforcing R.C. 5739.021, 5739.023, 5739.026 caps
+and the § 5739.021 / § 5739.023 interdependency (ODT FY 2025 Annual Report, p. 139). -/
+def ohPermissiveRatesBp (countyPermBp countyGenBp countyAddBp countyDetBp county021Bp transitBp : Int)
+    (hasBreakdown has021 charterCounty : Bool) : Int × Int :=
+  let tRaw := min 150 (ohSnap5Bp transitBp)
+  let tExcess := pos (tRaw - 100)
+  let (effCounty, c021) :=
+    if hasBreakdown then
+      let cGen := min 100 (ohSnap5Bp countyGenBp)
+      let cAdd := min 50 (ohSnap5Bp countyAddBp)
+      let cDet := if charterCounty then 0 else min (pos (50 - tExcess)) (ohSnap5Bp countyDetBp)
+      (cGen + cAdd + cDet, cGen + cDet)
+    else
+      let cRaw := min 150 (ohSnap5Bp countyPermBp)
+      let c021v := if has021 then min 150 (ohSnap5Bp county021Bp) else min 100 cRaw
+      (cRaw, c021v)
+  let c021Excess := pos (c021 - 100)
+  let effTransit := min (pos (150 - c021Excess)) tRaw
+  (effCounty, effTransit)
+
+/-- R.C. 5739.02(B) (2026): item-level Ohio sales and use tax exemption determination.
+Enforces statutory conditions: (B)(18) Rx drugs/insulin/diabetic supplies/medical oxygen; (B)(19) prescribed DME/prosthetics/
+mobility equipment; (B)(42)(a) raw materials excluding real property construction, (g) manufacturing equipment, (q) oil/gas
+production; § 5739.01(E) resale; (B)(48) feminine hygiene; (B)(55) 2026 standard Aug 7-9 holiday ($75 clothing, $20 school
+supplies/instructional materials, non-business only; NO $500 expanded § 5739.41 holiday in 2026 per ODT May 1, 2026 notice);
+(B)(56) Rx Medicaid adult diapers from Medicaid provider; (B)(60)-(62) children's diapers, wipes/creams, car seats. -/
+def ohItemExempt2026 (cat : String) (unitPrice : Int) (holidayPeriod tradeOrBusiness prescribed medicaidRecipient
+    medicaidProvider realPropConst : Bool) : Bool :=
+  match cat with
+  | "rxDrugs" | "insulin" | "diabeticSupplies" | "medicalOxygen" => true
+  | "prosthetics" | "dmeHomeUse" | "mobilityEquipment" => prescribed
+  | "feminineHygiene" => true
+  | "adultDiapers" => prescribed && medicaidRecipient && medicaidProvider
+  | "childDiapers" | "childWipesCreams" | "childCarSeat" => true
+  | "rawMaterials" => !realPropConst
+  | "manufacturingEquipment" | "oilGasProduction" | "resale" => true
+  | "clothing" => holidayPeriod && !tradeOrBusiness && unitPrice ≤ 75
+  | "schoolSupplies" | "schoolInstructionalMaterial" => holidayPeriod && !tradeOrBusiness && unitPrice ≤ 20
+  | _ => false
+
+def ohItemTaxable (o item : Json) : Int :=
+  let cat := strField item "category"
+  let unitPrice :=
+    if has item "unitPrice" then pos (intField item "unitPrice")
+    else if has item "price" then pos (intField item "price")
+    else pos (intField item "amount")
+  let qty := if has item "qty" then max 1 (intField item "qty") else 1
+  let holiday := boolVal item "holidayPeriod" (boolVal o "holidayPeriod" false)
+  let bus := boolVal item "tradeOrBusiness" (boolVal o "tradeOrBusiness" false)
+  let rx := boolVal item "prescribed" (boolVal o "prescribed" false)
+  let mRec := boolVal item "medicaidRecipient" (boolVal o "medicaidRecipient" false)
+  let mProv := boolVal item "medicaidProvider" (boolVal o "medicaidProvider" false)
+  let realC := boolVal item "realPropertyConstruction" (boolVal o "realPropertyConstruction" false)
+  if ohItemExempt2026 cat unitPrice holiday bus rx mRec mProv realC then 0
+  else unitPrice * qty
+
+def ohSalesUseCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := g.household.raw
+  let c := g.raw.getObjValD "company"
+  let objOpt : Option Json :=
+    if has h "ohSalesUse" then some (h.getObjValD "ohSalesUse")
+    else if has c "ohSalesUse" then some (c.getObjValD "ohSalesUse")
+    else none
+  match objOpt with
+  | none => []
+  | some o =>
+    let st :=
+      if strField o "usState" != "" then strField o "usState"
+      else if strField h "usState" != "" then strField h "usState"
+      else strField c "usState"
+    if st != "OH" then [] else
+    let taxableBase :=
+      match o.getObjVal? "items" with
+      | .ok (.arr arr) => isum (arr.toList.map (ohItemTaxable o))
+      | _ => ohItemTaxable o o
+    let hasBreakdown := has o "countyGeneralBp" || has o "countyAdditionalBp" || has o "countyDetentionBp"
+    let (effCountyBp, effTransitBp) :=
+      ohPermissiveRatesBp
+        (intField o "countyPermissiveBp")
+        (intField o "countyGeneralBp")
+        (intField o "countyAdditionalBp")
+        (intField o "countyDetentionBp")
+        (intField o "county5739_021Bp")
+        (intField o "transitBp")
+        hasBreakdown
+        (has o "county5739_021Bp")
+        (boolVal o "charterCounty" false)
+    let stateCharge :=
+      charge .vat "Ohio state sales and use tax" taxableBase id (fun x => divR .halfUp (x * 575) 10000)
+        (level := .state)
+        (statute := s!"R.C. 5739.02(A)(1) (5.75% state sales/use tax on taxable base {taxableBase}; exemptions per R.C. 5739.02(B)(18)-(19),(42),(48),(55),(56),(60)-(62)); 2026")
+    let countyCharges :=
+      if effCountyBp > 0 then
+        [charge .vat "Ohio county permissive sales and use tax" taxableBase id (fun x => divR .halfUp (x * effCountyBp) 10000)
+          (level := .local)
+          (statute := s!"R.C. 5739.021, 5739.026 (county permissive sales/use tax {effCountyBp} bp, 0.05% increments); 2026")]
+      else []
+    let transitCharges :=
+      if effTransitBp > 0 then
+        [charge .vat "Ohio transit authority permissive sales and use tax" taxableBase id (fun x => divR .halfUp (x * effTransitBp) 10000)
+          (level := .local)
+          (statute := s!"R.C. 5739.023 (transit authority permissive sales/use tax {effTransitBp} bp, capped at 1.50% minus county § 5739.021 excess over 1.00%); 2026")]
+      else []
+    stateCharge :: countyCharges ++ transitCharges
+
+def ohSalesUseFamily : Family :=
+  { name := "1323 US Ohio sales and use tax (permissive rates and exemptions)", covers := [.vat],
+    run := fun _ g _ => ohSalesUseCharges g }
+
+-- Unit checks (#guard) for 2026 Ohio SDIT employer withholding and sales/use tax rules
+#guard ohSditWithholdingCalc2026 80000 100 true true false false 0 == (80000, 800)
+#guard ohSditWithholdingCalc2026 80000 100 true true false true 2 == (75700, 757)
+#guard ohSditWithholdingCalc2026 80000 100 true true true false 0 == (0, 0)
+#guard ohPermissiveRatesBp 150 0 0 0 0 100 false false false == (150, 100)
+#guard ohPermissiveRatesBp 0 100 50 50 0 125 true false false == (175, 125)
+#guard ohPermissiveRatesBp 0 100 0 50 0 150 true false false == (100, 150)
+#guard ohPermissiveRatesBp 150 0 0 0 125 150 false true false == (150, 125)
+#guard ohItemExempt2026 "dmeHomeUse" 500 false false true false false false == true
+#guard ohItemExempt2026 "dmeHomeUse" 500 false false false false false false == false
+#guard ohItemExempt2026 "adultDiapers" 100 false false true true true false == true
+#guard ohItemExempt2026 "adultDiapers" 100 false false true false true false == false
+#guard ohItemExempt2026 "clothing" 75 true false false false false false == true
+#guard ohItemExempt2026 "clothing" 76 true false false false false false == false
+#guard ohItemExempt2026 "electronics" 400 true false false false false false == false
+#guard ohItemExempt2026 "rawMaterials" 1000 false true false false false false == true
+#guard ohItemExempt2026 "rawMaterials" 1000 false true false false false true == false
+
+def families : List Family := [family, ohPropertyFamily, ohSditWithholdingFamily, ohSalesUseFamily]
 
 #guard earnedBase 50000 0 80000 == 50000
 #guard earnedBase 0 150000 150000 == 138525

@@ -816,13 +816,251 @@ def inCompute (g : CanonGlobal) : Option InR := do
   let eitc := if nonres then 0 else divR .down (f.eitc * 10) 100
   pure { agi, exemptions, inAgi, tax, nonref, eitc }
 
+/-- Indiana county income tax rates for tax year 2026 (IC 6-3.6), in parts per 1,000,000.
+Official source: Indiana Department of Revenue, Departmental Notice #1, Effective Oct. 1, 2026 (R47 / 10-26),
+https://www.in.gov/dor/files/dn01.pdf, fetched 2026-12-04 UTC,
+SHA256 224c907d478865bd948405a3c8cf6b7c0dbd8988d54c544405919c4f3c24cb32.
+Operative text: "Both the county of residence and the county of principal business or employment of an individual
+are determined on Jan. 1 of the calendar year in which the individual’s taxable year begins. If an individual
+resides in an Indiana county on Jan. 1, the rate corresponds to that county of residence. If the [individual]
+resides out-of-state on Jan. 1 but has his or her principal place of work or business in an Indiana county as
+of Jan. 1, he or she is subject to county tax at the rate corresponding to that Indiana county."
+"An asterisk (*) beside a county name indicates the rate has changed since Departmental Notice #1 was published
+on Jan. 1, 2026." (Only Boone County carries an asterisk for Oct. 1, 2026.)
+Supplemented by IN DOR Information Bulletin #32 (Dec. 2024, IC 6-3.6), https://www.in.gov/dor/files/ib32.pdf,
+SHA256 75a43283b41e762e7f9349334935295087bb9e960c48860966cdca18009df148: county tax applies to the same
+Indiana taxable income base (Indiana AGI less exemptions).
+Conditions: (1) tax year 2026 only [modelled]; (2) Jan. 1 Indiana county of residence (or principal place of
+work/business for nonresidents) supplied via household `county` or `inCounty` [input flag; omitted = no county
+charge]; (3) Boone County mid-year Oct. 1 rate change blending (3/4 pre-Oct. 1 + 1/4 post-Sept. 30 under IB #32)
+not modelled because pre-Oct. 1 Boone rate is not in Oct. 2026 DN #1 [noted]; (4) spouses with different Jan. 1
+counties, 30-day nonresident employee safe harbor (IC 6-3-2-27.5), and local credit for taxes paid to another
+state's locality [not modelled]. -/
+def inCountyRates26 : List (String × String × Int × Bool) := [
+  -- "County Name County Code County Tax Rate County Name County Code County Tax Rate Adams" (code 01): "0.016"
+  ("countynamecountycodecountytaxratecountynamecountycodecountytaxrateadams", "County Name County Code County Tax Rate County Name County Code County Tax Rate Adams", 16000, false),
+  -- "Allen" (code 02): "0.0159"
+  ("allen", "Allen", 15900, false),
+  -- "Bartholomew" (code 03): "0.0175"
+  ("bartholomew", "Bartholomew", 17500, false),
+  -- "Benton" (code 04): "0.0179"
+  ("benton", "Benton", 17900, false),
+  -- "Blackford" (code 05): "0.025"
+  ("blackford", "Blackford", 25000, false),
+  -- "Boone" (code 06): "0.0171*" (asterisk: changed Oct. 1, 2026 from Jan. 1, 2026)
+  ("boone", "Boone", 17100, true),
+  -- "Brown" (code 07): "0.025234"
+  ("brown", "Brown", 25234, false),
+  -- "Carroll" (code 08): "0.024733"
+  ("carroll", "Carroll", 24733, false),
+  -- "Cass" (code 09): "0.0295"
+  ("cass", "Cass", 29500, false),
+  -- "Clark" (code 10): "0.02"
+  ("clark", "Clark", 20000, false),
+  -- "Clay" (code 11): "0.0235"
+  ("clay", "Clay", 23500, false),
+  -- "Clinton" (code 12): "0.0265"
+  ("clinton", "Clinton", 26500, false),
+  -- "Crawford" (code 13): "0.0165"
+  ("crawford", "Crawford", 16500, false),
+  -- "Daviess" (code 14): "0.015"
+  ("daviess", "Daviess", 15000, false),
+  -- "Dearborn" (code 15): "0.014"
+  ("dearborn", "Dearborn", 14000, false),
+  -- "Decatur" (code 16): "0.0245"
+  ("decatur", "Decatur", 24500, false),
+  -- "DeKalb" (code 17): "0.0213"
+  ("dekalb", "DeKalb", 21300, false),
+  -- "Delaware" (code 18): "0.015"
+  ("delaware", "Delaware", 15000, false),
+  -- "Dubois" (code 19): "0.012"
+  ("dubois", "Dubois", 12000, false),
+  -- "Elkhart" (code 20): "0.02"
+  ("elkhart", "Elkhart", 20000, false),
+  -- "Fayette" (code 21): "0.0282"
+  ("fayette", "Fayette", 28200, false),
+  -- "Floyd" (code 22): "0.0189"
+  ("floyd", "Floyd", 18900, false),
+  -- "Fountain" (code 23): "0.021"
+  ("fountain", "Fountain", 21000, false),
+  -- "Franklin" (code 24): "0.017"
+  ("franklin", "Franklin", 17000, false),
+  -- "Fulton" (code 25): "0.0288"
+  ("fulton", "Fulton", 28800, false),
+  -- "Gibson" (code 26): "0.013"
+  ("gibson", "Gibson", 13000, false),
+  -- "Grant" (code 27): "0.0275"
+  ("grant", "Grant", 27500, false),
+  -- "Greene" (code 28): "0.0235"
+  ("greene", "Greene", 23500, false),
+  -- "Hamilton" (code 29): "0.011"
+  ("hamilton", "Hamilton", 11000, false),
+  -- "Hancock" (code 30): "0.0194"
+  ("hancock", "Hancock", 19400, false),
+  -- "Harrison" (code 31): "0.01"
+  ("harrison", "Harrison", 10000, false),
+  -- "Hendricks" (code 32): "0.017"
+  ("hendricks", "Hendricks", 17000, false),
+  -- "Henry" (code 33): "0.0202"
+  ("henry", "Henry", 20200, false),
+  -- "Howard" (code 34): "0.0235"
+  ("howard", "Howard", 23500, false),
+  -- "Huntington" (code 35): "0.0195"
+  ("huntington", "Huntington", 19500, false),
+  -- "Jackson" (code 36): "0.021"
+  ("jackson", "Jackson", 21000, false),
+  -- "Jasper" (code 37): "0.02864"
+  ("jasper", "Jasper", 28640, false),
+  -- "Jay" (code 38): "0.025"
+  ("jay", "Jay", 25000, false),
+  -- "Jefferson" (code 39): "0.0103"
+  ("jefferson", "Jefferson", 10300, false),
+  -- "Jennings" (code 40): "0.025"
+  ("jennings", "Jennings", 25000, false),
+  -- "Johnson" (code 41): "0.014"
+  ("johnson", "Johnson", 14000, false),
+  -- "Knox" (code 42): "0.017"
+  ("knox", "Knox", 17000, false),
+  -- "Kosciusko" (code 43): "0.01"
+  ("kosciusko", "Kosciusko", 10000, false),
+  -- "LaGrange" (code 44): "0.0165"
+  ("lagrange", "LaGrange", 16500, false),
+  -- "Lake" (code 45): "0.015"
+  ("lake", "Lake", 15000, false),
+  -- "LaPorte" (code 46): "0.0145"
+  ("laporte", "LaPorte", 14500, false),
+  -- "Lawrence" (code 47): "0.0175"
+  ("lawrence", "Lawrence", 17500, false),
+  -- "Madison" (code 48): "0.0225"
+  ("madison", "Madison", 22500, false),
+  -- "Marion" (code 49): "0.0202"
+  ("marion", "Marion", 20200, false),
+  -- "Marshall" (code 50): "0.0125"
+  ("marshall", "Marshall", 12500, false),
+  -- "Martin" (code 51): "0.025"
+  ("martin", "Martin", 25000, false),
+  -- "Miami" (code 52): "0.0254"
+  ("miami", "Miami", 25400, false),
+  -- "Monroe" (code 53): "0.0214"
+  ("monroe", "Monroe", 21400, false),
+  -- "Montgomery" (code 54): "0.0265"
+  ("montgomery", "Montgomery", 26500, false),
+  -- "Morgan" (code 55): "0.0272"
+  ("morgan", "Morgan", 27200, false),
+  -- "Newton" (code 56): "0.01"
+  ("newton", "Newton", 10000, false),
+  -- "Noble" (code 57): "0.0175"
+  ("noble", "Noble", 17500, false),
+  -- "Ohio" (code 58): "0.02"
+  ("ohio", "Ohio", 20000, false),
+  -- "Orange" (code 59): "0.0175"
+  ("orange", "Orange", 17500, false),
+  -- "Owen" (code 60): "0.025"
+  ("owen", "Owen", 25000, false),
+  -- "Parke" (code 61): "0.0265"
+  ("parke", "Parke", 26500, false),
+  -- "Perry" (code 62): "0.014"
+  ("perry", "Perry", 14000, false),
+  -- "Pike" (code 63): "0.012"
+  ("pike", "Pike", 12000, false),
+  -- "Porter" (code 64): "0.005"
+  ("porter", "Porter", 5000, false),
+  -- "Posey" (code 65): "0.0145"
+  ("posey", "Posey", 14500, false),
+  -- "Pulaski" (code 66): "0.0285"
+  ("pulaski", "Pulaski", 28500, false),
+  -- "Putnam" (code 67): "0.023"
+  ("putnam", "Putnam", 23000, false),
+  -- "Randolph" (code 68): "0.03"
+  ("randolph", "Randolph", 30000, false),
+  -- "Ripley" (code 69): "0.0238"
+  ("ripley", "Ripley", 23800, false),
+  -- "Rush" (code 70): "0.0215"
+  ("rush", "Rush", 21500, false),
+  -- "St. Joseph" (code 71): "0.0175"
+  ("stjoseph", "St. Joseph", 17500, false),
+  -- "Scott" (code 72): "0.0216"
+  ("scott", "Scott", 21600, false),
+  -- "Shelby" (code 73): "0.017"
+  ("shelby", "Shelby", 17000, false),
+  -- "Spencer" (code 74): "0.008"
+  ("spencer", "Spencer", 8000, false),
+  -- "Starke" (code 75): "0.0171"
+  ("starke", "Starke", 17100, false),
+  -- "Steuben" (code 76): "0.0199"
+  ("steuben", "Steuben", 19900, false),
+  -- "Sullivan" (code 77): "0.017"
+  ("sullivan", "Sullivan", 17000, false),
+  -- "Switzerland" (code 78): "0.0145"
+  ("switzerland", "Switzerland", 14500, false),
+  -- "Tippecanoe" (code 79): "0.0128"
+  ("tippecanoe", "Tippecanoe", 12800, false),
+  -- "Tipton" (code 80): "0.026"
+  ("tipton", "Tipton", 26000, false),
+  -- "Union" (code 81): "0.0275"
+  ("union", "Union", 27500, false),
+  -- "Vanderburgh" (code 82): "0.0125"
+  ("vanderburgh", "Vanderburgh", 12500, false),
+  -- "Vermillion" (code 83): "0.015"
+  ("vermillion", "Vermillion", 15000, false),
+  -- "Vigo" (code 84): "0.02"
+  ("vigo", "Vigo", 20000, false),
+  -- "Wabash" (code 85): "0.029"
+  ("wabash", "Wabash", 29000, false),
+  -- "Warren" (code 86): "0.0212"
+  ("warren", "Warren", 21200, false),
+  -- "Warrick" (code 87): "0.01"
+  ("warrick", "Warrick", 10000, false),
+  -- "Washington" (code 88): "0.02"
+  ("washington", "Washington", 20000, false),
+  -- "Wayne" (code 89): "0.0125"
+  ("wayne", "Wayne", 12500, false),
+  -- "Wells" (code 90): "0.021"
+  ("wells", "Wells", 21000, false),
+  -- "White" (code 91): "0.0232"
+  ("white", "White", 23200, false),
+  -- "Whitley" (code 92): "0.016829"
+  ("whitley", "Whitley", 16829, false)
+]
+
+def inNormCounty (s : String) : String :=
+  let cs := s.toLower.toList.filter fun c => c != '.' && c != ' ' && c != '-' && c != '\t' && c != '\r' && c != '\n'
+  let s1 := String.ofList cs
+  let s2 := if s1.startsWith "saint" then "st" ++ String.ofList (s1.toList.drop 5) else s1
+  if s2.endsWith "county" then String.ofList (s2.toList.take (s2.toList.length - 6)) else s2
+
+#guard inNormCounty "Marion" == "marion"
+#guard inNormCounty "Marion County" == "marion"
+#guard inNormCounty "St. Joseph County" == "stjoseph"
+#guard inNormCounty "Saint Joseph" == "stjoseph"
+#guard inNormCounty "De Kalb" == "dekalb"
+#guard inNormCounty "La Porte" == "laporte"
+#guard inCountyRates26.length == 92
+
+def inCountyLookup26 (h : Json) : Option (String × Int × Bool) :=
+  let raw := if strField h "county" != "" then strField h "county" else strField h "inCounty"
+  if raw == "" then none else
+  let key := inNormCounty raw
+  (inCountyRates26.find? fun (k, _, _, _) => k == key).map fun (_, name, rate, changed) => (name, rate, changed)
+
 def inCharges (g : CanonGlobal) : List Charge :=
   match inCompute g with
   | none => []
   | some r =>
-    [charge .pit "Indiana adjusted gross income tax" r.agi (fun _ => r.inAgi) (fun _ => r.tax)
+    let stateCh := charge .pit "Indiana adjusted gross income tax" r.agi (fun _ => r.inAgi) (fun _ => r.tax)
       (credit := r.nonref + r.eitc) (refundable := decide (r.eitc > 0)) (level := .state)
-      (statute := s!"IC 6-3-1-3.5 (a) (federal AGI {r.agi}; (1), (8) subtractions; (3), (4), (5) exemptions {r.exemptions}), 6-3-2-6 (rent, at most $3,000), 6-3-2-1 (b) ({inRate g.year}/100 % on {r.inAgi}), 6-3.1-30.5-8 (50 % of the scholarship contribution: {r.nonref}), 6-3.1-21-6 (10 % of the federal EIC: {r.eitc}); tax years 2025, 2026")]
+      (statute := s!"IC 6-3-1-3.5 (a) (federal AGI {r.agi}; (1), (8) subtractions; (3), (4), (5) exemptions {r.exemptions}), 6-3-2-6 (rent, at most $3,000), 6-3-2-1 (b) ({inRate g.year}/100 % on {r.inAgi}), 6-3.1-30.5-8 (50 % of the scholarship contribution: {r.nonref}), 6-3.1-21-6 (10 % of the federal EIC: {r.eitc}); tax years 2025, 2026")
+    let countyCh : List Charge :=
+      if g.year != 2026 then [] else
+      match inCountyLookup26 (hr g) with
+      | none => []
+      | some (cname, rateMicro, changedOct) =>
+        let cTax := divR .halfUp (r.inAgi * rateMicro) 1000000
+        let octNote := if changedOct then "; rate effective Oct. 1, 2026 (*) — pre-Oct. 1 rate not in Oct. 2026 DN #1" else ""
+        [charge .pit s!"Indiana county income tax ({cname})" r.agi (fun _ => r.inAgi) (fun _ => cTax)
+          (level := .local)
+          (statute := s!"IC 6-3.6; IN DOR Departmental Notice #1 (Eff. Oct. 1, 2026, R47/10-26) & IB #32: {cname} County rate {rateMicro}/1000000 on Indiana taxable income {r.inAgi}{octNote}; tax year 2026")]
+    stateCh :: countyCh
 
 def inNotes (g : CanonGlobal) : List String :=
   let h := hr g
@@ -831,7 +1069,12 @@ def inNotes (g : CanonGlobal) : List String :=
   (if nonresident h && !anyKey h ["inSourceIncome", "inSourceWages"] then
     ["1100 incomplete: Indiana nonresident with no inSourceIncome / inSourceWages: wages and self-employment income read as Indiana-source (IC 6-3-2-1 (b))"] else []) ++
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Indiana income tax is read only for 2025 and 2026"] else
-  ["1100 incomplete: Indiana county income taxes (IC 6-3.6), the other 6-3-1-3.5 and 6-3-2 deductions and the other IC 6-3-3 and 6-3.1 credits are not modelled; the scholarship credit's yearly state cap and carryforward are not applied"]
+  match (if g.year == 2026 then inCountyLookup26 h else none) with
+  | some (cname, _, changedOct) =>
+    (if changedOct then [s!"1100 incomplete: {cname} County changed its local income tax rate on Oct. 1, 2026 (DN #1 asterisk); using the Oct. 1, 2026 rate because pre-Oct. 1 rate is not in Oct. 2026 DN #1 (IB #32 blends 3/4 old + 1/4 new)"] else []) ++
+    ["1100 incomplete: the other IC 6-3-1-3.5 and 6-3-2 deductions, other IC 6-3-3 and 6-3.1 credits, different-county spouses, and IC 6-3-2-27.5 30-day nonresident rule are not modelled; the scholarship credit's yearly state cap and carryforward are not applied"]
+  | none =>
+    ["1100 incomplete: Indiana county income taxes (IC 6-3.6), the other 6-3-1-3.5 and 6-3-2 deductions and the other IC 6-3-3 and 6-3.1 credits are not modelled; the scholarship credit's yearly state cap and carryforward are not applied"]
 
 /-- Va. Code § 58.1-390.3 (version 11/30/2026), elective pass-through entity tax, taxable years from 2021:
 B "A tax at the rate of 5.75 percent is hereby annually imposed on the Virginia taxable income ... attributable to eligible

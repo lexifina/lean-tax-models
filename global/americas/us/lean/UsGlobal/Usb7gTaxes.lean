@@ -195,18 +195,40 @@ def r_1465d072 (g : CanonGlobal) : List Charge :=
 
 -- snippet 1477f01c
 -- USC-AR-1477f01c | Ark. Code § 26-51-205(a)(5), (b)(5)
+-- USC-AR-e576459e | Ark. Code §§ 26-51-202(f), 26-51-709, 26-51-717 (Act 719 of 2025, eff. TY 2026+):
+--   § 26-51-202(f): nonresident with no physical presence subject to tax if AR receipts exceed $250,000
+--   in the current or immediately preceding tax year; § 26-51-709: single-receipts-factor apportionment;
+--   § 26-51-717(a): market-based sourcing for receipts other than sales of tangible personal property.
 def r_1477f01c (g : CanonGlobal) : List Charge :=
   match input g "arCorporateIncome" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .cit s!"Arkansas corporate income tax" (pos (intField o "netIncome")) id (fun x =>
-      let b1 := min x 3000 * 100 / 10000
-      let b2 := min (max (x - 3000) 0) 3000 * 200 / 10000
-      let b3 := min (max (x - 6000) 0) 5000 * 300 / 10000
-      let b4 := max (x - 11000) 0 * 430 / 10000
-      b1 + b2 + b3 + b4)
-       (level := .state) (statute := s!"Ark. Code § 26-51-205(a)(5), (b)(5): 1%/2%/3%/4.3% corporate income tax; {g.year}")]
+    let netInc := pos (intField o "netIncome")
+    let arReceipts :=
+      if has o "arReceipts" then pos (intField o "arReceipts")
+      else pos (intField o "arTppReceipts") + pos (intField o "arServiceMarketReceipts") + pos (intField o "arIntangibleMarketReceipts")
+    let priorArReceipts := pos (intField o "priorYearArReceipts")
+    let everywhereReceipts := pos (intField o "everywhereReceipts")
+    let noPhys := boolField o "noPhysicalPresence"
+    if g.year >= 2026 && noPhys && arReceipts <= 250000 && priorArReceipts <= 250000 then []
+    else
+      let base :=
+        if g.year >= 2026 && everywhereReceipts > 0 then
+          netInc * min arReceipts everywhereReceipts / everywhereReceipts
+        else netInc
+      let citStatute :=
+        if g.year >= 2026 && (everywhereReceipts > 0 || noPhys) then
+          s!"Ark. Code §§ 26-51-205(a)(5),(b)(5), 26-51-202(f), 26-51-709, 26-51-717 (Act 719 of 2025): single-receipts-factor market-based sourcing & $250,000 economic nexus; {g.year}"
+        else
+          s!"Ark. Code § 26-51-205(a)(5), (b)(5): 1%/2%/3%/4.3% corporate income tax; {g.year}"
+      [charge .cit s!"Arkansas corporate income tax" base id (fun x =>
+        let b1 := min x 3000 * 100 / 10000
+        let b2 := min (max (x - 3000) 0) 3000 * 200 / 10000
+        let b3 := min (max (x - 6000) 0) 5000 * 300 / 10000
+        let b4 := max (x - 11000) 0 * 430 / 10000
+        b1 + b2 + b3 + b4)
+         (level := .state) (statute := citStatute)]
 
 -- snippet 1951992e
 -- USC-ME-1951992e | 36 M.R.S. § 4104
@@ -901,13 +923,31 @@ def r_7b9c38a0 (g : CanonGlobal) : List Charge :=
 
 -- snippet 7e89d578
 -- USC-AR-7e89d578 | DFA Sales & Use Tax FAQs
+-- USC-AR-2891ddd0 | Ark. Code §§ 26-74-201 et seq., 26-75-201 et seq.; DFA Sales & Use Tax FAQs:
+--   Destination-sourced city and county local sales and use tax at jurisdiction rate; $2,500
+--   single-transaction cap applies to motor vehicles licensed for highway use, aircraft, watercraft,
+--   manufactured housing (and business purchase rebate on invoices exceeding $2,500).
 def r_7e89d578 (g : CanonGlobal) : List Charge :=
   match input g "arCombinedSalesUseTax" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Arkansas combined state sales and use tax" (pos (intField o "taxableSales")) id (fun x => x * 650 / 10000)
-       (level := .state) (statute := s!"DFA Sales & Use Tax FAQs: 6.5% combined state sales and use tax; {g.year}")]
+    let sales := pos (intField o "taxableSales")
+    let stateCharge :=
+      charge .salesTax s!"Arkansas combined state sales and use tax" sales id (fun x => x * 650 / 10000)
+        (level := .state) (statute := s!"DFA Sales & Use Tax FAQs: 6.5% combined state sales and use tax; {g.year}")
+    let localBp :=
+      if has o "localRateBp" then pos (intField o "localRateBp")
+      else pos (intField o "cityRateBp") + pos (intField o "countyRateBp")
+    let localCharges :=
+      if g.year == 2026 && localBp > 0 then
+        let localBase :=
+          if boolField o "singleTransactionCap" || boolField o "businessPurchaseRebate" then min sales 2500
+          else sales
+        [charge .salesTax s!"Arkansas local city and county sales and use tax" localBase id (fun x => x * localBp / 10000)
+           (level := .local) (statute := s!"Ark. Code §§ 26-74-201 et seq., 26-75-201 et seq.; DFA Sales & Use Tax FAQs ($2,500 single-transaction cap where applicable); {g.year}")]
+      else []
+    stateCharge :: localCharges
 
 -- snippet 8110f23f
 -- USC-WA-8110f23f | RCW 67.28.180; RCW 67.28.181

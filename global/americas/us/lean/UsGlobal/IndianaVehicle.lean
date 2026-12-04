@@ -68,25 +68,101 @@ def amount? (price age : Int) : Option Int :=
 def has (j : Json) (key : String) : Bool :=
   match j.getObjVal? key with | .ok .null => false | .ok _ => true | .error _ => false
 
-/-- Only an expressly ordinary, full-year Indiana passenger registration due in 2026. -/
+
+/-- Indiana annual recreational vehicle excise tax (IC 6-6-5.1), registration year 2026.
+Official Indiana BMV, Excise Tax Information,
+https://www.in.gov/bmv/fees-taxes/vehicle-registration-fees-and-taxes/excise-tax-information
+(Copyright 2026 State of Indiana, fetched 2026-12-04 UTC,
+SHA256 22c2c2e91707d915296211a0e7e8e71f1d5539261ab6e2ca490646a13283b116).
+Operative text: "Recreational Vehicle Excise Tax — The excise tax amount is based on the vehicle class and age.
+The age of a vehicle is determined by subtracting the model year from the calendar year in which the vehicle
+is due to be registered. The class of a vehicle is based on the vehicle value as determined by the
+manufacturer’s original retail price."
+Conditions: (1) registration year 2026 [modelled]; (2) kind="vehicle", region="IN", usInVehicleCategory in
+{"rv","recreational","recreational_vehicle"} [input flags]; (3) full annual excise with no credits or exemptions
+(usInFullAnnualExcise=true, usInNoCreditOrExemption=true) [input flags]; (4) original retail price and model year
+(and matching usInVehicleAge if supplied) [modelled]; (5) partial-year proration and credits/exemptions
+[not modelled]. -/
+def rvAmounts : List (Option Int × List Int) := [
+  -- "CLASS 1 Price: $0 to $2,249"; Age 0..9+: "$15", "$12", "$12", "$12", "$12", "$12", "$12", "$12", "$12", "$12".
+  (some 2249, [15, 12, 12, 12, 12, 12, 12, 12, 12, 12]),
+  -- "CLASS 2 Price: $2,250 to $3,999"; Age 0..9+: "$36", "$31", "$26", "$20", "$15", "$12", "$12", "$12", "$12", "$12".
+  (some 3999, [36, 31, 26, 20, 15, 12, 12, 12, 12, 12]),
+  -- "CLASS 3 Price: $4,000 to $6,999"; Age 0..9+: "$50", "$43", "$35", "$28", "$20", "$15", "$12", "$12", "$12", "$12".
+  (some 6999, [50, 43, 35, 28, 20, 15, 12, 12, 12, 12]),
+  -- "CLASS 4 Price: $7,000 to $9,999"; Age 0..9+: "$59", "$51", "$41", "$38", "$34", "$26", "$16", "$13", "$12", "$12".
+  (some 9999, [59, 51, 41, 38, 34, 26, 16, 13, 12, 12]),
+  -- "CLASS 5 Price: $10,000 to $14,999"; Age 0..9+: "$103", "$91", "$75", "$62", "$53", "$41", "$32", "$21", "$13", "$12".
+  (some 14999, [103, 91, 75, 62, 53, 41, 32, 21, 13, 12]),
+  -- "CLASS 6 Price: $15,000 to $21,999"; Age 0..9+: "$164", "$148", "$131", "$110", "$89", "$68", "$53", "$36", "$23", "$12".
+  (some 21999, [164, 148, 131, 110, 89, 68, 53, 36, 23, 12]),
+  -- "CLASS 7 Price: $22,000 to $29,999"; Age 0..9+: "$241", "$212", "$185", "$161", "$131", "$108", "$86", "$71", "$35", "$12".
+  (some 29999, [241, 212, 185, 161, 131, 108, 86, 71, 35, 12]),
+  -- "CLASS 8 Price: $30,000 to $42,499"; Age 0..9+: "$346", "$302", "$261", "$223", "$191", "$155", "$126", "$97", "$48", "$17".
+  (some 42499, [346, 302, 261, 223, 191, 155, 126, 97, 48, 17]),
+  -- "CLASS 9 Price: $42,500 to $49,999"; Age 0..9+: "$470", "$412", "$360", "$307", "$253", "$204", "$163", "$116", "$55", "$25".
+  (some 49999, [470, 412, 360, 307, 253, 204, 163, 116, 55, 25]),
+  -- "CLASS 10 Price: $50,000 to $59,999"; Age 0..9+: "$667", "$572", "$507", "$407", "$341", "$279", "$224", "$154", "$70", "$33".
+  (some 59999, [667, 572, 507, 407, 341, 279, 224, 154, 70, 33]),
+  -- "CLASS 11 Price: $60,000 to $69,999"; Age 0..9+: "$879", "$763", "$658", "$574", "$489", "$400", "$317", "$214", "$104", "$46".
+  (some 69999, [879, 763, 658, 574, 489, 400, 317, 214, 104, 46]),
+  -- "CLASS 12 Price: $70,000 to $79,999"; Age 0..9+: "$1,045", "$907", "$782", "$682", "$581", "$475", "$377", "$254", "$123", "$55".
+  (some 79999, [1045, 907, 782, 682, 581, 475, 377, 254, 123, 55]),
+  -- "CLASS 13 Price: $80,000 to $89,999"; Age 0..9+: "$1,235", "$1,072", "$924", "$806", "$687", "$562", "$445", "$300", "$146", "$64".
+  (some 89999, [1235, 1072, 924, 806, 687, 562, 445, 300, 146, 64]),
+  -- "CLASS 14 Price: $90,000 to $99,999"; Age 0..9+: "$1,425", "$1,236", "$1,066", "$929", "$793", "$648", "$514", "$346", "$168", "$74".
+  (some 99999, [1425, 1236, 1066, 929, 793, 648, 514, 346, 168, 74]),
+  -- "CLASS 15 Price: $100,000 to $149,999"; Age 0..9+: "$1,615", "$1,401", "$1,208", "$1,053", "$898", "$734", "$582", "$392", "$190", "$84".
+  (some 149999, [1615, 1401, 1208, 1053, 898, 734, 582, 392, 190, 84]),
+  -- "CLASS 16 Price: $150,000 to $199,999"; Age 0..9+: "$1,805", "$1,566", "$1,350", "$1,177", "$1,004", "$821", "$651", "$439", "$213", "$94".
+  (some 199999, [1805, 1566, 1350, 1177, 1004, 821, 651, 439, 213, 94]),
+  -- "CLASS 17 Price: $200,000 and over"; Age 0..9+: "$2,375", "$2,060", "$1,777", "$1,549", "$1,321", "$1,080", "$856", "$577", "$280", "$123".
+  (none, [2375, 2060, 1777, 1549, 1321, 1080, 856, 577, 280, 123])
+]
+
+def rvAmount? (price age : Int) : Option Int :=
+  if price < 0 then none else if age < 0 then none else
+  match rvAmounts.find? (fun (upper, _) =>
+    match upper with | some limit => decide (price ≤ limit) | none => true) with
+  | none => none
+  | some (_, row) => row[(if age ≥ 9 then 9 else age.toNat)]?
+
+/-- Expressly ordinary, full-year Indiana passenger vehicle (IC 6-6-5) or recreational vehicle (IC 6-6-5.1)
+registration due in 2026. Accepts assets at top-level `assets` or nested under `household.assets`. -/
 def charges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-  (match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []).zipIdx.filterMap fun (a, i) =>
+  let topAssets := match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []
+  let hhAssets := match (g.raw.getObjValD "household").getObjValD "assets" with | .arr a => a.toList | _ => []
+  (topAssets ++ hhAssets).zipIdx.filterMap fun (a, i) =>
     if strField a "kind" != "vehicle" || strField a "region" != "IN"
-        || strField a "usInVehicleCategory" != "passenger"
         || !boolField a "usInFullAnnualExcise"
         || !boolField a "usInNoCreditOrExemption"
         || !has a "usInOriginalRetailPrice"
-        || !has a "usInModelYear"
-        || !has a "usInVehicleAge" then none
+        || !has a "usInModelYear" then none
     else
+      let cat := (strField a "usInVehicleCategory").toLower
       let age := 2026 - intField a "usInModelYear"
-      if age != intField a "usInVehicleAge" then none else
-      (amount? (intField a "usInOriginalRetailPrice") age).map fun due =>
-        flatCharge .useOfGoods "Indiana annual passenger vehicle excise" due
-          (event := s!"asset {i + 1}") (level := .state)
-          (statute := "Indiana BMV, Excise Tax Information, current passenger schedule fetched 2026-11-27; 17 original-retail-price classes and age 0..9+ amounts; full annual Indiana registration, 2026")
+      if cat == "passenger" then
+        if !has a "usInVehicleAge" || age != intField a "usInVehicleAge" then none else
+        (amount? (intField a "usInOriginalRetailPrice") age).map fun due =>
+          flatCharge .useOfGoods "Indiana annual passenger vehicle excise" due
+            (event := s!"asset {i + 1}") (level := .state)
+            (statute := "Indiana BMV, Excise Tax Information, current passenger schedule fetched 2026-11-27; 17 original-retail-price classes and age 0..9+ amounts; full annual Indiana registration, 2026")
+      else if cat == "rv" || cat == "recreational" || cat == "recreational_vehicle" then
+        if has a "usInVehicleAge" && age != intField a "usInVehicleAge" then none else
+        (rvAmount? (intField a "usInOriginalRetailPrice") age).map fun due =>
+          flatCharge .useOfGoods "Indiana annual recreational vehicle excise" due
+            (event := s!"asset {i + 1}") (level := .state)
+            (statute := "Indiana BMV, Excise Tax Information (IC 6-6-5.1), 2026 recreational vehicle schedule fetched 2026-12-04; 17 original-retail-price classes ($0-$200,000+) and age 0..9+ amounts; full annual Indiana registration, 2026")
+      else none
 
+#guard rvAmount? 0 0 == some 15
+#guard rvAmount? 2249 0 == some 15
+#guard rvAmount? 2250 0 == some 36
+#guard rvAmount? 55000 2 == some 507
+#guard rvAmount? 200000 0 == some 2375
+#guard rvAmount? 250000 12 == some 123
+#guard rvAmount? (-1) 0 == none
 #guard amount? 0 0 == some 12
 #guard amount? 1499 0 == some 12
 #guard amount? 1500 0 == some 36

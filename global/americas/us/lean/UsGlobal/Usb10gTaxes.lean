@@ -772,7 +772,175 @@ def vtIncomeF : Family :=
     covers := [],
     run := fun _ g _ => r_vtPit g ++ r_vtFiduciary g ++ r_vtBusinessEntity g }
 
-def families : List Family := [family, alPropertyF, vtIncomeF]
+
+/-! ## Colorado local and vehicle taxes (2026; uso62)
+Official sources read 2026-12-04 (
+1. USC-CO-88424eec (Denver Occupational Privilege Tax / OPT, Colo. Const. art. XX, § 6; Denver Rev. Mun. Code ch. 53):
+   - Source: https://www.denvergov.org/Government/Agencies-Departments-Offices/Agencies-Departments-Offices-Directory/Department-of-Finance/Our-Divisions/Treasury/Business-Tax-Information
+     (sha256 d2d7ca13d509f78acd66921340ed57920e407de02571a7575c667d0b2e3b50eb, cached 2026-12-04).
+   - Verbatim quotes: "Occupational Privilege Tax - $4.00 per month from employer and $5.75 per month from employee."
+     "Occupational Privilege Tax (OPT)/Head Tax: A monthly tax paid by both employers and employees when work is performed in Denver."
+     "Employers and employees; employer withholds the employee portion. Owners/partners owe the employer portion even if earnings are below $500."
+   - Year in force: 2026. Guarded to `g.year == 2026`.
+   - Conditions: Denver work location (`coDenverOpt` input key, input flag); employee monthly earnings >= $500 (`monthlyWages`, modelled);
+     owner/partner employer-portion liability regardless of $500 threshold (`isOwner` / `owners`, modelled); months worked (`months`, default 12, input flag);
+     portion selection (`role`: "employee", "employer", or "both" default, input flag); 501(c)(3) employer exemption not modelled.
+2. USC-CO-99877560 (Colorado local property tax mill levies, Colo. Rev. Stat. §§ 39-1-111, 29-1-301):
+   - Source: https://www.denvergov.org/files/assets/public/v/2/finance/documents/treasury/real-property-insert.pdf
+     (sha256 953293f57e870ee74718e587f3726120dbcede9d51cf7ed88ca5726469d51643, cached 2026-12-04).
+   - Verbatim quotes: "Property Tax Due = Assessed Value x Mill Levy"
+     "One mill equals one-thousandth of a dollar, or $1 of tax per $1,000 dollars of assessed value. Each taxing authority sets its own mill levy."
+     "The actual value shown on your statement also serves as your 2026 Notice of Valuation."
+   - Year in force: 2026. Guarded to `g.year == 2026`.
+   - Conditions: assessed value (`assessedValue`, input) and taxing-authority mill levy (`millsMilli` / component `*MillsMilli` in thousandths of a mill,
+     or integer `mills` / `countyMills` + `municipalMills` + `schoolMills` + `districtMills`, input); assessment-ratio derivation and homestead exemptions
+     are not modelled in this rule (separate CO homestead rule exists in Usb3gTaxes).
+3. USC-CO-aaead964 (Colorado EV registration and road usage equalization fee, Colo. Rev. Stat. §§ 42-3-304(25)(a), (25)(a.5), 43-4-217):
+   - Source: U.S. DOE Alternative Fuels Data Center, https://afdc.energy.gov/laws/all?state=CO
+     (sha256 47ed1a438f97b1b341f3c0e5bf34cbdbe886350fdd5ee6d79ada48d22dd5f737, fetched 2026-12-04).
+   - Verbatim quotes: "EV owners must pay an annual fee of $ 60.05 in addition to other registration fees. The Colorado Department of Revenue is
+     authorized to adjust the registration fee for inflation each fiscal year (FY). ... Additionally, the state may collect an EV road usage equalization
+     fee at the time of registration." Table: "2025-2026: All-Electric Vehicle Fee $16, Plug-In Hybrid Electric Vehicle Fee $11";
+     "2026-2027: All-Electric Vehicle Fee $26, Plug-In Hybrid Electric Vehicle Fee $13". "(Reference Colorado Revised Statutes 42-3-304 )".
+   - Year in force: 2026 (covering FY 2025-2026 Jan–Jun 2026 and FY 2026-2027 Jul–Dec 2026). Guarded to `g.year == 2026`.
+   - Conditions: electric vehicle registration (`coEvFee` input key); vehicle type (`vehicleType`: "BEV" default or "PHEV", input flag);
+     fiscal year period (`fiscalYear`: "2025-2026" default or "2026-2027", input flag); vehicle count (`vehicles`, default 1);
+     medium/heavy-duty GVWR additional fees and future FY CPI adjustments to the $60.05 base fee are not modelled.
+-/
+
+-- USC-CO-88424eec | Colo. Const. art. XX, § 6; Denver Rev. Mun. Code ch. 53
+def coDenverOptCents (monthlyWages months employees owners : Int) (isOwner : Bool) (role : String) : Int :=
+  let m := pos months
+  let empCount := if employees > 0 then employees else if monthlyWages >= 500 then 1 else 0
+  let ownCount := if owners > 0 then owners else if isOwner then 1 else 0
+  let empPart := if role == "employer" then 0 else empCount * m * 575
+  let erPart := if role == "employee" then 0 else (empCount + ownCount) * m * 400
+  empPart + erPart
+
+def r_coDenverOpt (g : CanonGlobal) : List Charge :=
+  match input g "coDenverOpt" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let mw := pos (intField o "monthlyWages")
+    let months := if has o "months" then pos (intField o "months") else 12
+    let employees := pos (intField o "employees")
+    let owners := pos (intField o "owners")
+    let isOwner := boolField o "isOwner"
+    let role := (strField o "role").toLower
+    let totalCents := coDenverOptCents mw months employees owners isOwner role
+    let due := divR .halfUp totalCents 100
+    [charge .other "Denver occupational privilege tax (OPT)" (mw * months) id (fun _ => due)
+      (level := .local)
+      (statute := "Colo. Const. art. XX, § 6; Denver Rev. Mun. Code ch. 53: $5.75/mo employee (>= $500/mo) and $4.00/mo employer/owner (2026)")]
+
+-- USC-CO-99877560 | Colo. Rev. Stat. §§ 39-1-111, 29-1-301
+def coMillLevyTax (assessedValue millsMilli mills : Int) : Int :=
+  let av := pos assessedValue
+  if millsMilli > 0 then divR .halfUp (av * millsMilli) 1000000
+  else divR .halfUp (av * pos mills) 1000
+
+def r_coLocalPropertyTax (g : CanonGlobal) : List Charge :=
+  match input g "coLocalPropertyTax" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let av := pos (intField o "assessedValue")
+    let millsMilli :=
+      pos (intField o "millsMilli") + pos (intField o "countyMillsMilli") +
+      pos (intField o "municipalMillsMilli") + pos (intField o "schoolMillsMilli") +
+      pos (intField o "districtMillsMilli")
+    let mills :=
+      pos (intField o "mills") + pos (intField o "countyMills") +
+      pos (intField o "municipalMills") + pos (intField o "schoolMills") +
+      pos (intField o "districtMills")
+    let due := coMillLevyTax av millsMilli mills
+    [charge .propertyRecurrent "Colorado local property tax (mill levy)" av id (fun _ => due)
+      (level := .local)
+      (statute := "Colo. Rev. Stat. §§ 39-1-111, 29-1-301: Property Tax Due = Assessed Value x Mill Levy (1 mill = $0.001; 2026)")]
+
+-- USC-CO-aaead964 | Colo. Rev. Stat. §§ 42-3-304(25)(a), (25)(a.5), 43-4-217
+def coEvFeeCents (vehicleType fiscalYear : String) (vehicles : Int) : Int :=
+  let n := pos vehicles
+  let isPhev := vehicleType.toUpper == "PHEV"
+  let isFy2627 := fiscalYear == "2026-2027"
+  let baseCents : Int := 6005
+  let roadCents : Int :=
+    if isFy2627 then (if isPhev then 1300 else 2600)
+    else (if isPhev then 1100 else 1600)
+  n * (baseCents + roadCents)
+
+def r_coEvFee (g : CanonGlobal) : List Charge :=
+  match input g "coEvFee" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let vt := if has o "vehicleType" then strField o "vehicleType" else "BEV"
+    let fy := if has o "fiscalYear" then strField o "fiscalYear" else "2025-2026"
+    let n := if has o "vehicles" then pos (intField o "vehicles") else 1
+    let due := divR .halfUp (coEvFeeCents vt fy n) 100
+    [charge .other "Colorado electric vehicle registration and road usage fee" n id (fun _ => due)
+      (level := .state)
+      (statute := s!"Colo. Rev. Stat. §§ 42-3-304(25)(a), (25)(a.5), 43-4-217: $60.05 EV fee + road usage equalization fee ({vt}, FY {fy}; 2026)")]
+
+#guard divR .halfUp (coDenverOptCents 5000 12 0 0 false "both") 100 == 117
+#guard divR .halfUp (coDenverOptCents 5000 12 0 0 false "employee") 100 == 69
+#guard divR .halfUp (coDenverOptCents 400 12 0 0 true "both") 100 == 48
+#guard divR .halfUp (coDenverOptCents 400 12 0 0 false "both") 100 == 0
+#guard coMillLevyTax 50000 0 80 == 4000
+#guard coMillLevyTax 40000 77500 0 == 3100
+#guard divR .halfUp (coEvFeeCents "BEV" "2025-2026" 1) 100 == 76
+#guard divR .halfUp (coEvFeeCents "PHEV" "2025-2026" 1) 100 == 71
+#guard divR .halfUp (coEvFeeCents "BEV" "2026-2027" 1) 100 == 86
+#guard divR .halfUp (coEvFeeCents "PHEV" "2026-2027" 1) 100 == 73
+
+def coTaxesF : Family :=
+  { name := "Colorado Denver OPT, local mill-levy property tax, and EV registration fee (2026)",
+    covers := [],
+    run := fun _ g _ => r_coDenverOpt g ++ r_coLocalPropertyTax g ++ r_coEvFee g }
+
+
+-- USC-DC-e469a7c7 | D.C. Code §§ 47-2301(a-1)(1)-(3), 47-2302(24); DC OTR Motor Vehicle Fuel Tax page
+-- Fetched 2026-12-04:
+--   code.dccouncil.gov/us/dc/council/code/sections/47-2301 (sha256 3aa9572f2df95aba61cb9f63762ba9e3f6b754940a6e3beab01263e6e318d437)
+--     § 47-2301(a-1)(1): "The District shall levy and collect a tax and surcharge on motor vehicle fuels sold or otherwise disposed of by an importer or by a user, or used for commercial purposes."
+--     § 47-2301(a-1)(2)(A): "The rate of tax shall be $.235 per gallon"
+--     § 47-2301(a-1)(3): "As of October 1, 2021, the surcharge shall be $.103 per gallon, increased annually, beginning with the fiscal year commencing on October 1, 2022, by the cost-of-living adjustment."
+--   code.dccouncil.gov/us/dc/council/code/sections/47-2302 (sha256 96536f04622d0013eca4396ef76e167a8e262ec83f963a1f04d6a630241123a3)
+--     § 47-2302(24): COLA = ratio of preceding calendar year Washington-Arlington-Alexandria MSA CPI-U to CY 2020 base year CPI-U.
+--   otr.cfo.dc.gov/page/motor-vehicle-fuel-tax (sha256 5ef4080a545bf7db7b3ef4528ecc64e4a81494a86e2d710de2be5ef4df058cc6)
+--     TY 2025 (beg. Oct 1, 2024): base tax $0.235/gal + surcharge $0.118/gal ($0.103 x CPI 1.1428) = $0.353/gal.
+--     TY 2026 (beg. Oct 1, 2025): base tax $0.235/gal + surcharge $0.122/gal ($0.103 x CPI 1.1798) = $0.357/gal.
+-- Conditions: importer/user sale, disposal, or commercial use of motor vehicle fuel in DC (input key `dcMotorFuel`
+-- with `gallons` or `motorFuelGallons`; optional `exempt` flag for statutory exemptions, default false).
+def dcMotorFuelRateMills (y : Nat) : Int × Int :=
+  if y == 2025 then (235, 118) else (235, 122)
+
+def r_dcMotorFuel (g : CanonGlobal) : List Charge :=
+  match input g "dcMotorFuel" with
+  | none => []
+  | some o =>
+    if !(g.year == 2025 || g.year == 2026) then [] else
+    if boolField o "exempt" then [] else
+    let gal := max (pos (intField o "gallons")) (pos (intField o "motorFuelGallons"))
+    if gal == 0 then [] else
+    let (baseMills, surMills) := dcMotorFuelRateMills g.year
+    let baseTax := divR .halfUp (gal * baseMills) 1000
+    let surTax := divR .halfUp (gal * surMills) 1000
+    [charge .excise "District of Columbia motor vehicle fuel tax" gal id (fun _ => baseTax)
+       (level := .state) (statute := s!"D.C. Code § 47-2301(a-1)(2)(A) ($0.235/gal; {g.year})"),
+     charge .excise "District of Columbia motor vehicle fuel local transportation surcharge" gal id (fun _ => surTax)
+       (level := .state) (statute := s!"D.C. Code §§ 47-2301(a-1)(3), 47-2302(24); DC OTR Motor Vehicle Fuel Tax ({g.year}: $0.{surMills}/gal)")]
+
+#guard (let (b, s) := dcMotorFuelRateMills 2025; divR .halfUp (10000 * b) 1000 + divR .halfUp (10000 * s) 1000) == 3530
+#guard (let (b, s) := dcMotorFuelRateMills 2026; divR .halfUp (10000 * b) 1000 + divR .halfUp (10000 * s) 1000) == 3570
+
+def dcMotorFuelF : Family :=
+  { name := "District of Columbia motor vehicle fuel tax and local transportation surcharge (2025-2026)",
+    covers := [],
+    run := fun _ g _ => r_dcMotorFuel g }
+
+def families : List Family := [family, alPropertyF, vtIncomeF, coTaxesF, dcMotorFuelF]
 
 end UsGlobal.Usb10gTaxes
 

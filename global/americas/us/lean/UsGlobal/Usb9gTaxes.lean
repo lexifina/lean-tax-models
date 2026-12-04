@@ -676,6 +676,253 @@ def family : Family :=
 
 end MtProperty
 
-def families : List Family := [family, MtProperty.family]
+
+namespace MtTaxes
+
+private def strF (j : Json) (k : String) : String :=
+  match j.getObjVal? k with
+  | .ok (.str s) => s
+  | _ => ""
+
+private def isMtObj (j : Json) : Bool :=
+  strF j "usState" == "MT" || strF j "state" == "MT"
+
+private def mtSource (g : CanonGlobal) (wrapper : String) : Option (Json × Bool) :=
+  match input g wrapper with
+  | some o => some (o, true)
+  | none =>
+    if isMtObj g.household.raw then some (g.household.raw, false)
+    else if isMtObj g.raw then some (g.raw, false)
+    else
+      let c := g.raw.getObjValD "company"
+      if isMtObj c then some (c, false) else none
+
+private def prevMtPit (prev : List Charge) : Int :=
+  prev.foldl (fun acc c => if c.tax == "Montana income tax" then acc + c.due else acc) 0
+
+/-- USC-MT-2391750f: Montana uniform tax penalties (TY2026).
+    Source: Mont. Code Ann. § 15-1-216(1)-(6), (8) (MCA 2025, in force 2026;
+    archive.legmt.gov/.../0150-0010-0020-0160.html).
+    - (1) Late filing: max($50, 5%/mo up to 25% of net tax due after withholding/estimated/credits).
+    - (2)(a)(i) General late payment: 0.5%/mo up to 12% (accrues daily per (2)(c); waived if paid
+      within 30 days of first notice, >=90% paid when due, or reasonable cause per (2)(a)(ii),(2)(d)).
+    - (2)(b)(i) Withholding / ch. 53, 65, 68 / Title 53 ch. 19 part 3 late payment: 1.5%/mo up to 15%.
+    - (3)(a)-(b) Substantial understatement: 20% of understatement exceeding max(10% tax required, $3,000)
+      for individual income tax (Title 15 ch. 30 except part 33), or > min(10% if >$10,000, $500,000) for
+      other covered taxes, reduced for substantial authority or adequate disclosure.
+    - (4)(a)-(b) Purposely/knowingly fail to file: 15%/mo up to 75% ($1,000 for ch. 30 part 33).
+    - (5)(a)-(b) Fraudulent return or credit claim: 75% of fraudulent underpayment or credit.
+    - (6) Frivolous return: $2,500.
+    - (8)(b) Excludes property taxes and Title 15 ch. 70 fuel taxes. -/
+def r_mt_2391750f (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  if g.year != 2026 then [] else
+  match mtSource g "mtPenalty" with
+  | none => []
+  | some (o, _) =>
+    if boolField o "isPropertyTax" || boolField o "isFuelTax" then [] else
+    let daysLate := pos (intField o "daysLate")
+    let monthsLateIn := pos (intField o "monthsLate")
+    let trig :=
+      daysLate > 0 || monthsLateIn > 0
+      || boolField o "lateFile" || boolField o "latePay"
+      || intField o "understatement" > 0
+      || boolField o "willfulFailureToFile"
+      || intField o "fraudulentUnderpayment" > 0
+      || intField o "fraudulentCredit" > 0
+      || boolField o "frivolousReturn"
+    if !trig then [] else
+    let paidPrior := pos (intField o "withholding") + pos (intField o "estimatedPayments") + pos (intField o "taxPaid")
+    let netDue :=
+      if has o "taxDue" then pos (intField o "taxDue")
+      else if has o "unpaidTax" then pos (intField o "unpaidTax")
+      else pos (prevMtPit prev - paidPrior)
+    let months :=
+      if has o "monthsLate" then monthsLateIn
+      else if daysLate > 0 then (daysLate + 29) / 30
+      else 0
+    -- (1) Late filing penalty
+    let doLateFile := (boolField o "lateFile" || ((daysLate > 0 || monthsLateIn > 0) && !boolField o "filedOnTime"))
+    let lateFilePen :=
+      if doLateFile && months > 0 && netDue > 0 then
+        max 50 (bpOf netDue (min 2500 (months * 500)))
+      else 0
+    -- (2) Late payment penalty (daily accrual per (2)(c))
+    let doLatePay :=
+      (boolField o "latePay" || ((daysLate > 0 || monthsLateIn > 0) && !boolField o "paidOnTime"))
+      && netDue > 0
+      && !boolField o "reasonableCause"
+      && !boolField o "paidWithin30DaysOfNotice"
+    let latePayPen :=
+      if !doLatePay then 0
+      else if boolField o "isWithholdingOrSpecial" then
+        if daysLate > 0 && !has o "monthsLate" then
+          min (bpOf netDue 1500) (divR .halfUp (netDue * daysLate * 150) 300000)
+        else bpOf netDue (min 1500 (months * 150))
+      else if boolField o "paid90PctByDueDate" then 0
+      else
+        if daysLate > 0 && !has o "monthsLate" then
+          min (bpOf netDue 1200) (divR .halfUp (netDue * daysLate * 50) 300000)
+        else bpOf netDue (min 1200 (months * 50))
+    -- (3) Substantial understatement penalty
+    let under0 := pos (intField o "understatement")
+    let underRed := pos (intField o "substantialAuthorityReduction") + pos (intField o "adequatelyDisclosedReduction")
+    let under := pos (under0 - underRed)
+    let taxReq := if has o "taxRequired" then pos (intField o "taxRequired") else netDue
+    let underQual :=
+      if under <= 0 then false
+      else if boolField o "isOtherTax" then
+        under > 500000 || (under > 10000 && under > bpOf taxReq 1000)
+      else
+        under > max (bpOf taxReq 1000) 3000
+    let underPen := if underQual then bpOf under 2000 else 0
+    -- (4) Purposely or knowingly fail to file
+    let willfulPen :=
+      if !boolField o "willfulFailureToFile" then 0
+      else if boolField o "isPtetOrPart33" then 1000
+      else if months > 0 && netDue > 0 then bpOf netDue (min 7500 (months * 1500))
+      else 0
+    -- (5) Fraudulent return or credit claim
+    let fraudBase := pos (intField o "fraudulentUnderpayment") + pos (intField o "fraudulentCredit")
+    let fraudPen := if fraudBase > 0 then bpOf fraudBase 7500 else 0
+    -- (6) Frivolous return
+    let frivPen := if boolField o "frivolousReturn" then 2500 else 0
+    let totalPen := lateFilePen + latePayPen + underPen + willfulPen + fraudPen + frivPen
+    if totalPen <= 0 then [] else
+    [charge .pit "Montana tax penalty (MCA 15-1-216)" netDue id (fun _ => totalPen)
+       (level := .state)
+       (statute := s!"Mont. Code Ann. § 15-1-216(1)-(6): lateFile={lateFilePen}, latePay={latePayPen}, under={underPen}, willful={willfulPen}, fraud={fraudPen}, frivolous={frivPen}; 2026")]
+
+/-- USC-MT-f0c41447: Montana wage withholding reciprocity with North Dakota and 30-day
+    nonresident de minimis compensation exclusion (TY2026).
+    Source: Mont. Code Ann. §§ 15-30-2502, 15-30-2621, 15-30-2106, 15-30-2513 (MCA 2025, in force 2026);
+    N.D.C.C. § 57-38-59.1 (ND-MT reciprocal wage agreement). -/
+def r_mt_f0c41447 (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  if g.year != 2026 then [] else
+  match mtSource g "mtWithholding" with
+  | none => []
+  | some (o, _) =>
+    let isNdRecip := boolField o "ndResident" || strF o "residentState" == "ND"
+    let hasDays := has o "mtWorkDays"
+    let mtDays := intField o "mtWorkDays"
+    let multiState := if has o "workedMultiState" then boolField o "workedMultiState" else true
+    let homeRecip := if has o "homeStateReciprocalOrNoIit" then boolField o "homeStateReciprocalOrNoIit" else true
+    let is30DayExcl :=
+      boolField o "nonresident" && hasDays && mtDays >= 0 && mtDays <= 30
+      && multiState && homeRecip
+      && !boolField o "excludedProfession" && !boolField o "keyEmployee"
+    if !isNdRecip && !is30DayExcl then [] else
+    let mtPit := prevMtPit prev
+    if mtPit <= 0 then [] else
+    let wages := g.household.adults.foldl (fun acc a => acc + pos a.wages) 0
+    let nonWage :=
+      g.household.adults.foldl (fun acc a => acc + pos a.selfEmployment + pos a.pension) 0
+      + pos g.household.interest + pos g.household.dividends
+      + pos g.household.capitalGains + pos g.household.rentalIncome
+    let exempt :=
+      if wages <= 0 then 0
+      else if nonWage == 0 then mtPit
+      else divR .halfUp (mtPit * wages) (wages + nonWage)
+    if exempt <= 0 then [] else
+    if isNdRecip then
+      [flatCharge .pit "Montana income tax — North Dakota reciprocal wage exemption" (0 - exempt)
+         (level := .state) (base := wages)
+         (statute := "Mont. Code Ann. §§ 15-30-2502, 15-30-2621; N.D.C.C. § 57-38-59.1 (ND resident wage reciprocity); 2026")]
+    else
+      [flatCharge .pit "Montana income tax — nonresident 30-day wage exclusion" (0 - exempt)
+         (level := .state) (base := wages)
+         (statute := s!"Mont. Code Ann. §§ 15-30-2106, 15-30-2513 (nonresident <=30 days in MT, mtWorkDays={mtDays}); 2026")]
+
+/-- USC-MT-376e88bb: Montana elective pass-through entity tax (TY2026).
+    Source: Mont. Code Ann. §§ 15-30-3325 to 15-30-3327, 15-30-2103 (2025 HB 337 §§ 1, 6, 7).
+    Rate equals the highest marginal tax rate under § 15-30-2103: 5.65% for TY2026
+    (5.9% for TY2025, 5.4% for TY2027+). -/
+def r_mt_376e88bb (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match mtSource g "mtPtet" with
+  | none => []
+  | some (o, isWrap) =>
+    let elected := if has o "electsPtet" then boolField o "electsPtet" else isWrap
+    let inc :=
+      if intField o "ptetIncome" > 0 then intField o "ptetIncome"
+      else if isWrap then pos (intField o "mtSourceIncome")
+      else 0
+    if !elected || inc <= 0 then [] else
+    [charge .cit "Montana pass-through entity tax" inc id (fun x => bpOf x 565)
+       (level := .state)
+       (statute := "Mont. Code Ann. §§ 15-30-3325, 15-30-3326(1), 15-30-2103 (2025 HB 337 §§ 1, 6, 7): 5.65% elective PTET for TY2026")]
+
+/-- USC-MT-4fffbdae: Montana local resort tax (TY2026).
+    Source: Mont. Code Ann. § 7-6-1503(1)-(2) (MCA 2025, in force 2026).
+    Up to 3% base resort tax on retail value of covered goods/services/luxuries (excluding sales for resale)
+    plus up to 1% additional infrastructure levy (4% max total). -/
+def r_mt_4fffbdae (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match mtSource g "mtResortTax" with
+  | none => []
+  | some (o, isWrap) =>
+    let sales :=
+      if intField o "resortTaxSales" > 0 then intField o "resortTaxSales"
+      else if isWrap then pos (intField o "retailSales")
+      else 0
+    let covered := if has o "coveredEstablishmentOrLuxury" then boolField o "coveredEstablishmentOrLuxury" else true
+    if sales <= 0 || boolField o "forResale" || !covered then [] else
+    let baseBp := min 300 (pos (if has o "resortRateBp" then intField o "resortRateBp" else 300))
+    let infraAllowed := !(boolField o "exceedsPopulationLimit" && !boolField o "establishedBefore2025")
+    let infraBp := if infraAllowed then min 100 (pos (intField o "infrastructureRateBp")) else 0
+    let totBp := min 400 (baseBp + infraBp)
+    if totBp <= 0 then [] else
+    [charge .salesTax "Montana local resort tax" sales id (fun x => bpOf x totBp)
+       (level := .local)
+       (statute := s!"Mont. Code Ann. § 7-6-1503(1)-(2): local resort tax base={baseBp}bp + infrastructure={infraBp}bp (max 300+100bp); 2026")]
+
+/-- USC-MT-897384c9: Montana local property mill levy under statutory floating cap (TY2026).
+    Source: Mont. Code Ann. § 15-10-420(1)(a)-(c); 2025 HB 231 § 29 (amending 2025 SB 542 § 4(3)).
+    - Standard entity (§ 15-10-420(1)(a)): max revenue = prior-year assessed taxes * (1 + min(3-yr avg CPI, 4%)),
+      divided by (current taxable value - 75% of newly taxable Class 4 value - other § 15-10-420(1)(b) exclusions).
+    - Charter fixed-limit entity (HB 231 § 29 / SB 542 § 4(3)): FY2026 levy capped at mills generating
+      FY2025 assessed property taxes. -/
+def r_mt_897384c9 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match input g "mtLocalMillLevy" with
+  | none => []
+  | some o =>
+    let tv := pos (intField o "taxableValue")
+    let priorRev := pos (intField o "priorYearTaxAssessed")
+    let curBase := pos (intField o "currentTaxableValue")
+    if tv <= 0 || priorRev <= 0 || curBase <= 0 then [] else
+    let charterFixed := boolField o "charterFixedLimit"
+    let allowedRev :=
+      if charterFixed then priorRev
+      else
+        let inflBp := min 400 (pos (intField o "avgInflationBp"))
+        priorRev + bpOf priorRev inflBp
+    let adjBase :=
+      if charterFixed then curBase
+      else
+        let newC4 := pos (intField o "newClass4TaxableValue")
+        let otherExcl := pos (intField o "otherExcludedNewTaxableValue")
+        pos (curBase - bpOf newC4 7500 - otherExcl)
+    if adjBase <= 0 then [] else
+    let cappedTax := divR .halfUp (tv * allowedRev) adjBase
+    let imposedMills := pos (intField o "imposedMills")
+    let baseTax :=
+      if imposedMills > 0 then min cappedTax (divR .halfUp (tv * imposedMills) 1000)
+      else cappedTax
+    let extraMills := pos (intField o "votedMills") + pos (intField o "carryforwardMills")
+    let extraTax := if extraMills > 0 then divR .halfUp (tv * extraMills) 1000 else 0
+    let totTax := baseTax + extraTax
+    [charge .propertyRecurrent "Montana local property mill levy (floating cap)" tv id (fun _ => totTax)
+       (level := .local)
+       (statute := s!"Mont. Code Ann. § 15-10-420(1)(a)-(c); 2025 HB 231 § 29 (SB 542 § 4(3)): charterFixed={charterFixed}, allowedRev={allowedRev}, adjBase={adjBase}; 2026")]
+
+def family : Family :=
+  { name := "MT penalties, reciprocity, PTET, resort tax, and local mill levy cap (2026)",
+    covers := [],
+    run := fun _ g prev =>
+      r_mt_2391750f g prev ++ r_mt_f0c41447 g prev ++ r_mt_376e88bb g ++ r_mt_4fffbdae g ++ r_mt_897384c9 g }
+
+end MtTaxes
+
+def families : List Family := [family, MtProperty.family, MtTaxes.family]
 
 end UsGlobal.Usb9gTaxes
