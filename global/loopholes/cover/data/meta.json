@@ -448,7 +448,7 @@
 "currency": "CZK",
 "exe": "global/europe/cz/lean/.lake/build/bin/czglobal",
 "fx": 22.3,
-"mtime": 1796391176,
+"mtime": 1796391897,
 "years": [
 2025,
 2026
@@ -1242,7 +1242,7 @@
 "currency": "EUR",
 "exe": "global/europe/mt/lean/.lake/build/bin/mtglobal",
 "fx": 0.885,
-"mtime": 1796294890,
+"mtime": 1796391835,
 "years": [
 2025,
 2026

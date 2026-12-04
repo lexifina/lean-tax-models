@@ -339,9 +339,12 @@ private def personWithChildCredits (h : Household) (i : Nat) (credits : Int) : P
   let insured := stateInsured h i
   let eeSoc := if h.oecd then eeSocialOecdAt p.eeSocialRate p.socialCeiling wagesContrib
     else eeSocialAt p.eeSocialRate p.socialCeiling wagesContrib
-  -- 592/1992 §3(8)(d), 48/1997 §7(1)(k): care-based state coverage depends on notice, not child age alone.
+  -- Act 48/1997 Sb. § 7(1)(k), § 7(2) and Act 592/1992 Sb. § 3(8)(d), § 3b (2026):
+  -- State-insured status under § 7(1)(k) continues during employment (§ 7(2)) and exempts from
+  -- the employee minimum base (§ 3(8)(d)); use the same `insured` predicate as `ownHealth` (§ 3b).
+  -- Explicit `czStateInsured = false` turns off both exemptions consistently.
   let eeHea := if h.oecd then eeHealthOecdAt p.minWage (!insured) wagesContrib
-    else eeHealthAt p.minWage (!(stateInsured h i false)) wagesContrib
+    else eeHealthAt p.minWage (!insured) wagesContrib
   let eeBase := min (pos wagesContrib) p.socialCeiling
   let (pit, soc, hea) :=
     if band > 0 then
