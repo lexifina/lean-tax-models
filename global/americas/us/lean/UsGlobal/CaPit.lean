@@ -244,15 +244,17 @@ def charges (g : CanonGlobal) (caBase : Int) : List Charge :=
   let curNetTax : Int := pos (taxDue - creditDue)
   let caWh : Int := pos (intField h "caWithholding" (intField h "stateWithholding" (intField h "withholding")))
   let estPaid : Int := pos (intField h "estimatedTaxPaid")
-  let minThr : Int := if mfs then 250 else 500
+  let fsLower : String := (strField h "filingStatus").toLower
+  let estMfs : Bool := mfs || fsLower == "married_separately" || fsLower == "mfs" || fsLower == "married_filing_separately"
+  let minThr : Int := if estMfs then 250 else 500
   let owedAfterWh : Int := pos (curNetTax - caWh)
   let hasPriorTax : Bool := (h.getObjVal? "priorYearTax").toOption.isSome
   let priorTax : Int := pos (intField h "priorYearTax")
   let priorAgi : Int := pos (intField h "priorYearAgi")
   let priorExempt : Bool := hasPriorTax && priorTax < minThr
-  let highAgiBar : Bool := agi ≥ (if mfs then 500000 else 1000000)
+  let highAgiBar : Bool := agi ≥ (if estMfs then 500000 else 1000000)
   let req90 : Int := divR .halfUp (curNetTax * 90) 100
-  let priorPct : Int := if priorAgi > (if mfs then 75000 else 150000) then 110 else 100
+  let priorPct : Int := if priorAgi > (if estMfs then 75000 else 150000) then 110 else 100
   let reqAnnual : Int :=
     if owedAfterWh < minThr || priorExempt then 0
     else if highAgiBar || !hasPriorTax then req90
