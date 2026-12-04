@@ -1,4 +1,5 @@
 import BjGlobal.Model
+import BjGlobal.Y2026.FamilyBenefits
 
 /-!
 # BJ: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -103,9 +104,10 @@ def ircmNonDistribuesNotes26 (g : CanonGlobal) : List String :=
     ["1200 IRCM (CGI art. 69-10 b): profits of 2023 not distributed nor invested fall due on 31 March 2027 at 15 %: not charged on the 2026 key"] else []
 
 def model : GlobalModel :=
-  { BjGlobal.model.forYear plan with
+  ({ BjGlobal.model.forYear plan with
     families := (BjGlobal.model.forYear plan).families ++ [ircmNonDistribues26],
-    unsupported := fun args g => (BjGlobal.model.forYear plan).unsupported args g ++ ircmNonDistribuesNotes26 g }
+    unsupported := fun args g => (BjGlobal.model.forYear plan).unsupported args g ++ ircmNonDistribuesNotes26 g } : GlobalModel).withBenefits
+    [FamilyBenefits.rule]
 
 #guard (BjGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
