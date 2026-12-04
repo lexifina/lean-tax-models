@@ -14,7 +14,7 @@ TM VAT unsupported propagation subsequently generated; imported-excise warning g
 -/
 
 namespace TmGlobal.Y2026
-open TaxKernel TaxKernel.Global
+open TaxKernel TaxKernel.Global Lean
 
 
 /-- Current domestic-production base read in the official consolidated Tax Code. -/
@@ -26,6 +26,51 @@ def domesticFamily26 : Family :=
       (TmGlobal.Consumption.families.flatMap fun f => f.run a { g with year := 2025 } p).map fun c =>
         if c.oecd == .excise then { c with statute := c.statute ++ "; Read officialMejlis TaxCode10 served26November2026 articles117(1),(9),(12),119: domestic value includes excise/excludes VAT, rates34.5/44.85/70.15/88.55/40%; reserve deduction assumed already net. Currentconsolidation last119amendment30November2024. Imported excise treatment uncomputed; later unconsolidated amendments unread." } else c
   }
+
+/-- Mandatory employer state pension insurance contribution rate for 2026: 20 % (2000 bp).
+Source: Law of Turkmenistan "Döwlet pensiýa ätiýaçlandyrmasy hakynda" (31 March 2012 No. 287-IV,
+consolidated with amendments through 22 November 2025 No. 184-VII, in force 2026),
+official Mejlis text https://www.mejlis.gov.tm/single-law/218?lang=tm (read 2026-12-04;
+copy,
+SHA-256 62dbad4e6fdce367e22b6478f5a7259f986ee8dc2956dd2c0c8a5b63b654a51d).
+- Art. 20(1)(1): "şu Kanunyň 19-njy maddasynyň birinji böleginiň 1-nji bendine laýyklykda pensiýa
+  gatançlaryny hasaplamak üçin kesgitlenilen binýadyň 20 göterimi" (20 % of the Art. 19(1)(1) base).
+- Art. 19(1)(1): "işleri we hyzmatlary ýerine ýetirmek üçin zähmet şertnamalary we raýat-hukuk
+  häsiýetli şertnamalar ... boýunça we zähmet gatnaşyklaryna giren şahsy taraplara tölenilýän
+  zähmet, diňleýji hem-de beýleki haklar (pul we önüm görnüşinde)" (gross remuneration in cash and
+  in kind, no floor and no ceiling).
+- Art. 7(1): "Türkmenistanyň döwlet pensiýa ätiýaçlandyrmasy bilen gurşalyp alnan raýatlary,
+  Türkmenistanda hemişelik ýaşaýan daşary ýurt raýatlary we raýatlygy bolmadyk adamlar
+  ätiýaçlandyrylan şahslar bolup durýarlar."
+- Art. 23(5)(1): "şu Kanunyň 6-njy maddasynyň birinji böleginiň 1-3-nji bentlerinde görkezilenler
+  ... - özleriniň hasabyna" (paid from the employer's own funds).
+- Art. 20(4): voluntary ("meýletin") employee pension insurance >= 2 %; no mandatory employee SSC.
+Conditions:
+- Employer (legal entity, registered foreign branch, or individual entrepreneur employing a worker,
+  Arts. 6(1)(1)-(3), 20(1)(1)(a),(d)): modelled for non-company household adults with wages > 0.
+- Insured person (Art. 7(1)-(2)): input flag `taxResident` (defaults to true when omitted; false
+  excludes non-residents).
+- Base = gross employment wages, no floor, no ceiling (Art. 19(1)(1)): modelled (`pos a.wages`).
+- Art. 19(4) exempt payments, Art. 20(1)(1)(b) state payment for disabled orgs, Art. 20(2) +3.5 %
+  occupational pension for Art. 6(2) workplaces, Art. 20(3) presidential reduced rates, and
+  Art. 20(1)(2)/(4) self-employed / individual-employer min-wage rates: not modelled.
+Rounding: Law No. 287-IV states no special rounding rule; whole-manat half-up is used. -/
+def employerPensionRate26 : Int := 2000
+
+def employerPension26 : Family :=
+  { name := "2200 mandatory employer state pension insurance (Law No. 287-IV arts. 19-20, 23)",
+    covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+        g.household.adults.zipIdx.filterMap fun (a, k) =>
+          let insured := boolField ((arrField g.household.raw "adults")[k]?.getD Json.null) "taxResident" true
+          let b := pos a.wages
+          let due := divR .halfUp (employerPensionRate26 * b) BP
+          if !insured || b <= 0 || due <= 0 then none else
+            some (charge .sscEmployer "Hökmany pensiýa ätiýaçlandyrmasy (iş beriji)" b id
+              (fun x => divR .halfUp (employerPensionRate26 * x) BP)
+              (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
+              (statute := "Türkmenistanyň «Döwlet pensiýa ätiýaçlandyrmasy hakynda» Kanuny (31.03.2012 № 287-IV, 22.11.2025 № 184-VII red.), m. 6(1)(1)-(3), 7(1)-(2), 19(1)(1), 20(1)(1), 23(5)(1): 20 % zähmet hakyndan iş berijiniň hasabyna; 2026-12-04")) }
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
@@ -42,6 +87,7 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "Tax Code art. 192 (1) 10 % (worded by the Law of 3.6.2023) and art. 172 (2) dividends 15 % as in the 1.x model: the Mejlis consolidated Tax Code served 20.11.2026 incorporates amending laws to 30.9.2025 and cites no 2026 amending law (tm pit, A)",
     families := familyYear,
+    extra := [employerPension26],
     absent := [{ oecd := .payroll, why := "It does levy, as a local fee, a target fee for the improvement of towns and villages on every employed resident individual of 5 manat a month (arts. 207-208, last amended 1.12.2018; individual ent ..." }, { oecd := .wealth, why := "not levied in both years: Mejlis consolidated Tax Code as served 20.11.2026 (amending laws to 30.9.2025 incorporated; the in-force text in late 2026) Part II holds only VAT, excise, subsoil tax, p ..." }, { oecd := .estate, why := "not levied in both years: Mejlis consolidated Tax Code as served 20.11.2026 (amending laws to 30.9.2025 incorporated; the in-force text in late 2026) Part II has no inheritance or gift tax, and PI ..." }],
     notes := ["Turkmenistan 2026: kernel 2.10.0 dated model; family statuses in TmGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
@@ -51,6 +97,10 @@ def model : GlobalModel := TmGlobal.model.forYear plan
 
 #guard (TmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
+#guard ((employerPension26.run [] { id := "w", household := { id := "w", adults := [{ wages := 36000 }] } } []).map (·.due)) == [7200]
+#guard ((employerPension26.run [] { id := "c2", household := { id := "c2", adults := [{ wages := 45000 }, { wages := 25000 }] } } []).map (·.due)) == [9000, 5000]
+#guard ((employerPension26.run [] { id := "z", household := { id := "z", adults := [{ wages := 0 }] } } []).map (·.due)) == []
+#guard ((employerPension26.run [] { id := "co", household := { id := "co", adults := [{ wages := 36000 }] }, entity := .company } []).map (·.due)) == []
 
 end TmGlobal.Y2026
 
