@@ -358,7 +358,7 @@
 "currency": "XAF",
 "exe": "global/R4/cm/lean/.lake/build/bin/cmglobal",
 "fx": 580.0,
-"mtime": 1796387123,
+"mtime": 1796388188,
 "years": [
 2025,
 2026
@@ -1009,7 +1009,7 @@
 "currency": "KZT",
 "exe": "global/asiapac/kz/lean/.lake/build/bin/kzglobal",
 "fx": 515.0,
-"mtime": 1796387523,
+"mtime": 1796387980,
 "years": [
 2025,
 2026
@@ -1617,7 +1617,7 @@
 "currency": "SGD",
 "exe": "global/asiapac/sg/lean/.lake/build/bin/sgglobal",
 "fx": 1.31,
-"mtime": 1796280112,
+"mtime": 1796387933,
 "years": [
 2025,
 2026
