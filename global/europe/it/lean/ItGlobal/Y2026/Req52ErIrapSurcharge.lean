@@ -57,6 +57,10 @@ never double-charged):
 -/
 
 namespace ItGlobal.Y2026.Req52ErIrapSurcharge
+
+private def trimStr (s : String) : String :=
+  String.ofList (((s.toList.dropWhile Char.isWhitespace).reverse.dropWhile Char.isWhitespace).reverse)
+
 open TaxKernel TaxKernel.Global
 open ItGlobal.Y2026.Irap (cj has isER ded4bisCents)
 
@@ -75,7 +79,7 @@ def annexADivisions : List String :=
 
 /-- Extract the leading 2-digit ATECO division from a code such as "28.29.99", "28.29", or "28". -/
 def atecoDivision (code : String) : String :=
-  let digits := (code.trim.toList.filter Char.isDigit).take 2
+  let digits := ((trimStr code).toList.filter Char.isDigit).take 2
   String.ofList digits
 
 /-- True when `code` belongs to one of the 74 ATECO 2007 (aggiornato 2022) divisions in Allegato A. -/
@@ -99,7 +103,7 @@ def alreadyChargedInIrap (g : CanonGlobal) : Bool :=
 /-- Region check: requires Emilia-Romagna, or empty `company.region` when explicit `erIrap*` keys are supplied.
 Explicitly naming another Italian region (e.g. Lazio, Lombardia) never triggers the ER surcharge. -/
 def regionEligible (g : CanonGlobal) : Bool :=
-  isER g || g.company.region.trim == ""
+  isER g || (trimStr g.company.region) == ""
 
 def on (g : CanonGlobal) : Bool :=
   let j := cj g
@@ -109,15 +113,15 @@ def on (g : CanonGlobal) : Bool :=
 
 def ateco2007Code (j : Lean.Json) : String :=
   let a := strField j "erIrapAteco2007" ""
-  if a.trim != "" then a.trim else
+  if (trimStr a) != "" then (trimStr a) else
   let b := strField j "erIrapAteco" ""
-  if b.trim != "" then b.trim else
+  if (trimStr b) != "" then (trimStr b) else
   let c := strField j "ateco2007" ""
-  if c.trim != "" then c.trim else
-  (strField j "ateco" "").trim
+  if (trimStr c) != "" then (trimStr c) else
+  trimStr (strField j "ateco" "")
 
 def ateco2025Code (j : Lean.Json) : String :=
-  (strField j "erIrapAteco2025" "").trim
+  trimStr (strField j "erIrapAteco2025" "")
 
 /-- Effective-scope eligibility under L.R. ER 19/2006 art. 1 c. 1-bis and Allegato A. -/
 def scopeEligible (g : CanonGlobal) : Bool :=
