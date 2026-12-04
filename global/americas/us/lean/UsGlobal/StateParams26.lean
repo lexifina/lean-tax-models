@@ -1131,8 +1131,46 @@ def pWV : StateParams :=
     cites := "W. Va. Code §§ 11-21-4j, 11-21-12, 11-21-16, 11-21-22",
     notModelled := [] }
 
+def pVI : StateParams :=
+  { state := "VI",
+    stateName := "U.S. Virgin Islands",
+    start := "fed_agi",
+    addMuni := false,
+    brSingle := [(12400, 1000), (50400, 1200), (105700, 2200), (201775, 2400), (256225, 3200), (640600, 3500), (1000000000000, 3700)],
+    brMfj := [(24800, 1000), (100800, 1200), (211400, 2200), (403550, 2400), (512450, 3200), (768700, 3500), (1000000000000, 3700)],
+    brHoh := [(17700, 1000), (67450, 1200), (105700, 2200), (201750, 2400), (256200, 3200), (640600, 3500), (1000000000000, 3700)],
+    brMfs := [(12400, 1000), (50400, 1200), (105700, 2200), (201775, 2400), (256225, 3200), (384350, 3500), (1000000000000, 3700)],
+    stdRule := "amounts",
+    stdSingle := 16100,
+    stdMfj := 32200,
+    stdHoh := 24150,
+    stdMfs := 16100,
+    itemizedAllowed := true,
+    itemizedFederal := true,
+    itemizedLessStateTax := false,
+    exTaxpayer := 0,
+    exSpouse := 0,
+    exDependent := 0,
+    exAge65 := 0,
+    exBlind := 0,
+    exTaxpayerHoh := 0,
+    exCredit := false,
+    ssRule := "fed",
+    penHas := false,
+    penCapped := false,
+    penMax := 0,
+    cgPct := 0,
+    divPct := 0,
+    usOblig := false,
+    credits := [],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "48 U.S.C. § 1397; 26 U.S.C. §§ 1, 32, 63, 164(f), 901, 904, 932, 937; Rev. Proc. 2025-32 §§ 4.01, 4.06, 4.14; IRS Pub. 570",
+    notModelled := ["Preferential capital gains/qualified dividends rates (IRC § 1(h)), AMT (IRC § 55), Child Tax Credit (IRC § 24), and local USVI economic development credits (29 V.I.C. § 713b)."] }
+
 def enabled26 : List (String × StateParams) :=
-  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK), ("CT", pCT), ("IA", pIA), ("KS", pKS), ("OR", pOR), ("SC", pSC), ("MS", pMS), ("WI", pWI), ("ND", pND), ("LA", pLA), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("MO", pMO), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("AL", pAL), ("OR", pOR), ("AL", pAL), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("AR", pAR), ("DE", pDE), ("ID", pID), ("MT", pMT), ("NM", pNM), ("UT", pUT), ("MA", pMA), ("ME", pME), ("CO", pCO), ("DC", pDC), ("DC", pDC)]
+  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK), ("CT", pCT), ("IA", pIA), ("KS", pKS), ("OR", pOR), ("SC", pSC), ("MS", pMS), ("WI", pWI), ("ND", pND), ("LA", pLA), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("MO", pMO), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("AL", pAL), ("OR", pOR), ("AL", pAL), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("AR", pAR), ("DE", pDE), ("ID", pID), ("MT", pMT), ("NM", pNM), ("UT", pUT), ("MA", pMA), ("ME", pME), ("CO", pCO), ("DC", pDC), ("DC", pDC), ("VI", pVI)]
 
 def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.1 == st)).map (fun e => e.2)
 
@@ -1360,7 +1398,143 @@ def meCharges26 (g : CanonGlobal) : List Charge :=
 #guard divR .halfUp (40000 * 715) BP == 2860
 #guard divR .halfUp (10000 * 500) BP == 500
 
+def viCharges26 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := g.household.raw
+  let adults := g.household.adults
+  let married := g.household.married || boolField h "married"
+  let filers := if married then adults.take 2 else adults.take 1
+  let kids := g.household.children
+  let fsRaw := strField h "filingStatus"
+  let filing :=
+    if fsRaw == "mfj" || fsRaw == "married_joint" || fsRaw == "married_filing_jointly" then "mfj"
+    else if fsRaw == "mfs" || fsRaw == "married_separate" || fsRaw == "married_filing_separately" then "mfs"
+    else if fsRaw == "hoh" || fsRaw == "head_of_household" then "hoh"
+    else if fsRaw == "single" then "single"
+    else if married then "mfj"
+    else if adults.length == 1 && kids.any (fun c => c.age < 19) then "hoh"
+    else "single"
+  -- Bona fide residence & presence test (26 U.S.C. § 937(a); IRS Pub. 570)
+  let resStr := strField h "residency"
+  let hasBfr := (h.getObjVal? "bonaFideResident").toOption.isSome
+  let bfrFlag := boolField h "bonaFideResident"
+  let hasDays := (h.getObjVal? "daysInVI").toOption.isSome
+  let daysInVI := intField h "daysInVI"
+  let taxHomeOut := boolField h "taxHomeOutsideVI"
+  let closerOut := boolField h "closerConnectionOutsideVI"
+  let isBonaFide :=
+    if resStr == "nonresident" then false
+    else if hasBfr then bfrFlag && !taxHomeOut && !closerOut
+    else if hasDays then daysInVI >= 183 && !taxHomeOut && !closerOut
+    else !taxHomeOut && !closerOut
+  -- Half-SE tax deduction (IRC § 164(f), §§ 1401-1402; 2026 OASDI cap $184,500)
+  let halfSeOf := fun (w se : Int) =>
+    if se ≤ 0 then 0 else
+    let netSe := divR .halfUp (se * 9235) 10000
+    let oasdiBase := min netSe (pos (184500 - pos w))
+    divR .halfUp (oasdiBase * 1240 + netSe * 290) 20000
+  let adWages := isum (filers.map (fun a => pos a.wages))
+  let adSe := isum (filers.map (fun a => pos a.selfEmployment))
+  let topWages := pos (intField h "wages")
+  let topSe := pos (intField h "selfEmploymentIncome") + pos (intField h "selfEmployment")
+  let addWages := if adWages == 0 then topWages else 0
+  let addSe := if adSe == 0 then topSe else 0
+  let halfSeAdd := halfSeOf (adWages + addWages) addSe
+  let halfSeAd := isum (filers.map (fun a => halfSeOf a.wages a.selfEmployment))
+  let fedOpt := fed26? g g.raw
+  let fedAgi :=
+    match fedOpt with
+    | some f => f.agi
+    | none =>
+      adWages + adSe - halfSeAd
+      + pos (intField h "interest") + pos (intField h "dividends")
+      + pos (intField h "capitalGains") + pos (intField h "rentalIncome")
+      + pos (intField h "pensions")
+  let worldAgi := pos (fedAgi + addWages + addSe - halfSeAdd)
+  -- Standard vs itemized deductions (IRC § 63(c)(2), § 63(f); Rev. Proc. 2025-32 § 4.14)
+  let addPer := if filing == "mfj" || filing == "mfs" then 1650 else 2050
+  let seniorCount :=
+    (filers.filter (fun a => a.age >= 65)).length
+    + (if filers.isEmpty && intField h "age" >= 65 then 1 else 0)
+  let blindCount := if boolField h "blind" then 1 else 0
+  let stdBase :=
+    if filing == "mfj" then pVI.stdMfj
+    else if filing == "hoh" then pVI.stdHoh
+    else if filing == "mfs" then pVI.stdMfs
+    else pVI.stdSingle
+  let stdAmt := stdBase + Int.ofNat (seniorCount + blindCount) * addPer
+  let fedItem := match fedOpt with | some f => pos f.itemized | none => 0
+  let itemAmt :=
+    if (h.getObjVal? "itemizedDeductions").toOption.isSome then pos (intField h "itemizedDeductions")
+    else fedItem
+  let hasStdFlag := (h.getObjVal? "standardDeduction").toOption.isSome
+  let useStdFlag := boolField h "standardDeduction"
+  let ded :=
+    if hasStdFlag then (if useStdFlag then stdAmt else itemAmt)
+    else max stdAmt itemAmt
+  let worldTaxable := pos (worldAgi - ded)
+  let worldGross := divR .halfUp (taxBp pVI filing worldTaxable) BP
+  -- Territory source allocation for non-bona-fide residents (26 U.S.C. § 932(a)-(b); Form 8689)
+  let usviExplicit := pos (intField h "usviAgi") + pos (intField h "usviWages") + pos (intField h "usviSourceIncome")
+  let hasUsviSrcFlag := (h.getObjVal? "usviSource").toOption.isSome
+  let usviSrcFlag := boolField h "usviSource"
+  let usviAgi :=
+    if isBonaFide then worldAgi
+    else if usviExplicit > 0 then min usviExplicit worldAgi
+    else if hasUsviSrcFlag then (if usviSrcFlag then worldAgi else 0)
+    else 0
+  let gross :=
+    if isBonaFide then worldGross
+    else if worldAgi ≤ 0 || usviAgi ≤ 0 then 0
+    else divR .halfUp (worldGross * usviAgi) worldAgi
+  let taxBase := if isBonaFide then worldAgi else usviAgi
+  let taxTaxable :=
+    if isBonaFide then worldTaxable
+    else if worldAgi ≤ 0 || usviAgi ≤ 0 then 0
+    else divR .halfUp (worldTaxable * usviAgi) worldAgi
+  -- Earned Income Tax Credit (IRC § 32; Rev. Proc. 2025-32 § 4.06; refundable for bona fide residents)
+  let kidsCount := max kids.length (pos (intField h "dependents")).toNat
+  let earned := pos (adWages + addWages + adSe + addSe - halfSeAd - halfSeAdd)
+  let ra := routedAdd g
+  let invInc :=
+    pos (intField h "interest") + pos (intField h "dividends")
+    + pos (intField h "capitalGains") + pos (intField h "rentalIncome")
+    + ra.interest + ra.dividends + ra.capitalGains + ra.rentalIncome
+  let ageOk :=
+    if filers.isEmpty then
+      if (h.getObjVal? "age").toOption.isSome then
+        let a := intField h "age"; a >= 25 && a <= 64
+      else true
+    else filers.any (fun a => a.age >= 25 && a.age <= 64)
+  let eitc :=
+    if !isBonaFide || filing == "mfs" || invInc > 12200 || earned ≤ 0 || (kidsCount == 0 && !ageOk) then 0
+    else
+      let (cp, pp, maxCred, thr) :=
+        if kidsCount == 0 then (765, 765, 664, if filing == "mfj" then 18140 else 10860)
+        else if kidsCount == 1 then (3400, 1598, 4427, if filing == "mfj" then 31160 else 23890)
+        else if kidsCount == 2 then (4000, 2106, 7316, if filing == "mfj" then 31160 else 23890)
+        else (4500, 2106, 8231, if filing == "mfj" then 31160 else 23890)
+      let phaseIn := min maxCred (divR .halfUp (earned * cp) BP)
+      let phaseOut := divR .halfUp (pos (max earned worldAgi - thr) * pp) BP
+      pos (phaseIn - phaseOut)
+  -- Foreign Tax Credit (IRC §§ 901, 904; nonrefundable, bona fide residents only)
+  let foreignTaxPaid := pos (intField h "foreignTaxPaid")
+  let foreignSrcInc := pos (intField h "foreignSourceIncome")
+  let ftcCap :=
+    if !isBonaFide || gross ≤ 0 || worldAgi ≤ 0 then 0
+    else if foreignSrcInc > 0 then divR .halfUp (gross * min foreignSrcInc worldAgi) worldAgi
+    else gross
+  let ftc := min gross (min ftcCap foreignTaxPaid)
+  let totalCredit := ftc + eitc
+  let taxName :=
+    if isBonaFide then "U.S. Virgin Islands mirror income tax"
+    else "U.S. Virgin Islands mirror income tax (nonresident allocation, Form 8689)"
+  [charge .pit taxName taxBase (fun _ => taxTaxable) (fun _ => gross)
+    (credit := totalCredit) (refundable := (eitc > 0)) (level := .state)
+    (statute := s!"U.S. Virgin Islands mirror income tax, tax year 2026 (48 U.S.C. § 1397; 26 U.S.C. §§ 1, 32, 63, 164(f), 901, 904, 932, 937; Rev. Proc. 2025-32); filing {filing}, bonaFide {isBonaFide}, AGI {taxBase}, ded {ded}, taxable {taxTaxable}, gross {gross}, FTC {ftc}, EITC {eitc}")]
+
 def charges26 (st : String) (g : CanonGlobal) : List Charge :=
+  if st == "VI" then viCharges26 g else
   if st == "MS" then msCharges26 g else
   if st == "ME" then meCharges26 g else
   match lookup26 st with

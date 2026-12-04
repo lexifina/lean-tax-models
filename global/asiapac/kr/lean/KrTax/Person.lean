@@ -131,9 +131,11 @@ def personWith (p : PersonIn) (std : Bool) : PersonOut :=
       let o2 := healthOnOtherAssessed (nhiEmployeeOtherBase b1 p1 f1)
       ((10 * h10 + 2 * h2) / 12, (10 * o10 + 2 * o2) / 12)
   -- 직장가입자: 국민건강보험법 §71①·시행령 §41①3·③·④·시행규칙 §44①-②; 60시간 미만 단시간근로자(시행령 §9①) 및 지역가입자: §71②·시행령 §41①·③·시행규칙 §44①-③; 고용보험법 §10②
+  -- 국민연금법 §8①·§9①1, 시행령 §2 제4호: 1개월 소정근로시간 60시간 미만 단시간근로자는 사업장가입자 제외(근로소득 기준 사업장 국민연금 미부과; 사업소득이 있는 경우에만 지역가입자 부과)
+  let nonWpPension := if p.noSelfPension then 0 else pensionSelf p.age p.biz
   let soc := if workplace then { soc0 with employment := emp0, healthOther := empOther }
-    else if p.nhiDependent then { soc0 with health := 0, ltc := 0, employment := emp0 }
-    else { soc0 with health := regHealth, ltc := 0, employment := emp0 }
+    else if p.nhiDependent then { soc0 with pension := nonWpPension, health := 0, ltc := 0, employment := emp0 }
+    else { soc0 with pension := nonWpPension, health := regHealth, ltc := 0, employment := emp0 }
   let employee := p.wages > 0
   let ed := earnedDeduction p.wages
   let ei0 := pos p.wages - ed

@@ -19,7 +19,19 @@ def copyRaw (_ : List String) (j : Json) : Json :=
 def pitLine26Core (_ : List String) (j : Json) : Json :=
   match Compare26.parseCanon j with
   | .error e => Json.mkObj [("error", Json.str e)]
-  | .ok c => (Compare26.Us.out { c with year := 2026 }).toJson
+  | .ok c =>
+    let o := Compare26.Us.out { c with year := 2026 }
+    -- 26 U.S.C. § 931(a),(c),(d); IRS Form 4563; IRS Pub. 570 (2025): bona fide resident of American Samoa
+    -- excludes AS-source gross income from federal Subtitle A income tax (excl. U.S. government employee pay
+    -- under § 931(d)); Chapter 2 SE tax (§ 1402, Form 1040-SS) and Chapter 21 FICA (§ 3121(e)) still apply.
+    let isAsBonaFide := (strField j "usState").toUpper == "AS" && boolField j "bonaFideResident"
+      && !c.adults.any (fun p => p.x.usGovernmentEmployee)
+    let o' := if isAsBonaFide then
+        { o with
+            incomeTax := 0, surtaxes := [("NIIT", 0)], benefits := 0,
+            detail := o.detail ++ [("irc931Exclusion", Lean.toJson true)] }
+      else o
+    o'.toJson
 
 /-! ## Supplemental Nutrition Assistance Program (2 Dec 2026)
 7 U.S.C. 2014 (c): a household is ineligible if its income after the deductions of (e) exceeds the poverty line, and,

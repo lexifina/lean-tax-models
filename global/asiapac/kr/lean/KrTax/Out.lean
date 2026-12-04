@@ -42,19 +42,38 @@ def unsupportedOf (c : Canon) : List String :=
         ++ "through 2023 an amount set by 보건복지부 고시 (2022: 30만–50만원; 2023: 30만원 이상, 법률 제19455호)) not included: the 고시 "
         ++ "was not located on law.go.kr"] else [])
 
-/-- The household with the input's options. -/
+/-- The household with the input's options.
+소득세법 시행령 §106①·②2 (혼인 부부, 부양가족 귀속 미지정 시 종합소득금액이 가장 많은 거주자; 동액인 경우 세액이 적은 배분),
+조세특례제한법 시행령 §100의5 단서·§100의31①4 (비혼 동거인, 합의 귀속 시 세액이 적은 배분). -/
 def computeHh (c : Canon) : HhOut :=
   let std := match c.str? "krStandard" with
     | some "itemise" => some false
     | some "standard" => some true
     | _ => none
   let inc := !(c.bool? "krNoIncentives" |>.getD false)
-  match c.str? "krClaimant" with
-  | some "best" =>
+  let bestHh (_ : Unit) :=
     let a := household c 0 std inc
     let b := household c 1 std inc
     if b.net c.gross > a.net c.gross then b else a
-  | _ => household c ((c.int? "krClaimant").getD 0).toNat std inc
+  match c.str? "krClaimant" with
+  | some "best" => bestHh ()
+  | _ =>
+    let isOecd := c.str? "krConvention" == some "oecd"
+    match c.int? "krClaimant" with
+    | some k => household c k.toNat std inc
+    | none =>
+      if isOecd then household c 0 std inc
+      else match c.adult2? with
+      | none => household c 0 std inc
+      | some a2 =>
+        if !c.married then bestHh ()
+        else
+          let inv := c.interest / 2 + c.dividends / 2
+          let d1 := depIncome c.adult1 inv
+          let d2 := depIncome a2 inv
+          if d1 > d2 then household c 0 std inc
+          else if d2 > d1 then household c 1 std inc
+          else bestHh ()
 
 def out (c : Canon) : Out :=
   let h := computeHh c

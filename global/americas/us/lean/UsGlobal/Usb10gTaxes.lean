@@ -194,6 +194,226 @@ def family : Family :=
     covers := [],
     run := fun _ g _ => r_247b6e14 g ++ r_36f68967 g ++ r_5bd50e40 g ++ r_796a01c0 g ++ r_8c44b805 g ++ r_8fb4312c g ++ r_ab9f54cb g ++ r_b046da6f g ++ r_b86f3d97 g ++ r_cdc677aa g ++ r_da97ea48 g ++ r_f53730a3 g ++ r_f8c94f40 g ++ r_fd259c27 g }
 
-def families : List Family := [family]
+
+/-! ## Alabama 2026 Ad Valorem Property Tax (Ala. Code §§ 40-7-2.2, 40-8-1, 40-8-3, 40-9-19 to 40-9-21)
+
+Sources verified 2026-12-04:
+- ALDOR Property Tax Assessment (Ala. Code § 40-8-1(a)): https://www.revenue.alabama.gov/property-tax/property-tax-assessment/
+- ALDOR Homestead Exemptions (Ala. Code §§ 40-9-19 to 40-9-21): https://www.revenue.alabama.gov/property-tax/homestead-exemptions/
+- Act 2024-344 / HB73 (Ala. Code § 40-7-2.2) & Ala. Admin. Code r. 810-4-1-.28:
+  https://alison.legislature.state.al.us/files/pdf/SearchableInstruments/2024RS/HB73-enr.pdf
+- ALDOR Official Oct 2026 County Millage Rates (6.5 state mills + all 67 counties):
+  https://www.revenue.alabama.gov/wp-content/uploads/2026/11/MILLS26-Formatted-11-19-2026.pdf
+- ALDOR Vehicle Valuation: https://www.revenue.alabama.gov/property-tax/vehicle-valuation/
+-/
+
+private def alStr (j : Json) (k : String) : String :=
+  match j.getObjVal? k with
+  | .ok (.str s) => s
+  | _ => ""
+
+/-- ALDOR Oct 2026 unincorporated/general county & county-school millage rates in tenths of a mill (all 67 counties). -/
+private def alCountyMillage26 (county : String) : Option (Int × Int) :=
+  match county.toLower with
+  | "autauga" => some (105, 100)
+  | "baldwin" => some (115, 100)
+  | "barbour" => some (90, 140)
+  | "bibb" => some (95, 100)
+  | "blount" => some (160, 100)
+  | "bullock" => some (185, 215)
+  | "butler" => some (115, 120)
+  | "calhoun" => some (125, 200)
+  | "chambers" => some (223, 137)
+  | "cherokee" => some (135, 220)
+  | "chilton" => some (225, 100)
+  | "choctaw" => some (110, 100)
+  | "clarke" => some (110, 155)
+  | "clay" => some (110, 135)
+  | "cleburne" => some (135, 170)
+  | "coffee" => some (105, 170)
+  | "colbert" => some (85, 150)
+  | "conecuh" => some (180, 100)
+  | "coosa" => some (75, 120)
+  | "covington" => some (105, 100)
+  | "crenshaw" => some (215, 100)
+  | "cullman" => some (95, 100)
+  | "dale" => some (140, 100)
+  | "dallas" => some (160, 115)
+  | "dekalb" => some (145, 145)
+  | "elmore" => some (85, 100)
+  | "escambia" => some (155, 170)
+  | "etowah" => some (145, 150)
+  | "fayette" => some (145, 100)
+  | "franklin" => some (165, 100)
+  | "geneva" => some (146, 110)
+  | "greene" => some (270, 110)
+  | "hale" => some (165, 100)
+  | "henry" => some (185, 120)
+  | "houston" => some (145, 100)
+  | "jackson" => some (135, 100)
+  | "jefferson" => some (135, 301)
+  | "lamar" => some (150, 100)
+  | "lauderdale" => some (105, 180)
+  | "lawrence" => some (135, 100)
+  | "lee" => some (135, 80)
+  | "limestone" => some (135, 100)
+  | "lowndes" => some (235, 150)
+  | "macon" => some (125, 320)
+  | "madison" => some (140, 160)
+  | "marengo" => some (180, 100)
+  | "marion" => some (105, 100)
+  | "marshall" => some (135, 175)
+  | "mobile" => some (205, 295)
+  | "monroe" => some (145, 100)
+  | "montgomery" => some (125, 220)
+  | "morgan" => some (138, 171)
+  | "perry" => some (255, 150)
+  | "pickens" => some (164, 100)
+  | "pike" => some (128, 107)
+  | "randolph" => some (135, 120)
+  | "russell" => some (120, 175)
+  | "shelby" => some (75, 300)
+  | "st clair" | "st. clair" | "saint clair" => some (110, 135)
+  | "sumter" => some (170, 138)
+  | "talladega" => some (95, 130)
+  | "tallapoosa" => some (85, 150)
+  | "tuscaloosa" => some (105, 100)
+  | "walker" => some (90, 100)
+  | "washington" => some (115, 120)
+  | "wilcox" => some (195, 100)
+  | "winston" => some (95, 120)
+  | _ => none
+
+private def alNormClass (o : Json) : String :=
+  match (alStr o "propertyClass").toUpper with
+  | "I" | "1" | "CLASS I" => "I"
+  | "II" | "2" | "CLASS II" => "II"
+  | "III" | "3" | "CLASS III" => "III"
+  | "IV" | "4" | "CLASS IV" => "IV"
+  | _ =>
+    if has o "vehicleValue" then "IV"
+    else if boolField o "ownerOccupied" || boolField o "homestead" then "III"
+    else "II"
+
+private def alClassRatioBp (cls : String) : Int :=
+  match cls with
+  | "I" => 3000
+  | "II" => 2000
+  | "III" => 1000
+  | "IV" => 1500
+  | _ => 2000
+
+private def alHasPropKey (o : Json) : Bool :=
+  has o "propertyClass" || has o "marketValue" || has o "appraisedValue" ||
+  has o "vehicleValue" || has o "assessedValue" || has o "priorAssessedValue" ||
+  has o "homestead"
+
+/-- Compute Alabama 2026 state and local ad valorem property tax (Ala. Code §§ 40-7-2.2, 40-8-1, 40-8-3, 40-9-19 to 40-9-21). -/
+def alPropertyCalc26 (o : Json) (adultMaxAge : Int) : Int × Int × Int × Int × String × String :=
+  let cls := alNormClass o
+  let ratioBp := alClassRatioBp cls
+  let mv :=
+    if has o "vehicleValue" then pos (intField o "vehicleValue")
+    else if has o "marketValue" then pos (intField o "marketValue")
+    else pos (intField o "appraisedValue")
+  let trueAssessed :=
+    if has o "assessedValue" then pos (intField o "assessedValue")
+    else divR .halfUp (mv * ratioBp) 10000
+  -- 7% annual cap on assessed value increase for Class II and Class III (Ala. Code § 40-7-2.2; Act 2024-344 / HB73; r. 810-4-1-.28)
+  let prior := pos (intField o "priorAssessedValue")
+  let capExcluded :=
+    boolField o "neverAssessed" || boolField o "newImprovement" ||
+    boolField o "classChange" || boolField o "taxIncrementDistrict" ||
+    (boolField o "ownershipChange" && !(boolField o "familyTransfer" || boolField o "foreclosureRedemption"))
+  let capApplies := (cls == "II" || cls == "III") && has o "priorAssessedValue" && prior > 0 && !capExcluded
+  let capLimit := ((prior * 107) / 2000) * 20
+  let cappedAssessed := if capApplies then min trueAssessed capLimit else trueAssessed
+  -- Homestead exemptions (Ala. Code §§ 40-9-19 to 40-9-21; Class III primary residence up to 160 acres)
+  let isHomestead := boolField o "homestead"
+  let acresOk := !has o "acres" || intField o "acres" <= 160
+  let homesteadEligible := isHomestead && cls == "III" && acresOk
+  let age := if has o "age" then intField o "age" else adultMaxAge
+  let ht := (alStr o "homesteadType").toUpper
+  let isDisabled := boolField o "disabled" || boolField o "permanentlyDisabled"
+  let isBlind := boolField o "blind"
+  let (stTaxable, coTaxable, schTaxable, muTaxable, hCode) :=
+    if !homesteadEligible then
+      (cappedAssessed, cappedAssessed, cappedAssessed, cappedAssessed, "none")
+    else if ht == "H-3" || isDisabled || (age >= 65 && has o "fedTaxableIncome" && intField o "fedTaxableIncome" <= 12000) then
+      (0, 0, 0, 0, "H-3")
+    else if ht == "BLIND" || isBlind then
+      (0, pos (cappedAssessed - 5000), pos (cappedAssessed - 5000), cappedAssessed, "blind")
+    else if ht == "H-2" || (age >= 65 && has o "alAgi" && intField o "alAgi" < 12000) then
+      (0, pos (cappedAssessed - 5000), pos (cappedAssessed - 5000), cappedAssessed, "H-2")
+    else if ht == "H-4" || age >= 65 then
+      (0, pos (cappedAssessed - 2000), cappedAssessed, cappedAssessed, "H-4")
+    else
+      let coEx := if has o "localHomesteadExemption" then min 4000 (pos (intField o "localHomesteadExemption")) else 2000
+      (pos (cappedAssessed - 4000), pos (cappedAssessed - coEx), cappedAssessed, cappedAssessed, "H-1")
+  -- State levy: 6.5 mills (3.0 school + 1.0 soldier + 2.5 general fund, Ala. Code § 40-8-3)
+  let stateTax := divR .halfUp (stTaxable * 65) 10000
+  -- County, school and municipal millage (ALDOR Oct 2026 County Millage Rates; tenths of a mill)
+  let countyName := alStr o "county"
+  let (baseCo10, baseSch10) :=
+    match alCountyMillage26 countyName with
+    | some p => p
+    | none => (0, 0)
+  let co10 := if has o "countyMills10" then pos (intField o "countyMills10") else baseCo10
+  let sch10 := if has o "schoolMills10" then pos (intField o "schoolMills10") else baseSch10
+  let mu10 := if has o "municipalMills10" then pos (intField o "municipalMills10") else 0
+  let hasLocal := co10 + sch10 + mu10 > 0
+  let localTax := if hasLocal then divR .halfUp (coTaxable * co10 + schTaxable * sch10 + muTaxable * mu10) 10000 else 0
+  let grossBase := if has o "assessedValue" then trueAssessed else mv
+  (grossBase, cappedAssessed, stateTax, if hasLocal then localTax else -1, cls, hCode)
+
+def r_al_property26 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let st :=
+    let s1 := (alStr g.household.raw "usState").toUpper
+    if s1 != "" then s1
+    else let s2 := (alStr g.raw "usState").toUpper
+    if s2 != "" then s2
+    else (alStr g.household.raw "state").toUpper
+  let optObj : Option Json :=
+    match input g "alProperty" with
+    | some o => some o
+    | none =>
+      if st == "AL" && alHasPropKey g.household.raw then some g.household.raw
+      else if st == "AL" && alHasPropKey g.raw then some g.raw
+      else none
+  match optObj with
+  | none => []
+  | some o =>
+    let maxAge := g.household.adults.foldl (fun acc a => max acc a.age) 0
+    let (grossBase, cappedAssessed, stateTax, localTaxOrNeg, cls, hCode) := alPropertyCalc26 o maxAge
+    let stNote := s!"Ala. Code §§ 40-8-1(a) (Class {cls}), 40-8-3 (6.5 state mills), 40-7-2.2 (7% cap), 40-9-19 to 40-9-21 (homestead {hCode}); Oct 1, 2026 lien date"
+    let stCharge :=
+      charge .propertyRecurrent "Alabama state ad valorem property tax" grossBase
+        (fun _ => cappedAssessed) (fun _ => stateTax) (level := .state) (statute := stNote)
+    if localTaxOrNeg >= 0 then
+      let countyName := alStr o "county"
+      let locNote := s!"Ala. Code §§ 40-8-1, 40-8-3, 40-9-19 to 40-9-21; ALDOR Oct 2026 County Millage Rates ({countyName}); Class {cls}, homestead {hCode}"
+      let locCharge :=
+        charge .propertyRecurrent "Alabama local ad valorem property tax" grossBase
+          (fun _ => cappedAssessed) (fun _ => localTaxOrNeg) (level := .local) (statute := locNote)
+      [stCharge, locCharge]
+    else
+      [stCharge]
+
+-- Unit guards for all 6 AL 2026 property tax rules
+#guard (let (_, _, st, loc, _, _) := alPropertyCalc26 (Json.mkObj [("propertyClass", "II"), ("marketValue", 300000)]) 45; st == 390 && loc == -1)
+#guard (let (_, _, st, loc, _, _) := alPropertyCalc26 (Json.mkObj [("propertyClass", "III"), ("ownerOccupied", true), ("marketValue", 250000)]) 45; st == 163 && loc == -1)
+#guard (let (_, _, st, loc, _, _) := alPropertyCalc26 (Json.mkObj [("propertyClass", "IV"), ("vehicleValue", 25000)]) 45; st == 24 && loc == -1)
+#guard (let (_, _, st, loc, _, _) := alPropertyCalc26 (Json.mkObj [("propertyClass", "III"), ("homestead", true), ("acres", 2), ("marketValue", 250000), ("county", "Jefferson")]) 45; st == 137 && loc == 1063)
+#guard (let (_, _, st, loc, _, _) := alPropertyCalc26 (Json.mkObj [("propertyClass", "III"), ("homestead", true), ("acres", 2), ("marketValue", 250000), ("county", "Jefferson"), ("disabled", true)]) 45; st == 0 && loc == 0)
+#guard (let (_, _, st, loc, _, _) := alPropertyCalc26 (Json.mkObj [("propertyClass", "III"), ("priorAssessedValue", 20000), ("marketValue", 250000)]) 45; st == 139 && loc == -1)
+#guard (let (_, _, st, loc, _, _) := alPropertyCalc26 (Json.mkObj [("county", "Jefferson"), ("propertyClass", "III"), ("assessedValue", 25000)]) 45; st == 163 && loc == 1090)
+
+def alPropertyF : Family :=
+  { name := "Alabama 2026 ad valorem property tax",
+    covers := [],
+    run := fun _ g _ => r_al_property26 g }
+
+def families : List Family := [family, alPropertyF]
 
 end UsGlobal.Usb10gTaxes

@@ -1798,10 +1798,281 @@ def r_ct_10c24848 (g : CanonGlobal) : List Charge :=
          (event := s!"transfer {i+1}") (level := .state)
          (statute := s!"Conn. Gen. Stat. §§ 12-642(a)(11), (c)(2), 12-643(1), (3)(A): resident gift ({ptype}, situs {situs}) subject to 12% above ${excl} after $19,000 annual exclusion, $15,000,000 cap; {g.year}")]
 
+
+-- ============================================================================
+-- Nevada 2026 Property Tax Rules (uso43, 4 Neon, 2026-12-04)
+-- Sources (official Nevada Department of Taxation FY 2026-27 publications):
+--   1. FY 2026-27 Tax Cap Factors (Final, 3/24/2026):
+--      https://tax.nv.gov/wp-content/uploads/2026/03/2026-27-Tax-Cap-Final_corr.pdf
+--      sha256: d6a33408e038a1f108b9b1d3be6105bd76fe64d29f11bf7001cadea0cdd5793b
+--   2. Bulletin No. 215, FY 2026-2027 Agricultural Land Values & Open Space Procedures:
+--      https://tax.nv.gov/wp-content/uploads/2025/05/Ag-Bulletin-FY-2026-2027-215.pdf
+--      sha256: 3a7ee5396157e2438c2972462d7616f8c8710660e725b63b0e745bf9653fbe7a
+--   3. FY 2026-2027 Personal Property Manual:
+--      https://tax.nv.gov/wp-content/uploads/2025/04/Personal_Property_Manual-FY-2026-2027.pdf
+--      sha256: 9da6d39110a277d7b80937811a534a09401654cda0da360498a47ecc30e2359f
+--   4. FY 2026-2027 Property Tax Rates for Nevada Local Governments (Redbook, June 25, 2026):
+--      https://tax.nv.gov/wp-content/uploads/2026/06/FY-2026-2027-Tax-Levied-Revised-page-iii.pdf
+--      sha256: 772da8fac2027befaf5045ab27d1d6a95bf3d7b7635204bfb53e41aab3e36602
+--   5. Mining Declaration of Value (LGS-F016, V2026.1, NRS 362.100(1)(b)):
+--      https://tax.nv.gov/wp-content/uploads/2024/04/LGS-F016-Mining-Declaration-of-Value-1.pdf
+--      sha256: bfc398687222f229bce61c1368e652fc3d15703bb3b0f0c58dca25aaf59993f2
+-- ============================================================================
+
+/-- Check whether `g` is a Nevada tax year 2026 record. -/
+private def nv2026Obj (g : CanonGlobal) (nestedKey : String) (flatKey : String) : Option Json :=
+  if g.year != 2026 then none
+  else
+    match input g nestedKey with
+    | some o => some o
+    | none =>
+      let h := g.household.raw
+      let c := g.raw.getObjValD "company"
+      if (strField h "usState").toUpper == "NV" && has h flatKey then some h
+      else if (strField g.raw "usState").toUpper == "NV" && has g.raw flatKey then some g.raw
+      else if (strField c "usState").toUpper == "NV" && has c flatKey then some c
+      else none
+
+/-- FY 2026-27 Redbook countywide combined property tax rate per $100 assessed value,
+    scaled to parts per 1,000,000 of assessed value (e.g., $3.1086/$100 = 31086).
+    Includes the $0.17/$100 state rate (SB 502, 2025 35th Spec. Sess.). -/
+private def nvCombinedRate1e6 (o : Json) : Int :=
+  if has o "ratePer100E4" then pos (intField o "ratePer100E4")
+  else if has o "taxRateBp" then pos (intField o "taxRateBp") * 100
+  else
+    match (strField o "county").toLower with
+    | "carson" | "carson city" => 35400
+    | "churchill" => 30635
+    | "clark" | "clark county" => 29656
+    | "douglas" => 31143
+    | "elko" => 30502
+    | "esmeralda" => 31191
+    | "eureka" => 20782
+    | "humboldt" => 25754
+    | "lander" => 33593
+    | "lincoln" => 30728
+    | "lyon" => 35611
+    | "mineral" => 36600
+    | "nye" => 34201
+    | "pershing" => 31263
+    | "storey" => 34607
+    | "washoe" | "washoe county" => 35233
+    | "white pine" => 36583
+    | _ => 31086
+
+/-- FY 2026-27 NRS 361.4722 General Tax Cap multiplier (in thousandths, e.g., 8.0% = 1080).
+    Quote (2026-27-Tax-Cap-Final_corr.pdf, 3/24/2026):
+      Note (1): "The General Tax Cap is calculated by taking the greater of the moving average growth rate or twice the CPI, up to a maximum of 8%. See NRS 361.4722(1)(b)."
+      Note (3): "This year, the CPI annual average for 2026 is 2.7%. Twice the CPI is therefore 5.4%." -/
+private def nvGeneralCap1000 (county : String) : Int :=
+  match county.toLower with
+  | "carson" | "carson city" => 1069
+  | "churchill" | "elko" | "lander" | "lincoln" | "nye" => 1054
+  | "douglas" => 1061
+  | "mineral" => 1075
+  | "clark" | "clark county" | "esmeralda" | "eureka" | "humboldt" | "lyon"
+  | "pershing" | "storey" | "washoe" | "washoe county" | "white pine" => 1080
+  | _ => 1079
+
+-- USC-NV-ebe87773 | NRS 361.4722-361.4724 (Property tax abatement program)
+-- Verbatim quotes (2026-27-Tax-Cap-Final_corr.pdf, published 3/24/2026):
+--   "The General Tax Cap is calculated by taking the greater of the moving average growth rate or twice the CPI, up to a maximum of 8%. See NRS 361.4722(1)(b)."
+--   "The Residential Tax Cap is 3% unless the General Tax Cap is less than 3%. If the General Tax Cap is less than 3%, then the Residential Tax Cap must equal the General Tax Cap. See NRS 361.4723(2)(b)."
+-- Year in force: FY 2026-27 (tax year 2026).
+-- Conditions: prior-year tax exists (input priorYearTax, modelled); primary residence/qualifying rental 3% cap vs general county cap up to 8% (capType / primaryResidence flag, modelled); county-specific FY 2026-27 general cap & combined rate (county field, modelled); cap-exempt voter-approved overrides/new-improvement recapture (optional exemptLevy, modelled; multi-year parcel-split history not modelled).
+def r_nv_ebe87773 (g : CanonGlobal) : List Charge :=
+  match nv2026Obj g "nvPropertyAbatement" "propertyAssessedValue" with
+  | none => []
+  | some o =>
+    if !has o "priorYearTax" then [] else
+    let av := pos (intField o "propertyAssessedValue")
+    let priorTax := pos (intField o "priorYearTax")
+    let rate1e6 := nvCombinedRate1e6 o
+    let nominalTax := divR .halfUp (av * rate1e6) 1000000
+    let capType := (strField o "capType").toLower
+    let isGeneral :=
+      capType == "general" || capType == "commercial" || capType == "other" ||
+      (has o "primaryResidence" && !boolField o "primaryResidence")
+    let capFactor1000 : Int :=
+      if isGeneral then nvGeneralCap1000 (strField o "county")
+      else 1030
+    let cappedTax := divR .halfUp (priorTax * capFactor1000) 1000
+    let exemptLevy := pos (intField o "exemptLevy")
+    let due := min nominalTax cappedTax + exemptLevy
+    let capLabel := if isGeneral then s!"general cap ({capFactor1000 - 1000}‰)" else "residential 3.0% cap (NRS 361.4723)"
+    [charge .propertyRecurrent "Nevada abated property tax" av id (fun _ => due)
+       (level := .local)
+       (statute := s!"NRS 361.4722-361.4724 (FY 2026-27 Tax Cap Factors & Redbook): nominal ${nominalTax} vs prior ${priorTax} with {capLabel} => ${due}; {g.year}")]
+
+/-- FY 2026-27 Bulletin No. 215 Assessed Value per Acre in cents (35% assessment ratio already applied).
+    Quote (Ag-Bulletin-FY-2026-2027-215.pdf):
+      "Level of Assessment: 35.00%"
+      "Assessed Value / Acre = Value per acre times assessment level" -/
+private def nvAgAssessedPerAcreCents (agClass : String) : Int :=
+  match agClass.toLower with
+  | "intensive" | "intensiveuse" | "intensive_use" => 35200
+  | "cultivated1" | "cultivated_1" | "1st_cultivated" | "" => 27325
+  | "cultivated2" | "cultivated_2" | "2nd_cultivated" => 21250
+  | "cultivated3" | "cultivated_3" | "3rd_cultivated" => 15175
+  | "cultivated4" | "cultivated_4" | "4th_cultivated" => 10625
+  | "meadow1" | "wildhay1" | "native_meadow_1" => 18650
+  | "meadow2" | "wildhay2" | "native_meadow_2" => 13975
+  | "pasture1" | "pasture_1" => 17625
+  | "pasture2" | "pasture_2" => 13400
+  | "pasture3" | "pasture_3" => 11400
+  | "pasture4" | "pasture_4" => 5800
+  | "grazing1" | "grazing_1" => 1177
+  | "grazing2" | "grazing_2" => 609
+  | "grazing3" | "grazing_3" => 423
+  | "grazing4" | "grazing_4" => 211
+  | _ => 27325
+
+-- USC-NV-6c2c6177 | NRS 361A / NRS 361A.140 / NRS 361A.280 (Agricultural & Open Space Special Valuation & Deferred Tax)
+-- Verbatim quotes (Ag-Bulletin-FY-2026-2027-215.pdf, Bulletin No. 215):
+--   "NRS 361.325(1)(b) requires the Nevada Tax Commission to classify land and fix and establish the valuation thereof for assessment purposes."
+--   "Level of Assessment: 35.00% ... Cultivated Land 1st Class $273.25 ... Grazing 1st Class $11.77 ... Intensive Use $352.00"
+--   NRS 361A.280: deferred tax recapture on conversion to higher use for the fiscal year of conversion and preceding 6 fiscal years (7 years total).
+-- Year in force: FY 2026-27 (tax year 2026).
+-- Conditions: qualifying agricultural real property (agriculturalLand flag, modelled); 15 Bulletin No. 215 land classes (agClass, default cultivated1, modelled); open-space use valuation at 35% (openSpaceUseValue, modelled); 7-year deferred tax recapture on conversion (convertedToHigherUse + fullCashValue, modelled; 20% penalty for failure to notify under NRS 361A.283 not modelled).
+def r_nv_6c2c6177 (g : CanonGlobal) : List Charge :=
+  let oOpt :=
+    match nv2026Obj g "nvAgProperty" "agriculturalLand" with
+    | some o => some o
+    | none => nv2026Obj g "nvAgProperty" "openSpaceUseValue"
+  match oOpt with
+  | none => []
+  | some o =>
+    let isAg := boolField o "agriculturalLand"
+    let osVal := pos (intField o "openSpaceUseValue")
+    if !isAg && osVal == 0 then [] else
+    let acres := pos (intField o "acres")
+    let agClass := strField o "agClass"
+    let agAv := if isAg then divR .halfUp (acres * nvAgAssessedPerAcreCents agClass) 100 else 0
+    let osAv := divR .halfUp (osVal * 35) 100
+    let totalAv := agAv + osAv
+    let rate1e6 := nvCombinedRate1e6 o
+    let currentTax := divR .halfUp (totalAv * rate1e6) 1000000
+    let converted := boolField o "convertedToHigherUse"
+    let fcv := pos (intField o "fullCashValue")
+    let recaptureYears := if has o "conversionYears" then min 7 (pos (intField o "conversionYears")) else 7
+    let deferredRecapture :=
+      if converted && fcv > 0 then
+        let fullAv := divR .halfUp (fcv * 35) 100
+        let fullTax := divR .halfUp (fullAv * rate1e6) 1000000
+        pos (fullTax - currentTax) * recaptureYears
+      else 0
+    let due := currentTax + deferredRecapture
+    [charge .propertyRecurrent "Nevada agricultural and open-space property tax" totalAv id (fun _ => due)
+       (level := .local)
+       (statute := s!"NRS 361A.140, 361A.280; Bulletin No. 215 (FY 2026-27): AV ${totalAv}, annual tax ${currentTax}, deferred recapture ${deferredRecapture}; {g.year}")]
+
+/-- FY 2026-27 Personal Property Manual p. 8: Mobile Homes (Sold On Or After July 1, 1982)
+    16-Year Straight Line Conversion Factors (in basis points / 10000).
+    Quote (Personal_Property_Manual-FY-2026-2027.pdf p. 19):
+      "NRS 361.325(3) segregates mobile homes into two different categories for assessment purposes based on age. ...
+       The assessment ratio in all cases is 35 percent of the computed taxable values." -/
+private def nvMobileHomeFactorBp (age : Int) (preJuly1982 : Bool) : Int :=
+  if preJuly1982 then max 2000 (10000 - pos age * 500)
+  else
+    match pos age with
+    | 0 => 10000
+    | 1 => 9595
+    | 2 => 9180
+    | 3 => 8840
+    | 4 => 8800
+    | 5 => 9225
+    | 6 => 9240
+    | 7 => 8775
+    | 8 => 8280
+    | 9 => 7865
+    | 10 => 7300
+    | 11 => 6570
+    | 12 => 5920
+    | 13 => 5285
+    | 14 => 4710
+    | 15 => 4025
+    | 16 => 3280
+    | _ => 2000
+
+/-- 200% double declining balance depreciation with 5% residual floor (NAC 361.1375(4)-(5)). -/
+private def nvDdbFactorBp (lifeYears : Int) (age : Nat) : Int :=
+  let life := max 1 lifeYears
+  let rec go (rem : Int) : Nat -> Int
+    | 0 => rem
+    | n + 1 =>
+      let next := if life <= 2 then 500 else max 500 (divR .halfUp (rem * (life - 2)) life)
+      go next n
+  go 10000 age
+
+-- USC-NV-e1ea0618 | NRS 361.325 / NRS 361.227 / NAC 361.1375 (Mobile Homes & Personal Property Special Valuation)
+-- Verbatim quotes (Personal_Property_Manual-FY-2026-2027.pdf):
+--   p. v: "NAC 361.1375(4)&(5) specify declining balance depreciation with a 5% residual (salvage value) for all property types except manufactured homes and billboards, which use straight line depreciation. ... double declining balance method for all equipment and a 5% residual; 5% per year depreciation with a 20% residual for mobile homes (16 year life)"
+--   p. 19: "The assessment ratio in all cases is 35 percent of the computed taxable values."
+-- Year in force: FY 2026-27 (tax year 2026).
+-- Conditions: mobile home post-July 1, 1982 16-year conversion factors vs pre-July 1, 1982 5%/yr to 20% floor (mobileHomeValue, mobileHomeAge, preJuly1982, modelled); personal property 200% DDB with 5% residual or explicit conversionFactorBp (personalPropertyValue, lifeYears, age, modelled); 35% assessment ratio (NRS 361.225, modelled); FY 2026-27 combined county/statewide rate (modelled); billboard 50-year 1.5%/yr schedule not separately flagged.
+def r_nv_e1ea0618 (g : CanonGlobal) : List Charge :=
+  let oOpt :=
+    match nv2026Obj g "nvPersonalProperty" "mobileHomeValue" with
+    | some o => some o
+    | none => nv2026Obj g "nvPersonalProperty" "personalPropertyValue"
+  match oOpt with
+  | none => []
+  | some o =>
+    let mhVal := pos (intField o "mobileHomeValue")
+    let ppVal := pos (intField o "personalPropertyValue")
+    if mhVal == 0 && ppVal == 0 then [] else
+    let rate1e6 := nvCombinedRate1e6 o
+    let mhCharges : List Charge :=
+      if mhVal == 0 then [] else
+      let mhAge := pos (intField o "mobileHomeAge")
+      let pre82 := boolField o "preJuly1982"
+      let factorBp := nvMobileHomeFactorBp mhAge pre82
+      let taxable := divR .halfUp (mhVal * factorBp) 10000
+      let av := divR .halfUp (taxable * 35) 100
+      let due := divR .halfUp (av * rate1e6) 1000000
+      [charge .propertyRecurrent "Nevada mobile home property tax" av id (fun _ => due)
+         (level := .local)
+         (statute := s!"NRS 361.325(3), 361.225; FY 2026-27 Personal Property Manual p. 8 & 19: factor {factorBp}bp, taxable ${taxable}, 35% AV ${av}; {g.year}")]
+    let ppCharges : List Charge :=
+      if ppVal == 0 then [] else
+      let ppAge : Nat := (pos (intField o "age")).toNat
+      let life := if has o "lifeYears" then pos (intField o "lifeYears") else 7
+      let factorBp :=
+        if has o "conversionFactorBp" then pos (intField o "conversionFactorBp")
+        else nvDdbFactorBp life ppAge
+      let taxable := divR .halfUp (ppVal * factorBp) 10000
+      let av := divR .halfUp (taxable * 35) 100
+      let due := divR .halfUp (av * rate1e6) 1000000
+      [charge .propertyRecurrent "Nevada personal property tax" av id (fun _ => due)
+         (level := .local)
+         (statute := s!"NRS 361.227, 361.225; NAC 361.1375 (FY 2026-27 Personal Property Manual): 200% DDB 5% residual factor {factorBp}bp, taxable ${taxable}, 35% AV ${av}; {g.year}")]
+    mhCharges ++ ppCharges
+
+-- USC-NV-082863c3 | NRS 362.100(1)(b) (Centrally Assessed Mining Real and Personal Property)
+-- Verbatim quotes (LGS-F016-Mining-Declaration-of-Value-1.pdf V2026.1 & FY 2026-27 Redbook):
+--   NRS 362.100(1)(b): Department centrally assesses real and personal property associated with mines and transmits values to county assessors.
+--   NRS 361.225: assessed at 35% of taxable value, taxed at combined state ($0.17/$100) + local county rate.
+-- Year in force: FY 2026-27 (tax year 2026).
+-- Conditions: centrally assessed mining real/personal property value (miningPropertyValue, modelled); optional percent-good depreciation (percentGoodBp, modelled); 35% assessment ratio (NRS 361.225, modelled); county combined rate including $0.17/$100 state levy (county / default statewide $3.1086/$100, modelled); separate Net Proceeds of Minerals Tax (NRS 362.140) is distinct from this ad valorem property roll.
+def r_nv_082863c3 (g : CanonGlobal) : List Charge :=
+  match nv2026Obj g "nvMiningProperty" "miningPropertyValue" with
+  | none => []
+  | some o =>
+    let val := pos (intField o "miningPropertyValue")
+    if val == 0 then [] else
+    let pctGoodBp := if has o "percentGoodBp" then pos (intField o "percentGoodBp") else 10000
+    let taxable := divR .halfUp (val * pctGoodBp) 10000
+    let av := divR .halfUp (taxable * 35) 100
+    let rate1e6 := nvCombinedRate1e6 o
+    let due := divR .halfUp (av * rate1e6) 1000000
+    [charge .propertyRecurrent "Nevada centrally assessed mining property tax" av id (fun _ => due)
+       (level := .local)
+       (statute := s!"NRS 362.100(1)(b), 361.225; FY 2026-27 Redbook & LGS-F016: taxable ${taxable}, 35% AV ${av}, combined rate {rate1e6}/1e6; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb1g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_03553f83 g ++ r_044753d1 g ++ r_04e81bb6 g ++ r_092ac73d g ++ r_0e7c551c g ++ r_0f08c33c g ++ r_0f869291 g ++ r_142cd310 g ++ r_144d0de5 g ++ r_14b4ddb4 g ++ r_15e2843e g ++ r_162630b2 g ++ r_1791bd05 g ++ r_179c73b7 g ++ r_189ded73 g ++ r_18bd2ade g ++ r_1a3e5e99 g ++ r_1b00884d g ++ r_1ba85d5a g ++ r_1bf2d154 g ++ r_1e474c84 g ++ r_23c6042f g ++ r_247b6e14 g ++ r_24ebaace g ++ r_26886a39 g ++ r_27fa344c g ++ r_284348ff g ++ r_29102169 g ++ r_3077c02c g ++ r_31503366 g ++ r_35dcf15c g ++ r_36f68967 g ++ r_372dd3c3 g ++ r_466b74bb g ++ r_4b5afb91 g ++ r_4ef90765 g ++ r_4f8ed043 g ++ r_52b14a49 g ++ r_55e48f20 g ++ r_589c0dc3 g ++ r_5965d8c6 g ++ r_5a4a485b g ++ r_5bd50e40 g ++ r_61620e44 g ++ r_63207aa0 g ++ r_648bedb8 g ++ r_64ec197a g ++ r_6712f184 g ++ r_69136ba2 g ++ r_6a308214 g ++ r_6dffba4a g ++ r_727d7a26 g ++ r_72ec0f8d g ++ r_796a01c0 g ++ r_809b27be g ++ r_815c39bd g ++ r_82d7bfad g ++ r_851a493b g ++ r_85aae615 g ++ r_86318630 g ++ r_86b7d30b g ++ r_8c44b805 g ++ r_8d62d0a8 g ++ r_8dfe9f46 g ++ r_8fb4312c g ++ r_9285c92a g ++ r_92b6aa53 g ++ r_946def7f g ++ r_968e6ee0 g ++ r_985267a4 g ++ r_997cbdb6 g ++ r_9a281933 g ++ r_9b06828c g ++ r_9fd13651 g ++ r_a1409efd g ++ r_a4f10e2a g ++ r_a64ba0f1 g ++ r_a7a279e3 g ++ r_aa14208b g ++ r_ab9f54cb g ++ r_b046da6f g ++ r_b4b9d1b3 g ++ r_b738c2eb g ++ r_b86f3d97 g ++ r_ba39040d g ++ r_bba2e57b g ++ r_bc0ac61d g ++ r_bd67e25a g ++ r_c1780e5e g ++ r_c2a5a15b g ++ r_c4570196 g ++ r_c4b78aa2 g ++ r_c62e0d7d g ++ r_c75b1509 g ++ r_c7ec450a g ++ r_c8568e0e g ++ r_cdc677aa g ++ r_d08c2418 g ++ r_d31e4953 g ++ r_d5a80f16 g ++ r_d7a7cf47 g ++ r_da97ea48 g ++ r_db93460c g ++ r_e26da004 g ++ r_e4ce8ba6 g ++ r_e6f68742 g ++ r_e73b9bb4 g ++ r_e889d009 g ++ r_e8dcb535 g ++ r_ee188a1f g ++ r_ee5342ba g ++ r_f07aada5 g ++ r_f1fb9893 g ++ r_f23ca0c2 g ++ r_f4fd18e8 g ++ r_f53730a3 g ++ r_f5c0a26b g ++ r_f5e50761 g ++ r_f8c94f40 g ++ r_fd259c27 g ++ r_fd93f3cc g ++ r_ff1a39d9 g ++ r_ff2b6012 g ++ r_23670df9 g ++ r_4548fba7 g ++ r_64f52735 g ++ r_6b115fab g ++ r_e5306ad3 g  ++ r_nv_mbt g ++ r_nv_lodging g ++ r_ct_10b3719a g ++ r_ct_6e647025 g ++ r_ct_10c24848 g }
+    run := fun _ g _ => r_03553f83 g ++ r_044753d1 g ++ r_04e81bb6 g ++ r_092ac73d g ++ r_0e7c551c g ++ r_0f08c33c g ++ r_0f869291 g ++ r_142cd310 g ++ r_144d0de5 g ++ r_14b4ddb4 g ++ r_15e2843e g ++ r_162630b2 g ++ r_1791bd05 g ++ r_179c73b7 g ++ r_189ded73 g ++ r_18bd2ade g ++ r_1a3e5e99 g ++ r_1b00884d g ++ r_1ba85d5a g ++ r_1bf2d154 g ++ r_1e474c84 g ++ r_23c6042f g ++ r_247b6e14 g ++ r_24ebaace g ++ r_26886a39 g ++ r_27fa344c g ++ r_284348ff g ++ r_29102169 g ++ r_3077c02c g ++ r_31503366 g ++ r_35dcf15c g ++ r_36f68967 g ++ r_372dd3c3 g ++ r_466b74bb g ++ r_4b5afb91 g ++ r_4ef90765 g ++ r_4f8ed043 g ++ r_52b14a49 g ++ r_55e48f20 g ++ r_589c0dc3 g ++ r_5965d8c6 g ++ r_5a4a485b g ++ r_5bd50e40 g ++ r_61620e44 g ++ r_63207aa0 g ++ r_648bedb8 g ++ r_64ec197a g ++ r_6712f184 g ++ r_69136ba2 g ++ r_6a308214 g ++ r_6dffba4a g ++ r_727d7a26 g ++ r_72ec0f8d g ++ r_796a01c0 g ++ r_809b27be g ++ r_815c39bd g ++ r_82d7bfad g ++ r_851a493b g ++ r_85aae615 g ++ r_86318630 g ++ r_86b7d30b g ++ r_8c44b805 g ++ r_8d62d0a8 g ++ r_8dfe9f46 g ++ r_8fb4312c g ++ r_9285c92a g ++ r_92b6aa53 g ++ r_946def7f g ++ r_968e6ee0 g ++ r_985267a4 g ++ r_997cbdb6 g ++ r_9a281933 g ++ r_9b06828c g ++ r_9fd13651 g ++ r_a1409efd g ++ r_a4f10e2a g ++ r_a64ba0f1 g ++ r_a7a279e3 g ++ r_aa14208b g ++ r_ab9f54cb g ++ r_b046da6f g ++ r_b4b9d1b3 g ++ r_b738c2eb g ++ r_b86f3d97 g ++ r_ba39040d g ++ r_bba2e57b g ++ r_bc0ac61d g ++ r_bd67e25a g ++ r_c1780e5e g ++ r_c2a5a15b g ++ r_c4570196 g ++ r_c4b78aa2 g ++ r_c62e0d7d g ++ r_c75b1509 g ++ r_c7ec450a g ++ r_c8568e0e g ++ r_cdc677aa g ++ r_d08c2418 g ++ r_d31e4953 g ++ r_d5a80f16 g ++ r_d7a7cf47 g ++ r_da97ea48 g ++ r_db93460c g ++ r_e26da004 g ++ r_e4ce8ba6 g ++ r_e6f68742 g ++ r_e73b9bb4 g ++ r_e889d009 g ++ r_e8dcb535 g ++ r_ee188a1f g ++ r_ee5342ba g ++ r_f07aada5 g ++ r_f1fb9893 g ++ r_f23ca0c2 g ++ r_f4fd18e8 g ++ r_f53730a3 g ++ r_f5c0a26b g ++ r_f5e50761 g ++ r_f8c94f40 g ++ r_fd259c27 g ++ r_fd93f3cc g ++ r_ff1a39d9 g ++ r_ff2b6012 g ++ r_23670df9 g ++ r_4548fba7 g ++ r_64f52735 g ++ r_6b115fab g ++ r_e5306ad3 g  ++ r_nv_mbt g ++ r_nv_lodging g ++ r_ct_10b3719a g ++ r_ct_6e647025 g ++ r_ct_10c24848 g ++ r_nv_ebe87773 g ++ r_nv_6c2c6177 g ++ r_nv_e1ea0618 g ++ r_nv_082863c3 g }
 
 def families : List Family := [family]
 

@@ -3225,10 +3225,73 @@ def r_cce461c8 (g : CanonGlobal) : List Charge :=
        (fun _ => due)
        (level := .local) (statute := s!"N.D.C.C. §§ 57-55-04, 57-55-05, 57-55-10; {g.year}")]
 
+-- snippet 7e516a11
+-- USC-WV-7e516a11 | W. Va. Const. Art. X, §§ 1, 1b(A), 1b(C); W. Va. Code §§ 11-3-1, 11-8-5, 11-8-6
+-- Official sources:
+--   https://www.wvlegislature.gov/WVCODE/WV_CON.cfm (sha256 bb4b5bd0fee6b70bd9d52516e7cd2c9a7a5bcc8ec8f772005169a33621f7f034)
+--   https://code.wvlegislature.gov/11-3-1/ (sha256 79b4c53dd2da2c988ccc743040ae1ed9187155664d34fb9f698e8e5e94786179)
+--   https://code.wvlegislature.gov/11-8-5/ (sha256 b9491df015390df7760d00b4365ed059401115ac6b393b3ed17cd37a5e5f8294)
+--   https://code.wvlegislature.gov/11-8-6/ (sha256 05c67da188db553f3d21fe583c0086614cabb5e739989ccd8f34c1860ce832bf)
+-- W. Va. Const. Art. X, § 1b(A) & W. Va. Code § 11-3-1(a): "assessed annually as of July 1 at sixty percent
+--   of its true and actual value".
+-- W. Va. Const. Art. X, § 1 & W. Va. Code §§ 11-8-5, 11-8-6: "The aggregate of taxes assessed in any one
+--   year by all levying bodies, except as provided by section twenty-three of this article, shall not exceed
+--   50¢ on each one hundred dollars' assessed valuation on Class I property; $1 on Class II property;
+--   $1.50 on Class III property; and $2 on Class IV property."
+-- Excess levy cap (Art. X, § 1): "shall never exceed by more than fifty percent the maximum rate".
+-- Homestead exemption (Art. X, § 1b(C)): "the first twenty thousand dollars of assessed valuation" for
+--   owner-occupied residential property of WV citizen age 65+ or permanently and totally disabled.
+def r_7e516a11 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src? : Option Json :=
+    match input g "wvPropertyTax" with
+    | some o => some o
+    | none =>
+      let h := g.household.raw
+      if strField h "usState" == "WV" && has h "propertyClass" &&
+         (has h "assessedValue" || has h "trueValue" || has h "marketValue") then some h
+      else none
+  match src? with
+  | none => []
+  | some o =>
+    let cls :=
+      let rc := intField o "reclassifiedPropertyClass"
+      if rc >= 1 && rc <= 4 then rc else intField o "propertyClass"
+    let maxRegBp :=
+      if cls == 1 then 50
+      else if cls == 2 then 100
+      else if cls == 3 then 150
+      else if cls == 4 then 200
+      else 0
+    if maxRegBp == 0 then [] else
+    let assessed :=
+      let adj := pos (intField o "adjustedAssessedValue")
+      if adj > 0 then adj
+      else
+        let av := pos (intField o "assessedValue")
+        if av > 0 then av
+        else
+          let mv := max (pos (intField o "trueValue")) (pos (intField o "marketValue"))
+          divR .halfUp (mv * 60) 100
+    let homesteadEx :=
+      if cls == 2 && (boolField o "isHomesteadSeniorOrDisabled" || boolField o "homesteadExemption") then 20000 else 0
+    let taxable := pos (assessed - homesteadEx)
+    let regSupplied := max (pos (intField o "regularLevyBp")) (pos (intField o "levyRateBp"))
+    let regBp := if regSupplied > 0 then min regSupplied maxRegBp else maxRegBp
+    let excessBp := min (pos (intField o "excessLevyBp")) (maxRegBp / 2)
+    let bondBp := pos (intField o "bondLevyBp")
+    let totalBp := regBp + excessBp + bondBp
+    let exempt := boolField o "isExempt" || boolField o "determinedExempt"
+    let due := if exempt then 0 else divR .halfUp (taxable * totalBp) 10000
+    [charge .propertyRecurrent s!"West Virginia Class {cls} property tax" taxable id
+       (fun _ => due)
+       (level := .local)
+       (statute := s!"W. Va. Const. Art. X, §§ 1, 1b; W. Va. Code §§ 11-3-1, 11-8-5, 11-8-6; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb3g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_014768f0 g ++ r_02e28704 g ++ r_033b9d5a g ++ r_03a4d20a g ++ r_03bbb193 g ++ r_03cbfead g ++ r_04842ac9 g ++ r_04dad652 g ++ r_0611cd4f g ++ r_06366b28 g ++ r_06aea0c0 g ++ r_06c9c727 g ++ r_08302dd1 g ++ r_08981f73 g ++ r_0a23841f g ++ r_0b2f5ff1 g ++ r_0de9a86d g ++ r_1202a976 g ++ r_12fe14fa g ++ r_1393e6da g ++ r_143c0ec1 g ++ r_179b9ead g ++ r_18f214fc g ++ r_19506a39 g ++ r_197adeb5 g ++ r_19f86792 g ++ r_1b1a8ff8 g ++ r_1ba5d40a g ++ r_1d8bd019 g ++ r_1dc46b73 g ++ r_1e7cde26 g ++ r_20324099 g ++ r_22f9b533 g ++ r_230f23eb g ++ r_24333ff5 g ++ r_260cd238 g ++ r_29f98643 g ++ r_2a2d53cb g ++ r_2b1d065d g ++ r_2c0680e1 g ++ r_2c288824 g ++ r_2c40e45c g ++ r_2cc5fa30 g ++ r_2cf564ac g ++ r_2f7de211 g ++ r_2fe87839 g ++ r_30497270 g ++ r_3134f796 g ++ r_31d2789e g ++ r_339d170d g ++ r_35f154f3 g ++ r_37db4d43 g ++ r_387a5399 g ++ r_39079f2b g ++ r_3a25f896 g ++ r_3a7f31d3 g ++ r_3c4db687 g ++ r_3ca537fa g ++ r_3e2d6145 g ++ r_3f54e13d g ++ r_406aac44 g ++ r_41400058 g ++ r_41cb83f6 g ++ r_45ef5b33 g ++ r_478b92cc g ++ r_4960acca g ++ r_4afe850f g ++ r_4c672a4c g ++ r_4d147ba2 g ++ r_4f5c91f8 g ++ r_4fa07d9b g ++ r_4fcb64c1 g ++ r_4ff2b69b g ++ r_513633e9 g ++ r_52d24cd2 g ++ r_540f072a g ++ r_546fcde0 g ++ r_54a03e94 g ++ r_54d2b25b g ++ r_55a51ef7 g ++ r_563b8730 g ++ r_56625a42 g ++ r_56f4cdf1 g ++ r_57b31b4f g ++ r_581fadc9 g ++ r_590a8211 g ++ r_5a1f6a56 g ++ r_5c833bed g ++ r_5e066147 g ++ r_634a4bcc g ++ r_654c4422 g ++ r_66740b7b g ++ r_6c7092b1 g ++ r_6c9e2fef g ++ r_6cf230b9 g ++ r_6e7fa276 g ++ r_6f6f7ee7 g ++ r_70287530 g ++ r_735adc7b g ++ r_739ed285 g ++ r_7553a9c5 g ++ r_75acfb65 g ++ r_7690602f g ++ r_7b764bdc g ++ r_7c217ad1 g ++ r_7c32c3cf g ++ r_7d345b9d g ++ r_7d6cf984 g ++ r_7e3dba9c g ++ r_80634db8 g ++ r_8284cbec g ++ r_82dd282b g ++ r_834a2088 g ++ r_84fad157 g ++ r_86665f97 g ++ r_87054fc3 g ++ r_87659a12 g ++ r_888cd4d1 g ++ r_88d7cec0 g ++ r_88ee2948 g ++ r_8abf477a g ++ r_8b270b1d g ++ r_8bf2061c g ++ r_8c318a79 g ++ r_8cf5f7f0 g ++ r_8d402464 g ++ r_8e03b941 g ++ r_8e6a51de g ++ r_8f065dfc g ++ r_9108a43a g ++ r_910ad5e4 g ++ r_9166cca6 g ++ r_9226880f g ++ r_93477c27 g ++ r_9414ac45 g ++ r_943cacc0 g ++ r_951899f9 g ++ r_96578aed g ++ r_98231b2c g ++ r_98458458 g ++ r_99f06e43 g ++ r_9b31fefb g ++ r_9cfd76da g ++ r_9ee483fa g ++ r_9f325b1c g ++ r_9fa224a5 g ++ r_9fe66c72 g ++ r_a040888c g ++ r_a06aef64 g ++ r_a2fd4b50 g ++ r_a5f9042e g ++ r_a72b48bd g ++ r_a73e7298 g ++ r_a88f44ee g ++ r_a9b03d7d g ++ r_ab08e66e g ++ r_ab1f1e34 g ++ r_ab78cd24 g ++ r_ad6bb789 g ++ r_ae670279 g ++ r_aef14d11 g ++ r_aefba536 g ++ r_aeff330e g ++ r_afd5c8f5 g ++ r_b07012a9 g ++ r_b295bef2 g ++ r_b708b1c1 g ++ r_b88e4198 g ++ r_b96b5898 g ++ r_bb168413 g ++ r_bdde4895 g ++ r_bea0a5a8 g ++ r_bf5a5b88 g ++ r_bfca038d g ++ r_bfe73749 g ++ r_c094d7f9 g ++ r_c2138360 g ++ r_c3b42e4b g ++ r_c3cdda5b g ++ r_c428163a g ++ r_c8f51bae g ++ r_c910a2f7 g ++ r_c97298a9 g ++ r_c9b6e790 g ++ r_c9bb3631 g ++ r_ca404fe3 g ++ r_cc16c188 g ++ r_cc3a179b g ++ r_cf2a31da g ++ r_cfc2cd5f g ++ r_d3939f0e g ++ r_d5000071 g ++ r_d66970d5 g ++ r_d72bfce9 g ++ r_d7e2df73 g ++ r_d862e401 g ++ r_d99885dc g ++ r_dc46ba4a g ++ r_dd7501e1 g ++ r_ddf109ae g ++ r_de09112a g ++ r_de457282 g ++ r_de6e8eb0 g ++ r_df252ec2 g ++ r_e020b50a g ++ r_e0fcf674 g ++ r_e1142a6a g ++ r_e2ad7f33 g ++ r_e3102302 g ++ r_e7afc537 g ++ r_ebc11fde g ++ r_ed76e9bb g ++ r_edc0a7e0 g ++ r_eeec4701 g ++ r_eef3a987 g ++ r_efb4728a g ++ r_f157a940 g ++ r_f2728384 g ++ r_f305e858 g ++ r_f330b1fe g ++ r_f390d207 g ++ r_f9cc89ba g ++ r_fa900e3e g ++ r_fb5f297b g ++ r_fe0e9812 g ++ r_fe433630 g ++ r_feee1383 g ++ r_ff3feb7e g ++ r_fff27108 g ++ r_108f2769 g ++ r_b0eca14e g ++ r_609d5873 g ++ r_f05d77d0 g ++ r_cce461c8 g }
+    run := fun _ g _ => r_014768f0 g ++ r_02e28704 g ++ r_033b9d5a g ++ r_03a4d20a g ++ r_03bbb193 g ++ r_03cbfead g ++ r_04842ac9 g ++ r_04dad652 g ++ r_0611cd4f g ++ r_06366b28 g ++ r_06aea0c0 g ++ r_06c9c727 g ++ r_08302dd1 g ++ r_08981f73 g ++ r_0a23841f g ++ r_0b2f5ff1 g ++ r_0de9a86d g ++ r_1202a976 g ++ r_12fe14fa g ++ r_1393e6da g ++ r_143c0ec1 g ++ r_179b9ead g ++ r_18f214fc g ++ r_19506a39 g ++ r_197adeb5 g ++ r_19f86792 g ++ r_1b1a8ff8 g ++ r_1ba5d40a g ++ r_1d8bd019 g ++ r_1dc46b73 g ++ r_1e7cde26 g ++ r_20324099 g ++ r_22f9b533 g ++ r_230f23eb g ++ r_24333ff5 g ++ r_260cd238 g ++ r_29f98643 g ++ r_2a2d53cb g ++ r_2b1d065d g ++ r_2c0680e1 g ++ r_2c288824 g ++ r_2c40e45c g ++ r_2cc5fa30 g ++ r_2cf564ac g ++ r_2f7de211 g ++ r_2fe87839 g ++ r_30497270 g ++ r_3134f796 g ++ r_31d2789e g ++ r_339d170d g ++ r_35f154f3 g ++ r_37db4d43 g ++ r_387a5399 g ++ r_39079f2b g ++ r_3a25f896 g ++ r_3a7f31d3 g ++ r_3c4db687 g ++ r_3ca537fa g ++ r_3e2d6145 g ++ r_3f54e13d g ++ r_406aac44 g ++ r_41400058 g ++ r_41cb83f6 g ++ r_45ef5b33 g ++ r_478b92cc g ++ r_4960acca g ++ r_4afe850f g ++ r_4c672a4c g ++ r_4d147ba2 g ++ r_4f5c91f8 g ++ r_4fa07d9b g ++ r_4fcb64c1 g ++ r_4ff2b69b g ++ r_513633e9 g ++ r_52d24cd2 g ++ r_540f072a g ++ r_546fcde0 g ++ r_54a03e94 g ++ r_54d2b25b g ++ r_55a51ef7 g ++ r_563b8730 g ++ r_56625a42 g ++ r_56f4cdf1 g ++ r_57b31b4f g ++ r_581fadc9 g ++ r_590a8211 g ++ r_5a1f6a56 g ++ r_5c833bed g ++ r_5e066147 g ++ r_634a4bcc g ++ r_654c4422 g ++ r_66740b7b g ++ r_6c7092b1 g ++ r_6c9e2fef g ++ r_6cf230b9 g ++ r_6e7fa276 g ++ r_6f6f7ee7 g ++ r_70287530 g ++ r_735adc7b g ++ r_739ed285 g ++ r_7553a9c5 g ++ r_75acfb65 g ++ r_7690602f g ++ r_7b764bdc g ++ r_7c217ad1 g ++ r_7c32c3cf g ++ r_7d345b9d g ++ r_7d6cf984 g ++ r_7e3dba9c g ++ r_80634db8 g ++ r_8284cbec g ++ r_82dd282b g ++ r_834a2088 g ++ r_84fad157 g ++ r_86665f97 g ++ r_87054fc3 g ++ r_87659a12 g ++ r_888cd4d1 g ++ r_88d7cec0 g ++ r_88ee2948 g ++ r_8abf477a g ++ r_8b270b1d g ++ r_8bf2061c g ++ r_8c318a79 g ++ r_8cf5f7f0 g ++ r_8d402464 g ++ r_8e03b941 g ++ r_8e6a51de g ++ r_8f065dfc g ++ r_9108a43a g ++ r_910ad5e4 g ++ r_9166cca6 g ++ r_9226880f g ++ r_93477c27 g ++ r_9414ac45 g ++ r_943cacc0 g ++ r_951899f9 g ++ r_96578aed g ++ r_98231b2c g ++ r_98458458 g ++ r_99f06e43 g ++ r_9b31fefb g ++ r_9cfd76da g ++ r_9ee483fa g ++ r_9f325b1c g ++ r_9fa224a5 g ++ r_9fe66c72 g ++ r_a040888c g ++ r_a06aef64 g ++ r_a2fd4b50 g ++ r_a5f9042e g ++ r_a72b48bd g ++ r_a73e7298 g ++ r_a88f44ee g ++ r_a9b03d7d g ++ r_ab08e66e g ++ r_ab1f1e34 g ++ r_ab78cd24 g ++ r_ad6bb789 g ++ r_ae670279 g ++ r_aef14d11 g ++ r_aefba536 g ++ r_aeff330e g ++ r_afd5c8f5 g ++ r_b07012a9 g ++ r_b295bef2 g ++ r_b708b1c1 g ++ r_b88e4198 g ++ r_b96b5898 g ++ r_bb168413 g ++ r_bdde4895 g ++ r_bea0a5a8 g ++ r_bf5a5b88 g ++ r_bfca038d g ++ r_bfe73749 g ++ r_c094d7f9 g ++ r_c2138360 g ++ r_c3b42e4b g ++ r_c3cdda5b g ++ r_c428163a g ++ r_c8f51bae g ++ r_c910a2f7 g ++ r_c97298a9 g ++ r_c9b6e790 g ++ r_c9bb3631 g ++ r_ca404fe3 g ++ r_cc16c188 g ++ r_cc3a179b g ++ r_cf2a31da g ++ r_cfc2cd5f g ++ r_d3939f0e g ++ r_d5000071 g ++ r_d66970d5 g ++ r_d72bfce9 g ++ r_d7e2df73 g ++ r_d862e401 g ++ r_d99885dc g ++ r_dc46ba4a g ++ r_dd7501e1 g ++ r_ddf109ae g ++ r_de09112a g ++ r_de457282 g ++ r_de6e8eb0 g ++ r_df252ec2 g ++ r_e020b50a g ++ r_e0fcf674 g ++ r_e1142a6a g ++ r_e2ad7f33 g ++ r_e3102302 g ++ r_e7afc537 g ++ r_ebc11fde g ++ r_ed76e9bb g ++ r_edc0a7e0 g ++ r_eeec4701 g ++ r_eef3a987 g ++ r_efb4728a g ++ r_f157a940 g ++ r_f2728384 g ++ r_f305e858 g ++ r_f330b1fe g ++ r_f390d207 g ++ r_f9cc89ba g ++ r_fa900e3e g ++ r_fb5f297b g ++ r_fe0e9812 g ++ r_fe433630 g ++ r_feee1383 g ++ r_ff3feb7e g ++ r_fff27108 g ++ r_108f2769 g ++ r_b0eca14e g ++ r_609d5873 g ++ r_f05d77d0 g ++ r_cce461c8 g ++ r_7e516a11 g }
 
 def families : List Family := [family]
 

@@ -399,8 +399,228 @@ other residency, adjustments, credits, blindness and dependent facts unresolved.
 def okSimpleScope (g : CanonGlobal) : Bool :=
   iaSimpleScope g && !has (hr g) "county"
 
+/-- 68 O.S. § 2355(C)(2) (2025) and § 2355(D)(2) (2026+, HB 2764 § 2): Oklahoma MFJ/QW/HOH brackets. -/
+def okJointTax (year : Nat) (taxable : Int) : Int :=
+  let x := pos taxable
+  let scaled := if year ≥ 2026 then
+    -- 68 O.S. § 2355(D)(2), TY 2026+: 0% first $7,500; 2.5% next $2,300; 3.5% next $4,600; 4.5% remainder.
+    250 * min (pos (x - 7500)) 2300
+      + 350 * min (pos (x - 9800)) 4600 + 450 * pos (x - 14400)
+  else
+    -- 68 O.S. § 2355(C)(2), TY 2025: 0.25% first $2,000; 0.75% next $3,000; 1.75% next $2,500;
+    -- 2.75% next $2,300; 3.75% next $4,600; 4.75% remainder.
+    25 * min x 2000 + 75 * min (pos (x - 2000)) 3000
+      + 175 * min (pos (x - 5000)) 2500 + 275 * min (pos (x - 7500)) 2300
+      + 375 * min (pos (x - 9800)) 4600 + 475 * pos (x - 14400)
+  divR .halfUp scaled BP
+
+def okFiling (g : CanonGlobal) : String :=
+  let h := hr g
+  let fs := strField h "filingStatus"
+  if fs == "mfs" || fs == "marriedFilingSeparately" then "mfs"
+  else if fs == "qw" || fs == "qualifyingWidow" || fs == "qualifyingSurvivingSpouse" then "qw"
+  else if fs == "hoh" || fs == "headOfHousehold" then "hoh"
+  else if fs == "mfj" || fs == "marriedFilingJointly" then "mfj"
+  else if g.household.married then "mfj"
+  else if g.household.adults.length == 1 && g.household.children.any (fun (c : Child) => c.age < 19) then "hoh"
+  else "single"
+
+def okTax (year : Nat) (filing : String) (taxable : Int) : Int :=
+  if filing == "mfj" || filing == "qw" || filing == "hoh" then okJointTax year taxable
+  else okSingleTax year taxable
+
+/-- True when an Oklahoma-specific statutory rule beyond StateEngine26/simple-scope applies. -/
+def okHasExt (g : CanonGlobal) : Bool :=
+  let h := hr g
+  let res := strField h "residency"
+  let ent := strField h "entityType"
+  let fs := strField h "filingStatus"
+  let adults := g.household.adults
+  let filers := if g.household.married then adults.take 2 else adults.take 1
+  let n65 := (filers.filter (fun (a : Adult) => a.age ≥ 65)).length
+  let filing := okFiling g
+  let age65Lim : Int :=
+    if filing == "mfj" || filing == "qw" then 25000
+    else if filing == "hoh" then 19000
+    else if filing == "mfs" then 12500
+    else 15000
+  let fagiApprox := match UsGlobal.StateEngine26.fed26? g g.raw with
+    | some f => f.agi
+    | none => gross g
+  let fagiExclRoth := pos (fagiApprox - pos (intField h "rothConversion"))
+  boolField h "nonresidentAlien" || boolField h "okNonresidentAlien"
+    || ent == "fiduciary" || ent == "trust" || ent == "estate" || fs == "fiduciary" || boolField h "okFiduciary"
+    || fs == "mfs" || fs == "marriedFilingSeparately" || fs == "qw" || fs == "qualifyingWidow" || fs == "qualifyingSurvivingSpouse"
+    || (n65 > 0 && fagiExclRoth ≤ age65Lim)
+    || res == "partYear" || boolField h "okProrateDed"
+    || res == "nonresident" || boolField h "okProrateTax"
+    || (has h "itemizedDeductions" && pos (intField h "itemizedDeductions") > 17000)
+    || has h "itemizedSalt" || has h "stateIncomeTaxDeducted"
+    || has h "militaryPay" || has h "militaryRetirement"
+    || has h "fedCivilServiceRetirement"
+    || has h "ok529Contribution" || has h "okAbleContribution"
+    || has h "okOrganDonation"
+    || has h "okQualifyingCapGains"
+    || has h "fosterCareExpenses"
+    || has h "otherStateTax" || has h "otherStateTaxPaid"
+    || has h "fedChildCareCredit" || has h "fedChildTaxCredit"
+
+/-- Full Oklahoma income tax covering 68 O.S. §§ 2355(C)-(D),(G),(J), 2357(B)(1)-(2), 2357.43,
+2358(A),(E),(F), 2358.5-1, and 2362 (HB 2764 § 2 for TY 2025/2026 brackets). -/
+def okPitFull (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  let res := strField h "residency"
+  let ent := strField h "entityType"
+  let fs := strField h "filingStatus"
+  -- 68 O.S. § 2355(G): nonresident alien flat 8% on Oklahoma taxable income
+  if boolField h "nonresidentAlien" || boolField h "okNonresidentAlien" then
+    let base := if has h "okTaxableIncome" then pos (intField h "okTaxableIncome")
+      else if has h "taxableIncome" then pos (intField h "taxableIncome")
+      else pos (gross g)
+    [charge .pit "Oklahoma nonresident alien income tax" base id (fun x => divR .halfUp (pos x * 800) BP) (level := .state)
+      (statute := "68 O.S. § 2355(G) (HB 2764 § 2): 8% tax on Oklahoma taxable income of nonresident aliens")]
+  -- 68 O.S. § 2355(J): trust/estate fiduciary at single individual rates
+  else if ent == "fiduciary" || ent == "trust" || ent == "estate" || fs == "fiduciary" || boolField h "okFiduciary" then
+    let base := if has h "okTaxableIncome" then pos (intField h "okTaxableIncome")
+      else if has h "taxableIncome" then pos (intField h "taxableIncome")
+      else pos (gross g)
+    [charge .pit "Oklahoma fiduciary income tax" base id (okSingleTax g.year) (level := .state)
+      (statute := "68 O.S. § 2355(J) (HB 2764 § 2): trust and estate Oklahoma taxable income taxed at single individual rates")]
+  else
+    let filing := okFiling g
+    let married := filing == "mfj" || filing == "qw"
+    let adults := g.household.adults
+    let filers := if g.household.married && filing != "mfs" then adults.take 2 else adults.take 1
+    let kids := g.household.children
+    let idx := List.range filers.length
+    let ra := routedAdd g
+    -- Federal AGI and taxable SS from 2026 federal engine (or gross for 2025 / fallback)
+    let (fagi, ssIncl) := match UsGlobal.StateEngine26.fed26? g g.raw with
+      | some f =>
+        let ss := match UsGlobal.StateEngine26.fed26? g (UsGlobal.StatePitB2.zeroKeys ["socialSecurity"] g.raw) with
+          | some fNo => pos (f.agi - fNo.agi)
+          | none => 0
+        (if has h "fagi" then pos (intField h "fagi") else f.agi, ss)
+      | none => (if has h "fagi" then pos (intField h "fagi") else gross g, 0)
+    -- 68 O.S. § 2358(A)(1): out-of-state municipal bond interest addback
+    let addMuni := pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
+    -- US obligations exclusion
+    let interest := pos (g.household.interest + ra.interest)
+    let usEx := min (pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")) interest
+    -- 68 O.S. § 2358(E)(5),(E)(17): 100% military pay and military retirement exclusion
+    let milPayEx := pos (intField h "militaryPay")
+    let milRetEx := pos (intField h "militaryRetirement")
+    -- 68 O.S. § 2358(E)(9),(E)(18): 100% SS + federal civil service retirement in lieu of SS
+    let csrEx := pos (intField h "fedCivilServiceRetirement")
+    -- 68 O.S. § 2358(E)(8),(E)(13): $10,000 per-person retirement exclusion on remaining non-exempt pension
+    let retInc := pos (intField h "retirementIncome")
+    let pensionOf := fun (i : Nat) => ((adults.drop i).head?.map (fun (a : Adult) => pos a.pension)).getD 0 + (if i == 0 then retInc else 0)
+    let totalPen := (idx.map pensionOf).foldl (· + ·) 0
+    let alreadyExPen := min totalPen (csrEx + milRetEx)
+    let penEx :=
+      if alreadyExPen ≥ totalPen then 0
+      else
+        let remRatioCap := (idx.map (fun i => min 10000 (pensionOf i))).foldl (· + ·) 0
+        min (pos (totalPen - alreadyExPen)) remRatioCap
+    -- 68 O.S. § 2358(E)(16),(E)(24): OK 529 and ABLE contributions up to $10,000 ($20,000 MFJ) each
+    let planCap : Int := if filing == "mfj" then 20000 else 10000
+    let ok529Ex := min (pos (intField h "ok529Contribution")) planCap
+    let okAbleEx := min (pos (intField h "okAbleContribution")) planCap
+    -- 68 O.S. § 2358(E)(19): organ donation unreimbursed expenses up to $10,000
+    let organEx := min (pos (intField h "okOrganDonation")) 10000
+    -- 68 O.S. § 2358(F): Oklahoma-situs qualifying capital gains deduction
+    let gain := pos (g.household.capitalGains + ra.capitalGains)
+    let qcgRaw := pos (intField h "okQualifyingCapGains")
+    let qcgEx := if gain > 0 then min qcgRaw gain else qcgRaw
+    -- 68 O.S. § 2358.5-1: foster child care expenses up to $5,000 ($2,500 MFS), prorated by months/12 if < 6 months
+    let fosterCap : Int := if filing == "mfs" then 2500 else 5000
+    let fosterLim : Int :=
+      if has h "fosterCareMonths" && intField h "fosterCareMonths" < 6 then
+        divR .halfUp (fosterCap * pos (intField h "fosterCareMonths")) 12
+      else fosterCap
+    let fosterEx := min (pos (intField h "fosterCareExpenses")) fosterLim
+    let stAgi := pos (fagi + addMuni - ssIncl - usEx - milPayEx - milRetEx - csrEx - penEx
+      - ok529Ex - okAbleEx - organEx - qcgEx - fosterEx)
+    -- 68 O.S. § 2358(E)(2)(g): standard deduction
+    let stdAmt : Int :=
+      if filing == "mfj" || filing == "qw" then 12700
+      else if filing == "hoh" then 9350
+      else 6350
+    -- 68 O.S. § 2358(E)(3)(b),(E)(23): itemized deductions less SALT addback, $17,000 cap excluding charitable and medical
+    let rawItem := pos (intField h "itemizedDeductions")
+    let saltAddback := pos (intField h "itemizedSalt") + pos (intField h "stateIncomeTaxDeducted")
+    let afterSalt := pos (rawItem - saltAddback)
+    let exemptItem := min afterSalt (pos (intField h "charitable") + pos (intField h "charitableContributions") + pos (intField h "medicalExpenses"))
+    let nonExemptItem := pos (afterSalt - exemptItem)
+    let okItem := min nonExemptItem 17000 + exemptItem
+    let ded := max stdAmt okItem
+    -- 68 O.S. § 2358(E)(1)(a)-(c): $1,000 personal/dependent, $1,000 blind, $1,000 age 65+ if FAGI excl. Roth <= threshold
+    let nFilers : Int := max 1 filers.length
+    let nKids : Int := kids.length
+    let nBlind : Int := (idx.filter (fun i => UsGlobal.StatePitB3.adultBool h i "blind")).length
+    let n65 : Int := (filers.filter (fun (a : Adult) => a.age ≥ 65)).length
+    let age65Lim : Int :=
+      if filing == "mfj" || filing == "qw" then 25000
+      else if filing == "hoh" then 19000
+      else if filing == "mfs" then 12500
+      else 15000
+    let fagiExclRoth := pos (fagi - pos (intField h "rothConversion"))
+    let exAge65 : Int := if fagiExclRoth ≤ age65Lim then 1000 * n65 else 0
+    let exemp : Int := 1000 * (nFilers + nKids + nBlind) + exAge65
+    -- Residency proration: § 2358(E)(3)(a) part-year deduction/exemption proration vs § 2362 nonresident tax proration
+    let isPartYear := res == "partYear" || boolField h "okProrateDed"
+    let isNonres := res == "nonresident" || boolField h "okProrateTax"
+    let okSrc := if has h "okAgi" then pos (intField h "okAgi")
+      else if has h "okSourceIncome" then pos (intField h "okSourceIncome")
+      else stAgi
+    let (taxable, grossTax) :=
+      if isPartYear && fagi > 0 then
+        let prDedEx := divR .halfUp ((ded + exemp) * min okSrc fagi) fagi
+        let ti := pos (okSrc - prDedEx)
+        (ti, okTax g.year filing ti)
+      else if isNonres && fagi > 0 then
+        let ti := pos (stAgi - ded - exemp)
+        let fullTax := okTax g.year filing ti
+        (ti, divR .halfUp (fullTax * min okSrc fagi) fagi)
+      else
+        let ti := pos (stAgi - ded - exemp)
+        (ti, okTax g.year filing ti)
+    -- 68 O.S. § 2357(B)(1): credit for income tax paid to another state
+    let otherTax := max (pos (intField h "otherStateTax")) (pos (intField h "otherStateTaxPaid"))
+    let otherInc := max (pos (intField h "otherStateWages")) (pos (intField h "otherStateIncome"))
+    let otherCap := if stAgi > 0 && otherInc > 0 then divR .halfUp (grossTax * min otherInc stAgi) stAgi else grossTax
+    let otherCr := if isNonres then 0 else min otherTax (min otherCap grossTax)
+    let afterOther := pos (grossTax - otherCr)
+    -- 68 O.S. § 2357(B)(2): nonrefundable credit = greater of 20% fed CDCC or 5% fed CTC if FAGI <= $100,000
+    let rawChildCr :=
+      if fagi ≤ 100000 then
+        max (divR .halfUp (pos (intField h "fedChildCareCredit") * 2000) BP)
+            (divR .halfUp (pos (intField h "fedChildTaxCredit") * 500) BP)
+      else 0
+    let prChildCr :=
+      if (isPartYear || isNonres) && fagi > 0 then divR .halfUp (rawChildCr * min okSrc fagi) fagi
+      else rawChildCr
+    let childCr := min prChildCr afterOther
+    let netBeforeEitc := pos (afterOther - childCr)
+    -- 68 O.S. § 2357.43: 5% refundable EITC under 2020 IRC § 32 rules (TY 2026)
+    let eitcCr :=
+      if g.year ≥ 2026 then
+        let nQualKids := (kids.filter (fun (c : Child) => c.age < 19)).length
+        let ageOk := filers.any (fun (a : Adult) => a.age ≥ 25 && a.age ≤ 64)
+        let earned := (filers.map (fun (a : Adult) => pos a.wages + pos a.selfEmployment)).foldl (· + ·) 0
+        let invInc := pos (g.household.interest + ra.interest + g.household.dividends + ra.dividends + gain + g.household.rentalIncome + ra.rentalIncome)
+        let fedEic20 := UsGlobal.StateEngine26.eic2020 nQualKids (filing == "mfj") ageOk earned fagi invInc
+        let rawEitc := divR .halfUp (fedEic20 * 500) BP
+        if (isPartYear || isNonres) && fagi > 0 then divR .halfUp (rawEitc * min okSrc fagi) fagi else rawEitc
+      else 0
+    let netTax := netBeforeEitc - eitcCr
+    [charge .pit "Oklahoma individual income tax" stAgi (fun _ => taxable) (fun _ => netTax) (level := .state)
+      (statute := s!"68 O.S. §§ 2355(C)-(D), 2357(B)(1)-(2), 2357.43, 2358(A),(E),(F), 2358.5-1, 2362 (HB 2764 § 2): {g.year} Oklahoma income tax ({filing})")]
+
 def okCharges (g : CanonGlobal) : List Charge :=
-  if !okSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
+  if g.year != 2025 && g.year != 2026 then []
+  else if g.year ≥ 2026 && !okHasExt g then UsGlobal.StateParams26.charges26 "OK" g
+  else if g.year == 2025 && okSimpleScope g && !okHasExt g then
     let agi := gross g
     -- 2358(E)(2)(g)(1),both years: "Six Thousand Three Hundred Fifty
     -- Dollars ($6,350.00) for single";2358(E)(1)(a): "personal exemptions
@@ -409,6 +629,7 @@ def okCharges (g : CanonGlobal) : List Charge :=
     [charge .pit "Oklahoma resident single regular income tax" agi (fun _ => taxable)
       (okSingleTax g.year) (level := .state)
       (statute := s!"68O.S.2355(C)(1),(D)(1),2358(E)(1)(a),(2)(g)(1);HB2764Section2: {g.year} full-year resident single wage-only aged18-64,6350standard deduction,1000personal exemption,year-specific marginal brackets; regular gross state tax before credits, whole-dollar interface rounding")]
+  else okPitFull g
 
 def okNotes (g : CanonGlobal) : List String :=
   if strField (hr g) "usState" != "OK" then [] else
@@ -697,7 +918,24 @@ def mtSingleNumerator (year : Nat) (taxable netGain : Int) : Int :=
     + lowerGain * 300 + (gain - lowerGain) * 410
 
 def mtCharges (g : CanonGlobal) : List Charge :=
-  if !mtSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
+  let h := hr g
+  let isMfs := g.household.married && (boolField h "filingSeparately" || strField h "filingStatus" == "mfs")
+  if g.year == 2025 && isMfs then
+    -- MCA 15-30-2103(1)(d), (2)(d) (2023 SB 121 sec 1): 2025 married filing separately uses the $21,100
+    -- first-bracket threshold (4.7% up to $21,100, 5.9% over $21,100; net LTCG 3.0% / 4.1%).
+    -- Federal standard deduction for MFS in 2025 is $15,750 (IRC 63(c)(2), Rev. Proc. 2025-32 sec 4.14).
+    let a0 := match g.household.adults.head? with
+      | some a => pos a.wages + pos a.selfEmployment + pos a.pension
+      | none => 0
+    let agi := if g.household.adults.length <= 1 then gross g
+      else a0 + pos g.household.interest + pos g.household.dividends + pos g.household.capitalGains + pos g.household.rentalIncome
+    let deduction : Int := 15750
+    let taxable := pos (agi - deduction)
+    [charge .pit "Montana income tax (married filing separately)" agi (fun _ => taxable)
+      (fun b => divR .halfUp (mtSingleNumerator 2025 b g.household.capitalGains) BP)
+      (level := .state)
+      (statute := "MCA 15-30-2103(1)(d), (2)(d), 15-30-2120(1); 2023 SB 121 sec 1 (2025): married filing separately 4.7% on first $21,100 and 5.9% on excess (net LTCG 3.0% / 4.1%), federal MFS standard deduction $15,750")]
+  else if !mtSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
     let agi := gross g
     -- MCA15-30-2120(1): additions/subtractions "from federal taxable income".
     -- No adjustments in this wage/gain scope. IRC63(c), RP2025-32secs3.01/4.14:
@@ -708,6 +946,127 @@ def mtCharges (g : CanonGlobal) : List Charge :=
       (fun b => divR .halfUp (mtSingleNumerator g.year b g.household.capitalGains) BP)
       (level := .state)
       (statute := s!"MCA15-30-2103(1)(c),(2)(c),15-30-2120(1);SB121(2023)sec1,HB337(2025)secs1,5-7;{g.year}: full-year resident single aged18-64, explicit blind=false, ordinary wages/net long-term gains, federal standard deduction, no state adjustments; gross regular state tax before credits; ordinary and gain components combined before integerUSD display rounding")]
+
+/-- Montana 2026 personal income tax statutory rules beyond the base `StateParams26.pMT` engine:
+- MCA 15-30-2103(1)-(2) (2025 HB 337 secs 1, 4, eff. Jan 1, 2026): ordinary rates 4.7% / 5.65% and preferential
+  net long-term capital gains rates 3.0% / 4.1% across all filing statuses (MFJ $95,000, HoH $71,250, Single/MFS $47,500).
+- MCA 15-30-2120(2): additions to federal taxable income (non-MT municipal interest (2)(a), S-corp federal tax (2)(b),
+  nonqualified MSA/homebuyer withdrawals (2)(g)-(h), IRC 199A QBI deduction (2)(i), itemized state income tax capped at
+  excess over federal standard deduction (2)(j), PTET add-back (2)(k)).
+- MCA 15-30-2120(3), (5), (6), (8)-(9): subtractions from federal taxable income (U.S. obligations and railroad retirement
+  (3)(b), active-duty military pay (3)(c), Montana MSA contributions up to statutory base $4,500 per 15-61-202(2)(a)(i)
+  plus earnings (3)(d)/(f) [CPI inflation adjustment noted], mobile home park sale gain (3)(l), military pension up to
+  lesser of MT-source wages or 50% of military pension plus 50% survivor benefits (3)(n)/(8)-(9), ammunition manufacturing/loan
+  income (3)(p)-(q), 529 contributions up to $4,500/$9,000 statutory base (5)(a) [post-2025 CPI adjustment in (11) noted],
+  ABLE contributions up to $3,000/$6,000 (6)(a)).
+- MCA 15-30-2318 (2025 HB 337 sec 3): refundable MT EITC = 20% of federal EITC for residents (not MFS).
+- MCA 15-30-2302: nonrefundable resident credit for income taxes paid to other states, capped at MT tax * other-state ratio.
+- MCA 15-30-2104(1)(a) & (2): nonresident apportionment ratio (MT-source / total income) and optional 0.5% gross sales
+  election for nonresidents whose only Montana activity is sales not exceeding $100,000.
+Delegates unchanged to `StateParams26.charges26 "MT" g` when none of these extension facts are present. -/
+def mtCharges26 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let ra := routedAdd g
+  let mfs := g.household.married && (boolField h "filingSeparately" || strField h "filingStatus" == "mfs")
+  let autoHoh := !g.household.married && g.household.adults.length == 1 && g.household.children.any (fun c => c.age < 19)
+  let explicitHoh := !g.household.married && !autoHoh && (boolField h "headOfHousehold" || strField h "filingStatus" == "hoh")
+  let isNonres := boolField h "nonresident" ||
+    (match h.getObjVal? "resident" with | .ok (.bool false) => true | _ => false)
+  let mtGrossSales := pos (intField h "mtGrossSales")
+  let hasSalesElec := (isNonres || boolField h "mtSalesOnly") && mtGrossSales > 0 && mtGrossSales ≤ 100000
+  let ltcgField := max (pos (intField h "ltcg")) (max (pos (intField h "netLongTermCapitalGains")) (pos (intField h "longTermCapitalGains")))
+  let hasGain := ltcgField > 0
+  let hasItemAdd := intField h "stateIncomeTaxPaid" > 0 || intField h "stateIncomeTaxDeducted" > 0
+  let hasOtherCr := intField h "otherStateTaxPaid" > 0
+  let modKeys := [
+    "qbiDeduction", "ptetAddback", "scorpFederalTaxPaid",
+    "nonqualifiedMsaWithdrawal", "nonqualifiedHomebuyerWithdrawal",
+    "usTreasuryInterest", "railroadRetirement", "activeDutyMilitaryPay",
+    "militaryPension", "militarySurvivorBenefits",
+    "mtMsaContribution", "mtMsaEarnings", "mtHomebuyerEarnings",
+    "plan529Contribution", "ableContribution",
+    "mobileHomeParkSaleGain", "ammoManufacturingIncome", "ammoLoanIncome"
+  ]
+  let hasMods := modKeys.any (fun k => intField h k > 0)
+  let hasMtExt := mfs || explicitHoh || isNonres || hasSalesElec || hasGain || hasItemAdd || hasOtherCr || hasMods
+  if !hasMtExt then UsGlobal.StateParams26.charges26 "MT" g
+  else if hasSalesElec then
+    -- MCA 15-30-2104(2): optional 0.5% tax on Montana gross sales <= $100,000 when only activity in Montana is sales
+    let tax := divR .halfUp (mtGrossSales * 50) BP
+    [charge .pit "Montana income tax (nonresident gross sales election)" mtGrossSales (fun _ => mtGrossSales) (fun _ => tax)
+      (level := .state)
+      (statute := "MCA 15-30-2104(2) (2026): nonresident whose only Montana activity consists of sales and whose gross sales in Montana do not exceed $100,000 may elect to pay 0.5% on gross sales in Montana")]
+  else
+    match UsGlobal.StateEngine26.fed26? g g.raw with
+    | none => []
+    | some f =>
+      let hoh := autoHoh || explicitHoh
+      let mfj := g.household.married && !mfs
+      let filing := if mfs then "mfs" else if mfj then "mfj" else if hoh then "hoh" else "single"
+      -- IRC 63(c)(2), Rev. Proc. 2025-32 sec 3.01 (2026): single/MFS $16,100, HoH $24,150, MFJ $32,200
+      let fedStd : Int := if mfs then 16100 else if explicitHoh then 24150 else f.std
+      let rawItem := pos (intField h "itemizedDeductions")
+      let effItem := max (pos f.itemized) rawItem
+      let extraLtcg := pos (ltcgField - pos (g.household.capitalGains + ra.capitalGains))
+      let effAgi := f.agi + extraLtcg
+      let baseTi : Int :=
+        if mfs || explicitHoh || extraLtcg > 0 then pos (effAgi - max fedStd effItem)
+        else if rawItem > max fedStd (pos f.itemized) then pos (f.ti - (rawItem - max fedStd (pos f.itemized)))
+        else f.ti
+      -- MCA 15-30-2120(2) additions to federal taxable income
+      let addMuni := pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
+      let addScorp := pos (intField h "scorpFederalTaxPaid")
+      let addNonqual := pos (intField h "nonqualifiedMsaWithdrawal") + pos (intField h "nonqualifiedHomebuyerWithdrawal")
+      let addQbi := pos (intField h "qbiDeduction")
+      let sitDed := max (pos (intField h "stateIncomeTaxPaid")) (pos (intField h "stateIncomeTaxDeducted"))
+      let addSit := if effItem > fedStd then min sitDed (pos (effItem - fedStd)) else 0
+      let addPtet := pos (intField h "ptetAddback")
+      let additions := addMuni + addScorp + addNonqual + addQbi + addSit + addPtet
+      -- MCA 15-30-2120(3), (5), (6), (8)-(9) subtractions from federal taxable income
+      let usInt := pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")
+      let totInt := pos (g.household.interest + ra.interest)
+      let subUsBond := if totInt > 0 then min usInt totInt else usInt
+      let subRailroad := pos (intField h "railroadRetirement")
+      let subMilActive := pos (intField h "activeDutyMilitaryPay")
+      let subMsa := min 4500 (pos (intField h "mtMsaContribution")) + pos (intField h "mtMsaEarnings") + pos (intField h "mtHomebuyerEarnings")
+      let mtWages := if intField h "mtSourceWages" > 0 then pos (intField h "mtSourceWages")
+        else isum (g.household.adults.map (fun a => pos a.wages))
+      let subMilPen := min mtWages (pos (intField h "militaryPension") / 2) + pos (intField h "militarySurvivorBenefits") / 2
+      let cap529 : Int := if mfj then 9000 else 4500
+      let sub529 := min cap529 (pos (intField h "plan529Contribution"))
+      let capAble : Int := if mfj then 6000 else 3000
+      let subAble := min capAble (pos (intField h "ableContribution"))
+      let subSpecial := pos (intField h "mobileHomeParkSaleGain") + pos (intField h "ammoManufacturingIncome") + pos (intField h "ammoLoanIncome")
+      let subtractions := subUsBond + subRailroad + subMilActive + subMsa + subMilPen + sub529 + subAble + subSpecial
+      let mtTaxable := pos (baseTi + additions - subtractions)
+      -- MCA 15-30-2103(1)-(2), 2025 HB 337 sec 1: ordinary 4.7%/5.65%, net LTCG 3.0%/4.1%
+      let thr : Int := if mfj then 95000 else if hoh then 71250 else 47500
+      let netGain := min mtTaxable ltcgField
+      let ordinary := mtTaxable - netGain
+      let lowerGain := min netGain (pos (thr - ordinary))
+      let taxNum := min ordinary thr * 470 + pos (ordinary - thr) * 565 + lowerGain * 300 + (netGain - lowerGain) * 410
+      let resGross := divR .halfUp taxNum BP
+      let totInc := max (pos effAgi) (pos (gross g + extraLtcg))
+      if isNonres then
+        -- MCA 15-30-2104(1)(a): nonresident ratio of Montana-source income to total income
+        let mtSrc := pos (intField h "mtSourceIncome") + pos (intField h "mtSourceWages")
+        let nrTax := if totInc ≤ 0 then 0 else divR .halfUp (resGross * min mtSrc totInc) totInc
+        [charge .pit "Montana income tax (nonresident)" mtSrc (fun _ => mtTaxable) (fun _ => nrTax)
+          (level := .state)
+          (statute := s!"MCA 15-30-2103, 15-30-2104(1)(a) (2026): nonresident tax = resident tax {resGross} * (MT-source {mtSrc} / total {totInc}) = {nrTax}")]
+      else
+        -- MCA 15-30-2318 (HB 337 sec 3): refundable MT EITC = 20% of federal EITC (residents, not MFS)
+        let mtEitc : Int := if mfs then 0 else divR .halfUp (pos f.eitc * 2000) BP
+        -- MCA 15-30-2302: nonrefundable resident credit for income tax paid to another state
+        let otherPaid := pos (intField h "otherStateTaxPaid")
+        let otherInc := pos (intField h "otherStateIncome") + pos (intField h "otherStateSourceIncome")
+        let otherCap := if otherInc > 0 && totInc > 0 then divR .halfUp (resGross * min otherInc totInc) totInc else resGross
+        let otherCr := min otherPaid (min otherCap resGross)
+        let totalCr := otherCr + mtEitc
+        [charge .pit "Montana income tax" (pos f.agi) (fun _ => mtTaxable) (fun _ => resGross)
+          (credit := totalCr) (refundable := true) (level := .state)
+          (statute := s!"MCA 15-30-2103(1)-(2), 15-30-2120, 15-30-2302, 15-30-2318; 2025 HB 337 secs 1, 3, 4 (2026): filing {filing}, base FTI {baseTi}, additions {additions}, subtractions {subtractions}, MT taxable {mtTaxable} (ordinary {ordinary}, net LTCG {netGain}), gross tax {resGross}, other-state credit {otherCr}, refundable EITC {mtEitc}")]
 
 def mtNotes (g : CanonGlobal) : List String :=
   if strField (hr g) "usState" != "MT" then [] else
@@ -1052,6 +1411,124 @@ def guEmployerWithholdingCharges (_g : CanonGlobal) (j : Json) : List Charge :=
   [charge .pit "Guam wage withholding (Form W-1 / W-2GU)" w (fun b => b) (fun b => guWithholdTax26 st b) (level := .state)
     (statute := "48 U.S.C. § 1421i(d)(1); 26 U.S.C. § 3402(a)(1); IRS Pub. 15-T (2026) Worksheet 1A Standard Withholding Rate Schedule (Guam DRT Form W-1 / W-2GU)")]
 
+/-- Idaho 2026 PIT extensions (Idaho Code §§ 63-3022, 63-3022B, 63-3022C, 63-3022H, 63-3022I, 63-3022K,
+63-3022O, 63-3024, 63-3024A, 63-3026A, 63-3029, 63-3029A, 63-3029B, 67-7439; IDAPA 35.01.01; 2025 Form 40/39R/43/CG/49 instructions).
+Delegates to `StateParams26.charges26 "ID"` unchanged when none of the ID-specific extension keys are present. -/
+def idCharges26 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let married := g.household.married
+  let adults := g.household.adults
+  let filers := if married then adults.take 2 else adults.take 1
+  let kids := g.household.children
+  let isEsbt := strField h "entityType" == "ESBT"
+  let bonusDep := intField h "bonusDepreciationDiff"
+  let usGovInt := pos (intField h "usGovInterest")
+  let lottery := pos (intField h "idahoLotteryPrize")
+  let stRefund := pos (intField h "stateTaxRefund")
+  let resInc := pos (intField h "reservationIncome")
+  let saltAdd := pos (intField h "itemizedSaltDeduction") + pos (intField h "stateIncomeTaxDeducted")
+  let energyUpg := pos (intField h "energyUpgradeExpense")
+  let altEnergy := pos (intField h "altEnergyDeviceExpense")
+  let qualCapGain := pos (intField h "idahoQualCapGain")
+  let adoptExp := pos (intField h "adoptionExpenses")
+  let msaContrib := pos (intField h "idahoMsaContrib")
+  let residency := strField h "residency"
+  let isPartYear := residency == "part_year"
+  let isNonres := residency == "nonresident"
+  let otherStTax := pos (intField h "otherStateTaxPaid")
+  let eduContrib := pos (intField h "idahoEduContrib")
+  let bizInv := pos (intField h "businessInvestment")
+  let muniExp := pos (intField h "muniBondExpenses")
+  let hasIdExt := isEsbt || bonusDep != 0 || usGovInt > 0 || lottery > 0 || stRefund > 0
+    || resInc > 0 || saltAdd > 0 || energyUpg > 0 || altEnergy > 0 || qualCapGain > 0
+    || adoptExp > 0 || msaContrib > 0 || isPartYear || isNonres || otherStTax > 0
+    || eduContrib > 0 || bizInv > 0 || muniExp > 0
+  if !hasIdExt then UsGlobal.StateParams26.charges26 "ID" g
+  else if isEsbt then
+    -- Idaho Code § 63-3024; IDAPA 35.01.01.075, .078: ESBT S-corporation portion taxed separately at 5.3% flat rate
+    let sCorp := pos (intField h "sCorpIncome")
+    let esbtTax := divR .halfUp (sCorp * 530) 10000
+    [charge .pit "Idaho income tax (ESBT)" sCorp (fun _ => sCorp) (fun _ => esbtTax)
+      (level := .state)
+      (statute := s!"Idaho Code § 63-3024; IDAPA 35.01.01.075, .078 (2026): ESBT S-corporation portion {sCorp} taxed separately at 5.3% flat rate ({esbtTax}), no standard deduction, distribution deduction, or grocery credit")]
+  else
+    let p := UsGlobal.StateParams26.pID
+    match UsGlobal.StateEngine26.engineCompute p g with
+    | none => []
+    | some r =>
+      let fedDed := match UsGlobal.StateEngine26.fed26? g g.raw with
+        | some f => pos (f.agi - f.ti)
+        | none => 0
+      let interest := pos g.household.interest
+      let prevUsEx := min (pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")) interest
+      -- Additions (Idaho Code §§ 63-3022, 63-3022O; IDAPA 35.01.01.105.02, .121.02; Form 39R Part A)
+      let bonusAdd := if bonusDep > 0 then bonusDep else 0
+      let itemDed := pos (intField h "itemizedDeductions")
+      let stdApprox := if married then 32200 else 16100
+      let saltAddback := if itemDed > 0 then min saltAdd (pos (itemDed - stdApprox)) else saltAdd
+      -- Subtractions (Idaho Code §§ 63-3022, 63-3022B, 63-3022C, 63-3022H, 63-3022I, 63-3022K, 63-3022O, 67-7439; Form 39R Part B)
+      let bonusSub := if bonusDep < 0 then -bonusDep else 0
+      let usGovSub := if interest > 0 then min usGovInt (pos (interest - prevUsEx)) else usGovInt
+      let lotterySub := if lottery > 0 && lottery < 600 then lottery else 0
+      let refundSub := stRefund
+      let resSub := resInc
+      let energySub := energyUpg
+      let altYr := intField h "altEnergyYear" 1
+      let altPct := if altYr == 1 then 40 else if 2 ≤ altYr && altYr ≤ 4 then 20 else 0
+      let altEnergySub := min 5000 (divR .halfUp (altEnergy * altPct) 100)
+      let capGainSub := divR .halfUp (qualCapGain * 60) 100
+      let adoptSub := min 10000 (pos (adoptExp - pos (intField h "adoptionAid")))
+      let msaCap := if married then 20000 else 10000
+      let msaSub := min msaCap msaContrib
+      let muniTot := pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
+      let muniExpSub := min muniTot muniExp
+      let netAdj := bonusAdd + saltAddback - bonusSub - usGovSub - lotterySub - refundSub - resSub
+        - energySub - altEnergySub - capGainSub - adoptSub - msaSub - muniExpSub
+      let totalAdj := pos (r.stAgi + fedDed + netAdj)
+      let idMonths := min 12 (pos (intField h "idahoMonths"))
+      let (baseShow, taxable) :=
+        if isPartYear || isNonres then
+          -- Idaho Code § 63-3026A; IDAPA 35.01.01.250-.256 (Form 43): Idaho percentage rounded to 4 decimals (basis points)
+          let idAdj :=
+            if (h.getObjVal? "idahoSourceIncome").toOption.isSome then pos (intField h "idahoSourceIncome")
+            else if isPartYear && idMonths > 0 then divR .halfUp (totalAdj * idMonths) 12
+            else 0
+          let pctBp := if totalAdj ≤ 0 then 0 else min 10000 (divR .halfUp (idAdj * 10000) totalAdj)
+          let proratedDed := divR .halfUp (fedDed * pctBp) 10000
+          (idAdj, pos (idAdj - proratedDed))
+        else
+          (pos (r.stAgi + netAdj), pos (r.stAgi + netAdj))
+      let gross := divR .halfUp (taxable * 530) 10000
+      -- Idaho Code § 63-3029; IDAPA 35.01.01.700: nonrefundable credit for income tax paid to another state
+      let otherStInc := pos (intField h "otherStateIncome")
+      let otherStCap := if otherStInc > 0 && totalAdj > 0 then divR .halfUp (gross * min otherStInc totalAdj) totalAdj else gross
+      let otherStCr := if isNonres then 0 else min otherStTax (min otherStCap gross)
+      let rem1 := pos (gross - otherStCr)
+      -- Idaho Code § 63-3029A; IDAPA 35.01.01.705: nonrefundable credit for contributions to Idaho educational entities
+      let eduCap := if married then 1000 else 500
+      let eduCr := min (divR .halfUp eduContrib 2) (min (divR .halfUp gross 2) (min eduCap rem1))
+      let rem2 := pos (rem1 - eduCr)
+      -- Idaho Code § 63-3029B; IDAPA 35.01.01.710-.719 (Form 49): 3% investment tax credit capped at 50% of tax after other-state credit
+      let itcRaw := divR .halfUp (bizInv * 3) 100
+      let itcCap := divR .halfUp rem1 2
+      let itcCr := min itcRaw (min itcCap rem2)
+      let rem3 := pos (rem2 - itcCr)
+      -- Idaho Code § 63-3024A (am. 2025 ch. 56): $155/person grocery credit (refundable for full-year residents; prorated & nonrefundable for part-year; $0 for nonresidents)
+      let nPersons : Int := filers.length + kids.length
+      let grocCr :=
+        if isNonres then 0
+        else if isPartYear then min rem3 (divR .halfUp (nPersons * 155 * idMonths) 12)
+        else nPersons * 155
+      let totCr := otherStCr + eduCr + itcCr + grocCr
+      let pitName := if isPartYear then "Idaho income tax (part-year resident)"
+        else if isNonres then "Idaho income tax (nonresident)"
+        else "Idaho income tax"
+      [charge .pit pitName baseShow (fun _ => taxable) (fun _ => gross)
+        (credit := totCr) (refundable := !isPartYear && !isNonres) (level := .state)
+        (statute := s!"Idaho income tax, tax year 2026 (Idaho Code §§ 63-3022, 63-3022B, 63-3022C, 63-3022H, 63-3022I, 63-3022K, 63-3022O, 63-3024, 63-3024A, 63-3026A, 63-3029, 63-3029A, 63-3029B, 67-7439; IDAPA 35.01.01): base {baseShow}, taxable {taxable}, 5.3% gross {gross}, credits {totCr} (otherState {otherStCr}, edu {eduCr}, itc {itcCr}, grocery {grocCr})")]
+
+
 def guCharges26 (g : CanonGlobal) : List Charge :=
   let h := hr g
   if boolField h "guEmployerWithholding" then
@@ -1103,6 +1580,106 @@ def guCharges26 (g : CanonGlobal) : List Charge :=
           (statute := "48 U.S.C. § 1421i(d)(1): IRC Chapter 2 (26 U.S.C. §§ 1401-1403) self-employment tax excluded from Guam Territorial Income Tax; paid to IRS")]
       else [])
 
+/-- American Samoa 2000 IRC Tax Rate Schedules (X, Y-1, Y-2, Z) rounded half-up to nearest dollar
+(Form 390, Line 40; ASCA Title 11 § 11.0403 adopts the 2000 IRC; AS Treasury 2000 Tax Table & Schedules). -/
+private def asRateSchedule2000 (status : String) (ti : Int) : Int :=
+  if ti <= 0 then 0 else
+  let (b1, b2, b3, b4) : Int × Int × Int × Int :=
+    if status == "mfj" || status == "qss" then (43850, 105950, 161450, 288350)
+    else if status == "mfs" then (21925, 52975, 80725, 144175)
+    else if status == "hoh" then (35150, 90800, 147050, 288350)
+    else (26250, 63550, 132600, 288350)
+  let t1 := min ti b1 * 150
+  let t2 := max 0 (min ti b2 - b1) * 280
+  let t3 := max 0 (min ti b3 - b2) * 310
+  let t4 := max 0 (min ti b4 - b3) * 360
+  let t5 := max 0 (ti - b4) * 396
+  (t1 + t2 + t3 + t4 + t5 + 500) / 1000
+
+/-- American Samoa 2000 Tax Table (< $100,000) and Tax Rate Schedules (>= $100,000).
+AS Treasury 2000 Tax Table: $5/$10/$25 brackets under $3,000; $50 bracket midpoint from $3,000 to $99,999. -/
+private def asTax2000 (status : String) (ti : Int) : Int :=
+  if ti <= 0 then 0
+  else if ti < 5 then 0
+  else if ti < 15 then 2
+  else if ti < 25 then 3
+  else if ti < 3000 then
+    let lo := (ti / 25) * 25
+    (15 * (2 * lo + 25) + 100) / 200
+  else if ti < 100000 then
+    let mid := (ti / 50) * 50 + 25
+    asRateSchedule2000 status mid
+  else
+    asRateSchedule2000 status ti
+
+/-- American Samoa territorial individual income tax (ASCA Title 11 § 11.0403; AS Form 390 & Schedule T8812;
+PL 37-2 repealing the 2% wage tax). Guarded to tax year 2026. -/
+def asCharges26 (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  let topW := pos (intField h "wages")
+  let topSe := pos (intField h "selfEmploymentIncome") + pos (intField h "selfEmployment")
+  let baseGross := if g.household.gross > 0 || !g.incomes.isEmpty then gross g else topW + topSe
+  let seInc := isum (g.household.adults.map (·.selfEmployment)) + (if g.household.gross == 0 then topSe else 0)
+  let earnedInc :=
+    if g.household.gross > 0 then
+      isum (g.household.adults.map (fun a => pos a.wages + pos a.selfEmployment))
+    else topW + topSe
+  -- 2000 IRC § 164(f); AS Form 390 Line 27: deduction for one-half of self-employment tax
+  let halfSe :=
+    if seInc <= 0 then 0 else
+      let netSe := (seInc * 9235 + 5000) / 10000
+      let seTax := (min netSe 184500 * 124 + netSe * 29 + 500) / 1000
+      (seTax + 1) / 2
+  let agi := pos (baseGross - halfSe)
+  let nKids := g.household.children.length
+  let nAdults := max 1 (if g.household.adults.isEmpty then (if g.household.married then 2 else 1) else g.household.adults.length)
+  let defaultStatus :=
+    if g.household.married then "mfj"
+    else if nKids > 0 then "hoh"
+    else "single"
+  let status := strField h "filingStatus" defaultStatus
+  -- AS Form 390 Line 36: Standard Deduction (Single $4,400, HoH $6,450, MFJ/QSS $7,350, MFS $3,675)
+  let stdDed : Int :=
+    if status == "mfj" || status == "qss" then 7350
+    else if status == "mfs" then 3675
+    else if status == "hoh" then 6450
+    else 4400
+  -- AS Form 390 Line 38: Personal exemptions $2,800 per exemption, 2000 IRC § 151(d)(3) phaseout
+  let nExempt : Int := (nAdults + nKids : Nat)
+  let rawExempt := nExempt * 2800
+  let exThresh : Int :=
+    if status == "mfj" || status == "qss" then 193400
+    else if status == "mfs" then 96700
+    else if status == "hoh" then 161200
+    else 128950
+  let exStep : Int := if status == "mfs" then 1250 else 2500
+  let exempt :=
+    if agi <= exThresh then rawExempt
+    else
+      let steps := (agi - exThresh + exStep - 1) / exStep
+      let redPct := min 100 (2 * steps)
+      (rawExempt * (100 - redPct) + 50) / 100
+  let ti := pos (agi - stdDed - exempt)
+  let regTax := asTax2000 status ti
+  -- AS Form 390 Lines 43-45: American Samoa Minimum Tax = 4% of AGI (Line 34)
+  let minTax := (agi * 4 + 50) / 100
+  let preCreditTax := max regTax minTax
+  -- AS Schedule T8812: NCTC ($2,200/child < 17), ODC ($500/other dep >= 17), phaseout $50 per $1,000 over $400k MFJ / $200k other; ACTC refundable up to $1,700/child (15% of earned income over $2,500)
+  let nQual17 : Int := (g.household.children.filter (fun c => c.age < 17)).length
+  let nOtherDep : Int := (g.household.children.filter (fun c => c.age >= 17)).length
+  let ctcThresh : Int := if status == "mfj" || status == "qss" then 400000 else 200000
+  let phaseRed : Int := if agi <= ctcThresh then 0 else ((agi - ctcThresh + 999) / 1000) * 50
+  let rawCredits := nQual17 * 2200 + nOtherDep * 500
+  let availCredits := pos (rawCredits - phaseRed)
+  let nonrefCredit := min preCreditTax availCredits
+  let afterNonref := preCreditTax - nonrefCredit
+  let remNctc := min (nQual17 * 2200) (pos (availCredits - nonrefCredit))
+  let actcEarned := (pos (earnedInc - 2500) * 15 + 50) / 100
+  let actc := if nQual17 > 0 then min remNctc (min (nQual17 * 1700) actcEarned) else 0
+  let netTax := afterNonref - actc
+  [flatCharge .pit "American Samoa Territorial income tax" netTax (level := .state)
+    (statute := "ASCA Title 11 § 11.0403; AS Form 390 (2025) & Schedule T8812; 2000 IRC rates (15%-39.6%), std ded $4,400/$6,450/$7,350/$3,675, exemption $2,800, 4% AGI minimum tax, NCTC $2,200/ODC $500/ACTC $1,700; 2% wage tax repealed PL 37-2")]
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -1113,11 +1690,15 @@ def statePit (g : CanonGlobal) : List Charge :=
   -- R&TC § 17082 (from 2023): income of an incomplete-gift non-grantor trust is the grantor's; before, the trust's
   let caBase := if boolField h "ingRulesBefore2023" || decide (strField g.raw "lawAsOf" (strField h "lawAsOf" "9999-12-31") < "2023-01-01") then x - ing else x
   if g.year == 2026 && st == "DE" then UsGlobal.DelawarePit26.charges g
+  else if g.year == 2026 && st == "ID" then idCharges26 g  -- uso31: ID 2026 extensions
   else if g.year == 2026 && st == "GU" then guCharges26 g  -- uso19 4 Dec 2026: Guam mirror PIT/NRA/withholding (48 U.S.C. § 1421i; 26 U.S.C. § 935)
+  else if g.year == 2026 && st == "AS" then asCharges26 g  -- uso6 4 Dec 2026: American Samoa territorial PIT (ASCA Title 11; AS Form 390)
   else if st == "WV" then UsGlobal.WvPit.wvCharges g  -- uso4: WV 2025-2026 in UsGlobal/WvPit.lean
   else if g.year == 2026 && st == "IA" then []  -- uso8: IA 2026 PIT handled in UsGlobal/IaSurtaxes.lean
   else if g.year == 2026 && st == "AL" then alCharges26 g
   else if g.year == 2026 && st == "LA" then laCharges26 g  -- uso25: LA 2026 extensions (falls back to StateParams26)
+  else if g.year == 2026 && st == "MT" then mtCharges26 g
+  else if st == "OK" then okCharges g
   else if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParams26.charges26 st g  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
   else if st == "CA" then
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
@@ -1132,7 +1713,6 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if st == "HI" then hiCharges g
   else if st == "SC" then scCharges g
   else if st == "IA" then iaCharges g
-  else if st == "OK" then okCharges g
   else if st == "LA" then laCharges g
   else if st == "KS" then ksCharges g
   else if st == "MT" then mtCharges g
@@ -1821,6 +2401,89 @@ def scHorryPropChargesOne (src : Json) (ev : String) : List Charge :=
         (statute := "Horry County FY2025-26 Financial Plan p. 417: special tax district millage")]
     else [])
 
+/-- South Carolina 2026 statewide property tax rules for (1) watercraft and outboard motors and
+(2) residential legal-residence homestead & Act 388 school-operating exemptions.
+Official sources (2026-12-04):
+- S.C. Code §§ 12-37-3210 to 12-37-3230, 12-37-220(B)(38)(a)-(b), 12-37-224(B)(1), 12-37-250(A)(1),
+  12-37-220(B)(47)(a) (https://www.scstatehouse.gov/code/t12c037.php);
+- S.C. Code §§ 12-43-220(c)(1), (e), (f) (https://www.scstatehouse.gov/code/t12c043.php);
+- 2026 Act No. 109 (H.3858, signed March 30, 2026, SECTION 19: effective Jan. 1, 2027, so in tax year
+  2026 boats and outboard motors remain separately assessed and § 12-37-220(B)(38) remains in force);
+- Millage default when no local millage is supplied: Horry County FY2025-26 Financial Plan p. 417
+  (county 52.1 mills; school 119.1 mills gross = 109.1 operating + 10.0 debt service). -/
+def scStatePropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  if strField h "usState" != "SC" then [] else
+  let ak := (strField h "assetKind").toLower
+  let watercraftCharges : List Charge :=
+    if !(ak == "watercraft" || ak == "boat" || ak == "outboardmotor")
+        || has h "propertyType" || intField h "marketValue" <= 0 then [] else
+    let mv := intField h "marketValue"
+    let resClass := (strField h "watercraftResidence").toLower
+    let isPrimaryBoat := resClass == "primary"
+    let isResBoat := isPrimaryBoat || resClass == "secondary"
+    -- § 12-43-220(f): 10.5% ordinary watercraft/motors, 5% commercial fishing/tug/pilot boats;
+    -- § 12-37-224(B)(1) & § 12-43-220(c)(1),(e): 4% primary residence boat, 6% secondary residence boat.
+    let ratioBp : Int :=
+      if isPrimaryBoat then 400
+      else if resClass == "secondary" then 600
+      else if boolField h "commercialFishingBoat" then 500
+      else 1050
+    -- § 12-37-220(B)(38)(b): county optional 42.75% FMV exemption (ineligible for § 12-37-224 residence boats).
+    let countyEx4275 := !isResBoat && (boolField h "countyWatercraftExemption" || boolField h "scWatercraftExemption4275")
+    let taxableFmv := if countyEx4275 then divR .halfUp (mv * 5725) 10000 else mv
+    let rawAssessed := divR .halfUp (taxableFmv * ratioBp) 10000
+    -- § 12-37-220(B)(38)(a): watercraft and motors with assessment <= $50 are exempt (not § 12-37-224 boats).
+    let assessed := if !isResBoat && rawAssessed <= 50 then 0 else rawAssessed
+    let defaultMills10 : Int := if isPrimaryBoat then 621 else 1712
+    let mills10 : Int :=
+      if has h "millage10" then pos (intField h "millage10")
+      else if has h "millage" then pos (intField h "millage") * 10
+      else defaultMills10
+    [charge .propertyRecurrent "South Carolina watercraft property tax" mv
+      (fun _ => assessed) (fun b => divR .halfUp (b * mills10) 10000)
+      (event := "household") (level := .local)
+      (statute := "S.C. Code §§ 12-37-3210 to 12-37-3230, 12-37-220(B)(38)(a)-(b), 12-37-224(B)(1), 12-43-220(c)(1),(e),(f); 2026 Act No. 109 Sec. 19 (eff. Jan. 1, 2027)")]
+  let homeCharges : List Charge :=
+    if intField h "homeValue" <= 0 then [] else
+    let hv := intField h "homeValue"
+    let isPrimary := boolField h "ownerOccupied" true
+    -- § 12-43-220(c)(1): 4% legal residence; § 12-43-220(e): 6% all other real property.
+    let ratioBp : Int := if isPrimary then 400 else 600
+    let age : Int :=
+      if has h "age" then intField h "age"
+      else ((g.household.adults.head?.map (fun a => (a.age : Int))).getD 45)
+    -- § 12-37-250(A)(1): single non-stacking $50,000 FMV homestead exemption (age 65+, disabled, or blind; >=1 yr SC resident).
+    let res1Yr := boolField h "scResidentOneYear" true
+    let hasHomestead := isPrimary && res1Yr &&
+      (age >= 65 || boolField h "disabled" || boolField h "blind" || boolField h "homesteadExemption")
+    let taxableFmv := if hasHomestead then pos (hv - 50000) else hv
+    let assessed := divR .halfUp (taxableFmv * ratioBp) 10000
+    let countyMills10 : Int :=
+      if has h "countyMillage10" then pos (intField h "countyMillage10")
+      else if has h "countyMillage" then pos (intField h "countyMillage") * 10
+      else 521
+    let schoolOpMills10 : Int :=
+      if has h "schoolOperatingMillage10" then pos (intField h "schoolOperatingMillage10")
+      else if has h "schoolOperatingMillage" then pos (intField h "schoolOperatingMillage") * 10
+      else 1091
+    let schoolDebtMills10 : Int :=
+      if has h "schoolDebtMillage10" then pos (intField h "schoolDebtMillage10")
+      else if has h "schoolDebtMillage" then pos (intField h "schoolDebtMillage") * 10
+      else 100
+    -- § 12-37-220(B)(47)(a) (Act 388): 100% exempt from school operating millage for 4% owner-occupied residence; debt millage remains.
+    let schoolMills10 : Int := if isPrimary then schoolDebtMills10 else schoolOpMills10 + schoolDebtMills10
+    [ charge .propertyRecurrent "South Carolina county property tax" hv
+        (fun _ => assessed) (fun b => divR .halfUp (b * countyMills10) 10000)
+        (event := "household") (level := .local)
+        (statute := "S.C. Code §§ 12-43-220(c)(1),(e), 12-37-250(A)(1): 4% legal residence / 6% other real; single $50,000 FMV homestead exemption (age 65+, disabled, or blind)"),
+      charge .propertyRecurrent "South Carolina school property tax" hv
+        (fun _ => assessed) (fun b => divR .halfUp (b * schoolMills10) 10000)
+        (event := "household") (level := .local)
+        (statute := "S.C. Code §§ 12-43-220(c)(1),(e), 12-37-250(A)(1), 12-37-220(B)(47)(a): Act 388 exempts 4% owner-occupied residence from school operating millage (debt service remains)") ]
+  watercraftCharges ++ homeCharges
+
 def scHorryPropertyCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
@@ -1834,7 +2497,7 @@ def scHorryPropertyCharges (g : CanonGlobal) : List Charge :=
           && has j "propertyType" && intField j "marketValue" > 0 then
         some (scHorryPropChargesOne j s!"asset {i + 1}")
       else none).flatten
-  hhCharges ++ assetCharges
+  hhCharges ++ assetCharges ++ scStatePropertyCharges g
 
 /-- South Carolina employer income tax withholding for tax year 2026.
 S.C. Code §§ 12-8-520(A) (wages of $1,000 or more per year), 12-8-1010(C) (0 allowances if no certificate),
@@ -2054,6 +2717,112 @@ def ctPropertyCharge (year : Nat) (j : Json) (hrJson : Json) (ev : String) : Opt
     (event := ev) (level := .local)
     (statute := s!"Conn. Gen. Stat. § 12-62a(b) (P.A. 26-114 § 7, 70% assessment ratio -> {assessed}); §§ 12-81(19)-(20) (P.A. 26-114 §§ 17-18, eff. 2026-10-01); § 12-81(83) (P.A. 25-2 § 4; P.A. 26-114 § 20); exempt {exempt}, taxable {taxable}; {rateDesc}"))
 
+/-- New Mexico 2026 residential property tax (statewide statutory rules, NMSA 1978 Chapter 7, Articles 36 & 37).
+Sources (official copy, SHA-256
+8769c2a4a62d444665499af4325f9e72a9173c09e1c14689a54f076cbc89e82c; US BLS CPI-U `CUUR0000SA0`
+official API: Sep 2019 = 256.759, Sep 2024 = 315.301, Sep 2025 = 324.800):
+* NMSA 1978 § 7-37-3: "The tax ratio is thirty-three and one-third percent." (taxable value = 1/3 of valuation).
+* NMSA 1978 § 7-36-21.2(A): "the value of a property in any tax year shall not exceed the higher of one hundred
+  three percent of the value in the tax year prior to the tax year in which the property is being valued or one
+  hundred six and one-tenth percent of the value in the tax year two years prior to the tax year in which the
+  property is being valued." Excludes first tax year valued, physical improvements (other than solar), change of
+  ownership, or change of use/zoning in the prior tax year.
+* NMSA 1978 § 7-36-21.3(A), (F), (I): valuation freeze for owner-occupied single-family dwelling of person age 65+
+  or disabled whose prior-year modified gross income does not exceed $35,000 * CPI(Sep prior yr) / CPI(Sep 2019),
+  rounded down to nearest $100. For 2026: $35,000 * 324.800 / 256.759 = $44,274.98 -> $44,200.
+* NMSA 1978 § 7-37-4(A)-(E): head-of-family exemption of $2,000 deducted from taxable value.
+* NMSA 1978 § 7-37-5(A)-(D) (Laws 2025, ch. 10, § 1): veteran / unmarried surviving spouse exemption of $10,000
+  for 2025, adjusted for 2026 by CPI(Sep 2025)/CPI(Sep 2025) = 324.800/324.800 -> $10,000 off taxable value.
+* NMSA 1978 § 7-37-5.1(A)-(C): disabled veteran principal-residence exemption equal to federal disability
+  percentage multiplied by taxable value remaining after the § 7-37-5 exemption is deducted.
+* NMSA 1978 § 7-37-7(A)-(B): maximum general operating property tax rates per $1,000 of net taxable value:
+  county $11.85, school district $0.50, municipality $7.65 (combined $20.00 per $1,000 = 20.00 mills; $12.35
+  unincorporated when `inMunicipality` is false). Debt service levies (§ 7-37-7(C)) are separate (`debtServiceCents`).
+* NMSA 1978 § 7-37-7.1(A): yield control limits operating revenue growth via GCF = V + I, where
+  V = max(100%, (baseYearValue + netNewValue) / baseYearValue) and I = clamp(0%, 5%, ipdChange). -/
+def nmPropertyCharge (g : CanonGlobal) (j : Json) (ev : String) : Option Charge :=
+  let h := hr g
+  let fullVal := pos (intField j "homeValue" (intField j "marketValue" (intField j "value")))
+  if fullVal == 0 then none else
+  -- § 7-37-3: 33-1/3% (1/3) tax ratio
+  let uncappedTaxable := divR .halfUp fullVal 3
+  -- § 7-36-21.2(A)-(C): residential valuation cap (greater of 103% prior yr or 106.1% two yrs prior)
+  let firstYr := boolField j "firstTaxYear" (boolField h "firstTaxYear")
+  let ownChg := boolField j "ownershipChanged" (boolField h "ownershipChanged")
+  let useChg := boolField j "useOrZoningChanged" (boolField h "useOrZoningChanged")
+  let impVal := pos (intField j "improvementsValue" (intField h "improvementsValue"))
+  let prior1 :=
+    if has j "priorYearAssessedValue" then pos (intField j "priorYearAssessedValue")
+    else if has h "priorYearAssessedValue" then pos (intField h "priorYearAssessedValue")
+    else if has j "priorYearValue" then divR .halfUp (pos (intField j "priorYearValue")) 3
+    else if has h "priorYearValue" then divR .halfUp (pos (intField h "priorYearValue")) 3
+    else 0
+  let prior2 :=
+    if has j "twoYearsPriorAssessedValue" then pos (intField j "twoYearsPriorAssessedValue")
+    else if has h "twoYearsPriorAssessedValue" then pos (intField h "twoYearsPriorAssessedValue")
+    else if has j "twoYearsPriorValue" then divR .halfUp (pos (intField j "twoYearsPriorValue")) 3
+    else if has h "twoYearsPriorValue" then divR .halfUp (pos (intField h "twoYearsPriorValue")) 3
+    else 0
+  let capEligible := !firstYr && !ownChg && !useChg && (prior1 > 0 || prior2 > 0)
+  let capLimit := max (divR .halfUp (prior1 * 103) 100) (divR .halfUp (prior2 * 1061) 1000) + divR .halfUp impVal 3
+  let cappedTaxable := if capEligible then min uncappedTaxable capLimit else uncappedTaxable
+  -- § 7-36-21.3(A), (F): low-income age 65+ or disabled owner-occupied dwelling valuation freeze (2026 MGI <= $44,200)
+  let ownerOcc := boolField j "ownerOccupied" (boolField h "ownerOccupied" true)
+  let ownerAge : Int :=
+    if has j "age" then intField j "age"
+    else if has h "age" then intField h "age"
+    else (g.household.adults.head?.map (fun a => (a.age : Int))).getD 0
+  let isDis := boolField j "disabled" (boolField h "disabled")
+  let hasMgi := has j "modifiedGrossIncome" || has h "modifiedGrossIncome"
+  let mgi := pos (intField j "modifiedGrossIncome" (intField h "modifiedGrossIncome"))
+  let frozenBase :=
+    if has j "frozenAssessedValue" then pos (intField j "frozenAssessedValue")
+    else if has h "frozenAssessedValue" then pos (intField h "frozenAssessedValue")
+    else if has j "frozenValue" then divR .halfUp (pos (intField j "frozenValue")) 3
+    else if has h "frozenValue" then divR .halfUp (pos (intField h "frozenValue")) 3
+    else prior1
+  let freezeQual := ownerOcc && (ownerAge >= 65 || isDis) && hasMgi && mgi <= 44200 && !firstYr && !ownChg && !useChg
+  let taxable := if freezeQual && frozenBase > 0 then min cappedTaxable (frozenBase + divR .halfUp impVal 3) else cappedTaxable
+  -- § 7-37-4(A): $2,000 head-of-family exemption off taxable value
+  let headEx := if boolField j "headOfFamily" (boolField h "headOfFamily") then 2000 else 0
+  -- § 7-37-5(B)-(C): $10,000 veteran / unmarried surviving spouse exemption in 2026
+  let disPct := clamp 0 100 (intField j "veteranDisabilityPct" (intField h "veteranDisabilityPct"))
+  let isVet := boolField j "veteran" (boolField h "veteran")
+    || boolField j "veteranSurvivingSpouse" (boolField h "veteranSurvivingSpouse")
+    || disPct > 0
+  let vetEx := if isVet then 10000 else 0
+  -- § 7-37-5.1(B)-(C): disabled veteran principal-residence exemption = federal disability % of taxable value after § 7-37-5
+  let disVetEx := if disPct > 0 && ownerOcc then divR .halfUp (pos (taxable - vetEx) * disPct) 100 else 0
+  let netTaxable := pos (taxable - headEx - vetEx - disVetEx)
+  -- § 7-37-7(B): max general operating rates per $1,000 net taxable value: county $11.85 + school $0.50 + municipal $7.65
+  let inMuni := boolField j "inMunicipality" (boolField h "inMunicipality" true)
+  let statMaxCents : Int := 1185 + 50 + (if inMuni then 765 else 0)
+  let opRateCents : Int :=
+    if has j "millageCents" then min statMaxCents (pos (intField j "millageCents"))
+    else if has h "millageCents" then min statMaxCents (pos (intField h "millageCents"))
+    else if has j "millage" then min statMaxCents (pos (intField j "millage") * 100)
+    else if has h "millage" then min statMaxCents (pos (intField h "millage") * 100)
+    else statMaxCents
+  -- § 7-37-7.1(A): yield control formula GCF = V + I (V floored at 100%, I clamped to 0%..5%)
+  let priorRev := pos (intField j "priorYearRevenue" (intField h "priorYearRevenue"))
+  let baseVal := pos (intField j "baseYearValue" (intField h "baseYearValue"))
+  let netNew := intField j "netNewValue" (intField h "netNewValue")
+  let unitVal := pos (intField j "currentUnitTaxableValue" (intField h "currentUnitTaxableValue"))
+  let effOpCents : Int :=
+    if priorRev > 0 && baseVal > 0 && unitVal > 0 then
+      let vBp := max 10000 (divR .halfUp ((baseVal + netNew) * 10000) baseVal)
+      let iBp := clamp 0 500 (intField j "ipdChangeBp" (intField h "ipdChangeBp"))
+      let maxRev := divR .down (priorRev * (vBp + iBp)) 10000
+      let yieldCents := divR .down (maxRev * 100000) unitVal
+      min opRateCents yieldCents
+    else opRateCents
+  let debtCents := pos (intField j "debtServiceCents" (intField h "debtServiceCents"))
+  let totalRateCents := effOpCents + debtCents
+  let tax := divR .halfUp (netTaxable * totalRateCents) 100000
+  some (charge .propertyRecurrent "Property tax (NM)" fullVal (fun _ => netTaxable) (fun _ => tax)
+    (event := ev) (level := .local)
+    (statute := s!"NMSA 1978 §§ 7-37-3 (1/3 tax ratio = {uncappedTaxable}), 7-36-21.2(A) (103%/106.1% residential cap = {cappedTaxable}), 7-36-21.3(A),(F) (age 65+/disabled freeze MGI <= 44200, taxable = {taxable}), 7-37-4(A) (head-of-family {headEx}), 7-37-5(B)-(C) (veteran {vetEx}), 7-37-5.1(B)-(C) (disabled veteran {disPct}% = {disVetEx}), 7-37-7(B) (max general operating rate {statMaxCents}/100 mills), 7-37-7.1(A) (yield-controlled operating rate {effOpCents}/100 mills); net taxable {netTaxable}, total rate {totalRateCents}/100 mills"))
+
 def propertyCharges (g : CanonGlobal) : List Charge :=
   let ksHrProp : List Charge :=
     if g.year == 2026 && strField (hr g) "usState" == "KS" && has (hr g) "property" then
@@ -2077,7 +2846,14 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       else if nycRegion (hr g) && (boolField (hr g) "coopCondo" || has (hr g) "section581Value" || has (hr g) "marketValue") then [hr g]
       else []
     else []
-  ksHrProp ++ ctHrProp ++ propItems.zipIdx.filterMap fun (j, i) =>
+  let nmHrProp : List Charge :=
+    if g.year == 2026 && strField (hr g) "usState" == "NM" && (has (hr g) "homeValue" || has (hr g) "property") then
+      let src := if has (hr g) "property" then (hr g).getObjValD "property" else hr g
+      match nmPropertyCharge g src "property" with
+      | some ch => [ch]
+      | none => []
+    else []
+  ksHrProp ++ ctHrProp ++ nmHrProp ++ propItems.zipIdx.filterMap fun (j, i) =>
     let isNyc := nycRegion j
     if !has j "propertyState" && !isNyc then none else
     let st := strField j "propertyState"
@@ -2199,6 +2975,8 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
         && (has j "realPropertyValue" || has j "dwellingValue" || has j "vehicleValue"
             || has j "ptDisabledVeteran" || has j "veteranDisabilityPct" || has j "wartimeVeteran") then
       ctPropertyCharge g.year j (hr g) ev
+    else if st == "NM" && g.year == 2026 then
+      nmPropertyCharge g j ev
     else if st == "TN" && !(has j "millage" && has j "assessmentValue") then
       -- usbaws2 (2026-11-30): outside the Davidson Metro ordinances no Tennessee county or city levy is read; the
       -- local rate (millage) and the lawful assessment are facts to supply. No placeholder rate (tnLocalNotes).
@@ -3633,7 +4411,301 @@ def sdUiF : Family :=
   { name := "2106 South Dakota reemployment assistance tax and fees (2026)",
     covers := [.sscEmployer], run := fun _ g _ => sdEmployerUiCharges g }
 
-def families : List Family := [stateF, waMotorSaleF, sdUiF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
+
+/-- Parse a decimal percentage (or dollars-per-$100) JSON number into parts per 10^8.
+E.g., 1.12 -> 1_120_000 (1.12% = $1.12 per $100), 49 -> 49_000_000 (49%). -/
+def vaPctE8? (j : Json) (k : String) : Option Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) =>
+    let d : Int := (10 : Int) ^ n.exponent
+    some ((2 * n.mantissa * 1000000 + d) / (2 * d))
+  | _ => none
+
+/-- Fairfax County business tangible personal property depreciation percentage of original cost
+by year of ownership (Fairfax County Dept. of Tax Administration, Understanding Tangible Property &
+Vehicles, https://www.fairfaxcounty.gov/taxes/business/understanding-tangible-property-vehicles):
+- Furniture & Fixtures (and general BPP): Yr1 80%, Yr2 70%, Yr3 60%, Yr4 50%, Yr5 40%, Yr6 30%, Yr7+ 20%.
+- Computer / Data Center Equipment (Va. Code Ann. § 58.1-3503(A)(17)): Yr1 50%, Yr2 35%, Yr3 20%, Yr4 10%, Yr5+ 2%.
+- Machinery & Tools: Yr1 50%, Yr2 40%, Yr3 30%, Yr4 20%, Yr5+ 10%. -/
+def vaFairfaxBppDeprPct (kind : String) (yr : Int) : Int :=
+  if kind == "computerEquipment" || kind == "dataCenterEquipment" then
+    if yr <= 1 then 50 else if yr == 2 then 35 else if yr == 3 then 20 else if yr == 4 then 10 else 2
+  else if kind == "machineryAndTools" then
+    if yr <= 1 then 50 else if yr == 2 then 40 else if yr == 3 then 30 else if yr == 4 then 20 else 10
+  else
+    if yr <= 1 then 80 else if yr == 2 then 70 else if yr == 3 then 60 else if yr == 4 then 50
+    else if yr == 5 then 40 else if yr == 6 then 30 else 20
+
+/-- Virginia 2026 local property taxes (real estate & leaseholds on exempt land, business tangible
+personal property, and PPTRA qualifying/non-qualifying vehicles):
+- Va. Code Ann. § 58.1-3200 (real estate segregated to local taxation; includes leasehold interests
+  where land/improvements are exempt to owner) & § 58.1-3201 (100% FMV); Fairfax County TY2026
+  (FY2027 Adopted Budget) base real estate rate $1.12 per $100 (https://www.fairfaxcounty.gov/taxes/real-estate/tax-rates).
+- Va. Code Ann. §§ 58.1-3500, 58.1-3503(A)(17)-(18) (tangible personal property segregated to local
+  taxation; data-center computer equipment and business TPP valued by percentage of original cost);
+  Fairfax County TY2026 Business Personal Property (except M&T) and Computer Equipment rate $4.57 per $100
+  (https://www.fairfaxcounty.gov/taxes/business/understanding-tangible-property-vehicles).
+- Va. Code Ann. §§ 58.1-3523, 58.1-3524(C)(1)-(3) (Personal Property Tax Relief Act: reduced rate
+  applies solely to first $20,000 of value of qualifying non-business vehicles; 100% relief on first
+  $20,000 for qualifying active-duty military leased vehicles; full rate above $20,000 and for business
+  vehicles); Fairfax County TY2026 (FY2027) vehicle rate $4.57 per $100, PPTRA relief 49.0%
+  (https://www.fairfaxcounty.gov/taxes/vehicles/tax-rate).
+Conditions: year 2026 only; non-Fairfax localities require explicit localRatePer100/localRatePct
+(and reliefPct for vehicles). Skips top-level assets already handled by PropertyEngine26 (VA realty
+with localRatePct) and fairfaxVehicleCandidate (preserves ownus Fairfax vehicle boundary). -/
+def vaProperty26Charges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let ownerJson := if g.entity == .company then co g else hr g
+  let st := strField ownerJson "usState"
+  let rootCounty := strField ownerJson "county"
+  let rootAssets := (arr (g.raw.getObjValD "assets")).zipIdx.map (fun (j, i) => (j, i, true))
+  let subAssets := (arr (ownerJson.getObjValD "assets")).zipIdx.map (fun (j, i) => (j, i, false))
+  (rootAssets ++ subAssets).flatMap fun (j, i, fromRoot) =>
+    let r := strField j "region"
+    let ps := strField j "propertyState"
+    let inVA := ps == "VA" || r == "VA" || r.startsWith "VA-" || (ps == "" && r == "" && st == "VA")
+    if !inVA then [] else
+    let k := strField j "kind"
+    let cty := let c := strField j "county"; if c != "" then c else rootCounty
+    let isFairfax := r == "VA-Fairfax-County" || cty == "Fairfax" || cty == "Fairfax County"
+    let rateE8? :=
+      match vaPctE8? j "localRatePer100" with
+      | some x => some x
+      | none => vaPctE8? j "localRatePct"
+    -- 1. Real estate and leaseholds on exempt land (Va. Code Ann. § 58.1-3200)
+    if k == "realEstate" || k == "home" || k == "land" || k == "leasehold" then
+      let handledByPropEngine :=
+        fromRoot && (k == "realEstate" || k == "home" || k == "land")
+          && (r == "VA" || (r == "" && st == "VA"))
+          && !has j "propertyState" && has j "localRatePct"
+      let exemptLeaseholdOk := k != "leasehold" || !has j "exemptOwner" || boolField j "exemptOwner"
+      if handledByPropEngine || !exemptLeaseholdOk then [] else
+      let av := if intField j "assessed" > 0 then intField j "assessed" else pos (intField j "value")
+      let rateOpt := match rateE8? with | some x => some x | none => if isFairfax then some 1120000 else none
+      match rateOpt with
+      | none => []
+      | some rateE8 =>
+        if av <= 0 || rateE8 <= 0 then [] else
+        let lbl := if k == "leasehold" then "Virginia local leasehold real property tax"
+                   else "Virginia local real property tax"
+        [charge .propertyRecurrent lbl av id
+          (fun b => divR .halfUp (b * rateE8) 100000000)
+          (event := s!"asset {i+1}") (level := .local)
+          (statute := "Va. Code Ann. § 58.1-3200 (real estate and leaseholds on exempt land segregated to local taxation); § 58.1-3201 (100% FMV); Fairfax County TY2026 base rate $1.12/$100 when county=Fairfax")]
+    -- 2. Business & data-center tangible personal property (Va. Code Ann. §§ 58.1-3500, 58.1-3503)
+    else if k == "businessPersonalProperty" || k == "tangiblePersonalProperty"
+         || k == "computerEquipment" || k == "dataCenterEquipment"
+         || k == "furnitureAndFixtures" || k == "machineryAndTools" then
+      let av :=
+        if intField j "assessed" > 0 then intField j "assessed"
+        else if intField j "originalCost" > 0 then
+          let yr := if has j "yearOfOwnership" then intField j "yearOfOwnership" else 1
+          divR .halfUp (intField j "originalCost" * vaFairfaxBppDeprPct k yr) 100
+        else pos (intField j "value")
+      let rateOpt :=
+        match rateE8? with
+        | some x => some x
+        | none => if isFairfax && k != "machineryAndTools" then some 4570000 else none
+      match rateOpt with
+      | none => []
+      | some rateE8 =>
+        if av <= 0 || rateE8 <= 0 then [] else
+        [charge .propertyRecurrent "Virginia local business tangible personal property tax" av id
+          (fun b => divR .halfUp (b * rateE8) 100000000)
+          (event := s!"asset {i+1}") (level := .local)
+          (statute := "Va. Code Ann. §§ 58.1-3500, 58.1-3503(A)(17)-(18) (local tangible personal property; data-center computer equipment and business TPP depreciation); Fairfax County TY2026 rate $4.57/$100 when county=Fairfax")]
+    -- 3. Local vehicle personal property tax with PPTRA relief (Va. Code Ann. §§ 58.1-3523, 58.1-3524(C)(1)-(3))
+    else if k == "vehicle" then
+      if fromRoot && fairfaxVehicleCandidate j then [] else
+      let av := if intField j "assessed" > 0 then intField j "assessed" else pos (intField j "value")
+      let rateOpt := match rateE8? with | some x => some x | none => if isFairfax then some 4570000 else none
+      match rateOpt with
+      | none => []
+      | some rateE8 =>
+        if av <= 0 || rateE8 <= 0 then [] else
+        let business := boolField j "businessUse"
+        let milLeased := boolField j "militaryLeased"
+        let reliefE8 : Int :=
+          if business then 0
+          else if milLeased then 100000000
+          else match vaPctE8? j "reliefPct" with
+               | some rp => min 100000000 (pos rp)
+               | none => if isFairfax then 49000000 else 0
+        let qual := min 20000 av
+        [charge .propertyRecurrent "Virginia local vehicle personal property tax (PPTRA)" av id
+          (fun b =>
+            let q := min 20000 (pos b)
+            divR .halfUp (rateE8 * (pos b * 100000000 - q * reliefE8)) (100000000 * 100000000))
+          (event := s!"asset {i+1}") (level := .local)
+          (statute := s!"Va. Code Ann. §§ 58.1-3523, 58.1-3524(C)(1)-(3) (PPTRA relief solely on first $20,000 of qualifying non-business vehicle; 100% on first $20,000 for active-duty military leased); qual={qual}, reliefE8={reliefE8}")]
+    else []
+
+def vaProperty26F : Family :=
+  { name := "4100 Virginia local property taxes (real estate, business TPP, PPTRA vehicles, 2026)",
+    covers := [.propertyRecurrent],
+    run := fun _ g _ => vaProperty26Charges g }
+
+/-
+MA municipal property tax (M.G.L. c. 59 & c. 44B; Boston & Worcester FY 2026):
+- Local-option residential exemption (M.G.L. c. 59, § 5C): up to 35% of average residential value, 10% taxable floor;
+  Boston FY 2026 verified saving $4,353.74 (https://www.boston.gov/departments/assessing/community-preservation-act
+  and .../residential-exemption: "Less FY 2026 residential exemption ($4,353.74)").
+- Personal exemptions (M.G.L. c. 59, § 5, cls. 17D, 18, 22, 37A, 41C; verified Boston Assessing pages):
+  * Clause 41C (elderly age 65+, owner-occupied domicile, gross income <= $26,687 single / $40,031 married,
+    non-home whole estate <= $41,080 single / $56,485 married): $1,000 base relief.
+  * Clause 37A (blind, owner-occupied domicile): $500 base relief.
+  * Clause 22 (veterans, owner-occupied domicile): $423 Boston FY 2027 COLA ($400 statutory base elsewhere).
+  * Clause 17D (surviving spouse, minor child of deceased parent, or elderly 70+, whole estate <= $41,080):
+    $431 Boston FY 2027 COLA ($175 statutory base elsewhere).
+  * Clause 18 (hardship): discretionary full or partial abatement via `hardshipExempt` / `hardshipAbatement`.
+  Multiple personal exemptions: highest single qualifying exemption applies; stacks with residential exemption.
+- Business tangible personal property & unregistered vehicles (M.G.L. c. 59, §§ 2, 18; verified Worcester Assessing):
+  taxed at the municipality's CIP rate ($29.06/$1,000 Worcester FY 2026; $26.96/$1,000 Boston FY 2026).
+- Community Preservation Act surcharge (M.G.L. c. 44B, § 3): up to 3% of revised net real estate tax;
+  Boston 1% after $100,000 value deduction and residential/personal exemptions; Worcester 1.5%.
+Guarded strictly to tax year 2026 and explicit `usState == "MA"` inputs supplying `propertyValue`,
+`businessPersonalProperty`, or `unregisteredVehicleValue`; unstated inputs are untouched. -/
+def maMunicipalityParams (muni : String) : Int × Int × Bool × Int × Int :=
+  match muni.toLower with
+  | "boston" => (1240, 2696, true, 435374, 100)
+  | "worcester" => (1328, 2906, false, 0, 150)
+  | _ => (0, 0, false, 0, 0)
+
+def maOwnerAge (src : Json) : Int :=
+  if has src "age" then intField src "age"
+  else if has src "ownerAge" then intField src "ownerAge"
+  else match arr (src.getObjValD "adults") with
+    | a :: _ => intField a "age"
+    | [] => 0
+
+def maHouseholdGrossIncome (src : Json) : Int :=
+  if has src "grossIncome" then pos (intField src "grossIncome")
+  else
+    let adInc := (arr (src.getObjValD "adults")).foldl (fun acc a =>
+      acc + pos (intField a "wages") + pos (intField a "selfEmployment")
+          + pos (intField a "pension") + pos (intField a "socialSecurity")) 0
+    adInc + pos (intField src "interest") + pos (intField src "dividends")
+      + pos (intField src "capitalGains") + pos (intField src "rentalIncome")
+
+def maRealEstateCalc (muni : String) (propVal : Int) (isCip ownerOcc married blind vet survSpouse minorChild hardshipEx : Bool)
+    (age grossInc estate hardshipAbat resExVal avgResVal resExPctBp resRateOv cipRateOv : Int)
+    (cpaAdopted cpaExempt : Bool) (cpaRateBpOv cpaDeductOv : Int) : Int × Int :=
+  let (dRes, dCip, dHasResEx, dResExCents, dCpaBp) := maMunicipalityParams muni
+  let resRate := if resRateOv > 0 then resRateOv else dRes
+  let cipRate := if cipRateOv > 0 then cipRateOv else dCip
+  let rateCents := if isCip then cipRate else resRate
+  if propVal <= 0 || rateCents <= 0 then (0, 0) else
+  let grossCents := divR .halfUp (propVal * rateCents) 1000
+  let floor10Cents := divR .halfUp (propVal * rateCents) 10000
+  let resExCents :=
+    if isCip || !ownerOcc then 0
+    else if resExVal > 0 then divR .halfUp (resExVal * rateCents) 1000
+    else if avgResVal > 0 && resExPctBp > 0 then
+      let exVal := divR .halfUp (avgResVal * min 3500 resExPctBp) 10000
+      divR .halfUp (exVal * rateCents) 1000
+    else if dHasResEx then dResExCents
+    else 0
+  let afterResCents :=
+    if resExCents > 0 then max (min grossCents floor10Cents) (grossCents - resExCents)
+    else grossCents
+  let isBoston := muni.toLower == "boston"
+  let ex41c :=
+    if !isCip && ownerOcc && age >= 65
+       && grossInc <= (if married then 40031 else 26687)
+       && estate <= (if married then 56485 else 41080)
+    then 100000 else 0
+  let ex37a := if !isCip && ownerOcc && blind then 50000 else 0
+  let ex22 := if !isCip && ownerOcc && vet then (if isBoston then 42300 else 40000) else 0
+  let ex17d :=
+    if !isCip && ownerOcc && (survSpouse || minorChild || age >= 70) && estate <= 41080
+    then (if isBoston then 43100 else 17500) else 0
+  let bestPers := max (max ex41c ex37a) (max ex22 ex17d)
+  let persCents :=
+    if hardshipEx then afterResCents
+    else if hardshipAbat > 0 then max bestPers (hardshipAbat * 100)
+    else bestPers
+  let netRealCents := pos (afterResCents - persCents)
+  let realUsd := divR .halfUp netRealCents 100
+  let cpaBp := if cpaRateBpOv > 0 then min 300 cpaRateBpOv else dCpaBp
+  let cpaUsd :=
+    if !cpaAdopted || cpaExempt || cpaBp <= 0 then 0
+    else
+      let deductVal :=
+        if cpaDeductOv >= 0 then cpaDeductOv
+        else if isBoston || !isCip then 100000 else 0
+      let cpaVal := pos (propVal - deductVal)
+      let cpaGross := divR .halfUp (cpaVal * rateCents) 1000
+      let cpaAfterRes := if resExCents > 0 then pos (cpaGross - resExCents) else cpaGross
+      let cpaRevisedNet := pos (cpaAfterRes - persCents)
+      let cpaCents := divR .halfUp (cpaRevisedNet * cpaBp) 10000
+      divR .halfUp cpaCents 100
+  (realUsd, cpaUsd)
+
+def maPropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src := if g.entity == .company then co g else hr g
+  if strField src "usState" != "MA" then [] else
+  let propVal := pos (intField src "propertyValue")
+  let ppVal := pos (intField src "businessPersonalProperty") + pos (intField src "unregisteredVehicleValue")
+  if propVal == 0 && ppVal == 0 then [] else
+  let muni := strField src "municipality"
+  let muniLabel := if muni.isEmpty then "Massachusetts" else muni
+  let pc := (strField src "propertyClass").toLower
+  let isCip := pc == "commercial" || pc == "industrial" || pc == "cip" || pc == "personal" || pc == "personal_property"
+  let resRateOv := pos (intField src "resRateCentsPer1000" (intField src "taxRateCentsPer1000" 0))
+  let cipRateOv := pos (intField src "cipRateCentsPer1000" (intField src "taxRateCentsPer1000" 0))
+  let cpaDeductOv := if has src "cpaDeductValue" then pos (intField src "cpaDeductValue") else -1
+  let (realUsd, cpaUsd) :=
+    if propVal > 0 then
+      maRealEstateCalc muni propVal isCip (boolField src "ownerOccupied") (boolField src "married")
+        (boolField src "blind") (boolField src "veteran") (boolField src "survivingSpouse")
+        (boolField src "minorChildDeceasedParent") (boolField src "hardshipExempt")
+        (maOwnerAge src) (maHouseholdGrossIncome src)
+        (pos (intField src "wholeEstate" (intField src "nonHomeEstate" 0)))
+        (pos (intField src "hardshipAbatement"))
+        (pos (intField src "resExemptionValue")) (pos (intField src "avgResValue"))
+        (pos (intField src "resExemptionPctBp")) resRateOv cipRateOv
+        (boolField src "cpaAdopted") (boolField src "cpaExempt")
+        (pos (intField src "cpaRateBp")) cpaDeductOv
+    else (0, 0)
+  let realCh :=
+    if propVal > 0 && realUsd > 0 then
+      [charge .propertyRecurrent s!"Massachusetts local property tax ({muniLabel})" propVal id (fun _ => realUsd)
+        (event := "property") (level := .local)
+        (statute := "M.G.L. c. 40, § 56; c. 59, §§ 2A, 5 (cls. 17D, 18, 22, 37A, 41C), 5C (FY 2026 municipal split rates, residential exemption, personal exemptions)")]
+    else []
+  let cpaCh :=
+    if propVal > 0 && boolField src "cpaAdopted" && cpaUsd > 0 then
+      [charge .propertyRecurrent s!"Massachusetts Community Preservation Act surcharge ({muniLabel})" propVal id (fun _ => cpaUsd)
+        (event := "property") (level := .local)
+        (statute := "M.G.L. c. 44B, § 3: local-option Community Preservation Act surcharge up to 3% of revised net real estate tax (Boston 1% after $100,000 deduction; Worcester 1.5%)")]
+    else []
+  let (_, dCip, _, _, _) := maMunicipalityParams muni
+  let ppRate := if cipRateOv > 0 then cipRateOv else dCip
+  let ppCh :=
+    if ppVal > 0 && ppRate > 0 then
+      let ppUsd := divR .halfUp (divR .halfUp (ppVal * ppRate) 1000) 100
+      [charge .propertyRecurrent s!"Massachusetts local personal property tax ({muniLabel})" ppVal id (fun _ => ppUsd)
+        (event := "personal property") (level := .local)
+        (statute := "M.G.L. c. 59, §§ 2, 18: local tax on non-exempt business tangible personal property and unregistered motor vehicles at municipal CIP rate (Worcester FY 2026 $29.06/$1,000; Boston FY 2026 $26.96/$1,000)")]
+    else []
+  realCh ++ cpaCh ++ ppCh
+
+def maPropertyF : Family :=
+  { name := "4100 Massachusetts municipal property tax, personal property tax and CPA surcharge (2026)",
+    covers := [.propertyRecurrent],
+    run := fun _ g _ => maPropertyCharges g }
+
+#guard (maRealEstateCalc "Boston" 1000000 true false false false false false false false 45 0 0 0 0 0 0 0 0 false false 0 (-1)).1 == 26960
+#guard (maRealEstateCalc "Boston" 700000 false true false false false false false false 45 0 0 0 0 0 0 0 0 false false 0 (-1)).1 == 4326
+#guard (maRealEstateCalc "Boston" 300000 false true false false false false false false 45 0 0 0 0 0 0 0 0 false false 0 (-1)).1 == 372
+#guard (maRealEstateCalc "Boston" 600000 false true false false false false false false 72 0 0 0 0 0 0 0 0 false false 0 (-1)).1 == 2086
+#guard (maRealEstateCalc "Boston" 800000 false false false false false false false false 45 0 0 0 0 0 0 0 0 true false 0 (-1)) == (9920, 87)
+#guard (maRealEstateCalc "Boston" 600000 false true false false false false false false 72 0 0 0 0 0 0 0 0 true false 0 (-1)) == (2086, 8)
+#guard (maRealEstateCalc "Boston" 600000 true false false false false false false false 45 0 0 0 0 0 0 0 0 true false 0 (-1)) == (16176, 135)
+
+
+def families : List Family := [stateF, waMotorSaleF, sdUiF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
