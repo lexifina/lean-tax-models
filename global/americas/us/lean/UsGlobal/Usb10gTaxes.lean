@@ -191,11 +191,11 @@ def r_fd259c27 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"North Dakota use tax" (pos (intField o "purchasePrice")) id (fun x => bpOf x rate)
        (level := .state) (statute := s!"N.D.C.C. § 57-40.2-02.1; {g.year}")]
 
--- r_247b6e14 r_36f68967 r_5bd50e40 r_796a01c0 r_8fb4312c r_ab9f54cb r_b046da6f r_b86f3d97 r_cdc677aa r_f53730a3 r_f8c94f40 r_fd259c27 also called from another slot file with the same input key (charged twice); dropped here, kept there
+-- r_247b6e14 r_36f68967 r_5bd50e40 r_796a01c0 r_8fb4312c r_ab9f54cb r_b046da6f r_b86f3d97 r_cdc677aa r_f53730a3 r_f8c94f40 r_fd259c27 also called from another slot file with the same input key (charged twice); dropped here, kept there; restored again for: r_cdc677aa r_f8c94f40 (this copy is the one that reads the case keys)
 def family : Family :=
   { name := "1200 usb10g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_8c44b805 g ++ r_da97ea48 g }
+    run := fun _ g _ => r_8c44b805 g ++ r_da97ea48 g ++ r_cdc677aa g ++ r_f8c94f40 g }
 
 
 /-! ## Alabama 2026 Ad Valorem Property Tax (Ala. Code §§ 40-7-2.2, 40-8-1, 40-8-3, 40-9-19 to 40-9-21)
