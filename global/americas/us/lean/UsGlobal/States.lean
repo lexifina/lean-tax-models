@@ -34,6 +34,7 @@ import UsGlobal.Usb8gTaxes
 import UsGlobal.Usb9gTaxes
 import UsGlobal.Usb10gTaxes
 import UsGlobal.StateParams26
+import UsGlobal.DelawarePit26
 import UsGlobal.NonIncome26
 
 /-!
@@ -798,7 +799,8 @@ def statePit (g : CanonGlobal) : List Charge :=
   let ing := pos (intField h "ingTrustIncome")
   -- R&TC § 17082 (from 2023): income of an incomplete-gift non-grantor trust is the grantor's; before, the trust's
   let caBase := if boolField h "ingRulesBefore2023" || decide (strField g.raw "lawAsOf" (strField h "lawAsOf" "9999-12-31") < "2023-01-01") then x - ing else x
-  if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParams26.charges26 st g  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
+  if g.year == 2026 && st == "DE" then UsGlobal.DelawarePit26.charges g
+  else if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParams26.charges26 st g  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
   else if st == "CA" then
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
     CaPit.charges g caBase

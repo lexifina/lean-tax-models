@@ -1,5 +1,6 @@
 import DzGlobal.Model
 import DzGlobal.Y2026.Vehicles
+import DzGlobal.Y2026.Req80WhtSurcharge
 
 /-!
 # Algeria: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -75,11 +76,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "LF 2026 (Loi 25-17, JO 88 of 31.12.2025) leaves CIDTA art. 73 untouched and art. 11 restates art. 104 I (barème) and II-1 to 3 sans changement (A); employee CNAS 9 % carried from décret exécutif 15-236 art. 1 (post-2015 decrees not searched)",
     families := familyYear,
-    extra := [retainedExcise26],
+    extra := [retainedExcise26, DzGlobal.Y2026.Req80WhtSurcharge.whtSurcharge26],
     absent := [],
     notes := ["Algeria 2026: kernel 2.10.0 dated model; family statuses in DzGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun _ g => retainedExciseNotes26 g ++ DzGlobal.Y2026.Vehicles.unsupported26 g ++ DzGlobal.capitalUnsupported g ++ DzGlobal.socialUnsupported g }
+    unsupported := fun _ g => retainedExciseNotes26 g ++ DzGlobal.Y2026.Vehicles.unsupported26 g ++ DzGlobal.Y2026.Req80WhtSurcharge.whtUnsupported26 g ++ DzGlobal.capitalUnsupported g ++ DzGlobal.socialUnsupported g }
 
 def model : GlobalModel := DzGlobal.model.forYear plan
 

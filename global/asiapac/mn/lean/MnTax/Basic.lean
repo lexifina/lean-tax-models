@@ -74,19 +74,37 @@ theorem employeeSocial_2026_unchanged (wages : Int) :
 #guard employeeSocial 95040000 2025 == 10553400 && employeeSocial 95040000 2026 == 10929600
 #guard employeeSocial 120000000 2025 == 11052600 && employeeSocial 120000000 2026 == 11428800
 
-/-- Health Insurance Law 6.1.2, 8.1.2, 8.2.2; Gov. Res. 02/2025 and 01/2026 para. 2:
+/-- Health Insurance Law (2015, lawId 10922) arts. 4.2, 6.1.1-6.1.12, 8.1.2, 8.2.2, 8.2.3;
+Gov. Res. No. 02 (2025-01-02) and Gov. Res. No. 01 (2026-01-07) para. 2:
 "хөдөлмөрийн хөлсний доод хэмжээ, түүнтэй адилтгах орлогын 2 хувь".
-Ordinary national own-account worker, a full year: 660,000/month Jan-Mar 2025,
-792,000/month Apr-Dec 2025 and all 2026 (ndaatgal.mn posts 14188, 14668, 18455).
-State-paid and other payroll coverage are exception facts; voluntary SI is separate. -/
+Working-age Mongolian citizens not covered by payroll employment (art. 6.1.1), not minors
+(art. 6.1.5, age <= 18), not pension-only citizens with no other regular monetary income
+(art. 6.1.6, "тэтгэврээс өөр тогтмол мөнгөн орлогогүй иргэн"), and not state-funded
+(arts. 6.1.7-6.1.8, 6.1.10-6.1.11 via `mnHealthStateFunded`) pay 2 % of monthly minimum wage
+themselves (arts. 6.1.2, 6.1.12, 8.1.2, 8.2.2): 2026 full year 12 * 2 % * 792,000 = 190,080 MNT.
+2025 retains the released own-account-only gate (182,160 MNT when selfEmployment > 0). -/
 def ownAccountHealth (c : Canon) (a : Adult) (raw : Lean.Json) : Int :=
   let nationality := match raw.getObjVal? "nationality" with
     | .ok (.str s) => s
     | _ => "MN"
-  if a.selfEmployment ≤ 0 || a.wages > 0 || a.age ≤ 18 || nationality != "MN"
+  let pensionOnly := a.pension > 0 && a.selfEmployment ≤ 0
+  if a.wages > 0 || a.age ≤ 18 || nationality != "MN"
       || !boolField raw "national" true || boolField raw "mnHealthStateFunded"
       || boolField raw "mnHealthPayrollCovered" then 0
-  else if c.year == 2025 then 182160 else if c.year == 2026 then 190080 else 0
+  else if c.year == 2025 then
+    if a.selfEmployment > 0 then 182160 else 0
+  else if c.year == 2026 then
+    if pensionOnly then 0 else 190080
+  else 0
+
+#guard ownAccountHealth { id := "t", year := 2026 } { age := 45 } Lean.Json.null == 190080
+#guard ownAccountHealth { id := "t", year := 2026 } { age := 45, selfEmployment := 1 } Lean.Json.null == 190080
+#guard ownAccountHealth { id := "t", year := 2026 } { age := 65, pension := 10000000 } Lean.Json.null == 0
+#guard ownAccountHealth { id := "t", year := 2026 } { age := 65, pension := 10000000, selfEmployment := 1000000 } Lean.Json.null == 190080
+#guard ownAccountHealth { id := "t", year := 2026 } { age := 18 } Lean.Json.null == 0
+#guard ownAccountHealth { id := "t", year := 2026 } { age := 45, wages := 12000000 } Lean.Json.null == 0
+#guard ownAccountHealth { id := "t", year := 2025 } { age := 45 } Lean.Json.null == 0
+#guard ownAccountHealth { id := "t", year := 2025 } { age := 45, selfEmployment := 1 } Lean.Json.null == 182160
 
 def invRate : Int := 1000
 

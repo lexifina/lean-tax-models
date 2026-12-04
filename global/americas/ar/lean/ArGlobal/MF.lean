@@ -148,9 +148,22 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
      let ded := if 0 < p ∧ other ≤ ArTax26.mni ∧ ArTax26.mni + esp < espec then espec + famB else reg;
      ArTax26.sched.tax (Rule.mk .halfUp 1) (pos (net - ded)));
   let rows := c.adults.zip (List.range n);
-  let kidsOf := fun (i : Nat) => if i = 0 then c.childrenUnder 18 else 0;
-  let withP := sumInts (rows.map fun (a, i) => ptp a.wages a.selfEmployment (rentalOf i) a.pension (lowB (1 - i) true) (kidsOf i));
-  let without := sumInts (rows.map fun (a, i) => (ArTax26.personTax a.wages a.selfEmployment (rentalOf i) (lowB (1 - i) false) (kidsOf i) w5).1);
+  -- LIG (t.o. Decreto 824/2019) art. 30 inc. b) ap. 2; Decreto 862/2019 art. 101:
+  -- assign child deductions symmetrically to the parent with taxable gains (greatest tax saving), never by index 0.
+  let kids := c.childrenUnder 18;
+  let pickChild := fun (eval : Adult → Nat → Nat → Int) =>
+    if kids == 0 || n ≤ 1 then 0
+    else
+      (rows.foldl (fun (acc : Nat × Int) (pair : Adult × Nat) =>
+        let (a, i) := pair;
+        let save := eval a i 0 - eval a i kids;
+        if save > acc.2 then (i, save) else acc) (0, -1)).1;
+  let evalWithP := fun (a : Adult) (i : Nat) (k : Nat) => ptp a.wages a.selfEmployment (rentalOf i) a.pension (lowB (1 - i) true) k;
+  let evalWithout := fun (a : Adult) (i : Nat) (k : Nat) => (ArTax26.personTax a.wages a.selfEmployment (rentalOf i) (lowB (1 - i) false) k w5).1;
+  let claimWithP := pickChild evalWithP;
+  let claimWithout := pickChild evalWithout;
+  let withP := sumInts (rows.map fun (a, i) => evalWithP a i (if i = claimWithP then kids else 0));
+  let without := sumInts (rows.map fun (a, i) => evalWithout a i (if i = claimWithout then kids else 0));
   let amt := divR .halfUp withP 100 - divR .halfUp without 100;
   if 0 < amt then [flatCharge .pit "Impuesto a las ganancias: jubilaciones y pensiones (art. 82 c)" amt (event := "pensions") (statute := "LIG art. 82 (c), art. 30 (a), (b), (c) 2 and the deduccion especifica of 8 haberes minimos garantizados (Ley 24.241 art. 125): ARCA, Deduccion especifica mensual acumulada 2026 (ANSES Res. 381/2025 to 284/2026: 31.608.903,36 to October; November and December at October's haber 435.748,51)") (base := sumInts (c.adults.map fun a => pos a.pension))] else []) else [])
   ++ (if (m.year == "2025") then (let table : List (Int × Int × Int) := [

@@ -271,6 +271,34 @@ def statuteTag (ruleUsed : String) : String :=
   else
     "ITA 2023 s. 161(1)-(2) (Bangla text prevailing per s. 345(2): 10% p.a. simple interest from AY start to regular assessment date, capped at 2 years); s. 158; s. 331 (half-up to Tk 1); 2026"
 
+private def emitCharge (g : CanonGlobal) (excess : Int) : List Charge :=
+  if excess ≤ 0 then []
+  else
+    match resolvePeriod g with
+    | .byDays effDays yearDays ruleUsed _ =>
+        let interest := interestByDays excess effDays yearDays
+        if interest ≤ 0 then []
+        else
+          [charge (targetOecd g)
+            "Government interest on excess advance tax (ITA 2023 s. 161)"
+            excess id (fun _ => 0)
+            (credit := interest) (refundable := true)
+            (event := "excess advance tax refund")
+            (level := level) (bearer := .entity)
+            (statute := statuteTag ruleUsed)]
+    | .byMonths effMonths ruleUsed =>
+        let interest := interestByMonths excess effMonths
+        if interest ≤ 0 then []
+        else
+          [charge (targetOecd g)
+            "Government interest on excess advance tax (ITA 2023 s. 161)"
+            excess id (fun _ => 0)
+            (credit := interest) (refundable := true)
+            (event := "excess advance tax refund")
+            (level := level) (bearer := .entity)
+            (statute := statuteTag ruleUsed)]
+    | .missing _ => []
+
 /-- Compute the refundable government-interest charge under ITA 2023 s. 161.
 Returns `[]` whenever `advanceTaxPaid` is absent or `≤ 0`, or when there is no excess over regular assessed tax. -/
 def run (_ : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
@@ -279,67 +307,9 @@ def run (_ : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :
   | some adv =>
       if adv ≤ 0 then []
       else
-        let assessedOpt := getOptInt g "regularAssessedTax"
-        match assessedOpt with
-        | some a =>
-            if a < 0 then []
-            else
-              let excess := pos (adv - a)
-              if excess ≤ 0 then []
-              else
-                match resolvePeriod g with
-                | .byDays effDays yearDays ruleUsed _ =>
-                    let interest := interestByDays excess effDays yearDays
-                    if interest ≤ 0 then []
-                    else
-                      [charge (targetOecd g)
-                        "Government interest on excess advance tax (ITA 2023 s. 161)"
-                        excess id (fun _ => 0)
-                        (credit := interest) (refundable := true)
-                        (event := "excess advance tax refund")
-                        (level := level) (bearer := .entity)
-                        (statute := statuteTag ruleUsed)]
-                | .byMonths effMonths ruleUsed =>
-                    let interest := interestByMonths excess effMonths
-                    if interest ≤ 0 then []
-                    else
-                      [charge (targetOecd g)
-                        "Government interest on excess advance tax (ITA 2023 s. 161)"
-                        excess id (fun _ => 0)
-                        (credit := interest) (refundable := true)
-                        (event := "excess advance tax refund")
-                        (level := level) (bearer := .entity)
-                        (statute := statuteTag ruleUsed)]
-                | .missing _ => []
-        | none =>
-            let assessed := assessedFromPrev g prev
-            let excess := pos (adv - assessed)
-            if excess ≤ 0 then []
-            else
-              match resolvePeriod g with
-              | .byDays effDays yearDays ruleUsed _ =>
-                  let interest := interestByDays excess effDays yearDays
-                  if interest ≤ 0 then []
-                  else
-                    [charge (targetOecd g)
-                      "Government interest on excess advance tax (ITA 2023 s. 161)"
-                      excess id (fun _ => 0)
-                      (credit := interest) (refundable := true)
-                      (event := "excess advance tax refund")
-                      (level := level) (bearer := .entity)
-                      (statute := statuteTag ruleUsed)]
-              | .byMonths effMonths ruleUsed =>
-                  let interest := interestByMonths excess effMonths
-                  if interest ≤ 0 then []
-                  else
-                    [charge (targetOecd g)
-                      "Government interest on excess advance tax (ITA 2023 s. 161)"
-                      excess id (fun _ => 0)
-                      (credit := interest) (refundable := true)
-                      (event := "excess advance tax refund")
-                      (level := level) (bearer := .entity)
-                      (statute := statuteTag ruleUsed)]
-              | .missing _ => []
+        match getOptInt g "regularAssessedTax" with
+        | some a => if a < 0 then [] else emitCharge g (pos (adv - a))
+        | none => emitCharge g (pos (adv - assessedFromPrev g prev))
 
 /-- Surface missing/invalid period inputs and the ITA 2023 s. 161(2) Bangla-vs-English period conflict. -/
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
@@ -383,7 +353,12 @@ def family : Family :=
 -- s. 331 half-up rounding at 50 paisa: 1005 * 10% * 1/2 = 50.25 -> 50; 1010 * 10% * 1/2 = 50.50 -> 51
 #guard interestByMonths 1005 6 == 50
 #guard interestByMonths 1010 6 == 51
--- Absent advanceTaxPaid emits no charges
-#guard (run [] {} []).isEmpty
+-- ISO date validation
+#guard parseIsoDate "2028-02-29" == some (2028, 2, 29)
+#guard parseIsoDate "2027-02-29" == none
+#guard parseIsoDate "2027-13-01" == none
+-- Absent advanceTaxPaid emits no charges and no unsupported notes
+#guard (run [] default []).isEmpty
+#guard (unsupported [] default).isEmpty
 
 end BdGlobal.Y2026.Req70AdvanceTaxInterest

@@ -32,8 +32,9 @@ Res. 1247/2024 (enero 2.910.574,49), 66/2025 (febrero 2.989.160,00), 145/2025 (m
 3.645.898), 359/2025 (diciembre 3.731.212,01), each art. 3 (Boletín Oficial). Decreto 1448/2008 art. 1 extends the same art. 9 limits to INSSJP and obra social; the minimum
 base, the SAC's own cap and the obra social's 1.5 % per extra dependant are not applied. `"w5Contrib": false` restores
 the earlier outputs (17 % of all wages).
-Unit: individual; children are deducted by one parent (the first adult; art. 30 (b) "el pariente más cercano que tenga
-ganancias imponibles"). Money in centavos inside, whole pesos out.
+Unit: individual; children are deducted by the parent with taxable gains (LIG t.o. Decreto 824/2019 art. 30 inc. b)
+ap. 2 "La deducción de este inciso sólo podrá efectuarla el pariente más cercano que tenga ganancias imponibles";
+Decreto 862/2019 art. 101). Money in centavos inside, whole pesos out.
 -/
 
 /- Decreto 1448/2008 arts. 1-2 (ARCA official library, status vigente): the Ley 24.241 art. 9 limits
@@ -202,12 +203,33 @@ def out (c : Canon) : Out :=
   let spouseLow (j : Nat) : Bool := match c.adults[j]? with
     | some a => c.married && (a.wages + a.selfEmployment) * 100 - wageContribWithPartner a.wages (ArTax.excludedPartnerWages c j) w5 ≤ mni
     | none => false
-  let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    personTax a.wages a.selfEmployment (share (if rentTaxable c then c.rentalIncome else 0) i) (spouseLow (1 - i)) (if i = 0 then c.childrenUnder 18 else 0) w5 (ArTax.excludedPartnerWages c i)
-      -- art. 85 c): the household's donation is deducted by the adult with the higher earned income (the donor is not in the inputs)
-      (if i = (match c.adults with | [x, y] => if y.wages + y.selfEmployment > x.wages + x.selfEmployment then 1 else 0 | _ => 0) then pos c.charitable * 100 else 0)
-      (if i = (match c.adults with | [x, y] => if y.wages + y.selfEmployment > x.wages + x.selfEmployment then 1 else 0 | _ => 0) then pos c.pensionContributions * 100 else 0)
+  -- art. 85 c) / i): the household's donation and private retirement contributions are deducted by the adult with the higher earned income
+  let earnedClaimant : Nat := match c.adults with
+    | [x, y] => if y.wages + y.selfEmployment > x.wages + x.selfEmployment then 1 else 0
+    | _ => 0
+  let evalAdult (a : Adult) (i : Nat) (kids : Nat) : Int × Int × Int :=
+    personTax a.wages a.selfEmployment (share (if rentTaxable c then c.rentalIncome else 0) i) (spouseLow (1 - i)) kids w5 (ArTax.excludedPartnerWages c i)
+      (if i = earnedClaimant then pos c.charitable * 100 else 0)
+      (if i = earnedClaimant then pos c.pensionContributions * 100 else 0)
       (arRetiree26 c.year c.raw a i)
+  -- LIG (t.o. Decreto 824/2019) art. 30 inc. b) ap. 2: "La deducción de este inciso sólo podrá efectuarla el
+  -- pariente más cercano que tenga ganancias imponibles"; Decreto 862/2019 art. 101 (t.o. Decreto 336/2021):
+  -- when both parents have taxable gains, one parent may deduct 100%. Assign child deductions symmetrically
+  -- to the parent with taxable gains (greatest tax saving, tie-breaking by pre-child taxable income), never by index 0.
+  let kids := c.childrenUnder 18
+  let childClaimant : Nat :=
+    if kids == 0 || n ≤ 1 then 0
+    else
+      ((c.adults.zip (List.range n)).foldl (fun (acc : Nat × Int × Int) (pair : Adult × Nat) =>
+        let (a, i) := pair
+        let r0 := evalAdult a i 0
+        let rk := evalAdult a i kids
+        let save := r0.1 - rk.1
+        let ti0 := r0.2.1
+        if save > acc.2.1 || (save == acc.2.1 && ti0 > acc.2.2) then (i, save, ti0) else acc)
+        (0, -1, -1)).1
+  let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
+    evalAdult a i (if i = childClaimant then kids else 0)
   let judCents := sumInts ((List.range n).map fun i => judicialContribCents c i w5)
   let empSocCents := sumInts (rs.map (·.2.2)) + judCents
   let toP (x : Int) := divR .halfUp x 100
