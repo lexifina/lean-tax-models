@@ -31,4 +31,27 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ age := 40, wages := 2400000 }] } } []).map (·.due) == [72000]
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ age := 40, wages := 6000000 }] } } []).map (·.due) == [108000]
 
+
+/-- Social Security Law 2012 (Pyidaungsu Hluttaw Law No. 15/2012, effective 1 April 2014) ss. 11(a)-(b), 15(a), 17, 18, 50;
+Social Security Rules (Ministry of Labour Notification No. 41/2014) Rules 54(a), 55(a)(i)
+("two per cent by the employer and two per cent by the worker, totally four per cent"), 56(a), 58(a), 59(a)
+("one per cent of the wages or income obtained by the insured person in a month as the basic contribution").
+Official wage ceiling MMK 300,000/month = MMK 3,600,000/year; employer cap MMK 9,000/month = MMK 108,000/year
+(MOL post mol.gov.mm/?p=38850, 2024-01-03: "အများဆုံးလုပ်ခလစာ (၃)သိန်း အထိ သတ်မှတ်ထားပြီး ... အလုပ်ရှင်မှ ၃ % အတွက် ၉,၀၀၀ ကျပ်";
+active in FY 2026-27 per MOL aggregate receipts, no ceiling revision published).
+Conditions: establishment with >= 5 workers in covered townships (not an input; assumed covered for resident wage earners);
+initial registration age <= 60 and standard 1 % employment injury rate (not inputs; standard 3 % total applied). -/
+def fam26 : Family :=
+  { name := "2200 employer social contributions", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity == .company || MmTax.nonresidentUncomputed g.household then [] else
+      ((g.household.adults.zipIdx.filter fun (a, i) => a.wages > 0 && !MmTax.adultNonresident g.household i).map fun (a, k) =>
+        charge .sscEmployer "Social security contribution (employer 3 %, wage base capped at MMK 300,000 a month)"
+          a.wages (fun w => min (pos w) 3600000) (fun b => divR .down (300 * b) BP)
+          (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
+          (statute := "Social Security Law 2012 (Law 15/2012) ss. 11(a), 15(a), 17, 18, 50; Social Security Rules (Notification 41/2014) Rules 54(a), 55(a)(i) (2 % health & social care), 56(a), 58(a), 59(a) (1 % employment injury); MOL official ceiling MMK 300,000/month = MMK 3,600,000/year (max MMK 9,000/month, mol.gov.mm/?p=38850; FY 2026-27 MOL aggregate receipts)")) }
+
+#guard (fam26.run [] { id := "t", household := { id := "t", adults := [{ age := 40, wages := 2400000 }] } } []).map (·.due) == [72000]
+#guard (fam26.run [] { id := "t", household := { id := "t", adults := [{ age := 40, wages := 4800000 }] } } []).map (·.due) == [108000]
+
 end MmGlobal.Social

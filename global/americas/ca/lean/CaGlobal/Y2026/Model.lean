@@ -9,6 +9,7 @@ import CaGlobal.Y2026.CompanySocial
 import CaGlobal.Y2026.Consumption
 import CaGlobal.Y2026.Excise
 import CaGlobal.Y2026.Req03QuebecAbatement
+import CaGlobal.Y2026.Req84NsIndexation
 
 /-!
 # Canada: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -80,11 +81,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) "ITA s. 117 (2) 14 % after 2025 and s. 117.1 factor 0.020 (RESEARCH_ERRATA ca pit): federal brackets, BPA, CEA, age amount, CWB indexed; EI 1.63 % / MIE 68,900 (ESDC, A); Ontario brackets 53,891 / 107,785, surtax 5,818 / 7,446, BPA 12,989 (secondary); CPP YMPE / YAMPE and Ontario credit amounts read for 2026 (CRA annual tables/TD1ON/T4127); RRSP dollar limit $33,810 (ITA146(1), CRA2026-10-28); OCB/OSTC payment-year and RRSP prior-income/room conventions remain; owner provenance",
     families := familyYear,
-    extra := [CaGlobal.Y2026.Req03QuebecAbatement.family],
+    extra := [CaGlobal.Y2026.Req03QuebecAbatement.family, CaGlobal.Y2026.Req84NsIndexation.family],
     absent := [],
     notes := ["Canada 2026: kernel 2.10.0 dated model; family statuses in CaGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => CaGlobal.Y2Estate22.notes26 g ++ CaGlobal.G2Vat12.notes26 g ++ CaGlobal.Consumption.dutyNotes g ++ CaGlobal.Corporate.unsupported args g ++ CaGlobal.Y2026.Social.unsupported args g ++ CaGlobal.Y2026.CompanySocial.unsupported g ++ CaGlobal.Y2026.Excise.unsupported26 g ++ (CaGlobal.Y2026.Customs.customsUnknown26 g ++ CaGlobal.Y2026.Corporate.unsupported26 g ++ CaGlobal.Y2026.Transfers.unsupported26 g ++ CaGlobal.Capital.unsupported args g ++ CaGlobal.MinimumTax.unsupported g) ++ CaGlobal.Y2026.Req03QuebecAbatement.unsupported g }
+    unsupported := fun args g => CaGlobal.Y2Estate22.notes26 g ++ CaGlobal.G2Vat12.notes26 g ++ CaGlobal.Consumption.dutyNotes g ++ CaGlobal.Corporate.unsupported args g ++ CaGlobal.Y2026.Social.unsupported args g ++ CaGlobal.Y2026.CompanySocial.unsupported g ++ CaGlobal.Y2026.Excise.unsupported26 g ++ (CaGlobal.Y2026.Customs.customsUnknown26 g ++ CaGlobal.Y2026.Corporate.unsupported26 g ++ CaGlobal.Y2026.Transfers.unsupported26 g ++ CaGlobal.Capital.unsupported args g ++ CaGlobal.MinimumTax.unsupported g) ++ CaGlobal.Y2026.Req03QuebecAbatement.unsupported g ++ CaGlobal.Y2026.Req84NsIndexation.unsupported g }
 
 def model : GlobalModel := CaGlobal.Cover.wrapModel 2026 (CaGlobal.model0.forYear plan)
 

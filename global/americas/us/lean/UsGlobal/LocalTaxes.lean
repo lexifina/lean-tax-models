@@ -440,7 +440,148 @@ def family : Family :=
     covers := [.pit, .payroll],
     run := fun _ g _ => nycCharges g ++ yonkersCharges g ++ multPfaCharges g ++ metroShsCharges g ++ seattlePetCharges g ++ orTransitCharges g ++ trimetCharges g ++ kySchoolCharges g }
 
-def families : List Family := [family, hotelFeeF]
+
+/-! ## Georgia local option sales and use taxes (O.C.G.A. § 48-8-80 et seq.; uso9, 4 Dec 2026)
+Official texts read (Georgia Department of Revenue, dor.georgia.gov/sales-tax-rates-general, fetched 2026-12-04):
+- General Rate Chart effective January 1, 2026 – March 31, 2026 (Q1 2026, sha256 4d46353ed0d1b4dc...):
+  "Code 000 - The state sales and use tax rate is 4%. Other than 803 Fulton (Cent. Yards), state tax is included in the jurisdiction rates below."
+- General Rate Chart effective April 1, 2026 – June 30, 2026 (Q2 2026, sha256 7fa9d8454db32f4a...).
+- General Rate Chart effective July 1, 2026 – September 30, 2026 (Q3 2026, sha256 9ace07040e296e8d...).
+- General Rate Chart effective October 1, 2026 – December 31, 2026 (Q4 2026, sha256 c3f2d09531c3e458...).
+Covers all 159 Georgia counties plus municipal sub-jurisdictions (Atlanta in Fulton/DeKalb 4.9% local = 8.9% combined;
+Hapeville, College Park, East Point in Fulton 4.75% local = 8.75% combined; College Park in Clayton 5.0% local = 9.0%
+combined) for Q1–Q4 2026. Guarded strictly to tax year 2026.
+Conditions:
+- Ordinary taxable retail purchase: modelled via household `usState` = "GA" + `purchaseAmount` or `purchases[]` with
+  `salesTaxState` = "GA", `county`/`city`, optional `quarter` (1..4, default 1), optional `localRateBp` override.
+- Special food/motor-fuel/enterprise-zone exclusions: not modelled unless `exemption` is set on `purchases[]`.
+-/
+def gaTrim (s : String) : String :=
+  let cs := s.toList.dropWhile (· == ' ')
+  String.ofList (cs.reverse.dropWhile (· == ' ')).reverse
+
+def gaNormPlace (s : String) : String :=
+  let t := gaTrim s.toLower
+  let t := if t.endsWith " county" then gaTrim (String.ofList (t.toList.take (t.toList.length - 7))) else t
+  let t := if t.endsWith " city" then gaTrim (String.ofList (t.toList.take (t.toList.length - 5))) else t
+  t
+
+/-- All 159 Georgia counties: (lowercase county name, Q1, Q2, Q3, Q4 2026 local rate in bp = combined - 400). -/
+def gaCountyLocalBp26 : List (String × Int × Int × Int × Int) := [
+  ("appling", 400, 400, 400, 400), ("atkinson", 400, 400, 400, 400), ("bacon", 400, 400, 400, 400), ("baker", 400, 400, 400, 400),
+  ("baldwin", 400, 400, 400, 400), ("banks", 500, 500, 500, 500), ("barrow", 400, 400, 400, 400), ("bartow", 300, 300, 300, 300),
+  ("ben hill", 400, 400, 400, 400), ("berrien", 500, 500, 500, 500), ("bibb", 300, 400, 400, 400), ("bleckley", 400, 400, 400, 400),
+  ("brantley", 400, 400, 400, 400), ("brooks", 400, 400, 400, 400), ("bryan", 500, 500, 500, 500), ("bulloch", 500, 500, 500, 500),
+  ("burke", 300, 300, 300, 300), ("butts", 400, 400, 400, 400), ("calhoun", 400, 400, 400, 400), ("camden", 300, 300, 300, 300),
+  ("candler", 500, 500, 500, 500), ("carroll", 300, 300, 300, 300), ("catoosa", 300, 300, 300, 300), ("charlton", 300, 300, 300, 400),
+  ("chatham", 300, 300, 300, 300), ("chattahoochee", 500, 500, 500, 500), ("chattooga", 400, 500, 500, 500), ("cherokee", 200, 300, 300, 300),
+  ("clarke", 400, 400, 400, 400), ("clay", 500, 500, 500, 500), ("clayton", 400, 400, 400, 400), ("clinch", 300, 400, 400, 400),
+  ("cobb", 200, 200, 200, 200), ("coffee", 400, 400, 400, 400), ("colquitt", 500, 500, 500, 500), ("columbia", 400, 400, 400, 400),
+  ("cook", 500, 500, 500, 500), ("coweta", 400, 400, 400, 400), ("crawford", 300, 400, 400, 400), ("crisp", 400, 400, 400, 400),
+  ("dade", 300, 300, 300, 300), ("dawson", 400, 400, 400, 400), ("decatur", 500, 500, 500, 500), ("dekalb", 400, 400, 400, 400),
+  ("dodge", 400, 400, 400, 400), ("dooly", 400, 400, 400, 400), ("dougherty", 400, 400, 400, 500), ("douglas", 300, 300, 300, 300),
+  ("early", 400, 400, 400, 400), ("echols", 400, 400, 400, 400), ("effingham", 400, 400, 400, 400), ("elbert", 500, 500, 500, 500),
+  ("emanuel", 500, 500, 500, 500), ("evans", 500, 500, 500, 500), ("fannin", 300, 300, 300, 300), ("fayette", 300, 300, 300, 300),
+  ("floyd", 300, 300, 300, 300), ("forsyth", 300, 300, 300, 300), ("franklin", 300, 300, 300, 300), ("fulton", 375, 375, 375, 375),
+  ("gilmer", 300, 300, 300, 300), ("glascock", 400, 400, 400, 400), ("glynn", 300, 300, 300, 300), ("gordon", 400, 400, 400, 400),
+  ("grady", 400, 400, 400, 400), ("greene", 400, 400, 400, 400), ("gwinnett", 200, 200, 200, 200), ("habersham", 300, 300, 300, 300),
+  ("hall", 300, 300, 300, 300), ("hancock", 400, 400, 400, 400), ("haralson", 400, 400, 400, 400), ("harris", 400, 400, 400, 400),
+  ("hart", 300, 300, 300, 300), ("heard", 300, 300, 300, 400), ("henry", 400, 400, 400, 400), ("houston", 300, 300, 300, 400),
+  ("irwin", 400, 400, 400, 400), ("jackson", 300, 400, 400, 400), ("jasper", 400, 400, 400, 400), ("jeff davis", 400, 400, 400, 400),
+  ("jefferson", 500, 500, 500, 500), ("jenkins", 400, 400, 400, 500), ("johnson", 400, 400, 400, 400), ("jones", 300, 300, 300, 300),
+  ("lamar", 500, 500, 500, 500), ("lanier", 400, 400, 400, 400), ("laurens", 400, 400, 400, 400), ("lee", 400, 400, 400, 400),
+  ("liberty", 400, 500, 500, 500), ("lincoln", 500, 500, 500, 500), ("long", 500, 500, 500, 500), ("lowndes", 400, 400, 400, 400),
+  ("lumpkin", 400, 400, 400, 400), ("macon", 400, 400, 400, 400), ("madison", 400, 400, 300, 300), ("marion", 400, 400, 400, 400),
+  ("mcduffie", 500, 500, 500, 500), ("mcintosh", 300, 400, 400, 400), ("meriwether", 400, 400, 400, 400), ("miller", 500, 500, 500, 500),
+  ("mitchell", 400, 400, 400, 400), ("monroe", 300, 400, 400, 500), ("montgomery", 400, 400, 400, 400), ("morgan", 400, 400, 400, 400),
+  ("murray", 500, 500, 500, 500), ("muscogee", 500, 500, 500, 500), ("newton", 300, 300, 300, 300), ("oconee", 400, 400, 400, 400),
+  ("oglethorpe", 500, 500, 500, 500), ("paulding", 300, 300, 300, 300), ("peach", 500, 500, 500, 500), ("pickens", 300, 300, 300, 300),
+  ("pierce", 400, 400, 400, 400), ("pike", 300, 300, 300, 300), ("polk", 300, 300, 300, 300), ("pulaski", 400, 400, 400, 400),
+  ("putnam", 300, 400, 400, 400), ("quitman", 400, 400, 400, 400), ("rabun", 300, 400, 400, 400), ("randolph", 400, 400, 400, 400),
+  ("richmond", 450, 450, 450, 500), ("rockdale", 300, 300, 300, 300), ("schley", 500, 500, 500, 500), ("screven", 400, 400, 400, 400),
+  ("seminole", 400, 400, 400, 400), ("spalding", 300, 300, 300, 300), ("stephens", 300, 300, 300, 300), ("stewart", 400, 400, 400, 400),
+  ("sumter", 400, 400, 400, 400), ("talbot", 400, 400, 400, 400), ("taliaferro", 400, 400, 400, 400), ("tattnall", 400, 400, 400, 500),
+  ("taylor", 400, 400, 400, 400), ("telfair", 400, 400, 400, 400), ("terrell", 400, 400, 400, 400), ("thomas", 400, 400, 400, 400),
+  ("tift", 400, 400, 400, 400), ("toombs", 400, 400, 400, 400), ("towns", 400, 400, 400, 300), ("treutlen", 400, 400, 400, 400),
+  ("troup", 300, 300, 300, 300), ("turner", 500, 500, 500, 500), ("twiggs", 400, 400, 400, 400), ("union", 300, 300, 300, 300),
+  ("upson", 500, 500, 500, 500), ("walker", 400, 400, 400, 400), ("walton", 300, 300, 300, 300), ("ware", 400, 400, 400, 400),
+  ("warren", 500, 500, 500, 500), ("washington", 500, 500, 500, 500), ("wayne", 400, 400, 400, 400), ("webster", 400, 400, 400, 400),
+  ("wheeler", 400, 400, 400, 400), ("white", 400, 400, 400, 400), ("whitfield", 300, 300, 300, 300), ("wilcox", 400, 400, 400, 500),
+  ("wilkes", 500, 500, 500, 500), ("wilkinson", 300, 300, 300, 300), ("worth", 400, 400, 400, 400)
+]
+
+def gaPickQ (q : Int) (q1 q2 q3 q4 : Int) : Int :=
+  if q == 2 then q2 else if q == 3 then q3 else if q == 4 then q4 else q1
+
+/-- Georgia 2026 local option sales tax rate in basis points (O.C.G.A. § 48-8-80 et seq.; GA DOR Q1–Q4 2026 charts). -/
+def gaLocalRateBp26 (county city : String) (quarter : Int) : Int :=
+  let c := gaNormPlace county
+  let m := gaNormPlace city
+  if m == "atlanta" && (c == "" || c == "fulton" || c == "dekalb") then 490
+  else if (m == "hapeville" || m == "east point") && (c == "" || c == "fulton") then 475
+  else if m == "college park" && c == "fulton" then 475
+  else if m == "college park" && c == "clayton" then 500
+  else
+    match gaCountyLocalBp26.find? (fun (n, _, _, _, _) => n == c) with
+    | some (_, q1, q2, q3, q4) => gaPickQ quarter q1 q2 q3 q4
+    | none => 0
+
+def gaLocalSalesCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let hhCharges : List Charge :=
+    if strField h "usState" != "GA" || !hasK h "purchaseAmount" then [] else
+    let amt := pos (intField h "purchaseAmount")
+    if amt <= 0 then [] else
+    let county := strField h "county"
+    let city := strField h "city"
+    let q := intField h "quarter" 1
+    let qEff := if q >= 2 && q <= 4 then q else 1
+    let locBp := if hasK h "localRateBp" then pos (intField h "localRateBp") else gaLocalRateBp26 county city qEff
+    let stTax := divR .halfUp (amt * 400) 10000
+    let locTax := divR .halfUp (amt * locBp) 10000
+    [flatCharge .salesTax "Georgia state sales and use tax" stTax (level := .state) (base := amt)
+      (statute := "O.C.G.A. § 48-8-30 (4% state sales and use tax); State of Georgia; 2026")]
+    ++ (if locBp > 0 then
+      [flatCharge .salesTax "Georgia local option sales and use tax" locTax (level := .local) (base := amt)
+        (statute := s!"O.C.G.A. § 48-8-80 et seq. (GA DOR Q{qEff} 2026 general rate chart; {county}/{city} local {locBp} bp); 2026")]
+      else [])
+  let purchCharges : List Charge :=
+    (jarr (g.raw.getObjValD "purchases")).zipIdx.foldr (fun (p, i) acc =>
+      if strField p "salesTaxState" != "GA" || intField p "localRateBp" != 0 then acc else
+      if strField p "exemption" != "" then acc else
+      if !(hasK p "county" || hasK p "city") then acc else
+      let amt := pos (intField p "price")
+      if amt <= 0 then acc else
+      let county := strField p "county"
+      let city := strField p "city"
+      let q := intField p "quarter" 1
+      let qEff := if q >= 2 && q <= 4 then q else 1
+      let locBp := gaLocalRateBp26 county city qEff
+      if locBp <= 0 then acc else
+      let locTax := divR .halfUp (amt * locBp) 10000
+      flatCharge .salesTax "Georgia local option sales and use tax" locTax (level := .local)
+        (event := s!"purchase {i + 1}") (base := amt)
+        (statute := s!"O.C.G.A. § 48-8-80 et seq. (GA DOR Q{qEff} 2026 general rate chart; {county}/{city} local {locBp} bp); 2026")
+      :: acc) []
+  hhCharges ++ purchCharges
+
+def gaLocalSalesF : Family :=
+  { name := "5100 Georgia local option sales and use taxes", covers := [],
+    run := fun _ g _ => gaLocalSalesCharges g }
+
+#guard gaLocalRateBp26 "Fulton" "Atlanta" 1 == 490
+#guard gaLocalRateBp26 "DeKalb" "Atlanta" 4 == 490
+#guard gaLocalRateBp26 "Fulton" "" 1 == 375
+#guard gaLocalRateBp26 "Fulton" "Hapeville" 1 == 475
+#guard gaLocalRateBp26 "Clayton" "College Park" 1 == 500
+#guard gaLocalRateBp26 "Bibb" "" 1 == 300
+#guard gaLocalRateBp26 "Bibb" "" 2 == 400
+#guard gaLocalRateBp26 "Richmond" "" 3 == 450
+#guard gaLocalRateBp26 "Richmond" "" 4 == 500
+#guard gaLocalRateBp26 "Gwinnett" "" 1 == 200
+
+def families : List Family := [family, hotelFeeF, gaLocalSalesF]
 
 -- hand figures: single NYC TI 92,000 -> 1,813 + 3.876 % x 42,000 = 3,440
 #guard nycTax "S" 92000 == 3440

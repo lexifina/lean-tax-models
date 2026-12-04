@@ -214,6 +214,43 @@ def out (c : Canon) : Out :=
 
 def country : Country := { code := "MM", name := "Myanmar (FY 2025-26)", currency := "MMK", year := "2025", compute := out }
 
+/-- Social Security Law 2012 (Pyidaungsu Hluttaw Law No. 15/2012, effective 1 April 2014) ss. 11(a), 15(a), 17, 18;
+Social Security Rules (Ministry of Labour Notification No. 41/2014) Rules 54(a), 55(a)(i)
+("two per cent by the employer and two per cent by the worker, totally four per cent"), 56(a).
+Official wage ceiling MMK 300,000/month = MMK 3,600,000/year; worker cap MMK 6,000/month = MMK 72,000/year
+(MOL post mol.gov.mm/?p=38850, 2024-01-03: "အများဆုံးလုပ်ခလစာ (၃)သိန်း အထိ သတ်မှတ်ထားပြီး အလုပ်သမားထည့်ဝင်ကြေး ၂ % အတွက် ၆,၀၀၀ ကျပ်";
+active in FY 2026-27 per MOL aggregate receipts, no ceiling revision published).
+Conditions: establishment with >= 5 workers in covered townships (not an input; assumed covered for resident wage earners);
+initial registration age <= 60 (not an input; standard 2 % rate applied); ITL s. 6(c)(2)(dd) PIT deduction not modelled. -/
+def employeeSsb (wages : Int) : Int :=
+  divR .down (200 * min (pos wages) 3600000) BP
+
+def out26 (c : Canon) : Out :=
+  let base := out c
+  let idx := List.range c.adults.length
+  let empSsb : Int :=
+    if nonresidentUncomputed c then 0
+    else sumInts ((c.adults.zip idx).map fun (a, i) =>
+      if adultNonresident c i then 0 else employeeSsb a.wages)
+  let hasCoveredWage : Bool :=
+    !nonresidentUncomputed c && (c.adults.zip idx).any fun (a, i) => a.wages > 0 && !adultNonresident c i
+  let unsup :=
+    base.unsupported.map fun s =>
+      if s == "employee social security contributions and their s. 6 relief: Social Security Law rates not reached" then
+        if hasCoveredWage then
+          "employee social security: standard 2 % (max MMK 6,000/month) modelled for establishments with >= 5 workers in covered townships and initial registration age <= 60; ITL s. 6(c)(2)(dd) PIT deduction not modelled"
+        else
+          "employee social security contributions not modelled"
+      else s
+  { base with employeeSocial := empSsb, unsupported := unsup }
+
+def country26 : Country :=
+  { country with name := "Myanmar (FY 2026-27)", year := "2026", compute := out26 }
+
+#guard employeeSsb 2400000 = 48000
+#guard employeeSsb 3600000 = 72000
+#guard employeeSsb 4800000 = 72000
+
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- The s. 19 (က) exemption is all-or-nothing: one kyat of salary above 4,800,000 brings tax on everything above the

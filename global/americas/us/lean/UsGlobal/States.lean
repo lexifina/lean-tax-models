@@ -1378,6 +1378,130 @@ def scHorryVehicleCharges (g : CanonGlobal) : List Charge :=
         (fun _ => assessed) (fun b => divR .halfUp (b * 1191) 10000)
         (event := ev) (level := .local)
         (statute := "S.C.Const.art.X1(8)(B);S.C.Code12-37-2640,-2645,-2680;HorryCountyFY2025-26FinancialPlanp417: Total Levy for School Purposes 119.1 Mil;preceding regular tax year millage for2026 vehicle licences;school component only")]).flatten
+/-- Horry County real and business personal property tax for tax year 2026.
+S.C. Code §§ 12-43-220(a)(1),(c)(1),(d)(1)-(2),(e),(f) (assessment ratios 4%, 6%, 10.5%),
+12-37-220(B)(47)(a) (owner-occupied primary residence school operating credit),
+12-37-250(A)(1) ($50,000 homestead exemption for age 65+/disabled/blind on legal residence),
+and Horry County FY2025-26 Financial Plan p. 417 (County 52.1 mills; School 119.1 mills gross,
+10.0 mills net on primary residence; municipal and special district millages). -/
+def scHorryPropRatioBp (propType : String) : Int :=
+  match propType.toLower with
+  | "primaryresidence" | "legalresidence" | "agprivate" => 400
+  | "otherreal" | "secondhome" | "commercialreal" | "agcorporate" => 600
+  | "bpp" | "businesspersonalproperty" | "manufacturing" | "utility" => 1050
+  | _ => 0
+
+def scHorryMuniMills10 (muni : String) (isPrimary : Bool) : Int :=
+  match muni.toLower with
+  | "atlantic beach" | "atlanticbeach" => 820
+  | "aynor" => 658
+  | "briarcliffe" | "briarcliffe acres" | "briarcliffeacres" => 450
+  | "conway" => 981
+  | "loris" => 1080
+  | "myrtle beach" | "myrtlebeach" => if isPrimary then 234 else 834
+  | "north myrtle beach" | "northmyrtlebeach" => 450
+  | "surfside beach" | "surfsidebeach" => 430
+  | _ => 0
+
+def scHorryDistrictMills10 (d : String) : Int :=
+  match d.toLower with
+  | "arcadianshores" | "arcadian shores" => 277
+  | "buckcreek" | "buck creek" => 28
+  | "cartwheel" => 28
+  | "countyfire" | "county fire" => 202
+  | "fireapparatus" | "fire apparatus" => 15
+  | "crabtree" | "crab tree" => 27
+  | "gapwayswamp" | "gapway swamp" => 26
+  | "mtgilead" | "mt gilead" | "mt. gilead" => 272
+  | "murrellsinlet" | "murrells inlet" => 280
+  | "simpsoncreek" | "simpson creek" => 24
+  | "toddswamp" | "todd swamp" => 26
+  | "wastemanagement" | "waste management" => 81
+  | "legendsdrive" | "legends drive" => 115
+  | "eagletrace" | "eagle trace" => 3000
+  | _ => 0
+
+def scHorryPropChargesOne (src : Json) (ev : String) : List Charge :=
+  let pt := strField src "propertyType"
+  let ratioBp := scHorryPropRatioBp pt
+  let v := intField src "marketValue"
+  if ratioBp == 0 || v <= 0 then [] else
+  let isPrimary := pt.toLower == "primaryresidence" || pt.toLower == "legalresidence"
+  let hasHomestead := isPrimary && (boolField src "homesteadExemption" || boolField src "homestead65" || boolField src "disabled" || boolField src "blind")
+  let taxableFmv := if hasHomestead then pos (v - 50000) else v
+  let assessed := divR .halfUp (taxableFmv * ratioBp) 10000
+  let schoolMills10 := if isPrimary then 100 else 1191
+  let muni := strField src "municipality"
+  let muniMills10 := scHorryMuniMills10 muni isPrimary
+  let dists := (arr (src.getObjValD "specialDistricts")).filterMap (fun j => j.getStr?.toOption)
+  let distMills10 := dists.foldl (fun acc d => acc + scHorryDistrictMills10 d) 0
+  [ charge .propertyRecurrent "Horry County property tax" v
+      (fun _ => assessed) (fun b => divR .halfUp (b * 521) 10000)
+      (event := ev) (level := .local)
+      (statute := "S.C. Code §§ 12-43-220, 12-37-250(A)(1); Horry County FY2025-26 Financial Plan p. 417: Total Levy for County Purposes 52.1 mills"),
+    charge .propertyRecurrent "Horry County school property tax" v
+      (fun _ => assessed) (fun b => divR .halfUp (b * schoolMills10) 10000)
+      (event := ev) (level := .local)
+      (statute := "S.C. Code §§ 12-43-220, 12-37-220(B)(47)(a); Horry County FY2025-26 Financial Plan p. 417: School 119.1 mills gross (10.0 mills net on owner-occupied primary residence)") ]
+  ++ (if muniMills10 > 0 then
+      [charge .propertyRecurrent s!"Horry County municipal property tax ({muni})" v
+        (fun _ => assessed) (fun b => divR .halfUp (b * muniMills10) 10000)
+        (event := ev) (level := .local)
+        (statute := s!"Horry County FY2025-26 Financial Plan p. 417: municipal levy for {muni}")]
+    else [])
+  ++ (if distMills10 > 0 then
+      [charge .propertyRecurrent "Horry County special district property tax" v
+        (fun _ => assessed) (fun b => divR .halfUp (b * distMills10) 10000)
+        (event := ev) (level := .local)
+        (statute := "Horry County FY2025-26 Financial Plan p. 417: special tax district millage")]
+    else [])
+
+def scHorryPropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let hhCharges :=
+    if (strField h "region").startsWith "SC-Horry" && has h "propertyType" && intField h "marketValue" > 0 then
+      scHorryPropChargesOne h "household"
+    else []
+  let assetCharges :=
+    ((arr (g.raw.getObjValD "assets")).zipIdx.filterMap fun (j, i) =>
+      if (strField j "region").startsWith "SC-Horry" && strField j "kind" != "vehicle"
+          && has j "propertyType" && intField j "marketValue" > 0 then
+        some (scHorryPropChargesOne j s!"asset {i + 1}")
+      else none).flatten
+  hhCharges ++ assetCharges
+
+/-- South Carolina employer income tax withholding for tax year 2026.
+S.C. Code §§ 12-8-520(A) (wages of $1,000 or more per year), 12-8-1010(C) (0 allowances if no certificate),
+and SCDOR Form WH-1603F (Rev. 11/4/25) 2026 Annual Subtraction Method:
+personal exemption $5,000 per allowance; standard deduction 10% of wages up to $7,500 when allowances >= 1
+($0 when allowances = 0); brackets 0% under $3,640, 3% - $109.20 from $3,640 to $18,229, 6% - $656.10 at $18,230+. -/
+def scWithholdingCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  if !(boolField h "withholding" || has h "scWithholdingAllowances") then [] else
+  let st := strField h "usState"
+  let ads := arr (h.getObjValD "adults")
+  (ads.zipIdx.filterMap fun (a, i) =>
+    if st != "SC" && strField a "wageState" != "SC" then none else
+    let w := pos (intField a "wages")
+    if w <= 0 then none else
+    let allow :=
+      if has a "scWithholdingAllowances" then pos (intField a "scWithholdingAllowances")
+      else pos (intField h "scWithholdingAllowances")
+    let pers := allow * 5000
+    let sd := if allow == 0 then 0 else min 7500 (divR .halfUp (w * 10) 100)
+    let tx := if w < 1000 then 0 else pos (w - pers - sd)
+    let cents :=
+      if w < 1000 || tx < 3640 then 0
+      else if tx < 18230 then tx * 3 - 10920
+      else tx * 6 - 65610
+    let due := divR .halfUp (pos cents) 100
+    some (charge .payroll "South Carolina employer income tax withholding" w
+      (fun _ => tx) (fun _ => due)
+      (event := s!"adult {i + 1}") (level := .state)
+      (statute := "S.C. Code §§ 12-8-520(A), 12-8-1010(C); SCDOR Form WH-1603F (Rev. 11/4/25) 2026 Annual Subtraction Method")))
+
 
 /-- Official FY2025-26 Horry Financial Plan p417, retrieved2026-11-28:
 https://www.horrycountysc.gov/media/jqhnjtpj/fy2026-horry-county-financial-plan.pdf
@@ -2048,9 +2172,9 @@ def ctGiftNotes (g : CanonGlobal) : List String :=
 /-! ## Families and hooks -/
 
 def keyed (g : CanonGlobal) : Bool :=
-  has (hr g) "usState" || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
+  has (hr g) "usState" || ((strField (hr g) "region").startsWith "SC-Horry" && has (hr g) "propertyType") || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
   || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
-  || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal")
+  || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal" || ((strField j "region").startsWith "SC-Horry" && has j "propertyType"))
   || (g.entity == .company && (["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo", "vaPtet", "azPtet", "ncPtet", "ilPtet", "ilPassThroughWithholding"].any (has (co g) ·) || (strField (co g) "usState" == "IL" && ["ptetElection", "ilPtetElected", "nonresidentDistributiveShare", "ilNonresidentShare"].any (has (co g) ·)) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
@@ -2227,7 +2351,7 @@ def stateF : Family :=
           let e := pos (intField t "nyTaxableEstate") + (if g.year < 2032 then pos (intField t "nyGiftsWithin3Years") else 0)
           some (charge .estate "New York estate tax" e id (fun _ => nyEstateTax g.year e) (event := s!"transfer {i + 1}") (level := .state)
             (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
-      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g }
+      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ scHorryPropertyCharges g ++ scWithholdingCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g }
 
 /-- F.S. 201.02(1)(a), 2025 and 2026: "on each $100 of the consideration
 therefor the tax shall be 70 cents"; "for each $100 or fractional part thereof".
