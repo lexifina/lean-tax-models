@@ -2088,6 +2088,143 @@ def guCharges26 (g : CanonGlobal) : List Charge :=
           (statute := "48 U.S.C. § 1421i(d)(1): IRC Chapter 2 (26 U.S.C. §§ 1401-1403) self-employment tax excluded from Guam Territorial Income Tax; paid to IRS")]
       else [])
 
+
+/-- Minnesota 2026 Net Investment Income Tax (Minn. Stat. § 290.033, Laws 2026 c 128 art 1 s 21):
+1% on net investment income of individuals, estates, and trusts in excess of $1,000,000 (unindexed);
+class 2a agricultural land gain under § 273.13 subd. 23 excluded. -/
+def mnNiitCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let niiBase :=
+    if has h "netInvestmentIncome" then pos (intField h "netInvestmentIncome")
+    else pos g.household.interest + pos g.household.dividends + pos g.household.capitalGains + pos g.household.rentalIncome
+  let agExcl := pos (intField h "class2aAgGain")
+  let nii := pos (niiBase - agExcl)
+  let excess := pos (nii - 1000000)
+  if excess <= 0 then [] else
+  let fullTax := divR .halfUp (excess * 100) BP
+  let tax :=
+    if has h "mnNetInvestmentIncome" && nii > 0 then
+      divR .halfUp (fullTax * min nii (pos (intField h "mnNetInvestmentIncome"))) nii
+    else fullTax
+  if tax <= 0 then [] else
+  [charge .pit "Minnesota net investment income tax" nii (fun b => pos (b - 1000000)) (fun _ => tax) (level := .state)
+    (statute := "Minn. Stat. § 290.033 (2026): 1% on net investment income over $1,000,000 (excluding class 2a agricultural land gain)")]
+
+/-- Minnesota 2026 Alternative Minimum Tax on individuals (Minn. Stat. § 290.091, subd. 1 & 3;
+TY 2026 indexed exemptions from MN House Research Short Subjects 'Minnesota Alternative Minimum Tax', Oct 2026):
+6.75% of (AMTI - exemption) over regular tax; TY 2026 exemptions $97,470 MFJ / $73,100 Single or HoH / $48,740 MFS,
+phased out at 25% of AMTI over unindexed IRC § 55(d)(2) thresholds ($150,000 MFJ / $112,500 Single or HoH / $75,000 MFS). -/
+def mnAmtCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pMN g with
+  | none => []
+  | some r =>
+    let h := hr g
+    let rawFs := (strField h "filingStatus").toLower
+    let filing :=
+      if rawFs == "mfj" || rawFs == "marriedfilingjointly" || rawFs == "marriedjoint" then "mfj"
+      else if rawFs == "mfs" || rawFs == "marriedfilingseparately" then "mfs"
+      else if rawFs == "hoh" || rawFs == "headofhousehold" then "hoh"
+      else if rawFs == "single" then "single"
+      else r.filing
+    let adults := g.household.adults
+    let filers := if g.household.married then adults.take 2 else adults.take 1
+    let adWages := isum (filers.map (fun a => pos a.wages))
+    let addWages := if adWages == 0 then pos (intField h "wages") else 0
+    let stAgi := r.stAgi + addWages
+    let amtDed :=
+      (if pos (intField h "itemizedDeductions") > 0 then pos g.household.charitable else 0)
+      + pos (intField h "amtAllowableItemized")
+    let amti := pos (stAgi + pos (intField h "amtPreferences") + pos (intField h "amtAdjustments")
+      + pos (intField h "privateActivityBondInterest") - amtDed)
+    let baseEx := if filing == "mfj" then 97470 else if filing == "mfs" then 48740 else 73100
+    let poThresh := if filing == "mfj" then 150000 else if filing == "mfs" then 75000 else 112500
+    let ex := pos (baseEx - divR .halfUp (pos (amti - poThresh) * 2500) BP)
+    let tentative := divR .halfUp (pos (amti - ex) * 675) BP
+    let regTax := pos r.taxLeft
+    let amt := pos (tentative - regTax)
+    if amt <= 0 then [] else
+    [charge .pit "Minnesota alternative minimum tax" amti (fun b => pos (b - ex)) (fun _ => amt) (level := .state)
+      (statute := s!"Minn. Stat. § 290.091 subd. 1, 3 (TY 2026): 6.75% of AMTI ({amti}) less exemption ({ex}) = {tentative} over regular tax ({regTax})")]
+
+/-- Minnesota 2026 Refundable Child Tax Credit and Working Family Credit (Minn. Stat. §§ 290.0661 & 290.0671;
+TY 2026 indexed amounts from MN House Research Short Subjects 'Minnesota Child Tax Credit and Working Family Credit', May 2026):
+CTC $1,800 per qualifying child under 18; WFC 4% of first $9,690 earned income (max $388) plus $1,020/$2,330/$2,770 for 1/2/3+ older qualifying children;
+joint phaseout of 12% (9% if only older qualifying children and no children under 18) of max(FAGI, earned) over $38,770 MFJ / $32,680 unmarried;
+disqualified for MFS, nonresident, claimed as dependent, or investment income > $12,200. -/
+def mnCtcWfcCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pMN g with
+  | none => []
+  | some r =>
+    let h := hr g
+    let rawFs := (strField h "filingStatus").toLower
+    let filing :=
+      if rawFs == "mfj" || rawFs == "marriedfilingjointly" || rawFs == "marriedjoint" then "mfj"
+      else if rawFs == "mfs" || rawFs == "marriedfilingseparately" then "mfs"
+      else if rawFs == "hoh" || rawFs == "headofhousehold" then "hoh"
+      else if rawFs == "single" then "single"
+      else r.filing
+    let invInc := pos g.household.interest + pos g.household.dividends + pos g.household.capitalGains + pos g.household.rentalIncome
+    if filing == "mfs" || boolField h "nonresident" || boolField h "claimedAsDependent" || invInc > 12200 then [] else
+    let adults := g.household.adults
+    let filers := if g.household.married then adults.take 2 else adults.take 1
+    let adWages := isum (filers.map (fun a => pos a.wages))
+    let addWages := if adWages == 0 then pos (intField h "wages") else 0
+    let earned := isum (filers.map (fun a => pos a.wages + pos a.selfEmployment)) + addWages
+    let youngKids : Nat :=
+      if has h "dependentsUnder18" || has h "qualifyingOlderChildren" then (pos (intField h "dependentsUnder18")).toNat
+      else (g.household.children.filter (fun c => c.age < 18)).length
+    let olderKids : Nat :=
+      if has h "dependentsUnder18" || has h "qualifyingOlderChildren" then (pos (intField h "qualifyingOlderChildren")).toNat
+      else (g.household.children.filter (fun c => 18 <= c.age && c.age <= 23)).length
+    let ctc : Int := Int.ofNat youngKids * 1800
+    let hasEligibleAge := filers.any (fun a => 19 <= a.age && a.age < 65)
+    let wfcElig := earned > 0 && (youngKids > 0 || olderKids > 0 || hasEligibleAge)
+    let baseWfc := min 388 (divR .halfUp (min earned 9690 * 400) BP)
+    let olderAdd : Int :=
+      if olderKids == 0 then 0 else if olderKids == 1 then 1020 else if olderKids == 2 then 2330 else 2770
+    let wfc := if wfcElig then baseWfc + olderAdd else 0
+    let totalCredit := ctc + wfc
+    if totalCredit <= 0 then [] else
+    let thresh := if filing == "mfj" then 38770 else 32680
+    let rateBp := if olderKids > 0 && youngKids == 0 then 900 else 1200
+    let fagi := r.fedAgi + addWages
+    let poBase := max fagi earned
+    let reduction := divR .halfUp (pos (poBase - thresh) * rateBp) BP
+    let net0 := pos (totalCredit - reduction)
+    let netCredit :=
+      if has h "mnSourceIncome" && fagi > 0 then
+        divR .halfUp (net0 * min fagi (pos (intField h "mnSourceIncome"))) fagi
+      else net0
+    if netCredit <= 0 then [] else
+    [charge .pit "Minnesota child and working family tax credit" poBase id (fun _ => 0)
+      (credit := netCredit) (refundable := true) (level := .state)
+      (statute := s!"Minn. Stat. §§ 290.0661, 290.0671 (TY 2026): CTC {ctc} + WFC {wfc} - phaseout {reduction} = {netCredit}")]
+
+/-- Minnesota 2026 PIT wrapper combining StateParams26 regular income tax with NIIT (§ 290.033),
+AMT (§ 290.091), and refundable Child & Working Family Credit (§§ 290.0661, 290.0671). -/
+def mnCharges26 (g : CanonGlobal) : List Charge :=
+  UsGlobal.StateParams26.charges26 "MN" g ++ mnNiitCharges g ++ mnAmtCharges g ++ mnCtcWfcCharges g
+
+/-- Minnesota 2026 Elective Pass-Through Entity Tax (Minn. Stat. § 289A.08 subd. 7a, Laws 2026 c 128 art 2 s 17):
+Qualifying partnership or S corporation electing PTET pays 9.85% (highest individual rate under § 290.06 subd. 2c)
+on qualifying owners' Minnesota income plus 1% net investment income tax (§ 290.033) on NII over $1,000,000. -/
+def mnCompanyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 || g.entity != .company then [] else
+  let c := co g
+  if strField c "usState" != "MN" || !boolField c "ptetElection" then [] else
+  let ent := (strField c "entity").toLower
+  if ent == "c_corp" || ent == "ccorp" || ent == "corporation" then [] else
+  let inc := if has c "qualifyingOwnerIncome" then pos (intField c "qualifyingOwnerIncome") else pos (intField c "netIncome")
+  let niitEx := pos (pos (intField c "netInvestmentIncome") - 1000000)
+  let niitTax := if niitEx > 0 then divR .halfUp (niitEx * 100) BP else 0
+  let tax := divR .halfUp (inc * 985) BP + niitTax
+  if tax <= 0 then [] else
+  [charge .cit "Minnesota pass-through entity tax" inc id (fun _ => tax) (level := .state)
+    (statute := "Minn. Stat. § 289A.08 subd. 7a (Laws 2026 c 128 art 2 s 17): 9.85% (§ 290.06 subd. 2c) on qualifying owners' MN income plus § 290.033 NIIT")]
+
 /-- American Samoa 2000 IRC Tax Rate Schedules (X, Y-1, Y-2, Z) rounded half-up to nearest dollar
 (Form 390, Line 40; ASCA Title 11 § 11.0403 adopts the 2000 IRC; AS Treasury 2000 Tax Table & Schedules). -/
 private def asRateSchedule2000 (status : String) (ti : Int) : Int :=
@@ -2559,6 +2696,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if g.year == 2026 && st == "MO" then moCharges26 g  -- uso22: MO 2026 RSMo Ch. 143 extensions (falls back to StateParams26)
   else if g.year == 2026 && st == "LA" then laCharges26 g  -- uso25: LA 2026 extensions (falls back to StateParams26)
   else if g.year == 2026 && st == "MT" then mtCharges26 g
+  else if g.year == 2026 && st == "MN" then mnCharges26 g
   else if st == "OK" then okCharges g
   else if g.year == 2026 && st == "HI" && hiNeedsCustom g then hiPitCustom g  -- uso24: HRS Ch. 235 rules beyond StateEngine26
   else if (g.year == 2025 || g.year == 2026) && st == "UT" then utCharges g  -- uso27: UT 2025-2026 PIT (Utah Code §§ 59-10-104 et seq.)
@@ -5071,6 +5209,7 @@ def keyed (g : CanonGlobal) : Bool :=
           || has (hr g) "enrichmentPennies"))
       || (arr ((hr g).getObjValD "assets")).any (has · "propertyState")))
   || (g.entity == .company && (["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo", "vaPtet", "azPtet", "ncPtet", "ilPtet", "ilPassThroughWithholding", "guEmployerWithholding"].any (has (co g) ·) || (strField (co g) "usState" == "IL" && ["ptetElection", "ilPtetElected", "nonresidentDistributiveShare", "ilNonresidentShare"].any (has (co g) ·)) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added
+  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "MN" && has (co g) "ptetElection")
   || (g.entity == .company && (g.year == 2025 || g.year == 2026) && (has (co g) "utPtet" || (strField (co g) "usState" == "UT" && ["ptetElection", "utPtetElected"].any (has (co g) ·))))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "AL" && ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "MO" && ["ptetElection", "moPtetElected", "moPtet", "ptetCredit", "moPtetCredit", "moCorporateIncome"].any (has (co g) ·))
@@ -5243,7 +5382,7 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g ++ StatePitB3.ptetCompanyCharges g ++ StatePitB2.ncCompanyCharges g ++ UsGlobal.WvPit.wvCompanyCharges g ++ alCompanyCharges g ++ moCompanyCharges g ++ utPtetCompanyCharges g ++ wiCompanyCharges g else statePit g ++ PaPit.nonresCharges g ++ UsGlobal.StateParams26.nonres26 g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ MaEstate.charges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g ++ StatePitB3.ptetCompanyCharges g ++ StatePitB2.ncCompanyCharges g ++ UsGlobal.WvPit.wvCompanyCharges g ++ alCompanyCharges g ++ mnCompanyCharges g ++ moCompanyCharges g ++ utPtetCompanyCharges g ++ wiCompanyCharges g else statePit g ++ PaPit.nonresCharges g ++ UsGlobal.StateParams26.nonres26 g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ MaEstate.charges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           -- usb1 30 Nov 2026: N.Y. Tax Law § 954 (a) (3): taxable gifts (IRC § 2503) within three years of death, deaths before 2032

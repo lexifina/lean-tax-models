@@ -1640,10 +1640,127 @@ def r_fac94555 (g : CanonGlobal) : List Charge :=
        (fun x => if x > 100000 || txns >= 200 then bpOf x 575 else 0)
        (level := .state) (statute := s!"Ohio Rev. Code § 5741.01(I)(2)(g)-(h), § 5741.02; {g.year}")]
 
+
+/-- Parse a percentage JSON field (e.g. `10` for 10%, `3.1212` for 3.1212%) into 10^-8 units (`10% = 10_000_000`). -/
+def pctE8? (j : Json) (k : String) : Option Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) =>
+    let d : Int := (10 : Int) ^ n.exponent
+    some ((2 * n.mantissa * 1000000 + d) / (2 * d))
+  | _ => none
+
+def e8Of (x r : Int) : Int := divR .halfUp (pos x * r) 100000000
+
+def rateE8 (o : Json) (pctKey bpKey : String) : Int :=
+  match pctE8? o pctKey with
+  | some v => pos v
+  | none => pos (intField o bpKey) * 10000
+
+/-- Arizona property tax: assessment ratios, Homeowner's Rebate, 1% constitutional cap, exemptions, and zero state levy.
+Sources (fetched 2026-12-04):
+- A.R.S. § 42-15001 (azleg.gov/ars/42/15001.htm): Class 1 commercial/industrial assessment ratio:
+  "15. Sixteen percent beginning from and after December 31, 2024 through December 31, 2025."
+  "16. Fifteen and one-half percent beginning from and after December 31, 2025 through December 31, 2026."
+  "17. Fifteen percent beginning from and after December 31, 2026."
+- A.R.S. § 42-15002 (Class 2, 15%), § 42-15003 (azleg.gov/ars/42/15003.htm, Class 3 primary residential:
+  "ten per cent of its full cash value or limited valuation, as applicable"), § 42-15004 (Class 4, 10%).
+- A.R.S. § 15-972(B),(D),(E) (azleg.gov/ars/15/00972.htm) & Ariz. Const. Art. IX § 18:
+  Class 3 Homeowner's Rebate = "Fifty percent beginning from and after December 31, 2021" of school district primary
+  tax up to the Qualifying Tax Rate (A.R.S. § 41-1276; JLBC 2025 Tax Handbook Table 8 p. 99: FY 2025 unified $3.1860 /
+  non-unified $1.5930 per $100 NAV; FY 2026 unified $3.1212 / non-unified $1.5606 per $100 NAV), capped at $600 per
+  parcel ("shall not exceed $600"); total Class 3 primary property taxes after rebate capped at 1% of limited property value.
+- A.R.S. § 42-11111 (azleg.gov/ars/42/11111.htm; Laws 2025, Ch. 247):
+  (C)/(F) beginning TY 2026: 100% service-connected disabled veteran primary residence is fully exempt.
+  (D)/(E)/(G) TY 2025 indexed limits (JLBC 2025 Tax Handbook p. 97 nn. 2-3): max assessed exemption $4,748, max total
+  assessed value $31,347, household income limit $38,843 ($46,600 with minor/disabled child); for TY 2026 indexed widow/
+  partial-disabled exemptions, an explicit `exemptionAmount` input is accepted.
+- State property tax = 0% (repealed 1996; State Equalization Assistance Property Tax A.R.S. § 15-994 repealed FY 2023).
+Conditions: AZ situs, tax year >= 2025, explicit `propertyClass`/`fullCashValue`/`limitedPropertyValue` or `azProperty`
+input (so PropertyEngine26 `assets` rows are untouched); local primary/secondary rates are inputs (0 if omitted). -/
+def r_az_property (g : CanonGlobal) : List Charge :=
+  if g.year < 2025 then [] else
+  let stTop := strField g.household.raw "usState" == "AZ" || strField g.raw "usState" == "AZ"
+    || strField (g.raw.getObjValD "company") "usState" == "AZ"
+  let hasAzFields (o : Json) : Bool :=
+    has o "propertyClass" || has o "fullCashValue" || has o "limitedPropertyValue"
+  let oOpt : Option Json :=
+    match input g "azProperty" with
+    | some o => some o
+    | none =>
+      if !stTop then none
+      else if hasAzFields g.household.raw then some g.household.raw
+      else if hasAzFields g.raw then some g.raw
+      else
+        let c := g.raw.getObjValD "company"
+        if hasAzFields c then some c else none
+  match oOpt with
+  | none => []
+  | some o =>
+    let val :=
+      let lpv := pos (intField o "limitedPropertyValue")
+      if lpv > 0 then lpv else pos (intField o "fullCashValue")
+    if val == 0 then [] else
+    let pClass :=
+      let pc := intField o "propertyClass"
+      if pc > 0 then pc else 3
+    let ratioBp : Int :=
+      if pClass == 1 then
+        if g.year == 2025 then 1600
+        else if g.year == 2026 then 1550
+        else 1500
+      else if pClass == 2 then 1500
+      else if pClass == 3 || pClass == 4 then 1000
+      else 1000
+    let assessed := bpOf val ratioBp
+    let vetPct := pos (intField o "veteranDisabilityPct")
+    let fullVetExempt := g.year >= 2026 && pClass == 3 && (boolField o "disabledVeteran100" || vetPct >= 100)
+    let explicitEx := pos (intField o "exemptionAmount")
+    let statEx25 : Int :=
+      if g.year != 2025 then 0 else
+      let eligible := boolField o "widowOrWidower" || boolField o "totallyDisabled" || vetPct > 0
+      if !eligible then 0 else
+      let incLimit := if boolField o "hasMinorOrDisabledChild" then 46600 else 38843
+      let hhInc := pos (intField o "householdIncome")
+      if assessed > 31347 || (hhInc > 0 && hhInc > incLimit) then 0 else
+      if vetPct > 0 && vetPct < 100 && !(boolField o "widowOrWidower" || boolField o "totallyDisabled") then
+        divR .halfUp (4748 * vetPct) 100
+      else 4748
+    let exemption := if fullVetExempt then assessed else max explicitEx statEx25
+    let netAssessed := pos (assessed - exemption)
+    let primE8 :=
+      let p := rateE8 o "primaryRatePct" "primaryRateBp"
+      if p > 0 then p else rateE8 o "localRatePct" "localRateBp"
+    let secE8 := rateE8 o "secondaryRatePct" "secondaryRateBp"
+    let grossPrimary := e8Of netAssessed primE8
+    let qtrE8 : Int :=
+      let nonUnified := boolField o "nonUnifiedSchool"
+      if g.year == 2025 then (if nonUnified then 1593000 else 3186000)
+      else (if nonUnified then 1560600 else 3121200)
+    let schoolE8 :=
+      let s := rateE8 o "schoolPrimaryRatePct" "schoolPrimaryRateBp"
+      if s > 0 then min s qtrE8 else min primE8 qtrE8
+    let rebate : Int :=
+      if pClass == 3 && primE8 > 0 && netAssessed > 0 && !(boolField o "disableHomeownerRebate") then
+        min 600 (divR .halfUp (netAssessed * schoolE8) 200000000)
+      else 0
+    let primaryAfterRebate := pos (grossPrimary - rebate)
+    let onePctCap := divR .halfUp val 100
+    let primaryDue :=
+      if pClass == 3 && primE8 > 0 && !(boolField o "disableOnePctCap") then
+        min primaryAfterRebate onePctCap
+      else primaryAfterRebate
+    let secondaryDue := e8Of netAssessed secE8
+    let due := primaryDue + secondaryDue
+    let lvl : Level := if primE8 > 0 || secE8 > 0 then .local else .state
+    [charge .propertyRecurrent s!"Arizona property tax (Class {pClass})" netAssessed id (fun _ => due)
+       (level := lvl)
+       (statute := s!"A.R.S. §§ 42-15001..15004, 15-972, 42-11111, Art. IX § 18 (Class {pClass}, ratio {ratioBp} bp, assessed {assessed}, exempt {exemption}, rebate {rebate}, state rate 0%); {g.year}")]
+
+
 def family : Family :=
   { name := "1200 usb5g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_06e7b8b7 g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_29dac68c g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_c9f3c944 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_15d20725 g ++ r_34274969 g ++ r_36a1517c g ++ r_568b9aeb g ++ r_6459bf80 g ++ r_7e50d723 g ++ r_93cc9d47 g ++ r_96bdc37f g ++ r_9950499b g ++ r_9daa646e g ++ r_a3bce1d6 g ++ r_ad5c097f g ++ r_b95eab0f g ++ r_e7411a21 g ++ r_eb28bbf2 g ++ r_fac94555 g }
+    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_06e7b8b7 g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_29dac68c g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_c9f3c944 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_15d20725 g ++ r_34274969 g ++ r_36a1517c g ++ r_568b9aeb g ++ r_6459bf80 g ++ r_7e50d723 g ++ r_93cc9d47 g ++ r_96bdc37f g ++ r_9950499b g ++ r_9daa646e g ++ r_a3bce1d6 g ++ r_ad5c097f g ++ r_b95eab0f g ++ r_e7411a21 g ++ r_eb28bbf2 g ++ r_fac94555 g ++ r_az_property g }
 
 def families : List Family := [family]
 

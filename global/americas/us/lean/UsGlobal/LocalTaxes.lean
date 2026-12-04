@@ -656,7 +656,139 @@ def cookCountyPropertyF : Family :=
 #guard cookClassPct "10" 650000 1 0 5 false true false == 10
 #guard cookClassPct "10" 650000 1 0 7 false true false == 25
 
-def families : List Family := [family, hotelFeeF, gaLocalSalesF, cookCountyPropertyF]
+
+/-! ## Michigan city income taxes (Uniform City Income Tax Ordinance, MCL §§ 141.501–141.787)
+Sub-national level: municipal (24 Michigan cities levying a city income tax).
+Official text read (fetched 2026-12-04T18:19Z):
+- City of Grand Rapids, "Other Michigan Cities with Income Tax",
+  https://www.grandrapidsmi.gov/departments/fiscal-services/income-tax/other-michigan-cities-with-income-tax/
+  (sha256 411ae8fce28f24644a2cb0ae85dc058e561b159a84c00acb9a7c9313de694b5c): lists all 24 cities with
+  exemption amount, part-year proration flag (Yes only for Ionia and Muskegon), resident rate, and nonresident rate:
+  Detroit 2.40% / 1.20% ($600); Highland Park 2.00% / 1.00% ($600); Grand Rapids 1.50% / 0.75% ($600);
+  21 cities at 1.00% / 0.50% with exemptions $600 (Albion, Big Rapids, East Lansing, Flint, Hamtramck,
+  Jackson, Lansing, Lapeer, Muskegon [prorated], Muskegon Heights, Pontiac, Port Huron, Walker),
+  $700 (Ionia [prorated]), $750 (Battle Creek, Benton Harbor, Springfield), $1,000 (Hudson, Portland, Saginaw),
+  $3,000 (Grayling).
+- City of Grand Rapids, "Income Tax Guide for Individuals",
+  https://www.grandrapidsmi.gov/departments/fiscal-services/income-tax/individual-taxpayers/income-tax-guide-for-individuals/
+  (sha256 914cd6cfaa2694ac16e3f20e7eb5b2abc81dd76bed68c6474218d60dedfad166):
+  "July 1, 2010 - Present Individual Tax Rate: Residents 1.5%, Nonresidents 0.75%";
+  "If you are a single person or married filing separately and your income is greater than $600, you must file a return.
+  If you are married, filing jointly with your spouse and your income is greater than $1,200, you must file a return.
+  If you are a single person and are age 65 or older and your income is greater than $1,200, you must file a return.
+  If you are married filing jointly with your spouse and both you and your spouse are age 65 or older and your income is
+  greater than $2,400, you must file a return."
+  Residents taxed on wages, business profits, interest, dividends, capital gains, rental income; Social Security,
+  unemployment, U.S./state/local bond interest, military pay, and 1099-R qualified pensions are nontaxable.
+  Nonresidents taxed on compensation for services performed in the city and city-sourced business/rental profits
+  (interest, dividends, royalties nontaxable).
+In force for tax years 2025 and 2026 (guarded by `yearOk`).
+Conditions: Michigan city (`usState` = "MI", `city` matches one of the 24 cities) - modelled;
+resident vs nonresident (`cityResident`, default `resident`, default true) - modelled;
+personal exemptions + age 65+ / blind extra exemptions + dependents - modelled;
+part-year exemption proration (`partYearMonths`, applied only for Ionia and Muskegon) - modelled;
+nonresident city-sourced income (`miCitySourceIncome` / `citySourceIncome`, default earned income) - modelled;
+employee expenses and IRA deduction (`employeeExpenses`, `iraDeduction`) - input;
+not modelled: corporate/trust city returns, Renaissance Zone deduction, credit for tax paid to another city.
+-/
+
+/-- (canonical lowercase key, display name, exemption USD, prorate part-year, resident bp, nonresident bp) -/
+def miCityTable : List (String × String × Int × Bool × Int × Int) := [
+  ("albion", "Albion", 600, false, 100, 50),
+  ("battle creek", "Battle Creek", 750, false, 100, 50),
+  ("benton harbor", "Benton Harbor", 750, false, 100, 50),
+  ("big rapids", "Big Rapids", 600, false, 100, 50),
+  ("detroit", "Detroit", 600, false, 240, 120),
+  ("east lansing", "East Lansing", 600, false, 100, 50),
+  ("flint", "Flint", 600, false, 100, 50),
+  ("grand rapids", "Grand Rapids", 600, false, 150, 75),
+  ("grayling", "Grayling", 3000, false, 100, 50),
+  ("hamtramck", "Hamtramck", 600, false, 100, 50),
+  ("highland park", "Highland Park", 600, false, 200, 100),
+  ("hudson", "Hudson", 1000, false, 100, 50),
+  ("ionia", "Ionia", 700, true, 100, 50),
+  ("jackson", "Jackson", 600, false, 100, 50),
+  ("lansing", "Lansing", 600, false, 100, 50),
+  ("lapeer", "Lapeer", 600, false, 100, 50),
+  ("muskegon", "Muskegon", 600, true, 100, 50),
+  ("muskegon heights", "Muskegon Heights", 600, false, 100, 50),
+  ("pontiac", "Pontiac", 600, false, 100, 50),
+  ("port huron", "Port Huron", 600, false, 100, 50),
+  ("portland", "Portland", 1000, false, 100, 50),
+  ("saginaw", "Saginaw", 1000, false, 100, 50),
+  ("springfield", "Springfield", 750, false, 100, 50),
+  ("walker", "Walker", 600, false, 100, 50)
+]
+
+def miNormCity (s : String) : String :=
+  let t := s.trimAscii.toString.toLower
+  let t := if t.startsWith "city of " then (t.drop 8).toString.trimAscii.toString else t
+  if t == "pontaic" then "pontiac" else t
+
+def miCityLookup (city : String) : Option (String × Int × Bool × Int × Int) :=
+  let k := miNormCity city
+  match miCityTable.find? (fun (key, _, _, _, _, _) => key == k) with
+  | some (_, disp, ex, pro, resBp, nonresBp) => some (disp, ex, pro, resBp, nonresBp)
+  | none => none
+
+def miCityTaxCalc (income exAmt nEx rateBp : Int) (prorate : Bool) (months : Int) : Int :=
+  let effMonths := if prorate && months > 0 && months < 12 then months else 12
+  let totalEx := divR .halfUp (nEx * exAmt * effMonths) 12
+  let ti := pos (income - totalEx)
+  divR .halfUp (ti * rateBp) 10000
+
+def miCityIncomeCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company || !yearOk g then [] else
+  let h := hr g
+  if strField h "usState" != "MI" then [] else
+  let cityStr := strField h "city"
+  if cityStr == "" then [] else
+  match miCityLookup cityStr with
+  | none => []
+  | some (disp, exAmt, prorate, resBp, nonresBp) =>
+    let res := boolField h "cityResident" (boolField h "resident" true)
+    let rateBp := if res then resBp else nonresBp
+    let fs := (strField h "filingStatus").toUpper
+    let isMfj := fs == "MFJ" || fs == "MARRIED_JOINT" || (fs == "" && g.household.married)
+    let adultEarned := isum (g.household.adults.map (fun a => pos a.wages + pos a.selfEmployment))
+    let earned := if adultEarned > 0 then adultEarned else pos (intField h "wages") + pos (intField h "selfEmployment")
+    let unearned := pos g.household.interest + pos g.household.dividends + pos g.household.capitalGains + pos g.household.rentalIncome + isum (g.incomes.map (·.amount))
+    let grossBase :=
+      if hasK h "miCityIncome" then pos (intField h "miCityIncome")
+      else if res then earned + unearned
+      else if hasK h "miCitySourceIncome" then pos (intField h "miCitySourceIncome")
+      else if hasK h "citySourceIncome" then pos (intField h "citySourceIncome")
+      else earned
+    let ded := pos (intField h "iraDeduction") + pos (intField h "employeeExpenses")
+    let netBase := pos (grossBase - ded)
+    let baseAdults : Int := if isMfj then 2 else 1
+    let adultSeniors : Int := (g.household.adults.take (if isMfj then 2 else 1)).foldl (fun acc a => acc + (if a.age ≥ 65 then 1 else 0)) 0
+    let topSenior : Int := if adultSeniors == 0 && intField h "age" ≥ 65 then 1 else 0
+    let blindEx : Int := (if boolField h "blind" then 1 else 0) + (if isMfj && boolField h "spouseBlind" then 1 else 0)
+    let depEx : Int := if !g.household.children.isEmpty then g.household.children.length else pos (intField h "dependents")
+    let nEx : Int := baseAdults + adultSeniors + topSenior + blindEx + depEx
+    let months := if hasK h "partYearMonths" then pos (intField h "partYearMonths") else 12
+    let effMonths := if prorate && months > 0 && months < 12 then months else 12
+    let totalEx := divR .halfUp (nEx * exAmt * effMonths) 12
+    let ti := pos (netBase - totalEx)
+    let due := divR .halfUp (ti * rateBp) 10000
+    [flatCharge .pit s!"Michigan city income tax ({disp})" due (level := .local) (base := ti)
+      (statute := s!"Mich. Comp. Laws §§ 141.501-141.787 (Uniform City Income Tax Ordinance; City of {disp}, MI, {if res then "resident" else "nonresident"} rate {rateBp} bp, exemption ${exAmt} x {nEx}{if effMonths < 12 then s!" prorated {effMonths}/12" else ""}); {g.year}")]
+
+def miCityIncomeF : Family :=
+  { name := "1150 Michigan city income taxes (MCL §§ 141.501-141.787)",
+    covers := [],
+    run := fun _ g _ => miCityIncomeCharges g }
+
+#guard miCityTaxCalc 60000 600 1 150 false 12 == 891
+#guard miCityTaxCalc 60000 600 1 240 false 12 == 1426
+#guard miCityTaxCalc 60000 600 1 75 false 12 == 446
+#guard miCityTaxCalc 60000 3000 1 100 false 12 == 570
+#guard miCityTaxCalc 60000 600 2 200 false 12 == 1176
+#guard miCityTaxCalc 60000 700 1 100 true 6 == 597
+#guard miCityTaxCalc 600 600 1 150 false 12 == 0
+
+def families : List Family := [family, hotelFeeF, gaLocalSalesF, cookCountyPropertyF, miCityIncomeF]
 
 -- hand figures: single NYC TI 92,000 -> 1,813 + 3.876 % x 42,000 = 3,440
 #guard nycTax "S" 92000 == 3440
