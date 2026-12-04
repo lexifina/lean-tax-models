@@ -776,7 +776,7 @@
 "currency": "HUF",
 "exe": "global/europe/hu/lean/.lake/build/bin/huglobal",
 "fx": 360.0,
-"mtime": 1796313369,
+"mtime": 1796388333,
 "years": [
 2022,
 2023,
@@ -1566,7 +1566,7 @@
 "currency": "SAR",
 "exe": "global/R5/sa/lean/.lake/build/bin/saglobal",
 "fx": 3.75,
-"mtime": 1796243540,
+"mtime": 1796388302,
 "years": [
 2025,
 2026

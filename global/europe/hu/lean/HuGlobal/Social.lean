@@ -23,7 +23,7 @@ private def supplementalAdult (g : CanonGlobal) (i : Nat) : Bool :=
       boolField a "huPensioner" (boolField a "retired" && intField a "age" 0 ≥ 65 && intField a "pension" 0 > 0)
   | _ => false
 
-/-- Szocho tv. §§ 3 (9) a), 5 (1a) a), (1b): an asserted 2026 four-child
+/-- Szocho tv. §§ 3 (9) a), 5 (1a) a), (1b), 34 point 16: an asserted 2026 qualifying
 mother's own-right pensioner wages have a same-payer excess charge only when the
 allowance is claimed, the payer would withhold an advance, all included income is
 stated, and no connected payer has to be aggregated. The 2026 indexed fourfold
@@ -88,7 +88,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.household.year == 2026 &&
          (g.household.adults.zipIdx).any (fun (a, i) =>
            0 < a.wages && supplementalAdult g i && (motherPayerBase g i a.wages).isNone) then
-        ["2026 own-right pensioner mother payer charge needs an asserted four-child allowance claim, qualifying same-payer wage base, withholding duty and absence of connected payers or other included income"]
+        ["2026 own-right pensioner mother payer charge needs an asserted qualifying-mother allowance claim (huMother4 or huMother3), qualifying same-payer wage base, withholding duty and absence of connected payers or other included income"]
       else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 

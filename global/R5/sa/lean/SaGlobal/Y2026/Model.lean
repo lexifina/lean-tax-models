@@ -57,23 +57,32 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => SaGlobal.Y2026.unsupported26 g ++ SaGlobal.Y2026.socialUnsupported26 g ++ SaGlobal.Y2026.customsUnsupported26 g }
 
-/-- A natural person's activity (2 Dec 2026).
-* Saudi: Implementing Regulations for Zakat Collection 1445 H (Minister of Finance Decision 1007 of 19/08/1445 H,
-  zatca.gov.sa English text) art. 3(1): subject is a «Resident Saudi person, who practices an Activity under a license
-  within the Kingdom»; art. 15(1): «Zakat shall be levied at (2.5%) of Zakat Base for Hijri year»; art. 27(2)(b): where
-  the base of a payer holding accounts falls below the adjusted net profit, «the Zakat base for the Zakat Payer shall
-  be the amended net profit». `selfEmployment` is that net profit, and the base is taken at this minimum (the equity
-  and asset items of arts. 21-26 are not stated). A payer assessed on the estimated basis (`simplifiedRegime` true with
-  `businessRevenue`): art. 89(1) base «(Sales ÷ 8) + (sales × 15%)», art. 84 2.5 % of it, art. 86 «The minimum Zakat
-  of ZP-AA shall be (SAR 500)».
+/-- A natural person's activity (2026).
+* Saudi (accounting basis): Implementing Regulations for Zakat Collection 1445 H (Ministerial Resolution No. 1007
+  of 19/08/1445 H, uqn.gov.sa/details?p=24722 and consolidated zatca.gov.sa ZakatRegulation_1445.pdf, in force for
+  financial years starting on or after 1 Jan 2024):
+  - art. 3(1): resident Saudi natural person carrying on an activity under a licence in the Kingdom.
+  - art. 15(1): «تكون نسبة الزكاة اثنين ونصف في المئة (2.5%) من الوعاء الزكوي للسنة الهجرية.»
+  - art. 15(2): «إذا كان العام الزكوي لمكلف الحسابات يختلف عن السنة الهجرية فيكون حساب الزكاة بالأيام الفعلية، وذلك
+    بقسمة نسبة الزكاة على عدد أيام السنة الهجرية مضروبة في عدد الأيام الفعلية للعام الزكوي لمكلف الحسابات، وفق
+    المعادلة الآتية: نسبة الزكاة = (2.5% ÷ عدد أيام السنة الهجرية) × عدد أيام السنة المالية للمكلف».
+    For the 2026 Gregorian calendar year (365 days, non-leap) and standard 354-day Hijri year (arts. 15(3)-(4), 85),
+    the rate is `(2.5% / 354) * 365` (~2.5777%).
+  - art. 27(2)(b): «إذا كان صافي الربح المعدل للمكلف أقل من مجموع الأصول غير المحسومة مضافاً إليها الفرق بين صافي
+    الربح المعدل وصافي الربح الدفتري؛ فيكون الوعاء الزكوي لمكلف الحسابات هو صافي الربح المعدل.»
+    `selfEmployment` supplies only adjusted net profit, which is the art. 27(2)(b) minimum zakat base (the full
+    arts. 21-26 balance-sheet additions and deductions are not modelled).
+* Saudi (estimated basis, `simplifiedRegime` true with `businessRevenue`): art. 84 carves out estimated-basis payers
+  from art. 15 («استثناءً من المادة (الخامسة عشرة) من اللائحة، تحسب نسبة زكاة مكلف التقديري (2.5%) من الوعاء الزكوي
+  الخاص به»), with art. 89(1) base «(المبيعات ÷ 8) + (المبيعات × 15%)» and art. 86 minimum SAR 500.
 * Non-Saudi resident: Income Tax Law art. 2(b) «الشخص الطبيعي المقيم غير السعودي الذي يمارس النشاط في المملكة» and
   art. 7(a) «سعر الضريبة على الوعاء الضريبي هو عشرون بالمائة (20%)».
 A GCC national's activity is not computed. -/
-def zakatOnProfit (profit : Int) : Int := divR .down (250 * pos profit) BP
+def zakatOnProfit (profit : Int) : Int := divR .down (250 * 365 * pos profit) (BP * 354)
 def zakatEstimated (sales : Int) : Int := max 500 (divR .down (250 * (divR .down (pos sales) 8 + divR .down (15 * pos sales) 100)) BP)
 def activityTax (profit : Int) : Int := divR .down (2000 * pos profit) BP
 
-#guard zakatOnProfit 150000 == 3750 ∧ zakatEstimated 400000 == 2750 ∧ zakatEstimated 10000 == 500 ∧ activityTax 150000 == 30000
+#guard zakatOnProfit 150000 == 3866 ∧ zakatOnProfit 1080000 == 27838 ∧ zakatEstimated 400000 == 2750 ∧ zakatEstimated 10000 == 500 ∧ activityTax 150000 == 30000
 
 def activityFamily26 : Family :=
   { name := "1100 Zakat or income tax on a natural person's activity", covers := [.pit],
@@ -94,7 +103,7 @@ def activityFamily26 : Family :=
           else
             some (charge .pit "Zakat on a natural person's activity" a.selfEmployment pos zakatOnProfit
               (event := s!"adult {i + 1}") (level := .central)
-              (statute := "Implementing Regulations for Zakat Collection 1445 H arts. 3(1), 15(1), 27(2)(b): 2.5 % of the zakat base, taken at its minimum, the adjusted net profit"))
+              (statute := "Implementing Regulations for Zakat Collection 1445 H arts. 3(1), 15(1)-(2), 27(2)(b): Gregorian 365-day year rate (2.5 % / 354) * 365 on the zakat base, taken at its art. 27(2)(b) minimum, the adjusted net profit"))
         else if nat == "gcc" then none
         else
           some (charge .pit "Income tax on a non-Saudi resident's activity" a.selfEmployment pos activityTax
