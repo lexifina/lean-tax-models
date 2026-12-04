@@ -259,7 +259,7 @@ def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Char
 def ordinaryPensionTermination (person : Json) : Bool :=
   let eligibility := person.getObjValD "terminationPaymentQualifiesForRelief"
   -- EStG §§19(1) Nr.1,24 Nr.1(a),32a: ordinary compensation remains employment income alongside a statutory pension.
-  num person "pension" > 0 && num person "age" ≥ 18 && num person "wages" ≥ 0 &&
+  num person "pension" > 0 && (!has person "age" || num person "age" ≥ 18) && num person "wages" ≥ 0 &&
     (flag person "terminationPaymentNoRelief" || eligibility == .null || eligibility == Json.bool false)
 
 /-- The restricted EStG §§9a,24,32a,34 termination-payment assessment

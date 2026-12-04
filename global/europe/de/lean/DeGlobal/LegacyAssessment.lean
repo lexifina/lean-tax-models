@@ -41,7 +41,7 @@ private def isolatedTermination (year : Int) (args : List String) (home : Json) 
     let withPension := HouseholdConcepts.ordinaryPensionTermination person
     let pensionKeys := if withPension then ["wages", "pension", "pensionStartYear", "pensionAnnualTaxFreeCents"] else []
     -- EStG §§34(1),8(2),6(1) Nr.4: car-benefit keys are neutral after ordinaryEmploymentPerson folds them into wages.
-    if payment ≤ 0 || age < 18 || (age ≥ 65 && !withPension) || !neutralOutside person
+    if payment ≤ 0 || (Cover.has person "age" && age < 18) || (age ≥ 65 && !withPension) || !neutralOutside person
         (["id", "age", "wages", "terminationPayment", "terminationPaymentQualifiesForRelief", "terminationPaymentNoRelief",
           "companyCarListPrice", "carListPrice", "carFuelType", "carCommuteKm", "carEmployeeContribution",
           "employeeShareBenefit", "employeeShareRegular"] ++ pensionKeys) then unchanged else
