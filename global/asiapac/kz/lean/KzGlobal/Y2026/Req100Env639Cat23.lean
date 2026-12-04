@@ -249,9 +249,19 @@ def canonicalWasteKey (s : String) : String :=
   | "radioactiveAmpoule" | "ampoule" | "1.2.6.4" => "radioactiveAmpoule"
   | other => other
 
+private def stripAscii (s : String) : String :=
+  let cs := s.toList.dropWhile (fun c => c == ' ' || c == '\t' || c == '\n' || c == '\r')
+  let cs' := cs.reverse.dropWhile (fun c => c == ' ' || c == '\t' || c == '\n' || c == '\r')
+  String.ofList cs'.reverse
+
+private def stripTrailingDot (s : String) : String :=
+  let cs := s.toList.reverse
+  match cs with
+  | '.' :: rest => String.ofList rest.reverse
+  | _ => s
+
 def lookupWasteByCodeOrKey (s : String) : Option WasteRow :=
-  let trimmed := s.trim
-  let codeNorm := if trimmed.endsWith "." then trimmed.dropRight 1 else trimmed
+  let codeNorm := stripTrailingDot (stripAscii s)
   match wasteRows.find? (·.code == codeNorm) with
   | some r => some r
   | none =>
@@ -425,7 +435,7 @@ private def readAllItems (g : CanonGlobal) : List Lean.Json × List Lean.Json ×
       m == "water" || m == "wastewater" || m == "discharges"
     let uWaste := unified.filter fun j =>
       let m := (let s := itemStr j "media"; if s != "" then s else itemStr j "kind").toLower
-      m == "waste" || m == "burial" || m == "wasteBurial"
+      m == "waste" || m == "burial" || m == "wasteburial" || m == "waste_burial"
     (airDirect ++ uAir, waterDirect ++ uWater, wasteDirect ++ uWaste)
 
 private def itemAirRow? (j : Lean.Json) : Option AirRow :=
@@ -436,7 +446,7 @@ private def itemAirRow? (j : Lean.Json) : Option AirRow :=
     | none =>
       match v.getStr? with
       | .ok s =>
-        match s.trim.toNat? with
+        match (stripAscii s).toNat? with
         | some n => lookupAirByNum n
         | none => lookupAirByKey s
       | .error _ => none
@@ -453,7 +463,7 @@ private def itemWaterRow? (j : Lean.Json) : Option WaterRow :=
     | none =>
       match v.getStr? with
       | .ok s =>
-        match s.trim.toNat? with
+        match (stripAscii s).toNat? with
         | some n => lookupWaterByNum n
         | none => lookupWaterByKey s
       | .error _ => none
