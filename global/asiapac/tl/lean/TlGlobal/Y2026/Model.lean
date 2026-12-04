@@ -1,5 +1,6 @@
 import TaxKernel.Global2
 import TlGlobal.Model
+import TlGlobal.Y2026.Pit
 
 /-!
 # TL: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -38,7 +39,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "DL 1/2026 to 31/2026), titles screened: none amends Lei 8/2008 (Lei Tributaria, Taxes and Duties Act) or creates a tax; fiscal ones are the OGE 2026 (Lei 8/2025) and its amendment (Lei 8/2026), whose art. 3 was read, DL 13/2026 (fuel price cap and subsidies, no tax article) and fee decrees (DL 6/2025, 17/2026, 20/2026).",
+    pit := .line TlGlobal.Y2026.pit2026 "Lei 8/2008 (republished Lei 5/2019) PIT unchanged in 2026; OGE 2026 (Lei 8/2025) art. 3 n. 5 (INSS 4%); Bolsa da Mãe cash child transfer under DL 18/2012 as amended by DL 1/2024 and DL 23/2026, DM 27/2012 as republished by DM 24/2024, and Lei 4/2026",
     families := familyYear,
     absent := [{ oecd := .vat, why := "DL 1/2026 to 31/2026), titles screened: none amends Lei 8/2008 (Lei Tributaria, Taxes and Duties Act) or creates a tax; fiscal ones are the OGE 2026 (Lei 8/2025) and its amendment (Lei 8/2026), wh ..." },
                { oecd := .payroll, why := "DL 1/2026 to 31/2026), titles screened: none amends Lei 8/2008 (Lei Tributaria, Taxes and Duties Act) or creates a tax; fiscal ones are the OGE 2026 (Lei 8/2025) and its amendment (Lei 8/2026), wh ..." },

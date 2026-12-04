@@ -122,8 +122,27 @@ def needsAssessment (c : Canon) : Bool :=
 /-- One combined liability per person, not the wage-only liability plus a second full scale. -/
 def output (m : GlobalModel) (args : List String) (c : Canon) : Json :=
   if !needsAssessment c then m.pit args c else Id.run do
+    let perAdult := c.adults.zipIdx.map fun (a, i) =>
+      let j := adultJson c i
+      let nr := m.year == "2026" && nonResident j
+      if !nr && !boolField j "resident" true then (0, 0, 0)
+      else
+        let employment := pos a.wages + taxablePension a j
+        let wageTax := PgTax.swt employment + (if nr then nrBand employment else 0)
+        -- a non-resident's PNG interest and dividends bear the final non-resident tax (s.14), not this assessment
+        let other := if nr then otherIncome c a i - intField j "annualRecordInterest" else otherIncome c a i
+        let taxableInc := pos (employment + other)
+        let gross := if other == 0 then wageTax else
+          PgTax.table1.tax Rule.unitDown taxableInc + (if nr then nrBand taxableInc else 0)
+        (wageTax, gross, taxableInc)
+    -- ITA 2025 ss.11(5)(a), 56, Sch.1 Part II(8)-(12): dependant tax credit for 2026 resident individuals,
+    -- offset first against assessed income tax before withholding credits. 2025 unchanged.
+    let depCredits := if m.year == "2026" then
+      PgGlobal.Y2026.dependantCredits26 c (perAdult.map (·.2.1)) (perAdult.map (·.2.2))
+    else c.adults.map (fun _ => 0)
     let mut total := 0
     let mut grossTax := 0
+    let mut depCreditTotal := 0
     let mut paidTax := 0
     let mut interestCredit := 0
     let mut salaryTax := 0
@@ -134,39 +153,43 @@ def output (m : GlobalModel) (args : List String) (c : Canon) : Json :=
       if !nr && !boolField j "resident" true then
         notes := notes ++ [s!"adult {i + 1}: non-resident individual assessment not computed by the resident annual family"]
       else
-        let employment := pos a.wages + taxablePension a j
-        let wageTax := PgTax.swt employment + (if nr then nrBand employment else 0)
-        -- a non-resident's PNG interest and dividends bear the final non-resident tax (s.14), not this assessment
-        let other := if nr then otherIncome c a i - intField j "annualRecordInterest" else otherIncome c a i
-        let gross := if other == 0 then wageTax else
-          PgTax.table1.tax Rule.unitDown (pos (employment + other)) + (if nr then nrBand (employment + other) else 0)
+        let (wageTax, gross, _) := perAdult[i]?.getD (0, 0, 0)
         if nr then
           notes := notes ++ [s!"adult {i + 1}: non-resident individual: ITA 2025 Sch.1 Part I(2)/(4) rates (22% on the first K20,000); final non-resident tax on PNG dividends and interest (s.14) not computed here"]
+        let depCr := depCredits[i]?.getD 0
+        let afterDep := pos (gross - depCr)
         let paid := pos (intField j "annualSalaryTaxPaid")
         -- ITA 2025 s.160(2): credit "against the income tax ... liability of the taxpayer"; actual withholding only.
         let interestPaid := pos (intField j "annualInterestTaxPaid")
-        let salaryUsed := min gross paid
-        let interestUsed := min (pos (gross - salaryUsed)) interestPaid
+        let salaryUsed := min afterDep paid
+        let interestUsed := min (pos (afterDep - salaryUsed)) interestPaid
         salaryTax := salaryTax + wageTax
         grossTax := grossTax + gross
+        depCreditTotal := depCreditTotal + depCr
         paidTax := paidTax + salaryUsed
         interestCredit := interestCredit + interestUsed
-        total := total + pos (gross - salaryUsed - interestUsed)
-        if paid + interestPaid > gross then
+        total := total + pos (afterDep - salaryUsed - interestUsed)
+        if paid + interestPaid > afterDep then
           notes := notes ++ [s!"adult {i + 1}: excess withholding credit requires separate statutory refund or debt application"]
         if strField j "pensionKind" == "capitalWithdrawal" then
           notes := notes ++ [s!"adult {i + 1}: capital superannuation withdrawal not computed as an ordinary periodic pension"]
         if boolField j "smallBusinessTaxApplies" then
           notes := notes ++ [s!"adult {i + 1}: small-business tax requires gross turnover and statutory eligibility; net profit is not the turnover base"]
     let statute := if m.year == "2026" then
-      "Income Tax Act 2025 ss.11,13(7),17,18,19(2)(g),23,24,29,151(4),160(2),161 and Sch.1 Part I(1); ordinary resident annual assessment; net business/rent after accepted deductions; ordinary aggregate interest and confirmed domestic resident-company/bank records included per recipient; Sch.3 Part IV(1)(d) bank exemption; actual withholding credit per person; employment tax counted once"
+      "Income Tax Act 2025 ss.11,13(7),17,18,19(2)(g),23,24,29,55,56,151(4),160(2),161 and Sch.1 Part I(1) & Part II(8)-(12); ordinary resident annual assessment with s.56 dependant tax credit; net business/rent after accepted deductions; ordinary aggregate interest and confirmed domestic resident-company/bank records included per recipient; Sch.3 Part IV(1)(d) bank exemption; actual withholding credit per person; employment tax counted once"
       else "Income Tax Act 1959 ss.4(1)(e),46(1)(a),46C,65I,65J,66,186(1),(3),219BB; Rates Act 1984 s.3, Sch.1 Table 5 (No.13/2022, continued by No.24/2023); ordinary nonexempt resident interest included per recipient, actual eligible withholding credit; existing whole-kina annual-equivalent convention; new exemption-specific 2025 classifications not determined from the March 2018 held principal copy"
     let uncomputed := ["superannuation employee contribution (Superannuation (General Provisions) Act): not read; employeeSocial = 0"] ++ notes ++
       (if c.dividends != 0 || c.capitalGains != 0 then
         ["investment annual assessment and final-tax classification remain separate from ordinary business/rent/pension assessment"] else [])
+    let detailFields := if m.year == "2026" then
+      [Out.d "salaryOrWagesTax" salaryTax, Out.d "grossOrdinaryIncomeTax" grossTax,
+        Out.d "dependantTaxCredit" depCreditTotal,
+        Out.d "salaryTaxCreditUsed" paidTax, Out.d "interestTaxCreditUsed" interestCredit, Out.dStr "note" statute]
+      else
+      [Out.d "salaryOrWagesTax" salaryTax, Out.d "grossOrdinaryIncomeTax" grossTax,
+        Out.d "salaryTaxCreditUsed" paidTax, Out.d "interestTaxCreditUsed" interestCredit, Out.dStr "note" statute]
     return (Out.make c "PG" "PGK" total
-      (detail := [Out.d "salaryOrWagesTax" salaryTax, Out.d "grossOrdinaryIncomeTax" grossTax,
-        Out.d "salaryTaxCreditUsed" paidTax, Out.d "interestTaxCreditUsed" interestCredit, Out.dStr "note" statute])
+      (detail := detailFields)
       (unsupported := uncomputed)).toJson
 
 def model (m : GlobalModel) : GlobalModel :=

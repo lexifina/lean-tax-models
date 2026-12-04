@@ -33,10 +33,121 @@ def familyYear (n : String) : FamilyYear :=
   | "1100 Withholding on resident individuals' dividends and interest (Y3)" => .replace [PgGlobal.Y3Income4.family26]
   | _ => .unknown
 
+/-- 2026 dependant tax credit (Income Tax Act 2025, No. 11 of 2025, certified 20 October 2025,
+effective 1 January 2026 per s.165(2); held certified copy
+https://pdis.parliament.gov.pg/uploads/a5cc02a3-4bcb-4629-be8e-dac3ad307457,
+SHA256 615d12de792f570153375bc3858680f76694a232b57d8cad219e51c76d5a3d97; unamended by
+Income Tax (2026 Budget) (Amendment) Act 2025 No. 29 of 2025):
+- s.11(5)(a): dependant tax credit under s.56 is offset first against income tax liability.
+- s.56(1): "dependant", in relation to a resident individual, means (a)(i) a spouse, (ii) an unmarried child
+  less than 16 years of age, (iii) a student child (age 16 to under 25 in full-time education), (iv) an
+  invalid relative (age 16+ certified permanently incapacitated), or (v) a resident parent, whose (b)(i)
+  taxable income does not exceed PGK 1,040.00 (Sch.1 Part II(11)) or (b)(ii) employment income does not
+  exceed PGK 40.00 per fortnight (Sch.1 Part II(12), annual equivalent PGK 1,040.00).
+- s.56(2): "(a) for one dependant, the lesser of - (i) 15% of the individual's assessed tax liability for
+  the tax year before allowance of tax credits; and (ii) the amount specified in Part II of Schedule 1"
+  [PGK 450.00, Sch.1 Part II(8)]; "(b) for each other dependant, the lesser of - (i) 10% of the individual's
+  assessed tax liability for the tax year before allowance of tax credits; or (ii) the amount specified in
+  Part II of Schedule 1" [PGK 300.00, Sch.1 Part II(9)].
+- s.56(3)(c): apportioned where two or more persons contribute to maintenance (children are attributed to
+  the resident adult with the highest pre-credit tax liability so they are not double-counted).
+- s.56(4): "(a) must not exceed the greater of - (i) 35 percent of the tax payable by the resident individual
+  for the tax year before allowance of any tax credit; or (ii) the amount specified in Part II of Schedule 1"
+  [PGK 1,050.00, Sch.1 Part II(10)]; "(b) cannot reduce the resident individual's tax liability below zero and
+  any excess credit is not refundable to, nor carried forward by, the resident individual."
+- Sch.6 Cl.2(3): fortnightly SWT with employment declaration deducts C/26 where C is the s.56 credit.
+Conditions: resident individual (modelled via resident/taxResident/residenceCountry); spouse income <= K1,040
+(modelled); unmarried child < 16 (modelled); student 16-24 & invalid relative 16+ (input flags); resident
+parents & part-year maintenance (not modelled without input fields). Whole kina, rounded down. -/
+def dependantCreditFor (preTax : Int) (nDep : Nat) : Int :=
+  let t := pos preTax
+  if t == 0 || nDep == 0 then 0
+  else
+    let first := min (divR .down (15 * t) 100) 450
+    let rest := Int.ofNat (nDep - 1) * min (divR .down (10 * t) 100) 300
+    let cap := max (divR .down (35 * t) 100) 1050
+    min (min (first + rest) cap) t
+
+def isResidentAdult26 (j : Lean.Json) : Bool :=
+  boolField j "resident" true && boolField j "taxResident" true &&
+    let rc := strField j "residenceCountry"
+    rc == "" || rc == "PG"
+
+def childJson26 (c : Canon) (i : Nat) : Lean.Json :=
+  (arrField c.raw "children")[i]?.getD Lean.Json.null
+
+def qualifyingChildCount26 (c : Canon) : Nat :=
+  (c.children.zipIdx.filter fun (ch, i) =>
+    let cj := childJson26 c i
+    let chInc := pos (intField cj "income") + pos (intField cj "wages") +
+      pos (intField cj "childInvestmentIncome") + pos (intField cj "investmentIncome")
+    let qualifiesRel :=
+      (ch.age < 16 && !boolField cj "married" false) ||
+      (16 ≤ ch.age && ch.age < 25 &&
+        (boolField cj "student" false || boolField cj "inEducation" false || boolField cj "fullTimeStudent" false)) ||
+      (16 ≤ ch.age &&
+        (boolField cj "disabled" false || boolField cj "invalid" false || boolField cj "incapacitated" false))
+    qualifiesRel && chInc ≤ 1040).length
+
+/-- Per-adult s.56 dependant tax credits for 2026. Children are claimed by the resident adult with the
+highest positive pre-credit tax liability (tie-broken by first index), avoiding double-counting under s.56(3)(c)
+while preserving spouse-order symmetry and wage monotonicity. -/
+def dependantCredits26 (c : Canon) (preTaxes : List Int) (taxableIncomes : List Int) : List Int :=
+  let adultJs := c.adults.zipIdx.map fun (_, i) => (arrField c.raw "adults")[i]?.getD Lean.Json.null
+  let isRes (i : Nat) : Bool := isResidentAdult26 (adultJs[i]?.getD Lean.Json.null)
+  let nChildren := qualifyingChildCount26 c
+  let childClaimant : Option Nat := Id.run do
+    let mut bestIdx : Option Nat := none
+    let mut bestTax : Int := 0
+    for i in List.range c.adults.length do
+      let t := pos (preTaxes[i]?.getD 0)
+      if isRes i && t > bestTax then
+        bestTax := t
+        bestIdx := some i
+    return bestIdx
+  (List.range c.adults.length).map fun i =>
+    let t := pos (preTaxes[i]?.getD 0)
+    if !isRes i || t == 0 then 0
+    else
+      let spouseDep : Nat :=
+        if c.married && c.adults.length == 2 then
+          let otherIdx := 1 - i
+          if pos (taxableIncomes[otherIdx]?.getD 0) ≤ 1040 then 1 else 0
+        else 0
+      let childDep : Nat := if childClaimant == some i then nChildren else 0
+      dependantCreditFor t (spouseDep + childDep)
+
+def pit26 (c : Canon) : Out :=
+  let preTaxes := c.adults.map fun a => PgTax.swt a.wages
+  let taxableIncomes := c.adults.map fun a => pos a.wages
+  let credits := dependantCredits26 c preTaxes taxableIncomes
+  let grossTax := sumInts preTaxes
+  let totalCredit := sumInts credits
+  let netTax := pos (grossTax - totalCredit)
+  Out.make c "PG" "PGK" netTax (employeeSocial := 0)
+    (detail := [Out.d "salaryOrWagesTax" netTax, Out.d "grossSalaryOrWagesTax" grossTax,
+      Out.d "dependantTaxCredit" totalCredit,
+      Out.dStr "note" "Income Tax Act 2025 ss.11(5)(a),55,56, Sch.1 Part I(1) & Part II(8)-(12), Sch.6 Cl.2(3): resident salary and wages tax with dependant tax credit (effective 1 January 2026)"])
+    (unsupported := ["superannuation employee contribution (Superannuation (General Provisions) Act): not read; employeeSocial = 0"] ++
+      (if c.adults.any (fun a => a.selfEmployment ≠ 0) ∨ c.interest ≠ 0 ∨ c.dividends ≠ 0 ∨ c.rentalIncome ≠ 0 ∨ c.capitalGains ≠ 0 then
+        ["non-salary income: the resident general rates (Income Tax, Dividend (Withholding) Tax and Interest (Withholding) Tax Rates Act, Schedule 1) not read"] else []) ++
+      (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: exemptions of ITA s. 29 not modelled"] else []))
+
+#guard dependantCreditFor 0 2 == 0
+#guard dependantCreditFor 9850 0 == 0
+#guard dependantCreditFor 9850 1 == 450
+#guard dependantCreditFor 9850 2 == 750
+#guard dependantCreditFor 9850 3 == 1050
+#guard dependantCreditFor 9850 4 == 1350
+#guard dependantCreditFor 1500 1 == 225
+#guard dependantCreditFor 1500 2 == 375
+#guard dependantCreditFor 1500 3 == 525
+#guard dependantCreditFor 300 10 == 300
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "PwC (23.9.2026) prints the resident scale under ITA 2025: 0 to 20,000 nil; 30 % to 33,000; 35 % to 70,000; 40 % to 250,000; 42 % above (tax 3,900 / 16,850 / 88,850 at the thresholds), the same as table1 of the 2025 model.",
+    pit := .line (fun _ c => (pit26 c).toJson) "Income Tax Act 2025 (No. 11 of 2025, certified 20 October 2025, effective 1 January 2026) ss.11(5)(a),55,56, Sch.1 Part I(1) & Part II(8)-(12), Sch.6 Cl.2(3): resident scale (0% to K20,000; 30% to K33,000; 35% to K70,000; 40% to K250,000; 42% above) less s.56 dependant tax credit (1st dep min(15%, K450), each other min(10%, K300), cap max(35%, K1,050), non-refundable).",
     families := familyYear,
     absent := [{ oecd := .sscEmployer, why := "PwC WTS Papua New Guinea pages, last reviewed 23 September 2026 (after ITA 2025 took effect 1.1.2026), and the 2026 National Budget Vol. 1 ch. 5, the complete list of 2026 revenue measures (househ ..." }, { oecd := .payroll, why := "PwC WTS Papua New Guinea pages, last reviewed 23 September 2026 (after ITA 2025 took effect 1.1.2026), and the 2026 National Budget Vol. 1 ch. 5, the complete list of 2026 revenue measures (househ ..." }, { oecd := .wealth, why := "PwC WTS Papua New Guinea pages, last reviewed 23 September 2026 (after ITA 2025 took effect 1.1.2026), and the 2026 National Budget Vol. 1 ch. 5, the complete list of 2026 revenue measures (househ ..." }, { oecd := .estate, why := "PwC WTS Papua New Guinea pages, last reviewed 23 September 2026 (after ITA 2025 took effect 1.1.2026), and the 2026 National Budget Vol. 1 ch. 5, the complete list of 2026 revenue measures (househ ..." }],
     notes := ["Papua New Guinea 2026: kernel 2.10.0 dated model; family statuses in PgGlobal/Y2026/Model.lean"],
