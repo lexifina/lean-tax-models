@@ -471,7 +471,9 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       let tribal := if boolField h "tribalMemberDomiciledOnReservation" true then pos (intField h "tribalReservationIncome") else 0
       let activeMil := pos (intField h "activeDutyMilitaryPay")
       let milRet := min 30000 (pos (intField h "militaryRetirementPay") + pos (intField h "armedForcesRetirementPay"))
-      nmNol + tribal + activeMil + milRet
+      -- NMSA 1978 § 7-2-2(B)(5) (tax year 2026): excludes lawful state business expenses disallowed federally under IRC § 280E.
+      let irc280e := pos (intField h "irc280eDisallowedExpenses")
+      nmNol + tribal + activeMil + milRet + irc280e
     else 0
   let stAgi :=
     if p.state == "KS" && (ksAdd > 0 || ksSub > 0) then
@@ -555,7 +557,24 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let nmEx58 : Int := if p.state == "NM" then nmEx58Per filing f.agi * nmFedEx else 0
   -- NMSA 1978 § 7-2-5.9 (2026): age 65+ additional $3,000 exemption if unreimbursed medical expenses exceed $28,000.
   let nmEx59 : Int := if p.state == "NM" && n65 > 0 && nmMed > 28000 then 3000 else 0
-  let exRaw := exOwn + (if isMfj then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind + kyGuard + ksExtraEx + nmEx52 + nmEx58 + nmEx59
+  -- NMSA 1978 §§ 7-2-32, 7-2-36, 7-2-39, 7-2-41(A)(2) (tax year 2026):
+  -- NM 529 education trust fund deduction (up to cost of attendance, halved MFS),
+  -- organ donation unreimbursed expense deduction (up to $10,000, halved MFS),
+  -- MFJ/HoH $4,000 dependent deduction per dependent beyond the first while IRC § 151 is $0 (explicit dependents key),
+  -- public school teacher classroom school supplies deduction up to $1,000/yr.
+  let nmNetDed : Int :=
+    if p.state != "NM" then 0 else
+    let nm529Raw := pos (intField h "nm529Contribution")
+    let nm529Coa := pos (intField h "nm529CostOfAttendance")
+    let nm529Cap := if nm529Coa > 0 then min nm529Raw nm529Coa else nm529Raw
+    let nm529 := if filing == "mfs" then divR .halfUp nm529Cap 2 else nm529Cap
+    let nmOrgRaw := min 10000 (pos (intField h "organDonationExpenses"))
+    let nmOrg := if filing == "mfs" then divR .halfUp nmOrgRaw 2 else nmOrgRaw
+    let nmDepN := pos (intField h "dependents") + pos (intField h "nmDependents")
+    let nmDepDed := if !nmDep && (filing == "mfj" || filing == "hoh") && nmDepN > 1 then 4000 * (nmDepN - 1) else 0
+    let nmTeach := if !nmDep then min 1000 (pos (intField h "teacherSupplies")) else 0
+    nm529 + nmOrg + nmDepDed + nmTeach
+  let exRaw := exOwn + (if isMfj then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind + kyGuard + ksExtraEx + nmEx52 + nmEx58 + nmEx59 + nmNetDed
   let phStart := if filing == "mfj" then p.phStartMfj else if filing == "hoh" && p.phStartHoh ≥ 0 then p.phStartHoh else p.phStartSingle
   let phRed := if p.phPer > 0 && p.phStep > 0 && stAgi > phStart then p.phPer * ceilDiv (stAgi - phStart) p.phStep else 0
   let exTot := pos (exRaw - phRed)
@@ -776,8 +795,62 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     -- § 7-2-18.13: refundable $2,800 ($1,400 MFS) credit for age 65+ with ≥ $28,000 unreimbursed medical expenses.
     let nmMedCr :=
       if n65 > 0 && !nmDep && nmMed ≥ 28000 then (if filing == "mfs" then 1400 else 2800) else 0
-    nmLictr + max nmReb143 nmReb18 + nmDayCare + nmMedCr
-  pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2 + kyEduCr + kyInvCr + kyPtetCr + nmRefCr, taxLeft := pos (r.1 - kyEduCr - kyInvCr), exCr := ex0 }
+    -- § 7-2-18.16 (tax year 2026): refundable $1,500 per special needs adopted child while dependent (MFS halved).
+    let nmAdopt :=
+      if !nmDep then
+        let raw := 1500 * pos (intField h "specialNeedsAdoptedChildren")
+        if filing == "mfs" then divR .halfUp raw 2 else raw
+      else 0
+    -- § 7-2-18.34 (tax year 2026): refundable child income tax credit, $25-$600 base per qualifying child by federal AGI,
+    -- CPI-U indexed from 2022 (Sep 2025 324.800 / Sep 2022 296.808, rounded down to $1), MFS halved; triggers on explicit qualifyingChildren key.
+    let nmCtcN := pos (intField h "qualifyingChildren") + pos (intField h "nmQualifyingChildren")
+    let nmCtc :=
+      if nmRes && !nmDep && nmCtcN > 0 then
+        let base : Int :=
+          if f.agi ≤ 25000 then 600
+          else if f.agi ≤ 50000 then 400
+          else if f.agi ≤ 75000 then 200
+          else if f.agi ≤ 100000 then 100
+          else if f.agi ≤ 200000 then 75
+          else if f.agi ≤ 350000 then 50
+          else 25
+        let per := Int.tdiv (base * 324800) 296808
+        let raw := per * nmCtcN
+        if filing == "mfs" then divR .halfUp raw 2 else raw
+      else 0
+    -- § 7-2-18.31 (tax year 2026): refundable new solar market development credit, 10% of purchase/installation cost up to $6,000 (MFS halved).
+    let nmSolar :=
+      if !nmDep then
+        let raw := min 6000 (divR .halfUp (pos (intField h "solarInstallationCost") * 10) 100)
+        if filing == "mfs" then divR .halfUp raw 2 else raw
+      else 0
+    -- § 7-2-18.36 (tax year 2026): refundable clean car income tax credit ($3,000 new EV, $2,500 new PHEV/FCV or used EV, $2,000 used PHEV/FCV; MFS halved).
+    let nmCleanCar :=
+      if !nmDep then
+        let raw :=
+          (if boolField h "newElectricVehiclePurchased" false || boolField h "newEvPurchased" false then 3000 else 0) +
+          (if boolField h "newPhevPurchased" false || boolField h "newFuelCellVehiclePurchased" false then 2500 else 0) +
+          (if boolField h "usedElectricVehiclePurchased" false || boolField h "usedEvPurchased" false then 2500 else 0) +
+          (if boolField h "usedPhevPurchased" false || boolField h "usedFuelCellVehiclePurchased" false then 2000 else 0)
+        if filing == "mfs" then divR .halfUp raw 2 else raw
+      else 0
+    -- § 7-2-18.37 (tax year 2026): refundable clean car charging unit credit, up to $25,000 DC fast charger or $400 other EV charger (MFS halved).
+    let nmCharger :=
+      if !nmDep then
+        let isDc := boolField h "dcFastCharger" false
+        let dcCost := pos (intField h "dcFastChargerCost") + (if isDc then pos (intField h "evChargerCost") else 0)
+        let othCost := if isDc then 0 else pos (intField h "evChargerCost")
+        let raw := min 25000 dcCost + min 400 othCost
+        if filing == "mfs" then divR .halfUp raw 2 else raw
+      else 0
+    nmLictr + max nmReb143 nmReb18 + nmDayCare + nmMedCr + nmAdopt + nmCtc + nmSolar + nmCleanCar + nmCharger
+  -- NMSA 1978 § 7-2-18.35 (tax year 2026): nonrefundable home fire recovery credit up to $50,000 (3-yr carryforward, MFS halved).
+  let nmFireCr : Int :=
+    if p.state != "NM" || nmDep then 0 else
+    let raw := min 50000 (pos (intField h "wildfireReplacementCost"))
+    let cap := if filing == "mfs" then divR .halfUp raw 2 else raw
+    take r.1 cap
+  pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2 + kyEduCr + kyInvCr + kyPtetCr + nmRefCr + nmFireCr, taxLeft := pos (r.1 - kyEduCr - kyInvCr - nmFireCr), exCr := ex0 }
 
 /-- A part-year filer (`arrivalDate` / `departureDate` on an adult of the return) with the state's part-year income
 given as `<st>SourceIncome` / `<st>SourceWages` (income while resident plus state-source income while nonresident). -/

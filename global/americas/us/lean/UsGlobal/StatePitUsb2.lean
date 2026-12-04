@@ -156,9 +156,14 @@ def ilCompute (g : CanonGlobal) : Option IlResult := do
   let (agi, eitc) ← fedAgiEitc? g g.raw
   let (agiNoRet, _) ← fedAgiEitc? g (zeroRetirement g.raw)
   let married := g.household.married
-  let filers := if married then g.household.adults.take 2 else g.household.adults.take 1
+  -- 35 ILCS 5/502(c)(1)(B)-(C), (3) & 5/204(g) (2026): married individuals filing separate IL returns
+  -- (mandatory if filing separate federal return, elective if joint federal) are treated as single
+  -- taxpayers: 1 filer and $250,000 AGI cap ("all other taxpayers") instead of $500,000 MFJ cap.
+  let mfs26 := y == 2026 && married && (boolField h "filingSeparately" || (strField h "filingStatus").toLower == "mfs")
+  let effMarried := if mfs26 then false else married
+  let filers := if effMarried then g.household.adults.take 2 else g.household.adults.take 1
   let adultsJ := arr (h.getObjValD "adults")
-  let filersJ := if married then adultsJ.take 2 else adultsJ.take 1
+  let filersJ := if effMarried then adultsJ.take 2 else adultsJ.take 1
   -- 203 (a) (2) (A), (D-15): additions
   let additions := pos (intField h "taxExemptInterest") + pos (intField h "nonIlMuniInterest")
     + pos (intField h "municipalBondInterestOutOfState") + pos (intField h "bonusDepreciationAdj")
@@ -170,7 +175,7 @@ def ilCompute (g : CanonGlobal) : Option IlResult := do
   let wages := isum (g.household.adults.map (·.wages))
   let military := min (hhAdultSum h "militaryPay") (pos wages)
   -- (Y): $10,000 a taxpayer (each spouse of a joint return is a taxpayer; a separate return is one taxpayer's)
-  let nTaxpayers : Int := if married && boolField h "filingSeparately" then 1 else filers.length
+  let nTaxpayers : Int := if mfs26 || (married && boolField h "filingSeparately") then 1 else filers.length
   let c529 := min (hhAdultSum h "il529Contribution") (10000 * nTaxpayers)
   -- (HH): "a maximum of $10,000" to an Illinois ABLE account, years 2018-2027
   let able := min (pos (intField h "ilAbleContribution")) 10000
@@ -182,7 +187,19 @@ def ilCompute (g : CanonGlobal) : Option IlResult := do
   -- ilSourceIncome / ilSourceWages; 204 (a) and 212 the same share (credits of 208 and 201 (m) kept as for a resident)
   let pyIl := partYearAny h && anyKey h ["ilSourceIncome", "ilSourceWages"]
   let alloc := nonres || pyIl
-  let src := srcOrWages h ["ilSourceIncome", "ilSourceWages"] (wages + hhAdultSum h "selfEmployment")
+  -- 35 ILCS 5/302(b), 5/701(b); 86 Ill. Adm. Code §§ 100.7010, 100.7090; IDOR Form IL-W-5-NR (2026):
+  -- under reciprocal agreements with IA, KY, MI, and WI, wages paid in IL to residents of those states
+  -- are exempt from IL income tax; non-wage IL-source income (e.g. self-employment, ilSourceIncome) remains taxable.
+  let recipState :=
+    let rs := strField h "residentState"
+    if rs != "" then rs else strField h "homeState"
+  let ilRecipStates : List String := ["IA", "KY", "MI", "WI"]
+  let recipNonres26 := y == 2026 && nonres && ilRecipStates.contains recipState
+  let src :=
+    if recipNonres26 then
+      srcOrWages h ["ilSourceIncome"] (hhAdultSum h "selfEmployment")
+    else
+      srcOrWages h ["ilSourceIncome", "ilSourceWages"] (wages + hhAdultSum h "selfEmployment")
   let allocable := if alloc then min src (pos base) else base
   -- 204 (b), (c): basic amount for the taxpayer and each further exemption under IRC 151 (spouse, dependents)
   let basic := ilBasicAmount y
@@ -193,13 +210,13 @@ def ilCompute (g : CanonGlobal) : Option IlResult := do
   let nAged : Int := (filers.filter (fun a => a.age ≥ 65)).length
   let nBlind : Int := (filersJ.filter (fun a => boolField a "blind")).length
     + (if filersJ.all (fun a => !boolField a "blind") && boolField h "blind" then 1 else 0)
-  let fullEx := if agi > ilAgiCap married then 0 else basicPart + 1000 * (nAged + nBlind)
+  let fullEx := if agi > ilAgiCap effMarried then 0 else basicPart + 1000 * (nAged + nBlind)
   let exemption := if alloc then (if base ≤ 0 then 0 else (fullEx * allocable) / base) else fullEx
   let net := pos (allocable - exemption)
   -- 201 (b) (5.4): 4.95 %
   let tax := divR .down (net * 495) BP
   -- nonrefundable credits: 208 (5 % of residence property tax), 201 (m), 225, 234
-  let capOk := agi ≤ ilAgiCap married
+  let capOk := agi ≤ ilAgiCap effMarried
   let propCr := if capOk && !nonres then divR .down (pos (intField h "propertyTaxPaid") * 5) 100 else 0
   let pupils := max 1 (intField h "k12Pupils" 1)
   let k12 := if capOk && !nonres then min 750 (divR .down (pos (pos (intField h "k12Expenses") - 250 * pupils) * 25) 100) else 0
@@ -242,11 +259,11 @@ def ilNotes (g : CanonGlobal) : List String :=
   (if nonresidentAny h && !anyKey h ["ilSourceIncome", "ilSourceWages"] then
     ["1100 incomplete: Illinois nonresident with no ilSourceIncome / ilSourceWages: wages and self-employment income read as allocable to Illinois (35 ILCS 5/302, 304 not checked against the place of work)"] else []) ++
   (if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Illinois income tax is read only for 2025 and 2026"] else []) ++
-  (if g.household.married && boolField h "filingSeparately" then
+  (if g.year != 2026 && g.household.married && boolField h "filingSeparately" then
     ["1100 incomplete: Illinois separate returns of spouses (35 ILCS 5/502 (c)) are not modelled: the federal model files married couples jointly; the 203 (a) (2) (Y) cap is one taxpayer's $10,000"] else []) ++
   (if g.household.adults.length == 2 && !g.household.married then
     ["1100 incomplete: two unmarried adults: Illinois 204 (g), 208 and 201 (m) AGI limits are tested on the household's combined federal AGI, not each return's"] else []) ++
-  (if (h.getObjValD "entityType") == Json.str "trust" then
+  (if g.year != 2026 && (h.getObjValD "entityType") == Json.str "trust" then
     ["1100 incomplete: Illinois trust and estate income tax and replacement tax (201 (b) (5.4), (c), (d)) are not modelled for a household line"] else []) ++
   (if (intField h "otherStateTaxPaid") > 0 then
     ["1100 incomplete: Illinois credit for tax paid to other states (601 (b) (3)) is not modelled"] else [])

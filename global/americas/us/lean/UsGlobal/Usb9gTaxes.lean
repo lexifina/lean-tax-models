@@ -212,14 +212,37 @@ def r_612025ca (g : CanonGlobal) : List Charge :=
        (level := .state) (statute := s!"NMSA 1978 § 7-17-5(A)(1)-(9): spirits $1.60/L, beer $0.41/gal, wine $0.45/L, fortified $1.50/L; {g.year}")]
 
 -- snippet 6257726e
--- USC-DE-6257726e | 30 Del. C. § 1902(a)
+-- USC-DE-6257726e | 30 Del. C. §§ 1902(a), (b)(8)-(9), 1903(a)(2)h.-i., (b)(6), 1904(a)-(f)
 def r_6257726e (g : CanonGlobal) : List Charge :=
   match input g "deCorporateIncome" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .cit s!"Delaware corporate income tax" (pos (intField o "taxableIncome")) id (fun x => bpOf x 870)
-       (level := .state) (statute := s!"30 Del. C. § 1902(a): 8.7% corporate income tax; {g.year}")]
+    if g.year == 2026 && boolField o "sCorp" then
+      [charge .cit s!"Delaware corporate income tax" 0 id (fun _ => 0)
+         (level := .state) (statute := s!"30 Del. C. § 1902(b)(9): federal S corporation exempt from 8.7% corporate income tax (no minimum CIT); {g.year}")]
+    else if g.year == 2026 && (boolField o "intangibleHoldingCompany" || boolField o "delawareHolding") then
+      [charge .cit s!"Delaware corporate income tax" 0 id (fun _ => 0)
+         (level := .state) (statute := s!"30 Del. C. § 1902(b)(8); § 1904(f): intangible holding company exempt from 8.7% corporate income tax; {g.year}")]
+    else if g.year == 2026 then
+      -- 30 Del. C. § 1903(a)(2)h.-i.: NOL carryback capped at $30,000; carryforward limited to federal deduction
+      -- 30 Del. C. § 1903(b)(6)a.5., b.3.: single-sales-factor apportionment when totalSales > 0
+      -- 30 Del. C. § 1904(a)-(e): separate-entity filing (consolidated returns prohibited; affiliate losses excluded)
+      let nolCb := min 30000 (pos (intField o "nolCarryback"))
+      let nolCfRaw := pos (intField o "nolCarryforward")
+      let nolCf := if has o "federalNolCarryforward" then min nolCfRaw (pos (intField o "federalNolCarryforward")) else nolCfRaw
+      let netInc := pos (pos (intField o "taxableIncome") - nolCb - nolCf)
+      let totSales := pos (intField o "totalSales")
+      let base :=
+        if totSales > 0 then
+          let deSales := min totSales (pos (intField o "deSales"))
+          divR .halfUp (netInc * deSales) totSales
+        else netInc
+      [charge .cit s!"Delaware corporate income tax" base id (fun x => bpOf x 870)
+         (level := .state) (statute := s!"30 Del. C. §§ 1902(a), 1903(a)(2)h.-i., 1903(b)(6), 1904(a)-(e): 8.7% corporate income tax (separate filing, $30k NOL carryback cap, single-sales-factor apportionment); {g.year}")]
+    else
+      [charge .cit s!"Delaware corporate income tax" (pos (intField o "taxableIncome")) id (fun x => bpOf x 870)
+         (level := .state) (statute := s!"30 Del. C. § 1902(a): 8.7% corporate income tax; {g.year}")]
 
 -- snippet 667ee21a
 -- USC-HI-667ee21a | HRS § 237-8.6, § 46-16.8
@@ -1532,11 +1555,142 @@ def r_il_rut50 (g : CanonGlobal) : List Charge :=
     [charge .excise "Illinois private party vehicle use tax (RUT-50)" price id (fun _ => fee)
        (level := .state) (statute := s!"625 ILCS 5/3-1001 (P.A. 102-353); {g.year}")]
 
+/-!
+### Illinois 2026 Trust & Estate PIT + PPRT, Employer Withholding, and Employer UI Rules
+- USC-IL-811ab599 | 35 ILCS 5/201(b)(5.4), (c), (d), 5/204(b) (ilga.gov held/archive):
+  - Trust & estate PIT: "an amount equal to 4.95% of the taxpayer's net income for the taxable year."
+  - Trust PPRT: 1.5% of net income on every trust (estates exempt from PPRT under 5/201(c)).
+  - Basic exemption under 5/204(b): $1,000 when computing from baseIncome; taxableIncome is net income.
+- USC-IL-506c3a77 | 35 ILCS 5/701, 5/702, 5/704A; 2026 Booklet IL-700-T (R-12/25, eff. Jan 1, 2026):
+  - Automated Payroll Formula: 4.95% * (Wages - ((Line 1 allowances * $2,925) + (Line 2 allowances * $1,000)) / payPeriods)
+    + additional withholding.
+- USC-IL-deaf97bd, USC-IL-3fd2c865, USC-IL-fa028409 | 820 ILCS 405/205(B)(3),(4),(6),(7), 211.2, 211.4(A)(1), 211.5,
+  235(I)(A), 1500, 1506.1(E),(G), 1506.3(A); IDES Form EA-50 (11/2025, 2026 rates):
+  - 2026 Wage Limitation: $14,250 per worker.
+  - 2026 State Experience Factor: 102%; Fund Building Rate: 0.550%.
+  - 2026 experience-rated min: 0.750%, max: 7.050%, new-employer entry: 3.350%.
+  - Small-employer cap (820 ILCS 405/1506.1(G)): total quarterly wages < $50,000 and rate > 5.400% -> 5.400% (+ Sec. 1507.1(C) penalty).
+  - Coverage thresholds: general ($1,500/qtr or 1+ worker 20+ wks), domestic ($1,000/qtr), agricultural ($20,000/qtr or 10+ workers 20+ wks),
+    nonprofit (4+ workers 20+ wks).
+-/
+
+private def ilRecObj (g : CanonGlobal) : Json :=
+  let h := g.household.raw
+  if strField h "usState" != "" then h
+  else
+    let c := g.raw.getObjValD "company"
+    if strField c "usState" != "" then c else g.raw
+
+def r_il_fiduciary (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src := match input g "ilFiduciary" with | some o => o | none => ilRecObj g
+  let st := strField src "usState"
+  let isIl := st == "IL" || (input g "ilFiduciary").isSome
+  let ent := (strField src "entityType").toLower
+  if !isIl || (ent != "trust" && ent != "estate") then [] else
+  let net :=
+    if has src "taxableIncome" || has src "netIncome" then
+      pos (intField src "taxableIncome") + pos (intField src "netIncome")
+    else if has src "baseIncome" then
+      pos (pos (intField src "baseIncome") - 1000)
+    else 0
+  if net == 0 then [] else
+  let pit := divR .down (net * 495) 10000
+  let pitCh := charge .pit "Illinois fiduciary income tax" net id (fun _ => pit)
+    (level := .state) (statute := s!"35 ILCS 5/201(b)(5.4), 5/204(b): 4.95% {ent} net income tax; 2026")
+  if ent == "trust" then
+    let pprt := divR .down (net * 150) 10000
+    [pitCh, charge .pit "Illinois fiduciary Personal Property Replacement Tax" net id (fun _ => pprt)
+      (level := .state) (statute := "35 ILCS 5/201(c), (d): 1.5% trust Personal Property Replacement Tax (estates exempt); 2026")]
+  else
+    [pitCh]
+
+def r_il_withholding (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let o := ilRecObj g
+  let src := match input g "ilWithholding" with | some x => x | none => o
+  let isIl := strField src "usState" == "IL" || strField o "usState" == "IL" || (input g "ilWithholding").isSome
+  let triggered := (input g "ilWithholding").isSome || boolField o "employer"
+  let wages := pos (intField src "wages")
+  if !isIl || !triggered || wages == 0 then [] else
+  let line1 := pos (intField src "allowances") + pos (intField src "line1Allowances")
+  let line2 := pos (intField src "line2Allowances")
+  let periods := if has src "payPeriods" then max 1 (intField src "payPeriods") else 1
+  let addl := pos (intField src "additionalWithholding")
+  let annualEx := line1 * 2925 + line2 * 1000
+  let num := pos (wages * periods - annualEx) * 495
+  let wh := divR .halfUp num (10000 * periods) + addl
+  [charge .pit "Illinois employer income tax withholding" wages (fun _ => pos (wages - divR .halfUp annualEx periods))
+    (fun _ => wh) (level := .state)
+    (statute := s!"35 ILCS 5/701, 5/702, 5/704A; 2026 Booklet IL-700-T (R-12/25): 4.95% withholding, Line 1=$2,925 ({line1}), Line 2=$1,000 ({line2}), periods={periods}; 2026")]
+
+def r_il_ui_employer (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let o := ilRecObj g
+  let src := match input g "ilUiEmployer" with | some x => x | none => o
+  let isIl := strField src "usState" == "IL" || strField o "usState" == "IL" || (input g "ilUiEmployer").isSome
+  let triggered := (input g "ilUiEmployer").isSome
+    || has src "employerType"
+    || has src "quarterlyPayroll"
+    || has src "quarterlyWages"
+    || (boolField src "employer" && (has src "payroll" || has src "taxableWages" || has src "uiRateBp" || has src "benefitRatioBp" || has src "rateTier"))
+  if !isIl || !triggered then [] else
+  let empType :=
+    let t := (strField src "employerType").toLower
+    if t == "" then "general" else t
+  let qWages := if has src "quarterlyWages" then pos (intField src "quarterlyWages") else pos (intField src "quarterlyPayroll")
+  let annPayroll := pos (intField src "payroll")
+  let effQWages := if qWages > 0 then qWages else if annPayroll > 0 then annPayroll / 4 else 0
+  let employees := pos (intField src "employees")
+  let weeks := if has src "weeks" then pos (intField src "weeks") else if employees > 0 then 20 else 0
+  let covered :=
+    if empType == "domestic" then effQWages >= 1000
+    else if empType == "agricultural" || empType == "ag" then effQWages >= 20000 || (employees >= 10 && weeks >= 20)
+    else if empType == "nonprofit" || empType == "501c3" then employees >= 4 && weeks >= 20
+    else effQWages >= 1500 || (employees >= 1 && weeks >= 20)
+  if !covered then
+    [charge .payroll "Illinois employer UI contribution" 0 id (fun _ => 0)
+      (level := .state)
+      (statute := s!"820 ILCS 405/205, 211.2, 211.4, 211.5: {empType} employer below UI coverage threshold (qWages={effQWages}, employees={employees}, weeks={weeks}); 2026")]
+  else
+    -- Rates in thousandths of 1% (denominator 100,000): min 750 (0.750%), entry 3350 (3.350%), cap 5400 (5.400%), max 7050 (7.050%)
+    let rawRate : Int :=
+      if has src "uiRateThousandths" then
+        min 7050 (max 750 (pos (intField src "uiRateThousandths")))
+      else if has src "uiRateBp" then
+        min 7050 (max 750 (pos (intField src "uiRateBp") * 10))
+      else if has src "benefitRatioBp" then
+        -- Benefit ratio (bp) * 102% rounded to nearest 0.1% (100 thousandths) + 0.550% fund building (550), clamped [750, 7050]
+        let prodTenths := divR .halfUp (pos (intField src "benefitRatioBp") * 102) 1000
+        min 7050 (max 750 (prodTenths * 100 + 550))
+      else
+        let tier := (strField src "rateTier").toLower
+        if tier == "min" || tier == "minimum" then 750
+        else if tier == "max" || tier == "maximum" then 7050
+        else 3350
+    let penalty := pos (intField src "penaltyRateBp") * 10
+    let smallCap := qWages > 0 && qWages < 50000 && rawRate > 5400
+    let effRate := if smallCap then 5400 + penalty else rawRate + penalty
+    let baseWages :=
+      if has src "taxableWages" then pos (intField src "taxableWages")
+      else if qWages > 0 then qWages
+      else annPayroll
+    let taxable :=
+      if has src "taxableWages" then baseWages
+      else if employees > 0 then min baseWages (employees * 14250)
+      else baseWages
+    let due := divR .halfUp (taxable * effRate) 100000
+    let capNote := if smallCap then "; small-employer 5.400% cap applied (820 ILCS 405/1506.1(G), qWages < $50,000)" else ""
+    [charge .payroll "Illinois employer UI contribution" baseWages (fun _ => taxable) (fun _ => due)
+      (level := .state)
+      (statute := s!"820 ILCS 405/205, 235(I)(A), 1500, 1506.1(E),(G), 1506.3(A); IDES EA-50 (11/2025): 2026 wage base $14,250, rate {effRate}/1000% (min 0.750%, max 7.050%, fund building 0.550%){capNote}; 2026")]
+
 def family : Family :=
-  { name := "IL estate, utility excise, ROT sourcing/exemptions, and RUT-50 rules (2026)",
+  { name := "IL estate, utility excise, ROT sourcing/exemptions, RUT-50, fiduciary, withholding, and UI rules (2026)",
     covers := [],
     run := fun _ g _ =>
-      r_il_estate g ++ r_il_utility g ++ r_il_sourcing g ++ r_il_rot_exemption g ++ r_il_rut50 g }
+      r_il_estate g ++ r_il_utility g ++ r_il_sourcing g ++ r_il_rot_exemption g ++ r_il_rut50 g
+        ++ r_il_fiduciary g ++ r_il_withholding g ++ r_il_ui_employer g }
 
 end IlRules
 

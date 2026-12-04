@@ -171,7 +171,10 @@ def multPfaCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   if !yearOk g || !isMultnomah h then [] else
   let res := boolField h "multnomahResident" (boolField h "resident" true)
-  let base := if res then orTaxableIncome g else pos (intField h "multnomahSourcedIncome")
+  -- Multnomah County Code § 11.504 (portland.gov/revenue/personal-tax, fetched 2026-12-04):
+  -- "if you were not a resident of Multnomah County during the year but you earned income in Multnomah County or received income from Multnomah County sources"
+  let ms := pos (intField h "multnomahSourcedIncome")
+  let base := if res then orTaxableIncome g else if ms > 0 then ms else if g.year == 2026 then pos (intField h "countySourceIncome") else 0
   let joint := orJoint g
   let t1 : Int := if joint then 200000 else 125000
   let t2 : Int := if joint then 400000 else 250000
@@ -593,7 +596,12 @@ SHA256 e0cbff39): assessment level percentages by Cook County real property clas
 - Class 6b (§§ 74-63(7), 74-64(7)): industrial incentive, 10% yrs 1-10 (and 10-yr renewals), 15% yr 11, 20% yr 12, 25% after.
 - Class C (§§ 74-63(8), 74-64(8)): remediated property incentive, 10% yrs 1-10, 15% yr 11, 20% yr 12, 25% after.
 - Class 7c (§§ 74-63(11), 74-64(11), Ord. 26-0936): 5-yr renewable commercial urban relief, 10% yrs 1-3, 15% yr 4, 20% yr 5, 25% after.
+- Class 7a & 7b (§ 74-64(9)-(10), held Ord. 24-3623): "Ten percent for first ten years, 15 percent in year 11 and 20 percent in year 12", 25% after.
 - Class 7d (§§ 74-63(12), 74-64(12), Ord. 26-0936): food-desert grocery store, 10% yrs 1-10 (one 12-yr renewal), 15% yr 11, 20% yr 12, 25% after.
+- Class 8 (§ 74-64(13), held Ord. 24-3623): "Ten percent for first ten years and for any subsequent ten-year renewal periods; if the incentive is not renewed, 15 percent in year 11 and 20 percent in year 12", 25% after.
+- Class 8 MICRO (§ 74-64(14), held Ord. 24-3623): "Ten percent for 30 years with no renewal periods", 25% after.
+- Class 9 (§ 74-64(15), held Ord. 24-3623): "Ten percent for an initial ten-year period, renewable upon application for additional ten-year periods."
+- Class S (§ 74-64(16), held Ord. 24-3623): "Ten percent for the term of the Section 8 contract renewal under the mark up to market option, as defined herein, and for any additional terms of renewal".
 - Class L (§ 74-63(17), Ord. 24-3623): landmark commercial/industrial rehab >=50% market value, 10% yrs 1-10, 15% yr 11, 20% yr 12, 25% after.
 - Class 10 (§ 74-63(18), Ord. 24-3623): non-owner-occupied licensed B&B <=6 units, 10%.
 Guarded to tax year 2026; uses IDOR final 2025 Cook equalizer 3.0300 (equalizerBp default 30300),
@@ -606,7 +614,10 @@ def cookClassPct (cls : String) (mv incYr rehab units : Int) (hasRehab hasUnits 
   if c == "1" || c == "2" || c == "3" then 10
   else if c == "4" then 20
   else if c == "5a" || c == "5b" then 25
-  else if c == "6b" || c == "c" || c == "7d" then yr12
+  else if c == "6b" || c == "c" || c == "7a" || c == "7b" || c == "7d" || c == "8" then yr12
+  else if c == "8_micro" || c == "8 micro" || c == "8micro" then
+    if y ≤ 30 then 10 else 25
+  else if c == "9" || c == "s" then 10
   else if c == "7c" then
     if y ≤ 3 then 10 else if y == 4 then 15 else if y == 5 then 20 else 25
   else if c == "l" then
@@ -655,6 +666,13 @@ def cookCountyPropertyF : Family :=
 #guard cookClassPct "L" 2000000 1 800000 0 true false false == 25
 #guard cookClassPct "10" 650000 1 0 5 false true false == 10
 #guard cookClassPct "10" 650000 1 0 7 false true false == 25
+#guard cookClassPct "7a" 2000000 5 0 0 false false false == 10
+#guard cookClassPct "7b" 2000000 11 0 0 false false false == 15
+#guard cookClassPct "8" 3000000 3 0 0 false false false == 10
+#guard cookClassPct "8_MICRO" 5000000 15 0 0 false false false == 10
+#guard cookClassPct "8_MICRO" 5000000 31 0 0 false false false == 25
+#guard cookClassPct "9" 4000000 1 0 0 false false false == 10
+#guard cookClassPct "S" 3500000 1 0 0 false false false == 10
 
 
 /-! ## Michigan city income taxes (Uniform City Income Tax Ordinance, MCL §§ 141.501–141.787)
@@ -873,8 +891,10 @@ def moEarningsTaxCharges (g : CanonGlobal) : List Charge :=
         else if res then earned
         else if hasK h "moCitySourceEarnings" then pos (intField h "moCitySourceEarnings")
         else if hasK h "citySourceIncome" then pos (intField h "citySourceIncome")
-        else if hasK h "cityWorkDays" && hasK h "totalWorkDays" && intField h "totalWorkDays" > 0 then
-          let wd := min (pos (intField h "cityWorkDays")) (pos (intField h "totalWorkDays"))
+        else if (hasK h "cityWorkDays" || hasK h "workDaysInCity") && hasK h "totalWorkDays" && intField h "totalWorkDays" > 0 then
+          -- RSMo §§ 92.111, 92.115, 92.120 nonresident work-day allocation (accepts cityWorkDays or workDaysInCity)
+          let wdRaw := if hasK h "cityWorkDays" then pos (intField h "cityWorkDays") else pos (intField h "workDaysInCity")
+          let wd := min wdRaw (pos (intField h "totalWorkDays"))
           divR .halfUp (earned * wd) (pos (intField h "totalWorkDays"))
         else earned
       let due := moEarningsCalc base
@@ -1424,12 +1444,126 @@ def orWeightMileCharges (g : CanonGlobal) : List Charge :=
   [flatCharge .useOfGoods "Oregon heavy vehicle weight-mile tax" due (level := .state) (bearer := .entity) (base := miles)
     (statute := s!"ORS §§ 825.474, 825.476 (weight-mile tax: {wt} lbs, {axles} axles, rate {rate} tenths of a mill/mi); 2026")]
 
+/-! ### Lane Transit District, Oregon transit withholding penalty, and Metro SHS / Multnomah PFA compliance (2026)
+
+Official sources read and hashed (uso54, Dec 2026):
+1. Lane Transit District (https://www.ltd.org/about/transit-tax/, sha256 3a8cb5952baf5132...) & Oregon DOR
+   (https://www.oregon.gov/dor/programs/businesses/Pages/Lane-County-Transit-District-Payroll-Tax.aspx, sha256 270e5ef5813dfbf0...):
+   ORS 267.385; LTD Ord. 50 (Payroll Tax) & Ord. 51 (Self-Employment Tax).
+   Verbatim: "The transit tax rate is 0.80% of the wages paid by an employer and the net earnings from self-employment
+   for services performed within the LTD District boundary."
+   Conditions (2026): usState == "OR" and district == "LTD" / "LaneTransit" / ltdDistrict = true (modelled);
+   501(c)(3) / exempt employer flag `exemptEmployer` (input flag); self-employment $400 NESE exclusion and 92.35% IRC § 1402
+   factor with optional `ltdSeShare` percent apportionment (modelled); hospital/household exclusions via input base.
+2. Oregon DOR Statewide Transit Tax (https://www.oregon.gov/dor/programs/businesses/pages/statewide-transit-tax.aspx,
+   sha256 56050b7f3fceb333...) & LTD page (sha256 3a8cb5952baf5132...): ORS 320.550.
+   Verbatim: "We can assess penalties for knowingly failing to deduct and withhold the tax of $250 per employee,
+   up to $25,000 for each tax period."
+   Conditions (2026): usState == "OR", `knowingFailureToWithhold = true` (input flag), `employees` count (modelled).
+3. City of Portland Revenue Division (https://www.portland.gov/revenue/personal-tax, sha256 21cd6a24e50a1db5...) &
+   Multnomah County Code Ch. 11 (multco.us MCC Ch. 11 PDF, sha256 6ae699a66e110be2...): Metro Code Ch. 7.05; MCC §§ 11.540(D)-(F), 11.546(B).
+   Verbatim: "You may be subject to a penalty for underpaying your tax liability if, by the original due date of the return,
+   timely payments are not made which are either: At least 90% of the total tax balance due, or 100% of the prior year's
+   tax liability paid by the original due date. If you did not satisfy either requirement, you will be charged an underpayment
+   penalty of 5% of the unpaid tax, but not less than $5." "There is no quarterly underpayment interest assessed if:
+   Quarterly estimated payments were not required because the total tax liability of the prior year was less than $1,000."
+   "civil penalties of $500 per violation of Metro and Multnomah County tax codes."
+   Conditions (2026): usState == "OR", isMetro / isMultnomah (modelled), explicit keys `priorYearTax`/`quarterlyPaid`
+   and/or `civilViolations`/`frivolousPosition` (input flags; quarterly timing compliance represented by `quarterlyPaid`).
+-/
+
+def inLtd (j : Json) : Bool :=
+  strField j "usState" == "OR" && ((strField j "district").toUpper == "LTD"
+    || strField j "district" == "LaneTransit" || boolField j "ltdDistrict")
+
+def ltdRate : Int := 8000 -- per 1,000,000 (0.80%), 2026
+
+def ltdSe (nese : Int) : Int := divR .halfUp (pos (nese - 400) * ltdRate) 1000000
+
+def ltdCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  if g.entity == .company then
+    let c := g.raw.getObjValD "company"
+    if !inLtd c || boolField c "exemptEmployer" then [] else
+    let w := pos (intField c "ltdPayroll" (intField c "employerPayroll" (intField c "payroll")))
+    let tax := divR .halfUp (w * ltdRate) 1000000
+    if tax == 0 then [] else
+    [flatCharge .payroll "Lane Transit District employer payroll tax" tax (level := .local) (bearer := .entity) (base := w)
+      (statute := "ORS 267.385; LTD Ord. 50 (0.80% of wages paid for services within the Lane Transit District); Lane County, OR; 2026")]
+  else
+    let h := hr g
+    if !inLtd h then [] else
+    let share : Int := max 0 (min 100 (intField h "ltdSeShare" 100))
+    let adults := g.household.adults
+    let neses : List Int :=
+      if hasK h "netSelfEmploymentEarnings" && adults.length <= 1 then [pos (intField h "netSelfEmploymentEarnings")]
+      else adults.map (fun a => divR .down (pos a.selfEmployment * 9235) 10000)
+    let adjNeses := neses.map (fun n => divR .down (n * share) 100)
+    let tax := isum (adjNeses.map ltdSe)
+    if tax == 0 then [] else
+    [flatCharge .payroll "Lane Transit District self-employment tax" tax (level := .local) (bearer := .entity) (base := isum adjNeses)
+      (statute := "ORS 267.385; LTD Ord. 51 (0.80% of net earnings from self-employment over $400 within LTD); Lane County, OR; 2026")]
+
+def orTransitPenaltyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src := orSrcJson g
+  if strField src "usState" != "OR" || !boolField src "knowingFailureToWithhold" then [] else
+  let emps := pos (intField src "employees")
+  if emps == 0 then [] else
+  let pen := min (emps * 250) 25000
+  [flatCharge .payroll "Oregon statewide transit tax employer failure-to-withhold penalty" pen
+    (level := .state) (bearer := .entity) (base := emps)
+    (statute := "ORS 320.550 (knowingly failing to deduct and withhold statewide transit tax: $250 per employee, up to $25,000 per tax period); State of Oregon; 2026")]
+
+def orLocalEstUnderpayPen (prior curr paid : Int) : Int :=
+  if curr ≤ 0 || prior < 1000 || paid ≥ prior || paid * 100 ≥ curr * 90 then 0
+  else
+    let unpaid := pos (curr - paid)
+    if unpaid == 0 then 0 else max 5 (divR .halfUp (unpaid * 5) 100)
+
+def orLocalComplianceCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src := orSrcJson g
+  if strField src "usState" != "OR" then [] else
+  let hasEst := hasK src "priorYearTax" || hasK src "quarterlyPaid"
+  let hasCiv := hasK src "civilViolations" || boolField src "frivolousPosition"
+  if !hasEst && !hasCiv then [] else
+  let prior := pos (intField src "priorYearTax")
+  let curr := if hasK src "currentYearTax" then pos (intField src "currentYearTax") else prior
+  let paid := pos (intField src "quarterlyPaid")
+  let estPen := if hasEst then orLocalEstUnderpayPen prior curr paid else 0
+  let civPen := pos (intField src "civilViolations") * 500 + (if boolField src "frivolousPosition" then 500 else 0)
+  let total := estPen + civPen
+  if total == 0 then [] else
+  let shs : List Charge :=
+    if !isMetro src then [] else
+    [flatCharge .pit "Metro supportive housing services compliance and estimated tax penalty" total
+      (level := .local) (bearer := .entity) (base := curr)
+      (statute := s!"Metro Code Ch. 7.05 (civil penalty $500/violation; estimated tax safe harbor 100% prior year or 90% current year, 5% min $5 underpayment penalty; est={estPen}, civ={civPen}); Portland Metro, OR; 2026")]
+  let pfa : List Charge :=
+    if !isMultnomah src then [] else
+    [flatCharge .pit "Multnomah County Preschool for All compliance and estimated tax penalty" total
+      (level := .local) (bearer := .entity) (base := curr)
+      (statute := s!"Multnomah County Code Ch. 11 §§ 11.540(D)-(F), 11.546(B) (civil penalty $500/violation; estimated tax safe harbor 100% prior year or 90% current year, 5% min $5 underpayment penalty; est={estPen}, civ={civPen}); Multnomah County, OR; 2026")]
+  shs ++ pfa
+
+#guard ltdSe 100400 == 800
+#guard ltdSe 400 == 0
+#guard divR .halfUp (300000 * ltdRate) 1000000 == 2400
+#guard min (20 * 250) 25000 == 5000
+#guard min (120 * 250) 25000 == 25000
+#guard orLocalEstUnderpayPen 1500 1500 1500 == 0
+#guard orLocalEstUnderpayPen 2500 3000 1000 == 100
+#guard orLocalEstUnderpayPen 2500 3000 2700 == 0
+#guard orLocalEstUnderpayPen 900 2000 0 == 0
+
 def orExtraF : Family :=
-  { name := "1200/4300/5200 Oregon 2026 local business, withholding, Portland special, estate NR & weight-mile taxes",
+  { name := "1200/4300/5200 Oregon 2026 local business, withholding, Portland special, estate NR, weight-mile, LTD & compliance taxes",
     covers := [],
     run := fun _ g _ =>
       orLocalWithholdingCharges g ++ orLocalBusinessCharges g ++ portlandSpecialCharges g
-        ++ orEstateNrCharges g ++ orWeightMileCharges g }
+        ++ orEstateNrCharges g ++ orWeightMileCharges g
+        ++ ltdCharges g ++ orTransitPenaltyCharges g ++ orLocalComplianceCharges g }
 
 #guard orEstateTaxTable 999999 == 0
 #guard orEstateTaxTable 1500000 == 50000

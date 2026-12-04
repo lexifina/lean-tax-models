@@ -198,27 +198,203 @@ def charges (g : CanonGlobal) : List Charge :=
   let src : Int := pos (intField h "njSourceIncome" (intField h "njSourceWages" srcDefault))
   let pct : Int := if gross ≤ 0 then 0 else divR .halfUp (src * 10000) gross
   let nrTax : Int := if exempt then 0 else divR .down (njTax joint tiNoPt * pct) 10000
+  -- N.J.S.A. 54A:11-3 (NJ Health Insurance Market Preservation Act; NJ-1040 2025 instructions Worksheet L,
+  -- nj.gov/treasury/taxation/pdf/current/1040i.pdf; 2026 bronze-plan monthly premium $409/person up to 5
+  -- persons = $4,908-$24,540/yr from nj.gov/treasury/taxation/estimate-calc-2026.shtml):
+  -- Shared Responsibility Payment for residents lacking minimum essential coverage (key `uninsuredMonths`, 2026+).
+  -- Exempt at or below NJ filing threshold ($10,000 single/MFS, $20,000 MFJ/HoH/QW); otherwise lesser of
+  -- state bronze-plan cap or greater of 2.5% of excess income over threshold or flat rate ($695/adult,
+  -- $347.50/child, capped at $2,085/yr), prorated by uninsuredMonths/12.
+  let uninsMos : Int := min 12 (pos (intField h "uninsuredMonths"))
+  let srpCharges : List Charge :=
+    if !resident || y < 2026 || uninsMos ≤ 0 then [] else
+    let srpThr : Int := if joint then 20000 else 10000
+    let srpInc : Int := if gross > 0 then gross else pos (intField h "wages") + pos (intField h "income")
+    let srpExcess : Int := pos (srpInc - srpThr)
+    let srpDue : Int :=
+      if srpInc ≤ srpThr then 0 else
+      let incAmt : Int := divR .halfUp (srpExcess * 25 * uninsMos) (1000 * 12)
+      let nAdSrp : Int := max 1 filers.length
+      let nChSrp : Int := hh.children.length
+      let flatYrCents : Int := min 208500 (69500 * nAdSrp + 34750 * nChSrp)
+      let flatAmt : Int := divR .halfUp (flatYrCents * uninsMos) (100 * 12)
+      let hhSz : Int := min 5 (nAdSrp + nChSrp)
+      let bronzeCap : Int := 409 * hhSz * uninsMos
+      min bronzeCap (max incAmt flatAmt)
+    [charge .other "New Jersey health insurance shared responsibility payment" srpInc (fun _ => srpExcess) (fun _ => srpDue)
+      (level := .state)
+      (statute := "N.J.S.A. 54A:11-3 (greater of 2.5% excess income over NJ filing threshold or $695/adult, $347.50/child max $2,085, capped at 2026 NJ bronze plan $409/mo per person up to 5)")]
+
   if !resident then
   [charge .pit "New Jersey gross income tax (nonresident)" gross (fun _ => tiNoPt) (fun _ => nrTax) (level := .state)
     (statute := "NJ-1040NR instructions 2025 lines 39-42 (statute text of 54A:5-8 not held) (tax on taxable income from everywhere times the income percentage, New Jersey-source gross income over gross income, four decimals); 54A:2-1 rates; 54A:2-4 threshold on income from everywhere; resident credits not allowed; not modelled: part-year residents, lines 43-45 credits")]
   else
   [charge .pit "New Jersey gross income tax" gross (fun _ => ti) (fun _ => tax)
     (credit := min tax osCr + ptCredit + careCr + njEitc + njCtc) (refundable := true) (level := .state)
-    (statute := s!"N.J.S. 54A:2-1 {if joint then "a." else "b."} (7) (1.4 %-10.75 %), 54A:2-4 (no tax at or below the threshold), 54A:3-1 (exemptions $1,000, dependants $1,500, 65+ and blind/disabled $1,000, veteran $6,000), 54A:3-3 (medical over 2 %), 54A:3A-17, 3A-20 (property tax deduction or $50 credit), 54A:4-1 (other states), 54A:4-17 (child care), 54A:5-1 (categories, no cross-category loss), 54A:6-2 (Social Security), 54A:6-10 b. (pension exclusion), 54A:6-21 (401(k) only), 54A:3-10 to 3-12 (college deductions), 54A:3-1 (b) college-student exemption. NJEITC 40 % of federal EIC (NJ-1040 line 58), child tax credit by taxable income to $80,000 (line 65); NJEITC $260 for filers without a qualifying child who fail only the federal age test; not modelled: separated married filing separately, other exemptions added after the 2021 text")]
+    (statute := s!"N.J.S. 54A:2-1 {if joint then "a." else "b."} (7) (1.4 %-10.75 %), 54A:2-4 (no tax at or below the threshold), 54A:3-1 (exemptions $1,000, dependants $1,500, 65+ and blind/disabled $1,000, veteran $6,000), 54A:3-3 (medical over 2 %), 54A:3A-17, 3A-20 (property tax deduction or $50 credit), 54A:4-1 (other states), 54A:4-17 (child care), 54A:5-1 (categories, no cross-category loss), 54A:6-2 (Social Security), 54A:6-10 b. (pension exclusion), 54A:6-21 (401(k) only), 54A:3-10 to 3-12 (college deductions), 54A:3-1 (b) college-student exemption. NJEITC 40 % of federal EIC (NJ-1040 line 58), child tax credit by taxable income to $80,000 (line 65); NJEITC $260 for filers without a qualifying child who fail only the federal age test; not modelled: separated married filing separately, other exemptions added after the 2021 text")] ++ srpCharges
 
 /-- New Jersey sales tax (N.J.S. 54:32B) on purchases[] with `salesTaxState` "NJ": 54:32B-3 6.625 % from 2018;
 54:32B-8.2 food and food ingredients sold for consumption off the premises exempt, but not candy or soft drinks
 (`category` "food", "candy", "softDrink"); 54:32B-8.4 a. clothing and footwear exempt, but not fur clothing, accessories,
 sport or protective equipment (`category` "clothing" exempt; "fur", "accessory" taxed). Other exemptions, the use tax,
 reduced zone rates and services are not modelled here. -/
+
+private def njSrcs (g : CanonGlobal) : List Json :=
+  [g.household.raw, g.raw.getObjValD "company", g.raw]
+
+private def njHasKey (g : CanonGlobal) (k : String) : Bool :=
+  (njSrcs g).any (fun o => o.getObjValD k != Json.null)
+
+private def njInt (g : CanonGlobal) (k : String) (d : Int := 0) : Int :=
+  match (njSrcs g).find? (fun o => o.getObjValD k != Json.null) with
+  | some o => intField o k d
+  | none => d
+
+private def njStr (g : CanonGlobal) (k : String) (d : String := "") : String :=
+  match (njSrcs g).find? (fun o => o.getObjValD k != Json.null) with
+  | some o => strField o k d
+  | none => d
+
+private def njBool (g : CanonGlobal) (k : String) (d : Bool := false) : Bool :=
+  match (njSrcs g).find? (fun o => o.getObjValD k != Json.null) with
+  | some o => boolField o k d
+  | none => d
+
+/-- Read a tax rate JSON number (fraction like 0.04 or percent like 4 or 6.625) as parts per 100,000. -/
+private def njRateIn100k (g : CanonGlobal) (k : String) : Int :=
+  match (njSrcs g).find? (fun o => o.getObjValD k != Json.null) with
+  | some o =>
+    match o.getObjValD k with
+    | .num n =>
+      let m : Int := n.mantissa
+      let denom : Int := (10 : Int) ^ n.exponent
+      if m ≤ 0 then 0
+      else if m < denom then divR .halfUp (m * 100000) denom
+      else divR .halfUp (m * 1000) denom
+    | _ => 0
+  | none => 0
+
+/-- Dedicated-key New Jersey rules (tax year 2026; ZEV schedule 2025-2026) invoked via `salesCharges`.
+Each charge activates only when its dedicated input key is present, leaving all other inputs unchanged. -/
+def extraCharges (g : CanonGlobal) : List Charge :=
+  let y := g.year
+  let st := njStr g "usState"
+  let isNj := st == "NJ"
+  -- N.J.S.A. 54A:8-9 (Form GIT/REP-1, nj.gov/treasury/taxation/pdf/other_forms/tgi-ee/gitrep1.pdf):
+  -- Nonresident sale of NJ real property: estimated tax payment at closing equal to greater of 10.75% of gain
+  -- or 2% of consideration (exempt if total consideration <= $1,000).
+  let gitRep : List Charge :=
+    if y ≥ 2026 && njStr g "propertyState" == "NJ" && njHasKey g "salePrice" && (!isNj || njBool g "nonresident") then
+      let price := pos (njInt g "salePrice")
+      let gain := pos (njInt g "capitalGain" (njInt g "gain"))
+      let est : Int :=
+        if price ≤ 1000 then 0
+        else max (divR .halfUp (gain * 1075) 10000) (divR .halfUp (price * 2) 100)
+      [charge .pit "New Jersey nonresident real property estimated tax (GIT/REP)" price (fun _ => gain) (fun _ => est)
+        (level := .state)
+        (statute := "N.J.S.A. 54A:8-9 (Form GIT/REP-1: greater of 10.75% of gain or 2% of consideration; exempt <= $1,000)")]
+    else []
+  -- N.J.S.A. 54:32B-6; 54:32B-11(6) (NJ Sales Tax Guide S&U-4, nj.gov/treasury/taxation/pdf/pubs/sales/su4.pdf):
+  -- Statewide Use Tax at 6.625% on out-of-state taxable purchases used in NJ, less credit for sales tax paid
+  -- to another state (net rate = max(0, 6.625% - otherStateTaxRate)).
+  let useTax : List Charge :=
+    if y ≥ 2026 && isNj && njHasKey g "outOfStatePurchase" then
+      let amt := pos (njInt g "outOfStatePurchase")
+      let otherR := njRateIn100k g "otherStateTaxRate"
+      let netR := pos (6625 - otherR)
+      [charge .salesTax "New Jersey use tax" amt id (fun b => divR .halfUp (b * netR) 100000)
+        (level := .state)
+        (statute := "N.J.S.A. 54:32B-6, 54:32B-11(6) (6.625% use tax less credit for sales tax paid to another state)")]
+    else []
+  -- N.J.S.A. 52:27H-80, 54:32B-8.45 (UEZ & Salem County 3.3125% half-rate);
+  -- N.J.S.A. 54:32B-8.1, 54:32B-8.44 (exempt Rx/OTC drugs, feminine hygiene, diapers, household disposable paper);
+  -- N.J.S.A. 54:32B-8.32 (P.L. 2024, c. 64, eff. Jan 1, 2025: exempt investment metal bullion and investment coins >= $1,000 FMV).
+  let retailTax : List Charge :=
+    if y ≥ 2026 && isNj && njHasKey g "retailPurchase" then
+      let amt := pos (njInt g "retailPurchase")
+      let item := (njStr g "itemType").toLower
+      let zone := (njStr g "zone").toLower
+      let exemptItem : Bool :=
+        item == "otcdrugs" || item == "prescriptiondrugs" || item == "rxdrugs"
+        || item == "femininehygiene" || item == "diapers"
+        || item == "householdpaper" || item == "disposablepaper"
+        || item == "investmentbullion" || item == "metalbullion"
+        || ((item == "investmentcoin" || item == "investmentcoins") && amt ≥ 1000)
+      let halfZone : Bool := zone == "uez" || zone == "salem" || zone == "salemcounty"
+      let rate1M : Int := if exemptItem then 0 else if halfZone then 33125 else 66250
+      let base : Int := if exemptItem then 0 else amt
+      [charge .salesTax "New Jersey retail sales tax" base id (fun b => divR .halfUp (b * rate1M) 1000000)
+        (level := .state)
+        (statute := "N.J.S.A. 52:27H-80, 54:32B-8.45 (3.3125% UEZ/Salem half-rate); 54:32B-8.1, 54:32B-8.44 (OTC/Rx drugs, feminine hygiene, diapers, household paper exempt); 54:32B-8.32 / P.L. 2024, c. 64 (investment bullion and coins >= $1,000 exempt)")]
+    else []
+  -- N.J.S.A. 54:32B-8.55 (P.L. 2024, c. 19; nj.gov/treasury/taxation/zevnotice.shtml):
+  -- Zero Emission Vehicle exemption repealed: 0% before 2024-10-01, 3.3125% 2024-10-01 to 2025-06-30, 6.625% from 2025-07-01 onward and all 2026.
+  let zevTax : List Charge :=
+    if y ≥ 2025 && isNj && njHasKey g "vehicleType" && njHasKey g "purchasePrice" then
+      let vtype := (njStr g "vehicleType").toUpper
+      let price := pos (njInt g "purchasePrice")
+      let pdate := njStr g "purchaseDate"
+      let rate1M : Int :=
+        if vtype == "ZEV" then
+          if pdate != "" then
+            if pdate < "2024-10-01" then 0
+            else if pdate < "2025-07-01" then 33125
+            else 66250
+          else 66250
+        else 66250
+      [charge .salesTax "New Jersey vehicle sales tax" price id (fun b => divR .halfUp (b * rate1M) 1000000)
+        (level := .state)
+        (statute := "N.J.S.A. 54:32B-8.55 (P.L. 2024, c. 19: ZEV sales tax 3.3125% Oct 2024-Jun 2025, 6.625% Jul 2025 onward and 2026)")]
+    else []
+  -- N.J.S.A. 54:32B-8.56 (Technical Bulletin TB-51R, nj.gov/treasury/taxation/pdf/pubs/tb/tb51r.pdf):
+  -- Prewritten software taxable at 6.625%, except electronically delivered software used directly and exclusively in business.
+  let softTax : List Charge :=
+    if y ≥ 2026 && isNj && njHasKey g "softwarePurchase" then
+      let amt := pos (njInt g "softwarePurchase")
+      let exemptSoft : Bool := njBool g "electronicDelivery" false && njBool g "businessUse" false
+      let base : Int := if exemptSoft then 0 else amt
+      [charge .salesTax "New Jersey software sales tax" base id (fun b => divR .halfUp (b * 6625) 100000)
+        (level := .state)
+        (statute := "N.J.S.A. 54:32B-8.56 (TB-51R: prewritten software 6.625%; electronically delivered business-use software exempt)")]
+    else []
+  -- N.J.S.A. 54:32B-3(b) (S&U-4 and S&U-3): enumerated services taxable at 6.625%; real property capital improvements exempt.
+  let svcTax : List Charge :=
+    if y ≥ 2026 && isNj && njHasKey g "serviceAmount" && njHasKey g "serviceType" then
+      let amt := pos (njInt g "serviceAmount")
+      let stype := (njStr g "serviceType").toLower
+      let taxable : Bool :=
+        stype == "landscaping" || stype == "repairs" || stype == "repair"
+        || stype == "telecom" || stype == "telecommunications"
+        || stype == "parking" || stype == "storage"
+        || stype == "security" || stype == "alarmmonitoring" || stype == "investigation"
+      let base : Int := if taxable then amt else 0
+      [charge .salesTax "New Jersey service sales tax" base id (fun b => divR .halfUp (b * 6625) 100000)
+        (level := .state)
+        (statute := "N.J.S.A. 54:32B-3(b) (S&U-4, S&U-3: enumerated services taxable at 6.625%; capital improvements exempt)")]
+    else []
+  -- N.J.S.A. 54:32B-3.5 (nj.gov/treasury/taxation/remotesellers.shtml):
+  -- Remote seller economic nexus: NJ gross revenue > $100,000 or >= 200 separate transactions; marketplace facilitators collect on all marketplace sales.
+  let remoteTax : List Charge :=
+    if y ≥ 2026 && isNj && (njBool g "remoteSeller" false || njBool g "marketplaceFacilitator" false) && njHasKey g "njGrossSales" then
+      let sales := pos (njInt g "njGrossSales")
+      let txns := pos (njInt g "njTransactions")
+      let hasNexus : Bool := njBool g "marketplaceFacilitator" false || sales > 100000 || txns ≥ 200
+      let base : Int := if hasNexus then sales else 0
+      [charge .salesTax "New Jersey remote seller sales tax" base id (fun b => divR .halfUp (b * 6625) 100000)
+        (level := .state)
+        (statute := "N.J.S.A. 54:32B-3.5 (remote seller nexus: NJ gross revenue > $100,000 or >= 200 transactions; marketplace facilitators)")]
+    else []
+  gitRep ++ useTax ++ retailTax ++ zevTax ++ softTax ++ svcTax ++ remoteTax
+
 def salesCharges (g : CanonGlobal) : List Charge :=
   let ps : List Json := match g.raw.getObjValD "purchases" with | .arr a => a.toList | _ => []
-  ps.zipIdx.filterMap fun (p, i) =>
+  let pCharges := ps.zipIdx.filterMap fun (p, i) =>
     if strField p "salesTaxState" != "NJ" then none else
     let cat := strField p "category"
     let price := pos (intField p "price")
     let base : Int := if cat == "food" || cat == "clothing" then 0 else price
     some (charge .salesTax "New Jersey sales tax" base id (fun b => divR .halfUp (b * 6625) 100000) (event := s!"purchase {i + 1}") (level := .state)
       (statute := s!"N.J.S. 54:32B-3 (6.625 % from 2018), 54:32B-8.2 (food; candy and soft drinks taxed), 54:32B-8.4 (clothing; fur and accessories taxed); category {cat}"))
+  pCharges ++ extraCharges g
 
 end UsGlobal.NjPit

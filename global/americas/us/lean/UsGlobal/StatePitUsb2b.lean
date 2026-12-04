@@ -243,14 +243,34 @@ structure NcR where
   credit : Int
   deriving Inhabited
 
+/-- Helper: read a JSON decimal fraction (e.g. 0.01 = 1%) scaled by 10^8, half up. -/
+private def ncFracE8? (j : Json) (k : String) : Option Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) =>
+    let d : Int := (10 : Int) ^ n.exponent
+    some ((2 * n.mantissa * 100000000 + d) / (2 * d))
+  | _ => none
+
+private def ncIsFiduciary (h : Json) : Bool :=
+  let et := (strField h "entityType").toLower
+  et == "trust" || et == "estate" || et == "fiduciary" || hasKey h "trustIncome" || hasKey h "fiduciaryTaxableIncome"
+
 def ncCompute (g : CanonGlobal) : Option NcR := do
   let h := hr g
   let y := g.year
   guard (y == 2025 || y == 2026)
+  guard (!ncIsFiduciary h)
   let (agi, _) ← fedAgiEitc? g g.raw
   let (agiNoSs, _) ← fedAgiEitc? g (zeroKeys ["socialSecurity"] g.raw)
-  let married := g.household.married
-  let status := if married then "mfj" else if g.household.children.isEmpty then "single" else "hoh"
+  -- G.S. 105-153.5(a)(1): MFS standard deduction is $12,750, or $0 if spouse claims itemized deductions (IRC 63(c)(6)(A))
+  let fsRaw := (strField h "filingStatus").toLower
+  let isMfs := fsRaw == "mfs" || fsRaw == "married_filing_separately" || fsRaw == "marriedfilingseparately" || boolField h "filingSeparately"
+  let married := g.household.married && !isMfs
+  let status :=
+    if isMfs then "mfs"
+    else if married then "mfj"
+    else if g.household.children.isEmpty then "single"
+    else "hoh"
   -- (c) (1): other states' obligations' interest; 105-153.6 (a): 85 % of IRC 168(k)/(n); (c): 85 % of IRC 179
   -- expense above the $25,000 dollar limit, reduced by investment over $200,000; 20 % of each add-back deducted in
   -- each of the five following years
@@ -282,8 +302,13 @@ def ncCompute (g : CanonGlobal) : Option NcR := do
   -- (a) (1) standard deduction (none for a person not eligible under IRC 63, e.g. a nonresident alien; no amount
   -- for age or blindness); (a) (2) itemized: IRC 163(h) interest + IRC 164 real property tax at most $20,000,
   -- IRC 170, IRC 213 (over 7.5 % of AGI), claim-of-right repayments
-  let std : Int := if boolField h "nonresidentAlien" then 0 else if married then 25500 else if status == "hoh" then 19125 else 12750
-  let propTax := min (pos (intField h "realEstateTax") + pos (intField h "propertyTaxPaid")) 10000
+  let std : Int :=
+    if boolField h "nonresidentAlien" || (isMfs && boolField h "spouseItemizes") then 0
+    else if married then 25500
+    else if status == "hoh" then 19125
+    else 12750
+  -- IRC 164(b)(6) SALT cap incorporated via G.S. 105-153.5(a)(2)b: $5,000 for MFS, $10,000 otherwise
+  let propTax := min (pos (intField h "realEstateTax") + pos (intField h "propertyTaxPaid")) (if isMfs then 5000 else 10000)
   let mortProp := min 20000 (pos (intField h "mortgageInterest") + propTax)
   let charity := min (hhAdultSum h "charitable" + pos (intField h "charitableContributions")) (divR .down (pos agi * 60) 100)
   let medical := pos (pos (intField h "medicalExpenses") - divR .down (pos agi * 75) 1000)
@@ -514,6 +539,79 @@ def ncPropertyCharges (y : Nat) (o : Json) (adultAges : List Nat) (adultInc : In
       (statute := s!"S.L. 1985-525 (grandfathered coastal county local acts): {countyLabel} County local land transfer tax at {rateBp} bp (cap 100 bp = 1%) on consideration {val}; {y}")]
   homeCharges ++ puvCharges ++ invCharges ++ equipCharges ++ intangCharges ++ pscCharges ++ regVehCharges ++ muniVehCharges ++ lttCharges
 
+/-- N.C. Gen. Stat. § 105-160.2 (Part 3, §§ 105-160 to 105-160.8): income tax on estates and trusts at the
+individual rate levied in G.S. 105-153.7 (4.25% for tax year 2025, 3.99% for tax year 2026). -/
+def ncFiduciaryCharges (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  if (g.year != 2025 && g.year != 2026) || strField h "usState" != "NC" || !ncIsFiduciary h then [] else
+  let explicit := pos (intField h "trustIncome") + pos (intField h "fiduciaryTaxableIncome") + pos (intField h "estateIncome")
+  let fallback :=
+    if hasKey h "ncTaxableIncome" then pos (intField h "ncTaxableIncome")
+    else isum (g.household.adults.map (fun a => a.wages + a.selfEmployment + a.pension))
+      + pos g.household.interest + pos g.household.dividends + pos g.household.capitalGains + pos g.household.rentalIncome
+  let base := if explicit > 0 then explicit else fallback
+  let rateBp := ncRateBp g.year
+  let tax := divR .halfUp (base * rateBp) BP
+  [charge .pit "North Carolina fiduciary income tax" base (fun _ => base) (fun _ => tax)
+    (level := .state)
+    (statute := s!"G.S. 105-160.2 (estates and trusts taxable income {base}), 105-153.7(a) ({rateBp} bp; 4.25% in 2025, 3.99% in 2026)")]
+
+/-- N.C. Gen. Stat. § 96-9.2(b)-(c): employer unemployment insurance contribution, experience-rated from
+0.06% minimum to 5.76% maximum (1.0% beginning employer rate under (b)); taxable wage base $32,600 (2025)
+and $34,200 (2026) (US DOL ETA Significant Provisions of State UI Laws, Jan 2025 / Jan 2026). -/
+def ncUiCharges (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  if (g.year != 2025 && g.year != 2026) || strField h "usState" != "NC" then [] else
+  if !(boolField h "employer" || hasKey h "uiExperienceRate" || hasKey h "uiExperienceRatePct" || hasKey h "payrollWages") then [] else
+  let wages :=
+    if hasKey h "payrollWages" then pos (intField h "payrollWages")
+    else isum (g.household.adults.map (·.wages))
+  if wages <= 0 then [] else
+  let wageBase : Int := if g.year == 2025 then 32600 else 34200
+  let rawRateE8 : Int :=
+    if hasKey h "uiExperienceRate" then (ncFracE8? h "uiExperienceRate").getD 1000000
+    else if hasKey h "uiExperienceRatePct" then divR .halfUp ((ncFracE8? h "uiExperienceRatePct").getD 100000000) 100
+    else 1000000
+  -- G.S. 96-9.2(c): minimum 0.06% (60,000 / 10^8), maximum 5.76% (5,760,000 / 10^8)
+  let rateE8 := min 5760000 (max 60000 rawRateE8)
+  let subj := min wages wageBase
+  let due := divR .halfUp (subj * rateE8) 100000000
+  [charge .sscEmployer "North Carolina employer unemployment insurance" wages (fun _ => subj) (fun _ => due)
+    (level := .state)
+    (statute := s!"G.S. 96-9.2(b)-(c) (experience-rated 0.06%-5.76%, rateE8={rateE8} on taxable wages {subj} of {wages}, base ${wageBase}); tax years 2025, 2026")]
+
+/-- N.C. Gen. Stat. § 105-163.2(a)-(b) and NCDOR Publication NC-30 (Annualized Wages Method):
+employer income tax withholding rate equals the G.S. 105-153.7 rate plus 0.1% (4.35% in 2025, 4.09% in 2026),
+applied to annualized wages less standard deduction ($19,125 HOH; $12,750 Single/Married/Surviving Spouse) and
+$2,500 per NC-4 withholding allowance, rounded to the nearest whole dollar. -/
+def ncWithholdingCharges (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  if (g.year != 2025 && g.year != 2026) || strField h "usState" != "NC" then [] else
+  if !(boolField h "withholding" || hasKey h "ncWithholdingAllowances") then [] else
+  let fsRaw := (strField h "filingStatus").toLower
+  let isHoh := fsRaw == "hoh" || fsRaw == "head_of_household" || (!g.household.married && !g.household.children.isEmpty && fsRaw == "")
+  let stdDed : Int := if isHoh then 19125 else 12750
+  let whRateBp : Int := ncRateBp g.year + 10
+  let hhAllow := pos (intField h "ncWithholdingAllowances")
+  let ads := arr (h.getObjValD "adults")
+  let adultCharges := ads.zipIdx.filterMap fun (a, i) =>
+    let w := pos (intField a "wages")
+    if w <= 0 then none else
+    let allow := if hasKey a "ncWithholdingAllowances" then pos (intField a "ncWithholdingAllowances") else hhAllow
+    let net := pos (w - stdDed - allow * 2500)
+    let due := divR .halfUp (net * whRateBp) BP
+    some (charge .payroll "North Carolina employer wage withholding" w (fun _ => net) (fun _ => due)
+      (event := s!"adult {i + 1}") (level := .state)
+      (statute := s!"G.S. 105-163.2(a)-(b)(1) ({whRateBp} bp = G.S. 105-153.7 + 0.1%); NCDOR Pub. NC-30 Annualized Wages Method (std ${stdDed}, {allow} allowances x $2,500)"))
+  if !adultCharges.isEmpty then adultCharges else
+  let hw := pos (intField h "wages")
+  if hw <= 0 then [] else
+  let net := pos (hw - stdDed - hhAllow * 2500)
+  let due := divR .halfUp (net * whRateBp) BP
+  [charge .payroll "North Carolina employer wage withholding" hw (fun _ => net) (fun _ => due)
+    (level := .state)
+    (statute := s!"G.S. 105-163.2(a)-(b)(1) ({whRateBp} bp = G.S. 105-153.7 + 0.1%); NCDOR Pub. NC-30 Annualized Wages Method (std ${stdDed}, {hhAllow} allowances x $2,500)")]
+
 def ncCharges (g : CanonGlobal) : List Charge :=
   let pit := match ncCompute g with
     | none => []
@@ -529,7 +627,7 @@ def ncCharges (g : CanonGlobal) : List Charge :=
         + g.household.interest + g.household.dividends + g.household.capitalGains + g.household.rentalIncome
       ncPropertyCharges g.year h ages inc
     else []
-  pit ++ prop
+  pit ++ ncFiduciaryCharges g ++ ncUiCharges g ++ ncWithholdingCharges g ++ prop
 
 def ncNotes (g : CanonGlobal) : List String :=
   let h := hr g
@@ -538,10 +636,7 @@ def ncNotes (g : CanonGlobal) : List String :=
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: North Carolina income tax is read only for 2025 and 2026"] else
   (if nonresidentAny h && !anyKey h ["ncSourceIncome", "ncSourceWages"] then
     ["1100 incomplete: North Carolina nonresident with no ncSourceIncome / ncSourceWages: wages and self-employment income read as NC-source (105-153.4 (b))"] else []) ++
-  (if g.household.married && boolField h "filingSeparately" || strField h "filingStatus" == "married_filing_separately" then
-    ["1100 incomplete: North Carolina married filing separately ($12,750, none when the spouse itemizes; $20,000 interest and property tax cap shared) is not modelled: the federal model files married couples jointly"] else []) ++
-  (if (h.getObjValD "entityType") == Json.str "trust" || (h.getObjValD "entityType") == Json.str "estate" then
-    ["1100 incomplete: North Carolina estates and trusts (G.S. 105-160 to 105-161.1) are not modelled for a household line"] else []) ++
+
   (if (pos (intField h "otherStateTaxPaid") + pos (intField h "otherStateTax")) > 0 && !hasKey h "otherStateIncome" then
     ["1100 incomplete: North Carolina credit for tax paid to another state without otherStateIncome: all income read as taxed there (G.S. 105-153.9 (a) (2) fraction)"] else [])
 

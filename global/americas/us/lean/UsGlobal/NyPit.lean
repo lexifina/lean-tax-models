@@ -621,6 +621,23 @@ def mctmtEmployerRate (newRules : Bool) (zone : Nat) (q : Int) : Int :=
   else if !newRules || q ≤ 2500000 then (if zone == 1 then 600 else 340)
   else (if zone == 1 then 895 else 635)
 
+/-- N.Y. Tax Law § 801(a)(1) (tax.ny.gov/bus/mctmt/emp.htm, Updated July 2, 2026, sha256 cc70c38a4a23f3fd):
+Per-zone MCTMT rate on quarterly payroll expense attributable to a single zone when total employer payroll
+expense across the entire MCTD (Zone 1 + Zone 2) exceeds $312,500 ("Over $0 but not over $375,000":
+0.055% eff. July 1, 2025 / 0.11% prior; "Over $375,000 but not over $437,500": 0.115% / 0.23%;
+"Over $437,500 but not over $2,500,000": 0.60% Zone 1 / 0.34% Zone 2; "Over $2,500,000": 0.895% / 0.635%). -/
+def mctmtZoneRate (newRules : Bool) (zone : Nat) (q : Int) : Int :=
+  if q ≤ 0 then 0
+  else if q ≤ 375000 then (if newRules then 55 else 110)
+  else if q ≤ 437500 then (if newRules then 115 else 230)
+  else if !newRules || q ≤ 2500000 then (if zone == 1 then 600 else 340)
+  else (if zone == 1 then 895 else 635)
+
+#guard mctmtZoneRate true 1 450000 == 600
+#guard mctmtZoneRate true 2 200000 == 55
+#guard mctmtZoneRate true 1 200000 == 55
+#guard mctmtZoneRate true 1 0 == 0
+
 /-- N.Y. Tax Law § 800(b): employers exempt from MCTMT include U.S. agencies/instrumentalities, UN,
 interstate compact agencies, federally chartered credit unions, household employers on household wages,
 eligible schools/BOCES/public and free association libraries, and Zone 2 local government employers
@@ -634,8 +651,45 @@ def mctmtEmployerCharges (g : CanonGlobal) : List Charge :=
   let c := g.raw.getObjValD "company"
   match c.getObjVal? "nyMctmt" with
   | .ok m =>
-    let county := strField m "county"
     let y := g.year
+    -- N.Y. Tax Law § 801(a)(1) (tax.ny.gov/bus/mctmt/emp.htm, sha256 cc70c38a4a23f3fd):
+    -- "To be subject to the MCTMT for the quarter, the employer must have payroll expense in the entire MCTD
+    -- greater than $312,500." Combined Zone 1 + Zone 2 quarterly payroll (TY 2026).
+    -- Conditions: year == 2026 (modelled); NYS-withholding employer (input context); z1Payroll/z2Payroll or
+    -- z1Quarters/z2Quarters (modelled); statutory exempt employers & Zone 1/2 local gov rules (modelled).
+    if y == 2026 && (hasK m "z1Payroll" || hasK m "z2Payroll" || hasK m "z1Quarters" || hasK m "z2Quarters") then
+      let empType := strField m "employerType"
+      let isLocalGov := (["localGov", "localGovernment"] : List String).contains empType || boolField m "localGovEmployer"
+      let baseExempt : Bool := boolField m "statutoryExemptEmployer"
+        || (mctmtExemptEmployerTypes.filter (· != "localGovZone2")).contains empType
+      if baseExempt then
+        [flatCharge .sscEmployer "New York MCTMT (employer payroll)" 0 (level := .state)
+          (statute := s!"N.Y. Tax Law § 800(b) (exempt employer: {if empType == "" then "statutoryExemptEmployer" else empType}); TY {y}")]
+      else
+        let readQs (k : String) (fb : String) : List Int :=
+          match m.getObjVal? k with
+          | .ok (.arr a) => a.toList.map (fun j => match j with | .num n => pos (numToInt n) | _ => 0)
+          | _ =>
+            if hasK m "quarter" then [pos (intField m fb)]
+            else List.replicate 4 (pos (intField m fb))
+        let z1s := readQs "z1Quarters" "z1Payroll"
+        let z2s := readQs "z2Quarters" "z2Payroll"
+        let n := max z1s.length z2s.length
+        let z1p := z1s ++ List.replicate (n - z1s.length) 0
+        let z2p := z2s ++ List.replicate (n - z2s.length) 0
+        let lgZ1 : Bool := isLocalGov || boolField m "localGovZone1" || empType == "localGovZone1"
+        let lgZ2Ex : Bool := isLocalGov || empType == "localGovZone2"
+        let taxes : List Int := (z1p.zip z2p).map fun (z1, z2) =>
+          if z1 + z2 ≤ 312500 then 0
+          else
+            let r10 := mctmtZoneRate true 1 z1
+            let r1 := if lgZ1 then min r10 600 else r10
+            let r2 := if lgZ2Ex then 0 else mctmtZoneRate true 2 z2
+            divR .down (z1 * r1) 100000 + divR .down (z2 * r2) 100000
+        [flatCharge .sscEmployer "New York MCTMT (employer payroll)" (isum taxes) (level := .state)
+          (statute := s!"N.Y. Tax Law § 801(a)(1)(C)/(D) (combined Zone 1 + Zone 2 quarterly payroll > $312,500; z1={z1p}, z2={z2p}: tax {taxes}); TY {y}")]
+    else
+    let county := strField m "county" 
     let zNum : Int := if hasK m "zone" then intField m "zone" else if y == 2026 then intField m "mctdZone" else 0
     let zone : Nat :=
       if zNum == 1 || (["Bronx", "Kings", "New York", "Queens", "Richmond"] : List String).contains county then 1

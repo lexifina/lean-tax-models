@@ -43,10 +43,61 @@ def familyYear (n : String) : FamilyYear :=
   | "4300 Droits d'enregistrement on gifts inter vivos and transfers on death (2 %)" => .same "same: CGI art. 491 (2 %); LF 2026 (Loi 203/AN/25) and LFR 2025 (Loi 189/AN/25) do not amend it"
   | _ => .unknown
 
+/-- CNSS Prestations Familiales — Allocation Familiale (Régime Général), tax year 2026.
+    Official primary statutes (Journal officiel de la République de Djibouti, journalofficiel.dj; CNSS cnss.dj):
+    * Loi n° 73/AN/89/2ème L du 19 juin 1989 (JO n° 12 du 29/06/1989):
+      - Art. 1er: "Bénéficient du régime des prestations familiales organisé par la présente loi, les travailleurs visés
+        à l’article 1er de la loi instituant un Code du Travail." (salaried workers; wages > 0)
+      - Art. 3: child and spouse residency in the Republic of Djibouti (not modelled; assumed met).
+      - Art. 4 al. 2: minimum 120 hours or 18 days worked per month (not modelled; assumed met for positive wages).
+      - Art. 6: "perçoivent des allocations familiales versées mensuellement pour chacun de leurs six premiers enfants
+        à charge, depuis le premier jour de la naissance jusqu’à l’âge de quinze ans révolus."
+        Extended limits (age < 18 apprentice earning <= 50 % SMIG; age < 21 student or incurable illness/infirmity)
+        require child activity/disability status not present in `TaxKernel.Child` and are not modelled.
+      - Art. 9: "Les Allocations Familiales sont versées à la personne qui assume la charge effective et permanente de
+        l’enfant." (single payment per eligible child at household level, not doubled for two-earner households).
+    * Arrêté n° 83-0207/PR/CPS du 22/01/1983 (JO n° 1 du 28/02/1983) art. 2: "mille quatre cent francs Djibouti
+      (1.400 FD) par enfant et par mois" (16,800 FDJ/year per eligible child; max 100,800 FDJ/year for 6 children).
+    * Loi n° 154/AN/02/4ème L du 31 janvier 2002 art. 103: "Les prestations familiales (allocations familiales et
+      allocations de mariage) attribuées aux pensionnés sont supprimées." (pensioners without wages excluded).
+    * Loi n° 168/AN/17/7ème L du 9 février 2017 (JO n° 3 du 15/02/2017) arts. 1–2: repeals art. 102 of Loi 154/AN/02
+      and restores the 6-child cap under art. 6 of Loi 73/AN/89.
+    * CNSS Djibouti (`https://cnss.dj/prestations-familiales/`, fetched 2026-12-04): confirms 1,400 FDJ/month per child
+      up to 6 children in force; LF 2026 (Loi 203/AN/25) and LFR 2025 (Loi 189/AN/25) do not amend it.
+    * CGI 2008 (Loi n° 42/AN/08/6ème L) art. 5(1) exempts family allowances from ITS; art. 12 grants no ITS child relief. -/
+def cnssAllocFamMonth : Int := 1400
+def cnssAllocFamYear : Int := 12 * cnssAllocFamMonth
+def cnssAllocFamMaxChildren : Nat := 6
+
+def cnssAllocFam2026 (c : Canon) : Int :=
+  if !(c.adults.any fun a => a.wages > 0) then 0
+  else
+    let eligible := (c.children.filter fun ch => ch.age < 15).length
+    Int.ofNat (min eligible cnssAllocFamMaxChildren) * cnssAllocFamYear
+
+def out2026 (c : Canon) : Out :=
+  let o := DjTax.out c
+  let af := cnssAllocFam2026 c
+  if af == 0 then o
+  else
+    { o with
+      benefits := o.benefits + af,
+      detail := o.detail ++ [Out.d "cnssAllocationsFamiliales" af] }
+
+#guard cnssAllocFam2026 { id := "t0", adults := [{ wages := 2400000 }], children := [] } == 0
+#guard cnssAllocFam2026 { id := "t1", adults := [{ wages := 2400000 }], children := [{ age := 5 }] } == 16800
+#guard cnssAllocFam2026 { id := "t3", adults := [{ wages := 2400000 }], children := [{ age := 5 }, { age := 8 }, { age := 12 }] } == 50400
+#guard cnssAllocFam2026 { id := "t6", adults := [{ wages := 2400000 }], children := [{ age := 1 }, { age := 3 }, { age := 5 }, { age := 7 }, { age := 9 }, { age := 11 }] } == 100800
+#guard cnssAllocFam2026 { id := "t7", adults := [{ wages := 2400000 }], children := [{ age := 1 }, { age := 2 }, { age := 3 }, { age := 4 }, { age := 5 }, { age := 6 }, { age := 7 }] } == 100800
+#guard cnssAllocFam2026 { id := "t14", adults := [{ wages := 2400000 }], children := [{ age := 14 }, { age := 15 }] } == 16800
+#guard cnssAllocFam2026 { id := "t2earner", adults := [{ wages := 1200000 }, { wages := 1200000 }], married := true, children := [{ age := 4 }, { age := 9 }] } == 33600
+#guard cnssAllocFam2026 { id := "tse", adults := [{ selfEmployment := 2400000 }], children := [{ age := 5 }, { age := 8 }] } == 0
+#guard cnssAllocFam2026 { id := "tpen", adults := [{ pension := 2400000 }], children := [{ age := 5 }, { age := 8 }] } == 0
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "LF 2026 (Loi 203/AN/25/9eme L, 31.12.2025) read in full: direct taxation keeps the LFR 2025 measures, indirect taxation changes only the customs code (procedure, advance rulings, AML; live animals exempt from customs and excise, art. 10); LFR 2025 (Loi 189/AN/25/9eme L, 27.11.2025) read: keeps LF 2025 arts. 6-30 except a new 0,2 % tax on outgoing international transfers and the IRVM on distributed dividends. No provision of this entry is amended for 2026. ITS not amended. | earlier: not read. Unlock: Loi de finances 2026 (Djibouti)",
+    pit := .line (fun _ c => (out2026 c).toJson) "LF 2026 (Loi 203/AN/25/9eme L, 31.12.2025) read in full: ITS and employee CNSS not amended for 2026; adds CNSS Allocations Familiales cash benefit (Loi 73/AN/89 arts. 1, 6, 9; Arrêté 83-0207/PR/CPS art. 2; Loi 154/AN/02 art. 103; Loi 168/AN/17 art. 2; CGI art. 5(1), 12)",
     families := familyYear,
     absent := [],
     notes := ["DJ 2026: kernel 2.10.0 dated model; family statuses in DjGlobal/Y2026/Model.lean"],

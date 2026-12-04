@@ -58,7 +58,7 @@ def stateAmount (value rateBp : Int) : Int :=
 def firstBuyerCredit (value gross : Int) : Int :=
   min (divR .down (pos gross) 2) (divR .halfUp (min (pos value) 400000 * 50) BP)
 
-def chargeFor (j : Json) (i : Nat) : List Charge :=
+def chargeFor (year : Int) (j : Json) (i : Nat) : List Charge :=
   let p := parsePurchase j
   let isRe := p.kind.isRealEstate || strField j "purchaseKind" == "real_estate"
   let isDe := p.region == "DE" || strField j "usState" == "DE"
@@ -84,9 +84,15 @@ def chargeFor (j : Json) (i : Nat) : List Charge :=
             - (if boolField j "usDeContractBefore20170801" && boolField j "usDePriorContractEvidenceSupplied" then 100 else 0)
           let gross := stateAmount v rateBp
           let buyerCredit := if p.firstHome then firstBuyerCredit v gross else 0
+          -- 30 Del. C. § 5403: licensed real estate broker 1-year residential trade-in nonrefundable credit
+          let brokerCredit :=
+            if year == 2026 && boolField j "licensedRealEstateBroker" && boolField j "tradeInWithinOneYear" then
+              min (pos (gross - buyerCredit)) (pos (intField j "brokerTradeInPriorTax"))
+            else 0
+          let totalCredit := buyerCredit + brokerCredit
           [charge .transactions "Delaware state realty transfer tax" v id (fun _ => gross)
-            (credit := buyerCredit) (event := s!"purchase {i + 1}") (level := .state)
-            (statute := "30 Del. C. §§ 5401(4), 5402(a)-(c); 81 Del. Laws c. 384 § 3 (application); Delaware DOR RTT-TAX instructions lines 2-8 (2025): documented pre-2017 contract adjustment")]
+            (credit := totalCredit) (event := s!"purchase {i + 1}") (level := .state)
+            (statute := "30 Del. C. §§ 5401(4), 5402(a)-(c), 5403; 81 Del. Laws c. 384 § 3 (application); Delaware DOR RTT-TAX instructions lines 2-8 (2025): documented pre-2017 contract adjustment and § 5403 broker 1-year trade-in credit")]
   else []
 
 def family : Family :=
@@ -94,9 +100,9 @@ def family : Family :=
     run := fun _ g _ =>
       let ps := (arrField g.raw "purchases").toList
       if ps.isEmpty && strField g.household.raw "purchaseKind" != "" then
-        chargeFor g.household.raw 0
+        chargeFor g.year g.household.raw 0
       else
-        ps.zipIdx.flatMap fun (j, i) => chargeFor j i }
+        ps.zipIdx.flatMap fun (j, i) => chargeFor g.year j i }
 
 def families : List Family := [family]
 

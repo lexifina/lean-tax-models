@@ -1886,6 +1886,27 @@ def moTaxableSs (joint : Bool) (otherInc ss : Int) : Int :=
 - § 143.171: Partial federal income tax deduction (35%/25%/15%/5%/0%, capped $5,000 / $10,000 MFC)
 - § 143.177: Missouri Working Family Tax Credit (20% of federal EIC, nonrefundable, after other credits, inv <= $4,400)
 - § 143.436.8-.10: Nonrefundable individual PTET member credit.
+- § 143.022 (official text https://revisor.mo.gov/main/OneSection.aspx?section=143.022, eff. 2023-08-28,
+  sha256 ab459b93f114cae1bbdf75d218e01986e3ee04e2c38e4e61abd7042b5cfa5bc7; MO DOR 2025 Form MO-1040
+  Instructions p. 16): 20% business income deduction (maximum 20% reached and continues in effect for
+  2025-2026); conditions: MO business income input (`businessIncome`/`moBusinessIncome`, or
+  `applyMoBusinessDeduction` with `selfEmployment`), positive net business income modelled, passive/S-corp
+  apportionment detail not modelled.
+- §§ 143.174, 143.175 (official text https://revisor.mo.gov/main/OneSection.aspx?section=143.174,
+  eff. 2024-08-28, sha256 593ebc63a10ef2444eabe1e20b9d2e735a676d905423209c27dc1e555a37d49d;
+  § 143.175 eff. 2024-08-28, sha256 4a58d393eb39c5073b346faa967f49d62cf505a8c1f9da83df146fcf57bcfd3d):
+  100% deduction for active-duty Armed Forces pay and National Guard/Reserve pay included in federal AGI
+  (2024 and thereafter, including 2026); conditions: `militaryPay`/`activeDutyMilitaryPay`/
+  `reserveMilitaryPay`/`nationalGuardPay` input flag, capped at `moAgi`.
+- §§ 143.1150, 143.1160 (official texts https://revisor.mo.gov/main/OneSection.aspx?section=143.1150
+  and 143.1160, sha256 5fb5c521... and e4e0741b...): First-Time Home Buyer and Long-Term Dignity Savings
+  Account deductions sunset 2024-12-31 and terminated 2025-09-01 (§ 143.1150.7, § 143.1160.6), so $0 in 2026.
+- § 143.1170 (official text https://revisor.mo.gov/main/OneSection.aspx?section=143.1170, eff. 2021-08-28,
+  no sunset, sha256 c13d6ace775bfbcba7e38c055d40e5aded636dc53fc840d9087a1da84c51794c; MO DOR Form 5870
+  https://dor.mo.gov/forms/5870.pdf, sha256 cd03e718...): Foster parent direct care expenses deduction up to
+  $5,000 ($2,500 MFS) for >= 183 days (6 months), prorated by whole percent of `days / 183` (Form 5870)
+  or `months / 6` when < 6 months; conditions: `fosterParentExpenses`/`fosterCareExpenses`, optional
+  `fosterDays`/`fosterMonths` input flags, agency-verification affidavit not modelled.
 Plain household inputs fall through unchanged to UsGlobal.StateParams26.charges26 "MO". -/
 def moCharges26 (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
@@ -1904,7 +1925,10 @@ def moCharges26 (g : CanonGlobal) : List Charge :=
     "dependents", "dependentsAge65", "seniorDependents", "headOfHousehold", "survivingSpouse", "irc151Amount",
     "federalTaxPaid", "federalIncomeTax", "deductFederalTax",
     "federalEic", "federalEitc", "earnedIncome", "investmentIncome", "claimedAsDependent", "applyMoWftc",
-    "ptetCredit", "moPtetCredit", "filingStatus", "agi"
+    "ptetCredit", "moPtetCredit", "filingStatus", "agi",
+    "businessIncome", "moBusinessIncome", "applyMoBusinessDeduction",
+    "militaryPay", "activeDutyMilitaryPay", "reserveMilitaryPay", "nationalGuardPay",
+    "fosterParentExpenses", "fosterCareExpenses", "fosterDays", "fosterMonths"
   ]
   let hasMoExt :=
     extKeys.any (has h ·)
@@ -1937,7 +1961,11 @@ def moCharges26 (g : CanonGlobal) : List Charge :=
   let topCg := pos (intField h "capitalGains")
   let topInv := pos (intField h "investmentIncome")
   let topWork := if topWages > 0 then topWages else if topEarned > 0 then topEarned else topMoWages
-  let otherForSs := topWork + topPubPen + topPrivPen + topInt + topDiv + topCg + topInv
+  let topBiz := pos (intField h "moBusinessIncome") + pos (intField h "businessIncome")
+  let topMil := pos (intField h "militaryPay") + pos (intField h "activeDutyMilitaryPay")
+    + pos (intField h "reserveMilitaryPay") + pos (intField h "nationalGuardPay")
+  let otherForSs := topWork + topBiz + (if topWork == 0 then topMil else 0)
+    + topPubPen + topPrivPen + topInt + topDiv + topCg + topInv
   let topTaxableSs := moTaxableSs isMfc otherForSs topSs
   let rawAdults := (arr (h.getObjValD "adults")).take (if isMfc then 2 else 1)
   let adSsGross := isum (rawAdults.map (fun a => pos (intField a "socialSecurity")))
@@ -2011,7 +2039,29 @@ def moCharges26 (g : CanonGlobal) : List Charge :=
   let fedPct := if moAgi <= 25000 then 35 else if moAgi <= 50000 then 25 else if moAgi <= 100000 then 15 else if moAgi <= 125000 then 5 else 0
   let fedCap := if isMfc then 10000 else 5000
   let fedTaxDed := min fedCap (divR .halfUp (fedTax * fedPct) 100)
-  let taxable := pos (moAgi - moDed - moEx - fedTaxDed)
+  -- RSMo § 143.022 20% business income deduction (maximum 20% in effect for 2025-2026)
+  let bizInc := topBiz + (if boolField h "applyMoBusinessDeduction" then
+    pos (intField h "selfEmployment") + isum (adults.map (fun a => pos a.selfEmployment)) else 0)
+  let bizDed := min moAgi (divR .halfUp (bizInc * 20) 100)
+  -- RSMo §§ 143.174, 143.175 100% active-duty, National Guard, and Reserve military pay deduction
+  let milDed := min moAgi topMil
+  -- RSMo § 143.1170 foster parent direct care expenses deduction (up to $5,000 / $2,500 MFS; Form 5870 proration)
+  -- Note: RSMo §§ 143.1150 (first-time home buyer) and 143.1160 (long-term dignity) sunset 2024-12-31 ($0 in 2026).
+  let fosterExp := pos (intField h "fosterParentExpenses") + pos (intField h "fosterCareExpenses")
+  let fosterBaseCap := if isMfs then 2500 else 5000
+  let fosterCap :=
+    if has h "fosterDays" then
+      let d := pos (intField h "fosterDays")
+      if d >= 183 then fosterBaseCap
+      else
+        let pct := divR .halfUp (d * 100) 183
+        divR .halfUp (fosterBaseCap * pct) 100
+    else if has h "fosterMonths" then
+      let m := pos (intField h "fosterMonths")
+      if m >= 6 then fosterBaseCap else divR .halfUp (fosterBaseCap * m) 6
+    else fosterBaseCap
+  let fosterDed := min fosterCap fosterExp
+  let taxable := pos (moAgi - moDed - moEx - fedTaxDed - bizDed - milDed - fosterDed)
   -- RSMo § 143.031 married filing combined separate-spouse tax computation
   let resTax :=
     if isMfc && (has h "spouseWages" || has h "spouseAgi" || has h "spouse1Agi" || has h "spouse2Agi") then
@@ -2425,54 +2475,117 @@ def idCharges26 (g : CanonGlobal) : List Charge :=
 
 def guCharges26 (g : CanonGlobal) : List Charge :=
   let h := hr g
-  if boolField h "guEmployerWithholding" then
-    let w := pos (intField h "wages" (if g.household.gross > 0 then g.household.gross else 0))
-    let st := strField h "filingStatus" (if g.household.married then "mfj" else "single")
-    [charge .pit "Guam wage withholding (Form W-1 / W-2GU)" w (fun b => b) (fun b => guWithholdTax26 st b) (level := .state)
-      (statute := "48 U.S.C. § 1421i(d)(1); 26 U.S.C. § 3402(a)(1); IRS Pub. 15-T (2026) Worksheet 1A Standard Withholding Rate Schedule (Guam DRT Form W-1 / W-2GU)")]
-  else if boolField h "nonresidentAlien" then
-    let fdap := pos (intField h "guamSourceDividends") + pos (intField h "guamSourceFdap") + pos (intField h "guamSourceInterest") + pos (intField h "guamSourceRoyalties")
-    let rebated := boolField h "guamPayorRebated"
-    let treatyBp := intField h "treatyRateBp" (-1)
-    let rateBp : Int := if !rebated && treatyBp ≥ 0 && treatyBp < 3000 then treatyBp else 3000
-    [charge .pit "Guam nonresident alien FDAP withholding" fdap (fun b => b) (fun b => bp b rateBp) (level := .state)
-      (statute := if !rebated && treatyBp ≥ 0 && treatyBp < 3000 then
-        s!"48 U.S.C. § 1421i(d)(3); 26 U.S.C. §§ 871(a)(1), 1441(a): U.S. treaty rate ({rateBp} bp) applies to Guam-source FDAP from non-rebated Guam payor"
-      else if rebated && treatyBp ≥ 0 && treatyBp < 3000 then
-        "48 U.S.C. § 1421i(d)(3); 26 U.S.C. §§ 871(a)(1), 1441(a): 30% statutory rate (treaty reduction inapplicable where Guam payor taxes were rebated under Guam law)"
-      else
-        "48 U.S.C. § 1421i(d)(3); 26 U.S.C. §§ 871(a)(1), 1441(a): 30% statutory rate on Guam-source FDAP income")]
-  else if (has h "bonaFideResident" && !boolField h "bonaFideResident" && !boolField h "resident")
-      || (has h "resident" && !boolField h "resident" && !boolField h "bonaFideResident") then
-    []
-  else
-    let topW := pos (intField h "wages")
-    let topSe := pos (intField h "selfEmploymentIncome") + pos (intField h "selfEmployment")
-    let cOpt : Option Compare26.Canon :=
-      match Compare26.parseCanon g.raw with
-      | .ok c0 =>
-        let hasAdultInc := c0.adults.any (fun a => a.wages > 0 || a.selfEmployment > 0 || a.pension > 0)
-        if !hasAdultInc && (topW > 0 || topSe > 0) then
-          some { c0 with year := 2026, adults := [{ wages := topW, selfEmployment := topSe }] }
+  -- Guam Real Property Tax (11 GCA Ch. 24 §§ 24102(f), 24103(a)-(b), 24105(b), 24110, 24112, 24401.1, 24401.2, 24402(a)):
+  -- Value = 90% of appraised value (§ 24102(f)); rates 7/72% land & 7/18% improvements (§ 24103(a)),
+  -- plus additional 7/18% on improvements with value >= $1,000,000 (§ 24103(b));
+  -- $50,000 Home Tax Exemption on appraised improvements then land (§ 24402(a));
+  -- 20% reduced tax rate for qualifying seniors age >= 55 (§ 24110) or disabled citizens (§ 24112);
+  -- 100% exemption for 100% disabled veterans (§ 24401.1) and Gold Star spouses/parents (§ 24401.2).
+  let rptCharges : List Charge :=
+    let propVal := pos (intField h "propertyValue")
+    let landIn := pos (intField h "landValue")
+    let imprIn := pos (intField h "improvementValue") + pos (intField h "buildingValue")
+    if propVal == 0 && landIn == 0 && imprIn == 0 then []
+    else
+      let solarExcl := pos (intField h "solarValue") + pos (intField h "photovoltaicValue")
+      let landOnly := boolField h "landOnly"
+      let rawImpr := if imprIn > 0 then imprIn else if landOnly then 0 else propVal
+      let rawLand := if landIn > 0 then landIn else if landOnly then propVal else 0
+      let apprImpr := pos (rawImpr - solarExcl)
+      let apprLand := rawLand
+      let totalAppr := apprImpr + apprLand
+      let isHome := boolField h "homestead" || boolField h "primaryResidence" || boolField h "ownerOccupied"
+      let fullExempt := isHome && (boolField h "disabledVeteran" || boolField h "disabledVeteran100" || boolField h "goldStar")
+      let imprValFull := divR .halfUp (apprImpr * 90) 100
+      let landValFull := divR .halfUp (apprLand * 90) 100
+      let imprNum : Int := if imprValFull ≥ 1000000 then 14 else 7
+      let effImpr := if isHome then pos (apprImpr - 50000) else apprImpr
+      let unusedHome := if isHome then pos (50000 - apprImpr) else 0
+      let effLand := pos (apprLand - unusedHome)
+      -- 7/72% * 90% = 7/8000 of appraised land; (imprNum/18)% * 90% = imprNum/2000 of appraised improvements
+      let landTax := divR .halfUp (effLand * 7) 8000
+      let imprTax := divR .halfUp (effImpr * imprNum) 2000
+      let baseTax := landTax + imprTax
+      let isReduced20 := isHome && (boolField h "senior" || boolField h "seniorCitizen" || boolField h "disabled" || boolField h "disabledCitizen")
+      let rptDue :=
+        if fullExempt then 0
+        else if isReduced20 then divR .halfUp (baseTax * 20) 100
+        else baseTax
+      [charge .propertyRecurrent "Guam real property tax" totalAppr (fun _ => imprValFull + landValFull) (fun _ => rptDue) (level := .state)
+        (statute := "11 GCA Ch. 24 §§ 24102(f), 24103(a)-(b), 24105(b), 24110, 24112, 24401.1, 24401.2, 24402(a) (2026): value = 90% of appraised value; 7/72% land, 7/18% improvements (+7/18% when improvement value >= $1,000,000); $50,000 Home Tax Exemption; 20% reduced rate for qualifying seniors/disabled; 100% exemption for 100% disabled veterans and Gold Star families")]
+  let pitCharges : List Charge :=
+    if boolField h "guEmployerWithholding" then
+      let w := pos (intField h "wages" (if g.household.gross > 0 then g.household.gross else 0))
+      let st := strField h "filingStatus" (if g.household.married then "mfj" else "single")
+      [charge .pit "Guam wage withholding (Form W-1 / W-2GU)" w (fun b => b) (fun b => guWithholdTax26 st b) (level := .state)
+        (statute := "48 U.S.C. § 1421i(d)(1); 26 U.S.C. § 3402(a)(1); IRS Pub. 15-T (2026) Worksheet 1A Standard Withholding Rate Schedule (Guam DRT Form W-1 / W-2GU)")]
+    else if boolField h "nonresidentAlien" then
+      let fdap := pos (intField h "guamSourceDividends") + pos (intField h "guamSourceFdap") + pos (intField h "guamSourceInterest") + pos (intField h "guamSourceRoyalties")
+      let rebated := boolField h "guamPayorRebated"
+      let treatyBp := intField h "treatyRateBp" (-1)
+      let rateBp : Int := if !rebated && treatyBp ≥ 0 && treatyBp < 3000 then treatyBp else 3000
+      [charge .pit "Guam nonresident alien FDAP withholding" fdap (fun b => b) (fun b => bp b rateBp) (level := .state)
+        (statute := if !rebated && treatyBp ≥ 0 && treatyBp < 3000 then
+          s!"48 U.S.C. § 1421i(d)(3); 26 U.S.C. §§ 871(a)(1), 1441(a): U.S. treaty rate ({rateBp} bp) applies to Guam-source FDAP from non-rebated Guam payor"
+        else if rebated && treatyBp ≥ 0 && treatyBp < 3000 then
+          "48 U.S.C. § 1421i(d)(3); 26 U.S.C. §§ 871(a)(1), 1441(a): 30% statutory rate (treaty reduction inapplicable where Guam payor taxes were rebated under Guam law)"
         else
-          some { c0 with year := 2026 }
-      | .error _ =>
-        if topW > 0 || topSe > 0 then
-          some { id := "gu", year := 2026, married := g.household.married, adults := [{ wages := topW, selfEmployment := topSe }] }
-        else none
-    match cOpt with
-    | none => []
-    | some c1 =>
-      let o := Compare26.Us.out c1
-      let niit := isum (o.surtaxes.map (·.2))
-      let tax := pos (o.incomeTax + niit)
-      let seInc := isum (c1.adults.map (·.selfEmployment))
-      [flatCharge .pit "Guam Territorial income tax" tax (level := .state)
-        (statute := "48 U.S.C. § 1421i(a)-(b), (d)(1); 26 U.S.C. § 935; 26 CFR § 1.935-1: Guam mirror IRC Subtitle A (excl. Ch. 2 SE tax and § 931), single Form 1040 filed with Guam DRT")]
-      ++ (if seInc > 0 then
-        [charge .sscEmployee "Guam Territorial self-employment tax (excluded under 48 U.S.C. § 1421i(d)(1))" seInc (fun b => b) (fun _ => 0) (level := .state)
-          (statute := "48 U.S.C. § 1421i(d)(1): IRC Chapter 2 (26 U.S.C. §§ 1401-1403) self-employment tax excluded from Guam Territorial Income Tax; paid to IRS")]
-      else [])
+          "48 U.S.C. § 1421i(d)(3); 26 U.S.C. §§ 871(a)(1), 1441(a): 30% statutory rate on Guam-source FDAP income")]
+    else if (has h "bonaFideResident" && !boolField h "bonaFideResident" && !boolField h "resident")
+        || (has h "resident" && !boolField h "resident" && !boolField h "bonaFideResident") then
+      []
+    else
+      let topW := pos (intField h "wages")
+      let topSe := pos (intField h "selfEmploymentIncome") + pos (intField h "selfEmployment")
+      let nKids := pos (intField h "children")
+      let synthKids : List Compare26.Child := List.replicate nKids.toNat { age := 5 }
+      let cOpt : Option Compare26.Canon :=
+        match Compare26.parseCanon g.raw with
+        | .ok c0 =>
+          let hasAdultInc := c0.adults.any (fun a => a.wages > 0 || a.selfEmployment > 0 || a.pension > 0)
+          let kids := if c0.children.isEmpty && nKids > 0 then synthKids else c0.children
+          if !hasAdultInc && (topW > 0 || topSe > 0) then
+            some { c0 with year := 2026, adults := [{ wages := topW, selfEmployment := topSe }], children := kids }
+          else
+            some { c0 with year := 2026, children := kids }
+        | .error _ =>
+          if topW > 0 || topSe > 0 then
+            some { id := "gu", year := 2026, married := g.household.married, adults := [{ wages := topW, selfEmployment := topSe }], children := synthKids }
+          else none
+      match cOpt with
+      | none => []
+      | some c1 =>
+        let o := Compare26.Us.out c1
+        let niit := isum (o.surtaxes.map (·.2))
+        -- Allow negative mirrorTax for refundable EITC (11 GCA Ch. 42 §§ 42101-42104; 26 U.S.C. § 32;
+        -- IRS Rev. Proc. 2025-32 § 3.06) and refundable ACTC (26 U.S.C. § 24(d); 48 U.S.C. § 1421i(a)).
+        let mirrorTax := o.incomeTax + niit
+        -- 11 GCA Ch. 43 §§ 43102(b), 43103 (Educator Appreciation Act): rebate of qualified classroom expenses
+        -- exceeding $250, up to $500 of Guam PIT paid by eligible K-12 educators.
+        let educExp := pos (intField h "educatorExpenses")
+        let educRebate :=
+          if educExp > 250 && (!has h "eligibleEducator" || boolField h "eligibleEducator") && mirrorTax > 0 then
+            min (min 500 (educExp - 250)) mirrorTax
+          else 0
+        -- 11 GCA Ch. 34 §§ 34101-34104 (Tax Rebates): 75% PIT rebate on foreign-source earned income
+        -- derived outside Guam, the U.S., its states, territories, or possessions.
+        let fei := pos (intField h "guForeignEarnedIncome")
+        let totEarned := isum (c1.adults.map (fun a => pos a.wages + pos a.selfEmployment))
+        let afterEduc := mirrorTax - educRebate
+        let feiRebate :=
+          if fei > 0 && afterEduc > 0 && totEarned > 0 then
+            let shareTax := divR .halfUp (afterEduc * min fei totEarned) totEarned
+            min afterEduc (divR .halfUp (shareTax * 75) 100)
+          else 0
+        let netTax := afterEduc - feiRebate
+        let seInc := isum (c1.adults.map (·.selfEmployment))
+        [flatCharge .pit "Guam Territorial income tax" netTax (level := .state)
+          (statute := "48 U.S.C. § 1421i(a)-(b), (d)(1); 26 U.S.C. § 935; 11 GCA Ch. 42 §§ 42101-42104 (EITC mirror, Rev. Proc. 2025-32), Ch. 43 §§ 43102-43103 (Educator rebate <= $500 on expenses > $250), Ch. 34 §§ 34101-34104 (75% foreign earned income PIT rebate)")]
+        ++ (if seInc > 0 then
+          [charge .sscEmployee "Guam Territorial self-employment tax (excluded under 48 U.S.C. § 1421i(d)(1))" seInc (fun b => b) (fun _ => 0) (level := .state)
+            (statute := "48 U.S.C. § 1421i(d)(1): IRC Chapter 2 (26 U.S.C. §§ 1401-1403) self-employment tax excluded from Guam Territorial Income Tax; paid to IRS")]
+        else [])
+  pitCharges ++ rptCharges
 
 
 /-- Minnesota 2026 Net Investment Income Tax (Minn. Stat. § 290.033, Laws 2026 c 128 art 1 s 21):
@@ -5900,6 +6013,138 @@ def ksVehicleCharges (g : CanonGlobal) : List Charge :=
       (statute := "K.S.A. 79-5104 and 79-5105(a)(2),(b)-(c) (tax year 2026): class midpoint depreciated 15%/yr * 20% assessment * county average tax rate ($24 min; $12 motorcycle)")]
   regCharge :: propCharge
 
+
+/-- NMSA 1978 § 7-3A-10(A)-(D) (tax year 2026): elective New Mexico pass-through entity tax
+on distributed net income (less allowable capital gains deduction) at the higher of maximum
+PIT or CIT rate (5.9% for tax year 2026). -/
+def nmPtetCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let o := if g.entity == .company then co g else hr g
+  if strField o "usState" != "NM" then [] else
+  if !(boolField o "ptetElection" || boolField o "nmPtetElected") then [] else
+  if !(has o "pteDistributedNetIncome" || has o "nmPteDistributedNetIncome") then [] else
+  let raw := pos (intField o "pteDistributedNetIncome") + pos (intField o "nmPteDistributedNetIncome")
+  let cgDed := pos (intField o "nmPteCapitalGainsDeduction")
+  let base := pos (raw - cgDed)
+  [charge .cit "New Mexico pass-through entity tax (NM PTET)" base id
+    (fun b => divR .halfUp (b * 590) BP)
+    (level := .state)
+    (statute := "NMSA 1978 § 7-3A-10(A)-(D) (tax year 2026): elective pass-through entity tax at 5.9% on distributed net income")]
+
+/-- NMSA 1978 § 7-15A-6(A) (Laws 2026, ch. 4, § 1, eff. July 1, 2026): truck weight-distance
+tax rate in hundredths of a mill per mile (27 brackets, >26,000 lbs). -/
+def nmTruckWdtRate (wt : Int) : Int :=
+  if wt ≤ 26000 then 0
+  else if wt ≤ 28000 then 1486
+  else if wt ≤ 30000 then 1604
+  else if wt ≤ 32000 then 1724
+  else if wt ≤ 34000 then 1841
+  else if wt ≤ 36000 then 1960
+  else if wt ≤ 38000 then 2078
+  else if wt ≤ 40000 then 2259
+  else if wt ≤ 42000 then 2437
+  else if wt ≤ 44000 then 2614
+  else if wt ≤ 46000 then 2793
+  else if wt ≤ 48000 then 2971
+  else if wt ≤ 50000 then 3150
+  else if wt ≤ 52000 then 3328
+  else if wt ≤ 54000 then 3505
+  else if wt ≤ 56000 then 3684
+  else if wt ≤ 58000 then 3864
+  else if wt ≤ 60000 then 4041
+  else if wt ≤ 62000 then 4217
+  else if wt ≤ 64000 then 4398
+  else if wt ≤ 66000 then 4577
+  else if wt ≤ 68000 then 4753
+  else if wt ≤ 70000 then 4930
+  else if wt ≤ 72000 then 5111
+  else if wt ≤ 74000 then 5300
+  else if wt ≤ 76000 then 5496
+  else if wt ≤ 78000 then 5698
+  else 5910
+
+/-- NMSA 1978 § 7-15A-7 (tax year 2026): bus weight-distance tax rate in hundredths of a mill
+per mile (15 brackets, >26,000 lbs). -/
+def nmBusWdtRate (wt : Int) : Int :=
+  if wt ≤ 26000 then 0
+  else if wt ≤ 28000 then 1101
+  else if wt ≤ 30000 then 1188
+  else if wt ≤ 32000 then 1277
+  else if wt ≤ 34000 then 1364
+  else if wt ≤ 36000 then 1452
+  else if wt ≤ 38000 then 1539
+  else if wt ≤ 40000 then 1673
+  else if wt ≤ 42000 then 1805
+  else if wt ≤ 44000 then 1936
+  else if wt ≤ 46000 then 2069
+  else if wt ≤ 48000 then 2201
+  else if wt ≤ 50000 then 2333
+  else if wt ≤ 52000 then 2465
+  else if wt ≤ 54000 then 2596
+  else 2729
+
+/-- NMSA 1978 §§ 7-15A-6, 7-15A-7 (tax year 2026): New Mexico weight distance tax on commercial
+vehicles over 26,000 lbs declared gross vehicle weight (trucks: 14.86-59.10 mills/mile from
+July 1, 2026 per Laws 2026, ch. 4, § 1, 2/3 rate for 45%+ empty one-way haul; buses:
+11.01-27.29 mills/mile). -/
+def nmWeightDistanceCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let o := if g.entity == .company then co g else hr g
+  if strField o "usState" != "NM" then [] else
+  if !(has o "grossVehicleWeight" && (has o "nmMiles" || has o "miles")) then [] else
+  let wt := pos (intField o "grossVehicleWeight")
+  let miles := pos (if has o "nmMiles" then intField o "nmMiles" else intField o "miles")
+  if wt ≤ 26000 || miles ≤ 0 then [] else
+  let isBus := boolField o "isBus" || (strField o "vehicleType").toLower == "bus"
+  let rateHm : Int :=
+    if isBus then nmBusWdtRate wt
+    else
+      let rPost := nmTruckWdtRate wt
+      if boolField o "beforeJuly2026" then divR .halfUp (rPost * 100) 135 else rPost
+  let oneWay := !isBus && (boolField o "oneWayHaul" || (intField o "emptyMileagePct" >= 45 && !has o "oneWayHaul"))
+  let rawTax := divR .halfUp (miles * rateHm) 100000
+  let tax := if oneWay then divR .halfUp (rawTax * 2) 3 else rawTax
+  [charge .excise "New Mexico weight distance tax (NM)" miles id (fun _ => tax)
+    (level := .state)
+    (statute := if isBus
+      then "NMSA 1978 § 7-15A-7 (tax year 2026): bus weight distance tax (11.01 to 27.29 mills/mile)"
+      else "NMSA 1978 § 7-15A-6(A)-(B) (Laws 2026, ch. 4, § 1, tax year 2026): truck weight distance tax (14.86 to 59.10 mills/mile; 2/3 rate for 45%+ empty one-way haul)")]
+
+/-- NMSA 1978 §§ 7-26-6(A)-(C), 7-26-7 (tax year 2026): New Mexico coal severance tax
+($0.57/ton surface, $0.55/ton underground plus BLS PPI-coal WPU051 indexed surtax from 1992 base
+95.0250; 2025 avg 293.2245 gives FY27 eff. July 1, 2026 surtax $1.79 surface / $1.73 underground;
+2024 avg 290.1592 gives pre-July 1, 2026 surtax $1.77 surface / $1.71 underground) and uranium
+severance tax (3.5% of taxable value). -/
+def nmSeveranceCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let o := if g.entity == .company then co g else hr g
+  if strField o "usState" != "NM" then [] else
+  let surfTons := pos (intField o "surfaceCoalTons")
+  let ugTons := pos (intField o "undergroundCoalTons")
+  let urVal := pos (intField o "uraniumTaxableValue")
+  let ppiNum : Int := if boolField o "beforeJuly2026" then 2901592 else 2932245
+  let ppiBase : Int := 950250
+  -- Per § 7-26-6(B)-(C): surtax = $0.60 (surf) / $0.58 (ug) + base * ((PPI_prev - PPI_1992) / PPI_1992), rounded to nearest cent
+  let surfSurtaxCents : Int :=
+    if has o "coalSurtaxRateCents" then pos (intField o "coalSurtaxRateCents")
+    else 60 + divR .halfUp (57 * (ppiNum - ppiBase)) ppiBase
+  let ugSurtaxCents : Int :=
+    if has o "coalSurtaxRateCents" then pos (intField o "coalSurtaxRateCents")
+    else 58 + divR .halfUp (55 * (ppiNum - ppiBase)) ppiBase
+  let coalCharge : List Charge :=
+    if surfTons == 0 && ugTons == 0 then [] else
+    let totalCents := surfTons * (57 + surfSurtaxCents) + ugTons * (55 + ugSurtaxCents)
+    let tax := divR .halfUp totalCents 100
+    [charge .excise "New Mexico coal severance tax (NM)" (surfTons + ugTons) id (fun _ => tax)
+      (level := .state)
+      (statute := "NMSA 1978 § 7-26-6(A)-(C) (tax year 2026): coal severance $0.57/ton surface ($0.55/ton underground) plus BLS PPI coal (WPU051) indexed surtax")]
+  let urCharge : List Charge :=
+    if urVal == 0 then [] else
+    [charge .excise "New Mexico uranium severance tax (NM)" urVal id (fun b => divR .halfUp (b * 350) BP)
+      (level := .state)
+      (statute := "NMSA 1978 § 7-26-7 (tax year 2026): uranium severance tax 3.5% of taxable value")]
+  coalCharge ++ urCharge
+
 def keyed (g : CanonGlobal) : Bool :=
   (g.entity == .company && strField (co g) "usState" == "PA" && (has (co g) "corporateIncome" || has (co g) "affiliateIntangibleExpense" || has (co g) "affiliateInterestExpense" || !(arr ((co g).getObjValD "purchases")).isEmpty)) ||
   has (hr g) "usState" || (g.year == 2026 && strField (hr g) "salesTaxState" == "KS") || ((strField (hr g) "region").startsWith "SC-Horry" && has (hr g) "propertyType") || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
@@ -5919,6 +6164,7 @@ def keyed (g : CanonGlobal) : Bool :=
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "SC" && ["grossReceipts", "accommodationsReceipts", "hospitalityReceipts", "preparedMealsReceipts"].any (has (co g) ·))
   || (g.year == 2026 && ((arr (g.raw.getObjValD "assets")) ++ (arr ((hr g).getObjValD "assets"))).any (fun j => strField j "kind" == "vehicle" && (strField j "region").startsWith "SC-"))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "WV" && ["wvUtilityGrossIncome", "wvGasStorageDekatherms", "wvElectricCapacityKw", "wvElectricOutOfStateKwh", "wvFireworksRetailSales", "wvCorpIncome", "wvUnitaryUsIncome", "wvCombinedGroupIncome", "wvPropertyMarketValue", "wvPropertyAssessedValue", "wvTaxableSales", "wvFuelSales", "wvJuneAcceleratedSales"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "NM" && ["ptetElection", "nmPtetElected", "pteDistributedNetIncome", "nmPteDistributedNetIncome", "grossVehicleWeight", "surfaceCoalTons", "undergroundCoalTons", "uraniumTaxableValue"].any (has (co g) ·))
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
@@ -6094,7 +6340,7 @@ def stateF : Family :=
           let e := pos (intField t "nyTaxableEstate") + (if g.year < 2032 then pos (intField t "nyGiftsWithin3Years") else 0)
           some (charge .estate "New York estate tax" e id (fun _ => nyEstateTax g.year e) (event := s!"transfer {i + 1}") (level := .state)
             (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
-      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ scHorryPropertyCharges g ++ scLocalBusinessCharges g ++ scWithholdingCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g ++ ksNewEmployerUiCharges g ++ ksPtetCharges g ++ ksVehicleCharges g }
+      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ scHorryPropertyCharges g ++ scLocalBusinessCharges g ++ scWithholdingCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g ++ ksNewEmployerUiCharges g ++ ksPtetCharges g ++ ksVehicleCharges g ++ nmPtetCharges g ++ nmWeightDistanceCharges g ++ nmSeveranceCharges g }
 
 /-- F.S. 201.02(1)(a), 2025 and 2026: "on each $100 of the consideration
 therefor the tax shall be 70 cents"; "for each $100 or fractional part thereof".
