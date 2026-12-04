@@ -619,7 +619,11 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     && pos (start0 + addMuni - ssEx - usEx) ≤ scBaseSciad + p.exAge65 * n65
   -- NMSA 1978 § 7-2-5.7 (2026): individual age 100+ who is not a dependent is exempt from NM individual income tax.
   let nmAll100 := p.state == "NM" && !nmDep && !filers.isEmpty && filers.all (fun a => a.age ≥ 100)
-  let taxable := if scBelowFilingThreshold || nmAll100 then 0 else pos (stAgi - ded - exDed)
+  -- S.C. Code § 12-6-4910(1) only says who must file a return; the tax of § 12-6-510(A)
+  -- ("a tax is imposed on the South Carolina taxable income of individuals") is not waived below it, so the filing
+  -- threshold no longer zeroes the taxable income (scBelowFilingThreshold is kept for notes only).
+  let _ := scBelowFilingThreshold
+  let taxable := if nmAll100 then 0 else pos (stAgi - ded - exDed)
   -- tax
   let gross :=
     if married && p.marriage == "separate_combined" && filers.length == 2 then
