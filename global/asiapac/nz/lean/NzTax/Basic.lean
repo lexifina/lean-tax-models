@@ -18,17 +18,18 @@ import NzTax.Model
 * `pensionContributions` (KiwiSaver member contributions) are not deductible and change no tax; the KiwiSaver
   government contribution is not modelled (listed in `unsupported` when contributions are given).
 * Output: `incomeTax` = sum over persons of tax on taxable income − imputation credits used − IETC − donation
-  credit used (floored at 0 per person; whole dollars, rounded half up from cents); `employeeSocial` = ACC earners'
-  levy (whole dollars); `benefits` = Working for Families (FTC + IWTC + MFTC + Best Start) + refundable donation
-  credit excess (+ 2022 cost of living payment / 2026-27 KiwiSaver government contribution where applicable);
-  `detail` carries every figure in cents as dollars with two decimals.
+  credit (whole dollars, rounded half away from zero from cents; may be negative when refundable donation credit
+  exceeds tax liability, CONTRACT.md line 33); `employeeSocial` = ACC earners' levy (whole dollars); `benefits` =
+  Working for Families (FTC + IWTC + MFTC + Best Start) (+ 2022 cost of living payment / 2026-27 KiwiSaver government
+  contribution where applicable; donation credit refund is booked in `incomeTax`, not `benefits`); `detail` carries
+  every figure in cents as dollars with two decimals.
 -/
 
 namespace NzTax
 open TaxKernel Lean
 
-/-- Cents to whole dollars, half up. -/
-def toDollars (c : Int) : Int := (c + 50) / 100
+/-- Cents to whole dollars, half away from zero (symmetric for negative refundable credits). -/
+def toDollars (c : Int) : Int := if c ≥ 0 then (c + 50) / 100 else -((-c + 50) / 100)
 
 /-- Cents as a JSON number of dollars with two decimals. -/
 def money (c : Int) : Json := Json.num { mantissa := c, exponent := 2 }
@@ -262,7 +263,8 @@ def out (c : Canon) : Out :=
   let dcRef := sumInts (ps.map (·.donationRefund))
   Out.make c "NZ" "NZD" (toDollars (it + nrwtTotal c)) (surtaxes := if pie = 0 then [] else [("PIEtax", toDollars pie)])
     (employeeSocial := toDollars acc) -- Statutory cash levy: Accident Compensation Act 2001 ss 219–221.
-    (benefits := toDollars (h.wff.total + costOfLiving2022 c h + ksGov + dcRef))
+    -- CONTRACT.md line 33 & 37: refundable donation tax credit is booked in `incomeTax` (negative), not `benefits`.
+    (benefits := toDollars (h.wff.total + costOfLiving2022 c h + ksGov))
     (detail := [
       ("incomeYear", Json.str p.year),
       ("taxableIncome", money ti), ("taxBeforeCredits", money t0), ("ietc", money ie),

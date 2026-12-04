@@ -128,9 +128,10 @@ structure PersonOut where
   imputationExcess : Int
   ietc : Int
   donationCredit : Int
-  /-- refundable portion of donation tax credit exceeding income tax liability (cents), reported in benefits -/
+  /-- informational refundable excess of donation tax credit above income tax before donation credit (cents);
+  not added to `benefits` because `incomeTax` deducts the full donation credit -/
   donationRefund : Int := 0
-  /-- income tax after credits, floored at 0 (refundable donation credit excess in `donationRefund`) -/
+  /-- income tax after credits (may be negative when refundable donation credit exceeds tax; CONTRACT.md line 33) -/
   incomeTax : Int
   acc : Int
   studentLoan : Int
@@ -160,8 +161,9 @@ def person (p : Params) (year : Nat) (x : PersonIn) (ietcAllowed : Bool) : Perso
   -- IRD "About donation tax credits" (updated 25 Jun 2026) and "Submit a donation receipt" (updated 1 Apr 2026):
   -- "Individuals can claim 1/3rd of the value of eligible donations over $5, up to their taxable income."
   -- "The total you can claim in a year is the lower of: 1/3rd of your taxable income / 1/3rd of your total donations."
-  -- Refundable tax credit (claimed via myIR / IR526): offset income tax down to 0 and book any excess
-  -- refunded above tax liability in `donationRefund` (reported in household `benefits`) so OECD 1100 >= 0.
+  -- Refundable tax credit: deducted from income tax in full so `incomeTax` may go negative by the refundable excess
+  -- (CONTRACT.md line 33: `"incomeTax": ... (refundable credits negative)`; TaxKernel/Credit.lean).
+  -- `dcRefund` is kept on `PersonOut` as informational detail only and is not added to `benefits`.
   let taxBeforeDc := pos (afterIetc - icUsed)
   let dc := min (nzd (pos x.gifts)) (pos ni) * donationNum / donationDen
   let dcUsed := min taxBeforeDc dc
@@ -171,7 +173,7 @@ def person (p : Params) (year : Nat) (x : PersonIn) (ietcAllowed : Bool) : Perso
   { imputationCredit := ic, netIncome := ni, taxOnIncome := t, imputationUsed := icUsed,
     imputationExcess := ic - icUsed, ietc := ie, donationCredit := dc,
     donationRefund := dcRefund,
-    incomeTax := taxBeforeDc - dcUsed,
+    incomeTax := taxBeforeDc - dc,
     acc := accLevy p (nzd accEarnings),
     studentLoan := if x.studentLoan then studentLoan p ni else 0 }
 
