@@ -1,6 +1,7 @@
 import TjGlobal.Model
 import TjGlobal.Y2026.Budget
 import TjGlobal.Y2026.Req56OverCollectedInterest
+import TjGlobal.Y2026.Req72VehicleTransportTax
 import TaxKernel.Global2
 
 /-!
@@ -67,8 +68,8 @@ def plan : YearPlan :=
       (if TjGlobal.Capital.shareReview g then ["1100: private share sale tax is not determined for these records. Check the seller, purchase basis, attributable consideration, any special transaction, other taxable property and loss balances (TC arts. 189, 197, 213-217, 366)."] else []) ++
       (if TjGlobal.Capital.shareLoss g then ["1100: a seller has an unabsorbed private property loss. No current relief against another taxpayer or general income; a future offset against eligible gains within three years is not computed (TC art. 197(2)-(3))."] else []) ++
       (if g.assets.any (fun asset => asset.kind == .home || asset.kind == .realEstate || asset.kind == .land) || TjGlobal.Property.hasFlatProfile g
-       then TjGlobal.Property.unsupported args g
-       else if g.vehicles.isEmpty then [] else ["5200 motor vehicle tax (Tax Code arts. 357-362) is not computed; no vehicle tax amount is reported"]) ++ droppedNotes args g }
+       then (TjGlobal.Property.unsupported args g).filter (fun s => !s.startsWith "5200 motor vehicle tax")
+       else []) ++ droppedNotes args g }
 
 /-- State duty on notarising a sale of immovable property (3 Dec 2026). Закон Республики Таджикистан «О
 государственной пошлине» (No. 19 of 28 February 2004; consolidated copy of the Ministry of Justice, adliya.tj,
@@ -110,8 +111,8 @@ def stateDutySaleNotes26 (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   { TjGlobal.model.forYear plan with
-    families := (TjGlobal.model.forYear plan).families ++ [stateDutySale26, Req56OverCollectedInterest.family],
-    unsupported := fun args g => (TjGlobal.model.forYear plan).unsupported args g ++ stateDutySaleNotes26 g ++ Req56OverCollectedInterest.unsupported g }
+    families := (TjGlobal.model.forYear plan).families ++ [stateDutySale26, Req56OverCollectedInterest.family, Req72VehicleTransportTax.family],
+    unsupported := fun args g => (TjGlobal.model.forYear plan).unsupported args g ++ stateDutySaleNotes26 g ++ Req56OverCollectedInterest.unsupported g ++ Req72VehicleTransportTax.unsupported g }
 
 #guard (TjGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

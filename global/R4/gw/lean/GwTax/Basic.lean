@@ -36,8 +36,10 @@ The 2022 employee table replaces the earlier upper-band deductions. The printed 
 as rate on the whole monthly payment less its parcela; `ipMarginalMonth` remains a separate diagnostic.
 
 Household mapping: `wages` = gross annual pay, paid in 12 equal monthly payments (the last takes the remainder);
-`pension` = annual pension (art. 2(c) monthly test on pension/12; above it the whole pension under art. 27(1): a
-reading); `selfEmployment` = annual taxable income of art. 13 under the art. 27(2) annual column. Rounding: not
+`pension` = annual retirement/old-age pension, paid in 12 equal monthly payments, with CIP art. 27(1) applied to the
+monthly excess above 200.000 FCFA per CIP art. 2(c) (Lei n.º 9/2013 art. 19) as administered by DGCI DECIRF 4.0
+(Instrução de Serviço Nº 11/DGCI/2022, p. 17 / PDF p. 18, and official DECIRF 4.0 workbook); `selfEmployment` =
+annual taxable income of art. 13 under the art. 27(2) annual column. Rounding: not
 printed; whole francs down. Unsupported: INSS contributions, the Imposto de Democracia (Lei 1/2021 art. 14, text not
 reached), the Imposto Complementar (CIP art. 10 refers to it; code not reached), capital and property income taxes.
 -/
@@ -69,9 +71,17 @@ def twelve (f : Int → Int) (annual : Int) : Int :=
 
 def wageTax (w : Int) : Int := twelve ipMonth w
 
-/-- art. 2(c): pensions up to 200.000 FCFA a month are not income; above, the whole pension under art. 27(1). -/
+/-- CIP art. 2(c) (Lei n.º 9/2013 art. 19), as administered by DGCI DECIRF 4.0 Instruções de Preenchimento
+(Instrução de Serviço Nº 11/DGCI/2022, effective 1 June 2022, PDF p. 18 / printed p. 17,
+https://kontaktu.mef.gw/api/public_files/2A2kxYIBVxKCKoELfd3W.pdf):
+«(Os Impostos Profissional, para Democracia e de Selos sobre as pensões de reforma ou aposentação incide apenas
+sobre a parcela excedente a 200.000 FCFA mensais. Portanto, até 200.000 é isento).»
+Official DECIRF 4.0 workbook (`dgci_dcirf40.xlsm`, sheet `Legislação e Tabelas` and `Anexo A!F28`,
+https://kontaktu.mef.gw/api/download/5A17sIIBVxKCKoELMMN-):
+«Aplicar a tabela mensal sobre o valor que exceder este montante (art. 2º do CIP, redação atribuída pelo
+artigo 19º da Lei nº09/2013).» -/
 def pensionLimitMonthly : Int := 200000
-def pensionTax (p : Int) : Int := if pos p / 12 ≤ pensionLimitMonthly then 0 else twelve ipMonth p
+def pensionTax (p : Int) : Int := twelve (fun m => ipMonth (pos (m - pensionLimitMonthly))) p
 
 /-- CIP art. 27(2): self-employed and author's rights, annual column. -/
 def selfRows : List SubRow := [⟨0, 1000, 0⟩, ⟨2199997, 2000, 220000⟩, ⟨9999997, 2500, 720000⟩]
@@ -88,8 +98,10 @@ def selfTax (x : Int) : Int := if x ≤ 0 then 0 else max 0 ((Rule.downTo 1).ofT
 -- art. 27(2): the self-employed table is continuous (agrees with its bands within one franc).
 #guard subAgrees selfRows selfSchedule [1, 2199996, 2199997, 9999996, 9999997, 20000000] (tol := BP)
 #guard selfTax 2199996 = 219999 ∧ selfTax 9999996 = 1779999
--- art. 2(c): a pension one franc a month above 200.000 is taxed in full: 12 x (8 % x 200.001 - 3.750).
-#guard pensionTax 2400000 = 0 ∧ pensionTax 2400012 = 12 * 12250
+-- art. 2(c) (DGCI DECIRF 4.0): monthly excess above 200.000 FCFA taxed under art. 27(1);
+-- official DECIRF 4.0 worked examples (p. 17 / PDF p. 18): 300.000/mo -> 4.250/mo, 450.000/mo -> 17.083/mo.
+#guard pensionTax 2400000 = 0 ∧ pensionTax 2400012 = 0 ∧ pensionTax 2401200 = 12
+#guard pensionTax 3600000 = 12 * 4250 ∧ pensionTax 5400000 = 12 * 17083
 
 def out (c : Canon) : Out :=
   let w := sumInts (c.adults.map fun a => wageTax a.wages)
