@@ -6,15 +6,125 @@ import KwGlobal.Model
 
 with formatting restored.
 
-| 2025 family | 2026 |
-|---|---|
-| PIT (1.x) | unknown (incomplete) |
-| 1200 NLST (Law 19/2000) | same: MoF rules served unchanged 22.11.2026 |
-| all other families | unknown (incomplete): research/kw.json read nothing for 2026 |
+## Child allowance and PIFSS insured-salary inclusion (2026)
+* Law No. 19 of 2000 on Supporting National Manpower and Encouraging Them to Work in Non-Governmental Bodies
+  (Official Gazette Al-Kuwait Al-Youm No. 463, 21/05/2000), art. 3 (as amended by Law No. 32 of 2003):
+  «تؤدي الحكومة للمواطنين اصحاب المهن والحرف ولمن يعملون في جميع الجهات علاوة اجتماعية وعلاوة اولاد ويصدر مجلس
+  الوزراء بناء على اقتراح المجلس القرارات المنظمة لذلك وتحدد هذه القرارات قيمة كل من العلاوتين المذكورتين وشروط
+  استحقاقها والمهن والحرف والاعمال والجهات التي تنطبق عليه و المدة التي تستمر الحكومة خلالها في تأديتها ، على ان
+  تكون علاوة الاولاد خمسين دينارا عن كل ولد وحتى الولد السابع.»
+  Official source: Kuwait Ministry of Finance (`https://www.mof.gov.kw/Desicions/Decree/PDF/LawNo19Of2000NationalLabor.pdf`,
+  Last-Modified Sun, 27 Sep 2026 06:27:29 GMT, footer 15/09/2026, SHA-256
+  `13a588a04586f1ac6dc516811665f9b2cc8af9c896b52d8345a9bd52a6b5a2f4`).
+  Amount: KD 50/month (KD 600/year) per child up to 7 children (max KD 350/month = KD 4,200/year).
+* Social Insurance Law (Amiri Order by Law No. 61 of 1976), art. 1(m)(1)-(2) (as amended by Law No. 1 of 2003),
+  and Explanatory Memorandum to Law No. 1 of 2003:
+  - Art. 1(m)(1): «بالنسبة للمؤمن عليهم العاملين في القطاع الحكومي: هو المرتب الأساسي مضافا إليه العلاوة الاجتماعية
+    بما في ذلك العلاوة المقررة عن الأولاد.»
+  - Art. 1(m)(2): «وتعتبر في حكم المرتب العلاوة الاجتماعية وعلاوة الأولاد المقررتان استنادا لأحكام القانون رقم (19)
+    لسنة 2000 في شأن دعم العمالة الوطنية وتشجيعها للعمل في الجهات غير الحكومية.»
+  - Explanatory Memorandum to Law No. 1 of 2003 (pp. 195-196): «ومؤدى ذلك أن يتحمل كل من المؤمن عليه وصاحب العمل
+    بالحصة المقررة في الاشتراك عن هاتين العلاوتين كما تتحمل الخزانة العامة بما نسبته 10% عنهما وهو ما يمثل مساهمتها
+    المحددة في تمويل النظام.»
+  Official source: PIFSS Legislative Guide Book 1 (`https://www.pifss.gov.kw/LegislativeGuide/`, 16 September 2021,
+  pp. 18, 195-196, SHA-256 `e7aa4de59fddf7d3c1682f3c233706227d74d626ad9baa8c3411013b6e0da7ba`).
+  Carried forward to 2026; later PIFSS ministerial decisions unread.
+
+Provision conditions:
+1. Kuwaiti citizen (`للمواطنين`): modelled via `nationality == "national"` (default `"national"`).
+2. Working in any sector or holding a profession/trade (`اصحاب المهن والحرف ولمن يعملون في جميع الجهات`): modelled
+   via `adults.any (fun a => a.wages > 0 || a.selfEmployment > 0)`.
+3. Statutory cap of 7 children (`وحتى الولد السابع`): modelled (`min c.children.length 7`).
+4. Inclusion in PIFSS insured salary for employee (2100) and employer (2200) contributions subject to statutory
+   ceilings (basic KD 18,000/yr, supplementary KD 15,000/yr, combined cap KD 33,000/yr): modelled; the household
+   child allowance is added once to the highest-wage employee adult (preserving household symmetry and continuity).
+5. Council of Ministers implementing conditions (age/student/marriage limits, parent priority, disabled child
+   exceptions) and the separate social allowance (`العلاوة الاجتماعية`, which depends on marital status and
+   academic/job grade): not modelled.
+6. Pensioner child increase under Law No. 25 of 2001 art. 6 (children born after end of contribution): not modelled.
 -/
 
 namespace KwGlobal.Y2026
 open TaxKernel TaxKernel.Global
+
+/-- Law No. 19 of 2000 art. 3 (as amended by Law No. 32 of 2003): KD 50 per child per month (KD 600/year). -/
+def childAllowanceRate : Int := 50 * 12
+
+/-- Law No. 19 of 2000 art. 3 (as amended by Law No. 32 of 2003): capped at 7 children. -/
+def childAllowanceCap : Nat := 7
+
+/-- Law No. 19 of 2000 art. 3 cash child allowance (`علاوة الأولاد`) for Kuwaiti working households. -/
+def childAllowanceFor (nat : String) (c : Canon) : Int :=
+  if nat != "national" then 0
+  else if !(c.adults.any fun a => a.wages > 0 || a.selfEmployment > 0) then 0
+  else Int.ofNat (min c.children.length childAllowanceCap) * childAllowanceRate
+
+/-- Index of the highest-wage employee adult (`wages > 0`), if any. Adding the single household child
+    allowance to this adult preserves symmetry under spouse ordering and continuity across wage steps. -/
+def primaryWageIdx (adults : List Adult) : Option Nat :=
+  (adults.zipIdx.foldl (fun best (a, i) =>
+    if a.wages ≤ 0 then best
+    else match best with
+      | none => some (a.wages, i)
+      | some (bw, _) => if a.wages > bw then some (a.wages, i) else best) none).map (·.2)
+
+/-- Adult wages with the Law 19/2000 child allowance added to the insured salary of one working employee
+    (SIL 61/1976 art. 1(m)(2), as amended by Law 1/2003). -/
+def insuredWages (nat : String) (c : Canon) : List (Int × Nat) :=
+  let ca := childAllowanceFor nat c
+  let pidx := primaryWageIdx c.adults
+  c.adults.zipIdx.map fun (a, i) =>
+    let w := if a.wages > 0 && pidx == some i then a.wages + ca else a.wages
+    (w, i)
+
+def out26 (c : Canon) : Out :=
+  let nat := KwTax.nationality c
+  let ca := childAllowanceFor nat c
+  let ws := if nat = "national" then (insuredWages nat c).map (·.1) else []
+  let b := sumInts (ws.map KwTax.basic)
+  let i := sumInts (ws.map KwTax.increaseFund)
+  let r := sumInts (ws.map KwTax.reward)
+  let s := sumInts (ws.map KwTax.supplementary)
+  let u := sumInts (ws.map KwTax.unemployment)
+  let uns :=
+    (if nat = "national" ∧ c.adults.any (fun a => a.wages > 0) then
+      ["ceilings and rates from the PIFSS consolidation of September 2021: later ministerial decisions not checked"] else [])
+    ++ (if nat = "national" ∧ c.children.length > 0 ∧ c.adults.any (fun a => a.wages > 0 || a.selfEmployment > 0) then
+      ["Law 19/2000 art. 3 child allowance: Council of Ministers implementing conditions (age, student/marital status, parent priority, disability exceptions) and the separate social allowance are not modelled"] else [])
+    ++ (if nat = "gcc" then ["GCC national: contributions follow the home state's law, not modelled"] else [])
+    ++ KwTax.selfEmploymentUnsupported c
+  Out.make c "KW" "KWD" 0 (employeeSocial := b + i + r + s + u) (benefits := ca)
+    (detail := [
+      Out.d "basicInsurance" b,
+      Out.d "pensionIncreaseFund" i,
+      Out.d "endOfContributionReward" r,
+      Out.d "supplementaryInsurance" s,
+      Out.d "unemploymentInsurance" u,
+      Out.d "childAllowance" ca,
+      Out.dStr "nationality" nat,
+      Out.dStr "note" "no personal income tax on individuals; Kuwaiti workers: Law 19/2000 art. 3 (Law 32/2003) child allowance KD 50/month up to 7 children; SIL 61/1976 art. 1(m)(2) (Law 1/2003) includes child allowance in PIFSS insured salary; rates per SIL art. 11, Law 25/2001, Law 110/2014, DL 128/1992, DL 101/2013"])
+    (unsupported := uns)
+
+def country26 : Country :=
+  { KwTax.country with year := "2026", compute := out26, computeWith := fun _ c => out26 c }
+
+def pitEvidence26 : String :=
+  "No personal income tax; Kuwaiti workers receive Law 19/2000 art. 3 (Law 32/2003) child allowance (KD 50/month, cap 7 children; MoF copy 15/09/2026); SIL 61/1976 art. 1(m)(2) (Law 1/2003) includes child allowance in PIFSS insured salary; employee PIFSS rates (5 + 2.5 + 2.5 % to KD 1,500/mo, 5 + 2.5 % on next KD 1,250/mo, 0.5 % to KD 2,750/mo) carried from PIFSS book 1 (16 Sep 2021)"
+
+def social26 : Family :=
+  { name := "2200 PIFSS employer contributions", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      let nat := KwGlobal.nationalityKw g
+      if g.entity == .company || nat != "national" then [] else
+      let ca := childAllowanceFor nat g.household
+      let pidx := primaryWageIdx g.household.adults
+      (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
+        let w := if pidx == some i then a.wages + ca else a.wages
+        charge .sscEmployer "اشتراكات التأمينات الاجتماعية (صاحب العمل)" w
+          (fun base => min (pos base) KwGlobal.kwCap)
+          (fun b => divR .down (1150 * b) BP)
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+          (statute := "PIFSS employer contribution 11.5 %: Law 61/1976 art. 11(b) 10 % (KD 1,500); DL 128/1992 art. 4(b) 10 % (next KD 1,250); Law 25/2001 art. 8 table 1 % on basic plus supplementary salary; Law 101/2013 art. 3 0.5 % on those salaries; SIL art. 1(m)(2) (Law 1/2003) and Explanatory Memorandum include Law 19/2000 art. 3 (Law 32/2003) child allowance in insured salary. PIFSS official book 1, 16 September 2021, pp. 18, 23, 119, 195-196, 292, 312; MoF Law 19/2000 copy 15/09/2026; later PIFSS amendment history unread for 2026.") }
 
 set_option linter.unusedVariables false in
 /-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
@@ -40,8 +150,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "PwC Kuwait (Last reviewed 22.7.2026) taxes on corporate income: zakat on all publicly traded and closed Kuwaiti shareholding companies at 1 % of net profits (Law 46/2006)."
   | "1200 ضريبة الدخل على الهيئات المؤسسة" =>
     .same "Law 2/2008 art. 1 and Executive Regulations art. 2: corporate activity and income in Kuwait, irrespective of legal form, partners or place of establishment. MoF held 2008 scope carried to 2026; later scope amendments and nationality exemptions unread. Existing 15 % rate and DL 157/2024 group exception retained; no current-year rate change is certified by this scope reading."
-  | "2200 PIFSS employer contributions" =>
-    .same "PwC Kuwait other taxes (last reviewed 22.7.2026) and Deloitte Kuwait 2026: employer 11.5 % of the monthly salary up to KWD 2,750, the same text as for 2025; no 2026 change listed (secondary; B)"
+  | "2200 PIFSS employer contributions" => .replace [social26]
   | "5123 customs import duty (WTO IDB 2025)" => .replace ((KwGlobal.model.families.filter (·.name == "5123 customs import duty (WTO IDB 2025)")).map fun f =>
       { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
           { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
@@ -50,7 +159,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "No personal income tax; the employee PIFSS components of the 1.x model (5 + 2.5 % to KD 1 500, another 2.5 % reward to KD 1 500, 5 % supplementary plus the 2.5 % pension-increase share on the next KD 1 250, and 0.5 % unemployment to KD 2 750) match PwC Kuwait other taxes (last reviewed 22.7.2026, secondary), which lists no 2025-26 change; the official 2026 text was not read (kw pit, B)",
+    pit := .line (fun args c => (country26.computeWith args c).toJson) pitEvidence26,
     families := familyYear,
     absent := [],
     notes := ["Kuwait 2026: kernel 2.10.0 dated model; family statuses in KwGlobal/Y2026/Model.lean"],
@@ -85,12 +194,35 @@ def registrationFee26 : Family :=
 
 #guard ((registrationFee26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 200000 }] } []).map (·.due)) == [1000]
 
+-- Child allowance and PIFSS inclusion guards (2026)
+#guard (out26 { id := "c0", adults := [{ wages := 12000 }], children := [] }).benefits == 0
+#guard (out26 { id := "c0", adults := [{ wages := 12000 }], children := [] }).employeeSocial == 1260
+#guard (out26 { id := "c2", adults := [{ wages := 12000 }], children := [{ age := 5 }, { age := 8 }] }).benefits == 1200
+#guard (out26 { id := "c2", adults := [{ wages := 12000 }], children := [{ age := 5 }, { age := 8 }] }).employeeSocial == 1386
+#guard (out26 { id := "c2", adults := [{ wages := 12000 }], children := [{ age := 5 }, { age := 8 }] }).net 12000 == 11814
+#guard ((social26.run [] { id := "c2", household := { id := "c2", adults := [{ wages := 12000 }], children := [{ age := 5 }, { age := 8 }] } } []).map (·.due)) == [1518]
+#guard (out26 { id := "c7", adults := [{ wages := 12000 }], children := List.replicate 7 { age := 5 } }).benefits == 4200
+#guard (out26 { id := "c8", adults := [{ wages := 12000 }], children := List.replicate 8 { age := 5 } }).benefits == 4200
+#guard (out26 { id := "c8", adults := [{ wages := 12000 }], children := List.replicate 8 { age := 5 } }).employeeSocial == 1701
+#guard ((social26.run [] { id := "c8", household := { id := "c8", adults := [{ wages := 12000 }], children := List.replicate 8 { age := 5 } } } []).map (·.due)) == [1863]
+#guard (out26 { id := "hi", adults := [{ wages := 33000 }], children := [{ age := 5 }, { age := 8 }] }).employeeSocial == 3090
+#guard ((social26.run [] { id := "hi", household := { id := "hi", adults := [{ wages := 33000 }], children := [{ age := 5 }, { age := 8 }] } } []).map (·.due)) == [3795]
+#guard (out26 { id := "zero", adults := [{ wages := 0 }], children := [{ age := 5 }] }).benefits == 0
+#guard (out26 { id := "se", adults := [{ selfEmployment := 12000 }], children := [{ age := 5 }, { age := 8 }] }).benefits == 1200
+#guard (out26 { id := "se", adults := [{ selfEmployment := 12000 }], children := [{ age := 5 }, { age := 8 }] }).employeeSocial == 0
+#guard (out26 { id := "s1", adults := [{ wages := 12000 }, { wages := 20000 }], children := [{ age := 5 }, { age := 8 }] }).employeeSocial ==
+       (out26 { id := "s2", adults := [{ wages := 20000 }, { wages := 12000 }], children := [{ age := 5 }, { age := 8 }] }).employeeSocial
+#guard sumInts ((social26.run [] { id := "s1", household := { id := "s1", adults := [{ wages := 12000 }, { wages := 20000 }], children := [{ age := 5 }, { age := 8 }] } } []).map (·.due)) ==
+       sumInts ((social26.run [] { id := "s2", household := { id := "s2", adults := [{ wages := 20000 }, { wages := 12000 }], children := [{ age := 5 }, { age := 8 }] } } []).map (·.due))
+
 def model : GlobalModel :=
   { KwGlobal.model.forYear plan with
     families := (KwGlobal.model.forYear plan).families ++ [registrationFee26] }
 
 #guard (KwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
+#guard (model.computeGlobal [] { id := "g2", household := { id := "g2", adults := [{ wages := 12000 }], children := [{ age := 5 }, { age := 8 }] } }).benefits == 1200
+#guard ((model.computeGlobal [] { id := "g2", household := { id := "g2", adults := [{ wages := 12000 }], children := [{ age := 5 }, { age := 8 }] } }).pit.getObjValD "employeeSocial") == Lean.toJson (1386 : Int)
 
 end KwGlobal.Y2026
 
