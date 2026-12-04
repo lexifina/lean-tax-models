@@ -56,4 +56,45 @@ deductions 40 % of `A` (taxpayer) and 15 % of `A` per dependant, together at mos
 average annual salary published by the statistical office: NOT reached (unsupported). -/
 def annualRates : List (Int × Int) := [(0, 1000), (6, 1500)]
 
+-- Y2026: Дечији додатак (Закон о финансијској подршци породици са децом, "Сл. гласник РС" 113/17 ... 79/24,
+-- чл. 2, 5, 26, 28, 30–33; https://www.minbpd.gov.rs/wp-content/uploads/2023/08/zakon-o-finansijskoj-podrsci-porodici-sa-decom.docx,
+-- sha256 450869ef2827e8dee122d2c4db562789df921249cf6369dafa0f76164d0ac03d).
+-- All thresholds (цензуси) and monthly benefit amounts (износи) are stored in para (1/100 RSD) across three 2026 sub-periods:
+--
+-- 1) Jan–Mar 2026 (3 months): Решење министра од 19.01.2026, бр. 000119673 2026 13420 004 001 012 001
+--    (https://www.minbpd.gov.rs/wp-content/uploads/2026/02/resenje-cenzusi-i-iznosi-dd-od-1.-januara-2026.pdf,
+--    sha256 949072ec3b81206ab5fa5ad3e76dede7064e3642c418025c673d09bac7cb7ee5):
+--    "цензус од 13.247,48 динара" (+20%: "15.896,92 динара", +30%: "17.221,73 динара");
+--    "Дечији додатак ... износи 4.415,83 динара" (+30% једнородитељске: "5.740,56 динара").
+def ddCenzusJan26 : Int := 1324748
+def ddCenzusSp20Jan26 : Int := 1589692
+def ddCenzusSp30Jan26 : Int := 1722173
+def ddAmountJan26 : Int := 441583
+def ddAmountSp30Jan26 : Int := 574056
+
+-- 2) Apr–Jun 2026 (3 months): Уредба о номиналним износима и начину усклађивања цензуса и износа дечијег додатка
+--    ("Сл. гласник РС" 30/2026 од 27.03.2026, 05 бр. 110-2958/2026, примена од 01.04.2026;
+--    https://www.minbpd.gov.rs/wp-content/uploads/2026/03/Uredba-cenzusi-i-iznosi-dd-Sl.gl_.RS-30-26.docx,
+--    sha256 01416a23152998efd6e7ead09a548712fbd43f2ff92494c88e55f78f5444dc32):
+--    Чл. 2: "не прелази цензус од 18.000,00 динара" (+30% чл. 28(1)(1)-(5): "23.400,00 динара",
+--    +20% чл. 28(1)(6)-(10): "21.600,00 динара").
+--    Чл. 4: "Дечији додатак за дете за које је остварено право износи 4.415,83 динара"
+--    (+30% једнородитељске из чл. 33(2): "5.740,56 динара").
+def ddCenzusApr26 : Int := 1800000
+def ddCenzusSp20Apr26 : Int := 2160000
+def ddCenzusSp30Apr26 : Int := 2340000
+def ddAmountApr26 : Int := 441583
+def ddAmountSp30Apr26 : Int := 574056
+
+-- 3) Jul–Dec 2026 (6 months): Решење министра од 20.07.2026, бр. 003375184 2026 13420 004 001 012 001
+--    (https://www.minbpd.gov.rs/wp-content/uploads/2026/07/resenje-cenzusi-i-iznosi-dd-od-1.-jula-2026.pdf,
+--    sha256 e8ff8b448f7a324250ae480e5811325bbad0600d31c87af9fa38437468cea3f9):
+--    "цензус од 18.468,00 динара" (+20%: "22.161,60 динара", +30%: "24.008,40 динара");
+--    "Дечији додатак ... износи 4.530,64 динара" (+30% једнородитељске: "5.889,83 динара").
+def ddCenzusJul26 : Int := 1846800
+def ddCenzusSp20Jul26 : Int := 2216160
+def ddCenzusSp30Jul26 : Int := 2400840
+def ddAmountJul26 : Int := 453064
+def ddAmountSp30Jul26 : Int := 588983
+
 end RsTax26
