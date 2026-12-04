@@ -2,6 +2,7 @@ import RsGlobal.Model
 import TaxKernel.Global2
 import RsGlobal.Y2026.PitLine
 import RsGlobal.Y2026.NewlySettled
+import RsGlobal.Y2026.Req59NewlySettled
 
 /-!
 # Serbia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -26,7 +27,7 @@ def socialNotes26 (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "2200 employer contributions (gap)" => .replace [RsGlobal.Y2026.NewlySettled.employer26]
+  | "2200 employer contributions (gap)" => .replace [RsGlobal.Y2026.Req59NewlySettled.employer26]
   | "2300 Доприноси предузетника (self-employed SSC)" => .replace [RsGlobal.Social.selfFamily26]
   | "5111 Porez na dodatu vrednost" =>
     .same "serbia-law per-article change tables (official consolidated register texts): ZPDV latest version in force 2026-01-01 changes čl. 10, 14, 21, 28, 31 (tax debtor, supply rules, base, period); čl. 23 (rates) unchanged since 2018-07-01; čl. 25 (exemptions) and čl. 33 (threshold) next change 2027-01-01."
@@ -55,7 +56,7 @@ def plan : YearPlan :=
     absent := [] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: Not levied in 2025 and 2026: Deloitte Serbia Highlights 2025 and 2026 (both updated January), Other taxes, same wording; consistent with R19 (Zakon o porezima na imovinu, Paragraf text to 94/2024: property, inheritance/gift and transfer taxes only)." }],
     notes := ["Serbia 2026: kernel 2.10.0 dated model; family statuses in RsGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => RsGlobal.F1Gains0.notes26 g ++ socialNotes26 args g ++ RsGlobal.Other.unsupported26 args g ++ RsGlobal.Consumption.unsupported args g ++ RsGlobal.Property.unsupported args g ++ RsGlobal.Corporate.unsupported args g ++ RsGlobal.Wealth.unsupported args g ++ RsGlobal.Capital.unsupported args g }
+    unsupported := fun args g => RsGlobal.F1Gains0.notes26 g ++ socialNotes26 args g ++ RsGlobal.Y2026.Req59NewlySettled.unsupported26 g ++ RsGlobal.Other.unsupported26 args g ++ RsGlobal.Consumption.unsupported args g ++ RsGlobal.Property.unsupported args g ++ RsGlobal.Corporate.unsupported args g ++ RsGlobal.Wealth.unsupported args g ++ RsGlobal.Capital.unsupported args g }
 
 def model : GlobalModel := RsGlobal.model.forYear plan
 
