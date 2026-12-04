@@ -11,9 +11,15 @@ Social (IHSS), con base a un estudio actuarial, deberá de fijar los techos de
 cotización". Official URL:
 https://www.tsc.gob.hn/web/leyes/Decreto-48-2024.pdf
 Held SHA256: 5987d5fcf811c6289af360fba733c37cc1bbc7e20b631a0e90e3bc331fd6444a.
-The 2026 board ceiling is unread. The generated year plan carries the 2025
-ceiling based on a secondary report, so this local overlay leaves that 2026
-family uncomputed with a scope note. It does not change the 2025 model.
+Official RAP Comunicado de Techos 2026 (Tegucigalpa, 12 May 2026;
+https://www.rap.hn/wp-content/uploads/2026/05/Comunicado-de-Techos-2026.pdf,
+copy of 2026-10-10, SHA256 53d44690b28e1119f23fb68aa4b111378b719865315ed395c83fa633a7e28f48)
+confirms that from January 2026 the IHSS IVM ceiling / RAP FOVIIF floor is
+L 11,903.13/month ("Piso de cotización establecido: L 11,903.13; Aportación
+patronal: 1.5% del salario ordinario que exceda el piso mencionado; Cotización
+del trabajador: 1.5% del salario ordinario que exceda el piso mencionado").
+The 2026 model therefore computes IHSS (EM + IVM) and RAP FOVIIF employer and
+employee contributions; it does not change the 2025 model.
 -/
 namespace HnGlobal.Owner2026
 open TaxKernel TaxKernel.Global
@@ -30,7 +36,7 @@ SHA256 ee3073396c5341b0338d98bb45584756879a0a7afaa47d24d9af37bd6c09cf6b.
 The explicit false membership flag declares an excluded worker. Company payroll has no
 per-worker membership facts, so its general-coverage computation is retained. -/
 def scopeEmployerCoverage (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" then m else
+  if m.year != "2025" && m.year != "2026" then m else
     { m with
       families := m.families.map fun f =>
         if f.name == employerFamilyName then
@@ -47,12 +53,11 @@ def scopeEmployerCoverage (m : GlobalModel) : GlobalModel :=
 def removeUnreadEmployer (m : GlobalModel) : GlobalModel :=
   if m.year == "2026" then
     { m with
-      families := m.families.filter (fun f => f.name != employerFamilyName),
       unsupported := fun args g =>
         m.unsupported args g ++
           (if g.household.adults.any (·.wages > 0) || g.entity == .company then
-            ["2200 IHSS employer EM and IVM: statutory liability continues in 2026; amount unpriced because the board ceiling required by Decreto 48-2024 art. 2 is unread",
-             "3000 INFOP employer contribution: 2026 not modelled; capital in operation is not an input and current amendments are unread"]
+            ["3000 INFOP employer contribution: 2026 not modelled; capital in operation is not an input and current amendments are unread",
+             "RAP Fondo de Reserva Laboral (4 % employer up to L 57,896.16/month, Decreto 47-2024 art. 4; RAP Comunicado de Techos 2026): individual severance reserve account, not an OECD 2200 social security contribution"]
            else []) }
   else m
 
@@ -172,7 +177,7 @@ def olderTaxSaving (year : String) (c : Canon) : Int :=
   sumInts (c.adults.zipIdx.map fun (a, i) =>
     let r := if n == 2 then (if i == 0 then half1 c.rentalIncome else half2 c.rentalIncome) else c.rentalIncome
     let d := if n == 2 then (if i == 0 then half1 c.dividends else half2 c.dividends) else c.dividends
-    let pensionPaid := HnTax.pensionPaidInput c i (if year == "2025" then
+    let pensionPaid := HnTax.pensionPaidInput c i (if year == "2025" || year == "2026" then
       HnTax.employeePension2025 ((c.bool? (if i == 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD true) a.wages
       else 0) -- LISR art. 10(h): use the same declared payment in the age overlay.
     let oldTax := if year == "2026" then
@@ -227,22 +232,10 @@ def dated (d : DatedModel) : DatedModel :=
     base := removeUnverifiedAbsent (scopeEmployerCoverage (removeUnclassifiedVat (removeUnreadExcise d.base))),
     years := d.years.map (fun m => removeUnverifiedAbsent (withOlderExemption (scopeEmployerCoverage (removeUnclassifiedVat (removeUnreadExcise (removeUnreadEmployer m)))))) }
 
-/- National Decreto 48-2024 arts. 1-2, La Gaceta 36545, 28 May 2024:
-"Para los años subsiguientes ... deberá de fijar los techos de cotización".
-Held official gazette:,
-SHA256103f9ebb98456897d9e3fd636fd86324932e912557b43aa0f2f67be626113164.
-The continuing 2026 charge has no priced ceiling in this model. A zero legacy
-integer is not a computed exemption for a covered worker with positive wages. -/
-def unpricedSocialOut (g : CanonGlobal) (w : LineWhen) (o : OutGlobal) : OutGlobal :=
-  let coveredWages := !g.companyOnly && (g.household.adults.zipIdx.any fun (a, i) =>
-    a.wages > 0 && (g.household.bool? (if i == 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD true)
-  if w.year == 2026 && coveredWages then
-    { o with
-      charges := o.charges.filter (fun ch => ch.oecd != .sscEmployee),
-      covered := o.covered.filter (fun k => k != .sscEmployee),
-      notes := o.notes ++ ["2100 IHSS employee contribution: statutory liability continues in 2026; amount unpriced pending the board ceiling under Decreto 48-2024 arts. 1-2. The PIT employeeSocial zero is an uncomputed placeholder.",
-        "2200 IHSS employer contribution: statutory liability continues in 2026; amount unpriced pending the board ceiling under Decreto 48-2024 arts. 1-2."] }
-  else o
+/- 2026 IHSS (EM + IVM) and RAP FOVIIF employee and employer contributions are now priced
+using the L 11,903.13/month ceiling confirmed by the official RAP Comunicado de Techos 2026
+(12 May 2026, SHA256 53d44690b28e1119f23fb68aa4b111378b719865315ed395c83fa633a7e28f48). -/
+def unpricedSocialOut (_ : CanonGlobal) (_ : LineWhen) (o : OutGlobal) : OutGlobal := o
 
 /- Decreto 110-93 arts. 9-12: a missing savings/instrument rule is an unpriced
 component, not an exemption. The original TSC text and current-version limit

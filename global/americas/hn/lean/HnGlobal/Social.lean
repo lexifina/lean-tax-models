@@ -65,4 +65,54 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard em.amount 1000000 == em.amount techo
 #guard infop.amount 1000000 == 10000
 
+/-! ## 2026 RAP FOVIIF employer contribution (1.5 % above IHSS IVM ceiling L 11,903.13/month)
+
+Sources (national rules, fiscal year 2026):
+* **Ley del RAP** (Decreto 107-2013, official RAP copy SHA256 `7463688dad416620e2e45458b35e600b2635d4bce148c56215f310e6ba9edb47`)
+  **arts. 42-43** as reformed by **Decreto 47-2024 art. 16** (La Gaceta 36,545, 28 May 2024; official TSC copy
+  `https://www.tsc.gob.hn/web/leyes/Decreto-47-2024.pdf`, SHA256 `ca771eac54525484202b1d2fbca6427119cc6da0ec34e0a71415da272c3a25ffc`):
+  art. 42 removes the former 10-worker minimum ("Todo patrono, persona natural o jurídica, está obligado a inscribirse e
+  inscribir a sus trabajadores en el registro de cotizantes del Régimen de Aportaciones Privadas (RAP)"); art. 43 mandates
+  "retener el uno punto cinco por ciento (1.5%) del salario mensual ordinario de cada trabajador ... juntamente con la
+  aportación patronal del uno punto cinco por ciento (1.5%) para totalizar el tres por ciento (3%) ... sobre el monto que
+  exceda el techo establecido para las contribuciones destinadas al Régimen de Invalidez, Vejez y Muerte (IVM) del Instituto
+  Hondureño de Seguridad Social (IHSS)."
+* **RAP Comunicado de Techos 2026** (Tegucigalpa, M.D.C., 12 May 2026; official URL
+  `https://www.rap.hn/wp-content/uploads/2026/05/Comunicado-de-Techos-2026.pdf`, archived copy `20261010033935`,
+  SHA256 `53d44690b28e1119f23fb68aa4b111378b719865315ed395c83fa633a7e28f48`):
+  "A partir de enero de 2026, el cálculo deberá realizarse bajo los siguientes parámetros: Piso de cotización establecido:
+  L 11,903.13; Aportación patronal: 1.5% del salario ordinario que exceda el piso mencionado; Cotización del trabajador:
+  1.5% del salario ordinario que exceda el piso mencionado." Also confirms that the FOVIIF floor equals "el techo establecido
+  por el Instituto Hondureño de Seguridad Social (IHSS), correspondiente al Régimen de IVM".
+* Conditions: compulsory for all employers and workers (art. 42; modelled by default `hnRAPMember1/2 = true`, explicit `false`
+  excludes non-covered workers); ordinary monthly wage exceeding L 11,903.13 (modelled on annual wage / 12; 13th/14th month
+  salaries not split). The separate Fondo de Reserva Laboral (4 % employer up to L 57,896.16/month under Decreto 47-2024 art. 4)
+  is an individual labour-severance reserve account, not an OECD 2200 social security contribution. -/
+
+/-- 2026 RAP FOVIIF employer contribution: 1.5 % on monthly ordinary wage above L 11,903.13 (Decreto 47-2024 art. 16; RAP Comunicado de Techos 2026). -/
+def employerRap2026 (annualWage : Int) : Int :=
+  HnTax.employeeContributionAt2025 0 false true annualWage
+
+def rapStatute26 : String :=
+  "Ley del RAP (Decreto 107-2013) arts. 42-43 as reformed by Decreto 47-2024 art. 16 (La Gaceta 36,545, 28 May 2024); RAP Comunicado de Techos 2026 (12 May 2026): 1.5 % employer FOVIIF contribution on ordinary wage exceeding IHSS IVM ceiling L 11,903.13/month"
+
+def rapF26 : Family :=
+  { name := "2200 RAP FOVIIF employer contributions", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity == .company then
+        [charge .sscEmployer "RAP FOVIIF (patrono, 1.5 %)" g.company.payroll id
+          (fun _ => payrollAmount employerRap2026 g.company)
+          (event := "payroll") (level := .social) (bearer := .entity) (statute := rapStatute26)]
+      else
+        (g.household.adults.zipIdx.filter fun (a, i) =>
+          a.wages > 0 && (g.household.bool? (if i == 0 then "hnRAPMember1" else "hnRAPMember2")).getD true).map fun (a, i) =>
+          charge .sscEmployer "RAP FOVIIF (patrono, 1.5 %)" a.wages id employerRap2026
+            (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := rapStatute26) }
+
+#guard employerRap2026 100000 == 0
+#guard employerRap2026 165819 == 345
+#guard employerRap2026 331638 == 2832
+#guard employerRap2026 663276 == 7807
+#guard employerRap2026 1658190 == 22730
+
 end HnGlobal.Social
