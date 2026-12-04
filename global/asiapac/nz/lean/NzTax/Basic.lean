@@ -18,9 +18,10 @@ import NzTax.Model
 * `pensionContributions` (KiwiSaver member contributions) are not deductible and change no tax; the KiwiSaver
   government contribution is not modelled (listed in `unsupported` when contributions are given).
 * Output: `incomeTax` = sum over persons of tax on taxable income − imputation credits used − IETC − donation
-  credit (whole dollars, rounded half up from cents); `employeeSocial` = ACC earners' levy (whole dollars);
-  `benefits` = Working for Families (FTC + IWTC + MFTC + Best Start); `detail` carries every figure in cents
-  as dollars with two decimals.
+  credit used (floored at 0 per person; whole dollars, rounded half up from cents); `employeeSocial` = ACC earners'
+  levy (whole dollars); `benefits` = Working for Families (FTC + IWTC + MFTC + Best Start) + refundable donation
+  credit excess (+ 2022 cost of living payment / 2026-27 KiwiSaver government contribution where applicable);
+  `detail` carries every figure in cents as dollars with two decimals.
 -/
 
 namespace NzTax
@@ -169,6 +170,7 @@ def personJson (x : PersonIn) (r : PersonOut) (ok : Bool) : Json := Json.mkObj (
   dm "taxOnTaxableIncome" r.taxOnIncome, dm "imputationCredit" r.imputationCredit,
   dm "imputationCreditUsed" r.imputationUsed, dm "imputationCreditToLoss" r.imputationExcess,
   ("ietcEligible", Json.bool ok), dm "ietc" r.ietc, dm "donationCredit" r.donationCredit,
+  dm "donationCreditRefund" r.donationRefund,
   dm "incomeTax" r.incomeTax, dm "accEarnersLevy" r.acc, dm "studentLoanRepayment" r.studentLoan])
 
 /-- Extension: `"pieIncome"` (dollars, household total, attributed by a multi-rate PIE) taxed at `"pir"` (bp,
@@ -257,13 +259,15 @@ def out (c : Canon) : Out :=
         "Best Start and paid parental leave interaction not modelled"]
   let pie := pieTax c
   let ksGov := kiwiSaverGovContrib2026 c xs ps
+  let dcRef := sumInts (ps.map (·.donationRefund))
   Out.make c "NZ" "NZD" (toDollars (it + nrwtTotal c)) (surtaxes := if pie = 0 then [] else [("PIEtax", toDollars pie)])
     (employeeSocial := toDollars acc) -- Statutory cash levy: Accident Compensation Act 2001 ss 219–221.
-    (benefits := toDollars (h.wff.total + costOfLiving2022 c h + ksGov))
+    (benefits := toDollars (h.wff.total + costOfLiving2022 c h + ksGov + dcRef))
     (detail := [
       ("incomeYear", Json.str p.year),
       ("taxableIncome", money ti), ("taxBeforeCredits", money t0), ("ietc", money ie),
       ("incomeTaxCents", money it), ("accEarnersLevy", money acc),
+      dm "donationCreditRefund" dcRef,
       ("familySchemeIncome", money (sumInts (ps.map (·.netIncome)))),
       dm "ftc" h.wff.ftc, dm "iwtc" h.wff.iwtc, dm "mftc" h.wff.mftc, dm "bestStart" h.wff.bestStart,
       dm "wffAbatement" h.wff.abatement, dm "wffTotal" h.wff.total,

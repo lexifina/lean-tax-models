@@ -1,5 +1,6 @@
 import DmGlobal.Model
 import DmGlobal.Y2026.Social
+import DmGlobal.Y2026.Req31CbcPenalty
 import TaxKernel.Global2
 
 /-!
@@ -107,11 +108,12 @@ def model : GlobalModel :=
             | some (own, buy) =>
               (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
               ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
-      else f) ++ [alienLandFee26],
+      else f) ++ [alienLandFee26, DmGlobal.Y2026.Req31CbcPenalty.cbcPenalty26],
     unsupported := fun args g =>
-      match homeLines g with
+      (match homeLines g with
       | none => modelPreHome.unsupported args g
-      | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
+      | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g))
+      ++ DmGlobal.Y2026.Req31CbcPenalty.notes26 g }
 
 #guard (DmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 -- withStack family (PATTERN 2): rebuilt on this key's PIT (.same: the 1.x pitOf), never reused by .same

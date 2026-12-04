@@ -253,10 +253,11 @@ def notes26 (g : CanonGlobal) : List String :=
   let f := readFacts g
   if !isLiable f then [] else
   let days := continuingDays f
-  when (days > 0 && f.breachRemedied != f.initialPenaltyPaid)
-    ("Act No. 4 of 2025 s. 17(2) conditions the EC$5,000/day penalty on not remedying the underlying breach, " ++
+  if days > 0 && f.breachRemedied != f.initialPenaltyPaid then
+    ["Act No. 4 of 2025 s. 17(2) conditions the EC$5,000/day penalty on not remedying the underlying breach, " ++
      "whereas s. 17(3)(d) states that failure to pay the initial EC$10,000 penalty within 30 days incurs the daily " ++
-     "penalty; the two conditions diverge on these inputs (use cbcDailyTrigger = \"s17_2\" or \"s17_3d\" to compare)")
+     "penalty; the two conditions diverge on these inputs (use cbcDailyTrigger = \"s17_2\" or \"s17_3d\" to compare)"]
+  else []
 
 -- Unit checks against Act No. 4 of 2025 ss. 2(1), 17(1)-(3), 18(3)
 #guard totalDue {} == 0

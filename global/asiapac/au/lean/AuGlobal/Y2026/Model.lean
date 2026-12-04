@@ -3,6 +3,7 @@ import AuGlobal.Y2026.PitLine
 import AuGlobal.Y2026.Duty
 import AuGlobal.Y2026.States
 import AuGlobal.Y2026.Excise
+import AuGlobal.Y2026.Req35TrustBadDebt
 import AuGlobal.Y2027.Model
 
 /-!
@@ -83,11 +84,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => AuGlobal.Y2026.pitLine26 args c.raw) AuGlobal.Y2026.evidence,
     families := familyYear,
-    extra := [AuGlobal.Y2026.States.family, majorBankLevy, AuGlobal.Property.ratesF],
+    extra := [AuGlobal.Y2026.States.family, majorBankLevy, AuGlobal.Property.ratesF, AuGlobal.Y2026.Req35TrustBadDebt.family],
     absent := [{ oecd := .sscEmployer, why := "Superannuation Guarantee (Administration) Act 1992 latest version 2022-02-23 in australia-law: super guarantee (12 % from 2025-26) stays a non-tax payment to private funds; no social security contributions" }, { oecd := .estate, why := "PwC Worldwide Tax Summaries Australia, individual other taxes, last reviewed 12.10.2026: 'Australia does not have inheritance, estate or gift taxes.' (B)" }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries Australia, individual other taxes, last reviewed 12.10.2026: 'Australia does not have a net wealth tax.' (B)" }],
     notes := ["Australia 2026: kernel 2.10.0 dated model; family statuses in AuGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] ++ Duty.unsupported26 g ++ AuGlobal.Y2026.exciseNotes26 g ++ AuGlobal.Social.unsupported args g ++ AuGlobal.Y2026.States.unsupported g }
+    unsupported := fun args g => [] ++ Duty.unsupported26 g ++ AuGlobal.Y2026.exciseNotes26 g ++ AuGlobal.Social.unsupported args g ++ AuGlobal.Y2026.States.unsupported g ++ AuGlobal.Y2026.Req35TrustBadDebt.unsupported g }
 
 def model : GlobalModel := AuGlobal.model.forYear plan
 

@@ -128,7 +128,9 @@ structure PersonOut where
   imputationExcess : Int
   ietc : Int
   donationCredit : Int
-  /-- income tax after credits (negative = refund) -/
+  /-- refundable portion of donation tax credit exceeding income tax liability (cents), reported in benefits -/
+  donationRefund : Int := 0
+  /-- income tax after credits, floored at 0 (refundable donation credit excess in `donationRefund`) -/
   incomeTax : Int
   acc : Int
   studentLoan : Int
@@ -154,12 +156,22 @@ def person (p : Params) (year : Nat) (x : PersonIn) (ietcAllowed : Bool) : Perso
   -- Box 6 print 0.00"), the excess being carried forward (s LE 1), never refunded.
   let afterIetc := pos (pos t - ie)
   let icUsed := min afterIetc ic
+  -- Income Tax Act 2007 ss LD 1-LD 3, s LA 7; Tax Administration Act 1994 s 41A;
+  -- IRD "About donation tax credits" (updated 25 Jun 2026) and "Submit a donation receipt" (updated 1 Apr 2026):
+  -- "Individuals can claim 1/3rd of the value of eligible donations over $5, up to their taxable income."
+  -- "The total you can claim in a year is the lower of: 1/3rd of your taxable income / 1/3rd of your total donations."
+  -- Refundable tax credit (claimed via myIR / IR526): offset income tax down to 0 and book any excess
+  -- refunded above tax liability in `donationRefund` (reported in household `benefits`) so OECD 1100 >= 0.
+  let taxBeforeDc := pos (afterIetc - icUsed)
   let dc := min (nzd (pos x.gifts)) (pos ni) * donationNum / donationDen
+  let dcUsed := min taxBeforeDc dc
+  let dcRefund := dc - dcUsed
   -- Accident Compensation Act 2001 s 9(1): employee earnings are based on “PAYE income payments”.
   let accEarnings := x.wages + (if year == 2025 || year == 2026 then pos x.selfEmployment else x.selfEmployment)
   { imputationCredit := ic, netIncome := ni, taxOnIncome := t, imputationUsed := icUsed,
     imputationExcess := ic - icUsed, ietc := ie, donationCredit := dc,
-    incomeTax := afterIetc - icUsed - dc,
+    donationRefund := dcRefund,
+    incomeTax := taxBeforeDc - dcUsed,
     acc := accLevy p (nzd accEarnings),
     studentLoan := if x.studentLoan then studentLoan p ni else 0 }
 
