@@ -7,9 +7,11 @@ import ToGlobal.Model
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x) | unknown (incomplete) |
+| PIT (1.x) | same: no 2025-2026 amendment to Income Tax Act or NRBF Act |
+| 2200 employer social contributions | added (`ToGlobal.Social.family26`): NRBF Act (Cap. 8.08) ss. 2, 19-21, Second Schedule (employer 7.5 %) |
 | 5121 Excise tax | same: no 2025-2026 excise order in the ago.gov.to captures |
-| all other families | unknown (incomplete) |
+| 1200 corporate income tax and withholding | same |
+| 5111 Consumption Tax | same |
 -/
 
 namespace ToGlobal.Y2026
@@ -38,7 +40,8 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "Acts 2025 (37, none fiscal besides the 2025/26 Appropriation and 2024/25 Supplementary Appropriation Acts: no Income Tax, Consumption Tax, Customs and Excise, Retirement Fund or new-tax Act)",
     families := familyYear,
-    absent := [{ oecd := .sscEmployer, why := "Acts 2025 (37, none fiscal besides the 2025/26 Appropriation and 2024/25 Supplementary Appropriation Acts: no Income Tax, Consumption Tax, Customs and Excise, Retirement Fund or new-tax Act)" }, { oecd := .payroll, why := "Acts 2025 (37, none fiscal besides the 2025/26 Appropriation and 2024/25 Supplementary Appropriation Acts: no Income Tax, Consumption Tax, Customs and Excise, Retirement Fund or new-tax Act)" }, { oecd := .propertyRecurrent, why := "Acts 2025 (37, none fiscal besides the 2025/26 Appropriation and 2024/25 Supplementary Appropriation Acts: no Income Tax, Consumption Tax, Customs and Excise, Retirement Fund or new-tax Act)" }, { oecd := .wealth, why := "Acts 2025 (37, none fiscal besides the 2025/26 Appropriation and 2024/25 Supplementary Appropriation Acts: no Income Tax, Consumption Tax, Customs and Excise, Retirement Fund or new-tax Act)" }, { oecd := .estate, why := "Acts 2025 (37, none fiscal besides the 2025/26 Appropriation and 2024/25 Supplementary Appropriation Acts: no Income Tax, Consumption Tax, Customs and Excise, Retirement Fund or new-tax Act)" }, { oecd := .transactions, why := "Acts 2025 (37, none fiscal besides the 2025/26 Appropriation and 2024/25 Supplementary Appropriation Acts: no Income Tax, Consumption Tax, Customs and Excise, Retirement Fund or new-tax Act)" }],
+    extra := [ToGlobal.Social.family26],
+    absent := [{ oecd := .payroll, why := "Acts 2025 (37, none fiscal besides the 2025/26 Appropriation and 2024/25 Supplementary Appropriation Acts: no Income Tax, Consumption Tax, Customs and Excise, Retirement Fund or new-tax Act)" }, { oecd := .propertyRecurrent, why := "Acts 2025 (37, none fiscal besides the 2025/26 Appropriation and 2024/25 Supplementary Appropriation Acts: no Income Tax, Consumption Tax, Customs and Excise, Retirement Fund or new-tax Act)" }, { oecd := .wealth, why := "Acts 2025 (37, none fiscal besides the 2025/26 Appropriation and 2024/25 Supplementary Appropriation Acts: no Income Tax, Consumption Tax, Customs and Excise, Retirement Fund or new-tax Act)" }, { oecd := .estate, why := "Acts 2025 (37, none fiscal besides the 2025/26 Appropriation and 2024/25 Supplementary Appropriation Acts: no Income Tax, Consumption Tax, Customs and Excise, Retirement Fund or new-tax Act)" }, { oecd := .transactions, why := "Acts 2025 (37, none fiscal besides the 2025/26 Appropriation and 2024/25 Supplementary Appropriation Acts: no Income Tax, Consumption Tax, Customs and Excise, Retirement Fund or new-tax Act)" }],
     notes := ["Tonga 2026: kernel 2.10.0 dated model; family statuses in ToGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     unsupported := fun args g => [] ++ droppedNotes args g }

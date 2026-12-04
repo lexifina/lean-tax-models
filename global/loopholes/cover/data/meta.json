@@ -594,7 +594,7 @@
 "currency": "FJD",
 "exe": "global/asiapac/fj/lean/.lake/build/bin/fjglobal",
 "fx": 2.27,
-"mtime": 1796414951,
+"mtime": 1796415905,
 "years": [
 2025,
 2026
@@ -1800,7 +1800,7 @@
 "currency": "TMT",
 "exe": "global/asiapac/tm/lean/.lake/build/bin/tmglobal",
 "fx": 3.5,
-"mtime": 1796158464,
+"mtime": 1796416005,
 "years": [
 2025,
 2026
@@ -1915,7 +1915,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1796415647,
+"mtime": 1796415810,
 "years": [
 2025,
 2026
