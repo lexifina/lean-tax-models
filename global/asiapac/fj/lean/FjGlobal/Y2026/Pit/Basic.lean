@@ -124,22 +124,66 @@ def persons (c : Canon) : List Person :=
   let ps := personsRaw c
   if (c.bool? "resident").getD true && c.capitalGains ≤ 30000 then ps.map (fun p => { p with cgt := 0 }) else ps
 
+-- Y2026
+/-- Ministry of Finance & Ministry of Education (Fiji), 2025-2026 National Budget Supplement (para 1.21) and
+    2026 Back to School Support Application Form
+    (https://www.finance.gov.fj/wp-content/uploads/2025/11/2026-Back-to-School-Application-Form.pdf,
+    school year 2026, payments commencing 16 January 2026):
+    "$200 per child for all Early Childhood Education to Year 13 students for the school year 2026"
+    where "parents/guardians combined gross annual household income is $50,000 or less".
+    Gross income includes "any parental/guardian income from employment, income from property and income from
+    business/investments before any tax deductions are made".
+    Enrolment in ECE to Year 13 is proxied by child age 5..18 inclusive (Year 1 admission at age 6 under
+    Education (Establishment and Registration of Schools) Regulations 1966 reg 8; ECE is the 1 year prior to
+    Year 1, Year 13 is age 18).
+    Conditions:
+    - Tax year 2026: modelled (2026-only module).
+    - Resident household in Fiji: modelled via `resident` input flag (default true).
+    - Combined parental/guardian annual gross income <= $50,000: modelled across all adults' wages,
+      self-employment, pensions, plus household interest, dividends, capital gains and rental income.
+    - Student enrolled in ECE to Year 13 (public or private school): proxied by child age 5..18; actual
+      enrolment and timely application (11 Nov - 12 Dec 2025) are not modelled (noted in `unsupported`). -/
+def btsaPerChild : Int := 200
+-- Y2026
+def btsaIncomeLimit : Int := 50000
+-- Y2026
+def btsaMinAge : Nat := 5
+-- Y2026
+def btsaMaxAge : Nat := 18
+-- Y2026
+def btsaHouseholdGross (c : Canon) : Int :=
+  sumInts (c.adults.map fun a => pos a.wages + pos a.selfEmployment + pos a.pension)
+    + pos c.interest + pos c.dividends + pos c.capitalGains + pos c.rentalIncome
+-- Y2026
+def btsaEligibleChildren (c : Canon) : Nat :=
+  (c.children.filter fun ch => decide (btsaMinAge ≤ ch.age) && decide (ch.age ≤ btsaMaxAge)).length
+-- Y2026
+def btsa (c : Canon) : Int :=
+  let resident := (c.bool? "resident").getD true
+  if resident && decide (btsaHouseholdGross c ≤ btsaIncomeLimit) then
+    btsaPerChild * Int.ofNat (btsaEligibleChildren c)
+  else 0
+
 def out (c : Canon) : Out :=
   let ps := persons c
   let resident := (c.bool? "resident").getD true
+  let btsaAmount := btsa c
   let unsup :=
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions: FNPF and approved-fund pensions are exempt (Exempt Income Schedule Part 6(3)); other pensions not modelled (input ignored)"] else []) ++
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income taxed in chargeable income; Presumptive Income Tax (s 9) and business deductions not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capital gains: CGT 10 % on the whole gain where it exceeds the $30,000 of s 67 (1) (a); the other exemptions of s 67 (first home, family home, etc.) not modelled"] else []) ++
-    (if c.interest ≠ 0 then ["interest assumed paid by a licensed bank (final 10 % resident withholding tax, s 125(1)(b))"] else [])
+    (if c.interest ≠ 0 then ["interest assumed paid by a licensed bank (final 10 % resident withholding tax, s 125(1)(b))"] else []) ++
+    (if !c.children.isEmpty then ["Back to School Assistance 2026 ($200/child, household gross <= $50,000): ECE to Year 13 enrolment proxied by child age 5..18; application deadline not modelled"] else [])
   Out.make c "FJ" "FJD" (sumInts (ps.map (·.tax)) + sumInts (ps.map (·.interestTax)))
     (surtaxes := [("CapitalGainsTax", sumInts (ps.map (·.cgt)))])
     (employeeSocial := sumInts (ps.map (·.fnpf)))
+    (benefits := btsaAmount)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.chargeable))),
       Out.d "incomeTaxOnChargeableIncome" (sumInts (ps.map (·.tax))),
       Out.d "interestWithholdingTax" (sumInts (ps.map (·.interestTax))),
-      Out.d "fnpfEmployee" (sumInts (ps.map (·.fnpf))),
-      Out.dStr "note" (if resident then "individual assessment; resident scale (Rates Regs Schedule para (1)); FNPF recovery under s 39(1) not deductible; dividends exempt"
+      Out.d "fnpfEmployee" (sumInts (ps.map (·.fnpf)))] ++
+      (if btsaAmount > 0 then [Out.d "backToSchoolAssistance" btsaAmount] else []) ++
+      [Out.dStr "note" (if resident then "individual assessment; resident scale (Rates Regs Schedule para (1)); FNPF recovery under s 39(1) not deductible; dividends exempt"
         else "non-resident scale (20 % from the first dollar; Schedule para (1)); FNPF computed (non-citizens join only by election, FNPF Act s 36(2))")])
     (unsupported := unsup ++ ["wages paid evenly over 12 months (FNPF rounded per month)"])
 
@@ -173,5 +217,12 @@ theorem schedNonRes_progressive : schedNonRes.progressive = true := by decide
 /- Exempt Income Part 4(9)(c): bank interest of 1,000 exempt at gross income 30,000, taxed 100 at 30,001. -/
 #guard (person true { age := 40, wages := 29000, selfEmployment := 0, pension := 0 } 1000 0 0).interestTax = 0
 #guard (person true { age := 40, wages := 29001, selfEmployment := 0, pension := 0 } 1000 0 0).interestTax = 100
+
+/- BTSA 2026: $200/child for ECE-Year 13 (ages 5..18) when resident combined gross household income <= $50,000. -/
+#guard btsa { id := "b1", year := 2026, adults := [{ wages := 25000 }], children := [{ age := 6 }, { age := 10 }, { age := 14 }] } = 600
+#guard btsa { id := "b2", year := 2026, adults := [{ wages := 25000 }, { wages := 25000 }], children := [{ age := 5 }, { age := 18 }] } = 400
+#guard btsa { id := "b3", year := 2026, adults := [{ wages := 50001 }], children := [{ age := 6 }, { age := 10 }] } = 0
+#guard btsa { id := "b4", year := 2026, adults := [{ wages := 25000 }], children := [{ age := 4 }, { age := 19 }] } = 0
+#guard btsa { id := "b5", year := 2026, adults := [{ wages := 25000 }], children := [] } = 0
 
 end FjTax26

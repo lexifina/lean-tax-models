@@ -2,6 +2,8 @@ import SaGlobal.Model
 import SaGlobal.Y2026.Consumption
 import SaGlobal.Y2026.Social
 import SaGlobal.Y2026.Customs
+import SaGlobal.Y2026.Benefits
+import TaxKernel.Global2.Benefits
 
 /-!
 # Saudi Arabia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -111,8 +113,8 @@ def activityFamily26 : Family :=
             (statute := "Income Tax Law (Royal Decree M/1 of 1425 H) arts. 2(b), 7(a): 20 % of the tax base of a resident non-Saudi natural person carrying on an activity")) }
 
 def model : GlobalModel :=
-  { SaGlobal.model.forYear plan with
-    families := (SaGlobal.model.forYear plan).families ++ [activityFamily26] }
+  ({ SaGlobal.model.forYear plan with
+    families := (SaGlobal.model.forYear plan).families ++ [activityFamily26] }).withBenefits SaGlobal.Y2026.benefitRules26
 
 #guard (SaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
