@@ -64,14 +64,15 @@ Added to `CyGlobal.Y2026.plan.extra` (tax year 2026 only; 2025 is unchanged by `
 10. Not modelled: whether a lone adult is a dependent child of another taxpayer (art. 14B(3)(β)), ACTL art. 48A rent
     bar (Proviso 3), previous-year vs current-year CBL family-income verification, and factual main-residence status.
 
-## New input keys (all optional; existing rows without these keys are unaffected)
-Per adult (`household.adults[i]`, or inside `adults[i].homeLoan14B`, with household-level fallback for flags and for a
-single-adult household):
-* `homeLoanInterest` (or `homeLoan14B.interest`): EUR paid in 2026 on a home loan for purchase/construction of the main residence.
+## New input keys (all optional; neutral values produce identical output to omission)
+On `household` (standard schema level) or per adult (`household.adults[i]`, or inside `homeLoan14B` sub-object):
+* `homeLoanInterest` (or `homeLoan14B.interest`): EUR paid in 2026 on a home loan for purchase/construction of the main
+  residence (neutral = `0`). When supplied at `household` level for a couple without per-adult amounts, allocated up to
+  €2,000 net to the higher-taxable-income resident adult and the remainder to the second adult.
 * `homeLoanStatus` (or `homeLoan14B.loanStatus`): `"performing"` (default) | `"restructured_performing"` | `"non_performing"`.
 * `homeLoan14BReading` (or `homeLoan14B.reading`): `"purposive"` (default: regularly paid restructured loan qualifies) |
   `"literal"` (art. 14B(3)(ε) classifies a regularly paid restructured loan as non-performing, disqualifying it).
-* `homeLoanPublicGrant` (or `homeLoan14B.publicGrant`): EUR public grant/subsidy/allowance reducing eligible interest.
+* `homeLoanPublicGrant` (or `homeLoan14B.publicGrant`): EUR public grant/subsidy/allowance reducing eligible interest (neutral = `0`).
 * `homeLoanInCyprus` (or `homeLoan14B.inCyprus`): Bool (default `true`).
 * `homeLoanOwnedByEligible` (or `homeLoan14B.ownedByEligible`): Bool (default `true`).
 * `homeLoanInEligibleName` (or `homeLoan14B.inEligibleName`): Bool (default `true`).
@@ -97,25 +98,21 @@ def limit0to2Cents : Int := 10000000
 def limit3to4Cents : Int := 15000000
 def limit5plusCents : Int := 20000000
 
-private def hasKey (j : Json) (k : String) : Bool :=
-  match j.getObjVal? k with
-  | .ok .null => false
-  | .ok _ => true
-  | .error _ => false
-
 private def subObj (j : Json) (k : String) : Json :=
   match j.getObjVal? k with
   | .ok o@(.obj _) => o
   | _ => Json.null
 
-private def centsOpt (j : Json) (k : String) : Option Int :=
+private def posCentsOpt (j : Json) (k : String) : Option Int :=
   match j.getObjVal? k with
-  | .ok (.num _) => some (CYTax26.centsOf j k)
+  | .ok (.num _) =>
+    let v := CYTax26.centsOf j k
+    if v > 0 then some v else none
   | _ => none
 
 private def strOpt (j : Json) (k : String) : Option String :=
   match j.getObjVal? k with
-  | .ok (.str s) => some s
+  | .ok (.str s) => if s == "" then none else some s
   | _ => none
 
 private def boolOpt (j : Json) (k : String) : Option Bool :=
@@ -132,26 +129,49 @@ private def adultResident (a : Json) : Bool :=
   (a.getObjValAs? Bool "resident").toOption != some false &&
     (a.getObjValAs? Bool "taxResident").toOption != some false
 
-private def reqKeys : List String :=
-  ["homeLoanInterest", "homeLoan14B", "homeLoanStatus", "homeLoan14BReading",
-   "homeLoanPublicGrant", "homeLoanInCyprus", "homeLoanOwnedByEligible",
-   "homeLoanInEligibleName", "homeLoanTimelyFiled", "homeLoanSpousalConsent",
-   "homeLoanRelationship"]
+private def adultReqInterestOpt (a : Json) : Option Int :=
+  firstSome [posCentsOpt a "homeLoanInterest", posCentsOpt (subObj a "homeLoan14B") "interest"]
 
-private def hasAnyReqKey (j : Json) : Bool :=
-  reqKeys.any (hasKey j)
+private def hhReqInterestOpt (raw : Json) : Option Int :=
+  firstSome [posCentsOpt raw "homeLoanInterest", posCentsOpt (subObj raw "homeLoan14B") "interest"]
 
-/-- True when a household uses any Req77 input key, or pairs `cyHomeLoanInterest` with mixed residency or cohabiting status. -/
+private def hasNonNeutralModifier (j : Json) : Bool :=
+  let sub := subObj j "homeLoan14B"
+  let grantPos := (firstSome [posCentsOpt j "homeLoanPublicGrant", posCentsOpt sub "publicGrant"]).isSome
+  let statusNonDef :=
+    match firstSome [strOpt j "homeLoanStatus", strOpt sub "loanStatus"] with
+    | some s => s != "performing"
+    | none => false
+  let readingNonDef :=
+    match firstSome [strOpt j "homeLoan14BReading", strOpt sub "reading"] with
+    | some s => s != "purposive"
+    | none => false
+  let relNonDef :=
+    match firstSome [strOpt j "homeLoanRelationship", strOpt sub "relationship", strOpt sub "relationshipStatus"] with
+    | some s => s != "auto"
+    | none => false
+  let anyFalse :=
+    [firstSome [boolOpt j "homeLoanInCyprus", boolOpt sub "inCyprus"],
+     firstSome [boolOpt j "homeLoanOwnedByEligible", boolOpt sub "ownedByEligible"],
+     firstSome [boolOpt j "homeLoanInEligibleName", boolOpt sub "inEligibleName"],
+     firstSome [boolOpt j "homeLoanTimelyFiled", boolOpt sub "timelyFiled"],
+     firstSome [boolOpt j "homeLoanSpousalConsent", boolOpt sub "spousalConsent"]].any (· == some false)
+  grantPos || statusNonDef || readingNonDef || relNonDef || anyFalse
+
+/-- True only when a household has positive `homeLoanInterest` (or `homeLoan14B.interest`), or pairs positive
+`cyHomeLoanInterest` with a non-neutral Req77 modifier, mixed residency, or cohabiting status.
+Neutral values (`homeLoanInterest: 0`, `taxResident: true`, etc.) return `false`. -/
 def hasReq77Input (raw : Json) : Bool :=
   let adults := (arrField raw "adults").toList
-  let anyKey := hasAnyReqKey raw || adults.any hasAnyReqKey
+  let anyPosReq := (hhReqInterestOpt raw).isSome || adults.any fun a => (adultReqInterestOpt a).isSome
+  let anyCyInt := adults.any fun a => CYTax26.centsOf a "cyHomeLoanInterest" > 0
+  let anyMod := hasNonNeutralModifier raw || adults.any hasNonNeutralModifier
   let mixedResCyInterest :=
     !CYTax26.allNonResidentCy raw &&
     adults.any fun a => !adultResident a && CYTax26.centsOf a "cyHomeLoanInterest" > 0
   let cohabCyInterest :=
-    strOpt raw "relationshipStatus" == some "cohabiting" &&
-    adults.any fun a => CYTax26.centsOf a "cyHomeLoanInterest" > 0
-  anyKey || mixedResCyInterest || cohabCyInterest
+    strOpt raw "relationshipStatus" == some "cohabiting" && anyCyInt
+  anyPosReq || (anyCyInt && anyMod) || mixedResCyInterest || cohabCyInterest
 
 /-- Loan status qualification under ITL art. 14B(1)(β)(i) & 14B(3)(ε).
 Under `"purposive"` (default), both `"performing"` and `"restructured_performing"` qualify.
@@ -194,7 +214,6 @@ structure AdultEval where
   hbNewCents : Int
   loanStatus : String
   reading : String
-  explicitReq77 : Bool
   disqualReason : String
   deriving Repr, Inhabited
 
@@ -202,6 +221,21 @@ structure AdultEval where
 private def householdPitEur (o : CYTax26.Opts) (ps : List CYTax26.Person) : Int :=
   let itCents := CYTax26.sumBy (ps.map (CYTax26.person o)) (·.tax)
   divR .halfUp itCents 100
+
+/-- Choose primary adult index for allocating a household-level `homeLoanInterest` when no per-adult interest is set:
+prefers the resident adult with the highest baseline taxable income (ties broken by lowest index). -/
+private def primaryAdultIdx (o : CYTax26.Opts) (psBase : List CYTax26.Person) (adultsJ : List Json) : Nat :=
+  let scored := psBase.zipIdx.map fun (p, i) =>
+    let res := adultResident (adultsJ.getD i Json.null)
+    let taxbl := (CYTax26.person o p).taxable
+    (i, res, taxbl)
+  let best := scored.foldl (fun acc cur =>
+    let (_, aRes, aTax) := acc
+    let (_, cRes, cTax) := cur
+    if cRes && !aRes then cur
+    else if cRes == aRes && cTax > aTax then cur
+    else acc) (0, false, -1)
+  best.1
 
 /-- Replicate `CYTax26.outWith` 2026 base persons (with `kd`, before `hb`) and evaluate old vs statutory `hb`. -/
 def evaluate (args : List String) (g : CanonGlobal) :
@@ -230,6 +264,11 @@ def evaluate (args : List String) (g : CanonGlobal) :
     strOpt hhSub "relationship", strOpt hhSub "relationshipStatus"]).getD "auto"
   let (relOk, statLimit, isCouple) := relationshipRule relStr ps0.length na
   let incomeOk := fam0 ≤ statLimit
+  let anyAdultReqInt := adultsJ.any fun a => (adultReqInterestOpt a).isSome
+  let hhInt := (hhReqInterestOpt raw).getD 0
+  let hhGrant := (firstSome [posCentsOpt raw "homeLoanPublicGrant", posCentsOpt hhSub "publicGrant"]).getD 0
+  let primIdx := primaryAdultIdx o psBase adultsJ
+  let secIdx := if primIdx == 0 then 1 else 0
   let evals : List AdultEval := psBase.zipIdx.map fun (_, idx) =>
     let a := adultsJ.getD idx Json.null
     let aSub := subObj a "homeLoan14B"
@@ -238,16 +277,26 @@ def evaluate (args : List String) (g : CanonGlobal) :
     let green := min 100000 (pos (CYTax26.centsOf a "cyGreenCapex"))
     let housingOld := min capCents (cyInt + rent)
     let hbOld := if hbOkOld then housingOld + green else 0
-    let hhIntFallback :=
-      if ps0.length == 1 then firstSome [centsOpt raw "homeLoanInterest", centsOpt hhSub "interest"]
-      else none
-    let reqIntOpt := firstSome [centsOpt a "homeLoanInterest", centsOpt aSub "interest", hhIntFallback]
-    let grossInt := match reqIntOpt with
-      | some v => pos v
-      | none => cyInt
-    let grant := pos ((firstSome [centsOpt a "homeLoanPublicGrant", centsOpt aSub "publicGrant",
-      if ps0.length == 1 then centsOpt raw "homeLoanPublicGrant" else none,
-      if ps0.length == 1 then centsOpt hhSub "publicGrant" else none]).getD 0)
+    let (grossInt, grant) : Int × Int :=
+      match adultReqInterestOpt a with
+      | some v =>
+        let gA := (firstSome [posCentsOpt a "homeLoanPublicGrant", posCentsOpt aSub "publicGrant",
+          if ps0.length == 1 then some hhGrant else none]).getD 0
+        (v, gA)
+      | none =>
+        if !anyAdultReqInt && hhInt > 0 then
+          if ps0.length == 1 then
+            (hhInt, hhGrant)
+          else
+            let pGrant := min hhGrant hhInt
+            let pGross := min (capCents + pGrant) hhInt
+            if idx == primIdx then (pGross, pGrant)
+            else if idx == secIdx then (pos (hhInt - pGross), 0)
+            else (0, 0)
+        else
+          let gA := (firstSome [posCentsOpt a "homeLoanPublicGrant", posCentsOpt aSub "publicGrant",
+            if ps0.length == 1 && hhGrant > 0 then some hhGrant else none]).getD 0
+          (cyInt, gA)
     let netInt := pos (grossInt - grant)
     let status := (firstSome [strOpt a "homeLoanStatus", strOpt aSub "loanStatus",
       strOpt raw "homeLoanStatus", strOpt hhSub "loanStatus"]).getD "performing"
@@ -287,10 +336,9 @@ def evaluate (args : List String) (g : CanonGlobal) :
       else if !timely then "tax return not filed timely under ACTL art. 5 (art. 14B(2)(α))"
       else if !consentOk then "spousal/civil-partner disclosure consent missing (art. 14B(2)(β))"
       else ""
-    let explicit := reqIntOpt.isSome || hasAnyReqKey a || (ps0.length == 1 && hasAnyReqKey raw)
     { idx, grossInterestCents := grossInt, publicGrantCents := grant, netInterestCents := netInt,
       eligibleInterestCents := eligibleInt, hbOldCents := hbOld, hbNewCents := hbNew,
-      loanStatus := status, reading, explicitReq77 := explicit, disqualReason := reason }
+      loanStatus := status, reading, disqualReason := reason }
   (o, psBase, evals)
 
 /-- Compute incremental 2026 PIT charges for ITL art. 14B(1)(β)(i) home-loan interest.
@@ -306,7 +354,7 @@ def charges (args : List String) (g : CanonGlobal) : List Charge :=
     let pitBefore := householdPitEur o (psWith e.idx)
     let pitAfter := householdPitEur o (psWith (e.idx + 1))
     let delta := pitAfter - pitBefore
-    if delta == 0 && !e.explicitReq77 && e.grossInterestCents == 0 then none else
+    if delta == 0 && e.grossInterestCents == 0 then none else
     let baseEur := divR .halfUp e.grossInterestCents 100
     let relievedEur := divR .halfUp e.eligibleInterestCents 100
     let ev :=
@@ -337,7 +385,7 @@ def unsupported (g : CanonGlobal) : List String :=
   if g.household.raw == Json.null || !hasReq77Input g.household.raw then [] else
   ["1100 ITL art. 14B(1)(β)(i) & (3)(ε) (Law 244(I)/2025 s. 10): art. 14B(1)(β)(i) requires a performing loan (εξυπηρετούμενο δάνειο), whereas art. 14B(3)(ε) defines non-performing loan (μη εξυπηρετούμενο δάνειο) to include a restructured loan whose instalments are paid regularly (selectable via homeLoan14BReading = purposive | literal); dependent-child status of a single adult (14B(3)(β)), ACTL art. 48A rent compliance, and prior-year CBL family-income verification are not modelled"]
 
--- Unit guards on statutory conditions and the art. 14B(3)(ε) drafting mismatch
+-- Unit guards on statutory conditions, zero-key neutrality, and the art. 14B(3)(ε) drafting mismatch
 #guard loanQualifies "performing" "purposive" == true
 #guard loanQualifies "performing" "literal" == true
 #guard loanQualifies "restructured_performing" "purposive" == true
@@ -351,5 +399,9 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard relationshipRule "auto" 2 3 == (true, 15000000, true)
 #guard relationshipRule "auto" 2 5 == (true, 20000000, true)
 #guard relationshipRule "cohabiting" 2 0 == (false, 4000000, false)
+
+#guard hasReq77Input (Json.mkObj [("homeLoanInterest", 0), ("adults", Json.arr #[Json.mkObj [("wages", 35000), ("taxResident", true)]])]) == false
+#guard hasReq77Input (Json.mkObj [("homeLoanInterest", 0), ("adults", Json.arr #[Json.mkObj [("wages", 35000), ("cyHomeLoanInterest", 2000)]])]) == false
+#guard hasReq77Input (Json.mkObj [("homeLoanInterest", 2000), ("adults", Json.arr #[Json.mkObj [("wages", 35000)]])]) == true
 
 end CyGlobal.Y2026.Req77HomeLoan14B

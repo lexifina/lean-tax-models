@@ -56,13 +56,61 @@ def atpStatute (g : CanonGlobal) (legacy : String) : String :=
 def contribs : List (String × (Int → Int) × Oecd × String) :=
   [("ATP-bidrag (arbejdsgiverandel)", atpEmployer, .sscEmployer, "ATP-loven § 15, stk. 6 (arbejdsgiveren betaler 2/3); BEK nr 1621 af 12/12/2023 § 2, stk. 1 (A-satsen 3.564 kr. årligt): 2.376 kr.")]
 
+/-- BEK nr 1621 af 12/12/2023 § 3, stk. 6–7 & Bilag 1 (A-sats, månedslønnede); ATP-loven
+(LBK nr 976 af 05/11/2026) § 15, stk. 6; borger.dk 2026 timelønssats (mænd 258,69 kr. = 25869 øre,
+kvinder 233,62 kr. = 23362 øre). When working hours cannot be determined ("Hvis en lønmodtagers
+arbejdstimer ikke kan opgøres, beregnes det timetal, der skal betales ATP-bidrag for, jf. stk. 1,
+ved at dividere indtægten i lønperioden hos samme arbejdsgiver med en timeløn for henholdsvis mænd
+og kvinder"), implied monthly hours = (annual wages / 12) / timelønssats across 12 equal months,
+mapped to the Bilag 1 tiers (< 39 h/mo = 0, 39–<78 = 1/3, 78–<117 = 2/3, >= 117 = full A-sats).
+Returns `(employee, employer)` annual DKK; defaults to the male divisor when sex is unstated. -/
+def isFemaleSex (s : String) : Bool :=
+  let t := s.trim.toLower
+  t == "f" || t == "female" || t == "k" || t == "kvinde" || t == "woman"
+
+def adultSexJson (a : Lean.Json) : String :=
+  (a.getObjValAs? String "sex").toOption.getD ((a.getObjValAs? String "gender").toOption.getD "")
+
+def adultSex (g : CanonGlobal) (i : Nat) : String :=
+  match (arrField g.household.raw "adults")[i]? with
+  | some a => adultSexJson a
+  | none => ""
+
+def adultAtpExplicit (g : CanonGlobal) (i : Nat) : Bool :=
+  match (arrField g.household.raw "adults")[i]? with
+  | some a => boolField a "dkAtpMonthlyHoursKnown" || (a.getObjVal? "atpEmployer").isOk || (a.getObjVal? "atpOwn").isOk
+  | none => false
+
+def atpUnknownHours2026 (wages : Int) (sex : String) : Int × Int :=
+  if wages <= 0 then (0, 0) else
+  let rateCents : Int := if isFemaleSex sex then 23362 else 25869
+  let scaled : Int := wages * 100
+  if scaled >= 117 * 12 * rateCents then (1188, 2376)
+  else if scaled >= 78 * 12 * rateCents then (792, 1584)
+  else if scaled >= 39 * 12 * rateCents then (396, 792)
+  else (0, 0)
+
+def isConventionMode (args : List String) (g : CanonGlobal) : Bool :=
+  args.contains "--oecd" || args.contains "--euromod" ||
+    boolField g.household.raw "oecd" || boolField g.raw "oecd"
+
+def usesUnknownHours2026 (args : List String) (g : CanonGlobal) : Bool :=
+  g.year == 2026 && !usesMonthlyAtp g && !atpHoursKnown g && !isConventionMode args g
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
-def householdCharges (g : CanonGlobal) : List Charge :=
+def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+    let useDiv := usesUnknownHours2026 args g && !adultAtpExplicit g i
+    let sex := adultSex g i
     contribs.map fun (nm, f, o, st) =>
-      charge o nm a.wages id (fun x => if usesMonthlyAtp g then divR .down (12 * atpMonthly g) 100 else f x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := atpStatute g st)
+      charge o nm a.wages id
+        (fun x =>
+          if useDiv then (atpUnknownHours2026 x sex).2
+          else if usesMonthlyAtp g then divR .down (12 * atpMonthly g) 100
+          else f x)
+        (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+        (statute := if useDiv then "BEK nr 1621/2023 § 3, stk. 6-7 & bilag 1 (A-sats); ATP-loven § 15, stk. 6; borger.dk 2026 timelønssats (258,69/233,62 kr.)" else atpStatute g st)
 
 /-- On a company's payroll, spread evenly over its employees. -/
 def companyCharges (g : CanonGlobal) : List Charge :=
@@ -100,7 +148,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g }, financialFamily2025]
+       householdCharges args g ++ companyCharges g }, financialFamily2025]
 
 def absent : List Absent :=
   []
@@ -117,5 +165,17 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard atpEmployer 0 == 0
 #guard atpEmployer 50000 == 2376
 #guard atpEmployer 500000 == 2376
+#guard atpUnknownHours2026 0 "" == (0, 0)
+#guard atpUnknownHours2026 1 "" == (0, 0)
+#guard atpUnknownHours2026 121066 "" == (0, 0)
+#guard atpUnknownHours2026 121067 "" == (396, 792)
+#guard atpUnknownHours2026 242133 "" == (396, 792)
+#guard atpUnknownHours2026 242134 "" == (792, 1584)
+#guard atpUnknownHours2026 363200 "" == (792, 1584)
+#guard atpUnknownHours2026 363201 "" == (1188, 2376)
+#guard atpUnknownHours2026 109334 "female" == (0, 0)
+#guard atpUnknownHours2026 109335 "female" == (396, 792)
+#guard atpUnknownHours2026 218669 "female" == (792, 1584)
+#guard atpUnknownHours2026 328003 "female" == (1188, 2376)
 
 end DkGlobal.Social

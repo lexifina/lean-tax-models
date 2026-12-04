@@ -215,7 +215,8 @@ def family : Family :=
       let (baseEur, grossEur, _, netEur) := householdTotals args g
       if grossEur ≤ 0 then [] else
       [charge .pit "Addizionale regionale IRPEF Piemonte (L.R. 4/2022 artt. 1-2)"
-        baseEur id (fun _ => netEur)
+        baseEur id (fun _ => grossEur)
+        (credit := pos (grossEur - netEur))
         (level := .state)
         (event := "annual Piedmont regional IRPEF surtax net of art. 2 family deductions")
         (statute := statute g)] }
