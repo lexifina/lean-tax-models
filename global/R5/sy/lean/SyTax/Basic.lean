@@ -158,4 +158,92 @@ def country : Country := { code := "SY", name := "Syria", currency := "SYP", yea
 theorem wageSched_progressive : wageSched.progressive = true := by decide
 theorem bizSched_progressive : bizSched.progressive = true := by decide
 
+/-! ## Tax year 2026
+Official sources verified:
+* Law No. 24 of 13 Nov 2003 arts. 66-73 & Executive Instructions (WIPO Lex details/20751, details/20767) and
+  Legislative Decree No. 30 of 28 Aug 2023 arts. 4, 8, 17, 19-20 (moaar.gov.sy; remains in force in 2026).
+* Finance Decision 835/و of 24 Jun 2025 (CB Syria 2025 H1 Legislation Guide p. 8,
+  cb.gov.sy/media/downloads/files/1757841704.PDF) & MoF Circular (SANA 20 Jul 2025, sana.sy/economy/2257453/):
+  public-sector general minimum wage and PIT exempt minimum raised to 837,000 old SYP/mo from 1 Jul 2025.
+* Presidential Decree No. 293 of 24 Dec 2025 arts. 1, 3, 8 (CB Syria, cb.gov.sy/media/downloads/files/1767168069.PDF):
+  currency redenomination from 1 Jan 2026 at 100 old SYP = 1 new SYP. The model retains canonical SYP (= 100 x new SYP)
+  for input/output continuity across 2025-2026.
+* Presidential Decree No. 67 of 18 Mar 2026 (SANA 20 Mar 2026, sana.sy/locals/2431144/; CB Syria 2026 Q1 Legislation
+  Guide p. 4, cb.gov.sy/media/downloads/files/1779346785.PDF): +50 % public-sector wages and general minimum wage raised
+  to 12,560 new SYP/mo (= 1,256,000 canonical SYP/mo) effective 1 May 2026.
+* Social Insurance Circular & Decision No. 1394 of 2026 (SANA 16 May 2026, sana.sy/locals/2476913/): monthly insurable
+  wage floor 12,560 new SYP (= 1,256,000 canonical SYP) and ceiling 211,400 new SYP (= 21,140,000 canonical SYP)
+  effective 1 June 2026.
+-/
+
+/-- 2026 monthly PIT exempt minimum (Law 24/2003 art. 69 as amended by LD 30/2023 art. 20), in canonical SYP
+(= 100 x new SYP per Presidential Decree 293/2025 art. 3): 837,000 Jan-Apr, 1,256,000 May-Dec (Decree 67/2026). -/
+def exempt2026JanApr : Int := 837000
+def exempt2026MayDec : Int := 1256000
+def exemptOfMonth2026 (i : Nat) : Int := if i < 4 then exempt2026JanApr else exempt2026MayDec
+
+/-- 2026 monthly insurable wage floor and ceiling from 1 June 2026 (Social Insurance Decision 1394/2026, SANA
+16 May 2026), in canonical SYP (= 100 x new SYP): 1,256,000 floor and 21,140,000 ceiling. -/
+def siFloor2026JunDec : Int := 1256000
+def siCeiling2026JunDec : Int := 21140000
+
+/-- 2026 employee social insurance for month `i` (0 = Jan .. 11 = Dec), deducted under Law 24/2003 art. 70(c)(1) at 7 %:
+Jan-May (`i < 5`): 7 % of monthly gross wage; Jun-Dec (`i >= 5`): 7 % of monthly wage clamped to
+[1,256,000, 21,140,000] SYP (Decision 1394/2026), capped at monthly gross wage so withholding never exceeds pay. -/
+def socialMonth2026 (i : Nat) (gross : Int) : Int :=
+  if gross ≤ 0 then 0
+  else if i < 5 then gross * siRate / 100
+  else
+    let insurable := min siCeiling2026JunDec (max siFloor2026JunDec gross)
+    min gross (insurable * siRate / 100)
+
+/-- 2026 annual wage tax; `withExempt = false` when the art. 73 exempt minimum is used on business profits instead. -/
+def wageTax2026 (withExempt : Bool) (annual : Int) : Int :=
+  if annual ≤ 0 then 0 else
+  overYear (fun i m => monthTax (if withExempt then exemptOfMonth2026 i else 0) (m - socialMonth2026 i m)) annual
+
+/-- 2026 annual employee social insurance contributions. -/
+def wageSocial2026 (annual : Int) : Int :=
+  if annual ≤ 0 then 0 else overYear socialMonth2026 annual
+
+/-- 2026 art. 73: one exempt minimum when both wage and business-profit chapters apply, the cheaper choice. -/
+def personTax2026 (a : Adult) : Int × Int × Bool :=
+  if a.selfEmployment ≤ 0 then (wageTax2026 true a.wages, 0, true)
+  else if a.wages ≤ 0 then (0, bizTax true a.selfEmployment, false)
+  else
+    let o1 := (wageTax2026 true a.wages, bizTax false a.selfEmployment)
+    let o2 := (wageTax2026 false a.wages, bizTax true a.selfEmployment)
+    if o1.1 + o1.2 ≤ o2.1 + o2.2 then (o1.1, o1.2, true) else (o2.1, o2.2, false)
+
+def household2026 (c : Canon) : Res :=
+  let rs := c.adults.map personTax2026
+  ⟨sumInts (rs.map (·.1)), sumInts (rs.map (·.2.1)), sumInts (c.adults.map fun a => wageSocial2026 a.wages),
+   rs.map (·.2.2)⟩
+
+def out2026 (c : Canon) : Out :=
+  let r := household2026 c
+  Out.make c "SY" "SYP" (r.wage + r.biz)
+    (employeeSocial := r.social)
+    (detail := [Out.d "salaryTax" r.wage, Out.d "businessProfitsTax" r.biz, Out.d "socialInsurance7pct" r.social,
+      Out.d "exemptMinimumJanApr" exempt2026JanApr, Out.d "exemptMinimumMayDec" exempt2026MayDec,
+      Out.d "siFloorJunDec" siFloor2026JunDec, Out.d "siCeilingJunDec" siCeiling2026JunDec,
+      Out.dStr "note" "2026: Law 24/2003 arts. 66-73 as amended by LD 30/2023 arts. 4, 8, 17, 19-20 (canonical SYP = 100 x new SYP, Presidential Decree 293/2025 arts. 1, 3, 8); monthly exempt minimum 837,000 SYP (8,370 new SYP) Jan-Apr and 1,256,000 SYP (12,560 new SYP) May-Dec (Presidential Decree 67/2026 eff. 1 May 2026, CB Syria 2026 Q1 Guide p. 4); employee SI 7 % with Jun-Dec insurable wage floor 1,256,000 SYP and ceiling 21,140,000 SYP (SI Decision 1394/2026 eff. 1 Jun 2026, SANA 16 May 2026); monthly tax rounded up to 100 SYP (1 new SYP)"])
+    (unsupported := ["monetary amounts expressed in canonical model SYP (= 100 x new SYP under Presidential Decree 293/2025 art. 3)",
+      "employee social insurance taken at 7 % (Law 24/2003 Executive Instructions); Jan-May 2026 insurable limits not verified, Jun-Dec 2026 floor 12,560 and ceiling 211,400 new SYP per SI Decision 1394/2026 (SANA 16 May 2026)"] ++
+      (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: exempt (art. 67(هـ)); no tax computed"] else []) ++
+      (if c.dividends ≠ 0 ∨ c.interest ≠ 0 then ["dividends / interest (tax on movable capital income): not modelled"] else []) ++
+      (if c.rentalIncome ≠ 0 then ["rental income (real-estate taxes): not modelled"] else []) ++
+      (if c.capitalGains ≠ 0 then ["capital gains: not modelled"] else []))
+
+def country2026 : Country := { code := "SY", name := "Syria", currency := "SYP", year := "2026", compute := out2026 }
+
+-- 2026 boundary checks:
+#guard wageTax2026 true 10044000 = 0
+#guard wageSocial2026 10044000 = 908390
+#guard wageSocial2026 24000000 = 1680000
+#guard wageTax2026 true 24000000 = 1316800
+#guard wageSocial2026 360000000 = 20858600
+#guard wageSocial2026 120000 = 5 * 700 + 7 * 10000
+#guard wageTax2026 true 120000 = 0
+
 end SyTax

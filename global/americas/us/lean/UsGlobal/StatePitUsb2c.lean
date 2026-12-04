@@ -862,6 +862,79 @@ def azPtetCharges (g : CanonGlobal) : List Charge :=
       (statute := s!"A.R.S. §§ 43-1014 A (entity-level tax at the highest 43-1011 rate), 43-1011 A 9 (2.5 %) on attributable taxable income {ti}")]
   | _ => []
 
-def ptetCompanyCharges (g : CanonGlobal) : List Charge := vaPtetCharges g ++ azPtetCharges g
+/-- 35 ILCS 5/201(p)(1)-(3) (ilga.gov via copy of 2025-04-21, through P.A. 103-605):
+(p)(1) "For taxable years ending on or after December 31, 2021 and beginning prior to January 1, 2026, a partnership
+(other than a publicly traded partnership under Section 7704 of the Internal Revenue Code) or Subchapter S corporation
+may elect to apply the provisions of this subsection. A separate election shall be made for each taxable year... and,
+once made, is irrevocable." (p)(2) "in an amount equal to 4.95% of the taxpayer's net income for the taxable year."
+(p)(3)(A)-(B): deduction for retired partner distributions exempt under 203(a)(2)(F) and tiered electing-partnership
+distributive share subtraction; no standard exemption (204) or net loss deduction (207).
+Conditions: year 2021-2025 - modelled (2026 sunset removal unverified); partnership/S corp (not PTP) - input flag;
+annual irrevocable election - input flag; Illinois net income - input. -/
+def ilPtetCharges (g : CanonGlobal) : List Charge :=
+  if g.year < 2021 || g.year > 2025 then [] else
+  let c := g.raw.getObjValD "company"
+  let mOpt : Option Json :=
+    match c.getObjVal? "ilPtet" with
+    | .ok m => some m
+    | _ =>
+      if strField c "usState" == "IL" && (boolField c "ptetElection" || boolField c "ilPtetElected") then some c
+      else none
+  match mOpt with
+  | none => []
+  | some m =>
+    let elected := boolField m "elected" || boolField m "ptetElection" || boolField m "ilPtetElected"
+    let et := strField m "entityType"
+    let badEntity := et == "c_corp" || et == "C_corp" || et == "corporation"
+    if !elected || boolField m "isPtp" || badEntity then [] else
+    let grossNet := pos (intField m "netIncome") + pos (intField m "taxableIncome")
+    let net := pos (grossNet - pos (intField m "retiredPartnerDistributions") - pos (intField m "tieredElectingPteShare"))
+    if net == 0 then [] else
+    [flatCharge .cit "Illinois elective pass-through entity tax" (divR .down (net * 495) 10000) (level := .state) (base := net)
+      (statute := s!"35 ILCS 5/201(p)(1)-(3) (4.95 % elective PTET on Illinois net income {net}; tax year {g.year})")]
+
+/-- 35 ILCS 5/709.5(a), (c)(1) and 35 ILCS 5/201(p)(8) (ilga.gov via copy of 2025-04-21):
+709.5(a): partnership (other than PTP/investment partnership), S corporation, or trust must withhold on nonresident
+owners' Illinois-source distributive share at applicable 201(a)-(d) rates (4.95% individual/trust, 9.5% C corp
+[7.0% + 2.5%], 1.5% partnership/S corp), net of distributable Article 2 credits.
+709.5(c)(1): certificate exemption (IL-1000-E) applies only to a nonresident partner/shareholder "(other than an
+individual)".
+201(p)(8): "Suspension of withholding. The provisions of Section 709.5 of this Act shall not apply to a partnership
+or Subchapter S corporation for the taxable year for which an election under paragraph (1) is in effect." -/
+def ilPassThroughWithholdingCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 && g.year != 2026 then [] else
+  let c := g.raw.getObjValD "company"
+  let mOpt : Option Json :=
+    match c.getObjVal? "ilPassThroughWithholding" with
+    | .ok m => some m
+    | _ =>
+      if strField c "usState" == "IL"
+        && (intField c "nonresidentDistributiveShare" > 0 || intField c "ilNonresidentShare" > 0) then some c
+      else none
+  match mOpt with
+  | none => []
+  | some m =>
+    let share := pos (intField m "nonresidentDistributiveShare") + pos (intField m "ilNonresidentShare")
+    if share == 0 then [] else
+    let ptetOn := (g.year >= 2021 && g.year <= 2025)
+      && (boolField m "ptetElection" || boolField m "ilPtetElected" || boolField c "ptetElection")
+    let ownerType := strField m "ownerType"
+    let isNonIndiv := ownerType == "corporation" || ownerType == "c_corp" || ownerType == "partnership" || ownerType == "S_corp" || ownerType == "s_corp" || ownerType == "trust"
+    let certExempt := boolField m "il1000ECertificate" && isNonIndiv
+    let rateBp : Int :=
+      if ownerType == "corporation" || ownerType == "c_corp" then 950
+      else if ownerType == "partnership" || ownerType == "S_corp" || ownerType == "s_corp" then 150
+      else 495
+    let credits := pos (intField m "distributableCredits")
+    let due := if ptetOn || certExempt then 0 else pos (divR .down (share * rateBp) 10000 - credits)
+    let reason :=
+      if ptetOn then "suspended by 35 ILCS 5/201(p)(8) (PTET election in effect)"
+      else if certExempt then "exempt under 35 ILCS 5/709.5(c)(1) (non-individual IL-1000-E certificate)"
+      else s!"35 ILCS 5/709.5(a) ({rateBp} bp on nonresident share {share} less credits {credits})"
+    [flatCharge .cit "Illinois pass-through entity nonresident withholding" due (level := .state) (base := share)
+      (statute := s!"{reason}; tax year {g.year}")]
+
+def ptetCompanyCharges (g : CanonGlobal) : List Charge :=
+  vaPtetCharges g ++ azPtetCharges g ++ ilPtetCharges g ++ ilPassThroughWithholdingCharges g
 
 end UsGlobal.StatePitB3

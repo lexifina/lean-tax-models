@@ -131,12 +131,20 @@ def ilCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   match prev.find? (fun c => c.tax == "Illinois income tax") with
   | none => []
   | some c =>
-    let paid := pos (intField h "otherStateTaxPaid")
+    -- 35 ILCS 5/201(p)(7) (ilga.gov via copy of 2025-04-21, tax years beginning prior to Jan 1, 2026 -> year 2025):
+    -- "tax paid by a partnership or Subchapter S corporation to another state which, as determined by the Department,
+    -- is substantially similar to the tax imposed under this subsection, shall be considered tax paid by the partner
+    -- or shareholder" for purposes of the Section 601(b)(3) credit.
+    let pteSim := (h.getObjValD "otherStatePtetSubstantiallySimilar") != Json.bool false
+    let ptePaid := if g.year == 2025 && pteSim then
+      pos (intField h "otherStatePteTax") + pos (intField h "otherStatePtetPaid") else 0
+    let paid := pos (intField h "otherStateTaxPaid") + ptePaid
     let inc := otherInc h
     let cr := min (pos c.due) (propCredit paid inc (pos c.gross) c.base)
     if cr == 0 then [] else
+    let pteNote := if ptePaid > 0 then s!"; 35 ILCS 5/201(p)(7) (substantially similar other-state PTET {ptePaid})" else ""
     [flatCharge .pit "Illinois credit for income tax paid to another state" (0 - cr) (level := .state) (base := inc)
-      (statute := s!"35 ILCS 5/601(b)(3) (min of tax paid {paid} and 201(a),(b) tax {c.gross} × base income allocable elsewhere {inc} / total base income {c.base}, at most the tax due {c.due}); {g.year}")]
+      (statute := s!"35 ILCS 5/601(b)(3) (min of tax paid {paid} and 201(a),(b) tax {c.gross} × base income allocable elsewhere {inc} / total base income {c.base}, at most the tax due {c.due}){pteNote}; {g.year}")]
 
 /-! ## Maryland, Md. Code Tax-General § 10-703 (mgaleg.maryland.gov Statutes Text gtg 10-703, fetched 2026-11-30T17:46Z,
 sha256 ba08a64f191c209e...)

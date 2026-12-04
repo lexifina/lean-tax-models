@@ -146,6 +146,7 @@ structure IlResult where
   nonref : Int
   eic : Int
   ctc : Int
+  ptetCr : Int
   deriving Inhabited
 
 def ilCompute (g : CanonGlobal) : Option IlResult := do
@@ -214,15 +215,25 @@ def ilCompute (g : CanonGlobal) : Option IlResult := do
   let eic := if alloc then (if base ≤ 0 then 0 else (eic0 * allocable) / base) else eic0
   -- 244: 40 % of the 212 credit (2025 on) with a qualifying child under 12 at year end, refundable
   let ctc := if g.household.children.any (fun c => c.age < 12) then divR .down (eic * 40) 100 else 0
-  pure { agi, base, allocable, exemption, net, tax, nonref, eic, ctc }
+  -- 35 ILCS 5/201(p)(1), (4) (ilga.gov via copy of 2025-04-21, through P.A. 103-605; tax years beginning prior to
+  -- Jan 1, 2026 -> year 2025): "an amount equal to 4.95% times the partner or shareholder's distributive share of the
+  -- net income of the electing partnership or Subchapter S corporation, but not to exceed the partner's or
+  -- shareholder's share of the tax imposed under paragraph (1) which is actually paid"; excess treated as an
+  -- overpayment (refundable) under Section 909.
+  let ptetDirect := pos (intField h "ptetCredit") + pos (intField h "ilPtetCredit")
+  let ptetCr := if y == 2025 then
+    (if ptetDirect > 0 then ptetDirect else divR .down (pos (intField h "ilPtetDistributiveShare") * 495) BP)
+    else 0
+  pure { agi, base, allocable, exemption, net, tax, nonref, eic, ctc, ptetCr }
 
 def ilCharges (g : CanonGlobal) : List Charge :=
   match ilCompute g with
   | none => []
   | some r =>
+    let ptetNote := if r.ptetCr > 0 then s!", 201 (p) (4) (refundable PTET credit {r.ptetCr})" else ""
     [charge .pit "Illinois income tax" r.allocable (fun _ => r.net) (fun _ => r.tax)
-      (credit := r.nonref + r.eic + r.ctc) (refundable := true) (level := .state)
-      (statute := s!"35 ILCS 5/201 (b) (5.4) (4.95 %), 203 (a) (federal AGI {r.agi}; additions (A), (D-15); subtractions (E), (F), (L), (N), (W), (Y), (Z), (HH)), 204 (b), (c), (d), (g) (basic amount {ilBasicAmount g.year} a person and dependent, $1,000 aged / blind, none above $250,000/$500,000 AGI; exemption {r.exemption}), Article 3 (nonresident allocation), 208, 201 (m), 225, 234 (nonrefundable {r.nonref}), 212 (20 % of the federal EITC, ages 18-24 and 65+ included: {r.eic}), 244 (40 % of it with a child under 12: {r.ctc}); tax years 2025, 2026")]
+      (credit := r.nonref + r.eic + r.ctc + r.ptetCr) (refundable := true) (level := .state)
+      (statute := s!"35 ILCS 5/201 (b) (5.4) (4.95 %), 203 (a) (federal AGI {r.agi}; additions (A), (D-15); subtractions (E), (F), (L), (N), (W), (Y), (Z), (HH)), 204 (b), (c), (d), (g) (basic amount {ilBasicAmount g.year} a person and dependent, $1,000 aged / blind, none above $250,000/$500,000 AGI; exemption {r.exemption}), Article 3 (nonresident allocation), 208, 201 (m), 225, 234 (nonrefundable {r.nonref}), 212 (20 % of the federal EITC, ages 18-24 and 65+ included: {r.eic}), 244 (40 % of it with a child under 12: {r.ctc}){ptetNote}; tax years 2025, 2026")]
 
 def ilNotes (g : CanonGlobal) : List String :=
   let h := hr g

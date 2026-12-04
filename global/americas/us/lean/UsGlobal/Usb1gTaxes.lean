@@ -1612,10 +1612,96 @@ def r_e5306ad3 (g : CanonGlobal) : List Charge :=
            + bpOf (max (x - 10000000) 0) 400)
        (level := .local) (statute := s!"Culver City Mun. Code § 3.08.400(A)-(C); {g.year}")]
 
+
+-- NV Modified Business Tax (uso13, 2026-12-04)
+-- Sources (fetched 2026-12-04):
+--   https://tax.nv.gov/tax-types/modified-business-tax/
+--     "Every employer who is subject to Nevada Unemployment Compensation Law (NRS 612) is also subject to the
+--      Modified Business Tax on total gross wages less employee health care benefits paid by the employer."
+--     "Exceptions: Non-profit organizations / Indian Tribes / Political subdivisions / Employers with household employees only"
+--     "Current rates effective July 1, 2023: General Business Modified Business Tax: Tax rate for most General Business
+--      employers reduced to 1.17% from 1.378%. The first $50,000 of wages remains non-taxable under NRS 363B.110.
+--      All employers must file a tax return regardless of tax due."
+--     "Financial Institution Modified Business Tax: Tax rate for financial institutions is set at 1.554% on wages after
+--      health benefit deductions. No wage exemption provided; tax applies to all wages at the 1.554% rate less deductions."
+--     "SB 483 of the 78th Legislative Session included Taxpayers who are subject to the Net Proceeds of Minerals Tax,
+--      NRS 362.100 to 362.240, in the definition of Financial Institutions and therefore liable for the tax at the 1.554% rate."
+--   https://tax.nv.gov/faqs/commerce-tax-faqs/
+--     "The Commerce Tax credit is a non-refundable credit applied toward a Modified Business Tax liability for your business.
+--      It equals 50% of the Commerce Tax paid."
+-- Years in force: 2025-2026 (rates effective July 1, 2023).
+-- Conditions: subject to NRS 612 (input key nvMbt); exempt employerType (modelled); health care deduction (modelled);
+-- businessType general vs financial/mining (modelled); Commerce Tax 50% non-refundable credit (modelled; multi-quarter carryforward not modelled).
+def r_nv_mbt (g : CanonGlobal) : List Charge :=
+  match input g "nvMbt" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let grossWages := pos (intField o "quarterlyWages")
+    let healthDed := pos (intField o "employerHealthBenefits")
+    let netWages := max (grossWages - healthDed) 0
+    let empType := (strField o "employerType").toLower
+    let isExempt :=
+      empType == "nonprofit" || empType == "non-profit" || empType == "non_profit"
+      || empType == "indiantribe" || empType == "indian_tribe" || empType == "indian tribe"
+      || empType == "politicalsubdivision" || empType == "political_subdivision" || empType == "political subdivision"
+      || empType == "householdonly" || empType == "household_only" || empType == "household"
+    let bizType := (strField o "businessType").toLower
+    let isFinOrMining :=
+      bizType == "financial" || bizType == "financialinstitution" || bizType == "financial_institution"
+      || bizType == "mining" || bizType == "minerals"
+    let commerceCredit := divR .halfUp (pos (intField o "commerceTaxPaid")) 2
+    if isExempt then
+      [charge .payroll "Nevada Modified Business Tax" netWages (fun _ => 0) (fun _ => 0)
+         (event := "quarter") (level := .state)
+         (statute := s!"NRS 612 / NRS 363B (tax.nv.gov): exempt employer ({empType}); {g.year}")]
+    else if isFinOrMining then
+      [charge .payroll "Nevada Modified Business Tax" netWages id
+         (fun x => divR .halfUp (pos x * 1554) 100000)
+         (credit := commerceCredit) (refundable := false) (event := "quarter") (level := .state)
+         (statute := s!"NRS 363A / NRS 362.100-362.240 (SB 483): 1.554% financial/mining MBT, no exemption, 50% Commerce Tax credit; {g.year}")]
+    else
+      [charge .payroll "Nevada Modified Business Tax" netWages (fun x => max (x - 50000) 0)
+         (fun x => divR .halfUp (pos x * 117) 10000)
+         (credit := commerceCredit) (refundable := false) (event := "quarter") (level := .state)
+         (statute := s!"NRS 363B.110 / NAC 363C: 1.17% general business MBT over $50,000 quarterly net wages, 50% Commerce Tax credit; {g.year}")]
+
+-- NV Local Transient Lodging Tax (uso13, 2026-12-04)
+-- Source (fetched 2026-12-04):
+--   https://tax.nv.gov/tax-types/lodging-tax/
+--     "In Nevada, transient lodging tax and exemptions are set at the city/county level and varies by county."
+--     "Tax on revenues from rental of transient lodging is imposed at the rate of at least 1 percent of the gross receipts
+--      in a county with a population of less than 700,000."
+--     "Tax on revenues from the rental of transient lodging is imposed at the rate of 2 percent of the gross receipts
+--      in a county with a population of 700,000 or more."
+--     "An additional tax rate of 3 percent of the gross receipts from the rental of transient lodging is imposed
+--      in a county whose population is 300,000 or more."
+-- Years in force: 2025-2026.
+-- Conditions: county population statutory base (modelled: Clark >=700k => 2%+3%=5%; Washoe 300k-699,999 => 1%+3%=4%;
+-- other counties <300k => 1% minimum); additional city/county ordinance rate optional input flag additionalLocalRateBp;
+-- city/county-specific local exemptions not modelled.
+def r_nv_lodging (g : CanonGlobal) : List Charge :=
+  match input g "nvLodging" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let receipts := pos (intField o "lodgingCharge")
+    let county := (strField o "county").toLower
+    let pop := pos (intField o "countyPopulation")
+    let baseBp : Int :=
+      if county == "clark" || county == "clark county" || pop >= 700000 then 500
+      else if county == "washoe" || county == "washoe county" || pop >= 300000 then 400
+      else 100
+    let extraBp := pos (intField o "additionalLocalRateBp")
+    let totalBp := baseBp + extraBp
+    [charge .excise "Nevada local transient lodging tax" receipts id (fun x => bpOf x totalBp)
+       (level := .local)
+       (statute := s!"Nevada Dept. of Taxation (tax.nv.gov/tax-types/lodging-tax/): statutory lodging base by county population ({baseBp} bp) + local ({extraBp} bp); {g.year}")]
+
 def family : Family :=
   { name := "1200 usb1g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_03553f83 g ++ r_044753d1 g ++ r_04e81bb6 g ++ r_092ac73d g ++ r_0e7c551c g ++ r_0f08c33c g ++ r_0f869291 g ++ r_142cd310 g ++ r_144d0de5 g ++ r_14b4ddb4 g ++ r_15e2843e g ++ r_162630b2 g ++ r_1791bd05 g ++ r_179c73b7 g ++ r_189ded73 g ++ r_18bd2ade g ++ r_1a3e5e99 g ++ r_1b00884d g ++ r_1ba85d5a g ++ r_1bf2d154 g ++ r_1e474c84 g ++ r_23c6042f g ++ r_247b6e14 g ++ r_24ebaace g ++ r_26886a39 g ++ r_27fa344c g ++ r_284348ff g ++ r_29102169 g ++ r_3077c02c g ++ r_31503366 g ++ r_35dcf15c g ++ r_36f68967 g ++ r_372dd3c3 g ++ r_466b74bb g ++ r_4b5afb91 g ++ r_4ef90765 g ++ r_4f8ed043 g ++ r_52b14a49 g ++ r_55e48f20 g ++ r_589c0dc3 g ++ r_5965d8c6 g ++ r_5a4a485b g ++ r_5bd50e40 g ++ r_61620e44 g ++ r_63207aa0 g ++ r_648bedb8 g ++ r_64ec197a g ++ r_6712f184 g ++ r_69136ba2 g ++ r_6a308214 g ++ r_6dffba4a g ++ r_727d7a26 g ++ r_72ec0f8d g ++ r_796a01c0 g ++ r_809b27be g ++ r_815c39bd g ++ r_82d7bfad g ++ r_851a493b g ++ r_85aae615 g ++ r_86318630 g ++ r_86b7d30b g ++ r_8c44b805 g ++ r_8d62d0a8 g ++ r_8dfe9f46 g ++ r_8fb4312c g ++ r_9285c92a g ++ r_92b6aa53 g ++ r_946def7f g ++ r_968e6ee0 g ++ r_985267a4 g ++ r_997cbdb6 g ++ r_9a281933 g ++ r_9b06828c g ++ r_9fd13651 g ++ r_a1409efd g ++ r_a4f10e2a g ++ r_a64ba0f1 g ++ r_a7a279e3 g ++ r_aa14208b g ++ r_ab9f54cb g ++ r_b046da6f g ++ r_b4b9d1b3 g ++ r_b738c2eb g ++ r_b86f3d97 g ++ r_ba39040d g ++ r_bba2e57b g ++ r_bc0ac61d g ++ r_bd67e25a g ++ r_c1780e5e g ++ r_c2a5a15b g ++ r_c4570196 g ++ r_c4b78aa2 g ++ r_c62e0d7d g ++ r_c75b1509 g ++ r_c7ec450a g ++ r_c8568e0e g ++ r_cdc677aa g ++ r_d08c2418 g ++ r_d31e4953 g ++ r_d5a80f16 g ++ r_d7a7cf47 g ++ r_da97ea48 g ++ r_db93460c g ++ r_e26da004 g ++ r_e4ce8ba6 g ++ r_e6f68742 g ++ r_e73b9bb4 g ++ r_e889d009 g ++ r_e8dcb535 g ++ r_ee188a1f g ++ r_ee5342ba g ++ r_f07aada5 g ++ r_f1fb9893 g ++ r_f23ca0c2 g ++ r_f4fd18e8 g ++ r_f53730a3 g ++ r_f5c0a26b g ++ r_f5e50761 g ++ r_f8c94f40 g ++ r_fd259c27 g ++ r_fd93f3cc g ++ r_ff1a39d9 g ++ r_ff2b6012 g ++ r_23670df9 g ++ r_4548fba7 g ++ r_64f52735 g ++ r_6b115fab g ++ r_e5306ad3 g }
+    run := fun _ g _ => r_03553f83 g ++ r_044753d1 g ++ r_04e81bb6 g ++ r_092ac73d g ++ r_0e7c551c g ++ r_0f08c33c g ++ r_0f869291 g ++ r_142cd310 g ++ r_144d0de5 g ++ r_14b4ddb4 g ++ r_15e2843e g ++ r_162630b2 g ++ r_1791bd05 g ++ r_179c73b7 g ++ r_189ded73 g ++ r_18bd2ade g ++ r_1a3e5e99 g ++ r_1b00884d g ++ r_1ba85d5a g ++ r_1bf2d154 g ++ r_1e474c84 g ++ r_23c6042f g ++ r_247b6e14 g ++ r_24ebaace g ++ r_26886a39 g ++ r_27fa344c g ++ r_284348ff g ++ r_29102169 g ++ r_3077c02c g ++ r_31503366 g ++ r_35dcf15c g ++ r_36f68967 g ++ r_372dd3c3 g ++ r_466b74bb g ++ r_4b5afb91 g ++ r_4ef90765 g ++ r_4f8ed043 g ++ r_52b14a49 g ++ r_55e48f20 g ++ r_589c0dc3 g ++ r_5965d8c6 g ++ r_5a4a485b g ++ r_5bd50e40 g ++ r_61620e44 g ++ r_63207aa0 g ++ r_648bedb8 g ++ r_64ec197a g ++ r_6712f184 g ++ r_69136ba2 g ++ r_6a308214 g ++ r_6dffba4a g ++ r_727d7a26 g ++ r_72ec0f8d g ++ r_796a01c0 g ++ r_809b27be g ++ r_815c39bd g ++ r_82d7bfad g ++ r_851a493b g ++ r_85aae615 g ++ r_86318630 g ++ r_86b7d30b g ++ r_8c44b805 g ++ r_8d62d0a8 g ++ r_8dfe9f46 g ++ r_8fb4312c g ++ r_9285c92a g ++ r_92b6aa53 g ++ r_946def7f g ++ r_968e6ee0 g ++ r_985267a4 g ++ r_997cbdb6 g ++ r_9a281933 g ++ r_9b06828c g ++ r_9fd13651 g ++ r_a1409efd g ++ r_a4f10e2a g ++ r_a64ba0f1 g ++ r_a7a279e3 g ++ r_aa14208b g ++ r_ab9f54cb g ++ r_b046da6f g ++ r_b4b9d1b3 g ++ r_b738c2eb g ++ r_b86f3d97 g ++ r_ba39040d g ++ r_bba2e57b g ++ r_bc0ac61d g ++ r_bd67e25a g ++ r_c1780e5e g ++ r_c2a5a15b g ++ r_c4570196 g ++ r_c4b78aa2 g ++ r_c62e0d7d g ++ r_c75b1509 g ++ r_c7ec450a g ++ r_c8568e0e g ++ r_cdc677aa g ++ r_d08c2418 g ++ r_d31e4953 g ++ r_d5a80f16 g ++ r_d7a7cf47 g ++ r_da97ea48 g ++ r_db93460c g ++ r_e26da004 g ++ r_e4ce8ba6 g ++ r_e6f68742 g ++ r_e73b9bb4 g ++ r_e889d009 g ++ r_e8dcb535 g ++ r_ee188a1f g ++ r_ee5342ba g ++ r_f07aada5 g ++ r_f1fb9893 g ++ r_f23ca0c2 g ++ r_f4fd18e8 g ++ r_f53730a3 g ++ r_f5c0a26b g ++ r_f5e50761 g ++ r_f8c94f40 g ++ r_fd259c27 g ++ r_fd93f3cc g ++ r_ff1a39d9 g ++ r_ff2b6012 g ++ r_23670df9 g ++ r_4548fba7 g ++ r_64f52735 g ++ r_6b115fab g ++ r_e5306ad3 g  ++ r_nv_mbt g ++ r_nv_lodging g }
 
 def families : List Family := [family]
 
