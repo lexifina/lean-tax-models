@@ -4249,6 +4249,57 @@ def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List C
         (statute := s!"35 ILCS 5/301, 5/302(b) (2026): IL-source {ilSrc} / worldwide {denom}, prorated {nrTax}")]
   caNr ++ vaNr ++ nyNr ++ njNr ++ ctNr ++ iaNr ++ deNr ++ mdNr ++ paNr ++ ilNr
 
+/-! ### Home-state credit for the nonresident taxes this model computes
+
+`interstatePit26` charges a resident of one state the nonresident income tax of another (CA, VA, NY, NJ, CT, IA, DE,
+MD, PA, IL). The home states' own credits for taxes paid to other states read the tax from an input
+(`otherStateTaxPaid` and the like), so a computed nonresident tax never reached them and the income was taxed twice.
+When no such input is given, the home state now credits each computed nonresident tax, each limited as its statute
+limits it:
+* PA, 72 P.S. § 7314 (a): the credit "shall not exceed the proportion of the tax otherwise due" ... PA's own measure:
+  3.07 % of the income the other state taxed (the PA tax on that income);
+* every other home state (NY Tax Law § 620 (a)-(b); N.J.S. 54A:4-1; C.G.S. § 12-704 (a); N.C.G.S. § 105-153.9 (a);
+  and the same rule elsewhere): the home-state tax times the income the other state taxed over the home state's total
+  income;
+and the credits together at most the home-state income tax. No credit is computed against California for a resident of
+AZ, OR, VA or GU (California grants the reverse credit, R&TC § 18002). With an explicit `otherStateTaxPaid` (or
+`otherStateTax`, `otherStateIncomeTaxPaid`, `otherStateIncomeTax`, `otherStateCredit`) the home module's own credit
+applies and nothing is added here. -/
+
+def nrStateOf (t : String) : String :=
+  if t.startsWith "California" then "CA" else if t.startsWith "Virginia" then "VA"
+  else if t.startsWith "New York" then "NY" else if t.startsWith "New Jersey" then "NJ"
+  else if t.startsWith "Connecticut" then "CT" else if t.startsWith "Iowa" then "IA"
+  else if t.startsWith "Delaware" then "DE" else if t.startsWith "Maryland" then "MD"
+  else if t.startsWith "Pennsylvania" then "PA" else if t.startsWith "Illinois" then "IL" else ""
+
+def otherStateCreditInputs : List String :=
+  ["otherStateTaxPaid", "otherStateTax", "otherStateIncomeTaxPaid", "otherStateIncomeTax", "otherStateCredit"]
+
+def computedOtherStateCredit (g : CanonGlobal) (home : String) (resPit nrPit : List Charge) (x : Int) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  if otherStateCreditInputs.any (fun k => has h k) then [] else
+  let homeLines := resPit.filter (fun c => c.level == .state && c.oecd == .pit && c.due > 0)
+  let homeTax : Int := isum (homeLines.map (·.due))
+  match homeLines.head? with
+  | none => []
+  | some hl =>
+    if homeTax ≤ 0 || x ≤ 0 then [] else
+    let caReverse : Bool := ["AZ", "OR", "VA", "GU"].contains home
+    let parts : List (String × Int × Int) := nrPit.filterMap fun c =>
+      let s := nrStateOf c.tax
+      if s == "" || s == home || c.due ≤ 0 || c.level != .state || (s == "CA" && caReverse) then none else
+      let src : Int := min (pos c.base) x
+      let lim : Int := if home == "PA" then divR .halfUp (src * 307) 10000 else divR .down (homeTax * src) x
+      some (s, src, min c.due lim)
+    let total : Int := min homeTax (isum (parts.map (fun p => p.2.2)))
+    if total ≤ 0 then [] else
+    let detail := ", ".intercalate (parts.map fun (s, src, cr) => s!"{s}: income {src}, credit {cr}")
+    [flatCharge .pit s!"{hl.tax}: credit for income tax paid to other states (computed)" (0 - total) (level := .state)
+      (base := isum (parts.map (fun p => p.2.1)))
+      (statute := s!"{home} resident credit for income tax paid to other states on the nonresident taxes computed by interstatePit26 ({detail}; home tax {homeTax}, {if home == "PA" then "72 P.S. § 7314: limit 3.07 % of the income taxed by the other state" else "limit home tax x income taxed there / total income " ++ toString x}); 2026")]
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let rawSt := strField h "usState"
@@ -4316,7 +4367,8 @@ def statePit (g : CanonGlobal) : List Charge :=
     [charge .pit "California personal income tax (nonresident, California-source income)" src id (fun _ => if x <= 0 then 0 else divR .down (t * min src x) x) (level := .state)
       (statute := "R&TC § 17041 (b), (i): a nonresident pays the tax on total income times California-source income over total income; § 17951 (sourcing)")]
   else []
-  resPit ++ interstatePit26 g st caBase x
+  let nrPit := interstatePit26 g st caBase x
+  resPit ++ nrPit ++ computedOtherStateCredit g st resPit nrPit x
 
 def nyRates : Schedule := Schedule.ofList [(0, 306), (500000, 500), (1000000, 550), (1500000, 650), (2100000, 800), (2600000, 880),
   (3100000, 960), (3600000, 1040), (4100000, 1120), (5100000, 1200), (6100000, 1280), (7100000, 1360), (8100000, 1440), (9100000, 1520), (10100000, 1600)]
