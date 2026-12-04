@@ -61,11 +61,12 @@ def plan : YearPlan :=
                { oecd := .propertyRecurrent, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ..." },
                { oecd := .wealth, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ..." },
                { oecd := .estate, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ..." },
-               { oecd := .transactions, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ..." },
-               { oecd := .sscEmployer, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ..." }],
+               { oecd := .transactions, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ..." }],
     notes := ["MV 2026: kernel 2.10.0 dated model; family statuses in MvGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => tobaccoNotes26 g ++ [] ++ droppedNotes args g ++ (if g.entity == .company then ["1200 ITA s. 55 (b): withholding on payments to non-resident contractors is charged on company.paymentsAbroad records of kind contractor (5 % to 30.8.2026, 10 % from 31.8.2026 by the record's date; no date: 10 %); s. 27 (the withheld amount as the final tax of a non-resident with a permanent establishment) not modelled"] else []) }
+    unsupported := fun args g => tobaccoNotes26 g ++ [] ++ droppedNotes args g ++
+      (if g.entity == .company then ["1200 ITA s. 55 (b): withholding on payments to non-resident contractors is charged on company.paymentsAbroad records of kind contractor (5 % to 30.8.2026, 10 % from 31.8.2026 by the record's date; no date: 10 %); s. 27 (the withheld amount as the final tax of a non-resident with a permanent establishment) not modelled"] else []) ++
+      (if g.entity == .household && g.household.adults.any (fun a => a.age ≥ 16 && a.age < 65 && a.wages > 0) then ["2200 Pension Act (Law 8/2009) s. 14 (ހ): employer Maldives Retirement Pension Scheme contribution modelled at the statutory minimum 7 % of wages for employed adults aged 16 to 65; basic-wage component adjustments (s. 33), regulatory contribution bounds (s. 14 (ހ)), optional employer-only funding (s. 14 (ބ)), and foreign-employee rules (s. 12 (ކ)-(އ)) not modelled"] else []) }
 
 /-- Income Tax Act (Law 25/2019) s. 55 (b): tax withheld from payments to non-resident contractors, 5 % of the gross
 payment; Law 11/2026 s. 2 (in force 31.8.2026): 10 %. Read from `company.paymentsAbroad` records whose `kind` is
@@ -84,9 +85,30 @@ def contractorFamily26 : Family :=
             (event := s!"payment {i + 1} (contractor)") (bearer := .withheld)
             (statute := "Income Tax Act (Law 25/2019) s. 55 (b): 5 % of the gross payment; Law 11/2026 s. 2: 10 % from 31.8.2026") }
 
+/-- Maldives Pension Act (Law 8/2009) s. 14 (ހ) (official Attorney General consolidations 1102, eff. 5.8.2019, and
+1310, Law 4/2026, eff. 21.5.2026; s. 14 (ހ) unchanged in 2026):
+"ދިވެހިރާއްޖޭގެ ރިޓަޔަރމަންޓް ޕެންޝަން ސްކީމުގެ ބައިވެރިއަކު ކަމުގައިވާ ކޮންމެ މީހެއްގެ ޕެންޝަނަށް ބަލާ މުސާރައިގެ
+(ޕެންޝަނަބަލް ވޭޖްގެ) މަދުވެގެން %7 އެމުވައްޒަފަކު، އަދި ޕެންޝަނަބަލް ވޭޖްގެ މަދުވެގެން %7 އެމުވައްޒަފަކަށް
+ވަޒީފާދީފައިވާ ފަރާތުން، ސްކީމަށް ދައްކަންވާނެއެވެ. މިގޮތުން ސްކީމަށް ފައިސާ ދެއްކުމަށް ހަމަޖެހިފައިވަނީ އުމުރުން
+16 އަހަރާއި 65 އަހަރާ ދެމެދުގެ ވަޒީފާ އަދާކުރާ މުވައްޒަފުންނަށެވެ. 65 އަހަރުން މަތީގެ މީހުންގެ މައްޗަށް ސްކީމަށް
+ފައިސާ ދެއްކުމަށް ހަމަޖެހިފައެއް ނުވެއެވެ."
+Employer contributes at least 7 % of pensionable wage (modelled as wages, matching `MvTax.pensionRate`) for employed
+adults aged 16 to 65 (`age ≥ 16 && age < 65`). Employer contributions under Law 8/2009 are exempt in the employee's
+hands under Income Tax Act (Law 25/2019) s. 12 (ޗ) and Income Tax Regulation 2020/R-21 s. 31 (ހ). -/
+def employerPensionFamily26 : Family :=
+  { name := "2200 employer pension contribution (Pension Act 8/2009 s. 14 (ހ))",
+    covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity != .household then [] else
+      (g.household.adults.zipIdx.filter fun (a, _) => a.age ≥ 16 && a.age < 65 && a.wages > 0).map fun (a, k) =>
+        charge .sscEmployer "Maldives Retirement Pension Scheme (employer 7 %)"
+          a.wages pos (fun b => divR .halfUp (MvTax.pensionRate * b) BP)
+          (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
+          (statute := "Maldives Pension Act (Law 8/2009) s. 14 (ހ) (consolidations 1102 and 1310, Law 4/2026): at least 7 % of pensionable wage by employer for employed participants aged 16 to 65") }
+
 def model : GlobalModel :=
   { MvGlobal.model.forYear plan with
-    families := (MvGlobal.model.forYear plan).families ++ [contractorFamily26] }
+    families := (MvGlobal.model.forYear plan).families ++ [contractorFamily26, employerPensionFamily26] }
 
 #guard (MvGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

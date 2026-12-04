@@ -594,7 +594,7 @@
 "currency": "FJD",
 "exe": "global/asiapac/fj/lean/.lake/build/bin/fjglobal",
 "fx": 2.27,
-"mtime": 1796255809,
+"mtime": 1796414951,
 "years": [
 2025,
 2026
@@ -1262,7 +1262,7 @@
 "currency": "MVR",
 "exe": "global/asiapac/mv/lean/.lake/build/bin/mvglobal",
 "fx": 15.42,
-"mtime": 1796242665,
+"mtime": 1796414959,
 "years": [
 2025,
 2026
@@ -1566,7 +1566,7 @@
 "currency": "SAR",
 "exe": "global/R5/sa/lean/.lake/build/bin/saglobal",
 "fx": 3.75,
-"mtime": 1796388948,
+"mtime": 1796414889,
 "years": [
 2025,
 2026
@@ -1915,7 +1915,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1796414668,
+"mtime": 1796414912,
 "years": [
 2025,
 2026
