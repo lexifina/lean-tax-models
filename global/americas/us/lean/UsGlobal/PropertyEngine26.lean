@@ -125,6 +125,64 @@ def compute (p : PropertyParams) (g : CanonGlobal) (j : Json) (isMain : Bool := 
 def stmt (p : PropertyParams) (cite detail : String) : String :=
   s!"{cite}; tax year 2026; parameter engine PropertyEngine26: {p.state} {detail}"
 
+
+/-- South Dakota 2026 agricultural productivity valuation and owner-occupied school general fund levy classification
+(SDCL §§ 10-6-127, 10-6-131, 10-13-37, 10-13-39, 10-12-42; SD DOR Opt Outs for School Districts Only — For Taxes
+Payable in Calendar Year 2026, March 2025).
+- SDCL § 10-6-127: cropland earning capacity = 35% of annual gross return; noncropland = 100% of annual gross return
+  based on cash rent; capitalized at 6.6% to determine agricultural income value (productivity valuation).
+- SDCL § 10-6-131: agricultural classification eligibility (county acreage threshold 20-160 acres or >= $2,500 gross
+  ag income in 3 of prior 5 years; input flag `agQualified`, default true when agricultural class/fields are stated).
+- SDCL § 10-13-37: equalized taxable valuation = 85% of assessed valuation.
+- SDCL § 10-13-39 & § 10-12-42 (taxes payable in calendar year 2026; SL 2025, ch 47, § 1): school district general
+  fund maximum levies per $1,000 of taxable valuation are $1.125 (agricultural), $2.518 (owner-occupied single-family
+  dwelling), and $5.211 (other non-agricultural property). Non-school county/city/district levies vary by taxing
+  district and may be supplied via `otherLocalMills` (mills per $1,000) or combined `localRatePct`.
+Guarded strictly to tax year 2026, household entity, usState = "SD", no `assets` array, and explicit SD property keys. -/
+def sdPropertyClassCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 || g.entity != .household then [] else
+  let h := g.household.raw
+  if strField h "usState" != "SD" then [] else
+  let hasAssets := !(arr (g.raw.getObjValD "assets")).isEmpty || !(arr (h.getObjValD "assets")).isEmpty
+  if hasAssets then [] else
+  let o := match h.getObjVal? "sdProperty" with | .ok j@(.obj _) => j | _ => h
+  if !(hasKey o "propertyValue" || hasKey o "agProductivityValue" || hasKey o "agAcres") then [] else
+  let pClass := (strField o "propertyClass").toLower
+  let agQual := boolField o "agQualified" true
+  let isAg := agQual && (pClass == "agricultural" || pClass == "ag" || hasKey o "agProductivityValue" || pos (intField o "agAcres") > 0)
+  let isOO := !isAg && boolField o "ownerOccupied"
+  let assessed : Int :=
+    if isAg then
+      let prodExplicit := pos (intField o "agProductivityValue")
+      let acres := pos (intField o "agAcres")
+      let grossPerAcre := pos (intField o "agGrossReturnPerAcre")
+      let isNonCrop := (strField o "agLandType").toLower == "noncropland"
+      if prodExplicit > 0 then prodExplicit
+      else if acres > 0 && grossPerAcre > 0 then
+        divR .halfUp (acres * grossPerAcre * (if isNonCrop then 1000 else 350)) 66
+      else pos (intField o "propertyValue")
+    else pos (intField o "propertyValue")
+  if assessed <= 0 then [] else
+  let taxable := divR .halfUp (assessed * 85) 100
+  let schoolE8 : Int := if isAg then 112500 else if isOO then 251800 else 521100
+  let otherMillsE8 : Int :=
+    match pctE8? o "otherLocalMills" with
+    | some v => divR .halfUp (pos v) 10
+    | none => 0
+  let totalE8 : Int :=
+    match pctE8? o "localRatePct" with
+    | some lr => pos lr
+    | none => schoolE8 + otherMillsE8
+  let classLabel := if isAg then "agricultural" else if isOO then "owner-occupied" else "other residential"
+  let cite :=
+    if isAg then
+      "SDCL §§ 10-6-127, 10-6-131, 10-13-37, 10-12-42 (SL 2025, ch 47, § 1; SD DOR Opt Outs Pay 2026); tax year 2026"
+    else
+      "SDCL §§ 10-13-37, 10-13-39, 10-12-42 (SL 2025, ch 47, § 1; SD DOR Opt Outs Pay 2026); tax year 2026"
+  [charge .propertyRecurrent s!"South Dakota local property tax ({classLabel})" taxable id
+    (fun x => divR .halfUp (x * totalE8) 100000000) (level := .local)
+    (statute := s!"{cite}; assessed {assessed}, taxable (85%) {taxable}, levy rate {totalE8} x 1e-8")]
+
 def engineCharges (table : List (String × PropertyParams)) (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := g.household.raw
@@ -156,6 +214,7 @@ def engineCharges (table : List (String × PropertyParams)) (g : CanonGlobal) : 
          [charge .propertyRecurrent s!"{p.stateName} local property tax levies (state average effective rate)" v id
            (fun x => divR .halfUp (x * p.defaultEffE8) 100000000) (event := s!"asset {i+1}") (level := .local)
            (statute := stmt p p.defaultCite s!"no local rate given: the published state average effective rate {p.defaultEffE8} x 1e-8 of market value {v}")])
+  ++ sdPropertyClassCharges g
 
 def engineNotes (table : List (String × PropertyParams)) (g : CanonGlobal) : List String :=
   if g.year != 2026 then [] else

@@ -244,6 +244,20 @@ def r_2f5a231b (g : CanonGlobal) : List Charge :=
        (fun x => if boolField o "exemptFinancialOrEmployee" then 0 else x * 420 / 10000)
        (level := .state) (statute := s!"S.D. Codified Laws § 10-46-2.1; {g.year}")]
 
+-- snippet 2f9be387
+-- USC-ND-2f9be387 | N.D.C.C. §§ 57-39.2-02.2, 57-39.2-14
+def r_2f9be387 (g : CanonGlobal) : List Charge :=
+  match input g "ndRemoteSellerCollectionStart" with
+  | none => []
+  | some o =>
+    if !yearOk g || !boolField o "remoteSeller" then [] else
+    let dutyActive := boolField o "priorYearExceeded" ||
+      (intField o "ndTaxableSales" > 100000 && intField o "daysSinceThreshold" >= 60)
+    if !dutyActive then [] else
+    [charge .salesTax s!"North Dakota remote seller sales tax (60-day or next-year rule)"
+       (pos (intField o "ndTaxableSales")) id (fun x => bpOf x 500)
+       (level := .state) (statute := s!"N.D.C.C. §§ 57-39.2-02.1, 57-39.2-02.2, 57-39.2-14; {g.year}")]
+
 -- snippet 300a5812
 -- USC-NM-300a5812 | NMSA 1978 § 7-2A-8.3(A)
 def r_300a5812 (g : CanonGlobal) : List Charge :=
@@ -1337,6 +1351,16 @@ def r_cfe9b199 (g : CanonGlobal) : List Charge :=
        (fun x => if x > 100000 then 0 else x * 100 / 10000)
        (level := .state) (statute := s!"Idaho Code § 63-3702; {g.year}")]
 
+-- snippet d015bfdb
+-- USC-US-ST-d015bfdb | 47 U.S.C. § 151 note (Internet Tax Freedom Act § 1101(a))
+def r_d015bfdb (g : CanonGlobal) : List Charge :=
+  match input g "usItfaInternetAccess" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Federal ITFA barred internet access tax" (pos (intField o "internetAccessFee")) id (fun _ => 0)
+       (level := .state) (statute := s!"47 U.S.C. § 151 note (ITFA § 1101(a)); {g.year}")]
+
 -- snippet d181e4ec
 -- USC-NM-d181e4ec | NMSA 1978 § 7-9-53(A)-(B)
 def r_d181e4ec (g : CanonGlobal) : List Charge :=
@@ -1456,6 +1480,19 @@ def r_e7eca23b (g : CanonGlobal) : List Charge :=
          if boolField o "golfCourse" then raw / 2 else raw)
        (level := .state) (statute := s!"Mont. Code Ann. § 15-6-134; {g.year}")]
 
+-- snippet ea314a7b
+-- USC-ND-ea314a7b | N.D.C.C. §§ 57-39.2-02.1, 57-39.2-02.2
+def r_ea314a7b (g : CanonGlobal) : List Charge :=
+  match input g "ndRemoteSellerSales" with
+  | none => []
+  | some o =>
+    if !yearOk g || !boolField o "remoteSeller" then [] else
+    let sales := intField o "ndTaxableSales"
+    let prior := intField o "priorYearNdTaxableSales"
+    if sales <= 100000 && prior <= 100000 then [] else
+    [charge .salesTax s!"North Dakota remote seller sales tax" (pos sales) id (fun x => bpOf x 500)
+       (level := .state) (statute := s!"N.D.C.C. §§ 57-39.2-02.1, 57-39.2-02.2; {g.year}")]
+
 -- snippet eb6cb73e
 -- USC-PA-eb6cb73e | 75 Pa.C.S. § 9024(b)-(d)
 def r_eb6cb73e (g : CanonGlobal) : List Charge :=
@@ -1572,47 +1609,28 @@ def r_ff70e7a3 (g : CanonGlobal) : List Charge :=
        (fun x => x * 420 / 10000)
        (level := .state) (statute := s!"S.D. Dep't of Revenue Sales & Use Tax; {g.year}")]
 
--- snippet 2f9be387
--- USC-ND-2f9be387 | N.D.C.C. §§ 57-39.2-02.2, 57-39.2-14
-def r_2f9be387 (g : CanonGlobal) : List Charge :=
-  match input g "ndRemoteSellerCollectionStart" with
-  | none => []
-  | some o =>
-    if !yearOk g || !boolField o "remoteSeller" then [] else
-    let dutyActive := boolField o "priorYearExceeded" ||
-      (intField o "ndTaxableSales" > 100000 && intField o "daysSinceThreshold" >= 60)
-    if !dutyActive then [] else
-    [charge .salesTax s!"North Dakota remote seller sales tax (60-day or next-year rule)"
-       (pos (intField o "ndTaxableSales")) id (fun x => bpOf x 500)
-       (level := .state) (statute := s!"N.D.C.C. §§ 57-39.2-02.1, 57-39.2-02.2, 57-39.2-14; {g.year}")]
-
--- snippet d015bfdb
--- USC-US-ST-d015bfdb | 47 U.S.C. § 151 note (Internet Tax Freedom Act § 1101(a))
-def r_d015bfdb (g : CanonGlobal) : List Charge :=
-  match input g "usItfaInternetAccess" with
+-- snippet b232b56c
+-- USC-WV-b232b56c | W. Va. Code ch. 11, art. 3 (§ 11-3-1) & art. 8; W. Va. Const. Art. X, § 1
+def r_b232b56c (g : CanonGlobal) : List Charge :=
+  match input g "wvAdValoremProperty" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Federal ITFA barred internet access tax" (pos (intField o "internetAccessFee")) id (fun _ => 0)
-       (level := .state) (statute := s!"47 U.S.C. § 151 note (ITFA § 1101(a)); {g.year}")]
-
--- snippet ea314a7b
--- USC-ND-ea314a7b | N.D.C.C. §§ 57-39.2-02.1, 57-39.2-02.2
-def r_ea314a7b (g : CanonGlobal) : List Charge :=
-  match input g "ndRemoteSellerSales" with
-  | none => []
-  | some o =>
-    if !yearOk g || !boolField o "remoteSeller" then [] else
-    let sales := intField o "ndTaxableSales"
-    let prior := intField o "priorYearNdTaxableSales"
-    if sales <= 100000 && prior <= 100000 then [] else
-    [charge .salesTax s!"North Dakota remote seller sales tax" (pos sales) id (fun x => bpOf x 500)
-       (level := .state) (statute := s!"N.D.C.C. §§ 57-39.2-02.1, 57-39.2-02.2; {g.year}")]
+    let cls := intField o "propertyClass"
+    let defaultRateBp :=
+      if cls == 1 then 50
+      else if cls == 3 then 150
+      else if cls == 4 then 200
+      else 100
+    let rateBp := if intField o "levyRateBp" > 0 then intField o "levyRateBp" else defaultRateBp
+    let assessed := bpOf (pos (intField o "marketValue")) 6000
+    [charge .propertyRecurrent s!"West Virginia ad valorem property tax" assessed id (fun x => x * rateBp / 10000)
+       (level := .local) (statute := s!"W. Va. Code §§ 11-3-1, 11-8-6; W. Va. Const. Art. X, § 1 (60% assessed value); {g.year}")]
 
 def family : Family :=
   { name := "1200 usb4g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_023eb6ff g ++ r_02491227 g ++ r_086adced g ++ r_0bb7813d g ++ r_128cb4bb g ++ r_15d8fdcb g ++ r_16622a8c g ++ r_18357203 g ++ r_186032eb g ++ r_187f5093 g ++ r_19094ea2 g ++ r_1c43352d g ++ r_21df6a5d g ++ r_22a92cf2 g ++ r_2582172b g ++ r_27587e40 g ++ r_27c50e15 g ++ r_2f5a231b g ++ r_300a5812 g ++ r_318754c5 g ++ r_32f359bb g ++ r_35021b28 g ++ r_3ab5b836 g ++ r_3e2e3a60 g ++ r_3e4fc012 g ++ r_410347b8 g ++ r_4206e84f g ++ r_4710cd12 g ++ r_47fcfa1c g ++ r_4977f941 g ++ r_4a6a671f g ++ r_4b2b7ab7 g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_526bf25c g ++ r_526fc495 g ++ r_563e22b7 g ++ r_57adca30 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_60836450 g ++ r_64d396d2 g ++ r_679b27e2 g ++ r_6cab9972 g ++ r_6cc20ff4 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_72190919 g ++ r_7241fb81 g ++ r_7479f2bb g ++ r_781805a2 g ++ r_7a327d2d g ++ r_7b06b719 g ++ r_7b89d722 g ++ r_7ce0b4da g ++ r_7dcef756 g ++ r_7fb9d464 g ++ r_805a7548 g ++ r_80c435b5 g ++ r_82459fab g ++ r_8331c4f2 g ++ r_8550257f g ++ r_8886ebfd g ++ r_8992c940 g ++ r_89bd4922 g ++ r_8c8071b6 g ++ r_8f875fce g ++ r_91c976de g ++ r_953cc964 g ++ r_9718c014 g ++ r_98830275 g ++ r_992d5fd0 g ++ r_99451c04 g ++ r_99a70655 g ++ r_99d60454 g ++ r_9c0dbedb g ++ r_9cca6670 g ++ r_a40f1d3e g ++ r_a4da5772 g ++ r_a6b16c1a g ++ r_a923cbc3 g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_bbd4a536 g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_bda976a3 g ++ r_c28689d7 g ++ r_c2d6fdb9 g ++ r_c4309b58 g ++ r_c6a60080 g ++ r_c9b6a4f8 g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ca8b4e99 g ++ r_ce1fc927 g ++ r_ceadc06f g ++ r_cf795790 g ++ r_cfde938a g ++ r_cfe9b199 g ++ r_d181e4ec g ++ r_d316202c g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e40959b8 g ++ r_e49e9dae g ++ r_e55bfb40 g ++ r_e7eca23b g ++ r_eb6cb73e g ++ r_ec6d37f9 g ++ r_ecddf975 g ++ r_eef29417 g ++ r_f45dd514 g ++ r_f56b0831 g ++ r_fd609209 g ++ r_feea9f1d g ++ r_ff1bff2d g ++ r_ff70e7a3 g ++ r_2f9be387 g ++ r_d015bfdb g ++ r_ea314a7b g }
+    run := fun _ g _ => r_023eb6ff g ++ r_02491227 g ++ r_086adced g ++ r_0bb7813d g ++ r_128cb4bb g ++ r_15d8fdcb g ++ r_16622a8c g ++ r_18357203 g ++ r_186032eb g ++ r_187f5093 g ++ r_19094ea2 g ++ r_1c43352d g ++ r_21df6a5d g ++ r_22a92cf2 g ++ r_2582172b g ++ r_27587e40 g ++ r_27c50e15 g ++ r_2f5a231b g ++ r_2f9be387 g ++ r_300a5812 g ++ r_318754c5 g ++ r_32f359bb g ++ r_35021b28 g ++ r_3ab5b836 g ++ r_3e2e3a60 g ++ r_3e4fc012 g ++ r_410347b8 g ++ r_4206e84f g ++ r_4710cd12 g ++ r_47fcfa1c g ++ r_4977f941 g ++ r_4a6a671f g ++ r_4b2b7ab7 g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_526bf25c g ++ r_526fc495 g ++ r_563e22b7 g ++ r_57adca30 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_60836450 g ++ r_64d396d2 g ++ r_679b27e2 g ++ r_6cab9972 g ++ r_6cc20ff4 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_72190919 g ++ r_7241fb81 g ++ r_7479f2bb g ++ r_781805a2 g ++ r_7a327d2d g ++ r_7b06b719 g ++ r_7b89d722 g ++ r_7ce0b4da g ++ r_7dcef756 g ++ r_7fb9d464 g ++ r_805a7548 g ++ r_80c435b5 g ++ r_82459fab g ++ r_8331c4f2 g ++ r_8550257f g ++ r_8886ebfd g ++ r_8992c940 g ++ r_89bd4922 g ++ r_8c8071b6 g ++ r_8f875fce g ++ r_91c976de g ++ r_953cc964 g ++ r_9718c014 g ++ r_98830275 g ++ r_992d5fd0 g ++ r_99451c04 g ++ r_99a70655 g ++ r_99d60454 g ++ r_9c0dbedb g ++ r_9cca6670 g ++ r_a40f1d3e g ++ r_a4da5772 g ++ r_a6b16c1a g ++ r_a923cbc3 g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_bbd4a536 g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_bda976a3 g ++ r_c28689d7 g ++ r_c2d6fdb9 g ++ r_c4309b58 g ++ r_c6a60080 g ++ r_c9b6a4f8 g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ca8b4e99 g ++ r_ce1fc927 g ++ r_ceadc06f g ++ r_cf795790 g ++ r_cfde938a g ++ r_cfe9b199 g ++ r_d015bfdb g ++ r_d181e4ec g ++ r_d316202c g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e40959b8 g ++ r_e49e9dae g ++ r_e55bfb40 g ++ r_e7eca23b g ++ r_ea314a7b g ++ r_eb6cb73e g ++ r_ec6d37f9 g ++ r_ecddf975 g ++ r_eef29417 g ++ r_f45dd514 g ++ r_f56b0831 g ++ r_fd609209 g ++ r_feea9f1d g ++ r_ff1bff2d g ++ r_ff70e7a3 g ++ r_b232b56c g }
 
 def families : List Family := [family]
 
