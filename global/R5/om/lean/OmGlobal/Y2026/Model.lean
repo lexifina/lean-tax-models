@@ -1,5 +1,6 @@
 import OmGlobal.Model
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Global2.Benefits
 
 /-!
 # Oman: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -112,10 +113,68 @@ def establishmentNotes26 (g : CanonGlobal) : List String :=
   if g.entity != .company && g.household.adults.any (fun a => a.selfEmployment > 0) then
     ["self-employment: taxed as an establishment at 15 % (Income Tax Law art. 112); the 3 % rate or exemption of small establishments (art. 159 bis (15)) is not applied"] else []
 
+/-- Universal Childhood Benefit (منفعة الطفولة), tax year 2026.
+
+Official source verified:
+- Social Protection Law (Royal Decree No. 52/2023, issued 19 July 2023, Official Gazette No. 1503 of 23 July 2023;
+  in force 1 January 2024 per Decree Art. 6; Art. 37 unchanged for 2026 — RD 60/2025 OG 1604 amended only Decree Art. 6
+  items (2), (3), (5)):
+  - Official MJLA page (HTTP 200): `https://www.mjla.gov.om/laws/1/show/198`
+  - Held official MJLA PDF
+    (SHA-256 `e9a2ca778f4287622d6fc89ca4808fc03896266ab748fb200de83bae9b12bfc5`)
+  - Held extracted text
+    (SHA-256 `3a133700a9569d31f514a7d4493c1936430e4a0d0ed6e08ddca492d7624bad52`)
+- Executive Regulation (SPF Decision R/2023/7, 31 December 2023, OG 1526):
+  `https://www.mjla.gov.om/decisions/1159/show/1830`
+
+Operative text (RD 52/2023, Part II, Chapter 5):
+- Article 37: «تستحق منفعة الطفولة بواقع (10) عشرة ريالات عمانية شهريا لكل طفل، وذلك إذا توافرت الشروط الآتية:
+  1 - أن يكون الطفل عمانيا. 2 - ألا يكون الطفل قد بلغ (18) الثامنة عشرة من العمر. 3 - أن يكون مقيما في سلطنة عمان،
+  وفقا لحكم المادة (8) من هذا القانون. وتبين اللائحة ضوابط صرف منفعة الطفولة.»
+- Article 38: «يجوز الجمع بين منفعة الطفولة وكافة المنافع والمعاشات الأخرى فيما عدا منفعة الأشخاص ذوي الإعاقة،
+  وفي حال استحقاق الطفل منفعة الأشخاص ذوي الإعاقة تصرف الأعلى بينهما.»
+
+Year in force: 2026 (OMR 10/month = OMR 120/year per eligible child; non-means-tested; in force since 1 Jan 2024,
+applied here to the 2026 key while leaving the released 2025 model untouched).
+
+Conditions (RD 52/2023 Arts. 37-38):
+1. Child is Omani (Art. 37(1)): modelled via `nationalityOm g == "national"` (input flag `nationality`,
+   default `"national"`, matching `OmTax.nationality` / `OmGlobal.nationalityOm`).
+2. Child has not reached age 18 (Art. 37(2)): modelled via `g.household.childrenUnder 18` (`age < 18`).
+3. Child is resident in Oman per Art. 8 (Art. 37(3)): input flag (`resident: false` or `nonResident: true`
+   excludes; default resident when unstated, matching existing OM household defaults).
+4. Non-accumulation with Persons with Disabilities Benefit (Art. 38): not modelled (no child disability flag
+   or disability benefit in `Canon`).
+5. Company-only entity: excluded (`g.companyOnly` yields `[]` in `withBenefits`). -/
+def childhoodBenefitAnnualPerChild26 : Int := 120
+
+def boolFieldOm (g : CanonGlobal) (k : String) : Option Bool :=
+  match g.raw.getObjVal? k with
+  | .ok (.bool b) => some b
+  | _ => g.household.bool? k
+
+def isResidentOm (g : CanonGlobal) : Bool :=
+  match boolFieldOm g "nonResident", boolFieldOm g "resident" with
+  | some true, _ => false
+  | _, some false => false
+  | _, _ => true
+
+def childhoodBenefitAmount26 (g : CanonGlobal) : Option Int :=
+  if g.companyOnly || nationalityOm g != "national" || !isResidentOm g then none
+  else
+    let n : Int := Int.ofNat (g.household.childrenUnder 18)
+    if n ≤ 0 then none else some (n * childhoodBenefitAnnualPerChild26)
+
+def childhoodBenefitRule26 : BenefitRule :=
+  { name := "Childhood Benefit (منفعة الطفولة)",
+    statute := "Social Protection Law (RD 52/2023) art. 37: OMR 10/month (OMR 120/year) per resident Omani child under age 18; non-means-tested",
+    amount := childhoodBenefitAmount26 }
+
 def model : GlobalModel :=
-  { OmGlobal.model.forYear plan with
+  ({ OmGlobal.model.forYear plan with
     families := (OmGlobal.model.forYear plan).families ++ [establishmentFamily26],
-    unsupported := fun args g => (OmGlobal.model.forYear plan).unsupported args g ++ establishmentNotes26 g }
+    unsupported := fun args g => (OmGlobal.model.forYear plan).unsupported args g ++ establishmentNotes26 g }).withBenefits
+    [childhoodBenefitRule26]
 
 #guard (OmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
@@ -126,6 +185,42 @@ def regDues (m : GlobalModel) : List Int :=
   ((m.families.filter (·.name == "4400 رسوم تسجيل التصرفات العقارية")).flatMap fun f => f.run [] regCase []).map (·.due)
 #guard regDues model == [3000]
 #guard regDues OmGlobal.model == [3000]
+
+-- Childhood Benefit (RD 52/2023 art. 37) checks: 2026 vs 2025, boundaries, nationality, residency, company, spouse swap
+def childCase26 (w : Int) (ages : List Nat) (raw : Lean.Json := Lean.Json.mkObj []) : CanonGlobal :=
+  { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ age := 35, wages := w }],
+    children := ages.map fun a => { age := a } }, raw := raw }
+
+#guard (model.computeGlobal [] (childCase26 18000 [])).benefits == 0
+#guard (model.computeGlobal [] (childCase26 18000 [])).net == 16560
+#guard (model.computeGlobal [] (childCase26 18000 [4, 8, 12])).benefits == 360
+#guard (model.computeGlobal [] (childCase26 18000 [4, 8, 12])).net == 16920
+-- 2025 base model untouched
+#guard (OmGlobal.model.computeGlobal [] (childCase26 18000 [4, 8, 12])).benefits == 0
+#guard (OmGlobal.model.computeGlobal [] (childCase26 18000 [4, 8, 12])).net == 16560
+-- age boundary: 17 eligible, 18 ineligible
+#guard (model.computeGlobal [] (childCase26 18000 [17])).benefits == 120
+#guard (model.computeGlobal [] (childCase26 18000 [18])).benefits == 0
+#guard (model.computeGlobal [] (childCase26 18000 [10, 18])).benefits == 120
+-- nationality & residency guards
+#guard (model.computeGlobal [] (childCase26 18000 [4, 8, 12] (Lean.Json.mkObj [("nationality", Lean.Json.str "expatriate")]))).benefits == 0
+#guard (model.computeGlobal [] (childCase26 18000 [4, 8, 12] (Lean.Json.mkObj [("nationality", Lean.Json.str "gcc")]))).benefits == 0
+#guard (model.computeGlobal [] (childCase26 18000 [4, 8, 12] (Lean.Json.mkObj [("resident", Lean.Json.bool false)]))).benefits == 0
+#guard (model.computeGlobal [] (childCase26 18000 [4, 8, 12] (Lean.Json.mkObj [("nonResident", Lean.Json.bool true)]))).benefits == 0
+-- company-only excluded
+#guard (model.computeGlobal [] { childCase26 0 [4, 8] with entity := .company }).benefits == 0
+-- married couple spouse-swap invariance
+def coupleA26 : CanonGlobal :=
+  { id := "t", year := 2026, household := { id := "t", year := 2026, married := true,
+    adults := [{ age := 35, wages := 18000 }, { age := 33, wages := 12000 }],
+    children := [{ age := 4 }, { age := 8 }, { age := 12 }] } }
+def coupleB26 : CanonGlobal :=
+  { id := "t", year := 2026, household := { id := "t", year := 2026, married := true,
+    adults := [{ age := 33, wages := 12000 }, { age := 35, wages := 18000 }],
+    children := [{ age := 4 }, { age := 8 }, { age := 12 }] } }
+#guard (model.computeGlobal [] coupleA26).benefits == 360
+#guard (model.computeGlobal [] coupleB26).benefits == 360
+#guard (model.computeGlobal [] coupleA26).net == (model.computeGlobal [] coupleB26).net
 
 end OmGlobal.Y2026
 

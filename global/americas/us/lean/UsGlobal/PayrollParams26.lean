@@ -40,7 +40,7 @@ def pAZ : PayrollParams :=
   { state := "AZ",
     stateName := "Arizona",
     contribs := [{ name := "unemployment insurance (employer, new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 2000000, wageBase := 8000, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "A.R.S. § 23-622(B)(1)(b) (wage base); A.R.S. § 23-730 (rates); US DOL ETA, Significant Provisions of State Unemployment Insurance Laws, effective January 2026 (Taxes: Wages Subject to Tax; New Employer Rate)" }],
-    deferKeys := ["azUiWages"],
+    deferKeys := [],
     cites := "US DOL ETA, Significant Provisions of State Unemployment Insurance Laws, effective January 2026 (Taxes: Wages Subject to Tax; New Employer Rate); A.R.S. § 23-622(B)(1)(b) (wage base); A.R.S. § 23-730 (rates); US DOL ETA, Significant Provisions of State Unemployment Insurance Laws, effective January 2026 (Taxes: Wages Subject to Tax; New Employer Rate)",
     notModelled := ["experience-rated employer UI schedule: the employer's assigned rate is an input (stateUiRatePct)", "statute section not read: the wage base and the new-employer rate are the US DOL January 2026 table figures", "no employee UI contribution and no state disability / paid leave contribution in this state (none shown for 2026)"] }
 

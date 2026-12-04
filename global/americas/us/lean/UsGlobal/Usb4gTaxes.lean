@@ -1627,10 +1627,108 @@ def r_b232b56c (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"West Virginia ad valorem property tax" assessed id (fun x => x * rateBp / 10000)
        (level := .local) (statute := s!"W. Va. Code §§ 11-3-1, 11-8-6; W. Va. Const. Art. X, § 1 (60% assessed value); {g.year}")]
 
+-- snippet b8f4c9c0
+-- USC-GU-b8f4c9c0 | 16 GCA §§ 7159, 7160(a),(d),(e), 7161(b)-(d),(f), 25101-25102
+-- Official Compiler of Laws PDFs, archived copy:
+--   https://www.guamcourts.org/CompilerofLaws/GCA/16gca/16gc007.PDF
+--     (COL 8/23/2023, sha256 b1d5f2f0b55e45f78a5a2c939e04c5f9f42b3d92441ce9bee42d1dba5bfbeb23)
+--   https://www.guamcourts.org/CompilerofLaws/GCA/16gca/16gc025.PDF
+--     (COL 07/03/07, sha256 57c5c1fc20c30486a61838c7f21c3dc9d0372990909e1476a826bd2f43d50e82)
+-- 16 GCA § 7160(a): "Under 1000 $20.00; 1,000 to 1,499 $22.00; ... 6,500 to 6,999 $44.00;
+--   7,000 to 7,499 $56.00; 7,500 to 7,999 $58.00; 8,000 and Over $58.00 plus Three Dollars and
+--   Fifty Cents ($3.50) for each five hundred (500) pounds or fraction thereof in excess of
+--   seven thousand nine hundred ninety-nine (7,999) pounds" (model year <=1949: 50%, 1950-1953: 75%, >=1954: 100%).
+-- 16 GCA § 7160(d): "For the initial registration ... an additional fee of Eighteen Dollars ($18.00)".
+-- 16 GCA § 7160(e): annual license and registration fee waived for 100% USDVA disabled veteran.
+-- 16 GCA § 7161(d): "Effective January 1, 2005, the fee ... shall be adjusted to a total of Thirty-Six Dollars ($36.00)".
+-- 16 GCA § 7161(f): Street Light Fund Fee waived for 100% USDVA disabled veteran.
+-- 16 GCA § 25101(a),(c)(5), § 25102: non-dealer transfer tax "$5.00 plus 2.5% of actual market value
+--   on Guam ... in excess of $100.00"; purchase from bonafide auto dealer "$10.00".
+-- In force for 2025 and 2026 (permanent statutory schedules).
+-- Conditions: gross weight, modelYear, initialRegistration, disabledVeteran, transferMarketValue,
+--   fromDealer (modelled via input key "guVehicleRegistration"); proration (§ 7167), temporary 140k-lb
+--   permits (§ 7160(b)), husbandry/construction equipment (§ 7160(c)), and penalties (§ 7165) not modelled.
+def guRegFeeDollars (weightLbs : Int) (modelYear : Int) : Int :=
+  if weightLbs < 8000 then
+    let baseCents : Int :=
+      if weightLbs < 1000 then 2000
+      else if weightLbs < 1500 then 2200
+      else if weightLbs < 2000 then 2400
+      else if weightLbs < 2500 then 2600
+      else if weightLbs < 3000 then 2800
+      else if weightLbs < 3500 then 3000
+      else if weightLbs < 4000 then 3200
+      else if weightLbs < 4500 then 3400
+      else if weightLbs < 5000 then 3600
+      else if weightLbs < 5500 then 3800
+      else if weightLbs < 6000 then 4000
+      else if weightLbs < 6500 then 4200
+      else if weightLbs < 7000 then 4400
+      else if weightLbs < 7500 then 5600
+      else 5800
+    let pct : Int :=
+      if modelYear > 0 && modelYear <= 1949 then 50
+      else if modelYear >= 1950 && modelYear <= 1953 then 75
+      else 100
+    divR .halfUp (baseCents * pct) 10000
+  else
+    let chunks := (weightLbs - 8000) / 500 + 1
+    let cents := 5800 + chunks * 350
+    divR .halfUp cents 100
+
+def guTransferTaxDollars (marketValue : Int) (fromDealer : Bool) : Int :=
+  if fromDealer then 10
+  else 5 + divR .halfUp (pos (marketValue - 100) * 25) 1000
+
+def r_b8f4c9c0 (g : CanonGlobal) : List Charge :=
+  match input g "guVehicleRegistration" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let weight := intField o "vehicleWeightLbs"
+    let modelYear := intField o "modelYear"
+    let initReg := boolField o "initialRegistration"
+    let disabledVet := boolField o "disabledVeteran"
+    let regCharges : List Charge :=
+      if weight <= 0 || disabledVet then []
+      else
+        let regFee := guRegFeeDollars weight modelYear + (if initReg then 18 else 0)
+        [charge .other "Guam vehicle annual license and registration fee" weight id (fun _ => regFee)
+           (level := .state)
+           (statute := s!"16 GCA §§ 7159, 7160(a),(d); {g.year}"),
+         charge .other "Guam vehicle Street Light Fund fee" 1 id (fun _ => 36)
+           (level := .state)
+           (statute := s!"16 GCA § 7161(b)-(d); {g.year}")]
+    let mv := max (intField o "transferMarketValue") (intField o "marketValue")
+    let fromDealer := boolField o "fromDealer"
+    let isTransfer := mv > 0 || boolField o "isTransfer"
+    let xferCharges : List Charge :=
+      if !isTransfer then []
+      else
+        let tax := guTransferTaxDollars mv fromDealer
+        let label := if fromDealer then "Guam vehicle dealer transfer fee" else "Guam vehicle transfer tax"
+        let cite := if fromDealer then s!"16 GCA § 25101(c)(5); {g.year}" else s!"16 GCA §§ 25101(a), 25102; {g.year}"
+        [charge .transactions label (pos mv) id (fun _ => tax)
+           (level := .state) (statute := cite)]
+    regCharges ++ xferCharges
+
+#guard guRegFeeDollars 999 2026 == 20
+#guard guRegFeeDollars 3500 2026 == 32
+#guard guRegFeeDollars 3500 1948 == 16
+#guard guRegFeeDollars 3500 1952 == 24
+#guard guRegFeeDollars 6999 2026 == 44
+#guard guRegFeeDollars 7000 2026 == 56
+#guard guRegFeeDollars 7200 2026 == 56
+#guard guRegFeeDollars 7999 2026 == 58
+#guard guRegFeeDollars 8000 2026 == 62
+#guard guRegFeeDollars 8600 2026 == 65
+#guard guTransferTaxDollars 20100 false == 505
+#guard guTransferTaxDollars 20100 true == 10
+
 def family : Family :=
   { name := "1200 usb4g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_023eb6ff g ++ r_02491227 g ++ r_086adced g ++ r_0bb7813d g ++ r_128cb4bb g ++ r_15d8fdcb g ++ r_16622a8c g ++ r_18357203 g ++ r_186032eb g ++ r_187f5093 g ++ r_19094ea2 g ++ r_1c43352d g ++ r_21df6a5d g ++ r_22a92cf2 g ++ r_2582172b g ++ r_27587e40 g ++ r_27c50e15 g ++ r_2f5a231b g ++ r_2f9be387 g ++ r_300a5812 g ++ r_318754c5 g ++ r_32f359bb g ++ r_35021b28 g ++ r_3ab5b836 g ++ r_3e2e3a60 g ++ r_3e4fc012 g ++ r_410347b8 g ++ r_4206e84f g ++ r_4710cd12 g ++ r_47fcfa1c g ++ r_4977f941 g ++ r_4a6a671f g ++ r_4b2b7ab7 g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_526bf25c g ++ r_526fc495 g ++ r_563e22b7 g ++ r_57adca30 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_60836450 g ++ r_64d396d2 g ++ r_679b27e2 g ++ r_6cab9972 g ++ r_6cc20ff4 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_72190919 g ++ r_7241fb81 g ++ r_7479f2bb g ++ r_781805a2 g ++ r_7a327d2d g ++ r_7b06b719 g ++ r_7b89d722 g ++ r_7ce0b4da g ++ r_7dcef756 g ++ r_7fb9d464 g ++ r_805a7548 g ++ r_80c435b5 g ++ r_82459fab g ++ r_8331c4f2 g ++ r_8550257f g ++ r_8886ebfd g ++ r_8992c940 g ++ r_89bd4922 g ++ r_8c8071b6 g ++ r_8f875fce g ++ r_91c976de g ++ r_953cc964 g ++ r_9718c014 g ++ r_98830275 g ++ r_992d5fd0 g ++ r_99451c04 g ++ r_99a70655 g ++ r_99d60454 g ++ r_9c0dbedb g ++ r_9cca6670 g ++ r_a40f1d3e g ++ r_a4da5772 g ++ r_a6b16c1a g ++ r_a923cbc3 g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_bbd4a536 g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_bda976a3 g ++ r_c28689d7 g ++ r_c2d6fdb9 g ++ r_c4309b58 g ++ r_c6a60080 g ++ r_c9b6a4f8 g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ca8b4e99 g ++ r_ce1fc927 g ++ r_ceadc06f g ++ r_cf795790 g ++ r_cfde938a g ++ r_cfe9b199 g ++ r_d015bfdb g ++ r_d181e4ec g ++ r_d316202c g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e40959b8 g ++ r_e49e9dae g ++ r_e55bfb40 g ++ r_e7eca23b g ++ r_ea314a7b g ++ r_eb6cb73e g ++ r_ec6d37f9 g ++ r_ecddf975 g ++ r_eef29417 g ++ r_f45dd514 g ++ r_f56b0831 g ++ r_fd609209 g ++ r_feea9f1d g ++ r_ff1bff2d g ++ r_ff70e7a3 g ++ r_b232b56c g }
+    run := fun _ g _ => r_023eb6ff g ++ r_02491227 g ++ r_086adced g ++ r_0bb7813d g ++ r_128cb4bb g ++ r_15d8fdcb g ++ r_16622a8c g ++ r_18357203 g ++ r_186032eb g ++ r_187f5093 g ++ r_19094ea2 g ++ r_1c43352d g ++ r_21df6a5d g ++ r_22a92cf2 g ++ r_2582172b g ++ r_27587e40 g ++ r_27c50e15 g ++ r_2f5a231b g ++ r_2f9be387 g ++ r_300a5812 g ++ r_318754c5 g ++ r_32f359bb g ++ r_35021b28 g ++ r_3ab5b836 g ++ r_3e2e3a60 g ++ r_3e4fc012 g ++ r_410347b8 g ++ r_4206e84f g ++ r_4710cd12 g ++ r_47fcfa1c g ++ r_4977f941 g ++ r_4a6a671f g ++ r_4b2b7ab7 g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_526bf25c g ++ r_526fc495 g ++ r_563e22b7 g ++ r_57adca30 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_60836450 g ++ r_64d396d2 g ++ r_679b27e2 g ++ r_6cab9972 g ++ r_6cc20ff4 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_72190919 g ++ r_7241fb81 g ++ r_7479f2bb g ++ r_781805a2 g ++ r_7a327d2d g ++ r_7b06b719 g ++ r_7b89d722 g ++ r_7ce0b4da g ++ r_7dcef756 g ++ r_7fb9d464 g ++ r_805a7548 g ++ r_80c435b5 g ++ r_82459fab g ++ r_8331c4f2 g ++ r_8550257f g ++ r_8886ebfd g ++ r_8992c940 g ++ r_89bd4922 g ++ r_8c8071b6 g ++ r_8f875fce g ++ r_91c976de g ++ r_953cc964 g ++ r_9718c014 g ++ r_98830275 g ++ r_992d5fd0 g ++ r_99451c04 g ++ r_99a70655 g ++ r_99d60454 g ++ r_9c0dbedb g ++ r_9cca6670 g ++ r_a40f1d3e g ++ r_a4da5772 g ++ r_a6b16c1a g ++ r_a923cbc3 g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_bbd4a536 g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_bda976a3 g ++ r_c28689d7 g ++ r_c2d6fdb9 g ++ r_c4309b58 g ++ r_c6a60080 g ++ r_c9b6a4f8 g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ca8b4e99 g ++ r_ce1fc927 g ++ r_ceadc06f g ++ r_cf795790 g ++ r_cfde938a g ++ r_cfe9b199 g ++ r_d015bfdb g ++ r_d181e4ec g ++ r_d316202c g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e40959b8 g ++ r_e49e9dae g ++ r_e55bfb40 g ++ r_e7eca23b g ++ r_ea314a7b g ++ r_eb6cb73e g ++ r_ec6d37f9 g ++ r_ecddf975 g ++ r_eef29417 g ++ r_f45dd514 g ++ r_f56b0831 g ++ r_fd609209 g ++ r_feea9f1d g ++ r_ff1bff2d g ++ r_ff70e7a3 g ++ r_b232b56c g ++ r_b8f4c9c0 g }
 
 def families : List Family := [family]
 

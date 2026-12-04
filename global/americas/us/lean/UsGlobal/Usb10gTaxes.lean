@@ -940,7 +940,207 @@ def dcMotorFuelF : Family :=
     covers := [],
     run := fun _ g _ => r_dcMotorFuel g }
 
-def families : List Family := [family, alPropertyF, vtIncomeF, coTaxesF, dcMotorFuelF]
+/-!
+## North Dakota statutory rules (tax year 2026)
+Official texts fetched from https://ndlegis.gov/cencode/:
+- N.D.C.C. Ch. 40-57.1 (§ 40-57.1-03(1)) & Ch. 40-63 (§ 40-63-04(1)-(3)) [USC-ND-05d37bd7]
+- N.D.C.C. Ch. 57-32 (§ 57-32-02) [USC-ND-42a88dc1]
+- N.D.C.C. Ch. 40-05.1 (§ 40-05.1-06(5)) [USC-ND-e378deb2]
+- N.D.C.C. Ch. 11-09.1 (§ 11-09.1-05(5)) [USC-ND-d01ab250]
+- N.D.C.C. Ch. 39-04 (§§ 39-04-19(1), (2)(a), 39-04-19.2(1)) [USC-ND-506feb70]
+-/
+
+-- USC-ND-05d37bd7 | N.D.C.C. §§ 40-57.1-03(1), 40-63-04(1)-(3)
+-- § 40-57.1-03(1): "a municipality may grant a partial or complete exemption from ad valorem taxation on all
+--   buildings, structures, fixtures, and improvements used in or necessary to the operation of a project for
+--   a period not exceeding five years from the date of commencement of project operations" (and "sixth year
+--   through the tenth year" for "a project that produces or manufactures a product from agricultural commodities").
+-- § 40-63-04(1): "An individual taxpayer who purchases or rehabilitates single-family residential property for
+--   the individual's primary place of residence as a zone project is exempt from up to ten thousand dollars of
+--   personal income tax liability as determined under section 57-38-30.3 for up to eight taxable years".
+-- § 40-63-04(2)(a)-(b): business/investment zone project exempt on zone income up to $500,000/yr for up to
+--   8 taxable years (physical expansion prorated by addedSqFt / totalSqFtAfter).
+-- § 40-63-04(3): small city (pop <= 2,500) business project cost > $75,000 may elect up to $2,000 PIT credit.
+def r_ndZoneIncentives (g : CanonGlobal) : List Charge :=
+  match input g "ndZoneIncentives" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let yr := intField o "projectYear"
+    let propVal := pos (intField o "improvementsTaxableValue")
+    let propCh : List Charge :=
+      if propVal == 0 then [] else
+      let mills := pos (intField o "mills")
+      let maxYr := if boolField o "agProcessing" then 10 else 5
+      let exBp := if yr >= 1 && yr <= maxYr then min 10000 (pos (intField o "exemptPctBp")) else 0
+      let netVal := pos (propVal - bpOf propVal exBp)
+      [charge .propertyRecurrent "North Dakota new/expanding business property tax (Ch. 40-57.1)"
+         propVal (fun _ => netVal) (fun v => divR .halfUp (v * mills) 1000)
+         (level := .local) (statute := "N.D.C.C. § 40-57.1-03(1); 2026")]
+    let zt := strField o "zoneType"
+    let zoneCh : List Charge :=
+      if zt == "primaryResidence" then
+        let pit := pos (intField o "pitLiability")
+        let cr := if yr >= 1 && yr <= 8 then min 10000 pit else 0
+        [charge .pit "North Dakota Renaissance Zone primary residence income tax"
+           pit id id (credit := cr) (level := .state) (statute := "N.D.C.C. § 40-63-04(1); 2026")]
+      else if zt == "business" then
+        let inc := pos (intField o "zoneIncome")
+        let rateBp := pos (intField o "taxRateBp")
+        let added := pos (intField o "addedSqFt")
+        let totSq := pos (intField o "totalSqFtAfter")
+        let eligInc := if added > 0 && totSq > 0 then divR .halfUp (inc * added) totSq else inc
+        let exInc := if yr >= 1 && yr <= 8 then min 500000 eligInc else 0
+        let netInc := pos (inc - exInc)
+        [charge .pit "North Dakota Renaissance Zone business income tax"
+           inc (fun _ => netInc) (fun x => bpOf x rateBp)
+           (level := .state) (statute := "N.D.C.C. § 40-63-04(2)(a)-(b); 2026")]
+      else if zt == "smallCityElection" then
+        let pit := pos (intField o "pitLiability")
+        let cost := pos (intField o "projectCost")
+        let cr := if yr >= 1 && yr <= 8 && cost > 75000 then min 2000 pit else 0
+        [charge .pit "North Dakota Renaissance Zone small-city income tax"
+           pit id id (credit := cr) (level := .state) (statute := "N.D.C.C. § 40-63-04(3); 2026")]
+      else []
+    propCh ++ zoneCh
+
+-- USC-ND-42a88dc1 | N.D.C.C. § 57-32-02
+-- "The tax for air transportation companies must be computed by applying, to that portion of the valuation
+--  which by law is subject to the tax, the average millage rate which is obtained by dividing the total taxable
+--  valuation of all property for the current year, within all cities operating an airport served by scheduled
+--  airlines in North Dakota, into the total of all state and local taxes assessed within all such cities on a
+--  millage basis for the current year."
+def r_ndAirTransportationTax (g : CanonGlobal) : List Charge :=
+  match input g "ndAirTransportationTax" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let val := pos (intField o "taxableValuation")
+    if val == 0 then [] else
+    let totTax := pos (intField o "airportCitiesTotalTaxes")
+    let totVal := pos (intField o "airportCitiesTotalValuation")
+    let avgHund := pos (intField o "avgMillageHundredths")
+    let due :=
+      if totTax > 0 && totVal > 0 then divR .halfUp (val * totTax) totVal
+      else divR .halfUp (val * avgHund) 100000
+    [charge .propertyRecurrent "North Dakota air transportation company tax"
+       val id (fun _ => due) (level := .state) (statute := "N.D.C.C. § 57-32-02; 2026")]
+
+-- USC-ND-e378deb2 | N.D.C.C. § 40-05.1-06(5)
+-- "To levy and collect excises, fees, charges, franchise and license taxes, sales and use taxes, farm machinery
+--  gross receipts taxes, alcoholic beverage gross receipts taxes, a city lodging tax, and a city restaurant tax.
+--  ... Sales and use taxes and gross receipts taxes levied under this section: a. Must conform in all respects
+--  with regard to the taxable or exempt status of items under chapters 57-39.2, 57-39.5, 57-39.6, and 57-40.2"
+def r_ndHomeRuleCityTax (g : CanonGlobal) : List Charge :=
+  match input g "ndHomeRuleCityTax" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let sB := pos (intField o "taxableSales")
+    let fB := pos (intField o "farmMachineryReceipts")
+    let aB := pos (intField o "alcoholReceipts")
+    let lB := pos (intField o "lodgingReceipts")
+    let rB := pos (intField o "restaurantReceipts")
+    let totBase := sB + fB + aB + lB + rB
+    if totBase == 0 then [] else
+    let due :=
+      bpOf sB (pos (intField o "salesUseRateBp")) +
+      bpOf fB (pos (intField o "farmMachineryRateBp")) +
+      bpOf aB (pos (intField o "alcoholRateBp")) +
+      bpOf lB (pos (intField o "lodgingRateBp")) +
+      bpOf rB (pos (intField o "restaurantRateBp"))
+    [charge .salesTax "North Dakota home rule city local sales and excise tax"
+       totBase id (fun _ => due) (level := .local) (statute := "N.D.C.C. § 40-05.1-06(5); 2026")]
+
+-- USC-ND-d01ab250 | N.D.C.C. § 11-09.1-05(5)
+-- "Levy and collect sales and use taxes, farm machinery gross receipts taxes, alcoholic beverage gross receipts
+--  taxes, a county lodging tax, and a county restaurant tax. Sales and use taxes and gross receipts taxes levied
+--  under this chapter: a. Must conform in all respects with regard to the taxable or exempt status of items
+--  under chapters 57-39.2, 57-39.5, 57-39.6, and 57-40.2"
+def r_ndHomeRuleCountyTax (g : CanonGlobal) : List Charge :=
+  match input g "ndHomeRuleCountyTax" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let sB := pos (intField o "taxableSales")
+    let fB := pos (intField o "farmMachineryReceipts")
+    let aB := pos (intField o "alcoholReceipts")
+    let lB := pos (intField o "lodgingReceipts")
+    let rB := pos (intField o "restaurantReceipts")
+    let totBase := sB + fB + aB + lB + rB
+    if totBase == 0 then [] else
+    let due :=
+      bpOf sB (pos (intField o "salesUseRateBp")) +
+      bpOf fB (pos (intField o "farmMachineryRateBp")) +
+      bpOf aB (pos (intField o "alcoholRateBp")) +
+      bpOf lB (pos (intField o "lodgingRateBp")) +
+      bpOf rB (pos (intField o "restaurantRateBp"))
+    [charge .salesTax "North Dakota home rule county local sales and excise tax"
+       totBase id (fun _ => due) (level := .local) (statute := "N.D.C.C. § 11-09.1-05(5); 2026")]
+
+-- USC-ND-506feb70 | N.D.C.C. §§ 39-04-19(1), (2)(a), 39-04-19.2(1)
+-- § 39-04-19(2)(a) Passenger motor vehicles annual fee schedule by gross weight and years registered:
+--   <3,200 lbs: $73 / $65 / $57 / $49;  3,200-4,499: $93 / $81 / $69 / $57;
+--   4,500-4,999: $111 / $94 / $79 / $63;  5,000-5,999: $142 / $120 / $98 / $76;
+--   6,000-6,999: $175 / $146 / $117 / $89;  7,000-7,999: $208 / $172 / $137 / $102;
+--   8,000-8,999: $241 / $199 / $157 / $115;  >=9,000: $274 / $225 / $177 / $128.
+--   House car: 40% of weight, min 4,000 lbs. Monthly proration when <12 months, min $5.
+-- § 39-04-19.2(1): Additional road use fee: EV $120, plug-in hybrid $50, electric motorcycle $20.
+-- § 39-04-19(1): Nonresident 72-hour trip permit $20.
+def ndPassengerRegFee (wt regYr : Int) : Int :=
+  let tier := if regYr <= 6 then 0 else if regYr <= 9 then 1 else if regYr <= 12 then 2 else 3
+  let row :=
+    if wt < 3200 then (73, 65, 57, 49)
+    else if wt <= 4499 then (93, 81, 69, 57)
+    else if wt <= 4999 then (111, 94, 79, 63)
+    else if wt <= 5999 then (142, 120, 98, 76)
+    else if wt <= 6999 then (175, 146, 117, 89)
+    else if wt <= 7999 then (208, 172, 137, 102)
+    else if wt <= 8999 then (241, 199, 157, 115)
+    else (274, 225, 177, 128)
+  match tier with
+  | 0 => row.1
+  | 1 => row.2.1
+  | 2 => row.2.2.1
+  | _ => row.2.2.2
+
+def r_ndVehicleRegistration (g : CanonGlobal) : List Charge :=
+  match input g "ndVehicleRegistration" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    if boolField o "nonresidentTripPermit" then
+      [charge .useOfGoods "North Dakota motor vehicle registration fee" 1 id (fun _ => 20)
+         (level := .state) (statute := "N.D.C.C. § 39-04-19(1) (72-hour trip permit); 2026")]
+    else
+      let rawWt := pos (intField o "grossWeight")
+      let effWt := if boolField o "houseCar" then max 4000 (divR .halfUp (rawWt * 40) 100) else rawWt
+      let regYr := let y := intField o "registrationYear"; if y <= 0 then 1 else y
+      let baseFee := ndPassengerRegFee effWt regYr
+      let m := intField o "months"
+      let prorated := if m >= 1 && m < 12 then max 5 (divR .halfUp (baseFee * m) 12) else baseFee
+      let roadFee :=
+        if boolField o "electricVehicle" then 120
+        else if boolField o "plugInHybrid" then 50
+        else if boolField o "electricMotorcycle" then 20
+        else 0
+      let total := prorated + roadFee
+      [charge .useOfGoods "North Dakota motor vehicle registration fee" effWt id (fun _ => total)
+         (level := .state) (statute := "N.D.C.C. §§ 39-04-19(2)(a), 39-04-19.2(1); 2026")]
+
+#guard ndPassengerRegFee 4000 3 == 93
+#guard ndPassengerRegFee 5500 8 == 120
+#guard ndPassengerRegFee 4800 11 == 79
+#guard ndPassengerRegFee 9500 14 == 128
+
+def ndTaxesF : Family :=
+  { name := "North Dakota local incentives, air transportation, home rule, and vehicle registration (2026)",
+    covers := [],
+    run := fun _ g _ =>
+      r_ndZoneIncentives g ++ r_ndAirTransportationTax g ++
+      r_ndHomeRuleCityTax g ++ r_ndHomeRuleCountyTax g ++ r_ndVehicleRegistration g }
+
+def families : List Family := [family, alPropertyF, vtIncomeF, coTaxesF, dcMotorFuelF, ndTaxesF]
 
 end UsGlobal.Usb10gTaxes
 

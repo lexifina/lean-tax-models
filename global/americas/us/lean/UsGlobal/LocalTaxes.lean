@@ -894,7 +894,83 @@ def moEarningsTaxF : Family :=
 #guard moEarningsCity "St. Louis" == some "St. Louis"
 #guard moEarningsCity "Springfield" == none
 
-def families : List Family := [family, hotelFeeF, gaLocalSalesF, cookCountyPropertyF, miCityIncomeF, moEarningsTaxF]
+/-- Texas local property tax rate effective per $1,000,000 of taxable value ($0.0001 per $100)
+  under Tex. Tax Code §§ 26.04, 26.05, 26.08(n) (official text:
+  https://statutes.capitol.texas.gov/Docs/TX/htm/TX.26.htm, fetched 2026-12-04,
+  sha256 8408bdf6e04418372d15b66b979321238c156e41815619eb9ff703cf8dab9ead):
+  - § 26.05(a): each taxing unit adopts an annual rate in two separately approved components:
+    (1) debt service (I&S) rate and (2) maintenance and operations (M&O) rate.
+  - § 26.05(c): if no rate is timely adopted, the rate is the lower of the no-new-revenue tax rate
+    or the preceding tax year's adopted rate.
+  - § 26.04(c)(2)(A) (special taxing unit): voter-approval rate = (NNR M&O * 1.08) + current debt rate.
+  - § 26.04(c)(2)(B) (other taxing unit): voter-approval rate = (NNR M&O * 1.035) + current debt rate + unused increment rate.
+  - § 26.08(n) (school district): voter-approval rate = MCR + max(preceding enrichment, $0.05/$100) + current debt rate.
+  Conditions:
+  - overlapping county, city, ISD, special district units & rates: input list `txLocalProperty.units`;
+  - taxable value per unit (reflecting unit-specific exemptions): input `taxableValue` (unit or top-level);
+  - timely adoption fallback (§ 26.05(c)): input flag `timelyAdopted`;
+  - voter approval override above voter-approval rate: input flag `voterApproved`;
+  - sales tax gain / disaster relief / de minimis adjustments (§§ 26.041, 26.042, 26.063): not modelled. -/
+def txUnitEffRatePerM (kind : String) (timelyAdopted voterApproved : Bool)
+    (proposedPerM debtPerM nnrPerM priorPerM nnrMoPerM unusedIncPerM mcrPerM priorEnrichPerM : Int)
+    (hasVarInput : Bool) : Int :=
+  if !timelyAdopted then
+    min (pos nnrPerM) (pos priorPerM)
+  else if !voterApproved && hasVarInput then
+    let varRate :=
+      if kind == "special" then
+        divR .down (pos nnrMoPerM * 108) 100 + pos debtPerM
+      else if kind == "isd" then
+        pos mcrPerM + max (pos priorEnrichPerM) 500 + pos debtPerM
+      else
+        divR .down (pos nnrMoPerM * 1035) 1000 + pos debtPerM + pos unusedIncPerM
+    min (pos proposedPerM) varRate
+  else
+    pos proposedPerM
+
+def txLocalPropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  if strField h "usState" != "TX" then [] else
+  match h.getObjVal? "txLocalProperty" with
+  | .error _ | .ok .null => []
+  | .ok cfg =>
+    let defVal := pos (intField cfg "taxableValue")
+    let units : List Json := match cfg.getObjValD "units" with | .arr a => a.toList | _ => []
+    units.filterMap fun u =>
+      let val := if hasK u "taxableValue" then pos (intField u "taxableValue") else defVal
+      if val == 0 then none else
+      let name := let s := strField u "name"; if s == "" then "Taxing unit" else s
+      let kind := (strField u "kind").toLower
+      let mo := pos (intField u "moRatePerM")
+      let debt := pos (intField u "debtRatePerM")
+      let proposed := if hasK u "adoptedRatePerM" then pos (intField u "adoptedRatePerM") else mo + debt
+      let timely := boolField u "timelyAdopted" true
+      let approved := boolField u "voterApproved" false
+      let nnr := pos (intField u "nnrRatePerM")
+      let prior := pos (intField u "priorYearRatePerM")
+      let nnrMo := pos (intField u "nnrMoRatePerM")
+      let unusedInc := pos (intField u "unusedIncrementPerM")
+      let mcr := pos (intField u "mcrRatePerM")
+      let priorEnrich := pos (intField u "priorEnrichmentPerM")
+      let curDebt := if hasK u "currentDebtRatePerM" then pos (intField u "currentDebtRatePerM") else debt
+      let hasVar := if kind == "isd" then hasK u "mcrRatePerM" else hasK u "nnrMoRatePerM"
+      let effRate := txUnitEffRatePerM kind timely approved proposed curDebt nnr prior nnrMo unusedInc mcr priorEnrich hasVar
+      let due := divR .halfUp (val * effRate) 1000000
+      some (flatCharge .propertyRecurrent s!"Texas local property tax ({name})" due (level := .local) (base := val)
+        (statute := s!"Tex. Tax Code §§ 26.04, 26.05{if kind == "isd" then ", 26.08(n)" else ""} ({name}, effective rate {effRate}/1000000 on taxable value ${val}); {g.year}"))
+
+def txLocalPropertyF : Family :=
+  { name := "4106 Texas overlapping local property tax rates (Tex. Tax Code §§ 26.04, 26.05)",
+    covers := [],
+    run := fun _ g _ => txLocalPropertyCharges g }
+
+#guard txUnitEffRatePerM "general" true false 5500 1000 0 0 4000 100 0 0 true == 5240
+#guard txUnitEffRatePerM "special" true false 1200 0 0 0 1000 0 0 0 true == 1080
+#guard txUnitEffRatePerM "isd" true false 10000 2000 0 0 0 0 6800 400 true == 9300
+#guard txUnitEffRatePerM "general" false false 5000 0 4200 4500 0 0 0 0 false == 4200
+
+def families : List Family := [family, hotelFeeF, gaLocalSalesF, cookCountyPropertyF, miCityIncomeF, moEarningsTaxF, txLocalPropertyF]
 
 -- hand figures: single NYC TI 92,000 -> 1,813 + 3.876 % x 42,000 = 3,440
 #guard nycTax "S" 92000 == 3440

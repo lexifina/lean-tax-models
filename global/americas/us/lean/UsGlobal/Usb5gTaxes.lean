@@ -1844,10 +1844,34 @@ def r_ac0e2a27 (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"Alaska municipal oil and gas property tax" ogVal id (fun _ => tax)
        (level := .local) (statute := s!"AS 29.45.080, 29.45.090, 43.56.010(b)-(c): municipal oil/gas property tax with method (b)/(c) cap; {g.year}")]
 
+-- snippet 9f4c54c5
+-- USC-US-CNTY-9f4c54c5 | Cook County, IL Code § 74-64(11)
+-- Source: Held official copy (Cook County Board Ordinance 24-3623, adopted 2024-09-19, URL https://legistar1.granicus.com/Cook-County/attachments/f447cf1b-edab-4bb1-bf69-6ab52b6e3272.pdf, sha256 c69badbeb7293655) and live Cook County Legistar API https://webapi.legistar.com/v1/cook-county/matters (fetched 2026-12-04T18:27Z; TY 2025-2026)
+-- Quote: "(11) Class 7c: Ten percent for first three years, 15 percent in year four and 20 percent in year five." (Class 5a commercial default: 25 percent.)
+-- Conditions: qualified commercial urban relief property (input flag via key ilCookClass7cIncentive), incentiveYear 1-3 => 10% (1000 bp), year 4 => 15% (1500 bp), year 5 => 20% (2000 bp), year > 5 => Class 5a 25% (2500 bp); optional equalizerBp (default 10000 = 1.0000) and localRateBp applied to equalized assessed value.
+def r_9f4c54c5 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookClass7cIncentive" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let mv := pos (intField o "marketValue")
+    let yr := intField o "incentiveYear"
+    let assdBp : Int :=
+      if yr <= 3 then 1000
+      else if yr == 4 then 1500
+      else if yr == 5 then 2000
+      else 2500
+    let eqBp := let e := intField o "equalizerBp"; if e > 0 then e else 10000
+    let assessed := bpOf mv assdBp
+    let eav := bpOf assessed eqBp
+    let tax := bpOf eav (pos (intField o "localRateBp"))
+    [charge .propertyRecurrent s!"Cook County Class 7c incentive property tax" mv id (fun _ => tax)
+       (level := .local) (statute := s!"Cook County, IL Code § 74-64(11): Class 7c assessment 10% yrs 1-3, 15% yr 4, 20% yr 5 (Class 5a 25% thereafter); {g.year}")]
+
 def family : Family :=
   { name := "1200 usb5g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_06e7b8b7 g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_29dac68c g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_c9f3c944 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_15d20725 g ++ r_34274969 g ++ r_36a1517c g ++ r_568b9aeb g ++ r_6459bf80 g ++ r_7e50d723 g ++ r_93cc9d47 g ++ r_96bdc37f g ++ r_9950499b g ++ r_9daa646e g ++ r_a3bce1d6 g ++ r_ad5c097f g ++ r_b95eab0f g ++ r_e7411a21 g ++ r_eb28bbf2 g ++ r_fac94555 g ++ r_az_property g ++ r_7fae710b g ++ r_dd3cc5a0 g ++ r_ac0e2a27 g }
+    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_06e7b8b7 g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_29dac68c g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_c9f3c944 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_15d20725 g ++ r_34274969 g ++ r_36a1517c g ++ r_568b9aeb g ++ r_6459bf80 g ++ r_7e50d723 g ++ r_93cc9d47 g ++ r_96bdc37f g ++ r_9950499b g ++ r_9daa646e g ++ r_a3bce1d6 g ++ r_ad5c097f g ++ r_b95eab0f g ++ r_e7411a21 g ++ r_eb28bbf2 g ++ r_fac94555 g ++ r_az_property g ++ r_7fae710b g ++ r_dd3cc5a0 g ++ r_ac0e2a27 g ++ r_9f4c54c5 g }
 
 def families : List Family := [family]
 
