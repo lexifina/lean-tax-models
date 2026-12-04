@@ -309,13 +309,167 @@ def ncCompute (g : CanonGlobal) : Option NcR := do
   let credit := if !nonres && otherTax > 0 && modAgi > 0 then min tax (min otherTax (divR .halfUp (tax * min otherInc modAgi) modAgi)) else 0
   pure { agi, modAgi, deduction, childDed, ncti, tax, credit }
 
+
+/-- North Carolina 2026 local property tax rate per $1,000,000 of taxable value ($0.5371 per $100 for Wake County FY 2026-27).
+Verified from NCDOR "2026 North Carolina Property Tax Rates for the Last Five Years"
+(https://www.ncdor.gov/2026-propertytaxrateslast5yearsxlsx/open, read 2026-12-04, Wake County 2026-27 = $0.5371/$100). -/
+def ncLocalRatePerM (o : Json) : Int :=
+  if hasKey o "localRatePerMillion" then pos (intField o "localRatePerMillion")
+  else if hasKey o "localRateBp" then pos (intField o "localRateBp") * 100
+  else
+    let c := (strField o "county").toLower
+    if c == "wake" || c == "" then 5371
+    else 5371
+
+/-- North Carolina property tax provisions for tax year 2026 only (local ad valorem rates; 0% state rate):
+- N.C. Gen. Stat. § 105-277.1 & (a2) (NCDOR 2026 Form AV-9, Part 2): Elderly (age 65+) or totally and permanently disabled
+  homestead exclusion of the greater of $25,000 or 50% of appraised value of permanent residence; 2026 prior-year income
+  eligibility limit = $38,800.
+- N.C. Gen. Stat. § 105-277.1C (NCDOR 2026 Form AV-9, Part 3): Disabled veteran (or unremarried surviving spouse) homestead
+  exclusion of the first $45,000 of appraised value of permanent residence; no age or income limit.
+- N.C. Gen. Stat. § 105-277.1B (NCDOR 2026 Form AV-9, Part 4): Circuit breaker property tax deferment for owner age 65+ or
+  totally/permanently disabled who owned and occupied the residence for at least 5 full years: tax capped at 4% of prior-year
+  income if <= $38,800, or 5% if > $38,800 and <= $58,200 (150% of $38,800 for 2026); excess deferred as lien; last 3 years
+  due on disqualifying event. Mutually exclusive with §§ 105-277.1 and 105-277.1C (Form AV-9, Part 1).
+- N.C. Gen. Stat. §§ 105-277.2, 105-277.4(c) (NCDOR Present-Use Value Program Guide): Agricultural, horticultural, and
+  forestland taxed at present-use value with 3-year deferred rollback tax on disqualification.
+- N.C. Gen. Stat. § 105-275(33)-(34) (NCDOR Types of Property to be Taxed): Business inventories of manufacturers,
+  wholesalers, retailers, and contractors 100% exempt; business equipment appraised Jan 1 at 100% true value.
+- N.C. Gen. Stat. § 105-275(31) (NCDOR Types of Property to be Taxed): Intangible personal property and non-business
+  household personal effects 100% exempt.
+- N.C. Gen. Stat. § 105-333 (NCDOR Public Service Company Section): Public service company property centrally appraised
+  annually by NCDOR at 100% true value and allocated to localities for local ad valorem taxation (0% state rate). -/
+def ncPropertyCharges (y : Nat) (o : Json) (adultAges : List Nat) (adultInc : Int) : List Charge :=
+  if y != 2026 then [] else
+  let propKeys := ["homeValue", "appraisedValue", "agriculturalLandValue", "presentUseValue",
+    "businessInventory", "businessEquipment", "intangibleAssets", "householdPersonalEffects",
+    "publicServiceProperty"]
+  if !(propKeys.any (hasKey o ·)) then [] else
+  let rate := ncLocalRatePerM o
+  let countyLabel := let c := strField o "county"; if c == "" then "Wake" else c
+  let taxOf (v : Int) : Int := divR .halfUp (pos v * rate) 1000000
+  -- 1. Residential homestead property (§§ 105-277.1, 105-277.1(a2), 105-277.1B, 105-277.1C)
+  let homeCharges : List Charge :=
+    if !(hasKey o "homeValue" || hasKey o "appraisedValue") then [] else
+    let homeVal := if hasKey o "homeValue" then pos (intField o "homeValue") else pos (intField o "appraisedValue")
+    let maxAdultAge : Int := adultAges.foldl (fun acc a => max acc (Int.ofNat a)) 0
+    let ownerAge : Int := if hasKey o "age" then intField o "age" else maxAdultAge
+    let isDisabled := boolField o "disabled" || boolField o "permanentlyDisabled" || boolField o "totallyDisabled"
+    let ageOrDisabled := ownerAge >= 65 || isDisabled
+    let priorInc : Int :=
+      if hasKey o "priorYearIncome" then pos (intField o "priorYearIncome")
+      else if hasKey o "income" then pos (intField o "income")
+      else pos adultInc
+    let isDisVet := boolField o "disabledVeteran" || boolField o "disabledVeteranSurvivingSpouse"
+    let prog := (strField o "homesteadProgram").toLower
+    let wantCb := boolField o "circuitBreaker" || prog == "circuitbreaker" || prog == "circuit_breaker"
+    let owned5 := if hasKey o "yearsOwnedOccupied" then intField o "yearsOwnedOccupied" >= 5 else true
+    let limit2026 : Int := 38800
+    let tier2Limit2026 : Int := 58200
+    let elderlyExcl : Int := min homeVal (max 25000 (divR .halfUp homeVal 2))
+    let vetExcl : Int := min 45000 homeVal
+    let elderlyQual := ageOrDisabled && priorInc <= limit2026
+    -- Form AV-9 Part 1: mutually exclusive (owner receives benefit from only one program)
+    if wantCb && ageOrDisabled && owned5 && priorInc <= tier2Limit2026 then
+      let fullTax := taxOf homeVal
+      let capPct := if priorInc <= limit2026 then 4 else 5
+      let capAmt := divR .halfUp (priorInc * capPct) 100
+      let cappedTax := min fullTax capAmt
+      let annualDeferred := pos (fullTax - cappedTax)
+      if boolField o "circuitBreakerDisqualified" then
+        let rollback3 :=
+          if hasKey o "deferredTaxPrior3Years" then pos (intField o "deferredTaxPrior3Years")
+          else 3 * annualDeferred
+        [charge .propertyRecurrent s!"North Carolina {countyLabel} County residential property tax (circuit breaker rollback)"
+          homeVal id (fun _ => fullTax + rollback3) (level := .local)
+          (statute := s!"N.C. Gen. Stat. §§ 105-277.1B, 105-277.1(a2): circuit breaker disqualifying event; current tax {fullTax} + 3-year deferred rollback {rollback3} (2026 limits $38,800/$58,200); {y}")]
+      else
+        [charge .propertyRecurrent s!"North Carolina {countyLabel} County residential property tax (circuit breaker deferment)"
+          homeVal id (fun _ => cappedTax) (level := .local)
+          (statute := s!"N.C. Gen. Stat. §§ 105-277.1B, 105-277.1(a2): circuit breaker {capPct}% income cap on {priorInc} (2026 limits $38,800/$58,200; full tax {fullTax}, deferred {annualDeferred}); {y}")]
+    else if (prog == "veteran" || prog == "disabled_veteran") && isDisVet then
+      let taxable := pos (homeVal - vetExcl)
+      [charge .propertyRecurrent s!"North Carolina {countyLabel} County residential property tax (disabled veteran exclusion)"
+        homeVal (fun _ => taxable) (fun b => taxOf b) (level := .local)
+        (statute := s!"N.C. Gen. Stat. § 105-277.1C: disabled veteran homestead exclusion of first $45,000 ({vetExcl} excluded; taxable {taxable}); {y}")]
+    else if isDisVet && (!elderlyQual || vetExcl >= elderlyExcl) && prog != "elderly" then
+      let taxable := pos (homeVal - vetExcl)
+      [charge .propertyRecurrent s!"North Carolina {countyLabel} County residential property tax (disabled veteran exclusion)"
+        homeVal (fun _ => taxable) (fun b => taxOf b) (level := .local)
+        (statute := s!"N.C. Gen. Stat. § 105-277.1C: disabled veteran homestead exclusion of first $45,000 ({vetExcl} excluded; taxable {taxable}); {y}")]
+    else if elderlyQual then
+      let taxable := pos (homeVal - elderlyExcl)
+      [charge .propertyRecurrent s!"North Carolina {countyLabel} County residential property tax (elderly/disabled exclusion)"
+        homeVal (fun _ => taxable) (fun b => taxOf b) (level := .local)
+        (statute := s!"N.C. Gen. Stat. §§ 105-277.1, 105-277.1(a2): elderly/disabled homestead exclusion of max($25,000, 50%) = {elderlyExcl} (2026 income limit $38,800; taxable {taxable}); {y}")]
+    else
+      [charge .propertyRecurrent s!"North Carolina {countyLabel} County residential property tax"
+        homeVal id (fun b => taxOf b) (level := .local)
+        (statute := s!"N.C. Gen. Stat. § 105-277.1 (no exclusion; 2026 rate {rate}/1,000,000); {y}")]
+  -- 2. Present-use value agricultural, horticultural, and forestland (§§ 105-277.2, 105-277.4(c))
+  let puvCharges : List Charge :=
+    if !(hasKey o "agriculturalLandValue" || hasKey o "presentUseValue") then [] else
+    let mkt := pos (intField o "agriculturalLandValue")
+    let puv := if hasKey o "presentUseValue" then pos (intField o "presentUseValue") else mkt
+    let mktTax := taxOf mkt
+    let puvTax := taxOf puv
+    let annualDeferred := pos (mktTax - puvTax)
+    if boolField o "puvDisqualified" then
+      let rollback3 :=
+        if hasKey o "puvDeferred3Years" then pos (intField o "puvDeferred3Years")
+        else 3 * annualDeferred
+      [charge .propertyRecurrent s!"North Carolina {countyLabel} County present-use value property tax (disqualified rollback)"
+        mkt id (fun _ => mktTax + rollback3) (level := .local)
+        (statute := s!"N.C. Gen. Stat. §§ 105-277.2, 105-277.4(c): PUV disqualification; current market tax {mktTax} + preceding 3 fiscal years deferred rollback {rollback3}; {y}")]
+    else
+      [charge .propertyRecurrent s!"North Carolina {countyLabel} County present-use value property tax"
+        mkt (fun _ => puv) (fun _ => puvTax) (level := .local)
+        (statute := s!"N.C. Gen. Stat. §§ 105-277.2, 105-277.4(c): agricultural/horticultural/forestland taxed at present-use value {puv} (market {mkt}; annual deferred {annualDeferred}); {y}")]
+  -- 3. Business inventories exempt (§ 105-275(33)-(34)) and business equipment at 100% true value
+  let invCharges : List Charge :=
+    if !hasKey o "businessInventory" then [] else
+    let inv := pos (intField o "businessInventory")
+    [charge .propertyRecurrent s!"North Carolina {countyLabel} County business inventory property tax (exempt)"
+      inv (fun _ => 0) (fun _ => 0) (level := .local)
+      (statute := s!"N.C. Gen. Stat. § 105-275(33)-(34): business inventories of manufacturers, wholesalers, retailers, and contractors 100% exempt; {y}")]
+  let equipCharges : List Charge :=
+    if !hasKey o "businessEquipment" then [] else
+    let eq := pos (intField o "businessEquipment")
+    [charge .propertyRecurrent s!"North Carolina {countyLabel} County business equipment property tax"
+      eq id (fun b => taxOf b) (level := .local)
+      (statute := s!"N.C. Gen. Stat. § 105-275(33)-(34): tangible business equipment appraised Jan 1 at 100% true value ({eq}) at local rate {rate}/1,000,000; {y}")]
+  -- 4. Intangible personal property and non-business household personal effects exempt (§ 105-275(31))
+  let intangCharges : List Charge :=
+    if !(hasKey o "intangibleAssets" || hasKey o "householdPersonalEffects") then [] else
+    let val := pos (intField o "intangibleAssets") + pos (intField o "householdPersonalEffects")
+    [charge .propertyRecurrent s!"North Carolina {countyLabel} County intangible and non-business personal property tax (exempt)"
+      val (fun _ => 0) (fun _ => 0) (level := .local)
+      (statute := s!"N.C. Gen. Stat. § 105-275(31): intangible personal property and non-business household personal effects 100% exempt; {y}")]
+  -- 5. Public service company property centrally appraised by NCDOR (§ 105-333; local rates, 0% state rate)
+  let pscCharges : List Charge :=
+    if !hasKey o "publicServiceProperty" then [] else
+    let psc := pos (intField o "publicServiceProperty")
+    [charge .propertyRecurrent s!"North Carolina {countyLabel} County public service company property tax"
+      psc id (fun b => taxOf b) (level := .local)
+      (statute := s!"N.C. Gen. Stat. § 105-333: public service company property centrally appraised by NCDOR at 100% true value ({psc}) and allocated to {countyLabel} County at local rate {rate}/1,000,000 (0% state rate); {y}")]
+  homeCharges ++ puvCharges ++ invCharges ++ equipCharges ++ intangCharges ++ pscCharges
+
 def ncCharges (g : CanonGlobal) : List Charge :=
-  match ncCompute g with
-  | none => []
-  | some r =>
-    [charge .pit "North Carolina income tax" r.modAgi (fun _ => r.ncti) (fun _ => r.tax)
-      (credit := r.credit) (level := .state)
-      (statute := s!"G.S. 105-153.4 (federal AGI {r.agi}; nonresident share (b)), 105-153.5 (b), (c), 105-153.6 (AGI as modified {r.modAgi}), 105-153.5 (a) (standard $12,750/$19,125/$25,500 or itemized; {r.deduction}), (a1) (child deduction {r.childDed}), 105-153.7 (a) ({ncRateBp g.year} bp on {r.ncti}), 105-153.9 (other states {r.credit}); tax years 2025, 2026")]
+  let pit := match ncCompute g with
+    | none => []
+    | some r =>
+      [charge .pit "North Carolina income tax" r.modAgi (fun _ => r.ncti) (fun _ => r.tax)
+        (credit := r.credit) (level := .state)
+        (statute := s!"G.S. 105-153.4 (federal AGI {r.agi}; nonresident share (b)), 105-153.5 (b), (c), 105-153.6 (AGI as modified {r.modAgi}), 105-153.5 (a) (standard $12,750/$19,125/$25,500 or itemized; {r.deduction}), (a1) (child deduction {r.childDed}), 105-153.7 (a) ({ncRateBp g.year} bp on {r.ncti}), 105-153.9 (other states {r.credit}); tax years 2025, 2026")]
+  let h := hr g
+  let prop :=
+    if g.year == 2026 && strField h "usState" == "NC" then
+      let ages := g.household.adults.map (·.age)
+      let inc := isum (g.household.adults.map (fun a => a.wages + a.selfEmployment + a.pension))
+        + g.household.interest + g.household.dividends + g.household.capitalGains + g.household.rentalIncome
+      ncPropertyCharges g.year h ages inc
+    else []
+  pit ++ prop
 
 def ncNotes (g : CanonGlobal) : List String :=
   let h := hr g
@@ -423,6 +577,7 @@ def ncCompanyCharges (g : CanonGlobal) : List Charge :=
         (level := .state)
         (statute := s!"N.C. Gen. Stat. §§ 105-131.1A(b), 105-153.7(a): taxed S-corporation PTET at {r} bp on shareholders' NC-source income ({inc}); {y}")]
     else []
-  fran ++ cit ++ ptet
+  let prop := if y == 2026 then ncPropertyCharges y c [] 0 else []
+  fran ++ cit ++ ptet ++ prop
 
 end UsGlobal.StatePitB2

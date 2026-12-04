@@ -1,6 +1,7 @@
 import InGlobal.Model
 import InGlobal.Y2026.Consumption
 import InGlobal.Y2026.Social
+import InGlobal.Y2026.Req94TgProfTax
 
 /-!
 # India: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -144,7 +145,7 @@ def bondsF26 : Family :=
 
 def model : GlobalModel :=
   { InGlobal.model.forYear plan with
-    families := (InGlobal.model.forYear plan).families ++ [stampTrades26, bondsF26] }
+    families := (InGlobal.model.forYear plan).families ++ [stampTrades26, bondsF26, Req94TgProfTax.family] }
 
 #guard (InGlobal.model.families.filter plan.isUnknown).map (fun f => f.name) == []
 #guard model.year == "2026"

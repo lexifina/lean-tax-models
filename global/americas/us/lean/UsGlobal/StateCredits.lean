@@ -182,10 +182,265 @@ def mdCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
     [flatCharge .pit "Maryland credit for income tax paid to another state (State part)" (0 - cr) (level := .state) (base := x)
       (statute := s!"Md. Tax-General § 10-703(b),(d)(1),(e)(1) (min of tax paid {paid} and State-rate tax on taxable income {ti} less State-rate tax without other-state income {x}); {g.year}")]
 
+
+/-! ## North Dakota 2026 individual income tax subtractions, exemptions, credits, withholding, and estimated tax
+(uso15, 4 Neon, 2026-12-04).
+
+Official sources read:
+1. N.D.C.C. ch. 57-38: https://ndlegis.gov/cencode/t57c38.pdf
+   (sha256 2429bef99ad1fccf9bc14f4e0d4cbb11948c3798fbadc3326677fd34c5e42979, version 2025/2026 Century Code).
+2. 2026 Form ND-1ES (SFN 28709 12-2025, p. 2, 2026 Forms ND-1 and ND-EZ Tax Rate Schedules):
+   https://www.tax.nd.gov/sites/www/files/documents/forms/individual/2025-iit/28709-form-nd-1es-2026.pdf
+   (sha256 8ae79e875b28c19ee124cbfe59a700f880e231cea0f5d6807b79958bf90cb864).
+   2026 brackets (0.00%, 1.95%, 2.50%): Single 49575/250400; MFJ 82800/304850; MFS 41400/152425; HoH 66400/277600.
+   Highest marginal rate under § 57-38-30.3 = 2.50% (250 bp).
+3. Minn. Stat. § 290.081 (https://www.revisor.mn.gov/statutes/cite/290.081, fetched 2026-12-04T16:02Z,
+   sha256 e75728441c018e38af8b02b966dc2c9f2c19b2a16b11807bcb36ab24307189ef).
+4. MCA § 15-30-2621 (https://archive.legmt.gov/bills/mca/title_0150/chapter_0300/part_0260/section_0210/0150-3000-0260-0210.html,
+   fetched 2026-12-04T16:02Z, sha256 aa8d0f07b811f03c6c3df9239018be27096bbc3612345765210b93574ddea801).
+
+All rules are strictly guarded to `g.year == 2026 && strField h "usState" == "ND"` and trigger only on explicit
+ND input keys so unstated inputs leave the StateParams26 ND charge untouched.
+
+Conditions summary (modelled / input flag / not modelled):
+- § 57-38-30.3(2)(g),(m) military pay & College SAVE 529: active duty/guard/reserve military pay (`militaryPay`)
+  and Bank of North Dakota 529 contribution (`bnd529Contribution`/`collegeSaveContribution`/`plan529Contribution`,
+  capped at $5,000 or $10,000 MFJ) modelled; inclusion in federal taxable income assumed by input.
+- § 57-38-59.1 reciprocity: MN/MT resident (`residentState` = "MN" or "MT") modelled; reciprocity agreement in force
+  for 2026 verified via Minn. Stat. § 290.081 and MCA § 15-30-2621; wages-only scope assumed by input.
+- § 57-38-59.3(1)(a)-(b) mobile workforce: nonresident (`nonresident`), `ndWorkDays` <= 20 modelled; no other ND-source
+  income (`hasOtherNdSourceIncome`), home state reciprocal/no-IIT (`homeStateReciprocalOrNoIit`, default true), and
+  excluded professions (`excludedProfession`: athlete/entertainer/public figure/key employee) are input flags.
+- §§ 57-38-29.3, 57-38-30.3(7)(l) long-term care partnership plan credit: `ltcPremiums`, $250 per insured
+  (`ltcInsuredCount` or `ltcSpouseInsured`, max 2 if married else 1), nonrefundable modelled; partnership qualification
+  assumed by input.
+- §§ 57-38-01.20(4)-(7), 57-38-30.3(7)(a) family member care credit: `familyCareExpenses`, 30% rate step-down 1% per
+  $2,000 or fraction above $25,000 ($35,000 MFJ) to 20% floor, $1-for-$1 phaseout above $50,000 ($70,000 MFJ), cap
+  $2,000 per qualifying member (`qualifyingFamilyMembers`) up to $4,000 total, MFS 50% reduction, nonrefundable modelled.
+- §§ 57-38-01.38(2)-(3), 57-38-30.3(7)(q) adoption credit: 10% of federal adoption credit (`federalAdoptionCredit` or
+  `adoptionExpenses`), capped at 50% of ND tax liability, nonrefundable modelled; 3-year carryforward not modelled.
+- §§ 57-38-01.21(2)(a)-(b), 57-38-30.3(7)(e) planned gift & qualified endowment credit: 40% of `plannedGift` (max
+  $10,000/$20,000 MFJ) and 40% of `endowmentGift` >= $5,000 (max $10,000/$20,000 MFJ), nonrefundable modelled;
+  § 57-38-30.3(2)(j) federal deduction add-back not triggered unless itemized (not modelled separately); 3-year
+  carryforward not modelled.
+- §§ 57-38-30.5(1)(e)-(f),(3)-(5), 57-38-30.3(7)(j) R&D credit: regular 25% first $100k / 8% excess over
+  `researchBaseAmount`, ASC 17.5% / 5.6% over 50% of `researchPriorAvg`, ASC zero-prior 7.5% / 2.4%, $2,000,000 annual
+  cap, nonrefundable modelled; carryback/carryforward not modelled.
+- §§ 57-38-59.2, 57-38-30.3(1) lottery withholding: 2.50% (highest marginal rate) on `lotteryWinnings` > $5,000 modelled.
+- §§ 57-38-59.4(2)-(4),(6), 57-38-30.3(1) nonresident oil/gas royalty withholding: 1.75% (2.50% - 0.75%) on
+  `oilRoyalties`/`oilGasRoyalty` when `nonresident`; exemptions (`exemptRoyaltyOwner`, `smallProducerRemitter`,
+  `royaltyWaiver` with royalties < $1,000) are input flags.
+- §§ 57-38-31.1(2)-(3), 57-38-30.3(1) nonresident passthrough withholding: 2.50% on `partnershipIncome`/
+  `ndPartnershipIncome`/`ndPassthroughIncome` when `nonresident` and >= $1,000 (or `compositeReturn`) modelled.
+- § 57-38-62(1),(3)-(4) estimated income tax: required if prior-year ND tax (`priorYearNdTax`) >= $1,000 (when stated)
+  and current net tax minus `ndWithholding` >= $1,000; amount is max(0, min(90% current net tax, 100% prior tax) - wh). -/
+def ndBracketTax26 (married mfs hoh : Bool) (ti : Int) : Int :=
+  let t := pos ti
+  let (b1, b2) :=
+    if married && !mfs then (82800, 304850)
+    else if married && mfs then (41400, 152425)
+    else if hoh then (66400, 277600)
+    else (49575, 250400)
+  let s1 := pos (min t b2 - b1)
+  let s2 := pos (t - b2)
+  divR .halfUp (s1 * 195 + s2 * 250) 10000
+
+def ndCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  let h := hr g
+  if g.year != 2026 || strField h "usState" != "ND" then [] else
+  let married := g.household.married
+  let mfs := married && boolField h "marriedFilingSeparately"
+  let hoh := !married && g.household.children.any (fun c => c.age < 19)
+  let ndOpt := prev.find? (fun c => c.tax == "North Dakota income tax")
+  let ti := match ndOpt with | some c => pos c.relieved | none => 0
+  let baseDue := match ndOpt with | some c => pos c.due | none => 0
+
+  -- 1. N.D.C.C. § 57-38-30.3(2)(g),(m): military pay and Bank of North Dakota College SAVE 529 subtractions
+  let milPay := pos (intField h "militaryPay")
+  let raw529 :=
+    if has h "bnd529Contribution" then pos (intField h "bnd529Contribution")
+    else if has h "collegeSaveContribution" then pos (intField h "collegeSaveContribution")
+    else pos (intField h "plan529Contribution")
+  let cap529 := if married && !mfs then 10000 else 5000
+  let sub529 := min raw529 cap529
+  let subTot := min ti (milPay + sub529)
+  let subRed :=
+    if subTot == 0 || baseDue == 0 then 0
+    else min baseDue (pos (ndBracketTax26 married mfs hoh ti - ndBracketTax26 married mfs hoh (ti - subTot)))
+  let ti1 := ti - subTot
+  let taxAfterSub := pos (baseDue - subRed)
+  let cSub : List Charge :=
+    if subRed == 0 then [] else
+    [flatCharge .pit "North Dakota income tax — military pay and College SAVE 529 subtractions" (0 - subRed)
+      (level := .state) (base := subTot)
+      (statute := s!"N.D.C.C. § 57-38-30.3(2)(g),(m) (military pay {milPay} + Bank of North Dakota 529 {sub529}, capped at {cap529}; taxable income {ti} -> {ti1}); 2026")]
+
+  -- 2. N.D.C.C. § 57-38-59.1; Minn. Stat. § 290.081; MCA § 15-30-2621: MN/MT reciprocity wage exemption
+  let resSt := strField h "residentState"
+  let recipRed := if (resSt == "MN" || resSt == "MT") && taxAfterSub > 0 then taxAfterSub else 0
+  let tax2 := taxAfterSub - recipRed
+  let cRecip : List Charge :=
+    if recipRed == 0 then [] else
+    [flatCharge .pit "North Dakota income tax — reciprocal wage exemption" (0 - recipRed)
+      (level := .state) (base := ti1)
+      (statute := s!"N.D.C.C. § 57-38-59.1; Minn. Stat. § 290.081; MCA § 15-30-2621 (residentState={resSt} wage reciprocity); 2026")]
+
+  -- 3. N.D.C.C. § 57-38-59.3(1)(a)-(b): nonresident mobile workforce <= 20 days exclusion
+  let mobTrig := boolField h "nonresident" && has h "ndWorkDays"
+  let ndDays := pos (intField h "ndWorkDays")
+  let homeRecip := if has h "homeStateReciprocalOrNoIit" then boolField h "homeStateReciprocalOrNoIit" else true
+  let mobElig := mobTrig && ndDays <= 20 && !boolField h "hasOtherNdSourceIncome" && !boolField h "excludedProfession" && homeRecip
+  let mobRed := if mobElig && tax2 > 0 then tax2 else 0
+  let tax3 := tax2 - mobRed
+  let cMob : List Charge :=
+    if mobRed == 0 then [] else
+    [flatCharge .pit "North Dakota income tax — nonresident mobile workforce exclusion" (0 - mobRed)
+      (level := .state) (base := ti1)
+      (statute := s!"N.D.C.C. § 57-38-59.3(1)(a)-(b) (nonresident working {ndDays} <= 20 days in ND); 2026")]
+
+  -- 4. N.D.C.C. §§ 57-38-29.3, 57-38-30.3(7)(l): long-term care partnership plan premiums credit
+  let ltcPrem := pos (intField h "ltcPremiums")
+  let ltcInsured :=
+    min (if married then 2 else 1)
+      (if has h "ltcInsuredCount" then max 1 (intField h "ltcInsuredCount")
+       else if boolField h "ltcSpouseInsured" then 2 else 1)
+  let ltcCr := if ltcPrem == 0 || tax3 == 0 then 0 else min tax3 (min ltcPrem (250 * ltcInsured))
+  let tax4 := tax3 - ltcCr
+  let cLtc : List Charge :=
+    if ltcCr == 0 then [] else
+    [flatCharge .pit "North Dakota income tax — long-term care partnership plan credit" (0 - ltcCr)
+      (level := .state) (base := ltcPrem)
+      (statute := s!"N.D.C.C. §§ 57-38-29.3, 57-38-30.3(7)(l) (min of premiums {ltcPrem} and $250 x {ltcInsured} insured, nonrefundable); 2026")]
+
+  -- 5. N.D.C.C. §§ 57-38-01.20(4)-(7), 57-38-30.3(7)(a): family member care expenses credit
+  let careExp := pos (intField h "familyCareExpenses")
+  let careStepBase := if married && !mfs then 35000 else 25000
+  let careSteps := if ti1 <= careStepBase then 0 else (ti1 - careStepBase + 1999) / 2000
+  let carePct := max 20 (30 - careSteps)
+  let careRaw := divR .halfUp (careExp * carePct) 100
+  let carePhBase := if married && !mfs then 70000 else 50000
+  let carePh := pos (ti1 - carePhBase)
+  let careMem := max 1 (if has h "qualifyingFamilyMembers" then intField h "qualifyingFamilyMembers" else 1)
+  let careCap := min 4000 (2000 * careMem)
+  let careAllow0 := min careCap (pos (careRaw - carePh))
+  let careAllow := if married && mfs then divR .halfUp careAllow0 2 else careAllow0
+  let careCr := if careExp == 0 || tax4 == 0 then 0 else min tax4 careAllow
+  let tax5 := tax4 - careCr
+  let cCare : List Charge :=
+    if careCr == 0 then [] else
+    [flatCharge .pit "North Dakota income tax — family member care expenses credit" (0 - careCr)
+      (level := .state) (base := careExp)
+      (statute := s!"N.D.C.C. §§ 57-38-01.20(4)-(7), 57-38-30.3(7)(a) ({carePct}% of {careExp} less phaseout {carePh}, cap {careCap}); 2026")]
+
+  -- 6. N.D.C.C. §§ 57-38-01.38(2)-(3), 57-38-30.3(7)(q): adoption tax credit
+  let fedAd :=
+    if has h "federalAdoptionCredit" then pos (intField h "federalAdoptionCredit")
+    else pos (intField h "adoptionExpenses")
+  let adRaw := divR .halfUp (fedAd * 10) 100
+  let adCap := divR .down (taxAfterSub * 50) 100
+  let adCr := if fedAd == 0 || tax5 == 0 then 0 else min tax5 (min adRaw adCap)
+  let tax6 := tax5 - adCr
+  let cAd : List Charge :=
+    if adCr == 0 then [] else
+    [flatCharge .pit "North Dakota income tax — adoption tax credit" (0 - adCr)
+      (level := .state) (base := fedAd)
+      (statute := s!"N.D.C.C. §§ 57-38-01.38(2)-(3), 57-38-30.3(7)(q) (10% of federal adoption credit {fedAd} = {adRaw}, capped at 50% of liability {adCap}); 2026")]
+
+  -- 7. N.D.C.C. §§ 57-38-01.21(2)(a)-(b), 57-38-30.3(7)(e): planned gift and qualified endowment credit
+  let endowGift := pos (intField h "endowmentGift")
+  let planGift := pos (intField h "plannedGift")
+  let endowCap := if married && !mfs then 20000 else 10000
+  let cPlanAmt := min endowCap (divR .halfUp (planGift * 40) 100)
+  let cEndowAmt := if endowGift >= 5000 then min endowCap (divR .halfUp (endowGift * 40) 100) else 0
+  let endowCr := if (cPlanAmt + cEndowAmt) == 0 || tax6 == 0 then 0 else min tax6 (cPlanAmt + cEndowAmt)
+  let tax7 := tax6 - endowCr
+  let cEndow : List Charge :=
+    if endowCr == 0 then [] else
+    [flatCharge .pit "North Dakota income tax — qualified endowment and planned gift credit" (0 - endowCr)
+      (level := .state) (base := endowGift + planGift)
+      (statute := s!"N.D.C.C. §§ 57-38-01.21(2)(a)-(b), 57-38-30.3(7)(e) (40% planned {planGift} + 40% endowment {endowGift} >= $5,000, cap {endowCap} each); 2026")]
+
+  -- 8. N.D.C.C. §§ 57-38-30.5(1)(e)-(f),(3)-(5), 57-38-30.3(7)(j): research and experimental expenditures credit
+  let rdExp := pos (intField h "researchExpenses")
+  let rdRaw :=
+    if rdExp == 0 then 0
+    else if boolField h "researchAsc" then
+      if boolField h "researchZeroPrior" then
+        let t1 := min rdExp 100000
+        let t2 := pos (rdExp - 100000)
+        divR .halfUp (t1 * 750 + t2 * 240) 10000
+      else
+        let priorAvg := pos (intField h "researchPriorAvg")
+        let ex := pos (rdExp - divR .halfUp priorAvg 2)
+        let t1 := min ex 100000
+        let t2 := pos (ex - 100000)
+        divR .halfUp (t1 * 1750 + t2 * 560) 10000
+    else
+      let baseAmt := pos (intField h "researchBaseAmount")
+      let ex := pos (rdExp - baseAmt)
+      let t1 := min ex 100000
+      let t2 := pos (ex - 100000)
+      divR .halfUp (t1 * 2500 + t2 * 800) 10000
+  let rdCr := if rdRaw == 0 || tax7 == 0 then 0 else min tax7 (min 2000000 rdRaw)
+  let tax8 := tax7 - rdCr
+  let cRd : List Charge :=
+    if rdCr == 0 then [] else
+    [flatCharge .pit "North Dakota income tax — research and experimental expenditures credit" (0 - rdCr)
+      (level := .state) (base := rdExp)
+      (statute := s!"N.D.C.C. §§ 57-38-30.5(1)(e)-(f),(3)-(5), 57-38-30.3(7)(j) (R&D credit {rdRaw}, capped at $2,000,000 and liability); 2026")]
+
+  -- 9. N.D.C.C. §§ 57-38-59.2, 57-38-30.3(1): state lottery winnings withholding (2.50% on proceeds > $5,000)
+  let cLot : List Charge :=
+    if !has h "lotteryWinnings" then [] else
+    let lot := pos (intField h "lotteryWinnings")
+    let due := if lot > 5000 then divR .halfUp (lot * 250) 10000 else 0
+    [flatCharge .pit "North Dakota lottery winnings withholding" due
+      (level := .state) (base := lot)
+      (statute := s!"N.D.C.C. §§ 57-38-59.2, 57-38-30.3(1) (2.50% highest marginal rate on state lottery proceeds > $5,000; proceeds {lot}); 2026")]
+
+  -- 10. N.D.C.C. §§ 57-38-59.4(2)-(4),(6), 57-38-30.3(1): nonresident oil & gas royalty withholding (1.75%)
+  let cRoy : List Charge :=
+    if !(boolField h "nonresident" && (has h "oilRoyalties" || has h "oilGasRoyalty")) then [] else
+    let roy := if has h "oilRoyalties" then pos (intField h "oilRoyalties") else pos (intField h "oilGasRoyalty")
+    let exempt := boolField h "exemptRoyaltyOwner" || boolField h "smallProducerRemitter" || (boolField h "royaltyWaiver" && roy < 1000)
+    let due := if exempt then 0 else divR .halfUp (roy * 175) 10000
+    [flatCharge .pit "North Dakota nonresident oil and gas royalty withholding" due
+      (level := .state) (base := roy)
+      (statute := s!"N.D.C.C. §§ 57-38-59.4(2)-(4),(6), 57-38-30.3(1) (2.50% - 0.75% = 1.75% on nonresident oil/gas royalties {roy}); 2026")]
+
+  -- 11. N.D.C.C. §§ 57-38-31.1(2)-(3), 57-38-30.3(1): nonresident passthrough withholding (2.50% if >= $1,000 or composite)
+  let cPt : List Charge :=
+    if !(boolField h "nonresident" && (has h "partnershipIncome" || has h "ndPartnershipIncome" || has h "ndPassthroughIncome")) then [] else
+    let ptInc :=
+      if has h "partnershipIncome" then pos (intField h "partnershipIncome")
+      else if has h "ndPartnershipIncome" then pos (intField h "ndPartnershipIncome")
+      else pos (intField h "ndPassthroughIncome")
+    let due := if ptInc >= 1000 || boolField h "compositeReturn" then divR .halfUp (ptInc * 250) 10000 else 0
+    [flatCharge .pit "North Dakota nonresident passthrough withholding" due
+      (level := .state) (base := ptInc)
+      (statute := s!"N.D.C.C. §§ 57-38-31.1(2)-(3), 57-38-30.3(1) (2.50% highest marginal rate on nonresident ND passthrough income {ptInc} >= $1,000); 2026")]
+
+  -- 12. N.D.C.C. § 57-38-62(1),(3)-(4): individual estimated income tax
+  let cEst : List Charge :=
+    if !(has h "priorYearNdTax" || has h "ndEstimatedTax" || has h "ndWithholding") then [] else
+    let wh := pos (intField h "ndWithholding")
+    let curNet := tax8
+    let estCurr := pos (curNet - wh)
+    let priorExempt := has h "priorYearNdTax" && intField h "priorYearNdTax" < 1000
+    let target :=
+      if has h "priorYearNdTax" then min (divR .halfUp (curNet * 90) 100) (pos (intField h "priorYearNdTax"))
+      else divR .halfUp (curNet * 90) 100
+    let due := if priorExempt || estCurr < 1000 then 0 else pos (target - wh)
+    [flatCharge .pit "North Dakota estimated income tax" due
+      (level := .state) (base := curNet)
+      (statute := s!"N.D.C.C. § 57-38-62(1),(3)-(4) (lesser of 90% current net tax {curNet} or 100% prior tax less withholding {wh}; $1,000 threshold); 2026")]
+
+  cSub ++ cRecip ++ cMob ++ cLtc ++ cCare ++ cAd ++ cEndow ++ cRd ++ cLot ++ cRoy ++ cPt ++ cEst
+
 def family : Family :=
   { name := "1310 US rules between states (VA § 58.1-332, DE § 1111, IA § 422.8(1), IL 5/601(b)(3), MD § 10-703 credits)",
     covers := [.pit],
-    run := fun _ g prev => vaCharges g prev ++ deCharges g prev ++ iaCharges g prev ++ ilCharges g prev ++ mdCharges g prev }
+    run := fun _ g prev => vaCharges g prev ++ deCharges g prev ++ iaCharges g prev ++ ilCharges g prev ++ mdCharges g prev ++ ndCharges g prev }
 
 def families : List Family := [family]
 
@@ -196,4 +451,11 @@ def families : List Family := [family]
 -- min(2149, 5259 × 70000 / 96750 = 3804) = 2149
 #guard propCredit 2149 70000 5259 96750 == 2149
 #guard propCredit 9000 70000 5259 96750 == 3804
+-- ND 2026 bracket & subtraction hand checks (2026 Form ND-1ES p. 2)
+#guard ndBracketTax26 false false false 83900 == 669
+#guard ndBracketTax26 false false false 103900 == 1059
+#guard ndBracketTax26 false false false 78900 == 572
+#guard ndBracketTax26 false false false 183900 == 2619
+#guard ndBracketTax26 false false false 283900 == 4754
+#guard ndBracketTax26 false false false 50590 == 20
 end UsGlobal.StateCredits

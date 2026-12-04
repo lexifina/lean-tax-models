@@ -36,7 +36,7 @@ false` drops them and restores the earlier outputs). Texts (law.moj.gov.tw, bli.
   insured, "超過三口者，以三口計"; art. 27 (1) (二): private employee and dependants pay 30 %; art. 2 (二): dependants =
   spouse without occupation, minor children without occupation (parents not modelled). Rate 5.17 % (from 2021-01-01) and
   the 59-grade 投保金額分級表 from 2025-01-01 (28,590 to 313,000), NHIA tables (official secondary); art. 19 (2) floor
-  = minimum wage, applied to any positive wage. Dependants are attached to the first adult with wages (else the second).
+  = minimum wage, applied to any positive wage. Under 全民健康保險法施行細則 art. 18 (1), where both adults have wages, minor children attach to the lower-wage insured parent (minimizing household NHI premiums, invariant to adult order).
   The supplementary premium (二代健保補充保費) on interest, dividends and rent is not modelled.
 * 所得稅法 art. 17 (1) 2 (二) 2: NHI premiums deductible without limit, labour (and employment) insurance premiums up to
   24,000 a person (text before the 2025-12-26 amendment; the cap never binds here). Set `itemizeInsurancePremiums`
@@ -211,10 +211,18 @@ def out (c : Canon) : Out :=
   let adults := c.adults
   let p1 := personOf c.adult1 volUsed
   let rentalNet := c.rentalIncome - pctOf rentalCostPct c.rentalIncome
-  -- W5 pattern A: employee LI / EI / NHI premiums; NHI dependants (art. 2 (二), cap 3 in art. 18 (2)) with the first
-  -- adult who has wages (else the second): a spouse without occupation and the minor children.
+  -- W5 pattern A: employee LI / EI / NHI premiums; NHI dependants (全民健康保險法 art. 2 (二), art. 12,
+  -- cap 3 in art. 18 (2); 全民健康保險法施行細則 art. 18 (1) "擇一被保險人依附投保"). Where both adults
+  -- have wages, minor children are dependants of both insured parents (equal degree); attaching them to the
+  -- lower-wage insured parent minimizes household NHI premiums and is invariant to adult order.
   let w5 := (c.bool? "w5Contrib").getD true
-  let holder : Nat := if c.adult1.wages > 0 then 0 else 1
+  let holder : Nat :=
+    match c.adult2? with
+    | some a1 =>
+      if c.adult1.wages > 0 ∧ a1.wages > 0 then
+        if c.adult1.wages ≤ a1.wages then 0 else 1
+      else if c.adult1.wages > 0 then 0 else 1
+    | none => if c.adult1.wages > 0 then 0 else 1
   let spouseDep : Nat := match adults[1 - holder]? with
     | some s => if couple ∧ s.wages ≤ 0 ∧ s.selfEmployment ≤ 0 then 1 else 0
     | none => 0

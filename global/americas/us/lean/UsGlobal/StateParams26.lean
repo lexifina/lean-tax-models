@@ -536,9 +536,9 @@ def pME : StateParams :=
     stdPhRangeMfj := 150000,
     stdPhRangeHoh := 112500,
     stdPhRound := 1,
-    itemizedAllowed := false,
+    itemizedAllowed := true,
     itemizedFederal := false,
-    itemizedLessStateTax := false,
+    itemizedLessStateTax := true,
     exTaxpayer := 5300,
     exSpouse := 5300,
     exDependent := 0,
@@ -559,8 +559,12 @@ def pME : StateParams :=
     addTables := [],
     pctTaxTable := [],
     marriage := "joint",
-    cites := "36 M.R.S. 5111 (1-F), (2-F), (3-F), 5403; surcharge of 2 % above $1,000,000 / $1,500,000 (2026 on); 36 M.R.S. 5124-C (2); 36 M.R.S. 5126-A; 36 M.R.S. 5122 (2) (C), (M-2); 36 M.R.S. 5219-SS (1), (4), (5); 36 M.R.S. 5219-S (1-A), (4)",
-    notModelled := ["Standard deduction phaseout (36 M.R.S. 5124-C (2)) is measured on Maine adjusted gross income; the engine measures it on federal AGI (higher for a household with taxable social security or a pension deduction) and does not phase out the additional amounts for age or blindness", "Personal exemption phaseout above Maine AGI $341,000 single / $375,050 head of household / $409,150 joint over a $125,000 range (36 M.R.S. 5126-A (2)) is not applied", "Pension income deduction: the reduction for federal AGI above the applicable amount (36 M.R.S. 5122 (2) (M-3), 2025 on) and the full deduction of military retirement pay are not applied", "Maine itemized deductions (36 M.R.S. 5125, capped and phased out) are not modelled: the standard deduction is used", "Property tax fairness credit and sales tax fairness credit (36 M.R.S. 5219-KK, 5213-A), child care credit (5218), student loan repayment credit and the adult dependent care credit are not modelled", "The 2 % surcharge thresholds are indexed from 2027; only tax year 2026 is read"] }
+    nonres := "ratio_before_credits",
+    partYear := true,
+    otherCredit := "ratio_tax_left",
+    otherCreditInputs := true,
+    cites := "36 M.R.S. 5111 (1-F), (2-F), (3-F), (4), (7), 5403; 36 M.R.S. 5124-C (2), 5125 (4), (7), 5126-A; 36 M.R.S. 5122 (2) (C), (M-2); 36 M.R.S. 5160-5162; 36 M.R.S. 5217-A, 5219-SS (1), (4), (5), 5219-S (1-A), (4); 36 M.R.S. 5250, 5250-A, 5250-B, 5255-B; 36 M.R.S. ch. 815 subch. 3 (P.L. 2025, c. 650, Pt. N)",
+    notModelled := ["Standard deduction phaseout (36 M.R.S. 5124-C (2)) is measured on Maine adjusted gross income; the engine measures it on federal AGI (higher for a household with taxable social security or a pension deduction) and does not phase out the additional amounts for age or blindness", "Personal exemption phaseout above Maine AGI $341,000 single / $375,050 head of household / $409,150 joint over a $125,000 range (36 M.R.S. 5126-A (2)) is not applied", "Pension income deduction: the reduction for federal AGI above the applicable amount (36 M.R.S. 5122 (2) (M-3), 2025 on) and the full deduction of military retirement pay are not applied", "Property tax fairness credit and sales tax fairness credit (36 M.R.S. 5219-KK, 5213-A), child care credit (5218), student loan repayment credit and the adult dependent care credit are not modelled", "The 2 % surcharge thresholds are indexed from 2027; only tax year 2026 is read"] }
 
 def pMN : StateParams :=
   { state := "MN",
@@ -1243,8 +1247,122 @@ def msCharges26 (g : CanonGlobal) : List Charge :=
         (statute := "Miss. Code Ann. § 27-7-901 (2026): 3% non-refundable tax on Mississippi casino gambling winnings, excluded from regular Mississippi gross income")]
     pitCharge :: casinoCharges
 
+/-- Maine 2026 state charges (`meCharges26`): delegates resident individual income tax to `engineCharges pME g`
+(36 M.R.S. §§ 5111, 5124-C, 5125, 5126-A, 5403) and adds optional 2026 Maine charges only when explicitly triggered:
+- Nonresident ratio tax when `usState == "ME"` and `nonresident: true` with `meSourceIncome`/`meSourceWages`
+  (36 M.R.S. § 5111(4); cross-state nonresidents are also handled by `engineNonresCharges` via `pME.nonres`)
+- Fiduciary income tax on estates and trusts (36 M.R.S. §§ 5160-5162, 5111(1-F), (7); Form 1041ME)
+- Real estate withholding on nonresident sellers of Maine real property (36 M.R.S. § 5250-A(2), (3)(C); Form REW-1)
+- Employer wage withholding (36 M.R.S. § 5250; 2026 MRS Withholding Tables Rev. Aug. 2026) and 5% non-wage/backup
+  withholding (36 M.R.S. § 5255-B; Form 941ME)
+- Elective Pass-Through Entity Tax (36 M.R.S. ch. 815 subch. 3, P.L. 2025 c. 650 Pt. N; Form PTET-ME) and
+  pass-through entity nonresident member withholding (36 M.R.S. § 5250-B(2)-(3); Form 941P-ME). -/
+def meCharges26 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := g.household.raw
+  let married := g.household.married
+  let filers := g.household.adults.take (if married then 2 else 1)
+  -- 1. Individual income tax (resident, or § 5111(4) nonresident ratio when `usState == "ME"`, `nonresident: true`,
+  --    and `meSourceIncome`/`meSourceWages` are provided)
+  let isMeNr := boolField h "nonresident" false
+  let hasMeSrc := (h.getObjVal? "meSourceIncome").toOption.isSome || (h.getObjVal? "meSourceWages").toOption.isSome
+  let pitCharges :=
+    if isMeNr && hasMeSrc then
+      match engineCompute pME g with
+      | none => []
+      | some r =>
+        if r.stAgi ≤ 0 then [] else
+        let src := min (pos (intField h "meSourceIncome") + pos (intField h "meSourceWages")) r.stAgi
+        let nrTax := divR .halfUp (pos r.gross * src) r.stAgi
+        [charge .pit "Maine income tax (nonresident)" src (fun _ => r.taxable) (fun _ => nrTax) (level := .state)
+          (statute := s!"36 M.R.S. § 5111(4) (2026): Maine nonresident individual income tax = resident-computed tax {r.gross} × (Maine AGI {src} / modified federal AGI {r.stAgi})")]
+    else engineCharges pME g
+  -- 2. Fiduciary income tax on estates and trusts (36 M.R.S. §§ 5160-5162, 5111(1-F), (7); Form 1041ME)
+  --    Taxed at § 5111 single individual rates including the 2026 2% surcharge above $1,000,000.
+  let fidObj := h.getObjValD "meFiduciary"
+  let fidInc := max (pos (intField h "fiduciaryTaxableIncome")) (pos (intField fidObj "taxableIncome"))
+  let fidCharges :=
+    if fidInc ≤ 0 then [] else
+    let fidTax := divR .halfUp (taxBp pME "single" fidInc) BP
+    [charge .pit "Maine fiduciary income tax" fidInc (fun _ => fidInc) (fun _ => fidTax) (level := .state)
+      (statute := s!"36 M.R.S. §§ 5160-5162, 5111(1-F), (7) (2026, Form 1041ME): estates and trusts taxed at single rates (5.8% <$27,400; 6.75% <$64,850; 7.15% <$1,000,000; 9.15% >=$1,000,000) on Maine taxable income {fidInc}")]
+  -- 3. Real Estate Withholding on nonresident sellers (36 M.R.S. § 5250-A(2), (3)(C); Form REW-1)
+  --    2.5% of total consideration; exempt when consideration is less than $100,000.
+  let rewObj := h.getObjValD "meRew"
+  let rewExplicit := pos (intField rewObj "salePrice")
+  let rewPrice := if rewExplicit > 0 then rewExplicit
+    else if isMeNr then pos (intField h "realEstateSalePrice") else 0
+  let rewCharges :=
+    if rewPrice ≤ 0 then [] else
+    let rewDue := if rewPrice < 100000 then 0 else divR .halfUp (rewPrice * 250) BP
+    [charge .pit "Maine real estate withholding" rewPrice (fun _ => rewPrice) (fun _ => rewDue) (level := .state)
+      (statute := s!"36 M.R.S. § 5250-A(2), (3)(C) (2026, Form REW-1): 2.5% buyer withholding of total sale consideration on nonresident transfer of Maine real property; exempt if consideration < $100,000")]
+  -- 4. Employer Wage Withholding (36 M.R.S. § 5250; 2026 MRS Withholding Tables Rev. Aug. 2026, Form 941ME)
+  --    Personal exemption allowance $5,300; withholding std ded Single $12,850 (phases out $102,250-$177,250) /
+  --    Married $28,550 (phases out $204,550-$354,550); brackets per § 5111(1-F),(3-F),(7).
+  let empObj := h.getObjValD "meEmployerWithholding"
+  let hasEmpWh := boolField h "employerWithholding" false || (h.getObjVal? "meEmployerWithholding").toOption.isSome
+  let adWages := isum (filers.map (fun a => pos a.wages))
+  let empWages := if pos (intField empObj "wages") > 0 then pos (intField empObj "wages")
+    else if adWages > 0 then adWages else pos (intField h "wages")
+  let empAllow := max (pos (intField h "withholdingAllowances")) (pos (intField empObj "allowances"))
+  let empWhCharges :=
+    if !hasEmpWh || empWages ≤ 0 then [] else
+    let whStd :=
+      if married then
+        if empWages ≤ 204550 then 28550
+        else if empWages ≥ 354550 then 0
+        else divR .halfUp (28550 * (354550 - empWages)) 150000
+      else
+        if empWages ≤ 102250 then 12850
+        else if empWages ≥ 177250 then 0
+        else divR .halfUp (12850 * (177250 - empWages)) 75000
+    let whBase := pos (empWages - whStd - empAllow * 5300)
+    let whTax := divR .halfUp (taxBp pME (if married then "mfj" else "single") whBase) BP
+    [charge .pit "Maine employer wage withholding" empWages (fun _ => whBase) (fun _ => whTax) (level := .state)
+      (statute := s!"36 M.R.S. § 5250 & 2026 MRS Withholding Tables (Rev. Aug. 2026, Form 941ME): annualized wages {empWages}, std ded {whStd}, {empAllow} allowances × $5,300, taxable {whBase}")]
+  -- 5. Non-wage & backup withholding at 5% flat rate (36 M.R.S. § 5255-B; Form 941ME)
+  let nonWagePay := pos (intField h "nonWagePayment") + pos (intField h "backupWithholdingAmount")
+  let nonWageCharges :=
+    if nonWagePay ≤ 0 then [] else
+    let nwTax := divR .halfUp (nonWagePay * 500) BP
+    [charge .pit "Maine non-wage and backup withholding" nonWagePay (fun _ => nonWagePay) (fun _ => nwTax) (level := .state)
+      (statute := s!"36 M.R.S. § 5255-B (2026, Form 941ME): 5% flat withholding on IRC-withheld non-wage payments ({nonWagePay})")]
+  -- 6. Elective Pass-Through Entity Tax (PTET-ME: 36 M.R.S. ch. 815 subch. 3, P.L. 2025 c. 650 Pt. N, eff. 2026)
+  --    Taxed at highest marginal § 5111 individual rate excluding the § 5111(7) 2% surcharge = 7.15%.
+  let ptetObj := h.getObjValD "mePtet"
+  let ptetInc := if pos (intField ptetObj "income") > 0 then pos (intField ptetObj "income")
+    else if boolField h "ptetElection" false then pos (intField h "passThroughIncome") else 0
+  let ptetCharges :=
+    if ptetInc ≤ 0 then [] else
+    let ptetTax := divR .halfUp (ptetInc * 715) BP
+    [charge .pit "Maine elective pass-through entity tax" ptetInc (fun _ => ptetInc) (fun _ => ptetTax) (level := .state)
+      (statute := s!"36 M.R.S. ch. 815 subch. 3 (P.L. 2025, c. 650, Pt. N; eff. 2026, Form PTET-ME): 7.15% (highest § 5111 rate excl. § 5111(7) surcharge) on qualified members' distributive share ({ptetInc})")]
+  -- 7. Pass-Through Entity nonresident member withholding (36 M.R.S. § 5250-B(2)-(3); Form 941P-ME)
+  --    7.15% on nonresident member's Maine-source income; exempt if annual share < $1,000.
+  let pteWhObj := h.getObjValD "mePteWithholding"
+  let pteNrShare := max (pos (intField h "nonresidentPteShare")) (pos (intField pteWhObj "nonresidentShare"))
+  let pteWhCharges :=
+    if pteNrShare ≤ 0 then [] else
+    let pteWhTax := if pteNrShare < 1000 then 0 else divR .halfUp (pteNrShare * 715) BP
+    [charge .pit "Maine pass-through entity nonresident withholding" pteNrShare (fun _ => pteNrShare) (fun _ => pteWhTax) (level := .state)
+      (statute := s!"36 M.R.S. § 5250-B(2)-(3) (2026, Form 941P-ME): 7.15% withholding on nonresident member's Maine-source share ({pteNrShare}); exempt if annual share < $1,000")]
+  pitCharges ++ fidCharges ++ rewCharges ++ empWhCharges ++ nonWageCharges ++ ptetCharges ++ pteWhCharges
+
+-- Unit checks for Maine 2026 additions (36 M.R.S. §§ 5111, 5125, 5160, 5250, 5250-A, 5250-B, 5255-B, PTET-ME)
+#guard divR .halfUp (taxBp pME "single" 50000) BP == 3115
+#guard divR .halfUp (taxBp pME "single" 34700) BP == 2082
+#guard divR .halfUp (taxBp pME "single" 57600) BP == 3628
+#guard divR .halfUp (taxBp pME "single" 47150) BP == 2922
+#guard divR .halfUp (taxBp pME "single" 28550) BP == 1667
+#guard divR .halfUp (400000 * 250) BP == 10000
+#guard divR .halfUp (200000 * 715) BP == 14300
+#guard divR .halfUp (40000 * 715) BP == 2860
+#guard divR .halfUp (10000 * 500) BP == 500
+
 def charges26 (st : String) (g : CanonGlobal) : List Charge :=
   if st == "MS" then msCharges26 g else
+  if st == "ME" then meCharges26 g else
   match lookup26 st with
   | some p => engineCharges p g
   | none => []
