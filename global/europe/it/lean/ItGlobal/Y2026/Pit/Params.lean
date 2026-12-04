@@ -269,10 +269,22 @@ theorem esonero_em_2024 (low : Bool) : esoneroBp13 2024 low false true = esonero
 theorem esonero_em_2025 (low : Bool) : esoneroBp13 2025 low false true = esoneroBp13 2025 low := by
   cases low <;> rfl
 
+-- Y2026
+/-- D.Lgs. 230/2021 art. 4 c. 11 ("Gli importi dell'assegno di cui all'articolo 1 ... e le relative soglie ISEE sono
+adeguati annualmente alle variazioni dell'indice del costo della vita", Normattiva vig=2026-06-30) and INPS circolare
+n. 7 del 30-01-2026 § 2 ("nell'anno 2025 la variazione percentuale, calcolata dall'ISTAT, è stata pari a +1,4%, a
+decorrere dal 1° gennaio 2026 i valori degli importi e delle maggiorazioni spettanti per l'AUU e delle relative soglie
+ISEE sono rideterminati nei valori indicati nella tabella allegata ... (Allegato n. 1)"): cumulative 2026 factor from
+2022 terms = 1,081 × 1,054 × 1,008 × 1,014 = 1,164567837888 ≈ 1,164567838 (over `auuFden = 10^9`). -/
+def auuFnum2026 : Int := 1164567838
+
+-- Y2026
 /-- D.Lgs. 230/2021 art. 4 c. 11 revaluation of the assegno unico, cumulated from 2022 terms (unrounded, as for
-2025): 2022 = 1; 2023 = 1,081; 2024 = 1,081 × 1,054 = 1,139374; 2025 `auuFnum`. -/
+2025): 2022 = 1; 2023 = 1,081; 2024 = 1,081 × 1,054 = 1,139374; 2025 `auuFnum`; 2026 `auuFnum2026` (+1,4 %, INPS circ.
+7/2026). -/
 def auuFnumY (y : Nat) : Int :=
-  if y ≤ 2022 then 1000000000 else if y = 2023 then 1081000000 else if y = 2024 then 1139374000 else auuFnum
+  if y ≤ 2022 then 1000000000 else if y = 2023 then 1081000000 else if y = 2024 then 1139374000
+  else if y = 2026 then auuFnum2026 else auuFnum
 
 /-- Months of assegno unico in the year: from March 2022 (D.Lgs. 230/2021 art. 10 cc. 2-5: ANF and the art. 65 L.
 448/1998 assegno for families with children cease "a decorrere dal 1° marzo 2022"; DL 73/2022 art. 38 c. 2:

@@ -5,6 +5,7 @@ import TvGlobal.Model
 # TV: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
 
+Updated (fixq_gs71, TV-02): added 2026 employer National Provident Fund contribution (`TvGlobal.Social.family26`, 10 % under Provident Fund Act Cap. 32.08 s. 12 and Contributions Regulations Cap. 32.08.4 Schedule 1 para 2) and removed `.sscEmployer` from 2026 `absent`.
 
 | 2025 family | 2026 |
 |---|---|
@@ -27,7 +28,8 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "Income Tax Act rates and the National Provident Fund rate not amended.",
     families := familyYear,
-    absent := [{ oecd := .sscEmployer, why := "List screen (on R9 fetches research/src/tv/r9/ilaws_*): Tuvalu legislation database (tuvalu-legislation.tv/cms, Acts and subsidiary legislation by year)." }, { oecd := .payroll, why := "List screen (on R9 fetches research/src/tv/r9/ilaws_*): Tuvalu legislation database (tuvalu-legislation.tv/cms, Acts and subsidiary legislation by year)." },
+    extra := [TvGlobal.Social.family26],
+    absent := [{ oecd := .payroll, why := "List screen (on R9 fetches research/src/tv/r9/ilaws_*): Tuvalu legislation database (tuvalu-legislation.tv/cms, Acts and subsidiary legislation by year)." },
                { oecd := .propertyRecurrent, why := "List screen (on R9 fetches research/src/tv/r9/ilaws_*): Tuvalu legislation database (tuvalu-legislation.tv/cms, Acts and subsidiary legislation by year)." },
                { oecd := .wealth, why := "List screen (on R9 fetches research/src/tv/r9/ilaws_*): Tuvalu legislation database (tuvalu-legislation.tv/cms, Acts and subsidiary legislation by year)." },
                { oecd := .estate, why := "List screen (on R9 fetches research/src/tv/r9/ilaws_*): Tuvalu legislation database (tuvalu-legislation.tv/cms, Acts and subsidiary legislation by year)." },
