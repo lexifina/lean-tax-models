@@ -1,5 +1,6 @@
 import RsGlobal.Y2026.Pit.Params
 import RsGlobal.Y2026.Req59NewlySettled
+import RsGlobal.Social
 
 -- Copied from the vendored 1.x `RsTax/Basic.lean` (namespace RsTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -142,6 +143,43 @@ def annualTotal (A : Int) (floorBp? : Option Int) (c : Canon) (rentT : Int) : In
   sumInts (perAdult.map fun (i, en, on, u40, _) =>
     annualTaxSplit A en on u40 (if i == depIdx then deps else 0))
 
+/-- 2026 self-employed SSC per adult (Закон о доприносима чл. 7-9, 12, 22(1)(2), 36-44, 52а(3), 66),
+matching `RsGlobal.Social.selfFamily26` (`inclLoss := true`). Used to compute net family income under ЗФППСД чл. 30(1)(1). -/
+def selfSscForAdult (floorBp? : Option Int) (a : Adult) : Int :=
+  if a.selfEmployment == 0 then 0
+  else
+    let b := RsGlobal.Social.selfAnnualBase minMonthlyBase maxMonthlyBase floorBp? a.wages
+      (if a.selfEmployment < 0 then 1 else a.selfEmployment)
+    let rates : List Int :=
+      if 0 < a.wages then [2400]
+      else if 0 < a.pension then [2400, 75]
+      else [2400, 1030, 75]
+    sumInts (rates.map fun r => divR .halfUp (b * r) BP)
+
+/-- 2026 means-tested child allowance (Дечији додатак, ЗФППСД чл. 2, 5, 26, 28, 30–33;
+Решење од 19.01.2026, Уредба Сл. гласник РС 30/2026 од 27.03.2026 [примена од 01.04.2026], Решење од 20.07.2026).
+Income test (чл. 30 ст. 1 т. 1): monthly net income per family member ≤ cenzus, evaluated exactly in para
+(`netAnnual * 100 ≤ cenzusPara * 12 * members`).
+Eligible children (чл. 26 ст. 1, 7): up to 4 children under age 19.
+Single-parent family (чл. 28, 31, 33): `c.adults.length == 1 && !c.married` uses +20 % cenzus (чл. 31 ст. 2;
+opt-in `"rs_singleParent30"` for +30 % under чл. 31 ст. 1) and +30 % monthly benefit (чл. 33 ст. 2). -/
+def decijiDodatak26 (c : Canon) (netAnnual : Int) : Int :=
+  let members : Int := (c.adults.length + c.children.length : Int)
+  let eligibleCount : Int := min 4 ((c.children.filter (fun ch => ch.age < 19)).length : Int)
+  if c.adults.isEmpty || eligibleCount ≤ 0 || members ≤ 0 then 0
+  else
+    let isSingle : Bool := c.adults.length == 1 && !c.married
+    let isSp30 : Bool := isSingle && (c.bool? "rs_singleParent30" == some true)
+    let subPeriod (monthsCount cenzBase cenz20 cenz30 amtBase amtSp30 : Int) : Int :=
+      let cenz := if isSp30 then cenz30 else if isSingle then cenz20 else cenzBase
+      let amt := if isSingle then amtSp30 else amtBase
+      if netAnnual * 100 ≤ cenz * 12 * members then monthsCount * eligibleCount * amt else 0
+    let totalPara :=
+      subPeriod 3 ddCenzusJan26 ddCenzusSp20Jan26 ddCenzusSp30Jan26 ddAmountJan26 ddAmountSp30Jan26 +
+      subPeriod 3 ddCenzusApr26 ddCenzusSp20Apr26 ddCenzusSp30Apr26 ddAmountApr26 ddAmountSp30Apr26 +
+      subPeriod 6 ddCenzusJul26 ddCenzusSp20Jul26 ddCenzusSp30Jul26 ddAmountJul26 ddAmountSp30Jul26
+    divR .halfUp totalPara 100
+
 def out (c : Canon) : Out :=
   let ws := c.adults.map (·.wages)
   let floorBp? := workingTimeBp? c
@@ -153,6 +191,12 @@ def out (c : Canon) : Out :=
   let annual := match c.int? "rs_avgAnnualSalary" with
     | some A => annualTotal A floorBp? c rentT
     | none => 0
+  let selfSsc := sumInts (c.adults.map (selfSscForAdult floorBp?))
+  let grossInc :=
+    sumInts (c.adults.map fun a => pos a.wages + pos a.selfEmployment + pos a.pension) +
+    pos c.interest + pos c.dividends + pos c.capitalGains + pos c.rentalIncome
+  let netForDd := pos (grossInc - (sal + selfT + capT + rentT + annual + soc + selfSsc))
+  let dd := decijiDodatak26 c netForDd
   let unsup :=
     (if (c.int? "rs_avgAnnualSalary").isNone then ["annual citizens' income tax (ZPDG art. 87-89): 2026 average annual salary not yet published by RZS (due Feb 2027); not computed (supply rs_avgAnnualSalary to compute it)"] else if annual > 0 then ["annual citizens' income tax (ZPDG art. 87-89): optional alternative-investment-fund credit (art. 89a) and SSC refund add-back (art. 87(6)) not modelled"] else []) ++
     (if floorBp?.isNone && ws.any belowFloor then ["monthly wage calculation uses twelve single-employer months and the minimum base (Zakon o doprinosima arts. 36, 40(1)); rs_workingTimeBp supplies the proportional base under arts. 39, 40(2)-(3); separate employment months and employers are not represented"] else []) ++
@@ -160,10 +204,12 @@ def out (c : Canon) : Out :=
     (if c.interest != 0 then ["interest: taxed at 15 %; interest on dinar deposits and state bonds is exempt (art. 65): not distinguished"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: compulsory-insurance pensions are exempt (art. 9 (1) 17); others not modelled"] else []) ++
     (if c.pensionContributions > 0 && !(ws.any (· > 0)) then ["pensionContributions: ZPDG art. 21a(1)(2) salary-tax exemption (8 101/8 449 RSD/mo in 2025; 8 449/8 677 in 2026) applies only to contributions withheld from wages by an employer; no wage income present"] else []) ++
+    (if !c.children.isEmpty then ["child benefits (ZFPPSD arts. 22-33): means-tested deciji dodatak modelled for up to 4 children under age 19 across 2026 sub-periods (single-parent +20 % cenzus default, rs_singleParent30 for +30 %, +30 % benefit); property/cadastral tests (arts. 29-30), school attendance and 13th payment (arts. 26(3), 33(4)), disability uplifts/age-26 extension (arts. 26(9), 33(2)-(3)), and parental allowance for newborns (roditeljski dodatak, arts. 22-24) not modelled"] else []) ++
     RsGlobal.Y2026.Req59NewlySettled.pitUnsupported c
   Out.make c "RS" "RSD" (sal + selfT + capT + rentT) (surtaxes := [("annualCitizensIncomeTax", annual)])
-    (employeeSocial := soc)
+    (employeeSocial := soc) (benefits := dd)
     (detail := [Out.d "salaryTax" sal, Out.d "selfEmploymentTax" selfT, Out.d "capitalIncomeTax" capT, Out.d "rentTax" rentT,
+                Out.d "decijiDodatak" dd,
                 Out.d "taxableIncome" (sumInts (c.adults.zipIdx.map fun (a, i) =>
                   let penA := penForAdult c i
                   if newlySettled c i a.wages then RsGlobal.Y2026.Req59NewlySettled.salaryTaxableBaseNs a.wages penA
@@ -192,5 +238,20 @@ def country : Country :=
 #guard salaryTaxWithPen 1200000 120000 == 68543
 -- With pen 60 000 (5k/mo < cap) -> 12 * (100000-34221-5000)*10% = 12 * 6 078 = 72 936
 #guard salaryTaxWithPen 1200000 60000 == 72936
+
+-- 2026 ZFPPSD arts. 26, 28, 30–33 child allowance (dečiji dodatak) guards
+-- 1a+3c @ 1 400 000 RSD: net 1 022 468, 21 301.42/mo/mem -> Apr-Jun & Jul-Dec single-parent (+20% cenzus, +30% amt) = 157 682
+#guard (out { id := "dd1", adults := [{ age := 35, wages := 1400000 }], children := [{ age := 5 }, { age := 8 }, { age := 12 }] }).benefits == 157682
+#guard (out { id := "dd0", adults := [{ age := 35, wages := 1400000 }], children := [] }).benefits == 0
+-- 2a married + 3c @ 1 400 000 RSD: net 1 022 468, 17 041.13/mo/mem -> Apr-Jun & Jul-Dec base cenzus & amt = 121 294
+#guard (out { id := "dd2", adults := [{ age := 35, wages := 1400000 }, { age := 35, wages := 0 }], married := true, children := [{ age := 5 }, { age := 8 }, { age := 12 }] }).benefits == 121294
+-- 1a+3c @ 300 000 RSD: net 177 492 -> all 3 sub-periods = 209 347
+#guard (out { id := "dd3", adults := [{ age := 35, wages := 300000 }], children := [{ age := 5 }, { age := 8 }, { age := 12 }] }).benefits == 209347
+-- 1a+5c @ 300 000 RSD: capped at 4 children (ZFPPSD art. 26(7)) = 279 129
+#guard (out { id := "dd4", adults := [{ age := 35, wages := 300000 }], children := [{ age := 2 }, { age := 4 }, { age := 6 }, { age := 8 }, { age := 10 }] }).benefits == 279129
+-- 1a+3c @ 10 000 000 RSD: above cenzus -> 0
+#guard (out { id := "dd5", adults := [{ age := 35, wages := 10000000 }], children := [{ age := 5 }, { age := 8 }, { age := 12 }] }).benefits == 0
+-- 1a+1c age 20 @ 300 000 RSD: outside age < 19 cutoff -> 0
+#guard (out { id := "dd6", adults := [{ age := 45, wages := 300000 }], children := [{ age := 20 }] }).benefits == 0
 
 end RsTax26

@@ -386,15 +386,6 @@ def pTX : PayrollParams :=
     cites := "DOL Significant Provisions Jan 2026; DOL Significant Provisions Jul 2026; Tex. Lab. Code § 201.082(1); Tex. Lab. Code §§ 201.082(1), 204.006(a); DOL Significant Provisions Jan & Jul 2026",
     notModelled := ["experience-rated employer UI rates (Tex. Lab. Code §§ 204.041-204.066): employer's assigned rate is an input (stateUiRatePct)", "industry-specific new-employer UI rate where NAICS average exceeds 2.7% (Tex. Lab. Code § 204.006(a)): 2026 TWC table unavailable (statutes.capitol.texas.gov LA.204)", "Employment and Training Investment Assessment (ETIA, Tex. Lab. Code § 204.123, historically 0.1% in DOL 2023 Comparison): omittedand 2026 applicability could not be verified on an official 2026 state page", "no employee UI or state paid family/medical leave, disability, or LTC payroll tax in Texas"] }
 
-
-def pUT : PayrollParams :=
-  { state := "UT",
-    stateName := "Utah",
-    contribs := [{ name := "unemployment insurance (employer, 1.1% statutory minimum new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 1100000, wageBase := 50700, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "Utah Code §§ 35A-4-208(2), 35A-4-303(4)(b)(iii),(5); US DOL ETA Significant Provisions Jan 2026" }],
-    deferKeys := [],
-    cites := "Utah Code §§ 35A-4-208(2) (75% of insured average fiscal year wage, $50,700 for 2026 per US DOL ETA Significant Provisions Jan 2026), 35A-4-303(1)-(5) (experience-rated benefit ratio 0.20%-7.20% per DOL Jan 2026, new-employer industry average rate with 1.1% statutory floor under § 35A-4-303(4)(b)(iii))",
-    notModelled := ["experience-rated employer UI benefit ratio (0.20% to 7.20% for 2026, DOL Jan 2026) and industry-specific new-employer NAICS average rate (Utah Code § 35A-4-303(5)): employer's assigned rate is an input via stateUiRatePct; default uses 1.1% statutory minimum new-employer rate under § 35A-4-303(4)(b)(iii)"] }
-
 def pVA : PayrollParams :=
   { state := "VA",
     stateName := "Virginia",
@@ -449,15 +440,7 @@ def pWV : PayrollParams :=
     cites := "US DOL ETA, Significant Provisions of State Unemployment Insurance Laws, effective January 2026 (Taxes: Wages Subject to Tax; New Employer Rate); W. Va. Code ch. 21A; US DOL ETA, Significant Provisions of State Unemployment Insurance Laws, effective January 2026 (Taxes: Wages Subject to Tax; New Employer Rate)",
     notModelled := ["experience-rated employer UI schedule: the employer's assigned rate is an input (stateUiRatePct)", "statute section not read: the wage base and the new-employer rate are the US DOL January 2026 table figures", "no employee UI contribution and no state disability / paid leave contribution in this state (none shown for 2026)"] }
 
-def pWY : PayrollParams :=
-  { state := "WY",
-    stateName := "Wyoming",
-    contribs := [{ name := "unemployment insurance (employer, assigned/industry rate override slot)", program := "ui", employer := true, oecd := "", rateE8 := 0, wageBase := 33800, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "W.S. 27-3-102(a)(xviii)(A) (taxable wage base 55% of statewide AAW rounded to lowest $100 = $33,800 in 2026); W.S. 27-3-503(a)-(f) (employer UI contributions; 0.10%-8.50% experience benefit ratio; new employer major industrial classification average, min 1.00%); W.S. 27-3-505(a)-(h) (adjustment factors, max 1.50%); US DOL ETA Significant Provisions of State Unemployment Insurance Laws (Jan 2026)" }],
-    deferKeys := [],
-    cites := "W.S. 27-3-102(a)(xviii)(A); W.S. 27-3-503(a)-(f); W.S. 27-3-505(a)-(h); US DOL ETA Significant Provisions of State Unemployment Insurance Laws (Jan 2026)",
-    notModelled := ["employer UI experience-rated benefit ratio (0.10% to 8.50% base under W.S. 27-3-503(e), DOL Jan 2026), new-employer major industrial classification average rate (min 1.00% under W.S. 27-3-503(f), IndAvg% in DOL Jan 2026), and annual adjustment factors (noncharged benefits plus fund balance adjustment, max 1.50% under W.S. 27-3-505(a)-(h)): WY has no single flat statewide new-employer rate, so default rateE8 is 0 and the employer's assigned total rate is an input via stateUiRatePct on the $33,800 taxable wage base", "2% delinquency tax rate increase under W.S. 27-3-503(b)", "no employee UI tax (W.S. 27-3-503(a)) and no state PFML/SDI payroll contribution in WY in 2026"] }
-
-def enabled : List (String × PayrollParams) := [("AK", pAK), ("AL", pAL), ("AR", pAR), ("AZ", pAZ), ("CA", pCA), ("CO", pCO), ("CT", pCT), ("DC", pDC), ("DE", pDE), ("FL", pFL), ("GA", pGA), ("HI", pHI), ("IA", pIA), ("ID", pID), ("IL", pIL), ("IN", pIN), ("KS", pKS), ("KY", pKY), ("MA", pMA), ("MD", pMD), ("ME", pME), ("MI", pMI), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("NC", pNC), ("ND", pND), ("NE", pNE), ("NH", pNH), ("NJ", pNJ), ("NV", pNV), ("NY", pNY), ("OH", pOH), ("OK", pOK), ("OR", pOR), ("PA", pPA), ("PR", pPR), ("RI", pRI), ("SC", pSC), ("SD", pSD), ("TN", pTN), ("TX", pTX), ("UT", pUT), ("VA", pVA), ("VI", pVI), ("VT", pVT), ("WA", pWA), ("WI", pWI), ("WV", pWV), ("WY", pWY)]
+def enabled : List (String × PayrollParams) := [("AK", pAK), ("AL", pAL), ("AR", pAR), ("AZ", pAZ), ("CA", pCA), ("CO", pCO), ("CT", pCT), ("DC", pDC), ("DE", pDE), ("FL", pFL), ("GA", pGA), ("HI", pHI), ("IA", pIA), ("ID", pID), ("IL", pIL), ("IN", pIN), ("KS", pKS), ("KY", pKY), ("MA", pMA), ("MD", pMD), ("ME", pME), ("MI", pMI), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("NC", pNC), ("ND", pND), ("NE", pNE), ("NH", pNH), ("NJ", pNJ), ("NV", pNV), ("NY", pNY), ("OH", pOH), ("OK", pOK), ("OR", pOR), ("PA", pPA), ("PR", pPR), ("RI", pRI), ("SC", pSC), ("SD", pSD), ("TN", pTN), ("TX", pTX), ("VA", pVA), ("VI", pVI), ("VT", pVT), ("WA", pWA), ("WI", pWI), ("WV", pWV)]
 
 def family : Family :=
   { name := "2100/2200 state payroll contributions (PayrollEngine26)", covers := [.sscEmployee, .sscEmployer, .payroll],

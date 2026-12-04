@@ -64,16 +64,61 @@ def car (w : Int) : Int := toEuros (carTicks w)
 def unemp (w : Int) : Int := toEuros (unempTicks w)
 def cmrc (w : Int) : Int := toEuros (cmrcTicks w)
 
+-- Y2026: CCSS/CAMTI statutory allocations familiales (Loi n° 595 du 15 juillet 1954 arts. 1–7;
+-- OS n° 1.447 du 28 décembre 1956 arts. 1, 5 bis; Loi n° 1.048 du 28 juillet 1982).
+-- Period 1 (Jan–Sep 2026, 9 months; 1.10.2025 scale, CSM Lettre d'information aux Travailleurs indépendants
+--   oct. 2025, copy of 2025-10-16, SHA-256 83a38905c9576ede75bddd38138b26e7c083221a93675338cd7833781153cefd):
+--   "Avant 3 ans : 171 € ; de 3 à 6 ans : 256,50 € ; de 6 à 10 ans : 307,80 € ; 10 ans et plus : 359,10 €".
+-- Period 2 (Oct–Dec 2026, 3 months; 1.10.2026 scale, CSM CCSS allocations-familiales page & Lettre d'info
+--   salariés oct. 2026, SHA-256 3f4dd7510f8dd55506e5d6db667db6ded4d3c63cc6b21ac7d58bb4cb54edd9d1):
+--   "0 - 3 ans : 175,10 € ; 3 - 6 ans : 262,70 € ; 6 - 10 ans : 315,20 € ; + 10 ans : 367,80 €".
+-- Conditions:
+--   - Qualifying activity (Loi 595 arts. 1, 3; Loi 1.048): modelled via `wages > 0 || selfEmployment > 0`
+--     (paid once per household per child under OS 1.447 art. 5 bis).
+--   - Monthly hours (OS 1.447 art. 1: >= 75h min, >= 145h full): not in Canon; full-time assumed.
+--   - Child age (Loi 595 art. 7(2°)): modelled as `age < 21` (ages 0–15 unconditional; ages 16–20 assume
+--     schooling, apprenticeship or disability as dependent children in Canon; no student flag in Canon).
+--   - Residence & non-cumul (Loi 595 arts. 3, 10): Monaco resident assumed; cross-border differential not modelled.
+--   - Extra-statutory social-action fund extras (allocation de rentrée, prime de scolarité, prime de fin d'année)
+--     and allocations prénatales (pregnancy not in Canon) are not modelled.
+/-- Monthly CCSS/CAMTI allocations familiales in euro cents per eligible child. -/
+def afMonthCents (p1Scale : Bool) (age : Nat) : Int :=
+  if age ≥ 21 then 0
+  else if p1Scale then
+    if age < 3 then 17100
+    else if age < 6 then 25650
+    else if age < 10 then 30780
+    else 35910
+  else
+    if age < 3 then 17510
+    else if age < 6 then 26270
+    else if age < 10 then 31520
+    else 36780
+
+/-- Annual 2026 allocations familiales in euro cents for one eligible child (9 months P1 + 3 months P2). -/
+def afChildCents (age : Nat) : Int :=
+  p1.months * afMonthCents true age + p2.months * afMonthCents false age
+
+/-- Annual 2026 CCSS/CAMTI allocations familiales in whole euros (half-up) for the household. -/
+def allocationsFamiliales (c : Canon) : Int :=
+  if c.adults.any (fun a => a.wages > 0 || a.selfEmployment > 0) then
+    divR .halfUp (sumInts (c.children.map fun ch => afChildCents ch.age)) 100
+  else 0
+
+#guard afChildCents 1 == 206430 && afChildCents 4 == 309660 && afChildCents 8 == 371580 && afChildCents 12 == 433530 && afChildCents 21 == 0
+
 def out (c : Canon) : Out :=
   let ws := c.adults.map (·.wages)
   let a := sumInts (ws.map car); let u := sumInts (ws.map unemp); let m := sumInts (ws.map cmrc)
+  let af := allocationsFamiliales c
   let uns :=
     (if c.str? "nationality" = some "french" then
       ["French national resident in Monaco: French income tax under the 1963 Franco-Monegasque convention, not modelled"] else [])
     ++ (if c.adults.any (fun a => a.selfEmployment > 0) then ["self-employed CAMTI and CARTI contributions: fixed quarterly amounts, on a line of their own (2300) on the 2026 key"] else [])
-  Out.make c "MC" "EUR" 0 (employeeSocial := a + u + m)
-    (detail := [Out.d "car" a, Out.d "unemploymentInsurance" u, Out.d "cmrc" m,
-      Out.dStr "note" "no Monegasque tax on residents' wages; rates and ceilings: Caisses Sociales de Monaco tables (official secondary)"])
+  Out.make c "MC" "EUR" 0 (employeeSocial := a + u + m) (benefits := af)
+    (detail := [Out.d "car" a, Out.d "unemploymentInsurance" u, Out.d "cmrc" m]
+      ++ (if af > 0 then [Out.d "allocationsFamiliales" af] else [])
+      ++ [Out.dStr "note" "no Monegasque tax on residents' wages; rates and ceilings: Caisses Sociales de Monaco tables (official secondary)"])
     (unsupported := uns)
 
 def country : Country :=
