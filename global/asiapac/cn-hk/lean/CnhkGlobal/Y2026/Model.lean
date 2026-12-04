@@ -3,6 +3,7 @@ import TaxKernel.Global2.MultiYear
 import CnhkGlobal.Y2026.Property
 import CnhkGlobal.Y2026.PitLine
 import CnhkGlobal.Y2026.Qdi
+import CnhkGlobal.Y2026.Req47Qdi14A
 
 /-!
 # Hong Kong, China: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -34,7 +35,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4100 recurrent taxes on immovable property" =>
     .same "Official RVD pages (2026-11-26): Cap. 116 s. 19 domestic rates use the 5/8/12 % progressive scale from 1 January 2025; this family applies year-specific RVD quarterly concessions for 2025/26 and 2026/27; Cap. 515 s. 8 Government Rent remains 3 % (B as 2025; exact Rating (Amendment) Ordinance 2024 text was not reachable through the official e-Legislation client check)"
   | "1200 corporate income tax and withholding" =>
-    .replace [Qdi.family.reuse 2026 "IRD page (Nov 2026): corporations 8.25 % on the first HK$2 m and 16.5 % above (two-tiered from 2018/19 onwards); official secondary, IRO Sch. 8 not read; withholding on non-residents: (HKLII Cap. 112 version 2026-05-22 vs 2025-07-25): ss. 14, 15, 20B, 21A, 26, Sch. 8A, 8B identical (A)"]
+    .replace [Req47Qdi14A.family.reuse 2026 "IRD page (Nov 2026): corporations 8.25 % on the first HK$2 m and 16.5 % above (two-tiered from 2018/19 onwards); official secondary, IRO Sch. 8 not read; withholding on non-residents: (HKLII Cap. 112 version 2026-05-22 vs 2025-07-25): ss. 14, 15, 20B, 21A, 26, Sch. 8A, 8B identical (A)"]
   | "4400 ad valorem stamp duty" => .replace CnhkGlobal.Y2026.avdFamilies26
   | _ => .unknown
 

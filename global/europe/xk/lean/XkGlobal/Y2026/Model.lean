@@ -1,5 +1,6 @@
 import TaxKernel.Global2
 import XkGlobal.Model
+import XkGlobal.Y2026.Req40GoldVat
 
 /-!
 # XK: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -38,11 +39,12 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "PwC Kosovo pages last reviewed 7.8.2026 (\"no significant corporate tax developments ... during the past year\"; none for individuals). PIT 0 % to EUR 3 000, 8 % to 5 400, 10 % above (PwC 7.8.2026) = the 1.x schedule (05/L-028 neni 6 as replaced by 08/L-142); employee pension 5 % unchanged.",
     families := familyYear,
+    extra := [XkGlobal.Y2026.Req40GoldVat.family],
     absent := [{ oecd := .wealth, why := "PwC Kosovo pages last reviewed 7.8.2026 (\"no significant corporate tax developments ... during the past year\"; none for individuals). \"There are no net wealth/worth taxes in Kosovo\" (PwC individua ..." },
                { oecd := .estate, why := "PwC Kosovo pages last reviewed 7.8.2026 (\"no significant corporate tax developments ... during the past year\"; none for individuals)." }] ++ [{ oecd := .transactions, why := "4400: no real-estate transfer tax and no stamp tax in 2026: kosovo-law screen of every law to 10.11.2026 (none touches 06/L-005) and PwC Kosovo 7.8.2026" }],
     notes := ["XK 2026: kernel 2.10.0 dated model; family statuses in XkGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => XkGlobal.F3Stack0.notes26 (base) args g ++ XkGlobal.F2Vehicles6.notes26 g ++ [] }
+    unsupported := fun args g => XkGlobal.F3Stack0.notes26 (base) args g ++ XkGlobal.F2Vehicles6.notes26 g ++ XkGlobal.Y2026.Req40GoldVat.notes g }
 
 def model : GlobalModel := XkGlobal.model.forYear plan
 
