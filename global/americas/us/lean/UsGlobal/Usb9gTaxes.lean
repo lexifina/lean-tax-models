@@ -923,6 +923,623 @@ def family : Family :=
 
 end MtTaxes
 
-def families : List Family := [family, MtProperty.family, MtTaxes.family]
+namespace AlLocalProp
+/-!
+# Alabama: Local general sales & use tax (ONE SPOT), local food sales & use tax, and ad valorem property tax (2026)
+
+
+Official sources read (all verified 2026-12-04):
+1. Ala. Code §§ 40-23-2, 40-23-40, 40-23-61, 40-23-62 as amended by 2025 HB 386 Enrolled (eff. June 1, 2025; state food rate 2% eff. Sept 1, 2025):
+   URL: https://alison.legislature.state.al.us/files/pdf/searchableinstruments/2025rs/hb386-enr.pdf
+   Held: (SHA256 ef24d4559c098186eb0c4274c7bb6c2c925484f2544872ab458b82866f200a34).
+   - § 40-23-40(a): "For purposes of county and municipal sales and use taxes, the sales tax rate on food shall be established as
+     the general or retail sales tax rate in effect in the county or municipality on June 15, 2023, unless otherwise provided by law...
+     no additional county or municipal sales and use taxes on food may be levied."
+   - § 40-23-40(b) (as amended by HB 386, eff. June 1, 2025): "to eliminate the restriction on the amount of rate cut and remove the
+     growth requirement"; local governing body may reduce local food sales/use tax by ordinance/resolution adopted at least 60 days
+     prior, effective October 1 following adoption.
+   - § 40-23-40(c): "may subsequently increase the rate on food not to exceed the rate in effect in the county or municipality on June 15, 2023".
+2. ALDOR Sales Tax & ONE SPOT pages:
+   - https://www.revenue.alabama.gov/tax-types/sales-tax/ (fetched 2026-12-04, SHA256 ebf1c3db9f76169b2e07ed2e8df084ee101f87d42d4b482e2d9a9a9473410b57):
+     "Sections 40-23-1 through 40-23-39, Code of Ala. 1975. 4% of gross proceeds of sale of tangible personal property. 2% of gross
+     proceeds of sale of food, as defined in 7 U.S.C. § 2011... In addition to the above, counties and municipalities may levy local
+     sales taxes ranging in rate between .10% to 5%."
+   - https://www.revenue.alabama.gov/sales-use/one-spot/ (fetched 2026-12-04, SHA256 e3cef1e5ad7dec84037f3b7d66cb3b723e5790f0ad55e83a20852ee6684b60fe):
+     "Act 2012-279 required the Alabama Department of Revenue to develop and make available to taxpayers an electronic single-point
+     of filing for state, county and/or municipal sales, use, and rental taxes" (state-administered and non-state-administered local taxes).
+3. ALDOR Property Tax Assessment & Homestead Exemptions pages (Ala. Code §§ 40-8-1, 40-9-19 to 40-9-21; Act 2013-295):
+   - https://www.revenue.alabama.gov/property-tax/property-tax-assessment/ (fetched 2026-12-04, SHA256 9ceaab71f6e726dc7a31c38819a8cffd0f0f3af7b407578d4a1b76c61e0a67ed):
+     "Appraised Value x Property Classification = Assessed Value"; Class I (utilities) 30%, Class II (all other) 20%, Class III
+     (agricultural, forest, single-family owner-occupied residential, historic) 10%, Class IV (private passenger autos/pickups) 15%;
+     "Assessed Value X Millage Rate = Unadjusted Tax Bill" (1 mill = $0.001); "Unadjusted Tax Bill - Exemptions = Adjusted Tax Bill".
+   - https://www.revenue.alabama.gov/property-tax/homestead-exemptions/ (fetched 2026-12-04, SHA256 7a3896984cfc6307940d4b0817b57b08cab77fab39021abab32e6f092d735db3):
+     Homestead <= 160 acres single-family owner-occupied dwelling: H-1 ($4,000 state, $2,000 county assessed value; local option up to $4,000),
+     H-2 (age 65+ AL AGI < $12,000 or blind: exempt state, up to $5,000 county, no county school tax), H-3 (age 65+ federal combined taxable
+     income <= $12,000 or permanently & totally disabled: exempt all ad valorem taxes), H-4 (age 65+ AL AGI > $12,000: exempt state, regular
+     $2,000 / local option up to $4,000 county).
+
+Conditions check:
+- All rules guarded strictly to tax year 2026 (`g.year == 2026`) and triggered only when their dedicated input object is supplied
+  (`alLocalSalesUse`, `alLocalFoodSales`, `alPropertyTax`), so existing rows without those keys are completely unchanged.
+- Local rates and millage rates vary by county/municipality and are taken as explicit input flags (not hardcoded).
+- Property lien date (Oct 1) and ordinance adoption timing (>=60 days before Oct 1) are outside single-year valuation unless flagged.
+-/
+
+def alLocalSalesCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match input g "alLocalSalesUse" with
+  | none => []
+  | some o =>
+    let price :=
+      if has o "price" then pos (intField o "price")
+      else if has o "grossSales" then pos (intField o "grossSales")
+      else pos (intField o "taxableSales")
+    if price <= 0 then [] else
+    let countyBp := pos (intField o "countyRateBp")
+    let muniBp := pos (intField o "municipalRateBp")
+    let localBp := if countyBp + muniBp > 0 then countyBp + muniBp else pos (intField o "localRateBp")
+    let includeState := if has o "includeStateTax" then boolField o "includeStateTax" else true
+    let isUse := boolField o "isUseTax"
+    let kindLbl := if isUse then "use" else "sales"
+    let stCh :=
+      if includeState then
+        [charge .salesTax (s!"Alabama state general {kindLbl} tax (4%)") price id
+          (fun b => divR .halfUp (b * 400) 10000)
+          (level := .state)
+          (statute := "Ala. Code §§ 40-23-2(1), 40-23-61(a) (4% general state rate, 2026)")]
+      else []
+    let locCh :=
+      if localBp > 0 then
+        [charge .salesTax (s!"Alabama local county/municipal general {kindLbl} tax (ONE SPOT)") price id
+          (fun b => divR .halfUp (b * localBp) 10000)
+          (level := .local)
+          (statute := s!"Ala. Code §§ 40-23-2, 40-23-61; Act 2012-279 ONE SPOT (local {localBp} bp, 2026)")]
+      else []
+    stCh ++ locCh
+
+def alLocalFoodEffBp (o : Json) : Int :=
+  let cap := pos (intField o "june2023LocalRateBp")
+  let desired :=
+    if has o "localFoodRateBp" then pos (intField o "localFoodRateBp")
+    else if has o "reductionBp" then pos (cap - pos (intField o "reductionBp"))
+    else cap
+  if cap > 0 then min desired cap else desired
+
+def alLocalFoodCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match input g "alLocalFoodSales" with
+  | none => []
+  | some o =>
+    let sales := if has o "foodSales" then pos (intField o "foodSales") else pos (intField o "price")
+    if sales <= 0 then [] else
+    let effLocalBp := alLocalFoodEffBp o
+    let includeState := if has o "includeStateFoodTax" then boolField o "includeStateFoodTax" else true
+    let isUse := boolField o "isUseTax"
+    let kindLbl := if isUse then "use" else "sales"
+    let stCh :=
+      if includeState then
+        [charge .salesTax (s!"Alabama state food {kindLbl} tax (2%)") sales id
+          (fun b => divR .halfUp (b * 200) 10000)
+          (level := .state)
+          (statute := "Ala. Code §§ 40-23-2(7), 40-23-61(f) as amended by 2025 HB 386 (2% state food rate, 2026)")]
+      else []
+    let locCh :=
+      if effLocalBp > 0 then
+        [charge .salesTax (s!"Alabama local food {kindLbl} tax (capped at June 15, 2023 rate)") sales id
+          (fun b => divR .halfUp (b * effLocalBp) 10000)
+          (level := .local)
+          (statute := s!"Ala. Code § 40-23-40 as amended by 2025 HB 386 eff. June 1, 2025 (local food {effLocalBp} bp, 2026)")]
+      else []
+    stCh ++ locCh
+
+def alAssessPct (cls : Int) : Int :=
+  match cls with
+  | 1 => 30
+  | 2 => 20
+  | 3 => 10
+  | 4 => 15
+  | _ => 0
+
+def alPropertyCalc (o : Json) : Int × Int × Int :=
+  let appraised := pos (intField o "appraisedValue")
+  let cls := if has o "propertyClass" then intField o "propertyClass" else 3
+  let pct := alAssessPct cls
+  let assessed := divR .halfUp (appraised * pct) 100
+  let stMills := pos (intField o "stateMillsHundredths")
+  let ctyMills := pos (intField o "countyMillsHundredths")
+  let schMills := pos (intField o "countySchoolMillsHundredths")
+  let munMills := pos (intField o "municipalMillsHundredths")
+  let acresOk := !has o "acres" || intField o "acres" <= 160
+  let hType := if cls == 3 && acresOk then (strField o "homesteadType").toUpper else "NONE"
+  let cLim :=
+    if has o "countyHomesteadLimit" then min 4000 (pos (intField o "countyHomesteadLimit")) else 2000
+  let (stBase, ctyBase, schBase, munBase) :=
+    match hType with
+    | "H3" | "H-3" => (0, 0, 0, 0)
+    | "H2" | "H-2" => (0, pos (assessed - 5000), 0, assessed)
+    | "H4" | "H-4" => (0, pos (assessed - cLim), assessed, assessed)
+    | "H1" | "H-1" => (pos (assessed - 4000), pos (assessed - cLim), assessed, assessed)
+    | _ => (assessed, assessed, assessed, assessed)
+  let stTax := divR .halfUp (stBase * stMills) 100000
+  let locTax := divR .halfUp (ctyBase * ctyMills + schBase * schMills + munBase * munMills) 100000
+  (assessed, stTax, locTax)
+
+def alPropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match input g "alPropertyTax" with
+  | none => []
+  | some o =>
+    let appraised := pos (intField o "appraisedValue")
+    if appraised <= 0 then [] else
+    let (assessed, stTax, locTax) := alPropertyCalc o
+    let stCh :=
+      if pos (intField o "stateMillsHundredths") > 0 then
+        [charge .propertyRecurrent "Alabama state ad valorem property tax" assessed id (fun _ => stTax)
+          (level := .state)
+          (statute := "Ala. Code §§ 40-8-1, 40-9-19 to 40-9-21 (assessment ratios & homestead exemptions, 2026)")]
+      else []
+    let locCh :=
+      if pos (intField o "countyMillsHundredths") + pos (intField o "countySchoolMillsHundredths") + pos (intField o "municipalMillsHundredths") > 0 then
+        [charge .propertyRecurrent "Alabama local ad valorem property tax" assessed id (fun _ => locTax)
+          (level := .local)
+          (statute := "Ala. Code §§ 40-8-1, 40-9-19 to 40-9-21 (county/municipal/school millage & homestead, 2026)")]
+      else []
+    stCh ++ locCh
+
+-- Hand-checked 2026 guards
+#guard alLocalFoodEffBp (Json.mkObj [("june2023LocalRateBp", toJson (400 : Int)), ("reductionBp", toJson (200 : Int))]) == 200
+#guard alLocalFoodEffBp (Json.mkObj [("june2023LocalRateBp", toJson (300 : Int)), ("localFoodRateBp", toJson (450 : Int))]) == 300
+#guard alPropertyCalc (Json.mkObj [("appraisedValue", toJson (200000 : Int)), ("propertyClass", toJson (3 : Int)), ("homesteadType", toJson "H1"), ("stateMillsHundredths", toJson (650 : Int)), ("countyMillsHundredths", toJson (2000 : Int)), ("countySchoolMillsHundredths", toJson (1000 : Int)), ("municipalMillsHundredths", toJson (1500 : Int))]) == (20000, 104, 860)
+#guard alPropertyCalc (Json.mkObj [("appraisedValue", toJson (300000 : Int)), ("propertyClass", toJson (2 : Int)), ("stateMillsHundredths", toJson (650 : Int)), ("countyMillsHundredths", toJson (2500 : Int))]) == (60000, 390, 1500)
+#guard alPropertyCalc (Json.mkObj [("appraisedValue", toJson (200000 : Int)), ("propertyClass", toJson (3 : Int)), ("homesteadType", toJson "H3"), ("stateMillsHundredths", toJson (650 : Int)), ("countyMillsHundredths", toJson (2000 : Int))]) == (20000, 0, 0)
+
+def family : Family :=
+  { name := "AL local sales/use, local food sales/use, and ad valorem property tax (2026)",
+    covers := [],
+    run := fun _ g _ => alLocalSalesCharges g ++ alLocalFoodCharges g ++ alPropertyCharges g }
+
+end AlLocalProp
+
+
+namespace VtLandGains
+
+/-- Vermont Land Gains Tax (32 V.S.A. Ch. 236, §§ 10001-10003; as amended by H.541 of 2019,
+effective Jan. 1, 2020, in force for tax year 2026).
+Official Vermont Department of Taxes sources fetched 2026-12-04:
+- Form LGT-178 Instructions (https://tax.vermont.gov/instructions/form-LGT-178,
+  sha256 f1778e9fc741b025a795a36748b8e5e3805372e7345672e05bd6b02545d44f39):
+  Line I2: "Divide Line I1 by Line H4 and round to the next highest whole number."
+  Line I4 Table: Gain, as a Percentage of Basis (0%-99% / 100%-199% / 200% or More):
+    Less than 4 months:              60% / 70%   / 80%
+    4 months, but less than 8 months: 35% / 52.5% / 70%
+    8 months, but less than 1 year:  30% / 45%   / 60%
+    1 year, but less than 2 years:   25% / 37.5% / 50%
+    2 years, but less than 3 years:  20% / 30%   / 40%
+    3 years, but less than 4 years:  15% / 22.5% / 30%
+    4 years, but less than 5 years:  10% / 15%   / 20%
+    5 years, but less than 6 years:   5% /  7.5% / 10%
+  Line I5: "Multiply Line I3 by Line I4 to calculate the Land Gains Tax Due for this transfer."
+- Form LGT-178 (https://tax.vermont.gov/sites/tax/files/documents/LGT-178.pdf,
+  sha256 a93c4c39eeef1190aa0de0557bf4a51f49a89a03b1df246519ba907e3671f5f1):
+  "NOTE: H.541 of the 2019 Legislative Session changed the definition of 'land' subject to the Land
+  Gains Tax to encompass only Vermont land that has been purchased and subdivided by the transferor
+  within six years prior to the sale or exchange of the land, or timber or rights to timber when
+  sold within six years of their purchase, provided the underlying land is also sold within six
+  years."
+- Pub. GB-1294 (Rev. Aug. 2024, https://tax.vermont.gov/sites/tax/files/documents/GB-1294.pdf,
+  sha256 4eabd64f4aed73245b0198df81ea8da6d74bf9a4ae02d1ab13e719b8a14a91b1):
+  "A Land Gains Tax return is not required if the land being sold has not been subdivided even if
+  owned fewer than six years."
+
+Conditions:
+- Holding period < 6 years (72 months): modelled (`holdingMonths` or `holdingYears * 12`).
+- Purchased & subdivided by transferor (or timber with underlying land sold within 6 years):
+  input flags (`subdivided`, default true inside explicit `vtLandGains` object; `timberWithUnderlyingLand`).
+- Exemptions (E1 codes 01-08: principal residence up to 10/25 acres, builder, agricultural,
+  affordable housing, other): input flags (`exempt`, `totalAcres`, `exemptAcres`, `affordableHousingHalf`).
+- Building/land gain allocation (Schedule LGT-179 Section A): input flag (`landShareBp`, default 10000).
+- Foreclosure basis (Schedule LGT-181) and buyer 10% withholding (Form LGT-177): not modelled separately.
+Guarded strictly to tax year 2026 and explicit `vtLandGains` input key. -/
+
+def vtLandGainsRateBp (holdingMonths : Int) (gainPct : Int) : Int :=
+  if holdingMonths < 0 || holdingMonths >= 72 then 0
+  else
+    let col : Int :=
+      if gainPct >= 200 then 2
+      else if gainPct >= 100 then 1
+      else 0
+    if holdingMonths < 4 then
+      if col == 0 then 6000 else if col == 1 then 7000 else 8000
+    else if holdingMonths < 8 then
+      if col == 0 then 3500 else if col == 1 then 5250 else 7000
+    else if holdingMonths < 12 then
+      if col == 0 then 3000 else if col == 1 then 4500 else 6000
+    else if holdingMonths < 24 then
+      if col == 0 then 2500 else if col == 1 then 3750 else 5000
+    else if holdingMonths < 36 then
+      if col == 0 then 2000 else if col == 1 then 3000 else 4000
+    else if holdingMonths < 48 then
+      if col == 0 then 1500 else if col == 1 then 2250 else 3000
+    else if holdingMonths < 60 then
+      if col == 0 then 1000 else if col == 1 then 1500 else 2000
+    else
+      if col == 0 then 500 else if col == 1 then 750 else 1000
+
+def vtLandGainsCalc (salePrice sellingExpenses basis gainOv : Int)
+    (holdingMonths : Int) (subdivided timberWithLand exempt affordableHalf : Bool)
+    (landShareBp totalAcres exemptAcres : Int) : Int × Int × Int :=
+  if holdingMonths < 0 || holdingMonths >= 72 then (0, 0, 0)
+  else if !subdivided && !timberWithLand then (0, 0, 0)
+  else
+    let totalGain :=
+      if gainOv > 0 then gainOv
+      else pos (salePrice - pos sellingExpenses - pos basis)
+    if totalGain <= 0 then (0, 0, 0)
+    else
+      -- Line I2: "Divide Line I1 by Line H4 and round to the next highest whole number."
+      let gainPct : Int :=
+        if basis <= 0 then 200
+        else (totalGain * 100 + basis - 1) / basis
+      let landGain :=
+        if landShareBp <= 0 then 0
+        else if landShareBp >= 10000 then totalGain
+        else divR .halfUp (totalGain * landShareBp) 10000
+      let taxableGain :=
+        if exempt then 0
+        else if totalAcres > 0 && exemptAcres > 0 then
+          if exemptAcres >= totalAcres then 0
+          else divR .halfUp (landGain * (totalAcres - exemptAcres)) totalAcres
+        else landGain
+      let rateBp := vtLandGainsRateBp holdingMonths gainPct
+      let rawTax := bpOf taxableGain rateBp
+      let finalTax := if affordableHalf then divR .halfUp rawTax 2 else rawTax
+      (taxableGain, rateBp, finalTax)
+
+#guard vtLandGainsRateBp 2 250 == 8000
+#guard vtLandGainsRateBp 3 99 == 6000
+#guard vtLandGainsRateBp 4 100 == 5250
+#guard vtLandGainsRateBp 8 150 == 4500
+#guard vtLandGainsRateBp 12 200 == 5000
+#guard vtLandGainsRateBp 35 50 == 2000
+#guard vtLandGainsRateBp 48 199 == 1500
+#guard vtLandGainsRateBp 66 120 == 750
+#guard vtLandGainsRateBp 72 250 == 0
+#guard (vtLandGainsCalc 350000 0 100000 0 2 true false false false 10000 0 0) == (250000, 8000, 200000)
+#guard (vtLandGainsCalc 250000 0 100000 0 6 true false false false 10000 0 0) == (150000, 5250, 78750)
+#guard (vtLandGainsCalc 360000 10000 200000 0 18 true false false false 10000 0 0) == (150000, 2500, 37500)
+
+def r_vt_16d903e2 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match input g "vtLandGains" with
+  | none => []
+  | some o =>
+    let st := strField o "state"
+    if st != "" && st != "VT" then [] else
+    let salePrice := pos (intField o "salePrice")
+    let sellingExpenses := pos (intField o "sellingExpenses")
+    let basis := pos (intField o "basis")
+    let gainOv := pos (intField o "gain")
+    let holdingMonths :=
+      if has o "holdingMonths" then intField o "holdingMonths"
+      else if has o "holdingYears" then intField o "holdingYears" * 12
+      else 0
+    let subdivided := if has o "subdivided" then boolField o "subdivided" else true
+    let timberWithLand := boolField o "timberWithUnderlyingLand"
+    let exempt := boolField o "exempt"
+    let affordableHalf := boolField o "affordableHousingHalf"
+    let landShareBp := if has o "landShareBp" then intField o "landShareBp" else 10000
+    let totalAcres := pos (intField o "totalAcres")
+    let exemptAcres := pos (intField o "exemptAcres")
+    let (taxableGain, rateBp, tax) :=
+      vtLandGainsCalc salePrice sellingExpenses basis gainOv holdingMonths
+        subdivided timberWithLand exempt affordableHalf landShareBp totalAcres exemptAcres
+    if tax <= 0 then [] else
+    [charge .transactions "Vermont Land Gains Tax" taxableGain id (fun _ => tax)
+       (level := .state)
+       (statute := s!"32 V.S.A. Ch. 236 (§§ 10001-10003; H.541 of 2019): months={holdingMonths}, rateBp={rateBp}; 2026")]
+
+def family : Family :=
+  { name := "VT Land Gains Tax (2026)",
+    covers := [],
+    run := fun _ g _ => r_vt_16d903e2 g }
+
+end VtLandGains
+
+namespace IlRules
+
+private def strField (o : Json) (k : String) : String :=
+  match o.getObjVal? k with
+  | .ok (.str s) => s
+  | _ => ""
+
+private def ilSlice (x lo hi : Int) : Int := max 0 (min x hi - lo)
+
+/-!
+### Illinois Estate Tax (35 ILCS 405/2(b), 405/2(b-1), 405/3(b)-(c))
+Rows: USC-IL-a3174d8b, USC-IL-4d40fc66, USC-IL-7353e6a1, USC-IL-fb2fc9b6.
+Official sources:
+- 35 ILCS 405/2(b), (b-1) (ilga.gov, archived copy): "full credit calculable under Section 2011 or
+  Section 2604 of the Internal Revenue Code as the credit would have been computed and allowed under the Internal
+  Revenue Code as in effect on December 31, 2001 ... recognizing the exclusion amount of only ... (iii) $4,000,000
+  for persons dying on or after January 1, 2013, and with reduction to the adjusted taxable estate for any qualified
+  terminable interest property election as defined in subsection (b-1)".
+- 35 ILCS 405/3(c): nonresident/out-of-state situs apportionment = credit * (ilSitusGross / totalGross).
+- Official IL Attorney General Estate Tax Calculator (CalcHtm.js, illinoisattorneygeneral.gov, fetched 2026-12-04):
+  interrelated IRC § 2011(b) 20-bracket table (0.8%-16%) with $60,000 adjustment and 40% interrelated federal cliff
+  cap where (fedt - T - 4,000,000) * 40% < T => T = 2 * (fedt - 4,000,000) / 7.
+  Fixed $4,000,000 exclusion per decedent with no federal DSUE portability.
+-/
+
+private def ilEstateBrackets : List (Int × Int × Int × Int) :=
+  [ (0,        40000,    0,       0),
+    (40000,    90000,    0,       80),
+    (90000,    140000,   400,     160),
+    (140000,   240000,   1200,    240),
+    (240000,   440000,   3600,    320),
+    (440000,   640000,   10000,   400),
+    (640000,   840000,   18000,   480),
+    (840000,   1040000,  27600,   560),
+    (1040000,  1540000,  38800,   640),
+    (1540000,  2040000,  70800,   720),
+    (2040000,  2540000,  106800,  800),
+    (2540000,  3040000,  146800,  880),
+    (3040000,  3540000,  190800,  960),
+    (3540000,  4040000,  238800,  1040),
+    (4040000,  5040000,  290800,  1120),
+    (5040000,  6040000,  402800,  1200),
+    (6040000,  7040000,  522800,  1280),
+    (7040000,  8040000,  650800,  1360),
+    (8040000,  9040000,  786800,  1440),
+    (9040000,  10040000, 930800,  1520),
+    (10040000, 0,        1082800, 1600) ]
+
+private def solveIl2011 (ilt : Int) : Int × Int :=
+  let rec go : List (Int × Int × Int × Int) → Int × Int
+    | [] => (0, 1)
+    | (e, hi, c, r) :: rest =>
+      let num := 10000 * c + r * (ilt - 60000 - e)
+      let den := 10000 + r
+      let zNum := (ilt - 60000) * den - num
+      let loOk := zNum >= e * den
+      let hiOk := hi == 0 || zNum < hi * den
+      if loOk && hiOk then (max 0 num, den) else go rest
+  go ilEstateBrackets
+
+private def ilEstateTaxCalc (ilt fedt : Int) : Int :=
+  if fedt <= 4000000 || ilt <= 0 then 0
+  else
+    let (tNum, tDen) := solveIl2011 ilt
+    -- Cliff cap: (fedt - T - 4,000,000) * 40% < T  <=>  40 * (fedt - 4,000,000) * tDen < 140 * tNum
+    if 40 * (fedt - 4000000) * tDen < 140 * tNum then
+      divR .halfUp (2 * (fedt - 4000000)) 7
+    else
+      divR .halfUp tNum tDen
+
+def r_il_estate (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match input g "ilEstateTax" with
+  | none => []
+  | some o =>
+    let rawTte :=
+      if has o "tentativeTaxableEstate" then pos (intField o "tentativeTaxableEstate")
+      else
+        pos (intField o "grossEstate"
+             - pos (intField o "deductions")
+             - pos (intField o "maritalDeduction")
+             - pos (intField o "charitableDeduction"))
+    -- 35 ILCS 405/2(b-1): IL-only QTIP deduction (IRC § 2056(b)(7)) and surviving spouse inclusion (IRC § 2044)
+    let qtipDed := pos (intField o "ilQtipElection")
+    let qtipInc := pos (intField o "ilQtipInclusion2044")
+    let ilt := pos (rawTte - qtipDed + qtipInc)
+    let adjGifts := pos (intField o "adjustedTaxableGifts")
+    let fedt := ilt + adjGifts
+    -- 35 ILCS 405/2(b): fixed $4,000,000 exclusion per decedent; federalDsue (portability) is not recognized
+    let baseTax := ilEstateTaxCalc ilt fedt
+    let ilSitus := pos (intField o "ilSitusGross")
+    let totGross := pos (intField o "totalGross")
+    let finalTax :=
+      if ilSitus > 0 && totGross > 0 && ilSitus < totGross then
+        divR .halfUp (baseTax * ilSitus) totGross
+      else baseTax
+    [charge .estate "Illinois estate tax" ilt id (fun _ => finalTax)
+       (level := .state)
+       (statute := s!"35 ILCS 405/2(b), 405/2(b-1), 405/3(b)-(c); {g.year}")]
+
+/-!
+### Illinois Utility Excise Taxes (35 ILCS 640/2-4, 615/2, 173/5-10)
+Row: USC-IL-f3bb35ec.
+Official sources (ilga.gov, archived copy):
+- 35 ILCS 640/2-4(a) Electricity Excise Tax: 10 monthly kWh tiers from 0.330 cents/kWh (first 2,000 kWh) down to
+  0.202 cents/kWh (over 20,000,000 kWh); "in lieu of the foregoing rates, the tax is imposed on a self-assessing
+  purchaser at the rate of 5.1% of the self-assessing purchaser's purchase price".
+- 35 ILCS 615/2 Gas Revenue Tax: lesser of 2.4 cents per therm or 5% of gross receipts per billing period.
+- 35 ILCS 173/5-10 Gas Use Tax: self-assessing purchaser lesser of 2.4 cents/therm or 5% of purchase price;
+  alternate rate via delivering supplier 2.4 cents/therm.
+-/
+
+private def ilElecMicroUsd (kwh : Int) : Int :=
+  ilSlice kwh 0 2000 * 3300
+  + ilSlice kwh 2000 50000 * 3190
+  + ilSlice kwh 50000 100000 * 3030
+  + ilSlice kwh 100000 500000 * 2970
+  + ilSlice kwh 500000 1000000 * 2860
+  + ilSlice kwh 1000000 3000000 * 2700
+  + ilSlice kwh 3000000 5000000 * 2540
+  + ilSlice kwh 5000000 10000000 * 2330
+  + ilSlice kwh 10000000 20000000 * 2070
+  + pos (kwh - 20000000) * 2020
+
+def r_il_utility (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match input g "ilUtilityExcise" with
+  | none => []
+  | some o =>
+    let months := let m := intField o "months"; if m > 0 then m else 1
+    let elecKwh := pos (intField o "electricityKwh")
+    let elecPrice := pos (intField o "electricityPurchasePrice")
+    let elecSelf := boolField o "selfAssessingElectricity"
+    let elecCharges :=
+      if elecSelf && elecPrice > 0 then
+        let tax := bpOf (elecPrice * months) 510
+        [charge .excise "Illinois electricity excise tax" (elecPrice * months) id (fun _ => tax)
+           (level := .state) (statute := s!"35 ILCS 640/2-4(a) (self-assessing 5.1%); {g.year}")]
+      else if elecKwh > 0 then
+        let tax := divR .halfUp (ilElecMicroUsd elecKwh * months) 1000000
+        [charge .excise "Illinois electricity excise tax" (elecKwh * months) id (fun _ => tax)
+           (level := .state) (statute := s!"35 ILCS 640/2-4(a) (10-tier kWh schedule); {g.year}")]
+      else []
+    let grTherms := pos (intField o "gasRevenueTherms")
+    let grReceipts := pos (intField o "gasRevenueGrossReceipts")
+    let grExempt := boolField o "subjectToGasUseTax"
+    let grCharges :=
+      if grTherms > 0 || grReceipts > 0 then
+        let tax :=
+          if grExempt then 0
+          else
+            let byTherm := divR .halfUp (grTherms * 24) 1000
+            let byPct := bpOf grReceipts 500
+            if grTherms > 0 && grReceipts > 0 then min byTherm byPct
+            else if grTherms > 0 then byTherm
+            else byPct
+        [charge .excise "Illinois gas revenue tax" (max grReceipts grTherms) id (fun _ => tax)
+           (level := .state) (statute := s!"35 ILCS 615/2 (lesser of 2.4c/therm or 5% gross receipts); {g.year}")]
+      else []
+    let guTherms := pos (intField o "gasUseTherms")
+    let guPrice := pos (intField o "gasUsePurchasePrice")
+    let guAlt := boolField o "alternateRate"
+    let guExempt := boolField o "dceoCertified"
+    let guCharges :=
+      if guTherms > 0 || guPrice > 0 then
+        let tax :=
+          if guExempt then 0
+          else
+            let byTherm := divR .halfUp (guTherms * 24) 1000
+            let byPct := bpOf guPrice 500
+            if guAlt || guPrice <= 0 then byTherm
+            else if guTherms > 0 then min byTherm byPct
+            else byPct
+        [charge .excise "Illinois gas use tax" (max guPrice guTherms) id (fun _ => tax)
+           (level := .state) (statute := s!"35 ILCS 173/5-10 (2.4c/therm or lesser of 2.4c/therm & 5%); {g.year}")]
+      else []
+    elecCharges ++ grCharges ++ guCharges
+
+/-!
+### Illinois ROT Sourcing & Equipment Exemptions (35 ILCS 120/2-12, 120/2-10, 120/2-5(2), (14))
+Rows: USC-IL-a809b16b (origin vs destination sourcing), USC-IL-5673d3ab (manufacturing & farm machinery exemptions).
+Official sources (ilga.gov, archived copy):
+- 35 ILCS 120/2-12 (P.A. 103-592 & P.A. 103-983 eff. Jan 1, 2025): Illinois retailers selling from an IL location use
+  origin-based local sourcing; remote retailers (§ 2-12(6)), marketplace facilitators (§ 2-12(7)), and eff. Jan 1, 2025
+  retailers fulfilling from outside IL (§ 2-12(8)) use destination-based local sourcing. State ROT is 6.25% (35 ILCS 120/2-10).
+- 35 ILCS 120/2-5(14): 100% ROT exemption for machinery and equipment used primarily in manufacturing or assembling
+  tangible personal property.
+- 35 ILCS 120/2-5(2): 100% ROT exemption for farm machinery and equipment used primarily in production agriculture.
+-/
+
+def r_il_sourcing (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match input g "ilSalesSourcing" with
+  | none => []
+  | some o =>
+    let sales := pos (intField o "grossReceipts")
+    if sales <= 0 then [] else
+    let st := strField o "sellerType"
+    let isDest :=
+      boolField o "destinationSourced"
+      || st == "remoteRetailer"
+      || st == "marketplaceFacilitator"
+      || st == "outOfStateFulfillment"
+    let localBp :=
+      if isDest then pos (intField o "destinationLocalRateBp")
+      else pos (intField o "originLocalRateBp")
+    let stateTax := bpOf sales 625
+    let localTax := bpOf sales localBp
+    [charge .salesTax "Illinois retailers occupation tax (state)" sales id (fun _ => stateTax)
+       (level := .state) (statute := s!"35 ILCS 120/2-10, 120/2-12; {g.year}"),
+     charge .salesTax "Illinois retailers occupation tax (local)" sales id (fun _ => localTax)
+       (level := .local) (statute := s!"35 ILCS 120/2-12 (origin vs destination sourcing); {g.year}")]
+
+def r_il_rot_exemption (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match input g "ilRotExemption" with
+  | none => []
+  | some o =>
+    let price := pos (intField o "purchasePrice")
+    if price <= 0 then [] else
+    let exemptMfg := boolField o "manufacturingMachinery"
+    let exemptFarm := boolField o "farmMachinery"
+    let localBp := pos (intField o "localRateBp")
+    let stateTax := if exemptMfg || exemptFarm then 0 else bpOf price 625
+    let localTax := if exemptMfg || exemptFarm then 0 else bpOf price localBp
+    let baseCharge :=
+      charge .salesTax "Illinois retailers occupation tax (machinery)" price id (fun _ => stateTax)
+        (level := .state) (statute := s!"35 ILCS 120/2-5(2), 120/2-5(14), 120/2-10; {g.year}")
+    if localBp > 0 then
+      [baseCharge,
+       charge .salesTax "Illinois retailers occupation tax (machinery local)" price id (fun _ => localTax)
+         (level := .local) (statute := s!"35 ILCS 120/2-5(2), 120/2-5(14); {g.year}")]
+    else [baseCharge]
+
+/-!
+### Illinois Private-Party Vehicle Use Tax / RUT-50 (625 ILCS 5/3-1001)
+Row: USC-IL-fdef469a.
+Official source (ilga.gov, archived copy, eff. Jan 1, 2022 P.A. 102-353):
+- Exempt transfers (surviving spouse estate gift, govt/charity, etc.): $0.
+- Family / estate non-spouse / business reorganization transfer: $15.
+- Motorcycle, motor driven cycle, or moped: $25.
+- Selling price < $15,000 by years after model year: <=1:$465, 2:$365, 3:$290, 4:$240, 5:$190, 6:$165, 7:$155,
+  8:$140, 9:$125, 10:$115, >10:$100.
+- Selling price >= $15,000: <$20k:$850, <$25k:$1,100, <$30k:$1,350, <$50k:$1,600, <$100k:$2,600,
+  <$1M:$5,100, >=$1M:$10,100.
+-/
+
+private def rut50Fee (price age : Int) (exempt family moto : Bool) : Int :=
+  if exempt then 0
+  else if family then 15
+  else if moto then 25
+  else if price < 15000 then
+    if age <= 1 then 465
+    else if age == 2 then 365
+    else if age == 3 then 290
+    else if age == 4 then 240
+    else if age == 5 then 190
+    else if age == 6 then 165
+    else if age == 7 then 155
+    else if age == 8 then 140
+    else if age == 9 then 125
+    else if age == 10 then 115
+    else 100
+  else if price < 20000 then 850
+  else if price < 25000 then 1100
+  else if price < 30000 then 1350
+  else if price < 50000 then 1600
+  else if price < 100000 then 2600
+  else if price < 1000000 then 5100
+  else 10100
+
+def r_il_rut50 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match input g "ilPrivateVehicleUseTax" with
+  | none => []
+  | some o =>
+    let price := pos (intField o "sellingPrice")
+    let age :=
+      if has o "yearsAfterModelYear" then pos (intField o "yearsAfterModelYear")
+      else pos (intField o "vehicleAge")
+    let exempt := boolField o "exempt"
+    let family := boolField o "familyTransfer" || boolField o "specialTransfer"
+    let moto := boolField o "motorcycle"
+    let fee := rut50Fee price age exempt family moto
+    [charge .excise "Illinois private party vehicle use tax (RUT-50)" price id (fun _ => fee)
+       (level := .state) (statute := s!"625 ILCS 5/3-1001 (P.A. 102-353); {g.year}")]
+
+def family : Family :=
+  { name := "IL estate, utility excise, ROT sourcing/exemptions, and RUT-50 rules (2026)",
+    covers := [],
+    run := fun _ g _ =>
+      r_il_estate g ++ r_il_utility g ++ r_il_sourcing g ++ r_il_rot_exemption g ++ r_il_rut50 g }
+
+end IlRules
+
+def families : List Family := [family, MtProperty.family, MtTaxes.family, IlRules.family, VtLandGains.family, AlLocalProp.family]
 
 end UsGlobal.Usb9gTaxes

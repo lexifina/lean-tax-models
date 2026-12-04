@@ -38,6 +38,7 @@ Every new key is optional: a `txFranchise` object with only `revenue`, `cogs`, `
 | `groupMemberRevenue` [other members], `groupIntercompanyRevenue` | § 171.1014(b)-(c): combined group total revenue; 34 TAC § 3.590(j) E-Z and rate on the group |
 | `ezComputation` true (total revenue at most $20 million) | § 171.1016: 0.331 % of apportioned total revenue, no deductions |
 | `historicRehabCosts` (certified, eligible costs) | §§ 172.106(a)-(b): 25 %, at most the tax due |
+| `rdExpenses`, `rdPrior3Avg` / `rdPrior3Expenses`, `rdHigherEdContract`, `rdCarryforward`, `rdSalesTaxExempt1513182` | Ch. 171 Subch. T (§§ 171.9201-171.9209, S.B. 2206, 89th Leg. R.S. 2025, eff. 2026-01-01): 8.722 % (10.903 % higher-ed) over 50 % of 3-yr avg, or 4.361 % (5.451 % higher-ed) with no QRE in one or more prior 3 periods; 50 % tax cap before other credits (§ 171.9207); refundable if no tax due under § 171.001(d)/171.002(d) (§ 171.9205) |
 | `daysLate` (payment), `reportLate` | § 171.362: $50 a late report; 5 % (1-30 days), 10 % (over 30 days) |
 -/
 namespace UsGlobal.TexasTaxes
@@ -93,9 +94,11 @@ def apportion (tx : Json) (x : Int) : Int :=
 
 def ez (tx : Json) : Bool := boolField tx "ezComputation" && totalRevenue tx ≤ 20000000
 
-def exempt (y : Nat) (tx : Json) : Bool :=
+def nonTaxableEntity (tx : Json) : Bool :=
   ["generalPartnershipNaturalPersons", "soleProprietor", "passiveEntity"].contains (strField tx "entityKind")
-    || totalRevenue tx ≤ noTaxDue y
+
+def exempt (y : Nat) (tx : Json) : Bool :=
+  nonTaxableEntity tx || totalRevenue tx ≤ noTaxDue y
 
 def base (y : Nat) (tx : Json) : Int :=
   if exempt y tx then 0 else if ez tx then apportion tx (totalRevenue tx) else pos (apportion tx (pos (margin y tx)))
@@ -106,14 +109,50 @@ def tax (tx : Json) (b : Int) : Int :=
   -- Tex. Tax Code §171.002(d)(1): "less than $1,000"; unchanged for 2025/2026.
   if computed < 1000 then 0 else computed
 
+/-- Tex. Tax Code ch. 171, Subch. T (§§ 171.9201-171.9209), enacted by S.B. 2206 (89th Leg., R.S. 2025,
+  eff. Jan. 1, 2026; § 3(2) repeals Subch. M, § 5(a) applies to reports originally due on or after Jan. 1, 2026,
+  § 5(b) bars credit if entity received § 151.3182 sales tax exemption for the period):
+  - § 171.9204(a): 8.722 % of (QRE - 50 % of 3-year average prior QRE);
+  - § 171.9204(b): 10.903 % if contracting with one or more public/private institutions of higher education;
+  - § 171.9204(c)-(d): 4.361 % (5.451 % higher-ed) if no QRE in one or more of the three preceding tax periods. -/
+def rdCreditEarned (y : Nat) (tx : Json) : Int :=
+  if y < 2026 || nonTaxableEntity tx || boolField tx "rdSalesTaxExempt1513182" then 0 else
+  let qre := pos (if has tx "rdExpenses" then intField tx "rdExpenses" else intField tx "qualifiedResearchExpenses")
+  if qre ≤ 0 then 0 else
+  let higherEd := boolField tx "rdHigherEdContract"
+  let priorList := (arr (tx.getObjValD "rdPrior3Expenses")).map (fun w => pos (match w with | .num n => numToInt n | _ => 0))
+  let hasPriorArr := has tx "rdPrior3Expenses"
+  let (hasFullBase, halfAvg) : Bool × Int :=
+    if hasPriorArr then
+      if priorList.length == 3 && priorList.all (· > 0) then
+        (true, divR .halfUp (priorList.foldl (· + ·) 0) 6)
+      else (false, 0)
+    else if has tx "rdPrior3Avg" && intField tx "rdPrior3Avg" > 0 && !boolField tx "rdNoBase" then
+      (true, divR .halfUp (intField tx "rdPrior3Avg") 2)
+    else (false, 0)
+  if hasFullBase then
+    let rate : Int := if higherEd then 10903 else 8722
+    divR .halfUp (pos (qre - halfAvg) * rate) 100000
+  else
+    let rate : Int := if higherEd then 5451 else 4361
+    divR .halfUp (qre * rate) 100000
+
 def franchiseCharges (y : Nat) (tx : Json) : List Charge :=
   let b := base y tx
   let t := tax tx b
-  let hist := min t (divR .halfUp (pos (intField tx "historicRehabCosts") * 25) 100)
-  let main := charge .cit "Texas franchise tax" (pos (intField tx "revenue")) (fun _ => b) (tax tx) (credit := hist)
-    (level := .state)
-    (statute := s!"Tex. Tax Code § 171.0002, § 171.0003 (passive entities), § 171.002 (0.75 %, 0.375 % retail or wholesale; no tax due at or below {noTaxDue y} of total revenue), § 171.101 (margin), § 171.1011 (flow-through funds excluded), § 171.1012, § 171.1013 (compensation capped at {compLimit y} a person), § 171.106 (Texas gross receipts over everywhere), § 171.1016 (EZ 0.331 % up to $20 million){if hist > 0 then s!", § 172.106 (historic structure credit 25 %, at most the tax: {hist})" else ""}; Comptroller rate table {if y ≥ 2026 then "2026 and 2027" else "2024 and 2025"}")
-  let due := t - hist
+  -- Subch. T § 171.9205 (refundable for taxable entity owing no tax under § 171.001(d)/171.002(d), no 50% cap),
+  -- § 171.9207 (capped at 50 % of tax due before any other applicable tax credits, incl. carryforward).
+  let rdCurr := rdCreditEarned y tx
+  let rdCarry := if y ≥ 2026 && !nonTaxableEntity tx then pos (intField tx "rdCarryforward") else 0
+  let rdRefund := y ≥ 2026 && !nonTaxableEntity tx && t == 0 && rdCurr > 0
+  let rdUsed := if rdRefund then rdCurr else min (rdCurr + rdCarry) (divR .down (t * 50) 100)
+  -- § 172.106(b): historic structure credit limited to tax due "after any other applicable tax credits"
+  let hist := min (pos (t - rdUsed)) (divR .halfUp (pos (intField tx "historicRehabCosts") * 25) 100)
+  let totalCredit := rdUsed + hist
+  let main := charge .cit "Texas franchise tax" (pos (intField tx "revenue")) (fun _ => b) (tax tx)
+    (credit := totalCredit) (refundable := rdRefund) (level := .state)
+    (statute := s!"Tex. Tax Code § 171.0002, § 171.0003 (passive entities), § 171.002 (0.75 %, 0.375 % retail or wholesale; no tax due at or below {noTaxDue y} of total revenue), § 171.101 (margin), § 171.1011 (flow-through funds excluded), § 171.1012, § 171.1013 (compensation capped at {compLimit y} a person), § 171.106 (Texas gross receipts over everywhere), § 171.1016 (EZ 0.331 % up to $20 million){if rdUsed > 0 then s!", ch. 171 Subch. T §§ 171.9204-171.9207 (S.B. 2206, 2025: R&D credit {rdUsed}{if rdRefund then ", refundable under § 171.9205" else ""})" else ""}{if hist > 0 then s!", § 172.106 (historic structure credit 25 %, at most the tax: {hist})" else ""}; Comptroller rate table {if y ≥ 2026 then "2026 and 2027" else "2024 and 2025"}")
+  let due := pos (t - totalCredit)
   let pen := if !has tx "daysLate" && !boolField tx "reportLate" then 0 else
     let d := intField tx "daysLate"
     (if boolField tx "reportLate" || d > 0 then 50 else 0)
@@ -128,5 +167,14 @@ def franchiseCharges (y : Nat) (tx : Json) : List Charge :=
 #guard tax (Json.mkObj [("ezComputation", toJson true)]) 15000000 == 49650
 #guard base 2025 (Json.mkObj [("revenue", toJson (5000000 : Int)), ("entityKind", toJson "passiveEntity")]) == 0
 #guard base 2026 (Json.mkObj [("revenue", toJson (10000000 : Int)), ("compensationPerPerson", Json.arr #[toJson (900000 : Int)])]) == 7000000
+
+#guard rdCreditEarned 2026 (Json.mkObj [("rdExpenses", toJson (500000 : Int)), ("rdPrior3Avg", toJson (400000 : Int))]) == 26166
+#guard rdCreditEarned 2026 (Json.mkObj [("rdExpenses", toJson (200000 : Int))]) == 8722
+#guard rdCreditEarned 2026 (Json.mkObj [("rdExpenses", toJson (200000 : Int)), ("rdPrior3Avg", toJson (200000 : Int)), ("rdHigherEdContract", toJson true)]) == 10903
+#guard rdCreditEarned 2026 (Json.mkObj [("rdExpenses", toJson (200000 : Int)), ("rdHigherEdContract", toJson true)]) == 10902
+#guard rdCreditEarned 2025 (Json.mkObj [("rdExpenses", toJson (500000 : Int)), ("rdPrior3Avg", toJson (400000 : Int))]) == 0
+#guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (10000000 : Int)), ("cogs", toJson (4000000 : Int)), ("rdExpenses", toJson (500000 : Int)), ("rdPrior3Avg", toJson (400000 : Int))])).map (·.due) == [22500]
+#guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (2000000 : Int)), ("rdExpenses", toJson (200000 : Int))])).map (·.due) == [-8722]
+#guard (franchiseCharges 2026 (Json.mkObj [("revenue", toJson (10000000 : Int)), ("cogs", toJson (4000000 : Int))])).map (·.due) == [45000]
 
 end UsGlobal.TexasTaxes

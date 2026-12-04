@@ -39,6 +39,7 @@ import UsGlobal.NonIncome26
 import UsGlobal.WvPit
 import UsGlobal.KentuckyTaxes
 import UsGlobal.IdProperty
+import UsGlobal.GeorgiaTaxes
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -533,7 +534,11 @@ def hiPitCustom (g : CanonGlobal) : List Charge :=
     (statute := s!"HRS Ch. 235 ({g.year}, {filing}): AGI {hiAgi}, ded {ded}, exemp {exemp}, taxable {taxable}, gross {grossTax}, credits {totalCredits} (otherState {otherCredit}, care {careCredit}, eitc {hiEitc})")]
 
 def hiCharges (g : CanonGlobal) : List Charge :=
-  if g.year == 2025 && !hiSimpleScope g && hiNeedsCustom g then hiPitCustom g
+  let h := hr g
+  let fs := (strField h "filingStatus").toLower
+  -- HRS §§ 235-51(a), 235-2.4(a)(2)(E)(i), 235-54(a): 2025 MFJ 12-bracket table (1.40%-11.00%), $8,800 std ded, $1,144/exemption
+  let isMfj2025 := g.year == 2025 && (g.household.married || fs == "mfj" || fs == "marriedfilingjointly")
+  if g.year == 2025 && !hiSimpleScope g && (hiNeedsCustom g || isMfj2025) then hiPitCustom g
   else if !hiSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
   let agi := gross g
   -- HRS235-2.4(a)(2)(E)(iii): "$4,400" single from2024;
@@ -547,8 +552,12 @@ def hiCharges (g : CanonGlobal) : List Charge :=
 
 def hiNotes (g : CanonGlobal) : List String :=
   if strField (hr g) "usState" != "HI" then [] else
+  let h := hr g
+  let fs := (strField h "filingStatus").toLower
+  let pricedCustom2025 := g.year == 2025 && !hiSimpleScope g &&
+    (hiNeedsCustom g || g.household.married || fs == "mfj" || fs == "marriedfilingjointly")
   stPartYearNote g "Hawaii" ++
-  when (!hiSimpleScope g || (g.year != 2025 && g.year != 2026))
+  when (!pricedCustom2025 && (!hiSimpleScope g || (g.year != 2025 && g.year != 2026)))
     "1100 incomplete: Hawaii resident state income tax requires further modelling for the supplied facts; current regular calculation covers2025/2026 single wage-only residents under65 who are not dependents" ++
   when (hiSimpleScope g && (g.year == 2025 || g.year == 2026))
     "1100 incomplete: Hawaii regular gross state income tax is priced; state refundable credits and other adjustments are not modelled"
@@ -635,7 +644,7 @@ SHA256 4614fc47b255f1a6fea7982785cf127c269103cdcf7040609fe87ef8784195d1.
 Each band is summed before the interface whole-dollar rounding. -/
 def okSingleTax (year : Nat) (taxable : Int) : Int :=
   let x := pos taxable
-  let scaled := if year == 2026 then
+  let scaled := if year ≥ 2026 then
     -- 2355(D)(1): "0% tax on first $3,750.00"; "2.5% tax on the next
     -- $1,150.00"; "3.5% tax on next $2,300.00"; "4.5% tax on the remainder".
     250 * min (pos (x - 3750)) 1150
@@ -670,13 +679,16 @@ def okJointTax (year : Nat) (taxable : Int) : Int :=
       + 375 * min (pos (x - 9800)) 4600 + 475 * pos (x - 14400)
   divR .halfUp scaled BP
 
+-- 68 O.S. § 2355(C)(1), (D)(1) (HB 2764 § 2): case-insensitive filingStatus match so
+-- "MFS" / "mfs" routes to single/MFS brackets (0.25%-4.75% TY 2025; 0%-4.5% TY 2026+).
 def okFiling (g : CanonGlobal) : String :=
   let h := hr g
-  let fs := strField h "filingStatus"
-  if fs == "mfs" || fs == "marriedFilingSeparately" then "mfs"
-  else if fs == "qw" || fs == "qualifyingWidow" || fs == "qualifyingSurvivingSpouse" then "qw"
-  else if fs == "hoh" || fs == "headOfHousehold" then "hoh"
-  else if fs == "mfj" || fs == "marriedFilingJointly" then "mfj"
+  let fs := (strField h "filingStatus").toLower
+  if fs == "mfs" || fs == "marriedfilingseparately" || fs == "married_separate" then "mfs"
+  else if fs == "qw" || fs == "qualifyingwidow" || fs == "qualifyingsurvivingspouse" then "qw"
+  else if fs == "hoh" || fs == "headofhousehold" || fs == "head_of_household" then "hoh"
+  else if fs == "mfj" || fs == "marriedfilingjointly" || fs == "married_joint" then "mfj"
+  else if fs == "single" then "single"
   else if g.household.married then "mfj"
   else if g.household.adults.length == 1 && g.household.children.any (fun (c : Child) => c.age < 19) then "hoh"
   else "single"
@@ -689,8 +701,8 @@ def okTax (year : Nat) (filing : String) (taxable : Int) : Int :=
 def okHasExt (g : CanonGlobal) : Bool :=
   let h := hr g
   let res := strField h "residency"
-  let ent := strField h "entityType"
-  let fs := strField h "filingStatus"
+  let ent := (strField h "entityType").toLower
+  let fs := (strField h "filingStatus").toLower
   let adults := g.household.adults
   let filers := if g.household.married then adults.take 2 else adults.take 1
   let n65 := (filers.filter (fun (a : Adult) => a.age ≥ 65)).length
@@ -706,7 +718,7 @@ def okHasExt (g : CanonGlobal) : Bool :=
   let fagiExclRoth := pos (fagiApprox - pos (intField h "rothConversion"))
   boolField h "nonresidentAlien" || boolField h "okNonresidentAlien"
     || ent == "fiduciary" || ent == "trust" || ent == "estate" || fs == "fiduciary" || boolField h "okFiduciary"
-    || fs == "mfs" || fs == "marriedFilingSeparately" || fs == "qw" || fs == "qualifyingWidow" || fs == "qualifyingSurvivingSpouse"
+    || fs == "mfs" || fs == "marriedfilingseparately" || fs == "married_separate" || fs == "qw" || fs == "qualifyingwidow" || fs == "qualifyingsurvivingspouse"
     || (n65 > 0 && fagiExclRoth ≤ age65Lim)
     || res == "partYear" || boolField h "okProrateDed"
     || res == "nonresident" || boolField h "okProrateTax"
@@ -726,8 +738,8 @@ def okHasExt (g : CanonGlobal) : Bool :=
 def okPitFull (g : CanonGlobal) : List Charge :=
   let h := hr g
   let res := strField h "residency"
-  let ent := strField h "entityType"
-  let fs := strField h "filingStatus"
+  let ent := (strField h "entityType").toLower
+  let fs := (strField h "filingStatus").toLower
   -- 68 O.S. § 2355(G): nonresident alien flat 8% on Oklahoma taxable income
   if boolField h "nonresidentAlien" || boolField h "okNonresidentAlien" then
     let base := if has h "okTaxableIncome" then pos (intField h "okTaxableIncome")
@@ -858,9 +870,9 @@ def okPitFull (g : CanonGlobal) : List Charge :=
       else rawChildCr
     let childCr := min prChildCr afterOther
     let netBeforeEitc := pos (afterOther - childCr)
-    -- 68 O.S. § 2357.43: 5% refundable EITC under 2020 IRC § 32 rules (TY 2026)
+    -- 68 O.S. § 2357.43: 5% refundable EITC under 2020 IRC § 32 rules (TY 2026; MFS ineligible per IRC § 32(d))
     let eitcCr :=
-      if g.year ≥ 2026 then
+      if g.year ≥ 2026 && filing != "mfs" then
         let nQualKids := (kids.filter (fun (c : Child) => c.age < 19)).length
         let ageOk := filers.any (fun (a : Adult) => a.age ≥ 25 && a.age ≤ 64)
         let earned := (filers.map (fun (a : Adult) => pos a.wages + pos a.selfEmployment)).foldl (· + ·) 0
@@ -3547,25 +3559,196 @@ def scHorryVehicle (j : Json) : Bool :=
   strField j "kind" == "vehicle" && strField j "region" == "SC-Horry-100"
     && strField j "vehicleKind" == "car"
 
+/-- uso84 (2026-12-04): South Carolina 2026 vehicle assessment ratio & valuation helper.
+Official sources (https://www.scstatehouse.gov/scconst/A10.php, https://www.scstatehouse.gov/code/t12c037.php):
+- S.C. Const. art. X § 1(8)(B)(1): personal passenger motor vehicles and pickup trucks assessed at 6.00% FMV;
+  art. X § 1(8)(A): all other personal property assessed at 10.5% FMV.
+- S.C. Code § 12-37-2640: model year >= 15 years prior to tax year -> $50 assessed value; < 15 years -> >= $50 min.
+- S.C. Code § 12-37-2645: private passenger motor vehicle includes pickup trucks <= 9,000 lb empty & <= 11,000 lb gross
+  and motorcycles.
+- S.C. Code § 12-37-224(A): qualifying motor home / travel trailer with deductible residential mortgage interest is a
+  primary (4%, § 12-43-220(c)(1)) or secondary (6%, § 12-43-220(e)) residence. -/
+def scVehicleAssessed (j : Json) (year : Nat) (v : Int) (defaultCar : Bool) : Option (Int × Bool) :=
+  let vk0 := (strField j "vehicleKind").toLower
+  let vk := if vk0.isEmpty && defaultCar then "car" else vk0
+  let age := if has j "usScVehicleAgeYears" then intField j "usScVehicleAgeYears"
+    else if has j "vehicleModelYear" then (Int.ofNat year) - intField j "vehicleModelYear" else 0
+  let exempt := boolField j "usScVehicleExempt"
+  match vk with
+  | "car" | "passenger" | "motorcycle" =>
+    some (if exempt then 0 else scPassengerAssessed v age, false)
+  | "pickup" =>
+    let heavy := intField j "emptyWeightLb" > 9000 || intField j "grossWeightLb" > 11000
+    let a := if exempt then 0 else if heavy then divR .halfUp (pos v * 1050) 10000 else scPassengerAssessed v age
+    some (a, false)
+  | "motorhome" | "rv" | "camper" | "traveltrailer" =>
+    let rc0 := (strField j "motorHomeResidence").toLower
+    let rc := if rc0.isEmpty then (strField j "residenceClass").toLower else rc0
+    if rc == "primary" then some (if exempt then 0 else divR .halfUp (pos v * 400) 10000, true)
+    else if rc == "secondary" then some (if exempt then 0 else divR .halfUp (pos v * 600) 10000, false)
+    else some (if exempt then 0 else divR .halfUp (pos v * 1050) 10000, false)
+  | "commercial" | "truck" | "heavytruck" | "nonpassenger" | "other" =>
+    some (if exempt then 0 else divR .halfUp (pos v * 1050) 10000, false)
+  | _ => none
+
 def scHorryVehicleCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-  ((arr (g.raw.getObjValD "assets")).zipIdx.filterMap fun (j, i) =>
-    if !scHorryVehicle j || intField j "months" != 12
-        || !has j "marketValue" || intField j "marketValue" <= 0 then none else
+  let h := hr g
+  let isScHh := strField h "usState" == "SC"
+  let scAssets := if has g.raw "assets" then arr (g.raw.getObjValD "assets") else arr ((hr g).getObjValD "assets")
+  let assetCharges := (scAssets.zipIdx.filterMap fun (j, i) =>
+    if strField j "kind" != "vehicle" || !has j "marketValue" || intField j "marketValue" <= 0 then none else
+    let reg := strField j "region"
     let v := intField j "marketValue"
-    let age := if has j "usScVehicleAgeYears" then intField j "usScVehicleAgeYears"
-      else if has j "vehicleModelYear" then (Int.ofNat g.year) - intField j "vehicleModelYear" else 0
-    let assessed := if boolField j "usScVehicleExempt" then 0 else scPassengerAssessed v age
     let ev := s!"asset {i + 1}"
-    some [
-      charge .propertyRecurrent "Horry County passenger vehicle property tax" v
-        (fun _ => assessed) (fun b => divR .halfUp (b * 521) 10000)
-        (event := ev) (level := .local)
-        (statute := "S.C.Const.art.X1(8)(B);S.C.Code12-37-2640,-2645,-2680;HorryCountyFY2025-26FinancialPlanp417: Total Levy for County Purposes 52.1 Mills;preceding regular tax year millage for2026 vehicle licences;county component only"),
-      charge .propertyRecurrent "Horry County school passenger vehicle property tax" v
-        (fun _ => assessed) (fun b => divR .halfUp (b * 1191) 10000)
-        (event := ev) (level := .local)
-        (statute := "S.C.Const.art.X1(8)(B);S.C.Code12-37-2640,-2645,-2680;HorryCountyFY2025-26FinancialPlanp417: Total Levy for School Purposes 119.1 Mil;preceding regular tax year millage for2026 vehicle licences;school component only")]).flatten
+    if reg == "SC-Horry-100" then
+      let m := intField j "months"
+      if m < 1 || m > 12 then none else
+      if strField j "vehicleKind" == "car" && m == 12 then
+        let age := if has j "usScVehicleAgeYears" then intField j "usScVehicleAgeYears"
+          else if has j "vehicleModelYear" then (Int.ofNat g.year) - intField j "vehicleModelYear" else 0
+        let assessed := if boolField j "usScVehicleExempt" then 0 else scPassengerAssessed v age
+        some [
+          charge .propertyRecurrent "Horry County passenger vehicle property tax" v
+            (fun _ => assessed) (fun b => divR .halfUp (b * 521) 10000)
+            (event := ev) (level := .local)
+            (statute := "S.C.Const.art.X1(8)(B);S.C.Code12-37-2640,-2645,-2680;HorryCountyFY2025-26FinancialPlanp417: Total Levy for County Purposes 52.1 Mills;preceding regular tax year millage for2026 vehicle licences;county component only"),
+          charge .propertyRecurrent "Horry County school passenger vehicle property tax" v
+            (fun _ => assessed) (fun b => divR .halfUp (b * 1191) 10000)
+            (event := ev) (level := .local)
+            (statute := "S.C.Const.art.X1(8)(B);S.C.Code12-37-2640,-2645,-2680;HorryCountyFY2025-26FinancialPlanp417: Total Levy for School Purposes 119.1 Mil;preceding regular tax year millage for2026 vehicle licences;school component only")]
+      else
+        -- uso84 (2026-12-04): Horry 2026 partial-year (<12 mo, S.C. Code §§ 12-37-2620, 12-37-2725) &
+        -- pickups/motorcycles/motor homes/non-passenger vehicles (§§ 12-37-2645, 12-37-224(A); art. X § 1(8)(A)-(B)).
+        match scVehicleAssessed j g.year v false with
+        | none => none
+        | some (assessed, isPrimaryMh) =>
+          let schoolMills10 : Int := if isPrimaryMh then 100 else 1191
+          some [
+            charge .propertyRecurrent "Horry County vehicle property tax" v
+              (fun _ => assessed) (fun b => divR .halfUp (b * 521 * m) (10000 * 12))
+              (event := ev) (level := .local)
+              (statute := "S.C. Const. art. X § 1(8)(A)-(B); S.C. Code §§ 12-37-2620, 12-37-2640, 12-37-2645, 12-37-2680, 12-37-2725, 12-37-224(A); Horry County FY2025-26 Financial Plan p. 417 (52.1 county mills, prorated months/12)"),
+            charge .propertyRecurrent "Horry County school vehicle property tax" v
+              (fun _ => assessed) (fun b => divR .halfUp (b * schoolMills10 * m) (10000 * 12))
+              (event := ev) (level := .local)
+              (statute := "S.C. Const. art. X § 1(8)(A)-(B); S.C. Code §§ 12-37-2620, 12-37-2640, 12-37-2645, 12-37-2680, 12-37-2725, 12-37-224(A), 12-37-220(B)(47)(a); Horry County FY2025-26 Financial Plan p. 417 (119.1 school mills, 10.0 net on 4% primary residence motor home, prorated months/12)")]
+    else if (reg.startsWith "SC-" || reg == "SC" || isScHh)
+        && (has j "millage10" || has j "millage") then
+      -- uso84 (2026-12-04): Statewide 2026 non-Horry SC vehicle property tax with supplied prior-year local millage
+      -- (S.C. Const. art. X § 1(8)(A)-(B); S.C. Code §§ 12-37-2620, 12-37-2640, 12-37-2645, 12-37-2680, 12-37-224(A)).
+      let m := if has j "months" then intField j "months" else 12
+      if m < 1 || m > 12 then none else
+      let mills10 := if has j "millage10" then pos (intField j "millage10") else pos (intField j "millage") * 10
+      if mills10 <= 0 then none else
+      match scVehicleAssessed j g.year v true with
+      | none => none
+      | some (assessed, _) =>
+        some [
+          charge .propertyRecurrent "South Carolina vehicle property tax" v
+            (fun _ => assessed) (fun b => divR .halfUp (b * mills10 * m) (10000 * 12))
+            (event := ev) (level := .local)
+            (statute := "S.C. Const. art. X § 1(8)(A)-(B); S.C. Code §§ 12-37-2620, 12-37-2640, 12-37-2645, 12-37-2680, 12-37-224(A): 6% passenger/pickup/motorcycle ($50 min / flat $50 >=15 yrs), 4%/6% qualifying motor home, 10.5% other; prorated months/12 times prior-year local millage")]
+    else none).flatten
+  let hhVehCharges : List Charge :=
+    if !isScHh || intField h "vehicleValue" <= 0 || (!has h "millage10" && !has h "millage") then [] else
+    let v := intField h "vehicleValue"
+    let m := if has h "months" then intField h "months" else 12
+    let mills10 := if has h "millage10" then pos (intField h "millage10") else pos (intField h "millage") * 10
+    if m < 1 || m > 12 || mills10 <= 0 then [] else
+    match scVehicleAssessed h g.year v true with
+    | none => []
+    | some (assessed, _) =>
+      [charge .propertyRecurrent "South Carolina vehicle property tax" v
+        (fun _ => assessed) (fun b => divR .halfUp (b * mills10 * m) (10000 * 12))
+        (event := "household") (level := .local)
+        (statute := "S.C. Const. art. X § 1(8)(A)-(B); S.C. Code §§ 12-37-2620, 12-37-2640, 12-37-2645, 12-37-2680, 12-37-224(A): 6% passenger/pickup/motorcycle ($50 min / flat $50 >=15 yrs), 4%/6% qualifying motor home, 10.5% other; prorated months/12 times prior-year local millage")]
+  assetCharges ++ hhVehCharges
+
+/-- uso84 (2026-12-04): South Carolina 2026 local business license, accommodations, and hospitality taxes.
+Official sources (fetched 2026-12-04):
+- S.C. Code §§ 6-1-315(A), 6-1-400(A)(1), 6-1-520(A), 6-1-540, 6-1-720(A), 6-1-740
+  (https://www.scstatehouse.gov/code/t06c001.php): optional local business license tax; optional local accommodations
+  tax up to 3% (county cap 1.5% in municipality without consent); optional local hospitality tax up to 2% (county cap
+  1% in municipality without consent).
+- Horry County Business License Rate Schedule effective Jan. 1, 2024
+  (https://www.horrycountysc.gov/media/gjnntcw1/2024-rate-schedule.pdf): Classes 1-7 minimum fee ($30-$60 for $0-$50k)
+  plus rate per $1,000 ($1.07-$1.43) rounded to nearest thousand; 200% nonresident multiplier; declining rates over $1M
+  (100%/90%/80%/70%/60%/30%/15%).
+- Horry County Hospitality Fee (https://www.horrycountysc.gov/departments/treasurer/hospitality-fee/): unincorporated
+  3% transient accommodations, 2.5% food/beverages (grandfathered); inside city limits 1.5% both. -/
+def scHorryBusinessLicenseSchedule (cls : Int) : Int × Int :=
+  match cls with
+  | 1 => (30, 107)
+  | 2 => (35, 112)
+  | 3 => (40, 119)
+  | 4 => (45, 125)
+  | 5 => (50, 131)
+  | 6 => (55, 137)
+  | 7 => (60, 143)
+  | _ => (30, 107)
+
+def scLocalBusinessCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src := if g.entity == .company then co g else hr g
+  let isSc := strField src "usState" == "SC" || (strField src "region").startsWith "SC-"
+  if !isSc then [] else
+  let isHorry := (strField src "county").toLower == "horry" || (strField src "region").startsWith "SC-Horry"
+  let inCity := boolField src "inMunicipality" || boolField src "insideCityLimits"
+  let countyLevy := boolField src "countyLevy"
+  let muniConsent := boolField src "municipalConsent"
+  let ev := if g.entity == .company then "company" else "household"
+  let blCharges : List Charge :=
+    let gr := intField src "grossReceipts"
+    let wantBl := isHorry || has src "businessLicenseClass" || has src "businessLicenseRateCentsPer1000"
+      || has src "businessLicenseMinFee" || boolField src "scBusinessLicense"
+    if gr <= 0 || !wantBl then [] else
+    let cls := if has src "businessLicenseClass" then intField src "businessLicenseClass" else 1
+    let (schedMin, schedRate) := scHorryBusinessLicenseSchedule cls
+    let minDollars := if has src "businessLicenseMinFee" then pos (intField src "businessLicenseMinFee") else schedMin
+    let rateCents := if has src "businessLicenseRateCentsPer1000" then pos (intField src "businessLicenseRateCentsPer1000") else schedRate
+    let mult : Int := if boolField src "nonresident" then 2 else 1
+    let grK := divR .halfUp gr 1000
+    let feeCents : Int :=
+      if grK <= 50 then minDollars * 100 * mult
+      else
+        let t1 := min grK 1000 - 50
+        let t2 := pos (min grK 2000 - 1000)
+        let t3 := pos (min grK 3000 - 2000)
+        let t4 := pos (min grK 4000 - 3000)
+        let t5 := pos (min grK 5000 - 4000)
+        let t6 := pos (min grK 50000 - 5000)
+        let t7 := pos (grK - 50000)
+        let weightedK100 := t1 * 100 + t2 * 90 + t3 * 80 + t4 * 70 + t5 * 60 + t6 * 30 + t7 * 15
+        minDollars * 100 * mult + divR .halfUp (weightedK100 * rateCents * mult) 100
+    let feeUsd := divR .halfUp feeCents 100
+    [charge .other (if isHorry then "Horry County local business license tax" else "South Carolina local business license tax")
+      gr id (fun _ => feeUsd) (event := ev) (level := .local)
+      (statute := "S.C. Code §§ 6-1-315(A), 6-1-400(A)(1); Horry County Business License Rate Schedule eff. Jan. 1, 2024 (Classes 1-7 min $30-$60 on $0-$50k + $1.07-$1.43/$1,000, declining >$1M, 200% nonresident)")]
+  let accCharges : List Charge :=
+    let acc := intField src "accommodationsReceipts"
+    if acc <= 0 then [] else
+    let capBp : Int := if inCity && countyLevy && !muniConsent then 150 else 300
+    let rateBp : Int :=
+      if has src "accommodationsRateBp" then min (pos (intField src "accommodationsRateBp")) capBp
+      else if isHorry then (if inCity then 150 else 300)
+      else capBp
+    [charge .other "South Carolina local accommodations tax" acc id
+      (fun b => divR .halfUp (b * rateBp) 10000) (event := ev) (level := .local)
+      (statute := "S.C. Code §§ 6-1-520(A), 6-1-540 (local accommodations tax up to 3%, county cap 1.5% in municipality without consent); Horry County Hospitality Fee (3% unincorporated / 1.5% municipal)")]
+  let hospCharges : List Charge :=
+    let hosp := pos (intField src "hospitalityReceipts") + pos (intField src "preparedMealsReceipts")
+    if hosp <= 0 then [] else
+    let capBp : Int :=
+      if isHorry then (if inCity then 150 else 250)
+      else if inCity && countyLevy && !muniConsent then 100 else 200
+    let rateBp : Int :=
+      if has src "hospitalityRateBp" then min (pos (intField src "hospitalityRateBp")) capBp
+      else capBp
+    [charge .other "South Carolina local hospitality tax" hosp id
+      (fun b => divR .halfUp (b * rateBp) 10000) (event := ev) (level := .local)
+      (statute := "S.C. Code §§ 6-1-720(A), 6-1-740 (local hospitality tax up to 2%, county cap 1% in municipality without consent); Horry County Hospitality Fee (2.5% unincorporated / 1.5% municipal)")]
+  blCharges ++ accCharges ++ hospCharges
 /-- Horry County real and business personal property tax for tax year 2026.
 S.C. Code §§ 12-43-220(a)(1),(c)(1),(d)(1)-(2),(e),(f) (assessment ratios 4%, 6%, 10.5%),
 12-37-220(B)(47)(a) (owner-occupied primary residence school operating credit),
@@ -5364,6 +5547,9 @@ def keyed (g : CanonGlobal) : Bool :=
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "MO" && ["ptetElection", "moPtetElected", "moPtet", "ptetCredit", "moPtetCredit", "moCorporateIncome"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "WI" && ["ptetElection", "wiPtet"].any (has (co g) ·))
   || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "KS" && ["employerNew", "ptetElection", "ksPtetElected"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "SC" && ["grossReceipts", "accommodationsReceipts", "hospitalityReceipts", "preparedMealsReceipts"].any (has (co g) ·))
+  || (g.year == 2026 && ((arr (g.raw.getObjValD "assets")) ++ (arr ((hr g).getObjValD "assets"))).any (fun j => strField j "kind" == "vehicle" && (strField j "region").startsWith "SC-"))
+  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "WV" && ["wvUtilityGrossIncome", "wvGasStorageDekatherms", "wvElectricCapacityKw", "wvElectricOutOfStateKwh", "wvFireworksRetailSales", "wvCorpIncome", "wvUnitaryUsIncome", "wvCombinedGroupIncome", "wvPropertyMarketValue", "wvPropertyAssessedValue", "wvTaxableSales", "wvFuelSales", "wvJuneAcceleratedSales"].any (has (co g) ·))
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
@@ -5539,7 +5725,7 @@ def stateF : Family :=
           let e := pos (intField t "nyTaxableEstate") + (if g.year < 2032 then pos (intField t "nyGiftsWithin3Years") else 0)
           some (charge .estate "New York estate tax" e id (fun _ => nyEstateTax g.year e) (event := s!"transfer {i + 1}") (level := .state)
             (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
-      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ scHorryPropertyCharges g ++ scWithholdingCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g ++ ksNewEmployerUiCharges g ++ ksPtetCharges g ++ ksVehicleCharges g }
+      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ scHorryPropertyCharges g ++ scLocalBusinessCharges g ++ scWithholdingCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g ++ ksNewEmployerUiCharges g ++ ksPtetCharges g ++ ksVehicleCharges g }
 
 /-- F.S. 201.02(1)(a), 2025 and 2026: "on each $100 of the consideration
 therefor the tax shall be 70 cents"; "for each $100 or fractional part thereof".
@@ -6848,7 +7034,7 @@ def prProperty26F : Family :=
 #guard prPersonalPropertyCalc26 50000 true 833 false == 0
 #guard prPersonalPropertyCalc26 80000 true 833 true == 2374
 
-def families : List Family := [stateF, waMotorSaleF, sdUiF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF, vtProperty26F, prProperty26F] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean) ++ IdProperty.families
+def families : List Family := [stateF, waMotorSaleF, sdUiF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF, vtProperty26F, prProperty26F] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families ++ GeorgiaTaxes.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean) ++ IdProperty.families
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)

@@ -1725,10 +1725,325 @@ def r_b8f4c9c0 (g : CanonGlobal) : List Charge :=
 #guard guTransferTaxDollars 20100 false == 505
 #guard guTransferTaxDollars 20100 true == 10
 
+
+-- USC-PA-271f29c5 | 53 P.S. § 15971; Phila. Code § 19-1502
+-- Source: https://www.phila.gov/documents/tax-rate-schedule/ (fetched 2026-12-04)
+-- Quote: "July 1, 2023 through June 30, 2025: 3.75000% on gross wages [Resident], 3.44000% on gross wages [Non-resident]"
+-- Conditions: Philadelphia wages earned Jan 1 - Jun 30, 2025 (year 2025; input key selects period); resident/nonresident input flag.
+def r_271f29c5 (g : CanonGlobal) : List Charge :=
+  match input g "paPhilaWageTaxJan2025" with
+  | none => []
+  | some o =>
+    if g.year != 2025 then [] else
+    let rateBp := if boolField o "nonresident" then 344 else 375
+    [charge .pit "Philadelphia wage and earnings tax" (pos (intField o "wages")) id
+       (fun x => divR .halfUp (x * rateBp) 10000)
+       (level := .local) (statute := s!"53 P.S. § 15971; Phila. Code § 19-1502; {g.year}")]
+
+-- USC-PA-842f46fb | 53 P.S. § 15971; Phila. Code § 19-1502
+-- Source: https://www.phila.gov/documents/tax-rate-schedule/ (fetched 2026-12-04)
+-- Quote: "July 1, 2025 through June 30, 2026: 3.74000% on gross wages [Resident], 3.43000% on gross wages [Non-resident]"
+-- Conditions: Philadelphia wages earned Jul 1, 2025 - Jun 30, 2026 (years 2025-2026; input key selects period); resident/nonresident input flag.
+def r_842f46fb (g : CanonGlobal) : List Charge :=
+  match input g "paPhilaWageTaxJul2025" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateBp := if boolField o "nonresident" then 343 else 374
+    [charge .pit "Philadelphia wage and earnings tax" (pos (intField o "wages")) id
+       (fun x => divR .halfUp (x * rateBp) 10000)
+       (level := .local) (statute := s!"53 P.S. § 15971; Phila. Code § 19-1502; {g.year}")]
+
+-- USC-PA-7340f8b8 | 53 P.S. § 15971; Phila. Code § 19-1502
+-- Source: https://www.phila.gov/documents/tax-rate-schedule/ (fetched 2026-12-04)
+-- Quote: "July 1, 2026 through June 30, 2027: 3.73500% on gross wages [Resident], 3.42500% on gross wages [Non-resident]"
+-- Conditions: Philadelphia wages earned Jul 1, 2026 - Jun 30, 2027 (year 2026; input key selects period); resident/nonresident input flag.
+def r_7340f8b8 (g : CanonGlobal) : List Charge :=
+  match input g "paPhilaWageTaxJul2026" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let ratePer100k := if boolField o "nonresident" then 3425 else 3735
+    [charge .pit "Philadelphia wage and earnings tax" (pos (intField o "wages")) id
+       (fun x => divR .halfUp (x * ratePer100k) 100000)
+       (level := .local) (statute := s!"53 P.S. § 15971; Phila. Code § 19-1502; {g.year}")]
+
+-- USC-PA-bef87184 | Phila. Code § 19-1508; 72 P.S. § 7304(d)
+-- Sources:
+--   https://www.phila.gov/media/20260128153824/Philadelphia-Income-Based-Wage-Tax-Refund-Petition-form-fillable.pdf (Ver 20260108, fetched 2026-12-04)
+--   Quote: "If you are approved for Pennsylvania tax forgiveness (PA 40 Schedule SP), you may also be entitled to receive a refund of Philadelphia City Wage Tax withheld by your employer... This form is for Philadelphia residents only... 3. Resident income-based Wage Tax due (Multiply Line 2 x 0.015)"
+--   https://www.pa.gov/agencies/revenue/resources/tax-types-and-information/personal-income-tax/tax-forgiveness.html (fetched 2026-12-04)
+--   PA Schedule SP eligibility limit: $6,500 single / $13,000 married + $9,500 per dependent; 10% forgiveness up to limit + $2,250.
+-- Conditions: Philadelphia resident (nonresident flag modeled), PA-40 Schedule SP eligibility (modeled from povertyIncome, married, dependents), no delinquent city taxes (not modeled).
+def paPhilaLowIncomeRatePer100k (year : Int) (nonresident married : Bool) (dependents povertyIncome : Int) : Int :=
+  let lim := (if married then 13000 else 6500) + 9500 * pos dependents
+  let qualifiesSp := !nonresident && povertyIncome ≤ lim + 2250
+  if qualifiesSp then 1500
+  else if year == 2025 then (if nonresident then 3430 else 3740)
+  else (if nonresident then 3425 else 3735)
+
+def r_bef87184 (g : CanonGlobal) : List Charge :=
+  match input g "paPhilaLowIncomeWageTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let wages := pos (intField o "wages")
+    let poverty := if has o "povertyIncome" then pos (intField o "povertyIncome") else wages
+    let married := boolField o "married"
+    let nDep := pos (intField o "dependents")
+    let nonres := boolField o "nonresident"
+    let rate := paPhilaLowIncomeRatePer100k g.year nonres married nDep poverty
+    [charge .pit "Philadelphia income-based wage tax" wages id
+       (fun x => divR .halfUp (x * rate) 100000)
+       (level := .local) (statute := s!"Phila. Code § 19-1508; {g.year}")]
+
+-- USC-PA-c255743a | Phila. Code §§ 19-1500, 19-1806, 19-2600
+-- Source: https://www.phila.gov/documents/tax-rate-schedule/ (fetched 2026-12-04)
+-- Quotes:
+--   NPT: "2025: 3.74% of net profits [Resident], 3.43% of net profits [Non-resident]; 2026: 3.735% of net profits [Resident], 3.425% of net profits [Non-resident]" (1.5% reduced rate for PA Schedule SP).
+--   BIRT: "2025: 1.410 mills on gross receipts and 5.71% on taxable net income; 2026: 1.395 mills on gross receipts and 5.65% on taxable net income".
+--   SIT: "2025: 3.74% on unearned income; 2026: 3.735% on unearned income".
+-- Conditions: 2025-2026 rates by year; NPT resident/nonresident and scheduleSp flags modeled; BIRT net income and gross receipts bases supplied as inputs; SIT resident unearned income supplied as input.
+def r_c255743a (g : CanonGlobal) : List Charge :=
+  match input g "paPhilaBusinessAndSchoolTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let nonres := boolField o "nonresident"
+    let sp := boolField o "scheduleSp"
+    let nptBase := pos (intField o "netProfits")
+    let grBase := pos (intField o "grossReceipts")
+    let niBase := pos (intField o "birtNetIncome")
+    let sitBase := pos (intField o "unearnedIncome")
+    let nptRate : Int :=
+      if sp && !nonres then 1500
+      else if g.year == 2025 then (if nonres then 3430 else 3740)
+      else (if nonres then 3425 else 3735)
+    let grMills : Int := if g.year == 2025 then 1410 else 1395
+    let niBp : Int := if g.year == 2025 then 571 else 565
+    let sitRate : Int := if g.year == 2025 then 3740 else 3735
+    (if nptBase > 0 then
+      [charge .pit "Philadelphia net profits tax" nptBase id
+         (fun x => divR .halfUp (x * nptRate) 100000)
+         (level := .local) (statute := s!"Phila. Code § 19-1500; {g.year}")]
+     else []) ++
+    (if grBase > 0 then
+      [charge .other "Philadelphia BIRT gross receipts tax" grBase id
+         (fun x => divR .halfUp (x * grMills) 1000000)
+         (level := .local) (statute := s!"Phila. Code § 19-2600; {g.year}")]
+     else []) ++
+    (if niBase > 0 then
+      [charge .cit "Philadelphia BIRT net income tax" niBase id
+         (fun x => divR .halfUp (x * niBp) 10000)
+         (level := .local) (statute := s!"Phila. Code § 19-2600; {g.year}")]
+     else []) ++
+    (if sitBase > 0 then
+      [charge .pit "Philadelphia school income tax" sitBase id
+         (fun x => divR .halfUp (x * sitRate) 100000)
+         (level := .local) (statute := s!"Phila. Code § 19-1806; {g.year}")]
+     else [])
+
+-- USC-PA-f77bd9ca | 75 Pa.C.S. §§ 1904(c)(3), 1913
+-- Source: PennDOT MV-70S (4-26), https://www.pa.gov/content/dam/copapwp-pagov/en/penndot/documents/public/dvspubsforms/bmv/bmv-forms/mv-70s.pdf (fetched 2026-12-04)
+-- Quote: "MOTOR HOME REGISTRATION FEES | Registered Gross Weight in Lbs. | One Year | Two Year: 8,000 or less: $88.00 / $176.00; 8,001 to 11,000: $123.00 / $246.00; 11,001 or more: $158.00 / $316.00"
+-- Conditions: tax year 2026 schedule (pre-July 2025 statutory rates not in fetched official text); grossWeightLbs weight class modeled; optional twoYear flag modeled.
+def paMotorHomeFee (grossWeightLbs : Int) (twoYear : Bool) : Int :=
+  if grossWeightLbs ≤ 0 then 0
+  else
+    let oneYr := if grossWeightLbs ≤ 8000 then 88 else if grossWeightLbs ≤ 11000 then 123 else 158
+    if twoYear then oneYr * 2 else oneYr
+
+def r_f77bd9ca (g : CanonGlobal) : List Charge :=
+  match input g "paMotorHomeRegistration" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let wt := pos (intField o "grossWeightLbs")
+    if wt == 0 then [] else
+    let fee := paMotorHomeFee wt (boolField o "twoYear")
+    [charge .other "Pennsylvania motor home registration fee" wt id (fun _ => fee)
+       (level := .state) (statute := s!"75 Pa.C.S. §§ 1904(c)(3), 1913; {g.year}")]
+
+#guard paPhilaLowIncomeRatePer100k 2026 false false 1 15000 == 1500
+#guard paPhilaLowIncomeRatePer100k 2026 false false 0 30000 == 3735
+#guard paPhilaLowIncomeRatePer100k 2026 true false 1 15000 == 3425
+#guard paMotorHomeFee 8000 false == 88
+#guard paMotorHomeFee 8001 false == 123
+#guard paMotorHomeFee 11000 false == 123
+#guard paMotorHomeFee 11001 false == 158
+#guard paMotorHomeFee 11001 true == 316
+
+-- snippet de598303
+-- USC-MA-de598303 | M.G.L. c. 40, § 56; c. 59, § 2A
+-- Sources (fetched 2026-12-04):
+--   City of Boston Assessing, "How We Tax Your Property" (updated 2026-01-01, sha256 a5504e567254...):
+--     https://www.boston.gov/departments/assessing/how-we-tax-your-property
+--     FY 2026 tax rates: Residential $12.40 per $1,000; Commercial/Industrial/Personal Property $26.96 per $1,000.
+--   City of Worcester, "Real Estate Tax" (sha256 a55035351f45...):
+--     https://www.worcesterma.gov/finance/taxes-assessments/real-estate-tax
+--     FY 2026 tax rates: Residential $13.28 per $1,000; Commercial/Industrial/Personal Property $29.06 per $1,000.
+-- Conditions: local-option split classification (M.G.L. c. 40, § 56) into residential, openSpace, commercial,
+--   industrial, personalProperty (c. 59, § 2A). Year guarded to 2026 only.
+def r_de598303 (g : CanonGlobal) : List Charge :=
+  match input g "maMunicipalClassification" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let muni := strField o "municipality"
+    let cls := strField o "propertyClass"
+    let isCip := cls == "commercial" || cls == "industrial" || cls == "personalProperty"
+    let isOpen := cls == "openSpace"
+    let defRes := if muni == "Worcester" then 1328 else 1240
+    let defCip := if muni == "Worcester" then 2906 else 2696
+    let resRate := if intField o "residentialRatePer1000Bp" > 0 then intField o "residentialRatePer1000Bp" else defRes
+    let cipRate := if intField o "cipRatePer1000Bp" > 0 then intField o "cipRatePer1000Bp" else defCip
+    let openDisc := min 2500 (pos (intField o "openSpaceDiscountBp"))
+    let effRate :=
+      if isCip then cipRate
+      else if isOpen then divR .halfUp (resRate * (10000 - openDisc)) 10000
+      else resRate
+    let av := pos (intField o "assessedValue")
+    [charge .propertyRecurrent s!"Massachusetts municipal split-rate property tax" av id
+       (fun x => divR .halfUp (x * effRate) 100000)
+       (level := .local) (statute := s!"M.G.L. c. 40, § 56; c. 59, § 2A; {g.year}")]
+
+-- snippet ed654716
+-- USC-MA-ed654716 | M.G.L. c. 59, § 5C
+-- Sources (fetched 2026-12-04):
+--   City of Boston Assessing, "Residential Exemption" (updated 2026-07-01, sha256 64e18d354aed...):
+--     https://www.boston.gov/departments/assessing/residential-exemption
+--     "Last fiscal year [FY 2026], the residential exemption saved qualified Boston homeowners up to $4,353.74
+--      on their tax bill." ($351,108 assessed value exemption at $12.40/$1,000);
+--     "the taxable value of your property can't be below 10 percent of the assessed value".
+-- Conditions: ownerOccupied (modeled), local adoption (Boston FY2026 default $351,108 / $12.40 per $1,000 or custom
+--   avgResidentialValue * min(exemptionPctBp, 3500)/10000), 10% taxable value floor (modeled). Year guarded to 2026.
+def r_ed654716 (g : CanonGlobal) : List Charge :=
+  match input g "maResidentialExemption" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let av := pos (intField o "assessedValue")
+    let ownerOcc := boolField o "ownerOccupied"
+    let muni := strField o "municipality"
+    let ratePer100k := if intField o "residentialRatePer1000Bp" > 0 then intField o "residentialRatePer1000Bp" else 1240
+    let pctBp := min 3500 (pos (intField o "exemptionPctBp"))
+    let avgVal := pos (intField o "avgResidentialValue")
+    let exVal :=
+      if avgVal > 0 && pctBp > 0 then divR .halfUp (avgVal * pctBp) 10000
+      else if muni == "Boston" || muni == "" then 351108
+      else 0
+    let floorVal := divR .halfUp (av * 10) 100
+    let taxable := if ownerOcc then max (pos (av - exVal)) floorVal else av
+    [charge .propertyRecurrent s!"Massachusetts local residential-exemption property tax" taxable id
+       (fun x => divR .halfUp (x * ratePer100k) 100000)
+       (level := .local) (statute := s!"M.G.L. c. 59, § 5C; {g.year}")]
+
+-- snippet d474abda
+-- USC-MA-d474abda | M.G.L. c. 59, §§ 2, 18
+-- Sources (fetched 2026-12-04):
+--   City of Worcester, "Personal Property Tax" (sha256 3ec61eb8a01c...) & "Real Estate Tax" (sha256 a55035351f45...):
+--     https://www.worcesterma.gov/finance/taxes-assessments/personal-property-tax
+--     Tangible business personal property & unregistered vehicles taxed at municipal CIP rate ($29.06/$1,000 Worcester).
+--   City of Boston Assessing, "Personal Property Tax" (updated 2026-03-25, sha256 06ce7801925b...):
+--     https://www.boston.gov/departments/assessing/personal-property-tax
+--     Taxed at CIP rate ($26.96/$1,000 Boston); manufacturing machinery and exempt excluded.
+-- Conditions: non-exempt tangible business personal property + unregistered vehicles; statutory exemptions
+--   (isManufacturingCorp, exemptToolsOrInventory) input flags. Year guarded to 2026.
+def r_d474abda (g : CanonGlobal) : List Charge :=
+  match input g "maPersonalProperty" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let exempt := boolField o "isManufacturingCorp" || boolField o "exemptToolsOrInventory"
+    let taxable := if exempt then 0 else pos (intField o "assessedValue") + pos (intField o "unregisteredVehicleValue")
+    let muni := strField o "municipality"
+    let defRate := if muni == "Boston" then 2696 else 2906
+    let ratePer100k := if intField o "cipRatePer1000Bp" > 0 then intField o "cipRatePer1000Bp" else defRate
+    [charge .propertyRecurrent s!"Massachusetts business tangible personal property tax" taxable id
+       (fun x => divR .halfUp (x * ratePer100k) 100000)
+       (level := .local) (statute := s!"M.G.L. c. 59, §§ 2, 18; {g.year}")]
+
+-- snippet eade8825
+-- USC-MA-eade8825 | M.G.L. c. 59, § 5, cls. 17D, 18, 22, 37A, 41C
+-- Sources (fetched 2026-12-04, City of Boston Assessing, FY2026/FY2027 = July 1, 2026-June 30, 2027):
+--   Clause 41C (sha256 2794c3ad16d8...): https://www.boston.gov/departments/assessing/elderly-exemption-41c ($1,000 relief; also FY2026 in boston_cpa.txt)
+--   Clause 37A (sha256 7d41f138d2e3...): https://www.boston.gov/departments/assessing/blind-exemption-37a ($500 relief)
+--   Clause 17D (sha256 49621c8e674d...): https://www.boston.gov/departments/assessing/surviving-spouse-minor-child-deceased-parent-elderly-exemption-17d ($431 relief)
+--   Clause 22  (sha256 9e889a989cbd...): https://www.boston.gov/departments/assessing/veterans-exemption-22 ($423 relief; 22D full)
+--   Clause 18  (sha256 12710569c4d5...): https://www.boston.gov/departments/assessing/hardship-exemption-clause-18 (discretionary abatement)
+-- Conditions: statutory domicile/age/income/asset qualification (input flags ownerOccupied, qualified); optional
+--   residential exemption applied first with 10% taxable floor; clause tax relief deducted, floored at 0. Year guarded to 2026.
+def r_eade8825 (g : CanonGlobal) : List Charge :=
+  match input g "maPersonalExemption" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let av := pos (intField o "assessedValue")
+    let ratePer100k := if intField o "residentialRatePer1000Bp" > 0 then intField o "residentialRatePer1000Bp" else 1240
+    let taxableAv :=
+      if boolField o "residentialExemptionApplied" then
+        max (pos (av - 351108)) (divR .halfUp (av * 10) 100)
+      else av
+    let grossTax := divR .halfUp (taxableAv * ratePer100k) 100000
+    let qual := if has o "qualified" then boolField o "qualified" else true
+    let cls := strField o "clause"
+    let baseRelief :=
+      if !qual then 0
+      else if cls == "41C" then 1000
+      else if cls == "37A" then 500
+      else if cls == "17D" then 431
+      else if cls == "22" then 423
+      else if cls == "22D" then grossTax
+      else if cls == "18" then pos (intField o "hardshipApprovedAmount")
+      else 0
+    let netDue := pos (grossTax - baseRelief)
+    [charge .propertyRecurrent s!"Massachusetts personal-exemption real estate tax" av id
+       (fun _ => netDue)
+       (level := .local) (statute := s!"M.G.L. c. 59, § 5, cls. 17D, 18, 22, 37A, 41C; {g.year}")]
+
+-- snippet cb26485a
+-- USC-MA-cb26485a | M.G.L. c. 44B, § 3
+-- Sources (fetched 2026-12-04):
+--   City of Boston Assessing, "Community Preservation Act" (updated 2026-04-01, sha256 1d32e588afbe...):
+--     https://www.boston.gov/departments/assessing/community-preservation-act
+--     "We calculate the CPA surcharge by first deducting $100,000 from the value of your property. Next, we recalculate
+--      the tax and apply your residential exemption and any personal exemptions ... Your CPA surcharge is 1% of the
+--      revised net tax." (FY 2026 worked example: $600k Comm -> ($600k-$100k)*$26.96/1000 = $13,480 -> 1% = $134.80).
+--   City of Worcester, "Community Preservation Act" (sha256 0f9dc3578023...):
+--     https://www.worcesterma.gov/finance/taxes-assessments/community-preservation-act
+--     1.5% surcharge on real estate tax after $100,000 exemption; low-income / low-moderate-income senior exempt.
+-- Conditions: local adoption up to 3% statutory cap (cpaRateBp capped at 300), $100,000 exemption (first100kExempt,
+--   default true), lowIncomeExempt flag (-> 0), residential & personal exemption tax offsets. Year guarded to 2026.
+def r_cb26485a (g : CanonGlobal) : List Charge :=
+  match input g "maCpaSurcharge" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let av := pos (intField o "assessedValue")
+    let muni := strField o "municipality"
+    let cls := strField o "propertyClass"
+    let isCip := cls == "commercial" || cls == "industrial"
+    let defCpaBp := if muni == "Worcester" then 150 else 100
+    let cpaBp := min 300 (if intField o "cpaRateBp" > 0 then intField o "cpaRateBp" else defCpaBp)
+    let defTaxRate :=
+      if muni == "Worcester" then (if isCip then 2906 else 1328)
+      else (if isCip then 2696 else 1240)
+    let taxRate := if intField o "taxRatePer1000Bp" > 0 then intField o "taxRatePer1000Bp" else defTaxRate
+    let exempt100k := if has o "first100kExempt" then boolField o "first100kExempt" else true
+    let cpaAv := if exempt100k then pos (av - 100000) else av
+    let resExTax := pos (intField o "residentialExemptionTax")
+    let persExTax := pos (intField o "personalExemptionTax")
+    let lowInc := boolField o "lowIncomeExempt"
+    let baseTaxCents := pos (divR .halfUp (cpaAv * taxRate) 1000 - (resExTax + persExTax) * 100)
+    let due := if lowInc then 0 else divR .halfUp (baseTaxCents * cpaBp) 1000000
+    [charge .propertyRecurrent s!"Massachusetts Community Preservation Act surcharge" cpaAv id
+       (fun _ => due)
+       (level := .local) (statute := s!"M.G.L. c. 44B, § 3; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb4g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_023eb6ff g ++ r_02491227 g ++ r_086adced g ++ r_0bb7813d g ++ r_128cb4bb g ++ r_15d8fdcb g ++ r_16622a8c g ++ r_18357203 g ++ r_186032eb g ++ r_187f5093 g ++ r_19094ea2 g ++ r_1c43352d g ++ r_21df6a5d g ++ r_22a92cf2 g ++ r_2582172b g ++ r_27587e40 g ++ r_27c50e15 g ++ r_2f5a231b g ++ r_2f9be387 g ++ r_300a5812 g ++ r_318754c5 g ++ r_32f359bb g ++ r_35021b28 g ++ r_3ab5b836 g ++ r_3e2e3a60 g ++ r_3e4fc012 g ++ r_410347b8 g ++ r_4206e84f g ++ r_4710cd12 g ++ r_47fcfa1c g ++ r_4977f941 g ++ r_4a6a671f g ++ r_4b2b7ab7 g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_526bf25c g ++ r_526fc495 g ++ r_563e22b7 g ++ r_57adca30 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_60836450 g ++ r_64d396d2 g ++ r_679b27e2 g ++ r_6cab9972 g ++ r_6cc20ff4 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_72190919 g ++ r_7241fb81 g ++ r_7479f2bb g ++ r_781805a2 g ++ r_7a327d2d g ++ r_7b06b719 g ++ r_7b89d722 g ++ r_7ce0b4da g ++ r_7dcef756 g ++ r_7fb9d464 g ++ r_805a7548 g ++ r_80c435b5 g ++ r_82459fab g ++ r_8331c4f2 g ++ r_8550257f g ++ r_8886ebfd g ++ r_8992c940 g ++ r_89bd4922 g ++ r_8c8071b6 g ++ r_8f875fce g ++ r_91c976de g ++ r_953cc964 g ++ r_9718c014 g ++ r_98830275 g ++ r_992d5fd0 g ++ r_99451c04 g ++ r_99a70655 g ++ r_99d60454 g ++ r_9c0dbedb g ++ r_9cca6670 g ++ r_a40f1d3e g ++ r_a4da5772 g ++ r_a6b16c1a g ++ r_a923cbc3 g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_bbd4a536 g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_bda976a3 g ++ r_c28689d7 g ++ r_c2d6fdb9 g ++ r_c4309b58 g ++ r_c6a60080 g ++ r_c9b6a4f8 g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ca8b4e99 g ++ r_ce1fc927 g ++ r_ceadc06f g ++ r_cf795790 g ++ r_cfde938a g ++ r_cfe9b199 g ++ r_d015bfdb g ++ r_d181e4ec g ++ r_d316202c g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e40959b8 g ++ r_e49e9dae g ++ r_e55bfb40 g ++ r_e7eca23b g ++ r_ea314a7b g ++ r_eb6cb73e g ++ r_ec6d37f9 g ++ r_ecddf975 g ++ r_eef29417 g ++ r_f45dd514 g ++ r_f56b0831 g ++ r_fd609209 g ++ r_feea9f1d g ++ r_ff1bff2d g ++ r_ff70e7a3 g ++ r_b232b56c g ++ r_b8f4c9c0 g }
+    run := fun _ g _ => r_023eb6ff g ++ r_02491227 g ++ r_086adced g ++ r_0bb7813d g ++ r_128cb4bb g ++ r_15d8fdcb g ++ r_16622a8c g ++ r_18357203 g ++ r_186032eb g ++ r_187f5093 g ++ r_19094ea2 g ++ r_1c43352d g ++ r_21df6a5d g ++ r_22a92cf2 g ++ r_2582172b g ++ r_27587e40 g ++ r_27c50e15 g ++ r_2f5a231b g ++ r_2f9be387 g ++ r_300a5812 g ++ r_318754c5 g ++ r_32f359bb g ++ r_35021b28 g ++ r_3ab5b836 g ++ r_3e2e3a60 g ++ r_3e4fc012 g ++ r_410347b8 g ++ r_4206e84f g ++ r_4710cd12 g ++ r_47fcfa1c g ++ r_4977f941 g ++ r_4a6a671f g ++ r_4b2b7ab7 g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_526bf25c g ++ r_526fc495 g ++ r_563e22b7 g ++ r_57adca30 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_60836450 g ++ r_64d396d2 g ++ r_679b27e2 g ++ r_6cab9972 g ++ r_6cc20ff4 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_72190919 g ++ r_7241fb81 g ++ r_7479f2bb g ++ r_781805a2 g ++ r_7a327d2d g ++ r_7b06b719 g ++ r_7b89d722 g ++ r_7ce0b4da g ++ r_7dcef756 g ++ r_7fb9d464 g ++ r_805a7548 g ++ r_80c435b5 g ++ r_82459fab g ++ r_8331c4f2 g ++ r_8550257f g ++ r_8886ebfd g ++ r_8992c940 g ++ r_89bd4922 g ++ r_8c8071b6 g ++ r_8f875fce g ++ r_91c976de g ++ r_953cc964 g ++ r_9718c014 g ++ r_98830275 g ++ r_992d5fd0 g ++ r_99451c04 g ++ r_99a70655 g ++ r_99d60454 g ++ r_9c0dbedb g ++ r_9cca6670 g ++ r_a40f1d3e g ++ r_a4da5772 g ++ r_a6b16c1a g ++ r_a923cbc3 g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_bbd4a536 g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_bda976a3 g ++ r_c28689d7 g ++ r_c2d6fdb9 g ++ r_c4309b58 g ++ r_c6a60080 g ++ r_c9b6a4f8 g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ca8b4e99 g ++ r_ce1fc927 g ++ r_ceadc06f g ++ r_cf795790 g ++ r_cfde938a g ++ r_cfe9b199 g ++ r_d015bfdb g ++ r_d181e4ec g ++ r_d316202c g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e40959b8 g ++ r_e49e9dae g ++ r_e55bfb40 g ++ r_e7eca23b g ++ r_ea314a7b g ++ r_eb6cb73e g ++ r_ec6d37f9 g ++ r_ecddf975 g ++ r_eef29417 g ++ r_f45dd514 g ++ r_f56b0831 g ++ r_fd609209 g ++ r_feea9f1d g ++ r_ff1bff2d g ++ r_ff70e7a3 g ++ r_b232b56c g ++ r_b8f4c9c0 g ++ r_271f29c5 g ++ r_842f46fb g ++ r_7340f8b8 g ++ r_bef87184 g ++ r_c255743a g ++ r_f77bd9ca g  ++ r_de598303 g ++ r_ed654716 g ++ r_d474abda g ++ r_eade8825 g ++ r_cb26485a g }
 
 def families : List Family := [family]
 

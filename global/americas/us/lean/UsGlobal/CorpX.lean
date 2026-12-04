@@ -527,9 +527,76 @@ def citF : Family :=
   { name := "1200 Federal corporate income tax", covers := [.cit, .incomeOther],
     run := fun args g x => if special g then fedCharges g ++ ercCharges g else Corporate.citF.run args g x }
 
+/-- California insurance gross premiums tax, levied in lieu of corporate income/franchise tax (2025-2026).
+Sources (fetched from CDTFA Tax on Insurers Law):
+* Cal. Const. Art. XIII § 28(b)-(d): annual tax on insurers doing business in California; non-title basis is
+  "gross premiums, less return premiums, received in such year by such insurer upon its business done in this
+  state, other than premiums received for reinsurance and for ocean marine insurance"; title basis is "all income
+  upon business done in this state, except: (1) Interest and dividends. (2) Rents from real property. (3) Profits
+  from the sale or other disposition of investments. (4) Income from investments"; rate is "2.35 percent".
+* Cal. Const. Art. XIII § 28(f) & Cal. R&TC § 12204(a): "The tax imposed on insurers by this chapter is in lieu
+  of all other taxes and licenses, state, county, and municipal, upon those insurers and their property, except:
+  (1) Taxes upon their real estate... (3) The tax on ocean marine insurance..."
+* Cal. R&TC § 12202: general rate 2.35%; reduced rate 0.50% ("1969 and each year thereafter") on gross premiums
+  from policies/contracts issued in connection with pension or profit-sharing plans qualified under IRC § 401(a),
+  403(b), 404, 408(b), or 501(a).
+* Cal. R&TC § 12221: gross premiums less return premiums basis.
+* Cal. Const. Art. XIII § 28(g) & Cal. R&TC § 12101: ocean marine insurance tax at 5% of California-apportioned
+  U.S. underwriting profit (by CA-to-US ocean marine gross premiums ratio).
+Inputs (under `company.caInsurancePremiumsTax` or top-level `caInsurancePremiumsTax`):
+  `grossPremiums`, `returnPremiums`, `qualifiedPensionPremiums`, `titleInsurerIncome`,
+  `oceanMarineUnderwritingProfit`, `oceanMarineCaPremiums`, `oceanMarineUsPremiums`.
+Not modelled: retaliatory tax (Art. XIII § 28(f)(3)), attorney-in-fact non-principal income (§ 12204(a)(5)),
+principal-office/CDFI credits. Guarded to tax years 2025-2026; absent input leaves `caF` unchanged. -/
+def caInsurancePremiumsObj (g : CanonGlobal) : Option Json :=
+  match (coJ g).getObjVal? "caInsurancePremiumsTax" with
+  | .ok (.obj m) => some (.obj m)
+  | _ =>
+    match g.raw.getObjVal? "caInsurancePremiumsTax" with
+    | .ok (.obj m) => some (.obj m)
+    | _ => none
+
+def caInsurancePremiumsCharges (g : CanonGlobal) : Option (List Charge) :=
+  if g.year != 2025 && g.year != 2026 then none else
+  match caInsurancePremiumsObj g with
+  | none => none
+  | some o =>
+    let gi := Compare.Extra.gi
+    let netGen := pos (pos (gi o "grossPremiums") - pos (gi o "returnPremiums"))
+    let qualPen := pos (gi o "qualifiedPensionPremiums")
+    let titleInc := pos (gi o "titleInsurerIncome")
+    let omProfit := pos (gi o "oceanMarineUnderwritingProfit")
+    let omCa := pos (gi o "oceanMarineCaPremiums")
+    let omUs := pos (gi o "oceanMarineUsPremiums")
+    let omBase := if omProfit > 0 then (if omUs > 0 then omProfit * omCa / omUs else omProfit) else 0
+    let cGen := if netGen > 0 || (qualPen == 0 && titleInc == 0 && omBase == 0) then
+        [charge .excise "California insurance gross premiums tax (2.35%)" netGen id
+          (fun b => b * 235 / 10000) (level := .state)
+          (statute := s!"Cal. Const. Art. XIII § 28(b)-(d), (f); Cal. R&TC §§ 12202, 12204, 12221; {g.year}")]
+      else []
+    let cPen := if qualPen > 0 then
+        [charge .excise "California insurance gross premiums tax — qualified pension/profit-sharing plans (0.50%)" qualPen id
+          (fun b => b * 50 / 10000) (level := .state)
+          (statute := s!"Cal. Const. Art. XIII § 28; Cal. R&TC § 12202 (0.50% qualified pension/profit-sharing plans); {g.year}")]
+      else []
+    let cTitle := if titleInc > 0 then
+        [charge .excise "California insurance title insurer tax (2.35%)" titleInc id
+          (fun b => b * 235 / 10000) (level := .state)
+          (statute := s!"Cal. Const. Art. XIII § 28(c)-(d), (f); Cal. R&TC §§ 12202, 12204; {g.year}")]
+      else []
+    let cOm := if omBase > 0 then
+        [charge .excise "California ocean marine insurance tax (5%)" omBase id
+          (fun b => b * 5 / 100) (level := .state)
+          (statute := s!"Cal. Const. Art. XIII § 28(g); Cal. R&TC § 12101; {g.year}")]
+      else []
+    some (cGen ++ cPen ++ cTitle ++ cOm)
+
 def caF : Family :=
   { name := "1200 California corporation franchise tax", covers := [.cit, .incomeOther],
-    run := fun args g x => if special g then caCharges g else Corporate.caF.run args g x }
+    run := fun args g x =>
+      match caInsurancePremiumsCharges g with
+      | some cs => cs
+      | none => if special g then caCharges g else Corporate.caF.run args g x }
 
 /-- A state income tax the household states it owes (`stateIncomeTaxPaid`, before credits; the model computes no state
 PIT other than through this input), less the state credits for elective pass-through entity taxes paid on the

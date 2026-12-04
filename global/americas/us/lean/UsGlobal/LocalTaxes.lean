@@ -970,7 +970,478 @@ def txLocalPropertyF : Family :=
 #guard txUnitEffRatePerM "isd" true false 10000 2000 0 0 0 0 6800 400 true == 9300
 #guard txUnitEffRatePerM "general" false false 5000 0 4200 4500 0 0 0 0 false == 4200
 
-def families : List Family := [family, hotelFeeF, gaLocalSalesF, cookCountyPropertyF, miCityIncomeF, moEarningsTaxF, txLocalPropertyF]
+/-! ## Chicago personal property use taxes (non-titled & titled), 2026 (uso71)
+Sub-national level: City of Chicago, Illinois (municipal).
+Official sources read (fetched 2026-12-04):
+- Chicago Dept. of Finance, Use Tax for Non-Titled Personal Property
+  (https://www.chicago.gov/city/en/depts/fin/supp_info/revenue/tax_list/use_tax_for_non-titledpersonalproperty.html,
+  published 2025-12-30, sha256 409da9ed107fe28813b39ca054a9b9b91119981043547d47e0696cbebcd4b15c),
+  Chicago Mun. Code Ch. 3-27: "The Use Tax for Non-Titled Personal Property imposes a tax on the purchase of
+  non-titled tangible personal property for use in Chicago from a retailer located outside Chicago."
+  Rate: "1% of taxable purchases (first $2,500.00 of purchases each year are exempt)".
+- Chicago Dept. of Finance, Use Tax for Titled Personal Property
+  (https://www.chicago.gov/city/en/depts/fin/supp_info/revenue/tax_list/use_tax_for_titledpersonalproperty.html,
+  published 2025-12-30, sha256 2a2553e0de6108589b40fa9335b203d1e7f5c3a690e19400d050cc9982cd9163),
+  Chicago Mun. Code Ch. 3-28: "The Use Tax for Titled Personal Property imposes a tax on the purchase of
+  titled tangible personal property for use in Chicago from a vendor located outside Chicago."
+  Rate: "1.25% of taxable purchases".
+Conditions: purchase from out-of-Chicago retailer/vendor for use in Chicago (input object `chicagoPersonalPropertyUse`);
+annual $2,500 exemption on non-titled purchases (modelled); resale/statutory use exemptions not separately modelled.
+Tax year in force: 2026. -/
+
+def optSubObj (g : CanonGlobal) (k : String) : Option Json :=
+  let h := hr g
+  if hasK h k then some (h.getObjValD k)
+  else if hasK g.raw k then some (g.raw.getObjValD k)
+  else
+    let c := g.raw.getObjValD "company"
+    if hasK c k then some (c.getObjValD k) else none
+
+def chicagoNonTitledUseTax (purchases : Int) : Int :=
+  divR .halfUp (pos (pos purchases - 2500) * 100) 10000
+
+def chicagoTitledUseTax (purchases : Int) : Int :=
+  divR .halfUp (pos purchases * 125) 10000
+
+def chicagoUseCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match optSubObj g "chicagoPersonalPropertyUse" with
+  | none => []
+  | some o =>
+    let nt := pos (intField o "nonTitledPurchases")
+    let ti := pos (intField o "titledPurchases")
+    let ntTax := chicagoNonTitledUseTax nt
+    let tiTax := chicagoTitledUseTax ti
+    let c1 := if hasK o "nonTitledPurchases" then
+      [flatCharge .salesTax "Chicago non-titled personal property use tax" ntTax (level := .local)
+        (base := pos (nt - 2500))
+        (statute := s!"Chicago Mun. Code Ch. 3-27 (1% of non-titled tangible personal property purchased outside Chicago for use in Chicago exceeding $2,500 annual exemption; purchases {nt}); City of Chicago, IL; 2026")]
+      else []
+    let c2 := if hasK o "titledPurchases" then
+      [flatCharge .salesTax "Chicago titled personal property use tax" tiTax (level := .local)
+        (base := ti)
+        (statute := s!"Chicago Mun. Code Ch. 3-28 (1.25% of titled tangible personal property purchased outside Chicago for use in Chicago; purchases {ti}); City of Chicago, IL; 2026")]
+      else []
+    c1 ++ c2
+
+def chicagoUseF : Family :=
+  { name := "5105 Chicago personal property use taxes (Chicago Mun. Code Ch. 3-27, Ch. 3-28)",
+    covers := [],
+    run := fun _ g _ => chicagoUseCharges g }
+
+#guard chicagoNonTitledUseTax 7500 == 50
+#guard chicagoNonTitledUseTax 2500 == 0
+#guard chicagoTitledUseTax 8000 == 100
+
+/-! ## Delaware municipal event surcharge and local lodging tax (Wilmington / municipalities > 50,000), 2026 (uso71)
+Sub-national level: Delaware municipality with population > 50,000 (e.g., City of Wilmington, DE).
+Official source read (fetched 2026-12-04):
+- Delaware Code Online, Title 22, Ch. 9 (https://delcode.delaware.gov/title22/c009/index.html,
+  sha256 5bb407f80dfdc177710aecb92bdae3c1ae210610344a3c194a61c52f600b53d5):
+  - 22 Del. C. § 907(a): "Any municipality with a population greater than 50,000 may impose, by duly enacted
+    ordinance, a surcharge of up to $2.50 on any admission fee of more than $10 that is charged for admission to
+    any sporting, cultural, amusement, athletic, recreational or other entertainment event that is held within the
+    boundaries of the municipality..."
+  - 22 Del. C. § 907(b): exempts "events held by educational institutions..." and "events organized for the purpose
+    of fund raising for political campaigns for public office."
+  - 22 Del. C. § 908: "Any municipality with a population greater than 50,000 may impose, by duly enacted ordinance,
+    a local lodging tax of no more than 3 percent of the rent, in addition to the amount imposed by the State, for
+    any room or rooms in a hotel, motel or tourist home, as defined in § 6101 of Title 30..."
+Conditions: municipality > 50,000 pop with enacted ordinance rate (input object `deMunicipalEventLodging` with
+`enactedSurchargeCents` capped at 250 cents / $2.50 and `enactedLodgingRateBp` capped at 300 bp / 3%); admission
+threshold > $10 (modelled); educational/political fundraising exemption via `exemptEvent` (input flag).
+Tax year in force: 2026. -/
+
+def deMuniEventSurcharge (admissionFee tickets enactedCents : Int) (exemptEvent : Bool) : Int :=
+  if exemptEvent || admissionFee ≤ 10 || tickets ≤ 0 || enactedCents ≤ 0 then 0
+  else
+    let capCents := min 250 enactedCents
+    divR .halfUp (tickets * capCents) 100
+
+def deMuniLodgingTax (rent enactedBp : Int) : Int :=
+  if rent ≤ 0 || enactedBp ≤ 0 then 0
+  else
+    let capBp := min 300 enactedBp
+    divR .halfUp (rent * capBp) 10000
+
+def deMuniEventLodgingCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match optSubObj g "deMunicipalEventLodging" with
+  | none => []
+  | some o =>
+    let fee := pos (intField o "admissionFee")
+    let tix := if hasK o "tickets" then pos (intField o "tickets") else 1
+    let scCents := pos (intField o "enactedSurchargeCents")
+    let exempt := boolField o "exemptEvent"
+    let rent := pos (intField o "lodgingRent")
+    let lodgBp := pos (intField o "enactedLodgingRateBp")
+    let evTax := deMuniEventSurcharge fee tix scCents exempt
+    let loTax := deMuniLodgingTax rent lodgBp
+    let c1 := if hasK o "admissionFee" || hasK o "enactedSurchargeCents" then
+      [flatCharge .salesTax "Delaware municipal event surcharge" evTax (level := .local)
+        (base := tix)
+        (statute := s!"22 Del. C. § 907 (municipality >50,000 pop, e.g. Wilmington, DE; up to $2.50 surcharge per admission >$10; fee {fee}, tickets {tix}, enacted {min 250 scCents} cents); 2026")]
+      else []
+    let c2 := if hasK o "lodgingRent" || hasK o "enactedLodgingRateBp" then
+      [flatCharge .salesTax "Delaware municipal local lodging tax" loTax (level := .local)
+        (base := rent)
+        (statute := s!"22 Del. C. § 908 (municipality >50,000 pop, e.g. Wilmington, DE; local lodging tax up to 3% of hotel/motel/tourist home rent; rent {rent}, enacted {min 300 lodgBp} bp); 2026")]
+      else []
+    c1 ++ c2
+
+def deMuniEventLodgingF : Family :=
+  { name := "5106 Delaware municipal event surcharge and lodging tax (22 Del. C. §§ 907, 908)",
+    covers := [],
+    run := fun _ g _ => deMuniEventLodgingCharges g }
+
+#guard deMuniEventSurcharge 50 4 250 false == 10
+#guard deMuniEventSurcharge 10 4 250 false == 0
+#guard deMuniEventSurcharge 50 4 250 true == 0
+#guard deMuniEventSurcharge 50 4 400 false == 10
+#guard deMuniLodgingTax 1000 300 == 30
+#guard deMuniLodgingTax 1000 500 == 30
+
+/-! ## Indiana municipal motor vehicle wheel tax (Ind. Code § 6-3.5-11), 2026 (uso71)
+Sub-national level: adopting Indiana municipalities (15 municipalities listed in Indiana BMV schedule).
+Official sources read (fetched 2026-12-04):
+- Indiana BMV Excise Tax Information page
+  (https://www.in.gov/bmv/fees-taxes/vehicle-registration-fees-and-taxes/excise-tax-information/,
+  sha256 7eca5071cf5ff12494fe755d4f0b3e8f3a6c18ca58c0b4498300ef676a46e0b3), linking directly to:
+- Indiana BMV Municipal Surtax and Wheel Tax workbook
+  (https://www.in.gov/bmv/fees-taxes/files/MunicipalSurandWheelTax.xlsx, modified 2025-04-28,
+  sha256 43da44af4a0d64bd3c495b9876ec6afe815dd8d7835f7b25633713db7aeef4fc), Section II (Wheel Tax).
+Published municipal annual rates (in cents):
+- Boonville: truck/semitractor/bus $25.00 (2500c); trailer/rv/semitrailer $7.50 (750c)
+- Crown Point, Dyer, Gary, LaPorte, New Haven, Noblesville: all 6 classes $40.00 (4000c)
+- Fishers, Plainfield: all 6 classes $25.00 (2500c)
+- Fort Wayne, Merrillville, Portage, Valparaiso: truck/semitrailer/semitractor/bus $40.00 (4000c); trailer/rv $12.50 (1250c)
+- Greencastle: truck/rv/semitrailer/semitractor/bus $40.00 (4000c); trailer $10.00 (1000c)
+- Munster: truck/rv/semitrailer/semitractor/bus $40.00 (4000c); trailer $20.00 (2000c)
+- School Bus (`school_bus`) and Church Bus (`church_bus`): exempt ($0) across all adopting municipalities.
+Conditions: municipality listed in BMV schedule and non-exempt wheel-tax vehicle class (truck >11,000 lbs,
+trailer, rv, semitrailer, semitractor, bus) via input object `inMunicipalWheelTax`; county wheel tax and
+municipal excise surtax on passenger cars are separate provisions. Tax year in force: 2026. -/
+
+def inMuniWheelRateCents (muni rawCls : String) : Int :=
+  let m := muni.toLower
+  let c := rawCls.toLower
+  if c == "school_bus" || c == "church_bus" then 0
+  else
+    let valid6 := c == "truck" || c == "trailer" || c == "rv" || c == "semitrailer" || c == "semitractor" || c == "bus"
+    if !valid6 then 0
+    else if m == "boonville" then
+      if c == "trailer" || c == "rv" || c == "semitrailer" then 750 else 2500
+    else if m == "crown point" || m == "dyer" || m == "gary" || m == "laporte" || m == "la porte" || m == "new haven" || m == "noblesville" then
+      4000
+    else if m == "fishers" || m == "plainfield" then
+      2500
+    else if m == "fort wayne" || m == "merrillville" || m == "portage" || m == "valparaiso" then
+      if c == "trailer" || c == "rv" then 1250 else 4000
+    else if m == "greencastle" then
+      if c == "trailer" then 1000 else 4000
+    else if m == "munster" then
+      if c == "trailer" then 2000 else 4000
+    else 0
+
+def inMuniWheelCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match optSubObj g "inMunicipalWheelTax" with
+  | none => []
+  | some o =>
+    let muni := strField o "municipality"
+    let cls := strField o "vehicleClass"
+    let cnt := if hasK o "count" then pos (intField o "count") else 1
+    let rateCents := inMuniWheelRateCents muni cls
+    let due := divR .halfUp (cnt * rateCents) 100
+    [flatCharge .useOfGoods "Indiana municipal motor vehicle wheel tax" due (level := .local)
+      (base := cnt)
+      (statute := s!"Ind. Code § 6-3.5-11 (Indiana BMV Municipal Surtax and Wheel Tax schedule; municipality {muni}, class {cls}, {rateCents} cents/vehicle, count {cnt}); 2026")]
+
+def inMuniWheelF : Family :=
+  { name := "5107 Indiana municipal motor vehicle wheel tax (Ind. Code § 6-3.5-11)",
+    covers := [],
+    run := fun _ g _ => inMuniWheelCharges g }
+
+#guard inMuniWheelRateCents "Crown Point" "truck" == 4000
+#guard inMuniWheelRateCents "Fort Wayne" "rv" == 1250
+#guard inMuniWheelRateCents "Greencastle" "trailer" == 1000
+#guard inMuniWheelRateCents "Munster" "trailer" == 2000
+#guard inMuniWheelRateCents "Boonville" "truck" == 2500
+#guard inMuniWheelRateCents "Boonville" "trailer" == 750
+#guard inMuniWheelRateCents "Fishers" "bus" == 2500
+#guard inMuniWheelRateCents "Crown Point" "school_bus" == 0
+
+/-! ## Oregon 2026 additional state and local taxes (uso75, 4 Dec 2026)
+
+Official sources read and hashed:
+1. City of Portland Revenue Division, Personal Tax Information (https://www.portland.gov/revenue/personal-tax,
+   sha256 2b2093d1eb897a40):
+   - Metro SHS & Multnomah PFA payroll withholding (Metro Code ch. 7.05/7.06; MCC ch. 11):
+     "Starting in January of 2022, Metro employers are required to withhold the tax through payroll deductions
+     for employees who earn more than $200,000 annually or for employees who opt into having the tax withheld."
+     Same rule for Multnomah County PFA. 2026 thresholds: Metro SHS 1% over $128,000 (S/MFS) / $205,000 (MFJ/HOH/QSS);
+     Multnomah PFA 1.5% over $125,000/$200,000 plus 1.5% over $250,000/$400,000.
+   Conditions: `g.year == 2026`, `usState == "OR"`, `orLocalWithholding = true`, `county`/`metroDistrict`,
+   annual wages > $200,000 or `optInWithholding = true`.
+2. City of Portland Revenue Division, Business Tax Filing and Payment Information
+   (https://www.portland.gov/revenue/business-tax, sha256 b7e5c57e37764a05), Portland City Code 7.02.500
+   (sha256 564f94e4c10428c9) & 7.02.545 (sha256 00c5a9017d3cf084):
+   - City of Portland Business License Tax (PCC ch. 7.02): "City of Portland Business License Tax rate: 2.6%",
+     $100 minimum tax; exempt if gross receipts from all business activities everywhere < "$75,000 for tax years
+     beginning on or after January 1, 2026 and prior to January 1, 2027" or only residential rentals < 10 units
+     or ORS 317.080 nonprofit.
+   - Multnomah County Business Income Tax (MCC ch. 12): "Multnomah County Business Income Tax rate: 2%";
+     exempt if gross receipts everywhere < "$100,000" or only residential rentals < 10 units or ORS 317.080 nonprofit.
+   - Metro SHS Business Income Tax (Metro Code ch. 7.05, 7.07): "Metro Supporting Housing Services (SHS) Business
+     Income Tax rate: 1%"; exempt if gross receipts everywhere <= "$5,000,000" or sole proprietor/disregarded entity
+     or ORS 317.080 nonprofit.
+3. City of Portland Revenue Division, Clean Energy Surcharge (https://www.portland.gov/revenue/clean-energy-surcharge,
+   sha256 64974be49a756707), Heavy Vehicle Use Tax (https://www.portland.gov/revenue/heavy-vehicle-use-tax,
+   sha256 f9dc433fc39a807f), Residential Rental Registration Fee
+   (https://www.portland.gov/revenue/residential-rental-registration-fee, sha256 9138595b7f0785b5), Arts Education Tax
+   (https://www.portland.gov/revenue/arts-tax, sha256 132bbf525d79a187):
+   - CES (PCC 7.02.500(F)): 1% on Portland retail sales for retailers with >= $1,000,000,000 total gross income/retail
+     sales everywhere and >= $500,000 Portland gross income/retail sales.
+   - HVT (PCC 7.02.500; Ord. 191615): "2024 through 2027 2.6% of the taxpayer's total Oregon Weight-Mile Tax";
+     "The minimum Heavy Vehicle Use Tax due for a tax year is $100."
+   - RRR Fee (PCC 7.02.890): "$70" per residential rental unit (2023-2025 schedule published on portland.gov; carried
+     for 2026 pending subsequent council update).
+   - Arts Education Tax (PCC ch. 5.73): 2026: "For tax year 2026, the income thresholds are: $20,000 in Oregon taxable
+     income if filing as single or married filing separately; or $40,000 in Oregon taxable income if filing as married
+     filing jointly, qualifying surviving spouse, or head of household." "Single, married filing separately, qualifying
+     surviving spouse, or head of household: $50"; "Married filing jointly: $100".
+4. Oregon Revised Statutes §§ 118.145 & 118.010 (https://oregon.public.law/statutes/ors_118.145 sha256 512054de6de7d92d;
+   ors_118.010 sha256 5733a4e531f3f7dd; as amended by 2023 c.286 §2, 2025 c.577 §1 HB 3630, 2025 c.595 §1 SB 485):
+   - ORS 118.145(9) natural resource property exemption up to $15,000,000; disallowed if ORS 118.140 credit claimed
+     (ORS 118.145(8)); small forestland owner 10 to <5,000 acres & 5-yr active management (ORS 118.145(1)(j), (3)).
+   - ORS 118.010(3)(b)(B) reduces Oregon taxable estate by ORS 118.145 exemption; ORS 118.010(4) brackets over $1,000,000;
+     ORS 118.010(5) out-of-state property apportionment excludes ORS 118.145 exemption from both numerator and denominator.
+5. Oregon Revised Statutes §§ 825.474 & 825.476 (ors_825.474 sha256 6391e608237b99cc; ors_825.476 sha256 49998c08eefc208c):
+   - Heavy vehicle weight-mile tax for vehicles over 26,000 lbs; 2026 baseline ORS 825.476 Tables A (26,001-80,000 lbs)
+     and B (80,001-105,500 lbs by 5/6/7/8/9+ axles), rates in tenths of a mill per mile (per 10,000 USD/mile).
+     (HB 3991 rate change delayed to July 2027.)
+-/
+
+def isPortlandOr (j : Json) : Bool :=
+  strField j "usState" == "OR" &&
+    (let c := (strField j "city").toLower; c == "portland" || c == "city of portland")
+
+def orSrcJson (g : CanonGlobal) : Json :=
+  if g.entity == .company then g.raw.getObjValD "company" else hr g
+
+def orLocalWithholdingCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src := orSrcJson g
+  if strField src "usState" != "OR" || !boolField src "orLocalWithholding" then [] else
+  let wages :=
+    if hasK src "wages" then pos (intField src "wages")
+    else if hasK src "employeeWages" then pos (intField src "employeeWages")
+    else isum (g.household.adults.map (fun a => pos a.wages))
+  let optIn := boolField src "optInWithholding"
+  if wages ≤ 200000 && !optIn then [] else
+  let fs := (strField src "filingStatus").toUpper
+  let joint := fs == "MFJ" || fs == "MARRIED_JOINT" || fs == "HOH" || fs == "HEAD_OF_HOUSEHOLD"
+    || fs == "QSS" || fs == "QW" || (fs == "" && g.entity != .company && g.household.married)
+  let pfa : List Charge :=
+    if !isMultnomah src then [] else
+    let t1 : Int := if joint then 200000 else 125000
+    let t2 : Int := if joint then 400000 else 250000
+    let wh := divR .down (pos (wages - t1) * 15) 1000 + divR .down (pos (wages - t2) * 15) 1000
+    if wh == 0 then [] else
+    [flatCharge .payroll "Multnomah County Preschool for All employer payroll withholding" wh
+      (level := .local) (bearer := .entity) (base := wages)
+      (statute := s!"Multnomah County Code ch. 11 (Preschool for All employer payroll withholding: mandatory > $200,000 or opt-in; 1.5% over ${t1}, +1.5% over ${t2}); 2026")]
+  let shs : List Charge :=
+    if !isMetro src then [] else
+    let ex : Int := if joint then 205000 else 128000
+    let wh := divR .down (pos (wages - ex)) 100
+    if wh == 0 then [] else
+    [flatCharge .payroll "Metro supportive housing services employer payroll withholding" wh
+      (level := .local) (bearer := .entity) (base := wages)
+      (statute := s!"Metro Code ch. 7.05 / 7.06 (SHS employer payroll withholding: mandatory > $200,000 or opt-in; 1% over ${ex}); 2026")]
+  pfa ++ shs
+
+def orLocalBusinessCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src := orSrcJson g
+  if strField src "usState" != "OR" then [] else
+  let hasGr := hasK src "grossReceipts"
+  let gr := pos (intField src "grossReceipts")
+  let rentalEx := boolField src "onlyResidentialRentals" && intField src "rentalUnits" < 10
+  let nonprofitEx := boolField src "nonprofitOrs317080"
+  let pdx : List Charge :=
+    if !isPortlandOr src || !(hasK src "netBusinessIncome" || hasK src "portlandNetIncome") then [] else
+    let net := if hasK src "portlandNetIncome" then pos (intField src "portlandNetIncome") else pos (intField src "netBusinessIncome")
+    let exempt := (hasGr && gr < 75000) || rentalEx || nonprofitEx
+    let due := if exempt then 0 else max 100 (divR .halfUp (net * 26) 1000)
+    [flatCharge .cit "Portland Business License Tax" due (level := .local) (bearer := .entity) (base := net)
+      (statute := "Portland City Code §§ 7.02.500, 7.02.545 (2.6% of net income, $100 minimum; exempt if gross receipts < $75,000 in 2026); 2026")]
+  let mult : List Charge :=
+    if !isMultnomah src || !(hasK src "netBusinessIncome" || hasK src "multnomahNetIncome") then [] else
+    let net := if hasK src "multnomahNetIncome" then pos (intField src "multnomahNetIncome") else pos (intField src "netBusinessIncome")
+    let exempt := (hasGr && gr < 100000) || rentalEx || nonprofitEx
+    let due := if exempt then 0 else divR .halfUp (net * 2) 100
+    [flatCharge .cit "Multnomah County Business Income Tax" due (level := .local) (bearer := .entity) (base := net)
+      (statute := "Multnomah County Code ch. 12 (2% of net income; exempt if gross receipts < $100,000 or < 10 residential rental units); 2026")]
+  let metro : List Charge :=
+    if !isMetro src || !(hasK src "netBusinessIncome" || hasK src "metroNetIncome") then [] else
+    let net := if hasK src "metroNetIncome" then pos (intField src "metroNetIncome") else pos (intField src "netBusinessIncome")
+    let isSoleProp := boolField src "soleProprietor" || (strField src "entityType").toLower == "soleproprietor"
+    let exempt := (hasGr && gr ≤ 5000000) || isSoleProp || nonprofitEx
+    let due := if exempt then 0 else divR .halfUp net 100
+    [flatCharge .cit "Metro SHS Business Income Tax" due (level := .local) (bearer := .entity) (base := net)
+      (statute := "Metro Code ch. 7.05, 7.07 (1% of net income; exempt if gross receipts <= $5,000,000 or sole proprietor); 2026")]
+  pdx ++ mult ++ metro
+
+def portlandSpecialCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src := orSrcJson g
+  if !isPortlandOr src then [] else
+  let ces : List Charge :=
+    if !hasK src "portlandRetailSales" then [] else
+    let totalGr := pos (intField src "grossReceipts")
+    let pdxSales := pos (intField src "portlandRetailSales")
+    let due := if totalGr ≥ 1000000000 && pdxSales ≥ 500000 then divR .halfUp pdxSales 100 else 0
+    [flatCharge .salesTax "Portland Clean Energy Surcharge" due (level := .local) (bearer := .entity) (base := pdxSales)
+      (statute := "Portland City Code § 7.02.500(F) (1% surcharge on Portland retail sales for retailers >= $1B total and >= $500k Portland); 2026")]
+  let hvt : List Charge :=
+    if !hasK src "oregonWeightMileTax" then [] else
+    let wmt := pos (intField src "oregonWeightMileTax")
+    let due := if wmt > 0 || boolField src "operatesHeavyVehicle" then max 100 (divR .halfUp (wmt * 26) 1000) else 0
+    [flatCharge .useOfGoods "Portland Heavy Vehicle Use Tax" due (level := .local) (bearer := .entity) (base := wmt)
+      (statute := "Portland City Code § 7.02.500, Ord. 191615 (2024-2027: 2.6% of Oregon weight-mile tax, $100 minimum); 2026")]
+  let rrr : List Charge :=
+    if !hasK src "portlandRentalUnits" then [] else
+    let units := pos (intField src "portlandRentalUnits")
+    let due := if units > 0 && !boolField src "rrrExempt" then units * 70 else 0
+    [flatCharge .propertyOther "Portland Residential Rental Registration Fee" due (level := .local) (bearer := .entity) (base := units)
+      (statute := "Portland City Code § 7.02.890 ($70 per residential rental unit); 2026")]
+  let arts : List Charge :=
+    if g.entity == .company || !boolField (hr g) "portlandArtsTax" then [] else
+    let h := hr g
+    let fs := (strField h "filingStatus").toUpper
+    let isMfj := fs == "MFJ" || fs == "MARRIED_JOINT" || (fs == "" && g.household.married)
+    let isHohQss := fs == "HOH" || fs == "HEAD_OF_HOUSEHOLD" || fs == "QSS" || fs == "QW"
+    let orTI := if hasK h "oregonTaxableIncome" then pos (intField h "oregonTaxableIncome") else orTaxableIncome g
+    let due : Int :=
+      if isMfj then (if orTI > 40000 then 100 else 0)
+      else if isHohQss then (if orTI > 40000 then 50 else 0)
+      else (if orTI > 20000 then 50 else 0)
+    [flatCharge .other "Portland Arts Education Tax" due (level := .local) (base := orTI)
+      (statute := "Portland City Code ch. 5.73 (2026: $50 S/MFS > $20,000 or HOH/QSS > $40,000; $100 MFJ > $40,000 Oregon taxable income); 2026")]
+  ces ++ hvt ++ rrr ++ arts
+
+def orEstateTaxTable (te : Int) : Int :=
+  if te < 1000000 then 0
+  else if te < 1500000 then divR .halfUp ((te - 1000000) * 1000) 10000
+  else if te < 2500000 then 50000 + divR .halfUp ((te - 1500000) * 1025) 10000
+  else if te < 3500000 then 152500 + divR .halfUp ((te - 2500000) * 1050) 10000
+  else if te < 4500000 then 257500 + divR .halfUp ((te - 3500000) * 1100) 10000
+  else if te < 5500000 then 367500 + divR .halfUp ((te - 4500000) * 1150) 10000
+  else if te < 6500000 then 482500 + divR .halfUp ((te - 5500000) * 1200) 10000
+  else if te < 7500000 then 602500 + divR .halfUp ((te - 6500000) * 1300) 10000
+  else if te < 8500000 then 732500 + divR .halfUp ((te - 7500000) * 1400) 10000
+  else if te < 9500000 then 872500 + divR .halfUp ((te - 8500000) * 1500) 10000
+  else 1022500 + divR .halfUp ((te - 9500000) * 1600) 10000
+
+def orEstateNrCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 || g.entity == .company then [] else
+  let h := hr g
+  let j := if hasK g.raw "usOrNaturalResourceExemption" then g.raw else h
+  if !hasK j "usOrNaturalResourceExemption" then [] else
+  let st := if strField j "usState" != "" then strField j "usState" else strField h "usState"
+  if st != "OR" then [] else
+  let grossEst :=
+    if hasK j "grossEstate" then pos (intField j "grossEstate")
+    else if hasK j "federalTaxableEstate" then pos (intField j "federalTaxableEstate")
+    else isum (g.transfers.map (fun t => pos t.value))
+  let fedTaxable :=
+    if hasK j "federalTaxableEstate" then pos (intField j "federalTaxableEstate")
+    else pos (grossEst - pos (intField j "estateDeductions"))
+  let rawNr := pos (intField j "usOrNaturalResourceExemption")
+  let forestOk := !boolField j "isForestland" ||
+    ((if hasK j "forestlandAcres" then (let ac := intField j "forestlandAcres"; ac ≥ 10 && ac < 5000) else true)
+      && boolField j "activeForestManagement" true)
+  let qualOk := !boolField j "claimOrs118140Credit" && boolField j "qualifyingFamilyMember" true && forestOk
+  let nrExempt := if qualOk then min 15000000 (min rawNr fedTaxable) else 0
+  let orTaxable := pos (fedTaxable - nrExempt)
+  let rawTax := orEstateTaxTable orTaxable
+  let oos := pos (intField j "outOfStateProperty")
+  let denom := pos (grossEst - nrExempt)
+  let due := if oos > 0 && denom > 0 then divR .halfUp (rawTax * pos (grossEst - oos - nrExempt)) denom else rawTax
+  [flatCharge .estate "Oregon estate tax (with ORS 118.145 natural resource property exemption)" due
+    (level := .state) (base := orTaxable)
+    (statute := s!"ORS §§ 118.010, 118.145 (2023 c.286 §2; 2025 c.577 §1; 2025 c.595 §1; natural resource exemption ${nrExempt} up to $15,000,000); 2026")]
+
+/-- ORS 825.476 baseline Table A (26,001-80,000 lbs) and Table B (80,001-105,500 lbs by axles 5..9+),
+rates in tenths of a mill per mile (i.e. 1 unit = $0.0001/mile). -/
+def orWeightMileRateMills10 (wt : Int) (axles : Int) : Int :=
+  if wt ≤ 26000 then 0
+  else if wt ≤ 80000 then
+    let tblA : List (Int × Int) :=
+      [(28000, 764), (30000, 809), (32000, 846), (34000, 884), (36000, 918), (38000, 966),
+       (40000, 1002), (42000, 1038), (44000, 1077), (46000, 1113), (48000, 1149), (50000, 1187),
+       (52000, 1231), (54000, 1277), (56000, 1325), (58000, 1380), (60000, 1443), (62000, 1517),
+       (64000, 1601), (66000, 1693), (68000, 1813), (70000, 1941), (72000, 2069), (74000, 2187),
+       (76000, 2300), (78000, 2411), (80000, 2512)]
+    match tblA.find? (fun (hi, _) => wt ≤ hi) with
+    | some (_, r) => r
+    | none => 2512
+  else if wt ≤ 105500 then
+    let tblB : List (Int × Int × Int × Int × Int × Int) :=
+      [(82000, 2594, 2373, 2218, 2107, 1987),
+       (84000, 2678, 2411, 2254, 2134, 2014),
+       (86000, 2758, 2466, 2291, 2161, 2042),
+       (88000, 2852, 2520, 2327, 2199, 2069),
+       (90000, 2962, 2584, 2365, 2235, 2107),
+       (92000, 3090, 2659, 2399, 2271, 2144),
+       (94000, 3230, 2731, 2438, 2308, 2172),
+       (96000, 3377, 2815, 2483, 2346, 2207),
+       (98000, 3533, 2917, 2539, 2384, 2245),
+       (100000, 0, 3025, 2594, 2428, 2281),
+       (102000, 0, 0, 2649, 2483, 2319),
+       (104000, 0, 0, 2705, 2539, 2365),
+       (105500, 0, 0, 2777, 2594, 2411)]
+    match tblB.find? (fun (hi, _, _, _, _, _) => wt ≤ hi) with
+    | none => 0
+    | some (_, r5, r6, r7, r8, r9) =>
+      if axles ≤ 5 then r5
+      else if axles == 6 then r6
+      else if axles == 7 then r7
+      else if axles == 8 then r8
+      else r9
+  else 0
+
+def orWeightMileCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src := orSrcJson g
+  if strField src "usState" != "OR" || !hasK src "weightMileMiles" then [] else
+  let miles := pos (intField src "weightMileMiles")
+  let wt := pos (intField src "declaredWeightLbs")
+  let axles := intField src "axles" 5
+  let rate := orWeightMileRateMills10 wt axles
+  let due := divR .halfUp (miles * rate) 10000
+  [flatCharge .useOfGoods "Oregon heavy vehicle weight-mile tax" due (level := .state) (bearer := .entity) (base := miles)
+    (statute := s!"ORS §§ 825.474, 825.476 (weight-mile tax: {wt} lbs, {axles} axles, rate {rate} tenths of a mill/mi); 2026")]
+
+def orExtraF : Family :=
+  { name := "1200/4300/5200 Oregon 2026 local business, withholding, Portland special, estate NR & weight-mile taxes",
+    covers := [],
+    run := fun _ g _ =>
+      orLocalWithholdingCharges g ++ orLocalBusinessCharges g ++ portlandSpecialCharges g
+        ++ orEstateNrCharges g ++ orWeightMileCharges g }
+
+#guard orEstateTaxTable 999999 == 0
+#guard orEstateTaxTable 1500000 == 50000
+#guard orEstateTaxTable 2000000 == 101250
+#guard orEstateTaxTable 10000000 == 1102500
+#guard orWeightMileRateMills10 26000 5 == 0
+#guard orWeightMileRateMills10 80000 5 == 2512
+#guard orWeightMileRateMills10 90000 6 == 2584
+#guard orWeightMileRateMills10 105500 9 == 2411
+
+
+def families : List Family := [family, hotelFeeF, gaLocalSalesF, cookCountyPropertyF, miCityIncomeF, moEarningsTaxF, chicagoUseF, deMuniEventLodgingF, inMuniWheelF, txLocalPropertyF, orExtraF]
 
 -- hand figures: single NYC TI 92,000 -> 1,813 + 3.876 % x 42,000 = 3,440
 #guard nycTax "S" 92000 == 3440
