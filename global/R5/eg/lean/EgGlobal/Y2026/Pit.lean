@@ -12,7 +12,15 @@ open TaxKernel EgTax
 
 /-- Law 148/2019 art. 70 (1) (b) (1): the 1 % employee sickness share supplements pension/reward, total 11 %. -/
 def siMonth26 (m : Int) : Int := if m ≤ 0 then 0 else divR .halfUp (1100 * clamp 2700 16700 m) BP
-def socialInsurance26 (wages : Int) : Int := perPeriod 12 siMonth26 (pos wages)
+/-- Law 148/2019 arts. 1 (8), 19 (1) (b), 36 (1), 70 (1) (b) (1), 115 (b) and NOSI notice of 30/11/2025
+(https://www.nosi.gov.eg/ar/News/Pages/2025-11-30.aspx): «أن الحد الأدنى لأجر الاشتراك التأميني سيرتفع من
+2300 جنيه إلى 2700 جنيه، بينما يرتفع الحد الأقصى من 14500 جنيه إلى 16700 جنيه» (effective 1 January 2026).
+For a full-year insured employee with positive annual wages, all 12 months are subject to at least the
+EGP 2,700 monthly floor (12 × 297 = 3,564 EGP/year), matching `EgGlobal.Y2026.employerWage26` and avoiding
+integer-quotient splitting of `1 ≤ wages < 12` into zero-wage months. -/
+def socialInsurance26 (wages : Int) : Int :=
+  if wages ≤ 0 then 0
+  else perPeriod 12 (fun m => divR .halfUp (1100 * clamp 2700 16700 m) BP) wages
 
 /- Law 91/2005 art. 12(1) exempts pensions. Law 151/2026 art. 1 does not replace art. 12.
 +   The pension input is excluded from income tax on this key. -/
@@ -74,5 +82,14 @@ def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 240000 }] }
 #guard (k26.computeWith [] hHi).incomeTax = taxOn 197956
 def hSe : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 500000 }] }
 #guard (k26.computeWith [] hSe).incomeTax = (EgTax.country.computeWith [] hSe).incomeTax
+
+#guard socialInsurance26 0 = 0 ∧ socialInsurance26 1 = 3564 ∧ socialInsurance26 2 = 3564 ∧ socialInsurance26 11 = 3564 ∧ socialInsurance26 12 = 3564 ∧ socialInsurance26 13 = 3564 ∧ socialInsurance26 32400 = 3564 ∧ socialInsurance26 100000 = 11004
+def hLead1 : Canon := { id := "qa", adults := [{ age := 45, wages := 1 }] }
+def hLead2 : Canon := { id := "qa", adults := [{ age := 45, wages := 2 }] }
+def hOrd : Canon := { id := "qa", adults := [{ age := 45, wages := 100000 }] }
+#guard (k26.computeWith [] hLead1).employeeSocial = 3564 ∧ (k26.computeWith [] hLead2).employeeSocial = 3564
+#guard (EgTax.country.computeWith [] hLead1).employeeSocial = 253 ∧ (EgTax.country.computeWith [] hLead2).employeeSocial = 506
+#guard (k26.computeWith [] hOrd).employeeSocial = 11004 ∧ (k26.computeWith [] hOrd).incomeTax = 3598
+#guard (EgTax.country.computeWith [] hOrd).employeeSocial = 11004 ∧ (EgTax.country.computeWith [] hOrd).incomeTax = 3598
 
 end EgGlobal.Y2026.Pit

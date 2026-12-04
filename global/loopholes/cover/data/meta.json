@@ -298,7 +298,7 @@
 "currency": "CDF",
 "exe": "global/R4/cd/lean/.lake/build/bin/cdglobal",
 "fx": 2850.0,
-"mtime": 1796225943,
+"mtime": 1796398063,
 "years": [
 2025,
 2026
@@ -541,7 +541,7 @@
 "currency": "EGP",
 "exe": "global/R5/eg/lean/.lake/build/bin/egglobal",
 "fx": 50.0,
-"mtime": 1796296016,
+"mtime": 1796397913,
 "years": [
 2025,
 2026
@@ -1292,7 +1292,7 @@
 "currency": "MYR",
 "exe": "global/asiapac/my/lean/.lake/build/bin/myglobal",
 "fx": 4.3,
-"mtime": 1796256299,
+"mtime": 1796397848,
 "years": [
 2025,
 2026
@@ -1302,7 +1302,7 @@
 "currency": "MZN",
 "exe": "global/R4/mz/lean/.lake/build/bin/mzglobal",
 "fx": 63.9,
-"mtime": 1796225714,
+"mtime": 1796397948,
 "years": [
 2025,
 2026
@@ -1915,7 +1915,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1796397424,
+"mtime": 1796397896,
 "years": [
 2025,
 2026

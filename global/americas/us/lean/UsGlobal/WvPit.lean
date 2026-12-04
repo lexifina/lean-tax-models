@@ -32,7 +32,8 @@ Official primary sources (read 2026-12-04):
 
 namespace UsGlobal.WvPit
 
-open Lean TaxKernel TaxKernel.Global TaxKernel.Global.Master UsGlobal.StatePitB UsGlobal.StatePitB2
+open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
+open UsGlobal.StatePitB UsGlobal.StatePitB2
 
 /-- Exact West Virginia PIT progressive tax in basis points, rounded once half-up.
 - `W. Va. Code § 11-21-4i` (tax year 2025): 2.22% / 2.96% / 3.33% / 4.44% / 4.82%.
