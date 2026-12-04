@@ -143,6 +143,46 @@ def contributions (a : Adult) : Int × Int :=
 #guard (contributions { age := 56, wages := 24005 }).1 = 2676
 #guard (contributions { age := 44, wages := 81605 }).1 = 9108
 
+/-- Annual employee EPF contribution for tax year 2026 across all statutory monthly wage bands, ringgit.
+Employees Provident Fund Act 1991 (Act 452), Third Schedule, Part A, para. 1 (and Part E for age ≥ 60);
+AGC online 2026 consolidation as at 1 October 2025 (P.U. (A) 218/2022, in force 1 July 2022 through 2025 and 2026):
+https://lom.agc.gov.my/ilims/upload/portal/akta/outputaktap/3465885_BI/Act%20452%20%28Online%202026%29.pdf
+Held copy: (PDF SHA256
+4c032e1749ea5a73c2fcb2441d9ff4746cfda0ca89b86206d4d62a9da6c7483c).
+Verbatim Third Schedule Part A entries:
+- "From 0.01 to 10.00" employee "NIL"; "From 10.01 to 20.00" employee "3.00";
+- "From 4,980.01 to 5,000.00" employee "550.00"; "From 5,000.01 to 5,100.00" employee "561.00";
+- "From 9,400.01 to 9,500.00" employee "1,045.00"; "From 9,500.01 to 9,600.00" employee "1,056.00";
+- "From 19,900.01 to 20,000.00" employee "2,200.00";
+- "and for the months where the wages exceed RM20,000.00, the contribution by the employee shall be calculated
+  at the rate of 11% of the amount of wages for the month, and the contribution by the employer shall be
+  calculated at the rate of 12% of the amount of wages for the month. The total contribution which includes
+  cents shall be rounded to the next ringgit."
+Under 12 equal months, monthly wage `w / 12` satisfies `w / 12 ≤ B` in exact rationals iff `ceilDiv w 12 ≤ B`
+for every integer ringgit band upper bound `B ≤ 20,000`; above RM20,000/month (`w > 240,000`), 11% of `w / 12`
+rounded up to the next ringgit is `ceilDiv (11 * w) 1200`.
+Conditions: citizens/PRs aged under 60 (Part A) modelled; age ≥ 60 nil employee rate (Part E) modelled;
+non-citizen/non-PR schedules (Parts B/D/F) and voluntary elections (s. 43(8)) not modelled. -/
+def epfAnnualExact (w : Int) (age : Nat) : Int :=
+  if age ≥ 60 ∨ w ≤ 0 then 0
+  else if w ≤ 240000 then 12 * epfMonthly (ceilDiv w 12) age
+  else 12 * ceilDiv (11 * w) 1200
+
+/-- Annual employee contributions of one adult for YA 2026: (EPF, SOCSO + EIS), ringgit.
+Uses exact rational upper-bound band comparison (`ceilDiv`) across all EPF Third Schedule Part A bands
+and above-RM20,000/month 11% rounding, alongside SOCSO/EIS (`wSe := ceilDiv a.wages 12`). -/
+def contributions26 (a : Adult) : Int × Int :=
+  if a.wages ≤ 0 then (0, 0) else
+  let wSe := ceilDiv a.wages 12
+  (epfAnnualExact a.wages a.age, divR .halfUp (12 * (socsoSen wSe a.age + eisSen wSe a.age)) 100)
+
+#guard epfAnnualExact 120 45 = 0 ∧ epfAnnualExact 121 45 = 36
+#guard epfAnnualExact 60000 45 = 6600 ∧ epfAnnualExact 60001 45 = 6732
+#guard epfAnnualExact 114000 45 = 12540 ∧ epfAnnualExact 114001 45 = 12672
+#guard epfAnnualExact 114011 45 = 12672 ∧ epfAnnualExact 114012 45 = 12672
+#guard epfAnnualExact 240000 45 = 26400 ∧ epfAnnualExact 240001 45 = 26412
+#guard epfAnnualExact 114001 60 = 0
+
 /-- One resident: (exact tax in BP ticks after s. 6A rebate(s), chargeable income). `relief`: items 17 and 20 (W5).
 ITA 1967 Sch. 1 Part I para. 1 ("For every ringgit of the first 5,000 ... 0 per cent; For every ringgit of the next
 15,000 ... 1 per cent; ...") charges exact sen without truncating each person's tax down to whole ringgit;
@@ -158,7 +198,7 @@ def person (statutory : Int) (spouseNoIncome : Bool) (nChildren : Nat) (relief :
   let (tk, ci) := personTicks statutory spouseNoIncome nChildren relief
   (divR .halfUp tk BP, ci)
 
-def out (c : Canon) : Out :=
+def outWith (contrib : Adult → Int × Int) (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let idx := List.range c.adults.length
@@ -177,7 +217,7 @@ def out (c : Canon) : Out :=
     | _ => 0
   let kids : Nat := c.childrenUnder 18
   let w5 := (c.bool? "w5Contrib").getD true
-  let ctb := c.adults.map fun a => if w5 then contributions a else (0, 0)
+  let ctb := c.adults.map fun a => if w5 then contrib a else (0, 0)
   let reliefOf (i : Nat) : Int := match ctb[i]? with
     | some (e, s) => min e 4000 + min s 350
     | none => 0
@@ -194,7 +234,13 @@ def out (c : Canon) : Out :=
       (if c.capitalGains ≠ 0 then ["capital gains: RPGT / CGT regimes not modelled"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: exemption conditions not read"] else []))
 
+def out (c : Canon) : Out := outWith contributions c
+
+def out26 (c : Canon) : Out := outWith contributions26 c
+
 def country : Country := { code := "MY", name := "Malaysia (YA 2025)", currency := "MYR", year := "2025", compute := out }
+
+def country26 : Country := { code := "MY", name := "Malaysia (YA 2026)", currency := "MYR", year := "2026", compute := out26 }
 
 theorem sched_progressive : sched.progressive = true := by decide
 

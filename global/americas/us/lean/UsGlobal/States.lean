@@ -36,6 +36,7 @@ import UsGlobal.Usb10gTaxes
 import UsGlobal.StateParams26
 import UsGlobal.DelawarePit26
 import UsGlobal.NonIncome26
+import UsGlobal.WvPit
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -800,6 +801,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   -- R&TC § 17082 (from 2023): income of an incomplete-gift non-grantor trust is the grantor's; before, the trust's
   let caBase := if boolField h "ingRulesBefore2023" || decide (strField g.raw "lawAsOf" (strField h "lawAsOf" "9999-12-31") < "2023-01-01") then x - ing else x
   if g.year == 2026 && st == "DE" then UsGlobal.DelawarePit26.charges g
+  else if st == "WV" then UsGlobal.WvPit.wvCharges g  -- uso4: WV 2025-2026 in UsGlobal/WvPit.lean
   else if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParams26.charges26 st g  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
   else if st == "CA" then
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
@@ -2022,7 +2024,7 @@ def keyed (g : CanonGlobal) : Bool :=
   has (hr g) "usState" || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
   || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
   || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal")
-  || (g.entity == .company && (["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo", "vaPtet", "azPtet", "ncPtet"].any (has (co g) ·) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added
+  || (g.entity == .company && (["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo", "vaPtet", "azPtet", "ncPtet"].any (has (co g) ·) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
@@ -2191,7 +2193,7 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g ++ StatePitB3.ptetCompanyCharges g ++ StatePitB2.ncCompanyCharges g else statePit g ++ PaPit.nonresCharges g ++ UsGlobal.StateParams26.nonres26 g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ MaEstate.charges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g ++ StatePitB3.ptetCompanyCharges g ++ StatePitB2.ncCompanyCharges g ++ UsGlobal.WvPit.wvCompanyCharges g else statePit g ++ PaPit.nonresCharges g ++ UsGlobal.StateParams26.nonres26 g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ MaEstate.charges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           -- usb1 30 Nov 2026: N.Y. Tax Law § 954 (a) (3): taxable gifts (IRC § 2503) within three years of death, deaths before 2032
@@ -2692,7 +2694,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  UsGlobal.StateParams26.notes26 g ++ UsGlobal.NonIncome26.notes g ++ UsGlobal.StatePitB.ilNotes g ++ UsGlobal.StatePitB2.ohNotes g ++ UsGlobal.StatePitB2.ncNotes g ++ UsGlobal.StatePitB3.gaNotes g ++ UsGlobal.StatePitB3.miNotes g ++ UsGlobal.StatePitB3.azNotes g ++ UsGlobal.StatePitB3.inNotes g ++ gaPitNotes g ++ waCapitalNotes g ++ UsGlobal.StatePitB3.vaNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ tnLocalNotes g ++ UsGlobal.StatePitA2.mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  UsGlobal.StateParams26.notes26 g ++ UsGlobal.NonIncome26.notes g ++ UsGlobal.StatePitB.ilNotes g ++ UsGlobal.StatePitB2.ohNotes g ++ UsGlobal.StatePitB2.ncNotes g ++ UsGlobal.WvPit.wvNotes g ++ UsGlobal.StatePitB3.gaNotes g ++ UsGlobal.StatePitB3.miNotes g ++ UsGlobal.StatePitB3.azNotes g ++ UsGlobal.StatePitB3.inNotes g ++ gaPitNotes g ++ waCapitalNotes g ++ UsGlobal.StatePitB3.vaNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ tnLocalNotes g ++ UsGlobal.StatePitA2.mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
