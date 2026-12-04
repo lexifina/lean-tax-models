@@ -2197,9 +2197,12 @@ def r_aefba536 (g : CanonGlobal) : List Charge :=
   | none => []
   | some o =>
     if !yearOk g then [] else
+    -- $200 for renewals from 1 January 2024 to 31 December 2026, $274 from 1 January 2027
+    -- (TN DOR Revenue Help VR-5, "prior to January 1, 2027: $200"; TACIR 2026 Transportation Funding report: "In
+    -- January 2027, the EV fee will increase to $274")
     [charge .other s!"Tennessee electric vehicle supplemental fee" (pos (intField o "vehicles")) id
-       (fun n => n * (if g.year == 2025 then 200 else 274))
-       (level := .state) (statute := s!"Tenn. Code Ann. § 55-4-116(a)(1)(A)-(B); {g.year}")]
+       (fun n => n * (if g.year ≤ 2026 then 200 else 274))
+       (level := .state) (statute := s!"Tenn. Code Ann. § 55-4-116(a)(1)(A)-(B) ($200 before 1 January 2027, $274 in 2027); {g.year}")]
 
 -- snippet aeff330e
 -- USC-TX-aeff330e | Tex. Tax Code § 151.303(c)

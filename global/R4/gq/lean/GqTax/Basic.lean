@@ -340,16 +340,79 @@ def ibn (c : Canon) (i : Nat) (a : Adult) : Int :=
     max ((a.selfEmployment / 1000) * 1000 * 25 / 100) (rev * 15 / 1000)
   else 0
 
+/-- INSESO Subsidio Familiar (2026 key): Decreto Núm. 104/1984 (Ley de Seguridad Social)
+Cap. VIII arts. 53-54 and Decreto Núm. 100/1990 (Reglamento del Régimen General)
+Cap. 9 arts. 73-81 (INSESO official compilation, https://www.inseso.org/descargas/normativas/seguridad-social,
+), together with the 2026 published INSESO
+schedule (https://www.inseso.org/prestacion/prestaciones-familiares, © 2026 INSESO):
+- Art. 73 & INSESO Q03: insured employees in active affiliation/contribution ("en situación de alta");
+  an adult is insured when explicit `insesoEmployeeContributions > 0`, or when absent and `wages > 0`.
+- Art. 74(b) & INSESO Q01/Q04: children under 14 qualify; children aged 14-19 qualify when
+  declared `student`/`studying` or `disabled`/`incapacitated` on the child object.
+  (Ascendants >= 60 and orphan siblings < 14 under art. 74(c)-(d) are not modelled.)
+- Art. 76(2)-(3) & INSESO Q06: monthly point schedule at 1,000 FCFA per point (12,000 FCFA/year):
+  married 0 children = 5 pts; 1..3 children = 5 + k pts; 4 children = 10 pts;
+  5..9 children = 10 + 3*(k - 4) pts; 10+ children = 25 + 5*(k - 9) pts.
+- Art. 78(1) & INSESO Q07: when both spouses are insured, only one receives the allowance.
+- Art. 81(2) & Ley 1/2024 art. 124(4)(a): exempt from income tax and contributions.
+- Guarded to `c.year ≥ 2026`; 2025 outputs are unchanged. -/
+def adultInsuredInseso (c : Canon) (i : Nat) : Bool :=
+  match (arrField c.raw "adults")[i]? with
+  | some a =>
+    if (a.getObjVal? "insesoEmployeeContributions").toOption.isSome then
+      intField a "insesoEmployeeContributions" > 0
+    else (c.adults.getD i {}).wages > 0
+  | none => (c.adults.getD i {}).wages > 0
+
+def childQualifiesForSubsidio (c : Canon) (i : Nat) (ch : Child) : Bool :=
+  if ch.age < 14 then true
+  else if ch.age ≤ 19 then
+    match (arrField c.raw "children")[i]? with
+    | some j =>
+      boolField j "student" || boolField j "studying" ||
+        boolField j "disabled" || boolField j "incapacitated"
+    | none => false
+  else false
+
+def subsidioFamiliarPoints (married : Bool) (k : Nat) : Int :=
+  if k == 0 then
+    if married then 5 else 0
+  else if k ≤ 3 then (5 + k : Nat)
+  else if k == 4 then 10
+  else if k ≤ 9 then (10 + 3 * (k - 4) : Nat)
+  else (25 + 5 * (k - 9) : Nat)
+
+def subsidioFamiliar (c : Canon) : Int :=
+  if c.year < 2026 then 0
+  else if !(c.adults.zipIdx.any fun (_, i) => adultInsuredInseso c i) then 0
+  else
+    let k := (c.children.zipIdx.filter fun (ch, i) => childQualifiesForSubsidio c i ch).length
+    subsidioFamiliarPoints c.married k * 1000 * 12
+
+#guard subsidioFamiliarPoints false 0 = 0
+#guard subsidioFamiliarPoints true 0 = 5
+#guard [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map (subsidioFamiliarPoints false) =
+  [6, 7, 8, 10, 13, 16, 19, 22, 25, 30, 35]
+#guard subsidioFamiliar ({ id := "t25", year := 2025, married := true, adults := [{ wages := 5000000 }], children := [{ age := 4 }, { age := 7 }, { age := 10 }] } : Canon) = 0
+#guard subsidioFamiliar ({ id := "t26s0", year := 2026, married := false, adults := [{ wages := 5000000 }], children := [] } : Canon) = 0
+#guard subsidioFamiliar ({ id := "t26m0", year := 2026, married := true, adults := [{ wages := 5000000 }, {}], children := [] } : Canon) = 60000
+#guard subsidioFamiliar ({ id := "t26s3", year := 2026, married := false, adults := [{ wages := 5000000 }], children := [{ age := 4 }, { age := 7 }, { age := 10 }] } : Canon) = 96000
+#guard subsidioFamiliar ({ id := "t26m3", year := 2026, married := true, adults := [{ wages := 5000000 }, {}], children := [{ age := 4 }, { age := 7 }, { age := 10 }] } : Canon) = 96000
+#guard subsidioFamiliar ({ id := "t26u", year := 2026, married := true, adults := [{ wages := 0 }, {}], children := [{ age := 4 }] } : Canon) = 0
+#guard subsidioFamiliar ({ id := "t26age14", year := 2026, married := false, adults := [{ wages := 5000000 }], children := [{ age := 14 }] } : Canon) = 0
+
 def out (c : Canon) : Out :=
   let ibnTax := sumInts (c.adults.zipIdx.map fun (a, i) => ibn c i a)
   let iss := sumInts (c.adults.zipIdx.map fun (a, i) => employmentTax c i a)
   let social := sumInts (c.adults.zipIdx.map fun (_, i) => employeeContributions c i)
+  let familyAllowance := subsidioFamiliar c
   let securityTax := securitiesGainTax c
   let rcm := capitalIncomeTax c + securityTax
   let gainTax := propertyGainTax c
   let rci := rentalTax c + gainTax
   Out.make c "GQ" "XAF" (iss + rcm + rci + ibnTax)
     (employeeSocial := social)
+    (benefits := familyAllowance)
     (detail := [Out.d "impuestoSueldosSalarios" iss, Out.d "impuestoBeneficiosNegocios" ibnTax, Out.d "ircm" rcm,
       Out.d "law2004Comparison" (sumInts (c.adults.map fun a => tax2004 (a.wages + a.pension))),
       Out.dStr "note" (if (c.dividends != 0 || c.interest != 0) &&
@@ -371,7 +434,8 @@ def out (c : Canon) : Out :=
       (if !(securitiesSales c).isEmpty then [Out.d "ircmSecuritiesGains" securityTax] else []) ++
       (if !(propertySales c).isEmpty then [Out.d "irciPropertyGains" gainTax] else []) ++
       (if c.rentalIncome != 0 then [Out.d "irci" (rentalTax c),
-        Out.dStr "rentalScope" "Ley 1/2024 arts. 110, 114-117: ordinary domestic net rent received before IRCI withholding, 5%; rent included in taxable business profits excluded by its declared exception fact; foreign-rent credit and DGRA not modelled"] else []))
+        Out.dStr "rentalScope" "Ley 1/2024 arts. 110, 114-117: ordinary domestic net rent received before IRCI withholding, 5%; rent included in taxable business profits excluded by its declared exception fact; foreign-rent credit and DGRA not modelled"] else []) ++
+      (if familyAllowance > 0 then [Out.d "insesoSubsidioFamiliar" familyAllowance] else []))
     (unsupported := capitalIncomeNotes c ++ ["INSESO: employee share 4,5 % of wages (Decreto 13/1985 arts. 1-2) unless the amount withheld is supplied per adult; deducted and booked (Ley 1/2024 art. 129(2)-(3)); Fondo de protección al trabajador only when supplied; current-year minimum bases and FPT rates not modelled",
       "optional Declaración Global de Rentas Anuales (art. 29: 20 % professional expenses capped at the annual SMI; exemption up to the SMI): SMI not reached",
       "2025 budget law not reached (Ley 1/2024 as enacted)"] ++
