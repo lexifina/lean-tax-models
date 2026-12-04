@@ -837,8 +837,8 @@ not modelled because pre-Oct. 1 Boone rate is not in Oct. 2026 DN #1 [noted]; (4
 counties, 30-day nonresident employee safe harbor (IC 6-3-2-27.5), and local credit for taxes paid to another
 state's locality [not modelled]. -/
 def inCountyRates26 : List (String × String × Int × Bool) := [
-  -- "County Name County Code County Tax Rate County Name County Code County Tax Rate Adams" (code 01): "0.016"
-  ("countynamecountycodecountytaxratecountynamecountycodecountytaxrateadams", "County Name County Code County Tax Rate County Name County Code County Tax Rate Adams", 16000, false),
+  -- Ind. DOR Departmental Notice #1 (https://www.in.gov/dor/files/dn01.pdf, Effective Oct. 1, 2026, fetched 2026-12-04): "Adams 01 0.016"
+  ("adams", "Adams", 16000, false),
   -- "Allen" (code 02): "0.0159"
   ("allen", "Allen", 15900, false),
   -- "Bartholomew" (code 03): "0.0175"

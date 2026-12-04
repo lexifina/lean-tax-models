@@ -245,10 +245,22 @@ def charges (g : CanonGlobal) : List Charge :=
     let cdccApplied := take rem1 cdccAmt
     let rem2 := pos (rem1 - cdccApplied)
 
+    -- 30 Del. C. § 1112: nonrefundable Historic Preservation Tax Credit (resident)
+    let histApplied := take rem2 (pos (intField h "historicCredit"))
+    let rem3 := pos (rem2 - histApplied)
+
+    -- 30 Del. C. § 1113: nonrefundable $1,000 credit for active DE volunteer firefighter/ambulance/rescue member (resident)
+    let volRaw := if boolField h "volunteerFirefighter" then 1000 else 0
+    let volApplied := take rem3 volRaw
+    let rem4 := pos (rem3 - volApplied)
+
     let eitcRefundable := boolField h "deEitcRefundable"
     let eitcRaw := divR .halfUp (f.eitc * (if eitcRefundable then 450 else 2000)) BP
-    let eitcApplied := if eitcRefundable then pos eitcRaw else take rem2 eitcRaw
-    let totalCredit := ex0 + cdccApplied + eitcApplied
+    let eitcApplied := if eitcRefundable then pos eitcRaw else take rem4 eitcRaw
+
+    -- 30 Del. C. § 1118(a), (e): refundable living organ/bone marrow donor unreimbursed expenses credit up to $10,000
+    let organCredit := min 10000 (pos (intField h "organDonorExpenses"))
+    let totalCredit := ex0 + cdccApplied + histApplied + volApplied + eitcApplied + organCredit
 
     -- Separate tax on lump-sum distributions (30 Del. C. § 1102(b))
     let lumpCharges : List Charge :=
@@ -263,7 +275,17 @@ def charges (g : CanonGlobal) : List Charge :=
           (statute := s!"30 Del. C. § 1102(b): separate tax on lump-sum distribution (total {lumpTot}, ordinary {lumpOrd}, 10 * tax_a(total/10) * ord/total = {lumpTax})")]
       else []
 
-    let cites := "30 Del. C. §§ 1102(a)(14), (b), (d)(1), 1103-1106, 1108-1110, 1114, 1117"
+    -- 30 Del. C. § 1126(b)(1): nonresident individual real estate sale estimated tax at highest § 1102 rate (6.6%)
+    let reGain := pos (intField h "realEstateGain")
+    let nonresReCharges : List Charge :=
+      if isNonres && reGain > 0 && !boolField h "realEstateGainExempt" then
+        let reTax := divR .halfUp (reGain * 660) BP
+        [charge .pit "Delaware nonresident real estate sale estimated tax" reGain (fun _ => reGain) (fun _ => reTax)
+          (level := .state)
+          (statute := s!"30 Del. C. § 1126(b)(1): nonresident individual real estate sale estimated tax at highest § 1102 rate 6.6% on recognized gain {reGain} = {reTax}")]
+      else []
+
+    let cites := "30 Del. C. §§ 1102(a)(14), (b), (d)(1), 1103-1106, 1108-1110, 1112-1114, 1117-1118, 1126"
     let mainCharges : List Charge :=
       if isNonres then
         let hasSrc := hasKey h "deSourceIncome" || hasKey h "deSourceWages"
@@ -296,7 +318,7 @@ def charges (g : CanonGlobal) : List Charge :=
         [charge .pit "Delaware income tax" stAgi (fun _ => taxable) (fun _ => gross)
           (credit := totalCredit) (refundable := true) (level := .state)
           (statute := s!"Delaware income tax, tax year 2026 ({cites}): {filing} filing, federal AGI {f.agi}, additions {totalAdds}, subtractions {totalSubs}, DE AGI {stAgi}, deductions {ded}, taxable {taxable}, tax before credits {gross}, personal credits {ex0}, total credits {totalCredit}")]
-    mainCharges ++ lumpCharges
+    mainCharges ++ lumpCharges ++ nonresReCharges
   | _, _ => []
 
 #guard deTax 1999 == 0

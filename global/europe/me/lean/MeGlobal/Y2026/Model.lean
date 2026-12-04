@@ -1,5 +1,6 @@
 import MeGlobal.Model
 import TaxKernel.Global2
+import TaxKernel.Global2.Benefits
 
 /-!
 # ME: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -73,10 +74,65 @@ def porezNepokretnosti : LocalTax :=
 
 def porezNepokretnosti26 : Family := porezNepokretnosti.family
 
+private def isNonResidentRecord (raw : Lean.Json) : Bool :=
+  (raw.getObjVal? "nonResident").toOption == some (.bool true) ||
+  ["resident", "taxResident"].any (fun k => (raw.getObjVal? k).toOption == some (.bool false)) ||
+  ["residence", "residenceCountry"].any fun k =>
+    match (raw.getObjVal? k).toOption with
+    | some (.str s) => !s.isEmpty && s.toUpper != "ME"
+    | _ => false
+
+private def isResidentMe (g : CanonGlobal) : Bool :=
+  if isNonResidentRecord g.raw || isNonResidentRecord g.household.raw then false
+  else
+    let adults := (arrField g.household.raw "adults").toList
+    if adults.isEmpty then true else adults.any (fun a => !isNonResidentRecord a)
+
+/-- Universal child allowance (dodatak za djecu) for tax year 2026.
+
+Sources (official Službeni list Crne Gore & Government of Montenegro):
+1. Zakon o socijalnoj i dječjoj zaštiti, as amended by Sl. list CG br. 145/2021
+   (https://www.sluzbenilist.me/propisi/330331, published 31.12.2021, effective 01.10.2022;
+   official gazette scans sha256 p1 791fb05e8f93ca6e..., p2 101fa8ede856ecee...):
+   - čl. 42 st. 1 tač. 1: «Pravo na dodatak za djecu može ostvariti dijete: 1) do navršene 18. godine života;»
+   - čl. 42 st. 2: «Pravo na dodatak za djecu imaju petoro djece u porodici.»
+   - čl. 44 st. 1 tač. 1: «Visina dodatka za djecu iznosi mjesečno, za dijete: 1) do navršene 18. godine života 30,00 eura;»
+2. Odluka o usklađivanju visine osnova za ostvarivanje prava na materijalno obezbjeđenje i visine materijalnih davanja
+   iz socijalne i dječje zaštite:
+   - H1 2026: Sl. list CG br. 13/2026 (https://www.sluzbenilist.me/propisi/390431, adopted 05.02.2026, eff. 01.01.2026;
+     scans sha256 p1 023024920d6e857e..., p2 f76d1f7a460e3366...), čl. 1 tač. 3 podtač. c:
+     «visina dodatka za djecu iznosi mjesečno, za dijete: - do navršene 18. godine života 30,00 eura».
+   - H2 2026: Sl. list CG br. 119/2026 (https://www.sluzbenilist.me/propisi/397063, pub. 11.08.2026, eff. 01.07.2026;
+     scans sha256 p1 f28dcc60e66ad164..., p2 4f8e995df69f57c6...), čl. 1 tač. 3 podtač. c:
+     «visina dodatka za djecu iznosi mjesečno, za dijete: - do navršene 18. godine života 30,00 eura».
+   (Član 2 of both decisions indexes al. 2-6 only; universal rate stays 30,00 EUR/month = 360 EUR/year across all 12 months of 2026.)
+3. Ministry of Finance and Social Welfare guidance (https://www.gov.me/clanak/dodatak-za-djecu, pub. 24.08.2021):
+   residence in Montenegro («prebivalište djeteta i roditelja/staratelja»).
+
+Conditions:
+- Child under age 18 (čl. 42 st. 1 tač. 1): modelled (`c.age < 18`).
+- Cap of 5 children per family (čl. 42 st. 2): modelled (`min eligible 5`).
+- Household/parent residence in Montenegro: input flag (`isResidentMe`, defaults to resident when unstated).
+- Not a company-only entity: modelled (`!g.companyOnly`).
+- Twins/triplets cap exception (čl. 42 st. 3), disability/care/material-security higher tiers (čl. 42 st. 1 tač. 2-5,
+  čl. 42 st. 4, čl. 44 st. 1 tač. 2-5), and formal application to Centar za socijalni rad: not modelled. -/
+def dodatakZaDjecuAmount26 (g : CanonGlobal) : Option Int :=
+  if g.companyOnly || !isResidentMe g then none
+  else
+    let eligible := (g.household.children.filter (·.age < 18)).length
+    if eligible == 0 then none
+    else some (Int.ofNat (min eligible 5) * 360)
+
+def dodatakZaDjecu26 : BenefitRule :=
+  { name := "Dodatak za djecu",
+    statute := "Zakon o socijalnoj i dječjoj zaštiti čl. 42, 44 (Sl. list CG 145/2021); Odluka o usklađivanju (Sl. list CG 13/2026, 119/2026): 30,00 EUR/mjesečno (360 EUR/godišnje) po djetetu do navršene 18. godine života, za najviše petoro djece u porodici",
+    amount := dodatakZaDjecuAmount26 }
+
 def model : GlobalModel :=
-  { MeGlobal.model.forYear plan with
+  ({ MeGlobal.model.forYear plan with
     families := (MeGlobal.model.forYear plan).families ++ [porezNepokretnosti26],
-    unsupported := fun args g => (MeGlobal.model.forYear plan).unsupported args g ++ porezNepokretnosti.unknown g }
+    unsupported := fun args g => (MeGlobal.model.forYear plan).unsupported args g ++ porezNepokretnosti.unknown g }).withBenefits
+    [dodatakZaDjecu26]
 
 #guard (MeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
@@ -86,6 +142,21 @@ def svcInd26 : CanonGlobal :=
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
 #guard ((model.families.filter (·.name == "1200 Porez po odbitku (usluge) (9)")).flatMap fun family => family.run [] svcInd26 []).isEmpty
+
+private def parseCg (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+
+#guard (model.computeGlobal [] (parseCg "{"id":"g0","year":2026,"adults":[{"wages":12000}]}")).benefits == 0
+#guard (model.computeGlobal [] (parseCg "{"id":"g1","year":2026,"adults":[{"wages":12000}],"children":[{"age":5}]}")).benefits == 360
+#guard (model.computeGlobal [] (parseCg "{"id":"g17","year":2026,"adults":[{"wages":12000}],"children":[{"age":17}]}")).benefits == 360
+#guard (model.computeGlobal [] (parseCg "{"id":"g18","year":2026,"adults":[{"wages":12000}],"children":[{"age":18}]}")).benefits == 0
+#guard (model.computeGlobal [] (parseCg "{"id":"g5","year":2026,"adults":[{"wages":12000}],"children":[{"age":1},{"age":3},{"age":5},{"age":7},{"age":9}]}")).benefits == 1800
+#guard (model.computeGlobal [] (parseCg "{"id":"g6","year":2026,"adults":[{"wages":12000}],"children":[{"age":1},{"age":3},{"age":5},{"age":7},{"age":9},{"age":11}]}")).benefits == 1800
+#guard (model.computeGlobal [] (parseCg "{"id":"gnr","year":2026,"nonResident":true,"adults":[{"wages":12000}],"children":[{"age":5}]}")).benefits == 0
+#guard (model.computeGlobal [] (parseCg "{"id":"gco","entity":"company","year":2026,"company":{"profit":10000},"children":[{"age":5}]}")).benefits == 0
+#guard (MeGlobal.model.computeGlobal [] (parseCg "{"id":"g25","year":2025,"adults":[{"wages":12000}],"children":[{"age":5}]}")).benefits == 0
 
 end MeGlobal.Y2026
 

@@ -598,21 +598,25 @@ def r_4131d3f7 (g : CanonGlobal) : List Charge :=
        (level := .state) (statute := s!"ORS 317.061; ORS 318.020; {g.year}")]
 
 -- snippet 4134eca2
--- USC-DE-4134eca2 | 8 Del. C. § 503
+-- USC-DE-4134eca2 | 8 Del. C. §§ 501(a)-(b), 503(a), (c)
 def r_4134eca2 (g : CanonGlobal) : List Charge :=
   match input g "deCorpFranchise" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .cit s!"Delaware corporate franchise tax" (pos (intField o "authorizedShares")) id
-       (fun x =>
-         let authTax := if x <= 5000 then 175 else if x <= 10000 then 250 else min 200000 (250 + ((x - 1) / 10000) * 85)
-         if has o "assumedParCapital" then
-           let cap := max (intField o "assumedParCapital") 0
-           let parTax := min 200000 (max 400 (((cap + 999999) / 1000000) * 400))
-           min authTax parTax
-         else authTax)
-       (level := .state) (statute := s!"8 Del. C. § 503(a), (c); {g.year}")]
+    if g.year == 2026 && (boolField o "exemptNonprofit" || boolField o "bank" || boolField o "captiveInsurer" || boolField o "exemptCorporation") then
+      [charge .cit s!"Delaware corporate franchise tax" 0 id (fun _ => 0)
+         (level := .state) (statute := s!"8 Del. C. § 501(a)-(b): exempt corporation, banking corporation, or Title 18 ch. 69 captive insurer exempt from franchise tax; {g.year}")]
+    else
+      [charge .cit s!"Delaware corporate franchise tax" (pos (intField o "authorizedShares")) id
+         (fun x =>
+           let authTax := if x <= 5000 then 175 else if x <= 10000 then 250 else min 200000 (250 + ((x - 1) / 10000) * 85)
+           if has o "assumedParCapital" then
+             let cap := max (intField o "assumedParCapital") 0
+             let parTax := min 200000 (max 400 (((cap + 999999) / 1000000) * 400))
+             min authTax parTax
+           else authTax)
+         (level := .state) (statute := s!"8 Del. C. § 503(a), (c); {g.year}")]
 
 -- snippet 41e65a78
 -- USC-GA-41e65a78 | O.C.G.A. § 48-5C-1(d)
@@ -2050,23 +2054,37 @@ def r_1649eedd (g : CanonGlobal) : List Charge :=
        (level := .state) (statute := s!"4 Del. C. §§ 581(d), 1382(b)-(c): alcohol gallonage and 15% retail marijuana excise; {g.year}")]
 
 -- snippet 2d0c6115
--- USC-DE-2d0c6115 | 30 Del. C. §§ 2301(d), 2502(c), 2702(b), 2902(c), 2905(b)
+-- USC-DE-2d0c6115 | 30 Del. C. §§ 2301(d), 2502(c), 2702(b), 2901(2),(8), 2902(c), 2905(b), 2906(c), 2908(c)
 def r_2d0c6115 (g : CanonGlobal) : List Charge :=
   match input g "deGrossReceiptsTax" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let excl :=
+    let monthlyExcl :=
       if boolField o "manufacturer" then 1250000
       else if boolField o "transientRetailer" then 3000
       else 100000
+    let isQtr := g.year == 2026 && boolField o "quarterly"
+    let excl := if isQtr then monthlyExcl * 3 else monthlyExcl
+    let rawReceipts :=
+      if isQtr && has o "quarterlyGrossReceipts" then pos (intField o "quarterlyGrossReceipts")
+      else pos (intField o "monthlyGrossReceipts")
+    -- 30 Del. C. § 2901(2), (8)a., b.1., b.6.: exclude out-of-state shipments and wholesale DE pickup with Form 373
+    let exemptReceipts :=
+      if g.year == 2026 then
+        pos (intField o "outOfStateReceipts")
+        + (if boolField o "form373" then pos (intField o "wholesaleDePickup") else 0)
+      else 0
+    let netReceipts := pos (rawReceipts - exemptReceipts)
     let ratePpm :=
       if boolField o "contractor" then 6472
       else if boolField o "manufacturer" then 1260
+      else if g.year == 2026 && boolField o "restaurant" then 6472
+      else if g.year == 2026 && boolField o "grocery" then 3267
       else if boolField o "retailer" || boolField o "transientRetailer" then 7468
       else 3983
-    [charge .salesTax s!"Delaware gross receipts business license tax" (pos (intField o "monthlyGrossReceipts" - excl)) id (fun x => x * ratePpm / 1000000)
-       (level := .state) (statute := s!"30 Del. C. §§ 2301(d), 2502(c), 2702(b), 2902(c), 2905(b); {g.year}")]
+    [charge .salesTax s!"Delaware gross receipts business license tax" (pos (netReceipts - excl)) id (fun x => x * ratePpm / 1000000)
+       (level := .state) (statute := s!"30 Del. C. §§ 2301(d), 2502(c), 2702(b), 2901(2),(8), 2902(c), 2905(b), 2906(c), 2908(c); {g.year}")]
 
 -- snippet 3e1cd374
 -- USC-DE-3e1cd374 | 21 Del. C. § 2151(1)-(3)

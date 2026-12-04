@@ -144,10 +144,32 @@ def countyCharges (g : CanonGlobal) : List Charge :=
       (statute := s!"Md. Tax-General §§ 10-103, 10-106 (rate {r} bp of Maryland taxable income{if isBaltCity (strField h "county") then "; Baltimore City Code art. 28 § 18-2, 3.2 %" else ""}){if resident then "" else ", § 10-106.1 nonresident"}; credits § 10-704(d),(e) county EIC, § 10-709 poverty credit, § 10-703(d),(e)(2) other-state credit, county part; {g.year}")]
   | _, _ => []
 
+/-- Md. Code, Tax-Gen. § 10-103(a)(2)-(3) (mgaleg.maryland.gov, fetched 2026-12-04):
+"(a) Each county shall have a county income tax on the Maryland taxable income of: ...
+(2) each personal representative of an estate if the decedent was domiciled in the county on the date of the decedent's death;
+(3) each resident fiduciary of: (i) a trust that is principally administered in the county; or (ii) a trust that is otherwise
+principally connected to the county and is not principally administered in the State".
+Conditions: Maryland county (`usState = "MD"`, `county`), estate/trust Maryland taxable income (`estateIncome`,
+`fiduciaryIncome`, or `trustIncome` input flag), county rate (`alertRateBp`, Baltimore City 320 bp, or `mdCountyRateBp`).
+Guarded to tax year 2026. -/
+def fiduciaryCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  if strField h "usState" != "MD" || strField h "county" == "" then [] else
+  let finc := pos (intField h "estateIncome") + pos (intField h "fiduciaryIncome") + pos (intField h "trustIncome")
+  if finc ≤ 0 then [] else
+  match rateBp g true with
+  | some r =>
+    let tax := mulR finc r
+    [charge .pit "Maryland county fiduciary income tax" finc id (fun _ => tax)
+      (level := .local)
+      (statute := s!"Md. Code, Tax-Gen. §§ 10-103(a)(2)-(3), 10-106 (estate of county decedent or resident fiduciary trust; rate {r} bp of Maryland taxable income); 2026")]
+  | none => []
+
 def family : Family :=
   { name := "1310 Maryland county income tax",
     covers := [.pit],
-    run := fun _ g _ => countyCharges g }
+    run := fun _ g _ => countyCharges g ++ fiduciaryCharges g }
 
 private def hasKey (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with
@@ -269,7 +291,12 @@ def mdCountyPropertyCharges (g : CanonGlobal) : List Charge :=
   let phaseYear := intField h "phaseYear" 3
   let improvements := pos (intField h "improvements")
   let phased := mdPhasedValue fullVal hasPrior priorVal phaseYear improvements
-  let homesteadQual := boolField h "homestead" && (if has h "monthsOccupied" then intField h "monthsOccupied" > 6 else true)
+  -- Md. Code, Tax-Prop. § 9-105(a)(3), (d)(4) (mgaleg.maryland.gov, fetched 2026-12-04):
+  -- "'Agricultural ownership entity' means a family corporation, general partnership, limited liability company, or
+  -- limited liability partnership that... includes land receiving an agricultural use assessment under § 8-209... and
+  -- includes land used as a homesite"; "(d)(4)(i) For a homeowner who is an active member of an agricultural ownership
+  -- entity to qualify for the property tax credit under this section..." (`agEntityHomesite` input flag).
+  let homesteadQual := (boolField h "homestead" || boolField h "agEntityHomesite") && (if has h "monthsOccupied" then intField h "monthsOccupied" > 6 else true)
   let priorTaxable :=
     if has h "priorTaxableAssessment" then pos (intField h "priorTaxableAssessment")
     else if hasPrior then priorVal
@@ -288,7 +315,7 @@ def mdCountyPropertyCharges (g : CanonGlobal) : List Charge :=
     if cRate ≤ 0 then [] else
     [flatCharge .propertyRecurrent s!"Maryland county real property tax ({countyName})"
       (divR .halfUp (countyTaxable * cRate) 10000) (level := .local) (base := countyTaxable)
-      (statute := s!"Md. Code, Tax-Prop. §§ 8-103(a)(3), 8-104(b)-(c), 9-105(a)(5),(e),(k), 6-302 ({countyName}; phased {phased}, taxable {countyTaxable}, county rate {cRate} bp, homestead cap {cCapPct}%); 2026")]
+      (statute := s!"Md. Code, Tax-Prop. §§ 8-103(a)(3), 8-104(b)-(c), 9-105(a)(3),(a)(5),(d)(4),(e),(k), 6-302 ({countyName}; phased {phased}, taxable {countyTaxable}, county rate {cRate} bp, homestead cap {cCapPct}%); 2026")]
   let sCharge :=
     if sRate ≤ 0 then [] else
     [flatCharge .propertyRecurrent "Maryland state real property tax"

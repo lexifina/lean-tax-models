@@ -2594,11 +2594,13 @@ def r_f53e616c (g : CanonGlobal) : List Charge :=
     let rentalCarDays := pos (intField o "rentalCarDays")
     let hotelTax := bpOf hotelReceipts 1250
     let timeshareFee := timeshareNights * 25
-    let fuelTax := fuelGallons * 14 / 100
-    let generalExcise := bpOf (bpOf invoiceValue 10500) exciseRateBp
+    -- 2026: the ad valorem excise (33 V.I.C. s. 42) and the fuel tax (s. 94) are charged by viExcise26F (States.lean);
+    -- this snippet keeps the hotel room, timeshare, entertainment and rental car parts so nothing is charged twice
+    let fuelTax := if g.year == 2026 then 0 else fuelGallons * 14 / 100
+    let generalExcise := if g.year == 2026 then 0 else bpOf (bpOf invoiceValue 10500) exciseRateBp
     let entertainmentTax := bpOf entertainmentReceipts 500
     let rentalCarTax := rentalCarDays * 375 / 100
-    let totalBase := hotelReceipts + fuelGallons + invoiceValue + entertainmentReceipts
+    let totalBase := hotelReceipts + entertainmentReceipts + (if g.year == 2026 then 0 else fuelGallons + invoiceValue)
     [charge .excise s!"U.S. Virgin Islands excise, hotel room, and fuel tax" totalBase id
        (fun _ => hotelTax + timeshareFee + fuelTax + generalExcise + entertainmentTax + rentalCarTax)
        (level := .state) (statute := s!"33 V.I.C. Ch. 3, 4, 5: 12.5% hotel room tax, $25/night timeshare fee, $0.14/gal fuel tax, excise on invoice + 5% markup, 5% entertainment, $3.75/day rental car; {g.year}")]

@@ -227,8 +227,47 @@ def charges (g : CanonGlobal) (caBase : Int) : List Charge :=
   let resTax : Int := grossTax + edTax + amt
   let taxDue : Int := if !nonres then resTax else if taxable ≤ 0 then 0 else divR .down (nrTaxable * resTax) taxable
   let creditDue : Int := share (min grossTax exemptCr + nonref + calEitc + yctc + fytc)
-  [charge .pit "California personal income tax" agi (fun _ => if nonres then nrTaxable else taxable) (fun _ => taxDue)
+  let pitCharge := charge .pit "California personal income tax" agi (fun _ => if nonres then nrTaxable else taxable) (fun _ => taxDue)
     (credit := creditDue) (refundable := true) (level := .state)
-    (statute := "R&TC §§ 17041(a),(c),(h) (1-12.3 %; 2026 amounts by the § 17041 (h) factor 1.034), 17042 (HOH), 17043 (1 % above $1M), 17021.7 (b) (domestic partners), 17073.5 (standard deduction; (c) (2) dependents), 17077, 17201, 17220 (itemized, 6 % limitation), 17054(a)-(e),(h) and 17054.1 (exemption credits and phaseout), 17053.5 (renter's credit), 17054.5 (joint custody / dependent parent), 17054.7 (senior head of household), 17052.6 (dependent care, IRC § 21), 17052.25 (adoption), 18001 (other state tax credit), 17052, 17052.1, 17052.2 (refundable CalEITC, YCTC, foster youth credit, 2025 Form 3514), 17085 (c) (2.5 % early distributions), 17062, 17063 (7 % minimum tax), 17131.4, 17215.4 (HSA), 17276.24 (NOL suspension 2024-2026), 17014, 17082; nonresident: § 17041 (b), (d), (i) (source share; credit proration by the same share not read, § 17055 not held)")]
+    (statute := "R&TC §§ 17041(a),(c),(h) (1-12.3 %; 2026 amounts by the § 17041 (h) factor 1.034), 17042 (HOH), 17043 (1 % above $1M), 17021.7 (b) (domestic partners), 17073.5 (standard deduction; (c) (2) dependents), 17077, 17201, 17220 (itemized, 6 % limitation), 17054(a)-(e),(h) and 17054.1 (exemption credits and phaseout), 17053.5 (renter's credit), 17054.5 (joint custody / dependent parent), 17054.7 (senior head of household), 17052.6 (dependent care, IRC § 21), 17052.25 (adoption), 18001 (other state tax credit), 17052, 17052.1, 17052.2 (refundable CalEITC, YCTC, foster youth credit, 2025 Form 3514), 17085 (c) (2.5 % early distributions), 17062, 17063 (7 % minimum tax), 17131.4, 17215.4 (HSA), 17276.24 (NOL suspension 2024-2026), 17014, 17082; nonresident: § 17041 (b), (d), (i) (source share; credit proration by the same share not read, § 17055 not held)")
+  -- Cal. R&TC § 19136 (FTB 2026 Form 540-ES Instructions, FTB 2025 Form 5805 Instructions, FTB Interest & Estimate Penalty Rates
+  -- fetched 2026-12-04): estimated tax payments required if 2026 tax after withholding and credits is >= $500 ($250 MFS/RDP separate)
+  -- and prior-year tax liability (when provided) was not < $500 ($250 MFS). Required annual payment is the lesser of 90 % of current-year
+  -- tax or 100 % of prior-year tax (110 % if prior-year CA AGI > $150,000 / $75,000 MFS), except taxpayers with current-year CA AGI
+  -- >= $1,000,000 ($500,000 MFS) must use 90 % of current-year tax (barred from prior-year safe harbor). Installment schedule is
+  -- 30 % Apr 15 (365 d), 40 % Jun 15 (304 d), 0 % Sep 15, 30 % Jan 15 (90 d) => weighted average 258.1 days; 2026 estimate penalty rate
+  -- is 7 % per annum (07/01/2025-12/31/2026), giving Short Method factor (2581 * 7) / (10 * 100 * 365) = 18067 / 365000.
+  -- Guarded to 2026+ and inputs explicitly supplying estimated-tax fields so existing rows are unaffected.
+  let uDays : Int := pos (intField h "underpaymentDays")
+  let estActive : Bool := y ≥ 2026 && ((h.getObjVal? "estimatedTaxPaid").toOption.isSome
+    || boolField h "computeUnderpaymentPenalty" || uDays > 0)
+  let curNetTax : Int := pos (taxDue - creditDue)
+  let caWh : Int := pos (intField h "caWithholding" (intField h "stateWithholding" (intField h "withholding")))
+  let estPaid : Int := pos (intField h "estimatedTaxPaid")
+  let minThr : Int := if mfs then 250 else 500
+  let owedAfterWh : Int := pos (curNetTax - caWh)
+  let hasPriorTax : Bool := (h.getObjVal? "priorYearTax").toOption.isSome
+  let priorTax : Int := pos (intField h "priorYearTax")
+  let priorAgi : Int := pos (intField h "priorYearAgi")
+  let priorExempt : Bool := hasPriorTax && priorTax < minThr
+  let highAgiBar : Bool := agi ≥ (if mfs then 500000 else 1000000)
+  let req90 : Int := divR .halfUp (curNetTax * 90) 100
+  let priorPct : Int := if priorAgi > (if mfs then 75000 else 150000) then 110 else 100
+  let reqAnnual : Int :=
+    if owedAfterWh < minThr || priorExempt then 0
+    else if highAgiBar || !hasPriorTax then req90
+    else min req90 (divR .halfUp (priorTax * priorPct) 100)
+  let underpay : Int := pos (reqAnnual - caWh - estPaid)
+  let estPen : Int :=
+    if !estActive || underpay ≤ 0 then 0
+    else if uDays > 0 then divR .halfUp (underpay * 7 * uDays) (100 * 365)
+    else divR .halfUp (underpay * 18067) 365000
+  let estCharges : List Charge :=
+    if estPen > 0 then
+      [charge .pit "California estimated tax underpayment penalty" underpay id (fun _ => estPen)
+        (level := .state)
+        (statute := "Cal. R&TC § 19136; FTB 2026 Form 540-ES & FTB 5805 (7 % rate, 30/40/0/30 % installments, $500/$250 MFS floor, $1M/$500k MFS prior-year safe-harbor bar)")]
+    else []
+  pitCharge :: estCharges
 
 end UsGlobal.CaPit
