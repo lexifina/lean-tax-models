@@ -409,10 +409,50 @@ def r_aa33a1d3 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Iowa local option sales tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 100)
        (level := .local) (statute := s!"Iowa Code §§ 423B.1(5)(d), 423B.5(1): 1% local option sales tax; {g.year}")]
 
+-- USC-HI-caf4f86b | HRS Ch. 247 (§§ 247-1, 247-2, 247-3): Hawaii Conveyance Tax
+-- Verified from official Hawaii DOTAX HRS Ch. 247 compilation (as of 12/31/2025, files.hawaii.gov/tax/legal/hrs/hrs_247.pdf):
+--   HRS § 247-2: whole-price slab rate per $100 of actual and full consideration; min $1 per taxable transaction.
+--   (1) General / eligible homeowner: <$600k 10c/$100 (10 bp), $600k-<$1M 20c (20 bp), $1M-<$2M 30c (30 bp),
+--       $2M-<$4M 50c (50 bp), $4M-<$6M 70c (70 bp), $6M-<$10M 90c (90 bp), >=$10M $1.00 (100 bp).
+--   (2) Condo/SFR ineligible for county homeowner's exemption: <$600k 15c (15 bp), $600k-<$1M 25c (25 bp),
+--       $1M-<$2M 40c (40 bp), $2M-<$4M 60c (60 bp), $4M-<$6M 85c (85 bp), $6M-<$10M $1.10 (110 bp), >=$10M $1.25 (125 bp).
+--   HRS § 247-2 lease rule: applies only to leases/subleases with unexpired term >= 5 years.
+--   HRS § 247-3(5): consideration <= $100 is exempt ($0); other § 247-3 exemptions via `exempt` flag.
+def r_caf4f86b (g : CanonGlobal) : List Charge :=
+  match input g "hiConveyance" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let c := pos (intField o "consideration" (intField o "price"))
+    let leaseYrs := intField o "leaseTermYears" 0
+    let isExempt := boolField o "exempt" || c <= 100 || (leaseYrs > 0 && leaseYrs < 5)
+    let inelig := boolField o "ineligibleHomeowner" || boolField o "nonOwnerOccupied" || boolField o "investorResidential"
+    let rateBp : Int :=
+      if inelig then
+        if c < 600000 then 15
+        else if c < 1000000 then 25
+        else if c < 2000000 then 40
+        else if c < 4000000 then 60
+        else if c < 6000000 then 85
+        else if c < 10000000 then 110
+        else 125
+      else
+        if c < 600000 then 10
+        else if c < 1000000 then 20
+        else if c < 2000000 then 30
+        else if c < 4000000 then 50
+        else if c < 6000000 then 70
+        else if c < 10000000 then 90
+        else 100
+    let due := if isExempt then 0 else max 1 (bpOf c rateBp)
+    [charge .transactions s!"Hawaii conveyance tax" c id (fun _ => due)
+       (level := .state)
+       (statute := s!"HRS §§ 247-1, 247-2, 247-3 ({if isExempt then "exempt" else s!"{rateBp} bp, min $1"}); {g.year}")]
+
 def family : Family :=
   { name := "1200 usb8g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_0a23841f g ++ r_1ba5d40a g ++ r_1c1cf914 g ++ r_2d84ac9b g ++ r_3c60ed83 g ++ r_4131d3f7 g ++ r_453c432e g ++ r_48c9edc5 g ++ r_56578ad8 g ++ r_5c7d9dc4 g ++ r_604ec918 g ++ r_74efa39b g ++ r_88890279 g ++ r_8daf68c5 g ++ r_8ef781a0 g ++ r_9166cca6 g ++ r_96046175 g ++ r_971dbfa2 g ++ r_98898771 g ++ r_a2716eca g ++ r_a44c4080 g ++ r_a7fea2ec g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_b59f5127 g ++ r_b62ba5c3 g ++ r_b7528443 g ++ r_c93e0e12 g ++ r_d2e96998 g ++ r_db97f622 g ++ r_e4ee5dce g ++ r_e9af0d3b g ++ r_ec71404c g ++ r_f624b9ea g ++ r_f8be7ed9 g ++ r_ffaae218 g ++ r_aa33a1d3 g }
+    run := fun _ g _ => r_0a23841f g ++ r_1ba5d40a g ++ r_1c1cf914 g ++ r_2d84ac9b g ++ r_3c60ed83 g ++ r_4131d3f7 g ++ r_453c432e g ++ r_48c9edc5 g ++ r_56578ad8 g ++ r_5c7d9dc4 g ++ r_604ec918 g ++ r_74efa39b g ++ r_88890279 g ++ r_8daf68c5 g ++ r_8ef781a0 g ++ r_9166cca6 g ++ r_96046175 g ++ r_971dbfa2 g ++ r_98898771 g ++ r_a2716eca g ++ r_a44c4080 g ++ r_a7fea2ec g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_b59f5127 g ++ r_b62ba5c3 g ++ r_b7528443 g ++ r_c93e0e12 g ++ r_d2e96998 g ++ r_db97f622 g ++ r_e4ee5dce g ++ r_e9af0d3b g ++ r_ec71404c g ++ r_f624b9ea g ++ r_f8be7ed9 g ++ r_ffaae218 g ++ r_aa33a1d3 g ++ r_caf4f86b g }
 
 
 /-!

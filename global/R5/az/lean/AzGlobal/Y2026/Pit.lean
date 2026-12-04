@@ -7,7 +7,17 @@ Law 297-VIIQD of 9 December 2025 replaces Tax Code art. 101.1-1 (azerbaijan-law 
 employer is taxed "2500 manatadək | 3 faiz | 2500 manatdan 8000 manatadək | 75 manat + ... 10 faizi", and 625 manat +
 14 % above 8 000 (2025: 0 % to 8 000, 14 % above). 2027 (5 %) and 2028+ (7 %) on the first 2 500 are out of the 2026
 model. Table 1 (state and oil-gas sector, art. 101.1) and the other rates are not touched by the law. The employee social,
-unemployment and medical insurance premiums were not re-read for 2026: the 2025 rates are kept and flagged. -/
+unemployment and medical insurance premiums were not re-read for 2026: the 2025 rates are kept and flagged.
+
+Tax Code art. 102.5 (held official e-qanun copy, SHA256
+`802e6fe74a7ef3edcdd7c340b8bb6a20fa3efcea3760c95ea216281541adbb26`, azerbaijan-law HEAD `7a8578b47e18d746c527dde9ec5aa7374ef40bc4`,
+in force in 2026; amount set at 50 manat by Law 509-IVQD of 21.12.2012):
+"102.5. Qohumluq dərəcəsindən asılı olmayaraq himayəsində azı üç nəfər, o cümlədən gündüz təhsil alan 23 yaşınadək
+şagirdlər və tələbələr olan ər və ya arvaddan birinin vergi tutulmalı olan aylıq gəliri 50 manat məbləğində azaldılır."
+"Bu qayda uşaqların 18 yaşa, tələbələrin və şagirdlərin 23 yaşa çatdığı ilin sonunadək, habelə uşaqların və
+himayədəkilərin öldüyü hallarda ölüm ilinin sonunadək saxlanılır."
+Under art. 102.7, art. 102.5 is not capped with 102.1-1..102.4 and stacks with the art. 102.1.6 main-workplace exemption.
+Under art. 102.8, it applies to employment income at the main workplace. -/
 
 namespace AzGlobal.Y2026.Pit
 open TaxKernel
@@ -26,6 +36,48 @@ def monthTax (pub : Bool) (m : Int) : Int :=
 #guard monthTax false 8000 = 625 ∧ AzTax.monthTax false 8000 = 0
 /- The state sector is unchanged. -/
 #guard monthTax true 2501 = AzTax.monthTax true 2501
+
+/-- Tax Code art. 102.5 (2026): monthly taxable employment income reduction of 50 AZN (600 AZN/year)
+for one spouse ("ər və ya arvaddan birinin") supporting at least three qualifying dependants
+(children through the year they turn 18, and full-time pupils/students through the year they turn 23). -/
+def dependantDeductionMonth : Int := 50
+def dependantDeductionYear : Int := 12 * dependantDeductionMonth
+
+def isStudentChildJson (j : Lean.Json) : Bool :=
+  match j.getObjVal? "fullTimeStudent" with
+  | .ok (.bool true) => true
+  | _ => match j.getObjVal? "student" with
+    | .ok (.bool true) => true
+    | _ => match j.getObjVal? "inEducation" with
+      | .ok (.bool true) => true
+      | _ => false
+
+def childQualifies26 (ch : Child) (j? : Option Lean.Json) : Bool :=
+  ch.age ≤ 18 || (ch.age ≤ 23 && (j?.map isStudentChildJson |>.getD false))
+
+def qualifyingDependants26 (c : Canon) : Nat :=
+  let rawChildren : Array Lean.Json :=
+    match c.raw.getObjVal? "children" with
+    | .ok (.arr arr) => arr
+    | _ => #[]
+  let rec go (i : Nat) (acc : Nat) : List Child → Nat
+    | [] => acc
+    | ch :: rest =>
+      let acc' := if childQualifies26 ch rawChildren[i]? then acc + 1 else acc
+      go (i + 1) acc' rest
+  go 0 0 c.children
+
+def dependantDeductionEligible26 (c : Canon) : Bool :=
+  c.married && qualifyingDependants26 c ≥ 3
+
+/-- Annual wage tax for 2026 applying Tax Code art. 102.1.6 (2 400 AZN/yr when annual wage ≤ 30 000 AZN)
+and an optional art. 102.5 dependant deduction (`depDed`, 600 AZN/yr for one qualifying spouse)
+before applying the art. 101.1 (public) or art. 101.1-1 (2026 private non-oil) schedule. -/
+def annualWageTax26 (pub : Bool) (depDed : Int) (w : Int) : Int :=
+  let w := pos w
+  let base0 := if w ≤ 30000 then pos (w - 2400) else w
+  let base := pos (base0 - pos depDed)
+  divR .halfUp (AzTax.annualTicks (if pub then AzTax.table1 else table2) base) BP
 
 /-- Law 725-IQ art. 15-10.1.2-1 (Law 297-VIIQD, from 1.1.2026): non-oil private sector medical 2 % to 2 500 manat a month,
 0,5 % above (the state and oil-gas sector keeps 15-10.1.2). -/
@@ -49,18 +101,29 @@ def rentRate26 (c : Canon) : Int :=
 
 def out26 (c : Canon) : Out :=
   let pub := (c.str? "sector") == some "public"
+  let depEligible := dependantDeductionEligible26 c
   let rows := c.adults.map fun a =>
-    let wageTax := AzTax.annualWageTax pub table2 a.wages
+    let wageTax := annualWageTax26 pub 0 a.wages
+    let wageTaxWithDep := annualWageTax26 pub dependantDeductionYear a.wages
+    let depSave := pos (wageTax - wageTaxWithDep)
     let soc := AzTax.annualEmployeeSocial pub (if pub then AzTax.medical else medical26) a.wages
-    (wageTax + AzTax.pct AzTax.entRate (pos a.selfEmployment), soc)
-  let earnTax := sumInts (rows.map (·.1))
-  let soc := sumInts (rows.map (·.2))
+    (wageTax + AzTax.pct AzTax.entRate (pos a.selfEmployment), soc, depSave)
+  -- Art. 102.5 grants the 50 AZN/month reduction to one spouse ("ər və ya arvaddan birinin");
+  -- apply it once to the spouse whose employment income yields the largest tax reduction.
+  let depSaving :=
+    if depEligible then
+      rows.foldl (fun acc r => max acc r.2.2) 0
+    else
+      0
+  let earnTax := sumInts (rows.map (·.1)) - depSaving
+  let soc := sumInts (rows.map (·.2.1))
   let divTax := AzTax.pct AzTax.divRate (pos c.dividends)
   let intTax := AzTax.pct AzTax.intRate (pos (c.interest - AzTax.depositExemptYear))
   let rentTax := AzTax.pct (rentRate26 c) (pos c.rentalIncome)
   let cgTax := AzTax.pct AzTax.nonEntRate (pos c.capitalGains)
   Out.make c "AZ" "AZN" (earnTax + divTax + intTax + rentTax + cgTax) (employeeSocial := soc)
-    (detail := [Out.d "earningsTax" earnTax, Out.d "employeePremiums" soc, Out.d "dividendTax" divTax,
+    (detail := [Out.d "earningsTax" earnTax, Out.d "dependantDeductionTaxSaving" depSaving,
+      Out.d "employeePremiums" soc, Out.d "dividendTax" divTax,
       Out.d "interestTax" intTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
       Out.dStr "sector" (if pub then "public (state or oil-gas): TC 101.1 table 1, 250-IQ 14.3.2" else "private non-oil (default): TC 101.1-1 table 2 as replaced by Law 297-VIIQD (2026: 3/10/14 %), 250-IQ 14.4")])
     (unsupported := ["wages assumed paid evenly over 12 months at one main workplace (the tables are monthly; 101.1-2 taxes each workplace separately)",
@@ -68,6 +131,7 @@ def out26 (c : Canon) : Out :=
        "interest assumed manat deposits at one bank (102.1.22-3: 2 400 a year exempt); 18-month deposits (102.1.22-4) not modelled",
        "capital gains taxed as non-entrepreneurial income at 14 % (101.2); 102.1.27 (50 % of gains on shares held 3+ years) not modelled",
        "pensions assumed state pensions: exempt (102.1.4)",
+       "art. 102.5 dependant deduction (50 AZN/month for one spouse with >=3 dependants): models children age <=18 and children age 19-23 flagged fullTimeStudent/student/inEducation; non-child adult dependants, art. 102.6 state-care exclusions, and mid-year birth/exit proration not modelled",
        "2026: employee social (250-IQ 14.4 employee column, unchanged) and unemployment premiums at the 2025 rates; medical 2 % to 2 500 a month in the non-oil private sector (725-IQ 15-10.1.2-1); held official art.124.1 rent10% only with household rentTenant=individual and rentPropertyKind=privateDwelling (natural-person landlord and tenant, excluding hotel/hotel-type accommodation); other or missing facts use14% carried forward, 2026 unverified for scope/market valuation; 297-VIIQD commencement retained from existing2026 key, primary commencement instrument unread"])
 
 def k26 : Country :=
@@ -76,7 +140,7 @@ def k26 : Country :=
     computeWith := fun _ c => out26 c }
 
 def evidence : String :=
-  "employee medical 2 % band to 2 500 a month in the non-oil private sector (Law 725-IQ art. 15-10.1.2-1) and residential letting to individuals 10 % (art. 124.1), both from Law 297-VIIQD (A). Tax Code art. 101.1-1 as replaced by Law 297-VIIQD (9.12.2025), azerbaijan-law code/46948/madde-101.md @ 885cfb86c102: 2026 private non-oil wages 3 % to AZN 2 500 a month, 75 + 10 % to 8 000, 625 + 14 % above; employee premiums (social, unemployment, medical) not re-read for 2026 (2025 rates kept)"
+  "employee medical 2 % band to 2 500 a month in the non-oil private sector (Law 725-IQ art. 15-10.1.2-1) and residential letting to individuals 10 % (art. 124.1), both from Law 297-VIIQD (A). Tax Code art. 101.1-1 as replaced by Law 297-VIIQD (9.12.2025), azerbaijan-law code/46948/madde-101.md @ 885cfb86c102: 2026 private non-oil wages 3 % to AZN 2 500 a month, 75 + 10 % to 8 000, 625 + 14 % above; art. 102.5 dependant deduction (50 AZN/month for one spouse with >=3 qualifying dependants, held official madde-102.md); employee premiums (social, unemployment, medical) not re-read for 2026 (2025 rates kept)"
 
 /- 12 000 a year in the private sector: 2026 tax 12 x 24 = 288 after the main-workplace exemption (2025: 0); premiums unchanged 12 x 111. -/
 def h1 : Canon := { id := "z", adults := [{ wages := 12000 }] }
@@ -91,5 +155,47 @@ def h3 : Canon :=
 #guard (k26.computeWith [] h3).incomeTax = 1000 ∧ (AzTax.country.computeWith [] h3).incomeTax = 1400
 #guard (k26.computeWith [] h1).incomeTax = 288 ∧ (AzTax.country.computeWith [] h1).incomeTax = 0
 #guard (k26.computeWith [] h1).employeeSocial = 12 * 111
+
+/- Art. 102.5 checks (2026): married with >=3 qualifying dependants reduces one spouse's taxable employment income by 600 AZN/year. -/
+def hDepPriv2 : Canon :=
+  { id := "d2", year := 2026, married := true, adults := [{ wages := 30000 }, { wages := 0 }],
+    children := [{ age := 5 }, { age := 8 }] }
+def hDepPriv3 : Canon :=
+  { id := "d3", year := 2026, married := true, adults := [{ wages := 30000 }, { wages := 0 }],
+    children := [{ age := 5 }, { age := 8 }, { age := 12 }] }
+def hDepPub3 : Canon :=
+  { id := "d3p", year := 2026, married := true, adults := [{ wages := 30000 }, { wages := 0 }],
+    children := [{ age := 5 }, { age := 8 }, { age := 12 }],
+    raw := Lean.Json.mkObj [("sector", Lean.Json.str "public")] }
+def hDepUnm3 : Canon :=
+  { id := "d3u", year := 2026, married := false, adults := [{ wages := 30000 }],
+    children := [{ age := 5 }, { age := 8 }, { age := 12 }] }
+def hDepAge18 : Canon :=
+  { id := "d18", year := 2026, married := true, adults := [{ wages := 30000 }, { wages := 0 }],
+    children := [{ age := 5 }, { age := 8 }, { age := 18 }] }
+def hDepAge19 : Canon :=
+  { id := "d19", year := 2026, married := true, adults := [{ wages := 30000 }, { wages := 0 }],
+    children := [{ age := 5 }, { age := 8 }, { age := 19 }] }
+def hDepDualA : Canon :=
+  { id := "dda", year := 2026, married := true, adults := [{ wages := 40000 }, { wages := 20000 }],
+    children := [{ age := 5 }, { age := 8 }, { age := 12 }] }
+def hDepDualB : Canon :=
+  { id := "ddb", year := 2026, married := true, adults := [{ wages := 20000 }, { wages := 40000 }],
+    children := [{ age := 5 }, { age := 8 }, { age := 12 }] }
+def hDepSeOnly : Canon :=
+  { id := "dse", year := 2026, married := true, adults := [{ wages := 0, selfEmployment := 30000 }, { wages := 0 }],
+    children := [{ age := 5 }, { age := 8 }, { age := 12 }] }
+
+#guard (k26.computeWith [] hDepPriv2).incomeTax = 828
+#guard (k26.computeWith [] hDepPriv3).incomeTax = 810
+#guard (k26.computeWith [] hDepPub3).incomeTax = 3780
+#guard (k26.computeWith [] hDepUnm3).incomeTax = 828
+#guard (k26.computeWith [] hDepAge18).incomeTax = 810
+#guard (k26.computeWith [] hDepAge19).incomeTax = 828
+#guard (k26.computeWith [] hDepDualA).incomeTax = (k26.computeWith [] hDepDualB).incomeTax
+-- 40 000 (1 900 -> 1 840 after 600 at 10%) + 20 000 (17 600 * 3% = 528) = 2 368
+#guard (k26.computeWith [] hDepDualA).incomeTax = 2368
+-- Art. 102.8: applies only to wages, not self-employment income (20% * 30 000 = 6 000)
+#guard (k26.computeWith [] hDepSeOnly).incomeTax = 6000
 
 end AzGlobal.Y2026.Pit

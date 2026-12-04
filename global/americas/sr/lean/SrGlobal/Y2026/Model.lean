@@ -153,7 +153,7 @@ private def isNonResidentObj (obj : Lean.Json) : Bool :=
   let taxResFalse := (obj.getObjVal? "taxResident").toOption.any (fun v => v.getBool?.toOption == some false)
   let foreignCountry := (obj.getObjVal? "residenceCountry").toOption.any fun v =>
     match v.getStr?.toOption with
-    | some s => let t := s.trim.toUpper; t != "" && t != "SR"
+    | some s => let t := s.trimAscii.toString.toUpper; t != "" && t != "SR"
     | none => false
   let zeroMonths := (obj.getObjVal? "residentMonths").toOption.any (fun v => v.getInt?.toOption == some 0)
   nonRes || resFalse || taxResFalse || foreignCountry || zeroMonths
@@ -162,7 +162,7 @@ private def isNonNationalObj (obj : Lean.Json) : Bool :=
   let natFalse := (obj.getObjVal? "national").toOption.any (fun v => v.getBool?.toOption == some false)
   let foreignNat := (obj.getObjVal? "nationality").toOption.any fun v =>
     match v.getStr?.toOption with
-    | some s => let t := s.trim.toUpper; t != "" && t != "SR"
+    | some s => let t := s.trimAscii.toString.toUpper; t != "" && t != "SR"
     | none => false
   natFalse || foreignNat
 
@@ -201,7 +201,7 @@ def model : GlobalModel := modelPreBenefits.withBenefits [akbRule26]
 #guard ((SrGlobal.model.families.filter (·.name == "1100 household capital receipts")).map (·.name)) == [SrGlobal.Capital.capF.name]
 
 -- 2026 AKB checks: 0 vs 3 children (lead), 4/5 cap, age 18 boundary, residence, nationality, spouse swap, company, 2025 unchanged
-private def mkAkbTest (ages : List Nat) (raw : Lean.Json := Lean.Json.mkObj []) (entity : Entity := .household) : CanonGlobal :=
+private def mkAkbTest (ages : List Nat) (raw : Lean.Json := Lean.Json.mkObj []) (entity : EntityKind := .household) : CanonGlobal :=
   let h : Canon := { id := "akb", year := 2026, adults := [{ wages := 180000 }], children := ages.map (fun a => { age := a }), raw := raw }
   { id := "akb", entity := entity, household := h, raw := raw }
 

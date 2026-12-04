@@ -308,8 +308,12 @@ election under (b)(2)(ii) vs mandatory nonresident under (b)(2)(i) (input flag);
 (input); DCF cap under (d)(7) (optional input); statutory exemptions under (f)/(j) (input flags). -/
 def mdPtetCharges (g : CanonGlobal) : List Charge :=
   if g.year < 2025 then [] else
+  -- USC-MD-99fdd042 (mandatory nonresident PTE tax, § 10-102.1(b)(2)(i), (d)) &
+  -- USC-MD-c5801eab (2025 Md. Laws Ch. 604 §§ 5, 35, eff. Jan. 1, 2026: elective resident base includes non-MD-source share)
   let ptetKeys := ["ptetElection", "mdPtetElected", "ptetTaxableIncome",
-    "nonresidentIndividualShare", "nonresidentEntityShare", "nonresidentTaxableIncome"]
+    "nonresidentIndividualShare", "nonresidentEntityShare", "nonresidentTaxableIncome",
+    "nonresidentDistributiveShare", "residentDistributiveShare", "nonMdSourceShare",
+    "nonresidentEntityDistributiveShare", "residentEntityDistributiveShare"]
   let c := g.raw.getObjValD "company"
   let mOpt : Option Json :=
     match c.getObjVal? "mdPtet" with
@@ -334,15 +338,19 @@ def mdPtetCharges (g : CanonGlobal) : List Charge :=
         pos (intField m "individualShare") + pos (intField m "residentIndividualShare")
         + pos (intField m "nonresidentIndividualShare") + pos (intField m "ptetTaxableIncome")
         + pos (intField m "passThroughIncome") + pos (intField m "taxableIncome")
+        + pos (intField m "residentDistributiveShare") + pos (intField m "nonresidentDistributiveShare")
+        + (if g.year >= 2026 then pos (intField m "nonMdSourceShare") else 0)
       else
         pos (intField m "nonresidentIndividualShare") + pos (intField m "nonresidentTaxableIncome")
+        + pos (intField m "nonresidentDistributiveShare")
     let entityBase :=
       if elected then
         pos (intField m "entityShare") + pos (intField m "residentEntityShare")
         + pos (intField m "nonresidentEntityShare") + pos (intField m "entityMemberIncome")
         + pos (intField m "corporateMemberShare")
+        + pos (intField m "residentEntityDistributiveShare") + pos (intField m "nonresidentEntityDistributiveShare")
       else
-        pos (intField m "nonresidentEntityShare")
+        pos (intField m "nonresidentEntityShare") + pos (intField m "nonresidentEntityDistributiveShare")
     let totalBase := indivBase + entityBase
     if totalBase == 0 then [] else
     let lowestCountyBp := if hasKey m "mdLowestCountyRateBp" then pos (intField m "mdLowestCountyRateBp") else 225

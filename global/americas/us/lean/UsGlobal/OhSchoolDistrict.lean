@@ -580,7 +580,129 @@ def ohSalesUseFamily : Family :=
 #guard ohItemExempt2026 "rawMaterials" 1000 false true false false false false == true
 #guard ohItemExempt2026 "rawMaterials" 1000 false true false false false true == false
 
-def families : List Family := [family, ohPropertyFamily, ohSditWithholdingFamily, ohSalesUseFamily]
+
+/-! ## Ohio Employer Unemployment Insurance Experience Rate Schedule (2026)
+R.C. 4141.25 (A) (3), (B) (5), (B) (6): 38-tier reserve ratio contribution rate schedule
+(6.5% at -20.0% or more negative down to 0.1% at +14.0% or more positive), plus mutualized
+rate (0.1% to 0.5%, R.C. 4141.25 (B) (5)) and minimum safe level adjustment (R.C. 4141.25 (B) (6)).
+Standard new-employer rate 2.7% (R.C. 4141.25 (A) (1)) when no reserve ratio is provided.
+-/
+
+/-- R.C. 4141.25 (A) (3): employer experience contribution rate in basis points (100 bp = 1.0%)
+from reserve ratio percentage scaled by 10,000 (e.g. 14.0% = 140000, -20.0% = -200000). -/
+def ohUiScheduleRateBp (ratioE4 : Int) : Int :=
+  -- (a) Negative balance tiers
+  if ratioE4 ≤ -200000 then 650
+  else if ratioE4 ≤ -190000 then 640
+  else if ratioE4 ≤ -170000 then 630
+  else if ratioE4 ≤ -150000 then 620
+  else if ratioE4 ≤ -130000 then 610
+  else if ratioE4 ≤ -110000 then 600
+  else if ratioE4 ≤ -90000 then 590
+  else if ratioE4 ≤ -50000 then 570
+  else if ratioE4 ≤ -40000 then 550
+  else if ratioE4 ≤ -30000 then 530
+  else if ratioE4 ≤ -20000 then 510
+  else if ratioE4 ≤ -10000 then 490
+  else if ratioE4 < 0 then 480
+  -- (b) 0.0% or positive balance less than 1.0%
+  else if ratioE4 < 10000 then 470
+  -- (c) Positive balance tiers
+  else if ratioE4 < 15000 then 460
+  else if ratioE4 < 20000 then 450
+  else if ratioE4 < 25000 then 430
+  else if ratioE4 < 30000 then 400
+  else if ratioE4 < 35000 then 380
+  else if ratioE4 < 40000 then 350
+  else if ratioE4 < 45000 then 330
+  else if ratioE4 < 50000 then 300
+  else if ratioE4 < 55000 then 280
+  else if ratioE4 < 60000 then 250
+  else if ratioE4 < 65000 then 220
+  else if ratioE4 < 70000 then 200
+  else if ratioE4 < 75000 then 180
+  else if ratioE4 < 80000 then 160
+  else if ratioE4 < 85000 then 140
+  else if ratioE4 < 90000 then 130
+  else if ratioE4 < 95000 then 110
+  else if ratioE4 < 100000 then 100
+  else if ratioE4 < 105000 then 90
+  else if ratioE4 < 110000 then 70
+  else if ratioE4 < 115000 then 60
+  else if ratioE4 < 120000 then 50
+  else if ratioE4 < 125000 then 40
+  else if ratioE4 < 130000 then 30
+  else if ratioE4 < 140000 then 20
+  else 10
+
+def ohEmployerUiCharges (g : CanonGlobal) : List Charge :=
+  let o := hr g
+  if g.year != 2026 || strField o "usState" != "OH" then []
+  else
+    let isEmp := boolVal o "employer" false
+    let payroll := max 0 (intField o "uiPayroll")
+    if !isEmp || payroll ≤ 0 then []
+    else
+      let baseBp :=
+        if has o "uiReserveRatioPct" then ohUiScheduleRateBp (numE4 o "uiReserveRatioPct")
+        else 270
+      let mutBp :=
+        if has o "mutualizedRatePct" then max 0 (min 50 (divR .halfUp (numE4 o "mutualizedRatePct") 100))
+        else 0
+      let safeBp :=
+        if has o "safeLevelAdjPct" then divR .halfUp (numE4 o "safeLevelAdjPct") 100
+        else 0
+      let effBp := max 0 (baseBp + mutBp + safeBp)
+      [charge .payroll "Ohio employer unemployment insurance" payroll id (fun x => divR .halfUp (x * effBp) 10000)
+        (level := .state)
+        (statute := s!"R.C. 4141.25 (A) (1), (A) (3), (B) (5)-(6) (experience rate {baseBp} bp + mutualized {mutBp} bp + safe-level {safeBp} bp = {effBp} bp on taxable UI payroll {payroll}); 2026")]
+
+def ohEmployerUiFamily : Family :=
+  { name := "1324 US Ohio employer unemployment insurance (experience rate schedule)", covers := [.payroll],
+    run := fun _ g _ => ohEmployerUiCharges g }
+
+/-! ## Ohio Employer PIT Withholding Remittance & Filing Frequency (2026)
+R.C. 5747.06, 5747.07 (B) (1)-(4): employer withholding remittance and deposit schedule
+(>$100,000 accumulated -> next banking day EFT; >=$84,000 lookback -> partial-weekly 3 banking
+days EFT; >$2,000 -> monthly by 15th; <=$2,000 -> quarterly by last day of month after quarter).
+-/
+
+def ohWithholdingFrequency2026 (accumulated lookback annual : Int) : String :=
+  if accumulated ≥ 100000 then "nextBankingDay"
+  else if lookback ≥ 84000 then "partialWeekly"
+  else if (if lookback > 0 then lookback else annual) > 2000 then "monthly"
+  else "quarterly"
+
+def ohEmployerPitWithholdingCharges (g : CanonGlobal) : List Charge :=
+  let o := hr g
+  if g.year != 2026 || strField o "usState" != "OH" then []
+  else
+    let isEmp := boolVal o "employer" false
+    let annual := max 0 (intField o "annualWithholding")
+    let accum := max 0 (intField o "accumulatedWithholding")
+    let lookback := max 0 (intField o "lookbackWithholding")
+    let remit := if annual > 0 then annual else accum
+    if !isEmp || remit ≤ 0 then []
+    else
+      let freq := ohWithholdingFrequency2026 accum lookback annual
+      [charge .pit "Ohio employer income tax withholding" remit id id
+        (level := .state)
+        (statute := s!"R.C. 5747.06, 5747.07 (B) (1)-(4) (employer PIT withholding remittance {remit}, schedule={freq}); 2026")]
+
+def ohEmployerPitWithholdingFamily : Family :=
+  { name := "1325 US Ohio employer PIT withholding (remittance and schedule)", covers := [.pit],
+    run := fun _ g _ => ohEmployerPitWithholdingCharges g }
+
+#guard ohUiScheduleRateBp (-200000) == 650
+#guard ohUiScheduleRateBp (-5000) == 480
+#guard ohUiScheduleRateBp 0 == 470
+#guard ohUiScheduleRateBp 140000 == 10
+#guard ohWithholdingFrequency2026 150000 50000 50000 == "nextBankingDay"
+#guard ohWithholdingFrequency2026 0 84000 84000 == "partialWeekly"
+#guard ohWithholdingFrequency2026 0 0 20000 == "monthly"
+#guard ohWithholdingFrequency2026 0 0 1500 == "quarterly"
+
+def families : List Family := [family, ohPropertyFamily, ohSditWithholdingFamily, ohSalesUseFamily, ohEmployerUiFamily, ohEmployerPitWithholdingFamily]
 
 #guard earnedBase 50000 0 80000 == 50000
 #guard earnedBase 0 150000 150000 == 138525

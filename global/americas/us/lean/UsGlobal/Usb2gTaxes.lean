@@ -359,21 +359,38 @@ def r_23c70b55 (g : CanonGlobal) : List Charge :=
      charge .excise s!"Georgia LPG excise tax" (pos (intField o "lpgGallons")) id (fun x => x * gasRate / 1000)
        (level := .state) (statute := s!"O.C.G.A. § 48-9-3: $0.{gasRate}/gal; {g.year}")]
 
--- snippet 24b28815
+-- snippet 24b28815 (updated for USC-DE-ebb7f273: 30 Del. C. § 3001(5) trade-in / 60-day private-sale credit)
 -- USC-DE-24b28815 | 30 Del. C. § 3002(b)-(c)
+-- USC-DE-ebb7f273 | 30 Del. C. § 3001(5): purchase price = gross purchase price less trade-in/allowance;
+--   if no trade-in, credit allowed for 1 privately sold previously owned vehicle sold within 60 days prior
+--   to or subsequent to Delaware title issuance (subsequent-sale credit application within 30 calendar days
+--   after the sale; statutory text verified in held 30 Del. C. Ch. 30 copy).
 def r_24b28815 (g : CanonGlobal) : List Charge :=
   match input g "deVehicleDocFee" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .transactions s!"Delaware motor vehicle document fee" (pos (intField o "price")) id
+    let grossPrice := pos (intField o "price")
+    let tradeIn := pos (intField o "tradeIn" (intField o "tradeInAllowance"))
+    let privSale := pos (intField o "privateSalePrice" (intField o "privateSaleCredit"))
+    let daysBefore := intField o "daysBeforeTitling" 0
+    let daysAfter := intField o "daysAfterTitling" 0
+    let daysFrom := intField o "daysFromTitling" 0
+    let isSubseq := daysAfter > 0 || boolField o "subsequentSale"
+    let claimDays := intField o "claimDaysAfterSale" 0
+    let privOk := tradeIn == 0 && privSale > 0
+      && daysBefore <= 60 && daysAfter <= 60 && daysFrom >= -60 && daysFrom <= 60
+      && (!isSubseq || claimDays <= 30)
+    let creditAmt := if tradeIn > 0 then tradeIn else if privOk then privSale else 0
+    let netPrice := pos (grossPrice - creditAmt)
+    [charge .transactions s!"Delaware motor vehicle document fee" netPrice id
        (fun x =>
          if x < 400 then 8
          else if x <= 500 then 14
          else
            let rateCents := if boolField o "mobileHome" then 375 else 525
            (1375 + ((x - 500 + 99) / 100) * rateCents + 50) / 100)
-       (level := .state) (statute := s!"30 Del. C. § 3002(c); {g.year}")]
+       (level := .state) (statute := s!"30 Del. C. §§ 3001(5), 3002(c); {g.year}")]
 
 -- snippet 257647af
 -- USC-AZ-257647af | A.R.S. § 42-5010(A)(4)
