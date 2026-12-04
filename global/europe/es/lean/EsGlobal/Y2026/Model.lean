@@ -6,6 +6,7 @@ import EsGlobal.Y2026.PitLine
 import EsGlobal.Y2026.Retenciones
 import EsGlobal.Y2026.Hogar
 import EsGlobal.Y2026.Req51ErdIntangible
+import EsGlobal.Y2026.Req62GaliciaAjd
 
 /-!
 # Spain: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -112,11 +113,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) "Orden PJC/297/2026 (RESEARCH_ERRATA es pit SS, A): tope 5 101,20, MEI 0,15 % worker, solidaridad 0,19 / 0,21 / 0,24 %; LIRPF arts. 63, 66 untouched 2025-26 (spain-law); 1.x copy EsGlobal/Y2026/Pit (yp2026); Madrid escala autonómica unchanged (TR 1/2010 art. 1, spain-madrid-law HEAD 2026-11-06, last amended Ley 13/2023: A); Madrid mínimos and deductions (Ley 6/2025 study-cost deduction art. 12 ter not modelled); LIRPF DA 61.ª updated for 2026 by RDL 5/2026 art. 28 (BOE-A-2026-3810, effective 1 January 2026; https://www.boe.es/buscar/act.php?id=BOE-A-2026-3810; BOE page version 2026-09-30, SHA-256 1f9ab61c5d0e4618a8188197feb2ec096d05be637b634d33cd12c7b458106209); LIRPF art. 20 operative text was checked against held official 2025 and current 2026 versions and is identical; the 2025 parameters remain applicable, with art. 19.2 b)-e) expense inputs absent. LIRPF art. 7 letters ñ, u and x have 2026 amendments whose income categories are not separately represented. The new art. 68.6 rent deduction is not calculated because tenant rent, household dwelling rights, distance, period and blocked-use facts are absent. The 2025 withholding procedure remains unread, so B",
     families := familyYear,
-    extra := [EsGlobal.Y2026.Retenciones.family, EsGlobal.Y2026.Hogar.family, EsGlobal.Y2026.Req51ErdIntangible.family],
+    extra := [EsGlobal.Y2026.Retenciones.family, EsGlobal.Y2026.Hogar.family, EsGlobal.Y2026.Req51ErdIntangible.family, EsGlobal.Y2026.Req62GaliciaAjd.family],
     absent := [],
     notes := ["Spain 2026: kernel 2.10.0 dated model; family statuses in EsGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => EsGlobal.Y2026.Retenciones.unsupported g ++ EsGlobal.Y2026.Hogar.unsupported g ++ EsGlobal.Y2026.Req51ErdIntangible.unsupported g ++ EsGlobal.Consumption.unsupported args g ++ EsGlobal.Other.unsupported args g ++ EsGlobal.Property.unsupported args g ++ EsGlobal.Wealth.unsupported args g ++ EsGlobal.Corporate.unsupported args g ++ EsGlobal.Cover.unsupported 2026 args g ++ listedShareNotes26 args g }
+    unsupported := fun args g => EsGlobal.Y2026.Retenciones.unsupported g ++ EsGlobal.Y2026.Hogar.unsupported g ++ EsGlobal.Y2026.Req51ErdIntangible.unsupported g ++ EsGlobal.Y2026.Req62GaliciaAjd.unsupported g ++ EsGlobal.Consumption.unsupported args g ++ EsGlobal.Other.unsupported args g ++ EsGlobal.Property.unsupported args g ++ EsGlobal.Wealth.unsupported args g ++ EsGlobal.Corporate.unsupported args g ++ EsGlobal.Cover.unsupported 2026 args g ++ listedShareNotes26 args g }
 
 def model : GlobalModel := EsGlobal.model.forYear plan
 
