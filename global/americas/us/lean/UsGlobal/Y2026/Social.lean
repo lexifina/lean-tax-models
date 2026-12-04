@@ -14,19 +14,26 @@ namespace UsGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal
 
 -- Y2026: OASDI (employer) to $184,500 (Compare26.Us.wageBase, the 2026 copy's base)
-def oasdi : Contribution := Contribution.flatCapped "OASDI (employer)" 620 Compare26.Us.wageBase
+/-- 26 U.S.C. § 6102 (b): on a return "any fractional part of a dollar" is disregarded "unless it amounts to one-half
+dollar or more, in which case the amount ... shall be increased by $1": each employer part is rounded half up to
+whole dollars (it was rounded down; 4 Dec 2026, open-source comparison: 26 U.S.C. § 3111 charges the percentage of
+the wages, so truncation understated it). -/
+def oasdi : Contribution :=
+  { Contribution.flatCapped "OASDI (employer)" 620 Compare26.Us.wageBase with round := Rule.unitHalfUp }
+def hi : Contribution := { UsGlobal.Social.hi with round := Rule.unitHalfUp }
+def futa : Contribution := { UsGlobal.Social.futa with round := Rule.unitHalfUp }
 
 /-- DOL/ETA final2026 FUTA credit table, updated10Nov2026:
 California credit reduction1.5%, BCR waiver approved; ordinary0.6% plus1.5%=2.1%.
 https://oui.doleta.gov/unemploy/docs/final_credit_states_2026.xlsx
 Read26Nov2026. California employer with ordinary state credit, first$7000 per employee. -/
 def futaCalifornia2026 : Contribution :=
-  Contribution.flatCapped "FUTA (California 2026 credit reduction included)" 210 7000
+  { Contribution.flatCapped "FUTA (California 2026 credit reduction included)" 210 7000 with round := Rule.unitHalfUp }
 
 def sscF : Family :=
-  let ca := employerFamily "2200 employer FICA and FUTA" [oasdi, UsGlobal.Social.hi, futaCalifornia2026]
+  let ca := employerFamily "2200 employer FICA and FUTA" [oasdi, hi, futaCalifornia2026]
     "26 U.S.C. § 3111 (a) 6.2 % to $184,500 (SSA, FR 2025-19763; IRS Topic 751), (b) 1.45 %; §§3301,3306(b)(1),3302(c)(2): ordinary0.6% plus California2026 final credit reduction1.5%, total2.1% on first$7000; DOL/ETA final2026 table updated10Nov2026, BCR waiver approved"
-  let ordinary := employerFamily "2200 employer FICA and FUTA" [oasdi, UsGlobal.Social.hi, UsGlobal.Social.futa]
+  let ordinary := employerFamily "2200 employer FICA and FUTA" [oasdi, hi, futa]
     "26 U.S.C. § 3111 (a) 6.2 % to $184,500, (b) 1.45 %; §§ 3301, 3306 (b) (1): ordinary FUTA 0.6 % on first $7,000 after full ordinary state credit"
   { ca with run := fun args g prev =>
       if UsGlobal.Social.californiaFutaWages g then ca.run args g prev else ordinary.run args g prev }
@@ -44,5 +51,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard oasdi.amount 73520 == UsGlobal.Social.oasdi.amount 73520
 #guard oasdi.amount 180000 == 11160
 #guard UsGlobal.Social.oasdi.amount 180000 == 10918
+-- half up: 6.2 % of 50,010 = 3,100.62 -> 3,101 (down gave 3,100); 1.45 % of 50,010 = 725.145 -> 725
+#guard oasdi.amount 50010 == 3101 && hi.amount 50010 == 725
 
 end UsGlobal.Y2026.Social

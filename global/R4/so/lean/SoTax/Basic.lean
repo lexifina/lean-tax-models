@@ -23,7 +23,7 @@ Tax for Individuals", resident individual, annual taxable income:
      $18,000.
 Row 4's printed $1,788 is not row 3 at $18,000 (288 + 12 % x 12,000 = 1,728): read literally the tax jumps by $60 at
 $18,001 (FINDINGS F1). Model default: the printed table (`soBandReading: true` gives the band-consistent reading with
-1,728). Para. 1(2): residents under 18 taxed at a flat 20 % (not modelled: the contract's adults are 18+); para. 1(4):
+1,728). Para. 1(2): residents under 18 taxed at a flat 20 % (modelled 4 Dec 2026 for an adult record aged under 18); para. 1(4):
 non-residents 18 % flat. Currency: the law is in US dollars (USD), so the model is in USD.
 -/
 
@@ -82,7 +82,12 @@ def out (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
-    taxWithGain f (pos (a.wages + a.selfEmployment)) (share c.capitalGains i)
+    if a.age < 18 then
+      -- First Schedule para. 1(2) (Law No. 37 of 2025; MoF Income Tax Manual s. X(3)): "PIT for resident individuals
+      -- below the age of 18 years is 20% at a flat tax rate"; a gain keeps its own para. 1(3) treatment (4 Dec 2026)
+      divR .down (2000 * pos (a.wages + a.selfEmployment)) BP + taxWithGain f 0 (share c.capitalGains i)
+    else
+      taxWithGain f (pos (a.wages + a.selfEmployment)) (share c.capitalGains i)
   let unsup :=
     (if c.interest ≠ 0 || c.rentalIncome ≠ 0 then ["interest and rents (withholding) not modelled"] else []) ++
     (if c.dividends ≠ 0 then ["dividends read as paid by a resident company to resident individuals: 5 % final withholding (First Schedule art. 5(1)(t)(i)); foreign dividends not told apart"] else []) ++

@@ -30,7 +30,56 @@ def taxOf (y : Nat) (c : Canon) : Int :=
   let xs := c.adults.zipIdx.map fun (a, i) => incomeOf c i a
   if y < 2026 && c.married && c.adults.length == 2 then unitTax y true (isum xs) else isum (xs.map (unitTax y false))
 
+/-! ## 2026: child threshold increases and the long-term care contribution (4 Dec 2026)
+
+Income Tax (Jersey) Law 1961 (consolidated, jerseylaw.je 24.750):
+* Art. 92A: the "low income threshold" is £21,250, plus any increase under Part 8;
+* Art. 95(1): "in respect of each child ... an increase in his or her exemption threshold of £3,950" for a child "under
+  the age of 16 years" or, if 16 or over, "receiving full-time instruction at any school" (children aged 16 to 18 are
+  taken to be at school); Art. 95(6): two individuals entitled for one child apportion the increase as they agree (the
+  split that minimises the household's tax is taken);
+* Art. 98A(1), (1A): £5,900 more for an individual who "does not have a spouse or civil partner" and is resident with a
+  child (98A(1AA): under 25 and in full-time education; taken as aged under 19); for two adults in one household the
+  increase is not modelled (98A(3) limits it for a cohabiting couple).
+Social Security (Jersey) Law 1974 Sch. 1C para. 3: the LTC contribution is the lower of option A, "the LTC percentage
+of the person's taxable income", reduced "by the same proportion by which the amount of income tax payable ... is reduced
+under" Art. 92C (so 1.5 % of income times tax over 20 % of income: 7.5 % of the tax), and option B, the LTC percentage
+of gross income up to the upper annual income limit (para. 2: 12 times the £20,800 upper monthly earnings limit); para.
+3(6)(b): the LTC percentage is 1.5 %. Booked as an employee social contribution (2100). -/
+
+def art95Child (age : Nat) : Bool := decide (age < 19)
+def art98AChild (age : Nat) : Bool := decide (age < 19)
+
+def threshold26 (kids : Nat) (lone : Bool) : Int := 21250 + 3950 * (kids : Int) + (if lone then 5900 else 0)
+
+def unitTax26 (thr x : Int) : Int := min (bp x 2000) (bp (pos (x - thr)) 2600)
+
+def ltc26 (x tax : Int) : Int := min (bp tax 750) (bp (min x (12 * 20800)) 150)
+
+/-- Per adult (income, tax): one adult takes every child; two adults split the children's increases to minimise tax. -/
+def people26 (c : Canon) : List (Int × Int) :=
+  let xs := c.adults.zipIdx.map fun (a, i) => incomeOf c i a
+  let k := (c.children.filter fun ch => art95Child ch.age).length
+  match xs with
+  | [x] =>
+    let lone := !c.married && c.children.any (fun ch => art98AChild ch.age)
+    [(x, unitTax26 (threshold26 k lone) x)]
+  | [x1, x2] =>
+    let split (j : Nat) : List (Int × Int) :=
+      [(x1, unitTax26 (threshold26 j false) x1), (x2, unitTax26 (threshold26 (k - j) false) x2)]
+    let total (ps : List (Int × Int)) : Int := isum (ps.map (·.2))
+    (List.range (k + 1)).foldl (fun best j => let ps := split j; if total ps < total best then ps else best) (split 0)
+  | _ => xs.map fun x => (x, unitTax26 (threshold26 0 false) x)
+
+def out26 (c : Canon) : Out :=
+  let ps := people26 c
+  Out.make c "JE" "GBP" (isum (ps.map (·.2))) (employeeSocial := isum (ps.map fun (x, t) => ltc26 x t))
+    (detail := [Out.d "taxYear" 2026, Out.d "income" (isum (ps.map (·.1)))])
+    (unsupported := ["Class 1 and Class 2 social security contributions not modelled (incomplete); the long-term care contribution is modelled",
+      "capital gains: no capital gains tax (not income)"])
+
 def out (y : Nat) (c : Canon) : Out :=
+  if y ≥ 2026 then out26 c else
   let t := taxOf y c
   Out.make c "JE" "GBP" t (detail := [Out.d "taxYear" (y : Int), Out.d "income" (isum ((c.adults.zipIdx.map fun (a, i) => incomeOf c i a)))])
     (unsupported := ["social security contributions not modelled (incomplete)", "capital gains: no capital gains tax (not income)"]
@@ -79,6 +128,9 @@ def dated : DatedModel := { base := model, years := [model26] }
 #guard unitTax 2025 false 30000 == 2418
 #guard unitTax 2025 false 100000 == 20000
 #guard unitTax 2026 false 30000 == 2275
+-- the calculator's cases (JE_xhowtaxwork P02): a lone parent of one child aged 8
+#guard unitTax26 (threshold26 1 true) 91138 == 15609 && ltc26 91138 15609 == 1170
+#guard unitTax26 (threshold26 1 true) 50000 == 4914 && ltc26 50000 4914 == 368
 #guard taxOf 2025 { id := "m", adults := [{ age := 40, wages := 30000 }, { age := 40, wages := 10000 }], married := true } == 1768
 #guard citRate { flags := ["financialServices"] } == 1000 && citRate {} == 0
 
