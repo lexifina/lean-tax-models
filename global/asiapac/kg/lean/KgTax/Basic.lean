@@ -61,9 +61,19 @@ def out (c : Canon) : Out :=
   let uncomputed := uncomputedEmployeeAdults c
   let rp? := some (c.int? "rp" |>.getD 100)  -- расчетный показатель: 100 KGS (Law No. 6 of 24.01.2004 ст. 1; unchanged; Cabinet KR gov.kg 2022: "в 1-кратном размере расчетного показателя (100 сомов)", SHA256 48b206d664b61033a695b147aabcc110621454f3a87773f93e77c5cac4e4dedd)
   let avg? := c.int? "avgMonthlyWage"
-  -- Law No. 8 of 24 Jan 2004 art. 13(4) (2026): monthly SSC base capped at 20x prior-year republic average monthly wage (240x annual).
-  let repAvg? := c.int? "kgRepublicAvgMonthlyWage"
-  let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
+  -- Law No. 8 of 24 Jan 2004 art. 13(4) (inserted by Law No. 243 of 29 Oct 2025 art. 11(9)(б), in force 1 Jan 2026 by art. 17):
+  -- monthly SSC base capped at 20x prior-year republic average monthly wage (240x annual).
+  -- Official 2026 STI schedule (KG_STI_annual_base_2026_adj21.pdf): "Кыргызская Республика: 36 047" KGS/month (240 * 36047 = 8,651,280 KGS/yr).
+  let repAvg? : Option Int := match c.int? "kgRepublicAvgMonthlyWage" with
+    | some r => some r
+    | none => if c.year ≥ 2026 then some 36047 else none
+  let personalDed : Int := match rp? with
+    | some rp => divR .halfUp (12 * personalTenths * rp) 10
+    | none => 0
+  let depDed : Int := match rp? with
+    | some rp => 12 * (c.childrenUnder 18 : Int) * rp
+    | none => 0
+  let prep := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
     let w := pos a.wages
     -- Art. 191(2)(4), effective 2024-01-01 by Law 78 art. 18(1)(7): employment income before age 16.
     -- Art. 187(4)(4): homeowners-association wages are outside the district minimum-base rule.
@@ -83,10 +93,6 @@ def out (c : Canon) : Out :=
     let soc := if exemptWages then 0 else pct (employeeRate c i) socW
     -- Art. 194(3) excludes contributions on income exempt from PIT from the deduction.
     let deductibleSoc := if exemptWages then 0 else soc
-    let deps := if i = 0 then (c.childrenUnder 18 : Int) else 0
-    let ded := match rp? with
-      | some rp => divR .halfUp (12 * personalTenths * rp) 10 + 12 * deps * rp
-      | none => 0
     -- 2 Dec 2026: Tax Code art. 187(2): where the month's wage does not exceed the average monthly wage, «налоговая база
     -- принимается равной среднемесячной заработной плате»: the base itself is the average wage, with no deduction.
     let floorApplies := match avg? with
@@ -102,6 +108,20 @@ def out (c : Canon) : Out :=
       let raw := 12 * patMo
       if boolField adult "kgPatentAnnualDiscount" && !patTrading then divR .halfUp (85 * raw) 100 else raw
     else 0
+    let preDepBase := if floorApplies then 0 else pos (wBase + seForPit - deductibleSoc - personalDed)
+    let grossEarn := w + pos a.selfEmployment
+    (i, wBase, seForPit, deductibleSoc, soc, floorApplies, patAnnual, preDepBase, grossEarn)
+  -- Tax Code of the Kyrgyz Republic (No. 3 of 18 Jan 2022) arts. 184(3), 193(1)-(2), 194(2) (ed36891 2025 & ed45757 2026):
+  -- a dependant is a close relative without income supported by the taxpayer's income; each resident taxpayer has the right
+  -- to 1 RP/month per dependant. Assign dependants to the supporting adult with the highest pre-dependent taxable base
+  -- (tie-breaking by gross earnings, then index) rather than hardcoding adult 0.
+  let depIdx : Nat := (prep.foldl (fun best r =>
+    let (bi, bBase, bGross) := best
+    let (i, _, _, _, _, _, _, preDepBase, grossEarn) := r
+    if preDepBase > bBase || (preDepBase == bBase && grossEarn > bGross) then (i, preDepBase, grossEarn) else (bi, bBase, bGross)
+  ) (0, (-1 : Int), (-1 : Int))).1
+  let rows := prep.map fun (i, wBase, seForPit, deductibleSoc, soc, floorApplies, patAnnual, _, _) =>
+    let ded := personalDed + if i == depIdx then depDed else 0
     let base := if floorApplies then wBase + seForPit else pos (wBase + seForPit - deductibleSoc - ded)
     (sched.tax Rule.unitHalfUp base + patAnnual, soc, base)
   let earnTax := sumInts (rows.map (·.1))
@@ -120,7 +140,7 @@ def out (c : Canon) : Out :=
     (unsupported := (if !uncomputed.isEmpty then
         ["employee contributions on under-16 wages not computed: Tariffs Law art. 11(3) requires hiring under the Labour Code; adult employmentUnderLabourCode was not stated"] else []) ++
       (if avg?.isNone then ["art. 187(2) minimum base (district average monthly wage, National Statistical Committee) not applied: 2025 values not reached"] else []) ++
-      ["dependants: children under 18 given to the first adult",
+      ["dependants: children under 18 assigned to the supporting adult with the highest pre-dependent taxable base (TC arts. 184(3), 194(2))",
        "ordinary employee category unless adult statePensioner is true; pensioners at homeowners associations use the adult homeownersAssociationEmployee fact (2 % from 2026); disability and other special contribution categories not modelled",
        "self-employment and rent at 10 % on the given amounts; patent and other special regimes not modelled",
        "capital gains at 10 %; listed securities exempt (art. 191) not modelled"])
@@ -130,5 +150,9 @@ def country : Country := { code := "KG", name := "Kyrgyzstan (income tax + socia
 theorem sched_progressive : sched.progressive = true := by decide
 
 #guard (out { id := "k", adults := [{ wages := 360000 }] }).incomeTax = 31620  -- rp=100 default: soc=36000, ded=7800, base=316200, tax=31620
+#guard (out { id := "k", year := 2025, adults := [{ wages := 10000 }, { wages := 0 }], married := true, children := [{ age := 10 }] }).incomeTax = 0
+#guard (out { id := "k", year := 2025, adults := [{ wages := 0 }, { wages := 10000 }], married := true, children := [{ age := 10 }] }).incomeTax = 0
+#guard (out { id := "k", year := 2025, adults := [{ wages := 10000000 }] }).employeeSocial = 1000000  -- 2025: no art. 13(4) cap
+#guard (out { id := "k", year := 2026, adults := [{ wages := 10000000 }] }).employeeSocial = 865128   -- 2026: art. 13(4) cap 240 * 36047 = 8651280
 
 end KgTax

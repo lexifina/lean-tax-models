@@ -439,8 +439,13 @@ def pKY : StateParams :=
     addTables := [],
     pctTaxTable := [],
     marriage := "separate_combined",
-    cites := "KRS 141.020(2)(d), (3); KRS 141.081; KRS 141.019, KRS 141.020, KRS 141.066; KRS 141.019(1)(g)",
-    notModelled := ["Family Size Tax Credit (KRS 141.066): nonrefundable percentage credit based on modified gross income vs federal poverty guidelines (2026 Form 740 table not yet published; 2025 max MGI was $42,760 for family size 4+).", "Schedule P pension exclusion above $31,110 for pre-1998 federal, Kentucky state, or Kentucky local government service (KRS 141.019(1)(e)).", "Kentucky National Guard $20 personal tax credit (KRS 141.020(3)(a)8).", "Education Tuition Tax Credit: 25% of federal AOTC/LLC for Kentucky undergraduate studies (KRS 141.069).", "KRS 141.067 base: the federal foreign tax credit, which comes before the IRC 21 credit in the IRC 26(a) limit, is not subtracted"] }
+    nonres := "ratio_after_exemption_credit",
+    nonresReciprocal := ["IL", "IN", "MI", "OH", "VA", "WV", "WI"],
+    otherCredit := "ratio_tax_left",
+    otherCreditInputs := true,
+    partYear := true,
+    cites := "KRS 141.020(2)(d), (3)(a)8, (3)(b)-(c), (4), (6); KRS 141.070(1), (3); 103 KAR 17:140; KRS 141.081; KRS 141.019(1)(g); KRS 141.066 (91 FR 1797); KRS 141.067; KRS 141.069; KRS 141.209(3)",
+    notModelled := ["KRS 141.067 base: the federal foreign tax credit, which comes before the IRC 21 credit in the IRC 26(a) limit, is not subtracted", "KRS 141.069 Education Tuition Tax Credit: 5-year carryforward and graduate-course / out-of-state institution exclusion not modelled (applies when fedAotc/fedLlc/kyEduTuitionFedCredit given)", "KRS 141.070 other-state credit: foreign-country tax and pass-through entity tax credit limitations not modelled"] }
 
 def pLA : StateParams :=
   { state := "LA",

@@ -34,10 +34,12 @@ def fam0 : Family :=
           -- the adult's `kgEmployerArticle2: true`. The art. 13(3) minimum base (100 % of the district average wage) is not
           -- applied: the district and the wage series are not in the inputs.
           let adult := (arrField g.household.raw "adults")[k]?.getD Lean.Json.null
-          -- Law No. 8 of 24 Jan 2004 art. 13(4) (2026): combined SSC base capped at 20x prior-year republic average monthly wage (240x annual).
+          -- Law No. 8 of 24 Jan 2004 art. 13(4) (inserted by Law No. 243 of 29 Oct 2025 art. 11(9)(б), in force 1 Jan 2026 by art. 17):
+          -- combined monthly SSC base capped at 20x prior-year republic average monthly wage (240x annual).
+          -- Official 2026 STI schedule (KG_STI_annual_base_2026_adj21.pdf): "Кыргызская Республика: 36 047" KGS/month (240 * 36047 = 8,651,280 KGS/yr).
           let repCap := match g.household.raw.getObjValAs? Int "kgRepublicAvgMonthlyWage" with
             | .ok r => if r > 0 then 240 * r else 0
-            | .error _ => 0
+            | .error _ => if g.year ≥ 2026 || g.household.year ≥ 2026 then 240 * 36047 else 0
           let capBase (b : Int) : Int := if repCap > 0 then min b repCap else b
           if boolField adult "kgEmployerArticle2" then
             [charge .sscEmployer "Страховые взносы (employer 17.25 %)" a.wages (fun w => capBase (pos w)) (fun b => divR .down (1725 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on Tariffs of Insurance Contributions art. 2(1)(а), art. 13(4)")]
@@ -66,5 +68,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     s!"2200 employer contributions on adult {k + 1}: not computed: Tariffs Law art. 11(3) requires hiring under the Labour Code; adult employmentUnderLabourCode was not stated")
 
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [2250] -- art. 2-2(1)(а): 2.25 % for an employer outside art. 2-2(3) (was 17250; 2 Dec 2026)
+#guard (fam0.run [] { id := "t", year := 2025, household := { id := "t", year := 2025, adults := [{ wages := 10000000 }] } } []).map (·.due) == [225000]  -- 2025: no art. 13(4) cap
+#guard (fam0.run [] { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ wages := 10000000 }] } } []).map (·.due) == [194653]  -- 2026: art. 13(4) cap 240 * 36047 = 8651280
 
 end KgGlobal.Social
