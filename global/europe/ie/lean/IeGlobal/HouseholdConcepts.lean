@@ -105,6 +105,9 @@ inductive Act where
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
+  /-- a married couple assessed as two single persons without attributing qualifying children to either spouse
+  for single-parent reliefs (TCA 1997 s. 1016, s. 462B(1)(c), s. 15(2)) -/
+  | separateNoChildren
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
@@ -342,6 +345,13 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     match arr h "adults" with
     | a0 :: a1 :: _ =>
       let g1 := withHh g ((h.setObjVal! "adults" (Json.arr #[a0])).setObjVal! "married" (Json.bool false))
+      let g2 := soloLine g a1
+      { st with out := st.out ++ deltaCs (chargesOf m args g1 ++ chargesOf m args g2) (chargesOf m args g) r.name r.statute x }
+    | _ => st
+  | .separateNoChildren =>
+    match arr h "adults" with
+    | a0 :: a1 :: _ =>
+      let g1 := withHh g (((h.setObjVal! "adults" (Json.arr #[a0])).setObjVal! "married" (Json.bool false)).setObjVal! "children" (Json.arr #[]))
       let g2 := soloLine g a1
       { st with out := st.out ++ deltaCs (chargesOf m args g1 ++ chargesOf m args g2) (chargesOf m args g) r.name r.statute x }
     | _ => st
@@ -623,9 +633,11 @@ def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++
 
 def ieRules (evRed : Int) (a1 : Bool) : List Rule := kidRules ++ [
   { key := "assessmentUnit", who := .household, name := "Assessment of spouses as single persons",
-    statute := "TCA 1997 s. 1016 (either spouse may elect to be assessed as a single person; each is then taxed on own income with the single person's credits and band), s. 1017 (joint assessment otherwise); the children are attached to the first adult",
+    statute := if a1 then
+      "TCA 1997 s. 1016 (either spouse may elect to be assessed as a single person; each is then taxed on own income with the Part 1 single rate band under s. 15(2) and single credits), s. 462B(1)(c) (single person child carer credit and Part 2 band excluded for married persons living together), s. 1017 (joint assessment otherwise)"
+      else "TCA 1997 s. 1016 (either spouse may elect to be assessed as a single person; each is then taxed on own income with the single person's credits and band), s. 1017 (joint assessment otherwise); the children are attached to the first adult",
     taxable := fun h _ => if str h "assessmentUnit" == "separate" && flag h "married" then 1 else 0,
-    acts := [.separate] },
+    acts := [if a1 then .separateNoChildren else .separate] },
   { key := "farmIncome", who := .adult, name := "Profits of farming",
     statute := "TCA 1997 s. 655 (farming is a trade, taxed under Case I of Schedule D); s. 657 (income averaging, an election, not applied)",
     taxable := fun a _ => num a "farmIncome", acts := [.add "selfEmployment" .income] },

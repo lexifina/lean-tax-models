@@ -50,7 +50,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1100 capital income and gains stacked on the 1.x model" => .replace [capF26]
   | "5121 Impuesto selectivo al consumo / producción y consumo (F2)" => .replace [HnGlobal.F2Excise3.family26]
   | "2200 IHSS employer contributions" =>
-    .same "IHSS ceilings under Decreto 48-2024 art. 2 (La Gaceta 36,545): L 11,903.13 a month for both the Enfermedad y Maternidad and the IVM base (the 2025 model reads this figure for the whole of 2025); employer rates 5 % (EM, Reglamento art. 28) and 3.5 % (IVM, art. 1) unchanged; payroll sources of 2026 (Radio HRN 22.6.2026 and others, secondary) show the same ceiling L 11,903.13 in 2026, so nothing changes between the two years. the decree text for 2026 and an IHSS notice were not read, and the El Heraldo report puts the rise from L 11,109 / L 11,336.32 at the second quarter of 2025 (B)"
+    .same "IHSS ceilings under Decreto 48-2024 arts. 1-2 (La Gaceta 36,545, 28 May 2024) and Reglamento art. 28: employer rates 5 % (EM) and 3.5 % (IVM) up to L 11,903.13/month; official RAP Comunicado de Techos 2026 (12 May 2026, https://www.rap.hn/wp-content/uploads/2026/05/Comunicado-de-Techos-2026.pdf, copy of 2026-10-10, SHA256 53d44690b28e1119f23fb68aa4b111378b719865315ed395c83fa633a7e28f48) confirms that from January 2026 the IHSS IVM ceiling remains L 11,903.13/month"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -136,7 +136,7 @@ def bienesInmuebles26 : Family := bienesInmuebles.family
 
 def model : GlobalModel :=
   { modelBase26 with
-    families := modelBase26.families ++ [bienesInmuebles26],
+    families := modelBase26.families ++ [bienesInmuebles26, HnGlobal.Social.rapF26],
     unsupported := fun args g => modelBase26.unsupported args g ++ bienesInmuebles.unknown g }
 
 #guard (HnGlobal.model.families.filter plan.isUnknown).map (·.name) == []
