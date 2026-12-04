@@ -73,8 +73,12 @@ def irnrCents? (j : Json) : Option Int :=
   | .ok c =>
     let h := ESTax26.toHH c
     let eu (a : Json) : Bool := euEeaStates.contains ((a.getObjValAs? String "residenceCountry").toOption.getD "").toUpper
+    -- TRLIRNR arts. 13.1 c) 1.º, 24.1 & LIRPF arts. 17.1 e), 43.1.1.º e): employer pension plan
+    -- contributions («Por su importe») enter gross employment income without art. 51/52 reductions.
+    let epc (a : Json) : Int := max 0 (ESTax26.centsField a "employerPensionContribution")
     let work := (List.range adults.length).foldl (fun s i =>
-      s + irnrBp (h.wages.getD i 0 + h.selfEmp.getD i 0) (if eu (adults.getD i Json.null) then 1900 else 2400)
+      let grossWork := h.wages.getD i 0 - h.employerPlans.getD i 0 + epc (adults.getD i Json.null) + h.selfEmp.getD i 0
+      s + irnrBp grossWork (if eu (adults.getD i Json.null) then 1900 else 2400)
         + irnrPension (h.pensions.getD i 0)) 0
     some (work + irnrBp h.savings 1900 + irnrBp h.rental (if adults.all eu then 1900 else 2400))
 
@@ -104,5 +108,13 @@ def ss (j : Json) : String := (j.getObjValD "employeeSocial").compress
 -- gfr1: non-resident employee, 30 000 wages: 24 % = 7 200 (TRLIRNR art. 25.1 a)); EU resident 19 % = 5 700
 def hhNr (w : Nat) (rc : String) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w), ("resident", false), ("residenceCountry", Json.str rc)]])]
 #guard jsonIncomeTax (pitLine26 [] (hhNr 30000 "US")) == 7200 && jsonIncomeTax (pitLine26 [] (hhNr 30000 "FR")) == 5700
+-- TRLIRNR arts. 13.1 c) 1.º, 24.1, 25.1 a) & LIRPF arts. 17.1 e), 43.1.1.º e): employer pension contributions
+-- are part of the non-resident gross employment base without art. 51/52 reductions (no double count under resident=false).
+def hhNrEpc (w epc : Nat) (key : String) (rc : String) : Json :=
+  Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w), ("employerPensionContribution", epc), (key, false), ("residenceCountry", Json.str rc)]])]
+#guard jsonIncomeTax (pitLine26 [] (hhNrEpc 32678 10000 "taxResident" "")) == 10243
+#guard jsonIncomeTax (pitLine26 [] (hhNrEpc 32678 10000 "resident" "")) == 10243
+#guard jsonIncomeTax (pitLine26 [] (hhNrEpc 32678 10000 "taxResident" "FR")) == 8109
+#guard jsonIncomeTax (pitLine26 [] (hhNrEpc 32678 0 "taxResident" "")) == 7843
 
 end EsGlobal.Y2026

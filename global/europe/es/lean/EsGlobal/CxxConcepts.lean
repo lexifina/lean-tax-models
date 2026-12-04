@@ -48,6 +48,13 @@ def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
            raw := let as := arrField c.raw "adults"
                   if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
 
+def withoutEmployment (c : Canon) (i : Nat) (w : Int) : Canon :=
+  let c' := withWages c i (-w)
+  let as := arrField c'.raw "adults"
+  if i < as.size then
+    { c' with raw := c'.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "employerPensionContribution" (toJson (0 : Int)))) }
+  else c'
+
 /-- how a newcomer regime relieves the employment income -/
 inductive Kind where
   | exempt   -- `part` is left out of the taxable wages
@@ -224,7 +231,7 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
       if (optBool a ["taxResident"]) != some false then none else
       let w := max 0 (((c.adults[i]?).map (·.wages)).getD 0)
       let gross := w + max 0 ((optInt a ["employerPensionContribution"]).getD 0) -- TRLIRNR art. 24.1; LIRPF art. 43.1.1.º e): «Por su importe».
-      let scale := jsonIncomeTax (pit args c) - jsonIncomeTax (pit args (withWages c i (-w)))
+      let scale := jsonIncomeTax (pit args c) - jsonIncomeTax (pit args (withoutEmployment c i w))
       let alt := decide (n.altBp ≥ 0) && n.altStates.contains ((optStr a ["residenceCountry"]).getD "")
       let t := match n.kind with
         | .flat bp => mulBp (max 0 (gross - n.deduction)) (if alt then n.altBp else bp)
