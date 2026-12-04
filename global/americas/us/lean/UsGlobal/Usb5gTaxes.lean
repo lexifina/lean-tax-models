@@ -56,6 +56,25 @@ def r_06732cce (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Mississippi manufacturing machinery sales tax" (pos (intField o "amount")) id (fun x => bpOf x 150)
        (level := .state) (statute := s!"Miss. Code Ann. § 27-65-17(1)(e)-(f); {g.year}")]
 
+-- snippet 06e7b8b7
+-- USC-AK-06e7b8b7 | AS 43.65.010(a),(c); AS 43.65.018
+def r_06e7b8b7 (g : CanonGlobal) : List Charge :=
+  match input g "akMiningLicense" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let net := pos (intField o "netIncome")
+    let exempt := boolField o "newMineExempt"
+    let edu := pos (intField o "educationContrib")
+    let gross :=
+      if exempt || net <= 40000 then 0
+      else if net <= 50000 then bpOf net 300
+      else if net <= 100000 then 1500 + bpOf (net - 50000) 500
+      else 4000 + bpOf (net - 100000) 700
+    let credit := min (bpOf gross 10000) (min (bpOf edu 5000) 3000000)
+    [charge .excise s!"Alaska mining license tax" net id (fun _ => max 0 (gross - credit))
+       (level := .state) (statute := s!"AS 43.65.010(a),(c), AS 43.65.018; {g.year}")]
+
 -- snippet 0936d55e
 -- USC-IL-0936d55e | 35 ILCS 200/15-170
 def r_0936d55e (g : CanonGlobal) : List Charge :=
@@ -290,6 +309,28 @@ def r_297afb96 (g : CanonGlobal) : List Charge :=
       else 1000
     [charge .excise s!"Illinois cannabis excise tax" (pos (intField o "amount")) id (fun x => bpOf x rateBp)
        (level := .state) (statute := s!"410 ILCS 705/60-10, 65-10; {g.year}")]
+
+-- snippet 29dac68c
+-- USC-AK-29dac68c | AS 43.75.015; AS 43.75.017; AS 43.75.037
+def r_29dac68c (g : CanonGlobal) : List Charge :=
+  match input g "akFisheriesBusiness" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let shoreSalmon := pos (intField o "shoreCannedSalmonValue")
+    let shoreOther := pos (intField o "shoreOtherValue")
+    let floating := pos (intField o "floatingValue")
+    let devShore := pos (intField o "developingShoreValue")
+    let devFloat := pos (intField o "developingFloatingValue")
+    let exempt := boolField o "vesselHGExempt"
+    let prodDev := pos (intField o "productDevExpenditures")
+    let totalVal := shoreSalmon + shoreOther + floating + devShore + devFloat
+    let gross :=
+      if exempt then 0
+      else bpOf shoreSalmon 450 + bpOf shoreOther 300 + bpOf floating 500 + bpOf devShore 100 + bpOf devFloat 300
+    let credit := min (bpOf gross 5000) (bpOf prodDev 5000)
+    [charge .excise s!"Alaska fisheries business tax" totalVal id (fun _ => max 0 (gross - credit))
+       (level := .state) (statute := s!"AS 43.75.015, AS 43.75.017, AS 43.75.037; {g.year}")]
 
 -- snippet 2b4e806e
 -- USC-IL-2b4e806e | Chicago Municipal Code § 3-33-060; 65 ILCS 5/8-3-19
@@ -735,25 +776,15 @@ def r_7f036c80 (g : CanonGlobal) : List Charge :=
        (level := .state) (statute := s!"AS 43.40.010(a)(4),(b)(4): reduced by $0.06/gal in CO nonattainment months; {g.year}")]
 
 -- snippet 7fea94fb
-/-- AS 43.56.018(a),(b),(d)(2),(e) (sunset repealed by § 15 ch 15 SLA 2025; active 2025-2026):
-    "The amount of the credit is 50 percent of contributions" against AS 43.56 oil and gas property tax,
-    subject to a combined annual cap of "$3,000,000" per taxpayer or affiliated group across Title 43/21 education credits,
-    nonrefundable and no carryforward ("may not reduce a person's tax liability under this chapter to below zero"). -/
-def akEduCredit (o : Json) : Int :=
-  let contrib := pos (intField o "akEducationContribution") + pos (intField o "educationContribution")
-  let cap := pos (3000000 - pos (intField o "otherTitle43EduCredits"))
-  min (divR .halfUp (contrib * 50) 100) cap
-
--- USC-AK-7fea94fb | AS 43.56.010(d); AS 43.56.018(a)-(e)
+-- USC-AK-7fea94fb | AS 43.56.010(d)
 def r_7fea94fb (g : CanonGlobal) : List Charge :=
   match input g "akOilGasMunicipalCredit" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let eduCr := akEduCredit o
     [charge .propertyRecurrent s!"Alaska oil and gas property tax net of municipal credit" (pos (intField o "value")) id
-       (fun x => max (bpOf x 200 - max (intField o "municipalPropertyTax") 0 - eduCr) 0)
-       (level := .state) (statute := s!"AS 43.56.010(d): municipal property tax credit against 20-mill levy; AS 43.56.018(a)-(e): 50% education contribution credit ($3,000,000 cap, nonrefundable); {g.year}")]
+       (fun x => max (bpOf x 200 - max (intField o "municipalPropertyTax") 0) 0)
+       (level := .state) (statute := s!"AS 43.56.010(d): municipal property tax credit against 20-mill levy; {g.year}")]
 
 -- snippet 81d25b6f
 -- USC-AK-81d25b6f | AS 43.70.030(a)
@@ -1120,6 +1151,20 @@ def r_c15aaa38 (g : CanonGlobal) : List Charge :=
     [charge .transactions s!"Illinois real estate transfer tax after exemptions" (pos basis) id (fun x => ((x + 499) / 500) * 50 / 100)
        (level := .state) (statute := s!"35 ILCS 200/31-45; {g.year}")]
 
+-- snippet c9f3c944
+-- USC-AK-c9f3c944 | AS 43.60.060; AS 43.60.010(a)
+def r_c9f3c944 (g : CanonGlobal) : List Charge :=
+  match input g "akDirectShipmentAlcohol" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let malt := pos (intField o "maltGallons")
+    let wine := pos (intField o "wineGallons")
+    let spirits := pos (intField o "spiritsGallons")
+    let tax := malt * 107 / 100 + wine * 250 / 100 + spirits * 1280 / 100
+    [charge .excise s!"Alaska direct shipment alcohol excise" (malt + wine + spirits) id (fun _ => tax)
+       (level := .state) (statute := s!"AS 43.60.060, AS 43.60.010(a); {g.year}")]
+
 -- snippet ca439317
 -- USC-WI-ca439317 | Wis. Stat. § 77.53
 def r_ca439317 (g : CanonGlobal) : List Charge :=
@@ -1227,16 +1272,14 @@ def r_e66bfcf9 (g : CanonGlobal) : List Charge :=
        (level := .state) (statute := s!"35 ILCS 120/2(b), (c); {g.year}")]
 
 -- snippet ec992b82
--- USC-AK-ec992b82 | AS 43.56.010(a); AS 43.56.018(a)-(e)
+-- USC-AK-ec992b82 | AS 43.56.010(a)
 def r_ec992b82 (g : CanonGlobal) : List Charge :=
   match input g "akOilGasProperty" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let eduCr := akEduCredit o
-    [charge .propertyRecurrent s!"Alaska oil and gas property tax" (pos (intField o "value")) id
-       (fun x => max (bpOf x 200 - eduCr) 0)
-       (level := .state) (statute := s!"AS 43.56.010(a): 20 mills (2%) on full value; AS 43.56.018(a)-(e): 50% education contribution credit ($3,000,000 cap, nonrefundable); {g.year}")]
+    [charge .propertyRecurrent s!"Alaska oil and gas property tax" (pos (intField o "value")) id (fun x => bpOf x 200)
+       (level := .state) (statute := s!"AS 43.56.010(a): 20 mills (2%) on full value; {g.year}")]
 
 -- snippet ed8a8291
 -- USC-IL-ed8a8291 | 35 ILCS 5/304(h)
@@ -1349,672 +1392,258 @@ def r_fd4e9c40 (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"Illinois Cook County Class 2 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 1000) (pos (intField o "localRateBp")))
        (level := .local) (statute := s!"Cook County Code §§ 74-63(2), 74-64(2); {g.year}")]
 
--- snippet 06e7b8b7
--- USC-AK-06e7b8b7 | AS 43.65.010(a),(c); AS 43.65.018
-def r_06e7b8b7 (g : CanonGlobal) : List Charge :=
-  match input g "akMiningLicense" with
+-- snippet 15d20725
+-- USC-IL-15d20725 | Chicago Municipal Code § 3-33-060; 65 ILCS 5/8-3-19
+def r_15d20725 (g : CanonGlobal) : List Charge :=
+  match input g "ilChicagoRett" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let net := pos (intField o "netIncome")
-    let exempt := boolField o "newMineExempt"
-    let edu := pos (intField o "educationContrib")
-    let gross :=
-      if exempt || net <= 40000 then 0
-      else if net <= 50000 then bpOf net 300
-      else if net <= 100000 then 1500 + bpOf (net - 50000) 500
-      else 4000 + bpOf (net - 100000) 700
-    let credit := min (bpOf gross 10000) (min (bpOf edu 5000) 3000000)
-    [charge .excise s!"Alaska mining license tax" net id (fun _ => max 0 (gross - credit))
-       (level := .state) (statute := s!"AS 43.65.010(a),(c), AS 43.65.018; {g.year}")]
+    [charge .transactions s!"Chicago real property transfer tax" (pos (intField o "homeSalePrice")) id
+       (fun x =>
+         if boolField o "exempt" || x <= 0 then 0
+         else divR .halfUp (((x + 499) / 500) * 525) 100)
+       (level := .local) (statute := s!"Chicago Mun. Code § 3-33-030, § 3-33-060; {g.year}")]
 
--- snippet 29dac68c
--- USC-AK-29dac68c | AS 43.75.015; AS 43.75.017; AS 43.75.037
-def r_29dac68c (g : CanonGlobal) : List Charge :=
-  match input g "akFisheriesBusiness" with
+-- snippet 34274969
+-- USC-IL-34274969 | 35 ILCS 5/203(b)
+def r_34274969 (g : CanonGlobal) : List Charge :=
+  match input g "ilBonusDeprCit" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let shoreSalmon := pos (intField o "shoreCannedSalmonValue")
-    let shoreOther := pos (intField o "shoreOtherValue")
-    let floating := pos (intField o "floatingValue")
-    let devShore := pos (intField o "developingShoreValue")
-    let devFloat := pos (intField o "developingFloatingValue")
-    let exempt := boolField o "vesselHGExempt"
-    let prodDev := pos (intField o "productDevExpenditures")
-    let totalVal := shoreSalmon + shoreOther + floating + devShore + devFloat
-    let gross :=
-      if exempt then 0
-      else bpOf shoreSalmon 450 + bpOf shoreOther 300 + bpOf floating 500 + bpOf devShore 100 + bpOf devFloat 300
-    let credit := min (bpOf gross 5000) (bpOf prodDev 5000)
-    [charge .excise s!"Alaska fisheries business tax" totalVal id (fun _ => max 0 (gross - credit))
-       (level := .state) (statute := s!"AS 43.75.015, AS 43.75.017, AS 43.75.037; {g.year}")]
+    let base := pos (intField o "federalTaxableIncome" + pos (intField o "bonusDepreciation") - pos (intField o "depreciationSubtraction"))
+    [charge .cit s!"Illinois bonus depreciation modified CIT" base id (fun x => bpOf x 700)
+       (level := .state) (statute := s!"35 ILCS 5/203(b)(2)(E-10), (T), 5/201(b)(8); {g.year}")]
 
--- snippet c9f3c944
--- USC-AK-c9f3c944 | AS 43.60.060; AS 43.60.010(a)
-def r_c9f3c944 (g : CanonGlobal) : List Charge :=
-  match input g "akDirectShipmentAlcohol" with
+-- snippet 36a1517c
+-- USC-IL-36a1517c | 35 ILCS 5/502(e), 5/1501(a)(27)
+def r_36a1517c (g : CanonGlobal) : List Charge :=
+  match input g "ilUnitaryCombinedCit" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let malt := pos (intField o "maltGallons")
-    let wine := pos (intField o "wineGallons")
-    let spirits := pos (intField o "spiritsGallons")
-    let tax := malt * 107 / 100 + wine * 250 / 100 + spirits * 1280 / 100
-    [charge .excise s!"Alaska direct shipment alcohol excise" (malt + wine + spirits) id (fun _ => tax)
-       (level := .state) (statute := s!"AS 43.60.060, AS 43.60.010(a); {g.year}")]
+    let inc1 := intField o "netIncome"
+    let inc2 := intField o "affiliateNetIncome"
+    let combined := if boolField o "unitaryGroup" then pos (inc1 + inc2) else pos inc1 + pos inc2
+    [charge .cit s!"Illinois unitary combined corporate income tax" combined id (fun x => bpOf x 700)
+       (level := .state) (statute := s!"35 ILCS 5/502(e), 5/1501(a)(27), 5/201(b)(8); {g.year}")]
 
-
--- snippet 30c3f7cf
--- USC-IL-30c3f7cf | 35 ILCS 200/15-172 (ilga.gov via copy of 2025-05-31)
--- (b) '"Maximum income limitation" means: ... (7) for taxable years 2018 and thereafter, $65,000 for all qualified
--- property.' (c) age >= 65, primary residence, liable for property tax; freeze reduces EAV by (EAV - base amount).
--- Guarded to tax year 2025 (2026 amendment to $75,000 not verified from an official source).
-def r_30c3f7cf (g : CanonGlobal) : List Charge :=
-  match input g "ilSeniorFreeze" with
-  | none => []
-  | some o =>
-    if g.year != 2025 then [] else
-    let eav := pos (intField o "eav")
-    let baseAmt := pos (intField o "baseYearEav") + pos (intField o "addedImprovementsEav")
-    let primary := (o.getObjValD "primaryResidence") != Json.bool false
-    let qual := primary && intField o "age" >= 65
-      && (intField o "householdIncome" <= 65000 || boolField o "enrolledQualifyingProgram")
-    let ex := if qual then pos (eav - baseAmt) else 0
-    [charge .propertyRecurrent "Illinois property tax after senior citizens assessment freeze" eav id
-       (fun x => bpOf (pos (x - ex)) (pos (intField o "localRateBp")))
-       (level := .local)
-       (statute := s!"35 ILCS 200/15-172 ($65,000 income limit, freeze reduction {ex} from EAV {eav} to base {baseAmt}); {g.year}")]
-
--- snippet d1571c24
--- USC-IL-d1571c24 | 35 ILCS 200/15-168, 15-169, 15-176, 15-180 (ilga.gov via copy of 2025)
--- 15-168: disabled person $2,000 EAV (mutually exclusive with 15-169 under 15-168(e)).
--- 15-169(b-3.1): 2023+ disabled veteran 30-49% = $2,500; 50-69% = $5,000; 70%+ or qualifying surviving spouse = $250,000 EAV.
--- 15-169(b-4): 2024+ WWII veteran = full EAV exempt.
--- 15-176: county-elective alternative general homestead 7% annual cap above prior adjusted homestead value.
--- 15-180: home improvement exemption up to $75,000 fair cash value ($25,000 EAV at 1/3 assessment) for 4 years.
-def r_d1571c24 (g : CanonGlobal) : List Charge :=
-  match input g "ilPropertyExemptions" with
+-- snippet 568b9aeb
+-- USC-IL-568b9aeb | 35 ILCS 405/3(a), (b)
+def r_568b9aeb (g : CanonGlobal) : List Charge :=
+  match input g "ilEstateApportionment" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let eav := pos (intField o "eav")
-    let primary := (o.getObjValD "primaryResidence") != Json.bool false
-    let disEx := if primary && boolField o "disabledPerson" then 2000 else 0
-    let vetPct := intField o "veteranDisabilityPct"
-    let vetEx :=
-      if !primary then 0
-      else if boolField o "wwiiVeteran" then eav
-      else if vetPct >= 70 || boolField o "qualifyingSurvivingSpouse" then 250000
-      else if vetPct >= 50 then 5000
-      else if vetPct >= 30 then 2500
+    let gross := pos (intField o "grossEstate")
+    let ilSitus := min (pos (intField o "ilSitusProperty")) gross
+    let nonIl := max (gross - ilSitus) 0
+    [charge .estate s!"Illinois apportioned estate tax" (pos (intField o "stateTaxCredit")) id
+       (fun credit =>
+         if gross == 0 then 0
+         else pos (credit - divR .halfUp (credit * nonIl) gross))
+       (level := .state) (statute := s!"35 ILCS 405/3(a), (c); {g.year}")]
+
+-- snippet 6459bf80
+-- USC-OH-6459bf80 | Ohio Rev. Code § 5739.01(B)(3)
+def r_6459bf80 (g : CanonGlobal) : List Charge :=
+  match input g "ohTaxableServices" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let total :=
+      pos (intField o "repairService")
+      + pos (intField o "installationService")
+      + pos (intField o "vehicleCleaningService")
+      + pos (intField o "industrialLaundry")
+      + pos (intField o "adpComputerService")
+      + pos (intField o "lodgingService")
+    [charge .salesTax s!"Ohio enumerated services sales tax" total id (fun x => bpOf x (575 + pos (intField o "localRateBp")))
+       (level := .state) (statute := s!"Ohio Rev. Code § 5739.01(B)(2)-(3), § 5739.02; {g.year}")]
+
+-- snippet 7e50d723
+-- USC-IL-7e50d723 | 230 ILCS 45/25-90 (P.A. 103-0592)
+def r_7e50d723 (g : CanonGlobal) : List Charge :=
+  match input g "ilSportsWagering" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Illinois sports wagering privilege tax" (pos (intField o "sportsbookAGR")) id
+       (fun x =>
+         bpOf (min x 30000000) 2000
+         + bpOf (min (max (x - 30000000) 0) 20000000) 2500
+         + bpOf (min (max (x - 50000000) 0) 50000000) 3000
+         + bpOf (min (max (x - 100000000) 0) 100000000) 3500
+         + bpOf (max (x - 200000000) 0) 4000)
+       (level := .state) (statute := s!"230 ILCS 45/25-90 (P.A. 103-0592); {g.year}")]
+
+-- snippet 93cc9d47
+-- USC-OH-93cc9d47 | Ohio Rev. Code § 5739.17
+def r_93cc9d47 (g : CanonGlobal) : List Charge :=
+  match input g "ohVendorLicense" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let fee :=
+      if boolField o "remoteSeller" || !boolField o "retailVendor" then 0
+      else if g.year == 2025 && boolField o "beforeApr9" then 25
+      else 50
+    [charge .other s!"Ohio vendor's license fee" 1 id (fun _ => fee)
+       (level := .state) (statute := s!"Ohio Rev. Code § 5739.17; {g.year}")]
+
+-- snippet 96bdc37f
+-- USC-OH-96bdc37f | Ohio Rev. Code § 5753.02
+def r_96bdc37f (g : CanonGlobal) : List Charge :=
+  match input g "ohGrossCasinoRevenue" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Ohio gross casino revenue tax" (pos (intField o "grossCasinoRevenue")) id (fun x => bpOf x 3300)
+       (level := .state) (statute := s!"Ohio Const. art. XV, § 6(C)(2); Ohio Rev. Code § 5753.02; {g.year}")]
+
+-- snippet 9950499b
+-- USC-IL-9950499b | 35 ILCS 405/4
+def r_9950499b (g : CanonGlobal) : List Charge :=
+  match input g "ilGstPickup" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .estate s!"Illinois generation-skipping transfer tax" (pos (intField o "gstTransfer")) id (fun _ => 0)
+       (level := .state) (statute := s!"35 ILCS 405/4; {g.year}")]
+
+-- snippet 9daa646e
+-- USC-IL-9daa646e | 215 ILCS 5/409; 230 ILCS 10/13, 40/60
+def r_9daa646e (g : CanonGlobal) : List Charge :=
+  match input g "ilGamingInsurancePriv" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let vgt := pos (intField o "videoGamingNTI")
+    let cas := pos (intField o "casinoNonTableAgr")
+    let prem := pos (intField o "insurancePremium")
+    let vgtTax := bpOf vgt 3500
+    let casTax :=
+      bpOf (min cas 25000000) 1500
+      + bpOf (min (max (cas - 25000000) 0) 25000000) 2250
+      + bpOf (min (max (cas - 50000000) 0) 25000000) 2750
+      + bpOf (min (max (cas - 75000000) 0) 25000000) 3250
+      + bpOf (min (max (cas - 100000000) 0) 50000000) 3750
+      + bpOf (min (max (cas - 150000000) 0) 50000000) 4500
+      + bpOf (max (cas - 200000000) 0) 5000
+    let insRate := if boolField o "healthOrHmo" then 40 else 50
+    let insTax := bpOf prem insRate
+    [charge .excise s!"Illinois gaming and insurance privilege tax" (vgt + cas + prem) id (fun _ => vgtTax + casTax + insTax)
+       (level := .state) (statute := s!"230 ILCS 40/60; 230 ILCS 10/13(a-5)(1); 215 ILCS 5/409; {g.year}")]
+
+-- snippet a3bce1d6
+-- USC-IL-a3bce1d6 | 625 ILCS 5/3-815, 3-818
+def r_a3bce1d6 (g : CanonGlobal) : List Charge :=
+  match input g "ilCommercialTruckReg" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let w := pos (intField o "grossWeightLbs")
+    let fee :=
+      if w <= 0 then 0
+      else if w <= 8000 then 151
+      else if w <= 10000 then 218
+      else if w <= 12000 then 238
+      else if w <= 16000 then 342
+      else if w <= 26000 then 590
+      else if w <= 28000 then 730
+      else if w <= 32000 then 942
+      else if w <= 36000 then 1082
+      else if w <= 40000 then 1302
+      else if w <= 45000 then 1490
+      else if w <= 50000 then 1638
+      else if w <= 54999 then 1798
+      else if w <= 59500 then 1930
+      else if w <= 64000 then 2070
+      else if w <= 73280 then 2394
+      else if w <= 77000 then 2722
+      else 2890
+    [charge .other s!"Illinois commercial truck flat weight registration tax" w id (fun _ => fee)
+       (level := .state) (statute := s!"625 ILCS 5/3-815; {g.year}")]
+
+-- snippet ad5c097f
+-- USC-IL-ad5c097f | 625 ILCS 5/3-806
+def r_ad5c097f (g : CanonGlobal) : List Charge :=
+  match input g "ilPassengerVehicleReg" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let cnt := max (intField o "vehicles") 1
+    let fee :=
+      if boolField o "motorcycle" then 41
+      else if boolField o "autocycle" then 71
+      else 151
+    [charge .other s!"Illinois passenger vehicle registration fee" cnt id (fun x => x * fee)
+       (level := .state) (statute := s!"625 ILCS 5/3-806; {g.year}")]
+
+-- snippet b95eab0f
+-- USC-IL-b95eab0f | 35 ILCS 120/1, 105/2
+def r_b95eab0f (g : CanonGlobal) : List Charge :=
+  match input g "ilTradeInRot" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let netPrice := max (intField o "vehiclePrice" - max (intField o "tradeInValue") 0) 0
+    [charge .salesTax s!"Illinois trade-in ROT sales tax" (pos netPrice) id (fun x => bpOf x 625)
+       (level := .state) (statute := s!"35 ILCS 120/1, 105/2, 120/2-10; {g.year}")]
+
+-- snippet e7411a21
+-- USC-IL-e7411a21 | 625 ILCS 5/3-821
+def r_e7411a21 (g : CanonGlobal) : List Charge :=
+  match input g "ilVehicleTitleFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let titleFee :=
+      if boolField o "motorHomeTitle" then 250
+      else if boolField o "atvTitle" then 30
+      else if boolField o "agAtvTitle" then 13
+      else if boolField o "certificateOfTitle" then 165
       else 0
-    let disOrVet := max disEx vetEx
-    let altEx :=
-      if primary && boolField o "altGeneralHomestead" && intField o "priorAdjustedEav" > 0 then
-        let capEav := divR .halfUp (pos (intField o "priorAdjustedEav") * 107) 100
-        let rawAlt := pos (eav - capEav)
-        let maxRed := pos (intField o "altMaxReduction")
-        if maxRed > 0 then min rawAlt maxRed else rawAlt
-      else 0
-    let hiEx :=
-      if !primary then 0
-      else if intField o "homeImprovementEav" > 0 then min (pos (intField o "homeImprovementEav")) 25000
-      else if intField o "homeImprovementFcv" > 0 then min (pos (intField o "homeImprovementFcv")) 75000 / 3
-      else 0
-    let totalEx := disOrVet + altEx + hiEx
-    [charge .propertyRecurrent "Illinois property tax after homestead exemptions" eav id
-       (fun x => bpOf (pos (x - totalEx)) (pos (intField o "localRateBp")))
-       (level := .local)
-       (statute := s!"35 ILCS 200/15-168, 15-169, 15-176, 15-180 (exemption {totalEx} EAV on {eav}); {g.year}")]
+    let otherFees :=
+      (if boolField o "registrationTransfer" then 25 else 0)
+      + (if boolField o "duplicateTitle" then 50 else 0)
+      + (if boolField o "duplicateCard" then 3 else 0)
+      + (if boolField o "duplicateSticker" then 20 else 0)
+    [charge .other s!"Illinois vehicle title and transfer fee" 1 id (fun _ => titleFee + otherFees)
+       (level := .state) (statute := s!"625 ILCS 5/3-821; {g.year}")]
 
--- snippet 00247d97
--- USC-IL-00247d97 | 35 ILCS 115/3-10, 110/3-10 (ilga.gov via copy of 2025-06-21, P.A. 103-592)
--- "rate of 6.25% of the 'selling price' ... of the tangible personal property, including, on and after January 1, 2025,
--- tangible personal property transferred by lease"; never less than cost price; 50% of entire billing if not separately
--- stated; 1% on medicines/drugs/medical appliances; on and after January 1, 2026 groceries/off-premises food and
--- licensed-facility prepared food are exempt (0%, vs 1% in 2025).
-def r_00247d97 (g : CanonGlobal) : List Charge :=
-  match input g "ilServiceOccupationTax" with
+-- snippet eb28bbf2
+-- USC-IL-eb28bbf2 | 35 ILCS 5/201(k), 5/211; 35 ILCS 16/
+def r_eb28bbf2 (g : CanonGlobal) : List Charge :=
+  match input g "ilRdCreditCit" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let cost := pos (intField o "costPrice")
-    let basePrice :=
-      if has o "tangiblePartsValue" then max (pos (intField o "tangiblePartsValue")) cost
-      else max (pos (intField o "servicePurchase") / 2) cost
-    let cat := strField o "category"
-    let rateBp : Int :=
-      if cat == "medicine" || cat == "medicalAppliance" then 100
-      else if cat == "grocery" || cat == "offPremisesFood" || cat == "preparedFacilityFood" then
-        if g.year >= 2026 then 0 else 100
-      else 625
-    [charge .salesTax "Illinois service occupation tax" basePrice id (fun x => bpOf x rateBp)
-       (level := .state)
-       (statute := s!"35 ILCS 115/3-10, 110/3-10 ({rateBp} bp on selling price {basePrice}); {g.year}")]
+    let inc := pos (intField o "netIncome")
+    let grossTax := bpOf inc 700
+    let qualInc := pos (pos (intField o "ilResearchExpenses") - pos (intField o "basePeriodResearch"))
+    let credit := bpOf qualInc 650
+    [charge .cit s!"Illinois corporate income tax after R&D credit" inc id (fun _ => max 0 (grossTax - credit))
+       (level := .state) (statute := s!"35 ILCS 5/201(k), 5/201(b)(8); {g.year}")]
 
--- snippet f88bc9f6
--- USC-IL-f88bc9f6 | 65 ILCS 5/8-11-1; 65 ILCS 5/8-11-24 (ilga.gov via copy of 2025)
--- 65 ILCS 5/8-11-1: Home Rule Municipal ROT "shall only be imposed in 1/4% increments" and "may not be imposed on
--- tangible personal property taxed at the 1% rate".
--- 65 ILCS 5/8-11-24(a): "on or after January 1, 2026, impose a tax upon all persons engaged in the business of selling
--- groceries at retail in the municipality... at the rate of 1% of the gross receipts".
--- Note: county/RTA schedules (55 ILCS 5/5-1006, 70 ILCS 3615/4.03) parameterized via localRateBp input.
-def r_f88bc9f6 (g : CanonGlobal) : List Charge :=
-  match input g "ilLocalSalesTax" with
+-- snippet fac94555
+-- USC-OH-fac94555 | Ohio Rev. Code § 5741.01(I)
+def r_fac94555 (g : CanonGlobal) : List Charge :=
+  match input g "ohRemoteSellerUse" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let genAmt := pos (intField o "retailPurchase") + pos (intField o "generalAmount")
-    let rawHrBp := pos (intField o "homeRuleRateBp")
-    let hrBp := (rawHrBp / 25) * 25
-    let otherLocalBp := pos (intField o "localRateBp")
-    let rateBp := hrBp + otherLocalBp
-    let grocAmt := pos (intField o "groceryAmount")
-    let grocTax := if g.year >= 2026 && boolField o "localGroceryTaxAdopted" then bpOf grocAmt 100 else 0
-    let genTax := bpOf genAmt rateBp
-    [charge .salesTax "Illinois local retailers occupation tax" (genAmt + grocAmt) id (fun _ => genTax + grocTax)
-       (level := .local)
-       (statute := s!"65 ILCS 5/8-11-1 ({rateBp} bp on general {genAmt}), 65 ILCS 5/8-11-24(a) (1% 2026 municipal grocery tax {grocTax} on {grocAmt}); {g.year}")]
-
-
--- snippet 39c175c6
--- USC-NE-39c175c6 | Neb. Rev. Stat. §§ 77-3501 to 77-3529, 77-3506, 77-3506.02, 77-3506.03, 77-3507, 77-3508
--- Sources (revenue.nebraska.gov, fetched 2026-12-04):
---   - 2026 Income Table (2026%20Income%20Table.pdf), 2025 Homestead Income Table (2025%20Homestead%20Income%20Table.pdf)
---   - 2026 Homestead Category Requirements Table; Homestead Exemption Information Guide (Feb 19, 2026)
---   - 2026 Certified Average Residential Values (Sep-26, 93 counties; statewide average $259,507)
--- Quote (Guide p. 2, p. 9): "There are no income and homestead value limits for categories 4V, 4S, 5, and 7."
--- "For homesteads valued at or above the maximum value, the exempt amount shall be reduced by ten percent for each
--- $2,500.00 of value by which the homestead exceeds the maximum value. Any homestead which exceeds the maximum value
--- by $20,000.00 or more is not eligible for an exemption."
--- Age 65+ (Cat 1, § 77-3507): Max Exempt = max($40,000, 100% countyAvg); Max Value = max($95,000, 200% countyAvg).
--- Disabled (Cat 2, 3, 6, § 77-3508): Max Exempt = max($50,000, ceil(120% countyAvg)); Max Value = max($110,000, ceil(225% countyAvg)).
--- Conditions: owner-occupied homestead (explicit neHomestead input), category (1/2/3/6/4V/4S/5/7), marital status,
--- household income (2025/2026 sliding scale), county avg residential value (default $259,507), local tax rate (default 1.7244%).
-def neHomesteadPct (inc : Int) (cuts : List Int) : Int :=
-  match cuts with
-  | [c100, c90, c80, c70, c60, c50, c40, c30, c20, c10] =>
-    if inc <= c100 then 100
-    else if inc <= c90 then 90
-    else if inc <= c80 then 80
-    else if inc <= c70 then 70
-    else if inc <= c60 then 60
-    else if inc <= c50 then 50
-    else if inc <= c40 then 40
-    else if inc <= c30 then 30
-    else if inc <= c20 then 20
-    else if inc <= c10 then 10
-    else 0
-  | _ => 0
-
-def neCountyAvg2026 (county : String) : Int :=
-  match county.toLower with
-  | "douglas" => 302282
-  | "lancaster" => 333050
-  | "sarpy" => 344147
-  | "buffalo" => 261650
-  | "hall" => 231084
-  | "cass" => 259084
-  | "adams" => 217082
-  | _ => 259507
-
-def r_39c175c6 (g : CanonGlobal) : List Charge :=
-  match input g "neHomestead" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let homeVal := pos (intField o "homeValue") + pos (intField o "assessedValue")
-    if homeVal == 0 then [] else
-    let cat := strField o "category"
-    let married := boolField o "married"
-    let inc := pos (intField o "householdIncome") + pos (intField o "income") + pos (intField o "wages")
-    let countyAvg :=
-      let cIn := pos (intField o "countyAvgResValue")
-      if cIn > 0 then cIn else neCountyAvg2026 (strField o "county")
-    let rateE8 : Int :=
-      let rBp := pos (intField o "effectiveRateBp")
-      if rBp > 0 then rBp * 10000 else 1724400
-    let isUnlimited := cat == "4V" || cat == "4v" || cat == "4S" || cat == "4s" || cat == "5" || cat == "7"
-    let isAge65 := cat == "1" || cat == "age65" || cat == "senior"
-    let isDisabled := cat == "2" || cat == "3" || cat == "6" || cat == "disabled"
-    let exemptVal : Int :=
-      if isUnlimited then homeVal
-      else if isAge65 || isDisabled then
-        let maxExempt : Int :=
-          if isAge65 then max 40000 countyAvg
-          else max 50000 (divR .up (countyAvg * 120) 100)
-        let maxValue : Int :=
-          if isAge65 then max 95000 (countyAvg * 2)
-          else max 110000 (divR .up (countyAvg * 225) 100)
-        let cuts : List Int :=
-          if g.year == 2025 then
-            if isAge65 then
-              if married then [42300, 44600, 46900, 49100, 51400, 53700, 56000, 58200, 60500, 62800]
-              else [36000, 37900, 39800, 41600, 43500, 45400, 47300, 49100, 51000, 52900]
-            else
-              if married then [46500, 48700, 51000, 53300, 55600, 57800, 60100, 62400, 64700, 67000]
-              else [40600, 42400, 44300, 46200, 48100, 49900, 51800, 53700, 55600, 57400]
-          else
-            if isAge65 then
-              if married then [43400, 45800, 48100, 50400, 52800, 55100, 57500, 59800, 62100, 64500]
-              else [37000, 38900, 40800, 42700, 44700, 46600, 48500, 50400, 52400, 54300]
-            else
-              if married then [47700, 50000, 52400, 54700, 57000, 59400, 61700, 64100, 66400, 68700]
-              else [41600, 43600, 45500, 47400, 49300, 51300, 53200, 55100, 57000, 59000]
-        let incPct := neHomesteadPct inc cuts
-        let valPct : Int :=
-          if homeVal < maxValue then 100
-          else
-            let excess := homeVal - maxValue
-            if excess >= 20000 then 0
-            else pos (100 - ((excess / 2500) + 1) * 10)
-        let baseExempt := min homeVal maxExempt
-        let afterVal := divR .halfUp (baseExempt * valPct) 100
-        divR .halfUp (afterVal * incPct) 100
-      else 0
-    let taxable := pos (homeVal - exemptVal)
-    let due := divR .halfUp (taxable * rateE8) 100000000
-    [charge .propertyRecurrent "Nebraska local property tax after homestead exemption" taxable id (fun _ => due)
-       (level := .local)
-       (statute := s!"Neb. Rev. Stat. §§ 77-3506 to 77-3508 (Cat {cat}, exempt {exemptVal} of {homeVal}, taxable {taxable}); {g.year}")]
-
--- snippet a230b46f
--- USC-NE-a230b46f | Neb. Rev. Stat. §§ 77-2715.03, 77-2717 (fiduciary income tax); § 77-2753 (employer withholding)
--- Sources (revenue.nebraska.gov, fetched 2026-12-04):
---   - 2025 Nebraska Fiduciary Income Tax Booklet (Form 1041N): $0-660 (2.46%), $660-6,290 ($16.24 + 3.51%),
---     $6,290-20,300 ($213.85 + 5.01%), >$20,300 ($915.75 + 5.20%).
---   - 2026 Form 1040N-ES: "The tax year 2026 individual income tax rates for the third and fourth brackets are at
---     the same rate of 4.55% per Neb. Rev. Stat. § 77-2715.03(2)(c)(v)." (2026 Form 1041N indexed bracket cutoffs
---     unpublished as of Dec 2026; 2025 cutoffs carried with 2026 statutory rates 2.46%/3.51%/4.55%).
---   - 2025 Circular EN (2025cir_en_whole.pdf): Annual allowance $2,360; Table 7 Single/Married; flat supplemental 5%.
---   - 2026 Circular EN (2026cir_en_whole.pdf): Annual allowance $2,440; Table 7 Single/Married; flat supplemental 3.5%;
---     1.5% minimum withholding rule for employers with >24 employees.
-def neFidTax (year ti : Int) : Int :=
-  if ti <= 0 then 0 else
-  let r3 : Int := if year == 2025 then 501 else 455
-  let r4 : Int := if year == 2025 then 520 else 455
-  -- Exact sum in 1/10000 dollars (basis-point products), then round halfUp to whole dollars
-  let b1 := min ti 660
-  let b2 := max 0 (min ti 6290 - 660)
-  let b3 := max 0 (min ti 20300 - 6290)
-  let b4 := max 0 (ti - 20300)
-  let totalE4 := b1 * 246 + b2 * 351 + b3 * r3 + b4 * r4
-  divR .halfUp totalE4 10000
-
-def neWhTable7 (year : Int) (married : Bool) (adj : Int) : Int :=
-  -- Each bracket entry: (floor, baseCents, rateBp). Computes exact cents then rounds halfUp to whole dollars.
-  let cents : Int :=
-    if year == 2025 then
-      if !married then
-        if adj <= 3310 then 0
-        else if adj <= 6480 then divR .halfUp ((adj - 3310) * 226) 100
-        else if adj <= 21050 then 7164 + divR .halfUp ((adj - 6480) * 322) 100
-        else if adj <= 30510 then 54079 + divR .halfUp ((adj - 21050) * 491) 100
-        else if adj <= 38740 then 100528 + divR .halfUp ((adj - 30510) * 507) 100
-        else if adj <= 72750 then 142254 + divR .halfUp ((adj - 38740) * 523) 100
-        else 320126 + divR .halfUp ((adj - 72750) * 537) 100
-      else
-        if adj <= 7910 then 0
-        else if adj <= 12560 then divR .halfUp ((adj - 7910) * 226) 100
-        else if adj <= 31270 then 10509 + divR .halfUp ((adj - 12560) * 322) 100
-        else if adj <= 48650 then 70755 + divR .halfUp ((adj - 31270) * 491) 100
-        else if adj <= 60360 then 156091 + divR .halfUp ((adj - 48650) * 507) 100
-        else if adj <= 80040 then 215461 + divR .halfUp ((adj - 60360) * 523) 100
-        else 318387 + divR .halfUp ((adj - 80040) * 537) 100
-    else
-      if !married then
-        if adj <= 3430 then 0
-        else if adj <= 6710 then divR .halfUp ((adj - 3430) * 226) 100
-        else if adj <= 21810 then 7413 + divR .halfUp ((adj - 6710) * 322) 100
-        else if adj <= 31610 then 56035 + divR .halfUp ((adj - 21810) * 421) 100
-        else if adj <= 40130 then 97293 + divR .halfUp ((adj - 31610) * 435) 100
-        else if adj <= 75370 then 134355 + divR .halfUp ((adj - 40130) * 448) 100
-        else 292230 + divR .halfUp ((adj - 75370) * 460) 100
-      else
-        if adj <= 8190 then 0
-        else if adj <= 13010 then divR .halfUp ((adj - 8190) * 226) 100
-        else if adj <= 32400 then 10893 + divR .halfUp ((adj - 13010) * 322) 100
-        else if adj <= 50400 then 73329 + divR .halfUp ((adj - 32400) * 421) 100
-        else if adj <= 62530 then 149109 + divR .halfUp ((adj - 50400) * 435) 100
-        else if adj <= 82920 then 201875 + divR .halfUp ((adj - 62530) * 448) 100
-        else 293222 + divR .halfUp ((adj - 82920) * 460) 100
-  divR .halfUp cents 100
-
-def r_a230b46f (g : CanonGlobal) : List Charge :=
-  if !yearOk g then [] else
-  let fidCh : List Charge :=
-    match input g "neFiduciary" with
-    | none => []
-    | some o =>
-      let ti := pos (intField o "taxableIncome")
-      if ti == 0 then [] else
-      let rawTax := neFidTax g.year ti
-      let neSrc := pos (intField o "neSourceIncome")
-      let totInc := pos (intField o "totalIncome")
-      let tax := if neSrc > 0 && totInc > 0 then divR .halfUp (rawTax * min neSrc totInc) totInc else rawTax
-      [charge .pit "Nebraska fiduciary income tax" ti id (fun _ => tax)
-         (level := .state)
-         (statute := s!"Neb. Rev. Stat. §§ 77-2715.03, 77-2717 (Form 1041N fiduciary tax on taxable income {ti}); {g.year}")]
-  let whCh : List Charge :=
-    match input g "neWithholding" with
-    | none => []
-    | some o =>
-      let regWages := pos (intField o "wages")
-      let suppWages := pos (intField o "supplementalWages")
-      if regWages == 0 && suppWages == 0 then [] else
-      let allowances := pos (intField o "allowances")
-      let allowAmt := if g.year == 2025 then 2360 else 2440
-      let married := boolField o "married"
-      let adj := pos (regWages - allowances * allowAmt)
-      let regBase := if regWages > 0 then neWhTable7 g.year married adj else 0
-      let regTax :=
-        if regWages > 0 && intField o "employeeCount" > 24 && boolField o "enforceMinimum" then
-          max regBase (bpOf regWages 150)
-        else regBase
-      let suppRateBp := if g.year == 2025 then 500 else 350
-      let suppTax := bpOf suppWages suppRateBp
-      [charge .pit "Nebraska employer income tax withholding" (regWages + suppWages) id (fun _ => regTax + suppTax)
-         (level := .state)
-         (statute := s!"Neb. Rev. Stat. § 77-2753, Circular EN Table 7 (allowances {allowances}, supplemental {suppRateBp} bp); {g.year}")]
-  fidCh ++ whCh
-
-/-- Nebraska elective pass-through entity tax (PTET), Neb. Rev. Stat. §§ 77-2727(6), 77-2734.01(8).
-Source: Nebraska Department of Revenue PTET FAQs (revenue.nebraska.gov, updated 2026-08-17) and Form PTET-E.
-Quote: "For tax years beginning on or after January 1, 2018... The PTET rate is equal to the highest individual income
-tax rate in effect for the tax year: 2018-2022: 6.84%; 2023: 6.64%; 2024: 5.84%; 2025: 5.20%; 2026: 4.55%; 2027+: 3.99%."
-Estimated payments required for tax years beginning after 2023 when PTET liability after credits is $400 or more.
-Conditions: partnership (excluding PTP) or S corporation - input flag (C corp and disregarded LLC ineligible);
-annual irrevocable election - input flag; Nebraska-sourced pass-through net income - input. -/
-def r_43c7cd62 (g : CanonGlobal) : List Charge :=
-  if g.year < 2018 then [] else
-  let c := g.raw.getObjValD "company"
-  let mOpt : Option Json :=
-    match c.getObjVal? "nePtet" with
-    | .ok m => some m
-    | _ =>
-      if strField c "usState" == "NE" && (boolField c "ptetElection" || boolField c "nePtetElected") then some c
-      else none
-  match mOpt with
-  | none => []
-  | some m =>
-    let elected := boolField m "elected" || boolField m "ptetElection" || boolField m "nePtetElected"
-    let et := strField m "entityType"
-    let badEntity := et == "c_corp" || et == "C_corp" || et == "corporation"
-      || et == "disregardedLlc" || et == "disregarded_llc" || et == "smllc"
-    if !elected || boolField m "isPtp" || badEntity then [] else
-    let base := pos (intField m "passThroughIncome") + pos (intField m "nebraskaNetIncome")
-      + pos (intField m "netIncome") + pos (intField m "taxableIncome")
-    if base == 0 then [] else
-    let rateBp : Int :=
-      if g.year <= 2022 then 684
-      else if g.year == 2023 then 664
-      else if g.year == 2024 then 584
-      else if g.year == 2025 then 520
-      else if g.year == 2026 then 455
-      else 399
-    let gross := divR .halfUp (base * rateBp) 10000
-    let credits := pos (intField m "credits")
-    let due := pos (gross - credits)
-    let estNote := if g.year > 2023 && due >= 400 then "; estimated payments required (>= $400)" else ""
-    [flatCharge .cit "Nebraska pass-through entity tax" due (level := .state) (base := base)
-      (statute := s!"Neb. Rev. Stat. §§ 77-2727(6), 77-2734.01(8) ({rateBp} bp on NE pass-through income {base}{estNote}); tax year {g.year}")]
-
-
-/-- Parse a percentage JSON field (e.g. `10` for 10%, `3.1212` for 3.1212%) into 10^-8 units (`10% = 10_000_000`). -/
-def pctE8? (j : Json) (k : String) : Option Int :=
-  match j.getObjVal? k with
-  | .ok (.num n) =>
-    let d : Int := (10 : Int) ^ n.exponent
-    some ((2 * n.mantissa * 1000000 + d) / (2 * d))
-  | _ => none
-
-def e8Of (x r : Int) : Int := divR .halfUp (pos x * r) 100000000
-
-def rateE8 (o : Json) (pctKey bpKey : String) : Int :=
-  match pctE8? o pctKey with
-  | some v => pos v
-  | none => pos (intField o bpKey) * 10000
-
-/-- Arizona property tax: assessment ratios, Homeowner's Rebate, 1% constitutional cap, exemptions, and zero state levy.
-Sources (fetched 2026-12-04):
-- A.R.S. § 42-15001 (azleg.gov/ars/42/15001.htm): Class 1 commercial/industrial assessment ratio:
-  "15. Sixteen percent beginning from and after December 31, 2024 through December 31, 2025."
-  "16. Fifteen and one-half percent beginning from and after December 31, 2025 through December 31, 2026."
-  "17. Fifteen percent beginning from and after December 31, 2026."
-- A.R.S. § 42-15002 (Class 2, 15%), § 42-15003 (azleg.gov/ars/42/15003.htm, Class 3 primary residential:
-  "ten per cent of its full cash value or limited valuation, as applicable"), § 42-15004 (Class 4, 10%).
-- A.R.S. § 15-972(B),(D),(E) (azleg.gov/ars/15/00972.htm) & Ariz. Const. Art. IX § 18:
-  Class 3 Homeowner's Rebate = "Fifty percent beginning from and after December 31, 2021" of school district primary
-  tax up to the Qualifying Tax Rate (A.R.S. § 41-1276; JLBC 2025 Tax Handbook Table 8 p. 99: FY 2025 unified $3.1860 /
-  non-unified $1.5930 per $100 NAV; FY 2026 unified $3.1212 / non-unified $1.5606 per $100 NAV), capped at $600 per
-  parcel ("shall not exceed $600"); total Class 3 primary property taxes after rebate capped at 1% of limited property value.
-- A.R.S. § 42-11111 (azleg.gov/ars/42/11111.htm; Laws 2025, Ch. 247):
-  (C)/(F) beginning TY 2026: 100% service-connected disabled veteran primary residence is fully exempt.
-  (D)/(E)/(G) TY 2025 indexed limits (JLBC 2025 Tax Handbook p. 97 nn. 2-3): max assessed exemption $4,748, max total
-  assessed value $31,347, household income limit $38,843 ($46,600 with minor/disabled child); for TY 2026 indexed widow/
-  partial-disabled exemptions, an explicit `exemptionAmount` input is accepted.
-- State property tax = 0% (repealed 1996; State Equalization Assistance Property Tax A.R.S. § 15-994 repealed FY 2023).
-Conditions: AZ situs, tax year >= 2025, explicit `propertyClass`/`fullCashValue`/`limitedPropertyValue` or `azProperty`
-input (so PropertyEngine26 `assets` rows are untouched); local primary/secondary rates are inputs (0 if omitted). -/
-def r_az_property (g : CanonGlobal) : List Charge :=
-  if g.year < 2025 then [] else
-  let stTop := strField g.household.raw "usState" == "AZ" || strField g.raw "usState" == "AZ"
-    || strField (g.raw.getObjValD "company") "usState" == "AZ"
-  let hasAzFields (o : Json) : Bool :=
-    has o "propertyClass" || has o "fullCashValue" || has o "limitedPropertyValue"
-  let oOpt : Option Json :=
-    match input g "azProperty" with
-    | some o => some o
-    | none =>
-      if !stTop then none
-      else if hasAzFields g.household.raw then some g.household.raw
-      else if hasAzFields g.raw then some g.raw
-      else
-        let c := g.raw.getObjValD "company"
-        if hasAzFields c then some c else none
-  match oOpt with
-  | none => []
-  | some o =>
-    let val :=
-      let lpv := pos (intField o "limitedPropertyValue")
-      if lpv > 0 then lpv else pos (intField o "fullCashValue")
-    if val == 0 then [] else
-    let pClass :=
-      let pc := intField o "propertyClass"
-      if pc > 0 then pc else 3
-    let ratioBp : Int :=
-      if pClass == 1 then
-        if g.year == 2025 then 1600
-        else if g.year == 2026 then 1550
-        else 1500
-      else if pClass == 2 then 1500
-      else if pClass == 3 || pClass == 4 then 1000
-      else 1000
-    let assessed := bpOf val ratioBp
-    let vetPct := pos (intField o "veteranDisabilityPct")
-    let fullVetExempt := g.year >= 2026 && pClass == 3 && (boolField o "disabledVeteran100" || vetPct >= 100)
-    let explicitEx := pos (intField o "exemptionAmount")
-    let statEx25 : Int :=
-      if g.year != 2025 then 0 else
-      let eligible := boolField o "widowOrWidower" || boolField o "totallyDisabled" || vetPct > 0
-      if !eligible then 0 else
-      let incLimit := if boolField o "hasMinorOrDisabledChild" then 46600 else 38843
-      let hhInc := pos (intField o "householdIncome")
-      if assessed > 31347 || (hhInc > 0 && hhInc > incLimit) then 0 else
-      if vetPct > 0 && vetPct < 100 && !(boolField o "widowOrWidower" || boolField o "totallyDisabled") then
-        divR .halfUp (4748 * vetPct) 100
-      else 4748
-    let exemption := if fullVetExempt then assessed else max explicitEx statEx25
-    let netAssessed := pos (assessed - exemption)
-    let primE8 :=
-      let p := rateE8 o "primaryRatePct" "primaryRateBp"
-      if p > 0 then p else rateE8 o "localRatePct" "localRateBp"
-    let secE8 := rateE8 o "secondaryRatePct" "secondaryRateBp"
-    let grossPrimary := e8Of netAssessed primE8
-    let qtrE8 : Int :=
-      let nonUnified := boolField o "nonUnifiedSchool"
-      if g.year == 2025 then (if nonUnified then 1593000 else 3186000)
-      else (if nonUnified then 1560600 else 3121200)
-    let schoolE8 :=
-      let s := rateE8 o "schoolPrimaryRatePct" "schoolPrimaryRateBp"
-      if s > 0 then min s qtrE8 else min primE8 qtrE8
-    let rebate : Int :=
-      if pClass == 3 && primE8 > 0 && netAssessed > 0 && !(boolField o "disableHomeownerRebate") then
-        min 600 (divR .halfUp (netAssessed * schoolE8) 200000000)
-      else 0
-    let primaryAfterRebate := pos (grossPrimary - rebate)
-    let onePctCap := divR .halfUp val 100
-    let primaryDue :=
-      if pClass == 3 && primE8 > 0 && !(boolField o "disableOnePctCap") then
-        min primaryAfterRebate onePctCap
-      else primaryAfterRebate
-    let secondaryDue := e8Of netAssessed secE8
-    let due := primaryDue + secondaryDue
-    let lvl : Level := if primE8 > 0 || secE8 > 0 then .local else .state
-    [charge .propertyRecurrent s!"Arizona property tax (Class {pClass})" netAssessed id (fun _ => due)
-       (level := lvl)
-       (statute := s!"A.R.S. §§ 42-15001..15004, 15-972, 42-11111, Art. IX § 18 (Class {pClass}, ratio {ratioBp} bp, assessed {assessed}, exempt {exemption}, rebate {rebate}, state rate 0%); {g.year}")]
-
--- USC-AK-adccf9fc | AS 43.56.010(a),(d); AS 43.56.018(a),(b),(d)(2),(e) (§ 15 ch 15 SLA 2025)
--- AS 43.56.010(a): "An annual tax of 20 mills is levied each tax year ... on the full and true value of taxable property taxable under this chapter."
--- AS 43.56.018(b): "The amount of the credit is 50 percent of contributions." (d)(2): "$3,000,000" combined annual cap; (e): nonrefundable, no carryforward.
-def r_adccf9fc (g : CanonGlobal) : List Charge :=
-  if !yearOk g then [] else
-  if (input g "akOilGasProperty").isSome || (input g "akOilGasMunicipalCredit").isSome then [] else
-  let h := g.household.raw
-  let c := g.raw.getObjValD "company"
-  let oOpt : Option Json :=
-    if has h "oilGasPropertyValue" then some h
-    else if has g.raw "oilGasPropertyValue" then some g.raw
-    else if has c "oilGasPropertyValue" then some c
-    else none
-  match oOpt with
-  | none => []
-  | some o =>
-    let st := strField h "usState"
-    if st != "AK" && strField g.raw "usState" != "AK" && !has o "akEducationContribution" then [] else
-    let eduCr := akEduCredit o
-    let muniCr := pos (intField o "municipalPropertyTax")
-    [charge .propertyRecurrent s!"Alaska oil and gas property tax" (pos (intField o "oilGasPropertyValue")) id
-       (fun x => max (bpOf x 200 - muniCr - eduCr) 0)
-       (level := .state) (statute := s!"AS 43.56.010(a),(d): 20 mills (2%) on full and true value less municipal tax credit; AS 43.56.018(a)-(e): 50% education/child-care contribution credit ($3,000,000 combined annual cap, nonrefundable); {g.year}")]
-
--- USC-AK-27e1b4dc | AS 29.45.030(e),(i); AS 29.45.110(a) (tax year 2026)
--- AS 29.45.110(a): "The assessor shall assess property at its full and true value as of January 1 of the assessment year" (100% ratio).
--- AS 29.45.030(e): "The real property owned and occupied as the primary residence and permanent place of abode by a resident who is
---   (1) 65 years of age or older; (2) a disabled veteran; or (3) at least 60 years of age and the widow or widower of a person who
---   qualified for an exemption under (1) or (2) of this subsection is exempt from taxation on the first $150,000 of the assessed value
---   of the real property. ... Only one exemption may be granted for the same property..."
--- AS 29.45.030(i)(1): disabled veteran means 50% or more service-connected disability rated by military branch or VA.
--- Municipal mill rate is an input (localRatePct, localRateBp, or millRate; 0 if omitted since Alaska has no statewide residential levy
---).
-def r_27e1b4dc (g : CanonGlobal) : List Charge :=
-  if g.year != 2026 then [] else
-  if (input g "akJuneauPropertyTax").isSome || (input g "akOilGasProperty").isSome
-    || (input g "akOilGasMunicipalCredit").isSome then [] else
-  let stTop := strField g.household.raw "usState" == "AK" || strField g.raw "usState" == "AK"
-    || strField (g.raw.getObjValD "company") "usState" == "AK"
-  let hasVal (o : Json) : Bool := has o "assessedValue" || has o "fullTrueValue"
-  let oOpt : Option Json :=
-    match input g "akMunicipalProperty" with
-    | some o => some o
-    | none =>
-      if !stTop then none
-      else if hasVal g.household.raw then some g.household.raw
-      else if hasVal g.raw then some g.raw
-      else
-        let c := g.raw.getObjValD "company"
-        if hasVal c then some c else none
-  match oOpt with
-  | none => []
-  | some o =>
-    let assessed :=
-      let av := pos (intField o "assessedValue")
-      if av > 0 then av else pos (intField o "fullTrueValue")
-    if assessed == 0 then [] else
-    let homeowner := boolField o "homeowner" || boolField o "primaryResidence" || boolField o "homestead"
-    let age : Int :=
-      if has o "age" then intField o "age"
-      else if has o "ownerAge" then intField o "ownerAge"
-      else (g.household.adults.head?.map (fun a => (a.age : Int))).getD 40
-    let disVet := boolField o "disabledVeteran" || pos (intField o "veteranDisabilityPct") >= 50
-    let widow := age >= 60 && (boolField o "qualifyingWidow" || boolField o "widowOfQualifying")
-    let qualifies := homeowner && (age >= 65 || disVet || widow)
-    let exemption := if qualifies then min 150000 assessed else 0
-    let taxable := pos (assessed - exemption)
-    let rate : Int :=
-      let r1 := rateE8 o "localRatePct" "localRateBp"
-      if r1 > 0 then r1
-      else match pctE8? o "millRate" with
-           | some m => pos (divR .halfUp m 10)
-           | none => 0
-    let due := e8Of taxable rate
-    [charge .propertyRecurrent "Alaska municipal real property tax" taxable id (fun _ => due)
-       (level := .local)
-       (statute := s!"AS 29.45.030(e),(i); AS 29.45.110(a): 100% assessed {assessed}, mandatory senior/disabled-veteran/widow primary residence exemption {exemption} (max $150,000, non-stacking), taxable {taxable}, local rate {rate} x 1e-8; {g.year}")]
-
-
--- USC-UT-1c1397a2 | Utah Code § 59-2-103(2)-(6) (Effective 7/1/2025, Amended by Ch. 234, 2025 Gen. Sess., in force for tax year 2026)
--- Source: https://le.utah.gov/xcode/Title59/Chapter2/C59-2-S103_2025070120250507.html (fetched 2026-12-04).
--- Utah Code § 59-2-103(2): "All tangible taxable property located within the state shall be assessed and taxed at a uniform and equal rate
---   on the basis of its fair market value, as valued on January 1, unless otherwise provided by law." (100% fair market value).
--- Utah Code § 59-2-103(3): "for a calendar year, the fair market value of residential property located within the state is allowed a
---   residential exemption equal to a 45% reduction in the value of the property." (Taxable value = 55% of fair market value).
--- Conditions:
---   (1) Primary residence (owner or tenant, § 59-2-103(6)): input flag primaryResidence / tenantPrimaryResidence.
---   (2) Part-year residential property (§ 59-2-103(4)): >= 183 consecutive days if consecutiveResidentialDays is supplied.
---   (3) One-acre land cap (§ 59-2-103(5)): excessLandValue excluded from the 45% reduction if supplied.
---   (4) Local certified tax rate (§ 59-2-901 et seq.): input localRatePct / localRateBp / millRate (0 if omitted; no uniform statewide rate
---       is fixed in statute,for county rate schedules and CPI-indexed
---       § 59-2a-305 homeowner circuit-breaker / § 59-2a-501 veteran limits, which are therefore not hardcoded for 2026).
-def r_1c1397a2 (g : CanonGlobal) : List Charge :=
-  if g.year != 2026 then [] else
-  let stTop := strField g.household.raw "usState" == "UT" || strField g.raw "usState" == "UT"
-    || strField (g.raw.getObjValD "company") "usState" == "UT"
-  let hasVal (o : Json) : Bool := has o "propertyValue" || has o "fairMarketValue" || has o "marketValue"
-  let oOpt : Option Json :=
-    match input g "utProperty" with
-    | some o => some o
-    | none =>
-      if !stTop then none
-      else if hasVal g.household.raw then some g.household.raw
-      else if hasVal g.raw then some g.raw
-      else
-        let c := g.raw.getObjValD "company"
-        if hasVal c then some c else none
-  match oOpt with
-  | none => []
-  | some o =>
-    let val :=
-      let pv := pos (intField o "propertyValue")
-      if pv > 0 then pv
-      else
-        let fmv := pos (intField o "fairMarketValue")
-        if fmv > 0 then fmv else pos (intField o "marketValue")
-    if val == 0 then [] else
-    let isPrimary := boolField o "primaryResidence" || boolField o "tenantPrimaryResidence"
-    let daysOk := if has o "consecutiveResidentialDays" then intField o "consecutiveResidentialDays" >= 183 else true
-    let qualifiesRes := isPrimary && daysOk
-    let excessLand := min val (pos (intField o "excessLandValue"))
-    let qualVal := pos (val - excessLand)
-    let exemption := if qualifiesRes then bpOf qualVal 4500 else 0
-    let taxable := pos (val - exemption)
-    let rate : Int :=
-      let r1 := rateE8 o "localRatePct" "localRateBp"
-      if r1 > 0 then r1
-      else match pctE8? o "millRate" with
-           | some m => pos (divR .halfUp m 10)
-           | none => 0
-    let due := e8Of taxable rate
-    [charge .propertyRecurrent "Utah real property tax" taxable id (fun _ => due)
-       (level := .local)
-       (statute := s!"Utah Code § 59-2-103(2)-(6): FMV {val}, residential 45% exemption {exemption}, taxable {taxable}, local rate {rate} x 1e-8; {g.year}")]
+    let sales := pos (intField o "remoteSellerOhSales")
+    let txns := pos (intField o "transactions")
+    [charge .salesTax s!"Ohio remote seller use tax" sales id
+       (fun x => if x > 100000 || txns >= 200 then bpOf x 575 else 0)
+       (level := .state) (statute := s!"Ohio Rev. Code § 5741.01(I)(2)(g)-(h), § 5741.02; {g.year}")]
 
 def family : Family :=
   { name := "1200 usb5g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_06e7b8b7 g ++ r_29dac68c g ++ r_c9f3c944 g ++ r_30c3f7cf g ++ r_d1571c24 g ++ r_00247d97 g ++ r_f88bc9f6 g ++ r_39c175c6 g ++ r_a230b46f g ++ r_43c7cd62 g ++ r_az_property g ++ r_adccf9fc g ++ r_27e1b4dc g ++ r_1c1397a2 g }
+    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_06e7b8b7 g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_29dac68c g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_c9f3c944 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_15d20725 g ++ r_34274969 g ++ r_36a1517c g ++ r_568b9aeb g ++ r_6459bf80 g ++ r_7e50d723 g ++ r_93cc9d47 g ++ r_96bdc37f g ++ r_9950499b g ++ r_9daa646e g ++ r_a3bce1d6 g ++ r_ad5c097f g ++ r_b95eab0f g ++ r_e7411a21 g ++ r_eb28bbf2 g ++ r_fac94555 g }
 
 def families : List Family := [family]
 
