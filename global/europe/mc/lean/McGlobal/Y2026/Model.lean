@@ -73,10 +73,88 @@ def selfEmployedFamily26 : Family :=
             (event := s!"adult {i + 1}") (level := .social)
             (statute := "CARTI: 12 % of the basic salary per class point (Loi 644 art. 10): 550,08 € a quarter to September 2026 (A.M. 2025-584), 564,84 € from October (A.M. 2026-638); classe 1 at resources under 3 000 € a month (A.M. 2026-366)")]).flatten }
 
+/-!
+Employer social contributions for tax year 2026 (2200, private-sector commercial employer).
+Calendar year 2026 spans two social-fund exercises (from 1 October): 9 months (`McTax26.p1`, Jan–Sep 2026,
+exercice 2025–2026) and 3 months (`McTax26.p2`, Oct–Dec 2026, exercice 2026–2027); unemployment ceiling
+applies from 1 January 2026 across all 12 months. Wages spread evenly over 12 months, rounded half-up to the
+nearest euro (`McTax26.toEuros`), matching the employee contribution rules in `McTax26`.
+
+Official sources (copies):
+- CCSS + OMT + CGCS (employer only): Règlement intérieur de la CCSS (A.M. n° 91-688 du 20 déc. 1991, arts. 1–2,
+  15–17, 21–23, 25; `payroll-csm-rules.pdf.gz`, SHA-256 `10074514293235eb307ed3701d497ec10a3db20c07887020d58428920428dadc`);
+  CGCS Avenant n° 15 ter du 11 avril 2006 (Journal de Monaco n° 7756 du 19/05/2006); CSM Cotisations tables
+  `csm_cotis_20251215024732.html` (SHA-256 `026c66dc7254a4de665b1041ec53e80b64897d16f31535d7de5e39c1000ba8a6`:
+  « Employeur 01/10/2025 13,15 % 0,25 % 13,40 % 0,05 % 13,45 % », « C.C.S.S. 01/10/2025 9 800,00 € 117 600,00 € »)
+  and `csm_cotisations_2026-11-20.html` (SHA-256 `f14a18c91c9704e514393ee79162b7f83dc6cfca2f9e7cd31ada1c09cad5e51d`:
+  « Employeur 01/10/2026 13,15 % 0,25 % 13,40 % 0,05 % 13,45 % », « CCSS 01/10/2026 10 000,00 € 120 000,00 € »).
+- CAR (employer share): Loi n° 455 du 27 juin 1947 arts. 8 ter, 9 (mod. Loi n° 1.392 art. 3: « taux de base fixe est
+  établi pour l'employeur et le salarié à 6,15 % chacun »); A.M. n° 2025-586 & 2026-640 art. 1 (« fixé à 1,30 % pour
+  l'employeur »); A.M. n° 2025-585 art. 1 (« 0,88 % pour l'exercice 2025-2026 » -> 8,33 % total); A.M. n° 2026-639
+  art. 1 (« 0,94 % pour l'exercice 2026-2027 » -> 8,39 % total); ceilings = 4 × salaire mensuel de base: A.M. n° 2025-584
+  art. 1 (« 1.528 € » -> 6 112 €) and A.M. n° 2026-638 art. 1 (« 1.569 € » -> 6 276 €).
+- Assurance chômage (employer share): Avenant du 6 juin 2025 (extension territoriale à Monaco de la convention
+  d'assurance chômage du 15 nov. 2024); CSM table `csm_cotisations_2026-11-20.html` (« Employeur 01/01/2026 4,00 % »,
+  « Assurance chômage 01/01/2026 16 020,00 € 192 240,00 € »).
+- CMRC (employer share, 60 %): Loi n° 1.544 du 20 avril 2023 (`journal-cmrc-1544.html.gz`, SHA-256
+  `c8fb7cdbead5120be54920f0a11ac57cd0775066bd59569b68c58f8bc09db1ec`), art. 27 (« Les cotisations sont réparties à
+  raison de 60 % à la charge de l'employeur et de 40 % à la charge du salarié »), art. 28 (TA 10,02 % = 7,87 % + 2,15 %
+  -> employer 6,012 %; TB 24,29 % = 21,59 % + 2,70 % between TA and 8 × TA -> employer 14,574 %); ceilings A.M. n°
+  2025-589 art. 1 (« 3.971 euros ») and A.M. n° 2026-643 art. 1 (« 4.067 € »).
+
+Conditions:
+- Modelled: private-sector commercial employer (`g.entity != .company`, `a.wages > 0`), CGCS-subject (13,45 %),
+  annual wage spread evenly over 12 months.
+- Not modelled: non-CGCS domestic employers (13,40 %), risk-rated private workplace-accident insurance (Loi n° 636)
+  and its 3 % levy (A.M. 2025-694), construction CCPB (0,50 %), and aggregate `company.payroll` (no per-employee
+  wage split to apply monthly ceilings and TA/TB bands).
+-/
+def ccssEmp26 (w : Int) : Int :=
+  McTax26.toEuros (McTax26.p1.months * 134500 * McTax26.capA 9800 w
+    + McTax26.p2.months * 134500 * McTax26.capA 10000 w)
+
+def carEmp26 (w : Int) : Int :=
+  McTax26.toEuros (McTax26.p1.months * 83300 * McTax26.capA McTax26.p1.car w
+    + McTax26.p2.months * 83900 * McTax26.capA McTax26.p2.car w)
+
+def unempEmp26 (w : Int) : Int :=
+  McTax26.toEuros (McTax26.p1.months * 40000 * McTax26.capA McTax26.p1.unemp w
+    + McTax26.p2.months * 40000 * McTax26.capA McTax26.p2.unemp w)
+
+def cmrcEmp26 (w : Int) : Int :=
+  McTax26.toEuros (sumInts (McTax26.periods.map fun p =>
+    p.months * (60120 * McTax26.capA p.ta w
+      + 145740 * (McTax26.capA (8 * p.ta) w - McTax26.capA p.ta w))))
+
+#guard ccssEmp26 36168 == 4865 && carEmp26 36168 == 3018 && unempEmp26 36168 == 1447 && cmrcEmp26 36168 == 2174
+#guard ccssEmp26 180840 == 15898 && carEmp26 180840 == 6162 && unempEmp26 180840 == 7234 && cmrcEmp26 180840 == 22251
+
+def employerSocialFamily26 : Family :=
+  { name := "2200 Employer social contributions (CCSS, CAR, Assurance chômage, CMRC)", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      (g.household.adults.zipIdx.filterMap fun (a, i) =>
+        if a.wages ≤ 0 then none else
+        some [charge .sscEmployer "CCSS, OMT et CGCS (part employeur)" a.wages pos ccssEmp26
+            (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+            (statute := "CCSS 13,15 % + OMT 0,25 % + CGCS 0,05 % = 13,45 % (A.M. 91-688; Avenant 15 ter; CSM 2025-26/2026-27): plafond mensuel 9 800 € jan-sep, 10 000 € oct-déc 2026"),
+          charge .sscEmployer "CAR (Caisse Autonome des Retraites, part employeur)" a.wages pos carEmp26
+            (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+            (statute := "Loi 455 arts. 8 ter, 9; A.M. 2025-584/585/586 (8,33 % sur plafond 6 112 € jan-sep) et A.M. 2026-638/639/640 (8,39 % sur plafond 6 276 € oct-déc 2026)"),
+          charge .sscEmployer "Assurance chômage (UNEDIC, part employeur)" a.wages pos unempEmp26
+            (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+            (statute := "Avenant du 6 juin 2025 (extension Monaco); CSM 01/01/2026: 4,00 % sur plafond mensuel 16 020 €"),
+          charge .sscEmployer "CMRC (retraite complémentaire, part employeur 60 %)" a.wages pos cmrcEmp26
+            (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+            (statute := "Loi 1.544 arts. 27–28 (60 % employeur: 6,012 % TA, 14,574 % TB jusqu'à 8 TA); plafonds TA 3 971 € jan-sep (A.M. 2025-589), 4 067 € oct-déc 2026 (A.M. 2026-643)")]).flatten }
+
 def model : GlobalModel :=
   { McGlobal.model.forYear plan with
-    families := (McGlobal.model.forYear plan).families ++ [selfEmployedFamily26],
-    unsupported := fun args g => ((McGlobal.model.forYear plan).unsupported args g).filter (fun s => !s.startsWith "2300 Independent-worker contributions not computed") }
+    families := (McGlobal.model.forYear plan).families ++ [selfEmployedFamily26, employerSocialFamily26],
+    unsupported := fun args g =>
+      ((McGlobal.model.forYear plan).unsupported args g).filter (fun s =>
+        !s.startsWith "2300 Independent-worker contributions not computed"
+        && (g.entity == .company && g.company.payroll > 0 || !s.startsWith "2200 Employer social contributions")) }
 
 #guard (McGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

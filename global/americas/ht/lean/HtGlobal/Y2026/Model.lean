@@ -117,9 +117,40 @@ def cfpbNotes26 (g : CanonGlobal) : List String :=
 
 #guard ((cfpb26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 2000000, annualValue := 60000 }] } []).map (·.due)) == [4200]
 
+/-- ONA old-age insurance, employer share (key 2026 = fiscal year 2025-26). Office National d'Assurance-Vieillesse
+(https://newweb.ona.ht/assurances, read 4 Dec 2026, © 2026 ONA; legal framework https://newweb.ona.ht/ona/mission-cadre-legal:
+Décret du 8 novembre 1965 et Loi du 28 août 1967): « Sont assurés de façon obligatoire tous les employés du secteur privé
+versant, par le biais de leur entreprise, leurs cotisations à l’ONA. » « L’employé contribue à hauteur de 6 % de son
+salaire et l’employeur verse également 6 %. » « Total versé au compte de l’employé : 12 % du salaire. »
+No floor or ceiling is stated; the employer share matches the 6 % employee share in `HtTax.Basic` (`divR .down (600 * w) 10000`).
+Private- vs public-sector status is not an input flag (all positive wages are included, matching the employee share);
+voluntary self-insured contributions (12 %) and OFATMA health/work-injury contributions (no official rate reached) are not modelled. -/
+def onaEmployer26 : Family :=
+  let st := "Décret du 8 novembre 1965 et Loi du 28 août 1967; ONA (newweb.ona.ht/assurances, 2026): 6 % employer old-age insurance contribution on gross wages"
+  { name := "2200 ONA old-age insurance (employer)", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity == .company then
+        if g.company.payroll ≤ 0 then []
+        else
+          [flatCharge .sscEmployer "ONA old-age insurance (employer)"
+            (AmerCommon.payrollAmount (fun w => divR .down (600 * pos w) 10000) g.company)
+            (event := "payroll") (level := .social) (bearer := .entity) (base := g.company.payroll) (statute := st)]
+      else
+        g.household.adults.zipIdx.filterMap fun (a, i) =>
+          if a.wages ≤ 0 then none else
+          let w := pos a.wages
+          some (flatCharge .sscEmployer "ONA old-age insurance (employer)" (divR .down (600 * w) 10000)
+            (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (base := w) (statute := st)) }
+
+#guard ((onaEmployer26.run [] { id := "h", household := { id := "h", adults := [{ age := 35, wages := 1089000 }] } } []).map (·.due)) == [65340]
+#guard ((onaEmployer26.run [] { id := "h", household := { id := "h", adults := [{ age := 35, wages := 0 }] } } []).map (·.due)) == []
+#guard ((onaEmployer26.run [] { id := "h", household := { id := "h", adults := [{ age := 35, wages := 1089000 }, { age := 35, wages := 544500 }] } } []).map (·.due)) == [65340, 32670]
+#guard ((onaEmployer26.run [] { id := "c", entity := .company, household := { id := "c" }, company := { profit := 1000000, payroll := 1000000, employees := 2 } } []).map (·.due)) == [60000]
+#guard ((onaEmployer26.run [] { id := "c", entity := .company, household := { id := "c" }, company := { profit := 1000000, payroll := 0 } } []).map (·.due)) == []
+
 def model : GlobalModel :=
   { modelBase26 with
-    families := modelBase26.families ++ [cfpb26],
+    families := modelBase26.families ++ [cfpb26, onaEmployer26],
     unsupported := fun args g => modelBase26.unsupported args g ++ cfpbNotes26 g }
 
 /-- The 2027 key with the same standard-home reading as the 2026 key (2 Dec 2026): the Code fiscal families of
