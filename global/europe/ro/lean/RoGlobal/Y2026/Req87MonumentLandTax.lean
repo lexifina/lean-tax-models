@@ -130,8 +130,12 @@ private def strFld (j : Json) (k : String) (d : String) : String :=
   | .ok (.str s) => s
   | _ => d
 
-private def normUpper (s : String) : String := s.trim.toUpper
-private def normLower (s : String) : String := s.trim.toLower
+private def trimWs (s : String) : String :=
+  let cs := s.toList.dropWhile Char.isWhitespace
+  String.ofList (cs.reverse.dropWhile Char.isWhitespace).reverse
+
+private def normUpper (s : String) : String := (trimWs s).toUpper
+private def normLower (s : String) : String := (trimWs s).toLower
 
 /-- Statutory art. 465 alin. (2) table (lei/ha, min and max) for intravilan `terenuri cu construcții`. -/
 def art465_2Range (zone rank : String) : Int × Int :=
@@ -348,7 +352,7 @@ def charges (g : CanonGlobal) : List Charge :=
               level := .local
               bearer := .entity
               base := r.totalAreaSqm
-              relieved := r.totalAreaSqm - (if r.exemptionRelief > 0 then r.builtAreaSqm else 0)
+              relieved := if r.gross > 0 then roundHalfUp (r.totalAreaSqm * r.due) r.gross else 0
               gross := r.gross
               credit := totalCredit
               due := r.due

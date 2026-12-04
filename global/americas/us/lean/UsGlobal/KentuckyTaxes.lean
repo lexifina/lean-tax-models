@@ -70,7 +70,7 @@ def evPowerCharges (g : CanonGlobal) : List Charge :=
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let kwh := pos (intField o "evChargingKwh")
+    let kwh := if has o "evChargingKwh" then pos (intField o "evChargingKwh") else pos (intField o "kwh")
     let capKw := if has o "chargingCapacityKw" then some (intField o "chargingCapacityKw") else none
     let onState := boolField o "onStateProperty" false
     let t := evPowerTax kwh capKw onState

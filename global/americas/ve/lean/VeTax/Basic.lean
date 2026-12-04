@@ -51,10 +51,27 @@ def out (c : Canon) : Out :=
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   let ut := (c.int? "veUT").getD 0
   let kids : Int := c.childrenUnder 18
-  -- the first adult claims the children and the spouse (art. 59 Paragrafo Primero: only one spouse claims family
-  -- charges when they file separately; the spouse rebate is not available then)
-  let ps := ((c.adults.zip (sh c.rentalIncome)).zipIdx).map fun ((a, r), k) =>
-    person a.wages a.selfEmployment r ut (if k == 0 then kids else 0)
+  -- Decreto-Ley ISLR (G.O. N° 6.210 Ext., 30-12-2015), art. 59 Paragrafo Primero: when spouses file separately,
+  -- the spouse rebate (num. 1) does not apply and only one spouse may claim family-charge rebates (num. 2, 10 U.T.
+  -- per dependent). Allocate family charges symmetrically to whichever spouse yields the lower combined tax.
+  let ps : List Person :=
+    match c.adults.zip (sh c.rentalIncome) with
+    | [(a0, r0), (a1, r1)] =>
+      if kids > 0 then
+        let p0c := person a0.wages a0.selfEmployment r0 ut kids
+        let p10 := person a1.wages a1.selfEmployment r1 ut 0
+        let p00 := person a0.wages a0.selfEmployment r0 ut 0
+        let p1c := person a1.wages a1.selfEmployment r1 ut kids
+        let b0 := p0c.taxBs + p10.taxBs
+        let b1 := p00.taxBs + p1c.taxBs
+        let t0 := p0c.taxMilliUT + p10.taxMilliUT
+        let t1 := p00.taxMilliUT + p1c.taxMilliUT
+        if b1 < b0 || (b1 == b0 && t1 < t0) then [p00, p1c] else [p0c, p10]
+      else
+        [person a0.wages a0.selfEmployment r0 ut 0, person a1.wages a1.selfEmployment r1 ut 0]
+    | pairs =>
+      pairs.zipIdx.map fun ((a, r), k) =>
+        person a.wages a.selfEmployment r ut (if k == 0 then kids else 0)
   let unsup :=
     (if ut ≤ 0 then ["veUT (2025 value of the unidad tributaria, SENIAT providencia) not supplied and not reached: tax cannot be expressed in bolivares; incomeTax = 0"] else []) ++
     ["employee contributions (Seguro Social Obligatorio, Regimen Prestacional de Empleo, FAOV) not reached; employeeSocial = 0",
@@ -76,5 +93,16 @@ def country : Country :=
 #guard taxMilliUT 1774000 0 == 50000
 /- Up to 774 + 166,67 U.T. the rebate cancels the tax (10 U.T. / 6 %). -/
 #guard taxMilliUT (774000 + 166666) 0 == 0
+/- Art. 59 Paragrafo Primero: single-claimant family-charge rebate is symmetric under spouse order. -/
+private def qaCouple (w0 w1 : Int) : Canon :=
+  { id := "qa", married := true,
+    adults := [{ age := 45, wages := w0 }, { age := 45, wages := w1 }],
+    children := [{ age := 10 }],
+    raw := Lean.Json.mkObj [("veUT", Lean.toJson (43 : Int))] }
+#guard (out (qaCouple 50000 0)).incomeTax == 143
+#guard (out (qaCouple 0 50000)).incomeTax == 143
+#guard (out (qaCouple 100000 50000)).incomeTax == 4494
+#guard (out (qaCouple 50000 100000)).incomeTax == 4494
+#guard (out (qaCouple 45000 50000)).incomeTax == (out (qaCouple 50000 45000)).incomeTax
 
 end VeTax
