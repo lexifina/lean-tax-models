@@ -20,25 +20,39 @@ def ssfF : Family :=
           (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
           (statute := "Lei n.º 4/2010 (not read); MOP 90 a month per resident employee, employer two thirds, from PwC WWTS Macau SAR, Individual - Other taxes (reviewed 9 June 2025)") }
 
-/-- Imposto profissional of a resident employee (model quality sweep, 1 Dec 2026; the model had no PIT): taxable income =
-wages less the 25 % standard deduction (PwC WWTS Macau SAR, Individual - Deductions: "A standard deduction of 25% of
-taxable income is available for both self-employed individuals and salaried employees"); progressive and cumulative table,
-0 % to MOP 144,000, then 7 / 8 / 9 / 10 / 11 / 12 % from 144,000 / 164,000 / 184,000 / 224,000 / 304,000 / 424,000 (PwC,
-Taxes on personal income, 2026); less the budget law's 30 % reduction of the tax on 2026 income (PwC, Significant
-developments; the 2025 budget the same, Y2026/Model.lean). The MOP 198,000 exemption at 65 or over (or 60 % disability)
-is not applied. -/
-def ipSched : Schedule := Schedule.ofList [(0, 0), (144000, 700), (164000, 800), (184000, 900), (224000, 1000), (304000, 1100), (424000, 1200)]
-def ipTaxable (w : Int) : Int := pos w - pos w / 4
-def ipTax (w : Int) : Int :=
-  let t := ipSched.tax Rule.unitDown (ipTaxable w)
-  t - t * 3 / 10
-def ipStatute : String := "Regulamento do Imposto Profissional (Lei n.º 2/78/M): 25 % standard deduction, table 0 % to MOP 144,000 then 7-12 %, budget-law reduction of 30 % of the tax (PwC WWTS Macau SAR 2026: Taxes on personal income, Deductions, Significant developments)"
+/-- Imposto profissional of an employee (Lei n.º 2/78/M, Regulamento do Imposto Profissional, Arts. 4.º al. o),
+7.º n.º 1, 8.º n.º 2; Lei n.º 13/2025, Orçamento de 2026, Art. 18.º n.ºs 1, 2, 5):
+taxable income = 75 % of wages (25 % fixed deduction, Art. 4.º al. o)); exemption threshold MOP 144,000 (Art. 18.º n.º 2)
+or MOP 198,000 for employees aged over 65 (Art. 18.º n.º 5; >= 60 % permanent disability not an input field);
+progressive bands on excess above exemption: 7 / 8 / 9 / 10 / 11 / 12 % on 20k / 20k / 40k / 80k / 120k / excess
+(Art. 7.º n.º 1); 30 % fixed tax reduction (Art. 18.º n.º 1); final tax rounded up to the next pataca (Art. 8.º n.º 2). -/
+def ipTaxable (w : Int) : Int := pos w * 3 / 4
+
+/-- Progressive tax before the 30 % reduction, in units of 1/400 pataca (so 75 % of wages has no rounding loss). -/
+def ipTaxRaw400 (exemption : Int) (w : Int) : Int :=
+  let e := pos (pos w * 3 - exemption * 4)
+  let b1 := min e 80000
+  let b2 := min (pos (e - 80000)) 80000
+  let b3 := min (pos (e - 160000)) 160000
+  let b4 := min (pos (e - 320000)) 320000
+  let b5 := min (pos (e - 640000)) 480000
+  let b6 := pos (e - 1120000)
+  b1 * 7 + b2 * 8 + b3 * 9 + b4 * 10 + b5 * 11 + b6 * 12
+
+def ipTaxFor (senior : Bool) (w : Int) : Int :=
+  let ex := if senior then 198000 else 144000
+  let num := ipTaxRaw400 ex w * 7
+  if num ≤ 0 then 0 else (num + 3999) / 4000
+
+def ipTax (w : Int) : Int := ipTaxFor false w
+
+def ipStatute : String := "Lei n.º 2/78/M (Regulamento do Imposto Profissional) Arts. 4.º al. o), 7.º n.º 1, 8.º n.º 2; Lei n.º 13/2025 (Orçamento de 2026) Art. 18.º n.ºs 1, 2, 5"
 
 def ipF : Family :=
   { name := "1100 imposto profissional (employees)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .pit "Imposto profissional (salaries tax)" a.wages ipTaxable (fun _ => ipTax a.wages)
+        charge .pit "Imposto profissional (salaries tax)" a.wages ipTaxable (fun _ => ipTaxFor (a.age > 65) a.wages)
           (event := s!"adult {k + 1}") (statute := ipStatute) }
 
 /-- The employee's third of the MOP 90 a month (PwC: "two thirds ... by the employer and one third by the employee"). -/
@@ -65,5 +79,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- MOP 300,000: taxable 225,000; 1,400 + 1,600 + 3,600 + 10 % x 1,000 = 6,700; less 30 % = 4,690
 #guard ipTax 300000 == 4690
 #guard ipTax 192000 == 0
+#guard ipTaxFor false 193920 == 71
+#guard ipTaxFor false 426778 == 11459
+#guard ipTaxFor false 1200000 == 59444
+#guard ipTaxFor true 264000 == 0
+#guard ipTaxFor true 266640 == 98
+#guard ipTaxFor false 266640 == 3107
+#guard ipTaxFor true 565784 == 15329
+#guard ipTaxFor true 1200000 == 54908
 
 end CnmoGlobal.Social
