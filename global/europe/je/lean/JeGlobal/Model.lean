@@ -75,7 +75,7 @@ def out26 (c : Canon) : Out :=
   let ps := people26 c
   Out.make c "JE" "GBP" (isum (ps.map (·.2))) (employeeSocial := isum (ps.map fun (x, t) => ltc26 x t))
     (detail := [Out.d "taxYear" 2026, Out.d "income" (isum (ps.map (·.1)))])
-    (unsupported := ["Class 1 and Class 2 social security contributions not modelled (incomplete); the long-term care contribution is modelled",
+    (unsupported := ["Class 2 social security contributions (self-employed and non-employed) not modelled (incomplete); Class 1 primary and secondary contributions and the long-term care contribution are modelled",
       "capital gains: no capital gains tax (not income)"])
 
 def out (y : Nat) (c : Canon) : Out :=
@@ -116,10 +116,68 @@ def model : GlobalModel :=
     notes := ["Jersey: no capital gains tax; company rate 0 % unless the company's flags or propertyIncome bring it in the 10 % or 20 % bands"],
     unsupported := fun _ g => if g.entity == .company && (g.company.flags.isEmpty) then [] else [] }
 
+/-! ## 2026: Class 1 social security contributions
+
+Social Security (Jersey) Law 1974 (consolidated, jerseylaw.je 26.900, in force 1 Jan 2026):
+* Art. 3(1), (2)(a): insured persons who have attained school leaving age (16; Education (Jersey) Law 1999 Art. 2) in
+  Class 1 employment under a contract of service;
+* Art. 5(3), (3A), (4): where monthly earnings in an employment equal or exceed the Class 1 minimum earnings threshold
+  (MET), primary (employee) and secondary (employer) Class 1 contributions are payable on the whole earnings in
+  accordance with Schedule 1A;
+* Art. 7(2): employer cannot deduct secondary Class 1 contributions from the employee's earnings;
+* Sch. 1A para. A1, para. 2: MET, standard monthly earnings limit (SEL) and upper monthly earnings limit (UEL) are
+  indexed on 1 January each year; 2026 published monthly limits (gov.je HistoricContributionRates.aspx and archived
+  gov.je tables.aspx of 14 Jun 2026): MET £618/month (£7,416/yr), SEL £6,062/month (£72,744/yr), UEL £27,632/month
+  (£331,584/yr);
+* Sch. 1A para. 3(1): primary Class 1 = 0.8 % (Health Insurance Fund) + 5.2 % (Social Security Fund) = 6.0 % of
+  earnings not exceeding SEL;
+* Sch. 1A para. 3(2): secondary Class 1 = 1.2 % (Health Insurance Fund) + 5.3 % (Social Security Fund) = 6.5 % of
+  earnings not exceeding SEL, plus 2.5 % of earnings exceeding SEL up to UEL;
+* Social Security (Contributions) (Jersey) Order 1975 (jerseylaw.je 26.900.24) Art. 7(1)(b), 7(3) and Law 1974
+  Sch. 1AA: primary Class 1 ceases upon attaining pensionable age (66 in 2026, whole-year approximation; 66 years and
+  2 months for persons born Jan–Oct 1960), while secondary Class 1 remains payable by the employer. -/
+
+def class1Met26 : Int := 12 * 618
+def class1Sel26 : Int := 12 * 6062
+def class1Uel26 : Int := 12 * 27632
+
+def class1Primary26 (a : Adult) : Int :=
+  if a.wages < class1Met26 || a.age < 16 || a.age ≥ 66 then 0
+  else bp (min a.wages class1Sel26) 600
+
+def class1Secondary26 (a : Adult) : Int :=
+  if a.wages < class1Met26 || a.age < 16 then 0
+  else bp (min a.wages class1Sel26) 650 + bp (pos (min a.wages class1Uel26 - class1Sel26)) 250
+
+def sscEmployee26 : Family :=
+  { name := "2100 Class 1 social security (employee)", covers := [.sscEmployee],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        let amt := class1Primary26 a
+        if amt == 0 then none else
+        some (flatCharge .sscEmployee "Class 1 social security (employee)" amt
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .entity)
+          (base := min a.wages class1Sel26)
+          (statute := "Social Security (Jersey) Law 1974 Arts. 3, 5, Sch. 1A para. 3(1); Order 1975 Art. 7(1)(b); gov.je 2026 limits: primary Class 1 rate 6.0 % (0.8 % HIF + 5.2 % SSF) on wages up to GBP 72,744/yr (GBP 6,062/mo SEL) when at least GBP 7,416/yr (GBP 618/mo MET), age 16 to under 66")) }
+
+def sscEmployer26 : Family :=
+  { name := "2200 Class 1 social security (employer)", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        let amt := class1Secondary26 a
+        if amt == 0 then none else
+        some (flatCharge .sscEmployer "Class 1 social security (employer)" amt
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+          (base := min a.wages class1Uel26)
+          (statute := "Social Security (Jersey) Law 1974 Arts. 3, 5, 7(2), Sch. 1A para. 3(2); Order 1975 Art. 7(3); gov.je 2026 limits: secondary Class 1 rate 6.5 % (1.2 % HIF + 5.3 % SSF) up to GBP 72,744/yr (GBP 6,062/mo SEL) plus 2.5 % from SEL to GBP 331,584/yr (GBP 27,632/mo UEL) when at least GBP 7,416/yr (GBP 618/mo MET), age 16+")) }
+
 def plan : YearPlan :=
   { year := 2026, pit := .line (fun args c => (country26.computeWith args c).toJson) "gov.je 2026 tax allowances and Budget 2026 summary: exemption threshold GBP 21,250, independent taxation for all; standard rate 20 %, marginal rate 26 %; company rates unchanged",
     families := fun n => if n == "1200 company income tax" then .replace [citF 2026] else .unknown,
-    notes := ["Jersey 2026: gov.je 2026 tax allowances and Budget 2026 summary: exemption threshold GBP 21,250, independent taxation for all; standard rate 20 %, marginal rate 26 %; company rates unchanged"] }
+    extra := [sscEmployee26, sscEmployer26],
+    notes := ["Jersey 2026: gov.je 2026 tax allowances and Budget 2026 summary: exemption threshold GBP 21,250, independent taxation for all; standard rate 20 %, marginal rate 26 %; company rates unchanged; Class 1 social security (Social Security (Jersey) Law 1974 Sch. 1A; gov.je 2026 limits: MET GBP 7,416/yr, SEL GBP 72,744/yr, UEL GBP 331,584/yr; primary 6.0 % up to SEL, secondary 6.5 % up to SEL + 2.5 % SEL to UEL)"] }
 
 def model26 : GlobalModel := model.forYear plan
 
@@ -133,5 +191,15 @@ def dated : DatedModel := { base := model, years := [model26] }
 #guard unitTax26 (threshold26 1 true) 50000 == 4914 && ltc26 50000 4914 == 368
 #guard taxOf 2025 { id := "m", adults := [{ age := 40, wages := 30000 }, { age := 40, wages := 10000 }], married := true } == 1768
 #guard citRate { flags := ["financialServices"] } == 1000 && citRate {} == 0
+#guard class1Primary26 { age := 40, wages := 7415 } == 0 && class1Secondary26 { age := 40, wages := 7415 } == 0
+#guard class1Primary26 { age := 40, wages := 7416 } == 444 && class1Secondary26 { age := 40, wages := 7416 } == 482
+#guard class1Primary26 { age := 40, wages := 19000 } == 1140 && class1Secondary26 { age := 40, wages := 19000 } == 1235
+#guard class1Primary26 { age := 40, wages := 38000 } == 2280 && class1Secondary26 { age := 40, wages := 38000 } == 2470
+#guard class1Primary26 { age := 40, wages := 76000 } == 4364 && class1Secondary26 { age := 40, wages := 76000 } == 4809
+#guard class1Primary26 { age := 40, wages := 190000 } == 4364 && class1Secondary26 { age := 40, wages := 190000 } == 7659
+#guard class1Primary26 { age := 40, wages := 350000 } == 4364 && class1Secondary26 { age := 40, wages := 350000 } == 11199
+#guard class1Primary26 { age := 66, wages := 38000 } == 0 && class1Secondary26 { age := 66, wages := 38000 } == 2470
+#guard class1Primary26 { age := 15, wages := 38000 } == 0 && class1Secondary26 { age := 15, wages := 38000 } == 0
+#guard class1Primary26 { age := 40, selfEmployment := 38000 } == 0 && class1Secondary26 { age := 40, selfEmployment := 38000 } == 0
 
 end JeGlobal

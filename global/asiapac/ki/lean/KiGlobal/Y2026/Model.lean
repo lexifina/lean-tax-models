@@ -34,7 +34,7 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "2026 measures: the 2026 Budget Speech names one tax measure, the recently approved VAT (Amendment) Act (import VAT base FOB -> CIF; SOE exemptions removed); other revenue initiatives (airspace, bunkering, new tax and customs initiatives, island leases) are announced for later years. No income tax, excise, stamp duty or provident-fund measure. (Act text not read).",
     families := familyYear,
-    absent := [{ oecd := .payroll, why := "2026 measures: the 2026 Budget Speech names one tax measure, the recently approved VAT (Amendment) Act (import VAT base FOB -> CIF; SOE exemptions removed); other revenue initiatives (airspace, bunkering, new tax and customs initiatives, island leases) are announced for later years. No in (B; resolved by hand: a complete list of 2026 budget measures with no such tax is enough for a not-levied head)" }, { oecd := .propertyRecurrent, why := "2026 measures: the 2026 Budget Speech names one tax measure, the recently approved VAT (Amendment) Act (import VAT base FOB -> CIF; SOE exemptions removed); other revenue initiatives (airspace, bunkering, new tax and customs initiatives, island leases) are announced for later years. No in (B; resolved by hand: a complete list of 2026 budget measures with no such tax is enough for a not-levied head)" }, { oecd := .wealth, why := "2026 measures: the 2026 Budget Speech names one tax measure, the recently approved VAT (Amendment) Act (import VAT base FOB -> CIF; SOE exemptions removed); other revenue initiatives (airspace, bunkering, new tax and customs initiatives, island leases) are announced for later years. No in (B; resolved by hand: a complete list of 2026 budget measures with no such tax is enough for a not-levied head)" }, { oecd := .estate, why := "2026 measures: the 2026 Budget Speech names one tax measure, the recently approved VAT (Amendment) Act (import VAT base FOB -> CIF; SOE exemptions removed); other revenue initiatives (airspace, bunkering, new tax and customs initiatives, island leases) are announced for later years. No in (B; resolved by hand: a complete list of 2026 budget measures with no such tax is enough for a not-levied head)" }, { oecd := .sscEmployer, why := "2026 measures: the 2026 Budget Speech names one tax measure, the recently approved VAT (Amendment) Act (import VAT base FOB -> CIF; SOE exemptions removed); other revenue initiatives (airspace, bunkering, new tax and customs initiatives, island leases) are announced for later years. No in (B; resolved by hand: a complete list of 2026 budget measures with no such tax is enough for a not-levied head)" }],
+    absent := [{ oecd := .payroll, why := "2026 measures: the 2026 Budget Speech names one tax measure, the recently approved VAT (Amendment) Act (import VAT base FOB -> CIF; SOE exemptions removed); other revenue initiatives (airspace, bunkering, new tax and customs initiatives, island leases) are announced for later years. No in (B; resolved by hand: a complete list of 2026 budget measures with no such tax is enough for a not-levied head)" }, { oecd := .propertyRecurrent, why := "2026 measures: the 2026 Budget Speech names one tax measure, the recently approved VAT (Amendment) Act (import VAT base FOB -> CIF; SOE exemptions removed); other revenue initiatives (airspace, bunkering, new tax and customs initiatives, island leases) are announced for later years. No in (B; resolved by hand: a complete list of 2026 budget measures with no such tax is enough for a not-levied head)" }, { oecd := .wealth, why := "2026 measures: the 2026 Budget Speech names one tax measure, the recently approved VAT (Amendment) Act (import VAT base FOB -> CIF; SOE exemptions removed); other revenue initiatives (airspace, bunkering, new tax and customs initiatives, island leases) are announced for later years. No in (B; resolved by hand: a complete list of 2026 budget measures with no such tax is enough for a not-levied head)" }, { oecd := .estate, why := "2026 measures: the 2026 Budget Speech names one tax measure, the recently approved VAT (Amendment) Act (import VAT base FOB -> CIF; SOE exemptions removed); other revenue initiatives (airspace, bunkering, new tax and customs initiatives, island leases) are announced for later years. No in (B; resolved by hand: a complete list of 2026 budget measures with no such tax is enough for a not-levied head)" }],
     notes := ["KI 2026: kernel 2.10.0 dated model; family statuses in KiGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     unsupported := fun args g => KiGlobal.F3Company3.notes26 g ++ KiGlobal.F3Company2.notes26 g ++ [] ++ droppedNotes args g }
@@ -64,9 +64,35 @@ def businessFamily26 : Family :=
           (event := s!"adult {i + 1}") (level := .central)
           (statute := "Income Tax Act 2023 Schedule 1 as applied by the Tax Division individual return 2023, Boxes 29, 31, 34: the business profit joins the chargeable income on the individual scale (non-resident 30 %)")) }
 
+/-- Employer share of the Kiribati Provident Fund contribution on an adult's basic wages (2026).
+Official KPF statutory-body pages (`kpf.com.ki`, read 4 Dec 2026):
+- `index.php/contact/definition-of-employer`: «2. Deduct from employees basic wages a 7.5% and including employers
+  portion of 7.5% which equivalent to 15% to be remitted to KPF every month».
+- `index.php/fa/faq`: «employee share from Basic Salary/Wage of $120 * 7.5% is equal to $9.00 • employer share for
+  the deduction made is $9.00 • both shares as a compulsory rate of 15% is equivalent to $18.00».
+- `index.php/members/voluntary-scheme`: self-employed individuals use the voluntary scheme only (`selfEmployment` excluded).
+- 2026 Budget Speech (`mfed.gov.ki`): names no provident-fund rate change.
+Whole-AUD floor per adult matches `employeeSocial` in `KiTax/Basic.lean`. Full text of the Kiribati Provident Fund
+Ordinance / Act (Cap. 78A) was (PacLII/ILO/SSA 403; `kiribatilaws.gov.ki` NXDOMAIN); citizenship, age
+and statutory employment exemptions are not separately modelled. -/
+def kpfEmployer (wages : Int) : Int :=
+  (pos wages * 75) / 1000
+
+#guard kpfEmployer 0 == 0 ∧ kpfEmployer 120 == 9 ∧ kpfEmployer 10000 == 750 ∧ kpfEmployer 38750 == 2906 ∧ kpfEmployer 77500 == 5812 ∧ kpfEmployer 155000 == 11625 ∧ kpfEmployer 387500 == 29062
+
+def kpfEmployerFamily26 : Family :=
+  { name := "2200 Kiribati Provident Fund employer contribution", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        if a.wages ≤ 0 then none else
+        some (charge .sscEmployer "Kiribati Provident Fund (employer 7.5 %)" a.wages id kpfEmployer
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+          (statute := "Kiribati Provident Fund: employer share 7.5 % of basic wages (kpf.com.ki definition-of-employer & FAQ, read 4 December 2026; 2026 Budget Speech)")) }
+
 def model : GlobalModel :=
   { KiGlobal.model.forYear plan with
-    families := (KiGlobal.model.forYear plan).families ++ [businessFamily26] }
+    families := (KiGlobal.model.forYear plan).families ++ [businessFamily26, kpfEmployerFamily26] }
 
 #guard (KiGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
