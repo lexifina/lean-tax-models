@@ -504,11 +504,11 @@ def unsupported (g : CanonGlobal) : List String :=
 --    Delta = R$ 20,000 (~USD 3,800/yr)
 private def casePurposive : Result := compute {
   grossRevenue := 4000000, stateSublimit := sublimitOptIn,
-  impededRevenue := some 1000000, icmsRateBp := 1800, icmsInputCredits := 80000,
+  impededRevenue? := some 1000000, icmsRateBp := 1800, icmsInputCredits := 80000,
   selicBp := 1000, daysLate := 61, citationMode := .purposive }
 private def caseLiteral : Result := compute {
   grossRevenue := 4000000, stateSublimit := sublimitOptIn,
-  impededRevenue := some 1000000, icmsRateBp := 1800, icmsInputCredits := 80000,
+  impededRevenue? := some 1000000, icmsRateBp := 1800, icmsInputCredits := 80000,
   selicBp := 1000, daysLate := 61, citationMode := .literal }
 
 #guard casePurposive.status == .midYearExisting
@@ -566,5 +566,16 @@ private def caseBoth : Result := compute {
 -- 9. Prior-year <=20% excess carrying full-year impediment into 2026 (art. 20 § 1º-A)
 #guard (compute { grossRevenue := 3000000, priorYearSublimitExceeded := true, taxKind := .iss, issRateBp := 500 }).status == .priorYearCarryover
 #guard (compute { grossRevenue := 3000000, priorYearSublimitExceeded := true, taxKind := .iss, issRateBp := 500 }).issDiff == 150000
+
+
+-- 10. Opt-in R$ 1,800,000 sublimit boundary (art. 19 caput): +20% = R$ 2,160,000
+#guard (compute { grossRevenue := 2160000, stateSublimit := sublimitOptIn }).status == .deferredNextYear
+#guard (compute { grossRevenue := 2160001, stateSublimit := sublimitOptIn }).status == .midYearExisting
+
+-- 11. EPP general ceiling check (art. 3º II: R$ 4,800,000) & includePaymentMonthOnePct := false
+#guard (compute { grossRevenue := 4800000 }).exceedsEppCap == false
+#guard (compute { grossRevenue := 4800001 }).exceedsEppCap == true
+#guard totalInterestBp { selicBp := 1000, daysLate := 61, includePaymentMonthOnePct := false } == 1000
+#guard totalInterestBp { selicBp := 0, daysLate := 0, includePaymentMonthOnePct := true } == 0
 
 end BrGlobal.Y2026.Req57SimplesSublimit
