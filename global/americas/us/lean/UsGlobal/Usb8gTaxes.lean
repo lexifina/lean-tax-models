@@ -589,10 +589,157 @@ def arPtetCharges (g : CanonGlobal) : List Charge :=
       (level := .state)
       (statute := s!"Ark. Code Ann. § 26-65-101 et seq.; 26 CAR §§ 133-102(1), 133-105(a)(1)-(2) (TY{g.year}): ordinary net income at {ordBp} bp, net capital gains at {cgBp} bp (50% of top individual rate)")]
 
+/-! ## TY2026 Arkansas Real Property Tax & Homestead Credit (Ark. Code Ann. §§ 26-26-303, 26-26-1118)
+    and Public Utility / Carrier Ad Valorem Property Tax (Ark. Code Ann. §§ 26-24-101 to 123, 26-26-1601 to 1803) -/
+
+/-- Percent JSON number as fraction * 10^8 (half up). -/
+def pctE8? (j : Json) (k : String) : Option Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) =>
+    let d : Int := (10 : Int) ^ n.exponent
+    some ((2 * n.mantissa * 1000000 + d) / (2 * d))
+  | _ => none
+
+/-- Millage rate JSON number (1 mill = $1 per $1,000 assessed value) as fraction * 10^8 (half up). -/
+def millsE8? (j : Json) (k : String) : Option Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) =>
+    let d : Int := (10 : Int) ^ n.exponent
+    some ((2 * n.mantissa * 100000 + d) / (2 * d))
+  | _ => none
+
+/-- Official AACD 2025 Millage Report for 2026 Collections statewide average overall total:
+    48.77 mills = 4.877% of assessed value (4,877,000 * 10^-8). -/
+def arAvgMillageE8 : Int := 4877000
+
+/-- Ark. Code Ann. § 26-26-303 (Act 153 of 1955): uniform 20% assessment ratio of market value. -/
+def arAssessed (market : Int) : Int := divR .halfUp (pos market * 2000) 10000
+
+/-- Ark. Code Ann. § 26-26-1118(a)(1)(A) (Act 174 of 2026, eff. assessment years beginning on or after Jan 1, 2026):
+    nonrefundable homestead property tax credit of $675 per homestead per year. -/
+def arHomesteadCredit26 : Int := 675
+
+def arRateE8 (j : Json) : Int × String :=
+  match pctE8? j "localRatePct" with
+  | some r => (pos r, s!"localRatePct {pos r} x 1e-8")
+  | none =>
+    match millsE8? j "millageRate" with
+    | some r => (pos r, s!"millageRate {pos r} x 1e-8")
+    | none => (arAvgMillageE8, "AACD 2025 Millage Report (2026 collections) statewide avg 48.77 mills")
+
+def isRealtyKind (k : String) : Bool := k == "home" || k == "realEstate" || k == "land"
+
+def mkArPropCharge (name : String) (assessed gross credit : Int) (lvl : TaxKernel.Global.Level) (evt stat : String) : Charge :=
+  let c := charge .propertyRecurrent name assessed id (fun _ => gross) (event := evt) (level := lvl) (statute := stat)
+  { c with credit := credit, due := pos (gross - credit) }
+
+/-- TY2026 Arkansas local real property tax (Ark. Code Ann. §§ 26-26-303, 26-26-1118; Act 174 of 2026).
+    Supports both `assets` entries (kind home/realEstate/land in AR) and explicit `homeValue`/`arProperty` inputs.
+    Guarded strictly to TY2026; nonrefundable $675 homestead credit applied at most once per household. -/
+def arProp26Charges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  let hst := strField h "usState"
+  let assets := arr (g.raw.getObjValD "assets")
+  let arAssets := assets.zipIdx.filter fun (j, _) =>
+    let r0 := strField j "region"
+    let r := if r0 == "" && hst == "AR" then "AR" else r0
+    isRealtyKind (strField j "kind") && r == "AR"
+  if !arAssets.isEmpty then
+    let firstHomeIdx : Option Nat :=
+      (arAssets.find? (fun (j, _) => strField j "kind" == "home")).map (·.2)
+    let (charges, _) := arAssets.foldl (fun (acc, usedHs) (j, i) =>
+      let v := pos (intField j "value")
+      let av := if has j "assessed" then pos (intField j "assessed")
+        else if has j "assessedPropertyValue" then pos (intField j "assessedPropertyValue")
+        else arAssessed v
+      if av <= 0 then (acc, usedHs) else
+      let (rE8, rNote) := arRateE8 j
+      let gross := divR .halfUp (av * rE8) 100000000
+      let isMain := firstHomeIdx == some i
+      let isHs :=
+        if has j "homestead" then boolField j "homestead" false
+        else if has j "primaryResidence" then boolField j "primaryResidence" false
+        else isMain
+      let cred := if isHs && !usedHs then min gross arHomesteadCredit26 else 0
+      let stat := s!"Ark. Code Ann. § 26-26-303 (20% assessment ratio), § 26-26-1118(a)(1)(A) (Act 174 of 2026, $675 homestead credit); value {v}, assessed {av}, {rNote}, credit {cred}"
+      (acc ++ [mkArPropCharge "Arkansas local property tax" av gross cred .local s!"asset {i+1}" stat], usedHs || isHs)
+    ) ([], false)
+    charges
+  else
+    let optObj : Option Json :=
+      if has h "arProperty" then some (h.getObjValD "arProperty")
+      else if has g.raw "arProperty" then some (g.raw.getObjValD "arProperty")
+      else if hst == "AR" && (has h "homeValue" || has h "assessedPropertyValue" && !has h "entityType") then some h
+      else if strField g.raw "usState" == "AR" && (has g.raw "homeValue" || has g.raw "assessedPropertyValue" && !has g.raw "entityType") then some g.raw
+      else none
+    match optObj with
+    | none => []
+    | some o =>
+      let v := pos (max (intField o "homeValue") (intField o "marketValue"))
+      let av := if has o "assessed" then pos (intField o "assessed")
+        else if has o "assessedPropertyValue" then pos (intField o "assessedPropertyValue")
+        else arAssessed v
+      if av <= 0 then [] else
+      let (rE8, rNote) := arRateE8 o
+      let gross := divR .halfUp (av * rE8) 100000000
+      let isHs :=
+        if has o "primaryResidence" then boolField o "primaryResidence" false
+        else if has o "homestead" then boolField o "homestead" false
+        else true
+      let cred := if isHs then min gross arHomesteadCredit26 else 0
+      let stat := s!"Ark. Code Ann. § 26-26-303 (20% assessment ratio), § 26-26-1118(a)(1)(A) (Act 174 of 2026, $675 homestead credit); value {v}, assessed {av}, {rNote}, credit {cred}"
+      [mkArPropCharge "Arkansas local property tax" av gross cred .local "" stat]
+
+def isArDfaCarrier (et : String) : Bool :=
+  et == "carrier" || et == "motor_carrier" || et == "motorcarrier" || et == "airline" ||
+  et == "barge" || et == "barge_line" || et == "private_car" || et == "privatecar" || et == "bus_line"
+
+def isArCountyUtility (et : String) : Bool :=
+  et == "utility" || et == "public_utility" || et == "railroad" || et == "telecom" ||
+  et == "telecommunications" || et == "pipeline" || et == "electric_utility" ||
+  et == "gas_utility" || et == "water_utility" || et == "cable"
+
+def arAdValoremInput (g : CanonGlobal) : Option Json :=
+  let h := hr g
+  let c := g.raw.getObjValD "company"
+  if has c "arAdValorem" then some (c.getObjValD "arAdValorem")
+  else if has g.raw "arAdValorem" then some (g.raw.getObjValD "arAdValorem")
+  else if has h "arAdValorem" then some (h.getObjValD "arAdValorem")
+  else if strField c "usState" == "AR" && has c "entityType" then some c
+  else if strField g.raw "usState" == "AR" && has g.raw "entityType" then some g.raw
+  else if strField h "usState" == "AR" && has h "entityType" then some h
+  else none
+
+/-- TY2026 Arkansas public utility and carrier ad valorem property tax
+    (Ark. Code Ann. §§ 26-24-101 to 123, 26-26-1601 to 1803; APSC Tax Division / DFA).
+    Utilities/railroads certified to counties (.local); motor carriers/airlines/barge lines/private cars billed by DFA (.state). -/
+def arUtilAdValorem26Charges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  match arAdValoremInput g with
+  | none => []
+  | some o =>
+    let et := (strField o "entityType").toLower
+    let isDfa := isArDfaCarrier et
+    let isCty := isArCountyUtility et
+    if !isDfa && !isCty then [] else
+    let mv := pos (max (intField o "marketValue") (intField o "propertyValue"))
+    let av := if has o "assessedPropertyValue" then pos (intField o "assessedPropertyValue")
+      else if has o "assessed" then pos (intField o "assessed")
+      else arAssessed mv
+    if av <= 0 then [] else
+    let (rE8, rNote) := arRateE8 o
+    let due := divR .halfUp (av * rE8) 100000000
+    let lvl : TaxKernel.Global.Level := if isDfa then .state else .local
+    let collector := if isDfa then "DFA" else "county"
+    [charge .propertyRecurrent s!"Arkansas public utility and carrier ad valorem property tax ({collector})"
+      av id (fun _ => due) (level := lvl)
+      (statute := s!"Ark. Code Ann. §§ 26-24-101 to 123, 26-26-1601 to 1803, 26-26-303 (TY2026): APSC Tax Division unitary assessment ({et}), assessed {av}, {rNote}")]
+
 def family : Family :=
-  { name := "1100 Arkansas TY2025 individual income tax and TY2025-2026 elective PTET",
-    covers := [.pit, .cit],
-    run := fun _ g _ => arPit25Charges g ++ arPtetCharges g }
+  { name := "1100/4100 Arkansas TY2025 PIT, TY2025-2026 PTET, and TY2026 property taxes",
+    covers := [.pit, .cit, .propertyRecurrent],
+    run := fun _ g _ => arPit25Charges g ++ arPtetCharges g ++ arProp26Charges g ++ arUtilAdValorem26Charges g }
 
 def families : List Family := [family]
 
@@ -613,6 +760,11 @@ def families : List Family := [family]
 #guard divR .halfUp (100000 * ptetOrdRateBp 2026) BP == 3700
 #guard divR .halfUp (50000 * ptetCgRateBp 2025) BP == 975
 #guard divR .halfUp (50000 * ptetCgRateBp 2026) BP == 925
+-- Hand-verified TY2026 AR property tax & utility ad valorem figures
+#guard arAssessed 250000 == 50000
+#guard divR .halfUp (50000 * arAvgMillageE8) 100000000 == 2439
+#guard pos (divR .halfUp (50000 * arAvgMillageE8) 100000000 - arHomesteadCredit26) == 1764
+#guard divR .halfUp (1000000 * arAvgMillageE8) 100000000 == 48770
 
 end ArTaxes
 

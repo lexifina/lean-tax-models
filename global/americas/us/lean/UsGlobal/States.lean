@@ -3179,6 +3179,237 @@ def nmPropertyCharge (g : CanonGlobal) (j : Json) (ev : String) : Option Charge 
     (event := ev) (level := .local)
     (statute := s!"NMSA 1978 §§ 7-37-3 (1/3 tax ratio = {uncappedTaxable}), 7-36-21.2(A) (103%/106.1% residential cap = {cappedTaxable}), 7-36-21.3(A),(F) (age 65+/disabled freeze MGI <= 44200, taxable = {taxable}), 7-37-4(A) (head-of-family {headEx}), 7-37-5(B)-(C) (veteran {vetEx}), 7-37-5.1(B)-(C) (disabled veteran {disPct}% = {disVetEx}), 7-37-7(B) (max general operating rate {statMaxCents}/100 mills), 7-37-7.1(A) (yield-controlled operating rate {effOpCents}/100 mills); net taxable {netTaxable}, total rate {totalRateCents}/100 mills"))
 
+/-- uso10 (2026-12-04): Oregon local ad valorem property tax under Measure 5/50
+(Or. Const. art. XI, §§ 11, 11b), 2026 senior/disabled homestead property tax deferral
+(Or. Laws 2025, ch. 449 / HB 3712; ORS 311.668), and 2026 property tax exemptions
+(Or. Laws 2025: HB 2074 ch. 191 / ORS 307.864 vertical housing; HB 2077 ch. 192 / ORS 307.541
+nonprofit low-income rental; HB 2078 ch. 193 / Or. Laws 2017 c.624 multi-unit rental;
+HB 2316 ch. 481 / ORS 307.561 home start lands; HB 3190 ch. 209 / ORS 358.505 historic property;
+SB 99 ch. 531 / Or. Laws 2016 c.96 brownfield development).
+Official sources:
+- OR DOR "A Brief History of Oregon Property Taxation" (150-303-405-1, SHA256 611f3c87...):
+  "limits of $5 per $1,000 real market value for school taxes and $10 per $1,000 real market value
+  for general government taxes apply only to operating taxes, not bonds";
+  "Measure 50 limited the annual growth in assessed value to 3 percent ... assessed value may not
+  exceed real market value."
+- OR DOR Senior/Disabled Property Tax Deferral page (https://www.oregon.gov/dor/programs/property/pages/deferral.aspx,
+  2026-12-04, SHA256 b77740f4...) & Pub 150-490-015 (Rev. 08-21-25, SHA256 ddb30125...):
+  "The household income limit for 2026 is $70,000", "Real market value (RMV) minimum cap amount
+  for 2026 increased to $301,000", "less than 150 percent of the county's median value",
+  "62 years old or older, or Disabled", "net worth is less than $500,000", "6 percent interest yearly".
+- Oregon LRO Research Report #4-25 (2025 Legislative Session Summary of Revenue Measures,
+  SHA256 1402372a...) &
+  OR DOR 2027-29 Tax Expenditure Report (SHA256 2ddc16c8...):
+  HB 2074 (ch. 191, ORS 307.864, sunset 12-31-2031, up to 80% partial exemption for 10 years);
+  HB 2077 (ch. 192, ORS 307.541, sunset 06-30-2033); HB 2078 (ch. 193, sunset 01-01-2033);
+  HB 2316 (ch. 481, ORS 307.561, sunset 12-31-2031); HB 3190 (ch. 209, ORS 358.505, TY 2026-27+,
+  sunset 06-30-2032); SB 99 (ch. 531, sunset 01-01-2033).
+Conditions modelled: usState="OR" with explicit property/exemption/homestead inputs; Measure 5/50
+(years 2025 & 2026); HB 3712 deferral and 2025-enacted exemptions guarded strictly to year 2026.
+Not modelled: local taxing district opt-outs, urban renewal division of tax, manufactured structure
+fees, disqualifying-event lien recapture, local code-area permanent rates when omitted. -/
+def orPropertyCharge (year : Int) (hrJson j : Json) (ev : String) : Option Charge :=
+  if year != 2025 && year != 2026 then none else
+  let rmv := pos (intField j "realMarketValue")
+  let rawAv :=
+    if has j "assessedValue" then pos (intField j "assessedValue")
+    else if has j "priorMav" then divR .down (pos (intField j "priorMav") * 103) 100
+    else rmv
+  -- Or. Const. art. XI, § 11 (Measure 50): assessed value = min(MAV, RMV).
+  let av := if rmv > 0 && rawAv > 0 then min rawAv rmv else if rawAv > 0 then rawAv else rmv
+  -- 2026 property tax exemptions (Or. Laws 2025: HB 2074, 2077, 2078, 2316, 3190, SB 99).
+  let vhdzExempt : Int :=
+    if year == 2026 && boolField j "verticalHousingExemption" then
+      let pct :=
+        if has j "verticalHousingExemptPct" then clamp 0 80 (intField j "verticalHousingExemptPct" 80)
+        else if has j "equalizedFloors" then min 80 (pos (intField j "equalizedFloors") * 20)
+        else 80
+      divR .halfUp (av * pct) 100
+    else 0
+  let nonprofitExempt : Int :=
+    if year == 2026 && boolField j "nonprofitLowIncomeRental" then av else 0
+  let multiUnitExempt : Int :=
+    if year == 2026 && boolField j "multiUnitRentalExemption" then
+      let pct := clamp 0 100 (intField j "exemptPct" 100)
+      divR .halfUp (av * pct) 100
+    else 0
+  let homeStartExempt : Int :=
+    if year == 2026 && boolField j "homeStartLandExemption" then
+      if has j "landAssessedValue" then min av (pos (intField j "landAssessedValue")) else av
+    else 0
+  let historicExempt : Int :=
+    if year == 2026 && boolField j "historicSpecialAssessment" && has j "applicationRmv" then
+      pos (av - pos (intField j "applicationRmv"))
+    else 0
+  let brownfieldExempt : Int :=
+    if year == 2026 && boolField j "brownfieldExemption" then
+      let pct := clamp 0 100 (intField j "exemptPct" 100)
+      divR .halfUp (av * pct) 100
+    else 0
+  let exempt := min av (vhdzExempt + nonprofitExempt + multiUnitExempt + homeStartExempt + historicExempt + brownfieldExempt)
+  let taxableAv := pos (av - exempt)
+  -- Or. Const. art. XI, § 11b (Measure 5): $5/$1,000 RMV school cap, $10/$1,000 RMV general gov cap;
+  -- bond levies are exempt from Measure 5 limits; no general state property tax levy.
+  let hasSplitRates :=
+    has j "schoolMillage" || has j "govMillage" || has j "schoolRate100k" || has j "govRate100k"
+  let hasCombRate := has j "millage" || has j "millRate100k" || has j "taxRateBp"
+  let bondRate100k :=
+    if has j "bondRate100k" then pos (intField j "bondRate100k")
+    else if has j "bondMillage" then pos (intField j "bondMillage") * 100
+    else 0
+  let bondTax := divR .halfUp (taxableAv * bondRate100k) 100000
+  let grossTax : Int :=
+    if hasSplitRates then
+      let sRate :=
+        if has j "schoolRate100k" then pos (intField j "schoolRate100k")
+        else pos (intField j "schoolMillage") * 100
+      let gRate :=
+        if has j "govRate100k" then pos (intField j "govRate100k")
+        else pos (intField j "govMillage") * 100
+      let rawSchool := divR .halfUp (taxableAv * sRate) 100000
+      let rawGov := divR .halfUp (taxableAv * gRate) 100000
+      let schoolTax := if rmv > 0 then min rawSchool (divR .halfUp (rmv * 5) 1000) else rawSchool
+      let govTax := if rmv > 0 then min rawGov (divR .halfUp (rmv * 10) 1000) else rawGov
+      schoolTax + govTax + bondTax
+    else if hasCombRate then
+      let rawOp :=
+        if has j "millRate100k" then divR .halfUp (taxableAv * pos (intField j "millRate100k")) 100000
+        else if has j "millage" then divR .halfUp (taxableAv * pos (intField j "millage")) 1000
+        else bp taxableAv (pos (intField j "taxRateBp"))
+      let opTax := if rmv > 0 then min rawOp (divR .halfUp (rmv * 15) 1000) else rawOp
+      opTax + bondTax
+    else
+      bondTax
+  -- Or. Laws 2025, ch. 449 (HB 3712); ORS 311.668: 2026 senior/disabled homestead deferral.
+  let hhAge :=
+    if has j "age" then intField j "age" 0
+    else match (arr (hrJson.getObjValD "adults")).head? with
+      | some a => intField a "age" 0
+      | none => 0
+  let hhInc :=
+    if has j "householdIncome" then intField j "householdIncome" 0
+    else if has hrJson "householdIncome" then intField hrJson "householdIncome" 0
+    else (arr (hrJson.getObjValD "adults")).foldl (fun acc a => acc + pos (intField a "wages")) 0
+  let rmvCap :=
+    if has j "countyMedianRmv" then max 301000 (divR .halfUp (pos (intField j "countyMedianRmv") * 150) 100)
+    else 301000
+  let deferralEligible :=
+    year == 2026 && boolField j "homestead"
+    && (hhAge >= 62 || boolField j "disabled")
+    && hhInc <= 70000
+    && (!has j "netWorth" || intField j "netWorth" 0 < 500000)
+    && (!has j "yearsInHome" || intField j "yearsInHome" 0 >= 5
+        || boolField j "downsizedFromDeferral" || boolField j "survivingSpouseOrDisabledHeir")
+    && (rmv == 0 || rmv <= rmvCap)
+  let dueTax := if deferralEligible then 0 else grossTax
+  let rateNote :=
+    if hasSplitRates || hasCombRate || bondRate100k > 0 then "local district rates with Measure 5 caps"
+    else "no general state property tax; local district rate not supplied"
+  let deferNote :=
+    if deferralEligible then "; ORS 311.668 / HB 3712 (2026) homestead deferral applied (due $0; 6% simple annual interest lien)"
+    else ""
+  some (charge .propertyRecurrent "Real property tax (OR)" av (fun _ => taxableAv)
+    (fun _ => dueTax)
+    (event := ev) (level := .local)
+    (statute := s!"Or. Const. art. XI, §§ 11, 11b (Measure 50 AV={av}, exempt={exempt}, taxable={taxableAv}; Measure 5 $5/$1,000 school & $10/$1,000 gov RMV caps; {rateNote}); Or. Laws 2025 HB 2074/2077/2078/2316/3190, SB 99, HB 3712{deferNote}"))
+
+/-- Parse a JSON number (integer or decimal) scaled by 10^scale (truncating extra digits).
+    For example, jsonNumScaled j "millage" 3 18000 turns 5.748 -> 5748, 18 -> 18000. -/
+def jsonNumScaled (j : Json) (k : String) (scale : Nat) (d : Int := 0) : Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) =>
+    let p : Nat := n.exponent
+    if p <= scale then
+      n.mantissa * (10 ^ (scale - p) : Nat)
+    else
+      n.mantissa / (10 ^ (p - scale) : Nat)
+  | _ => d
+
+def hasDecimalNum (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .ok (.num n) => n.exponent > 0
+  | _ => false
+
+/-- 2026 Florida school-district homestead fallback when FloridaHomestead.chargeFor declines
+    decimal millage or omitted specialBenefitAssessment (Fla. Stat. § 196.031(1)(a), 2026). -/
+def flSchoolApproved26 (y : Int) (j : Json) : Bool :=
+  y == 2026 && FloridaHomestead.requested j && boolField j "schoolDistrictLevy" &&
+    !boolField j "specialBenefitAssessment" && boolField j "flNoOtherExemptions" &&
+    has j "flAssessedValue" && (hasDecimalNum j "millage" || !has j "specialBenefitAssessment")
+
+/-- 2026 Texas school district ad valorem property tax (Tex. Tax Code §§ 11.13(b)-(c), 11.131,
+    11.133, 11.134, 11.26(a); Tex. Educ. Code §§ 45.003(d), 45.0031(a), 48.202(a-1), 48.255(b)(1),
+    48.2551(b), 48.2552(b)). All official Texas statutes read 2026-12-04 (S.B. 4 & S.B. 23, eff.
+    Nov 4, 2025, in force for TY 2026). -/
+def txSchoolPropertyCharge26 (j hh : Json) (ev : String) : Option Charge :=
+  let v := pos (intField j "assessmentValue" (intField j "value" 0))
+  let isHome := boolField j "homestead"
+  let age := intField j "age" (intField hh "age" 0)
+  let isSeniorOrDisabled := age >= 65 || boolField j "disabled" || boolField hh "disabled"
+  let vet100 := boolField j "disabledVeteran100Pct" || boolField j "disabledVeteranSurvivingSpouse"
+  let taxable :=
+    if !isHome then v
+    else if vet100 then 0
+    else
+      let baseEx : Int := 140000
+      let addEx : Int := if isSeniorOrDisabled then 60000 else 0
+      pos (v - (baseEx + addEx))
+  -- Tex. Educ. Code § 48.255(b)(1): statutory SCP ceiling 93% ($0.93/$100 = 9300 per $1,000,000).
+  let scpPerM := pos (jsonNumScaled j "stateCompressionPct" 4 9300)
+  let pyMcr := pos (jsonNumScaled j "priorMcr" 4 scpPerM)
+  -- Tex. Educ. Code § 48.2551(b)(1): if DPV growth >= 2.5%, MCR = 1.025 * PYMCR / (1 + g);
+  -- § 48.2551(b)(2): capped at SCP * $1.00; § 48.2552(b): 90% equity band floor.
+  let gBp := intField j "districtPropertyValueGrowthBp" (jsonNumScaled j "districtPropertyValueGrowth" 4 0)
+  let compressed := if gBp >= 250 then divR .down (pyMcr * 10250) (10000 + gBp) else pyMcr
+  let mcr := max (min compressed scpPerM) (divR .down (scpPerM * 90) 100)
+  -- Tex. Educ. Code §§ 45.003(d), 48.202(a-1)(1): enrichment capped at $0.17/$100 (17 pennies: 8 golden + 9 copper).
+  -- Tex. Educ. Code § 45.0031(a): I&S bond tax capped at $0.50/$100 (50 pennies).
+  let enrich := clamp 0 17 (intField j "enrichmentPennies" 0)
+  let isPen := clamp 0 50 (intField j "isPennies" 0)
+  let ratePerM :=
+    if has j "millage" then pos (jsonNumScaled j "millage" 3 0)
+    else mcr + enrich * 100 + isPen * 100
+  let rawTax := divR .down (taxable * ratePerM) 1000000
+  -- Tex. Tax Code § 11.26(a): age 65+/disabled school tax ceiling freeze.
+  let finalTax :=
+    if isHome && isSeniorOrDisabled && has j "priorSchoolTaxCeiling" then
+      min rawTax (pos (intField j "priorSchoolTaxCeiling"))
+    else rawTax
+  some (charge .propertyRecurrent "School district property tax (Texas)" v (fun _ => taxable)
+    (fun _ => finalTax) (event := ev) (level := .local)
+    (statute := "Tex. Tax Code §§ 11.13(b)-(c) ($140,000 school homestead exemption + $60,000 age 65+/disabled, S.B. 4 & S.B. 23 eff. Nov 4, 2025 for TY 2026), §§ 11.131/11.133/11.134 (100% disabled veteran / surviving spouse total exemption), § 11.26(a) (age 65+/disabled school tax ceiling); Tex. Educ. Code §§ 48.255(b)(1) (93% statutory SCP ceiling), 48.2551(b) (MCR growth compression at >=2.5%), 48.2552(b) (90% MCR equity floor), 45.003(d) ($0.17/$100 M&O enrichment cap), 45.0031(a) ($0.50/$100 I&S cap), 48.202(a-1) (8 golden / 9 copper pennies); statutes.capitol.texas.gov read 2026-12-04"))
+
+/-- 2026 (FY27) Vermont education property tax and income-sensitivity Property Tax Credit.
+    VT Dept. of Taxes Education Tax Rate Calculations FAQs (https://tax.vermont.gov/property/education-property-tax-rates/faqs,
+    read 2026-12-04): FY27 (2026-2027) statewide nonhomestead rate $1.643/$100, homestead property yield $9,401
+    (base $1.00/$100), income yield $12,960 (base 2%), parity per-pupil spending $15,446.
+    VT Dept. of Taxes Property Tax Credit (https://tax.vermont.gov/property/property-tax-credit, read 2026-12-04):
+    leased > 182 days -> nonhomestead (32 V.S.A. §§ 5401(7), 5410); 2026 claim max household income $115,400;
+    max state education credit $5,600 (32 V.S.A. § 6066(a)). -/
+def vtEdPropertyCharge26 (j : Json) (ev : String) : Option Charge :=
+  let av := pos (intField j "assessmentValue" (intField j "value" 0))
+  let leased := intField j "leasedDays" 0
+  let isHomestead := boolField j "homestead" && leased <= 182
+  let spending := pos (intField j "districtPerPupilSpending" 15446)
+  -- Per $1,000,000 of assessed value: $1.643/$100 = 16430 per $1,000,000.
+  let ratePerM :=
+    if !isHomestead then 16430
+    else if has j "districtPerPupilSpending" then divR .down (spending * 10000) 9401
+    else 16430
+  let grossTax := divR .down (av * ratePerM) 1000000
+  let netTax :=
+    if isHomestead && has j "householdIncome" then
+      let hhInc := pos (intField j "householdIncome")
+      if hhInc <= 115400 then
+        let incLiability := divR .down (hhInc * spending * 2) 1296000
+        let credit := min 5600 (pos (grossTax - incLiability))
+        pos (grossTax - credit)
+      else grossTax
+    else grossTax
+  some (charge .propertyRecurrent "Education property tax (Vermont)" av (fun _ => av)
+    (fun _ => netTax) (event := ev) (level := .state)
+    (statute := "32 V.S.A. §§ 5401(7), 5410 (homestead leased >182 days classified nonhomestead), § 6066(a) (Property Tax Credit); VT Dept. of Taxes FY27 (2026-2027) Education Tax Rate FAQs & PTC page read 2026-12-04: statewide nonhomestead rate $1.643/$100, homestead property yield $9,401 ($1.00/$100 base), income yield $12,960 (2% base), parity spending $15,446, 2026 claim max household income $115,400, max state education credit $5,600 (housesite cap and low-income circuit breaker not modelled)"))
+
 def propertyCharges (g : CanonGlobal) : List Charge :=
   let ksHrProp : List Charge :=
     if g.year == 2026 && strField (hr g) "usState" == "KS" && has (hr g) "property" then
@@ -3200,6 +3431,11 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       let hhAssets := arr ((hr g).getObjValD "assets")
       if !hhAssets.isEmpty then hhAssets
       else if nycRegion (hr g) && (boolField (hr g) "coopCondo" || has (hr g) "section581Value" || has (hr g) "marketValue") then [hr g]
+      else if has (hr g) "propertyState" &&
+          (boolField (hr g) "schoolDistrictLevy" || has (hr g) "priorAssessedValue" || has (hr g) "justValue"
+            || has (hr g) "leasedDays" || has (hr g) "householdIncome" || has (hr g) "priorSchoolTaxCeiling"
+            || boolField (hr g) "disabledVeteran100Pct" || has (hr g) "districtPropertyValueGrowth"
+            || has (hr g) "enrichmentPennies") then [hr g]
       else []
     else []
   let nmHrProp : List Charge :=
@@ -3209,7 +3445,18 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       | some ch => [ch]
       | none => []
     else []
-  ksHrProp ++ ctHrProp ++ nmHrProp ++ nyNonNycPropertyCharges g ++ propItems.zipIdx.filterMap fun (j, i) =>
+  let orHrProp : List Charge :=
+    if (g.year == 2025 || g.year == 2026) && strField (hr g) "usState" == "OR"
+        && (has (hr g) "assessedValue" || has (hr g) "realMarketValue"
+            || boolField (hr g) "homestead" || boolField (hr g) "verticalHousingExemption"
+            || boolField (hr g) "nonprofitLowIncomeRental" || boolField (hr g) "multiUnitRentalExemption"
+            || boolField (hr g) "homeStartLandExemption" || boolField (hr g) "historicSpecialAssessment"
+            || boolField (hr g) "brownfieldExemption") then
+      match orPropertyCharge g.year (hr g) (hr g) "property" with
+      | some ch => [ch]
+      | none => []
+    else []
+  ksHrProp ++ ctHrProp ++ nmHrProp ++ nyNonNycPropertyCharges g ++ orHrProp ++ propItems.zipIdx.filterMap fun (j, i) =>
     let isNyc := nycRegion j
     if !has j "propertyState" && !isNyc then none else
     let st := strField j "propertyState"
@@ -3270,7 +3517,50 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
           (event := ev) (level := .local)
           (statute := stNote))
     else if st == "FL" then
-      if FloridaHomestead.requested j then FloridaHomestead.chargeFor g.year j ev else
+      if FloridaHomestead.requested j then
+        match FloridaHomestead.chargeFor g.year j ev with
+        | some ch => some ch
+        | none =>
+          if flSchoolApproved26 g.year j then
+            -- uso13 (2026-12-04): Fla. Stat. § 196.031(1)(a) (2026, fl_senate_2026_196.031.body, SHA256 13143c2d...):
+            -- $25,000 school-district homestead exemption with decimal millage support (e.g. 5.748 mills).
+            let assessed := pos (intField j "flAssessedValue")
+            let ex := if boolField j "homestead" then min 25000 assessed else 0
+            let av := pos (assessed - ex)
+            let milliMills := pos (jsonNumScaled j "millage" 3 18000)
+            some (charge .propertyRecurrent "Ad valorem tax (Florida)" assessed (fun _ => av)
+              (fun b => divR .down (b * milliMills) 1000000) (event := ev) (level := .local)
+              (statute := "Fla. Stat. § 196.031(1)(a), 2026 (official Senate edition, SHA256 13143c2d...): 'exemption from all taxation, except for assessments for special benefits, up to the assessed valuation of $25,000'; approved school-district levy with decimal millage"))
+          else none
+      else if g.year == 2026 && (has j "priorAssessedValue" || has j "justValue") then
+        -- uso13 (2026-12-04): Fla. Stat. § 193.155(1) (Save Our Homes cap: lesser of 3% or CPI-U = 2.7% for 2026 per FL DOR
+        -- Revised Jan 2026 bulletin, SHA256 dd22d6f5..., applies to ALL levies including school levies);
+        -- Fla. Stat. §§ 193.1554(2)-(3), 193.1555(2)-(3) (10% non-homestead cap applies 'For all levies other than school district levies').
+        let jv := pos (intField j "justValue" v)
+        let prior := pos (intField j "priorAssessedValue" jv)
+        let isHome := boolField j "homestead"
+        let isSchool := boolField j "schoolDistrictLevy"
+        let assessed :=
+          if isHome then
+            let cpiBp := min 300 (intField j "cpiBp" 270)
+            let soh := min jv (prior + bp prior cpiBp)
+            pos (soh - min 500000 (pos (intField j "portedDifferential")))
+          else if isSchool then
+            jv
+          else
+            min jv (prior + bp prior 1000)
+        if flHomesteadUnresolved j assessed then none else
+        let homesteadExemption :=
+          if !isHome then 0
+          else if isSchool then min 25000 assessed
+          else if assessed ≤ 75000 then min 25000 assessed + pos (assessed - 50000)
+          else 50000
+        let av := pos (assessed - homesteadExemption)
+        let milliMills := pos (jsonNumScaled j "millage" 3 18000)
+        some (charge .propertyRecurrent "Ad valorem tax (Florida)" jv (fun _ => av)
+          (fun b => divR .down (b * milliMills) 1000000) (event := ev) (level := .local)
+          (statute := "Fla. Stat. § 193.155(1) (2026 Save Our Homes cap: lesser of 3% or 2.7% CPI-U per FL DOR Jan 2026 bulletin, applies to all levies including school levies); §§ 193.1554(3), 193.1555(3) (10% non-homestead cap applies only to non-school levies); § 196.031(1)(a) ($25,000 school homestead exemption)"))
+      else
       let cap := min 300 (intField j "cpiBp" 290)
       let b0 := pos (intField j "baseYearValue" v)
       let soh := if boolField j "homestead" then min v (Nat.repeat (fun x => x + bp x cap) (intField j "yearsSinceBase" 0).toNat b0) else v
@@ -3333,6 +3623,11 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       ctPropertyCharge g.year j (hr g) ev
     else if st == "NM" && g.year == 2026 then
       nmPropertyCharge g j ev
+    else if st == "TX" && g.year == 2026 && boolField j "schoolDistrictLevy" then
+      txSchoolPropertyCharge26 j (hr g) ev
+    else if st == "VT" && g.year == 2026 &&
+        (has j "leasedDays" || has j "householdIncome" || has j "districtPerPupilSpending" || boolField j "schoolDistrictLevy") then
+      vtEdPropertyCharge26 j ev
     else if st == "TN" && !(has j "millage" && has j "assessmentValue") then
       -- usbaws2 (2026-11-30): outside the Davidson Metro ordinances no Tennessee county or city levy is read; the
       -- local rate (millage) and the lawful assessment are facts to supply. No placeholder rate (tnLocalNotes).
@@ -5061,7 +5356,164 @@ def maPropertyF : Family :=
 #guard (maRealEstateCalc "Boston" 600000 true false false false false false false false 45 0 0 0 0 0 0 0 0 true false 0 (-1)) == (16176, 135)
 
 
-def families : List Family := [stateF, waMotorSaleF, sdUiF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
+/-
+VT homestead education property tax & Property Tax Credit (32 V.S.A. § 5402; 32 V.S.A. Ch. 154, §§ 6061, 6066, 6067):
+Verified from official Vermont Department of Taxes publications (fetched 2026-12-04):
+- FS-1038.pdf (Rev. Nov. 2025, https://tax.vermont.gov/sites/tax/files/documents/FS-1038.pdf):
+  "The maximum credit is $5,600 for the education property tax portion and $2,400 for the municipal property tax portion."
+  "Your Household Income did not exceed $115,400 in 2025." (2026 Property Tax Credit claim on Form HS-122 / HI-144).
+- HS-122 2026 PTC Calculator.xls (https://tax.vermont.gov/sites/tax/files/documents/HS-122%202026%20PTC%20Calculator.xls,
+  Last Saved 2026-05-29): exact worksheet formulas for Lines 1-13 and 262-town School Codes table
+  (Burlington HIP 2.44% / Tax400k $4,992 / Tax225k $2,808 / HEV $187; Montpelier 2.27% / $4,661 / $2,622 / $175;
+   Rutland City 2.00% / $4,107 / $2,310 / $154; Brattleboro 2.60% / $5,337 / $3,002 / $200; Stowe 2.36% / $4,835 / $2,720 / $181).
+- FY27 Education Property Tax Rates FAQs (https://tax.vermont.gov/property/education-property-tax-rates/faqs):
+  "The statewide nonhomestead tax rate is $1.643 per $100 of property value."
+  "The homestead property yield is $9,401 which applies to a base rate of $1.00 per $100 of property value."
+  "The income yield is $12,960 which goes with a base income rate of 2%."
+Conditions modelled: homestead status, HS-122 filing (default true), full-year domicile (default true),
+not claimed as dependent (default false), leased <= 182 days (default 0), household income <= $115,400,
+housesite value cap ($400,000 if HI < $90,000; $225,000 if $90,000 <= HI <= $115,400), ownership interest,
+$15,000 housesite exclusion & additional education credit tiers (0.5% / 1.5% / 2.0%) and municipal credit
+(1.5% / 3.0%, max $2,400) for HI <= $47,000, education credit cap $5,600.
+Guarded strictly to tax year 2026 and explicit `usState == "VT"` inputs supplying `propertyValue`, `educationTax`,
+or `municipalTax` (and without `vtHomesteadEduTax2026`). -/
+def vtTownPtcParams (town : String) : Int × Int × Int × Int × Int :=
+  match town.toLower with
+  | "burlington" => (1248, 244, 187, 2808, 4992)
+  | "montpelier" => (1165, 227, 175, 2622, 4661)
+  | "rutland city" => (1027, 200, 154, 2310, 4107)
+  | "brattleboro" => (1334, 260, 200, 3002, 5337)
+  | "stowe" => (1209, 236, 181, 2720, 4835)
+  | _ => (1000, 200, 0, 0, 0)
+
+def vtProperty26Calc (town : String) (propVal : Int) (homestead eligible : Bool) (hi : Int)
+    (edTaxOv muniTaxOv edRatePer100kOv hipBpOv muniRateBpOv nonHomesteadRatePer100kOv : Int)
+    (ownBp lotRent contigEd contigMuni : Int) : Int × Int × Int × Int :=
+  let (tEdPer100k, tHipBp, tHev, tTax225k, tTax400k) := vtTownPtcParams town
+  let edRatePer100k := if edRatePer100kOv > 0 then edRatePer100kOv else tEdPer100k
+  let hipBp := if hipBpOv > 0 then hipBpOv else tHipBp
+  let nonHomeRate := if nonHomesteadRatePer100kOv > 0 then nonHomesteadRatePer100kOv else 1643
+  let grossEd :=
+    if edTaxOv > 0 then edTaxOv
+    else if propVal <= 0 then 0
+    else if homestead then divR .halfUp (propVal * edRatePer100k) 100000
+    else divR .halfUp (propVal * nonHomeRate) 100000
+  let grossMuni :=
+    if muniTaxOv > 0 then muniTaxOv
+    else if propVal > 0 && muniRateBpOv > 0 then divR .halfUp (propVal * muniRateBpOv) 10000
+    else 0
+  if !homestead || !eligible || hi > 115400 then
+    (grossEd, 0, grossMuni, 0)
+  else
+    let own := if ownBp > 0 then min 10000 ownBp else 10000
+    let rawEd := grossEd + pos contigEd
+    let capVal := if hi < 90000 then 400000 else 225000
+    let useTownTable := tTax400k > 0 && edRatePer100kOv == 0 && edTaxOv == 0
+    let capTax :=
+      if useTownTable then (if hi < 90000 then tTax400k else tTax225k)
+      else if propVal > capVal then divR .halfUp (rawEd * capVal) propVal
+      else rawEd
+    let g31 := min capTax rawEd
+    let g32Cents := divR .halfUp (g31 * own) 10000 * 100
+    let g33Cents := if hi <= 0 then 0 else divR .halfUp (hi * hipBp) 100
+    let g34Cents := if g33Cents > g32Cents then 0 else min (g32Cents - g33Cents) 560000
+    let edCreditCents :=
+      if hi > 47000 then g34Cents
+      else
+        let hevCents :=
+          if useTownTable then tHev * 100
+          else if propVal > 0 then divR .halfUp (min 15000 propVal * rawEd * 100) propVal
+          else divR .halfUp (15000 * edRatePer100k) 1000
+        let g37Cents := divR .halfUp (hevCents * own) 10000
+        let g38Cents := pos (g32Cents - g37Cents)
+        let g39Cents := min (g32Cents - min g33Cents g38Cents) 560000
+        let g40Cents := g32Cents - g39Cents
+        let g41Cents :=
+          if hi <= 0 then 0
+          else if hi >= 25000 then hi * 2
+          else if hi >= 10000 then divR .halfUp (hi * 15) 10
+          else divR .halfUp (hi * 5) 10
+        let g42Cents := min (560000 - g39Cents) (pos (g40Cents - g41Cents))
+        min 560000 (max g34Cents g39Cents + g42Cents)
+    let muniCreditCents :=
+      if hi > 47000 then 0
+      else
+        let rawMuni := grossMuni + pos contigMuni
+        let g43Cents := divR .halfUp (rawMuni * 100 * own) 10000 + pos lotRent * 100
+        let g44Cents :=
+          if hi <= 0 then 0
+          else if hi >= 10000 then hi * 3
+          else divR .halfUp (hi * 15) 10
+        min 240000 (pos (g43Cents - g44Cents))
+    let edCredit := divR .halfUp edCreditCents 100
+    let muniCredit := divR .halfUp muniCreditCents 100
+    (pos (grossEd - edCredit), edCredit, pos (grossMuni - muniCredit), muniCredit)
+
+def vtProperty26Charges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  if has g.raw "vtHomesteadEduTax2026" then [] else
+  let src := if g.entity == .company then co g else hr g
+  if strField src "usState" != "VT" then [] else
+  let propVal := pos (intField src "propertyValue" (intField src "housesiteValue" 0))
+  let edTaxOv := pos (intField src "educationTax")
+  let muniTaxOv := pos (intField src "municipalTax")
+  if propVal == 0 && edTaxOv == 0 && muniTaxOv == 0 then [] else
+  let homestead := boolField src "homestead"
+  let town :=
+    let t := strField src "town"
+    if t.isEmpty then strField src "municipality" else t
+  let hs122Filed := if has src "hs122Filed" then boolField src "hs122Filed" else true
+  let domiciled := if has src "domiciledFullYear" then boolField src "domiciledFullYear" else true
+  let dependent := boolField src "claimedAsDependent"
+  let leasedDays := pos (intField src "leasedDays")
+  let eligible := homestead && hs122Filed && domiciled && !dependent && leasedDays <= 182
+  let hi :=
+    if has src "householdIncome" then intField src "householdIncome"
+    else maHouseholdGrossIncome src
+  let edRateOv :=
+    if has src "educationRatePer100k" then pos (intField src "educationRatePer100k")
+    else if has src "educationRateBp" then pos (intField src "educationRateBp") * 10
+    else 0
+  let hipBpOv := pos (intField src "hipBp")
+  let muniRateBpOv := pos (intField src "municipalRateBp")
+  let nonHomeRateOv := pos (intField src "nonhomesteadRatePer100k")
+  let ownBp := if has src "ownershipPctBp" then pos (intField src "ownershipPctBp") else 10000
+  let lotRent := pos (intField src "lotRent")
+  let contigEd := pos (intField src "contiguousEdTax")
+  let contigMuni := pos (intField src "contiguousMuniTax")
+  let (netEd, edCred, netMuni, muniCred) :=
+    vtProperty26Calc town propVal homestead eligible hi edTaxOv muniTaxOv edRateOv hipBpOv muniRateBpOv nonHomeRateOv ownBp lotRent contigEd contigMuni
+  let edLabel :=
+    if homestead then "Vermont homestead education property tax (net of Property Tax Credit)"
+    else "Vermont nonhomestead education property tax"
+  let edCh :=
+    if propVal > 0 || edTaxOv > 0 then
+      [charge .propertyRecurrent edLabel propVal id (fun _ => netEd)
+        (event := "property") (level := .state)
+        (statute := s!"32 V.S.A. § 5402; 32 V.S.A. Ch. 154 (§§ 6061, 6066, 6067) (2026 HS-122/HI-144 Property Tax Credit up to $5,600 education for HI <= $115,400); edCredit={edCred}")]
+    else []
+  let muniCh :=
+    if muniTaxOv > 0 || muniRateBpOv > 0 then
+      [charge .propertyRecurrent "Vermont municipal property tax (net of Property Tax Credit)" propVal id (fun _ => netMuni)
+        (event := "property") (level := .local)
+        (statute := s!"32 V.S.A. Ch. 154 (§§ 6061, 6066, 6067) (2026 HS-122/HI-144 municipal Property Tax Credit up to $2,400 for HI <= $47,000); muniCredit={muniCred}")]
+    else []
+  edCh ++ muniCh
+
+def vtProperty26F : Family :=
+  { name := "4100 Vermont homestead education property tax and Property Tax Credit (2026)",
+    covers := [.propertyRecurrent],
+    run := fun _ g _ => vtProperty26Charges g }
+
+#guard (vtProperty26Calc "" 350000 true true 65000 0 0 0 0 0 0 10000 0 0 0) == (1300, 2200, 0, 0)
+#guard (vtProperty26Calc "" 350000 true true 35000 4500 3200 0 0 0 0 10000 0 0 0) == (700, 3800, 1050, 2150)
+#guard (vtProperty26Calc "" 300000 true true 18000 4500 3500 0 0 0 0 10000 0 0 0) == (270, 4230, 1100, 2400)
+#guard (vtProperty26Calc "Burlington" 400000 true true 100000 0 0 0 0 0 0 10000 0 0 0) == (4624, 368, 0, 0)
+#guard (vtProperty26Calc "" 350000 true true 120000 0 0 0 0 0 0 10000 0 0 0) == (3500, 0, 0, 0)
+#guard (vtProperty26Calc "" 400000 true true 20000 7000 0 0 0 0 0 10000 0 0 0) == (1400, 5600, 0, 0)
+#guard (vtProperty26Calc "" 350000 false false 65000 0 0 0 0 0 0 10000 0 0 0) == (5751, 0, 0, 0)
+
+def families : List Family := [stateF, waMotorSaleF, sdUiF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF, vaGrantorF, cookSellerF, chicagoPropertyF, vaProperty26F, maPropertyF, vtProperty26F] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families ++ NonIncome26.families ++ KentuckyTaxes.families  -- nix 30 Nov: US non-income parameter engines (UsGlobal/NonIncome26.lean)
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
@@ -5095,7 +5547,9 @@ def nycClassNotes (g : CanonGlobal) : List String :=
 def flHomesteadNotes (g : CanonGlobal) : List String :=
   ((arr (g.raw.getObjValD "assets")).zipIdx).filterMap fun (j, i) =>
     if strField j "propertyState" != "FL" || nycRegion j then none else
-    if FloridaHomestead.requested j then FloridaHomestead.note g.year j s!"asset {i + 1}" else
+    if FloridaHomestead.requested j then
+      if flSchoolApproved26 g.year j then none else FloridaHomestead.note g.year j s!"asset {i + 1}"
+    else
     let v := pos (intField j "value")
     let cap := min 300 (intField j "cpiBp" 290)
     let b0 := pos (intField j "baseYearValue" v)
