@@ -947,7 +947,229 @@ def nePropertyFamily : Family :=
     covers := [.propertyRecurrent],
     run := fun _ g _ => nePropertyCharges g }
 
-def families : List Family := [family, orPteFamily, wyPropertyRefundFamily, nePropertyFamily]
+
+/-!
+### Nebraska Corporate Income Tax, Local Option Sales Tax, Municipal Occupation Taxes, and Remote Seller / MMP Sales Tax (2026)
+
+Official Nebraska Department of Revenue (DOR) texts read and verified (2026-12-04):
+1. Corporate Income Tax (USC-NE-2f58f9ef):
+   - 2026 Nebraska Corporation Estimated Income Tax Payment Voucher & Worksheet, Form 1120N-ES (Rev. 1/2026),
+     `https://revenue.nebraska.gov/sites/default/files/doc/tax-forms/2025/f_1120N-ES.pdf`:
+     "2026 Nebraska Estimated Income Tax Rate. The tax rate for corporate taxpayers and S corporations electing
+     to be subject to tax is 4.55% on all Nebraska taxable income." (Neb. Rev. Stat. § 77-2734.02; LB 754 (2023)).
+   - 2025 Nebraska Corporation Income Tax Booklet (Form 1120N),
+     `https://revenue.nebraska.gov/sites/default/files/doc/tax-forms/2025/f_Corp_Booklet.pdf`:
+     Schedule I single-sales-factor apportionment rounded to six decimal places with market-based sourcing
+     ("For additional information, see Neb. Rev. Stat. § 77-2734.14"), Form 1120N Line 16 Form 3800N Nonrefundable
+     Credit and Line 24 Form 3800N Refundable Credit.
+   - Nebraska Incentives Credit Computation, Form 3800N (Tax Year 2025),
+     `https://revenue.nebraska.gov/sites/default/files/doc/incentives/f_3800N_Tax_Year_2025.pdf`:
+     Line 4 nonrefundable incentive credits (incl. Line 11 NHTC, Line 14 NMTC, Line 15 AHTC; cannot exceed tax
+     liability); Line 5 refundable incentive credits.
+   - Year in force: 2026 (guarded strictly to `g.year == 2026`).
+   - Conditions: `usState == "NE"` and `corporateIncome` present (without legacy `neCorpIncomeTax`/`neCorporateIncome`
+     object) - modelled; C corporation or electing S corporation (`isSCorp`, `ptetElection`/`electTaxable`) - input flags;
+     single-sales-factor market-based apportionment (`neSales`, `totalSales`, default 100% NE if omitted) - modelled;
+     Form 3800N nonrefundable credits (`form3800nNonrefundable`, `historicCredit`, `newMarketsCredit`,
+     `affordableHousingCredit`, `otherNonrefundableCredits`) capped at gross tax - modelled; Form 3800N refundable
+     credits (`form3800nRefundable`) - modelled; unitary combined group elimination and credit carryforwards - not modelled.
+
+2. Local Option Revenue Act Local Sales & Use Tax (USC-NE-b4915985):
+   - Nebraska Jurisdictions with Local Sales and Use Tax Rates, Effective July 1, 2026,
+     `https://revenue.nebraska.gov/sites/default/files/doc/tax-forms/2026/salestax/slstax_rates_07-01-2026.pdf`;
+     Local Sales and Use Tax Information,
+     `https://revenue.nebraska.gov/businesses/sales-and-use-tax/local-sales-and-use-tax-information`
+     (Neb. Rev. Stat. §§ 77-27,142 to 77-27,143; §§ 13-319, 13-324):
+     municipalities and counties impose local option sales & use tax atop the 5.5% state rate (§ 77-2703):
+     e.g., Omaha 1.5% (7.0% total), Lincoln 1.75% (7.25% total), Bellevue/Fremont/Kearney/Scottsbluff 1.5% (7.0%),
+     Beatrice/Grand Island/Norfolk/Waterloo 2.0% (7.5%), Auburn/Dakota City 1.0% (6.5%), Dakota County 0.5% (6.0%,
+     "only added to the state rate for sales made in Dakota County when the location is outside of a municipality
+     that imposes a local sales and use tax rate").
+   - Year in force: 2026 (`g.year == 2026`).
+   - Conditions: input key `neLocalOptionSales` (`taxableSales`, `jurisdiction` or `localRateBp` capped at 200 bp,
+     `inImposingMunicipality` flag for Dakota County, optional `includeStateTax` flag) - modelled; Good Life District
+     special state rate reductions - not modelled.
+
+3. Municipal Occupation Taxes & Sales Tax Base Inclusion (USC-NE-45deaff0):
+   - Nebraska DOR Occupation Taxes Guidance, `https://revenue.nebraska.gov/government/occupation-taxes`:
+     Metropolitan (§§ 14-109, 18-1208), Primary (§§ 15-202, 18-1208), First (§§ 16-205, 18-1208), and Second
+     (§§ 17-525, 18-1208) class cities may levy municipal occupation taxes ("The occupation tax rate is set by the
+     city imposing it. The rate may vary from city to city, and by type of occupation or business activity within
+     the city."). Under Neb. Rev. Stat. § 77-2701.35(3)(c) and 316 NAC 1-007.01: "If a retailer selling items or
+     services subject to sales tax chooses to show the occupation tax on the customer's bill, the occupation tax is
+     part of gross receipts. In this case, the occupation tax must be included in the sales price before calculating
+     the state and any applicable local sales tax."
+   - Year in force: 2026 (`g.year == 2026`).
+   - Conditions: input key `neLocalOccupationTax` (`grossReceipts`, city-set `occupationTaxRateBp`, optional
+     `subjectToSalesTax`, `itemizedOnBill` [default true], `localSalesRateBp`) - modelled.
+
+4. Remote Seller & Multivendor Marketplace Platform Sales Tax (USC-NE-5e5f1d48):
+   - LB 284 (2019), `https://revenue.nebraska.gov/sites/revenue.nebraska.gov/files/doc/info/legislation/2019/LB284.pdf`,
+     enacting Neb. Rev. Stat. § 77-2701.13(2)-(3), and DOR Notice to Remote Sellers and Marketplace Facilitators,
+     `https://revenue.nebraska.gov/businesses/sales-and-use-tax/notice-remote-sellers-and-marketplace-facilitators`:
+     engaged in business if "(a) Such retailer made total retail sales of property in this state that exceeded one
+     hundred thousand dollars in the previous or current calendar year; or (b) Such retailer made retail sales in
+     this state in two hundred or more separate transactions in the previous or current calendar year." Same nexus
+     test applies to multivendor marketplace platforms; remote seller relieved of collection on sales facilitated
+     by an MMP collecting and remitting Nebraska sales tax. State rate 5.5% (§ 77-2703) plus applicable local rate.
+   - Year in force: 2026 (`g.year == 2026`).
+   - Conditions: input key `neRemoteSellerSales` (`taxableSales`, `priorYearSales`, `currentYearSales` [defaults to
+     `taxableSales`], `priorYearTransactions`, `currentYearTransactions`, `marketplaceCollectedSales`,
+     `localRateBp`) - modelled; physical nexus and product-specific exemptions - not modelled.
+-/
+
+def neInput (g : CanonGlobal) (k : String) : Option Json :=
+  if has (hr g) k then some ((hr g).getObjValD k)
+  else if has g.raw k then some (g.raw.getObjValD k)
+  else
+    let c := g.raw.getObjValD "company"
+    if has c k then some (c.getObjValD k) else none
+
+/-- NE 2026 corporate income tax (Neb. Rev. Stat. §§ 77-2734.02, 77-2734.14; Form 1120N-ES 2026; Form 3800N).
+    Returns `(apportionBase, grossTax, appliedTotalCredit)`. -/
+def neCorpTax26 (corpInc neSales totalSales nonrefCr refCr : Int) (isSCorp electTax : Bool) : Int × Int × Int :=
+  if isSCorp && !electTax then (0, 0, 0)
+  else
+    let inc := pos corpInc
+    let apportionBase :=
+      if totalSales > 0 then
+        let factorE6 := min 1000000 (divR .halfUp (pos neSales * 1000000) totalSales)
+        divR .halfUp (inc * factorE6) 1000000
+      else inc
+    let grossTax := divR .halfUp (apportionBase * 455) 10000
+    let appliedNonref := min grossTax (pos nonrefCr)
+    (apportionBase, grossTax, appliedNonref + pos refCr)
+
+/-- NE 2026 Local Option Revenue Act local sales tax rate in basis points (DOR schedule eff. 2026-07-01). -/
+def neLocalSalesRateBp26 (jur : String) (overrideBp : Int) (inImposingMuni : Bool) : Int :=
+  if overrideBp > 0 then min (pos overrideBp) 200
+  else
+    match jur.trimAscii.toString.toLower with
+    | "omaha" | "bellevue" | "fremont" | "kearney" | "scottsbluff" => 150
+    | "lincoln" => 175
+    | "beatrice" | "grand island" | "norfolk" | "waterloo" => 200
+    | "auburn" | "dakota city" => 100
+    | "dakota county" => if inImposingMuni then 0 else 50
+    | _ => 0
+
+/-- NE 2026 municipal occupation tax & sales tax gross-receipts inclusion (Neb. Rev. Stat. § 77-2701.35(3)(c)).
+    Returns `(occTax, salesBase, salesTax)`. -/
+def neOccupationTaxes26 (grossReceipts occRateBp localSalesRateBp : Int) (subjectToSalesTax itemizedOnBill : Bool) :
+    Int × Int × Int :=
+  let base := pos grossReceipts
+  let occTax := divR .halfUp (base * pos occRateBp) 10000
+  let salesBase := if itemizedOnBill then base + occTax else base
+  let salesTax :=
+    if subjectToSalesTax then divR .halfUp (salesBase * (550 + pos localSalesRateBp)) 10000 else 0
+  (occTax, salesBase, salesTax)
+
+/-- NE 2026 remote seller & multivendor marketplace platform sales tax (Neb. Rev. Stat. §§ 77-2701.13(2)-(3), 77-2703).
+    Returns `(hasNexus, collectBase, stateTax, localTax)`. -/
+def neRemoteSellerTax26 (taxableSales priorSales currSales priorTxns currTxns mmpCollected localRateBp : Int) :
+    Bool × Int × Int × Int :=
+  let hasNexus := priorSales > 100000 || currSales > 100000 || priorTxns >= 200 || currTxns >= 200
+  let collectBase := if hasNexus then pos (pos taxableSales - pos mmpCollected) else 0
+  let stateTax := divR .halfUp (collectBase * 550) 10000
+  let localTax := divR .halfUp (collectBase * pos localRateBp) 10000
+  (hasNexus, collectBase, stateTax, localTax)
+
+def neCorpSalesCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let obj := if g.entity == .company then g.raw.getObjValD "company" else hr g
+  let corpCharges :=
+    if strField obj "usState" != "NE" || !has obj "corporateIncome"
+        || has obj "neCorpIncomeTax" || has obj "neCorporateIncome" then []
+    else
+      let corpInc := pos (intField obj "corporateIncome")
+      let neSales := pos (intField obj "neSales")
+      let totalSales := pos (intField obj "totalSales")
+      let isSCorp := boolField obj "isSCorp"
+      let electTax := boolField obj "ptetElection" || boolField obj "electTaxable"
+      let nonrefCr :=
+        pos (intField obj "form3800nNonrefundable") + pos (intField obj "nonrefundableCredits") +
+        pos (intField obj "historicCredit") + pos (intField obj "newMarketsCredit") +
+        pos (intField obj "affordableHousingCredit") + pos (intField obj "otherNonrefundableCredits")
+      let refCr := pos (intField obj "form3800nRefundable") + pos (intField obj "refundableCredits")
+      let (apportionBase, grossTax, appliedCr) :=
+        neCorpTax26 corpInc neSales totalSales nonrefCr refCr isSCorp electTax
+      [charge .cit "Nebraska corporate income tax" apportionBase id (fun _ => grossTax)
+        (credit := appliedCr) (refundable := (refCr > 0)) (level := .state)
+        (statute := s!"Neb. Rev. Stat. §§ 77-2734.02, 77-2734.14; 2026 Form 1120N-ES (4.55% flat rate, LB 754); Form 3800N credits; 2026")]
+  let localOptCharges :=
+    match neInput g "neLocalOptionSales" with
+    | none => []
+    | some o =>
+      let sales := pos (intField o "taxableSales")
+      let jur := strField o "jurisdiction"
+      let overrideBp := pos (intField o "localRateBp")
+      let inMuni := boolField o "inImposingMunicipality"
+      let rateBp := neLocalSalesRateBp26 jur overrideBp inMuni
+      let locTax := divR .halfUp (sales * rateBp) 10000
+      let locCh :=
+        [charge .salesTax "Nebraska local option sales and use tax" sales id (fun _ => locTax)
+          (level := .local)
+          (statute := s!"Neb. Rev. Stat. §§ 77-27,142 to 77-27,143, 13-319, 13-324; NE DOR Local Sales & Use Tax Rates eff. 2026-07-01 ({rateBp} bp); 2026")]
+      let stCh :=
+        if boolField o "includeStateTax" then
+          let stTax := divR .halfUp (sales * 550) 10000
+          [charge .salesTax "Nebraska state sales and use tax" sales id (fun _ => stTax)
+            (level := .state)
+            (statute := "Neb. Rev. Stat. § 77-2703 (5.5% state sales and use tax); 2026")]
+        else []
+      stCh ++ locCh
+  let occCharges :=
+    match neInput g "neLocalOccupationTax" with
+    | none => []
+    | some o =>
+      let gr := pos (intField o "grossReceipts")
+      let occRateBp := pos (intField o "occupationTaxRateBp")
+      let subj := boolField o "subjectToSalesTax"
+      let item := if has o "itemizedOnBill" then boolField o "itemizedOnBill" else true
+      let locSalesBp := pos (intField o "localSalesRateBp")
+      let (occTax, salesBase, salesTax) := neOccupationTaxes26 gr occRateBp locSalesBp subj item
+      let c1 :=
+        [charge .other "Nebraska municipal occupation tax" gr id (fun _ => occTax)
+          (level := .local)
+          (statute := s!"Neb. Rev. Stat. §§ 14-109, 15-202, 16-205, 17-525, 18-1208; NE DOR Occupation Taxes Guidance ({occRateBp} bp city-set rate); 2026")]
+      let c2 :=
+        if subj then
+          [charge .salesTax "Nebraska occupation-tax gross receipts sales tax" salesBase id (fun _ => salesTax)
+            (level := .state)
+            (statute := s!"Neb. Rev. Stat. §§ 77-2701.35(3)(c), 77-2703; 316 NAC 1-007.01 (occupation tax itemized on bill included in gross receipts subject to 5.5% state + {locSalesBp} bp local sales tax); 2026")]
+        else []
+      c1 ++ c2
+  let remoteCharges :=
+    match neInput g "neRemoteSellerSales" with
+    | none => []
+    | some o =>
+      let sales := pos (intField o "taxableSales")
+      let priorSales := pos (intField o "priorYearSales")
+      let currSales := if has o "currentYearSales" then pos (intField o "currentYearSales") else sales
+      let priorTxns := pos (intField o "priorYearTransactions")
+      let currTxns := pos (intField o "currentYearTransactions")
+      let mmp := pos (intField o "marketplaceCollectedSales")
+      let locBp := pos (intField o "localRateBp")
+      let (hasNexus, collectBase, stTax, locTax) :=
+        neRemoteSellerTax26 sales priorSales currSales priorTxns currTxns mmp locBp
+      let cSt :=
+        [charge .salesTax "Nebraska remote seller state sales tax" collectBase id (fun _ => stTax)
+          (level := .state)
+          (statute := s!"Neb. Rev. Stat. §§ 77-2701.13(2)-(3), 77-2703; LB 284 (2019) (economic nexus >$100,000 or >=200 transactions; nexus={hasNexus}; 5.5% state rate); 2026")]
+      let cLoc :=
+        if locBp > 0 then
+          [charge .salesTax "Nebraska remote seller local sales tax" collectBase id (fun _ => locTax)
+            (level := .local)
+            (statute := s!"Neb. Rev. Stat. §§ 77-2701.13(2)-(3), 77-27,142; LB 284 (2019) (nexus={hasNexus}; {locBp} bp local rate); 2026")]
+        else []
+      cSt ++ cLoc
+  corpCharges ++ localOptCharges ++ occCharges ++ remoteCharges
+
+def neCorpSalesFamily : Family :=
+  { name := "1314 Nebraska 2026 corporate income, local option sales, municipal occupation & remote seller taxes (Neb. Rev. Stat. §§ 77-2734.02, 77-27,142, 18-1208, 77-2701.13)",
+    covers := [.cit, .salesTax, .other],
+    run := fun _ g _ => neCorpSalesCharges g }
+
+def families : List Family := [family, orPteFamily, wyPropertyRefundFamily, nePropertyFamily, neCorpSalesFamily]
 
 
 -- hand figure (2051e266): min(3100, 4936 × 70000 / 90320 = 3825) = 3100
@@ -998,5 +1220,23 @@ def families : List Family := [family, orPteFamily, wyPropertyRefundFamily, nePr
 #guard neRealPropCredits26 4000 0 0 0 false 0 == (276, 580)
 #guard neRealPropCredits26 0 300000 0 0 false 0 == (357, 0)
 #guard neRealPropCredits26 0 0 500000 0 true 0 == (713, 0)
+
+-- NE 2026 corporate, local option sales, municipal occupation & remote seller hand checks
+#guard neCorpTax26 200000 0 0 0 0 false false == (200000, 9100, 0)
+#guard neCorpTax26 500000 250000 1000000 3000 0 false false == (125000, 5688, 3000)
+#guard neCorpTax26 100000 0 0 10000 0 false false == (100000, 4550, 4550)
+#guard neCorpTax26 100000 0 0 5000 1000 false false == (100000, 4550, 5550)
+#guard neCorpTax26 200000 0 0 0 0 true false == (0, 0, 0)
+#guard neCorpTax26 200000 0 0 0 0 true true == (200000, 9100, 0)
+#guard neLocalSalesRateBp26 "Omaha" 0 false == 150
+#guard neLocalSalesRateBp26 "Lincoln" 0 false == 175
+#guard neLocalSalesRateBp26 "Beatrice" 0 false == 200
+#guard neLocalSalesRateBp26 "Dakota County" 0 false == 50
+#guard neLocalSalesRateBp26 "Dakota County" 0 true == 0
+#guard neOccupationTaxes26 100000 250 0 false true == (2500, 102500, 0)
+#guard neOccupationTaxes26 10000 550 150 true true == (550, 10550, 739)
+#guard neRemoteSellerTax26 150000 0 150000 0 0 50000 0 == (true, 100000, 5500, 0)
+#guard neRemoteSellerTax26 100000 0 100000 0 199 0 0 == (false, 0, 0, 0)
+#guard neRemoteSellerTax26 40000 0 40000 0 200 0 150 == (true, 40000, 2200, 600)
 
 end UsGlobal.StateCredits
