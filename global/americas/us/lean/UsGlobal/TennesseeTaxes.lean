@@ -294,7 +294,198 @@ def family : Family :=
     covers := [.cit, .wealth, .goodsOther, .salesTax, .transactions, .excise],
     run := fun _ g _ => faeCharges g ++ bizCharges g ++ salesCharges g ++ recordationCharges g ++ exciseCharges g }
 
-def families : List Family := [family]
+
+/-! ## Property tax valuation, relief and freeze (2026)
+
+Verified against official Tennessee Comptroller of the Treasury publications (fetched 2026-12-04):
+- Greenbelt Handbook (Revised May 2025, sha256 `2a9d45909929...`): Tenn. Code Ann. §§ 67-5-1003(3) (3,000-acre cap per
+  person per county), 67-5-1004(1)(A)/(3)/(7) and 67-5-1005 to 67-5-1007 (minimum 15 acres agricultural/forest, 3 acres
+  open space; present-use valuation), 67-5-1008(d)(1) (rollback taxes: 3 preceding years agricultural/forest, 5 years
+  open space, 10 years cancelled open-space easement). Farm/residential assessment ratio 25% (Tenn. Const. Art. II,
+  § 28; Tenn. Code Ann. § 67-5-801).
+- Property Tax Relief Brochure (2026 edition, sha256 `605986c2a5ec...`) and Tenn. Code Ann. §§ 67-5-702 to 67-5-704:
+  Tax Year 2026 elderly (age 65+ on or before 12/31/2026) and disabled homeowners, maximum 2025 annual income from all
+  sources $38,470, maximum full market value on which relief is calculated $33,600 (25% assessed = $8,400); disabled
+  veterans and qualifying surviving spouses (§ 67-5-704), no income cap, maximum full market value $175,000 (25% assessed
+  = $43,750).
+- Property Tax Freeze Act, Tenn. Code Ann. § 67-5-705, and 2026 All Income Limits by County/City
+  (`TaxFreezeIncomeLimitsList2026.pdf`, sha256 `93c12883b58f...`): age 65+ principal residence in an adopting county or
+  municipality; Tax Year 2026 Davidson County (019) local-option income limit $63,470 (statutory base minimum $38,470).
+  Metro Nashville/Davidson FY 2026-2027 property tax rates (BL2026-1378 §§ 1-2): GSD $2.782/$100, USD $2.814/$100.
+
+Guarded strictly to `g.year == 2026` and skips assets handled by `States.tnMetroKnown` (`has j "assessmentValue"`
+without Greenbelt/relief/freeze keys) so existing 2025/2026 Davidson rows are untouched.
+-/
+
+private def tnBool (j : Json) (k : String) (d : Bool := false) : Bool :=
+  match j.getObjVal? k with
+  | .ok (.bool b) => b
+  | _ => d
+
+/-- Local property tax rate as `(numerator, denominator, label)` applied to 25% assessed value.
+Returns `none` when neither a known Davidson district nor an explicit rate is supplied (Tennessee has no statewide
+property tax rate, Tenn. Code Ann. § 67-5-510). -/
+def tnPropRate (j : Json) : Option (Int × Int × String) :=
+  if has j "taxRatePer100000" && intField j "taxRatePer100000" > 0 then
+    some (intField j "taxRatePer100000", 100000, "supplied local rate per $100")
+  else if has j "taxRateBp" && intField j "taxRateBp" > 0 then
+    some (intField j "taxRateBp", BP, "supplied local taxRateBp")
+  else if has j "millage" && intField j "millage" > 0 then
+    some (intField j "millage", 1000, "supplied local millage")
+  else
+    let reg := strField j "region"
+    if reg == "TN-Davidson-USD" then
+      some (2814, 100000, "Metro Davidson USD $2.814/$100 (BL2026-1378 §§ 1-2)")
+    else if reg == "TN-Davidson-GSD" then
+      some (2782, 100000, "Metro Davidson GSD $2.782/$100 (BL2026-1378 §§ 1-2)")
+    else none
+
+/-- Household prior-year / total income from all sources for §§ 67-5-702, -703, -705 eligibility. -/
+def tnPropIncome (g : CanonGlobal) : Int :=
+  let h := g.household.raw
+  if has h "priorYearIncome" then pos (intField h "priorYearIncome")
+  else
+    let base := if g.household.gross > 0 then g.household.gross else pos (intField h "wages")
+    base + pos (intField h "socialSecurity") + pos (intField h "otherIncome")
+
+/-- Oldest adult age in the household (supports both `adults[].age` and top-level household `age`). -/
+def tnMaxAge (g : CanonGlobal) : Int :=
+  let aMax := g.household.adults.foldl (fun acc a => max acc (a.age : Int)) 0
+  max aMax (intField g.household.raw "age")
+
+/-- 2026 Greenbelt present-use tax and optional rollback recapture for a qualifying Tennessee tract.
+Returns `(useTax, marketTax, rollbackTax, rollbackYears, qualified)`. -/
+def tnGreenbeltCalc (j : Json) (rNum rDen : Int) : Int × Int × Int × Nat × Bool :=
+  let mv := pos (intField j "value")
+  let acres := pos (intField j "acres")
+  let gbKind := strField j "greenbeltKind" "agricultural"
+  let minAcres : Int := if gbKind == "openSpace" then 3 else 15
+  let qualified := acres ≥ minAcres && mv > 0
+  let assessedMkt := divR .halfUp (mv * 25) 100
+  let mktTax := divR .halfUp (assessedMkt * rNum) rDen
+  if !qualified then (mktTax, mktTax, 0, 0, false) else
+    let qualAcres := min acres 3000
+    let excessAcres := acres - qualAcres
+    let excessMv := if acres > 0 && excessAcres > 0 then divR .halfUp (mv * excessAcres) acres else 0
+    let qualUseVal :=
+      if has j "useValue" then
+        let uv := pos (intField j "useValue")
+        if acres > 3000 then divR .halfUp (uv * 3000) acres else uv
+      else if has j "useValuePerAcre" then
+        pos (intField j "useValuePerAcre") * qualAcres
+      else mv - excessMv
+    let effVal := min mv (qualUseVal + excessMv)
+    let assessedUse := divR .halfUp (effVal * 25) 100
+    let useTax := divR .halfUp (assessedUse * rNum) rDen
+    let rbYears : Nat :=
+      if tnBool j "openSpaceEasementCancelled" then 10
+      else if gbKind == "openSpace" then 5
+      else 3
+    let rbTax := if tnBool j "rollback" then (rbYears : Int) * pos (mktTax - useTax) else 0
+    (useTax, mktTax, rbTax, rbYears, true)
+
+/-- 2026 Property Tax Relief reimbursement (§§ 67-5-702 to -704) on up to $33,600 MV (elderly/disabled, income ≤ $38,470)
+or $175,000 MV (disabled veteran/surviving spouse, no income cap). -/
+def tnReliefCredit (mv rNum rDen grossTax hhIncome age : Int) (disabled disabledVet primaryRes : Bool) : Int :=
+  if !primaryRes || mv ≤ 0 || grossTax ≤ 0 then 0
+  else if disabledVet then
+    let capAssessed := divR .halfUp (min mv 175000 * 25) 100
+    min grossTax (divR .halfUp (capAssessed * rNum) rDen)
+  else if (age ≥ 65 || disabled) && hhIncome ≤ 38470 then
+    let capAssessed := divR .halfUp (min mv 33600 * 25) 100
+    min grossTax (divR .halfUp (capAssessed * rNum) rDen)
+  else 0
+
+/-- 2026 Local-option Senior Property Tax Freeze credit (§ 67-5-705): caps tax at `baseTax` for age 65+ principal
+residence within the county's 2026 income limit ($63,470 Davidson County local option; $38,470 statutory minimum). -/
+def tnFreezeCredit (j : Json) (grossTax hhIncome age : Int) (primaryRes : Bool) : Int :=
+  if !primaryRes || age < 65 || !has j "baseTax" then 0 else
+  let reg := strField j "region"
+  let lim : Int :=
+    if has j "freezeIncomeLimit" && intField j "freezeIncomeLimit" > 0 then intField j "freezeIncomeLimit"
+    else if reg == "TN-Davidson-GSD" || reg == "TN-Davidson-USD" then 63470
+    else 38470
+  if hhIncome ≤ lim then pos (grossTax - pos (intField j "baseTax")) else 0
+
+def tnPropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let topA := arr (g.raw.getObjValD "assets")
+  let hhA := arr (g.household.raw.getObjValD "assets")
+  let assets := if topA.isEmpty then hhA else topA
+  let hhIncome := tnPropIncome g
+  let age := tnMaxAge g
+  let hhDisabled := tnBool g.household.raw "disabled"
+  let hhVet := tnBool g.household.raw "disabledVeteran"
+  assets.flatMap fun j =>
+    let st := strField j "propertyState" (strField g.household.raw "usState")
+    let isReal := strField j "kind" == "realEstate" || tnBool j "greenbelt"
+    if st != "TN" || !isReal then [] else
+    let hasSpecial := tnBool j "greenbelt" || tnBool j "rollback" || has j "baseTax" ||
+      tnBool j "taxFreeze" || tnBool j "taxRelief" || tnBool j "disabled" || tnBool j "disabledVeteran"
+    -- Never interfere with States.tnMetroKnown (assessmentValue without special property relief/freeze/greenbelt keys).
+    if has j "assessmentValue" && !hasSpecial then [] else
+    match tnPropRate j with
+    | none => []
+    | some (rNum, rDen, rateLabel) =>
+      if tnBool j "greenbelt" || tnBool j "rollback" then
+        let (useTax, mktTax, rbTax, rbYears, qual) := tnGreenbeltCalc j rNum rDen
+        let mv := pos (intField j "value")
+        let ev := s!"TN Greenbelt asset {strField j "id" "1"}"
+        if tnBool j "rollback" && qual then
+          [charge .propertyRecurrent "Tennessee Greenbelt rollback tax" (pos (mktTax - useTax)) id
+            (fun _ => rbTax) (event := ev) (level := .local)
+            (statute := s!"Tenn. Code Ann. §§ 67-5-1005 to 67-5-1008(d)(1) (2026): Greenbelt disqualification rollback ({rbYears} years × market-minus-use tax; {rateLabel})")]
+        else if qual then
+          [charge .propertyRecurrent "Tennessee Greenbelt present-use property tax" mv id
+            (fun _ => useTax) (event := ev) (level := .local)
+            (statute := s!"Tenn. Code Ann. §§ 67-5-1003(3), 67-5-1004, 67-5-1005 to 67-5-1007 (2026): Greenbelt present-use valuation at 25% farm assessment ratio, 3,000-acre cap ({rateLabel})")]
+        else []
+      else
+        let mv := pos (intField j "value")
+        if mv ≤ 0 then [] else
+        let primaryRes := tnBool j "primaryResidence" true
+        let disabled := hhDisabled || tnBool j "disabled"
+        let vet := hhVet || tnBool j "disabledVeteran"
+        let assessed := divR .halfUp (mv * 25) 100
+        let grossTax := divR .halfUp (assessed * rNum) rDen
+        let freezeCr := tnFreezeCredit j grossTax hhIncome age primaryRes
+        let afterFreeze := pos (grossTax - freezeCr)
+        let reliefCr := tnReliefCredit mv rNum rDen afterFreeze hhIncome age disabled vet primaryRes
+        if freezeCr == 0 && reliefCr == 0 && !tnBool j "taxRelief" && !tnBool j "taxFreeze" then [] else
+        let ev := s!"TN residential property {strField j "id" "1"}"
+        let baseCharge :=
+          if has j "assessmentValue" then []
+          else [charge .propertyRecurrent "Tennessee residential property tax" mv (fun _ => assessed)
+            (fun _ => grossTax) (event := ev) (level := .local)
+            (statute := s!"Tenn. Const. Art. II, § 28; Tenn. Code Ann. § 67-5-801 (2026): 25% residential assessment ratio ({rateLabel})")]
+        let freezeCharge :=
+          if freezeCr > 0 then
+            [charge .propertyRecurrent "Tennessee senior property tax freeze credit" grossTax id
+              (fun _ => -freezeCr) (event := ev) (level := .local)
+              (statute := "Tenn. Code Ann. § 67-5-705 (2026): local-option senior (65+) property tax freeze (2026 income limit $63,470 Davidson County local option / $38,470 statutory base)")]
+          else []
+        let reliefCharge :=
+          if reliefCr > 0 then
+            [charge .propertyRecurrent "Tennessee property tax relief (elderly/disabled/veteran)" mv id
+              (fun _ => -reliefCr) (event := ev) (level := .state)
+              (statute := "Tenn. Code Ann. §§ 67-5-702, 67-5-703, 67-5-704 (2026): homeowner property tax relief reimbursement ($38,470 max 2025 income and $33,600 max MV for age 65+/disabled; $175,000 max MV for disabled veteran)")]
+          else []
+        baseCharge ++ freezeCharge ++ reliefCharge
+
+def tnPropertyFamily : Family :=
+  { name := "4100 Tennessee property tax Greenbelt valuation/rollback, elderly/disabled relief, and senior tax freeze (2026)",
+    covers := [.propertyRecurrent],
+    run := fun _ g _ => tnPropertyCharges g }
+
+-- 2026 hand-checked property guards
+#guard (tnGreenbeltCalc (Json.mkObj [("acres", toJson (50 : Int)), ("value", toJson (500000 : Int)), ("useValue", toJson (100000 : Int))]) 2782 100000).1 == 696
+#guard (tnGreenbeltCalc (Json.mkObj [("acres", toJson (50 : Int)), ("value", toJson (500000 : Int)), ("useValue", toJson (100000 : Int)), ("rollback", toJson true)]) 2782 100000).2.2.1 == 8346
+#guard tnReliefCredit 250000 2782 100000 1739 28000 70 false false true == 234
+#guard tnReliefCredit 250000 2782 100000 1739 40000 70 false false true == 0
+#guard tnFreezeCredit (Json.mkObj [("region", toJson "TN-Davidson-GSD"), ("baseTax", toJson (2000 : Int))]) 2434 50000 68 true == 434
+#guard tnFreezeCredit (Json.mkObj [("region", toJson "TN-Davidson-GSD"), ("baseTax", toJson (2000 : Int))]) 2434 65000 68 true == 0
+
+def families : List Family := [family, tnPropertyFamily]
 
 -- hand figures from the statute
 #guard exciseTax 450000 == 29250

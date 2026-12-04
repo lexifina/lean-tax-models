@@ -1397,6 +1397,121 @@ def family : Family :=
     covers := [],
     run := fun _ g _ => r_00bd70cc g ++ r_02db6ebd g ++ r_03ef1bc4 g ++ r_054a6cc1 g ++ r_131cac3d g ++ r_1467edce g ++ r_1b1a8ff8 g ++ r_25af3e8d g ++ r_27dd58c1 g ++ r_29d7f44b g ++ r_2ff19b09 g ++ r_2ff1d832 g ++ r_32ea6132 g ++ r_33271acc g ++ r_34583a56 g ++ r_35c5907d g ++ r_3669851a g ++ r_37c2fbb8 g ++ r_383fb186 g ++ r_3b4d7359 g ++ r_3bc4d835 g ++ r_3d78f0e5 g ++ r_3dc0ee50 g ++ r_3f0ce858 g ++ r_402e0f19 g ++ r_41400058 g ++ r_451fbbb5 g ++ r_4b3ac7b2 g ++ r_4d9f675f g ++ r_4e4d0ef9 g ++ r_4ecc87ae g ++ r_5066e8cb g ++ r_50e3db8e g ++ r_513633e9 g ++ r_540f072a g ++ r_54af37ab g ++ r_5704a9e9 g ++ r_590a8211 g ++ r_597dac17 g ++ r_59e89c83 g ++ r_5ac4a093 g ++ r_5b452f29 g ++ r_5e629826 g ++ r_5f5e7305 g ++ r_62088218 g ++ r_64a5e44e g ++ r_699859a6 g ++ r_6a009be8 g ++ r_6b866ccd g ++ r_6ba19a1f g ++ r_6c7092b1 g ++ r_6ce5e4da g ++ r_6e653602 g ++ r_6e909639 g ++ r_724e63ee g ++ r_73263a70 g ++ r_73558879 g ++ r_736c148c g ++ r_78c24c5b g ++ r_7b950f98 g ++ r_7c0da77e g ++ r_7e2bbc98 g ++ r_7e3dba9c g ++ r_8659776e g ++ r_87ef64a4 g ++ r_888cd4d1 g ++ r_8a77c9ec g ++ r_8faa8729 g ++ r_8fb2eab5 g ++ r_8fe78a8d g ++ r_91e0483a g ++ r_96578aed g ++ r_997fc55a g ++ r_9f5fb938 g ++ r_a040678f g ++ r_a258ae01 g ++ r_a74f36ac g ++ r_a9e30f24 g ++ r_b0b33916 g ++ r_b7304159 g ++ r_bb563f08 g ++ r_bbb2c2c6 g ++ r_bc6dac28 g ++ r_bfdbb494 g ++ r_c23961c9 g ++ r_c8c3fdd0 g ++ r_cc6583b9 g ++ r_cd582158 g ++ r_cdb561c8 g ++ r_cecbda76 g ++ r_d56584bf g ++ r_d7196044 g ++ r_d96b182c g ++ r_d9c800a3 g ++ r_db0fb820 g ++ r_dc0f6b27 g ++ r_de457282 g ++ r_df5b8782 g ++ r_e178fbc7 g ++ r_e5459788 g ++ r_e8cd4782 g ++ r_ec8eae3a g ++ r_f2728384 g ++ r_f28e69c3 g ++ r_f2dd7c56 g ++ r_f30fd823 g ++ r_f390d207 g ++ r_fa0012b5 g ++ r_fa900e3e g ++ r_fc5b2631 g ++ r_fcf17d16 g ++ r_feaf72fe g ++ r_ffa2cdbf g ++ r_dd7e5fd8 g }
 
-def families : List Family := [family]
+
+-- uso50 (2026-12-04): Hawaii county real property tax (FY 2026 / tax year 2026).
+-- Official constitutional authority: Hawaii State Constitution, art. VIII, § 3
+-- (https://lrb.hawaii.gov/constitution/, fetched 2026-12-04):
+-- "all functions, powers and duties relating to the taxation of real property shall be exercised
+-- exclusively by the counties, with the exception of the county of Kalawao." (State levies no property tax.)
+-- Official FY 2026 county rate schedule: State of Hawaii DBEDT Data Book 2025, Table 9.49
+-- "REAL PROPERTY TAX RATES, BY COUNTY: 2026 [In dollars per $1,000 net taxable value. For fiscal year ending June 30]"
+-- (https://files.hawaii.gov/dbedt/economic/databook/db2025/DB2025_section09.xlsx, SHA256
+-- 7d12235882688b19d5e7c14f31954ab129247ad3925c87feb2bd65ef46ccf59c; citing City & County of Honolulu,
+-- Dept. of Budget & Fiscal Services, Real Property Assessment Division, "Real Property Tax Rates in Hawaii
+-- Fiscal Year July 1, 2025 to June 30, 2026").
+-- County homeowner exemptions require filing a claim under each county's ordinance and are input via optional
+-- exemptionAmount (default 0; net taxable value = max 0 (assessedHomeValue - exemptionAmount)).
+-- Guarded strictly to g.year == 2026 and explicit usState == "HI" with assessedHomeValue or propertyValue.
+def hiTier2 (net t1 r1 r2 : Int) : Int :=
+  min net t1 * r1 + pos (net - t1) * r2
+
+def hiTier3 (net t1 t2 r1 r2 r3 : Int) : Int :=
+  min net t1 * r1 + min (pos (net - t1)) (t2 - t1) * r2 + pos (net - t2) * r3
+
+def hiCountyNorm (c : String) : String :=
+  let s := c.toLower
+  if s == "honolulu" || s == "city and county of honolulu" || s == "oahu" then "Honolulu"
+  else if s == "maui" || s == "maui county" then "Maui"
+  else if s == "kauai" || s == "kauai county" then "Kauai"
+  else if s == "hawaii" || s == "hawaii county" || s == "county of hawaii" || s == "big island" then "Hawaii"
+  else ""
+
+def hiRealPropertyCalc (county cls : String) (ownerOcc : Bool) (net : Int) : Int :=
+  if net <= 0 then 0 else
+  let cl := cls.toLower
+  let num : Int :=
+    if county == "Honolulu" then
+      if cl == "residential a" || cl == "residentiala" || cl == "non-owner-occupied" || (cl == "" && !ownerOcc) then
+        hiTier2 net 1000000 400 1140
+      else if cl == "commercial" || cl == "industrial" then net * 1240
+      else if cl == "hotel" || cl == "hotel and resort" then net * 1390
+      else if cl == "agricultural" || cl == "preservation" then net * 570
+      else if cl == "vacant agricultural" then net * 850
+      else if cl == "bed and breakfast" || cl == "bed and breakfast home" then net * 650
+      else if cl == "transient vacation" || cl == "tvr" then hiTier2 net 800000 900 1150
+      else if cl == "public service" then 0
+      else net * 350
+    else if county == "Kauai" then
+      if cl == "owner-occupied mixed-use" || cl == "mixed-use" then net * 505
+      else if cl == "non-owner-occupied" || cl == "residential" || (cl == "" && !ownerOcc) then
+        hiTier3 net 1300000 2000000 545 605 940
+      else if cl == "commercial" || cl == "industrial" then net * 810
+      else if cl == "agricultural" || cl == "conservation" then net * 675
+      else if cl == "hotel" || cl == "hotel and resort" then net * 1175
+      else if cl == "vacation rental" || cl == "tvr" then
+        hiTier3 net 1000000 2500000 1130 1175 1220
+      else net * 259
+    else if county == "Maui" then
+      if cl == "long-term rental" || cl == "long term rental" then
+        hiTier3 net 1300000 3000000 295 500 850
+      else if cl == "non-owner-occupied" || (cl == "" && !ownerOcc) then
+        hiTier3 net 1000000 3000000 587 860 1700
+      else if cl == "commercialized residential" || cl == "commercialized res" then
+        hiTier3 net 1000000 3000000 200 300 1000
+      else if cl == "apartment" then net * 350
+      else if cl == "agricultural" then net * 574
+      else if cl == "commercial" then net * 605
+      else if cl == "conservation" then net * 643
+      else if cl == "industrial" then net * 705
+      else if cl == "hotel" || cl == "hotel and resort" then net * 1180
+      else if cl == "time share" || cl == "timeshare" then net * 1470
+      else if cl == "tvr-strh" || cl == "short-term rental" || cl == "vacation rental" then
+        hiTier3 net 1000000 3000000 1250 1400 1555
+      else hiTier3 net 1300000 4500000 165 180 575
+    else if county == "Hawaii" then
+      if cl == "affordable rental housing" || cl == "affordable rental" then net * 595
+      else if cl == "residential" || cl == "non-owner-occupied" || (cl == "" && !ownerOcc) then
+        hiTier2 net 2000000 1110 1360
+      else if cl == "agricultural" then net * 935
+      else if cl == "commercial" || cl == "industrial" then net * 1070
+      else if cl == "hotel" || cl == "hotel and resort" || cl == "conservation" then net * 1155
+      else if cl == "apartment" then net * 1170
+      else net * 595
+    else 0
+  divR .halfUp num 100000
+
+def hiPropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let src :=
+    if strField g.household.raw "usState" == "HI" then g.household.raw
+    else g.raw
+  if strField src "usState" != "HI" then [] else
+  if !(has src "assessedHomeValue" || has src "propertyValue") then [] else
+  let county := hiCountyNorm (strField src "county")
+  if county == "" then [] else
+  let assessed := pos (intField src "assessedHomeValue" (intField src "propertyValue"))
+  if assessed <= 0 then [] else
+  let exemption := pos (intField src "exemptionAmount")
+  let net := pos (assessed - exemption)
+  let cls := strField src "propertyClass"
+  let ownerOcc := if has src "ownerOccupied" then boolField src "ownerOccupied" else true
+  let taxUsd := hiRealPropertyCalc county cls ownerOcc net
+  [charge .propertyRecurrent s!"Hawaii county real property tax ({county})" assessed (fun _ => net) (fun _ => taxUsd)
+    (event := "property") (level := .local)
+    (statute := s!"Haw. Const. art. VIII, § 3 (exclusive county real property tax; state levies $0); FY 2026 {county} County rates per Hawaii DBEDT Data Book 2025 Table 9.49")]
+
+def hiPropertyF : Family :=
+  { name := "4100 Hawaii county real property tax (2026)",
+    covers := [.propertyRecurrent],
+    run := fun _ g _ => hiPropertyCharges g }
+
+#guard hiRealPropertyCalc "Honolulu" "" true 800000 == 2800
+#guard hiRealPropertyCalc "Honolulu" "Residential A" false 1500000 == 9700
+#guard hiRealPropertyCalc "Maui" "" true 1500000 == 2505
+#guard hiRealPropertyCalc "Kauai" "" true 800000 == 2072
+#guard hiRealPropertyCalc "Hawaii" "" true 800000 == 4760
+#guard hiRealPropertyCalc "Hawaii" "Residential" false 2500000 == 29000
+
+def families : List Family := [family, hiPropertyF]
 
 end UsGlobal.Usb6gTaxes

@@ -1,5 +1,6 @@
 import EtGlobal.Model
 import EtGlobal.Y2026.Pit
+import EtGlobal.Y2026.Req97Proc1395
 
 /-!
 # Ethiopia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -45,10 +46,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => (Pit.k26.computeWith args c).toJson) Pit.evidence,
     families := familyYear,
+    extra := [EtGlobal.Y2026.Req97Proc1395.family],
     absent := [],
     notes := ["Ethiopia 2026: kernel 2.10.0 dated model; family statuses in EtGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun _ g => EtGlobal.rentalCoverageNotes g ++ EtGlobal.shareGainNotes g }
+    unsupported := fun _ g => EtGlobal.rentalCoverageNotes g ++ EtGlobal.shareGainNotes g ++ EtGlobal.Y2026.Req97Proc1395.notes g }
 
 def model : GlobalModel := EtGlobal.model.forYear plan
 
