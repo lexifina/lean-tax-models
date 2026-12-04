@@ -117,39 +117,84 @@ def igsAmount (turnover : Int) : Int :=
   else if turnover < 30000000 then 1000000
   else 2000000
 
-/-- Required factual boolean; absent or malformed information is not affirmative. -/
+#guard [igsAmount 375000, igsAmount 499999, igsAmount 500000, igsAmount 1800000,
+        igsAmount 18000000, igsAmount 29999999, igsAmount 30000000, igsAmount 49999999] ==
+  [20000, 20000, 30000, 50000, 500000, 1000000, 2000000, 2000000]
+
+/-- Explicit boolean fact in JSON; absent or malformed information is not affirmative. -/
 def declaredBool (j : Json) (k : String) (value : Bool) : Bool :=
   match j.getObjVal? k with
   | .ok (.bool b) => b == value
   | _ => false
 
-/-- Commercial or craft sole proprietor, one establishment, resident, outside the real regime,
-without CGA membership: Law 2024/020 arts. C38(1), C39, C40, C42 (2025);
-CGI 2026 arts. C38-C40, 93 quater, 93 quinquies. The realRegime fact covers
-mandatory classification and two-year retention. Turnover is distinct from profit.
-All scope facts must be supplied in adults[i].selfEmploymentBusiness; this is not
-an election. Other activities, multiple establishments and CGA cases are outside
-this branch. Salary and rental taxation remain separate. -/
-def igsTurnover? (g : CanonGlobal) (i : Nat) : Option Int :=
+def seBusinessFacts? (g : CanonGlobal) (i : Nat) : Option Json :=
   let adults := arrField g.household.raw "adults"
-  if i >= adults.size || (g.year != 2025 && g.year != 2026) then none else
-  match adults[i]!.getObjVal? "selfEmploymentBusiness" with
-  | .error _ => none
-  | .ok facts =>
-    -- C39 (2025/2026): "activité commerciale, industrielle, artisanale ou agropastorale".
-    let eligibleActivity := match facts.getObjVal? "activity" with
-      | .ok (.str s) => s == "commercial" || s == "craft"
-      | _ => false
-    let turnover := intField facts "turnover" (-1)
-    if eligibleActivity && intField facts "establishments" (-1) == 1 &&
-        declaredBool facts "resident" true && declaredBool facts "realRegime" false &&
-        declaredBool facts "cgaMember" false && 0 <= turnover && turnover < 50000000 then
-      some turnover
-    else none
+  if i >= adults.size then none else (adults[i]!.getObjVal? "selfEmploymentBusiness").toOption
+
+/-- General statutory scope of the Impôt Général Synthétique (IGS), 2025 and 2026:
+- 2025: Loi n° 2024/020 du 23 décembre 2024 portant fiscalité locale (reprinted in CGI 2026 pp. 361–370,
+  SHA256 `374c1d95ba2843dc0d8288cda11b681aed0ebee00bb1730aa9a7d345026025c5`,
+  URL `https://www.impots.cm/sites/default/files/documents/CODE%20GENERAL%20DES%20IMPOTS%202026%20SITE%20DGI%20VERSION%20FRANCAISE.pdf`),
+  arts. C 38 (1), C 39 («Sont soumis au régime de l’impôt général synthétique, les contribuables exerçant une activité
+  commerciale, industrielle, artisanale ou agropastorale ne relevant pas du régime du réel, et réalisant un chiffre
+  d’affaires annuel hors taxes inférieur à cinquante millions (50 000 000) de francs CFA»), C 40 (1)-(2), C 42 (1), C 151.
+- 2026: CGI édition 2026 (updated 1 January 2026, same DGI PDF), arts. 93 ter, 93 quater (1) («cinquante millions
+  (50 000 000) de FCFA pour les activités commerciales, industrielles, artisanales ou agropastorales ; trente millions
+  (30 000 000) de FCFA pour les professions libérales»), 93 quater (2), 93 quinquies, C 38 (1)-(2), C 39, C 40 (1), (4), C 42 (1).
+Conditions:
+- Annual ex-tax turnover below ceiling (< XAF 50,000,000; < XAF 30,000,000 for liberal professions in 2026): modelled;
+  when `adults[i].selfEmploymentBusiness` is absent, positive `selfEmployment` enters the general statutory IGS regime
+  below XAF 50,000,000 and remains on the ordinary 33 % régime réel at or above XAF 50,000,000.
+- Mandatory real-regime sectors, DGI derogation, and two-year retention (arts. 93 quater (2), 93 quinquies): input flag
+  `realRegime: true` (or an excluded `activity` string) keeps the taxpayer on the ordinary régime réel.
+- Residence and single-establishment scope (art. C 42 (1)): input flags `resident` (default `true`) and
+  `establishments` (default `1`).
+- Liberal / non-commercial professions (excluded in 2025; ceiling XAF 30,000,000 in 2026): input `activity`.
+- CGA 50 % abatement (art. C 40 (2) 2025; arts. C 38 (2), C 40 (4) 2026): input flag `cgaMember` (default `false`). -/
+def igsTurnover? (g : CanonGlobal) (i : Nat) : Option Int :=
+  if g.year != 2025 && g.year != 2026 then none else
+  let se := (g.household.adults[i]?.map (·.selfEmployment)).getD 0
+  match seBusinessFacts? g i with
+  | none =>
+    if 0 < se && se < 50000000 then some se else none
+  | some facts =>
+    let ceiling? : Option Int :=
+      match facts.getObjVal? "activity" with
+      | .error _ => some 50000000
+      | .ok (.str s) =>
+        if s == "commercial" || s == "industrial" || s == "craft" ||
+           s == "artisanal" || s == "agropastoral" then some 50000000
+        else if (s == "liberal" || s == "nonCommercial") && g.year == 2026 then some 30000000
+        else none
+      | .ok _ => none
+    let turnover? : Option Int :=
+      match facts.getObjVal? "turnover" with
+      | .ok _ =>
+        let t := intField facts "turnover" (-1)
+        if 0 <= t then some t else none
+      | .error _ =>
+        if 0 < se then some se else none
+    let singleEst := intField facts "establishments" 1 == 1
+    let resident := !declaredBool facts "resident" false
+    let notReal := !declaredBool facts "realRegime" true
+    match ceiling?, turnover? with
+    | some ceiling, some turnover =>
+      if singleEst && resident && notReal && turnover < ceiling then some turnover else none
+    | _, _ => none
+
+/-- Art. C 40 (2) (Law 2024/020, 2025) and arts. C 38 (2), C 40 (4) (CGI 2026):
+50 % abatement on IGS due for members of a Centre de Gestion Agréé (CGA). -/
+def igsCgaMember (g : CanonGlobal) (i : Nat) : Bool :=
+  match seBusinessFacts? g i with
+  | some facts => declaredBool facts "cgaMember" true
+  | none => false
+
+def igsDue (cga : Bool) (turnover : Int) : Int :=
+  if cga then igsAmount turnover / 2 else igsAmount turnover
 
 /-- C38(1): IGS is "libératoire ... de l'Impôt sur le Revenu des Personnes
-Physiques au titre des Bénéfices Industriels et Commerciaux"; no ordinary business
-IRPP or additional CAC is added for the qualifying establishment. -/
+Physiques au titre des Bénéfices Industriels et Commerciaux" (and BA; also BNC in 2026);
+no ordinary business IRPP or additional CAC is added for the qualifying establishment. -/
 def businessCharges (g : CanonGlobal) : List Charge :=
   let adults := g.household.adults.zipIdx
   let ordinary := sumInts (adults.map fun (a, i) =>
@@ -161,9 +206,10 @@ def businessCharges (g : CanonGlobal) : List Charge :=
     else []
   normal ++ adults.filterMap (fun (_, i) =>
     (igsTurnover? g i).map fun turnover =>
-      charge .pit "Impôt général synthétique" turnover pos igsAmount
+      let cga := igsCgaMember g i
+      charge .pit "Impôt général synthétique" turnover pos (igsDue cga)
         (event := s!"business income adult {i + 1}") (level := .local)
-        (statute := "Law 2024/020 arts. C38-C40, C42 (2025); CGI 2026 arts. C38-C40, 93 quater, 93 quinquies: commercial or craft single establishment, outside real regime, no CGA membership"))
+        (statute := "Law 2024/020 arts. C38-C40, C42 (2025); CGI 2026 arts. C38-C40, 93 quater, 93 quinquies: Impôt général synthétique (IGS) on qualifying annual turnover below XAF 50,000,000 (XAF 30,000,000 for liberal professions in 2026)"))
 
 /-- OWN4 2026-11-29 (inbox CM_20261129T0438Z_lh23b_0). Contribution des patentes on an individual's business.
 CGI édition 2026 (DGI), Livre II, art. C 8: «Toute personne physique ou
@@ -191,10 +237,6 @@ def patenteDue (turnover : Int) : Int :=
 #guard [patenteDue 3000000000, patenteDue 12000000000, patenteDue 1000000000, patenteDue 20000000] ==
   [5000000, 19080000, 2830000, 98800]
 
-def seBusinessFacts? (g : CanonGlobal) (i : Nat) : Option Json :=
-  let adults := arrField g.household.raw "adults"
-  if i >= adults.size then none else (adults[i]!.getObjVal? "selfEmploymentBusiness").toOption
-
 def seTurnover? (g : CanonGlobal) (i : Nat) : Option Int :=
   (seBusinessFacts? g i).bind fun f => let t := intField f "turnover" (-1); if 0 < t then some t else none
 
@@ -216,7 +258,7 @@ def patenteCharges (g : CanonGlobal) : List Charge :=
 def patenteNotes (g : CanonGlobal) : List String :=
   if g.companyOnly || g.entity == .company then [] else
   g.household.adults.zipIdx.filterMap fun (a, i) =>
-    if (seTurnover? g i).isNone && 0 < a.selfEmployment then
+    if (seTurnover? g i).isNone && (igsTurnover? g i).isNone && 0 < a.selfEmployment then
       some s!"Contribution des patentes (CGI Livre II art. C 8, C 10 (1), C 13) on adult {i + 1}'s business not computed: the last closed year's turnover is not given (adults[{i}].selfEmploymentBusiness.turnover); on a turnover at least equal to the profit it is at least {patenteDue a.selfEmployment} XAF"
     else none
 

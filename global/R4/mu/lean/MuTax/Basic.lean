@@ -84,23 +84,39 @@ def out (c : Canon) : Out :=
   let allForeign := (c.bool? "muDividendsAllForeign").getD false
   let nets := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
     pos (a.wages + a.selfEmployment + a.pension + share c.rentalIncome i + share c.interest i + share fdiv i - share c.pensionContributions i)
-  let net2 : Int := match nets with | [_, b] => b | _ => 0
-  -- first adult: children, plus the spouse as a dependent when the spouse's net income is at most 110 000 (s. 27 (5) (a))
-  -- ITA s.27(5)(a): spouse net plus exempt income must not exceed 110,000.
-  -- Section27(7)(a) requires a spouse; two unmarried adults are not a marriage.
-  -- ITA s. 27(2), (4)-(6): dependent deductions and attribution follow the claim.
+  -- ITA 1995 s. 9 (1) (separate assessment of spouses), s. 27 (2), (4), (5) (a), (6), (7), Third Schedule Part I:
+  -- either spouse may claim dependent children (s. 27 (4): only one spouse may claim dependent children) and,
+  -- when married and the other spouse's net plus exempt income does not exceed 110,000 MUR (s. 27 (5) (a)),
+  -- claim that spouse as a dependent and add that spouse's net income to the claimant's net income (s. 27 (6)).
+  -- For a couple, evaluate either spouse as claimant and select the lower-tax claim (tie-breaking on lower
+  -- income tax, then lower aggregate chargeable income, then adult 0).
   let depClaimed := (c.bool? "muDependentDeductionClaimed").getD true
-  let spouseDep : Nat := if depClaimed && c.married && c.isCouple &&
-    decide (net2 + pos (share c.dividends 1) ≤ 110000) then 1 else 0
-  -- ITA s.27(6): the claimed dependent spouse's net income is the claimant's.
-  let claimNets := if spouseDep == 1 then [nets.getD 0 0 + net2, 0] else nets
-  let deps (i : Nat) : Nat := if depClaimed && i == 0 then c.nChildren + spouseDep else 0
-  let rows := (claimNets.zip (List.range claimNets.length)).map fun (net, i) =>
-    let ti := pos (net - depDeduction (deps i))
-    let dv := if allForeign then 0 else share c.dividends i
-    (net, ti, personTax ti, fsc (net + dv) (ti + dv))
-  let it := sumInts (rows.map fun r => r.2.2.1)
-  let f := sumInts (rows.map fun r => r.2.2.2)
+  let evalClaimant (claimant : Nat) :=
+    let other : Nat := 1 - claimant
+    let otherNet : Int := nets.getD other 0
+    let spouseDep : Nat := if depClaimed && c.married && c.isCouple &&
+      decide (otherNet + pos (share c.dividends other) ≤ 110000) then 1 else 0
+    -- ITA s. 27 (6): the claimed dependent spouse's net income is added to the claimant's net income.
+    let claimNets := if spouseDep == 1 then
+      (if claimant == 0 then [nets.getD 0 0 + nets.getD 1 0, 0] else [0, nets.getD 0 0 + nets.getD 1 0])
+      else nets
+    let deps (i : Nat) : Nat := if depClaimed && i == claimant then c.nChildren + spouseDep else 0
+    let rows := (claimNets.zip (List.range claimNets.length)).map fun (net, i) =>
+      let ti := pos (net - depDeduction (deps i))
+      let dv := if allForeign then 0 else share c.dividends i
+      (net, ti, personTax ti, fsc (net + dv) (ti + dv))
+    let it := sumInts (rows.map fun r => r.2.2.1)
+    let f := sumInts (rows.map fun r => r.2.2.2)
+    let sumTi := sumInts (rows.map fun r => r.2.1)
+    (rows, it, f, sumTi)
+  let (rows, it, f, _) :=
+    if c.isCouple then
+      let r0@(_, it0, f0, ti0) := evalClaimant 0
+      let r1@(_, it1, f1, ti1) := evalClaimant 1
+      let t0 := it0 + f0
+      let t1 := it1 + f1
+      if t1 < t0 || (t1 == t0 && (it1 < it0 || (it1 == it0 && ti1 < ti0))) then r1 else r0
+    else evalClaimant 0
   let csg := sumInts (c.adults.map fun a => 12 * csgMonthly (divR .down a.wages 12))
   let w5 := (c.bool? "w5Contrib").getD true
   let nsf := if w5 then sumInts (c.adults.map fun a => if 18 ≤ a.age ∧ a.age < 65 then 12 * nsfMonthly (divR .down a.wages 12) else 0) else 0
