@@ -358,7 +358,7 @@
 "currency": "XAF",
 "exe": "global/R4/cm/lean/.lake/build/bin/cmglobal",
 "fx": 580.0,
-"mtime": 1796388188,
+"mtime": 1796389073,
 "years": [
 2025,
 2026
@@ -378,7 +378,7 @@
 "currency": "HKD",
 "exe": "global/asiapac/cn-hk/lean/.lake/build/bin/cnhkglobal",
 "fx": 7.8,
-"mtime": 1796076854,
+"mtime": 1796388881,
 "years": [
 2025,
 2026
@@ -1566,7 +1566,7 @@
 "currency": "SAR",
 "exe": "global/R5/sa/lean/.lake/build/bin/saglobal",
 "fx": 3.75,
-"mtime": 1796388302,
+"mtime": 1796388948,
 "years": [
 2025,
 2026

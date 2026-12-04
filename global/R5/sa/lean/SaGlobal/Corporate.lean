@@ -10,8 +10,11 @@ Source: Income Tax Law (Royal Decree M/1, 15/1/1425H), laws.boe.gov.sa as archiv
   non-residents through a permanent establishment; art. 7(b) natural gas 30 %; 7(c) oil and hydrocarbons 85 % (flags).
   The share of the company's profit owned by Saudi/GCC holders is the input field `zakatShareBp` (bp, default 0:
   the whole profit is taxed).
-* art. 21(a): net operating losses carried forward until recovered; the annual cap is set by the Implementing
-  Regulations (not read: losses offset in full, flagged).
+* art. 21(a): net operating losses carried forward until recovered; Implementing Regulations art. 11(1)
+  (ZATCA Arabic consolidation archived 2025-11-18):
+  "على أن يكون الحد الأقصى المسموح بحسمه في كل سنة ضريبية لا يتجاوز (25%) من الربح السنوي طبقاً لإقرار المكلف"
+  (annual deduction capped at 25 % of the year's profit; conditions in art. 11(2)-(4) on pre-1421H/exempt losses,
+  audited accounts and >= 50 % ownership/control change are not modelled).
 * art. 68(a): withholding on payments from a Saudi source to non-residents: rent 5 %, royalties ("إتاوة أو ريع") 15 %,
   management fees 20 %, air tickets and freight 5 %, international telecom 5 %; other payments as the Regulations set
   (dividends and interest: in the Regulations).
@@ -54,14 +57,16 @@ def corporate : Family :=
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let co := g.company
-      [(saRule co).citCharge g s!"ITL art. 7 ({citRate co / 100} %) on the non-Saudi share ({(saRule co).shareOf g} bp), art. 21 (losses)"]
+      [(saRule co).citCharge g s!"ITL art. 7 ({citRate co / 100} %) on the non-Saudi share ({(saRule co).shareOf g} bp), art. 21 / Regs art. 11(1) (25 % loss cap)"]
       ++ whtNonResident.charges co }
 
 def corporateUnsupported (g : CanonGlobal) : List String :=
-  (if g.entity == .company && g.company.lossesForward ≠ 0 then ["losses carried forward: at most 25 % of the year profit is offset (Implementing Regulations art. 11(1))"] else [])
-  ++ corpInputsUnread g false true false true
+  corpInputsUnread g false true false true
 
 #guard (incomeTax {}).citTax { profit := 1000000 } == 200000
+#guard (incomeTax {}).citTax { profit := 1000000, lossesForward := 1000000 } == 150000
+#guard (incomeTax {}).citTax { profit := 1000000, lossesForward := 100000 } == 180000
+#guard (incomeTax {}).citTax { profit := 0, lossesForward := 1000000 } == 0
 #guard whtNonResident.amount { kind := .royalty, amount := 100000 } == 15000
 #guard whtNonResident.amount { kind := .dividend, amount := 100000 } == 5000
 #guard whtNonResident.amount { kind := .services, amount := 100000 } == 5000

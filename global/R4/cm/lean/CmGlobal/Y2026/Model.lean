@@ -4,6 +4,7 @@ import CmGlobal.Y2026.Lf2026
 import CmGlobal.Y2026.Req39TsrTiers
 import CmGlobal.Y2026.Req34StayDeposit
 import CmGlobal.Y2026.Req41StampReusePenalty
+import CmGlobal.Y2026.Req43CitInstalment
 
 /-!
 # Cameroon: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -65,12 +66,12 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "cm pit (A): CGI edition officielle 2026 (impots.cm PDF of 15.5.2026, updated to 1.1.2026, LF 2026 included) gives art. 69 (10/15/25/35 %), art. 29 abattement 500 000, art. 34 frais 30 % capped 4 800 000, art. 70, art. 71 CAC 10 %, Loi 77-10 CFC 1 %, the RAV table and art. C 86 TDL as the 1.x model; LF 2026 IRPP changes (ride-hailing drivers, 35 % abattement on exceptional income, rent withholding 10 %) are outside the modelled cases; employee CNPS 4.2 % (Decret 2016/072) B",
     families := familyYear,
-    extra := [CmGlobal.Y2026.Lf2026.envTaxFamily, CmGlobal.Y2026.Req34StayDeposit.family, CmGlobal.Y2026.Req41StampReusePenalty.family, CmGlobal.Y2026.Req39TsrTiers.family],
+    extra := [CmGlobal.Y2026.Lf2026.envTaxFamily, CmGlobal.Y2026.Req34StayDeposit.family, CmGlobal.Y2026.Req41StampReusePenalty.family, CmGlobal.Y2026.Req39TsrTiers.family, CmGlobal.Y2026.Req43CitInstalment.family],
     absent := [{ oecd := .wealth, why := "CGI edition officielle 2026 (DGI, updated to 1.1.2026, full text held): no tax on net wealth (full-text search impot sur la fortune / patrimoine net: none); not levied in 2026, as in 2025." }],
     notes := ["Cameroon 2026: kernel 2.10.0 dated model; family statuses in CmGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     unsupported := fun args g => CmGlobal.consumptionNotes g ++ CmGlobal.Y2026.propertyOwnerNotes g
-      ++ CmGlobal.shareholderInterestNotes g ++ CmGlobal.Y2026.Lf2026.unsupported g ++ CmGlobal.Y2026.Req34StayDeposit.unsupported g ++ CmGlobal.Y2026.Req41StampReusePenalty.unsupported g ++ CmGlobal.Y2026.Req39TsrTiers.unsupported g } -- CGI art. 7B: report the uncomputed shareholder-interest conditions in 2026.
+      ++ CmGlobal.shareholderInterestNotes g ++ CmGlobal.Y2026.Lf2026.unsupported g ++ CmGlobal.Y2026.Req34StayDeposit.unsupported g ++ CmGlobal.Y2026.Req41StampReusePenalty.unsupported g ++ CmGlobal.Y2026.Req39TsrTiers.unsupported g ++ CmGlobal.Y2026.Req43CitInstalment.unsupported g } -- CGI art. 7B: report the uncomputed shareholder-interest conditions in 2026.
 
 def model : GlobalModel := CmGlobal.model.forYear plan
 
