@@ -1,4 +1,5 @@
 import RsGlobal.Y2026.Pit.Params
+import RsGlobal.Y2026.Req59NewlySettled
 
 -- Copied from the vendored 1.x `RsTax/Basic.lean` (namespace RsTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -49,20 +50,19 @@ default 1); the ст. 5 / ст. 6 wage test is applied to each of the twelve mon
 def adultRaw (c : Canon) (i : Nat) : Lean.Json := (arrField c.raw "adults").toList.getD i Lean.Json.null
 
 def newlySettledJ (j : Lean.Json) (w : Int) : Bool :=
-  boolField j "rs_newlySettled" &&
-    (let thr : Int := if intField j "rs_newlySettledCategory" 1 == 2 then 293128 else 439692
-     0 < w && months.all fun m => thr < monthOf w m)
+  RsGlobal.Y2026.Req59NewlySettled.pitEligibleJ j Lean.Json.null w
 
-def newlySettled (c : Canon) (i : Nat) (w : Int) : Bool := newlySettledJ (adultRaw c i) w
+def newlySettled (c : Canon) (i : Nat) (w : Int) : Bool :=
+  RsGlobal.Y2026.Req59NewlySettled.pitEligible c i w
+
+def newlySettledSsc (c : Canon) (i : Nat) (w : Int) : Bool :=
+  RsGlobal.Y2026.Req59NewlySettled.sscEligible c i w
 
 /-- 30 % of an amount (the 70 % reduction), half up. -/
-def thirty (x : Int) : Int := divR .halfUp (3000 * x) BP
+def thirty (x : Int) : Int := RsGlobal.Y2026.Req59NewlySettled.thirty x
 
 def salaryTaxNsWithPen (w pen : Int) : Int :=
-  if w ≤ 0 then 0 else sumInts (months.map fun m =>
-    let g := monthOf w m
-    let penEx := min (pensionCapMonth m) (pos (monthOf (pos pen) m))
-    divR .halfUp (pos (thirty (pos (g - monthlyNonTaxable)) - penEx) * wageRate) BP)
+  RsGlobal.Y2026.Req59NewlySettled.salaryTaxNsWithPen w pen
 
 /-- The salary tax of adult `i` (чл. 15в when it applies). -/
 def salaryTaxFor (c : Canon) (i : Nat) (w pen : Int) : Int :=
@@ -103,7 +103,7 @@ def contrib (floorBp? : Option Int) (w : Int) : Int :=
 /-- Y2026: employee contributions of adult `i` (Закон о доприносима чл. 15а: 30 % of the wage when чл. 15в applies). -/
 def contribFor (floorBp? : Option Int) (c : Canon) (i : Nat) (w : Int) : Int :=
   if w ≤ 0 then 0 else
-  if newlySettled c i w then sumInts (months.map fun m => contribMonth floorBp? (thirty (monthOf w m)))
+  if newlySettledSsc c i w then sumInts (months.map fun m => contribMonth floorBp? (thirty (monthOf w m)))
   else contrib floorBp? w
 
 def belowFloor (w : Int) : Bool :=
@@ -159,14 +159,17 @@ def out (c : Canon) : Out :=
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taxed at 10 % on the amount given as taxable profit (art. 33, 38); lump-sum regime (paušalno, art. 40) not modelled (2300 self-employed SSC computed in global/2.0 Social)"] else []) ++
     (if c.interest != 0 then ["interest: taxed at 15 %; interest on dinar deposits and state bonds is exempt (art. 65): not distinguished"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: compulsory-insurance pensions are exempt (art. 9 (1) 17); others not modelled"] else []) ++
-    (if c.pensionContributions > 0 && !(ws.any (· > 0)) then ["pensionContributions: ZPDG art. 21a(1)(2) salary-tax exemption (8 101/8 449 RSD/mo in 2025; 8 449/8 677 in 2026) applies only to contributions withheld from wages by an employer; no wage income present"] else [])
+    (if c.pensionContributions > 0 && !(ws.any (· > 0)) then ["pensionContributions: ZPDG art. 21a(1)(2) salary-tax exemption (8 101/8 449 RSD/mo in 2025; 8 449/8 677 in 2026) applies only to contributions withheld from wages by an employer; no wage income present"] else []) ++
+    RsGlobal.Y2026.Req59NewlySettled.pitUnsupported c
   Out.make c "RS" "RSD" (sal + selfT + capT + rentT) (surtaxes := [("annualCitizensIncomeTax", annual)])
     (employeeSocial := soc)
     (detail := [Out.d "salaryTax" sal, Out.d "selfEmploymentTax" selfT, Out.d "capitalIncomeTax" capT, Out.d "rentTax" rentT,
                 Out.d "taxableIncome" (sumInts (c.adults.zipIdx.map fun (a, i) =>
                   let penA := penForAdult c i
-                  let penEx := if a.wages ≤ 0 || penA ≤ 0 then 0 else sumInts (months.map fun m => min (pensionCapMonth m) (monthOf penA m))
-                  pos (a.wages - 12 * monthlyNonTaxable - penEx))),
+                  if newlySettled c i a.wages then RsGlobal.Y2026.Req59NewlySettled.salaryTaxableBaseNs a.wages penA
+                  else
+                    let penEx := if a.wages ≤ 0 || penA ≤ 0 then 0 else sumInts (months.map fun m => min (pensionCapMonth m) (monthOf penA m))
+                    pos (a.wages - 12 * monthlyNonTaxable - penEx))),
                 Out.dStr "note" "schedular: 10 % salary tax on pay less 34 221 a month; capital income 15 %; rent 20 % of 75 %; the annual tax is an overlay without credit"])
     (unsupported := unsup)
 

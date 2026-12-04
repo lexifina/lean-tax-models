@@ -65,6 +65,41 @@ def propertyShare (c : Canon) (i : Nat) (x : Int) : Int :=
   if c.adults.length <= 1 then pos x
   else if i == 0 then half1 (pos x) else if i == 1 then half2 (pos x) else 0
 
+/-- 2026 self-employment / individual-entrepreneur tax (Tax Code of the Republic of Uzbekistan,
+    as amended by Law O'RQ-1108 / ЗРУ-1108 of 25.12.2025, effective 01.01.2026;
+    official Uzbek text: `https://lex.uz/docs/4674902`, copy SHA-256 `4fef9733f3c8f18cc2f4e50254db6dfcac95ce1d3577082f38219f64e654b8f4`;
+    official Russian text: `https://lex.uz/ru/docs/4674893`, copy SHA-256 `4f8075fc09b50b9ed0559a93530fffdfd0394ffd81785dbeb02d13872666e52e`):
+    * Art. 461(1)(2): «tovarlarni (xizmatlarni) realizatsiya qilishdan olingan daromadi bir milliard soʻmdan
+      oshmagan yakka tartibdagi tadbirkorlar va oʻzini oʻzi band qilgan shaxslar» / «индивидуальные предприниматели
+      и самозанятые лица, доход которых от реализации товаров (услуг) за налоговый период не превышает один
+      миллиард сумов» (threshold 1 000 000 000 UZS, modelled).
+    * Art. 467(1)(5): «Yakka tartibdagi tadbirkorlar va oʻzini oʻzi band qilgan shaxslar — 1» (1 % turnover tax,
+      modelled); Art. 365(2): turnover-taxed business income is not an object of PIT (modelled).
+    * Art. 462(7): «Soliq davri davomida jami daromadi bir milliard soʻmdan oshgan soliq toʻlovchilar, shu jumladan
+      yangi tashkil etilgan yuridik shaxslar va yangi roʻyxatdan oʻtgan yakka tartibdagi tadbirkorlar, oʻzini oʻzi
+      band qilgan shaxslar jami daromadi koʻrsatilgan miqdorga yetgan kundan eʼtiboran qoʻshilgan qiymat soligʻini
+      va foyda soligʻini toʻlashga oʻtadi» — prospective transition from the day 1 000 000 000 UZS is reached
+      (modelled: 1 % turnover tax retained on the first 1 000 000 000 UZS; Art. 361(2) excludes pre-transition
+      turnover-taxed income from profit tax).
+    * Art. 462(20), Art. 294(1)(5), Art. 295(4), Art. 360, Art. 337(1)(12): above 1 000 000 000 UZS, self-employed
+      persons pay taxes (except social tax) as individual entrepreneurs, transitioning prospectively to 15 % profit
+      tax («Qolgan soliq toʻlovchilar, bundan 1 — 11-bandlarda koʻrsatilganlar mustasno — 15», modelled on the
+      excess above 1 000 000 000 UZS).
+    * Conditions not modelled: deductible business expenses and optional 25 % simplified profit-tax base upon
+      notification (Art. 360), output/input VAT on post-threshold supplies (Art. 237(1)(2), Art. 258(1)),
+      restricted-activity/importer exclusions from turnover tax (Art. 461(2)), pro-rata threshold for newly
+      registered taxpayers (Art. 462(8)), and conditional 6-month accounting-expense credit (Art. 483). -/
+def seTurnoverLimit26 : Int := 1000000000
+def seTurnoverRate26 : Int := 100     -- 1 % (TC art. 467(1)(5), eff. 01.01.2026)
+def seProfitTaxRate26 : Int := 1500   -- 15 % (TC art. 337(1)(12), eff. 01.01.2026)
+
+def seTax26 (b : Int) : Int :=
+  if b ≤ seTurnoverLimit26 then
+    divR .halfUp (seTurnoverRate26 * b) 10000
+  else
+    divR .halfUp (seTurnoverRate26 * seTurnoverLimit26) 10000 +
+      divR .halfUp (seProfitTaxRate26 * (b - seTurnoverLimit26)) 10000
+
 def out (c : Canon) : Out :=
   let rows := c.adults.zipIdx.map fun (a, i) =>
     if annualDeclarant c i then
@@ -83,12 +118,10 @@ def out (c : Canon) : Out :=
       (annualWageTax b, b)
   let seRows := c.adults.zipIdx.map fun (a, i) =>
     let b := if annualDeclarant c i then 0 else pos a.selfEmployment
-    -- 2 Dec 2026: Tax Code art. 461 part 1 (2), art. 465 and art. 467 row 5 as worded by ZRU-1108 of 25 December 2025, in
-    -- force 1 January 2026 (lex.uz/ru/docs/4674893): an individual entrepreneur whose income from sales in the year
-    -- «не превышает один миллиард сумов» pays the turnover tax at 1 % of that income, and art. 365 part 2: such
-    -- income «не являются объектом налогообложения» of the income tax. The line states the entrepreneur's income as
-    -- `selfEmployment`; it is taken as the sales income (the base is the receipts, never less than the profit).
-    if c.year ≥ 2026 && b ≤ 1000000000 then (divR .halfUp (100 * b) 10000, b) else
+    -- From 2026 (Law O'RQ-1108 / ЗРУ-1108, eff. 01.01.2026): 1 % turnover tax up to 1 000 000 000 UZS
+    -- (TC arts. 365(2), 461(1)(2), 467(1)(5)), transitioning prospectively from the day 1 000 000 000 UZS
+    -- is reached (arts. 462(7), 462(20), 361(2)) to 15 % profit tax on the excess (arts. 294(1)(5), 337(1)(12)).
+    if c.year ≥ 2026 then (seTax26 b, b) else
     (sched.tax Rule.unitHalfUp b, b)
   let earnTax := sumInts (rows.map (·.1)) + sumInts (seRows.map (·.1))
   let otherInterest := (c.str? "interestSource") == some "other"
@@ -108,7 +141,7 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts ((rows.map (·.2)) ++ (seRows.map (·.2)))), Out.d "earningsTax" earnTax,
       Out.d "dividendTax" divTax, Out.d "interestTax" intTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
       Out.dStr "note" "12 % monthly (TC art. 381, 385); dividends and interest 5 %; bank-deposit interest exempt (art. 378(13)); funded-pension contribution 0.1 % of wages (art. 385 p.7) in employeeSocial"])
-    (unsupported := ["self-employment: 2025 and income above 1 000 000 000 sum: 12 % on the given profit; from 2026 up to 1 000 000 000 sum: turnover tax 1 % of the stated income in place of the income tax (arts. 365, 461, 467); VAT and profit tax above the threshold not modelled",
+    (unsupported := ["self-employment: 2025: 12 % on the given profit; from 2026: 1 % turnover tax up to 1 000 000 000 sum (arts. 365(2), 461(1)(2), 467(1)(5)) and prospective 15 % profit tax on the excess above 1 000 000 000 sum (arts. 294(1)(5), 337(1)(12), 361(2), 462(7), 462(20)); deductible expenses, optional 25 % base (art. 360), post-threshold VAT (arts. 237(1)(2), 258(1)) and activity exclusions (art. 461(2)) not modelled",
        "interest assumed bank-deposit interest: exempt (art. 378(13)); interestSource=other gives 5 %",
        "capital gains taxed at 12 %; exemptions for property held long term not modelled",
        "pensions assumed state pensions: exempt",
@@ -126,5 +159,12 @@ theorem sched_progressive : sched.progressive = true := by decide
 
 #guard (out { id := "sent", year := 2025, adults := [{ wages := 120000000 }] }).incomeTax = 14280000
 #guard (out { id := "sent", year := 2026, adults := [{ wages := 120000000 }] }).incomeTax = 14280000
+
+#guard (out { id := "se26_lim", year := 2026, adults := [{ selfEmployment := 1000000000 }] }).incomeTax = 10000000
+#guard (out { id := "se26_over1", year := 2026, adults := [{ selfEmployment := 1000000001 }] }).incomeTax = 10000000
+#guard (out { id := "se26_over100", year := 2026, adults := [{ selfEmployment := 1000000100 }] }).incomeTax = 10000015
+#guard (out { id := "se26_over100m", year := 2026, adults := [{ selfEmployment := 1100000000 }] }).incomeTax = 25000000
+#guard (out { id := "se25_lim", year := 2025, adults := [{ selfEmployment := 1000000000 }] }).incomeTax = 120000000
+#guard (out { id := "se25_over1", year := 2025, adults := [{ selfEmployment := 1000000001 }] }).incomeTax = 120000000
 
 end UzTax
