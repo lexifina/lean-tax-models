@@ -29,7 +29,7 @@ Conditions: Ohio resident (household `resident` not false) - modelled; resident 
 basis points; the district rate table was not reachable: tax.ohio.gov rate page 404, The Finder 404) - input; tax
 base type (`schoolTaxBase` = "traditional" (default) or "earnedIncome") - input; part-year residence
 (`schoolDistrictIncome`, the taxable income received while resident; default the full-year base) - input; age 65 or
-older - modelled from adults' ages; estates - not modelled (households only). MAGI and the exemptions are those of the
+older - modelled from adults' ages; estates (2025 only, traditional base only, R.C. 5748.01 (E)(2), (F)(2); repealed for TY 2026 by H.B. 96) - modelled when `taxpayerType == "estate"` with `estateIncome` (or `taxableIncome`) and `ohSchoolDistrictRateBp` (verified from archived copy of codes.ohio.gov R.C. 5748.01 as in force 2025-06-01 and ODT FY 2025 Annual Report). MAGI and the exemptions are those of the
 Ohio income tax module (UsGlobal/StatePitUsb2b.lean, ohCompute); MAGI includes the business income deduction added
 back (5747.01 (A) (31) via ohCompute). Net earnings from self-employment: IRC 1402(a) including the (a) (12)
 deduction (92.35 %). In force 2025 and 2026.
@@ -123,6 +123,19 @@ def sdCharges (g : CanonGlobal) : List Charge :=
   if !has h "ohSchoolDistrictRateBp" then [] else
   let bp := pos (intField h "ohSchoolDistrictRateBp")
   if bp == 0 then [] else
+  if strField h "taxpayerType" == "estate" then
+    -- R.C. 5748.01 (E)(2), (F)(2) (2025 only; estate limb repealed for TY 2026 by H.B. 96, 136th G.A.):
+    -- Traditional-base school district tax applies to estates of decedents domiciled in the district at death (Form SD 100E);
+    -- base is estate taxable income under R.C. 5747.01(S). Earned-income-base districts do not tax estates.
+    if g.year != 2025 then [] else
+    if strField h "schoolTaxBase" == "earnedIncome" then [] else
+    let base := if has h "estateIncome" then pos (intField h "estateIncome")
+                else pos (intField h "taxableIncome")
+    if base == 0 then [] else
+    [charge .pit "Ohio school district estate income tax" base id (fun x => divR .halfUp (x * bp) 10000)
+      (level := .local)
+      (statute := s!"R.C. 5748.01 (E)(2), (F)(2) (2025 traditional-base estate taxable income under R.C. 5747.01(S) {base}; district {strField h "schoolDistrict"} rate {bp} bp via ohSchoolDistrictRateBp; estate tax repealed for TY 2026 by H.B. 96); {g.year}")]
+  else
   match UsGlobal.StatePitB2.ohCompute g with
   | none => []
   | some r =>
