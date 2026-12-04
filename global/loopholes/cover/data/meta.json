@@ -511,7 +511,7 @@
 "currency": "DZD",
 "exe": "global/R5/dz/lean/.lake/build/bin/dzglobal",
 "fx": 133.0,
-"mtime": 1796397301,
+"mtime": 1796414216,
 "years": [
 2025,
 2026
@@ -1443,7 +1443,7 @@
 "currency": "PHP",
 "exe": "global/asiapac/ph/lean/.lake/build/bin/phglobal",
 "fx": 57.5,
-"mtime": 1796268906,
+"mtime": 1796414350,
 "years": [
 2025,
 2026
@@ -1915,7 +1915,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1796414126,
+"mtime": 1796414441,
 "years": [
 2025,
 2026

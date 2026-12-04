@@ -98,10 +98,55 @@ def cpuNotes26 (g : CanonGlobal) : List String :=
 
 #guard ((cpu26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 30000000, annualValue := 1000000 }] } []).map (·.due)) == [60000]
 
+/-- INSS employer social security contribution (2200, national level, tax year 2026).
+Sources:
+* Decreto-Lei n.º 5/86, de 29 de Março (Regulamento do Regime Geral de Previdência Social;
+  https://storage-api.inss.gw/cms-prod/Dec_Lei_5_86_70ca628ce4.pdf;
+  SHA-256 `8b261fbae8eaeb85fea9f1c0e55615231a924c06e3ba6b1099e66e7273187a75`):
+  - Artigo 81.º n.º 1: «As entidades empregadoras e trabalhadores abrangidos pelo regime de Previdência Social ficam
+    sujeitos ao pagamento das contribuições, fixadas em percentagens das remunerações pagas e recebidas.»
+  - Artigo 81.º n.º 5: «A qualidade de pensionista não exime do pagamento de contribuições pelo exercício de actividade
+    obrigatoriamente abrangida pelo presente diploma.»
+  - Artigo 82.º n.º 1: «Consideram-se remunerações para efeito de base de incidência de contribuições, as prestações a
+    que, nos termos do contrato de trabalho, das normas que o regem, ou dos usos, o trabalhador tem direito...»
+  - Artigo 84.º n.º 1: «A taxa contributiva do regime é de 22%, correspondendo 14% à entidade empregadora e 8% ao
+    trabalhador.» (No earnings floor or ceiling.)
+  - Artigo 84.º n.º 3: «À taxa contributiva referida no número 1. acrescerá a que for fixada em legislação própria para
+    o risco de doenças profissionais e acidentes de trabalho.» (Separate work-injury scheme under Decretos n.º 4/80 e
+    6/80, 2%–10% by risk class; not modelled.)
+* INSS Declaração de Remunerações 2025 (https://storage-api.inss.gw/cms-prod/MAPA_FOS_2025_1_660518b5b0.pdf; held
+  SHA-256 `00550bea7a0edad266d61717156b1fbd75661fa93ef12a75289b3dce721a1e11`):
+  «REFERENTE AO MÊS/ANO 2025», «TAXA CONTRIBUTIVA», «RG (8% + 14%)», «8%- Trabalhador», «14% Patronato».
+* INSS official revision notice (https://www.inss.gw/inss-apresenta-proposta-de-revisao-das-leis-aos-trabalhadores-e-empregadores;
+  fetched 26 Nov 2026;
+  SHA-256 `95f7cbaa5245f617b91e3e9400dd3d060385d909915f167c8993deed22f8db6b`): confirms Lei n.º 4/2007 (Lei de
+  Enquadramento da Proteção Social) and Decreto-Lei n.º 5/86 remained in force in 2026 while revision proposals were
+  under consultation.
+Conditions: covered employment wages/payroll at 14% with no ceiling (modelled, incl. working pensioners under
+art. 81.º n.º 5); public-sector statutory exclusion (art. 2.º), foreign-worker posting rules (art. 5.º), art. 82.º n.º 2
+remuneration exclusions, art. 81.º n.º 4 monthly upward rounding, and art. 84.º n.º 3 separate occupational-risk
+insurance (Decretos n.º 4/80 e 6/80) are not modelled. -/
+def inssEmployer26 : Family :=
+  R4.payrollCapFamily .sscEmployer
+    "INSS — contribuição da entidade empregadora (14 %)"
+    1400 (-1)
+    "Decreto-Lei n.º 5/86 art. 81.º n.º 1, art. 82.º n.º 1 e art. 84.º n.º 1 (Regulamento do Regime Geral de Previdência Social; Lei n.º 4/2007): 14 % of gross wages/payroll, no ceiling (INSS 2025 DR form; INSS Nov 2026 revision notice confirms in force for 2026)"
+    (level := .social)
+
+def inssEmployerNotes26 (g : CanonGlobal) : List String :=
+  if (g.entity == .company && g.company.payroll > 0) || (g.entity != .company && g.household.adults.any (·.wages > 0)) then
+    ["2200 INSS employer contributions: 14 % general scheme modelled (Decreto-Lei n.º 5/86 art. 84.º n.º 1); not modelled: separate occupational-risk tariff (art. 84.º n.º 3, Decretos n.º 4/80 e 6/80, 2 %–10 % by risk class), public-sector statutory exclusion (art. 2.º), art. 82.º n.º 2 remuneration exclusions, and art. 81.º n.º 4 monthly rounding"]
+  else []
+
+#guard ((inssEmployer26.run [] { id := "h", household := { id := "h", adults := [{ wages := 3600000 }] } } []).map (·.due)) == [504000]
+#guard ((inssEmployer26.run [] { id := "h2", household := { id := "h2", adults := [{ wages := 3600000 }, { wages := 1800000 }] } } []).map (·.due)) == [504000, 252000]
+#guard ((inssEmployer26.run [] { id := "h0", household := { id := "h0", adults := [{ wages := 0 }] } } []).map (·.due)) == []
+#guard ((inssEmployer26.run [] { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 10000000, employees := 5 } } []).map (·.due)) == [1400000]
+
 def model : GlobalModel :=
   { GwGlobal.model.forYear plan with
-    families := (GwGlobal.model.forYear plan).families ++ [sisa26, cpu26],
-    unsupported := fun args g => (GwGlobal.model.forYear plan).unsupported args g ++ cpuNotes26 g }
+    families := (GwGlobal.model.forYear plan).families ++ [sisa26, cpu26, inssEmployer26],
+    unsupported := fun args g => (GwGlobal.model.forYear plan).unsupported args g ++ cpuNotes26 g ++ inssEmployerNotes26 g }
 
 #guard (GwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

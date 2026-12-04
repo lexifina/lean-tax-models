@@ -1,5 +1,6 @@
 import PyGlobal.Model
 import TaxKernel.Global2
+import TaxKernel.Global2.Benefits
 
 /-!
 # Paraguay: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -87,9 +88,133 @@ def ipsPensionerFamily26 : Family :=
           (fun b => divR .halfUp (6 * b) 100) (event := s!"adult {i + 1}") (level := .social)
           (statute := "Decreto-Ley N° 1860/50 art. 17 inc. i) (Ley N° 98/1992 art. 2): 6 % of the pension paid by the Instituto de Previsión Social"))) }
 
-def model : GlobalModel :=
+/-- National Paraguay, tax year 2026: statutory family allowance (`Asignación Familiar` / `Bonificación Familiar`).
+  - Statutory basis: **Ley N° 213/1993** (Código del Trabajo, promulgated 29-06-1993, in force 2026),
+    official BACN text `https://www.bacn.gov.py/leyes-paraguayas/2608/ley-n-213-establece-el-codigo-del-trabajo`
+    (SHA256 `f582cb8a324c6932af5f70b8e17bb4477cff9f653b83ea838b590078fe6f1a9b`):
+    * Art. 261°: "todo trabajador tiene derecho a percibir una asignación equivalente al 5% (cinco por ciento) del
+      salario mínimo por cada hijo matrimonial, extra-matrimonial o adoptivo."
+    * Art. 262°: "(a) Que sea menor de diez y siete años cumplidos, y sin limitación de edad para el totalmente
+      discapacitado físico o mental; (b) Que se halle bajo la patria potestad del trabajador; (c) Que su crianza y
+      educación sea a expensas del beneficiario; y, (d) Que resida en el territorio nacional."
+    * Art. 263°: "El derecho a la asignación familiar se extinguirá automáticamente respecto de cada hijo al
+      desaparecer las condiciones previstas en el artículo anterior o por exceder el salario del beneficiario del
+      200% (doscientos por ciento) del mínimo legal."
+    * Art. 266°: "Si ambos progenitores trabajan en relación de dependencia, tendrá derecho a percibir asignación
+      familiar uno de ellos, siempre que el salario mayor de cualquiera de ellos no exceda del límite fijado en el
+      Artículo 263 de este Código."
+    * Art. 268°: "La asignación familiar no forma parte del salario, a los efectos del pago de aguinaldo ni de las
+      imposiciones hechas en concepto de seguridad social. Ella no puede ser cedida ni embargada."
+    * Art. 269°: "Se abonará la asignación familiar simultáneamente con el salario y en forma íntegra."
+  - 2026 indexed statutory minimum wages (official MTESS decrees):
+    * H1 2026 (Jan–Jun 2026): **Decreto N° 4122/2025** Art. 2° (effective 1 Jul 2025 – 30 Jun 2026),
+      `https://www.mtess.gov.py/wp-content/uploads/2025/12/DECRETO-N%C2%B0-4122-SALARIO-MINIMO-2025.pdf`
+      (SHA256 `b088becff56118299805eed290f67b803cb816ec488af025a3fdeab86a67a788`):
+      "salario mínimo legal vigente a partir del 1 de julio de 2025 en dos millones ochocientos noventa y nueve mil
+      cuarenta y ocho guaraníes (G. 2.899.048)".
+      5% monthly = 144,952 PYG (6 months = 869,712 PYG); 200% monthly annualized (× 12) = 69,577,152 PYG.
+    * H2 2026 (Jul–Dec 2026): **Decreto N° 6225/2026** Art. 2° (effective 1 Jul 2026),
+      `https://www.mtess.gov.py/wp-content/uploads/2026/06/DECRETO-N%C2%B0-6225-SALARIO-MINIMO-2026.pdf`
+      (SHA256 `c3b10cd8311a0c71c2ec18acb34fcc39d658f52a573d2305f86bfb65bc33f6b8`), confirmed by MTESS
+      `https://www.mtess.gov.py/?p=36362` (6 Jul 2026: "la bonificación familiar prevista en el Código Laboral
+      asciende a Gs. 152.200 por cada hijo ... siempre que su remuneración no supere dos salarios mínimos,
+      equivalente a Gs. 6.088.000"):
+      "salario mínimo legal vigente para actividades diversas no especificadas, a partir del 1 de julio de 2026, en
+      la suma de guaraníes tres millones cuarenta y cuatro mil (G. 3.044.000)".
+      5% monthly = 152,200 PYG (6 months = 913,200 PYG); 200% monthly annualized (× 12) = 73,056,000 PYG.
+  - Conditions map:
+    * Dependent employment wage > 0 (Arts. 261, 266): modelled (`pos a.wages + PyGlobal.Personal.wageFor g i > 0`).
+    * Salary ceiling ≤ 200% MW and dual-earner single award tested on higher dependent wage (Arts. 263, 266): modelled.
+    * Qualifying child age < 17 or totally disabled without age limit (Art. 262(a)): modelled (`c.age < 17`, or child
+      flags `disabled` / `totalDisability`).
+    * National territory residence (Art. 262(d)): modelled (excludes explicit non-resident household/adults/children;
+      defaults to PY resident when unstated, matching existing `PyGlobal` convention).
+    * Parental authority, maintenance at expense, documentary proof, mid-year suspension/proration
+      (Arts. 262(b)–(c), 264, 265, 267): not modelled (steady-state full-year household convention).
+  - Note on IRP dependent children (Ley N° 6380/2019 Arts. 64–65): IRP provides no standard/fixed per-child deduction
+    or credit; documented personal and `familiares a cargo` expenses are already supported via `pyDeductibleExpenses`
+    in `PyTax/Basic.lean` (default 0 when unstated). -/
+def bonificacionMwH1_26 : Int := 2899048
+def bonificacionMwH2_26 : Int := 3044000
+def bonificacionCapH1_26 : Int := 2 * bonificacionMwH1_26 * 12
+def bonificacionCapH2_26 : Int := 2 * bonificacionMwH2_26 * 12
+def bonificacionMonthlyH1_26 : Int := divR .halfUp (5 * bonificacionMwH1_26) 100
+def bonificacionMonthlyH2_26 : Int := divR .halfUp (5 * bonificacionMwH2_26) 100
+
+private def isNonResidentObj (obj : Lean.Json) : Bool :=
+  let nrTrue := obj.getObjValD "nonResident" == Lean.Json.bool true
+  let resFalse := obj.getObjValD "resident" == Lean.Json.bool false
+  let taxResFalse := obj.getObjValD "taxResident" == Lean.Json.bool false
+  let foreignCountry :=
+    match (obj.getObjValD "residenceCountry").getStr?.toOption with
+    | some s =>
+      let t := s.trimAscii.toString.toUpper
+      t != "" && t != "PY"
+    | none => false
+  let zeroMonths :=
+    match obj.getObjVal? "residentMonths" with
+    | .ok (.num n) => n.toString == "0"
+    | _ => false
+  nrTrue || resFalse || taxResFalse || foreignCountry || zeroMonths
+
+def bonificacionPerChild26 (maxDepWage : Int) : Int :=
+  if maxDepWage ≤ 0 then 0
+  else
+    (if maxDepWage ≤ bonificacionCapH1_26 then 6 * bonificacionMonthlyH1_26 else 0) +
+    (if maxDepWage ≤ bonificacionCapH2_26 then 6 * bonificacionMonthlyH2_26 else 0)
+
+def bonificacionFamiliarAmount26 (g : CanonGlobal) : Option Int :=
+  if g.companyOnly || isNonResidentObj g.raw || isNonResidentObj g.household.raw then none
+  else
+    let adultsRaw :=
+      let a := arrField g.raw "adults"
+      if a.isEmpty then arrField g.household.raw "adults" else a
+    let depEntries :=
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        let w := pos a.wages + PyGlobal.Personal.wageFor g i
+        if w > 0 then some (w, isNonResidentObj (adultsRaw.toList.getD i Lean.Json.null)) else none
+    if depEntries.isEmpty || depEntries.all (fun (_, nr) => nr) then none
+    else
+      let maxDepWage := depEntries.foldl (fun acc (w, _) => max acc w) 0
+      let perChild := bonificacionPerChild26 maxDepWage
+      if perChild ≤ 0 then none
+      else
+        let childrenRaw :=
+          let c := arrField g.raw "children"
+          if c.isEmpty then arrField g.household.raw "children" else c
+        let eligibleChildren :=
+          (g.household.children.zipIdx.filter fun (c, i) =>
+            let cj := childrenRaw.toList.getD i Lean.Json.null
+            let disabled :=
+              cj.getObjValD "disabled" == Lean.Json.bool true ||
+              cj.getObjValD "totalDisability" == Lean.Json.bool true
+            !isNonResidentObj cj && (c.age < 17 || disabled)).length
+        if eligibleChildren == 0 then none
+        else some (Int.ofNat eligibleChildren * perChild)
+
+def bonificacionFamiliarRule26 : BenefitRule :=
+  { name := "Asignación familiar (bonificación familiar)",
+    statute := "Ley N° 213/1993 (Código del Trabajo) arts. 261–263, 266, 268–269; Decretos N° 4122/2025 (H1 MW G. 2.899.048) y N° 6225/2026 (H2 MW G. 3.044.000): 5% of monthly minimum wage per qualifying child under age 17 (or totally disabled) when dependent wage ≤ 200% of minimum wage",
+    amount := bonificacionFamiliarAmount26 }
+
+def modelPreBenefits : GlobalModel :=
   { PyGlobal.model.forYear plan with
     families := (PyGlobal.model.forYear plan).families ++ [ipsPensionerFamily26] }
+
+def model : GlobalModel :=
+  modelPreBenefits.withBenefits [bonificacionFamiliarRule26]
+
+#guard bonificacionCapH1_26 == 69577152
+#guard bonificacionCapH2_26 == 73056000
+#guard bonificacionMonthlyH1_26 == 144952
+#guard bonificacionMonthlyH2_26 == 152200
+#guard bonificacionPerChild26 0 == 0
+#guard bonificacionPerChild26 40000000 == 1782912
+#guard bonificacionPerChild26 69577152 == 1782912
+#guard bonificacionPerChild26 69577153 == 913200
+#guard bonificacionPerChild26 73056000 == 913200
+#guard bonificacionPerChild26 73056001 == 0
+#guard bonificacionPerChild26 80000000 == 0
 
 #guard (PyGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
