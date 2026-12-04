@@ -10,8 +10,9 @@ import AtTax.Household
   interest is taken as bank interest (§ 27a Abs. 1 Z 1, 25 %), dividends and capital gains as listed shares (27,5 %).
 * Wages are paid in 14 instalments by default (12 laufende + 13th/14th as sonstige Bezüge, as the OECD assumes);
   `--payments=12|13|14` or the household field `"atPayments"` changes that.
-* A couple (§ 106 Abs. 3, § 33 Abs. 4 Z 1): married, or `"cohabiting": true`. Two other adults are two separate
-  taxpayers; the children are then the first adult's (Alleinerzieher).
+* A couple (§ 106 Abs. 3, § 33 Abs. 4 Z 1–2): married, `"cohabiting": true`, or two unmarried adults in one
+  household with at least one qualifying child (§ 106 Abs. 1) unless `"cohabiting": false` or an explicit unpartnered
+  sole-parent / maintenance attestation is supplied. Two other adults are two separate taxpayers.
 * Children: Familienbeihilfe for every child under 18 (FLAG § 2 Abs. 1 lit. a); 18-23 only with the household
   field `"atChildrenInEducation": true` (lit. b, not checked further). Kinderabsetzbetrag with each.
 * Familienbonus Plus (§ 33 Abs. 3a Z 3): a couple may claim each child's amount on one partner or half each; the
@@ -205,6 +206,21 @@ structure HhResult where
   benefits : Int
   deriving Inhabited
 
+/-- EStG 1988 § 106 Abs. 3, § 33 Abs. 4 Z 1–2: "(Ehe-)Partner ist eine Person, mit der der Steuerpflichtige
+verheiratet ist oder mit mindestens einem Kind (Abs. 1) in einer Lebensgemeinschaft lebt."
+Two adults in one household record with at least one qualifying child (§ 106 Abs. 1) are partners unless
+`"cohabiting": false` is supplied or an explicit unpartnered sole-parent / maintenance attestation states
+they do not live in a partnership. -/
+def isPartnerCouple (c : Canon) : Bool :=
+  c.adults.length == 2 &&
+    (c.married ||
+      match c.bool? "cohabiting" with
+      | some b => b
+      | none =>
+        (fbChildren c).length > 0 &&
+          !((c.bool? "atSecondAdultSoleParentClaimant").getD false) &&
+          !((c.bool? "atSecondAdultMaintenanceEligible").getD false))
+
 /-- EStG § 33 Abs. 3a and Abs. 4 Z 2: this explicit fact attests that
 adult 2 is the eligible sole parent and claimant for all represented children. -/
 def secondAdultSoleClaimant (c : Canon) (o : Opts) (couple : Bool) : Bool :=
@@ -292,7 +308,7 @@ def mkzIncome (c : Canon) (current : Int) : Int :=
 def household (c : Canon) (o : Opts) : HhResult :=
   let y := ypOf c.year
   let ps := personsOf c o
-  let couple := c.adults.length = 2 ∧ (c.married ∨ (c.bool? "cohabiting").getD false)
+  let couple := isPartnerCouple c
   let kids := fbChildren c
   let nKids := kids.length
   let fbps := kids.map (fbpYear · y)
@@ -335,15 +351,15 @@ def out (o : Opts) (c : Canon) : Out :=
      "pensionContributions: no deduction in Austrian law since 2021 for private pension saving (ignored)"] ++
     (if h.unconfirmedAvCents > 0 then [AtTax.avTimingNotice] else []) ++
     (if (c.bool? "atSecondAdultSoleParentClaimant").getD false &&
-        !(secondAdultSoleClaimant c o (c.adults.length == 2 && (c.married || (c.bool? "cohabiting").getD false))) then
+        !(secondAdultSoleClaimant c o (isPartnerCouple c)) then
       ["EStG § 33: supplied adult-2 sole-parent claimant outside the two-adult, unpartnered, non-conflicting allocation scope is not computed"] else []) ++
     (if (c.bool? "atSecondAdultMaintenanceEligible").getD false then
-      if secondAdultMaintenanceEligible c (c.adults.length == 2 && (c.married || (c.bool? "cohabiting").getD false)) then
+      if secondAdultMaintenanceEligible c (isPartnerCouple c) then
         if (h.taxes[1]?.getD default).maintenance > 0 then [] else
           ["EStG § 33 Abs. 4 Z 3: maintenance credit outside the confirmed one-child, full-year, sufficient ordinary-tax assessment scope is not computed"]
       else ["EStG § 33 Abs. 3a Z 3: supplied adult-2 maintenance eligibility outside the two-adult, unpartnered, non-conflicting scope is not computed"]
       else []) ++
-    (if c.adults.length == 2 && !(c.married || (c.bool? "cohabiting").getD false) &&
+    (if c.adults.length == 2 && !(isPartnerCouple c) &&
         (o.fbp == "a2" || o.fbp == "half") &&
         !(secondAdultSoleClaimant c o false) && !(secondAdultMaintenanceEligible c false) then
       ["EStG § 33 Abs. 3a Z 3: requested second-adult allocation needs eligibility facts and is not computed"] else []) ++

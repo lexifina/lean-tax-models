@@ -437,12 +437,217 @@ def ndCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
 
   cSub ++ cRecip ++ cMob ++ cLtc ++ cCare ++ cAd ++ cEndow ++ cRd ++ cLot ++ cRoy ++ cPt ++ cEst
 
+/-! ## Oregon credits, subtractions, QBIRTR and PTE-E tax (uso4, 5 Dec 2026)
+Official sources read:
+- Oregon DOR Publication OR-17 (2025 Individual Income Tax Guide, 150-101-431, Rev. 01-29-26),
+  https://www.oregon.gov/dor/forms/FormsPubs/publication-or-17_101-431_2025.pdf
+- Oregon DOR Publication OR-ESTIMATE (2026 Oregon Estimated Income Tax, 150-101-026, Rev. 10-07-25),
+  https://www.oregon.gov/dor/forms/FormsPubs/publication-or-estimate_101-026_2026.pdf
+- Oregon DOR Kicker page, https://www.oregon.gov/dor/programs/individuals/pages/kicker.aspx
+- Oregon DOR Pass-Through Entity Elective (PTE-E) Tax page,
+  https://www.oregon.gov/dor/programs/businesses/pages/pass-through-entity-elective-tax.aspx
+- Oregon DOR Tax Credits page, https://www.oregon.gov/dor/programs/individuals/pages/credits.aspx
+
+Provisions implemented (guarded on explicit input keys so existing 2025/2026 rows without those keys are unchanged):
+1. ORS 291.349 (personal surplus kicker refundable credit): "The kicker on your 2025 personal income tax return will be
+   9.863 percent of your 2024 tax liability." Odd-numbered year 2025 only (2026 = 0). Input: `priorYearTax`.
+2. Or. Laws 2025, ch. 321 (HB 2339); ORS 315.273 (Oregon Kids Credit): refundable, $1,050/qualifying dependent age <= 5
+   (up to 5), non-MFS, qualifying income < $31,550 including excluded foreign earned income added back; full credit at
+   <= $26,550, phased out linearly over $5,000 to $0 at $31,550 (2025 indexed figures carried for 2026 until 2026 DOR
+   Pub OR-17 publishes updated figures). Guarded on `foreignEarnedIncome` or `orKidsCredit`.
+3. Or. Laws 2025, ch. 562 (HB 2087); ORS 316.157 (retirement income credit): nonrefundable, age 62+, household income
+   < $22,500 ($45,000 MFJ), Social Security < $7,500 ($15,000 MFJ); 9% of min(retirement income, max(0, (7500/15000 - SS)
+   - max(0, hhInc - 15000/30000))), capped at Oregon income tax due. Years 2025 & 2026 (sunset extended to 2032).
+   Guarded on `pensionIncome` or `orRetirementCredit`.
+4. Or. Laws 2025, ch. 562 (HB 2087); ORS 316.090 (manufactured dwelling park closure credit): $5,000 refundable credit
+   for qualifying owner moving out of closing park. Years 2025 & 2026 (sunset extended to 2032). Guarded on
+   `manufacturedParkClosure`.
+5. Or. Laws 2025, ch. 562 (HB 2087); ORS 316.798, 316.800 (first-time homebuyer savings account subtraction): Table 10
+   limits (All others: $6,125 < $104k, $4,900 < $111k, $3,675 < $117k, $2,450 < $123k, $1,225 < $131k, $0 >= $131k;
+   MFJ: $12,245 < $149k, $9,795 < $158k, $7,345 < $167k, $4,900 < $176k, $2,450 < $187k, $0 >= $187k; 2025 table
+   carried for 2026). Tax reduction computed against 2026 ORS 316.037 schedule. Guarded on `firstTimeHomebuyerContrib`.
+6. Or. Laws 2025, ch. 562 (HB 2087); ORS 315.156 (crop donation credit): 25% of wholesale market value of donated crop,
+   nonrefundable (3-yr carryforward). Years 2025 & 2026 (sunset extended to 2032). Guarded on `cropDonationValue`.
+7. ORS 316.043 (qualified business income reduced tax rate, QBIRTR): Table 4 schedule (7% to $500k; $35,000 + 7.5% to
+   $1M; $72,500 + 8% to $2.5M; $192,500 + 9% to $5M; $417,500 + 9.9% over $5M) for pass-through QBI with material
+   participation and >= 1 Oregon employee. Years 2025 & 2026. Guarded on `passThroughIncome` and `employees >= 1`.
+8. ORS 314.775-.784; SB 1510 (2026) (PTE-E tax): electing S corporation or partnership pays 9% on first $250,000 of
+   distributive proceeds and 9.9% on excess over $250,000; extended through tax years beginning before Jan 1, 2028.
+   Years 2025 & 2026. Guarded on company `usState = "OR"` and `ptetElection = true`.
+-/
+
+def orTax26 (jointLike : Bool) (ti : Int) : Int :=
+  let t := pos ti
+  let b1 := if jointLike then 9100 else 4550
+  let b2 := if jointLike then 22800 else 11400
+  let b3 := if jointLike then 250000 else 125000
+  let t1 := min t b1
+  let t2 := min (pos (t - b1)) (b2 - b1)
+  let t3 := min (pos (t - b2)) (b3 - b2)
+  let t4 := pos (t - b3)
+  divR .halfUp (t1 * 475 + t2 * 675 + t3 * 875 + t4 * 990) 10000
+
+def orFthbsaCap (mfj : Bool) (agi : Int) : Int :=
+  if mfj then
+    if agi < 149000 then 12245
+    else if agi < 158000 then 9795
+    else if agi < 167000 then 7345
+    else if agi < 176000 then 4900
+    else if agi < 187000 then 2450
+    else 0
+  else
+    if agi < 104000 then 6125
+    else if agi < 111000 then 4900
+    else if agi < 117000 then 3675
+    else if agi < 123000 then 2450
+    else if agi < 131000 then 1225
+    else 0
+
+def orQbirtrTax (qbi : Int) : Int :=
+  let q := pos qbi
+  if q == 0 then 0
+  else if q ≤ 500000 then divR .halfUp (q * 700) 10000
+  else if q ≤ 1000000 then 35000 + divR .halfUp ((q - 500000) * 750) 10000
+  else if q ≤ 2500000 then 72500 + divR .halfUp ((q - 1000000) * 800) 10000
+  else if q ≤ 5000000 then 192500 + divR .halfUp ((q - 2500000) * 900) 10000
+  else 417500 + divR .halfUp ((q - 5000000) * 990) 10000
+
+def orKidsCreditAmt (deps qInc : Int) : Int :=
+  let d := min 5 (pos deps)
+  if d == 0 || qInc ≥ 31550 then 0
+  else if qInc ≤ 26550 then d * 1050
+  else divR .halfUp (d * 1050 * (31550 - qInc)) 5000
+
+def orRetCreditAmt (mfj : Bool) (maxAge retInc hhInc ss : Int) : Int :=
+  let cap := if mfj then 15000 else 7500
+  let base := if mfj then 30000 else 15000
+  let maxHh := if mfj then 45000 else 22500
+  if maxAge < 62 || retInc ≤ 0 || hhInc ≥ maxHh || ss ≥ cap then 0 else
+  let line6 := pos (cap - ss)
+  let line9 := pos (hhInc - base)
+  let line10 := pos (line6 - line9)
+  divR .halfUp (min retInc line10 * 9) 100
+
+def orPteTaxAmt (netInc : Int) : Int :=
+  let b := pos netInc
+  divR .halfUp (min b 250000 * 900 + pos (b - 250000) * 990) 10000
+
+def orCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  let h := hr g
+  if g.entity == .company || !yearOk g || strField h "usState" != "OR" then [] else
+  let married := g.household.married
+  let mfs := married && boolField h "marriedFilingSeparately"
+  let mfj := married && !mfs
+  let hoh := !married && !g.household.children.isEmpty
+  let jointLike := mfj || hoh
+  let adultWages := g.household.adults.foldl (fun s a => s + pos a.wages) 0
+  let adultSe := g.household.adults.foldl (fun s a => s + pos a.selfEmployment) 0
+  let adultPen := g.household.adults.foldl (fun s a => s + pos a.pension) 0
+  let wages := if adultWages > 0 then adultWages else pos (intField h "wages")
+  let nonPenInc := wages + adultSe + pos g.household.interest + pos g.household.dividends
+    + pos g.household.capitalGains + pos g.household.rentalIncome
+  let penInc := if has h "pensionIncome" then pos (intField h "pensionIncome") else adultPen
+  let agi := nonPenInc + penInc
+  let maxAge := max (pos (intField h "age")) (g.household.adults.foldl (fun m a => max m a.age) 0)
+  let orPitOpt := prev.find? (fun c => c.tax == "Oregon income tax")
+  let orTaxDue := match orPitOpt with | some c => pos c.due | none => 0
+  -- 1. ORS 291.349 personal surplus kicker (2025 only: 9.863% of 2024 tax liability)
+  let kicker :=
+    if g.year != 2025 then [] else
+    let prior := pos (intField h "priorYearTax")
+    let cr := divR .halfUp (prior * 9863) 100000
+    if cr == 0 then [] else
+    [flatCharge .pit "Oregon personal surplus kicker refundable credit" (0 - cr) (level := .state) (base := prior)
+      (statute := s!"ORS 291.349 (2025 kicker = 9.863% of 2024 tax liability {prior}; even-numbered years = 0); {g.year}")]
+  -- 2. ORS 315.273 / HB 2339 Oregon Kids Credit (adds excluded foreign earned income to qualifying income)
+  let kids :=
+    if g.year != 2026 || mfs || !(has h "foreignEarnedIncome" || boolField h "orKidsCredit") then [] else
+    let deps : Int :=
+      if has h "dependents" then pos (intField h "dependents")
+      else Int.ofNat (g.household.children.filter (fun ch => ch.age ≤ 5)).length
+    let fei := pos (intField h "foreignEarnedIncome")
+    let qInc := agi + fei
+    let cr := orKidsCreditAmt deps qInc
+    if cr == 0 then [] else
+    [flatCharge .pit "Oregon Kids Credit" (0 - cr) (level := .state) (base := qInc)
+      (statute := s!"Or. Laws 2025, ch. 321 (HB 2339); ORS 315.273 ($1,050/dependent age <= 5 up to 5, qualifying income {qInc} incl. foreign earned income {fei}, full <= $26,550, phased out to $0 at $31,550); {g.year}")]
+  -- 3. ORS 316.157 / HB 2087 retirement income credit (nonrefundable, age 62+, 9%)
+  let ret :=
+    if g.year != 2026 || !(has h "pensionIncome" || boolField h "orRetirementCredit") then [] else
+    let ss := pos (intField h "socialSecurity")
+    let hhInc := agi + ss
+    let rawCr := orRetCreditAmt mfj maxAge penInc hhInc ss
+    let cr := match orPitOpt with | some _ => min orTaxDue rawCr | none => rawCr
+    if cr == 0 then [] else
+    [flatCharge .pit "Oregon retirement income credit" (0 - cr) (level := .state) (base := penInc)
+      (statute := s!"Or. Laws 2025, ch. 562 (HB 2087); ORS 316.157 (9% retirement income credit, age {maxAge} >= 62, household income {hhInc}, nonrefundable); {g.year}")]
+  -- 4. ORS 316.090 / HB 2087 manufactured dwelling park closure refundable credit ($5,000)
+  let park :=
+    if g.year != 2026 || !boolField h "manufacturedParkClosure" then [] else
+    [flatCharge .pit "Oregon manufactured dwelling park closure credit" (-5000) (level := .state) (base := 5000)
+      (statute := s!"Or. Laws 2025, ch. 562 (HB 2087); ORS 316.090 ($5,000 refundable credit for manufactured dwelling park closure); {g.year}")]
+  -- 5. ORS 316.798, 316.800 / HB 2087 first-time homebuyer savings account subtraction
+  let fthb :=
+    let contrib := pos (intField h "firstTimeHomebuyerContrib")
+    if g.year != 2026 || contrib == 0 then [] else
+    let sub := min contrib (orFthbsaCap mfj agi)
+    if sub == 0 then [] else
+    let red := match orPitOpt with
+      | some c =>
+        let ti := pos c.relieved
+        min (pos c.due) (pos (orTax26 jointLike ti - orTax26 jointLike (pos (ti - sub))))
+      | none =>
+        let std := if mfj then 5800 else if hoh then 4650 else 2900
+        let ti := pos (agi - std)
+        pos (orTax26 jointLike ti - orTax26 jointLike (pos (ti - sub)))
+    if red == 0 then [] else
+    [flatCharge .pit "Oregon first-time homebuyer savings account subtraction" (0 - red) (level := .state) (base := sub)
+      (statute := s!"Or. Laws 2025, ch. 562 (HB 2087); ORS 316.798, 316.800 (FTHBSA subtraction {sub} capped per Table 10 by AGI {agi}); {g.year}")]
+  -- 6. ORS 315.156 / HB 2087 crop donation credit (25% wholesale value, nonrefundable)
+  let crop :=
+    let val := pos (intField h "cropDonationValue")
+    if g.year != 2026 || val == 0 then [] else
+    let rawCr := divR .halfUp (val * 25) 100
+    let cr := match orPitOpt with | some _ => min orTaxDue rawCr | none => rawCr
+    if cr == 0 then [] else
+    [flatCharge .pit "Oregon crop donation credit" (0 - cr) (level := .state) (base := val)
+      (statute := s!"Or. Laws 2025, ch. 562 (HB 2087); ORS 315.156 (25% of wholesale crop donation value {val}, nonrefundable); {g.year}")]
+  -- 7. ORS 316.043 qualified business income reduced tax rate (QBIRTR)
+  let qbirtr :=
+    let qbi := pos (intField h "passThroughIncome")
+    let emp := pos (intField h "employees")
+    let matPart := (h.getObjValD "materialParticipation") != Json.bool false
+    if g.year != 2026 || qbi == 0 || emp < 1 || !matPart then [] else
+    let tax := orQbirtrTax qbi
+    [flatCharge .pit "Oregon qualified business income reduced tax rate (QBIRTR)" tax (level := .state) (base := qbi)
+      (statute := s!"ORS 316.043 (Table 4 reduced rate 7% to 9.9% on qualifying pass-through QBI {qbi} with {emp} Oregon employee(s)); {g.year}")]
+  kicker ++ kids ++ ret ++ park ++ fthb ++ crop ++ qbirtr
+
+def orPteCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.year != 2026 then [] else
+  let c := g.raw.getObjValD "company"
+  if strField c "usState" != "OR" || !boolField c "ptetElection" then [] else
+  let et := strField c "entityType"
+  let eligible := et == "S_corp" || et == "s_corp" || et == "partnership" || et == "llc_partnership" || et == ""
+  if !eligible then [] else
+  let base := if pos (intField c "netIncome") > 0 then pos (intField c "netIncome") else pos g.company.profit
+  let tax := orPteTaxAmt base
+  if tax == 0 then [] else
+  [flatCharge .cit "Oregon pass-through entity elective (PTE-E) tax" tax (level := .state) (base := base)
+    (statute := s!"ORS 314.775-.784; SB 1510 (2026) (9% on first $250,000 + 9.9% on excess over $250,000 of distributive proceeds {base}; extended before 2028); {g.year}")]
+
+def orPteFamily : Family :=
+  { name := "1311 Oregon pass-through entity elective (PTE-E) tax (ORS 314.775-.784)",
+    covers := [.cit],
+    run := fun _ g _ => orPteCharges g }
+
+
 def family : Family :=
   { name := "1310 US rules between states (VA § 58.1-332, DE § 1111, IA § 422.8(1), IL 5/601(b)(3), MD § 10-703 credits)",
     covers := [.pit],
-    run := fun _ g prev => vaCharges g prev ++ deCharges g prev ++ iaCharges g prev ++ ilCharges g prev ++ mdCharges g prev ++ ndCharges g prev }
+    run := fun _ g prev => vaCharges g prev ++ deCharges g prev ++ iaCharges g prev ++ ilCharges g prev ++ mdCharges g prev ++ ndCharges g prev ++ orCharges g prev}
 
-def families : List Family := [family]
+def families : List Family := [family, orPteFamily]
 
 -- hand figure (2051e266): min(3100, 4936 × 70000 / 90320 = 3825) = 3100
 #guard vaCredit 3100 70000 4936 90320 == 3100
@@ -458,4 +663,17 @@ def families : List Family := [family]
 #guard ndBracketTax26 false false false 183900 == 2619
 #guard ndBracketTax26 false false false 283900 == 4754
 #guard ndBracketTax26 false false false 50590 == 20
+-- OR unit checks (hand figures)
+#guard divR .halfUp (4000 * 9863) 100000 == 395
+#guard orKidsCreditAmt 1 25000 == 1050
+#guard orKidsCreditAmt 1 30000 == 326
+#guard orKidsCreditAmt 1 31550 == 0
+#guard orRetCreditAmt false 65 20000 20000 0 == 225
+#guard orRetCreditAmt false 61 20000 20000 0 == 0
+#guard orFthbsaCap false 60000 == 6125
+#guard orFthbsaCap true 150000 == 9795
+#guard orTax26 false 57100 - orTax26 false 52100 == 437
+#guard orQbirtrTax 100000 == 7000
+#guard orQbirtrTax 600000 == 42500
+#guard orPteTaxAmt 300000 == 27450
 end UsGlobal.StateCredits

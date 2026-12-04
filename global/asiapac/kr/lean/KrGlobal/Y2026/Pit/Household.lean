@@ -214,23 +214,37 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
     let o2 := person p2
     let e1 := pos a1.wages + pos a1.selfEmployment
     let e2 := pos a2.wages + pos a2.selfEmployment
-    let earned := if m then e1 + e2 else (if c0 then e1 else e2)
     -- 조세특례제한법 시행령 제100조의3 제1항 ("그 수가 음수인 경우 영으로 본다. 다만, 비과세소득을 제외한다")
     let rentTot := if rentExempt then 0 else pos c.rentalIncome
-    let tot := if m then earned + pos a1.pension + pos a2.pension + pos c.interest + pos c.dividends + rentTot
-      else earned + (if c0 then pos a1.pension + pos i1 + pos dv1 + half1 rentTot
-                     else pos a2.pension + pos i2 + pos dv2 + half1 rentTot)
     let nChild := (c.children.filter (fun k => k.age ≤ dependentChildMaxAge)).length
-    let kind : Nat :=
-      if m then (if e1 ≥ dualEarnerMin ∧ e2 ≥ dualEarnerMin then 2 else 1)
-      else (if nChild > 0 then 1 else 0)
-    let natOk :=
-      if m then (!isForeign 0 || !isForeign 1 || (nChild > 0 && krChildNat))
-      else (!isForeign claimant || (nChild > 0 && krChildNat))
-    let e := if incentives && natOk then eitcWithAssets kind earned tot assetTotal (c.year : Int) else 0
-    let k := if incentives && natOk then ctcWithAssets kind nChild earned tot (childCreditUsed o1 + childCreditUsed o2) assetTotal (c.year : Int) else 0
-    { persons := [(p1, o1), (p2, o2)], eitc := e, ctc := k, kind, earnedTotal := earned, totalIncome := tot,
-      childAllowance := childBenefits c }
+    if m then
+      let earned := e1 + e2
+      let tot := earned + pos a1.pension + pos a2.pension + pos c.interest + pos c.dividends + rentTot
+      let kind : Nat := if e1 ≥ dualEarnerMin ∧ e2 ≥ dualEarnerMin then 2 else 1
+      let natOk := !isForeign 0 || !isForeign 1 || (nChild > 0 && krChildNat)
+      let e := if incentives && natOk then eitcWithAssets kind earned tot assetTotal (c.year : Int) else 0
+      let k := if incentives && natOk then ctcWithAssets kind nChild earned tot (childCreditUsed o1 + childCreditUsed o2) assetTotal (c.year : Int) else 0
+      { persons := [(p1, o1), (p2, o2)], eitc := e, ctc := k, kind, earnedTotal := earned, totalIncome := tot,
+        childAllowance := childBenefits c }
+    else
+      -- 조세특례제한법 §100의3③·§100의4⑤·§100의5·§100의28①, 시행령 §100의4①·§100의5·§100의31①4·②:
+      -- 법률상 배우자가 아닌 동거인은 별도의 1세대; 부양자녀는 한 거주자(claimant)의 1세대에만 귀속되며 나머지 성인은 단독가구(kind=0)로 근로장려금을 별도 판정
+      let eC := if c0 then e1 else e2
+      let eO := if c0 then e2 else e1
+      let totC := eC + (if c0 then pos a1.pension + pos i1 + pos dv1 + half1 rentTot
+                        else pos a2.pension + pos i2 + pos dv2 + half1 rentTot)
+      let totO := eO + (if c0 then pos a2.pension + pos i2 + pos dv2 + half2 rentTot
+                        else pos a1.pension + pos i1 + pos dv1 + half2 rentTot)
+      let kindC : Nat := if nChild > 0 then 1 else 0
+      let otherIdx : Nat := if c0 then 1 else 0
+      let natOkC := !isForeign claimant || (nChild > 0 && krChildNat)
+      let natOkO := !isForeign otherIdx
+      let oC := if c0 then o1 else o2
+      let eitcC := if incentives && natOkC then eitcWithAssets kindC eC totC assetTotal (c.year : Int) else 0
+      let eitcO := if incentives && natOkO then eitcWithAssets 0 eO totO assetTotal (c.year : Int) else 0
+      let ctcC := if incentives && natOkC then ctcWithAssets kindC nChild eC totC (childCreditUsed oC) assetTotal (c.year : Int) else 0
+      { persons := [(p1, o1), (p2, o2)], eitc := eitcC + eitcO, ctc := ctcC, kind := kindC,
+        earnedTotal := eC + eO, totalIncome := totC + totO, childAllowance := childBenefits c }
 
 /-- National tax of the household (결정세액 + 분리과세 withholding − 장려금). -/
 def HhOut.incomeTax (h : HhOut) : Int :=

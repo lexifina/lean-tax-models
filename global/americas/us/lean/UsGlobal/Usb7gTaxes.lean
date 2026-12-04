@@ -1687,10 +1687,77 @@ def r_c62e0d7d (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Maine cigarette excise tax" (pos (intField o "packs")) id (fun x => x * centsPerPack / 100)
        (level := .state) (statute := s!"36 M.R.S. § 4365; {g.year}")]
 
+
+-- snippet 90e19ddb
+-- USC-ME-90e19ddb | 36 M.R.S. ch. 115 (§§ 1601-1612); 36 M.R.S. § 683(1), (1-B)
+-- Sources (fetched 2026-12-04):
+--   https://legislature.maine.gov/statutes/36/title36sec1602.html (sha256 1a96e1abf1695272):
+--     § 1602(1): "A tax, to be known as the Unorganized Territory Educational and Services Tax,
+--     shall be levied each year upon all nonexempt real and personal property located in the
+--     Unorganized Territory Tax District on April 1st of each year."
+--     § 1602(4)(A)-(C): separate county mill rate + district-wide mill rate "added and rounded
+--     to the next highest 1/4 of a mill to determine the mill rate for the municipal cost component".
+--   https://www.maine.gov/revenue/taxes/property-tax/unorganized-territory/tax-rates (sha256 1b40dd755ef91ccb):
+--     2026 UT county tax rates (bills mailed Aug 2026, due Oct 1, 2026), per $100,000 of value:
+--     Aroostook 714, Franklin 874, Hancock 377, Kennebec 391, Knox 357, Lincoln 704,
+--     Oxford 880, Penobscot 689, Piscataquis 536, Somerset 592, Waldo 427, Washington 817.
+--   https://legislature.maine.gov/statutes/36/title36sec683.html:
+--     $10,000 (§ 683(1)) + $15,000 (§ 683(1-B), on/after Apr 1, 2020) = $25,000 homestead exemption.
+def r_90e19ddb (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let objOpt : Option Json :=
+    match input g "meUnorganizedTerritory" with
+    | some o => some o
+    | none =>
+      let h := g.household.raw
+      let c := g.raw.getObjValD "company"
+      if (strField h "usState" == "ME" || strField g.raw "usState" == "ME") && boolField h "unorganizedTerritory" then some h
+      else if strField g.raw "usState" == "ME" && boolField g.raw "unorganizedTerritory" then some g.raw
+      else if strField c "usState" == "ME" && boolField c "unorganizedTerritory" then some c
+      else none
+  match objOpt with
+  | none => []
+  | some o =>
+    let propVal :=
+      let v1 := pos (intField o "propertyValue")
+      if v1 > 0 then v1 else pos (intField o "justValue")
+    let exempt := if boolField o "homestead" then 25000 else 0
+    let taxableVal := pos (propVal - exempt)
+    if taxableVal == 0 then [] else
+    let countyMillH := pos (intField o "countyMillRateHundredths")
+    let distMillH := pos (intField o "districtMillRateHundredths")
+    let explicitPer100k := pos (intField o "ratePer100000")
+    let explicitBp := pos (intField o "millRateBp")
+    let ratePer100k : Int :=
+      if countyMillH > 0 || distMillH > 0 then
+        let sumH := countyMillH + distMillH
+        ((sumH + 24) / 25) * 25
+      else if explicitPer100k > 0 then explicitPer100k
+      else if explicitBp > 0 then explicitBp * 10
+      else
+        match (strField o "county").toLower with
+        | "" | "aroostook" => 714
+        | "franklin" => 874
+        | "hancock" => 377
+        | "kennebec" => 391
+        | "knox" => 357
+        | "lincoln" => 704
+        | "oxford" => 880
+        | "penobscot" => 689
+        | "piscataquis" => 536
+        | "somerset" => 592
+        | "waldo" => 427
+        | "washington" => 817
+        | _ => 0
+    if ratePer100k == 0 then [] else
+    [charge .propertyRecurrent s!"Maine Unorganized Territory Educational and Services Tax"
+       taxableVal id (fun x => divR .halfUp (pos x * ratePer100k) 100000)
+       (level := .state) (statute := s!"36 M.R.S. §§ 1601-1612, 1602(1),(4),(5), 683; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb7g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_00a78183 g ++ r_00ede426 g ++ r_0149ff73 g ++ r_01ad5350 g ++ r_01feb8bd g ++ r_0263f75e g ++ r_043b2ee2 g ++ r_05f35b92 g ++ r_0e9ebe50 g ++ r_12c93a19 g ++ r_1465d072 g ++ r_1477f01c g ++ r_1951992e g ++ r_1ff35952 g ++ r_20b5c1be g ++ r_225b1abe g ++ r_243d057a g ++ r_2447c8b1 g ++ r_25d69258 g ++ r_26cb1217 g ++ r_2b42df98 g ++ r_2f627631 g ++ r_301db128 g ++ r_31868a85 g ++ r_31a1002f g ++ r_36fb757a g ++ r_371f5d17 g ++ r_3729ae98 g ++ r_3a251a63 g ++ r_3b3e179f g ++ r_3d6b85e4 g ++ r_3dc8490a g ++ r_3fc819bd g ++ r_464b10d9 g ++ r_48247610 g ++ r_48c9fd98 g ++ r_4fb09101 g ++ r_50a60a28 g ++ r_549a3bf2 g ++ r_56d1bc23 g ++ r_5b820a9b g ++ r_5cafcbc0 g ++ r_5eaf7d69 g ++ r_62aed482 g ++ r_63e4f159 g ++ r_65f769d5 g ++ r_6a3600ab g ++ r_6a873c9b g ++ r_7065277f g ++ r_728f9ef9 g ++ r_7296f7e4 g ++ r_741b2363 g ++ r_75981087 g ++ r_76e74df0 g ++ r_7a1561ec g ++ r_7ab4a23b g ++ r_7b9c38a0 g ++ r_7e89d578 g ++ r_82f53233 g ++ r_87816dd5 g ++ r_8b81fcda g ++ r_8e13b331 g ++ r_91a0b9aa g ++ r_956e5dc0 g ++ r_959101d0 g ++ r_9fd25119 g ++ r_9fe5cc7e g ++ r_a0099333 g ++ r_a0bf199b g ++ r_a2a92fbb g ++ r_a7c0feb4 g ++ r_ab9e893b g ++ r_acddcf0b g ++ r_ad5eb678 g ++ r_ade92848 g ++ r_af2076dd g ++ r_af31cd4f g ++ r_b12854a2 g ++ r_b3a1da21 g ++ r_b87ce879 g ++ r_b9c2e464 g ++ r_bc1f03cb g ++ r_bd8982f2 g ++ r_be709aff g ++ r_c1f71dca g ++ r_c2b7469f g ++ r_c30ebb3e g ++ r_c50ee372 g ++ r_c766973b g ++ r_ceec3089 g ++ r_d125f390 g ++ r_d6c27402 g ++ r_d797d414 g ++ r_d7b18c23 g ++ r_d8f82cb9 g ++ r_ddb7da6b g ++ r_df95a441 g ++ r_e6122e5d g ++ r_e82128da g ++ r_e99260fe g ++ r_eaed4fdc g ++ r_ebc63253 g ++ r_ec751eed g ++ r_ecf33a96 g ++ r_ed3a7c3d g ++ r_f40286c4 g ++ r_f75142ee g ++ r_fa26c536 g ++ r_ff119083 g ++ r_502e875e g ++ r_553aab79 g ++ r_5ea837fd g ++ r_8110f23f g ++ r_8357eece g ++ r_bfe9c471 g ++ r_c62e0d7d g }
+    run := fun _ g _ => r_00a78183 g ++ r_00ede426 g ++ r_0149ff73 g ++ r_01ad5350 g ++ r_01feb8bd g ++ r_0263f75e g ++ r_043b2ee2 g ++ r_05f35b92 g ++ r_0e9ebe50 g ++ r_12c93a19 g ++ r_1465d072 g ++ r_1477f01c g ++ r_1951992e g ++ r_1ff35952 g ++ r_20b5c1be g ++ r_225b1abe g ++ r_243d057a g ++ r_2447c8b1 g ++ r_25d69258 g ++ r_26cb1217 g ++ r_2b42df98 g ++ r_2f627631 g ++ r_301db128 g ++ r_31868a85 g ++ r_31a1002f g ++ r_36fb757a g ++ r_371f5d17 g ++ r_3729ae98 g ++ r_3a251a63 g ++ r_3b3e179f g ++ r_3d6b85e4 g ++ r_3dc8490a g ++ r_3fc819bd g ++ r_464b10d9 g ++ r_48247610 g ++ r_48c9fd98 g ++ r_4fb09101 g ++ r_50a60a28 g ++ r_549a3bf2 g ++ r_56d1bc23 g ++ r_5b820a9b g ++ r_5cafcbc0 g ++ r_5eaf7d69 g ++ r_62aed482 g ++ r_63e4f159 g ++ r_65f769d5 g ++ r_6a3600ab g ++ r_6a873c9b g ++ r_7065277f g ++ r_728f9ef9 g ++ r_7296f7e4 g ++ r_741b2363 g ++ r_75981087 g ++ r_76e74df0 g ++ r_7a1561ec g ++ r_7ab4a23b g ++ r_7b9c38a0 g ++ r_7e89d578 g ++ r_82f53233 g ++ r_87816dd5 g ++ r_8b81fcda g ++ r_8e13b331 g ++ r_91a0b9aa g ++ r_956e5dc0 g ++ r_959101d0 g ++ r_9fd25119 g ++ r_9fe5cc7e g ++ r_a0099333 g ++ r_a0bf199b g ++ r_a2a92fbb g ++ r_a7c0feb4 g ++ r_ab9e893b g ++ r_acddcf0b g ++ r_ad5eb678 g ++ r_ade92848 g ++ r_af2076dd g ++ r_af31cd4f g ++ r_b12854a2 g ++ r_b3a1da21 g ++ r_b87ce879 g ++ r_b9c2e464 g ++ r_bc1f03cb g ++ r_bd8982f2 g ++ r_be709aff g ++ r_c1f71dca g ++ r_c2b7469f g ++ r_c30ebb3e g ++ r_c50ee372 g ++ r_c766973b g ++ r_ceec3089 g ++ r_d125f390 g ++ r_d6c27402 g ++ r_d797d414 g ++ r_d7b18c23 g ++ r_d8f82cb9 g ++ r_ddb7da6b g ++ r_df95a441 g ++ r_e6122e5d g ++ r_e82128da g ++ r_e99260fe g ++ r_eaed4fdc g ++ r_ebc63253 g ++ r_ec751eed g ++ r_ecf33a96 g ++ r_ed3a7c3d g ++ r_f40286c4 g ++ r_f75142ee g ++ r_fa26c536 g ++ r_ff119083 g ++ r_502e875e g ++ r_553aab79 g ++ r_5ea837fd g ++ r_8110f23f g ++ r_8357eece g ++ r_bfe9c471 g ++ r_c62e0d7d g ++ r_90e19ddb g }
 
 def families : List Family := [family]
 

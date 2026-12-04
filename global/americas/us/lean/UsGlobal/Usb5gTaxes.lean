@@ -735,15 +735,25 @@ def r_7f036c80 (g : CanonGlobal) : List Charge :=
        (level := .state) (statute := s!"AS 43.40.010(a)(4),(b)(4): reduced by $0.06/gal in CO nonattainment months; {g.year}")]
 
 -- snippet 7fea94fb
--- USC-AK-7fea94fb | AS 43.56.010(d)
+/-- AS 43.56.018(a),(b),(d)(2),(e) (sunset repealed by § 15 ch 15 SLA 2025; active 2025-2026):
+    "The amount of the credit is 50 percent of contributions" against AS 43.56 oil and gas property tax,
+    subject to a combined annual cap of "$3,000,000" per taxpayer or affiliated group across Title 43/21 education credits,
+    nonrefundable and no carryforward ("may not reduce a person's tax liability under this chapter to below zero"). -/
+def akEduCredit (o : Json) : Int :=
+  let contrib := pos (intField o "akEducationContribution") + pos (intField o "educationContribution")
+  let cap := pos (3000000 - pos (intField o "otherTitle43EduCredits"))
+  min (divR .halfUp (contrib * 50) 100) cap
+
+-- USC-AK-7fea94fb | AS 43.56.010(d); AS 43.56.018(a)-(e)
 def r_7fea94fb (g : CanonGlobal) : List Charge :=
   match input g "akOilGasMunicipalCredit" with
   | none => []
   | some o =>
     if !yearOk g then [] else
+    let eduCr := akEduCredit o
     [charge .propertyRecurrent s!"Alaska oil and gas property tax net of municipal credit" (pos (intField o "value")) id
-       (fun x => max (bpOf x 200 - max (intField o "municipalPropertyTax") 0) 0)
-       (level := .state) (statute := s!"AS 43.56.010(d): municipal property tax credit against 20-mill levy; {g.year}")]
+       (fun x => max (bpOf x 200 - max (intField o "municipalPropertyTax") 0 - eduCr) 0)
+       (level := .state) (statute := s!"AS 43.56.010(d): municipal property tax credit against 20-mill levy; AS 43.56.018(a)-(e): 50% education contribution credit ($3,000,000 cap, nonrefundable); {g.year}")]
 
 -- snippet 81d25b6f
 -- USC-AK-81d25b6f | AS 43.70.030(a)
@@ -1217,14 +1227,16 @@ def r_e66bfcf9 (g : CanonGlobal) : List Charge :=
        (level := .state) (statute := s!"35 ILCS 120/2(b), (c); {g.year}")]
 
 -- snippet ec992b82
--- USC-AK-ec992b82 | AS 43.56.010(a)
+-- USC-AK-ec992b82 | AS 43.56.010(a); AS 43.56.018(a)-(e)
 def r_ec992b82 (g : CanonGlobal) : List Charge :=
   match input g "akOilGasProperty" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Alaska oil and gas property tax" (pos (intField o "value")) id (fun x => bpOf x 200)
-       (level := .state) (statute := s!"AS 43.56.010(a): 20 mills (2%) on full value; {g.year}")]
+    let eduCr := akEduCredit o
+    [charge .propertyRecurrent s!"Alaska oil and gas property tax" (pos (intField o "value")) id
+       (fun x => max (bpOf x 200 - eduCr) 0)
+       (level := .state) (statute := s!"AS 43.56.010(a): 20 mills (2%) on full value; AS 43.56.018(a)-(e): 50% education contribution credit ($3,000,000 cap, nonrefundable); {g.year}")]
 
 -- snippet ed8a8291
 -- USC-IL-ed8a8291 | 35 ILCS 5/304(h)
@@ -1864,10 +1876,88 @@ def r_az_property (g : CanonGlobal) : List Charge :=
        (level := lvl)
        (statute := s!"A.R.S. §§ 42-15001..15004, 15-972, 42-11111, Art. IX § 18 (Class {pClass}, ratio {ratioBp} bp, assessed {assessed}, exempt {exemption}, rebate {rebate}, state rate 0%); {g.year}")]
 
+-- USC-AK-adccf9fc | AS 43.56.010(a),(d); AS 43.56.018(a),(b),(d)(2),(e) (§ 15 ch 15 SLA 2025)
+-- AS 43.56.010(a): "An annual tax of 20 mills is levied each tax year ... on the full and true value of taxable property taxable under this chapter."
+-- AS 43.56.018(b): "The amount of the credit is 50 percent of contributions." (d)(2): "$3,000,000" combined annual cap; (e): nonrefundable, no carryforward.
+def r_adccf9fc (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  if (input g "akOilGasProperty").isSome || (input g "akOilGasMunicipalCredit").isSome then [] else
+  let h := g.household.raw
+  let c := g.raw.getObjValD "company"
+  let oOpt : Option Json :=
+    if has h "oilGasPropertyValue" then some h
+    else if has g.raw "oilGasPropertyValue" then some g.raw
+    else if has c "oilGasPropertyValue" then some c
+    else none
+  match oOpt with
+  | none => []
+  | some o =>
+    let st := strField h "usState"
+    if st != "AK" && strField g.raw "usState" != "AK" && !has o "akEducationContribution" then [] else
+    let eduCr := akEduCredit o
+    let muniCr := pos (intField o "municipalPropertyTax")
+    [charge .propertyRecurrent s!"Alaska oil and gas property tax" (pos (intField o "oilGasPropertyValue")) id
+       (fun x => max (bpOf x 200 - muniCr - eduCr) 0)
+       (level := .state) (statute := s!"AS 43.56.010(a),(d): 20 mills (2%) on full and true value less municipal tax credit; AS 43.56.018(a)-(e): 50% education/child-care contribution credit ($3,000,000 combined annual cap, nonrefundable); {g.year}")]
+
+-- USC-AK-27e1b4dc | AS 29.45.030(e),(i); AS 29.45.110(a) (tax year 2026)
+-- AS 29.45.110(a): "The assessor shall assess property at its full and true value as of January 1 of the assessment year" (100% ratio).
+-- AS 29.45.030(e): "The real property owned and occupied as the primary residence and permanent place of abode by a resident who is
+--   (1) 65 years of age or older; (2) a disabled veteran; or (3) at least 60 years of age and the widow or widower of a person who
+--   qualified for an exemption under (1) or (2) of this subsection is exempt from taxation on the first $150,000 of the assessed value
+--   of the real property. ... Only one exemption may be granted for the same property..."
+-- AS 29.45.030(i)(1): disabled veteran means 50% or more service-connected disability rated by military branch or VA.
+-- Municipal mill rate is an input (localRatePct, localRateBp, or millRate; 0 if omitted since Alaska has no statewide residential levy
+--).
+def r_27e1b4dc (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  if (input g "akJuneauPropertyTax").isSome || (input g "akOilGasProperty").isSome
+    || (input g "akOilGasMunicipalCredit").isSome then [] else
+  let stTop := strField g.household.raw "usState" == "AK" || strField g.raw "usState" == "AK"
+    || strField (g.raw.getObjValD "company") "usState" == "AK"
+  let hasVal (o : Json) : Bool := has o "assessedValue" || has o "fullTrueValue"
+  let oOpt : Option Json :=
+    match input g "akMunicipalProperty" with
+    | some o => some o
+    | none =>
+      if !stTop then none
+      else if hasVal g.household.raw then some g.household.raw
+      else if hasVal g.raw then some g.raw
+      else
+        let c := g.raw.getObjValD "company"
+        if hasVal c then some c else none
+  match oOpt with
+  | none => []
+  | some o =>
+    let assessed :=
+      let av := pos (intField o "assessedValue")
+      if av > 0 then av else pos (intField o "fullTrueValue")
+    if assessed == 0 then [] else
+    let homeowner := boolField o "homeowner" || boolField o "primaryResidence" || boolField o "homestead"
+    let age : Int :=
+      if has o "age" then intField o "age"
+      else if has o "ownerAge" then intField o "ownerAge"
+      else (g.household.adults.head?.map (fun a => (a.age : Int))).getD 40
+    let disVet := boolField o "disabledVeteran" || pos (intField o "veteranDisabilityPct") >= 50
+    let widow := age >= 60 && (boolField o "qualifyingWidow" || boolField o "widowOfQualifying")
+    let qualifies := homeowner && (age >= 65 || disVet || widow)
+    let exemption := if qualifies then min 150000 assessed else 0
+    let taxable := pos (assessed - exemption)
+    let rate : Int :=
+      let r1 := rateE8 o "localRatePct" "localRateBp"
+      if r1 > 0 then r1
+      else match pctE8? o "millRate" with
+           | some m => pos (divR .halfUp m 10)
+           | none => 0
+    let due := e8Of taxable rate
+    [charge .propertyRecurrent "Alaska municipal real property tax" taxable id (fun _ => due)
+       (level := .local)
+       (statute := s!"AS 29.45.030(e),(i); AS 29.45.110(a): 100% assessed {assessed}, mandatory senior/disabled-veteran/widow primary residence exemption {exemption} (max $150,000, non-stacking), taxable {taxable}, local rate {rate} x 1e-8; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb5g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_06e7b8b7 g ++ r_29dac68c g ++ r_c9f3c944 g ++ r_30c3f7cf g ++ r_d1571c24 g ++ r_00247d97 g ++ r_f88bc9f6 g ++ r_39c175c6 g ++ r_a230b46f g ++ r_43c7cd62 g ++ r_az_property g }
+    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_06e7b8b7 g ++ r_29dac68c g ++ r_c9f3c944 g ++ r_30c3f7cf g ++ r_d1571c24 g ++ r_00247d97 g ++ r_f88bc9f6 g ++ r_39c175c6 g ++ r_a230b46f g ++ r_43c7cd62 g ++ r_az_property g ++ r_adccf9fc g ++ r_27e1b4dc g }
 
 def families : List Family := [family]
 

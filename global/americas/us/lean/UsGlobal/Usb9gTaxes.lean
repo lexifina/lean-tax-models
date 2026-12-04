@@ -510,6 +510,172 @@ def family : Family :=
     covers := [],
     run := fun _ g _ => r_06d6595c g ++ r_1cad1e64 g ++ r_1ff3286a g ++ r_25924b60 g ++ r_273d3d20 g ++ r_2a3c94d5 g ++ r_30b435f8 g ++ r_30b58c8b g ++ r_324d7145 g ++ r_486f1c9a g ++ r_4b517c63 g ++ r_4bbfca43 g ++ r_56185600 g ++ r_59545975 g ++ r_612025ca g ++ r_6257726e g ++ r_667ee21a g ++ r_6d4512b8 g ++ r_72db56a3 g ++ r_7313751c g ++ r_75293e85 g ++ r_7e0de1c5 g ++ r_879b3b25 g ++ r_95456d3b g ++ r_96b47587 g ++ r_9c6e2950 g ++ r_9ca9417f g ++ r_a299c1ef g ++ r_b5864b8b g ++ r_c380ae4b g ++ r_c70ff929 g ++ r_d4918092 g ++ r_e258342e g ++ r_e57def79 g ++ r_ebc1ea48 g ++ r_f0ecac40 g ++ r_f8ca43ef g ++ r_ffe191fc g ++ r_06f7a1e7 g }
 
-def families : List Family := [family]
+
+/-! ## Montana Class 4 Property Rules (2025 SB 542, MCA §§ 15-6-134, 15-6-402) -/
+namespace MtProperty
+
+def strF (j : Json) (k : String) : String :=
+  match j.getObjVal? k with
+  | .ok (.str s) => s
+  | _ => ""
+
+def isMtObj (j : Json) : Bool :=
+  strF j "usState" == "MT" || strF j "state" == "MT"
+
+/-- Returns `(obj, isExplicitWrapper)`. Explicit wrapper keys take precedence;
+    otherwise returns household/top-level/company object when `usState == "MT"`. -/
+def mtSource (g : CanonGlobal) (wrapper : String) : Option (Json × Bool) :=
+  match input g wrapper with
+  | some o => some (o, true)
+  | none =>
+    if isMtObj g.household.raw then some (g.household.raw, false)
+    else if isMtObj g.raw then some (g.raw, false)
+    else
+      let c := g.raw.getObjValD "company"
+      if isMtObj c then some (c, false) else none
+
+def slice (v lo hi : Int) : Int :=
+  if v <= lo then 0 else min v hi - lo
+
+/-- USC-MT-2684bf84: TY2025 Class 4 residential graduated tax rates.
+    Source: 2025 SB 542 §§ 14, 28(1), 29(1) (amending Mont. Code Ann. § 15-6-134(3)(a)-(b), eff. TY2025 only).
+    Rates: 0.76% ($0-$50k), 0.95% (-$500k), 1.15% (-$750k), 1.2% (-$1M), 1.4% (-$1.5M),
+    1.89% (-$2M), 2.2% (>$2M; affordable multifamily <=150% FMR capped at 1.89%). -/
+def r_mt_2684bf84 (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 then [] else
+  match mtSource g "mtProperty2025" with
+  | none => []
+  | some (o, isWrap) =>
+    let v :=
+      if intField o "homeValue" > 0 then intField o "homeValue"
+      else if intField o "residentialMarketValue" > 0 then intField o "residentialMarketValue"
+      else if isWrap then pos (intField o "marketValue")
+      else 0
+    if v <= 0 then [] else
+    let topBp : Int := if boolField o "affordableMultifamily" then 189 else 220
+    let totalBp :=
+      slice v 0 50000 * 76
+      + slice v 50000 500000 * 95
+      + slice v 500000 750000 * 115
+      + slice v 750000 1000000 * 120
+      + slice v 1000000 1500000 * 140
+      + slice v 1500000 2000000 * 189
+      + pos (v - 2000000) * topBp
+    let tv := divR .halfUp totalBp 10000
+    [charge .propertyRecurrent "Montana Class 4 residential property taxable value (2025)" v id (fun _ => tv)
+       (level := .state)
+       (statute := "Mont. Code Ann. § 15-6-134(3)(a)-(b) (2025 SB 542 § 14): TY2025 graduated residential rates 0.76%-2.2% (affordable multifamily capped at 1.89%)")]
+
+/-- USC-MT-c34792a9: TY2025 $400 property tax rebate on 2024 principal-residence property taxes
+    and TY2026+ missed-homestead property tax refund.
+    Source: 2025 SB 542 §§ 1-3, 22, 24, 28-29; 2025 HB 231 § 29.
+    2025 rebate: "$400 or the amount of total property taxes paid, whichever is less, for tax year 2024"
+    (occupied >=7 months in 2024, non-entity unless revocable grantor trust or deceased estate).
+    2026+ missed-homestead refund (SB 542 § 24, file by May 31): tax paid minus homestead-rate tax. -/
+def r_mt_c34792a9 (g : CanonGlobal) : List Charge :=
+  if g.year == 2025 then
+    match mtSource g "mtPropertyRebate" with
+    | none => []
+    | some (o, isWrap) =>
+      let paid :=
+        if intField o "principalResidencePropertyTaxPaid2024" > 0 then intField o "principalResidencePropertyTaxPaid2024"
+        else if isWrap then pos (intField o "propertyTaxPaid2024")
+        else 0
+      if paid <= 0 then [] else
+      let months := if has o "monthsOccupied2024" then intField o "monthsOccupied2024" else 12
+      let disqualified := boolField o "entityOwned" && !(boolField o "revocableGrantorTrust" || boolField o "deceasedEstate")
+      if months < 7 || disqualified then [] else
+      let rebate := min 400 paid
+      [charge .propertyRecurrent "Montana property tax rebate (2025)" paid id (fun _ => 0)
+         (credit := rebate) (refundable := true) (level := .state)
+         (statute := "2025 SB 542 §§ 1-3, 22, 29(2); HB 231 § 29: TY2025 rebate of $400 or 2024 principal-residence property tax paid, whichever is less")]
+  else if g.year >= 2026 then
+    let src := match mtSource g "mtMissedHomesteadRefund" with
+      | some x => some x
+      | none => mtSource g "mtPropertyRebate"
+    match src with
+    | none => []
+    | some (o, _) =>
+      let paid := pos (intField o "priorYearPropertyTaxesPaid")
+      let hsTax := pos (intField o "priorYearHomesteadPropertyTax")
+      if paid <= 0 || paid <= hsTax then [] else
+      let refund := paid - hsTax
+      [charge .propertyRecurrent "Montana missed-homestead property tax refund" paid id (fun _ => 0)
+         (credit := refund) (refundable := true) (level := .state)
+         (statute := "2025 SB 542 § 24 (eff. Jan 1, 2026): refund of difference between property tax paid and homestead-rate tax")]
+  else []
+
+/-- USC-MT-66164448: TY2026+ Class 4 residential homestead and long-term rental tiered tax rates.
+    Source: Mont. Code Ann. §§ 15-6-134(3)(a)-(c), 15-6-402 (2025 SB 542 §§ 5-7, 15, 28(2));
+    Montana DOR 2026 statewide median residential value = $378,000
+    (revenue.mt.gov/property/property-tax-changes/2026-property-tax-information).
+    Homestead/LTR tiers: 0.76% ($0-$378k), 0.90% ($378k-$756k), 1.10% ($756k-$1,512k), 1.90% (>$1,512k).
+    Multifamily LTR: flat 1.10%. Non-qualifying residential: flat 1.90% (1.35% on qualified ag parcel). -/
+def r_mt_66164448 (g : CanonGlobal) : List Charge :=
+  if g.year < 2026 then [] else
+  match mtSource g "mtHomestead2026" with
+  | none => []
+  | some (o, isWrap) =>
+    let v :=
+      if intField o "principalResidenceValue" > 0 then intField o "principalResidenceValue"
+      else if intField o "residentialMarketValue" > 0 then intField o "residentialMarketValue"
+      else if intField o "homeValue" > 0 then intField o "homeValue"
+      else if isWrap then pos (intField o "marketValue")
+      else 0
+    if v <= 0 then [] else
+    let isMultiLtr := boolField o "multifamilyLongTermRental"
+    let isAg := boolField o "qualifiedAgParcel"
+    let isLtr := boolField o "longTermRental"
+    let monthsRented := if has o "monthsRented" then intField o "monthsRented" else 12
+    let minLease := if has o "minLeaseDays" then intField o "minLeaseDays" else 28
+    let ltrQual := isLtr && monthsRented >= 7 && minLease >= 28
+    let monthsOcc := if has o "monthsOccupied" then intField o "monthsOccupied" else 12
+    let entityBad := boolField o "entityOwned" && !(boolField o "revocableGrantorTrust")
+    let hsQual := !isLtr && monthsOcc >= 7 && !entityBad
+    let tv :=
+      if isMultiLtr then bpOf v 110
+      else if hsQual || ltrQual then
+        let m : Int := 378000
+        let totalBp :=
+          slice v 0 m * 76
+          + slice v m (2 * m) * 90
+          + slice v (2 * m) (4 * m) * 110
+          + pos (v - 4 * m) * 190
+        divR .halfUp totalBp 10000
+      else if isAg then bpOf v 135
+      else bpOf v 190
+    [charge .propertyRecurrent "Montana Class 4 residential property taxable value (2026)" v id (fun _ => tv)
+       (level := .state)
+       (statute := s!"Mont. Code Ann. §§ 15-6-134(3)(a)-(c), 15-6-402 (2025 SB 542 § 15); MT DOR 2026 median=$378,000; {g.year}")]
+
+/-- USC-MT-f95ac9aa: TY2026+ Class 4 commercial and industrial two-tier tax rates.
+    Source: Mont. Code Ann. § 15-6-134(3)(d)-(e) (2025 SB 542 §§ 15, 28(2));
+    Montana DOR 2026 statewide median commercial/industrial value = $379,000 (6x median = $2,274,000).
+    Rates: 1.50% under $2,274,000; 1.90% at/above $2,274,000; golf courses one-half rate (§ 15-6-134(3)(e)). -/
+def r_mt_f95ac9aa (g : CanonGlobal) : List Charge :=
+  if g.year < 2026 then [] else
+  match mtSource g "mtCommercial2026" with
+  | none => []
+  | some (o, isWrap) =>
+    let v :=
+      if intField o "commercialPropertyValue" > 0 then intField o "commercialPropertyValue"
+      else if isWrap then pos (intField o "marketValue")
+      else 0
+    if v <= 0 then [] else
+    let thr : Int := 2274000
+    let rawBp := min v thr * 150 + pos (v - thr) * 190
+    let tv := if boolField o "golfCourse" then divR .halfUp rawBp 20000 else divR .halfUp rawBp 10000
+    [charge .propertyRecurrent "Montana Class 4 commercial property taxable value (2026)" v id (fun _ => tv)
+       (level := .state)
+       (statute := s!"Mont. Code Ann. § 15-6-134(3)(d)-(e) (2025 SB 542 § 15); MT DOR 2026 6x median=$2,274,000; {g.year}")]
+
+def family : Family :=
+  { name := "MT Class 4 property rules (2025 SB 542)",
+    covers := [],
+    run := fun _ g _ => r_mt_2684bf84 g ++ r_mt_c34792a9 g ++ r_mt_66164448 g ++ r_mt_f95ac9aa g }
+
+end MtProperty
+
+def families : List Family := [family, MtProperty.family]
 
 end UsGlobal.Usb9gTaxes
