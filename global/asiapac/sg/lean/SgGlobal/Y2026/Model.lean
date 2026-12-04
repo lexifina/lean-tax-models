@@ -66,12 +66,7 @@ Contribution Rates for SEPs (Non-Pensioners) – Applicable for 2026» (cpf.gov.
 9.00 % «(Maximum $8,640)» / 10.00 % «(Maximum $9,600)» / 10.50 % «(Maximum $10,080)». With r the full rate, the three
 bands are r/2 of the income, r (2 NTI - 18,000) and r of the income up to 96,000. `selfEmployment` is read as the net
 trade income of the year; whole dollars. The pensioner table (Table 2) is not applied. -/
-def medisave26 (age nti : Int) : Int :=
-  let r : Int := if age < 35 then 800 else if age < 45 then 900 else if age < 50 then 1000 else 1050
-  if nti ≤ 6000 then 0
-  else if nti ≤ 12000 then divR .halfUp (r * nti) (2 * BP)
-  else if nti ≤ 18000 then divR .halfUp (r * (2 * nti - 18000)) BP
-  else divR .halfUp (r * min nti 96000) BP
+def medisave26 (age nti : Int) : Int := SgTax26.medisave26 age nti
 
 #guard medisave26 30 6000 == 0 ∧ medisave26 30 12000 == 480 ∧ medisave26 30 18000 == 1440 ∧ medisave26 30 200000 == 7680
 #guard medisave26 40 15000 == 1080 ∧ medisave26 47 96000 == 9600 ∧ medisave26 60 12000 == 630 ∧ medisave26 60 500000 == 10080
