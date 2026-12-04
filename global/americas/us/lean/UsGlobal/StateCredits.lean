@@ -790,7 +790,165 @@ def wyPropertyRefundFamily : Family :=
     covers := [.propertyRecurrent],
     run := fun _ g _ => wyPropertyRefundCharges g }
 
-def families : List Family := [family, orPteFamily, wyPropertyRefundFamily]
+
+/-! ## Nebraska property taxes & credits (Neb. Rev. Stat. §§ 77-120, 77-201, 77-4209 to 77-4212, 77-6201 to 77-6204, 77-7301 to 77-7305)
+
+Official texts read (Nebraska Department of Revenue, fetched 2026-12-04):
+1. Real Property Tax Credit & School District Property Tax Relief Credit (2026):
+   - NE DOR PAD News Release (Sep 15, 2026), `NewsRelease_2026_Real_Property_Tax_Credit_and_School_Dist_Prop_Tax_Relief_Credit.pdf`
+     (sha256 text `0a2be45a3a136ff71c71d3778b46e07b51e6d07912229501ee099f735dbc50e5`):
+     "Real property (non-agland) tax credit rate is $118.87 per $100,000 of valuation. Agland tax credit rate is $142.64 per $100,000 of valuation."
+     "For tax year 2026-2027, the School District Property Tax Relief Credit Fund (the School Credit) will provide $809,538,045 to directly reduce school taxes paid by Nebraska taxpayers."
+     Total 2026 Real Property Tax Credit fund: $495,526,087 ($312,131,882 non-agland; $183,394,205 agland).
+   - NE DOR PAD 2024 & 2025 Comparison of Value & Tax (`CompVT`, 94 STATE TOTAL COUNTY, sha256 text `60a19a7b2c7932c7c3b86f971b4e1a1a33ccd43d55702f84969a995b44406ef4`):
+     2025 statewide residential avg rate = 1.7244%, agland avg rate = 1.0298%, Schools Total Non-bond = $2,976,438,667 (53.27% of $5,587,369,523 total property taxes).
+   - Years in force: 2026 (2026 certified credit rates; guarded to `g.year == 2026`).
+   - Conditions: Nebraska real property (`usState` == "NE" + `propertyTaxPaid`/`neRealPropertyValue`/`neAglandValue`/`schoolPropertyTax`) - modelled; agland classification (`isAgland` / `neAglandValue`) - input flag/value; parcel-level non-bond school district levy share (`schoolPropertyTax` / `sdpCreditRatePct`) - input overrides, defaulting to 2025 statewide CTL averages (53.27% non-bond school share, $809,538,045 / $2,976,438,667 = 27.1982% statewide school credit ratio); tax-statement credit cap <= property tax paid - modelled.
+2. Tangible Personal Property Tax (2025-2026):
+   - NE DOR Title 350 NAC Ch. 20, REG-20-001.05–001.07 (Neb. Rev. Stat. § 77-120, sha256 text `9d5bf520f0ec3cac2e2809f26f30b6c98acf9572a87d15b2d1482ff15c5acc94`):
+     "Net book value shall be the Nebraska adjusted basis of tangible personal property multiplied by the appropriate Nebraska depreciation factor. Net book value as a percentage of Nebraska adjusted basis is premised upon the 150 percent declining balance method, switching to straight line, with a one-half-year convention."
+   - NE DOR Personal Property Changes Guidance Bulletin (Rev. 9-2020, Neb. Laws 2020 LB 1107, sha256 text `ca51db5edfb155e4071154884c316b88b5e901826c9289c02f372a2ddbcc152a`):
+     "This eliminates the personal property exemption for the first $10,000 of valuation of a taxpayer's tangible personal property in each tax district for tax year 2020 and each tax year thereafter."
+   - NE DOR CompVT 2025 (94 STATE TOTAL COUNTY): Commercial Personal Property avg rate = 1.5970%; Agricultural Personal Property avg rate = 1.0478%.
+   - Years in force: 2025 and 2026.
+   - Conditions: Nebraska situs (`usState` == "NE" + `businessEquipment`/`neAdjustedBasis`) - modelled; § 77-120 recovery period & depreciation year (`recoveryPeriod`, `depreciationYear`) - optional input (when omitted, input is treated as net book value); Beginning Farmer exemption up to $100,000 under §§ 77-202(11), 77-5209.02 (`beginningFarmerExempt` + `isAg`) - input flag; local consolidated tax rate (`localRatePct`) - input override, defaulting to 2025 CTL statewide avg (1.5970% commercial, 1.0478% ag).
+3. Nameplate Capacity Tax (2025-2026):
+   - NE DOR Property Assessment Directive 24-3 (Sep 30, 2024, Neb. Rev. Stat. §§ 77-6201 to 77-6204, sha256 text `c393df5eee86daf32cf2c3b59735483c2f917dbc3e2ec8bf6d4988e6107bc424`):
+     "If the total nameplate capacity for any facility is 100 kilowatts or greater, the facility is required to remit the nameplate capacity tax to the State of Nebraska."
+   - NE DOR Form 424-AR (sha256 text `378c3d5905d5c75859f530661d5002d6a9e468e16a1b8d3dbb9558d7c6cea90d`):
+     "Annual Nameplate Capacity Tax (Multiply line 1 by $3,518. Round to the nearest dollar)"
+   - Years in force: 2025 and 2026.
+   - Conditions: Nebraska renewable energy generation facility (`usState` == "NE" + `renewableCapacityMW`/`renewableCapacityKW`) - modelled; 100 kW statutory threshold (§ 77-6203) - modelled; customer-generator / public-power exemption (§ 77-6203(2)(a), `customerGenerator` / `exemptFacility`) - input flag; prorated first-year commercial operation date - not modelled unless adjusted in input capacity.
+-/
+
+/-- Parse a JSON number field scaled by `10^scalePow10` (half-up if input has more decimals than `scalePow10`). -/
+def jsonScaled (j : Json) (k : String) (scalePow10 : Nat) : Int :=
+  match (j.getObjVal? k).toOption with
+  | some (.num n) =>
+    if n.exponent ≤ scalePow10 then
+      n.mantissa * ((10 : Int) ^ (scalePow10 - n.exponent))
+    else
+      divR .halfUp n.mantissa ((10 : Int) ^ (n.exponent - scalePow10))
+  | _ => 0
+
+/-- Neb. Rev. Stat. § 77-120 Nebraska depreciation factor in basis points (10000 = 100.00%). -/
+def neDepFactorBps (recoveryPeriod yearIdx : Int) : Int :=
+  let tbl : List Int :=
+    match recoveryPeriod with
+    | 3  => [7500, 3750, 1250]
+    | 5  => [8500, 5950, 4165, 2499, 833]
+    | 7  => [8929, 7016, 5513, 4288, 3063, 1838, 613]
+    | 10 => [9250, 7862, 6683, 5681, 4807, 3933, 3059, 2185, 1311, 437]
+    | 15 => [9500, 8550, 7695, 6925, 6232, 5609, 5019, 4429, 3838, 3248, 2657, 2067, 1476, 886, 295]
+    | 20 => [9625, 8903, 8235, 7618, 7046, 6518, 6029, 5577, 5131, 4685, 4238, 3792, 3346, 2900, 2454, 2008, 1562, 1115, 669, 223]
+    | _  => []
+  if yearIdx ≤ 0 then 0 else
+  match tbl[(yearIdx - 1).toNat]? with
+  | some f => f
+  | none => 0
+
+/-- Nebraska 2026 Real Property Tax Credit (§§ 77-4209 to 77-4212) and School District Property Tax Relief Credit (§§ 77-7301 to 77-7305).
+Returns `(realPropCredit, schoolPropCredit)`. -/
+def neRealPropCredits26 (propTaxPaid nonAgValIn agValIn schoolTaxIn : Int) (isAgland : Bool) (sdpRateE8 : Int) : Int × Int :=
+  let nonAgVal :=
+    if nonAgValIn > 0 then nonAgValIn
+    else if !isAgland && agValIn == 0 && propTaxPaid > 0 then divR .halfUp (propTaxPaid * 100000000) 1724400
+    else 0
+  let agVal :=
+    if agValIn > 0 then agValIn
+    else if isAgland && nonAgValIn == 0 && propTaxPaid > 0 then divR .halfUp (propTaxPaid * 100000000) 1029800
+    else 0
+  let rawRealCr := divR .halfUp (nonAgVal * 11887) 10000000 + divR .halfUp (agVal * 14264) 10000000
+  let realCr := if propTaxPaid > 0 then min propTaxPaid rawRealCr else rawRealCr
+  let eligSchool :=
+    if schoolTaxIn > 0 then schoolTaxIn
+    else if propTaxPaid > 0 then divR .halfUp (propTaxPaid * 5327) 10000
+    else 0
+  let rawSchoolCr :=
+    if eligSchool ≤ 0 then 0
+    else if sdpRateE8 > 0 then min eligSchool (divR .halfUp (eligSchool * sdpRateE8) 100000000)
+    else min eligSchool (divR .halfUp (eligSchool * 809538045) 2976438667)
+  let schoolCr :=
+    if propTaxPaid > 0 then min rawSchoolCr (pos (propTaxPaid - realCr))
+    else rawSchoolCr
+  (realCr, schoolCr)
+
+/-- Nebraska Tangible Personal Property Tax (§§ 77-120, 77-201(5), 77-202(11), LB 1107). Returns `(taxableVal, tax)`. -/
+def nePersonalPropTax (basis recoveryPeriod depYear : Int) (isAg beginningFarmer : Bool) (rateE8Override : Int) : Int × Int :=
+  let nbv :=
+    if recoveryPeriod > 0 then divR .halfUp (basis * neDepFactorBps recoveryPeriod depYear) 10000
+    else basis
+  let taxable := if isAg && beginningFarmer then pos (nbv - 100000) else pos nbv
+  let rateE8 :=
+    if rateE8Override > 0 then rateE8Override
+    else if isAg then 1047800
+    else 1597000
+  (taxable, divR .halfUp (taxable * rateE8) 100000000)
+
+/-- Nebraska Nameplate Capacity Tax (§§ 77-6201 to 77-6204): $3,518/MW for facilities >= 100 kW, unless exempt. -/
+def neNameplateTax (capKW : Int) (exempt : Bool) : Int :=
+  if exempt || capKW < 100 then 0
+  else divR .halfUp (capKW * 3518) 1000
+
+def nePropertyCharges (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  let obj := if g.entity == .company then g.raw.getObjValD "company" else hr g
+  if strField obj "usState" != "NE" then [] else
+  let realCrCharges :=
+    if g.year != 2026 then [] else
+    let hasReal := has obj "propertyTaxPaid" || has obj "neRealPropertyValue" || has obj "neAglandValue" || has obj "schoolPropertyTax"
+    if !hasReal then [] else
+    let propTaxPaid := pos (intField obj "propertyTaxPaid")
+    let nonAgValIn := pos (intField obj "neRealPropertyValue")
+    let agValIn := pos (intField obj "neAglandValue")
+    let schoolTaxIn := pos (intField obj "schoolPropertyTax")
+    let isAgland := boolField obj "isAgland"
+    let sdpRateE8 := pos (jsonScaled obj "sdpCreditRatePct" 6)
+    let (realCr, schoolCr) := neRealPropCredits26 propTaxPaid nonAgValIn agValIn schoolTaxIn isAgland sdpRateE8
+    let baseReal := if propTaxPaid > 0 then propTaxPaid else nonAgValIn + agValIn
+    let c1 :=
+      if realCr == 0 && nonAgValIn == 0 && agValIn == 0 && propTaxPaid == 0 then [] else
+      [charge .propertyRecurrent "Nebraska real property tax credit" baseReal id (fun _ => 0)
+        (credit := realCr) (refundable := true) (level := .state)
+        (statute := s!"Neb. Rev. Stat. §§ 77-4209 to 77-4212 (2026 NE DOR News Release Sep 15, 2026: $118.87 per $100,000 non-agland, $142.64 per $100,000 agland; $495,526,087 fund); 2026")]
+    let c2 :=
+      if schoolCr == 0 && schoolTaxIn == 0 && propTaxPaid == 0 then [] else
+      let baseSch := if schoolTaxIn > 0 then schoolTaxIn else divR .halfUp (propTaxPaid * 5327) 10000
+      [charge .propertyRecurrent "Nebraska school district property tax relief credit" baseSch id (fun _ => 0)
+        (credit := schoolCr) (refundable := true) (level := .state)
+        (statute := s!"Neb. Rev. Stat. §§ 77-7301 to 77-7305 (2026-2027 NE DOR News Release Sep 15, 2026: $809,538,045 fund reducing non-bond school property taxes; statewide CTL non-bond share 53.27%, credit ratio 27.20%); 2026")]
+    c1 ++ c2
+  let persPropCharges :=
+    let hasPers := has obj "businessEquipment" || has obj "neAdjustedBasis"
+    if !hasPers then [] else
+    let basis := if has obj "neAdjustedBasis" then pos (intField obj "neAdjustedBasis") else pos (intField obj "businessEquipment")
+    let recPer := pos (intField obj "recoveryPeriod")
+    let depYr := if has obj "depreciationYear" then intField obj "depreciationYear" else 1
+    let isAg := boolField obj "isAg" || boolField obj "isAgricultural"
+    let begFarm := boolField obj "beginningFarmerExempt"
+    let rateE8Override := pos (jsonScaled obj "localRatePct" 6)
+    let (taxable, tax) := nePersonalPropTax basis recPer depYr isAg begFarm rateE8Override
+    [flatCharge .propertyRecurrent "Nebraska tangible personal property tax" tax (level := .local) (base := taxable)
+      (statute := s!"Neb. Rev. Stat. §§ 77-120, 77-201(5), 77-1201; 350 NAC Ch. 20; LB 1107 ($10,000 exemption repealed post-2019; 2025 CTL avg rate 1.5970% commercial / 1.0478% ag; taxable net book value {taxable}); {g.year}")]
+  let nameplateCharges :=
+    let hasNp := has obj "renewableCapacityMW" || has obj "renewableCapacityKW"
+    if !hasNp then [] else
+    let capKW :=
+      if has obj "renewableCapacityKW" then pos (jsonScaled obj "renewableCapacityKW" 0)
+      else pos (jsonScaled obj "renewableCapacityMW" 3)
+    let exempt := boolField obj "customerGenerator" || boolField obj "exemptFacility"
+    let tax := neNameplateTax capKW exempt
+    [flatCharge .propertyRecurrent "Nebraska nameplate capacity tax" tax (level := .state) (base := capKW)
+      (statute := s!"Neb. Rev. Stat. §§ 77-6201 to 77-6204; NE DOR Directive 24-3 & Form 424-AR ($3,518 per MW for facilities >= 100 kW; capacity {capKW} kW, exempt={exempt}); {g.year}")]
+  realCrCharges ++ persPropCharges ++ nameplateCharges
+
+def nePropertyFamily : Family :=
+  { name := "1313 Nebraska property tax credits, personal property tax & nameplate capacity tax (Neb. Rev. Stat. §§ 77-120, 77-4209, 77-6203, 77-7301)",
+    covers := [.propertyRecurrent],
+    run := fun _ g _ => nePropertyCharges g }
+
+def families : List Family := [family, orPteFamily, wyPropertyRefundFamily, nePropertyFamily]
+
 
 -- hand figure (2051e266): min(3100, 4936 × 70000 / 90320 = 3825) = 3100
 #guard vaCredit 3100 70000 4936 90320 == 3100
@@ -829,4 +987,16 @@ def families : List Family := [family, orPteFamily, wyPropertyRefundFamily]
 #guard wyComputeRefunds 3000 70000 200000 2 5 12 true none 0 0 0 false 0 0 == (2250, 0)
 #guard wyComputeRefunds 6000 110000 0 1 5 12 true (wyCountyData25 "Teton") 0 0 0 true 0 0 == (4370, 1630)
 #guard wyComputeRefunds 6000 190000 0 1 5 12 true (wyCountyData25 "Teton") 0 0 0 true 0 0 == (2840, 2840)
+-- NE property hand checks (Neb. Rev. Stat. §§ 77-120, 77-4209, 77-6203, 77-7301)
+#guard neNameplateTax 10000 false == 35180
+#guard neNameplateTax 50 false == 0
+#guard neNameplateTax 2000 true == 0
+#guard nePersonalPropTax 50000 0 1 false false 0 == (50000, 799)
+#guard nePersonalPropTax 50000 7 1 false false 0 == (44645, 713)
+#guard nePersonalPropTax 50000 5 3 false false 0 == (20825, 333)
+#guard nePersonalPropTax 150000 0 1 true true 0 == (50000, 524)
+#guard neRealPropCredits26 4000 0 0 0 false 0 == (276, 580)
+#guard neRealPropCredits26 0 300000 0 0 false 0 == (357, 0)
+#guard neRealPropCredits26 0 0 500000 0 true 0 == (713, 0)
+
 end UsGlobal.StateCredits

@@ -1,4 +1,5 @@
 import UsGlobal.Pit
+import UsGlobal.StatePitUsb2c
 
 /-!
 # Shared pool states: rules added by snippet writer slot usb10g (30 Nov 2026)
@@ -414,6 +415,364 @@ def alPropertyF : Family :=
     covers := [],
     run := fun _ g _ => r_al_property26 g }
 
-def families : List Family := [family, alPropertyF]
+/-!
+# Vermont personal income tax, fiduciary income tax, and business entity tax (2025-2026)
+
+Implemented from official Vermont Department of Taxes publications and Title 32 V.S.A.:
+- 32 V.S.A. §§ 5811(21), 5822, 5822(a)(6): Form IN-111 Instructions (2025), 2025 Vermont Tax Rate Schedules,
+  2026 Vermont Income Tax Withholding Tables & Instructions (GB-1210, Rev. 12/25), 2026 Form IN-114 Instructions.
+- 32 V.S.A. § 5830e: Military retirement/survivor exemption & Social Security exemption (2025 Schedule IN-112).
+- 32 V.S.A. § 5828b: Refundable Vermont EITC (38% of federal EITC with qualifying children; 100% without).
+- 32 V.S.A. § 5830f: Refundable Vermont Child Tax Credit ($1,000/child age <=6, reduced $20 per $1,000 AGI over $125,000).
+- 32 V.S.A. § 5828c: Refundable Vermont Child and Dependent Care Credit (72% of federal Form 2441 Line 11).
+- 32 V.S.A. § 5811(21)(B)(ii): Capital gains exclusion (Form IN-153: greater of $5,000 or 40% eligible, capped at min(40% fed TI, $350,000)).
+- 32 V.S.A. § 5825: Credit for income tax paid to another state or Canadian province (Schedule IN-117).
+- 32 V.S.A. § 5822(d)(1): Nonrefundable Credit for Elderly or Permanently and Totally Disabled (24% of federal Schedule R, Schedule IN-119).
+- 32 V.S.A. § 5811(21)(C)(iv): Medical expense deduction (excess over 7.5% fed AGI minus VT std ded + exemptions, Schedule IN-112).
+- 32 V.S.A. §§ 5822(d)(3), 5825a: Nonrefundable Charitable Contribution Credit (5% up to $20,000) & VT529 VHEIP Credit (10% up to $2,500/beneficiary, $5,000 MFJ).
+- 32 V.S.A. § 6066a: Refundable Renter Credit Claim (Form RCC-146; 2025 official 14-county limits and Table 1 credits, carried to 2026).
+- 32 V.S.A. §§ 5822(a)(5), 5823: Fiduciary income tax (Form FIT-161, 2025 brackets carried provisionally to 2026).
+- 32 V.S.A. Ch. 151, §§ 5914, 5920: Business Entity Tax (Form BI-471: $250 minimum; 7.6% composite tax when >50 nonresident owners or elected; no elective PTET).
+-/
+
+private structure VtFed where
+  agi : Int
+  ti : Int
+  eitc : Int
+  regular : Int
+  itemized : Int
+  std : Int
+  deriving Inhabited
+
+private def vtFed? (g : CanonGlobal) (raw : Json) : Option VtFed :=
+  let a := routedAdd g
+  if g.year == 2026 then
+    match Compare26.parseCanon raw with
+    | .error _ => none
+    | .ok c =>
+      let c := { c with
+        interest := c.interest + a.interest
+        dividends := c.dividends + a.dividends
+        capitalGains := c.capitalGains + a.capitalGains
+        rentalIncome := c.rentalIncome + a.rentalIncome }
+      let r := Compare26.Us.compute c
+      some { agi := r.agi, ti := r.ti, eitc := r.eitc, regular := r.regular, itemized := r.itemized, std := r.std }
+  else if g.year == 2025 then
+    match Compare.parseCanon raw with
+    | .error _ => none
+    | .ok c =>
+      let c := { c with
+        interest := c.interest + a.interest
+        dividends := c.dividends + a.dividends
+        capitalGains := c.capitalGains + a.capitalGains
+        rentalIncome := c.rentalIncome + a.rentalIncome }
+      let r := Compare.Us.compute c
+      some { agi := r.agi, ti := r.ti, eitc := r.eitc, regular := r.regular, itemized := r.itemized, std := r.std }
+  else none
+
+private def vtStateCode (g : CanonGlobal) : String :=
+  let s1 := (strField g.household.raw "usState").trimAscii.toString.toUpper
+  if s1 != "" then s1
+  else
+    let s2 := (strField g.raw "usState").trimAscii.toString.toUpper
+    if s2 != "" then s2
+    else (strField (g.raw.getObjValD "company") "usState").trimAscii.toString.toUpper
+
+private def vtEntityType (g : CanonGlobal) : String :=
+  let c := g.raw.getObjValD "company"
+  let e1 := (strField c "entityType").trimAscii.toString.toLower
+  if e1 != "" then e1
+  else
+    let e2 := (strField g.household.raw "entityType").trimAscii.toString.toLower
+    if e2 != "" then e2
+    else (strField g.raw "entityType").trimAscii.toString.toLower
+
+private def vtBracketTax (ti t1 t2 t3 : Int) : Int :=
+  let x := pos ti
+  let b1 := min x t1
+  let b2 := min (pos (x - t1)) (t2 - t1)
+  let b3 := min (pos (x - t2)) (t3 - t2)
+  let b4 := pos (x - t3)
+  divR .halfUp (b1 * 335 + b2 * 660 + b3 * 760 + b4 * 875) 10000
+
+private def vtPitBrackets (yr : Nat) (isMfj isMfs isHoh : Bool) : Int × Int × Int :=
+  if yr == 2026 then
+    if isMfj then (84700, 204750, 312050)
+    else if isMfs then (42350, 102375, 156025)
+    else if isHoh then (68000, 175500, 284150)
+    else (50750, 122850, 256300)
+  else
+    if isMfj then (82500, 199450, 304000)
+    else if isMfs then (41250, 99725, 152000)
+    else if isHoh then (66200, 171000, 276850)
+    else (49400, 119700, 249700)
+
+private def vtStdDed (yr : Nat) (isMfj isMfs isHoh : Bool) (n65Blind : Int) : Int :=
+  let base :=
+    if yr == 2026 then
+      if isMfj then 15700 else if isMfs then 7850 else if isHoh then 11775 else 7850
+    else
+      if isMfj then 15300 else if isMfs then 7650 else if isHoh then 11450 else 7650
+  let add := if yr == 2026 then 1300 else 1250
+  base + n65Blind * add
+
+private def vtPersEx (yr : Nat) (nExempt : Int) : Int :=
+  let per := if yr == 2026 then 5400 else 5300
+  nExempt * per
+
+private def vtCtcPerChild (fedAgi : Int) : Int :=
+  if fedAgi <= 125000 then 1000
+  else if fedAgi > 174000 then 0
+  else
+    let steps := (fedAgi - 125001) / 1000 + 1
+    pos (1000 - 20 * steps)
+
+private def vtRenterCountyLimits (county : String) (famIdx : Nat) (bedIdx : Nat) : Int × Int × Int :=
+  let c := county.trimAscii.toString.toLower
+  let fullArr : Array Int :=
+    if c == "addison" then #[24400, 27900, 31400, 34850, 37650, 43150, 48650, 54150]
+    else if c == "bennington" then #[22900, 26150, 29400, 32650, 37650, 43150, 48650, 54150]
+    else if c == "franklin" || c == "grand isle" then #[22790, 26030, 29280, 33130, 38020, 43320, 48650, 54150]
+    else if c == "washington" then #[23200, 26500, 29800, 33100, 37650, 43150, 48650, 54150]
+    else if c == "windsor" then #[23050, 26350, 29650, 32900, 37650, 43150, 48650, 54150]
+    else if c == "caledonia" || c == "essex" || c == "lamoille" || c == "orange" || c == "orleans" || c == "rutland" || c == "windham" then
+      #[21800, 24900, 28000, 32150, 37650, 43150, 48650, 54150]
+    else #[27300, 31200, 35100, 38950, 42100, 45200, 48650, 54150] -- Chittenden default
+  let partArr : Array Int :=
+    if c == "addison" then #[52850, 60390, 67930, 75470, 81510, 87560, 93600, 99650]
+    else if c == "bennington" then #[49530, 56620, 63700, 70790, 76440, 82100, 87820, 93470]
+    else if c == "franklin" || c == "grand isle" then #[49340, 56390, 63410, 70460, 76100, 81740, 87390, 93030]
+    else if c == "washington" then #[50250, 57460, 64610, 71760, 77550, 83270, 88880, 94770]
+    else if c == "windsor" then #[49920, 57070, 64220, 71310, 77030, 82750, 88470, 94190]
+    else if c == "caledonia" || c == "essex" || c == "lamoille" || c == "orange" || c == "orleans" || c == "rutland" || c == "windham" then
+      #[47190, 53950, 60650, 67410, 72800, 78200, 83590, 88990]
+    else #[59090, 67540, 75990, 84370, 91130, 97890, 104650, 111410] -- Chittenden default
+  let maxArr : Array Int :=
+    if c == "addison" then #[1324, 1692, 2112, 2394]
+    else if c == "bennington" then #[1283, 1470, 2051, 2383]
+    else if c == "caledonia" then #[1091, 1310, 1765, 1873]
+    else if c == "essex" then #[1025, 1135, 1591, 1621]
+    else if c == "franklin" || c == "grand isle" then #[1269, 1558, 2025, 2195]
+    else if c == "lamoille" then #[1169, 1534, 2064, 2071]
+    else if c == "orange" then #[1241, 1511, 1976, 2072]
+    else if c == "orleans" then #[1146, 1319, 1717, 1894]
+    else if c == "rutland" then #[1198, 1508, 1861, 2330]
+    else if c == "washington" then #[1298, 1703, 2116, 2372]
+    else if c == "windham" then #[1334, 1625, 2022, 2154]
+    else if c == "windsor" then #[1352, 1561, 2030, 2088]
+    else #[1771, 2323, 2500, 2500] -- Chittenden default
+  let fi := min famIdx 7
+  let bi := min bedIdx 3
+  (fullArr.getD fi 27300, partArr.getD fi 59090, maxArr.getD bi 1771)
+
+private def r_vtFiduciary (g : CanonGlobal) : List Charge :=
+  if vtStateCode g != "VT" || !yearOk g then [] else
+  let h := g.household.raw
+  let c := g.raw.getObjValD "company"
+  let et := vtEntityType g
+  let isFid := et == "trust" || et == "estate" ||
+    UsGlobal.StatePitB2.hasKey h "trustIncome" ||
+    UsGlobal.StatePitB2.hasKey g.raw "trustIncome" ||
+    UsGlobal.StatePitB2.hasKey c "trustIncome"
+  if !isFid then [] else
+  let ti := pos (max (intField h "trustIncome")
+    (max (intField g.raw "trustIncome")
+      (max (intField c "trustIncome")
+        (max (intField c "netIncome") (intField h "taxableIncome")))))
+  let bTax := vtBracketTax ti 3300 7750 11900
+  let fagi := let v := max (intField h "fedAgi") (intField c "fedAgi"); if v > 0 then v else ti
+  let fidTax := if fagi > 150000 then max bTax (divR .halfUp (fagi * 300) 10000) else bTax
+  [charge .pit "Vermont fiduciary income tax" ti (fun _ => ti) (fun _ => fidTax)
+    (level := .state) (statute := s!"32 V.S.A. §§ 5822(a)(5), 5823; Form FIT-161 ({g.year})")]
+
+private def r_vtBusinessEntity (g : CanonGlobal) : List Charge :=
+  if vtStateCode g != "VT" || !yearOk g then [] else
+  let h := g.household.raw
+  let c := g.raw.getObjValD "company"
+  let et := vtEntityType g
+  let isPte := et == "s_corp" || et == "partnership" || et == "llc"
+  if !isPte then [] else
+  let netInc := pos (max (intField c "netIncome") (max (intField h "netIncome") (intField g.raw "netIncome")))
+  let nonresOwners := max (intField c "nonresidentOwners") (max (intField h "nonresidentOwners") (intField g.raw "nonresidentOwners"))
+  let compRet := boolField c "compositeReturn" || boolField h "compositeReturn" || boolField g.raw "compositeReturn"
+  let nonresInc :=
+    let v := max (intField c "nonresidentIncome") (max (intField h "nonresidentIncome") (intField g.raw "nonresidentIncome"))
+    if v > 0 then v else netInc
+  let biTax := if nonresOwners > 50 || compRet then max 250 (divR .halfUp (nonresInc * 760) 10000) else 250
+  [charge .cit "Vermont business entity tax" netInc (fun _ => netInc) (fun _ => biTax)
+    (level := .state) (statute := s!"32 V.S.A. Ch. 151, §§ 5914, 5920; Form BI-471 ({g.year})")]
+
+private def r_vtPit (g : CanonGlobal) : List Charge :=
+  if g.entity != .household || vtStateCode g != "VT" || !yearOk g then [] else
+  let h := g.household.raw
+  let et := vtEntityType g
+  if et == "trust" || et == "estate" || et == "s_corp" || et == "partnership" || et == "llc" ||
+     UsGlobal.StatePitB2.hasKey h "trustIncome" || UsGlobal.StatePitB2.hasKey g.raw "trustIncome" then [] else
+  match vtFed? g g.raw with
+  | none => []
+  | some f =>
+    let adults := g.household.adults
+    let married := g.household.married
+    let fs := (strField h "filingStatus").trimAscii.toString.toLower
+    let isMfs := fs == "mfs" || fs == "marriedfilingseparately" || fs == "married_filing_separately" || boolField h "filingSeparately"
+    let isMfj := !isMfs && (married || fs == "mfj" || fs == "marriedfilingjointly" || fs == "married_filing_jointly")
+    let nDeps : Int := max g.household.children.length (pos (intField h "dependents"))
+    let isHoh := !isMfs && !isMfj && (fs == "hoh" || fs == "headofhousehold" || fs == "head_of_household" || nDeps > 0)
+    let nFilers : Int := if isMfj then 2 else 1
+    let filers := if isMfj then adults.take 2 else adults.take 1
+    let n65Blind : Int :=
+      (List.range filers.length).foldl (fun acc i =>
+        let age65 := match filers[i]? with | some a => if a.age >= 65 then 1 else 0 | none => 0
+        let blind := if UsGlobal.StatePitB3.adultBool h i "blind" then 1 else 0
+        acc + age65 + blind) 0
+    let fedAgi := f.agi
+    let nonVtMuni := pos (intField h "nonVtMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
+    let usBond := min (pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")) (pos fedAgi)
+    -- Taxable Social Security (federal Form 1040 Line 6b)
+    let ssTaxable :=
+      match vtFed? g (UsGlobal.StatePitB2.zeroKeys ["socialSecurity"] g.raw) with
+      | some fNoSs => pos (fedAgi - fNoSs.agi)
+      | none => 0
+    -- Military retirement/survivor exemption (32 V.S.A. § 5830e)
+    let milFromFlag : Int :=
+      (List.range filers.length).foldl (fun acc i =>
+        let isMil := boolField h "military" || UsGlobal.StatePitB3.adultBool h i "military"
+        match filers[i]? with
+        | some a => acc + (if isMil then pos a.pension else 0)
+        | none => acc) 0
+    let milInc := min (pos fedAgi)
+      (UsGlobal.StatePitB.hhAdultSum h "militaryRetirement" +
+       UsGlobal.StatePitB.hhAdultSum h "militaryPension" + milFromFlag)
+    let milEx :=
+      if fedAgi <= 125000 then milInc
+      else if fedAgi < 175000 then divR .halfUp (milInc * (175000 - fedAgi)) 50000
+      else 0
+    -- Social Security exemption (32 V.S.A. § 5830e; mutually exclusive with military exemption)
+    let ssLim := if isMfj then 70000 else 55000
+    let ssEx :=
+      if fedAgi <= ssLim then ssTaxable
+      else if fedAgi < ssLim + 10000 then divR .halfUp (ssTaxable * (ssLim + 10000 - fedAgi)) 10000
+      else 0
+    let milOrSsEx := max milEx ssEx
+    -- Capital gains exclusion (32 V.S.A. § 5811(21)(B)(ii); Form IN-153)
+    let ltcg := max (pos (g.household.capitalGains + (routedAdd g).capitalGains))
+                    (pos (intField h "longTermCapitalGains"))
+    let flatEx := min 5000 ltcg
+    let eligCg :=
+      if UsGlobal.StatePitB2.hasKey h "vtEligibleCapitalGains" then min (pos (intField h "vtEligibleCapitalGains")) ltcg
+      else if boolField h "vtCapGainPctEligible" then ltcg
+      else 0
+    let pctEx := divR .halfUp (eligCg * 40) 100
+    let capGainCap := min (divR .halfUp (pos f.ti * 40) 100) 350000
+    let capGainEx := min (max flatEx pctEx) capGainCap
+    -- VT Standard Deduction & Personal Exemptions (32 V.S.A. §§ 5811(21), 5822)
+    let stdDed := vtStdDed g.year isMfj isMfs isHoh n65Blind
+    let persEx := vtPersEx g.year (nFilers + nDeps)
+    -- Medical Expense Deduction (32 V.S.A. § 5811(21)(C)(iv); Schedule IN-112)
+    let medExp := UsGlobal.StatePitB.hhAdultSum h "medicalExpenses"
+    let medFloor := divR .halfUp (pos fedAgi * 750) 10000
+    let medDed := pos (pos (medExp - medFloor) - (stdDed + persEx))
+    -- VT AGI & VT Taxable Income
+    let vtAgi := pos (fedAgi + nonVtMuni - usBond - milOrSsEx - capGainEx - medDed)
+    let vtTaxable := pos (vtAgi - stdDed - persEx)
+    let (t1, t2, t3) := vtPitBrackets g.year isMfj isMfs isHoh
+    let bTax := vtBracketTax vtTaxable t1 t2 t3
+    -- 3% Minimum Tax when federal AGI > $150,000 (32 V.S.A. § 5822(a)(6))
+    let vtTax :=
+      if fedAgi > 150000 then max bTax (divR .halfUp (pos (fedAgi - usBond) * 300) 10000)
+      else bTax
+    -- Nonrefundable credits (Form IN-111 / Schedule IN-119 / Schedule IN-117)
+    let charit := max (pos g.household.charitable) (pos (intField h "charitableContributions"))
+    let charitCredit := divR .halfUp (min 20000 charit * 5) 100
+    -- Elderly or Permanently & Totally Disabled Credit (32 V.S.A. § 5822(d)(1); 24% of IRC § 22 Schedule R)
+    let qualEld :=
+      (List.range filers.length).foldl (fun acc i =>
+        let okAge := match filers[i]? with | some a => a.age >= 65 | none => false
+        let okDis := UsGlobal.StatePitB3.adultBool h i "permanentlyDisabled"
+        acc + (if okAge || okDis then 1 else 0)) 0
+    let fedEld :=
+      if UsGlobal.StatePitB2.hasKey h "fedElderlyCredit" then pos (intField h "fedElderlyCredit")
+      else if qualEld == 0 then 0
+      else
+        let initAmt : Int := if isMfs then 3750 else if isMfj && qualEld >= 2 then 7500 else 5000
+        let grossSS := UsGlobal.StatePitB.hhAdultSum h "socialSecurity"
+        let nontaxSS := pos (grossSS - ssTaxable)
+        let agiBase : Int := if isMfs then 5000 else if isMfj then 10000 else 7500
+        let schedRBase := pos (initAmt - nontaxSS - divR .halfUp (pos (fedAgi - agiBase)) 2)
+        min (pos f.regular) (divR .halfUp (schedRBase * 15) 100)
+    let elderlyCredit := divR .halfUp (fedEld * 24) 100
+    let taxAfterLine14 := pos (vtTax - charitCredit - elderlyCredit)
+    -- Credit for Income Tax Paid to Other State / Canadian Province (32 V.S.A. § 5825; Schedule IN-117)
+    let otherTax := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStateTax")
+    let otherInc := max (pos (intField h "otherStateIncome")) (pos (intField h "outOfStateIncome"))
+    let vtModAgi := pos (fedAgi + nonVtMuni - usBond)
+    let otherStateCredit :=
+      if otherTax > 0 && otherInc > 0 && vtModAgi > 0 then
+        min otherTax (divR .halfUp (taxAfterLine14 * min otherInc vtModAgi) vtModAgi)
+      else 0
+    -- VT529 VHEIP Credit (32 V.S.A. § 5825a)
+    let v529 := UsGlobal.StatePitB.hhAdultSum h "vt529Contribution" + UsGlobal.StatePitB.hhAdultSum h "vheipContribution"
+    let benef := max 1 (intField h "vt529Beneficiaries")
+    let v529Cap := 2500 * benef * (if isMfj then 2 else 1)
+    let v529Credit := divR .halfUp (min v529Cap v529 * 10) 100
+    let taxAfterNonRef := pos (taxAfterLine14 - otherStateCredit - v529Credit)
+    -- Refundable credits
+    -- 1. VT EITC (32 V.S.A. § 5828b): 38% of fed EITC with children, 100% without
+    let vtEitc := if nDeps > 0 then divR .halfUp (pos f.eitc * 38) 100 else pos f.eitc
+    -- 2. VT Child Tax Credit (32 V.S.A. § 5830f): $1,000/child age <= 6, reduced $20/$1,000 AGI > $125,000
+    let nYoung : Int := max (g.household.children.filter (fun c => c.age <= 6)).length (pos (intField h "youngChildren"))
+    let vtCtc := vtCtcPerChild fedAgi * nYoung
+    -- 3. VT Child and Dependent Care Credit (32 V.S.A. § 5828c): 72% of federal Form 2441 Line 11
+    let care := pos (intField h "childCareExpenses")
+    let kids13 := (g.household.children.filter (fun c => c.age < 13)).length
+    let fedCdcc :=
+      if care == 0 || kids13 == 0 then 0
+      else
+        let filing : TaxCode.Individual.Filing :=
+          if isMfj then .mfj else if g.household.children.isEmpty then .single else .hoh
+        let eh := match filers[0]? with | some a => pos (a.wages + a.selfEmployment) | none => 0
+        let es := if isMfj then (match filers[1]? with | some a => pos (a.wages + a.selfEmployment) | none => 0) else 0
+        if g.year == 2026 then TaxCode.Individual.D.cdcc2026 filing kids13 care 0 eh es fedAgi
+        else TaxCode.Individual.D.cdcc2025 filing kids13 care 0 eh es fedAgi
+    let vtCdcc := divR .halfUp (min fedCdcc (pos f.regular) * 72) 100
+    -- 4. VT Renter Credit Claim (32 V.S.A. § 6066a; Form RCC-146)
+    let rentPaid := pos (intField h "rentPaid")
+    let isRenter := boolField h "renter" || boolField h "vtRenterCredit" || rentPaid > 0
+    let vtRenter :=
+      if !isRenter then 0
+      else
+        let famSize := max 1 (min 8 (nFilers + nDeps)).toNat
+        let bedsRaw := intField h "bedrooms"
+        let beds := max 1 (min 8 (if bedsRaw > 0 then bedsRaw.toNat else famSize))
+        let months := if UsGlobal.StatePitB2.hasKey h "monthsRented" then pos (intField h "monthsRented") else 12
+        let county := strField h "county"
+        let (fullLim, partLim, maxCr) := vtRenterCountyLimits county (famSize - 1) (beds - 1)
+        if months < 6 || fedAgi > partLim then 0
+        else
+          let rawCr :=
+            if fedAgi <= fullLim then maxCr
+            else divR .halfUp (maxCr * (partLim - fedAgi)) (partLim - fullLim)
+          let proCr := divR .halfUp (rawCr * min 12 months) 12
+          let rmCr := if boolField h "roommate" then divR .halfUp proCr 2 else proCr
+          if rentPaid > 0 then min rmCr rentPaid else rmCr
+    let refCredits := vtEitc + vtCtc + vtCdcc + vtRenter
+    [charge .pit "Vermont personal income tax" vtAgi (fun _ => vtTaxable) (fun _ => taxAfterNonRef)
+      (credit := refCredits) (refundable := true) (level := .state)
+      (statute := s!"32 V.S.A. §§ 5811(21), 5822, 5825, 5828b, 5828c, 5830e, 5830f, 6066a ({g.year})")]
+
+-- Unit guards for Vermont brackets and CTC (verified against 2025/2026 official schedules)
+#guard vtBracketTax 60050 49400 119700 249700 == 2358 -- Official 2025 VT Tax Table: Single $60,050 taxable = $2,358
+#guard vtBracketTax 60050 82500 199450 304000 == 2012 -- Official 2025 VT Tax Table: MFJ $60,050 taxable = $2,012
+#guard vtBracketTax 46750 50750 122850 256300 == 1566 -- 2026 Single $60k wages: TI $46,750 -> $1,566
+#guard vtBracketTax 40000 3300 7750 11900 == 3178     -- 2025 FIT-161 Fiduciary: $40,000 taxable -> $3,178
+#guard vtCtcPerChild 80000 == 1000 && vtCtcPerChild 125001 == 980 && vtCtcPerChild 174000 == 20 && vtCtcPerChild 174001 == 0
+
+def vtIncomeF : Family :=
+  { name := "Vermont personal, fiduciary, and business entity income taxes (2025-2026)",
+    covers := [],
+    run := fun _ g _ => r_vtPit g ++ r_vtFiduciary g ++ r_vtBusinessEntity g }
+
+def families : List Family := [family, alPropertyF, vtIncomeF]
 
 end UsGlobal.Usb10gTaxes
+

@@ -581,7 +581,82 @@ def gaLocalSalesF : Family :=
 #guard gaLocalRateBp26 "Richmond" "" 4 == 500
 #guard gaLocalRateBp26 "Gwinnett" "" 1 == 200
 
-def families : List Family := [family, hotelFeeF, gaLocalSalesF]
+
+/-- Cook County, IL Code §§ 74-63, 74-64 (Ord. 24-3623,
+SHA256 c69badbe; Ord. 26-0936, eff. June 1, 2026,
+SHA256 e0cbff39): assessment level percentages by Cook County real property class.
+- Class 1 (§§ 74-63(1), 74-64(1)): unimproved real estate, 10%.
+- Class 2 (§§ 74-63(2), 74-64(2)): residential <=6 units, farms, condos/co-ops, SROs, B&Bs, 10%.
+- Class 3 (§§ 74-63(3), 74-64(3)): multi-family residential >6 units, 10%.
+- Class 4 (§§ 74-63(4), 74-64(4)): non-residential not-for-profit, 20%.
+- Class 5a / 5b (§§ 74-63(5)-(6), 74-64(5)-(6)): commercial / industrial, 25%.
+- Class 6b (§§ 74-63(7), 74-64(7)): industrial incentive, 10% yrs 1-10 (and 10-yr renewals), 15% yr 11, 20% yr 12, 25% after.
+- Class C (§§ 74-63(8), 74-64(8)): remediated property incentive, 10% yrs 1-10, 15% yr 11, 20% yr 12, 25% after.
+- Class 7c (§§ 74-63(11), 74-64(11), Ord. 26-0936): 5-yr renewable commercial urban relief, 10% yrs 1-3, 15% yr 4, 20% yr 5, 25% after.
+- Class 7d (§§ 74-63(12), 74-64(12), Ord. 26-0936): food-desert grocery store, 10% yrs 1-10 (one 12-yr renewal), 15% yr 11, 20% yr 12, 25% after.
+- Class L (§ 74-63(17), Ord. 24-3623): landmark commercial/industrial rehab >=50% market value, 10% yrs 1-10, 15% yr 11, 20% yr 12, 25% after.
+- Class 10 (§ 74-63(18), Ord. 24-3623): non-owner-occupied licensed B&B <=6 units, 10%.
+Guarded to tax year 2026; uses IDOR final 2025 Cook equalizer 3.0300 (equalizerBp default 30300),
+Cook County Clerk 2025 Tax Rate Report City of Chicago composite 6.853% (taxRatePer100k default 6853),
+and 35 ILCS 200/15-175 $10,000 EAV general homestead exemption for Class 2 when homestead=true. -/
+def cookClassPct (cls : String) (mv incYr rehab units : Int) (hasRehab hasUnits ownerOcc : Bool) : Int :=
+  let c := cls.toLower
+  let y := if incYr > 0 then incYr else 1
+  let yr12 := if y ≤ 10 then 10 else if y == 11 then 15 else if y == 12 then 20 else 25
+  if c == "1" || c == "2" || c == "3" then 10
+  else if c == "4" then 20
+  else if c == "5a" || c == "5b" then 25
+  else if c == "6b" || c == "c" || c == "7d" then yr12
+  else if c == "7c" then
+    if y ≤ 3 then 10 else if y == 4 then 15 else if y == 5 then 20 else 25
+  else if c == "l" then
+    if (!hasRehab || rehab * 2 ≥ mv) then yr12 else 25
+  else if c == "10" then
+    if (!ownerOcc && (!hasUnits || units ≤ 6)) then 10 else 25
+  else 0
+
+def cookCountyPropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  let h := hr g
+  if strField h "usState" != "IL" || (strField h "county").toLower != "cook" then [] else
+  if !hasK h "propertyClass" || !hasK h "marketValue" then [] else
+  let cls := strField h "propertyClass"
+  let mv := pos (intField h "marketValue")
+  let incYr := intField h "incentiveYear" 1
+  let hasRehab := hasK h "rehabInvestment"
+  let rehab := pos (intField h "rehabInvestment")
+  let hasUnits := hasK h "units"
+  let units := pos (intField h "units")
+  let ownerOcc := boolField h "ownerOccupied"
+  let pct := cookClassPct cls mv incYr rehab units hasRehab hasUnits ownerOcc
+  if pct ≤ 0 || mv ≤ 0 then [] else
+  let av := divR .halfUp (mv * pct) 100
+  let eqBp := if hasK h "equalizerBp" then pos (intField h "equalizerBp") else 30300
+  let eav := divR .halfUp (av * eqBp) 10000
+  let ex := if boolField h "homestead" && cls.toLower == "2" then 10000 else 0
+  let taxable := pos (eav - ex)
+  let ratePer100k := if hasK h "taxRatePer100k" then pos (intField h "taxRatePer100k") else 6853
+  let due := divR .halfUp (taxable * ratePer100k) 100000
+  [flatCharge .propertyRecurrent s!"Cook County real property tax (class {cls})" due (level := .local) (base := taxable)
+    (statute := s!"Cook County, IL Code §§ 74-63, 74-64 (Ord. 24-3623, Ord. 26-0936; class {cls} at {pct}% of market value {mv}, equalizer {eqBp}/10000, rate {ratePer100k}/100000); 35 ILCS 200/15-175; 2026")]
+
+def cookCountyPropertyF : Family :=
+  { name := "4105 Cook County real property tax classification (Cook County Code §§ 74-63, 74-64)",
+    covers := [],
+    run := fun _ g _ => cookCountyPropertyCharges g }
+
+#guard cookClassPct "1" 200000 1 0 0 false false false == 10
+#guard cookClassPct "4" 1000000 1 0 0 false false false == 20
+#guard cookClassPct "5a" 1800000 1 0 0 false false false == 25
+#guard cookClassPct "6b" 3000000 11 0 0 false false false == 15
+#guard cookClassPct "7c" 1500000 4 0 0 false false false == 15
+#guard cookClassPct "7d" 1400000 12 0 0 false false false == 20
+#guard cookClassPct "L" 2000000 1 1200000 0 true false false == 10
+#guard cookClassPct "L" 2000000 1 800000 0 true false false == 25
+#guard cookClassPct "10" 650000 1 0 5 false true false == 10
+#guard cookClassPct "10" 650000 1 0 7 false true false == 25
+
+def families : List Family := [family, hotelFeeF, gaLocalSalesF, cookCountyPropertyF]
 
 -- hand figures: single NYC TI 92,000 -> 1,813 + 3.876 % x 42,000 = 3,440
 #guard nycTax "S" 92000 == 3440
