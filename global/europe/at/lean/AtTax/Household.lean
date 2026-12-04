@@ -336,17 +336,21 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
 /-- Has income from § 2 Abs. 3 Z 1-4 (the 30-day condition of § 33 Abs. 7; assumed met when there is any). -/
 def active (p : PersonIn) : Bool := p.wagePay > 0 ∨ p.pensionPay > 0 ∨ p.self ≠ 0 ∨ p.farm ≠ 0
 
-/-- § 33 Abs. 7: who receives the Kindermehrbetrag (at most one taxpayer). Eligibility threshold: "unter 700 Euro"
+/-- EStG 1988 § 33 Abs. 7 (BGBl. I Nr. 151/2024; BGBl. I Nr. 97/2025) and FLAG 1967 § 2a Abs. 1–2:
+who receives the Kindermehrbetrag (at most one taxpayer). Eligibility threshold: "unter 700 Euro"
 (`literal`) or 700 € per child (BMF: "Einkommensteuer unter 1.400 Euro" for two children). Lit. a: the taxpayer with
-the AVAB/AEAB; lit. b: both partners below the threshold, then "nur der Familienbeihilfeberechtigte" (the second
-adult, assumption). -/
+the AVAB/AEAB; lit. b: both partners below the threshold, then "nur der Familienbeihilfeberechtigte". Under
+FLAG 1967 § 2a Abs. 2 the priority parent may waive priority in favour of the other parent; for tax years >= 2025
+(`symmetric = true`), when both spouses are active select the partner with lower tariff tax `t1` (ties keep adult 2). -/
 def kmbRecipient (literal : Bool) (nKids : Nat) (couple av1 av2 : Bool) (t1a t1b : Int) (act1 act2 : Bool)
-    (y : YP := yp2025) : Option Nat :=
+    (y : YP := yp2025) (symmetric : Bool := true) : Option Nat :=
   let thr := if literal then y.kmbPerChild else y.kmbPerChild * (nKids : Int)
   if nKids = 0 then none
   else if av1 ∧ t1a < thr ∧ act1 then some 0
   else if av2 ∧ t1b < thr ∧ act2 then some 1
-  else if couple ∧ t1a < thr ∧ t1b < thr then (if act2 then some 1 else if act1 then some 0 else none)
+  else if couple ∧ t1a < thr ∧ t1b < thr then
+    if symmetric ∧ act1 ∧ act2 then (if t1a < t1b then some 0 else some 1)
+    else if act2 then some 1 else if act1 then some 0 else none
   else none
 
 def unconfirmedEmployeeAv (year age : Nat) (fullYear : Bool) (month regular special : Int) : Int :=
@@ -416,7 +420,7 @@ def evalAlloc (c : Canon) (o : Opts) (ps : List PersonIn) (couple : Bool) (nKids
   let t1b := t1s[1]?.getD 0
   let p1 := ps.headD {}
   let p2 := ps[1]?.getD {}
-  let kmbTo := kmbRecipient o.kmbLiteral nKids couple (avab 0 > 0) (avab 1 > 0) t1a t1b (active p1) (active p2) y
+  let kmbTo := kmbRecipient o.kmbLiteral nKids couple (avab 0 > 0) (avab 1 > 0) t1a t1b (active p1) (active p2) y (c.year ≥ 2025)
   ps.zipIdx.map fun (p, i) =>
     let fbp := if i = 0 then alloc.1 else if i = 1 then alloc.2 else 0
     let kmb := if kmbTo = some i then kmbAmount nKids (t1s[i]?.getD 0) (!o.kmbLiteral) y else 0
