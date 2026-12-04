@@ -122,21 +122,44 @@ before: `addBackRulesBefore2015`); 2. (a) (1) (v) apportioned by the sales facto
 40 % of taxable income; from 2026 losses from 2025 on (`nolCarryforward2025`) up to 50 % less the share already
 deducted; § 402 (b) rate 7.99 % (2025), 7.49 % (2026). -/
 def cnitCharges (g : CanonGlobal) (sc : Json) : List Charge :=
+  -- 72 P.S. § 7401(3)1.(t) (Tax Reform Code of 1971 § 401(3)1.(t), added by Act 52 of 2013 § 15, eff. after 2014):
+  -- (t)(1) disallows deductions for intangible expenses/costs or interest expenses/costs paid, accrued or incurred
+  -- directly or indirectly with an affiliated entity, with credit for affiliate tax paid capped at PA tax on the addback;
+  -- (t)(2) exception where transaction did not have tax avoidance as principal purpose and was at arm's length;
+  -- (t)(3) exception for affiliate domiciled in a foreign nation with a comprehensive US income tax treaty;
+  -- (t)(4) conduit exception where affiliate directly or indirectly paid an unrelated person.
   let y := g.year
-  let inc := intField sc "income"
-  let add : Int := if boolField sc "addBackRulesBefore2015" then 0 else pos (intField sc "intangibleExpensesToAffiliates")
+  let hasKey (k : String) : Bool :=
+    match sc.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
+  let inc := if hasKey "income" then intField sc "income" else intField sc "corporateIncome"
+  let intangible : Int := pos (intField sc "intangibleExpensesToAffiliates") + pos (intField sc "affiliateIntangibleExpense")
+  let interest : Int := pos (intField sc "interestExpensesToAffiliates") + pos (intField sc "affiliateInterestExpense")
+  let treatyEx : Bool := boolField sc "treatyException"
+  let ppEx : Bool := boolField sc "principalPurposeException" || (boolField sc "nonTaxBusinessPurpose" && boolField sc "armsLength")
+  let conduitEx : Bool := boolField sc "conduitException"
+  let conduitPaid : Int := pos (intField sc "conduitPayment")
+  let add : Int :=
+    if boolField sc "addBackRulesBefore2015" || treatyEx || ppEx || conduitEx then 0
+    else pos (intangible + interest - conduitPaid)
   let dep : Int := pos (intField sc "federalBonusDepreciation") - pos (intField sc "paDepreciation")
   let ti1 : Int := inc + add + dep
   let total := intField sc "totalSales"
-  let ti2 : Int := if total > 0 && (match sc.getObjVal? "paSales" with | .ok (.num _) => true | _ => false)
+  let hasPaSales : Bool := match sc.getObjVal? "paSales" with | .ok (.num _) => true | _ => false
+  let ti2 : Int := if total > 0 && hasPaSales
     then divR .down (ti1 * min total (pos (intField sc "paSales"))) total else ti1
   let base0 := pos ti2
   let d1 : Int := min (pos (intField sc "nolCarryforward")) (divR .down (base0 * 40) 100)
   let d2 : Int := if y ≥ 2026 then min (pos (intField sc "nolCarryforward2025")) (pos (divR .down (base0 * 50) 100 - d1)) else 0
   let base := pos (base0 - d1 - d2)
   let r : Int := if y ≥ 2026 then 749 else 799
-  [charge .cit "State corporate income tax (PA)" base id (fun b => divR .down (b * r) BP) (level := .state)
-    (statute := s!"Tax Reform Code of 1971 § 401 (3) 1. (q), (r) (bonus depreciation added back), (t) (affiliate intangible expenses), 2. (a) (1) (v) (sales factor only), 4. (c) (1) and § 401.1 (net loss deduction {d1 + d2}: 40 % for pre-2025 losses, 50 % in 2026 with post-2024 losses), § 402 (b) ({r} bp)")]
+  let appAdd : Int := if total > 0 && hasPaSales
+    then divR .down (add * min total (pos (intField sc "paSales"))) total else add
+  let affTax : Int := max (pos (intField sc "affiliateTaxPaid")) (pos (intField sc "affiliateTaxBeforeCredits"))
+  let appAffTax : Int := if hasKey "affiliateApportionmentBp"
+    then divR .down (affTax * pos (intField sc "affiliateApportionmentBp")) BP else affTax
+  let affCredit : Int := if add > 0 && affTax > 0 then min appAffTax (divR .down (appAdd * r) BP) else 0
+  [charge .cit "State corporate income tax (PA)" base id (fun b => pos (divR .down (b * r) BP - affCredit)) (level := .state)
+    (statute := s!"Tax Reform Code of 1971 § 401 (3) 1. (q), (r) (bonus depreciation added back), (t) (72 P.S. § 7401(3)1.(t) affiliate intangible/interest addback {add}, conduit/treaty/principal-purpose exceptions, affiliate tax credit {affCredit}), 2. (a) (1) (v) (sales factor only), 4. (c) (1) and § 401.1 (net loss deduction {d1 + d2}: 40 % for pre-2025 losses, 50 % in 2026 with post-2024 losses), § 402 (b) ({r} bp)")]
 
 /-- Inheritance tax (Tax Reform Code of 1971 Article XXI): § 2106 (tax on every transfer at the § 2116 rates), § 2116 (a)
 (1) 4.5 % to grandparents, parents, lineal descendants and a child's spouse, (1.1) (ii) nil to a husband or wife, (1.2) nil

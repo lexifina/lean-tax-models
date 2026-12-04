@@ -389,6 +389,14 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     else 0
   let itemAmt := if p.itemizedLessStateTax then
       pos (itemAmt - min itemAmt (pos (intField h "stateIncomeTaxDeducted"))) else itemAmt
+  -- 36 M.R.S. § 5125(4), (7) & 2026 MRS Deduction Phaseout Worksheet: Maine itemized deductions are capped at
+  -- $37,100 (2026 indexed) excluding medical and dental expenses, then subject to the § 5124-C(2)/§ 5125(7) phaseout.
+  let itemAmt :=
+    if p.state == "ME" && itemAmt > 0 then
+      let med := min itemAmt (pos (if (h.getObjVal? "medicalDeductions").toOption.isSome
+        then intField h "medicalDeductions" else intField h "medicalExpenses"))
+      stdCut (min (pos (itemAmt - med)) 37100 + med)
+    else itemAmt
   let ded := max stdAmt itemAmt
   -- exemptions
   let nKids : Int := if p.state == "KS" && kids.isEmpty then pos (intField h "dependents") else kids.length
@@ -549,11 +557,20 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     let fedEdu := pos (intField h "kyEduTuitionFedCredit") +
       isum (idx.map (fun i => pos (UsGlobal.StatePitB3.adultKey h i "fedAotc") + pos (UsGlobal.StatePitB3.adultKey h i "fedLlc")))
     take r.1 (divR .halfUp (fedEdu * 2500) BP)
+  -- KRS 141.408(1)-(2)(d) (eff. Jun 27, 2019; 100% for tax years beginning on or after Jan 1, 2021):
+  -- Nonrefundable, nontransferable income tax credit equal to 100% of ad valorem property tax timely paid
+  -- on business inventory (KRS 132.020(1)(e) / KRS 132.099); applied after other nonrefundable credits per KRS 141.0205.
+  let kyInvCr : Int :=
+    if p.state != "KY" || !(boolField h "inventoryTaxTimelyPaid" true) then 0 else
+    let paid := isum (idx.map (fun i =>
+      pos (UsGlobal.StatePitB3.adultKey h i "inventoryPropertyTaxPaid") +
+      pos (UsGlobal.StatePitB3.adultKey h i "kyInventoryPropertyTaxPaid")))
+    take (pos (r.1 - kyEduCr)) paid
   -- KRS 141.209(3): Kentucky elective PTET 100% refundable owner credit (Form PTE K-1)
   let kyPtetCr : Int :=
     if p.state != "KY" then 0 else
     isum (idx.map (fun i => pos (UsGlobal.StatePitB3.adultKey h i "kyPtetCredit") + pos (UsGlobal.StatePitB3.adultKey h i "kyPtetTaxPaid")))
-  pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2 + kyEduCr + kyPtetCr, taxLeft := pos (r.1 - kyEduCr), exCr := ex0 }
+  pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2 + kyEduCr + kyInvCr + kyPtetCr, taxLeft := pos (r.1 - kyEduCr - kyInvCr), exCr := ex0 }
 
 /-- A part-year filer (`arrivalDate` / `departureDate` on an adult of the return) with the state's part-year income
 given as `<st>SourceIncome` / `<st>SourceWages` (income while resident plus state-source income while nonresident). -/

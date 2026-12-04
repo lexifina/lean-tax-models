@@ -444,6 +444,148 @@ def laCharges (g : CanonGlobal) : List Charge :=
       (fun b => divR .halfUp (b * 300) BP) (level := .state)
       (statute := s!"LouisianaR.S.47:32(A),293(9)(a),294(A)-(B),295(A);Act11(2024ThirdES)Sections2,6;2026LDRIT540ESi,page2:{g.year}full-yearresident single wage-only aged18-64,no otheradjustments,standarddeduction{laSingleDeduction g.year},3percentregular state gross component beforecredits;integerUSD interface rounding")]
 
+
+/-- Louisiana 2026 personal and fiduciary income tax extensions (Act 11 of 2024 3rd ES;
+    La. R.S. 47:32(A), 47:44.1(A), 47:116, 47:118, 47:293(9)-(10), 47:294(A)-(B),
+    47:297.3, 47:297.14, 47:297.17, 47:297.25, 47:300.1, 47:300.3(3),
+    47:6006, 47:6007, 47:6015, 47:6019, 47:6020, 47:6023;
+    LDR RIB 25-012, RIB 26-007, RIB 26-011, RIB 26-019 (2026 retirement exemption $12,324),
+    and 2026 IT-540ESi (standard deduction $12,875 single/MFS, $25,750 MFJ/HOH)).
+    Delegates directly to `StateParams26.charges26 "LA" g` when none of the extension
+    fields are present so existing 2026 household cases are unchanged. -/
+def laCharges26 (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  let ent := strField h "entityType"
+  let isFiduciary := ent == "trust" || ent == "estate" || boolField h "foreignTrustGrossElection"
+  let isNonres := strField h "residency" == "nonresident" || boolField h "nonresident"
+  let hasExt :=
+    has h "pensionIncome" || has h "spousePensionIncome" ||
+    has h "outOfStateMuniInterest" ||
+    isNonres || has h "laWages" || has h "laIncome" ||
+    has h "bonusDepreciation" || has h "reAmortization" || has h "researchAmortization" ||
+    has h "sBankIncome" || has h "ptetIncome" || has h "pteExclusion" || has h "militarySurvivorBenefit" ||
+    isFiduciary ||
+    has h "estimatedTaxPaid" || boolField h "computeUnderpaymentPenalty" || intField h "underpaymentDays" > 0 ||
+    has h "historicRehabCredit" || has h "filmCredit" || has h "motionPictureCredit" ||
+    has h "rdCredit" || has h "researchCredit" || has h "angelInvestorCredit" ||
+    has h "soundRecordingCredit" || has h "inventoryTaxCredit"
+  if !hasExt then
+    UsGlobal.StateParams26.charges26 "LA" g
+  else if isFiduciary then
+    -- La. R.S. 47:300.1, 47:300.3(3); Act 11 (2024 3rd ES) §2: flat 3% on fiduciary taxable income
+    -- (or optional 3% on LA gross income for qualifying foreign trusts under R.S. 47:300.3(3)).
+    let useGross := boolField h "foreignTrustGrossElection"
+    let base := if useGross then pos (intField h "laGrossIncome") else pos (intField h "taxableIncome")
+    let tax := divR .halfUp (base * 300) BP
+    let nonref :=
+      pos (intField h "historicRehabCredit") + pos (intField h "filmCredit") +
+      pos (intField h "motionPictureCredit") + pos (intField h "rdCredit") +
+      pos (intField h "researchCredit") + pos (intField h "angelInvestorCredit") +
+      pos (intField h "soundRecordingCredit")
+    let cr := min tax nonref
+    [charge .pit "Louisiana fiduciary income tax" base id (fun _ => tax)
+      (credit := cr) (refundable := false) (level := .state)
+      (statute := "La. R.S. 47:300.1, 47:300.3(3); Act 11 (2024 3rd ES) §2; LDR RIB 25-012: 2026 flat 3% fiduciary income tax on estates and trusts (R.S. 47:6006 inventory credit not available to estates/trusts per RIB 26-011)")]
+  else
+    let married := g.household.married
+    let adults := g.household.adults
+    let kids := g.household.children
+    let isHoh := !married && (boolField h "headOfHousehold" || strField h "filingStatus" == "hoh" ||
+      (adults.length == 1 && kids.any (fun c => c.age < 19)))
+    -- 2026 LDR IT-540ESi: standard deduction $12,875 (Single/MFS), $25,750 (MFJ/HOH)
+    let stdDed : Int := if married || isHoh then 25750 else 12875
+    let topWages := pos (intField h "wages")
+    let topBiz := pos (intField h "businessIncome")
+    let topPen := pos (intField h "pensionIncome")
+    let topSpousePen := pos (intField h "spousePensionIncome")
+    let fedAgi := g.household.gross + topWages + topBiz + topPen + topSpousePen
+    -- La. R.S. 47:44.1(A); Act 11 (2024 3rd ES) §2; LDR RIB 26-019 (Sept 28, 2026):
+    -- 2026 retirement income exemption is $12,324 per individual age 65+ (indexed from $12,000 by 2.7% CPI-U).
+    let age1 : Int := match adults with
+      | a :: _ => a.age
+      | [] => intField h "age"
+    let age2 : Int := match adults with
+      | _ :: b :: _ => b.age
+      | _ => intField h "spouseAge"
+    let pen1 := topPen + (match adults with | a :: _ => pos a.pension | [] => 0)
+    let pen2 := topSpousePen + (match adults with | _ :: b :: _ => pos b.pension | _ => 0)
+    let retExcl :=
+      (if age1 >= 65 then min 12324 pen1 else 0) +
+      (if married && age2 >= 65 then min 12324 pen2 else 0)
+    -- La. R.S. 47:293(9)(a): add post-1980 non-Louisiana municipal bond interest to federal AGI.
+    let addMuni :=
+      (if boolField h "muniBondPre1980" then 0 else pos (intField h "outOfStateMuniInterest")) +
+      pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
+    -- La. R.S. 47:297.25; Act 11 (2024 3rd ES) §2; LDR RIB 25-012:
+    -- 100% bonus depreciation (IRC §168(k)) and R&E amortization (IRC §174) deduction.
+    let deprDed := pos (intField h "bonusDepreciation") + pos (intField h "reAmortization") +
+      pos (intField h "researchAmortization")
+    -- La. R.S. 47:293(9)(a)(vii),(xviii),(xxi); 47:297.3, 47:297.14, 47:297.17; LDR RIB 26-007:
+    -- S-bank income, PTET-taxed pass-through income, and military survivor benefit exclusions.
+    let specialExcl := pos (intField h "sBankIncome") + pos (intField h "ptetIncome") +
+      pos (intField h "pteExclusion") + pos (intField h "militarySurvivorBenefit")
+    let (baseInc, taxable) :=
+      if isNonres then
+        -- La. R.S. 47:293(10): nonresident tax table income = LA income less proportionate
+        -- deductions and R.S. 47:294 standard deduction (ratio = min(1, LA income / federal AGI)).
+        let laInc := pos (intField h "laWages") + pos (intField h "laIncome")
+        let denom := max laInc fedAgi
+        let totalDed := stdDed + deprDed + specialExcl + retExcl
+        let proratedDed := if denom <= 0 then 0 else divR .halfUp (totalDed * min laInc denom) denom
+        (laInc, pos (laInc - proratedDed))
+      else
+        let laAgi := pos (fedAgi + addMuni - retExcl - deprDed - specialExcl)
+        (laAgi, pos (laAgi - stdDed))
+    -- La. R.S. 47:32(A), 47:295(A): flat 3% individual income tax rate.
+    let regTax := divR .halfUp (taxable * 300) BP
+    -- La. R.S. 47:6007, 47:6015, 47:6019, 47:6020, 47:6023: nonrefundable business/transferable credits.
+    let nonrefCredits :=
+      pos (intField h "historicRehabCredit") + pos (intField h "filmCredit") +
+      pos (intField h "motionPictureCredit") + pos (intField h "rdCredit") +
+      pos (intField h "researchCredit") + pos (intField h "angelInvestorCredit") +
+      pos (intField h "soundRecordingCredit")
+    let nonrefApplied := min regTax nonrefCredits
+    let taxAfterNonref := regTax - nonrefApplied
+    -- La. R.S. 47:6006; LDR RIB 26-011: inventory tax credit for individuals/PTEs
+    -- (100% refundable of excess if <= $10,000; 75% refundable of excess if <= $1,000,000).
+    let invCr := pos (intField h "inventoryTaxCredit")
+    let invOffset := min taxAfterNonref invCr
+    let invExcess := invCr - invOffset
+    let invRefund :=
+      if invExcess <= 0 then 0
+      else if invCr <= 10000 then invExcess
+      else if invCr <= 1000000 then divR .halfUp (invExcess * 75) 100
+      else 0
+    let totalCredit := nonrefApplied + invOffset + invRefund
+    let mainCharge :=
+      charge .pit "Louisiana income tax" baseInc (fun _ => taxable) (fun _ => regTax)
+        (credit := totalCredit) (refundable := invRefund > 0) (level := .state)
+        (statute := "La. R.S. 47:32(A), 47:44.1(A), 47:293(9)-(10), 47:294, 47:297.3, 47:297.14, 47:297.17, 47:297.25, 47:6006-47:6023; Act 11 (2024 3rd ES); LDR RIB 25-012, RIB 26-007, RIB 26-011, RIB 26-019; 2026 IT-540ESi")
+    -- La. R.S. 47:116, 47:118; 2026 IT-540ESi: estimated tax underpayment penalty (12% per annum)
+    -- when tax after credits and withholding exceeds $1,000 ($2,000 MFJ).
+    let checkPen := has h "estimatedTaxPaid" || boolField h "computeUnderpaymentPenalty" || intField h "underpaymentDays" > 0
+    if !checkPen then
+      [mainCharge]
+    else
+      let netTaxAfterCr := pos (regTax - totalCredit)
+      let wh := pos (intField h "stateWithholding") + pos (intField h "withholding")
+      let threshold : Int := if married then 2000 else 1000
+      if pos (netTaxAfterCr - wh) <= threshold then
+        [mainCharge]
+      else
+        let estPaid := pos (intField h "estimatedTaxPaid")
+        let req90 := divR .halfUp (netTaxAfterCr * 90) 100
+        let reqAnnual := if has h "priorYearTax" then min req90 (pos (intField h "priorYearTax")) else req90
+        let underpay := pos (reqAnnual - wh - estPaid)
+        let days := if intField h "underpaymentDays" > 0 then intField h "underpaymentDays" else 365
+        let pen := if underpay <= 0 then 0 else divR .halfUp (underpay * 1200 * days) (BP * 365)
+        if pen <= 0 then [mainCharge]
+        else
+          [mainCharge,
+           charge .pit "Louisiana income tax estimated underpayment penalty" underpay id (fun _ => pen)
+             (level := .state)
+             (statute := "La. R.S. 47:116, 47:118; 2026 LDR IT-540ESi: 12% per annum penalty on estimated tax underpayment (required annual payment lesser of 90% current tax or 100% prior-year tax when net tax after withholding exceeds $1,000 single / $2,000 MFJ)")]
+
 def laNotes (g : CanonGlobal) : List String :=
   if strField (hr g) "usState" != "LA" then [] else
     when (!okSimpleScope g || (g.year != 2025 && g.year != 2026))
@@ -975,6 +1117,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if st == "WV" then UsGlobal.WvPit.wvCharges g  -- uso4: WV 2025-2026 in UsGlobal/WvPit.lean
   else if g.year == 2026 && st == "IA" then []  -- uso8: IA 2026 PIT handled in UsGlobal/IaSurtaxes.lean
   else if g.year == 2026 && st == "AL" then alCharges26 g
+  else if g.year == 2026 && st == "LA" then laCharges26 g  -- uso25: LA 2026 extensions (falls back to StateParams26)
   else if g.year >= 2026 && (UsGlobal.StateParams26.lookup26 st).isSome then UsGlobal.StateParams26.charges26 st g  -- engine26 30 Nov: 2026 states of stateparams/ENABLED.txt (UsGlobal/StateEngine26.lean)
   else if st == "CA" then
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
@@ -1423,7 +1566,20 @@ def salesOtherCharges (g : CanonGlobal) : List Charge :=
           then s!"K.S.A. 79-3603 (tax year 2026): 6.5% Kansas state sales tax on enumerated taxable service ({svc}); local rates not modelled"
           else "K.S.A. 79-3603(a),(d) and 79-3603d (tax year 2026): 6.5% Kansas state sales tax on non-qualified/prepared food (ksQualifiedFood=false); local rates not modelled")]
     else []
-  ksHrCharge ++ (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (p, i) =>
+  let sdHrCharge : List Charge :=
+    if g.year == 2026 && (arr (g.raw.getObjValD "purchases")).isEmpty then
+      (arr ((hr g).getObjValD "purchases")).zipIdx.filterMap fun (p, i) =>
+        if strField p "salesTaxState" != "SD" || !sdSalesKnown p g.year then none else
+        some (charge .salesTax "Retail sales tax (SD)" (pos (intField p "price"))
+          (fun b => if sdSalesExempt26 p then 0 else b)
+          (fun b => divR .halfUp (b * 420) BP)
+          (event := s!"purchase {i + 1}")
+          (level := .state)
+          (statute := if sdSalesExempt26 p
+            then "SDCL §§ 10-45-11, 10-45-12.1, 10-45-14, 10-45-14.7, 10-45-14.10 to 10-45-14.12 (2026): statutory South Dakota retail sales tax exemption ($0)"
+            else "SDCL § 10-45-2 (2026): 4.2% retail sales tax on ordinary nonexempt tangible retail in South Dakota"))
+    else []
+  sdHrCharge ++ ksHrCharge ++ (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (p, i) =>
     if !has p "salesTaxState" then none else
     let st := strField p "salesTaxState"
     if st == "MA" || st == "NJ" then none else  -- usb1: MA in UsGlobal/MaEstate.lean, NJ in UsGlobal/NjPit.lean salesCharges
@@ -1811,10 +1967,104 @@ def ksPropertyCharge (j : Json) (ev : String) : Option Charge :=
     (event := ev) (level := .local)
     (statute := s!"Kan. Const. Art. 11, § 1; K.S.A. 79-1439(b)(1) ({cls} assessed at {rateBp}/100 % = {assessed}); K.S.A. 72-5142(b) (20-mill school levy); K.S.A. 79-201x ($75,000 appraised residential exemption = {exAssessed} assessed exempt from {schoolMills} school mills); total millage {mill}"))
 
+/-- Conn. Gen. Stat. § 12-62a(b) (P.A. 26-114 § 7, approved 2026-06-04, eff. 2026-10-01):
+"Each such municipality shall assess all property for purposes of the local property tax at a uniform
+rate of seventy per cent of present true and actual value or in accordance with the manufacturer's
+suggested retail price, as applicable, pursuant to section 12-63, as amended by this act."
+Conn. Gen. Stat. § 12-81(19)-(20) (P.A. 26-114 §§ 17-18, eff. 2026-10-01): wartime veteran $1,000
+exemption; disabled veteran $2,000 (10-25%), $2,500 (>25-50%), $3,000 (>50-75%), $3,500 (>75% or
+age 65+); mutually exclusive under § 12-81(20)(C).
+Conn. Gen. Stat. § 12-81(83) (P.A. 25-2 § 4, approved 2025-03-03; P.A. 26-114 § 20, eff. 2026-10-01):
+100% P&T service-connected disabled veteran primary dwelling (2025 full; 2026 fractional ownership
+share `ownershipShareBp`, excluding commercial/rental portion `commercialPortionBp`), or lacking
+dwelling one garaged motor vehicle 100% exempt; mutually exclusive under § 12-81(83)(C).
+Held official copies: `ct_hartford_vehicle_act_2025.body` (SHA256 85850c3dd3de2a2d...),
+`ct_hartford_vehicle_act_2026.body` (SHA256 a41d052e01815c91...); Hartford FY2026/FY2027 Tax Levy
+Ordinances (Substitutes 139628/158986: 68.95/69.95 mills real estate, 32.46 mills motor vehicle). -/
+def ctPropertyCharge (year : Nat) (j : Json) (hrJson : Json) (ev : String) : Option Charge :=
+  if year != 2025 && year != 2026 then none else
+  let hasDwelling := has j "dwellingValue"
+  let hasReal := has j "realPropertyValue"
+  let hasVeh := has j "vehicleValue"
+  let isVehicle := hasVeh && !hasDwelling && !hasReal
+  let val :=
+    if hasDwelling then pos (intField j "dwellingValue")
+    else if hasReal then pos (intField j "realPropertyValue")
+    else if hasVeh then pos (intField j "vehicleValue")
+    else pos (intField j "value")
+  if val == 0 && !has j "assessed" && !has j "assessmentValue" then none else
+  let assessed :=
+    if has j "assessed" || has j "assessmentValue" then
+      pos (intField j "assessed" (intField j "assessmentValue" 0))
+    else
+      bp val 7000
+  let isPt := boolField j "ptDisabledVeteran"
+  let isPrimary :=
+    if has j "primaryResidence" then boolField j "primaryResidence"
+    else hasDwelling
+  let lacksDwelling :=
+    if has j "lacksDwelling" then boolField j "lacksDwelling" else isVehicle
+  let garagedInState :=
+    if has j "garagedInState" then boolField j "garagedInState" else true
+  let exempt83 : Int :=
+    if !isPt then 0
+    else if isVehicle then
+      if lacksDwelling && garagedInState then assessed else 0
+    else if isPrimary then
+      let resBp := BP - clamp 0 BP (intField j "commercialPortionBp" 0)
+      let shareBp :=
+        if year >= 2026 && has j "ownershipShareBp" then clamp 0 BP (intField j "ownershipShareBp" BP)
+        else BP
+      bp (bp assessed resBp) shareBp
+    else 0
+  let vetPct := intField j "veteranDisabilityPct" 0
+  let vetAge :=
+    intField j "veteranAge"
+      (match (arr (hrJson.getObjValD "adults")).head? with
+       | some a => intField a "age" 0
+       | none => 0)
+  let exempt20 : Int :=
+    if year < 2026 || isPt || vetPct < 10 then 0
+    else if vetAge >= 65 || vetPct > 75 then 3500
+    else if vetPct > 50 then 3000
+    else if vetPct > 25 then 2500
+    else 2000
+  let exempt19 : Int :=
+    if year < 2026 || isPt || vetPct >= 10 || !boolField j "wartimeVeteran" then 0
+    else 1000
+  let exempt := min assessed (if exempt83 > 0 then exempt83 else if exempt20 > 0 then exempt20 else exempt19)
+  let taxable := pos (assessed - exempt)
+  let cityLower := (strField j "city").toLower
+  let isHartford := cityLower == "hartford"
+  let rate100k : Int :=
+    if has j "millRate100k" then pos (intField j "millRate100k")
+    else if has j "millage" then pos (intField j "millage") * 100
+    else if isHartford then
+      if isVehicle then 3246 else if year == 2026 then 6995 else 6895
+    else 4000
+  let taxName := if isVehicle then "Motor vehicle property tax (CT)" else "Real property tax (CT)"
+  let rateDesc :=
+    if has j "millRate100k" || has j "millage" then s!"supplied {rate100k}/100 mills"
+    else if isHartford then
+      if isVehicle then "Hartford 32.46 mills (FY2026/FY2027 Ord. 139628/158986; C.G.S. § 12-71e)"
+      else s!"Hartford {if year == 2026 then "69.95 (FY2027 Ord. 158986)" else "68.95 (FY2026 Ord. 139628)"} mills"
+    else "default 40.00 mills (municipal mill rate not supplied)"
+  some (charge .propertyRecurrent taxName val (fun _ => taxable)
+    (fun b => divR .halfUp (b * rate100k) 100000)
+    (event := ev) (level := .local)
+    (statute := s!"Conn. Gen. Stat. § 12-62a(b) (P.A. 26-114 § 7, 70% assessment ratio -> {assessed}); §§ 12-81(19)-(20) (P.A. 26-114 §§ 17-18, eff. 2026-10-01); § 12-81(83) (P.A. 25-2 § 4; P.A. 26-114 § 20); exempt {exempt}, taxable {taxable}; {rateDesc}"))
+
 def propertyCharges (g : CanonGlobal) : List Charge :=
   let ksHrProp : List Charge :=
     if g.year == 2026 && strField (hr g) "usState" == "KS" && has (hr g) "property" then
       match ksPropertyCharge ((hr g).getObjValD "property") "property" with
+      | some ch => [ch]
+      | none => []
+    else []
+  let ctHrProp : List Charge :=
+    if (g.year == 2025 || g.year == 2026) && strField (hr g) "usState" == "CT"
+        && (has (hr g) "realPropertyValue" || has (hr g) "dwellingValue" || has (hr g) "vehicleValue") then
+      match ctPropertyCharge g.year (hr g) (hr g) "property" with
       | some ch => [ch]
       | none => []
     else []
@@ -1827,7 +2077,7 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       else if nycRegion (hr g) && (boolField (hr g) "coopCondo" || has (hr g) "section581Value" || has (hr g) "marketValue") then [hr g]
       else []
     else []
-  ksHrProp ++ propItems.zipIdx.filterMap fun (j, i) =>
+  ksHrProp ++ ctHrProp ++ propItems.zipIdx.filterMap fun (j, i) =>
     let isNyc := nycRegion j
     if !has j "propertyState" && !isNyc then none else
     let st := strField j "propertyState"
@@ -1945,6 +2195,10 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
         (event := ev) (level := .local) (statute := "La. Const. art. VII § 18 (B) (industrial property assessed at 15 %), § 21 (F) (industrial tax exemption contracts: the exempt share from the line, 80 % under the 2018 rules)"))
     else if st == "KS" && g.year == 2026 && (has j "type" || has j "propertyClass" || has j "marketValue") then
       ksPropertyCharge j ev
+    else if st == "CT" && (g.year == 2025 || g.year == 2026)
+        && (has j "realPropertyValue" || has j "dwellingValue" || has j "vehicleValue"
+            || has j "ptDisabledVeteran" || has j "veteranDisabilityPct" || has j "wartimeVeteran") then
+      ctPropertyCharge g.year j (hr g) ev
     else if st == "TN" && !(has j "millage" && has j "assessmentValue") then
       -- usbaws2 (2026-11-30): outside the Davidson Metro ordinances no Tennessee county or city levy is read; the
       -- local rate (millage) and the lawful assessment are facts to supply. No placeholder rate (tnLocalNotes).
@@ -1966,7 +2220,7 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   -- usb3b 30 Nov: the computation moved to TexasTaxes.franchiseCharges (same figure when its new keys are absent)
   (if !has c "txFranchise" then [] else TexasTaxes.franchiseCharges y tx)
   ++ (if y == 2026 && has c "guEmployerWithholding" then guEmployerWithholdingCharges g (c.getObjValD "guEmployerWithholding") else [])
-  ++ (if !has sc "state" then [] else if strField sc "state" == "PA" then PaPit.cnitCharges g sc else  -- usb1 30 Nov 2026: PA CNIT in UsGlobal/PaPit.lean
+  ++ (if !has sc "state" then (if strField c "usState" == "PA" && (has c "corporateIncome" || has c "affiliateIntangibleExpense" || has c "affiliateInterestExpense") then PaPit.cnitCharges g c else []) else if strField sc "state" == "PA" then PaPit.cnitCharges g sc else  -- usb1 30 Nov 2026: PA CNIT in UsGlobal/PaPit.lean
     let st := strField sc "state"
     let inc := pos (intField sc "income")
     let add := if st == "PA" && !boolField sc "addBackRulesBefore2015" then pos (intField sc "intangibleExpensesToAffiliates") else 0
@@ -2461,11 +2715,13 @@ def ctGiftNotes (g : CanonGlobal) : List String :=
 /-! ## Families and hooks -/
 
 def keyed (g : CanonGlobal) : Bool :=
+  (g.entity == .company && strField (co g) "usState" == "PA" && (has (co g) "corporateIncome" || has (co g) "affiliateIntangibleExpense" || has (co g) "affiliateInterestExpense" || !(arr ((co g).getObjValD "purchases")).isEmpty)) ||
   has (hr g) "usState" || (g.year == 2026 && strField (hr g) "salesTaxState" == "KS") || ((strField (hr g) "region").startsWith "SC-Horry" && has (hr g) "propertyType") || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
   || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
   || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal" || ((strField j "region").startsWith "SC-Horry" && has j "propertyType"))
   || (g.year == 2026 && (nycRegion (hr g) || (arr ((hr g).getObjValD "assets")).any nycRegion))
-  || (g.entity == .company && (["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo", "vaPtet", "azPtet", "ncPtet", "ilPtet", "ilPassThroughWithholding", "guEmployerWithholding"].any (has (co g) ·) || (strField (co g) "usState" == "IL" && ["ptetElection", "ilPtetElected", "nonresidentDistributiveShare", "ilNonresidentShare"].any (has (co g) ·)) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added (|| (g.year == 2026 && strField (co g) "usState" == "AL" && ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales"].any (has (co g) ·)))
+  || (g.entity == .company && (["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo", "vaPtet", "azPtet", "ncPtet", "ilPtet", "ilPassThroughWithholding", "guEmployerWithholding"].any (has (co g) ·) || (strField (co g) "usState" == "IL" && ["ptetElection", "ilPtetElected", "nonresidentDistributiveShare", "ilNonresidentShare"].any (has (co g) ·)) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added
+  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "AL" && ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales"].any (has (co g) ·))
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
@@ -2800,23 +3056,177 @@ def paDeedKnown (g : CanonGlobal) (j : Json) : Bool :=
     && SharedFacts.validDate (strField j "date")
     && (strField j "date").startsWith s!"{g.year}-"
 
+/-- 56 Pa.B. 4325 (July 18, 2026): PA Department of Revenue 2025 Common Level Ratio Real Estate
+Valuation Factors, effective July 1, 2026 through June 30, 2027 (Philadelphia 1.06 applies
+July 1, 2026 through December 31, 2026 per footnote (a)). Stored in hundredths. -/
+def paDeedClr2026H2 (county : String) : Option Int :=
+  match county.trimAscii.toString.toLower with
+  | "adams" => some 148
+  | "allegheny" => some 203
+  | "armstrong" => some 407
+  | "beaver" => some 134
+  | "bedford" => some 191
+  | "berks" => some 312
+  | "blair" => some 128
+  | "bradford" => some 599
+  | "bucks" => some 1786
+  | "butler" => some 1667
+  | "cambria" => some 893
+  | "cameron" => some 503
+  | "carbon" => some 581
+  | "centre" => some 610
+  | "chester" => some 327
+  | "clarion" => some 100
+  | "clearfield" => some 521
+  | "clinton" => some 193
+  | "columbia" => some 735
+  | "crawford" => some 633
+  | "cumberland" => some 156
+  | "dauphin" => some 261
+  | "delaware" => some 183
+  | "elk" => some 556
+  | "erie" => some 199
+  | "fayette" => some 246
+  | "forest" => some 877
+  | "franklin" => some 1389
+  | "fulton" => some 495
+  | "greene" => some 275
+  | "huntingdon" => some 800
+  | "indiana" => some 142
+  | "jefferson" => some 524
+  | "juniata" => some 1351
+  | "lackawanna" => some 100
+  | "lancaster" => some 200
+  | "lawrence" => some 220
+  | "lebanon" => some 192
+  | "lehigh" => some 213
+  | "luzerne" => some 114
+  | "lycoming" => some 229
+  | "mckean" => some 208
+  | "mercer" => some 952
+  | "mifflin" => some 483
+  | "monroe" => some 227
+  | "montgomery" => some 336
+  | "montour" => some 223
+  | "northampton" => some 621
+  | "northumberland" => some 1053
+  | "perry" => some 100
+  | "philadelphia" => some 106
+  | "pike" => some 1124
+  | "potter" => some 621
+  | "schuylkill" => some 100
+  | "snyder" => some 1087
+  | "somerset" => some 552
+  | "sullivan" => some 247
+  | "susquehanna" => some 613
+  | "tioga" => some 125
+  | "union" => some 233
+  | "venango" => some 205
+  | "warren" => some 100
+  | "washington" => some 147
+  | "wayne" => some 149
+  | "westmoreland" => some 1149
+  | "wyoming" => some 901
+  | "york" => some 205
+  | _ => none
+
+def paDeedPurchases (g : CanonGlobal) : List Json :=
+  let top := arr (g.raw.getObjValD "purchases")
+  let nested :=
+    if g.entity == .company then arr ((co g).getObjValD "purchases")
+    else arr ((hr g).getObjValD "purchases")
+  top ++ nested
+
+def paDeedDecimalFactor (j : Json) (k : String) : Option (Int × Int) :=
+  match j.getObjVal? k with
+  | .ok (.num n) =>
+    if n.mantissa > 0 then some (n.mantissa, Int.ofNat (10 ^ n.exponent)) else none
+  | _ => none
+
+/-- 72 P.S. § 8101-C ("Value"); 61 Pa. Code §§ 91.131, 91.135: computed value = assessed value × CLR factor.
+Returns `some computedVal` only when the input explicitly supplies `computedValue`, a CLR factor
+(`clrFactorHundredths`, `clrFactor`, `commonLevelRatioFactor`), or `useComputedValue = true` with a
+non-negative `assessmentValue` and a county in the 56 Pa.B. 4325 table (2026 H2). -/
+def paDeedComputedValue? (year : Nat) (j : Json) : Option Int :=
+  if has j "computedValue" && intField j "computedValue" >= 0 then
+    some (intField j "computedValue")
+  else
+    let assessed := if has j "assessmentValue" then intField j "assessmentValue" else intField j "assessedValue"
+    let hasAssessed := (has j "assessmentValue" || has j "assessedValue") && assessed >= 0
+    if !hasAssessed then none
+    else if has j "clrFactorHundredths" && intField j "clrFactorHundredths" > 0 then
+      some (divR .halfUp (assessed * intField j "clrFactorHundredths") 100)
+    else match paDeedDecimalFactor j "clrFactor" with
+    | some (num, den) => some (divR .halfUp (assessed * num) den)
+    | none => match paDeedDecimalFactor j "commonLevelRatioFactor" with
+      | some (num, den) => some (divR .halfUp (assessed * num) den)
+      | none =>
+        if boolField j "useComputedValue" && year == 2026 then
+          let dt := strField j "date"
+          if dt == "" || dt >= "2026-07-01" then
+            match paDeedClr2026H2 (strField j "county") with
+            | some f => some (divR .halfUp (assessed * f) 100)
+            | none => none
+          else none
+        else none
+
+def paDeedBase? (year : Nat) (j : Json) : Option Int :=
+  match paDeedComputedValue? year j with
+  | some cv => some cv
+  | none =>
+    if has j "price" && intField j "price" >= 0 then some (intField j "price")
+    else if has j "amount" && intField j "amount" >= 0 then some (intField j "amount")
+    else none
+
+/-- Extended PA 1% realty transfer tax scope under 72 P.S. §§ 8101-C ("Person": "Every natural person,
+association, or corporation"), 8102-C ("Every person ... a State tax at the rate of one per cent of the
+value of the real estate"); 61 Pa. Code §§ 91.111, 91.131, 91.132, 91.135:
+(1) corporate deeds (`entity == .company`, 2025-2026, single or multiple purchases);
+(2) CLR computed-value transfers (`paDeedComputedValue?` explicit);
+(3) multiple household purchases or household-nested purchases (2026, or 2025 with `amount`/nested).
+Leaves `paDeedKnown` untouched so single-purchase incomplete household refusal checks stay intact. -/
+def paDeedExtKnown (g : CanonGlobal) (j : Json) : Bool :=
+  let noNegFlag (k : String) : Bool :=
+    match j.getObjVal? k with | .ok (.bool false) => false | _ => true
+  let hasCv := (paDeedComputedValue? g.year j).isSome
+  let baseOk := (paDeedBase? g.year j).isSome
+  let flagsOk :=
+    noNegFlag "paDeedFeeSimple" && noNegFlag "paDeedPrivateParties"
+    && noNegFlag "paDeedNoExemption" && noNegFlag "paDeedNoAdditionalConsideration"
+    && (hasCv || noNegFlag "paDeedArmLength")
+  (g.year == 2025 || g.year == 2026) && paDeedCandidate j && baseOk && flagsOk &&
+    (g.entity == .company
+      || hasCv
+      || (g.entity == .household && g.year >= 2026 &&
+          ((paDeedPurchases g).length >= 2 || (arr ((hr g).getObjValD "purchases")).length >= 1 || has j "amount"))
+      || (g.entity == .household && g.year == 2025 &&
+          ((arr ((hr g).getObjValD "purchases")).length >= 1 || has j "amount")))
+
 def paDeedF : Family :=
   { name := "4400 Pennsylvania ordinary realty transfer state tax", covers := [.transactions],
     run := fun _ g _ =>
-      (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
-        if !paDeedKnown g j then [] else
-        let consideration := intField j "price"
+      (paDeedPurchases g).zipIdx.flatMap fun (j,i) =>
+        let std := paDeedKnown g j
+        let ext := !std && paDeedExtKnown g j
+        if !std && !ext then [] else
+        let base := if std then intField j "price" else (paDeedBase? g.year j).getD 0
         -- 72 P.S. 8102-C.3(6) (Act 1986-77 s.11; 61 Pa.Code 91.193(b)(6)): the tax "shall not be
         -- imposed upon ... A transfer between husband and wife, ... between parent and child or
         -- the spouse of such child, between brother or sister ... and between a grandparent and
         -- grandchild"; familyTransfer=true is the supplied relationship fact. The one-year
         -- subsequent-transfer recapture is not modelled.
-        let fam := boolField j "familyTransfer"
-        [charge .transactions "Pennsylvania realty transfer state tax" consideration id
-          --61Pa.Code91.111(a):"rate of 1%";91.132(a):"total agreed consideration".
+        let fam := boolField j "familyTransfer" || boolField j "exempt"
+        let stat :=
+          if std then
+            s!"72 P.S.8101-C(Value1),8102-C;61Pa.Code91.111(a)-(b),91.132(a);Pennsylvania STATE;{g.year};1% of stipulated total agreed consideration in ordinary private arm-length fee-simple sale,including no additional consideration or surviving liens;assessmentValue not used in this consideration branch;full state transaction liability under joint/several duty,party sharing not determined;local levies excluded;integerUSD half-up display"
+          else
+            let mode := if (paDeedComputedValue? g.year j).isSome then "computed value (assessed × CLR factor, 61 Pa. Code § 91.135; 56 Pa.B. 4325)" else "agreed consideration (61 Pa. Code § 91.132(a))"
+            s!"72 P.S. §§ 8101-C, 8102-C; 61 Pa. Code §§ 91.111(a), 91.131, 91.132, 91.135; Pennsylvania STATE; {g.year}; 1% of {mode} (base {base}); local levies excluded"
+        [charge .transactions "Pennsylvania realty transfer state tax" base id
+          --61Pa.Code91.111(a):"rate of 1%";91.132(a):"total agreed consideration";91.135:"computed value".
           (fun b => if fam then 0 else divR .halfUp b 100)
           (event := s!"purchase {i+1}") (level := .state)
-          (statute := s!"72 P.S.8101-C(Value1),8102-C;61Pa.Code91.111(a)-(b),91.132(a);Pennsylvania STATE;{g.year};1% of stipulated total agreed consideration in ordinary private arm-length fee-simple sale,including no additional consideration or surviving liens;assessmentValue not used in this consideration branch;full state transaction liability under joint/several duty,party sharing not determined;local levies excluded;integerUSD half-up display")] }
+          (statute := stat)] }
 
 def paDeedNotes (g : CanonGlobal) : List String :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
@@ -3182,9 +3592,11 @@ active per USDOL Jan 2026), 61-5-28.1 (SL 2025, ch. 199, § 3: 0.08% administrat
 experience-rated employers with reserve ratio < 2.25%), 61-5-29 (investment fee). -/
 def sdEmployerUiCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-  let triggered := (strField g.raw "usState" == "SD" && has g.raw "employerWages") || has g.raw "sdEmployerUi"
+  let h := hr g
+  let src := if has h "sdEmployerUi" || has h "employerWages" || strField h "usState" == "SD" then h else g.raw
+  let triggered := (strField src "usState" == "SD" && has src "employerWages") || has src "sdEmployerUi"
   if !triggered then [] else
-  let o := if has g.raw "sdEmployerUi" then g.raw.getObjValD "sdEmployerUi" else g.raw
+  let o := if has src "sdEmployerUi" then src.getObjValD "sdEmployerUi" else src
   let wageBase : Int := 15000
   let taxable : Int :=
     if has o "wages" then

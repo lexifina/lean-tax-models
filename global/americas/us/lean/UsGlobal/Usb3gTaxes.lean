@@ -3115,10 +3115,120 @@ def r_b0eca14e (g : CanonGlobal) : List Charge :=
        (fun x => bpOf x rateBp)
        (level := .state) (statute := s!"N.Y. Tax Law §§ 209(1)(b), 210(1)(a), 210-A; {g.year}")]
 
+-- snippet 609d5873
+-- USC-ND-609d5873 | N.D.C.C. § 57-02-27.2; § 57-02-27(1)(b); § 57-02-01(3)
+-- Official source: https://ndlegis.gov/cencode/t57c02.pdf (2025/2026 NDCC)
+-- "True and full value" of agricultural lands is the "capitalized average annual gross return"
+-- (30% cropland, 20% sugar beets/potatoes, 25% grazing; 50% irrigated cropland additional expense;
+-- divided by prices-paid index ratio and capitalized by 10-yr trimmed Agribank rate).
+-- Assessed valuation = 50% of true and full value (§ 57-02-01(3)); taxable = 10% of assessed (§ 57-02-27(1)(b)).
+def r_609d5873 (g : CanonGlobal) : List Charge :=
+  match input g "ndAgLandProductivity" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let acres := pos (intField o "acres")
+    let trueFull :=
+      if boolField o "isInundated" && acres >= 10 then
+        pos (intField o "inundatedValuePerAcre") * acres
+      else
+        let cropKind := (o.getObjValAs? String "cropKind").toOption.getD ""
+        let rawReturn :=
+          if pos (intField o "avgAnnualGrossReturnPerAcre") > 0 then
+            pos (intField o "avgAnnualGrossReturnPerAcre")
+          else
+            let inc := pos (intField o "annualGrossIncomePerAcre")
+            let netInc := if boolField o "isIrrigated" then divR .halfUp (inc * 5000) 10000 else inc
+            let shareBp :=
+              if cropKind == "sugarBeetsPotatoes" then 2000
+              else if cropKind == "grazing" then 2500
+              else 3000
+            divR .halfUp (netInc * shareBp) 10000
+        let idxBp := let v := intField o "pricesPaidIndexRatioBp"; if v > 0 then v else 10000
+        let adjReturn := divR .halfUp (rawReturn * 10000) idxBp
+        let capBp := pos (intField o "capRateBp")
+        let valPerAcre := if capBp > 0 then divR .halfUp (adjReturn * 10000) capBp else 0
+        valPerAcre * acres
+    let assessed := divR .halfUp (trueFull * 5000) 10000
+    let taxable := divR .halfUp (assessed * 1000) 10000
+    let localMills := pos (intField o "localMills")
+    let localRateBp := pos (intField o "localRateBp")
+    [charge .propertyRecurrent s!"North Dakota agricultural land productivity property tax" taxable id
+       (fun x => if localMills > 0 then divR .halfUp (x * localMills) 1000 else bpOf x localRateBp)
+       (level := .local) (statute := s!"N.D.C.C. § 57-02-27.2; § 57-02-27(1)(b); {g.year}")]
+
+-- snippet f05d77d0
+-- USC-ND-f05d77d0 | N.D.C.C. §§ 57-15-01.2, 57-15-06, 57-15-08, 57-15-14, 57-15-14.2
+-- Official source: https://ndlegis.gov/cencode/t57c15.pdf (2025/2026 NDCC)
+-- § 57-15-01.2(1),(6)(b): 3% allowable percentage limit on district property tax dollars without voter
+-- approval (greater of base year levy or adjusted year levy, plus 5-yr excess % carryforward).
+-- General fund mill caps: county 60 mills (§ 57-15-06), city 105 mills + up to 10 voted (§ 57-15-08),
+-- school district 60+10 = 70 mills general fund (§ 57-15-14.2(1)-(2)) plus voter-approved excess (§ 57-15-14).
+def r_f05d77d0 (g : CanonGlobal) : List Charge :=
+  match input g "ndPropertyLevyLimitation" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let taxable :=
+      let tv := pos (intField o "taxableValue")
+      if tv > 0 then tv
+      else
+        let pctBp := if boolField o "isResidential" then 900 else 1000
+        divR .halfUp (pos (intField o "assessedValue") * pctBp) 10000
+    let dt := (o.getObjValAs? String "districtType").toOption.getD ""
+    let mills := pos (intField o "localMills")
+    let extraVoted := pos (intField o "voterApprovedExtraMills")
+    let cappedMills :=
+      if dt == "county" then min mills (60 + extraVoted)
+      else if dt == "city" then min mills (105 + min extraVoted 10)
+      else if dt == "school" then min mills (70 + extraVoted)
+      else mills
+    let millTax := divR .halfUp (taxable * cappedMills) 1000
+    let refLevy := max (pos (intField o "baseYearLevy")) (pos (intField o "adjustedYearLevy"))
+    let distTv := pos (intField o "districtTaxableValue")
+    let dollarCappedTax :=
+      if !boolField o "voterApprovedCapOverride" && distTv > 0 && refLevy > 0 then
+        let maxDistLevy := divR .halfUp (refLevy * (10000 + 300 + pos (intField o "carryforwardBp"))) 10000
+        min millTax (divR .halfUp (taxable * maxDistLevy) distTv)
+      else millTax
+    let exemptTax := divR .halfUp (taxable * pos (intField o "exemptMills")) 1000
+    [charge .propertyRecurrent s!"North Dakota property tax under levy limitation" taxable id
+       (fun _ => dollarCappedTax + exemptTax)
+       (level := .local) (statute := s!"N.D.C.C. §§ 57-15-01.2, 57-15-06, 57-15-08, 57-15-14.2; {g.year}")]
+
+-- snippet cce461c8
+-- USC-ND-cce461c8 | N.D.C.C. §§ 57-55-04, 57-55-05, 57-55-10
+-- Official source: https://ndlegis.gov/cencode/t57c55.pdf (2025/2026 NDCC)
+-- Mobile home tax in lieu of property tax: taxable valuation = assessed value (50% true & full)
+-- times § 57-02-27 percentage (9% residential / 10% commercial), taxed at preceding year's local
+-- total mill levies, prorated by remaining months/12; exemptions under § 57-55-10.
+def r_cce461c8 (g : CanonGlobal) : List Charge :=
+  match input g "ndMobileHomeTax" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let exempt :=
+      boolField o "isPermanentFoundation" ||
+      boolField o "isNonresidentMilitary" ||
+      boolField o "isWelfareRecipient" ||
+      boolField o "isDisabledVeteranExempt" ||
+      boolField o "isDisabledOrBlindExempt" ||
+      boolField o "isRecreationalTrailer" ||
+      boolField o "isHomesteadExempt"
+    let assessed := divR .halfUp (pos (intField o "mobileHomeValue") * 5000) 10000
+    let pctBp := if boolField o "isCommercial" then 1000 else 900
+    let taxable := pos (divR .halfUp (assessed * pctBp) 10000 - pos (intField o "homesteadTaxableReduction"))
+    let fullYear := divR .halfUp (taxable * pos (intField o "priorYearMills")) 1000
+    let months := let m := intField o "monthsRemaining"; if m <= 0 then 12 else min m 12
+    let due := if exempt then 0 else divR .halfUp (fullYear * months) 12
+    [charge .propertyRecurrent s!"North Dakota mobile home tax" taxable id
+       (fun _ => due)
+       (level := .local) (statute := s!"N.D.C.C. §§ 57-55-04, 57-55-05, 57-55-10; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb3g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_014768f0 g ++ r_02e28704 g ++ r_033b9d5a g ++ r_03a4d20a g ++ r_03bbb193 g ++ r_03cbfead g ++ r_04842ac9 g ++ r_04dad652 g ++ r_0611cd4f g ++ r_06366b28 g ++ r_06aea0c0 g ++ r_06c9c727 g ++ r_08302dd1 g ++ r_08981f73 g ++ r_0a23841f g ++ r_0b2f5ff1 g ++ r_0de9a86d g ++ r_1202a976 g ++ r_12fe14fa g ++ r_1393e6da g ++ r_143c0ec1 g ++ r_179b9ead g ++ r_18f214fc g ++ r_19506a39 g ++ r_197adeb5 g ++ r_19f86792 g ++ r_1b1a8ff8 g ++ r_1ba5d40a g ++ r_1d8bd019 g ++ r_1dc46b73 g ++ r_1e7cde26 g ++ r_20324099 g ++ r_22f9b533 g ++ r_230f23eb g ++ r_24333ff5 g ++ r_260cd238 g ++ r_29f98643 g ++ r_2a2d53cb g ++ r_2b1d065d g ++ r_2c0680e1 g ++ r_2c288824 g ++ r_2c40e45c g ++ r_2cc5fa30 g ++ r_2cf564ac g ++ r_2f7de211 g ++ r_2fe87839 g ++ r_30497270 g ++ r_3134f796 g ++ r_31d2789e g ++ r_339d170d g ++ r_35f154f3 g ++ r_37db4d43 g ++ r_387a5399 g ++ r_39079f2b g ++ r_3a25f896 g ++ r_3a7f31d3 g ++ r_3c4db687 g ++ r_3ca537fa g ++ r_3e2d6145 g ++ r_3f54e13d g ++ r_406aac44 g ++ r_41400058 g ++ r_41cb83f6 g ++ r_45ef5b33 g ++ r_478b92cc g ++ r_4960acca g ++ r_4afe850f g ++ r_4c672a4c g ++ r_4d147ba2 g ++ r_4f5c91f8 g ++ r_4fa07d9b g ++ r_4fcb64c1 g ++ r_4ff2b69b g ++ r_513633e9 g ++ r_52d24cd2 g ++ r_540f072a g ++ r_546fcde0 g ++ r_54a03e94 g ++ r_54d2b25b g ++ r_55a51ef7 g ++ r_563b8730 g ++ r_56625a42 g ++ r_56f4cdf1 g ++ r_57b31b4f g ++ r_581fadc9 g ++ r_590a8211 g ++ r_5a1f6a56 g ++ r_5c833bed g ++ r_5e066147 g ++ r_634a4bcc g ++ r_654c4422 g ++ r_66740b7b g ++ r_6c7092b1 g ++ r_6c9e2fef g ++ r_6cf230b9 g ++ r_6e7fa276 g ++ r_6f6f7ee7 g ++ r_70287530 g ++ r_735adc7b g ++ r_739ed285 g ++ r_7553a9c5 g ++ r_75acfb65 g ++ r_7690602f g ++ r_7b764bdc g ++ r_7c217ad1 g ++ r_7c32c3cf g ++ r_7d345b9d g ++ r_7d6cf984 g ++ r_7e3dba9c g ++ r_80634db8 g ++ r_8284cbec g ++ r_82dd282b g ++ r_834a2088 g ++ r_84fad157 g ++ r_86665f97 g ++ r_87054fc3 g ++ r_87659a12 g ++ r_888cd4d1 g ++ r_88d7cec0 g ++ r_88ee2948 g ++ r_8abf477a g ++ r_8b270b1d g ++ r_8bf2061c g ++ r_8c318a79 g ++ r_8cf5f7f0 g ++ r_8d402464 g ++ r_8e03b941 g ++ r_8e6a51de g ++ r_8f065dfc g ++ r_9108a43a g ++ r_910ad5e4 g ++ r_9166cca6 g ++ r_9226880f g ++ r_93477c27 g ++ r_9414ac45 g ++ r_943cacc0 g ++ r_951899f9 g ++ r_96578aed g ++ r_98231b2c g ++ r_98458458 g ++ r_99f06e43 g ++ r_9b31fefb g ++ r_9cfd76da g ++ r_9ee483fa g ++ r_9f325b1c g ++ r_9fa224a5 g ++ r_9fe66c72 g ++ r_a040888c g ++ r_a06aef64 g ++ r_a2fd4b50 g ++ r_a5f9042e g ++ r_a72b48bd g ++ r_a73e7298 g ++ r_a88f44ee g ++ r_a9b03d7d g ++ r_ab08e66e g ++ r_ab1f1e34 g ++ r_ab78cd24 g ++ r_ad6bb789 g ++ r_ae670279 g ++ r_aef14d11 g ++ r_aefba536 g ++ r_aeff330e g ++ r_afd5c8f5 g ++ r_b07012a9 g ++ r_b295bef2 g ++ r_b708b1c1 g ++ r_b88e4198 g ++ r_b96b5898 g ++ r_bb168413 g ++ r_bdde4895 g ++ r_bea0a5a8 g ++ r_bf5a5b88 g ++ r_bfca038d g ++ r_bfe73749 g ++ r_c094d7f9 g ++ r_c2138360 g ++ r_c3b42e4b g ++ r_c3cdda5b g ++ r_c428163a g ++ r_c8f51bae g ++ r_c910a2f7 g ++ r_c97298a9 g ++ r_c9b6e790 g ++ r_c9bb3631 g ++ r_ca404fe3 g ++ r_cc16c188 g ++ r_cc3a179b g ++ r_cf2a31da g ++ r_cfc2cd5f g ++ r_d3939f0e g ++ r_d5000071 g ++ r_d66970d5 g ++ r_d72bfce9 g ++ r_d7e2df73 g ++ r_d862e401 g ++ r_d99885dc g ++ r_dc46ba4a g ++ r_dd7501e1 g ++ r_ddf109ae g ++ r_de09112a g ++ r_de457282 g ++ r_de6e8eb0 g ++ r_df252ec2 g ++ r_e020b50a g ++ r_e0fcf674 g ++ r_e1142a6a g ++ r_e2ad7f33 g ++ r_e3102302 g ++ r_e7afc537 g ++ r_ebc11fde g ++ r_ed76e9bb g ++ r_edc0a7e0 g ++ r_eeec4701 g ++ r_eef3a987 g ++ r_efb4728a g ++ r_f157a940 g ++ r_f2728384 g ++ r_f305e858 g ++ r_f330b1fe g ++ r_f390d207 g ++ r_f9cc89ba g ++ r_fa900e3e g ++ r_fb5f297b g ++ r_fe0e9812 g ++ r_fe433630 g ++ r_feee1383 g ++ r_ff3feb7e g ++ r_fff27108 g ++ r_108f2769 g ++ r_b0eca14e g }
+    run := fun _ g _ => r_014768f0 g ++ r_02e28704 g ++ r_033b9d5a g ++ r_03a4d20a g ++ r_03bbb193 g ++ r_03cbfead g ++ r_04842ac9 g ++ r_04dad652 g ++ r_0611cd4f g ++ r_06366b28 g ++ r_06aea0c0 g ++ r_06c9c727 g ++ r_08302dd1 g ++ r_08981f73 g ++ r_0a23841f g ++ r_0b2f5ff1 g ++ r_0de9a86d g ++ r_1202a976 g ++ r_12fe14fa g ++ r_1393e6da g ++ r_143c0ec1 g ++ r_179b9ead g ++ r_18f214fc g ++ r_19506a39 g ++ r_197adeb5 g ++ r_19f86792 g ++ r_1b1a8ff8 g ++ r_1ba5d40a g ++ r_1d8bd019 g ++ r_1dc46b73 g ++ r_1e7cde26 g ++ r_20324099 g ++ r_22f9b533 g ++ r_230f23eb g ++ r_24333ff5 g ++ r_260cd238 g ++ r_29f98643 g ++ r_2a2d53cb g ++ r_2b1d065d g ++ r_2c0680e1 g ++ r_2c288824 g ++ r_2c40e45c g ++ r_2cc5fa30 g ++ r_2cf564ac g ++ r_2f7de211 g ++ r_2fe87839 g ++ r_30497270 g ++ r_3134f796 g ++ r_31d2789e g ++ r_339d170d g ++ r_35f154f3 g ++ r_37db4d43 g ++ r_387a5399 g ++ r_39079f2b g ++ r_3a25f896 g ++ r_3a7f31d3 g ++ r_3c4db687 g ++ r_3ca537fa g ++ r_3e2d6145 g ++ r_3f54e13d g ++ r_406aac44 g ++ r_41400058 g ++ r_41cb83f6 g ++ r_45ef5b33 g ++ r_478b92cc g ++ r_4960acca g ++ r_4afe850f g ++ r_4c672a4c g ++ r_4d147ba2 g ++ r_4f5c91f8 g ++ r_4fa07d9b g ++ r_4fcb64c1 g ++ r_4ff2b69b g ++ r_513633e9 g ++ r_52d24cd2 g ++ r_540f072a g ++ r_546fcde0 g ++ r_54a03e94 g ++ r_54d2b25b g ++ r_55a51ef7 g ++ r_563b8730 g ++ r_56625a42 g ++ r_56f4cdf1 g ++ r_57b31b4f g ++ r_581fadc9 g ++ r_590a8211 g ++ r_5a1f6a56 g ++ r_5c833bed g ++ r_5e066147 g ++ r_634a4bcc g ++ r_654c4422 g ++ r_66740b7b g ++ r_6c7092b1 g ++ r_6c9e2fef g ++ r_6cf230b9 g ++ r_6e7fa276 g ++ r_6f6f7ee7 g ++ r_70287530 g ++ r_735adc7b g ++ r_739ed285 g ++ r_7553a9c5 g ++ r_75acfb65 g ++ r_7690602f g ++ r_7b764bdc g ++ r_7c217ad1 g ++ r_7c32c3cf g ++ r_7d345b9d g ++ r_7d6cf984 g ++ r_7e3dba9c g ++ r_80634db8 g ++ r_8284cbec g ++ r_82dd282b g ++ r_834a2088 g ++ r_84fad157 g ++ r_86665f97 g ++ r_87054fc3 g ++ r_87659a12 g ++ r_888cd4d1 g ++ r_88d7cec0 g ++ r_88ee2948 g ++ r_8abf477a g ++ r_8b270b1d g ++ r_8bf2061c g ++ r_8c318a79 g ++ r_8cf5f7f0 g ++ r_8d402464 g ++ r_8e03b941 g ++ r_8e6a51de g ++ r_8f065dfc g ++ r_9108a43a g ++ r_910ad5e4 g ++ r_9166cca6 g ++ r_9226880f g ++ r_93477c27 g ++ r_9414ac45 g ++ r_943cacc0 g ++ r_951899f9 g ++ r_96578aed g ++ r_98231b2c g ++ r_98458458 g ++ r_99f06e43 g ++ r_9b31fefb g ++ r_9cfd76da g ++ r_9ee483fa g ++ r_9f325b1c g ++ r_9fa224a5 g ++ r_9fe66c72 g ++ r_a040888c g ++ r_a06aef64 g ++ r_a2fd4b50 g ++ r_a5f9042e g ++ r_a72b48bd g ++ r_a73e7298 g ++ r_a88f44ee g ++ r_a9b03d7d g ++ r_ab08e66e g ++ r_ab1f1e34 g ++ r_ab78cd24 g ++ r_ad6bb789 g ++ r_ae670279 g ++ r_aef14d11 g ++ r_aefba536 g ++ r_aeff330e g ++ r_afd5c8f5 g ++ r_b07012a9 g ++ r_b295bef2 g ++ r_b708b1c1 g ++ r_b88e4198 g ++ r_b96b5898 g ++ r_bb168413 g ++ r_bdde4895 g ++ r_bea0a5a8 g ++ r_bf5a5b88 g ++ r_bfca038d g ++ r_bfe73749 g ++ r_c094d7f9 g ++ r_c2138360 g ++ r_c3b42e4b g ++ r_c3cdda5b g ++ r_c428163a g ++ r_c8f51bae g ++ r_c910a2f7 g ++ r_c97298a9 g ++ r_c9b6e790 g ++ r_c9bb3631 g ++ r_ca404fe3 g ++ r_cc16c188 g ++ r_cc3a179b g ++ r_cf2a31da g ++ r_cfc2cd5f g ++ r_d3939f0e g ++ r_d5000071 g ++ r_d66970d5 g ++ r_d72bfce9 g ++ r_d7e2df73 g ++ r_d862e401 g ++ r_d99885dc g ++ r_dc46ba4a g ++ r_dd7501e1 g ++ r_ddf109ae g ++ r_de09112a g ++ r_de457282 g ++ r_de6e8eb0 g ++ r_df252ec2 g ++ r_e020b50a g ++ r_e0fcf674 g ++ r_e1142a6a g ++ r_e2ad7f33 g ++ r_e3102302 g ++ r_e7afc537 g ++ r_ebc11fde g ++ r_ed76e9bb g ++ r_edc0a7e0 g ++ r_eeec4701 g ++ r_eef3a987 g ++ r_efb4728a g ++ r_f157a940 g ++ r_f2728384 g ++ r_f305e858 g ++ r_f330b1fe g ++ r_f390d207 g ++ r_f9cc89ba g ++ r_fa900e3e g ++ r_fb5f297b g ++ r_fe0e9812 g ++ r_fe433630 g ++ r_feee1383 g ++ r_ff3feb7e g ++ r_fff27108 g ++ r_108f2769 g ++ r_b0eca14e g ++ r_609d5873 g ++ r_f05d77d0 g ++ r_cce461c8 g }
 
 def families : List Family := [family]
 

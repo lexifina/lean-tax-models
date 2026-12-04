@@ -1,4 +1,5 @@
 import UsGlobal.Pit
+import UsGlobal.StateEngine26
 
 /-!
 # Shared pool states: rules added by snippet writer slot usb8g (30 Nov 2026)
@@ -413,6 +414,208 @@ def family : Family :=
     covers := [],
     run := fun _ g _ => r_0a23841f g ++ r_1ba5d40a g ++ r_1c1cf914 g ++ r_2d84ac9b g ++ r_3c60ed83 g ++ r_4131d3f7 g ++ r_453c432e g ++ r_48c9edc5 g ++ r_56578ad8 g ++ r_5c7d9dc4 g ++ r_604ec918 g ++ r_74efa39b g ++ r_88890279 g ++ r_8daf68c5 g ++ r_8ef781a0 g ++ r_9166cca6 g ++ r_96046175 g ++ r_971dbfa2 g ++ r_98898771 g ++ r_a2716eca g ++ r_a44c4080 g ++ r_a7fea2ec g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_b59f5127 g ++ r_b62ba5c3 g ++ r_b7528443 g ++ r_c93e0e12 g ++ r_d2e96998 g ++ r_db97f622 g ++ r_e4ee5dce g ++ r_e9af0d3b g ++ r_ec71404c g ++ r_f624b9ea g ++ r_f8be7ed9 g ++ r_ffaae218 g ++ r_aa33a1d3 g }
 
+
+/-!
+# Arkansas: TY2025 Individual Income Tax (Ark. Code Ann. § 26-51-201) and TY2025–2026 Elective Pass-Through Entity Tax (Ark. Code Ann. § 26-65-101 et seq.)
+
+Official sources read:
+- Act 4 of 2024 (2nd Ex. Sess., approved 2024-06-19; copy `ar_us_act4_2024s2.pdf`): amends
+  Ark. Code Ann. § 26-51-201(a)(3)(A)-(C) for tax years beginning on or after Jan 1, 2024 (including
+  TY2025): 5-bracket schedule (0%/2%/3%/3.4%/3.9%) for net income <= threshold; 2-bracket schedule
+  (2% on first $4,500 indexed; 3.9% above) for net income > threshold; bracket adjustment table
+  ($310 down by $10 per $100 increment to $10 across 31 steps).
+- Arkansas DFA 2025 Indexed Tax Brackets (`https://www.dfa.arkansas.gov/wp-content/uploads/2025_TaxBrackets.pdf`,
+  published 2026-01-07, Ark. Code Ann. § 26-51-201(a)(3), (a)(5), (d)):
+  * Net income <= $94,700: $0-$5,599 at 0.00%; $5,600-$11,199 at 2.00%; $11,200-$15,999 at 3.00%;
+    $16,000-$26,399 at 3.40%; $26,400-$94,700 at 3.90%.
+  * Net income > $94,700: 2.00% on $0-$4,700, 3.90% above $4,700; minus bracket adjustment of $310
+    for $94,701-$94,800 falling by $10 per $100 increment to $10 for $97,701-$97,800 ($0 above $97,800).
+- Arkansas DFA 2025 Form AR1000F / AR1000NR Instructions
+  (`https://www.dfa.arkansas.gov/wp-content/uploads/2025_AR1000F_and_AR1000NR_Instructions.pdf`):
+  * Standard deduction (Ark. Code Ann. § 26-51-430): $2,470 Single/HOH/MFS, $4,940 MFJ.
+  * Personal tax credits (Ark. Code Ann. § 26-51-501): $29 taxpayer, $29 spouse, $58 HOH, $29 per
+    dependent, $29 age 65+ (each), $29 blind (each), nonrefundable.
+  * Exclusions: Social Security 100% (Ark. Code Ann. § 26-51-404(b)(3)), pension/retirement up to
+    $6,000 per person (Ark. Code Ann. § 26-51-307), U.S. obligations interest (§ 26-51-404(b)(1)).
+- Act 1 of 2026 (1st Ex. Sess.; copy `ar_us_act1_2026s1.pdf`) & DFA 2026 AR1000ES Instructions:
+  TY2026 individual income tax is already modelled in `UsGlobal.StateParams26.pAR` and
+  `UsGlobal.StateEngine26` (same indexed thresholds, top rate reduced to 3.7%, bracket adjustment
+  $290 down $10/$100 to $10 for $94,701-$97,600).
+- Arkansas DFA Elective Pass-Through Entity Tax Rule (`26 CAR § 133-101 et seq.`, Ark. Code Ann.
+  § 26-65-101 et seq.; `https://www.dfa.arkansas.gov/wp-content/uploads/Arkansas-Elective-Pass-Through-Entity-Tax-Rule.pdf`):
+  * Eligible entities (`26 CAR § 133-102(1)`): general partnership, limited partnership, LLC with 1+
+    members (not taxed as C corp), S corporation. Ineligible: C corp, trust, estate, sole proprietorship.
+  * Rates (`26 CAR § 133-105(a)(1)-(2)`): ordinary net taxable income at top individual rate (3.9%
+    in TY2025; 3.7% in TY2026); net capital gains (short- and long-term) at 50% of top individual
+    rate (1.95% in TY2025; 1.85% in TY2026).
+
+Scope:
+- Individual income tax: tax year 2025 only, households with `usState == "AR"`. (2026 is handled by
+  `StateParams26`/`StateEngine26`.)
+- Elective PTET: tax years 2025 and 2026 only, when `arPtet` is present or when `usState == "AR"`
+  and `ptetElection == true` on the company, household, or top-level record.
+-/
+
+namespace ArTaxes
+open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
+open UsGlobal.StatePitB (arr hr)
+open UsGlobal.StatePitB3 (adultBool)
+open UsGlobal.StateEngine26 (bracketBp)
+
+def has (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .ok .null => false
+  | .ok _ => true
+  | .error _ => false
+
+/-! ## TY2025 Arkansas Individual Income Tax (Ark. Code Ann. § 26-51-201(a)(3), (a)(5), (d)) -/
+
+/-- TY2025 indexed 5-bracket schedule for net taxable income <= $94,700 (DFA 2025 Indexed Tax Brackets). -/
+def br25 : List (Int × Int) :=
+  [(5599, 0), (11199, 200), (15999, 300), (26399, 340), (1000000000000, 390)]
+
+/-- TY2025 high-income 2-bracket schedule + bracket adjustment for net taxable income > $94,700:
+    2% on first $4,700, 3.9% on excess, less $310 falling by $10/$100 across $94,701-$97,800. -/
+def arHigh25Bp (x : Int) : Int :=
+  let base := 4700 * 200 + pos (x - 4700) * 390
+  let adj := if x ≤ 97800 then (310 - 10 * ((x - 94701) / 100)) * 10000 else 0
+  base - adj
+
+/-- TY2025 Arkansas individual income tax before credits, in basis-point dollars (dollars * 10000). -/
+def arTax25Bp (x : Int) : Int :=
+  if x > 94700 then arHigh25Bp x else bracketBp br25 (pos x)
+
+def arPit25Charges (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 || g.entity != .household then [] else
+  let h := hr g
+  if strField h "usState" != "AR" then [] else
+  -- Avoid interfering with an explicit PTET-only household input carrying no personal wages/income
+  let married := g.household.married
+  let adults := g.household.adults
+  let filers := if married then adults.take 2 else adults.take 1
+  let kids := g.household.children
+  let filing := if married then "mfj" else if adults.length == 1 && kids.any (fun c => c.age < 19) then "hoh" else "single"
+  let ra := routedAdd g
+  let earnedOf := fun (a : Adult) => a.wages + a.selfEmployment + a.pension
+  let retInc := pos (intField h "retirementIncome")
+  let rawAd := arr (h.getObjValD "adults")
+  let xOf := fun (i : Nat) => (rawAd.drop i).head?.map Compare.Extra.parseAdultX
+  let iraOf := fun (i : Nat) => ((xOf i).map (fun x => pos x.iraDistributions + Compare.Extra.conversionTaxable x
+    + pos x.inheritedIraDistribution)).getD 0
+  let iraTot := isum ((List.range filers.length).map iraOf)
+  let grossInc := isum (filers.map earnedOf) + iraTot + retInc + g.household.interest + g.household.dividends
+    + g.household.capitalGains + g.household.rentalIncome + ra.interest + ra.dividends + ra.capitalGains + ra.rentalIncome
+  if grossInc ≤ 0 && boolField h "ptetElection" false then [] else
+  let interest := pos (g.household.interest + ra.interest)
+  let usEx := min (pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")) interest
+  let idx := List.range filers.length
+  let pensionOf := fun (i : Nat) => ((adults.drop i).head?.map (fun a => pos a.pension)).getD 0 + (if i == 0 then retInc else 0)
+  -- Ark. Code Ann. § 26-51-307: up to $6,000 per person retirement/pension exclusion
+  let penEx := isum (idx.map (fun i => min 6000 (pensionOf i)))
+  let stAgi := pos (grossInc - penEx - usEx)
+  -- Ark. Code Ann. § 26-51-430 (2025): standard deduction $2,470 single/HOH/MFS, $4,940 MFJ
+  let stdAmt := if filing == "mfj" then 4940 else 2470
+  let itemAmt := if (h.getObjVal? "itemizedDeductions").toOption.isSome then pos (intField h "itemizedDeductions") else 0
+  let ded := max stdAmt itemAmt
+  let taxable := pos (stAgi - ded)
+  -- Separate-combined calculation for married couples (consistent with StateParams26.pAR)
+  let gross :=
+    if married && filers.length == 2 then
+      let a0 := adults.headD default
+      let a1 := (adults.drop 1).headD default
+      let e0 := pos (earnedOf a0)
+      let e1 := pos (earnedOf a1)
+      let b0 := if e0 + e1 > 0 then divR .halfUp (stAgi * e0) (e0 + e1) else divR .halfUp stAgi 2
+      let b1 := stAgi - b0
+      divR .halfUp (arTax25Bp (pos (b0 - 2470)) + arTax25Bp (pos (b1 - 2470))) BP
+    else
+      divR .halfUp (arTax25Bp taxable) BP
+  -- Ark. Code Ann. § 26-51-501 (2025): personal tax credits ($29 each; $58 HOH), nonrefundable
+  let n65 : Int := (filers.filter (fun a => a.age ≥ 65)).length
+  let nBlind : Int := (idx.filter (fun i => adultBool h i "blind")).length
+  let nKids : Int := kids.length
+  let exOwn := if filing == "hoh" then 58 else 29
+  let exCred := exOwn + (if married then 29 else 0) + 29 * nKids + 29 * n65 + 29 * nBlind
+  let due := pos (gross - exCred)
+  [charge .pit "Arkansas income tax" taxable id (fun _ => due) (level := .state)
+    (statute := "Ark. Code Ann. § 26-51-201(a)(3), (a)(5), (d) (Act 4 of 2024 2nd Ex. Sess.; DFA 2025 Indexed Tax Brackets): 5-bracket schedule <= $94,700 (0%/2%/3%/3.4%/3.9%), 2-bracket schedule > $94,700 (2% first $4,700, 3.9% excess), $310-$10 bracket adjustment $94,701-$97,800; §§ 26-51-430, 26-51-501, 26-51-404(b)(3), 26-51-307")]
+
+/-! ## TY2025–2026 Arkansas Elective Pass-Through Entity Tax (Ark. Code Ann. § 26-65-101 et seq.; 26 CAR § 133-101 et seq.) -/
+
+/-- Eligible entity types under 26 CAR § 133-102(1): partnerships, LLCs, S corporations. -/
+def ptetEntityEligible (j : Json) : Bool :=
+  let et := (strField j "entityType").toLower
+  if et == "" then true
+  else
+    et == "partnership" || et == "general_partnership" || et == "limited_partnership" ||
+    et == "llc" || et == "s_corp" || et == "scorp" || et == "s-corp" || et == "s_corporation" ||
+    et == "pass_through" || et == "pte"
+
+/-- Locate AR PTET input object (explicit `arPtet` object, or company/household/top-level with
+    `usState == "AR"` and `ptetElection == true`). -/
+def ptetInput (g : CanonGlobal) : Option Json :=
+  let h := hr g
+  let c := g.raw.getObjValD "company"
+  if has h "arPtet" then some (h.getObjValD "arPtet")
+  else if has g.raw "arPtet" then some (g.raw.getObjValD "arPtet")
+  else if has c "arPtet" then some (c.getObjValD "arPtet")
+  else if strField c "usState" == "AR" && boolField c "ptetElection" false then some c
+  else if strField h "usState" == "AR" && boolField h "ptetElection" false then some h
+  else if strField g.raw "usState" == "AR" && boolField g.raw "ptetElection" false then some g.raw
+  else none
+
+/-- Top individual rate in bp: 3.9% (390) in 2025; 3.7% (370) in 2026 (Act 1 of 2026). -/
+def ptetOrdRateBp (year : Int) : Int :=
+  if year == 2025 then 390 else if year == 2026 then 370 else 0
+
+/-- Net capital gains PTET rate in bp (50% of top individual rate, 26 CAR § 133-105(a)(2)):
+    1.95% (195) in 2025; 1.85% (185) in 2026. -/
+def ptetCgRateBp (year : Int) : Int :=
+  if year == 2025 then 195 else if year == 2026 then 185 else 0
+
+def arPtetCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 && g.year != 2026 then [] else
+  match ptetInput g with
+  | none => []
+  | some o =>
+    if !ptetEntityEligible o then [] else
+    let ordInc := pos (max (intField o "arNetIncome") (max (intField o "netIncome") (intField o "ordinaryIncome")))
+    let cgInc := pos (max (intField o "netCapitalGain") (intField o "capitalGains"))
+    if ordInc ≤ 0 && cgInc ≤ 0 then [] else
+    let ordBp := ptetOrdRateBp g.year
+    let cgBp := ptetCgRateBp g.year
+    let due := divR .halfUp (ordInc * ordBp + cgInc * cgBp) BP
+    [charge .cit "Arkansas elective pass-through entity tax (PTET)" (ordInc + cgInc) id (fun _ => due)
+      (level := .state)
+      (statute := s!"Ark. Code Ann. § 26-65-101 et seq.; 26 CAR §§ 133-102(1), 133-105(a)(1)-(2) (TY{g.year}): ordinary net income at {ordBp} bp, net capital gains at {cgBp} bp (50% of top individual rate)")]
+
+def family : Family :=
+  { name := "1100 Arkansas TY2025 individual income tax and TY2025-2026 elective PTET",
+    covers := [.pit, .cit],
+    run := fun _ g _ => arPit25Charges g ++ arPtetCharges g }
+
 def families : List Family := [family]
+
+-- Hand-verified TY2025 PIT figures (DFA 2025 Indexed Tax Brackets + $2,470 std ded + $29 credit)
+#guard divR .halfUp (arTax25Bp 57530) BP == 1824      -- wages 60,000 -> taxable 57,530 -> gross 1,824, due 1,795
+#guard divR .halfUp (arTax25Bp 57530) BP - 29 == 1795
+#guard divR .halfUp (arTax25Bp 117530) BP == 4494     -- wages 120,000 -> taxable 117,530 -> gross 4,494, due 4,465
+#guard divR .halfUp (arTax25Bp 117530) BP - 29 == 4465
+#guard divR .halfUp (arTax25Bp 96030) BP == 3476      -- wages 98,500 -> taxable 96,030 (adj $180) -> gross 3,476, due 3,447
+#guard divR .halfUp (arTax25Bp 96030) BP - 29 == 3447
+-- Boundary checks on TY2025 bracket adjustment ($94,701-$97,800)
+#guard divR .halfUp (arTax25Bp 94700) BP == 3273      -- 94700 * 3.9% - 419.96 = 3273.34
+#guard divR .halfUp (arTax25Bp 94701) BP == 3294      -- 94701 * 3.9% - 399.30 = 3294.039
+#guard divR .halfUp (arTax25Bp 97800) BP == 3715      -- 97800 * 3.9% - 99.30 = 3714.90
+#guard divR .halfUp (arTax25Bp 97801) BP == 3725      -- 97801 * 3.9% - 89.30 = 3724.939
+-- Hand-verified TY2025-2026 PTET figures
+#guard divR .halfUp (100000 * ptetOrdRateBp 2025) BP == 3900
+#guard divR .halfUp (100000 * ptetOrdRateBp 2026) BP == 3700
+#guard divR .halfUp (50000 * ptetCgRateBp 2025) BP == 975
+#guard divR .halfUp (50000 * ptetCgRateBp 2026) BP == 925
+
+end ArTaxes
+
+def families : List Family := [family, ArTaxes.family]
 
 end UsGlobal.Usb8gTaxes
