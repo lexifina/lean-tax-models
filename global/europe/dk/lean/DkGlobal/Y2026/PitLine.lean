@@ -48,8 +48,30 @@ def withNonResidentRate (j : Json) : Json :=
   | .ok _ => j
   | .error _ => j.setObjVal! "municipalRate7" (toJson nonResMun7_2026)
 
+def isConventionMode26 (args : List String) (j : Json) : Bool :=
+  args.contains "--oecd" || args.contains "--euromod" ||
+    boolField j "oecd" || boolField j "_dkGlobalOecd"
+
+/-- BEK nr 1621 af 12/12/2023 § 3, stk. 6–7 & bilag 1 (A-sats); ATP-loven (LBK nr 976 af 05/11/2026)
+§ 15, stk. 6; borger.dk 2026 timelønssats (mænd 258,69 kr. / kvinder 233,62 kr.): when working hours
+are not known and `atpOwn` is not explicitly given, derive employee and employer ATP from implied
+monthly hours (annual wages / 12 / timelønssats) using the 39 / 78 / 117 hours/month tiers. -/
+def withAtp2026 (args : List String) (j : Json) : Json :=
+  if isConventionMode26 args j || boolField j "dkAtpMonthlyHoursKnown" || boolField j "_dkAtpHoursKnownRoot" then j else
+  match j.getObjValD "adults" with
+  | .arr xs =>
+    let xs' := xs.map fun a =>
+      if (a.getObjVal? "atpOwn").isOk || boolField a "dkAtpMonthlyHoursKnown" then a else
+      let w := intField a "wages"
+      if w <= 0 then a else
+      let (own, emp) := DkGlobal.Social.atpUnknownHours2026 w (DkGlobal.Social.adultSexJson a)
+      let a1 := a.setObjVal! "atpOwn" (toJson own)
+      if (a1.getObjVal? "atpEmployer").isOk then a1 else a1.setObjVal! "atpEmployer" (toJson emp)
+    j.setObjVal! "adults" (Json.arr xs')
+  | _ => j
+
 /-- The 2026 model's PIT: tax year 2026 whatever the line says (and the § 8 c rate for a non-resident line). -/
-def pitLine26 (args : List String) (j : Json) : Json := origLine args (withNonResidentRate (at2026 j))
+def pitLine26 (args : List String) (j : Json) : Json := origLine args (withAtp2026 args (withNonResidentRate (at2026 j)))
 
 def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
 
@@ -57,7 +79,7 @@ def det (j : Json) (k : String) : String := ((j.getObjValD "detail").getObjValD 
 
 /-! Guards (PATTERN.md section 7): an employee aged 40 in Koebenhavn by annual wages, 2026 against 2025. -/
 -- totals (income tax + municipal/church + AM-bidrag), 2026 and 2025
-#guard [300000, 700000, 900000, 3000000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [92253, 248847, 347459, 1497498]
+#guard [300000, 700000, 900000, 3000000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [92477, 248847, 347459, 1497498]
 #guard [300000, 700000, 900000, 3000000].map (fun w => jsonIncomeTax (origLine [] (hh w))) == [93686, 256704, 365643, 1509496]
 -- 900 000: personal income 900 000 - 1 188 ATP - 71 904 AM = 826 908; mellemskat (826 908 - 641 200) x 7,5 % + topskat
 -- (826 908 - 777 900) x 7,5 % = 13 928,10 + 3 675,60 -> 17 604
@@ -69,7 +91,12 @@ def det (j : Json) (k : String) : String := ((j.getObjValD "detail").getObjValD 
 #guard det (pitLine26 [] (hh 3000000)) "topskat" == "315714" && det (origLine [] (hh 3000000)) "topskat" == "322066"
 -- personfradrag 51 600 -> 54 100 at the bundskat 12,01 %: 6 197 -> 6 497
 #guard det (pitLine26 [] (hh 300000)) "basicCredit" == "6497" && det (origLine [] (hh 300000)) "basicCredit" == "6197"
--- AM-bidrag 8 % unchanged: equal in both years
-#guard det (pitLine26 [] (hh 300000)) "amBidrag" == det (origLine [] (hh 300000)) "amBidrag"
+-- AM-bidrag 8 % unchanged: equal in both years at full-time wages (>= 363 201 kr.)
+#guard det (pitLine26 [] (hh 400000)) "amBidrag" == det (origLine [] (hh 400000)) "amBidrag"
+-- BEK nr 1621/2023 § 3, stk. 6-7 & bilag 1 (2026 timelønssats 258,69 / 233,62 kr.)
+#guard det (pitLine26 [] (hh 1)) "atpEmployee" == "0" && jsonIncomeTax (pitLine26 [] (hh 1)) == 0
+#guard det (pitLine26 [] (hh 121066)) "atpEmployee" == "0" && det (pitLine26 [] (hh 121067)) "atpEmployee" == "396"
+#guard det (pitLine26 [] (hh 363200)) "atpEmployee" == "792" && det (pitLine26 [] (hh 363201)) "atpEmployee" == "1188"
+#guard det (pitLine26 [] (Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", (109335 : Nat)), ("sex", "female")]])])) "atpEmployee" == "396"
 
 end DkGlobal.Y2026

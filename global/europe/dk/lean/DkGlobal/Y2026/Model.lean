@@ -81,7 +81,17 @@ def savingYield26 : Family :=
 
 def model : GlobalModel :=
   let base := DkGlobal.model.forYear plan
-  { base with families := base.families ++ [savingYield26] }
+  { base with
+    route := fun g =>
+      let c := base.route g
+      if g.entity == .company then c else
+      match c.raw with
+      | .obj _ =>
+        let raw := if boolField g.raw "dkAtpMonthlyHoursKnown" then c.raw.setObjVal! "_dkAtpHoursKnownRoot" (Lean.Json.bool true) else c.raw
+        let raw := if boolField g.raw "oecd" then raw.setObjVal! "_dkGlobalOecd" (Lean.Json.bool true) else raw
+        { c with raw := raw }
+      | _ => c,
+    families := base.families ++ [savingYield26] }
 
 #guard (DkGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
