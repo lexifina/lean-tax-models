@@ -13,7 +13,7 @@ Japan, 法人税法 第23条 (受取配当等の益金不算入).
 
 * Company `dividendsReceived` from domestic companies: excluded from gross revenue by the stake held: 完全子法人株式等 (100 %) and 関連法人株式等 (more than one third) 100 % (less the related debt interest of 23条4項, no input); その他の株式等 (more than 5 % up to one third) 50 %; 非支配目的株式等 (5 % or less) 20 %.
 
-* National pension of the self-employed (MF2): a resident aged 20 to 59 who is not an employee or a dependent spouse (category 1 insured, 国民年金法 第7条第1項第1号) pays the national pension premium, a flat monthly amount each fiscal year (第87条): JPY 16,980 (FY2024), 17,510 (FY2025), 17,920 (FY2026) (日本年金機構); calendar 2025 and 2026: JPY 208,530 and 213,810. The model computes it (Cover.lean `niCharges`, with the municipal national health insurance) only when the household sets `nationalInsurance`; without that key it booked nothing, although the premium is owed by law. It is now charged, at the model's own amounts, to an adult with self-employment income and no wages when the line does not set `nationalInsurance` (with the key, the model's own computation applies unchanged). A spouse of an employee with self-employment income below JPY 1,300,000 is taken as a dependent spouse (category 3, no premium). National health insurance needs the municipality's rates (`nhiIncomeRateBp`) and is not added.
+* National pension of Category 1 insured persons (MF2): a resident aged 20 to 59 who is neither a Category 2 employee nor a Category 3 dependent spouse (国民年金法 第7条第1項第1号) pays the flat national pension premium each fiscal year (第87条・第88条): JPY 16,980 (FY2024), 17,510 (FY2025), 17,920 (FY2026) (日本年金機構); calendar 2025 and 2026: JPY 208,530 and 213,810. When neither `nationalInsurance` nor the explicit Category 1 profile (`jpNationalPensionCategoryI`) is supplied, it is charged to any resident adult aged 20 to 59 with no wages who is not a Category 3 dependent spouse (annual non-wage income below JPY 1,300,000 married to a wage earner) or an in-kind share employee, regardless of whether self-employment income is zero or positive. Income-based exemptions under 国民年金法 第90条・第90条の2 require application (申請免除) on prior-year / two-years-prior income and are supplied via `jpNationalPensionCategoryI` and `jpNationalPensionPaymentClass` in `JpGlobal/Social.lean`. National health insurance needs the municipality's rates (`nhiIncomeRateBp`) and is not added.
 * Income tax deduction of these contributions (MF2): the premium is deducted from income (所得税法 第74条, 地方税法 第314条の2); computed with the year's own income tax on the self-employment income less the deductible amount.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
@@ -79,12 +79,87 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+private def householdJson (g : CanonGlobal) : Json :=
+  (g.raw.getObjVal? "household").toOption.getD g.raw
+
+private def adultJson (g : CanonGlobal) (i : Nat) : Json :=
+  (arrField (householdJson g) "adults")[i]?.getD Json.null
+
+private def boolFieldDefault (j : Json) (k : String) (d : Bool) : Bool :=
+  (j.getObjValAs? Bool k).toOption.getD d
+
+private def adultResident (g : CanonGlobal) (i : Nat) : Bool :=
+  let hj := householdJson g
+  let aj := adultJson g i
+  boolFieldDefault g.raw "taxResident" true &&
+    boolFieldDefault g.raw "resident" true &&
+    boolFieldDefault hj "taxResident" true &&
+    boolFieldDefault hj "resident" true &&
+    boolFieldDefault aj "taxResident" true &&
+    boolFieldDefault aj "resident" true
+
+private def hasRetirementReceipt (g : CanonGlobal) (i : Nat) : Bool :=
+  let aj := adultJson g i
+  ["retirementAllowance", "retirementLumpSum", "terminationPayment"].any fun k =>
+    intField aj k 0 > 0
+
+private def hasInKindShareEmployeeProfile (g : CanonGlobal) (i : Nat) : Bool :=
+  let aj := adultJson g i
+  (aj.getObjVal? "jpMonthlySharePay").isOk ||
+    (aj.getObjVal? "jpPensionShareBonus").isOk ||
+    intField aj "employeeShareBenefit" 0 > 0 ||
+    (g.raw.getObjVal? "jpMonthlySharePay").isOk ||
+    (g.raw.getObjVal? "jpPensionShareBonus").isOk
+
+/-- 国民年金法 第7条第1項第1号: 日本国内に住所を有する20歳以上60歳未満の者であつて
+第2号被保険者及び第3号被保険者のいずれにも該当しないもの（第1号被保険者）.
+第7条第1項第3号: 第2号被保険者の被扶養配偶者（年間収入130万円未満）は第3号被保険者.
+Applies regardless of whether `a.selfEmployment` is zero or positive; flat statutory premium
+is owed by default under 第87条・第88条. Income-based exemptions under 第90条・第90条の2
+apply only upon application (申請があつたときは) on prior-year / two-years-prior income
+(前年の所得 / 前々年の所得) and are handled via `jpNationalPensionCategoryI` and
+`jpNationalPensionPaymentClass` in `JpGlobal/Social.lean`. -/
+def defaultCat1Adult (g : CanonGlobal) (a : Adult) (i : Nat) : Bool :=
+  let h := g.household
+  let grossNonWage := pos a.selfEmployment + pos a.pension
+  let isCat3 := h.married &&
+    h.adults.zipIdx.any (fun (b, k) => k != i && decide (0 < b.wages)) &&
+    decide (grossNonWage < 1300000)
+  !g.companyOnly && g.entity != .company &&
+    adultResident g i &&
+    decide (20 ≤ a.age && a.age < 60 && a.wages ≤ 0) &&
+    !hasInKindShareEmployeeProfile g i &&
+    !isCat3 &&
+    !(a.selfEmployment ≤ 0 && hasRetirementReceipt g i)
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
-  if g.companyOnly then [] else
+  if g.companyOnly || g.entity == .company then [] else
   let h := g.household
-  (if true then ((let hj := (match g.raw.getObjVal? "household" with | .ok j => j | _ => g.raw); let ni := (match hj.getObjVal? "nationalInsurance" with | .ok _ => true | _ => false); let explicitPeriod := JpGlobal.Social.nationalPeriodEnabled g; if ni || explicitPeriod then [] else h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment ∧ a.wages ≤ 0 ∧ 20 ≤ a.age ∧ a.age < 60 ∧ ¬ (h.married = true ∧ h.adults.zipIdx.any (fun (b, k) => k != i && decide (0 < b.wages)) = true ∧ a.selfEmployment < 1300000) then some (flatCharge .sscSelf "国民年金保険料（第1号被保険者）" (if m.year == "2026" then 3 * 17510 + 9 * 17920 else 3 * 16980 + 9 * 17510) (event := s!"adult {i + 1}") (level := .social) (statute := "国民年金法 第7条第1項第1号, 第87条 (月額 令和6年度 16,980円, 令和7年度 17,510円, 令和8年度 17,920円)") (base := pos a.selfEmployment)) else none)) else [])
-  ++ (if !(g.year == 2025 || g.year == 2026) && !JpGlobal.Social.nationalPeriodEnabled g then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment ∧ a.wages ≤ 0 ∧ 20 ≤ a.age ∧ a.age < 60 ∧ ¬ (h.married = true ∧ h.adults.zipIdx.any (fun (b, k) => k != i && decide (0 < b.wages)) = true ∧ a.selfEmployment < 1300000) then (let ni := (match (match g.raw.getObjVal? "household" with | .ok j => j | _ => g.raw).getObjVal? "nationalInsurance" with | .ok _ => true | _ => false); let c := (if ni then 0 else (if m.year == "2026" then 3 * 17510 + 9 * 17920 else 3 * 16980 + 9 * 17510)); let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "社会保険料控除（国民年金保険料）" d (event := s!"adult {i + 1}") (statute := "所得税法 第74条 (社会保険料控除); 地方税法 第314条の2") (base := c)) else none) else none) else [])
+  let hj := householdJson g
+  let ni := (hj.getObjVal? "nationalInsurance").isOk
+  let explicitPeriod := JpGlobal.Social.nationalPeriodEnabled g
+  (if ni || explicitPeriod then [] else
+    h.adults.zipIdx.filterMap fun (a, i) =>
+      if defaultCat1Adult g a i then
+        some (flatCharge .sscSelf "国民年金保険料（第1号被保険者）"
+          (if m.year == "2026" then 3 * 17510 + 9 * 17920 else 3 * 16980 + 9 * 17510)
+          (event := s!"adult {i + 1}") (level := .social)
+          (statute := "国民年金法 第7条第1項第1号, 第87条・第88条 (月額 令和6年度 16,980円, 令和7年度 17,510円, 令和8年度 17,920円)")
+          (base := pos a.selfEmployment))
+      else none)
+  ++ (if !(g.year == 2025 || g.year == 2026) && !explicitPeriod then
+    (h.adults.zipIdx.filterMap fun (a, i) =>
+      if defaultCat1Adult g a i then
+        let c := if ni then 0 else (if m.year == "2026" then 3 * 17510 + 9 * 17920 else 3 * 16980 + 9 * 17510)
+        let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]
+        if d != 0 then
+          some (flatCharge .pit "社会保険料控除（国民年金保険料）" d
+            (event := s!"adult {i + 1}")
+            (statute := "所得税法 第74条 (社会保険料控除); 地方税法 第314条の2") (base := c))
+        else none
+      else none)
+    else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
@@ -157,12 +232,12 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-/-- The pre-existing default annual pension population. This is not a new
-eligibility decision; final CategoryI and payment histories require explicit facts. -/
-def defaultPensionParticipant (h : Canon) (a : Adult) (i : Nat) : Bool :=
-  decide (0 < a.selfEmployment && a.wages <= 0 && 20 <= a.age && a.age < 60) &&
-    !(h.married && h.adults.zipIdx.any (fun (b, k) => k != i && decide (0 < b.wages)) &&
-      decide (a.selfEmployment < 1300000))
+/-- Default Category I national-pension population under 国民年金法 第7条第1項第1号
+(residents aged 20–59 neither Category II nor Category III, regardless of self-employment income).
+Final Category I coverage, exemption decisions under 第90条・第90条の2, and payment histories
+require explicit facts. -/
+def defaultPensionParticipant (g : CanonGlobal) (a : Adult) (i : Nat) : Bool :=
+  defaultCat1Adult g a i
 
 /-- Valid dated keys use the deduction input, not business-income stacking. -/
 def pensionDeductionYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
@@ -171,8 +246,8 @@ def pensionDeductionYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year ==
 not reductions of business/total income. Explicit assessed amounts do not imply payment.
 Default full-year payments retain the prior model convention and published JPS amounts. -/
 def pensionPayments (g : CanonGlobal) (c : Canon) : Canon :=
-  if !pensionDeductionYear g then c else
-  let hj := (g.raw.getObjVal? "household").toOption.getD g.raw
+  if g.companyOnly || g.entity == .company || !pensionDeductionYear g then c else
+  let hj := householdJson g
   -- 所得税法74条・地方税法34条/314条の2: route actual paid amounts, not assessed liabilities.
   if (hj.getObjVal? "nationalInsurance").isOk then
     if (c.raw.getObjVal? "jpNationalPensionPaidAmounts").isOk then c else
@@ -188,15 +263,16 @@ def pensionPayments (g : CanonGlobal) (c : Canon) : Canon :=
       if JpGlobal.Social.nationalParticipant g a i then
         pos ((fromJson? (paid[i]?.getD Json.null) : Except String Int).toOption.getD 0)
       else 0
-    else if defaultPensionParticipant g.household a i then annual else 0
+    else if defaultPensionParticipant g a i then annual else 0
   if !explicitPeriod && amounts.all (· == 0) then c else
   { c with raw := c.raw.setObjVal! "jpNationalPensionPaidAmounts" (toJson amounts) }
 
 def pensionPaymentNotes (g : CanonGlobal) : List String :=
-  if pensionDeductionYear g && !JpGlobal.Social.nationalPeriodEnabled g &&
-      !(g.household.raw.getObjVal? "nationalInsurance").isOk &&
-      g.household.adults.zipIdx.any (fun (a,i) => defaultPensionParticipant g.household a i) then
-    ["Default national-pension calculation assumes resident CategoryI status throughout twelve months and the normal assessed premiums paid by each participant in this income year. The existing business/wage/spouse-income proxy is not a final eligibility decision; CategoryII/III, old-age exclusions, exemption decisions, changing coverage and actual payment histories require further facts. Use the explicit CategoryI period/payment profile when final status and payment amounts are supplied. The annual payment enters social-insurance deductions without reducing business or total income."]
+  if !g.companyOnly && g.entity != .company && pensionDeductionYear g &&
+      !JpGlobal.Social.nationalPeriodEnabled g &&
+      !(householdJson g |>.getObjVal? "nationalInsurance").isOk &&
+      g.household.adults.zipIdx.any (fun (a, i) => defaultPensionParticipant g a i) then
+    ["Default national-pension calculation applies 国民年金法 第7条第1項第1号・第87条 assuming resident Category I status throughout twelve months and the normal assessed premiums paid by each participant in this income year. Category II/III coverage, old-age exclusions, application-based exemptions under 第90条・第90条の2, changing coverage and actual payment histories require further facts. Use the explicit Category I period/payment profile (`jpNationalPensionCategoryI`, `jpNationalPensionPaymentClass`) when final status, exemptions or payment amounts are supplied. The annual payment enters social-insurance deductions without reducing business or total income."]
   else []
 
 def withMF (m : GlobalModel) : GlobalModel :=
