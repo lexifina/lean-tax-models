@@ -15,7 +15,11 @@ Written for tax year 2026 from the 1.x model `BrTax` (vendored, not edited), reu
 ): 7,5 % to 1.621,00; 9 % to 2.902,84; 12 % to 4.354,27; 14 % to 8.475,55 (teto) (`inss26`, RESUME 9).
 * Lei 15.270/2025, new Lei 9.250 art. 6º-A: “montante superior a R$ 50.000,00 ... em um mesmo mês ... à alíquota de 10% ... sobre o total”.
   Complete 2026 payer-month withholding is an optional Cover family; a bare aggregate dividend is not enough.
-  The annual minimum IRPFM (art. 16-A), art. 16-B reducer and art. 6º-A advance credit/refund are modelled as an optional Cover family (`brIrpfmAnnual`). -/
+  The annual minimum IRPFM (art. 16-A), art. 16-B reducer and art. 6º-A advance credit/refund are modelled as an optional Cover family (`brIrpfmAnnual`).
+* Salário-família 2026 (Lei nº 8.213/1991 arts. 65-66, 70; Decreto nº 3.048/1999 arts. 81, 88 II e IV;
+  Portaria Interministerial MPS/MF nº 13/2026 art. 4º, effective 1 Jan 2026): R$ 67,54/month per child under 14
+  for an employee whose monthly remuneração (sum of salários-de-contribuição) is <= R$ 1.980,38; both parents
+  qualify independently; exempt from IRPF (Decreto nº 9.580/2018 art. 35 I "g") and INSS (Lei nº 8.212/1991 art. 28 § 9º "a"). -/
 
 namespace BrGlobal.Y2026
 open TaxKernel TaxKernel.Global Lean
@@ -44,6 +48,23 @@ def inss26 : TaxKernel.Contribution :=
 /-- Annual 2026 INSS: as `BrTax.inssAnnual`, twelve equal months, each rounded half up, on the 2026 bands. -/
 def inssAnnual26 (annualWage : Int) : Int :=
   perPeriod 12 (fun m => (Rule.mk .halfUp 1).ofTicks (inss26.ticks m)) (annualWage * 100)
+
+/-- Salário-família 2026 (Lei nº 8.213/1991 arts. 65-66, 70; Decreto nº 3.048/1999 arts. 81, 88 II e IV;
+Portaria Interministerial MPS/MF nº 13/2026 art. 4º, effective 1 Jan 2026):
+R$ 67,54/month per child under 14 for an employee with monthly remuneração (sum of salários-de-contribuição)
+<= R$ 1.980,38. Exempt from IRPF (Decreto nº 9.580/2018 art. 35 I "g") and INSS (Lei nº 8.212/1991 art. 28 § 9º "a").
+Both parents qualify independently when both are eligible employees (INSS / Decreto nº 3.048/1999).
+Not modelled: disabled children aged >= 14 (no disability field on `Child`), vaccination/school certificates
+(assumed met), and RGPS employee-retiree eligibility (art. 65 parágrafo único: requires RGPS employee-retiree
+status, retirement type and sex-specific age 60/65, none of which are `Canon.Adult` fields). -/
+def salarioFamiliaCap26 : Int := 198038
+def salarioFamiliaCota26 : Int := 6754
+
+def salarioFamiliaAdult26 (a : Adult) (nKidsUnder14 : Nat) : Int :=
+  if a.wages <= 0 || nKidsUnder14 == 0 then 0
+  else
+    let totalSc := a.wages + pos a.selfEmployment
+    perPeriod 12 (fun m => if m <= salarioFamiliaCap26 then salarioFamiliaCota26 * (nKidsUnder14 : Int) else 0) (totalSc * 100)
 
 /-- One declaration in 2026: (tax, simplified?) in centavos; `ti` taxable income, `prev` INSS, `deps` dependants.
 `force` (30 Nov 2026): the form the taxpayer elects (Lei 9.250/1995 art. 10: the desconto simplificado
@@ -85,10 +106,12 @@ def unsup26 (c : Canon) : List String :=
 
 def out26 (c : Canon) : Out :=
   let n := c.nChildren
+  let nSf := c.childrenUnder 14
   -- household `brArt12Contributions` (reais): the year's contributions under Lei 9.250 art. 12 I-III, made by the first adult
   let inc := pos ((c.int? "brArt12Contributions").getD 0) * 100
   let a1 := c.adult1
   let prev1 := inssAnnual26 a1.wages
+  let sf1 := salarioFamiliaAdult26 a1 nSf
   -- 2 Dec 2026: Lei 9.250/1995 art. 8º II e) and art. 11 (Lei 9.532/1997 art. 11): contributions
   -- to private pension entities (PGBL, FAPI) are deducted in the complete declaration up to 12 % of the declarant's
   -- taxable income; the household's pensionContributions are the first adult's, who contributes to the RGPS on wages.
@@ -96,17 +119,18 @@ def out26 (c : Canon) : Out :=
   match c.adult2? with
   | none =>
     let (t, s) := decl26F (formOf c) (BrTax.taxable a1 c.rentalIncome) (prev1 + pgOf (BrTax.taxable a1 c.rentalIncome)) n inc
-    Out.make c "BR" "BRL" (BrTax.toReais t) (employeeSocial := BrTax.toReais prev1)
+    Out.make c "BR" "BRL" (BrTax.toReais t) (employeeSocial := BrTax.toReais prev1) (benefits := BrTax.toReais sf1)
       (detail := [Out.d "taxableIncome" (BrTax.toReais (BrTax.taxable a1 c.rentalIncome)), Out.dStr "form" (if s then "simplificado" else "completo")])
       (unsupported := unsup26 c)
   | some a2 =>
     let prev2 := inssAnnual26 a2.wages
+    let sf2 := salarioFamiliaAdult26 a2 nSf
     let ti1 := BrTax.taxable a1 (half1 c.rentalIncome)
     let ti2 := BrTax.taxable a2 (half2 c.rentalIncome)
     let optA := (decl26F (formOf c) ti1 (prev1 + pgOf ti1) n inc).1 + (decl26F (formOf c) ti2 prev2 0).1
     let optB := (decl26F (formOf c) ti1 (prev1 + pgOf ti1) 0 inc).1 + (decl26F (formOf c) ti2 prev2 n).1
     let t := min optA optB
-    Out.make c "BR" "BRL" (BrTax.toReais t) (employeeSocial := BrTax.toReais (prev1 + prev2))
+    Out.make c "BR" "BRL" (BrTax.toReais t) (employeeSocial := BrTax.toReais (prev1 + prev2)) (benefits := BrTax.toReais (sf1 + sf2))
       (detail := [Out.d "taxableIncome" (BrTax.toReais (ti1 + ti2)),
         Out.dStr "dependentsOn" (if optA <= optB then "adult1" else "adult2")])
       (unsupported := unsup26 c)
@@ -143,5 +167,27 @@ def es (j : Json) : String := (j.getObjValD "employeeSocial").compress
 #guard [24000, 75000, 120000].map (fun w => es (pitLine26 [] (hh w))) == ["1868", "8118", "11857"].map (fun x => x)
 #guard [24000, 75000, 120000].map (fun w => es (origLine [] (hh w))) == ["1887", "8215", "11420"].map (fun x => x)
 #guard [24000, 75000, 120000, 300000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [0, 4334, 17244, 66744]
+
+-- Salário-família 2026 (Lei 8.213/1991 arts. 65-66; Portaria Interministerial MPS/MF 13/2026 art. 4º):
+-- R$ 67,54/month per child under 14 for employees with monthly remuneração <= R$ 1.980,38 (R$ 23.764,56/year).
+def hhKids (adults : List (Nat × Nat)) (ages : List Nat) : Json :=
+  Json.mkObj [
+    ("id", "sf"),
+    ("adults", Json.arr (adults.map fun (w, se) => Json.mkObj [("age", toJson (40 : Nat)), ("wages", toJson w), ("selfEmployment", toJson se)]).toArray),
+    ("children", Json.arr (ages.map fun age => Json.mkObj [("age", toJson age)]).toArray)
+  ]
+
+#guard [0, 1, 2, 3].map (fun k => jInt (pitLine26 [] (hhKids [(41982, 0), (13994, 0)] (List.replicate k 6))) "benefits") == [0, 810, 1621, 2431]
+#guard [0, 1, 2, 3].map (fun k => jInt (origLine [] (hhKids [(41982, 0), (13994, 0)] (List.replicate k 6))) "benefits") == [0, 0, 0, 0]
+#guard jsonIncomeTax (pitLine26 [] (hhKids [(41982, 0), (13994, 0)] [6])) == 0 && es (pitLine26 [] (hhKids [(41982, 0), (13994, 0)] [6])) == "4751"
+#guard jsonIncomeTax (origLine [] (hhKids [(41982, 0), (13994, 0)] [6])) == 384 && es (origLine [] (hhKids [(41982, 0), (13994, 0)] [6])) == "4808"
+#guard jInt (pitLine26 [] (hhKids [(23764, 0)] [4])) "benefits" == 810
+#guard jInt (pitLine26 [] (hhKids [(23765, 0)] [4])) "benefits" == 0
+#guard jInt (pitLine26 [] (hhKids [(18000, 0)] [13])) "benefits" == 810 && jInt (origLine [] (hhKids [(18000, 0)] [13])) "benefits" == 0
+#guard jInt (pitLine26 [] (hhKids [(18000, 0)] [14])) "benefits" == 0
+#guard jInt (pitLine26 [] (hhKids [(18000, 0), (18000, 0)] [6])) "benefits" == 1621
+#guard jInt (pitLine26 [] (hhKids [(0, 18000)] [6])) "benefits" == 0
+#guard jInt (pitLine26 [] (hhKids [(15000, 10000)] [6])) "benefits" == 0
+#guard jInt (pitLine26 [] (hhKids [(0, 0)] [6])) "benefits" == 0
 
 end BrGlobal.Y2026
