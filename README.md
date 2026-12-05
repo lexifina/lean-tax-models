@@ -1,10 +1,5 @@
 # Lean tax models
 
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="data/effort-dark.svg">
-<img alt="Lean tax models in this repository: 202 tax systems in 188 country models, commits per day, the taxes the models include, and how far they agree with official tax calculators" src="data/effort-light.svg" width="880">
-</picture>
-
 Lean 4 models of the tax systems of 202 countries and territories, with the shared kernel they import, the
 composer that chains entities, payments and years across countries, and the concept layers that give the models
 shared inputs.
@@ -14,13 +9,14 @@ formalisation in its [lean-proofs](https://github.com/lexifina/global-law/tree/m
 
 ## Related repositories
 
-Three repositories share these models and one source of law.
+Four repositories share these models and one source of law.
 
 | Repository | What it holds |
 |---|---|
 | **lean-tax-models** (this repository) | the Lean 4 models and their shared kernel |
 | [tax-calculator-search](https://github.com/lexifina/tax-calculator-search) | official tax calculators run against these models, and the calculator mistakes found |
 | [tax-code-search](https://github.com/lexifina/tax-code-search) | drafting faults in the text of tax laws: dead references, contradictions, language versions that differ |
+| [tax-calculator-benchmarks](https://github.com/lexifina/tax-calculator-benchmarks) | test cases and results for checking tax calculators against these models (rule checks, comparisons with PolicyEngine, Tax-Calculator and OpenFisca, US coverage) |
 
 This repository is a history of the model sources only. Most commits come from a snapshot job on the build server
 every five minutes: one commit per pass in which something changed, with the countries and shared files named in the
