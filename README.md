@@ -4,6 +4,11 @@ Lean 4 models of the tax systems of 202 countries and territories, with the shar
 composer that chains entities, payments and years across countries, and the concept layers that give the models
 shared inputs.
 
+https://github.com/user-attachments/assets/7babb1b5-9f2a-412f-bf9d-22b58e3d4415
+
+Every definition and proof in the 202 models, the 62 billion search runs, and the loopholes, drafting faults and
+calculator mistakes they found ([also on YouTube](https://youtu.be/gmrBx5uVscs)).
+
 It is part of [Global law](https://github.com/lexifina/global-law), the world's law in git, and of the Lean
 formalisation in its [lean-proofs](https://github.com/lexifina/global-law/tree/main/lean-proofs) folder.
 
