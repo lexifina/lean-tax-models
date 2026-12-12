@@ -1,14 +1,16 @@
 import TaxKernel.Global2.Property
 import LbGlobal.Transfers
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Lebanon 2025 & 2026: Built property tax (ضريبة الأملاك المبنية, OECD 4100) & 2.15 property.transfers (4400)
 
 Primary official sources:
 * **Built Property Tax Law of 17/09/1962** (قانون ضريبة الأملاك المبنية تاريخ 17/9/1962), **Article 54** as replaced by
-  **Budget Law No. 324 of 12/02/2024 art. 51** (OG No. 7 of 15/02/2024; official copy
-  sha256 `fd6e7a816cefbcf1813a2bcc3789bfe5cf561dbea9d5e3a39e706faa5b527dc3`):
+  **Budget Law No. 324 of 12/02/2024 art. 51** (OG No. 7 of 15/02/2024; held official copy
+  `law/legiliban_budget324_2024_sections.html`, sha256 `fd6e7a816cefbcf1813a2bcc3789bfe5cf561dbea9d5e3a39e706faa5b527dc3`):
   "أ- تخضع لضريبة الإملاك المبنية الإيرادات الصافي السنوية التي تعود للمكلف من كل عقار على حدة، وفقا للمعدلات التالية:
   - 4% للشطر من الإيرادات الذي لا يتجاوز مليار ومايتا مليون ليرة.
   - 6% للشطر من الإيرادات الذي يزيد على مليار ومايتا مليون ليرة ولا يتجاوز ملياران وأربعماية مليون ليرة.
@@ -16,13 +18,13 @@ Primary official sources:
   - 11% للشطر من الإيرادات الذي يزيد على ثلاثة مليارات وستماية مليون ليرة ولا يتجاوز ستة مليارات ليرة.
   - 14% للشطر من الإيرادات الذي يزيد على ستة مليارات ليرة.
   ولا تضاف أية علاوة على هذه الضريبة."
-* **Article 52** as replaced by **Budget Law No. 324/2024 art. 53**:
+* **Article 52** as replaced by **Budget Law No. 324/2024 art. 53** (`law/legiliban_budget324_2024_sections.html`):
   "إبتداءً من إيرادات العام 2024، ينزل مبلغ 360.000.000 ليرة من الإيرادات الصافية الخاضعة للضريبة لكل وحدة سكنية يشغلها
   شخصٌ طبيعي بصفة مالك أو أحد الشركاء في الملكية أو من هو في حكم المالك" (up to two residential units per natural person).
   Note: this LBP 360 m deduction applies **only to natural persons** (`g.entity != .company`), NOT legal entities.
-* **2025 & 2026 currency**: Decree 56/2025 (2025 budget) amended only art. 31
+* **2025 & 2026 currency**: Decree 56/2025 (2025 budget, `law/legiliban_budget2025_decree56.txt`) amended only art. 31
   (lease registration stamp LBP 200,000), leaving arts. 52 & 54 unchanged; official Ministry of Finance 2026 Citizen Budget
-  (sha256 `f82dbf57...`) confirms no change to built property tax rates or brackets
+  (`y2026/research/src/lb/vf4/cb2026.pdf`, sha256 `f82dbf57...`) confirms no change to built property tax rates or brackets
   in the 2026 Budget Law (Law No. 40 of 10/02/2026).
 * **Household rental income**: In Lebanon, net rental income from built property is taxed under Built Property Tax art. 54
   (4–14 % progressive slices), not under Decree-Law 144/1959 Title I for individuals. When a household line carries
@@ -30,9 +32,9 @@ Primary official sources:
   counting), this family charges art. 54 Built Property Tax on that net annual rental income.
 * **Property sales via 2.15 `property.transfers`** (when `g.purchases` is empty, preventing double counting):
   DL 20/1939 arts. 1 & 3 (Law 10/2022 art. 76: base = max(price, assessedValue)); DL 148/1959 table 2 item 1 as replaced
-  by Law 10/2022 art. 92: 3 % Lebanese buyer / 5 % non-Lebanese buyer (`buyerType == "nonResident"`
+  by Law 10/2022 art. 92 (`law/legiliban_law10_2022_art92.png`): 3 % Lebanese buyer / 5 % non-Lebanese buyer (`buyerType == "nonResident"`
   or `nationality != "national"`), OECD 4400.
-(primary Arabic statute text read for BPT; legiliban reprint for land transfer fee).
+**Grade A** (primary Arabic statute text read for BPT; Grade B legiliban reprint for land transfer fee).
 -/
 
 namespace LbGlobal
@@ -48,6 +50,9 @@ def bptRate : PropRate :=
 
 def bptSched : Schedule :=
   Schedule.ofUpper [(1200000000, 400), (2400000000, 600), (3600000000, 800), (6000000000, 1100)] 1400
+
+-- provenance: property (well-formedness of the parameter record)
+theorem bptSched_valid : TaxKernel.Schedule.wf bptSched = true := by decide
 
 def bptStatuteOwner : String :=
   "Built Property Tax Law of 17/09/1962 arts. 52, 54 (Budget Law 324/2024 arts. 51, 53): 4/6/8/11/14 % slices; natural-person owner-occupied deduction LBP 360 m"
@@ -79,15 +84,15 @@ def propTransferCharges (g : CanonGlobal) : List Charge :=
   | .list ts =>
     let assessed : Int := match readPropNum g.raw .assessedValue with | .num a => a | _ => 0
     ts.zipIdx.filterMap fun (t, i) =>
-      let isBuyer : Bool := match readKey t "role" readStrVal with
+      let isBuyer : Bool := match TaxKernel.K.«role».readText t with
         | .absent | .text "buyer" => true
         | _ => false
       if !isBuyer then none else
-      match readKey t "price" readNumVal with
+      match TaxKernel.K.«price».readNum t with
       | .num p =>
         let base := max p assessed
         let nonLeb : Bool :=
-          (match readKey t "buyerType" readStrVal with | .text "nonResident" => true | _ => false)
+          (match TaxKernel.K.«buyerType».readText t with | .text "nonResident" => true | _ => false)
           || (g.entity != .company && lbNationality g != "national")
         let rateBp : Int := if nonLeb then 500 else 300
         some (charge .transactions "رسم الفراغ (proportional transfer fee on sales)" base id
@@ -115,7 +120,7 @@ def builtProperty : Family :=
           [charge .propertyRecurrent "ضريبة الأملاك المبنية (إيرادات الإيجار)" hhRent id
             (fun b => bptSched.tax Rule.unitDown b) (event := "rentalIncome") (statute := bptStatuteRented)]
         let incs := if !g.incomes.isEmpty then g.incomes else
-          match g.raw.getObjVal? "incomes" with
+          match g.raw.getObjVal? TaxKernel.K.«incomes».name with
           | .ok (.arr arr) => arr.toList.map parseIncome
           | _ => []
         let incCh :=
@@ -134,6 +139,7 @@ def builtPropertyUnsupported (g : CanonGlobal) : List String :=
     propertyLevyNotes bptLeviesHousehold [] g
 
 -- Guards: Built Property Tax Law 17/09/1962 arts. 52 & 54 (Budget Law 324/2024 arts. 51 & 53)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bptSched.tax Rule.unitDown 1200000000 == 48000000
 #guard bptSched.tax Rule.unitDown 2400000000 == 120000000
 #guard bptSched.tax Rule.unitDown 3600000000 == 216000000
@@ -142,6 +148,7 @@ def builtPropertyUnsupported (g : CanonGlobal) : List String :=
 #guard bptRate.due (pos (1000000 - 360000000)) == 0
 #guard bptRate.due 1000000 == 40000
 -- Territoriality: foreign rental income on incomes[] yields 0; domestic rental 1.5 bn yields 66 m (1.2 bn x 4 % + 0.3 bn x 6 %)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (builtProperty.run [] { id := "fr", household := { id := "fr" }, incomes := [{ kind := .rent, amount := 1500000000, foreign := true }] } []).isEmpty
 #guard (builtProperty.run [] { id := "dr", household := { id := "dr" }, incomes := [{ kind := .rent, amount := 1500000000, foreign := false }] } []).map (·.due) == [66000000]
 

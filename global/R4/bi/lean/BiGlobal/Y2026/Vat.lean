@@ -1,9 +1,10 @@
 import BiGlobal.Consumption
+import TaxKernel.WellFormed
 
 /-!
-# Burundi 2026: value added tax without communication services (5111)
+# Burundi 2026: value added tax without communication services (5111; builder B15)
 
-both finance laws in force in 2026 read (official scans on
+Research `y2026/research/bi.json` entry 0 (reviewer R17, A): both finance laws in force in 2026 read (official scans on
 finances.gov.bi): the Loi de finances 2025/2026 modifiée (January-June 2026) and the Loi de finances 2026/2027 (from
 1.7.2026). The rates of the TVA law art. 19 (18 %, 10 %) are not touched. Communication services left VAT on 1.7.2025
 (LF 2025/2026 arts. 116-117, kept by the LF 2025/2026 modifiée arts. 125-126, 156 and the LF 2026/2027 arts. 132, 133, 166,
@@ -21,8 +22,12 @@ def vatX26 : Vat :=
       | .communication => .exempt
       | g => BiGlobal.vatX.classOf g }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatX26_valid : TaxKernel.Global.Vat.wf vatX26 = true := by decide
+
 def vat26 : Family := R4.vatFamily vatX26 "Loi n°1/10 du 16 novembre 2020 (TVA) art. 19 (18 %; 10 %), art. 10 (exonérations) as in 2025; communication services outside VAT since 1.7.2025 (LF 2025/2026 arts. 116-117; LF 2025/2026 modifiée arts. 125-126, 156; LF 2026/2027 arts. 132, 133, 166, 187)"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatX26.embedded { good := .communication, amount := 11800 } == 0
 #guard BiGlobal.vatX.embedded { good := .communication, amount := 11800 } == 1800
 #guard vatX26.embedded { good := .other, amount := 11800 } == 1800

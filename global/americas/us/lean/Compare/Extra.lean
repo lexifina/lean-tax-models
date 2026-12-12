@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import TaxKernel.Keys
 
 /-!
 # Optional household and adult inputs of the United States return (read by both years' adapters)
@@ -133,7 +134,7 @@ def parseAdultX (j : Json) : AdultX :=
     -- 26 U.S.C. §§ 107(2), 1402(a)(8),(c)(4), 3121(a),(b)(8)(A): clergy status requires explicit `minister` flag
     minister := gb j "minister",
     -- IRC 107(2), 1402(a)(8): eligibility requires a declared clergy status.
-    ministerStatusKnown := (match j.getObjVal? "minister" with | .ok (.bool _) => true | _ => false),
+    ministerStatusKnown := (match j.getObjVal? TaxKernel.K.«minister».name with | .ok (.bool _) => true | _ => false),
     nonministerWages := gi j "nonministerWages",
     ministerHousingAfterRetirement := gb j "ministerHousingAfterRetirement",
     ministerHousingAllowance := gi j "ministerHousingAllowance",
@@ -268,10 +269,10 @@ def houseKeys : List String :=
 def hasAny (j : Json) (ks : List String) : Bool := ks.any fun k => (j.getObjVal? k).toOption.isSome
 
 def parseHouseX (j : Json) : HouseX :=
-  let kids : List Json := match j.getObjVal? "children" with
+  let kids : List Json := match j.getObjVal? TaxKernel.K.«children».name with
     | .ok (.arr a) => a.toList
     | _ => []
-  let adults : List Json := match j.getObjVal? "adults" with
+  let adults : List Json := match j.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr a) => a.toList
     | _ => []
   { taxExemptInterest := gi j "taxExemptInterest", bondPrivateBusinessUseBp := gi j "bondPrivateBusinessUseBp",
@@ -289,7 +290,7 @@ def parseHouseX (j : Json) : HouseX :=
     residenceRentalIncome := gi j "residenceRentalIncome", residenceRentalDays := gi j "residenceRentalDays" (-1),
     rentalNet := gi j "rentalNet", rentalActiveParticipation := gb j "rentalActiveParticipation" true,
     rentalMaterialParticipation := gb j "rentalMaterialParticipation",
-    rentalQbiEligible := (match j.getObjVal? "rentalQbiEligible" with
+    rentalQbiEligible := (match j.getObjVal? TaxKernel.K.«rentalQbiEligible».name with
       | .ok (.bool b) => some b
       | _ => none),
     rentalAverageStayDays := gi j "rentalAverageStayDays" (-1),
@@ -303,7 +304,7 @@ def parseHouseX (j : Json) : HouseX :=
     activityGrossIncome := gi j "activityGrossIncome", activityExpenses := gi j "activityExpenses",
     activityProfitYears := gi j "activityProfitYears", activityHorses := gb j "activityHorses",
     activityProfitMotive := gb j "activityProfitMotive",
-    activityProfitMotiveKnown := (match j.getObjVal? "activityProfitMotive" with
+    activityProfitMotiveKnown := (match j.getObjVal? TaxKernel.K.«activityProfitMotive».name with
       | .ok (.bool _) => true
       | _ => false),
     oilGasGross := gi j "oilGasGross", oilGasCosts := gi j "oilGasCosts", oilGasIdc := gi j "oilGasIdc",
@@ -519,7 +520,7 @@ otherwise the facts (Reg. § 1.183-2(b)). -/
 -- deductions are allowable ... under section 162 or ... section 212"; "unless the Secretary
 -- establishes to the contrary". An explicit purpose flag is the supplied factual determination.
 -- https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapB-partVI-sec183.htm
--- Held:, SHA256
+-- Held: exchange/law/US/us_usc2024_183_adj31.html, SHA256
 -- dee068fb535e00e0be64116a4f3ff24c79d626b95c961de6d9158134d6ffbfc0.
 -- Shared classification for 2025 and 2026; no indexed amount changes.
 def activityForProfit (h : HouseX) : Bool :=
@@ -528,7 +529,7 @@ def activityForProfit (h : HouseX) : Bool :=
 
 /-- 26 U.S.C. § 1402(a): "gross income derived by an individual from any trade or business
 carried on by such individual". Receipts alone do not establish that classification.
-Official 2024 Code, SHA256
+Official 2024 Code, exchange/law/US/us_usc2024_1402.html, SHA256
 557324ea7bd53515f953997ceaf912a1f161fe9d2daf8084315adc842a800275;
 https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap2-sec1402.htm. -/
 def activityPurposeIncomplete (h : HouseX) : Bool :=
@@ -661,6 +662,7 @@ def irmaaMonthly (year : Nat) (joint : Bool) (magi : Int) : Int :=
 
 /-! ## Checks -/
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rothAllowed (yp 2025) false false 157500 7000 == 3500
 #guard rothAllowed (yp 2025) false false 300000 7000 == 0
 #guard rothAllowed (yp 2026) true false 100000 7500 == 7500
@@ -670,13 +672,13 @@ def irmaaMonthly (year : Nat) (joint : Bool) (magi : Int) : Int :=
 #guard excludedDeferrals (yp 2026) 61 { deferrals401k := 40000 } == 35750
 /-! ## § 402(b)(1), § 83(a), § 415(c)(1)(B), § 3121(a)(5)(A): vested employer contributions above § 415(c) in a nonexempt trust -/
 -- Level: Federal | Years in force: 2025 and 2026
--- Held law: (USCODE-2024 Title 26, https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapD-partI-subpartB-sec415.htm, sha256=2e6417b4aa6fe0cf7df984d680939f2920c7fc18869045a0df323192043619b1):
+-- Held law: exchange/law/US/us_usc2024_415.html (USCODE-2024 Title 26, https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapD-partI-subpartB-sec415.htm, sha256=2e6417b4aa6fe0cf7df984d680939f2920c7fc18869045a0df323192043619b1):
 --   26 U.S.C. § 415(c)(1): "contributions and other additions with respect to a participant exceed the limitation of this subsection if, when expressed as an annual addition (within the meaning of paragraph (2)) to the participant's account, such annual addition is greater than the lesser of (A) $40,000 [indexed: $70,000 for 2025 per IRS Notice 2024-80; $72,000 for 2026 per IRS Notice 2025-67], or (B) 100 percent of the participant's compensation."
--- Held law: (https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapD-partI-subpartA-sec402.htm, sha256=eaca514317173d22ff550175c117634828dc4cd7b92a0615d7abfc552f6b77c6):
+-- Held law: exchange/law/US/us_usc2024_402.html (https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapD-partI-subpartA-sec402.htm, sha256=eaca514317173d22ff550175c117634828dc4cd7b92a0615d7abfc552f6b77c6):
 --   26 U.S.C. § 402(b)(1): "Contributions to an employees' trust made by an employer during a taxable year of the employer which ends with or within a taxable year of the trust for which the trust is not exempt from tax under section 501(a) shall be included in the gross income of the employee in accordance with section 83 (relating to property transferred in connection with performance of services)".
--- Held law: (https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapB-partII-sec83.htm, sha256=cecdf95d9db415339bb823e04e059c582b71211b19c5f92812b2d1fa85eb4cd6):
+-- Held law: exchange/law/US/us_usc2024_83.html (https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapB-partII-sec83.htm, sha256=cecdf95d9db415339bb823e04e059c582b71211b19c5f92812b2d1fa85eb4cd6):
 --   26 U.S.C. § 83(a): included in gross income in the first taxable year in which rights "are transferable or are not subject to a substantial risk of forfeiture".
--- Held law: (https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleC-chap21-subchapC-sec3121.htm, sha256=17bef9602497afdf4c0792de0d89c81f417fee1a71e292f4e7dbc76d380903ab):
+-- Held law: exchange/law/US/us_usc2024_3121.html (https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleC-chap21-subchapC-sec3121.htm, sha256=17bef9602497afdf4c0792de0d89c81f417fee1a71e292f4e7dbc76d380903ab):
 --   26 U.S.C. § 3121(a)(5)(A): excludes only payments "from or to a trust described in section 401(a) which is exempt from tax under section 501(a)"; nonexempt vested employer contributions are FICA wages under § 3121(a).
 -- Conditions: (1) § 415(c)(1)(A)-(B) dollar and 100%-of-compensation ceiling [modelled]; (2) § 415(c)(3) participant compensation [modelled from cash wages, tips, overtime, taxable housing, self-employment]; (3) nonexempt trust & substantially vested interest under § 402(b)(1)/§ 83(a) [input flag employerPlanVestedNonexempt]; (4) EPCRS in-trust correction [input flag employerPlanExcessCorrectedInTrust]; (5) § 402(b)(4) HCE vested-accrued-benefit inclusion and § 415(c)(3)(C) permanent-disability election [not modelled].
 def comp415 (wages se : Int) (x : AdultX) : Int :=
@@ -697,6 +699,7 @@ def nonexemptEmployerPlan (p : YP) (wages se : Int) (x : AdultX) : Int :=
     employerPlanExcess415 p wages se x
   else 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excessAnnualAdditions (yp 2025) { employerPlanContributions := 100000 } == 0
 #guard excessAnnualAdditions (yp 2026) { employerPlanContributions := 100000 } == 0
 #guard excessAnnualAdditions (yp 2025) { deferrals401k := 20000, employerPlanContributions := 60000 } == 10000
@@ -711,6 +714,7 @@ def nonexemptEmployerPlan (p : YP) (wages se : Int) (x : AdultX) : Int :=
 #guard exemptInterest { taxExemptInterest := 1000, bondPrivateBusinessUseBp := 9000, bondPrivateSecurityBp := 9000 } == 0
 #guard oilGasNet { oilGasGross := 100000, oilGasCosts := 20000, oilGasIdc := 50000 } == 15000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nonexemptEmployerPlan (yp 2025) 0 0 { employerPlanContributions := 70000 } == 0
 #guard nonexemptEmployerPlan (yp 2025) 0 0 { employerPlanContributions := 70000, employerPlanVestedNonexempt := true } == 70000
 #guard nonexemptEmployerPlan (yp 2026) 0 0 { employerPlanContributions := 72000 } == 0

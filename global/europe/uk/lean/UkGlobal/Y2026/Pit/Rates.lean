@@ -1,6 +1,6 @@
 import UkGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `UkTax/Rates.lean` (namespace UkTax26); only the
+-- Copied from the vendored 1.x `UkTax/Rates.lean` by y2026/tools/pit_copy.py (namespace UkTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Step 4: the rates at which income is charged (ITA 2007 Part 2 Chapter 2)

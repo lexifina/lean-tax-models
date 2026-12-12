@@ -1,4 +1,6 @@
 import FrGlobal.Y2026.Social
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # FR 2026: Artiste-auteur social security regime (CSS L. 382-1 to L. 382-14, IRCEC RAAP)
@@ -160,9 +162,9 @@ def total26 (cat : Category) (includeRaap : Bool) (rateOpt : Int) (bookAuthor : 
 /-! ### JSON input resolution helpers (adult -> household -> top-level) -/
 
 private def adultJsonAt (g : CanonGlobal) (i : Nat) : Json :=
-  let arr := match g.household.raw.getObjVal? "adults" with
+  let arr := match g.household.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr xs) => xs
-    | _ => match g.raw.getObjVal? "adults" with
+    | _ => match g.raw.getObjVal? TaxKernel.K.«adults».name with
       | .ok (.arr xs) => xs
       | _ => #[]
   arr.getD i Json.null
@@ -304,11 +306,11 @@ private def maskAdults (adults : List Adult) (mask : List Bool) : List Adult :=
   (adults.zip mask).map fun (a, strip) => if strip then { a with wages := 0 } else a
 
 private def maskAdultsJson (j : Json) (mask : List Bool) : Json :=
-  match j.getObjVal? "adults" with
+  match j.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr xs) =>
     let xs' := xs.mapIdx fun i aj =>
-      if mask.getD i false then aj.setObjVal! "wages" (Lean.toJson (0 : Int)) else aj
-    j.setObjVal! "adults" (.arr xs')
+      if mask.getD i false then aj.setObjVal! TaxKernel.K.«wages».name (Lean.toJson (0 : Int)) else aj
+    j.setObjVal! TaxKernel.K.«adults».name (.arr xs')
   | _ => j
 
 private def stripEmployerForArtiste (f : Family) : Family :=
@@ -333,21 +335,21 @@ def apply (m : GlobalModel) : GlobalModel :=
         let remainingSalaried := (g.household.adults.zip mask).any fun (a, strip) => !strip && a.wages > 0
         let raw' :=
           if !remainingSalaried then
-            c.raw.setObjVal! "__frAaEmpMode" (Lean.toJson "zero")
+            c.raw.setObjVal! TaxKernel.K.«__frAaEmpMode».name (Lean.toJson "zero")
           else
-            (c.raw.setObjVal! "__frAaEmpMode" (Lean.toJson "salariedOnly")).setObjVal!
-              "__frAaSalariedRaw" (maskAdultsJson c.raw mask)
+            (c.raw.setObjVal! TaxKernel.K.«__frAaEmpMode».name (Lean.toJson "salariedOnly")).setObjVal!
+              TaxKernel.K.«__frAaSalariedRaw».name (maskAdultsJson c.raw mask)
         { c with raw := raw' },
     pit := fun args c =>
-      let mode := strField c.raw "__frAaEmpMode" ""
+      let mode := TaxKernel.K.«__frAaEmpMode».str c.raw ""
       let pj := m.pit args c
       if mode == "zero" then
-        pj.setObjVal! "employeeSocial" (Lean.toJson (0 : Int))
+        pj.setObjVal! TaxKernel.K.«employeeSocial».name (Lean.toJson (0 : Int))
       else if mode == "salariedOnly" then
-        match c.raw.getObjVal? "__frAaSalariedRaw" with
+        match c.raw.getObjVal? TaxKernel.K.«__frAaSalariedRaw».name with
         | .ok salRaw =>
           let pjSal := m.pit args { c with raw := salRaw }
-          pj.setObjVal! "employeeSocial" (Lean.toJson (intField pjSal "employeeSocial"))
+          pj.setObjVal! TaxKernel.K.«employeeSocial».name (Lean.toJson (TaxKernel.K.«employeeSocial».int pjSal))
         | .error _ => pj
       else pj,
     families := m.families.map stripEmployerForArtiste ++ [family],
@@ -357,6 +359,7 @@ def apply (m : GlobalModel) : GlobalModel :=
 
 -- URSSAF 2026 simulator benchmark: 20 000 € TS (droits d'auteur) -> 4 806 € exact
 -- Breakdown: vieillesse plafonnée 1 230 + déplafonnée 0 + CSG 1 808 + CRDS 98 + CFP 70 + RAAP 1 600 = 4 806 €
+-- provenance: official-example (cited, unverified)
 #guard viePlaf26 20000 == 1230
 #guard vieDeplaf26 20000 == 0
 #guard csg26 .ts 20000 == 1808
@@ -366,24 +369,30 @@ def apply (m : GlobalModel) : GlobalModel :=
 #guard total26 .ts true 8 false 20000 == 4806
 
 -- RAAP threshold boundary (10 692 € = 900 × SMIC horaire brut): below -> 0, at -> 8 % from 1st EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard raap26 true 8 false 10000 == 0 && total26 .ts true 8 false 10000 == 1603
 #guard raap26 true 8 false 10692 == 855 && total26 .ts true 8 false 10692 == 2569
 
 -- PASS boundary (48 060 €) and above PASS (60 000 €)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard viePlaf26 48060 == 2956 && total26 .ts true 8 false 48060 == 11549
 #guard viePlaf26 60000 == 2956 && total26 .ts true 8 false 60000 == 13684
 
 -- 3 PASS RAAP cap (144 180 €) at 150 000 €
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard raap26 true 8 false 150000 == 11534 && total26 .ts true 8 false 150000 == 29311
 
 -- 4 PASS CSG/CRDS 98.25 % cap (192 240 €) at 200 000 €
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard csg26 .ts 200000 == 18090 && crds26 .ts 200000 == 983 && total26 .ts true 8 false 200000 == 34263
 
 -- BNC (+15 %, 100 % CSG/CRDS) and micro-BNC (-34 % +15 % = 75.9 %, 100 % CSG/CRDS)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard assiette26 .bnc 20000 == 23000 && total26 .bnc true 8 false 20000 == 5567
 #guard assiette26 .microBnc 20000 == 15180 && total26 .microBnc true 8 false 20000 == 3674
 
 -- RAAP options: reduced 4 % (<= 32 076 €), Sofia book author 50 % (<= 96 120 €), RAAP excluded
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard total26 .ts true 4 false 20000 == 4006
 #guard raap26 true 4 false 32076 == 1283 && raap26 true 4 false 32077 == 2566
 #guard total26 .ts true 8 true 20000 == 4006

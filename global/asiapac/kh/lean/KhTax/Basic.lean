@@ -1,4 +1,7 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Cambodia: tax on salary (resident and nonresident employees) and the tax on income of sole proprietorships, 2025
@@ -7,8 +10,8 @@ Access tier A for the tax and mandatory employee pension contribution.
 Pension: official MLVT Sub-Decree 32 (4 March 2021) arts.2-3,5,8-9,33-34;
 Sub-Decree 144 (19 August 2021) art.4; Prakas 170 (5 July 2022) cl.2.
 Mandatory age scope: Prakas168/2022 art.17 and274/2026 art.13; SD32 art.18(2).
-Original quotes, versions and conditions
-PDFs, original Khmer quotations, hashes, URLs and conditions
+Original quotes, versions and conditions: global/owners/KH/PENSION_AGE_LAW.md.
+PDFs, original Khmer quotations, hashes, URLs and conditions: global/owners/KH/LAW_NOTES.md.
 Ordinary wages default to resident covered employment. Explicit adult.taxResident=false selects
 ordinary taxable Cambodian-source salary for the nonresident calculation. Residence does not
 by itself determine Labour Law (Royal Kram No. CS/RKM/0397/01 of 13 March 1997) pension coverage; that contribution remains separate.
@@ -16,7 +19,7 @@ An adult's factual nssfPensionCovered=false excludes wages outside that scheme; 
 schemes, voluntary contributions and benefits, and partial-year employment are not computed.
 Mandatory contributions end at age60; the annual age field is treated as the status throughout the year.
 Both 2025 and 2026 are within the first five-year stage starting 1 October 2022.
-Sources:
+Sources (saved in `kh/law/`, sha256 in `kh/law/SHA256SUMS` and `kh/law/rescue/SHA256SUMS`):
 * Law on Taxation (ច្បាប់ស្តីពីសារពើពន្ធ), promulgated by Royal Kram NS/RKM/0523/004 of 16 May 2023, published by the
   General Department of Taxation (tax.gov.kh), 84-page scan `law_taxation_2023.pdf`; read with tesseract Khmer
   (tessdata_best `khm`, OCR in `law_taxation_2023_khm_ocr.txt`) and checked on the page images (pp. 20-23):
@@ -29,9 +32,9 @@ Sources:
     monthly taxable salary, withheld by the employer; the bands are set by sub-decree.
   - art. 48: fringe benefits at 20 % of their market value (not in the household contract).
   - art. 49: nonresidents 20% final on taxable Cambodian-source salary, excluding separate fringe benefits.
-    Prakas575/2024 arts3(6),5(3),7(2),14(2),24; scope
+    Prakas575/2024 arts3(6),5(3),7(2),14(2),24; scope in owners/KH/NONRESIDENT_SALARY_LAW.md.
 * Sub-Decree No. 48 ANKr.BK of 11 March 2024 on the monthly taxable salary and annual taxable income bands (GDT
-  sub-decree list, status "Valid" on 2026-11-20; 3-page scan, read on the page image p. 2):
+  sub-decree list, status "Valid" on 2026-11-20; `rescue/sd48.pdf`, 3-page scan, read on the page image p. 2):
   - art. 3(1) monthly bands (riel): 0-1,500,000 0 %; 1,500,001-2,000,000 5 %; 2,000,001-8,500,000 10 %;
     8,500,001-12,500,000 15 %; over 12,500,000 20 %.
   - art. 3(2): reduction of the base "១៥០ ០០០ រៀល ក្នុងកូនម្នាក់ៗក្នុងមួយខែ" (150,000 riel per dependent child per month)
@@ -49,8 +52,14 @@ open TaxKernel
 
 /-- Sub-decree 48/2024 art. 3(1): monthly salary bands (riel). -/
 def sched : Schedule := Schedule.ofList [(0, 0), (1500000, 500), (2000000, 1000), (8500000, 1500), (12500000, 2000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- Sub-decree 48/2024 art. 4: annual bands for a sole proprietorship's taxable income (riel). -/
 def schedSP : Schedule := Schedule.ofList [(0, 0), (18000000, 500), (24000000, 1000), (102000000, 1500), (150000000, 2000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedSP_valid : TaxKernel.Schedule.wf schedSP = true := by decide
 
 /-- art. 3(2): 150,000 riel per dependent child and 150,000 for one homemaker spouse, per month. -/
 def childRelief : Int := 150000
@@ -64,6 +73,7 @@ def yearTax (r wages : Int) : Int := perPeriod 12 (monthTax r) wages
 
 /- The monthly table is the yearly table / 12: at the top band edge the month's tax is 5 % of 500,000 + 10 % of
    6,500,000 + 15 % of 4,000,000 = 25,000 + 650,000 + 600,000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 12500000 = 1275000
 #guard schedSP.tax Rule.unitDown 150000000 = 300000 + 7800000 + 7200000
 
@@ -84,7 +94,7 @@ def nssfPensionAmount (wages : Int) : Int :=
 SD32 art.18(2) places continued contributions at60 in the voluntary scheme. -/
 def nssfPensionCovered (c : Canon) (i : Nat) : Bool :=
   (c.year == 2025 || c.year == 2026) && (c.adults.getD i {}).age < 60 &&
-    boolField ((arrField c.raw "adults").toList.getD i Lean.Json.null) "nssfPensionCovered" true
+    boolField ((TaxKernel.K.«adults».arr c.raw).toList.getD i Lean.Json.null) "nssfPensionCovered" true
 
 def employeePension (c : Canon) (i : Nat) (wages : Int) : Int :=
   if nssfPensionCovered c i then nssfPensionAmount wages else 0
@@ -97,7 +107,7 @@ def salaryAfterPension (c : Canon) (i : Nat) (wages : Int) : Int :=
 «ផ្អែកលើការបង្ហាញភស្តុតាងនៃស្ថានភាពគ្រួសារ» requires family evidence.
 An absent fact preserves the declared-family input convention in both years. -/
 def salaryFamilySituationShown (c : Canon) (i : Nat) : Bool :=
-  boolField ((arrField c.raw "adults").toList.getD i Lean.Json.null)
+  boolField ((TaxKernel.K.«adults».arr c.raw).toList.getD i Lean.Json.null)
     "khFamilySituationShown" true
 
 structure Res where
@@ -136,10 +146,10 @@ def residentWageTax (c : Canon) : Res :=
 
 /-- Existing factual residence classification; no inference from nationality. -/
 def salaryResident (c : Canon) (i : Nat) : Bool :=
-  let a := (arrField c.raw "adults").toList.getD i Lean.Json.null
+  let a := (TaxKernel.K.«adults».arr c.raw).toList.getD i Lean.Json.null
   -- N1 (30 Nov 2026), tax year 2026 on: the household key `resident` (false = non-resident) is read as `taxResident`
   -- is (Law on Taxation 2023 art. 49; Prakas 575/2024 art. 14(2): 20 % on a non-resident's salary); 2025 unchanged
-  boolField a "taxResident" true && !(decide (c.year ≥ 2026) && a.getObjValD "resident" == Lean.Json.bool false)
+  TaxKernel.K.«taxResident».bool a true && !(decide (c.year ≥ 2026) && a.getObjValD TaxKernel.K.«resident».name == Lean.Json.bool false)
 
 def hasNonresidentSalary (c : Canon) : Bool :=
   c.adults.zipIdx.any fun (_, i) => !salaryResident c i
@@ -161,14 +171,14 @@ def nonresidentSalary (c : Canon) (i : Nat) : Except String (Int × Int) := do
   if wages == 0 then return (0, 0)
   if c.year != 2025 && c.year != 2026 then throw "salary rule year is not read"
   if wages < 0 then throw "negative gross salary is outside the input contract"
-  let j := (arrField c.raw "adults").toList.getD i Lean.Json.null
+  let j := (TaxKernel.K.«adults».arr c.raw).toList.getD i Lean.Json.null
   let kind ← salaryClass j "employmentType"
   if kind != "" && kind != "ordinary" then
     throw "technical assistance or special employment exemptions require separate source conditions"
   let source ← salaryClass j "wagesSource"
   if source == "foreign" then return (0, 0)
   if source != "" && source != "domestic" then throw "mixed or unknown employment-source allocation is not computed"
-  let treaty ← match j.getObjVal? "salaryTreatyClaimed" with
+  let treaty ← match j.getObjVal? TaxKernel.K.«salaryTreatyClaimed».name with
     | .error _ => pure false
     | .ok .null => pure false
     | .ok (.bool b) => pure b
@@ -211,7 +221,7 @@ def mixedSalaryChildren (c : Canon) : Except String Int := do
   for (child, i) in c.children.zipIdx do
     if child.age <= 14 then count := count + 1
     else if child.age <= 25 then
-      let j := (arrField c.raw "children").toList.getD i Lean.Json.null
+      let j := (TaxKernel.K.«children».arr c.raw).toList.getD i Lean.Json.null
       let fullTime ← salaryStudyFact j "fullTimeStudent"
       let recognized ← salaryStudyFact j "recognizedInstitution"
       if fullTime == some false || recognized == some false then pure ()
@@ -269,6 +279,7 @@ def out (c : Canon) : Out :=
       nonresidentSalaryUnsupported c)
 
 def country : Country := { code := "KH", name := "Cambodia", currency := "KHR", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 theorem schedSP_progressive : schedSP.progressive = true := by decide

@@ -1,5 +1,7 @@
 import KrTax.Person
 import KrTax.Incentive
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # A household: two separate returns, who claims whom, the 장려금 and 아동수당
@@ -82,29 +84,29 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
   let couple := c.isCouple
   let kids := kidAges c
   let bo := birthOrders c
-  let rawAdults := arrField c.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr c.raw
   let isOecd := c.str? "krConvention" == some "oecd"
-  let hasMonthlyPay := intField c.raw "krMonthlyPay" > 0
+  let hasMonthlyPay := TaxKernel.K.«krMonthlyPay».int c.raw > 0
   let optInt (j : Lean.Json) (k : String) : Option Int :=
     match j.getObjVal? k with | .ok (.num n) => some (numToInt n) | _ => none
   let adultHours (idx : Nat) : Option Int :=
-    match optInt (rawAdults.getD idx Lean.Json.null) "monthlyHours" with
+    match optInt (rawAdults.getD idx Lean.Json.null) TaxKernel.K.«monthlyHours».name with
     | some h => some h
-    | none => optInt c.raw "monthlyHours"
+    | none => optInt c.raw TaxKernel.K.«monthlyHours».name
   let ptOf (idx : Nat) (a : Adult) : Bool :=
     !isOecd && isPartTimeUnder60 (c.year : Int) a.wages (adultHours idx) hasMonthlyPay
   let hb65Of (idx : Nat) : Bool :=
-    boolField (rawAdults.getD idx Lean.Json.null) "hiredBefore65" || boolField c.raw "hiredBefore65"
+    TaxKernel.K.«hiredBefore65».bool (rawAdults.getD idx Lean.Json.null) || TaxKernel.K.«hiredBefore65».bool c.raw
   -- 국민건강보험법 시행령 §41①3 (held `nhis_decree_2026_body.html.gz`, 2025 & 2026): 과세대상 부동산임대 사업소득(소득세법 §19①12)은 건강보험료 부과소득 포함; 1주택 ≤ 12억 비과세(`krRentExempt`) 제외
   let rentExempt := (c.bool? "krRentExempt").getD false
-  let rawRent := if rentExempt || isOecd then 0 else pos c.rentalIncome + pos (intField c.raw "krIncomeRent")
+  let rawRent := if rentExempt || isOecd then 0 else pos c.rentalIncome + pos (TaxKernel.K.«krIncomeRent».int c.raw)
   -- 국민건강보험법 시행령 §41③1-2: optional prior-year NHIS assessment snapshots (`nhiPriorYear`, `nhiTwoYearsAgo`)
   let optObj (j : Lean.Json) (k : String) : Option Lean.Json :=
     match j.getObjVal? k with | .ok v@(.obj _) => some v | _ => none
   let parseSnap (j : Lean.Json) : Int × Int × Int × Int × Int :=
-    (pos (intField j "wages"),
-     pos (intField j "selfEmployment") + pos (intField j "biz") + pos (intField j "rentalIncome"),
-     pos (intField j "pension"), pos (intField j "interest"), pos (intField j "dividends"))
+    (pos (TaxKernel.K.«wages».int j),
+     pos (TaxKernel.K.«selfEmployment».int j) + pos (TaxKernel.K.«biz».int j) + pos (TaxKernel.K.«rentalIncome».int j),
+     pos (TaxKernel.K.«pension».int j), pos (TaxKernel.K.«interest».int j), pos (TaxKernel.K.«dividends».int j))
   let nhiHistOf (idx : Nat) : Option ((Int × Int × Int × Int × Int) × (Int × Int × Int × Int × Int)) :=
     if isOecd then none else
     let aj := rawAdults.getD idx Lean.Json.null
@@ -114,7 +116,7 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
     | none, none => none
     | _, _ => some (parseSnap (o2.getD Lean.Json.null), parseSnap (o1.getD Lean.Json.null))
   let nhiCurrAdjOf (idx : Nat) : Bool :=
-    boolField (rawAdults.getD idx Lean.Json.null) "nhiCurrentAdjust" || boolField c.raw "nhiCurrentAdjust"
+    TaxKernel.K.«nhiCurrentAdjust».bool (rawAdults.getD idx Lean.Json.null) || TaxKernel.K.«nhiCurrentAdjust».bool c.raw
   let optBool (j : Lean.Json) (k : String) : Option Bool :=
     match j.getObjVal? k with | .ok (.bool b) => some b | _ => none
   let optStr (j : Lean.Json) (k : String) : Option String :=
@@ -122,9 +124,9 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
   -- 조세특례제한법 제100조의3 제2항 제2호, 제100조의28 제2항 제1호: 대한민국 국적 없는 외국인 제외 (한국인 배우자·한국 국적 부양자녀 예외)
   let isForeign (idx : Nat) : Bool :=
     let aj := rawAdults.getD idx Lean.Json.null
-    let natBool := (optBool aj "national").orElse (fun _ => optBool c.raw "national")
-    let natStr := (optStr aj "nationality").orElse (fun _ => optStr c.raw "nationality")
-    let fBool := (optBool aj "foreign").orElse (fun _ => optBool c.raw "foreign")
+    let natBool := (optBool aj TaxKernel.K.«national».name).orElse (fun _ => optBool c.raw TaxKernel.K.«national».name)
+    let natStr := (optStr aj TaxKernel.K.«nationality».name).orElse (fun _ => optStr c.raw TaxKernel.K.«nationality».name)
+    let fBool := (optBool aj TaxKernel.K.«foreign».name).orElse (fun _ => optBool c.raw TaxKernel.K.«foreign».name)
     match natBool with
     | some false => true
     | some true => false
@@ -134,9 +136,9 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
       | none => fBool.getD false
   -- 조세특례제한법 제100조의3 제1항 제4호, 제100조의5 제4항, 제100조의28 제1항 제4호: 가구원 재산 합계액
   let assetTotal : Int :=
-    let a0 := pos (intField c.raw "krAssetTotal")
-    let a1 := pos (intField c.raw "totalAssets")
-    let a2 := pos (intField c.raw "assetsTotal")
+    let a0 := pos (TaxKernel.K.«krAssetTotal».int c.raw)
+    let a1 := pos (TaxKernel.K.«totalAssets».int c.raw)
+    let a2 := pos (TaxKernel.K.«assetsTotal».int c.raw)
     if a0 > 0 then a0 else if a1 > 0 then a1 else a2
   let krChildNat : Bool := (c.bool? "krChildNational").getD false
   -- 국민건강보험법 §5②1·§6②4·시행령 §9①1·시행규칙 §2①2 별표 1의2: 직장가입자의 배우자로서 본인도 직장가입자가 아니고(1개월 소정근로시간 60시간 미만 단시간근로자 포함) 사업소득이 없으며 연간 합산소득(근로·연금·이자·배당 등)이 2,000만원 이하이면 피부양자

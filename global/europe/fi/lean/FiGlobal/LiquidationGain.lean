@@ -1,4 +1,6 @@
 import FiGlobal.ShareLoss
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Finland, national corporate tax. EVL 51 d §(2), read with 6 §(1)(1), 6 b §(1)-(3):
@@ -23,7 +25,7 @@ included in company.profit; it is not gross distribution proceeds.
 namespace FiGlobal.LiquidationGain
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 
 def eligible (g : CanonGlobal) : Bool :=
   let co := companyJ g
@@ -37,16 +39,16 @@ def eligible (g : CanonGlobal) : Bool :=
     (fun key => boolField co key false)
 
 def exemption (g : CanonGlobal) : Int :=
-  if eligible g then pos (intField (companyJ g) "liquidationGain" 0) else 0
+  if eligible g then pos (TaxKernel.K.«liquidationGain».int (companyJ g) 0) else 0
 
 def adjust (g : CanonGlobal) : CanonGlobal :=
   let x := exemption g
   if x == 0 then g else
   -- EVL51d(2),6b(1)-(3): exempt ordinary fiscal gain once; preserve included profit.
-  let co := (companyJ g).setObjVal! "exemptIncome"
-    (toJson (intField (companyJ g) "exemptIncome" 0 + x))
+  let co := (companyJ g).setObjVal! TaxKernel.K.«exemptIncome».name
+    (toJson (TaxKernel.K.«exemptIncome».int (companyJ g) 0 + x))
   { g with company := { g.company with exemptIncome := g.company.exemptIncome + x },
-           raw := g.raw.setObjVal! "company" co }
+           raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
@@ -58,7 +60,7 @@ def wrapFamily (f : Family) : Family :=
 
 def diagnostics (g : CanonGlobal) : List String :=
   if g.entity != .company || ![2025, 2026].contains g.year ||
-      intField (companyJ g) "liquidationGain" 0 <= 0 then [] else
+      TaxKernel.K.«liquidationGain».int (companyJ g) 0 <= 0 then [] else
   if eligible g then
     ["FI EVL51d(2): qualified ordinary fiscal liquidation gain excluded. Seller, full6b share entitlement, absence of recapture, fiscal character, inclusion in profit and no prior exemption are explicit inputs."]
   else

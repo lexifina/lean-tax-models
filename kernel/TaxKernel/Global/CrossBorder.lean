@@ -1,19 +1,24 @@
 import Lean.Data.Json
+import TaxKernel.Keys
 
 /-!
-# TaxKernel.Global.CrossBorder (2.21.0, 2026-11-29, engine seat): shared cross-border rules on every line
+# TaxKernel.Global.CrossBorder (2.21.0, 2026-11-29, engine seat ENG57): shared cross-border rules on every line
 
 The cross-border faults found by the loophole reviews (LH4, LH5) were the same in country after country, so they are
 fixed here once, for every `--global` exe, instead of in each model. `guardLine` (LineGuard 2.13.2), through which every
 `--global` loop answers a readable line (the kernel's five loops and the countries' own loops alike), answers it with
-`CrossBorder.apply f t = post xbEnabled t (f t)`: the line function's answer, corrected by the rules of the answer's
+`CrossBorder.applyOn on f t` (`on` = the off switch below; `CrossBorder.apply f t` with the rules on): the line function's answer, corrected by the rules of the answer's
 `"country"`.
 
 * **No rule applies** (a country with no rule; a line with no `"paymentsAbroad"`; a household; a payment no rule
   covers; an answer that is not an object with `"taxes"`): the answer is `f t`, byte for byte (`post` returns `out`
   itself; `post_noPayments`).
 * **The off switch**: the environment variable `TK_XB_RULES=0`, or the file `kernel/XB_RULES_OFF`,
-  read once when the exe starts, makes every exe built on this kernel answer `f t` (`post_off`).
+  read once by each kernel `--global` loop when it starts (`switchIO`) and passed to `applyOn` as an argument, makes
+  the loop answer `f t` byte for byte (`applyWithOn_off`). 2.23 (trust audit, 2026-12-11): the switch used to be an
+  opaque constant read by `unsafeBaseIO` (`@[implemented_by]`), so the compiled exe and the kernel could disagree on
+  it; it is now an ordinary argument. `guardLine`, which some countries' own loops call directly, has the rules on;
+  such a loop honours the switch only if it calls `guardLineOn (← CrossBorder.switchIO)`.
 
 ## Rule 1 (2.21.0): a dividend paid to a qualifying parent company abroad bears no withholding (`ParentRule`)
 A charge of the payer's answer whose `event` is `payment <i+1> (dividend)` and whose bearer is `withheld`, for a
@@ -44,18 +49,18 @@ optional `company.dividendsReceivedState` outside the rule's area turns the rule
   least 50 %, both seated in the CEMAC, held two years in registered form, is deducted less a 10 % share of costs:
   90 % exempt.
 * TD: Code général des impôts 2025, art. 145 VI et VII: the same rule (50 %, CEMAC, two years, 10 % share of costs).
-* CM (2.21.1): Code général des impôts, éditions 2024 et 2026 (DGI), art. 13, word for word the same in both:
+* CM (2.21.1, ENG57b): Code général des impôts, éditions 2024 et 2026 (DGI), art. 13, word for word the same in both:
   the net income of registered shares of a subsidiary held at least 25 %, both seated in the CEMAC, kept two years,
   is deducted less a 10 % share of costs: 90 % exempt.
-* ML (2.21.1): Code général des impôts (dgi.gouv.ml), art. 87 (Loi n°10-014): the gross income of a
+* ML (2.21.1, ENG57b): Code général des impôts (dgi.gouv.ml), art. 87 (Loi n°10-014): the gross income of a
   subsidiary held at least 10 %, both seated in the UEMOA and liable to IS, kept two years in registered form, is
   deducted less a 5 % share of costs: 95 % exempt. Its last paragraph (non-eligible participations taxed on "au moins
   40 %") is not modelled.
-* 2.21.2: with no `dividendsReceivedState`, the dividends the line books as
+* 2.21.2 (ENG57b): with no `dividendsReceivedState`, the dividends the line books as
   `company.foreignDividendsReceived` (dividends from a company abroad) are left out of the exempt share: every
   listed rule needs the subsidiary seated in its area, and a company abroad is not shown to be. Found by gate.py on CM
   (a US subsidiary was exempted on top of the model's own answer).
-* PY (2.21.3): Ley N° 6380/2019 (texto vigente, DNIT), art. 25 numeral 1 inciso c): dividends and profits
+* PY (2.21.3, ENG57b): Ley N° 6380/2019 (texto vigente, DNIT), art. 25 numeral 1 inciso c): dividends and profits
   taxed by the IDU, received as shareholder or partner of a company constituted in Paraguay, are exempt from the
   IRE: any stake, 100 % exempt, area PY (a dividend booked as from abroad is left out, as above).
 -/
@@ -139,7 +144,7 @@ def pyPart : PartRule :=
       "dividendos y las utilidades gravados por el IDU, obtenidos en carácter de accionistas o socios de " ++
       "sociedades constituidas en el país)" }
 
-/-- 2.21.5: IN from 2026 (Income-tax Act 2025, in force for tax years from 1 April 2026; the model's 2025
+/-- 2.21.5 (ENG57c): IN from 2026 (Income-tax Act 2025, in force for tax years from 1 April 2026; the model's 2025
 lines follow the Income-tax Act 1961, whose s. 80M is not held). -/
 def inPart : PartRule :=
   { minStakeBp := 0, exemptBp := 10000, fromYear := 2026, capByPaid := true, anyOrigin := true,
@@ -193,13 +198,13 @@ def jInt (j : Json) (k : String) : Int := (jInt? j k).getD 0
 /-- Rule `r` of a payer in `code` covers payment `p`. -/
 def ParentRule.applies (code : String) (r : ParentRule) (p : Json) : Bool :=
   let st := jStr p "recipientState"
-  jStr p "kind" == "dividend" && jBool p "toCompany" true && decide (r.minStakeBp ≤ jInt p "stakeBp") &&
+  jStr p "kind" == "dividend" && jBool p "toCompany" true && decide (r.minStakeBp ≤ jInt p TaxKernel.K.«stakeBp».name) &&
   st != code && (!r.euParent || euMembers.contains st)
 
 /-- The events `payment <i+1> (dividend)` of the exempt payments, each with its rule's statute. -/
 def exemptEvents (code : String) (r : Rules) (input : Json) : List (String × String) :=
-  let co := match input.getObjVal? "company" with | .ok c => c | .error _ => Json.null
-  let ps := match co.getObjVal? "paymentsAbroad" with | .ok (.arr a) => a.toList | _ => []
+  let co := match input.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Json.null
+  let ps := match co.getObjVal? TaxKernel.K.«paymentsAbroad».name with | .ok (.arr a) => a.toList | _ => []
   ps.zipIdx.filterMap fun (p, i) =>
     match r.parent.find? (·.applies code p) with
     | some rule => some (s!"payment {i + 1} (dividend)", rule.statute)
@@ -211,10 +216,10 @@ def setInt (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
 def exemptCharge (evs : List (String × String)) (c : Json) : Int × Json :=
   match evs.find? (·.1 == jStr c "event") with
   | some (_, st) =>
-    let due := jInt c "due"
+    let due := jInt c TaxKernel.K.«due».name
     if jStr c "bearer" == "withheld" && due != 0 then
       let c1 := setInt (setInt (setInt (setInt c "relieved" 0) "gross" 0) "credit" 0) "due" 0
-      (due, c1.setObjVal! "statute" (Json.str (jStr c "statute" ++ " | exempt, " ++ kernelVersionXB ++
+      (due, c1.setObjVal! TaxKernel.K.«statute».name (Json.str (jStr c "statute" ++ " | exempt, " ++ kernelVersionXB ++
         " shared rule: " ++ st)))
     else (0, c)
   | none => (0, c)
@@ -234,12 +239,12 @@ def sumInts (xs : List Int) : Int := xs.foldl (· + ·) 0
 def applyParent (code : String) (r : Rules) (input out : Json) : Option Json :=
   let evs := exemptEvents code r input
   if evs.isEmpty then none else
-  match out.getObjVal? "taxes" with
+  match out.getObjVal? TaxKernel.K.«taxes».name with
   | .ok (.arr cs) =>
     let rs := cs.toList.map (exemptCharge evs)
     let removed := rs.filter (·.1 != 0)
     if removed.isEmpty then none else
-    let o1 := out.setObjVal! "taxes" (Json.arr (rs.map (·.2)).toArray)
+    let o1 := out.setObjVal! TaxKernel.K.«taxes».name (Json.arr (rs.map (·.2)).toArray)
     let o2 := removed.foldl (fun o (d, c) => subIn o "byOecd" (jStr c "oecd") d) o1
     let tot := sumInts (removed.map (·.1))
     let o3 := match jInt? o2 "total" with | some v => setInt o2 "total" (v - tot) | none => o2
@@ -261,6 +266,7 @@ def post (on : Bool) (t out : String) : String :=
     | some o => o.compress
     | none => out
   | _, _ => out
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem post_off (t out : String) : post false t out = out := by simp [post]
 
@@ -282,21 +288,21 @@ def partLine (on : Bool) (t out : String) : Option (String × String) :=
     match (rulesFor (jStr oj "country")).part with
     | none => none
     | some r =>
-      let co := match ij.getObjVal? "company" with | .ok c => c | .error _ => Json.null
-      let d0 := jInt co "dividendsReceived"
+      let co := match ij.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Json.null
+      let d0 := jInt co TaxKernel.K.«dividendsReceived».name
       let st := jStr co "dividendsReceivedState"
-      let fd := jInt co "foreignDividendsReceived"
+      let fd := jInt co TaxKernel.K.«foreignDividendsReceived».name
       -- 2.21.2: with no state given, only the dividends not booked as from a company abroad
       let d1 := if st != "" || r.anyOrigin then d0 else d0 - (if fd > 0 then fd else 0)
       -- 2.21.5: a deduction capped by the dividends the company distributes (IN s. 148)
-      let dp := jInt co "dividendsPaid"
+      let dp := jInt co TaxKernel.K.«dividendsPaid».name
       let d := if r.capByPaid then (if d1 ≤ dp then d1 else (if dp > 0 then dp else 0)) else d1
       if jStr ij "entity" != "company" || !jBool ij "resident" true || d ≤ 0 ||
-          !decide (r.minStakeBp ≤ jInt co "participationBp") || lineYear ij < r.fromYear ||
+          !decide (r.minStakeBp ≤ jInt co TaxKernel.K.«participationBp».name) || lineYear ij < r.fromYear ||
           (st != "" && !r.area.isEmpty && !r.area.contains st) then none else
       let e := d * r.exemptBp / 10000
-      let co' := setInt co "exemptIncome" (jInt co "exemptIncome" + e)
-      some ((ij.setObjVal! "company" co').compress,
+      let co' := setInt co "exemptIncome" (jInt co TaxKernel.K.«exemptIncome».name + e)
+      some ((ij.setObjVal! TaxKernel.K.«company».name co').compress,
         s!"{kernelVersionXB} shared rule: {e} of dividendsReceived {d0} treated as exempt income: {r.statute}")
   | _, _ => none
 
@@ -304,12 +310,12 @@ def partLine (on : Bool) (t out : String) : Option (String × String) :=
 def addNote (note out : String) : String :=
   match Json.parse out with
   | .ok oj =>
-    match oj.getObjVal? "notes" with
-    | .ok (.arr ns) => (oj.setObjVal! "notes" (Json.arr (ns.push (Json.str note)))).compress
+    match oj.getObjVal? TaxKernel.K.«notes».name with
+    | .ok (.arr ns) => (oj.setObjVal! TaxKernel.K.«notes».name (Json.arr (ns.push (Json.str note)))).compress
     | _ => out
   | .error _ => out
 
-/-! ### Rule 3 (2.21.4, 2026-11-29, engine seat): a household's dividends from a payer outside the case
+/-! ### Rule 3 (2.21.4, 2026-11-29, engine seat ENG57c): a household's dividends from a payer outside the case
 
 A household line of a listed country with `household.dividends` D > 0 and no `incomePayers.dividends` (the payer is not
 named: in a search case, a payer outside the case), no `incomes` list, and no root, household or adult `resident` /
@@ -354,8 +360,8 @@ def namesDividends (t : String) : Bool := (t.splitOn "\"dividends\"").length > 1
 
 /-- Neither the line, its household nor any adult is stated non-resident. -/
 def residentLine (ij : Json) : Bool :=
-  let hh := match ij.getObjVal? "household" with | .ok h => h | .error _ => Json.null
-  let ads := match hh.getObjVal? "adults" with | .ok (.arr a) => a.toList | _ => []
+  let hh := match ij.getObjVal? TaxKernel.K.«household».name with | .ok h => h | .error _ => Json.null
+  let ads := match hh.getObjVal? TaxKernel.K.«adults».name with | .ok (.arr a) => a.toList | _ => []
   jBool ij "resident" true && jBool hh "resident" true &&
     ads.all (fun a => jBool a "resident" true && jBool a "taxResident" true)
 
@@ -367,24 +373,25 @@ def payerLine (on : Bool) (t out : String) : Option (String × String) :=
     match payerOf (jStr oj "country") with
     | none => none
     | some r =>
-      let hh := match ij.getObjVal? "household" with | .ok h => h | .error _ => Json.null
-      let d := jInt hh "dividends"
-      let ip := match ij.getObjVal? "incomePayers" with | .ok p => p | .error _ => Json.null
-      let named := match ip.getObjVal? "dividends" with | .ok _ => true | .error _ => false
-      let hasIncomes := match ij.getObjVal? "incomes" with | .ok _ => true | .error _ => false
+      let hh := match ij.getObjVal? TaxKernel.K.«household».name with | .ok h => h | .error _ => Json.null
+      let d := jInt hh TaxKernel.K.«dividends».name
+      let ip := match ij.getObjVal? TaxKernel.K.«incomePayers».name with | .ok p => p | .error _ => Json.null
+      let named := match ip.getObjVal? TaxKernel.K.«dividends».name with | .ok _ => true | .error _ => false
+      let hasIncomes := match ij.getObjVal? TaxKernel.K.«incomes».name with | .ok _ => true | .error _ => false
       if jStr ij "entity" != "household" || d ≤ 0 || named || hasIncomes || !residentLine ij ||
           lineYear ij < r.fromYear then none else
       let ip0 := match ip with | .obj _ => ip | _ => Json.mkObj []
-      let ip' := ip0.setObjVal! "dividends"
+      let ip' := ip0.setObjVal! TaxKernel.K.«dividends».name
         (Json.mkObj [("payer", Json.str "company"), ("payerResident", Json.bool true)])
-      some ((ij.setObjVal! "incomePayers" ip').compress,
+      some ((ij.setObjVal! TaxKernel.K.«incomePayers».name ip').compress,
         s!"{payerKernelVersion} shared rule: household.dividends {d} read as dividends from a resident company " ++
         s!"(no incomePayers.dividends: the payer is outside the case): {r.statute}")
   | _, _ => none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem payerLine_off (t out : String) : payerLine false t out = none := by simp [payerLine]
 
-/-! ### Rule 3, interest (2.21.6, 2026-11-29, engine seat): a household's interest from a payer outside the case
+/-! ### Rule 3, interest (2.21.6, 2026-11-29, engine seat ENG57d): a household's interest from a payer outside the case
 
 A household line of a listed country with `household.interest` I > 0 and no `incomePayers.interest` (the payer is not
 named: in a search case, a payer outside the case), no `incomes` list, and no root, household or adult `resident` /
@@ -447,20 +454,21 @@ def interestLine (on : Bool) (t out : String) : Option (String × String) :=
     match interestPayerOf (jStr oj "country") with
     | none => none
     | some r =>
-      let hh := match ij.getObjVal? "household" with | .ok h => h | .error _ => Json.null
-      let i := jInt hh "interest"
-      let ip := match ij.getObjVal? "incomePayers" with | .ok p => p | .error _ => Json.null
-      let named := match ip.getObjVal? "interest" with | .ok _ => true | .error _ => false
-      let hasIncomes := match ij.getObjVal? "incomes" with | .ok _ => true | .error _ => false
+      let hh := match ij.getObjVal? TaxKernel.K.«household».name with | .ok h => h | .error _ => Json.null
+      let i := jInt hh TaxKernel.K.«interest».name
+      let ip := match ij.getObjVal? TaxKernel.K.«incomePayers».name with | .ok p => p | .error _ => Json.null
+      let named := match ip.getObjVal? TaxKernel.K.«interest».name with | .ok _ => true | .error _ => false
+      let hasIncomes := match ij.getObjVal? TaxKernel.K.«incomes».name with | .ok _ => true | .error _ => false
       if jStr ij "entity" != "household" || i ≤ 0 || named || hasIncomes || !residentLine ij ||
           lineYear ij < r.fromYear then none else
       let ip0 := match ip with | .obj _ => ip | _ => Json.mkObj []
-      let ip' := ip0.setObjVal! "interest"
+      let ip' := ip0.setObjVal! TaxKernel.K.«interest».name
         (Json.mkObj [("payer", Json.str r.payer), ("payerResident", Json.bool true)])
-      some ((ij.setObjVal! "incomePayers" ip').compress,
+      some ((ij.setObjVal! TaxKernel.K.«incomePayers».name ip').compress,
         s!"{interestKernelVersion} shared rule: household.interest {i} read as deposit interest from a resident " ++
         s!"{r.payer} (no incomePayers.interest: the payer is outside the case): {r.statute}")
   | _, _ => none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem interestLine_off (t out : String) : interestLine false t out = none := by simp [interestLine]
 
@@ -470,33 +478,54 @@ def enabledIO : IO Bool := do
   if (← System.FilePath.pathExists "kernel/XB_RULES_OFF") then return false
   return true
 
-private unsafe def xbEnabledImpl : Bool :=
-  unsafeBaseIO (enabledIO.catchExceptions (fun _ => pure true))
+/-- The off switch as a kernel loop reads it once, when it starts (an environment that cannot be read counts as on). -/
+def switchIO : BaseIO Bool := enabledIO.catchExceptions (fun _ => pure true)
 
-/-- The switch as the exe read it when it started. -/
-@[implemented_by xbEnabledImpl] opaque xbEnabled : Bool
-
-/-- The shared rules on the answer `out = f t` to line `t` (Rule 2 answers a changed line again with `f`). -/
-def applyWith (f : String → String) (out t : String) : String :=
-  let out' := match partLine xbEnabled t out with
+/-- The shared rules, when `on`, on the answer `out = f t` to line `t` (Rule 2 answers a changed line again with
+`f`). -/
+def applyWithOn (on : Bool) (f : String → String) (out t : String) : String :=
+  let out' := match partLine on t out with
     | some (t2, note) => addNote note (f t2)
     | none =>
       -- 2.21.4 (Rule 3): a household's dividends from a payer outside the case
-      match payerLine xbEnabled t out with
+      match payerLine on t out with
       | some (t3, note) => addNote note (f t3)
       | none =>
         -- 2.21.6 (Rule 3, interest): a household's interest from a payer outside the case
-        match interestLine xbEnabled t out with
+        match interestLine on t out with
         | some (t4, note) => addNote note (f t4)
         | none => out
-  post xbEnabled t out'
+  post on t out'
 
-/-- The line function with the shared rules. -/
+/-- The line function with the shared rules, the switch given. -/
+def applyOn (on : Bool) (f : String → String) (t : String) : String := applyWithOn on f (f t) t
+
+/-- `applyWithOn` with the rules on. -/
+def applyWith (f : String → String) (out t : String) : String := applyWithOn true f out t
+
+/-- The line function with the shared rules on. -/
 def apply (f : String → String) (t : String) : String := applyWith f (f t) t
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+
+theorem applyOn_true (f : String → String) (t : String) : applyOn true f t = apply f t := rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- **The off switch**: with the rules off the answer is the line function's own answer, byte for byte. -/
+theorem applyWithOn_off (f : String → String) (out t : String) : applyWithOn false f out t = out := by
+  simp [applyWithOn, partLine, payerLine_off, interestLine_off, post_off]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- A line that names none of the fields the rules read is answered as the line function answers it, switch on or
+off. -/
+theorem applyWithOn_noRule (on : Bool) (f : String → String) (out t : String) (h1 : namesPart t = false)
+    (h2 : namesPayments t = false) (h3 : namesDividends t = false) (h4 : namesInterest t = false) :
+    applyWithOn on f out t = out := by
+  simp [applyWithOn, partLine, payerLine, interestLine, h1, h2, h3, h4, post_noPayments]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem applyWith_noRule (f : String → String) (out t : String) (h1 : namesPart t = false)
     (h2 : namesPayments t = false) (h3 : namesDividends t = false) (h4 : namesInterest t = false) :
-    applyWith f out t = out := by
-  simp [applyWith, partLine, payerLine, interestLine, h1, h2, h3, h4, post_noPayments]
+    applyWith f out t = out :=
+  applyWithOn_noRule true f out t h1 h2 h3 h4
 
 end TaxKernel.Global.CrossBorder

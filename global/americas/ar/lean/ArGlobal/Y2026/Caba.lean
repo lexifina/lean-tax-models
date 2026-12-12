@@ -1,7 +1,7 @@
 import ArGlobal.Consumption
 import ArGlobal.Capital
 
-/-! # Argentina 2026: IIBB (CABA) thresholds and the impuesto cedular
+/-! # Argentina 2026: IIBB (CABA) thresholds and the impuesto cedular (builder B1, reviewer R1 rows ar 1, 5)
 
 * 5112 IIBB (CABA): Ley 6927 (Ley Tarifaria 2026) Anexo arts. 3, 5-11 keep the 2025 rates; the higher-rate thresholds
   are $2.004.000.000 (arts. 3, 6, 8-11) and $364.000.000 (art. 5, commerce) from 1.1.2026, and $2.154.300.000 /
@@ -45,12 +45,14 @@ def notes26 (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && !g.company.sales.isEmpty then ["5112 IIBB (CABA) 2026: thresholds by the event date ($364.000.000 / $2.004.000.000 to 31.5.2026, $391.128.000 / $2.154.300.000 from 1.6.2026); band by the line's turnover"] else [])
 
 -- IIBB: 2025 thresholds reproduce the 2025 function
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard iibbWith 1670000000 303200000 { turnover := 400000000, sales := [{ good := .clothing, net := 400000000 }] } == ArGlobal.Consumption.iibb { turnover := 400000000, sales := [{ good := .clothing, net := 400000000 }] }
 -- commerce, turnover 380 000 000: 5 % in 2025 and to 31.5.2026 (> 364 000 000), 3 % from 1.6.2026 (< 391 128 000)
 #guard ArGlobal.Consumption.iibb { turnover := 380000000, sales := [{ good := .clothing, net := 380000000 }] } == 19000000
 #guard iibbWith 2004000000 364000000 { turnover := 380000000, sales := [{ good := .clothing, net := 380000000 }] } == 19000000
 #guard iibbWith 2154300000 391128000 { turnover := 380000000, sales := [{ good := .clothing, net := 380000000 }] } == 11400000
 -- turnover 350 000 000: 5 % in 2025 (> 303 200 000), 3 % in 2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ArGlobal.Consumption.iibb { turnover := 350000000, sales := [{ good := .clothing, net := 350000000 }] } == 17500000
 #guard iibbWith 2004000000 364000000 { turnover := 350000000, sales := [{ good := .clothing, net := 350000000 }] } == 10500000
 -- restaurants, turnover 1 800 000 000: 4,5 % in 2025 (> 1 670 000 000), 3 % in 2026 (< 2 004 000 000)
@@ -66,6 +68,7 @@ def gLine (s : String) : CanonGlobal :=
 
 def c1 : CanonGlobal := gLine "{\"id\":\"a\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"a\",\"adults\":[{\"age\":45,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":100000000,\"cost\":60000000,\"heldMonths\":36,\"acquiredYear\":2019},{\"kind\":\"unlistedShares\",\"proceeds\":20000000,\"cost\":10000000,\"heldMonths\":36}]}"
 -- 2025: 15 % of 40 000 000 and of 10 000 000; 2026: the shares only
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ArGlobal.Capital.cedF.run [] c1 []).map (·.due) == [6000000, 1500000]
 #guard (cedF26.run [] c1 []).map (·.due) == [1500000]
 

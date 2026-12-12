@@ -1,4 +1,6 @@
 import ItGlobal.Y2026.Irap
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Italy 2026: Emilia-Romagna 0.30pp regional IRAP surcharge (L.R. ER 20 dicembre 2006, n. 19, art. 1, c. 1-bis; L.R. ER 31 marzo 2025, n. 1, art. 1)
@@ -8,7 +10,7 @@ Primary official sources (fetched 2026-12-04, verified against Demetra Emilia-Ro
   https://demetra.regione.emilia-romagna.it/al/articolo?urn=er:assemblealegislativa:legge:2025;1
 * Emilia-Romagna L.R. 20 dicembre 2006, n. 19, art. 1, commi 1, 1-bis, 2 (testo coordinato con L.R. 1/2025; no later 2025/2026 amendment to art. 1),
   https://demetra.regione.emilia-romagna.it/al/articolo?urn=er:assemblealegislativa:legge:2006;19
-* Allegato A — (Demetra attachment to L.R. 1/2025, id_doc=d784bdf1-cdef-934e-92ba-67ebf503e01c,
+* Allegato A — `CODICI ATECO.pdf` (Demetra attachment to L.R. 1/2025, id_doc=d784bdf1-cdef-934e-92ba-67ebf503e01c,
   sha256 `98582eff2197662ece69115f7bc3791dba60ceb598615795ce9be74e3979d8aa`): 1,118 6-digit ATECO 2007 (aggiornato 2022)
   codes across 74 2-digit divisions (`01-03, 06, 08-33, 35-39, 41-43, 45-47, 49-53, 55-56, 58-66, 68-75, 77-82, 92, 95-96`),
   excluding 14 divisions (`05, 07, 84, 85, 86, 87, 88, 90, 91, 93, 94, 97, 98, 99`).
@@ -94,11 +96,11 @@ def explicitKeys : List String :=
 /-- True if `ItGlobal.Y2026.Irap` already applied the +0.30pp ER Allegato A surcharge on this line. -/
 def alreadyChargedInIrap (g : CanonGlobal) : Bool :=
   let j := cj g
-  Irap.on g && isER g && boolField j "irapErAnnexA"
-    && strField j "irapKind" "" == ""
-    && !boolField j "irapErHighDivision"
-    && !has j "irapRegionalRateBp"
-    && !boolField j "irapExempt"
+  Irap.on g && isER g && TaxKernel.K.«irapErAnnexA».bool j
+    && TaxKernel.K.«irapKind».str j "" == ""
+    && !TaxKernel.K.«irapErHighDivision».bool j
+    && !TaxKernel.K.«irapRegionalRateBp».hasEntry j
+    && !TaxKernel.K.«irapExempt».bool j
 
 /-- Region check: requires Emilia-Romagna, or empty `company.region` when explicit `erIrap*` keys are supplied.
 Explicitly naming another Italian region (e.g. Lazio, Lombardia) never triggers the ER surcharge. -/
@@ -108,27 +110,27 @@ def regionEligible (g : CanonGlobal) : Bool :=
 def on (g : CanonGlobal) : Bool :=
   let j := cj g
   if g.entity != .company || alreadyChargedInIrap g || !regionEligible g then false
-  else if boolField j "erIrapSurcharge" || explicitKeys.any (has j) then true
-  else isER g && (has j "ateco" || has j "ateco2007")
+  else if TaxKernel.K.«erIrapSurcharge».bool j || explicitKeys.any (has j) then true
+  else isER g && (TaxKernel.K.«ateco».hasEntry j || TaxKernel.K.«ateco2007».hasEntry j)
 
 def ateco2007Code (j : Lean.Json) : String :=
-  let a := strField j "erIrapAteco2007" ""
+  let a := TaxKernel.K.«erIrapAteco2007».str j ""
   if (trimStr a) != "" then (trimStr a) else
-  let b := strField j "erIrapAteco" ""
+  let b := TaxKernel.K.«erIrapAteco».str j ""
   if (trimStr b) != "" then (trimStr b) else
-  let c := strField j "ateco2007" ""
+  let c := TaxKernel.K.«ateco2007».str j ""
   if (trimStr c) != "" then (trimStr c) else
-  trimStr (strField j "ateco" "")
+  trimStr (TaxKernel.K.«ateco».str j "")
 
 def ateco2025Code (j : Lean.Json) : String :=
-  trimStr (strField j "erIrapAteco2025" "")
+  trimStr (TaxKernel.K.«erIrapAteco2025».str j "")
 
 /-- Effective-scope eligibility under L.R. ER 19/2006 art. 1 c. 1-bis and Allegato A. -/
 def scopeEligible (g : CanonGlobal) : Bool :=
   let j := cj g
   let c07 := ateco2007Code j
   let c25 := ateco2025Code j
-  let strict := boolField j "erIrapStrictScope"
+  let strict := TaxKernel.K.«erIrapStrictScope».bool j
   if strict && c25 != "" then
     -- Literal wording check: ATECO 2025 code must match an explicit unchanged ATECO 2007 code in Allegato A
     c07 != "" && c07 == c25 && inAnnexA c07
@@ -143,29 +145,29 @@ def scopeEligible (g : CanonGlobal) : Bool :=
 /-- Ordinary D.Lgs. 446/1997 art. 16 c. 1 subject check (excludes c. 1-bis banks/insurers/concessionaires and L.R. 19/2006 art. 1 c. 1 5.25% divisions). -/
 def isOrdinaryArt16c1 (g : CanonGlobal) : Bool :=
   let j := cj g
-  let k := let ek := strField j "erIrapKind" ""
-           if ek != "" then ek.toLower else (strField j "irapKind" "").toLower
-  (k == "" || k == "ordinary") && !boolField j "irapErHighDivision"
+  let k := let ek := TaxKernel.K.«erIrapKind».str j ""
+           if ek != "" then ek.toLower else (TaxKernel.K.«irapKind».str j "").toLower
+  (k == "" || k == "ordinary") && !TaxKernel.K.«irapErHighDivision».bool j
 
 /-- Gross national IRAP net value of production (D.Lgs. 446/1997 art. 5 c. 1), EUR. -/
 def grossProductionValue (g : CanonGlobal) : Int :=
   let j := cj g
-  if has j "erIrapProductionValue" then pos (intField j "erIrapProductionValue")
+  if TaxKernel.K.«erIrapProductionValue».hasEntry j then pos (TaxKernel.K.«erIrapProductionValue».int j)
   else Irap.grossBase g
 
 /-- National IRAP base after optional D.Lgs. 446/1997 art. 11 c. 4-bis deduction (8.000-2.000 EUR up to 180.999,91 EUR). -/
 def netProductionValue (g : CanonGlobal) : Int :=
   let j := cj g
   let b := grossProductionValue g
-  let applyDed := !has j "erIrapApplyArt11Deduction" || boolField j "erIrapApplyArt11Deduction"
+  let applyDed := !TaxKernel.K.«erIrapApplyArt11Deduction».hasEntry j || TaxKernel.K.«erIrapApplyArt11Deduction».bool j
   if applyDed then pos (b - ded4bisCents (100 * b) / 100) else b
 
 /-- Emilia-Romagna territorial apportionment share in basis points (0..10000; default 10000 = 100%, D.Lgs. 446/1997 art. 4 c. 2). -/
 def erShareBp (g : CanonGlobal) : Int :=
   let j := cj g
-  if !has j "erIrapShareBp" then 10000
+  if !TaxKernel.K.«erIrapShareBp».hasEntry j then 10000
   else
-    let s := intField j "erIrapShareBp"
+    let s := TaxKernel.K.«erIrapShareBp».int j
     if s < 0 then 0 else if s > 10000 then 10000 else s
 
 /-- Apportioned Emilia-Romagna IRAP taxable base, EUR. -/
@@ -175,8 +177,8 @@ def erTaxableBase (g : CanonGlobal) : Int :=
 /-- Surcharge rate in hundredths of a basis point: 3000 (= 0.30 percentage points = 30 bp) when all statutory conditions hold, else 0. -/
 def surchargeRateHbp (g : CanonGlobal) : Int :=
   let j := cj g
-  if boolField j "erIrapExempt" || boolField j "irapExempt" then 0
-  else if boolField j "erIrapNonCalendarFy2025" then 0
+  if TaxKernel.K.«erIrapExempt».bool j || TaxKernel.K.«irapExempt».bool j then 0
+  else if TaxKernel.K.«erIrapNonCalendarFy2025».bool j then 0
   else if !isOrdinaryArt16c1 g then 0
   else if !scopeEligible g then 0
   else 3000
@@ -204,6 +206,7 @@ def unsupported (g : CanonGlobal) : List String :=
   ["1200 ER IRAP surcharge (L.R. 1/2025 art. 1): Allegato A lists ATECO 2007 (agg. 2022) codes while art. 1 c. 1-bis refers to ATECO 2025 without a statutory concordance table (set erIrapStrictScope: true for literal check); L.R. 19/2006 art. 1 c. 2 omits c. 1-bis so territoriality uses D.Lgs. 446/1997 art. 4 c. 2 (erIrapShareBp)"]
 
 -- Statutory unit guards
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annexADivisions.length == 74
 #guard inAnnexA "28.29.99" == true   -- manufacturing (included)
 #guard inAnnexA "01.11.10" == true   -- agriculture (included)

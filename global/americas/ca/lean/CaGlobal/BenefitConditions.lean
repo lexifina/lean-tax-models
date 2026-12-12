@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Canada and Ontario: household benefit eligibility at payment, 2025 and 2026 keys
@@ -9,14 +11,14 @@ facts. `children[]` are resident dependants under the input convention. The amou
 the separate year's PIT model; this layer checks eligibility, without changing any amount table.
 
 Official federal Income Tax Act, s. 122.5(1)-(3), current to 29 October 2026,
-https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html
+https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html, held as ca/law/I-3.3.txt:
 "eligible individual ... has, before the specified month, attained the age of 19 years; or ... was ...
 a parent who resided with their child ... married or in a common-law partnership";
 "a non-resident person" is excluded at the beginning of the month; and s. 122.5(3) requires
 an eligible individual "who files a return of income for the taxation year".
 Section 122.61(1) also requires a return from the child benefit claimant and, if demanded, their partner.
 Ontario Taxation Act, 2007, s. 104.11(4), Ontario e-Laws version from 1 July 2026,
-https://www.ontario.ca/laws/statute/07t11
+https://www.ontario.ca/laws/statute/07t11, held as ca/law/on_07t11.txt:
 "The individual is resident in Ontario at the beginning of the specified month" and
 "The individual and, if required by the Ontario Minister, the person who is the individual's
 qualified relation ... have each filed a return of income". The conditions were enacted before
@@ -32,7 +34,7 @@ retain the model's stated Ontario resident filer convention; callers can set eac
 namespace CaGlobal.BenefitConditions
 open Lean TaxKernel TaxKernel.Global
 
-def eligibility (c : Canon) : Json := c.raw.getObjValD "benefitEligibility"
+def eligibility (c : Canon) : Json := c.raw.getObjValD TaxKernel.K.«benefitEligibility».name
 
 -- ITA s.122.5(1)(b)(ii): the existing cohabiting flag declares common-law partnership (both year keys).
 def eligibleAge (c : Canon) : Bool :=
@@ -41,25 +43,25 @@ def eligibleAge (c : Canon) : Bool :=
 
 def adjust (c : Canon) (j : Json) : Json :=
   let f := eligibility c
-  let canada := boolField f "residentCanadaAtPayment" true
-  let ontario := canada && boolField f "residentOntarioAtPayment" true
-  let excluded := boolField f "imprisoned90Days" false
-  let fedOk := eligibleAge c && canada && !excluded && boolField f "returnFiled" true
-  let ontOk := fedOk && ontario && boolField f "ontarioReturnFiled" true
+  let canada := TaxKernel.K.«residentCanadaAtPayment».bool f true
+  let ontario := canada && TaxKernel.K.«residentOntarioAtPayment».bool f true
+  let excluded := TaxKernel.K.«imprisoned90Days».bool f false
+  let fedOk := eligibleAge c && canada && !excluded && TaxKernel.K.«returnFiled».bool f true
+  let ontOk := fedOk && ontario && TaxKernel.K.«ontarioReturnFiled».bool f true
   -- ITA122.6 eligibleindividual requires resident child-care facts; ITA122.5(2)(b) prison exclusion
   -- applies to GST only. Ontario104(1)/(4) follows CCBeligibility. Retain primarycare and filing checks.
-  let childOk := canada && boolField f "returnFiled" true &&
-    boolField f "primaryCaregiver" true && boolField f "childBenefitApplicationFiled" true
+  let childOk := canada && TaxKernel.K.«returnFiled».bool f true &&
+    TaxKernel.K.«primaryCaregiver».bool f true && TaxKernel.K.«childBenefitApplicationFiled».bool f true
   if fedOk && ontOk && childOk then j else
-    let d := j.getObjValD "detail"
-    let gst := if fedOk then intField d "gstCreditCents" else 0
-    let ostc := if ontOk then intField d "ostcCents" else 0
-    let ccb := if childOk then intField d "ccbCents" else 0
-    let ocb := if childOk && ontario && boolField f "ontarioReturnFiled" true then intField d "ocbCents" else 0
+    let d := j.getObjValD TaxKernel.K.«detail».name
+    let gst := if fedOk then TaxKernel.K.«gstCreditCents».int d else 0
+    let ostc := if ontOk then TaxKernel.K.«ostcCents».int d else 0
+    let ccb := if childOk then TaxKernel.K.«ccbCents».int d else 0
+    let ocb := if childOk && ontario && TaxKernel.K.«ontarioReturnFiled».bool f true then TaxKernel.K.«ocbCents».int d else 0
     let cents := gst + ostc + ccb + ocb
     let benefits := divR .halfUp cents 100
-    let d' := ((((d.setObjVal! "gstCreditCents" (toJson gst)).setObjVal! "ostcCents" (toJson ostc)).setObjVal! "ccbCents" (toJson ccb)).setObjVal! "ocbCents" (toJson ocb)).setObjVal! "benefitsCents" (toJson cents)
-    (j.setObjVal! "benefits" (toJson benefits)).setObjVal! "detail" d'
+    let d' := ((((d.setObjVal! TaxKernel.K.«gstCreditCents».name (toJson gst)).setObjVal! TaxKernel.K.«ostcCents».name (toJson ostc)).setObjVal! TaxKernel.K.«ccbCents».name (toJson ccb)).setObjVal! TaxKernel.K.«ocbCents».name (toJson ocb)).setObjVal! TaxKernel.K.«benefitsCents».name (toJson cents)
+    (j.setObjVal! TaxKernel.K.«benefits».name (toJson benefits)).setObjVal! TaxKernel.K.«detail».name d'
 
 def withConditions (m : GlobalModel) : GlobalModel :=
   { m with pit := fun args c => adjust c (m.pit args c) }

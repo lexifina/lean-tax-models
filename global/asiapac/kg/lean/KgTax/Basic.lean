@@ -1,10 +1,13 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Kyrgyzstan: income tax (Tax Code of 18 January 2022 No. 3) and the employee's state social insurance contribution,
 tax year 2025 (access B)
 
-Statutes read: the official editions of the Tax Code from cbd.minjust.gov.kg (`GetEdition`) in
+Statutes read (files in `kg/law/`): the official editions of the Tax Code from cbd.minjust.gov.kg (`GetEdition`) in
 force during 2025: edition of 12.02.2025 (Law No. 37) and of 29.10.2025 (Laws 37, 137, 185, 243); the articles used
 have the same words in both (and in Global law's current text `kyrgyzstan/national/acts/nalogovyy-kodeks-...`):
 * art. 197(1): "Ставка подоходного налога устанавливается в размере 10 процентов".
@@ -21,12 +24,12 @@ have the same words in both (and in Global law's current text `kyrgyzstan/nation
 * 2026 Tariffs Law art. 2-2(2)(b), Law 243 art. 11(1), effective 1 January 2026 by art. 17:
   "для работников-пенсионеров товариществ собственников жилья ... в размере 2 процентов".
   Both year keys use stated pensioner status, not age. Official tax-authority text, versions and hashes:
-  full conditions.
+  `owners/KG/sources/cycle2_sources.json`; full conditions in `owners/KG/FIXES.md`.
 расчетный показатель (RP): 100 KGS, applied by default (Law No. 6 of 24.01.2004 ст. 1; unchanged to 2025/2026;
 Cabinet of Ministers KR official page gov.kg, retrieved 2026-11-26, SHA256
 48b206d664b61033a695b147aabcc110621454f3a87773f93e77c5cac4e4dedd:
 "в 1-кратном размере расчетного показателя (100 сомов)"; Tax Code art. 194(1)-(2) applied.
-Art. 187(2) district average monthly wage (National Statistical Committee): not reached.
+Art. 187(2) district average monthly wage (National Statistical Committee; www.stat.kg did not answer): not reached.
 An input field `"rp"` (som) overrides the 100 KGS default; `"avgMonthlyWage"` (som) enables the minimum base.
 -/
 
@@ -37,6 +40,9 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
 def rate : Int := 1000             -- art. 197(1)
 def sched : Schedule := Schedule.flat rate
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def socRate : Int := 1000          -- tariff law art. 2-2(2)(a) as restated by Law 136
 def socPensionerRate : Int := 800  -- art. 2-2(2)(b)
 /-- Personal deduction in tenths of an RP a month (art. 194(1): 6.5). -/
@@ -46,16 +52,16 @@ def personalTenths : Int := 65
 The homeowners-association pensioner tariff starts in 2026 (Law 243 art. 11(1), art. 17).
 Both flags are stated on the adult; missing flags mean the ordinary employee category. -/
 def employeeRate (c : Canon) (i : Nat) : Int :=
-  let adult := (arrField c.raw "adults")[i]?.getD Lean.Json.null
-  if boolField adult "statePensioner" then
-    if c.year ≥ 2026 && boolField adult "homeownersAssociationEmployee" then 200 else socPensionerRate
+  let adult := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
+  if TaxKernel.K.«statePensioner».bool adult then
+    if c.year ≥ 2026 && TaxKernel.K.«homeownersAssociationEmployee».bool adult then 200 else socPensionerRate
   else socRate
 
 /-- Adult indices whose positive under-16 wages lack the art. 11(3) hiring qualification.
 This records an uncomputed class; it is not an additional input or a zero-rate exemption. -/
 def uncomputedEmployeeAdults (c : Canon) : List Nat :=
   (c.adults.zipIdx.filter fun (a, i) => a.age < 16 && a.wages > 0 &&
-    !(boolField ((arrField c.raw "adults")[i]?.getD Lean.Json.null) "employmentUnderLabourCode")).map (·.2)
+    !(boolField ((TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null) "employmentUnderLabourCode")).map (·.2)
 
 def out (c : Canon) : Out :=
   let uncomputed := uncomputedEmployeeAdults c
@@ -78,9 +84,9 @@ def out (c : Canon) : Out :=
     -- Art. 191(2)(4), effective 2024-01-01 by Law 78 art. 18(1)(7): employment income before age 16.
     -- Art. 187(4)(4): homeowners-association wages are outside the district minimum-base rule.
     -- Both provisions remain in the 2026 text. Official sources and year review: owners/KG/FIXES.md.
-    let adult := (arrField c.raw "adults")[i]?.getD Lean.Json.null
+    let adult := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
     let exemptWages := a.age < 16
-    let wBase := if exemptWages then 0 else if boolField adult "homeownersAssociationEmployee" then w else
+    let wBase := if exemptWages then 0 else if TaxKernel.K.«homeownersAssociationEmployee».bool adult then w else
       match avg? with
       | some avgW => if w > 0 then max w (12 * avgW) else 0
       | none => w
@@ -96,17 +102,17 @@ def out (c : Canon) : Out :=
     -- 2 Dec 2026: Tax Code art. 187(2): where the month's wage does not exceed the average monthly wage, «налоговая база
     -- принимается равной среднемесячной заработной плате»: the base itself is the average wage, with no deduction.
     let floorApplies := match avg? with
-      | some avgW => !exemptWages && !(boolField adult "homeownersAssociationEmployee") && w > 0 && w ≤ 12 * avgW
+      | some avgW => !exemptWages && !(TaxKernel.K.«homeownersAssociationEmployee».bool adult) && w > 0 && w ≤ 12 * avgW
       | none => false
     -- Tax Code (No. 3 of 18 Jan 2022) arts. 185(3), 414(1), 416(1)-(2), 416(4)(1), 417(2) (ed45757, 2026):
     -- patent tax in lieu of 10% PIT; 8,000,000 KGS 12-month cap (except trading); 15% reduction for 365-day non-trading patent.
-    let patMo := intField adult "kgPatentMonthlyTax"
-    let patTrading := boolField adult "kgPatentTrading"
+    let patMo := TaxKernel.K.«kgPatentMonthlyTax».int adult
+    let patTrading := TaxKernel.K.«kgPatentTrading».bool adult
     let patEligible := patMo > 0 && (pos a.selfEmployment ≤ 8000000 || patTrading)
     let seForPit := if patEligible then 0 else pos a.selfEmployment
     let patAnnual := if patEligible then
       let raw := 12 * patMo
-      if boolField adult "kgPatentAnnualDiscount" && !patTrading then divR .halfUp (85 * raw) 100 else raw
+      if TaxKernel.K.«kgPatentAnnualDiscount».bool adult && !patTrading then divR .halfUp (85 * raw) 100 else raw
     else 0
     let preDepBase := if floorApplies then 0 else pos (wBase + seForPit - deductibleSoc - personalDed)
     let grossEarn := w + pos a.selfEmployment
@@ -146,9 +152,11 @@ def out (c : Canon) : Out :=
        "capital gains at 10 %; listed securities exempt (art. 191) not modelled"])
 
 def country : Country := { code := "KG", name := "Kyrgyzstan (income tax + social contribution)", currency := "KGS", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "k", adults := [{ wages := 360000 }] }).incomeTax = 31620  -- rp=100 default: soc=36000, ded=7800, base=316200, tax=31620
 #guard (out { id := "k", year := 2025, adults := [{ wages := 10000 }, { wages := 0 }], married := true, children := [{ age := 10 }] }).incomeTax = 0
 #guard (out { id := "k", year := 2025, adults := [{ wages := 0 }, { wages := 10000 }], married := true, children := [{ age := 10 }] }).incomeTax = 0

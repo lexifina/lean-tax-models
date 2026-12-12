@@ -1,4 +1,6 @@
 import KhGlobal.SalaryScope
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Ordinary Labour Law employer health and occupational-risk contributions,
 2025/2026. Prakas449/2017 art4 and annex1, effective1January2018 (art11);
@@ -6,7 +8,7 @@ Social Security Law2019 art104 expressly continues existing branch instruments.
 SD144/2021 arts4-5 and Prakas168/2022 art18 /274/2026 art14 retain the wage
 floor/cap. Upper class means are compatible with those limits; lower classes
 remain unresolved and produce an incomplete-contribution diagnostic.
-Original Khmer rows, URLs, dates, hashes and conditions
+Original Khmer rows, URLs, dates, hashes and conditions: owners/KH/HEALTH_RISK_LAW.md.
 Pension, salary and other family output objects are retained. -/
 namespace KhGlobal.HealthRisk
 open TaxKernel TaxKernel.Global Lean
@@ -31,14 +33,14 @@ def annualBase (g : CanonGlobal) (i : Nat) : Except String Int := do
   if wage == 0 then return 0
   if g.household.year != 2025 && g.household.year != 2026 then throw "contribution year is not read"
   if wage < 0 then throw "negative annual wage is outside the contribution contract"
-  let j := (arrField g.household.raw "adults").toList.getD i Json.null
-  let covered ← match j.getObjVal? "nssfHealthRiskCovered" with
+  let j := (TaxKernel.K.«adults».arr g.household.raw).toList.getD i Json.null
+  let covered ← match j.getObjVal? TaxKernel.K.«nssfHealthRiskCovered».name with
     | .error _ => pure true
     | .ok .null => pure true
     | .ok (.bool b) => pure b
     | _ => throw "nssfHealthRiskCovered requires a boolean coverage fact"
   if !covered then throw "employment outside ordinary Labour Law health/risk coverage is not computed"
-  match j.getObjVal? "nssfHealthRiskMonthlyWages" with
+  match j.getObjVal? TaxKernel.K.«nssfHealthRiskMonthlyWages».name with
   | .error _ | .ok .null =>
     if wage % 12 != 0 then throw "fractional monthly wage or unequal months require a monthly wage schedule"
     return 12 * (← monthlyBase (wage / 12))

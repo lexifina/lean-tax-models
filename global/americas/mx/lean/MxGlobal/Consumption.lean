@@ -1,12 +1,13 @@
 import MxGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Mexico 2025: IVA (5111) and IEPS (5121)
 
-Sources: Cámara de Diputados PDFs as archived in June 2025 (ARCHIVE_INDEX.tsv):
+Sources: Cámara de Diputados PDFs as archived by the Internet Archive in June 2025 (`mx/law/`, ARCHIVE_INDEX.tsv):
 LIVA (capture 2025-06-17, "Última Reforma DOF 12-11-2021") and LIEPS (capture 2025-06-18, quotas "actualizada por
-acuerdo DOF … 27-12-2024", i.e. the 2025 amounts).
+acuerdo DOF … 27-12-2024", i.e. the 2025 amounts). Grade A.
 * **LIVA art. 1o**: "la tasa del 16%". **art. 2o-A** 0 %: I a) unprocessed animals and vegetables, b) "Medicinas de
   patente y productos destinados a la alimentación" (not prepared food served: restaurants taxed), i) "Libros,
   periódicos y revistas". **art. 15** exempt services: IV education, V urban passenger transport, IX life and
@@ -28,6 +29,9 @@ def vat : Vat :=
       | .food | .medicines | .books | .newspapers | .water => .zero
       | .education | .transport | .insurance | .financial | .health | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "LIVA art. 1o (16 %), 2o-A I a), b), i) (0 %), 15 IV, V, IX, X, XIV, 20 II (exempt)"
 
@@ -54,6 +58,7 @@ def vatF : Family :=
   { vatF0 with run := fun a g p => (vatF0.run a (num3Relabel g) p).map fun ch => { ch with statute := ch.statute ++ num3Note g } }
 
 -- tab vatclass: smoked salmon at 16 %, fresh salmon at 0 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard num3Line { good := .food, amount := 100 } { sub := "smokedSalmon" } == true
 #guard num3Line { good := .food, amount := 100 } {} == false
 #guard num3Line { good := .other, amount := 100 } { sub := "smokedSalmon" } == false
@@ -76,14 +81,14 @@ def exciseF : Family :=
   { name := "5121 excises", covers := [.excise],
     run := fun _ g _ => exciseCharges lines g.consumption }
 
-/-- 2025 fix (/I3 entry 11): Impuesto sobre Automóviles Nuevos (ISAN), on the
+/-- 2025 fix (builder 5, research reviewers I2/I3 c2025/mx.json entry 11): Impuesto sobre Automóviles Nuevos (ISAN), on the
 first sale to the public or definitive import of a new car, on its price before IVA (kernel `.listPrice`), booked 5120.
 LFISAN art. 3 I with the RMF 2025 Anexo 15 A tariff (DOF 30.12.2024, cuota fija 40 781.53 as corrected DOF 10.1.2025):
 up to 370 741.94: 2 %; then 7 414.71 + 5 %, 11 122.30 + 10 % from 444 890.27, 18 537.12 + 15 % from 519 038.87,
 40 781.53 + 17 % from 667 335.22, less 7 % of the price above 1 023 744.62 (a marginal 10 % there). Art. 8 II: no ISAN
 at a price up to 343 900.23, 50 % exemption from 343 900.24 to 435 606.98 (Anexo 15 B). Limits and cuotas to the whole
 peso (differences under 1 peso). Kinds other than cars (camiones, motorcycles) and electric, hybrid and hydrogen cars
-(art. 8, other fractions not read) are incomplete; the IVA on the ISAN is not added. -/
+(art. 8, other fractions not read) are grade C; the IVA on the ISAN is not added. -/
 def isanName : String := "Impuesto sobre Automóviles Nuevos (ISAN)"
 def isanVeh25 : List VehicleTax :=
   [{ name := isanName, oecd := .goodsOther, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .diesel, .lpg, .cng, .other],
@@ -115,14 +120,14 @@ def isanF : Family :=
 
 /-- notes of ISAN for the rules `vs` (year `y`) -/
 def isanNotes (vs : List VehicleTax) (y : Nat) (g : CanonGlobal) : List String :=
-  (if !(vehicleTaxUnknown isanName vs g).isEmpty then ["5120 ISAN: a new car lacks its price before IVA (listPrice) or its fuel (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && v.firstRegYear == y && (v.kind != "car" || v.fuel == .electric || v.fuel == .hybrid || v.fuel == .pluginHybrid || v.fuel == .hydrogen)) then ["5120 ISAN: a new vehicle other than a combustion car (camión, motorcycle, electric, hybrid or hydrogen car): LFISAN art. 5 and art. 8 other fractions not read (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && v.firstRegYear == y) then ["5120 ISAN: charged on the price before IVA; the IVA on the ISAN itself is not added (incomplete)"] else [])
+  (if !(vehicleTaxUnknown isanName vs g).isEmpty then ["5120 ISAN: a new car lacks its price before IVA (listPrice) or its fuel (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.newReg && v.firstRegYear == y && (v.kind != "car" || v.fuel == .electric || v.fuel == .hybrid || v.fuel == .pluginHybrid || v.fuel == .hydrogen)) then ["5120 ISAN: a new vehicle other than a combustion car (camión, motorcycle, electric, hybrid or hydrogen car): LFISAN art. 5 and art. 8 other fractions not read (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.newReg && v.firstRegYear == y) then ["5120 ISAN: charged on the price before IVA; the IVA on the ISAN itself is not added (grade C)"] else [])
 
 def families : List Family := [vatF, exciseF, isanF]
 
 def absent : List Absent :=
-  [{ oecd := .salesTax, why := "Not levied (convention R5-3k-G): Constitución art. 31 fr. IV: \"de la manera proporcional y equitativa que dispongan las leyes\". LIVA art. 41 fr. I: states in the Sistema Nacional de Coordinación Fiscal agree 'en no mantener impuestos locales o municipales sobre ... Los actos o actividades por los que deba pagarse el impuesto al valor agregado' (lodging excepted); no law read in this build levies a general sales or turnover tax beside the VAT of the 5111 row (laws read include: LIVA arts. 1o, 2o-A, 9, 15, 20; LIEPS art. 2o I A), C), D), G), H); LISR art. 9 (30 %); LISR (DOF 01-04-2024) arts. 140, 164, 156, 166, 167; 1.x model (see its summary.json); LISR arts. 119-121, 124 (DOF 01-04-2024))." }]
+  [{ oecd := .salesTax, why := "Not levied (convention R5-3k-G, pass 12): Constitución art. 31 fr. IV: \"de la manera proporcional y equitativa que dispongan las leyes\" (`mx/law/const_art-031.md`). LIVA art. 41 fr. I (held `mx/law/LIVA.txt`): states in the Sistema Nacional de Coordinación Fiscal agree 'en no mantener impuestos locales o municipales sobre ... Los actos o actividades por los que deba pagarse el impuesto al valor agregado' (lodging excepted); no law read in this build levies a general sales or turnover tax beside the VAT of the 5111 row (laws read include: LIVA arts. 1o, 2o-A, 9, 15, 20; LIEPS art. 2o I A), C), D), G), H); LISR art. 9 (30 %); LISR (DOF 01-04-2024) arts. 140, 164, 156, 166, 167; 1.x model (see its summary.json); LISR arts. 119-121, 124 (DOF 01-04-2024))." }]
 
 def notes : List String := []
 
@@ -133,16 +138,18 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (!g.consumption.isEmpty) "ISN, predial and other CDMX taxes are not inside the basket model"
   ++ isanNotes isanVeh25 2025 g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1160 } == 160
 #guard vat.embedded { good := .food, amount := 1160 } == 0
 -- 20 cigarettes: $0.6445 each = 12.89, plus 160 % of the price before IEPS and IVA
 #guard (lines.find? (·.good == .cigarettes)).get!.specific { good := .cigarettes, amount := 100, quantity := 20000 } == 12
 #guard (lines.find? (·.good == .petrol)).get!.duty { good := .petrol, amount := 2400, quantity := 100000 } == 719
 
--- 2025 fix guards: ISAN 2025 (each part rounded down to the peso, as the kernel's VehicleTax). 300 000: exempt (art. 8 II); 360 000: 2 % = 7 200, half 3 600; 440 000:
+-- 2025 fix guards (builder 5): ISAN 2025 (each part rounded down to the peso, as the kernel's VehicleTax). 300 000: exempt (art. 8 II); 360 000: 2 % = 7 200, half 3 600; 440 000:
 -- 7 415 + 5 % x 69 259 = 10 877.95, 10 877; 500 000: 11 122 + 10 % x 55 110 = 16 633; 600 000: 18 537 + 15 % x 80 962 = 30 681;
 -- 1 200 000: 40 782 + 17 % x 356 409 + 10 % x 176 256 = 118 997 (statute: 131 334.54 - 12 337.88 = 118 996.66);
--- electric car: not selected (incomplete note); a car first registered in 2024: not selected
+-- electric car: not selected (grade C note); a car first registered in 2024: not selected
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard isanOn isanVeh25 2025 { kind := "car", listPrice := 300000, fuel := .petrol, firstRegYear := 2025, newReg := true } == 0
 #guard isanOn isanVeh25 2025 { kind := "car", listPrice := 360000, fuel := .petrol, firstRegYear := 2025, newReg := true } == 3600
 #guard isanOn isanVeh25 2025 { kind := "car", listPrice := 440000, fuel := .petrol, firstRegYear := 2025, newReg := true } == 10877

@@ -1,12 +1,13 @@
 import WsGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Samoa 2025: stamp duty on conveyances (4400)
 
 Source: Stamp Duty Ordinance 1932 as consolidated by PacLII (Consolidated and Revised Statutes of Samoa 2007 with the
 later amendments noted: Stamp Duty Amendment Act 2012, in force 2 April 2012, replaced item 10 of the Schedule;
-Personal Property Securities Act 2016 items 1 and 11), RTF, archived copy (capture 20250117150618 of
-`paclii.org/ws/legis/consol_act/sdo1932204.rtf`).
+Personal Property Securities Act 2016 items 1 and 11), RTF via the Internet Archive (capture 20250117150618 of
+`paclii.org/ws/legis/consol_act/sdo1932204.rtf`; `ws/law/ws_sdo1932_paclii_wb20250117.rtf`).
 * **s. 3**: the instruments in the Schedule are charged with the duties set opposite them, "due and payable by the persons
   described in the Schedule as being primarily liable".
 * **Schedule item 10 (Conveyances)**: "For every conveyance on sale or voluntary conveyance with the following property
@@ -24,6 +25,9 @@ open TaxKernel TaxKernel.Global
 def duty0 : TransferDuty :=
   { name := "Stamp duty on conveyances (Schedule item 10)", sched := (Schedule.ofList [(0, 100), (50000, 200), (100000, 300), (200000, 400)]), kinds := [.home, .realEstate, .land] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem duty0_valid : TaxKernel.Global.TransferDuty.wf duty0 = true := by decide
+
 def fam0 : Family :=
   { name := "4400 transfer duties on property", covers := [.transactions],
     run := fun _ g _ => 
@@ -38,13 +42,14 @@ def notes : List String := []
 
 def shareTransferNotes (g : CanonGlobal) : List String :=
   if g.purchases.any (fun purchase => purchase.kind.isShares && (purchase.price > 0 || purchase.assessed > 0)) then
-    ["4400 Stamp duty on a transfer of shares is not assessed; the executed instrument and its consideration or statutory value determine liability (Stamp Duty Ordinance 1932 s. 3, Schedule item 19; incomplete)."]
+    ["4400 Stamp duty on a transfer of shares is not assessed; the executed instrument and its consideration or statutory value determine liability (Stamp Duty Ordinance 1932 s. 3, Schedule item 19; grade C)."]
   else []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   shareTransferNotes g ++
   (if !g.purchases.isEmpty then ["conveyance duty booked on the purchaser: the item 10 'person primarily liable' column is blank in the consolidation; voluntary conveyances (gifts, with the gift-duty deduction) and share transfers (item 19, 50 c per $100) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard duty0.amount { kind := .home, price := 250000 } == 6500
 #guard duty0.amount { kind := .land, price := 40000 } == 400
 #guard duty0.amount { kind := .home, price := 75000 } == 1000

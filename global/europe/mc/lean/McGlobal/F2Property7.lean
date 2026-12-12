@@ -1,5 +1,6 @@
 import McGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
 
 /-!
 # Monaco — mutations immobilières, 2025 et 2026
@@ -25,7 +26,7 @@ open TaxKernel TaxKernel.Global
 
 open Lean
 
-def name : String := "4400 Droits d'enregistrement (mutations immobilières) (F2)"
+def name : String := "4400 Droits d'enregistrement (mutations immobilières) (reviewer F2)"
 
 def deedLevy : TransferLevy := { tax := "Droits d'enregistrement (mutations immobilières)" }
 
@@ -42,9 +43,9 @@ def textIn (fact : PropRead) (values : List String) : Bool :=
 def flagOff (fact : PropRead) : Bool := fact == .absent || fact == .flag false
 
 def eligibleCivilBuyer (person : CanonGlobal) (society : Json) : Bool :=
-  textIn (readKey person.raw "entityKind" readStrVal) ["company", "ordinary", "ordinaryCivilSociety"] &&
-  readKey society "form" readStrVal == .text "ordinaryCivilSociety" &&
-  readKey society "registeredIn" readStrVal == .text "MC" &&
+  textIn (TaxKernel.K.«entityKind».readText person.raw) ["company", "ordinary", "ordinaryCivilSociety"] &&
+  TaxKernel.K.«form».readText society == .text "ordinaryCivilSociety" &&
+  TaxKernel.K.«registeredIn».readText society == .text "MC" &&
   ["allMembersNaturalPersons", "allMembersActForOwnAccount", "allMemberIdentitiesKnownToDSF",
    "holdsMonacoImmovableRights"].all (fun key => readKey society key readBoolVal == .flag true)
 
@@ -63,13 +64,13 @@ def registrationAt (person : CanonGlobal) (deed : Json) (index : Nat) (single : 
   let flag := fun key => readKey deed key readBoolVal
   unless textIn (text "country") ["MC"] && textIn (readProp person.raw "country" readStrVal) ["MC"] do
     throw (note "lieu hors de Monaco ou non classé")
-  let nested := (propVal deed "asset").map (fun asset => readKey asset "situs" readStrVal)
+  let nested := (TaxKernel.K.«asset».propVal deed).map (fun asset => TaxKernel.K.«situs».readText asset)
   let sites := [text "country", text "situs", text "assetCountry", nested.getD .absent]
   let snapshot := readProp person.raw "situs" readStrVal
   unless sites.all (fun site => textIn site ["MC"]) &&
       (!(single || sites.all (· == .absent)) || textIn snapshot ["MC"]) do
     throw (note "lieu de situation étranger, contradictoire ou non classé : droit proportionnel non liquidé")
-  let society := propVal deed "buyerCivilSociety"
+  let society := TaxKernel.K.«buyerCivilSociety».propVal deed
   let individual := person.entity == .household && society.isNone && textIn (text "buyerType") ["individual", "nonResident"]
   let civil := person.entity == .company && textIn (text "buyerType") ["company"] && society.any (eligibleCivilBuyer person)
   unless individual || civil do
@@ -77,9 +78,9 @@ def registrationAt (person : CanonGlobal) (deed : Json) (index : Nat) (single : 
   unless textIn (text "kind") ["sale"] && textIn (text "right") ["fullOwnership"] do
     throw (note "nature de la mutation ou du droit non liquidée")
   unless flagOff (flag "dealerReliefClaimed") do throw (note "régime des marchands de biens non liquidé")
-  let .num price := readKey deed "price" readNumVal | throw (note "prix de la mutation à titre onéreux non établi")
+  let .num price := TaxKernel.K.«price».readNum deed | throw (note "prix de la mutation à titre onéreux non établi")
   unless price > 0 do throw (note "mutation à titre onéreux non établie")
-  let localValue := readKey deed "marketValue" readNumVal
+  let localValue := TaxKernel.K.«marketValue».readNum deed
   let valuation := if localValue == .absent && single then readPropNum person.raw .marketValue else localValue
   let .num value := valuation | throw (note "valeur vénale propre à cette mutation non établie")
   unless value > 0 do throw (note "valeur vénale positive non établie")
@@ -135,6 +136,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ordinaryDue 100 == 50
 #guard ordinaryDue 1052 == 50
 #guard ordinaryDue 1064 == 51

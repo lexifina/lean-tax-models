@@ -1,5 +1,7 @@
 import InGlobal.Y2026.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # India: optional statutory inputs (absent by default)
@@ -38,11 +40,11 @@ def jArr (j : Json) (k : String) : List Json := (arrField j k).toList
 def has (j : Json) (k : String) : Bool := match j.getObjVal? k with | .ok _ => true | _ => false
 def incomesOf (g : CanonGlobal) (k : String) : List Json := (jArr g.raw "incomes").filter (strField · "kind" == k)
 def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x) 0
-def coRaw (g : CanonGlobal) : Json := match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null
-def kind (g : CanonGlobal) : String := strField g.raw "entityKind" ""
+def coRaw (g : CanonGlobal) : Json := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null
+def kind (g : CanonGlobal) : String := TaxKernel.K.«entityKind».str g.raw ""
 /-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company; `lawDate` is its alias -/
 def lawDate (g : CanonGlobal) : String :=
-  strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" (strField g.raw "lawDate" "9999-12-31")))
+  TaxKernel.K.«lawAsOf».str g.raw (TaxKernel.K.«lawAsOf».str g.household.raw (TaxKernel.K.«lawAsOf».str (g.raw.getObjValD TaxKernel.K.«company».name) (TaxKernel.K.«lawDate».str g.raw "9999-12-31")))
 
 def slab (x : Int) : Int :=
   let b : List (Int × Int) := [(400000, 0), (800000, 5), (1200000, 10), (1600000, 15), (2000000, 20), (2400000, 25)]
@@ -62,7 +64,7 @@ def preFund (g : CanonGlobal) (d : Disposal) : Bool := lawDate g < "2023-04-01" 
 
 def preFundCharges (g : CanonGlobal) : List Charge :=
   let rs := jArr g.raw "disposals"
-  (g.disposals.zipIdx.filter fun (d, i) => boolField (rs.getD i Json.null) "specifiedMutualFund" && preFund g d).map fun (d, i) =>
+  (g.disposals.zipIdx.filter fun (d, i) => TaxKernel.K.«specifiedMutualFund».bool (rs.getD i Json.null) && preFund g d).map fun (d, i) =>
     let gain := pos (d.proceeds - d.cost * d.indexBp / 10000 - d.costs)
     flatCharge .pit s!"Long-term capital gain, mutual fund units (disposal {i + 1})" (cess (gain * 20 / 100)) (base := gain)
       (statute := "Income-tax Act s. 48 (indexed cost), s. 112 (1) (20 %), law before s. 50AA (1 April 2023); cess 4 %")
@@ -88,19 +90,19 @@ Property valuation under s.92(2)(m)(ii)-(iii) is not modelled here.
 The 2025 key remains separate pending authentication of the 1961 Act s.56(2)(x). -/
 def cashGiftExcluded2026 (j : Json) : Bool :=
   -- Section 92(3): "shall not apply to any sum of money or any property received".
-  let ex := strField j "inGiftExclusion" "none"
-  (ex != "none" && ex != "") || strField j "occasion" == "marriage" ||
-    strField j "occasion" == "contemplationOfDeath" ||
-    strField j "donorKind" == "localAuthority" || strField j "donorKind" == "nonprofit"
+  let ex := TaxKernel.K.«inGiftExclusion».str j "none"
+  (ex != "none" && ex != "") || TaxKernel.K.«occasion».str j == "marriage" ||
+    TaxKernel.K.«occasion».str j == "contemplationOfDeath" ||
+    TaxKernel.K.«donorKind».str j == "localAuthority" || TaxKernel.K.«donorKind».str j == "nonprofit"
 
 def cashGiftEligible2026 (g : CanonGlobal) (j : Json) : Bool :=
   g.year == 2026 && !g.companyOnly &&
-    strField j "kind" == "gift" && strField j "relation" == "unrelated" &&
+    TaxKernel.K.«kind».str j == "gift" && TaxKernel.K.«relation».str j == "unrelated" &&
     -- Section 92(2)(m)(i): ordinary monetary receipts require no general confirmation election.
-    boolField j "inCashGiftCompleteFacts" true &&
-    (["", "cash", "money"].contains (strField j "assetKind")) &&
-    intField j "realPropertyValue" <= 0 && intField j "homeValue" <= 0 &&
-    intField j "businessValue" <= 0 && intField j "consideration" == 0 &&
+    TaxKernel.K.«inCashGiftCompleteFacts».bool j true &&
+    (["", "cash", "money"].contains (TaxKernel.K.«assetKind».str j)) &&
+    TaxKernel.K.«realPropertyValue».int j <= 0 && TaxKernel.K.«homeValue».int j <= 0 &&
+    TaxKernel.K.«businessValue».int j <= 0 && TaxKernel.K.«consideration».int j == 0 &&
     !(cashGiftExcluded2026 j) &&
       (match j.getObjValAs? Nat "person" with | .ok i => i < g.household.adults.length | _ => false)
 
@@ -124,33 +126,33 @@ def cashGiftIncomeByAdult2026 (g : CanonGlobal) : List Int :=
   (List.range g.household.adults.length).map fun i =>
     let total := sumI (eligible.filter fun j =>
       match j.getObjValAs? Nat "person" with | .ok k => k == i | _ => false)
-      (fun j => pos (intField j "value"))
+      (fun j => pos (TaxKernel.K.«value».int j))
     if total > 50000 then total else 0
 
 def cashGiftIncome2026 (g : CanonGlobal) : Int := sumInts (cashGiftIncomeByAdult2026 g)
 
 def cashGiftNeedsFacts2026 (g : CanonGlobal) : Bool :=
   g.year == 2026 && !g.companyOnly && (cashReceiptRecords g).any (fun j =>
-    strField j "kind" == "gift" && strField j "relation" == "unrelated" &&
+    TaxKernel.K.«kind».str j == "gift" && TaxKernel.K.«relation».str j == "unrelated" &&
       !(cashGiftExcluded2026 j) && !cashGiftEligible2026 g j)
 
 def otherIncome (g : CanonGlobal) : Int :=
   let pol := sumI (incomesOf g "lifePolicyMaturity") fun j =>
-    let gain := pos (intField j "amount" - intField j "premiumsPaid")
-    let ap := intField j "annualPremium"
-    if (boolField j "ulip" && ap > 250000) || (!(boolField j "ulip") && boolField j "issuedFrom2023" true && ap > 500000) then gain else 0
+    let gain := pos (TaxKernel.K.«amount».int j - TaxKernel.K.«premiumsPaid».int j)
+    let ap := TaxKernel.K.«annualPremium».int j
+    if (TaxKernel.K.«ulip».bool j && ap > 250000) || (!(TaxKernel.K.«ulip».bool j) && TaxKernel.K.«issuedFrom2023».bool j true && ap > 500000) then gain else 0
   let pf := sumI (jArr g.household.raw "adults") fun a =>
-    if !(has a "pfContribution") then 0 else
-    let c := pos (intField a "pfContribution")
-    let lim := if boolField a "pfNoEmployer" then 500000 else 250000
-    if c ≤ lim then 0 else pos (intField a "pfInterest") * (c - lim) / max 1 c
+    if !(TaxKernel.K.«pfContribution».hasEntry a) then 0 else
+    let c := pos (TaxKernel.K.«pfContribution».int a)
+    let lim := if TaxKernel.K.«pfNoEmployer».bool a then 500000 else 250000
+    if c ≤ lim then 0 else pos (TaxKernel.K.«pfInterest».int a) * (c - lim) / max 1 c
   let reit := sumI (incomesOf g "reitDistribution") fun j =>
-    match strField j "component" "repayment" with
-    | "interest" => pos (intField j "amount")
-    | "repayment" => pos (intField j "amount" + intField j "earlierRepayments" - intField j "issuePrice") - pos (intField j "earlierRepayments" - intField j "issuePrice")
+    match TaxKernel.K.«component».str j "repayment" with
+    | "interest" => pos (TaxKernel.K.«amount».int j)
+    | "repayment" => pos (TaxKernel.K.«amount».int j + TaxKernel.K.«earlierRepayments».int j - TaxKernel.K.«issuePrice».int j) - pos (TaxKernel.K.«earlierRepayments».int j - TaxKernel.K.«issuePrice».int j)
     | _ => 0
   let rs := jArr g.raw "disposals"
-  let funds := (g.disposals.zipIdx.filter fun (d, i) => boolField (rs.getD i Json.null) "specifiedMutualFund" && !(preFund g d)).foldl (fun s (d, _) => s + (d.proceeds - d.cost - d.costs)) 0
+  let funds := (g.disposals.zipIdx.filter fun (d, i) => TaxKernel.K.«specifiedMutualFund».bool (rs.getD i Json.null) && !(preFund g d)).foldl (fun s (d, _) => s + (d.proceeds - d.cost - d.costs)) 0
   pol + pf + reit + funds + cashGiftIncome2026 g
 
 def withInterest (c : Canon) (d : Int) : Canon := addToRaw c { interest := d }
@@ -161,9 +163,9 @@ def agriCharge (g : CanonGlobal) : List Charge :=
   if g.household.capitalGains == 0 && (g.year == 2026 ||
       (g.year == 2025 && (jArr g.household.raw "adults").length == 1)) then [] else
   (jArr g.household.raw "adults").zipIdx.filterMap fun (a, i) =>
-    if !(has a "agriculturalIncome") then none else
-    let ag := pos (intField a "agriculturalIncome")
-    let n := pos (intField a "wages" - 75000) + intField a "selfEmployment" + intField a "pension"
+    if !(TaxKernel.K.«agriculturalIncome».hasEntry a) then none else
+    let ag := pos (TaxKernel.K.«agriculturalIncome».int a)
+    let n := pos (TaxKernel.K.«wages».int a - 75000) + TaxKernel.K.«selfEmployment».int a + TaxKernel.K.«pension».int a
     if ag ≤ 5000 || n ≤ 400000 then some (flatCharge .pit s!"Agricultural income (adult {i + 1}): exempt" 0 (statute := "s. 10 (1); Finance Act s. 2 (no partial integration)")) else
     let t1 := pos (slab (n + ag) - slab (ag + 400000))
     let r1 := if n ≤ 1200000 then min t1 60000 else 0
@@ -175,9 +177,9 @@ def propGain (g : CanonGlobal) : List Charge :=
   let rs := jArr g.raw "disposals"
   g.disposals.zipIdx.filterMap fun (d, i) =>
     let j := rs.getD i Json.null
-    if !(has j "reinvestedInHouse") then none else
+    if !(TaxKernel.K.«reinvestedInHouse».hasEntry j) then none else
     let gain := pos (d.proceeds - d.cost - d.costs)
-    let ex := min gain (min (pos (intField j "reinvestedInHouse")) 100000000)
+    let ex := min gain (min (pos (TaxKernel.K.«reinvestedInHouse».int j)) 100000000)
     let t := if d.heldMonths > 24 then cess (pos (gain - ex) * 125 / 1000) else cess (slab (gain - ex))
     some (flatCharge .pit s!"Capital gains: house (disposal {i + 1})" t (base := gain)
       (event := s!"disposal {i + 1}") (statute := "Income-tax Act s. 2 (42A), s. 112 (12.5 %), s. 54, s. 54F (10 crore cap); cess 4 %"))
@@ -198,7 +200,7 @@ def entityCharges (g : CanonGlobal) : List Charge :=
       (statute := "Finance Act 2025 Sch. I Part I para B (30 %, surcharge 12 % above 1 crore); cess 4 %; partners' share exempt, s. 10 (2A)")]
   | "charitableTrust" =>
     let c := coRaw g
-    let applied := pos (intField c "applied") + pos (intField c "donatedToTrusts") * (if lawDate g < "2023-04-01" then 100 else 85) / 100
+    let applied := pos (TaxKernel.K.«applied».int c) + pos (TaxKernel.K.«donatedToTrusts».int c) * (if lawDate g < "2023-04-01" then 100 else 85) / 100
     let taxable := pos (p - applied - p * 15 / 100)
     [flatCharge .cit "Income-tax of a charitable trust (income not applied)" (cess (taxable * 30 / 100)) (base := taxable)
       (statute := "Income-tax Act s. 11 (1) (a) (85 % application, Explanation: inter-trust donations at 85 %), s. 115BBI (30 %); cess 4 %")]
@@ -213,7 +215,7 @@ before 1 April 2023 under s. 112 (`preFundCharges`); such units are not also cha
 s. 112A -/
 def withoutFunds (g : CanonGlobal) : CanonGlobal :=
   let rs := jArr g.raw "disposals"
-  { g with disposals := (g.disposals.zipIdx.filter fun (_, i) => !(boolField (rs.getD i Json.null) "specifiedMutualFund")).map (·.1) }
+  { g with disposals := (g.disposals.zipIdx.filter fun (_, i) => !(TaxKernel.K.«specifiedMutualFund».bool (rs.getD i Json.null))).map (·.1) }
 
 /-- Act2025s198(1)-(3): the individual owner uses the unused ordinary nil band
 and one annual listed-gain threshold, rather than a separate flat disposal calculation.
@@ -230,7 +232,7 @@ ordinary cash gifts retain the existing family. Eligible gifts are already assig
 recipients in core PIT and must not prevent the listed gain from that same assessment.
 The2025key is unchanged. -/
 def listedDisposalOwner2026 (g : CanonGlobal) (j : Json) : Option Nat :=
-  match j.getObjVal? "person" with
+  match j.getObjVal? TaxKernel.K.«person».name with
   | .error _ => if g.household.adults.length == 1 then some 0 else none
   | .ok _ => match j.getObjValAs? Nat "person" with
     | .ok i => some i
@@ -256,14 +258,14 @@ def listedDisposalAssessment2026 (g : CanonGlobal) : Option (Nat × Int) :=
   if rows.length != g.disposals.length || !ownerOpt.isSome || owner >= g.household.adults.length ||
       !(rows.all (fun j => listedDisposalOwner2026 g j == some owner)) then none else
   if !(g.disposals.all (fun d => d.kind == .listedShares && d.heldMonths > 12 && d.gain >= 0)) ||
-      !(rows.all (fun j => !boolField j "specifiedMutualFund" &&
-        boolField j "sttPaid" true && boolField j "capitalGainsSttAcquisition" true &&
-        boolField j "capitalGainsSttTransfer" true && strField j "assetState" "IN" == "IN")) ||
-      !boolField g.household.raw "inListedShareLongTermCompleteFacts" true ||
-      !boolField g.household.raw "capitalGainsSttAcquisition" true ||
-      !boolField g.household.raw "capitalGainsSttTransfer" true ||
-      !boolField g.household.raw "resident" true ||
-      !boolField ((arrField g.household.raw "adults").getD owner Json.null) "resident" true then none else
+      !(rows.all (fun j => !TaxKernel.K.«specifiedMutualFund».bool j &&
+        TaxKernel.K.«sttPaid».bool j true && TaxKernel.K.«capitalGainsSttAcquisition».bool j true &&
+        TaxKernel.K.«capitalGainsSttTransfer».bool j true && TaxKernel.K.«assetState».str j "IN" == "IN")) ||
+      !TaxKernel.K.«inListedShareLongTermCompleteFacts».bool g.household.raw true ||
+      !TaxKernel.K.«capitalGainsSttAcquisition».bool g.household.raw true ||
+      !TaxKernel.K.«capitalGainsSttTransfer».bool g.household.raw true ||
+      !TaxKernel.K.«resident».bool g.household.raw true ||
+      !boolField ((TaxKernel.K.«adults».arr g.household.raw).getD owner Json.null) "resident" true then none else
   let gain := sumInts (g.disposals.map (·.gain))
   if gain > 0 then some (owner, gain) else none
 
@@ -273,11 +275,11 @@ def listedDisposalCanon2026 (g : CanonGlobal) (c : Canon) : Canon :=
   | some (owner, gain) =>
     let firstMonth := match g.disposals with | [] => 0 | d :: _ => d.heldMonths
     let months := g.disposals.foldl (fun m d => min m d.heldMonths) firstMonth
-    let raw0 := c.raw.setObjVal! "capitalGains" (toJson gain)
-    let raw1 := raw0.setObjVal! "inCapitalGainsOwner" (toJson owner)
-    let raw2 := raw1.setObjVal! "capitalGainsHeldMonths" (toJson months)
-    let raw3 := raw2.setObjVal! "capitalGainsAssetKind" (toJson ("listedShares" : String))
-    let raw4 := raw3.setObjVal! "inListedDisposalsInCore" (Json.bool true)
+    let raw0 := c.raw.setObjVal! TaxKernel.K.«capitalGains».name (toJson gain)
+    let raw1 := raw0.setObjVal! TaxKernel.K.«inCapitalGainsOwner».name (toJson owner)
+    let raw2 := raw1.setObjVal! TaxKernel.K.«capitalGainsHeldMonths».name (toJson months)
+    let raw3 := raw2.setObjVal! TaxKernel.K.«capitalGainsAssetKind».name (toJson ("listedShares" : String))
+    let raw4 := raw3.setObjVal! TaxKernel.K.«inListedDisposalsInCore».name (Json.bool true)
     { c with capitalGains := gain, raw := raw4 }
 
 /-- The FY2025 ordinary-interest allocation route takes final assessed interest only.
@@ -288,7 +290,7 @@ CBDT AY2026-27 individual-interest guidance supports the narrow route; mixed-sou
 allocation is not derived here. No tax rate or receipt eligibility is changed. -/
 def interestAllocationScope2025 (g : CanonGlobal) (c : Canon) : Canon :=
   if g.year == 2025 && otherIncome g != 0 then
-    { c with raw := c.raw.setObjVal! "inInterestAllocationOtherSources" (toJson true) }
+    { c with raw := c.raw.setObjVal! TaxKernel.K.«inInterestAllocationOtherSources».name (toJson true) }
   else c
 
 /-- Act2025s92(2)(m)(i), effective1April2026: "any sum of money without consideration,
@@ -304,7 +306,7 @@ def withCashReceiptIncome2026 (g : CanonGlobal) (c : Canon) : Canon :=
   if g.year != 2026 || gift <= 0 || otherIncome g != gift then c else
   let amounts := Json.arr (((cashGiftIncomeByAdult2026 g).map fun x =>
     Json.mkObj [("amount", toJson x)]).toArray)
-  { c with raw := c.raw.setObjVal! "inReceiptIncomeByAdult" amounts }
+  { c with raw := c.raw.setObjVal! TaxKernel.K.«inReceiptIncomeByAdult».name amounts }
 
 def wrap (pit : List String → Canon → Json) (f : Family) : Family :=
   if f.name == "1200 corporate income tax and withholding" then
@@ -317,7 +319,7 @@ def wrap (pit : List String → Canon → Json) (f : Family) : Family :=
         -- An unsupported combined case must retain the separate disposal charge.
         let c := withCashReceiptIncome2026 g0 (listedDisposalCanon2026 g0 g0.household)
         let included := (listedDisposalAssessment2026 g0).isSome &&
-          strField ((pit a c).getObjValD "detail") "listedGainsInPersonalTax" == "true"
+          strField ((pit a c).getObjValD TaxKernel.K.«detail».name) "listedGainsInPersonalTax" == "true"
         -- Keep securities transaction tax in its separate family.
         f.run a (if included then { g0 with disposals := [] } else g0) p }
   else f
@@ -335,8 +337,8 @@ def ordinaryCanon2026 (g : CanonGlobal) : Canon :=
     interest := c.interest + i
     dividends := c.dividends + d
     rentalIncome := c.rentalIncome + r
-    raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-      (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+    raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+      (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
   withCashReceiptIncome2026 g (listedDisposalCanon2026 g augmented)
 
 /-- Act2025s92: cash receipts are ordinary income of the named individual,
@@ -344,8 +346,8 @@ with no salary deduction and no distribution to other household members. -/
 def withOtherIncome2026 (c : Canon) (shared : Int) (byAdult : List Int) : Canon :=
   -- Keep confirmed investment totals intact; ordinary extras are a separate assessed input.
   { c with
-    raw := (c.raw.setObjVal! "inSharedOtherIncome"
-      (toJson (shared + pos (intField c.raw "inSharedOtherIncome")))).setObjVal! "inReceiptIncomeByAdult"
+    raw := (c.raw.setObjVal! TaxKernel.K.«inSharedOtherIncome».name
+      (toJson (shared + pos (TaxKernel.K.«inSharedOtherIncome».int c.raw)))).setObjVal! TaxKernel.K.«inReceiptIncomeByAdult».name
       (Json.arr ((byAdult.map fun x => Json.mkObj [("amount", toJson x)]).toArray)) }
 
 def family (pit : List String → Canon → Json) : Family :=
@@ -364,7 +366,7 @@ def family (pit : List String → Canon → Json) : Family :=
           (base := if gift > 0 then o else 0)] else [])
       ++ (if g.companyOnly then [] else agriCharge g ++ propGain g ++ preFundCharges g) ++ entityCharges g
       ++ (if g.companyOnly || !(preDdt g) || g.household.dividends == 0 then [] else
-          let c0 : Canon := { g.household with dividends := 0, raw := g.household.raw.setObjVal! "dividends" (toJson (0 : Int)) }
+          let c0 : Canon := { g.household with dividends := 0, raw := g.household.raw.setObjVal! TaxKernel.K.«dividends».name (toJson (0 : Int)) }
           [flatCharge .pit "Dividends exempt (s. 10 (34)) with s. 115BBDA" (jsonIncomeTax (pit args c0) - jsonIncomeTax (pit args g.household) + cess (pos (g.household.dividends - 1000000) / 10))
             (statute := "Income-tax Act s. 10 (34), s. 115BBDA (law before 1 April 2020)")]) }
 
@@ -380,6 +382,7 @@ def withCover (m : GlobalModel) : GlobalModel :=
 
 def dated : DatedModel := { InGlobal.dated with base := withCover InGlobal.dated.base, years := InGlobal.dated.years.map withCover }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard slab 1200000 == 60000
 #guard slab 2500000 == 330000
 #guard cess 100 == 104

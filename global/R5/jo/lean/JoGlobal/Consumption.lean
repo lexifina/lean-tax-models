@@ -1,17 +1,18 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Jordan 2025: general sales tax (5111)
 
 General Sales Tax Law No 6 of 1994 and its amendments, ISTD official English text "The General Sales Tax Law and its
-Amendments 2023" (istd.gov.jo, copy of 2025-08-05):
+Amendments 2023" (istd.gov.jo, an archived copy 2025-08-05; `law/jo_gst_law_en_2023.txt`):
 * art. 6(a): "A general tax shall be charged under this Law at the rate of 16 per cent on the supply or importation of
   goods or services"; art. 6(b): Table (1) goods also bear the special tax (art. 4(c): "without prejudice to" the
   general tax), rates by regulation (5121, not modelled here).
 * art. 7(a): zero rate for Table (2) goods; art. 7(b): Table (3) goods and services exempt; art. 3(b)-(c): the Council
   of Ministers issues and amends Tables (2) and (3).
-Tables as published by the ISTD in English ("salestax_tables_8-2020", copy of 2024-05-02):
+Tables as published by the ISTD in English ("salestax_tables_8-2020", an archived copy 2024-05-02; `law/jo_gst_tables_en_2020.txt`):
 * Table (2) zero rate: fresh meat and fish, petroleum oils and petroleum gases (petrol, diesel, heating oil, LPG),
   printed books, newspapers and periodicals.
 * Table (3) exempt goods: poultry, milk, eggs, pulses, tea, wheat, rice, flour, olive oil, sugar, bread, water (except
@@ -23,7 +24,7 @@ Tables as published by the ISTD in English ("salestax_tables_8-2020", copy of 20
 Basket classes: food, water, electricity, rent, financial, insurance, education, health, transport exempt (staple-food
 reading: see unsupported); petrol, diesel, heating oil, gas, books, newspapers zero; medicines 4 %; hotels and
 restaurants 8 %; every other good 16 %.
-the 16 % is the law's own text; the zero, exempt and reduced lists are the ISTD's 2020 tables and a
+**Grade B**: the 16 % is the law's own text (A); the zero, exempt and reduced lists are the ISTD's 2020 tables and a
 2020 Cabinet decision, not checked against later decisions.
 -/
 
@@ -38,6 +39,9 @@ def vat : Vat :=
       | .medicines => .superReduced
       | .hotels | .restaurants => .reduced
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def consumption : Family :=
   { name := "5111 الضريبة العامة على المبيعات", covers := [.vat],
@@ -59,6 +63,7 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
     ["special sales tax (Table 1: fuels, tobacco, alcohol, soft drinks, mobile services; art. 6(b)) not modelled"] else [])
   ++ (if g.entity == .company then ["sales tax registration threshold (Regulation 81/2000) not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 11600 } == 1600
 #guard vat.embedded { good := .medicines, amount := 10400 } == 400
 #guard vat.embedded { good := .restaurants, amount := 10800 } == 800

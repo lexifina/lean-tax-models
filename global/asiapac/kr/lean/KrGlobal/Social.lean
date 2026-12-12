@@ -1,15 +1,17 @@
 import KrGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Korea 2025: employer social insurance and the employee-based resident tax (2200, 3000)
-Employer shares (official 2025 tables): 국민연금 4.5 % (국민연금법 art. 88; monthly income cap 6,170,000 for July 2024 - June 2025 and 6,370,000 for July 2025 - June
+Employer shares (B, official 2025 tables): 국민연금 4.5 % (국민연금법 art. 88; monthly income cap 6,170,000 for July 2024 - June 2025 and 6,370,000 for July 2025 - June
 2026: session 12, see below); 건강보험 3.545 % (국민건강보험법 art. 73, 시행령 art. 44: 7.09 %); 장기요양 12.95 % of the health premium (0.4591 %);
 고용보험 0.9 % + 고용안정 0.25 % (< 150 employees). 지방세법 art. 84-3 (1) (A): 주민세 종업원분 "종업원 급여총액의 1천분의 5",
 art. 84-4: not levied when the monthly average payroll ≤ 50 × the decree amount (360만: 1.8억 a month).
 
 Session 12 (registry sample): the pension cap had been applied as 6,170,000 a month all year (74.04 m), labelled "from
 2025-07". The cap changes every July: 6,170,000 for July 2024 - June 2025 and 6,370,000 for July 2025 - June 2026 (PwC
-Worldwide Tax Summaries, Korea individual other taxes, copy of 2025-04-25 (reviewed 23 Dec 2024) and 2025-12-16
+Worldwide Tax Summaries, Korea individual other taxes, Internet Archive 2025-04-25 (reviewed 23 Dec 2024) and 2025-12-16
 (reviewed 28 Jul 2025): secondary, B; the 보건복지부 고시 was not reached). The year's wages are spread evenly: half against
 6 x 6,170,000 = 37,020,000, half against 6 x 6,370,000 = 38,220,000 (`npF`). Health 7.09 % and long-term care (8.008 % with
 it, employer 4.004 %) confirmed by the same source.
@@ -20,7 +22,7 @@ open TaxKernel TaxKernel.Global
 
 /-- 2025 employer 건강보험료 상한 (국민건강보험법 §69⑥·§76①, 시행령 §32·§44①, 보건복지부고시 제2024-289호 제2조 제1호:
     보수월액보험료 상한 9,008,340원/월, 사용자 부담 4,504,170원/월 = 연 54,050,040원;
-    sha256 `ab49085eb99c85c04e31187e2cf2206d8f243041a0fa4882982cb8f9492c0a28`). -/
+    held `owners/KR/sources/nhis_health_limit_body2025_26.response.gz`, sha256 `ab49085eb99c85c04e31187e2cf2206d8f243041a0fa4882982cb8f9492c0a28`). -/
 def healthEmployer2025 (b : Int) : Int := min (divR .down (3545 * pos b) 100000) KrTax.healthCapAnnual2025
 
 /-- 2025 employer 장기요양보험료 (노인장기요양보험법 §9①, 시행령 §4: 건강보험료 × 0.9182 % / 7.09 %). -/
@@ -29,29 +31,29 @@ def ltcEmployer2025 (b : Int) : Int := divR .down (9182 * healthEmployer2025 b) 
 def adultMonthlyHours (g : CanonGlobal) (k : Nat) : Option Int :=
   let optInt (j : Lean.Json) (key : String) : Option Int :=
     match j.getObjVal? key with | .ok (.num n) => some (numToInt n) | _ => none
-  let rawA := (arrField g.household.raw "adults").getD k Lean.Json.null
-  match optInt rawA "monthlyHours" with
+  let rawA := (TaxKernel.K.«adults».arr g.household.raw).getD k Lean.Json.null
+  match optInt rawA TaxKernel.K.«monthlyHours».name with
   | some h => some h
-  | none => match optInt g.household.raw "monthlyHours" with
+  | none => match optInt g.household.raw TaxKernel.K.«monthlyHours».name with
     | some h => some h
-    | none => optInt g.raw "monthlyHours"
+    | none => optInt g.raw TaxKernel.K.«monthlyHours».name
 
 def adultHiredBefore65 (g : CanonGlobal) (k : Nat) : Bool :=
-  let rawA := (arrField g.household.raw "adults").getD k Lean.Json.null
-  boolField rawA "hiredBefore65" || boolField g.household.raw "hiredBefore65" || boolField g.raw "hiredBefore65"
+  let rawA := (TaxKernel.K.«adults».arr g.household.raw).getD k Lean.Json.null
+  TaxKernel.K.«hiredBefore65».bool rawA || TaxKernel.K.«hiredBefore65».bool g.household.raw || TaxKernel.K.«hiredBefore65».bool g.raw
 
 def isWorkplaceHealth (g : CanonGlobal) (a : Adult) (k : Nat) : Bool :=
   let isOecd := g.household.str? "krConvention" == some "oecd"
-  let hasMp := intField g.raw "krMonthlyPay" > 0 || intField g.household.raw "krMonthlyPay" > 0
+  let hasMp := TaxKernel.K.«krMonthlyPay».int g.raw > 0 || TaxKernel.K.«krMonthlyPay».int g.household.raw > 0
   a.wages > 0 && (isOecd || !KrTax.isPartTimeUnder60 (g.year : Int) a.wages (adultMonthlyHours g k) hasMp)
 
 /-- 산재보험료율 (basis points): 고용보험 및 산업재해보상보험의 보험료징수 등에 관한 법률 §§13①2·13⑤, 14③·14⑦
-    (lsiSeq=285369, sha256 `fdf19682...`).
+    (held `owners/KR/sources/ei_iac_collection_act_285369.html.gz`, lsiSeq=285369, sha256 `fdf19682...`).
     고용노동부고시 제2024-77호 (2025, admRulSeq=2100000251996, sha256 `87c35ade...`) & 제2025-91호 (2026, admRulSeq=2100000271450, sha256 `f59311da...`):
     사업종류별 평균 1.41 % (`141` bp, overridable via `krIacIndustryRateBp`) + 출퇴근재해 전 업종 0.06 % (`6` bp) = 1.47 % (`147` bp). -/
 def iacRateBp (g : CanonGlobal) : Int :=
-  let ov := intField g.raw "krIacIndustryRateBp"
-  let ovH := intField g.household.raw "krIacIndustryRateBp"
+  let ov := TaxKernel.K.«krIacIndustryRateBp».int g.raw
+  let ovH := TaxKernel.K.«krIacIndustryRateBp».int g.household.raw
   let ind := if ov > 0 then ov else if ovH > 0 then ovH else 141
   ind + 6
 
@@ -119,6 +121,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
   ++ (if g.year == 2025 && g.entity == .company && g.company.payroll > 0 then ["company pension: equal full-year employee earnings, all ordinarily insured aged18-59; health, care, employment and accident contributions on company payroll remain uncomputed; zero headcount is not expressible"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard jumin 2000000000 == 0
 #guard jumin 3000000000 == 15000000
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 50000000 }] } } []).map (·.due) == [1772500, 229550, 575000, 735000]
@@ -126,6 +129,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (npF.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000000 }] } } []).map (·.due) == [3385800]
 #guard npBase 80000000 == 75240000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employerPension2025 60 50000000 == 0
 #guard employerPension2025 40 1200000 == 213300
 #guard employerPension2025 17 1200000 == 213300

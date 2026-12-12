@@ -1,4 +1,7 @@
 import BrGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Brazil 2025: capital income and gains (1100): stacking on the 1.x model and the ganho de capital
@@ -6,7 +9,7 @@ import BrGlobal.Pit
 * Additional interest, dividends and rent are routed into the 1.x household and charged as `stackedTax`.
   Listed-share trading requires a complete monthly net and sales total (Cover.stockMonthF); an individual
   disposal alone does not establish the Lei 11.033/2004 arts. 2-3 assessment.
-* **Ganho de capital** (Lei 8.981/1995 compilada, planalto, fetched 2026-11-21): **art. 21** "O ganho
+* **Ganho de capital** (Lei 8.981/1995 compilada, planalto, fetched 2026-11-21, `br/law/l8981.htm`): **art. 21** "O ganho
   de capital percebido por pessoa física em decorrência da alienação de bens e direitos de qualquer natureza sujeita-se
   à incidência do imposto sobre a renda, com as seguintes alíquotas: I - 15% ... que não ultrapassar R$ 5.000.000,00;
   II - 17,5% ... entre R$ 5.000.000,00 e R$ 10.000.000,00; III - 20% ... entre R$ 10.000.000,00 e R$ 30.000.000,00; IV -
@@ -22,6 +25,9 @@ def capF : Family := stackFamily pitOf "1.x model income tax on household intere
 /-- Lei 8.981/1995 art. 21 (Lei 13.259/2016): 15 % to R$ 5,000,000; 17.5 % to R$ 10,000,000; 20 % to R$ 30,000,000;
 22.5 % above. -/
 def gcSched : Schedule := Schedule.ofList [(0, 1500), (5000000, 1750), (10000000, 2000), (30000000, 2250)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem gcSched_valid : TaxKernel.Schedule.wf gcSched = true := by decide
 /-- Disposals outside the stock-exchange regime (listed shares are left to the stacking family or listed). -/
 def isGc (d : Disposal) : Bool := d.kind != .listedShares && d.kind != .deposits && d.kind != .pensionFund
 def gcTax (gain : Int) : Int := gcSched.tax {} (pos gain)
@@ -33,7 +39,7 @@ def realPropertyDisposal (d : Disposal) : Bool :=
   d.kind == .home || d.kind == .realEstate || d.kind == .land
 
 def disposalInput (g : CanonGlobal) (i : Nat) : Lean.Json :=
-  match g.raw.getObjVal? "disposals" with
+  match g.raw.getObjVal? TaxKernel.K.«disposals».name with
   | .ok (.arr a) => a.toList.getD i Lean.Json.null
   | _ => Lean.Json.null
 
@@ -42,11 +48,11 @@ def asserted (j : Lean.Json) (k : String) : Bool :=
   | .ok (.bool true) => true
   | _ => false
 
-/-- typed fact `documentationHeld` on `disposals[]` (default `true` when absent):
+/-- ENG44 typed fact `documentationHeld` on `disposals[]` (default `true` when absent):
 if explicitly `false`, required title/contract documentation for Lei 9.250/1995 art. 23
 and Lei 11.196/2005 art. 39 relief is not held and ordinary Lei 8.981/1995 art. 21 tax applies. -/
 def disposalDocumentationHeld (j : Lean.Json) : Bool :=
-  match j.getObjVal? "documentationHeld" with
+  match j.getObjVal? TaxKernel.K.«documentationHeld».name with
   | .ok (.bool b) => b
   | _ => true
 
@@ -71,9 +77,9 @@ Only a single sale with a complete purchase series, resident individual, title a
 is assessed here; sale and acquisition residence must both be asserted. -/
 def residentialReinvestmentTaxable (g : CanonGlobal) (d : Disposal) (i : Nat) : Option Int := Id.run do
   let j := disposalInput g i
-  let days := intField j "daysToPurchase" (-1)
-  let reinvested := intField j "reinvestmentAmount" 0
-  let brokerage := intField j "sellerBrokerageAmount" (if d.costs == 0 then 0 else -1)
+  let days := TaxKernel.K.«daysToPurchase».int j (-1)
+  let reinvested := TaxKernel.K.«reinvestmentAmount».int j 0
+  let brokerage := TaxKernel.K.«sellerBrokerageAmount».int j (if d.costs == 0 then 0 else -1)
   let saleProduct := d.proceeds - brokerage
   if !(d.kind == .home || d.kind == .realEstate)
       || brokerage < 0 || brokerage > d.costs
@@ -119,9 +125,9 @@ date. Lei 7.713 art. 18 year reductions apply first to pre-1989 acquisitions; la
 improvements require separate dated cost layers and are not inferred from an undated total cost. The 2025/2026 sale year and both months must be explicit. -/
 def art40Reduced (g : CanonGlobal) (d : Disposal) (i : Nat) (gain : Int) : Option Int := Id.run do
   let j := disposalInput g i
-  let acquiredMonth := natField j "acquiredMonth" 0
-  let saleYear := natField j "saleYear" 0
-  let saleMonth := natField j "saleMonth" 0
+  let acquiredMonth := TaxKernel.K.«acquiredMonth».nat j 0
+  let saleYear := TaxKernel.K.«saleYear».nat j 0
+  let saleMonth := TaxKernel.K.«saleMonth».nat j 0
   if !(realPropertyDisposal d)
       || !(g.year == 2025 || g.year == 2026)
       || d.acquiredYear == 0 || d.acquiredYear > g.year
@@ -174,7 +180,7 @@ def assertedFalse (j : Lean.Json) (k : String) : Bool :=
   | _ => false
 
 def hasStockMonths (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "stockTradingMonths" with
+  match g.raw.getObjVal? TaxKernel.K.«stockTradingMonths».name with
   | .ok (.arr a) => !a.isEmpty
   | _ => false
 
@@ -207,13 +213,13 @@ def householdListedShareCharge (g : CanonGlobal) : Option Charge :=
   if g.entity == .company || g.household.capitalGains <= 0 then none else
   let h := g.household.raw
   let r := g.raw
-  let kind := strField h "capitalGainsAssetKind" (strField r "capitalGainsAssetKind" "")
-  let brMarket := strField h "capitalGainsMarket" (strField r "capitalGainsMarket" "") == "BRStockExchange"
+  let kind := TaxKernel.K.«capitalGainsAssetKind».str h (TaxKernel.K.«capitalGainsAssetKind».str r "")
+  let brMarket := TaxKernel.K.«capitalGainsMarket».str h (TaxKernel.K.«capitalGainsMarket».str r "") == "BRStockExchange"
     || asserted h "brStockExchange" || asserted r "brStockExchange"
   let isDayTrade := asserted h "capitalGainsDayTrade" || asserted r "capitalGainsDayTrade" || kind == "dayTradeShares"
   let isSpot := assertedFalse h "capitalGainsDayTrade" || assertedFalse r "capitalGainsDayTrade" || kind == "spotShares"
-  let sales := intField h "capitalGainsMonthlySales" (intField r "capitalGainsMonthlySales"
-    (intField h "monthlyShareSales" (intField r "monthlyShareSales" (-1))))
+  let sales := TaxKernel.K.«capitalGainsMonthlySales».int h (TaxKernel.K.«capitalGainsMonthlySales».int r
+    (TaxKernel.K.«monthlyShareSales».int h (TaxKernel.K.«monthlyShareSales».int r (-1))))
   if !(kind == "listedShares" || kind == "spotShares" || kind == "dayTradeShares") || !brMarket then none
   else if isDayTrade then some (listedShareCharge g.household.capitalGains true 0 "year")
   else if isSpot && sales > 0 && sales >= g.household.capitalGains then
@@ -226,11 +232,11 @@ explicit Brazilian exchange, trade-class (`dayTrade` or `class`) and complete mo
 def listedShareDisposalCharge (g : CanonGlobal) (d : Disposal) (i : Nat) : Option Charge :=
   if d.kind != .listedShares || d.gain <= 0 then none else
   let j := disposalInput g i
-  let brMarket := strField j "market" "" == "BRStockExchange" || asserted j "brStockExchange"
-  let isDayTrade := asserted j "dayTrade" || strField j "class" "" == "dayTradeShares"
-  let isSpot := assertedFalse j "dayTrade" || strField j "class" "" == "spotShares"
+  let brMarket := TaxKernel.K.«market».str j "" == "BRStockExchange" || asserted j "brStockExchange"
+  let isDayTrade := asserted j "dayTrade" || TaxKernel.K.«class».str j "" == "dayTradeShares"
+  let isSpot := assertedFalse j "dayTrade" || TaxKernel.K.«class».str j "" == "spotShares"
   let listedCount := (g.disposals.filter fun x => x.kind == .listedShares).length
-  let explicitSales := intField j "monthlyShareSales" (-1)
+  let explicitSales := TaxKernel.K.«monthlyShareSales».int j (-1)
   let sales :=
     if explicitSales > 0 && explicitSales >= d.proceeds && explicitSales >= d.gain then explicitSales
     else if asserted j "noOtherMonthlyShareSales" && listedCount == 1 && d.proceeds > 0 && d.proceeds >= d.gain then d.proceeds
@@ -272,8 +278,8 @@ def sameAssetF : Family :=
     run := fun _ g _ => if g.entity == .company then [] else
       let tagged := (g.disposals.zipIdx.filter fun (d, i) => plainGc g d i).filterMap fun (d, i) =>
         let j := disposalInput g i
-        let k := strField j "brSameAsset"
-        if k.isEmpty then none else some (k, d, intField j "brEarlierPartsGain" 0)
+        let k := TaxKernel.K.«brSameAsset».str j
+        if k.isEmpty then none else some (k, d, TaxKernel.K.«brEarlierPartsGain».int j 0)
       let keys := (tagged.map (·.1)).eraseDups
       keys.filterMap fun k =>
         let parts := tagged.filter (·.1 == k)
@@ -296,8 +302,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := stackUnsupp
     "household.capitalGains: aggregate net gain lacks asset class, trade class and aggregate monthly gross sale proceeds; taxed under Lei 8.981/1995 art. 21 (for Lei 11.033/2004 art. 3 I spot-share exemption <= R$ 20,000/month supply stockTradingMonths, qualified listedShares disposal, or household capitalGainsAssetKind/capitalGainsMonthlySales metadata)"
   ++ when (g.entity != .company && g.disposals.any isGc) "ganho de capital: art. 23 and art. 39 relief require complete eligibility facts; Lei 7.713 art. 18 and Lei 11.196 art. 40 reductions require acquisition and sale dates and one dated cost layer; later improvements remain uncomputed: upper bound"
   ++ when (g.entity != .company && (g.disposals.zipIdx.any fun (d, i) => d.kind == .listedShares && (g.household.capitalGains > 0 || hasStockMonths g || (listedShareDisposalCharge g d i).isNone))) "listed-share disposal records: monthly net gain, trade class and complete monthly sales are not established by a single disposal; use qualified stockTradingMonths or explicit disposal market/dayTrade/monthlyShareSales facts for Lei 11.033 arts. 2-3"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 #guard gcTax 1000000 == 150000
 #guard art40Months 2020 1 2025 12 == (0, 72)
@@ -315,6 +323,7 @@ example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c)
 #guard isGc { kind := .listedShares, proceeds := 10, cost := 5 } == false
 
 -- Unqualified listed-share disposal remains uncomputed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (bolsaF.run [] { (default : CanonGlobal) with disposals := [{ (default : Disposal) with kind := .listedShares, proceeds := 1000000, cost := 100000 }] } []).map (·.due) == []
 -- Lei 11.033/2004 arts. 2º I-II & 3º I boundary checks (R$ 5,000 & R$ 20,000 exempt; R$ 20,001 -> 15 %; day trade -> 20 %)
 #guard (listedShareCharge 700 false 5000 "year").due == 0
@@ -322,6 +331,7 @@ example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c)
 #guard (listedShareCharge 700 false 20001 "year").due == 105
 #guard (listedShareCharge 700 true 5000 "year").due == 140
 -- Qualified household.capitalGains with Lei 11.033/2004 metadata vs generic aggregate
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : Canon) with capitalGains := 700, raw := Lean.Json.mkObj [("capitalGainsAssetKind", "spotShares"), ("capitalGainsMarket", "BRStockExchange"), ("capitalGainsMonthlySales", Lean.toJson (5000 : Int))] } } []).map (·.due) == [0]
 #guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : Canon) with capitalGains := 700, raw := Lean.Json.mkObj [("capitalGainsAssetKind", "spotShares"), ("capitalGainsMarket", "BRStockExchange"), ("capitalGainsMonthlySales", Lean.toJson (25000 : Int))] } } []).map (·.due) == [105]
 #guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : Canon) with capitalGains := 700, raw := Lean.Json.mkObj [("capitalGainsAssetKind", "dayTradeShares"), ("capitalGainsMarket", "BRStockExchange")] } } []).map (·.due) == [140]

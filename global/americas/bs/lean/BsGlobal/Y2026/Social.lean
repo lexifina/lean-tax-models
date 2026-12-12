@@ -64,7 +64,7 @@ of retirement benefit are not applied. -/
 def seNi26 (s : Int) : Int := insurable26 s * 1030 / 10000
 
 def seF26 : Family :=
-  { name := "2300 Self-employed National Insurance (G3)", covers := [.sscSelf],
+  { name := "2300 Self-employed National Insurance (reviewer G3)", covers := [.sscSelf],
     run := fun _ g _ => if g.entity == .company then [] else
       g.household.adults.zipIdx.filterMap fun (a, k) =>
         if a.selfEmployment > 0 && a.age < 65 then
@@ -78,6 +78,7 @@ def seNotes26 (g : CanonGlobal) : List String :=
     ["2300 Self-employed National Insurance: selfEmployment is taken as the income of the preceding calendar year (reg. 30 (1)) and the person as under 65 and not in receipt of retirement benefit (10.3 %); the first-year rule of the reg. 30 (1) proviso is not applied; persons 65 and over are not computed"]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard seNi26 60000 == 4391 && seNi26 20000 == 2060 && seNi26 0 == 0
 #guard (seF26.run [] { id := "t", household := { id := "t", adults := [{ age := 40, selfEmployment := 60000 }] } } []).map (·.due) == [4391]
 #guard BsGlobal.Social.ni.amount 100000 == 2800 && ni25.amount 100000 == 1958

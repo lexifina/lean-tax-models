@@ -1,10 +1,11 @@
 import R4Common
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
-# Cameroon 2025: VAT (5111) and excises (5121) — partial
+# Cameroon 2025: VAT (5111) and excises (5121) — partial (grade B)
 
-Source: Code général des impôts, édition 2024 (DGI),
+Source: Code général des impôts, édition 2024 (DGI; `world/B08-central-africa-fr/cm/law/cgi2024.raw.txt`),
 with the LF 2025 circular (`circ_lf2025.ocr.txt`: LF 2025 changes art. 17 ter, 70, 142 for ball-point pens, 228
 quinquies, 242; none touches the rates used here).
 
@@ -27,6 +28,9 @@ open TaxKernel TaxKernel.Global
 
 /-- CGI art. 142 (1) a) 17,5 % plus the centimes additionnels communaux, art. C 53-C 54 (1): 10 % of the principal. -/
 def tva : Vat := { name := "Taxe sur la valeur ajoutée + centimes additionnels communaux", standard := 1925 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tva_valid : TaxKernel.Global.Vat.wf tva = true := by decide
 
 /-- Specified local products in CGI article 128(6) and annex I. The subcategory
 asserts local production; a contrary imported fact prevents this treatment. -/
@@ -112,6 +116,7 @@ def consumptionNotes (g : CanonGlobal) : List String :=
     ["taxe spéciale sur les produits pétroliers: rates outside 2025 and 2026 not established"] else [])
 
 -- 100 imported cigarettes at 1 000 F: net of VAT and CAC 838, base 645, 30 % = 193; minimum 500
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges accises [{ good := .cigarettes, amount := 1000, quantity := 100000 }] ["cigarettes"]).map (·.due) == [500]
 #guard (R4.exciseCharges accises [{ good := .cigarettes, amount := 1000, quantity := 100000 }]).map (·.due) == [193]
 -- art. 142 (1) a) and C 54 (1): 17,5 % + 1,75 % = 19,25 % on the price before tax

@@ -6,7 +6,7 @@ import R5Common
 
 Law No. 48 of 2015 Amending Income Tax Law No. 113 of 1982 (*Al-Waqai' Al-Iraqiyya* Issue No. 4391 of 28/12/2015,
 promulgated 6/12/2015; official GCT PDF `https://tax.mof.gov.iq/uploads/Najwan/law/توجيهات وضوابط تطبيق القانون رقم 48 لسنة 2015 - Copy 1.pdf`,
-SHA-256 `9b637e7824df023fe3ec645c3db4dc42c21628e636bad4b7726255c807f66914`;
+held `owners/IQ/law/iq_law48_2015_itl_amend.pdf`, SHA-256 `9b637e7824df023fe3ec645c3db4dc42c21628e636bad4b7726255c807f66914`;
 confirmed in force on GCT legislation page 2113 and GCT transfer controls post 3598 of 6/5/2026):
 * art. 3: «يلغى قرار مجلس قيادة الثورة المنحل رقم (120) في 27/6/2002» (repeals RCC Decision No. 120 of 2002);
 * art. 1 First (adding art. 2(4) of Income Tax Law No. 113 of 1982): progressive tax on the property value assessed
@@ -20,7 +20,7 @@ confirmed in force on GCT legislation page 2113 and GCT transfer controls post 3
   - (ج) transfer of fractional shares: tax computed on the whole property and collected in proportion to the shares transferred;
   - (د) «تعفى معاملات الهبة الجارية بين الأصول والفروع والأشقاء أو بين الزوجين من الضريبة المفروضة بموجب أحكام هذه الفقرة»:
     gifts between ascendants, descendants, siblings, or spouses are exempt.
-Model: each real-estate disposal (`d.kind.isRealEstate`), on the seller, base = `d.proceeds`.
+Model: each real-estate disposal (`d.kind.isRealEstate`), on the seller, base = `d.proceeds`. **Grade A**.
 -/
 
 namespace IqGlobal
@@ -44,6 +44,7 @@ def transfersUnsupported (g : CanonGlobal) : List String :=
   if g.disposals.any (fun d => d.kind.isRealEstate) then
     ["4400 real estate transfer tax (ITL 113/1982 art. 2(4), Law 48/2015): base = proceeds (Law 85/1978 assessed value if higher and co-ownership share under (a), (c) are not inputs of a disposal); gifts between ascendants, descendants, siblings or spouses (exempt under (d)) not distinguished"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard transferBands 50000000 == 1500000
 #guard transferBands 120000000 == 4500000
 #guard transferBands 200000000 == 9000000

@@ -1,9 +1,12 @@
 import RoGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # RO 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Source: Legea 227/2015 privind Codul fiscal, legislatie.just.ro (official) as captured by copy of 2025-05-02.
+Source: Legea 227/2015 privind Codul fiscal, legislatie.just.ro (official) as captured by the Internet Archive on 2025-05-02 (`ro/law/cf_wb20250502.html`).
 * art. 220^3 (1): "Cota contribuției asiguratorii pentru muncă este de 2,25%."; art. 220^2 (1): due on "veniturile din salarii și asimilate salariilor" paid by the employers of art. 220^1 lit. a)
 * Employee CAS/CASS on actual pay remain in 2100. Under arts. 146(5^9) and 168(6^1) the employer bears the shortfall on a qualifying below-floor contract separately from CAM.
 -/
@@ -13,22 +16,25 @@ open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Contribuția asiguratorie pentru muncă", sched := Schedule.flat 225, ceiling := -1 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
+
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "Codul fiscal art. 220^3 (1): 2,25 %")]
 
 /-- Arts. 146(5^6)–(5^9), 168(6^1): one declared contract active every working day,
 no statutory exception, and the same complete CAS/CASS assessment base in each of the twelve months. -/
 private def declaredFloorBase? (adult : Lean.Json) : Option Int := do
-  let facts ← (adult.getObjVal? "roPayrollFloor").toOption
-  guard (boolField facts "individualEmploymentContract" && boolField facts "singlePartTimeContract" &&
-    boolField facts "activeAllWorkingDays")
-  guard ((← (facts.getObjVal? "statutoryException").toOption) == Lean.Json.bool false)
-  let amount ← ((← (facts.getObjVal? "monthlyContributionBase").toOption).getNat?).toOption
+  let facts ← (adult.getObjVal? TaxKernel.K.«roPayrollFloor».name).toOption
+  guard (TaxKernel.K.«individualEmploymentContract».bool facts && TaxKernel.K.«singlePartTimeContract».bool facts &&
+    TaxKernel.K.«activeAllWorkingDays».bool facts)
+  guard ((← (facts.getObjVal? TaxKernel.K.«statutoryException».name).toOption) == Lean.Json.bool false)
+  let amount ← ((← (facts.getObjVal? TaxKernel.K.«monthlyContributionBase».name).toOption).getNat?).toOption
   return (amount : Int)
 
 private def floorCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .household || (g.year != 2025 && g.year != 2026) then [] else
-  (arrField g.household.raw "adults").toList.zipIdx.flatMap fun (adult, index) => Id.run do
+  (TaxKernel.K.«adults».arr g.household.raw).toList.zipIdx.flatMap fun (adult, index) => Id.run do
     let some base := declaredFloorBase? adult | return []
     let rates : List (Int × String) := [(RoTax.casRate, "Diferență CAS"), (RoTax.cassRate, "Diferență CASS")]
     return rates.filterMap fun (rate, name) => Id.run do
@@ -69,12 +75,13 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["RO 2200/3000: legislatie.just.ro via copy of 2025-05-02"]
+def notes : List String := ["RO 2200/3000: legislatie.just.ro via Internet Archive 2025-05-02"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 1125
 #guard c0.amount 200000 == 4500
 

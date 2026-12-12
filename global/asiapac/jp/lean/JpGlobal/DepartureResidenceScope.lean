@@ -1,5 +1,7 @@
 import JpGlobal.DepartureTaxPrecision
 import TaxKernel.Global.LineGuard
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Japan, national income tax: verified prescribed residence disqualification.
@@ -46,20 +48,20 @@ def matchingPeriod (j : Json) (year : Int) (date : String) : Bool :=
   (integer j "year" == some 0 || integer j "year" == some year) &&
   matchingDate j "date" date
 def event (g : CanonGlobal) : Option String :=
-  let t := g.raw.getObjValD "jpDepartureResidence"
-  let h := g.raw.getObjValD "household"
-  let adults := arrField h "adults"
+  let t := g.raw.getObjValD TaxKernel.K.«jpDepartureResidence».name
+  let h := g.raw.getObjValD TaxKernel.K.«household».name
+  let adults := TaxKernel.K.«adults».arr h
   let a := adults.getD 0 Json.null
   let y := (integer g.raw "year" none).getD 0
-  let date := strField t "date"
+  let date := TaxKernel.K.«date».str t
   if g.entity != .household || (y != 2025 && y != 2026) || g.year != y ||
       integer t "taxYear" none != some y || integer t "person" none != some 0 ||
       g.household.adults.length != 1 || adults.size != 1 ||
       !validDate date || (date.take 4).toString != toString y ||
-      strField a "departureDate" != date ||
+      TaxKernel.K.«departureDate».str a != date ||
       !matchingDate g.raw "date" date || !matchingPeriod h y date ||
       !matchingPeriod a y date || !matchingPeriod g.household.raw y date ||
-      strField t "criterion" != "atMostFiveYearsInPriorTenYears" ||
+      TaxKernel.K.«criterion».str t != "atMostFiveYearsInPriorTenYears" ||
       !["prescribedResidenceNotSatisfiedVerified", "completePrescribedPeriodHistoryVerified",
         "immigrationStatusesVerified", "noRelevantPriorDeferralPeriodsVerified"].all
         (verified t)

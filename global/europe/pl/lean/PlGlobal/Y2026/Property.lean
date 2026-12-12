@@ -40,6 +40,7 @@ def caseLine (kind key : String) (area : Nat) (rate : String) : String :=
     ++ kind ++ "\",\"value\":600000,\"areaM2\":" ++ toString area ++ "}],\"localRates\":{\"" ++ key ++ "\":{\"rate\":" ++ rate
     ++ ",\"source\":\"worked case (example rate, not a decision)\",\"date\":\"2026-01-01\",\"municipality\":\"(case input)\"}}}"
 -- 1,25 zł/m² is within the 2026 maximum and above the 2025 one (the year boundary); 0,77 zł/m² for land
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (lfw4100P0.charges (lfwG (caseLine "home" "propertyTax" 100 "1.25"))).map (·.due) == [125]
 #guard (PlGlobal.Property.lfw4100P0.charges (lfwG (caseLine "home" "propertyTax" 100 "1.25"))).isEmpty
 #guard (lfw4100P0.charges (lfwG (caseLine "home" "propertyTax" 100 "1.26"))).isEmpty

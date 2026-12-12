@@ -1,9 +1,11 @@
 import UsGlobal.Pit
 import UsGlobal.StateParams26
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Connecticut: property tax credit, elective pass-through entity tax and its member credit, household sales tax
-exemptions, tax year 2026
+exemptions, tax year 2026 
 
 Official text read (Connecticut General Assembly, General Statutes revised to January 1, 2025, and the 2026 Supplement
 revised to January 1, 2026, which holds the sections amended in the 2025 sessions):
@@ -27,7 +29,7 @@ revised to January 1, 2026, which holds the sections amended in the 2025 session
   gets a credit equal to its "direct and indirect share of the tax due and paid ... multiplied by eighty-seven and
   one-half per cent"; an excess over the member's tax is refunded.
 - Chapter 219 (https://www.cga.ct.gov/current/pub/chap_219.htm; 2026 Supplement
-  https://www.cga.ct.gov/2026/sup/chap_219.htm, sha256 of the copies in the bundle note): § 12-412 exempts
+  https://www.cga.ct.gov/2026/sup/chap_219.htm, sha256 of the held copies in the bundle note): § 12-412 exempts
   (3)(A) gas and electricity "for use (i) in any residential dwelling", (4) "medicine only by prescription", (13)
   "Sales of food products for human consumption" (meals excluded), (120) nonprescription drugs or medicines; (47)
   and (119) (clothing) are repealed, so clothing is taxable; § 12-407e (a)(2): "On and after July 1, 2015, from the
@@ -55,12 +57,17 @@ def has (j : Json) (k : String) : Bool :=
 def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
 
 /-- The object under `k`: household first, then the line's top level, then the company record. -/
-def input (g : CanonGlobal) (k : String) : Option Json :=
+def inputByName (g : CanonGlobal) (k : String) : Option Json :=
   if has g.household.raw k then some (g.household.raw.getObjValD k)
   else if has g.raw k then some (g.raw.getObjValD k)
   else
-    let c := g.raw.getObjValD "company"
+    let c := g.raw.getObjValD TaxKernel.K.«company».name
     if has c k then some (c.getObjValD k) else none
+
+/-- `inputByName` on a declared key of kind `object` (kind-checked; `inputByName` is for keys computed at run time). -/
+def input (g : CanonGlobal) (key : TaxKernel.InputKey) (_h : key.kind ∈ TaxKernel.objKinds := by decide) :
+    Option Json :=
+  inputByName g key.name
 
 /-- § 12-704c (b)(1)(C), (c): the lesser of the property tax paid and $300, reduced by 15 % for each $10,000 ($5,000
 married filing separately), or fraction, of Connecticut AGI above the filing status threshold. -/
@@ -75,6 +82,7 @@ def credit704c (filing : String) (agi paid : Int) : Int :=
   let pct := pos (100 - 15 * steps)
   divR .halfUp (base * pct) 100
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard credit704c "single" 80000 4000 == 120
 #guard credit704c "mfj" 80000 5000 == 255
 #guard credit704c "hoh" 60000 200 == 170
@@ -83,9 +91,9 @@ def credit704c (filing : String) (agi paid : Int) : Int :=
 
 def propertyCreditCharges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw
-  if g.entity == .company || g.year != 2026 || strField h "usState" != "CT" || !has h "propertyTaxPaid" then [] else
-  if !boolField h "resident" true || boolField h "nonresident" false then [] else
-  let paid := pos (intField h "propertyTaxPaid")
+  if g.entity == .company || g.year != 2026 || TaxKernel.K.«usState».str h != "CT" || !TaxKernel.K.«propertyTaxPaid».has h then [] else
+  if !TaxKernel.K.«resident».bool h true || TaxKernel.K.«nonresident».bool h false then [] else
+  let paid := pos (TaxKernel.K.«propertyTaxPaid».int h)
   if paid == 0 then [] else
   match StateEngine26.engineCompute StateParams26.pCT g with
   | none => []
@@ -98,13 +106,13 @@ def propertyCreditCharges (g : CanonGlobal) : List Charge :=
 
 def ptetCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.year != 2026 then [] else
-  let c := g.raw.getObjValD "company"
-  if strField c "usState" != "CT" then [] else
-  if !(boolField c "ptetElection" false || boolField c "ptetElective" false || boolField c "ctPtetElected" false) then [] else
-  let src := pos (intField c "ctSourceIncome")
-  let subjBp := if has c "ctSubjectOwnershipBp" then max 0 (min 10000 (intField c "ctSubjectOwnershipBp")) else 10000
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  if TaxKernel.K.«usState».str c != "CT" then [] else
+  if !(TaxKernel.K.«ptetElection».bool c false || TaxKernel.K.«ptetElective».bool c false || TaxKernel.K.«ctPtetElected».bool c false) then [] else
+  let src := pos (TaxKernel.K.«ctSourceIncome».int c)
+  let subjBp := if TaxKernel.K.«ctSubjectOwnershipBp».has c then max 0 (min 10000 (TaxKernel.K.«ctSubjectOwnershipBp».int c)) else 10000
   let modSrc := divR .halfUp (src * subjBp) 10000
-  let unsourced := pos (intField c "residentUnsourcedIncome")
+  let unsourced := pos (TaxKernel.K.«residentUnsourcedIncome».int c)
   let base := unsourced + modSrc
   if base == 0 then [] else
   [charge .cit "Connecticut pass-through entity tax (elective)" base id (fun x => divR .halfUp (x * 699) 10000)
@@ -113,31 +121,31 @@ def ptetCharges (g : CanonGlobal) : List Charge :=
 
 def memberCreditCharges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw
-  if g.entity == .company || g.year != 2026 || strField h "usState" != "CT" then [] else
-  let share := if has h "ctPteTaxShare" then pos (intField h "ctPteTaxShare") else pos (intField h "pteTaxPaid")
+  if g.entity == .company || g.year != 2026 || TaxKernel.K.«usState».str h != "CT" then [] else
+  let share := if TaxKernel.K.«ctPteTaxShare».has h then pos (TaxKernel.K.«ctPteTaxShare».int h) else pos (TaxKernel.K.«pteTaxPaid».int h)
   if share == 0 then [] else
   let cr := divR .halfUp (share * 875) 1000
   [flatCharge .pit "Connecticut income tax credit for pass-through entity tax paid" (0 - cr) (level := .state) (base := share)
-    (statute := s!"Conn. Gen. Stat. § 12-699(f)(1) (tax year 2026): 87.5 % of the member's share {share}-through entity tax due and paid; an excess over the income tax is refunded")]
+    (statute := s!"Conn. Gen. Stat. § 12-699(f)(1) (tax year 2026): 87.5 % of the member's share {share} of the pass-through entity tax due and paid; an excess over the income tax is refunded")]
 
 def salesCharges (g : CanonGlobal) : List Charge :=
-  match input g "ctPurchases" with
+  match input g TaxKernel.K.«ctPurchases» with
   | none => []
   | some o =>
     if g.year != 2026 then [] else
-    let week := boolField o "salesTaxFreeWeek" false
-    let arts := arr (o.getObjValD "clothingArticles")
-    let artTaxable := arts.foldl (fun s a => let p := pos (intField a "price"); if week && p < 100 then s else s + p) 0
-    let artExempt := arts.foldl (fun s a => let p := pos (intField a "price"); if week && p < 100 then s + p else s) 0
-    let taxable := pos (intField o "general") + pos (intField o "clothing") + artTaxable
-    let exempt := pos (intField o "groceries") + pos (intField o "prescriptionMedicine")
-      + pos (intField o "nonprescriptionDrugs") + pos (intField o "residentialUtilities") + artExempt
+    let week := TaxKernel.K.«salesTaxFreeWeek».bool o false
+    let arts := arr (o.getObjValD TaxKernel.K.«clothingArticles».name)
+    let artTaxable := arts.foldl (fun s a => let p := pos (TaxKernel.K.«price».int a); if week && p < 100 then s else s + p) 0
+    let artExempt := arts.foldl (fun s a => let p := pos (TaxKernel.K.«price».int a); if week && p < 100 then s + p else s) 0
+    let taxable := pos (TaxKernel.K.«general».int o) + pos (TaxKernel.K.«clothing».int o) + artTaxable
+    let exempt := pos (TaxKernel.K.«groceries».int o) + pos (TaxKernel.K.«prescriptionMedicine».int o)
+      + pos (TaxKernel.K.«nonprescriptionDrugs».int o) + pos (TaxKernel.K.«residentialUtilities».int o) + artExempt
     [charge .salesTax "Connecticut sales and use tax on household purchases" (taxable + exempt) (fun _ => taxable)
       (fun x => divR .halfUp (x * 635) 10000) (level := .state)
       (statute := s!"Conn. Gen. Stat. §§ 12-408(1)(A), 12-411(1)(A) 6.35 % on taxable purchases {taxable}; exempt {exempt}: § 12-412(3)(A) residential gas and electricity, (4) prescription medicine, (13) food products, (120) nonprescription drugs; clothing taxable ((47), (119) repealed) except articles under $100 in the August week of § 12-407e(a)(2)")]
 
 def family : Family :=
-  { name := "1320 Connecticut property tax credit, elective pass-through entity tax and member credit, household purchases (us1)",
+  { name := "1320 Connecticut property tax credit, elective pass-through entity tax and member credit, household purchases",
     covers := [],
     run := fun _ g _ => propertyCreditCharges g ++ ptetCharges g ++ memberCreditCharges g ++ salesCharges g }
 

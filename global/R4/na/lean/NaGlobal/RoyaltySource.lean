@@ -1,4 +1,6 @@
 import NaGlobal.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NaGlobal.RoyaltySource
 open Lean TaxKernel TaxKernel.Global
@@ -24,10 +26,10 @@ def printedUse (payment : Payment) (use : Json) : Except String Bool := do
 
 def decisions (input : CanonGlobal) : List (String × Except String Bool) :=
   if input.entity != .company then [] else
-  let raw := (arrField (input.raw.getObjValD "company") "paymentsAbroad").toList
+  let raw := (TaxKernel.K.«paymentsAbroad».arr (input.raw.getObjValD TaxKernel.K.«company».name)).toList
   (input.company.paymentsAbroad.zip raw).zipIdx.filterMap fun ((payment, record), index) => do
     if payment.kind != .royalty || payment.amount ≤ 0 then none else
-      let use ← (record.getObjVal? "copyrightUse").toOption
+      let use ← (record.getObjVal? TaxKernel.K.«copyrightUse».name).toOption
       return (WhtRead.event index payment, printedUse payment use)
 
 def family (original : Family) : Family :=

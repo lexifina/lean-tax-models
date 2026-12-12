@@ -142,7 +142,7 @@ def Wht.amount (w : Wht) (p : Payment) : Int :=
 
 /-- The charge for payment `p` of (0-based) index `i`: booked under 1100 or 1200 by the recipient's type. With no
 matching rule it is a placeholder (due 0, statute `noWhtRule`), which `computeGlobal` drops for a company entity and
-lists as incomplete (kernel 2.3.0, `WhtRead`). -/
+lists as grade C (kernel 2.3.0, `WhtRead`). -/
 def Wht.chargeOf (w : Wht) (p : Payment) (i : Nat) : Charge :=
   let st := match w.ruleFor p with | some r => r.statute | none => noWhtRule
   charge (if p.toCompany then .cit else .pit) w.name p.amount id (fun _ => w.amount p)
@@ -172,11 +172,13 @@ def afterCredit (liability withheld : Int) (refundable : Bool) : Int :=
   if refundable then liability - withheld else pos (liability - withheld)
 
 /-! ## Theorems -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem taxable_exempt_after (r : GainRule) (num den : Int) (d : Disposal) (h0 : 0 ≤ r.exemptAfterMonths)
     (h : r.exemptAfterMonths ≤ (d.heldMonths : Int)) : r.taxable num den d = 0 := by
   unfold GainRule.taxable GainRule.exempt
   simp [h0, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem indexedCost_ge (r : GainRule) (num den : Int) (d : Disposal) (hc : 0 ≤ d.cost) (hn : den ≤ num) :
     d.cost ≤ r.indexedCost num den d := by
@@ -188,12 +190,14 @@ theorem indexedCost_ge (r : GainRule) (num den : Int) (d : Disposal) (hc : 0 ≤
     exact Int.mul_le_mul_of_nonneg_left hn hc
   · omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Indexation never raises the gain (index factor ≥ 1, cost ≥ 0). -/
 theorem indexedGain_le (r : GainRule) (num den : Int) (d : Disposal) (hc : 0 ≤ d.cost) (hn : den ≤ num) :
     r.gain num den d ≤ d.gain := by
   have := indexedCost_ge r num den d hc hn
   unfold GainRule.gain Disposal.gain; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- An inclusion share of at most 100 % never raises a gain. -/
 theorem included_le (incl g : Int) (hi : incl ≤ BP) (hg : 0 ≤ g) : divR .towardZero (incl * g) BP ≤ g := by
   have h1 : incl * g ≤ BP * g := Int.mul_le_mul_of_nonneg_right hi hg
@@ -201,6 +205,7 @@ theorem included_le (incl g : Int) (hi : incl ≤ BP) (hg : 0 ≤ g) : divR .tow
   generalize incl * g = y at *
   split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A threshold (Freigrenze) is a notch: one unit more of gains makes all of them taxable. -/
 theorem threshold_notch (n : Int) (hn : 1 ≤ n) :
     ({ amount := n, threshold := true } : AnnualExempt).apply (n - 1) = 0 ∧
@@ -211,30 +216,36 @@ theorem threshold_notch (n : Int) (hn : 1 ≤ n) :
   · split
     · omega
     · simp only [↓reduceIte]; split <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem allowance_le (a : AnnualExempt) (net : Int) (h : a.threshold = false) (ha : 0 ≤ a.amount) : a.apply net ≤ pos net := by
   unfold AnnualExempt.apply; simp only [h, pos]; split <;> (try simp) <;> omega
 
-/-- Kernel 2.3.0: a payment no rule matches gives a placeholder (dropped and listed as incomplete by `computeGlobal`). -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- Kernel 2.3.0: a payment no rule matches gives a placeholder (dropped and listed as grade C by `computeGlobal`). -/
 theorem Wht.chargeOf_unread (w : Wht) (p : Payment) (i : Nat) (h : w.ruleFor p = none) :
     (w.chargeOf p i).unreadWht = true := by
   simp [Wht.chargeOf, Wht.amount, h, charge, appliedCredit, Charge.unreadWht, pos]
   rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Kernel 2.3.0: a payment a rule matches is never a placeholder when the rule's statute is not `noWhtRule`, whatever
 its rate (a cited 0 % rule books a covered 0). -/
 theorem Wht.chargeOf_rule_kept (w : Wht) (p : Payment) (i : Nat) (r : WhtRule) (h : w.ruleFor p = some r)
     (hs : r.statute ≠ noWhtRule) : (w.chargeOf p i).unreadWht = false := by
   simp [Wht.chargeOf, h, charge, Charge.unreadWht, hs]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A 0 % rule withholds the rounding of 0 (0 with every rounding rule in use). -/
 theorem Wht.zero_amount (w : Wht) (p : Payment) (r : WhtRule) (h : w.ruleFor p = some r) (h0 : r.rateBp = 0) :
     w.amount p = w.round.ofTicks 0 := by
   simp [Wht.amount, h, h0]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem afterCredit_ge (liability withheld : Int) (r : Bool) :
     liability ≤ afterCredit liability withheld r + withheld := by
   unfold afterCredit; cases r <;> simp [pos] <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem flat_mono (f : FlatCapital) (hr : 0 ≤ f.rateBp) (hi : 0 ≤ f.inclusionBp) (hs : 0 < f.round.step)
     (hm : f.round.mode.isMonotoneMode) {x y : Int} (h : x ≤ y) : f.tax x ≤ f.tax y := by
@@ -244,6 +255,7 @@ theorem flat_mono (f : FlatCapital) (hr : 0 ≤ f.rateBp) (hi : 0 ≤ f.inclusio
   apply divR_mono .down BP (by unfold BP; omega) (Or.inl rfl)
   apply Int.mul_le_mul_of_nonneg_left _ hi
   exact pos_mono (by omega)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem imputation_credit_nonneg (i : Imputation) (div : Int) (h : 0 ≤ i.creditBp) : 0 ≤ i.credit div := by
   have := Int.mul_nonneg h (pos_nonneg div)

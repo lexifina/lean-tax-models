@@ -1,4 +1,5 @@
 import ChGlobal.Y2026.Cantons
+import TaxKernel.Keys
 
 /-!
 # Switzerland 2026: Valais (VS) cantonal wealth tax schedule (SGS 642.1, Art. 58–60)
@@ -7,7 +8,7 @@ import ChGlobal.Y2026.Cantons
 Sub-national level and place: Canton of Valais / Kanton Wallis (`CH-VS`), cantonal level (`level := .state`), tax year 2026.
 
 ## Official statutory sources (in force 2026-01-01)
-1. **German official text (copy)**
+1. **German official text (held copy)**: `exchange/law/CH/ch_vs_stg_642_1_current_2026.json`
    - Canonical URL: `https://lex.vs.ch/app/de/texts_of_law/642.1`
    - Statute: Steuergesetz (StG) des Kantons Wallis (SGS 642.1), Version 3446 (`version_uid: 5e8ded0291871ff9fbbda86705ed1dda`),
      Beschlussdatum 2024-09-12, in force since `2026-01-01`.
@@ -17,7 +18,7 @@ Sub-national level and place: Canton of Valais / Kanton Wallis (`CH-VS`), canton
    - Statute: Loi fiscale (LF) du canton du Valais (RS/VS 642.1), Version 3446, in force since `2026-01-01`.
    - SHA-256 (fetched response): `53c99b7c0800405222bbc97cd3be56e71640f0b24eb0d649266d6d526d776da8`.
 3. **Cantonal Steuerfuss / coefficient (2026)**: ESTV official 2026 simple-rate table
-   (CantonID 24 / VS, Sion): `FortuneRateCanton = 100` (100%, Art. 237 StG VS default).
+   (`jobs/mfx09/estv_simple_rates2026.json.gz`, CantonID 24 / VS, Sion): `FortuneRateCanton = 100` (100%, Art. 237 StG VS default).
 
 ## Operative statutory text (2026)
 - **Art. 58 Abs. 1 StG VS (Passiven)**:
@@ -81,7 +82,7 @@ private def strKey (j : Json) (k : String) : String :=
   | .error _ => ""
 
 private def adultsJson (g : CanonGlobal) : List Json :=
-  match g.household.raw.getObjValD "adults" with
+  match g.household.raw.getObjValD TaxKernel.K.«adults».name with
   | .arr xs => xs.toList
   | _ => []
 
@@ -226,14 +227,17 @@ private def art60UpperBounds : List (Int × Int) :=
    (1200000, 3120), (1300000, 3445), (1400000, 3780), (1500000, 4125), (1600000, 4480),
    (1700000, 4845), (1800000, 5220), (1900000, 5605), (2000000, 6000)]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard art60UpperBounds.all (fun (u, want) => cantonTax false 100 u == want)
 
 -- 2. Verify top open bracket (> 2'000'000 at 3.0‰) and sub-1'000 floor (Art. 60 Abs. 2)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cantonTax false 100 2500000 == 7500
 #guard cantonTax false 100 999 == 0
 #guard cantonTax false 100 1999 == 1
 
 -- 3. Verify bilingual mismatch on class 1'601'000..1'700'000 (DE 2.85‰ vs FR 2.80‰)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cantonTax false 100 1700000 == 4845 && cantonTax true 100 1700000 == 4760
 #guard cantonTax false 100 1605000 == 4574 && cantonTax true 100 1605000 == 4494
 -- Adjacent brackets match in both languages
@@ -253,20 +257,24 @@ private def mkVsExample (extra : List (String × Json) := []) : CanonGlobal :=
   | .ok g => g
   | .error _ => default
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let cs := charges (mkVsExample) []
   cs.length == 1 && cs.head!.base == 1650000 && cs.head!.relieved == 1605000 && cs.head!.due == 4574
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let cs := charges (mkVsExample [("vsTextLanguage", "fr")]) []
   cs.length == 1 && cs.head!.base == 1650000 && cs.head!.relieved == 1605000 && cs.head!.due == 4494
 
 -- 5. Married couple gets Art. 59 Abs. 1 lit. a 90'000 deduction (1'650'000 - 90'000 = 1'560'000 -> 2.8‰ = 4'368)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let cs := charges (mkVsExample [("married", true)]) []
   cs.length == 1 && cs.head!.base == 1650000 && cs.head!.relieved == 1560000 && cs.head!.due == 4368
 
 -- 6. Non-VS household or zero-wealth VS household produces no charges (zero regression)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let hh := Json.mkObj [("id", "zh"), ("region", "CH-ZH"),
                         ("adults", Json.arr #[Json.mkObj [("age", (55 : Nat)), ("wealth", (1650000 : Nat))]])]
@@ -276,6 +284,7 @@ private def mkVsExample (extra : List (String × Json) := []) : CanonGlobal :=
   | .ok g => (charges g []).isEmpty
   | .error _ => false
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let hh := Json.mkObj [("id", "vs0"), ("region", "CH-VS"),
                         ("adults", Json.arr #[Json.mkObj [("age", (55 : Nat)), ("wages", (100000 : Nat))]])]

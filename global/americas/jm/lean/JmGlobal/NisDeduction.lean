@@ -1,4 +1,6 @@
 import JmGlobal.MF
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Jamaica: deduction of the ordinary annual self-employed NIS charge, 2025/2026
@@ -47,8 +49,8 @@ def adjusted (c : Canon) : Canon :=
   if !eligible c then c else
   let adults := c.adults.zipIdx.map fun (a, i) => { a with selfEmployment := a.selfEmployment - deductionFor c i }
   let raw := match c.raw with
-    | .obj _ => c.raw.setObjVal! "adults" (Json.arr ((arrField c.raw "adults").mapIdx
-        fun i a => a.setObjVal! "selfEmployment" (toJson ((c.adults[i]!).selfEmployment - deductionFor c i))))
+    | .obj _ => c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr ((TaxKernel.K.«adults».arr c.raw).mapIdx
+        fun i a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson ((c.adults[i]!).selfEmployment - deductionFor c i))))
     | _ => c.raw
   { c with adults := adults, raw := raw }
 

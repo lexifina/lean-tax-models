@@ -1,13 +1,16 @@
 import GhGlobal.Consumption
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-! # Ghana 2026: VAT with the NHIL and GETFund levies (5111)
 
 Value Added Tax Act, 2025 (Act 1151), read (GRA upload 2026/01 directofficialGRA2026/01download, scanned, OCR;
-): s. 3 "the rate of the Tax is fifteen per cent and is calculated on the value of the
-(a) taxable supply of the goods or services; or (b) import" (for the 15 % component); s. 73 repeals Act 870
+R4/gh/law/ARCHIVE_INDEX.tsv): s. 3 "the rate of the Tax is fifteen per cent and is calculated on the value of the
+(a) taxable supply of the goods or services; or (b) import" (grade A for the 15 % component); s. 73 repeals Act 870
 and its amending Acts; s. 75 in force 1 January 2026; assent 9 December 2025. The NHIL 2.5 % and GETFund levy 2.5 %
 on the same value and the abolition of the COVID-19 Health Recovery Levy (1 %) and of the VAT Flat Rate Scheme rest on
-the GRA "Notice to all VAT-registered taxpayers" (official secondary; levy Acts not read): "The VAT rate
+the GRA "Notice to all VAT-registered taxpayers" (official secondary; levy Acts not read: grade B): "The VAT rate
 remains at 15% while the NHIL and GETFund levies stay at 2.5% each, bringing the total effective VAT rate to 20%".
 The 2026 family charges the three as one rate of 20 % on the value of the supply (the 2025 model charged the 15 % VAT
 only, the levies not modelled). FirstScheduleactuallyread26November2026fromdirectofficialGRAActPDF; supportedcategoriesandexplicitqualificationfactsimplemented. Remainingcategoryqualificationsoftheschedulearelistedbelow. Builder3; y26b2026followup. -/
@@ -26,6 +29,9 @@ def vatX26 : Vat :=
       | .education | .health | .petrol | .diesel | .gas | .financial => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatX26_valid : TaxKernel.Global.Vat.wf vatX26 = true := by decide
+
 /-- Act1151s6: compulsorygoodsregistration onlyabove750000GHS; services have
 no turnoverthreshold. ExplicitgoodsOnly/vatRegistered facts preserve voluntary
 registration. Unspecifiedactivity retains the previousregistered-business proxy. -/
@@ -36,14 +42,14 @@ def companyVat26 (g : CanonGlobal) : Vat :=
 /-- FirstSchedule6/7/2and12 special qualifications, on explicitconsumptionfacts.
 Genericfood/water/medicine labels alone do notestablish the statutoryconditions. -/
 def qualifiedSpend26 (j : Lean.Json) : Bool :=
-  let gd := strField j "good"
-  let sub := strField j "sub"
+  let gd := TaxKernel.K.«good».str j
+  let sub := TaxKernel.K.«sub».str j
   (gd == "water" && sub == "pipedWater") ||
   (gd == "electricity" && sub == "dwelling") ||
-  (gd == "food" && sub == "domesticRawAgriculturalFood" && !(boolField j "imported")) ||
-  (gd == "medicines" && !(boolField j "imported"))
+  (gd == "food" && sub == "domesticRawAgriculturalFood" && !(TaxKernel.K.«imported».bool j)) ||
+  (gd == "medicines" && !(TaxKernel.K.«imported».bool j))
 def qualifiedBasket26 (g : CanonGlobal) : Int :=
-  let raw := (arrField g.raw "consumption").toList
+  let raw := (TaxKernel.K.«consumption».arr g.raw).toList
   (g.consumption.zipIdx).foldl (fun due pair =>
     if qualifiedSpend26 (raw[pair.2]?.getD Lean.Json.null) then due
     else due + vatX26.embedded pair.1) 0
@@ -64,10 +70,12 @@ def consumptionNotes26 (g : CanonGlobal) : List String :=
   ["Ghana 2026: VAT, NHIL and GETFund charged together at 20 % (Act 1151 per the GRA notice); read exemptions: education/health/listedfuels/financial; explicitpipedWater/dwellingelectricity/domesticRawAgriculturalFood/domesticmedicines. Otherqualifiedexemptions/zerorating notcomputed; companygoodsOnly/vatRegistered flags determine threshold, unspecifiedactivity assumesregistration; excises not modelled"]
 
 /- 120 including 20 % carries 20; the 2025 rule: 115 including 15 % carries 15. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatX26.embedded { good := .other, amount := 12000 } == 2000
 #guard GhGlobal.vatX.embedded { good := .other, amount := 11500 } == 1500
 #guard vat26.name == GhGlobal.vat.name
 /- The Act 1151 s. 3 component alone (15 % of 100 = 15) and the two levies (2.5 % each) make up the 20 %. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 1500 + 250 + 250 == vatX26.standard
 
 end GhGlobal.Y2026

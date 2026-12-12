@@ -1,4 +1,6 @@
 import BtGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Bhutan: annual land and building tax, 2025 and 2026
@@ -36,14 +38,14 @@ def factBool (j : Json) (key : String) : Option Bool :=
   | _ => none
 
 def crownFact (j : Json) : Option Bool :=
-  match j.getObjVal? "btCrownProperty" with
+  match j.getObjVal? TaxKernel.K.«btCrownProperty».name with
   | .error _ => some false
   | .ok .null => some false
   | .ok (.bool b) => some b
   | _ => none
 
 def landClass (j : Json) : Option String :=
-  match j.getObjVal? "btLandClass" with
+  match j.getObjVal? TaxKernel.K.«btLandClass».name with
   | .error _ => some "ordinary"
   | .ok .null => some "ordinary"
   | .ok (.str "") => some "ordinary"
@@ -110,11 +112,11 @@ def highlandAreas : List (String × String × String) :=
    ("Wangdue Phodrang", "Saephoog", "Longtoed")]
 
 def highlandResidence (j : Json) : Option Bool :=
-  match j.getObjVal? "btHighlandPrincipalResidence" with
+  match j.getObjVal? TaxKernel.K.«btHighlandPrincipalResidence».name with
   | .error _ | .ok .null => some false
   | .ok (.obj fields) =>
     let residence := Json.obj fields
-    let area := (strField residence "dzongkhag", strField residence "gewog", strField residence "chiwog")
+    let area := (TaxKernel.K.«dzongkhag».str residence, TaxKernel.K.«gewog».str residence, TaxKernel.K.«chiwog».str residence)
     if highlandAreas.contains area then some true else none
   | _ => none
 
@@ -132,7 +134,7 @@ def landPayableBp (g : CanonGlobal) (a : Asset) (j : Json) : Option Int :=
   | none => none
 
 def buildingClass (j : Json) : Option String :=
-  match j.getObjVal? "btBuildingClass" with
+  match j.getObjVal? TaxKernel.K.«btBuildingClass».name with
   | .error _ => some "ordinary"
   | .ok .null => some "ordinary"
   | .ok (.str "") => some "ordinary"
@@ -140,7 +142,7 @@ def buildingClass (j : Json) : Option String :=
   | _ => none
 
 def hasBuildingValue (j : Json) : Bool :=
-  match j.getObjVal? "btBuildingAssessed" with
+  match j.getObjVal? TaxKernel.K.«btBuildingAssessed».name with
   | .error _ => false
   | .ok .null => false
   | _ => true
@@ -172,7 +174,7 @@ def buildingBp (j : Json) : Option Int :=
 /-- Total statutory value, payable tax, and whether a concession was applied.
 A component fraction never reduces the other component of a combined assessment. -/
 def assessment (g : CanonGlobal) (a : Asset) (k : Nat) : Option (Int × Int × Bool) :=
-  let j := (arrField g.raw "assets").getD k .null
+  let j := (TaxKernel.K.«assets».arr g.raw).getD k .null
   match crownFact j with
   | none => none
   | some true => some (0, 0, true)
@@ -193,7 +195,7 @@ def assessment (g : CanonGlobal) (a : Asset) (k : Nat) : Option (Int × Int × B
         -- Rule31: a positive component or an identified building class establishes a structure,
         -- including a temporary structure whose assessed value is zero.
         let landFacts := if building > 0 || buildingClass j != some "ordinary" then
-          j.setObjVal! "btHasStructures" (toJson true) else j
+          j.setObjVal! TaxKernel.K.«btHasStructures».name (toJson true) else j
         match landPayableBp g { a with kind := .land } landFacts with
         | some lbp =>
           let due := divR .down (10 * ((a.assessed - building) * lbp + building * bbp)) (BP * BP)
@@ -211,15 +213,15 @@ def propF : Family :=
         | some (base, due, reduced) =>
           some (charge .propertyRecurrent
             (if !reduced then "Land tax and building tax (0.1 % each)"
-             else if crownFact ((arrField g.raw "assets").getD k .null) == some true then "Land and building tax (Crown Property exempt)"
+             else if crownFact ((TaxKernel.K.«assets».arr g.raw).getD k .null) == some true then "Land and building tax (Crown Property exempt)"
              else "Land tax and building tax (statutory concessions)")
             base id (fun _ => due)
             (event := s!"asset {k + 1}") (level := .central)
             (statute := if !reduced then "Property Tax Act of Bhutan 2022 ss. 8, 11, 59 (10)-(11), Schedule 1"
-              else if highlandResidence ((arrField g.raw "assets").getD k .null) == some true then
+              else if highlandResidence ((TaxKernel.K.«assets».arr g.raw).getD k .null) == some true then
                 "Property Tax Act of Bhutan 2022 ss. 8, 11, 18-23, 59; Rules on the Property Tax Act 2022 rr. 14-15, 30-40; 2025 and 2026"
               else if (["temporaryAnimalShelter", "temporaryProjectShelter"] : List String).contains
-                  ((buildingClass ((arrField g.raw "assets").getD k .null)).getD "") then
+                  ((buildingClass ((TaxKernel.K.«assets».arr g.raw).getD k .null)).getD "") then
                 "Property Tax Act of Bhutan 2022 ss. 8, 11, 18-20, 59(1); Rules on the Property Tax Act 2022 rr. 14-15, 30-33; 2025 and 2026"
               else "Property Tax Act of Bhutan 2022 ss. 8, 11, 18-23, 59; Rules on the Property Tax Act 2022 rr. 30-40; 2025 and 2026")) }
 
@@ -235,6 +237,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.assets.any (fun a => a.kind.isRealEstate) then
     ["4100 property scope: vacant land tax (Act ss.15-17), overlapping highland/land concessions, other temporary-structure classes, new/improved-building timing and valuation derivation not modelled; assessed input must represent the owner's taxable share"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (propF.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .land, value := 5000000, assessed := 2000000 }] } []).map (·.due) == [2000]
 #guard (propF.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 9000000, assessed := 8000000 }] } []).map (·.due) == [8000]
 #guard (propF.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 9000000, assessed := -1 }] } []).map (·.due) == []

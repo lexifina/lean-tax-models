@@ -1,9 +1,10 @@
 import BaGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
-# BA 2025: Porez na dodanu vrijednost (5111); excises not modelled
+# BA 2025: Porez na dodanu vrijednost (5111); excises not modelled in this pass
 
-Source: PwC Worldwide Tax Summaries, Bosnia and Herzegovina, Corporate - Other taxes, accessed 2025-07-31 (archived copy).
+Source: PwC Worldwide Tax Summaries, Bosnia and Herzegovina, Corporate - Other taxes, accessed 2025-07-31 (an archived copy; `ba/law/pwc_other_wb2025.html`); sha256 in `law/SHA256SUMS`.
 * VAT 17 %, one rate in the whole country; no reduced rate
 * registration: taxable supplies > BAM 100 000 (PwC page reviewed 6 February 2025)
 -/
@@ -16,6 +17,9 @@ def vat : Vat :=
     classOf := fun gd => match gd with
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "Zakon o porezu na dodanu vrijednost BiH (17 %, no reduced rate; registration above BAM 100 000)"
 
@@ -36,6 +40,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the EU-style structure the source describes (health, education, finance, insurance, residential rent), not quoted item by item"] else [])
   ++ (if !g.consumption.isEmpty then ["the act's own text not reached: rates from PwC Worldwide Tax Summaries (reliable secondary host)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 11700 } == 1700
 #guard vat.net { turnover := 100000, sales := [{ good := .other, net := 100000 }] } == 0
 

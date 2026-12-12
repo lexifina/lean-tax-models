@@ -1,5 +1,6 @@
 import ItGlobal.Other
 import TaxKernel.Global2
+import TaxKernel.Keys
 
 /-!
 # Italy 2026: Regione Calabria — Tassa automobilistica regionale (bollo auto) and ONLUS exemption
@@ -58,7 +59,7 @@ amendment to L.R. 30/2002 artt. 2 or 2-bis.
    percentage increases enacted before L. 296/2006 (including Calabria's +10% in L.R. 30/2002 art. 2 c. 1,
    amended L.R. 1/2006 art. 18 c. 1) are recalculated on Tabella 2.
    Resulting +10% tariff (verified against held official +10% tariffario
-   SHA-256
+   `global/europe/it/law/lazio_tariffario2025_g16786_ocr.txt`, SHA-256
    `9e38b65994baf0d5ec6fccfabd91348ec7d4f0c9f274c9668b26a69ca4de9289`):
    Euro 0: 3.30/4.95; Euro 1: 3.19/4.79; Euro 2: 3.08/4.62; Euro 3: 2.97/4.46; Euro 4/5/6: 2.84/4.26 EUR/kW
    (<=100 / >100 kW); alternative fuel: 2.84 EUR/kW; minimum 21.02 EUR (whole-EUR floor: 21 EUR).
@@ -69,7 +70,7 @@ amendment to L.R. 30/2002 artt. 2 or 2-bis.
 6. **L. 449/1997 art. 17 c. 5(a)–(b)** (Normattiva `vig=2026-07-01`, SHA-256
    `1b8df4a871f57bbf9ac4205688dd3e5a186068a810873a4e32588726420f694f`), **L. 342/2000 art. 63 c. 1**
    (SHA-256 `fb2859571abe9cec2bbc70aedd54efbbdff36fce2435f9cb8735fe0878f43c9e`), and **D.P.R. 39/1953 art. 20**
-   (held official 2026 copy, SHA-256
+   (held official 2026 copy `owners/IT/sources/electric_code_art20_2026.html`, SHA-256
    `ce5fd55955cb0e993a13fcc405a4d370fb314f0f93fdf322769d3bae9f9ef1fc`).
 
 ## Provision Conditions Checklist
@@ -137,7 +138,7 @@ def optBoolCascade (vJson cJson gJson : Json) (keys : List String) (default : Bo
       | none => default
 
 /-- Company JSON sub-object (or null when absent). -/
-def companyJson (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJson (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 
 /-- Calabria +10% autovetture row helper (L.R. Calabria 30/2002 art. 2 c. 1 on L. 296/2006 art. 1 c. 321 Tabella 2). -/
 def calRow (lo hi a b : Int) (st : String) : VehicleTax :=
@@ -180,7 +181,7 @@ def meetsDisplacementLimit (v : Vehicle) : Bool :=
   | .lpg | .cng | .hybrid | .pluginHybrid | .hydrogen => 0 < v.engineCcm && v.engineCcm ≤ 1400
   | .other | .unknown => false
 
-/-- True when a Calabria exclusive-gas vehicle has a fractional annual period (incomplete). -/
+/-- True when a Calabria exclusive-gas vehicle has a fractional annual period (grade C incomplete). -/
 def calGasPeriodIncomplete (g : CanonGlobal) (v : Vehicle) (j : Json) : Bool :=
   isCalabriaRegion v.region && ItGlobal.Other.exclusiveGasEligible v j &&
     0 < v.months && v.months < 12 &&
@@ -294,26 +295,33 @@ private def sumCal (jsonStr : String) : Int :=
   (charges (mkCanon jsonStr)).foldl (fun acc c => acc + (c.gross - c.credit)) 0
 
 -- 1. 75 kW, Euro 6, petrol, 1199 cc, Calabria ONLUS (substantive c. 1): exempt = 0 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumCal "{\"schema\":\"global/2.0\",\"id\":\"t1\",\"country\":\"IT\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"t1\",\"country\":\"IT\",\"year\":2026,\"revenue\":200000,\"profit\":30000,\"calBolloOnlus\":true,\"vehicles\":[{\"kind\":\"car\",\"fuel\":\"petrol\",\"engineKw\":75,\"engineCcm\":1199,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Calabria\"}]}}" == 0
 
 -- 2. Same 75 kW 1199 cc car with literal c. 3(c) deleted-register enforcement: 75 * 2.84 = 213 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumCal "{\"schema\":\"global/2.0\",\"id\":\"t2\",\"country\":\"IT\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"t2\",\"country\":\"IT\",\"year\":2026,\"revenue\":200000,\"profit\":30000,\"calBolloOnlus\":true,\"calBolloStrictRegisterProof\":true,\"vehicles\":[{\"kind\":\"car\",\"fuel\":\"petrol\",\"engineKw\":75,\"engineCcm\":1199,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Calabria\"}]}}" == 213
 
 -- 3. Petrol 1200 cc (exact boundary) = 0 EUR; petrol 1201 cc (above c. 5 limit) = 213 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumCal "{\"schema\":\"global/2.0\",\"id\":\"t3a\",\"country\":\"IT\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"t3a\",\"country\":\"IT\",\"year\":2026,\"calBolloOnlus\":true,\"vehicles\":[{\"kind\":\"car\",\"fuel\":\"petrol\",\"engineKw\":75,\"engineCcm\":1200,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Calabria\"}]}}" == 0
 #guard sumCal "{\"schema\":\"global/2.0\",\"id\":\"t3b\",\"country\":\"IT\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"t3b\",\"country\":\"IT\",\"year\":2026,\"calBolloOnlus\":true,\"vehicles\":[{\"kind\":\"car\",\"fuel\":\"petrol\",\"engineKw\":75,\"engineCcm\":1201,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Calabria\"}]}}" == 213
 
 -- 4. LPG 1400 cc (exact c. 5 boundary) = 0 EUR; LPG 1401 cc = 213 EUR (75 * 2.84)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumCal "{\"schema\":\"global/2.0\",\"id\":\"t4a\",\"country\":\"IT\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"t4a\",\"country\":\"IT\",\"year\":2026,\"calBolloOnlus\":true,\"vehicles\":[{\"kind\":\"car\",\"fuel\":\"lpg\",\"engineKw\":75,\"engineCcm\":1400,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Calabria\"}]}}" == 0
 #guard sumCal "{\"schema\":\"global/2.0\",\"id\":\"t4b\",\"country\":\"IT\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"t4b\",\"country\":\"IT\",\"year\":2026,\"calBolloOnlus\":true,\"vehicles\":[{\"kind\":\"car\",\"fuel\":\"lpg\",\"engineKw\":75,\"engineCcm\":1401,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Calabria\"}]}}" == 213
 
 -- 5. Single-vehicle cap (c. 5): two 75 kW 1199 cc petrol cars -> 1st exempt (0), 2nd taxed (213) = 213 EUR total
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumCal "{\"schema\":\"global/2.0\",\"id\":\"t5\",\"country\":\"IT\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"t5\",\"country\":\"IT\",\"year\":2026,\"calBolloOnlus\":true,\"vehicles\":[{\"kind\":\"car\",\"fuel\":\"petrol\",\"engineKw\":75,\"engineCcm\":1199,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Calabria\"},{\"kind\":\"car\",\"fuel\":\"petrol\",\"engineKw\":75,\"engineCcm\":1199,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Calabria\"}]}}" == 213
 
 -- 6. Sanitary-transport derogation (c. 6): 2000 cc sanitary vehicle + 1199 cc service car -> BOTH exempt = 0 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumCal "{\"schema\":\"global/2.0\",\"id\":\"t6\",\"country\":\"IT\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"t6\",\"country\":\"IT\",\"year\":2026,\"calBolloOnlus\":true,\"vehicles\":[{\"kind\":\"car\",\"fuel\":\"diesel\",\"engineKw\":110,\"engineCcm\":2000,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Calabria\",\"calBolloSanitaryTransport\":true},{\"kind\":\"car\",\"fuel\":\"petrol\",\"engineKw\":75,\"engineCcm\":1199,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Calabria\"}]}}" == 0
 
 -- 7. 2026 D.Lgs. 117/2017 ETS repeal denial: 213 EUR; non-ONLUS Calabria company: 213 EUR; Lazio vehicle: 0 (untouched)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumCal "{\"schema\":\"global/2.0\",\"id\":\"t7a\",\"country\":\"IT\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"t7a\",\"country\":\"IT\",\"year\":2026,\"calBolloOnlus\":true,\"calBolloEtsTransitionDenied\":true,\"vehicles\":[{\"kind\":\"car\",\"fuel\":\"petrol\",\"engineKw\":75,\"engineCcm\":1199,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Calabria\"}]}}" == 213
 #guard sumCal "{\"schema\":\"global/2.0\",\"id\":\"t7b\",\"country\":\"IT\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"t7b\",\"country\":\"IT\",\"year\":2026,\"vehicles\":[{\"kind\":\"car\",\"fuel\":\"petrol\",\"engineKw\":75,\"engineCcm\":1199,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Calabria\"}]}}" == 213
 #guard sumCal "{\"schema\":\"global/2.0\",\"id\":\"t7c\",\"country\":\"IT\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"t7c\",\"country\":\"IT\",\"year\":2026,\"calBolloOnlus\":true,\"vehicles\":[{\"kind\":\"car\",\"fuel\":\"petrol\",\"engineKw\":75,\"engineCcm\":1199,\"euroClass\":6,\"firstRegYear\":2022,\"region\":\"Lazio\"}]}}" == 0

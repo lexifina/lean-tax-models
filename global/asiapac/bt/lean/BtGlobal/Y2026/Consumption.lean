@@ -1,9 +1,11 @@
 import BtGlobal.Consumption
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Bhutan 2026: excise tax (5121; specific-amount dates partly computed)
 
-Excise Tax Act of Bhutan 2025 (drc.gov.bt, archived), s. 2: in force 1 January
+Excise Tax Act of Bhutan 2025 (drc.gov.bt, archived asiapac/bt/law/bt_excise_tax_act_2025.pdf), s. 2: in force 1 January
 2026; s. 5 repeals the earlier green-tax provisions; GST Act Schedule X ends sales tax from the start date. Section 53: the rates of
 column (5) of Schedule 1, a sum per unit of column (4) or a percentage of the value; s. 58: the value of imported goods with
 ad valorem rates is the FOB value. Schedule 1: beer, wine, cider and spirits (2203-2208) Nu.1200 per litre of pure alcohol
@@ -12,7 +14,7 @@ amounts, classified fuel and five exact non-alcoholic beverage classes are compu
 below within their stated date and assessment scope. Six exact heading 2404 percentage classes are computed from the same assessment
 bases. Three exact tobacco count classes are computed for January-June 2026;
 nine exact net-weight classes are computed for that period when the result is whole BTN.
-Other count/mass classes and fractional-BTN results remain uncomputed. See and TOBACCO_MASS_2026.md. Source and beverage conditions
+Other count/mass classes and fractional-BTN results remain uncomputed. See owners/BT/TOBACCO_COUNT_2026.md and TOBACCO_MASS_2026.md. Source and beverage conditions: owners/BT/BEVERAGE_EXCISE_2026.md.
 Domestic petrol and classified HSD use supplied ex-factory value; exact gas oils
 have a zero rate. Ordinary imported positive-rate assessments use whole-BTN
 btExciseFobValue for the complete line under s.58(2) and Rules106-107; generic
@@ -20,12 +22,12 @@ customsValue is not substituted. Special excise treatments are reported unpriced
 Passenger-vehicle Schedule 1 codes 8703 use supplied assessable FOB or ex-factory
 value; other vehicle families and transfer/import GST remain outside this excise
 component. Eighteen HS8702/8704 percentage classes also use these assessment
-bases where the result is whole BTN. Sources and conditions
-
+bases where the result is whole BTN. Sources and conditions: owners/BT/VEHICLE_EXCISE_2026.md
+and owners/BT/TRANSPORT_EXCISE_2026.md.
 Specific-rate alcohol/cigarette calculations use only valid dates in January-June 2026; section 55 says
 "shall be adjusted on 1 July 2026" and section 57 requires publication of "the adjusted amount".
 That publication remains unread. Later or undated specific-rate lines are uncomputed, not exempt;
-no annual allocation is invented. Source, date convention and conditions
+no annual allocation is invented. Source, date convention and conditions: owners/BT/EXCISE_DATES_2026.md.
 -/
 
 namespace BtGlobal.Y2026
@@ -70,7 +72,7 @@ def fuelOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
   if s.good != .petrol && s.good != .diesel then .none else
   if !fuelDate26 x.date then
     .unknown "date is invalid or outside the 2026 rule year" else
-  let treatment := match j.getObjVal? "btExciseTreatment" with
+  let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
     | .ok .null => "ordinary"
     | .ok (.str s) => s
@@ -95,7 +97,7 @@ def fuelOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
           (if hs == "" then "2710.12.10" else hs) ++
           "; Rules 2026 rr.112-114: domestic ex-factory value; ordinary release for consumption")
     | .flag true =>
-      let fob := ((j.getObjVal? "btExciseFobValue").toOption.bind fun value => value.getInt?.toOption).getD (-1)
+      let fob := ((j.getObjVal? TaxKernel.K.«btExciseFobValue».name).toOption.bind fun value => value.getInt?.toOption).getD (-1)
       if fob < 0 then
         .unknown "imported fuel requires FOB valuation under s.58(2); generic customsValue is insufficient" else
       .due fob (divR .down (bp * fob) BP)
@@ -106,7 +108,7 @@ def fuelOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
 
 def fuelCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, v), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match fuelOutcome26 g s x c v j with
     | .due value tax statute => some (flatCharge .excise "Excise tax on classified fuel" tax
         (event := s!"line {i + 1} ({s.good.name})") (base := value) (bearer := .consumer) (statute := statute))
@@ -114,7 +116,7 @@ def fuelCharges26 (g : CanonGlobal) : List Charge :=
 
 def fuelNotes26 (g : CanonGlobal) : List String :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, v), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match fuelOutcome26 g s x c v j with
     | .unknown why => some s!"5121 domestic fuel: line {i + 1}: {why}; not computed"
     | _ => none
@@ -169,7 +171,7 @@ def passengerOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     .unknown "passenger-vehicle HS contains invalid characters" else
   if s.good != .other then .unknown "passenger-vehicle HS conflicts with the supplied consumption category" else
   if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
-  let treatment := match j.getObjVal? "btExciseTreatment" with
+  let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
     | .ok .null => "ordinary"
     | .ok (.str q) => q
@@ -183,7 +185,7 @@ def passengerOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     if bp == 0 then .due 0 0 (law ++ ": 0%; base not valued") else
     match readOrigin g j s with
     | .flag true =>
-      let fob := ((j.getObjVal? "btExciseFobValue").toOption.bind fun value => value.getInt?.toOption).getD (-1)
+      let fob := ((j.getObjVal? TaxKernel.K.«btExciseFobValue».name).toOption.bind fun value => value.getInt?.toOption).getD (-1)
       if fob < 0 then .unknown "imported vehicle requires resolved whole-BTN btExciseFobValue under s.58(2)" else
       .due fob (divR .down (bp * fob) BP)
         (law ++ "; Rules 2026 rr.106-107,115: supplied assessable FOB value in BTN; ordinary import release")
@@ -195,7 +197,7 @@ def passengerOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
 
 def passengerCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, v), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match passengerOutcome26 g s x c v j with
     | .due value tax statute => some (flatCharge .excise "Excise tax on classified passenger vehicles" tax
         (event := s!"line {i + 1} ({s.good.name})") (base := value) (bearer := .consumer) (statute := statute))
@@ -203,7 +205,7 @@ def passengerCharges26 (g : CanonGlobal) : List Charge :=
 
 def passengerNotes26 (g : CanonGlobal) : List String :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, v), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match passengerOutcome26 g s x c v j with
     | .unknown why => some s!"5121 passenger vehicle: line {i + 1}: {why}; not computed"
     | _ => none
@@ -226,7 +228,7 @@ def beverageOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
   if s.good != .nonAlcoholic && s.good != .other then
     .unknown "non-alcoholic beverage HS conflicts with the supplied consumption category" else
   if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
-  let treatment := match j.getObjVal? "btExciseTreatment" with
+  let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
     | .ok .null => "ordinary"
     | .ok (.str q) => q
@@ -240,7 +242,7 @@ def beverageOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     if bp == 0 then .due 0 0 (law ++ ": 0%; base not valued") else
     match readOrigin g j s with
     | .flag true =>
-      let fob := ((j.getObjVal? "btExciseFobValue").toOption.bind fun value => value.getInt?.toOption).getD (-1)
+      let fob := ((j.getObjVal? TaxKernel.K.«btExciseFobValue».name).toOption.bind fun value => value.getInt?.toOption).getD (-1)
       if fob < 0 then .unknown "imported beverage requires resolved whole-BTN btExciseFobValue under s.58(2)" else
       .due fob (divR .down (bp * fob) BP)
         (law ++ "; Rules 2026 rr.106-107,115: supplied assessable FOB value in BTN; ordinary import release")
@@ -252,7 +254,7 @@ def beverageOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
 
 def beverageCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, v), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match beverageOutcome26 g s x c v j with
     | .due value tax statute => some (flatCharge .excise "Excise tax on classified non-alcoholic beverages" tax
         (event := s!"line {i + 1} ({s.good.name})") (base := value) (bearer := .consumer) (statute := statute))
@@ -260,7 +262,7 @@ def beverageCharges26 (g : CanonGlobal) : List Charge :=
 
 def beverageNotes26 (g : CanonGlobal) : List String :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, v), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match beverageOutcome26 g s x c v j with
     | .unknown why => some s!"5121 beverage excise: line {i + 1}: {why}; not computed"
     | _ => none
@@ -283,7 +285,7 @@ def nicotineOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
   if s.good != .tobaccoOther && s.good != .other then
     .unknown "heading 2404 product HS conflicts with the supplied consumption category" else
   if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
-  let treatment := match j.getObjVal? "btExciseTreatment" with
+  let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
     | .ok .null => "ordinary"
     | .ok (.str q) => q
@@ -297,7 +299,7 @@ def nicotineOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     if bp == 0 then .due 0 0 (law ++ ": 0%; base not valued") else
     match readOrigin g j s with
     | .flag true =>
-      let fob := ((j.getObjVal? "btExciseFobValue").toOption.bind fun value => value.getInt?.toOption).getD (-1)
+      let fob := ((j.getObjVal? TaxKernel.K.«btExciseFobValue».name).toOption.bind fun value => value.getInt?.toOption).getD (-1)
       if fob < 0 then .unknown "imported heading 2404 product requires resolved whole-BTN btExciseFobValue under s.58(2)" else
       .due fob (divR .down (bp * fob) BP)
         (law ++ "; Rules 2026 rr.106-107,115: supplied assessable FOB value in BTN; ordinary import release")
@@ -309,7 +311,7 @@ def nicotineOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
 
 def nicotineCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, v), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match nicotineOutcome26 g s x c v j with
     | .due value tax statute => some (flatCharge .excise "Excise tax on classified heading 2404 products" tax
         (event := s!"line {i + 1} ({s.good.name})") (base := value) (bearer := .consumer) (statute := statute))
@@ -317,7 +319,7 @@ def nicotineCharges26 (g : CanonGlobal) : List Charge :=
 
 def nicotineNotes26 (g : CanonGlobal) : List String :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, v), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match nicotineOutcome26 g s x c v j with
     | .unknown why => some s!"5121 nicotine excise: line {i + 1}: {why}; not computed"
     | _ => none
@@ -344,14 +346,14 @@ def tobaccoCountOutcome26 (s : Spend) (x : SpendX) (c : CustomsX)
   if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
   if (startDay 2026 x.date) >= (startDay 2026 "2026-07-01") then
     .unknown "specific-rate amount from 1 July 2026 is unread under ss.55-57" else
-  let treatment := match j.getObjVal? "btExciseTreatment" with
+  let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
     | .ok .null => "ordinary"
     | .ok (.str q) => q
     | _ => "unreadable"
   if treatment != "ordinary" then
     .unknown "special excise treatment is not computed; supply the applicable relief assessment separately" else
-  let q := ((j.getObjVal? "quantity").toOption.bind fun value => value.getInt?.toOption).getD (-1)
+  let q := ((j.getObjVal? TaxKernel.K.«quantity».name).toOption.bind fun value => value.getInt?.toOption).getD (-1)
   if q < 0 then .unknown "quantity is missing or invalid; explicit nonnegative whole-stick count required" else
   if q % 1000 != 0 then
     .unknown "quantity must encode a whole number of sticks in thousandths" else
@@ -363,7 +365,7 @@ def tobaccoCountOutcome26 (s : Spend) (x : SpendX) (c : CustomsX)
 
 def tobaccoCountCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, _), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match tobaccoCountOutcome26 s x c j with
     | .due value tax statute => some (flatCharge .excise "Excise tax on classified tobacco sticks" tax
         (event := s!"line {i + 1} ({s.good.name})") (base := value) (bearer := .consumer) (statute := statute))
@@ -371,7 +373,7 @@ def tobaccoCountCharges26 (g : CanonGlobal) : List Charge :=
 
 def tobaccoCountNotes26 (g : CanonGlobal) : List String :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, _), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match tobaccoCountOutcome26 s x c j with
     | .unknown why => some s!"5121 tobacco count excise: line {i + 1}: {why}; not computed"
     | _ => none
@@ -400,14 +402,14 @@ def tobaccoMassOutcome26 (s : Spend) (x : SpendX) (c : CustomsX)
   if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
   if (startDay 2026 x.date) >= (startDay 2026 "2026-07-01") then
     .unknown "specific-rate amount from 1 July 2026 is unread under ss.55-57" else
-  let treatment := match j.getObjVal? "btExciseTreatment" with
+  let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
     | .ok .null => "ordinary"
     | .ok (.str q) => q
     | _ => "unreadable"
   if treatment != "ordinary" then
     .unknown "special excise treatment is not computed; supply the applicable relief assessment separately" else
-  let q := ((j.getObjVal? "massG").toOption.bind fun value => value.getInt?.toOption).getD (-1)
+  let q := ((j.getObjVal? TaxKernel.K.«massG».name).toOption.bind fun value => value.getInt?.toOption).getD (-1)
   if q < 0 then .unknown "massG is missing or invalid; explicit nonnegative net grams required" else
   match tobaccoMassRate26 (hsDigits c.hsRaw) with
   | none => .unknown "mass-class tobacco tariff code is not represented"
@@ -420,7 +422,7 @@ def tobaccoMassOutcome26 (s : Spend) (x : SpendX) (c : CustomsX)
 
 def tobaccoMassCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, _), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match tobaccoMassOutcome26 s x c j with
     | .due value tax statute => some (flatCharge .excise "Excise tax on classified tobacco net weight" tax
         (event := s!"line {i + 1} ({s.good.name})") (base := value) (bearer := .consumer) (statute := statute))
@@ -428,7 +430,7 @@ def tobaccoMassCharges26 (g : CanonGlobal) : List Charge :=
 
 def tobaccoMassNotes26 (g : CanonGlobal) : List String :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, _), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match tobaccoMassOutcome26 s x c j with
     | .unknown why => some s!"5121 tobacco mass excise: line {i + 1}: {why}; not computed"
     | _ => none
@@ -501,7 +503,7 @@ def transportOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     .unknown "transport vehicle HS contains invalid characters" else
   if s.good != .other then .unknown "transport vehicle HS conflicts with the supplied consumption category" else
   if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
-  let treatment := match j.getObjVal? "btExciseTreatment" with
+  let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
     | .ok .null => "ordinary"
     | .ok (.str q) => q
@@ -515,7 +517,7 @@ def transportOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     if bp == 0 then .due 0 0 (law ++ ": 0%; base not valued") else
     match readOrigin g j s with
     | .flag true =>
-      let fob := ((j.getObjVal? "btExciseFobValue").toOption.bind fun value => value.getInt?.toOption).getD (-1)
+      let fob := ((j.getObjVal? TaxKernel.K.«btExciseFobValue».name).toOption.bind fun value => value.getInt?.toOption).getD (-1)
       if fob < 0 then .unknown "imported vehicle requires resolved whole-BTN btExciseFobValue under s.58(2)" else
       if (bp * fob) % BP != 0 then .unknown "assessment contains fractional BTN; monetary precision is not represented" else
       .due fob ((bp * fob) / BP)
@@ -529,7 +531,7 @@ def transportOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
 
 def transportCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, v), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match transportOutcome26 g s x c v j with
     | .due value tax statute => some (flatCharge .excise "Excise tax on classified transport vehicles" tax
         (event := s!"line {i + 1} ({s.good.name})") (base := value) (bearer := .consumer) (statute := statute))
@@ -537,14 +539,14 @@ def transportCharges26 (g : CanonGlobal) : List Charge :=
 
 def transportNotes26 (g : CanonGlobal) : List String :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, v), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match transportOutcome26 g s x c v j with
     | .unknown why => some s!"5121 transport vehicle: line {i + 1}: {why}; not computed"
     | _ => none
 
 /-- Exact HS 85434000 electronic cigarettes and similar personal electric vaporising
 devices: Schedule 1, 20% in 2026. Resolved complete-line valuation; no fractional
-BTN rounding rule. Original quotes and conditions-/
+BTN rounding rule. Original quotes and conditions: owners/BT/DEVICE_EXCISE_2026.md. -/
 def deviceOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     (v : LineValueX) (j : Lean.Json) : CustomsOutcome :=
   let hs := hsDigits c.hsRaw
@@ -555,7 +557,7 @@ def deviceOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     .unknown "vaporising device HS contains invalid characters" else
   if s.good != .other then .unknown "vaporising device HS conflicts with the supplied consumption category" else
   if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
-  let treatment := match j.getObjVal? "btExciseTreatment" with
+  let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
     | .ok .null => "ordinary"
     | .ok (.str q) => q
@@ -568,7 +570,7 @@ def deviceOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
   let law := "Excise Tax Act 2025 ss.2,50,53,58,60, Schedule 1 " ++ hs
   match readOrigin g j s with
   | .flag true =>
-    let fob := ((j.getObjVal? "btExciseFobValue").toOption.bind fun value => value.getInt?.toOption).getD (-1)
+    let fob := ((j.getObjVal? TaxKernel.K.«btExciseFobValue».name).toOption.bind fun value => value.getInt?.toOption).getD (-1)
     if fob < 0 then .unknown "imported device requires resolved whole-BTN btExciseFobValue under s.58(2)" else
     if (bp * fob) % BP != 0 then .unknown "assessment contains fractional BTN; monetary precision is not represented" else
     .due fob ((bp * fob) / BP)
@@ -582,7 +584,7 @@ def deviceOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
 
 def deviceCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, v), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match deviceOutcome26 g s x c v j with
     | .due value tax statute => some (flatCharge .excise "Excise tax on classified vaporising devices" tax
         (event := s!"line {i + 1} ({s.good.name})") (base := value) (bearer := .consumer) (statute := statute))
@@ -590,7 +592,7 @@ def deviceCharges26 (g : CanonGlobal) : List Charge :=
 
 def deviceNotes26 (g : CanonGlobal) : List String :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, v), i) =>
-    let j := (arrField g.raw "consumption")[i]?.getD Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null
     match deviceOutcome26 g s x c v j with
     | .unknown why => some s!"5121 vaporising device: line {i + 1}: {why}; not computed"
     | _ => none
@@ -601,17 +603,19 @@ def exciseFamilies26 : List Family :=
 def exciseNotes26 (g : CanonGlobal) : List String :=
   (if (consumptionV g).any (fun (s, _, c, _) => s.good == .tobaccoOther &&
       !((String.ofList (c.hsRaw.toList.filter Char.isDigit)).startsWith "2404") &&
-      !tobaccoCountClaim26 c.hsRaw && !tobaccoMassClaim26 c.hsRaw) then ["5121 Excise tax: cigars (Nu.40 per stick) and other tobacco (Nu.10,000/kg; chewing tobacco Nu.1,500/kg) not computed (incomplete)"] else [])
+      !tobaccoCountClaim26 c.hsRaw && !tobaccoMassClaim26 c.hsRaw) then ["5121 Excise tax: cigars (Nu.40 per stick) and other tobacco (Nu.10,000/kg; chewing tobacco Nu.1,500/kg) not computed (grade C)"] else [])
   ++ fuelNotes26 g ++ specificNotes26 g ++ passengerNotes26 g ++ beverageNotes26 g ++ nicotineNotes26 g ++ tobaccoCountNotes26 g ++ tobaccoMassNotes26 g ++ transportNotes26 g ++ deviceNotes26 g
 
 def dx26 (y : Nat) (s : Spend) (x : SpendX) : List Int :=
   if (specificDateNote26 s x).isSome then [] else
     (exciseRules26.filter (·.appliesTo y s x)).map (·.duty y s x)
 -- every changed value: 10 l of 5 % beer = 0,5 l pure alcohol x 1200 = 600; 1 l of 40 % spirits = 480; 0,75 l of 12 % wine = 108
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dx26 2026 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := "2026-03-01" } == [600]
 #guard dx26 2026 { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } { date := "2026-03-01" } == [480]
 #guard dx26 2026 { good := .wine, amount := 0, quantity := 750, abvBp := 1200 } { date := "2026-03-01" } == [108]
 -- 20 cigarettes: Nu.10 per stick = 200 in 2026; the 2025 rules give the 100 % sales tax on the price before it (100)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dx26 2026 { good := .cigarettes, amount := 200, quantity := 20000 } { date := "2026-01-01" } == [200]
 #guard BtGlobal.Consumption.dx 2025 { good := .cigarettes, amount := 200, quantity := 20000 } { date := "2025-12-31" } == [100]
 -- year boundary: nothing on 31.12.2025 under the 2026 rules; beer not computed under the 2025 rules

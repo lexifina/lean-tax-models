@@ -26,6 +26,7 @@ def giftFamilies26 : List Family :=
 
 def gg : CanonGlobal := { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 110000000, relation := .unrelated }] }
 -- Unclassified assets lack the facts needed for a PIT assessment.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (giftF26.run [] gg []).map (·.due) == []
 #guard (VnGlobal.Capital.giftF.run [] gg []).map (·.due) == []
 

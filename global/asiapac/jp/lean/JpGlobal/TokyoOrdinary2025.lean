@@ -1,5 +1,7 @@
 import JpGlobal.Property
 import JpGlobal.TokyoLandClass
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tokyo FY2025: ordinary commercial land with effective prior assessment facts
@@ -25,10 +27,10 @@ namespace JpGlobal.TokyoOrdinary2025
 open TaxKernel TaxKernel.Global Lean
 
 def eligible (g : CanonGlobal) (a : Asset) (j : Json) : Bool :=
-  g.year == 2025 && a.kind == .land && strField j "region" == "Tokyo" &&
-    a.statutoryValue > 0 && intField j "landAreaM2" > 0 &&
-    intField j "priorFixedAssetTaxBase" > 0 && intField j "priorCityPlanningTaxBase" > 0 &&
-    !(boolField j "residential" || boolField j "smallNonResidentialRelief") &&
+  g.year == 2025 && a.kind == .land && TaxKernel.K.«region».str j == "Tokyo" &&
+    a.statutoryValue > 0 && TaxKernel.K.«landAreaM2».int j > 0 &&
+    TaxKernel.K.«priorFixedAssetTaxBase».int j > 0 && TaxKernel.K.«priorCityPlanningTaxBase».int j > 0 &&
+    !(TaxKernel.K.«residential».bool j || TaxKernel.K.«smallNonResidentialRelief».bool j) &&
     TokyoLandClass.commercial g.year j
 
 /-- Ordinary commercial bands, then the explicitly FY2025 Tokyo annual cap. -/
@@ -41,7 +43,7 @@ def annualBase (price prior : Int) : Int :=
   min adjusted (prior * 110 / 100)
 
 def charges (g : CanonGlobal) (city : Bool) : List Charge :=
-  let raw := arrField g.raw "assets"
+  let raw := TaxKernel.K.«assets».arr g.raw
   let p := if city then Property.prop1 else Property.prop0
   (g.assets.zipIdx.filter fun (a, i) => p.kinds.contains a.kind &&
     !(TokyoLandClass.blocked g.year a (raw[i]?.getD Json.null))).map fun (a, i) =>

@@ -1,13 +1,15 @@
 import RoTax.Basic
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Romania 2026: self-employed interest deduction cap on non-bank loans (Codul fiscal art. 68 alin. (5) lit. n))
 
-## Primary statutory authority (verified official copy, in force tax year 2026)
+## Primary statutory authority (verified held official copy, in force tax year 2026)
 - Act: Legea nr. 227/2015 privind Codul fiscal (consolidated 2026-11-22)
 - Official URL: https://legislatie.just.ro/Public/DetaliiDocument/171282
-- Held official copy
+- Held official copy: global/y2026/research/src/ro/codfiscal_171282_20261122.html
 - SHA256: 94caae61ffb20d9f037aefe57df7dabe769da19fa9bf2b2113a6bea988be6b80
 
 ## Verbatim provisions (2026)
@@ -111,7 +113,7 @@ def proRataCap (principal rateBp loanDays yearDays : Int) : Int :=
 def disallowedOf (defaultSystem : String) (l : Json) : Int :=
   let sys := strFld l "system" defaultSystem
   if !isSistemReal sys || boolFld l "interestAlreadyAddedBack" false then 0 else
-  let interest := pos (intField l "interest")
+  let interest := pos (TaxKernel.K.«interest».int l)
   if interest == 0 then 0 else
   let usedInAct := boolFld l "usedInActivity" true
   let rawPct := (intOpt l "businessUsePct").getD 100
@@ -126,7 +128,7 @@ def disallowedOf (defaultSystem : String) (l : Json) : Int :=
   if isProfessionalLender lender then personalPart else
   let written := boolFld l "writtenContract" true
   if !written then interest else
-  let principal := pos (intField l "principal")
+  let principal := pos (TaxKernel.K.«principal».int l)
   let bizPrincipal := divR .down (principal * bizPct) 100
   let loanDays := (intOpt l "loanDays").getD 365
   let yearDays := (intOpt l "yearDays").getD 365
@@ -147,15 +149,15 @@ def disallowedOf (defaultSystem : String) (l : Json) : Int :=
   personalPart + rateExcess
 
 private def rawAdultsOf (g : CanonGlobal) : List Json :=
-  let fromHh := (arrField g.household.raw "adults").toList
-  if !fromHh.isEmpty then fromHh else (arrField g.raw "adults").toList
+  let fromHh := (TaxKernel.K.«adults».arr g.household.raw).toList
+  if !fromHh.isEmpty then fromHh else (TaxKernel.K.«adults».arr g.raw).toList
 
 private def hhFallbackLoans (g : CanonGlobal) : List Json :=
-  let fromHh := (arrField g.household.raw "roSeNonBankLoans").toList
-  if !fromHh.isEmpty then fromHh else (arrField g.raw "roSeNonBankLoans").toList
+  let fromHh := (TaxKernel.K.«roSeNonBankLoans».arr g.household.raw).toList
+  if !fromHh.isEmpty then fromHh else (TaxKernel.K.«roSeNonBankLoans».arr g.raw).toList
 
 private def loansForAdult (g : CanonGlobal) (idx : Nat) (rawA : Json) : List Json :=
-  let direct := (arrField rawA "roSeNonBankLoans").toList
+  let direct := (TaxKernel.K.«roSeNonBankLoans».arr rawA).toList
   if !direct.isEmpty then direct
   else if idx == 0 then hhFallbackLoans g
   else []
@@ -163,7 +165,7 @@ private def loansForAdult (g : CanonGlobal) (idx : Nat) (rawA : Json) : List Jso
 private def allLoansWithLegacy (g : CanonGlobal) : List Json :=
   let raws := rawAdultsOf g
   let fromAdults := raws.foldl (fun acc a =>
-    acc ++ (arrField a "roSeNonBankLoans").toList ++ (arrField a "roNonBankLoans").toList) []
+    acc ++ (TaxKernel.K.«roSeNonBankLoans».arr a).toList ++ (TaxKernel.K.«roNonBankLoans».arr a).toList) []
   let fromHh := hhFallbackLoans g
   if fromAdults.isEmpty then fromHh else fromAdults
 
@@ -190,9 +192,9 @@ def adultCharges (g : CanonGlobal) (idx nAdults : Nat) (a : Adult) (rawA : Json)
   let defSys := strFld rawA "roSeSystem" "sistem_real"
   let disallow := loans.foldl (fun s l => s + disallowedOf defSys l) 0
   if disallow ≤ 0 then [] else
-  let se := if a.selfEmployment != 0 then a.selfEmployment else intField rawA "self_employment"
-  let wages := if a.wages != 0 then a.wages else intField rawA "wages"
-  let pension := if a.pension != 0 then a.pension else intField rawA "pension"
+  let se := if a.selfEmployment != 0 then a.selfEmployment else TaxKernel.K.«self_employment».int rawA
+  let wages := if a.wages != 0 then a.wages else TaxKernel.K.«wages».int rawA
+  let pension := if a.pension != 0 then a.pension else TaxKernel.K.«pension».int rawA
   let mw := RoTax.minWage2025
   let capMw := RoTax.cassPfaCapForYear 2026
   let exemptTopUp :=
@@ -277,7 +279,7 @@ def unsupported (g : CanonGlobal) : List String :=
   let hasSnakeSe := (List.range (max g.household.adults.length raws.length)).any fun i =>
     let a := g.household.adults.getD i {}
     let rawA := raws.getD i Json.null
-    !(loansForAdult g i rawA).isEmpty && a.selfEmployment == 0 && intField rawA "self_employment" != 0
+    !(loansForAdult g i rawA).isEmpty && a.selfEmployment == 0 && TaxKernel.K.«self_employment».int rawA != 0
   (if hasFx then
     ["1100 2026 art. 68 alin. (5) lit. n): foreign-currency non-bank loan ceiling cross-references art. 27 alin. (7) lit. b), repealed from 1 Jan 2018 by OUG 79/2017 art. I pct. 4; under the consolidated 2026 text no statutory FX interest-rate ceiling is in force (default fxCapMode=\"repealed_no_cap\" leaves FX business interest deductible; use fxCapMode=\"fx_rate_bp\" with fxCapRateBp or fxCapMode=\"repealed_disallow_all\" for sensitivity comparisons)."]
    else [])
@@ -298,24 +300,28 @@ def family : Family :=
 private def mkLoan (fs : List (String × Json)) : Json := Json.mkObj fs
 
 -- 1. RON non-bank loan: 200,000 principal, 20,000 interest, 6.50% BNR rate -> cap 13,000, disallowed 7,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard disallowedOf "sistem_real"
   (mkLoan [("interest", toJson (20000 : Int)), ("principal", toJson (200000 : Int)), ("bnrRateBp", toJson (650 : Int))]) == 7000
 -- 2. Bank / credit institution loan: outside art. 68(5)(n) -> 0 disallowed
 #guard disallowedOf "sistem_real"
   (mkLoan [("interest", toJson (20000 : Int)), ("principal", toJson (200000 : Int)), ("bnrRateBp", toJson (650 : Int)), ("lenderType", toJson "credit_institution")]) == 0
 -- 3. EUR non-bank loan under literal 2026 text (repealed art. 27(7)(b)) -> 0 disallowed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard disallowedOf "sistem_real"
   (mkLoan [("interest", toJson (20000 : Int)), ("principal", toJson (200000 : Int)), ("currency", toJson "EUR")]) == 0
 -- 4. EUR non-bank loan with counterfactual 4.00% FX cap -> cap 8,000, disallowed 12,000
 #guard disallowedOf "sistem_real"
   (mkLoan [("interest", toJson (20000 : Int)), ("principal", toJson (200000 : Int)), ("currency", toJson "EUR"), ("fxCapMode", toJson "fx_rate_bp"), ("fxCapRateBp", toJson (400 : Int))]) == 12000
 -- 5. No written contract -> full 20,000 disallowed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard disallowedOf "sistem_real"
   (mkLoan [("interest", toJson (20000 : Int)), ("principal", toJson (200000 : Int)), ("bnrRateBp", toJson (650 : Int)), ("writtenContract", toJson false)]) == 20000
 -- 6. 50% personal use -> 10,000 personal disallowed + (10,000 - 6,500) rate excess = 13,500 disallowed
 #guard disallowedOf "sistem_real"
   (mkLoan [("interest", toJson (20000 : Int)), ("principal", toJson (200000 : Int)), ("bnrRateBp", toJson (650 : Int)), ("businessUsePct", toJson (50 : Int))]) == 13500
 -- 7. Income norm (art. 69) -> art. 68(5)(n) does not apply -> 0 disallowed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard disallowedOf "sistem_real"
   (mkLoan [("interest", toJson (20000 : Int)), ("principal", toJson (200000 : Int)), ("bnrRateBp", toJson (650 : Int)), ("system", toJson "norma_venit")]) == 0
 -- 8. Pro-rata 182/365 days on 200,000 at 6.50%: cap = floor(200000*650*182/3650000) = 6,482; 10,000 interest -> 3,518 disallowed

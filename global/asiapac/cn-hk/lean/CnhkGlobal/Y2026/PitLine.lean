@@ -11,7 +11,7 @@ Revenue (Amendment) Ordinance 2026 (Ord. No. 2 of 2026, gazetted 22.5.2026; IRD 
 * **Sch. 2, Sch. 1 (a)**: unchanged (2018/19 on; 2024/25 on). **Sch. 3B, 3F, s. 26C (2A)** and the MPF Schemes
   Ordinance (Cap. 485, consolidation of 5.10.2026) Sch. 2 and 3: unchanged.
 * **Sch. 43** lists no year after 2025/26: no reduction for 2026/27.
-
+Grade A. Builder W2.
 -/
 
 namespace CnhkGlobal.Y2026
@@ -31,15 +31,17 @@ def p26 : Params :=
 def pitLine26 (args : List String) (c : Canon) : Json := Salaries.line p26 args c
 
 def pitEvidence : String :=
-  "IRO Cap. 112 Sch. 4 (2026/27 on), s. 31 (1B) (Ord. 2 of 2026, 22.5.2026; HKLII version 22.5.2026); Sch. 1, 2, 3B, 3F unchanged; Sch. 43 none for 2026/27"
+  "IRO Cap. 112 Sch. 4 (2026/27 on), s. 31 (1B) (Ord. 2 of 2026, 22.5.2026; HKLII version 22.5.2026); Sch. 1, 2, 3B, 3F unchanged; Sch. 43 none for 2026/27 (grade A, builder W2)"
 
 -- IRD Examples (example2627.pdf), 2026/27 columns
 -- Example 1: 380,000 less basic 145,000: NCI 235,000, tax 21,950, no reduction
+-- provenance: official-example (cited, unverified)
 #guard (assess p26 "x" 380000 0 145000).nci == 235000
 #guard (assess p26 "x" 380000 0 145000).due == 21950
 -- Example 2: 500,000 less TVC 60,000; 145,000 + 145,000 + 140,000: NCI 10,000, tax 200
 #guard (assess p26 "x" 500000 60000 430000).due == 200
 -- Example 3 (joint): MPA 290,000 + child 140,000 + additional (s. 31 (1B)) 140,000 + 2 x 82,500 = 735,000: NCI 57,000, tax 1,420
+-- provenance: official-example (cited, unverified)
 #guard (assess p26 "x" 920000 128000 735000).nci == 57000
 #guard (assess p26 "x" 920000 128000 735000).due == 1420
 -- Example 4: 5,300,000 less 210,000; MPA 290,000: progressive 798,000, two-tiered standard 764,400 charged
@@ -47,32 +49,38 @@ def pitEvidence : String :=
 #guard (assess p26 "x" 5300000 210000 290000).standard == 764400
 #guard (assess p26 "x" 5300000 210000 290000).due == 764400
 -- GovHK standard rate zone 2026/27: single 2,132,500; married + 2 children 6,490,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (assess p26 "x" 2132500 0 145000).progressive == 319875
 #guard (assess p26 "x" 2132500 0 145000).standard == 319875
 #guard (assess p26 "x" 6490000 0 570000).progressive == 988400
 #guard (assess p26 "x" 6490000 0 570000).standard == 988400
 
 -- the year boundary (same household through both keys)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute p26 hEx1).total == 21950
 #guard (compute p25 hEx1).total == 21160
 -- MPF unchanged: 380,000 - 18,000 - 145,000 = 217,000: 18,890 (2025/26: 18,100 after the reduction)
 #guard (compute p26 hEx1m).total == 18890
 #guard (compute p26 hEx2).total == 200
 -- married person's allowance 290,000: NCI 310,000: 34,700 (2025/26: 36,120)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute p26 hOne).total == 34700
 -- joint: 850,000 - 290,000 = 560,000: 77,200 (2025/26: 78,620)
 #guard (compute p26 hJoint).total == 77200
 #guard (compute p26 hJoint).mode == "joint"
 -- year of birth: 290,000 + 2 x 140,000: NCI 430,000: 55,100
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute p26 hBirth).total == 55100
 -- s. 31 (1B), new: the year after birth gets the further 140,000 too (2025/26: none, 82,020)
 #guard (compute p26 hNext).total == 55100
 #guard (compute p25 hNext).total == 82020
 -- unchanged where no tax is due in either year
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute p26 hNone).total == (compute p25 hNone).total
 #guard (charges (pitLine26 [] hEx1)).map (·.due) == [21950]
 #guard (charges (pitLine26 [] hEx1)).map (·.credit) == [0]
 -- a company line without a household: the line reads nothing it cannot (no panic), one zero charge
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges (pitLine26 [] { id := "co", raw := Json.null })).map (·.due) == [0]
 
 end CnhkGlobal.Y2026

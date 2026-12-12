@@ -1,4 +1,5 @@
 import JpGlobal.CxxConcepts
+import TaxKernel.Keys
 
 /-!
 National departure-tax rate precision, 2025 and 2026.
@@ -30,7 +31,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
     families := m.families.map wrapFamily
     unsupported := fun a g => m.unsupported a g ++
       (if !g.companyOnly && (CxxConcepts.adultsJ g).any (fun j =>
-          ((CxxConcepts.optStr j ["departureDate"]).getD "").length == 10) then
+          ((CxxConcepts.optStr j [TaxKernel.K.«departureDate».name]).getD "").length == 10) then
         ["Departure taxation: prescribed residence history under Income Tax Act60-2(5), valuation timing, excluded asset rights, loss baskets, deductions, deferral and final return rounding are not fully modelled; yearsResident counts tax years since arrival."]
        else []) }
 

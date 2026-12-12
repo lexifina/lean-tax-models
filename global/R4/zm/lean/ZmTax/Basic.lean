@@ -1,11 +1,14 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Zambia: income tax on individuals, charge year 2025 (1 January - 31 December 2025)
 
 Access tier B: the rate bands are statute (amending Acts read in full), but the consolidated Income Tax Act (Cap. 323)
-and the contribution regulations were not reached (only its search API answers). Sources, National Assembly of Zambia (parliament.gov.zm/acts-of-parliament, PDFs
-fetched 2026-11-20):
+and the contribution regulations were not reached (ZambiaLII document pages answer a Cloudflare challenge to every
+host; only its search API answers). Sources, National Assembly of Zambia (parliament.gov.zm/acts-of-parliament, PDFs
+fetched from the laptop 2026-11-20, sha256 in `zm/law/SHA256SUMS`):
 * Income Tax (Amendment) Act No. 22 of 2023, s. 1 (2): "This Act shall come into operation on 1st January, 2024";
   s. 11 (a): Charging Schedule para 2 (1) item (c) "sixty-one thousand two hundred Kwacha"; (d) "on the balance of so
   much of an individual's income as exceeds sixty-one thousand two hundred Kwacha but does not exceed eighty-five
@@ -23,15 +26,15 @@ Contributions: National Pension Scheme Act 1996 (Cap. 256) with the Pensionable 
 not reached) and National Health Insurance Act 2018 s. 15 (1): "an employee's contribution consisting of the
 employer's contribution and the employee's contribution at a prescribed percentage" (SI 63 of 2019 not reached).
 W5 pattern A (2026-11-20): NAPSA employee contribution modelled from the NAPSA public notice "Revision in Contribution
-Ceiling for the Year 2025" (7 January 2025; archived copy of napsa.co.zm): "the maximum monthly
+Ceiling for the Year 2025" (7 January 2025; Internet Archive copy of napsa.co.zm, `zm/law/w5/`): "the maximum monthly
 deductible employee's contribution amount for the year 2025 has been revised to ZMW1,708.20 and correspondingly, the
 maximum monthly payable employee and employer statutory contribution amount has moved to ZMW3,416.40 ... The NAE
 figure for 2025 has increased to ZMW8,541.00 ... The contribution rate, however, remains unchanged at 10 percent of an
 employee's monthly gross earnings" (half each: NAPSA contributions page "Employee: 5% of gross earnings"). Ceiling
 ZMW 34,164 a month (1,708.20 / 5 % = 4 x NAE 8,541). Its income-tax deductibility (ITA s. 37 and the Charging Schedule
 in the consolidated Act) was not reached: no deduction (unchanged). NHIMA (Act 2018 s. 15 (1), "prescribed percentage")
-stays unsupported: SI 63 of 2019 was reached only as a truncated scan (archived copy cut at 1 MiB; NHIMA site
-404). Input `"w5Contrib": false` drops NAPSA.
+stays unsupported: SI 63 of 2019 was reached only as a truncated scan (Internet Archive copy cut at 1 MiB; NHIMA site
+404; ZambiaLII Cloudflare). Input `"w5Contrib": false` drops NAPSA.
 Unit: individual (para 2 (1) charges "an individual's income").
 -/
 
@@ -42,9 +45,16 @@ open TaxKernel
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (61200, 2000), (85200, 3000), (110400, 3700)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /-- NAPSA employee share: 5 % (500 bp) of gross earnings up to ZMW 34,164 a month (2025 notice, National Pension Scheme Act Cap. 256 & SI 22 of 2000), annual base; nearest whole Kwacha (statute specifies ngwee amounts, e.g. ZMW 1,708.20/mo, with no whole-Kwacha truncation). -/
 def napsa : Contribution := { Contribution.flatCapped "NAPSA" 500 (34164 * 12) with round := Rule.unitHalfUp }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem napsa_valid : TaxKernel.Contribution.wf napsa = true := by decide
+
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard napsa.amount (34164 * 12) = 20498   -- 12 x 1,708.20 = 20,498.40 -> 20,498 nearest whole kwacha
 #guard napsa.amount 1518 = 76              -- 5 % of 1,518 = 75.90 -> 76
 #guard napsa.amount 600000 = 20498
@@ -52,32 +62,37 @@ def napsa : Contribution := { Contribution.flatCapped "NAPSA" 500 (34164 * 12) w
 
 def personTax (ti : Int) : Int := sched.tax Rule.unitDown (pos ti)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard personTax 61200 = 0 ∧ personTax 85200 = 4800 ∧ personTax 110400 = 4800 + 7560
 
 /-- Rental income turnover tax (2025): Charging Schedule para 5 (e) as amended by Income Tax (Amendment) Act No. 22 of 2024
-s. 15 (a) (ii) (in operation 1 Jan 2025; sha256
+s. 15 (a) (ii) (in operation 1 Jan 2025; held `world/B09-southern-africa/zm/law/ita_amend_22_2024.pdf`, sha256
 `9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`):
 "(e) the maximum rate of tax for the turnover received by a person or partnership from the letting of property shall be—
 (i) zero percent per annum on turnover as does not exceed twelve thousand kwacha;
 (ii) four percent per annum on turnover between twelve thousand and eight hundred thousand kwacha;
 (iii) sixteen percent per annum on turnover as exceeds eight hundred thousand kwacha;".
-Graduated bands confirmed by official ZRA Rental Income Tax 2025 brochure (
+Graduated bands confirmed by official ZRA Rental Income Tax 2025 brochure (held `owners/ZM/law/zra/Rental-Income-Tax-2025.pdf`,
 sha256 `3c5dba31047760c0cb1824542fa6623fe0c0ef4f965c9f46b27270fe55e5126d`, annual K1,000,000 worked example = K63,520). -/
 def rentalSched25 : Schedule :=
   Schedule.ofList [(0, 0), (12000, 400), (800000, 1600)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem rentalSched25_valid : TaxKernel.Schedule.wf rentalSched25 = true := by decide
+
 def rentalTax25 (grossRent : Int) : Int := rentalSched25.tax Rule.unitDown (pos grossRent)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rentalTax25 12000 = 0 ∧ rentalTax25 800000 = 31520 ∧ rentalTax25 1000000 = 63520
 
 /-- Employee NHIMA contribution (1 % of basic salary), national statutory employment rule, 2025 and 2026.
-* National Health Insurance Act No. 2 of 2018:
+* National Health Insurance Act No. 2 of 2018 (held `world/B09-southern-africa/zm/law/node7517.txt`):
   - s. 13 (1): "A citizen or established resident who is above eighteen years shall be registered as a member of the Scheme"
   - s. 13 (3): "an employer shall register an employee with the Authority within thirty days"
   - s. 15 (1): "An employer shall pay to the Scheme an employee's contribution consisting of the employer's contribution and the employee's contribution at a prescribed percentage."
   - s. 16 (b): "A citizen or established resident that may be exempted from payment of contributions under the Scheme include— ... (b) an elderly person above the age of 65"
-* National Health Insurance (General) Regulations, SI 63 of 2019 (sha256 `87fd26fae58e7b62550d9480d4292d69b7fb2501ddb91a85072bbf48de2767af`), reg. 3 (2) & reg. 9 (contributions at Third Schedule rates).
-* Official NHIMA Registration Steps reproducing Third Schedule (sha256 `bb4f529e7aa647a5e640bef496011faee13383f682a034120296f2ca275889e9`): "Employee Payroll Based 1% of Basic Salary Monthly" ("Basic Pay 1% Employee Contribution 1% Employer Contribution"). Fixed statutory rate, unchanged in ZambiaLII legislation index for 2025/2026.
+* National Health Insurance (General) Regulations, SI 63 of 2019 (held `R4/fetch/p14/zm_nhi_si63.raw.txt`, sha256 `87fd26fae58e7b62550d9480d4292d69b7fb2501ddb91a85072bbf48de2767af`), reg. 3 (2) & reg. 9 (contributions at Third Schedule rates).
+* Official NHIMA Registration Steps reproducing Third Schedule (held `R4/fetch/p14/zm_nhima_reg.html`, sha256 `bb4f529e7aa647a5e640bef496011faee13383f682a034120296f2ca275889e9`): "Employee Payroll Based 1% of Basic Salary Monthly" ("Basic Pay 1% Employee Contribution 1% Employer Contribution"). Fixed statutory rate, unchanged in ZambiaLII legislation index for 2025/2026.
 * General rule: mandatory for ordinary resident employees aged 19-65 (`a.age > 18 && a.age ≤ 65`) with `a.wages > 0`, unless opted out by `zmNHIMA1/2 = false` or `w5Contrib = false`; `zmNHIMA1/2 = true` overrides age exemption. When `zmBasicSalary1/2` is supplied, uses `min (pos basic) (pos a.wages)`; when absent, uses `pos a.wages` (same base as employer NHIMA in `ZmGlobal/Social.lean`). -/
 def nhimaEmployee (c : Canon) (i : Nat) (a : Adult) : Int :=
   let w5 := (c.bool? "w5Contrib").getD true
@@ -91,7 +106,7 @@ def nhimaEmployee (c : Canon) (i : Nat) (a : Adult) : Int :=
 
 /-- Charitable donations to approved or Government-owned Public Benefit Organisations:
 ITA Cap. 323 s. 41 (1) & (4) as repealed and replaced by Income Tax (Amendment) Act No. 1 of 2009 s. 6
-(sha256 `2564a498f774c20a2466c103ee8c03c4ed2540d7eafc00445fe75440ed0652d0`):
+(held `owners/ZM/law/acts/zm_node3686_ita1_2009.pdf`, sha256 `2564a498f774c20a2466c103ee8c03c4ed2540d7eafc00445fe75440ed0652d0`):
 "(4) A deduction in the charge year under this section shall be allowed before a deduction under sections thirty,
 thirty-one, thirty-two and thirty six and shall not exceed fifteen per centum of the assessable income of a person
 for that charge year." Verified unchanged across all held 2010-2025 Income Tax (Amendment) Acts and ZRA 2025/2026
@@ -105,13 +120,13 @@ def applyCharitable (rem : Int) : List Int → List Int × Int
     ((inc - ded) :: rs, ded + d2)
 
 /-- Persons-with-disability tax credit (2025 & 2026): K7 200 per annum per qualifying individual.
-* Income Tax Act Cap. 323 s. 14 (2)-(3) (sha256
+* Income Tax Act Cap. 323 s. 14 (2)-(3) (held `owners/ZM/law/zm_ita_cap323.pdf`, sha256
   `ee9fc06fdd8bf7f88c345fbb26cb6cf7439731ae65114fe8af18d71aa0d950c2`):
   `"In the case of any individual, the charge of tax on any income referred to in subsection (2) shall be abated by the
   amount of a tax credit, pursuant to the Charging Schedule."`
 * Charging Schedule para 1 (1) (b) as substituted by Income Tax (Amendment) Act No. 43 of 2021 s. 14 (a) (held
-  sha256 `63634f4422d67e262fb6bbc2e1861f15386759536ed223634394ad0bb42cf33d`, pp. 545-546)
-  and amended by Income Tax (Amendment) Act No. 24 of 2022 s. 13 (a) (sha256
+  `R4/fetch/zm9/zm_act_9980.pdf`, sha256 `63634f4422d67e262fb6bbc2e1861f15386759536ed223634394ad0bb42cf33d`, pp. 545-546)
+  and amended by Income Tax (Amendment) Act No. 24 of 2022 s. 13 (a) (held `R4/fetch/zm9/zm_act_10830.pdf`, sha256
   `e86eebd91b5ae7cc4987f897afb5106402cae55ad65f750c74b93f61cf6540f8`, p. 539; verified unchanged for 2025 and 2026 across
   Acts 22/2023, 22/2024, 10/2025 and 17/2025):
   `"(b) seven thousand two hundred Kwacha per annum for a person with a disability registered by the Zambia Agency for
@@ -123,7 +138,7 @@ def adultIsDisabled (c : Canon) (i : Nat) : Bool :=
   let topKey := if i = 0 then "zmDisabled1" else if i = 1 then "zmDisabled2" else ""
   let topFlag := if topKey.isEmpty then false else (c.bool? topKey).getD false
   let adultFlag :=
-    match c.raw.getObjVal? "adults" with
+    match c.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr xs) =>
       if h : i < xs.size then
         let obj := xs[i]
@@ -139,7 +154,7 @@ def adultDisabilityCredit (c : Canon) (i : Nat) (pit : Int) : Int :=
 /-- ITA Cap. 323 s. 30 (1)-(2), replaced by Act No. 22 of 2024 s. 3 from 1 Jan 2025:
 "A loss incurred by a person in a charge year from a source shall be deducted from fifty percent
 of the income of the person from the same source on which the loss was incurred."
-Held official National Assembly PDF (assent 20 Dec 2024;
+Held official National Assembly PDF `R4/fetch/zm9/zm_act_12097.pdf` (assent 20 Dec 2024;
 record https://www.parliament.gov.zm/node/12097), SHA256
 `9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`.
 Applies to 2025 and 2026: Act No. 17 of 2025 s. 4 retains the ordinary same-source restriction.
@@ -155,8 +170,8 @@ def totalDisabilityCredit (c : Canon) : Int :=
 
 def out (c : Canon) : Out :=
   -- Pension benefits are exempt under Constitution of Zambia (Amendment) Act No. 2 of 2016 Arts. 188 (2) & 266
-  -- (sha256 `2953365f...`) and ITA Cap. 323 Second Schedule
-  -- Part IV para 7 (b) & (q) as amended by Act No. 43 of 2021 s. 11 (c).
+  -- (held `owners/ZM/law/acts/zm_node4834_const2_2016.pdf`, sha256 `2953365f...`) and ITA Cap. 323 Second Schedule
+  -- Part IV para 7 (b) & (q) as amended by Act No. 43 of 2021 s. 11 (c) (`R4/fetch/zm9/zm_act_9980.pdf`).
   let rawIncs := c.adults.map adultAssessableIncome
   let (tis, charDed) := applyCharitable (pos c.charitable) rawIncs
   let rt := rentalTax25 c.rentalIncome
@@ -184,6 +199,7 @@ def out (c : Canon) : Out :=
        "Charging Schedule para 1 (1) (b) persons-with-disability tax credit (K7 200/yr, Act No. 24 of 2022 s. 13 (a), unchanged 2025-2026) modelled when adult.disabled / personWithDisability / zapdRegistered or zmDisabled1/2 = true (default false)"])
 
 def country : Country := { code := "ZM", name := "Zambia (charge year 2025)", currency := "ZMW", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

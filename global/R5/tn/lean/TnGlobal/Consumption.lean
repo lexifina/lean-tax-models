@@ -1,10 +1,11 @@
 import TaxKernel.Global2
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Tunisia 2025: TVA (5111); droit de consommation not computed (5121)
 
-Sources (all):
+Sources (all in `R5/tn/law/`, SHA256SUMS):
 * Code de la TVA, DGELF edition "mis à jour au 1er janvier 2022" (`code_tva_2022.pdf`, chaexpert.com mirror):
   art. 7 (19 % on everything not under another rate; 7 % on tableau « B » nouveau; 13 % under art. 7(3) on
   pétrole lampant, gas-oil, fuel-oil (EX 27-10), gaz de pétrole, propane, butane (EX 27-11), domestic low-voltage
@@ -43,6 +44,9 @@ def tvaOf (high : Bool) : Vat :=
       | _ => .standard }
 
 def tva : Vat := tvaOf false
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tva_valid : TaxKernel.Global.Vat.wf tva = true := by decide
 
 /-- Official Tunisian tax administration code, updated1January2025,
 Law88-62arts1-4 and tablepp79-80; taxpoint delivery for domestic goods.
@@ -98,6 +102,7 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .nonAlcoholic) then
     ["droit de consommation: explicit classified beer/bottled wine, domestic statutory value for cigarettes/distilled beverages and fuel grades; 2025 official table. Article5 input credits, article6 suspension, other classifications and import valuation remain unpriced"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tva.embedded { good := .clothing, amount := 11900 } == 1900
 #guard tva.embedded { good := .health, amount := 10700 } == 700
 #guard tva.embedded { good := .diesel, amount := 11300 } == 1300
@@ -105,6 +110,7 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 #guard tva.embedded { good := .electricity, amount := 10700 } == 700
 #guard tva.embedded { good := .petrol, amount := 11900 } == 1900
 -- metered (natural) gas: 19 %, not the art. 7(3) petroleum-gas rate
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tva.embedded { good := .gas, amount := 11900 } == 1900 && (tvaOf true).rateOf .gas == 1900
 #guard tva.embedded { good := .rent, amount := 10000 } == 0
 #guard elecHigh [{ good := .electricity, amount := 1, quantity := 3600001 }] && !elecHigh [{ good := .electricity, amount := 1, quantity := 3600000 }]

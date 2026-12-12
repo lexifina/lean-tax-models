@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Marshall Islands: tax on wages and salaries, Income Tax Act 1989 (48 MIRC Ch. 1) Part II, calendar year 2025
 
-Sources (official: Nitijela, rmiparliament.org):
+Sources (official: Nitijela, rmiparliament.org; files in `mh/law/`):
 * Income Tax Act 1989, consolidation `1989-0050_5.pdf` ("Amended By: ... P.L. 2022-44 P.L. 2024-14 P.L. 2025-34"),
   § 103(1) as it now stands: "a tax of eight percent (8%) upon the first $10,400, to be prorated at $200 per week, or
   $866.67 per month, and twelve percent (12%) upon the amount over $10,400 as prorated by pay period"; (2) 5 % for
@@ -24,8 +25,8 @@ Sources (official: Nitijela, rmiparliament.org):
   periods from its certification, i.e. January-September 2025) or "implementation" (the seven-month implementation
   period delays it to May 2025: January-April and October-December under the 8/12 schedule, May-September under the
   2024 schedule).
-* Social Security Act of 1990 (49 MIRC Ch. 1), consolidation `1990-0075_6.pdf`: § 129(1)(d) contribution
-  "from March 6, 2017, and thereafter 8%" of covered earnings; § 102(k) "'Covered Earnings' means ...
+* Social Security Act of 1990 (49 MIRC Ch. 1), consolidation `1990-0075_6.pdf`: § 129(1)(d) worker's contribution
+  "from March 6, 2017, and thereafter 8%" of covered earnings; § 102(k) "'Covered Earnings' means the worker's ...
   gross earnings during any quarter prior to March 6, 2017 and thereafter for new retirees ten thousand dollars
   (US$10,000)" (garbled; read as a ceiling of $10,000 a quarter, switch `mhSSCap: "none"`); § 132(1) refunds
   contributions "on earnings in excess of the covered earnings, whether from one (1) or more employers".
@@ -36,9 +37,15 @@ open TaxKernel
 
 /-- Monthly bands in cents. The 8/12 schedule of § 103(1) (1989 text, restored by P.L. 2025-34 from 1 October 2025). -/
 def schedOld : Schedule := Schedule.ofList [(0, 800), (86667, 1200)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedOld_valid : TaxKernel.Schedule.wf schedOld = true := by decide
 /-- P.L. 2024-14: 8 % to $1,300 a month, 12 % on the next $10,400 a year ($866.67 a month), 16 % above $26,000 a year
     ($2,166.67 a month). -/
 def sched2024 : Schedule := Schedule.ofList [(0, 800), (130000, 1200), (216667, 1600)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched2024_valid : TaxKernel.Schedule.wf sched2024 = true := by decide
 /-- § 103(3): exemption at or below $693.33 a month. -/
 def exemptMonthCents : Int := 69333
 def usContractorRate : Int := 500
@@ -90,15 +97,18 @@ def out (c : Canon) : Out :=
       "§ 103 dates: the 2024 schedule from its certification (default) or after the seven-month implementation period (mhReading = implementation)"])
 
 def country : Country := { code := "MH", name := "Marshall Islands (Income Tax Act 1989)", currency := "USD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem schedOld_progressive : schedOld.progressive = true := by decide
 theorem sched2024_progressive : sched2024.progressive = true := by decide
 
 /- § 103(3) cliff: $693.33 a month pays nothing; one cent more pays 8 % of the whole $693.34 = $55.47 a month. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthTaxCents "certification" 10 69333 = 0
 #guard monthTaxCents "certification" 10 69334 = 5546
 /- Under the 2024 schedule $2,000 a month pays 8 % of 1,300 + 12 % of 700 = 104 + 84 = 188 a month; under the 8/12
    schedule 8 % of 866.67 + 12 % of 1,133.33 = 69.33 + 136.00 = 205.33. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthTaxCents "certification" 1 200000 = 18800
 #guard monthTaxCents "certification" 10 200000 = 20533
 /- $24,000 a year: 9 x 188 + 3 x 205.33 = 2,307.99 (certification); 4 x 205.33 + 5 x 188 + 3 x 205.33 = 2,377.31. -/

@@ -19,8 +19,8 @@ foreign net result, taxpayer classification and settlement remain uncomputed.
 No gross-to-net assumption or exemption follows from this exclusion. Dates
 are not interpreted as receipts: art57(b), Law32430 from1January2026, needs
 receipt/accrual facts. Full original-language clauses, version dates, hashes
-and both-year conditions: and
-
+and both-year conditions: owners/PE/rental_review/LAW.json and
+owners/PE/foreign_financial/LAW.json.
 -/
 
 namespace PeGlobal.RentalSource

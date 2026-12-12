@@ -1,6 +1,8 @@
 import CoTax.Basic
 import CoGlobal.Y2026.Pit.Basic
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Actual mandatory pension health payment income exclusion, 2025 and 2026
 
@@ -57,7 +59,7 @@ def qualified (c : Canon) (minimumAnnual healthAssessment : Int) : Bool :=
     (paid c).getD 0 <= healthAssessment &&
     match c.adults with
     | [a] =>
-      let j := ((arrField c.raw "adults")[0]?).getD Json.null
+      let j := ((TaxKernel.K.«adults».arr c.raw)[0]?).getD Json.null
       a.pension >= minimumAnnual && a.pension % 12 == 0 &&
         integerField j "pension" == some a.pension
     | _ => false

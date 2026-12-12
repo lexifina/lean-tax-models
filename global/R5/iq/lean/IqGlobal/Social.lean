@@ -5,7 +5,7 @@ import R5Common
 # Iraq 2025: employer social security contributions (2200)
 
 Worker Retirement and Social Security Law No. 18 of 2023 (Official Gazette Al-Waqai' Al-Iraqiyya No. 4734, 28 August
-2023; Ministry of Justice English edition, moj.gov.iq PDF archived 2025-04-30),
+2023; Ministry of Justice English edition, moj.gov.iq PDF archived 2025-04-30, `law/moj_law18_2023_social_security_en.pdf`),
 in force 90 days after publication (final article):
 * art. 14 Second (b)(1): employers' contributions "(12%) twelve per cent of the total wages and allowances the worker
   receives" (8 retirement, 1 injuries, 1 unemployment, 2 health/maternity);
@@ -76,6 +76,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   else if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
   ["employer social security: English MoJ edition of Law 18/2023; Kurdistan Region schemes and public-sector employers not distinguished"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employerBp false false == 1200
 #guard employerBp false true == 2000
 #guard employerBp true false == 3300

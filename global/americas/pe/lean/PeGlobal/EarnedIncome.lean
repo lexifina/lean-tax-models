@@ -1,5 +1,7 @@
 import TaxKernel.Global2
 import PeGlobal.Consumption
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Peru: additional ordinary earned-income records, 2025 and 2026
@@ -14,7 +16,7 @@ art46: "un monto fijo equivalente a siete (7) Unidades Impositivas Tributarias".
 art53: "Hasta5UIT8% ...20UIT14% ...35UIT17% ...45UIT20% ...30%".
 Official URLs https://www.sunat.gob.pe/legislacion/renta/ley/capv.pdf,
 capvi.pdf, capvii.pdf; original words and source hashes in
-Annual SUNAT UIT table:2025 S/5350
+owners/PE/earned_income/LAW.json. Annual SUNAT UIT table:2025 S/5350
 (D.S.260-2024-EF),2026 S/5500(D.S.301-2025-EF), read bothyears.
 
 The existing typed wages/selfEmployment contract supplies classified,
@@ -35,12 +37,12 @@ def typed (i : Income) : Bool := i.kind == .wages || i.kind == .selfEmployment
 def selectedYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
 
 def eligibleInput (g : CanonGlobal) (i : Income) (raw : Json) : Bool :=
-  let adult := ((arrField g.household.raw "adults")[i.person]?).getD Json.null
-  let date := strField raw "date"
+  let adult := ((TaxKernel.K.«adults».arr g.household.raw)[i.person]?).getD Json.null
+  let date := TaxKernel.K.«date».str raw
   g.entity != .company && selectedYear g && typed i && i.amount > 0
     && !i.foreign && i.withheld == 0 && i.person < g.household.adults.length
-    && boolField g.raw "resident" true && boolField g.household.raw "resident" true
-    && boolField adult "resident" true && boolField adult "taxResident" true
+    && TaxKernel.K.«resident».bool g.raw true && TaxKernel.K.«resident».bool g.household.raw true
+    && TaxKernel.K.«resident».bool adult true && TaxKernel.K.«taxResident».bool adult true
     && (date == "" || (Consumption.peDate date && date.startsWith s!"{g.year}-"))
 
 def eligible (g : CanonGlobal) (i : Income) (raw : Json) : Bool :=
@@ -48,11 +50,11 @@ def eligible (g : CanonGlobal) (i : Income) (raw : Json) : Bool :=
     other.person != i.person || other.amount == 0 ||
     (if other.kind == .interest || other.kind == .dividend || other.kind == .rent then
        !other.foreign
-     else eligibleInput g other (((arrField g.raw "incomes")[n]?).getD Json.null)))
+     else eligibleInput g other (((TaxKernel.K.«incomes».arr g.raw)[n]?).getD Json.null)))
 
 def selected (g : CanonGlobal) : CanonGlobal :=
   { g with incomes := g.incomes.zipIdx.filterMap fun (i,n) =>
-      let raw := ((arrField g.raw "incomes")[n]?).getD Json.null
+      let raw := ((TaxKernel.K.«incomes».arr g.raw)[n]?).getD Json.null
       if eligible g i raw then some i else none }
 
 def rules (year : String) : List StackRule :=
@@ -72,7 +74,7 @@ def notes (g : CanonGlobal) : List String :=
   if g.entity == .company || !selectedYear g then [] else
   let gs := selected g
   (if g.incomes.zipIdx.any (fun (i,n) => typed i && i.amount != 0 &&
-      !eligible g i (((arrField g.raw "incomes")[n]?).getD Json.null)) then
+      !eligible g i (((TaxKernel.K.«incomes».arr g.raw)[n]?).getD Json.null)) then
     ["Additional earned-income record not computed: requires a positive domestic amount, an existing adult, resident profile, zero withholding-credit amount and an item date within the assessment year if supplied. Nonresident, foreign, negative, unplaced, withholding-credit or unclassified income in that person's annual profile needs separate rules."] else []) ++
   (if gs.incomes.any (fun i => i.kind == .wages) then
     ["Additional wages receive annual income-tax treatment; employee/employer social contribution bases, affiliation, gratification exclusions and monthly minimums for these income records are not computed."] else [])
@@ -86,7 +88,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
         !(selected g).incomes.isEmpty &&
         g.incomes.zipIdx.all (fun (i,n) => i.kind == .interest || i.kind == .dividend ||
           i.kind == .rent || i.amount == 0 ||
-          eligible g i (((arrField g.raw "incomes")[n]?).getD Json.null))
+          eligible g i (((TaxKernel.K.«incomes».arr g.raw)[n]?).getD Json.null))
       let prior := m.unsupported args g
       (if complete then prior.filter (fun s =>
         s != "additional income items other than interest, dividends and rent: not taxed by this family")

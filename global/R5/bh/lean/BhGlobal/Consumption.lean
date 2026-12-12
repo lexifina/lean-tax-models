@@ -1,10 +1,11 @@
 import TaxKernel.Global2
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Bahrain 2025: VAT (5111); excise tax (5121)
 
-Source: official LLOC Arabic consolidation of VAT Law DL 48/2018 as amended by Law 33/2021, fetched 2026-11-26; https://www.lloc.gov.bh/FullAr/L4818.docx, SHA-256 9848a74ecd7b45aee0ebfb745c9c9f98505d704574eda4f94ebd07de8e00bd81; extracted text, SHA-256 d039df94ff03bfa760be119137823b827efce25333653457424378ab51a2f155.
+Source: official LLOC Arabic consolidation of VAT Law DL 48/2018 as amended by Law 33/2021, fetched 2026-11-26; `law/L4818.docx`, https://www.lloc.gov.bh/FullAr/L4818.docx, SHA-256 9848a74ecd7b45aee0ebfb745c9c9f98505d704574eda4f94ebd07de8e00bd81; extracted text `law/L4818.docx.txt`, SHA-256 d039df94ff03bfa760be119137823b827efce25333653457424378ab51a2f155.
 * 2025 basic rate: art. 3 as replaced by Law 33/2021 art. 3: "تُفرَض الضريبة بنسبة أساسية مقدارها (10%) من قيمة التوريد أو الاستيراد ما لم يرد نص خاص في هذا القانون بالإعفاء من الضريبة أو فرْضِها بنسبة الصفر بالمائة".
 * Commencement: Law 33/2021 art. 5: "يُعمل بأحكام المادة الثالثة من هذا القانون اعتباراً من أول يناير 2022"; effective 2022-01-01, so the 10% standard rate applies in 2025.
 * art. 53 zero rate: 4 preventive and basic health care; 5 medicines and medical equipment; 12 nursery, pre-basic,
@@ -14,18 +15,18 @@ Source: official LLOC Arabic consolidation of VAT Law DL 48/2018 as amended by L
 * art. 54 financial services exempt; art. 55 supplies of bare land and buildings (sale and lease) exempt.
 * The mandatory registration threshold is in the Executive Regulation (not read): not applied.
 Excise: Law No. 40 of 2017 regarding the Excise Tax, LLOC English text "including amendments thereto", published May
-2024, art. 3: "1-Tobacco (100%) 2-Soft Drinks (50%) 3-Energy Drinks (100%)"; base per the
+2024 (`law/FullEn_K4017.docx`), art. 3: "1-Tobacco (100%) 2-Soft Drinks (50%) 3-Energy Drinks (100%)"; base per the
 GCC Unified Excise Tax Agreement (Law 39/2017) and Executive Regulation (Minister of Finance Decision 17/2017, OG 3346
-of 28/12/2017) art. 4(d): the value is the retail price (or the standard
+of 28/12/2017, `law/og3346_20171228_excise_reg17_2017.pdf`) art. 4(d): the value is the retail price (or the standard
 price, if higher) "مخصوماً منه الضرائب المشمولة فيها": the price before excise and VAT (`beforeTax`).
 Sweetened drinks: Bahrain taxes none outside art. 3. The Regulation's art. 1 defines only التبغ, المشروبات الغازية
 ("أية مشروبات تحتوي على الغاز باستثناء المياه الغازية غير المنكهة") and مشروبات الطاقة; the 2024 consolidation of the Law
-keeps three items; NBR's executive summary (June 2020) lists the same three, and its
+keeps three items; NBR's executive summary (June 2020, `law/nbr_excise_summary_202006.pdf`) lists the same three, and its
 decisions page (archived 2023-07-02) lists only tax-stamp decisions. Non-carbonated sweetened drinks bear no excise.
-**2025 (re-cite).** NBR excise FAQ as served on 16/02/2025 (nbr.gov.bh/excise_faqs, archive;
-), q. 1.3 "ما هي السلع التي تشملها الانتقائية وكم تبلغ نسبة كل منها؟": "المشروبات الغازية –
+**2025 (pass 3r re-cite).** NBR excise FAQ as served on 16/02/2025 (nbr.gov.bh/excise_faqs, an archived copy;
+`law/bh_nbr_excise_faq_2025.html`), q. 1.3 "ما هي السلع التي تشملها الانتقائية وكم تبلغ نسبة كل منها؟": "المشروبات الغازية –
 بنسبة 50% / مشروبات الطاقة – بنسبة 100% / التبغ ومشتقاته – بنسبة 100%"; q. 1.6 lists as the legislation Law 39/2017, Law
-40/2017 and Decision 17/2017 only (no amending law): the three rates applied all of 2025.
+40/2017 and Decision 17/2017 only (no amending law): the three rates applied all of 2025. Grade B.
 -/
 
 namespace BhGlobal
@@ -37,6 +38,9 @@ def vat : Vat :=
       | .health | .medicines | .education | .transport | .petrol | .diesel | .gas | .food => .zero
       | .financial | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def exciseOf (good : Good) (sub : String) (bp : Int) (what : String) : ExciseRule :=
   { good, sub, name := "الضريبة الانتقائية", adValoremBp := bp, valueBase := .beforeTax, vatBp := 1000,
@@ -82,7 +86,7 @@ def consumption : Family :=
 def consumptionUnsupported (g : CanonGlobal) : List String :=
   (if (consumptionX g).any (fun (s,x) =>
       (x.sub == "statutoryExciseValue" || x.sub == "certifiedDiplomaticExemption") && !tobaccoQualified g s) then
-    [if g.year == 2026 then "5121 incomplete: declared statutory value or diplomatic eligibility requires2026, nonnegative value and tobacco classification" else "5121 incomplete: declared statutory value or diplomatic eligibility requires2025, nonnegative value and tobacco classification"] else []) ++
+    [if g.year == 2026 then "5121 grade C: declared statutory value or diplomatic eligibility requires2026, nonnegative value and tobacco classification" else "5121 grade C: declared statutory value or diplomatic eligibility requires2025, nonnegative value and tobacco classification"] else []) ++
   (if g.consumption.any (·.good == .food) then ["VAT: only the basic foods of the GCC Agreement art. 31 list are zero-rated; all food taken as zero-rated"] else [])
   ++ (if g.entity == .company then ["VAT registration threshold (Executive Regulation) not applied"] else [])
   ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && x.sub == "") then
@@ -90,11 +94,13 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
   ++ (if (consumptionX g).any (fun (s,x) => (s.good == .cigarettes || s.good == .tobaccoOther) && x.sub != "statutoryExciseValue" && x.sub != "certifiedDiplomaticExemption" && x.sub != "retailAtOrAboveReference") then
     ["tobacco excise: the published retail price floor not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 11000 } == 1000
 #guard vat.embedded { good := .medicines, amount := 11000 } == 0
 
 -- 100 % on the price before excise and VAT: 210 = 100 + 100 + 10 % VAT
 -- non-carbonated sweetened drinks: no rule in the list (Law 40/2017 art. 3)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (excise.filter (·.sub == "sweetenedDrinks")).isEmpty
 #guard (excise.getD 1 default).dutyOn { good := .nonAlcoholic, amount := 220 } { sub := "energyDrinks" } == 100
 

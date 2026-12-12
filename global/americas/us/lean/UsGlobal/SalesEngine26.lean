@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # United States: 2026 state sales and use, vehicle and real-estate transfer taxes, parameter engine (nix plan, 30 Nov 2026)
@@ -90,14 +92,14 @@ def keysOf (j : Json) : List String :=
 def isStateCode (s : String) : Bool := s.length == 2 && s.all Char.isUpper
 
 def recState (h j : Json) : String :=
-  let r := strField j "region"
-  if isStateCode r then r else strField h "usState"
+  let r := TaxKernel.K.«region».str j
+  if isStateCode r then r else TaxKernel.K.«usState».str h
 
 /-- Real estate needs its own state code (`region`): a record without one is the model's Los Angeles default
 (UsGlobal/Transfers.lean). -/
 def realtyState (h j : Json) : String :=
-  let r := strField j "region"
-  let s := strField h "usState"
+  let r := TaxKernel.K.«region».str j
+  let s := TaxKernel.K.«usState».str h
   -- model review, 2 Dec 2026 (CALC-US-1): without a region the realty lies in the state the household states (not California)
   if isStateCode r then r else if r == "" && isStateCode s && s != "CA" then s else ""
 
@@ -126,7 +128,7 @@ Illinois; elsewhere, and without a sub-category, the state's rate for the good a
 def subRates : List (String × String × String × Int) := [("IL", "food", "candy", 6250000)]
 
 def goodRate (p : SalesParams) (s : Spend) (j : Json) : Option GoodRate :=
-  match subRates.find? (fun (st, gd, sb, _) => st == p.state && gd == s.good.name && sb == strField j "sub") with
+  match subRates.find? (fun (st, gd, sb, _) => st == p.state && gd == s.good.name && sb == TaxKernel.K.«sub».str j) with
   | some (_, _, sb, r) => some { good := s.good.name ++ "/" ++ sb, rateE8 := r }
   | none => p.goods.find? (·.good == s.good.name)
 
@@ -137,8 +139,8 @@ def salesLine (p : SalesParams) (s : Spend) (j : Json) (i : Nat) : List Charge :
     if gr.rateE8 <= 0 then [] else
     let loc := p.localUniformE8
     let total := gr.rateE8 + loc
-    let excl := hasKey j "taxExclusivePrice"
-    let base := if excl then pos (intField j "taxExclusivePrice") else pos s.amount
+    let excl := TaxKernel.K.«taxExclusivePrice».has j
+    let base := if excl then pos (TaxKernel.K.«taxExclusivePrice».int j) else pos s.amount
     let part := fun (r : Int) => if excl then e8 base r else divR .halfUp (base * r) (100000000 + total)
     [charge .salesTax s!"{p.stateName} sales and use tax" base id (fun _ => part gr.rateE8)
       (event := s!"line {i+1}") (level := .state) (bearer := .consumer)
@@ -179,29 +181,29 @@ the home state's rate for the good on the price, less the tax paid to the other 
 tax as this table computes it, else 0 in a state without a sales tax; when the tax paid is unknown, nothing is charged). -/
 def useLines (table : List (String × SalesParams)) (g : CanonGlobal) (lookupF : String → Option SalesParams) : List Charge :=
   let h := g.household.raw
-  let hst := strField h "usState"
-  let cs := arr (g.raw.getObjValD "consumption")
+  let hst := TaxKernel.K.«usState».str h
+  let cs := arr (g.raw.getObjValD TaxKernel.K.«consumption».name)
   if cs.length != g.consumption.length then [] else
   match lookupF hst with
   | none => []
   | some ph =>
     if !ph.useTax then [] else
     ((g.consumption.zip cs).zipIdx).flatMap fun ((s, j), i) =>
-      let r := strField j "region"
-      if !isStateCode r || r == hst || useExempt s.good || boolField j "usedOutOfState" || deferred ph h j then [] else
+      let r := TaxKernel.K.«region».str j
+      if !isStateCode r || r == hst || useExempt s.good || TaxKernel.K.«usedOutOfState».bool j || deferred ph h j then [] else
       match ph.goods.find? (·.good == s.good.name) with
       | none => []
       | some gr =>
         if gr.rateE8 <= 0 then [] else
         let paid? : Option Int :=
-          if hasKey j "salesTaxPaid" then some (pos (intField j "salesTaxPaid"))
+          if TaxKernel.K.«salesTaxPaid».has j then some (pos (TaxKernel.K.«salesTaxPaid».int j))
           else match lookupF r with
             | some pr => some (isum ((salesLine pr s j i).map (·.due)))
             | none => if noSalesTax.contains r then some 0 else none
         match paid? with
         | none => []
         | some paid =>
-          let base := if hasKey j "taxExclusivePrice" then pos (intField j "taxExclusivePrice") else pos (s.amount - paid)
+          let base := if TaxKernel.K.«taxExclusivePrice».has j then pos (TaxKernel.K.«taxExclusivePrice».int j) else pos (s.amount - paid)
           let t := e8 base gr.rateE8
           if t - paid <= 0 then [] else
           [charge .salesTax s!"{ph.stateName} use tax" base id (fun _ => t - paid)
@@ -209,41 +211,42 @@ def useLines (table : List (String × SalesParams)) (g : CanonGlobal) (lookupF :
             (statute := stmt ph ph.useCite s!"{s.good.name} bought in {r}: {gr.rateE8} x 1e-8 on {base} = {t}, less tax paid there {paid}")]
 
 -- tab vatclass: Illinois candy at 6.25 %, food without a sub-category unchanged
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (subRates.find? (fun (st, gd, sb, _) => st == "IL" && gd == "food" && sb == "candy")).map (·.2.2.2) == some 6250000
 #guard (subRates.find? (fun (st, gd, sb, _) => st == "IL" && gd == "food" && sb == "")).isNone
 
 def engineCharges (table : List (String × SalesParams)) (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := g.household.raw
-  let cs := arr (g.raw.getObjValD "consumption")
+  let cs := arr (g.raw.getObjValD TaxKernel.K.«consumption».name)
   let sales := if cs.length != g.consumption.length then [] else
     ((g.consumption.zip cs).zipIdx).flatMap fun ((s, j), i) =>
       match lookup table (recState h j) with
       | none => []
       | some p => if deferred p h j then [] else salesLine p s j i
-  let hst := strField h "usState"
-  let useVeh := (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j, i) =>
-    let r := strField j "region"
-    if strField j "kind" != "vehicle" || !isStateCode r || r == hst then [] else
+  let hst := TaxKernel.K.«usState».str h
+  let useVeh := (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (j, i) =>
+    let r := TaxKernel.K.«region».str j
+    if TaxKernel.K.«kind».str j != "vehicle" || !isStateCode r || r == hst then [] else
     match lookup table hst with
     | none => []
     | some ph =>
       if !ph.useVehicle || deferred ph h j || (ph.vehE8 <= 0 && ph.vehFlat <= 0) then [] else
       -- no credit for tax paid elsewhere is applied, so the tax is charged only where none was paid there
-      if !(noSalesTax.contains r || (hasKey j "salesTaxPaid" && intField j "salesTaxPaid" == 0)) then [] else
-      let price := pos (intField j "price")
+      if !(noSalesTax.contains r || (TaxKernel.K.«salesTaxPaid».has j && TaxKernel.K.«salesTaxPaid».int j == 0)) then [] else
+      let price := pos (TaxKernel.K.«price».int j)
       let t := e8 price ph.vehE8
       let t := (if ph.vehMax > 0 then min t ph.vehMax else t) + ph.vehFlat
       [charge .salesTax s!"{ph.stateName} motor vehicle tax (vehicle bought in {r})" price id (fun _ => t)
         (event := s!"purchase {i+1}") (level := .state)
         (statute := stmt ph ph.useVehCite s!"vehicle bought in {r} for registration here, price {price} at {ph.vehE8} x 1e-8, no tax paid there")]
-  let buys := (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j, i) =>
-    let k := strField j "kind"
+  let buys := (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (j, i) =>
+    let k := TaxKernel.K.«kind».str j
     match lookup table (if isRealty k then realtyState h j else recState h j) with
     | none => []
     | some p =>
       if deferred p h j then [] else
-      let price := pos (intField j "price")
+      let price := pos (TaxKernel.K.«price».int j)
       (if k == "vehicle" && (p.vehE8 > 0 || p.vehFlat > 0) then
         let t := e8 price p.vehE8
         let t := (if p.vehMax > 0 then min t p.vehMax else t) + p.vehFlat
@@ -256,30 +259,30 @@ def engineCharges (table : List (String × SalesParams)) (g : CanonGlobal) : Lis
           (event := s!"purchase {i+1}") (level := .state)
           (statute := stmt p p.deedCite s!"consideration {price}, paid by the buyer")]
       else []) ++
-      (if isRealty k && p.mortE8 > 0 && hasKey j "mortgage" then
-        let m := pos (intField j "mortgage")
+      (if isRealty k && p.mortE8 > 0 && TaxKernel.K.«mortgage».has j then
+        let m := pos (TaxKernel.K.«mortgage».int j)
         [charge .transactions s!"{p.stateName} mortgage recording tax" m id (fun x => e8 x p.mortE8)
           (event := s!"purchase {i+1}") (level := .state)
           (statute := stmt p p.mortCite s!"mortgage {m} at {p.mortE8} x 1e-8")]
       else [])
-  let sells := (arr (g.raw.getObjValD "disposals")).zipIdx.flatMap fun (j, i) =>
+  let sells := (arr (g.raw.getObjValD TaxKernel.K.«disposals».name)).zipIdx.flatMap fun (j, i) =>
     match lookup table (realtyState h j) with
     | none => []
     | some p =>
-      if deferred p h j || !isRealty (strField j "kind") || p.deedPayer != "seller"
+      if deferred p h j || !isRealty (TaxKernel.K.«kind».str j) || p.deedPayer != "seller"
         || (p.deedUnit <= 0 && p.deedBrackets.isEmpty) then [] else
-      let x := pos (intField j "proceeds")
+      let x := pos (TaxKernel.K.«proceeds».int j)
       [charge .transactions s!"{p.stateName} real estate transfer tax" x id (fun y => deedTax p y)
         (event := s!"disposal {i+1}") (level := .state)
         (statute := stmt p p.deedCite s!"consideration {x}, paid by the seller")]
-  let annual := (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j, i) =>
-    if strField j "kind" != "vehicle" then [] else
+  let annual := (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.flatMap fun (j, i) =>
+    if TaxKernel.K.«kind».str j != "vehicle" then [] else
     match lookup table (recState h j) with
     | none => []
     | some p =>
       if deferred p h j || (p.vehAnnualE8 <= 0 && p.vehAnnualFlat <= 0) then [] else
-      let v := pos (intField j "value")
-      let age := (intField j "vehicleAge").toNat
+      let v := pos (TaxKernel.K.«value».int j)
+      let age := (TaxKernel.K.«vehicleAge».nat j)
       let share : Int := if p.vehAnnualAge.isEmpty then 10000 else
         (p.vehAnnualAge.drop (min age (p.vehAnnualAge.length - 1))).headD 10000
       let t := p.vehAnnualFlat + divR .halfUp (v * share * p.vehAnnualE8) (10000 * 100000000)
@@ -291,12 +294,12 @@ def engineCharges (table : List (String × SalesParams)) (g : CanonGlobal) : Lis
 def engineNotes (table : List (String × SalesParams)) (g : CanonGlobal) : List String :=
   if g.year != 2026 then [] else
   let h := g.household.raw
-  let recs := arr (g.raw.getObjValD "consumption") ++ arr (g.raw.getObjValD "purchases") ++ arr (g.raw.getObjValD "disposals")
-    ++ arr (g.raw.getObjValD "assets")
+  let recs := arr (g.raw.getObjValD TaxKernel.K.«consumption».name) ++ arr (g.raw.getObjValD TaxKernel.K.«purchases».name) ++ arr (g.raw.getObjValD TaxKernel.K.«disposals».name)
+    ++ arr (g.raw.getObjValD TaxKernel.K.«assets».name)
   let ps := recs.filterMap fun j => lookup table (recState h j)
   let uniq := ps.foldl (fun acc p => if acc.any (·.state == p.state) then acc else acc ++ [p]) []
   uniq.map fun p =>
-    s!"5112 incomplete: {p.stateName} 2026 sales and use, vehicle and real-estate transfer taxes by the parameter engine (UsGlobal/SalesEngine26.lean): state rate (and any statewide uniform local rate) only, county and city rates not modelled; the tax is taken as inside each consumption amount unless taxExclusivePrice is given" ++
+    s!"5112 grade C: {p.stateName} 2026 sales and use, vehicle and real-estate transfer taxes by the parameter engine (UsGlobal/SalesEngine26.lean): state rate (and any statewide uniform local rate) only, county and city rates not modelled; the tax is taken as inside each consumption amount unless taxExclusivePrice is given" ++
       (if p.notModelled.isEmpty then "" else "; not modelled: " ++ "; ".intercalate p.notModelled)
 
 end UsGlobal.SalesEngine26

@@ -1,6 +1,7 @@
 import FiGlobal.Y2026.Model
 import FiGlobal.Social
 import FiGlobal.Y2026.Pit.Legacy
+import TaxKernel.Keys
 
 /-!
 Published employer contribution profile, separately selected by
@@ -21,12 +22,12 @@ open TaxKernel TaxKernel.Global Lean
 def enabled (args : List String) : Bool := args.contains "--euromod-employer"
 
 def adultsRaw (c : Canon) : List Json :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr xs) => xs.toList
   | _ => []
 
 def fullYear (j : Json) : Bool :=
-  match j.getObjVal? "employmentMonths" with
+  match j.getObjVal? TaxKernel.K.«employmentMonths».name with
   | .error _ => true
   | .ok v => v == toJson (12 : Nat)
 
@@ -77,11 +78,11 @@ def attach (args : List String) (c : Canon) (j : Json) : Json :=
   else
     match j with
     | .obj _ =>
-      let detail := match j.getObjValD "detail" with
+      let detail := match j.getObjValD TaxKernel.K.«detail».name with
         | .obj xs => Json.obj xs
         | _ => Json.mkObj []
       let detail' := (fields c).foldl (fun d (k, v) => d.setObjVal! k v) detail
-      j.setObjVal! "detail" detail'
+      j.setObjVal! TaxKernel.K.«detail».name detail'
     | _ => j
 
 def wrap (m : GlobalModel) : GlobalModel :=

@@ -29,6 +29,7 @@ def gJ (s : String) : CanonGlobal :=
 def gK (k : String) (w : Nat) : CanonGlobal :=
   gJ ("{\"id\":\"g\",\"household\":{\"id\":\"g\",\"adults\":[{\"age\":40,\"wages\":" ++ toString w ++ "}],\"children\":[]},\"incomes\":[{\"kind\":\"" ++ k ++ "\",\"amount\":100000}]}")
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard capF26.name == TtGlobal.Capital.capF.name
 #guard ["rent", "interest", "dividend"].all fun k =>
   (capF26.run [] (gK k 1140000) []).isEmpty

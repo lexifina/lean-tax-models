@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Ecuador 2025: Impuesto a la Renta of a resident individual (personas naturales)
@@ -20,7 +21,7 @@ W5 pattern A (2026-11-20): when `ecIessPersonal` is not given, each adult's pers
 wages: Resolución C.D. 515 (30 Mar 2016) Anexo Único, "Primera.- De los trabajadores del sector privado bajo relación
 de dependencia ... Total Aportes 9,45 11,15 20,60" (personal / patronal / total; replacing the C.D. 501 table of 13 Nov
 2015), on the whole materia gravada (no ceiling; Ley de Seguridad Social arts. 11-15 leave the rates to the Consejo
-Directivo). IESS's own copies (iess.gob.ec/documents/10162/...). Later C.D. resolutions were not checked
+Directivo). IESS's own copies (iess.gob.ec/documents/10162/...), `ec/law/w5/`. Later C.D. resolutions were not checked
 for changes to the private-sector totals. The contribution (given or computed) is now also reported as employeeSocial;
 `"w5Contrib": false` restores the earlier outputs (no computed default, employeeSocial 0).
 -/
@@ -36,6 +37,9 @@ def tabla2025 : List CumRow :=
 def bands2025 : Schedule :=
   Schedule.ofList [(0, 0), (12081, 500), (15387, 1000), (19978, 1200), (26422, 1500), (34770, 2000), (46089, 2500),
     (61359, 3000), (81817, 3500), (108810, 3700)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem bands2025_valid : TaxKernel.Schedule.wf bands2025 = true := by decide
 
 /-- The printed table, applied literally (tax at the fraccion basica + rate on the excess), rounded to the dollar. -/
 def tax2025 (base : Int) : Int := divR .halfUp (cumTicks tabla2025 base) BP
@@ -67,7 +71,7 @@ def person (wage se rent interest iess expenses canasta : Int) (age : Nat) : Per
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
-  /- W5 (sweep P2-6): the household-total employee contribution is allotted to the adults in
+  /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
   proportion to their wages (each person's own contribution is deducted from that person's income); it was halved, which
   gave a one-earner couple half its deduction. Halves only when nobody has wages. -/
   let socW : List Int := c.adults.map (fun a => pos a.wages)
@@ -108,6 +112,7 @@ def country : Country :=
   { code := "EC", name := "Ecuador (Impuesto a la Renta, personas naturales)", currency := "USD", year := "2025",
     compute := out }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tax2025 12081 == 0
 #guard tax2025 15387 == 165
 #guard tax2025 108810 == 24316

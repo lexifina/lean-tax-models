@@ -1,4 +1,7 @@
 import ClGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Chile 2025: 1200 primera categoría and impuesto adicional (pilot, unchanged)
@@ -11,7 +14,7 @@ import ClGlobal.Pit
     turnover ≤ 75,000 UF (LIR art. 14 D N° 1 letra (b)); the proPyme flag is accepted but not required).
   - art. 58 N° 2: impuesto adicional "con tasa del 35%" on dividends to non-residents; art. 63: credit = the
     first-category rate on the amounts in the base, and the non-treaty restitution "una cantidad equivalente al 35%
-    del monto del referido crédito"; art. 59: royalties 30 % (inc. 1), interest 35 % (inc. 4); services N° 2 15 % (engineering, technical and
+    del monto del referido crédito"; art. 59: royalties 30 % (inc. 1), interest 35 % (inc. 4); pass 7: services N° 2 15 % (engineering, technical and
     professional services, "sea que se presten en Chile o el exterior"; other services abroad 35 %).
 -/
 
@@ -48,6 +51,7 @@ def adicionalDividend (t div : Int) (restitution : Bool := true) : Int :=
   let credit := divR .down (t * base) BP
   pos (divR .down (3500 * base) BP - credit + (if restitution then divR .down (3500 * credit) BP else 0))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard adicionalDividend 2700 7300 == 1745
 
 def whtOther : Wht :=
@@ -56,14 +60,17 @@ def whtOther : Wht :=
               { kind := .interest, rateBp := 3500, statute := "LIR art. 59 inc. 4 (35 %)" },
               { kind := .services, rateBp := 1500, statute := "LIR art. 59 inc. 4 N° 2: trabajos de ingeniería o técnicos y servicios profesionales o técnicos, en Chile o el exterior (15 %)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem whtOther_valid : TaxKernel.Global.Wht.wf whtOther = true := by decide
+
 def corporate : Family :=
   { name := "1200 primera categoría, impuesto adicional", covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let r := idpc g.company
-      let rawCo := g.raw.getObjValD "company"
-      let rawPay := arrField rawCo "paymentsAbroad"
-      let foreignDividends := intField rawCo "foreignDividendsReceived" 0
+      let rawCo := g.raw.getObjValD TaxKernel.K.«company».name
+      let rawPay := TaxKernel.K.«paymentsAbroad».arr rawCo
+      let foreignDividends := TaxKernel.K.«foreignDividendsReceived».int rawCo 0
       let co := eligibleLossInput r g.company foreignDividends
       let rateStatute := if isProPyme co then
         "LIR art. 20 inc. 1: Pro Pyme (art. 14 D) 12,5 % (Ley 21.755 art. 25, ejercicio 2025)"
@@ -71,7 +78,7 @@ def corporate : Family :=
       [r.citCharge co (rateStatute ++ "; LIR art. 31 N° 3: supplied eligible CPI-adjusted loss balance offsets only the non-dividend base")]
       ++ ((co.paymentsAbroad.zipIdx.filter fun (p, _) => p.kind == .dividend).map fun (p, i) =>
             -- LIR art. 63 inc. final (version 2026-10-17): treaty resident exempt from 35 % credit restitution
-            let hasTreaty := boolField (rawPay.getD i Lean.Json.null) "treaty" false
+            let hasTreaty := TaxKernel.K.«treaty».bool (rawPay.getD i Lean.Json.null) false
             let restit := !isProPyme co && !hasTreaty
             charge (if p.toCompany then .cit else .pit) "Impuesto adicional (dividendos)" p.amount id
               (fun x => adicionalDividend (idpcRate co) x restit) (event := s!"payment {i + 1} (dividend)") (bearer := .withheld)
@@ -88,10 +95,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.company.debt ≠ 0 then ["thin capitalisation (LIR art. 41 F, 35 % on excess interest) not modelled"] else [])
   ++ (if g.company.paymentsAbroad.any (·.kind == .services) then ["services abroad taken as technical or professional (LIR art. 59 N° 2, 15 %): other services 35 % and the art. 59 N° 2 exemptions (freight, commissions on exports ...) not distinguished"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (idpc { profit := 100000000 }).citTax { profit := 100000000 } == 27000000
 -- 2025 fix (2026-11-22): Pro Pyme 12,5 % (was 25 000 000 at 25 %)
 #guard (idpc { profit := 100000000, flags := ["proPyme"], turnover := 500000000 }).citTax { profit := 100000000 } == 12500000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtOther.amount { kind := .services, amount := 1000000 } == 150000
 
 end ClGlobal.Corporate

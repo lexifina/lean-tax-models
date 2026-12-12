@@ -1,13 +1,14 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Bhutan: personal income tax, income year 2025 (calendar year)
 
 Access tier A. Income year 2025 is governed by the Income Tax Act of the Kingdom of Bhutan 2001: the Income Tax Act
-of Bhutan 2025 (DRC, sha256 d264ef94...) s. 2 "comes into force ... 1st
+of Bhutan 2025 (DRC, `bt/law/Income-Tax-Act-of-Bhutan-2025.pdf`, sha256 d264ef94...) s. 2 "comes into force ... 1st
 January 2026" and s. 4 "all provisions of the Income Tax Act of the Kingdom of Bhutan 2001 ... shall continue to apply in
 full force and effect until the date on which this Act comes into force". Text used: "Income Tax Act of the Kingdom of
-Bhutan 2001_Fourth Edition" (Department of Revenue and Customs, drc.gov.bt/acts-policy,
+Bhutan 2001_Fourth Edition" (Department of Revenue and Customs, drc.gov.bt/acts-policy, `bt/law/...Fourth-Edition.pdf`,
 sha256 ef70913c...), which prints the amendments of the Income Tax (Amendment) Act of Bhutan 2020 with footnotes;
 Rules on the Income Tax Act, Fifth Edition (DRC, sha256 05364a73...). Global law holds only the 2001 original
 (basic exemption Nu 100,000): superseded for this year.
@@ -24,6 +25,9 @@ def roundR : Rule := { mode := .halfUp }
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (300000, 1000), (400000, 1500), (650000, 2000), (1000000, 2500), (1500000, 3000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /-- The table as printed (rate column with its fixed amounts), the statute's literal tax. -/
 def printed (x : Int) : Int :=
   if x ≤ 300000 then 0
@@ -35,6 +39,7 @@ def printed (x : Int) : Int :=
 
 /- The printed fixed amounts against the band sums: 10,000 / 47,500 / 117,500 agree; the last row prints 242,499,
 one ngultrum below the band sum 242,500 (English and Dzongkha texts alike), so the literal tax falls at 1,500,000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax roundR 400000 = 10000 ∧ sched.tax roundR 650000 = 47500 ∧ sched.tax roundR 1000000 = 117500
 #guard sched.tax roundR 1500000 = 242500
 #guard printed 1500000 = 242500 ∧ printed 1500001 = 242499 ∧ printed 1500003 = 242500
@@ -61,8 +66,9 @@ def person (literal : Bool) (wages se div rent pf donation education : Int) : In
 
 /-! ## Income year 2026: Income Tax Act of Bhutan 2025 (round D4)
 
-Income Tax Act of Bhutan 2025 (DRC, sha256 d264ef94...), in force 1 January
-2026 (s. 2); Rules on the Income Tax Act of Bhutan 2025 (DRC, drc.gov.bt/wp-content/uploads/2026/01/, sha256 3798a629...; only Rules 47-50, 61-64, 148-150 and 153's first sentence read; its Annexure I
+Income Tax Act of Bhutan 2025 (DRC, `bt/law/Income-Tax-Act-of-Bhutan-2025.pdf`, sha256 d264ef94...), in force 1 January
+2026 (s. 2); Rules on the Income Tax Act of Bhutan 2025 (DRC, drc.gov.bt/wp-content/uploads/2026/01/, `bt/law/d4/
+Rules-ITA-2025.pdf`, sha256 3798a629...; only Rules 47-50, 61-64, 148-150 and 153's first sentence read; its Annexure I
 withholding tables were not opened: they are a referee dataset). Provisions used:
 * Schedule 1 para 1 (individuals): nil to Nu 300,000; "5% of the amount by which the total taxable income exceeds Nu.
   300,000" to 500,000; "Nu. 10,000 plus 10%" to 750,000; "Nu. 35,000 plus 15%" to 1,200,000; "Nu. 102,500 plus 20%" to
@@ -86,11 +92,14 @@ withholding tables were not opened: they are a referee dataset). Provisions used
   approved pension/provident fund. Para 10 separately exempts "Income from deferred annuity scheme by an individual".
   Section 112 treats annuity payments as interest and repayment of capital. A generic adult.pension amount does not
   identify the arrangement or its treatment: the 2026 model leaves that component uncomputed and reports it explicitly.
-  The 2025 exemption under the old Act s. 5.3 is unchanged. Official sources and conditions
+  The 2025 exemption under the old Act s. 5.3 is unchanged. Official sources and conditions: owners/BT/PENSION_SCOPE.md.
 -/
 
 def sched2026 : Schedule :=
   Schedule.ofList [(0, 0), (300000, 500), (500000, 1000), (750000, 1500), (1200000, 2000), (2000000, 2500), (3500000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched2026_valid : TaxKernel.Schedule.wf sched2026 = true := by decide
 
 /-- Schedule 1 para 1 as printed (fixed amounts). -/
 def printed2026 (x : Int) : Int :=
@@ -101,16 +110,20 @@ def printed2026 (x : Int) : Int :=
   else if x ≤ 2000000 then 102500 + divR .halfUp (2000 * (x - 1200000)) BP
   else if x ≤ 3500000 then 262500 + divR .halfUp (2500 * (x - 2000000)) BP
   else 637500 + divR .halfUp (3000 * (x - 3500000)) BP
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched2026_progressive : sched2026.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched2026.tax roundR 500000 = 10000 ∧ sched2026.tax roundR 750000 = 35000 ∧ sched2026.tax roundR 1200000 = 102500 ∧
   sched2026.tax roundR 2000000 = 262500 ∧ sched2026.tax roundR 3500000 = 637500
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [0, 299999, 300001, 456789, 500001, 999999, 1500000, 2500000, 3500001, 9000000].all
   fun x => sched2026.tax roundR x = printed2026 x
 
 /-- s. 44 employment deduction. -/
 def empDeduction (w : Int) : Int := min (divR .down (1500 * pos w) BP) 150000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard empDeduction 600000 = 90000 ∧ empDeduction 1000000 = 150000 ∧ empDeduction 2000000 = 150000
 
 /-- s. 160 credit for the k-th child (0-based). -/
@@ -149,7 +162,7 @@ Default household rentalIncome means gross real-property investment rent of an o
 btRentalSelfOccupied1/2 and btRentalSublet1/2 assert exceptions; btRentalRentPaid1/2
 supplies annual rent paid for subletting. Other s.74 expenses are separate, uncomputed.
 Official https://www.drc.gov.bt/wp-content/uploads/2025/09/Income-Tax-Act-of-Bhutan-2025.pdf
-Held,
+Held world/B11-south-asia/bt/law/Income-Tax-Act-of-Bhutan-2025.pdf,
 SHA256 d264ef946ff736fdacf46b9779851c9f1993a5f31237145b6bbbb29a5be4baa8. -/
 def rentalTaxable2026 (raw : Lean.Json) (suffix : String) (gross : Int) : Int :=
   let rent := pos gross
@@ -179,7 +192,7 @@ def assignCredits (taxes : List Int) (credits : List Int) : List Int :=
 "The employer and employee shall each contribute a minimum of 5% of an employee’s
 monthly basic wage" (s. 225). Section 223: mandatory after probation; earlier by agreement.
 Definition, p. 83: basic wage excludes "overtime, allowances and other benefits".
-Held official 2022 copy:,
+Held official 2022 copy: owners/BT/law/working_conditions2022_archive.pdf.gz,
 SHA256 59e3a1a9d4643b133011b01cb5f0fbce279be60b465ca1b5d49a3a5975588645,
 https://www.moice.gov.bt/wp-content/uploads/2022/06/Regulation-on-Working-Conditions-2022.pdf
 Applied to 2025 and 2026: minimum 5%, not an annually indexed amount.
@@ -233,6 +246,7 @@ def compute2026 (c : Canon) : Out :=
 
 /- A married couple, wages 1,000,000 and 0, two children: taxable 850,000; tax 35,000 + 15,000 = 50,000; credits
 1,250 + 1,000 to the earner: 47,750. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let r := person2026 1000000 0 0 0 0 0 0 0; r.1 = 850000 ∧ r.2.1 = 50000)
 #guard assignCredits [50000, 0] [1250, 1000] = [47750, 0]
 
@@ -246,7 +260,7 @@ gross salary income"; "General Provident Fund (GPF) contributions made to a pens
 plans maintained with a financial institution". For non-NPPF or overseas deputation
 plans the "maximum deductible rate ... shall be limited to the rate of the scheme
 maintained by the National Pension & Provident Fund".
-Held official copy
+Held official copy: world/B11-south-asia/bt/law/Rules-on-the-Income-Tax-Act-Fifth-Edition.pdf
 https://www.drc.gov.bt/wp-content/uploads/2024/11/Rules-on-the-Income-Tax-Act-Fifth-Edition.pdf
 SHA256 05364a7375ee27c0f289fe66bc317a6b20839911b29ec00879f38b11fc1e2644.
 Default assumes a qualifying plan and contributions within the applicable NPPF cap.
@@ -290,11 +304,13 @@ def computeWith (literal : Bool) (c : Canon) : Out :=
 def country : Country :=
   { code := "BT", name := "Bhutan (income years 2025 and 2026)", currency := "BTN", year := "2025, 2026", compute := computeWith false,
     computeWith := fun args c => computeWith (args.contains "--printed") c }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Surcharge cliff: PIT reaches Nu 1,000,000 at a net taxable income of 4,024,999 (band sums, rounded to the ngultrum); one ngultrum of tax
 more brings 100,000 of surcharge. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax roundR 4024998 < 1000000 ∧ sched.tax roundR 4024999 ≥ 1000000
 #guard (let t := sched.tax roundR 4024999; t + surcharge t) - (let t := sched.tax roundR 4024998; t + surcharge t) = 100001
 

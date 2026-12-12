@@ -5,6 +5,8 @@ import IlGlobal.Cover
 import IlGlobal.CxeConcepts
 import IlGlobal.HouseholdConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # IL: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
@@ -28,14 +30,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -55,9 +57,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -84,8 +86,8 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   if g.companyOnly then [] else
   let h := g.household
   (if true then ((let x := h.rentalIncome; let c : Int := 67848; if x ≤ c then [] else (let t := min x (2 * (x - c)); let sc := (if m.year == "2026" then IlTax26.otherScale else IlTax.otherScale); let trackA := sumInts ((split g t).map fun (i, ti) => match h.adults[i]? with | some a => (if a.age ≥ 60 then stackedFrom m args g "wages" [] [(i, ti)] else (let w := pos a.wages + pos a.selfEmployment + pos a.pension; sc.tax Rule.unitHalfUp (w + ti) - sc.tax Rule.unitHalfUp w)) | none => 0); if trackA < pct 1000 x then [flatCharge .pit "מס על הכנסה מהשכרת דירת מגורים (פטור עד התקרה המתואמת)" trackA (event := "household rent") (statute := "Income Tax (Exemption from Tax on Income from Rental of a Residential Apartment) Law 5750-1990 s. 2 (b), (c): above the ceiling the exemption runs to the adjusted ceiling = the ceiling less the excess (ceiling NIS 5,654 a month in 2025 and 2026), the rest taxed at the rates of Ordinance s. 121 (from 31 % for income not from personal exertion below age 60); or Ordinance s. 122 (a): 10 % of the gross rent; the cheaper track") (base := t)] else [charge .pit "מס על הכנסה מהשכרת דירת מגורים (10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household rent") (statute := "Income Tax Ordinance s. 122 (a) (10 % of the gross residential rent); exemption law 5750-1990 ceiling NIS 5,654 a month")]))) else [])
-  ++ (if true then ((h.adults.zipIdx.map fun (a, i) => if 0 < a.selfEmployment then (let w := pos a.wages; let s := pos a.selfEmployment; let band : Int := (if m.year == "2026" then 92436 else 90264); let ceil : Int := (if m.year == "2026" then 622920 else 608340); let mn : Int := (if m.year == "2026" then 41304 else 37608); let x := (if w ≤ 0 && !(boolField g.household.raw "ilSmallBusinessDeduction") then IlGlobal.Cover.seAssessedBase s band mn else if w ≤ 0 then max mn s else s); let top := min x (pos (ceil - w)); let red := min top (pos (band - w)); let full := top - red; if top ≤ 0 then [] else [flatCharge .sscSelf "דמי ביטוח לאומי לעובד עצמאי" (pct 447 red + pct 1283 full) (event := s!"adult {i + 1}") (level := .social) (statute := "חוק הביטוח הלאומי סעיפים 342, 345, לוח י' (4.47 % עד 60 % מהשכר הממוצע, 12.83 % עד ההכנסה המרבית)") (base := top), flatCharge .sscSelf "דמי ביטוח בריאות לעובד עצמאי" (pct 323 red + (if m.year == "2026" then pct 517 full else divR .down (full * (516 + 11 * 517)) (12 * BP))) (event := s!"adult {i + 1}") (level := .social) (statute := "חוק ביטוח בריאות ממלכתי סעיף 14 (3.23 %; שיעור מלא 5.16 % בינואר 2025, 5.17 % מפברואר 2025 ובשנת 2026)") (base := top)]) else []).flatten) else [])
-  ++ (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then (let w := pos a.wages; let s := pos a.selfEmployment; let band : Int := (if m.year == "2026" then 92436 else 90264); let ceil : Int := (if m.year == "2026" then 622920 else 608340); let mn : Int := (if m.year == "2026" then 41304 else 37608); let x := (if w ≤ 0 && !(boolField g.household.raw "ilSmallBusinessDeduction") then IlGlobal.Cover.seAssessedBase s band mn else if w ≤ 0 then max mn s else s); let top := min x (pos (ceil - w)); let red := min top (pos (band - w)); let full := top - red; let c := pct 5200 (pct 447 red + pct 1283 full); let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "ניכוי 52% מדמי הביטוח הלאומי של עובד עצמאי" d (event := s!"adult {i + 1}") (statute := "פקודת מס הכנסה סעיף 47א (52 % מדמי הביטוח הלאומי, ללא דמי ביטוח בריאות)") (base := c)) else none) else none) else [])
+  ++ (if true then ((h.adults.zipIdx.map fun (a, i) => if 0 < a.selfEmployment then (let w := pos a.wages; let s := pos a.selfEmployment; let band : Int := (if m.year == "2026" then 92436 else 90264); let ceil : Int := (if m.year == "2026" then 622920 else 608340); let mn : Int := (if m.year == "2026" then 41304 else 37608); let x := (if w ≤ 0 && !(TaxKernel.K.«ilSmallBusinessDeduction».bool g.household.raw) then IlGlobal.Cover.seAssessedBase s band mn else if w ≤ 0 then max mn s else s); let top := min x (pos (ceil - w)); let red := min top (pos (band - w)); let full := top - red; if top ≤ 0 then [] else [flatCharge .sscSelf "דמי ביטוח לאומי לעובד עצמאי" (pct 447 red + pct 1283 full) (event := s!"adult {i + 1}") (level := .social) (statute := "חוק הביטוח הלאומי סעיפים 342, 345, לוח י' (4.47 % עד 60 % מהשכר הממוצע, 12.83 % עד ההכנסה המרבית)") (base := top), flatCharge .sscSelf "דמי ביטוח בריאות לעובד עצמאי" (pct 323 red + (if m.year == "2026" then pct 517 full else divR .down (full * (516 + 11 * 517)) (12 * BP))) (event := s!"adult {i + 1}") (level := .social) (statute := "חוק ביטוח בריאות ממלכתי סעיף 14 (3.23 %; שיעור מלא 5.16 % בינואר 2025, 5.17 % מפברואר 2025 ובשנת 2026)") (base := top)]) else []).flatten) else [])
+  ++ (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then (let w := pos a.wages; let s := pos a.selfEmployment; let band : Int := (if m.year == "2026" then 92436 else 90264); let ceil : Int := (if m.year == "2026" then 622920 else 608340); let mn : Int := (if m.year == "2026" then 41304 else 37608); let x := (if w ≤ 0 && !(TaxKernel.K.«ilSmallBusinessDeduction».bool g.household.raw) then IlGlobal.Cover.seAssessedBase s band mn else if w ≤ 0 then max mn s else s); let top := min x (pos (ceil - w)); let red := min top (pos (band - w)); let full := top - red; let c := pct 5200 (pct 447 red + pct 1283 full); let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "ניכוי 52% מדמי הביטוח הלאומי של עובד עצמאי" d (event := s!"adult {i + 1}") (statute := "פקודת מס הכנסה סעיף 47א (52 % מדמי הביטוח הלאומי, ללא דמי ביטוח בריאות)") (base := c)) else none) else none) else [])
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -100,7 +102,7 @@ remain in the dated PIT; this charge supplies only the missing5percentagepoints.
 Official sources: https://fs.knesset.gov.il/16/law/16_lsr_299994.pdf ;
 https://fs.knesset.gov.il/18/law/18_lsr_301335.pdf . -/
 def substantialDividend (g : CanonGlobal) : List Charge :=
-  if g.companyOnly || !(boolField g.household.raw "substantialShareholder") then [] else
+  if g.companyOnly || !(TaxKernel.K.«substantialShareholder».bool g.household.raw) then [] else
   let amount := pos g.household.dividends +
     sumInts ((g.incomes.filter (fun i => i.kind == .dividend)).map (fun i => pos i.amount))
   if amount == 0 then [] else
@@ -183,14 +185,14 @@ One who has income not from work pays percentages of it "ולא פחות מהמ�
 def nonWorkerMinimum (m : GlobalModel) (g : CanonGlobal) : List Charge :=
   if g.companyOnly || m.year != "2026" then [] else
   let h := g.household
-  let raws := (arrField h.raw "adults").toList
+  let raws := (TaxKernel.K.«adults».arr h.raw).toList
   h.adults.zipIdx.filterMap fun (a, i) =>
     let j := raws.getD i Lean.Json.null
     let woman := IlTax26.sexOf h i h.adults.length
     let works := a.wages != 0 || a.selfEmployment != 0 || a.pension != 0 ||
-      intField j "employeeShareBenefit" != 0 || intField j "studyFundEmployer" != 0
+      TaxKernel.K.«employeeShareBenefit».int j != 0 || TaxKernel.K.«studyFundEmployer».int j != 0
     if works || a.age < 18 || !(a.age < 62 || (!woman && a.age < 67)) || (woman && h.married) ||
-        boolField j "ilNationalInsuranceExempt" then none else
+        TaxKernel.K.«ilNationalInsuranceExempt».bool j then none else
     some (flatCharge .sscEmployee "דמי ביטוח לאומי ובריאות מינימליים (מי שאינו עובד)" 3192 (event := s!"adult {i + 1} non-worker") (level := .social)
       (statute := "National Insurance Law s. 348 (ב), Schedule 11; National Health Insurance Law s. 14; National Insurance Institute rates from 1 January 2026: 143 a month national insurance and 123 a month health insurance for one who does not work; percentages on income not from work are not computed"))
 

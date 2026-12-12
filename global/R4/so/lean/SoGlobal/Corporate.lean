@@ -1,9 +1,10 @@
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
 # Somalia 2025: corporate income tax (1200) and withholding (generated from `R4/specs/so.json`)
 
-No usable 2025 text for these headings: Law 37 and the 2020 Inland Revenue law OCR held; not mapped. (CIT/WHT): Law No. 37 of 11 May 2025 (Income Tax Law, Somali text, of sharciga_cashuurta_dakhliga_37.pdf): First Schedule art. 3 and 5, art. 91-92, 105-106. The 2020 'Xeerarka Maaliyadda' held is the public financial management regulation (no tax rates).
+No usable 2025 text for these headings: Law 37 and the 2020 Inland Revenue law OCR held; not mapped in this pass. Pass 10 (CIT/WHT): Law No. 37 of 11 May 2025 (Income Tax Law, Somali text, OCR `world/B10-anglophone-africa/so/law/law37_ocr.txt` of sharciga_cashuurta_dakhliga_37.pdf): First Schedule art. 3 and 5, art. 91-92, 105-106. The 2020 'Xeerarka Maaliyadda' held is the public financial management regulation (no tax rates).
 
 Law 37/2025 First Schedule, Qodobka 3-aad "Boqolleeyda Canshuurta Dakhliga ee Lagu Dabaqaayo Shirkadaha (Rate of Income Tax for Corporations): Dakhliga canshuur-galka ah ee Shirkaddaha ee sanad canshuureedka waxa lagu canshuuraayaa boqolkiiba shan iyo toban (15%) oo ah boqolleey siman." (the taxable income of corporations for the tax year is taxed at fifteen percent, a flat rate). Art. 106: the Law enters into force when approved by Parliament and signed by the President (signed 11 May 2025); art. 105 (3) (b): the former law continues to apply to tax obligations for tax years ending before that date.
 
@@ -16,7 +17,11 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Income tax on corporations", sched := Schedule.flat 1500, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 1500149
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
@@ -27,6 +32,10 @@ def whtR : Wht :=
               { kind := .interest, rateBp := 1000, statute := "First Schedule art. 5 (1) (t) (ii): returns on debt claims 10 %" },
               { kind := .royalty, rateBp := 1500, statute := "First Schedule art. 5 (1) (t) (v): royalties and natural-resource fees 15 %" },
               { kind := .services, rateBp := 1000, statute := "First Schedule art. 5 (1) (j) (ii): service fees under art. 92 (1) (t) (paid to a non-resident) 10 %" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 50000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000

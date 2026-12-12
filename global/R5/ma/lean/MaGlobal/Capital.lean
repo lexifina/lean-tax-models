@@ -1,12 +1,14 @@
 import TaxKernel.Global
 import R5Common
 import MaTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Morocco 2025: IR on rents, dividends and real-estate profits (1100, final rates)
 
 The 1.x model taxes salaries only (it reads none of the household's rents, dividends, interest or gains).
-Source: CGI 2025:
+Source: CGI 2025 (`law/cgi2025fr.txt`):
 * art. 73-II-B-5° (LF 60-24): 10 % on gross taxable rents (art. 61-I) below 120 000 dirhams; art. 73-II-C-4°: 15 % on
   gross rents of 120 000 dirhams or more (the rate is chosen by the size of the whole amount).
 * art. 247-XXXVII-C: dividends ("produits des actions") distributed from 1 January 2025: 12,50 %.
@@ -30,34 +32,34 @@ by a Moroccan company subject to IS to a resident individual outside RNR/RNS. A 
 ordinary owner-company loan represented by the composer. Named other instruments stay outside this family.
 The article 69 eligible fees are a supplied fact, zero when none are claimed. -/
 def ordinaryCompanyLoan (g : CanonGlobal) : Bool :=
-  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  let instrument := strField p "instrument"
-  g.entity != .company && strField p "payer" == "company" && boolField p "payerResident" false &&
-    boolField p "borrowerSubjectToIS" true && strField p "beneficiaryBusinessRegime" == "" &&
+  let p := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
+  let instrument := TaxKernel.K.«instrument».str p
+  g.entity != .company && TaxKernel.K.«payer».str p == "company" && TaxKernel.K.«payerResident».bool p false &&
+    TaxKernel.K.«borrowerSubjectToIS».bool p true && TaxKernel.K.«beneficiaryBusinessRegime».str p == "" &&
     (instrument == "" || instrument == "loan")
 
 /-- CGI arts. 14-II and 66-I-B: an unqualified personal interest aggregate denotes an ordinary domestic
 bank deposit. Named instruments, residence, and professional or exempt accounts override that default. -/
 def ordinaryBankDeposit (g : CanonGlobal) : Bool :=
-  let payer := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  let holder := (arrField g.household.raw "adults").toList.getD 0 Lean.Json.null
-  g.entity == .household && boolField holder "resident" true && boolField payer "payerResident" true &&
-    boolField payer "beneficiaryResident" true && strField payer "payer" "bank" == "bank" &&
-    !boolField payer "exempt" &&
-    ["", "termDeposit", "demandDeposit", "investmentDeposit"].contains (strField payer "instrument")
+  let payer := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
+  let holder := (TaxKernel.K.«adults».arr g.household.raw).toList.getD 0 Lean.Json.null
+  g.entity == .household && TaxKernel.K.«resident».bool holder true && TaxKernel.K.«payerResident».bool payer true &&
+    TaxKernel.K.«beneficiaryResident».bool payer true && TaxKernel.K.«payer».str payer "bank" == "bank" &&
+    !TaxKernel.K.«exempt».bool payer &&
+    ["", "termDeposit", "demandDeposit", "investmentDeposit"].contains (TaxKernel.K.«instrument».str payer)
 
 /-- CGI arts. 32-I and 73-II-F-1°/G-3°: actual net profit is the ordinary individual business regime;
 either net-profit regime takes the deposit outside the final personal rate. -/
 def netRegimeDeposit (g : CanonGlobal) : Bool :=
-  let payer := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  let regime := (strField payer "beneficiaryBusinessRegime").toLower
+  let payer := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
+  let regime := (TaxKernel.K.«beneficiaryBusinessRegime».str payer).toLower
   ["rnr", "rns"].contains regime || (regime == "" && g.household.adults.zipIdx.any fun (adult, index) =>
-    let holder := (arrField g.household.raw "adults").toList.getD index Lean.Json.null
-    (adult.selfEmployment != 0 || intField holder "businessRevenue" > 0) && !boolField holder "simplifiedRegime")
+    let holder := (TaxKernel.K.«adults».arr g.household.raw).toList.getD index Lean.Json.null
+    (adult.selfEmployment != 0 || TaxKernel.K.«businessRevenue».int holder > 0) && !TaxKernel.K.«simplifiedRegime».bool holder)
 
 def finalBankDeposit (g : CanonGlobal) : Bool :=
-  let payer := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  ordinaryBankDeposit g && strField payer "beneficiaryBusinessRegime" == "" && !netRegimeDeposit g
+  let payer := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
+  ordinaryBankDeposit g && TaxKernel.K.«beneficiaryBusinessRegime».str payer == "" && !netRegimeDeposit g
 
 def allocatedNetDeposit (g : CanonGlobal) : Bool :=
   ordinaryBankDeposit g && netRegimeDeposit g && g.household.adults.length == 1
@@ -67,9 +69,9 @@ bank deposit of a resident individual under RNR/RNS enters global taxable income
 imposable`) under the progressive scale (`art. 73-I`). -/
 def netDepositTaxable (g : CanonGlobal) : Int :=
   if allocatedNetDeposit g then
-    let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+    let p := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
     let gross := pos g.household.interest
-    gross - min gross (pos (intField p "eligibleArticle69Fees"))
+    gross - min gross (pos (TaxKernel.K.«eligibleArticle69Fees».int p))
   else 0
 
 def routeNetDeposit (g : CanonGlobal) : Canon :=
@@ -84,15 +86,15 @@ profits de source étrangère sont compris dans le revenu global imposable pour 
 revenus et profits de capitaux mobiliers de source étrangère soumis aux taux spécifiques libératoires»; art. 73-II-C-2°:
 «15% ... pour les revenus bruts de capitaux mobiliers de source étrangère». Gross amount, no art. 69 fees. -/
 def foreignCompanyInterest (g : CanonGlobal) : Bool :=
-  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  let holder := (arrField g.household.raw "adults").toList.getD 0 Lean.Json.null
-  let abroad := match p.getObjVal? "payerResident" with | .ok (.bool false) => true | _ => false
-  g.entity != .company && boolField holder "resident" true && strField p "payer" == "company" && abroad
+  let p := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
+  let holder := (TaxKernel.K.«adults».arr g.household.raw).toList.getD 0 Lean.Json.null
+  let abroad := match p.getObjVal? TaxKernel.K.«payerResident».name with | .ok (.bool false) => true | _ => false
+  g.entity != .company && TaxKernel.K.«resident».bool holder true && TaxKernel.K.«payer».str p == "company" && abroad
 
 def fixedIncomeInterest (_assess : Canon → Out) (g : CanonGlobal) : List Charge :=
-  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  let p := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
   let gross := pos g.household.interest
-  let fees := min gross (pos (intField p "eligibleArticle69Fees"))
+  let fees := min gross (pos (TaxKernel.K.«eligibleArticle69Fees».int p))
   let taxable := gross - fees
   let deposit := finalBankDeposit g
   if gross == 0 then [] else if allocatedNetDeposit g then
@@ -120,19 +122,19 @@ def fixedIncomeInterest (_assess : Canon → Out) (g : CanonGlobal) : List Charg
         "CGI 2025 arts. 14-III, 66-I-B, 69, 73-II-G-3° and finality paragraph: 30% on taxable ordinary company-loan interest")]
 
 private def securitiesSales (g : CanonGlobal) : List (Disposal × Lean.Json) :=
-  let records := arrField g.raw "disposals"
+  let records := TaxKernel.K.«disposals».arr g.raw
   g.disposals.zipIdx.filterMap fun (sale, index) =>
     let facts := records[index]?.getD Lean.Json.null
-    let date := strField facts "date"
+    let date := TaxKernel.K.«date».str facts
     if (sale.kind.isShares || sale.kind == .bonds) && (date.isEmpty || date.startsWith (toString g.year ++ "-")) then
       some (sale, facts)
     else none
 
 private def ordinarySecuritiesSale (g : CanonGlobal) (sale : Disposal) (facts : Lean.Json) : Bool :=
-  let holder := (arrField g.household.raw "adults")[sale.person]?.getD Lean.Json.null
-  g.entity == .household && sale.person < g.household.adults.length && boolField holder "resident" true &&
-    strField facts "sourceCountry" "MA" == "MA" && boolField facts "issuerResident" true &&
-    !boolField facts "exempt" && ["", "taxable", "ordinary"].contains (strField facts "accountType")
+  let holder := (TaxKernel.K.«adults».arr g.household.raw)[sale.person]?.getD Lean.Json.null
+  g.entity == .household && sale.person < g.household.adults.length && TaxKernel.K.«resident».bool holder true &&
+    TaxKernel.K.«sourceCountry».str facts "MA" == "MA" && TaxKernel.K.«issuerResident».bool facts true &&
+    !TaxKernel.K.«exempt».bool facts && ["", "taxable", "ordinary"].contains (TaxKernel.K.«accountType».str facts)
 
 private def listedShareTax (g : CanonGlobal) : List Charge :=
   if !g.disposals.any (fun sale => sale.kind == .listedShares) then [] else
@@ -140,8 +142,8 @@ private def listedShareTax (g : CanonGlobal) : List Charge :=
   (List.range g.household.adults.length).filterMap fun person =>
     let sales := ordinary.filter (fun sale => sale.person == person)
     let listed := sales.filter (fun sale => sale.kind == .listedShares)
-    let holder := (arrField g.household.raw "adults")[person]?.getD Lean.Json.null
-    let gain := (listed.map Disposal.gain).sum - pos (intField holder "maEligibleListedShareLossCarryforward")
+    let holder := (TaxKernel.K.«adults».arr g.household.raw)[person]?.getD Lean.Json.null
+    let gain := (listed.map Disposal.gain).sum - pos (TaxKernel.K.«maEligibleListedShareLossCarryforward».int holder)
     if (sales.map (·.proceeds)).sum > 30000 && gain > 0 then -- CGI art. 68-II: « n’excèdent pas le seuil de trente mille (30 000) dirhams ».
       some (charge .pit "IR sur cessions d’actions cotées" gain id (fun base => divR .down (1500 * base) BP)
         (event := s!"listed-share sales, adult {person + 1}")
@@ -196,10 +198,10 @@ def capitalAtDividendRate (dividendRateBp : Int) (dividendStatute : String) (ass
 def capital : Family := capitalAtDividendRate 1250 "CGI art. 247-XXXVII-C : 12,50% pour les montants distribués à compter du 1er janvier 2025"
 
 def interestUnsupported (g : CanonGlobal) : List String :=
-  let payer := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  let payer := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
   if g.household.interest != 0 && !(ordinaryCompanyLoan g || finalBankDeposit g || allocatedNetDeposit g || foreignCompanyInterest g) then
     ["other fixed-income-product treatment or recipient allocation not modelled"]
-  else if g.household.interest > 0 && allocatedNetDeposit g && intField payer "eligibleArticle69Fees" > 0 then
+  else if g.household.interest > 0 && allocatedNetDeposit g && TaxKernel.K.«eligibleArticle69Fees».int payer > 0 then
     ["annual IR on net interest included; withholding and settlement not separately itemised with account fees"]
   else []
 
@@ -209,6 +211,7 @@ def capitalUnsupported (g : CanonGlobal) : List String :=
   ++ interestUnsupported g
   ++ (if g.disposals.any (fun d => d.kind.isRealEstate && d.mainHome) then ["main-home exemption (art. 63-II) not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rentTax 119999 == 11999
 #guard rentTax 120000 == 18000
 

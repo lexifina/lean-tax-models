@@ -1,5 +1,6 @@
 import Fidelity.Uk
 import Fidelity.De
+import TaxKernel.Keys
 
 /-!
 # `kfid`: the kernel re-expressions of the UK and German rules, for the fidelity check
@@ -22,14 +23,14 @@ def ukLine (j : Json) : Json :=
       ("ma", Json.str el)]
 
 def deLine (j : Json) : Json :=
-  let joint := boolField j "joint"
-  let zve := intField j "zvE"
-  let sb := intField j "soliBase"
-  let ms := (arrField j "members").toList.map fun m =>
-    let w := intField m "wages"
-    let cs := Fidelity.De.contributions (natField m "kids") (boolField m "childless")
+  let joint := boolField j TaxKernel.K.«joint».name
+  let zve := intField j TaxKernel.K.«zvE».name
+  let sb := intField j TaxKernel.K.«soliBase».name
+  let ms := (arrField j TaxKernel.K.«members».name).toList.map fun m =>
+    let w := intField m TaxKernel.K.«wages».name
+    let cs := Fidelity.De.contributions (natField m TaxKernel.K.«kids».name) (boolField m TaxKernel.K.«childless».name)
     Json.mkObj (cs.map fun c => (c.name ++ "_c", toJson (c.amount (100 * w))))
-  let id := match j.getObjVal? "id" with | .ok (.str s) => s | _ => ""
+  let id := match j.getObjVal? TaxKernel.K.«id».name with | .ok (.str s) => s | _ => ""
   Json.mkObj [("id", Json.str id), ("tariff", toJson (Fidelity.De.tariff joint zve)),
     ("soli_c", toJson ((Fidelity.De.soli joint).amount (100 * sb))),
     ("members", Json.arr ms.toArray)]

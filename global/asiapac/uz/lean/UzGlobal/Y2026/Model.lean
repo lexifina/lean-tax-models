@@ -5,11 +5,13 @@ import UzGlobal.Y2026.Consumption
 import UzGlobal.Y2026.VatAdjust
 import UzGlobal.Y2026.Req55DeferralInterest
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Uzbekistan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-Research: (Tax Code as in force, lex.uz; ЗРУ-1104/1108).
+Research: `y2026/research/uz.json` (Tax Code as in force, lex.uz; ЗРУ-1104/1108). Ledger rows: `y2026/ledger/CHANGES.jsonl`.
 -/
 
 namespace UzGlobal.Y2026
@@ -40,7 +42,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .payroll, why := "Not levied in 2026: Tax Code art. 17 (lex.uz consolidated text) lists every tax: VAT, excise, profit tax, PIT, subsoil, water, property, land and social tax" },
                { oecd := .wealth, why := "Not levied in 2026: Tax Code art. 17 (lex.uz consolidated text) lists every tax: VAT, excise, profit tax, PIT, subsoil, water, property, land and social tax" },
                { oecd := .estate, why := "Not levied in 2026: Tax Code art. 17 (lex.uz consolidated text) lists every tax: VAT, excise, profit tax, PIT, subsoil, water, property, land and social tax" }],
-    notes := ["Uzbekistan 2026: kernel 2.10.0 dated model; family statuses in UzGlobal/Y2026/Model.lean"],
+    notes := ["Uzbekistan 2026: kernel 2.10.0 dated model; family statuses in UzGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => UzGlobal.Y2026.unsupported26 g ++ UzGlobal.Y2026.Property.unsupported26 g ++ UzGlobal.Social.unsupported args g ++ UzGlobal.Y2026.VatAdjust.unsupported g ++ UzGlobal.Y2026.Req55DeferralInterest.unsupported g }
 
@@ -54,24 +56,26 @@ amount in force from January to August 2026 is used. A purchase is taken as one 
 centre unless the purchase record states `uzOutsideRegionalCentre` true (half). Not applied: the half rate for a
 transfer to a close relative (note to item 4 (а)), and item 4 (б) (new buildings in Tashkent city and region bought
 by foreign citizens holding a residence permit: 10 % of the contract). It is booked on the buyer. -/
-def uzPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "purchases").toList.getD i Lean.Json.null
+def uzPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json := (TaxKernel.K.«purchases».arr g.raw).toList.getD i Lean.Json.null
 
 def notarialDuty26 : Family :=
   { name := "4400 State duty on the notarised transfer of immovable property", covers := [.transactions],
     run := fun _ g _ =>
       g.purchases.zipIdx.filterMap fun (p, i) =>
         if !p.kind.isRealEstate || p.price ≤ 0 then none else
-        let half := boolField (uzPurchaseJson g i) "uzOutsideRegionalCentre"
+        let half := TaxKernel.K.«uzOutsideRegionalCentre».bool (uzPurchaseJson g i)
         some (flatCharge .transactions "State duty, notarised transfer of immovable property" (if half then 206000 else 412000)
           (event := s!"purchase {i + 1}") (base := p.price)
           (statute := "Law on State Duty ЎРҚ-600 of 06.01.2020, annex item 4 (а): one base calculation amount (412 000 soums) in Tashkent, Nukus and regional centres, half elsewhere")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((notarialDuty26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 500000000 }] } []).map (·.due)) == [412000]
 
 def model : GlobalModel :=
   { UzGlobal.model.forYear plan with
     families := (UzGlobal.model.forYear plan).families ++ [notarialDuty26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard UzGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"
 
@@ -82,14 +86,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Uzbekistan with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end UzGlobal

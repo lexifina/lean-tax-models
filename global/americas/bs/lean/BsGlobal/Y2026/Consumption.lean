@@ -1,8 +1,9 @@
 import BsGlobal.Model
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
-# The Bahamas 2026: Value Added Tax (5111)
+# The Bahamas 2026: Value Added Tax (5111), builder B14 (research bs 1, reviewer R9, B)
 
 PublishedVAT(Amendment)Act4/2026,assent23March,effective1April2026,ss1-4read.
 SecondSchedulePartI(19)/PartII(10)/PartIII exemptlistedunpreparedfoodsuppliedby,
@@ -24,12 +25,21 @@ open TaxKernel TaxKernel.Global AmerCommon BsGlobal BsGlobal.Consumption
 
 def vat26 : Vat := { vat with classOf := fun gd => match gd with | .food => .exempt | _ => vat.classOf gd }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat26_valid : TaxKernel.Global.Vat.wf vat26 = true := by decide
+
 def vatOrdinary : Vat := { vat with classOf := fun gd =>
   match gd with | .food | .insurance | .education => .standard | _ => vat.classOf gd }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatOrdinary_valid : TaxKernel.Global.Vat.wf vatOrdinary = true := by decide
 
 def vatEarlyOrdinary : Vat :=
   { vat with classOf := fun gd =>
       if gd == .insurance || gd == .education then .standard else vat.classOf gd }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatEarlyOrdinary_valid : TaxKernel.Global.Vat.wf vatEarlyOrdinary = true := by decide
 
 def foodQualified (s : Spend) (x : SpendX) : Bool :=
   s.good == .food && ["foodStoreUnpreparedWheat", "foodStoreUnpreparedRice", "foodStoreUnpreparedBovine0201", "foodStoreUnpreparedFish0302", "foodStoreUnpreparedPoultry0207", "foodStoreUnpreparedMilk0401", "foodStoreUnpreparedPotatoes0701", "foodStoreUnpreparedTomatoes0702", "foodStoreUnpreparedAlliums0703", "foodStoreUnpreparedBrassicas0704"].contains x.sub
@@ -167,6 +177,7 @@ def unsupported26 (g : CanonGlobal) : List String :=
        (g.company.inputs.any fun s => s.good == .medicines)) then
     ["Medical supplies: Act45/2025 FourthSchedulePartII 5% from1September2025. Before1April2026 explicit foodStoreUnpreparedMedicalPartII confirms old s6 conditions; from1April2026 Act4/2026 ss2,4 removes them and explicit medicalPartII confirms listing. Unclassified supplies use10%; eligible company supplies not computed."] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat26.embedded { good := .food, amount := 1050 } == 0
 #guard vatOrdinary.embedded { good := .food, amount := 1100 } == 100
 #guard foodQualified { good := .food, amount := 1100 } { sub := "foodStoreUnpreparedRice" }
@@ -177,10 +188,12 @@ def unsupported26 (g : CanonGlobal) : List String :=
 #guard vat26.embedded { good := .medicines, amount := 1100 } == 100
 #guard medicalQualified { good := .medicines, amount := 1100 }
   { sub := "foodStoreUnpreparedMedicalPartII" } false
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard !medicalQualified { good := .medicines, amount := 1100 }
   { sub := "medicalPartII" } false
 #guard medicalQualified { good := .medicines, amount := 1100 }
   { sub := "medicalPartII" } true
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatVersions.wellFormed
 
 end BsGlobal.Y2026.Consumption

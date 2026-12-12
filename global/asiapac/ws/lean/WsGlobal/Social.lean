@@ -4,12 +4,12 @@ import WsGlobal.WageRecords
 # Samoa 2025 and 2026: employer social contributions (2200)
 
 ## Tax year 2025 (preserved unchanged)
-National Provident Fund Act 1972 (employer 10 %) credits members' individual accounts: a compulsory saving, non-tax under OECD Revenue Statistics (as CPF). No other employer social security contribution or payroll tax found (registry).
+National Provident Fund Act 1972 (employer 10 %) credits members' individual accounts: a compulsory saving, non-tax under OECD Revenue Statistics (as CPF). No other employer social security contribution or payroll tax found (registry). Grade B.
 
 ## Tax year 2026 (`family26`)
 Employer statutory contributions on employee wages:
-* **National Provident Fund Act 1972** (official edition as at 31 December 2024; copy
-  SHA-256
+* **National Provident Fund Act 1972** (official edition as at 31 December 2024; held copy
+  `exchange/law/WS/National_Provident_Fund_Act_1972.pdf`, SHA-256
   `956fff33729d163d9cef9d4b907b6790fd9c6e02c3c5cd1dd95e9258e5fde2bd`):
   - **s. 22(1)**: "An employer shall pay to the Fund for each employee a contribution of 20 sene per tala of the
     amount of wages paid or payable and deliver or send to the Fund a schedule of contributions setting out the
@@ -22,8 +22,8 @@ Employer statutory contributions on employee wages:
     section 42."
   - Net employer share: **10 sene per tala (10 %)** of wages (`WsTax.npfRate = 1000` bp), no age limit, no upper
     wage ceiling. Confirmed unchanged for 2026 by Samoa NPF official Employers' Guide
-    (`https://www.npf.ws/employers-guide`, read 2026-11-23; copy
-    SHA-256
+    (`https://www.npf.ws/employers-guide`, read 2026-11-23; held copy
+    `global/y2026/research/src/ws/r20/npf_employers-guide.html`, SHA-256
     `4b90baf61f0d62ef7b75d88402e85cd18508284610b61ea977ecfdf85717d440`): "Ensure to remit a payment of 20% - the
     employee's 10% plus your (employer's) matching portion of 10% - to NPF." Budget Addresses FY2025/26 and
     FY2026/27 list no NPF rate change.
@@ -32,8 +32,8 @@ Employer statutory contributions on employee wages:
     Labour and Employment Relations Act 2013 (not modelled: hourly wage rate not in contract, matching
     `WsTax/Basic.lean`); s. 22(7) unremunerated paragraph (g) employees and s. 22(11) voluntary excess employer
     contributions (not modelled).
-* **Accident Compensation Act 1989** (official edition as at 31 December 2024; copy
-  SHA-256
+* **Accident Compensation Act 1989** (official edition as at 31 December 2024; held copy
+  `exchange/law/WS/Accident_Compensation_Act_1989.pdf`, SHA-256
   `d2e864c85f63191f75fc0b91ded075bac248378590d99beb1037cc75f94eb9fb`):
   - **s. 52(1)(a)**: "An employer shall pay a levy as follows: (a) by way of contribution by the employer a levy of
     1 sene for every complete tala of wages paid by the employer to the employer's workers"
@@ -49,12 +49,13 @@ open TaxKernel TaxKernel.Global
 def families : List Family := [WageRecords.family]
 
 def absent : List Absent :=
-  [{ oecd := .sscEmployer, why := "National Provident Fund Act 1972 (employer 10 %): provident fund credited to members' accounts, non-tax (OECD)" }]
+  [{ oecd := .sscEmployer, why := "National Provident Fund Act 1972 (employer 10 %): provident fund credited to members' accounts, non-tax (OECD); grade B" }]
 
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := WageRecords.unsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.length == 1
 
 /-- Employer net share of National Provident Fund contribution: 10 sene per tala (10 %) of wages,
@@ -90,6 +91,7 @@ def family26 : Family :=
             w id accEmployer (event := ev) (level := .social) (bearer := .employer)
             (statute := accEmployerStatute26) ] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family26.run [] { id := "t", household := { id := "t", adults := [{ wages := 12500 }] } } []).map (·.due) == [1250, 125]
 #guard (family26.run [] { id := "t", household := { id := "t", adults := [{ wages := 25000 }] } } []).map (·.due) == [2500, 250]
 #guard (family26.run [] { id := "t", household := { id := "t", adults := [{ wages := 50000 }] } } []).map (·.due) == [5000, 500]

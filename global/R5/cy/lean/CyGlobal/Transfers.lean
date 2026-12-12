@@ -4,7 +4,7 @@ import R5Common
 /-!
 # Cyprus 2025: stamp duty on contracts (4400)
 
-Stamp Duty Law 19/1963 (cylaw consolidation, latest amendment 154(Ι)/2019), First Schedule:
+Stamp Duty Law 19/1963 (cylaw consolidation, latest amendment 154(Ι)/2019; `law/cy_stamp.html.txt`), First Schedule:
 "Αξία Σύμβασης €1 μέχρι €5.000 … μηδέν"; "€5.001 μέχρι €170.000, για κάθε ποσό €1.000 ή μέρος των €1.000 … €1,50";
 "πέραν των 170.000, για κάθε ποσό €1.000 ή μέρος των €1.000 … €2 με μέγιστο ποσό χαρτοσήμου €20.000". Applied to
 purchase contracts of any asset kind (read as bands: the part of the value in each band, by started thousand).
@@ -41,12 +41,14 @@ def landRegistryFees : Family :=
       charge .transactions "Τέλη μεταβίβασης (Κτηματολόγιο)" (max p.price p.assessed) id dlsFee (event := s!"purchase {i + 1}")
         (statute := "Lands and Surveys (Fees and Charges) Law Cap. 219: 3 % to EUR 85,000, 5 % to 170,000, 8 % above, halved for a transfer not subject to VAT (resale taken); none where VAT was paid") }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dlsFee 346920 == 10476
 #guard dlsFee 85000 == 1275
 
 def transfersUnsupported (g : CanonGlobal) : List String :=
   if g.purchases.any (·.kind.isRealEstate) then ["Land Registry transfer fees (Cap. 219): 2026 family; the purchase is taken as a resale (fees halved); a new build sold with VAT owes none"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stampDuty 5000 == 0
 #guard stampDuty 170000 == 247
 #guard stampDuty 300000 == 507

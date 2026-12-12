@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tax deferral and installment interest (Tax Code art. 100 parts 5-6; tax year 2026)
@@ -10,7 +12,7 @@ import TaxKernel.Global2
    - Official Uzbek text: `https://lex.uz/docs/4674902` (fetched 2026-12-04, sha256
      `a7dfa699ea9b858bcb92da01d7e0dfa2073ba8b597f9cdb2d0273f4b8f91493b`).
    - Held official Russian text: `https://lex.uz/ru/docs/4674893`
-     (consolidated to 12.12.2026, sha256
+     (`global/y2026/workB/fetch/uz/tc.html.txt`, consolidated to 12.12.2026, sha256
      `5fae3b0258cf2ae6722710d167d444950feed412da740cb0b16f38d78a528f9d`).
    - Note on numbering: art. 100 has 6 parts (the request refers to "art. 100 part 7"; the operative
      interest-rate rule is art. 100 part 6 and the 0 % rule is art. 100 part 5).
@@ -156,45 +158,39 @@ def boolFieldDefault (j : Lean.Json) (k : String) (d : Bool) : Bool :=
   | .ok (.bool b) => b
   | _ => d
 
-def hasKey (j : Lean.Json) (k : String) : Bool :=
-  match j.getObjVal? k with
-  | .ok .null => false
-  | .ok _ => true
-  | .error _ => false
-
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
 /-- Read `taxDeferrals` from `company` when entity is company, falling back to top-level `taxDeferrals`. -/
 def items (g : CanonGlobal) : List Lean.Json :=
-  let fromCo := if g.entity == .company then (arrField (cj g) "taxDeferrals").toList else []
-  if !fromCo.isEmpty then fromCo else (arrField g.raw "taxDeferrals").toList
+  let fromCo := if g.entity == .company then (TaxKernel.K.«taxDeferrals».arr (cj g)).toList else []
+  if !fromCo.isEmpty then fromCo else (TaxKernel.K.«taxDeferrals».arr g.raw).toList
 
 /-- Eligibility check per arts. 98, 100(2)(3²)-(3³), 100(5), and 101(1). Returns `none` if eligible,
 or `some reason` if disqualified. -/
 def disqualifier (g : CanonGlobal) (j : Lean.Json) (gr : Ground) : Option String :=
-  if boolField j "excludedArt98" then
+  if TaxKernel.K.«excludedArt98».bool j then
     some "art. 98 exclusion applies (tax deferral/installment barred)"
   else
     match gr with
     | .g3_2 =>
-      if boolField j "highRiskCategory" then
+      if TaxKernel.K.«highRiskCategory».bool j then
         some "art. 98(1)(5): high-risk category excluded from art. 100(2)(3²) deferral"
-      else if boolField j "stateOwnedOver50" || boolField j "subsoilUser" || boolField j "exciseProducer" then
+      else if TaxKernel.K.«stateOwnedOver50».bool j || TaxKernel.K.«subsoilUser».bool j || TaxKernel.K.«exciseProducer».bool j then
         some "art. 101(1): >50 % state-owned entities, subsoil users, and excise producers excluded from art. 100(2)(3²) deferral"
-      else if hasKey j "areaSqm" && natField j "areaSqm" ≤ ground32MinAreaSqm then
+      else if TaxKernel.K.«areaSqm».has j && TaxKernel.K.«areaSqm».nat j ≤ ground32MinAreaSqm then
         some "art. 101(1): art. 100(2)(3²) deferral requires land/buildings/structures > 1 000 m²"
       else none
     | .g3_3 =>
       let priorInc :=
-        if hasKey j "priorYearIncome" then pos (intField j "priorYearIncome")
+        if TaxKernel.K.«priorYearIncome».has j then pos (TaxKernel.K.«priorYearIncome».int j)
         else if g.entity == .company then pos g.company.turnover
         else 0
       if priorInc > ground33IncomeCap then
         some "art. 100(2)(3³): prior-year aggregate income exceeds 10 000 000 000 sum"
-      else if boolField j "stateOwned50OrMore" || boolField j "stateOwnedOver50" || boolField j "subsoilUser" || boolField j "exciseProducer" then
+      else if TaxKernel.K.«stateOwned50OrMore».bool j || TaxKernel.K.«stateOwnedOver50».bool j || TaxKernel.K.«subsoilUser».bool j || TaxKernel.K.«exciseProducer».bool j then
         some "art. 100(2)(3³): ≥50 % state-owned entities, subsoil users, and excise producers excluded"
       else if !boolFieldDefault j "usedOnceThisYear" true then
         some "art. 100(5): 0 % rate for art. 100(2)(3³) applies only when used once in a calendar year"
@@ -203,36 +199,36 @@ def disqualifier (g : CanonGlobal) (j : Lean.Json) (gr : Ground) : Option String
 
 /-- Eligible deferred principal after optional statutory caps (art. 100(3) and art. 101(10)). -/
 def eligiblePrincipal (g : CanonGlobal) (j : Lean.Json) (gr : Ground) : Int :=
-  let raw := pos (intField j "amount")
+  let raw := pos (TaxKernel.K.«amount».int j)
   if raw == 0 then 0 else
   match gr with
   | .g1 | .g3 | .g4 | .g5 | .g6 =>
-    let capCo := pos (intField j "netAssets")
-    let capInd := pos (intField j "seizableProperty")
+    let capCo := pos (TaxKernel.K.«netAssets».int j)
+    let capInd := pos (TaxKernel.K.«seizableProperty».int j)
     let cap := if g.entity == .company then capCo else capInd
     if cap > 0 then min raw cap else raw
   | .g3_1 =>
-    let paid3 := pos (intField j "paidTaxesLast3Years")
+    let paid3 := pos (TaxKernel.K.«paidTaxesLast3Years».int j)
     if paid3 > 0 then min raw (divR .down paid3 2) else raw
   | _ => raw
 
 /-- Effective annual interest rate in basis points (0, 50 %, or 100 % of CBU refinancing rate). -/
 def effectiveRateBp (j : Lean.Json) (gr : Ground) : Int :=
-  let cb := max 0 (intField j "refinancingRateBp" cbuRate2026Bp)
+  let cb := max 0 (TaxKernel.K.«refinancingRateBp».int j cbuRate2026Bp)
   divR .down (cb * gr.ratePct) 100
 
 /-- Accrued deferral/installment interest in UZS (rounded down to whole soums). -/
 def interestDue (g : CanonGlobal) (j : Lean.Json) : Int :=
-  match parseGround (strField j "ground") with
+  match parseGround (TaxKernel.K.«ground».str j) with
   | none => 0
   | some gr =>
     if (disqualifier g j gr).isSome then 0 else
     let p := eligiblePrincipal g j gr
     let rBp := effectiveRateBp j gr
     if p ≤ 0 || rBp ≤ 0 then 0 else
-    let days := natField j "days"
-    let months := natField j "months"
-    let inst := boolField j "installment"
+    let days := TaxKernel.K.«days».nat j
+    let months := TaxKernel.K.«months».nat j
+    let inst := TaxKernel.K.«installment».bool j
     if days > 0 then
       divR .down (p * rBp * Int.ofNat days) (10000 * 365)
     else if months > 0 then
@@ -258,7 +254,7 @@ def statuteNote (gr : Ground) (rBp : Int) : String :=
 
 def charges (g : CanonGlobal) : List Charge :=
   (items g).zipIdx.filterMap fun (j, i) =>
-    match parseGround (strField j "ground") with
+    match parseGround (TaxKernel.K.«ground».str j) with
     | none => none
     | some gr =>
       let due := interestDue g j
@@ -274,9 +270,9 @@ def family : Family :=
 
 def unsupported (g : CanonGlobal) : List String :=
   (items g).zipIdx.filterMap fun (j, i) =>
-    match parseGround (strField j "ground") with
+    match parseGround (TaxKernel.K.«ground».str j) with
     | none =>
-      some s!"6000 ст. 100 (item {i + 1}): unknown or missing ground '{strField j "ground"}'"
+      some s!"6000 ст. 100 (item {i + 1}): unknown or missing ground '{TaxKernel.K.«ground».str j}'"
     | some gr =>
       match disqualifier g j gr with
       | some why => some s!"6000 ст. 100 (item {i + 1}, {gr.label}): {why}"
@@ -295,6 +291,7 @@ private def testCo : CanonGlobal :=
 --   ground 3 / 3_1 / part4 -> 100 % of 14.0 % = 140 000 000 UZS
 --   ground 3_2             ->  50 % of 14.0 % =  70 000 000 UZS (7.00 pp swing = 70 000 000 UZS/yr)
 --   ground 1 / 2 / 3_3 / 7 ->   0 %           =           0 UZS
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard interestDue testCo (Lean.Json.mkObj [("amount", Lean.toJson (1000000000 : Int)), ("ground", Lean.toJson "3")]) == 140000000
 #guard interestDue testCo (Lean.Json.mkObj [("amount", Lean.toJson (1000000000 : Int)), ("ground", Lean.toJson "3_1")]) == 140000000
 #guard interestDue testCo (Lean.Json.mkObj [("amount", Lean.toJson (1000000000 : Int)), ("ground", Lean.toJson "part4")]) == 140000000
@@ -305,16 +302,20 @@ private def testCo : CanonGlobal :=
 #guard interestDue testCo (Lean.Json.mkObj [("amount", Lean.toJson (1000000000 : Int)), ("ground", Lean.toJson "7")]) == 0
 
 -- 6-month deferral under ground 3_2 (art. 101(1)): 1 B * 7 % * 6/12 = 35 000 000 UZS
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard interestDue testCo (Lean.Json.mkObj [("amount", Lean.toJson (1000000000 : Int)), ("ground", Lean.toJson "3_2"), ("months", Lean.toJson (6 : Nat))]) == 35000000
 
 -- 6 equal monthly installments under art. 100(4): 1 B * 14 % * 7/24 = 40 833 333 UZS
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard interestDue testCo (Lean.Json.mkObj [("amount", Lean.toJson (1000000000 : Int)), ("ground", Lean.toJson "part4"), ("months", Lean.toJson (6 : Nat)), ("installment", Lean.toJson true)]) == 40833333
 
 -- Override CBU rate to 13.5 % (1350 bp): 100 % = 135 000 000, 50 % = 67 500 000 (6.75 pp swing)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard interestDue testCo (Lean.Json.mkObj [("amount", Lean.toJson (1000000000 : Int)), ("ground", Lean.toJson "3"), ("refinancingRateBp", Lean.toJson (1350 : Int))]) == 135000000
 #guard interestDue testCo (Lean.Json.mkObj [("amount", Lean.toJson (1000000000 : Int)), ("ground", Lean.toJson "3_2"), ("refinancingRateBp", Lean.toJson (1350 : Int))]) == 67500000
 
 -- Exclusions & caps: high-risk or ≤ 1 000 m² disqualifies 3_2; art. 101(10) caps 3_1 at 50 % of 3-yr paid taxes
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard interestDue testCo (Lean.Json.mkObj [("amount", Lean.toJson (1000000000 : Int)), ("ground", Lean.toJson "3_2"), ("highRiskCategory", Lean.toJson true)]) == 0
 #guard interestDue testCo (Lean.Json.mkObj [("amount", Lean.toJson (1000000000 : Int)), ("ground", Lean.toJson "3_2"), ("areaSqm", Lean.toJson (1000 : Nat))]) == 0
 #guard interestDue testCo (Lean.Json.mkObj [("amount", Lean.toJson (1000000000 : Int)), ("ground", Lean.toJson "3_2"), ("areaSqm", Lean.toJson (1001 : Nat))]) == 70000000

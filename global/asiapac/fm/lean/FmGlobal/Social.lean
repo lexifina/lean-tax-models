@@ -3,7 +3,7 @@ import FmGlobal.Pit
 /-!
 # Micronesia (FSM) 2025: employer social security tax (2200)
 
-FSM Code Title 53 ch. 9 (2014 codification, ch. 6 definitions
+FSM Code Title 53 ch. 9 (2014 codification, `world/B14-pacific/fm/law/T53_Ch09_2014.txt`, ch. 6 definitions
 `T53_Ch06_2014.txt`):
 * **§ 902 (7)**: "with respect to wages paid on and after January 1, 2013, the rate shall be seven point five (7.5) percent"
   (an excise tax on every employer); § 901 (1) (g): employees 7.5 % (in the PIT line).
@@ -12,16 +12,16 @@ FSM Code Title 53 ch. 9 (2014 codification, ch. 6 definitions
 * **§ 904**: "No refund, however, shall be granted to the employer or employers of such employee of taxes paid by such
   employers on account of wages paid by them to the employee." Employee final liability includes the annual refund.
   Both 2025 and 2026 use the scheduled 2023-2027 ceiling; ordinary `fmEmployers` applies to both contribution sides.
-  Country generator input. Source URLs, hashes and conditions
+  Country generator input: `asiapac/tools/specs/FM_social.py`. Source URLs, hashes and conditions: owners/FM/SOCIAL_REVIEW.md.
 
 * Section603(10),(12),(15)(f) excludes family employment unless the Board determines it is covered.
   Adult fmFamilyEmployment and fmFamilyEmploymentBoardCovered attest the exact exception facts for all supplied
   annual wages; ordinary wages need no flag. Actual employer relationship, not family share ownership, controls.
-  Conditions, original words and source versions
+  Conditions, original words and source versions: owners/FM/FAMILY_EMPLOYMENT_REVIEW.md.
 
 * 53FSMC603(15) includes cash value of noncash remuneration. Existing employerHousingValue supplies annual rental
   value additional to cash wages;603(15)(d) exception uses fmHousingNonCashExcluded. Housing remains excluded from
-  wage tax by54FSMC112(13)(c), PL21-250. Bothyear sources/conditions
+  wage tax by54FSMC112(13)(c), PL21-250. Bothyear sources/conditions: owners/FM/HOUSING_REVIEW.md.
 -/
 
 namespace FmGlobal.Social
@@ -46,6 +46,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if true then ["adult fmFamilyEmployment states that all annual wages are section603(12) family employment; employee and employer contributions are excluded unless fmFamilyEmploymentBoardCovered states an affirmative Board determination; mixed family/ordinary wage streams need separate classification"] else [])
   ++ (if true then ["employerHousingValue is additional annual noncash rental value: excluded from wage tax but included in Social Security remuneration; fmHousingNonCashExcluded states section603(15)(d) nonbusiness/private-home domestic-service facts; gross/net retain cash-income convention and do not add noncash housing as a cash benefit"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 20000 }] } } []).map (·.due) == [1500]
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 50000 }] } } []).map (·.due) == [2700]
 

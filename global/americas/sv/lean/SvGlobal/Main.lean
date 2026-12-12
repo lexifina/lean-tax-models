@@ -26,7 +26,7 @@ private def beverageScopeNotices (scenario : TaxKernel.Global.CanonGlobal) : Lis
     ["Spirits excise uses one specific rate rather than choosing a rate by product and strength band."] else [])
 
 private def clarifyFuelScope (notice : String) : String :=
-  if notice == "Contribución de Conservación Vial (FOVIAL): 2026 not modelled (incomplete)" then
+  if notice == "Contribución de Conservación Vial (FOVIAL): 2026 not modelled (grade C)" then
     "FOVIAL uses a calculation carried forward without verification for 2026. The model does not include COTRANS or the separate fuel excise under D.L. 225/2009."
   else notice
 

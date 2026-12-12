@@ -3,7 +3,7 @@ import KeGlobal.Social
 /-! # Kenya 2026: NSSF employer contribution (2200)
 
 NSSF Act 2013 (Cap. 258) s. 20 and Third Schedule, year 4 from February 2026 (NSSF notice to employers, A; research
-ke.json entry 9): UEL 108,000 a month (January 2026 still year 3, 72,000). The 2025 family's annual cap per
+ke.json entry 9, reviewer D): UEL 108,000 a month (January 2026 still year 3, 72,000). The 2025 family's annual cap per
 employee on the same pattern: 72,000 + 11 x 108,000 = 1,260,000 (2025: 828,000). Rate6% unchanged. The annual limit alone does not price the monthly transition; cap each month for12equalpay months. -/
 
 namespace KeGlobal.Y2026
@@ -37,9 +37,11 @@ def nssf26 : Family :=
 
 def socialFamilies26 : List Family := [nssf26]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((nssf26.run [] KeGlobal.nssfT []).map (·.due)) == [75600]
 #guard ((KeGlobal.nssf.run [] KeGlobal.nssfT []).map (·.due)) == [49680]
 def lowT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 600000, employees := 1 } }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((nssf26.run [] lowT []).map (·.due)) == [36000]
 #guard ((KeGlobal.nssf.run [] lowT []).map (·.due)) == [36000]
 

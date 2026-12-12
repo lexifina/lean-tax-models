@@ -133,6 +133,7 @@ def bestStep (f : Int → Int → Int) (ok : Int → Int → Bool) (best c : Int
 def bestSlices (f : Int → Int → Int) (ok : Int → Int → Bool) (dflt : Int × Int) (cs : List (Int × Int)) :
     Int × Int :=
   cs.foldl (bestStep f ok) dflt
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem bestStep_le_best (f : Int → Int → Int) (ok : Int → Int → Bool) (b c : Int × Int) :
     f (bestStep f ok b c).1 (bestStep f ok b c).2 ≤ f b.1 b.2 := by
@@ -140,6 +141,7 @@ theorem bestStep_le_best (f : Int → Int → Int) (ok : Int → Int → Bool) (
   split
   · next h => simp only [Bool.and_eq_true, decide_eq_true_eq] at h; omega
   · exact Int.le_refl _
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem bestStep_le_c (f : Int → Int → Int) (ok : Int → Int → Bool) (b c : Int × Int)
     (hok : ok c.1 c.2 = true) : f (bestStep f ok b c).1 (bestStep f ok b c).2 ≤ f c.1 c.2 := by
@@ -147,6 +149,7 @@ theorem bestStep_le_c (f : Int → Int → Int) (ok : Int → Int → Bool) (b c
   split
   · exact Int.le_refl _
   · next h => simp only [hok, Bool.true_and, decide_eq_true_eq] at h; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem foldl_bestStep_le_init (f : Int → Int → Int) (ok : Int → Int → Bool) (cs : List (Int × Int)) :
     ∀ b : Int × Int, f (cs.foldl (bestStep f ok) b).1 (cs.foldl (bestStep f ok) b).2 ≤ f b.1 b.2 := by
@@ -156,6 +159,7 @@ theorem foldl_bestStep_le_init (f : Int → Int → Int) (ok : Int → Int → B
     intro b
     simp only [List.foldl_cons]
     exact Int.le_trans (ih _) (bestStep_le_best f ok b c)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem foldl_bestStep_le_mem (f : Int → Int → Int) (ok : Int → Int → Bool) (cs : List (Int × Int))
     (c : Int × Int) (hc : c ∈ cs) (hok : ok c.1 c.2 = true) :
@@ -170,11 +174,13 @@ theorem foldl_bestStep_le_mem (f : Int → Int → Int) (ok : Int → Int → Bo
       exact Int.le_trans (foldl_bestStep_le_init f ok cs _) (bestStep_le_c f ok b c hok)
     · exact ih h _
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The search never does worse than the usual order. -/
 theorem bestSlices_le_dflt (f : Int → Int → Int) (ok : Int → Int → Bool) (dflt : Int × Int)
     (cs : List (Int × Int)) : f (bestSlices f ok dflt cs).1 (bestSlices f ok dflt cs).2 ≤ f dflt.1 dflt.2 :=
   foldl_bestStep_le_init f ok cs dflt
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every feasible candidate is at least as costly as the one chosen. -/
 theorem bestSlices_le (f : Int → Int → Int) (ok : Int → Int → Bool) (dflt : Int × Int)
     (cs : List (Int × Int)) (c : Int × Int) (hc : c ∈ cs) (hok : ok c.1 c.2 = true) :

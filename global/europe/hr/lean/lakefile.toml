@@ -1,6 +1,6 @@
 name = "HrGlobal"
 version = "0.1.0"
-defaultTargets = ["HrGlobal", "hrglobal"]
+defaultTargets = ["HrGlobal", "hrglobal", "HrTax"]  # HrTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); HrTax = the 1.x model, vendored from central/hr/lean
 [[require]]

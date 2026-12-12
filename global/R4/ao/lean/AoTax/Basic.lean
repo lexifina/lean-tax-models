@@ -3,9 +3,9 @@ import TaxKernel.World
 /-!
 # Angola: Imposto sobre os Rendimentos do Trabalho (IRT), Grupo A, and the employee's social-security contribution, 2025
 
-Access tier B (rescue): every text is the Diário da República as hosted by lex.ao (a private, free database of
+Access tier B (rescue pass 2): every text is the Diário da República as hosted by lex.ao (a private, free database of
 Angolan legislation that serves the gazette scans as PDFs; host cited; not an official publisher), read by OCR
-(tesseract `por`) and on the page images. sha256 of each.
+(tesseract `por`) and on the page images. sha256 of each file in `ao/law/rescue2/SHA256SUMS`.
 * Código do IRT, Lei n.º 18/14 de 22 de Outubro (`lei-n-o-18-14-de-22-de-outubro.pdf`), art. 7.º n.º 2: the Group A
   base is the global pay "a) Dedução à retribuição global das contribuições obrigatórias para a Segurança Social;
   b) Dedução das componentes remuneratórias não sujeitas ou isentas"; art. 10.º n.º 1 (as amended): the tax on Group A
@@ -72,10 +72,12 @@ def groupBTax (x : Int) : Int := pos x * 25 / 100
 
 -- The table's own figures (Anexo I): each parcela fixa against the row below it.
 -- Rows 4-12 continue (to within a kwanza: the "excesso de 100 001" offsets drop a fraction per row):
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthTax 300000 = 49249 ∧ monthTax 300001 = 49250
 #guard monthTax 1000000 = 187249 ∧ monthTax 1000001 = 187249
 #guard monthTax 10000000 = 2342248 ∧ monthTax 10000001 = 2342248
 -- Rows 2-3 and 3-4 do not: the parcela fixa jumps by 6,001 Kz at 150,001 and 10,751 Kz at 200,001 (statute notches).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthTax 150000 = 6499 ∧ monthTax 150001 = 12500
 #guard monthTax 200000 = 20499 ∧ monthTax 200001 = 31250
 #guard monthTax 100000 = 0 ∧ monthTax 100001 = 0

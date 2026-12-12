@@ -7,7 +7,7 @@ import SyTax.Basic
 
 ## 2025 key (preserved unchanged)
 Social Insurance Law (Legislative Decree 92/1959 as amended, annotated to Legislative Decree 78/2001), unofficial
-reprint on mohamah.net (no official consolidation reached)
+reprint on mohamah.net (`law/mohamah_57626.html`; no official consolidation reached), grade B:
 * art. 21(a): work-injury insurance, "الاشتراكات الشهرية التي يؤديها صاحب العمل بواقع 3% من أجور عماله";
 * art. 56(1): old-age, disability and death insurance, "الاشتراكات الشهرية التي يؤديها صاحب العمل بواقع 14% من أجور
   عماله" (art. 56(2): 7 % deducted from the worker).
@@ -67,7 +67,7 @@ def socialPre3q : Family :=
       employerOn "اشتراكات التأمينات الاجتماعية (صاحب العمل): إصابات العمل 3 % + الشيخوخة والعجز والوفاة 14 %"
         "LD 92/1959 (Social Insurance Law) art. 21(a) 3 %, art. 56(1) 14 % (mohamah.net reprint, to LD 78/2001)" 1700 (-1) g }
 
-/-- year-in-force audit: incomplete. 2200 social insurance (employer) incomplete (year-in-force audit): LD 92/1959 annotated to LD 78/2001 (unofficial reprint) is the version read; its 2025 version or amendment history was not reached, so the rule is not applied The family above is kept (`socialPre3q`) for a later re-cite;
+/-- Pass 3q year-in-force audit: grade C. 2200 social insurance (employer) grade C (year-in-force audit, pass 3q): LD 92/1959 annotated to LD 78/2001 (unofficial reprint) is the version read; its 2025 version or amendment history was not reached, so the rule is not applied The family above is kept (`socialPre3q`) for a later re-cite;
 it is not in the model. -/
 def socialUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .household && g.household.adults.any (·.wages > 0) then
@@ -137,6 +137,7 @@ def socialUnsupported2026 (g : CanonGlobal) : List String :=
   else []
 
 -- Unit checks for 2026 employer social insurance (0, 0.5x, 1x, 2x, 5x ref wage 18M, and above-ceiling 300M)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employerSocialAnnual2026 erPensionRateBp2026 0 == 0
 #guard employerSocialAnnual2026 erPensionRateBp2026 9000000 == 1755880
 #guard employerSocialAnnual2026 erInjuryRateBp2026 9000000 == 376260

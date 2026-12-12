@@ -1,4 +1,6 @@
 import KzGlobal.Y2026.SinglePayment
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Kazakhstan 2026: OSMS employer health contribution for simplified-regime micro and small businesses
@@ -7,8 +9,8 @@ import KzGlobal.Y2026.SinglePayment
 ## Official Primary Sources (tax year 2026, in force 1 January 2026)
 * **Law of the Republic of Kazakhstan of 16 November 2015 No. 405-V "On Compulsory Social Health Insurance" (OSMS Law)**,
   as amended effective 1 January 2026 by Law No. 206-VIII of 14 July 2025 and Law No. 215-VIII of 18 July 2025:
-  - Russian official text: `https://adilet.zan.kz/rus/docs/Z1500000405`, copy
-
+  - Russian official text: `https://adilet.zan.kz/rus/docs/Z1500000405`, held copy
+    `global/owners/KZ/law/OSMS_Z1500000405_ADILET_20260101.html.gz`
     (version date 2026-01-01; decompressed SHA-256
     `f30cd70c95114c05bc7784a4fe5a268e49c4b6abef2a72655d68be488821dbe5`).
   - Kazakh official text: `https://adilet.zan.kz/kaz/docs/Z1500000405`
@@ -22,12 +24,12 @@ import KzGlobal.Y2026.SinglePayment
   - Kazakh official text: `https://adilet.zan.kz/kaz/docs/Z2500000215`
     (SHA-256 `fa65929a2dcba49681cab8aa90daabe21deeb08a602e335ca1ceeab0ac86936c`).
 * **Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII** (in force 1 January 2026):
-  - Russian official text: `https://adilet.zan.kz/rus/docs/K2500000214`, copy
-
+  - Russian official text: `https://adilet.zan.kz/rus/docs/K2500000214`, held copy
+    `global/y2026/workB/fetch/kz/tc2025.html.txt`
     (SHA-256 `7a85ba7bf16d47cc5c27d44cb4e6644671e3c0bcea3a2ecb8a9a6b3d0474a117`).
 * **Law of the Republic of Kazakhstan of 8 December 2025 No. 239-VIII "On the Republican Budget for 2026-2028"**, art. 7:
-  - Russian official text: `https://adilet.zan.kz/rus/docs/Z2500000239`, copy
-
+  - Russian official text: `https://adilet.zan.kz/rus/docs/Z2500000239`, held copy
+    `global/y2026/workB/fetch/kz/budget2026.html.txt`
     (SHA-256 `b908348730d8dbab186b6b93197038ce9bb0664a4b012ef1b9399d7f5805e6bd`):
     `"минимальный размер заработной платы – 85 000 тенге"` (2026 MZP = 85,000 KZT).
 
@@ -124,7 +126,7 @@ def singlePayRatePermille : Int := 248
 def singlePayOsmsSharePermille : Int := 121
 
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
@@ -275,25 +277,25 @@ def isExemptReason (r : String) : Bool :=
 
 def parseEmpRecord (j : Lean.Json) : EmpRecord :=
   let monthsRaw :=
-    match j.getObjVal? "months" with
+    match j.getObjVal? TaxKernel.K.«months».name with
     | .ok m =>
       match m.getInt? with
       | .ok n => if n <= 0 then 1 else if n > 12 then 12 else n.toNat
       | .error _ => 12
     | .error _ => 12
   let annual :=
-    match j.getObjVal? "annualIncome" with
+    match j.getObjVal? TaxKernel.K.«annualIncome».name with
     | .ok v => (v.getInt?.toOption).getD 0
     | .error _ =>
-      match j.getObjVal? "wages" with
+      match j.getObjVal? TaxKernel.K.«wages».name with
       | .ok v => (v.getInt?.toOption).getD 0
       | .error _ =>
-        match j.getObjVal? "monthlyIncome" with
+        match j.getObjVal? TaxKernel.K.«monthlyIncome».name with
         | .ok v => Int.ofNat monthsRaw * (v.getInt?.toOption).getD 0
         | .error _ => 0
-  let reason := strField j "exemptReason" ""
-  let exFlag := boolField j "exempt" false || isExemptReason reason
-  let nonRes := boolField j "nonResident" false
+  let reason := TaxKernel.K.«exemptReason».str j ""
+  let exFlag := TaxKernel.K.«exempt».bool j false || isExemptReason reason
+  let nonRes := TaxKernel.K.«nonResident».bool j false
   { annualIncome := pos annual, months := monthsRaw, exempt := exFlag,
     exemptReason := reason, nonResident := nonRes }
 
@@ -483,37 +485,46 @@ private def mkTestCo (payroll : Int) (employees : Nat := 0) (extraCo : List (Str
     raw := Lean.Json.mkObj [("company", coObj)] }
 
 -- 1. Bare example without trigger keys: completely silent (zero impact on existing rows)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] (mkTestCo 36000000 10) []).isEmpty
 #guard (unsupported (mkTestCo 36000000 10)).isEmpty
 
 -- 2. 10-employee simplified-regime SME, payroll 36,000,000 KZT -> 3 % = 1,080,000 KZT (~$2,077/yr)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] (mkTestCo 36000000 10 [("osmsSimplified", Lean.Json.bool true)]) []).map (·.due) == [1080000]
 -- Also works with employees = 0 when payroll <= 40,800,000 KZT (cap cannot bind)
 #guard (family.run [] (mkTestCo 36000000 0 [("osmsSimplified", Lean.Json.bool true)]) []).map (·.due) == [1080000]
 -- Also triggered by kzTaxRegime = "simplified" or "ch79"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] (mkTestCo 36000000 10 [("kzTaxRegime", Lean.Json.str "simplified")]) []).map (·.due) == [1080000]
 #guard (family.run [] (mkTestCo 36000000 10 [("kzTaxRegime", Lean.Json.str "ch79")]) []).map (·.due) == [1080000]
 
 -- 3. Literal Kazakh text reading (strictCitation=true -> art. 802(2) EPT loss carryforward -> 0 KZT)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] (mkTestCo 36000000 10 [("osmsSimplified", Lean.Json.bool true), ("strictCitation", Lean.Json.bool true)]) []).map (·.due) == [0]
 
 -- 4. Single-payment employer OSMS share (art. 27(1-1)): 12.1 % of 24.8 % of 36,000,000 = 12.1 % of 8,928,000 = 1,080,288 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] (mkTestCo 36000000 10 [("osmsSimplified", Lean.Json.bool true), ("osmsPaymentMode", Lean.Json.str "singlePaymentShare")]) []).map (·.due) == [1080288]
 
 -- 5. 40-MZP monthly ceiling (art. 27(2-2)): 40 * 85,000 = 3,400,000/mo = 40,800,000/yr -> 3 % = 1,224,000 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthlyCap26 == 3400000
 #guard annualCap26 == 40800000
 #guard (family.run [] (mkTestCo 50000000 1 [("osmsSimplified", Lean.Json.bool true)]) []).map (·.due) == [1224000]
 
 -- 6. Business size restriction (art. 27(2-1)): micro/small qualify; medium/large do not
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] (mkTestCo 36000000 10 [("osmsSimplified", Lean.Json.bool true), ("kzBusinessSize", Lean.Json.str "micro")]) []).map (·.due) == [1080000]
 #guard (family.run [] (mkTestCo 36000000 10 [("osmsSimplified", Lean.Json.bool true), ("kzBusinessSize", Lean.Json.str "medium")]) []).isEmpty
 #guard (family.run [] (mkTestCo 36000000 10 [("osmsSimplified", Lean.Json.bool true), ("kzBusinessSize", Lean.Json.str "large")]) []).isEmpty
 
 -- 7. Art. 27(3) employer exemptions: 2 exempt out of 10 employees -> 8/10 of 36M = 28,800,000 -> 3 % = 864,000 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] (mkTestCo 36000000 10 [("osmsSimplified", Lean.Json.bool true), ("exemptEmployees", Lean.Json.num 2)]) []).map (·.due) == [864000]
 
 -- 8. Per-employee array with cap, pensioner exemption, and non-resident in singlePaymentShare mode
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let emps := Lean.Json.arr #[
     Lean.Json.mkObj [("annualIncome", Lean.Json.num 50000000)],
@@ -524,6 +535,7 @@ private def mkTestCo (payroll : Int) (employees : Nat := 0) (extraCo : List (Str
   (family.run [] (mkTestCo 0 0 [("osmsEmployees", emps), ("osmsPaymentMode", Lean.Json.str "singlePaymentShare")]) []).map (·.due) == [1224326]
 
 -- 9. Non-duplication when kzSinglePayment is active
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] (mkTestCo 36000000 10 [("osmsSimplified", Lean.Json.bool true), ("kzSinglePayment", Lean.Json.bool true)]) []).isEmpty
 
 end KzGlobal.Y2026.Req60Osms820

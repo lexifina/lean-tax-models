@@ -1,9 +1,10 @@
 import IeGlobal.Pit
+import TaxKernel.Keys
 
 /-!
 # IE 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Source: Social Welfare Consolidation Act 2005, revised act (Law Reform Commission, updated to 21 January 2026), Social Welfare (Miscellaneous Provisions) Act 2024 (`swmp2024.txt`) and Social Welfare Act 2024 (`swa2024.txt`), irishstatutebook.ie, kept by the 1.x model.
+Source: Social Welfare Consolidation Act 2005, revised act (Law Reform Commission, updated to 21 January 2026, `anglo/ie/refs/swca_rev.pdf`), Social Welfare (Miscellaneous Provisions) Act 2024 (`swmp2024.txt`) and Social Welfare Act 2024 (`swa2024.txt`), irishstatutebook.ie, kept by the 1.x model.
 * SWCA s. 13 (2) (d) (revised): "a contribution shall be payable by the employed contributor's employer— (i) at the rate of [..] per cent of the amount of the reckonable earnings in that week to which that payment relates where those reckonable earnings do not exceed €527 ... and (ii) at the rate of [..] per cent ... where those reckonable earnings exceed €527"
 * SW(MP)A 2024 s. 3 (1): provisions amended "on and from 1 October 2024" by column (4); (2): "on and from 1 October 2025" by column (5); Table amendments 2-3 (s. 13 (2) (d) (i), (ii)): "7.8 per cent" -> "7.9 per cent" -> "8 per cent"; "10.05 per cent" -> "10.15 per cent" -> "10.25 per cent"
 * Social Welfare Act 2024: "by the substitution, in subparagraph (i), of '€527' for '€496', and (b) ... in subparagraph (ii), of '€527' for '€496'"
@@ -51,10 +52,10 @@ def companyEmployees (g : CanonGlobal) : Int :=
       | some arr => if arr.size > 0 then some (arr.size : Int) else none
       | none => none
   if g.company.employees > 0 then (g.company.employees : Int) else
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let cands : List (Option Int) := [
-    posJson (co.getObjValD "substance") "employees",
-    posJson (g.raw.getObjValD "substance") "employees",
+    posJson (co.getObjValD TaxKernel.K.«substance».name) "employees",
+    posJson (g.raw.getObjValD TaxKernel.K.«substance».name) "employees",
     posJson g.raw "employees",
     posJson co "employeeCount", posJson co "headcount", posJson co "staff", posJson co "workers",
     posJson g.raw "employeeCount", posJson g.raw "headcount"
@@ -118,7 +119,7 @@ def classJStatute : String :=
 /-- Company workers share the declared status; owner employment is separate. -/
 def companyClassJ (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
-    ((g.raw.getObjValD "company").getObjValAs? Bool "iePrsiClassJ").toOption.getD false
+    ((g.raw.getObjValD TaxKernel.K.«company».name).getObjValAs? Bool "iePrsiClassJ").toOption.getD false
 
 def contribs : List (String × (Int → Int) × Oecd × String) :=
   [("Employer PRSI (Class A)", prsiEmployer, .sscEmployer, "Social Welfare Consolidation Act 2005 s. 13 (2) (d) (i)-(ii), as amended by SW(MP)A 2024 s. 3 and Table cols. (4)-(5): 7.9 % / 10.15 % to 30.9.2025, 8 % / 10.25 % from 1.10.2025, the whole week's pay at one rate; weekly threshold €527 (Social Welfare Act 2024)")]
@@ -182,7 +183,7 @@ def ntf (g : CanonGlobal) : List Charge :=
     | some b => some b
     | none =>
       if g.entity == .company then
-        ((g.raw.getObjValD "company").getObjValAs? Bool key).toOption
+        ((g.raw.getObjValD TaxKernel.K.«company».name).getObjValAs? Bool key).toOption
       else g.household.bool? key
   -- NTF Act 2000 ss. 3, 4(1) (substituted by Social Welfare and Pensions Act 2011 s. 23(1)(b)
   -- and Social Welfare (No. 2) Act 2019 s. 29): payable by every employer at 1.0% of reckonable
@@ -256,6 +257,7 @@ def unsupportedBase (args : List String) (g : CanonGlobal) : List String :=
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   classJUnsupported g ++ unsupportedBase args g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard prsiEmployer 20000 == 1585
 #guard prsiEmployer 27404 == 2171
 #guard prsiEmployer 27405 == 2788
@@ -269,6 +271,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard prsiEmployerJCompany 2025 500 1 == 3 && prsiEmployerJCompany 2026 500 1 == 3
 #guard prsiEmployerJCompany 2025 1000 2 == 6 && prsiEmployerJCompany 2026 1000 2 == 7
 -- SWCA 2005 s. 12(1)(a)(i)-(ii) (SW(MP)A 2023 s. 30), S.I. No. 312/1996 art. 88(1)(a) (S.I. No. 34/2024 art. 3(b)):
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard !isHouseholdClassJ 2025 { id := "g", year := 2025, adults := [{ age := 65, wages := 30000 }] } 0 30000
 #guard !isHouseholdClassJ 2025 { id := "g", year := 2025, adults := [{ age := 66, wages := 30000 }] } 0 30000
 #guard isHouseholdClassJ 2025 { id := "g", year := 2025, adults := [{ age := 68, wages := 30000 }] } 0 30000

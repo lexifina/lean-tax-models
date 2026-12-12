@@ -1,9 +1,12 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Chad: IRPP on wages ("impôt sur les revenus du travail"), tax year 2025
 
-Sources:
+Sources (archived copies of dgi.td, the tax directorate's site, which now answers 403/suspended; files in `td/law/`):
 * Loi de finances 2023 (dgi.td/docs/lf/LF2023.pdf, archived 2023-05-27; scanned, OCR `lf2023.ocr61-88.txt`, numbers
   checked against the page images), art. 36: from 1 January 2023 the CGI's article 1 reads: "I- Il est établi un impôt
   annuel sur le revenu des personnes physiques ... assis d'une part sur les revenus du travail et d'autre part sur les
@@ -36,6 +39,9 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
 /-- CGI art. 1 IV as rewritten by LF 2023 art. 36. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (800000, 1050), (6000000, 1500), (7500000, 2000), (9000000, 2500), (12000000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def deduction : Int := 4000      -- CGI 2016 art. 48 I (assumed unchanged)
 def capitalRate (year : Nat) : Int := if year == 2026 then 1500 else 2000
 private def residentFlags (record : Lean.Json) : Bool :=
@@ -51,12 +57,12 @@ def ordinaryResident (adult : Lean.Json) : Bool :=
     | .ok value => value.getStr?.toOption.any (fun country => country.toUpper == "TD")
 
 private def residentCapitalScope (c : Canon) : Bool :=
-  residentFlags c.raw && (arrField c.raw "adults").all ordinaryResident
+  residentFlags c.raw && (TaxKernel.K.«adults».arr c.raw).all ordinaryResident
 
 def psaMonth : Int := 400        -- LF 2024 (circular 001)
 
 private def transportExempt (year : Nat) (wages : Int) (adult : Lean.Json) : Option Nat := do
-  let .ok value := adult.getObjVal? "tdMonthlyPay" | return 0
+  let .ok value := adult.getObjVal? TaxKernel.K.«tdMonthlyPay».name | return 0
   let rows ← value.getArr?.toOption
   if rows.isEmpty then return 0
   guard (year == 2025 || year == 2026)
@@ -68,10 +74,10 @@ private def transportExempt (year : Nat) (wages : Int) (adult : Lean.Json) : Opt
     let amount := fun key => (row.getObjVal? key).toOption.bind (·.getNat?.toOption)
     let month ← amount "month"
     guard (month ≥ 1 && month ≤ 12 && !months.contains month)
-    if (row.getObjVal? "year").isOk then guard (amount "year" == some year)
+    if (row.getObjVal? TaxKernel.K.«year».name).isOk then guard (amount "year" == some year)
     let base ← amount "baseSalary"
     let allowance ← amount "transportAllowanceInWages"
-    let allStaff ← (row.getObjVal? "transportForAllStaff").toOption.bind (·.getBool?.toOption)
+    let allStaff ← (row.getObjVal? TaxKernel.K.«transportForAllStaff».name).toOption.bind (·.getBool?.toOption)
     months := month :: months
     included := included + base + allowance
     if allStaff then exempt := exempt + min allowance (base * 30 / 100)
@@ -95,7 +101,7 @@ private def annualWage (wages social : Int) : Person :=
 def out (c : Canon) : Out :=
   let soc := (c.int? "cnpsEmployee").getD 0
   let n := c.adults.length
-  /- W5 (sweep P2-6): the household-total employee contribution is allotted to the adults in
+  /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
   proportion to their wages (each person's own contribution is deducted from that person's income); it was halved, which
   gave a one-earner couple half its deduction. Halves only when nobody has wages. -/
   let socW : List Int := c.adults.map (fun a => pos a.wages)
@@ -104,14 +110,14 @@ def out (c : Canon) : Out :=
     if n ≤ 1 then x else if wsumS = 0 then (if i = 0 then half1 x else half2 x)
     else if i = 0 then x - divR .down (x * socW.getD 1 0) wsumS else divR .down (x * socW.getD 1 0) wsumS
   let share (i : Nat) : Int := socBy soc i
-  let adultFacts := arrField c.raw "adults"
+  let adultFacts := TaxKernel.K.«adults».arr c.raw
   let modelYear := c.year == 2025 || c.year == 2026
   let unpriced := c.adults.zipIdx.map fun (adult, index) =>
     let facts := adultFacts[index]?.getD .null
     -- 2026-11-30: CGI 2025 art. 2 III: "Les personnes physiques de nationalité tchadienne ou étrangère n'ayant ni
     -- domicile ni résidence dans la République du Tchad pour autant qu'elles aient des revenus réalisés dans l'État ou en
     -- provenant, et à raison desdits revenus" are liable to the IRPP: from 2026 a non-resident's Chad pay is on the barème.
-    c.year == 2025 && adult.wages > 0 && !ordinaryResident facts && !boolField facts "tdQualifyingDisability"
+    c.year == 2025 && adult.wages > 0 && !ordinaryResident facts && !TaxKernel.K.«tdQualifyingDisability».bool facts
   let transport := (c.adults.zipIdx).map fun (adult, index) =>
     if unpriced.getD index false then some 0 else transportExempt c.year adult.wages (adultFacts[index]?.getD .null)
   let wage := if modelYear then annualWage else person
@@ -125,9 +131,9 @@ def out (c : Canon) : Out :=
   uncomputed here (IGL by turnover class and zone: TdGlobal/RetailRegime.lean facts). -/
   let seOn (a : Adult) (i : Nat) : Int :=
     if modelYear && a.selfEmployment > 0 &&
-        (a.selfEmployment ≥ 50000000 || adultFacts[i]?.any (fun adult => boolField adult "tdRegimeReel")) then a.selfEmployment else 0
+        (a.selfEmployment ≥ 50000000 || adultFacts[i]?.any (fun adult => TaxKernel.K.«tdRegimeReel».bool adult)) then a.selfEmployment else 0
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
-    if unpriced.getD i false || adultFacts[i]?.any (fun adult => boolField adult "tdQualifyingDisability") then wage (seOn a i) 0
+    if unpriced.getD i false || adultFacts[i]?.any (fun adult => TaxKernel.K.«tdQualifyingDisability».bool adult) then wage (seOn a i) 0
     else wage (a.wages - Int.ofNat ((transport[i]?.join).getD 0) + seOn a i) (share i)
   let wageTax := sumInts (ps.map (·.tax))
   -- 2026-11-30: art. 2 III also charges a non-resident's Chad-source capital income (household aggregates are domestic).
@@ -140,7 +146,7 @@ def out (c : Canon) : Out :=
     else "capital income 20 % (art. 1 V)"
   let psa := 12 * psaMonth * (c.adults.filter (·.wages > 0)).length
   let unsup :=
-    (if modelYear && adultFacts.any (fun adult => (adult.getObjVal? "wagesForWorkAbroad").toOption.any (fun value => value.getInt?.toOption != some 0)) then
+    (if modelYear && adultFacts.any (fun adult => (adult.getObjVal? TaxKernel.K.«wagesForWorkAbroad».name).toOption.any (fun value => value.getInt?.toOption != some 0)) then
       ["CGI arts. 1–2: the separate adult foreign-work amount is not assessed from this field or added to global gross resources. Report a receipt only once; source, residence and treaty treatment may affect liability."] else []) ++
     (if c.year == 2026 && !residentCapitalScope c then ["CGI art. 2 III (2026): a non-resident is taxed on Chad-source pay and capital income as a resident; treaty relief, deemed domicile and public-service cases not applied"] else []) ++
     (if unpriced.any id then ["CGI art. 2: wage IRPP not assessed for an earner outside the ordinary resident case. Chad-source pay, deemed domicile, public service and treaty treatment may affect liability. Omission is not an exemption; separate PSA and social amounts do not determine IRPP."] else []) ++
@@ -163,10 +169,12 @@ def out (c : Canon) : Out :=
       ["CGI art. 47: a household pension contribution does not establish a compulsory employer withholding for a qualifying retirement pension; no separate deduction from this aggregate."] else []))
 
 def country : Country := { code := "TD", name := "Chad (IRPP revenus du travail)", currency := "XAF", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Hand-computed: gross 6 000 000: less 40 % = 3 600 000; 10.5 % x 2 800 000 = 294 000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 6000000 0).tax = 294000
 /- gross 30 000 000: 18 000 000: 546 000 + 225 000 + 300 000 + 750 000 + 30 % x 6 000 000 = 3 621 000. -/
 #guard (person 30000000 0).tax = 3621000

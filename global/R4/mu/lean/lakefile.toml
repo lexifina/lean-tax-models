@@ -1,8 +1,8 @@
 name = "MuGlobal"
 version = "0.1.0"
-defaultTargets = ["MuGlobal", "muglobal"]
+defaultTargets = ["MuGlobal", "muglobal", "MuTax"]  # MuTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); MuTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); MuTax = the 1.x model, vendored from world/B09-southern-africa/mu/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

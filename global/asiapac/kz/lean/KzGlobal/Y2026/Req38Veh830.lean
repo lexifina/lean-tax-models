@@ -1,4 +1,6 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Kazakhstan 2026: Primary motor-vehicle registration fee (art. 615) and N3 truck-tractor suspension (art. 830)
@@ -6,12 +8,12 @@ import TaxKernel.Global
 Sources (in force 1 January 2026):
 * Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII:
   - Russian official text: `https://old.adilet.zan.kz/rus/docs/K2500000214` (database as of 2026-11-17),
-    copy
+    held copy `global/y2026/workB/fetch/kz/tc2025.html.txt`
     (SHA-256 `7a85ba7bf16d47cc5c27d44cb4e6644671e3c0bcea3a2ecb8a9a6b3d0474a117`).
   - Kazakh official text: `https://old.adilet.zan.kz/kaz/docs/K2500000214` (fetched 2026-12-04).
 * Law of the Republic of Kazakhstan "On the Republican Budget for 2026–2028" (No. 239-VIII), art. 7(4):
   "месячный расчетный показатель – 4 325 тенге" (effective 1 January 2026),
-  copy
+  held copy `global/y2026/workB/fetch/kz/budget2026.html.txt`
   (SHA-256 `b908348730d8dbab186b6b93197038ce9bb0664a4b012ef1b9399d7f5805e6bd`).
 
 ## Provisions (tax year 2026, МРП = 4,325 KZT)
@@ -83,7 +85,7 @@ open TaxKernel TaxKernel.Global
 def mrp26 : Int := 4325
 
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
@@ -194,38 +196,38 @@ structure RegItem where
 
 def defaultPermit (g : CanonGlobal) : Bool :=
   let s := scopeJson g
-  boolField s "hasInternationalFreightPermit"
-    || boolField g.raw "hasInternationalFreightPermit"
+  TaxKernel.K.«hasInternationalFreightPermit».bool s
+    || TaxKernel.K.«hasInternationalFreightPermit».bool g.raw
     || g.company.flags.contains "internationalFreightPermit"
 
 def defaultStrictCitation (g : CanonGlobal) : Bool :=
   let s := scopeJson g
-  boolField s "strictCitation" || boolField g.raw "strictCitation"
+  TaxKernel.K.«strictCitation».bool s || TaxKernel.K.«strictCitation».bool g.raw
 
 def itemAge (j : Lean.Json) : Int :=
-  if has j "ageYears" then pos (intField j "ageYears")
-  else if has j "vehicleAgeYears" then pos (intField j "vehicleAgeYears")
-  else if has j "manufactureYear" then pos (2026 - intField j "manufactureYear")
+  if TaxKernel.K.«ageYears».hasEntry j then pos (TaxKernel.K.«ageYears».int j)
+  else if TaxKernel.K.«vehicleAgeYears».hasEntry j then pos (TaxKernel.K.«vehicleAgeYears».int j)
+  else if TaxKernel.K.«manufactureYear».hasEntry j then pos (2026 - TaxKernel.K.«manufactureYear».int j)
   else 0
 
 def itemCount (j : Lean.Json) : Int :=
-  if has j "count" then pos (intField j "count")
-  else if has j "primaryRegCount" then pos (intField j "primaryRegCount")
-  else if has j "vehicleCount" then pos (intField j "vehicleCount")
+  if TaxKernel.K.«count».hasEntry j then pos (TaxKernel.K.«count».int j)
+  else if TaxKernel.K.«primaryRegCount».hasEntry j then pos (TaxKernel.K.«primaryRegCount».int j)
+  else if TaxKernel.K.«vehicleCount».hasEntry j then pos (TaxKernel.K.«vehicleCount».int j)
   else 1
 
 def parseRegObj (g : CanonGlobal) (j : Lean.Json) : RegItem :=
   let catRaw :=
-    let a := strField j "category"
+    let a := TaxKernel.K.«category».str j
     if a != "" then a
-    else let b := strField j "primaryRegCategory"
+    else let b := TaxKernel.K.«primaryRegCategory».str j
     if b != "" then b
-    else strField j "vehicleCategory"
-  let isTr := boolField j "isTruckTractor"
-  let isEl := boolField j "isElectric"
-  let isHy := boolField j "isHybrid"
-  let permit := if has j "hasInternationalFreightPermit" then boolField j "hasInternationalFreightPermit" else defaultPermit g
-  let strict := if has j "strictCitation" then boolField j "strictCitation" else defaultStrictCitation g
+    else TaxKernel.K.«vehicleCategory».str j
+  let isTr := TaxKernel.K.«isTruckTractor».bool j
+  let isEl := TaxKernel.K.«isElectric».bool j
+  let isHy := TaxKernel.K.«isHybrid».bool j
+  let permit := if TaxKernel.K.«hasInternationalFreightPermit».hasEntry j then TaxKernel.K.«hasInternationalFreightPermit».bool j else defaultPermit g
+  let strict := if TaxKernel.K.«strictCitation».hasEntry j then TaxKernel.K.«strictCitation».bool j else defaultStrictCitation g
   { catRaw := catRaw,
     cat := parseVehCat catRaw isTr isEl isHy,
     age := itemAge j,
@@ -236,22 +238,22 @@ def parseRegObj (g : CanonGlobal) (j : Lean.Json) : RegItem :=
 def regItems (g : CanonGlobal) : List RegItem :=
   let s := scopeJson g
   let arr :=
-    let a := (arrField s "vehiclePrimaryRegistrations").toList
-    if !a.isEmpty then a else (arrField g.raw "vehiclePrimaryRegistrations").toList
+    let a := (TaxKernel.K.«vehiclePrimaryRegistrations».arr s).toList
+    if !a.isEmpty then a else (TaxKernel.K.«vehiclePrimaryRegistrations».arr g.raw).toList
   if !arr.isEmpty then
     arr.map (parseRegObj g)
   else
     let flatCat :=
-      let a := strField s "primaryRegCategory"
+      let a := TaxKernel.K.«primaryRegCategory».str s
       if a != "" then a
-      else let b := strField s "vehicleCategory"
+      else let b := TaxKernel.K.«vehicleCategory».str s
       if b != "" then b
-      else let c := strField g.raw "primaryRegCategory"
+      else let c := TaxKernel.K.«primaryRegCategory».str g.raw
       if c != "" then c
-      else strField g.raw "vehicleCategory"
+      else TaxKernel.K.«vehicleCategory».str g.raw
     if flatCat == "" then []
     else
-      let src := if has s "primaryRegCategory" || has s "vehicleCategory" then s else g.raw
+      let src := if TaxKernel.K.«primaryRegCategory».hasEntry s || TaxKernel.K.«vehicleCategory».hasEntry s then s else g.raw
       [parseRegObj g src]
 
 def feeName : String := "Сбор за первичную государственную регистрацию механических транспортных средств"
@@ -299,17 +301,20 @@ def unsupported (g : CanonGlobal) : List String :=
 
 -- art. 615(3) row 4.4 N3 truck tractors per vehicle:
 -- < 2 yrs: 0.25 МРП = 1,081.25 -> 1,081 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard feePerVehicle (rateCentiMrp .n3Tractor 0) == 1081
 #guard feePerVehicle (rateCentiMrp .n3Tractor 1) == 1081
 -- 2..3 yrs: 240 МРП = 1,038,000 KZT
 #guard feePerVehicle (rateCentiMrp .n3Tractor 2) == 1038000
 -- 3..7 yrs: 350 МРП = 1,513,750 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard feePerVehicle (rateCentiMrp .n3Tractor 3) == 1513750
 #guard feePerVehicle (rateCentiMrp .n3Tractor 6) == 1513750
 -- >= 7 yrs: 2,500 МРП = 10,812,500 KZT
 #guard feePerVehicle (rateCentiMrp .n3Tractor 7) == 10812500
 
 -- art. 615(3) rows 4.1, 4.2, 4.3 per vehicle:
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard feePerVehicle (rateCentiMrp .m1Electric 2) == 108125
 #guard feePerVehicle (rateCentiMrp .m1Electric 3) == 1081250
 #guard feePerVehicle (rateCentiMrp .m1Other 2) == 216250
@@ -318,6 +323,7 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard feePerVehicle (rateCentiMrp .m2m3n1n2n3Other 5) == 10812500
 
 -- art. 830 eligibility boundary: N3 tractor < 7 yrs with international freight permit
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard art830Eligible .n3Tractor 6 true == true
 #guard art830Eligible .n3Tractor 7 true == false
 #guard art830Eligible .n3Tractor 6 false == false

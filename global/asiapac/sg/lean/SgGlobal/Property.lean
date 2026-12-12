@@ -1,9 +1,11 @@
 import SgGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Singapore 2025-2026: recurrent property tax and buyer stamp duty (4100, 4400)
 
-The existing model cites Property Tax Act 1960 s. 9 (1). Singapore Statutes Online for the Act page; the statutory text remains unread. The rate and rebate schedules below are from the official IRAS pages: Property Tax Rates (https://www.iras.gov.sg/taxes/property-tax/property-owners/property-tax-rates) and Property Tax Reliefs (https://www.iras.gov.sg/taxes/property-tax/property-owners/property-tax-reliefs).
+The existing model cites Property Tax Act 1960 s. 9 (1). Singapore Statutes Online returned HTTP 403 for the Act page; the statutory text remains unread. The rate and rebate schedules below are from the official IRAS pages: Property Tax Rates (https://www.iras.gov.sg/taxes/property-tax/property-owners/property-tax-rates) and Property Tax Reliefs (https://www.iras.gov.sg/taxes/property-tax/property-owners/property-tax-reliefs).
 
 Owner-occupied residential annual-value rates are 0% on the first S$12,000; 4% on the next S$28,000; then 6%, 10%, 14%, 20%, 26%, and 32% across the published bands. Non-owner residential rates are 12% on the first S$30,000; 20% on the next S$15,000; 28% on the next S$15,000; then 36%. IRAS owner-occupied rebates are 2025: HDB 20%, private 15% capped at S$1,000; 2026: HDB 15%, private 10% capped at S$500. Non-residential property remains 10% of annual value. Residential profiles are supplied in raw asset field `sgPropertyTaxProfile` as `ownerOccupiedHdb`, `ownerOccupiedPrivate`, or `nonOwnerResidential`.
 
@@ -21,7 +23,7 @@ S 243/2023:
 https://assets.egazette.gov.sg/2023/Legislative%20Supplements/Subsidiary%20Legislation%20Supplement/243.pdf
 SHA-256 d840630175ec9de8d6790837dc10aeb01c2eb56d628c78a23568ae7386e8b664.
 Both notifications precede the 2025 and 2026 model keys; conditions and the
-open valuation question are detailed
+open valuation question are detailed in owners/SG/TRANSFER_REVIEW.md.
 -/
 
 namespace SgGlobal.Property
@@ -30,22 +32,31 @@ open TaxKernel TaxKernel.Global
 def prop0 : PropertyTax :=
   { name := "Property tax (non-residential 10 %)", sched := Schedule.flat 1000, onAnnualValue := true, ratioNum := 1, ratioDen := 1, exempt := 0, kinds := [.realEstate] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem prop0_valid : TaxKernel.Global.PropertyTax.wf prop0 = true := by decide
+
 def ownerOccupiedRates : Schedule :=
   Schedule.ofList [(0, 0), (12000, 400), (40000, 600), (50000, 1000), (75000, 1400), (85000, 2000), (100000, 2600), (140000, 3200)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem ownerOccupiedRates_valid : TaxKernel.Schedule.wf ownerOccupiedRates = true := by decide
+
 def nonOwnerResidentialRates : Schedule :=
   Schedule.ofList [(0, 1200), (30000, 2000), (45000, 2800), (60000, 3600)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem nonOwnerResidentialRates_valid : TaxKernel.Schedule.wf nonOwnerResidentialRates = true := by decide
 
 def residentialPropertyTax (s : Schedule) : PropertyTax :=
   { name := "Residential property tax", sched := s, onAnnualValue := true, kinds := [.home] }
 
 def rawAssets (g : CanonGlobal) : List Lean.Json :=
-  match g.raw.getObjVal? "assets" with
+  match g.raw.getObjVal? TaxKernel.K.«assets».name with
   | .ok (.arr xs) => xs.toList
   | _ => []
 
 def residentialProfile (j : Lean.Json) : String :=
-  match j.getObjVal? "sgPropertyTaxProfile" with
+  match j.getObjVal? TaxKernel.K.«sgPropertyTaxProfile».name with
   | .ok (.str s) => s
   | _ => ""
 
@@ -81,7 +92,7 @@ def residentialCharge (year : Nat) (a : Asset) (raw : Lean.Json) (idx : Nat) : L
       let credit := rebateCredit year (residentialProfile raw) gross
       [charge .propertyRecurrent "Residential property tax" (max 0 a.annualValue) (fun x => max 0 x)
         (fun _ => gross) credit (event := s!"asset {idx + 1}") (level := .central)
-        (statute := "Property Tax Act 1960 s. 9 (1); IRAS Property Tax Rates and Property Tax Reliefs")]
+        (statute := "Property Tax Act 1960 s. 9 (1) (text unread after SSO HTTP 403); IRAS Property Tax Rates and Property Tax Reliefs")]
     else []
 
 def residentialCharges (g : CanonGlobal) : List Charge :=
@@ -96,6 +107,9 @@ def fam0 : Family :=
 def bsd : TransferDuty :=
   { name := "Buyer's stamp duty + ABSD (residential)", sched := Schedule.ofList [(0, 100), (180000, 200), (360000, 300), (1000000, 400), (1500000, 500), (3000000, 600)],
     additionalBp := 2000, nonResidentBp := 6000, kinds := [.home] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem bsd_valid : TaxKernel.Global.TransferDuty.wf bsd = true := by decide
 def bsdF : Family :=
   { name := "4400 buyer's stamp duty", covers := [.transactions],
     run := fun _ g _ =>
@@ -125,6 +139,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if hasUnmodeledResidential g then ["residential property tax needs a 2025/2026 annual value and a recognized sgPropertyTaxProfile"] else [])
   ++ (if g.purchases.any (fun p => p.kind != .home) then ["BSD on non-residential property and stamp duty on shares (0.2 %) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard prop0.amount { kind := .realEstate, value := 0, annualValue := 100000 } == 10000
 #guard bsd.amount { kind := .home, price := 1000000 } == 1800 + 3600 + 19200
 #guard (residentialPropertyTax ownerOccupiedRates).amount { kind := .home, value := 100000, annualValue := 100000 } == 8620

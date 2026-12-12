@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # South Sudan: national personal income tax on wages, Taxation Act 2009 as amended, Financial Act 2024/2025
@@ -7,10 +8,10 @@ import TaxKernel.World
 Authority: the national Government of the Republic of South Sudan (Juba). The Transitional Constitution 2011 lists
 "national personal income tax" (art. 177(b)) and also "state personal income tax" (art. 179(d)) (Global law
 `south-sudan/national/acts/constitution`); state taxes are not modelled. Year: the Financial Act for 2025/26 was not
-reached; the latest accessible year,
+reached (the National Revenue Authority's document server cms.nra.gov.ss answered 502); the latest accessible year,
 2024/25, is modelled.
 
-Sources (archived copies of the National Revenue Authority's uploads):
+Sources (Internet Archive copies of the National Revenue Authority's uploads; files in `ss/law/`):
 * Financial Act 2024/2025 (cms.nra.gov.ss/uploads/Financial_Act_2024_2025_464925c180.pdf, capture 2025-04-01, 165-page
   scan; the 2025-03-17 capture is cut at 5,242,880 bytes; OCR of pp. 1-45, rates checked against the OCR of the
   2023/24 Act's text layer, which prints the same table). s. 4(1): "Personal income tax is charged for the tax year
@@ -36,6 +37,9 @@ open TaxKernel
 
 /-- Financial Act 2024/2025 s. 4(2), monthly, graduated reading. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (20000, 500), (40000, 1000), (57000, 1500), (90000, 2000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 /-- The FY 2024/25 slab reading: Schedule 1 exempts monthly income that does not exceed SSP 20,000. -/
 def slabRate (m : Int) : Int :=
@@ -86,10 +90,12 @@ def out (c : Canon) : Out :=
       "wages paid evenly over 12 months (monthly brackets)"])
 
 def country : Country := { code := "SS", name := "South Sudan (Taxation Act 2009, Financial Act 2024/25)", currency := "SSP", year := "2024/25", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Graduated reading, hand-computed: 100,000 SSP a month: 1,000 + 1,700 + 4,950 + 2,000 = 9,650. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxMonth false 100000 = 9650
 /- The slab reading makes the tax jump at each bracket edge: 40,000 -> 2,000; 40,001 -> 4,000.1 (notch of 2,000). -/
 #guard taxMonth true 40000 = 2000 ∧ taxMonth true 40001 = 4000

@@ -1,6 +1,6 @@
 import DeGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `DeTax/Years.lean` (namespace DeTax26); only the
+-- Copied from the vendored 1.x `DeTax/Years.lean` by y2026/tools/pit_copy.py (namespace DeTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Veranlagungszeiträume 2024 and 2025 (round 2, improve-continental)
@@ -9,7 +9,7 @@ import DeGlobal.Y2026.Pit.Params
 with `let P := ypFor yr` reads the year's amount wherever it wrote `P.x`. 2025 is `Params.lean` unchanged.
 
 VZ 2024, each amount with its dated source (copies in `cmp/de/refs/bmf/`, `cmp/de/refs/bmfde/`,
-):
+`cmp/de/law/hist/`):
 * § 32a (1) tariff 2024 as amended by the Gesetz zur Fortentwicklung des Steuerrechts und zur Anpassung des
   Einkommensteuertarifs (Steuerfortentwicklungsgesetz, BGBl. 2024 I Nr. 449, retroactive for VZ 2024): BMF
   "Tarifhistorie" (bmf-steuerrechner.de, 2025-10-14), "32. Einkommensteuertarif 2024": "a) bis 11.784 €
@@ -156,9 +156,11 @@ def y2024 : YP :=
     pvFull100 := 34000
     pvEmp100 := 17000
     kgRank := kg250 }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem hb10_3_2024_ok : y2024.hb10_3 = cdiv (2470 * 111600) 10000 := by decide
 theorem minijob_2024_ok : y2024.minijobMonat = cdiv (1241 * 130) 300 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem faktorF_2024_ok : y2024.faktorF = rndHalf (280 * 10000) (186 + 34 + 26 + 146 + 17) := by decide
 
 /-! ## VZ 2023 (round 4)
@@ -169,7 +171,7 @@ theorem faktorF_2024_ok : y2024.faktorF = rndHalf (280 * 10000) (186 + 34 + 26 +
 * BMF Datensammlung 2026 Tab. 2.10 / 2.8.1 / 2.11 (column 2023): Arbeitnehmerpauschbetrag 1.230, Sparer-Pauschbetrag
   1.000, § 24b 4.260, Kinderfreibetrag 3.012 (x 2 = 6.024) + BEA 1.464, Kindergeld 250 a month, § 10 (3) Höchstbetrag
   26.528 (= 24,7 % x 107 400, SVBezGrV 2023 § 4 (1) Nr. 2), SolZ Freigrenze 17.543 / 35.086.
-* SVBezGrV 2023 (BGBl. I 2022 S. 2128; gesetze-im-internet.de/svbezgrv_2023): § 1 (1)
+* SVBezGrV 2023 (BGBl. I 2022 S. 2128; gesetze-im-internet.de/svbezgrv_2023, saved in cmp/de/law/hist/): § 1 (1)
   Bezugsgröße 3 395 Euro a month, § 2 (2) 59 850 Euro (KV/PV BBG), § 4 (1) Nr. 1 87 600 Euro (RV BBG).
 * KV 14,6 % + average Zusatzbeitrag 1,6 % (BMG Bekanntmachung for 2023); AV 2,6 % (SGB III § 341 (2), from 2023);
   RV 18,6 %; Geringfügigkeitsgrenze 520 Euro (Mindestlohn 12 Euro x 130 / 3); Übergangsbereich to 2 000 Euro
@@ -223,6 +225,7 @@ def y2023 : YP :=
     pvKl100 := 4750
     pvAb100 := 1250
     kgRank := kg250 }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem hb10_3_2023_ok : y2023.hb10_3 = cdiv (2470 * 107400) 10000 := by decide
 theorem minijob_2023_ok : y2023.minijobMonat = cdiv (1200 * 130) 300 := by decide
@@ -239,7 +242,7 @@ theorem minijob_2023_ok : y2023.minijobMonat = cdiv (1200 * 130) 300 := by decid
   Freigrenze 16.956 / 33.912.
 * § 66 (1) Satz 2 as inserted by the Steuerentlastungsgesetz 2022 (BGBl. I 2022 S. 749): a one-off 100 Euro for each
   child with a Kindergeld claim for July 2022 (Kinderbonus), part of the Kindergeld for § 31.
-* SVBezGrV 2022 (BGBl. I 2021 S. 5044): § 2 (1) Bezugsgröße 3 290 Euro a month,
+* SVBezGrV 2022 (BGBl. I 2021 S. 5044; cmp/de/law/hist/svbezgrv_2022): § 2 (1) Bezugsgröße 3 290 Euro a month,
   § 3 (1) RV ceiling 84 600 (knappschaftlich 103 800), § 4 (2) 58 050 Euro (KV/PV ceiling). KV 14,6 % + average
   Zusatzbeitrag 1,3 %; PV 3,05 % (employee 1,525), childless + 0,35 (SGB XI § 55 (3) from 1.1.2022), no per-child
   Abschlag; AV 2,4 %; RV 18,6 %.
@@ -306,21 +309,22 @@ def y2022a : YP :=
 
 /-- October-December 2022. -/
 def y2022b : YP := { y2022a with minijobMonat := 520, uebergangOG := 1600, faktorF := 7009 }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem hb10_3_2022_ok : y2022a.hb10_3 = cdiv (2470 * 103800) 10000 := by decide
 
 -- Y2026
-/-- SolZG 1995 § 3 (3) for VZ 2026: 20 350 / 40 700 Euro (pit). -/
+/-- SolZG 1995 § 3 (3) for VZ 2026: 20 350 / 40 700 Euro (research de.json pit). -/
 def soliFreigrenze2026 (joint : Bool) : Int := if joint then 40700 else 20350
 
 -- Y2026
-/-- VZ 2026 (y2026 S3, research pit and RESEARCH_ERRATA 2026-11-22):
+/-- VZ 2026 (y2026 S3, builder 2; research `y2026/research/de.json` pit and RESEARCH_ERRATA 2026-11-22):
 * EStG § 32 (6) Kinderfreibetrag 3 414 (BEA 1 464 unchanged), § 66 (1) Kindergeld 259 a month; SolZG § 3 (3)
   20 350 / 40 700; § 9a, § 20 (9), § 24b unchanged.
 * SVBezGrV 2026 (germany-law bund/gesetze/svbezgrv_2026 §§ 1, 4): Bezugsgröße 3 955 a month, BBG RV 101 400,
   knappschaftliche RV 124 800 (§ 10 (3) Höchstbetrag 24,7 % = 30 826, aufgerundet), JAEG § 6 (7) = BBG KV 69 750;
   minimum base 4 x 3 955 = 15 820 a year, family insurance 3 955 / 7 = 565 a month.
-* KV durchschnittlicher Zusatzbeitragssatz 2,9 % (BMG-Bekanntmachung 7.11.2025, BAnz AT 10.11.2025 B7; errata);
+* KV durchschnittlicher Zusatzbeitragssatz 2,9 % (BMG-Bekanntmachung 7.11.2025, BAnz AT 10.11.2025 B7; errata, A);
   KV 14,6 %, AV 2,6 %, PV 3,6 % unchanged (research); RV 18,6 % (SGB VI § 158, no new Beitragssatzverordnung: B).
 * Geringfügigkeitsgrenze 603 (SGB IV § 8 (1a), research); Übergangsbereich up to 2 000 (§ 20 (2), unchanged);
   F = 28 / (18,6 + 3,6 + 2,6 + 14,6 + 2,9) = 0,6619.
@@ -345,6 +349,7 @@ def y2026 : YP :=
     familienversicherungMonat := 565 }
 
 -- Y2026
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem hb10_3_2026_ok : y2026.hb10_3 = cdiv (2470 * 124800) 10000 := by decide
 -- Y2026
 theorem faktorF_2026_ok : y2026.faktorF = rndHalf (280 * 10000) (186 + 36 + 26 + 146 + 29) := by decide

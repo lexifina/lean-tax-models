@@ -1,5 +1,7 @@
 import IdGlobal.MF
 import IdGlobal.NonresidentShareIncome
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Indonesia, national income tax,2025/2026. PMK81/2024 art244:
@@ -36,12 +38,12 @@ def facts : List String :=
    "idExchangeShareCompleteSingleSaleVerified"]
 
 def proceeds (g : CanonGlobal) : Int :=
-  let co := g.raw.getObjValD "company"
-  let price := intField co "idExchangeShareFiscalProceeds" (-1)
-  let ordinary := intField co "idExchangeShareOrdinaryFiscalProfit" (-1)
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let price := TaxKernel.K.«idExchangeShareFiscalProceeds».int co (-1)
+  let ordinary := TaxKernel.K.«idExchangeShareOrdinaryFiscalProfit».int co (-1)
   if ![2025, 2026].contains g.year || g.entity != .company ||
       !facts.all (fun k => boolField co k false) || price <= 0 || ordinary < 0 ||
-      !g.incomes.isEmpty || (arrField g.raw "incomes").size != 0 ||
+      !g.incomes.isEmpty || (TaxKernel.K.«incomes».arr g.raw).size != 0 ||
       g.company.lossesForward != 0 ||
       g.company.dividendsReceived != 0 then 0 else
   match g.disposals with
@@ -66,7 +68,7 @@ def family : Family :=
 
 def diagnostics (g : CanonGlobal) : List String :=
   if ![2025, 2026].contains g.year ||
-      !facts.any (fun k => boolField (g.raw.getObjValD "company") k false) then [] else
+      !facts.any (fun k => boolField (g.raw.getObjValD TaxKernel.K.«company».name) k false) then [] else
   ["Exchange share-sale income: only a complete verified actual domestic-exchange non-founder sale by an ordinary resident company with fiscal proceeds/basis/expenses, ordinary final liability, no prior final charge and matching canonical fiscal separation receives this assessment. The final charge uses gross proceeds, including a sale at a loss. Founders, foreign/treaty/special cases, mixed records, unverified exchange facts and incomplete fiscal accounts require separate treatment; ordinary company income and other charges are preserved."]
 
 /-- A qualified company sale receives one final assessment. The general share

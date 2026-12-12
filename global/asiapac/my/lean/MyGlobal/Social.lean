@@ -1,4 +1,5 @@
 import MyGlobal.Pit
+import TaxKernel.Keys
 
 /-!
 # Malaysia 2025: employer SOCSO, EIS and the HRD levy (2200, 3000)
@@ -122,6 +123,7 @@ def employerEpfPartEAnnual (w : Int) : Int :=
     -- twelve equal monthly wages above RM20,000: 4 % of (w / 12) = w / 300 a month, rounded up to the ringgit
     12 * ceilDiv w 300
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employerEpfPartEAnnual 64812 == 2640 ∧ employerEpfPartEAnnual 60000 == 2400 ∧ employerEpfPartEAnnual 960 == 48 ∧ employerEpfPartEAnnual 240000 == 9600
 
 def employerEpfDeclared (g : CanonGlobal) : Bool :=
@@ -132,7 +134,7 @@ def employerEpfDeclared (g : CanonGlobal) : Bool :=
 Ordinary household inputs without an explicit non-citizen flag default to Malaysian citizen
 (Part A), consistent with employee EPF in `MyTax/Basic.lean`. -/
 def isExplicitNonCitizen (g : CanonGlobal) (k : Nat) : Bool :=
-  match (g.raw.getObjVal? "household").bind (fun h => (h.getObjVal? "adults").bind Lean.Json.getArr?) with
+  match (g.raw.getObjVal? TaxKernel.K.«household».name).bind (fun h => (h.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?) with
   | .ok arr =>
     match arr[k]? with
     | some aj =>
@@ -228,6 +230,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["Hawker/trader profile requires one qualified licensed person and one valid insured earnings class, twelve consecutive months; subsidies and exact sen payment output remain unrepresented."] else [])
 
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [1260, 144, 12096]
 #guard employerEpfAnnual 75000 == 9072
 #guard employerEpfAnnual 100000 == 12096

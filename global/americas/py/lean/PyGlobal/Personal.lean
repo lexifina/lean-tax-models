@@ -25,7 +25,7 @@ que será el9% (nueve por ciento) de sus salarios". Held official BACN HTML SHA2
 79d04aaa57c9bbd129c989f69da2b16b7566733a91d83165453ed5cec6a43767,
 https://www.bacn.gov.py/leyes-paraguayas/4394/ley-n-98-establece-el-regimen-unificado-de-jubilaciones-y-pensiones-y-modifica-las-disposiciones-del-decreto-ley-n-1860-50-aprobado-por-la-ley-n-375-56-y-las-leyes-complementarias-nos-537-del-20-de-setiembre-de-1958-430-de-fecha-28-de-diciembre-de-1973-y-1286-de-fecha-4-de-diciembre-de-1987-br
 Ley4169/2010 art1 suspends Ley3990/2010 sine die. Both held acts read2026-11-26;
-URLs/hashes/quotes/conditions Existing ordinary insured-employment
+URLs/hashes/quotes/conditions in owners/PY/WAGES_REVIEW.md. Existing ordinary insured-employment
 convention; aguinaldo, minimum contribution base and special schemes require separate facts.
 Ordinary employer contributions on additional wages are now computed separately; see sourced extension below. -/
 
@@ -79,7 +79,7 @@ reduce the employer's total levy. Art12: "a partir del día siguiente de su publ
 Gaceta Oficial"; Gazette269 masthead30December2024, effective31December2024, bothyears.
 Official Gazette held byCSJ https://www.csj.gov.py/cache/lederes/G-269-3012024-L-7446.pdf,
 SHA2560fe8e9bea32f05a077a900002ab5de40709167014df46923bea5b0943b774781.
-Ley98 official-copy URL/hash and allconditions
+Ley98 official-copy URL/hash and allconditions in owners/PY/EMPLOYER_REVIEW.md.
 Reuses existing16.5% schedule and annual whole-guarani rounding convention peradult.
 No minimum amount, special scheme, aguinaldo split or internal budget allocation is inferred. -/
 def employerIncrement (g : CanonGlobal) : Int :=

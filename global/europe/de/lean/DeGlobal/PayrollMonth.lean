@@ -1,5 +1,6 @@
 import DeTax.Legacy
 import DeGlobal.Y2026.Pit.Years
+import TaxKernel.Keys
 
 namespace DeGlobal.PayrollMonth
 open Lean DeTax
@@ -17,16 +18,16 @@ private def periodParams (year month : Int) : Option DeTax26.YP := do
   return { DeTax26.y2023 with pvEmp100 := 17000, pvKl100 := 6000, pvAb100 := 2500 }
 
 private def snapshot (home facts : Json) : Option Json := do
-  guard (facts.getObjValD "profile" == .str "fullMonthStandardEmployeeOutsideSaxonyAverageFund")
-  let year ← (home.getObjValD "year").getInt?.toOption
-  let month ← (facts.getObjValD "month").getInt?.toOption
+  guard (facts.getObjValD TaxKernel.K.«profile».name == .str "fullMonthStandardEmployeeOutsideSaxonyAverageFund")
+  let year ← (home.getObjValD TaxKernel.K.«year».name).getInt?.toOption
+  let month ← (facts.getObjValD TaxKernel.K.«month».name).getInt?.toOption
   let params ← periodParams year month
-  let .arr #[person] := home.getObjValD "adults" | none
-  let age ← (person.getObjValD "age").getInt?.toOption
-  let gross ← (facts.getObjValD "grossPayCents").getInt?.toOption
+  let .arr #[person] := home.getObjValD TaxKernel.K.«adults».name | none
+  let age ← (person.getObjValD TaxKernel.K.«age».name).getInt?.toOption
+  let gross ← (facts.getObjValD TaxKernel.K.«grossPayCents».name).getInt?.toOption
   guard (24 ≤ age && age ≤ 64 && ct params.minijobMonat < gross && 12 * gross ≤ ct params.bbgKV)
-  let .bool parent := facts.getObjValD "careParent" | none
-  let childField := facts.getObjValD "careChildrenUnder25"
+  let .bool parent := facts.getObjValD TaxKernel.K.«careParent».name | none
+  let childField := facts.getObjValD TaxKernel.K.«careChildrenUnder25».name
   let count ← if childField == Json.null && (!parent || params.pvAb100 == 0) then some 0 else childField.getInt?.toOption
   guard (count ≥ 0 && (parent || count == 0))
   let transition := gross ≤ ct params.uebergangOG
@@ -50,10 +51,10 @@ private def snapshot (home facts : Json) : Option Json := do
     ("employeeSocial", eur (pension + unemployment + health + care))]
 
 def attach (home facts result : Json) : Json :=
-  let detail := result.getObjValD "detail"
+  let detail := result.getObjValD TaxKernel.K.«detail».name
   if !detail.getObj?.isOk then result else
   let monthly := (snapshot home facts).getD (Json.mkObj [("available", .bool false),
     ("reason", .str "Missing or unsupported 2022–2026 payroll month, employee profile, pay or care-insurance facts")])
-  result.setObjVal! "detail" (detail.setObjVal! "payrollMonth" monthly)
+  result.setObjVal! TaxKernel.K.«detail».name (detail.setObjVal! TaxKernel.K.«payrollMonth».name monthly)
 
 end DeGlobal.PayrollMonth

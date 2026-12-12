@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tajikistan 2026: Interest on over-collected tax refunds and credits (OECD 6000)
@@ -8,7 +10,7 @@ Tax year 2026 only.
 ## Statutory basis (2026)
 - Tax Code of the Republic of Tajikistan (2022), official Tax Committee edition of 17 June 2026
   (incorporating amendments of 17 June 2026 Nos. 2283-2285; `https://andoz.tj/docs/kodex/TaxKodex.pdf`,
-  copy `tj_tc_20260617_tj.pdf`), Arts. 117(2),(6), 118(1)-(8), 123(1), 139(6),(10).
+  held copy `tj_tc_20260617_tj.pdf`), Arts. 117(2),(6), 118(1)-(8), 123(1), 139(6),(10).
 - Authentic Tajik text, Art. 118(6):
   "Ҳангоми муайян шудани далели барзиёд ситонидани андоз, мақомоти андоз дар бораи баҳисобгирӣ ва (ё)
   баргардонидани андози барзиёд ситонидашуда, инчунин фоизҳои ба манфиати (фоидаи) андозсупоранда
@@ -79,17 +81,17 @@ def optIntField (j : Lean.Json) (k : String) : Option Int :=
   | _ => none
 
 def parseClaim (j : Lean.Json) : Claim :=
-  { principal := intField j "principal"
-    penaltyAndInterestPortion := intField j "penaltyAndInterestPortion"
-    isPenaltyOrInterest := boolField j "isPenaltyOrInterest" false
-    daysHeld := intField j "daysHeld"
+  { principal := TaxKernel.K.«principal».int j
+    penaltyAndInterestPortion := TaxKernel.K.«penaltyAndInterestPortion».int j
+    isPenaltyOrInterest := TaxKernel.K.«isPenaltyOrInterest».bool j false
+    daysHeld := TaxKernel.K.«daysHeld».int j
     daysPastDeadline := optIntField j "daysPastDeadline"
-    extendedReview := boolField j "extendedReview" false
-    kind := strField j "kind" "overCollected"
-    appliedWithin60Days := boolField j "appliedWithin60Days" true
-    courtDecision := boolField j "courtDecision" false
-    withinLimitation := boolField j "withinLimitation" true
-    textVariant := strField j "textVariant" "tj" }
+    extendedReview := TaxKernel.K.«extendedReview».bool j false
+    kind := TaxKernel.K.«kind».str j "overCollected"
+    appliedWithin60Days := TaxKernel.K.«appliedWithin60Days».bool j true
+    courtDecision := TaxKernel.K.«courtDecision».bool j false
+    withinLimitation := TaxKernel.K.«withinLimitation».bool j true
+    textVariant := TaxKernel.K.«textVariant».str j "tj" }
 
 def decodeClaimsValue (v : Lean.Json) : List Claim :=
   match v with
@@ -101,16 +103,16 @@ def decodeClaimsValue (v : Lean.Json) : List Claim :=
 def claimsOf (g : CanonGlobal) : List Claim :=
   let fromCompany : List Claim :=
     if g.entity == .company then
-      match g.raw.getObjVal? "company" with
+      match g.raw.getObjVal? TaxKernel.K.«company».name with
       | .ok compObj =>
-          match compObj.getObjVal? "overCollectedRefund" with
+          match compObj.getObjVal? TaxKernel.K.«overCollectedRefund».name with
           | .ok v => decodeClaimsValue v
           | .error _ => []
       | .error _ => []
     else []
   if !fromCompany.isEmpty then fromCompany
   else
-    match g.raw.getObjVal? "overCollectedRefund" with
+    match g.raw.getObjVal? TaxKernel.K.«overCollectedRefund».name with
     | .ok v => decodeClaimsValue v
     | .error _ => []
 
@@ -190,43 +192,54 @@ def unsupported (g : CanonGlobal) : List String :=
 /-! ## Unit checks -/
 
 -- Benchmark: TJS 1,000,000 over-collected tax held 180 days -> 1,000,000 * 4 * 180 / 10,000 = 72,000 TJS
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard interestAmount { principal := 1000000, daysHeld := 180 } == 72000
 
 -- Annual check: TJS 1,000,000 held 365 days -> 146,000 TJS (14.60% p.a.)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard interestAmount { principal := 1000000, daysHeld := 365 } == 146000
 
 -- RU/EN literal text variant -> 0 interest
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard interestAmount { principal := 1000000, daysHeld := 180, textVariant := "ruLiteral" } == 0
 
 -- 60-day application rule (Art. 118(3)) and court decision override
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard interestAmount { principal := 1000000, daysHeld := 180, appliedWithin60Days := false, courtDecision := false } == 0
 #guard interestAmount { principal := 1000000, daysHeld := 180, appliedWithin60Days := false, courtDecision := true } == 72000
 
 -- 5-year limitation period (Art. 118(1), 123(1)) and court decision override
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard interestAmount { principal := 1000000, daysHeld := 180, withinLimitation := false, courtDecision := false } == 0
 #guard interestAmount { principal := 1000000, daysHeld := 180, withinLimitation := false, courtDecision := true } == 72000
 
 -- Art. 139(10) exclusion of penalty and interest portions
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard interestAmount { principal := 1000000, penaltyAndInterestPortion := 250000, daysHeld := 180 } == 54000
 #guard interestAmount { principal := 1000000, isPenaltyOrInterest := true, daysHeld := 180 } == 0
 
 -- Art. 117(2),(6) late refund of overpaid tax: 10-day normal vs 15-day extended window
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard interestAmount { principal := 1000000, daysHeld := 40, kind := "overpaidLateRefund" } == 12000
 #guard interestAmount { principal := 1000000, daysHeld := 40, extendedReview := true, kind := "overpaidLateRefund" } == 10000
 #guard interestAmount { principal := 1000000, daysHeld := 8, kind := "overpaidLateRefund" } == 0
 #guard interestAmount { principal := 1000000, daysPastDeadline := some 25, kind := "overpaidLateRefund" } == 10000
 
 -- Charge well-formedness & negative due (refundable credit reducing entity total tax)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((claimCharge 0 { principal := 1000000, daysHeld := 180 }).map fun c => (c.oecd, c.base, c.relieved, c.gross, c.credit, c.due))
        == some (.other, 1000000, 1000000, 0, 72000, -72000)
 
 -- Absent input -> silent (no charges)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] { id := "TJ_ref118", year := 2026, entity := .company, household := { id := "TJ_ref118" }, company := { turnover := 5000000, profit := 1000000 } } []).map (·.due)) == []
 
 -- Non-2026 year -> silent even if claim present
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] { id := "TJ_2025", year := 2025, entity := .company, household := { id := "TJ_2025" }, raw := Lean.Json.mkObj [("overCollectedRefund", Lean.Json.mkObj [("principal", Lean.Json.num 1000000), ("daysHeld", Lean.Json.num 180)])] } []).map (·.due)) == []
 
 -- 2026 company.overCollectedRefund -> -72000 due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] { id := "TJ_ref118", year := 2026, entity := .company, household := { id := "TJ_ref118" }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("overCollectedRefund", Lean.Json.mkObj [("principal", Lean.Json.num 1000000), ("daysHeld", Lean.Json.num 180)])])] } []).map (·.due)) == [-72000]
 
 end TjGlobal.Y2026.Req56OverCollectedInterest

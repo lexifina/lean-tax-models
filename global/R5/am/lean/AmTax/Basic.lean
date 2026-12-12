@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Armenia: income tax (Tax Code 2016, HO-165-N, Section 7), the funded-pension social payment and the stamp duty, 2025
 
-Statutes read (Global law `armenia/national/acts`, official text arlis.am), as in force on 2025-07-01:
+Statutes read (Global law `armenia/national/acts`, official text arlis.am; files in `am/law/`), as in force on 2025-07-01:
 * Tax Code art. 150 (official https://www.arlis.am/hy/acts/153403; no change to its words in 2025, compare_dates
   2025-01-01..2025-12-31): (1) table "2023 թվականի հունվարի 1-ից | 20 տոկոս"; (5.1) bank-deposit interest "10 տոկոս";
   (7) rent "տասը տոկոս", and a further 10 % on rent above 60 million dram a year; (8) dividends "հինգ տոկոս";
@@ -31,6 +32,9 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 /-- art. 150(1): 20 % from 2023. -/
 def rate : Int := 2000
 def sched : Schedule := Schedule.flat rate
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def depositRate : Int := 1000   -- art. 150(5.1)
 def divRate : Int := 500        -- art. 150(8)
 def rentRate : Int := 1000      -- art. 150(7)
@@ -45,10 +49,17 @@ def capYear : Int := 180 * minWage
 
 /-- art. 6(2)(1) as bands: 5 % to 500 000, then 10 % (so 10 % less 25 000), nothing above the ceiling. -/
 def socWage : Schedule := Schedule.ofList [(0, 500), (500000, 1000), (capMonth, 0)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem socWage_valid : TaxKernel.Schedule.wf socWage = true := by decide
 /-- art. 6(2)(2): entrepreneurial income, annual. -/
 def socSelf : Schedule := Schedule.ofList [(0, 500), (6000000, 1000), (capYear, 0)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem socSelf_valid : TaxKernel.Schedule.wf socSelf = true := by decide
+
 /- The statute's "10 % less 25 000" (and "less 300 000") are the band sums. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard socWage.ticks 500000 = 25000 * BP
 #guard socWage.ticks 800000 = (80000 - 25000) * BP
 #guard socWage.ticks capMonth = (112500 - 25000) * BP ∧ socWage.ticks (capMonth + 100000) = socWage.ticks capMonth
@@ -96,10 +107,12 @@ def out (c : Canon) : Out :=
        "art. 6(7) combined cap across salary and entrepreneurial income not modelled"])
 
 def country : Country := { code := "AM", name := "Armenia (income tax + social payment + stamp duty)", currency := "AMD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- 400 000 a month (4.8 m a year), born 1990: tax 960 000, social payment 12 x 20 000, stamp duty 12 x 5 500. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "a", adults := [{ age := 35, wages := 4800000 }] }).incomeTax = 960000
 #guard (out { id := "a", adults := [{ age := 35, wages := 4800000 }] }).employeeSocial = 240000
 

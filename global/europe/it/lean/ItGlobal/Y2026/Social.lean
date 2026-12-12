@@ -1,10 +1,13 @@
 import ItGlobal.Social
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-! # Italy 2026: 2200/3000 employer contributions
 
 * IVS FPLD employer share 23,81 % (IVS 33 %, employee 9,19 %: INPS page, no amending act; RESEARCH_ERRATA 2026-11-22,
-) on pay up to the massimale 122.295 € for 2026 (L. 335/1995 art. 2 c. 18; INPS circolare n. 6 del 30.1.2026
-  § 6; errata). 2025: 120.607 €.
+  grade B) on pay up to the massimale 122.295 € for 2026 (L. 335/1995 art. 2 c. 18; INPS circolare n. 6 del 30.1.2026
+  § 6; errata, A). 2025: 120.607 €.
 * CIGS 0,60 %, CIGO 2,00 % (> 50; 1,70 % <= 50), NASpI 1,31 % + 0,30 %, maternità 0,46 %, malattia 2,22 %,
   ex CUAF 0,68 %, Fondo di garanzia TFR 0,20 % (total industrial operaio > 50 = 31,58 %): all underlying statutory
   texts read in force 2026 (Normattiva vig=2026-07-01 / 2026-11-26) and total 31,58 % confirmed by Ministero del Lavoro
@@ -14,6 +17,9 @@ namespace ItGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { ItGlobal.Social.c0 with ceiling := 122295 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 
 def ev26 : String := "; 2026: massimale 122.295 (INPS circ. 6/2026 § 6), rates unchanged (Normattiva vig 2026; Ministero del Lavoro DD 94/2026)"
 
@@ -79,14 +85,14 @@ article (unemployment, net increase in employment, employer size, spending limit
 accrual rate is unchanged («Resta ferma l'aliquota di computo delle prestazioni pensionistiche»). The monthly limit is
 taken as twelve times a year and set against the contribution heads in their order. -/
 def reliefCap26 (g : CanonGlobal) (i : Nat) : Int :=
-  let a := (arrField g.household.raw "adults")[i]?.getD Lean.Json.null
-  let k := if strField a "itHiringRelief2026" != "" then strField a "itHiringRelief2026"
-    else if strField g.household.raw "itHiringRelief2026" != "" then strField g.household.raw "itHiringRelief2026"
-    else strField g.raw "itHiringRelief2026"
+  let a := (TaxKernel.K.«adults».arr g.household.raw)[i]?.getD Lean.Json.null
+  let k := if TaxKernel.K.«itHiringRelief2026».str a != "" then TaxKernel.K.«itHiringRelief2026».str a
+    else if TaxKernel.K.«itHiringRelief2026».str g.household.raw != "" then TaxKernel.K.«itHiringRelief2026».str g.household.raw
+    else TaxKernel.K.«itHiringRelief2026».str g.raw
   if k == "womenZes" then 800
   else if k == "zes" || k == "youthZes" || k == "women" then 650
   else if k == "youth" || k == "stabilisation" then 500
-  else if boolField g.raw "itBonusZes2026" || boolField g.household.raw "itBonusZes2026" then 650
+  else if TaxKernel.K.«itBonusZes2026».bool g.raw || TaxKernel.K.«itBonusZes2026».bool g.household.raw then 650
   else 0
 
 def applyRelief26 (cap : Int) (cs : List Charge) : List Charge :=
@@ -129,6 +135,7 @@ def families : List Family :=
      run := fun args g prev => householdCharges g ++ companyCharges g }]
 
 -- the massimale: 23,81 % x 122.295 = 29.118,44 (2025: x 120.607 = 28.716,53)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 200000 == ItGlobal.Social.c0.amount 200000 + (2381 * (122295 - 120607) + 5000) / 10000
 #guard c0.amount 100000 == ItGlobal.Social.c0.amount 100000
 

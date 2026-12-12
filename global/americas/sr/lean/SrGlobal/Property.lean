@@ -1,5 +1,6 @@
 import SrGlobal.Pit
 import SrGlobal.F1Property9
+import TaxKernel.Keys
 
 /-!
 # SR: rental-value assessments and net wealth
@@ -25,8 +26,8 @@ def rentBasis (g : CanonGlobal) : RentBasis := Id.run do
       | .absent | .text "SR" | .text "Suriname" | .text "domestic" => false | _ => true)) then
     return .unpriced "foreign or unresolved situs"
   if !clearFlag prop "propertyTaxExempt" || !clearFlag prop "exempt" then return .unpriced "exemption facts require assessment"
-  if (propVal prop "assessedAnnualRentalValue").isSome then return .unpriced "a separate inspector valuation requires verification for the tax year"
-  match readKey prop "rentalValueKind" readStrVal with
+  if (TaxKernel.K.«assessedAnnualRentalValue».propVal prop).isSome then return .unpriced "a separate inspector valuation requires verification for the tax year"
+  match TaxKernel.K.«rentalValueKind».readText prop with
   | .absent | .text "contractRent" => pure () | _ => return .unpriced "amount is not identified as annual contractual rent"
   let .num rent := readPropNum g.raw .rentalValue | return .other
   match readPropNum g.raw .marketValue with
@@ -79,6 +80,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.isEmpty
 
 end SrGlobal.Property

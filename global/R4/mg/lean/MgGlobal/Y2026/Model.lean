@@ -1,11 +1,13 @@
 import TaxKernel.Global2
 import MgGlobal.Model
 import MgGlobal.Y2026.Income
+import TaxKernel.WellFormed
 
 /-!
 # MG: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/mg.json` (rows of build/bW1/gap_snapshot.json) by builder W1. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/mg_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
@@ -16,17 +18,20 @@ namespace MgGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((MgGlobal.model.families.filter fun f => [].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Impôt sur les plus-values immobilières", "Impôt sur les revenus des capitaux mobiliers (dividendes)", "Impôt sur les revenus des capitaux mobiliers (intérêts)", "Impôt foncier sur la propriété bâtie", "Droit de vente d'immeubles", "Taxe sur la valeur ajoutée", "Droit d'accises (bières)", "Droit d'accises (boissons sucrées)", "Droit d'accises (cigarettes)", "Droit d'accises (eaux-de-vie)", "Droit d'accises (vins)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 /-- Published MEF Loi 2025-021, LFI 2026, art. 01.03.16 A and 01.04.04. -/
 def primary26 : String := "MEF published Loi 2025-021 LFI 2026, art. 01.03.16 A: monthly IRSA 0/5/10/15/20/25%, last threshold MGA4000000; art. 01.04.04: IRCM20%, dividend allowance50%, taxable base down to MGA1000. Signed Loi2026-004 LFR2026 promulgated16July read: no replacement of these rates in income amendments. DGI CDI-LFI2026 arts01.03.16/19 read: minimumMGA3000/month and reductionMGA2000 perqualified dependant aboveMGA350000. Full dependant eligibility/recipient facts, health-versus-retirement deductions and contribution/period allocation remain qualified; investment receipt aggregation and allowance-before-base-rounding interpretation require confirmation. Sources Y26/work/y26b/sources/MG_LFI132.pdf.txt and MG_LFR132.pdf.txt."
 
 def sched26 : Schedule := Schedule.ofList
   [(0, 0), (350000, 500), (400000, 1000), (500000, 1500), (600000, 2000), (4000000, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched26_valid : TaxKernel.Schedule.wf sched26 = true := by decide
 
 def person26 (w soc : Int) (deps : Nat) : Int :=
   if w ≤ 0 then 0 else
@@ -156,7 +161,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4100 Impôt foncier sur la propriété bâtie" => .same "DGI CDI-LFI2026 arts. 10.02.06 and 10.02.10: 5% of declared statutory annual rental value, minimum 5,000 MGA per ordinary taxable building; no change from the 2025 amount. Property-specific valuation, ownership/timing, exemptions and commune forfaits not determined."
   | "4400 Droit de vente d'immeubles" => .same "DGI CDI-LFI2026 art02.02.39(1)read:ordinary immovable transfer5%; pricepluscapitalcharges/indemnities. Currentmax(price,assessed)and omitted basis/exemption facts qualified; no rate change read."
   | "4300 Droits de mutation à titre gratuit" => .replace [ordinaryTransfers26]
-  | "4400 Taxe sur les contrats d'assurance (W1)" => .replace [MgGlobal.K4Records12.family26]
+  | "4400 Taxe sur les contrats d'assurance (reviewer W1)" => .replace [MgGlobal.K4Records12.family26]
   | _ => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
 
 /-- LFI2026art01.04.02(6°) adds individuals' movable disposal gains; representative shares. -/
@@ -182,12 +187,13 @@ def plan : YearPlan :=
     families := familyYear,
     extra := [shareGains26],
     absent := [],
-    notes := ["MG 2026: kernel 2.10.0 dated model; family statuses in MgGlobal/Y2026/Model.lean"],
+    notes := ["MG 2026: kernel 2.10.0 dated model; family statuses in MgGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => propertyBasisNotes26 g ++ ordinaryTransfersNotes26 g ++ ordinaryComparisonNotes26 g ++ shareGainsNotes26 g ++ MgGlobal.K4Records12.notes26 g ++ [] ++ droppedNotes args g ++ ([]) }
 
 def model : GlobalModel := MgGlobal.model.forYear plan
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -198,14 +204,17 @@ open TaxKernel TaxKernel.Global
 
 /-- MG with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end MgGlobal

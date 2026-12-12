@@ -1,4 +1,5 @@
 import KgGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Kyrgyzstan 2025: profit tax and tax on non-residents' income at source (1200)
@@ -17,6 +18,9 @@ def cit : CorpRegime :=
   { name := "Налог на прибыль",
     sched := Schedule.flat 1000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 def citStatute : String := "Налоговый кодекс 2022 ст. 240 ч. 1 (10 %); ст. 232 (убытки, 5 лет)"
 
 def wht : Wht :=
@@ -25,6 +29,9 @@ def wht : Wht :=
       { kind := .interest, rateBp := 1000, statute := "ст. 249 ч. 2 п. 1 (процентные доходы 10 %)" },
       { kind := .royalty, rateBp := 1000, statute := "ст. 249 ч. 2 п. 3 (роялти 10 %)" },
       { kind := .services, rateBp := 1000, statute := "ст. 249 ч. 2 п. 4 (работы, услуги 10 %)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
@@ -42,6 +49,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.company.lossesForward ≠ 0 then ["the 5-year limit of art. 232 is not checked"] else [])
   ++ (if g.company.dividendsReceived ≠ 0 then ["dividends received treatment not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 1000000 } == 100000
 #guard wht.amount { kind := .royalty, amount := 1000 } == 100
 

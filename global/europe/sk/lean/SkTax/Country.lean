@@ -1,4 +1,5 @@
 import SkTax.Household
+import TaxKernel.Keys
 
 /-!
 # `sktax`: the contract (canonical household in, one output line out)
@@ -70,7 +71,7 @@ ZSP§139(2),§21(1),(2)2025,§293gma2026; filing extension is a factual deadline
 History profits are adjusted pre-contribution bases in EUR; current health remains current-year.
 Missing history leaves the explicitly disclosed steady-income estimate. -/
 def socialHistoryOf (r : Lean.Json) : Option SeSocialHistory := do
-  let j ← match r.getObjVal? "skSocialHistory" with
+  let j ← match r.getObjVal? TaxKernel.K.«skSocialHistory».name with
     | .ok (.obj o) => some (Lean.Json.obj o)
     | _ => none
   let earlier ← jInt? j "earlierProfit"
@@ -93,7 +94,7 @@ def toPerson (c : Canon) (i : Nat) (a : Adult) : Person :=
       (eur rc, eur rc - ex)
     | none => (pos (eur a.selfEmployment), eur a.selfEmployment)
   -- ZZP §11(3), §13(11)(a): actual employment days in January through December, years2025/2026.
-  let employmentDays := match r.getObjVal? "skEmploymentDaysByMonth" with
+  let employmentDays := match r.getObjVal? TaxKernel.K.«skEmploymentDaysByMonth».name with
     | .ok (.arr ds) => ds.toList.mapM fun d => match d with
         | .num n => some (numToInt n)
         | _ => none

@@ -3,6 +3,8 @@ import TaxKernel.Global2.Basket
 import TaxKernel.Global2.Assets
 import TaxKernel.Global2.Vehicle
 import TaxKernel.Global2.Property
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Records (2.16.0, 2026-11-23): stamped documents, securities trades, gambling, purchases, net wealth
@@ -78,6 +80,7 @@ def label : RecList → String
 def all : List RecList := [documents, securitiesTrades, gambling, purchases]
 
 def ofKey? (s : String) : Option RecList := all.find? (·.key == s)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ofKey_key (l : RecList) : ofKey? l.key = some l := by cases l <;> rfl
 
@@ -107,6 +110,7 @@ def readRecs (j : Json) (l : RecList) : RecsRead :=
   | none => .absent
   | some (.arr a) => .list a.toList
   | some v => .bad v.compress
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem readRecs_absent (j : Json) (l : RecList) (h : propVal j l.key = none) : readRecs j l = .absent := by
   simp [readRecs, h]
@@ -204,11 +208,20 @@ def recNumOr (l : RecList) (r : Json) (i : Nat) (k : String) (d : Int) : Except 
   | .bad v => .error (badWhy (recPath l i k) v)
   | _ => .error (badWhy (recPath l i k) "?")
 
-/-- A record computed: its base, how many identical instruments, sheets, months. -/
+/-- A record computed: its base, how many identical instruments, sheets, months.
+
+Units and periods (L065, reviewer D2): `base` is one instrument's amount in money units for one month when the levy
+counts months (`relieved` multiplies the relieved base by `months`), otherwise for the record as a whole; `count`
+multiplies the charge per instrument; `sheets` multiplies only a per-sheet fixed duty (`perSheet`); `months` is a
+number of months (1 when the levy has no period). -/
 structure RecGo where
+  /-- one instrument's amount (money units), per month when `months` counts -/
   base : Int
+  /-- identical instruments (the charge is multiplied) -/
   count : Int := 1
+  /-- sheets (only a per-sheet fixed duty is multiplied) -/
   sheets : Int := 1
+  /-- months the base is charged for -/
   months : Int := 1
   deriving Repr, DecidableEq, Inhabited, BEq
 
@@ -273,22 +286,22 @@ def windowDays (l : RecordLevy) (year : Nat) : Nat := endDay year l.validTo - st
 
 def kindRes (l : RecordLevy) (r : Json) (i : Nat) : CondRes :=
   if l.kinds.isEmpty then .holds else
-  CondRes.ofRead (recPath l.list i "kind") (readKey r "kind" (readKindVal l.list)) (textIn l.kinds)
+  CondRes.ofRead (recPath l.list i "kind") (readKey r TaxKernel.K.«kind».name (readKindVal l.list)) (textIn l.kinds)
 
 def condsRes (l : RecordLevy) (r : Json) (i : Nat) : CondRes :=
   CondRes.all (l.kindRes r i :: l.conds.map (·.eval l.list r i))
 
 /-- The record's date: its `"date"`, else the line's `"date"`; `none` when neither gives one. -/
 def recDate (j r : Json) : Option String :=
-  match readKey r "date" readDateVal with
+  match readKey r TaxKernel.K.«date».name readDateVal with
   | .text s => some s
   | _ =>
-    let d := strField j "date"
+    let d := TaxKernel.K.«date».str j
     if (parseIsoDate d).isSome then some d else none
 
 /-- The date against the year and the window, as `TransferLevy.dateRes`. -/
 def dateRes (l : RecordLevy) (g : CanonGlobal) (r : Json) (i : Nat) : CondRes :=
-  match readKey r "date" readDateVal with
+  match readKey r TaxKernel.K.«date».name readDateVal with
   | .bad v => .unknown (badWhy (recPath l.list i "date") v)
   | _ =>
     match recDate g.raw r with
@@ -307,7 +320,7 @@ def dateRes (l : RecordLevy) (g : CanonGlobal) (r : Json) (i : Nat) : CondRes :=
 /-- The months the rate is charged for (1 unless `perMonth`). -/
 def monthsRead (l : RecordLevy) (r : Json) (i : Nat) : Except String Int :=
   if l.perMonth = 0 then .ok 1 else
-  match readKey r "termMonths" readNumVal with
+  match readKey r TaxKernel.K.«termMonths».name readNumVal with
   | .num a => .ok (min (max a 1) l.perMonth)
   | .bad v => .error (badWhy (recPath l.list i "termMonths") v)
   | _ => .error (absentWhy (recPath l.list i "termMonths"))
@@ -373,25 +386,30 @@ def notes (l : RecordLevy) (g : CanonGlobal) : List String :=
     | .bad v => if 0 < l.windowDays g.year then [l.head ++ ": not computed: " ++ badWhy (listPath l.list) v] else []
   else []
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No list given: no charge.** -/
 theorem charges_absent (l : RecordLevy) (g : CanonGlobal) (h : readRecs g.raw l.list = .absent) : l.charges g = [] := by
   simp [charges, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_noList (l : RecordLevy) (g : CanonGlobal) (h : propVal g.raw l.list.key = none) : l.charges g = [] :=
   charges_absent l g (readRecs_absent g.raw l.list h)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No list given: a levy that may apply in the year is listed, naming the list.** -/
 theorem notes_absent (l : RecordLevy) (g : CanonGlobal) (h : readRecs g.raw l.list = .absent)
     (he : l.forEntity g = true) (hw : 0 < l.windowDays g.year) :
     l.notes g = [l.head ++ ": not computed: " ++ absentWhy (listPath l.list)] := by
   simp [notes, he, h, hw]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- At most one charge per record. -/
 theorem charges_length_le (l : RecordLevy) (g : CanonGlobal) (rs : List Json) (h : readRecs g.raw l.list = .list rs) :
     (l.charges g).length ≤ rs.length := by
   simp only [charges, h]
   exact Nat.le_trans (List.length_filterMap_le _ _) (by simp)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A computed record: one charge, its due `count ×` the capped amount on the relieved base. -/
 theorem chargeAt_go (l : RecordLevy) (g : CanonGlobal) (r : Json) (i : Nat) (x : RecGo) (h : l.statusAt g r i = .go x) :
     (l.chargeAt g r i).map (·.due) = some (x.count * l.one x (l.relieved x x.base)) := by
@@ -411,6 +429,7 @@ def recordLevyFamily (name : String) (ls : List RecordLevy) : Family :=
 /-- The `unsupported` lines of the levies that may apply but are not computed. -/
 def recordLevyNotes (ls : List RecordLevy) (g : CanonGlobal) : List String := (ls.flatMap (·.notes g)).eraseDups
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A line without the levies' lists books no record charge.** -/
 theorem recordLevyFamily_noRecords (name : String) (ls : List RecordLevy) (g : CanonGlobal) (args : List String)
     (prior : List Charge) (h : ∀ l ∈ ls, propVal g.raw l.list.key = none) :
@@ -433,7 +452,7 @@ def wealthPath (k : String) : String := "\"netWealth\".\"" ++ k ++ "\""
 
 /-- The net wealth (or the assets) of the line: `.error` with the reason when absent or unreadable. -/
 def readNetWealth (j : Json) (b : WealthBase) : Except String Int :=
-  match propVal j "netWealth" with
+  match propVal j TaxKernel.K.«netWealth».name with
   | none => .error (absentWhy "\"netWealth\"")
   | some (.obj kvs) =>
     let o := Json.obj kvs
@@ -445,7 +464,7 @@ def readNetWealth (j : Json) (b : WealthBase) : Except String Int :=
       | .bad v => .error (badWhy (wealthPath "assets") v)
       | _ => .error (absentWhy (wealthPath "assets"))
     | .net =>
-      match propVal o "net" with
+      match propVal o TaxKernel.K.«net».name with
       | some (.num n) => .ok (numToInt n)
       | some v => .error (badWhy (wealthPath "net") v.compress)
       | none =>
@@ -456,8 +475,9 @@ def readNetWealth (j : Json) (b : WealthBase) : Except String Int :=
         | .num _, _ => .error (absentWhy (wealthPath "liabilities"))
         | _, _ => .error (absentWhy (wealthPath "net"))
   | some v => .error (badWhy "\"netWealth\"" v.compress)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem readNetWealth_absent (j : Json) (b : WealthBase) (h : propVal j "netWealth" = none) :
+theorem readNetWealth_absent (j : Json) (b : WealthBase) (h : propVal j TaxKernel.K.«netWealth».name = none) :
     readNetWealth j b = .error (absentWhy "\"netWealth\"") := by
   simp [readNetWealth, h]
 
@@ -525,8 +545,9 @@ def note? (l : WealthLevy) (g : CanonGlobal) : Option String :=
   match l.status g with
   | .note why => some (l.head ++ ": not computed: " ++ why)
   | _ => none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem status_noWealth (l : WealthLevy) (g : CanonGlobal) (h : propVal g.raw "netWealth" = none) (a : Int) :
+theorem status_noWealth (l : WealthLevy) (g : CanonGlobal) (h : propVal g.raw TaxKernel.K.«netWealth».name = none) (a : Int) :
     l.status g ≠ .go a := by
   have hr := readNetWealth_absent g.raw l.base h
   unfold status
@@ -536,17 +557,19 @@ theorem status_noWealth (l : WealthLevy) (g : CanonGlobal) (h : propVal g.raw "n
     · rw [hr]; simp
   · simp
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No `"netWealth"`: no charge.** -/
 theorem charges_noWealth (l : WealthLevy) (g : CanonGlobal) (prior : List Charge)
-    (h : propVal g.raw "netWealth" = none) : l.charges g prior = [] := by
+    (h : propVal g.raw TaxKernel.K.«netWealth».name = none) : l.charges g prior = [] := by
   unfold charges
   split
   · rename_i a ha
     exact absurd ha (status_noWealth l g h a)
   · rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No `"netWealth"`: a priced levy is listed as not computed.** -/
-theorem note_noWealth (l : WealthLevy) (g : CanonGlobal) (h : propVal g.raw "netWealth" = none)
+theorem note_noWealth (l : WealthLevy) (g : CanonGlobal) (h : propVal g.raw TaxKernel.K.«netWealth».name = none)
     (he : l.forEntity g = true) (hu : l.unpriced = none) :
     l.note? g = some (l.head ++ ": not computed: " ++ absentWhy "\"netWealth\"") := by
   have hr := readNetWealth_absent g.raw l.base h
@@ -559,9 +582,10 @@ def wealthLevyFamily (name : String) (ls : List WealthLevy) : Family :=
 
 def wealthLevyNotes (ls : List WealthLevy) (g : CanonGlobal) : List String := (ls.filterMap (·.note? g)).eraseDups
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A line without `"netWealth"` books no wealth charge.** -/
 theorem wealthLevyFamily_noWealth (name : String) (ls : List WealthLevy) (g : CanonGlobal) (args : List String)
-    (prior : List Charge) (h : propVal g.raw "netWealth" = none) : (wealthLevyFamily name ls).run args g prior = [] :=
+    (prior : List Charge) (h : propVal g.raw TaxKernel.K.«netWealth».name = none) : (wealthLevyFamily name ls).run args g prior = [] :=
   propFlatMap_nil_of ls _ (fun l _ => l.charges_noWealth g prior h)
 
 /-! ## Property: building kind and locality (value per m²) -/
@@ -648,11 +672,13 @@ def note? (l : AreaValueLevy) (g : CanonGlobal) : Option String :=
   match l.status g with
   | .note why => some (l.oecd.code ++ " " ++ l.tax ++ ": not computed: " ++ why)
   | _ => none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem valueRead_noProperty (l : AreaValueLevy) (g : CanonGlobal) (h : propObj? g.raw = none) :
     l.valueRead g = .error (absentWhy (propPath "buildingKind")) := by
   have hk : readProp g.raw "buildingKind" readStrVal = .absent := readProp_noProperty g.raw h _ _
   simp [valueRead, hk]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem status_noProperty (l : AreaValueLevy) (g : CanonGlobal) (h : propObj? g.raw = none) (a : Int) :
     l.status g ≠ .go a := by
@@ -667,6 +693,7 @@ theorem status_noProperty (l : AreaValueLevy) (g : CanonGlobal) (h : propObj? g.
       · rw [hv]; simp
   · simp
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No `"property"`: no charge.** -/
 theorem charges_noProperty (l : AreaValueLevy) (g : CanonGlobal) (h : propObj? g.raw = none) : l.charges g = [] := by
   unfold charges
@@ -681,6 +708,7 @@ def areaValueFamily (name : String) (ls : List AreaValueLevy) : Family :=
   { name, covers := (ls.map (·.oecd)).eraseDups, run := fun _ g _ => ls.flatMap (·.charges g) }
 
 def areaValueNotes (ls : List AreaValueLevy) (g : CanonGlobal) : List String := (ls.filterMap (·.note? g)).eraseDups
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem areaValueFamily_noProperty (name : String) (ls : List AreaValueLevy) (g : CanonGlobal) (args : List String)
     (prior : List Charge) (h : propObj? g.raw = none) : (areaValueFamily name ls).run args g prior = [] :=
@@ -694,12 +722,13 @@ def vehicleRecords (g : CanonGlobal) : List (Vehicle × Json × String) :=
       (Vehicle.ofJson (assetJson g i) g.year (value := a.value) (region := a.region) (person := a.person)
         (source := s!"asset {i + 1}"), assetJson g i, s!"\"assets\"[{i + 1}]"))
   ++ (if g.entity == .company then
-        let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Json.null
-        (arrField cj "vehicles").toList.zipIdx.map fun (j, k) =>
+        let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Json.null
+        (TaxKernel.K.«vehicles».arr cj).toList.zipIdx.map fun (j, k) =>
           (Vehicle.ofJson j g.year (kindKey := "kind") (source := s!"company vehicle {k + 1}"), j,
             s!"\"company\".\"vehicles\"[{k + 1}]")
       else [])
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The vehicles are those of `CanonGlobal.vehicles`. -/
 theorem vehicleRecords_vehicles (g : CanonGlobal) : (vehicleRecords g).map (·.1) = g.vehicles := by
   cases hc : (g.entity == EntityKind.company) <;> simp [vehicleRecords, CanonGlobal.vehicles, hc, Function.comp_def] <;> rfl
@@ -756,7 +785,7 @@ def shareNote (l : KmLevy) (year : Nat) (date : String) : String :=
 
 /-- One vehicle: kind, fuel and ranges (failing: not this levy), then the kilometres. -/
 def statusAt (l : KmLevy) (g : CanonGlobal) (v : Vehicle) (j : Json) (path : String) : PropStatus :=
-  if !(l.forEntity g && l.applies g.year (strField g.raw "date")) then .skip
+  if !(l.forEntity g && l.applies g.year (TaxKernel.K.«date».str g.raw)) then .skip
   else if !(l.kinds.isEmpty || l.kinds.contains v.kind) then .skip
   else if !l.fuels.isEmpty && v.fuel == .unknown then .note (absentWhy (path ++ ".\"fuel\""))
   else if !(l.fuels.isEmpty || l.fuels.contains v.fuel) then .skip
@@ -773,13 +802,13 @@ def statusAt (l : KmLevy) (g : CanonGlobal) (v : Vehicle) (j : Json) (path : Str
       match l.unpriced with
       | some why => .note why
       | none =>
-        match readKey j "km" readNumVal with
+        match readKey j TaxKernel.K.«km».name readNumVal with
         | .num k => .go k
         | .bad x => .note (badWhy (path ++ ".\"km\"") x)
         | _ => .note (absentWhy (path ++ ".\"km\""))
 
 def charges (l : KmLevy) (g : CanonGlobal) : List Charge :=
-  let date := strField g.raw "date"
+  let date := TaxKernel.K.«date».str g.raw
   (vehicleRecords g).zipIdx.filterMap fun ((v, j, p), k) =>
     match l.statusAt g v j p with
     | .go km => some (charge l.oecd l.tax km (l.share g.year date) (fun s => divR .down (s * l.rateNum) l.rateDen)
@@ -793,6 +822,7 @@ def notes (l : KmLevy) (g : CanonGlobal) : List String :=
     | .note why => some (l.head ++ ": not computed: " ++ why)
     | _ => none
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No vehicle, no charge.** -/
 theorem charges_nil (l : KmLevy) (g : CanonGlobal) (h : vehicleRecords g = []) : l.charges g = [] := by
   simp [charges, h]

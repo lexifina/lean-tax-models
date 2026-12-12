@@ -5,6 +5,7 @@ import TgGlobal.VehicleScope
 import TgGlobal.Y2026.Model
 import TaxKernel.Global2.Sector
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
 
 namespace TgGlobal
 open TaxKernel.Global
@@ -88,7 +89,7 @@ private def patenteStartDate (date : String) : Option (Nat × Nat × Nat) :=
 
 private def patenteStartup (canon : CanonGlobal) : PatenteStartup :=
   if canon.entity != .company || canon.company.turnover <= 0 then .ordinary else
-  match (R4.companyJson canon).getObjVal? "businessStartedOn" with
+  match (R4.companyJson canon).getObjVal? TaxKernel.K.«businessStartedOn».name with
   | .error _ | .ok .null => .ordinary
   | .ok (.str date) =>
     match patenteStartDate date with

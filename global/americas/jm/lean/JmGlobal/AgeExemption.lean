@@ -1,4 +1,6 @@
 import JmGlobal.NisDeduction
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Jamaica: age exemption before the income-tax bands, 2025 and 2026
@@ -41,7 +43,7 @@ def eligible (c : Canon) : Bool :=
   (c.year == 2025 || c.year == 2026) &&
   c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 && c.capitalGains == 0 &&
   c.adults.any (fun a => a.age >= 65 && a.pension == 0) &&
-  (arrField c.raw "adults").all (fun a => match a.getObjVal? "taxResident" with
+  (TaxKernel.K.«adults».arr c.raw).all (fun a => match a.getObjVal? TaxKernel.K.«taxResident».name with
     | .ok (.bool false) => false
     | _ => true)
 
@@ -61,9 +63,9 @@ def correction (c : Canon) : Int × Int :=
   ).foldl (fun acc p => (acc.1 + p.1, acc.2 + p.2)) (0, 0)
 
 def jsonCorrect (j : Json) (change : Int × Int) : Json :=
-  let j := j.setObjVal! "incomeTax" (toJson (intField j "incomeTax" + change.1))
-  match j.getObjVal? "detail" with
-  | .ok d => j.setObjVal! "detail" (d.setObjVal! "taxableIncome" (toJson (intField d "taxableIncome" - change.2)))
+  let j := j.setObjVal! TaxKernel.K.«incomeTax».name (toJson (TaxKernel.K.«incomeTax».int j + change.1))
+  match j.getObjVal? TaxKernel.K.«detail».name with
+  | .ok d => j.setObjVal! TaxKernel.K.«detail».name (d.setObjVal! TaxKernel.K.«taxableIncome».name (toJson (TaxKernel.K.«taxableIncome».int d - change.2)))
   | .error _ => j
 
 def wrap (m : GlobalModel) : GlobalModel :=
@@ -80,7 +82,7 @@ def legacyCompute (args : List String) (c : Canon) : Out :=
   let c' := NisDeduction.adjusted c
   let out := (if c.year == 2026 then JmTax26.country else JmTax.country).computeWith args c'
   let change := correction c'
-  let si := intField (out.toJson.getObjValD "detail") "taxableIncome"
+  let si := TaxKernel.K.«taxableIncome».int (out.toJson.getObjValD TaxKernel.K.«detail».name)
   let newDetail := out.detail.map (fun (k, v) => if k == "taxableIncome" then
     (k, toJson (si - change.2)) else (k, v))
   { out with incomeTax := out.incomeTax + change.1, detail := newDetail }

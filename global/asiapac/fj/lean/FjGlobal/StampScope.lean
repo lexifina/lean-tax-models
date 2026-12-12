@@ -10,7 +10,7 @@ Official published Act 16 of 2020, assent 31 July 2020, force 1 August 2020:
 https://www.laws.gov.fj/api/show_pdf_lawsaspublished/1018
 SHA256 2fdd97c5ac1937acd50925fec3dc86bb8e3c797d9163a995453373589b233a9e.
 Core operative words/URLs/hashes/versions/conditions in
-and STAMP_SCOPE_REVIEW.md.
+owners/FJ/DEPARTURE_STAMP_REVIEW.md and STAMP_SCOPE_REVIEW.md.
 Instrument execution/effect dates and saved duty are not computed. A current
 rule-year or purchase date cannot establish both instrument dates. Remove the
 unconditional 4400 absence, preserve every charge, and disclose this scope.

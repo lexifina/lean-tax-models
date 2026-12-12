@@ -1,7 +1,7 @@
 import MxGlobal.Y2026.Pit.Params
 import MxTax.Wage
 
--- Copied from the vendored 1.x `MxTax/Wage.lean` (namespace MxTax26); only the
+-- Copied from the vendored 1.x `MxTax/Wage.lean` by y2026/tools/pit_copy.py (namespace MxTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Wage income: the exempt aguinaldo and prima vacacional, previsión social, the monthly withholding with the
@@ -81,13 +81,13 @@ def WageIn.monthBase (w : WageIn) (m : Nat) : Int :=
 def WageIn.subsidyEligible (w : WageIn) (m : Nat) : Bool :=
   !w.asimilado && decide (0 < w.wages) &&
     (if w.yr = 2024 ∨ w.yr = 2023 ∨ w.yr = 2022 then decide (subsidyYear w.yr m (w.monthBase m) > 0) else if w.yr = 2026 then decide (w.monthBase m ≤ subsidyCap2026)
-    -- Y2026: the line above
+    -- Y2026 (builder 2): the line above
     else decide (w.monthBase m ≤ subsidyCap))
 
 /-- The subsidy that "le correspondió" in month `m` (the entitlement). -/
 def WageIn.subsidyOf (w : WageIn) (m : Nat) : Int :=
   if w.subsidyEligible m then (if w.yr = 2024 ∨ w.yr = 2023 ∨ w.yr = 2022 then subsidyYear w.yr m (w.monthBase m)
-    -- Y2026
+    -- Y2026 (builder 2)
     else if w.yr = 2026 then subsidyMonth2026 m else subsidyMonth m) else 0
 
 /-- Art. 96 ISR of month `m` before the subsidy, centavos. -/
@@ -130,8 +130,8 @@ def branch365 (wC n u rate : Int) (excessOnly : Bool) : Int :=
   let b := if excessOnly then pos (base - excessUma * u * 365) else base
   n * rate * b
 
-/-- The employee's quotas for wage `W` pesos. LSS art. 36: when daily wage is the minimum wage the
-employer pays quota ("Corresponde al patrón pagar íntegramente la cuota señalada para los trabajadores,
+/-- The employee's quotas for wage `W` pesos. LSS art. 36: when the worker's daily wage is the minimum wage the
+employer pays the worker's quota ("Corresponde al patrón pagar íntegramente la cuota señalada para los trabajadores,
 en los casos en que éstos perciban como cuota diaria el salario mínimo"); we read "el salario mínimo" as a daily
 wage not above it. Calendar convention: 31 days at the 2024 UMA, 334 at the 2025 UMA, each branch rounded to the
 centavo on the year. OECD convention: the annual 2025 UMA (3 × 41,273.52) for the year. -/

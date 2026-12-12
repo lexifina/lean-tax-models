@@ -1,6 +1,6 @@
 import CzGlobal.Y2026.Pit.Kernel
 
--- Copied from the vendored 1.x `CzTax/Params.lean` (namespace CzTax26); only the
+-- Copied from the vendored 1.x `CzTax/Params.lean` by y2026/tools/pit_copy.py (namespace CzTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Parameters for 2025 (zdaňovací období 2025, the calendar year: § 16b ZDP)
@@ -181,16 +181,18 @@ def monthlyBonusIncomeMin : Int := minWage / 2
 zaokrouhlení na celé pětisetkoruny směrem dolů" = 11 639,25 → 11 500 Kč (2025). ZDP § 6 odst. 4 písm. a): below it the
 income is a samostatný základ daně taxed by final withholding. -/
 def dppLimit : Int := 11500
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem threshold23_val : threshold23 = 1676052 := by decide
 theorem socialCeiling_val : socialCeiling = 2234736 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem bonusIncomeMin_val : bonusIncomeMin = 124800 := by decide
 theorem pensionExempt_val : pensionExempt = 748800 := by decide
 
 /-! ## Tax years 2022–2024 (tests round 2, `improve-emerging/IMPROVE.md`)
 
 The parameters an employee household needs, each from the version of the text in force in that year (e-Sbírka API,
-copies, fetched 2026-11-19):
+copies in `refs/esb/<name>/text.txt`, fetched 2026-11-19 by `tools/fetch_years.sh`):
 
 * průměrná mzda (ZDP § 21g odst. 2 → ZPSZ: VVZ × koeficient, rounded up): 2022 = NV 356/2021 Sb. § 1 "36 119 Kč",
   "1,0773" → 38 911; 2023 = NV 290/2022 Sb. § 1 "38 294 Kč", "1,0530" → 40 324; 2024 = NV 286/2023 Sb. § 1
@@ -253,12 +255,42 @@ def yearP (y : Int) : YearP :=
   else if y = 2024 then
     { year := 2024, avgWage := 43967, minWage := 18900, thrMult := 36, eeSocialRate := 710,
       spouseNeedsChildUnder3 := true, skolkovne := false, pridBasic := (830, 970, 1080), pridRaised := (1330, 1470, 1580) }
-  -- Y2026: průměrná mzda 2026 48 967 (NV 365/2025; ČSSZ): 23 % threshold 1 762 812, ceiling 2 350 416;
+  -- Y2026 (builder 2): průměrná mzda 2026 48 967 (NV 365/2025; ČSSZ): 23 % threshold 1 762 812, ceiling 2 350 416;
   -- Employee rate and přídavek use the 2025 baseline; the 2026 minimum wage below sets the § 35c odst. 4 income threshold.
   -- Y2026 (monitor M1): yearP 2026 fields read from the official text (monitor trail)
   -- Y2026 (monitor M1): ZDP § 21g odst. 1; zákoník práce § 111; ZPVZP § 3 (356/2025 Sb.): měsíční minimální mzda 22 400 Kč a hodinová minimální mzda činí 134,40 Kč; 2. podle § 112 od
   else if y = 2026 then { yearP2025 with year := 2026, avgWage := 48967, minWage := 22400 }
   else yearP2025
+
+/-! ## Přídavek → dávka státní sociální pomoci (2026, a reviewer 2026-12-11)
+
+* Zákon č. 152/2025 Sb. čl. XIV bod 1 (in force 2025-10-01; law/zm152-2025_gl_20251001.txt): "Přídavek na dítě a
+  příspěvek na bydlení přiznané podle zákona č. 117/1995 Sb., ve znění účinném před 1. říjnem 2025, se vyplácí příjemci
+  ve stejné výši, a to a) do 30. června 2026, je-li do 31. prosince 2025 … podána žádost o dávku státní sociální pomoci,
+  nebo b) do 31. prosince 2025 v případech neuvedených v písmenu a)." No přídavek can be awarded under the law in force
+  in 2026 (ZSSP § 2 in force 2026-01-01 lists only rodičovský příspěvek, porodné, pohřebné).
+* Zákon č. 151/2025 Sb. § 91 odst. 1 (in force 2025-10-01; law/sdp151-2025_gl_20251001.txt): the household of a
+  přídavek recipient has "nárok na dávku … nejdříve od 1. července 2026".
+* Its životní minimum (§ 13 odst. 1: the amounts "stanovených … zákonem o životním a existenčním minimu", raised by
+  nařízení vlády under 110/2006 § 6): NV 436/2022 Sb. is repealed from 2025-10-01 (152/2025 čl. LXII bod 5) and replaced
+  by NV 361/2025 Sb. (in force 2025-10-01 to 2026-09-30, law/nv361-2025_gl_20251001.txt): 4 860 / 4 470 / 4 040 / 3 490 /
+  3 050 / 2 480 Kč for January–September 2026; from 2026-10-01 the act's own amounts of 152/2025 čl. XLVIII body 1–3
+  (čl. LXIII písm. h), NV 361/2025 repealed): 5 500 / 5 000 / 3 750 / 3 490 / 3 050 / 2 480 Kč. The transitional
+  přídavek keeps the 2025 amounts and test (paid "ve stejné výši"). -/
+
+/-- Last month of 2026 with a transitional přídavek: "do 30. června 2026" (152/2025 čl. XIV bod 1 písm. a)). -/
+def pridavekLastMonth2026 : Nat := 6
+
+/-- First month of 2026 with a dávka for a přídavek recipient: "nejdříve od 1. července 2026" (151/2025 § 91 odst. 1). -/
+def sdpFirstMonthAfterPridavek2026 : Nat := 7
+
+/-- Hodinová minimální mzda 2026 in haléře: "134,40 Kč" (sdělení 356/2025 Sb. bod 1). -/
+def minHourlyWage2026Hal : Int := 13440
+
+/-- 151/2025 § 14 odst. 1 písm. a): pracovně aktivní in a základní pracovněprávní vztah "alespoň v rozsahu 30 hodin
+měsíčně". At the minimum hourly wage that pays at least 30 × 134,40 = 4 032 Kč a month, so lower average monthly pay
+(annual wages below 12 × 4 032 = 48 384 Kč) cannot meet it; the model treats an employee as active from that pay. -/
+def sdpActiveMonthlyPay2026 : Int := 30 * minHourlyWage2026Hal / 100
 
 /-- životní minimum of one month: (jednotlivec, first person, further adult, child 15–26, 6–15, under 6). -/
 structure ZmP where
@@ -269,6 +301,10 @@ structure ZmP where
   c6 : Int
   c0 : Int
   deriving Repr
+
+/-- The životní minimum the dávka státní sociální pomoci uses in month `month` of 2026 (see the block above). -/
+def zmSdp2026 (month : Nat) : ZmP :=
+  if month < 10 then ⟨4860, 4470, 4040, 3490, 3050, 2480⟩ else ⟨5500, 5000, 3750, 3490, 3050, 2480⟩
 
 def zmP (y : Int) (month : Nat) : ZmP :=
   if y = 2022 ∧ month ≤ 3 then ⟨3860, 3550, 3200, 2770, 2420, 1970⟩
@@ -295,12 +331,15 @@ def seSideThresholdY (y : Int) : Int := if y = 2026 then 117521 else seSideThres
 -- Y2026: ZPSZ § 15a odst. 1, 6, průměrná mzda 48967 (NV 365/2025 Sb.): 48*avg with průměrná mzda 48 967 (365/2025 Sb.)
 def seCeilingY (y : Int) : Int := if y = 2026 then (yearP 2026).socialCeiling else socialCeiling
 -- monitor:end
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem yearP_2025_same : (yearP 2025).threshold23 = threshold23 ∧ (yearP 2025).socialCeiling = socialCeiling ∧
     (yearP 2025).bonusIncomeMin = bonusIncomeMin ∧ (yearP 2025).pensionExempt = pensionExempt := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- VVZ × koeficient rounded up to the crown gives the průměrná mzda used above for each year. -/
 theorem avgWage_years : cdiv (36119 * 10773) 10000 = (yearP 2022).avgWage ∧ cdiv (38294 * 10530) 10000 = (yearP 2023).avgWage ∧
     cdiv (40638 * 10819) 10000 = (yearP 2024).avgWage := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem threshold_2022 : (yearP 2022).threshold23 = 1867728 ∧ (yearP 2023).threshold23 = 1935552 ∧
     (yearP 2024).threshold23 = 1582812 := by decide
 

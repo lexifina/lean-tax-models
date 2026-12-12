@@ -1,10 +1,13 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Palau: wage and salary tax, Palau National Code Title 40 ch 11 as amended by the Palau Tax Reform Act (RPPL No.
 11-11), tax year 2025 (calendar year)
 
-Sources (official):
+Sources (official; files in `pw/law/`):
 * RPPL No. 11-11 (Passed as Senate Bill No. 11-15, SD1; palaugov.pw, `RPPL-11-11.pdf`, 107 pages with a text layer):
   Section 5 amends 40 PNC § 1101: "There shall be assessed, levied, collected, and paid a tax of six percent (6%) upon
   the first eight thousand dollars ($8,000), ten percent (10%) upon the amount over the first eight thousand dollars
@@ -27,6 +30,9 @@ open TaxKernel
 
 /-- 40 PNC § 1101 as amended by RPPL 11-11 s 5 (from 1 January 2023). -/
 def sched : Schedule := Schedule.ofList [(0, 600), (8000, 1000), (40000, 1200)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- 40 PNC § 1104: full refund for a citizen employee who "earned fifteen thousand dollars ($15,000) or less". -/
 def citizenRefundLimit : Int := 15000
 def citizenPartialRefundLimit : Int := 30000
@@ -57,11 +63,11 @@ def person (citizen : Bool) (a : Adult) (wageInput : Option Lean.JsonNumber := n
 
 def out (c : Canon) : Out :=
   let citizen := (c.bool? "citizen").getD true
-  let rawAdults := arrField c.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr c.raw
   let ps := c.adults.zipIdx.map fun (adult, index) =>
     let wageInput : Option Lean.JsonNumber := do
       let rawAdult ← rawAdults[index]?
-      match rawAdult.getObjVal? "wages" with
+      match rawAdult.getObjVal? TaxKernel.K.«wages».name with
       | .ok (.num amount) => some amount
       | _ => none
     person citizen adult wageInput
@@ -76,10 +82,12 @@ def out (c : Canon) : Out :=
       "tuition and donation refund (§ 1104, up to 10 % of tax) needs inputs not in the contract"])
 
 def country : Country := { code := "PW", name := "Palau (40 PNC ch. 11, RPPL 11-11)", currency := "USD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- § 1101: 6 % of 8,000 = 480; + 10 % of 32,000 = 3,200 at 40,000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 8000 = 480
 #guard sched.tax Rule.unitDown 40000 = 3680
 /- § 1104: the full and fixed citizen refunds have different upper limits. -/

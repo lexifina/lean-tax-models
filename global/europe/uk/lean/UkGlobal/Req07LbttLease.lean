@@ -1,4 +1,7 @@
 import UkGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # United Kingdom 2026 (= 2026-27): Scottish LBTT on non-residential leases (4400)
@@ -51,15 +54,24 @@ open TaxKernel TaxKernel.Global
 def rentSched26 : Schedule :=
   Schedule.ofList [(0, 0), (150000, 100), (2000000, 200)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem rentSched26_valid : TaxKernel.Schedule.wf rentSched26 = true := by decide
+
 /-- SSI 2015/126 Schedule Table B (as amended by SSI 2018/372 art. 2):
 0% up to £150,000; 1% over £150,000 up to £250,000; 5% over £250,000. -/
 def nonResPremSched26 : Schedule :=
   Schedule.ofList [(0, 0), (150000, 100), (250000, 500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem nonResPremSched26_valid : TaxKernel.Schedule.wf nonResPremSched26 = true := by decide
+
 /-- LBTT(S)A 2013 Sch. 19 para. 9(2): nil rate band disapplied for consideration other than rent
 where relevant annual rent >= £1,000 (1% from £0 up to £250,000; 5% over £250,000). -/
 def nonResPremNoNilSched26 : Schedule :=
   Schedule.ofList [(0, 100), (250000, 500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem nonResPremNoNilSched26_valid : TaxKernel.Schedule.wf nonResPremNoNilSched26 = true := by decide
 
 /-- Scottish region predicate accepting ISO 3166-2:GB `SCT`, `Scotland`, `Scotland:...`, `S12...`, `UKM...`. -/
 def isScotlandLeaseRegion (r : String) : Bool :=
@@ -86,31 +98,31 @@ def premiumTax26 (prem annualRent : Int) : Int :=
   sched.tax {} (pos prem)
 
 def purchaseRegion (g : CanonGlobal) (p : Lean.Json) : String :=
-  let r := strField p "region"
+  let r := TaxKernel.K.«region».str p
   if !r.isEmpty then r else
-  let rh := strField g.household.raw "region"
+  let rh := TaxKernel.K.«region».str g.household.raw
   if !rh.isEmpty then rh else
-  let rc := strField (g.raw.getObjValD "company") "region"
-  if !rc.isEmpty then rc else strField g.raw "region"
+  let rc := TaxKernel.K.«region».str (g.raw.getObjValD TaxKernel.K.«company».name)
+  if !rc.isEmpty then rc else TaxKernel.K.«region».str g.raw
 
 def rawPurchases (g : CanonGlobal) : List Lean.Json :=
-  let top := (arrField g.raw "purchases").toList
-  let hh := match g.raw.getObjVal? "household" with
-    | .ok h => (arrField h "purchases").toList
+  let top := (TaxKernel.K.«purchases».arr g.raw).toList
+  let hh := match g.raw.getObjVal? TaxKernel.K.«household».name with
+    | .ok h => (TaxKernel.K.«purchases».arr h).toList
     | .error _ => []
-  let co := match g.raw.getObjVal? "company" with
-    | .ok c => (arrField c "purchases").toList
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with
+    | .ok c => (TaxKernel.K.«purchases».arr c).toList
     | .error _ => []
   top ++ hh ++ co
 
 def isNonResLease (p : Lean.Json) : Bool :=
-  let k0 := strField p "kind"
-  let k := (if k0.isEmpty then strField p "type" else k0).trimAscii.toString.toLower
+  let k0 := TaxKernel.K.«kind».str p
+  let k := (if k0.isEmpty then TaxKernel.K.«type».str p else k0).trimAscii.toString.toLower
   let matchKind :=
     k == "nonresidentiallease" || k == "non_residential_lease" || k == "non-residential-lease" ||
     k == "commerciallease" || k == "commercial_lease" ||
-    (k == "lease" && !boolField p "residential")
-  matchKind && !boolField p "exempt" && !boolField p "charityRelief"
+    (k == "lease" && !TaxKernel.K.«residential».bool p)
+  matchKind && !TaxKernel.K.«exempt».bool p && !TaxKernel.K.«charityRelief».bool p
 
 def intFieldAny (p : Lean.Json) : List String -> Int
   | [] => 0
@@ -140,6 +152,7 @@ def family : Family :=
     run := fun args g prev => leaseCharges26 g }
 
 -- Revenue Scotland worked example (updated 7 May 2026): NPV £906,704 -> £7,567
+-- provenance: official-example (cited, unverified)
 #guard rentTax26 906704 == 7567
 -- Band boundaries: Table C (0% to £150,000; 1% to £2,000,000; 2% above)
 #guard rentTax26 0 == 0
@@ -149,6 +162,7 @@ def family : Family :=
 #guard rentTax26 2000000 == 18500
 #guard rentTax26 2500000 == 28500
 -- Premium with and without annualRent >= 1000 (Sch. 19 para. 9(2))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard premiumTax26 100000 0 == 0
 #guard premiumTax26 100000 1000 == 1000
 #guard premiumTax26 300000 1000 == 5000

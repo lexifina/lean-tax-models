@@ -1,4 +1,6 @@
 import CuTax.Basic
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-! The standalone household interface computes an ordinary resident's own-account
 income when no other income and no deductions or payments are supplied.
@@ -55,7 +57,7 @@ def absentOrEmptyArray (j : Json) (k : String) : Bool :=
   | _ => false
 
 def rawAdult (c : Canon) : Json :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => (a[0]?).getD Json.null
   | _ => Json.null
 
@@ -82,6 +84,9 @@ def schedule25 : Schedule := Schedule.ofList
   [(0,500), (25000,1000), (50000,1500), (100000,2000), (200000,2500),
    (350000,3000), (500000,3500), (650000,4000), (800000,4500), (1000000,5000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem schedule25_valid : TaxKernel.Schedule.wf schedule25 = true := by decide
+
 /-- Ley 113 arts.17(e),18(f),20,22,26(1): one resident owner,
 nonbusiness rent and an identified exempt social-security pension. -/
 def rentalEligible (c : Canon) : Bool :=
@@ -98,7 +103,7 @@ def rentalEligible (c : Canon) : Bool :=
     absentOrAllowed j "cuRentalActivity" ["", "nonbusiness"] &&
     absentOrAllowed j "cuPensionSource" ["", "socialSecurity"] &&
     absentOrAllowed j "currency" ["", "CUP"] &&
-    (match j.getObjVal? "cuRentalSoleOwnerAdult" with
+    (match j.getObjVal? TaxKernel.K.«cuRentalSoleOwnerAdult».name with
      | .error _ => true
      | .ok (.num n) => n.exponent == 0 && n.mantissa == 1
      | _ => false) &&

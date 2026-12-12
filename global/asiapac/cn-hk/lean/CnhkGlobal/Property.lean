@@ -1,9 +1,12 @@
 import CnhkGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Hong Kong 2025/26: rates, government rent, ad valorem stamp duty (4100, 4400)
-(tables of the Rating and Valuation Department and IRD.) Rating Ordinance (Cap. 116) s. 19: 5 % for non-domestic tenements; from 1 January 2025 domestic tenements use 5 % on the first
+(B: tables of the Rating and Valuation Department and IRD.) Rating Ordinance (Cap. 116) s. 19: 5 % for non-domestic tenements; from 1 January 2025 domestic tenements use 5 % on the first
 HKD 550,000, 8 % on the next HKD 250,000 and 12 % on the remainder (official RVD schedule: https://www.rvd.gov.hk/en/progressive_rating_system.html).
 The model treats `home` as domestic; ambiguous realEstate / land kinds retain 5 %. The 2025/26 first-quarter rate concession and 2026/27
 first-two-quarter concessions follow the official RVD calculator; the 2025/26 ceiling is HKD 500 per property (Budget Support Measures: https://www.budget.gov.hk/2025/eng/budget46.html).
@@ -13,11 +16,11 @@ Last-Modified 29 May 2026, note (iii): "where the stamp duty calculated includes
 fraction of $1, round-up the duty to the nearest $1" (effective from 1 July 1998;
 unchanged for both 2025 and 2026). Stamp Duty Ordinance Sch. 1 head 1 (1AAB) Scale 2 (from 2024-02-28
 for all buyers; 2025-02-26: $100 up to $4 m): `avd`, with the marginal relief bands.
-Session 11 (year in force): IRD "AVD" FAQ (copy of 2025-01-06 and 2025-06-30):
+Session 11 (year in force): IRD "AVD" FAQ (Internet Archive 2025-01-06 and 2025-06-30, `cn-hk/law/hk_ird_avd_faq_wb*.html`):
 Scale 2 for instruments executed from 22 February 2023 and before 26 February 2025: up to $3,000,000 $100; to $3,528,240
 $100 + 10 % of the excess over $3,000,000; to $4,500,000 1.50 %; above, as from 26 February 2025 (`avd24`). The rate is taken
 by the purchase record's `"date"`; an undated purchase whose duty differs between the two scales ($3,000,001-$4,323,779) is
-not booked and is listed (incomplete).
+not booked and is listed (grade C).
 -/
 
 namespace CnhkGlobal.Property
@@ -25,11 +28,20 @@ open TaxKernel TaxKernel.Global
 
 def domesticRates : Schedule := Schedule.ofUpper [(550000, 500), (800000, 800)] 1200
 
+-- provenance: property (well-formedness of the parameter record)
+theorem domesticRates_valid : TaxKernel.Schedule.wf domesticRates = true := by decide
+
 def prop0 : PropertyTax :=
   { name := "Rates", sched := Schedule.flat 500, homeSched := some domesticRates, onAnnualValue := true, ratioNum := 1, ratioDen := 1, exempt := 0, kinds := [.home, .realEstate, .land] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem prop0_valid : TaxKernel.Global.PropertyTax.wf prop0 = true := by decide
+
 def prop1 : PropertyTax :=
   { name := "Government rent (3 %)", sched := Schedule.flat 300, onAnnualValue := true, ratioNum := 1, ratioDen := 1, exempt := 0, kinds := [.home, .realEstate, .land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem prop1_valid : TaxKernel.Global.PropertyTax.wf prop1 = true := by decide
 
 def ratesReliefQuarters (year : Nat) : Nat :=
   if year == 2025 then 1 else if year == 2026 then 2 else 0
@@ -88,7 +100,7 @@ def avd24 (p : Int) : Int :=
   else if p ≤ 4500000 then divR .up (150 * p) BP else avd p
 /-- The date of purchase `i` (`"date"` on the input record), as yyyymmdd. -/
 def purDay (g : CanonGlobal) (i : Nat) : Option Nat :=
-  AdvanceTax.dayOfRecord ((arrField g.raw "purchases").toList.getD i Lean.Json.null)
+  AdvanceTax.dayOfRecord ((TaxKernel.K.«purchases».arr g.raw).toList.getD i Lean.Json.null)
 /-- An undated purchase is booked only where both scales give the same duty. -/
 def avdOn (day : Option Nat) (p : Int) : Option Int :=
   match day with
@@ -110,8 +122,9 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.purchases.zipIdx.any (fun (p, i) => p.kind.isRealEstate && (avdOn (purDay g i) (max p.price p.assessed)).isNone) then ["ad valorem stamp duty: an undated purchase between $3,000,001 and $4,323,779 (Scale 2 changed on 26 February 2025): not booked (incomplete)"] else [])
+  (if g.purchases.zipIdx.any (fun (p, i) => p.kind.isRealEstate && (avdOn (purDay g i) (max p.price p.assessed)).isNone) then ["ad valorem stamp duty: an undated purchase between $3,000,001 and $4,323,779 (Scale 2 changed on 26 February 2025): not booked (grade C)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard prop0.amount { kind := .home, value := 9000000, annualValue := 200000 } == 10000
 #guard ratesAnnualGross 2025 { kind := .home, value := 100000, annualValue := 100000 } == 5000
 #guard ratesAnnualCredit 2025 { kind := .home, value := 100000, annualValue := 100000 } == 500

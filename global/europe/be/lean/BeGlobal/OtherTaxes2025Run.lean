@@ -1,4 +1,6 @@
 import BeGlobal.OtherTaxes2025
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace BeGlobal.OtherTaxes2025Run
 open Lean TaxKernel TaxKernel.Global
@@ -7,19 +9,19 @@ open Lean TaxKernel TaxKernel.Global
 The root dated half-time employer flag states the same one-worker ordinary
 service as the household PIT input. Preserve it when parsing nested global
 households, so wage deductions and employee contributions use those hours.
-Official held source/conditions
+Official held source/conditions: jobs/ownbeb/X-b69759c1-sources.json.
 Only the 2025-specific confirmation is copied, without inferring 2026 hours. -/
 def payrollServiceLine (line : String) : String :=
   match Json.parse line with
   | .error _ => line
   | .ok j =>
-    match j.getObjVal? "household" with
+    match j.getObjVal? TaxKernel.K.«household».name with
     | .error _ => line
     | .ok h =>
-      if intField j "year" (intField h "year") == 2025 &&
+      if TaxKernel.K.«year».int j (TaxKernel.K.«year».int h) == 2025 &&
           (j.getObjValAs? Bool "beStructural2025DatedHalfTimeSingleConfirmed").toOption.getD false then
-        (j.setObjVal! "household"
-          (h.setObjVal! "beStructural2025DatedHalfTimeSingleConfirmed" (Json.bool true))).compress
+        (j.setObjVal! TaxKernel.K.«household».name
+          (h.setObjVal! TaxKernel.K.«beStructural2025DatedHalfTimeSingleConfirmed».name (Json.bool true))).compress
       else line
 
 partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String)
@@ -29,7 +31,7 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
   let t := payrollServiceLine line.trimAscii.toString
   if !t.isEmpty then
     let selected := OtherTaxes2025.select dm lawDate t
-    o.putStrLn (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) (← inputUseLine t))
+    o.putStrLn (TaxKernel.Global.withUnknownInputs t (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) (← inputUseLine (TaxKernel.Global.aliasLine t))))
   loop dm args lawDate h o
 def main (legacy : List String -> IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 := do
   if !args.contains "--global" then return <- datedMain legacy dm args

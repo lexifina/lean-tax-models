@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace LiGlobal.Motorcycle
 open TaxKernel TaxKernel.Global Lean
@@ -15,16 +17,16 @@ private def dateNumber (raw : Json) (key : String) : Except String (Option Nat) 
   return some (dayOrd year month day)
 
 def annualTaxable (year : Nat) (raw : Json) : Except String Bool := do
-  if !allowed raw "plateType" [.str "ordinary"] || raw.getObjValD "sharedPlateGroup" != .null then
+  if !allowed raw "plateType" [.str "ordinary"] || raw.getObjValD TaxKernel.K.«sharedPlateGroup».name != .null then
     throw "day, collective or shared plates require their own assessment (Art. 14-17)"
-  if raw.getObjValD "publicRoadUse" == .bool false || raw.getObjValD "isRegisteredKeeper" == .bool false then return false
+  if raw.getObjValD TaxKernel.K.«publicRoadUse».name == .bool false || raw.getObjValD TaxKernel.K.«isRegisteredKeeper».name == .bool false then return false
   if !allowed raw "publicRoadUse" [.bool true] || !allowed raw "isRegisteredKeeper" [.bool true] then throw "public-road use or registered keeper not established (Art. 2-3)"
   if !allowed raw "registrationCountry" [.str "LI"] || !allowed raw "foreign" [.bool false] then throw "LI licence/plate obligation and its start not established (Art. 3 Abs. 2)"
   if !allowed raw "vehicleUse" [.str "ordinary", .str "private", .str "business"] ||
       !allowed raw "disabilityRemissionRequested" [.bool false] || !allowed raw "disabilityRemissionGranted" [.bool false] ||
       !allowed raw "vehicleOwnerClass" [.str "ordinary"] || !allowed raw "noPlatesRequired" [.bool false] then
     throw "special vehicle status or individually granted remission requires assessment (Art. 4-5)"
-  let fuel := strField raw "fuel"
+  let fuel := TaxKernel.K.«fuel».str raw
   if ["electric", "solar", "hybrid", "pluginHybrid", "cng"].contains fuel then return false
   if !["petrol", "gasoline", "diesel", "lpg"].contains fuel then throw "propulsion not classified under Art. 4 Bst. d-e"
   let first := dayOrd year 1 1
@@ -37,18 +39,18 @@ def annualTaxable (year : Nat) (raw : Json) : Except String Bool := do
     if ending.any (· < last) then throw "ordinary full plate year not established (Art. 6-7)"
   if !allowed raw "months" [toJson (12 : Nat)] then throw "months held do not establish the plate days (Art. 6-7)"
   if !allowed raw "registeredThisYear" [.bool true, .bool false] then throw "first registration not established (Art. 6)"
-  let rawYear := raw.getObjValD "firstRegYear"
+  let rawYear := raw.getObjValD TaxKernel.K.«firstRegYear».name
   let regYear := rawYear.getNat?.toOption
   if rawYear != .null && (regYear.isNone || regYear.any (· > year)) then throw "first registration outside the assessment year or invalid"
-  if regYear.any (· == year) || boolField raw "registeredThisYear" then
+  if regYear.any (· == year) || TaxKernel.K.«registeredThisYear».bool raw then
     if (← dateNumber raw "firstRegDate") != some first then throw "first registration inside the year: plate issue date not established (Art. 6)"
   return true
 
 private def assessment (year : Nat) (raw : Json) (event : String) : Except String Charge := do
   let title := "Motorfahrzeugsteuer (Motorrad)"
   if !(← annualTaxable year raw) then return flatCharge .useOfGoods title 0 (event := event) (statute := provision)
-  let capacity := raw.getObjValD "engineCcm"
-  let alias := raw.getObjValD "engineCc"
+  let capacity := raw.getObjValD TaxKernel.K.«engineCcm».name
+  let alias := raw.getObjValD TaxKernel.K.«engineCc».name
   if capacity != .null && alias != .null && capacity != alias then throw "conflicting engine displacement"
   let some cc := (if capacity == .null then alias else capacity).getNat?.toOption | throw "positive engine displacement in cm³ not established (Art. 10-11)"
   if cc == 0 then throw "positive engine displacement in cm³ not established (Art. 10-11)"
@@ -57,7 +59,7 @@ private def assessment (year : Nat) (raw : Json) (event : String) : Except Strin
 
 def records (entity : CanonGlobal) : List ((Vehicle × Json) × Nat) :=
   let rawAssets := entity.assets.zipIdx.filterMap fun (asset, index) => if asset.kind == .vehicle then some (assetJson entity index) else none
-  let companyRecords := if entity.entity == .company then (arrField (entity.raw.getObjValD "company") "vehicles").toList else []
+  let companyRecords := if entity.entity == .company then (TaxKernel.K.«vehicles».arr (entity.raw.getObjValD TaxKernel.K.«company».name)).toList else []
   (entity.vehicles.zip (rawAssets ++ companyRecords)).zipIdx
 
 private def results (entity : CanonGlobal) : List (String × String × Except String Charge) :=
@@ -69,7 +71,7 @@ private def results (entity : CanonGlobal) : List (String × String × Except St
 def wrap (model : GlobalModel) : GlobalModel :=
   { model with
     families := model.families.map fun family =>
-      if family.name != "5200 Motorfahrzeugsteuer (X1)" then family else
+      if family.name != "5200 Motorfahrzeugsteuer (reviewer X1)" then family else
         { family with run := fun args entity previous =>
             let selected := results entity
             (family.run args entity previous).filter (fun item => !selected.any (fun entry => entry.1 == item.event)) ++

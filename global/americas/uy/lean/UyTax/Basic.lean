@@ -1,11 +1,13 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Uruguay 2025 (and 2026 1.x dispatch): IRPF (Título 7, T.O. 2023), BPS montepío, FONASA, FRL
 
 Dual income tax: labour income on the progressive art. 48 A scale in BPC (T.O. 2023 Título 7; former T.O. 1996 art. 37 A),
 mandatory annual bonus / vacation pay at the proportional upper-bracket rate (arts. 47-48), capital income at proportional
-rates (art. 37; former art. 26). Official sources:
+rates (art. 37; former art. 26). Official sources (held in `americas/uy/law/`):
 * IMPO / DGI T.O. 2023 Título 7 (`todgi_t7_2024.html`, SHA-256 `cbeed04fc25e990b8c067b312a6d0b5b27c384c4ab84806b7409f27d08030df6`),
   arts. 37, 45, 46, 47, 48, 49, 50; Decreto 148/007 art. 57 (`impo_dec148-007_art57.html`, SHA-256 `9bdbef58297857697cef15f376159da7be4bb825f2f6b8b662520ac1ad09f71f`).
 * BPC 2025 = $ 6.576 (`Decreto Nº 05/025 de 10.01.025`, vigencia `01.01.025`) and BPC 2026 = $ 6.864 (`Decreto Nº 11/026 de
@@ -21,7 +23,7 @@ rates (art. 37; former art. 26). Official sources:
   SHA-256 `3587a78719803177d870ec5d413827dbf01a4686d11282670ae65b271e28beaa`), Decreto 2/008 art. 20
   (`impo_dec2-008_art20.html`, SHA-256 `22693004b320c48fdd545d34d58d32437e26ebdbf30c8cd19e6680ad070822a6`) and
   Decreto 318/010 arts. 1, 8, 9 (`impo_dec318-010.html`, SHA-256 `b93a7221fa2296fc021f8e777e20c94b0b4f89c8e9a71206fbf232b4e28e93f3`).
-* FRL 0,10 %: Ley 19.689 art. 17, deductible under T.O. 2023 Título 7 art. 49 B.
+* FRL 0,10 %: Ley 19.689 art. 17 (`law/d9/impo_ley19689_art17.html`), deductible under T.O. 2023 Título 7 art. 49 B.
 * Decreto 148/007 art. 60 (redacción Decreto 199/011): monthly withholding increment (`impo_dec148-007_art60.html`,
   SHA-256 `<unset>`): when monthly wage > 10 BPC, the wage subject to social contributions is increased by 6 % for
   the IRPF scale ("la parte gravada por aportes personales a la Seguridad Social deberá incrementarse en un 6 %";
@@ -58,7 +60,13 @@ def regularJubBase (annualWage januaryCap febCap : Int) : Int :=
 def art37AUnits : List (Int × Int) :=
   [(0, 0), (84, 1000), (120, 1500), (180, 2400), (360, 2500), (600, 2700), (900, 3100), (1380, 3600)]
 def scaleA : Schedule := Schedule.ofUnits art37AUnits .halfUp 1 bpc
+
+-- provenance: property (well-formedness of the parameter record)
+theorem scaleA_valid : TaxKernel.Schedule.wf scaleA = true := by decide
 def scaleA26 : Schedule := Schedule.ofUnits art37AUnits .halfUp 1 bpc26
+
+-- provenance: property (well-formedness of the parameter record)
+theorem scaleA26_valid : TaxKernel.Schedule.wf scaleA26 = true := by decide
 
 /-- T.O. 2023 Título 7 art. 48 inc. final: proportional rate for mandatory annual bonus / vacation pay = upper bracket
 reached by regular computable labour income without those items. -/
@@ -169,11 +177,11 @@ def person (wage se : Int) (nKids : Nat) (childShareTenths : Int) (useFrl : Bool
   personFor bpc montepioMonthlyCap24 montepioMonthlyCap scaleA wage se nKids childShareTenths useFrl depSpouse mandatoryBonus
 
 def adultBonus (raw : Json) (i : Nat) : Int :=
-  match raw.getObjVal? "adults" with
+  match raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr as) =>
     match as[i]? with
     | some aj =>
-      match aj.getObjVal? "mandatoryBonus" with
+      match aj.getObjVal? TaxKernel.K.«mandatoryBonus».name with
       | .ok (.num m) => pos m.toFloat.toUInt64.toNat
       | _ => 0
     | none => 0
@@ -186,11 +194,11 @@ def adultBonus (raw : Json) (i : Nat) : Int :=
 -- https://www.impo.com.uy/bases/decretos/2-2008/13, fetched 28.11.2026,
 -- SHA256 49d4c13792e1b4d55fd59277535dea51efe3b1c03f812b498314e6d4137bf967.
 def adultParentOfChildren (raw : Json) (i : Nat) : Bool :=
-  match raw.getObjVal? "adults" with
+  match raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr adults) =>
     match adults[i]? with
     | some adult =>
-      match adult.getObjVal? "uyParentOfChildren" with
+      match adult.getObjVal? TaxKernel.K.«uyParentOfChildren».name with
       | .ok (.bool value) => value
       | _ => true
     | none => true
@@ -200,7 +208,7 @@ def hasOwnSnis (a : Adult) (bonus : Int) : Bool :=
   a.wages > 0 || bonus > 0 || a.selfEmployment > 0 || a.pension > 0
 
 -- Ley 16.713 art. 173: "(Trabajadores no dependientes que no ocupan personal)"
--- and "1ª) Once veces la Base Ficta de Contribución". Official text
+-- and "1ª) Once veces la Base Ficta de Contribución". Official held text
 -- https://www.impo.com.uy/bases/leyes/16713-1995, SHA-256
 -- df086c23f7a76bf013ba57ad4415a7042363851a55d267e4b81fcf256e901689.
 -- By default an adult with positive selfEmployment and no wages or pension is modelled
@@ -208,11 +216,11 @@ def hasOwnSnis (a : Adult) (bonus : Int) : Bool :=
 -- An explicit boolean adults[i].uyBpsFirstCategoryFullYear overrides this default
 -- (false for non-BPS/Caja Profesional regimes; true to opt in when also earning wages).
 def adultBpsFirstCategoryFullYear (raw : Json) (a : Adult) (i : Nat) : Bool :=
-  match raw.getObjVal? "adults" with
+  match raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr as) =>
     match as[i]? with
     | some aj =>
-      match aj.getObjVal? "uyBpsFirstCategoryFullYear" with
+      match aj.getObjVal? TaxKernel.K.«uyBpsFirstCategoryFullYear».name with
       | .ok (.bool b) => b
       | _ => a.selfEmployment > 0 && a.wages == 0 && a.pension == 0
     | none => false
@@ -246,11 +254,11 @@ def independentPensionFor (year : Nat) (raw : Json) (a : Adult) (i : Nat) : Int 
 -- marks an excluded pension regime.
 def adultRetireeContinuedSnis (raw : Json) (a : Adult) (i : Nat) : Bool :=
   let explicit : Option Bool :=
-    match raw.getObjVal? "adults" with
+    match raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr as) =>
       match as[i]? with
       | some aj =>
-        match aj.getObjVal? "uyRetireeContinuedSnis" with
+        match aj.getObjVal? TaxKernel.K.«uyRetireeContinuedSnis».name with
         | .ok (.bool b) => some b
         | _ => none
       | none => none
@@ -282,21 +290,21 @@ def retireeFonasaFor (yrBpc annualPension : Int) (hasMinorChildren depSpouse : B
 -- art. 70 annual refund after the CPE comparison. Ley 18.211 art. 61 supplies the
 -- 3%/4.5% single, childless rate at the 2.5 BPC monthly boundary (2025 and 2026).
 def adultIrpfServicesNoFonasaRefund (raw : Json) (i : Nat) : Bool :=
-  match raw.getObjVal? "adults" with
+  match raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr as) =>
     match as[i]? with
     | some aj =>
-      match aj.getObjVal? "uyIrpfPersonalServicesNoFonasaRefund" with
+      match aj.getObjVal? TaxKernel.K.«uyIrpfPersonalServicesNoFonasaRefund».name with
       | .ok (.bool true) => true
       | _ => false
     | none => false
   | _ => false
 
 def adultCapitalLabourUnipersonal (raw : Json) (i : Nat) : Bool :=
-  match raw.getObjVal? "adults" with
+  match raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr as) =>
     match as[i]? with
-    | some aj => match aj.getObjVal? "uyCapitalLabourUnipersonal" with | .ok (.bool true) => true | _ => false
+    | some aj => match aj.getObjVal? TaxKernel.K.«uyCapitalLabourUnipersonal».name with | .ok (.bool true) => true | _ => false
     | none => false
   | _ => false
 
@@ -432,7 +440,7 @@ def serviceHealthAnnualForFamily (year : Nat) (yrBpc receipts : Int)
 -- "las sumas mensuales del costo promedio equivalente ... incrementados en un 25%";
 -- "aportes personales ... en su caracter de trabajador dependiente";
 -- "De surgir un excedente a favor del beneficiario, el mismo sera devuelto".
--- https://www.impo.com.uy/bases/decretos/221-2011/41, official copy read
+-- https://www.impo.com.uy/bases/decretos/221-2011/41, held official copy read
 -- 2026-11-28, SHA-256 beba08e8492caf62add9c77424e9c98879ad9883d27b25bffbfbb84b83196ad1.
 -- The year-specific BPS CPE values, original quotations, URL and hashes are above.
 -- Cents retain half-peso annual ceilings; gross payroll withholding is reported separately.
@@ -611,25 +619,31 @@ def annualCountry : Country :=
     compute := annualOut }
 
 /- Art. 48 A at BPC 6.576: 84 BPC = 552.384 exempt; the next 36 BPC at 10 %. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard scaleA.tax { mode := .halfUp, step := 1 } (84 * bpc) == 0
 #guard scaleA.tax { mode := .halfUp, step := 1 } (120 * bpc) == 23674
 
 /- BPS 2025: January 256.821 + February-December 11 × 272.564 = 3.255.025;
 Ley 16.713 art. 181 gives 15 %, rounded to UYU 488.254; below the cap unchanged. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 4000000 0 0 10).montepio == 488254
 #guard (person 1000000 0 0 10).montepio == 150000
 
 /- FONASA dependent spouse surcharge (+2 %, Ley 18.211 art. 66): 4,5 % -> 6,5 %. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 1000000 0 0 10 true true).fonasa == 65000
 
 /- Mandatory bonus proportional rate (T.O. 2023 Título 7 arts. 47-49): 780.000 regular + 65.000 bonus -> 6.075 in 2025. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 780000 0 0 10 true false 65000).irpf == 6075
 
 /- D9 review: FRL 0,10 % of 1.000.000 = 1.000; deducted at the art. 49 rate; `uyFrl := false` gives the old person. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 1000000 0 0 10).frl == 1000 ∧ (person 1000000 0 0 10 false).frl == 0
 #guard (person 1000000 0 0 10).deductions == (person 1000000 0 0 10 false).deductions + 1000
 
 -- CPE boundaries for an ordinary childless provider, before integer peso rounding.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard serviceHealthNeedsNoAdjustment 2026 bpc26 2959200
 #guard independentFonasaFor bpc26 2959200 == 93215
 #guard !serviceHealthNeedsNoAdjustment 2025 bpc 2959200
@@ -645,6 +659,7 @@ Ley 16.713 art. 181 gives 15 %, rounded to UYU 488.254; below the cap unchanged.
 #guard !serviceHealthNeedsNoAdjustment 2026 bpc26 3226429
 
 -- Full-year minima from the two published half-year CPE values, rounded annually.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard serviceHealthWithinAnnualCeiling 2025 bpc 332910
 #guard serviceHealthWithinAnnualCeiling 2026 bpc26 804533
 #guard serviceHealthWithMinimumFor 2025 bpc 332910 == 57390
@@ -652,12 +667,14 @@ Ley 16.713 art. 181 gives 15 %, rounded to UYU 488.254; below the cap unchanged.
 #guard serviceHealthWithMinimumFor 2026 bpc26 804533 == 60980
 #guard serviceHealthWithMinimumFor 2026 bpc26 1072710 == 60980
 -- Percentage contributions still govern above the minimum, in both years.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard serviceHealthWithMinimumFor 2025 bpc 2000000 == 63000
 #guard serviceHealthWithMinimumFor 2026 bpc26 2959200 == 93215
 #guard !serviceHealthWithinAnnualCeiling 2025 bpc (30 * bpc)
 #guard !serviceHealthWithinAnnualCeiling 2025 bpc 2959200
 
 -- Guards for Ley 18.211 arts. 61, 66, 70 family service health (2025 and 2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard serviceHealthWithinAnnualCeilingForFamily 2025 bpc 191885 0 false true
 #guard serviceHealthWithinAnnualCeilingForFamily 2025 bpc 1479600 0 false true
 #guard serviceHealthWithMinimumForFamily 2025 bpc 191885 false true == 57390
@@ -669,6 +686,7 @@ Ley 16.713 art. 181 gives 15 %, rounded to UYU 488.254; below the cap unchanged.
 #guard serviceHealthWithMinimumForFamily 2025 bpc 1479600 true false == 62143
 
 -- Guards for Ley 18.211 arts. 61, 62, 66 & Ley 18.731 arts. 1-2 retiree FONASA (2025 and 2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard retireeFonasaFor bpc 123553 false false == 3707
 #guard retireeFonasaFor bpc26 123553 false false == 3707
 #guard retireeFonasaFor bpc 197280 false false == 5918

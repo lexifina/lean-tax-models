@@ -1,11 +1,13 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Armenia 2025: immovable property tax (4100, local)
 
 Tax Code HO-165-N, official English translation on arlis.am (acts/229632, with changes to HO-487-N of 17/12/2025;
-), Section 11:
+`law/am_tc_en_arlis229632.txt`), Section 11:
 * art. 224-225: a local tax paid by the owners (organisations and natural persons) of immovable property.
 * art. 228(1): base = the cadastral value approximated to the market value (valued every three years, art. 228(3)).
 * art. 229(1)(3): apartments of multi-apartment buildings (and non-residential spaces in them), marginal: 0,05 % up to
@@ -16,9 +18,9 @@ Tax Code HO-165-N, official English translation on arlis.am (acts/229632, with c
 * art. 230: exemptions (state reserves, historic property, fallen soldiers' families, conscripts, …) not relevant to the
   model's households; art. 230(3) community benefits not applied.
 Model: `home` = an apartment (table (3); a house is table (4): asset `"house": true`), `land` = residential building land
-(0,6 %); base = the asset's assessed (cadastral) value, else its value. Households only. (official
+(0,6 %); base = the asset's assessed (cadastral) value, else its value. Households only. **Grade A** (official
 translation read).
-* art. 233(7) (HO-332-N, read): the tax (except agricultural land) is a share of the product of the cadastral
+* art. 233(7) (HO-332-N, read in pass 3l): the tax (except agricultural land) is a share of the product of the cadastral
   value and the art. 229(1)(2)-(7) rates: 2021 25 %, 2022 30 %, 2023 35 %, 2024 50 %, **2025 75 %**, 2026 on 100 %.
 -/
 
@@ -45,7 +47,7 @@ def phasePct (y : Nat) : Int :=
 
 def phaseIn (y : Nat) (t : Int) : Int := divR .down (t * phasePct y) 100
 
-def amAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+def amAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (TaxKernel.K.«assets».arr g.raw).toList.getD i Lean.Json.null
 
 def isHouse (j : Lean.Json) : Bool := match j.getObjValAs? Bool "house" with | .ok b => b | .error _ => false
 
@@ -69,6 +71,7 @@ def propertyUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .realEstate) then ["immovable property tax on other buildings (public 0,3 %, industrial 0,25 %, garages 0,2 %) not computed: building type not an input"] else [])
   ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home || a.kind == .land) then ["immovable property tax: base taken as the asset's assessed (cadastral) value, else its value; community benefits (art. 230(3)) not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bandTax apartmentBands 10000000 == 5000
 #guard bandTax apartmentBands 25000000 == 20000
 #guard bandTax apartmentBands 47000000 == 64000

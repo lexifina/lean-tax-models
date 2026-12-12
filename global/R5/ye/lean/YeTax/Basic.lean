@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Yemen: Income Tax Law No. 17 of 2010 (payroll tax and resident natural persons), 2025
@@ -28,8 +29,14 @@ open TaxKernel
 /-- Art. 62 (annual bands, bp). -/
 def sched : Schedule := Schedule.ofList [(0, 0), (120000, 1000), (240000, 1500), (840000, 2000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /-- Art. 67: the monthly payroll bands (art. 62 / 12). -/
 def monthly : Schedule := Schedule.ofList [(0, 0), (10000, 1000), (20000, 1500), (70000, 2000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem monthly_valid : TaxKernel.Schedule.wf monthly = true := by decide
 
 def payrollTax (annual : Int) : Int := perPeriod 12 (fun m => monthly.tax Rule.unitDown (pos m)) (pos annual)
 
@@ -46,11 +53,13 @@ def out (c : Canon) : Out :=
 
 def country : Country :=
   { code := "YE", name := "Yemen (Income Tax Law 17/2010)", currency := "YER", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Art. 62's bands: 240,000 → 12,000; 840,000 → 102,000; 1,000,000 → 134,000. Art. 67: twelve months at 1/12 give
    the annual figure for even pay. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard profitsTax 240000 = 12000 ∧ profitsTax 840000 = 102000 ∧ profitsTax 1000000 = 134000
 #guard payrollTax 840000 = 102000 ∧ payrollTax 1200000 = profitsTax 1200000
 

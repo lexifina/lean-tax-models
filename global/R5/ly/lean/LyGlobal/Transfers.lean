@@ -1,6 +1,9 @@
 import TaxKernel.Global
 import TaxKernel.Global2.TransferX
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Libya 2025: stamp duty on transfers of real property (4400)
@@ -26,13 +29,13 @@ pp. 139-146, figures checked on the page image of p. 146):
 The duty is on the value of the disposition (the price). Income Tax Law 7/2010 art. 104 repeals the older
 Law 2/1986 real-estate tax (Tax Authority 2016 compilation, PDF p. 35); a complete recurrent-property-tax
 classification for 2025 or 2026 is unread, and both dated keys leave OECD 4100 unmodelled (see Other.lean).
-for the historical text read; currency 2025:, below.
-**2025 (re-cite).** The Tax Authority's page of tax laws as served in January 2025 (tax.gov.ly/Law1.aspx,
-copy of 17/01/2025) lists "قانون رقم 7 لسنة 2010 لضريبة الدخل", "قانون رقم (8) لسنة
+**Grade A** for the historical text read; currency 2025: grade B, below.
+**2025 (pass 3r re-cite, grade B).** The Tax Authority's page of tax laws as served in January 2025 (tax.gov.ly/Law1.aspx,
+an archived copy 17/01/2025; `law/ly_tax_laws_list_2025.html`) lists "قانون رقم 7 لسنة 2010 لضريبة الدخل", "قانون رقم (8) لسنة
 2010", "قانون ضريبة الجهاد رقم (44) لسنة 1970" with no amending law, while it does list amending acts of other laws
-(e.g. "قانون رقم (28) لسنة 1423 بتعديل احكام القانون رقم (2) لسنة 1986"); its regulations page (Law2.aspx, archive
+(e.g. "قانون رقم (28) لسنة 1423 بتعديل احكام القانون رقم (2) لسنة 1986"); its regulations page (Law2.aspx, an archived copy
 16/01/2025) lists the executive regulation of Law 7/2010; the 2016 encyclopaedia is still served (assets/m2016.pdf,
-copy of 02/04/2025). Taken as the text in force in 2025; (an official list, not a 2025 consolidation).
+an archived copy 02/04/2025). Taken as the text in force in 2025; grade B (an official list, not a 2025 consolidation).
 -/
 
 namespace LyGlobal
@@ -42,6 +45,9 @@ def stamp : TransferDuty :=
   { name := "ضريبة الدمغة على التصرفات العقارية", sched := Schedule.flat 300,
     round := Rule.unitUp }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem stamp_valid : TaxKernel.Global.TransferDuty.wf stamp = true := by decide
+
 /-! Law 8/2010 table item 21, Tax Authority official 2016 compilation,
 https://tax.gov.ly/assets/m2016.pdf, PDF p. 146: "التصرفات التي تتم بين الأصول والفروع وبين الأزواج"
 are exempt. The finance exception is "التصرفات التي تتم بين المصارف وجهات الإقراض وذوي الدخل
@@ -49,20 +55,20 @@ are exempt. The finance exception is "التصرفات التي تتم بين ا
 lyQualifiedHousingFinanceTransfer=true states that both the lender and counterparty conditions hold.
 An absent relation claims no family exception; an unrecognised explicit relation is unclassified. -/
 def item21PurchaseJson (g : CanonGlobal) (i : Nat) : Json :=
-  ((arrField g.raw "purchases").toList).getD i Json.null
+  ((TaxKernel.K.«purchases».arr g.raw).toList).getD i Json.null
 
 def item21RelationKnown (j : Json) : Bool :=
-  let r := strField j "relation"
+  let r := TaxKernel.K.«relation».str j
   r == "" || (["spouse", "child", "grandchild", "parent", "grandparent", "sibling",
                "nieceNephew", "otherRelative", "unrelated", "charity"] : List String).contains r
 
 def item21RelatedExempt (j : Json) : Bool :=
-  (["spouse", "child", "grandchild", "parent", "grandparent"] : List String).contains (strField j "relation")
+  (["spouse", "child", "grandchild", "parent", "grandparent"] : List String).contains (TaxKernel.K.«relation».str j)
 
 def item21Excluded (g : CanonGlobal) (p : Purchase) (i : Nat) : Bool :=
   let j := item21PurchaseJson g i
   p.kind.isRealEstate &&
-    (item21RelatedExempt j || boolField j "lyQualifiedHousingFinanceTransfer" || !item21RelationKnown j)
+    (item21RelatedExempt j || TaxKernel.K.«lyQualifiedHousingFinanceTransfer».bool j || !item21RelationKnown j)
 
 /-! Stamp Duty Law 12/2004 art. 10, Tax Authority official 2016 compilation,
 https://tax.gov.ly/assets/m2016.pdf, PDF p. 125, SHA-256
@@ -95,7 +101,7 @@ def transfers : Family :=
         fun ch => !(excluded.contains ch.event) }
 
 def item22GiftJson (g : CanonGlobal) (i : Nat) : Json :=
-  ((arrField g.raw "transfers").toList).getD i Json.null
+  ((TaxKernel.K.«transfers».arr g.raw).toList).getD i Json.null
 
 /-! Law 8/2010 table item 22 (Tax Authority 2016 compilation, PDF p. 146):
 "التصرفات بدون عوض بين الأحياء التي محلها حق من الحقوق العينية الأصلية على العقار";
@@ -103,7 +109,7 @@ def item22GiftJson (g : CanonGlobal) (i : Nat) : Json :=
 but neither dated figure nor the complete gift valuation rule has been read for 2025 or 2026.
 Law 12/2004 art. 13 (same official 2016 compilation, PDF p. 125) requires
 "وعلى الأخص قيمة المعاملات التي تتضمنها، فإذا لم تكن مستوفية لهذه العناصر وجب تقديم إقرار إضافي بها".
-Source: https://tax.gov.ly/assets/m2016.pdf, SHA-256
+Source: https://tax.gov.ly/assets/m2016.pdf, held R5/ly/law/m2016.pdf, SHA-256
 2bbd8962f6d55ac6a2f7306b36e8e99dc80b4a7e25a210c50c7cd0f35d4338e0. -/
 def item22Unsupported (g : CanonGlobal) : List String :=
   (transfersX g).zipIdx.filterMap fun ((t, x), i) =>
@@ -117,7 +123,7 @@ def item22Unsupported (g : CanonGlobal) : List String :=
         if (x.assetKind.map (·.isRealEstate)).getD false then
           some s!"stamp duty gift {i + 1}: real-property value/part not stated as positive; 2016 Law 12/2004 art. 13 requires a transaction value or additional declaration; current-year valuation unread; no charge computed"
         else none
-      else if strField j "relation" == "" || !item21RelationKnown j then
+      else if TaxKernel.K.«relation».str j == "" || !item21RelationKnown j then
         some s!"stamp duty gift {i + 1}: recipient relationship not classified; no charge computed"
       else some s!"stamp duty gift {i + 1}: real-property gift under 2016 table item 22 not computed (2016 table 2 %; current-year figure and valuation unread)"
 
@@ -125,7 +131,7 @@ def item22Unsupported (g : CanonGlobal) : List String :=
 An explicit false lyDomesticTransfer states a disposition abroad. An absent place or recipient relationship is
 reported rather than inferred. Direct-line and spouse transfers are exempt in the held 2016 table. -/
 def item24Domestic (j : Json) : Option Bool :=
-  match j.getObjVal? "lyDomesticTransfer" with
+  match j.getObjVal? TaxKernel.K.«lyDomesticTransfer».name with
   | .ok (.bool b) => some b
   | _ => none
 
@@ -135,7 +141,7 @@ def item24VehicleNote (j : Json) (label : String) : Option String :=
   | some false => none
   | none => some s!"stamp duty {label}: place of vehicle transfer not stated; 2016 table item 24 domestic condition not classified; no charge computed"
   | some true =>
-    if strField j "relation" == "" || !item21RelationKnown j then
+    if TaxKernel.K.«relation».str j == "" || !item21RelationKnown j then
       some s!"stamp duty {label}: recipient relationship not classified; no charge computed"
     else
       some s!"stamp duty {label}: domestic vehicle transfer under 2016 table item 24 not computed (2025/2026 rate and valuation unread)"
@@ -151,7 +157,7 @@ def item24VehicleUnsupported (g : CanonGlobal) : List String :=
 /-! The flag states classification as item 24's other movable. A canonical asset kind alone does not
 resolve that statutory category. The vehicle-specific family exemption is not applied to this category. -/
 def item24OtherMovableNote (j : Json) (label : String) : Option String :=
-  if !boolField j "lyItem24OtherMovable" then none else
+  if !TaxKernel.K.«lyItem24OtherMovable».bool j then none else
   match item24Domestic j with
   | some false => none
   | none => some s!"stamp duty {label}: place of other-movable transfer not stated; 2016 table item 24 domestic condition not classified; no charge computed"
@@ -183,6 +189,7 @@ def transfersUnsupported (g : CanonGlobal) : List String :=
     else none)
   ++ item22Unsupported g ++ item24VehicleUnsupported g ++ item24OtherMovableUnsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stamp.amount { kind := .home, price := 500000 } == 15000
 #guard stamp.amount { kind := .listedShares, price := 500000 } == 0
 

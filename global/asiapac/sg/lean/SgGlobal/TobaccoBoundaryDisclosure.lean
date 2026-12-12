@@ -1,15 +1,17 @@
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Global2.Basket
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Report the tobacco tariff commencement hour when only a day is supplied. -/
 namespace SgGlobal.TobaccoBoundaryDisclosure
 open Lean TaxKernel TaxKernel.Global
 
 def affected (g : CanonGlobal) : Bool :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionX g).zipIdx.any fun ((s, x), i) =>
     let j := js.getD i Json.null
-    let tag := strField j "exciseGood"
+    let tag := TaxKernel.K.«exciseGood».str j
     x.date == "2026-02-12" &&
       (s.good == .cigarettes || s.good == .tobaccoOther ||
        tag == "cigarettes" || tag == "tobaccoOther")

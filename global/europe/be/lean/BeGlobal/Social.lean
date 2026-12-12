@@ -1,9 +1,10 @@
 import BeGlobal.Pit
+import TaxKernel.Keys
 
 /-!
 # BE 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Source: ONSS (Office national de sécurité sociale), instructions administratives DmfA 2025/1, "Les cotisations ordinaires" (official administrative instructions, socialsecurity.be).
+Source: ONSS (Office national de sécurité sociale), instructions administratives DmfA 2025/1, "Les cotisations ordinaires" (official administrative instructions, socialsecurity.be, `be/law/onss_ordinarycontributions_2025-1.html`).
 * "Le pourcentage de cotisation applicable est diminué pour ces travailleurs de 22,65 % à 19,88 % à partir du 1 er trimestre 2018." (catégories 1 et 3 de la réduction structurelle)
 * "La cotisation de modération salariale ... s'élève à 5,67 % de la rémunération du travailleur, augmentée de 5,67 % des cotisations patronales dues."; "Le pourcentage de modération salariale applicable pour ces travailleurs est diminué de 5,67 % à 4,27 % à partir du 1 er trimestre 2018."
 -/
@@ -208,7 +209,7 @@ held SHA256 1ae6364a49da920e5306163a0225d3f149c38ceed50a5872ede098d6c82b8814.
 The input certifies full-year equal monthly pay at ordinary reference hourly
 rates, one or two ordinary category1 nonmanual occupations and no targeted relief. -/
 def declaredHighReference2025 (g : CanonGlobal) : Bool := Id.run do
-  let h := match g.raw.getObjVal? "household" with
+  let h := match g.raw.getObjVal? TaxKernel.K.«household».name with
     | .ok j => j
     | .error _ => Lean.Json.null
   let reference : Nat := (h.getObjValAs? Nat
@@ -238,7 +239,7 @@ held SHA256 0e38294c70466a4d35311064a0365e76d0f0c61f85830ddf70fbe4f9daa1d3e5.
 The sole selected household flag certifies ordinary category1 equal-pay work
 in all four quarters, exact hours, and absence of targeted/additional relief. -/
 def declaredFractionService (g : CanonGlobal) (i : Nat) : Int × Int × Int := Id.run do
-  let h := match g.raw.getObjVal? "household" with
+  let h := match g.raw.getObjVal? TaxKernel.K.«household».name with
     | .ok j => j
     | .error _ => Lean.Json.null
   let one := (h.getObjValAs? Bool "bePayrollServiceSingleThreeFifthsConfirmed").toOption.getD false
@@ -352,7 +353,7 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (S
   -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
   -- Held official copy SHA256 eeac11c127f520940f67efd37c93f0167548122f537afc890c122d6ff70a2ce0.
   let q3Only := g.entity != .company && g.household.adults.length == 1 &&
-    (match g.raw.getObjVal? "household" with
+    (match g.raw.getObjVal? TaxKernel.K.«household».name with
      | .ok h => ((h.getObjValAs? Bool "bePayroll2025Q3OnlyFullTimeConfirmed").toOption.getD false ||
        (h.getObjValAs? Bool "bePayroll2025Q3OnlyFullTimeNoticeConfirmed").toOption.getD false)
      | .error _ => false) &&
@@ -364,7 +365,7 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (S
   -- certifies one category-1 worker at half time in four equal 2025 quarters.
   let halfTimeSingleDated := g.entity != .company && g.household.adults.length == 1 &&
     (g.raw.getObjValAs? Bool "beStructural2025DatedHalfTimeSingleConfirmed").toOption.getD false
-  let nestedHalfTimeAll := match g.raw.getObjVal? "household" with
+  let nestedHalfTimeAll := match g.raw.getObjVal? TaxKernel.K.«household».name with
     | .ok j => (j.getObjValAs? Bool
         "beStructuralQ32025HalfTimeAllWorkersConfirmed").toOption.getD false
     | .error _ => false
@@ -380,8 +381,8 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (S
   -- RD16May2003 art3(2°c): «S = W x (13 x U/H)»; a declared one-third
   -- Q3 reference wage 3W above S0=EUR11233.89 has no category1 credit.
   -- ONSS2025/3 official structural source/hash cited above. The nested input
-  -- certifies every full-quarter one-third hours and equal pay.
-  let nestedOneThird := match g.raw.getObjVal? "household" with
+  -- certifies every worker's full-quarter one-third hours and equal pay.
+  let nestedOneThird := match g.raw.getObjVal? TaxKernel.K.«household».name with
     | .ok j => (j.getObjValAs? Bool
         "bePayrollQ32025OneThirdAllWorkersConfirmed").toOption.getD false
     | .error _ => false
@@ -579,16 +580,16 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       let q3SingleHalf := g.household.adults.length == 1 &&
         ((g.raw.getObjValAs? Bool "beStructuralQ32025HalfTimeConfirmed").toOption.getD false ||
          (g.raw.getObjValAs? Bool "beStructural2025DatedHalfTimeSingleConfirmed").toOption.getD false)
-      let q3NestedHalf := match g.raw.getObjVal? "household" with
+      let q3NestedHalf := match g.raw.getObjVal? TaxKernel.K.«household».name with
         | .ok j => (j.getObjValAs? Bool
             "beStructuralQ32025HalfTimeAllWorkersConfirmed").toOption.getD false
         | .error _ => false
-      let q3NestedThird := match g.raw.getObjVal? "household" with
+      let q3NestedThird := match g.raw.getObjVal? TaxKernel.K.«household».name with
         | .ok j => (j.getObjValAs? Bool
             "bePayrollQ32025OneThirdAllWorkersConfirmed").toOption.getD false
         | .error _ => false
       let q3Only := g.household.adults.length == 1 &&
-        (match g.raw.getObjVal? "household" with
+        (match g.raw.getObjVal? TaxKernel.K.«household».name with
          | .ok h => ((h.getObjValAs? Bool "bePayroll2025Q3OnlyFullTimeConfirmed").toOption.getD false ||
        (h.getObjValAs? Bool "bePayroll2025Q3OnlyFullTimeNoticeConfirmed").toOption.getD false)
          | .error _ => false) &&
@@ -773,7 +774,7 @@ The explicit input flag certifies continuing principal activity during all
 four 2026 quarters, no starter, secondary, student or pension status, and no
 reduced payment decision. The covered profile has one adult, or two adults
 with exactly one independent income; the selected worker has no wages or pension.
-The other adult's income does not determine this status. This is definitive
+The other adult's income does not determine this worker's status. This is definitive
 liability before fund fees; PIT deductibility requires separate confirmation
 of the profit base and is not inferred from this charge alone. -/
 def principalIndependentAnnual2026 (income : Int) : Int :=
@@ -815,14 +816,14 @@ def secondaryIndependentAnnual2026 (income : Int) : Int :=
 /-- AR no38 du 27.07.1967 art.12 §1: «20,50 p.c.» to «15.831,12 EUR»,
 then «14,16 p.c.» to «23.330,06 EUR», with minimum «3.666,15 EUR»;
 art.14 §1 indexes those statutory bases. Held Justel consolidation:
-
+global/owners/BE/plci_social_status_ar38.html
 https://www.ejustice.just.fgov.be/cgi_loi/article.pl?language=fr&numac_search=1967072702
 SHA256 e635aa0cbe948cd38b3c94d0490b399b74c3031439396d51b28e3ffb9e2d7009.
 For 2025, AR29.11.2024 art.1(2°): «la fraction visée à l'article 14,
 § 1er ... est fixée à 662,28/142,75»; art.2: «le 1er janvier 2025».
 Published Moniteur belge10.12.2024, NUMAC2024205904:
 https://www.ejustice.just.fgov.be/eli/arrete/2024/11/29/2024205904/moniteur
-Held
+Held jobs/ownbeb/ar20241129-index2025.html
 SHA256 98114956ec0309c9b70a92a30305e47cb5e18a1f9186b09f1043d3dc3e4322c9.
 Compute each indexed base from that year's published fraction; do not carry
 2026 amounts into 2025. The indexed minimum independently matches INASTI:
@@ -851,7 +852,7 @@ def principalIndependentCharges (g : CanonGlobal) : List Charge :=
   -- within household, where the 2026 PIT art. 52(7°) profile reads it.
   let key := "bePrincipalIndependentContinuingFourQuartersConfirmed"
   let atRoot := (g.raw.getObjValAs? Bool key).toOption.getD false
-  let atHousehold := match g.raw.getObjVal? "household" with
+  let atHousehold := match g.raw.getObjVal? TaxKernel.K.«household».name with
     | .ok j => (j.getObjValAs? Bool key).toOption.getD false
     | .error _ => false
   let confirmed := atRoot || atHousehold
@@ -921,14 +922,14 @@ def secondaryIndependentAnnual2025 (income : Int) : Int :=
 def secondaryIndependentCharges (g : CanonGlobal) : List Charge :=
   let key := "beSecondaryIndependentNetBaseFourQuartersConfirmed"
   let confirmed := (g.raw.getObjValAs? Bool key).toOption.getD false ||
-    (match g.raw.getObjVal? "household" with
+    (match g.raw.getObjVal? TaxKernel.K.«household».name with
      | .ok j => (j.getObjValAs? Bool key).toOption.getD false
      | .error _ => false)
   if (g.year != 2025 && g.year != 2026) || g.entity == .company || !confirmed then [] else
   -- ARno38 art. 12 §2 (income 2025/2026): «l'assujetti est redevable
   -- des cotisations annuelles suivantes» on «ses revenus professionnels».
   -- Each certified supplementary worker has a separate contribution base;
-  -- a second household adult does not remove the first charge.
+  -- a second household adult does not remove the first worker's charge.
   -- Held official Justel consolidation, rate effective 01-01-2018:
   -- https://www.ejustice.just.fgov.be/cgi_loi/article.pl?language=fr&numac_search=1967072702
   -- SHA256 e635aa0cbe948cd38b3c94d0490b399b74c3031439396d51b28e3ffb9e2d7009.
@@ -964,7 +965,7 @@ def secondaryIndependentCharges (g : CanonGlobal) : List Charge :=
 def pensionHealthCharges (g : CanonGlobal) : List Charge :=
   let key := "bePensionHealthFullRateStatutoryOldAgeConfirmed"
   let confirmed := (g.raw.getObjValAs? Bool key).toOption.getD false ||
-    (match g.raw.getObjVal? "household" with
+    (match g.raw.getObjVal? TaxKernel.K.«household».name with
      | .ok h => (h.getObjValAs? Bool key).toOption.getD false
      | .error _ => false)
   if (g.year != 2025 && g.year != 2026) || g.entity == .company || !confirmed then [] else
@@ -1018,6 +1019,7 @@ def pensionSolidarityCharges (g : CanonGlobal) : List Charge :=
       (level := .social) (bearer := .withheld)
       (statute := "Loi du 30 mars 1994 portant des dispositions sociales art. 68 § 2: 0 to 2 % of the total gross monthly pensions by band, bands at the index of 1 September 2026 (186,83)"))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pensionSolidarityMonthlyCents false 500000 == 10000
 #guard pensionSolidarityMonthlyCents false 335617 == 0
 #guard pensionSolidarityMonthlyCents false 371723 == 5576
@@ -1053,11 +1055,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   else if g.year == 2025 then
     ["2025 profile annualises Q3 ordinarycategory1 full-quarter wages at100%; beStructuralEligibleFullTime(defaulttrue) declares full-time full-quarter entitlement, beAdditionalEmploymentEligible(defaultfalse) declares allart38(3)(9)conditions includinghistoricalaverage>=10 andworkerexemptions. Companyworkers have equalpay andstatus. Calendarquarterchanges, part-time/partialquarterwork, categories2/3, manualworker108%base, FFE/asbestos/accidentextras, andtheJuly2025high-basic-salaryexemption without beHighWageCoreCeilingQ3Confirmed remainunrepresented. ExistinggrosscorewholeEURrounding retained; statutoryreduction rounds eachcomplement to cents. NoPITdeductionchange."]
   else if g.year == 2026 && declaredEmployerProfile26 g then
-    ["2026explicit ordinarynonmanual category1 Q3 annualisedfull-quarter profile: beStructuralEligibleFullTime(defaultfalse),beAdditionalEmploymentEligible(defaultfalse)declare finalstatutoryentitlement. Historicreferenceaverage/workerexemptions must be supplied,not inferred from currentheadcount. Actualquartertimeline/partialservice/othercategories/FFE/asbestos/accidentextras/holidayinteractions/high-basic-salaryceiling without beHighWageCoreCeilingQ3Confirmed and centprecisionofgrosscoredues remain unrepresented; companies use equalpay/status. Source originals and conditions"]
+    ["2026explicit ordinarynonmanual category1 Q3 annualisedfull-quarter profile: beStructuralEligibleFullTime(defaultfalse),beAdditionalEmploymentEligible(defaultfalse)declare finalstatutoryentitlement. Historicreferenceaverage/workerexemptions must be supplied,not inferred from currentheadcount. Actualquartertimeline/partialservice/othercategories/FFE/asbestos/accidentextras/holidayinteractions/high-basic-salaryceiling without beHighWageCoreCeilingQ3Confirmed and centprecisionofgrosscoredues remain unrepresented; companies use equalpay/status. Source originals and conditions owners/BE/EMPLOYER_2026_SOURCE_PARAMETERS.json."]
   else
   (if g.household.adults.any (fun a => 0 < a.wages) then ["employés (pay at 100 %) taken: manual workers' 108 % base and holiday-pay contributions (5,57 % + 10,27 %), the réduction structurelle on low pay, the fonds amiante (0,01 %), accidents du travail (0,02 %), Fonds de fermeture and the 1,60 % sector contributions not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard onssBase 50000 == 9940
 #guard onssBase 200000 == 39760
 #guard onssModeration 50000 == 2559

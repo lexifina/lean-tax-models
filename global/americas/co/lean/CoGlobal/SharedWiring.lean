@@ -1,6 +1,8 @@
 import CoGlobal.MF
 import CoGlobal.Shared.LegalFacts
 import CoGlobal.Shared.StatutoryOps
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Colombia: Régimen Simple de Tributación — SIMPLE (`CoGlobal.SharedWiring`)
@@ -21,7 +23,7 @@ de 2022 art. 44; DIAN compilación oficial `co_et903.txt.gz`), with year-specifi
 namespace CoGlobal.SharedWiring
 open Lean TaxKernel TaxKernel.Global SharedFacts
 
-def coJson (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def coJson (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def hasField (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
 
@@ -68,43 +70,43 @@ inductive CoSimpleOutcome where
 def evaluateCo (g : CanonGlobal) : CoSimpleOutcome :=
   if g.entity != .company then .inactive else
   let co := coJson g
-  let hasP := hasField co "businessPeriods" && co.getObjValD "businessPeriods" != .arr #[]
+  let hasP := hasField co "businessPeriods" && co.getObjValD TaxKernel.K.«businessPeriods».name != .arr #[]
   let hasS := hasField co "businessStartedOn"
   let hasI := hasField co "businessInterests"
   if !hasP && !hasS && !hasI then .inactive
   else if !hasP || !hasS || !hasI || !hasField co "priorYearTotalReceipts" || !hasField co "businessActivity" then
     .invalidOrUnknown "SIMPLE (ET arts. 905-908) requires businessPeriods, businessStartedOn, businessInterests, priorYearTotalReceipts and businessActivity together"
   else
-  let vp := validateRecord (.array periodShape 1 12 (some "periodStart")) (co.getObjValD "businessPeriods") (Int.ofNat g.year) "company.businessPeriods"
-  let vs := validateRecord .date (co.getObjValD "businessStartedOn") (Int.ofNat g.year) "company.businessStartedOn"
-  let vi := validateRecord (.array interestShape 1 100 (some "interestId")) (co.getObjValD "businessInterests") (Int.ofNat g.year) "company.businessInterests"
-  let vpr := validateRecord (.integer (some 0) none) (co.getObjValD "priorYearTotalReceipts") (Int.ofNat g.year) "company.priorYearTotalReceipts"
-  let va := validateRecord (.string ["commerce"]) (co.getObjValD "businessActivity") (Int.ofNat g.year) "company.businessActivity"
+  let vp := validateRecord (.array periodShape 1 12 (some "periodStart")) (co.getObjValD TaxKernel.K.«businessPeriods».name) (Int.ofNat g.year) "company.businessPeriods"
+  let vs := validateRecord .date (co.getObjValD TaxKernel.K.«businessStartedOn».name) (Int.ofNat g.year) "company.businessStartedOn"
+  let vi := validateRecord (.array interestShape 1 100 (some "interestId")) (co.getObjValD TaxKernel.K.«businessInterests».name) (Int.ofNat g.year) "company.businessInterests"
+  let vpr := validateRecord (.integer (some 0) none) (co.getObjValD TaxKernel.K.«priorYearTotalReceipts».name) (Int.ofNat g.year) "company.priorYearTotalReceipts"
+  let va := validateRecord (.string ["commerce"]) (co.getObjValD TaxKernel.K.«businessActivity».name) (Int.ofNat g.year) "company.businessActivity"
   let issues := vp.issues ++ vs.issues ++ vi.issues ++ vpr.issues ++ va.issues
   if !issues.isEmpty then
     .invalidOrUnknown (String.intercalate "; " (issues.map fun i => i.kind ++ " " ++ i.path ++ ": " ++ i.message))
   else
-  let startY := (parseYear (strField co "businessStartedOn")).getD g.year
+  let startY := (parseYear (TaxKernel.K.«businessStartedOn».str co)).getD g.year
   if startY > g.year then .invalidOrUnknown "businessStartedOn is after the tax year" else
-  let periods := (arrField co "businessPeriods").toList
-  if periods.any (fun p => (parseYear (strField p "periodStart")).getD 0 != g.year) then
+  let periods := (TaxKernel.K.«businessPeriods».arr co).toList
+  if periods.any (fun p => (parseYear (TaxKernel.K.«periodStart».str p)).getD 0 != g.year) then
     .invalidOrUnknown "all businessPeriods must lie in the assessment year"
   else
-  let curGross := periods.foldl (fun n p => n + pos (intField p "grossReceipts")) 0
-  let curPens  := periods.foldl (fun n p => n + pos (intField p "employerPensionPaid")) 0
+  let curGross := periods.foldl (fun n p => n + pos (TaxKernel.K.«grossReceipts».int p)) 0
+  let curPens  := periods.foldl (fun n p => n + pos (TaxKernel.K.«employerPensionPaid».int p)) 0
   if curGross > pos g.company.turnover then
     .invalidOrUnknown "grossReceipts in businessPeriods exceed company.turnover"
   else
-  let interests := (arrField co "businessInterests").toList
-  let owners := interests.filter (fun i => strField i "targetRelation" == "thisCompanyOwner")
+  let interests := (TaxKernel.K.«businessInterests».arr co).toList
+  let owners := interests.filter (fun i => TaxKernel.K.«targetRelation».str i == "thisCompanyOwner")
   if owners.isEmpty then .invalidOrUnknown "at least one thisCompanyOwner record is required in businessInterests" else
-  let badOwner := owners.any (fun i => strField i "holderKind" != "residentIndividual")
+  let badOwner := owners.any (fun i => TaxKernel.K.«holderKind».str i != "residentIndividual")
   -- Art. 905 (3), (4), (5) consolidated gross income from related entities
   let consolidatedAdd := interests.foldl (fun acc i =>
-    let rel := strField i "targetRelation"
-    let bp  := pos (intField i "ownershipBp")
-    let mgr := boolField i "manager"
-    let r   := pos (intField i "otherEntityGrossReceipts")
+    let rel := TaxKernel.K.«targetRelation».str i
+    let bp  := pos (TaxKernel.K.«ownershipBp».int i)
+    let mgr := TaxKernel.K.«manager».bool i
+    let r   := pos (TaxKernel.K.«otherEntityGrossReceipts».int i)
     if rel == "thisCompanyOwner" then acc
     else if mgr then acc + r
     else if rel == "otherSimpleEntity" && bp > 0 then acc + divR .down (r * bp) 10000
@@ -112,7 +114,7 @@ def evaluateCo (g : CanonGlobal) : CoSimpleOutcome :=
     else acc) 0
   let uvt := uvtOf g.year
   let cap100k := 100000 * uvt
-  let priorRec := pos (intField co "priorYearTotalReceipts")
+  let priorRec := pos (TaxKernel.K.«priorYearTotalReceipts».int co)
   -- Strict "< 100.000 UVT" per ET art. 905 (2)
   if badOwner || (startY < g.year && priorRec + consolidatedAdd ≥ cap100k) || (curGross + consolidatedAdd ≥ cap100k) then
     .disqualified
@@ -139,7 +141,7 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
     unsupported := fun args g =>
       let base := m.unsupported args g
       match evaluateCo g with
-      | .invalidOrUnknown msg => base ++ ["1200 Régimen SIMPLE (ET arts. 903-908) facts not modelled (incomplete): " ++ msg]
+      | .invalidOrUnknown msg => base ++ ["1200 Régimen SIMPLE (ET arts. 903-908) facts not modelled (grade C): " ++ msg]
       | _ => base }
 
 def dated (d : DatedModel) : DatedModel :=

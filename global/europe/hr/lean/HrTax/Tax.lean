@@ -158,10 +158,27 @@ def pausalTableY (y : YP) : Table :=
   (y.pausalClasses.zip ((0, 0) :: y.pausalClasses)).map fun ((hi, v), (lo, _)) => ⟨lo + (if lo = 0 then 0 else 1), hi, v⟩
 def pausalTaxY (y : YP) (r : Int) : Int := rnd (y.pausalRate * Table.lookup (pausalTableY y) (pos r) 0)
 
-/-- The coefficient (tenths) of the child of rank `k` (0-based): the table, then +1,1 per further child. -/
-def childCoefAt (y : YP) (k : Nat) : Int :=
+/-- ZPD čl. 14 st. 3 r.br. 11, "Za svako daljnje uzdržavano dijete koeficijent osnovnoga osobnog odbitka progresivno
+se uvećava za 1,1 više u odnosu prema koeficijentu za prethodno dijete", has two readings (readings.json HR-1):
+* `constantStep` (default): each further child's coefficient is the previous one + 1,1 (6,0; 7,1; 8,2 … in 2025);
+* `growingStep`: "progresivno" continues the table's growing steps, + 1,1 for the first further child and 0,1 more
+  for each one after it (6,0; 7,2; 8,5 …).
+They agree up to the first further child (the 10th from 2024, the 11th before) and part from the next one. The
+Porezna uprava's table (porezna-uprava.gov.hr "Tablica osobnih odbitaka za 2024. g. i 2025. g.") stops at the 9th
+child and repeats the words in its footnote: open. -/
+inductive R11Reading where
+  | constantStep
+  | growingStep
+  deriving Repr, DecidableEq
+
+/-- The coefficient (tenths) of the child of rank `k` (0-based): the table, then r.br. 11 under reading `r`. -/
+def childCoefAt (y : YP) (k : Nat) (r : R11Reading := .constantStep) : Int :=
   let n := y.childCoefs.length
-  if k < n then y.childCoefs.getD k 0 else y.childCoefs.getLastD 0 + childCoefStep * ((k + 1 - n : Nat) : Int)
+  if k < n then y.childCoefs.getD k 0 else
+    let j : Int := ((k + 1 - n : Nat) : Int)
+    match r with
+    | .constantStep => y.childCoefs.getLastD 0 + childCoefStep * j
+    | .growingStep => y.childCoefs.getLastD 0 + childCoefStep * j + j * (j - 1) / 2
 
 /-- Monthly child allowance (cents): each rank's coefficient × the base, rounded to the cent (the table's
 "Mjesečni iznos" column; exact for 2024-25). -/
@@ -189,12 +206,18 @@ def surtaxY (y : YP) (t : Int) : Int := rnd (y.surtaxBp * t)
 def capTaxY (y : YP) (x : Int) : Int := rnd (y.capitalRate * pos x)
 def rentTaxY (y : YP) (x : Int) : Int := rnd (y.capitalRate * (pos x - rnd (rentExpenseBp * pos x)))
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- The year-parameterised allowance with the 2025 parameters equals the 2025 `childAllowanceMonthly`, checked for
+0 to 10 children only (the nine printed ranks of čl. 14 st. 3 and the first r.br. 11 rank); larger families are not
+covered by this check. -/
 theorem childAllowanceMonthlyY_2025 : (List.range 11).map (childAllowanceMonthlyY yp2025) =
     (List.range 11).map childAllowanceMonthly := by decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The 2023 table's monthly amounts (NN 151/22 čl. 5): 232,27 / 331,81 / 464,53 / 630,44 / 829,53 / 1061,79 /
 1327,24 / 1625,87 / 1957,68 for the 1st to 9th child; dependant 232,27. -/
 theorem table2023 : (List.range 9).map (fun k => divR .halfUp (childCoefAt yp2023 k * yp2023.coefBase) 10) =
     [23227, 33181, 46453, 63044, 82953, 106179, 132724, 162587, 195768] ∧ dependantAmountY yp2023 = 23227 := by decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The 2024 table (NN 114/23): 280 / 392 / 560 / 784 / 1064 / 1400 / 1792 / 2240 / 2744 €. -/
 theorem table2024 : (List.range 9).map (fun k => divR .halfUp (childCoefAt yp2024 k * yp2024.coefBase) 10) =
     [28000, 39200, 56000, 78400, 106400, 140000, 179200, 224000, 274400] := by decide

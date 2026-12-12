@@ -1,5 +1,7 @@
 import MxTax.Annual
 import MxTax.ResicoRental
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # The canonical household (`cmp/shared/CONTRACT.md`) → Mexico
@@ -24,7 +26,7 @@ Mexico-only optional input fields (all optional; defaults in brackets):
 namespace MxTax
 open TaxKernel Lean
 
-def adultRaw (c : Canon) (i : Nat) : Json := (arrField c.raw "adults").getD i Json.null
+def adultRaw (c : Canon) (i : Nat) : Json := (TaxKernel.K.«adults».arr c.raw).getD i Json.null
 
 def jStrD (j : Json) (k : String) (d : String) : String :=
   match j.getObjVal? k with
@@ -48,13 +50,13 @@ def personsOf (c : Canon) : List PersonIn :=
   (List.range n).map fun i =>
     let a := c.adults.getD i {}
     let r := adultRaw c i
-    { wage := { wages := a.wages, aguinaldoDays := intField r "mxAguinaldoDays" 15,
-                vacationDays := intField r "mxVacationDays" (if c.year = 2022 then 6 else 12), primaPct := 100 * intField r "mxPrimaPct" 25,
-                prevision := intField r "mxPrevisionSocial" 0, imssOecd,
-                asimilado := boolField r "mxAsimilado" false, yr := c.year,
+    { wage := { wages := a.wages, aguinaldoDays := TaxKernel.K.«mxAguinaldoDays».int r 15,
+                vacationDays := TaxKernel.K.«mxVacationDays».int r (if c.year = 2022 then 6 else 12), primaPct := 100 * TaxKernel.K.«mxPrimaPct».int r 25,
+                prevision := TaxKernel.K.«mxPrevisionSocial».int r 0, imssOecd,
+                asimilado := TaxKernel.K.«mxAsimilado».bool r false, yr := c.year,
                 imssCoverage := if a.pension == 0 then employeeImssCoverage r else none },
       pension := a.pension, se := a.selfEmployment,
-      seRevenue := intField r "mxSelfEmploymentRevenue" a.selfEmployment,
+      seRevenue := TaxKernel.K.«mxSelfEmploymentRevenue».int r a.selfEmployment,
       regime := jStrD r "mxRegime" "general",
       interest := share interest i, dividends := share c.dividends i, capitalGains := share c.capitalGains i,
       rental := share c.rentalIncome i,
@@ -128,7 +130,7 @@ def out (c : Canon) : Out :=
 field `mxImss: "oecd"` (FINDINGS F2: the annual 2025 UMA, 113.14 × 30.4 × 12, for the whole year; the statute uses the
 daily UMA, 2024 value in January, the UMA being updated each 1 February, Ley para Determinar el Valor de la UMA art. 5;
 LSS art. 106 fr. II "tres veces el salario mínimo general diario"). Tests round 1. -/
-def oecdCanon (c : Canon) : Canon := { c with raw := c.raw.setObjVal! "mxImss" (Lean.Json.str "oecd") }
+def oecdCanon (c : Canon) : Canon := { c with raw := c.raw.setObjVal! TaxKernel.K.«mxImss».name (Lean.Json.str "oecd") }
 
 def country : Country :=
   { code := "MX", name := "Mexico (federal ISR + IMSS)", currency := "MXN", year := "2025", compute := out,

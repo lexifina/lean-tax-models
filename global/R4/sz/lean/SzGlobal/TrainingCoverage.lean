@@ -8,7 +8,7 @@ def yearModel (year : GlobalModel) : GlobalModel :=
     absent := year.absent.filter (·.oecd != .payroll)
     unsupported := fun args entity => year.unsupported args entity ++
       (if entity.company.payroll > 0 || entity.household.adults.any (fun adult => adult.wages > 0) then
-        ["3000 Industry training levy not modelled; no applicable industry order under Industrial and Vocational Training Act 16 of 1982 s. 13 verified (incomplete)"]
+        ["3000 Industry training levy not modelled; no applicable industry order under Industrial and Vocational Training Act 16 of 1982 s. 13 verified (grade C)"]
        else []) }
 
 def dated (model : DatedModel) : DatedModel :=

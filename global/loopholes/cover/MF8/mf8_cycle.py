@@ -2,7 +2,7 @@
 import sys
 sys.dont_write_bytecode = True
 import fcntl, gzip, hashlib, json, os, pathlib, shutil, subprocess, time
-C = pathlib.Path(".") / 'global/loopholes/cover'
+C = pathlib.Path.home() / 'cmp20/global/loopholes/cover'
 G = C.parents[1]
 W = C / 'MF8'
 

@@ -1,4 +1,6 @@
 import PyGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # PY 2025: capital income and gains of households (1100), stacked on the 1.x model
@@ -10,13 +12,13 @@ disposals of listed shares held over 12 months) are routed into those fields and
 them less the 1.x income tax without them (kernel `stackedTax`, DESIGN §6). Gains on real estate, unlisted shares and
 short holdings, and other income kinds, need the country's own gains rules: listed as unsupported (not computed).
 
-## Revision of 2026-11-21: capital gains of individuals
+## Pass 11 (2026-11-21): capital gains of individuals
 
-Ley 6380/2019, IRP: **art. 60** 8 %, **art. 59.1** renta neta = the lesser of
+Ley 6380/2019, IRP (`world/B12-latin-america/py/src/l6380page.txt`): **art. 60** 8 %, **art. 59.1** renta neta = the lesser of
 30 % of the price and price less purchase price and selling costs, **art. 53** each category separately, **art. 56** exemptions
 (num. 3 movables to G. 20.000.000 a year, num. 9-10 securities through the Bolsa). No main-home exemption.
 
-the vendored 1.x model was refreshed after the PIT's MS-1 fix (Ley 6380 art. 56 num. 10: gains on listed shares traded through the Bolsa exempt); the stacked 1.x line now charges them 0, as the statute does.
+**Pass 12:** the vendored 1.x model was refreshed after the PIT fix reviewer's MS-1 fix (Ley 6380 art. 56 num. 10: gains on listed shares traded through the Bolsa exempt); the stacked 1.x line now charges them 0, as the statute does.
 -/
 
 namespace PyGlobal.Capital
@@ -91,7 +93,7 @@ def priorCost (g : CanonGlobal) (n : Nat) (d : Disposal) : Bool :=
   -- enajenación": the same 30 % of the price (art. 59.1 a) with no cost for a home or other immovable whose purchase
   -- was deducted, as for movables (art. 64 last paragraph, Decreto 7047/2022).
   (movable d || d.kind == .home || d.kind == .realEstate || d.kind == .land) &&
-    boolField ((arrField g.raw "disposals").toList.getD n Lean.Json.null) "acquisitionCostPreviouslyDeducted"
+    boolField ((TaxKernel.K.«disposals».arr g.raw).toList.getD n Lean.Json.null) "acquisitionCostPreviouslyDeducted"
 
 def gainFor (g : CanonGlobal) (n : Nat) (d : Disposal) : Int :=
   if priorCost g n d then divR .down (3000 * pos d.proceeds) BP else gainOf d
@@ -102,7 +104,7 @@ def priorCostStatute : String :=
   "Decreto7047/2022 art1 replacing Decreto3184/2019 Annex31: acquisition cost previously deducted under Ley6380 art64(3) or pre-law fiscal years,30% of sale value; no second acquisition-cost or selling-expense offset against this prescribed base. Ley6380 arts51,56(3),60: individual annual movable-sale exemption remains,8% IRP. Primary fixed rule for2025/2026."
 
 /-- 2 Dec 2026. Ley 6380/2019 (held
-) art. 57 num. 9: capital income includes "La incorporación gratuita al
+exchange/law/PY/dnit_ley6380_current.html) art. 57 num. 9: capital income includes "La incorporación gratuita al
 patrimonio del contribuyente, de bienes muebles e inmuebles situados en el Paraguay"; art. 58: imputed "en el ejercicio
 fiscal en que se obtengan o generen, cuando se trate de dinero" (other property: when the recipient sells it); art. 60:
 8 %. Decreto 3184/2019 Anexo art. 39 (quoted in the reports, DNIT PDF p. 18): "Cuando la incorporación gratuita al
@@ -112,7 +114,7 @@ before (their exemptions were not read). -/
 def cashGiftCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   g.transfers.zipIdx.filterMap fun (t, i) =>
-    let kind := ((((arrField g.raw "transfers").toList.getD i Lean.Json.null).getObjValAs? String "assetKind").toOption.getD "")
+    let kind := ((((TaxKernel.K.«transfers».arr g.raw).toList.getD i Lean.Json.null).getObjValAs? String "assetKind").toOption.getD "")
     if t.kind == .gift && t.relation == .unrelated && ["", "cash", "deposits"].contains kind && t.statutoryValue > 0 then
       some (flatCharge .pit "IRP: incorporación gratuita de dinero al patrimonio (8 %)" (divR .down (800 * t.statutoryValue) BP)
         (event := s!"gift {i + 1}") (statute := "Ley 6380/2019 arts. 57 num. 9, 58, 60; Decreto 3184/2019 Anexo art. 39")
@@ -156,14 +158,17 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := territorialNotes g ++ royaltyNotes g ++ (if g.entity == .company then [] else
   when (g.disposals.any fun d => taxable g d) "IRP gains: each disposal on its own (art. 53: separate by category; losses not offset here); option b) of art. 59.1 assumes documented purchase price"
-  ++ when (g.disposals.any isLongListed) "listed shares held over 12 months are routed into the 1.x `capitalGains`, which the 1.x model exempts (art. 56 num. 10; 1.x fix MS-1, vendored copy refreshed)"
+  ++ when (g.disposals.any isLongListed) "listed shares held over 12 months are routed into the 1.x `capitalGains`, which the 1.x model exempts (art. 56 num. 10; 1.x fix MS-1, vendored copy refreshed in pass 12)"
   ++ when (g.disposals.any fun d => d.kind == .home && d.mainHome) "no main-home exemption in Ley 6380 (the home is taxed like other real estate)")
   ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent && i.kind != .royalty && i.kind != .selfEmployment && i.kind != .services && i.kind != .wages) "additional income items other than interest, dividends, rent and domestic royalties: not taxed by this family"
   ++ when (g.entity != .company && (g.disposals.any isLongListed || g.incomes.any fun i => routedCapital i && !i.foreign)) "additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)" args c []
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 -- min(30 % x 1,000,000,000, 500,000,000) = 300,000,000; 8 % = 24,000,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOf { kind := .realEstate, proceeds := 1000000000, cost := 500000000 } == 24000000
 -- min(300,000,000, 100,000,000) = 100,000,000 -> 8,000,000
 #guard taxOf { kind := .realEstate, proceeds := 1000000000, cost := 900000000 } == 8000000

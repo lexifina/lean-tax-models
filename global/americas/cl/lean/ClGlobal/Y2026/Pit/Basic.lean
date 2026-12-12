@@ -1,7 +1,9 @@
 import ClGlobal.Y2026.Pit.Params
 import ClTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `ClTax/Basic.lean` (namespace ClTax26); only the
+-- Copied from the vendored 1.x `ClTax/Basic.lean` by y2026/tools/pit_copy.py (namespace ClTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Chile 2025: impuesto único de segunda categoría (monthly) with the global complementario overlay (annual)
@@ -104,7 +106,7 @@ def ufEnd : List Int := [3970607, 3979063, 3984172, 4012020, 4061069, 4082031,
 /-- Year-end UF in centavos (41,501.94 CLP; SII uf2026.htm 9-12-2026, sha256 622a15f1481bdb1fc5b26c1d59699b83d1201187dad8c94839735f75ff0e986c). -/
 def ufYearEnd : Int := ufEnd.getLast!
 
-/-- DL 824 (LIR) art. 55° ter (Ley 20.630 art. 1 N° 21, D.O. 27.09.2012; BCN idNorma=6368, copy lir_2025-07-01.txt,
+/-- DL 824 (LIR) art. 55° ter (Ley 20.630 art. 1 N° 21, D.O. 27.09.2012; BCN idNorma=6368, held copy lir_2025-07-01.txt,
 in force 2026): annual education tax credit of 4.4 UF per qualifying child (age ≤ 25) at year-end UF when combined
 parental annual income (taxable or exempt, excluding art. 17 non-income) does not exceed 792 UF at year-end UF.
 SII Circular N° 6 (28.01.2013, sha256 af64516a643339ad78e5214e8bf35b790e263625f42794a7d7e1413371d77b9a): 100 % to the
@@ -248,10 +250,10 @@ def out (args : List String) (c : Canon) : Out :=
   -- dividends also bear 35 % on the dividend plus the stated first-category credit, with that credit (arts. 58 N° 2, 62,
   -- 63).
   let nrA (index : Nat) : Bool :=
-    let a := (arrField c.raw "adults").getD index Lean.Json.null
-    a.getObjValD "resident" == Lean.Json.bool false || a.getObjValD "taxResident" == Lean.Json.bool false
+    let a := (TaxKernel.K.«adults».arr c.raw).getD index Lean.Json.null
+    a.getObjValD TaxKernel.K.«resident».name == Lean.Json.bool false || a.getObjValD TaxKernel.K.«taxResident».name == Lean.Json.bool false
   let adultInt (index : Nat) (k : String) : Int :=
-    let a := (arrField c.raw "adults").getD index Lean.Json.null
+    let a := (TaxKernel.K.«adults».arr c.raw).getD index Lean.Json.null
     intField a k 0
   let hhApvA := pos ((c.int? "clApvRegimeA").getD 0)
   let hhApvB := pos ((c.int? "clApvRegimeB").getD 0)
@@ -327,11 +329,11 @@ def out (args : List String) (c : Canon) : Out :=
     sumInts (ps.map (·.pension.contrib))
     else sumInts (ps.map fun p => p.wage.contrib + p.pension.contrib)
   let unsup :=
-    -- Y2026
-    ["2026: UTM / UTA of SII 2026 applied; the UF by month (AFP, health and AFC topes in pesos), IPC and the AFP commission at 2025 values (not read for 2026: incomplete, builder_query)"] ++
+    -- Y2026 (builder 2)
+    ["2026: UTM / UTA of SII 2026 applied; the UF by month (AFP, health and AFC topes in pesos), IPC and the AFP commission at 2025 values (not read for 2026: grade C, builder_query)"] ++
     (if c.dividends != 0 then ["dividends: global complementario with the art. 56 N° 3 first-category credit depends on the company's regime and registers (LIR art. 14); not modelled"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: listed shares (LIR art. 107 / art. 17 N° 8) not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: honorarios under LIR art. 42 N° 2 with art. 50 presumed expenses; the independent contributions (DL 3.500 art. 89-92) are not modelled"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: honorarios under LIR art. 42 N° 2 with art. 50 presumed expenses; the independent worker's contributions (DL 3.500 art. 89-92) are not modelled"] else []) ++
     (if c.rentalIncome != 0 then ["rentalIncome: taken as net renta efectiva in global complementario; DFL 2 exemptions and expenses not modelled"] else []) ++
     (if c.charitable != 0 || c.pensionContributions != 0 then ["charitable/pensionContributions: LIR art. 42 bis (APV) and donation credits not modelled"] else []) ++
     (if (c.int? "clAfpCommission").isNone && !oecd then ["AFP commission (DL 3.500 art. 17 inc. 2, fixed by each AFP, not by statute): pass clAfpCommission (basis points) to deduct it"] else []) ++
@@ -354,6 +356,7 @@ def country : Country :=
     year := "2026", compute := out [], computeWith := out }
 
 -- Unit checks for LIR art. 55° ter (2026) and DFL 150 / Ley 18.987 / Ley 21.751 / Ley 21.830 asignación familiar (2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard art55TerCap == 32869536
 #guard art55TerTotal 1 == 182609 && art55TerTotal 3 == 547826
 #guard art55TerHalf 1 == 91304 && art55TerHalf 3 == 273913
@@ -364,12 +367,14 @@ def country : Country :=
   let o0 := out [] c0
   let o3 := out [] c3
   o0.incomeTax == 360883 && o3.incomeTax == 0 && o3.benefits == 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let cA : Canon := { id := "m75", year := 2026, adults := [{ age := 35, wages := 18701115 }, { age := 35, wages := 6233705 }], children := [{ age := 10 }, { age := 8 }, { age := 6 }] }
   let cB : Canon := { cA with id := "m25", adults := [{ age := 35, wages := 6233705 }, { age := 35, wages := 18701115 }] }
   let oA := out [] cA
   let oB := out [] cB
   oA.incomeTax == 0 && oA.benefits == 806508 && oA.incomeTax == oB.incomeTax && oA.benefits == oB.benefits
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let cHi : Canon := { id := "hi", year := 2026, adults := [{ age := 40, wages := 45000000 }], children := [{ age := 10 }, { age := 8 }] }
   let cHi0 : Canon := { cHi with id := "hi0", children := [] }

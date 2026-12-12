@@ -1,4 +1,6 @@
 import TaxKernel.Global2.Zakat
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Lease (2.9.0, 2026-11-21): the tenant's nationality and residence on a lease
@@ -25,8 +27,8 @@ nationality compared with the levy's `country`.
 carry a lessee, a `"rent"` or `"let": true`) or on the household's rent lines (`side := .tenant`), when every lessee
 test holds (`LesseeTest`: `.national`, `.nonNational`, `.resident`, `.nonResident`, `.nationalities l`, `.company`,
 `.individual`). **What an absent fact means is declared, with no default** (`ifUnknown : StateUnknown`, as `EmployerLevy`):
-`.general` (not applied; `notes` says so), `.presume` (applied; the statute says so), `.gradeC` (no charge; incomplete). A let
-asset with no rent and no annual value: incomplete. One charge per item: base = relieved = the rent, due = rate × rent,
+`.general` (not applied; `notes` says so), `.presume` (applied; the statute says so), `.gradeC` (no charge; grade C). A let
+asset with no rent and no annual value: grade C. One charge per item: base = relieved = the rent, due = rate × rent,
 event `"asset <i>"` / `"line <i> (rent)"`, heading `oecd` (4100, local, by default), `bearer`.
 `GlobalModel.withRentLevies m [l]`.
 
@@ -52,13 +54,14 @@ structure LesseeFacts where
 def LesseeFacts.ofJson (j : Json) (nat national resident : String) : LesseeFacts :=
   { nationality := textField j nat (fun s => (squash s).toUpper), national := jsonBool? j national, resident := jsonBool? j resident,
     company := match textField j "kind" id with | "company" => some true | "individual" => some false | _ => none }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem lesseeFacts_null : LesseeFacts.ofJson Json.null "nationality" "national" "resident" = {} := by
   rfl
 
 /-- The tenant given on a record: its `"lessee"` object, else the flat `"tenant…"` fields; `none`: neither. -/
 def lesseeOnRecord? (j : Json) : Option LesseeFacts :=
-  match j.getObjVal? "lessee" with
+  match j.getObjVal? TaxKernel.K.«lessee».name with
   | .ok l@(.obj _) => some (LesseeFacts.ofJson l "nationality" "national" "resident")
   | _ =>
     let f := { LesseeFacts.ofJson j "tenantNationality" "tenantNational" "tenantResident" with company := none }
@@ -81,6 +84,7 @@ def national? (f : LesseeFacts) (country : String) : Option Bool :=
   match f.national with
   | some b => some b
   | none => if f.nationality == "" then none else some (f.nationality == country.toUpper)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem national?_explicit (f : LesseeFacts) (c : String) (b : Bool) (h : f.national = some b) : f.national? c = some b := by
   simp [national?, h]
@@ -114,6 +118,7 @@ def fact : LesseeTest → String
   | .national | .nonNational | .nationalities _ => "the tenant's nationality"
   | .resident | .nonResident => "the tenant's residence"
   | .company | .individual => "whether the tenant is a company"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem eval_none (t : LesseeTest) (c : String) : t.eval {} c = none := by
   cases t <;> simp [eval, LesseeFacts.national?]
@@ -179,7 +184,7 @@ def items (l : RentLevy) (g : CanonGlobal) : List RentItem :=
         lessee := lesseeOfAsset g i }
   | .tenant =>
     if g.entity != .household then [] else
-    let js := (arrField g.raw "consumption").toList
+    let js := (TaxKernel.K.«consumption».arr g.raw).toList
     (g.consumption.zipIdx.filter fun (s, _) => s.good == .rent).map fun (s, i) =>
       { event := s!"line {i + 1} (rent)", rent := pos s.amount, lessee := tenantOfLine g (js.getD i Json.null) }
 
@@ -194,6 +199,7 @@ def decideFor (l : RentLevy) (f : LesseeFacts) : RentDecision :=
       | .presume => .applies s!"{t.fact} not given: applied as the statute presumes"
       | .general => .general s!"{t.fact} not given: not applied (the rule's general case)"
       | .gradeC => .unknown s!"{t.fact} not given"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem decideFor_allGiven (l : RentLevy) (f : LesseeFacts) (h : ∀ t ∈ l.tests, t.eval f l.country = some true) :
     l.decideFor f = .applies "" := by
@@ -205,6 +211,7 @@ theorem decideFor_allGiven (l : RentLevy) (f : LesseeFacts) (h : ∀ t ∈ l.tes
     rintro _ ⟨t, ht, rfl⟩; simp [h t ht]
   simp [decideFor, h1, h2]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No fact, no charge** under `.gradeC`: a levy with a test on the tenant is undecided for a tenant nothing is known of. -/
 theorem decideFor_unknown_gradeC (l : RentLevy) (t : LesseeTest) (rest : List LesseeTest) (ht : l.tests = t :: rest)
     (hu : l.ifUnknown = .gradeC) : ∃ w, l.decideFor {} = .unknown w := by
@@ -231,8 +238,8 @@ def unknown (l : RentLevy) (g : CanonGlobal) : List String :=
   (l.items g).filterMap fun (item : RentItem) =>
     let pre := s!"{l.oecd.code} {l.name}: {item.event}"
     match l.decideFor item.lessee with
-    | .unknown why => some s!"{pre}: {why} (incomplete)"
-    | .applies _ => if item.rent < 0 then some s!"{pre}: rent not given (\"rent\" or \"annualValue\") (incomplete)" else none
+    | .unknown why => some s!"{pre}: {why} (grade C)"
+    | .applies _ => if item.rent < 0 then some s!"{pre}: rent not given (\"rent\" or \"annualValue\") (grade C)" else none
     | _ => none
 
 /-- Informational lines (an undecided tenant under `.general`). -/
@@ -244,6 +251,7 @@ def notes (l : RentLevy) (g : CanonGlobal) : List String :=
 
 def family (l : RentLevy) : Family :=
   { name := s!"{l.oecd.code} {l.name}", covers := [l.oecd], run := fun _ g _ => l.charges g }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_ofCanon (l : RentLevy) (c : Canon) : l.charges (CanonGlobal.ofCanon c) = [] := by
   cases h : l.side <;> simp [charges, items, h, CanonGlobal.ofCanon]
@@ -254,6 +262,7 @@ end RentLevy
 def GlobalModel.withRentLevies (m : GlobalModel) (ls : List RentLevy) : GlobalModel :=
   { m with families := m.families ++ ls.map (·.family),
            unsupported := fun args g => m.unsupported args g ++ ls.flatMap (fun l => l.unknown g ++ l.notes g) }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem withRentLevies_pit (m : GlobalModel) (ls : List RentLevy) (args : List String) (g : CanonGlobal) :
     ((m.withRentLevies ls).computeGlobal args g).pit = (m.computeGlobal args g).pit := rfl

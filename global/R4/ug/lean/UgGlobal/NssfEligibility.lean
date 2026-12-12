@@ -1,5 +1,7 @@
 import UgTax.Legacy
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Uganda: employee standard-contribution eligibility, keys 2025 and 2026
@@ -20,7 +22,7 @@ The employee standard share for an ordinary salaried employee is left uncomputed
 a legally eligible cooperative member or an operative full-period exemption remains handled by its flag.
 Death-month exceptions and voluntary contributions are not computed by this layer.
 Employer standard/special contribution classification remains separate; s. 12 special contributions
-do not create a standard employee share. Source conditions and years
+do not create a standard employee share. Source conditions and years: owners/UG/NSSF_SOURCE.md.
 -/
 
 namespace UgGlobal.NssfEligibility
@@ -28,68 +30,68 @@ open TaxKernel TaxKernel.Global Lean
 
 /-- A nonzero or invalid supplied period base cannot be annualized from this input alone. -/
 def suppliedBase (raw : Json) : Bool :=
-  match raw.getObjVal? "socialContributionAssessmentBase" with
+  match raw.getObjVal? TaxKernel.K.«socialContributionAssessmentBase».name with
   | .error _ => false
   | .ok Json.null => false
   | .ok (.num n) => n.mantissa != 0
   | .ok _ => true
 
 def employeeBaseRelevant (a : Adult) (raw : Json) : Bool :=
-  suppliedBase raw && !(boolField raw "ugNssfStandardContributionExempt") &&
-    (boolField raw "ugNssfEligibleCooperativeMember" ||
-      decide (intField raw "age" (-1) < 0) ||
+  suppliedBase raw && !(TaxKernel.K.«ugNssfStandardContributionExempt».bool raw) &&
+    (TaxKernel.K.«ugNssfEligibleCooperativeMember».bool raw ||
+      decide (TaxKernel.K.«age».int raw (-1) < 0) ||
       (decide (16 ≤ a.age) && decide (a.age ≤ 55)))
 
 def employerBaseRelevant (a : Adult) (raw : Json) : Bool :=
-  suppliedBase raw && !(boolField raw "ugNssfStandardContributionExempt") &&
-    (boolField raw "ugNssfEligibleCooperativeMember" ||
-      decide (intField raw "age" (-1) < 0) || decide (16 ≤ a.age))
+  suppliedBase raw && !(TaxKernel.K.«ugNssfStandardContributionExempt».bool raw) &&
+    (TaxKernel.K.«ugNssfEligibleCooperativeMember».bool raw ||
+      decide (TaxKernel.K.«age».int raw (-1) < 0) || decide (16 ≤ a.age))
 
 def contributionBaseNotes (c : Canon) : List String :=
   if c.adults.zipIdx.any (fun (a, i) =>
-      employeeBaseRelevant a ((arrField c.raw "adults").getD i Json.null)) then
+      employeeBaseRelevant a ((TaxKernel.K.«adults».arr c.raw).getD i Json.null)) then
     ["2100 NSSF employee contribution: supplied statutory-period base cannot be annualized; amount not computed"]
   else []
 
 def employerBaseUnknown (g : CanonGlobal) : Bool :=
   g.entity != .company && g.household.adults.zipIdx.any (fun (a, i) =>
-    employerBaseRelevant a ((arrField g.household.raw "adults").getD i Json.null))
+    employerBaseRelevant a ((TaxKernel.K.«adults».arr g.household.raw).getD i Json.null))
 
 /-- Employee share excluded by eligibility conditions or not computed for a transition year. -/
 def excludedShare (c : Canon) : Int :=
   sumInts (c.adults.zipIdx.map fun (a, i) =>
-    let raw := (arrField c.raw "adults").getD i Json.null
-    let ageKnown := decide (intField raw "age" (-1) ≥ 0)
+    let raw := (TaxKernel.K.«adults».arr c.raw).getD i Json.null
+    let ageKnown := decide (TaxKernel.K.«age».int raw (-1) ≥ 0)
     let computableShare := (ageKnown && decide (16 < a.age) && decide (a.age < 55))
-      || boolField raw "ugNssfEligibleCooperativeMember"
-    if computableShare && !(boolField raw "ugNssfStandardContributionExempt") &&
+      || TaxKernel.K.«ugNssfEligibleCooperativeMember».bool raw
+    if computableShare && !(TaxKernel.K.«ugNssfStandardContributionExempt».bool raw) &&
         !(employeeBaseRelevant a raw) then 0
     else (UgTax.person a).2.2)
 
 /-- An end-of-year age is insufficient to calculate standard shares for transition years. -/
 def transitionNotes (c : Canon) : List String :=
   let boundary := if c.adults.zipIdx.any (fun (a, i) =>
-      let raw := (arrField c.raw "adults").getD i Json.null
+      let raw := (TaxKernel.K.«adults».arr c.raw).getD i Json.null
       (a.age == 16 || a.age == 55) && decide (a.wages > 0) &&
-        !(boolField raw "ugNssfEligibleCooperativeMember") &&
-        !(boolField raw "ugNssfStandardContributionExempt")) then
+        !(TaxKernel.K.«ugNssfEligibleCooperativeMember».bool raw) &&
+        !(TaxKernel.K.«ugNssfStandardContributionExempt».bool raw)) then
     ["2100 NSSF employee standard contribution: year-end age 16 or 55 does not establish monthly eligibility; amount not computed"]
   else []
   let unknown := if c.adults.zipIdx.any (fun (a, i) =>
-      let raw := (arrField c.raw "adults").getD i Json.null
-      decide (intField raw "age" (-1) < 0) && decide (a.wages > 0) &&
-        !(boolField raw "ugNssfEligibleCooperativeMember") &&
-        !(boolField raw "ugNssfStandardContributionExempt")) then
+      let raw := (TaxKernel.K.«adults».arr c.raw).getD i Json.null
+      decide (TaxKernel.K.«age».int raw (-1) < 0) && decide (a.wages > 0) &&
+        !(TaxKernel.K.«ugNssfEligibleCooperativeMember».bool raw) &&
+        !(TaxKernel.K.«ugNssfStandardContributionExempt».bool raw)) then
     ["2100 NSSF employee standard contribution: adult age unavailable; amount not computed"]
   else []
   boundary ++ unknown
 
 /-- The child's separate return needs the missing-month disclosure on the parent global output. -/
 def childTransitionNotes (c : Canon) : List String :=
-  if (arrField c.raw "children").any (fun child =>
-      let age := intField child "age" (-1)
+  if (TaxKernel.K.«children».arr c.raw).any (fun child =>
+      let age := TaxKernel.K.«age».int child (-1)
       (decide (age < 0) || age == 15 || age == 16 || age == 55) &&
-        decide (intField child "childEarnings" > 0)) then
+        decide (TaxKernel.K.«childEarnings».int child > 0)) then
     ["2100 NSSF employee standard contribution for child earnings: age and annual wages do not establish monthly eligibility; amount not computed"]
   else []
 
@@ -101,57 +103,57 @@ def patchOut (c : Canon) (o : Out) : Out :=
 def patchJson (c : Canon) (j : Json) : Json :=
   let x := excludedShare c
   let j' := if x == 0 then j else
-    j.setObjVal! "employeeSocial" (toJson (pos (intField j "employeeSocial" - x)))
+    j.setObjVal! TaxKernel.K.«employeeSocial».name (toJson (pos (TaxKernel.K.«employeeSocial».int j - x)))
   let notes := transitionNotes c ++ contributionBaseNotes c
   if notes.isEmpty then j' else
-    j'.setObjVal! "unsupported" (toJson (strList j' "unsupported" ++ notes))
+    j'.setObjVal! TaxKernel.K.«unsupported».name (toJson (strList j' "unsupported" ++ notes))
 
 /-- Remove standard contributions for an ordinary minor, a transition or unknown age,
 or an established standard exemption. Special employer liability is assessed separately. -/
 def excludedStandardCharge (g : CanonGlobal) (c : Charge) : Bool :=
   if g.entity == .company then false else
   g.household.adults.zipIdx.any fun (a, i) =>
-    let raw := (arrField g.household.raw "adults").getD i Json.null
-    let exempt := boolField raw "ugNssfStandardContributionExempt"
-    let ordinaryUncomputed := (decide (a.age ≤ 16) || decide (intField raw "age" (-1) < 0)) &&
-      !(boolField raw "ugNssfEligibleCooperativeMember")
+    let raw := (TaxKernel.K.«adults».arr g.household.raw).getD i Json.null
+    let exempt := TaxKernel.K.«ugNssfStandardContributionExempt».bool raw
+    let ordinaryUncomputed := (decide (a.age ≤ 16) || decide (TaxKernel.K.«age».int raw (-1) < 0)) &&
+      !(TaxKernel.K.«ugNssfEligibleCooperativeMember».bool raw)
     (exempt || ordinaryUncomputed || employerBaseRelevant a raw) && c.event == s!"adult {i + 1}"
 
 /-- A standard-contribution exception does not determine the special employer contribution. -/
 def specialContributionUnknown (g : CanonGlobal) : Bool :=
   g.entity != .company && g.household.adults.zipIdx.any fun (a, i) =>
-    let raw := (arrField g.household.raw "adults").getD i Json.null
-    decide (a.wages > 0) && boolField raw "ugNssfStandardContributionExempt"
+    let raw := (TaxKernel.K.«adults».arr g.household.raw).getD i Json.null
+    decide (a.wages > 0) && TaxKernel.K.«ugNssfStandardContributionExempt».bool raw
 
 /-- A missing employee age cannot establish a standard or special employer contribution. -/
 def employerAgeUnknown (g : CanonGlobal) : Bool :=
   g.entity != .company && g.household.adults.zipIdx.any fun (a, i) =>
-    let raw := (arrField g.household.raw "adults").getD i Json.null
-    decide (a.wages > 0) && decide (intField raw "age" (-1) < 0) &&
-      !(boolField raw "ugNssfEligibleCooperativeMember") &&
-      !(boolField raw "ugNssfStandardContributionExempt")
+    let raw := (TaxKernel.K.«adults».arr g.household.raw).getD i Json.null
+    decide (a.wages > 0) && decide (TaxKernel.K.«age».int raw (-1) < 0) &&
+      !(TaxKernel.K.«ugNssfEligibleCooperativeMember».bool raw) &&
+      !(TaxKernel.K.«ugNssfStandardContributionExempt».bool raw)
 
 /-- The year-end age alone cannot establish employer eligibility at age sixteen. -/
 def employerTransitionUnknown (g : CanonGlobal) : Bool :=
   g.entity != .company && g.household.adults.zipIdx.any fun (a, i) =>
-    let raw := (arrField g.household.raw "adults").getD i Json.null
+    let raw := (TaxKernel.K.«adults».arr g.household.raw).getD i Json.null
     a.age == 16 && decide (a.wages > 0) &&
-      !(boolField raw "ugNssfEligibleCooperativeMember") &&
-      !(boolField raw "ugNssfStandardContributionExempt")
+      !(TaxKernel.K.«ugNssfEligibleCooperativeMember».bool raw) &&
+      !(TaxKernel.K.«ugNssfStandardContributionExempt».bool raw)
 
 /-- For older employees, monthly eligibility and the special order are not determined. -/
 def employerOlderUnknown (g : CanonGlobal) : Bool :=
   g.entity != .company && g.household.adults.zipIdx.any fun (a, i) =>
-    let raw := (arrField g.household.raw "adults").getD i Json.null
+    let raw := (TaxKernel.K.«adults».arr g.household.raw).getD i Json.null
     decide (a.age ≥ 55) && decide (a.wages > 0) &&
-      !(boolField raw "ugNssfEligibleCooperativeMember") &&
-      !(boolField raw "ugNssfStandardContributionExempt")
+      !(TaxKernel.K.«ugNssfEligibleCooperativeMember».bool raw) &&
+      !(TaxKernel.K.«ugNssfStandardContributionExempt».bool raw)
 
 /-- Carry the uncomputed child employer contribution to the household output. -/
 def childEmployerTransitionNotes (c : Canon) : List String :=
-  if (arrField c.raw "children").any (fun child =>
-      let age := intField child "age" (-1)
-      (decide (age < 0) || age == 15 || age == 16) && decide (intField child "childEarnings" > 0)) then
+  if (TaxKernel.K.«children».arr c.raw).any (fun child =>
+      let age := TaxKernel.K.«age».int child (-1)
+      (decide (age < 0) || age == 15 || age == 16) && decide (TaxKernel.K.«childEarnings».int child > 0)) then
     ["2200 NSSF employer contribution for child earnings: age or monthly eligibility unavailable; amount not computed"]
   else []
 

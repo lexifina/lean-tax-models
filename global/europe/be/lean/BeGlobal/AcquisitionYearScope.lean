@@ -1,5 +1,7 @@
 import BeGlobal.Model
 import BeGlobal.Y2026.FinancialGains
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! National Belgium, income2026. CIR92 art102§4 uses the31December2025
 reference basis for assets acquired before2026; art95/1 preserves acquisition
@@ -16,9 +18,9 @@ def excluded (g : CanonGlobal) : Bool :=
   if !BeGlobal.Y2026.ordinaryListedGainReady g then false else
   match g.disposals with
   | [d] =>
-    let j := (arrField g.raw "disposals").getD 0 Json.null
-    let acquired := strField j "acquiredDate"
-    let purchased := strField j "purchaseDate"
+    let j := (TaxKernel.K.«disposals».arr g.raw).getD 0 Json.null
+    let acquired := TaxKernel.K.«acquiredDate».str j
+    let purchased := TaxKernel.K.«purchaseDate».str j
     (d.acquiredYear != 0 && d.acquiredYear != 2026) ||
       (acquired != "" && dateYear? acquired != some 2026) ||
       (purchased != "" && dateYear? purchased != some 2026)

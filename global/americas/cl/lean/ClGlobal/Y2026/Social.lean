@@ -1,13 +1,15 @@
 import ClGlobal.Social
 import ClGlobal.Y2026.Pit.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# CL 2026: employer contributions (2200) (research entry 18)
+# CL 2026: employer contributions (2200) (builder 5, research c2025/cl.json entry 18)
 * Ley 19.728 art. 5 b): 2,4 %, unchanged (LeyChile version from 1.6.2026 read by research).
 * Ley 21.735 art. cuarto transitorio b): "A partir del primer dia del mes decimo septimo siguiente al de la publicacion
   de esta ley, la tasa de cotizacion sera de 3,5%": 1,0 % to July 2026, 3,5 % from 1.8.2026.
 * Separate SIS (Superintendencia de Pensiones capture 27.1.2026): 1,54 % from January 2026 (February to
-  July not captured: 1,54 % assumed). Ley 21.735 art. octavo transitorio: «sustituirá la cotización que establece
+  July not captured: 1,54 % assumed, B). Ley 21.735 art. octavo transitorio: «sustituirá la cotización que establece
   el decreto ley N° 3.500, de 1980, para tal efecto» starting 1.8.2026; the new employer contribution finances SIS.
 * DL 3.500 art. 16 and Ley 19.728 art. 6: annual indexed UF ceilings, adjusted only on a positive real-wage-index
   variation; the official SP notices establish provisional January and definitive February ceilings for 2026. Exact
@@ -40,7 +42,7 @@ def employer26 : Family :=
 
 /-!
 ### 2026 independent workers (2300 honorarios: health 7 % and basic individual AFP 10 %)
-Sources:
+Sources held in `exchange/law/CL/`:
 * DL 3.500 art. 17 (SUSESO `https://www.suseso.cl/612/w3-propertyvalue-185068.html`, 2026-11-27, sha256 `a9a229e1b747c94378acb2a8374fe22d2c92b89d7d109264aac215f22c15571b`):
   «Los trabajadores afiliados al Sistema, menores de 65 años de edad si son hombres, y menores de 60 años de edad si son mujeres, estarán obligados a cotizar en su cuenta de capitalización individual el 10 por ciento de sus remuneraciones y rentas imponibles.»
 * DL 3.500 art. 89 (SUSESO `https://www.suseso.cl/612/w3-propertyvalue-185328.html`, 2026-11-27, sha256 `5583f8fe11dc1960ee41d76dbbd8bffaa16420cbfbdc04bf0baa28214f33b0fa`):
@@ -76,11 +78,11 @@ def soleIndependentProfile26 (adult : Adult) : Bool :=
 def independentHealth26 : Family :=
   { name := "2300 cotizaciones de trabajadores independientes (honorarios)", covers := [.sscSelf], run := fun args g _ =>
       if g.entity != .household || g.year != 2026 then [] else
-      let records := arrField g.household.raw "adults"
+      let records := TaxKernel.K.«adults».arr g.household.raw
       g.household.adults.zipIdx.flatMap fun (adult, index) =>
         let record := records.getD index .null
-        if !soleIndependentProfile26 adult || boolField record "clIndependentLegacyRegime" false then [] else
-        let basis := independentHealthBaseCents26 adult.selfEmployment (boolField record "clIndependentPartial" false)
+        if !soleIndependentProfile26 adult || TaxKernel.K.«clIndependentLegacyRegime».bool record false then [] else
+        let basis := independentHealthBaseCents26 adult.selfEmployment (TaxKernel.K.«clIndependentPartial».bool record false)
         if basis == 0 then [] else
         let event := s!"adult {index + 1}"
         let base := divR .halfUp basis 100
@@ -92,7 +94,7 @@ def independentHealth26 : Family :=
         -- SIS, ATEP (Ley 16.744, 0,90 %) and Ley SANNA (0,03 %), health, pension; what the retention does not cover of
         -- the pension contribution is not owed. So beyond health 7 % and pension 10 % the worker bears the SIS, ATEP and
         -- SANNA contributions (1,49 % + 0,93 % of the base) up to the retention, never more than the retention in all.
-        let rest : Int := if boolField record "clIndependentPartial" false then 0 else
+        let rest : Int := if TaxKernel.K.«clIndependentPartial».bool record false then 0 else
           pos (min (divR .halfUp (pos adult.selfEmployment * 1525) 10000 - divR .halfUp (basis * 7) 10000 - divR .halfUp (basis * 10) 10000)
             (divR .halfUp (basis * 242) 1000000))
         [health] ++ (if args.contains "--oecd" then [] else
@@ -116,12 +118,14 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ independentHealthNotes26 g
 
 -- January/February figures are quoted at their parameter definitions; UF array is Dec 2025-Nov 2026.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ClTax26.topeUFTenthsOfMonth 0 == 899 && ClTax26.topeUFTenthsOfMonth 1 == 900
 #guard ClTax26.topeAFCOfMonth 0 == 1351 && ClTax26.topeAFCOfMonth 1 == 1352
 #guard ClTax26.ufPrev.head! == 3972796 && ClTax26.ufPrev.getLast! == 4143989
 #guard afpCap26 0 == 3571544 && afpCap26 1 == 3573546
 #guard afcCap26 0 == 5367247 && afcCap26 1 == 5368261
 -- The 2025 key remains on 87.8 UF AFP/health and 131.8/131.9 UF AFC.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ClTax.topeUFTenths == 878 && ClTax.topeAFCOfMonth 0 == 1318 && ClTax.topeAFCOfMonth 1 == 1319
 #guard ClTax.ufPrev.head! == 3841669 && ClTax.ufPrev.getLast! == 3964359
 -- Boundaries: pension/health deductions saturate above the cap; AFC reaches its own higher cap.
@@ -131,15 +135,18 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (ClTax26.wageContrib 0 (afcCap26 0) 0).2.2 == (ClTax26.wageContrib 0 (afcCap26 0 + 10000) 0).2.2
 -- 2026, 1 000 000 a month: separate SIS 7 x 15 400 = 107 800; Ley 21.735 7 x 10 000 + 5 x 35 000 = 245 000
 -- (2025: 192 900 and 50 000); cesantia 288 000 both years; 5 000 000 a month: per-month formula (cl18_patch.py)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((contribs26.find? (fun c => c.name == sisName)).map (fun c => (yearContrib 12000000 c.cap c.rates).2)) == some 107800
 #guard (yearContrib 12000000 afpCap26 [(0, 100), (7, 350)]).2 == 245000
 #guard (yearContrib 12000000 afcCap26 [(0, 240)]).2 == 288000
 #guard ((contribs26.find? (fun c => c.name == sisName)).map (fun c => (yearContrib 60000000 c.cap c.rates).2)) ==
   some ((List.range 7).foldl (fun total month => total + divR .halfUp (afpCap26 month * 154) 10000) 0)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (yearContrib 60000000 afpCap26 [(0, 100), (7, 350)]).2 == 899725
 
 
 -- 2026 independent workers (2300 honorarios): floor, standard cases, partial 90%, and annual cap saturation.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard independentCap26 == 44822095
 #guard independentHealthBaseCents26 2767764 false == 0
 #guard independentHealthBaseCents26 2767765 false == 221421200

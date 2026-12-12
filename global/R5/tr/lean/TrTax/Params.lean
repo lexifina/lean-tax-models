@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Türkiye 2025: parameters, each with its dated source (amounts in kuruş unless said otherwise)
@@ -26,10 +27,16 @@ fazlası % 20; 800.000 TL'nin 330.000 TL'si için 58.100 TL ..., fazlası % 27; 
 185.000 TL ..., fazlası % 35; 4.300.000 TL'den fazlasının ... 1.410.000 TL ..., fazlası % 40" (thresholds in TL). -/
 def tariffTL : Schedule := Schedule.ofList [(0, 1500), (158000, 2000), (330000, 2700), (800000, 3500), (4300000, 4000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem tariffTL_valid : TaxKernel.Schedule.wf tariffTL = true := by decide
+
 /-- Same, wage tariff: "(ücret gelirlerinde 1.200.000 TL'nin 330.000 TL'si için 58.100 TL), fazlası % 27;
 (ücret gelirlerinde 4.300.000 TL'nin 1.200.000 TL'si için 293.000 TL), fazlası % 35; (ücret gelirlerinde
 4.300.000 TL'den fazlasının 4.300.000 TL'si için 1.378.000 TL), fazlası % 40". -/
 def wageTariffTL : Schedule := Schedule.ofList [(0, 1500), (158000, 2000), (330000, 2700), (1200000, 3500), (4300000, 4000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wageTariffTL_valid : TaxKernel.Schedule.wf wageTariffTL = true := by decide
 
 /-- The tariff as printed (lower limit, tax at the limit in TL, marginal rate): non-wage income. -/
 def printedTL : List CumRow :=
@@ -41,7 +48,13 @@ def printedWageTL : List CumRow :=
 
 /-- The tariffs in kuruş (the model computes in kuruş). -/
 def tariff : Schedule := tariffTL.mapLo (· * KR)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tariff_valid : TaxKernel.Schedule.wf tariff = true := by decide
 def wageTariff : Schedule := wageTariffTL.mapLo (· * KR)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wageTariff_valid : TaxKernel.Schedule.wf wageTariff = true := by decide
 
 /-! ## Minimum wage, social insurance, stamp duty -/
 

@@ -1,5 +1,8 @@
 import MyGlobal.Pit
 import MyGlobal.Capital
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Malaysia YA 2025: income tax on companies and withholding (1200)
@@ -17,6 +20,9 @@ def cit : CorpRegime :=
   { name := "Income tax on companies",
     sched := Schedule.flat 2400 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 def citStatute : String := "ITA 1967 Sch. 1 Part I para. 2, 2A"
 
 def wht : Wht :=
@@ -26,7 +32,13 @@ def wht : Wht :=
       { kind := .services, rateBp := 1000, statute := "ITA s. 109B" },
       { kind := .dividend, rateBp := 0, statute := "ITA 1967 s. 108: a company paying or crediting a dividend shall not deduct tax from it; Sch. 6 para. 12B: such dividends exempt (reprint as at 1 Nov 2023)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def citSme : CorpRegime := { name := "Income tax on companies (SME)", sched := Schedule.ofList [(0, 1500), (150000, 1700), (600000, 2400)] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem citSme_valid : TaxKernel.Global.CorpRegime.wf citSme = true := by decide
 
 /-!
 ITA 1967 Schedule 1 Part I paras. 2A-2C (PR 8/2025, 22 December 2025,
@@ -46,29 +58,29 @@ Business trusts and securitisation special-purpose companies are excluded.
 These fixed bands continue on both YA 2025 and YA 2026 model keys.
 -/
 def smeEligible (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let attested := g.company.flags.contains "sme"
-  let cap := intField co "paidUpCapital" (if attested then 2500000 else -1)
-  let gross := intField co "grossBusinessIncome" g.company.turnover
-  let localEligible := attested || (boolField co "resident" && strField co "incorporatedIn" == "MY")
-  let group := attested || boolField co "smeGroupEligible"
-  let foreign := attested || boolField co "smeForeignOwnershipEligible"
+  let cap := TaxKernel.K.«paidUpCapital».int co (if attested then 2500000 else -1)
+  let gross := TaxKernel.K.«grossBusinessIncome».int co g.company.turnover
+  let localEligible := attested || (TaxKernel.K.«resident».bool co && TaxKernel.K.«incorporatedIn».str co == "MY")
+  let group := attested || TaxKernel.K.«smeGroupEligible».bool co
+  let foreign := attested || TaxKernel.K.«smeForeignOwnershipEligible».bool co
   (attested || cap ≥ 0) && localEligible && group && foreign
     && cap ≥ 0 && cap ≤ 2500000 && gross ≤ 50000000
-    && !(co.getObjValD "resident" == Lean.Json.bool false)
-    && !(co.getObjValD "taxResident" == Lean.Json.bool false)
-    && (strField co "incorporatedIn" == "" || strField co "incorporatedIn" == "MY")
-    && !boolField co "smeGroupExcluded"
-    && !(co.getObjValD "smeGroupEligible" == Lean.Json.bool false)
-    && !(co.getObjValD "smeForeignOwnershipEligible" == Lean.Json.bool false)
-    && (intField co "foreignOwnershipBp" ≤ 2000)
-    && !boolField co "businessTrust" && !boolField co "securitisationCompany"
+    && !(co.getObjValD TaxKernel.K.«resident».name == Lean.Json.bool false)
+    && !(co.getObjValD TaxKernel.K.«taxResident».name == Lean.Json.bool false)
+    && (TaxKernel.K.«incorporatedIn».str co == "" || TaxKernel.K.«incorporatedIn».str co == "MY")
+    && !TaxKernel.K.«smeGroupExcluded».bool co
+    && !(co.getObjValD TaxKernel.K.«smeGroupEligible».name == Lean.Json.bool false)
+    && !(co.getObjValD TaxKernel.K.«smeForeignOwnershipEligible».name == Lean.Json.bool false)
+    && (TaxKernel.K.«foreignOwnershipBp».int co ≤ 2000)
+    && !TaxKernel.K.«businessTrust».bool co && !TaxKernel.K.«securitisationCompany».bool co
     -- ITA 1967 s. 2(9)(b) (AGC Online 2026, SHA-256 a5686ae61b81ce55ef36054149b98ccd1b04f73b937f5e44db8926484795416a):
     -- Sch. 1 para. 2A "shall exclude a business trust and a company which is established for the issuance of asset-backed securities in a securitization transaction approved by the Securities Commission"
-    && strField g.raw "entityKind" != "businessTrust"
-    && strField co "entityKind" != "businessTrust"
-    && strField g.raw "entityKind" != "securitisationCompany"
-    && strField co "entityKind" != "securitisationCompany"
+    && TaxKernel.K.«entityKind».str g.raw != "businessTrust"
+    && TaxKernel.K.«entityKind».str co != "businessTrust"
+    && TaxKernel.K.«entityKind».str g.raw != "securitisationCompany"
+    && TaxKernel.K.«entityKind».str co != "securitisationCompany"
 
 def citOf (g : CanonGlobal) : CorpRegime := if smeEligible g then citSme else cit
 
@@ -84,15 +96,15 @@ Conditions: modelled — company entity, unlisted MY shares (`kind = unlistedSha
 pre-2024 acquisition year, `electionMade = "gross2pct"`; not modelled — s. 65E(5)-(6) capital loss offset/carry-forward,
 s. 15C foreign RPC shares, remitted foreign capital assets under Part XXI(c), P.U.(A) restructuring/IPO exemptions. -/
 def cgtUnlistedCharges (g : CanonGlobal) : List Charge :=
-  let rawDisps := (arrField g.raw "disposals").toList
+  let rawDisps := (TaxKernel.K.«disposals».arr g.raw).toList
   (g.disposals.zipIdx.filterMap fun (d, i) =>
     let r := rawDisps.getD i Lean.Json.null
-    let isListed := d.listed || r.getObjValD "listed" == Lean.Json.bool true
-    let isForeign := boolField r "foreign"
+    let isListed := d.listed || r.getObjValD TaxKernel.K.«listed».name == Lean.Json.bool true
+    let isForeign := TaxKernel.K.«foreign».bool r
     if d.kind != .unlistedShares || isListed || isForeign then none
     else
       let pre2024 := d.acquiredYear > 0 && d.acquiredYear < 2024
-      let grossElect := pre2024 && strField r "electionMade" == "gross2pct"
+      let grossElect := pre2024 && TaxKernel.K.«electionMade».str r == "gross2pct"
       if grossElect then
         let gross := pos d.proceeds
         some (charge .cit "Capital gains tax on unlisted shares (2 % gross election)" gross id
@@ -113,12 +125,12 @@ AGC reprint SHA-256 `61879bbdd175900ea73ecef9112f6ab4cae7c66675bf17f1ee6f993fbef
 * Part III (company not incorporated in Malaysia: `nonResident` or company `foreign`): 30 % (<=5y), 10 % (6th y+).
 Schedule 4 para. 2 exemption applies to individuals only (not companies). Foreign real property (`foreign: true`) excluded. -/
 def rpgtCompanyCharges (g : CanonGlobal) : List Charge :=
-  let rawDisps := (arrField g.raw "disposals").toList
-  let coObj := g.raw.getObjValD "company"
-  let isForeignCo := boolField g.raw "nonResident" || boolField coObj "nonResident" || boolField coObj "foreign"
+  let rawDisps := (TaxKernel.K.«disposals».arr g.raw).toList
+  let coObj := g.raw.getObjValD TaxKernel.K.«company».name
+  let isForeignCo := TaxKernel.K.«nonResident».bool g.raw || TaxKernel.K.«nonResident».bool coObj || TaxKernel.K.«foreign».bool coObj
   g.disposals.zipIdx.filterMap fun (d, i) =>
     let r := rawDisps.getD i Lean.Json.null
-    if !d.kind.isRealEstate || boolField r "foreign" then none
+    if !d.kind.isRealEstate || TaxKernel.K.«foreign».bool r then none
     else
       let rate := if isForeignCo then MyGlobal.Capital.rpgtRatePartIII d.heldMonths else MyGlobal.Capital.rpgtRatePartII d.heldMonths
       let stat := if isForeignCo then
@@ -149,6 +161,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.disposals.any (fun d => d.kind == .unlistedShares) then
     ["CGT on unlisted shares (ITA 1967 s. 65E, Sch. 1 Part XXI): s. 65E(5)-(6) capital loss offset/10-year carry-forward, s. 15C foreign RPC shares, remitted foreign capital assets (Part XXI(c)) and P.U.(A) restructuring/IPO exemptions not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 1000000 } == 240000
 #guard (cgtUnlistedCharges { id := "t", entity := .company, household := { id := "t" }, disposals := [{ kind := .unlistedShares, proceeds := 1000000, cost := 400000, acquiredYear := 2024 }] }).map (·.due) == [60000]
 #guard (cgtUnlistedCharges { id := "t", entity := .company, household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 1000000, cost := 400000 }] }).map (·.due) == []
@@ -161,6 +174,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .services, amount := 1000 } == 100
 #guard wht.amount { kind := .dividend, amount := 1000 } == 0
 -- RPGT Act 1976 Sch. 5 Part II (MY company) & Part III (foreign company): no Sch. 4 exemption
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (rpgtCompanyCharges { id := "t", entity := .company, household := { id := "t" }, disposals := [{ kind := .realEstate, proceeds := 1000000, cost := 600000, heldMonths := 40 }] }).map (·.due) == [80000]
 #guard (rpgtCompanyCharges { id := "t", entity := .company, household := { id := "t" }, disposals := [{ kind := .realEstate, proceeds := 1000000, cost := 600000, heldMonths := 72 }] }).map (·.due) == [40000]
 #guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"nonResident\":true,\"company\":{\"profit\":0},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":1000000,\"cost\":600000,\"heldMonths\":40}]}" with | .ok j => (match parseGlobal j with | .ok g => (rpgtCompanyCharges g).map (·.due) == [120000] | .error _ => false) | .error _ => false)

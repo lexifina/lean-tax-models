@@ -80,12 +80,14 @@ def hh (y : Nat) (prop : String) : CanonGlobal :=
      (if prop == "" then "" else ",\"property\":" ++ prop) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 -- 1 % of 100 000 000; sole rural agricultural property under 5 ha 0,5 %; 5 ha and more, or urban: 1 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"cadastralValue\":100000000,\"use\":\"residential\",\"landArea\":600}") == [1000000]
 #guard dues (hh 2025 "{\"cadastralValue\":50000000,\"use\":\"agricultural\",\"landArea\":40000,\"zone\":\"rural\",\"soleAgriculturalProperty\":true}") == [250000]
 #guard dues (hh 2025 "{\"cadastralValue\":50000000,\"use\":\"agricultural\",\"landArea\":40000,\"zone\":\"rural\"}") == [500000]
 #guard dues (hh 2026 "{\"cadastralValue\":50000000,\"use\":\"agricultural\",\"landArea\":50000,\"zone\":\"rural\"}") == [500000]
 #guard dues (hh 2026 "{\"cadastralValue\":50000000,\"use\":\"agricultural\",\"landArea\":40000,\"zone\":\"urban\"}") == [500000]
 -- agricultural under 5 ha without a zone: not computed; vacant land: 1 % and the surcharge listed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"cadastralValue\":50000000,\"use\":\"agricultural\",\"landArea\":40000}") == []
 #guard dues (hh 2025 "{\"cadastralValue\":10000000,\"use\":\"vacant\",\"landArea\":400,\"zone\":\"urban\"}") == [100000]
 #guard (notes (hh 2025 "{\"cadastralValue\":10000000,\"use\":\"vacant\",\"landArea\":400,\"zone\":\"urban\"}")).length == 1

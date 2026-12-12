@@ -1,5 +1,7 @@
 import TaxKernel.Global2.Records
 import TlGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Timor-Leste: rent withholding and ordinary itemised interest (1100)
@@ -48,11 +50,11 @@ def prizeResults (g : CanonGlobal) : List (Except String Charge) :=
   | .bad _ => [.error "gambling: unreadable prize records"]
   | .list items => items.zipIdx.filterMap fun (item, index) =>
       let event := s!"gambling {index + 1}"
-      match readKey item "winnings" readNumVal with
+      match TaxKernel.K.«winnings».readNum item with
       | .num winnings =>
         if winnings == 0 then none else
         if !(g.entity == .household && g.household.adults.length == 1 && TlTax.isTaxResident g.household 0 &&
-            boolField g.raw "resident" true && boolField g.raw "taxResident" true) then
+            TaxKernel.K.«resident».bool g.raw true && TaxKernel.K.«taxResident».bool g.raw true) then
           some (.error s!"{event}: prize outside the single resident recipient calculation")
         else
           match CondRes.all [prizeRule.condsRes item (index + 1), prizeRule.dateRes g item (index + 1)] with
@@ -105,6 +107,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
         some s!"income {index + 1}: pension payment is not calculated; verify its statutory character and withholding"
       else none)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .rent, amount := 100000 }] } []).map (·.due) == [10000]
 
 end TlGlobal.Capital

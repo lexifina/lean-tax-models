@@ -1,8 +1,11 @@
 import PgGlobal.Model
 import PgGlobal.TreatyCa
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# Papua New Guinea 2026: company income tax and the non-resident tax (1200)
+# Papua New Guinea 2026: company income tax and the non-resident tax (1200), builder B14 (research pg 2, 3, reviewer R14, B)
 
 PwC Worldwide Tax Summaries PNG (reviewed 23.9.2026, after the Income Tax Act 2025 took effect on 1.1.2026) and the 2026
 National Budget Vol. 1 ch. 5 (the complete list of 2026 revenue measures):
@@ -18,9 +21,12 @@ company and resource project rates.
 namespace PgGlobal.Y2026.Corporate
 open TaxKernel TaxKernel.Global PgGlobal.Corporate
 
-def ev : String := "PwC WTS PNG reviewed 23.9.2026; 2026 National Budget Vol. 1 ch. 5 (B)"
+def ev : String := "PwC WTS PNG reviewed 23.9.2026; 2026 National Budget Vol. 1 ch. 5 (research pg 2, 3, reviewer R14, B; builder B14)"
 
 def cit26 : CorpRegime := { cit with sched := Schedule.flat 3000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cit26_valid : TaxKernel.Global.CorpRegime.wf cit26 = true := by decide
 
 def citStatute26 : String := "Income Tax Act 2025 (from 1.1.2026): resident companies and PEs 30 % (" ++ ev ++ ")"
 
@@ -45,28 +51,28 @@ not s.77. This 2026 rule is not applied to the former 1959 Act's 2025 key.
 -/
 
 def thinCapJson (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with | .ok j => j | .error _ => .null
+  match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | .error _ => .null
 
 def thinCapReady (g : CanonGlobal) : Bool :=
   let j := thinCapJson g
-  (boolField j "pgForeignControlledResident" || boolField j "pgNonResidentCompanyPngPE") &&
-  boolField j "pgNonFinancialInstitution" &&
-  decide (0 < intField j "pgBusinessMonths" && intField j "pgBusinessMonths" <= 12) &&
-  decide (0 <= intField j "pgDebtMonthEndTotal" (-1)) &&
-  decide (0 <= intField j "pgEquityMonthEndTotal" (-1)) &&
-  decide (0 <= intField j "pgDeductibleInterest" (-1)) &&
-  (!boolField j "pgTreatyNonDiscriminationEligible" ||
-    decide (0 <= intField j "pgArmLengthDebtAmount" (-1)))
+  (TaxKernel.K.«pgForeignControlledResident».bool j || TaxKernel.K.«pgNonResidentCompanyPngPE».bool j) &&
+  TaxKernel.K.«pgNonFinancialInstitution».bool j &&
+  decide (0 < TaxKernel.K.«pgBusinessMonths».int j && TaxKernel.K.«pgBusinessMonths».int j <= 12) &&
+  decide (0 <= TaxKernel.K.«pgDebtMonthEndTotal».int j (-1)) &&
+  decide (0 <= TaxKernel.K.«pgEquityMonthEndTotal».int j (-1)) &&
+  decide (0 <= TaxKernel.K.«pgDeductibleInterest».int j (-1)) &&
+  (!TaxKernel.K.«pgTreatyNonDiscriminationEligible».bool j ||
+    decide (0 <= TaxKernel.K.«pgArmLengthDebtAmount».int j (-1)))
 
 def thinCapDenial (g : CanonGlobal) : Int :=
   if !thinCapReady g then 0 else
   let j := thinCapJson g
-  let ds := intField j "pgDebtMonthEndTotal"
-  let es := intField j "pgEquityMonthEndTotal"
-  let months := intField j "pgBusinessMonths"
-  let interest := intField j "pgDeductibleInterest"
-  let relief := boolField j "pgTreatyNonDiscriminationEligible" &&
-    decide (ds <= months * intField j "pgArmLengthDebtAmount")
+  let ds := TaxKernel.K.«pgDebtMonthEndTotal».int j
+  let es := TaxKernel.K.«pgEquityMonthEndTotal».int j
+  let months := TaxKernel.K.«pgBusinessMonths».int j
+  let interest := TaxKernel.K.«pgDeductibleInterest».int j
+  let relief := TaxKernel.K.«pgTreatyNonDiscriminationEligible».bool j &&
+    decide (ds <= months * TaxKernel.K.«pgArmLengthDebtAmount».int j)
   if ds <= 0 || relief then 0 else
     divR .down (interest * pos (ds - 2 * es)) ds
 
@@ -85,6 +91,9 @@ def wht26 : Wht :=
       { kind := .royalty, rateBp := 1000, statute := "Income Tax Act 2025 s. 14, Schedule 1 Part 1: royalties 10 % (30 % to associates, not distinguished) (" ++ ev ++ ")" },
       { kind := .services, rateBp := 1500, statute := "Income Tax Act 2025 s. 14, Schedule 1 Part 1: technical fees (administrative, management, technical, professional, consultancy) 15 % (" ++ ev ++ ")" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht26_valid : TaxKernel.Global.Wht.wf wht26 = true := by decide
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
@@ -93,11 +102,12 @@ def families : List Family :=
 
 def unsupported26 (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  (if (g.company.interestExpense > 0 || intField (thinCapJson g) "pgDeductibleInterest" > 0) && !thinCapReady g then
+  (if (g.company.interestExpense > 0 || TaxKernel.K.«pgDeductibleInterest».int (thinCapJson g) > 0) && !thinCapReady g then
     ["ITA 2025 s.77: interest restriction needs confirmed foreign-control or PNG PE scope, non-financial-institution status, business-month debt/equity totals and gross deductible interest; net expense and related-party debt alone do not establish these facts"]
    else []) ++
   ["ITA 2025: royalties to associates (30 %), insurance premiums (3 %), entertainment fees (10 %), annuities and natural resource amounts (15 %) paid to non-residents, the 15 % branch profits tax on PE remittances, non-resident company and resource project rates not modelled"] ++ (PgGlobal.TreatyAu.notes g ++ PgGlobal.TreatyCa.notes g)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit26.citTax { profit := 1000000 } == 300000
 #guard cit.citTax { profit := 1000000 } == 300000
 -- ordinary dividends 15 % in both years; management fees 17 % in 2025

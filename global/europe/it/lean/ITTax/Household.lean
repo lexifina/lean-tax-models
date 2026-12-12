@@ -4,6 +4,8 @@ import ITTax.IseeParents
 import ITTax.EmployeeScheme
 import ITTax.PensionCoord
 import ITTax.Auu
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # The contract household (`cmp/shared/CONTRACT.md`) under Italian law, 2025, resident in Roma Capitale
@@ -58,7 +60,7 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
   -- JRC IT_2025 tinna_it includes «dag<=30»; TUIR art. 12(1)(c) says «inferiore a 30 anni».
   let creditChildren := c.children.zipIdx.filter fun (child, idx) => 21 ≤ child.age ∧
     (child.age < 30 ∨ y < 2025 ∨ (em && y == 2025 && child.age == 30) ∨ ((y == 2025 || y == 2026) &&
-      boolField ((arrField c.raw "children").toList.getD idx Json.null) "itDependentDisabilityArticle3"))
+      boolField ((TaxKernel.K.«children».arr c.raw).toList.getD idx Json.null) "itDependentDisabilityArticle3"))
   let base (i : Nat) (a : Adult) : Person :=
     let w := eur a.wages
     let contributionPay := if em then comparisonEmployeePay y w else w
@@ -74,7 +76,7 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
       principalHomeInterest := ITTax.HomeLoan.eligibleInterest c.raw i,
       kidsDependent := c.children.length,
       disabledDependentChild := (y == 2025 || y == 2026) &&
-        (arrField c.raw "children").any (fun k => boolField k "itDependentDisabilityArticle3"),
+        (TaxKernel.K.«children».arr c.raw).any (fun k => TaxKernel.K.«itDependentDisabilityArticle3».bool k),
       kids2129 := creditChildren.length,
       year := y, postMarchChildSchedule := oecd || em, kidsOld := if y = 2022 then c.children.map (·.age) else [] }
   let ps0 := c.adults.zipIdx.map fun (a, i) => base i a
@@ -129,7 +131,7 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
   let comparisonIncrease : Option Int :=
     if em && 2022 ≤ y && y ≤ 2025 && (n == 1 || n == 2) &&
         !ages.isEmpty && ages.all (· < 18) &&
-        !(arrField c.raw "children").any (fun child => boolField child "itDependentDisabilityArticle3") then
+        !(TaxKernel.K.«children».arr c.raw).any (fun child => TaxKernel.K.«itDependentDisabilityArticle3».bool child) then
       let unpartnered := n == 1 || !c.married
       let earners := (c.adults.filter fun adult => adult.wages + adult.selfEmployment > 0).length
       let workIndicators := earners * (if unpartnered then 2 else 1)
@@ -167,6 +169,7 @@ L. 266/2005 art. 1(137) instead refers to «l'importo risultante della dichiaraz
 def comparisonNationalDue (year : Nat) (amount : Int) : Int :=
   if 2022 ≤ year && year ≤ 2025 && 0 < amount && amount ≤ eur 12 then 0 else amount
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard comparisonNationalDue 2025 1200 == 0
 #guard comparisonNationalDue 2025 1201 == 1201
 #guard comparisonNationalDue 2026 1200 == 1200
@@ -196,7 +199,7 @@ def out (args : List String) (c : Canon) : Out :=
       (if args.contains "--euromod" then [("impostaNetta", Json.num ⟨sumOf nationalDue, 2⟩)] else []) ++ per)
     (unsupported := ITTax.IseeParents.notes c ++
       (if (c.year == 2025 || c.year == 2026) &&
-          (arrField c.raw "children").any (fun k => boolField k "itDependentDisabilityArticle3") then
+          (TaxKernel.K.«children».arr c.raw).any (fun k => TaxKernel.K.«itDependentDisabilityArticle3».bool k) then
         ["TUIR12(1)(c),12(2)-(3),16-ter(3)(d): itDependentDisabilityArticle3 states an Article3 L104 legally established disability, Article12(2) dependent-income eligibility and entitlement throughout the represented year. The child belongs to the domestic household profile. The ordinary parent allocation is retained; changing monthly status, separate custody and foreign-family citizenship conditions are not inferred. This fact extends the child credit beyond age29 and sets the expense-ceiling coefficient to1. Disability-related AUU amounts remain uncomputed by this correction."]
        else []) ++ ITTax.LocalScope.notes c.year c.raw ++ ITTax.PensionCoord.notes c.year c.raw ++ ITTax.EmployeeScheme.notes c.year c.raw (args.contains "--oecd" || args.contains "--euromod") ++ ["INPS contributions on self-employment (gestione separata/artigiani) not modelled",
       "regime forfettario not applied by default (see ITTax.Forfettario)",

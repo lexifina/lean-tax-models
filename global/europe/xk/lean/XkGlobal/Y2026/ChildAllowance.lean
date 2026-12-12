@@ -1,5 +1,7 @@
 import TaxKernel.Global2.Benefits
 import XkGlobal.CxxConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # XK 2026: Universal Child Allowance (Shtesat për fëmijë)
@@ -84,10 +86,10 @@ def rate3Plus : Int := 540
 /-- True when the input explicitly marks the household (or every adult in a non-empty `adults` array)
     as non-resident (`"taxResident": false`). Omitted `taxResident` defaults to resident. -/
 def isExplicitNonResident (c : Canon) : Bool :=
-  if XkGlobal.CxxConcepts.optBool c.raw ["taxResident"] == some false then true
+  if XkGlobal.CxxConcepts.optBool c.raw [TaxKernel.K.«taxResident».name] == some false then true
   else
-    let adults := (arrField c.raw "adults").toList
-    !adults.isEmpty && adults.all (fun a => XkGlobal.CxxConcepts.optBool a ["taxResident"] == some false)
+    let adults := (TaxKernel.K.«adults».arr c.raw).toList
+    !adults.isEmpty && adults.all (fun a => XkGlobal.CxxConcepts.optBool a [TaxKernel.K.«taxResident».name] == some false)
 
 /-- Annual universal child allowance (EUR) in tax year 2026, or `none` when no eligible children
     (age < 16) are present or the household is explicitly non-resident. -/
@@ -110,6 +112,7 @@ def rule : BenefitRule :=
 private def mkTestCanon (ages : List Nat) (raw : Json := Json.mkObj []) : Canon :=
   { id := "t", year := 2026, children := ages.map (fun a => { age := a }), raw := raw }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualAmount (mkTestCanon []) == none
 #guard annualAmount (mkTestCanon [5]) == some 360
 #guard annualAmount (mkTestCanon [3, 15]) == some 720

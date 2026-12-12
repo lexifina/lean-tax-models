@@ -1,9 +1,10 @@
 import JpGlobal.Pit
 import TaxKernel.Global2.Employer
+import TaxKernel.Keys
 
 /-!
 # Japan 2025: employer social insurance and the office tax (2200, 3000)
-Rates from the official tables (the acts' rate articles not re-read): 厚生年金保険法 art. 81 (4) 18.3 %
+Rates from the official tables (B: the acts' rate articles not re-read this session): 厚生年金保険法 art. 81 (4) 18.3 %
 (employer half 9.15 %, standard monthly remuneration capped at 650,000: 7.8 m a year); 健康保険法 art. 160 協会けんぽ Tokyo
 9.91 % (half 4.955 %, monthly cap 1.39 m); 雇用保険 (徴収法 art. 12, FY2025 general 1.45 %, employer 0.9 %); 子ども・子育て
 拠出金 0.36 % (employer only, 厚生年金 base). 事業所税 従業者割 (地方税法 art. 701-42, 0.25 % of payroll, designated cities,
@@ -12,7 +13,7 @@ more than 100 employees).
 Session 12 (registry sample, year in force): the FY2025 rates had been applied to the whole calendar year. 協会けんぽ Tokyo
 was 9.98 % (half 4.99 %) from March 2024 to February 2025 and 9.91 % (4.955 %) from March 2025; 雇用保険 一般の事業 was
 15.5/1000 in FY2024 (employer 9.5/1000) and 14.5/1000 from April 2025 (employer 9/1000; the employee share 6 -> 5.5/1000).
-Source: PwC Worldwide Tax Summaries, Japan individual other taxes, copy of 2025-01-13 (reviewed 9 Jul 2024: 4.99 %,
+Source: PwC Worldwide Tax Summaries, Japan individual other taxes, Internet Archive 2025-01-13 (reviewed 9 Jul 2024: 4.99 %,
 0.60 %) and 2025-12-16 (reviewed 2 Jul 2025: 4.955 % from March 2025, 0.55 % from April 2025) - secondary, B; the employer
 share follows from the totals (two-business 3.5/1000 on the employer). Wages spread evenly over the year: health 2/12 at
 4.99 % + 10/12 at 4.955 %; employment insurance 3/12 at 0.95 % + 9/12 at 0.9 %.
@@ -92,8 +93,8 @@ allocation; ordinary insured status and no pension-fund membership remain requir
 Actual assessment decisions and eligibility are supplied facts, not inferred. -/
 def companyPensionDeclaredRequested (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .company &&
-    ((g.raw.getObjVal? "jpCompanyPensionStandardMonthlyRemuneration").isOk ||
-     (g.raw.getObjVal? "jpCompanyPensionAssessedGradesConfirmed").isOk)
+    ((g.raw.getObjVal? TaxKernel.K.«jpCompanyPensionStandardMonthlyRemuneration».name).isOk ||
+     (g.raw.getObjVal? TaxKernel.K.«jpCompanyPensionAssessedGradesConfirmed».name).isOk)
 
 def companyPensionDeclaredBase (g : CanonGlobal) : Option Int :=
   if !companyPensionEnabled2025 g ||
@@ -129,7 +130,7 @@ def companyPension2025 (g : CanonGlobal) : List Charge :=
 
 /-- EmploymentInsuranceAct4-6 and CollectionAct11/31: final ordinary status
 by adult index, separate from health/pension membership. Owner source/conditions:
-Missing facts are handled by the separate unresolved-status predicate;
+owners/JP/LAW_EMPLOYMENT_STATUS.md. Missing facts are handled by the separate unresolved-status predicate;
 full-time officers attest no concurrent worker capacity and are outside this input profile. -/
 def ordinaryEmploymentExcluded (g : CanonGlobal) (i : Nat) : Bool :=
   let officer := (g.household.raw.getObjValAs? Bool "jpFullTimeOfficer").toOption.getD false
@@ -182,7 +183,7 @@ def legacyFam0 : Family :=
           (level := .social) (bearer := .employer)
           (statute := if numerator == 1095 then "労働保険徴収法 art. 12 (一般の事業: FY2024 15.5/1000, employer 9.5; FY2025 14.5/1000, employer 9), by months"
             else "労働保険徴収法 art.12; MHLW FY2025 LL070207保01: agriculture/forestry/fishery/sake employer 10.5 then 10 per thousand; construction 11.5 then 11; Jan-Mar/Apr-Dec weighting"))
-      -- 子ども・子育て支援法69,70(1): regular pay uses the insured pension standard remuneration.
+      -- 子ども・子育て支援法69,70(1): regular pay uses the insured worker's pension standard remuneration.
       ++ (pensionAdults.map fun (a, k) =>
         charge .sscEmployer "子ども・子育て拠出金 (0.36 %)" a.wages (pensionBaseFor g) (fun b => divR .down (36 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "子ども・子育て支援法69,70(1); employer 0.36% on standard pension remuneration")) }
 
@@ -222,21 +223,21 @@ def nationalPeriodEnabled (g : CanonGlobal) : Bool :=
     (g.raw.getObjValAs? Bool "jpNationalPensionCategoryI").toOption.getD false
 
 private def identifiedNationalAdult? (g : CanonGlobal) (index : Nat) : Option Lean.Json := do
-  let household := (g.raw.getObjVal? "household").toOption.getD g.raw
-  let people ← ((household.getObjVal? "adults").bind Lean.Json.getArr?).toOption
-  if (g.raw.getObjVal? "jpNationalPensionPerson").isOk then
+  let household := (g.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD g.raw
+  let people ← ((household.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption
+  if (g.raw.getObjVal? TaxKernel.K.«jpNationalPensionPerson».name).isOk then
     guard ((g.raw.getObjValAs? Nat "jpNationalPensionPerson").toOption == some index)
   else guard (people.size == 1)
   let adult ← people[index]?
   let age ← (adult.getObjValAs? Nat "age").toOption
-  guard (20 ≤ age && age < 60 && (!(adult.getObjVal? "taxResident").isOk ||
+  guard (20 ≤ age && age < 60 && (!(adult.getObjVal? TaxKernel.K.«taxResident».name).isOk ||
     (adult.getObjValAs? Bool "taxResident").toOption == some true))
   return adult
 
 def nationalParticipant (g : CanonGlobal) (a : Adult) (index : Nat) : Bool :=
   -- 国民年金法7(1)(i),87(2),88: assessment belongs to the identified insured person, not also to the spouse.
   decide (a.age >= 20 && a.age < 60 && a.wages <= 0) &&
-    ((a.selfEmployment > 0 && !(g.raw.getObjVal? "jpNationalPensionPerson").isOk) ||
+    ((a.selfEmployment > 0 && !(g.raw.getObjVal? TaxKernel.K.«jpNationalPensionPerson».name).isOk) ||
       (a.wages == 0 && (identifiedNationalAdult? g index).isSome &&
       ((g.raw.getObjValAs? String "jpNationalPensionPaymentClass").toOption.any
         (["normal", "half", "quarter", "threeQuarters", "exempt"].contains ·)) &&
@@ -257,8 +258,8 @@ def nationalMonthly (year : Int) (oldPeriod : Bool) (cls : String) : Int :=
 
 def nationalPension2025 (g : CanonGlobal) : List Charge :=
   if !nationalPeriodEnabled g then [] else
-  let hj := (g.raw.getObjVal? "household").toOption.getD g.raw
-  if (hj.getObjVal? "nationalInsurance").isOk then [] else
+  let hj := (g.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD g.raw
+  if (hj.getObjVal? TaxKernel.K.«nationalInsurance».name).isOk then [] else
   let m := (g.raw.getObjValAs? Int "jpNationalPensionCalendarMonth").toOption.getD 0
   let cls := (g.raw.getObjValAs? String "jpNationalPensionPaymentClass").toOption.getD "normal"
   if m < 0 || m > 12 then [] else
@@ -280,18 +281,18 @@ def nationalFamily2025 : Family :=
 
 
 def nationalUnsupported (g : CanonGlobal) : List String :=
-  let household := (g.raw.getObjVal? "household").toOption.getD g.raw
+  let household := (g.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD g.raw
   -- 国民年金法87(2)・(3); JPS 保険料の変遷: an unspecified insured period has dated monthly rates, not an annual total.
   let monthly := fun (cls : String) =>
     let rate := if cls == "normal" then "At the ordinary unreduced rate" else s!"For the stated payable class ({cls})"
     s!"{rate}, each covered month costs JPY {nationalMonthly g.year true cls} in January-March and JPY {nationalMonthly g.year false cls} in April-December {g.year}. No number of insured months or actual payment is inferred."
-  let cls := if !(g.raw.getObjVal? "jpNationalPensionPaymentClass").isOk then "normal" else
+  let cls := if !(g.raw.getObjVal? TaxKernel.K.«jpNationalPensionPaymentClass».name).isOk then "normal" else
     (g.raw.getObjValAs? String "jpNationalPensionPaymentClass").toOption.getD ""
   let rateNotes := if ["normal", "half", "quarter", "threeQuarters", "exempt"].contains cls then [monthly cls] else []
   let scope := "For one resident, supply jpNationalPensionCategoryI, jpNationalPensionCalendarMonth (0 only for a confirmed full year; 1-12 for a single month) and jpNationalPensionPaymentClass. In a multi-adult household use jpNationalPensionPerson (zero-based adult index) for the identified insured person."
   if !nationalPeriodEnabled g then
-    if (g.year == 2025 || g.year == 2026) && !g.companyOnly && !(household.getObjVal? "nationalInsurance").isOk &&
-        !(g.raw.getObjVal? "jpNationalPensionCategoryI").isOk && g.household.adults.zipIdx.any (fun (_, index) =>
+    if (g.year == 2025 || g.year == 2026) && !g.companyOnly && !(household.getObjVal? TaxKernel.K.«nationalInsurance».name).isOk &&
+        !(g.raw.getObjVal? TaxKernel.K.«jpNationalPensionCategoryI».name).isOk && g.household.adults.zipIdx.any (fun (_, index) =>
           (identifiedNationalAdult? g index).any (fun adult =>
             ((adult.getObjValAs? Int "wages").toOption.getD 0 == 0) &&
             ((adult.getObjValAs? Int "selfEmployment").toOption.getD 0 ≤ 0) &&
@@ -300,7 +301,7 @@ def nationalUnsupported (g : CanonGlobal) : List String :=
       ["National pension unassessed: retirement receipts do not establish Category I status or insured months. " ++ scope] ++ rateNotes
     else []
   else ["NationalPension CategoryI: final Japan-resident eligibility throughout the period, age 20-59, not CategoryII/III or an excluded old-age beneficiary. " ++ scope ++ " Existing unindexed positive-business assessments remain separate. Under National Pension Act art. 88 the spouse and household head are jointly liable for the insured person's premium; this is not a second premium. Assessment does not establish who actually paid or their deductible payment. Existing nationalInsurance takes precedence. Municipal health requires a separate assessment."] ++
-    (if !(g.raw.getObjVal? "jpNationalPensionCalendarMonth").isOk && !(household.getObjVal? "nationalInsurance").isOk &&
+    (if !(g.raw.getObjVal? TaxKernel.K.«jpNationalPensionCalendarMonth».name).isOk && !(household.getObjVal? TaxKernel.K.«nationalInsurance».name).isOk &&
         g.household.adults.zipIdx.any (fun (adult, index) => adult.selfEmployment ≤ 0 && adult.wages == 0 && (identifiedNationalAdult? g index).isSome) then
        rateNotes else [])
 
@@ -331,12 +332,19 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ nationalUnsupported g)
 
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employmentNumerator2025 { sectors := some ["construction"] } == 1335
 #guard employmentNumerator2025 { sectors := some ["agriculture"] } == 1215
 #guard employmentNumerator2025 { sectors := some ["agriculture", "dairy"] } == 1095
 #guard (employmentPayroll2025 { id := "p", year := 2025, household := { id := "p" }, company := { payroll := 1000000 } }).map (·.due) == [9125]
 
 -- EmploymentInsuranceAct4-6: this internal fixture omits final insured status.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 6000000 }] } } []).map (·.due) == [549000, 297650, 47750, 21600]
 
 end JpGlobal.Social
+
+-- B1 statute tests: begin (expected grades parsed from law/egov/kosei_nenkin_2026-12-11.txt and kosei_toukyu_seirei_2026-12-11.txt, not the model output)
+-- provenance: statute (厚生年金保険法 第二十条第一項 table, 第一級 「八八、〇〇〇円」「九三、〇〇〇円未満」 ... 第三一級 「六二〇、〇〇〇円」「六〇五、〇〇〇円以上」, as read by 令和二年政令第二百四十六号 第一条: 第三一級 「六〇五、〇〇〇円以上　六三五、〇〇〇円未満」, 第三二級 「六五〇、〇〇〇円」「六三五、〇〇〇円以上」; every grade at its lowest and highest monthly remuneration, constant over twelve months: annual standard = 12 x standard monthly, quoted)
+#guard ([12, 1115988, 1116000, 1211988, 1212000, 1283988, 1284000, 1367988, 1368000, 1463988, 1464000, 1559988, 1560000, 1655988, 1656000, 1751988, 1752000, 1859988, 1860000, 1979988, 1980000, 2099988, 2100000, 2219988, 2220000, 2339988, 2340000, 2519988, 2520000, 2759988, 2760000, 2999988, 3000000, 3239988, 3240000, 3479988, 3480000, 3719988, 3720000, 3959988, 3960000, 4199988, 4200000, 4439988, 4440000, 4739988, 4740000, 5099988, 5100000, 5459988, 5460000, 5819988, 5820000, 6179988, 6180000, 6539988, 6540000, 6899988, 6900000, 7259988, 7260000, 7619988, 7620000, 8820000].map JpGlobal.Social.pensionStandardAnnual2025) == [1056000, 1056000, 1176000, 1176000, 1248000, 1248000, 1320000, 1320000, 1416000, 1416000, 1512000, 1512000, 1608000, 1608000, 1704000, 1704000, 1800000, 1800000, 1920000, 1920000, 2040000, 2040000, 2160000, 2160000, 2280000, 2280000, 2400000, 2400000, 2640000, 2640000, 2880000, 2880000, 3120000, 3120000, 3360000, 3360000, 3600000, 3600000, 3840000, 3840000, 4080000, 4080000, 4320000, 4320000, 4560000, 4560000, 4920000, 4920000, 5280000, 5280000, 5640000, 5640000, 6000000, 6000000, 6360000, 6360000, 6720000, 6720000, 7080000, 7080000, 7440000, 7440000, 7800000, 7800000]
+-- B1 statute tests: end

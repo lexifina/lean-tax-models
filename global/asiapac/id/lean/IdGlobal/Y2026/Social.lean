@@ -1,15 +1,16 @@
 import TaxKernel.Global2
 import IdGlobal.Model
+import TaxKernel.Keys
 
 /-!
-# Indonesia 2026: employer BPJS contributions (2200)
+# Indonesia 2026: employer BPJS contributions (2200; builder Y3, research id 10, reviewer RW2, B)
 BPJS Ketenagakerjaan article of 17.12.2025 and Perpres 82/2018 art. 30 as amended by Perpres 64/2020 (secondary reading Kantorku 10.6.2026): employer JHT 3.7 %
 (PP 46/2015), JKK 0.24 % to 1.74 % by risk class (PP 44/2015), JKM 0.3 % (PP 44/2015), JP 2 %, BPJS Kesehatan 4 % up to Rp 12 m a month, all unchanged. The
 worker side (JHT 2 %, JP 1 %, Kesehatan 1 %) is the PIT's employeeSocial and is not booked here. The one changed figure: the Jaminan Pensiun wage cap
 rises from Rp 10,547,400 to Rp 11,086,300 a month from 1.3.2026 (BPJS Ketenagakerjaan letter B/1226/022026 of 25.2.2026, secondary reading Mondaq/Talenta): the
 annual cap is 2 x 10,547,400 + 10 x 11,086,300 = 131,957,800 (was 126,568,800). JKK: the adult's `employerRiskClass` "1" / "I" is the lowest class (0.24 %), "5" / "V"
-the highest (1.74 %); no class given: 0.24 % as in 2025 (the lowest class is presumed and the note says so); the middle classes II / III / IV (or 2 / 3 / 4) 0.54 %, 0.89 %, 1.27 % (PP 44/2015 art. 16, group A). A class of any other name: not computed.
-PP 50/2025 (50 % relief of JKK and JKM) covers only the non-wage workers (peserta Bukan Penerima Upah) and so does not touch these employer contributions (BPJS Ketenagakerjaan). The 2025 family with the JP cap changed and JKK and JKM booked separately.
+the highest (1.74 %); no class given: 0.24 % as in 2025 (the lowest class is presumed and the note says so); the middle classes II / III / IV (or 2 / 3 / 4) 0.54 %, 0.89 %, 1.27 % (PP 44/2015 art. 16, group A; builder W1). A class of any other name: not computed.
+PP 50/2025 (50 % relief of JKK and JKM) covers only the non-wage workers (peserta Bukan Penerima Upah) and so does not touch these employer contributions (BPJS Ketenagakerjaan, read by builder W1). The 2025 family with the JP cap changed and JKK and JKM booked separately.
 -/
 
 namespace IdGlobal.Y2026.Social
@@ -49,17 +50,18 @@ def notes26 (g : CanonGlobal) : List String :=
     (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (_, k) =>
       match (employerOf g k).riskClass with
       | "" =>
-          match g.household.raw.getObjVal? "idJkkRiskLevel" with
+          match g.household.raw.getObjVal? TaxKernel.K.«idJkkRiskLevel».name with
           | .ok (.str level) => [s!"2200 BPJS JKK: adult {k + 1}: household risk level {level} used under PP 44/2015 Pasal 16(1); no adult class stated"]
           | .ok _ => [s!"2200 BPJS JKK: adult {k + 1}: household risk level unread; JKK not computed"]
           | .error _ => [s!"2200 BPJS JKK: adult {k + 1}: no employer risk class (\"employerRiskClass\"): the lowest class, 0.24 %, is taken as in 2025 (the rate runs to 1.74 % by class)"]
-      | c => if (jkkRate g k).isSome then [] else [s!"2200 BPJS JKK: adult {k + 1}: risk class {c}: the rate of this class (not one of I to V) is not read: not computed (incomplete)"]
+      | c => if (jkkRate g k).isSome then [] else [s!"2200 BPJS JKK: adult {k + 1}: risk class {c}: the rate of this class (not one of I to V) is not read: not computed (grade C)"]
 
 private def one (w : Int) (cls : String) : CanonGlobal :=
   match Lean.Json.parse ("{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"wages\":" ++ toString w ++ (if cls == "" then "" else ",\"employerRiskClass\":\"" ++ cls ++ "\"") ++ "}]}}") with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] (one 100000000 "") []).map (·.due) == [3700000, 2000000, 240000, 300000, 4000000]
 #guard (fam0.run [] (one 100000000 "5") []).map (·.due) == [3700000, 2000000, 1740000, 300000, 4000000]
 #guard (fam0.run [] (one 100000000 "I") []).map (·.due) == [3700000, 2000000, 240000, 300000, 4000000]

@@ -1,14 +1,15 @@
 import TaxKernel.World2
+import TaxKernel.WellFormed
 
 /-!
 # Syria: tax on wages and salaries (ضريبة الرواتب والأجور), 2025
 
-Access tier B (rescue). Law as of 1 September 2023 (Legislative Decree 30/2023) with the minimum exempt amount
+Access tier B (rescue pass 3). Law as of 1 September 2023 (Legislative Decree 30/2023) with the minimum exempt amount
 of 2025 taken from the Minister of Finance's statements (official secondary). A new income-tax law for 2026 was
 announced in 2025 (SANA, 16 July and 6 September 2025); it is not this year's law.
 
 Texts read:
-* Law No. 24 of 2003 on Income Tax (parliament.gov.sy text, WIPO Lex details/20751):
+* Law No. 24 of 2003 on Income Tax (parliament.gov.sy text, WIPO Lex details/20751, `sy/law/rescue3/sy025ar.pdf`):
   art. 66 (who is taxed), art. 67 (exemptions: (ب) the armed forces, internal security and firemen; (هـ) "معاشات
   التقاعد ... وتعويضات التسريح" pensions and end-of-service pay), art. 70 (net income = gross less "(1) قيمة
   الاشتراكات المقتطعة من رواتب وأجور العاملين لقاء الاشتراك في نظام التأمينات الاجتماعية", (2) expense
@@ -22,8 +23,8 @@ Texts read:
 * Legislative Decree No. 24 of 2020 (WIPO Lex details/20783, `sy030ar.pdf`): arts. 68-69 as of 1 November 2020
   (4-18 %, exempt 50,000 a month). Superseded.
 * **Legislative Decree No. 30 of 2023** (Damascus, 28 August 2023), text as published by the Ministry of
-  Agriculture and Agrarian Reform (moaar.gov.sy attachment DOC-20230828-WA0025-TqMkQ3.pdf, archived copy
-  20260513013715, sha256 7db503f7…):
+  Agriculture and Agrarian Reform (moaar.gov.sy attachment DOC-20230828-WA0025-TqMkQ3.pdf, Internet Archive capture
+  20260513013715, sha256 7db503f7…; `sy/law/rescue3/ld30_2023_moaar.pdf`):
   - art. 19 (new art. 68): "أ. يحدد معدل الضريبة على دخل الرواتب والأجور بما في ذلك إضافات الدفاع الوطني ورسوم
     المدارس وحصة البلدية والمساهمة النقدية في دعم التنمية المستدامة على النحو الآتي: 5% ... بين الحد الأدنى المعفى
     و/250,000/ ل.س؛ 7% ... بين 250,001 و450,000؛ 9% ... بين 450,001 و650,000؛ 11% ... بين 650,001 و850,000؛
@@ -60,6 +61,9 @@ taken off the bottom (Executive Instructions on art. 69: "ينزل من الشر
 def wageSched : Schedule := Schedule.ofList
   [(0, 500), (250000, 700), (450000, 900), (650000, 1100), (850000, 1300), (1100000, 1500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wageSched_valid : TaxKernel.Schedule.wf wageSched = true := by decide
+
 /-- Art. 69 as amended by LD 30/2023 art. 20 = the public-sector minimum wage: 279,000 to June 2025, 837,000 from July
 2025 (Minister of Finance, SANA 20 July 2025; official secondary). -/
 def exemptH1 : Int := 279000
@@ -93,6 +97,9 @@ def wageSocial (annual : Int) : Int := if annual ≤ 0 then 0 else overYear (fun
 /-- LD 30/2023 art. 4 (Law 24/2003 art. 16(a)) and art. 8 (art. 20(a)): annual business profits of a natural person. -/
 def bizSched : Schedule := Schedule.ofList
   [(0, 1000), (10000000, 1400), (30000000, 1800), (100000000, 2200), (500000000, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem bizSched_valid : TaxKernel.Schedule.wf bizSched = true := by decide
 def bizExempt : Int := 3000000
 def bizTax (withExempt : Bool) (p : Int) : Int :=
   round100 (exemptTaxOf bizSched.ticks (if withExempt then bizExempt else 0) (pos p))
@@ -110,6 +117,10 @@ def personTax (a : Adult) : Int × Int × Bool :=
 -- art. 58 then rounded up to 10 SYP): the method (exempt taken off the first band) reproduces them exactly.
 def sched2003 : Schedule := Schedule.ofList
   [(0, 500), (8000, 700), (12000, 900), (16000, 1100), (20000, 1300), (30000, 2000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched2003_valid : TaxKernel.Schedule.wf sched2003 = true := by decide
+-- provenance: official-example (cited, unverified)
 #guard exemptTaxOf sched2003.ticks 5000 10000 = 290 * BP
 #guard exemptTaxOf sched2003.ticks 5000 9300 = 241 * BP
 #guard (Rule.upTo 10).ofTicks (exemptTaxOf sched2003.ticks 5000 9300) = 250
@@ -117,15 +128,18 @@ def sched2003 : Schedule := Schedule.ofList
 #guard exemptTaxOf sched2003.ticks 5000 37200 = 3970 * BP
 #guard exemptTaxOf sched2003.ticks 5000 37400 = 4010 * BP
 -- LD 30/2023 art. 19: at the top edge 1,100,000 the table is the sum of the printed band widths x rates.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wageSched.ticks 1100000 =
   (250000 * 5 + 200000 * 7 + 200000 * 9 + 200000 * 11 + 250000 * 13) * 100
 -- the 2025 exempt minimum swallows whole bands: at 837,000 the first taxed lira is in the 11 % band ...
 #guard monthTax exemptH2 837000 = 0 ∧ monthTax exemptH2 850000 = 1500
 -- ... and at 279,000 in the 7 % band (the 5 % band is gone in 2025).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthTax exemptH1 279000 = 0 ∧ monthTax exemptH1 450000 = 12000
 -- LD 30/2023 art. 17(b): one lira of tax is rounded up to 100.
 #guard monthTax exemptH2 837010 = 100
 -- art. 20: business profits, 3,000,000 exempt; at 10,000,000 the tax is 10 % of 7,000,000.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bizTax true 3000000 = 0 ∧ bizTax true 10000000 = 700000
 
 structure Res where
@@ -154,6 +168,7 @@ def out (c : Canon) : Out :=
       (if c.capitalGains ≠ 0 then ["capital gains: not modelled"] else []))
 
 def country : Country := { code := "SY", name := "Syria", currency := "SYP", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem wageSched_progressive : wageSched.progressive = true := by decide
 theorem bizSched_progressive : bizSched.progressive = true := by decide
@@ -238,6 +253,7 @@ def out2026 (c : Canon) : Out :=
 def country2026 : Country := { code := "SY", name := "Syria", currency := "SYP", year := "2026", compute := out2026 }
 
 -- 2026 boundary checks:
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wageTax2026 true 10044000 = 0
 #guard wageSocial2026 10044000 = 908390
 #guard wageSocial2026 24000000 = 1680000

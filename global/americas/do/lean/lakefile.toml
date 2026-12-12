@@ -1,8 +1,8 @@
 name = "DoGlobal"
 version = "0.1.0"
-defaultTargets = ["DoGlobal", "doglobal"]
+defaultTargets = ["DoGlobal", "doglobal", "DoTax"]  # DoTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); DoTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); DoTax = the 1.x model, vendored from world/B13-caribbean/do/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

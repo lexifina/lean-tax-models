@@ -1,14 +1,15 @@
 import BsGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
-# The Bahamas 2025: Value Added Tax (5111); excise incomplete
+# The Bahamas 2025: Value Added Tax (5111); excise grade C
 
-Sources (Department of Inland Revenue, "Legal - VAT" page, fetched 2026-11-21; ARCHIVE_INDEX.tsv): Value Added
+Sources (Department of Inland Revenue, "Legal - VAT" page, fetched 2026-11-21; `bs/law/`, ARCHIVE_INDEX.tsv): Value Added
 Tax Act (Reprint), Extraordinary Official Gazette 4 November 2024, "Reprinted as at 1st July, 2024"
 (`vat_act_reprint_2024-11.pdf`; raw text `vat_act_reprint_2024-11.raw.txt`); Value Added Tax (Amendment) Act, 2025
 (`vat_amend_act_2025.pdf`, "This Act shall come into operation on the 1st day of April, 2025"); Value Added Tax
-(Amendment) (No. 2) Act, 2025 (ss. 1(3), 2, 22(f): listed medical supplies reduced from 1 September 2025).
+(Amendment) (No. 2) Act, 2025 (ss. 1(3), 2, 22(f): listed medical supplies reduced from 1 September 2025). Grade A
 for the rates, B overall (the food rate starts on 1 April 2025).
 * **s. 6 (1)** as substituted by the 2025 Act s. 3: VAT "is chargeable at - (a) a zero percent rate on ... the First
   Schedule ...; (b) a reduced rate of five percent on ... the Fourth Schedule if sold unprepared in a food store ...; and
@@ -35,6 +36,9 @@ def vat : Vat :=
       | .insurance | .financial | .health | .education | .rent => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "VAT Act (Reprint as at 1 July 2024) s. 6 (1) as substituted by the VAT (Amendment) Act, 2025 s. 3 (10 %; 5 % Fourth Schedule unprepared food from 1 April 2025); First Schedule Part I para 14 (utilities, zero); Second Schedule Part I items (1)-(5) (exempt)"
 
 /-! 2025 Act No. 3, s. 1(2), s. 3 and Fourth Schedule (held PDF SHA256
@@ -46,6 +50,9 @@ def vatOrdinary : Vat :=
   { vat with classOf := fun gd =>
       if gd == .food || gd == .insurance || gd == .education then .standard
       else vat.classOf gd }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatOrdinary_valid : TaxKernel.Global.Vat.wf vatOrdinary = true := by decide
 
 /-! VAT Act First Schedule Part I item 14 (2024 reprint): electricity up to
 $400 and water up to $50 per billing cycle are zero rated. The 10% ordinary
@@ -60,6 +67,9 @@ def vatUtilityOrdinary : Vat :=
   { vatOrdinary with classOf := fun gd =>
       if gd == .electricity || gd == .water then .standard else vatOrdinary.classOf gd }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatUtilityOrdinary_valid : TaxKernel.Global.Vat.wf vatUtilityOrdinary = true := by decide
+
 def utilityStatute : String :=
   "VAT Act (Reprint as at 1 July 2024) First Schedule Part I item 14: utility zero rate only at or below $400 electricity/$50 water per billing cycle; ordinary 10% under s. 6(1)(c) of the 2025 Act when over the cap"
 
@@ -73,6 +83,9 @@ def publicMedicalService (s : Spend) (x : SpendX) : Bool :=
 def vatHealthOrdinary : Vat :=
   { vatOrdinary with classOf := fun gd =>
       if gd == .health then .standard else vatOrdinary.classOf gd }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatHealthOrdinary_valid : TaxKernel.Global.Vat.wf vatHealthOrdinary = true := by decide
 
 def healthStatute : String :=
   "VAT Act (Reprint as at 1 July 2024) s. 7, Second Schedule Part I item (3): medical services supplied by a public health care facility to a public patient in accordance with regulations are exempt; other taxable medical services ordinary 10% under s. 6(1)(c) as substituted by 2025 Act s. 3"
@@ -105,6 +118,9 @@ def vatSpecialServiceExempt : Vat :=
   { vatOrdinary with classOf := fun gd =>
       if gd == .transport || gd == .other then .exempt else vatOrdinary.classOf gd }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatSpecialServiceExempt_valid : TaxKernel.Global.Vat.wf vatSpecialServiceExempt = true := by decide
+
 def aircraftServiceStatute : String :=
   "VAT Act (Reprint as at 1 July 2024) s. 7, Second Schedule Part I item (11): direct services without agent to a nonresident non-taxable person for specified foreign-going aircraft handling or aircraft/vessel operation are exempt"
 
@@ -128,6 +144,9 @@ def continuousInternationalDomesticPassengerSegment (s : Spend) (x : SpendX) : B
 def vatInternationalTransport : Vat :=
   { vatOrdinary with classOf := fun gd =>
       if gd == .transport then .zero else vatOrdinary.classOf gd }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatInternationalTransport_valid : TaxKernel.Global.Vat.wf vatInternationalTransport = true := by decide
 
 def internationalPassengerStatute : String :=
   "VAT Act (Reprint as at 1 July 2024) s. 2, First Schedule Part II item 12; VAT Regulations 2014 reg. 15(4): international passenger transport zero-rated under VAT (Amendment) Act 2025 s. 3/s. 6(1)(a)"
@@ -157,6 +176,9 @@ def financialExplicitFee (s : Spend) (x : SpendX) : Bool :=
 def vatFinancialOrdinary : Vat :=
   { vatOrdinary with classOf := fun gd =>
       if gd == .financial then .standard else vatOrdinary.classOf gd }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatFinancialOrdinary_valid : TaxKernel.Global.Vat.wf vatFinancialOrdinary = true := by decide
 
 def financialStatute : String :=
   "VAT Act (Reprint as at 1 July 2024) s. 7, Second Schedule Part I item (2)(b): domestic financial services for an explicit fee are outside the exemption; ordinary 10% under s. 6(1)(c) as substituted by 2025 Act s. 3"
@@ -193,6 +215,9 @@ def vatRentOrdinary : Vat :=
   { vatOrdinary with classOf := fun gd =>
       if gd == .rent then .standard else vatOrdinary.classOf gd }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatRentOrdinary_valid : TaxKernel.Global.Vat.wf vatRentOrdinary = true := by decide
+
 def rentStatute : String :=
   "VAT Act (Reprint as at 1 July 2024) s. 2, s. 7, Second Schedule Part I item (5): only rental of a dwelling used or intended for a natural person's residence, excluding commercial rental establishments/enterprises, is exempt; ordinary 10% on taxable commercial-premises rent under s. 6(1)(c) as substituted by 2025 Act s. 3"
 
@@ -223,6 +248,9 @@ The input sub fact asserts Part II membership and sale unprepared by a food stor
 def vatMedical : Vat :=
   { vatOrdinary with classOf := fun gd =>
       if gd == .medicines then .reduced else vatOrdinary.classOf gd }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatMedical_valid : TaxKernel.Global.Vat.wf vatMedical = true := by decide
 
 def reducedMedical25 (s : Spend) (x : SpendX) (year : Nat) : Bool :=
   s.good == .medicines && x.sub == "foodStoreUnpreparedMedicalPartII" &&
@@ -364,6 +392,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     "rent: VAT Act s. 2/s. 7/Second Schedule Part I item (5) exempts a residential dwelling rental, excluding commercial rental establishments/enterprises. sub=dwellingRental asserts that class; sub=commercialPremisesRental asserts taxable non-dwelling premises. Generic household rent has no computed charge without premises facts; company rental classification is not computed."
   ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .petrol || s.good == .diesel) "excise tax on alcohol, tobacco and fuel not modelled"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1100 } == 100
 #guard vat.embedded { good := .food, amount := 1050 } == 50
 #guard vatOrdinary.embedded { good := .food, amount := 1100 } == 100
@@ -374,6 +403,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard vatMedical.embedded { good := .medicines, amount := 1100 } == 52
 #guard reducedMedical25 { good := .medicines, amount := 1100 }
   { sub := "foodStoreUnpreparedMedicalPartII", date := "2025-09-01" } 2025
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard !reducedMedical25 { good := .medicines, amount := 1100 }
   { sub := "foodStoreUnpreparedMedicalPartII", date := "2025-08-31" } 2025
 

@@ -1,9 +1,11 @@
 import SeGlobal.Social
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
-# SE 2026: arbetsgivaravgifter (2200) and allmän löneavgift (3000) (y2026 S3)
+# SE 2026: arbetsgivaravgifter (2200) and allmän löneavgift (3000) (builder 2, y2026 S3)
 
-Source: research entries 13-14 (sweden-law HEAD and övergångsbestämmelser) and
+Source: research `y2026/research/se.json` entries 13-14 (sweden-law HEAD and övergångsbestämmelser) and
 RESEARCH_ERRATA 2026-11-22: Socialavgiftslagen 2 kap. 26 § 18,80 % (Lag 2025:1362; 2025: 19,80 %) and lag (1994:1920)
 om allmän löneavgift 3 § 12,62 % (Lag 2025:1360; 2025: 11,62 %), both from 2026-01-01. The total (31,42 %) is
 unchanged; only the split between 2200 and 3000 moves. The young-person reductions stay unmodelled (flagged).
@@ -13,7 +15,13 @@ namespace SeGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global SeGlobal.Social
 
 def c0_26 : Contribution := { c0 with sched := Schedule.flat 1880 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_26_valid : TaxKernel.Contribution.wf c0_26 = true := by decide
 def c1_26 : Contribution := { c1 with sched := Schedule.flat 1262 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_26_valid : TaxKernel.Contribution.wf c1_26 = true := by decide
 
 def contribs26 : List (Contribution × Oecd × String) :=
   [(c0_26, .sscEmployer, "Socialavgiftslagen (2000:980) 2 kap. 26 §: 18,80 procent (Lag 2025:1362, from 2026-01-01)"),
@@ -118,7 +126,7 @@ def vaxa26 (g : CanonGlobal) : Bool :=
 /-- IL 11 kap. 22-23 §§, SAL (2000:980) 2 kap. 12 § 1, LAL (1994:1920) 1 § (2026):
 25 % tax-free remuneration under Forskarskattenämnden expert-tax approval is also fee-exempt. -/
 def expertApproved26 (g : CanonGlobal) (i : Nat) : Bool :=
-  match g.household.raw.getObjVal? "adults" with
+  match g.household.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr arr) => match arr[i]? with
     | some j => (j.getObjValAs? Bool "seExpertTaxApproved").toOption == some true
     | none => false
@@ -175,6 +183,7 @@ def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer],
      run := fun args g prev => householdCharges26 g ++ companyCharges26 g }]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0_26.amount 50000 == 9400
 #guard c0.amount 50000 == 9900
 #guard c1_26.amount 50000 == 6310
@@ -201,13 +210,14 @@ def unsupportedCore (args : List String) (g : CanonGlobal) : List String :=
       youthBirth26 (householdBirth26 g a.age) && 1000 ≤ householdSscWage g i a.wages
   if !relevant then ["2026 employer profile: attained age during2026, optional seEmployerBirthYear for allhouseholdadults; sePayrollBirthYear(default1986) for allcompanyworkers with equalannualpay. SAL14 annual1000 threshold is perrecipient from onepayer. Private-payer exceptions, young-person relief, other specialpayments, socialinsuranceagreements and mixedworkforces are not modelled."] else
   (if missing then
-    ["2200 employer contributions: eligible2026 age profile without valid monthly remuneration facts (incomplete)",
-     "3000 general payroll levy: eligible2026 age profile without valid monthly remuneration facts (incomplete)"] else []) ++
+    ["2200 employer contributions: eligible2026 age profile without valid monthly remuneration facts (grade C)",
+     "3000 general payroll levy: eligible2026 age profile without valid monthly remuneration facts (grade C)"] else []) ++
   ["2026 youth employer profile: Lag2026:100 uses declared actual monthly ordinary taxable remuneration from one payer; January-March ordinary charge, April-December reduced charge on first25000SEK/month, ordinary charge above. Private-payer exceptions, other reliefs/specialpayments, socialinsuranceagreements and mixedworkforces are not modelled."]
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   housingSscNotes g ++ foreignSscNotes g ++ unsupportedCore args g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (applicable26 999 1986).length == 0
 #guard (applicable26 1000 1986).length == 2
 #guard (applicable26 50000 1958).length == 1

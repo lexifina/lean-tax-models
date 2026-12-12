@@ -11,7 +11,7 @@ rendimento das pessoas colectivas, ainda que dele isentas".
 CIRC art. 2(1)(a),(c), wording retained by Lei 2/2014: the ordinary companies
 represented by this model are IRC subjects. These exclusions concern TGIS 1.2;
 they do not exempt property donations from 1.1 or remove corporate income tax.
-Official pages/versions/SHA256
+Official pages/versions/SHA256: owners/PT/STAMP_INCIDENCE_REVIEW.md.
 
 TransferX.assetKind describes the whole asset, not an underlying investment.
 The existing family labels each event "gift N" or "inheritance N". Filter only

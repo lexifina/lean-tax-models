@@ -1,22 +1,24 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # RU 2026: State Duty on Registration of Computer Programs, Databases and IC Topographies and Refund on Withdrawal (NK RF arts. 333.30, 333.35, 333.40)
 
 Tax year in force: **2026** (federal state duty — NK RF art. 13(1)(10), Chapter 25.3; central level).
 
-## Primary official statutory sources (verified copies)
+## Primary official statutory sources (verified held copies)
 1. **Tax Code of the Russian Federation, Part Two** (Налоговый кодекс Российской Федерации, часть вторая,
    Федеральный закон от 05.08.2000 № 117-ФЗ), consolidated through Federal Law of 04.08.2026 № 293-ФЗ:
    - Official URL: `http://kremlin.ru/acts/bank/15925/print` (HTTP 200, retrieved `2026-11-26T18:30:21Z`)
    - Held copies:
-
+     - `global/owners/RU/law/code15925.html.gz`
        (SHA256 `76f4205a6cf498be67a663885fd6bad63d5e68c28195c7ae601fd57c62046d58`)
-
+     - `global/owners/RU/law/code15925.txt.gz`
        (SHA256 `aaffb7fb214dc1f4f1600fd7e5978d6256cdb4cbf63c06411e9cab01035a1080`)
 2. **Cross-check (start-of-2026 consolidation through 15.12.2025 № 460-ФЗ)**:
    - Official URL: `http://kremlin.ru/acts/bank/52912/print` (HTTP 200, retrieved `2026-11-26T18:30:24Z`)
-   - Held copy
+   - Held copy: `global/owners/RU/law/code52912.html.gz`
      (SHA256 `a3c484711b7b8a5fb1433c5c5fc7b07846f58235caee63b1aa65caaa4e3f90e4`)
    - Art. 333.30 and Art. 333.40(1)(6) are textually identical across both consolidated texts.
 
@@ -320,11 +322,11 @@ private def parseFilingObj (p s : Json) (defaultApplicant : String) : FilingItem
       let a2 := strField2 p s "ipDutyAction" ""
       if a2 != "" then a2 else strField2 p s "ipRegistrationAction" "registration"
   let filings :=
-    if hasKey p "filings" || hasKey s "filings" then intField2 p s "filings" 1
-    else if hasKey p "count" || hasKey s "count" then intField2 p s "count" 1
+    if TaxKernel.K.«filings».has p || TaxKernel.K.«filings».has s then intField2 p s "filings" 1
+    else if TaxKernel.K.«count».has p || TaxKernel.K.«count».has s then intField2 p s "count" 1
     else intField2 p s "ipRegistrationFilings" 1
   let objects :=
-    if hasKey p "objects" || hasKey s "objects" then intField2 p s "objects" 1
+    if TaxKernel.K.«objects».has p || TaxKernel.K.«objects».has s then intField2 p s "objects" 1
     else intField2 p s "objectCount" 1
   let paidAmount :=
     match optIntField2 p s "paidAmount" with
@@ -351,19 +353,19 @@ def readFilings (g : CanonGlobal) : List FilingItem :=
   let fallback := g.raw
   let dfltApplicant := if g.entity == .company then "company" else "individual"
   let arr :=
-    if hasKey primary "ipRegistrationDuties" then arrField primary "ipRegistrationDuties"
-    else arrField fallback "ipRegistrationDuties"
+    if TaxKernel.K.«ipRegistrationDuties».has primary then TaxKernel.K.«ipRegistrationDuties».arr primary
+    else TaxKernel.K.«ipRegistrationDuties».arr fallback
   if arr.size > 0 then
     arr.toList.map fun elem => parseFilingObj elem fallback dfltApplicant
-  else if hasKey primary "ipRegistrationDuty" then
+  else if TaxKernel.K.«ipRegistrationDuty».has primary then
     [parseFilingObj (objField primary "ipRegistrationDuty") fallback dfltApplicant]
-  else if hasKey fallback "ipRegistrationDuty" then
+  else if TaxKernel.K.«ipRegistrationDuty».has fallback then
     [parseFilingObj (objField fallback "ipRegistrationDuty") fallback dfltApplicant]
   else
     let flatActive :=
       boolField2 primary fallback "ipRegistrationDutyActive" false
-      || hasKey primary "ipDutyAction" || hasKey fallback "ipDutyAction"
-      || hasKey primary "ipRegistrationAction" || hasKey fallback "ipRegistrationAction"
+      || TaxKernel.K.«ipDutyAction».has primary || TaxKernel.K.«ipDutyAction».has fallback
+      || TaxKernel.K.«ipRegistrationAction».has primary || TaxKernel.K.«ipRegistrationAction».has fallback
       || intField2 primary fallback "ipRegistrationFilings" 0 > 0
       || boolField2 primary fallback "ipWithdrawnBeforeRegistration" false
     if flatActive then [parseFilingObj primary fallback dfltApplicant] else []
@@ -412,45 +414,56 @@ private def gl (s : String) : CanonGlobal :=
   | .error _ => default
 
 -- 1. Inactive by default on bare RU_duty333 example (zero impact on existing rows)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"RU_duty333\",\"country\":\"RU\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"RU_duty333\",\"country\":\"RU\",\"year\":2026,\"revenue\":5000000,\"profit\":1000000},\"household\":{\"year\":2026,\"adults\":[{\"age\":40,\"wages\":0}]}}") []).isEmpty
 
 -- 2. Item 1 registration filing withdrawn before registration: literal enacted art. 330.30 typo blocks refund -> due = 5,000 RUB
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t2\",\"country\":\"RU\",\"year\":2026,\"entity\":\"company\",\"company\":{\"revenue\":5000000,\"profit\":1000000,\"ipRegistrationDuty\":{\"action\":\"registration\",\"filings\":1,\"stage\":\"withdrawn_before_registration\",\"withdrawalNoticeIssued\":true,\"beforeRegistrationDate\":true,\"withinThreeYears\":true}}}") []).map (fun c => (c.gross, c.credit, c.due))) == [(5000, 0, 5000)]
 
 -- 3. Same withdrawn filing under purposive_333_30 reading -> full 5,000 RUB refund -> due = 0 RUB
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t3\",\"country\":\"RU\",\"year\":2026,\"entity\":\"company\",\"company\":{\"revenue\":5000000,\"profit\":1000000,\"ipRegistrationDuty\":{\"action\":\"registration\",\"filings\":1,\"stage\":\"withdrawn_before_registration\",\"crossRefMode\":\"purposive_333_30\"}}}") []).map (fun c => (c.gross, c.credit, c.due))) == [(5000, 5000, 0)]
 
 -- 4. Multi-filing withdrawal (3 filings): literal = 15,000 due, purposive = 0 due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t4a\",\"country\":\"RU\",\"year\":2026,\"entity\":\"company\",\"company\":{\"ipRegistrationDuty\":{\"action\":\"registration\",\"filings\":3,\"stage\":\"withdrawn_before_registration\"}}}") []).map (·.due)) == [15000]
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t4b\",\"country\":\"RU\",\"year\":2026,\"entity\":\"company\",\"company\":{\"ipRegistrationDuty\":{\"action\":\"registration\",\"filings\":3,\"stage\":\"withdrawn_before_registration\",\"crossRefMode\":\"purposive_333_30\"}}}") []).map (·.due)) == [0]
 
 -- 5. Pre-filing withdrawal (art. 333.40(1)(4)) and return without examination (art. 333.40(1)(7)): unaffected by typo -> due = 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t5a\",\"country\":\"RU\",\"year\":2026,\"entity\":\"company\",\"company\":{\"ipRegistrationDuty\":{\"action\":\"registration\",\"stage\":\"withdrawn_pre_filing\"}}}") []).map (fun c => (c.gross, c.credit, c.due))) == [(5000, 5000, 0)]
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t5b\",\"country\":\"RU\",\"year\":2026,\"entity\":\"company\",\"company\":{\"ipRegistrationDuty\":{\"action\":\"registration\",\"stage\":\"returned_unexamined\"}}}") []).map (fun c => (c.gross, c.credit, c.due))) == [(5000, 5000, 0)]
 
 -- 6. Failed conditions under art. 333.40(1)(6) & (3) even in purposive mode: after registration date, no notice, or > 3 years -> 0 refund
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t6a\",\"country\":\"RU\",\"year\":2026,\"entity\":\"company\",\"company\":{\"ipRegistrationDuty\":{\"action\":\"registration\",\"stage\":\"withdrawn_before_registration\",\"beforeRegistrationDate\":false,\"crossRefMode\":\"purposive_333_30\"}}}") []).map (·.due)) == [5000]
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t6b\",\"country\":\"RU\",\"year\":2026,\"entity\":\"company\",\"company\":{\"ipRegistrationDuty\":{\"action\":\"registration\",\"stage\":\"withdrawn_before_registration\",\"withdrawalNoticeIssued\":false,\"crossRefMode\":\"purposive_333_30\"}}}") []).map (·.due)) == [5000]
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t6c\",\"country\":\"RU\",\"year\":2026,\"entity\":\"company\",\"company\":{\"ipRegistrationDuty\":{\"action\":\"registration\",\"stage\":\"withdrawn_before_registration\",\"withinThreeYears\":false,\"crossRefMode\":\"purposive_333_30\"}}}") []).map (·.due)) == [5000]
 
 -- 7. Schedule for items 2, 3, 4 under Art. 333.30 (2026):
 --    item 2 (3 objects): 3 * 3,000 = 9,000 RUB; item 3 (3 objects): 5,000 + 2 * 3,000 = 11,000 RUB; item 4 (2 objects): 8,000 RUB
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dutyPerFiling .registerAmendment 3 == 9000
 #guard dutyPerFiling .contractDisposal 3 == 11000
 #guard dutyPerFiling .nonContractTransfer 2 == 8000
 
 -- 8. Item 2 withdrawn_before_registration does not qualify under art. 333.40(1)(6) even in purposive mode -> 9,000 due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t8\",\"country\":\"RU\",\"year\":2026,\"entity\":\"company\",\"company\":{\"ipRegistrationDuty\":{\"action\":\"register_amendment\",\"objects\":3,\"stage\":\"withdrawn_before_registration\",\"crossRefMode\":\"purposive_333_30\"}}}") []).map (·.due)) == [9000]
 
 -- 9. Overpayment refund (art. 333.40(1)(1)): paid 8,000 on 5,000 duty -> gross 8,000, credit 3,000, due 5,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t9\",\"country\":\"RU\",\"year\":2026,\"entity\":\"company\",\"company\":{\"ipRegistrationDuty\":{\"action\":\"registration\",\"paidAmount\":8000}}}") []).map (fun c => (c.gross, c.credit, c.due))) == [(8000, 3000, 5000)]
 
 -- 10. Exemptions (art. 333.35(1)(14)): RF citizen author-rightholder exempt on item 1 (0 due) but NOT on item 3 (5,000 due); company NOT exempt on item 1
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t10a\",\"country\":\"RU\",\"year\":2026,\"entity\":\"household\",\"household\":{\"year\":2026,\"adults\":[{\"age\":30,\"wages\":0}]},\"ipRegistrationDuty\":{\"action\":\"registration\",\"exemptAuthorCategory\":true}}") []).map (·.due)) == [0]
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t10b\",\"country\":\"RU\",\"year\":2026,\"entity\":\"household\",\"household\":{\"year\":2026,\"adults\":[{\"age\":30,\"wages\":0}]},\"ipRegistrationDuty\":{\"action\":\"contract_disposal\",\"exemptAuthorCategory\":true}}") []).map (·.due)) == [5000]
 #guard ((family.run [] (gl "{\"schema\":\"global/2.0\",\"id\":\"t10c\",\"country\":\"RU\",\"year\":2026,\"entity\":\"company\",\"company\":{\"ipRegistrationDuty\":{\"action\":\"registration\",\"exemptAuthorCategory\":true}}}") []).map (·.due)) == [5000]
 
 -- 11. Master equation theorem: due = gross - credit for every charge emitted
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem charges_wf (g : CanonGlobal) : ∀ c ∈ charges g, c.WF := by
   intro c hc
   simp only [charges, List.mem_map] at hc

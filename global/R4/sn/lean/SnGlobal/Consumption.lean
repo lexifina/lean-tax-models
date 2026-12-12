@@ -1,11 +1,12 @@
 import R4Common
 import R4Common.K21
+import TaxKernel.WellFormed
 
 /-!
 # Senegal 2025: VAT (5111) and excises (5121)
 
 Source: Code général des impôts (loi n° 2012-31 du 31 décembre 2012), "CGI annoté Janvier 2025" (DGID), which carries
-the LFI 2025 (loi n° 2025-02 du 6 janvier 2025) amendments.
+the LFI 2025 (loi n° 2025-02 du 6 janvier 2025) amendments: `world/B07-west-africa-fr-pt/sn/src/CGI-2025.txt`.
 
 * **TVA** art. 369: "Le taux de la TVA est fixé à 18%. … Ce taux est réduit à 10% pour les prestations fournies par
   les établissements d'hébergement touristique agréés."
@@ -37,6 +38,9 @@ def tva : Vat :=
       | .health | .medicines | .education | .financial | .insurance | .rent | .transport | .gas => .exempt
       | .hotels => .reduced
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tva_valid : TaxKernel.Global.Vat.wf tva = true := by decide
 
 def vat : Family := R4.vatFamily tva
   "CGI art. 369 (18 %; 10 % approved tourist accommodation), art. 361 1), 2), 4), 6), 11), 20), 24) (exemptions)"
@@ -90,7 +94,7 @@ def accisesD : List ExciseRule :=
     ++ accisesLoi17.map fun e => { e.toRule with validFrom := loi17From }
 
 /-- Official DGID CGI annotated January2025, arts408-410,412-413,434,444.
-https://www.dgid.sn/
+https://www.dgid.sn/ ; held world/B07-west-africa-fr-pt/sn/src/CGI-2025.txt.
 Explicit statutory values exclude VAT and the specific duty. Tobacco eligibility includes the
 280XOF/20-stick floor and confirmation that an earlier higher base has not been reduced.
 Fuel categories establish grade and absence of a further parafiscal road levy. -/
@@ -138,28 +142,34 @@ def excDT (s : String) : CanonGlobal :=
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
 -- FIXES_2025 batch 3: 18 alcohol bands and 2 tobacco lines take the Loi 2025-17 rates from 5.10.2025
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard accisesLoi17.length == 20
 #guard accisesD.length == accises.length + 20
 -- cigarettes 11 800 paid on 4.10.2025: 70 % (net of VAT 10 000 / 1.7 x 0.7)
 #guard (exciseRuleCharges accisesD (excDT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"year\":2025,\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"cigarettes\",\"amount\":11800,\"quantity\":20000,\"date\":\"2025-10-04\"}]}")).map (·.due) == [4117]
 -- the same on 5.10.2025: 100 % (10 000 / 2)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges accisesD (excDT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"year\":2025,\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"cigarettes\",\"amount\":11800,\"quantity\":20000,\"date\":\"2025-10-05\"}]}")).map (·.due) == [5000]
 -- undated 365 000: 277/365 at 70 %, 88/365 at 100 %
 #guard (exciseRuleCharges accisesD (excDT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"year\":2025,\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"cigarettes\",\"amount\":365000,\"quantity\":365000}]}")).map (·.due) == [96659, 37288]
 -- local beer 1 180 on 5.10.2025: 40 % (1 000 / 1.4 x 0.4)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges accisesD (excDT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"year\":2025,\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":1180,\"quantity\":1000,\"abvBp\":500,\"date\":\"2025-10-05\"}]}")).map (·.due) == [285]
 -- imported beer on 5.10.2025: 65 %
 #guard (exciseRuleCharges accisesD (excDT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"year\":2025,\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":1180,\"quantity\":1000,\"abvBp\":500,\"imported\":true,\"date\":\"2025-10-05\"}]}")).map (·.due) == [393]
 -- imported beer on 30.9.2025: 50 % as before
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges accisesD (excDT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"year\":2025,\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":1180,\"quantity\":1000,\"abvBp\":500,\"imported\":true,\"date\":\"2025-09-30\"}]}")).map (·.due) == [333]
 -- imported wine 12 % on 1.12.2025: 65 % + 800 FCFA/l of alcohol (96)
 #guard (exciseRuleCharges accisesD (excDT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"year\":2025,\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"amount\":3540,\"quantity\":1000,\"abvBp\":1200,\"imported\":true,\"date\":\"2025-12-01\"}]}")).map (·.due) == [1240]
 -- soft drinks not amended (5 %)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges accisesD (excDT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"year\":2025,\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"nonAlcoholic\",\"amount\":1180,\"quantity\":1000,\"date\":\"2025-10-05\"}]}")).map (·.due) == [47]
 #guard (exciseRuleCharges accisesD (excDT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"year\":2025,\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"cigarettes\",\"amount\":11800,\"quantity\":20000,\"date\":\"2025-10-05\"}]}")).map (·.statute.startsWith "CGI art. 434 (100 %, art. 7)") == [true]
 
 /-- kernel 2.1 `ExciseRule` (value before tax) gives the R4 figures on a mixed basket (local and imported). -/
 def excT : CanonGlobal := { id := "x", household := { id := "x" }, consumption := [{ good := .beer, amount := 1180, quantity := 1000, abvBp := 500 }, { good := .wine, amount := 3540, quantity := 1000, abvBp := 1200 }, { good := .spirits, amount := 9000, quantity := 700, abvBp := 4000 }, { good := .cigarettes, amount := 1500, quantity := 20000 }, { good := .petrol, amount := 100000, quantity := 100000 }, { good := .nonAlcoholic, amount := 1180, quantity := 1000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges (accises.map R4.Exc.toRule) excT).map (·.due) == (R4.exciseCharges accises excT.consumption).map (·.due)
 
 def consumptionNotes (g : CanonGlobal) : List String :=
@@ -171,6 +181,7 @@ def consumptionNotes (g : CanonGlobal) : List String :=
      ["taxe sur les activités financières (CGI art. 404, 17 %) and insurance taxes: not modelled in the basket"] else [])
 
 -- 1 180 FCFA of soft drinks: net of VAT 1 000, base 952, 5 % = 47
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges accises [{ good := .nonAlcoholic, amount := 1180, quantity := 1000 }]).map (·.due) == [47]
 -- imported beer at 5 % vol (≤ 6°): 50 % only; local beer 25 %; imported wine at 12 %: 50 % + 800 FCFA per litre of
 -- alcohol (0,12 l per litre: 96)
@@ -178,6 +189,7 @@ def consumptionNotes (g : CanonGlobal) : List String :=
 #guard (R4.exciseCharges accises [{ good := .beer, amount := 1180, quantity := 1000, abvBp := 500 }]).map (·.due) == [200]
 #guard (R4.exciseCharges accises [{ good := .wine, amount := 3540, quantity := 1000, abvBp := 1200 }] ["wine"]).map (·.due) == [96 + 968]
 -- the 15° edge: a 15 % vol wine is in the 800 band, 15,01 % in the 3 000 band
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges accises [{ good := .wine, amount := 0, quantity := 1000, abvBp := 1500 }]).map (·.due) == [120]
 #guard (R4.exciseCharges accises [{ good := .wine, amount := 0, quantity := 1000, abvBp := 1501 }]).map (·.due) == [450]
 -- art. 444: 100 litres of super pay 21 665 − 1 000 = 20 665 FCFA

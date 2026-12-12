@@ -1,9 +1,9 @@
 import ByGlobal.Pit
 
 /-!
-# BY 2025: Social family not reached (incomplete)
+# BY 2025: Social family not reached (grade C)
 
-* 2200 Employer social contributions and payroll taxes (Закон «Об обязательных страховых взносах в бюджет ФСЗН» (наниматель 28 %)): tried not read (no dated employer rates with quotes in the 1.x model or fetched texts); would unlock: the act's 2025 employer rates and ceilings (official consolidation or the 1.x model's parameters with quotes)
+* 2200 Employer social contributions and payroll taxes (Закон «Об обязательных страховых взносах в бюджет ФСЗН» (наниматель 28 %)): tried not read in the P4 pass (no dated employer rates with quotes in the 1.x model or fetched texts); would unlock: the act's 2025 employer rates and ceilings (official consolidation or the 1.x model's parameters with quotes)
 -/
 
 namespace ByGlobal.Social

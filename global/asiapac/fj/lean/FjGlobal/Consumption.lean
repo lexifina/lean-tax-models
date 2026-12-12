@@ -1,11 +1,12 @@
 import FjGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Fiji 2025: Value Added Tax (5111), two rates in 2025; excise duty (5121)
 
 Sources: **Value Added Tax (Budget Amendment) Act 2025** (Act No. 10 of 2025, assented 21 July 2025; parliament.gov.fj
-PDF):
+PDF, `global/registry/ap_work/law/fj_act10_2025_vat_budget_amendment.txt`, sha256 in `law/SOURCES.tsv`):
 s. 1 (2) "This Act comes into force on 1 August 2025"; s. 4 (a): section 14 (1) of the VAT Act 1991 amended by
 "deleting “15%” and substituting “12.5%”" (s. 5: the same in s. 15 (1)). So supplies to 31 July 2025 bear 15 % and
 from 1 August 2025 12.5 %. s. 9 adds payment services to Schedule 1 (exempt supplies), which lists financial
@@ -38,14 +39,20 @@ def vat1 : Vat :=
     classOf := fun gd => match gd with
       | .financial => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat1_valid : TaxKernel.Global.Vat.wf vat1 = true := by decide
 def vat2 : Vat := { vat1 with name := "Value Added Tax (from 1 August 2025)", standard := 1250 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat2_valid : TaxKernel.Global.Vat.wf vat2 = true := by decide
 
 def vatStatute1 : String := "VAT Act 1991 s. 14 (1) (15 %) to 31 July 2025"
 def vatStatute2 : String := "VAT Act 1991 s. 14 (1) as amended by Act No. 10 of 2025 s. 4 (a) (12.5 % from 1 August 2025)"
 
 /-- Kernel 2.1 `DatedVat` (API §4e.1): a dated line goes to the period in force; an undated basket is spread by days
 (212/365, 153/365); undated supplies take the rate in force at the end of 2025. Hand-edited: do not regenerate from
--/
+`tools/specs/FJ_cons.json`. -/
 def fjVat : DatedVat :=
   { periods := [{ vat := vat1, statute := vatStatute1 }, { start := "2025-08-01", vat := vat2, statute := vatStatute2 }] }
 
@@ -98,20 +105,23 @@ def notes : List String := ["FJ 5111: VAT Act 1991 s. 14 (1) with Act No. 10 of 
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then ["5121 ExciseAct1986Schedule2Part1:2025 domestic cigarettes require explicit fijiTobaccoOnly or foreignTobaccoOnly subtype certifying origin and weight; mixed origins and other tobacco remain unpriced"] else [])
-  ++ (if g.consumption.any (fun s => (s.good == .beer || s.good == .spirits || s.good == .wine) && (exciseOn s).isNone) then ["5121 excise: a beer, spirits or wine line without its quantity (or strength): not booked (incomplete)"] else [])
+  ++ (if g.consumption.any (fun s => (s.good == .beer || s.good == .spirits || s.good == .wine) && (exciseOn s).isNone) then ["5121 excise: a beer, spirits or wine line without its quantity (or strength): not booked (grade C)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .wine) then ["5121 excise: wine taken as still wine ($2.93 a litre; sparkling $3.35, item 5.01)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .nonAlcoholic || s.good == .food) then ["5121 excise on soft drinks and sweetened beverages ($0.40 a litre) and on biscuits, ice cream, snack food and confectionery (Schedule 1 items 7-11): the basket classes mix them with untaxed goods: not booked"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .spirits || s.good == .wine) then ["5121 excise: every line taken as excisable (the Excise Act taxes goods made in Fiji; imports bear import excise under the Customs Tariff Act 1986, not read)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .food || s.good == .medicines || s.good == .education || s.good == .health || s.good == .rent || s.good == .water || s.good == .electricity) then ["zero-rated and exempt items of the principal VAT Act (Schedules 1-2) other than financial services not read: standard rate applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat1.embedded { good := .food, amount := 11500 } == 1500
 #guard vat2.embedded { good := .food, amount := 11250 } == 1250
 #guard (fjVat.basketCharges { id := "x", household := { id := "x" }, consumption := [{ good := .food, amount := 36500 }] }).map (·.due) == [2765, 1700]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fjVat.vatOn 2025 "2025-09-01").map (·.standard) == some 1250
 #guard (fjVat.vatOn 2025 "2025-03-01").map (·.standard) == some 1500
 
 -- R3 gap-closing session: excise
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseOn { good := .beer, amount := 50, quantity := 10000, abvBp := 500 }).map (·.1) == some 22
 #guard (exciseOn { good := .spirits, amount := 80, quantity := 1000, abvBp := 4000 }).map (·.1) == some 41
 #guard (exciseOn { good := .spirits, amount := 80, quantity := 1000, abvBp := 6000 }).map (·.1) == some 43

@@ -97,7 +97,7 @@ def scopedDividendInput (g : CanonGlobal) : CanonGlobal :=
 def scopeResidentDividends (model : GlobalModel) : GlobalModel :=
   { model with
     families := model.families.map fun family =>
-      if family.name != "1100 Withholding on resident individuals' dividends and interest (Y3)" then family else
+      if family.name != "1100 Withholding on resident individuals' dividends and interest (reviewer Y3)" then family else
       { family with run := fun args g prior => family.run args (if g.entity == .company then g else
           let dividendInput := scopedDividendInput g
           if model.year == "2026" then scopedInterestInput dividendInput else dividendInput) prior }

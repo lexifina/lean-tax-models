@@ -1,5 +1,7 @@
 import TaxKernel.World2
 import Lean.Data.Json
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global.Types (2.0.0, 2026-11-21): the canonical entity for every tax (`CanonGlobal`)
@@ -87,6 +89,7 @@ def ofCode? (s : String) : Option Oecd := all.find? (·.code == s)
 
 /-- The top-level family (1000 … 6000). -/
 def family (k : Oecd) : String := (k.code.take 1).toString ++ "000"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ofCode_code (k : Oecd) : ofCode? k.code = some k := by cases k <;> rfl
 end Oecd
@@ -357,6 +360,7 @@ structure CanonGlobal where
 /-- A 1.x household as a global entity: the household verbatim, every new list empty. -/
 def CanonGlobal.ofCanon (c : Canon) : CanonGlobal :=
   { id := c.id, year := c.year, household := c, raw := c.raw }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem CanonGlobal.ofCanon_household (c : Canon) : (CanonGlobal.ofCanon c).household = c := rfl
 
@@ -366,6 +370,7 @@ def CanonGlobal.isLegacy (g : CanonGlobal) : Bool :=
     && g.purchases.isEmpty && g.consumption.isEmpty && g.company.turnover == 0 && g.company.profit == 0
     && g.company.payroll == 0 && g.company.sales.isEmpty && g.company.inputs.isEmpty
     && g.company.paymentsAbroad.isEmpty
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem CanonGlobal.ofCanon_isLegacy (c : Canon) : (CanonGlobal.ofCanon c).isLegacy = true := rfl
 
@@ -377,100 +382,96 @@ def CanonGlobal.str? (g : CanonGlobal) (k : String) : Option String :=
 
 /-! ## Reading the JSON line (`schema: "global/2.0"`) -/
 
-def strField (j : Json) (k : String) (dflt : String := "") : String :=
-  match j.getObjVal? k with
-  | .ok (.str s) => s
-  | _ => dflt
-
 def strList (j : Json) (k : String) : List String :=
   (arrField j k).toList.filterMap fun x => match x with | .str s => some s | _ => none
 
 def parseIncome (j : Json) : Income :=
-  { kind := IncomeKind.ofString (strField j "kind"), amount := intField j "amount", person := natField j "person",
-    foreign := boolField j "foreign", withheld := intField j "withheld" }
+  { kind := IncomeKind.ofString (TaxKernel.K.«kind».str j), amount := TaxKernel.K.«amount».int j, person := TaxKernel.K.«person».nat j,
+    foreign := TaxKernel.K.«foreign».bool j, withheld := TaxKernel.K.«withheld».int j }
 
 def parseAsset (j : Json) : Asset :=
-  { kind := AssetKind.ofString (strField j "kind"), value := intField j "value", assessed := intField j "assessed" (-1),
-    debt := intField j "debt", person := natField j "person", region := strField j "region",
-    annualValue := intField j "annualValue" (-1) }
+  { kind := AssetKind.ofString (TaxKernel.K.«kind».str j), value := TaxKernel.K.«value».int j, assessed := TaxKernel.K.«assessed».int j (-1),
+    debt := TaxKernel.K.«debt».int j, person := TaxKernel.K.«person».nat j, region := TaxKernel.K.«region».str j,
+    annualValue := TaxKernel.K.«annualValue».int j (-1) }
 
 def parseDisposal (j : Json) : Disposal :=
-  { kind := AssetKind.ofString (strField j "kind"), proceeds := intField j "proceeds", cost := intField j "cost",
-    costs := intField j "costs", heldMonths := natField j "heldMonths", acquiredYear := natField j "acquiredYear",
-    person := natField j "person", mainHome := boolField j "mainHome", stakeBp := intField j "stakeBp",
-    listed := boolField j "listed", indexBp := intField j "indexBp" 10000 }
+  { kind := AssetKind.ofString (TaxKernel.K.«kind».str j), proceeds := TaxKernel.K.«proceeds».int j, cost := TaxKernel.K.«cost».int j,
+    costs := TaxKernel.K.«costs».int j, heldMonths := TaxKernel.K.«heldMonths».nat j, acquiredYear := TaxKernel.K.«acquiredYear».nat j,
+    person := TaxKernel.K.«person».nat j, mainHome := TaxKernel.K.«mainHome».bool j, stakeBp := TaxKernel.K.«stakeBp».int j,
+    listed := TaxKernel.K.«listed».bool j, indexBp := TaxKernel.K.«indexBp».int j 10000 }
 
 def parseTransfer (j : Json) : Transfer :=
-  { kind := if strField j "kind" == "gift" then .gift else .inheritance, value := intField j "value",
-    assessed := intField j "assessed" (-1), relation := Relation.ofString (strField j "relation"),
-    prior := (arrField j "prior").toList.map fun p => (intField p "value", natField p "yearsBefore"),
-    person := natField j "person", recipientAge := natField j "recipientAge" 40,
-    homeValue := intField j "homeValue", businessValue := intField j "businessValue" }
+  { kind := if TaxKernel.K.«kind».str j == "gift" then .gift else .inheritance, value := TaxKernel.K.«value».int j,
+    assessed := TaxKernel.K.«assessed».int j (-1), relation := Relation.ofString (TaxKernel.K.«relation».str j),
+    prior := (TaxKernel.K.«prior».arr j).toList.map fun p => (TaxKernel.K.«value».int p, TaxKernel.K.«yearsBefore».nat p),
+    person := TaxKernel.K.«person».nat j, recipientAge := TaxKernel.K.«recipientAge».nat j 40,
+    homeValue := TaxKernel.K.«homeValue».int j, businessValue := TaxKernel.K.«businessValue».int j }
 
 def parsePurchase (j : Json) : Purchase :=
-  { kind := AssetKind.ofString (strField j "kind"), price := intField j "price", assessed := intField j "assessed" (-1),
-    firstHome := boolField j "firstHome", additionalHome := boolField j "additionalHome",
-    nonResident := boolField j "nonResident", region := strField j "region" }
+  { kind := AssetKind.ofString (TaxKernel.K.«kind».str j), price := TaxKernel.K.«price».int j, assessed := TaxKernel.K.«assessed».int j (-1),
+    firstHome := TaxKernel.K.«firstHome».bool j, additionalHome := TaxKernel.K.«additionalHome».bool j,
+    nonResident := TaxKernel.K.«nonResident».bool j, region := TaxKernel.K.«region».str j }
 
 def parseSpend (j : Json) : Spend :=
-  { good := Good.ofString (strField j "good"), amount := intField j "amount", quantity := intField j "quantity",
-    abvBp := intField j "abvBp" }
+  { good := Good.ofString (TaxKernel.K.«good».str j), amount := TaxKernel.K.«amount».int j, quantity := TaxKernel.K.«quantity».int j,
+    abvBp := TaxKernel.K.«abvBp».int j }
 
 def parseSupply (j : Json) : Supply :=
-  { good := Good.ofString (strField j "good"), net := intField j "net", exported := boolField j "export",
-    inputUse := InputUse.ofString (strField j "use") }
+  { good := Good.ofString (TaxKernel.K.«good».str j), net := TaxKernel.K.«net».int j, exported := TaxKernel.K.«export».bool j,
+    inputUse := InputUse.ofString (TaxKernel.K.«use».str j) }
 
 def parsePayment (j : Json) : Payment :=
-  { kind := IncomeKind.ofString (strField j "kind"), amount := intField j "amount",
-    toCompany := boolField j "toCompany" true, stakeBp := intField j "stakeBp" }
+  { kind := IncomeKind.ofString (TaxKernel.K.«kind».str j), amount := TaxKernel.K.«amount».int j,
+    toCompany := TaxKernel.K.«toCompany».bool j true, stakeBp := TaxKernel.K.«stakeBp».int j }
 
 def parseCompany (j : Json) : Company :=
-  { turnover := intField j "turnover", profit := intField j "profit", addBacks := intField j "addBacks",
-    exemptIncome := intField j "exemptIncome", dividendsReceived := intField j "dividendsReceived",
-    participationBp := intField j "participationBp", interestExpense := intField j "interestExpense",
-    ebitda := intField j "ebitda", debt := intField j "debt", equity := intField j "equity",
-    lossesForward := intField j "lossesForward", assets := intField j "assets", employees := natField j "employees",
-    payroll := intField j "payroll", sales := (arrField j "sales").toList.map parseSupply,
-    inputs := (arrField j "inputs").toList.map parseSupply,
-    paymentsAbroad := (arrField j "paymentsAbroad").toList.map parsePayment,
-    dividendsPaid := intField j "dividendsPaid", region := strField j "region", flags := strList j "flags" }
+  { turnover := TaxKernel.K.«turnover».int j, profit := TaxKernel.K.«profit».int j, addBacks := TaxKernel.K.«addBacks».int j,
+    exemptIncome := TaxKernel.K.«exemptIncome».int j, dividendsReceived := TaxKernel.K.«dividendsReceived».int j,
+    participationBp := TaxKernel.K.«participationBp».int j, interestExpense := TaxKernel.K.«interestExpense».int j,
+    ebitda := TaxKernel.K.«ebitda».int j, debt := TaxKernel.K.«debt».int j, equity := TaxKernel.K.«equity».int j,
+    lossesForward := TaxKernel.K.«lossesForward».int j, assets := TaxKernel.K.«assets@amount».int j, employees := TaxKernel.K.«employees».nat j,
+    payroll := TaxKernel.K.«payroll».int j, sales := (TaxKernel.K.«sales».arr j).toList.map parseSupply,
+    inputs := (TaxKernel.K.«inputs».arr j).toList.map parseSupply,
+    paymentsAbroad := (TaxKernel.K.«paymentsAbroad».arr j).toList.map parsePayment,
+    dividendsPaid := TaxKernel.K.«dividendsPaid».int j, region := TaxKernel.K.«region».str j, flags := strList j "flags" }
 
 /-- Read one global line. A line without `"household"` is a 1.x household: the result is `ofCanon` of its parse. A
 company line may omit `"household"`; it then gets an empty one-adult household with the same id. -/
 def parseGlobal (j : Json) : Except String CanonGlobal := do
-  let isCompany := strField j "entity" == "company"
-  match j.getObjVal? "household" with
+  let isCompany := TaxKernel.K.«entity».str j == "company"
+  match j.getObjVal? TaxKernel.K.«household».name with
   | .ok h =>
-    let h' := match h.getObjVal? "id", j.getObjVal? "id" with
-      | .error _, .ok idv => h.setObjVal! "id" idv
+    let h' := match h.getObjVal? TaxKernel.K.«id».name, j.getObjVal? TaxKernel.K.«id».name with
+      | .error _, .ok idv => h.setObjVal! TaxKernel.K.«id».name idv
       | _, _ => h
     let c ← parseCanon h'
-    pure { id := c.id, year := natField j "year" c.year, entity := if isCompany then .company else .household,
-           household := c, incomes := (arrField j "incomes").toList.map parseIncome,
-           assets := (arrField j "assets").toList.map parseAsset,
-           disposals := (arrField j "disposals").toList.map parseDisposal,
-           transfers := (arrField j "transfers").toList.map parseTransfer,
-           purchases := (arrField j "purchases").toList.map parsePurchase,
-           consumption := (arrField j "consumption").toList.map parseSpend,
-           company := match j.getObjVal? "company" with | .ok cj => parseCompany cj | _ => {},
+    pure { id := c.id, year := TaxKernel.K.«year».nat j c.year, entity := if isCompany then .company else .household,
+           household := c, incomes := (TaxKernel.K.«incomes».arr j).toList.map parseIncome,
+           assets := (TaxKernel.K.«assets».arr j).toList.map parseAsset,
+           disposals := (TaxKernel.K.«disposals».arr j).toList.map parseDisposal,
+           transfers := (TaxKernel.K.«transfers».arr j).toList.map parseTransfer,
+           purchases := (TaxKernel.K.«purchases».arr j).toList.map parsePurchase,
+           consumption := (TaxKernel.K.«consumption».arr j).toList.map parseSpend,
+           company := match j.getObjVal? TaxKernel.K.«company».name with | .ok cj => parseCompany cj | _ => {},
            raw := j }
   | .error _ =>
     if isCompany then
-      let id := match j.getObjVal? "id" with
+      let id := match j.getObjVal? TaxKernel.K.«id».name with
         | .ok (.str s) => s | .ok (.num n) => toString (numToInt n) | _ => ""
       if id.isEmpty then throw "missing id"
-      pure { id, year := natField j "year" 2025, entity := .company, household := { id, raw := Json.null },
-             company := match j.getObjVal? "company" with | .ok cj => parseCompany cj | _ => {},
-             disposals := (arrField j "disposals").toList.map parseDisposal,
-             purchases := (arrField j "purchases").toList.map parsePurchase,
-             assets := (arrField j "assets").toList.map parseAsset, raw := j }
+      pure { id, year := TaxKernel.K.«year».nat j 2025, entity := .company, household := { id, raw := Json.null },
+             company := match j.getObjVal? TaxKernel.K.«company».name with | .ok cj => parseCompany cj | _ => {},
+             disposals := (TaxKernel.K.«disposals».arr j).toList.map parseDisposal,
+             purchases := (TaxKernel.K.«purchases».arr j).toList.map parsePurchase,
+             assets := (TaxKernel.K.«assets».arr j).toList.map parseAsset, raw := j }
     else
       let c ← parseCanon j
       pure (CanonGlobal.ofCanon c)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A 1.x line read in global mode is exactly `ofCanon` of its 1.x parse. -/
-theorem parseGlobal_legacy {e : String} (j : Json) (c : Canon) (hh : j.getObjVal? "household" = .error e)
-    (hc : (strField j "entity" == "company") = false) (hp : parseCanon j = .ok c) :
+theorem parseGlobal_legacy {e : String} (j : Json) (c : Canon) (hh : j.getObjVal? TaxKernel.K.«household».name = .error e)
+    (hc : (TaxKernel.K.«entity».str j == "company") = false) (hp : parseCanon j = .ok c) :
     parseGlobal j = .ok (CanonGlobal.ofCanon c) := by
   simp [parseGlobal, hh, hc, hp, bind, Except.bind, pure, Except.pure]
 

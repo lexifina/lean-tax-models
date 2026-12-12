@@ -1,4 +1,6 @@
 import TrGlobal.Social
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Türkiye 2026: employer social security premiums (2200)
 
@@ -12,6 +14,7 @@ namespace TrGlobal.Y2026
 open TaxKernel TaxKernel.Global R5Common
 
 def annualCeiling26 : Int := 12 * (3303000 * 18 / 2) / 100
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualCeiling26 = 3567240
 
 def treasurySupport26 (g : CanonGlobal) : Int × Int :=
@@ -20,7 +23,7 @@ def treasurySupport26 (g : CanonGlobal) : Int × Int :=
     | some false => (200, "sgkNonmanufacturingTreasuryEligibleMonths2026")
     | none => (0, "")
   let months := (g.raw.getObjValAs? Int key).toOption.getD 0
-  if g.year != 2026 || g.entity != .household || !(boolField g.raw "sgkFullYear") ||
+  if g.year != 2026 || g.entity != .household || !(TaxKernel.K.«sgkFullYear».bool g.raw) ||
       rate == 0 || months < 1 || months > 12 || TrGlobal.sgdpEligible g.household 0 then (0, 0)
   else match g.household.adults with
     | [adult] => if 396360 ≤ adult.wages && adult.wages ≤ annualCeiling26 then (rate, months) else (0, 0)
@@ -64,6 +67,7 @@ def social26 : Family :=
       ++ sgkPart26 "İşsizlik sigortası (işveren)" "4447art49, officialconsolidated2026 text read:2% employer on5510art80/82 contribution base; 2026 change affects State share" 200 g
       ++ sgkPart26 "SGK lower-base employee-share adjustment" "5510art82 paragraphs2/3 and4447art49, read:employer pays all premiums on shortfall below statutory lower base, including employee9+5+1=15%; sgkFullYear declares360insured days; all2026 dailyminimum1101TL" 1500 g true }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (social26.run [] { id := "company-check", entity := .company, household := { id := "company-check" }, company := { payroll := 1000000, employees := 10 } } []).map (·.due) == [120000, 75000, 22500, 20000, 0]
 
 def socialFamilies26 : List Family := [social26]

@@ -17,10 +17,14 @@ open TaxCode26.Individual
 /-- §62(a)(2)(D): "not in excess of $250", indexed by §62(d)(3) in $50 steps: $300 for 2025 (Rev. Proc. 2024-40). -/
 def educatorLimit2025 : Int := 300
 
+/-- §62(a)(2)(D) as indexed for 2026: Rev. Proc. 2025-32 §4.12, "For taxable years beginning in 2026, ... is $350"
+(the 2026 path used `educatorLimit2025` = $300 until 11 Dec 2026). -/
+def educatorLimit2026 : Int := 350
+
 /-- The limit is per eligible educator. `Household` has one `educatorExpenses` amount and does not say which spouse is
 an educator, so on a joint return the cap is $600 (both spouses educators) — an upper bound. -/
 def educatorDeduction (h : Household) : Int :=
-  max 0 (min h.educatorExpenses (educatorLimit2025 * (if h.filing == .mfj && h.spouse.isSome then 2 else 1)))
+  max 0 (min h.educatorExpenses (educatorLimit2026 * (if h.filing == .mfj && h.spouse.isSome then 2 else 1)))
 
 /-! ## §223 HSA (§62(a)(19)) -/
 
@@ -42,7 +46,9 @@ inductive Coverage where
   | spouseOnly  -- (g)(7): "solely because their spouse is an active participant"
   deriving DecidableEq, Repr
 
-/-- §219(g)(3)(B) applicable dollar amount (2025, after the (g)(8) inflation adjustment), or `none` when (g) does not
+/-- §219(g)(3)(B) applicable dollar amount (2026, after the (g)(8) inflation adjustment: IRS Notice 2025-67, "increased
+from $126,000 to $129,000" (joint), "from $79,000 to $81,000" (other), (g)(7)(A) "from $236,000 to $242,000"; the 2025
+amounts were kept here until 11 Dec 2026), or `none` when (g) does not
 apply. MFS living apart all year are "not treated as married individuals" ((g)(4)). A qualifying surviving spouse does
 not file "a joint return", so the statute gives the (ii) amount; Pub 590-A Table 1-2 gives the joint amount
 (see `iraApplicableAmountIRS`). -/
@@ -50,12 +56,12 @@ def iraApplicableAmount (f : Filing) (livedApart : Bool) : Coverage → Option I
   | .none => none
   | .self =>
     match f with
-    | .mfj => some 126000                                  -- (3)(B)(i), $80,000 indexed
-    | .mfs => if livedApart then some 79000 else some 0   -- (4) / (3)(B)(iii)
-    | _ => some 79000                                      -- (3)(B)(ii), $50,000 indexed
+    | .mfj => some 129000                                  -- (3)(B)(i), $80,000 indexed (2026: Notice 2025-67)
+    | .mfs => if livedApart then some 81000 else some 0   -- (4) / (3)(B)(iii)
+    | _ => some 81000                                      -- (3)(B)(ii), $50,000 indexed (2026: Notice 2025-67)
   | .spouseOnly =>
     match f with
-    | .mfj => some 236000                                  -- (7)(A), $150,000 indexed
+    | .mfj => some 242000                                  -- (7)(A), $150,000 indexed (2026: Notice 2025-67)
     | .mfs => if livedApart then none else some 0          -- (4): not married; else (3)(B)(iii)
     | _ => none                                            -- no spouse for (g)(1) purposes
 
@@ -67,7 +73,7 @@ def iraRange (f : Filing) (c : Coverage) : Int :=
 
 /-- The IRS reading in Pub 590-A (2025) Table 1-2: a qualifying surviving spouse uses the joint-return amounts. -/
 def iraApplicableAmountIRS (f : Filing) (livedApart : Bool) (c : Coverage) : Option Int :=
-  if f == .qss && c == .self then some 126000 else iraApplicableAmount f livedApart c
+  if f == .qss && c == .self then some 129000 else iraApplicableAmount f livedApart c
 
 def iraRangeIRS (f : Filing) (c : Coverage) : Int :=
   if f == .qss && c == .self then 20000 else iraRange f c
@@ -131,10 +137,10 @@ def worksheet12 (L R excess : Int) : Int :=
 /-- §221(b)(1): $2,500. -/
 def studentLoanCap : Int := 2500
 
-/-- §221(b)(2)(B) amounts for 2025 after the (f) adjustment: start $85,000, range $15,000; joint $170,000 and
-$30,000. Married filing separately: no deduction (§221(e)(2)). -/
+/-- §221(b)(2)(B) amounts for 2026 after the (f) adjustment (Rev. Proc. 2025-32 §4.29): start $85,000, range
+$15,000; joint $175,000 and $30,000 (the 2025 joint start $170,000 was kept here until 11 Dec 2026). Married filing separately: no deduction (§221(e)(2)). -/
 def studentLoanPhase : Filing → Option (Int × Int)
-  | .mfj => some (170000, 30000)
+  | .mfj => some (175000, 30000)  -- 2026: Rev. Proc. 2025-32 §4.29 "$175,000 for joint returns" ... "$205,000"
   | .mfs => none
   | _ => some (85000, 15000)
 

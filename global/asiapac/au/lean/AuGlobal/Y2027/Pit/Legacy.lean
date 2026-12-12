@@ -1,7 +1,9 @@
 import Lean.Data.Json
 import AuGlobal.Y2027.Pit.Household
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `AuTax/Legacy.lean` (namespace AuTax27); only the
+-- Copied from the vendored 1.x `AuTax/Legacy.lean` by y2026/tools/pit_copy.py (namespace AuTax27); only the
 -- 2027 parameters are patched (marked `-- Y2027`). Never edit the vendored original.
 namespace AuTax27R
 /-!
@@ -54,25 +56,25 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
   let ads := (getArr j "adults").toList
   let n := ads.length
   let persons := ((List.range n).zip ads).map fun (k, a) =>
-    { age := (getI a "age" 40).toNat, wages := getI a "wages", selfEmployment := getI a "selfEmployment",
-      netSmallBusinessIncome := match a.getObjVal? "netSmallBusinessIncome" with
-        | .ok (.num _) => some (getI a "netSmallBusinessIncome")
+    { age := (TaxKernel.K.«age».nat a 40), wages := TaxKernel.K.«wages».int a, selfEmployment := TaxKernel.K.«selfEmployment».int a,
+      netSmallBusinessIncome := match a.getObjVal? TaxKernel.K.«netSmallBusinessIncome».name with
+        | .ok (.num _) => some (TaxKernel.K.«netSmallBusinessIncome».int a)
         | _ =>
-          if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 || getI j "year" 2025 = 2027 then
-            let se := getI a "selfEmployment"
+          if TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026 || TaxKernel.K.«year».int j 2025 = 2027 then
+            let se := TaxKernel.K.«selfEmployment».int a
             if se > 0 && se < 5000000 then some se else none
           else none,
-      pension := getI a "pension",
-      interest := share (getI j "interest") n k + getI a "interest",
-      dividends := share (getI j "dividends") n k + getI a "dividends",
-      capitalGains := share (getI j "capitalGains") n k + getI a "capitalGains",
-      rental := share (getI j "rentalIncome") n k + getI a "rentalIncome",
-      gifts := share (getI j "charitable") n k + getI a "charitable",
-      superContrib := share (getI j "pensionContributions") n k + getI a "superContrib",
+      pension := TaxKernel.K.«pension».int a,
+      interest := share (TaxKernel.K.«interest».int j) n k + TaxKernel.K.«interest».int a,
+      dividends := share (TaxKernel.K.«dividends».int j) n k + TaxKernel.K.«dividends».int a,
+      capitalGains := share (TaxKernel.K.«capitalGains».int j) n k + TaxKernel.K.«capitalGains».int a,
+      rental := share (TaxKernel.K.«rentalIncome».int j) n k + TaxKernel.K.«rentalIncome».int a,
+      gifts := share (TaxKernel.K.«charitable».int j) n k + TaxKernel.K.«charitable».int a,
+      superContrib := share (TaxKernel.K.«pensionContributions».int j) n k + TaxKernel.K.«superContrib».int a,
       sacrifice := getB a "salarySacrifice", privateCover := getB a "privateHospitalCover" true,
-      helpDebt := getB a "helpDebt", frankingRate := getI a "frankingRate" (getI j "frankingRate" 3000) : Person }
-  { id := getS j "id", year := (getI j "year" 2025).toNat, persons := persons, married := getB j "married",
-    children := (getArr j "children").toList.map fun c => (getI c "age" 0).toNat,
+      helpDebt := getB a "helpDebt", frankingRate := TaxKernel.K.«frankingRate».int a (TaxKernel.K.«frankingRate».int j 3000) : Person }
+  { id := getS j "id", year := (TaxKernel.K.«year».nat j 2025), persons := persons, married := getB j "married",
+    children := (getArr j "children").toList.map fun c => (TaxKernel.K.«age».nat c 0),
     energySupplement := es || getB j "energySupplement",
     incomeSupport := incomeSupportFlag || getB j "incomeSupport",
     cohabiting := getB j "cohabiting" || getB j "deFacto" }

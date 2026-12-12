@@ -1,6 +1,8 @@
 import KrGlobal.Y2026.Model
 import TaxKernel.Global2
 import TaxKernel.Global2.Benefits
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Korea: optional statutory inputs (absent by default)
@@ -53,7 +55,7 @@ def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 /-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company; `lawDate` is its alias -/
 def lawDate (g : CanonGlobal) : String :=
-  strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" (strField g.raw "lawDate" "9999-12-31")))
+  TaxKernel.K.«lawAsOf».str g.raw (TaxKernel.K.«lawAsOf».str g.household.raw (TaxKernel.K.«lawAsOf».str (g.raw.getObjValD TaxKernel.K.«company».name) (TaxKernel.K.«lawDate».str g.raw "9999-12-31")))
 
 /-- 소득세법 55조 1항 -/
 def t55 (x : Int) : Int :=
@@ -89,20 +91,20 @@ def homeCgtSixMonthRegion (j : Json) : Bool :=
    "서울특별시 도봉구", "경기도 수원시 장안구", "경기도 수원시 팔달구", "경기도 수원시 영통구",
    "경기도 성남시 수정구", "경기도 성남시 중원구", "경기도 성남시 분당구", "경기도 안양시 동안구",
    "경기도 과천시", "경기도 용인시 수지구", "경기도 광명시", "경기도 하남시", "경기도 의왕시"].contains
-    (strField j "homeCgtTransitionLocality")
+    (TaxKernel.K.«homeCgtTransitionLocality».str j)
 
 /-- Actual disposal date, never lawAsOf. A present malformed date does not fall back to another date. -/
 def homeCgtDate (g : CanonGlobal) (j : Json) : String :=
-  if has j "date" then strField j "date" else strField g.raw "date"
+  if TaxKernel.K.«date».hasEntry j then TaxKernel.K.«date».str j else TaxKernel.K.«date».str g.raw
 
 /-- 소득세법104(7), 시행령167-3/10: ordinary rule; separate flags only for statutory exceptions.
     Count is the household's statutory domestic-home count, not a deduction for merely registered rentals. -/
 def homeCgtSurcharge (g : CanonGlobal) (j : Json) (d : Disposal) : Option Int :=
   let dt := homeCgtDate g j
   if dt != "" && (!validDate dt || (dateKey? dt).getD 0 / 10000 != g.year) then none else
-  if has j "date" && dt == "" then none else
-  let homes := intField j "homeCgtSurchargeHomes" (intField j "homesOwned" 1)
-  if homes < 2 || !boolField j "regulatedArea" || boolField j "homeCgtSurchargeExempt" then some 0 else
+  if TaxKernel.K.«date».hasEntry j && dt == "" then none else
+  let homes := TaxKernel.K.«homeCgtSurchargeHomes».int j (TaxKernel.K.«homesOwned».int j 1)
+  if homes < 2 || !TaxKernel.K.«regulatedArea».bool j || TaxKernel.K.«homeCgtSurchargeExempt».bool j then some 0 else
   let rate := if homes ≥ 3 then 3000 else 2000
   if d.heldMonths < 24 then some rate else
   if g.year == 2025 then some 0 else
@@ -110,14 +112,14 @@ def homeCgtSurcharge (g : CanonGlobal) (j : Json) (d : Disposal) : Option Int :=
   if dt ≤ "2026-05-09" then some 0 else
   -- Qualified means ALL relative-deadline, evidenced-contract and applicable permit conditions.
   let lastDate := if homeCgtSixMonthRegion j then "2026-11-09" else "2026-09-09"
-  if boolField j "homeCgtTransitionQualified" && dt ≤ lastDate then some 0 else some rate
+  if TaxKernel.K.«homeCgtTransitionQualified».bool j && dt ≤ lastDate then some 0 else some rate
 
 def homeCgt (j : Json) (d : Disposal) (surchargeBp : Int := 0) : Int :=
   let gain := d.proceeds - d.cost - d.costs
   if gain ≤ 0 then 0 else
-  let homes := intField j "homesOwned" 1 - pos (intField j "registeredRentalHomes")
-  let resid := natField j "residedMonths" d.heldMonths
-  let acquiredRegulated := boolField j "acquisitionRegulatedArea" (boolField j "regulatedArea")
+  let homes := TaxKernel.K.«homesOwned».int j 1 - pos (TaxKernel.K.«registeredRentalHomes».int j)
+  let resid := TaxKernel.K.«residedMonths».nat j d.heldMonths
+  let acquiredRegulated := TaxKernel.K.«acquisitionRegulatedArea».bool j (TaxKernel.K.«regulatedArea».bool j)
   let oneHome := surchargeBp == 0 && homes ≤ 1 && d.heldMonths ≥ 24 && (!acquiredRegulated || resid ≥ 24)
   if oneHome && d.proceeds ≤ 1200000000 then 0 else
   let g1 := if oneHome then gain * (d.proceeds - 1200000000) / d.proceeds else gain
@@ -130,8 +132,8 @@ def homeCgt (j : Json) (d : Disposal) (surchargeBp : Int := 0) : Int :=
   t + t / 10
 
 def isHomeCgtDisposal (d : Disposal) (j : Json) : Bool :=
-  (d.kind == .home || strField j "assetKind" == "immovable")
-    && (has j "homesOwned" || strField j "usePurpose" == "mainHome")
+  (d.kind == .home || TaxKernel.K.«assetKind».str j == "immovable")
+    && (TaxKernel.K.«homesOwned».hasEntry j || TaxKernel.K.«usePurpose».str j == "mainHome")
 
 def cgtCharges (g : CanonGlobal) : List Charge :=
   let rs := jArr g.raw "disposals"
@@ -163,14 +165,14 @@ def jbRate (x : Int) (many : Bool) : Int :=
   go 0 s
 
 def jbCharges (g : CanonGlobal) (prior : List Charge) : List Charge :=
-  if !(has g.raw "homesOwned") then [] else
+  if !(TaxKernel.K.«homesOwned».hasEntry g.raw) then [] else
   let ra := jArr g.raw "assets"
   let pre := lawDate g < "2021-01-01"
-  let homes := g.assets.zipIdx.filter fun (a, i) => a.kind == .home && !(boolField (ra.getD i Json.null) "registeredRental")
-    && !(pre && boolField (ra.getD i Json.null) "heldInTrust")
+  let homes := g.assets.zipIdx.filter fun (a, i) => a.kind == .home && !(TaxKernel.K.«registeredRental».bool (ra.getD i Json.null))
+    && !(pre && TaxKernel.K.«heldInTrust».bool (ra.getD i Json.null))
   let total := homes.foldl (fun s (a, _) => s + (if a.assessed ≥ 0 then a.assessed else a.value)) 0
-  let n := intField g.raw "homesOwned" 1
-  let corp := (boolField g.raw "buyerCompany" || g.entity == .company) && !pre
+  let n := TaxKernel.K.«homesOwned».int g.raw 1
+  let corp := (TaxKernel.K.«buyerCompany».bool g.raw || g.entity == .company) && !pre
   let base := if corp then total * 60 / 100 else pos (total - (if n ≤ 1 then 1200000000 else 900000000)) * 60 / 100
   let gross := if corp then base * (if n ≥ 3 then 500 else 270) / 10000 else jbRate base (n ≥ 3)
   let jae := (prior.filter (fun c => c.tax.startsWith "재산세 (주택")).foldl (fun s c => s + c.due) 0
@@ -184,9 +186,9 @@ def jbCharges (g : CanonGlobal) (prior : List Charge) : List Charge :=
 
 def acqRate (j : Json) (p : Purchase) : Int :=
   -- `dwellings` (homes of the household counting this one) is read as `homesAfter` when that key is absent (model review, 2 Dec 2026)
-  let n := if has j "homesAfter" then intField j "homesAfter" 1 else intField j "dwellings" 1
-  let reg := boolField j "regulatedArea"
-  if boolField j "buyerCompany" then 1200
+  let n := if TaxKernel.K.«homesAfter».hasEntry j then TaxKernel.K.«homesAfter».int j 1 else TaxKernel.K.«dwellings».int j 1
+  let reg := TaxKernel.K.«regulatedArea».bool j
+  if TaxKernel.K.«buyerCompany».bool j then 1200
   else if reg && n ≥ 3 then 1200 else if reg && n == 2 then 800
   else if !reg && n ≥ 4 then 1200 else if !reg && n == 3 then 800
   else KrGlobal.Property.homeRateBp (max p.price p.assessed)
@@ -195,13 +197,13 @@ def acqRate (j : Json) (p : Purchase) : Int :=
 an acquisition of real estate, each on its own line under heading 6000 so that heading 4400 holds 취득세 alone (the
 acquisition-tax reference grids compare 4400 with 취득세 only).
 
-**지방교육세**, 지방세법 제151조 제1항 제1호: 20 % of the amount at the 제11조 제1항
+**지방교육세**, 지방세법 제151조 제1항 제1호 (held `law/lawgo/지방세법_20260701.txt`): 20 % of the amount at the 제11조 제1항
 제1호-제7호 rate less 1천분의 20 (other real estate 4 % -> 0.4 %, farmland 3 % -> 0.2 %); housing of 제11조 제1항 제8호:
 20 % of the amount at half the rate (1 % -> 0.1 %, 3 % -> 0.3 %); 나목, a 제13조의2 acquisition (company, multi-home):
 (4 % − 2 %) × 20 % = 0.4 %; 다목: where the 취득세 is reduced (first home, 지방세특례제한법 제36조의3) the 지방교육세 is
 reduced in the same proportion.
 
-**농어촌특별세**, 농어촌특별세법 제5조 제1항 제6호: "「지방세법」 제11조 및
+**농어촌특별세**, 농어촌특별세법 제5조 제1항 제6호 (held `law/lawgo/농어촌특별세법_20260512.html`): "「지방세법」 제11조 및
 제12조의 표준세율을 100분의 2로 적용하여 ... 산출한 취득세액" × 100분의 10: 0.2 % of the value; a 제13조의2 acquisition at
 8 % (2 % + 2 × 2 %) 0.6 %, at 12 % (2 % + 4 × 2 %) 1.0 %; reduced in the proportion of a 취득세 reduction (the 20 % on the
 reduced amount of 제5조 제1항 제1호 is not computed). 제4조 제11호 exempts "서민주택 및 농가주택에 대한 취득세": a dwelling of
@@ -212,9 +214,9 @@ def acqSur (g : CanonGlobal) : List Charge :=
   g.purchases.zipIdx.flatMap fun (pp, i) =>
     let j := rs.getD i Json.null
     let v := max pp.price pp.assessed
-    let keyed := pp.kind == .home && (has j "homesAfter" || has j "dwellings" || has j "buyerCompany")
-    let up := strField j "usePurpose"
-    let realty := pp.kind == .home || ["realEstate", "land", "commercial", "building"].contains (strField j "kind")
+    let keyed := pp.kind == .home && (TaxKernel.K.«homesAfter».hasEntry j || TaxKernel.K.«dwellings».hasEntry j || TaxKernel.K.«buyerCompany».hasEntry j)
+    let up := TaxKernel.K.«usePurpose».str j
+    let realty := pp.kind == .home || ["realEstate", "land", "commercial", "building"].contains (TaxKernel.K.«kind».str j)
     let r := acqRate j pp
     let edu : Int :=
       if keyed && r ≥ 800 then v * 40 / 10000
@@ -222,11 +224,11 @@ def acqSur (g : CanonGlobal) : List Charge :=
       else if up == "agricultural" then v * 20 / 10000 else v * 40 / 10000
     let rural : Int :=
       if keyed && r ≥ 1200 then v * 100 / 10000 else if keyed && r ≥ 800 then v * 60 / 10000 else v * 20 / 10000
-    let area : Int := if has j "areaM2" then intField j "areaM2" 0 else if has j "exclusiveAreaM2" then intField j "exclusiveAreaM2" 0
-      else intField j "area" 0
+    let area : Int := if TaxKernel.K.«areaM2».hasEntry j then TaxKernel.K.«areaM2».int j 0 else if TaxKernel.K.«exclusiveAreaM2».hasEntry j then TaxKernel.K.«exclusiveAreaM2».int j 0
+      else TaxKernel.K.«area».int j 0
     let small := pp.kind == .home && area ≤ 85
     let t0 := KrGlobal.Property.acqTaxWith pp up
-    let relief := (j.getObjVal? "krFirstHomeReliefApplied" >>= Json.getBool?).toOption.getD true
+    let relief := (j.getObjVal? TaxKernel.K.«krFirstHomeReliefApplied».name >>= Json.getBool?).toOption.getD true
     let t1 := if !keyed && relief then KrGlobal.Property.firstHomeRelief pp t0 g.year else t0
     let cut := fun (x : Int) => if t0 > 0 && t1 < t0 then x * t1 / t0 else x
     if !realty then [] else
@@ -242,7 +244,7 @@ def acqSur (g : CanonGlobal) : List Charge :=
 def wrapAcq (f : Family) : Family :=
   { f with run := fun a g p =>
       let rs := jArr g.raw "purchases"
-      let keyed := fun (i : Nat) => let j := rs.getD i Json.null; has j "homesAfter" || has j "dwellings" || has j "buyerCompany"
+      let keyed := fun (i : Nat) => let j := rs.getD i Json.null; TaxKernel.K.«homesAfter».hasEntry j || TaxKernel.K.«dwellings».hasEntry j || TaxKernel.K.«buyerCompany».hasEntry j
       if !(g.purchases.zipIdx.any fun (pp, i) => pp.kind == .home && keyed i) then f.run a g p ++ acqSur g else
       let rest := g.purchases.zipIdx.filter (fun (pp, i) => !(pp.kind == .home && keyed i)) |>.map (·.1)
       let own := g.purchases.zipIdx.filterMap fun (pp, i) =>
@@ -258,30 +260,30 @@ def wrapAcq (f : Family) : Family :=
 def bizCap (y : Int) : Int := if y ≥ 30 then 60000000000 else if y ≥ 20 then 40000000000 else if y ≥ 10 then 30000000000 else 0
 
 def cbGain (j : Json) : Int :=
-  let mv := pos (intField j "marketValue")
-  let cp := pos (intField j "conversionPrice")
-  let n := pos (intField j "sharesConverted")
+  let mv := pos (TaxKernel.K.«marketValue».int j)
+  let cp := pos (TaxKernel.K.«conversionPrice».int j)
+  let n := pos (TaxKernel.K.«sharesConverted».int j)
   let gain := pos (mv - cp) * n
   if (mv - cp) * 10 ≥ cp * 3 || gain ≥ 100000000 then gain else 0
 
 def shareValue (j : Json) (t : Transfer) : Int :=
-  if !(has j "averagePrice4Months") then t.value else
-  let v := pos (intField j "averagePrice4Months")
-  if boolField j "largestShareholder" && !(boolField j "sme") then v * 12 / 10 else v
+  if !(TaxKernel.K.«averagePrice4Months».hasEntry j) then t.value else
+  let v := pos (TaxKernel.K.«averagePrice4Months».int j)
+  if TaxKernel.K.«largestShareholder».bool j && !(TaxKernel.K.«sme».bool j) then v * 12 / 10 else v
 
 def transferKeys : List String :=
   ["businessYears", "companyShareBp", "debtAssumed", "averagePrice4Months", "conversionPrice"]
 
 def adjustT (ld : String) (j : Json) (t : Transfer) : Transfer :=
-  let v0 := if has j "conversionPrice" then (if ld < "1997-01-01" then 0 else cbGain j) else shareValue j t
-  let v1 := if t.kind == .inheritance && has j "businessYears" then pos (v0 - min (pos t.businessValue) (bizCap (intField j "businessYears"))) else v0
-  let v2 := if t.kind == .gift then pos (v1 - pos (intField j "debtAssumed")) else v1
-  let v3 := if t.relation == .charity && has j "companyShareBp" then
-      let s := max 1 (intField j "companyShareBp")
-      let lim := intField j "foundationLimitBp" 1000
+  let v0 := if TaxKernel.K.«conversionPrice».hasEntry j then (if ld < "1997-01-01" then 0 else cbGain j) else shareValue j t
+  let v1 := if t.kind == .inheritance && TaxKernel.K.«businessYears».hasEntry j then pos (v0 - min (pos t.businessValue) (bizCap (TaxKernel.K.«businessYears».int j))) else v0
+  let v2 := if t.kind == .gift then pos (v1 - pos (TaxKernel.K.«debtAssumed».int j)) else v1
+  let v3 := if t.relation == .charity && TaxKernel.K.«companyShareBp».hasEntry j then
+      let s := max 1 (TaxKernel.K.«companyShareBp».int j)
+      let lim := TaxKernel.K.«foundationLimitBp».int j 1000
       if s ≤ lim then 0 else v2 * (s - lim) / s
     else v2
-  let rel := if t.relation == .charity && has j "companyShareBp" then Relation.otherRelative else t.relation
+  let rel := if t.relation == .charity && TaxKernel.K.«companyShareBp».hasEntry j then Relation.otherRelative else t.relation
   { t with value := v3, assessed := if t.assessed ≥ 0 && v3 != t.value then v3 else t.assessed, relation := rel }
 
 def wrapTransfers (f : Family) : Family :=
@@ -294,19 +296,19 @@ def wrapTransfers (f : Family) : Family :=
 
 def deemed (g : CanonGlobal) : List (String × Int) :=
   (incomesOf g "familyLoan").map (fun j =>
-      let b := pos (mulBp (pos (intField j "amount")) 460 - intField j "interestPaid")
+      let b := pos (mulBp (pos (TaxKernel.K.«amount».int j)) 460 - TaxKernel.K.«interestPaid@amount».int j)
       ("증여세: 금전 무상대출 (41조의4)", if b ≥ 10000000 then b else 0))
   ++ (incomesOf g "relatedPartyTrade").map (fun j =>
-      let (n, l) : Int × Int := match strField j "size" "large" with | "sme" => (5000, 1000) | "mid" => (2000, 500) | _ => (500, 0)
-      let b := pos (intField j "afterTaxOperatingProfit") * pos (intField j "relatedSalesBp" - n) / 10000 * pos (intField j "stakeBp" - l) / 10000
+      let (n, l) : Int × Int := match TaxKernel.K.«size».str j "large" with | "sme" => (5000, 1000) | "mid" => (2000, 500) | _ => (500, 0)
+      let b := pos (TaxKernel.K.«afterTaxOperatingProfit».int j) * pos (TaxKernel.K.«relatedSalesBp».int j - n) / 10000 * pos (TaxKernel.K.«stakeBp».int j - l) / 10000
       ("증여세: 특수관계법인 거래 (45조의3)", if lawDate g < "2012-01-01" then 0 else b))
   ++ (incomesOf g "giftToFamilyCompany").map (fun j =>
-      let b := pos (intField j "amount" - intField j "companyTaxOnGift") * pos (intField j "stakeBp") / 10000
-      ("증여세: 특정법인 증여 (45조의5)", if b ≥ 100000000 && (lawDate g ≥ "2019-01-01" || boolField j "lossCompany") then b else 0))
+      let b := pos (TaxKernel.K.«amount».int j - TaxKernel.K.«companyTaxOnGift».int j) * pos (TaxKernel.K.«stakeBp».int j) / 10000
+      ("증여세: 특정법인 증여 (45조의5)", if b ≥ 100000000 && (lawDate g ≥ "2019-01-01" || TaxKernel.K.«lossCompany».bool j) then b else 0))
   ++ (g.purchases.zipIdx.filterMap fun (p, i) =>
       let j := (jArr g.raw "purchases").getD i Json.null
-      if boolField j "relatedParty" && has j "marketValue" then
-        let mv := pos (intField j "marketValue")
+      if TaxKernel.K.«relatedParty».bool j && TaxKernel.K.«marketValue».hasEntry j then
+        let mv := pos (TaxKernel.K.«marketValue».int j)
         some ("증여세: 저가양수 (35조)", pos (mv - p.price - min (mv * 30 / 100) 300000000))
       else none)
 
@@ -316,8 +318,8 @@ def deemedCharges (g : CanonGlobal) : List Charge :=
 
 def coopCharges (g : CanonGlobal) : List Charge :=
   (incomesOf g "cooperativeDeposit").zipIdx.map fun (j, i) =>
-    let it := pos (intField j "amount")
-    let dep := max 1 (intField j "deposit" 30000000)
+    let it := pos (TaxKernel.K.«amount».int j)
+    let dep := max 1 (TaxKernel.K.«deposit@amount».int j 30000000)
     let exempt := if dep ≤ 30000000 then it else it * 30000000 / dep
     flatCharge .pit s!"조합 예탁금 이자 (deposit {i + 1})" (exempt * 14 / 1000 + (it - exempt) * 154 / 1000) (base := it)
       (statute := "조세특례제한법 89조의3 (3,000만 이하 비과세); 농어촌특별세법 5조 1항 7호 (1.4 %); 소득세법 129조 (14 %) + 지방소득세 1.4 % on the rest")
@@ -367,20 +369,20 @@ def bpNonnegativeField (j : Json) (k : String) : Option Int :=
     if n.mantissa ≥ 0 && n.mantissa % unit == 0 then some (n.mantissa / unit) else none
   | _ => none
 
-def bpClaimed (g : CanonGlobal) : Bool := boolField g.raw "basicPension" || boolField g.household.raw "basicPension"
+def bpClaimed (g : CanonGlobal) : Bool := TaxKernel.K.«basicPension».bool g.raw || TaxKernel.K.«basicPension».bool g.household.raw
 
 /-- Complete statutory recognized income can include actual property, assessed values and regional deductions.
     Without it, do not assign the large-city deduction to an unstated place. -/
 def bpRecognizedIncome (g : CanonGlobal) : Option Int :=
-  if has g.raw "basicPensionIncomeRecognizedMonthly" then bpNonnegativeField g.raw "basicPensionIncomeRecognizedMonthly" else
-  if g.assets.any (fun a => a.value > 0) || (jArr g.raw "incomes").any (fun j => intField j "amount" > 0) then none else
+  if TaxKernel.K.«basicPensionIncomeRecognizedMonthly».hasEntry g.raw then bpNonnegativeField g.raw "basicPensionIncomeRecognizedMonthly" else
+  if g.assets.any (fun a => a.value > 0) || (jArr g.raw "incomes").any (fun j => TaxKernel.K.«amount».int j > 0) then none else
   let as := jArr g.household.raw "adults"
   if as.any (fun a => ["interest", "dividends", "rents", "capitalIncome"].any (fun k => intField a k > 0)) then none else
   -- 고시6(2): 부부 각각의 근로소득에 대하여 ... 각각 산정한다 (both years).
   let work := if g.year == 2026 then 1160000 else 1120000
-  let earned := as.foldl (fun total a => total + pos (intField a "wages" / 12 - work) * 7 / 10) 0
-  let other := as.foldl (fun total a => total + intField a "selfEmployment" / 12 +
-    intField a "pension" / 12 + intField a "nationalPensionBenefit") 0
+  let earned := as.foldl (fun total a => total + pos (TaxKernel.K.«wages».int a / 12 - work) * 7 / 10) 0
+  let other := as.foldl (fun total a => total + TaxKernel.K.«selfEmployment».int a / 12 +
+    TaxKernel.K.«pension».int a / 12 + TaxKernel.K.«nationalPensionBenefit».int a) 0
   some (earned + other)
 
 def basicPension : BenefitRule :=
@@ -389,18 +391,18 @@ def basicPension : BenefitRule :=
     amount := fun g =>
       if !bpClaimed g then none else
       let as := jArr g.household.raw "adults"
-      let married := boolField g.household.raw "married"
+      let married := TaxKernel.K.«married».bool g.household.raw
       -- Act3(1): absent or unreadable completed age cannot establish the65-year condition.
       if as.isEmpty || as.any (fun a => (bpNonnegativeField a "age").isNone) then none else
       if as.length > 2 || (as.length == 2 && !married) || (as.length == 1 && married) then none else
       let couple := as.length == 2 && married
       -- Act3(3): legally excluded occupational pension recipient and spouse; exceptions need separate classification.
-      if as.any (fun a => boolField a "basicPensionExcluded") then some 0 else
-      let el := as.filter fun a => intField a "age" 0 ≥ 65
+      if as.any (fun a => TaxKernel.K.«basicPensionExcluded».bool a) then some 0 else
+      let el := as.filter fun a => TaxKernel.K.«age».int a 0 ≥ 65
       if el.isEmpty then some 0 else
       let b := bpBaseFor g.year
-      if el.any (fun a => intField a "nationalPensionBenefit" > bpWon10 (b * 3 / 2) &&
-        !boolField a "basicPensionFullAmount" && (bpNonnegativeField a "nationalPensionA").isNone) then none else
+      if el.any (fun a => TaxKernel.K.«nationalPensionBenefit».int a > bpWon10 (b * 3 / 2) &&
+        !TaxKernel.K.«basicPensionFullAmount».bool a && (bpNonnegativeField a "nationalPensionA").isNone) then none else
       match bpRecognizedIncome g with
       | none => none
       | some ria =>
@@ -408,8 +410,8 @@ def basicPension : BenefitRule :=
           else (if couple then 3648000 else 2280000)
         if ria > cutoff then some 0 else
         let each := el.map fun a =>
-          if boolField a "basicPensionFullAmount" then b else
-          bpAmountFor g.year (intField a "nationalPensionBenefit") (intField a "nationalPensionA")
+          if TaxKernel.K.«basicPensionFullAmount».bool a then b else
+          bpAmountFor g.year (TaxKernel.K.«nationalPensionBenefit».int a) (TaxKernel.K.«nationalPensionA».int a)
         let both := couple && el.length == 2
         let reduced := each.map fun x => if both then bpWon10 (x * 8 / 10) else x
         let total := reduced.foldl (· + ·) 0
@@ -426,6 +428,7 @@ def bpNotes (g : CanonGlobal) : List String :=
     ["KR 기초연금: statutory household composition, recognized monthly income (including property/locality facts), or actual nationalPensionA required; not computed"]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bpAmount 0 0 == 342510
 #guard bpAmount 513760 0 == 342510
 #guard bpAmount 513761 600000 == 342500
@@ -434,26 +437,26 @@ def bpNotes (g : CanonGlobal) : List String :=
 #guard bpAmount 600000 300001 == 313750
 #guard bpAmountFor 2026 600000 300000 == 324550
 
-/-- 소득세법 제12조 제2호 나목 (2025 & 2026; sha256 `f18fb67c...`):
+/-- 소득세법 제12조 제2호 나목 (2025 & 2026; held `law/lawgo/소득세법_20260701.txt`, sha256 `f18fb67c...`):
     "1개의 주택을 소유하는 자의 주택임대소득(제99조에 따른 기준시가가 12억원을 초과하는 주택 및 국외에 소재하는 주택의 임대소득은 제외한다)" — 비과세. -/
 def isSingleExemptHomeRent (g : CanonGlobal) : Bool :=
   if g.incomes.any (fun i => i.kind == .rent && i.foreign) then false
-  else if boolField g.raw "commercialRent" || boolField g.household.raw "commercialRent" then false
-  else if boolField g.raw "krRentExempt" || boolField g.household.raw "krRentExempt" then true
+  else if TaxKernel.K.«commercialRent@flag».bool g.raw || TaxKernel.K.«commercialRent@flag».bool g.household.raw then false
+  else if TaxKernel.K.«krRentExempt».bool g.raw || TaxKernel.K.«krRentExempt».bool g.household.raw then true
   else
-    let ra := arrField g.raw "assets"
+    let ra := TaxKernel.K.«assets».arr g.raw
     let re := g.assets.zipIdx.filter fun (a, _) => a.kind == .home || a.kind == .realEstate
-    let homesOwnedOk := match g.raw.getObjVal? "homesOwned" with
-      | .ok _ => intField g.raw "homesOwned" 1 == 1
+    let homesOwnedOk := match g.raw.getObjVal? TaxKernel.K.«homesOwned».name with
+      | .ok _ => TaxKernel.K.«homesOwned».int g.raw 1 == 1
       | .error _ => true
     match re with
     | [(a, i)] =>
       let j := ra.getD i Json.null
-      let up := strField j "usePurpose"
-      let ak := strField j "assetKind"
-      let isDwelling := (a.kind == .home || boolField j "residential" || ak == "home" || up == "mainHome") && up != "business"
-      let cty := strField j "country"
-      let isForeign := boolField j "foreign" || (cty != "" && cty != "KR")
+      let up := TaxKernel.K.«usePurpose».str j
+      let ak := TaxKernel.K.«assetKind».str j
+      let isDwelling := (a.kind == .home || TaxKernel.K.«residential».bool j || ak == "home" || up == "mainHome") && up != "business"
+      let cty := TaxKernel.K.«country».str j
+      let isForeign := TaxKernel.K.«foreign».bool j || (cty != "" && cty != "KR")
       let bench := if a.assessed > 0 then a.assessed else a.value
       homesOwnedOk && isDwelling && !isForeign && 0 < bench && bench ≤ 1200000000
     | _ => false
@@ -470,19 +473,19 @@ def copyIfMissing (src dst : Json) (k : String) : Json :=
     lsiSeq=270511] without triggering the age-70 경로우대 추가공제 under 소득세법 제51조 제1항 제1호).
     Also propagates `krRentExempt`, `krIncomeRent`, and root-level nationality/visa context to `g.household.raw`. -/
 def bpAgeFloor (g : CanonGlobal) : CanonGlobal :=
-  let claimed := bpClaimed g || boolField g.raw "basicPensionAge" || boolField g.household.raw "basicPensionAge"
-  let rawAdults := arrField g.household.raw "adults"
+  let claimed := bpClaimed g || TaxKernel.K.«basicPensionAge».bool g.raw || TaxKernel.K.«basicPensionAge».bool g.household.raw
+  let rawAdults := TaxKernel.K.«adults».arr g.household.raw
   let adults' := g.household.adults.zipIdx.map fun (a, i) =>
     let rawA := rawAdults.getD i Json.null
-    let aClaimed := claimed || boolField rawA "basicPension" || boolField rawA "basicPensionAge"
-    if aClaimed && !has rawA "age" then { a with age := max 65 a.age } else a
+    let aClaimed := claimed || TaxKernel.K.«basicPension».bool rawA || TaxKernel.K.«basicPensionAge».bool rawA
+    if aClaimed && !TaxKernel.K.«age».hasEntry rawA then { a with age := max 65 a.age } else a
   let incRent := (g.incomes.filter (·.kind == .rent)).foldl (fun acc x => acc + pos x.amount) 0
   let hraw0 := g.household.raw
-  let hraw1 := if isSingleExemptHomeRent g then hraw0.setObjVal! "krRentExempt" (Json.bool true) else hraw0
-  let hraw2 := if incRent > 0 then hraw1.setObjVal! "krIncomeRent" (toJson incRent) else hraw1
+  let hraw1 := if isSingleExemptHomeRent g then hraw0.setObjVal! TaxKernel.K.«krRentExempt».name (Json.bool true) else hraw0
+  let hraw2 := if incRent > 0 then hraw1.setObjVal! TaxKernel.K.«krIncomeRent».name (toJson incRent) else hraw1
   let assetSum := g.assets.foldl (fun acc a => acc + pos (if a.assessed > 0 then a.assessed else a.value)) 0
   let hraw3 := ["national", "nationality", "visa", "visaType", "sojournStatus", "foreign", "nhiPriorYear", "nhiTwoYearsAgo", "krAssetTotal", "totalAssets", "assetsTotal", "krChildNational"].foldl (fun acc k => copyIfMissing g.raw acc k) hraw2
-  let hraw4 := if assetSum > 0 && !has hraw3 "krAssetTotal" then hraw3.setObjVal! "krAssetTotal" (toJson assetSum) else hraw3
+  let hraw4 := if assetSum > 0 && !TaxKernel.K.«krAssetTotal».hasEntry hraw3 then hraw3.setObjVal! TaxKernel.K.«krAssetTotal».name (toJson assetSum) else hraw3
   { g with household := { g.household with adults := adults', raw := hraw4 } }
 
 def withCover (m : GlobalModel) : GlobalModel :=
@@ -493,6 +496,7 @@ def withCover (m : GlobalModel) : GlobalModel :=
 
 def dated : DatedModel := { base := withCover KrGlobal.model, years := [withCover KrGlobal.Y2026.model] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 #guard t55 100000000 == 19560000
 #guard t26 1000000000 == 240000000
@@ -502,3 +506,16 @@ def dated : DatedModel := { base := withCover KrGlobal.model, years := [withCove
 #guard homeCgt (Json.mkObj [("homesOwned", (1 : Nat))]) { kind := .home, proceeds := 1100000000, cost := 500000000, heldMonths := 60 } == 0
 
 end KrGlobal.Cover
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: 10000 bp = 100 %, so 2,000 bp of 250,000 is 50,000)
+example : KrGlobal.Cover.mulBp 250000 2000 = 50000 := by decide
+-- provenance: property (independent expected value: 10000 bp = 100 % leaves the amount unchanged)
+example : KrGlobal.Cover.mulBp 12345 10000 = 12345 := by decide
+-- provenance: property (independent expected value: 1 bp of 10,000 is 1)
+example : KrGlobal.Cover.mulBp 10000 1 = 1 := by decide
+-- provenance: property (independent expected value: rounding to the nearest unit, 1 x 0.4999 = 0.4999 -> 0 and 1 x 0.5001 = 0.5001 -> 1)
+example : KrGlobal.Cover.mulBp 1 4999 = 0 := by decide
+example : KrGlobal.Cover.mulBp 1 5001 = 1 := by decide
+-- B1 helper tests: end

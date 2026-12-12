@@ -1,4 +1,6 @@
 import SnTax.Params
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Senegal 2025: impôt sur le revenu (IR), TRIMF, final withholdings on investment income
@@ -86,8 +88,8 @@ structure Person where
 suivantes jusqu'à la 3ème inclusivement ». Carry-ins are unused losses of this taxpayer's same activity. -/
 def professionalProfit (net : Int) (year : Nat) (losses : Array Lean.Json) : Int :=
   let carried := losses.foldl (fun balance entry =>
-    let age := (year : Int) - intField entry "year"
-    if 0 < age && age ≤ 3 then balance + pos (intField entry "amount") else balance) (0 : Int)
+    let age := (year : Int) - TaxKernel.K.«year».int entry
+    if 0 < age && age ≤ 3 then balance + pos (TaxKernel.K.«amount».int entry) else balance) (0 : Int)
   pos (net - carried)
 
 /-- CGI art. 259(2): a resident's net gain on a personal sale of shares to a third party during the
@@ -99,10 +101,10 @@ default is an ordinary personal domestic share; the amount is the statutory net 
 Unlisted property-rich company shares (art. 259(3)) and other gain kinds are not assessed here. -/
 def personalShareGainTax (c : Canon) : Option Int :=
   let kind := (c.str? "snCapitalGainKind").getD "personalShares"
-  let shareBp := intField c.raw "snFamilyPeakProfitShareBp5y"
+  let shareBp := TaxKernel.K.«snFamilyPeakProfitShareBp5y».int c.raw
   if (kind != "personalShares" && kind != "annuallyTaxedPartnershipShares") || shareBp < 0 || shareBp > BP then none
   else
-    let familyTest := boolField c.raw "snFamilyManagement5y" false && shareBp > 2500
+    let familyTest := TaxKernel.K.«snFamilyManagement5y».bool c.raw false && shareBp > 2500
     let divisor : Int := if familyTest || kind == "annuallyTaxedPartnershipShares" then 3 else 2
     some (divR .down (pos c.capitalGains * 2500) (BP * divisor))
 
@@ -114,14 +116,14 @@ def out (c : Canon) : Out :=
   let n := c.adults.length
   -- rents of a couple split equally between the spouses (reading: joint ownership)
   let rentShare : List Int := if n == 2 then [half1 rentForIr, half2 rentForIr] else [rentForIr]
-  let adultInputs := arrField c.raw "adults"
+  let adultInputs := TaxKernel.K.«adults».arr c.raw
   let people : List Person := (c.adults.zip rentShare).zipIdx.map fun ((a, r), adultIndex) =>
-    let losses := arrField (adultInputs[adultIndex]?.getD .null) "snOrdinaryProfessionalLosses"
+    let losses := TaxKernel.K.«snOrdinaryProfessionalLosses».arr (adultInputs[adultIndex]?.getD .null)
     { wages := a.wages, pension := a.pension, se := professionalProfit a.selfEmployment c.year losses, rentNet := rentalNet r,
       hasIncome := a.wages > 0 || a.pension > 0 || a.selfEmployment > 0 || r > 0 }
   let earners := people.filter (·.hasIncome)
   let married := c.married && n == 2
-  let childrenInput := arrField c.raw "children"
+  let childrenInput := TaxKernel.K.«children».arr c.raw
   let dependentMinors (adultIndex : Nat) : Int :=
     let key := if adultIndex == 0 then "snDependentAdult1" else "snDependentAdult2"
     let defaultLink := adultIndex == 0 || married

@@ -1,6 +1,6 @@
 import PtGlobal.Y2026.Pit.Household
 
--- Copied from the vendored 1.x `PTTax/Withholding.lean` (namespace PTTax26); only the
+-- Copied from the vendored 1.x `PTTax/Withholding.lean` by y2026/tools/pit_copy.py (namespace PTTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Withholding on wages, mainland 2025 (CIRS art. 99-F; Despachos 236-A/2025 and 8464-A/2025)
@@ -12,7 +12,7 @@ copy of the art. 70 mínimo de existência).
 Sources (AT): Circular 2/2025 (tables of Despacho 236-A/2025, paid 1 January - 31 July 2025); Circular 4/2025
 (Despacho 8464-A/2025 as published 22 July 2025: tables I-A... for 1 August - 30 September, tables I... from
 1 October); Circular 7/2025 (the same after Declaração de Retificação n.º 815/2025/2, DR 2.ª série n.º 166,
-29 August 2025). Text, parsed into `refs/withholding_2025.json`.
+29 August 2025). Text in `law/Circular_*_2025.txt`, parsed into `refs/withholding_2025.json`.
 
 Money in cents; rates in bp (two decimals of a percent); multipliers ×100 (2,60 → 260).
 -/
@@ -84,15 +84,18 @@ def tabIAug : List WLine :=
    ⟨some 554700, 1389, .value 34477, 2143⟩, ⟨some 2022100, 4495, .value 206767, 2143⟩,
    ⟨none, 4717, .value 251658, 2143⟩]
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Spot value printed in the October table's last column ("Taxa efetiva mensal de retenção no limite do
 escalão"): 992 € → 5,4 % (53,57 €). -/
 theorem tabIOct_992 : wh tabIOct 99200 0 = 5357 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- One cent more pay above 992 € raises the October withholding by 41 cents (rectified table) ... -/
 theorem tabIOct_jump_992 : wh tabIOct 99201 0 = wh tabIOct 99200 0 + 41 := by decide
 /-- ... and, as first published, lowered it by 56 cents: the rectification moved the jump, it did not remove it.
 Continuity at 992 € needs K = 1 207,45 (neither 1 205,71 nor 1 208,71). -/
 theorem tabIOctOrig_jump_992 : wh tabIOctOrig 99201 0 + 56 = wh tabIOctOrig 99200 0 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The January table falls by 34 cents at the same point. -/
 theorem tabIJan_jump_992 : wh tabIJan 99201 0 + 34 = wh tabIJan 99200 0 := by decide
 
@@ -101,6 +104,7 @@ sempre objeto de retenção autónoma"): 8 payments on the January table (Jan-Ju
 2 on the August table, 4 on the October table (Oct-Dec and the subsídio de Natal). -/
 def withheld2025 (r : Int) : Int := 8 * wh tabIJan r 0 + 2 * wh tabIAug r 0 + 4 * wh tabIOct r 0
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The August-September cut is a multiple of what January-July over-withheld (relative to the October table):
 at 2 000 €/month, Jan-Jul (8 payments) over-withheld 8 × 7,91 = 63,28 €, and August-September withheld
 2 × 296,23 = 592,46 € less than the October table: 9,4 times as much. -/
@@ -108,8 +112,11 @@ theorem compensation_2000 :
     8 * (wh tabIJan 200000 0 - wh tabIOct 200000 0) = 6328 ∧
     2 * (wh tabIOct 200000 0 - wh tabIAug 200000 0) = 59246 := by decide
 
-/-- The 2025 total at 2 000 €/month: 3 924,22 € withheld (the statute's IRS for this single employee with the
-art. 78-B maximum is 4 128,91 €: `results/withholding_2025.json`). -/
+-- provenance: official-example (cited, unverified)
+/-- Regression pin, not an independent check: this model's 2025 withholding total at 2 000 €/month is 3 924,22 €. The
+number was computed by the model itself (no official worked example gives it), so the theorem only detects a later
+change; the model's own statute IRS for the same employee with the art. 78-B maximum is 4 128,91 €
+(`results/withholding_2025.json`). -/
 theorem withheld2025_2000 : withheld2025 200000 = 392422 := by decide
 
 /-! ## Withholding tables for 2026 (mainland)
@@ -148,6 +155,7 @@ def wh26 (r : Int) (married singleHolder : Bool) (n : Int) : Int :=
 
 -- the circular's own checks: the effective rate at the top of a band ("Taxa efetiva mensal de retenção no limite do
 -- escalão": 13,5 % at 1 819,00; 16,0 % at 2 119,00 in Tabela I; 8,5 % at 1 962,00 in Tabela III)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wh tabI26 181900 0 == 24505 ∧ wh tabI26 211900 0 == 33835 ∧ wh tabIII26 196200 0 == 16671
 #guard wh tabI26 92000 0 == 0 ∧ wh26 150000 false false 1 == wh tabII26 150000 1
 

@@ -4,6 +4,8 @@ import NoGlobal.Y2026.Model
 import NoGlobal.CxeConcepts
 import NoGlobal.HouseholdConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # NO: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -25,14 +27,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -52,9 +54,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -88,12 +90,12 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let raw := g.raw.getObjValD "company"
-  let dom := pos (co.dividendsReceived - pos (intField raw "foreignDividendsReceived" 0))
-  let group := raw.getObjValD "noDomesticDividendGroup"
-  let capital := intField group "capitalBpAtYearEnd"
-  let votes := intField group "votesBpAtYearEnd"
-  if boolField group "allPayersInQualifyingGroupAtYearEnd" &&
+  let raw := g.raw.getObjValD TaxKernel.K.«company».name
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int raw 0))
+  let group := raw.getObjValD TaxKernel.K.«noDomesticDividendGroup».name
+  let capital := TaxKernel.K.«capitalBpAtYearEnd».int group
+  let votes := TaxKernel.K.«votesBpAtYearEnd».int group
+  if TaxKernel.K.«allPayersInQualifyingGroupAtYearEnd».bool group &&
       9000 < capital && capital ≤ 10000 && 9000 < votes && votes ≤ 10000 then dom
   else if 0 ≤ co.participationBp then pct 9700 dom
   else 0
@@ -137,16 +139,16 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
 
 /-- Barnetrygdloven § 10; Stortinget vedtak 1199 (2025): «500 kroner per måned … fra 1. oktober 2025».
 Vedtak 104 for 2026: «500 kroner per måned fra 1. januar til 31. januar 2026» and
 «Fra 1. februar til 31. desember … 512 kroner per måned». The child record lists calendar
 months for which this household is legally entitled to the full regional supplement. -/
 private def regionalChildBenefit (canon : Canon) : Int :=
-  (arrField canon.raw "children").foldl (fun total child =>
-    let months := arrField child "noRegionalChildBenefitMonths"
+  (TaxKernel.K.«children».arr canon.raw).foldl (fun total child =>
+    let months := TaxKernel.K.«noRegionalChildBenefitMonths».arr child
     (List.range 12).foldl (fun accrued index =>
       let month := index + 1
       let rate :=
@@ -159,8 +161,8 @@ private def regionalChildBenefit (canon : Canon) : Int :=
 private def withRegionalChildBenefit (canon : Canon) (pitOutput : Json) : Json :=
   let supplement := regionalChildBenefit canon
   if supplement == 0 then pitOutput else
-    let detail := (pitOutput.getObjValD "detail").setObjVal! "regionalChildBenefit" (toJson supplement)
-    (pitOutput.setObjVal! "benefits" (toJson (intField pitOutput "benefits" + supplement))).setObjVal! "detail" detail
+    let detail := (pitOutput.getObjValD TaxKernel.K.«detail».name).setObjVal! TaxKernel.K.«regionalChildBenefit».name (toJson supplement)
+    (pitOutput.setObjVal! TaxKernel.K.«benefits».name (toJson (TaxKernel.K.«benefits».int pitOutput + supplement))).setObjVal! TaxKernel.K.«detail».name detail
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with

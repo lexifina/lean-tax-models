@@ -1,6 +1,8 @@
 import FiGlobal.Pit
 import FiGlobal.Model
 import FiGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! National Finland,2025/2026. TyEL395/2006 sections5,72,153:
 "sitä palkkaa, jota vastaavasta työstä Suomessa olisi maksettava";
@@ -74,30 +76,30 @@ def healthEligibleAdult (j : Json) : Bool :=
 
 def markCanon (c : Canon) : Canon :=
   if c.year != 2025 && c.year != 2026 then c else
-  let js := (arrField c.raw "adults").toList
+  let js := (TaxKernel.K.«adults».arr c.raw).toList
   if !js.any (fun j => eligibleAdult j || unemploymentEligibleAdult j || healthEligibleAdult j) then c else
   let marked := js.zipIdx.map fun (j, i) =>
     let fallback := 100 * ((c.adults[i]?).map (fun a => a.wages)).getD 0
     let wages := pos (FiTax.centsField j "wages" fallback)
     let pensionMarked := if !eligibleAdult j then j else
       let foreign := pos (FiTax.centsField j "fiForeignPensionInsuranceWages" 0)
-      j.setObjVal! "fiEmployeePensionInsuranceAssessmentBase"
+      j.setObjVal! TaxKernel.K.«fiEmployeePensionInsuranceAssessmentBase».name
         (.num { mantissa := wages + foreign, exponent := 2 }) -- TyEL72;TVL96(1).
     let unempMarked := if !unemploymentEligibleAdult j then pensionMarked else
       let foreign := pos (FiTax.centsField j "fiForeignUnemploymentInsuranceWages" 0)
-      pensionMarked.setObjVal! "fiEmployeeUnemploymentInsuranceAssessmentBase"
+      pensionMarked.setObjVal! TaxKernel.K.«fiEmployeeUnemploymentInsuranceAssessmentBase».name
         (.num { mantissa := wages + foreign, exponent := 2 }) --555/1998 section19(3);TVL96(1).
     if !healthEligibleAdult j then unempMarked else
       let foreign := pos (FiTax.centsField j "fiForeignHealthInsuranceWages" 0)
-      unempMarked.setObjVal! "fiEmployeeHealthInsuranceAssessmentBase"
+      unempMarked.setObjVal! TaxKernel.K.«fiEmployeeHealthInsuranceAssessmentBase».name
         (.num { mantissa := wages + foreign, exponent := 2 }) -- SVL 1224/2004 18:15,17-18; TVL 96(1).
-  { c with raw := c.raw.setObjVal! "adults" (.arr marked.toArray) }
+  { c with raw := c.raw.setObjVal! TaxKernel.K.«adults».name (.arr marked.toArray) }
 
 def markGlobal (g : CanonGlobal) : CanonGlobal :=
   if g.entity == .company || (g.year != 2025 && g.year != 2026) then g else
   let c := markCanon g.household
-  let raw := match g.raw.getObjVal? "household" with
-    | .ok (.obj _) => g.raw.setObjVal! "household" c.raw
+  let raw := match g.raw.getObjVal? TaxKernel.K.«household».name with
+    | .ok (.obj _) => g.raw.setObjVal! TaxKernel.K.«household».name c.raw
     | _ => g.raw
   { g with household := c, raw := raw }
 

@@ -1,10 +1,12 @@
 import TaxKernel.Global
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # JP: foreign-source income of a resident (`incomes` records with `foreign: true`), 2025 and 2026 keys
 
-所得税法 (e-Gov text in force 2025-07-01):
+所得税法 (e-Gov text in force 2025-07-01, `jp/law/egov/shotokuzei_2025-07-01.txt`):
 * 第七条第一項第一号: 非永住者以外の居住者 is taxed on 「全ての所得」. Pay from abroad is 給与所得 with the other pay (第二十八条);
   interest and dividends received abroad without a paying agent in Japan are outside the separate withholding taxation
   of 租税特別措置法 第三条, 第八条の四 and enter 総所得金額 (第二十二条, 第八十九条), dividends without the 配当控除 of
@@ -34,49 +36,49 @@ structure Rec where
   tax : Int
 
 def kindOf (j : Json) : String :=
-  match strField j "kind" with
+  match TaxKernel.K.«kind».str j with
   | "dividends" => "dividend" | "employment" => "wages" | "salary" => "wages" | s => s
 
 def incomeRecs (g : CanonGlobal) : List Json :=
-  let a := arrField g.raw "incomes"
-  (if a.size > 0 then a else arrField g.household.raw "incomes").toList
+  let a := TaxKernel.K.«incomes».arr g.raw
+  (if a.size > 0 then a else TaxKernel.K.«incomes».arr g.household.raw).toList
 
-def adultsJ (g : CanonGlobal) : List Json := (arrField g.household.raw "adults").toList
+def adultsJ (g : CanonGlobal) : List Json := (TaxKernel.K.«adults».arr g.household.raw).toList
 
 def yearsIn (a : Json) : Option Int :=
-  match a.getObjVal? "yearsResidentInLastTen" with
+  match a.getObjVal? TaxKernel.K.«yearsResidentInLastTen».name with
   | .ok v => v.getInt?.toOption
   | _ => none
 
 /-- the short-term foreign resident: five years or less in the last ten and a stated nationality other than this state -/
 def shortTerm (a : Json) : Bool :=
-  let nat := strField a "nationality"
+  let nat := TaxKernel.K.«nationality».str a
   match yearsIn a with
-  | some n => decide (n ≤ 5) && nat != "" && nat != "JP" && !(boolField a "national" false)
+  | some n => decide (n ≤ 5) && nat != "" && nat != "JP" && !(TaxKernel.K.«national».bool a false)
   | none => false
 
 def nonResident (g : CanonGlobal) : Bool :=
-  (adultsJ g).any fun a => !(boolField a "resident" true) || !(boolField a "taxResident" true)
+  (adultsJ g).any fun a => !(TaxKernel.K.«resident».bool a true) || !(TaxKernel.K.«taxResident».bool a true)
 
 def recs (g : CanonGlobal) : List Rec :=
   let as := adultsJ g
   (incomeRecs g).filterMap fun j =>
     let k := kindOf j
-    let x := intField j "amount"
-    if !(boolField j "foreign" false) || x ≤ 0 || !(["wages", "interest", "dividend"].contains k) then none else
-    let p := natField j "person"
-    let t := if shortTerm (as.getD p Json.null) then min x (max 0 (intField j "remittedAmount")) else x
-    let ft := max 0 (intField j "withheld")
+    let x := TaxKernel.K.«amount».int j
+    if !(TaxKernel.K.«foreign».bool j false) || x ≤ 0 || !(["wages", "interest", "dividend"].contains k) then none else
+    let p := TaxKernel.K.«person».nat j
+    let t := if shortTerm (as.getD p Json.null) then min x (max 0 (TaxKernel.K.«remittedAmount».int j)) else x
+    let ft := max 0 (TaxKernel.K.«withheld».int j)
     some { person := p, kind := k, amount := x, taxable := t, tax := if t == x then ft else ft * t / x }
 
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 def persons (o : Json) : List Json :=
-  match o.getObjVal? "detail" with
-  | .ok d => (arrField d "persons").toList
+  match o.getObjVal? TaxKernel.K.«detail».name with
+  | .ok d => (TaxKernel.K.«persons».arr d).toList
   | _ => []
 
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -90,12 +92,12 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let o1 := m.pit args c1
   let add := jsonIncomeTax o1 - jsonIncomeTax (m.pit args c)
   let ps := persons o1
-  let tax := isum (ps.map fun p => pos (intField p "taxBeforeCredits_sanshutsuZei"))
-  let total := isum (ps.map fun p => pos (intField p "totalIncome_gokeiShotoku"))
+  let tax := isum (ps.map fun p => pos (TaxKernel.K.«taxBeforeCredits_sanshutsuZei».int p))
+  let total := isum (ps.map fun p => pos (TaxKernel.K.«totalIncome_gokeiShotoku».int p))
   let earned := isum (ps.zipIdx.map fun (p, i) =>
     let fw := isum (((rs.filter fun r => r.kind == "wages" && r.person == i)).map (·.taxable))
-    let w := intField p "wages"
-    if w ≤ 0 then 0 else pos (intField p "salaryIncome_kyuyoShotoku") * (min fw w) / w)
+    let w := TaxKernel.K.«wages».int p
+    if w ≤ 0 then 0 else pos (TaxKernel.K.«salaryIncome_kyuyoShotoku».int p) * (min fw w) / w)
   let finc := min total (fin + earned)
   let limit := if total ≤ 0 then 0 else tax * finc / total
   let ftax := isum (rs.map (·.tax))

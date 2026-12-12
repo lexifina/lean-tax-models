@@ -1,10 +1,11 @@
 import TaxKernel.Global.LineGuard
+import TaxKernel.Keys
 
 namespace TdGlobal.EventYear
 open Lean TaxKernel.Global
 
 def ofRow (fallback : Nat) (row : Json) : Option Nat := do
-  let year ← match row.getObjVal? "date" with
+  let year ← match row.getObjVal? TaxKernel.K.«date».name with
     | .error _ => some fallback
     | .ok value => do
       let text ← value.getStr?.toOption

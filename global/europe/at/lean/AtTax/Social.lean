@@ -31,7 +31,7 @@ structure EmpSV where
   ak : Int := 0
   wbf : Int := 0
   /-- the employee's contribution as withheld: the total rate on the base, rounded once (the branches above are
-  rounded separately for information only; the BMF calculator rounds the total, `test set/bmf_grid.py`) -/
+  rounded separately for information only; the BMF calculator rounds the total, `harness/bmf_grid.py`) -/
   tot : Int := 0
   deriving Repr, Inhabited
 

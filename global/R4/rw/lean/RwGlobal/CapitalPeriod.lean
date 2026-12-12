@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace RwGlobal.CapitalPeriod
 open Lean TaxKernel TaxKernel.Global
@@ -10,13 +12,13 @@ private def calendar (year : Nat) (value : Json) : Option Bool :=
   | _ => none
 
 private def period (g : CanonGlobal) (record : Json) : Option Bool :=
-  let explicit := (record.getObjVal? "date").toOption.getD Json.null
-  let fallback := (g.raw.getObjVal? "date").toOption.getD Json.null
+  let explicit := (record.getObjVal? TaxKernel.K.«date».name).toOption.getD Json.null
+  let fallback := (g.raw.getObjVal? TaxKernel.K.«date».name).toOption.getD Json.null
   calendar g.year (if explicit == Json.null then fallback else explicit)
 
 private def decisions (g : CanonGlobal) (kind : IncomeKind) : List (String × Option Bool × Int) :=
   if g.entity == .company then [] else
-  let records := arrField g.raw "incomes"
+  let records := TaxKernel.K.«incomes».arr g.raw
   g.incomes.zipIdx.filterMap fun (item, index) => do
     guard (item.kind == kind && !item.foreign)
     let record ← records[index]?

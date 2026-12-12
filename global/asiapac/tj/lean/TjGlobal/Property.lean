@@ -1,11 +1,13 @@
 import TjGlobal.Pit
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tajikistan 2025: tax on real estate of individuals (4100), per m²
 
 Tax Code of the Republic of Tajikistan (2021), edition of 14 May 2025, Tajik original and the Tax Committee's English text
-(`tc_en_20250514.txt`), ch. 48 §1:
+(`world/B05-former-ussr/tj/law/tc_tj_20250514.txt`, `tc_en_20250514.txt`), ch. 48 §1:
 * **art. 344**: payers are individuals and legal entities owning or using immovable property; **art. 346 (1)**: base = the
   area occupied (each floor separately); (2) auxiliary premises of individuals 50 %;
 * **art. 348 (1) 1)**: residential buildings and their auxiliary buildings, as % of the indicator for calculations per m²
@@ -64,13 +66,13 @@ def realTaxAt (annualIndicator : Int) (region : String) (area : Int) : Int :=
 def realTax := realTaxAt indicator
 
 private def propertyAsset (g : CanonGlobal) (index : Nat) : Lean.Json :=
-  (arrField g.raw "assets").toList.getD index Lean.Json.null
+  (TaxKernel.K.«assets».arr g.raw).toList.getD index Lean.Json.null
 
 /-- The asset's floor area from the line's raw JSON (`"areaM2"`; 0 when absent), as R5 AZ/GE/DZ. -/
-def areaOf (g : CanonGlobal) (i : Nat) : Int := intField (propertyAsset g i) "areaM2"
+def areaOf (g : CanonGlobal) (i : Nat) : Int := TaxKernel.K.«areaM2».int (propertyAsset g i)
 
 private def domesticLocation (asset : Lean.Json) : Bool :=
-  !boolField asset "foreign" && match asset.getObjValD "situs" with
+  !TaxKernel.K.«foreign».bool asset && match asset.getObjValD TaxKernel.K.«situs».name with
     | .null => true
     | .str country => country.isEmpty || country.toUpper == "TJ"
     | _ => false
@@ -80,11 +82,11 @@ private def hasUnlocatedHome (g : CanonGlobal) : Bool :=
     holding.kind == .home && !domesticLocation (propertyAsset g index)
 
 def hasFlatProfile (g : CanonGlobal) : Bool :=
-  g.entity == .household && strField (g.raw.getObjValD "property") "dwelling" == "flat"
+  g.entity == .household && TaxKernel.K.«dwelling».str (g.raw.getObjValD TaxKernel.K.«property».name) == "flat"
 
 private def flatPlace (record : Lean.Json) : Option String := do
-  let zone ← (record.getObjValD "zone").getStr?.toOption <|> (if record.getObjValD "zone" == .null then some "" else none)
-  let locality ← (record.getObjValD "locality").getStr?.toOption <|> (if record.getObjValD "locality" == .null then some "" else none)
+  let zone ← (record.getObjValD TaxKernel.K.«zone».name).getStr?.toOption <|> (if record.getObjValD TaxKernel.K.«zone».name == .null then some "" else none)
+  let locality ← (record.getObjValD TaxKernel.K.«locality».name).getStr?.toOption <|> (if record.getObjValD TaxKernel.K.«locality».name == .null then some "" else none)
   let place := if locality.isEmpty then zone else locality
   guard (coef10 place > 0)
   guard (zone.isEmpty || locality.isEmpty || zone == locality || ((zone.startsWith "group" || locality.startsWith "group") && coef10 zone == coef10 locality))
@@ -92,14 +94,14 @@ private def flatPlace (record : Lean.Json) : Option String := do
 
 private def flatFacts (g : CanonGlobal) : Option (String × Int) := do
   guard (hasFlatProfile g && !g.assets.any (fun holding => holding.kind == .home || holding.kind == .realEstate))
-  let record := g.raw.getObjValD "property"
-  let area ← (record.getObjValD "builtArea").getInt?.toOption
+  let record := g.raw.getObjValD TaxKernel.K.«property».name
+  let area ← (record.getObjValD TaxKernel.K.«builtArea».name).getInt?.toOption
   guard (0 < area && area < 90 && domesticLocation record)
-  guard ([Lean.Json.null, .bool false].contains (record.getObjValD "foreign"))
-  guard ([Lean.Json.null, .arr #[]].contains (record.getObjValD "transfers"))
-  guard ([Lean.Json.null, .str "flat"].contains (record.getObjValD "buildingKind"))
-  guard (record.getObjValD "use" == .str "residential" ||
-    (record.getObjValD "use" == .null && record.getObjValD "ownerOccupied" == .bool true))
+  guard ([Lean.Json.null, .bool false].contains (record.getObjValD TaxKernel.K.«foreign».name))
+  guard ([Lean.Json.null, .arr #[]].contains (record.getObjValD TaxKernel.K.«transfers».name))
+  guard ([Lean.Json.null, .str "flat"].contains (record.getObjValD TaxKernel.K.«buildingKind».name))
+  guard (record.getObjValD TaxKernel.K.«use».name == .str "residential" ||
+    (record.getObjValD TaxKernel.K.«use».name == .null && record.getObjValD TaxKernel.K.«ownerOccupied».name == .bool true))
   let place ← flatPlace record
   return (place, area)
 
@@ -124,6 +126,7 @@ def realFamily (annualIndicator : Int) (budgetSource : String) : Family :=
 
 def realF := realFamily indicator "Budget Law 2025 art. 23 (1)"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard realTax "dushanbe" 100 == 232
 #guard realTax "kulob" 250 == 606
 #guard realTax "group7" 50 == 11
@@ -143,6 +146,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company then ["real estate and land tax of legal entities not computed"] else [])
   ++ (if !g.vehicles.isEmpty then ["5200 motor vehicle tax (Tax Code arts. 357-362) is not computed; no vehicle tax amount is reported"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.length == 0
 
 end TjGlobal.Property

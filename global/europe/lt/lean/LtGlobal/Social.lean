@@ -1,9 +1,10 @@
 import LtGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # LT 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Source: VSDFV (Sodra), "Įmokų tarifai, taikomi už samdomus darbuotojus", sodra.lt as captured by copy of 2026-10-09 (kept by the 1.x model): section "Kokios yra socialinio draudimo rūšys ir kokie tarifai yra taikomi 2025 m.?".
+Source: VSDFV (Sodra), "Įmokų tarifai, taikomi už samdomus darbuotojus", sodra.lt as captured by the Internet Archive on 2026-10-09 (`baltic/lt/refs/sodra_samdomi_wb.html`, kept by the 1.x model): section "Kokios yra socialinio draudimo rūšys ir kokie tarifai yra taikomi 2025 m.?".
 * "Darbdavio įmokos Nedarbo socialinis draudimas: Neterminuota darbo sutartis – 1,31 proc. Terminuota darbo sutartis – 2,03 proc."
 * "Nelaimingų atsitikimų ir profesinių ligų socialinis draudimas 2025 m.: ... Įprastai įmonė priklauso pirmajai draudėjų grupei. I grupė – 0,14 proc."
 * "Įmoka į Garantinį fondą 0,16 proc. nuo asmeniui priskaičiuoto darbo užmokesčio." "Įmokas į Ilgalaikio darbo išmokų fondą 0,16 proc. nuo asmeniui priskaičiuoto darbo užmokesčio"
@@ -13,9 +14,21 @@ namespace LtGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Nedarbo socialinis draudimas (darbdavys)", sched := Schedule.flat 131, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { name := "Nelaimingų atsitikimų ir profesinių ligų socialinis draudimas", sched := Schedule.flat 14, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 def c2 : Contribution := { name := "Įmoka į Garantinį fondą", sched := Schedule.flat 16, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
 def c3 : Contribution := { name := "Įmoka į Ilgalaikio darbo išmokų fondą", sched := Schedule.flat 16, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "Sodra įmokų tarifai 2025: neterminuota darbo sutartis 1,31 proc."),
@@ -81,13 +94,14 @@ def families2026 : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["LT 2200/3000: Sodra 2025 & 2026 rates pages (copy of 2026-10-09, 2026-11-11) and VMI 2026 GPM/VSD guide (VSDĮ 10 str. 3 d. MMA floor)"]
+def notes : List String := ["LT 2200/3000: Sodra 2025 & 2026 rates pages (Internet Archive 2026-10-09, 2026-11-11) and VMI 2026 GPM/VSD guide (VSDĮ 10 str. 3 d. MMA floor)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) then ["fixed-term contracts (2,03 %), accident groups II-IV, and multi-employer / disability / maternity-childcare exceptions to the VSDĮ 10 str. 3 d. MMA floor not modelled; indefinite contract and group I taken"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees; VSDĮ 10 str. 3 d. MMA floor not applied to aggregate company payroll (employee ages and other-employer insurance not given)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard empDue mma2025 { age := 41, wages := 399 } == (12456, 220, 2351)
 #guard empDue mma2025 { age := 22, wages := 6416 } == (6416, 114, 0)
 #guard empDue mma2025 { age := 68, wages := 6000, pension := 5000 } == (6000, 106, 0)
@@ -96,6 +110,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard empDue mma2026 { age := 22, wages := 6000 } == (6000, 106, 0)
 #guard empDue mma2026 { age := 40, wages := 20603 } == (20603, 365, 0)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 655
 #guard c0.amount 200000 == 2620
 #guard c1.amount 50000 == 70

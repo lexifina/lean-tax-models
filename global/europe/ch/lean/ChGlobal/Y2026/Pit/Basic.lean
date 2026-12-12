@@ -1,6 +1,6 @@
 import ChGlobal.Y2026.Pit.Assess
 
--- Copied from the vendored 1.x `ChTax/Basic.lean` (namespace ChTax26); only the
+-- Copied from the vendored 1.x `ChTax/Basic.lean` by y2026/tools/pit_copy.py (namespace ChTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Switzerland (federal + canton and City of Zürich), 2025: the household in, the contract out
@@ -36,7 +36,7 @@ structure Opts where
   allowInIncome : Bool := true
   deriving Repr, Inhabited
 
-partial def parseOpts : List String → Opts → Opts
+def parseOpts : List String → Opts → Opts
   | "--oecd" :: r, o => parseOpts r { o with oecd := true, bandsum := true }
   | "--bandsum" :: r, o => parseOpts r { o with bandsum := true }
   | "--canton-only" :: r, o => parseOpts r { o with cantonOnly := true }
@@ -246,7 +246,7 @@ def out (o : Opts) (c : Canon) : Out :=
          ["self-employment: AHV contributions on the reported amount (no AHVV Art. 9 Abs. 4 grossing-up), IV/EO scale proportional"] else [])
     ++ (if !earner && n > 0 then ["family allowances as a non-employed household (FamZG Art. 19): no EL assumed; income test on federal taxable income"] else [])
     ++ (if yearSupported c.year then [] else [s!"tax year {c.year} not implemented: 2025 law applied"])
-    -- Y2026
+    -- Y2026 (builder 2)
     ++ (if c.year = 2026 then ["Steuerperiode 2026: DBG married tariff 2026 (Art. 36 Abs. 2 at switzerland-law HEAD), Elternabzug CHF263 confirmed for2026 by DBG Art.36 Abs.2bis (Fedlex versions1January/2September2026); recipient and maintenance conditions unchanged; City of Zürich Steuerfuss 119% confirmed for 2026 (GR 2025/391, council decision 11 December 2025, Ziffer 3); BVG monetary limits confirmed for2026 by BVG Arts.7-9 and AHV/IV-BSV-SECO publication (1January2026); pension-plan allocation and eligibility assumptions unchanged; Zürich monthly family allowance amounts confirmed for2026 by EG FamZG ZH §4 (current Nachtrag127) and FamZG Art.5 (2026); annual income limits confirmed by FamZG Arts.13(3),19(2) and BSV2026 figures; recipient, education and monthly eligibility remain unverified"] else [])
     ++ ["wealth tax not modelled", "Fahrkosten/Verpflegung (DBG Art. 26 lit. a/b) not claimed", "BVG risk premiums not included"]
   Out.make c "CH" "CHF" (rpToChf fedRp) (localIncomeTax := rpToChf localRp) (employeeSocial := social)

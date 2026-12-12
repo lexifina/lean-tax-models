@@ -1,4 +1,6 @@
 import SzGlobal.MF
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace SzGlobal.WageRecords
 open TaxKernel TaxKernel.Global
@@ -21,17 +23,17 @@ def wageFamily (family : Family) : Family :=
     { family with run := fun args entity previous => family.run args (withWages entity) previous }
 
 private def employerHousingNotes (entity : CanonGlobal) : List String :=
-  if entity.entity == .household && (arrField entity.household.raw "adults").any (fun adult =>
-      match adult.getObjVal? "employerHousingValue" with
+  if entity.entity == .household && (TaxKernel.K.«adults».arr entity.household.raw).any (fun adult =>
+      match adult.getObjVal? TaxKernel.K.«employerHousingValue».name with
       | .ok (.num amount) => amount.mantissa > 0
       | _ => false) then
-    ["1100 Separate employer-provided housing valuation is not modelled (incomplete)"]
+    ["1100 Separate employer-provided housing valuation is not modelled (grade C)"]
   else []
 
 private def wageNotes (entity : CanonGlobal) : List String :=
   if entity.entity == .household && entity.incomes.any (fun income =>
       income.kind == .wages && income.amount != 0 && !ordinary entity.household income) then
-    ["1100 Separate wage records outside the ordinary domestic wage route are not modelled (incomplete)"]
+    ["1100 Separate wage records outside the ordinary domestic wage route are not modelled (grade C)"]
   else []
 
 def scope (year : GlobalModel) : GlobalModel :=

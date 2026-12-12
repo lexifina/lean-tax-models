@@ -1,41 +1,43 @@
 import FrGlobal.Pit
 import FrGlobal.HouseholdConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# FR 2025: Other family not reached (incomplete)
+# FR 2025: Other family not reached (grade C)
 
-* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
+* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read in the P7 pass; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
 * 6000 Other taxes recorded by the registry (CVAE (CGI art. 1586 ter, being phased out); CFE (CGI art. 1447); taxe d'habitation on second homes): tried the registry's row (background, not a read text); not modelled; would unlock: the statutes named in the registry row
 
-* **5200 triage**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed; national vs municipal frame to be recorded with the act
+* **5200 triage (pass 7)**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed (R1 Europe pass 7); national vs municipal frame to be recorded with the act
 
-* **6000 triage**: model (high revenue): CFE (CGI art. 1447) and CVAE (art. 1586 ter, being phased out); taxe d'habitation on second homes
+* **6000 triage (pass 7)**: model (high revenue): CFE (CGI art. 1447) and CVAE (art. 1586 ter, being phased out); taxe d'habitation on second homes
 
 
-## 5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) (kernel 2.4.0)
-Source: Barème from Service Public (DILA), page F35947 "Taxe sur les émissions de CO2 des véhicules de tourisme (malus CO2)", table for 1 March - 31 December 2025, WLTP (Légifrance and archive holds no capture of L. 421-62 in its 2025 wording); L. 421-58 to L. 421-67 read and `LEGISCTA000044599077.html`.
+## 5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) (pass 10, kernel 2.4.0, grade B)
+Source: Barème from Service Public (DILA), page F35947 "Taxe sur les émissions de CO2 des véhicules de tourisme (malus CO2)", table for 1 March - 31 December 2025, WLTP (Légifrance answers 403 and the Internet Archive holds no capture of L. 421-62 in its 2025 wording); L. 421-58 to L. 421-67 read in `fr/law/cibs_wb/LEGISCTA000044599051.html` and `LEGISCTA000044599077.html`.
 * L. 421-59: the tax is a tariff per vehicle set by its CO2 emissions in the barème of the year of first registration (WLTP: L. 421-62)
 * barème 2025 (from 1 March 2025): below 113 g/km 0 EUR; 113 g/km 50; 130 g/km 540; 150 g/km 3 119; 170 g/km 14 325; 192 g/km 67 467; above 192 g/km 70 000 (every gram in the table)
 * L. 421-67: a vehicle whose energy source is exclusively electricity, hydrogen or both is exempt
 * L. 421-60: 10 % less per started period of twelve months since first registration (used vehicles first registered abroad); L. 421-61 bis cap at 50 % of the price including taxes; L. 421-68 E85 abatements; family abatements: not applied (listed)
-* January and February 2025 used the 2024 barème (threshold 118 g/km): not split
+* January and February 2025 used the 2024 barème (threshold 118 g/km, `cibs_wb/LEGISCTA000044599051.html`): not split
 
 
-## 5200 Taxe fixe sur les certificats d'immatriculation (kernel 2.4.0)
-Source: CIBS L. 421-37 to L. 421-40, Légifrance, archived copy.
+## 5200 Taxe fixe sur les certificats d'immatriculation (pass 10, kernel 2.4.0, grade A)
+Source: CIBS L. 421-37 to L. 421-40, Légifrance via the Internet Archive (`fr/law/cibs_wb/LEGISCTA000044598993.html`).
 * L. 421-38: "Le montant de la taxe est égal à 11 €"; L. 421-39, 421-40: exempt certificates (address update, corrections, storm replacements)
 * booked once for each vehicle registered in the year; a change of holder of a used vehicle is not in the input
 
 
-## year-in-force re-cite (FT 6 Y-12)
-* malus CO2: the 2025 barème applies from 1 March 2025; January and February 2025 registrations fall under the 2024 barème (declared, not split; kept)
+## year-in-force re-cite (pass 12, FT reviewer 6 Y-12)
+* malus CO2: the 2025 barème applies from 1 March 2025; January and February 2025 registrations fall under the 2024 barème (declared, not split; grade B kept)
 
 
-## 5200 malus: first registrations before 1 March 2025 (kernel 2.6.0)
-Source: CIBS art. L. 421-62, Légifrance section LEGISCTA000044599051 as captured (version en vigueur au 15 juillet 2024).
+## 5200 malus: first registrations before 1 March 2025 (pass 14, kernel 2.6.0)
+Source: CIBS art. L. 421-62, Légifrance section LEGISCTA000044599051 as captured by the Internet Archive (version en vigueur au 15 juillet 2024, `fr/law/cibs_wb/LEGISCTA000044599051.html`).
 * L. 421-62 (modified by loi n° 2023-1322 du 29 décembre 2023, art. 97) gives the WLTP barème for the years from 2024: 0 below 117 g/km, 50 euros at 118 g/km, rising by the gram to 55 023 euros at 193 g/km, 60 000 euros above (the text lists no line for 117 g/km itself; it is read with the 0 band)
-* the next change is the 2025 finance law's barème, applied to first registrations from 1 March 2025; so a car first registered in January or February 2025 pays the 2024 barème, and a 2025 car whose month is not given is incomplete
+* the next change is the 2025 finance law's barème, applied to first registrations from 1 March 2025 (pass 10); so a car first registered in January or February 2025 pays the 2024 barème, and a 2025 car whose month is not given is grade C
 * Hand check (case fr-veh-feb): petrol car of 150 g/km first registered in February 2025: 2 205 euros (+ taxe fixe 11); case fr-veh-apr (April): 3 119 euros (+ 11)
 -/
 
@@ -44,7 +46,7 @@ open TaxKernel TaxKernel.Global
 
 /-- CIBS L. 421-62, barème WLTP for vehicles first registered from 1 March to 31 December 2025 (euros): below 113 g/km 0,
 113 g/km 50, …, 192 g/km 67 467, above 192 g/km 70 000 -/
-def p10frMalus : QtyTable := QtyTable.ofCeilings [(112, 0), (113, 50), (114, 75), (115, 100), (116, 125), (117, 150), (118, 170), (119, 190), (120, 210), (121, 230), (122, 240), (123, 260), (124, 280), (125, 310), (126, 330), (127, 360), (128, 400), (129, 450), (130, 540), (131, 650), (132, 740), (133, 818), (134, 898), (135, 983), (136, 1074), (137, 1172), (138, 1276), (139, 1386), (140, 1504), (141, 1629), (142, 1761), (143, 1901), (144, 2049), (145, 2205), (146, 2370), (147, 2544), (148, 2726), (149, 2918), (150, 3119), (151, 3331), (152, 3552), (153, 3784), (154, 4026), (155, 4279), (156, 4543), (157, 4818), (158, 5105), (159, 5404), (160, 5715), (161, 6126), (162, 6537), (163, 7248), (164, 7959), (165, 8770), (166, 9681), (167, 10692), (168, 11803), (169, 13014), (170, 14325), (171, 15736), (172, 17247), (173, 18858), (174, 20569), (175, 22380), (176, 24291), (177, 26302), (178, 28413), (179, 30624), (180, 32935), (181, 35346), (182, 37857), (183, 40468), (184, 43179), (185, 45990), (186, 48901), (187, 51912), (188, 55023), (189, 58134), (190, 61245), (191, 64356), (192, 67467)] 70000
+def p10frMalus : QtyTable := QtyTable.ofCeilings [(112, 0), (113, 50), (114, 75), (115, 100), (116, 125), (117, 150), (118, 170), (119, 190), (120, 210), (121, 230), (122, 240), (123, 260), (124, 280), (125, 310), (126, 330), (127, 360), (128, 400), (129, 450), (130, 540), (131, 650), (132, 740), (133, 818), (134, 898), (135, 983), (136, 1074), (137, 1172), (138, 1276), (139, 1386), (140, 1504), (141, 1629), (142, 1761), (143, 1901), (144, 2049), (145, 2205), (146, 2370), (147, 2544), (148, 2726), (149, 2918), (150, 3119), (151, 3331), (152, 3552), (153, 3784), (154, 4026), (155, 4279), (156, 4543), (157, 4818), (158, 5105), (159, 5404), (160, 5715), (161, 6126), (162, 6637), (163, 7248), (164, 7959), (165, 8770), (166, 9681), (167, 10692), (168, 11803), (169, 13014), (170, 14325), (171, 15736), (172, 17247), (173, 18858), (174, 20569), (175, 22380), (176, 24291), (177, 26302), (178, 28413), (179, 30624), (180, 32935), (181, 35346), (182, 37857), (183, 40468), (184, 43179), (185, 45990), (186, 48901), (187, 51912), (188, 55023), (189, 58134), (190, 61245), (191, 64356), (192, 67467)] 70000
 /-- CIBS L. 421-62 as modified by loi n° 2023-1322 art. 97, barème WLTP "pour les années à compter de 2024": below 117 g/km 0, 118 g/km 50, …, 193 g/km 55 023, above 193 g/km 60 000 (euros); in force for first registrations up to 28 February 2025 -/
 def p14frMalus24 : QtyTable := QtyTable.ofCeilings [(117, 0), (118, 50), (119, 75), (120, 100), (121, 125), (122, 150), (123, 170), (124, 190), (125, 210), (126, 230), (127, 240), (128, 260), (129, 280), (130, 310), (131, 330), (132, 360), (133, 400), (134, 450), (135, 540), (136, 650), (137, 740), (138, 818), (139, 898), (140, 983), (141, 1074), (142, 1172), (143, 1276), (144, 1386), (145, 1504), (146, 1629), (147, 1761), (148, 1901), (149, 2049), (150, 2205), (151, 2370), (152, 2544), (153, 2726), (154, 2918), (155, 3119), (156, 3331), (157, 3552), (158, 3784), (159, 4026), (160, 4279), (161, 4543), (162, 4818), (163, 5105), (164, 5404), (165, 5715), (166, 6126), (167, 6537), (168, 7248), (169, 7959), (170, 8770), (171, 9681), (172, 10692), (173, 11803), (174, 13014), (175, 14325), (176, 15736), (177, 17247), (178, 18858), (179, 20569), (180, 22380), (181, 24291), (182, 26302), (183, 28413), (184, 30624), (185, 32935), (186, 35346), (187, 37857), (188, 40468), (189, 43179), (190, 45990), (191, 48901), (192, 51912), (193, 55023)] 60000
 def p10frVeh : List VehicleTax :=
@@ -53,7 +55,7 @@ def p10frVeh : List VehicleTax :=
 def p10frFixe : List VehicleTax :=
   [{ name := "Taxe fixe sur les certificats d'immatriculation", occasion := .registration, fixed := 11,    statute := "CIBS L. 421-30 1°, L. 421-38: 11 €" }]
 
-/-- 2025 fix (I entry 8): taxe sur la masse en ordre de marche des véhicules
+/-- 2025 fix (builder 5, research reviewer I c2025/fr.json entry 8): taxe sur la masse en ordre de marche des véhicules
 de tourisme (malus au poids), CIBS L. 421-71 ff., due on the first registration in France (L. 421-30 4° b).
 L. 421-72: the sum over each fraction of the mass in running order (kg, rounded to the unit) of the fraction times its
 marginal rate; L. 421-75 barème "pour les années 2024 et 2025" (loi 2023-1322 art. 97; identical in the loi 2025-127
@@ -61,8 +63,8 @@ wording from 1.3.2025): up to 1 599 kg 0, 1 600-1 799 10 €, 1 800-1 899 15, 1 
 2 100 30 €. Read literally, the fraction "de 1 600 à 1 799" holds kilograms 1 600 to 1 799, so a car of 1 600 kg pays
 10 € (steps from 1 599: units in (from, next]). Electric, hydrogen and hybrid cars: L. 421-78 (exempt) and L. 421-79-1
 (100 kg abatement) in the loi 2023-1322 wording (Légifrance capture 17.7.2024), applied to first registrations up to
-28.2.2025 only; from 1.3.2025 their wording (loi 2025-127) was not read (incomplete). Plug-in hybrids: exempt to 28.2.2025
-when the electric range exceeds 50 km (L. 421-79), not given (incomplete). Kernel: VehicleTax on massKg (2.4.0). -/
+28.2.2025 only; from 1.3.2025 their wording (loi 2025-127) was not read (grade C). Plug-in hybrids: exempt to 28.2.2025
+when the electric range exceeds 50 km (L. 421-79), not given (grade C). Kernel: VehicleTax on massKg (2.4.0). -/
 def masseName : String := "Taxe sur la masse en ordre de marche des véhicules de tourisme (malus au poids)"
 def masseBareme25 : QtyTable := { steps := [(1599, 1000), (1799, 1500), (1899, 2000), (1999, 2500), (2099, 3000)], den := 100 }
 /-- the same barème on the mass less the 100 kg abatement of L. 421-79-1 -/
@@ -114,16 +116,16 @@ personal reliefs not applied -/
 def masseNotes (vs : List VehicleTax) (missed seats : String) (room : Vehicle → Int) (g : CanonGlobal) : List String :=
   let cars := g.vehicles.filter (fun v => v.newReg && v.kind == "car")
   let due := fun (v : Vehicle) => (vs.filter (·.selects g.year v)).head?.map (fun t => t.amount g.year v)
-  (if !(vehicleTaxUnknown masseName vs g).isEmpty then ["5200 Taxe sur la masse en ordre de marche: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
+  (if !(vehicleTaxUnknown masseName vs g).isEmpty then ["5200 Taxe sur la masse en ordre de marche: a vehicle lacks an attribute the rate needs (grade C)"] else [])
   ++ (if cars.any (fun v => !(vs.any (·.selects g.year v))) then [missed] else [])
-  ++ (if cars.any (fun v => 0 ≤ v.co2GKm && 0 ≤ v.massKg && (due v).any (fun a => a > room v)) then ["5200 Taxe sur la masse en ordre de marche: the limit of L. 421-74 (CO2 tax top tariff less the car's CO2 tax) is not applied (incomplete)"] else [])
+  ++ (if cars.any (fun v => 0 ≤ v.co2GKm && 0 ≤ v.massKg && (due v).any (fun a => a > room v)) then ["5200 Taxe sur la masse en ordre de marche: the limit of L. 421-74 (CO2 tax top tariff less the car's CO2 tax) is not applied (grade C)"] else [])
   ++ (if cars.any (fun v => 8 ≤ v.seats) then [seats] else [])
-  ++ (if cars.any (fun v => 0 ≤ v.massKg && (due v).any (fun a => 0 < a)) then ["5200 Taxe sur la masse en ordre de marche: personal reliefs (L. 421-76 wheelchair access, L. 421-80 disability, L. 421-81 three children) not applied (incomplete)"] else [])
+  ++ (if cars.any (fun v => 0 ≤ v.massKg && (due v).any (fun a => 0 < a)) then ["5200 Taxe sur la masse en ordre de marche: personal reliefs (L. 421-76 wheelchair access, L. 421-80 disability, L. 421-81 three children) not applied (grade C)"] else [])
 
 def masseUnsupported (g : CanonGlobal) : List String :=
   (masseNotes masse25
-    "5200 Taxe sur la masse en ordre de marche: a car no rule reaches: non-rechargeable hybrid cars first registered from 1.3.2025 (the read L421-79-1 100 kg allowance is not yet computed for this period), plug-in hybrids (read L421-79 from1January2025: 200 kg within15% for homologated electric city range above50km, not given), cars first registered before 2025 (décote L. 421-73) (incomplete)"
-    "5200 Taxe sur la masse en ordre de marche: the 500 kg abatement of L. 421-77 (8 seats or more, held by a legal person) is not applied (incomplete)"
+    "5200 Taxe sur la masse en ordre de marche: a car no rule reaches: non-rechargeable hybrid cars first registered from 1.3.2025 (the read L421-79-1 100 kg allowance is not yet computed for this period), plug-in hybrids (read L421-79 from1January2025: 200 kg within15% for homologated electric city range above50km, not given), cars first registered before 2025 (décote L. 421-73) (grade C)"
+    "5200 Taxe sur la masse en ordre de marche: the 500 kg abatement of L. 421-77 (8 seats or more, held by a legal person) is not applied (grade C)"
     (fun v => if 1 ≤ v.firstRegMonth && v.firstRegMonth ≤ 2 then 60000 - p14frMalus24.amount v.co2GKm else 70000 - p10frMalus.amount v.co2GKm) g).filter (fun note =>
       !(note.startsWith "5200 Taxe sur la masse en ordre de marche: the limit of L. 421-74") ||
       g.vehicles.any (fun v => v.newReg && v.kind == "car" && !capReady25 g v))
@@ -142,6 +144,7 @@ def cvaeRateBp26 (ca : Int) : Int :=
   else if ca ≤ 10000000 then divR .halfUp (94 * 7000000 + 169 * (ca - 3000000)) 70000000
   else if ca ≤ 50000000 then divR .halfUp (263 * 40000000 + 19 * (ca - 10000000)) 400000000
   else 28
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cvaeRateBp26 499999 = 0 ∧ cvaeRateBp26 3000000 = 9 ∧ cvaeRateBp26 10000000 = 26 ∧ cvaeRateBp26 50000000 = 28 ∧ cvaeRateBp26 60000000 = 28
 
 /-- Cotisation sur la valeur ajoutée des entreprises, 2026 and 2027 (BL-FR-06). CGI art. 1586 ter I: due by
@@ -157,6 +160,7 @@ def cvaeDue26 (ca va : Int) : Int :=
   let vaCap := min va (divR .down (ca * (if ca ≤ 7600000 then 80 else 85)) 100)
   let due := divR .halfUp (vaCap * cvaeRateBp26 ca) 10000 - (if ca < 2000000 then 188 else 0)
   if due ≤ 63 then 0 else due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cvaeDue26 20000000 8000000 = 21600 ∧ cvaeDue26 400000 300000 = 0 ∧ cvaeDue26 1900000 1500000 = 562
 
 set_option linter.unusedVariables false in
@@ -164,7 +168,7 @@ def cvaeF : Family :=
   { name := "6000 Cotisation sur la valeur ajoutée des entreprises (CVAE)", covers := [.other],
     run := fun args g prev =>
       if g.entity != .company || g.year < 2026 || g.year > 2027 then [] else
-      let va := intField (g.raw.getObjValD "company") "valueAdded"
+      let va := TaxKernel.K.«valueAdded».int (g.raw.getObjValD TaxKernel.K.«company».name)
       let due := cvaeDue26 g.company.turnover va
       if due ≤ 0 then [] else
         [flatCharge .other "Cotisation sur la valeur ajoutée des entreprises (CVAE)" due (base := va)
@@ -182,6 +186,7 @@ itself (DILA LEGI archive of 8 Nov 2026): CIBS art. L. 453-65 "excède 750 milli
 "excède 25 millions d'euros", L. 453-70 "2° Le taux de 3 %". -/
 def tsnDue (fr world : Int) : Int :=
   if world > 750000000 && fr > 25000000 then divR .halfUp (fr * 300) 10000 else 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tsnDue 100000000 2000000000 = 3000000 ∧ tsnDue 25000000 2000000000 = 0 ∧ tsnDue 100000000 750000000 = 0
 
 set_option linter.unusedVariables false in
@@ -189,9 +194,9 @@ def tsnF : Family :=
   { name := "5120 Taxe sur certains services numériques (TSN)", covers := [.goodsOther],
     run := fun args g prev =>
       if g.entity != .company || g.year < 2026 then [] else
-      let co := g.raw.getObjValD "company"
-      let fr := intField co "digitalServicesRevenueFrance"
-      let due := tsnDue fr (intField co "digitalServicesRevenueWorld")
+      let co := g.raw.getObjValD TaxKernel.K.«company».name
+      let fr := TaxKernel.K.«digitalServicesRevenueFrance».int co
+      let due := tsnDue fr (TaxKernel.K.«digitalServicesRevenueWorld».int co)
       if due ≤ 0 then [] else
         [flatCharge .goodsOther "Taxe sur certains services numériques (TSN)" due (base := fr)
           (statute := "CIBS art. L. 453-65 (worldwide threshold 750 M€), L. 453-66 (national threshold 25 M€), L. 453-70 (3 % of the sums received for the taxable services, weighted by the national footprint); read in the DILA LEGI archive of 8 Nov 2026, versions in force since 1 January 2024")] }
@@ -204,6 +209,7 @@ its grouping, so it is an input: `company.cfeRentalValue` (the base) and `compan
 points). The minimum contribution of art. 1647 D (a base the municipal council sets within a band) and the
 management fees are not applied; without both inputs nothing is charged. -/
 def cfeDue (base rateBp : Int) : Int := if base ≤ 0 || rateBp ≤ 0 then 0 else divR .halfUp (base * rateBp) 10000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cfeDue 200000 2600 = 52000 ∧ cfeDue 200000 0 = 0
 
 set_option linter.unusedVariables false in
@@ -211,9 +217,9 @@ def cfeF : Family :=
   { name := "4100 Cotisation foncière des entreprises (CFE)", covers := [.propertyRecurrent],
     run := fun args g prev =>
       if g.entity != .company || g.year < 2026 then [] else
-      let co := g.raw.getObjValD "company"
-      let base := intField co "cfeRentalValue"
-      let due := cfeDue base (intField co "cfeRateBp")
+      let co := g.raw.getObjValD TaxKernel.K.«company».name
+      let base := TaxKernel.K.«cfeRentalValue».int co
+      let due := cfeDue base (TaxKernel.K.«cfeRateBp».int co)
       if due ≤ 0 then [] else
         [flatCharge .propertyRecurrent "Cotisation foncière des entreprises (CFE)" due (base := base) (level := .local)
           (statute := "CGI art. 1447, 1467: rental value of the premises at the rate voted locally (company.cfeRentalValue, company.cfeRateBp); art. 1647 D minimum not applied")] }
@@ -257,6 +263,7 @@ def tiBase (r : Int) : Int := pos r - min (max (divR .halfUp (pos r * 26) 100) (
 def tiSolve (p : Int) : Int :=
   let r := (List.range 60).foldl (fun r _ => let a := pos (tiBase r); let (c, s) := tiOn a; p + c + s - divR .halfUp (a * 290) 10000) p
   pos (tiBase r)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tiMaladie 9611 = 0 ∧ tiMaladie 52866 = 3436 ∧ tiFamille 67284 = 2086 ∧ (tiOn 48060).2 = 4662
 
 /-! ## Professions libérales réglementées, 2026 (2 Dec 2026)
@@ -331,6 +338,7 @@ def plRelabel (reg : Bool) (fund : String) (cs : List Charge) : List Charge :=
   if !reg then cs else cs.map fun c =>
     if c.oecd == .sscSelf then { c with tax := s!"Cotisations sociales des professions libérales réglementées ({fund})", statute := plStatute } else c
 -- Urssaf maxima for the Cipav: 8 690 + 35 565 + 445; CARMF example for an income of 80 000: 9 440 and 754
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard plFund "cipav" false 300000 = 8690 + 35565 + 445
 #guard divR .halfUp (min 80000 168210 * 1180) 10000 = 9440 ∧ 434 + divR .halfUp (80000 * 40) 10000 = 754
 #guard plBands [(0, 42507, 700), (42507, 85014, 1040)] 50000 = 2975 + 779
@@ -358,27 +366,28 @@ def pumaCharges (g : CanonGlobal) : List Charge :=
       [flatCharge .sscSelf "Cotisation subsidiaire maladie (PUMa)" due (level := .social) (base := min capital (8 * tiPass26))
         (statute := "CSS art. L. 380-2, D. 380-1 I: 6,5 % × (A - 0,5 Pass) × [1 - R / (0,2 Pass)], A within 8 Pass (Pass 48 060 €)")]
   | _ => []
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pumaDue 400000 0 = 23429 ∧ pumaDue 400000 9612 = 0 ∧ pumaDue 24030 0 = 0 ∧ pumaDue 100000 4806 = 2469
 
 set_option linter.unusedVariables false in
 def tiF : Family :=
   { name := "2300 cotisations des travailleurs indépendants (régime réel)", covers := [.sscSelf],
     run := fun args g prev =>
-      if g.entity == .company || g.year < 2026 || boolField g.raw "frMicroEligible" then [] else
+      if g.entity == .company || g.year < 2026 || TaxKernel.K.«frMicroEligible».bool g.raw then [] else
       (g.household.adults.zipIdx.map fun (a, i) =>
-        let raw := (arrField g.household.raw "adults")[i]?.getD Lean.Json.null
+        let raw := (TaxKernel.K.«adults».arr g.household.raw)[i]?.getD Lean.Json.null
         -- an adult who declares the regime (simplifiedRegime true: micro-social; false: the real-regime rules of
         -- HouseholdConcepts, L. 136-3 / D. 136-5) or frIndependentRealProfit is assessed there, never twice
-        if a.selfEmployment ≤ 0 || boolField raw "simplifiedRegime"
+        if a.selfEmployment ≤ 0 || TaxKernel.K.«simplifiedRegime».bool raw
             || FrGlobal.HouseholdConcepts.frRealActivityProfit raw > 0 then [] else
         -- CSS art. R. 613-17: for an affiliation shorter than the year the Pass is reduced pro rata; every band of the
         -- barème is a share of the Pass, so the contributions are those of the annualised income, times days / 365
         -- (the minimum bases are scaled with it; D. 633-2 keeps the pension minimum whole from 90 days: not applied)
-        let d := intField raw "frAffiliationDays"
+        let d := TaxKernel.K.«frAffiliationDays».int raw
         let part := 0 < d && d < 365
-        let fund := (strField raw "frLiberalFund").toLower
+        let fund := (TaxKernel.K.«frLiberalFund».str raw).toLower
         let reg := plFunds.contains fund
-        let sector2 := intField raw "frDoctorSector" == 2
+        let sector2 := TaxKernel.K.«frDoctorSector».int raw == 2
         let b0 := (if reg then plSolve fund sector2 else tiSolve) (if part then divR .halfUp (a.selfEmployment * 365) d else a.selfEmployment)
         let (c0, s0) := if reg then plOn fund sector2 b0 else tiOn b0
         let b := if part then divR .halfUp (b0 * d) 365 else b0
@@ -390,10 +399,10 @@ def tiF : Family :=
            (statute := "CSS art. L. 136-3: CSG-CRDS 9,70 % on the same base (Urssaf 2026)")]).flatten ++ pumaCharges g }
 
 def families : List Family :=
-  [{ name := "5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) (10)", covers := [.useOfGoods],
+  [{ name := "5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) (pass 10)", covers := [.useOfGoods],
      run := fun args g prev =>
        vehicleTaxCharges p10frVeh g (firstOnly := true) },
-   { name := "5200 Taxe fixe sur les certificats d'immatriculation (10)", covers := [.useOfGoods],
+   { name := "5200 Taxe fixe sur les certificats d'immatriculation (pass 10)", covers := [.useOfGoods],
      run := fun args g prev =>
        vehicleTaxCharges p10frFixe g (firstOnly := true) },
    masseF, cvaeF, tsnF, cfeF, tiF]
@@ -401,20 +410,21 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["FR 5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) barème from 1 March 2025 (service-public.gouv.fr, vérifié le 21 février 2026); L. 421-59, L. 421-67 Légifrance, archived copy (2024-02-23)", "FR 5200 Taxe fixe sur les certificats d'immatriculation Légifrance, archived copy (2025-01-24)", "FR year-in-force re-cite: malus CO2: the 2025 barème applies from 1 March 2025; January and February 2025 registrations fall under the 2024 barème (declared, not split; kept)", "FR 5200 malus split at 1 March 2025 (kernel 2.6.0 regToDate / regFromDate): barème 2024 (loi 2023-1322 art. 97, Légifrance version of 15 July 2024) to 28 February, barème 2025 from 1 March"]
+def notes : List String := ["FR 5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) pass 10: barème from 1 March 2025 (service-public.gouv.fr, vérifié le 21 février 2026); L. 421-59, L. 421-67 Légifrance via the Internet Archive (2024-02-23) (grade B)", "FR 5200 Taxe fixe sur les certificats d'immatriculation pass 10: Légifrance via the Internet Archive (2025-01-24) (grade A)", "FR year-in-force re-cite (pass 12): malus CO2: the 2025 barème applies from 1 March 2025; January and February 2025 registrations fall under the 2024 barème (declared, not split; grade B kept)", "FR 5200 malus split at 1 March 2025 (kernel 2.6.0 regToDate / regFromDate): barème 2024 (loi 2023-1322 art. 97, Légifrance version of 15 July 2024) to 28 February, barème 2025 from 1 March (pass 14)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if true then ["6000 Other taxes recorded by the registry: not modelled (incomplete: the registry's row (background, not a read text); not modelled)"] else [])
-  ++ (if !(vehicleTaxUnknown "Taxe sur les émissions de CO2 des véhicules de tourisme (malus)" p10frVeh g).isEmpty then ["5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus): a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && !(p10frVeh.any (·.selects g.year v))) then ["5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus): a vehicle no rule reaches: vehicles first registered before 2025 and registered in France in 2025 (used imports: earlier barèmes, L. 421-60 décote), NEDC and non-EU-approved vehicles (L. 421-63, 421-64), vehicles other than cars (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && 0 ≤ v.value && 2 * p10frMalus.amount v.co2GKm > v.value) then ["5200 malus: the cap at 50 % of the price including taxes (L. 421-61 bis) is not applied (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && v.firstRegYear == 2025) then ["5200 malus: a car first registered in 2025 without its month is not charged (incomplete: the barème changed on 1 March 2025); family, disability and E85 abatements (L. 421-65 ff., L. 421-68) are not applied"] else [])
-  ++ (if !(vehicleTaxUnknown "Taxe fixe sur les certificats d'immatriculation" p10frFixe g).isEmpty then ["5200 Taxe fixe sur les certificats d'immatriculation: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && !(p10frFixe.any (·.selects g.year v))) then ["5200 Taxe fixe sur les certificats d'immatriculation: a vehicle no rule reaches: none (every vehicle registered in the year) (incomplete)"] else [])
+  (if true then ["6000 Other taxes recorded by the registry: not modelled (grade C: the registry's row (background, not a read text); not modelled)"] else [])
+  ++ (if !(vehicleTaxUnknown "Taxe sur les émissions de CO2 des véhicules de tourisme (malus)" p10frVeh g).isEmpty then ["5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus): a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.newReg && !(p10frVeh.any (·.selects g.year v))) then ["5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus): a vehicle no rule reaches: vehicles first registered before 2025 and registered in France in 2025 (used imports: earlier barèmes, L. 421-60 décote), NEDC and non-EU-approved vehicles (L. 421-63, 421-64), vehicles other than cars (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.newReg && 0 ≤ v.value && 2 * p10frMalus.amount v.co2GKm > v.value) then ["5200 malus: the cap at 50 % of the price including taxes (L. 421-61 bis) is not applied (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.newReg && v.firstRegYear == 2025) then ["5200 malus: a car first registered in 2025 without its month is not charged (grade C: the barème changed on 1 March 2025); family, disability and E85 abatements (L. 421-65 ff., L. 421-68) are not applied"] else [])
+  ++ (if !(vehicleTaxUnknown "Taxe fixe sur les certificats d'immatriculation" p10frFixe g).isEmpty then ["5200 Taxe fixe sur les certificats d'immatriculation: a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.newReg && !(p10frFixe.any (·.selects g.year v))) then ["5200 Taxe fixe sur les certificats d'immatriculation: a vehicle no rule reaches: none (every vehicle registered in the year) (grade C)"] else [])
 
   ++ masseUnsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p10frMalus.amount 112 == 0
 #guard p10frMalus.amount 113 == 50
 #guard p10frMalus.amount 130 == 540
@@ -433,7 +443,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (p10frVeh.filter (·.selects 2025 { kind := "car", co2GKm := 150, fuel := .petrol, firstRegYear := 2025, firstRegMonth := 2, newReg := true })).length == 1
 #guard (p10frVeh.filter (·.selects 2025 { kind := "car", co2GKm := 150, fuel := .petrol, firstRegYear := 2025, firstRegMonth := 3, newReg := true })).length == 1
 
--- 2025 fix guards: taxe sur la masse (L. 421-75 barème 2024-2025)
+-- 2025 fix guards (builder 5): taxe sur la masse (L. 421-75 barème 2024-2025)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard masseBareme25.amount 1599 == 0
 #guard masseBareme25.amount 1600 == 10
 #guard masseBareme25.amount 1800 == 2015
@@ -446,3 +457,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (masse25.filter (·.selects 2025 { kind := "car", massKg := 1800, fuel := .petrol, firstRegYear := 2024, newReg := true })).length == 0
 
 end FrGlobal.Other
+
+-- B1 statute tests: begin (expected tariffs are the printed barème, not the model output)
+-- provenance: statute (CIBS art. L. 421-62, « Barème CO2, méthode dite WLTP, pour la période du 1er mars 2025 au 31 décembre 2025 »: « Inférieures à 113 » 0 €, then each gram from 113 to 192, « Supérieures à 192 » 70000 €; LEGIARTI000051214838, law/legi/cibs_L421-62_LEGIARTI000051214838.txt, quoted)
+#guard ((List.range 82).map fun i => FrGlobal.Other.p10frMalus.amount (((112 + i : Nat)) : Int)) == [0, 50, 75, 100, 125, 150, 170, 190, 210, 230, 240, 260, 280, 310, 330, 360, 400, 450, 540, 650, 740, 818, 898, 983, 1074, 1172, 1276, 1386, 1504, 1629, 1761, 1901, 2049, 2205, 2370, 2544, 2726, 2918, 3119, 3331, 3552, 3784, 4026, 4279, 4543, 4818, 5105, 5404, 5715, 6126, 6637, 7248, 7959, 8770, 9681, 10692, 11803, 13014, 14325, 15736, 17247, 18858, 20569, 22380, 24291, 26302, 28413, 30624, 32935, 35346, 37857, 40468, 43179, 45990, 48901, 51912, 55023, 58134, 61245, 64356, 67467, 70000]
+#guard FrGlobal.Other.p10frMalus.amount 0 == 0 && FrGlobal.Other.p10frMalus.amount 252 == 70000
+-- provenance: statute (CIBS art. L. 421-62, « Barème CO2, méthode dite WLTP, pour la période du 1er janvier 2024 au 28 février 2025 »: « Inférieures à 118 » 0 €, then each gram from 118 to 193, « Supérieures à 193 » 60000 €; LEGIARTI000051214838, law/legi/cibs_L421-62_LEGIARTI000051214838.txt, quoted)
+#guard ((List.range 78).map fun i => FrGlobal.Other.p14frMalus24.amount (((117 + i : Nat)) : Int)) == [0, 50, 75, 100, 125, 150, 170, 190, 210, 230, 240, 260, 280, 310, 330, 360, 400, 450, 540, 650, 740, 818, 898, 983, 1074, 1172, 1276, 1386, 1504, 1629, 1761, 1901, 2049, 2205, 2370, 2544, 2726, 2918, 3119, 3331, 3552, 3784, 4026, 4279, 4543, 4818, 5105, 5404, 5715, 6126, 6537, 7248, 7959, 8770, 9681, 10692, 11803, 13014, 14325, 15736, 17247, 18858, 20569, 22380, 24291, 26302, 28413, 30624, 32935, 35346, 37857, 40468, 43179, 45990, 48901, 51912, 55023, 60000]
+#guard FrGlobal.Other.p14frMalus24.amount 0 == 0 && FrGlobal.Other.p14frMalus24.amount 253 == 60000
+-- B1 statute tests: end

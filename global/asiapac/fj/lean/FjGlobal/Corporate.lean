@@ -1,10 +1,11 @@
 import FjGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Fiji 2025: company income tax (1200)
 
-Income Tax Act 2015 and the Income Tax (Budget Amendment) Acts: rate as read by the
-registry (B): resident companies 25 % (listed 20 %, flag `listed`). NRWT: not reached.
+Income Tax Act 2015 and the Income Tax (Budget Amendment) Acts (the build server `fj/law/act*_ita_budget.txt`): rate as read by the
+registry (B): resident companies 25 % (listed 20 %, flag `listed`). NRWT: not reached in this pass (C).
 -/
 
 namespace FjGlobal.Corporate
@@ -39,6 +40,9 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 1500, statute := "Income Tax (Rates of Tax and Levies) Regulations 2016 Schedule (5)(a): in respect of a royalty (15 %)" },
       { kind := .services, rateBp := 1500, statute := "Income Tax (Rates of Tax and Levies) Regulations 2016 Schedule (5)(a): management fee; fee for the provision of professional or other independent services (15 %)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
@@ -52,6 +56,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cit { profit := 1000000 }).citTax { profit := 1000000 } == 250000
 #guard wht.amount { kind := .interest, amount := 1000 } == 100
 #guard wht.amount { kind := .royalty, amount := 1000 } == 150

@@ -1,6 +1,8 @@
 import PtGlobal.HouseholdConcepts
 import PtGlobal.ActivePension
 import PtGlobal.NonresidentIncome
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Professional receipts and accounting profit in IRS, 2025 and 2026
@@ -13,7 +15,7 @@ through that input once. CIRS art. 28 supplies the existing regime selection.
 Other services keep their gross receipts separate for the 0.35 coefficient
 under CIRS art. 31(1)(c); no expense or contribution deduction is inferred.
 Under art. 32, the already determined accounting profit enters separately.
-Sources, versions, hashes and conditions
+Sources, versions, hashes and conditions: owners/PT/PROFESSIONAL_REVENUE_REVIEW.md.
 
 Independent services contributions use gross receipts, not the simplified
 IRS base, under CRC arts. 162(1)(a) and 168(1).
@@ -24,10 +26,10 @@ open Lean TaxKernel TaxKernel.Global
 abbrev professional := HouseholdConcepts.ptListedProfession
 
 def accounting (a : Json) : Bool :=
-  !HouseholdConcepts.ptSimpl a && HouseholdConcepts.has a "businessCosts"
+  !HouseholdConcepts.ptSimpl a && TaxKernel.K.«businessCosts».has a
 
 def simplifiedService (adult : Json) : Bool :=
-  HouseholdConcepts.ptSimpl adult && HouseholdConcepts.str adult "businessActivity" != "goods"
+  HouseholdConcepts.ptSimpl adult && TaxKernel.K.«businessActivity».str adult != "goods"
 
 def otherService (adult : Json) : Bool := simplifiedService adult && !professional adult
 
@@ -35,19 +37,19 @@ abbrev finalServiceBase := NonresidentIncome.serviceBase
 
 def active (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
-  (HouseholdConcepts.arr g.household.raw "adults").any fun adult =>
+  ((TaxKernel.K.«adults».arr g.household.raw).toList).any fun adult =>
     (simplifiedService adult || accounting adult || finalServiceBase adult > 0) &&
-      HouseholdConcepts.num adult "businessRevenue" > 0
+      TaxKernel.K.«businessRevenue».int adult > 0
 
 def corrected (rs : List HouseholdConcepts.Rule) : List HouseholdConcepts.Rule :=
   rs.flatMap fun r => if r.key != "businessRevenue" then [r] else
     let simplifiedBase (a h : Json) : Int :=
       if accounting a || otherService a || finalServiceBase a > 0 then 0
-      else if professional a then pos (HouseholdConcepts.num a "businessRevenue")
+      else if professional a then pos (TaxKernel.K.«businessRevenue».int a)
       else r.taxable a h
     let accountingBase (a h : Json) : Int := if accounting a && finalServiceBase a == 0 then r.taxable a h else 0
     let otherServiceBase (adult : Json) (_household : Json) : Int :=
-      if otherService adult && finalServiceBase adult == 0 then pos (HouseholdConcepts.num adult "businessRevenue") else 0
+      if otherService adult && finalServiceBase adult == 0 then pos (TaxKernel.K.«businessRevenue».int adult) else 0
     let simplifiedPart := { r with taxable := simplifiedBase }
     let accountingPart := { r with taxable := accountingBase, acts := [.add "pt_accountingProfit" .pit] }
     let otherServicePart := { r with taxable := otherServiceBase, acts := [.add "pt_otherServiceReceipts" .pit] }
@@ -57,11 +59,11 @@ def serviceContributionRules (rules : List HouseholdConcepts.Rule) : List Househ
   rules.map fun rule =>
     if rule.key != "businessRevenue" then rule else
       { rule with taxable := fun adult household =>
-          if simplifiedService adult then pos (HouseholdConcepts.num adult "businessRevenue") -- CRC art. 162(1)(a).
+          if simplifiedService adult then pos (TaxKernel.K.«businessRevenue».int adult) -- CRC art. 162(1)(a).
           else rule.taxable adult household }
 
 def carValue (adult : Json) (social : Bool) : Int :=
-  let listPrice := pos (HouseholdConcepts.num adult "companyCarListPrice")
+  let listPrice := pos (TaxKernel.K.«companyCarListPrice».int adult)
   let cost := ((adult.getObjValAs? Int "companyCarAcquisitionCost").toOption.map pos).getD listPrice
   let months := min 12 (pos ((adult.getObjValAs? Int "companyCarMonthsUsed").toOption.getD 12))
   let written := (adult.getObjValAs? Bool "companyCarWrittenPrivateUse").toOption
@@ -70,8 +72,8 @@ def carValue (adult : Json) (social : Bool) : Int :=
   if !written.getD true then 0
   else if social then
     let restUse := written == some true && permanent == some true &&
-      TaxKernel.boolField adult "companyCarWeeklyRestUse"  -- CRC art. 46.º-A n.º 2: “expressa possibilidade de utilização nos dias de descanso semanal”.
-    let excluded := pos (HouseholdConcepts.num adult "companyCarRestOvertimeExcludedMonths")  -- CRC art. 46.º-A n.º 3: months meeting either overtime threshold.
+      TaxKernel.K.«companyCarWeeklyRestUse».bool adult  -- CRC art. 46.º-A n.º 2: “expressa possibilidade de utilização nos dias de descanso semanal”.
+    let excluded := pos (TaxKernel.K.«companyCarRestOvertimeExcludedMonths».int adult)  -- CRC art. 46.º-A n.º 3: months meeting either overtime threshold.
     let eligibleMonths := if restUse then pos (months - excluded) else if permanent.getD true && expenses then months else 0
     HouseholdConcepts.bp cost (75 * eligibleMonths)  -- CRC art. 46.º-A n.º 4: “0,75% do custo de aquisição”.
   else
@@ -106,12 +108,12 @@ def family (m : GlobalModel) (rs : List HouseholdConcepts.Rule) (ds : List House
   { original with run := fun args g previous =>
       let before := original.run args g previous
       let supportedYear := g.year == 2025 || g.year == 2026
-      let adults := HouseholdConcepts.arr g.household.raw "adults"
+      let adults := (TaxKernel.K.«adults».arr g.household.raw).toList
       let carActive := supportedYear && adults.any fun adult =>
-        HouseholdConcepts.has adult "companyCarListPrice" || HouseholdConcepts.has adult "companyCarAcquisitionCost"
+        TaxKernel.K.«companyCarListPrice».has adult || TaxKernel.K.«companyCarAcquisitionCost».has adult
       let pitActive := active g || carActive
       let contributionActive := carActive || (supportedYear && adults.any fun adult =>
-        simplifiedService adult && HouseholdConcepts.num adult "businessRevenue" > 0)
+        simplifiedService adult && TaxKernel.K.«businessRevenue».int adult > 0)
       let revisedContribution (c : Charge) : Bool :=
         (carActive && HouseholdConcepts.Heads.ssc.sel c) || (contributionActive && c.oecd == .sscEmployee)
       before.filter (fun charge => (!pitActive || charge.oecd != .pit) &&

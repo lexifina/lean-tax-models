@@ -1,4 +1,5 @@
 import PhGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Philippines 2025 (Metro Manila): real property tax, documentary stamp tax, local transfer tax (4100, 4400)
@@ -13,6 +14,9 @@ open TaxKernel TaxKernel.Global
 def prop0 : PropertyTax :=
   { name := "Real property tax + SEF (3 % of 20 % assessed)", sched := Schedule.flat 300, ratioNum := 20, ratioDen := 100, exempt := 0, kinds := [.home, .realEstate, .land] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem prop0_valid : TaxKernel.Global.PropertyTax.wf prop0 = true := by decide
+
 def fam0 : Family :=
   { name := "4100 recurrent taxes on immovable property", covers := [.propertyRecurrent],
     run := fun _ g _ => 
@@ -21,8 +25,14 @@ def fam0 : Family :=
 def duty0 : TransferDuty :=
   { name := "Documentary stamp tax on conveyances (1.5 %)", sched := Schedule.flat 150, kinds := [.home, .realEstate, .land] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem duty0_valid : TaxKernel.Global.TransferDuty.wf duty0 = true := by decide
+
 def duty1 : TransferDuty :=
   { name := "Local transfer tax (Metro Manila 0.75 %)", sched := Schedule.flat 75, kinds := [.home, .realEstate, .land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem duty1_valid : TaxKernel.Global.TransferDuty.wf duty1 = true := by decide
 
 def fam1 : Family :=
   { name := "4400 transfer duties on property", covers := [.transactions],
@@ -39,6 +49,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard prop0.amount { kind := .home, value := 5000000 } == 30000
 #guard duty0.amount { kind := .home, price := 1000000 } == 15000
 

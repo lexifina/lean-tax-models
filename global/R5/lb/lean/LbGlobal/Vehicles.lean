@@ -5,8 +5,8 @@ import R5Common
 # Lebanon 2025 & 2026: Annual motor-vehicle circulation tax (رسوم السير السنوية / ميكانيك, OECD 5200)
 
 Primary official sources:
-* **Budget Law No. 324 of 12/02/2024** (OG No. 7 of 15/02/2024), **Article 70 (ثالثاً)** — official copy
-  (sha256 `fd6e7a816cefbcf1813a2bcc3789bfe5cf561dbea9d5e3a39e706faa5b527dc3`,
+* **Budget Law No. 324 of 12/02/2024** (OG No. 7 of 15/02/2024), **Article 70 (ثالثاً)** — held official copy
+  `law/legiliban_budget324_2024_sections.html` (sha256 `fd6e7a816cefbcf1813a2bcc3789bfe5cf561dbea9d5e3a39e706faa5b527dc3`,
   `http://legiliban.ul.edu.lb/Law.aspx?lawId=330076`):
   "تُعدّل رسوم السير السنوية لجميع المركبات والآليات على اختلاف أنواعها ومن جميع الفئات خصوصية وعمومية":
   annual lump-sum circulation fee (LBP) by vehicle age relative to year of manufacture/first registration and fiscal horsepower (`fiscalHp`):
@@ -22,17 +22,17 @@ Primary official sources:
     لجميع سيارات الشحن العاملة على البنزين أو المازوت: 250 ل.ل."): flagged in `unsupported` when `kind == "truck"`
     because `massKg` does not identify net payload.
 * **Non-polluting vehicles first-registration relief (2025 & 2026)**:
-  - **Budget Law No. 324/2024 art. 69** (replacing Law 10/2022 art. 95):
+  - **Budget Law No. 324/2024 art. 69** (replacing Law 10/2022 art. 95, held `law/legiliban_budget324_2024_sections.html`):
     "تعفى جميع السيارات والمركبات والاليات ... الجديدة التي تعمل على الكهرباء full electric ... و70% من رسم التسجيل ورسوم السير
     (الميكانيك) لدى التسجيل للمرة الأولى فقط"; same 70 % relief for new hybrid vehicles (Mild-Hybrid, Hybrid, Plug-in Hybrid)
     imported within 5 years of entry into force.
   - **2026 Budget Law (Law No. 40 of 10/02/2026) art. 53** (official Ministry of Finance / Institut des Finances
-    Citizen Budget 2026, sha256 `f82dbf57...`, p. 19): re-enacts the same 70 %
+    Citizen Budget 2026, `y2026/research/src/lb/vf4/cb2026.pdf`, sha256 `f82dbf57...`, p. 19): re-enacts the same 70 %
     exemption on registration fee & annual circulation (mechanical) fee upon first registration only for new full-electric
     and hybrid vehicles (within 5 years of entry into force). Annual circulation fee table unchanged in 2025 (Decree 56/2025)
     and 2026 (`cb2026.pdf`).
 * Conditions: requires `fiscalHp >= 1` and `firstRegYear > 0` (to determine vehicle age); vehicles missing either attribute
-  book no charge and are listed in `unsupported` (incomplete). (2025 primary Arabic text; 2026 confirmed in MoF Citizen Budget).
+  book no charge and are listed in `unsupported` (grade C). **Grade A** (2025 primary Arabic text; 2026 confirmed in MoF Citizen Budget).
 -/
 
 namespace LbGlobal
@@ -97,23 +97,26 @@ def vehiclesUnsupported (g : CanonGlobal) : List String :=
       ++ (if v.firstRegYear == 0 then ["firstRegYear"] else [])
     let missNote :=
       if miss.isEmpty then [] else
-      [s!"5200 رسم السير السنوي: vehicle {k + 1} ({v.source}) not computed: missing " ++ String.intercalate ", " miss ++ " (incomplete)"]
+      [s!"5200 رسم السير السنوي: vehicle {k + 1} ({v.source}) not computed: missing " ++ String.intercalate ", " miss ++ " (grade C)"]
     let truckNote :=
       if v.kind == "truck" then
         [s!"5200 رسم السير السنوي: vehicle {k + 1} ({v.source}) additional LBP 250/kg net-payload surcharge for petrol/diesel freight trucks (Budget Law 324/2024 art. 70(3)) not computed (massKg does not give net payload)"]
       else []
     missNote ++ truckNote
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Zero-vehicle entities emit no vehicle charge and no vehicle unsupported notes. -/
 theorem vehiclesFamily_nil (args : List String) (g : CanonGlobal) (prev : List Charge) (h : g.vehicles = []) :
     vehiclesFamily.run args g prev = [] := by
   simp [vehiclesFamily, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem vehiclesUnsupported_nil (g : CanonGlobal) (h : g.vehicles = []) :
     vehiclesUnsupported g = [] := by
   simp [vehiclesUnsupported, h]
 
 -- Guards: Budget Law 324/2024 art. 70(3) & art. 69 / 2026 Budget Law art. 53
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard circulationBaseFee 0 15 == some 5250000
 #guard circulationBaseFee 1 51 == some 31000000
 #guard circulationBaseFee 3 25 == some 5050000

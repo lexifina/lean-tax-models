@@ -1,11 +1,14 @@
 import BtGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# Bhutan 2026: goods and services tax (5111, new from 1 January 2026)
+# Bhutan 2026: goods and services tax (5111, new from 1 January 2026; builder B15)
 
-the GST Act of Bhutan 2020 as amended by the GST
-(Amendment) Act 2025 (DRC consolidation)
+Research `y2026/research/bt.json` entry 1 (reviewer R18, grade A): the GST Act of Bhutan 2020 as amended by the GST
+(Amendment) Act 2025 (DRC consolidation, `research/src/bt/r18/Consolidated-GST-Act-of-Bhutan-2020-and-amendment-thereof.pdf`)
 applies from 1 January 2026 and the sales tax under the STCE Act ceases (Schedule X para 2 (2); DRC National Revenue
 Report FY2025-26: GST implemented on 1 January 2026).
 * Schedule I para 1 (amended by s. 67 of the 2025 Act): "the applicable GST rate on taxable supplies and taxable imports
@@ -27,6 +30,9 @@ def gst : Vat :=
       | .rent | .financial | .education | .health => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem gst_valid : TaxKernel.Global.Vat.wf gst = true := by decide
+
 def gstStatute : String :=
   "GST Act of Bhutan 2020 as amended by the GST (Amendment) Act 2025, from 1.1.2026: Schedule I para 1 (5 %), Schedule II (threshold Nu 5,000,000), s57 equality; annualturnover registration proxy, Schedule IV A paras 2, 5, 10, 11 (residential rent, financial services, education, health exempt)"
 
@@ -40,7 +46,7 @@ def registeredInput (g : CanonGlobal) : CanonGlobal :=
 
 /-! Schedule IV(C), 2025 consolidation and DRC 25 June 2026 attachment.
 26 June Addendum para.3: legal commencement of additional items 18 May 2026.
-Sources, original quotations and hashes: These are exact
+Sources, original quotations and hashes: owners/BT/GST_2026.md. These are exact
 leaf codes; a tariff heading does not exempt every item under that heading. -/
 def exemptAll26 : List String :=
   ["10063000", "15121900", "15141900", "25010010", "25010020", "25010030",
@@ -110,10 +116,10 @@ direct input attribution precedes common-input I*T/A. R59 applies to one monthly
 or quarterly period; annual totals alone do not establish it. Full quotations,
 conditions and official source hashes are in owners/BT/GST_BUSINESS.md. -/
 def businessJson (g : CanonGlobal) : Lean.Json :=
-  (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null
 
 def dateField (j : Lean.Json) (fallback : Except String String) : Except String String :=
-  match j.getObjVal? "date" with
+  match j.getObjVal? TaxKernel.K.«date».name with
   | .error _ | .ok .null => fallback
   | .ok (.str s) => if validDate26 s then .ok s else .error "supply date is invalid or outside 2026"
   | _ => .error "supply date has an unreadable type"
@@ -134,7 +140,7 @@ def supplyClass (g : CanonGlobal) (s : Supply) (j : Lean.Json) (isSale : Bool) :
   return gst.classOf s.good
 
 def periodMonths (j : Lean.Json) : Except String Int :=
-  match j.getObjVal? "btGstPeriodMonths" with
+  match j.getObjVal? TaxKernel.K.«btGstPeriodMonths».name with
   | .error _ | .ok .null => .ok 0
   | .ok v =>
     if v == Lean.toJson (0 : Int) then .ok 0
@@ -143,13 +149,13 @@ def periodMonths (j : Lean.Json) : Except String Int :=
     else .error "btGstPeriodMonths must be 1 (monthly), 3 (quarterly), or absent/0 for unspecified annual totals"
 
 def delinquent (j : Lean.Json) : Except String Bool :=
-  match j.getObjVal? "btGstDelinquent" with
+  match j.getObjVal? TaxKernel.K.«btGstDelinquent».name with
   | .error _ | .ok .null => .ok false
   | .ok (.bool b) => .ok b
   | _ => .error "btGstDelinquent must be a boolean"
 
 def inputUse (j : Lean.Json) : Except String String :=
-  match j.getObjVal? "btGstInputUse" with
+  match j.getObjVal? TaxKernel.K.«btGstInputUse».name with
   | .error _ | .ok .null => .ok ""
   | .ok (.str s) =>
     if ["taxable", "exempt", "mixed", "nonBusiness", "restricted"].contains s then .ok s
@@ -167,8 +173,8 @@ def businessAmount (g : CanonGlobal) : Except String Int := do
   let cj := businessJson g
   let months ← periodMonths cj
   let excluded ← delinquent cj
-  let saleJson := arrField cj "sales"
-  let inputJson := arrField cj "inputs"
+  let saleJson := TaxKernel.K.«sales».arr cj
+  let inputJson := TaxKernel.K.«inputs».arr cj
   let mut total : Int := 0
   let mut taxable : Int := 0
   let mut output : Int := 0
@@ -239,6 +245,7 @@ def notes26 (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .insurance) then
     ["5111 GST: insurance taxed at 5 %; life insurance premiums are financial services (Schedule IV A para 5, exempt): not separated"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gst.embedded { good := .clothing, amount := 10500 } == 500
 #guard gst.embedded { good := .food, amount := 10500 } == 500
 #guard gst.embedded { good := .education, amount := 10500 } == 0

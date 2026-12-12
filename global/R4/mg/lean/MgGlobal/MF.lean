@@ -2,6 +2,8 @@ import MgGlobal.Model
 import MgGlobal.Y2026.Model
 import MgGlobal.Y2026.Income
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # MG: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -23,8 +25,8 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -41,9 +43,9 @@ def split (g : CanonGlobal) (x : Int) : List (Nat × Int) :=
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -139,7 +141,7 @@ def insuranceFamily (year : String) (source : Family) : Family :=
 def insuranceNotes (year : String) (g : CanonGlobal) (previous : List String) : List String :=
   match readRecs g.raw .documents with
   | .list records =>
-    let policies := records.zipIdx.filter fun (record, _) => strField record "kind" == "insurancePolicy"
+    let policies := records.zipIdx.filter fun (record, _) => TaxKernel.K.«kind».str record == "insurancePolicy"
     if policies.isEmpty then previous else
       let legacy := if year == "2025" then MgGlobal.K4Records12.notes25 g else MgGlobal.K4Records12.notes26 g
       let levies := insuranceLevies year
@@ -148,19 +150,19 @@ def insuranceNotes (year : String) (g : CanonGlobal) (previous : List String) : 
         | .text "class" values => values
         | _ => []
       let unknown := policies.filterMap fun (record, index) =>
-        let declared := strField record "class"
+        let declared := TaxKernel.K.«class».str record
         if declared.isEmpty || classes.contains declared then none else
           some s!"Taxe sur les contrats d'assurance: not computed: document {index + 1} has no supported declared taxable class '{declared}'"
       previous.filter (fun note => !legacy.contains note) ++ recordLevyNotes levies g ++ unknown
   | _ => previous
 
 def companyFacts (g : CanonGlobal) : Json :=
-  g.raw.getObjVal? "company" |>.toOption |>.getD Json.null
+  g.raw.getObjVal? TaxKernel.K.«company».name |>.toOption |>.getD Json.null
 
 def declaresOrdinarySyntheticCompany (args : List String) (g : CanonGlobal) : Bool :=
   let facts := companyFacts g
   if g.entity != .company || args.contains "--non-resident" ||
-      strField g.raw "entityKind" == "cooperative" || g.company.flags.contains "cooperative" then false
+      TaxKernel.K.«entityKind».str g.raw == "cooperative" || g.company.flags.contains "cooperative" then false
   else
     match (facts.getObjValAs? Bool "turnoverRegime").toOption, (facts.getObjValAs? Int "turnover").toOption with
     | some true, some turnover => decide (0 ≤ turnover ∧ turnover < 400000000)
@@ -170,7 +172,7 @@ def ordinaryCompanyAnnualLine (line : Charge) : Bool :=
   line.tax == MgGlobal.ir.name && line.event == "year"
 
 def companyCalendarLosses? (year : Nat) (facts : Json) : Option Int := do
-  let ledger ← ((facts.getObjVal? "mgCalendarYearLosses").bind Json.getArr?).toOption
+  let ledger ← ((facts.getObjVal? TaxKernel.K.«mgCalendarYearLosses».name).bind Json.getArr?).toOption
   let amounts ← ledger.toList.mapM fun record => do
     let vintage ← (record.getObjValAs? Nat "lossYear").toOption
     let unused ← (record.getObjValAs? Int "unusedLoss").toOption
@@ -179,7 +181,7 @@ def companyCalendarLosses? (year : Nat) (facts : Json) : Option Int := do
   return amounts.sum
 
 def companyDeferredDepreciation? (facts : Json) : Option Int := do
-  let record ← (facts.getObjVal? "mgDeferredDecliningDepreciation").toOption
+  let record ← (facts.getObjVal? TaxKernel.K.«mgDeferredDecliningDepreciation».name).toOption
   let unused ← (record.getObjValAs? Int "eligibleUnusedAmount").toOption
   let disclosed ← (record.getObjValAs? Bool "declaredInFinancialStatementsAnnex").toOption
   let firstProfit ← (record.getObjValAs? Bool "firstProfitableExercise").toOption
@@ -192,8 +194,8 @@ structure CompanyIrcmReceipt where
 
 def companyIrcmReceipt? (args : List String) (g : CanonGlobal) : Option CompanyIrcmReceipt := do
   if g.entity != .company || args.contains "--non-resident" ||
-      strField g.raw "entityKind" == "cooperative" || g.company.flags.contains "cooperative" then none else
-  let receipt ← ((companyFacts g).getObjVal? "mgRemittedIrcm").toOption
+      TaxKernel.K.«entityKind».str g.raw == "cooperative" || g.company.flags.contains "cooperative" then none else
+  let receipt ← ((companyFacts g).getObjVal? TaxKernel.K.«mgRemittedIrcm».name).toOption
   let paid ← (receipt.getObjValAs? Int "ircmPaid").toOption
   let included ← (receipt.getObjValAs? Int "ordinaryTaxableIncomeIncluded").toOption
   if paid <= 0 || included <= 0 then none else
@@ -206,7 +208,7 @@ def ordinaryCompany (year : String) (source : Family) : Family :=
         let lines := source.run args g previous
         if declaresOrdinarySyntheticCompany args g then lines.filter (fun line => !ordinaryCompanyAnnualLine line) else
         let facts := companyFacts g
-        let startup := strField facts "mgJanuary1Status" == "notYetInExistence"
+        let startup := TaxKernel.K.«mgJanuary1Status».str facts == "notYetInExistence"
         let losses := companyCalendarLosses? g.year facts
         let deferred := if startup then 0 else (companyDeferredDepreciation? facts).getD 0
         let receipt := companyIrcmReceipt? args g
@@ -252,27 +254,27 @@ def ordinaryCompany (year : String) (source : Family) : Family :=
 def companyLossNotes (g : CanonGlobal) (previous : List String) : List String :=
   if g.entity != .company then previous else
   let facts := companyFacts g
-  match facts.getObjVal? "mgCalendarYearLosses" with
+  match facts.getObjVal? TaxKernel.K.«mgCalendarYearLosses».name with
   | .error _ => previous
   | .ok _ =>
     match companyCalendarLosses? g.year facts with
     | none => previous ++ ["Ordinary IR loss schedule not computed: mgCalendarYearLosses requires an array of integer lossYear and nonnegative unusedLoss amounts; the existing aggregate input, if any, is unchanged."]
     | some amount =>
       let notes := previous.filter (· != "CGI art. 01.01.10 11°: losses carry forward 5 years; their age is not an input")
-      if amount > 0 && strField facts "mgJanuary1Status" == "notYetInExistence" then
+      if amount > 0 && TaxKernel.K.«mgJanuary1Status».str facts == "notYetInExistence" then
         notes ++ ["Ordinary IR prior losses not deducted: the calendar-year loss schedule conflicts with the declared January 1 nonexistence of this taxpayer."]
       else notes
 
 def companyDepreciationNotes (g : CanonGlobal) (previous : List String) : List String :=
   if g.entity != .company then previous else
   let facts := companyFacts g
-  match facts.getObjVal? "mgDeferredDecliningDepreciation" with
+  match facts.getObjVal? TaxKernel.K.«mgDeferredDecliningDepreciation».name with
   | .error _ => previous
   | .ok _ =>
     match companyDeferredDepreciation? facts with
     | none => previous ++ ["Ordinary IR deferred depreciation not deducted: a nonnegative eligible unused amount and confirmation of annex disclosure, first profitable exercise, and no deduction in the supplied profit are required."]
     | some amount =>
-      if amount > 0 && strField facts "mgJanuary1Status" == "notYetInExistence" then
+      if amount > 0 && TaxKernel.K.«mgJanuary1Status».str facts == "notYetInExistence" then
         previous ++ ["Ordinary IR deferred depreciation not deducted: a prior deficit of this taxpayer conflicts with its declared January 1 nonexistence."]
       else previous
 
@@ -282,7 +284,7 @@ def companyNotes (year : String) (args : List String) (g : CanonGlobal) (previou
       [s!"DGI CDI-LFI{year} arts. 01.02.02 I and 01.02.03–05: annual impôt synthétique not computed for the declared turnover regime; the statutory closed-exercise base and applicable regulatory minimum are not determined. Separate withholding is unchanged."]
   else
     let notes := companyDepreciationNotes g (companyLossNotes g previous)
-    if g.entity == .company && ((companyFacts g).getObjVal? "mgRemittedIrcm").isOk &&
+    if g.entity == .company && ((companyFacts g).getObjVal? TaxKernel.K.«mgRemittedIrcm».name).isOk &&
         (companyIrcmReceipt? args g).isNone then
       notes ++ ["Ordinary IRCM adjustment not computed: mgRemittedIrcm requires positive documented IRCM paid and the linked income still included in ordinary taxable profit; declared nonresident and cooperative contexts are not supported."]
     else notes

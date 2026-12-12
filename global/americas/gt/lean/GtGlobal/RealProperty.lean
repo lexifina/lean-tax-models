@@ -3,9 +3,9 @@ import TaxKernel.Global2
 /-! # GT: Impuesto Único sobre Inmuebles (IUSI, Decreto 15-98) and the stamp tax on real-estate transfers (Decreto
 37-92), kernel 2.15.0 property facts
 
-Kernel maintainer K2b, 2026-11-23 (research GT 10 and GT 20). Source (secondary): PwC Worldwide Tax
+Kernel maintainer K2b, 2026-11-23 (research GT 10 and GT 20, reviewer R12; grade B). Source (secondary): PwC Worldwide Tax
 Summaries, Guatemala, Corporate - Other taxes, reviewed 9.6.2026, no significant developments in the past year
-
+(y2026/research/src/gt/r10/pwc_corporate_other-taxes.txt):
 * "Real estate taxes are assessed annually at GTQ 2 per thousand on declared property values from GTQ 2,000 to GTQ
   20,000, at GTQ 6 per thousand on values from GTQ 20,000 to GTQ 70,000, and at GTQ 9 per thousand on values in excess
   of GTQ 70,000 (e.g. property valued at GTQ 1 million will pay real estate taxes of GTQ 9,000)": the rate of the band
@@ -57,10 +57,12 @@ def hh (y : Nat) (prop : String) : CanonGlobal :=
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 def iusiOn (v : Int) : Int := iusi.rate.due v
 -- the PwC example (GTQ 1 000 000 -> 9 000) and each band edge, the rate on the whole value
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [iusiOn 1000000, iusiOn 2000, iusiOn 2001, iusiOn 20000, iusiOn 20001, iusiOn 70000, iusiOn 70001] == [9000, 0, 4, 40, 120, 420, 630]
 #guard dues (hh 2025 "{\"assessedValue\":1000000}") == [9000]
 #guard dues (hh 2026 "{\"assessedValue\":1000000}") == [9000]
 -- 3 % of a resale at 500 000; a first sale of a new building: no stamp tax; newBuild not given: not computed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"transfers\":[{\"price\":500000,\"newBuild\":false,\"date\":\"2025-03-01\"}]}") == [15000]
 #guard dues (hh 2025 "{\"transfers\":[{\"price\":500000,\"newBuild\":true}]}") == []
 #guard dues (hh 2025 "{\"transfers\":[{\"price\":500000}]}") == []

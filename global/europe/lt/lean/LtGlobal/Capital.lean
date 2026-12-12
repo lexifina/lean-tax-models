@@ -1,13 +1,13 @@
 import LtGlobal.Pit
 
 /-!
-# LT 2025: Capital family not reached (incomplete)
+# LT 2025: Capital family not reached (grade C)
 
-* 1100 Gains of individuals on shares and property (disposals) (GPMĮ 17 str. (gains)): tried the gains provisions were not read (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
+* 1100 Gains of individuals on shares and property (disposals) (GPMĮ 17 str. (gains)): tried the gains provisions were not read in the P3 pass (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
 
 
-## 1100 GPM nuo turto pardavimo pajamų
-Source: PwC Worldwide Tax Summaries, Lithuania, Individual - Income determination, accessed 2025-08-10 (archived copy).
+## 1100 GPM nuo turto pardavimo pajamų (pass 6)
+Source: PwC Worldwide Tax Summaries, Lithuania, Individual - Income determination, accessed 2025-08-10 (an archived copy; `law/pwc_indincome_wb2025.txt`).
 * gain = price - acquisition price: 15 % to EUR 253 065 (2025), 20 % above
 * exempt: financial-instrument gains ≤ EUR 500 a year; EEA housing with declared residence (conditions)
 -/
@@ -35,13 +35,14 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["LT 1100 GPM nuo turto pardavimo pajamų: PwC WWTS Individual - Income determination, 2025-08-10 (archived copy)"]
+def notes : List String := ["LT 1100 GPM nuo turto pardavimo pajamų: PwC WWTS Individual - Income determination, 2025-08-10 (an archived copy) (grade B)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.disposals.isEmpty then ["1100 the EUR 253 065 band is applied to each class of disposals alone (it is shared with other income); the EUR 500 exemption is not applied; the declared-residence conditions are taken as met for a main home"] else [])
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6cgSecTax (p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 12 }]) == 15000
 #guard p6cgSecBase [{ kind := .listedShares, proceeds := 50000, cost := 150000 }] == 0
 #guard p6cgReTax (p6cgReBase [{ kind := .realEstate, proceeds := 150000, cost := 50000, heldMonths := 12 }]) == 15000

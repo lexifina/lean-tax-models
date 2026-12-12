@@ -1,11 +1,13 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Georgia: property tax & homestead exemptions, corporate net worth tax,
 local sales tax on exempt food (groceries), elective PTET & owner adjustment,
 and annual motor vehicle ad valorem tax (uso64, tax year 2026)
 
-Official sources read (copies):
+Official sources read (held copies in `/tmp/uso64/ga_law/`):
 - O.C.G.A. § 48-5-1 et seq., § 48-5-7, §§ 48-5-40, 48-5-44, 48-5-47, 48-5-47.1, 48-5-48,
   48-5-48.4, 48-5-52, 48-5-52.1; GA DOR Property Tax Homestead Exemptions
   (`https://dor.georgia.gov/property-tax-homestead-exemptions`) and Millage Rates
@@ -73,12 +75,17 @@ def strField (j : Json) (k : String) (dflt : String := "") : String :=
 def yearOk (g : CanonGlobal) : Bool := g.year == 2026
 
 /-- The object under `k`: household first, then top level, then company record. -/
-def input (g : CanonGlobal) (k : String) : Option Json :=
+def inputByName (g : CanonGlobal) (k : String) : Option Json :=
   if has g.household.raw k then some (g.household.raw.getObjValD k)
   else if has g.raw k then some (g.raw.getObjValD k)
   else
-    let c := g.raw.getObjValD "company"
+    let c := g.raw.getObjValD TaxKernel.K.«company».name
     if has c k then some (c.getObjValD k) else none
+
+/-- `inputByName` on a declared key of kind `object` (kind-checked; `inputByName` is for keys computed at run time). -/
+def input (g : CanonGlobal) (key : TaxKernel.InputKey) (_h : key.kind ∈ TaxKernel.objKinds := by decide) :
+    Option Json :=
+  inputByName g key.name
 
 /-! ## 1. Property tax & homestead exemptions (`gaPropertyTax`, O.C.G.A. § 48-5-1 et seq.) -/
 
@@ -120,26 +127,26 @@ def propertyTaxBreakdown (fmv : Int) (homestead : Bool) (hType : String)
    cityTaxable, millTax cityTaxable cityM)
 
 def propertyTaxCharges (g : CanonGlobal) : List Charge :=
-  match input g "gaPropertyTax" with
+  match input g TaxKernel.K.«gaPropertyTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let fmv := pos (intField o "propertyFMV")
-    let homestead := boolField o "homestead" false
-    let hType := strField o "homesteadType" "standard"
-    let priorNet := intField o "priorYearNetIncome" 0
-    let retInc := intField o "retirementIncome" 0
-    let ssMax := if has o "ssMaxExclusion" then intField o "ssMaxExclusion" 99648 else 99648
-    let hhInc := intField o "householdIncome" 0
-    let baseFmv := intField o "baseYearFMV" 0
-    let vaCap := if has o "vaCapExemption" then intField o "vaCapExemption" 126526 else 126526
-    let locC := pos (intField o "localCountyExemption")
-    let locS := pos (intField o "localSchoolExemption")
-    let locCi := pos (intField o "localCityExemption")
-    let locRep := boolField o "localReplacesState" true
-    let cM := pos (intField o "countyMillsM")
-    let sM := pos (intField o "schoolMillsM")
-    let ciM := pos (intField o "cityMillsM")
+    let fmv := pos (TaxKernel.K.«propertyFmv».int o)
+    let homestead := TaxKernel.K.«homestead».bool o false
+    let hType := strField o TaxKernel.K.«homesteadType».name "standard"
+    let priorNet := TaxKernel.K.«priorYearNetIncome».int o 0
+    let retInc := TaxKernel.K.«retirementIncome».int o 0
+    let ssMax := if TaxKernel.K.«ssMaxExclusion».has o then TaxKernel.K.«ssMaxExclusion».int o 99648 else 99648
+    let hhInc := TaxKernel.K.«householdIncome».int o 0
+    let baseFmv := TaxKernel.K.«baseYearFMV».int o 0
+    let vaCap := if TaxKernel.K.«vaCapExemption».has o then TaxKernel.K.«vaCapExemption».int o 126526 else 126526
+    let locC := pos (TaxKernel.K.«localCountyExemption».int o)
+    let locS := pos (TaxKernel.K.«localSchoolExemption».int o)
+    let locCi := pos (TaxKernel.K.«localCityExemption».int o)
+    let locRep := TaxKernel.K.«localReplacesState».bool o true
+    let cM := pos (TaxKernel.K.«countyMillsM».int o)
+    let sM := pos (TaxKernel.K.«schoolMillsM».int o)
+    let ciM := pos (TaxKernel.K.«cityMillsM».int o)
     let (cTaxable, cTax, sTaxable, sTax, ciTaxable, ciTax) :=
       propertyTaxBreakdown fmv homestead hType priorNet retInc ssMax hhInc baseFmv vaCap
         locC locS locCi locRep cM sM ciM
@@ -202,20 +209,20 @@ def netWorthTaxCalc (nw : Int) (foreign : Bool) (appBp gaP totP gaR totR : Int)
   (baseNw, tax)
 
 def netWorthCharges (g : CanonGlobal) : List Charge :=
-  match input g "gaNetWorthTax" with
+  match input g TaxKernel.K.«gaNetWorthTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let nw := pos (intField o "netWorth")
-    let foreign := boolField o "foreign" false
-    let appBp := pos (intField o "apportionmentBp")
-    let gaP := pos (intField o "gaProperty")
-    let totP := pos (intField o "totalProperty")
-    let gaR := pos (intField o "gaReceipts")
-    let totR := pos (intField o "totalReceipts")
-    let initShort := boolField o "initialShortUnder6Months" false
-    let shortMo := pos (intField o "shortPeriodMonths")
-    let finalLiq := boolField o "finalLiquidated" false
+    let nw := pos (TaxKernel.K.«netWorth».int o)
+    let foreign := TaxKernel.K.«foreign».bool o false
+    let appBp := pos (TaxKernel.K.«apportionmentBp».int o)
+    let gaP := pos (TaxKernel.K.«gaProperty».int o)
+    let totP := pos (TaxKernel.K.«totalProperty».int o)
+    let gaR := pos (TaxKernel.K.«gaReceipts».int o)
+    let totR := pos (TaxKernel.K.«totalReceipts».int o)
+    let initShort := TaxKernel.K.«initialShortUnder6Months».bool o false
+    let shortMo := pos (TaxKernel.K.«shortPeriodMonths».int o)
+    let finalLiq := TaxKernel.K.«finalLiquidated».bool o false
     let (gaNw, tax) := netWorthTaxCalc nw foreign appBp gaP totP gaR totR initShort shortMo finalLiq
     [charge .cit "Georgia corporate net worth tax" nw (fun _ => gaNw) (fun _ => tax)
       (level := .state)
@@ -237,16 +244,16 @@ def groceryJurisdictionBp (j : String) : Int :=
   | _ => 0
 
 def grocerySalesCharges (g : CanonGlobal) : List Charge :=
-  match input g "gaGrocerySalesTax" with
+  match input g TaxKernel.K.«gaGrocerySalesTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let amt := if has o "groceries" then pos (intField o "groceries") else pos (intField o "foodSales")
-    let jur := strField o "jurisdiction" ""
+    let amt := if TaxKernel.K.«groceries».has o then pos (TaxKernel.K.«groceries».int o) else pos (TaxKernel.K.«foodSales».int o)
+    let jur := strField o TaxKernel.K.«jurisdiction».name ""
     let rateBp :=
-      if has o "localFoodRateBp" then pos (intField o "localFoodRateBp")
-      else if has o "tsplostExemptRateBp" then pos (intField o "tsplostExemptRateBp" - 400)
-      else if has o "generalRateBp" then pos (intField o "generalRateBp" - 400 - pos (intField o "tsplostRateBp"))
+      if TaxKernel.K.«localFoodRateBp».has o then pos (TaxKernel.K.«localFoodRateBp».int o)
+      else if TaxKernel.K.«tsplostExemptRateBp».has o then pos (TaxKernel.K.«tsplostExemptRateBp».int o - 400)
+      else if TaxKernel.K.«generalRateBp».has o then pos (TaxKernel.K.«generalRateBp».int o - 400 - pos (TaxKernel.K.«tsplostRateBp».int o))
       else groceryJurisdictionBp jur
     if amt ≤ 0 then [] else
     [charge .salesTax "Georgia local sales tax on exempt food (groceries)" amt id
@@ -272,25 +279,25 @@ def ptetEntityCalc (elected : Bool) (gaNet preNol postNol credits : Int)
     (taxable, gross, cr, pos (gross - cr))
 
 def ptetCharges (g : CanonGlobal) : List Charge :=
-  match input g "gaPtet" with
+  match input g TaxKernel.K.«gaPtet» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let hasEntity := has o "gaNetIncome" || has o "elected"
+    let hasEntity := TaxKernel.K.«gaNetIncome».has o || TaxKernel.K.«elected».has o
     let entityList :=
       if !hasEntity then [] else
-      let elected := boolField o "elected" true
-      let gaNet := pos (intField o "gaNetIncome")
-      let preNol := pos (intField o "pre2018Nol")
+      let elected := TaxKernel.K.«elected».bool o true
+      let gaNet := pos (TaxKernel.K.«gaNetIncome».int o)
+      let preNol := pos (TaxKernel.K.«pre2018Nol».int o)
       let postNol :=
-        if has o "post2017Nol" then pos (intField o "post2017Nol")
-        else pos (intField o "nolCarryforward")
-      let credits := pos (intField o "entityCredits")
-      let passThrough := boolField o "passThroughCreditsIrrevocable" false
+        if TaxKernel.K.«post2017Nol».has o then pos (TaxKernel.K.«post2017Nol».int o)
+        else pos (TaxKernel.K.«nolCarryforward».int o)
+      let credits := pos (TaxKernel.K.«entityCredits».int o)
+      let passThrough := TaxKernel.K.«passThroughCreditsIrrevocable».bool o false
       let (taxable, gross, cr, netDue) := ptetEntityCalc elected gaNet preNol postNol credits passThrough
-      let estPaid := pos (intField o "estimatedPaid")
-      let calcPen := boolField o "computeFailurePenalty" false
-      let uetPen := pos (intField o "uetPenalty")
+      let estPaid := pos (TaxKernel.K.«estimatedPaid».int o)
+      let calcPen := TaxKernel.K.«computeFailurePenalty».bool o false
+      let uetPen := pos (TaxKernel.K.«uetPenalty».int o)
       let failPen :=
         if elected && calcPen && gaNet > 25000 && estPaid < netDue then
           divR .halfUp (netDue * 5) 100 + uetPen
@@ -303,11 +310,11 @@ def ptetCharges (g : CanonGlobal) : List Charge :=
           (level := .state)
           (statute := "O.C.G.A. § 48-7-23(b) & Form 602-ES (2026): corporate-style estimated payments required if GA net income > $25,000; 5% failure-to-pay penalty")]
        else [])
-    let hasOwner := has o "ownerPteIncome" || has o "ownerPteLoss"
+    let hasOwner := TaxKernel.K.«ownerPteIncome».has o || TaxKernel.K.«ownerPteLoss».has o
     let ownerList :=
       if !hasOwner then [] else
-      let inc := pos (intField o "ownerPteIncome")
-      let loss := pos (intField o "ownerPteLoss")
+      let inc := pos (TaxKernel.K.«ownerPteIncome».int o)
+      let loss := pos (TaxKernel.K.«ownerPteLoss».int o)
       let addBackTax := divR .halfUp (loss * ptetRateBp2026) BP
       let exclCredit := divR .halfUp (inc * ptetRateBp2026) BP
       [charge .pit "Georgia PTET owner adjustment (PTEDED/PTEADD)" (loss - inc) id (fun _ => addBackTax)
@@ -326,15 +333,15 @@ def vehicleAdValoremCalc (fmv : Int) (preMar2013 nonTitled : Bool) (millsM : Int
   (assessed, baseTax, pen)
 
 def vehicleAdValoremCharges (g : CanonGlobal) : List Charge :=
-  match input g "gaVehicleAdValorem" with
+  match input g TaxKernel.K.«gaVehicleAdValorem» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let fmv := if has o "fmv" then pos (intField o "fmv") else pos (intField o "vehicleFMV")
-    let pre2013 := boolField o "purchasedBeforeMar2013" false
-    let nonTitled := boolField o "nonTitledOrTrailer" false
-    let millsM := pos (intField o "districtMillsM")
-    let late := boolField o "lateAfterBirthday" false
+    let fmv := if TaxKernel.K.«fmv».has o then pos (TaxKernel.K.«fmv».int o) else pos (TaxKernel.K.«vehicleFMV».int o)
+    let pre2013 := TaxKernel.K.«purchasedBeforeMar2013».bool o false
+    let nonTitled := TaxKernel.K.«nonTitledOrTrailer».bool o false
+    let millsM := pos (TaxKernel.K.«districtMillsM».int o)
+    let late := TaxKernel.K.«lateAfterBirthday».bool o false
     let (assessed, baseTax, pen) := vehicleAdValoremCalc fmv pre2013 nonTitled millsM late
     [charge .propertyRecurrent "Georgia annual motor vehicle ad valorem tax" fmv (fun _ => assessed)
       (fun _ => baseTax) (level := .local)
@@ -355,10 +362,12 @@ def family : Family :=
 def families : List Family := [family]
 
 -- Hand-checked 2026 statutory figures
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard propertyTaxBreakdown 400000 true "standard" 0 0 99648 0 0 126526 0 0 0 true 10000 20000 0
        == (158000, 1580, 158000, 3160, 160000, 0)
 #guard propertyTaxBreakdown 400000 true "age65" 8000 0 99648 0 0 126526 0 0 0 true 10000 20000 0
        == (156000, 1560, 158000, 3160, 160000, 0)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard propertyTaxBreakdown 400000 true "disabledVeteran" 0 0 99648 0 0 126526 0 0 0 true 10000 20000 0
        == (33474, 335, 33474, 669, 33474, 0)
 #guard netWorthScale 100000 == 0

@@ -5,8 +5,8 @@ import TaxKernel.Global2
 # New Zealand 2025-26: bright-line test for residential land stacked on the 1.x income tax (1100, kernel 2.5.0)
 
 Income Tax Act 2007, Part C subpart CB, version as at 1 July 2026 (legislation.govt.nz `act/public/2007/97/en/latest/
-parts/DLM1512389/`, copy of 2026-07-14; the live site answers 202
-). The 2-year test applies to disposals from 1 July 2024 (Taxation (Annual Rates for 2023-24, Multinational
+parts/DLM1512389/`, an archived copy 20260714104121; `nz/law/wb/ita2007_partCB_wb20260714.html`; the live site answers 202
+to scripts). The 2-year test applies to disposals from 1 July 2024 (Taxation (Annual Rates for 2023-24, Multinational
 Tax, and Remedial Matters) Act 2024), so the same text governs 2025:
 * **s. CB 6A (1)**: an amount derived from disposing of residential land is income if the bright-line end date is
   within 2 years of the bright-line start date ((2): normally the date the transfer to the person was registered).
@@ -48,6 +48,7 @@ def financialArrangement : StackRule :=
 
 def rules : List StackRule := [brightLine, financialArrangement]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard brightLine.gainRule.exemptAfterMonths == 24
 
 end NzGlobal.Stack

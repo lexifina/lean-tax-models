@@ -32,7 +32,7 @@ def law2025 (_month : Nat) : MonthLaw :=
 OUG89/2025 art.III(1),(1)(b): "200 lei/lună", "4.600 lei inclusiv", July-December2026.
 Official ANAF HG_146_2026.pdf SHA2563dce4be85c2330ff6c79049014c538081c2e55de647125072e8b6937cc8f2488;
 OUG_89_2025.pdf SHA256135051fde8008bcddc8982586827fbfaddc49a57c1fa50b25d8dc4521e7ba728.
-Full source URLs, versions and employment conditions-/
+Full source URLs, versions and employment conditions: global/owners/RO/FIXES.md. -/
 def lawJul2026 : MonthLaw := { mw := 4325, untaxed := 200, untaxedCeiling := 4600 }
 
 /-- HG1506/2024 art.1: "4.050 lei lunar" until June2026; OUG89/2025 III(1),(1)(b):

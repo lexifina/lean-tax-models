@@ -1,4 +1,6 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Palestine (Palestinian Authority, West Bank): income tax of resident individuals, 2025
@@ -6,7 +8,8 @@ import TaxKernel.World
 Access tier A for the tax (decree-law and every amendment the official gazette's catalogue lists, as published by
 Al-Muqtafi, the Birzeit University legal database that Global law's catalogue cites as its source); contributions not
 modelled. Gaza has been administered separately since 2007; this is the PA law.
-Sources :
+Sources (Internet Archive copies of muqtafi.birzeit.edu/pg/getleg.asp?id=…, which does not answer directly;
+`ps/law/rescue/`, sha256 in SHA256SUMS):
 * Decree-Law No. 8 of 2011 on Income Tax (Al-Waqa'i' special issue 5, 2011-10-24; muqtafi id 16266, capture
   2025-01-06): art. 12(1) exemptions of a resident natural person (a) annual exemption, (b)-(c) transport allowance,
   (d) employee contributions to pension/savings/health/social-security funds, (e) housing, (f) university;
@@ -30,9 +33,13 @@ open TaxKernel
 
 /-- art. 16(1) as replaced by Decree-Law 5/2015. -/
 def sched : Schedule := Schedule.ofList [(0, 500), (75000, 1000), (150000, 1500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- art. 12(1)(a) as replaced by Decree-Law 5/2015. -/
 def exemption : Int := 36000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 75000 = 3750 ∧ sched.tax Rule.unitDown 150000 = 11250
 
 def personTax (income : Int) : Int × Int :=
@@ -43,7 +50,7 @@ def personTax (income : Int) : Int × Int :=
     Official WAFA 30354 SHA256 d1adb1879aba85401ffba44cc34c5661a8ac266b7857674d1a15388afe603480;
     current-year/source/withholding limits: owners/PS/NONRESIDENT_SCOPE_REVIEW.md. -/
 def adultFalseField (c : Canon) (i : Nat) (key : String) : Bool :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr adults) =>
     match (adults.toList.getD i Lean.Json.null).getObjVal? key with
     | .ok (.bool false) => true
@@ -57,13 +64,13 @@ def explicitNonresident (c : Canon) (i : Nat) : Bool :=
 
 /-- Assigned net rent stays with its recorded taxpayer (ITL 8/2011 arts. 3, 6, 14).
     The list is computed by the native global route; the legacy entry uses [].
-    Sources/current-year limits-/
+    Sources/current-year limits: owners/PS/RENT_OWNERSHIP_REVIEW.md. -/
 def outWithRentAllocation (c : Canon) (assigned : List Int) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rent (i : Nat) : Int := share (c.rentalIncome - sumInts assigned) i + assigned.getD i 0
   let incomes := (List.range c.adults.length).zip c.adults |>.map fun (i, a) => a.wages + a.selfEmployment + rent i
-  -- ITL DL 8/2011 art. 3 ("كافة الدخول المتحققة لأي شخص من أي مصدر خاضعة للضريبة") and art. 31(2): a
+  -- 2026-11-30: ITL DL 8/2011 art. 3 ("كافة الدخول المتحققة لأي شخص من أي مصدر خاضعة للضريبة") and art. 31(2): a
   -- resident paying "أي مبلغ خاضع للضريبة" to a non-resident withholds "(10%) من المبلغ كضريبة مقطوعة ونهائية" (the 2014,
   -- 2015 and 2016 amending decree-laws held touch only art. 31(8)). Key 2026: a non-resident's wages and rent (domestic, from
   -- a resident payer) bear 10 % final; no art. 12(1) allowance (resident only). Self-employment stays unpriced.
@@ -93,6 +100,7 @@ def outWithRentAllocation (c : Canon) (assigned : List Int) : Out :=
 def out (c : Canon) : Out := outWithRentAllocation c []
 
 def country : Country := { code := "PS", name := "Palestine (PA, West Bank)", currency := "ILS", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

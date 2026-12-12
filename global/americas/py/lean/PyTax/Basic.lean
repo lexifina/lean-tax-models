@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Paraguay 2025: Impuesto a la Renta Personal (IRP), rentas de servicios personales and rentas del capital; IPS
@@ -14,7 +15,7 @@ Sources (read 2026-11-20):
   Held official BACN HTML SHA25679d04aaa57c9bbd129c989f69da2b16b7566733a91d83165453ed5cec6a43767.
   Ley4169/2010 art1: "Suspéndase sine die la entrada en vigencia de la Ley Nº3.990/10"; held official
   HTML SHA256f78d5e5f8495c15ad1af2608a913d66da8890c692c4186a766a5b39253e6fc43.
-  Full official URLs and condition map:, EMPLOYER_REVIEW.md and SOCIAL_CITES_REVIEW.md.
+  Full official URLs and condition map: owners/PY/WAGES_REVIEW.md, EMPLOYER_REVIEW.md and SOCIAL_CITES_REVIEW.md.
   No annually indexed minimum, special scheme or aguinaldo split is added here.
 
 Unit: the individual (art. 62 "Toda persona fisica"). Amounts in guaranies.
@@ -42,13 +43,16 @@ def threshold : Int := 80000000
 /-- Art. 69: "Hasta G 50.000.000 8%; Desde G 50.000.001 hasta G 150.000.000 9%; Igual o mayor a G 150.000.001 10%",
 applied band by band ("a la porcion de renta neta comprendida en cada tramo"). -/
 def art69 : Schedule := Schedule.ofList [(0, 800), (50000000, 900), (150000000, 1000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem art69_valid : TaxKernel.Schedule.wf art69 = true := by decide
 /-- Art. 60: "La tasa aplicable para las rentas y ganancias del capital sera del 8% (ocho por ciento)". -/
 def capitalRate : Int := 800
 /-- Art. 56 num. 10 (src/l6380page.txt, sha256 4a2790db…): exonerated are "Los intereses, los rendimientos y las
 utilidades provenientes del mayor valor, obtenidos por la negociación de títulos y valores a través de las Bolsas de
 Valores reguladas por la Comisión Nacional de Valores" (num. 9 the same for listed bonds). The contract's `capitalGains`
 are gains on long-held listed shares (cmp/shared/CONTRACT.md: "domestic, long-held listed shares"), so they are
-exempt. Fix 2026-11-21 (found, PROGRESS_AMERICAS.md; confirmed from the text):
+exempt. Fix 2026-11-21 (found by the R2 Americas builder, PROGRESS_AMERICAS.md pass 11; confirmed from the text):
 the model charged them 8 % (art. 60). -/
 def listedGainsExempt : Bool := true
 /-- Art. 43 num. 1: IDU "8% (ocho por ciento) cuando el perceptor de los dividendos ... sea una persona fisica ...
@@ -71,7 +75,7 @@ family spending on food, clothing, housing, health, education ...), an optional 
 def person (wage se expenses : Int) : Person :=
   let gross := pos wage + pos se
   let ips := divR .halfUp (pos wage * ipsRate) BP
-  -- art. 63: social-security contributions are excluded from the renta bruta
+  -- art. 63: the worker's social-security contributions are excluded from the renta bruta
   let rentaBruta := pos (gross - ips)
   let rentaNeta := pos (rentaBruta - pos expenses)
   let liable := decide (rentaBruta > threshold)
@@ -115,12 +119,14 @@ def country : Country :=
     compute := out }
 
 /- Entry uses taxable gross after compulsory worker contributions; expense deductions do not alter it. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 80000000 0 0).tax == 0
 #guard (person 80000001 0 0).tax == 0
 #guard (person 87912088 0 0).tax == 0
 #guard (person 87912089 0 0).tax == 6700000
 #guard (person 0 80000001 0).tax == 6700000
 /- Listed-share gains exempt (art. 56 num. 10), rent at 8 % of its 50 % base: G 10.000.000 of each -> IRP capital 400.000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "p", adults := [{ wages := 0 }], capitalGains := 10000000, rentalIncome := 10000000 }).incomeTax == 400000
 
 end PyTax

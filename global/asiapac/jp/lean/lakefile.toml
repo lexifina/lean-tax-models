@@ -1,6 +1,6 @@
 name = "JpGlobal"
 version = "0.1.0"
-defaultTargets = ["JpGlobal", "jpglobal"]
+defaultTargets = ["JpGlobal", "jpglobal", "JpTax"]  # JpTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); JpTax = the 1.x model (cmp/jp/lean, not built on the kernel),
 # vendored; its Main.lean is JpTax/Legacy.lean with `main` renamed `legacyMain`.

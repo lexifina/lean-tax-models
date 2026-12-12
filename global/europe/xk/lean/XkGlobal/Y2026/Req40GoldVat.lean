@@ -1,4 +1,6 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # XK 2026: 5111 VAT special scheme for investment gold (Law No. 05/L-037 art. 62; AI MF-No. 05/2016)
@@ -169,48 +171,48 @@ structure GoldInput where
 
 private def parseTx (j parent : Json) (defaultValue : Int) (parentRole : String) (parentStrict : Bool) : GoldTx :=
   let kind :=
-    let k := strField j "kind"
+    let k := TaxKernel.K.«kind».str j
     if k != "" then k
     else
-      let k2 := strField j "goldTransactionKind"
+      let k2 := TaxKernel.K.«goldTransactionKind».str j
       if k2 != "" then k2 else "supply"
   let form :=
-    let f := strField j "form"
+    let f := TaxKernel.K.«form».str j
     if f != "" then f else "bar"
   let value :=
-    if hasKey j "value" then intField j "value"
-    else if hasKey j "amount" then intField j "amount"
-    else if hasKey j "net" then intField j "net"
-    else if hasKey j "investmentGoldValue" then intField j "investmentGoldValue"
+    if TaxKernel.K.«value».has j then TaxKernel.K.«value».int j
+    else if TaxKernel.K.«amount».has j then TaxKernel.K.«amount».int j
+    else if TaxKernel.K.«net».has j then TaxKernel.K.«net».int j
+    else if TaxKernel.K.«investmentGoldValue».has j then TaxKernel.K.«investmentGoldValue».int j
     else defaultValue
   let defaultPurity := if form == "coin" then 900 else 995
-  let purityThousandths := intField j "purityThousandths" defaultPurity
+  let purityThousandths := TaxKernel.K.«purityThousandths».int j defaultPurity
   let weightMg :=
-    if hasKey j "weightMg" then intField j "weightMg"
-    else if hasKey j "weightGrams" then intField j "weightGrams" * 1000
+    if TaxKernel.K.«weightMg».has j then TaxKernel.K.«weightMg».int j
+    else if TaxKernel.K.«weightGrams».has j then TaxKernel.K.«weightGrams».int j * 1000
     else 100000
-  let marketAcceptedWeight := boolField j "marketAcceptedWeight" true
-  let mintYear := intField j "mintYear" 2000
-  let legalTender := boolField j "legalTender" true
+  let marketAcceptedWeight := TaxKernel.K.«marketAcceptedWeight».bool j true
+  let mintYear := TaxKernel.K.«mintYear».int j 2000
+  let legalTender := TaxKernel.K.«legalTender».bool j true
   let goldContentValue :=
-    if hasKey j "goldContentValue" then intField j "goldContentValue" else value
-  let numismatic := boolField j "numismatic" false
-  let optToTax := boolField j "optToTax" (boolField parent "optToTax" false)
+    if TaxKernel.K.«goldContentValue».has j then TaxKernel.K.«goldContentValue».int j else value
+  let numismatic := TaxKernel.K.«numismatic».bool j false
+  let optToTax := TaxKernel.K.«optToTax».bool j (TaxKernel.K.«optToTax».bool parent false)
   let supplierRole :=
-    let r := strField j "supplierRole"
+    let r := TaxKernel.K.«supplierRole».str j
     if r != "" then r else parentRole
-  let buyerTaxable := boolField j "buyerTaxable" (boolField parent "buyerTaxable" true)
-  let supplierOptedToTax := boolField j "supplierOptedToTax" (boolField parent "supplierOptedToTax" false)
-  let rawGoldValue := intField j "rawGoldValue" 0
-  let goldValueSeparatedOnInvoice := boolField j "goldValueSeparatedOnInvoice" false
-  let strictLawText := boolField j "strictLawText" parentStrict
+  let buyerTaxable := TaxKernel.K.«buyerTaxable».bool j (TaxKernel.K.«buyerTaxable».bool parent true)
+  let supplierOptedToTax := TaxKernel.K.«supplierOptedToTax».bool j (TaxKernel.K.«supplierOptedToTax».bool parent false)
+  let rawGoldValue := TaxKernel.K.«rawGoldValue».int j 0
+  let goldValueSeparatedOnInvoice := TaxKernel.K.«goldValueSeparatedOnInvoice».bool j false
+  let strictLawText := TaxKernel.K.«strictLawText».bool j parentStrict
   { kind, form, value := max 0 value, purityThousandths, weightMg, marketAcceptedWeight,
     mintYear, legalTender, goldContentValue := max 0 goldContentValue, numismatic,
     optToTax, supplierRole, buyerTaxable, supplierOptedToTax,
     rawGoldValue := max 0 rawGoldValue, goldValueSeparatedOnInvoice, strictLawText }
 
 def readInput (g : CanonGlobal) : GoldInput :=
-  let comp := if g.entity == .company then g.raw.getObjValD "company" else Json.null
+  let comp := if g.entity == .company then g.raw.getObjValD TaxKernel.K.«company».name else Json.null
   let p := if g.entity == .company then comp else g.raw
   let s := g.raw
   let arr := arrField2 p s "investmentGoldTransactions"
@@ -230,14 +232,14 @@ def readInput (g : CanonGlobal) : GoldInput :=
     let parentRole :=
       let r := strField2 p s "supplierRole" ""
       if r != "" then r else "dealer"
-    let revenue := max g.company.turnover (intField comp "revenue" 0)
+    let revenue := max g.company.turnover (TaxKernel.K.«revenue».int comp 0)
     let fallbackVal := if flatVal > 0 then flatVal else revenue
     let txs : List GoldTx :=
       if !arr.isEmpty then
         arr.toList.map (fun item => parseTx item p 0 parentRole parentStrict)
       else if flagGold || flatVal > 0 || flatKind != "" then
         let flatObj :=
-          if hasKey p "investmentGold" || hasKey p "investmentGoldValue" || hasKey p "goldTransactionKind"
+          if TaxKernel.K.«investmentGold».has p || TaxKernel.K.«investmentGoldValue».has p || TaxKernel.K.«goldTransactionKind».has p
           then p else s
         let tx0 := parseTx flatObj p fallbackVal parentRole parentStrict
         let kind' := if flatKind != "" then flatKind else tx0.kind
@@ -457,29 +459,35 @@ private def mkGoldCompany (extra : List (String × Json)) : CanonGlobal :=
     company := { profit := 50000 }, raw := raw }
 
 -- 1. Inactive on plain company (no gold keys)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalCharge (mkGoldCompany [])).isNone
 
 -- 2. Standard 100,000 EUR investment gold bar (995/1000, 100g): exempt (0 EUR)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkGoldCompany [("investmentGold", Json.bool true)]) with
   | some (c, _, _) => c.base == 100000 && c.relieved == 0 && c.due == 0
   | none => false
 
 -- 3. Same bar under strictLawText=true (literal 995.000): 18% VAT = 18,000 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkGoldCompany [("investmentGold", Json.bool true), ("strictLawText", Json.bool true)]) with
   | some (c, _, _) => c.base == 100000 && c.relieved == 100000 && c.due == 18000
   | none => false
 
 -- 4. Sub-995 purity bar (994/1000): standard 18% VAT = 18,000 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkGoldCompany [("investmentGold", Json.bool true), ("purityThousandths", Json.num 994)]) with
   | some (c, _, _) => c.due == 18000
   | none => false
 
 -- 5. Small wafer < 1g (weightMg = 999): excluded from investment gold -> 18% VAT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkGoldCompany [("investmentGold", Json.bool true), ("form", Json.str "wafer"), ("weightMg", Json.num 999)]) with
   | some (c, _, _) => c.due == 18000
   | none => false
 
 -- 6. Qualifying gold coin (900/1000, 1980, legal tender, 80% premium): exempt (0 EUR)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkGoldCompany [
     ("investmentGold", Json.bool true), ("form", Json.str "coin"),
     ("purityThousandths", Json.num 900), ("mintYear", Json.num 1980),
@@ -488,6 +496,7 @@ private def mkGoldCompany (extra : List (String × Json)) : CanonGlobal :=
   | none => false
 
 -- 7. Coin with >80% premium (100000 > 1.8 * 50000 = 90000): standard 18% VAT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkGoldCompany [
     ("investmentGold", Json.bool true), ("form", Json.str "coin"),
     ("purityThousandths", Json.num 900), ("mintYear", Json.num 1980),
@@ -496,6 +505,7 @@ private def mkGoldCompany (extra : List (String × Json)) : CanonGlobal :=
   | none => false
 
 -- 8. Producer option to tax (art. 62(3.3.1), B2B): 18% VAT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkGoldCompany [
     ("investmentGold", Json.bool true), ("supplierRole", Json.str "producer"),
     ("optToTax", Json.bool true), ("buyerTaxable", Json.bool true)]) with
@@ -503,6 +513,7 @@ private def mkGoldCompany (extra : List (String × Json)) : CanonGlobal :=
   | none => false
 
 -- 9. Industrial supplier option to tax on coin (art. 62(3.3.2) applies ONLY to bars/wafers): stays exempt
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkGoldCompany [
     ("investmentGold", Json.bool true), ("form", Json.str "coin"),
     ("supplierRole", Json.str "industrial"), ("optToTax", Json.bool true),
@@ -511,12 +522,14 @@ private def mkGoldCompany (extra : List (String × Json)) : CanonGlobal :=
   | none => false
 
 -- 10. Input VAT deduction under art. 62(4.1.1) on exempt supply: net credit -3600
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkGoldCompany [
     ("investmentGold", Json.bool true), ("inputVatOptedGold", Json.num 3600)]) with
   | some (c, _, _) => c.gross == 0 && c.credit == 3600 && c.due == -3600
   | none => false
 
 -- 11. Processed gold with separated raw gold value (AI MF-05/2016 arts. 4-6): 18% on non-gold component
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkGoldCompany [
     ("goldTransactionKind", Json.str "processedGoldSupply"),
     ("investmentGoldValue", Json.num 50000), ("rawGoldValue", Json.num 40000),

@@ -6,17 +6,17 @@ import R5Common
 
 Model governorate **Muscat**. Muscat Municipality Decision No. 20/2016 fixing the fees for registering lease contracts
 (Official Gazette 1133 of 31/01/2016, in force 01/02/2016; issued under Royal Decree 6/89 on landlords and tenants and
-the Muscat Municipality Law RD 38/2015; qanoon.om `p/2016/mm20160020/`), art. 1: **the
+the Muscat Municipality Law RD 38/2015; qanoon.om `p/2016/mm20160020/`, `law/om_mm20160020.{html,txt}`), art. 1: **the
 lessor** of any property or part of it (or the tenant where agreed that he registers) pays a fee of **5 %** of the total
 value of the contract for its term. The municipality cut the fee **from 5 % to 3 %** (Oman Daily, 2021, reporting the
-municipality: "تم تخفيض رسوم عقود الإيجار من 5% إلى 3%"); the amending decision was not
+municipality: "تم تخفيض رسوم عقود الإيجار من 5% إلى 3%"; `law/om_daily4308.{html,txt}`); the amending decision was not
 found (Muscat fee decision 1/2018 and its amendment 96/2019 read: no lease fee in them).
 Model: a let `realEstate` with `annualValue` (the annual rent): **3 %** of it, on the owner (lessor), local level.
-(decision text read; the 3 % rate from a reliable secondary source; other municipalities not modelled).
-**2025 (re-cite).** Muscat Municipality page "عقود الايجار – كيفية حساب رسوم الخدمة" (mm.gov.om/ar/
-Ca_RentContractNew.aspx, copy of 18/04/2025): "رسوم تسجيل العقد ... (قيمة الإيجار
+**Grade B** (decision text read; the 3 % rate from a reliable secondary source; other municipalities not modelled).
+**2025 (pass 3r re-cite).** Muscat Municipality page "عقود الايجار – كيفية حساب رسوم الخدمة" (mm.gov.om/ar/
+Ca_RentContractNew.aspx, an archived copy 18/04/2025; `law/om_mm_rentcontract_2025.html`): "رسوم تسجيل العقد ... (قيمة الإيجار
 الشهري × مدة العقد ) × 3%" with the example "(100 * 12 شهرا ) * 0.03 =36": the 3 % applied in 2025 (official
-municipal guide; late registration triples the fee, not modelled). (the amending decision still not read).
+municipal guide; late registration triples the fee, not modelled). Grade B (the amending decision still not read).
 -/
 
 namespace OmGlobal
@@ -37,10 +37,11 @@ def property : Family :=
 
 def propertyUnsupported (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => a.kind == .realEstate && a.annualValue < 0) then
-    ["4100 lease registration fee: a let property without `annualValue` (annual rent) is not computed (incomplete)"] else [])
+    ["4100 lease registration fee: a let property without `annualValue` (annual rent) is not computed (grade C)"] else [])
   ++ (if g.assets.any (fun a => a.kind == .realEstate) then
     ["4100 lease registration fee: Muscat taken as the model governorate; `realEstate` with `annualValue` taken as let; the 3 % reduction's decision not found"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard leaseFee 6000 == 180
 
 

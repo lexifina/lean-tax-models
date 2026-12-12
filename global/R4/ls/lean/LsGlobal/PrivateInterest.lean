@@ -1,4 +1,6 @@
 import LsGlobal.Y2026.PitLine
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace LsGlobal.PrivateInterest
 
@@ -19,18 +21,18 @@ def permitted (facts : Json) (key : String) (values : List Json) : Bool :=
   | .ok value => values.contains value
 
 def individualDebtor (facts : Json) : Bool :=
-  facts.getObjValD "payer" == .str "individual" && facts.getObjValD "payerResident" == .bool true
+  facts.getObjValD TaxKernel.K.«payer».name == .str "individual" && facts.getObjValD TaxKernel.K.«payerResident».name == .bool true
 
 def residentAdult (entity : CanonGlobal) (person : Nat) : Bool := Id.run do
   let some adult := entity.household.adults[person]? | return false
-  let facts := (arrField entity.household.raw "adults")[person]?.getD .null
+  let facts := (TaxKernel.K.«adults».arr entity.household.raw)[person]?.getD .null
   return adult.age ≥ 18 && permitted facts "age" [toJson adult.age] &&
     [entity.raw, entity.household.raw, facts].all (fun level =>
       permitted level "resident" [.bool true] && permitted level "residence" [.str "LS"] &&
       permitted level "entityKind" [.str "household", .str "individual"] && permitted level "trustee" [.bool false])
 
 def receiptInYear (facts : Json) (year : Nat) : Bool :=
-  match facts.getObjVal? "date" with
+  match facts.getObjVal? TaxKernel.K.«date».name with
   | .error _ => true
   | .ok (.str text) => Id.run do
     let [ys, ms, ds] := text.splitOn "-" | return false
@@ -60,16 +62,16 @@ def addReceipt (entity : CanonGlobal) (year : Nat) (allocation : Allocation) (fa
 
 def allocate (year : Nat) (entity : CanonGlobal) : Allocation := Id.run do
   let mut result : Allocation := {owned := List.replicate entity.household.adults.length 0}
-  if entity.entity != .household || natField entity.raw "year" year != year then return result
-  let facts := (entity.raw.getObjValD "incomePayers").getObjValD "interest"
+  if entity.entity != .household || TaxKernel.K.«year».nat entity.raw year != year then return result
+  let facts := (entity.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
   result := addReceipt entity year result facts entity.household.interest
     (if entity.household.adults.length == 1 then some 0 else none) "Household aggregate"
-  let records := arrField entity.raw "incomes"
+  let records := TaxKernel.K.«incomes».arr entity.raw
   for (receipt, index) in entity.incomes.zipIdx do
     if receipt.kind == .interest then
       let raw := records[index]?.getD .null
-      let identified := raw.getObjValD "person" == toJson receipt.person ||
-        ((raw.getObjVal? "person").isOk == false && entity.household.adults.length == 1)
+      let identified := raw.getObjValD TaxKernel.K.«person».name == toJson receipt.person ||
+        ((raw.getObjVal? TaxKernel.K.«person».name).isOk == false && entity.household.adults.length == 1)
       let person := if identified then some receipt.person else none
       result := addReceipt entity year result raw receipt.amount person s!"Income record {index + 1}"
   return result
@@ -89,10 +91,10 @@ def ordinary (schedule : Schedule) (personTax : Int → Int) (household : Canon)
   let bases := (household.adults.zip amounts).zipIdx.map fun ((adult, interest), index) =>
     pos (adult.wages + adult.selfEmployment + adult.pension + share household.rentalIncome index +
       interest - share household.pensionContributions index)
-  let detail := ((previous.getObjValD "detail").setObjVal! "taxableIncome" (toJson bases.sum)).setObjVal!
-    "taxBeforeCredits" (toJson (bases.map (schedule.tax Rule.unitDown)).sum)
-  let detail := detail.setObjVal! "ordinaryPrivateInterestByAdult" (toJson amounts)
-  return (previous.setObjVal! "incomeTax" (toJson (bases.map personTax).sum)).setObjVal! "detail" detail
+  let detail := ((previous.getObjValD TaxKernel.K.«detail».name).setObjVal! TaxKernel.K.«taxableIncome».name (toJson bases.sum)).setObjVal!
+    TaxKernel.K.«taxBeforeCredits».name (toJson (bases.map (schedule.tax Rule.unitDown)).sum)
+  let detail := detail.setObjVal! TaxKernel.K.«ordinaryPrivateInterestByAdult».name (toJson amounts)
+  return (previous.setObjVal! TaxKernel.K.«incomeTax».name (toJson (bases.map personTax).sum)).setObjVal! TaxKernel.K.«detail».name detail
 
 def wrap (model : GlobalModel) : GlobalModel := Id.run do
   let some year := model.year.toNat? | return model

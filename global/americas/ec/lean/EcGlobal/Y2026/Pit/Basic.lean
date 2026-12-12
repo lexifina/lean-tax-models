@@ -1,13 +1,15 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `EcTax/Basic.lean` (namespace EcTax26); only the
+-- Copied from the vendored 1.x `EcTax/Basic.lean` by y2026/tools/pit_copy.py (namespace EcTax26); only the
 -- 2026 parameters and 2026-specific provisions are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Ecuador 2026: Impuesto a la Renta of a resident individual (personas naturales)
 
 Sources (read 2026-11-20; 2026 personal-expenses rebate updated 2026-12):
 * Ley Organica de Regimen Tributario Interno (LRTI), SRI's codified text (ultima reforma 2025-10-24, held at
-):
+  `global/y2026/research/src/ec/r3/dl/lrti_now.pdf`):
   - art. 36 a) Tabla No. 1 "IMPUESTO A LA RENTA DE PERSONAS NATURALES" (2026 brackets per SRI Resolucion
     NAC-DGERCGC25-00000043, R.O. 2.o Supl. 194, 30-12-2025);
   - unnumbered article after art. 10 ("Art. (...)", added by Ley s/n R.O. Supl. 587 of 29-11-2021; substituted by
@@ -31,7 +33,7 @@ W5 pattern A (2026-11-20): when `ecIessPersonal` is not given, each adult's pers
 wages: Resolución C.D. 515 (30 Mar 2016) Anexo Único, "Primera.- De los trabajadores del sector privado bajo relación
 de dependencia ... Total Aportes 9,45 11,15 20,60" (personal / patronal / total; replacing the C.D. 501 table of 13 Nov
 2015), on the whole materia gravada (no ceiling; Ley de Seguridad Social arts. 11-15 leave the rates to the Consejo
-Directivo). IESS's own copies (iess.gob.ec/documents/10162/...). Later C.D. resolutions were not checked
+Directivo). IESS's own copies (iess.gob.ec/documents/10162/...), `ec/law/w5/`. Later C.D. resolutions were not checked
 for changes to the private-sector totals. The contribution (given or computed) is now also reported as employeeSocial;
 `"w5Contrib": false` restores the earlier outputs (no computed default, employeeSocial 0).
 -/
@@ -41,20 +43,23 @@ open TaxKernel
 
 /-- LRTI art. 36 a), Tabla No. 1, Ano 2026 (Fraccion basica, Impuesto fraccion basica, % impuesto fraccion excedente). -/
 def tabla2025 : List CumRow :=
-  -- Y2026: Tabla 2026 (Res. NAC-DGERCGC25-00000043); fracción básica column derived (B)
+  -- Y2026 (builder 2): Tabla 2026 (Res. NAC-DGERCGC25-00000043); fracción básica column derived (B)
   [⟨0, 0, 0⟩, ⟨12208, 0, 500⟩, ⟨15549, 167, 1000⟩, ⟨20188, 631, 1200⟩, ⟨26700, 1412, 1500⟩, ⟨35136, 2678, 2000⟩,
    ⟨46575, 4966, 2500⟩, ⟨62005, 8823, 3000⟩, ⟨82679, 15025, 3500⟩, ⟨109956, 24572, 3700⟩]
 /-- The same table read as marginal bands. -/
 def bands2025 : Schedule :=
-  -- Y2026
+  -- Y2026 (builder 2)
   Schedule.ofList [(0, 0), (12208, 500), (15549, 1000), (20188, 1200), (26700, 1500), (35136, 2000), (46575, 2500),
     (62005, 3000), (82679, 3500), (109956, 3700)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem bands2025_valid : TaxKernel.Schedule.wf bands2025 = true := by decide
 
 /-- The printed table, applied literally (tax at the fraccion basica + rate on the excess), rounded to the dollar. -/
 def tax2025 (base : Int) : Int := divR .halfUp (cumTicks tabla2025 base) BP
 
 /-- First fraccion basica (the 0 % band): 12.208 USD in 2026. -/
--- Y2026
+-- Y2026 (builder 2)
 def fraccionBasica : Int := 12208
 
 /-- Y2026: Personal-expenses tax rebate rate: 18% (LRTI Art. (...) after Art. 10, substituted by
@@ -130,7 +135,7 @@ private def bestCoupleRebates
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
-  /- W5 (sweep P2-6): the household-total employee contribution is allotted to the adults in
+  /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
   proportion to their wages (each person's own contribution is deducted from that person's income); it was halved, which
   gave a one-earner couple half its deduction. Halves only when nobody has wages. -/
   let socW : List Int := c.adults.map (fun a => pos a.wages)
@@ -151,7 +156,7 @@ def out (c : Canon) : Out :=
   let exps := (c.int? "ecPersonalExpenses").getD 0
   -- Y2026: Default CFB to January 2026 INEC figure (USD 821.80) unless explicitly overridden via `ecCanasta`.
   let canastaCents : Int :=
-    match c.raw.getObjVal? "ecCanasta" with
+    match c.raw.getObjVal? TaxKernel.K.«ecCanasta».name with
     | .ok (.num num) => pos (numToCents num)
     | _ => canasta2026Cents
   -- Y2026: Qualifying child cargas familiares: "hijos hasta los 21 anos" (LRTI Art. (...) after Art. 10).
@@ -181,8 +186,8 @@ def out (c : Canon) : Out :=
         let r := if idx == 0 then rebateAmount t exps (canastasForCargas childCargas) canastaCents else 0
         { base := b, tax := t, rebate := r, net := t - r }
   let unsup :=
-    -- Y2026 (+ cargas familiares update)
-    ["2026: LRTI art. 36 a) Tabla 2026 (Res. NAC-DGERCGC25-00000043); the impuesto fracción básica column derived from the brackets (B)"] ++
+    -- Y2026 (builder 2 + cargas familiares update)
+    ["2026: LRTI art. 36 a) Tabla 2026 (Res. NAC-DGERCGC25-00000043, A); the impuesto fracción básica column derived from the brackets (B)"] ++
     (if w5 then (if given.isNone then ["personal IESS 9.45 % (C.D. 515) computed on all wages; public-sector and other affiliate tables not applied"] else [])
      else ["personal IESS contributions: rate law (Ley de Seguridad Social) not reached; pass ecIessPersonal (annual household total) or the base is overstated"]) ++ [
      "personal-expenses rebate (LRTI Art. (...) after Art. 10, Res. NAC-DGERCGC23-00000020): pass ecPersonalExpenses to claim; uses Jan 2026 INEC CFB USD 821.80 (override with ecCanasta) and cargas familiares table (0->7, 1->9, 2->11, 3->14, 4->17, 5+->20) for children age <= 21 and non-earning married spouse; 100-CFB disability/catastrophic-illness cap and dependent parents not modelled"] ++
@@ -201,12 +206,14 @@ def country : Country :=
   { code := "EC", name := "Ecuador (Impuesto a la Renta, personas naturales)", currency := "USD", year := "2026",
     compute := out }
 
--- Y2026: the 2026 table
+-- Y2026 (builder 2): the 2026 table
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tax2025 12208 == 0
 #guard tax2025 15549 == 167
 #guard tax2025 109956 == 24572
 
 -- Y2026: cargas familiares multiplier table and 18% personal-expenses rebate (LRTI Art. (...) after Art. 10)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [0, 1, 2, 3, 4, 5, 6].map canastasForCargas == [7, 9, 11, 14, 17, 20, 20]
 #guard rebateAmount 1482 10000 (canastasForCargas 0) 82000 == 1033
 #guard rebateAmount 1482 10000 (canastasForCargas 1) 82000 == 1328

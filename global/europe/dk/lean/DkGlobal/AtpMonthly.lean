@@ -1,5 +1,7 @@
 import DkGlobal.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Denmark, national employer ATP A-rate,2022-2026. 
@@ -48,8 +50,8 @@ separate own-account income. The historical employer-only profile still
 requires positive wages and no pension or self-employment income.
 Companies, foreign exceptions, partial years, irregular pay periods/hours,
 other employment and non-A classifications are outside this scope. Missing
-or contradictory facts leave the modern subtotal unchanged plus incomplete;
-historical ATP remains incomplete with no amount. No facts inserted in tests.
+or contradictory facts leave the modern subtotal unchanged plus grade C;
+historical ATP remains grade C with no amount. No facts inserted in tests.
 
 Monthly amounts in hundredths are summed then converted to existing global
 whole DKK by rounding down; this is the output interface convention, not
@@ -66,10 +68,10 @@ open TaxKernel TaxKernel.Global
 def flag (g : CanonGlobal) (k : String) : Bool :=
   (g.raw.getObjValAs? Bool k).toOption.getD false
 
-def requested (g : CanonGlobal) : Bool := flag g "dkAtpCoveredAnnualMonthly"
+def requested (g : CanonGlobal) : Bool := flag g TaxKernel.K.«dkAtpCoveredAnnualMonthly».name
 
 private def placementNotes (g : CanonGlobal) : List String := Id.run do
-  let nested := g.raw.getObjValD "household"
+  let nested := g.raw.getObjValD TaxKernel.K.«household».name
   if !(requested g || (nested.getObjValAs? Bool "dkAtpCoveredAnnualMonthly").toOption.getD false) then return []
   -- BEK 1621/2023 § 3, bilag 1: use the declared covered employment's hours, not a household-level substitute.
   let keys := ["dkAtpCoveredAnnualMonthly", "dkAtpMonthlyHoursKnown", "dkAtpMonthlyHours", "dkAtpRateClass"]
@@ -84,7 +86,7 @@ private def outsideTerms (record : Lean.Json) : Bool :=
    "dkAtpWeeklyOrCasual", "dkAtpOtherEmployment"].any (boolField record)
 
 private def coveredHours (record : Lean.Json) : Option Int := do
-  guard (boolField record "dkAtpCoveredAnnualMonthly" && boolField record "dkAtpMonthlyHoursKnown" &&
+  guard (TaxKernel.K.«dkAtpCoveredAnnualMonthly».bool record && TaxKernel.K.«dkAtpMonthlyHoursKnown».bool record &&
     (record.getObjValAs? String "dkAtpRateClass").toOption == some "A" && !outsideTerms record)
   let hours ← (record.getObjValAs? Int "dkAtpMonthlyHours").toOption
   guard (hours >= 0)
@@ -100,7 +102,7 @@ private def modernWorkers (global : CanonGlobal) : List (Nat × Int) :=
   global.household.adults.zipIdx.filterMap fun (adult, index) => do
     guard (adult.age >= 18)
     -- BEK 1621/2023 § 3(1), bilag 1: use the assessed hours of this employee, not another adult's hours.
-    let record ← if paired then (arrField global.household.raw "adults")[index]? else some global.raw
+    let record ← if paired then (TaxKernel.K.«adults».arr global.household.raw)[index]? else some global.raw
     let hours ← coveredHours record
     return (index, hours)
 
@@ -133,23 +135,23 @@ def charges (y : Nat) (g : CanonGlobal) : List Charge :=
       (bearer := .employer) (statute := statute y)
 
 def missing : String :=
-  "2200 employer ATP: confirmed private A-rate/full-calendar coverage/final monthly-hours facts missing or outside profile (incomplete); modern existing subtotal retained"
+  "2200 employer ATP: confirmed private A-rate/full-calendar coverage/final monthly-hours facts missing or outside profile (grade C); modern existing subtotal retained"
 
 def remainder : String :=
-  "2200 employer total: only ATP component represented; AUB,AES,Barsel.dk,finansieringsbidrag and other employer amounts not modelled (incomplete)"
+  "2200 employer total: only ATP component represented; AUB,AES,Barsel.dk,finansieringsbidrag and other employer amounts not modelled (grade C)"
 
 /-- ATP-loven §§ 2, 15(6); BEK 1621/2023 § 3, bilag 1: for private A in
 2025/26 the employee pays half the employer share in every monthly band. -/
 def routeAnnualShares (year : Nat) (global : CanonGlobal) (household : Canon) : Canon :=
   let workers := modernWorkers global
   if workers.isEmpty then household else
-  let adults := (arrField household.raw "adults").toList.zipIdx.map fun (adult, index) =>
+  let adults := (TaxKernel.K.«adults».arr household.raw).toList.zipIdx.map fun (adult, index) =>
     match workers.find? (fun worker => worker.1 == index) with
     | none => adult
     | some (_, hours) =>
       let employer := annualAmount year hours
-      (adult.setObjVal! "atpOwn" (Lean.toJson (employer / 2))).setObjVal! "atpEmployer" (Lean.toJson employer)
-  { household with raw := household.raw.setObjVal! "adults" (Lean.Json.arr adults.toArray) }
+      (adult.setObjVal! TaxKernel.K.«atpOwn».name (Lean.toJson (employer / 2))).setObjVal! TaxKernel.K.«atpEmployer».name (Lean.toJson employer)
+  { household with raw := household.raw.setObjVal! TaxKernel.K.«adults».name (Lean.Json.arr adults.toArray) }
 
 def family (y : Nat) : Family :=
   { name := "2200/3000 employer contributions", covers := [.sscEmployer],
@@ -176,8 +178,8 @@ def modern (m : GlobalModel) : GlobalModel :=
               (event := s!"adult {index + 1}") (level := .social) (bearer := .employer) (statute := statute y)
           old.filter (fun item => !entries.any (fun entry => entry.tax == item.tax && entry.event == item.event)) ++ entries }),
     unsupported := fun args g => m.unsupported args g ++ placementNotes g ++
-      (let declared := (arrField g.household.raw "adults").toList.zipIdx.filter fun (adult, _) =>
-         g.household.adults.length == 2 && boolField adult "dkAtpCoveredAnnualMonthly"
+      (let declared := (TaxKernel.K.«adults».arr g.household.raw).toList.zipIdx.filter fun (adult, _) =>
+         g.household.adults.length == 2 && TaxKernel.K.«dkAtpCoveredAnnualMonthly».bool adult
        if !requested g && declared.isEmpty then [] else
        let workers := modernWorkers g
        let incomplete := (requested g && (workers.isEmpty || workers.length != g.household.adults.length)) ||

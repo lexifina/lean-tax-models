@@ -1,6 +1,6 @@
 
 
--- Copied from the vendored 1.x `KrTax/IncentiveData.lean` (namespace KrTax26); only the
+-- Copied from the vendored 1.x `KrTax/IncentiveData.lean` by y2026/tools/pit_copy.py (namespace KrTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-! Machine-extracted from 조세특례제한법 시행령 [별표 11] 근로장려금 산정표 (<개정 2025. 2. 28.>) and [별표 11의2]
 자녀장려금 산정표 (<개정 2024. 2. 29.>), PDFs of law.go.kr (STAD, 대통령령 제36127호). Rows (이상, 미만, 단독, 홑벌이,

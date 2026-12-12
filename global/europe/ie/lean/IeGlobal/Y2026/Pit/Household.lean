@@ -1,6 +1,7 @@
 import IeGlobal.Y2026.Pit.Model
+import TaxKernel.Keys
 
--- Copied from the vendored 1.x `IeTax/Household.lean` (namespace IeTax26); only the
+-- Copied from the vendored 1.x `IeTax/Household.lean` by y2026/tools/pit_copy.py (namespace IeTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Canonical household → Irish return(s) → contract output
@@ -31,7 +32,7 @@ Concurrent-job, short-time, birth/pension and subsidiary-employment conditions
 are caller facts; absent/false leaves ordinary employment contributions active. -/
 def prsiClassJEmployment (c : Canon) (i : Nat) : Bool :=
   if c.year != 2025 && c.year != 2026 then false else
-  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   ((adults[i]?.getD Json.null).getObjValAs? Bool "iePrsiClassJ").toOption.getD false
 
 /-- Actual annual taxable OPF received; no award or amount is inferred.
@@ -40,8 +41,8 @@ USC531AM(1)(a)(I), SI312/1996 art.50A(b): excluded from USC/PRSI.
 Receipt asserts SWCA173 entitlement; only this benefit type, years2025/2026. -/
 def oneParentFamilyPayment (c : Canon) (i : Nat) : Int :=
   if c.year != 2025 && c.year != 2026 then 0 else
-  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
-  pos (((adults[i]?.getD Json.null).getObjValD "ieOneParentFamilyPayment").getInt?.toOption.getD 0)
+  let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
+  pos (((adults[i]?.getD Json.null).getObjValD TaxKernel.K.«ieOneParentFamilyPayment».name).getInt?.toOption.getD 0)
 
 /-- The Class J flag declares eligibility but does not identify the statutory basis.
 No eligibility is inferred from annual pay, including below the weekly-pay boundary. -/
@@ -90,8 +91,8 @@ def homeCarerUnsupported (c : Canon) (r : HHResult) : List String :=
 profits, whole EUR. Missing/negative is unknown; zero asserts none. -/
 def businessCapitalAllowances (c : Canon) (i : Nat) : Option Int :=
   if c.year != 2025 && c.year != 2026 then none else
-  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
-  match ((adults[i]?.getD Json.null).getObjValD "iePrsiBusinessCapitalAllowances").getInt?.toOption with
+  let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
+  match ((adults[i]?.getD Json.null).getObjValD TaxKernel.K.«iePrsiBusinessCapitalAllowances».name).getInt?.toOption with
   | some amount => if amount ≥ 0 then some (toCents amount) else none
   | none => none
 
@@ -116,7 +117,7 @@ All income this model reads is Irish, so the portion is the whole: an adult decl
 `taxResident` false) loses every credit only when neither the `nationality` (or `national` true) nor the
 `residenceCountry` (ISO alpha-2) is Irish, an EU state's or the UK's. -/
 def ieNoCredits (c : Canon) (i : Nat) : Bool :=
-  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   let a := adults[i]?.getD Json.null
   let nr := (a.getObjValAs? Bool "resident").toOption == some false ||
     (a.getObjValAs? Bool "taxResident").toOption == some false
@@ -130,8 +131,8 @@ def ieNoCredits (c : Canon) (i : Nat) : Bool :=
 /-- Actual birth year, only for the researched rule years. -/
 def prsiBirthYear (c : Canon) (i : Nat) : Option Nat :=
   if c.year != 2025 && c.year != 2026 then none else
-  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
-  match ((adults[i]?.getD Json.null).getObjValD "iePrsiBirthYear").getInt?.toOption with
+  let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
+  match ((adults[i]?.getD Json.null).getObjValD TaxKernel.K.«iePrsiBirthYear».name).getInt?.toOption with
   | some birth => if birth > 0 && birth ≤ (c.year : Int) then some birth.toNat else none
   | none => none
 
@@ -139,7 +140,7 @@ def prsiBirthYear (c : Canon) (i : Nat) : Option Nat :=
 the full represented year. Unknown and mid-year transitions are not reconstructed. -/
 def statePensionContributoryAwarded (c : Canon) (i : Nat) : Option Bool :=
   if c.year != 2025 && c.year != 2026 then none else
-  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   ((adults[i]?.getD Json.null).getObjValAs? Bool "ieStatePensionContributoryAwarded").toOption
 
 def continuingPrsiUnsupported (c : Canon) : List String :=
@@ -152,7 +153,7 @@ def continuingPrsiUnsupported (c : Canon) : List String :=
 comparison. Historical statutory Class J eligibility is not established. -/
 def euromodPrsiClassJ (c : Canon) (i : Nat) (args : List String) : Bool :=
   if !(args.contains "--euromod-prsi") || c.year < 2022 || c.year > 2025 then false else
-  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   ((adults[i]?.getD Json.null).getObjValAs? Bool "iePrsiClassJ").toOption.getD false
 
 /-- Actual full eligibility under TCA531AN(3), at some point in the year.
@@ -160,7 +161,7 @@ This is not a GP-only card, an income-derived HSE decision or a partner's card.
 Only the researched2025/2026 rule years accept this optional boolean fact. -/
 def uscFullMedicalCardEligible (c : Canon) (i : Nat) : Option Bool :=
   if c.year != 2025 && c.year != 2026 then none else
-  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   ((adults[i]?.getD Json.null).getObjValAs? Bool "ieUscFullMedicalCardEligible").toOption
 
 def uscMedicalCardUnsupported (c : Canon) : List String :=
@@ -172,10 +173,10 @@ The amount excludes subsidies/reimbursement, services, repairs and deposits,
 and is apportioned to the represented year. Qualification is not inferred. -/
 def rentQualifyingPayments (c : Canon) (i : Nat) : Option Int :=
   if c.year != 2025 && c.year != 2026 then none else
-  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   let adult := adults[i]?.getD Json.null
   if (adult.getObjValAs? Bool "ieRentTaxCreditClaimValid").toOption != some true then none else
-  match (adult.getObjValD "ieRentQualifyingPaymentsCents").getInt?.toOption with
+  match (adult.getObjValD TaxKernel.K.«ieRentQualifyingPaymentsCents».name).getInt?.toOption with
   | some amount => if amount ≥ 0 then some amount else none
   | none => none
 
@@ -235,23 +236,23 @@ def itJson (r : ITResult) : Json := Json.mkObj ([
 with S.I. 634/2019 art. 5: 38 paid employee hours per fortnight, employment expected to continue
 at least three months; listed employment programmes are excluded. Minutes preserve fractional hours. -/
 def wfpEmploymentDeclared (c : Canon) : Bool :=
-  let adults := match c.raw.getObjVal? "adults" with
+  let adults := match c.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok v => v.getArr?.toOption.getD #[]
     | .error _ => #[]
   adults.any fun a =>
-    (a.getObjVal? "employmentMinutesPerFortnight").isOk ||
-    (a.getObjVal? "employmentExpectedMonths").isOk ||
-    (a.getObjVal? "employmentProgramme").isOk
+    (a.getObjVal? TaxKernel.K.«employmentMinutesPerFortnight».name).isOk ||
+    (a.getObjVal? TaxKernel.K.«employmentExpectedMonths».name).isOk ||
+    (a.getObjVal? TaxKernel.K.«employmentProgramme».name).isOk
 
 def wfpEmploymentEligible (c : Canon) : Bool :=
-  let adults := match c.raw.getObjVal? "adults" with
+  let adults := match c.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok v => v.getArr?.toOption.getD #[]
     | .error _ => #[]
   let count (a : Json) (k : String) : Nat := (a.getObjValD k).getNat?.toOption.getD 0
   let excluded : List String := ["workPlacement", "communityEmployment", "ruralSocial", "youthEmploymentSupport", "tus"]
   let minutes := adults.toList.zipIdx.foldl (fun n (a, i) =>
     let wage := (c.adults[i]?.getD default).wages
-    let programme := (a.getObjValD "employmentProgramme").getStr?.toOption.getD "none"
+    let programme := (a.getObjValD TaxKernel.K.«employmentProgramme».name).getStr?.toOption.getD "none"
     if wage > 0 && count a "employmentExpectedMonths" >= 3 && !excluded.contains programme then
       n + count a "employmentMinutesPerFortnight"
     else n) 0
@@ -268,9 +269,9 @@ def euromodPrsiUnsupported (args : List String) (c : Canon) : List String :=
 comparison scenario flag supplies missing older-child declarations only;
 explicit false/invalid values are never overridden. No education is inferred. -/
 def euromodChildEducation (c : Canon) (i : Nat) (args : List String) : Option Bool :=
-  let children := (c.raw.getObjValD "children").getArr?.toOption.getD #[]
+  let children := (c.raw.getObjValD TaxKernel.K.«children».name).getArr?.toOption.getD #[]
   let child := children[i]?.getD Json.null
-  match child.getObjVal? "ieEuromodIsInEducation" with
+  match child.getObjVal? TaxKernel.K.«ieEuromodIsInEducation».name with
   | .ok _ => (child.getObjValAs? Bool "ieEuromodIsInEducation").toOption
   | .error _ => if args.contains "--euromod-children-in-education" then some true else none
 
@@ -377,7 +378,7 @@ def outOf (args : List String) (c : Canon) : Out :=
         "DIRT refund to over-65s (s. 267) not modelled"]
     ++ (if c.year == 2023 || c.year == 2024 then
       ["Ordinary child benefit assumes continuous entitlement for each included child throughout the year. The 2023 June EUR100 and December double payment, and the 2024 November/December double payments, are included. Partial-year eligibility, multiple-birth rates and the separate s.221B payment are not represented; the 2022 extra payment remains unread."] else [])
-    -- Y2026
+    -- Y2026 (builder 2)
     ++ (if c.year = 2026 then ["2026: ordinary self-assessment Class S uses SWCA s.38BA annual month weighting. PAYE-director and mixed-base contributions retain the 2025 calculation pending timing inputs; age, birth-date and State-pension exceptions require further facts."] else [])
     ++ (if c.year < 2022 || (c.year > 2025 && c.year != 2026) then [s!"tax year {c.year} not modelled: computed with the {y.year} parameters"] else [])
   Out.make c "IE" "EUR" (euros r.it) (surtaxes := [("USC", euros r.usc), ("capitalGainsTax", euros r.cgt)])

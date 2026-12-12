@@ -5,9 +5,11 @@ import GRTax.Theorems
 namespace GRTax
 open TaxKernel
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- F1 (hidden top rate): above 40,000 € of taxable wages the 44 % band and the art. 16 withdrawal (2 %) stack,
 so one more euro costs 46 % until the reduction is gone (50,850 € for a taxpayer without children; 68,000 € with
-two children, 91,000 € with four). Proved for every income in the band, without children. -/
+two children, 91,000 € with four). Proved for every income in the band, without children.
+2025 law. Under the 2026 scale (ΚΦΕ art. 15 par. 1 as replaced by ν. 5246/2025 art. 3: 39 % from 40 000 to 60 000 €, 44 % above 60 000 €) the model's 2026 path (GRTax26.scaleFor 2026, creditTaper 2026) gives 41 % at 45 000 € without children: the 46 % band of this statement does not exist in 2026; with two or more children 46 % remains between 60 000 € and the end of the art. 16 withdrawal (68 000, 79 000, 91 000 €). A3 evaluation 2026-12-11. -/
 theorem hidden_46_band {x : Int} (h1 : eur 40000 ≤ x) (h2 : x + 100 < eur 50850) :
     (scale2020.ticks (x + 100) - BP * (creditTaper 2025 0).amount (x + 100))
       - (scale2020.ticks x - BP * (creditTaper 2025 0).amount x) = 4600 * 100 := by
@@ -24,6 +26,7 @@ theorem hidden_46_band {x : Int} (h1 : eur 40000 ≤ x) (h2 : x + 100 < eur 5085
   rw [taper0_eq]
   simp only [BP]; push_cast at hc; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Where the 46 % band ends, by number of children (taxable wages in euros): 12,000 + amount / 2 %. -/
 theorem band_ends : (List.range 5).map (fun k => eur 12000 + creditFull 2025 k * 50) =
     [eur 50850, eur 57000, eur 68000, eur 79000, eur 91000] := by decide
@@ -38,42 +41,54 @@ def netPair (married : Bool) (w1 w2 : Int) (kids : Nat) (kidsWith2 : Bool) : Int
     else childBenefit 1 kids (if kidsWith2 then benefitIncome p2 k2 else benefitIncome p1 k1)
   w1 + w2 - k1.efka - k2.efka - k1.incomeTax - k2.incomeTax + ben
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F5 (child benefit, unmarried parents): a one-earner couple with two children and 23,907 € of wages (0.9 AW).
 Married, the benefit is tested on both incomes at weight 1 + 1/2 + 2 × 1/4 (category 3: 672 €). Unmarried, with
 the children declared by the parent without income, it is tested on that parent's income alone at the lone-parent
 weights (category 1: 1,680 €); the earner loses the children in art. 16 (−343 €). Net gain of not marrying:
-665 €. (Lead: whether OPEKA treats cohabiting unmarried parents as a lone-parent family is not settled here.) -/
+665 €. (Lead: whether OPEKA treats cohabiting unmarried parents as a lone-parent family is not settled here.)
+Rests on model parameters `benefitAgeLimit`, `cardCap`, `cardPenaltyRate`, `cardShare`, `dependantAgeLimit`, `dividendRate` (+9 more), not yet anchored in the in-force text. -/
 theorem unmarried_children_gain :
-    netPair false (eur 23907) 0 2 true - netPair true (eur 23907) 0 2 true = 66500 := by native_decide
+    netPair false (eur 23907) 0 2 true - netPair true (eur 23907) 0 2 true = 66500 := by decide +kernel
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F4 in household terms: a married couple with two children, one earner. 34,629 € gross keeps the 672 €
-benefit; 34,631 € loses it (taxable income after EFKA crosses 30,000 €): 2 € more pay, 671 € less net. -/
+benefit; 34,631 € loses it (taxable income after EFKA crosses 30,000 €): 2 € more pay, 671 € less net.
+Rests on model parameters `benefitAgeLimit`, `cardCap`, `cardPenaltyRate`, `cardShare`, `dependantAgeLimit`, `dividendRate` (+9 more), not yet anchored in the in-force text. -/
 theorem benefit_notch_household :
-    netPair true (eur 34629) 0 2 false - netPair true (eur 34631) 0 2 false > eur 600 := by native_decide
+    netPair true (eur 34629) 0 2 false - netPair true (eur 34631) 0 2 false > eur 600 := by decide +kernel
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F6 (rent split, known): 30,000 € of gross rent owned by one spouse costs 7,575 € (art. 40 par. 4); owned in
-halves, 2 × 2,587.50 = 5,175 €: co-ownership saves 2,400 €. -/
+halves, 2 × 2,587.50 = 5,175 €: co-ownership saves 2,400 €.
+Rests on model parameters `rentDeduction`, not yet anchored in the in-force text. -/
 theorem rent_split_gain :
     (rentScale 2025).tax Rule.unitHalfUp (rentNet (eur 30000))
-      - 2 * (rentScale 2025).tax Rule.unitHalfUp (rentNet (eur 15000)) = eur 2400 := by native_decide
+      - 2 * (rentScale 2025).tax Rule.unitHalfUp (rentNet (eur 15000)) = eur 2400 := by decide +kernel
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F7 (art. 5Γ, known): a worker who moves the tax residence to Greece (not resident in 5 of the last 6 years)
-pays tax on half the employment income for 7 years: on 80,000 € gross, 22,393.76 € becomes 7,250.76 €. -/
+pays tax on half the employment income for 7 years: on 80,000 € gross, 22,393.76 € becomes 7,250.76 €.
+Rests on model parameters `benefitAgeLimit`, `cardCap`, `cardPenaltyRate`, `cardShare`, `dependantAgeLimit`, `dividendRate` (+9 more), not yet anchored in the in-force text. -/
 theorem art5G_gain :
     (personCalc 2025 { wages := eur 80000 }).incomeTax = 2239376 ∧
-    (personCalc 2025 { wages := eur 80000, art5G := true }).incomeTax = 725076 := by native_decide
+    (personCalc 2025 { wages := eur 80000, art5G := true }).incomeTax = 725076 := by decide +kernel
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F8 (owner-manager, known): 100 € of company profit paid as a dividend bears 22 % CIT (art. 58 par. 1(α))
 and 5 % on the 78 € paid out (art. 40 par. 1) = 25.90 €; paid as salary to a single owner at the average wage
 it bears 21.79 % employer EFKA on top (OECD 2025 ERCSSC/GEBT) plus 13.37 % employee EFKA and the 28 %
-scale rate. -/
-theorem dividend_route : eur 22 + (personCalc 2025 { dividends := eur 78 }).divTax = 2590 := by native_decide
+scale rate.
+Rests on model parameters `benefitAgeLimit`, `cardCap`, `cardPenaltyRate`, `cardShare`, `dependantAgeLimit`, `dividendRate` (+9 more), not yet anchored in the in-force text. -/
+theorem dividend_route : eur 22 + (personCalc 2025 { dividends := eur 78 }).divTax = 2590 := by decide +kernel
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F10 (art. 28Α presumed minimum): a sole trader declaring 8,000 € of profit in the tenth year of business is
 taxed on 12,320 € × 1.21 = 14,907.20 € (minimum wage lead 880 € × 14, unverified): 1,979.58 € instead of
-720 €. -/
+720 €.
+Rests on model parameters `benefitAgeLimit`, `cardCap`, `cardPenaltyRate`, `cardShare`, `dependantAgeLimit`, `dividendRate` (+9 more), not yet anchored in the in-force text. -/
 theorem art28A_minimum :
     (personCalc 2025 { selfEmp := eur 8000, presumedMin := 1490720 }).incomeTax = 197958 ∧
-    (personCalc 2025 { selfEmp := eur 8000 }).incomeTax = 72000 := by native_decide
+    (personCalc 2025 { selfEmp := eur 8000 }).incomeTax = 72000 := by decide +kernel
 
 end GRTax

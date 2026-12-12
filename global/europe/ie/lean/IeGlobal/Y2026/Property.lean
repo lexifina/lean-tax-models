@@ -1,4 +1,6 @@
 import IeGlobal.Property
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Ireland: local property tax, 2026
 Finance (Local Property Tax and Other Provisions) (Amendment) Act 2025, ss. 3, 8, 9
@@ -38,8 +40,8 @@ def family : Family :=
     run := fun _ g _ =>
       (g.assets.zipIdx.filter fun (a,_) => a.kind == .home).map fun (a,i) =>
         charge .propertyRecurrent "Local property tax" a.statutoryValue id
-          (fun v => amount v (intField g.raw "lptAdjustmentBp")
-            (boolField g.raw "lptExempt") (boolField g.raw "lptSocialHousing"))
+          (fun v => amount v (TaxKernel.K.«lptAdjustmentBp».int g.raw)
+            (TaxKernel.K.«lptExempt».bool g.raw) (TaxKernel.K.«lptSocialHousing».bool g.raw))
           (event := s!"asset {i+1}") (level := .local)
           (statute := "Finance (Local Property Tax) Act 2012 ss. 5, 17, 20; 2025 Amendment Act ss. 3, 8, 9; Revenue 2026-2030 valuation bands/basic rates (27 October 2026); valuation 1 November 2025; municipal adjustment supplied by input") }
 
@@ -49,6 +51,7 @@ def notes (g : CanonGlobal) : List String :=
   ++ (if g.assets.any (fun a => a.kind == .home && a.assessed < 0) then
     ["4100 LPT 2026: asset.assessed must give the 1 November 2025 valuation; missing valuation uses value as a flagged fallback"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard basic 240000 == 95
 #guard basic 240001 == 235
 #guard basic 420000 == 333

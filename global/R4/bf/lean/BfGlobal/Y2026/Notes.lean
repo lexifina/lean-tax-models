@@ -1,9 +1,9 @@
 import BfGlobal.Model
 
 /-!
-# Burkina Faso 2026: texts listed beside the computed charges
+# Burkina Faso 2026: texts listed beside the computed charges (builder B7)
 
-(entries 0, 3, 14; RESEARCH_ERRATA 'bf 0, 3, new land surcharge'): CGI art. 317 as
+Reviewer R6 (`y2026/research/bf.json` entries 0, 3, 14; RESEARCH_ERRATA 'bf 0, 3, new land surcharge'): CGI art. 317 as
 rewritten by LF 2025 (loi n° 042-2024/ALT) art. 31; CGI art. 212 as amended by LFR 2025 (loi n° 014-2025/ALT,
 promulgated 23.10.2025) art. 6; CGI arts. 279-1 to 279-8 (LFR 2025 art. 7). LF 2026 (loi n° 021-2025/ALT) amends none
 of them. The input has no national-air-transport good, no road-freight payment kind and no plot area, use or zone.
@@ -25,6 +25,7 @@ def notes26 (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then [roadFreightNote26] else []) ++
   BfGlobal.propertyNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard notes26 { id := "h", household := { id := "h" }, consumption := [{ good := .transport, amount := 1000 }] } == [airTransportNote26]
 #guard notes26 { id := "h", household := { id := "h" }, consumption := [{ good := .food, amount := 1000 }] } == []
 #guard notes26 { id := "c", entity := .company, household := { id := "c" }, company := { paymentsAbroad := [{ kind := .services, amount := 100 }] } } == [roadFreightNote26]

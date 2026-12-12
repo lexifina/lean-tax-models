@@ -1,6 +1,8 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
 import ESTax.Household
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -129,7 +131,7 @@ def hhJ (g : CanonGlobal) : Json := g.household.raw
 
 def withHh (g : CanonGlobal) (h : Json) : CanonGlobal :=
   match parseCanon h with
-  | .ok c => { g with household := c, raw := if has g.raw "household" then g.raw.setObjVal! "household" h else h }
+  | .ok c => { g with household := c, raw := if TaxKernel.K.«household».has g.raw then g.raw.setObjVal! TaxKernel.K.«household».name h else h }
   | .error _ => g
 
 def chargesOf (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge := (m.computeGlobal args g).charges
@@ -159,10 +161,10 @@ def delta (m : GlobalModel) (args : List String) (g g' : CanonGlobal) (hd : Head
 
 /-- Deduct `x` from an adult's wages, then self-employment, then pension. -/
 def deductFrom (a : Json) (x : Int) : Json :=
-  let w := min x (pos (num a "wages"))
-  let s := min (x - w) (pos (num a "selfEmployment"))
-  let p := min (x - w - s) (pos (num a "pension"))
-  addI (addI (addI a "wages" (-w)) "selfEmployment" (-s)) "pension" (-p)
+  let w := min x (pos (TaxKernel.K.«wages».int a))
+  let s := min (x - w) (pos (TaxKernel.K.«selfEmployment».int a))
+  let p := min (x - w - s) (pos (TaxKernel.K.«pension».int a))
+  addI (addI (TaxKernel.K.«wages».addInt a (-w)) "selfEmployment" (-s)) "pension" (-p)
 
 def adultFields : List String := ["wages", "selfEmployment", "pension", "age"]
 
@@ -180,19 +182,19 @@ def kindName (k : String) : String := (IncomeKind.ofString k).name
 
 /-- Domestic income records of a kind (as the kernel reads the kind). -/
 def incAmt (g : CanonGlobal) (k : String) : Int :=
-  isum (((arr g.raw "incomes").filter (fun j => kindName (str j "kind") == kindName k && !flag j "foreign")).map
-    (fun j => pos (num j "amount")))
+  isum ((((TaxKernel.K.«incomes».arr g.raw).toList).filter (fun j => kindName (TaxKernel.K.«kind».str j) == kindName k && !TaxKernel.K.«foreign».bool j)).map
+    (fun j => pos (TaxKernel.K.«amount».int j)))
 
 /-- Reduce the domestic income records of a kind by `d`, record by record. -/
 def cutIncomes (g : CanonGlobal) (k : String) (d : Int) : CanonGlobal :=
   if d ≤ 0 then g else
-  let (ys, _) := (arr g.raw "incomes").foldl (fun (acc : List Json × Int) j =>
+  let (ys, _) := ((TaxKernel.K.«incomes».arr g.raw).toList).foldl (fun (acc : List Json × Int) j =>
     let (out, left) := acc
-    if left > 0 && kindName (str j "kind") == kindName k && !flag j "foreign" then
-      let c := min left (pos (num j "amount"))
-      (out ++ [setI j "amount" (num j "amount" - c)], left - c)
+    if left > 0 && kindName (TaxKernel.K.«kind».str j) == kindName k && !TaxKernel.K.«foreign».bool j then
+      let c := min left (pos (TaxKernel.K.«amount».int j))
+      (out ++ [TaxKernel.K.«amount».setInt j (TaxKernel.K.«amount».int j - c)], left - c)
     else (out ++ [j], left)) ([], d)
-  { g with incomes := ys.map parseIncome, raw := g.raw.setObjVal! "incomes" (Json.arr ys.toArray) }
+  { g with incomes := ys.map parseIncome, raw := g.raw.setObjVal! TaxKernel.K.«incomes».name (Json.arr ys.toArray) }
 
 /-- Deduct `x` from the incomes `fs` of adult `i` in order, each at most what it brings into the base. -/
 def deductOn (g : CanonGlobal) (i : Nat) (fs : List String) (x : Int) : CanonGlobal :=
@@ -203,7 +205,7 @@ def deductOn (g : CanonGlobal) (i : Nat) (fs : List String) (x : Int) : CanonGlo
     let h := hhJ g
     let isInc := n.startsWith "incomes:"
     let held := pos (if isInc then incAmt g ((n.splitOn ":").getD 1 "")
-      else if adultFields.contains n then num ((arr h "adults").getD i Json.null) n else num h n)
+      else if adultFields.contains n then num (((TaxKernel.K.«adults».arr h).toList).getD i Json.null) n else num h n)
     let c := min left (bp held r)
     let cut := if r == 10000 then c else min held (c * 10000 / r)
     let g' := if cut == 0 then g else if isInc then cutIncomes g ((n.splitOn ":").getD 1 "") cut
@@ -239,8 +241,8 @@ def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int)
     ("children", Json.arr #[])]
   -- model review, 2 Dec 2026: `interest+dividends` is ONE own return of the child holding both kinds (one set of allowances):
   -- of the amount x, the child's own `dividends` (at most x) go to `dividends`, the rest to `interest`.
-  let cDiv := if field == "interest+dividends" then min x (max 0 (num ((arr (hhJ g) "children").getD i Json.null) "dividends")) else 0
-  let hc := if field == "interest+dividends" then setI (setI hc "interest" (x - cDiv)) "dividends" cDiv
+  let cDiv := if field == "interest+dividends" then min x (max 0 (num (((TaxKernel.K.«children».arr (hhJ g)).toList).getD i Json.null) "dividends")) else 0
+  let hc := if field == "interest+dividends" then setI (TaxKernel.K.«interest».setInt hc (x - cDiv)) "dividends" cDiv
     else if adultFields.contains field then hc else setI hc field x
   let hc := ["region", "usState", "provinceDec31", "canton", "municipality", "state"].foldl
     (fun acc k => if has (hhJ g) k then acc.setObjVal! k ((hhJ g).getObjValD k) else acc) hc
@@ -250,7 +252,7 @@ def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int)
       "documents", "securitiesTrades", "gambling", "company", "incomePayers", "netWealth"].foldl
       (fun acc k => if has acc k then acc.setObjVal! k Json.null else acc) g.raw
     { g with household := c, incomes := [], assets := [], disposals := [], transfers := [], purchases := [],
-             consumption := [], raw := if has g.raw "household" then raw.setObjVal! "household" hc else hc }
+             consumption := [], raw := if TaxKernel.K.«household».has g.raw then raw.setObjVal! TaxKernel.K.«household».name hc else hc }
   | .error _ => g
 
 /-- The second adult of a line alone, as a single person (same year, date, region). -/
@@ -265,7 +267,7 @@ def soloLine (g : CanonGlobal) (ad : Json) : CanonGlobal :=
       "documents", "securitiesTrades", "gambling", "company", "incomePayers", "netWealth"].foldl
       (fun acc k => if has acc k then acc.setObjVal! k Json.null else acc) g.raw
     { g with household := c, incomes := [], assets := [], disposals := [], transfers := [], purchases := [],
-             consumption := [], raw := if has g.raw "household" then raw.setObjVal! "household" hc else hc }
+             consumption := [], raw := if TaxKernel.K.«household».has g.raw then raw.setObjVal! TaxKernel.K.«household».name hc else hc }
   | .error _ => g
 
 /-- Charges `a` less charges `b`, heading by heading. -/
@@ -291,11 +293,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .pensionPayroll =>
     rewriteIncome m args r x st .ssc fun basis => withHh basis (mapIdx (hhJ basis) "adults" ai fun adult =>
       let gross := ESTax.centsField adult "wages" + ESTax.centsField adult r.key
-      (adult.setObjVal! r.key (toJson 0)).setObjVal! "wages" (.num ⟨gross, 2⟩)) -- LGSS art. 147.1: the same remuneration enters the contribution base once.
+      (adult.setObjVal! r.key (toJson 0)).setObjVal! TaxKernel.K.«wages».name (.num ⟨gross, 2⟩)) -- LGSS art. 147.1: the same remuneration enters the contribution base once.
   | .wagesCents =>
     let skipEmpSsc := (ESTax.cashPayShortfallCents? st.g.year person).getD 0 > 0
     rewriteIncome m args r (divR .halfUp x 100) st .income (fun basis => withHh basis (mapIdx (hhJ basis) "adults" ai fun adult =>
-      adult.setObjVal! "wages" (.num ⟨ESTax.centsField adult "wages" + x, 2⟩))) skipEmpSsc -- LIRPF art. 43.1.1.º(b): retain the assessed private-use value in the recipient's pay.
+      adult.setObjVal! TaxKernel.K.«wages».name (.num ⟨ESTax.centsField adult "wages" + x, 2⟩))) skipEmpSsc -- LIRPF art. 43.1.1.º(b): retain the assessed private-use value in the recipient's pay.
   | .deduct =>
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }
@@ -319,12 +321,12 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let c := if refundable then c0 else min c0 (pos (pitOf (chargesOf m args g) + pitOf st.out))
     if c == 0 then st else { st with out := st.out ++ [flatCharge .pit name (-c) (statute := r.statute) (base := x)] }
   | .own field =>
-    let gc := childLine g i (num person "age") field x
+    let gc := childLine g i (TaxKernel.K.«age».int person) field x
     let cs := (chargesOf m args gc).filter (Heads.income.sel)
     let cs := (cs.filter (fun c => c.due != 0)).map (fun c => { c with tax := s!"{r.name}: {c.tax}", event := s!"child {i + 1}" })
     { st with out := st.out ++ cs }
   | .ownPit field =>
-    let gc := childLine g i (num person "age") field x
+    let gc := childLine g i (TaxKernel.K.«age».int person) field x
     let cs := (chargesOf m args gc).filter (Heads.pit.sel)
     let cs := (cs.filter (fun c => c.due != 0)).map (fun c => { c with tax := s!"{r.name}: {c.tax}", event := s!"child {i + 1}" })
     { st with out := st.out ++ cs }
@@ -340,9 +342,9 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let g' := withHh g h'
     { st with g := g', out := st.out ++ delta m args g g' .every r.name r.statute x }
   | .separate =>
-    match arr h "adults" with
+    match (TaxKernel.K.«adults».arr h).toList with
     | a0 :: a1 :: _ =>
-      let g1 := withHh g ((h.setObjVal! "adults" (Json.arr #[a0])).setObjVal! "married" (Json.bool false))
+      let g1 := withHh g ((h.setObjVal! TaxKernel.K.«adults».name (Json.arr #[a0])).setObjVal! TaxKernel.K.«married».name (Json.bool false))
       let g2 := soloLine g a1
       { st with out := st.out ++ deltaCs (chargesOf m args g1 ++ chargesOf m args g2) (chargesOf m args g) r.name r.statute x }
     | _ => st
@@ -351,8 +353,8 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge o name t (level := lv) (bearer := br) (statute := r.statute) (base := x)] }
   | .average name =>
-    let a0 := (arr h "adults").getD ai Json.null
-    let inc := pos (num a0 "wages" + num a0 "selfEmployment" + num a0 "pension")
+    let a0 := ((TaxKernel.K.«adults».arr h).toList).getD ai Json.null
+    let inc := pos (TaxKernel.K.«wages».int a0 + TaxKernel.K.«selfEmployment».int a0 + TaxKernel.K.«pension».int a0)
     let t := if inc == 0 then 0 else x * pos (pitOf (chargesOf m args g)) / inc
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .sub field hd =>
@@ -361,8 +363,8 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
 
 def people (r : Rule) (h : Json) : List (Nat × Json) :=
   match r.who with
-  | .adult => (arr h "adults").zipIdx.map (fun (a, i) => (i, a))
-  | .child => (arr h "children").zipIdx.map (fun (a, i) => (i, a))
+  | .adult => ((TaxKernel.K.«adults».arr h).toList).zipIdx.map (fun (a, i) => (i, a))
+  | .child => ((TaxKernel.K.«children».arr h).toList).zipIdx.map (fun (a, i) => (i, a))
   | .household => [(0, h)]
 
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
@@ -371,7 +373,7 @@ def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Ru
     let x := r.taxable p h0
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
 
-def dispOf (g : CanonGlobal) : List Json := arr g.raw "disposals"
+def dispOf (g : CanonGlobal) : List Json := (TaxKernel.K.«disposals».arr g.raw).toList
 
 /-- One disposal through every rule whose key it gives, in order (`none`: no disposal any more). -/
 def dispOne (ds : List DispRule) (d : Json) : Option Json × Int :=
@@ -394,8 +396,8 @@ def runDisp (m : GlobalModel) (args : List String) (ds : List DispRule) (st : St
   let ds1 := if g.disposals.length == xs.length then
       (xs.zip (rs.zip g.disposals)).filterMap (fun (x, r, o) => r.1.map (fun y => if y == x then o else parseDisposal y))
     else ys.map parseDisposal
-  let g1 := { g with disposals := ds1, raw := g.raw.setObjVal! "disposals" (Json.arr ys.toArray) }
-  let g' := if chr == 0 then g1 else withHh g1 (addI (hhJ g1) "charitable" chr)
+  let g1 := { g with disposals := ds1, raw := g.raw.setObjVal! TaxKernel.K.«disposals».name (Json.arr ys.toArray) }
+  let g' := if chr == 0 then g1 else withHh g1 (TaxKernel.K.«charitable».addInt (hhJ g1) chr)
   let name := String.intercalate ", " (used.map (·.name))
   let statute := String.intercalate "; " (used.map (·.statute))
   { st with g := g', sscBase := g', out := st.out ++ delta m args g g' .every name statute 0 }
@@ -413,7 +415,7 @@ def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
     | none => st
     | some (_, _, r) =>
       let tot := isum (ps.map (·.2.1))
-      let person := if r.who == .adult then (arr h0 "adults").getD i Json.null else h0
+      let person := if r.who == .adult then ((TaxKernel.K.«adults».arr h0).toList).getD i Json.null else h0
       let s := match r.std with | some f => f person h0 | none => 0
       let x := pos (tot - s)
       if x == 0 then st else
@@ -425,7 +427,7 @@ def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
 
 def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal) : List Charge :=
   let st := runDisp m args ds { g := g, sscBase := g }
-  let facts := (hhJ g).setObjVal! "year" (toJson g.year)
+  let facts := (hhJ g).setObjVal! TaxKernel.K.«year».name (toJson g.year)
   let st := rs.foldl (runRule m args facts) st
   (if st.pool.isEmpty then st else runPool m args (hhJ g) st).out
 
@@ -435,6 +437,7 @@ def family (m : GlobalModel) (rs : List Rule) (ds : List DispRule) : Family :=
   { name := familyName, covers := [],
     run := fun args g _ => if g.entity == .company || !present rs ds g then [] else runAll m rs ds args g }
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A line without the concept keys: the family books nothing. -/
 theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal)
     (prev : List Charge) (h : present rs ds g = false) : (family m rs ds).run args g prev = [] := by
@@ -462,36 +465,36 @@ def outerDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) 
 /-- A disposal to a connected person: market value always (`belowBp` 0), only when the price is below `belowBp` of
 it (> 0), or never (< 0); `lossOut`: a loss on it is not allowed. -/
 def connectedRw (belowBp : Int) (lossOut : Bool) (d : Json) : Option Json × Int :=
-  if !flag d "buyerConnected" || !has d "marketValueAtDisposal" then (some d, 0) else
-  let mv := num d "marketValueAtDisposal"
-  let p := num d "proceeds"
+  if !TaxKernel.K.«buyerConnected».bool d || !TaxKernel.K.«marketValueAtDisposal».has d then (some d, 0) else
+  let mv := TaxKernel.K.«marketValueAtDisposal».int d
+  let p := TaxKernel.K.«proceeds».int d
   let p' := if belowBp < 0 then p else if belowBp == 0 || p < bp mv belowBp then mv else p
-  let p' := if lossOut && p' < num d "cost" + num d "costs" then num d "cost" + num d "costs" else p'
-  (some (setI d "proceeds" p'), 0)
+  let p' := if lossOut && p' < TaxKernel.K.«cost».int d + TaxKernel.K.«costs».int d then TaxKernel.K.«cost».int d + TaxKernel.K.«costs».int d else p'
+  (some (TaxKernel.K.«proceeds».setInt d p'), 0)
 
 /-- The cost of an asset received by gift or on death: its value then (`mv`) or the transferor's cost (`carry`). -/
 def basisRw (gift inh spouse : Bool) (d : Json) : Option Json × Int :=
-  let k := str d "acquiredBy"
+  let k := TaxKernel.K.«acquiredBy».str d
   let carry := (k == "gift" && !gift) || (k == "inheritance" && !inh) || (k == "spouseGift" && !spouse)
   let mvB := (k == "gift" && gift) || (k == "inheritance" && inh) || (k == "spouseGift" && spouse)
-  if carry && has d "priorOwnerCost" then (some (setI d "cost" (num d "priorOwnerCost")), 0)
-  else if mvB && has d "valueWhenAcquired" then (some (setI d "cost" (num d "valueWhenAcquired")), 0)
+  if carry && TaxKernel.K.«priorOwnerCost».has d then (some (TaxKernel.K.«cost».setInt d (TaxKernel.K.«priorOwnerCost».int d)), 0)
+  else if mvB && TaxKernel.K.«valueWhenAcquired».has d then (some (TaxKernel.K.«cost».setInt d (TaxKernel.K.«valueWhenAcquired».int d)), 0)
   else (some d, 0)
 
 /-- A gift to a charity: no disposal when `noGain`; `deductMv`: its value is a gift to charity (`charitable`). -/
 def charityRw (noGain deductMv : Bool) (d : Json) : Option Json × Int :=
-  if !flag d "donatedToCharity" then (some d, 0) else
-  let v := num d "proceeds"
-  ((if noGain then none else some d), if deductMv then v else min v (num d "cost"))
+  if !TaxKernel.K.«donatedToCharity».bool d then (some d, 0) else
+  let v := TaxKernel.K.«proceeds».int d
+  ((if noGain then none else some d), if deductMv then v else min v (TaxKernel.K.«cost».int d))
 
 /-- The disposal flag the model already reads for the same fact (`k`), set to true. -/
 def flagRw (k : String) (d : Json) : Option Json × Int := (some (d.setObjVal! k (Json.bool true)), 0)
 
 /-- A gift to a charity: no disposal when `noGain`; deduction `mode` 0 none, 1 the lower of cost and value, 2 value. -/
 def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
-  if !flag d "donatedToCharity" then (some d, 0) else
-  let v := num d "proceeds"
-  ((if noGain then none else some d), if mode == 2 then v else if mode == 1 then min v (num d "cost") else 0)
+  if !TaxKernel.K.«donatedToCharity».bool d then (some d, 0) else
+  let v := TaxKernel.K.«proceeds».int d
+  ((if noGain then none else some d), if mode == 2 then v else if mode == 1 then min v (TaxKernel.K.«cost».int d) else 0)
 
 /-! ## Optional transfer-record rewrites -/
 
@@ -504,13 +507,13 @@ structure TransferRule where
 /-- Apply each qualifying transfer fact to the records of one estate or donor. -/
 def transferFamily (m : GlobalModel) (ts : List TransferRule) : Family :=
   { name := "transfer concepts (optional inputs)", covers := [], run := fun args g _ =>
-    let xs := arr g.raw "transfers"
+    let xs := (TaxKernel.K.«transfers».arr g.raw).toList
     let used := ts.filter (fun r => xs.any (fun j => has j r.key))
     if g.entity == .company || used.isEmpty || g.transfers.length != xs.length then [] else
       let ys := ts.foldl (fun acc r => if acc.any (fun j => has j r.key) then r.rw g acc else acc) xs
       if ys == xs then [] else
         let g1 := { g with transfers := ys.map parseTransfer }
-        let g' := { g1 with raw := g.raw.setObjVal! "transfers" (Json.arr ys.toArray) }
+        let g' := { g1 with raw := g.raw.setObjVal! TaxKernel.K.«transfers».name (Json.arr ys.toArray) }
         delta m args g g' .every (String.intercalate ", " (used.map (·.name)))
           (String.intercalate "; " (used.map (·.statute))) 0 }
 
@@ -532,13 +535,13 @@ open TaxKernel TaxKernel.Global Lean
 /-- LGSS art. 147.1 and .2(c): assess contractual pay; subtract only an established mandatory amount. -/
 def dismissalSscExcess? (year : Nat) (adult : Json) : Option Int := do
   let annual := year == 2025 || year == 2026
-  let exemptAmount ← match adult.getObjVal? "esDismissalSscExemptAmount" with
+  let exemptAmount ← match adult.getObjVal? TaxKernel.K.«esDismissalSscExemptAmount».name with
     | .ok value => value.getInt?.toOption
     | .error _ => if annual then some 0 else none
-  let payment := num adult "terminationPayment"
+  let payment := TaxKernel.K.«terminationPayment».int adult
   guard (0 ≤ exemptAmount && exemptAmount ≤ payment)
   if exemptAmount == payment then return 0
-  let compatible ← match adult.getObjVal? "esDismissalSscAnnualWageReplay" with
+  let compatible ← match adult.getObjVal? TaxKernel.K.«esDismissalSscAnnualWageReplay».name with
     | .ok value => value.getBool?.toOption
     | .error _ => some annual
   guard compatible
@@ -546,7 +549,7 @@ def dismissalSscExcess? (year : Nat) (adult : Json) : Option Int := do
 
 private def ordinaryDismissalPitExcess? (adult : Json) : Option Int := do
   guard ((adult.getObjValAs? Bool "taxResident").toOption == some true && ESTax.ordinaryPlanTaxpayer adult)
-  guard (flag adult "esDismissalCourtConfirmedUnfair" && flag adult "esDismissalEffectiveSeparationConfirmed")
+  guard (TaxKernel.K.«esDismissalCourtConfirmedUnfair».bool adult && TaxKernel.K.«esDismissalEffectiveSeparationConfirmed».bool adult)
   let payment ← (adult.getObjValAs? Int "terminationPayment").toOption
   let compulsory ← (adult.getObjValAs? Int "esDismissalSscExemptAmount").toOption
   guard (0 ≤ compulsory && compulsory ≤ payment)
@@ -562,55 +565,55 @@ private def annualCashMinimum? : Nat → Option Int
 private def cashPayShortfall? (year : Nat) (adult : Json) : Option Int := do
   let minimum ← annualCashMinimum? year
   let car := ESTax.centsField adult "companyCarListPrice" > 0
-  let paid ← match adult.getObjVal? "wages" with
+  let paid ← match adult.getObjVal? TaxKernel.K.«wages».name with
     | .ok value => value.getInt?.toOption
     | .error _ => if car then some 0 else none
-  let agreed ← match adult.getObjVal? "esOrdinaryContractAnnualCashPay" with
+  let agreed ← match adult.getObjVal? TaxKernel.K.«esOrdinaryContractAnnualCashPay».name with
     | .ok value => value.getInt?.toOption
     | .error _ => if paid > 0 && (adult.getObjValAs? Nat "hoursPerWeek").toOption == some 40 then some minimum else none -- ET art. 26.1; LGSS art. 147.1; RD 87/2025 and RD 126/2026 arts. 1, 3.1: «únicamente la retribución en dinero»; car-only pay without cash wage enters the statutory group minimum base once via companyCarListPrice.
   let group ← (adult.getObjValAs? Nat "contributionGroup").toOption
-  let pension ← if has adult "pension" then ESTax.optionalCentsField adult "pension" else some 0
-  let compatible := pension == 0 || (pension > 0 && flag adult "esCompatibleWidowhoodPension") -- LGSS art. 223.1: «compatible con cualesquiera rentas de trabajo».
-  if !flag adult "esFullYearFullTime" || group < 4 || group > 7 || paid < 0 || agreed < 0 ||
-      num adult "selfEmployment" != 0 || !compatible then none
+  let pension ← if TaxKernel.K.«pension».has adult then ESTax.optionalCentsField adult "pension" else some 0
+  let compatible := pension == 0 || (pension > 0 && TaxKernel.K.«esCompatibleWidowhoodPension».bool adult) -- LGSS art. 223.1: «compatible con cualesquiera rentas de trabajo».
+  if !TaxKernel.K.«esFullYearFullTime».bool adult || group < 4 || group > 7 || paid < 0 || agreed < 0 ||
+      TaxKernel.K.«selfEmployment».int adult != 0 || !compatible then none
   else some (pos (max agreed minimum - paid)) -- LGSS art. 147.1 and ET art. 26.1: the cash minimum is not replaced by remuneration in kind.
 
 private def carCashScope (g : CanonGlobal) : List String :=
   if g.entity == .company || (annualCashMinimum? g.year).isNone then [] else
-  ((arr (hhJ g) "adults").zipIdx).filterMap fun (adult, index) =>
+  (((TaxKernel.K.«adults».arr (hhJ g)).toList).zipIdx).filterMap fun (adult, index) =>
     if ESTax.centsField adult "companyCarListPrice" ≤ 0 ||
-        (has adult "wages" && ESTax.optionalCentsField adult "wages" != some 0) then none
+        (TaxKernel.K.«wages».has adult && ESTax.optionalCentsField adult "wages" != some 0) then none
     else
-      let full := (adult.getObjValAs? Bool "esFullYearFullTime").toOption.getD (flag g.raw "esFullYearFullTime")
+      let full := (adult.getObjValAs? Bool "esFullYearFullTime").toOption.getD (TaxKernel.K.«esFullYearFullTime».bool g.raw)
       if (ESTax.optionalCentsField adult "pension").getD 0 ≤ 0 then
-        if flag adult "esFullYearFullTime" then some s!"2100/2200 ET art. 26.1, adult {index + 1}: car use with no reported cash wage cannot establish lawful all-in-kind pay. Full-year ordinary contributions are a lower bound; confirm the cash remuneration due and the 30% limit on salary in kind (incomplete)"
-        else some s!"2100/2200 ET art. 26.1, adult {index + 1}: car use without a reported cash wage does not establish full-year full-time employment. Confirm employment, period, schedule, group and cash pay due before relying on the contribution estimate (incomplete)"
+        if TaxKernel.K.«esFullYearFullTime».bool adult then some s!"2100/2200 ET art. 26.1, adult {index + 1}: car use with no reported cash wage cannot establish lawful all-in-kind pay. Full-year ordinary contributions are a lower bound; confirm the cash remuneration due and the 30% limit on salary in kind (grade C)"
+        else some s!"2100/2200 ET art. 26.1, adult {index + 1}: car use without a reported cash wage does not establish full-year full-time employment. Confirm employment, period, schedule, group and cash pay due before relying on the contribution estimate (grade C)"
       else some (if full then -- ET art. 26.1: «ni dar lugar a la minoración de la cuantía íntegra en dinero del salario mínimo interprofesional».
-        s!"2100/2200 ET art. 26.1, adult {index + 1}: full-year full-time employment declared with a pension and a car but no cash wage reported. The car cannot replace the statutory cash wage; confirm cash pay due and pension compatibility before treating contributions as final (incomplete)"
+        s!"2100/2200 ET art. 26.1, adult {index + 1}: full-year full-time employment declared with a pension and a car but no cash wage reported. The car cannot replace the statutory cash wage; confirm cash pay due and pension compatibility before treating contributions as final (grade C)"
       else
-        s!"2100/2200 ET art. 26.1, adult {index + 1}: a pension and a car without reported cash wages do not establish full-year full-time employment. Confirm whether the car remunerates current employment, the employment period, hours and contribution group before relying on the contribution estimate (incomplete)")
+        s!"2100/2200 ET art. 26.1, adult {index + 1}: a pension and a car without reported cash wages do not establish full-year full-time employment. Confirm whether the car remunerates current employment, the employment period, hours and contribution group before relying on the contribution estimate (grade C)")
 
 def withEmploymentSscScope (model : GlobalModel) : GlobalModel :=
   { model with unsupported := fun args g => model.unsupported args g ++ carCashScope g ++
-      (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
-          num adult "terminationPayment" > 0 && (ordinaryDismissalPitExcess? adult).isNone) then
-        ["1100 LIRPF art. 7(e), RIRPF art. 1: no dismissal exemption assumed (incomplete). For an ordinary resident's court-confirmed unfair dismissal, declare esDismissalCourtConfirmedUnfair, esDismissalEffectiveSeparationConfirmed and the documented compulsory part of the payment in esDismissalSscExemptAmount. Current-year wages and service years do not establish the award. Other dismissal cases need separate assessment."]
+      (if g.entity != .company && ((TaxKernel.K.«adults».arr (hhJ g)).toList).any (fun adult =>
+          TaxKernel.K.«terminationPayment».int adult > 0 && (ordinaryDismissalPitExcess? adult).isNone) then
+        ["1100 LIRPF art. 7(e), RIRPF art. 1: no dismissal exemption assumed (grade C). For an ordinary resident's court-confirmed unfair dismissal, declare esDismissalCourtConfirmedUnfair, esDismissalEffectiveSeparationConfirmed and the documented compulsory part of the payment in esDismissalSscExemptAmount. Current-year wages and service years do not establish the award. Other dismissal cases need separate assessment."]
       else []) ++
-      (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
-          num adult "terminationPayment" > 0 && (dismissalSscExcess? g.year adult).isNone) then
-        ["2100/2200 LGSS art. 147.2(c): dismissal contribution adjustment not computed (incomplete); check the exemption amount and the applicable payroll periods and bases"]
+      (if g.entity != .company && ((TaxKernel.K.«adults».arr (hhJ g)).toList).any (fun adult =>
+          TaxKernel.K.«terminationPayment».int adult > 0 && (dismissalSscExcess? g.year adult).isNone) then
+        ["2100/2200 LGSS art. 147.2(c): dismissal contribution adjustment not computed (grade C); check the exemption amount and the applicable payroll periods and bases"]
       else []) ++
-      (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
-          (dismissalSscExcess? g.year adult).getD 0 > 0 && !flag adult "esDismissalSscAnnualWageReplay") then
-        ["2100/2200 LGSS art. 147.1/.2(c): only documented mandatory compensation is excluded; annual allocation is an estimate unless the applicable payroll periods and bases are confirmed (incomplete)"]
+      (if g.entity != .company && ((TaxKernel.K.«adults».arr (hhJ g)).toList).any (fun adult =>
+          (dismissalSscExcess? g.year adult).getD 0 > 0 && !TaxKernel.K.«esDismissalSscAnnualWageReplay».bool adult) then
+        ["2100/2200 LGSS art. 147.1/.2(c): only documented mandatory compensation is excluded; annual allocation is an estimate unless the applicable payroll periods and bases are confirmed (grade C)"]
       else []) ++
-      (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
-          (adult.getObjVal? "esOrdinaryContractAnnualCashPay").isOk == false && (cashPayShortfall? g.year adult).getD 0 > 0) then
-        ["2100/2200 LGSS art. 147.1: contributions use the statutory cash minimum before benefits in kind; a higher contractual wage or nonuniform monthly settlements can change the result (incomplete)"]
+      (if g.entity != .company && ((TaxKernel.K.«adults».arr (hhJ g)).toList).any (fun adult =>
+          (adult.getObjVal? TaxKernel.K.«esOrdinaryContractAnnualCashPay».name).isOk == false && (cashPayShortfall? g.year adult).getD 0 > 0) then
+        ["2100/2200 LGSS art. 147.1: contributions use the statutory cash minimum before benefits in kind; a higher contractual wage or nonuniform monthly settlements can change the result (grade C)"]
       else []) ++
-      (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
-          has adult "esOrdinaryContractAnnualCashPay" && (cashPayShortfall? g.year adult).isNone) then
-        ["2100/2200 LGSS arts. 147.1 and 223.1: contractual cash-pay adjustment not computed (incomplete); requires 2025/2026, an ordinary full-year full-time group 4–7 job, actual and contractual cash pay in whole euros, uniform monthly settlements, no self-employment, and no pension except an expressly confirmed compatible widowhood pension"]
+      (if g.entity != .company && ((TaxKernel.K.«adults».arr (hhJ g)).toList).any (fun adult =>
+          TaxKernel.K.«esOrdinaryContractAnnualCashPay».has adult && (cashPayShortfall? g.year adult).isNone) then
+        ["2100/2200 LGSS arts. 147.1 and 223.1: contractual cash-pay adjustment not computed (grade C); requires 2025/2026, an ordinary full-year full-time group 4–7 job, actual and contractual cash pay in whole euros, uniform monthly settlements, no self-employment, and no pension except an expressly confirmed compatible widowhood pension"]
       else []) }
 
 /-! model review, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
@@ -618,8 +621,8 @@ def withEmploymentSscScope (model : GlobalModel) : GlobalModel :=
 set per child: the first of the three keys present leads and takes the child's whole investment income. -/
 def kidKeys : List String := ["dividends", "interest", "unearnedIncome"]
 def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q)) == some k
-def kidDiv (c : Json) : Int := max 0 (num c "dividends")
-def kidOrd (c : Json) : Int := max 0 (num c "interest") + max 0 (num c "unearnedIncome")
+def kidDiv (c : Json) : Int := max 0 (TaxKernel.K.«dividends».int c)
+def kidOrd (c : Json) : Int := max 0 (TaxKernel.K.«interest».int c) + max 0 (TaxKernel.K.«unearnedIncome».int c)
 def kidAll (c : Json) : Int := kidDiv c + kidOrd c
 def kidRulesFor (k : String) : List Rule := [
   { key := k, who := .child, name := "Rendimientos del capital del hijo (tributación individual)",
@@ -630,51 +633,51 @@ def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++
 def rules25 : List Rule := kidRules ++ [
   { key := "esFullYearFullTime", who := .adult, name := "Base de cotización: remuneración en dinero devengada",
     statute := "LGSS art. 147.1, ET art. 26.1, RD 87/2025 y RD 126/2026 arts. 1 y 3.1: remuneración dineraria debida más retribución en especie",
-    taxable := fun adult household => (cashPayShortfall? (num household "year").toNat adult).getD 0,
+    taxable := fun adult household => (cashPayShortfall? (TaxKernel.K.«year».nat household) adult).getD 0,
     acts := [.add "wages" .ssc] },
   { key := "investmentLoanInterest", who := .household, name := "Intereses de préstamos para invertir",
     statute := "LIRPF art. 26.1 a) (de los rendimientos del capital mobiliario solo son deducibles los gastos de administración y depósito)",
-    taxable := fun h _ => num h "investmentLoanInterest", acts := [] },
+    taxable := fun h _ => TaxKernel.K.«investmentLoanInterest».int h, acts := [] },
   { key := "terminationPayment", who := .adult, name := "IRPF: indemnización por despido por encima de la exenta",
     statute := "LIRPF art. 7 e); ET art. 56.1; RIRPF art. 1: indemnización obligatoria por despido improcedente y desvinculación efectiva; límite exento de 180.000 euros",
-    taxable := fun adult _ => (ordinaryDismissalPitExcess? adult).getD (pos (num adult "terminationPayment")),
+    taxable := fun adult _ => (ordinaryDismissalPitExcess? adult).getD (pos (TaxKernel.K.«terminationPayment».int adult)),
     acts := [.add "wages" .pit] },
   { key := "terminationPayment", who := .adult, name := "Cotización sobre indemnización por despido no obligatoria",
     statute := "LGSS art. 147.2 c) (exenta de cotización hasta la cuantía obligatoria del Estatuto de los Trabajadores)",
-    taxable := fun adult household => (dismissalSscExcess? (num household "year").toNat adult).getD 0,
+    taxable := fun adult household => (dismissalSscExcess? (TaxKernel.K.«year».nat household) adult).getD 0,
     acts := [.add "wages" .ssc] },
   { key := "employerPensionContribution", who := .adult, name := "IRPF: contribuciones empresariales a planes de pensiones por encima del límite",
     statute := "LIRPF art. 17.1 e) (imputadas como rendimiento del trabajo), art. 51 y 52.1 (reducción: el menor del 30 % de los rendimientos netos del trabajo y 1.500 EUR incrementados en 8.500 EUR por contribuciones empresariales)",
     taxable := fun a h => if ESTax.employerPlanCents ((h.getObjValAs? Nat "year").toOption.getD 2025) a > 0 then 0 else match a.getObjValAs? Bool "taxResident" with
       | .ok false => 0 -- TRLIRNR art. 24.1: the IRNR employment line uses gross income without resident reductions.
-      | _ => let x := num a "employerPensionContribution";
-        pos (x - min 10000 (bp (num a "wages" + x) 3000)), acts := [.add "wages" .pit] },
+      | _ => let x := TaxKernel.K.«employerPensionContribution».int a;
+        pos (x - min 10000 (bp (TaxKernel.K.«wages».int a + x) 3000)), acts := [.add "wages" .pit] },
   { key := "employerPensionContribution", who := .adult, name := "Cotización sobre contribuciones empresariales a planes de pensiones",
     statute := "LGSS art. 147.1 (las contribuciones a planes de pensiones forman parte de la base de cotización)",
-    taxable := fun a _ => if ESTax.centsField a "employerPensionContribution" > 0 then max 1 (num a "employerPensionContribution") else 0,
+    taxable := fun a _ => if ESTax.centsField a "employerPensionContribution" > 0 then max 1 (TaxKernel.K.«employerPensionContribution».int a) else 0,
     acts := [.pensionPayroll] },
   { key := "companyCarListPrice", who := .adult, name := "Retribución en especie: uso de vehículo",
     statute := "LIRPF art. 43.1.1º b) (20 % anual del coste de adquisición); RIRPF art. 48 bis (reducción 30 % para vehículos eléctricos); LGSS art. 147",
-    taxable := fun adult _ => ESTax.bpOf (if str adult "carFuelType" == "electric" then 1400 else 2000)
+    taxable := fun adult _ => ESTax.bpOf (if TaxKernel.K.«carFuelType».str adult == "electric" then 1400 else 2000)
       (ESTax.centsField adult "companyCarListPrice"), -- LIRPF art. 43.1.1.º(b): «el 20 por ciento anual del coste».
     acts := [.wagesCents] },
   { key := "employeeShareBenefit", who := .adult, name := "IRPF: entrega de acciones a trabajadores",
     statute := "LIRPF art. 42.3 f) (exenta hasta 12.000 EUR anuales en oferta en iguales condiciones a toda la plantilla; 50.000 EUR en empresas emergentes), art. 17",
-    taxable := fun a _ => let x := num a "employeeShareBenefit"; if flag a "employeeShareScheme" then pos (x - 12000) else x,
+    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«employeeShareScheme».bool a then pos (x - 12000) else x,
     acts := [.add "wages" .pit] },
   { key := "employeeShareBenefit", who := .adult, name := "Cotización sobre entrega de acciones a trabajadores",
     statute := "LGSS art. 147.1 (las remuneraciones en especie forman parte de la base de cotización)",
-    taxable := fun a _ => num a "employeeShareBenefit",
+    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a,
     acts := [.add "wages" .ssc] },
   { key := "childInvestmentIncome", who := .child, name := "Rendimientos del hijo menor (tributación individual)",
     statute := "LIRPF art. 8 (contribuyentes: personas físicas), art. 11.3; art. 82 (tributación conjunta opcional, no aplicada)",
-    taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
   { key := "childEarnings", who := .child, name := "Rendimientos del trabajo del hijo",
     statute := "LIRPF art. 8, art. 17",
-    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
   { key := "childEarnings", who := .child, name := "Retribuciones al hijo deducibles en la actividad económica",
     statute := "LIRPF art. 30.2.4ª (retribuciones a hijos menores que trabajen habitualmente en la actividad, con contrato y afiliación, por el importe de mercado)",
-    taxable := fun c _ => if flag c "childEmployedByParent" then num c "childEarnings" else 0, acts := [.sub "selfEmployment" .income] } ]
+    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then TaxKernel.K.«childEarnings».int c else 0, acts := [.sub "selfEmployment" .income] } ]
 
 def rules26 : List Rule := rules25
 
@@ -696,14 +699,14 @@ def transfer25 : List TransferRule := [
   { key := "qualifyingHomeValue", name := "Qualifying inherited residence value",
     statute := "Madrid DLeg 1/2010 art. 21(1)(4), https://www.boe.es/buscar/act.php?id=BOCM-m-2010-90068 (95 percent of qualifying main-home value, reduction capped at EUR 123000 per recipient; five-year retention)",
     rw := fun _ xs => xs.map (fun j =>
-      let r := str j "relation"
-      let eligible := str j "kind" == "inheritance" &&
+      let r := TaxKernel.K.«relation».str j
+      let eligible := TaxKernel.K.«kind».str j == "inheritance" &&
         (r == "spouse" || r == "parent" || r == "child" || r == "grandchild" ||
-          ((r == "sibling" || r == "nieceNephew") && num j "recipientAge" > 65))
-      let value := min (pos (num j "qualifyingHomeValue")) (pos (num j "value"))
+          ((r == "sibling" || r == "nieceNephew") && TaxKernel.K.«recipientAge».int j > 65))
+      let value := min (pos (TaxKernel.K.«qualifyingHomeValue».int j)) (pos (TaxKernel.K.«value».int j))
       let cut := if eligible then min 123000 (value * 95 / 100) else 0
-      let j' := if cut == 0 then j else setI j "value" (num j "value" - cut)
-      if cut > 0 && has j "assessed" then setI j' "assessed" (pos (num j "assessed" - cut)) else j') } ]
+      let j' := if cut == 0 then j else TaxKernel.K.«value».setInt j (TaxKernel.K.«value».int j - cut)
+      if cut > 0 && TaxKernel.K.«assessed».has j then TaxKernel.K.«assessed».setInt j' (pos (TaxKernel.K.«assessed».int j - cut)) else j') } ]
 
 def transfer26 : List TransferRule := transfer25
 
@@ -714,3 +717,40 @@ def dated (d : DatedModel) : DatedModel :=
 def model (m : GlobalModel) : GlobalModel := withEmploymentSscScope (wrapTransfer transfer25 (wrap rules25 disp25 m))
 
 end EsGlobal.HouseholdConcepts
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: 10000 bp = 100 %, so 2,000 bp of 250,000 is 50,000)
+example : EsGlobal.HouseholdConcepts.bp 250000 2000 = 50000 := by decide
+-- provenance: property (independent expected value: 10000 bp = 100 % leaves the amount unchanged)
+example : EsGlobal.HouseholdConcepts.bp 12345 10000 = 12345 := by decide
+-- provenance: property (independent expected value: 1 bp of 10,000 is 1)
+example : EsGlobal.HouseholdConcepts.bp 10000 1 = 1 := by decide
+-- provenance: property (independent expected value: hand calculation for marginal bands (lower bound, bp): 10 % of the first 10,000 + 20 % of the next 15,000 = 1,000 + 3,000)
+example : EsGlobal.HouseholdConcepts.bandTax [(0, 1000), (10000, 2000)] 25000 = 4000 := by decide
+-- provenance: property (independent expected value: an amount inside the first band pays only that band's rate, 10 % of 8,000)
+example : EsGlobal.HouseholdConcepts.bandTax [(0, 1000), (10000, 2000)] 8000 = 800 := by decide
+-- provenance: property (independent expected value: a zero-rate first band up to 10,000, then 20 % of 5,000 = 1,000)
+example : EsGlobal.HouseholdConcepts.bandTax [(0, 0), (10000, 2000)] 15000 = 1000 := by decide
+-- provenance: property (independent expected value: schema, an `against` field is `name` (enters the base in full, 100 % = 10000 bp) or `name*bp`)
+#guard EsGlobal.HouseholdConcepts.fieldRate "wages" == ("wages", 10000)
+#guard EsGlobal.HouseholdConcepts.fieldRate "pension*5000" == ("pension", 5000)
+-- provenance: property (independent expected value: hand calculation from the documented rule: a field `name*bp` brings bp of itself into the base, and a deduction takes from each field at most what it brings; self-employment 10,000 at 5,000 bp brings 5,000, so deducting 3,000 removes 6,000 of it)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40,\"wages\":20000,\"selfEmployment\":10000}]}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (EsGlobal.HouseholdConcepts.arr (EsGlobal.HouseholdConcepts.hhJ (EsGlobal.HouseholdConcepts.deductOn g 0 ["selfEmployment*5000", "wages"] 3000)) "adults").map (fun a => (EsGlobal.HouseholdConcepts.num a "selfEmployment", EsGlobal.HouseholdConcepts.num a "wages")) == [(4000, 20000)]
+    | .error _ => false)
+  | .error _ => false)
+-- provenance: property (independent expected value: hand calculation, deducting 8,000: self-employment brings at most 5,000 (all 10,000 removed), the other 3,000 comes off the wages in full)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40,\"wages\":20000,\"selfEmployment\":10000}]}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (EsGlobal.HouseholdConcepts.arr (EsGlobal.HouseholdConcepts.hhJ (EsGlobal.HouseholdConcepts.deductOn g 0 ["selfEmployment*5000", "wages"] 8000)) "adults").map (fun a => (EsGlobal.HouseholdConcepts.num a "selfEmployment", EsGlobal.HouseholdConcepts.num a "wages")) == [(0, 17000)]
+    | .error _ => false)
+  | .error _ => false)
+-- provenance: property (independent expected value: hand calculation, at 1,000 bp (10 %) self-employment 10,000 brings 1,000; deducting 500 removes 5,000 of it)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40,\"wages\":20000,\"selfEmployment\":10000}]}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (EsGlobal.HouseholdConcepts.arr (EsGlobal.HouseholdConcepts.hhJ (EsGlobal.HouseholdConcepts.deductOn g 0 ["selfEmployment*1000"] 500)) "adults").map (fun a => (EsGlobal.HouseholdConcepts.num a "selfEmployment", EsGlobal.HouseholdConcepts.num a "wages")) == [(5000, 20000)]
+    | .error _ => false)
+  | .error _ => false)
+-- B1 helper tests: end

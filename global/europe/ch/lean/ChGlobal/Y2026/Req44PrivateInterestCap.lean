@@ -1,12 +1,13 @@
 import ChGlobal.Y2026.PitLine
 import ChGlobal.Y2026.Cantons
+import TaxKernel.Keys
 
 /-!
 # Switzerland 2026: private debt interest deduction cap including Art. 20a investment income
 
-## Official 2026 statutory sources (verified copies)
+## Official 2026 statutory sources (verified held copies)
 1. **DBG — Bundesgesetz über die direkte Bundessteuer (SR 642.11, Stand am 1. Januar 2026)**
-   - Held copy
+   - Held copy: `exchange/law/CH/ch_dbg_20260101.pdf`
    - URL: `https://www.fedlex.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/1991/1184_1184_1184/20260101/de/pdf-a/fedlex-data-admin-ch-eli-cc-1991-1184_1184_1184-20260101-de-pdf-a.pdf`
    - SHA-256: `36fd1db1b4176230e19ea1ebe4241704155caa8fbcb93d2ff553e13613c90279`
    - **Art. 33 Abs. 1 lit. a**: *"Von den Einkünften werden abgezogen: a. die privaten Schuldzinsen im Umfang der
@@ -32,13 +33,13 @@ import ChGlobal.Y2026.Cantons
        die Summe aus dem Nennwert der übertragenen Beteiligung und den Reserven aus Kapitaleinlagen nach Artikel 20
        Absätze 3–7 übersteigt..."*
 2. **StHG — Steuerharmonisierungsgesetz (SR 642.14, Stand am 1. Januar 2025, in force 2026)**
-   - Held copy
+   - Held copy: `global/europe/ch/law/sthg_20250101.html`
    - URL: `https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/1991/1256_1256_1256/20250101/de/html/fedlex-data-admin-ch-eli-cc-1991-1256_1256_1256-20250101-de-html-12.html`
    - SHA-256: `4a0aaa47bed0073d3bde7a492d735106bdb4f910b8f3998a3fc3ff50dc12c35a`
    - **Art. 9 Abs. 2 lit. a**: *"die privaten Schuldzinsen im Umfang des nach den Artikeln 7 und 7a steuerbaren
      Vermögensertrages und weiterer 50 000 Franken;"*
 3. **StG ZH — Steuergesetz des Kantons Zürich (LS 631.1, Nachtrag 132, Stand am 1. April 2026)**
-   - Held copy
+   - Held copy: `exchange/law/CH/ch_stgzh_132_adj35.pdf`
    - SHA-256: `7b1ed7b46ed0c4801993857424480805e493127835f54f430285c286ee4cb6d7`
    - **§ 20 Abs. 2**: *"sind im Umfang von 50 Prozent steuerbar, wenn diese Beteiligungsrechte mindestens 10 Prozent
      des Grund- oder Stammkapitals einer Kapitalgesellschaft oder Genossenschaft darstellen."*
@@ -112,7 +113,7 @@ private def firstPos (xs : List Int) : Int :=
   | none => 0
 
 private def adultsJson (g : CanonGlobal) : List Json :=
-  match g.household.raw.getObjValD "adults" with
+  match g.household.raw.getObjValD TaxKernel.K.«adults».name with
   | .arr xs => xs.toList
   | _ => []
 
@@ -146,8 +147,8 @@ private structure ExtraInputs where
 private def parseExtra (g : CanonGlobal) : ExtraInputs :=
   let h := g.household.raw
   let r := g.raw
-  let hd := h.getObjValD "deductions"
-  let rd := r.getObjValD "deductions"
+  let hd := h.getObjValD TaxKernel.K.«deductions».name
+  let rd := r.getObjValD TaxKernel.K.«deductions».name
   let adults := (adultsJson g).map parseAdultInv
   let hhIpl := pos (firstPos [intKey h "indirectPartialLiquidation", intKey h "chIndirectPartialLiquidation",
                               intKey r "indirectPartialLiquidation", intKey r "chIndirectPartialLiquidation"])
@@ -362,6 +363,7 @@ private def mkTestG (hh : Json) : CanonGlobal :=
   | .error _ => default
 
 -- 1. Ordinary household without new keys: zero charges (zero regression)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] (mkTestG (Json.mkObj [("id", "h0"), ("adults", Json.arr #[Json.mkObj [("age", (45 : Nat)), ("wages", (150000 : Nat))]])])) []).isEmpty
 
 -- 2. Prompt example CH_int33: wages 150k, adult interest 10k, adult dividends 100k, deductions.privateInterest 80k
@@ -382,6 +384,7 @@ private def exChInt33Canon : Canon :=
   | .ok c => c
   | .error _ => default
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let cs := charges [] exChInt33 []
   let base := ChTax26.out {} { exChInt33.household with year := 2026 }
@@ -392,6 +395,7 @@ private def exChInt33Canon : Canon :=
 
 -- 3. Art. 20a non-qualifying (100% taxable): art20aIncome 100k, interest 10k, privateInterest 150k
 -- Cap = 50,000 + 10,000 + 100,000 = 160,000 >= 150,000 => full 150,000 deductible (net -40,000 vs wages-only)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let Lf := ChTax26.fedLayerY (ChTax26.fedFor 2026)
   let Lz := ChTax26.zhLayerY (ChTax26.fedFor 2026)
@@ -401,6 +405,7 @@ private def exChInt33Canon : Canon :=
 
 -- 4. Art. 20a qualifying (indirect partial liquidation ≥20% => 70% federal / 50% ZH):
 -- iplGross 100k, interest 10k, privateInterest 150k => fed cap 50k+10k+70k = 130k, ZH cap 50k+10k+50k = 110k
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let Lf := ChTax26.fedLayerY (ChTax26.fedFor 2026)
   let Lz := ChTax26.zhLayerY (ChTax26.fedFor 2026)
@@ -409,6 +414,7 @@ private def exChInt33Canon : Canon :=
   privateInterestCapRp Lf true r == 13000000 && privateInterestCapRp Lz false r == 11000000
 
 -- 5. DBG Art. 33 Abs. 1 lit. a sentence 2: non-arm's-length shareholder loan interest disallowed federally, not in ZH
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let Lf := ChTax26.fedLayerY (ChTax26.fedFor 2026)
   let Lz := ChTax26.zhLayerY (ChTax26.fedFor 2026)

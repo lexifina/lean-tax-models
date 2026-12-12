@@ -2,7 +2,7 @@ name = "TrGlobal"
 version = "0.1.0"
 defaultTargets = ["TrGlobal", "trglobal"]
 
-# kernel-2.0 project (global/DESIGN.md §6); TrTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); TrTax = the 1.x model, vendored from world/B01-oecd5/tr/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

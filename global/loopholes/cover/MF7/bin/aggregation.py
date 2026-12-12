@@ -1,5 +1,5 @@
 import json,pathlib,sys
-C=pathlib.Path(".") / 'global/loopholes/cover';sys.path.insert(0,str(C/'MF3/bin'));import relayer as R
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover';sys.path.insert(0,str(C/'MF3/bin'));import relayer as R
 G=pathlib.Path(R.G)
 def write(cc,tag,rel,ops,extra,provision,reason,source,trigger,gen=False):
  (C/'MF7/work/spec'/f'{cc.lower()}.{tag}.json').write_text(json.dumps(dict(country=cc,tag=tag,rel=rel,patches=ops,extra=extra,provision=provision,reason=reason,source=source,trigger=trigger,gen=gen),indent=1))

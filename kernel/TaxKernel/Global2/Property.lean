@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.Basket
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Property (2.15.0, 2026-11-23): property facts, for recurrent property taxes (4100) and property
@@ -73,6 +75,7 @@ def key : PropNum → String
 def all : List PropNum := [marketValue, assessedValue, cadastralValue, rentalValue, landArea, builtArea, rooms]
 
 def ofKey? (s : String) : Option PropNum := all.find? (·.key == s)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ofKey_key (f : PropNum) : ofKey? f.key = some f := by cases f <;> rfl
 end PropNum
@@ -90,6 +93,7 @@ def key : PropUse → String
 def all : List PropUse := [residential, commercial, industrial, agricultural, vacant]
 
 def ofKey? (s : String) : Option PropUse := all.find? (·.key == s)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ofKey_key (u : PropUse) : ofKey? u.key = some u := by cases u <;> rfl
 end PropUse
@@ -108,7 +112,7 @@ inductive PropRead where
 
 /-- The line's `"property"` object; `none` when the key is missing or not an object. -/
 def propObj? (j : Json) : Option Json :=
-  match j.getObjVal? "property" with
+  match j.getObjVal? TaxKernel.K.«property».name with
   | .ok (.obj kvs) => some (.obj kvs)
   | _ => none
 
@@ -151,6 +155,25 @@ def readKey (o : Json) (k : String) (rd : Json → PropRead) : PropRead :=
   | some v => rd v
   | none => .absent
 
+/-! Kind-checked reads of a declared key of a record (reviewer D2, L053): the reader follows from the key's declared
+kind, so a flag key cannot be read with `readStrVal` nor a text key with `readBoolVal`. Same functions as `readKey`
+with the reader named. -/
+
+/-- `readKey o k readBoolVal` on a declared flag key. -/
+@[reducible] def _root_.TaxKernel.InputKey.readFlag (k : InputKey) (o : Json) (_h : k.kind ∈ boolKinds := by decide) :
+    PropRead := readKey o k.name readBoolVal
+/-- `readKey o k readStrVal` on a declared text, date or code key. -/
+@[reducible] def _root_.TaxKernel.InputKey.readText (k : InputKey) (o : Json) (_h : k.kind ∈ strKinds := by decide) :
+    PropRead := readKey o k.name readStrVal
+/-- `readKey o k readNumVal` on a declared number key (a negative number is `.bad`, not 0). -/
+@[reducible] def _root_.TaxKernel.InputKey.readNum (k : InputKey) (o : Json) (_h : k.kind ∈ intKinds := by decide) :
+    PropRead := readKey o k.name readNumVal
+/-- `readKey o k readDateVal` on a declared date key. -/
+@[reducible] def _root_.TaxKernel.InputKey.readDate (k : InputKey) (o : Json) (_h : k.kind ∈ strKinds := by decide) :
+    PropRead := readKey o k.name readDateVal
+/-- `propVal o k` on a declared key (any kind: the raw value, `none` when absent or `null`). -/
+@[reducible] def _root_.TaxKernel.InputKey.propVal (k : InputKey) (o : Json) : Option Json := TaxKernel.Global.propVal o k.name
+
 /-- One key of the line's `"property"` object. -/
 def readProp (j : Json) (k : String) (rd : Json → PropRead) : PropRead :=
   match propObj? j with
@@ -161,6 +184,7 @@ def readPropNum (j : Json) (f : PropNum) : PropRead := readProp j f.key readNumV
 def readPropUse (j : Json) : PropRead := readProp j "use" readUseVal
 def readPropZone (j : Json) : PropRead := readProp j "zone" readStrVal
 def readPropOwner (j : Json) : PropRead := readProp j "ownerOccupied" readBoolVal
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem readProp_noProperty (j : Json) (h : propObj? j = none) (k : String) (rd : Json → PropRead) :
     readProp j k rd = .absent := by
@@ -177,10 +201,11 @@ def readTransfers (j : Json) : TransfersRead :=
   match propObj? j with
   | none => .absent
   | some o =>
-    match propVal o "transfers" with
+    match propVal o TaxKernel.K.«transfers».name with
     | none => .absent
     | some (.arr a) => .list a.toList
     | some v => .bad v.compress
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem readTransfers_noProperty (j : Json) (h : propObj? j = none) : readTransfers j = .absent := by
   simp [readTransfers, h]
@@ -217,6 +242,7 @@ def CondRes.all (rs : List CondRes) : CondRes :=
   else match rs.find? (· != .holds) with
     | some r => r
     | none => .holds
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem CondRes.all_nil : CondRes.all [] = .holds := rfl
 
@@ -316,6 +342,7 @@ def PropRate.due (r : PropRate) (b : Int) : Int :=
     else divR .down (marginalTicks r.bands b) r.rateDen
   max r.minimum d
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- One open band, no minimum: the base × the rate, rounded down. -/
 theorem PropRate.due_flat (rn den b : Int) (hb : 0 ≤ b) (hr : 0 ≤ rn) (hd : 0 < den) :
     ({ bands := [{ rateNum := rn }], rateDen := den } : PropRate).due b = divR .down (b * rn) den := by
@@ -408,6 +435,7 @@ def note? (l : PropertyLevy) (g : CanonGlobal) : Option String :=
   match l.status g with
   | .note why => some (l.oecd.code ++ " " ++ l.tax ++ ": not computed: " ++ why)
   | _ => none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem status_noProperty (l : PropertyLevy) (g : CanonGlobal) (h : propObj? g.raw = none) (a : Int) :
     l.status g ≠ .go a := by
@@ -422,6 +450,7 @@ theorem status_noProperty (l : PropertyLevy) (g : CanonGlobal) (h : propObj? g.r
       · rw [hr]; simp
   · simp
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No `"property"`: no charge.** -/
 theorem charges_noProperty (l : PropertyLevy) (g : CanonGlobal) (h : propObj? g.raw = none) : l.charges g = [] := by
   unfold charges
@@ -429,11 +458,13 @@ theorem charges_noProperty (l : PropertyLevy) (g : CanonGlobal) (h : propObj? g.
   · rename_i a ha
     exact absurd ha (status_noProperty l g h a)
   · rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_length_le (l : PropertyLevy) (g : CanonGlobal) : (l.charges g).length ≤ 1 := by
   unfold charges
   split <;> simp
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A computed levy: exactly one charge, its due the table on the relieved base. -/
 theorem charges_go (l : PropertyLevy) (g : CanonGlobal) (a : Int) (h : l.status g = .go a) :
     (l.charges g).map (·.due) = [l.rate.due (l.relieved a)] := by
@@ -441,6 +472,7 @@ theorem charges_go (l : PropertyLevy) (g : CanonGlobal) (a : Int) (h : l.status 
   generalize l.rate.due (l.relieved a) = q
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No `"property"`: an unconditional, priced levy is listed as not computed, naming its fact.** -/
 theorem note_noProperty (l : PropertyLevy) (g : CanonGlobal) (h : propObj? g.raw = none) (he : l.forEntity g = true)
     (hc : l.conds = []) (hu : l.unpriced = none) :
@@ -480,23 +512,23 @@ inductive TransferSide where
 
 def TransferCond.eval (j t : Json) (i : Nat) (dz : Option String) : TransferCond → CondRes
   | .prop c => c.eval j dz
-  | .firstHome b => CondRes.ofRead (transferPath i "firstHome") (readKey t "firstHome" readBoolVal) fun r =>
+  | .firstHome b => CondRes.ofRead (transferPath i "firstHome") (readKey t TaxKernel.K.«firstHome».name readBoolVal) fun r =>
       match r with
       | .flag x => x == b
       | _ => false
-  | .newBuild b => CondRes.ofRead (transferPath i "newBuild") (readKey t "newBuild" readBoolVal) fun r =>
+  | .newBuild b => CondRes.ofRead (transferPath i "newBuild") (readKey t TaxKernel.K.«newBuild».name readBoolVal) fun r =>
       match r with
       | .flag x => x == b
       | _ => false
-  | .buyerType ts => CondRes.ofRead (transferPath i "buyerType") (readKey t "buyerType" readStrVal) fun r =>
+  | .buyerType ts => CondRes.ofRead (transferPath i "buyerType") (readKey t TaxKernel.K.«buyerType».name readStrVal) fun r =>
       match r with
       | .text s => ts.contains s
       | _ => false
-  | .priceAtMost x => CondRes.ofRead (transferPath i "price") (readKey t "price" readNumVal) fun r =>
+  | .priceAtMost x => CondRes.ofRead (transferPath i "price") (readKey t TaxKernel.K.«price».name readNumVal) fun r =>
       match r with
       | .num a => decide (a ≤ x)
       | _ => false
-  | .priceAbove x => CondRes.ofRead (transferPath i "price") (readKey t "price" readNumVal) fun r =>
+  | .priceAbove x => CondRes.ofRead (transferPath i "price") (readKey t TaxKernel.K.«price».name readNumVal) fun r =>
       match r with
       | .num a => decide (x < a)
       | _ => false
@@ -544,7 +576,7 @@ def windowDays (l : TransferLevy) (year : Nat) : Nat := endDay year l.validTo - 
 
 /-- The transfer's role holds the levy's side (`"role"` absent: the buyer). -/
 def roleRes (l : TransferLevy) (t : Json) (i : Nat) : CondRes :=
-  match readKey t "role" readStrVal with
+  match readKey t TaxKernel.K.«role».name readStrVal with
   | .absent => if l.side == .buyer then .holds else .fails
   | .text "buyer" => if l.side == .buyer then .holds else .fails
   | .text "seller" => if l.side == .seller then .holds else .fails
@@ -554,17 +586,17 @@ def roleRes (l : TransferLevy) (t : Json) (i : Nat) : CondRes :=
 
 /-- The transfer's date: its `"date"`, else the line's `"date"`; `none` when neither gives one. -/
 def transferDate (j t : Json) : Option String :=
-  match readKey t "date" readDateVal with
+  match readKey t TaxKernel.K.«date».name readDateVal with
   | .text s => some s
   | _ =>
-    let d := strField j "date"
+    let d := TaxKernel.K.«date».str j
     if (parseIsoDate d).isSome then some d else none
 
 /-- The date against the year and the window: a date of another year is not computed here (listed); a dated
 transfer outside the window does not take the levy; an undated one is computed only when the window holds the whole
 year (none of it: no levy; part of it: listed). -/
 def dateRes (l : TransferLevy) (g : CanonGlobal) (t : Json) (i : Nat) : CondRes :=
-  match readKey t "date" readDateVal with
+  match readKey t TaxKernel.K.«date».name readDateVal with
   | .bad v => .unknown (badWhy (transferPath i "date") v)
   | _ =>
     match transferDate g.raw t with
@@ -582,7 +614,7 @@ def dateRes (l : TransferLevy) (g : CanonGlobal) (t : Json) (i : Nat) : CondRes 
 
 def baseRead (l : TransferLevy) (j t : Json) (i : Nat) : Except String Int :=
   let price : Except String Int :=
-    match readKey t "price" readNumVal with
+    match readKey t TaxKernel.K.«price».name readNumVal with
     | .num a => .ok a
     | .bad v => .error (badWhy (transferPath i "price") v)
     | _ => .error (absentWhy (transferPath i "price"))
@@ -668,14 +700,17 @@ def notes (l : TransferLevy) (g : CanonGlobal) : List String :=
       then [l.head ++ ": not computed: " ++ badWhy "\"property\".\"transfers\"" v] else []
   else []
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No transfers given: no charge.** -/
 theorem charges_noTransfers (l : TransferLevy) (g : CanonGlobal) (h : readTransfers g.raw = .absent) :
     l.charges g = [] := by
   simp [charges, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_noProperty (l : TransferLevy) (g : CanonGlobal) (h : propObj? g.raw = none) : l.charges g = [] :=
   charges_noTransfers l g (readTransfers_noProperty g.raw h)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No `"property"`: a levy without property conditions that may apply in the year is listed, naming the
 transfers.** -/
 theorem notes_noProperty (l : TransferLevy) (g : CanonGlobal) (h : propObj? g.raw = none) (he : l.forEntity g = true)
@@ -684,6 +719,7 @@ theorem notes_noProperty (l : TransferLevy) (g : CanonGlobal) (h : propObj? g.ra
   have ht := readTransfers_noProperty g.raw h
   simp [notes, he, ht, propRes, hc, CondRes.all_nil, hw] <;> decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- At most one charge per transfer. -/
 theorem charges_length_le (l : TransferLevy) (g : CanonGlobal) (ts : List Json) (h : readTransfers g.raw = .list ts) :
     (l.charges g).length ≤ ts.length := by
@@ -705,6 +741,7 @@ def propertyLevyFamily (name : String) (ls : List PropertyLevy) (ts : List Trans
 /-- The `unsupported` lines of the levies that may apply but are not computed. -/
 def propertyLevyNotes (ls : List PropertyLevy) (ts : List TransferLevy := []) (g : CanonGlobal) : List String :=
   (ls.filterMap (·.note? g) ++ ts.flatMap (·.notes g)).eraseDups
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem propFlatMap_nil_of {α β : Type} (ls : List α) (f : α → List β) (h : ∀ x ∈ ls, f x = []) : ls.flatMap f = [] := by
   induction ls with
@@ -713,6 +750,7 @@ theorem propFlatMap_nil_of {α β : Type} (ls : List α) (f : α → List β) (h
     rw [List.flatMap_cons, h x (by simp), ih (fun y hy => h y (by simp [hy]))]
     rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A line without `"property"` books no property charge**, whatever the levies. -/
 theorem propertyLevyFamily_noProperty (name : String) (ls : List PropertyLevy) (ts : List TransferLevy) (g : CanonGlobal)
     (args : List String) (prior : List Charge) (h : propObj? g.raw = none) :

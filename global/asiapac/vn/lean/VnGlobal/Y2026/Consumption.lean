@@ -1,14 +1,17 @@
 import VnGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
-/-! # Viet Nam 2026: VAT (5111), special consumption tax and environmental protection tax (5121). sixth session.
-Research D2 (entries 3-4):
+/-! # Viet Nam 2026: VAT (5111), special consumption tax and environmental protection tax (5121). Builder 3, sixth session.
+Research D2 (`y2026/research/vn.json` entries 3-4):
 * VAT: rates and the 2-point cut to 8 % (Nghị quyết 204/2025/QH15, to 31.12.2026) as in the 2025 model's second period;
   petrol and diesel not subject to output VAT from 16.4.2026 (Nghị quyết 19/2026/QH16 art. 2, B; to 31.12.2026 by Nghị
-  quyết 34/2026/NQ-CP and 43/2026/NQ-CP art. 2).
+  quyết 34/2026/NQ-CP and 43/2026/NQ-CP art. 2, A).
 * SCT: Luật 66/2025/QH15 (from 1.1.2026), official consolidation111/VBHN-VPQH20May2026 art8(1), I.8:
   petrol10%, E5 8%, E10 7% read from the original table; other product rates not re-read here. Petrol 0 % from 16.4 to 30.6.2026 (Nghị quyết
-  19/2026/QH16 art. 3) and from 1.11.2026 (Nghị quyết 45/2026/NQ-CP art. 1); the Law 66 rates from 1.7 to 31.10.2026.
-* EPT: petrol 2,000, diesel 1,000 VND a litre to 15.4.2026 (Nghị quyết 109/2025/UBTVQH15); 0 from 16.4 to 31.12.2026
+  19/2026/QH16 art. 3, B) and from 1.11.2026 (Nghị quyết 45/2026/NQ-CP art. 1, A); the Law 66 rates from 1.7 to 31.10.2026.
+* EPT: petrol 2,000, diesel 1,000 VND a litre to 15.4.2026 (Nghị quyết 109/2025/UBTVQH15, A); 0 from 16.4 to 31.12.2026
   (Nghị quyết 19/2026/QH16 art. 1; 34, 43/2026/NQ-CP). With EPT 0 and no VAT, the petrol SCT base from 1.7.2026 deducts
   neither (Điều 6). -/
 
@@ -21,6 +24,9 @@ def vatFuel0 : Vat :=
     classOf := fun gd => match gd with
       | .petrol | .diesel => .zero
       | gd2 => VnGlobal.Consumption.vat.classOf gd2 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatFuel0_valid : TaxKernel.Global.Vat.wf vatFuel0 = true := by decide
 
 def vatStatute26 : String := "Luật Thuế GTGT 48/2024/QH15 Điều 9 khoản 2-3; Nghị quyết 204/2025/QH15 (8 % to 31.12.2026)"
 
@@ -72,7 +78,7 @@ def vatDate26 (d : String) : Bool :=
 
 def socialHousingReady26 (g : CanonGlobal) : Bool :=
   let rows := consumptionX g
-  let globalDate := strField g.raw "date"
+  let globalDate := TaxKernel.K.«date».str g.raw
   g.year == 2026 && !rows.isEmpty && socialHousingActive26 g &&
     rows.all (fun (s, x) =>
       let d := if x.date == "" then globalDate else x.date
@@ -83,7 +89,7 @@ def socialHousingReady26 (g : CanonGlobal) : Bool :=
 
 def socialHousingBasket26 (g : CanonGlobal) : List Charge :=
   if !socialHousingReady26 g then [] else
-    let globalDate := strField g.raw "date"
+    let globalDate := TaxKernel.K.«date».str g.raw
     let due := isum ((consumptionX g).map fun (s, x) =>
       let d := if x.date == "" then globalDate else x.date
       let v := if d == "" then VnGlobal.Consumption.vat else
@@ -102,7 +108,7 @@ def metalProductActive26 (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (s, x) => s.good == .other && x.sub == "vnMetalProduct"
 
 def metalProductReady26 (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   g.year == 2026 && (d == "" || vatDate26 d) &&
     (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
@@ -123,7 +129,7 @@ def nonlifeOrdinaryActive26 (g : CanonGlobal) : Bool :=
   VnGlobal.Consumption.vnNonlifeOrdinaryActive g
 
 def nonlifeOrdinaryReady26 (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   g.year == 2026 && (d == "" || vatDate26 d) &&
     (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
@@ -144,7 +150,7 @@ def textbookActive26 (g : CanonGlobal) : Bool :=
   VnGlobal.Consumption.vnTextbookActive g
 
 def textbookReady26 (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   g.year == 2026 && (d == "" || vatDate26 d) &&
     (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
@@ -164,7 +170,7 @@ def bottledWaterActive26 (g : CanonGlobal) : Bool :=
   VnGlobal.Consumption.vnBottledWaterActive g
 
 def bottledWaterReady26 (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   g.year == 2026 && (d == "" || vatDate26 d) &&
     (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
@@ -186,7 +192,7 @@ def publicTransitActive26 (g : CanonGlobal) : Bool :=
     s.good == .transport && x.sub == "vnPublicBusTramInlandWaterway"
 
 def publicTransitReady26 (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   g.year == 2026 && (d == "" || vatDate26 d) &&
     (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
@@ -206,7 +212,7 @@ def farmerOwnProductionActive26 (g : CanonGlobal) : Bool :=
   VnGlobal.Consumption.vnFarmerOwnProductionActive g
 
 def farmerOwnProductionReady26 (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   g.year == 2026 && (d == "" || vatDate26 d) &&
     (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
@@ -226,7 +232,7 @@ def newspaperActive26 (g : CanonGlobal) : Bool :=
   VnGlobal.Consumption.vnNewspaperActive g
 
 def newspaperReady26 (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   g.year == 2026 && (d == "" || vatDate26 d) &&
     (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
@@ -268,10 +274,10 @@ and Nghị quyết 204/2025/QH15 Điều 1 keeps insurance out of the reduction 
 stated with `insuranceClass` "nonLife" (or `sub` "vnNonlifeOrdinary") is put in the 10 % class for this family;
 insurance sales without it stay outside the tax. -/
 def nonLifeSales26 (g : CanonGlobal) : CanonGlobal :=
-  let raws := (arrField (g.raw.getObjValD "company") "sales").toList
+  let raws := (TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList
   { g with company := { g.company with sales := g.company.sales.zipIdx.map fun (s, i) =>
       let r := raws.getD i Lean.Json.null
-      if s.good == .insurance && (strField r "insuranceClass" == "nonLife" || strField r "sub" == "vnNonlifeOrdinary")
+      if s.good == .insurance && (TaxKernel.K.«insuranceClass».str r == "nonLife" || TaxKernel.K.«sub».str r == "vnNonlifeOrdinary")
       then { s with good := .rent } else s } }
 
 def vatFamily26 : Family :=
@@ -284,6 +290,7 @@ def exciseFamily26 : Family :=
 def p100 : Spend := { good := .petrol, amount := 2100000, quantity := 100000 }
 -- petrol SCT on 2.1 m incl. taxes: to 15.4.2026 as 2025 (EPT 2,000 and VAT 8 % deducted from the base) = 158,585;
 -- 1.7-31.10.2026 with neither deducted: 2,100,000 / 1.10 x 10 % = 190,909
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((sctRules26.filter (fun e => e.good == .petrol && e.sub == "")).map (fun e => e.adValorem p100 {})) == [158585, 190909]
 #guard ((VnGlobal.Consumption.sctRules.find? (fun e => e.good == .petrol && e.sub == "")).map (fun e => e.adValorem p100 {})) == some 158585
 -- the windows: no petrol SCT 16.4-30.6 and from 1.11; Law 66 rates 1.7-31.10
@@ -292,11 +299,13 @@ def p100 : Spend := { good := .petrol, amount := 2100000, quantity := 100000 }
 #guard (sctRules26.filter (·.appliesTo 2026 p100 { date := "2026-08-01" })).length == 1
 #guard (sctRules26.filter (·.appliesTo 2026 p100 { date := "2026-11-01" })).length == 0
 -- VAT on petrol: 8 % to 15.4.2026 (as 2025's second period), none from 16.4.2026; food 8 % throughout
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (vnVat26.vatOn 2026 "2026-04-15").map (fun v => v.rateOf .petrol) == some 800
 #guard (vnVat26.vatOn 2026 "2026-05-01").map (fun v => v.rateOf .petrol) == some 0
 #guard (vnVat26.vatOn 2026 "2026-05-01").map (fun v => v.rateOf .food) == some 800
 #guard (VnGlobal.Consumption.vnVat.vatOn 2025 "2025-12-01").map (fun v => v.rateOf .petrol) == some 800
 -- EPT: 2025 amounts to 15.4.2026, none after
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard eptRules26.all (·.validTo == "2026-04-16") && eptRules26.length == VnGlobal.Consumption.eptRules.length
 #guard (eptRules26.filter (fun e => e.good == .diesel)).map (fun e => e.dutyOn { good := .diesel, amount := 1000000, quantity := 50000 } {}) == [50000]
 

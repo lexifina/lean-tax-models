@@ -1,5 +1,5 @@
 import json,pathlib
-C=pathlib.Path(".") / 'global/loopholes/cover';G=C.parent.parent;ops=[]
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover';G=C.parent.parent;ops=[]
 for pre in ['DeTax','DeGlobal/Y2026/Pit']:
  p=G/'europe/de/lean'/pre/'Assess.lean'
  ops.append({'path':str(p),'reps':[

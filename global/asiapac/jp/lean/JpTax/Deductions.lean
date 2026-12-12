@@ -131,6 +131,7 @@ def kifukinKojo (donation total : Int) : Int := pos (min donation (pos total * 4
 
 /-! ## Facts about the step formulas -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The 配偶者特別控除 formula of 第83条の2第1項第1号ロ is the familiar 5万円 table**: from a spouse's income of
 950,001 yen the amount is 360,000 yen, then 50,000 yen less for each further 50,000 yen of the spouse's income
 (rows (950,000, 1,000,000], (1,000,000, 1,050,000], ...). The statute writes this as "the excess over 930,001 yen,
@@ -142,6 +143,7 @@ theorem tokubetsuBase_table (s : Int) (h1 : 950000 < s) (h2 : s ≤ 1300000) :
   simp only [this, ite_false, h2, ite_true]
   omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Step by step: (950,000, 1,000,000] → 360,000, ..., (1,250,000, 1,300,000] → 60,000. -/
 theorem tokubetsuBase_steps :
     tokubetsuBase 950001 = 360000 ∧ tokubetsuBase 1000000 = 360000 ∧
@@ -151,6 +153,7 @@ theorem tokubetsuBase_steps :
     tokubetsuBase 1250001 = 60000 ∧ tokubetsuBase 1300000 = 60000 ∧
     tokubetsuBase 1300001 = 30000 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The 特定親族特別控除 formula of 第84条の2第1項第2号 gives 610,000 yen for 850,001–900,000, then 510,000,
 410,000, ... 110,000 in steps of 50,000 yen of the relative's income (100,000 of deduction per step). -/
 theorem tokuteiShinzoku_steps :
@@ -159,12 +162,14 @@ theorem tokuteiShinzoku_steps :
     k 900001 = 510000 ∧ k 950001 = 410000 ∧ k 1000001 = 310000 ∧ k 1050001 = 210000 ∧
     k 1100001 = 110000 ∧ k 1150000 = 110000 ∧ k 1150001 = 60000 ∧ k 1200001 = 30000 ∧
     k 1230000 = 30000 ∧ k 1230001 = 0 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem kisoKojo_values :
     kisoKojo 1320000 = 950000 ∧ kisoKojo 1320001 = 880000 ∧ kisoKojo 3360001 = 680000 ∧
     kisoKojo 4890001 = 630000 ∧ kisoKojo 6550001 = 580000 ∧ kisoKojo 23500001 = 480000 ∧
     kisoKojo 24000001 = 320000 ∧ kisoKojo 24500001 = 160000 ∧ kisoKojo 25000001 = 0 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 基礎控除 never increases with income. -/
 theorem kisoKojo_antitone {a b : Int} (h : a ≤ b) : kisoKojo b ≤ kisoKojo a := by
   unfold kisoKojo kisoAddition kiso86
@@ -173,12 +178,12 @@ theorem kisoKojo_antitone {a b : Int} (h : a ≤ b) : kisoKojo b ≤ kisoKojo a 
 
 /-! ## 令和6年分 (2024; tests round 3)
 
-所得税法 as in force for 令和6年分 (e-Gov revision 340AC0000000033_20240612):
+所得税法 as in force for 令和6年分 (e-Gov revision 340AC0000000033_20240612, `law/shotokuzeiho_2024-12-31.xml`):
 * 第86条第1項: "一 その居住者の合計所得金額が二千四百万円以下である場合 四十八万円 二 … 二千四百五十万円以下 … 三十二万円 三 …
   二千五百万円以下 … 十六万円" (no 措置法第41条の16の2 addition: that is 令和7年分 and 令和8年分).
 * 第2条第1項第33号 (同一生計配偶者) and 第34号 (扶養親族): "合計所得金額が四十八万円以下".
 * No 特定親族特別控除 (第84条の2 was added by 令和7年法律第13号).
-地方税法 for 令和7年度 (the 住民税 on 2024 income; revision 325AC0000000226_20250401):
+地方税法 for 令和7年度 (the 住民税 on 2024 income; revision 325AC0000000226_20250401, `law/chihozeiho_2025-04-01.xml`):
 基礎控除 430,000 as above; 同一生計配偶者 and 扶養親族 "四十八万円以下". -/
 
 def kisoKojo2024 (g : Int) : Int :=

@@ -1,7 +1,7 @@
 import EsGlobal.Y2026.Pit.Withholding
 import ESTax.Legacy
 
--- Copied from the vendored 1.x `ESTax/Legacy.lean` (namespace ESTax26); only the
+-- Copied from the vendored 1.x `ESTax/Legacy.lean` by y2026/tools/pit_copy.py (namespace ESTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # `estax`: contract JSONL in, contract JSONL out (euros with cents)
@@ -33,11 +33,11 @@ def unsupportedNotes : List String :=
    "base del ahorro: interest, dividends and gains summed (art. 49 netting of losses not modelled)",
    "no universal cash child benefit in Spain (benefits = 0; IMV complemento de ayuda para la infancia is means-tested, not modelled)",
    "art. 81.2 guardería increment, art. 81 bis disability items, Madrid deductions other than arts. 4 and 14 not modelled",
-   "employee SSC hourly minimum: if hoursPerWeek is absent, the model assumes min(40, max(1, round(40 × annual wages / annual SMI, 2))) and annualizes 52 weeks; if contributionGroup is absent, it uses the lowest listed hourly base (groups 4–11). Actual months, regime, salary components and groups 1–3 need inputs (incomplete)"]
+   "employee SSC hourly minimum: if hoursPerWeek is absent, the model assumes min(40, max(1, round(40 × annual wages / annual SMI, 2))) and annualizes 52 weeks; if contributionGroup is absent, it uses the lowest listed hourly base (groups 4–11). Actual months, regime, salary components and groups 1–3 need inputs (grade C)"]
 
 /-- Round 5: what is not year-specific for 2022-2024 (`Params.YP`). -/
 def yearNotes (y : Nat) : List String :=
-  -- Y2026
+  -- Y2026 (builder 2)
   if y = 2026 then ["ejercicio 2026: SS tope máximo, MEI and solidaridad of Orden PJC/297/2026; the escalas unchanged; DA 61.ª updated by RDL 5/2026 art. 28 (BOE-A-2026-3810, effective from 1 January 2026); Madrid scale, mínimos and deductions (DLeg 1/2010 arts. 1, 2, 2 bis, 4, 14 and 18.1) were checked against the official BOE consolidation current through 10 July 2026; the operative text is identical to the version of 29 December 2025, so the existing Madrid parameters remain valid for both years. LIRPF art. 20 operative text was checked against held official 2025 and current 2026 versions and is identical; the 2025 parameters remain applicable, with art. 19.2 b)-e) expense inputs absent. LIRPF art. 7 letters ñ, u and x have 2026 amendments whose income categories are not separately represented. The new art. 68.6 rent deduction is not calculated because tenant rent and household housing-right inputs are absent. The 2025 withholding procedure remains unread"] else
   if y ≥ 2025 then [] else
   [s!"ejercicio {y}: scales, art. 20, Madrid mínimos and deductions (arts. 1, 2, 2 bis, 4, 14, 18.1) and the SS tope máximo and MEI are those of {y}; the withholding detail uses the 2025 AEAT procedure",

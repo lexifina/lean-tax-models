@@ -2,10 +2,12 @@ import CoTax.Basic
 import CoGlobal.Y2026.Pit.Basic
 import TaxKernel.Global2.MultiYear
 import CoGlobal.PaidPensionHealth
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Resident employee assessment, 2025 and 2026
 
-Official copies, URLs, dates, hashes and conditions: and FIXES.md.
+Official copies, URLs, dates, hashes and conditions: owners/CO/SOURCES.json and FIXES.md.
 Ley100/1993 art18: "En ningún caso el ingreso base de cotización podrá ser inferior
 a un salario mínimo legal mensual vigente"; ceiling "veinticinco (25) salarios mínimos".
 Art204: "a cargo del empleado del 4%". Decreto4982/2007 art1: "será del 16% del
@@ -57,7 +59,7 @@ def contributions (y : Nat) (w : Int) : Int × Int :=
 ">3 SMLMV 12%". Ordinary resident contributory pension, twelve equal monthly
 mesadas, declared by coOrdinaryPensionTwelveMonths=true. Additional/variable mesadas and special/foreign-health regimes require
 other facts. Below one SMMLV does not establish eligibility for the 4% tier.
-Original official sources, year minimum wages and hashes
+Original official sources, year minimum wages and hashes: owners/CO/FIXES.md.
 Existing annual whole-peso rounding retained; PILA payment rounding unresolved. -/
 def pensionHealth (y : Nat) (annual : Int) : Int :=
   let amount := pos annual
@@ -187,7 +189,7 @@ def applyCurrentRentalOffset (year : Nat) (p : CoTax.Person) (offset : Int) : Co
   { p with general, tax := tariff - discount, divDiscount := discount }
 
 def residentProfile (record : Json) : Bool :=
-  match (record.getObjVal? "resident").toOption with
+  match (record.getObjVal? TaxKernel.K.«resident».name).toOption with
   | none | some .null => true
   | some (.bool resident) => resident
   | _ => false
@@ -206,7 +208,7 @@ interest. Wages and household order do not identify the payer. Joint borrowing a
 allocation of pooled capital income between two adults are not determined here. -/
 private def homeInterestPayer (c : Canon) : Option Nat := do
   let count := c.adults.length
-  let adults := arrField c.raw "adults"
+  let adults := TaxKernel.K.«adults».arr c.raw
   guard (adults.size == count && adults.all (fun adult => adult.getObj?.isOk))
   guard (count == 1 || (count == 2 && c.interest == 0 && c.rentalIncome == 0 && c.dividends == 0 && c.capitalGains == 0))
   let key := "coHomeLoanInterestSoleBorrowerPayer"
@@ -224,7 +226,7 @@ the taxable bank interest and not claimed elsewhere. No liability is inferred. -
 private def bankInterestPaid (original : Canon) (taxableInterest : Int) : Int :=
   let amount := (PaidPensionHealth.integerField original.raw interestPaidKey).getD 0
   if amount > 0 && amount <= taxableInterest && original.adults.length == 1 &&
-      (arrField original.raw "adults").size == 1 && (arrField original.raw "adults").all residentProfile &&
+      (TaxKernel.K.«adults».arr original.raw).size == 1 && (TaxKernel.K.«adults».arr original.raw).all residentProfile &&
       residentProfile original.raw && noItems original.raw "incomes" && noItems original.raw "disposals" &&
       PaidPensionHealth.integerField original.raw "interest" == some original.interest then amount else 0
 
@@ -232,7 +234,7 @@ def out (args : List String) (original : Canon) : Out :=
   let statedHome := (PaidPensionHealth.integerField original.raw "homeLoanInterest").getD 0
   let homePayer := homeInterestPayer original
   let eligibleHome := homePayer.isSome && residentProfile original.raw &&
-    (arrField original.raw "adults").all residentProfile && noItems original.raw "incomes" && noItems original.raw "disposals" &&
+    (TaxKernel.K.«adults».arr original.raw).all residentProfile && noItems original.raw "incomes" && noItems original.raw "disposals" &&
     original.rentalIncome >= 0
   let yearUvt := if original.year == 2026 then CoTax26.uvtFor original.year else CoTax.uvt
   let homeInterest := if eligibleHome then min statedHome (1200 * yearUvt) else 0 -- ET 119: «Hoy 1.200 Uvt».
@@ -272,14 +274,14 @@ def out (args : List String) (original : Canon) : Out :=
   let employeePensionCeased := fun (adult : Adult) (index : Nat) =>
     let record := (rawAdults[index]?).getD Json.null
     w5 && adult.wages > 0 && adult.pension > 0 && residentProfile c.raw && residentProfile record &&
-      boolField record "coEmployeeOldAgePensionCessationConfirmed"
+      TaxKernel.K.«coEmployeeOldAgePensionCessationConfirmed».bool record
   let servicePaid := c.adults.zipIdx.map fun (adult, index) =>
     serviceContributionsPaid adult ((rawAdults[index]?).getD Json.null)
   let totalServicePaid := sumInts servicePaid
   let interestPaid := bankInterestPaid original c.interest
   let rentContext := { c with interest := c.interest - interestPaid }
   let volPenConfirmed := !oecd && c.adults.length == 1 && residentProfile c.raw &&
-    boolField c.raw "coVoluntaryPensionConfirmed" && c.pensionContributions > 0
+    TaxKernel.K.«coVoluntaryPensionConfirmed».bool c.raw && c.pensionContributions > 0
   let volPen := if volPenConfirmed then c.pensionContributions else 0
   let ps := ((c.adults.zip originalPs).zip servicePaid).zipIdx.map fun (((a, p), paid), index) =>
     let personalHome := if homePayer == some index then homeInterest else 0 -- ET art. 119: «para cada contribuyente».
@@ -337,7 +339,7 @@ private def landKey := "coTaxableFixedLandGain"
 private def fixedGainKey := "coTaxableFixedAssetGain"
 
 def declaredYearMatches (record : Json) (year : Nat) : Bool :=
-  match record.getObjVal? "year" with
+  match record.getObjVal? TaxKernel.K.«year».name with
   | .error _ => true
   | .ok declared => declared.getNat?.toOption == some year
 
@@ -351,7 +353,7 @@ private def confirmedFixedGain (c : Canon) : Int :=
     else (PaidPensionHealth.integerField c.raw fixedGainKey).getD 0
   else (PaidPensionHealth.integerField c.raw landKey).getD 0
   if (c.year == 2025 || c.year == 2026) && c.adults.length == 1 && residentProfile c.raw &&
-      (arrField c.raw "adults").size == 1 && (arrField c.raw "adults").all residentProfile &&
+      (TaxKernel.K.«adults».arr c.raw).size == 1 && (TaxKernel.K.«adults».arr c.raw).all residentProfile &&
       noItems c.raw "disposals" && noItems c.raw "incomes" &&
       PaidPensionHealth.integerField c.raw "capitalGains" == some c.capitalGains && amount <= c.capitalGains then
     amount else 0
@@ -359,7 +361,7 @@ private def confirmedFixedGain (c : Canon) : Int :=
 private def gainNote := "capitalGains: unclassified aggregate gains have no determined tax here. Report itemized disposals, or declare one final taxable amount under ET arts. 300 and 314: coTaxableFixedAssetGain with coFixedAssetHeldMonths, or coTaxableFixedLandGain under its land-specific conditions."
 
 private def hasEmployerPlan (c : Canon) : Bool :=
-  (arrField c.raw "adults").any fun adult => intField adult "employerPensionContribution" > 0
+  (TaxKernel.K.«adults».arr c.raw).any fun adult => TaxKernel.K.«employerPensionContribution».int adult > 0
 
 private def planNote := "Employer pension allocation: PIT and employee contributions on the allocation are undetermined without its tax and salary facts. coVestedVoluntaryPensionConfirmed certifies one ordinary private employee, twelve full equal periods, additional vested current-year funding to a supervised voluntary individual account, no withdrawal, AFC, other exempt payments or deductions. coPrivatePensionPayTreatment separately classifies the payment as salary or agreed nonSalary remuneration. Unclassified funding is not an exemption."
 
@@ -367,26 +369,26 @@ private def planNote := "Employer pension allocation: PIT and employee contribut
 the plan exemption and the subsequent wage exemption share one annual ceiling. -/
 private def planOut (args : List String) (c : Canon) (ordinary : Out) : Option Out := do
   guard ((c.year == 2025 || c.year == 2026) && !args.contains "--oecd" &&
-    (c.bool? "w5Contrib").getD true && !boolField c.raw "coPlanOutsideResidentHousehold" &&
+    (c.bool? "w5Contrib").getD true && !TaxKernel.K.«coPlanOutsideResidentHousehold».bool c.raw &&
     residentProfile c.raw && c.adults.length == 1 &&
     noItems c.raw "incomes" && noItems c.raw "disposals")
   let adult ← c.adults.head?
-  let records := arrField c.raw "adults"
+  let records := TaxKernel.K.«adults».arr c.raw
   let record ← records[0]?
   let paid ← PaidPensionHealth.integerField record "employerPensionContribution"
   let treatment := (record.getObjValAs? String "coPrivatePensionPayTreatment").toOption
   guard (records.size == 1 && residentProfile record &&
     paid > 0 && adult.wages >= 0 && adult.pension == 0 &&
-    !boolField record "coEmployerOldAgePensionCessationConfirmed")
+    !TaxKernel.K.«coEmployerOldAgePensionCessationConfirmed».bool record)
   let employment := adult.wages + paid
   let covered := match treatment with
     | some "salary" => some employment
     | some "nonSalary" => some (max adult.wages (employment * 60 / 100)) -- Ley 1393/2010 art. 30: «40% del total de la remuneración».
     | _ => none
-  let qualified := boolField record "coVestedVoluntaryPensionConfirmed" && adult.selfEmployment >= 0 &&
+  let qualified := TaxKernel.K.«coVestedVoluntaryPensionConfirmed».bool record && adult.selfEmployment >= 0 &&
       c.children.isEmpty && c.interest == 0 &&
       c.dividends == 0 && c.rentalIncome == 0 && c.capitalGains == 0 && c.charitable == 0 &&
-      c.pensionContributions == 0 && intField c.raw "homeLoanInterest" == 0
+      c.pensionContributions == 0 && TaxKernel.K.«homeLoanInterest».int c.raw == 0
   guard (qualified || covered.isSome)
   let payroll := match covered with
     | some base =>
@@ -421,7 +423,7 @@ private def planOut (args : List String) (c : Canon) (ordinary : Out) : Option O
 -- (>= 96 hrs/mo) whose combined household income <= 6 SMMLV, per dependant child <= 18
 -- (2026 SMMLV 1,750,905 COP, Decreto 1469/2025 & Decreto 0159/2026; 2025 SMMLV 1,423,500 COP).
 private def withSubsidioFamiliar (args : List String) (c : Canon) (o : Out) : Out :=
-  let cuota := intField c.raw "coSubsidioFamiliarMonthlyCuota"
+  let cuota := TaxKernel.K.«coSubsidioFamiliarMonthlyCuota».int c.raw
   if cuota <= 0 || args.contains "--oecd" || !(c.year == 2025 || c.year == 2026) || !residentProfile c.raw then o else
   let minAnnual := 12 * minimumWage c.year
   let totalIncome := sumInts (c.adults.map fun a => pos a.wages + pos a.selfEmployment + pos a.pension) +
@@ -455,14 +457,14 @@ private def landRoute (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let routed := m.route g
   let routed := if hasEmployerPlan routed && (g.entity != .household || !residentProfile g.raw ||
       !noItems g.raw "incomes" || !noItems g.raw "disposals" || !g.incomes.isEmpty || !g.disposals.isEmpty ||
-      !declaredYearMatches (g.raw.getObjValD "household") g.year) then
-    { routed with raw := routed.raw.setObjVal! "coPlanOutsideResidentHousehold" (toJson true) } else routed
+      !declaredYearMatches (g.raw.getObjValD TaxKernel.K.«household».name) g.year) then
+    { routed with raw := routed.raw.setObjVal! TaxKernel.K.«coPlanOutsideResidentHousehold».name (toJson true) } else routed
   if ((routed.raw.getObjVal? landKey).isOk || (routed.raw.getObjVal? fixedGainKey).isOk || (routed.raw.getObjVal? interestPaidKey).isOk ||
-      (routed.raw.getObjVal? "homeLoanInterest").isOk) &&
+      (routed.raw.getObjVal? TaxKernel.K.«homeLoanInterest».name).isOk) &&
       (g.entity != .household || !residentProfile g.raw ||
       !noItems g.raw "disposals" || !noItems g.raw "incomes" || !g.disposals.isEmpty || !g.incomes.isEmpty ||
-      !declaredYearMatches (g.raw.getObjValD "household") g.year) then
-    { routed with raw := (((routed.raw.setObjVal! landKey Json.null).setObjVal! fixedGainKey Json.null).setObjVal! interestPaidKey Json.null).setObjVal! "homeLoanInterest" Json.null }
+      !declaredYearMatches (g.raw.getObjValD TaxKernel.K.«household».name) g.year) then
+    { routed with raw := (((routed.raw.setObjVal! landKey Json.null).setObjVal! fixedGainKey Json.null).setObjVal! interestPaidKey Json.null).setObjVal! TaxKernel.K.«homeLoanInterest».name Json.null }
   else routed
 
 def country : Country :=

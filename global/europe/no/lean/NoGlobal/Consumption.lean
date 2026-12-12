@@ -1,10 +1,13 @@
 import NoGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# NO 2025: Merverdiavgift (5111); excises not modelled
+# NO 2025: Merverdiavgift (5111); excises not modelled in this pass
 
-Source: Stortingsvedtak om merverdiavgift for 2025, Lovtidend (LTI/forskrift/2024-12-13-3208, lovdata.no); merverdiavgiftsloven (lov 19. juni 2009 nr. 58, lovdata.no current text).
+Source: Stortingsvedtak om merverdiavgift for 2025, Lovtidend (LTI/forskrift/2024-12-13-3208, lovdata.no, `no/law/stv_mva2025.html`); merverdiavgiftsloven (lov 19. juni 2009 nr. 58, lovdata.no current text, `no/law/mval.html`); sha256 in `law/SHA256SUMS`.
 * § 1: "Fra 1. januar 2025 beregnes merverdiavgift etter satsene i dette vedtaket"; § 2: "Merverdiavgift beregnes med 25 pst. av avgiftspliktig omsetning ..."
 * § 3: "15 pst. av omsetning, uttak og innførsel av næringsmidler som nevnt i merverdiavgiftsloven § 5-2"; § 4: "12 pst. ... a. persontransport mv. ... c. utleie av rom i hotellvirksomhet mv. ..."; § 5: 11,11 pst. viltlevende marine ressurser
 * merverdiavgiftsloven § 2-1 (1): registration when turnover "har oversteget 50.000 kroner i en periode på tolv måneder"
@@ -25,9 +28,12 @@ def vat : Vat :=
       | .books | .newspapers => .zero
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Stortingsvedtak om merverdiavgift for 2025 (FOR-2024-12-13-3208) §§ 2-5; merverdiavgiftsloven § 2-1 (1) (50 000 kroner), § 5-2, kap. 3 (unntak)"
 
-/-- 2025 fix (I entry 2): særavgifter on alcohol, cigarettes and road use, from
+/-- 2025 fix (builder 5, research reviewer I c2025/no.json entry 2): særavgifter on alcohol, cigarettes and road use, from
 the Lovdata texts of the Stortingsvedtak for 2025 (no amendment listed; 'Ikrafttredelse Budsjettåret 2025'):
 FOR-2024-12-13-3209 § 1 (alkohol: brennevinsbasert over 0,7 vol % 9,03 per volumprosent per liter; annen over 0,7
 t.o.m. 2,7 3,64, over 2,7 t.o.m. 3,7 13,68, over 3,7 t.o.m. 4,7 23,68 per liter, over 4,7 t.o.m. 22 5,29 per
@@ -52,7 +58,7 @@ def saerRules25 : List ExciseRule :=
 def verifiedRoadFuelExciseDate (year : Nat) (spend : Spend) (raw : Lean.Json) : Option String := do
   let exciseDate ← (raw.getObjValAs? String "noFuelExciseDate").toOption
   if validDate exciseDate && dateYear? exciseDate == some year && spend.quantity > 0 &&
-      strField raw "sub" "" == "fossilRoadFuel" then some exciseDate else none
+      TaxKernel.K.«sub».str raw "" == "fossilRoadFuel" then some exciseDate else none
 
 private def carbonRules25 (january : Bool) : List ExciseRule :=
   let basis := if january then "January2025" else "særavgiftsforskriften § 3-6-2 første ledd (standardliter)"
@@ -62,7 +68,7 @@ private def carbonRules25 (january : Bool) : List ExciseRule :=
      statute := s!"FOR-2024-12-13-3219 §1(a):ordinary fossil mineral oil3.79NOK/L; {basis}; https://lovdata.no/dokument/LTI/forskrift/2024-12-13-3219" }]
 
 private def carbonFacts25 (spend : Spend) (facts : SpendX) (raw : Lean.Json) : Option SpendX :=
-  match raw.getObjVal? "noFuelExciseDate" with
+  match raw.getObjVal? TaxKernel.K.«noFuelExciseDate».name with
   | .ok _ => (verifiedRoadFuelExciseDate 2025 spend raw).map fun exciseDate => { facts with date := exciseDate }
   | .error _ =>
       let day := dateKey facts.date
@@ -70,7 +76,7 @@ private def carbonFacts25 (spend : Spend) (facts : SpendX) (raw : Lean.Json) : O
 
 def carbonCharges25 (g : CanonGlobal) : List Charge :=
   if g.year != 2025 then [] else
-    ((consumptionX g).zip (arrField g.raw "consumption").toList).flatMap fun ((spend, facts), raw) =>
+    ((consumptionX g).zip (TaxKernel.K.«consumption».arr g.raw).toList).flatMap fun ((spend, facts), raw) =>
       match carbonFacts25 spend facts raw with
       | some selected =>
           ((carbonRules25 (decide (dateKey selected.date < 20250201))).filter (·.appliesTo g.year spend selected)).map
@@ -79,7 +85,7 @@ def carbonCharges25 (g : CanonGlobal) : List Charge :=
 
 private def mineralOilSulfurCharge (year : Nat) (rate : Int) (statute : String)
     (spend : Spend) (raw : Lean.Json) : Option Charge := do
-  let facts ← (raw.getObjVal? "noMineralOilSulfur").toOption
+  let facts ← (raw.getObjVal? TaxKernel.K.«noMineralOilSulfur».name).toOption
   let verified ← (facts.getObjValAs? Bool "verifiedOrdinaryLot").toOption
   let sulfurPpm ← (facts.getObjValAs? Nat "sulfurPpm").toOption
   let volume ← (raw.getObjValAs? Nat "quantity").toOption
@@ -93,7 +99,7 @@ private def mineralOilSulfurCharge (year : Nat) (rate : Int) (statute : String)
 
 def mineralOilSulfurCharges (g : CanonGlobal) : List Charge :=
   let regulation := "; FOR-2001-12-11-1451 §§ 2-1 og 3-7-1 til 3-7-4"
-  let lots := g.consumption.zip (arrField g.raw "consumption").toList
+  let lots := g.consumption.zip (TaxKernel.K.«consumption».arr g.raw).toList
   match g.year with
   | 2025 => lots.filterMap fun (spend, raw) => mineralOilSulfurCharge 2025 157
       ("FOR-2024-12-13-3223 §§ 1–2: over 0,05 pst., 15,70 øre per standardliter per påbegynt 0,1 pst." ++ regulation) spend raw
@@ -109,7 +115,7 @@ private def taxableTobaccoMass (year : Nat) (line : Spend × SpendX) (raw : Lean
   else none
 
 private def tobaccoLines (g : CanonGlobal) : List ((Spend × SpendX) × Lean.Json) :=
-  ((consumptionX g).zip (arrField g.raw "consumption").toList).filter (·.1.1.good == .tobaccoOther)
+  ((consumptionX g).zip (TaxKernel.K.«consumption».arr g.raw).toList).filter (·.1.1.good == .tobaccoOther)
 
 private def tobaccoMassCharge (g : CanonGlobal) (classification name statute : String)
     (rate : Int) : List Charge :=
@@ -160,7 +166,7 @@ private def documentedNoxCharge (year : Nat) (source : Lean.Json) (provision eve
   noxChargeOnMass year source emissions 1000 provision event additionalStatute
 
 private def actualNoxUnavailable (source : Lean.Json) : Bool :=
-  match source.getObjVal? "actualNoxAsNo2Grams" with
+  match source.getObjVal? TaxKernel.K.«actualNoxAsNo2Grams».name with
   | .error _ | .ok .null => true
   | _ => false
 
@@ -292,12 +298,12 @@ private def onshoreStatutoryFallbackNoxCharge (year : Nat) (source : Lean.Json) 
   else none
 
 private def landBasedNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
-  let source ← (company.getObjVal? "noNoxLandBasedEnergy").toOption
+  let source ← (company.getObjVal? TaxKernel.K.«noNoxLandBasedEnergy».name).toOption
   let verified ← (source.getObjValAs? Bool "verifiedLandBasedEnergyInstallation").toOption
   let capacity ← (source.getObjValAs? Nat "installedCombustionInputW").toOption
   if !verified || capacity <= 10000000 then none else
     if actualNoxUnavailable source then
-      match source.getObjVal? "documentedLandNoxSourceFactor" with
+      match source.getObjVal? TaxKernel.K.«documentedLandNoxSourceFactor».name with
       | .error _ | .ok .null => onshoreStatutoryFallbackNoxCharge year source
       | .ok sourceFactor => do
         let fuelKg ← (source.getObjValAs? Nat "onshoreFuelKg").toOption
@@ -323,12 +329,12 @@ private def shelfEngineFallbackNoxCharge (year : Nat) (source : Lean.Json) : Opt
         "; § 3-19-10 (3) og (4), § 5-1 g")
 
 private def shelfCombustionNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
-  let source ← (company.getObjVal? "noNoxShelfCombustion").toOption
+  let source ← (company.getObjVal? TaxKernel.K.«noNoxShelfCombustion».name).toOption
   let verified ← (source.getObjValAs? Bool "verifiedNorwegianShelfCombustion").toOption
   let capacity ← (source.getObjValAs? Nat "assessedNonElectricCombustionInputW").toOption
   if !verified || capacity <= 10000000 then none
   else if actualNoxUnavailable source then
-    match source.getObjVal? "documentedShelfNoxSourceFactor" with
+    match source.getObjVal? TaxKernel.K.«documentedShelfNoxSourceFactor».name with
     | .error _ | .ok .null =>
       if (source.getObjValAs? Bool "verifiedShelfEngineFallback").toOption == some true then
         shelfEngineFallbackNoxCharge year source
@@ -343,7 +349,7 @@ private def shelfCombustionNoxCharge (year : Nat) (company : Lean.Json) : Option
       "; § 3-19-2 (4), § 3-19-3 d, § 3-19-6 (1), § 3-19-10 (1) og § 5-1 g"
 where
   shelfTurbineFallbackNoxCharge (year : Nat) (source : Lean.Json) : Option Charge := do
-      match source.getObjVal? "verifiedShelfLiquidFuelTurbineFallback" with
+      match source.getObjVal? TaxKernel.K.«verifiedShelfLiquidFuelTurbineFallback».name with
       | .ok (.bool true) => do
         let fuelKg ← (source.getObjValAs? Nat "shelfFuelKg").toOption
         noxChargeOnMass year source (fuelKg * 25000) 1000000 "b"
@@ -352,7 +358,7 @@ where
             "25 kg NOx pr. tonn flytende energivare; § 3-19-10 (4) og § 5-1 g")
       | .error _ | .ok .null | .ok (.bool false) => do
         let gasLitres ← (source.getObjValAs? Nat "shelfTurbineGasStandardLitres").toOption
-        match source.getObjVal? "verifiedShelfOrdinaryGasTurbineFallback" with
+        match source.getObjVal? TaxKernel.K.«verifiedShelfOrdinaryGasTurbineFallback».name with
         | .ok (.bool true) =>
           noxChargeOnMass year source (gasLitres * 16000) 1000000000 "b"
             "Norwegian shelf ordinary gas turbine NOx factor (µg NO2-equivalent)"
@@ -380,7 +386,7 @@ private def documentedFlareFactorNoxCharge (year : Nat) (source factor : Lean.Js
   else none
 
 private def flareNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
-  let source ← (company.getObjVal? "noNoxFlare").toOption
+  let source ← (company.getObjVal? TaxKernel.K.«noNoxFlare».name).toOption
   let verified ← (source.getObjValAs? Bool "verifiedOrdinaryGasFlare").toOption
   let location ← (source.getObjValAs? String "location").toOption
   if !verified then none else
@@ -392,7 +398,7 @@ private def flareNoxCharge (year : Nat) (company : Lean.Json) : Option Charge :=
       documentedNoxCharge year source "c" "documented flare NOx (g NO2-equivalent)" registration
     else if location == "norwegianOnshore" then
       let standardLitres ← (source.getObjValAs? Nat "onshoreFlareGasStandardLitres").toOption
-      match source.getObjVal? "documentedOnshoreFlareNoxSourceFactor" with
+      match source.getObjVal? TaxKernel.K.«documentedOnshoreFlareNoxSourceFactor».name with
       | .error _ | .ok .null => do
         let flareClass ← (source.getObjValAs? String "verifiedOnshoreFlareFallbackClass").toOption
         if flareClass == "refinery" then
@@ -413,7 +419,7 @@ private def flareNoxCharge (year : Nat) (company : Lean.Json) : Option Charge :=
           "documented onshore flare source-factor NOx (ug NO2-equivalent)" registration
     else if location == "norwegianContinentalShelf" then
       let standardLitres ← (source.getObjValAs? Nat "offshoreFlareGasStandardLitres").toOption
-      match source.getObjVal? "documentedOffshoreFlareNoxSourceFactor" with
+      match source.getObjVal? TaxKernel.K.«documentedOffshoreFlareNoxSourceFactor».name with
       | .error _ | .ok .null => do
         let flareClass ← (source.getObjValAs? String "verifiedOffshoreFlareFallbackClass").toOption
         if flareClass == "other" then
@@ -427,7 +433,7 @@ private def flareNoxCharge (year : Nat) (company : Lean.Json) : Option Charge :=
     else none
 
 private def railNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
-  let source ← (company.getObjVal? "noNoxRailVehicle").toOption
+  let source ← (company.getObjVal? TaxKernel.K.«noNoxRailVehicle».name).toOption
   let verified ← (source.getObjValAs? Bool "verifiedNorwegianRailVehicle").toOption
   let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
   if !verified || propulsion <= 750000 then none else
@@ -435,7 +441,7 @@ private def railNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := 
       documentedNoxCharge year source "a" "documented rail NOx (g NO2-equivalent)" "; § 3-19-3 a og § 5-1 f"
     else
       let fuelKg ← (source.getObjValAs? Nat "domesticRailFuelKg").toOption
-      match source.getObjVal? "documentedRailNoxSourceFactor" with
+      match source.getObjVal? TaxKernel.K.«documentedRailNoxSourceFactor».name with
       | .error _ | .ok .null => do
         let verifiedFallback ← (source.getObjValAs? Bool "verifiedRailFuelFactorFallback").toOption
         if verifiedFallback then
@@ -448,7 +454,7 @@ private def railNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := 
 
 private def vesselEngineFallbackNoxCharge (year : Nat) (source : Lean.Json) (fuelKg : Nat)
     (eventPrefix scopeStatute : String) : Option Charge := do
-  let engine ← (source.getObjVal? "documentedVesselEngineFallback").toOption
+  let engine ← (source.getObjVal? TaxKernel.K.«documentedVesselEngineFallback».name).toOption
   let coversAll ← (engine.getObjValAs? Bool "coversAllTaxableEmissions").toOption
   let maxRpm ← (engine.getObjValAs? Nat "documentedMaxRpm").toOption
   let documentation ← (engine.getObjValAs? String "speedDocumentation").toOption
@@ -461,13 +467,13 @@ private def vesselEngineFallbackNoxCharge (year : Nat) (source : Lean.Json) (fue
         "; § 3-19-10 (3) og (4), § 3-19-11 og § 5-1 f")
 
 private def domesticVesselNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
-  let source ← (company.getObjVal? "noNoxDomesticVessel").toOption
+  let source ← (company.getObjVal? TaxKernel.K.«noNoxDomesticVessel».name).toOption
   let verified ← (source.getObjValAs? Bool "verifiedDomesticNonFishingVessel").toOption
   let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
   if !verified || propulsion <= 750000 then none
   else if actualNoxUnavailable source then
     let fuelKg ← (source.getObjValAs? Nat "domesticVesselFuelKg").toOption
-    match source.getObjVal? "documentedVesselNoxSourceFactor" with
+    match source.getObjVal? TaxKernel.K.«documentedVesselNoxSourceFactor».name with
     | .error _ | .ok .null =>
       vesselEngineFallbackNoxCharge year source fuelKg "domestic vessel" "§ 3-19-2 (1) b, § 3-19-3 c og k"
     | .ok factor => do
@@ -482,16 +488,16 @@ private def domesticVesselNoxCharge (year : Nat) (company : Lean.Json) : Option 
       "; § 3-19-2 (1) b, § 3-19-3 c, § 3-19-11 og § 5-1 f"
 
 private def mainlandTerritorialVesselNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
-  let source ← (company.getObjVal? "noNoxMainlandTerritorialVessel").toOption
+  let source ← (company.getObjVal? TaxKernel.K.«noNoxMainlandTerritorialVessel».name).toOption
   let verified ← (source.getObjValAs? Bool "verifiedMainlandTerritorialNonFishingVessel").toOption
   let nonExempt ← (source.getObjValAs? Bool "verifiedOutsideDirectInternationalVoyage").toOption
   let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
   if !verified || !nonExempt || propulsion <= 750000 then none else
-    match company.getObjVal? "noNoxDomesticVessel" with
+    match company.getObjVal? TaxKernel.K.«noNoxDomesticVessel».name with
     | .error _ | .ok .null =>
       if actualNoxUnavailable source then do
         let fuelKg ← (source.getObjValAs? Nat "territorialVesselFuelKg").toOption
-        match source.getObjVal? "documentedVesselNoxSourceFactor" with
+        match source.getObjVal? TaxKernel.K.«documentedVesselNoxSourceFactor».name with
         | .error _ | .ok .null =>
           vesselEngineFallbackNoxCharge year source fuelKg "mainland territorial vessel" "§ 3-19-2 (1) a, § 3-19-3 b og k"
         | .ok factor => do
@@ -507,7 +513,7 @@ private def mainlandTerritorialVesselNoxCharge (year : Nat) (company : Lean.Json
     | .ok _ => none
 
 private def nearWatersResearchVesselNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
-  let source ← (company.getObjVal? "noNoxNearWatersResearchVessel").toOption
+  let source ← (company.getObjVal? TaxKernel.K.«noNoxNearWatersResearchVessel».name).toOption
   let norwegian ← (source.getObjValAs? Bool "norwegianRegistered").toOption
   let researchVoyage ← (source.getObjValAs? Bool "verifiedMainlandForeignResearchVoyage").toOption
   let outsideTerritorial ← (source.getObjValAs? Bool "verifiedOutsideMainlandTerritorialWaters").toOption
@@ -520,7 +526,7 @@ private def nearWatersResearchVesselNoxCharge (year : Nat) (company : Lean.Json)
       propulsion <= 750000 || !absent "noNoxDomesticVessel" || !absent "noNoxMainlandTerritorialVessel" then none
   else if actualNoxUnavailable source then
     let fuelKg ← (source.getObjValAs? Nat "nearWatersResearchVesselFuelKg").toOption
-    match source.getObjVal? "documentedVesselNoxSourceFactor" with
+    match source.getObjVal? TaxKernel.K.«documentedVesselNoxSourceFactor».name with
     | .error _ | .ok .null =>
       vesselEngineFallbackNoxCharge year source fuelKg "Norwegian near-waters research vessel"
         "§ 3-19-2 (1) c, § 3-19-3 e, g og k"
@@ -536,7 +542,7 @@ private def nearWatersResearchVesselNoxCharge (year : Nat) (company : Lean.Json)
       "; § 3-19-2 (1) c, § 3-19-3 e og g, § 3-19-6 (1), § 3-19-10 (1), § 3-19-11 og § 5-1 f"
 
 private def distantWatersFishingVesselNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
-  let source ← (company.getObjVal? "noNoxDistantWatersFishingVessel").toOption
+  let source ← (company.getObjVal? TaxKernel.K.«noNoxDistantWatersFishingVessel».name).toOption
   let norwegian ← (source.getObjValAs? Bool "norwegianRegistered").toOption
   let domestic := (source.getObjValAs? Bool "verifiedDomesticDistantWatersFishingRoute").toOption.getD false
   let fishingVoyage ← (source.getObjValAs? Bool "verifiedMainlandDepartureDistantWatersFishingVoyage").toOption
@@ -549,11 +555,11 @@ private def distantWatersFishingVesselNoxCharge (year : Nat) (company : Lean.Jso
       !absent "noNoxMainlandTerritorialVessel" || !absent "noNoxNearWatersResearchVessel" then none
   else
     let scope := if norwegian then "§ 3-19-2 (1) a til c" else "§ 3-19-2 (1) b, § 3-19-3 c"
-    match source.getObjVal? "actualBelow250NmNoxAsNo2Grams" with
+    match source.getObjVal? TaxKernel.K.«actualBelow250NmNoxAsNo2Grams».name with
     | .error _ | .ok .null => do
       if !actualNoxUnavailable source then none else
         let fuelKg ← (source.getObjValAs? Nat "below250NmFishingVoyageFuelKg").toOption
-        match source.getObjVal? "documentedVesselNoxSourceFactor" with
+        match source.getObjVal? TaxKernel.K.«documentedVesselNoxSourceFactor».name with
         | .error _ | .ok .null =>
           vesselEngineFallbackNoxCharge year source fuelKg "fishing-voyage near-waters"
             (scope ++ ", § 3-19-3 e, f og k, § 3-19-11 (2) og (3)")
@@ -571,7 +577,7 @@ private def distantWatersFishingVesselNoxCharge (year : Nat) (company : Lean.Jso
           "§ 3-19-11 (2) og (3), § 5-1 f")
 
 private def domesticHelicopterNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
-  let source ← (company.getObjVal? "noNoxDomesticHelicopter").toOption
+  let source ← (company.getObjVal? TaxKernel.K.«noNoxDomesticHelicopter».name).toOption
   let verified ← (source.getObjValAs? Bool "verifiedOrdinaryDomesticHelicopter").toOption
   let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
   let fuelKg ← (source.getObjValAs? Nat "domesticFlightFuelKg").toOption
@@ -588,21 +594,21 @@ private def airplaneLtoModeNoxNg (modes : Lean.Json) (name : String) : Option Na
   if seconds > 0 && fuelRate > 0 then some (seconds * fuelRate * noxIndex) else none
 
 private def domesticAirplaneNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
-  let source ← (company.getObjVal? "noNoxDomesticAirplaneLto").toOption
+  let source ← (company.getObjVal? TaxKernel.K.«noNoxDomesticAirplaneLto».name).toOption
   let verified ← (source.getObjValAs? Bool "verifiedOrdinaryDomesticAirplaneLto").toOption
   let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
   let engineCount ← (source.getObjValAs? Nat "matchingEngineCount").toOption
   let cycleCount ← (source.getObjValAs? Nat "ltoCycleCount").toOption
   let averageHc ← (source.getObjValAs? Nat "averageHcMilligramsPerKn").toOption
   if !verified || propulsion <= 750000 || averageHc > 19600 || engineCount == 0 || cycleCount == 0 then none else
-    let modes ← (source.getObjVal? "ltoModes").toOption
+    let modes ← (source.getObjVal? TaxKernel.K.«ltoModes».name).toOption
     let modeMasses ← ["takeoff", "climb", "approach", "taxi"].mapM (airplaneLtoModeNoxNg modes)
     noxChargeOnMass year source (modeMasses.sum * engineCount * cycleCount) 1000000000000 "a"
       "domestic airplane LTO NOx (ng NO2-equivalent)" "; § 3-19-2 (2), § 3-19-8 (1): a = 1; § 3-19-11 og § 5-1 f"
 
 def documentedNoxCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
-    let company := g.raw.getObjValD "company"
+    let company := g.raw.getObjValD TaxKernel.K.«company».name
     (landBasedNoxCharge g.year company).toList ++ (shelfCombustionNoxCharge g.year company).toList ++
       (flareNoxCharge g.year company).toList ++
       (railNoxCharge g.year company).toList ++ (domesticVesselNoxCharge g.year company).toList ++
@@ -637,8 +643,8 @@ def noDate (date : String) : Bool :=
   | _ => false
 
 def noLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
-  let date := strField raw "date"
-  if date == "" then strField g.raw "date" else date
+  let date := TaxKernel.K.«date».str raw
+  if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def noRate (good : Good) (sub : String) : Option Int :=
   match good, sub with
@@ -662,16 +668,16 @@ private def noWaterSewageElectionClass (good : Good) (sub : String) : Bool :=
 
 def noDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
   if !noDate date || value < 0 then none else
-  if noWaterSewageClass good (strField raw "sub") then
-    let start := strField raw "periodStart"
-    let finish := strField raw "periodEnd"
+  if noWaterSewageClass good (TaxKernel.K.«sub».str raw) then
+    let start := TaxKernel.K.«periodStart».str raw
+    let finish := TaxKernel.K.«periodEnd».str raw
     if !noDate start || !noDate finish || decide (start > finish)
         || (decide (start < "2025-07-01") != decide (finish < "2025-07-01")) then none else
     let bp := if decide (finish < "2025-07-01") then 2500 else 1500
     some (divR .down (value*bp) (if inclusive then BP+bp else BP))
   else
   do
-    let bp ← noRate good (strField raw "sub")
+    let bp ← noRate good (TaxKernel.K.«sub».str raw)
     some (divR .down (value*bp) (if inclusive then BP+bp else BP))
 
 def noScopedStatute : String := "MVAL2-1/3-2/3-6/3-11/5-2/5-3/5-5/5-12/6-1/6-4;VATReg5-2/5-12/6-1/6-4;FOR2024-12-13-3208ss2-4;FOR2025-06-17-1036/1037;FOR2025-06-20-1148; https://lovdata.no/dokument/NL/lov/2009-06-19-58 ; https://lovdata.no/STVO/forskrift/2024-12-13-3208"
@@ -688,7 +694,7 @@ private def isBatteryElectricLeaseClass (sub : String) : Bool :=
 
 private def electricPassengerSaleDue (g : CanonGlobal) (spend : Spend) (line : Lean.Json) : Option Int := do
   if g.entity != .household || spend.good != .other || spend.amount <= 0 ||
-      !boolField line "verifiedOrdinaryDomesticNewPassengerCarSale" ||
+      !TaxKernel.K.«verifiedOrdinaryDomesticNewPassengerCarSale».bool line ||
       (line.getObjValAs? Int "amount").toOption != some spend.amount then none else
   let (saleYear, _, _) ← isoYmd? (noLineDate line g)
   if saleYear != g.year then none else
@@ -696,14 +702,14 @@ private def electricPassengerSaleDue (g : CanonGlobal) (spend : Spend) (line : L
   some (divR .down (pos (spend.amount - allowance) * vat.standard) (BP + vat.standard))
 
 private def electricPassengerLeaseDue (g : CanonGlobal) (spend : Spend) (line : Lean.Json) : Option Int := do
-  let transferred := strField line "sub" == batteryElectricLeaseTransferClass
+  let transferred := TaxKernel.K.«sub».str line == batteryElectricLeaseTransferClass
   let verified := if transferred then "verifiedOrdinaryDomesticTransferredPassengerCarLease"
     else "verifiedOrdinaryDomesticPassengerCarLease"
   if g.entity != .household || spend.good != .other || spend.amount <= 0 ||
       !boolField line verified ||
       (line.getObjValAs? Int "amount").toOption != some spend.amount then none else
   let date := noLineDate line g
-  let delivery := strField line "firstDeliveredDate"
+  let delivery := TaxKernel.K.«firstDeliveredDate».str line
   let (chargeYear, chargeMonth, chargeDay) ← isoYmd? date
   let (deliveryYear, deliveryMonth, deliveryDay) ← isoYmd? delivery
   let cost ← (line.getObjValAs? Int "lessorCostBasis").toOption
@@ -713,7 +719,7 @@ private def electricPassengerLeaseDue (g : CanonGlobal) (spend : Spend) (line : 
   if chargeYear != g.year || (chargeYear != 2025 && chargeYear != 2026) ||
       deliveryYear < 2025 || originalDelivery > chargeDate || cost <= 0 || days < 30 then none else
   if transferred then
-    let (transferYear, transferMonth, transferDay) ← isoYmd? (strField line "transferEffectiveDate")
+    let (transferYear, transferMonth, transferDay) ← isoYmd? (TaxKernel.K.«transferEffectiveDate».str line)
     let transferDate := dayOrd transferYear transferMonth transferDay
     if chargeYear != 2026 || deliveryYear != 2025 || originalDelivery > transferDate || transferDate > chargeDate then
       none else pure ()
@@ -725,25 +731,25 @@ private def noWaterSewageDue26 (g : CanonGlobal) (spend : Spend) (line : Lean.Js
   if g.entity != .household || spend.amount < 0 ||
       (line.getObjValAs? Int "amount").toOption != some spend.amount then none else
   let (lineYear, _, _) ← isoYmd? (noLineDate line g)
-  let (startYear, startMonth, startDay) ← isoYmd? (strField line "periodStart")
-  let (endYear, endMonth, endDay) ← isoYmd? (strField line "periodEnd")
+  let (startYear, startMonth, startDay) ← isoYmd? (TaxKernel.K.«periodStart».str line)
+  let (endYear, endMonth, endDay) ← isoYmd? (TaxKernel.K.«periodEnd».str line)
   if lineYear != 2026 || startYear != 2026 || endYear != 2026 ||
       dayOrd startYear startMonth startDay > dayOrd endYear endMonth endDay then none else
   some (divR .down (spend.amount * vat.reduced) (BP + vat.reduced))
 
 private def noWaterSewageElectionDue (g : CanonGlobal) (spend : Spend) (line : Lean.Json) : Option Int :=
   if g.year != 2025 || g.entity != .household || !noDate (noLineDate line g) || spend.amount < 0 ||
-      !boolField line "verified2025EqualHalfAllocation" ||
-      strField line "periodStart" != "2025-01-01" || strField line "periodEnd" != "2025-12-31" ||
+      !TaxKernel.K.«verified2025EqualHalfAllocation».bool line ||
+      TaxKernel.K.«periodStart».str line != "2025-01-01" || TaxKernel.K.«periodEnd».str line != "2025-12-31" ||
       (line.getObjValAs? Int "amount").toOption != some spend.amount then none else
   let twoRates := vat.standard + vat.reduced
   some (divR .down (spend.amount * twoRates) (2 * BP + twoRates))
 
 def noBasketAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
-    let sub := strField line "sub"
+    let sub := TaxKernel.K.«sub».str line
     if sub == batteryElectricSaleClass then electricPassengerSaleDue g s line
     else if isBatteryElectricLeaseClass sub then electricPassengerLeaseDue g s line
     else if noWaterSewageElectionClass s.good sub then noWaterSewageElectionDue g s line
@@ -751,7 +757,7 @@ def noBasketAmounts (g : CanonGlobal) : List (Option Int) :=
     else if g.year == 2026 && noWaterSewageClass s.good sub then noWaterSewageDue26 g s line else none
 
 def noBasketReady (g : CanonGlobal) : Bool :=
-  let basketDate := strField g.raw "date"
+  let basketDate := TaxKernel.K.«date».str g.raw
   let dateReady := if g.year == 2025 then noDate basketDate
     else g.year == 2026 && ((isoYmd? basketDate).map Prod.fst).getD 0 == g.year
   dateReady
@@ -767,9 +773,9 @@ private def noExistingBasketStatute (g : CanonGlobal) : String :=
     let scope := "Merverdiavgiftsloven §§ 4-1, 4-2 and " ++ relief ++ "; FOR-2009-12-15-1540 § 1-3-1(a)."
     if g.year == 2025 then noScopedStatute ++ "; " ++ scope ++ " LOV-2022-12-20-108 and LOV-2023-12-20-100."
     else
-      let transition := (arrField g.raw "consumption").any fun line =>
-        isBatteryElectricLeaseClass (strField line "sub") &&
-          ((isoYmd? (strField line "firstDeliveredDate")).map Prod.fst).getD 0 == 2025
+      let transition := (TaxKernel.K.«consumption».arr g.raw).any fun line =>
+        isBatteryElectricLeaseClass (TaxKernel.K.«sub».str line) &&
+          ((isoYmd? (TaxKernel.K.«firstDeliveredDate».str line)).map Prod.fst).getD 0 == 2025
       scope ++ " LOV-2025-12-22-121" ++ (if transition then " (III, overgangsregel)" else "") ++
         "; FOR-2025-12-18-2752 § 2."
   else if hasSale then
@@ -797,11 +803,11 @@ def noBasket (g : CanonGlobal) : List Charge :=
       (fun _ => isum ((noBasketAmounts g).map (·.getD 0)))
       (event := "basket") (bearer := .consumer) (statute := noBasketStatute g)]
 
-def noRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def noRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def noBusinessActive (g : CanonGlobal) : Bool := (noRegime g).startsWith "no"
 
 def noBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     noDue s.good line (noLineDate line g) s.net false
@@ -809,18 +815,18 @@ def noBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
 def noStatusReady (g : CanonGlobal) : Bool :=
   if noRegime g == "noRegistered2025" then true else
   if noRegime g != "noUnregistered2025" then false else
-  let co := g.raw.getObjValD "company"
-  let cls := strField co "vatStatusClass"
-  let total := intField co "vatRolling12MonthTotal" (-1)
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let cls := TaxKernel.K.«vatStatusClass».str co
+  let total := TaxKernel.K.«vatRolling12MonthTotal».int co (-1)
   let limit := if cls == "qualifyingCharity" then 140000 else 50000
   (cls == "ordinary" || cls == "qualifyingCharity") && total >= 0 && total <= limit
   && total >= isum (g.company.sales.map (·.net))
-  && boolField co "vatNoPriorRegistrationLiability" false
+  && TaxKernel.K.«vatNoPriorRegistrationLiability».bool co false
 
 def noBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  g.year == 2025 && noDate (strField g.raw "date") && noStatusReady g
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  g.year == 2025 && noDate (TaxKernel.K.«date».str g.raw) && noStatusReady g
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (noBusinessAmounts g).all (·.isSome)
 
@@ -848,9 +854,9 @@ def notes : List String := ["NO 5111: Stortingsvedtak for budsjettåret 2025"]
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if noBasketActive g && !g.consumption.isEmpty && !noBasketReady g then
-    ["5111 incomplete: explicit2025qualifieddomesticproducts and validdate required; water/sewage needs actualperiodwhollyonehalfof2025; imports and unknown/mixed facts unpriced"] else []) ++
+    ["5111 grade C: explicit2025qualifieddomesticproducts and validdate required; water/sewage needs actualperiodwhollyonehalfof2025; imports and unknown/mixed facts unpriced"] else []) ++
   (if noBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !noBusinessReady g then
-    ["5111 incomplete: explicit2025registered/nonregistered domesticstatus and qualifiedsupplies required; inputs,exports,unknownstatus,crossingperiods and invaliddates unpriced"] else []) ++
+    ["5111 grade C: explicit2025registered/nonregistered domesticstatus and qualifiedsupplies required; inputs,exports,unknownstatus,crossingperiods and invaliddates unpriced"] else []) ++
   (if !noBasketActive g && g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the act's structure (EU/EEA standard exemptions), not quoted item by item"] else [])
   ++ (if !noBasketActive g && g.consumption.any (fun s => s.good == .water) then ["water from waterworks at 25 % (the 15 % in vedtak II applies from a date the ministry sets)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil || s.good == .gas) then
@@ -866,16 +872,18 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
           "noTaxableChewingTobacco"].contains line.2.sub) ||
         (taxableTobaccoMass g.year line raw).isNone) then
         ["5121 other tobacco: only verified standard taxable snus, smoking tobacco, cigars, heated tobacco and ordinary chewing tobacco with positive whole net grams and an applicable date are calculated"] else [])
-  ++ (if g.consumption.any (fun s => (s.good == .beer || s.good == .wine) && s.abvBp > 2200) then ["5121 avgift på alkohol: beer or wine above 22 vol % not charged (incomplete)"] else [])
+  ++ (if g.consumption.any (fun s => (s.good == .beer || s.good == .wine) && s.abvBp > 2200) then ["5121 avgift på alkohol: beer or wine above 22 vol % not charged (grade C)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer) then ["5121 avgift på alkohol: the reduced rates for small breweries (gjæret fra små bryggerier) are not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 12500 } == 2500
 #guard vat.embedded { good := .food, amount := 11500 } == 1500
 #guard vat.embedded { good := .transport, amount := 11200 } == 1200
 #guard vat.net { turnover := 50000, sales := [{ good := .other, net := 50000 }] } == 0
 
--- 2025 fix guards: 1 l of spirits at 40 %: 40 x 9,03 = 361,20; 10 l of beer at 4,5 %: 236,80; 10 l of
+-- 2025 fix guards (builder 5): 1 l of spirits at 40 %: 40 x 9,03 = 361,20; 10 l of beer at 4,5 %: 236,80; 10 l of
 -- beer at 2,5 %: 36,40; 1 l of wine at 12 %: 63,48; 200 cigarettes: 648; 100 l of petrol 416, of diesel 269
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (saerRules25.filter (·.appliesTo 2025 { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } {})).map (·.dutyOn { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } {}) == [361]
 #guard (saerRules25.filter (·.appliesTo 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 450 } {})).map (·.dutyOn { good := .beer, amount := 0, quantity := 10000, abvBp := 450 } {}) == [236]
 #guard (saerRules25.filter (·.appliesTo 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 250 } {})).map (·.dutyOn { good := .beer, amount := 0, quantity := 10000, abvBp := 250 } {}) == [36]
@@ -888,3 +896,22 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (saerRules25.filter (·.appliesTo 2025 { good := .diesel, amount := 0, quantity := 100000 } {})).map (·.dutyOn { good := .diesel, amount := 0, quantity := 100000 } {}) == [269]
 
 end NoGlobal.Consumption
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: Gregorian calendar, 2025 is not a leap year; month lengths 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31; dates are YYYY-MM-DD as the input schema documents)
+#guard (NoGlobal.Consumption.noDate "2025-01-31") && !(NoGlobal.Consumption.noDate "2025-01-32")
+#guard (NoGlobal.Consumption.noDate "2025-02-28") && !(NoGlobal.Consumption.noDate "2025-02-29")
+#guard (NoGlobal.Consumption.noDate "2025-03-31") && !(NoGlobal.Consumption.noDate "2025-03-32")
+#guard (NoGlobal.Consumption.noDate "2025-04-30") && !(NoGlobal.Consumption.noDate "2025-04-31")
+#guard (NoGlobal.Consumption.noDate "2025-05-31") && !(NoGlobal.Consumption.noDate "2025-05-32")
+#guard (NoGlobal.Consumption.noDate "2025-06-30") && !(NoGlobal.Consumption.noDate "2025-06-31")
+#guard (NoGlobal.Consumption.noDate "2025-07-31") && !(NoGlobal.Consumption.noDate "2025-07-32")
+#guard (NoGlobal.Consumption.noDate "2025-08-31") && !(NoGlobal.Consumption.noDate "2025-08-32")
+#guard (NoGlobal.Consumption.noDate "2025-09-30") && !(NoGlobal.Consumption.noDate "2025-09-31")
+#guard (NoGlobal.Consumption.noDate "2025-10-31") && !(NoGlobal.Consumption.noDate "2025-10-32")
+#guard (NoGlobal.Consumption.noDate "2025-11-30") && !(NoGlobal.Consumption.noDate "2025-11-31")
+#guard (NoGlobal.Consumption.noDate "2025-12-31") && !(NoGlobal.Consumption.noDate "2025-12-32")
+-- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
+#guard !(NoGlobal.Consumption.noDate "2025-13-01") && !(NoGlobal.Consumption.noDate "2025-01-00")
+-- B1 helper tests: end

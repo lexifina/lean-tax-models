@@ -1,4 +1,7 @@
 import LvGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # LV 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -13,6 +16,9 @@ open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "VSAOI (darba devējs)", sched := Schedule.flat 2359, ceiling := 105300 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
+
 def ordinaryStatute : String :=
   "VSAOI likums 18. pants 1. daļa: 23,59 % darba devējs; maksimālais objekts 105 300 euro"
 
@@ -22,7 +28,7 @@ def contribs : List (Contribution × Oecd × String) :=
 /-- `lvEmployerPensionClass` states the applicable awarded pension class for the wage period.
 Pension income alone does not establish this class. -/
 def householdRule (adult : Adult) (input : Lean.Json) : Contribution × String :=
-  match strField input "lvEmployerPensionClass" with
+  match TaxKernel.K.«lvEmployerPensionClass».str input with
   | "servicePension" | "stateSpecialDisabilityPension" =>
     ({ c0 with sched := Schedule.flat 2194 }, -- MK noteikumi Nr. 786, 4. punkts (2025, 2026): "attiecīgi 21,94 % un 9,76 %"
       "VSAOI likums 20. panta 3. daļas 2. punkts; MK noteikumi Nr. 786, 4. punkts")
@@ -41,7 +47,7 @@ def householdRule (adult : Adult) (input : Lean.Json) : Contribution × String :
 /-- Employee share (basis points) that goes with the employer rate of `householdRule`: MK Nr. 786 3. and 4. punkts
 ("attiecīgi 20,77 % un 9,25 %", "attiecīgi 21,94 % un 9,76 %"); ordinary VSAOI 18(1): "10,50 procentus". -/
 def employeeRate (adult : Adult) (input : Lean.Json) : Int :=
-  match strField input "lvEmployerPensionClass" with
+  match TaxKernel.K.«lvEmployerPensionClass».str input with
   | "servicePension" | "stateSpecialDisabilityPension" => 976
   | "stateOldAgePension" => 925
   | _ => if adult.age ≥ 66 then 925 else 1050
@@ -56,10 +62,10 @@ def minimumShortfall (g : CanonGlobal) (adult : Adult) (input : Lean.Json) : Int
   -- pašnodarbinātais" too (2025-07-01 and 2026 texts): self-employment no longer exempts; its object (a profit, a loss
   -- counts 0) is added to the wages.
   if g.entity != .household || adult.wages ≤ 0 || adult.pension != 0 ||
-     adult.age ≥ 65 || strField input "lvEmployerPensionClass" != "" || -- Pensiju likums 11(1): “sasnieguši 65 gadu vecumu”; VSAOI 20⁴(4)(2)
-     (g.household.bool? "lvPensioner").getD false || boolField input "lvMinimumContributionExempt" ||
-     !(boolField input "lvEmployerRegularFullYear" true) ||
-     (!g.household.children.isEmpty && (input.getObjVal? "lvMinimumContributionExempt" >>= Lean.Json.getBool?).toOption.isNone)
+     adult.age ≥ 65 || TaxKernel.K.«lvEmployerPensionClass».str input != "" || -- Pensiju likums 11(1): “sasnieguši 65 gadu vecumu”; VSAOI 20⁴(4)(2)
+     (g.household.bool? "lvPensioner").getD false || TaxKernel.K.«lvMinimumContributionExempt».bool input ||
+     !(TaxKernel.K.«lvEmployerRegularFullYear».bool input true) ||
+     (!g.household.children.isEmpty && (input.getObjVal? TaxKernel.K.«lvMinimumContributionExempt».name >>= Lean.Json.getBool?).toOption.isNone)
   then 0 else max 0 (annualMinimum g.year - adult.wages - max 0 adult.selfEmployment) -- VSAOI 20⁴(1)–(6),(10): “minimālo obligāto iemaksu objektu gadam”
 
 def minimumScope (g : CanonGlobal) : List String :=
@@ -70,7 +76,7 @@ def minimumScope (g : CanonGlobal) : List String :=
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  let adultInputs := arrField g.household.raw "adults"
+  let adultInputs := TaxKernel.K.«adults».arr g.household.raw
   (g.household.adults.zipIdx.filter (fun (adult, _) => 0 < adult.wages)).flatMap fun (adult, index) =>
     let input := adultInputs[index]?.getD .null
     let (contribution, statute) := householdRule adult input
@@ -129,6 +135,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   minimumScope g ++ (if g.household.adults.any (fun a => 105300 < a.wages) then ["solidarity tax on wages above 105 300 euro (Solidaritātes nodokļa likums): wages of one adult only; other VSAOI objects of the same person (self-employment) are not added to the maximum object"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 11795
 #guard c0.amount 200000 == 24840
 

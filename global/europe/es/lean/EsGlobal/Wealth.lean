@@ -1,14 +1,17 @@
 import EsGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Spain 2025 (Comunidad de Madrid): Impuesto sobre el Patrimonio and ITSGF (4200), Sucesiones y Donaciones (4300)
 
 The household is taken as resident in the Comunidad de Madrid (the registry's reference municipality, Madrid).
 Sources: BOE legislación consolidada, each article with its amendment notes: Ley 19/1991 del Impuesto sobre el
-Patrimonio, Ley 38/2022 art. 3 (ITSGF), Ley 29/1987 del ISD
-and the Madrid Decreto Legislativo 1/2010 texto refundido de tributos cedidos
-(`BOCM-m-2010-90068`).
+Patrimonio (`es/law/lip.html`), Ley 38/2022 art. 3 (ITSGF, `es/law/ley38_2022.html`), Ley 29/1987 del ISD
+(`es/law/lisd.html`), and the Madrid Decreto Legislativo 1/2010 texto refundido de tributos cedidos
+(`BOCM-m-2010-90068`, `es/law/madrid_dleg1_2010_c.html`); sha256 in `law/SHA256SUMS`.
 * **LIP art. 4.Nueve**: the vivienda habitual is exempt "hasta un importe máximo de 300.000 euros". **Art. 28**: the
   mínimo exento is the one approved by the Comunidad; **Madrid art. 19** "el mínimo exento ... se fija en 700.000
   euros" (Ley 6/2011, from 1.1.2012). **Art. 30.2**: the state scale applies when the Comunidad has not approved one
@@ -29,24 +32,34 @@ and the Madrid Decreto Legislativo 1/2010 texto refundido de tributos cedidos
   1.000 euros 100 %; b) Grupos I y II 99 %, Grupo III 50 %.
 
 
-## (year in force): Madrid art. 25 changed on 1 July 2025
-The BOE redacciones of the Madrid texto refundido published 30/12/2024 and 27/06/2025 (`_p20250627.txt`; also `_p20251229.txt`) were read against the current text. Art. 21 Uno 1 (group reductions), art. 23 (tarifa) and art. 24 (coeficientes) are the same in all 2025 versions (the current art. 21 is the Ley 3/2026 wording, in force 1.7.2026, with the same group amounts). **Art. 25** was rewritten by Ley 2/2025 with effect from 1 July 2025: until 30 June 2025 the group III bonificación was 25 % and reached only collaterals of the second and third degree by consanguinity (mortis causa and, in a public deed, inter vivos); from 1 July 2025 it is 50 % for all of group III. Groups I and II keep 99 %. The model now reads the transfer record's `"date"`: before 1.7.2025 25 %, from 1.7.2025 50 %; an undated transfer was charged at the end-of-year rule (50 %) and flagged; an undated group III transfer is not charged (incomplete), as the kernel does for a dated rule's undated item.
+## Pass 16 (year in force): Madrid art. 25 changed on 1 July 2025
+The BOE redacciones of the Madrid texto refundido published 30/12/2024 and 27/06/2025 (`es/law/madrid_dleg1_2010_p20241230.txt`, `_p20250627.txt`; also `_p20251229.txt`) were read against the current text. Art. 21 Uno 1 (group reductions), art. 23 (tarifa) and art. 24 (coeficientes) are the same in all 2025 versions (the current art. 21 is the Ley 3/2026 wording, in force 1.7.2026, with the same group amounts). **Art. 25** was rewritten by Ley 2/2025 with effect from 1 July 2025: until 30 June 2025 the group III bonificación was 25 % and reached only collaterals of the second and third degree by consanguinity (mortis causa and, in a public deed, inter vivos); from 1 July 2025 it is 50 % for all of group III. Groups I and II keep 99 %. The model now reads the transfer record's `"date"`: before 1.7.2025 25 %, from 1.7.2025 50 %; an undated transfer was charged at the end-of-year rule (50 %) and flagged; from pass 17 an undated group III transfer is not charged (grade C), as the kernel does for a dated rule's undated item.
 -/
 
 namespace EsGlobal.Wealth
 open TaxKernel TaxKernel.Global
 
-/-- LIP art. 30.2 state scale (Madrid approved none); band limits rounded to the euro. -/
-def ipScale : Schedule := Schedule.ofList [(0, 20), (167129, 30), (334253, 50), (668500, 90), (1337000, 130), (2674000, 170), (5347998, 210), (10695996, 350)]
+/-- LIP art. 30.2 state scale (Madrid approved none); band limits rounded to the nearest euro of the BOE amounts
+(A11 11 Dec: 2 673 999,01 was written 2 674 000; Global law spain-law@4890c3fb, state in force from 2021-01-01). -/
+def ipScale : Schedule := Schedule.ofList [(0, 20), (167129, 30), (334253, 50), (668500, 90), (1337000, 130), (2673999, 170), (5347998, 210), (10695996, 350)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ipScale_valid : TaxKernel.Schedule.wf ipScale = true := by decide
 
 /-- Impuesto sobre el Patrimonio, Madrid: LIP art. 4.Nueve (home to 300 000), Madrid art. 19 (mínimo 700 000). -/
 def ip : WealthTax := { name := "Impuesto sobre el Patrimonio", homeExempt := 300000, allowance := 700000, sched := ipScale }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ip_valid : TaxKernel.Global.WealthTax.wf ip = true := by decide
 
 /-- Madrid art. 20: bonificación del 100 % of a positive cuota. -/
 def ipDue (as : List Asset) : Int := ip.gross as - ip.gross as
 
 /-- Ley 38/2022 art. 3 Nueve, Once: ITSGF, mínimo 700 000, IP exemptions (home to 300 000). -/
 def itsgf : WealthTax := { name := "Impuesto Temporal de Solidaridad de las Grandes Fortunas", homeExempt := 300000, allowance := 700000, sched := Schedule.ofList [(0, 0), (3000000, 170), (5347998, 210), (10695996, 350)] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem itsgf_valid : TaxKernel.Global.WealthTax.wf itsgf = true := by decide
 
 /-- art. 3 Quince: less the IP cuota effectively paid (Madrid: the cuota after the 100 % bonificación). -/
 def itsgfDue (as : List Asset) : Int := pos (itsgf.gross as - ipDue as)
@@ -94,12 +107,12 @@ def madridQuotas25 (net incomeBase incomeQuota : Int) (capKnown : Bool) : Int ×
   let paidIP := pc - pos (pc - sc)
   (paidIP, pos (sc - paidIP))
 def wealthCapKnown25 (g : CanonGlobal) : Bool :=
-  decide (0 ≤ intField g.raw "wealthIncomeTaxBase" (-1)) &&
-  decide (0 ≤ intField g.raw "wealthIncomeTaxQuota" (-1)) &&
-  (g.assets.all (fun a => a.kind == .listedShares) || boolField g.raw "wealthCapAllIncomeProducing")
+  decide (0 ≤ TaxKernel.K.«wealthIncomeTaxBase».int g.raw (-1)) &&
+  decide (0 ≤ TaxKernel.K.«wealthIncomeTaxQuota».int g.raw (-1)) &&
+  (g.assets.all (fun a => a.kind == .listedShares) || TaxKernel.K.«wealthCapAllIncomeProducing».bool g.raw)
 def wealthQuotas25 (g : CanonGlobal) : Int × Int :=
-  madridQuotas25 (wealthNet25 g.assets) (intField g.raw "wealthIncomeTaxBase")
-    (intField g.raw "wealthIncomeTaxQuota") (wealthCapKnown25 g)
+  madridQuotas25 (wealthNet25 g.assets) (TaxKernel.K.«wealthIncomeTaxBase».int g.raw)
+    (TaxKernel.K.«wealthIncomeTaxQuota».int g.raw) (wealthCapKnown25 g)
 
 def wealthCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company || g.assets.isEmpty then [] else
@@ -120,6 +133,9 @@ def wealthCharges (g : CanonGlobal) : List Charge :=
 
 /-- ISD Madrid tarifa (DLeg 1/2010 art. 23), band limits rounded to the euro. -/
 def isdScale : Schedule := Schedule.ofList [(0, 765), (8313, 850), (16001, 935), (24002, 1020), (32003, 1105), (40003, 1190), (48004, 1275), (56005, 1360), (64005, 1445), (72006, 1530), (80007, 1615), (119948, 1870), (159888, 2125), (239770, 2550), (399409, 2975), (798817, 3400)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem isdScale_valid : TaxKernel.Schedule.wf isdScale = true := by decide
 
 /-- LISD art. 20.2 a) groups: 1 descendants under 21, 2 descendants 21+, spouse, ascendants, 3 siblings, nieces and
 nephews (collaterals of 2nd-3rd degree), 4 the rest. -/
@@ -167,7 +183,7 @@ def isdDue (t : Transfer) : Int :=
 /-- p16 (year in force): Madrid art. 25.1 and 25.2 b) for a dated transfer: groups I-II 99 %; group III 25 % (only
 colaterales de segundo o tercer grado por consanguinidad: here the sibling and niece/nephew of group III) for devengos to
 30.6.2025 (redacción de la Ley 7/2022), 50 % from 1.7.2025 (Ley 2/2025); an undated group III transfer is not
-charged (incomplete). -/
+charged (pass 17, grade C). -/
 def bonifBpOn (t : Transfer) (d : String) : Int :=
   match grupo t with
   | 1 | 2 => 9900
@@ -176,7 +192,7 @@ def bonifBpOn (t : Transfer) (d : String) : Int :=
 
 /-- 2025 fix (2026-11-22, found by the 2026 work, FIXES_2025.md es): the art. 25.2 a) 100 % bonificación on inter vivos
 acquisitions with base up to 1.000 euros exists only in the Ley 2/2025 wording, in force from 1.7.2025 (BOE redacción
-published 27/06/2025); the wording to 30.6.2025 (`_p20241230.txt`, Ley 7/2022)
+published 27/06/2025, `es/law/madrid_dleg1_2010_p20250627.txt`); the wording to 30.6.2025 (`_p20241230.txt`, Ley 7/2022)
 has no such bonificación: a gift dated before 1.7.2025 takes the group bonificación (99 % / 25 % / none) whatever its
 base. Undated gifts keep the event date of 1 July (kernel default), i.e. the new wording. -/
 def isdDueOn (t : Transfer) (d : String) : Int :=
@@ -185,30 +201,30 @@ def isdDueOn (t : Transfer) (d : String) : Int :=
 
 /-- p16: each transfer with its record's "date" (ISO; "" when none). -/
 def p16esDated (g : CanonGlobal) : List (Transfer × String) :=
-  let js := (arrField g.raw "transfers").toList
-  g.transfers.zipIdx.map fun (t, i) => (t, strField (js.getD i Lean.Json.null) "date")
+  let js := (TaxKernel.K.«transfers».arr g.raw).toList
+  g.transfers.zipIdx.map fun (t, i) => (t, TaxKernel.K.«date».str (js.getD i Lean.Json.null))
 
-/-- p17: a group III transfer without an ISO "date": the art. 25 bonificación turns on it (25 % to 30.6.2025, 50 % from 1.7.2025), so it is not charged (incomplete) -/
+/-- p17: a group III transfer without an ISO "date": the art. 25 bonificación turns on it (25 % to 30.6.2025, 50 % from 1.7.2025), so it is not charged (grade C) -/
 def p17esUndated (t : Transfer) (d : String) : Bool := grupo t == 3 && (isoYmd? d).isNone
 
 private def madridCashPairDue? (g : CanonGlobal) : Option (Nat × Int) := do
-  guard (g.entity == .household && (g.year == 2025 || g.year == 2026) && boolField g.raw "esGiftOrdinaryUnreduced")
-  let regions := [strField g.raw "region", strField g.household.raw "region"]
+  guard (g.entity == .household && (g.year == 2025 || g.year == 2026) && TaxKernel.K.«esGiftOrdinaryUnreduced».bool g.raw)
+  let regions := [TaxKernel.K.«region».str g.raw, TaxKernel.K.«region».str g.household.raw]
   guard (regions.any (· != "") && regions.all (fun region => ["", "Madrid", "Comunidad de Madrid"].contains region))
   let wealth ← (g.raw.getObjValAs? Int "esGiftRecipientWealth").toOption
   guard (0 ≤ wealth && wealth ≤ 403000) -- DLeg Madrid 1/2010 art. 24: «De 0 a 403.000», grupo IV «2,00».
   let [left, right] := g.transfers | none
-  let [leftRaw, rightRaw] := (arrField g.raw "transfers").toList | none
+  let [leftRaw, rightRaw] := (TaxKernel.K.«transfers».arr g.raw).toList | none
   let ordinary := fun (gift : Transfer) (record : Lean.Json) =>
-    gift.kind == .gift && strField record "assetKind" == "cash" && strField record "relation" == "unrelated" &&
+    gift.kind == .gift && TaxKernel.K.«assetKind».str record == "cash" && TaxKernel.K.«relation».str record == "unrelated" &&
     (record.getObjValAs? Int "value").toOption == some gift.value && gift.value > 1000 &&
     gift.statutoryValue == gift.value && gift.homeValue == 0 && gift.businessValue == 0 &&
     (record.getObjValAs? Nat "person").toOption == some gift.person
   guard (ordinary left leftRaw && ordinary right rightRaw && left.person == right.person)
-  let adult ← (arrField g.household.raw "adults")[left.person]?
+  let adult ← (TaxKernel.K.«adults».arr g.household.raw)[left.person]?
   guard ((adult.getObjValAs? Bool "taxResident").toOption == some true)
   let dayInYear := fun (record : Lean.Json) => do
-    let (year, month, day) ← isoYmd? (strField record "date")
+    let (year, month, day) ← isoYmd? (TaxKernel.K.«date».str record)
     guard (year == g.year)
     return month * 32 + day
   let leftDay ← dayInYear leftRaw
@@ -216,8 +232,8 @@ private def madridCashPairDue? (g : CanonGlobal) : Option (Nat × Int) := do
   guard (leftDay != rightDay)
   let (previous, previousRaw, current, currentRaw, index) := if leftDay < rightDay then
     (left, leftRaw, right, rightRaw, 1) else (right, rightRaw, left, leftRaw, 0)
-  guard ((previousRaw.getObjVal? "prior").isOk == false || (previousRaw.getObjValAs? (Array Lean.Json) "prior").toOption == some #[])
-  let [prior] := (arrField currentRaw "prior").toList | none
+  guard ((previousRaw.getObjVal? TaxKernel.K.«prior».name).isOk == false || (previousRaw.getObjValAs? (Array Lean.Json) "prior").toOption == some #[])
+  let [prior] := (TaxKernel.K.«prior».arr currentRaw).toList | none
   guard ((prior.getObjValAs? Int "value").toOption == some previous.value &&
     (prior.getObjValAs? Nat "yearsBefore").toOption == some 0) -- LISD art. 30.1: `prior` declares an earlier gift from the same donor; matching values alone do not.
   let totalBase := isdBase previous + isdBase current -- LISD art. 30.3: «la suma de las bases liquidables».
@@ -232,17 +248,17 @@ that total being the sum of the bases of the earlier gifts and the present one. 
 gift's group); entries further back are outside the three years. -/
 def isdAccumulatedDue? (t : Transfer) (raw : Lean.Json) (d : String) : Option Int :=
   if t.kind != .gift then none else
-  let priors := (arrField raw "prior").toList.filter fun p =>
-    let y := intField p "yearsBefore" (-1)
-    1 ≤ y && y ≤ 3 && intField p "value" > 0
+  let priors := (TaxKernel.K.«prior».arr raw).toList.filter fun p =>
+    let y := TaxKernel.K.«yearsBefore».int p (-1)
+    1 ≤ y && y ≤ 3 && TaxKernel.K.«value».int p > 0
   if priors.isEmpty || isdBase t ≤ 0 then none else
-  let priorBase := isum (priors.map fun p => isdBase { t with value := intField p "value", assessed := -1 })
+  let priorBase := isum (priors.map fun p => isdBase { t with value := TaxKernel.K.«value».int p, assessed := -1 })
   let totalBase := isdBase t + priorBase
   some (divR .down (isdGrossTicks totalBase * coef t * isdBase t * (BP - bonifBpOn t d)) (100 * BP * BP * BP * totalBase))
 
 def isdMadridCharges (g : CanonGlobal) : List Charge :=
   let pair0 := madridCashPairDue? g
-  let rawsT := (arrField g.raw "transfers").toList
+  let rawsT := (TaxKernel.K.«transfers».arr g.raw).toList
   let accum : List (Nat × Int) := ((((p16esDated g).zipIdx.map (fun ((t, d), k) => (t, d, rawsT.getD k Lean.Json.null))).filter
       (fun (t, _, _) => t.relation != .charity)).zipIdx.filter (fun ((t, d, _), _) => !p17esUndated t d)).filterMap fun ((t, d, r), i) =>
     (isdAccumulatedDue? t r d).map (fun due => (i, due))
@@ -275,9 +291,9 @@ def cataloniaDonorAge25 (g : CanonGlobal) (d : String) : Int :=
   match isoYmd? d with
   | none => -1
   | some (y, m, day) =>
-    let birthYear := intField g.raw "esGiftDonorBirthYear"
-    let bm := intField g.raw "esGiftDonorBirthMonth"
-    let bd := intField g.raw "esGiftDonorBirthDay"
+    let birthYear := TaxKernel.K.«esGiftDonorBirthYear».int g.raw
+    let bm := TaxKernel.K.«esGiftDonorBirthMonth».int g.raw
+    let bd := TaxKernel.K.«esGiftDonorBirthDay».int g.raw
     if birthYear <= 0 || birthYear > (y : Int) || bm < 1 || bm > 12 || bd < 1 || bd > 31 then -1 else
       (y : Int) - birthYear - (if (m : Int) < bm || ((m : Int) == bm && (day : Int) < bd) then 1 else 0)
 
@@ -292,33 +308,33 @@ def cataloniaHomeDeadlineDays25 (d : String) : Int :=
     (elapsed + min day lastDays : Nat) - (day : Int)
 
 def cataloniaGiftFacts25 (g : CanonGlobal) : Bool :=
-  g.year == 2025 && strField g.raw "region" == "Catalonia" &&
+  g.year == 2025 && TaxKernel.K.«region».str g.raw == "Catalonia" &&
   g.entity == .household && g.transfers.length == 1 &&
   g.assets.isEmpty && g.purchases.isEmpty &&
-  boolField g.raw "esCataloniaGiftFactsComplete" &&
-  boolField g.raw "esGiftNoPriorAcquisitionsInThreeYears" &&
-  boolField g.raw "esGiftTaxBaseValuationComplete" &&
-  boolField g.raw "esGiftNoDeductibleChargesOrDebts" &&
-  boolField g.raw "esGiftNoForeignTaxCredit" &&
-  (boolField g.raw "esGiftRecipientWealthAtMost500000" ||
-    intField g.raw "esGiftRecipientWealth" (-1) >= 0) &&
+  TaxKernel.K.«esCataloniaGiftFactsComplete».bool g.raw &&
+  TaxKernel.K.«esGiftNoPriorAcquisitionsInThreeYears».bool g.raw &&
+  TaxKernel.K.«esGiftTaxBaseValuationComplete».bool g.raw &&
+  TaxKernel.K.«esGiftNoDeductibleChargesOrDebts».bool g.raw &&
+  TaxKernel.K.«esGiftNoForeignTaxCredit».bool g.raw &&
+  (TaxKernel.K.«esGiftRecipientWealthAtMost500000».bool g.raw ||
+    TaxKernel.K.«esGiftRecipientWealth».int g.raw (-1) >= 0) &&
   (p16esDated g).all (fun (t, d) => t.kind == .gift && t.relation != .charity &&
     t.prior.isEmpty && t.statutoryValue >= 0 && (isoYmd? d).isSome &&
-    d.startsWith "2025-" && d == strField g.raw "eventDate" &&
-    (boolField g.raw "esGiftFullOwnership" != boolField g.raw "esGiftBareOwnership") &&
-    (!boolField g.raw "esGiftBareOwnership" || cataloniaDonorAge25 g d >= 0) &&
-    ((boolField g.raw "esGiftOrdinaryUnreduced" &&
-       !boolField g.raw "esGiftHomeReliefEligible" && !boolField g.raw "esGiftBusinessSharesReliefEligible") ||
-     (boolField g.raw "esGiftHomeReliefEligible" && !boolField g.raw "esGiftBusinessSharesReliefEligible" &&
-       boolField g.raw "esGiftFullOwnership" && [Relation.child, .grandchild].contains t.relation &&
-       t.recipientAge <= 36 && !boolField g.raw "esGiftRecipientDisabled" &&
-       boolField g.raw "esGiftPublicDeedWithinMonth" && boolField g.raw "esGiftFirstHomeDeedPurposeConfirmed" &&
-       intField g.raw "esGiftRecipientIncomeTaxBase" (-1) >= 0 &&
-       intField g.raw "esGiftRecipientPersonalFamilyMinimum" (-1) >= 0 &&
-       intField g.raw "esGiftRecipientIncomeTaxBase" - intField g.raw "esGiftRecipientPersonalFamilyMinimum" <= 36000 &&
-       intField g.raw "esGiftHomeFullOwnershipAcquisitionDays" (-1) >= 0 &&
-       intField g.raw "esGiftHomeFullOwnershipAcquisitionDays" <= cataloniaHomeDeadlineDays25 d) ||
-     (boolField g.raw "esGiftBusinessSharesReliefEligible" && !boolField g.raw "esGiftHomeReliefEligible" &&
+    d.startsWith "2025-" && d == TaxKernel.K.«eventDate».str g.raw &&
+    (TaxKernel.K.«esGiftFullOwnership».bool g.raw != TaxKernel.K.«esGiftBareOwnership».bool g.raw) &&
+    (!TaxKernel.K.«esGiftBareOwnership».bool g.raw || cataloniaDonorAge25 g d >= 0) &&
+    ((TaxKernel.K.«esGiftOrdinaryUnreduced».bool g.raw &&
+       !TaxKernel.K.«esGiftHomeReliefEligible».bool g.raw && !TaxKernel.K.«esGiftBusinessSharesReliefEligible».bool g.raw) ||
+     (TaxKernel.K.«esGiftHomeReliefEligible».bool g.raw && !TaxKernel.K.«esGiftBusinessSharesReliefEligible».bool g.raw &&
+       TaxKernel.K.«esGiftFullOwnership».bool g.raw && [Relation.child, .grandchild].contains t.relation &&
+       t.recipientAge <= 36 && !TaxKernel.K.«esGiftRecipientDisabled».bool g.raw &&
+       TaxKernel.K.«esGiftPublicDeedWithinMonth».bool g.raw && TaxKernel.K.«esGiftFirstHomeDeedPurposeConfirmed».bool g.raw &&
+       TaxKernel.K.«esGiftRecipientIncomeTaxBase».int g.raw (-1) >= 0 &&
+       TaxKernel.K.«esGiftRecipientPersonalFamilyMinimum».int g.raw (-1) >= 0 &&
+       TaxKernel.K.«esGiftRecipientIncomeTaxBase».int g.raw - TaxKernel.K.«esGiftRecipientPersonalFamilyMinimum».int g.raw <= 36000 &&
+       TaxKernel.K.«esGiftHomeFullOwnershipAcquisitionDays».int g.raw (-1) >= 0 &&
+       TaxKernel.K.«esGiftHomeFullOwnershipAcquisitionDays».int g.raw <= cataloniaHomeDeadlineDays25 d) ||
+     (TaxKernel.K.«esGiftBusinessSharesReliefEligible».bool g.raw && !TaxKernel.K.«esGiftHomeReliefEligible».bool g.raw &&
        [Relation.spouse, .child, .grandchild, .parent, .sibling, .nieceNephew].contains t.relation &&
        cataloniaDonorAge25 g d >= 65)))
 
@@ -327,12 +343,12 @@ private def cataloniaCloseKinCoef (wealth : Int) : Int :=
 
 def cataloniaGiftCoef25 (g : CanonGlobal) (t : Transfer) : Int :=
   if grupo t == 3 then 15882 else if grupo t == 4 then 20000 else
-    cataloniaCloseKinCoef (intField g.raw "esGiftRecipientWealth")
+    cataloniaCloseKinCoef (TaxKernel.K.«esGiftRecipientWealth».int g.raw)
 
 def cataloniaGiftBase25 (g : CanonGlobal) (value : Int) : Int :=
-  if boolField g.raw "esGiftBusinessSharesReliefEligible" then
+  if TaxKernel.K.«esGiftBusinessSharesReliefEligible».bool g.raw then
     pos (value - divR .down (95 * value) 100)
-  else if boolField g.raw "esGiftHomeReliefEligible" then
+  else if TaxKernel.K.«esGiftHomeReliefEligible».bool g.raw then
     pos (value - min 60000 (divR .down (95 * value) 100))
   else pos value
 
@@ -344,17 +360,17 @@ private def cataloniaQuotaTicks (base unitsPerEuro : Int) (reduced : Bool) : Int
   row.2.1 * unitsPerEuro * BP + (pos base - row.1 * unitsPerEuro) * row.2.2
 
 def cataloniaGiftQuotaTicks25 (g : CanonGlobal) (t : Transfer) (base : Int) : Int :=
-  cataloniaQuotaTicks base 1 (grupo t <= 2 && boolField g.raw "esGiftPublicDeedWithinMonth")
+  cataloniaQuotaTicks base 1 (grupo t <= 2 && TaxKernel.K.«esGiftPublicDeedWithinMonth».bool g.raw)
 
 def cataloniaGiftActualValue25 (g : CanonGlobal) (t : Transfer) (d : String) : Int :=
-  if !boolField g.raw "esGiftBareOwnership" then t.statutoryValue else
+  if !TaxKernel.K.«esGiftBareOwnership».bool g.raw then t.statutoryValue else
     let usufructPercent := max 10 (min 70 (89 - cataloniaDonorAge25 g d))
     divR .down (t.statutoryValue * (100 - usufructPercent)) 100
 
 def cataloniaGiftDue25 (g : CanonGlobal) (t : Transfer) (d : String) : Int :=
   let theoretical := cataloniaGiftBase25 g t.statutoryValue
   let quota := cataloniaGiftQuotaTicks25 g t theoretical * cataloniaGiftCoef25 g t
-  if !boolField g.raw "esGiftBareOwnership" then divR .down quota (BP * BP) else
+  if !TaxKernel.K.«esGiftBareOwnership».bool g.raw then divR .down quota (BP * BP) else
     let rate := if theoretical == 0 then 0 else divR .halfUp quota (theoretical * BP)
     divR .down (cataloniaGiftBase25 g (cataloniaGiftActualValue25 g t d) * rate) BP
 
@@ -366,20 +382,20 @@ def cataloniaGiftCharges25 (g : CanonGlobal) : List Charge :=
       (statute := "Catalonia DLeg1/2024 arts631-2,632-5/6/7,632-20/21,633-1/2/3; RDISD49/51;2025qualifiedsinglegift,knownwealth,nohistory/debt/foreigncredit;firsthome/businesseligibilityandmaintenanceasserted")
 
 private def cataloniaSpouseInheritance? (g : CanonGlobal) : Option Charge := do
-  guard ((g.year == 2025 || g.year == 2026) && strField g.raw "region" == "Catalonia" &&
-    g.entity == .household && boolField g.raw "esCataloniaOrdinarySoleSpouseInheritance")
+  guard ((g.year == 2025 || g.year == 2026) && TaxKernel.K.«region».str g.raw == "Catalonia" &&
+    g.entity == .household && TaxKernel.K.«esCataloniaOrdinarySoleSpouseInheritance».bool g.raw)
   let [transfer] := g.transfers | none
-  let [record] := (arrField g.raw "transfers").toList | none
-  let date := strField record "date"
+  let [record] := (TaxKernel.K.«transfers».arr g.raw).toList | none
+  let date := TaxKernel.K.«date».str record
   let (year, _, _) ← isoYmd? date
   let net ← (record.getObjValAs? Int "assessed").toOption
   let home ← (record.getObjValAs? Int "homeValue").toOption
   let age ← (record.getObjValAs? Nat "recipientAge").toOption
   let wealth ← (g.raw.getObjValAs? Int "esInheritancePreexistingWealth").toOption
-  guard (year == g.year && date == strField g.raw "eventDate" && transfer.kind == .inheritance &&
+  guard (year == g.year && date == TaxKernel.K.«eventDate».str g.raw && transfer.kind == .inheritance &&
     transfer.relation == .spouse && age >= 18 && net >= 0 && wealth >= 0 && home >= 0 && home <= net &&
     transfer.businessValue == 0 && (record.getObjValAs? (Array Lean.Json) "prior").toOption == some #[] &&
-    (home == 0 || boolField g.raw "esDecedentHomeMaintenanceConfirmed"))
+    (home == 0 || TaxKernel.K.«esDecedentHomeMaintenanceConfirmed».bool g.raw))
   let kinRelief := 100000 -- Art. 631-2(b): «Cónyuge: 100.000 euros».
   let ageRelief := if age >= 75 then 275000 else 0 -- Art. 631-4: «setenta y cinco años o más … 275.000 euros», incompatible con discapacidad.
   let homeCents := min (500000 * 100) (95 * home) -- Arts. 631-17 a 631-19: «95 % … con un límite de 500.000 euros»; un solo adquirente.
@@ -394,8 +410,8 @@ private def cataloniaSpouseInheritance? (g : CanonGlobal) : Option Charge := do
 
 /-- The region of the gift or inheritance: the line, the household, or the first transfer record that states one. -/
 def isdRegion (g : CanonGlobal) : String :=
-  let rs := [strField g.raw "region", strField g.household.raw "region"] ++
-    (arrField g.raw "transfers").toList.map (fun j => strField j "region")
+  let rs := [TaxKernel.K.«region».str g.raw, TaxKernel.K.«region».str g.household.raw] ++
+    (TaxKernel.K.«transfers».arr g.raw).toList.map (fun j => TaxKernel.K.«region».str j)
   (rs.find? (· != "")).getD ""
 
 def esCataluna (r : String) : Bool := ["Cataluña", "Cataluna", "Catalunya", "Catalonia", "CT"].contains r
@@ -413,11 +429,20 @@ donante» and grandchildren, with art. 12 bis 4: «que la adquisición se efect�
 reductions of the base (arts. 632-x; art. 10 bis) need facts the line does not give and are not applied. -/
 def tarifaCatGeneralCents : Schedule :=
   Schedule.ofList [(0, 700), (5000000, 1100), (15000000, 1700), (40000000, 2400), (80000000, 3200)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tarifaCatGeneralCents_valid : TaxKernel.Schedule.wf tarifaCatGeneralCents = true := by decide
 def tarifaCatReducidaCents : Schedule := Schedule.ofList [(0, 500), (20000000, 700), (60000000, 900)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tarifaCatReducidaCents_valid : TaxKernel.Schedule.wf tarifaCatReducidaCents = true := by decide
 def tarifaValenciaCents : Schedule :=
   Schedule.ofList [(0, 765), (799346, 850), (1566238, 935), (2349356, 1020), (3132475, 1105), (3915594, 1190),
     (4698713, 1275), (5481831, 1360), (6264950, 1445), (7048069, 1530), (7831188, 1615), (11740771, 1870),
     (15650355, 2125), (23469523, 2550), (39095837, 2975), (78191675, 3400)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tarifaValenciaCents_valid : TaxKernel.Schedule.wf tarifaValenciaCents = true := by decide
 
 def regionalGiftApplies (g : CanonGlobal) : Bool :=
   g.entity == .household && g.year == 2026 && !g.transfers.isEmpty && g.transfers.all (·.kind == .gift) &&
@@ -443,9 +468,9 @@ def regionalGiftDue (cat deed : Bool) (wealth : Int) (t : Transfer) : Int :=
 def regionalGiftCharges26 (g : CanonGlobal) : List Charge :=
   let cat := esCataluna (isdRegion g)
   let wealth := (g.raw.getObjValAs? Int "esGiftRecipientWealth").toOption.getD 0
-  let js := (arrField g.raw "transfers").toList
+  let js := (TaxKernel.K.«transfers».arr g.raw).toList
   (g.transfers.zipIdx.filter fun (t, _) => t.relation != .charity).map fun (t, i) =>
-    let deed := boolField (js.getD i Lean.Json.null) "publicDeed"
+    let deed := TaxKernel.K.«publicDeed».bool (js.getD i Lean.Json.null)
     let st := if cat then "Cataluña DLeg 1/2024 arts. 631-2, 633-1, 633-2, 633-3; reductions of arts. 632-x not applied"
       else "Comunitat Valenciana Ley 13/1997 arts. 11, 12, 12 bis 1 b) y 4; reductions of art. 10 bis not applied"
     charge .estate "Impuesto sobre Donaciones" t.statutoryValue (fun v => v) (fun _ => regionalGiftDue cat deed wealth t)
@@ -509,6 +534,7 @@ def catInhCharges26 (g : CanonGlobal) : List Charge :=
       (fun _ => catInhDue wealth t) (event := s!"inheritance {i + 1}") (level := .state)
       (statute := "Cataluña DLeg 1/2024 arts. 631-2, 633-1, 633-3, 633-4; reductions other than kinship not applied")
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard catInhBonusHund { kind := .inheritance, value := 500000, relation := .child, recipientAge := 15 } == 9420
 #guard catInhBonusHund { kind := .inheritance, value := 1500000, relation := .child, recipientAge := 45 } == 3950
 #guard catInhDue 0 { kind := .inheritance, value := 1500000, relation := .child, recipientAge := 45 } == 208725
@@ -711,9 +737,9 @@ def bonusRegionApplies (g : CanonGlobal) : Bool :=
 
 def bonusRegionCharges26 (g : CanonGlobal) : List Charge :=
   let reg := reg26 (isdRegion g)
-  let js := (arrField g.raw "transfers").toList
+  let js := (TaxKernel.K.«transfers».arr g.raw).toList
   (g.transfers.zipIdx.filter fun (t, _) => t.relation != .charity).map fun (t, i) =>
-    let deed := boolField (js.getD i Lean.Json.null) "publicDeed"
+    let deed := TaxKernel.K.«publicDeed».bool (js.getD i Lean.Json.null)
     charge .estate (if t.kind == .inheritance then "Impuesto sobre Sucesiones" else "Impuesto sobre Donaciones") t.statutoryValue
       (fun v => pos (v - reg26ReductionCents reg t / 100)) (fun _ => reg26Due reg t deed)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state) (statute := reg26Statute reg)
@@ -752,17 +778,19 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.assets.isEmpty then ["IP/ITSGF2025/2026: the income limit requires wealthIncomeTaxBase/wealthIncomeTaxQuota and all income-producing assets (listedShares or wealthCapAllIncomeProducing=true); missing facts yield uncapped amounts; joint-filing proration, non-income-producing asset exclusions, foreign credits and exempt business holdings not modelled; pensionFund represents qualifying exempt plan rights; assets must supply statutory valuations and attributable debts; other years retain prior wealth computation"] else [])
   ++ (if cataloniaGiftFacts25 g then ["4300 applies the explicitly selected Catalonia2025 gift rules; static Madrid notes describe the default branch. esGiftHomeReliefEligible/esGiftBusinessSharesReliefEligible assert statutory eligibility and future maintenance; no lifetime accumulation, foreign credits, other reliefs, multiple acquisitions or later ownership consolidation. Nondisabled first-home cap EUR60000; qualifying ordinary business shares only, not97%labor-company treatment."] else if (madridCashPairDue? g).isSome then [] else if !g.transfers.isEmpty then ["ISD: patrimonio preexistente taken in the lowest band (coefficient 1,00 / 1,5882 / 2,00); gift accumulation not applied. For two ordinary same-year Madrid cash gifts, the later transfer's prior must identify the same-donor history; common relation, value or recipient alone does not establish it (LISD art. 30). Business and home reductions (Madrid arts. 21-22) not applied; other relatives taken in Grupo IV"] else [])
-  ++ (if (p16esDated g).any (fun (t, d) => t.relation != .charity && p17esUndated t d) then ["4300 ISD Madrid art. 25: a group III transfer (sibling, niece or nephew) has no \"date\"; the bonificación was 25 % to 30.6.2025 and 50 % from 1.7.2025 (Ley 2/2025): not charged (incomplete)"] else [])
+  ++ (if (p16esDated g).any (fun (t, d) => t.relation != .charity && p17esUndated t d) then ["4300 ISD Madrid art. 25: a group III transfer (sibling, niece or nephew) has no \"date\"; the bonificación was 25 % to 30.6.2025 and 50 % from 1.7.2025 (Ley 2/2025): not charged (grade C)"] else [])
   ++ (if (cataloniaSpouseInheritance? g).isSome then ["4300 Catalonia: esCataloniaOrdinarySoleSpouseInheritance confirms Catalan competence, sole full ownership, complete net assessed acquisition, and no other reductions, accumulated transfers or tax credits. homeValue is the qualifying portion only; positive homeValue additionally requires esDecedentHomeMaintenanceConfirmed (arts. 631-18/19). Whole euros are reported after the spouse rebate."] else [])
   ++ (if nonMadridIsdUnsupported g then ["4300 ISD: non-Madrid regional rules outside the qualified Catalan spouse inheritance, the 2025 Catalan gift profiles and the 2026 gift tariffs of Cataluña and the Comunitat Valenciana are not modelled; Madrid DLeg 1/2010 is not applied"] else [])
   ++ (if bonusRegionApplies g && (cataloniaSpouseInheritance? g).isNone && !cataloniaGiftFacts25 g && !regionalGiftApplies g then ["4300 (2026, " ++ reg26Statute (reg26 (isdRegion g)) ++ "): kinship reduction, scale, first-class coefficient and the kinship bonus (transfers[].publicDeed where a deed is required); other reductions, prior wealth above the first class, earlier gifts and the remaining bonus conditions are not assessed"] else [])
   ++ (if regionalGiftApplies g then ["4300 gift (Cataluña / Comunitat Valenciana 2026): tariff, multiplier and, with transfers[].publicDeed, the reduced tariff or the 99 % bonus; reductions of the base, accumulation of earlier gifts and the bonus conditions other than the deed are not assessed"] else [])
 
 -- IP: base 1 000 000 (shares 1 700 000 less the mínimo): 2 506,86 + 331 500,25 x 0,9 % = 5 490,36
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ip.gross [{ kind := .listedShares, value := 1700000 }] == 5490
 #guard ipDue [{ kind := .listedShares, value := 1700000 }] == 0
 #guard ip.base [{ kind := .home, value := 1000000 }] == 0
 -- ITSGF: shares 5 000 000, base 4 300 000: 1 300 000 x 1,7 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard itsgfDue [{ kind := .listedShares, value := 5000000 }] == 22100
 #guard itsgfDue [{ kind := .home, value := 1000000 }, { kind := .listedShares, value := 3000000 }] == 0
 -- ISD: child of 30 inheriting 300 000: base 284 000, cuota 51 350,98, 99 % bonificación
@@ -770,6 +798,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard let d := isdDue { kind := .inheritance, relation := .child, value := 300000, recipientAge := 30 }; 512 ≤ d && d ≤ 515
 #guard isdBase { kind := .inheritance, relation := .child, value := 300000, recipientAge := 15 } == 260000
 -- sibling inheriting 100 000: base 92 000, cuota 11 117,0 x 1,5882 = 17 656, less 50 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard let d := isdDue { kind := .inheritance, relation := .sibling, value := 100000 }; 8825 ≤ d && d ≤ 8830
 #guard isdDue { kind := .gift, relation := .unrelated, value := 1000 } == 0
 #guard isdDueOn { kind := .inheritance, value := 300000, relation := .sibling } "" == isdDue { kind := .inheritance, value := 300000, relation := .sibling }
@@ -778,6 +807,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard isdDueOn { kind := .inheritance, value := 300000, relation := .child } "2025-02-01" == isdDue { kind := .inheritance, value := 300000, relation := .child }
 #guard bonifBpOn { kind := .gift, value := 300000, relation := .nieceNephew } "2025-03-15" == 2500
 -- 2025 fix (2026-11-22): art. 25.2 a) (base <= 1.000 euros, 100 %) only from 1.7.2025
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard isdDueOn { kind := .gift, relation := .unrelated, value := 1000 } "2025-07-01" == 0
 #guard isdDueOn { kind := .gift, relation := .unrelated, value := 1000 } "" == 0
 #guard isdDueOn { kind := .gift, relation := .unrelated, value := 1000 } "2025-06-30" == 153
@@ -790,6 +820,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard !p17esUndated { kind := .inheritance, value := 300000, relation := .child, recipientAge := 30 } ""
 
 -- Statutory ITSGF example: EUR5m shares, EUR700k allowance, EUR1.3m at1.7%.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard madridQuotas25 5000000 0 0 false == (2210000, 0)
 -- Zero IRPF base/quota: at most80% reduction, EUR4420 retained and paid as IP after Madrid's rebate.
 #guard madridQuotas25 5000000 0 0 true == (442000, 0)

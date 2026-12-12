@@ -1,12 +1,14 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `SzTax/Basic.lean` (namespace SzTax26); only the
+-- Copied from the vendored 1.x `SzTax/Basic.lean` by y2026/tools/pit_copy.py (namespace SzTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Eswatini: normal tax on natural persons, year of assessment 1 July 2025 - 30 June 2026
 
 Access tier B (the statute is reached, but its rate clause is dated to a past year and the amending Act's commencement
-notice was not reached). Sources served by the Eswatini Revenue Service:
+notice was not reached). Sources served by the Eswatini Revenue Service (ers.org.sz "Tax Legislation", fetched from the
+laptop 2026-11-20 because the build server times out; sha256 in `sz/law/SHA256SUMS`):
 * Income Tax Order 1975 (King's Order in Council No. 21 of 1975), updated to the Income Tax (Amendment) Acts 2011 and
   2013: s. 8 (1) (a) rebate "not exceeding the sum specified in the Third Schedule"; s. 2 (6) "normal year of
   assessment" means "the period of twelve months ending on 30 June"; s. 12 (1) (qq): interest or dividends "not
@@ -28,7 +30,7 @@ Unit: individual. Not modelled: other pension deductions, the (qq) exemption con
 W5 pattern A (2026-11-20): Eswatini National Provident Fund. Eswatini National Provident Fund (Statutory
 Contributions) Regulations, 2025 (Legal Notice No. 5 of 2025, made under ss. 14 and 15 of the Swaziland National
 Provident Fund Order, 1974; in force 1 January 2025), as reproduced by the Fund (enpf.co.sz public notice, fetched
-2026-11-20): reg. 2 (1) "(a) Four Thousand Emalangeni (E4,000.00) or less during any calendar month for
+2026-11-20, `sz/law/w5/`): reg. 2 (1) "(a) Four Thousand Emalangeni (E4,000.00) or less during any calendar month for
 2025; (b) Four Thousand Three Hundred Emalangeni (E4,300.00) or less during any calendar month for 2026"; reg. 2 (2)
 wages in excess "shall be disregarded". The rate is the Fund's 5 % + 5 %: "the maximum contribution per employee will
 increase from E400.00 to E430.00 per month ( 215:215 )" (the Order's rate section itself was not reached). Year
@@ -44,13 +46,21 @@ open TaxKernel
 
 def sched : Schedule := Schedule.ofList [(0, 2000), (100000, 2500), (150000, 3000), (200000, 3300)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [(100000, 20000), (150000, 32500), (200000, 47500)].all fun (t, b) => sched.ticks t = b * BP
 
--- Y2026: LN 5 of 2025 reg. 2 (1) (b)-(c): E4,300 a month in 2026, E4,600 in 2027
+-- Y2026 (builder B16): LN 5 of 2025 reg. 2 (1) (b)-(c): E4,300 a month in 2026, E4,600 in 2027
 /-- ENPF employee 5 % on wages up to E4,300 a month (Jul-Dec 2026) and E4,600 (Jan-Jun 2027). -/
 def enpf : Contribution := Contribution.flatCapped "ENPF" 500 (6 * 4300 + 6 * 4600)
 
+-- provenance: property (well-formedness of the parameter record)
+theorem enpf_valid : TaxKernel.Contribution.wf enpf = true := by decide
+
 -- Y2026: 6 x 215 + 6 x 230 = 2 670
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard enpf.amount 51600 = 2580 ∧ enpf.amount 53400 = 2670 ∧ enpf.amount 120000 = 2670
 
 /- D9 review (2026-11-20): reg. 2 (1) caps each MONTH ("E4,000.00 or less during any calendar month for 2025"; E4,300
@@ -63,6 +73,7 @@ only at or below 48,000 and at or above 51,600; between them it overstates the c
 def enpfMonthly (w : Int) : Int := divR .down (500 * (min (pos w) 51600 + min (pos w) 55200)) (2 * BP)
 
 -- Y2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard enpfMonthly 51600 = 2580 ∧ enpfMonthly 53400 = 2625 ∧ enpfMonthly 55200 = 2670 ∧ enpfMonthly 120000 = 2670
 #guard enpfMonthly 30000 = 1500 ∧ enpfMonthly 0 = 0   -- 5 % below the cap
 -- Y2026
@@ -74,6 +85,7 @@ def divIntRate : Int := 1000
 def personTax (age : Nat) (ti : Int) : Int := pos (sched.tax Rule.unitDown (pos ti) - rebate age)
 
 /- ERS page: "The rates are applicable on the amount exceeding E41 000" = 8 200 / 20 %. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard personTax 40 41000 = 0 ∧ personTax 40 41010 > 0
 
 def out (c : Canon) : Out :=
@@ -97,6 +109,7 @@ def out (c : Canon) : Out :=
 
 -- Y2026: the year of assessment 2026/27 (key 2026)
 def country : Country := { code := "SZ", name := "Eswatini (year of assessment 2026/27)", currency := "SZL", year := "2026/27", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

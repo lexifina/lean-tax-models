@@ -1,15 +1,17 @@
 import UzGlobal.Consumption
 import TaxKernel.Global2
 import TaxKernel.Global2.ExciseRule
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Uzbekistan 2026: VAT (5111) and excise (5121)
 
-* VAT: Tax Code art. 258 (12 %) carries no 2025-26 amendment note (lex.uz text in force).
-* Excise, Tax Code art. 289-1 and 289-2 tables as in force (research entry 2): cigarettes one rate, produced or
+* VAT: Tax Code art. 258 (12 %) carries no 2025-26 amendment note (lex.uz text in force; research uz.json entry 1, A).
+* Excise, Tax Code art. 289-1 and 289-2 tables as in force (research entry 2, A): cigarettes one rate, produced or
   imported, 340 000 sum per 1 000 from 1 January 2026 and 365 000 from 1 July 2026; beer imported 6 000 -> 5 000 and
   produced 2 000 -> 3 000 sum a litre from 1 February 2026. Dated lines take the rate of their date; undated lines
   are split by days (`ExciseRule` windows). Ordinary spirits and naturally fermented wine restored from read official2026text; domesticbeer4000/litre from1July also restored. Classification and reliefs qualified.
--/
+Builder 3. -/
 
 namespace UzGlobal.Y2026
 open TaxKernel TaxKernel.Global
@@ -40,11 +42,11 @@ def excise26 (imported : Bool) : List ExciseRule :=
 
 /-- Per-item importer and date, retaining the legacy entity flag as an explicit default. -/
 def exciseCharges26 (g : CanonGlobal) : List Charge :=
-  let js := arrField g.raw "consumption"
+  let js := TaxKernel.K.«consumption».arr g.raw
   (consumptionX g).zipIdx.flatMap fun ((sp, x), i) =>
     let one := Lean.Json.arr #[(js[i]?).getD Lean.Json.null]
     let raw := match g.raw with
-      | .obj _ => g.raw.setObjVal! "consumption" one
+      | .obj _ => g.raw.setObjVal! TaxKernel.K.«consumption».name one
       | _ => Lean.Json.mkObj [("consumption", one)]
     exciseRuleCharges (excise26 (x.imported || UzGlobal.Consumption.imported g))
       { g with consumption := [sp], raw := raw }
@@ -68,6 +70,7 @@ def unsupported26 (g : CanonGlobal) : List String :=
 
 /- 20 cigarettes (quantity 20 000): 6 800 sum dated in May, 7 300 in August (2025: 6 000 produced, 6 600 imported).
 Beer, 1 litre produced (quantity 1 000): 2 000 in January, 3 000 from February. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((excise26 false).getD 0 default).dutyOn { good := .cigarettes, amount := 20000, quantity := 20000 } { date := "2026-05-01" } == 6800
 #guard ((excise26 false).getD 1 default).dutyOn { good := .cigarettes, amount := 20000, quantity := 20000 } { date := "2026-08-01" } == 7300
 #guard (UzGlobal.Consumption.excise false).duty { good := .cigarettes, amount := 20000, quantity := 20000 } == 6000

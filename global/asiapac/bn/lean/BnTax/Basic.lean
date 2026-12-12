@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Brunei Darussalam 2025: the individuals' rate schedule is empty; National Retirement Scheme (SPK) contribution
 
-Sources (read 2026-11-20):
+Sources (read 2026-11-20; `bn/law/`):
 * Income Tax Act, Chapter 35, Revised Edition 2024 (B.L.R.O. 1/2024; agc.gov.bn, `ita_cap35_2024.pdf`): s. 8(1)(b)
   income includes "gains or profits from any employment", but s. 34 "Rate of tax upon individuals": tax "upon the
   chargeable income of every person, other than a company, tax at the rates specified in Schedule 2", and
@@ -27,6 +28,9 @@ open TaxKernel
 def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
 
 def spk : Contribution := { name := "nationalRetirementScheme", sched := Schedule.flat 850 }   -- s. 10(2)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem spk_valid : TaxKernel.Contribution.wf spk = true := by decide
 
 def out (c : Canon) : Out :=
   let nat := nationality c

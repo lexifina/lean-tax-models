@@ -48,7 +48,7 @@ This arithmetic scope excludes monthly-cent settlement ambiguity; annual
 whole-euro conversion follows the existing global output interface.
 The actual year's group minima and maximum are checked, not supplied from
 another year. Out-of-range final bases are contradictory facts, not zero
-liability; scope is incomplete with no amount. No floor or ceiling/profile is
+liability; scope is grade C with no amount. No floor or ceiling/profile is
 inferred from an annual wage; other scopes remain unmodelled.
 
 Modern 2025 and 2026 remain unchanged,
@@ -125,7 +125,7 @@ def charges (y : Nat) (g : CanonGlobal) : List Charge :=
         (statute := s!"{y};{order};{provision};declared final twelve equal monthly cash bases;exact monthly cents;annual whole-EUR output")
 
 def missing : String :=
-  "2200 employer contributions: confirmed ordinary indefinite/full-year/final monthly base/group/office-tariff facts missing or outside profile (incomplete); no historical employer amount"
+  "2200 employer contributions: confirmed ordinary indefinite/full-year/final monthly base/group/office-tariff facts missing or outside profile (grade C); no historical employer amount"
 
 def family (y : Nat) : Family :=
   { name := "2200/3000 employer contributions", covers := [.sscEmployer],

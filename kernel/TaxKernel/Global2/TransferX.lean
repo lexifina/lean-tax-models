@@ -1,4 +1,6 @@
 import TaxKernel.Global2.Basket
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.TransferX (2.1.1, 2026-11-21): what an inheritance or gift is made of (OECD 4300)
@@ -34,15 +36,16 @@ structure TransferX where
   deriving Repr, Inhabited, BEq
 
 def TransferX.ofJson (j : Json) : TransferX :=
-  { assetKind := match j.getObjVal? "assetKind" with
+  { assetKind := match j.getObjVal? TaxKernel.K.«assetKind».name with
       | .ok (.str s) => some (AssetKind.ofString s)
       | _ => none,
-    realPropertyValue := intField j "realPropertyValue" (-1) }
+    realPropertyValue := TaxKernel.K.«realPropertyValue».int j (-1) }
 
 /-- Each transfer with its extras, in order. -/
 def transfersX (g : CanonGlobal) : List (Transfer × TransferX) :=
-  let js := (arrField g.raw "transfers").toList
+  let js := (TaxKernel.K.«transfers».arr g.raw).toList
   g.transfers.zipIdx.map fun (t, i) => (t, TransferX.ofJson (js.getD i Json.null))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem transfersX_fst (g : CanonGlobal) : (transfersX g).map Prod.fst = g.transfers := by
   simp [transfersX, List.map_map, Function.comp_def]
@@ -53,6 +56,7 @@ def realPropertyPart (t : Transfer) (x : TransferX) : Option Int :=
   else match x.assetKind with
     | some k => some (if k.isRealEstate then pos t.statutoryValue else 0)
     | none => none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem realPropertyPart_le (t : Transfer) (x : TransferX) (v : Int) (h : realPropertyPart t x = some v) :
     v ≤ pos t.statutoryValue := by
@@ -62,6 +66,7 @@ theorem realPropertyPart_le (t : Transfer) (x : TransferX) (v : Int) (h : realPr
   · split at h
     · cases h; split <;> (try simp only [pos]) <;> omega
     · cases h
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem realPropertyPart_nonneg (t : Transfer) (x : TransferX) (v : Int) (h : realPropertyPart t x = some v) :
     0 ≤ v := by
@@ -118,6 +123,7 @@ def family (d : PartDuty) : Family :=
   { name := s!"4300 {d.name}", covers := [.estate], run := fun _ g _ => d.charges g }
 end PartDuty
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A larger part never pays less (monotone rounding modes, positive step, non-negative rate). -/
 theorem PartDuty.amount_mono (d : PartDuty) (rate : Int) (hr : 0 ≤ rate) (hs : 0 < d.round.step)
     (hm : d.round.mode.isMonotoneMode) {v w : Int} (h : v ≤ w) : d.amount rate v ≤ d.amount rate w := by

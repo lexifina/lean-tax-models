@@ -30,6 +30,7 @@ def out (c : Canon) : Out :=
       else if k == "note" then Out.dStr k "Lei 14/25 art.21(3), Annex I (DR 244 p.23180), effective 1 January 2026; monthly employment table. INSS and Group B carried forward, 2026 unverified."
       else (k,v) }
 -- Annex I's published row figures and its exempt boundary (independent of the 2025 implementation).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthTax 150000 == 0
 #guard monthTax 150001 == 12500
 #guard monthTax 200000 == 20500

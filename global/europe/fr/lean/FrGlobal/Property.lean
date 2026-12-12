@@ -1,30 +1,33 @@
 import FrGlobal.Pit
 import FrGlobal.Insurance
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # FR 2025: taxe foncière (4100), Paris
 
-* 4400 Real-estate transfer and stamp duties (CGI art. 683, 1594 D (DMTO; 1594 D not among the local copies)): tried not read; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
+* 4400 Real-estate transfer and stamp duties (CGI art. 683, 1594 D (DMTO; 1594 D not among the local copies)): tried not read in the P5 pass; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
 
-## Taxe foncière sur les propriétés bâties, Paris 2025
-Sources (provenance):
-* **CGI art. 1380** (Légifrance via copy of 2025-01-13, "Version en
+## Taxe foncière sur les propriétés bâties, Paris 2025 (pass 3)
+Sources (sha256 in `law/SHA256SUMS`, provenance in `law/ARCHIVE_INDEX.tsv`):
+* **CGI art. 1380** (Légifrance via the Internet Archive, capture 2025-01-13, `fr/law/cgi_art1380_wb.html`; "Version en
   vigueur depuis le 01 juillet 1979"): "La taxe foncière est établie annuellement sur les propriétés bâties sises en
   France à l'exception de celles qui en sont expressément exonérées".
-* **CGI art. 1388** (capture 2024-11-05, "Version en vigueur depuis le 11 janvier
+* **CGI art. 1388** (capture 2024-11-05, `fr/law/cgi_art1388_wb.html`; "Version en vigueur depuis le 11 janvier
   1980"): "La taxe foncière sur les propriétés bâties est établie d'après la valeur locative cadastrale de ces
   propriétés ... et sous déduction de 50 % de son montant".
 * **Paris 2025 rates**: DGFiP open data "Fiscalité locale des particuliers" (data.economie.gouv.fr, exercice 2025,
-  insee_com 75056 VILLE DE PARIS; field labels in
+  insee_com 75056 VILLE DE PARIS; `fr/law/dgfip_fiscalite_locale_particuliers_paris.json`, field labels in
   `..._meta.json`): "FB - COMMUNE / TAUX VOTE" 20.5; "FB - TSE / TAUX NET" 0.221; "FB - TSE AUTRES" 0.156;
   "FB - TASA" 0.189; "FB - GEMAPI" 0.143; "FB - TAUX GLOBAL (commune, syndicat de commune, intercommunalité, taxes
-  spéciales, GEMAPI)" 21.21; TEOM taux plein 6.21. The Conseil de Paris rate deliberation was not read.
+  spéciales, GEMAPI)" 21.21; TEOM taux plein 6.21. The Conseil de Paris rate deliberation was not read: grade B.
 Base: the valeur locative cadastrale is an annual value (`annualValue`, or `assessed` where only that is given);
 without either no charge is made (flagged). Applied to `home` and `realEstate` (bâti); 2025 and2026 net cadastral base and cotisation round nearest EUR under CGI1657; other years retain previous truncation. The2026 total Paris rate is retained from2025 and unverified.
 
 
-## 4400 Droits de mutation à titre onéreux (immeubles)
-Source: PwC Worldwide Tax Summaries, France, Corporate - Other taxes, accessed 2025-06-17 (archived copy).
+## 4400 Droits de mutation à titre onéreux (immeubles) (pass 6)
+Source: PwC Worldwide Tax Summaries, France, Corporate - Other taxes, accessed 2025-06-17 (an archived copy; `law/pwc_corpother_wb2025.txt`).
 * DMTO 5,80 % on sales of land and buildings (buyer); up to 6,3 % for acts from 1.4.2025 by départemental decision
 -/
 
@@ -61,6 +64,9 @@ def tfbCharges (as : List Asset) (year : Nat := 2025) : List Charge :=
 
 /-- CGI art. 683, 1594 D, 1584, 1595 bis (5,80 % in all) -/
 def p6dmto : TransferDuty := { name := "Droits de mutation à titre onéreux (immeubles)", sched := Schedule.flat 580, kinds := [.home, .realEstate, .land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem p6dmto_valid : TaxKernel.Global.TransferDuty.wf p6dmto = true := by decide
 
 /- Paris2025existingdwelling registration duties, explicit complete acquisition facts.
 CGI683 price plus capital charges; 1584(1) commune1.20%; 1647(V)(a) State2.37%
@@ -154,7 +160,7 @@ Both years; one completed original new building in France, one purchase,
 ordinary non-taxable household buyer. Construction/renovation undertakings,
 VEFA/uncompleted works, land, special-party reliefs and VAT merely taken into
 charge require other facts/routes and are not assessed here.
-Source versions/URLs/hashes and condition matrix-/
+Source versions/URLs/hashes and condition matrix: owners/FR/PROPERTY_VAT_SOURCES.md. -/
 def propertyCalendarYmd? (s : String) : Option (Nat × Nat × Nat) :=
   match s.splitOn "-" with
   | [y, m, d] => if y.length == 4 && m.length == 2 && d.length == 2 then isoYmd? s else none
@@ -162,16 +168,16 @@ def propertyCalendarYmd? (s : String) : Option (Nat × Nat × Nat) :=
 
 def fullPriceVatFacts (g : CanonGlobal) : Bool :=
   if g.year != 2025 && g.year != 2026 then false else
-  if strField g.raw "entity" != "household" || g.purchases.length != 1 then false else
+  if TaxKernel.K.«entity».str g.raw != "household" || g.purchases.length != 1 then false else
   let p := g.purchases.head!
-  let j := (arrField g.raw "purchases").getD 0 Lean.Json.null
+  let j := (TaxKernel.K.«purchases».arr g.raw).getD 0 Lean.Json.null
   if !(p.kind == .home || p.kind == .realEstate) || p.price <= 0 || p.assessed <= 0 then false else
   if !regStr j "assetCountry" "FR" || !regStr j "constructionOrigin" "new" ||
       !regStr j "vatRegime" "fullPrice" || !regStr j "sellerVatStatus" "taxable" ||
       !regStr j "buyerVatStatus" "nonTaxable" then false else
-  let vatDue := intField j "vatDue" (-1)
-  if vatDue <= 0 || intField j "vatPaid" (-1) < vatDue then false else
-  match propertyCalendarYmd? (strField j "date"), propertyCalendarYmd? (strField j "completionDate") with
+  let vatDue := TaxKernel.K.«vatDue».int j (-1)
+  if vatDue <= 0 || TaxKernel.K.«vatPaid».int j (-1) < vatDue then false else
+  match propertyCalendarYmd? (TaxKernel.K.«date».str j), propertyCalendarYmd? (TaxKernel.K.«completionDate».str j) with
   | some (y, m, d), some (cy, cm, cd) =>
     y == g.year && dayOrd cy cm cd <= dayOrd y m d &&
       dayOrd (y - 5) m d <= dayOrd cy cm cd
@@ -192,7 +198,7 @@ def fullPriceVatCharges (g : CanonGlobal) : List Charge :=
 
 def fullPriceVatNotes (g : CanonGlobal) : List String :=
   if !(g.year == 2025 || g.year == 2026) then [] else
-  if !(arrField g.raw "purchases").any (fun p => (p.getObjVal? "vatRegime").toOption.isSome) then [] else
+  if !(TaxKernel.K.«purchases».arr g.raw).any (fun p => (p.getObjVal? TaxKernel.K.«vatRegime».name).toOption.isSome) then [] else
   if fullPriceVatFacts g then
     ["4400 full-price VAT: stated completed original building within five years, actual paid full-price VAT and assessed CGI683 base;0.70% principal with CGI674 minimum,2.14% State addition, no communal addition. Other acquisition reliefs, VAT itself, CSI and notary charges are not assessed by this line"]
   else ["4400 full-price VAT reduced duty unassessed: missing, inconsistent or out-of-scope acquisition/VAT/base facts; ordinary limited registration route retained"]
@@ -203,7 +209,7 @@ taxable-buyer construction undertakings; CGI art. 683 base (assessed where suppl
 CGI art. 674 minimum 25 € on positive base; CGI art. 1584 1 and 1595 bis: no communal addition;
 CGI art. 1647 V b: 2,14 % State levy on the 0,70 % departmental duty; CGI art. 1724: nearest-euro
 rounding per tax (0,50 up). Both 2025 and 2026 read in held official DILA LEGI XMLs
--/
+(owners/FR/PROPERTY_VAT_SOURCES.md). -/
 def isNewBuildVatPurchase (year : Nat) (p : Purchase) (j : Lean.Json) : Bool :=
   (year == 2025 || year == 2026) &&
   (p.kind == .home || p.kind == .realEstate) &&
@@ -227,11 +233,11 @@ def newBuildVatPurchaseCharges (p : Purchase) (i : Nat) : List Charge :=
     (statute := "CGI art. 1647 V b, 1724 (2,14 % en sus de la taxe départementale à 0,70 %)")]
 
 def hasNewBuildVatPurchase (g : CanonGlobal) : Bool :=
-  let ra := arrField g.raw "purchases"
+  let ra := TaxKernel.K.«purchases».arr g.raw
   g.purchases.zipIdx.any fun (p, i) => isNewBuildVatPurchase g.year p (ra.getD i Lean.Json.null)
 
 def mixedOrNewBuildCharges (g : CanonGlobal) : List Charge :=
-  let ra := arrField g.raw "purchases"
+  let ra := TaxKernel.K.«purchases».arr g.raw
   g.purchases.zipIdx.flatMap fun (p, i) =>
     if isNewBuildVatPurchase g.year p (ra.getD i Lean.Json.null) then
       newBuildVatPurchaseCharges p i
@@ -261,7 +267,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["FR 4100: CGI art. 1380, 1388 (Légifrance, archived copy); Paris 2025 taux global TFPB 21,21 % (DGFiP open data)", "FR 4400 Droits de mutation à titre onéreux (immeubles): PwC WWTS Corporate - Other taxes, 2025-06-17 (archived copy)"]
+def notes : List String := ["FR 4100: CGI art. 1380, 1388 (Légifrance via an archived copy); Paris 2025 taux global TFPB 21,21 % (DGFiP open data)", "FR 4400 Droits de mutation à titre onéreux (immeubles): PwC WWTS Corporate - Other taxes, 2025-06-17 (an archived copy) (grade B)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -274,13 +280,14 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     if fullPriceVatFacts g then [] else
     if statedParisRegistration25 g then
       ["4400 Paris2025: complete existing-dwelling price and personal qualification; departmental5% (4.5% for explicitly qualified first-property mainhome), commune1.2%, State2.37% of departmental duty, per-tax EUR rounding; CSI/notaryfees/VAT excluded. Other region/date/VATproperty/exemptions need further facts; general country note describes the fallback route"]
-    else if g.purchases.zipIdx.all (fun (p, i) => isNewBuildVatPurchase g.year p ((arrField g.raw "purchases").getD i Lean.Json.null)) then
+    else if g.purchases.zipIdx.all (fun (p, i) => isNewBuildVatPurchase g.year p ((TaxKernel.K.«purchases».arr g.raw).getD i Lean.Json.null)) then
       ["4400 immeuble neuf (CGI art. 1594 F quinquies A, 1647 V b): 0,70 % + 2,14 % frais d'assiette; TVA sur marge (art. 268), engagements de construire (art. 1594-0 G), CSI and notary fees not separated"]
     else ["4400 Paris: the département's rate rose for acts from 1 April 2025 (up to 6,3 % in all, not modelled); new buildings under TVA (0,715 %) and first-time-buyer exemptions not separated; notary fees not taxes"] else [])
   ++ fullPriceVatNotes g
   ++ Insurance.unsupported g
 
 -- VLC 4 000: base 2 000 (art. 1388, 50 %); x 21,21 % = 424,20
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard baseTfb 4000 == 2000
 #guard tfbParis 4000 == 424
 #guard tfbParis 0 == 0
@@ -288,6 +295,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p6dmto.amount { kind := .home, price := 2000000 } == 116000
 #guard p6dmto.amount { kind := .vehicle, price := 100000 } == 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard baseTfb25 4001 == 2001
 #guard tfbParis 4001 == 424
 #guard tfbParis 4005 == 425

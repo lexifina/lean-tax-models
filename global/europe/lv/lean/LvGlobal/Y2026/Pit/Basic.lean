@@ -1,8 +1,10 @@
 import LvGlobal.Y2026.Pit.Params
 import LvTax.Dividend
 import LvTax.ChildRelief
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `LvTax/Basic.lean` (namespace LvTax26); only the
+-- Copied from the vendored 1.x `LvTax/Basic.lean` by y2026/tools/pit_copy.py (namespace LvTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Latvia 2025: the household computation (IIN, VSAOI, solidarity tax, family benefit)
@@ -224,7 +226,7 @@ atvieglojumiem" with the same EU/EEA exception (and one for a Latvian pension, n
 Latvian, so an adult declared non-resident (`resident` or `taxResident` false) loses both unless `residenceCountry` is
 another EU/EEA state. -/
 def lvNoNtm (c : Canon) (i : Nat) : Bool :=
-  let a := ((arrField c.raw "adults").toList).getD i Lean.Json.null
+  let a := ((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null
   let nr := (a.getObjValAs? Bool "resident").toOption == some false ||
     (a.getObjValAs? Bool "taxResident").toOption == some false
   let rc := ((a.getObjValAs? String "residenceCountry").toOption.getD "").toUpper
@@ -234,7 +236,7 @@ def lvNoNtm (c : Canon) (i : Nat) : Bool :=
 
 /-- 2026-11-30: the adult's taxable gifts (`lvGiftsTaxable`, euros; IIN 9. panta 1. daļas 35. punkts), in cents. -/
 def lvGift (c : Canon) (i : Nat) : Int :=
-  eur (pos (intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "lvGiftsTaxable"))
+  eur (pos (intField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) "lvGiftsTaxable"))
 
 /-- The persons of the household (investment income and deductible payments split half/half in a couple,
 the first adult taking the odd euro: contract). -/
@@ -278,7 +280,7 @@ def out (c : Canon) : Out :=
   let ben := 12 * fvpMonth (nBenefit c)
   -- withholding comparison for wage earners (detail only)
   let wh := match ps, rs with
-    -- Y2026: the 2026 monthly minimum 550 euro in the withholding detail
+    -- Y2026 (builder 2): the 2026 monthly minimum 550 euro in the withholding detail
     | [p], [_] => withheld p.wages (if p.pension > 0 || p.pensioner then ntmPensioner / 12 else if p.year = 2026 then eur 550 else ntmMonth) (depYear * k)
     | p :: q :: _, _ :: _ :: _ =>
       withheld p.wages (if p.year = 2026 then eur 550 else ntmMonth) (depYear * min j k) + withheld q.wages (if q.year = 2026 then eur 550 else ntmMonth) (depYear * (k - min j k))
@@ -301,7 +303,7 @@ def out (c : Canon) : Out :=
       (if c.year == 2026 then "self-employment income assumed spread evenly over the months (VSAOI 14.1 pants is monthly); the supplementary self-employed minimum assessment is removed for 2026 (VSAOI transitional provision 105)" else "self-employment income assumed spread evenly over the months (VSAOI 14.1 pants is monthly); minimum quarterly contributions (VSAOI 20.4 pants) assumed avoided by a planned-income declaration"),
       "a working pensioner is read from pension > 0 or lvPensioner (VSAOI 9,25 %); izdienas pensija (9,76 %) and disability reliefs (13. panta 1. daļas 4. punkts) not modelled",
       "medical/education expenses (10. panta 1. daļas 2. punkts) not in the contract; property tax deduction from rent not modelled"]
-      -- Y2026
+      -- Y2026 (builder 2)
       ++ (if c.year == 2026 then ["tax year 2026: monthly non-taxable minimum 550 euro (IIN pārejas noteikumi 197); ordinary employee VSAOI ceiling and rate, dependant allowance, family benefit amounts and employee solidarity treatment verified for 2026; special insurance classes and claimant-specific family benefit are not fully modelled"] else [])
       ++ (if c.year ≤ 2024 then ["2022-2024: self-employed minimum-wage test, micro and royalty regimes, solidarity-tax IIN share and the withholding detail use the 2025 amounts; 2022 half-year incomes taken as half the year's"] else []))
 

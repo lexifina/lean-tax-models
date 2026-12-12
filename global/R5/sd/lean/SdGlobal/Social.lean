@@ -5,7 +5,7 @@ import R5Common
 # Sudan 2025 (carried forward 2026): employer social insurance contributions (OECD 2200)
 
 Primary statutory text (Ministry of Justice official Sudan Laws portal, consolidated edition 1 May 2017;
-`https://moj.gov.sd/sudanlaws/epub/EPUB/xhtml/sn7tha.html`; copy,
+`https://moj.gov.sd/sudanlaws/epub/EPUB/xhtml/sn7tha.html`; held copy `owners/SD/evidence/moj-social-insurance-1990-ar.html`,
 SHA-256 `03e94bbf6baf4c7607a8b5b6d8f8189a748ccea2058487bea51299a89dd0ba15`):
 * Social Insurance Act 1990 (`قانون التأمين الاجتماعي لسنة 1990`), as amended through Act No. 14 of 1997, Act No. 1 of 2004,
   and Act No. 1 of 2006:
@@ -31,7 +31,7 @@ Conditions:
 * National Health Insurance Fund employer contribution (NHIF Act 2016; formerly NHIF Act 2001 art. 21(2), rates set by
   Council of Ministers resolution; ISSA July 2024 notes 6% employer / 4% employee): not modelled (resolution unread).
 * Full text of Pensions and Social Insurance Act 2016 (`قانون المعاشات والتأمينات الاجتماعية لسنة 2016`) and any 2025/2026
-  art. 25(3) Council of Ministers rate resolutions: unread (carried forward on 2025 and 2026 keys).
+  art. 25(3) Council of Ministers rate resolutions: unread (grade B; carried forward on 2025 and 2026 keys).
 -/
 
 namespace SdGlobal
@@ -47,12 +47,14 @@ def social : Family :=
 
 def socialUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
-  ["2200 employer social insurance: art. 4(2) statutory exclusions (civil service, armed forces/police, diplomatic staff, agricultural employers <30 workers, homeworkers, family members, direct domestic servants, unpaid apprentices <=3 months) and art. 3 insurable-wage components not modelled; NHIF employer health contribution (NHIF Act 2016, rates set by Council of Ministers resolution) not modelled; 2016 Act full text and 2025/2026 rate resolutions unread"]
+  ["2200 employer social insurance: art. 4(2) statutory exclusions (civil service, armed forces/police, diplomatic staff, agricultural employers <30 workers, homeworkers, family members, direct domestic servants, unpaid apprentices <=3 months) and art. 3 insurable-wage components not modelled; NHIF employer health contribution (NHIF Act 2016, rates set by Council of Ministers resolution) not modelled; 2016 Act full text and 2025/2026 rate resolutions unread (grade B)"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (employerOn "test" "s" 1700 (-1)
   (CanonGlobal.ofCanon { id := "t", adults := [{ wages := 7299 }] })).map (·.due) == [1240]
 #guard (employerOn "test" "s" 1700 (-1)
   (CanonGlobal.ofCanon { id := "t", adults := [{ wages := 1178 }] })).map (·.due) == [200]
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (employerOn "test" "s" 1700 (-1)
   (CanonGlobal.ofCanon { id := "t", adults := [{ wages := 0 }] })).isEmpty
 

@@ -5,8 +5,8 @@ import TaxKernel
 
 Statute: Codul fiscal (Legea nr. 227/2015), read in Global law as in force on the dates named
 (`romania/national/acts/lege/2015/227/art-NNN.md`; official consolidated text
-https://legislatie.just.ro/Public/DetaliiDocument/171282 and the dated versions named).
-Money in whole lei (RON); rates in basis points. Every figure below is quoted from the text.
+https://legislatie.just.ro/Public/DetaliiDocument/171282 and the dated versions named in `law/*.txt`).
+Money in whole lei (RON); rates in basis points. Every figure below is quoted from the text saved under `law/`.
 -/
 
 namespace RoTax
@@ -36,12 +36,13 @@ def dividendRate2024 : Int := 800
 
 def dividendRate2026 : Int := 1600
 
-/-- Audit round 8: art. 97 alin. (7) as in force 2024-12-31 (legislatie.just.ro
+/-- Audit round 8: art. 97 alin. (7) as in force 2024-12-31 (`law/art-097_2024-12-31.txt`, legislatie.just.ro
 262796 via its archived copy): "se impozitează cu o cotă de 8% din suma acestora, impozitul fiind final", "Last
 changed by OG nr. 16/2022, in force 2023-01-01": dividends distributed in 2023 and 2024 are taxed at 8 %. The 2022
 rate (before OG 16/2022) is not in a fetched text: tax year 2022 keeps the 2025 rate and says so. -/
 def dividendRateForYear (y : Nat) : Int :=
   if y = 2026 then dividendRate2026 else if y = 2023 ∨ y = 2024 then dividendRate2024 else dividendRate2025
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dividendRateForYear_2025 : dividendRateForYear 2025 = dividendRate2025 := by decide
 
@@ -57,7 +58,7 @@ for the short class, through art. 96^1 intermediaries. Art. 123(1^2), XII(16), X
 "cotei de 16% asupra câștigului net anual impozabil" for 2026 annual assessment (roGains=foreign).
 The input supplies the gain and statutory regime; mixed transactions and loss carryforwards are not represented.
 Official 2026 text: https://legislatie.just.ro/Public/DetaliiDocument/171282, held
- SHA256
+ y2026/research/src/ro/codfiscal_171282_20261122.html; SHA256
 94caae61ffb20d9f037aefe57df7dabe769da19fa9bf2b2113a6bea988be6b80.
 2025 retains art. 97(8^1) 1%/3% and art. 123(1^2) 10% in cf_wb20251125. -/
 def gainRateForYear (year : Nat) (kind : String) : Int :=
@@ -134,7 +135,7 @@ def cassPfaCap : Int := 60
 "72 de salarii minime brute pe țară", "începând cu veniturile aferente anului 2026".
 2025 remains 60 (held official cf_wb20251125). Official 2026 text:
 https://legislatie.just.ro/Public/DetaliiDocument/171282, held
-SHA256
+y2026/research/src/ro/codfiscal_171282_20261122.html, SHA256
 94caae61ffb20d9f037aefe57df7dabe769da19fa9bf2b2113a6bea988be6b80.
 Art. 135^1(3) uses the January minimum wage, unchanged here. -/
 def cassPfaCapForYear (year : Nat) : Int := if year == 2026 then 72 else cassPfaCap
@@ -175,35 +176,36 @@ Amounts/rates here are nonnegative; no intermediate social-base rounding is intr
 def pctIncomeYear (year : Nat) (p x : Int) : Int :=
   if year == 2025 || year == 2026 then (p * x + BP / 2 - 1) / BP else pctOf p x
 
-/-! ## Earlier years 2022-2024 (round 2, 2026-11-19; texts)
+/-! ## Earlier years 2022-2024 (round 2, 2026-11-19; texts under `law/r2/`)
 
 * Minimum wage (Global law read_law of each HG, art. 1): HG nr. 1071/2021 "Începând cu data de 1 ianuarie 2022 ...
   2.550 lei lunar"; HG nr. 1447/2022 "Începând cu data de 1 ianuarie 2023 ... 3.000 lei lunar"; HG nr. 900/2023
   "Începând cu data de 1 octombrie 2023 ... 3.300 lei lunar"; HG nr. 598/2024 "Începând cu data de 1 iulie 2024 ...
   3.700 lei lunar".
-* Non-taxable sum for minimum-wage earners: OUG nr. 168/2022 art. XXXVII alin. (1):
+* Non-taxable sum for minimum-wage earners: OUG nr. 168/2022 art. XXXVII alin. (1) (`law/r2/oug168_2022_art037.txt`):
   "începând cu data de 1 ianuarie 2023 ... nu se datorează impozit pe venit și nu se cuprinde în baza lunară de calcul
   al contribuțiilor sociale obligatorii suma de 200 lei/lună" if the base salary "este egal cu nivelul salariului minim
   brut pe țară garantat în plată ... în vigoare în luna căreia îi sunt aferente veniturile" and the gross "nu depășește
   nivelul de 4.000 lei inclusiv"; alin. (6) "lunilor ianuarie-decembrie 2023 inclusiv". OUG nr. 115/2023 art. LXXIII
-  (official PDF, ANAF): the same, 200 lei, 4.000 lei, "ianuarie - decembrie 2024"; OUG nr.
-  59/2024 art. II: "Începând cu veniturile ... aferente lunii iulie 2024, suma de 200
+  (official PDF `law/r2/OUG_115_2023.pdf`, ANAF): the same, 200 lei, 4.000 lei, "ianuarie - decembrie 2024"; OUG nr.
+  59/2024 art. II (`law/r2/OUG_59_2024.pdf`): "Începând cu veniturile ... aferente lunii iulie 2024, suma de 200
   lei/lună ... prevăzută la art. LXXIII alin. (1), (4) şi (5) din [OUG nr. 115/2023] ... se majorează la nivelul de
   300 lei/lună" (the 4.000 lei ceiling of alin. (1) lit. b) is unchanged). In June–December 2022, OUG nr. 67/2022
   art. 1(1)(a), (2)–(4) instead provides a conditional exclusion for a documented voluntary contractual increase.
 * Personal deduction: 2023 and 2024 have the OG nr. 16/2022 wording (art. 77 as in force 2024-06-30: "Last changed by
   OG nr. 16/2022, in force 2023-01-01"), i.e. the 2025 table, young and school deductions with that month's minimum
   wage; 2022: `Deduction2022.lean`.
-* CAS 25 % (art. 138 lit. a)) and CASS 10 % (art. 156, unchanged since OUG nr. 79/2017) in all
-  years; tax 10 % (art. 64, unchanged since 2018-03-23).
-* Child allowance, Legea nr. 61/1993 art. 3 as in force 2022-06-30 (OUG nr. 126/2021):
+* CAS 25 % (art. 138 lit. a)) and CASS 10 % (art. 156, unchanged since OUG nr. 79/2017, `law/hist/art-156.txt`) in all
+  years; tax 10 % (art. 64, unchanged since 2018-03-23, `law/hist/art-064.txt`).
+* Child allowance, Legea nr. 61/1993 art. 3 as in force 2022-06-30 (`law/r2/l61_dates.txt`, OUG nr. 126/2021):
   "(1) Începând cu drepturile aferente lunii ianuarie 2022 ... a) 600 lei pentru copiii cu vârsta de până la 2 ani ...
   b) 243 lei pentru copiii cu vârsta cuprinsă între 2 ani și 18 ani"; alin. (2): indexed yearly from January 2023 "cu
   rata medie anuală a inflației ... indicatorul definitiv cunoscut în anul curent pentru anul calendaristic anterior";
   alin. (5): rounded up to the leu. 2023: 631 / 256 lei, 2024: 719 / 292 lei. Source chain (round 3, 2026-11-19): the
   amounts are not printed in any act; alin. (2) indexes them "din oficiu" by the INS average annual inflation rate of
   the previous year (2021: 5,1 %; 2022: 13,8 %) and alin. (5) rounds up, which gives exactly 631 / 256 and 719 / 292
-  (`allowance_indexation`). The two rates are INS's December press releases (ipc12r21, ipc12r22); so the rates are still taken as reported by the EUROMOD CR
+  (`allowance_indexation`). The two rates are INS's December press releases (ipc12r21, ipc12r22); insse.ro answered
+  503 to an automated fetch on 2026-11-19 (not bypassed), so the rates are still taken as reported by the EUROMOD CR
   RO Y16 (Table 2.4), which prints the same indexed amounts. -/
 
 /-- OUG 67/18.05.2022 art. 1(1)(a): “de la 2.550 de lei la 2.750 de lei”; these are contractual bases. -/
@@ -219,6 +221,7 @@ def allowance2to18Y (y : Nat) : Int :=
 
 /-- `ceil (x * (1000 + r) / 1000)`: the alin. (5) rounding "în favoarea beneficiarului". -/
 def indexUp (x r : Int) : Int := (x * (1000 + r) + 999) / 1000
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem allowance_indexation :
     indexUp 600 51 = 631 ∧ indexUp 243 51 = 256 ∧ indexUp 631 138 = 719 ∧ indexUp 256 138 = 292 := by decide

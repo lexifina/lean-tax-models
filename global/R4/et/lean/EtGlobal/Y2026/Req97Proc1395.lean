@@ -1,4 +1,6 @@
 import EtGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Ethiopia 2026 (EFY 2019): Proclamation No. 1395/2025 renumbering citations, gross-sales regime,
@@ -11,16 +13,16 @@ Tax year in force: 2026 (EFY 2019, 8 July 2026 – 7 July 2027).
 1. Federal Income Tax (Amendment) Proclamation No. 1395/2025 (Federal Negarit Gazette, 31st Year No. 64,
    1 September 2025; effective 8 July 2025 for annual income taxes / EFY 2018+, and 7 August 2025 for
    Schedule D and transaction withholding under art. 4(2)-(3)).
-   - Held file
+   - Held file: `global/R4/et/law/et_proc1395_2025.pdf`
    - SHA-256: `aab1118b602dc387fa5aecdf53d9f48bc4d4d604c11050fb031383504dc214f5`
    - Archived MoR URL:
      `https://www.mor.gov.et/DomesticProclamations/1786970364007-582645424-pdf-%C3%A1%C2%8A%C2%A0%C3%A1%C2%8B%C2%8B%C3%A1%C2%8C%C2%85-%C3%A1%C2%89%C2%81%C3%A1%C2%8C%C2%A5%C3%A1%C2%88%C2%AD-1395-2017.pdf`
 2. Federal Income Tax Proclamation No. 979/2016 (Federal Negarit Gazette, 22nd Year No. 104, 18 August 2016).
-   - Held file
+   - Held file: `world/B10-anglophone-africa/et/law/mor_proc_979.pdf`
    - SHA-256: `29e01d8decc53e3938c71070835c1a94b8abf53ebfff0995ffa839525b90e981`
 3. Tax Administration (Amendment) Proclamation No. 1434/2026 (30 July 2026; amends tax administration only,
    leaving Proc. 1395/2025 substantive income-tax rates and renumbering unchanged for 2026 / EFY 2019).
-   - Held file
+   - Held file: `global/R4/et/law/et_proc1434_2026.pdf`
    - SHA-256: `64ccf96be3c6ce612017decf4657a073f0d74bf175f7046c0139425bf19dfad9`
 
 ## Renumbering clause and five un-renumbered article citations (Proc. 1395/2025 art. 2(40))
@@ -86,7 +88,7 @@ private def hasKey (j : Lean.Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok _ => true | _ => false
 
 private def lookupScopes (g : CanonGlobal) : List Lean.Json :=
-  [g.raw.getObjValD "company", g.raw.getObjValD "household", g.raw.getObjValD "proc1395", g.raw]
+  [g.raw.getObjValD TaxKernel.K.«company».name, g.raw.getObjValD TaxKernel.K.«household».name, g.raw.getObjValD TaxKernel.K.«proc1395».name, g.raw]
 
 private def getInt (g : CanonGlobal) (k : String) (dflt : Int := 0) : Int :=
   match (lookupScopes g).find? (fun j => hasKey j k) with
@@ -104,12 +106,12 @@ private def getStr (g : CanonGlobal) (k : String) (dflt : String := "") : String
   | none => dflt
 
 private def adultCatBGross (g : CanonGlobal) : Int :=
-  let hh := g.raw.getObjValD "household"
-  let fromHh := pos (intField hh "etCategoryBGrossSales")
+  let hh := g.raw.getObjValD TaxKernel.K.«household».name
+  let fromHh := pos (TaxKernel.K.«etCategoryBGrossSales».int hh)
   if fromHh > 0 then fromHh else
-  let adults := (arrField hh "adults").toList
-  match adults.find? (fun j => intField j "etCategoryBGrossSales" > 0) with
-  | some j => pos (intField j "etCategoryBGrossSales")
+  let adults := (TaxKernel.K.«adults».arr hh).toList
+  match adults.find? (fun j => TaxKernel.K.«etCategoryBGrossSales».int j > 0) with
+  | some j => pos (TaxKernel.K.«etCategoryBGrossSales».int j)
   | none => 0
 
 /-- Proc. 1395/2025 art. 2(15), renumbered art. 50(3) (effective 8 July 2025, in force 2026 / EFY 2019):
@@ -188,7 +190,7 @@ def catBAndMatInteractionCharges (g : CanonGlobal) : List Charge :=
   -- Non-body excluded from Art. 50 (gross >= 2,000,000 or Art. 50(4) exclusion) supplied via `etGrossSales`:
   -- subject to Art. 23 MAT (2.5% of gross sales) less Schedule C PIT on household selfEmployment,
   -- unless already evaluated via `etMinimumTaxTurnover` in `EtTax.Basic`.
-  let hhMinTurn := pos (intField (g.raw.getObjValD "household") "etMinimumTaxTurnover")
+  let hhMinTurn := pos (TaxKernel.K.«etMinimumTaxTurnover».int (g.raw.getObjValD TaxKernel.K.«household».name))
   let excludedNonBodyMat : List Charge :=
     if isNonBody && g.entity != .company && grossInput > 0 && !eligibleArt50 grossInput &&
        !liq && !restruct && hhMinTurn == 0 then
@@ -202,11 +204,11 @@ def catBAndMatInteractionCharges (g : CanonGlobal) : List Charge :=
 
 /-- Resolve corporate MAT base and statutory basis label (Art. 23(2)(a)-(d), (8)(a)). -/
 def companyMatBase (g : CanonGlobal) : Int × String :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let bankBase := pos (getInt g "etNetBankingIncome")
   let insurerBase := pos (getInt g "etGrossPremiumIncome")
   let commBase := pos (getInt g "etRegulatedCommission")
-  let revFallback := if g.company.turnover == 0 then pos (intField co "revenue") else 0
+  let revFallback := if g.company.turnover == 0 then pos (TaxKernel.K.«revenue».int co) else 0
   if bankBase > 0 then (bankBase, "bank net banking income (art. 23(2)(b))")
   else if insurerBase > 0 then (insurerBase, "insurer gross premium income (art. 23(2)(c))")
   else if commBase > 0 then (commBase, "price-regulated commission (art. 23(2)(d))")
@@ -323,12 +325,14 @@ def notes (g : CanonGlobal) : List String :=
     n1 ++ n2
 
 -- Well-formedness proofs for all emitted charges
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem catBAndMatInteractionCharges_wf (g : CanonGlobal) :
     ∀ c ∈ catBAndMatInteractionCharges g, c.WF := by
   intro c hc
   unfold catBAndMatInteractionCharges at hc
   simp only [List.mem_append] at hc
   rcases hc with (hc | hc) | hc <;> (split at hc <;> simp_all [charge_wf])
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem companyMatCharges_wf (g : CanonGlobal) :
     ∀ c ∈ companyMatCharges g, c.WF := by
@@ -342,6 +346,7 @@ theorem companyMatCharges_wf (g : CanonGlobal) :
     · split at hc
       · simp at hc
       · simp_all [charge_wf]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem domesticWhtCharges_wf (g : CanonGlobal) :
     ∀ c ∈ domesticWhtCharges g, c.WF := by
@@ -352,6 +357,7 @@ theorem domesticWhtCharges_wf (g : CanonGlobal) :
   · simp at hc
   · simp only [List.mem_append] at hc
     rcases hc with hc | hc <;> (split at hc <;> simp_all [charge_wf])
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem selfWithholdingCharges_wf (g : CanonGlobal) :
     ∀ c ∈ selfWithholdingCharges g, c.WF := by
@@ -361,6 +367,7 @@ theorem selfWithholdingCharges_wf (g : CanonGlobal) :
   split at hc
   · simp at hc
   · simp_all [charge_wf]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem indirectTransferCharges_wf (g : CanonGlobal) :
     ∀ c ∈ indirectTransferCharges g, c.WF := by
@@ -370,6 +377,7 @@ theorem indirectTransferCharges_wf (g : CanonGlobal) :
   split at hc
   · simp at hc
   · simp_all [charge_wf]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem run_wf (args : List String) (g : CanonGlobal) (prev : List Charge) :
     ∀ c ∈ run args g prev, c.WF := by
@@ -387,6 +395,7 @@ theorem run_wf (args : List String) (g : CanonGlobal) (prev : List Charge) :
 
 -- Unit verification guards
 -- Art. 50(3) Category B gross sales brackets (2%, 3%, 5%, 7%, 9%, >= 2M excluded)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard grossSalesTax 100000 == 2000
 #guard grossSalesTax 100001 == 3000
 #guard grossSalesTax 500000 == 15000
@@ -395,12 +404,14 @@ theorem run_wf (args : List String) (g : CanonGlobal) (prev : List Charge) :
 #guard grossSalesTax 1999999 == 179999
 #guard grossSalesTax 2000000 == 0
 -- Art. 23(1)-(2) 2.5% MAT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard matGross 2000000 == 50000
 #guard matGross 1000000 == 25000
 -- Art. 97(1), (4) domestic WHT rates
 #guard domesticWhtRateBp true == 300
 #guard domesticWhtRateBp false == 3000
 -- Art. 62(1)-(3) offshore indirect transfer (>20% proportional, >50% full, 15% rate)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard indirectTransferTax 1000000 200000 1000000 == 0        -- exactly 20% -> exempt
 #guard indirectTransferTax 1000000 300000 1000000 == 45000    -- 30% -> 300,000 * 15%
 #guard indirectTransferTax 1000000 500000 1000000 == 75000    -- 50% -> 500,000 * 15%

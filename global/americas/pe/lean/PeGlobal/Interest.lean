@@ -1,4 +1,6 @@
 import PeGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Peru: interest received by a domiciled natural person from a resident company, 2025 and 2026
@@ -14,7 +16,7 @@ SUNAT, TUO LIR (D.S. 179-2004-EF), official chapter PDFs checked 2026-11-26:
   "interés ... que se pague con ocasión de un depósito o imposición conforme con la Ley General del Sistema Financiero"
   is exempt through 2026. The `bank` payer or `deposit` fact keeps it outside this rule.
 
-The four PDFs are and their 2026-11-26 responses matched the copies byte for byte.
+The four PDFs are held in `pe/law/` and their 2026-11-26 responses matched the held copies byte for byte.
 This rule covers an ordinary loan to a resident company; other debt-instrument classes, including `sovereignBond`, are outside this profile.
 -/
 
@@ -22,11 +24,11 @@ namespace PeGlobal.Interest
 open TaxKernel TaxKernel.Global Lean
 
 def companyInterest (g : CanonGlobal) : List Charge :=
-  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  let domiciled := (arrField g.household.raw "adults").toList.all (fun a => boolField a "resident" true)
+  let p := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
+  let domiciled := (TaxKernel.K.«adults».arr g.household.raw).toList.all (fun a => TaxKernel.K.«resident».bool a true)
   if g.entity == .company || g.household.interest ≤ 0 || !domiciled ||
-      strField p "payer" != "company" || !boolField p "payerResident" false ||
-      boolField p "deposit" false || boolField p "sovereignBond" false then [] else
+      TaxKernel.K.«payer».str p != "company" || !TaxKernel.K.«payerResident».bool p false ||
+      TaxKernel.K.«deposit».bool p false || TaxKernel.K.«sovereignBond».bool p false then [] else
     [charge .pit "Impuesto a la renta de segunda categoría (intereses)" (pos g.household.interest)
       (fun b => b - divR .down (2000 * b) BP)
       (fun net => divR .halfUp (625 * net) BP)
@@ -37,25 +39,25 @@ def companyInterest (g : CanonGlobal) : List Charge :=
 /-- LIR24(a),36,52-A and72: the same personal private-loan rule on an additional
 income receipt. LIR57(d): "Las demás rentas se imputan al ejercicio gravable
 en que se perciban." Current official chaptersVIII/X read26November2026;
-URLs/hashes/versions and both-year conditions
+URLs/hashes/versions and both-year conditions in owners/PE/interest_items/LAW.json.
 The existing payer attributes classify an ordinary resident-company loan;
 bank deposits, other debt instruments, foreign/business income and already
 withheld tax need their own treatment. This is liability before settlement. -/
 def ordinaryAdditional (g : CanonGlobal) (i : Income) (raw : Json) : Bool :=
-  let adult := ((arrField g.household.raw "adults")[i.person]?).getD Json.null
-  let date := strField raw "date"
+  let adult := ((TaxKernel.K.«adults».arr g.household.raw)[i.person]?).getD Json.null
+  let date := TaxKernel.K.«date».str raw
   g.entity != .company && (g.year == 2025 || g.year == 2026)
     && i.kind == .interest && i.amount > 0 && !i.foreign && i.withheld == 0
     && i.person < g.household.adults.length
-    && boolField g.raw "resident" true && boolField g.household.raw "resident" true
-    && boolField adult "resident" true && boolField adult "taxResident" true
-    && strField raw "payer" == "company" && boolField raw "payerResident" false
-    && !boolField raw "deposit" false && !boolField raw "sovereignBond" false
+    && TaxKernel.K.«resident».bool g.raw true && TaxKernel.K.«resident».bool g.household.raw true
+    && TaxKernel.K.«resident».bool adult true && TaxKernel.K.«taxResident».bool adult true
+    && TaxKernel.K.«payer».str raw == "company" && TaxKernel.K.«payerResident».bool raw false
+    && !TaxKernel.K.«deposit».bool raw false && !TaxKernel.K.«sovereignBond».bool raw false
     && (date == "" || (PeGlobal.Consumption.peDate date && date.startsWith s!"{g.year}-"))
 
 def additionalCompanyInterest (g : CanonGlobal) : List Charge :=
   g.incomes.zipIdx.filterMap fun (i,n) =>
-    let raw := ((arrField g.raw "incomes")[n]?).getD Json.null
+    let raw := ((TaxKernel.K.«incomes».arr g.raw)[n]?).getD Json.null
     if !ordinaryAdditional g i raw then none else
     some (charge .pit "Impuesto a la renta de segunda categoría (additional loan interest)" i.amount
       (fun b => b - divR .down (2000 * b) BP)
@@ -66,7 +68,7 @@ def additionalCompanyInterest (g : CanonGlobal) : List Charge :=
 def additionalNotes (g : CanonGlobal) : List String :=
   if g.entity == .company || (g.year != 2025 && g.year != 2026) then [] else
   if g.incomes.zipIdx.any (fun (i,n) => i.kind == .interest && i.amount != 0 &&
-    !ordinaryAdditional g i (((arrField g.raw "incomes")[n]?).getD Json.null)) then
+    !ordinaryAdditional g i (((TaxKernel.K.«incomes».arr g.raw)[n]?).getD Json.null)) then
     ["Additional interest outside ordinary resident-company personal-loan scope: payer/residence/instrument/receipt-year/adult/withheld facts need separate treatment. No additional charge computed for those records; financial deposits and other debt classes are not certified by this loan rule."]
   else []
 
@@ -79,11 +81,11 @@ fifth-category income only, so the charge is the scale on net work income plus t
 work income. The aggregate is split equally between two adults as the other aggregates are. Art. 51-A expenses and
 the art. 88(e) credit are not computed here. -/
 def foreignCompanyInterest (g : CanonGlobal) : List Charge :=
-  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  let p := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
   let c := g.household
-  let domiciled := (arrField c.raw "adults").toList.all (fun a => boolField a "resident" true)
-  let abroad := match p.getObjVal? "payerResident" with | .ok (.bool false) => true | _ => false
-  if g.entity == .company || c.interest ≤ 0 || !domiciled || strField p "payer" != "company" || !abroad then [] else
+  let domiciled := (TaxKernel.K.«adults».arr c.raw).toList.all (fun a => TaxKernel.K.«resident».bool a true)
+  let abroad := match p.getObjVal? TaxKernel.K.«payerResident».name with | .ok (.bool false) => true | _ => false
+  if g.entity == .company || c.interest ≤ 0 || !domiciled || TaxKernel.K.«payer».str p != "company" || !abroad then [] else
   let shares : List Int := if c.adults.length == 2 then [half1 c.interest, half2 c.interest] else [c.interest]
   let extra := (c.int? "peDeductibleExpenses").getD 0
   let delta := sumInts (((c.adults.zip shares).zipIdx).map fun ((a, i), k) =>

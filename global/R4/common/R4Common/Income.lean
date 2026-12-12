@@ -26,6 +26,7 @@ def incomeBandFamily (kind : IncomeKind) (name : String) (abateBp : Int) (bands 
           (event := s!"income {i + 1} ({kind.name})") (statute := statute) }
 
 -- 2 400 000 a year, 50 % abatement: 100 000 a month at 18 % = 18 000 × 12; 4 800 000: 18 000 + 100 000 × 25 % a month.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard incomeBandTax 5000 [(100000, 1800)] 2500 12 2400000 == 216000
 #guard incomeBandTax 5000 [(100000, 1800)] 2500 12 4800000 == 12 * (18000 + 25000)
 #guard incomeBandTax 0 [(100000, 1000)] 2000 1 300000 == 10000 + 40000
@@ -51,9 +52,11 @@ def propertyAnnualFamily (name : String) (rateBp : Int) (kinds : List AssetKind)
           (event := s!"asset {i + 1}") (level := level) (statute := statute) }
 
 def tPA : CanonGlobal := { id := "x", household := { id := "x" }, assets := [{ kind := .home, value := 0, annualValue := 500000 }, { kind := .realEstate, value := 0, annualValue := 1000000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((propertyAnnualFamily "t" 300 [.realEstate] "s").run [] tPA []).map (·.due) == [30000]
 #guard ((propertyAnnualFamily "t" 1500 [.realEstate] "s" (abateBp := 4000) (floor := 30000)).run [] tPA []).map (·.due) == [90000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard propertyAnnualTax 1500 4000 30000 1000000 == 90000
 #guard propertyAnnualTax 1500 4000 30000 100000 == 30000
 
@@ -73,6 +76,7 @@ def purchaseFixedBandFamily (name : String) (kinds : List AssetKind) (bands : Li
         charge .transactions name (max p.price p.assessed) id (fun y => fixedBandAmount bands top y)
           (event := s!"purchase {i + 1}") (level := level) (statute := statute) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fixedBandAmount [(1000000, 25000), (20000000, 50000)] 400000 1000000 == 25000
 #guard fixedBandAmount [(1000000, 25000), (20000000, 50000)] 400000 1000001 == 50000
 #guard fixedBandAmount [(1000000, 25000), (20000000, 50000)] 400000 900000000 == 400000

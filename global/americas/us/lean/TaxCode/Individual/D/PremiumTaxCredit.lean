@@ -146,39 +146,52 @@ def ptc2026 (F B P h : Int) : Int :=
 
 -- Form 8962 instructions (2025), Table 1-1: "1 $15,060", "2 $20,440", ..., "8 $52,720"; "if your family size is 11
 -- ... Enter the result of $68,860".
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [1, 2, 3, 4, 5, 6, 7, 8].map fpl2024 = [15060, 20440, 25820, 31200, 36580, 41960, 47340, 52720]
 #guard fpl2024 11 = 68860
 -- Worksheet 2, line 4: "for 0.9984, enter the result as 99; for 1.8565, enter the result as 185; and for 3.997,
 -- enter the result as 399." (Household income / poverty line = those ratios, F = $10,000.)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ptcLine5 10000 9984 = 99 ∧ ptcLine5 10000 18565 = 185 ∧ ptcLine5 10000 39970 = 399 ∧ ptcLine5 10000 40001 = 401
 -- Table 2, all 251 rows ("150 0.0000" through "400 or more 0.0850").
+-- source: official-example (published table: IRS, Instructions for Form 8962 (2025), Table 2,
+-- law/i8962_2025_20261211.pdf, sha256 f4ac86ada178e8aaaf98124b3450cad0cd5d84f7b16bcadd2dd47910e07bf9a2; the 251 pairs of
+-- `ptcTable2Text` equal the parse of that PDF by the build tools, 2026-12-11: rows 150-399 and
+-- "400 or more 0.0850" as 400)
+-- provenance: official-example (IRS Instructions for Form 8962 (2025) Table 2 vs the 2025 formula; law/i8962_2025_20261211.pdf, sha256 f4ac86ada178e8aaaf98124b3450cad0cd5d84f7b16bcadd2dd47910e07bf9a2; transcription = parse by the build tools)
 #guard ptcTable2.length = 251
 #guard ptcTable2.all fun (p, v) => ptcFigure p == v
 -- Table 2's figure is the statute's 2025 percentage at whole percentages (exact at 150..300; within half a basis
 -- point at 301..399).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (List.range 251).all fun i =>
   let p : Int := 150 + i
   let exact := ptcRate2025 100 p    -- F = 100, h = p: rate × 100 in bp
   2 * 100 * ptcFigure p - 2 * exact ≤ 100 ∧ 2 * exact - 2 * 100 * ptcFigure p ≤ 100
 -- Table 5 (2025): "Less than 200 ... $375 $750"; "At least 200 but less than 300 ... $975 $1,950"; "At least 300 but
 -- less than 400 ... $1,625 $3,250"; "400 or more ... leave line 28 blank".
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard repaymentCap2025 true 199 = some 375 ∧ repaymentCap2025 false 199 = some 750 ∧
   repaymentCap2025 true 200 = some 975 ∧ repaymentCap2025 false 299 = some 1950 ∧
   repaymentCap2025 true 300 = some 1625 ∧ repaymentCap2025 false 399 = some 3250 ∧ repaymentCap2025 true 400 = none
 -- Rev. Proc. 2025-25 §3.01: 2026 initial/final percentages at the tier edges (F = 100, so h = percent).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ptcRate2026 100 132 = 210 * 850 * 100 ∧ ptcRate2026 100 133 = 314 * 850 * 100 ∧
   ptcRate2026 100 150 = 419 * 850 * 100 ∧ ptcRate2026 100 200 = 660 * 850 * 100 ∧
   ptcRate2026 100 250 = 844 * 850 * 100 ∧ ptcRate2026 100 300 = 996 * 850 * 100 ∧ ptcRate2026 100 400 = 996 * 850 * 100
 -- ... and the 2026 tiers meet their final percentages at the top of each tier (continuity inside 133%–300%).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 314 * 850 + 105 * 50 * 17 = 419 * 850 ∧ 419 * 850 + 241 * 17 * 50 = 660 * 850 ∧
   660 * 850 + 184 * 17 * 50 = 844 * 850 ∧ 844 * 850 + 152 * 17 * 50 = 996 * 850
 
 /-! ## Properties: 2025 -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem rate2025_step (F h : Int) (hF : 0 < F) :
     0 ≤ ptcRate2025 F (h + 1) - ptcRate2025 F h ∧ ptcRate2025 F (h + 1) - ptcRate2025 F h ≤ 400 := by
   unfold ptcRate2025; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The required contribution rises by at most 18.5 cents per dollar of household income, for every poverty line
 and income: (rate + income × slope) is at most 6% + 300% × 4% below 300%, and 8.5% + 400% × 2.5% above. -/
 theorem contrib2025_step (F h : Int) (hF : 0 < F) (hh : 0 ≤ h) :
@@ -205,6 +218,7 @@ theorem contrib2025_step (F h : Int) (hF : 0 < F) (hh : 0 ≤ h) :
         Int.mul_le_mul (by omega) hs.2 hs.1 (by omega)
       omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The 2025 credit is continuous in income (no 400% cliff).** For every poverty line, benchmark, premium and
 income, one more dollar of household income lowers the exact credit by between 0 and 18.5 cents. -/
 theorem ptc2025_continuous (F B P h : Int) (hF : 0 < F) (hh : 0 ≤ h) :
@@ -212,6 +226,7 @@ theorem ptc2025_continuous (F B P h : Int) (hF : 0 < F) (hh : 0 ≤ h) :
   have := contrib2025_step F h hF hh
   unfold ptcScaled pos; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Rounding the same quantity: a rise of at most one unit of the divisor moves the rounded value by at most 1. -/
 theorem roundDollar_step (x y D : Int) (hD : 0 < D) (h1 : x ≤ y) (h2 : y ≤ x + D) :
     roundDollar x D ≤ roundDollar y D ∧ roundDollar y D ≤ roundDollar x D + 1 := by
@@ -222,6 +237,7 @@ theorem roundDollar_step (x y D : Int) (hD : 0 < D) (h1 : x ≤ y) (h2 : y ≤ x
     rw [Int.add_mul_ediv_right _ _ (by omega)] at this
     omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- In whole dollars (above 100% of the poverty line, through and beyond 400%): one more dollar of income never
 costs more than one dollar of credit, and never raises it. -/
 theorem ptc2025_step (F B P h : Int) (hF : 0 < F) (hh : F ≤ h) :
@@ -234,11 +250,13 @@ theorem ptc2025_step (F B P h : Int) (hF : 0 < F) (hh : F ≤ h) :
   simp only [show ¬ (h < F) by omega, show ¬ (h + 1 < F) by omega, ↓reduceIte]
   unfold pos; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The no-cliff statement at 400% itself. -/
 theorem ptc2025_no_400_cliff (F B P : Int) (hF : 0 < F) :
     ptcStatute2025 F B P (4 * F) - ptcStatute2025 F B P (4 * F + 1) ≤ 1 :=
   (ptc2025_step F B P (4 * F) hF (by omega)).1
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The 2025 cliff is at 100%.** Below the poverty line there is no credit (§36B(c)(1)(A)); at it the
 contribution is zero and the whole benchmark (up to the premium) is paid. (The regulations' exception for advance
 payment recipients, Treas. Reg. §1.36B-2(b)(6), and §36B(c)(1)(B) for some lawfully present aliens, soften this for
@@ -254,26 +272,33 @@ theorem ptc2025_cliff_at_100 (F B P : Int) (hF : 0 < F) :
     have : roundDollar 0 (10000 * F) = 0 := by
       unfold roundDollar; exact Int.ediv_eq_zero_of_lt (by omega) (by omega)
     rw [this, Int.sub_zero]
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example := ptc2025_cliff_at_100 15060 8000 9000 (by decide)
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Form 8962 truncates the percentage to a whole number, so its credit has small notches: a family of eight
 (poverty line $52,720, benchmark $20,000) loses $64 of credit between household income $158,159 (299%: figure
 0.0596) and $158,160 (300%: 0.0600). -/
 theorem form_notch_2025 :
     ptcForm2025 52720 20000 30000 158159 - ptcForm2025 52720 20000 30000 158160 = 64 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- ... and differs from the statute's sliding scale: $63 more than the statute at $156,577 (the truncated 296%
 understates the percentage), $11 less at $202,972 (the rounded-up four-place figure overstates it). -/
 theorem form_vs_statute_2025 :
     ptcForm2025 52720 20000 30000 156577 - ptcStatute2025 52720 20000 30000 156577 = 63 ∧
     ptcStatute2025 52720 20000 30000 202972 - ptcForm2025 52720 20000 30000 202972 = 11 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **The 2025 repayment cliff at 400%.** The credit has no cliff there, but the cap on repaying excess advance
 payments does: a single person (poverty line $15,060) who received $5,000 too much repays $1,625 at household income
-$60,239 (399%) and all $5,000 at $60,240 (400%). -/
+$60,239 (399%) and the whole $5,000 at $60,240 (400%). Checked at these two incomes. -/
 theorem repayment_cliff_2025 :
     excessAptcTax2025 true 15060 60239 8000 3000 = 1625 ∧ excessAptcTax2025 true 15060 60240 8000 3000 = 5000 := by
   decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The 2025 cap never makes the repayment larger than the excess; 2026 (no cap) repays at least as much. -/
 theorem repayment_le (u : Bool) (F h a c : Int) :
     excessAptcTax2025 u F h a c ≤ excessAptcTax2026 a c := by
@@ -282,15 +307,18 @@ theorem repayment_le (u : Bool) (F h a c : Int) :
 
 /-! ## Properties: 2026 -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **The 400% cliff returns in 2026.** With a $15,650 poverty line (single person) and a $12,000 benchmark:
 $5,765 of credit at $62,600 (exactly 400%: 9.96% of $62,600 = $6,235), nothing at $62,601. -/
 theorem ptc2026_cliff_400 :
     ptc2026 15650 12000 12000 62600 = 5765 ∧ ptc2026 15650 12000 12000 62601 = 0 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every poverty line, benchmark and premium, there is no 2026 credit above 400%. -/
 theorem ptc2026_zero_above_400 (F B P h : Int) (hh : 4 * F < h) : ptc2026 F B P h = 0 := by
   unfold ptc2026; simp only [show (h < F ∨ 4 * F < h) from Or.inr hh, ↓reduceIte]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- And for every poverty line, at exactly 400% the 2026 credit is the benchmark less 9.96% of income (rounded),
 so the cliff is that whole amount. -/
 theorem ptc2026_at_400 (F B P : Int) (hF : 0 < F) :
@@ -300,10 +328,15 @@ theorem ptc2026_at_400 (F B P : Int) (hF : 0 < F) :
   simp only [show ¬ (100 * (4 * F) < 133 * F) by omega, show ¬ (100 * (4 * F) < 150 * F) by omega,
     show ¬ (100 * (4 * F) < 200 * F) by omega, show ¬ (100 * (4 * F) < 250 * F) by omega,
     show ¬ (100 * (4 * F) < 300 * F) by omega, ↓reduceIte]
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example := ptc2026_at_400 15650 12000 12000 (by decide)
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The 2025 rule at the same point: no cliff; $6,679 of credit just above 400% (8.5% of $62,601 = $5,321). -/
 theorem ptc2025_same_point : ptcStatute2025 15650 12000 12000 62601 = 6679 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The 2026 table itself jumps at 133%: 2.10% just below, 3.14% at 133%. With a $15,650 poverty line, $1 more
 income (from $20,814 to $20,815) costs $217 of credit. -/
 theorem ptc2026_jump_133 :

@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # United States: 2026 state payroll contributions, parameter engine (nix plan, 30 Nov 2026)
@@ -68,10 +70,10 @@ def pctE8? (j : Json) (k : String) : Option Int :=
 
 /-- The state whose payroll laws cover an adult's wages. -/
 def wageStateOf (h a : Json) : String :=
-  let w := strField a "wageState"
+  let w := TaxKernel.K.«wageState».str a
   if w != "" then w else
-  let f := strField h "futaWageState"
-  if f != "" then f else strField h "usState"
+  let f := TaxKernel.K.«futaWageState».str h
+  if f != "" then f else TaxKernel.K.«usState».str h
 
 def oecdOf (c : Contrib26) : Oecd :=
   if c.oecd == "3000" then .payroll
@@ -88,13 +90,13 @@ def amountOf (c : Contrib26) (a : Json) (wages : Int) : Int × Int × Int :=
   (subject, rate, divR .halfUp e8 100000000)
 
 def employerMeets (c : Contrib26) (a : Json) : Bool :=
-  c.minEmployees <= 0 || !hasKey a "employerEmployees" || intField a "employerEmployees" >= c.minEmployees
+  c.minEmployees <= 0 || !TaxKernel.K.«employerEmployees».has a || TaxKernel.K.«employerEmployees».int a >= c.minEmployees
 
 def lookup (table : List (String × PayrollParams)) (st : String) : Option PayrollParams :=
   (table.find? (fun e => e.1 == st)).map (·.2)
 
 def adultsOf (g : CanonGlobal) : List ((Adult × Json) × Nat) :=
-  (g.household.adults.zip (arrField g.household.raw "adults").toList).zipIdx
+  (g.household.adults.zip (TaxKernel.K.«adults».arr g.household.raw).toList).zipIdx
 
 def strListField (j : Json) (k : String) : List String :=
   match j.getObjVal? k with
@@ -138,10 +140,10 @@ nonresident employer wage-withholding safe-harbor / reciprocity / MSRRA rules.
 Triggered only when the explicit interstate keys are present in `company` or `household` for tax year 2026. -/
 def interstateCharges (table : List (String × PayrollParams)) (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-  let raw := if g.entity == .company then g.raw.getObjValD "company" else g.household.raw
+  let raw := if g.entity == .company then g.raw.getObjValD TaxKernel.K.«company».name else g.household.raw
   -- 1. 26 U.S.C. § 3304(a)(9)(A)-(B): Interstate Arrangement for Combining Employment and Wages (CWC)
   let cwc : List Charge :=
-    if !hasKey raw "statesWorked" then [] else
+    if !TaxKernel.K.«statesWorked».has raw then [] else
     (strListField raw "statesWorked").filterMap fun st =>
       let w := pos (intField raw s!"wages{st}")
       if w <= 0 then none else
@@ -154,8 +156,8 @@ def interstateCharges (table : List (String × PayrollParams)) (g : CanonGlobal)
           (statute := s!"26 U.S.C. § 3304(a)(9)(A)-(B); 20 C.F.R. part 616 (2026): multi-state CWC UI wages in {st} {w}, subject {subject}, rate {rate} x 1e-8"))
   -- 2. Cal. Unemp. Ins. Code §§ 602-603; N.Y. Lab. Law § 511: four-tier UI localization cascade
   let loc : List Charge :=
-    if !hasKey raw "workStates" then [] else
-    let w := pos (intField raw "wages")
+    if !TaxKernel.K.«workStates».has raw then [] else
+    let w := pos (TaxKernel.K.«wages».int raw)
     if w <= 0 then [] else
     let ws := strListField raw "workStates"
     let pick (k : String) : Option String :=
@@ -178,14 +180,14 @@ def interstateCharges (table : List (String × PayrollParams)) (g : CanonGlobal)
           (statute := s!"Cal. Unemp. Ins. Code §§ 602-603; N.Y. Lab. Law § 511 (2026): 4-tier localization selected {st} ({tier}), wages {w}, subject {subject}, rate {rate} x 1e-8")]
   -- 3. Cal. Unemp. Ins. Code §§ 930.1, 930.5; N.Y. Lab. Law § 518(1)(b): prior-state SUTA wage-base credit on transfer
   let xfer : List Charge :=
-    if !boolField raw "employeeTransferred" then [] else
-    let newSt := (strField raw "newState").toUpper
+    if !TaxKernel.K.«employeeTransferred».bool raw then [] else
+    let newSt := (TaxKernel.K.«newState».str raw).toUpper
     if newSt == "" then [] else
     match uiContribOf table newSt with
     | none => []
     | some (p, c) =>
-      let prior := pos (intField raw "priorStateUiTaxedWages")
-      let newW := pos (intField raw s!"{newSt.toLower}Wages" (intField raw "newStateWages" (intField raw "wages")))
+      let prior := pos (TaxKernel.K.«priorStateUiTaxedWages».int raw)
+      let newW := pos (intField raw s!"{newSt.toLower}Wages" (TaxKernel.K.«newStateWages».int raw (TaxKernel.K.«wages».int raw)))
       let remBase := if c.wageBase > 0 then pos (c.wageBase - prior) else newW
       let subject := min newW remBase
       let rate := pos (if c.rateKey != "" then (pctE8? raw c.rateKey).getD c.rateE8 else c.rateE8)
@@ -195,10 +197,10 @@ def interstateCharges (table : List (String × PayrollParams)) (g : CanonGlobal)
         (statute := s!"Cal. Unemp. Ins. Code §§ 930.1, 930.5; N.Y. Lab. Law § 518(1)(b) (2026): new-state {newSt} base {c.wageBase} less prior-state UI wages {prior} = remaining {remBase}, subject {subject}, rate {rate} x 1e-8")]
   -- 4. 20 NYCRR § 171.6(b)(3); TSB-M-12(5)I: NY 14-day nonresident employer withholding safe harbor
   let nyWh : List Charge :=
-    if !hasKey raw "nyWorkDays" then [] else
-    let days := pos (intField raw "nyWorkDays")
-    let res := (strField raw "employeeResidence").toUpper
-    let nyW := pos (intField raw "annualNyWages" (intField raw "wages"))
+    if !TaxKernel.K.«nyWorkDays».has raw then [] else
+    let days := pos (TaxKernel.K.«nyWorkDays».int raw)
+    let res := (TaxKernel.K.«employeeResidence».str raw).toUpper
+    let nyW := pos (TaxKernel.K.«annualNyWages».int raw (TaxKernel.K.«wages».int raw))
     let exempt := res != "NY" && days ≤ 14
     let sub := if exempt then 0 else nyW
     let amt := if exempt then 0 else nyWhTax nyW
@@ -207,11 +209,11 @@ def interstateCharges (table : List (String × PayrollParams)) (g : CanonGlobal)
       (statute := s!"20 NYCRR § 171.6(b)(3); TSB-M-12(5)I (2026): NY workdays {days}, residence {res}, exempt={exempt}")]
   -- 5. 35 ILCS 5/701(a-5); 35 ILCS 5/304(a)(2)(B)(iii): IL 30-day mobile-workforce withholding exemption
   let ilWh : List Charge :=
-    if !hasKey raw "ilWorkDays" then [] else
-    let days := pos (intField raw "ilWorkDays")
-    let res := (strField raw "employeeResidence").toUpper
-    let w := pos (intField raw "wages")
-    let totDays := max 1 (intField raw "totalWorkDays" 260)
+    if !TaxKernel.K.«ilWorkDays».has raw then [] else
+    let days := pos (TaxKernel.K.«ilWorkDays».int raw)
+    let res := (TaxKernel.K.«employeeResidence».str raw).toUpper
+    let w := pos (TaxKernel.K.«wages».int raw)
+    let totDays := max 1 (TaxKernel.K.«totalWorkDays».int raw 260)
     let exempt := res != "IL" && days ≤ 30
     let sub := if exempt then 0 else divR .halfUp (w * min days totDays) totDays
     let amt := if exempt then 0 else divR .halfUp (sub * 495) 10000
@@ -220,11 +222,11 @@ def interstateCharges (table : List (String × PayrollParams)) (g : CanonGlobal)
       (statute := s!"35 ILCS 5/701(a-5); 35 ILCS 5/304(a)(2)(B)(iii); 35 ILCS 5/201(b)(5.4) (2026): IL workdays {days}/{totDays}, residence {res}, exempt={exempt}")]
   -- 6. Conn. Gen. Stat. § 12-711(b)(2)(A)-(B): CT 15-day nonresident withholding & sourcing exemption
   let ctWh : List Charge :=
-    if !hasKey raw "ctWorkDays" then [] else
-    let days := pos (intField raw "ctWorkDays")
-    let res := (strField raw "employeeResidence").toUpper
-    let w := pos (intField raw "wages")
-    let totDays := max 1 (intField raw "totalWorkDays" 260)
+    if !TaxKernel.K.«ctWorkDays».has raw then [] else
+    let days := pos (TaxKernel.K.«ctWorkDays».int raw)
+    let res := (TaxKernel.K.«employeeResidence».str raw).toUpper
+    let w := pos (TaxKernel.K.«wages».int raw)
+    let totDays := max 1 (TaxKernel.K.«totalWorkDays».int raw 260)
     let exempt := res != "CT" && days ≤ 15
     let sub := if exempt then 0 else divR .halfUp (w * min days totDays) totDays
     let amt := if exempt then 0 else ctWhTax sub
@@ -233,11 +235,11 @@ def interstateCharges (table : List (String × PayrollParams)) (g : CanonGlobal)
       (statute := s!"Conn. Gen. Stat. § 12-711(b)(2)(A)-(B); § 12-700 (2026): CT workdays {days}/{totDays}, residence {res}, exempt={exempt}")]
   -- 7. Ariz. Rev. Stat. § 43-403(A)(5) (<60 days) & W. Va. Code § 11-21-31 / § 11-21-71 (<=30 days)
   let azWh : List Charge :=
-    if !hasKey raw "azWorkDays" then [] else
-    let days := pos (intField raw "azWorkDays")
-    let res := (strField raw "employeeResidence").toUpper
-    let w := pos (intField raw "wages")
-    let totDays := max 1 (intField raw "totalWorkDays" 260)
+    if !TaxKernel.K.«azWorkDays».has raw then [] else
+    let days := pos (TaxKernel.K.«azWorkDays».int raw)
+    let res := (TaxKernel.K.«employeeResidence».str raw).toUpper
+    let w := pos (TaxKernel.K.«wages».int raw)
+    let totDays := max 1 (TaxKernel.K.«totalWorkDays».int raw 260)
     let exempt := res != "AZ" && days < 60
     let sub := if exempt then 0 else divR .halfUp (w * min days totDays) totDays
     let amt := if exempt then 0 else divR .halfUp (sub * 250) 10000
@@ -245,11 +247,11 @@ def interstateCharges (table : List (String × PayrollParams)) (g : CanonGlobal)
       (level := .state) (bearer := .employer)
       (statute := s!"Ariz. Rev. Stat. § 43-403(A)(5), § 43-1011(A)(7) (2026): AZ workdays {days}/{totDays}, residence {res}, exempt={exempt}")]
   let wvWh : List Charge :=
-    if !hasKey raw "wvWorkDays" then [] else
-    let days := pos (intField raw "wvWorkDays")
-    let res := (strField raw "employeeResidence").toUpper
-    let w := pos (intField raw "wages")
-    let totDays := max 1 (intField raw "totalWorkDays" 260)
+    if !TaxKernel.K.«wvWorkDays».has raw then [] else
+    let days := pos (TaxKernel.K.«wvWorkDays».int raw)
+    let res := (TaxKernel.K.«employeeResidence».str raw).toUpper
+    let w := pos (TaxKernel.K.«wages».int raw)
+    let totDays := max 1 (TaxKernel.K.«totalWorkDays».int raw 260)
     let exempt := res != "WV" && days ≤ 30
     let sub := if exempt then 0 else divR .halfUp (w * min days totDays) totDays
     let amt := if exempt then 0 else divR .halfUp (sub * 222) 10000
@@ -258,24 +260,24 @@ def interstateCharges (table : List (String × PayrollParams)) (g : CanonGlobal)
       (statute := s!"W. Va. Code §§ 11-21-31, 11-21-71, 11-21-4h (2026): WV workdays {days}/{totDays}, residence {res}, exempt={exempt}")]
   -- 8. Va. Code § 58.1-461; Form VA-4: VA nonresident commuter reciprocity (DC, KY, MD, PA, WV)
   let vaWh : List Charge :=
-    if (strField raw "workState").toUpper != "VA" then [] else
-    if !(hasKey raw "va4Filed" || hasKey raw "employeeResidence") then [] else
-    let w := pos (intField raw "wages")
+    if (TaxKernel.K.«workState».str raw).toUpper != "VA" then [] else
+    if !(TaxKernel.K.«va4Filed».has raw || TaxKernel.K.«employeeResidence».has raw) then [] else
+    let w := pos (TaxKernel.K.«wages».int raw)
     if w <= 0 then [] else
-    let res := (strField raw "employeeResidence").toUpper
-    let exempt := ["DC", "KY", "MD", "PA", "WV"].contains res && boolField raw "va4Filed"
+    let res := (TaxKernel.K.«employeeResidence».str raw).toUpper
+    let exempt := ["DC", "KY", "MD", "PA", "WV"].contains res && TaxKernel.K.«va4Filed».bool raw
     let sub := if exempt then 0 else w
     let amt := if exempt then 0 else vaWhTax w
     [charge .payroll "Virginia nonresident employer withholding (Form VA-4 reciprocity)" w (fun _ => sub) (fun _ => amt)
       (level := .state) (bearer := .employer)
-      (statute := s!"Va. Code §§ 58.1-461, 58.1-320; Form VA-4 (2026): residence {res}, va4Filed={boolField raw "va4Filed"}, exempt={exempt}")]
+      (statute := s!"Va. Code §§ 58.1-461, 58.1-320; Form VA-4 (2026): residence {res}, va4Filed={TaxKernel.K.«va4Filed».bool raw}, exempt={exempt}")]
   -- 9. 50 U.S.C. § 4001(a)(2)-(3), (c); IRS Pub. 15 (2026): MSRRA military spouse duty-station withholding exemption
   let msrraWh : List Charge :=
-    if !boolField raw "militarySpouse" then [] else
-    let duty := (strField raw "dutyStationState").toUpper
+    if !TaxKernel.K.«militarySpouse».bool raw then [] else
+    let duty := (TaxKernel.K.«dutyStationState».str raw).toUpper
     if duty == "" then [] else
-    let dom := (strField raw "electedDomicileState").toUpper
-    let w := pos (intField raw "wages")
+    let dom := (TaxKernel.K.«electedDomicileState».str raw).toUpper
+    let w := pos (TaxKernel.K.«wages».int raw)
     if dom == "" || dom == duty then [] else
     [charge .payroll s!"{duty} duty-station employer withholding (MSRRA military spouse)" w (fun _ => 0) (fun _ => 0)
       (level := .state) (bearer := .employer)
@@ -310,7 +312,7 @@ def engineNotes (table : List (String × PayrollParams)) (g : CanonGlobal) : Lis
     | none => none)
   let uniq := sts.foldl (fun acc p => if acc.any (·.state == p.state) then acc else acc ++ [p]) []
   uniq.map fun p =>
-    s!"2200 incomplete: {p.stateName} 2026 payroll contributions by the parameter engine (UsGlobal/PayrollEngine26.lean): employer unemployment insurance at the statutory new-employer rate unless the adult gives stateUiRatePct (the assigned rate, percent); one employer per adult, taken to meet every employer-size condition unless the adult gives employerEmployees; self-employment not covered" ++
+    s!"2200 grade C: {p.stateName} 2026 payroll contributions by the parameter engine (UsGlobal/PayrollEngine26.lean): employer unemployment insurance at the statutory new-employer rate unless the adult gives stateUiRatePct (the assigned rate, percent); one employer per adult, taken to meet every employer-size condition unless the adult gives employerEmployees; self-employment not covered" ++
       (if p.notModelled.isEmpty then "" else "; not modelled: " ++ "; ".intercalate p.notModelled)
 
 end UsGlobal.PayrollEngine26

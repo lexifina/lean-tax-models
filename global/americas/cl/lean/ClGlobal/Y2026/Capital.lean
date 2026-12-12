@@ -2,9 +2,9 @@ import ClGlobal.Capital
 import ClGlobal.Y2026.Pit
 
 /-!
-# Chile 2026: 1100 mayor valor (y2026 S3)
+# Chile 2026: 1100 mayor valor (builder 5, y2026 S3)
 
-LIR arts. 17 N° 8 and 107 are identical in the LeyChile versions of 2025-07-01 and 2026-11-22 (A;
+LIR arts. 17 N° 8 and 107 are identical in the LeyChile versions of 2025-07-01 and 2026-11-22 (errata reviewer L cl 0, A;
 pending changes are dated 2027 and 2029). The 2025 family (`ClGlobal/Capital.lean`) reads three 2025 values, replaced
 here for gains of 2026:
 * the global complementario on which gains are stacked: the 2026 PIT copy (`ClTax26`, UTM / UTA of SII 2026);
@@ -45,7 +45,7 @@ def gains26 (args : List String) (g : CanonGlobal) : GainsResult :=
     gcIncome, gcTax := st gcIncome,
     listed := pos (isum ((ds.filter isListed107).map gainOf)) }
 
-def ev26 : String := "; 2026: LIR arts. 17 N° 8, 107 unchanged (LeyChile 2025-07-01 vs 2026-11-22); 10 UTA of 873.624, 8.000 UF at the UF of 9.12.2026 (41.501,94) for 31.12.2026; global complementario of the 2026 PIT copy"
+def ev26 : String := "; 2026: LIR arts. 17 N° 8, 107 unchanged (LeyChile 2025-07-01 vs 2026-11-22, A); 10 UTA of 873.624, 8.000 UF at the UF of 9.12.2026 (41.501,94) for 31.12.2026 (B); global complementario of the 2026 PIT copy"
 
 def capitalGains26 : Family :=
   { name := "1100 mayor valor", covers := [],
@@ -70,14 +70,17 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   else []
 
 -- 2026 values, and the same cases on the 2025 values
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard uta26 == 873624
 #guard 10 * uta26 == 8736240 && 10 * ClGlobal.uta == 8345040
 #guard othersTaxable26 8736240 == 0 && othersTaxable26 8736241 == 8736241
 -- 8 500 000 pesos of other gains: above 10 UTA of 2025, not above 10 UTA of 2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard othersTaxable26 8500000 == 0 && decide (8500000 > 10 * ClGlobal.uta)
 #guard ufToPesos26 8000 == 332015520 && ClGlobal.ufToPesos 8000 == 317823680
 #guard excess26 332015520 == 0 && excess26 332015521 == 1
 -- 400 000 000 pesos of real-estate gain held > 1 year: excess 67 984 480 (2026), 82 176 320 (2025); 10 %: 6 798 448
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excess26 400000000 == 67984480 && pos (400000000 - ClGlobal.ufToPesos 8000) == 82176320
 #guard divR .down (1000 * excess26 400000000) BP == 6798448
 

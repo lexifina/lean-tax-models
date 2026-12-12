@@ -1,13 +1,13 @@
 import TaxKernel.World
 
--- Copied from the vendored 1.x `McTax/Basic.lean` (namespace McTax26); only the
+-- Copied from the vendored 1.x `McTax/Basic.lean` by y2026/tools/pit_copy.py (namespace McTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Monaco 2025: no personal income tax on residents' wages (French nationals excepted); employee contributions
 
-Sources (read 2026-11-20). Access tier B: the rates and ceilings come from the Caisses Sociales de
-Monaco's published tables (official secondary), archived copy copies of their page "Cotisations" for an
-employer (captures 2025-04-21, 2025-09-10 and 2025-12-15); the ordonnances and arrêtés
+Sources (read 2026-11-20; `mc/law/`). Access tier B: the rates and ceilings come from the Caisses Sociales de
+Monaco's published tables (official secondary), in the Internet Archive copies of their page "Cotisations" for an
+employer (captures 2025-04-21, 2025-09-10 and 2025-12-15, `csm_cotis_*.txt`); the ordonnances and arrêtés
 ministériels that fix them were not read.
 * C.A.R. (Caisse Autonome des Retraites), employee "Salarié 01/10/2024 6,15 % 0,70 % - 6,85 %"; ceiling "C.A.R.
   01/10/2024 6 028,00 €" a month, and "C.A.R. 01/10/2025 6 112,00 €" (the rate unchanged at 6,85 %).
@@ -67,7 +67,7 @@ def cmrc (w : Int) : Int := toEuros (cmrcTicks w)
 -- Y2026: CCSS/CAMTI statutory allocations familiales (Loi n° 595 du 15 juillet 1954 arts. 1–7;
 -- OS n° 1.447 du 28 décembre 1956 arts. 1, 5 bis; Loi n° 1.048 du 28 juillet 1982).
 -- Period 1 (Jan–Sep 2026, 9 months; 1.10.2025 scale, CSM Lettre d'information aux Travailleurs indépendants
---   oct. 2025, copy of 2025-10-16, SHA-256 83a38905c9576ede75bddd38138b26e7c083221a93675338cd7833781153cefd):
+--   oct. 2025, an archived copy 2025-10-16, SHA-256 83a38905c9576ede75bddd38138b26e7c083221a93675338cd7833781153cefd):
 --   "Avant 3 ans : 171 € ; de 3 à 6 ans : 256,50 € ; de 6 à 10 ans : 307,80 € ; 10 ans et plus : 359,10 €".
 -- Period 2 (Oct–Dec 2026, 3 months; 1.10.2026 scale, CSM CCSS allocations-familiales page & Lettre d'info
 --   salariés oct. 2026, SHA-256 3f4dd7510f8dd55506e5d6db667db6ded4d3c63cc6b21ac7d58bb4cb54edd9d1):
@@ -105,6 +105,7 @@ def allocationsFamiliales (c : Canon) : Int :=
     divR .halfUp (sumInts (c.children.map fun ch => afChildCents ch.age)) 100
   else 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard afChildCents 1 == 206430 && afChildCents 4 == 309660 && afChildCents 8 == 371580 && afChildCents 12 == 433530 && afChildCents 21 == 0
 
 def out (c : Canon) : Out :=

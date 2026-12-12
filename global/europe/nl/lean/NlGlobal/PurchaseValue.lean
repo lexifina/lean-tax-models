@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Declared statutory acquisition value
 
@@ -23,12 +25,12 @@ def adjust (p : Purchase) : Purchase :=
   if increases p then { p with price := p.assessed } else p
 def rawPurchases : List Purchase → List Json → List Json
   | p :: ps, j :: js =>
-      (if increases p then j.setObjVal! "price" (toJson p.assessed) else j) :: rawPurchases ps js
+      (if increases p then j.setObjVal! TaxKernel.K.«price».name (toJson p.assessed) else j) :: rawPurchases ps js
   | _, js => js
 def adjusted (g : CanonGlobal) : CanonGlobal :=
   { g with purchases := g.purchases.map adjust,
-           raw := g.raw.setObjVal! "purchases"
-             (Json.arr (rawPurchases g.purchases (arrField g.raw "purchases").toList).toArray) }
+           raw := g.raw.setObjVal! TaxKernel.K.«purchases».name
+             (Json.arr (rawPurchases g.purchases (TaxKernel.K.«purchases».arr g.raw).toList).toArray) }
 /-- WBR14(1)2025: "10,4 percent";14(2)2026: "8 percent ... een woning".
 The2% main-residence rate (14(2)2025 /14(3)2026) requires "een natuurlijk persoon".
 Art15(1)p1 likewise requires "een meerderjarig natuurlijk persoon jonger dan

@@ -1,13 +1,14 @@
 import HtGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Haiti: TCA on standard-rated household consumption, fiscal keys 2025 and 2026
 
 Décret du 19 décembre 2022 portant Code fiscal, Le Moniteur spécial no 3,
 20 janvier 2023, arts. 175-186; art. 653: « Le présent Décret entre en vigueur
-au 1er octobre 2024. » National tax. Official copy:
+au 1er octobre 2024. » National tax. Official held copy:
 https://www.mef.gouv.ht/storage/app/uploads/public/64b/6f8/bdb/64b6f8bdb0581583070335.pdf
-SHA256
+owners/HT/sources/code_fiscal_2023.pdf, SHA256
 353a7a6259a559b5565e0d5e6c8049099fbe4f592c0d960d5edad1e937b06cb6.
 
 Art. 175 taxable deliveries by a taxable supplier and art. 176 Haitian place of
@@ -24,6 +25,9 @@ open TaxKernel TaxKernel.Global AmerCommon HtGlobal
 
 -- Art. 186: « Le taux de la Taxe sur le Chiffre d’Affaires est de dix pour cent (10%). »
 def tca : Vat := { name := "Taxe sur le chiffre d'affaires", standard := 1000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tca_valid : TaxKernel.Global.Vat.wf tca = true := by decide
 
 def standardGood (g : Good) : Bool := g == .clothing || g == .other
 

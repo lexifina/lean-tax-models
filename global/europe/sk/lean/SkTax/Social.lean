@@ -1,4 +1,5 @@
 import SkTax.Params
+import TaxKernel.Keys
 
 /-!
 # Contributions (ZSP 461/2003, ZZP 580/2004), 2025, in cents
@@ -48,10 +49,10 @@ ZSP§19(3)(b): "starobný dôchodok, predčasný starobný dôchodok"; §128(4)2
 "Poistné na invalidné poistenie neplatí poistenec ... po priznaní starobného dôchodku alebo
 predčasného starobného dôchodku". Full official versions/hashes: ownsk/old-age-employee-law.json. -/
 def statutoryOldAgeAtYearStart (r : Lean.Json) : Bool :=
-  match r.getObjVal? "skStatutoryPensionAtYearStart" with
+  match r.getObjVal? TaxKernel.K.«skStatutoryPensionAtYearStart».name with
   | .ok (.str s) => s == "oldAge" || s == "earlyOldAge"
   | _ =>
-    match r.getObjVal? "pension" with
+    match r.getObjVal? TaxKernel.K.«pension».name with
     | .ok (.num n) => 0 < n.mantissa
     | _ => false
 
@@ -65,6 +66,7 @@ def eeSocialYearInsuredY (y : Nat) (w : Int) (oldAgeAtStart : Bool) : Int :=
       pctD b sickEE + pctD b oldEE
     11 * month (w / 12) + month (w - 11 * (w / 12))
   else eeSocialYearY y w
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem eeSocialYearY_2025 (w : Int) : eeSocialYearY 2025 w = eeSocialYear w := by
   simp [eeSocialYearY, eeSocialYear, eeSocialMonthY, eeSocialMonth, socMaxMonthlyFor_2025]
@@ -124,7 +126,7 @@ def otherHealthYear (base8 : Int) : Int := pctD (pos base8) healthSE
 
 /-! Owner health assessment input. Generated into both PIT Social modules by ownsk/apply_health.py.
 National Slovakia, ordinary insured adult, supported years2022-2026. Official URLs, dated versions and SHA256:
-and historical_health_sources.json. The minimum starts in2023.
+owners/SK/law/health_sources.json and historical_health_sources.json. The minimum starts in2023.
 -/
 
 /-- ZZP 580/2004: 2024/2025 §38ezg(4)(a),(b) "15 % z vymeriavacieho základu";

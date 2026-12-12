@@ -1,8 +1,10 @@
 import Lean.Data.Json
 import CzTax.GiftReceipts
 import CzGlobal.Y2026.Pit.Withholding
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `CzTax/Legacy.lean` (namespace CzTax26); only the
+-- Copied from the vendored 1.x `CzTax/Legacy.lean` by y2026/tools/pit_copy.py (namespace CzTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 namespace CzTax26R
 /-!
@@ -27,11 +29,6 @@ open Lean CzTax26
 
 def numToInt (n : JsonNumber) : Int := n.mantissa / (10 ^ n.exponent : Nat)
 
-def jInt (j : Json) (k : String) (d : Int := 0) : Int :=
-  match j.getObjVal? k with
-  | .ok (.num n) => numToInt n
-  | _ => d
-
 def jBool (j : Json) (k : String) (d : Bool := false) : Bool :=
   match j.getObjVal? k with
   | .ok (.bool b) => b
@@ -52,24 +49,24 @@ def parseRegime (s : String) : Regime :=
   if s == "pausal" then .pausal else if s == "sro" then .sro else .standard
 
 def parseHousehold (j : Json) : Household :=
-  { id := jStr j "id", year := jInt j "year" 2025,
+  { id := jStr j "id", year := TaxKernel.K.«year».int j 2025,
     adults := (jArr j "adults").toList.zipIdx.map fun (a, person) =>
-      { age := jInt a "age" 40, wages := jInt a "wages", selfEmployment := jInt a "selfEmployment",
-        taxableCashGifts := CzTax.GiftReceipts.taxableFor j a person (jInt j "year" 2026),
-        disposalBase := max 0 (jInt a "czDisposalBase"), disposalReceipts := max 0 (jInt a "czDisposalReceipts"),
-        pension := jInt a "pension", selfReceipts := jInt a "czSelfReceipts", expenseRate := jInt a "czExpenseRate" 60,
-        regime := parseRegime (jStr a "czRegime" "standard"), pausalBand := (jInt a "czPausalBand").toNat,
-        sroSalary := jInt a "czSroSalary",
-        stateInsured := (match a.getObjVal? "czStateInsured" with
+      { age := TaxKernel.K.«age».int a 40, wages := TaxKernel.K.«wages».int a, selfEmployment := TaxKernel.K.«selfEmployment».int a,
+        taxableCashGifts := CzTax.GiftReceipts.taxableFor j a person (TaxKernel.K.«year».int j 2026),
+        disposalBase := max 0 (TaxKernel.K.«czDisposalBase».int a), disposalReceipts := max 0 (TaxKernel.K.«czDisposalReceipts».int a),
+        pension := TaxKernel.K.«pension».int a, selfReceipts := TaxKernel.K.«czSelfReceipts».int a, expenseRate := TaxKernel.K.«czExpenseRate».int a 60,
+        regime := parseRegime (jStr a "czRegime" "standard"), pausalBand := TaxKernel.K.«czPausalBand».nat a,
+        sroSalary := TaxKernel.K.«czSroSalary».int a,
+        stateInsured := (match a.getObjVal? TaxKernel.K.«czStateInsured».name with
           | .ok (.bool b) => some b
           | _ => none),
-        dppMonthly := jInt a "czDppMonthly", dppInReturn := jBool a "czDppInReturn" },
+        dppMonthly := TaxKernel.K.«czDppMonthly».int a, dppInReturn := jBool a "czDppInReturn" },
     married := jBool j "married",
-    children := (jArr j "children").toList.map fun c => { age := jInt c "age" },
-    interest := jInt j "interest", dividends := jInt j "dividends", capitalGains := jInt j "capitalGains",
-    rentalIncome := jInt j "rentalIncome", charitable := jInt j "charitable",
-    pensionContributions := jInt j "pensionContributions",
-    mortgageInterest := jInt j "czMortgageInterest", deductionsBy := (jInt j "czDeductionsBy").toNat,
+    children := (jArr j "children").toList.map fun c => { age := TaxKernel.K.«age».int c },
+    interest := TaxKernel.K.«interest».int j, dividends := TaxKernel.K.«dividends».int j, capitalGains := TaxKernel.K.«capitalGains».int j,
+    rentalIncome := TaxKernel.K.«rentalIncome».int j, charitable := TaxKernel.K.«charitable».int j,
+    pensionContributions := TaxKernel.K.«pensionContributions».int j,
+    mortgageInterest := TaxKernel.K.«czMortgageInterest».int j, deductionsBy := TaxKernel.K.«czDeductionsBy».nat j,
     childClaimants := (jArr j "czChildClaimants").toList.map (fun x =>
       match x with
       | .num n => (numToInt n).toNat
@@ -77,13 +74,16 @@ def parseHousehold (j : Json) : Household :=
     -- NVG (2026-11-25): zákon č. 152/2025 Sb. čl. XIV bod 1: a přídavek na dítě granted under the law in force before
     -- 1.10.2025 "se vyplácí příjemci ve stejné výši" (a) "do 30. června 2026, je-li do 31. prosince 2025" an application for
     -- the dávka státní sociální pomoci filed, (b) otherwise to 31.12.2025: at most six months of 2026
-    pridavekMonths := min 6 (jInt j "czPridavekMonths" 6),
-    superdavkaMonths := jInt j "czSuperdavkaMonths",
-    coopPct := jInt j "czCoopPct",
-    shortGains := jInt j "czShortGains",
+    pridavekMonths := min 6 (TaxKernel.K.«czPridavekMonths».int j 6),
+    -- 151/2025 § 91 odst. 1: absent = every month the law allows (Household.compute)
+    superdavkaMonths := (match j.getObjVal? TaxKernel.K.«czSuperdavkaMonths».name with
+      | .ok _ => some (TaxKernel.K.«czSuperdavkaMonths».int j)
+      | _ => none),
+    coopPct := TaxKernel.K.«czCoopPct».int j,
+    shortGains := TaxKernel.K.«czShortGains».int j,
     dpsStateBonus := jBool j "czDpsStateBonus",
-    dpsPayout := jInt j "czDpsPayout",
-    dpsPaidContributions := jInt j "czDpsPaidContributions" }
+    dpsPayout := TaxKernel.K.«czDpsPayout».int j,
+    dpsPaidContributions := TaxKernel.K.«czDpsPaidContributions».int j }
 
 def ji (i : Int) : Json := toJson i
 

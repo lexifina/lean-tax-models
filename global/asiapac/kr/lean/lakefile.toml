@@ -1,6 +1,6 @@
 name = "KrGlobal"
 version = "0.1.0"
-defaultTargets = ["KrGlobal", "krglobal"]
+defaultTargets = ["KrGlobal", "krglobal", "KrTax"]  # KrTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); KrTax = the 1.x model, vendored from emerging/kr/lean
 [[require]]

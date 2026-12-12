@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Guinea 2025: parameters, each with its dated source (whole Guinean francs)
@@ -6,8 +7,8 @@ import TaxKernel.World
 Sources (copies in `../src/`), from the Journal officiel of the Secrétariat général du Gouvernement
 (https://journal-officiel.sgg.gov.gn, search "Droit fiscal", fetched 2026-11-20):
 * Code général des impôts, Loi ordinaire L/2021/032/AN, "Promulguée par Décret D/2021/236/PRG/SGG du 21 Juillet 2021",
-  "Code applicable à partir du 1er Janvier 2022".
-* Loi L/2024/023/CNT portant loi de finances pour l'année 2025 (scanned, OCR):
+  "Code applicable à partir du 1er Janvier 2022" (`textes-officiels/lois/2021/Guinee-Loi-2021-32.pdf`).
+* Loi L/2024/023/CNT portant loi de finances pour l'année 2025 (`.../lois/2024/Guinee-Loi-2024-23.pdf`, scanned, OCR):
   Art. 13 amends CGI art. 72 I on the withholding remittance deadline; later amendments remain under review.
 * The lois de finances 2022-2024 were NOT read for CGI amendments: arts. 57-69 and 189-191 are taken in their 2021
   wording (access B).
@@ -22,6 +23,9 @@ suivants": 0 à 1 000 000: 0 %; 1 000 001 à 3 000 000: 5 %; 3 000 001 à 5 000 
 libératoire." Art. 68: pensions and life annuities at the same rates (art. 69: final). -/
 def monthly : Schedule :=
   Schedule.ofList [(0, 0), (1000000, 500), (3000000, 800), (5000000, 1000), (10000000, 1500), (20000000, 2000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem monthly_valid : TaxKernel.Schedule.wf monthly = true := by decide
 
 /-- Art. 189 II: dividends "La retenue au taux de quinze pourcent (15%)"; art. 190 III: interest 15 %, but II "ne
 s'applique pas aux intérêts provenant de comptes d'épargne ou de comptes de dépôt à terme de plus de trois (3) mois";

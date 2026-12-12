@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import Compare.Extra
+import TaxKernel.Keys
 
 /-!
 # The canonical household of the five-country comparison
@@ -66,39 +67,39 @@ def arrField (j : Json) (k : String) : Array Json :=
   | _ => #[]
 
 def parseAdult (j : Json) : Adult :=
-  { age := natField j "age" 40, wages := intField j "wages", selfEmployment := intField j "selfEmployment",
-    pension := intField j "pension", x := Compare.Extra.parseAdultX j }
+  { age := natField j TaxKernel.K.«age».name 40, wages := intField j TaxKernel.K.«wages».name, selfEmployment := intField j TaxKernel.K.«selfEmployment».name,
+    pension := intField j TaxKernel.K.«pension».name, x := Compare.Extra.parseAdultX j }
 
 -- Level: Federal (central) | Years in force: 2025 and 2026
--- Held law: (USCODE-2024 Title 26, https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapB-partI-sec61.htm, sha256=cacb490fcdcc1bc7a0679d236431a9af9ebc40da8c40f933e282c2153ee47686):
+-- Held law: exchange/law/US/us_usc61_2024.html (USCODE-2024 Title 26, https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapB-partI-sec61.htm, sha256=cacb490fcdcc1bc7a0679d236431a9af9ebc40da8c40f933e282c2153ee47686):
 --   26 U.S.C. § 61(a): "gross income means all income from whatever source derived, including ... (3) Gains derived from dealings in property; (4) Interest; (5) Rents; ... (7) Dividends; (8) Annuities; ... (10) Pensions".
--- Held law: (USCODE-2024 Title 26, https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapB-partII-sec72.htm, sha256=eec9d33e0296f7cce4ae0b344c7817593b118b29c63dc7561a5bfc76bdb5488b):
+-- Held law: exchange/law/US/us_usc2024_72.html (USCODE-2024 Title 26, https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapB-partII-sec72.htm, sha256=eec9d33e0296f7cce4ae0b344c7817593b118b29c63dc7561a5bfc76bdb5488b):
 --   26 U.S.C. § 72(e)(2)(B)(i): "if received before the annuity starting date— (i) shall be included in gross income to the extent allocable to income on the contract".
 -- Conditions: kind-tagged incomes array entries [modelled]; annuity exclusion ratio / basis recovery [not modelled: taxable income amount read]; investment interest cap § 163(d)(1) [modelled via hx.investmentInterestPaid].
 def sumIncomes (j h : Json) (kind : String) : Int :=
-  let a := arrField j "incomes"
-  let arr := if a.isEmpty then arrField h "incomes" else a
+  let a := arrField j TaxKernel.K.«incomes».name
+  let arr := if a.isEmpty then arrField h TaxKernel.K.«incomes».name else a
   arr.foldl (fun acc e =>
-    match e.getObjVal? "kind" with
-    | .ok (.str k) => if k == kind then acc + intField e "amount" else acc
+    match e.getObjVal? TaxKernel.K.«kind».name with
+    | .ok (.str k) => if k == kind then acc + intField e TaxKernel.K.«amount».name else acc
     | _ => acc) 0
 
 -- 26 U.S.C. §§ 61(a)(3)-(5), (7), (10): read nested global-mode j["household"] fields when present so gross income items are not dropped
 def parseCanon (j : Json) : Except String Canon := do
-  let (hasH, h) := match j.getObjVal? "household" with
+  let (hasH, h) := match j.getObjVal? TaxKernel.K.«household».name with
     | .ok o@(.obj _) => (true, o)
     | _ => (false, j)
-  let id ← match j.getObjVal? "id" with
+  let id ← match j.getObjVal? TaxKernel.K.«id».name with
     | .ok (.str s) => pure s
     | .ok (.num n) => pure (toString (numToInt n))
-    | _ => match h.getObjVal? "id" with
+    | _ => match h.getObjVal? TaxKernel.K.«id».name with
       | .ok (.str s) => pure s
       | .ok (.num n) => pure (toString (numToInt n))
       | _ => if hasH then pure "household" else throw "missing id"
-  let adultsArr := let a := arrField h "adults"; if a.isEmpty then arrField j "adults" else a
+  let adultsArr := let a := arrField h TaxKernel.K.«adults».name; if a.isEmpty then arrField j TaxKernel.K.«adults».name else a
   let adults := adultsArr.toList.map parseAdult
   if adults.isEmpty || adults.length > 2 then throw s!"{id}: 1 or 2 adults required"
-  let childrenArr := let c := arrField h "children"; if c.isEmpty then arrField j "children" else c
+  let childrenArr := let c := arrField h TaxKernel.K.«children».name; if c.isEmpty then arrField j TaxKernel.K.«children».name else c
   -- 26 U.S.C. § 61(a)(3)-(5),(7),(8): sum entity-level or household-level incomes array entries by kind
   let incomesInterest := sumIncomes j h "interest"     -- § 61(a)(4)
   let incomesDividend := sumIncomes j h "dividend"     -- § 61(a)(7)
@@ -110,15 +111,15 @@ def parseCanon (j : Json) : Except String Canon := do
         if k != "household" then match acc.getObjVal? k with | .ok _ => acc | .error _ => acc.setObjVal! k v else acc) h
     | _, _, _ => h)
   let hx := if hx0.annuityIncome == 0 && incomesAnnuity != 0 then { hx0 with annuityIncome := incomesAnnuity } else hx0
-  pure { id, year := natField j "year" (natField h "year" 2025), adults,
-         married := boolField h "married" (boolField j "married"),
-         children := childrenArr.toList.map fun c => { age := natField c "age" },
-         interest := intField h "interest" (intField j "interest") + incomesInterest,  -- 26 U.S.C. § 61(a)(4)
-         dividends := intField h "dividends" (intField h "qualifiedDividends" (intField j "dividends" (intField j "qualifiedDividends"))) + incomesDividend,  -- 26 U.S.C. § 61(a)(7): qualified dividends are gross income; accept either field name
-         capitalGains := intField h "capitalGains" (intField j "capitalGains") + incomesCapGains,  -- 26 U.S.C. § 61(a)(3)
-         rentalIncome := intField h "rentalIncome" (intField j "rentalIncome") + incomesRent,  -- 26 U.S.C. § 61(a)(5)
-         charitable := intField h "charitable" (intField j "charitable"),
-         pensionContributions := intField h "pensionContributions" (intField j "pensionContributions"),
+  pure { id, year := natField j TaxKernel.K.«year».name (natField h TaxKernel.K.«year».name 2025), adults,
+         married := boolField h TaxKernel.K.«married».name (boolField j TaxKernel.K.«married».name),
+         children := childrenArr.toList.map fun c => { age := natField c TaxKernel.K.«age».name },
+         interest := intField h TaxKernel.K.«interest».name (intField j TaxKernel.K.«interest».name) + incomesInterest,  -- 26 U.S.C. § 61(a)(4)
+         dividends := intField h TaxKernel.K.«dividends».name (intField h TaxKernel.K.«qualifiedDividends».name (intField j TaxKernel.K.«dividends».name (intField j TaxKernel.K.«qualifiedDividends».name))) + incomesDividend,  -- 26 U.S.C. § 61(a)(7): qualified dividends are gross income; accept either field name
+         capitalGains := intField h TaxKernel.K.«capitalGains».name (intField j TaxKernel.K.«capitalGains».name) + incomesCapGains,  -- 26 U.S.C. § 61(a)(3)
+         rentalIncome := intField h TaxKernel.K.«rentalIncome».name (intField j TaxKernel.K.«rentalIncome».name) + incomesRent,  -- 26 U.S.C. § 61(a)(5)
+         charitable := intField h TaxKernel.K.«charitable».name (intField j TaxKernel.K.«charitable».name),
+         pensionContributions := intField h TaxKernel.K.«pensionContributions».name (intField j TaxKernel.K.«pensionContributions».name),
          -- 26 U.S.C. §§ 1(h), 61(a)(3)-(5),(7),(8),(10), 163(d), 1411(c)(1): merge top-level household fields with nested j["household"]
          hx }
 

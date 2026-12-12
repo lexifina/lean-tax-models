@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # KR: cross-border and time concepts (CXX; optional inputs, absent by default)
@@ -34,13 +36,13 @@ def optStr (j : Json) (ks : List String) : Option String :=
   ks.findSome? fun k => match j.getObjVal? k with
     | .ok (.str s) => some s
     | _ => none
-def adultsJ (g : CanonGlobal) : List Json := (arrField g.household.raw "adults").toList
+def adultsJ (g : CanonGlobal) : List Json := (TaxKernel.K.«adults».arr g.household.raw).toList
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 
 def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- how a newcomer regime relieves the employment income -/
 inductive Kind where
@@ -77,7 +79,8 @@ structure ForeignWork where
   statute : String
   minDays : Int
   exemptBp : Int := 10000
-  cap : Int := -1
+  /-- cap on the exempt part of the wages for work abroad of one adult (money units, for the tax year); `none`: no cap (L061, reviewer D2: was the sentinel -1) -/
+  cap : Option Int := none
   deriving Inhabited
 
 /-- tax on the employment income of an adult who is not resident (`taxResident` false) -/
@@ -162,7 +165,7 @@ def bandsTax (bs : List (Int × Int)) (x : Int) : Int :=
     s + mulBp (max 0 (top - b.1)) b.2) 0
 
 def isNational (cc : String) (a : Json) : Bool :=
-  (optBool a ["national"]).getD false || (optStr a ["nationality"]).getD "" == cc
+  (optBool a [TaxKernel.K.«national».name]).getD false || (optStr a [TaxKernel.K.«nationality».name]).getD "" == cc
 
 -- 조세특례제한법 제18조의2 제2항·제3항·제5항 (법률 제21467호, lsiSeq=284389, efYd=20260918; 2025/2026 동일):
 -- 외국인근로자가 신청(inboundRegimeElected)한 경우 국내 최초 근로제공일(2026-12-31 이전)부터 20년 이내 과세기간의 근로소득은
@@ -176,7 +179,7 @@ def optIntFallback (js : List Json) (ks : List String) : Option Int :=
 def optStrFallback (js : List Json) (ks : List String) : Option String :=
   js.findSome? fun j => optStr j ks
 
--- 조세특례제한법 제18조의2 제2항·제3항·제5항 (2025/2026, lsiSeq=284389): residenceYears 및 electionMade="inboundFlat19" 지원
+-- 조세특례제한법 제18조의2 제2항·제3항·제5항 (2025/2026, lsiSeq=284389): ENG44 residenceYears 및 electionMade="inboundFlat19" 지원
 def inboundFor (cc : String) (rs : Rules) (year : Int) (a : Json) (w : Int)
     (extraJs : List Json := []) : Option Inbound :=
   let js := a :: extraJs
@@ -204,7 +207,7 @@ def inboundFor (cc : String) (rs : Rules) (year : Int) (a : Json) (w : Int)
 def inboundCharges (cc : String) (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   let c := g.household
   let child := c.children.any (fun k => decide (k.age < 18))
-  let year : Int := (optInt g.raw ["year"]).getD ((optInt c.raw ["year"]).getD 2025)
+  let year : Int := (optInt g.raw [TaxKernel.K.«year».name]).getD ((optInt c.raw [TaxKernel.K.«year».name]).getD 2025)
   let extraJs := [c.raw, g.raw]
   (adultsJ g).zipIdx.filterMap fun (a, i) =>
     let w := ((c.adults[i]?).map (·.wages)).getD 0
@@ -226,12 +229,12 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
   | some f =>
     let c := g.household
     let adds := (adultsJ g).zipIdx.filterMap fun (a, i) =>
-      match optInt a ["wagesForWorkAbroad"] with
+      match optInt a [TaxKernel.K.«wagesForWorkAbroad».name] with
       | none => none
       | some fw =>
-        let days := (optInt a ["daysOutsideCountry"]).getD 0
+        let days := (optInt a [TaxKernel.K.«daysOutsideCountry».name]).getD 0
         let ex0 := if days ≥ f.minDays then mulBp (max 0 fw) f.exemptBp else 0
-        let ex := if f.cap < 0 then ex0 else min ex0 f.cap
+        let ex := if let some c := f.cap.filter (0 ≤ ·) then min ex0 c else ex0
         some (i, max 0 fw - ex)
     if adds.isEmpty then [] else
     let c' := adds.foldl (fun acc (i, d) => withWages acc i d) c
@@ -244,10 +247,10 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
   | some n =>
     let c := g.household
     (adultsJ g).zipIdx.filterMap fun (a, i) =>
-      if (optBool a ["taxResident"]) != some false then none else
+      if (optBool a [TaxKernel.K.«taxResident».name]) != some false then none else
       let w := max 0 (((c.adults[i]?).map (·.wages)).getD 0)
       let scale := jsonIncomeTax (pit args c) - jsonIncomeTax (pit args (withWages c i (-w)))
-      let alt := decide (n.altBp ≥ 0) && n.altStates.contains ((optStr a ["residenceCountry"]).getD "")
+      let alt := decide (n.altBp ≥ 0) && n.altStates.contains ((optStr a [TaxKernel.K.«residenceCountry».name]).getD "")
       let t := match n.kind with
         | .flat bp => mulBp (max 0 (w - n.deduction)) (if alt then n.altBp else bp)
         | .atLeast bp => max scale (mulBp w bp)
@@ -257,16 +260,16 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
 -- 소득세법 제118조의9 제1항, 시행령 제178조의8·제167조의8 제1항·제157조 제1항 (2025/2026 동일):
 -- 국외전출자 국내주식등 대주주 판정 (상장주식: 지분율 1% 이상 또는 시가총액 50억원 이상; 비상장주식: 지분율 4% 이상 또는 시가총액 10억원 이상; 국외주식 제외)
 def krExitHoldingQualifies (x : Asset) (rj : Json) : Bool :=
-  if (optBool rj ["foreign"]).getD false then false
+  if (optBool rj [TaxKernel.K.«foreign».name]).getD false then false
   else
-    let akStr := (optStr rj ["kind", "assetKind"]).getD ""
+    let akStr := (optStr rj [TaxKernel.K.«kind».name, TaxKernel.K.«assetKind».name]).getD ""
     let isShare := x.kind == .listedShares || x.kind == .unlistedShares || akStr == "shares"
     if !isShare then false
     else
       let listed := if x.kind == .unlistedShares then false
         else if x.kind == .listedShares then true
-        else (optBool rj ["listed"]).getD true
-      let stake := (optInt rj ["stakeBp", "participationBp"]).getD 0
+        else (optBool rj [TaxKernel.K.«listed».name]).getD true
+      let stake := (optInt rj [TaxKernel.K.«stakeBp».name, TaxKernel.K.«participationBp».name]).getD 0
       if listed then decide (stake ≥ 100) || decide (x.value ≥ 5000000000)
       else decide (stake ≥ 400) || decide (x.value ≥ 1000000000)
 
@@ -275,20 +278,20 @@ def exitCharges (rs : Rules) (pit : List String → Canon → Json) (args : List
   | none => []
   | some e =>
     let c := g.household
-    let year : Int := (optInt g.raw ["year"]).getD ((optInt c.raw ["year"]).getD 2025)
-    let ra := (arrField g.raw "assets").toList
+    let year : Int := (optInt g.raw [TaxKernel.K.«year».name]).getD ((optInt c.raw [TaxKernel.K.«year».name]).getD 2025)
+    let ra := (TaxKernel.K.«assets».arr g.raw).toList
     (adultsJ g).zipIdx.filterMap fun (a, i) =>
-      match optStr a ["departureDate"] with
+      match optStr a [TaxKernel.K.«departureDate».name] with
       | none => none
       | some d =>
         if ((d.take 4).toString.toInt?) != some year then none else
-        let yrs := (optInt a ["yearsResident", "residenceYears"]).getD 1000
+        let yrs := (optInt a [TaxKernel.K.«yearsResident».name, TaxKernel.K.«residenceYears».name]).getD 1000
         let hs := (g.assets.zipIdx.filter fun (x, k) =>
             let rj := ra.getD k Json.null
             x.person == i && krExitHoldingQualifies x rj).map
           fun (x, k) =>
             let rj := ra.getD k Json.null
-            (x.value, (optInt rj ["cost"]).getD x.value, (optInt rj ["stakeBp", "participationBp"]).getD 0)
+            (x.value, (optInt rj [TaxKernel.K.«cost».name]).getD x.value, (optInt rj [TaxKernel.K.«stakeBp».name, TaxKernel.K.«participationBp».name]).getD 0)
         let gain := hs.foldl (fun s (v, co, _) => s + max 0 (v - co)) 0
         if !(decide (yrs ≥ e.minYears)) || hs.isEmpty || !(decide (gain > e.minTotalGain)) || gain == 0 then none else
         let t := match e.kind with
@@ -308,22 +311,22 @@ def monthsBetween (a b : String) : Nat :=
 year acquired (`acquiredYear`) are counted from it to the disposal's `date` (else the line's, else 1 July of the tax
 year), and the rules keyed to the acquisition date apply. A line without the key is returned unchanged. -/
 def acqAdjust (rs : Rules) (g : CanonGlobal) : CanonGlobal :=
-  let ra := (arrField g.raw "disposals").toList
-  if !(ra.any fun r => (optStr r ["acquisitionDate"]).isSome) then g else
-  let year : Int := (optInt g.raw ["year"]).getD ((optInt g.household.raw ["year"]).getD 2025)
-  let lineDate := (optStr g.raw ["date"]).getD s!"{year}-07-01"
+  let ra := (TaxKernel.K.«disposals».arr g.raw).toList
+  if !(ra.any fun r => (optStr r [TaxKernel.K.«acquisitionDate».name]).isSome) then g else
+  let year : Int := (optInt g.raw [TaxKernel.K.«year».name]).getD ((optInt g.household.raw [TaxKernel.K.«year».name]).getD 2025)
+  let lineDate := (optStr g.raw [TaxKernel.K.«date».name]).getD s!"{year}-07-01"
   let one (d : Disposal) (r : Json) : Disposal × Json :=
-    match optStr r ["acquisitionDate"] with
+    match optStr r [TaxKernel.K.«acquisitionDate».name] with
     | none => (d, r)
     | some a =>
-      let sold := (optStr r ["date"]).getD lineDate
-      let hm := if (optInt r ["heldMonths"]).isSome then d.heldMonths else monthsBetween a sold
-      let ay := if (optInt r ["acquiredYear"]).isSome then d.acquiredYear else ((((a.take 4).toString.toNat?)).getD 0)
+      let sold := (optStr r [TaxKernel.K.«date».name]).getD lineDate
+      let hm := if (optInt r [TaxKernel.K.«heldMonths».name]).isSome then d.heldMonths else monthsBetween a sold
+      let ay := if (optInt r [TaxKernel.K.«acquiredYear».name]).isSome then d.acquiredYear else ((((a.take 4).toString.toNat?)).getD 0)
       let d1 := { d with heldMonths := hm, acquiredYear := ay }
       let r1 := match r with
-        | .obj _ => (r.setObjVal! "heldMonths" (toJson hm)).setObjVal! "acquiredYear" (toJson ay)
+        | .obj _ => (r.setObjVal! TaxKernel.K.«heldMonths».name (toJson hm)).setObjVal! TaxKernel.K.«acquiredYear».name (toJson ay)
         | _ => r
-      let stake := (optInt r ["stakeBp"]).getD d.stakeBp
+      let stake := (optInt r [TaxKernel.K.«stakeBp».name]).getD d.stakeBp
       match rs.acq.find? (fun x => x.kinds.contains d.kind && decide (a < x.before) && (x.onOrAfter == "" || decide (a ≥ x.onOrAfter))
           && (decide (x.stakeBelowBp < 0) || decide (stake < x.stakeBelowBp))) with
       | none => (d1, r1)
@@ -333,31 +336,31 @@ def acqAdjust (rs : Rules) (g : CanonGlobal) : CanonGlobal :=
         | .gainShareOfProceeds bp => ({ d1 with cost := d1.proceeds - mulBp d1.proceeds bp - d1.costs }, r1)
   let pairs := (g.disposals.zipIdx.map fun (d, i) => one d (ra.getD i Json.null))
   let raw' := match g.raw with
-    | .obj _ => g.raw.setObjVal! "disposals" (Json.arr (pairs.map (·.2)).toArray)
+    | .obj _ => g.raw.setObjVal! TaxKernel.K.«disposals».name (Json.arr (pairs.map (·.2)).toArray)
     | _ => g.raw
   { g with disposals := pairs.map (·.1), raw := raw' }
 
 /-- concept `purchaserStatus` on a purchase: the buyer is a non-resident or foreign buyer for the statute's purchase
 rules when the status is one the country lists (`purchaserForeign`); a line without the key is returned unchanged -/
 def buyerAdjust (rs : Rules) (g : CanonGlobal) : CanonGlobal :=
-  let ra := (arrField g.raw "purchases").toList
-  if rs.purchaserForeign.isEmpty || !(ra.any fun r => (optStr r ["purchaserStatus"]).isSome) then g else
+  let ra := (TaxKernel.K.«purchases».arr g.raw).toList
+  if rs.purchaserForeign.isEmpty || !(ra.any fun r => (optStr r [TaxKernel.K.«purchaserStatus».name]).isSome) then g else
   let one (p : Purchase) (r : Json) : Purchase × Json :=
-    match optStr r ["purchaserStatus"] with
+    match optStr r [TaxKernel.K.«purchaserStatus».name] with
     | none => (p, r)
     | some s =>
       let nr := rs.purchaserForeign.contains s
-      ({ p with nonResident := nr }, match r with | .obj _ => r.setObjVal! "nonResident" (toJson nr) | _ => r)
+      ({ p with nonResident := nr }, match r with | .obj _ => r.setObjVal! TaxKernel.K.«nonResident».name (toJson nr) | _ => r)
   let pairs := g.purchases.zipIdx.map fun (p, i) => one p (ra.getD i Json.null)
   let raw' := match g.raw with
-    | .obj _ => g.raw.setObjVal! "purchases" (Json.arr (pairs.map (·.2)).toArray)
+    | .obj _ => g.raw.setObjVal! TaxKernel.K.«purchases».name (Json.arr (pairs.map (·.2)).toArray)
     | _ => g.raw
   { g with purchases := pairs.map (·.1), raw := raw' }
 
 /-- the statutes of the acquisition-date rules that touched a line, listed as a note -/
 def acqNotes (rs : Rules) (g : CanonGlobal) : List String :=
-  let ra := (arrField g.raw "disposals").toList
-  if !(ra.any fun r => (optStr r ["acquisitionDate"]).isSome) || rs.acq.isEmpty then [] else
+  let ra := (TaxKernel.K.«disposals».arr g.raw).toList
+  if !(ra.any fun r => (optStr r [TaxKernel.K.«acquisitionDate».name]).isSome) || rs.acq.isEmpty then [] else
   ["disposals: acquisitionDate read (holding period from it; " ++ String.intercalate "; " (rs.acq.map (·.statute)) ++ ")"]
 
 def rules (_yr : String) : Rules :=
@@ -396,6 +399,7 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 -- 소득세법 제118조의9~제118조의11, 지방세법 제103조의3 제8항 guards (2025/2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bandsTax [(0, 0), (2500000, 2200), (302500000, 2750)] 2500000 == 0
 #guard bandsTax [(0, 0), (2500000, 2200), (302500000, 2750)] 302500000 == 66000000
 #guard bandsTax [(0, 0), (2500000, 2200), (302500000, 2750)] 402500000 == 93500000
@@ -408,3 +412,32 @@ def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, yea
 #guard krExitHoldingQualifies { kind := .listedShares, value := 5000000000 } (Json.mkObj [("stakeBp", toJson (500 : Int)), ("foreign", toJson true)]) == false
 
 end KrGlobal.CxxConcepts
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: 10000 bp = 100 %, so 2,000 bp of 250,000 is 50,000)
+example : KrGlobal.CxxConcepts.mulBp 250000 2000 = 50000 := by decide
+-- provenance: property (independent expected value: 10000 bp = 100 % leaves the amount unchanged)
+example : KrGlobal.CxxConcepts.mulBp 12345 10000 = 12345 := by decide
+-- provenance: property (independent expected value: 1 bp of 10,000 is 1)
+example : KrGlobal.CxxConcepts.mulBp 10000 1 = 1 := by decide
+-- provenance: property (independent expected value: rounding to the nearest unit, 1 x 0.4999 = 0.4999 -> 0 and 1 x 0.5001 = 0.5001 -> 1)
+example : KrGlobal.CxxConcepts.mulBp 1 4999 = 0 := by decide
+example : KrGlobal.CxxConcepts.mulBp 1 5001 = 1 := by decide
+-- provenance: property (independent expected value: hand calculation for marginal bands (lower bound, bp): 10 % of the first 10,000 + 20 % of the next 15,000 = 1,000 + 3,000)
+example : KrGlobal.CxxConcepts.bandsTax [(0, 1000), (10000, 2000)] 25000 = 4000 := by decide
+-- provenance: property (independent expected value: an amount inside the first band pays only that band's rate, 10 % of 8,000)
+example : KrGlobal.CxxConcepts.bandsTax [(0, 1000), (10000, 2000)] 8000 = 800 := by decide
+-- provenance: property (independent expected value: a zero-rate first band up to 10,000, then 20 % of 5,000 = 1,000)
+example : KrGlobal.CxxConcepts.bandsTax [(0, 0), (10000, 2000)] 15000 = 1000 := by decide
+-- provenance: property (independent expected value: calendar, 15 Jan 2020 to 14 Mar 2021 is 13 whole months; the 14th completes on 15 Mar 2021)
+#guard KrGlobal.CxxConcepts.monthsBetween "2020-01-15" "2021-03-14" == 13
+#guard KrGlobal.CxxConcepts.monthsBetween "2020-01-15" "2021-03-15" == 14
+-- provenance: property (independent expected value: calendar, ten years are 120 months)
+#guard KrGlobal.CxxConcepts.monthsBetween "2016-07-01" "2026-07-01" == 120
+-- provenance: property (independent expected value: calendar, an end date before the start has no whole month (documented as 0))
+#guard KrGlobal.CxxConcepts.monthsBetween "2025-06-30" "2025-06-01" == 0
+-- provenance: property (independent expected value: schema, dates are YYYY-MM-DD; another form is unreadable (documented as 0))
+#guard KrGlobal.CxxConcepts.monthsBetween "2025-6-1" "2026-01-01" == 0
+#guard KrGlobal.CxxConcepts.monthsBetween "2025-01-01" "2026-6-1" == 0
+-- B1 helper tests: end

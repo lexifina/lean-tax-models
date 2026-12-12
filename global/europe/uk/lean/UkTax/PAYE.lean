@@ -105,6 +105,7 @@ def payeRun (per : Nat) (ps : List PayePayment) : List (Int × Int) :=
     (cum, (if x.w1 then Lprev else L'), x.period, out ++ [(due, if x.w1 then due else L')])
   (ps.foldl step (0, 0, 0, [])).2.2.2
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Para 4.3.1's worked constants: "(500 x £10 / 52 (rounded to 1p above) = £ 96.16", "(500 x £10 / 12 (rounded to
 1p above) = £416.67"; code 1257L a month: 2 × £416.67 + £214.92 = £1,048.26. -/
 theorem freePay_examples :

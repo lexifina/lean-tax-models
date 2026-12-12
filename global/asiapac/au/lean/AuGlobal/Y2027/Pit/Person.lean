@@ -1,6 +1,6 @@
 import AuGlobal.Y2027.Pit.Params
 
--- Copied from the vendored 1.x `AuTax/Person.lean` (namespace AuTax27); only the
+-- Copied from the vendored 1.x `AuTax/Person.lean` by y2026/tools/pit_copy.py (namespace AuTax27); only the
 -- 2027 parameters are patched (marked `-- Y2027`). Never edit the vendored original.
 /-!
 # One person: taxable income, basic income tax, offsets, levies (ITAA 1997 s. 4-10)

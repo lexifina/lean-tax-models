@@ -1,11 +1,12 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Djibouti: impôt sur les traitements et salaires (ITS) and employee CNSS, tax years 2025 and 2026
 
 Official sources (Journal officiel de la République de Djibouti, journalofficiel.dj):
-* Code général des impôts, Loi n° 42/AN/08/6ème L (JO spécial n° 3 du 22/04/2009; copy
-  SHA-256 `8f4eed1f1c53eb40`):
+* Code général des impôts, Loi n° 42/AN/08/6ème L (JO spécial n° 3 du 22/04/2009; held copy
+  `exchange/law/DJ/dj_cgi_2008.html`, SHA-256 `8f4eed1f1c53eb40`):
   - Art. 1: "Il est établi un impôt sur les traitements, indemnités, émoluments, salaires, pensions et rentes viagères."
   - Art. 3: "Sont passibles de l'impôt prévu à l'article 1er : 1) toute personne percevant des revenus salariaux en
     Djibouti ... 2) toute personne percevant des pensions ou rentes viagères."
@@ -18,16 +19,16 @@ Official sources (Journal officiel de la République de Djibouti, journalofficie
   - Art. 14: "Pour le calcul de l'impôt toute fraction de revenu inférieur à 5.000 FD est négligée."
 * Loi de finances n° 111/AN/20/8ème L (budget initial 2021) art. 6: prior art. 15 wording with 50,000 FD threshold
   (retained only behind optional input flag `itsThreshold50000: true`).
-* Loi de finances n° 142/AN/21/8ème L (budget initial 2022, JO du 31/12/2021; copy,
+* Loi de finances n° 142/AN/21/8ème L (budget initial 2022, JO du 31/12/2021; held copy `exchange/law/DJ/dj_lf2022.html`,
   SHA-256 `a03bd86d1fb81cf2`) art. 7 rewriting CGI art. 15: monthly brackets 0-30,000 (2 %), 30,000-50,000 (12 %),
   50,001-150,000 (15 %), 150,001-300,000 (22 %), 300,001-600,000 (25 %), 600,001-1,000,000 (30 %), 1,000,001-2,000,000
   (35 %), above 2,000,001 (45 %). Unchanged through LFR 2025 (Loi 189/AN/25) and LF 2026 (Loi 203/AN/25, JO du
-  31/12/2025; copy).
-* Arrêté n° 2015-605/PR/MTRA art. 1 (JO n° 19 du 15/10/2015; copy, SHA-256
+  31/12/2025; held copy `exchange/law/DJ/dj_lf2026.html`).
+* Arrêté n° 2015-605/PR/MTRA art. 1 (JO n° 19 du 15/10/2015; held copy `exchange/law/DJ/dj_cnss605_adj16.html`, SHA-256
   `4d961efcb586f1d8`): "Les rémunérations mensuelles entrant en compte pour la détermination de l'assiette des
   cotisations dues à la Caisse Nationale de Sécurité Sociale, sont déplafonnées en ce qui concerne les régimes de
   retraites. Elles sont plafonnées à 400.000 FDJ pour les autres régimes." (400,000 FDJ/month = 4,800,000 FDJ/year.)
-* Décret n° 2020-208/PR/MTRA art. 4 (JO n° 15 du 13/08/2020; copy, SHA-256
+* Décret n° 2020-208/PR/MTRA art. 4 (JO n° 15 du 13/08/2020; held copy `exchange/law/DJ/dj_cnss208_adj16.html`, SHA-256
   `2697294c5e7c38dc`): Régime Général employee rates = retraite 4 % (uncapped) + assurance maladie obligatoire (soins)
   2 % (capped at 400,000 FDJ/month = 4,800,000 FDJ/year). Unchanged in 2025 and 2026.
 -/
@@ -38,6 +39,9 @@ open TaxKernel
 /-- CGI art. 15 (LF 2022 art. 7), monthly. -/
 def sched : Schedule := Schedule.ofList
   [(0, 200), (30000, 1200), (50000, 1500), (150000, 2200), (300000, 2500), (600000, 3000), (1000000, 3500), (2000000, 4500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def threshold2021 : Int := 50000
 
 /-- CNSS salarié Régime Général (Arrêté 2015-605 art. 1; Décret 2020-208 art. 4):
@@ -50,9 +54,10 @@ def cnssWorker (w : Int) : Int :=
   let pw := pos w
   divR .down (pw * cnssRetraiteBp + min pw cnssCapYear * cnssSoinsBp) 10000
 /- Combined Régime Général below cap: 5,5 + 8,2 + 8 = 21,7 %; retraite 8 = 4 + 4. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 550 + 820 + 800 = 2170 ∧ 2 * cnssRetraiteBp = 800 ∧ cnssWorker 1200000 = 72000
 
-/-- model review, 2 Dec 2026. Loi n° 109/AN/15/7ème L art. 1 (copy), amending
+/-- model review, 2 Dec 2026. Loi n° 109/AN/15/7ème L art. 1 (held copy `exchange/law/DJ/dj_amu109_adj16.html`), amending
 Loi n° 24/AN/14/7ème L (assurance maladie universelle): "Les retraités et les bénéficiaires des pensions de survivants
 ayant une pension supérieure à 150 000 fdj par trimestre verseront à l'organisme gestionnaire, une contribution à l'AMU
 de 3% du montant de leur pension par voie de retenue sur les pensions ; Les retraités ayant une pension inférieure à
@@ -63,6 +68,7 @@ def amuQuarterFloor : Int := 150000
 def amuPension (p : Int) : Int :=
   let pp := pos p
   if pp > 4 * amuQuarterFloor then divR .down (pp * amuPensionBp) 10000 else 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amuPension 600000 = 0 ∧ amuPension 8915625 = 267468 ∧ amuPension 928125 = 27843
 
 /-- CGI arts. 14-15: monthly taxable remuneration truncated down to a multiple of 5,000 FDJ before applying `sched`. -/
@@ -95,16 +101,19 @@ def out (c : Canon) : Out :=
     (unsupported := unsup ++ ["remuneration and pensions paid evenly over 12 months (ITS is monthly, CGI art. 9)"])
 
 def country : Country := { code := "DJ", name := "Djibouti (ITS)", currency := "DJF", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Hand-computed: 200 000 FD a month: 600 + 2 400 + 15 000 + 11 000 = 29 000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard itsMonth false 200000 = 29000
 /- The 2021 sentence would make 50 000 a month tax-free and 50 001 pay 3 000: a 3 000 FD notch. -/
 #guard itsMonth true 50000 = 0 ∧ itsMonth true 50001 = 3000 ∧ itsMonth false 50000 = 3000
 
 /- No annual reconciliation (the tax is on each month's pay, CGI art. 15): 2 400 000 FD paid evenly costs 12 x 29 000
    = 348 000; paid in one month it costs 776 000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 12 * itsMonth false 200000 = 348000 ∧ itsMonth false 2400000 = 776000
 
 end DjTax

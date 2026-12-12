@@ -1,4 +1,5 @@
 import CzGlobal.EmployerMonthly
+import TaxKernel.Keys
 
 namespace CzGlobal.EmployerDuty
 open Lean TaxKernel TaxKernel.Global
@@ -22,14 +23,14 @@ private def premium (year : Nat) (input : CanonGlobal) (profile : Json) : Except
       !(input.household.str? "czEmployerClaimMode" == some "full") &&
       !["czEmployerForeignInsurance", "czEmployerExemptEmployment", "czEmployerMultipleEmployment",
         "czEmployerDisabilitySheltered", "czEmployerOtherPensionBase"].any (fun key => (input.household.bool? key).getD false) &&
-      (← (← profile.getObjVal? "scope").getStr?) == "soleInsuredEmployeeABNoRelief" do
+      (← (← profile.getObjVal? TaxKernel.K.«scope».name).getStr?) == "soleInsuredEmployeeABNoRelief" do
     throw "requires the sole insured employee, classes (a)/(b) only, no relief or conflicting ordinary profile"
   let worker := input.household.adults.head!
-  let months ← (← profile.getObjVal? "months").getArr?
+  let months ← (← profile.getObjVal? TaxKernel.K.«months».name).getArr?
   unless months.size == 12 && worker.wages > 0 do
     throw "requires twelve final monthly bases and positive annual wages"
   let mut previous : Nat × Nat := (0, 0)
-  if (profile.getObjVal? "precedingOrdinaryMinutes").isOk || (profile.getObjVal? "precedingCategoryBMinutes").isOk then
+  if (profile.getObjVal? TaxKernel.K.«precedingOrdinaryMinutes».name).isOk || (profile.getObjVal? TaxKernel.K.«precedingCategoryBMinutes».name).isOk then
     previous := (← minutes profile "precedingOrdinaryMinutes", ← minutes profile "precedingCategoryBMinutes")
   let mut totalBase := 0
   let mut totalDue := 0
@@ -38,10 +39,10 @@ private def premium (year : Nat) (input : CanonGlobal) (profile : Json) : Except
   let mut productBaseKnown := true
   for index in [:months.size] do
     let month := months[index]!
-    let base : Int := Int.ofNat (← (← month.getObjVal? "base").getNat?)
+    let base : Int := Int.ofNat (← (← month.getObjVal? TaxKernel.K.«base».name).getNat?)
     let ordinary ← minutes month "ordinaryMinutes"
     let special ← minutes month "categoryBMinutes"
-    let duty ← match month.getObjVal? "mandatoryProductDuty" with
+    let duty ← match month.getObjVal? TaxKernel.K.«mandatoryProductDuty».name with
       | .ok value => value.getBool?
       | .error _ => if year == 2026 then throw "missing 2026 monthly product-duty status" else pure false
     if duty && (year != 2026 || ordinary + special == 0) then throw "inconsistent monthly product duty"
@@ -57,7 +58,7 @@ private def premium (year : Nat) (input : CanonGlobal) (profile : Json) : Except
       -- 324/2025 Sb. §2(h), §3(1),(3): each established calendar period has its own amount and deadline.
       if assessed == base then
         let amount := ceilDiv (4 * base) 100
-        periods := periods.push (entry.setObjVal! "amountCZK" (toJson amount))
+        periods := periods.push (entry.setObjVal! TaxKernel.K.«amountCZK».name (toJson amount))
         knownProductTotal := knownProductTotal + amount
       else
         periods := periods.push entry
@@ -77,7 +78,7 @@ private def premium (year : Nat) (input : CanonGlobal) (profile : Json) : Except
   return ⟨totalDue, knownProductTotal, periods, productBaseKnown⟩
 
 private def profile? (input : CanonGlobal) : Option Json :=
-  (input.household.raw.getObjVal? "czEmployerABMonths").toOption
+  (input.household.raw.getObjVal? TaxKernel.K.«czEmployerABMonths».name).toOption
 
 private def employerSocial (item : Charge) : Bool :=
   item.oecd == .sscEmployer && item.tax == Social.c0.name
@@ -106,8 +107,8 @@ private def wrap (model : GlobalModel) : GlobalModel :=
       if year == 2026 then
         if let .ok ledger := household.raw.getObjVal? derivedKey then
           if ledger != Json.null then
-            if let .ok detail := output.getObjVal? "detail" then
-              return output.setObjVal! "detail" (detail.setObjVal! "czPrivateRetirementProduct" ledger)
+            if let .ok detail := output.getObjVal? TaxKernel.K.«detail».name then
+              return output.setObjVal! TaxKernel.K.«detail».name (detail.setObjVal! TaxKernel.K.«czPrivateRetirementProduct».name ledger)
       return output
     families := model.families.map fun family =>
       if family.name != "2200/3000 employer contributions" then family else

@@ -1,4 +1,6 @@
 import BiGlobal.VehicleAnnual
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Burundi national accommodation consumption tax. Handwritten extension.
@@ -28,12 +30,12 @@ def optionalType (j : Lean.Json) (key : String) (accept : Lean.Json → Bool) : 
   | .ok value => accept value
 
 def rawFactsSupported (g : CanonGlobal) (i : Nat) : Bool :=
-  let row := (arrField g.raw "consumption").getD i Lean.Json.null
+  let row := (TaxKernel.K.«consumption».arr g.raw).getD i Lean.Json.null
   optionalType row "amount" (fun v => match v with | .num _ => true | _ => false) &&
   optionalType row "date" (fun v => match v with | .str _ => true | _ => false) &&
     optionalType row "sub" (fun v => match v with | .str _ => true | _ => false) &&
     optionalType row "imported" (fun v => match v with | .bool _ => true | _ => false) &&
-    (match row.getObjVal? "imported" with
+    (match row.getObjVal? TaxKernel.K.«imported».name with
      | .ok _ => true
      | .error _ => optionalType g.raw "importedGoods" (fun v => match v with
          | .arr xs => xs.all (fun x => match x with | .str _ => true | _ => false)

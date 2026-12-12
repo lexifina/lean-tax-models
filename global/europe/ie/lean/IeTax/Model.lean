@@ -1,4 +1,5 @@
 import IeTax.Params
+import TaxKernel.WellFormed
 
 /-!
 # Ireland 2025: income tax, USC, PRSI and benefits, built from TaxKernel parts
@@ -174,6 +175,9 @@ def bandIncrease (inc1 inc2 : Int) : Int := min bandIncreaseCap (pos (min inc1 i
 /-- s. 466A(6): the home carer credit reduced by half the carer spouse's income above €7,200. -/
 def homeCarerCr : Credit := { full := homeCarerCredit, start := homeCarerIncomeLimit, num := 1, den := 2 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem homeCarerCr_valid : TaxKernel.Credit.wf homeCarerCr = true := by decide
+
 def jointIT (p1 p2 : Person) (kids : Nat) (y : YP := yp2025)
     (homeCarerStatus : String := "") (homeCarerSpouse : Option Nat := none)
     (homeCarerPreviousCredit : Int := 0) (homeCarerRuleYear : Nat := 0) : ITResult :=
@@ -238,8 +242,17 @@ def Person.relevantIncome (p : Person) : Int := pos p.se + pos p.dividends + pos
 
 /-- USC as a kernel `Contribution`: nothing up to €13,000, the whole income above (`floor`). -/
 def uscStd : Contribution := { name := "USC", sched := uscSchedule, floor := uscExempt + 1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem uscStd_valid : TaxKernel.Contribution.wf uscStd = true := by decide
 def uscRed : Contribution := { name := "USC (70+)", sched := uscReducedSchedule, floor := uscExempt + 1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem uscRed_valid : TaxKernel.Contribution.wf uscRed = true := by decide
 def uscSurcharge : Surcharge := Surcharge.above uscSurchargeRate uscSurchargeFrom
+
+-- provenance: property (well-formedness of the parameter record)
+theorem uscSurcharge_valid : TaxKernel.Surcharge.wf uscSurcharge = true := by decide
 
 /-- USC with a given pair of schedules (standard, reduced): the 2025 law by default; the checks also use 2026. -/
 def uscWith (std red : Schedule) (p : Person) (ruleYear : Nat := 2025) : Int :=

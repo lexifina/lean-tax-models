@@ -5,10 +5,10 @@ import CYTax
 /-!
 # Cyprus 2025: employer contributions (2200)
 
-* Social Insurance Law 59(Ι)/2010 (cylaw as of 2025-09-12, 1.x) art. 5(1)(στ):
+* Social Insurance Law 59(Ι)/2010 (cylaw as of 2025-09-12, 1.x `law/si_59_2010_as_of_2025-09-12.txt`) art. 5(1)(στ):
   "23,1%, από το οποίο 8,9% καταβάλλεται από τον μισθωτό, 8,9% από τον εργοδότη" from 2024; the proviso lets the rates
   of the actuarial study apply: the 1.x model applies 8,8 % to the employee (its FINDINGS F1), and the employer's
-  share is taken at the same 8,8 %, on earnings up to the 1.x ceiling `CYTax.siCeiling` (€66.612).
+  share is taken at the same 8,8 % (grade B), on earnings up to the 1.x ceiling `CYTax.siCeiling` (€66.612).
 * General Healthcare System Law 89(Ι)/2001 art. 19(1)(β): "κάθε εργοδότης σε ποσοστό 2,90% επί των αποδοχών κάθε
   μισθωτού του". Article 19(4)(α) limits only "του εισφορέα που αναφέρονται στις παραγράφους (α), (γ), (δ), (ε) και (ζ)"
   to "εκατόν ογδόντα χιλιάδων ευρώ (€180.000)"; employer paragraph (β) is outside that list. The 2025 and 2026 employer
@@ -80,6 +80,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => a.wages > 0 && a.age >= 65) then
     ["Social Insurance Law art. 16: contribution after ordinary pensionable age not computed; eligibility extension to at most age 68 and exact birthday are not inputs"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (employerContributions "" "" "" "" "" 66612
   { id := "t", household := { id := "t", adults := [{ age := 40, wages := 100000 }] } }).map (·.relieved)
     == [66612, 100000, 66612, 66612, 100000]

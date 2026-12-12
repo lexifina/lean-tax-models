@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # King County, Washington, ordinary real-property annual levy
@@ -2165,14 +2167,14 @@ def levyRate (year : Nat) (code : String) : Option Int :=
   | _, _ => none
 
 def facts (g : CanonGlobal) (i : Nat) : Json :=
-  (arrField g.raw "assets").getD i Json.null
+  (TaxKernel.K.«assets».arr g.raw).getD i Json.null
 
 def applicableRate (g : CanonGlobal) (a : Asset) (i : Nat) : Option Int :=
   let j := facts g i
   if a.region == "WA-KING" && a.kind.isRealEstate && a.assessed >= 0 &&
-      strField j "usKingTaxStatus" == "T" &&
-      strField j "usKingReceivableType" == "R" then
-    levyRate g.year (strField j "usKingLevyCode")
+      TaxKernel.K.«usKingTaxStatus».str j == "T" &&
+      TaxKernel.K.«usKingReceivableType».str j == "R" then
+    levyRate g.year (TaxKernel.K.«usKingLevyCode».str j)
   else none
 
 def property : Family :=
@@ -2183,7 +2185,7 @@ def property : Family :=
       | some rate => [charge .propertyRecurrent "King County real property tax"
           (pos a.assessed) id (fun base => divR .down (base * rate) 100000000)
           (event := s!"asset {i+1}") (level := .local)
-          (statute := s!"RCW 84.52.010(1)-(3), 84.56.010; WAC 458-19-005(2)(n); King County Assessor {g.year} levy code {strField (facts g i) "usKingLevyCode"}; ordinary certified taxable assessed value supplied; separate special assessments excluded")] }
+          (statute := s!"RCW 84.52.010(1)-(3), 84.56.010; WAC 458-19-005(2)(n); King County Assessor {g.year} levy code {TaxKernel.K.«usKingLevyCode».str (facts g i)}; ordinary certified taxable assessed value supplied; separate special assessments excluded")] }
 
 def families : List Family := [property]
 
@@ -2198,7 +2200,7 @@ def wrapLa (fs : List Family) : List Family := fs.map fun f =>
         let js := keep.map fun (_,i) => facts g i
         let g' : CanonGlobal := { g with
           assets := keep.map (·.1)
-          raw := g.raw.setObjVal! "assets" (Json.arr js.toArray) }
+          raw := g.raw.setObjVal! TaxKernel.K.«assets».name (Json.arr js.toArray) }
         f.run args g' pit }
 
 end UsGlobal.KingProperty

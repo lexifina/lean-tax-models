@@ -1,6 +1,8 @@
 import NaGlobal.Y2026.Pit
 import NaGlobal.PensionAttribution
 import NaGlobal.MsdPayroll
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NaGlobal.Msd
 open TaxKernel TaxKernel.Global
@@ -13,23 +15,23 @@ def assessmentBase (year : Nat) (monthlyMaximum : Int) (employee : Adult) (data 
   let registration := match ← MsdPayroll.registrationDate data with
     | none => 0
     | some (registered, month) => 12 * registered + month - (12 * year + 2)
-  let .ok months := data.getObjVal? "msdAssessmentYearBasicWagesByMonth" | do
+  let .ok months := data.getObjVal? TaxKernel.K.«msdAssessmentYearBasicWagesByMonth».name | do
     if registration > 1 && employee.wages > 0 && employee.age < 65 then
       throw "March through February basic wages needed for the stated registration date"
     return annualBasicWage monthlyMaximum employee
   let .arr values := months | throw "March through February basic wages must be an array"
   if values.size != 12 then throw "monthly basic wages must cover March through February"
-  if let .ok calendar := data.getObjVal? "allRegisteredEmployerBasicWagesByMonth" then
+  if let .ok calendar := data.getObjVal? TaxKernel.K.«allRegisteredEmployerBasicWagesByMonth».name then
     let .arr earlier := calendar | throw "calendar and assessment-year monthly wage records cannot be reconciled"
     if earlier.size != 12 || !MsdPayroll.sameWages (earlier.extract 2 12) (values.extract 0 10) then
       throw "calendar and assessment-year basic wages differ in the common March through December period"
-  let mut record := Lean.Json.mkObj [("age", data.getObjValD "age"), ("basicWagesByMonth", months)]
-  if let .ok pattern := data.getObjVal? "msdWorkPattern" then record := record.setObjVal! "msdWorkPattern" pattern
+  let mut record := Lean.Json.mkObj [("age", data.getObjValD TaxKernel.K.«age».name), ("basicWagesByMonth", months)]
+  if let .ok pattern := data.getObjVal? TaxKernel.K.«msdWorkPattern».name then record := record.setObjVal! TaxKernel.K.«msdWorkPattern».name pattern
   let (_, ticks, _) ← MsdPayroll.workerInPeriod ⟨500, monthlyMaximum, 500, monthlyMaximum⟩ record (.ok registration) "March through February"
   return ticks / 12
 
 def assessments (year : Nat) (monthlyMaximum : Int) (household : Canon) :=
-  let records := arrField household.raw "adults"
+  let records := TaxKernel.K.«adults».arr household.raw
   household.adults.zipIdx.map fun (adult, index) => assessmentBase year monthlyMaximum adult (records[index]?.getD Lean.Json.null)
 
 def assessmentNotes (bases : List (Except String Rat)) : List String :=
@@ -65,27 +67,27 @@ def employerCharge (twelfths : Rat) (basis event : String) (bearer : Bearer) : C
 
 def householdBase (bands : MsdPayroll.Bands) (input : CanonGlobal) (employee : Adult) (index : Nat) : Except String (Rat × String) := do
   let data := adultJson input index
-  let mut record := Lean.Json.mkObj [("age", data.getObjValD "age")]
+  let mut record := Lean.Json.mkObj [("age", data.getObjValD TaxKernel.K.«age».name)]
   for key in ["annualBasicWage", "msdRegistrationDate", "msdWorkPattern"] do
     if let .ok value := data.getObjVal? key then record := record.setObjVal! key value
-  let seasonal := record.getObjValD "msdWorkPattern" == Lean.Json.str "requiredPartOfEachYear"
+  let seasonal := record.getObjValD TaxKernel.K.«msdWorkPattern».name == Lean.Json.str "requiredPartOfEachYear"
   let spread := "; GN 198/1995 reg. 5(5)(b): total qualifying basic wages for recurring part-year employment spread over the calendar year"
-  let .ok months := data.getObjVal? "allRegisteredEmployerBasicWagesByMonth" | do
+  let .ok months := data.getObjVal? TaxKernel.K.«allRegisteredEmployerBasicWagesByMonth».name | do
     if (← MsdPayroll.registrationMonth input.year data) > 0 then
       throw "monthly basic wages needed from the month of registration (GN 53/2008 para. 5)"
-    if (data.getObjVal? "basicWagesByMonth").isOk then throw "this household line needs wages across all registered employers, not an individual payer schedule"
-    if (data.getObjVal? "annualBasicWage").isOk then
+    if (data.getObjVal? TaxKernel.K.«basicWagesByMonth».name).isOk then throw "this household line needs wages across all registered employers, not an individual payer schedule"
+    if (data.getObjVal? TaxKernel.K.«annualBasicWage».name).isOk then
       let (_, ticks, _) ← MsdPayroll.worker input.year bands record
       return (ticks, if seasonal then spread else "; equal-month estimate from the employee's stated calendar-year basic wages across registered employers")
-    if let .ok pattern := data.getObjVal? "msdWorkPattern" then
+    if let .ok pattern := data.getObjVal? TaxKernel.K.«msdWorkPattern».name then
       if pattern != Lean.Json.str "ordinary" then throw "qualifying basic wages and a classified work pattern needed for the calendar year"
     return (if employee.age ≥ 65 || employee.wages ≤ 0 then 0 else (MsdPayroll.twelfths bands employee.wages : Rat), "")
-  if let .ok own := data.getObjVal? "basicWagesByMonth" then
+  if let .ok own := data.getObjVal? TaxKernel.K.«basicWagesByMonth».name then
     let consistent := match own, months with
       | .arr first, .arr second => MsdPayroll.sameWages first second
       | _, _ => false
     if !consistent then throw "this household line is for all registered employers together, not an individual payer schedule"
-  let (_, ticks, _) ← MsdPayroll.worker input.year bands (record.setObjVal! "basicWagesByMonth" months)
+  let (_, ticks, _) ← MsdPayroll.worker input.year bands (record.setObjVal! TaxKernel.K.«basicWagesByMonth».name months)
   return (ticks, if seasonal then spread else "; GN 198/1995 regs. 5, 8(b): monthly basic wages across the employee's registered employers for this calendar year")
 
 def householdNotes (bands : MsdPayroll.Bands) (input : CanonGlobal) : List String :=
@@ -129,6 +131,7 @@ def dated (models : DatedModel) : DatedModel :=
         wrap 2026 model country26 employer26 MsdPayroll.year26
       else model }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualBasicWage 11000 { age := 64, wages := 1 } == 6000
 #guard annualBasicWage 11000 { age := 65, wages := 120000 } == 0
 #guard (country25.compute { id := "floor", adults := [{ wages := 5999 }] }).employeeSocial == 54

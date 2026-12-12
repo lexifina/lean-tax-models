@@ -2,34 +2,36 @@ import LrTax.Basic
 import LrGlobal.Pensions
 import LrGlobal.Dividends
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace LrGlobal.InvestmentGains
 open Lean TaxKernel TaxKernel.Global
 
 def resident (facts : CanonGlobal) (owner : Nat) : Bool :=
-  let adult := (arrField facts.household.raw "adults")[owner]?.getD Json.null
-  boolField facts.raw "taxResident" true && boolField facts.household.raw "taxResident" true &&
-    boolField adult "taxResident" true
+  let adult := (TaxKernel.K.«adults».arr facts.household.raw)[owner]?.getD Json.null
+  TaxKernel.K.«taxResident».bool facts.raw true && TaxKernel.K.«taxResident».bool facts.household.raw true &&
+    TaxKernel.K.«taxResident».bool adult true
 
 def sale (facts : CanonGlobal) (line : Json) : Except String (Nat × Int) := do
   let disposal := parseDisposal line
   if !disposal.kind.isShares then throw "asset is not a listed or unlisted investment share"
-  if (line.getObjVal? "person").isOk && intField line "person" (-1) < 0 ||
+  if (line.getObjVal? TaxKernel.K.«person».name).isOk && TaxKernel.K.«person».int line (-1) < 0 ||
       disposal.person >= facts.household.adults.length then throw "seller is not a household adult"
   if !resident facts disposal.person then throw "nonresident seller"
-  if boolField line "buyerConnected" || boolField line "donatedToCharity" || boolField line "personalUse" ||
-      !(strField line "acquiredBy").isEmpty && strField line "acquiredBy" != "purchase" ||
-      intField line "marketValueAtDisposal" > disposal.proceeds then
+  if TaxKernel.K.«buyerConnected».bool line || TaxKernel.K.«donatedToCharity».bool line || TaxKernel.K.«personalUse».bool line ||
+      !(TaxKernel.K.«acquiredBy».str line).isEmpty && TaxKernel.K.«acquiredBy».str line != "purchase" ||
+      TaxKernel.K.«marketValueAtDisposal».int line > disposal.proceeds then
     throw "transfer or acquisition needs a separate valuation or basis rule"
-  if disposal.proceeds <= 0 || intField line "cost" (-1) < 0 then
+  if disposal.proceeds <= 0 || TaxKernel.K.«cost».int line (-1) < 0 then
     throw "give positive cash proceeds and an explicit nonnegative tax cost"
-  if intField line "costs" != 0 || disposal.indexBp != 10000 then
+  if TaxKernel.K.«costs».int line != 0 || disposal.indexBp != 10000 then
     throw "separate transaction costs or basis adjustments are not computed"
   return (disposal.person, disposal.proceeds - disposal.cost)
 
 def inTaxYear (year : Nat) (line : Json) : Except String Bool := do
-  if !(parseDisposal line).kind.isShares || !(line.getObjVal? "date").isOk then return true
-  let date := strField line "date"
+  if !(parseDisposal line).kind.isShares || !(line.getObjVal? TaxKernel.K.«date».name).isOk then return true
+  let date := TaxKernel.K.«date».str line
   let [yearText, monthText, dayText] := date.splitOn "-" | throw "share sale date is unreadable"
   unless yearText.length == 4 && monthText.length == 2 && dayText.length == 2 do
     throw "share sale date is unreadable"
@@ -37,7 +39,7 @@ def inTaxYear (year : Nat) (line : Json) : Except String Bool := do
   return saleYear == year
 
 def annualNet (facts : CanonGlobal) : Except String (List Int × Bool) := do
-  let lines := (arrField facts.raw "disposals").toList
+  let lines := (TaxKernel.K.«disposals».arr facts.raw).toList
   if facts.entity == .company || lines.isEmpty then return ([], false)
   if facts.household.capitalGains != 0 then throw "both aggregate capitalGains and disposal records supplied"
   let dated ← lines.mapM fun line => do return (line, ← inTaxYear facts.year line)

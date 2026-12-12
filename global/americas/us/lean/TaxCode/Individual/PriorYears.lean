@@ -1,10 +1,10 @@
 import TaxCode.Individual.Form1040
 
 /-!
-# Tax years 2022, 2023 and 2024 (test set copy only; round 3 of the 38-model tests)
+# Tax years 2022, 2023 and 2024 (harness copy only; round 3 of the 38-model tests)
 
 The Form 1040 model in this folder is the 2025 return (as amended by Pub. L. 119-21). This module adds the **tax
-year as a parameter** for the earlier years, for the returns the comparison test set builds most often: **wages
+year as a parameter** for the earlier years, for the returns the comparison harness builds most often: **wages
 only** (single, head of household, married filing jointly; dependants), the standard deduction, the regular tax (Tax
 Table under $100,000, the §1(j) schedule above), the child tax credit and credit for other dependents (§24 as in
 force for 2018-2025 before Pub. L. 119-21: $2,000 per child, refundable part indexed), the earned income credit
@@ -161,6 +161,7 @@ def yearParams? (year : Nat) : Option YP :=
 
 /-! ## Checks against the printed Rev. Proc. tables (bases in cents) -/
 -- every printed base of Tables 1-3, 2022-2024 (a typo in the bracket ends or in the Rev. Proc. would fail here)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (y2022.single.b1, y2022.single.b2, y2022.single.b3, y2022.single.b4, y2022.single.b5, y2022.single.b6) =
   (102750, 480750, 1521350, 3464750, 4933550, 16271800)
 #guard (y2022.mfj.b2, y2022.mfj.b3, y2022.mfj.b4, y2022.mfj.b5, y2022.mfj.b6) = (961500, 3042700, 6929500, 9867100, 17425350)
@@ -172,6 +173,7 @@ def yearParams? (year : Nat) : Option YP :=
 #guard (y2024.mfj.b2, y2024.mfj.b3, y2024.mfj.b4, y2024.mfj.b5, y2024.mfj.b6) = (1085200, 3433700, 7822100, 11135700, 19666950)
 #guard (y2024.hoh.b2, y2024.hoh.b3, y2024.hoh.b4, y2024.hoh.b5, y2024.hoh.b6) = (724100, 1546900, 3741700, 5397700, 18195450)
 -- the maximum credits are the credit percentage times the earned income amount, rounded (as for 2025)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [y2022, y2023, y2024].all fun y => [0, 1, 2, 3].all fun k =>
   let p := y.eic k; roundDollar (p.cp * p.eia) 10000 = p.maxCredit
 
@@ -404,9 +406,11 @@ def compute (y : YP) (h : Household) : Result :=
 def exDividends : Household :=
   { filing := .mfj, head := { age := 40 }, spouse := some { age := 40 }, wages := 60000,
     ordinaryDividends := 20000, qualifiedDividends := 20000 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute y2023 exDividends).regular = y2023.line16 .mfj 32300
 
 -- 2024, single, $49,258 wages: taxable $34,658; Tax Table $3,920 (§1(j) schedule $3,920.46 + table midpoint)
+-- provenance: official-example (cited, unverified)
 #guard (compute y2024 { filing := .single, head := { age := 40 }, wages := 49258 }).ti = 34658
 
 
@@ -419,8 +423,10 @@ def amtHousehold (f : Filing) (w qd : Int) : Household :=
     ordinaryDividends := qd
     qualifiedDividends := qd }
 -- §22: single, 71, pension $17,168: 15 % x ($5,000 - ($17,168 - $7,500) / 2) = $24.90 -> $25
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard elderlyCredit { filing := .single, head := { age := 71 } } 17168 = 25
 def amtProbe (y : YP) (f : Filing) (w qd : Int) : Int := (compute y (amtHousehold f w qd)).amt
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [y2022, y2023, y2024].all fun y => [(Filing.single : Filing), .hoh, .mfj].all fun f =>
   [50000, 200000, 600000, 1000000, 3000000].all fun w => amtProbe y f w 0 = 0
 

@@ -2,17 +2,17 @@ import ChGlobal.Pit
 import TaxKernel.Global2
 
 /-!
-# CH 2025: Other family not reached (incomplete)
+# CH 2025: Other family not reached (grade C)
 
-* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
+* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read in the P7 pass; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
 * 6000 Other taxes recorded by the registry (Kirchensteuer (ZH); Personalsteuer (ZH CHF 24)): tried the registry's row (background, not a read text); not modelled; would unlock: the statutes named in the registry row
 
-* **5200 triage**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed; national vs municipal frame to be recorded with the act
+* **5200 triage (pass 7)**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed (R1 Europe pass 7); national vs municipal frame to be recorded with the act
 
-* **6000 triage**: model (small): Kirchensteuer ZH (multiplier of the cantonal simple tax) and Personalsteuer CHF 24
+* **6000 triage (pass 7)**: model (small): Kirchensteuer ZH (multiplier of the cantonal simple tax) and Personalsteuer CHF 24
 
 
-## 5200 Verkehrsabgabe (Kanton Zürich) (kernel 2.5.0)
+## 5200 Verkehrsabgabe (Kanton Zürich) (pass 13, kernel 2.5.0, grade B)
 Source: Kanton Zürich, Strassenverkehrsamt, "Verkehrsabgabe für Auto & Kleinbus" (official guide; the VAG and VAV texts were not read).
 * the yearly tax on cars, minibuses and light motor vehicles up to 3,5 t is the sum of an amount for the cylinder capacity (field 37) and one for the total weight (field 33)
 * cylinder capacity: up to 1 200 cm3 CHF 69; then 88, 108, 128, 148 for each further 200 cm3 to 2 000; 2 001-2 500 CHF 208; then +150 per 500 cm3 to 6 000 (1 258); then +300 per 1 000 cm3 to 11 000 (2 758); +300 per further started 1 000 cm3
@@ -21,11 +21,12 @@ Source: Kanton Zürich, Strassenverkehrsamt, "Verkehrsabgabe für Auto & Kleinbu
 * Hand check (case ch-veh): petrol car of 1 984 cm3 and 1 950 kg total weight: 148 + 160 = CHF 308
 
 
-## 6000 Personalsteuer (Stadt Zürich) and Kirchensteuer (ZH) (incomplete)
-Source: Steuergesetz des Kantons Zürich (LS 631.1, Nachtrag 127) §§ 199-201.
+## 6000 Personalsteuer (Stadt Zürich) and Kirchensteuer (ZH) (gap pass, grade C)
+Source: Steuergesetz des Kantons Zürich (LS 631.1, Nachtrag 127, `ch/law/stgzh_127.txt`) §§ 199-201.
 * § 199 (1): the political municipalities levy a Personalsteuer on the taxable natural persons resident in their area; (2) spouses each owe it in full; (3) from the year of majority
 * § 200: the Personalsteuer is Fr. 24. Computed inside the 1.x line (ChTax.Basic: + Personalsteuer 24 per adult); no second charge; OECD heading 6000 (guide § 85: taxes on individuals in the form of a poll tax)
-* § 201 (1): the parishes (Kirchgemeinden) of the cantonal church corporations may levy taxes under this act: OECD Revenue Statistics Interpretative Guide (Revenue Statistics 2021 edition, copy of 2022-12-15) § 6: church taxes are included only in countries where the church forms part of general government; levies paid to non-government bodies are excluded even where compulsory, unless the government is more than an-/
+* § 201 (1): the parishes (Kirchgemeinden) of the cantonal church corporations may levy taxes under this act: OECD Revenue Statistics Interpretative Guide (Revenue Statistics 2021 edition, Internet Archive 2022-12-15, `tools/in_gap/oecd_interpretative_guide_wb20221215.pdf`) § 6: church taxes are included only in countries where the church forms part of general government; levies paid to non-government bodies are excluded even where compulsory, unless the government is more than an agent
+-/
 
 namespace ChGlobal.Other
 open TaxKernel TaxKernel.Global
@@ -77,23 +78,24 @@ def p13chAllVeh : List VehicleTax := p13chTiVeh ++ p13chZhVeh
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5200 Verkehrsabgabe (Kanton Zürich) (13)", covers := [.useOfGoods],
+  [{ name := "5200 Verkehrsabgabe (Kanton Zürich) (pass 13)", covers := [.useOfGoods],
      run := fun args g prev =>
        vehicleTaxCharges p13chAllVeh g (firstOnly := true) }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["CH 5200 Verkehrsabgabe (Kanton Zürich) zh.ch, Verkehrsabgabe für Auto & Kleinbus, via copy of 2025-04-27", "CH: Personalsteuer (Stadt Zürich); Kirchensteuer (ZH); Other taxes (6200: military-service exemption tax and other items)"]
+def notes : List String := ["CH 5200 Verkehrsabgabe (Kanton Zürich) pass 13: zh.ch, Verkehrsabgabe für Auto & Kleinbus, via the Internet Archive 2025-04-27 (`ch/law/zh_verkehrsabgabe_auto_wb20250427.html`) (grade B)", "CH gap pass: Personalsteuer (Stadt Zürich); Kirchensteuer (ZH); Other taxes (6200: military-service exemption tax and other items)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   let nonTi := g.vehicles.any (fun v => v.region != "TI")
-  (if !(vehicleTaxUnknown "Verkehrsabgabe (Kanton Zürich)" p13chAllVeh g).isEmpty then ["5200 Verkehrsabgabe / Imposta di circolazione: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Verkehrsabgabe (Kanton Zürich)" p13chAllVeh g).isEmpty then ["5200 Verkehrsabgabe (Kanton Zürich): a vehicle no rule reaches: electric and fuel-cell cars (their tariff was not read), cars above 3,5 t or 11 000 cm3, vans, motorcycles, lorries and trailers (incomplete)"] else [])
+  (if !(vehicleTaxUnknown "Verkehrsabgabe (Kanton Zürich)" p13chAllVeh g).isEmpty then ["5200 Verkehrsabgabe / Imposta di circolazione: a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Verkehrsabgabe (Kanton Zürich)" p13chAllVeh g).isEmpty then ["5200 Verkehrsabgabe (Kanton Zürich): a vehicle no rule reaches: electric and fuel-cell cars (their tariff was not read), cars above 3,5 t or 11 000 cm3, vans, motorcycles, lorries and trailers (grade C)"] else [])
   ++ (if nonTi then ["5200 Verkehrsabgabe (Zürich): the input's mass is read as the total weight (Gesamtgewicht, field 33); the canton is taken as Zürich for every non-TI vehicle"] else [])
-  ++ (if g.vehicles.any (fun v => v.region != "TI" && decide (2022 ≤ v.firstRegYear)) then ["5200 Verkehrsabgabe (Zürich): the 80 % / 50 % rebate for efficiency categories A and B (at most 130 g/km) in the first four years is not applied: the category is not an input (incomplete)"] else [])
+  ++ (if g.vehicles.any (fun v => v.region != "TI" && decide (2022 ≤ v.firstRegYear)) then ["5200 Verkehrsabgabe (Zürich): the 80 % / 50 % rebate for efficiency categories A and B (at most 130 g/km) in the first four years is not applied: the category is not an input (grade C)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p11amt p13chZhVeh { kind := "car", fuel := .petrol, engineCcm := 1984, massKg := 1950, firstRegYear := 2019 } == 308
 #guard p11amt p13chZhVeh { kind := "car", fuel := .petrol, engineCcm := 1200, massKg := 1200, firstRegYear := 2019 } == 119
 #guard p11amt p13chZhVeh { kind := "car", fuel := .diesel, engineCcm := 1201, massKg := 1201, firstRegYear := 2019 } == 158

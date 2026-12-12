@@ -1,4 +1,5 @@
 import BrGlobal.Y2026.PitLine
+import TaxKernel.Keys
 
 /-!
 # Brazil 2026: monthly IRRF withholding on wages when the line asks for it (30 Nov 2026)
@@ -18,9 +19,9 @@ namespace BrGlobal.Y2026.IrrfWithholding
 open TaxKernel TaxKernel.Global Lean
 
 def period? (g : CanonGlobal) : Option String :=
-  let v := (match g.household.raw.getObjVal? "withholdingPeriod" with
+  let v := (match g.household.raw.getObjVal? TaxKernel.K.«withholdingPeriod».name with
     | .ok (.str s) => s
-    | _ => match g.raw.getObjVal? "withholdingPeriod" with | .ok (.str s) => s | _ => "").toLower
+    | _ => match g.raw.getObjVal? TaxKernel.K.«withholdingPeriod».name with | .ok (.str s) => s | _ => "").toLower
   if ["year", "month", "payslip"].contains v then some v else none
 
 /-- Monthly IRRF in centavos for annual wages `w` (reais) and `n` dependants. -/
@@ -56,6 +57,7 @@ def unsupported (g : CanonGlobal) : List String :=
   | some p => [s!"withholdingPeriod {p}: 1100 is the monthly IRRF on wages (x12 for year), not the annual IRPF; 13th salary, other income and other monthly deductions not inputs"]
 
 -- R$ 5,000 a month (60,000 a year) in 2026: nil after the art. 3-A reduction
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthlyC 60000 0 == 0
 
 end BrGlobal.Y2026.IrrfWithholding

@@ -1,9 +1,11 @@
 import VnGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Viet Nam 2025: corporate income tax and foreign contractor tax (1200)
 
-Luật Thuế TNDN 67/2025/QH15 (datafiles.chinhphu.vn signed PDF, session 12): art. 19 (1)
+Luật Thuế TNDN 67/2025/QH15 (datafiles.chinhphu.vn signed PDF, OCR `vn/law/cit/vn_cit67_2025_ocr.txt`; session 12, A): art. 19 (1)
 in force 1 Oct 2025 "và áp dụng từ kỳ tính thuế thu nhập doanh nghiệp năm 2025" (the whole 2025 tax period).
 * **art. 10**: (1) 20 %; (2) 15 % for enterprises with total annual revenue not above VND 3 bn; (3) 17 % above 3 bn up
   to 50 bn; the revenue is that of the preceding tax period (the model reads the line's `turnover`; session 12 added the 17 % band).
@@ -27,9 +29,9 @@ rates is the total revenue of the preceding tax period («kỳ tính thuế năm
 the period is tested on the period's own revenue. `company.priorYearRevenue` gives the preceding period's revenue;
 `company.formedThisYear` true keeps the line's turnover; without the key the line's turnover stands in for it. -/
 def rateRevenue (g : CanonGlobal) : Int :=
-  let c := g.raw.getObjValD "company"
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
   match (c.getObjValAs? Int "priorYearRevenue").toOption with
-  | some p => if c.getObjValD "formedThisYear" == Lean.Json.bool true then g.company.turnover else p
+  | some p => if c.getObjValD TaxKernel.K.«formedThisYear».name == Lean.Json.bool true then g.company.turnover else p
   | none => g.company.turnover
 
 def citG (g : CanonGlobal) : CorpRegime :=
@@ -47,6 +49,9 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 1000, statute := "Circular 103/2014 art. 13" },
       { kind := .services, rateBp := 500, statute := "Circular 103/2014 art. 13" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
@@ -62,6 +67,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if true then ["revenue test on the preceding tax period: company.priorYearRevenue (without it the line's turnover); incentive rates (art. 13: 10 %, 15 %, 17 %) and sector rates (art. 10 (4)) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wht.amount { kind := .interest, amount := 1000 } == 50
 #guard wht.amount { kind := .royalty, amount := 1000 } == 100
 #guard wht.amount { kind := .services, amount := 1000 } == 50

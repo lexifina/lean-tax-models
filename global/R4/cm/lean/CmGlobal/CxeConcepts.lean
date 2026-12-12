@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Cameroon: registered parent-company capital participation, CGI article 13.
 The missing country module is restored with the one statutory participation rule
@@ -25,13 +27,13 @@ def qualified (g : CanonGlobal) : Bool :=
 
 def adjust (g : CanonGlobal) : CanonGlobal :=
   if !qualified g then g else
-  let j := g.raw.getObjValD "company"
-  let products := pos (intField j "dividendsReceived")
+  let j := g.raw.getObjValD TaxKernel.K.«company».name
+  let products := pos (TaxKernel.K.«dividendsReceived».int j)
   let deduction := divR .down (9000 * products) BP
   if products == 0 then g else
-  let j' := (j.setObjVal! "exemptIncome"
-    (toJson (intField j "exemptIncome" + deduction))).setObjVal! "dividendsReceived" (toJson (0 : Int))
-  { g with company := parseCompany j', raw := g.raw.setObjVal! "company" j' }
+  let j' := (j.setObjVal! TaxKernel.K.«exemptIncome».name
+    (toJson (TaxKernel.K.«exemptIncome».int j + deduction))).setObjVal! TaxKernel.K.«dividendsReceived».name (toJson (0 : Int))
+  { g with company := parseCompany j', raw := g.raw.setObjVal! TaxKernel.K.«company».name j' }
 
 /-- Income and disposal items are not priced by the CM families. -/
 def incomeRecordNotes (g : CanonGlobal) : List String :=

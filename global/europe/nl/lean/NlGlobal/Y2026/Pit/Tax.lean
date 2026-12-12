@@ -1,6 +1,6 @@
 import NlGlobal.Y2026.Pit.Years
 
--- Copied from the vendored 1.x `NLTax/Tax.lean` (namespace NLTax26); only the
+-- Copied from the vendored 1.x `NLTax/Tax.lean` by y2026/tools/pit_copy.py (namespace NLTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # NLTax26.Tax: the Wet IB 2001, the Wfsv premies and the kortingen, provision by provision

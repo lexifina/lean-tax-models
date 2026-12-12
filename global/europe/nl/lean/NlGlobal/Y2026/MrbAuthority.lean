@@ -1,4 +1,5 @@
 import NlGlobal.Other
+import NlGlobal.Y2026.TableAnchors
 /-! 2026 passenger-car motorrijtuigenbelasting payable amounts, including provincial opcenten.
 The public Belastingdienst calculator supplies quarter amounts by province, fuel and
 massa rijklaar band in `motorrijtuigenbelasting-tarieven.js` (SHA256
@@ -58,4 +59,60 @@ def rules : List VehicleTax :=
    { name := "Motorrijtuigenbelasting (hoofdsom en provinciale opcenten)", kinds := ["car"], fuels := [.diesel], region := "GL", parts := [(.massKg, tableGLDiesel)], statute := "Wet MRB 1994 arts. 22-23; Provinciewet art. 222; Belastingdienst 2026 official calculator amount cells" },
    { name := "Motorrijtuigenbelasting (hoofdsom en provinciale opcenten)", kinds := ["car"], fuels := [.petrol], region := "ZH", parts := [(.massKg, tableZHPetrol)], statute := "Wet MRB 1994 arts. 22-23; Provinciewet art. 222; Belastingdienst 2026 official calculator amount cells" },
    { name := "Motorrijtuigenbelasting (hoofdsom en provinciale opcenten)", kinds := ["car"], fuels := [.diesel], region := "ZH", parts := [(.massKg, tableZHDiesel)], statute := "Wet MRB 1994 arts. 22-23; Provinciewet art. 222; Belastingdienst 2026 official calculator amount cells" }]
+
+-- source: official-example (published table: Belastingdienst, motorrijtuigenbelasting-tarieven.js, the data of the
+-- public MRB calculator, law/belastingdienst_mrb_tarieven_20261211.js, sha256
+-- b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d; parsed by the build tools into
+-- NlGlobal/Y2026/TableAnchors.lean)
+-- provenance: statute (expected table parsed from the official source law/belastingdienst_mrb_tarieven_20261211.js (Belastingdienst motorrijtuigenbelasting-tarieven.js), sha256 b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d; parser the build tools)
+/-- (Each `table<P>_matches_source`, P = NH OV FL UT ZL NB LI DR FR GR GL ZH.) All 24 provincial tables (12 provinces x benzine/diesel, 145 bands each) are the Belastingdienst's 2026 quarter
+amounts, x 4, on eigen massa = massa rijklaar - 100 kg. A wrong band edge or amount breaks the build. -/
+theorem tableNH_matches_source :
+    tableNHPetrol.bands = NlTableAnchors.expectedNHPetrol ∧ tableNHPetrol.steps = [] ∧
+    tableNHDiesel.bands = NlTableAnchors.expectedNHDiesel ∧ tableNHDiesel.steps = [] := by decide
+-- provenance: statute (expected table parsed from the official source law/belastingdienst_mrb_tarieven_20261211.js (Belastingdienst motorrijtuigenbelasting-tarieven.js), sha256 b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d; parser the build tools)
+theorem tableOV_matches_source :
+    tableOVPetrol.bands = NlTableAnchors.expectedOVPetrol ∧ tableOVPetrol.steps = [] ∧
+    tableOVDiesel.bands = NlTableAnchors.expectedOVDiesel ∧ tableOVDiesel.steps = [] := by decide
+-- provenance: statute (expected table parsed from the official source law/belastingdienst_mrb_tarieven_20261211.js (Belastingdienst motorrijtuigenbelasting-tarieven.js), sha256 b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d; parser the build tools)
+theorem tableFL_matches_source :
+    tableFLPetrol.bands = NlTableAnchors.expectedFLPetrol ∧ tableFLPetrol.steps = [] ∧
+    tableFLDiesel.bands = NlTableAnchors.expectedFLDiesel ∧ tableFLDiesel.steps = [] := by decide
+-- provenance: statute (expected table parsed from the official source law/belastingdienst_mrb_tarieven_20261211.js (Belastingdienst motorrijtuigenbelasting-tarieven.js), sha256 b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d; parser the build tools)
+theorem tableUT_matches_source :
+    tableUTPetrol.bands = NlTableAnchors.expectedUTPetrol ∧ tableUTPetrol.steps = [] ∧
+    tableUTDiesel.bands = NlTableAnchors.expectedUTDiesel ∧ tableUTDiesel.steps = [] := by decide
+-- provenance: statute (expected table parsed from the official source law/belastingdienst_mrb_tarieven_20261211.js (Belastingdienst motorrijtuigenbelasting-tarieven.js), sha256 b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d; parser the build tools)
+theorem tableZL_matches_source :
+    tableZLPetrol.bands = NlTableAnchors.expectedZLPetrol ∧ tableZLPetrol.steps = [] ∧
+    tableZLDiesel.bands = NlTableAnchors.expectedZLDiesel ∧ tableZLDiesel.steps = [] := by decide
+-- provenance: statute (expected table parsed from the official source law/belastingdienst_mrb_tarieven_20261211.js (Belastingdienst motorrijtuigenbelasting-tarieven.js), sha256 b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d; parser the build tools)
+theorem tableNB_matches_source :
+    tableNBPetrol.bands = NlTableAnchors.expectedNBPetrol ∧ tableNBPetrol.steps = [] ∧
+    tableNBDiesel.bands = NlTableAnchors.expectedNBDiesel ∧ tableNBDiesel.steps = [] := by decide
+-- provenance: statute (expected table parsed from the official source law/belastingdienst_mrb_tarieven_20261211.js (Belastingdienst motorrijtuigenbelasting-tarieven.js), sha256 b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d; parser the build tools)
+theorem tableLI_matches_source :
+    tableLIPetrol.bands = NlTableAnchors.expectedLIPetrol ∧ tableLIPetrol.steps = [] ∧
+    tableLIDiesel.bands = NlTableAnchors.expectedLIDiesel ∧ tableLIDiesel.steps = [] := by decide
+-- provenance: statute (expected table parsed from the official source law/belastingdienst_mrb_tarieven_20261211.js (Belastingdienst motorrijtuigenbelasting-tarieven.js), sha256 b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d; parser the build tools)
+theorem tableDR_matches_source :
+    tableDRPetrol.bands = NlTableAnchors.expectedDRPetrol ∧ tableDRPetrol.steps = [] ∧
+    tableDRDiesel.bands = NlTableAnchors.expectedDRDiesel ∧ tableDRDiesel.steps = [] := by decide
+-- provenance: statute (expected table parsed from the official source law/belastingdienst_mrb_tarieven_20261211.js (Belastingdienst motorrijtuigenbelasting-tarieven.js), sha256 b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d; parser the build tools)
+theorem tableFR_matches_source :
+    tableFRPetrol.bands = NlTableAnchors.expectedFRPetrol ∧ tableFRPetrol.steps = [] ∧
+    tableFRDiesel.bands = NlTableAnchors.expectedFRDiesel ∧ tableFRDiesel.steps = [] := by decide
+-- provenance: statute (expected table parsed from the official source law/belastingdienst_mrb_tarieven_20261211.js (Belastingdienst motorrijtuigenbelasting-tarieven.js), sha256 b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d; parser the build tools)
+theorem tableGR_matches_source :
+    tableGRPetrol.bands = NlTableAnchors.expectedGRPetrol ∧ tableGRPetrol.steps = [] ∧
+    tableGRDiesel.bands = NlTableAnchors.expectedGRDiesel ∧ tableGRDiesel.steps = [] := by decide
+-- provenance: statute (expected table parsed from the official source law/belastingdienst_mrb_tarieven_20261211.js (Belastingdienst motorrijtuigenbelasting-tarieven.js), sha256 b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d; parser the build tools)
+theorem tableGL_matches_source :
+    tableGLPetrol.bands = NlTableAnchors.expectedGLPetrol ∧ tableGLPetrol.steps = [] ∧
+    tableGLDiesel.bands = NlTableAnchors.expectedGLDiesel ∧ tableGLDiesel.steps = [] := by decide
+-- provenance: statute (expected table parsed from the official source law/belastingdienst_mrb_tarieven_20261211.js (Belastingdienst motorrijtuigenbelasting-tarieven.js), sha256 b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d; parser the build tools)
+theorem tableZH_matches_source :
+    tableZHPetrol.bands = NlTableAnchors.expectedZHPetrol ∧ tableZHPetrol.steps = [] ∧
+    tableZHDiesel.bands = NlTableAnchors.expectedZHDiesel ∧ tableZHDiesel.steps = [] := by decide
+
 end NlGlobal.Y2026.MrbAuthority

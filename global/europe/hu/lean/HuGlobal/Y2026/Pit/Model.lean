@@ -1,6 +1,6 @@
 import HuGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `HuTax/Model.lean` (namespace HuTax26); only the
+-- Copied from the vendored 1.x `HuTax/Model.lean` by y2026/tools/pit_copy.py (namespace HuTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Hungary 2025: the computation
@@ -48,10 +48,11 @@ def famFrame (deps bens disabled : Nat) : Int :=
 /-- The same household all year, for tax year `year`: 2025 as `famFrame`; 2022-2024 twelve months at the § 29/A (2)
 amounts in force then (`Params.earliestYear`). -/
 def famFrameYear (year : Nat) (deps bens disabled : Nat) : Int :=
-  -- Y2026: Szja tv. § 29/A (2), (2a) in the 2026.X.1 version: 133 340 / 266 660 / 440 000, +133 340, all year
+  -- Y2026 (builder 2): Szja tv. § 29/A (2), (2a) in the 2026.X.1 version: 133 340 / 266 660 / 440 000, +133 340, all year
   if year = 2026 then 12 * famMonth fam2026 133340 deps bens disabled else
   (12 - monthsAtNewAmounts year) * famMonth famH1 famDisabledH1 deps bens disabled
     + monthsAtNewAmounts year * famMonth famH2 famDisabledH2 deps bens disabled
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem famFrameYear_2025 (deps bens disabled : Nat) :
     famFrameYear 2025 deps bens disabled = famFrame deps bens disabled := by
@@ -158,7 +159,7 @@ def stage1 (p : Person) : Stage1 :=
   let base := pos (wages + atT + pos p.rental)
   -- § 29/D / 2025. évi XV. tv. 1. § (2): no ceiling
   let mothers := if p.mother4 then qual
-    -- Y2026: mothers of three exempt all year in 2026 (2025. évi XV. tv. from 2025.X.1; NAV, B)
+    -- Y2026 (builder 2): mothers of three exempt all year in 2026 (2025. évi XV. tv. from 2025.X.1; NAV, B)
     else if p.mother3 && p.year == 2026 then qual
     else if p.mother3 then min qual (if p.q4 < 0 then divR .halfUp qual 4 else p.q4) else 0
   let ym := youthMonths p.age p.birthMonth
@@ -166,7 +167,7 @@ def stage1 (p : Person) : Stage1 :=
   let youth := youthAllowanceY p.year ym yq
   let uq := if p.u30Income ≥ 0 then min p.u30Income (qual - mothers - youth)
     else min (qual - mothers - youth) (divR .down (qual * p.u30Months) 12)
-  -- Y2026: under-30 mothers' allowance without a cap for income after 2025.XII.31 (NAV, A)
+  -- Y2026 (builder 2): under-30 mothers' allowance without a cap for income after 2025.XII.31 (NAV, A)
   let u30 := if p.year == 2026 then pos uq else min (pos uq) ((p.u30Months : Int) * under30CapMonthly)
   let personal := if p.disabled then min (pos (base - mothers - youth - u30)) (12 * personalMonthlyFor p.year) else 0
   { atTaxable := atT, base, mothers, youth, u30, personal,
@@ -218,6 +219,7 @@ def szochoSelf (p : Person) (s : Stage1) : Int :=
 wages 1 744 800 (6 months' minimum wage) -> half; 4 000 000 -> none; 3 declared full-time months -> 9/12. The scan's
 household (wages 42 277): 3 489 600 x (3 489 600 - 42 277) / 3 489 600 = 3 447 323. -/
 private def hp (w : Int) (m : Int := -1) : Person := { (default : Person) with wages := w, ftMonths := m, year := 2025 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard notFullTimeShare (hp 0) 3489600 = 3489600
 #guard notFullTimeShare (hp 1744800) 3489600 = 1744800
 #guard notFullTimeShare (hp 4000000) 3489600 = 0
@@ -298,14 +300,15 @@ def compute (h : House) : Result :=
   let fm := fillOrder rests fmFrame
   let rests2 := List.zipWith (· - ·) rests fm
   -- family allowance: only entitled persons (adult 0, and the partner when a couple)
-  -- Y2026: the 2026 amounts apply from 1 January, so `--eurostat` takes the same frame in 2026
+  -- Y2026 (builder 2): the 2026 amounts apply from 1 January, so `--eurostat` takes the same frame in 2026
   let frame0 := (h.frame.getD (if h.startOfYear && h.year != 2026 then 12 * famMonth famH1 famDisabledH1 h.deps h.bens h.disabledKids
     else famFrameYear h.year h.deps h.bens h.disabledKids))
   let frame := frameAfterInYearCredit frame0 h.inYearCredit
   let famBases := List.zipWith (fun b e => if e then b else 0) rests2 eligible
-  -- Szja tv. (1995. évi CXVII. tv.) § 29/B (1a), (1d): joint claimants choose the allocation by amount.
-  -- In 2026, for two positive bases without declared shares, split 50/50 first and spill any unused
-  -- share to the other spouse's remaining positive base so no eligible family allowance is discarded.
+  -- Szja tv. (1995. évi CXVII. tv.) § 29/B (1a), (1d): joint claimants choose the allocation by amount (the law
+  -- sets no default share; the same text in 2022-2026). For two positive bases without declared shares, split 50/50
+  -- first and spill any unused share to the other spouse's remaining positive base so no eligible family allowance
+  -- is discarded.
   let fam :=
     match famBases with
     | [b1, b2] =>
@@ -313,12 +316,9 @@ def compute (h : House) : Result :=
         let half := frame / 2
         let a1 := min (pos b1) half
         let a2 := min (pos b2) (frame - half)
-        if h.year == 2026 then
-          let spill1 := min (pos b1 - a1) (pos (frame - half - a2))
-          let spill2 := min (pos b2 - a2) (pos (half - a1))
-          [a1 + spill1, a2 + spill2]
-        else
-          [a1, a2]
+        let spill1 := min (pos b1 - a1) (pos (frame - half - a2))
+        let spill2 := min (pos b2 - a2) (pos (half - a1))
+        [a1 + spill1, a2 + spill2]
       else fillOrder famBases frame
     | _ => fillOrder famBases frame
   let unused := pos (frame - sumInts fam)

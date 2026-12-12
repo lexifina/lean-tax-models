@@ -1,5 +1,7 @@
 import NrGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Nauru 2025: import excise (5121); no VAT or GST
@@ -157,7 +159,7 @@ items.
 (each checked uniform over its national lines): 1701 sugar 0 %; 2203 beer, 2204 wine, 2208 spirits,
 2402 cigars and cigarettes 0 %; exact items 2710.12.10-.60 import duty 0 %, 2710.12.70-.90 import duty 10 %
 (RONLAW Service 6 print of 23 November 2026, unchanged across model years); 6109 T-shirts, 6203 men's suits and trousers, the exact 8471 computer items listed above,
-and the exact 8517 telephone items listed above at 10 %. No general rate for other goods (incomplete); no preference declared (none read). Only lines given as
+and the exact 8517 telephone items listed above at 10 %. No general rate for other goods (grade C); no preference declared (none read). Only lines given as
 imported (`"imported"`, a foreign `"origin"`) pay; the customs value is the price before tax (Nauru has no VAT).
 -/
 
@@ -1343,9 +1345,9 @@ def volumeExcise (line : Spend) (extra : SpendX) (facts : CustomsX) (exempt : Bo
       .ok (some (line.amount, divR .down (line.quantity * rate) 100000, citation))
 
 def exciseLines (global : CanonGlobal) : List (Spend × Nat × Except String (Option (Int × Int × String))) :=
-  let jsonLines := (arrField global.raw "consumption").toList
+  let jsonLines := (TaxKernel.K.«consumption».arr global.raw).toList
   (consumptionC global).zipIdx.map fun ((line, extra, facts), index) =>
-    let exempt := boolField (jsonLines.getD index Lean.Json.null) "exciseExempt" false
+    let exempt := TaxKernel.K.«exciseExempt».bool (jsonLines.getD index Lean.Json.null) false
     let heading := classifiedVolumeHeading line facts
     let outcome := if isNonAlcoholicHeading facts then nonAlcoholicExcise line extra facts exempt
       else if isPlainLiquidHeading facts then plainLiquidExcise extra facts exempt
@@ -1373,7 +1375,7 @@ def exciseCharges (global : CanonGlobal) : List Charge :=
 
 def classifiedExciseUnknown (global : CanonGlobal) : List String :=
   (exciseLines global).filterMap fun (line, index, outcome) => match outcome with
-    | .error why => some s!"5121 Import excise: line {index + 1} ({line.good.name}): {why} (incomplete)"
+    | .error why => some s!"5121 Import excise: line {index + 1} ({line.good.name}): {why} (grade C)"
     | _ => none
 
 def plantMassDutyTerms (code : String) : Option (Int × String) :=
@@ -1516,7 +1518,7 @@ def nrDutyCharges (g : CanonGlobal) : List Charge :=
 
 def nrDutyUnknown (g : CanonGlobal) : List String :=
   (nrDutyLines g).filterMap fun (line, index, outcome) => match outcome with
-    | .unknown why => some s!"{nrTariff.oecd.code} {nrTariff.name}: line {index + 1} ({line.good.name}): {why} (incomplete)"
+    | .unknown why => some s!"{nrTariff.oecd.code} {nrTariff.name}: line {index + 1} ({line.good.name}): {why} (grade C)"
     | _ => none
 
 def families : List Family :=
@@ -1536,13 +1538,14 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
       !isCerealChapter facts && !isProduceChapter facts && !isPreparedFoodChapter facts && !isFodderChapter facts &&
       !isValueTariffChapter facts && !isEnergyChapter facts && (classifiedVolumeHeading line facts).isNone)
   nrDutyUnknown g ++ classifiedExciseUnknown g
-  ++ (if legacy.any (fun (line, _, _) => line.good == .spirits) then ["5121 import excise on spirits (Schedule 1 heading 22.08): the rate depends on the kind of spirit, not in the input: not booked (incomplete)"] else [])
-  ++ (if legacy.any (fun (line, _, facts) => !hasFuelCode line facts && !hasWineCode line facts && [Good.cigarettes, .beer, .wine, .petrol, .diesel].contains line.good && (exciseOn line).isNone) then ["5121 import excise: a line without its quantity (or strength): not booked (incomplete)"] else [])
-  ++ (if legacy.any (fun (line, _, _) => line.good == .tobaccoOther) then ["5121 import excise on other tobacco ($390.40 a kg): the basket line has no mass: not booked (incomplete)"] else [])
+  ++ (if legacy.any (fun (line, _, _) => line.good == .spirits) then ["5121 import excise on spirits (Schedule 1 heading 22.08): the rate depends on the kind of spirit, not in the input: not booked (grade C)"] else [])
+  ++ (if legacy.any (fun (line, _, facts) => !hasFuelCode line facts && !hasWineCode line facts && [Good.cigarettes, .beer, .wine, .petrol, .diesel].contains line.good && (exciseOn line).isNone) then ["5121 import excise: a line without its quantity (or strength): not booked (grade C)"] else [])
+  ++ (if legacy.any (fun (line, _, _) => line.good == .tobaccoOther) then ["5121 import excise on other tobacco ($390.40 a kg): the basket line has no mass: not booked (grade C)"] else [])
   ++ (if (consumptionC g).any (fun (line, _, facts) => line.good == .wine && facts.hsRaw == "") then ["5121 import excise: wine taken as still wine in containers of 2 litres or less (2204.21)"] else [])
   ++ (if legacy.any (fun (line, _, _) => line.good == .food || line.good == .nonAlcoholic) then ["5121 import excise on sugar and confectionery (50 %) and sweetened drinks ($0.60 a litre or 60 %): inside mixed basket classes: not booked"] else [])
 
 -- 20 sticks: $9
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseOn { good := .cigarettes, amount := 30, quantity := 20000 }).map (·.1) == some 9
 -- 10 litres of 5 % beer: $59
 #guard (exciseOn { good := .beer, amount := 120, quantity := 10000, abvBp := 500 }).map (·.1) == some 59

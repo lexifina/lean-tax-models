@@ -1,4 +1,5 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
 /-!
 # Lithuania 2025 (with 2022-2024 and 2026 for versioned-law checks): parameters, each with its source
@@ -7,17 +8,18 @@ Money is in **euro cents** (`Int`): the GPMĮ and Sodra compute in euros and cen
 
 Sources (saved under `baltic/lt/refs/`):
 * [GPMĮ] Gyventojų pajamų mokesčio įstatymas IX-1007, e-TAR TAR.C677663D2202
-  (https://www.e-tar.lt/portal/lt/legalAct/TAR.C677663D2202/asr). e-TAR; the text used is the archived consolidated version "Suvestinė redakcija nuo 2023-01-01"
-  (archived capture 2023-04-11 of the e-TAR text frame), the index page of the
+  (https://www.e-tar.lt/portal/lt/legalAct/TAR.C677663D2202/asr). e-TAR, e-seimas and vmi.lt answer 403
+  (Cloudflare) to scripts; the text used is the archived consolidated version "Suvestinė redakcija nuo 2023-01-01"
+  (an archived copy 2023-04-11 of the e-TAR text frame), `refs/gpmi_2023_redakcija.txt`; the index page of the
   2025 version ("Galiojanti suvestinė redakcija: 2025-01-02 - 2025-12-31", capture 2025-09-16) is
-  (its text frame was not archived, so 2025 amounts come from [EM]/[PWC25]).
-* [EM] EUROMOD Country Report Lithuania 2022-2025 (JRC, 2026), §2.8.1 (NPD 2022-2025,
+  `refs/gpmi_asr_wb20250916001243.dec.html` (its text frame was not archived, so 2025 amounts come from [EM]/[PWC25]).
+* [EM] EUROMOD Country Report Lithuania 2022-2025 (JRC, 2026), `refs/euromod_CR_LT.txt` §2.8.1 (NPD 2022-2025,
   "Source: State Tax Inspectorate"), §2.7 (contributions), §2.6.3-2.6.4 (child benefits), Tables 1.2, 1.5.
-* [SODRA] sodra.lt "Įmokų tarifai, taikomi už samdomus darbuotojus" (archived 2026-10-09),
-  and "... savarankiškai dirbantiems asmenims" (archived 2025-06-14).
-* [PWC25] PwC Worldwide Tax Summaries Lithuania, reviewed 5 March 2025 (archived).
-* [KPMG] KPMG Lithuania tax newsletter, August 2025, (the 2026 NPD).
-* [PWC26] PwC Worldwide Tax Summaries Lithuania (2026 pages).
+* [SODRA] sodra.lt "Įmokų tarifai, taikomi už samdomus darbuotojus" (archived 2026-10-09), `refs/sodra_samdomi_wb.txt`,
+  and "... savarankiškai dirbantiems asmenims" (archived 2025-06-14), `refs/sodra_savarank_wb.txt`.
+* [PWC25] PwC Worldwide Tax Summaries Lithuania, reviewed 5 March 2025 (archived), `refs/wb_taxsummaries*.txt`.
+* [KPMG] KPMG Lithuania tax newsletter, August 2025, `refs/kpmg_2025_08.txt` (the 2026 NPD).
+* [PWC26] PwC Worldwide Tax Summaries Lithuania (2026 pages), `refs/pwc_*.txt`.
 -/
 
 namespace LtTax
@@ -94,12 +96,12 @@ def y2022 : YP :=
     emp := empSched2 150410, segs := [⟨5, 4200, 12900⟩, ⟨7, 4600, 14700⟩] }
 
 /-- 2026: GPMĮ 6 str., 18² str., 20 str. as amended by XV-343 (2025-06-26), XV-680 and XV-681 (2025-12-16), in force
-2026-01-01 (VMI "Mokesčių įstatymų pakeitimai nuo 2026-01-01", slides 4, 14-16, 22-23):
+2026-01-01 (VMI "Mokesčių įstatymų pakeitimai nuo 2026-01-01", slides 4, 14-16, 22-23, `y2026/research/src/lt/ia_vmi_pakeitimai_2026.pdf`):
 * MMA 1 153 € ("2026-01-01 MMA = 1 153 eurai"); NPD "747 – 0,49 × (... – MMA)" with no second formula ("MNPD = 8 964 –
   0,49 × (GMP – 13 836 eurai)").
 * VDU 2 312,15 € ("1 mėnesinio VDU dydis 2026 m. — 2 312,15 eurų"; 36 VDU = 83 237,40 €, 60 VDU = 138 729 €); three
   rates 20 / 25 / 32 % on aggregated annual taxable income.
-* BSI 74 €, VRP 233 € (EC "Jūsų socialinės apsaugos teisės Lietuvoje", July 2026,
+* BSI 74 €, VRP 233 € (EC "Jūsų socialinės apsaugos teisės Lietuvoje", July 2026, `owners/LT/law/ec_ssr_lithuania_lt.pdf`,
   pp. 8, 33: "Išmoka vaikui yra 1,75 BSI (129,50 EUR per mėnesį)", "2 valstybės remiamų pajamų dydžio (466 EUR)",
   "1,03 bazinės socialinės išmokos dydžio (76,22 EUR per mėnesį)", "Valstybės remiamų pajamų suma yra 233 EUR."). -/
 def y2026 : YP :=
@@ -137,7 +139,13 @@ def pillar2Rate : Int := 300
 def vsd (yp : YP) : Contribution :=
   { name := "VSD", sched := Schedule.flat vsdRate, ceiling := 60 * yp.vdu, round := Rule.unitHalfUp }
 def psd : Contribution := { name := "PSD", sched := Schedule.flat psdRate, round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem psd_valid : TaxKernel.Contribution.wf psd = true := by decide
 def pillar2 : Contribution := { name := "pillarII", sched := Schedule.flat pillar2Rate, round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem pillar2_valid : TaxKernel.Contribution.wf pillar2 = true := by decide
 
 /-- Individual activity ([SODRA] "VSD – 90 % nuo apmokestinamųjų pajamų", VSD 12,52, PSD 6,98, "PSD – kas mėnesį
 nuo MMA"); ceiling 43 VDU ([EM] §2.7.4 "SIC contributions are subject to the ceilings of 43 AMS"). -/

@@ -23,7 +23,7 @@ W5 pattern A (2026-11-20; input `"w5Contrib": false` restores the earlier output
   0.4 / 0.6 / 0.8 / 1 % from 16 / 17 / 18 / 19 / 20 SMMLV; part of the mandatory pension contribution, so INCR (art. 55);
 * SMMLV 2025 = 1.423.500 (Decreto 1572 de 2024 art. 1, D.O. 52.980; repealed for 2026 by Decreto 1469 de 2025).
 Texts: Global law `colombia/act/2003/reforma-pensional` (Ley 797 as in force to 2025-12-31); decrees from the
-Colpensiones normogram (official). Ley 2381 de 2024 (art. 94: from 1 July 2025) has its own FSP rules:
+Colpensiones normogram (official, `co/law/w5/`). Ley 2381 de 2024 (art. 94: from 1 July 2025) has its own FSP rules:
 not applied (its articles are not in the Global law copy; entry into force in 2025 not established here). The 1-SMMLV
 floor of art. 18 and the PILA rounding to the hundred pesos are not applied (monthly amounts rounded to the peso).
 Children count as dependants for the parent with the larger labour income (the statute lets one taxpayer claim each
@@ -66,6 +66,7 @@ def w5Contribs (w : Int) : Int × Int :=
   let ibc := min (pos w / 12) (25 * smmlv2025)
   (12 * divR .halfUp (ibc * (4000 + fspTenthBp ibc)) 100000, 12 * divR .halfUp (ibc * healthRateEmployee) BP)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fspTenthBp (4 * smmlv2025) = 1000 ∧ fspTenthBp (16 * smmlv2025) = 1200 ∧ fspTenthBp (25 * smmlv2025) = 2000
 #guard (w5Contribs (12 * 1000000)).1 = 12 * 40000 ∧ (w5Contribs (12 * 100000000)).1 = 12 * 2135250
 

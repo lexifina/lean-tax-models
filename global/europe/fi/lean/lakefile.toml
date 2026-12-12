@@ -1,6 +1,6 @@
 name = "FiGlobal"
 version = "0.1.0"
-defaultTargets = ["FiGlobal", "figlobal"]
+defaultTargets = ["FiGlobal", "figlobal", "FiTax"]  # FiTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); FiTax = the 1.x model, vendored from baltic/fi/lean
 [[require]]

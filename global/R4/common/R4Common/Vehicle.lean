@@ -44,6 +44,7 @@ def vehicleFamily (name : String) (person : VehTariff) (company : Option VehTari
 
 def tVeh : VehTariff := { bands := [(7, 20000), (10, 30000), (15, 40000)], top := 60000 }
 def tVehG : CanonGlobal := { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\": [{\"kind\": \"vehicle\", \"value\": 1, \"fiscalHp\": 11}, {\"kind\": \"home\", \"value\": 1}, {\"kind\": \"vehicle\", \"value\": 1, \"fiscalHp\": 7}]}").toOption.getD Lean.Json.null }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((vehicleFamily "t" tVeh none "s").run [] tVehG []).map (·.due) == [40000, 20000]
 
 end R4

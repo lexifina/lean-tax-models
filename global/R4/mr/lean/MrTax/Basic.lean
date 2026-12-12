@@ -1,4 +1,7 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Mauritania: impôt sur les traitements et salaires (ITS), Code général des impôts, 2025
@@ -12,8 +15,8 @@ against the DGI's CGI of 10 March 2020 (`impots.gov.mr/DGI/files/Mauritanie-CGI-
 * Art. 113 2) a): "les retenues obligatoires opérées pour la constitution de pensions ou de retraites et les cotisations
   de sécurité sociale" deducted.
 * W5 pattern A (2026-11-20): CNSS worker 1 % of pay up to the ceiling, deducted (art. 113 2) a)). Source: the CNSS page
-  "Recouvrement des cotisations" (cnss.mr, copy of 2021-08-12; same text on its 2016 "cotisation" page;
-  official secondary: loi 67-039 and its rate décrets were not reached): "Les cotisations dues à la CNSS
+  "Recouvrement des cotisations" (cnss.mr, Internet Archive capture 2021-08-12; same text on its 2016 "cotisation" page;
+  official secondary: loi 67-039 and its rate décrets were not reached; `mr/law/w5/`): "Les cotisations dues à la CNSS
   sont assises sur l'ensemble des rémunérations ... dans la limite d'un plafond actuellement à 70.000 UM par mois et par
   travailleur Taux de cotisation 14 % pour la sécurité sociale dont 1% est supporté par le travailleur et 13 % sont à la
   charge de l'employeur". The 1 % allocation is retained. Décret 2021-186 art. 1 supersedes the old limit:
@@ -35,14 +38,14 @@ arts. 109-114. The held official 2024 finance laws were checked on 28 November 2
   no amendment of arts. 109-114. The scanned pages were read visually.
   http://www.finances.gov.mr/sites/default/files/2024-01/قانون المالية لسنة 2024.pdf
   (official January 2024 version, PDF modified 17 January 2024), held as
-  
+  world/B06-mena/mr/law/lf/f3.pdf;
   SHA-256 39d768c604a3b019c06ff3c9c07df6146edab3a5fd53584500496f0aedcbfcb9.
 * Amending finance law 2024, art. 3: "يتم تعديل النظام الضريبي وفق الشروط المحددة";
   art. 3.2 modifies vehicle customs minima (PDF pp. 6-7), then art. 4 starts on p. 8.
   It does not amend arts. 109-114.
   http://www.finances.gov.mr/sites/default/files/2024-10/قانون المالية المعدل لسنة 2024.pdf
   (official October 2024 version, PDF modified 29 October 2024), held as
-  
+  world/B06-mena/mr/law/lf/f4.pdf;
   SHA-256 f77741d38de540c62df5305de2ae1fe76a59ec9f0ef00382dc95e5f64d3ec166.
 This source check applies to the shared ITS calculation inherited by the 2025 and 2026 keys.
 Unit: individual, monthly withholding (12 equal months).
@@ -53,6 +56,9 @@ open TaxKernel
 
 /-- Art. 114 1): monthly bands (bp). -/
 def sched : Schedule := Schedule.ofList [(0, 1500), (9000, 2500), (21000, 4000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 def exemptMonthly : Int := 6000   -- art. 110 1) c)
 
@@ -86,6 +92,7 @@ def wageTaxNet (annual : Int) (privateWages : Bool) : Int :=
 
 def cnssYear (annual : Int) : Int := perPeriod 12 cnssMonth (pos annual)
 /- At the ceiling the retained 1 % allocation gives 150 MRU a month. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cnssWorkerBp + 1300 = 1400 ∧ cnssMonth 15000 = 150 ∧ cnssMonth 50000 = 150 ∧ cnssMonth 5000 = 50
 
 /-- Sum the two liabilities before converting to whole MRU; wages are paid in 12 equal months. -/
@@ -93,6 +100,7 @@ def privateEmployeeSocialYear (annual : Int) : Int :=
   let gross := pos annual
   divR .down (min gross (12 * cnssPlafondMonth) * cnssWorkerBp + gross * cnamWorkerBp) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard privateEmployeeSocialYear 0 = 0 ∧ privateEmployeeSocialYear 179999 = 8999 ∧
   privateEmployeeSocialYear 180000 = 9000 ∧ privateEmployeeSocialYear 180025 = 9001
 
@@ -109,11 +117,11 @@ def smigAnnual2026 : Int := 60000
     unmarried, non-salaried dependent child under 14 (« jusqu'à l'âge de quatorze ans »), or under 21
     (« jusqu'à vingt et un ans au plus ») if student, apprentice, or disabled. -/
 def eligibleAllocFamChild (ch : Child) (rawChild : Lean.Json) : Bool :=
-  let unmarried := !(boolField rawChild "married")
-  let nonSalaried := intField rawChild "wages" <= 0
+  let unmarried := !(TaxKernel.K.«married».bool rawChild)
+  let nonSalaried := TaxKernel.K.«wages».int rawChild <= 0
   let ageOk := ch.age < 14 ||
-    (ch.age < 21 && (boolField rawChild "student" || boolField rawChild "inEducation" ||
-      boolField rawChild "apprentice" || boolField rawChild "disabled"))
+    (ch.age < 21 && (TaxKernel.K.«student».bool rawChild || TaxKernel.K.«inEducation».bool rawChild ||
+      TaxKernel.K.«apprentice».bool rawChild || TaxKernel.K.«disabled».bool rawChild))
   unmarried && nonSalaried && ageOk
 
 /-- Annual CNSS family allowances (2026): Loi n°67-039 arts. 28, 32(1), 36(1), 38(1);
@@ -129,7 +137,7 @@ def cnssAllocFam2026 (c : Canon) (w5 : Bool) : Int :=
     let entitled := c.adults.any fun a => a.wages >= smigAnnual2026 || (cnssPens && a.pension > 0)
     if !entitled then 0
     else
-      let rawKids := arrField c.raw "children"
+      let rawKids := TaxKernel.K.«children».arr c.raw
       let nEligible := (c.children.zipIdx.filter fun (ch, i) =>
         eligibleAllocFamChild ch (rawKids.getD i Lean.Json.null)).length
       Int.ofNat nEligible * (12 * allocFamMonth)
@@ -154,11 +162,13 @@ def out (c : Canon) : Out :=
 
 def country : Country :=
   { code := "MR", name := "Mauritania (CGI, ITS)", currency := "MRU", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Art. 114 2) prints the tariff as formulas: R.I. × 0.15 up to 9,000; R.I. × 0.25 − 900 to 21,000; R.I. × 0.40 − 4,050
    above. The bands reproduce each formula at and between the limits. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthlyTax 9000 = 1350 ∧ monthlyTax 15000 = 15000 * 25 / 100 - 900 ∧ monthlyTax 21000 = 4350
 #guard monthlyTax 30000 = 30000 * 40 / 100 - 4050 ∧ monthlyTax 9005 = 1350
 #guard (List.range 400).all fun k => let x : Int := 100 * k
@@ -166,6 +176,7 @@ theorem sched_progressive : sched.progressive = true := by decide
 
 /- Art. 114 is a monthly withholding with no annual reconciliation in arts. 109-115: 180,000 paid as 6 months of 30,000
    costs 33,300; paid as 12 months of 15,000 it costs 16,200 (FINDINGS F2). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 6 * monthlyTax (30000 - exemptMonthly) = 33300 ∧ 12 * monthlyTax (15000 - exemptMonthly) = 16200
 
 /- CNSS allocations familiales (2026): Loi 67-039 arts. 28, 32(1), 36(1), 38(1); Loi 2021-007 art. 54(5);
@@ -176,6 +187,7 @@ private def checkOut (s : String) : Out :=
   | .ok c => out c
   | .error _ => Out.make { id := "err" } "MR" "MRU" (-1)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (checkOut "{\"id\":\"g25\",\"year\":2025,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":5}]}").benefits = 0
 #guard (checkOut "{\"id\":\"g26_0\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[]}").benefits = 0
 #guard (checkOut "{\"id\":\"g26_1\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":5}]}").benefits = 600
@@ -183,6 +195,7 @@ private def checkOut (s : String) : Out :=
 #guard (checkOut "{\"id\":\"g26_3\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":1},{\"age\":5},{\"age\":13}]}").benefits = 1800
 #guard (checkOut "{\"id\":\"g26_it0\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[]}").incomeTax =
        (checkOut "{\"id\":\"g26_it2\",\"year\":2026,\"adults\":[{\"wages\":120000}],\"children\":[{\"age\":5},{\"age\":8}]}").incomeTax
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (checkOut "{\"id\":\"g26_sub\",\"year\":2026,\"adults\":[{\"wages\":59999}],\"children\":[{\"age\":5}]}").benefits = 0
 #guard (checkOut "{\"id\":\"g26_smig\",\"year\":2026,\"adults\":[{\"wages\":60000}],\"children\":[{\"age\":5}]}").benefits = 600
 #guard (checkOut "{\"id\":\"g26_se\",\"year\":2026,\"adults\":[{\"wages\":0,\"selfEmployment\":200000}],\"children\":[{\"age\":5}]}").benefits = 0

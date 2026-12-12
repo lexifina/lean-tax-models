@@ -1,12 +1,14 @@
 import UsGlobal.Pit
 import UsGlobal.StateParams26
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# Colorado SALT Parity Act elective entity-level tax, tax year 2026 (C.R.S. §§ 39-22-340 to 39-22-346),
+# Colorado SALT Parity Act elective entity-level tax, tax year 2026 (C.R.S. §§ 39-22-340 to 39-22-346) 
 4 Dec 2026)
 
 Official text read: Colorado Department of Revenue, "Income Tax Topics: SALT Parity Act" (tax.colorado.gov/income-tax-
-topics-salt-parity-act, read 4 Dec 2026):
+topics-salt-parity-act, read 4 Dec 2026 in the laptop browser):
 - "The SALT Parity Act applies to tax years commencing on or after January 1, 2018. It permits partnerships and S
   corporations to make an election to be subject to Colorado income tax at the entity level for the tax period."
 - "The tax imposed on the electing pass-through entity is determined by multiplying the entity's Colorado taxable income
@@ -36,12 +38,12 @@ def has (j : Json) (k : String) : Bool :=
 
 def entityCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.year != 2026 then [] else
-  let c := g.raw.getObjValD "company"
-  if strField c "usState" != "CO" then [] else
-  if !(boolField c "coSaltParityElection" false || boolField c "ptetElection" false) then [] else
-  let base := if has c "residentMemberIncome" || has c "nonresidentMemberColoradoIncome" then
-      pos (intField c "residentMemberIncome") + pos (intField c "nonresidentMemberColoradoIncome")
-    else pos (intField c "income")
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  if TaxKernel.K.«usState».str c != "CO" then [] else
+  if !(TaxKernel.K.«coSaltParityElection».bool c false || TaxKernel.K.«ptetElection».bool c false) then [] else
+  let base := if TaxKernel.K.«residentMemberIncome».has c || TaxKernel.K.«nonresidentMemberColoradoIncome».has c then
+      pos (TaxKernel.K.«residentMemberIncome».int c) + pos (TaxKernel.K.«nonresidentMemberColoradoIncome».int c)
+    else pos (TaxKernel.K.«income».int c)
   if base == 0 then [] else
   let tax := divR .halfUp (StateEngine26.taxBp StateParams26.pCO "single" base) 10000
   [charge .cit "Colorado SALT Parity Act entity-level income tax" base id (fun _ => tax) (level := .state)
@@ -49,14 +51,14 @@ def entityCharges (g : CanonGlobal) : List Charge :=
 
 def ownerCharges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw
-  if g.entity == .company || g.year != 2026 || strField h "usState" != "CO" || !has h "coSaltParityCredit" then [] else
-  let cr := pos (intField h "coSaltParityCredit")
+  if g.entity == .company || g.year != 2026 || TaxKernel.K.«usState».str h != "CO" || !TaxKernel.K.«coSaltParityCredit».has h then [] else
+  let cr := pos (TaxKernel.K.«coSaltParityCredit».int h)
   if cr == 0 then [] else
   [flatCharge .pit "Colorado income tax: SALT Parity Act owner credit" (0 - cr) (level := .state) (base := cr)
     (statute := s!"C.R.S. § 39-22-343; CDOR Income Tax Topics: SALT Parity Act: owner's share {cr} of the entity tax paid, credited and the excess refunded; 2026")]
 
 def family : Family :=
-  { name := "1337 Colorado SALT Parity Act entity tax and owner credit (us1)",
+  { name := "1337 Colorado SALT Parity Act entity tax and owner credit",
     covers := [],
     run := fun _ g _ => entityCharges g ++ ownerCharges g }
 

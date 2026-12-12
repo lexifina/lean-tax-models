@@ -1,6 +1,8 @@
 import BwGlobal.PitYears
 import BwGlobal.MF
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Botswana interest classification, 2026/27
@@ -42,10 +44,10 @@ def addPart (c : Canon) (p : Parts) (j : Json) (amount : Int) (person : Nat)
     (_isAggregate : Bool := false) : Parts :=
   if amount == 0 then p else
   if amount < 0 || person >= c.adults.length then { p with unknown := true } else
-  let payer := strField j "payer"
-  let resident := has j "payerResident" && boolField j "payerResident"
-  let paidGiven := has j "withheld"
-  let paid := intField j "withheld"
+  let payer := TaxKernel.K.«payer».str j
+  let resident := TaxKernel.K.«payerResident».has j && TaxKernel.K.«payerResident».bool j
+  let paidGiven := TaxKernel.K.«withheld».has j
+  let paid := TaxKernel.K.«withheld».int j
   if !resident then { p with unknown := true }
   else if payer == "bank" then
     if paidGiven && paid != divR .down (1000 * amount) BP then { p with unknown := true }
@@ -60,21 +62,21 @@ def addPart (c : Canon) (p : Parts) (j : Json) (amount : Int) (person : Nat)
 
 def rawParts (c : Canon) : Parts := Id.run do
   let md := val c.raw "__bwInterest"
-  let hasMeta := has c.raw "__bwInterest"
-  let agg := if hasMeta then intField md "aggregate" else c.interest
+  let hasMeta := TaxKernel.K.«__bwInterest».has c.raw
+  let agg := if hasMeta then TaxKernel.K.«aggregate».int md else c.interest
   let payers := if hasMeta then val md "payer" else val (val c.raw "incomePayers") "interest"
-  let records := if hasMeta then (arrField md "records").toList else []
+  let records := if hasMeta then (TaxKernel.K.«records».arr md).toList else []
   let mut p : Parts := {}
   if c.adults.length == 1 then p := addPart c p payers agg 0 true
   else if c.adults.length == 2 then
-    if agg != 0 && has payers "withheld" then p := { p with unknown := true }
+    if agg != 0 && TaxKernel.K.«withheld».has payers then p := { p with unknown := true }
     else
       p := addPart c p payers (half1 agg) 0 true
       p := addPart c p payers (half2 agg) 1 true
   else if agg != 0 then p := { p with unknown := true }
   for j in records do
-    if strField j "kind" == "interest" then
-      p := addPart c p j (intField j "amount") (natField j "person")
+    if TaxKernel.K.«kind».str j == "interest" then
+      p := addPart c p j (TaxKernel.K.«amount».int j) (TaxKernel.K.«person».nat j)
   return p
 
 def amountFor (ps : List (Nat × Int)) (i : Nat) : Int :=
@@ -123,19 +125,19 @@ def out (c : Canon) : Out :=
 def metadata (g : CanonGlobal) : Json :=
   Json.mkObj [("aggregate", toJson g.household.interest),
     ("payer", val (val g.raw "incomePayers") "interest"),
-    ("records", Json.arr (arrField g.raw "incomes"))]
+    ("records", Json.arr (TaxKernel.K.«incomes».arr g.raw))]
 
 def scopedModel (m : GlobalModel) : GlobalModel :=
   { m with
     route := fun g => let c := m.route g
-      if g.entity == .company then { c with raw := c.raw.setObjVal! "__bwCompany" (Json.bool true) }
-      else { c with raw := (c.raw.setObjVal! "__bwCompany" (Json.bool false)).setObjVal! "__bwInterest" (metadata g) },
-    pit := fun args c => if boolField c.raw "__bwCompany" then m.pit args c else (out c).toJson,
+      if g.entity == .company then { c with raw := c.raw.setObjVal! TaxKernel.K.«__bwCompany».name (Json.bool true) }
+      else { c with raw := (c.raw.setObjVal! TaxKernel.K.«__bwCompany».name (Json.bool false)).setObjVal! TaxKernel.K.«__bwInterest».name (metadata g) },
+    pit := fun args c => if TaxKernel.K.«__bwCompany».bool c.raw then m.pit args c else (out c).toJson,
     unsupported := fun args g => m.unsupported args g ++
       (if g.entity == .company then [] else
         let c := m.route g
         if c.interest == 0 then [] else
-        let c1 := { c with raw := c.raw.setObjVal! "__bwInterest" (metadata g) }
+        let c1 := { c with raw := c.raw.setObjVal! TaxKernel.K.«__bwInterest».name (metadata g) }
         let p := rawParts c1
         if !p.unknown && p.ordinary.isEmpty && p.bank == c.interest then []
         else (out c1).unsupported) }

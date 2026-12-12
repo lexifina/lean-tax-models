@@ -13,20 +13,25 @@ namespace KrTax
 open TaxKernel
 
 /-! ## §55① 종합소득세율 -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem nat_progressive : natSched.progressive = true := by decide
 theorem nat_mono : Monotone' natSched.ticks := Schedule.ticks_mono_of_progressive _ nat_progressive
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem nat_convex : Convex natSched.ticks := Schedule.ticks_convex _ nat_progressive
 theorem nat_no_jump {x y : Int} (h : x ≤ y) : natSched.ticks y - natSched.ticks x ≤ natSched.maxRate * (y - x) :=
   (Schedule.ticks_lipschitz_of_progressive _ nat_progressive h).2
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem nat_le_top {x : Int} (h : 0 ≤ x) : natSched.ticks x ≤ 4500 * x := by
   have := Schedule.ticks_le_maxRate_mul _ nat_progressive h
   have e : natSched.maxRate = 4500 := by decide
   rwa [e] at this
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The marginal rate on `(x, x+1]` is the band's (any `x`). -/
 theorem nat_marginal (x : Int) : natSched.ticks (x + 1) - natSched.ticks x = natSched.rate x :=
   Schedule.ticks_succ natSched x
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- §55①'s printed bases are the rates applied to the lower bands: 84만, 624만, 1,536만, 3,706만, 9,406만,
 1억7,406만 and 3억8,406만원 (the last is the one law.go.kr's text omits, F2). -/
 theorem nat_bases :
@@ -35,6 +40,7 @@ theorem nat_bases :
     natTax 1000000000 = 384060000 := by decide
 
 /-! ## 지방세법 §92①: the local schedule is the national one divided by ten, exactly -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem local_progressive : localSched.progressive = true := by decide
 
@@ -42,6 +48,7 @@ theorem local_eq (x : Int) : 10 * localSched.ticks x = natSched.ticks x := by
   simp only [Schedule.ticks, localSched, natSched, Schedule.ofList, List.map, bandsTicks, pos]
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Hence the local 산출세액 is the national one cut to a tenth (both cut to the won). -/
 theorem localTax_eq (x : Int) : localTax x = natTax x / 10 := by
   have h := local_eq (pos x)
@@ -49,18 +56,23 @@ theorem localTax_eq (x : Int) : localTax x = natTax x / 10 := by
   omega
 
 /-! ## §47 근로소득공제 -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem earnedDed_progressive_false : earnedDedSched.progressive = false := by decide
-/-- The deduction's rates fall (70 % → 2 %), so its schedule is concave; it still never falls with pay. -/
-theorem earnedDed_ratesNonneg : earnedDedSched.RatesNonneg := by
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- The deduction's rates fall (70 % → 2 %), so its schedule is concave; they are non-negative, so it still never
+falls with pay. -/
+theorem earnedDed_ratesNonneg : ∀ b ∈ earnedDedSched.bands, 0 ≤ b.rate := by
   intro b hb
   simp only [earnedDedSched, Schedule.ofList, List.map, List.mem_cons, List.mem_nil_iff, or_false] at hb
   rcases hb with h | h | h | h | h <;> subst h <;> decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem earnedDed_bases :
     earnedDeduction 5000000 = 3500000 ∧ earnedDeduction 15000000 = 7500000 ∧
     earnedDeduction 45000000 = 12000000 ∧ earnedDeduction 100000000 = 14750000 ∧
     earnedDeduction 362500000 = 20000000 ∧ earnedDeduction 400000000 = 20000000 := by decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem earnedDeduction_mono {a b : Int} (h : a ≤ b) : earnedDeduction a ≤ earnedDeduction b := by
   have hm := Schedule.ticks_mono earnedDedSched earnedDed_ratesNonneg (pos_mono h)
@@ -71,6 +83,7 @@ theorem earnedDeduction_mono {a b : Int} (h : a ≤ b) : earnedDeduction a ≤ e
   simp only [Int.mul_one] at *
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The 근로소득금액 (pay − deduction) never falls when pay rises: the deduction's rate is below 100 %. -/
 theorem earnedIncome_mono {a b : Int} (h : a ≤ b) :
     pos a - earnedDeduction a ≤ pos b - earnedDeduction b := by
@@ -81,31 +94,37 @@ theorem earnedIncome_mono {a b : Int} (h : a ≤ b) :
 
 /-! ## §59 근로소득세액공제 -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- §59②'s limit never rises with pay … -/
 theorem earnedCreditLimit_antitone {a b : Int} (h : a ≤ b) : earnedCreditLimit b ≤ earnedCreditLimit a := by
   unfold earnedCreditLimit mulDiv; repeat (first | split | omega)
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- … and has no jump at its three thresholds (3,300만, 7,000만, 1억2,000만원). -/
 theorem earnedCreditLimit_continuous :
     earnedCreditLimit 33000000 = 740000 ∧ earnedCreditLimit 33000001 = 740000 ∧
     earnedCreditLimit 70000000 = 660000 ∧ earnedCreditLimit 70000002 = 659999 ∧
     earnedCreditLimit 120000000 = 500000 ∧ earnedCreditLimit 120000002 = 499999 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Between 7,000만 and 7,032만원 and between 1억2,000만 and 1억2,060만원 the limit falls by half a won per won:
 when it binds, the 근로소득세액공제 withdrawal adds 50 points to the marginal rate (Theorem for all pay in the band). -/
 theorem earnedCreditLimit_slope {w : Int} (h1 : 70000000 ≤ w) (h2 : w + 2 ≤ 70320000) :
     earnedCreditLimit w - earnedCreditLimit (w + 2) = 1 := by
   unfold earnedCreditLimit mulDiv; repeat (first | split | omega)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem earnedCredit_le_limit (t w : Int) : earnedCredit t w ≤ earnedCreditLimit w ∨ w ≤ 0 := by
   unfold earnedCredit; repeat (first | split | omega)
 
 /-! ## §59의2 자녀세액공제 -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem childCredit_mono {m n : Nat} (h : m ≤ n) : childCredit m ≤ childCredit n := by
   unfold childCredit; repeat (first | split | omega)
 
 /-! ## Local tax of a resident -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem localIncomeTax_le (o : PersonOut) (h1 : 0 ≤ o.determined) (h2 : 0 ≤ o.sepTax) :
     10 * localIncomeTax o ≤ o.determined + o.sepTax := by

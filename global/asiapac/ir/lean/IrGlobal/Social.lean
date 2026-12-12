@@ -4,7 +4,7 @@ import IrGlobal.Pit
 # Iran 2025 (1403 and 1404): employer social security (2200)
 (B.) قانون تأمین اجتماعی مصوب ۱۳۵۴ art. 28 (1) and تبصره ۱: "از اول سال ۱۳۵۵ حق‌بیمه سهم کارفرما بیست درصد مزد یا حقوق
 بیمه‌شده خواهد بود" (employer 20 %; consolidated text on ekhtebar.ir, a private publisher's transcription, last amendment
-shown 1394): no change in 1403 or 1404, so the rate is the
+shown 1394; `world/B06-mena/ir/law/w5/ir_ekhtebar_sso1354.html`): no change in 1403 or 1404, so the rate is the
 same either side of 21 March 2025 (no split). Unemployment insurance (employer 3 %, Unemployment Insurance Act): registry
 (not read). The maximum insurable wage (set each year, 1403 and 1404 differ) is not applied (flagged).
 -/
@@ -27,6 +27,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 1000000 }] } } []).map (·.due) == [230000]
 
 end IrGlobal.Social

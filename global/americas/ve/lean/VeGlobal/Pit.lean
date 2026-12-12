@@ -42,6 +42,7 @@ def base : GlobalModel := GlobalModel.ofCountry country25
 -- 2025 fix guards: 1 774 U.T. of wages (= Bs 76 282): 50 U.T. = Bs 2 150; a given veUT is kept
 def gUT : Canon := { id := "g", adults := [{ age := 40, wages := 76282 }] }
 def gUT9 : Canon := { gUT with raw := Json.mkObj [("veUT", toJson (9 : Int))] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (VeTax.country.compute gUT).incomeTax == 0
 #guard (country25.compute gUT).incomeTax == 2150
 #guard (country25.compute gUT9).incomeTax == (VeTax.country.compute gUT9).incomeTax

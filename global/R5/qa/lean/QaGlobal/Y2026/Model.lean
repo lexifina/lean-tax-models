@@ -5,7 +5,8 @@ import QaGlobal.Y2026.Consumption
 /-!
 # Qatar: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/qa.json` (MoJ API list of 2025-26 records; Law 2/2026). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/qa_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
@@ -47,17 +48,18 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "No PIT; GRSIA Law 1/2022 art. 11 (7 % insured share, QAR 100 000 ceiling): no amending law in 2025-26 (MoJ API list)",
     families := familyYear,
-    absent := [] ++ [{ oecd := .transactions, why := "4400: not levied in 2025 and 2026: Not levied in 2025 and 2026: Deloitte Qatar Highlights 2025 and 2026 (identical wording): \"Transfer tax: There is no transfer tax. Stamp duty: There is no stamp duty. Real property tax: There is no real property tax.\"; PwC Qatar 17.9.2026 agrees. Only registration fees (MoJ Decisions 70/2025 and 72/2025, fee schedule not read) are charged, which are fees, not a tax." }],
-    notes := ["Qatar 2026: kernel 2.10.0 dated model; family statuses in QaGlobal/Y2026/Model.lean"],
+    absent := [] ++ [{ oecd := .transactions, why := "4400: not levied in 2025 and 2026: reviewer RW1 2026-11-23: Not levied in 2025 and 2026: Deloitte Qatar Highlights 2025 and 2026 (identical wording): \"Transfer tax: There is no transfer tax. Stamp duty: There is no stamp duty. Real property tax: There is no real property tax.\"; PwC Qatar 17.9.2026 agrees. Only registration fees (MoJ Decisions 70/2025 and 72/2025, fee schedule not read) are charged, which are fees, not a tax. (reviewer Y1)" }],
+    notes := ["Qatar 2026: kernel 2.10.0 dated model; family statuses in QaGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => QaGlobal.article4Value2026Notes g }
 
-/-- Income tax on a non-Qatari natural person's business (2 Dec 2026). Income Tax Law (Law 24/2018, text)
+/-- Income tax on a non-Qatari natural person's business (2 Dec 2026). Income Tax Law (Law 24/2018, held text)
 art. 9: «يكون سعر الضريبة (10%) عشرة بالمائة من الدخل الخاضع للضريبة للمكلف خلال السنة الضريبية»; art. 4(12) exempts
 only «الدخل الإجمالي للأشخاص الطبيعيين القطريين المقيمين في الدولة»; wages are outside the law (issuing art. 2(3)).
 `selfEmployment` of an adult who is not Qatari is the taxable income of the activity. -/
 def businessTax (profit : Int) : Int := divR .down (1000 * pos profit) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard businessTax 200000 == 20000 ∧ businessTax (-1) == 0
 
 def businessFamily26 : Family :=
@@ -91,12 +93,14 @@ def registrationFee26 : Family :=
         some (flatCharge .transactions "Real estate registration fee (0.25 %) and title deed fee" fee (event := s!"purchase {i + 1}") (base := p.price)
           (statute := "Minister of Justice Decision No. (5) of 2026 (fees of the Ministry's services), Law No. (5) of 2024 regulating real estate registration: Schedule 2 item 1: 0.25 % of the value of the property on a sale; Schedule 2 item 25: QAR 100 for the title deed")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((registrationFee26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 2000000 }] } []).map (·.due)) == [5100]
 
 def model : GlobalModel :=
   { QaGlobal.model.forYear plan with
     families := (QaGlobal.model.forYear plan).families ++ [businessFamily26, registrationFee26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (QaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -107,14 +111,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Qatar with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end QaGlobal

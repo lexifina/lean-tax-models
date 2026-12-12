@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Voluntary consumption-tax registration below the compulsory threshold
@@ -16,13 +18,13 @@ Shared R8 concept layer.  Country provisions and official URLs are recorded in
 namespace AuGlobal.ConsumptionTaxConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 
 def registered (allowRegistration : Bool) (g : CanonGlobal) : Bool :=
-  allowRegistration && boolField (companyJ g) "consumptionTaxRegistered"
+  allowRegistration && TaxKernel.K.«consumptionTaxRegistered».bool (companyJ g)
 
 def thresholdTurnover (g : CanonGlobal) : Int :=
-  intField (companyJ g) "consumptionTaxThresholdTurnover"
+  TaxKernel.K.«consumptionTaxThresholdTurnover».int (companyJ g)
 
 def active (allowRegistration : Bool) (g : CanonGlobal) : Bool :=
   g.entity == .company && (registered allowRegistration g || thresholdTurnover g > 0)
@@ -32,7 +34,7 @@ def adjusted (threshold : Int) (allowRegistration : Bool) (g : CanonGlobal) : Ca
   let turnover :=
     if registered allowRegistration g then 1000000000000000
     -- f29 correction (2026-11-26): A New Tax System (Goods and Services Tax) Act 1999 s. 188-10 (1) (held
-    --): "You have a GST turnover that meets a particular turnover threshold if:
+    -- asiapac/au/law/fedleg/gst_C94.txt): "You have a GST turnover that meets a particular turnover threshold if:
     -- (a) your current GST turnover is at or above the turnover threshold ...; or (b) your projected GST turnover is
     -- at or above the turnover threshold"; s. 23-5 requires registration when the GST turnover meets the threshold.
     -- The wrapper tested "above" (the reading of other countries' statutes); Australia's is "at or above".
@@ -54,6 +56,7 @@ def dated (threshold : Int) (allowRegistration : Bool) (d : DatedModel) : DatedM
   { base := wrap threshold allowRegistration d.base,
      years := d.years.map (wrap threshold allowRegistration) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard active true { id := "absent", household := { id := "absent" } } == false
 #guard active true { id := "false", entity := .company, household := { id := "false" }, raw := json% {"company": {"consumptionTaxRegistered": false, "consumptionTaxThresholdTurnover": 0}} } == false
 #guard active true { id := "registered", entity := .company, household := { id := "registered" }, raw := json% {"company": {"consumptionTaxRegistered": true}} } == true

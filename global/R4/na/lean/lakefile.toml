@@ -1,8 +1,8 @@
 name = "NaGlobal"
 version = "0.1.0"
-defaultTargets = ["NaGlobal", "naglobal"]
+defaultTargets = ["NaGlobal", "naglobal", "NaTax"]  # NaTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); NaTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); NaTax = the 1.x model, vendored from world/B09-southern-africa/na/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

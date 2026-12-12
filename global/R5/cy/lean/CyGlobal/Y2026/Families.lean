@@ -1,27 +1,34 @@
 import CyGlobal.Y2026.PitLine
 import TaxKernel.Global2.MultiYear
+import TaxKernel.WellFormed
 
 /-! # Cyprus 2026: corporate income tax (1200) and the defence contribution on dividends (1100)
 
-* Law 244(I)/2025 replaces in ITL Second Schedule para (2) "12,5%" with "15%" from tax year 2026 (
-  entry 2). Withholding on royalties paid to non-residents: not read.
+* Law 244(I)/2025 replaces in ITL Second Schedule para (2) "12,5%" with "15%" from tax year 2026 (research cy.json
+  entry 2, A). Withholding on royalties paid to non-residents: not read (C).
 * SDC Law 117(I)/2002 art. 3 (1) (α) as replaced by Law 245(I)/2025 from 1 January 2026: dividends 5 % (17 % stays for
   six years on distributions of profits of years before 2026: an income line carries no profit year, so 5 % is
   applied and the case noted). SDC interest is charged under art. 3Β; the current 2026 consolidation has no rent SDC charge. Extra interest income remains uncomputed.
--/
+Builder 3. -/
 
 namespace CyGlobal.Y2026
 open TaxKernel TaxKernel.Global R5Common Lean
 
 def eft26 : CorpRegime := { CyGlobal.eft with sched := Schedule.flat 1500 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem eft26_valid : TaxKernel.Global.CorpRegime.wf eft26 = true := by decide
+
 /-- ITL s. 21 royalty withholding 10 %, unchanged in the ITL consolidation of 30.10.2026 (history to 47(Ι)/2025; the 2025-26
-reform laws do not touch it):, A. Dividends and interest (SDC s. 3(2)) were not re-read for 2026:
-left out, incomplete note. -/
+reform laws do not touch it): reviewer R2 cy 3, A (builder B2). Dividends and interest (SDC s. 3(2)) were not re-read for 2026:
+left out, grade C note. -/
 def whtNonResident26 : Wht :=
   { CyGlobal.whtNonResident with
     rules := (CyGlobal.whtNonResident.rules.filter (fun r => r.kind == .royalty || r.kind == .services)).map fun r =>
-      { r with statute := r.statute ++ (if r.kind == .services then "; carried forward, 2026 unverified" else "; 2026: unchanged in the ITL consolidation of 30.10.2026") } }
+      { r with statute := r.statute ++ (if r.kind == .services then "; carried forward, 2026 unverified" else "; 2026: unchanged in the ITL consolidation of 30.10.2026 (reviewer R2 cy 3, A)") } }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtNonResident26_valid : TaxKernel.Global.Wht.wf whtNonResident26 = true := by decide
 
 /-- Employer contributions 2026: the applied SI rate is 8,8 %. The Social Insurance Department employer notice of December 2025, under Contributions
 Regulations 8(1)-(2) and Social Insurance Law art. 20, says "Ανώτατο όριο για μηνιαίους εργοδοτούμενους: €5.742
@@ -45,7 +52,7 @@ def social26 : Family :=
 def corporate26 : Family :=
   corpFamily "1200 εταιρικός φόρος" (fun _ => eft26) (fun _ => "ITL 118(Ι)/2002 s. 29(2) and Second Schedule para (2) as amended by Law 244(I)/2025 (15 % from tax year 2026), s. 8(20) (dividends exempt)") whtNonResident26
 
-/-- CGT Law 52/1980 s. 5 as amended by Ν. 242(Ι)/2025 (in force 1.1.2026; cylaw text read, A):
+/-- CGT Law 52/1980 s. 5 as amended by Ν. 242(Ι)/2025 (in force 1.1.2026; cylaw text read by reviewer R2 cy 1, A; builder B2):
 €30.000 general (s. 5(1)), €150.000 for a main residence (s. 5(2)), and only the larger of the two (s. 5(2)(v)); rate 20 % (s. 4). -/
 def cgtGeneral26 : Int := 30000
 def cgtMainHome26 : Int := 150000
@@ -92,7 +99,7 @@ def families26 : List Family := [corporate26]
 def capitalFamilies26 : List Family := [capital26]
 
 def unsupported26 (g : CanonGlobal) : List String :=
-  (if g.entity == .company then ["Φόρος παρακράτησης (μη κάτοικοι) on dividends and interest (SDC s. 3(2) (a1), (b1)): 2026 not modelled (incomplete)"] else [])
+  (if g.entity == .company then ["Φόρος παρακράτησης (μη κάτοικοι) on dividends and interest (SDC s. 3(2) (a1), (b1)): 2026 not modelled (grade C)"] else [])
   ++ (if g.entity == .company && (g.company.dividendsReceived ≠ 0 || CyGlobal.incomesOf g .dividend ≠ 0) then
     ["SDC on company dividends: conditional domestic and foreign receipts are uncomputed (Law 117(I)/2002 art. 3(1)(β),(γ))"] else [])
   ++ (if g.entity != .company && (g.household.adults.any (fun x => x.selfEmployment > 0) ||
@@ -108,6 +115,7 @@ def unsupported26 (g : CanonGlobal) : List String :=
 
 /- Guards: CIT 15 % on 1 000 000 (12,5 % in 2025); SDC on 10 000 of dividends 500 (1 700). The PIT: 60 000 of wages
 taxed on the 2026 scale gives less tax than the 2025 line (the bands are wider). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard eft26.citTax { profit := 1000000 } == 150000 && CyGlobal.eft.citTax { profit := 1000000 } == 125000
 #guard (capital26.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 10000 }] } []).map (·.due) == [500]
 #guard (capital26.run [] { id := "t", household := { id := "t", raw := Json.mkObj [("dividendsFromPre2026Profits", (4000 : Nat))] }, incomes := [{ kind := .dividend, amount := 10000 }] } []).map (·.due) == [300, 680]
@@ -120,31 +128,37 @@ taxed on the 2026 scale gives less tax than the 2025 line (the bands are wider).
 #guard (capital26.run [] { id := "t", household := { id := "t", raw := Json.mkObj [("cyNonDom", true), ("dividendsFromPre2026Profits", (10000 : Nat))] }, incomes := [{ kind := .dividend, amount := 10000 }] } []).isEmpty
 #guard (capital26.run [] { id := "t", household := { id := "t", raw := Json.mkObj [("adults", Json.arr #[Json.mkObj [("resident", false)]]), ("dividendsFromPre2026Profits", (10000 : Nat))] }, incomes := [{ kind := .dividend, amount := 10000 }] } []).isEmpty
 def j60 : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", (60000 : Nat))]])]
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard jsonIncomeTax (pitLine26 [] j60) < jsonIncomeTax (CyGlobal.pitLine [] j60)
 def j18 : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", (18000 : Nat))]])]
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard jsonIncomeTax (pitLine26 [] j18) == jsonIncomeTax (CyGlobal.pitLine [] j18)
 
 def evidence : String :=
-  "ITL Second Schedule para 1 (γ) from tax year 2026 (Law 244(I)/2025 art. 24): 0 % to 22 000, 20 / 25 / 30 / 35 % at 32 000 / 42 000 / 72 000 (A); SDC on dividends 5 % (Law 245(I)/2025); dependant and child reliefs of the reform, SI/GESY 2026 not re-read; 1.x copy CYTax26 + (copy check diff=0)"
+  "ITL Second Schedule para 1 (γ) from tax year 2026 (Law 244(I)/2025 art. 24): 0 % to 22 000, 20 / 25 / 30 / 35 % at 32 000 / 42 000 / 72 000 (A); SDC on dividends 5 % (Law 245(I)/2025); dependant and child reliefs of the reform, SI/GESY 2026 not re-read (B); 1.x copy CYTax26 + build/b3/cy_patch26.py (copy check diff=0)"
 
 
 def gd (ds : List Disposal) : CanonGlobal := { id := "t", household := { id := "t" }, disposals := ds }
 def mh (gain : Int) : Disposal := { kind := .home, proceeds := 300000 + gain, cost := 300000, mainHome := true }
 def oh (gain : Int) : Disposal := { kind := .home, proceeds := 300000 + gain, cost := 300000, mainHome := false }
 -- main home, gain 200 000: 2026 50 000 taxable, 10 000 (2025 rule: 200 000 - 85 430 - 17 086, 19 496)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capital26.run [] (gd [mh 200000]) []).map (·.due) == [10000]
--- 2025 after the proviso (v) fix (CY 2025-FIX-1): 20 % of 114 570 (was 19 496 with both exemptions)
+-- 2025 after the proviso (v) fix (builder B3, CY 2025-FIX-1): 20 % of 114 570 (was 19 496 with both exemptions)
 #guard (CyGlobal.capital.run [] (gd [mh 200000]) []).map (·.due) == [22914]
 -- other property, gain 100 000: 2026 14 000 (2025: 16 582); the general exemption moved: 30 000 -> 0 in 2026, 2 582 in 2025
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capital26.run [] (gd [oh 100000]) []).map (·.due) == [14000]
 #guard (CyGlobal.capital.run [] (gd [oh 100000]) []).map (·.due) == [16582]
 #guard (capital26.run [] (gd [oh 30000]) []).map (·.due) == [0]
 #guard (capital26.run [] (gd [oh 30010]) []).map (·.due) == [2]
 #guard (CyGlobal.capital.run [] (gd [oh 30000]) []).map (·.due) == [2582]
 -- main home 140 000 and other 20 000: main-home exemption 20 000 taxable vs general 130 000: 4 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capital26.run [] (gd [mh 140000, oh 20000]) []).map (·.due) == [4000]
 
 -- royalty withholding 10 % in both years
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtNonResident26.amount { kind := .royalty, amount := 1000 } == 100
 #guard CyGlobal.whtNonResident.amount { kind := .royalty, amount := 1000 } == 100
 #guard whtNonResident26.rules.length == 2
@@ -152,6 +166,7 @@ def oh (gain : Int) : Disposal := { kind := .home, proceeds := 300000 + gain, co
 #guard CyGlobal.whtNonResident.amount { kind := .services, amount := 1000 } == 100
 
 -- SI/Redundancy/HRDA ceiling moved: €100.000 of wages in 2026 (cap €68.904) vs 2025 (cap €66.612); below both ceilings equal; age 65 omits SI only
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard isum ((social26.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due)) == 12135
 #guard isum ((CyGlobal.social.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due)) == 11894
 #guard isum ((social26.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000, age := 65 }] } } []).map (·.due)) == 6071

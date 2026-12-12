@@ -81,7 +81,7 @@ partial def loop (args : List String) (lawDate : Option String) (h o : IO.FS.Str
   let text ← h.getLine
   if text.isEmpty then return
   let text := text.trimAscii.toString
-  if !text.isEmpty then o.putStrLn (guardLine lawDate (line args lawDate) text)
+  if !text.isEmpty then o.putStrLn (TaxKernel.Global.withUnknownInputs text (guardLine lawDate (line args lawDate) (TaxKernel.Global.aliasLine text)))
   loop args lawDate h o
 
 def run (args : List String) : IO UInt32 := do

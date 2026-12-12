@@ -1,11 +1,14 @@
 import BrGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Brazil 2025 (São Paulo): IPTU (4100) and ITBI (4400)
 
-Sources: Município de São Paulo, Legislação Municipal (legislacao.prefeitura.sp.gov.br, fetched 2026-11-21):
-Lei 6.989/1966 (IPTU) and Lei 11.154/1991 (ITBI), compiled texts with every wording and the amending law. for
+Sources: Município de São Paulo, Legislação Municipal (legislacao.prefeitura.sp.gov.br, fetched 2026-11-21; `br/law/`):
+Lei 6.989/1966 (IPTU) and Lei 11.154/1991 (ITBI), compiled texts with every wording and the amending law. Grade A for
 the rates; the R$ band limits are those printed in Lei 15.889/2013 (flagged).
 * **IPTU, Lei 6.989 art. 7º** (Lei 13.250/2001): "O imposto calcula-se à razão de 1,0% sobre o valor venal do imóvel,
   para imóveis utilizados exclusiva ou predominantemente como residência"; **art. 7º-A** (Lei 15.889/2013): on the
@@ -18,9 +21,9 @@ the rates; the R$ band limits are those printed in Lei 15.889/2013 (flagged).
   I: SFH/PAR/HIS purchases up to R$ 600.000: 0,5 % on the financed value up to R$ 100.000 and 3 % on the rest (financing
   not in the line: flagged). Base: the higher of the price and the venal value of reference (art. 7): `higherOfAssessed`.
 
-**Revision of 2026-11-21, IPVA (kernel 2.4.0 vehicles):** Lei SP 13.296/2008 (ALESP updated text) art. 9 as worded by Lei 17.473/2021 (from 2022): 1.5 % trucks; 2 % buses, single-cab pickups, motorcycles and the listed machinery classes; 4 % any other motor vehicle (the former 3 % for alcohol/gas/electric engines was repealed by Lei 17.293/2020); art. 7 base: the valor venal; art. 13 VIII: exempt over 20 years. The vehicle's value is taken as the valor venal; kind strings "truck", "motorcycle", "bus", "minibus", "pickupSingleCab" select the lower rates; machinery needs a listed class or confirmed similar class for 2 %, otherwise art. 9 III applies to a motor vehicle. Art. 13 VII relief requires the stated machine type or use and an exemption-recognition assertion.
+**Pass 9 (2026-11-21), IPVA (kernel 2.4.0 vehicles):** Lei SP 13.296/2008 (ALESP updated text) art. 9 as worded by Lei 17.473/2021 (from 2022): 1.5 % trucks; 2 % buses, single-cab pickups, motorcycles and the listed machinery classes; 4 % any other motor vehicle (the former 3 % for alcohol/gas/electric engines was repealed by Lei 17.293/2020); art. 7 base: the valor venal; art. 13 VIII: exempt over 20 years. The vehicle's value is taken as the valor venal; kind strings "truck", "motorcycle", "bus", "minibus", "pickupSingleCab" select the lower rates; machinery needs a listed class or confirmed similar class for 2 %, otherwise art. 9 III applies to a motor vehicle. Art. 13 VII relief requires the stated machine type or use and an exemption-recognition assertion.
 
-**(kernel 2.6.0): new vehicles by the month.** Lei 13.296 art. 3 II (taxable event of a new vehicle: its first acquisition by the consumer), art. 7 II (base: the invoice value) and art. 11 with its sole paragraph (proportional to the months left in the year, the month of the event included): one rule per month of first registration in 2025 and rate class; the 1 January rules (art. 3 I) select vehicles first registered up to 2024. A vehicle without `firstRegYear`, or a 2025 vehicle without `firstRegMonth`, is incomplete.
+**Pass 14 (kernel 2.6.0): new vehicles by the month.** Lei 13.296 art. 3 II (taxable event of a new vehicle: its first acquisition by the consumer), art. 7 II (base: the invoice value) and art. 11 with its sole paragraph (proportional to the months left in the year, the month of the event included): one rule per month of first registration in 2025 and rate class; the 1 January rules (art. 3 I) select vehicles first registered up to 2024. A vehicle without `firstRegYear`, or a 2025 vehicle without `firstRegMonth`, is grade C.
 -/
 
 namespace BrGlobal.Transfers
@@ -28,11 +31,20 @@ open TaxKernel TaxKernel.Global AmerCommon BrGlobal
 
 /-- IPTU, residential: art. 7º 1,0 % with the art. 7º-A bands (marginal). -/
 def resSched : Schedule := Schedule.ofList [(0, 70), (150000, 90), (300000, 110), (600000, 130), (1200000, 150)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem resSched_valid : TaxKernel.Schedule.wf resSched = true := by decide
 /-- IPTU, other built property: art. 8º 1,5 % with the art. 8º-A bands. -/
 def otherSched : Schedule := Schedule.ofList [(0, 110), (150000, 130), (300000, 150), (600000, 170), (1200000, 190)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem otherSched_valid : TaxKernel.Schedule.wf otherSched = true := by decide
+
 def iptu : PropertyTax :=
   { name := "IPTU (São Paulo)", sched := otherSched, homeSched := some resSched, kinds := [.home, .realEstate] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem iptu_valid : TaxKernel.Global.PropertyTax.wf iptu = true := by decide
 /- Lei municipal 6.989/1966 art. 23 taxes “bem imóvel não construído, localizado
 na zona urbana do Município”. Art. 27 sets “1,5% sobre o valor venal”; art. 28
 (Lei 15.889/2013) applies marginal adjustments of “- 0,4%”, “- 0,2%”,
@@ -40,13 +52,16 @@ na zona urbana do Município”. Art. 27 sets “1,5% sobre o valor venal”; ar
 R$1.200.000. The resulting rates equal otherSched for 2025 and 2026. -/
 def territorial : PropertyTax :=
   { name := "Imposto Territorial Urbano (São Paulo)", sched := otherSched, kinds := [.land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem territorial_valid : TaxKernel.Global.PropertyTax.wf territorial = true := by decide
 /-- The code SP and the named municipality use the existing São Paulo convention; an
 explicit other place never selects its municipal or State tariff. -/
 def spPlace (r : String) : Bool := r == "" || r == "SP" || r == "São Paulo" || r == "Sao Paulo"
 
 def vehicleJson (g : CanonGlobal) (k : Nat) : Lean.Json :=
   let assets := (g.assets.zipIdx.filter fun (a, _) => a.kind == .vehicle).map fun (_, i) => assetJson g i
-  let companyVehicles := if g.entity == .company then (arrField (g.raw.getObjValD "company") "vehicles").toList else []
+  let companyVehicles := if g.entity == .company then (TaxKernel.K.«vehicles».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList else []
   (assets ++ companyVehicles).getD k Lean.Json.null
 
 def vehicleFlag (g : CanonGlobal) (k : Nat) (field : String) : Bool :=
@@ -64,11 +79,11 @@ condominium garages and commercial parking, and residential type/pattern/use. -/
 def iptuReliefFacts (g : CanonGlobal) (a : Asset) (i : Nat) : Bool :=
   let j := assetJson g i
   let selectedCount := (g.assets.zipIdx.filter fun (b, k) =>
-    b.person == a.person && boolField (assetJson g k) "iptuSelectedMaximumReliefProperty").length
+    b.person == a.person && TaxKernel.K.«iptuSelectedMaximumReliefProperty».bool (assetJson g k)).length
   (g.year == 2025 || g.year == 2026) && a.assessed > 0 &&
-    boolField j "iptuBuiltProperty" && boolField j "iptuCadastralValueConfirmed" &&
-    boolField j "iptuSelectedMaximumReliefProperty" && selectedCount == 1 &&
-    boolField j "iptuNotGarageOrCommercialParking"
+    TaxKernel.K.«iptuBuiltProperty».bool j && TaxKernel.K.«iptuCadastralValueConfirmed».bool j &&
+    TaxKernel.K.«iptuSelectedMaximumReliefProperty».bool j && selectedCount == 1 &&
+    TaxKernel.K.«iptuNotGarageOrCommercialParking».bool j
 
 def iptuBuiltExempt (g : CanonGlobal) (a : Asset) (i : Nat) : Bool :=
   let j := assetJson g i
@@ -77,7 +92,7 @@ def iptuBuiltExempt (g : CanonGlobal) (a : Asset) (i : Nat) : Bool :=
   let residentialLimit := if g.year == 2025 then 230000 else 260000
   iptuReliefFacts g a i &&
     (v <= generalLimit ||
-      (a.kind == .home && boolField j "iptuResidentialType12PatternABC" &&
+      (a.kind == .home && TaxKernel.K.«iptuResidentialType12PatternABC».bool j &&
        generalLimit < v && v <= residentialLimit))
 
 /- Municipal São Paulo Lei 17.719/2021 art. 3 (exercise 2025): I “R$ 360.000,00
@@ -92,7 +107,7 @@ def iptuDiscountedValue (g : CanonGlobal) (a : Asset) (i : Nat) : Int :=
   let v := iptu.value a
   if !iptuReliefFacts g a i then v else
   let j := assetJson g i
-  let specialResidential := a.kind == .home && boolField j "iptuResidentialType12PatternABC"
+  let specialResidential := a.kind == .home && TaxKernel.K.«iptuResidentialType12PatternABC».bool j
   if specialResidential then
     let lo := if g.year == 2025 then 230000 else 260000
     let hi := if g.year == 2025 then 345000 else 390000
@@ -122,20 +137,20 @@ ordinary current-year assessment remains. The input credit is whole BRL. -/
 def iptuCapFacts (g : CanonGlobal) (a : Asset) (i : Nat) : Bool :=
   let j := assetJson g i
   let useConfirmed :=
-    (a.kind == .home && boolField j "iptuResidentialUseConfirmed") ||
-    (a.kind == .realEstate && boolField j "iptuNonResidentialUseConfirmed")
+    (a.kind == .home && TaxKernel.K.«iptuResidentialUseConfirmed».bool j) ||
+    (a.kind == .realEstate && TaxKernel.K.«iptuNonResidentialUseConfirmed».bool j)
   (g.year == 2025 || g.year == 2026) && a.assessed > 0 && useConfirmed &&
-    boolField j "iptuBuiltProperty" && boolField j "iptuCadastralValueConfirmed" &&
-    boolField j "iptuPriorComparableCreditConfirmed" &&
-    intField j "iptuPriorComparableCredit" (-1) > 0 &&
-    boolField j "iptuNoCadastralChange" &&
-    boolField j "iptuNoValueBasedExemption" &&
-    boolField j "iptuNoExcessLand" && boolField j "iptuNoOtherRelief" &&
+    TaxKernel.K.«iptuBuiltProperty».bool j && TaxKernel.K.«iptuCadastralValueConfirmed».bool j &&
+    TaxKernel.K.«iptuPriorComparableCreditConfirmed».bool j &&
+    TaxKernel.K.«iptuPriorComparableCredit».int j (-1) > 0 &&
+    TaxKernel.K.«iptuNoCadastralChange».bool j &&
+    TaxKernel.K.«iptuNoValueBasedExemption».bool j &&
+    TaxKernel.K.«iptuNoExcessLand».bool j && TaxKernel.K.«iptuNoOtherRelief».bool j &&
     !iptuBuiltExempt g a i && iptuDiscountedValue g a i == iptu.value a
 
 def iptuCappedDue (g : CanonGlobal) (a : Asset) (i : Nat) (gross : Int) : Int :=
   if !iptuCapFacts g a i then gross else
-  let prior := intField (assetJson g i) "iptuPriorComparableCredit" (-1)
+  let prior := TaxKernel.K.«iptuPriorComparableCredit».int (assetJson g i) (-1)
   let increase := if a.kind == .home then 10 else if g.year == 2025 then 15 else 10
   min gross (prior + prior * increase / 100)
 
@@ -145,9 +160,9 @@ def iptuLandFacts (g : CanonGlobal) (a : Asset) (i : Nat) : Bool :=
   let j := assetJson g i
   (g.year == 2025 || g.year == 2026) && a.kind == .land &&
     (a.region == "São Paulo" || a.region == "Sao Paulo") && a.assessed > 0 &&
-    boolField j "iptuUnbuiltLand" && !boolField j "iptuBuiltProperty" &&
-    boolField j "iptuUrbanZoneConfirmed" && boolField j "iptuCadastralValueConfirmed" &&
-    boolField j "iptuTaxpayerPropertyInterestConfirmed"
+    TaxKernel.K.«iptuUnbuiltLand».bool j && !TaxKernel.K.«iptuBuiltProperty».bool j &&
+    TaxKernel.K.«iptuUrbanZoneConfirmed».bool j && TaxKernel.K.«iptuCadastralValueConfirmed».bool j &&
+    TaxKernel.K.«iptuTaxpayerPropertyInterestConfirmed».bool j
 
 def iptuDue (g : CanonGlobal) (a : Asset) (i : Nat) : Int :=
   let sameOwner := (g.assets.filter fun b =>
@@ -183,6 +198,9 @@ def iptuF : Family :=
                else "")) }
 
 def itbi : TransferDuty := { name := "ITBI (São Paulo)", sched := Schedule.flat 300, higherOfAssessed := true }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem itbi_valid : TaxKernel.Global.TransferDuty.wf itbi = true := by decide
 /-- Lei municipal 11.154/1991 art. 1º parágrafo único: “imóveis situados no território deste Município”. -/
 def itbiF : Family :=
   { name := "4400 ITBI São Paulo", covers := [.transactions],
@@ -199,7 +217,7 @@ anos de fabricação”. A positive manufacture year governs when supplied; an
 earlier first registration is inconsistent with it. Without a valid manufacture
 year the first-registration year remains a conservative old-age proxy. -/
 def ipvaManufactureYear (g : CanonGlobal) (k : Nat) : Int :=
-  intField (vehicleJson g k) "manufactureYear" (-1)
+  TaxKernel.K.«manufactureYear».int (vehicleJson g k) (-1)
 
 def ipvaManufactureYearValid (g : CanonGlobal) (k : Nat) : Bool :=
   0 < ipvaManufactureYear g k && ipvaManufactureYear g k <= (g.year : Int)
@@ -236,7 +254,7 @@ def ipvaAltFuelEligible (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
   2025 <= g.year && g.year <= 2029 && ["bus", "truck"].contains v.kind &&
     (v.fuel == .hydrogen || v.fuel == .cng) && vehicleFlag g k "ipvaExclusiveFuel"
 /-- State of São Paulo, 2025 and 2026. Held official ALESP Lei 13.296/2008 art. 9 § 3º,
-2021 wording effective 1 January 2022 (
+2021 wording effective 1 January 2022 (br/law/alesp_lei13296_2008.html,
 https://www.al.sp.gov.br/repositorio/legislacao/lei/2008/lei-13296-23.12.2008.html,
 fetched 2026-11-21, SHA-256 a1bb5bdd6f2cd65c9427f2a1e7dec03ccec245b5ad448b19447546515f3b42ac):
 "Será aplicada, excepcionalmente, a alíquota de 3% (três por cento) para veículos
@@ -268,7 +286,7 @@ def ipva2 : VehicleTax := { regTo := 2024, name := "IPVA (SP) 2 %", kinds := ipv
 guindastes, locomotivas, tratores e similares" take 2 %; art. 9 III leaves other
 motor vehicles at 4 %. The exact machine class must be stated for this branch. -/
 def ipvaMachineClass (g : CanonGlobal) (k : Nat) : String :=
-  strField (vehicleJson g k) "ipvaMachineClass"
+  TaxKernel.K.«ipvaMachineClass».str (vehicleJson g k)
 
 def ipvaMachineryRateEligible (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
   let c := ipvaMachineClass g k
@@ -405,7 +423,7 @@ def spVehicleUnknown (ts : List VehicleTax) (g : CanonGlobal) : List String :=
   g.vehicles.zipIdx.filterMap fun (v, k) =>
     if !spPlace v.region || ts.any (·.computesIn g v) then none else
     match (ts.filter (·.selects g.year v)).head? with
-    | some t => some s!"{t.oecd.code} IPVA (São Paulo): vehicle {k + 1} ({v.source}, {v.kind}): {", ".intercalate ((t.missing g.year v).map (·.name) ++ t.lacks27 g v)} not given (incomplete)"
+    | some t => some s!"{t.oecd.code} IPVA (São Paulo): vehicle {k + 1} ({v.source}, {v.kind}): {", ".intercalate ((t.missing g.year v).map (·.name) ++ t.lacks27 g v)} not given (grade C)"
     | none => none
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := when ((g.assets.zipIdx).any fun (a, i) =>
@@ -416,7 +434,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := when ((g.as
     (g.assets.filter fun b => iptu.kinds.contains b.kind && spPlace b.region && b.person == a.person).length > 1)
     "IPTU (São Paulo): the small-credit remission on multiple properties of one owner needs the assessment grouping"
   ++ when (g.purchases.any fun p => spPlace p.region && p.firstHome) "ITBI: the SFH/PAR/HIS rate (0,5 % on the financed part up to R$ 100.000, art. 10 I) needs the financed value: 3 % charged"
-  ++ when (g.vehicles.any fun v => spPlace v.region) "IPVA (SP): a blank vehicle region uses the São Paulo convention; an explicitly stated other place receives no São Paulo charge. Value taken as the valor venal of art. 7; transitional art. 4 applied only for stated exclusive hydrogen/natural-gas buses or trucks; the indexed-value hybrid exemption of transitional art. 5 is not applied; art. 9 § 1 rental 1 % applies only when per-vehicle qualified fleet facts are stated; a vehicle first acquired in 2025 pays by the month of first registration (art. 3 II, 11), the 1 January rules read firstRegYear (up to 2024): no year, or a 2025 vehicle without a month, is incomplete; a used vehicle brought from another State in 2025 (art. 3 IX, also proportional) is taken as a 1 January vehicle"
+  ++ when (g.vehicles.any fun v => spPlace v.region) "IPVA (SP): a blank vehicle region uses the São Paulo convention; an explicitly stated other place receives no São Paulo charge. Value taken as the valor venal of art. 7; transitional art. 4 applied only for stated exclusive hydrogen/natural-gas buses or trucks; the indexed-value hybrid exemption of transitional art. 5 is not applied; art. 9 § 1 rental 1 % applies only when per-vehicle qualified fleet facts are stated; a vehicle first acquired in 2025 pays by the month of first registration (art. 3 II, 11), the 1 January rules read firstRegYear (up to 2024): no year, or a 2025 vehicle without a month, is grade C; a used vehicle brought from another State in 2025 (art. 3 IX, also proportional) is taken as a 1 January vehicle"
   ++ when ((g.vehicles.zipIdx).any fun (v, k) => spPlace v.region && ["bus", "truck"].contains v.kind &&
       (v.fuel == .hydrogen || v.fuel == .cng) && !vehicleFlag g k "ipvaExclusiveFuel")
     "IPVA (SP): transitional art. 4 (2025–2029) exemption requires exclusively hydrogen or natural-gas power; exclusivity not stated, ordinary rate charged"
@@ -425,6 +443,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := when ((g.as
     "IPVA (SP): generic machinery defaults to art. 9 III ordinary 4 % when no other exemption applies; art. 9 II(d) 2 % requires a named or confirmed similar class, and art. 13 VII relief requires exact type/use and recognition facts"
   ++ spVehicleUnknown ipvaTs g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard iptu.amount { kind := .home, value := 500000 } == 4600
 #guard iptu.amount { kind := .realEstate, value := 500000 } == 6600
 #guard itbi.amount { kind := .home, price := 800000 } == 24000
@@ -439,10 +458,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := when ((g.as
 #guard ipvaAgriRailExempt.amount 2025 { kind := "machinery", value := 100000 } == 0
 #guard ipvaSchoolExempt.amount 2025 { kind := "car", value := 100000 } == 0
 -- new car (4 %) acquired in March 2025, invoice 100.000: 4.000 x 10/12 = 3.333,3
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((ipvaNew ipva4 400).getD 2 ipva4).amount 2025 { value := 100000, firstRegYear := 2025, firstRegMonth := 3, newReg := true } == 3333
 -- new motorcycle (2 %) November, 30.000: 600 x 2/12 = 100
 #guard ((ipvaNew ipva2 200).getD 10 ipva2).amount 2025 { kind := "motorcycle", value := 30000, firstRegYear := 2025, firstRegMonth := 11, newReg := true } == 100
 -- new truck (1.5 %) July, 500.000: 7.500 x 6/12 = 3.750
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((ipvaNew ipvaTruck 150).getD 6 ipvaTruck).amount 2025 { kind := "truck", value := 500000, firstRegYear := 2025, firstRegMonth := 7, newReg := true } == 3750
 #guard ipva4.computes 2025 { value := 100000, firstRegYear := 2025, firstRegMonth := 3, newReg := true } == false
 #guard ipva4.computes 2025 { value := 100000, firstRegYear := 2020 } == true

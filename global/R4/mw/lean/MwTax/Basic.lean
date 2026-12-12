@@ -1,15 +1,16 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Malawi: income tax on individuals, rates in force from 30 December 2025 (Taxation (Amendment) (No. 2) Act 36 of 2025)
 
 Access tier B, and **only the end of 2025 is covered**: the rates that applied before 30 December 2025 (Taxation
 (Amendment) Act 2024 / Bill 2024, Gazette Notice B No. 3 of 22 March 2024) were not reached. MalawiLII (the Act 36 of
-2025 text, the Taxation Act Cap. 41:01 consolidated to 2014) answers a challenge to every host; only its
+2025 text, the Taxation Act Cap. 41:01 consolidated to 2014) answers a Cloudflare challenge to every host; only its
 search API answers (excerpts: "The principal Act is amended, in the Eleventh Schedule — (a) under paragraph (c)(ii)
 ..."; Act 36 of 2025 "(Published 30th December, 2025)"). Amounts are therefore the Malawi Revenue Authority's public
 notice, official secondary (mra.mw download "NEW TAX MEASURES UNDER AMENDED TAXATION AND VALUE ADDED TAX LAWS March
-2026", sha256 07af8860...):
+2026", sha256 07af8860..., in `mw/law/`):
 * "the Taxation (Amendment) and Value Added Tax (Amendment) (No.2) Acts 2025, introduced the following income tax and
   valued added tax measures, with effect from 30th December 2025".
 * "V. Personal Income Tax Rates ... First K2,040,000 0% / Excess of K2,040,000 30%".
@@ -21,13 +22,13 @@ The model applies the PAYE (employment) schedule to wages and pensions and the "
 income of the individual, each on its own (how the two schedules combine for a person with both kinds of income is not
 said in the notice: unsupported). Unit: individual.
 W5 pattern A (2026-11-20): Pension Act No. 6 of 2023 (published 10 February 2023; gazette text as hosted by
-businessmalawi.com), s. 12 (1): "contributions relating to pensionable emoluments for an employee shall,
+businessmalawi.com, `mw/law/w5/`), s. 12 (1): "contributions relating to pensionable emoluments for an employee shall,
 under the mandatory occupational pension scheme, be made in the following manner__ (a) a minimum of ten per cent by
 the employer; and (b) a minimum of five per cent by the employee"; s. 2 "pensionable emoluments" means "any guaranteed
 wages and other earnings, but does not include personal investment income or capital gains or provision from an
 employer in the form of a house or a motor vehicle". No ceiling or floor in the Act. Modelled: 5 % of wages (the
 statutory minimum; s. 12 (3) allows more by agreement; s. 11 exemption orders not reached). Its income-tax treatment
-(Taxation Act Cap. 41:01) is not applied: no deduction. Input `"w5Contrib": false`
+(Taxation Act Cap. 41:01, not reached: MalawiLII Cloudflare) is not applied: no deduction. Input `"w5Contrib": false`
 drops it.
 -/
 
@@ -36,10 +37,17 @@ open TaxKernel
 
 /-- PAYE rates on employment income from 30 December 2025 (MRA notice, item VI), annual column. -/
 def empSched : Schedule := Schedule.ofList [(0, 0), (2040000, 3000), (18840000, 3500), (120000000, 4000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem empSched_valid : TaxKernel.Schedule.wf empSched = true := by decide
 /-- Personal income tax rates (item V). -/
 def persSched : Schedule := Schedule.ofList [(0, 0), (2040000, 3000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem persSched_valid : TaxKernel.Schedule.wf persSched = true := by decide
+
 /- The monthly column is the annual one divided by 12 (170 000, 1 400 000, 8 430 000; 10 000 000). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 2040000 / 12 = 170000 ∧ 16800000 / 12 = 1400000 ∧ 101160000 / 12 = 8430000 ∧ 120000000 / 12 = 10000000
 #guard 2040000 + 16800000 + 101160000 = 120000000
 
@@ -49,6 +57,10 @@ def persTax (x : Int) : Int := persSched.tax Rule.unitDown (pos x)
 /-- Pension Act 2023 s. 12 (1) (b): employee minimum 5 % of pensionable emoluments (no ceiling). -/
 def pensionEmployee : Contribution := Contribution.flatCapped "pension" 500 (-1)
 
+-- provenance: property (well-formedness of the parameter record)
+theorem pensionEmployee_valid : TaxKernel.Contribution.wf pensionEmployee = true := by decide
+
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pensionEmployee.amount 2040000 = 102000 ∧ pensionEmployee.amount 120000000 = 6000000
 
 def out (c : Canon) : Out :=
@@ -68,9 +80,13 @@ def out (c : Canon) : Out :=
        "income-tax treatment of the Pension Act 2023 s. 12 employee contribution (Taxation Act not reached): not deducted"])
 
 def country : Country := { code := "MW", name := "Malawi (rates from 30 Dec 2025)", currency := "MWK", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem empSched_progressive : empSched.progressive = true := by decide
 theorem sched_progressive : persSched.progressive = true := by decide
 def sched : Schedule := empSched
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 end MwTax

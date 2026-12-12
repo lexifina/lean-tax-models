@@ -1,10 +1,13 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Liberia: income tax of a resident natural person, Liberia Revenue Code (Revenue Code of 2000) as amended, tax year 2025
 
 Sources (Liberia Revenue Authority, lra.gov.lr "Domestic Tax Laws & Regulations" and "Laws and Amendments" pages; files
-):
+in `lr/law/`):
 * "Liberia Consolidated Revenue Code As Amended - 2020" (LRA, `REVENUE-CODE-LIBERIA-REVENUE-CODE-AMENDEMENT-2020-min.pdf`,
   250 pages, text layer) s. 200(a)(3)(A): "Tax Table for Resident Natural Persons | Taxable Income of— (Liberian Dollars)
   | Tax Rate and Computation (Liberian Dollars) | 1 | 0 to 70,000 | Nil | 2 | 70,001 to 200,000 | 5% of the excess
@@ -15,7 +18,7 @@ Sources (Liberia Revenue Authority, lra.gov.lr "Domestic Tax Laws & Regulations"
   services tax), the Tax Amendment Act of December 2024 (ss. 602, 702, 741, withholding on payments, excise), the Act
   amending ss. 1003 and 1066(a) (VAT 15 %), the Tax Amendment Act of December 2025 (excise; for 2026): none amends
   s. 200(a). Amendments between the 2020 consolidation and 2024 that the LRA page does not list were not searched
-  (no other source): with that caveat.
+  (no other source): grade A with that caveat.
 Currency: the table is in Liberian dollars (LRD); amounts in US dollars must be converted by the user.
 NASSCORP employee contribution: 4 % of the adult's `socialContributionAssessmentBase`, or of the whole wage when it is not
 given or 0 (model quality sweep, 1 Dec 2026); an input `nasscorpEmployee` (annual LRD) replaces it.
@@ -26,6 +29,9 @@ open TaxKernel
 
 /-- s. 200(a)(3)(A), annual, Liberian dollars. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (70000, 500), (200000, 1500), (800000, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 def personWithAdditionalIncome (adult : Adult) (additionalIncome : Int) : Int × Int :=
   let ti := pos (adult.wages + adult.selfEmployment + additionalIncome)
@@ -38,8 +44,8 @@ adult's `socialContributionAssessmentBase` when it is given and positive, otherw
 `LrGlobal.Social` (no ceiling). Model quality sweep, 1 Dec 2026: the default had been no contribution. -/
 def employeeContributionBases (c : Canon) : List Int :=
   c.adults.zipIdx.map fun (a, owner) =>
-    let adult := (arrField c.raw "adults")[owner]?.getD Lean.Json.null
-    let given := pos (intField adult "socialContributionAssessmentBase")
+    let adult := (TaxKernel.K.«adults».arr c.raw)[owner]?.getD Lean.Json.null
+    let given := pos (TaxKernel.K.«socialContributionAssessmentBase».int adult)
     if given > 0 then given else pos a.wages
 
 def outWithAnnualIncome (c : Canon) (gains pensions dividends : List Int) : Out :=
@@ -78,10 +84,12 @@ def outWithAnnualIncome (c : Canon) (gains pensions dividends : List Int) : Out 
 def out (c : Canon) : Out := outWithAnnualIncome c [] [] []
 
 def country : Country := { code := "LR", name := "Liberia (Revenue Code 2000 as amended)", currency := "LRD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- The printed fixed amounts of the s. 200(a) table: 6,500 at 200,000 and 96,500 at 800,000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 200000 = 6500 ∧ sched.tax Rule.unitDown 800000 = 96500
 #guard sched.tax Rule.unitDown 70000 = 0
 

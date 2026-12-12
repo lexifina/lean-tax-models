@@ -1,18 +1,21 @@
 import NzGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # New Zealand 2025: goods and services tax (5111); excise duty (5121)
 
-Source: Goods and Services Tax Act 1985, legislation.govt.nz "latest" whole act as archived on
+Source: Goods and Services Tax Act 1985, legislation.govt.nz "latest" whole act as archived by the Internet Archive on
 2025-02-03 ("Version as at 1 April 2024", i.e. no amendment in force between April 2024 and February 2025;
-timestamp and sha256 in `ARCHIVE_INDEX.tsv`).
+`nz/law/wb/gst_whole_wb20250203.html`, timestamp and sha256 in `ARCHIVE_INDEX.tsv`).
 * **s. 8 (1)**: goods and services tax "shall be charged … at the rate of 15 % on the supply (but not including an
   exempt supply)".
 * **s. 14 (1)**: exempt (a) financial services; (c) "the supply of accommodation in any dwelling by way of— (i) hire".
 * **s. 51 (1) (a)**: registration when supplies in 12 months have "exceeded $60,000".
 
-**Excise duty (session 8)**: Customs and Excise Act 2018 Schedule 3 cl. 1 (Part A, goods manufactured in New
+**Excise duty (session 8, grade A)**: Customs and Excise Act 2018 Schedule 3 cl. 1 (Part A, goods manufactured in New
 Zealand) and cl. 14 (Part B, excise-equivalent duty on imports at the same rates): the Excise and Excise-equivalent
 Duties Table as amended by Orders in Council, in the Customs Working Tariff Document replacement pages of January 2025
 (last amendment: Tobacco Products Indexation and Reduction Amendment Order 2024) and July 2025 (adds the Alcoholic
@@ -37,6 +40,9 @@ def vat : Vat :=
     classOf := fun gd => match gd with
       | .financial | .insurance | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "GST Act 1985 s. 8 (1) (15 %), s. 14 (1) (a), (c), s. 51 (1) (a) ($60,000)"
 
@@ -95,24 +101,24 @@ def nzStatusDate (date : String) : Bool :=
     && day >= 1 && day <= (days[month-1]?).getD 0
   | _ => false
 
-def nzRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def nzRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def nzStatusActive (g : CanonGlobal) : Bool := (nzRegime g).startsWith "nz"
 def nzStatusReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let net := isum (g.company.sales.map (·.net))
-  let prior := intField co "vatPrevious12MonthTaxableSupplies" (-1)
-  let future := intField co "vatExpected12MonthTaxableSupplies" (-1)
+  let prior := TaxKernel.K.«vatPrevious12MonthTaxableSupplies».int co (-1)
+  let future := TaxKernel.K.«vatExpected12MonthTaxableSupplies».int co (-1)
   let status := nzRegime g == "nzRegistered2025" ||
     (nzRegime g == "nzUnregistered2025" && prior >= net && future >= net
       && prior >= 0 && prior <= 60000 && future >= 0 && future <= 60000
-      && boolField co "vatNoPriorRegistrationLiability" false
-      && boolField co "vatNoDeemedRegistration" false)
-  g.year == 2025 && nzStatusDate (strField g.raw "date") && status
-  && boolField co "vatDomesticResident" false
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+      && TaxKernel.K.«vatNoPriorRegistrationLiability».bool co false
+      && TaxKernel.K.«vatNoDeemedRegistration».bool co false)
+  g.year == 2025 && nzStatusDate (TaxKernel.K.«date».str g.raw) && status
+  && TaxKernel.K.«vatDomesticResident».bool co false
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && g.company.sales.all (fun s => s.good == .other && s.net >= 0 && !s.exported)
-  && (arrField co "sales").all (fun line =>
-      let date := strField line "date"
+  && (TaxKernel.K.«sales».arr co).all (fun line =>
+      let date := TaxKernel.K.«date».str line
       date == "" || nzStatusDate date)
 
 def nzStatusBusiness (g : CanonGlobal) : List Charge :=
@@ -132,7 +138,7 @@ and value contracts still apply. Preserve explicit statutory treatments,
 taxable-base determinations and exported facts. Both dated models use this
 family; only its VAT calculation sees this country-specific classification.
 https://www.ird.govt.nz/property/commercial-residential/tax-difference
-IR375 original URL and SHA256-/
+IR375 original URL and SHA256: owners/NZ/GST_SOURCES_0226_CHECKS.json. -/
 /- GST Act 1985 ss 3(1)(i), 3(2), 14(1)(a), 8(1): life insurance is
 the exempt financial-service class. Ordinary private health premiums are
 non-life insurance, taxable at the existing 15% rate. IS26/14 Example 2
@@ -141,15 +147,15 @@ non-life; IR375 March 2026 p41 confirms general premiums taxable.
 Existing category identifies the health premium or separately valued health
 component; explicit statutory treatment/base and exported facts prevail.
 Both 2025 and 2026 use this family. Sources, original English, hashes,
-year limits and conditions
+year limits and conditions: owners/NZ/health_gst_cycle/LAW_REVIEW.md.
 https://www.legislation.govt.nz/act/public/1985/0141/latest/whole.html -/
 def nzOrdinaryStandardSupply (j : Lean.Json) : Bool :=
-  (strField j "supplyCategory" == "commercialLease"
-    || strField j "supplyCategory" == "healthInsurance"
+  (TaxKernel.K.«supplyCategory».str j == "commercialLease"
+    || TaxKernel.K.«supplyCategory».str j == "healthInsurance"
     -- general (non-life) insurance, warranty cover included: only life insurance is a financial service (s. 3 (1) (i))
-    || strField j "supplyCategory" == "generalInsurance")
-  && strField j "consumptionTaxTreatment" == ""
-  && !boolField j "exported" false
+    || TaxKernel.K.«supplyCategory».str j == "generalInsurance")
+  && TaxKernel.K.«consumptionTaxTreatment».str j == ""
+  && !TaxKernel.K.«exported».bool j false
 
 def nzLeaseSales : List Supply -> List Lean.Json -> List Supply
   | s :: ss, j :: js =>
@@ -164,8 +170,8 @@ def nzLeaseSpend : List Spend -> List Lean.Json -> List Spend
   | ss, _ => ss
 
 def nzLeaseAdjusted (g : CanonGlobal) : CanonGlobal :=
-  let sales := nzLeaseSales g.company.sales (arrField (g.raw.getObjValD "company") "sales").toList
-  let consumption := nzLeaseSpend g.consumption (arrField g.raw "consumption").toList
+  let sales := nzLeaseSales g.company.sales (TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList
+  let consumption := nzLeaseSpend g.consumption (TaxKernel.K.«consumption».arr g.raw).toList
   { g with company := { g.company with sales := sales }, consumption := consumption }
 
 def families : List Family :=
@@ -183,12 +189,13 @@ def notes : List String := ["NZ 5111: GST Act 1985, version as at 1 April 2024 (
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if nzStatusActive g && g.entity == .company && !g.company.sales.isEmpty && !nzStatusReady (nzLeaseAdjusted g) then
-    ["5111 incomplete: explicit2025residentGSTstatus and ordinarydomesticsupplies required; unknown/contradictoryturnover,otherproducts,inputcredits,exports,dates ordeemedregistration requireadditionalfacts"] else []) ++
+    ["5111 grade C: explicit2025residentGSTstatus and ordinarydomesticsupplies required; unknown/contradictoryturnover,otherproducts,inputcredits,exports,dates ordeemedregistration requireadditionalfacts"] else []) ++
   (if g.consumption.any (fun s => s.good == .insurance) then ["insurance taken as a financial service (life insurance is; general insurance is taxable in NZ)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .diesel) then ["automotive diesel is Free of excise (item 99.75.49H); road user charges (Road User Charges Act 2012) are not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["smoking tobacco (item 99.65.21B) needs the line's \"massG\"; a line without it is charged 0"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits) then ["alcohol lines need a strength (\"abvBp\"): beer and spirits at 1.15 % or less are not dutiable; wine above 14 % without an explicit unfortified subtype is taken as fortified (99.20.11A)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .food, amount := 1150 } == 150
 #guard vat.embedded { good := .rent, amount := 1150 } == 0
 #guard vat.net { turnover := 60000, sales := [{ good := .other, net := 60000 }] } == 0

@@ -2,12 +2,12 @@ import IeGlobal.Social
 
 /-! # IE 2026: employer PRSI Class A (2200)
 
-DSP PRSI advance notices (A; assets.gov.ie 20251008_Advance_Notice_2026_Final.pdf): the
+DSP PRSI advance notices (research ie.json entry 12, A; assets.gov.ie 20251008_Advance_Notice_2026_Final.pdf): the
 weekly threshold of the lower employer rate rises from EUR 527 to EUR 552 from 1 January 2026; the Class A employer rates
 9.00 % / 11.25 % rise to 9.15 % / 11.40 % from 1 October 2026 (PRSI Roadmap, SW(MP)A 2024 Table). The DSP rates include
 the 1 % National Training Fund levy, which the 2025 family does not charge (its SWCA rates are 7.9 / 10.15 % and 8 /
 10.25 % where DSP prints 8.9 / 11.15 % and 9.0 / 11.25 %): so the SWCA rates here are 8 % / 10.25 % to 30.9.2026 and
-8.15 % / 10.40 % from 1.10.2026 (interpretation). Year convention as the 2025 family: 52 equal weekly
+8.15 % / 10.40 % from 1.10.2026 (interpretation, builder 2). Year convention as the 2025 family: 52 equal weekly
 payments, the first 39 at the January-September rate. -/
 
 namespace IeGlobal.Y2026.Social
@@ -90,11 +90,13 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ ["2026 National Training Fund levy (1%, NTF Act 2000 ss. 1, 3, 4(1)) applies by default to liable non-Class-J payroll unless ieNtfLiableEmployment=false or ieNtfPrsiExemption=true (s. 4(4)). Household wage aggregation assumes all included employment has the declared status; company workers share it. Weekly rounding and special employer income-tax agreements under s.4(14) are not represented."]
 
 -- 20 000 (low rate both parts): 15 000 x 8 % + 5 000 x 8,15 % = 1 200 + 407,50 -> 1 607 (2025: 1 585)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard prsiEmployer 20000 == 1607 && IeGlobal.Social.prsiEmployer 20000 == 1585
 -- year boundary of the threshold: 28 000 a year (538,46 a week) is above 527 (2025: higher rate) and below 552 (2026)
 #guard prsiEmployer 28000 == 2250 && IeGlobal.Social.prsiEmployer 28000 == 2849
 #guard prsiEmployer 28704 == 2307 && prsiEmployer 28705 == 2953
 -- 60 000: 45 000 x 10,25 % + 15 000 x 10,40 % = 4 612,50 + 1 560 -> 6 172 (2025: 6 105)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard prsiEmployer 60000 == 6172 && IeGlobal.Social.prsiEmployer 60000 == 6105
 #guard prsiEmployerCompany 54808 2 == 4405 && prsiEmployerCompany 54808 1 == 5638
 

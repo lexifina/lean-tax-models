@@ -1,22 +1,24 @@
 import KrGlobal.Consumption
 import KrGlobal.Capital
 import KrGlobal.Social
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Korea 2026: 5111 부가가치세 and 5200 자동차세; 2100/2200 건강보험 and 장기요양보험 (employee and employer)
 
-Sources: (law.go.kr versions in force 2026-01-02 / 2026-07-01).
+Sources: `y2026/research/kr.json` (law.go.kr versions in force 2026-01-02 / 2026-07-01).
 * **부가가치세법 제30조** (10 %): no amendment after 2025. **지방세법 제127조** (자동차세): last amended 2011. Unchanged.
   담배소비세 (제52조 ① 1,007원 / 20 cigarettes) and its 지방교육세 (제151조): unchanged in the version in force 2026-11-22
-  (A; the 2025-12-31 change taxes nicotine from non-leaf sources, not modelled): charged as in
-  2025.
+  (research reviewer H errata, A; the 2025-12-31 change taxes nicotine from non-leaf sources, not modelled): charged as in
+  2025 (builder 4).
 * **국민건강보험법 시행령 제44조 ①** (amended 2025-12-23): 7.19 %, half each (3.595 %); **노인장기요양보험법 시행령 제4조**:
   0.9448 % of pay, half each (0.4724 %), from 2026-01-01.
 * **최저 보수월액 (2026)**: 280,500 won/month. Source: official NHIS 4insure.or.kr calculator
   (https://www.4insure.or.kr/pbiz/ntcn/selectInscSmlCalcAjax.do, fetched 2026-11-26, sha256 per grid source).
   Statute: 국민건강보험법 §69⑤, 시행령 §33 (최저 보수월액 보험료). Confirmed by back-calculation from all 323
   official-calculator rows in `kr_ft_ssc_nhis_calc_2026_v2_grid`.
-* Not read for 2026 (incomplete, noted): 고용보험 (not in the research entry), 국민연금 (4.75 % from 2026-01-01 read, but the
+* Not read for 2026 (grade C, noted): 고용보험 (not in the research entry), 국민연금 (4.75 % from 2026-01-01 read, but the
   기준소득월액 상한 from July 2026 was not), 증권거래세 (KOSPI 0.05 % and KOSDAQ 0.20 % read, but the model has no market
   input and the 농어촌특별세 rate was not re-read).
 -/
@@ -27,7 +29,7 @@ open TaxKernel TaxKernel.Global KrGlobal.Consumption
 def vatStatute26 : String := vatStatute ++ "; 2026: no amendment (version in force 2026-01-02)"
 
 def tobaccoEvidence26 : String :=
-  "; 2026: unchanged (지방세법 제52조 ①, 제151조 in the version in force 2026-11-22)"
+  "; 2026: unchanged (지방세법 제52조 ①, 제151조 in the version in force 2026-11-22; research reviewer H, A)"
 
 def consumption : Family :=
   { name := "5111 부가가치세, 5121 담배소비세·지방교육세", covers := [.vat, .excise, .useOfGoods],
@@ -60,7 +62,7 @@ def nhisMaxMonthly : Int := 127725730
 
 /-- Monthly 보수월액 basis: supplied `krMonthlyPay` clamped to [nhisMinMonthly, nhisMaxMonthly], or wages/12 (annual calculation). -/
 def nhisBasis (g : CanonGlobal) (wages : Int) : Int :=
-  let mp := intField g.raw "krMonthlyPay"
+  let mp := TaxKernel.K.«krMonthlyPay».int g.raw
   if mp > 0 then min (max mp nhisMinMonthly) nhisMaxMonthly else pos wages / 12
 
 /-- Monthly health premium (전액, 7.19 %, 국민건강보험법 시행령 §44①) half share truncated to 10 won. -/
@@ -87,7 +89,7 @@ def nhisAnnualLtc (basis : Int) : Int := nhisMonthlyLtc basis * 12
     so omitting them here avoids double-counting 2100 on ordinary 2026 households. -/
 def nhisEmployee : Family :=
   { name := "2100 건강보험·장기요양보험 (직장가입자 employee)", covers := [.sscEmployee],
-    run := fun _ g _ => if g.entity == .company || intField g.raw "krMonthlyPay" <= 0 then [] else
+    run := fun _ g _ => if g.entity == .company || TaxKernel.K.«krMonthlyPay».int g.raw <= 0 then [] else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         let basis := nhisBasis g a.wages
         flatCharge .sscEmployee "건강보험 직장가입자 (employee 3.595 %)" (nhisAnnualHealth basis)
@@ -103,29 +105,29 @@ def nhisEmployee : Family :=
     formula clamped to [nhisMinMonthly, nhisMaxMonthly] (§69⑥, 시행령 §32, 보건복지부고시 제2025-222호).
     Falls back to annual-wages calculation otherwise. -/
 def isWorkplaceHealth26 (g : CanonGlobal) (a : Adult) (k : Nat) : Bool :=
-  let mp := intField g.raw "krMonthlyPay"
+  let mp := TaxKernel.K.«krMonthlyPay».int g.raw
   if mp > 0 then a.wages > 0
   else
     let isOecd := g.household.str? "krConvention" == some "oecd"
     let optInt (j : Lean.Json) (key : String) : Option Int :=
       match j.getObjVal? key with | .ok (.num n) => some (numToInt n) | _ => none
-    let rawA := (arrField g.household.raw "adults").getD k Lean.Json.null
-    let mh := match optInt rawA "monthlyHours" with
+    let rawA := (TaxKernel.K.«adults».arr g.household.raw).getD k Lean.Json.null
+    let mh := match optInt rawA TaxKernel.K.«monthlyHours».name with
       | some h => some h
-      | none => match optInt g.household.raw "monthlyHours" with | some h => some h | none => optInt g.raw "monthlyHours"
+      | none => match optInt g.household.raw TaxKernel.K.«monthlyHours».name with | some h => some h | none => optInt g.raw TaxKernel.K.«monthlyHours».name
     a.wages > 0 && (isOecd || !KrTax.isPartTimeUnder60 2026 a.wages mh false)
 
 def social : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.household.adults.zipIdx.filter fun (a, k) => isWorkplaceHealth26 g a k).map fun (a, k) =>
-        let mp := intField g.raw "krMonthlyPay"
+        let mp := TaxKernel.K.«krMonthlyPay».int g.raw
         let due := if mp > 0 then nhisAnnualHealth (nhisBasis g a.wages) else health a.wages
         flatCharge .sscEmployer "건강보험 (employer 3.595 %)" due
           (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
           (statute := "국민건강보험법 art. 76①; 시행령 제9조①·제44조① as amended 2025-12-23 (7.19 %, half each, 60시간 미만 제외); §69⑥, 시행령 §32, 보건복지부고시 제2025-222호 제2·3조 (보수월액 280,500–127,725,730원)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, k) => isWorkplaceHealth26 g a k).map fun (a, k) =>
-        let mp := intField g.raw "krMonthlyPay"
+        let mp := TaxKernel.K.«krMonthlyPay».int g.raw
         let due := if mp > 0 then nhisAnnualLtc (nhisBasis g a.wages) else ltc a.wages
         flatCharge .sscEmployer "장기요양보험 (employer 0.4724 %)" due
           (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
@@ -138,9 +140,10 @@ def nhisEmployeeFamilies : List Family := [nhisEmployee]
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ((KrGlobal.Consumption.unsupported args g).filter fun s => !s.startsWith "담배")
   ++ (if g.entity != .company && g.household.adults.any (·.wages > 0) then
-        ["2200 고용보험 (employer) and 국민연금 (employer): 2026 not modelled (incomplete): the 2026 employment-insurance rates and the pension 기준소득월액 상한 from July 2026 were not read"] else [])
+        ["2200 고용보험 (employer) and 국민연금 (employer): 2026 not modelled (grade C): the 2026 employment-insurance rates and the pension 기준소득월액 상한 from July 2026 were not read"] else [])
 
 -- 50 m won: 건강보험 1 797 500 (2025 3.545 %: 1 772 500); 장기요양 236 200 (2025 0.4591 %: 229 550)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard health 50000000 == 1797500
 #guard ltc 50000000 == 236200
 #guard health 3000000000 == 55100880
@@ -149,21 +152,25 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 
 -- Monthly basis checks (2026 직장가입자):
 -- 100,000 won/month → min=280500; health employee=10080/month=120960/year; ltc=1320/month=15840/year
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nhisMonthlyHealth nhisMinMonthly == 10080
 #guard nhisMonthlyLtc nhisMinMonthly == 1320
 #guard nhisAnnualHealth nhisMinMonthly == 120960
 #guard nhisAnnualLtc nhisMinMonthly == 15840
 -- 400,000 won/month: health=14380/month=172560/year; ltc=1880/month=22560/year
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nhisMonthlyHealth 400000 == 14380
 #guard nhisMonthlyLtc 400000 == 1880
 #guard nhisAnnualHealth 400000 == 172560
 #guard nhisAnnualLtc 400000 == 22560
 -- Upper limit check (2026 보건복지부고시 제2025-222호 제2조 제1호: 보수월액 상한 127,725,730원):
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nhisMonthlyHealth nhisMaxMonthly == 4591730
 #guard nhisMonthlyLtc nhisMaxMonthly == 603370
 #guard nhisAnnualHealth nhisMaxMonthly == 55100760
 #guard nhisAnnualLtc nhisMaxMonthly == 7240440
 
 -- tobacco as in 2025: 1,007 won per 20 cigarettes + 43.99 % of it
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (tobacco [{ good := .cigarettes, amount := 4500, quantity := 20000 }]).map (·.due) == [1007, 442]
 end KrGlobal.Y2026.Other

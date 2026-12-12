@@ -1,6 +1,6 @@
 import R4Common.Stamp
 
-/-! # R4Common: charges placed on the person the statute makes liable.
+/-! # R4Common: charges placed on the person the statute makes liable (twelfth pass).
 
 The kernel's input holds the household's own sales (`disposals`), and its `transfers` are read either as what the
 entity receives (recipient-based duties) or, for an estate- or donor-based tax, from the deceased's or donor's side
@@ -59,6 +59,7 @@ def tLia : CanonGlobal :=
                   { kind := .gift, value := 1150000, relation := .child, prior := [(29500000, 2), (1000000, 9)] },
                   { kind := .gift, value := 900000, relation := .spouse }] }
 -- seller side: the home sold, not the purchase: 5 % of 1 000 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((disposalDutyFamily "t" [.home, .land] [] 500 false 0 "s").run [] tLia []).map (fun c => (c.event, c.due)) == [("disposal 1", 50000)]
 -- one estate: 40 m to non-exempt heirs less 3,5 m = 36,5 m: 20 % of 30 m + 25 % of 6,5 m = 7 625 000
 #guard ((estateWholeFamily "t" [(30000000, 2000)] 2500 3500000 [.spouse] "s").run [] tLia []).map (fun c => (c.event, c.due)) == [("estate", 7625000)]

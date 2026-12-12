@@ -1,5 +1,7 @@
 import CnGlobal.MF
 import TaxKernel.Global.LineGuard
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 China, national, NEEQ share transfers. 财税〔2018〕137号I:
@@ -51,19 +53,19 @@ def required : List String :=
    "noDepartureOrPartialYearVerified", "noShareAmountsInOtherInputsVerified"]
 
 def profile (g : CanonGlobal) : Option (Int × Int × String) := do
-  let e := g.raw.getObjValD "cnNeeqShareOrigin"
-  let h := g.raw.getObjValD "household"
-  let adults := arrField h "adults"
+  let e := g.raw.getObjValD TaxKernel.K.«cnNeeqShareOrigin».name
+  let h := g.raw.getObjValD TaxKernel.K.«household».name
+  let adults := TaxKernel.K.«adults».arr h
   let a := adults.getD 0 Json.null
   let year ← integer g.raw "year"
   let d ← match g.disposals with | [d] => some d | _ => none
-  let js := arrField g.raw "disposals"
+  let js := TaxKernel.K.«disposals».arr g.raw
   let j := js.getD 0 Json.null
-  let origin := strField e "origin"
-  let kind := strField j "kind"
-  let acq := strField e "acquisitionDate"
-  let listing := strField e "firstNeeqListingDate"
-  let sold := strField j "date"
+  let origin := TaxKernel.K.«origin».str e
+  let kind := TaxKernel.K.«kind».str j
+  let acq := TaxKernel.K.«acquisitionDate».str e
+  let listing := TaxKernel.K.«firstNeeqListingDate».str e
+  let sold := TaxKernel.K.«date».str j
   let q ← integer e "acquiredShares"
   let rate : Int := if origin == "preListingCashLot" then 20 else 0
   if g.entity != .household || (year != 2025 && year != 2026) || (g.year : Int) != year ||
@@ -73,12 +75,12 @@ def profile (g : CanonGlobal) : Option (Int × Int × String) := do
       !knownKeys j ["kind","listed","person","date","proceeds","cost","costs","indexBp"] ||
       !knownKeys e (["origin","instrumentClass","taxYear","person","market","currency","acquisitionDate",
         "firstNeeqListingDate","acquiredShares","disposedShares","fiscalGain","fiscalBasis","proceeds","costs"] ++ required) ||
-      !(required.all (verified e)) || strField e "market" != "NEEQ" || strField e "currency" != "CNY" ||
+      !(required.all (verified e)) || TaxKernel.K.«market».str e != "NEEQ" || TaxKernel.K.«currency».str e != "CNY" ||
       integer e "taxYear" != some year || integer e "person" != some 0 ||
       !["preListingCashLot","postListingMarketCashLot"].contains origin ||
-      !["listedShares","unlistedShares"].contains kind || strField e "instrumentClass" != kind ||
+      !["listedShares","unlistedShares"].contains kind || TaxKernel.K.«instrumentClass».str e != kind ||
       d.kind != (if kind == "listedShares" then .listedShares else .unlistedShares) ||
-      !(match j.getObjVal? "listed" with | .ok (.bool b) => b == (kind == "listedShares") | _ => false) ||
+      !(match j.getObjVal? TaxKernel.K.«listed».name with | .ok (.bool b) => b == (kind == "listedShares") | _ => false) ||
       d.listed != (kind == "listedShares") || js.size != 1 ||
       integer j "person" != some 0 || d.person != 0 || q <= 0 || integer e "disposedShares" != some q ||
       !validDate acq || !validDate listing || !validDate sold || (sold.take 4).toString != toString year ||
@@ -92,7 +94,7 @@ def profile (g : CanonGlobal) : Option (Int × Int × String) := do
       adults.size != 1 || g.household.adults.length != 1 || !verified a "resident" ||
       !(["capitalGains","dividends","interest","charitable"].all fun k => integer h k (some 0) == some 0) ||
       !([g.raw,h,a].all fun x => integer x "year" (some year) == some year &&
-        (absent x "date" || strField x "date" == s!"{year}-12-31")) ||
+        (absent x "date" || TaxKernel.K.«date».str x == s!"{year}-12-31")) ||
       !g.incomes.isEmpty || g.household.capitalGains != 0
   then none else some (d.gain,rate,origin)
 

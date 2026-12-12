@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MhGlobal.LandLease
 open Lean TaxKernel TaxKernel.Global
@@ -11,24 +13,24 @@ inductive Receipt where
   | paid (person : Nat) (rent withheld : Int)
 
 def location (record : Json) (region : String) : Option Bool :=
-  let declared := (strField record "situs").toUpper
+  let declared := (TaxKernel.K.«situs».str record).toUpper
   let area := region.toUpper
   let localArea := area == "MH" || area.startsWith "MH-"
   let otherArea := area.length > 3 && (area.take 3).toString.endsWith "-" && !localArea
-  if boolField record "foreign" then
+  if TaxKernel.K.«foreign».bool record then
     if declared == "MH" || localArea then none else some false
   else if declared != "" then
     if declared.length != 2 || !(declared.toList.all Char.isAlpha) ||
       (declared == "MH" && otherArea) || (declared != "MH" && localArea) then none
     else some (declared == "MH")
-  else if (record.getObjVal? "situs").isOk then none
+  else if (record.getObjVal? TaxKernel.K.«situs».name).isOk then none
   else if localArea then some true else if otherArea then some false else none
 
 def receipt (g : CanonGlobal) (asset : Asset) (index : Nat) (later : Bool) : Receipt :=
   let recd := assetJson g index
   let rent := nonnegField recd "rent"
-  let indicated := (recd.getObjVal? "rent").isOk || asset.annualValue > 0 ||
-    boolField recd "let" || (lesseeOnRecord? recd).isSome
+  let indicated := (recd.getObjVal? TaxKernel.K.«rent».name).isOk || asset.annualValue > 0 ||
+    TaxKernel.K.«let».bool recd || (lesseeOnRecord? recd).isSome
   if !asset.kind.isRealEstate || !indicated || rent == 0 then .none else
   match location recd asset.region with
   | some false => .none
@@ -38,11 +40,11 @@ def receipt (g : CanonGlobal) (asset : Asset) (index : Nat) (later : Bool) : Rec
     else if rent < 0 then .unknown "gross land rent paid or credited not given; annual value is not a receipt"
     else if g.entity != .household then .unknown "entity exemption status and overlap with business receipts not reconciled"
     else if asset.person >= g.household.adults.length then .unknown "lessor not identified in the household"
-    else if (recd.getObjVal? "landRentExempt").isOk && (jsonBool? recd "landRentExempt").isNone then
+    else if (recd.getObjVal? TaxKernel.K.«landRentExempt».name).isOk && (jsonBool? recd "landRentExempt").isNone then
       .unknown "land-rent exemption status unreadable"
-    else if boolField recd "landRentExempt" then
+    else if TaxKernel.K.«landRentExempt».bool recd then
       if later then .none else .unknown "claimed exemption requires its applicable pre-transition authority"
-    else if (recd.getObjVal? "rentWithheld").isOk && nonnegField recd "rentWithheld" < 0 then
+    else if (recd.getObjVal? TaxKernel.K.«rentWithheld».name).isOk && nonnegField recd "rentWithheld" < 0 then
       .unknown "land-rent tax withheld unreadable"
     else .paid asset.person rent (max 0 (nonnegField recd "rentWithheld"))
 

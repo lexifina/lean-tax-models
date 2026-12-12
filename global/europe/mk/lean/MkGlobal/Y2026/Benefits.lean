@@ -1,5 +1,7 @@
 import TaxKernel.Global2.Benefits
 import MkGlobal.Y2026.Pit.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # North Macedonia 2026: Детски додаток (Child Allowance)
@@ -7,7 +9,7 @@ import MkGlobal.Y2026.Pit.Basic
 ## Statutory basis (Eight Checks)
 - **Statute**: Закон за заштита на децата (consolidated text Nov 2022, Сл. весник на РМ 23/13..198/18 &
   Сл. весник на РСМ 104/19..236/22; only 2025 amendments SV 17/2025 and SV 132/2025 do not modify Детски додаток).
-  Official copy URL: `https://portal.mdt.gov.mk/post-body-files/regulativa-od-oblasta-na-zastitata-na-decata-file-Hw9H.pdf`
+  Official held copy URL: `https://portal.mdt.gov.mk/post-body-files/regulativa-od-oblasta-na-zastitata-na-decata-file-Hw9H.pdf`
   (sha256 `0c2028797d95e30ef35dc94feeac51d42ad94e4d16dacfb06572ce2eb22a5534`).
   Confirmed current on Ministry of Social Policy, Demography and Youth (`https://www.mtsp.gov.mk/mk-MK/socijalna-i-detska-zastita/prava-od-zastitata-na-decata`,
   fetched 2026-12, sha256 `c223fd3d`).
@@ -108,13 +110,13 @@ def hasDisqualifyingAssets (g : CanonGlobal) : Bool :=
   hasForbidden || depositsTotal > 70000
 
 private def isExplicitNonResidentObj (j : Json) : Bool :=
-  match j.getObjVal? "nonResident" with
+  match j.getObjVal? TaxKernel.K.«nonResident».name with
   | .ok (.bool true) => true
   | _ =>
-    match j.getObjVal? "resident" with
+    match j.getObjVal? TaxKernel.K.«resident».name with
     | .ok (.bool false) => true
     | _ =>
-      match j.getObjVal? "taxResident" with
+      match j.getObjVal? TaxKernel.K.«taxResident».name with
       | .ok (.bool false) => true
       | _ => false
 
@@ -122,7 +124,7 @@ private def isExplicitNonResidentObj (j : Json) : Bool :=
 def isResident (g : CanonGlobal) : Bool :=
   if isExplicitNonResidentObj g.raw then false
   else
-    let adultsJson := (arrField g.raw "adults").toList
+    let adultsJson := (TaxKernel.K.«adults».arr g.raw).toList
     if adultsJson.isEmpty then true
     else !(adultsJson.all isExplicitNonResidentObj)
 
@@ -175,40 +177,48 @@ def detskiDodatokRule : BenefitRule :=
 /-! ## Verification guards -/
 
 -- Indexed monthly and annual amounts for 2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthlyIndexed 1000 == 1417
 #guard monthlyIndexed 1200 == 1700
 #guard monthlyIndexed 1600 == 2267
 #guard monthlyIndexed 1900 == 2692
 
 -- Equivalence-scale annual thresholds (чл. 27(1)-(2))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualThreshold { id := "t", adults := [{}], married := false, children := [{ age := 8 }] } == 220320
 #guard annualThreshold { id := "t", adults := [{}], married := false, children := [{ age := 4 }, { age := 8 }, { age := 12 }] } == 285600
 #guard annualThreshold { id := "t", adults := [{}, {}], married := true, children := [{ age := 8 }] } == 155040
 #guard annualThreshold { id := "t", adults := [{}, {}], married := true, children := [{ age := 4 }, { age := 8 }, { age := 12 }] } == 204000
 
 -- 0 children -> none
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualAmount { id := "h0", household := { id := "h0", adults := [{ wages := 60000 }], children := [] } } == none
 -- 1 school-age child (age 8), single parent, low wage -> 17,004 MKD/yr
 #guard annualAmount { id := "h1s", household := { id := "h1s", adults := [{ wages := 60000 }], children := [{ age := 8 }] } } == some 17004
 -- 1 preschool child (age 3), single parent, low wage -> 20,400 MKD/yr
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualAmount { id := "h1p", household := { id := "h1p", adults := [{ wages := 60000 }], children := [{ age := 3 }] } } == some 20400
 -- 2+ mixed children (4, 8, 12), single parent, low wage -> 27,204 MKD/yr
 #guard annualAmount { id := "h3m", household := { id := "h3m", adults := [{ wages := 60000 }], children := [{ age := 4 }, { age := 8 }, { age := 12 }] } } == some 27204
 -- 2+ all preschool children (2, 4), single parent, low wage -> 32,304 MKD/yr
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualAmount { id := "h2p", household := { id := "h2p", adults := [{ wages := 60000 }], children := [{ age := 2 }, { age := 4 }] } } == some 32304
 -- Child age 18 excluded (чл. 25)
 #guard annualAmount { id := "h18", household := { id := "h18", adults := [{ wages := 60000 }], children := [{ age := 18 }] } } == none
 -- High income couple + 3 children (wages 600,000 -> net 391,118 > 204,000) -> none
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualAmount { id := "hhi", household := { id := "hhi", adults := [{ wages := 600000 }, {}], married := true, children := [{ age := 4 }, { age := 8 }, { age := 12 }] } } == none
 -- Exact boundary on interest income (0 tax): couple + 1 child threshold = 155,040
 #guard annualAmount { id := "hb1", household := { id := "hb1", adults := [{}, {}], married := true, interest := 155040, children := [{ age := 8 }] } } == some 17004
 #guard annualAmount { id := "hb2", household := { id := "hb2", adults := [{}, {}], married := true, interest := 155041, children := [{ age := 8 }] } } == none
 -- Assets test: main home allowed, deposits 70,000 allowed, deposits 70,001 & realEstate & listedShares disqualified
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualAmount { id := "ha1", household := { id := "ha1", adults := [{ wages := 60000 }], children := [{ age := 8 }] }, assets := [{ kind := .home, value := 3000000 }, { kind := .deposits, value := 70000 }] } == some 17004
 #guard annualAmount { id := "ha2", household := { id := "ha2", adults := [{ wages := 60000 }], children := [{ age := 8 }] }, assets := [{ kind := .deposits, value := 70001 }] } == none
 #guard annualAmount { id := "ha3", household := { id := "ha3", adults := [{ wages := 60000 }], children := [{ age := 8 }] }, assets := [{ kind := .realEstate, value := 1000000 }] } == none
 #guard annualAmount { id := "ha4", household := { id := "ha4", adults := [{ wages := 60000 }], children := [{ age := 8 }] }, assets := [{ kind := .listedShares, value := 50000 }] } == none
 -- Non-resident disqualified (чл. 22)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualAmount { id := "hnr", household := { id := "hnr", adults := [{ wages := 60000 }], children := [{ age := 8 }] }, raw := Json.mkObj [("nonResident", Json.bool true)] } == none
 
 end MkGlobal.Y2026.Benefits

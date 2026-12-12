@@ -22,12 +22,14 @@ dollars, so midpoints such as $12.50 can be evaluated exactly. -/
 def Sched.dbl (s : Sched) : Sched :=
   ⟨2 * s.e1, 2 * s.e2, 2 * s.e3, 2 * s.e4, 2 * s.e5, 2 * s.e6,
    2 * s.b1, 2 * s.b2, 2 * s.b3, 2 * s.b4, 2 * s.b5, 2 * s.b6⟩
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem Sched.dbl_ok (s : Sched) (h : s.Ok) : s.dbl.Ok := by
   unfold Sched.Ok Sched.dbl at *
   simp only at *
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- On whole dollars the doubled table is exactly twice the schedule. -/
 theorem Sched.dbl_cents (s : Sched) (x : Int) : s.dbl.cents (2 * x) = 2 * s.cents x := by
   unfold Sched.cents Sched.dbl
@@ -55,41 +57,49 @@ def line16Tax (f : Filing) (ti : Int) : Int := if ti < 100000 then tableTax f ti
 
 -- p. 68, first column (all four statuses alike): 0–5 → 0, 5–15 → 1, 15–25 → 2, 25–50 → 4, 50–75 → 6, 75–100 → 9,
 -- 100–125 → 11; 975–1,000 → 99; second column 1,000–1,025 → 101, 1,025–1,050 → 104; third column 2,975–3,000 → 299.
+-- provenance: official-example (cited, unverified)
 #guard [0, 7, 20, 30, 60, 80, 110, 990, 1010, 1030, 2990].map (tableTax .single) =
   [0, 1, 2, 4, 6, 9, 11, 99, 101, 104, 299]
 #guard [0, 7, 20, 30, 60, 80, 110, 990, 1010, 1030, 2990].map (tableTax .hoh) =
   [0, 1, 2, 4, 6, 9, 11, 99, 101, 104, 299]
 -- p. 69: 3,000–3,050 → 303 (all); 11,900–11,950 → 1,193 (all).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 3000) = [303, 303, 303, 303]
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 11949) = [1193, 1193, 1193, 1193]
 -- p. 70: 14,000–14,050 → 1,445 / 1,403 / 1,445 / 1,403; 17,000–17,050 → 1,805 / 1,703 / 1,805 / 1,703;
 -- 20,000–20,050 → 2,165 / 2,003 / 2,165 / 2,063 (columns Single, MFJ, MFS, HoH).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 14000) = [1445, 1403, 1445, 1403]
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 17025) = [1805, 1703, 1805, 1703]
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 20049) = [2165, 2003, 2165, 2063]
 -- p. 71: 23,850–23,900 → 2,627 / 2,388 / 2,627 / 2,525.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 23850) = [2627, 2388, 2627, 2525]
 -- p. 68 worked example: joint return, taxable income $25,300, tax $2,562 (the $25,300–25,350 line).
 #guard tableTax .mfj 25300 = 2562
 #guard tableTax .qss 25300 = 2562
 -- p. 74: 48,450–48,500 → 5,579 / 5,340 / 5,579 / 5,477; 48,500–48,550 → 5,590 / 5,346 / 5,590 / 5,483;
 -- 48,550–48,600 → 5,601 / 5,352 / 5,601 / 5,489; 50,000–50,050 → 5,920 / 5,526 / 5,920 / 5,663.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 48450) = [5579, 5340, 5579, 5477]
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 48500) = [5590, 5346, 5590, 5483]
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 48599) = [5601, 5352, 5601, 5489]
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 50000) = [5920, 5526, 5920, 5663]
 -- p. 75: 64,800–64,850 → 9,176 / 7,302 / 9,176 / 7,439; 64,850–64,900 → 9,187 / 7,308 / 9,187 / 7,448.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 64800) = [9176, 7302, 9176, 7439]
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 64850) = [9187, 7308, 9187, 7448]
 -- p. 77: 75,000–75,050 → 11,420 / 8,526 / 11,420 / 9,681.
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 75000) = [11420, 8526, 11420, 9681]
 -- p. 79: 96,900–96,950 → 16,238 / 11,154 / 16,238 / 14,499; 96,950–97,000 → 16,249 / 11,163 / 16,249 / 14,510;
 -- 99,950–100,000 → 16,909 / 11,823 / 16,909 / 15,170.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 96900) = [16238, 11154, 16238, 14499]
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 96950) = [16249, 11163, 16249, 14510]
 #guard [Filing.single, .mfj, .mfs, .hoh].map (tableTax · 99999) = [16909, 11823, 16909, 15170]
 
 /-! ## How far the Table can be from the schedule -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem midpoint2_near (ti : Int) (h0 : 0 ≤ ti) (h1 : ti < 100000) :
     0 ≤ midpoint2 ti ∧ midpoint2 ti ≤ 199950 ∧ midpoint2 ti - 2 * ti ≤ 50 ∧ 2 * ti - midpoint2 ti ≤ 48 := by
@@ -97,6 +107,7 @@ theorem midpoint2_near (ti : Int) (h0 : 0 ≤ ti) (h1 : ti < 100000) :
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Table vs schedule, general bound.** For any well-formed table whose 22% row reaches $100,000, the Table amount
 is within $6 of the rounded schedule tax for every taxable income under $100,000. -/
 theorem Sched.table_near (s : Sched) (h : s.Ok) (h3 : 100000 ≤ s.e3) (ti : Int) (h0 : 0 ≤ ti) (h1 : ti < 100000) :
@@ -116,25 +127,33 @@ theorem Sched.table_near (s : Sched) (h : s.Ok) (h3 : 100000 ≤ s.e3) (ti : Int
     unfold roundDollar
     omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The 2025 Tax Table is never more than $6 above, nor more than $6 below, the schedule**, for every filing status
 and every taxable income under $100,000. -/
 theorem table_within_6 (f : Filing) (ti : Int) (h0 : 0 ≤ ti) (h1 : ti < 100000) :
     tableTax f ti - scheduleTax f ti ≤ 6 ∧ scheduleTax f ti - tableTax f ti ≤ 6 := by
   have h3 : 100000 ≤ (sched f).e3 := by cases f <;> decide
   exact Sched.table_near _ (sched_ok f) h3 ti h0 h1
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example := table_within_6 .mfj 75000 (by decide) (by decide)
 
+-- provenance: official-example (cited, unverified)
 /-- The +$6 is attained: single, $48,500 — the Table says $5,590 (2025 Tax Table p. 74), the schedule $5,584. -/
 theorem table_plus6 : tableTax .single 48500 = 5590 ∧ scheduleTax .single 48500 = 5584 := by decide
 
+-- provenance: official-example (cited, unverified)
 /-- The joint, separate and head-of-household columns reach +$6 too ($96,950, $48,500, $64,850). -/
 theorem table_plus6_all :
     tableTax .mfj 96950 - scheduleTax .mfj 96950 = 6 ∧ tableTax .mfs 48500 - scheduleTax .mfs 48500 = 6 ∧
       tableTax .hoh 64850 - scheduleTax .hoh 64850 = 6 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Below, the worst case is −$5 (single $48,498: Table $5,579, schedule $5,584). -/
 theorem table_minus5 : scheduleTax .single 48498 - tableTax .single 48498 = 5 ∧
     scheduleTax .mfj 96998 - tableTax .mfj 96998 = 5 ∧ scheduleTax .hoh 64898 - tableTax .hoh 64898 = 5 := by
   decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem midpoint2_cases (ti : Int) :
     (ti < 5 ∧ midpoint2 ti = 5) ∨ (5 ≤ ti ∧ ti < 15 ∧ midpoint2 ti = 20) ∨ (15 ≤ ti ∧ ti < 25 ∧ midpoint2 ti = 40) ∨
@@ -144,6 +163,7 @@ theorem midpoint2_cases (ti : Int) :
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The lower bound is exactly −$5 for every status**: the −$6 the general argument allows never happens. (Proved by
 exhausting the piecewise-linear cases with `omega`, which reasons about the remainders of the midpoint tax.) -/
 theorem table_ge_minus5 (f : Filing) (ti : Int) (h0 : 0 ≤ ti) (h1 : ti < 100000) :
@@ -155,8 +175,12 @@ theorem table_ge_minus5 (f : Filing) (ti : Int) (h0 : 0 ≤ ti) (h1 : ti < 10000
   · simp only [sched, Sched.dbl, Sched.cents, single2025, mfj2025, mfs2025, hoh2025]
     repeat' split
     all_goals omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example := table_ge_minus5 .single 50000 (by decide) (by decide)
 
 /-! ## The Table's own steps -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem midpoint2_mono (x : Int) (h0 : 0 ≤ x) (h1 : x + 1 < 100000) :
     midpoint2 x ≤ midpoint2 (x + 1) ∧ midpoint2 (x + 1) - midpoint2 x ≤ 100 := by
@@ -164,6 +188,7 @@ theorem midpoint2_mono (x : Int) (h0 : 0 ≤ x) (h1 : x + 1 < 100000) :
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The Table is monotone and one more dollar never costs more than $11**: every Table line is flat, and the jump
 from one line to the next is at most $11 (22% of $50). Across the $100,000 switch to the worksheet the step is also
 at most $11 (it is $5 for single filers: $16,909 → $16,914). -/
@@ -197,6 +222,7 @@ theorem line16Tax_step (f : Filing) (x : Int) (h0 : 0 ≤ x) :
       have := scheduleTax_step f x h0
       omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The $11 is attained (single, $48,549 → $48,550: $5,590 → $5,601). -/
 theorem line16Tax_jump11 : line16Tax .single 48550 - line16Tax .single 48549 = 11 := by decide
 

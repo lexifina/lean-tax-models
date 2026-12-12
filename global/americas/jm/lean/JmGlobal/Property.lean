@@ -1,7 +1,7 @@
 import JmGlobal.Pit
 
 /-!
-# JM 2025: Property family — no dated statute text reached (incomplete)
+# JM 2025: Property family — no dated statute text reached (grade C)
 
 * Inheritance, gift and wealth taxes (registry: none levied (not cited from a text)): tried no statute read; would unlock: a text showing the abolition or absence.
 -/
@@ -17,7 +17,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (true) "Inheritance, gift and wealth taxes: statute not reached in a dated form (incomplete): not computed"
+  when (true) "Inheritance, gift and wealth taxes: statute not reached in a dated form (grade C): not computed"
 
 
 end JmGlobal.Property

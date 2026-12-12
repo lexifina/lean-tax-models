@@ -1,4 +1,6 @@
 import BeGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Belgium: full unemployment benefit, an optional input on top of the released model (2025 and 2026 keys)
@@ -20,13 +22,12 @@ open TaxKernel TaxKernel.Global Lean
 def has (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok Json.null => false | .ok _ => true | .error _ => false
 def num (j : Json) (k : String) : Int := intField j k
-def flag (j : Json) (k : String) : Bool := boolField j k
 def str (j : Json) (k : String) : String := strField j k
 def arr (j : Json) (k : String) : List Json := (arrField j k).toList
 def setI (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
 def addI (j : Json) (k : String) (d : Int) : Json := if d == 0 then j else setI j k (num j k + d)
 def mapAdults (h : Json) (f : Nat → Json → Json) : Json :=
-  h.setObjVal! "adults" (Json.arr ((arr h "adults").zipIdx.map (fun (a, i) => f i a)).toArray)
+  h.setObjVal! TaxKernel.K.«adults».name (Json.arr (((TaxKernel.K.«adults».arr h).toList).zipIdx.map (fun (a, i) => f i a)).toArray)
 abbrev Line := List String → Json → Json
 def lineOf (m : GlobalModel) : Line := fun args j => match parseCanon j with | .ok c => m.pit args c | .error _ => Json.null
 def pence (j : Json) (k : String) : Int :=
@@ -53,7 +54,7 @@ def daily (cat : String) (wageDay : Int) (m : Int) : Int :=
   if m > 12 then lo else max lo (min hi (wageDay * 100 * pct / 10000))
 
 /-- Months of entitlement under the 2026 rule: 12 + one per 4 months worked, at most 24. -/
-def lastMonth (a : Json) : Int := min 24 (12 + pos (num a "workHistoryMonths") / 4)
+def lastMonth (a : Json) : Int := min 24 (12 + pos (TaxKernel.K.«workHistoryMonths».int a) / 4)
 
 /-- Benefit for the year (cents): the twelve months from `unemploymentMonth`, months worked full time excluded.
 AR 25.11.1991 arts. 44-45 and 48; ONEM: «Pendant l’activité indépendante exercée à titre principal,
@@ -74,7 +75,7 @@ AR 25.11.1991 art. 64, al. 1: «Le chômeur ne peut plus bénéficier des alloca
  SHA256 0f9fc139ba00050fa5b6bccfc788f04b4719c6ddc521e62b06e87317fef01050. -/
 -- Official 2025 archive URL: https://www.onem.be/citoyens/chomage-complet/pouvez-vous-travailler-pendant-le-chomage-/pouvez-vous-exercer-une-activite-pendant-votre-chomage-complet
 def yearly (Y : Yr) (a : Json) : Int :=
-  let fullYearAgeCutoff := (Y.y == 2025 && num a "age" ≥ 66) || (Y.y == 2026 && num a "age" ≥ 67)
+  let fullYearAgeCutoff := (Y.y == 2025 && TaxKernel.K.«age».int a ≥ 66) || (Y.y == 2026 && TaxKernel.K.«age».int a ≥ 67)
   -- AR 25.11.1991 arts. 44-45: «privé de travail et de rémunération»;
   -- own-account commercial activity and remunerated work for a third party count as work.
   -- Annual wage/business inputs alone cannot establish a separate unemployment spell
@@ -89,25 +90,25 @@ def yearly (Y : Yr) (a : Json) : Int :=
   -- Art. 65 §2 treats incomplete/survivor pensions separately under art. 130;
   -- the generic pension amount alone cannot classify that entitlement.
   -- Official Justel, updated 14-10-2026, URL/SHA256 cited above.
-  if !flag a "unemploymentBenefitClaim" ||
-      num a "wages" > 0 || num a "selfEmployment" > 0 ||
-      flag a "unemploymentIndependentWorkPrincipalContinuing" ||
-      flag a "unemploymentCompleteOldAgePensionConfirmed" ||
-      (fullYearAgeCutoff && !flag a "unemploymentAgeLimitExceptionQualified") then 0 else
-  let start := max 1 (num a "unemploymentMonth")
-  let months := pos (12 - pos (num a "monthsWorkedFullTime"))
-  let limited := Y.y ≥ 2026 && !flag a "pre2026UnemploymentRule"
+  if !TaxKernel.K.«unemploymentBenefitClaim».bool a ||
+      TaxKernel.K.«wages».int a > 0 || TaxKernel.K.«selfEmployment».int a > 0 ||
+      TaxKernel.K.«unemploymentIndependentWorkPrincipalContinuing».bool a ||
+      TaxKernel.K.«unemploymentCompleteOldAgePensionConfirmed».bool a ||
+      (fullYearAgeCutoff && !TaxKernel.K.«unemploymentAgeLimitExceptionQualified».bool a) then 0 else
+  let start := max 1 (TaxKernel.K.«unemploymentMonth».int a)
+  let months := pos (12 - pos (TaxKernel.K.«monthsWorkedFullTime».int a))
+  let limited := Y.y ≥ 2026 && !TaxKernel.K.«pre2026UnemploymentRule».bool a
   isum ((List.range months.toNat).map (fun (k : Nat) =>
     let m := start + (k : Int)
-    if limited && m > lastMonth a then 0 else 26 * daily (str a "unemploymentCategory") (num a "previousDailyWage") m))
+    if limited && m > lastMonth a then 0 else 26 * daily (TaxKernel.K.«unemploymentCategory».str a) (TaxKernel.K.«previousDailyWage».int a) m))
 
 def withBenefits (Y : Yr) (base : Line) (args : List String) (pj : Json) (h : Json) : Json :=
-  let as := arr h "adults"
+  let as := (TaxKernel.K.«adults».arr h).toList
   let xs := as.zipIdx.filter (fun (a, _) => yearly Y a > 0)
   if xs.isEmpty then pj else
   let v := isum (xs.map (fun (a, _) => yearly Y a))
   let h' := mapAdults h (fun i a =>
-    if xs.any (fun (_, k) => k == i) then addI a "pension" (yearly Y a / 100) else a)
+    if xs.any (fun (_, k) => k == i) then TaxKernel.K.«pension».addInt a (yearly Y a / 100) else a)
   -- CIR 92 art. 147, al. 1, 1° and 7° (income 2025): «une réduction de base de
   -- 1.148,93 euros ... et une réduction additionnelle de 236,38 euros» for both
   -- pension/replacement income and unemployment; 2° and 8° allocate those amounts
@@ -118,8 +119,8 @@ def withBenefits (Y : Yr) (base : Line) (args : List String) (pj : Json) (h : Js
   -- https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/3be0dbf1-e10f-479b-a336-078292dcbc0e
   -- SHA256 a6ab64292cde72b4f93b357159dc768fa5e1fdc7b0de6adc8996a73ee44ba9d0.
   let combined := base args h'
-  ((combined.setObjVal! "benefits"
-      (Json.num { mantissa := pence combined "benefits" + v, exponent := 2 })).setObjVal! "benefitsAdded"
+  ((combined.setObjVal! TaxKernel.K.«benefits».name
+      (Json.num { mantissa := pence combined "benefits" + v, exponent := 2 })).setObjVal! TaxKernel.K.«benefitsAdded».name
       (Json.mkObj [("unemploymentBenefit", Json.num { mantissa := v, exponent := 2 }),
                    ("statute", Json.str "AR 25.11.1991 arts. 44-48, 111-116; loi du 18 juillet 2025 (limitation in time from 1.3.2026); ONEM barèmes 1.9.2026")]))
 
@@ -132,6 +133,7 @@ def model25 : GlobalModel := wrap y25 BeGlobal.model
 def model26 : GlobalModel := wrap y26 BeGlobal.Y2026.model
 def dated : DatedModel := { base := model25, years := [model26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard daily "isolated" 200 1 == 10819
 #guard daily "isolated" 120 1 == 7800
 #guard daily "isolated" 120 8 == 7200

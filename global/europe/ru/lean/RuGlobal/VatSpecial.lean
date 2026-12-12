@@ -65,7 +65,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
       let prior := m.unsupported args g
       if active g then
         prior.filter (fun s => !(s.startsWith "exemption of ст. 145") &&
-          !(s.startsWith "5111 incomplete: valid2025 vatRegime")) ++
+          !(s.startsWith "5111 grade C: valid2025 vatRegime")) ++
         ["5111 company VAT: continuing regime/election and final statutory income are supplied facts; ordinary domestic supplies only. Threshold-crossing periods, entry/cessation, special supplies, invoice kopecks and period rounding, documentation for ordinary input credits and restoration are not reconstructed."]
       else if g.year == 2026 && ordinary g && Consumption.vatMode g != "" then
         prior ++ ["5111 company VAT: stated special regime is outside the supported continuing profile; retained ordinary output does not resolve its eligibility or transition period."]

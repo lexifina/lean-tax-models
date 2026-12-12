@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Honduras 2025: Impuesto Sobre la Renta of a resident individual (Decreto-Ley 25 de 1963)
@@ -22,6 +23,9 @@ open TaxKernel
 
 /-- Acuerdo SAR-07-2025 / LISR art. 22 b): marginal bands in centavos ("Desde" of each taxed band less one centavo). -/
 def tabla2025 : Schedule := Schedule.ofList [(0, 0), (21749316, 1500), (33163850, 2000), (77125238, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tabla2025_valid : TaxKernel.Schedule.wf tabla2025 = true := by decide
 /-- LISR art. 13 a): L 40,000 without receipts; L 80,000 for persons over 65. -/
 def art13Deduction : Int := 40000
 def art13DeductionOver65 : Int := 80000
@@ -41,7 +45,7 @@ structure Person where
    false declares exclusion from the national/resident beneficiary class.
    Official SAR decree URL: https://www.sar.gob.hn/download/decreto-199-2006-no-31361-del-21-de-julio-de-2007-contentivo-de-la-ley-integral-de-proteccion-al-adulto-mayor-y-jubilados/
    Held decree SHA256 45b0d3c3f59b8a827c5149d73a69a146ceff83faa29fda5273aa2c75a1a3d966.
-   Annual SAR publication/version URLs and hashes-/
+   Annual SAR publication/version URLs and hashes: owners/HN/FIXES.md. -/
 def adultMedicalDeduction (age : Nat) (beneficiary : Option Bool := none) : Int :=
   if beneficiary.getD (decide (age >= 60)) then 30000 else 0
 
@@ -108,7 +112,7 @@ def employeePension2025 (ihss : Bool) (annualWage : Int) : Int :=
    Zero is an explicit payment fact. Missing fields retain the existing estimate.
    SAR withholding workbook 2026 v_12_02_2026: "Pensiones y previsión social
    (Público) anual", deducted in total deductions (AF -> AI -> AN -> AJ).
-   Held source URLs, versions and SHA256 are recorded -/
+   Held source URLs, versions and SHA256 are recorded in owners/HN/FIXES.md. -/
 /- National LISR art. 10(h), SAR consolidation 5 Feb 2025:
    "Las aportaciones hechas a las correspondientes instituciones ... también
    serán deducibles de la renta bruta gravable del contribuyente."
@@ -124,7 +128,7 @@ def employeePension2025 (ihss : Bool) (annualWage : Int) : Int :=
    zero declares no qualifying actual payment and leaves employeeSocial liability on.
    Official annual SAR 2025 AD11/AE11 and 2026 AF11/AG11 label "Pensiones y previsión
    social (Público) anual" / "(Privado) anual"; total deductions reduce taxable income.
-   Source URLs, versions, hashes and input conditions-/
+   Source URLs, versions, hashes and input conditions: owners/HN/FIXES.md. -/
 def pensionPaidInput (c : Canon) (i : Nat) (fallback : Int) : Int :=
   match c.int? "pensionContributions" with
   | none => pos ((c.int? (if i = 0 then "hnIVMPaid1" else "hnIVMPaid2")).getD fallback)
@@ -160,7 +164,7 @@ def out (c : Canon) : Out :=
      taxpayer in the tax year turning 65; separately taxed interest and
      capital gains excluded. Above the limit, art. 13(a)'s "OCHENTA MIL
      LEMPIRAS (L 80,000.00)" deduction applies at 65. Official SAR URL
-     and held SHA256 are National 2025 rule. -/
+     and held SHA256 are in owners/HN/FIXES.md. National 2025 rule. -/
   let ps := ((((c.adults.zip (List.range n)).zip (sh c.rentalIncome)).zip (sh c.dividends)).zip pensionPaid).map fun ((((a, i), r), d), p) =>
     let benefit := c.bool? (if i = 0 then "hnAdultBenefit1" else "hnAdultBenefit2")
     let prior := person a.wages a.selfEmployment r a.age p benefit
@@ -177,7 +181,7 @@ def out (c : Canon) : Out :=
       ((c.bool? (if i = 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD true)
       ((c.bool? (if i = 0 then "hnRAPMember1" else "hnRAPMember2")).getD false) a.wages) else 0
   /- Decreto199-2006 art.30(14), La Gaceta31361, 21July2007: "por la compra de medicamentos, materiales médicos, prótesis".
-     Official SAR held PDF SHA25645b0d3c3f59b8a827c5149d73a69a146ceff83faa29fda5273aa2c75a1a3d966; URL
+     Official SAR held PDF SHA25645b0d3c3f59b8a827c5149d73a69a146ceff83faa29fda5273aa2c75a1a3d966; URL in owners/HN/FIXES.md.
      Fixed2025/2026 amount confirmed by annual SAR workbooks; full amendment chain unread. -/
   let unsup :=
     [(if c.year == 2025 then "employee contributions: 2025 wage workers default to IHSS coverage; hnIHSSMember1/2 = false declares a statutory exclusion, hnRAPMember1/2 declares RAP membership; pensionContributions declares actual qualifying annual household pension payments shared equally; hnIVMPaid1/2 identify known public subtotals within the full pension total; absence retains the covered-worker estimate; RAP savings PIT deductibility unread" else "employee contributions: 2026 IHSS board ceiling and current RAP rate unread; employeeSocial not calculated; the 2025 ceiling is not carried forward"),
@@ -197,6 +201,7 @@ def country : Country :=
     compute := out }
 
 /- The exempt band ends at L 217,493.16: a wage of L 257,493 (base 217,493) pays nothing. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 257493 0 0 40).tax == 0
 /- At base L 331,638.50 the 15 % band is full: 15 % of 114,145.34 = 17,121.80 -> L 17,122. -/
 #guard divR .halfUp (tabla2025.ticks 33163850) (BP * 100) == 17122

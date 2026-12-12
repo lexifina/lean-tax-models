@@ -1,5 +1,7 @@
 import MhGlobal.FoodEntry
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MhGlobal.RoomTax
 open Lean TaxKernel TaxKernel.Global
@@ -15,9 +17,9 @@ def classify (g : CanonGlobal) (spend : Spend) (line : Json) : Room := Id.run do
   if date != "" && !FoodEntry.validDate g.year date then return .incomplete "invalid room date or date outside the rule year"
   if g.year == 2026 && date.isEmpty then return .incomplete "dated room charges are needed either side of the October 1 repeal"
   if g.year == 2026 && date ≥ "2026-10-01" then return .skip
-  let occupancy := (line.getObjVal? "premisesOccupancy").toOption.getD (Json.mkObj [])
+  let occupancy := (line.getObjVal? TaxKernel.K.«premisesOccupancy».name).toOption.getD (Json.mkObj [])
   if !occupancy.getObj?.isOk || (FoodEntry.fieldOr occupancy "situs" "MH").toUpper != "MH" ||
-      FoodEntry.fieldOr line "hotelCity" "" != "" || (line.getObjVal? "export").isOk && jsonBool? line "export" != some false then
+      FoodEntry.fieldOr line "hotelCity" "" != "" || (line.getObjVal? TaxKernel.K.«export».name).isOk && jsonBool? line "export" != some false then
     return .incomplete "a domestic hotel or resort facility is not established; no foreign or municipal tariff is used"
   if !["", "accommodation"].contains (FoodEntry.fieldOr line "supplyCategory" "") ||
       !["", "tenantAccommodation"].contains (FoodEntry.fieldOr line "sub" "") then
@@ -28,7 +30,7 @@ def classify (g : CanonGlobal) (spend : Spend) (line : Json) : Room := Id.run do
   if base * 108 > spend.amount * 100 then return .incomplete "the owner's room charge plus its national tax exceeds the all-inclusive amount; reconcile the invoice"
   return .priced base
 
-def rooms (g : CanonGlobal) := (g.consumption.zip (arrField g.raw "consumption").toList).map fun (spend, line) => classify g spend line
+def rooms (g : CanonGlobal) := (g.consumption.zip (TaxKernel.K.«consumption».arr g.raw).toList).map fun (spend, line) => classify g spend line
 
 def family : Family := { name := "5120 tax on hotel and resort facilities", covers := [.goodsOther], run := fun _ g _ => Id.run do
   let rents := (rooms g).filterMap fun | .priced rent => some rent | _ => none

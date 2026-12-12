@@ -1,10 +1,11 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Saudi Arabia 2025: wages are not "activity" under the Income Tax Law; GOSI annuities for Saudi employees
 
-Sources (the pages were read in
-their archived copies, the route Global law itself uses for the Saudi corpus):
+Sources (Bureau of Experts, laws.boe.gov.sa: the site refuses connections from both our hosts; the pages were read in
+their Internet Archive copies, the route Global law itself uses for the Saudi corpus; `sa/law/`):
 * Income Tax Law (Royal Decree M/1 of 15/1/1425 H; BOE page 23576008-…, archived 2024-02-21):
   art. 1 "النشاط : النشاط التجاري بكل صوره أو المهني أو الحرفي أو أي نشاط آخر مشابه ، يقصد منه تحقيق الربح ويشمل
   استخدام المال المنقول وغير المنقول"; art. 2 persons subject to tax: "(ب) الشخص الطبيعي المقيم غير السعودي الذي
@@ -18,9 +19,9 @@ their archived copies, the route Global law itself uses for the Saudi corpus):
   employer (all workers).
 * Unemployment Insurance Law (SANED; BOE page c331efa7-…, archived 2024-05-24): art. 7 as amended by Royal Decree
   M/160 of 11/11/1441 H: the rate is set "بقرار من مجلس الشؤون الاقتصادية والتنمية ... بنسبة لا تزيد على (2%) ... ولا
-  تقل عن (0.5%)", half paid by the insured. The CEDA decision itself was not reached; W5 pattern A
+  تقل عن (0.5%)", half paid by the insured. The CEDA decision itself was not reached (BOE refuses both hosts); W5 pattern A
   (2026-11-20) takes the rate in force from GOSI, the insurer (official secondary): GOSI SANED guide (PDF of 5 June
-  2023, gosi.gov.sa/GOSIOnline/saned_2023), "كم هي نسبة الاشتراك في ساند؟ ... 0.75 % من المشترك ... 0.75 %
+  2023, gosi.gov.sa/GOSIOnline/saned_2023, `sa/law/w5/`), "كم هي نسبة الاشتراك في ساند؟ ... 0.75 % من المشترك ... 0.75 %
   من صاحب العمل". SANED covers Saudi workers; its contribution wage is the Social Insurance Law's (art. 19 (1)(b)
   ceiling 45,000 a month). Not deductible from anything (no tax on wages). Input `"w5Contrib": false` drops it.
 * Zakat: the Zakat Collection Law (BOE page 25fed59a-…) was located but not read; no provision levying zakat on wages
@@ -39,9 +40,15 @@ def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
 def ceiling : Int := 45000 * 12
 def annuities : Contribution := Contribution.flatCapped "annuities" 900 ceiling   -- art. 18(2)(a), 19(1)(b)
 
+-- provenance: property (well-formedness of the parameter record)
+theorem annuities_valid : TaxKernel.Contribution.wf annuities = true := by decide
+
 /-- Unemployment Insurance Law art. 7 (M/160) with the rate GOSI publishes: employee 0.75 % (75 bp), on the SIL
 contribution wage capped at 45,000 a month. -/
 def saned : Contribution := Contribution.flatCapped "SANED" 75 ceiling
+
+-- provenance: property (well-formedness of the parameter record)
+theorem saned_valid : TaxKernel.Contribution.wf saned = true := by decide
 
 /-- Combined employee GOSI contribution (9 % annuities, SIL 1421H art. 18(2)(a), plus 0.75 % SANED,
 UI Law M/18 art. 7 as amended by M/160 / GOSI SANED guide 2025 p. 4 = 9.75 % = 975 bp) on the single
@@ -49,6 +56,10 @@ contribution wage capped at SAR 45,000/month (SIL 1421H art. 19(1)(b); 2025 and 
 Computing the combined 975 bp rate avoids double downward integer truncation on small wages. -/
 def gosiCombined : Contribution := Contribution.flatCapped "GOSI+SANED" 975 ceiling
 
+-- provenance: property (well-formedness of the parameter record)
+theorem gosiCombined_valid : TaxKernel.Contribution.wf gosiCombined = true := by decide
+
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard saned.amount 120000 = 900      -- 10,000 a month: 75 a month
 #guard saned.amount 600000 = 4050     -- capped at 45,000 a month: 337.50 a month
 #guard gosiCombined.amount 660 = 64   -- 660 * 9.75 % = 64.35 -> 64 (avoids 59 + 4 = 63 double truncation)

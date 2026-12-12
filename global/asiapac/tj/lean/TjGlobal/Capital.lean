@@ -1,9 +1,11 @@
 import TjGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tajikistan 2025: withholding taxes on dividends and interest of individuals (1100, final)
 
-Tax Code (2021), edition of 14 May 2025 (Tajik original governs):
+Tax Code (2021), edition of 14 May 2025 (`world/B05-former-ussr/tj/law/tc_en_20250514.txt`, Tajik original governs):
 * **art. 237 (1)**: dividends paid by resident enterprises are subject to withholding tax at 12 % (Law No. 2159 of 15 Apr
   2025); (2) taxed dividends are not included in the recipient's gross income: final.
 * **art. 238 (1)**: interest paid by a resident or a permanent establishment, Tajik source, 12 %; (3) not included in an
@@ -54,21 +56,21 @@ private def portfolioBases (g : CanonGlobal) : Option (List (Nat × Int)) := do
   let residenceKeys := ["country", "residenceCountry", "resident", "taxResident"]
   guard (ordinaryFields g.raw (["id", "schema", "entity", "year", "household", "incomes", "consumption", "vehicles"] ++ residenceKeys))
   guard (ordinaryFields g.household.raw (["id", "year", "adults", "children", "married", "sector"] ++ residenceKeys))
-  let records := (arrField g.raw "incomes").toList
-  let adults := arrField g.household.raw "adults"
+  let records := (TaxKernel.K.«incomes».arr g.raw).toList
+  let adults := TaxKernel.K.«adults».arr g.household.raw
   let allocated ← records.mapM fun record => do
     guard (ordinaryFields record ["kind", "amount", "person", "foreign", "payer", "payerResident", "sourceCountry"])
-    guard (["interest", "dividend", "dividends"].contains (strField record "kind") && record.getObjValD "foreign" == .bool true)
-    guard ([Lean.Json.null, .bool false].contains (record.getObjValD "payerResident"))
-    guard (record.getObjValD "withheld" == .null || record.getObjValD "withheld" == .num 0)
-    let source := (strField record "sourceCountry").toUpper
-    guard (record.getObjValD "sourceCountry" == .null || (source.length == 2 && source.toList.all Char.isUpper && source != "TJ"))
-    let amount ← (record.getObjValD "amount").getInt?.toOption
+    guard (["interest", "dividend", "dividends"].contains (TaxKernel.K.«kind».str record) && record.getObjValD TaxKernel.K.«foreign».name == .bool true)
+    guard ([Lean.Json.null, .bool false].contains (record.getObjValD TaxKernel.K.«payerResident».name))
+    guard (record.getObjValD TaxKernel.K.«withheld».name == .null || record.getObjValD TaxKernel.K.«withheld».name == .num 0)
+    let source := (TaxKernel.K.«sourceCountry».str record).toUpper
+    guard (record.getObjValD TaxKernel.K.«sourceCountry».name == .null || (source.length == 2 && source.toList.all Char.isUpper && source != "TJ"))
+    let amount ← (record.getObjValD TaxKernel.K.«amount».name).getInt?.toOption
     guard (amount >= 0)
-    let person ← if record.getObjValD "person" == .null then some 0 else (record.getObjValD "person").getNat?.toOption
+    let person ← if record.getObjValD TaxKernel.K.«person».name == .null then some 0 else (record.getObjValD TaxKernel.K.«person».name).getNat?.toOption
     let adult ← adults[person]?
     guard (ordinaryResident adult && ordinaryFields adult (["age", "nationality", "residence"] ++ residenceKeys))
-    guard (adult.getObjValD "residence" == .null || (strField adult "residence").toUpper == "TJ")
+    guard (adult.getObjValD TaxKernel.K.«residence».name == .null || (TaxKernel.K.«residence».str adult).toUpper == "TJ")
     return (person, amount)
   return ((List.range adults.size).map fun person => (person, sumInts ((allocated.filter fun item => item.1 == person).map (·.2)))).filter (fun item => item.2 > 0)
 
@@ -90,32 +92,32 @@ private def shareBases (g : CanonGlobal) : Option (List (Nat × Int)) := do
   let residenceKeys := ["country", "residenceCountry", "resident", "taxResident"]
   guard (ordinaryFields g.raw (["id", "schema", "entity", "year", "household", "disposals", "consumption", "vehicles"] ++ residenceKeys))
   guard (ordinaryFields g.household.raw (["id", "year", "adults", "children", "married", "sector"] ++ residenceKeys))
-  let adults := arrField g.household.raw "adults"
-  let records := (arrField g.raw "disposals").toList
+  let adults := TaxKernel.K.«adults».arr g.household.raw
+  let records := (TaxKernel.K.«disposals».arr g.raw).toList
   let sales ← records.mapM fun record => do
     let fields ← record.getObj?.toOption
     let allowed := ["kind", "proceeds", "cost", "costs", "person", "listed", "stakeBp", "acquiredBy", "acquired", "acquisitionDate", "date", "heldMonths", "incomeTaxExempt"]
     guard (fields.toList.all fun field => allowed.contains field.1)
-    guard (strField record "kind" == "unlistedShares" && strField record "acquiredBy" == "purchase")
-    guard ([Lean.Json.null, .bool false].contains (record.getObjValD "listed") && [Lean.Json.null, .bool false].contains (record.getObjValD "incomeTaxExempt"))
-    guard ([Lean.Json.null, .num 0].contains (record.getObjValD "costs") && [Lean.Json.null, .num 0, .num 10000].contains (record.getObjValD "stakeBp"))
-    let first := record.getObjValD "acquired"
-    let second := record.getObjValD "acquisitionDate"
+    guard (TaxKernel.K.«kind».str record == "unlistedShares" && TaxKernel.K.«acquiredBy».str record == "purchase")
+    guard ([Lean.Json.null, .bool false].contains (record.getObjValD TaxKernel.K.«listed».name) && [Lean.Json.null, .bool false].contains (record.getObjValD TaxKernel.K.«incomeTaxExempt».name))
+    guard ([Lean.Json.null, .num 0].contains (record.getObjValD TaxKernel.K.«costs».name) && [Lean.Json.null, .num 0, .num 10000].contains (record.getObjValD TaxKernel.K.«stakeBp».name))
+    let first := record.getObjValD TaxKernel.K.«acquired».name
+    let second := record.getObjValD TaxKernel.K.«acquisitionDate».name
     guard (first == .null || second == .null || first == second)
     let acquired ← saleDay (if first == .null then second else first)
-    let sold ← saleDay (record.getObjValD "date")
+    let sold ← saleDay (record.getObjValD TaxKernel.K.«date».name)
     guard (acquired < sold && sold / 10000 == g.year && sold >= 20250514 && sold <= 20261231)
     let months := (sold / 10000 - acquired / 10000) * 12 + sold / 100 % 100 - acquired / 100 % 100 - (if sold % 100 < acquired % 100 then 1 else 0)
-    guard (record.getObjValD "heldMonths" == .null || (record.getObjValD "heldMonths").getNat?.toOption == some months)
-    let proceeds ← (record.getObjValD "proceeds").getInt?.toOption
-    let cost ← (record.getObjValD "cost").getInt?.toOption
+    guard (record.getObjValD TaxKernel.K.«heldMonths».name == .null || (record.getObjValD TaxKernel.K.«heldMonths».name).getNat?.toOption == some months)
+    let proceeds ← (record.getObjValD TaxKernel.K.«proceeds».name).getInt?.toOption
+    let cost ← (record.getObjValD TaxKernel.K.«cost».name).getInt?.toOption
     guard (proceeds > 0 && cost > 0)
-    let person ← if record.getObjValD "person" == .null then some 0 else (record.getObjValD "person").getNat?.toOption
+    let person ← if record.getObjValD TaxKernel.K.«person».name == .null then some 0 else (record.getObjValD TaxKernel.K.«person».name).getNat?.toOption
     let adult ← adults[person]?
     -- Tax Code art. 183 (3): income outside employment is taxed at 15 % whatever the person's wages, so an adult
     -- with wages, business income or a pension is assessed on the share gain as well (3 Dec 2026)
     guard (ordinaryResident adult && ordinaryFields adult (["age", "nationality", "residence", "wages", "selfEmployment", "pension"] ++ residenceKeys))
-    guard (adult.getObjValD "residence" == .null || (strField adult "residence").toUpper == "TJ")
+    guard (adult.getObjValD TaxKernel.K.«residence».name == .null || (TaxKernel.K.«residence».str adult).toUpper == "TJ")
     return (person, proceeds - cost)
   return (sales.map Prod.fst).eraseDups.map fun person => (person, sumInts ((sales.filter (fun sale => sale.1 == person)).map Prod.snd))
 
@@ -132,33 +134,33 @@ def privateShareFamily : Family :=
 
 def homeSale (g : CanonGlobal) : Option (Int × Bool) := do
   guard (g.entity == .household && g.household.capitalGains == 0 && ordinaryResident g.raw && ordinaryResident g.household.raw)
-  let [record] := (arrField g.raw "disposals").toList | none
+  let [record] := (TaxKernel.K.«disposals».arr g.raw).toList | none
   let fields ← record.getObj?.toOption
   let allowed := ["kind", "proceeds", "cost", "costs", "person", "mainHome", "heldMonths", "acquiredBy", "acquired", "acquisitionDate", "date", "incomeTaxExempt", "stakeBp", "listed"]
   guard (fields.toList.all fun field => allowed.contains field.1)
-  guard (strField record "kind" == "home" && strField record "acquiredBy" == "purchase")
-  guard ([Lean.Json.null, .num 0].contains (record.getObjValD "costs"))
-  guard ([Lean.Json.null, .num 0].contains (record.getObjValD "stakeBp") && [Lean.Json.null, .bool false].contains (record.getObjValD "listed"))
-  guard ([Lean.Json.null, .bool true, .bool false].contains (record.getObjValD "mainHome"))
-  let person ← if record.getObjValD "person" == .null then some 0 else (record.getObjValD "person").getNat?.toOption
-  let adult ← (arrField g.household.raw "adults")[person]?
-  guard (ordinaryResident adult && intField adult "selfEmployment" == 0)
-  guard (adult.getObjValD "residence" == .null || (strField adult "residence").toUpper == "TJ")
+  guard (TaxKernel.K.«kind».str record == "home" && TaxKernel.K.«acquiredBy».str record == "purchase")
+  guard ([Lean.Json.null, .num 0].contains (record.getObjValD TaxKernel.K.«costs».name))
+  guard ([Lean.Json.null, .num 0].contains (record.getObjValD TaxKernel.K.«stakeBp».name) && [Lean.Json.null, .bool false].contains (record.getObjValD TaxKernel.K.«listed».name))
+  guard ([Lean.Json.null, .bool true, .bool false].contains (record.getObjValD TaxKernel.K.«mainHome».name))
+  let person ← if record.getObjValD TaxKernel.K.«person».name == .null then some 0 else (record.getObjValD TaxKernel.K.«person».name).getNat?.toOption
+  let adult ← (TaxKernel.K.«adults».arr g.household.raw)[person]?
+  guard (ordinaryResident adult && TaxKernel.K.«selfEmployment».int adult == 0)
+  guard (adult.getObjValD TaxKernel.K.«residence».name == .null || (TaxKernel.K.«residence».str adult).toUpper == "TJ")
   guard ([g.raw, g.household.raw, adult].all fun item => ["capitalLossBroughtForward", "capitalLossesOfYear", "lossBroughtForward", "capitalLossCarryforward"].all fun key => [Lean.Json.null, .num 0].contains (item.getObjValD key))
-  let first := record.getObjValD "acquired"
-  let second := record.getObjValD "acquisitionDate"
+  let first := record.getObjValD TaxKernel.K.«acquired».name
+  let second := record.getObjValD TaxKernel.K.«acquisitionDate».name
   guard (first == .null || second == .null || first == second)
   let acquired ← saleDay (if first == .null then second else first)
-  let sold ← saleDay (record.getObjValD "date")
+  let sold ← saleDay (record.getObjValD TaxKernel.K.«date».name)
   guard (acquired < sold && sold / 10000 == g.year && sold >= 20250514 && sold <= 20261231)
   guard (acquired % 10000 != 229)
   let completeMonths := (sold / 10000 - acquired / 10000) * 12 + sold / 100 % 100 - acquired / 100 % 100 - (if sold % 100 < acquired % 100 then 1 else 0)
-  guard (record.getObjValD "heldMonths" == .null || (record.getObjValD "heldMonths").getNat?.toOption == some completeMonths)
-  let proceeds ← (record.getObjValD "proceeds").getInt?.toOption
-  let cost ← (record.getObjValD "cost").getInt?.toOption
+  guard (record.getObjValD TaxKernel.K.«heldMonths».name == .null || (record.getObjValD TaxKernel.K.«heldMonths».name).getNat?.toOption == some completeMonths)
+  let proceeds ← (record.getObjValD TaxKernel.K.«proceeds».name).getInt?.toOption
+  let cost ← (record.getObjValD TaxKernel.K.«cost».name).getInt?.toOption
   guard (cost > 0 && proceeds > cost)
   let long := sold >= acquired + 20000
-  let decision := record.getObjValD "incomeTaxExempt"
+  let decision := record.getObjValD TaxKernel.K.«incomeTaxExempt».name
   guard (if long then decision == .bool true else [Lean.Json.null, .bool false].contains decision)
   return (proceeds - cost, long)
 
@@ -193,6 +195,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if homeSaleReview g then ["1100: tax on the detailed home sale is not determined. Check the seller, acquisition and sale dates, adjusted basis, use, loss offsets and separate aggregate gains (Tax Code arts. 183, 189, 197, 213-217)."] else [])
   ++ (if giftReview g TjTax.indicator then ["1100 personal income tax on gifts not determined: one person's reported gifts of unclassified donor type exceed 100 annual calculation indicators. The exemption for gifts from individuals differs from that for gifts from legal entities (Tax Code art. 189(1)(2),(3)(a)); no tax on those transfers is included here."] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 1000 }] } []).map (·.due) == [120]
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .interest, amount := 1000 }] } []).map (·.due) == [120]
 

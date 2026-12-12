@@ -1,4 +1,5 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
 /-!
 # Finland, tax year 2025: parameters (every number cited; texts saved under `baltic/fi/refs/`)
@@ -7,18 +8,18 @@ Unit of account: **cents** (the assessment computes taxes in euros and cents; Ke
 figures are in cents). Rates in basis points (`TaxKernel.BP = 10000`).
 
 Sources (Finlex consolidated texts, versions dated by their amending acts; fetched 2026-11-19):
-* TVL = tuloverolaki 1535/1992, (all versions; the 2025 text is the one amended by 702/2024
+* TVL = tuloverolaki 1535/1992, `refs/tvl_current.txt` (all versions; the 2025 text is the one amended by 702/2024
   "tuli voimaan 1.1.2025" and not yet by 1141/2025 "tuli voimaan 1.1.2026").
-* Asteikkolaki = Laki vuoden 2025 tuloveroasteikosta 701/2024.
-* Yleisradioverolaki 484/2012 as amended by 920/2024 ("tuli voimaan 1.1.2025").
-* Sairausvakuutuslaki 1224/2004 18 luku, the 2025 rates from Verohallinto,
-  "Sosiaalivakuutusmaksut" (table 2025), and Eläketurvakeskus,
-  "Lakisääteiset sosiaalivakuutusmaksut Suomessa 2025".
-* Lapsilisälaki 796/1992 7 § (1299/2023).
-* Kela, "Paljonko voit saada eläkettä ja miten sitä verotetaan?" 2025 table.
+* Asteikkolaki = Laki vuoden 2025 tuloveroasteikosta 701/2024, `refs/asteikko_2025_701_2024.txt`.
+* Yleisradioverolaki 484/2012 as amended by 920/2024 ("tuli voimaan 1.1.2025"), `refs/yleverolaki_484_2012.txt`.
+* Sairausvakuutuslaki 1224/2004 18 luku, `refs/sairausvakuutuslaki_1224_2004.txt`; the 2025 rates from Verohallinto,
+  "Sosiaalivakuutusmaksut" (table 2025), `refs/vero_sosiaalivakuutusmaksut.txt`, and Eläketurvakeskus,
+  "Lakisääteiset sosiaalivakuutusmaksut Suomessa 2025", `refs/etk_2025.txt`.
+* Lapsilisälaki 796/1992 7 § (1299/2023), `refs/lapsilisalaki_796_1992.txt`.
+* Kela, "Paljonko voit saada eläkettä ja miten sitä verotetaan?" 2025 table, `refs/kela_elaketulo_verotaulukko.txt`.
 * Municipal rate: Veronmaksajat, Verotietoa 98 (Kuntaverovertailu 2025) taulukko 9 "Helsinki 5,30"
-  (source Kuntaliitto / Verohallinto), weighted average 7,54 %:
-  Kuntaliitto, "Kuntien veroprosentit 2025" ("Keskimääräinen tuloveroprosentti 7,54").
+  (source Kuntaliitto / Verohallinto), `refs/kuntaveroselvitys_2025_pdf.txt:1863`; weighted average 7,54 %:
+  Kuntaliitto, "Kuntien veroprosentit 2025" ("Keskimääräinen tuloveroprosentti 7,54"), `refs/kuntaliitto_2025.txt:122`.
 -/
 
 namespace FiTax
@@ -35,6 +36,9 @@ tulovero progressiivisen tuloveroasteikon mukaan": 0 → 12,64 %; 21 200 → 19 
 def stateSchedule : Schedule :=
   Schedule.ofList [(0, 1264), (eur 21200, 1900), (eur 31500, 3025), (eur 52100, 3400), (eur 88200, 4175),
     (eur 150000, 4425)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem stateSchedule_valid : TaxKernel.Schedule.wf stateSchedule = true := by decide
 
 /-- Asteikkolaki 701/2024 1 §, the column "Vero alarajan kohdalla, euroa": 2 679,68 / 4 636,68 / 10 868,18 /
 23 142,18 / 48 943,68 (cents), as published. `Theorems.state_table_eq_formula` proves the column equals the rates. -/
@@ -53,6 +57,9 @@ def pensionSurtaxThreshold : Int := eur 47000
 /-- TVL 124 § 2 mom (785/2012): "Pääomatulosta suoritetaan tuloveroa 30 prosenttia ... Siltä osin kuin ...
 verotettavan pääomatulon määrä ylittää 30 000 euroa, ... 34 prosenttia". -/
 def capitalSchedule : Schedule := Schedule.ofList [(0, 3000), (eur 30000, 3400)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem capitalSchedule_valid : TaxKernel.Schedule.wf capitalSchedule = true := by decide
 
 /-- TVL 33 a § 1 mom: "Julkisesti noteeratusta yhtiöstä saadusta osingosta 85 prosenttia on pääomatuloa". -/
 def listedDividendTaxable : Int := 8500
@@ -83,6 +90,9 @@ def expenseDeduction : Int := eur 750
 tämän tulon määrä ... ylittää täyden perusvähennyksen määrän, vähennystä pienennetään 18 prosentilla". -/
 def basicTaper : Taper := { full := eur 4115, start := eur 4115, num := 18, den := 100 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem basicTaper_valid : TaxKernel.Taper.wf basicTaper = true := by decide
+
 /-- Kela 2025 table (`refs/kela_elaketulo_verotaulukko.txt`, "Kokonaiseläkkeen ja nettoeläkkeen määrät 2025",
 yksin asuva: työeläke "-", kansaneläke "783,41"): the full national pension of a single person, €/month. -/
 def nationalPensionMonthly : Int := 78341
@@ -97,6 +107,9 @@ as a schedule of net earned income (marginal 51 % from the full amount to 22 500
 def pensionReduction : Schedule :=
   Schedule.ofList [(0, 0), (pensionDeductionFull, 5100), (eur 22500, 1960)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem pensionReduction_valid : TaxKernel.Schedule.wf pensionReduction = true := by decide
+
 /-! ## Work income credit (työtulovähennys), TVL 125 § -/
 
 /-- TVL 125 § 2 mom (702/2024, for 2025): "Vähennys on 18 prosenttia ... Vähennyksen enimmäismäärä on kuitenkin
@@ -107,6 +120,9 @@ def workCreditMax : Int := eur 3225
 Siltä osin kuin ... ylittää 42 550 euroa, vähennyksen määrä kuitenkin pienenee 3,44 prosentilla" — the withdrawal
 as a schedule of net earned income. -/
 def workCreditTaper : Schedule := Schedule.ofList [(0, 0), (eur 24250, 222), (eur 42550, 344)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem workCreditTaper_valid : TaxKernel.Schedule.wf workCreditTaper = true := by decide
 /-- TVL 125 § 3 mom (1194/2023): "korotetaan 1 200 eurolla, jos verovelvollinen on täyttänyt 65 vuotta ennen
 verovuoden alkua". -/
 def workCreditAge65 : Int := eur 1200

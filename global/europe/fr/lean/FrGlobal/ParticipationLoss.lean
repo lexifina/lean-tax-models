@@ -1,4 +1,6 @@
 import FrGlobal.CxeConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 France, central corporate tax: declared pure long-term participation loss.
@@ -27,7 +29,7 @@ separate classification. An absent condition does not activate this correction.
 namespace FrGlobal.ParticipationLoss
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def knownFalse (co : Json) (key : String) : Bool :=
   match co.getObjVal? key with
   | .ok (.bool false) => true
@@ -44,14 +46,14 @@ def eligible (g : CanonGlobal) : Bool :=
    "frParticipationLossSpecialRegime", "frParticipationLossInternalTransfer",
    "frParticipationLossTaxGroup", "frParticipationLossLiquidation"].all (knownFalse co)
 def addBack (g : CanonGlobal) : Int :=
-  if eligible g then pos (-intField (companyJ g) "shareGain" 0) else 0
+  if eligible g then pos (-TaxKernel.K.«shareGain».int (companyJ g) 0) else 0
 def adjust (g : CanonGlobal) : CanonGlobal :=
   let x := addBack g
   if x == 0 then g else
-  let co := (companyJ g).setObjVal! "addBacks"
-    (toJson (intField (companyJ g) "addBacks" 0 + x))
+  let co := (companyJ g).setObjVal! TaxKernel.K.«addBacks».name
+    (toJson (TaxKernel.K.«addBacks».int (companyJ g) 0 + x))
   { g with company := { g.company with addBacks := g.company.addBacks + x },
-           raw := g.raw.setObjVal! "company" co }
+           raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
       (f.run a (adjust g) previous).map fun c =>
@@ -61,7 +63,7 @@ def wrapFamily (f : Family) : Family :=
         else c }
 def diagnostics (g : CanonGlobal) : List String :=
   if g.entity != .company || ![2025, 2026].contains g.year ||
-      intField (companyJ g) "shareGain" 0 >= 0 then [] else
+      TaxKernel.K.«shareGain».int (companyJ g) 0 >= 0 then [] else
   if eligible g then
     ["FR CGI219Iaquinquies: declared pure long-term participation loss added back. Applicable-year title/account/period classification is an input assertion; full2025 eligibility is not automatically certified. Positive-gain periods, property-rich/noncooperative issuers, special regimes, internal transfers, groups and liquidation need separate treatment."]
   else

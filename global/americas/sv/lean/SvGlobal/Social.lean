@@ -1,7 +1,8 @@
 import SvGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
-# El Salvador 2025: employer pension contribution (2200); ISSS incomplete
+# El Salvador 2025: employer pension contribution (2200); ISSS grade C
 
 Source: Ley Integral del Sistema de Pensiones (D.L. 614 of 20 Dec 2022, D.O. 241 of 21 Dec 2022; SSF-hosted copy,
 fetched 2026-11-21) **art. 16**: "La tasa de cotización del Sistema será del dieciséis por ciento (16%) sobre el ingreso
@@ -11,16 +12,22 @@ aguinaldo and occasional bonuses are outside it (not split from the 1.x wage). N
 Not modelled (separate C row): ISSS employer 7.5 % (Reglamento para la Aplicación del Régimen del Seguro Social, not
 held) and INSAFORP 1 %.
 
-**Revision of 2026-11-21:** INSAFORP modelled (3000): Ley de Formación Profesional art. 26 c) (UES consolidation, archived), "hasta el 1%" of the monthly payroll for private employers with 10 or more workers, taken at 1 % on the whole wage. ISSS stays C: Ley del Seguro Social art. 29 (employer 7.50 %) is read in the ISSS 2019 compilation (copy of 2022-03-10, archived), but its Reglamento art. 3 still shows the colón ceiling (C 700 a month, D.E. 54/1986); the dollar ceiling in force in 2025 was not reached (live compilation 403 on a polite retry).
+**Pass 9 (2026-11-21):** INSAFORP modelled (3000, A): Ley de Formación Profesional art. 26 c) (UES consolidation, archived `sv/law/ley_formacion_profesional_ues.*`), "hasta el 1%" of the monthly payroll for private employers with 10 or more workers, taken at 1 % on the whole wage. ISSS stays C: Ley del Seguro Social art. 29 (employer 7.50 %) is read in the ISSS 2019 compilation (an archived copy 20220310, archived `sv/law/isss_ley_2019_wb20220310.*`), but its Reglamento art. 3 still shows the colón ceiling (C 700 a month, D.E. 54/1986); the dollar ceiling in force in 2025 was not reached (live compilation 403 on a polite retry).
 -/
 
 namespace SvGlobal.Social
 open TaxKernel TaxKernel.Global AmerCommon SvGlobal
 
 def afp : Contribution := { name := "Cotización previsional (empleador)", sched := Schedule.flat 875 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem afp_valid : TaxKernel.Contribution.wf afp = true := by decide
 def fam1 : Family := employerFamily "2200 pension contribution (employer)" [afp] "Ley Integral del Sistema de Pensiones art. 16: 8.75 % employer" (inBp := 10000) (oecd := .sscEmployer) (level := .social)
 
 def insaforp : Contribution := { name := "INSAFORP (patrono, 1 %)", sched := Schedule.flat 100 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem insaforp_valid : TaxKernel.Contribution.wf insaforp = true := by decide
 def fam2 : Family := employerFamily "3000 INSAFORP" [insaforp] "Ley de Formación Profesional (D.L. 554/1993) art. 26 c): up to 1 % of the monthly payroll, employers of 10 or more workers" (inBp := 10000) (oecd := .payroll) (level := .central)
 
 def families : List Family := [fam1, fam2]
@@ -39,6 +46,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.household.adults.any (·.wages > 0) || g.entity == .company) "employer pension 8.75 % (LISP art. 16) on the whole wage (aguinaldo not split); ISSS 7.5 % (Ley del Seguro Social art. 29) is its own family (2200 ISSS), capped at USD 1,000 a month" ++
     trainingScopeNotices g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard afp.amount 1000000 == 87500
 #guard insaforp.amount 1000000 == 10000
 

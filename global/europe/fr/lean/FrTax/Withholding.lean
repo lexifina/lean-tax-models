@@ -38,6 +38,7 @@ namespace PAS
 
 /-- `num / den` as a rate in tenths of a per cent, rounded half up; 0 for no income. -/
 def rateOf (num den : Int) : Int := if den ≤ 0 then 0 else rnd (1000 * num) den
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem rateOf_nonneg {num den : Int} (h : 0 ≤ num) : 0 ≤ rateOf num den := by
   unfold rateOf
@@ -45,6 +46,7 @@ theorem rateOf_nonneg {num den : Int} (h : 0 ≤ num) : 0 ≤ rateOf num den := 
   · exact Int.le_refl 0
   · exact rnd_nonneg (by omega) (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A rate never exceeds `c` tenths of a per cent when the numerator is at most `c / 1000` of the denominator. -/
 theorem rateOf_le {num den c : Int} (hd : 0 < den) (h : 1000 * num ≤ c * den) : rateOf num den ≤ c := by
   unfold rateOf
@@ -52,14 +54,17 @@ theorem rateOf_le {num den c : Int} (hd : 0 < den) (h : 1000 * num ≤ c * den) 
   calc rnd (1000 * num) den ≤ rnd (c * den) den := rnd_mono hd h
     _ = c := rnd_exact c den hd
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The household rate is at most 100 %** when the tax is at most the income it is computed on. -/
 theorem rateOf_le_full {num den : Int} (hd : 0 < den) (h : num ≤ den) : rateOf num den ≤ 1000 :=
   rateOf_le hd (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **And at most 45 %** (the top slice of art. 197, I, 1) when the tax is at most 45 % of that income. -/
 theorem rateOf_le_45 {num den : Int} (hd : 0 < den) (h : 100 * num ≤ 45 * den) : rateOf num den ≤ 450 :=
   rateOf_le hd (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The rate is non-decreasing in the tax**: for the same income, more tax never gives a lower rate. -/
 theorem rateOf_mono_num {num num' den : Int} (h : num ≤ num') : rateOf num den ≤ rateOf num' den := by
   unfold rateOf
@@ -112,6 +117,7 @@ def countLe : List Int → Int → Nat
 def gridRate (lows : List Int) (b : Int) : Int := gridRates.getD (countLe lows b) 0
 
 def defaultRate (rateYear : Nat) (z : Zone) (b : Int) : Option Int := (gridLows rateYear z).map (gridRate · b)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem countLe_mono (l : List Int) {b b' : Int} (h : b ≤ b') : countLe l b ≤ countLe l b' := by
   induction l with
@@ -119,6 +125,7 @@ theorem countLe_mono (l : List Int) {b b' : Int} (h : b ≤ b') : countLe l b �
   | cons x xs ih =>
     simp only [countLe]
     split <;> split <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem countLe_le (l : List Int) (b : Int) : countLe l b ≤ l.length := by
   induction l with
@@ -126,11 +133,13 @@ theorem countLe_le (l : List Int) (b : Int) : countLe l b ≤ l.length := by
   | cons x xs ih =>
     simp only [countLe, List.length_cons]
     split <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem gridRates_mono : ∀ j, j < 20 → ∀ i, i < j + 1 → gridRates.getD i 0 ≤ gridRates.getD j 0 := by decide
 
 theorem gridRates_le_43 : ∀ i, i < 20 → gridRates.getD i 0 ≤ 430 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Every grid is non-decreasing in the base**: earning more never lowers the default rate. -/
 theorem gridRate_mono (lows : List Int) (hl : lows.length = 19) {b b' : Int} (h : b ≤ b') :
     gridRate lows b ≤ gridRate lows b' := by
@@ -139,12 +148,14 @@ theorem gridRate_mono (lows : List Int) (hl : lows.length = 19) {b b' : Int} (h 
   have h2 := countLe_le lows b'
   exact gridRates_mono _ (by omega) _ (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No default rate exceeds 43 %.** -/
 theorem gridRate_le_43 (lows : List Int) (hl : lows.length = 19) (b : Int) : gridRate lows b ≤ 430 := by
   unfold gridRate
   have := countLe_le lows b
   exact gridRates_le_43 _ (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Below the first bound the default rate is nil. -/
 theorem countLe_zero (lows : List Int) (b : Int) (hb : ∀ x ∈ lows, b < x) : countLe lows b = 0 := by
   induction lows with
@@ -153,6 +164,7 @@ theorem countLe_zero (lows : List Int) (b : Int) (hb : ∀ x ∈ lows, b < x) : 
     simp only [countLe]
     have hx : ¬ x ≤ b := by have := hb x (List.mem_cons_self ..); omega
     rw [if_neg hx, ih (fun y hy => hb y (List.mem_cons_of_mem _ hy))]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem gridRate_zero (lows : List Int) (b : Int) (hb : ∀ x ∈ lows, b < x) : gridRate lows b = 0 := by
   unfold gridRate
@@ -160,11 +172,13 @@ theorem gridRate_zero (lows : List Int) (b : Int) (hb : ∀ x ∈ lows, b < x) :
 
 /-- The eighteen grids as printed: nineteen bounds each, strictly increasing. -/
 def wellFormed (l : List Int) : Bool := l.length == 19 && (l.zip l.tail).all fun (a, b) => a < b
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem grids_wellFormed :
     ([2021, 2022, 2023, 2024, 2025, 2026].all fun y => [Zone.metropole, .gmr, .gm].all fun z =>
       match gridLows y z with | some l => wellFormed l | none => false) = true := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **In every rate year and zone, the default rate is non-decreasing in the base and at most 43 %** (with
 `grids_wellFormed`, which gives the nineteen bounds). -/
 theorem defaultRate_mono (y : Nat) (z : Zone) (lows : List Int) (hg : gridLows y z = some lows)

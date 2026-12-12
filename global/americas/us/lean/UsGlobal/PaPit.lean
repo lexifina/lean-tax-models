@@ -1,6 +1,8 @@
 import UsGlobal.Pit
 import UsGlobal.Y2026.Pit.Compare.Us
 import UsGlobal.IncomePaymentFacts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Pennsylvania personal income tax, tax years 2025 and 2026
@@ -42,7 +44,7 @@ def hasObjKey (j : Json) (k : String) : Bool :=
 def rateBp : Int := 307
 
 def adultsRaw (g : CanonGlobal) : List Json :=
-  match (hr g).getObjValD "adults" with | .arr a => a.toList | _ => []
+  match (hr g).getObjValD TaxKernel.K.«adults».name with | .arr a => a.toList | _ => []
 
 /-- A per-adult key, falling back to the household key for the first adult. -/
 def akey (g : CanonGlobal) (i : Nat) (k : String) : Int :=
@@ -55,16 +57,16 @@ def classes (g : CanonGlobal) : List Int :=
   let inc (p : IncomeKind → Bool) : Int := isum ((g.incomes.filter (fun i => p i.kind)).map (·.amount))
   let comp : Int := isum (hh.adults.zipIdx.map fun (a, i) =>
     pos (a.wages + pos (akey g i "electiveDeferrals") + (if a.age ≥ 60 then 0 else a.pension + pos (akey g i "iraDistributions"))
-      - pos (akey g i "unreimbursedEmployeeExpenses") - pos (akey g i "hsaContribution")))
+      - pos (akey g i "unreimbursedEmployeeExpenses") - pos (akey g i "hsaContributions")))
     + pos (inc (fun k => k == IncomeKind.wages))
   let h := hr g
   -- 72 P.S. § 7303(a)(2), (a.2) and 72 P.S. §§ 216, 217 (Act 45 of 2025, eff. tax years > 2024):
   -- PA PIT does not incorporate IRC § 174/174A (allows current deduction for ordinary/necessary R&E expenses);
   -- IRC § 168(n) QPP bonus depreciation is disallowed and added back; IRC § 163(j) has no effect in PA PIT.
   let extraProfit : Int :=
-    if g.year ≥ 2025 && (hasObjKey h "businessNetProfit" || hasObjKey h "qualifiedProductionProperty") then
-      pos (intField h "businessNetProfit" - pos (intField h "researchExpenditures")
-        + pos (intField h "qualifiedProductionProperty") - pos (intField h "paQppDepreciation"))
+    if g.year ≥ 2025 && (hasObjKey h "businessNetProfits" || hasObjKey h "qualifiedProductionProperty") then
+      pos (TaxKernel.K.«businessNetProfits».int h - pos (TaxKernel.K.«researchExpenditures».int h)
+        + pos (TaxKernel.K.«qualifiedProductionProperty».int h) - pos (TaxKernel.K.«paQppDepreciation».int h))
     else 0
   let profit : Int := isum (hh.adults.zipIdx.map fun (a, i) =>
     pos (a.selfEmployment + pos (akey g i "federalBonusDepreciation") - pos (akey g i "paDepreciation")))
@@ -72,15 +74,15 @@ def classes (g : CanonGlobal) : List Int :=
     + extraProfit
   -- 72 P.S. § 7303(a)(3)(vii) (principal residence sale gain exclusion when ownership & use requirements are met):
   let homeGain : Int :=
-    if g.year ≥ 2025 && hasObjKey h "homeSaleGain" && !boolField h "principalResidence" then
-      pos (intField h "homeSaleGain")
+    if g.year ≥ 2025 && hasObjKey h "homeSaleGain" && !TaxKernel.K.«principalResidence».bool h then
+      pos (TaxKernel.K.«homeSaleGain».int h)
     else 0
   let gains : Int := pos (hh.capitalGains + homeGain)
   let rents : Int := pos (hh.rentalIncome + inc (fun k => k == IncomeKind.rent || k == IncomeKind.royalty))
   let divs : Int := pos (hh.dividends + inc (fun k => k == IncomeKind.dividend))
-  let intr : Int := pos (hh.interest - pos (intField (hr g) "usObligationInterest") + inc (fun k => k == IncomeKind.interest))
-  let gamb : Int := pos (intField h "gamblingWinnings" + intField h "lotteryWinnings" - pos (intField h "gamblingLosses"))
-  let trust : Int := pos (intField h "estateTrustIncome")
+  let intr : Int := pos (hh.interest - pos (TaxKernel.K.«usObligationInterest».int (hr g)) + inc (fun k => k == IncomeKind.interest))
+  let gamb : Int := pos (TaxKernel.K.«gamblingWinnings».int h + TaxKernel.K.«lotteryWinnings».int h - pos (TaxKernel.K.«gamblingLosses».int h))
+  let trust : Int := pos (TaxKernel.K.«estateTrustIncome».int h)
   [comp, profit, gains, rents, divs, intr, gamb, trust]
 
 /-- § 304 (d): share of the tax forgiven, in per cent. -/
@@ -111,41 +113,41 @@ def paPropertyRebateCharges (g : CanonGlobal) : List Charge :=
   let hasKey (j : Json) (k : String) : Bool :=
     match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
   let a0 := (adultsRaw g).headD Json.null
-  let nonres : Bool := (h.getObjValD "resident") == Json.bool false || boolField h "nonresident"
-    || (a0.getObjValD "resident") == Json.bool false || (a0.getObjValD "taxResident") == Json.bool false
-  if y < 2025 || nonres || (!hasKey h "propertyTaxPaid" && !hasKey h "rentPaid") then [] else
-  let propTax : Int := pos (intField h "propertyTaxPaid")
-  let rentPaid : Int := pos (intField h "rentPaid")
+  let nonres : Bool := (h.getObjValD TaxKernel.K.«resident».name) == Json.bool false || TaxKernel.K.«nonresident».bool h
+    || (a0.getObjValD TaxKernel.K.«resident».name) == Json.bool false || (a0.getObjValD TaxKernel.K.«taxResident».name) == Json.bool false
+  if y < 2025 || nonres || (!hasKey h TaxKernel.K.«propertyTaxPaid».name && !hasKey h TaxKernel.K.«rentPaid».name) then [] else
+  let propTax : Int := pos (TaxKernel.K.«propertyTaxPaid».int h)
+  let rentPaid : Int := pos (TaxKernel.K.«rentPaid».int h)
   let qualAmt : Int := propTax + divR .down (rentPaid * 20) 100
   let maxAge : Int :=
-    if hh.adults.isEmpty then pos (intField h "age")
-    else hh.adults.foldl (fun acc a => max acc a.age) (pos (intField h "age"))
+    if hh.adults.isEmpty then pos (TaxKernel.K.«age».int h)
+    else hh.adults.foldl (fun acc a => max acc a.age) (pos (TaxKernel.K.«age».int h))
   let isWidow : Bool :=
-    boolField h "widow" || boolField h "widower"
-    || (adultsRaw g).any (fun a => boolField a "widow" || boolField a "widower")
+    TaxKernel.K.«widow».bool h || TaxKernel.K.«widower».bool h
+    || (adultsRaw g).any (fun a => TaxKernel.K.«widow».bool a || TaxKernel.K.«widower».bool a)
   let isDisabled : Bool :=
-    boolField h "disabled" || boolField h "permanentlyDisabled"
-    || (adultsRaw g).any (fun a => boolField a "disabled" || boolField a "permanentlyDisabled")
+    TaxKernel.K.«disabled».bool h || TaxKernel.K.«permanentlyDisabled».bool h
+    || (adultsRaw g).any (fun a => TaxKernel.K.«disabled».bool a || TaxKernel.K.«permanentlyDisabled».bool a)
   let eligible : Bool := maxAge ≥ 65 || (isWidow && maxAge ≥ 50) || (isDisabled && maxAge ≥ 18)
   let inc (p : IncomeKind → Bool) : Int := isum ((g.incomes.filter (fun i => p i.kind)).map (·.amount))
   let ssTotal : Int :=
     if hh.adults.isEmpty then
-      pos (intField h "socialSecurity") + pos (intField h "socialSecurityBenefits")
-        + pos (intField h "ssi") + pos (intField h "ssp") + pos (intField h "railroadRetirementTier1")
+      pos (TaxKernel.K.«socialSecurity».int h) + pos (TaxKernel.K.«socialSecurityBenefits».int h)
+        + pos (TaxKernel.K.«ssi».int h) + pos (TaxKernel.K.«ssp».int h) + pos (TaxKernel.K.«railroadRetirementTier1».int h)
     else
       isum (hh.adults.zipIdx.map fun (_, i) =>
         let ssA := max (pos (akey g i "socialSecurity")) (pos (akey g i "socialSecurityBenefits"))
         ssA + pos (akey g i "ssi") + pos (akey g i "ssp") + pos (akey g i "railroadRetirementTier1"))
   let wagesAll : Int :=
-    max (pos (intField h "wages")) (isum (hh.adults.map (fun a => pos a.wages)))
+    max (pos (TaxKernel.K.«wages».int h)) (isum (hh.adults.map (fun a => pos a.wages)))
     + pos (inc (fun k => k == IncomeKind.wages))
   let seAll : Int :=
-    pos ((if hh.adults.isEmpty then intField h "selfEmployment"
+    pos ((if hh.adults.isEmpty then TaxKernel.K.«selfEmployment».int h
           else isum (hh.adults.map (·.selfEmployment)))
          + inc (fun k => k == IncomeKind.selfEmployment || k == IncomeKind.services))
   let pensionAll : Int :=
     if hh.adults.isEmpty then
-      pos (intField h "pension") + pos (intField h "iraDistributions") + pos (intField h "railroadRetirementTier2")
+      pos (TaxKernel.K.«pension».int h) + pos (TaxKernel.K.«iraDistributions».int h) + pos (TaxKernel.K.«railroadRetirementTier2».int h)
     else
       isum (hh.adults.zipIdx.map fun (a, i) =>
         pos a.pension + pos (akey g i "iraDistributions") + pos (akey g i "railroadRetirementTier2"))
@@ -154,14 +156,14 @@ def paPropertyRebateCharges (g : CanonGlobal) : List Charge :=
     + pos (hh.dividends + inc (fun k => k == IncomeKind.dividend))
     + pos hh.capitalGains
     + pos (hh.rentalIncome + inc (fun k => k == IncomeKind.rent || k == IncomeKind.royalty))
-    + pos (intField h "gamblingWinnings" + intField h "lotteryWinnings" - pos (intField h "gamblingLosses"))
-    + pos (intField h "estateTrustIncome")
-    + pos (intField h "alimonyReceived")
-    + pos (intField h "unemployment")
-    + pos (intField h "otherIncome")
+    + pos (TaxKernel.K.«gamblingWinnings».int h + TaxKernel.K.«lotteryWinnings».int h - pos (TaxKernel.K.«gamblingLosses».int h))
+    + pos (TaxKernel.K.«estateTrustIncome».int h)
+    + pos (TaxKernel.K.«alimonyReceived».int h)
+    + pos (TaxKernel.K.«unemployment».int h)
+    + pos (TaxKernel.K.«otherIncome».int h)
   let eligInc : Int :=
-    if hasKey h "eligibilityIncome" then pos (intField h "eligibilityIncome")
-    else if hasKey h "householdIncome" then pos (intField h "householdIncome")
+    if hasKey h TaxKernel.K.«eligibilityIncome».name then pos (TaxKernel.K.«eligibilityIncome».int h)
+    else if hasKey h TaxKernel.K.«householdIncome».name then pos (TaxKernel.K.«householdIncome».int h)
     else divR .down ssTotal 2 + wagesAll + seAll + pensionAll + otherInc
   let maxReb : Int :=
     if eligInc ≤ 8550 then 1000
@@ -171,9 +173,9 @@ def paPropertyRebateCharges (g : CanonGlobal) : List Charge :=
     else 0
   let baseRebate : Int := if eligible && maxReb > 0 then min maxReb qualAmt else 0
   let cityNorm : String :=
-    (if strField h "city" != "" then strField h "city"
-     else if strField h "municipality" != "" then strField h "municipality"
-     else strField h "localJurisdiction").toLower.trimAscii.toString
+    (if TaxKernel.K.«city».str h != "" then TaxKernel.K.«city».str h
+     else if TaxKernel.K.«municipality».str h != "" then TaxKernel.K.«municipality».str h
+     else TaxKernel.K.«localJurisdiction».str h).toLower.trimAscii.toString
   let isSuppCity : Bool := cityNorm == "philadelphia" || cityNorm == "pittsburgh" || cityNorm == "scranton"
   let suppQual : Bool :=
     eligible && propTax > 0 && baseRebate > 0 && eligInc ≤ 32070
@@ -191,24 +193,24 @@ def charges (g : CanonGlobal) : List Charge :=
   let cls := classes g
   let income := isum cls
   -- § 303 (a.7) (1), (a.11): deductions that may not take taxable income below nil
-  let ded529 := min (pos (intField h "pa529Contribution")) (19000 * max 1 (intField h "pa529Beneficiaries" 1))
-  let dedSl := if y ≥ 2025 then min 2500 (pos (intField h "studentLoanInterest")) else 0
+  let ded529 := min (pos (TaxKernel.K.«pa529Contribution».int h)) (19000 * max 1 (TaxKernel.K.«pa529Beneficiaries».int h 1))
+  let dedSl := if y ≥ 2025 then min 2500 (pos (TaxKernel.K.«studentLoanInterest».int h)) else 0
   -- § 302 (b): a nonresident on the classes from Pennsylvania sources: `paSourceIncome` when given, otherwise the
   -- compensation and net profits classes (input assumption: the work is done in Pennsylvania)
   let a0 := (adultsRaw g).headD Json.null
-  let nonres : Bool := (h.getObjValD "resident") == Json.bool false || boolField h "nonresident"
-    || (a0.getObjValD "resident") == Json.bool false || (a0.getObjValD "taxResident") == Json.bool false
-  let paSrc : Int := match h.getObjVal? "paSourceIncome" with
-    | .ok (.num _) => pos (intField h "paSourceIncome")
+  let nonres : Bool := (h.getObjValD TaxKernel.K.«resident».name) == Json.bool false || TaxKernel.K.«nonresident».bool h
+    || (a0.getObjValD TaxKernel.K.«resident».name) == Json.bool false || (a0.getObjValD TaxKernel.K.«taxResident».name) == Json.bool false
+  let paSrc : Int := match h.getObjVal? TaxKernel.K.«paSourceIncome».name with
+    | .ok (.num _) => pos (TaxKernel.K.«paSourceIncome».int h)
     | _ => cls.headD 0 + (cls.drop 1).headD 0
   let taxable := if nonres then pos (min paSrc income - ded529 - dedSl) else pos (income - ded529 - dedSl)
   let tax := divR .down (taxable * rateBp) BP
   -- § 314 (residents only)
-  let osInc := min (pos (intField h "otherStateIncome" taxable)) taxable
-  let osCr : Int := if taxable ≤ 0 || nonres then 0 else min (pos (intField h "otherStateTaxPaid")) (divR .down (tax * osInc) taxable)
+  let osInc := min (pos (TaxKernel.K.«otherStateIncome».int h taxable)) taxable
+  let osCr : Int := if taxable ≤ 0 || nonres then 0 else min (pos (TaxKernel.K.«otherStateTaxPaid».int h)) (divR .down (tax * osInc) taxable)
   -- § 304 (d): poverty income (§ 301 (o.2)) includes income from obligations free from tax; retirement benefits excluded
-  let married : Bool := hh.married && strField h "filingStatus" != "MFS"
-  let poverty := income + pos (intField h "usObligationInterest")
+  let married : Bool := hh.married && TaxKernel.K.«filingStatus».str h != "MFS"
+  let poverty := income + pos (TaxKernel.K.«usObligationInterest».int h)
   let pct := forgivenPct married (hh.children.length : Int) poverty
   let forgiven := divR .down ((tax - osCr) * pct) 100
   -- 72 P.S. § 7304.2 (Child and Dependent Care Enhancement Tax Credit; PA-40 Schedule DC / Act 45 of 2025):
@@ -217,10 +219,10 @@ def charges (g : CanonGlobal) : List Charge :=
   -- max credit $1,050 / $2,100, 100% refundable.
   let cdccCharges : List Charge :=
     if y ≥ 2025 && !nonres && hasObjKey h "childCareExpenses" then
-      let deps : Int := max (hh.children.length : Int) (pos (intField h "dependents"))
+      let deps : Int := max (hh.children.length : Int) (pos (TaxKernel.K.«dependents».int h))
       let expCap : Int := if deps ≥ 2 then 6000 else if deps == 1 then 3000 else 0
-      let qualExp : Int := min expCap (pos (intField h "childCareExpenses"))
-      let agi : Int := if hasObjKey h "federalAgi" then pos (intField h "federalAgi") else income
+      let qualExp : Int := min expCap (pos (TaxKernel.K.«childCareExpenses».int h))
+      let agi : Int := if hasObjKey h "federalAgi" then pos (TaxKernel.K.«federalAgi».int h) else income
       let steps : Int := if agi ≤ 15000 then 0 else (agi - 15000 + 1999) / 2000
       let cdccPct : Int := max 20 (35 - steps)
       let cdcc : Int := divR .down (qualExp * cdccPct) 100
@@ -232,7 +234,7 @@ def charges (g : CanonGlobal) : List Charge :=
   -- Refundable state EITC equal to 10% of the federal Earned Income Tax Credit.
   let wptcCharges : List Charge :=
     if y ≥ 2025 && !nonres && hasObjKey h "federalEitc" then
-      let fedEitc : Int := pos (intField h "federalEitc")
+      let fedEitc : Int := pos (TaxKernel.K.«federalEitc».int h)
       let wptc : Int := divR .down (fedEitc * 10) 100
       [charge .pit "Pennsylvania personal income tax (Working Pennsylvanians Tax Credit)" fedEitc id (fun _ => 0)
         (credit := wptc) (refundable := true) (level := .state)
@@ -245,11 +247,11 @@ def charges (g : CanonGlobal) : List Charge :=
 /-- § 302 (b): a nonresident pays 3.07 % on the classes of income from Pennsylvania sources (`paSourceIncome`). -/
 def nonresCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
-  if strField h "usState" == "PA" then [] else
+  if TaxKernel.K.«usState».str h == "PA" then [] else
   let baseNonres : List Charge :=
-    match h.getObjVal? "paSourceIncome" with
+    match h.getObjVal? TaxKernel.K.«paSourceIncome».name with
     | .ok (.num _) =>
-      let src := pos (intField h "paSourceIncome")
+      let src := pos (TaxKernel.K.«paSourceIncome».int h)
       [charge .pit "Pennsylvania personal income tax (nonresident)" src id (fun b => divR .down (b * rateBp) BP) (level := .state)
         (statute := "Tax Reform Code of 1971 § 302 (b): 3.07 % on each dollar of the § 303 classes received from sources within the Commonwealth (reciprocal agreements on compensation are not applied)")]
     | _ => []
@@ -257,7 +259,7 @@ def nonresCharges (g : CanonGlobal) : List Charge :=
   -- PA S corporations on PA-source income allocable to nonresidents.
   let pteWithholding : List Charge :=
     if g.year ≥ 2025 && (hasObjKey h "paPartnershipIncome" || hasObjKey h "paSCorpIncome" || hasObjKey h "paPteIncome") then
-      let pteInc : Int := pos (intField h "paPartnershipIncome") + pos (intField h "paSCorpIncome") + pos (intField h "paPteIncome")
+      let pteInc : Int := pos (TaxKernel.K.«paPartnershipIncome».int h) + pos (TaxKernel.K.«paSCorpIncome».int h) + pos (TaxKernel.K.«paPteIncome».int h)
       [charge .pit "Pennsylvania nonresident pass-through entity withholding" pteInc id (fun b => divR .down (b * rateBp) BP) (level := .state)
         (statute := "72 P.S. § 7324(a) (Tax Reform Code of 1971 § 324(a)): mandatory 3.07% withholding by partnerships and PA S corporations on nonresident PA-source income")]
     else []
@@ -280,46 +282,46 @@ def cnitCharges (g : CanonGlobal) (sc : Json) : List Charge :=
   let y := g.year
   let hasKey (k : String) : Bool :=
     match sc.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
-  let inc := if hasKey "income" then intField sc "income" else intField sc "corporateIncome"
-  let intangible : Int := pos (intField sc "intangibleExpensesToAffiliates") + pos (intField sc "affiliateIntangibleExpense")
-  let interest : Int := pos (intField sc "interestExpensesToAffiliates") + pos (intField sc "affiliateInterestExpense")
-  let treatyEx : Bool := boolField sc "treatyException"
-  let ppEx : Bool := boolField sc "principalPurposeException" || (boolField sc "nonTaxBusinessPurpose" && boolField sc "armsLength")
-  let conduitEx : Bool := boolField sc "conduitException"
-  let conduitPaid : Int := pos (intField sc "conduitPayment")
+  let inc := if hasKey "income" then TaxKernel.K.«income».int sc else TaxKernel.K.«corporateIncome».int sc
+  let intangible : Int := pos (TaxKernel.K.«intangibleExpensesToAffiliates».int sc) + pos (TaxKernel.K.«affiliateIntangibleExpense».int sc)
+  let interest : Int := pos (TaxKernel.K.«interestExpensesToAffiliates».int sc) + pos (TaxKernel.K.«affiliateInterestExpense».int sc)
+  let treatyEx : Bool := TaxKernel.K.«treatyException».bool sc
+  let ppEx : Bool := TaxKernel.K.«principalPurposeException».bool sc || (TaxKernel.K.«nonTaxBusinessPurpose».bool sc && TaxKernel.K.«armsLength».bool sc)
+  let conduitEx : Bool := TaxKernel.K.«conduitException».bool sc
+  let conduitPaid : Int := pos (TaxKernel.K.«conduitPayment».int sc)
   let add : Int :=
-    if boolField sc "addBackRulesBefore2015" || treatyEx || ppEx || conduitEx then 0
+    if TaxKernel.K.«addBackRulesBefore2015».bool sc || treatyEx || ppEx || conduitEx then 0
     else pos (intangible + interest - conduitPaid)
-  let dep : Int := pos (intField sc "federalBonusDepreciation") - pos (intField sc "paDepreciation")
+  let dep : Int := pos (TaxKernel.K.«federalBonusDepreciation».int sc) - pos (TaxKernel.K.«paDepreciation».int sc)
   -- 72 P.S. §§ 216, 217 (Act 45 of 2025, eff. tax years beginning after Dec 31, 2024):
   -- CNIT decouples from OBBBA: add back federal domestic/foreign R&E expensing under IRC § 174A/174 and deduct
   -- 20% per taxable year (5-year amortization); add back IRC § 168(n) QPP expensing; apply IRC § 163(j) as in effect Dec 31, 2024.
-  let reTotal : Int := pos (intField sc "domesticResearchExpensing") + pos (intField sc "foreignResearchExpensing")
-  let reDed : Int := if hasKey "paResearchAmortization" then pos (intField sc "paResearchAmortization") else divR .down (reTotal * 20) 100
+  let reTotal : Int := pos (TaxKernel.K.«domesticResearchExpensing».int sc) + pos (TaxKernel.K.«foreignResearchExpensing».int sc)
+  let reDed : Int := if hasKey "paResearchAmortization" then pos (TaxKernel.K.«paResearchAmortization».int sc) else divR .down (reTotal * 20) 100
   let reAdd : Int := pos (reTotal - reDed)
-  let qppAdd : Int := pos (intField sc "qualifiedProductionProperty") - pos (intField sc "paQppDepreciation")
-  let s163jAdd : Int := pos (intField sc "sec163jObbbaAdjustment")
+  let qppAdd : Int := pos (TaxKernel.K.«qualifiedProductionProperty».int sc) - pos (TaxKernel.K.«paQppDepreciation».int sc)
+  let s163jAdd : Int := pos (TaxKernel.K.«sec163jObbbaAdjustment».int sc)
   let act45Add : Int := if y ≥ 2025 then reAdd + qppAdd + s163jAdd else 0
   let ti1 : Int := inc + add + dep + act45Add
-  let total := intField sc "totalSales"
-  let hasPaSales : Bool := match sc.getObjVal? "paSales" with | .ok (.num _) => true | _ => false
+  let total := TaxKernel.K.«totalSales».int sc
+  let hasPaSales : Bool := match sc.getObjVal? TaxKernel.K.«paSales».name with | .ok (.num _) => true | _ => false
   let ti2 : Int := if total > 0 && hasPaSales
-    then divR .down (ti1 * min total (pos (intField sc "paSales"))) total else ti1
+    then divR .down (ti1 * min total (pos (TaxKernel.K.«paSales».int sc))) total else ti1
   -- 72 P.S. §§ 7401(3)2.(a)(18), 7402(c); PA DOR Corporation Tax Bulletin 2019-04:
   -- Separate-company filing (no combined reporting); $500,000 PA-source gross receipts bright-line economic nexus threshold.
   let noNexus : Bool := y ≥ 2025 && hasKey "paGrossReceipts"
-    && (sc.getObjValD "physicalPresence" == Json.bool false)
-    && pos (intField sc "paGrossReceipts") < 500000
+    && (sc.getObjValD TaxKernel.K.«physicalPresence».name == Json.bool false)
+    && pos (TaxKernel.K.«paGrossReceipts».int sc) < 500000
   let base0 := if noNexus then 0 else pos ti2
-  let d1 : Int := min (pos (intField sc "nolCarryforward")) (divR .down (base0 * 40) 100)
-  let d2 : Int := if y ≥ 2026 then min (pos (intField sc "nolCarryforward2025")) (pos (divR .down (base0 * 50) 100 - d1)) else 0
+  let d1 : Int := min (pos (TaxKernel.K.«nolCarryforward».int sc)) (divR .down (base0 * 40) 100)
+  let d2 : Int := if y ≥ 2026 then min (pos (TaxKernel.K.«nolCarryforward2025».int sc)) (pos (divR .down (base0 * 50) 100 - d1)) else 0
   let base := pos (base0 - d1 - d2)
   let r : Int := if y ≥ 2026 then 749 else 799
   let appAdd : Int := if total > 0 && hasPaSales
-    then divR .down (add * min total (pos (intField sc "paSales"))) total else add
-  let affTax : Int := max (pos (intField sc "affiliateTaxPaid")) (pos (intField sc "affiliateTaxBeforeCredits"))
+    then divR .down (add * min total (pos (TaxKernel.K.«paSales».int sc))) total else add
+  let affTax : Int := max (pos (TaxKernel.K.«affiliateTaxPaid».int sc)) (pos (TaxKernel.K.«affiliateTaxBeforeCredits».int sc))
   let appAffTax : Int := if hasKey "affiliateApportionmentBp"
-    then divR .down (affTax * pos (intField sc "affiliateApportionmentBp")) BP else affTax
+    then divR .down (affTax * pos (TaxKernel.K.«affiliateApportionmentBp».int sc)) BP else affTax
   let affCredit : Int := if add > 0 && affTax > 0 then min appAffTax (divR .down (appAdd * r) BP) else 0
   [charge .cit "State corporate income tax (PA)" base id (fun b => pos (divR .down (b * r) BP - affCredit)) (level := .state)
     (statute := s!"Tax Reform Code of 1971 § 401 (3) 1. (q), (r) (bonus depreciation added back), (t) (72 P.S. § 7401(3)1.(t) affiliate intangible/interest addback {add}, conduit/treaty/principal-purpose exceptions, affiliate tax credit {affCredit}), 2. (a) (1) (v) (sales factor only), 4. (c) (1) and § 401.1 (net loss deduction {d1 + d2}: 40 % for pre-2025 losses, 50 % in 2026 with post-2024 losses), § 402 (b) ({r} bp)")]
@@ -335,11 +337,11 @@ child, grandchild, lineal, parent, grandparent, childSpouse, sibling, other), `h
 gifts within a year of death (§ 2107 (c) (3)) are not modelled. -/
 def inheritanceCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
-  let ts : List Json := match g.raw.getObjValD "transfers" with | .arr a => a.toList | _ => []
+  let ts : List Json := match g.raw.getObjValD TaxKernel.K.«transfers».name with | .arr a => a.toList | _ => []
   let transferCharges : List Charge :=
     ts.zipIdx.filterMap fun (t, i) =>
-      if strField t "kind" != "inheritance" || !(strField t "region" == "PA" || (strField t "region" == "" && strField h "usState" == "PA")) then none else
-      let rel := strField t "relation"
+      if TaxKernel.K.«kind».str t != "inheritance" || !(TaxKernel.K.«region».str t == "PA" || (TaxKernel.K.«region».str t == "" && TaxKernel.K.«usState».str h == "PA")) then none else
+      let rel := TaxKernel.K.«relation».str t
       let young (k : String) : Bool := match t.getObjVal? k with | .ok (.num _) => intField t k ≤ 21 | _ => false
       let rate : Int :=
         if rel == "spouse" then 0
@@ -348,10 +350,10 @@ def inheritanceCharges (g : CanonGlobal) : List Charge :=
         else if (["child", "grandchild", "lineal", "parent", "grandparent", "childSpouse"] : List String).contains rel then 450
         else if rel == "sibling" then 1200
         else 1500
-      let base := pos (intField t "value" - pos (intField t "deductions"))
+      let base := pos (TaxKernel.K.«value».int t - pos (TaxKernel.K.«deductions».int t))
       let tax := divR .down (base * rate) BP
-      let disc : Int := match t.getObjVal? "paidWithinMonths" with
-        | .ok (.num _) => if intField t "paidWithinMonths" ≤ 3 then divR .down (tax * 5) 100 else 0
+      let disc : Int := match t.getObjVal? TaxKernel.K.«paidWithinMonths».name with
+        | .ok (.num _) => if TaxKernel.K.«paidWithinMonths».int t ≤ 3 then divR .down (tax * 5) 100 else 0
         | _ => 0
       some (charge .estate "Pennsylvania inheritance tax" base id (fun _ => tax) (credit := disc) (event := s!"transfer {i + 1}") (level := .state)
         (statute := s!"Tax Reform Code of 1971 §§ 2106, 2116 (a) ({rel}: {rate} bp), (b) (1), 2127 (deductions), 2142 (5 % discount within three months)"))
@@ -359,11 +361,11 @@ def inheritanceCharges (g : CanonGlobal) : List Charge :=
   -- Transfers made within one year of death are included in the decedent's taxable estate to the extent
   -- exceeding $3,000 per donee per calendar year, taxed at § 2116(a) rates.
   let giftCharges : List Charge :=
-    if g.year ≥ 2025 && strField h "usState" == "PA" && hasObjKey h "giftWithinOneYearOfDeath" then
-      let gross : Int := pos (intField h "giftWithinOneYearOfDeath")
-      let donees : Int := max 1 (intField h "doneeCount" 1)
+    if g.year ≥ 2025 && TaxKernel.K.«usState».str h == "PA" && hasObjKey h "giftWithinOneYearOfDeath" then
+      let gross : Int := pos (TaxKernel.K.«giftWithinOneYearOfDeath».int h)
+      let donees : Int := max 1 (TaxKernel.K.«doneeCount».int h 1)
       let base : Int := pos (gross - 3000 * donees)
-      let rel : String := if strField h "doneeRelation" != "" then strField h "doneeRelation" else strField h "relation"
+      let rel : String := if TaxKernel.K.«doneeRelation».str h != "" then TaxKernel.K.«doneeRelation».str h else TaxKernel.K.«relation».str h
       let rate : Int :=
         if rel == "spouse" then 0
         else if (["child", "grandchild", "lineal", "parent", "grandparent", "childSpouse"] : List String).contains rel then 450

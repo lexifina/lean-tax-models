@@ -1,13 +1,14 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `JmTax/Basic.lean` (namespace JmTax26); only the
+-- Copied from the vendored 1.x `JmTax/Basic.lean` by y2026/tools/pit_copy.py (namespace JmTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Jamaica: income tax (PAYE) and statutory deductions of an employee, year of assessment 2026 (access B)
 
-Sources:
-* The Income Tax Act, Ministry of Justice consolidation (archive
-  copy of 2025-02-04, ``, 295 pages, an older scanned consolidation
+Sources (files in `jm/law/`):
+* The Income Tax Act, Ministry of Justice consolidation (laws.moj.gov.jm, answering 503 on 2026-11-20; Internet Archive
+  copy of 2025-02-04 fetched from the laptop, `ITA_moj_wayback_20250204.pdf`, 295 pages, an older scanned consolidation
   whose OCR does not hold the current threshold and rate wording). The annual threshold comes from the tax
   authority's published tables (official secondary); the 25 % and 30 % bands are enacted by Income Tax
   (Amendment) Act 2025 s. 4, quoted below:
@@ -28,7 +29,7 @@ namespace JmTax26
 open TaxKernel
 
 -- TAJ Payroll Taxes and Statutory Contributions, Table #3 (YA 2026): “Effective Threshold - 2026 1,876,614”; Income Tax (Amendment) Act 2025 s. 4 supplies the 25 % / 30 % statutory-income bands.
--- Y2026: YA 2026 effective threshold 1,799,376 x 3/12 + 1,902,360 x 9/12
+-- Y2026 (builder 2): YA 2026 effective threshold 1,799,376 x 3/12 + 1,902,360 x 9/12
 def threshold : Int := 1876614
 def ageRelief : Int := 250040
 def pensionRelief : Int := 250040
@@ -48,7 +49,7 @@ structure Person where
 
 /-- Contributions to an approved superannuation fund or approved retirement scheme are deducted in computing statutory
 income (Income Tax Act s. 44A (1): "any sum paid by any person by way of contribution to an approved retirement scheme
-shall ... be allowed to be deducted"; TAJ "Payroll Taxes and Statutory Contributions" (updated April 2025
+shall ... be allowed to be deducted"; TAJ "Payroll Taxes and Statutory Contributions" (updated April 2025, law/payroll.txt
 l. 45): "Allowable deductions may include contributions to NIS, an approved pension fund, an approved retirement
 scheme", and its Illustrations: "Statutory Income ($480,000 - ($19,200 + $12,500))", Education Tax "2.25% of Statutory
 Income"). Round D2. The Fourth Schedule's limit on deductible contributions was not read: none applied (flagged). -/
@@ -80,23 +81,29 @@ def out (c : Canon) : Out :=
     -- Income Tax (Amendment) Act 2025 s. 4, inserting ITA s. 30(1)(a)(xviii), applies to YA 2025 onward:
     -- "exceeding $1,700,088.00 but not exceeding $6,000,000.00 ... 25 cents"; "exceeding $6,000,000.00 ... 30 cents".
     -- Official https://lipj.gov.jm/cms/uploads/No_3_The_Income_Tax_Amendment_Act_2025_bdbb20a1f2.pdf
-    -- Held SHA256 5ae6e4262c0b01b4fd95efe50841a8ee7c76a696f6a06c52e854a6fe5de8e80c.
+    -- Held law/lipj_income_amendment_2025_complete.pdf SHA256 5ae6e4262c0b01b4fd95efe50841a8ee7c76a696f6a06c52e854a6fe5de8e80c.
     -- TAJ Payroll Taxes and Statutory Contributions (April 2025), Table #3, gives the YA 2026 effective threshold.
     (unsupported := unsup ++ ["YA 2026 annual threshold from TAJ Payroll Table #3 (29 April 2025); 25/30% bands from Income Tax (Amendment) Act 2025 s. 4; full consolidated Act not checked",
       "age limits for NIS/NHT/Education Tax not read (applied at all ages)", "annual computation with the effective threshold (PAYE is monthly)"])
 
 /- TAJ Illustration 2 (April 2025, 480,000 a month with a 4 % pension contribution: statutory income 448,300 a month),
 on a year: 5,760,000 with 230,400: NIS 150,000 (the 5,000,000 ceiling), statutory income 12 x 448,300. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person { age := 40, wages := 5760000 } 230400).si = 12 * 448300 ∧ (person { age := 40, wages := 5760000 } 230400).edTax = 121041
 
--- Y2026: year 2026; the 1.x guards at the 2026 threshold
+-- Y2026 (builder 2): year 2026; the 1.x guards at the 2026 threshold
 def country : Country := { code := "JM", name := "Jamaica (Income Tax Act; TAJ tables)", currency := "JMD", year := "2026", compute := out }
 
 /-- The scale part of the tax: 25 % above the threshold (lower band) and 30 % above 6,000,000. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (threshold, 2500), (6000000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- TAJ Table # 2: 1,700,088 x 3/12 + 1,799,376 x 9/12 = 1,774,554. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 1799376 * 3 / 12 + 1902360 * 9 / 12 = 1876614
 #guard taxOf 6000000 threshold = 1030846
 #guard taxOf 1774554 threshold = 0

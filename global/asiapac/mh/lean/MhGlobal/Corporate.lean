@@ -1,10 +1,11 @@
 import MhGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Marshall Islands 2025: tax on gross revenues (5113), no tax on business profits, non-resident tax on services
 
 Source: Income Tax Act 1989 (48 MIRC Ch. 1), RMI Nitijela consolidation "Amended By ... P.L. 2024-14, P.L. 2025-34"
-Net Profit Tax Act 2025 (48 MIRC Ch. 7, `2025-0038A_1.txt`).
+(`world/B14-pacific/mh/law/1989-0050_5.txt`); Net Profit Tax Act 2025 (48 MIRC Ch. 7, `2025-0038A_1.txt`).
 * **§ 109**: "$80 per year upon that portion of the amount of gross revenues ... which does not exceed $10,000 per year;
   and ... three percent (3%) per year upon that portion ... in excess of $10,000" (P.L. 1991-134): `grt`, booked as
   5113 (a gross-receipts tax) as for the FSM.
@@ -25,6 +26,9 @@ def wht : Wht :=
       { kind := .interest, rateBp := 0, statute := "Income Tax Act 1989: no tax on interest paid abroad (Part VI taxes services only)" },
       { kind := .royalty, rateBp := 0, statute := "Income Tax Act 1989: no tax on royalties paid abroad (Part VI taxes services only)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 /-- § 109: $80 on the first $10,000 of gross revenue, 3 % above. -/
 def grt (t : Int) : Int := if t ≤ 0 then 0 else 80 + divR .down (300 * pos (t - 10000)) BP
 def grtCharge (co : Company) : Charge :=
@@ -43,6 +47,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard grt 5000 == 80
 #guard grt 110000 == 3080
 #guard wht.amount { kind := .services, amount := 1000 } == 100

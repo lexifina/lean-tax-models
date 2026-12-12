@@ -29,9 +29,9 @@ def wrapFamily (f : Family) : Family :=
 def notes (g : CanonGlobal) : List String :=
   if g.entity == .company || !inYear g || g.disposals.isEmpty then [] else
   if !validPeople g then
-    ["1100 Disposal allocation: person must identify a declared adult; original calculation retained because an index is out of range (incomplete)"]
+    ["1100 Disposal allocation: person must identify a declared adult; original calculation retained because an index is out of range (grade C)"]
   else if splitNeeded g then
-    ["1100 Disposals are calculated separately for each stated adult taxpayer. Existing eligibility and gain-base rules are retained; this allocation does not resolve special-status tariffs, deductions or annual reconciliation with other investment families (incomplete)"]
+    ["1100 Disposals are calculated separately for each stated adult taxpayer. Existing eligibility and gain-base rules are retained; this allocation does not resolve special-status tariffs, deductions or annual reconciliation with other investment families (grade C)"]
   else []
 
 def model (m : GlobalModel) : GlobalModel :=

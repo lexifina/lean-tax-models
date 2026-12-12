@@ -1,5 +1,7 @@
 import CyGlobal.Model
 import CyGlobal.Y2026.Pit.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cyprus 2026: performing home-loan interest deduction (ITL art. 14B(1)(β)(i) & 14B(3)(ε), Law 244(I)/2025)
@@ -12,8 +14,8 @@ Added to `CyGlobal.Y2026.plan.extra` (tax year 2026 only; 2025 is unchanged by `
 * **Income Tax (Amendment) (No. 4) Law of 2025 — Law 244(I)/2025** (*Ο περί Φορολογίας του Εισοδήματος
   (Τροποποιητικός) (Αρ. 4) Νόμος του 2025*, Official Gazette Ε.Ε., Παρ. Ι(Ι), Αρ. 5070, 31.12.2025):
   - Official URL: `http://www.cylaw.org/nomoi/arith/2025_1_244.pdf`
-  - Held copies: and
-
+  - Held copies: `global/R5/cy/law/2025_1_244.txt` and
+    `exchange/law/CY/lw2_cy_law_244_I_2025.txt`
   - SHA-256: `db47f4833cbdecc42abeb3c7fa31772bbf660f1cff959d9f9539e2c96382eac5`
 
 ## Verbatim statutory provisions (2026)
@@ -162,7 +164,7 @@ private def hasNonNeutralModifier (j : Json) : Bool :=
 `cyHomeLoanInterest` with a non-neutral Req77 modifier, mixed residency, or cohabiting status.
 Neutral values (`homeLoanInterest: 0`, `taxResident: true`, etc.) return `false`. -/
 def hasReq77Input (raw : Json) : Bool :=
-  let adults := (arrField raw "adults").toList
+  let adults := (TaxKernel.K.«adults».arr raw).toList
   let anyPosReq := (hhReqInterestOpt raw).isSome || adults.any fun a => (adultReqInterestOpt a).isSome
   let anyCyInt := adults.any fun a => CYTax26.centsOf a "cyHomeLoanInterest" > 0
   let anyMod := hasNonNeutralModifier raw || adults.any hasNonNeutralModifier
@@ -258,7 +260,7 @@ def evaluate (args : List String) (g : CanonGlobal) :
     if na == 0 then (if ps0.length == 1 then limitSingleCents else limit0to2Cents)
     else if na ≤ 2 then limit0to2Cents else if na ≤ 4 then limit3to4Cents else limit5plusCents
   let hbOkOld := o.year == 2026 && !CYTax26.allNonResidentCy raw && fam0 ≤ hbLimitOld
-  let adultsJ := (arrField raw "adults").toList
+  let adultsJ := (TaxKernel.K.«adults».arr raw).toList
   let hhSub := subObj raw "homeLoan14B"
   let relStr := (firstSome [strOpt raw "homeLoanRelationship", strOpt raw "relationshipStatus",
     strOpt hhSub "relationship", strOpt hhSub "relationshipStatus"]).getD "auto"
@@ -386,6 +388,7 @@ def unsupported (g : CanonGlobal) : List String :=
   ["1100 ITL art. 14B(1)(β)(i) & (3)(ε) (Law 244(I)/2025 s. 10): art. 14B(1)(β)(i) requires a performing loan (εξυπηρετούμενο δάνειο), whereas art. 14B(3)(ε) defines non-performing loan (μη εξυπηρετούμενο δάνειο) to include a restructured loan whose instalments are paid regularly (selectable via homeLoan14BReading = purposive | literal); dependent-child status of a single adult (14B(3)(β)), ACTL art. 48A rent compliance, and prior-year CBL family-income verification are not modelled"]
 
 -- Unit guards on statutory conditions, zero-key neutrality, and the art. 14B(3)(ε) drafting mismatch
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard loanQualifies "performing" "purposive" == true
 #guard loanQualifies "performing" "literal" == true
 #guard loanQualifies "restructured_performing" "purposive" == true
@@ -393,6 +396,7 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard loanQualifies "non_performing" "purposive" == false
 #guard loanQualifies "non_performing" "literal" == false
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard relationshipRule "auto" 1 0 == (true, 4000000, false)
 #guard relationshipRule "auto" 1 1 == (true, 10000000, false)
 #guard relationshipRule "auto" 2 0 == (true, 10000000, true)
@@ -400,6 +404,7 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard relationshipRule "auto" 2 5 == (true, 20000000, true)
 #guard relationshipRule "cohabiting" 2 0 == (false, 4000000, false)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard hasReq77Input (Json.mkObj [("homeLoanInterest", 0), ("adults", Json.arr #[Json.mkObj [("wages", 35000), ("taxResident", true)]])]) == false
 #guard hasReq77Input (Json.mkObj [("homeLoanInterest", 0), ("adults", Json.arr #[Json.mkObj [("wages", 35000), ("cyHomeLoanInterest", 2000)]])]) == false
 #guard hasReq77Input (Json.mkObj [("homeLoanInterest", 2000), ("adults", Json.arr #[Json.mkObj [("wages", 35000)]])]) == true

@@ -1,4 +1,6 @@
 import CuGlobal.InlandVessels
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 National registered maritime vessels, full-year possession; Ley113arts189-194,
@@ -14,13 +16,13 @@ más veinticinco centavos (0.25) por cada tonelada de registro bruto";
 (h): list6 "cinco pesos (5.00) por cada metro y fracción de eslora".
 2026only Ley181art73.3 "cinco (5 %) ... hasta el 28 de febrero";
 2025 Ley174FinalSixth repeals art158; land-only art89.2 not applied here.
-Actual registry/list/units and remaining limits
+Actual registry/list/units and remaining limits: owners/CU/MARITIME_VESSELS_REVIEW.md.
 -/
 namespace CuGlobal.MaritimeVessels
 open TaxKernel TaxKernel.Global AmerCommon Lean
 
 def lines (g : CanonGlobal) : List (Nat × Json) :=
-  (InlandVessels.lines g).filter fun (_,j) => strField j "cuVesselRegistrationGroup" == "maritime"
+  (InlandVessels.lines g).filter fun (_,j) => TaxKernel.K.«cuVesselRegistrationGroup».str j == "maritime"
 
 /-- Exact registry quantity, numerator/denominator; no physical mass or generic asset value substituted. -/
 def nonnegativeNumber (j : Json) (key : String) : Option (Int × Int) :=
@@ -34,31 +36,31 @@ def lengthMetres (j : Json) : Option Int :=
   | none => none
 
 def classValid (j : Json) : Bool :=
-  let li := strField j "cuVesselMaritimeList"
-  let use := strField j "cuVesselRegisteredUse"
+  let li := TaxKernel.K.«cuVesselMaritimeList».str j
+  let use := TaxKernel.K.«cuVesselRegisteredUse».str j
   if li == "1" then ["", "internationalTraffic", "passengers", "cargo", "other"].contains use
   else if li == "2" || li == "4" then ["", "passengers", "cargo", "other"].contains use
   else if li == "3" then ["", "commercialFishing"].contains use
   else if li == "5" then ["", "recreation"].contains use &&
-    ["mechanical", "rowing", "sailing", "nonMechanical"].contains (strField j "cuVesselPropulsion")
+    ["mechanical", "rowing", "sailing", "nonMechanical"].contains (TaxKernel.K.«cuVesselPropulsion».str j)
   else if li == "6" then ["", "stateNonCommercial"].contains use
   else false
 
 /-- Unrounded statutory fee as a rational pair. Only length has the express metre/fraction ceiling. -/
 def tariff (j : Json) : Option (Int × Int) := do
   if !classValid j then none else
-    let li := strField j "cuVesselMaritimeList"
-    if li == "5" && strField j "cuVesselPropulsion" != "mechanical" then some (40,1)
+    let li := TaxKernel.K.«cuVesselMaritimeList».str j
+    if li == "5" && TaxKernel.K.«cuVesselPropulsion».str j != "mechanical" then some (40,1)
     else do
       let metres <- lengthMetres j
       if li == "1" || li == "2" || li == "3" then
         let (t,td) <- nonnegativeNumber j "cuVesselGrossRegisterTonnes"
-        let passenger := li == "2" && strField j "cuVesselRegisteredUse" == "passengers"
+        let passenger := li == "2" && TaxKernel.K.«cuVesselRegisteredUse».str j == "passengers"
         let rate : Int := if li == "3" then 8 else if passenger then 5 else 10
         let cents : Int := if li == "3" then 20 else if passenger then 12 else 25
         some (rate*metres*100*td+cents*t,100*td)
       else if li == "4" then
-        some ((if strField j "cuVesselRegisteredUse" == "passengers" then 5 else 10)*metres,1)
+        some ((if TaxKernel.K.«cuVesselRegisteredUse».str j == "passengers" then 5 else 10)*metres,1)
       else if li == "5" then
         let (hp,hd) <- nonnegativeNumber j "cuVesselRegisteredEngineHp"
         if hp > 0 then some (15*metres*hd+3*hp,hd) else none
@@ -71,8 +73,8 @@ def issue (g : CanonGlobal) (j : Json) : Option String :=
          "cuVesselOwnerSector", "cuVesselPublicUse", "cuVesselMaritimeList", "cuVesselRegisteredUse",
          "cuVesselPropulsion"].all (InlandVessels.optionalStringValid j)) then
     some "maritime vessel factual field has an invalid JSON type"
-  else if strField j "cuVesselRegistrationCountry" != "CU" then some "Cuban maritime registration not established"
-  else if boolField j "foreign" || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU") then
+  else if TaxKernel.K.«cuVesselRegistrationCountry».str j != "CU" then some "Cuban maritime registration not established"
+  else if TaxKernel.K.«foreign».bool j || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU") then
     some "foreign situs outside the domestic maritime scope"
   else if (InlandVessels.ministryIssue g j).isSome then InlandVessels.ministryIssue g j
   else if !InlandVessels.fullYear g j then some "partial possession, transfer, prior-owner payment or new registration not modelled"

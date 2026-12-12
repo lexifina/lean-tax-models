@@ -6,27 +6,30 @@ import KrGlobal.Y2026.Social
 import KrGlobal.Y2026.Capital
 import KrGlobal.Y2026.WageWithholding
 import KrGlobal.Y2026.AssetExchange
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Korea: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-Research: (law.go.kr versions in force 2026; amendment tags per article).
+Research: `y2026/research/kr.json` (law.go.kr versions in force 2026; amendment tags per article). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/kr_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x) | unknown (incomplete): (pension 상한 from July 2026, 고용보험) |
+| PIT (1.x) | unknown (grade C): builder query (pension 상한 from July 2026, 고용보험) |
 | 1200 corporate | changed: 10/20/22/25 %, local 1.0-2.5 %; withholding C |
 | 1100 capital income | unknown |
-| 4400 증권거래세 | unknown |
+| 4400 증권거래세 | unknown (builder query) |
 | 2200 employer social | changed: 건강 3.595 %, 장기요양 0.4724 %; 고용보험 C |
 | 2200 국민연금 | unknown (상한 July 2026) |
 | 3000, 4100 (2), 4400 취득세, 4300 | unchanged |
 | 5111/5121 | changed family: VAT and 자동차세 kept, 담배 C |
 | 5123 customs | unknown |
-| PIT (1.x) | changed: copy KrTax26 + b3/kr_patch26.py (2026 premiums, 국민연금 limits) | `Y2026.PitLine` |
-| 2200 국민연금 (employer) | changed: 4.75 %, caps 6.37 m / 6.59 m | `Y2026.Social` |
-| 4400 securities transaction tax | changed: listed 0.20 %; unlisted C | `Y2026.Capital` |
-| 2200 employer social contributions | changed (health/LTC + 실업급여 0.9 %; 고용안정 C) | `Y2026.Social` |
+| PIT (1.x) | changed (builder 3): copy KrTax26 + b3/kr_patch26.py (2026 premiums, 국민연금 limits) | `Y2026.PitLine` |
+| 2200 국민연금 (employer) | changed (builder 3): 4.75 %, caps 6.37 m / 6.59 m | `Y2026.Social` |
+| 4400 securities transaction tax | changed (builder 3): listed 0.20 %; unlisted C | `Y2026.Capital` |
+| 2200 employer social contributions | changed (builder 1 health/LTC + builder 3 실업급여 0.9 %; 고용안정 C) | `Y2026.Social` |
 | 1200 법인세법 제50조 asset exchange | new (30 Nov): 교환 양도차익 손금산입 on `assetExchanges` (시행령 제86조 ①-④) | `Y2026.AssetExchange` |
 | 2100 건강보험·장기요양보험 (employee) | new family: 직장가입자 employee health/LTC using krMonthlyPay + min 280,500 (§76①, §69⑤) | `Y2026.Other` |
 -/
@@ -51,11 +54,11 @@ def carriedLiquor : Family :=
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "3000 주민세 종업원분" =>
-    .same "지방세법 제84조의3 (종업원분 0.5 %): no amendment tag in the 2026-07-01 version (law.go.kr)"
+    .same "지방세법 제84조의3 (종업원분 0.5 %): no amendment tag in the 2026-07-01 version (law.go.kr; y2026/research/kr.json)"
   | "4100 recurrent taxes on immovable property" =>
     .same "지방세법 제111조·제111조의2 (lsiSeq 282559, 2026-07-01) and 지방세법시행령 제109조 (lsiSeq 290815, 2026-05-29: 토지·건축물 70 %, 1세대 1주택 43/44/45 % continued for 2026)"
   | "4400 취득세" =>
-    .same "지방세법 제11조 (취득세 세율): last amendment 2023-03-14 in the 2026-07-01 version (law.go.kr)"
+    .same "지방세법 제11조 (취득세 세율): last amendment 2023-03-14 in the 2026-07-01 version (law.go.kr; y2026/research/kr.json)"
   | "4100 지방교육세 (재산세분)" =>
     .same "지방세법 제151조 제1항 제6호 (재산세분 20 %, 도시지역분 제외) unchanged in the 2026-07-01 version (lsiSeq 282559)"
   | "4100 재산세 도시지역분" =>
@@ -63,16 +66,16 @@ def familyYear (n : String) : FamilyYear :=
   | "4100 지역자원시설세 (소방분)" =>
     .same "지방세법 제146조 제3항 제1호·제4항 (건축물 0.04~0.12 % 표준세율) unchanged in the 2026-07-01 version (lsiSeq 282559; 시행령 제109조 lsiSeq 290815)"
   | "4300 상속세·증여세" =>
-    .same "상속세및증여세법 제26조, 제56조 in the version in force 2026-01-02: no amendment tag (law.go.kr)"
+    .same "상속세및증여세법 제26조, 제56조 in the version in force 2026-01-02: no amendment tag (law.go.kr; y2026/research/kr.json)"
   | "1200 corporate income tax and withholding" => .replace AssetExchange.families
   | "2200 employer social contributions" => .replace [Social.employer]
   | "5111 부가가치세, 5121 담배소비세·지방교육세" => .replace (Other.families ++ [carriedLiquor])
   | "2200 국민연금 (employer)" => .replace [Social.npF]
   | "4400 securities transaction tax" => .replace [Capital.stt]
   | "1100 capital income (final/schedular)" =>
-    .same "소득세법 제129조 ① (14 % on interest and dividends; the 2025-12-23 amendment adds ⑥-⑩ only) in the version in force 2026-11-22 (law.go.kr; A)"
+    .same "소득세법 제129조 ① (14 % on interest and dividends; the 2025-12-23 amendment adds ⑥-⑩ only) in the version in force 2026-11-22 (law.go.kr; research reviewer H errata, A; builder 4)"
   | "5123 customs import duty (WTO IDB 2025)" =>
-    .same "WTO IDB 2026 MFN applied rates equal to IDB 2025 on every pack line (91) (research errata 2026-11-22, B; the 2025 tariff rules reused for 2026 events)"
+    .same "WTO IDB 2026 MFN applied rates equal to IDB 2025 on every pack line (91) (research errata 2026-11-22, reviewer H2, B; the 2025 tariff rules reused for 2026 events)"
   | _ => .unknown
 
 /-! ## 고배당기업 주식 배당소득 과세특례 (model review, 2 Dec 2026; X-2a581290)
@@ -84,7 +87,7 @@ resident receives from a 고배당기업 "「소득세법」 제14조 제2항에
 qualifying tests of the company (①1-3) are the reporter's statement, not checked. A married couple's amount is read half
 each, as the 1.x line reads household dividends. -/
 def hdAmount (raw : Lean.Json) (div : Int) : Int :=
-  if boolField raw "highDividendSeparateTaxApplied" then max 0 (min div (intField raw "highDividendCompanyDividends")) else 0
+  if TaxKernel.K.«highDividendSeparateTaxApplied».bool raw then max 0 (min div (TaxKernel.K.«highDividendCompanyDividends».int raw)) else 0
 
 def hdTax (x : Int) : Int :=
   if x ≤ 20000000 then x * 14 / 100
@@ -92,6 +95,7 @@ def hdTax (x : Int) : Int :=
   else if x ≤ 5000000000 then 58800000 + (x - 300000000) * 25 / 100
   else 1233800000 + (x - 5000000000) * 30 / 100
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard hdTax 20000000 == 2800000 ∧ hdTax 300000000 == 58800000 ∧ hdTax 5000000000 == 1233800000 ∧ hdTax 6000000000 == 1533800000
 
 def hdFamily : Family :=
@@ -122,23 +126,24 @@ def paRate (age : Int) (life : Bool) : Int :=
   let a : Int := if age ≥ 80 then 3 else if age ≥ 70 then 4 else 5
   if life then min a 3 else a
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard paRate 66 false == 5 ∧ paRate 72 false == 4 ∧ paRate 85 false == 3 ∧ paRate 66 true == 3
 
 def savingsFamily : Family :=
   { name := "1100 연금계좌 연금수령 및 개인종합자산관리계좌 (소득세법 제129조 ① 5의2, 조세특례제한법 제91조의18)", covers := [],
     run := fun _ g _ =>
       if g.entity == .company then [] else
-      let recs := (arrField g.raw "incomes").toList
-      let adults := arrField g.household.raw "adults"
+      let recs := (TaxKernel.K.«incomes».arr g.raw).toList
+      let adults := TaxKernel.K.«adults».arr g.household.raw
       let persons := List.range (max adults.size 1)
-      let ofKind := fun (k : String) (p : Nat) => recs.filter (fun r => strField r "kind" == k && (intField r "person").toNat == p)
-      let amt := fun (r : Lean.Json) => max (max (intField r "amount") (intField r "gain")) 0
+      let ofKind := fun (k : String) (p : Nat) => recs.filter (fun r => TaxKernel.K.«kind».str r == k && (TaxKernel.K.«person».nat r) == p)
+      let amt := fun (r : Lean.Json) => max (max (TaxKernel.K.«amount».int r) (TaxKernel.K.«gain».int r)) 0
       let pa := persons.flatMap fun p =>
         let mine := ofKind "pensionAccountPayout" p
         let tot := isum (mine.map amt)
         if tot ≤ 0 then [] else
-        let ageOf := fun (r : Lean.Json) => if intField r "age" > 0 then intField r "age" else intField (adults.getD p Lean.Json.null) "age"
-        let t := if tot ≤ 15000000 then isum (mine.map fun r => amt r * paRate (ageOf r) (boolField r "lifeAnnuity") / 100)
+        let ageOf := fun (r : Lean.Json) => if TaxKernel.K.«age».int r > 0 then TaxKernel.K.«age».int r else TaxKernel.K.«age».int (adults.getD p Lean.Json.null)
+        let t := if tot ≤ 15000000 then isum (mine.map fun r => amt r * paRate (ageOf r) (TaxKernel.K.«lifeAnnuity».bool r) / 100)
                  else tot * 15 / 100
         [flatCharge .pit "연금소득 분리과세 (연금계좌 연금수령)" t (event := s!"adult {p + 1}") (base := tot)
            (statute := if tot ≤ 15000000 then "소득세법 제129조 ① 5의2 (70세 미만 5 %, 70세 이상 80세 미만 4 %, 80세 이상 3 %, 종신계약 3 %), 제14조 ③ 9호 다목 (연 1천500만원 이하: 분리과세)"
@@ -149,7 +154,7 @@ def savingsFamily : Family :=
         let mine := ofKind "isaClosing" p
         let tot := isum (mine.map amt)
         if tot ≤ 0 then [] else
-        let low := mine.any fun r => let c := (strField r "isaClass").toLower; c == "lowincome" || c == "low-income" || c == "farmer"
+        let low := mine.any fun r => let c := (TaxKernel.K.«isaClass».str r).toLower; c == "lowincome" || c == "low-income" || c == "farmer"
         let lim : Int := if low then 4000000 else 2000000
         let t := max (tot - lim) 0 * 9 / 100
         if t ≤ 0 then [] else
@@ -166,7 +171,7 @@ def plan : YearPlan :=
     families := familyYear,
     absent := [],
     extra := [Other.nhisEmployee, hdFamily, savingsFamily, KrGlobal.Y2026.WageWithholding.family],
-    notes := ["Korea 2026: kernel 2.10.0 dated model; family statuses in KrGlobal/Y2026/Model.lean"],
+    notes := ["Korea 2026: kernel 2.10.0 dated model; family statuses in KrGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => KrGlobal.Y2026.WageWithholding.unsupported g ++ Corporate.unsupported args g ++ AssetExchange.unsupported g ++ ((Other.unsupported args g).filter fun s => !s.startsWith "2200 고용보험 (employer) and 국민연금") ++ KrGlobal.Transfers.unsupported args g ++ Capital.unsupported g ++ Social.unsupported g ++ CompanyPension.unsupported g }
 
@@ -179,13 +184,14 @@ def juminIndividual : Family :=
   { name := "6000 주민세 개인분", covers := [.other],
     run := fun _ g _ =>
       if g.entity == .company || g.year != 2026 || g.household.adults.isEmpty then [] else
-      let r := strField g.household.raw "krRegion"
-      if boolField g.household.raw "krBasicLivelihood" || !(r == "" || r == "Seoul" || r == "서울") then [] else
+      let r := TaxKernel.K.«krRegion».str g.household.raw
+      if TaxKernel.K.«krBasicLivelihood».bool g.household.raw || !(r == "" || r == "Seoul" || r == "서울") then [] else
       [flatCharge .other "주민세 개인분 (서울)" 4800 (level := .local) (statute := "지방세법 arts. 75, 78; 서울특별시 조례: 4,800원"),
        flatCharge .other "지방교육세 (주민세 개인분의 25 %)" 1200 (level := .local) (statute := "지방세법 art. 151 (1) 4: 25 % of 주민세 개인분")] }
 
 def model : GlobalModel := { (KrGlobal.model.forYear plan) with families := (KrGlobal.model.forYear plan).families ++ [juminIndividual] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (KrGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -196,14 +202,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Korea with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end KrGlobal

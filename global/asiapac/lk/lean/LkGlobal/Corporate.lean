@@ -1,16 +1,17 @@
 import LkGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Sri Lanka 2025-26: income tax on companies and withholding on non-residents (1200)
 
-Inland Revenue Act No. 24 of 2017 as amended by Act No. 45 of 2022 (First and Fifth Schedules as read by the registry;
-copies `sched1_20251001.txt`, `sched5_s52.txt` not re-read).
+Inland Revenue Act No. 24 of 2017 as amended by Act No. 45 of 2022 (B: First and Fifth Schedules as read by the registry;
+the build server copies `sched1_20251001.txt`, `sched5_s52.txt` not re-read).
 * **First Schedule para. 4 (1) (d)**: companies 30 % "with effect from April 1, 2023" (para. 2 is partnerships).
 
 
 FT review (2026-11-21). The withholding rates are in the **First Schedule para. 10**, not the Fifth Schedule (which
-lists qualifying payments and reliefs). Read: the Act as enacted (parliament.lk `6054.pdf`)
-and the amending sections (copies, `act2_2025.txt`):
+lists qualifying payments and reliefs). Read: the Act as enacted (parliament.lk `6054.pdf`, `lk/law/ira2017_6054.pdf`)
+and the amending sections (copies in `world/B11-south-asia/lk/law/act45_2022_sel.txt`, `act2_2025.txt`):
 * **s. 84 (1) (a) (i)**: withholding "at the rate provided for in paragraph 10 of the First Schedule" where a person
   "pays a dividend, interest, discount, charge, natural resource payment, rent, royalty ..."; **s. 85 (1) (b)**: where a
   person "pays a service fee or an insurance premium with a source in Sri Lanka to a non-resident person".
@@ -18,13 +19,13 @@ and the amending sections (copies, `act2_2025.txt`):
 * **para. 10 (1) (d)** (added by Act No. 45 of 2022 s. 33 (6) (c), for payments to which s. 84A (1A) applies):
   "(iv) all other payments except dividend - 14%; and (v) dividend paid-15%"; **(d) (ii)** as replaced by Act No. 2 of
   2025 s. 3 (3): "interest or discount paid ... (b) with effect from April 1, 2025 - 10%".
-s. 84A (1A) (its scope) and Act No. 10 of 2021 were not read; para. 10 (1) (b) (s. 84 (1) (a): interest 5 %,
+Grade B: s. 84A (1A) (its scope) and Act No. 10 of 2021 were not read; para. 10 (1) (b) (s. 84 (1) (a): interest 5 %,
 other 14 %) would give 5 % on interest. Dividends 15 % and royalties 14 % under (d).
 
-**Session 12 (year in force), 1200.** IRD consolidated text of the Inland Revenue Act "incorporating amendments up to
+**Session 12 (year in force), 1200 grade A.** IRD consolidated text of the Inland Revenue Act "incorporating amendments up to
 31st March 2025" (dated 30 June 2025; Acts No. 10 of 2021, 45 of 2022, 4 of 2023, 14 of 2023, 2 of 2025, each with its
-effective date; ird.gov.lk, copy of 2026-03-08) and Act No. 2 of 2025
-First Schedule para. 4 (1) "(d) with effect from April 1, 2023 shall be
+effective date; ird.gov.lk, Internet Archive 2026-03-08, `lk/law/lk_ira_cons2025_ird_wb20260308.pdf`) and Act No. 2 of 2025
+(`lk/law/lk_ira_act02_2025_ird_wb20250709.pdf`): First Schedule para. 4 (1) "(d) with effect from April 1, 2023 shall be
 taxed at the rate of 30%" (Act No. 45 of 2022 s. 33 (3)); Act No. 2 of 2025 s. 3 (2) only adds (2C) from 1 April 2025
 (foreign-currency service and foreign-source gains 15 %; betting, gaming, liquor and tobacco 45 %) and closes (2B) (40 %)
 at 31 March 2025. The general 30 % is the same in Y/A 2024/25 (1 Jan - 31 Mar 2025) and 2025/26: no split. The sector
@@ -38,6 +39,9 @@ def cit : CorpRegime :=
   { name := "Income tax on companies",
     sched := Schedule.flat 3000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 def citStatute : String := "IRA 2017 First Schedule para. 4 (1) (d) (30 % from 1 April 2023; Act No. 45 of 2022 s. 33 (3))"
 
 def wht : Wht :=
@@ -46,6 +50,9 @@ def wht : Wht :=
       { kind := .interest, rateBp := 1000, statute := "IRA 2017 s. 84A (1A); First Schedule para. 10 (1) (d) (ii) (b) (Act No. 2 of 2025: 10 % from 2025-04-01)" },
       { kind := .royalty, rateBp := 1400, statute := "IRA 2017 s. 84A (1A); First Schedule para. 10 (1) (d) (iv) (Act No. 45 of 2022: 14 % from 2023-01-01)" },
       { kind := .services, rateBp := 1400, statute := "IRA 2017 s. 85 (1B) (Act No. 45 of 2022 s. 17: 14 % from 2023-01-01), read with s. 73 (1) (c) (i) and s. 73 (2)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
@@ -63,6 +70,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if true then ["concessionary and sector rates (First Schedule para. 4 (2A) 14 %, (2B) 40 % to 31 March 2025, (2C) 15 % / 45 % from 1 April 2025) and gains on investment assets (para. 4 (4): 30 %) not modelled"] else [])
   ++ (if !g.company.paymentsAbroad.isEmpty then ["withholding rates: assumes Sri Lankan source (s. 73 (1) (b)-(c), (j); non-technical services rendered outside Sri Lanka are not Sri Lankan-sourced under s. 73 (1) (j)); s. 84 (3) / s. 85 (3) exemptions and treaty rates not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 1000000 } == 300000
 -- First Schedule para. 10 (1) (d) (v), (d) (ii) (b), (d) (iv), (c) (ii)
 #guard wht.amount { kind := .dividend, amount := 1000 } == 150

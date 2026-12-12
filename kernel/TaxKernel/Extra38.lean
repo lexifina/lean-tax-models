@@ -25,6 +25,7 @@ namespace TaxKernel
 namespace Taper
 /-- Well formed with any monotone rounding of the withdrawal. -/
 def WellFormedM (t : Taper) : Prop := 0 < t.den ∧ 0 ≤ t.num ∧ t.floor ≤ t.full ∧ t.round.isMonotoneMode
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem reduction_monoM (t : Taper) (hw : t.WellFormedM) {x y : Int} (h : x ≤ y) :
     t.reduction x ≤ t.reduction y := by
@@ -32,6 +33,7 @@ theorem reduction_monoM (t : Taper) (hw : t.WellFormedM) {x y : Int} (h : x ≤ 
   unfold reduction
   exact divR_mono t.round t.den hd hr (mul_le_mul_rate hn (pos_mono (by omega)))
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- More income never raises a tapered allowance, whatever monotone rounding the statute uses. -/
 theorem amount_antitoneM (t : Taper) (hw : t.WellFormedM) {x y : Int} (h : x ≤ y) : t.amount y ≤ t.amount x := by
   have := t.reduction_monoM hw h
@@ -42,6 +44,7 @@ end Taper
 def spillAllowanceCapped (allowance income rate cap : Int) : Int × Int :=
   let s := spillAllowance allowance income rate
   (s.1, min (pos cap) s.2)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem spillAllowanceCapped_le (allowance income rate cap : Int) :
     (spillAllowanceCapped allowance income rate cap).2 ≤ pos cap := by
@@ -54,6 +57,7 @@ def lowBandReductionOn (sExempt : Schedule) (exempt : Int) : Int := sExempt.tick
 def taxAfterLowBandOn (s sExempt : Schedule) (exempt income : Int) : Int :=
   pos (s.ticks income - lowBandReductionOn sExempt exempt)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With one tariff for both, it is `taxAfterLowBand`. -/
 theorem taxAfterLowBandOn_same (s : Schedule) (exempt income : Int) :
     taxAfterLowBandOn s s exempt income = taxAfterLowBand s exempt income := rfl
@@ -64,6 +68,7 @@ def perPeriodIdx (n : Nat) (f : Nat → Int → Int) (annual : Int) : Int :=
   let r := (annual % n).toNat
   (List.range n).foldl (fun acc i => acc + f i (q + if i < r then 1 else 0)) 0
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With a rule that ignores the index, it is `perPeriod`. -/
 theorem perPeriodIdx_const (n : Nat) (g : Int → Int) (annual : Int) :
     perPeriodIdx n (fun _ x => g x) annual = perPeriod n g annual := rfl

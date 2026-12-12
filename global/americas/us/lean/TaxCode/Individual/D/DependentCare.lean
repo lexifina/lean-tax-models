@@ -62,11 +62,13 @@ def careIndividuals (h : Household) : Nat := (h.dependents.filter isCareIndividu
 -- Form 2441 instructions (2025), Worksheet A line 12 table ("2024 adjusted gross income ... decimal amount", the
 -- same §21(a)(2) text): "$0 — $15,000 0.35", "15,000 — 17,000 0.34", "17,000 — 19,000 0.33", ... "41,000 — 43,000
 -- 0.21", "43,000 — No limit 0.20" (each band "Over ... But not over").
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cdccPercent2025 0 = 35 ∧ cdccPercent2025 15000 = 35 ∧ cdccPercent2025 15001 = 34 ∧
   cdccPercent2025 17000 = 34 ∧ cdccPercent2025 17001 = 33 ∧ cdccPercent2025 19000 = 33
 #guard (List.range 14).all fun i =>
   let lo : Int := 15000 + 2000 * i
   cdccPercent2025 (lo + 1) = 34 - i ∧ cdccPercent2025 (lo + 2000) = 34 - i
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cdccPercent2025 41001 = 21 ∧ cdccPercent2025 43000 = 21 ∧ cdccPercent2025 43001 = 20 ∧
   cdccPercent2025 1000000 = 20
 -- §21(c): one child, $5,000 paid, AGI $50,000, both spouses working: $3,000 × 20% = $600.
@@ -76,24 +78,40 @@ def careIndividuals (h : Household) : Nat := (h.dependents.filter isCareIndividu
 
 /-! ## Properties -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The 2025 percentage stays between 20 and 35 and never rises with AGI. -/
 theorem cdcc2025_pct_bounds (agi : Int) : 20 ≤ cdccPercent2025 agi ∧ cdccPercent2025 agi ≤ 35 := by
   unfold cdccPercent2025 ceilDiv pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem cdcc2025_pct_antitone (agi : Int) : cdccPercent2025 (agi + 1) ≤ cdccPercent2025 agi := by
   unfold cdccPercent2025 ceilDiv pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem cdcc2026_pct_bounds (j : Bool) (agi : Int) : 20 ≤ cdccPercent2026 j agi ∧ cdccPercent2026 j agi ≤ 50 := by
   unfold cdccPercent2026 ceilDiv pos; cases j <;> simp <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem cdcc2026_pct_antitone (j : Bool) (agi : Int) : cdccPercent2026 j (agi + 1) ≤ cdccPercent2026 j agi := by
   unfold cdccPercent2026 ceilDiv pos; cases j <;> simp <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The 2025 Act only raises the rate: for every AGI and filing status, the 2026 percentage is at least the 2025
-one (and 15 points higher at low incomes). -/
+one (15 points higher at AGI up to $15,000: `cdcc2026_plus15_low`). -/
 theorem cdcc2026_ge_2025 (j : Bool) (agi : Int) : cdccPercent2025 agi ≤ cdccPercent2026 j agi := by
   unfold cdccPercent2025 cdccPercent2026 ceilDiv pos; cases j <;> simp <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- At AGI up to $15,000 the 2026 percentage is the 2025 one plus 15 points (50 % against 35 %), for both filing
+kinds. -/
+theorem cdcc2026_plus15_low (j : Bool) (agi : Int) (h : agi ≤ 15000) :
+    cdccPercent2026 j agi = cdccPercent2025 agi + 15 := by
+  unfold cdccPercent2025 cdccPercent2026 ceilDiv pos; cases j <;> simp <;> omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypothesis holds for a real AGI. -/
+example := cdcc2026_plus15_low true 12000 (by decide)
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The credit never exceeds 35% of $6,000 = $2,100 (2025), and is never negative. -/
 theorem cdcc2025_bounds (f : Filing) (n : Nat) (e x eh es agi : Int) :
     0 ≤ cdcc2025 f n e x eh es agi ∧ cdcc2025 f n e x eh es agi ≤ 2100 := by
@@ -109,12 +127,14 @@ theorem cdcc2025_bounds (f : Filing) (n : Nat) (e x eh es agi : Int) :
     have : 0 ≤ cdccExpenses n e x eh es (f == .mfj) * cdccPercent2025 agi := Int.mul_nonneg h0 (by omega)
     unfold roundDollar; omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **Notch.** Each $2,000 step "or fraction thereof" means the first dollar of a step costs a full point: with two
 children and $6,000 of expenses, AGI $15,001 instead of $15,000 costs $60 of credit (2025). -/
 theorem cdcc2025_notch :
     cdcc2025 .mfj 2 6000 0 50000 50000 15000 = 2100 ∧ cdcc2025 .mfj 2 6000 0 50000 50000 15001 = 2040 := by
   decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- One dollar of AGI never costs more than one percentage point of $6,000, i.e. $60. -/
 theorem cdcc2025_step_le_60 (f : Filing) (n : Nat) (e x eh es agi : Int) :
     cdcc2025 f n e x eh es agi - cdcc2025 f n e x eh es (agi + 1) ≤ 60 := by
@@ -137,6 +157,7 @@ theorem cdcc2025_step_le_60 (f : Filing) (n : Nat) (e x eh es agi : Int) :
         rw [this, Int.mul_one]; exact h1
     unfold roundDollar; omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The 2026 rule still steps: $15,001 instead of $15,000 costs one point (50% → 49%) = $60 on $6,000. -/
 theorem cdcc2026_notch :
     cdcc2026 .mfj 2 6000 0 50000 50000 15000 = 3000 ∧ cdcc2026 .mfj 2 6000 0 50000 50000 15001 = 2940 := by

@@ -1,4 +1,6 @@
 import CnGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # China 2025 (Beijing): employer social insurance (2200)
@@ -14,7 +16,7 @@ open TaxKernel TaxKernel.Global
 def inBeijing (g : CanonGlobal) : Bool :=
   -- 京人社发〔2024〕12号/〔2025〕11号/〔2026〕7号 item1: “本市”.
   -- Both year families require the stated municipality; missing locality is unresolved.
-  strField g.raw "region" == "CN-BJ"
+  TaxKernel.K.«region».str g.raw == "CN-BJ"
 
 /-- 2025 annual base: six months at each cited floor and cap. -/
 def base25 (w : Int) : Int :=
@@ -30,7 +32,7 @@ annual current-remuneration proxy represents steady continuing employment.
 The annualBonus field is additional employment remuneration, as in Cover.bonusCharges.
 Official text and conditions: owners/CN/EMPLOYER_BONUS_REVIEW.md, both 2025/2026. -/
 def employmentRemuneration (c : Canon) (w : Int) (k : Nat) : Int :=
-  pos w + pos (intField ((arrField c.raw "adults").getD k Lean.Json.null) "annualBonus")
+  pos w + pos (intField ((TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null) "annualBonus")
 
 /-- Beijing decree183 arts.12–13: "上一年度月平均工资" and
 "企业以全部城镇职工缴费工资基数之和作为企业缴费工资基数".
@@ -38,7 +40,7 @@ Use the existing positive per-adult monthly assessment before municipal bounds;
 otherwise preserve the current-pay proxy. Continuing full-year covered employment.
 Both2025/2026 sources and conditions: owners/CN/EMPLOYER_ASSESSMENT_REVIEW.md. -/
 def pensionRemuneration (c : Canon) (w : Int) (k : Nat) : Int :=
-  let assessed := intField ((arrField c.raw "adults").getD k Lean.Json.null) "cnSocialAssessmentMonthly"
+  let assessed := intField ((TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null) "cnSocialAssessmentMonthly"
   if assessed > 0 then 12 * assessed else employmentRemuneration c w k
 
 def legacyFam0 : Family :=
@@ -104,7 +106,7 @@ def fam0 : Family :=
 def families : List Family := [fam0]
 
 def absent : List Absent :=
-  [{ oecd := .payroll, why := "No payroll tax in China (registry: not levied; 社会保险 contributions are 2200)" }]
+  [{ oecd := .payroll, why := "No payroll tax in China (registry: not levied; 社会保险 contributions are 2200); grade B" }]
 
 def notes : List String := []
 
@@ -115,11 +117,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if gdUnemployment g then ["Guangdong unemployment2025: finalaggregatebase, eligibility, wagecomponents,localfloors/caps andperiods supplied. Beijing employer components require region CN-BJ; company pension/medical/injury remain unrepresented by this profile."] else [])
   ++ (if g.year == 2025 && (g.raw.getObjValAs? Bool "cnGdSelfPensionEnrolled").toOption.getD false then
     ["Guangdong voluntary own-account pension: one caller-qualified registeredperson under2021Measuresarts2-5, no simultaneousemployeeinsurance. Region groups and1..6months perhalfyear, chosenminimum/maximum/fixedbase; eligibility not inferred from age or income. Invalidprofile produces no selfcharge. Monthlypaymentrounding anddeductioncoordination unresolved; legacyPITcontributioninputs unchanged."] else [])
-  ++ (if g.entity != .company && g.household.adults.zipIdx.any (fun (a, k) => employmentRemuneration g.household a.wages k > 0) && strField g.raw "region" == ""
-      then ["2200 incomplete: region is absent or invalid; Beijing employer pension and unemployment amounts are not computed"] else [])
-  ++ (if g.household.adults.zipIdx.any (fun (a, k) => employmentRemuneration g.household a.wages k > 0) && strField g.raw "region" != "" && strField g.raw "region" != "CN-BJ"
-      then ["2200 Beijing employer contribution parameters are not modelled for the supplied municipality (incomplete)"] else [])
+  ++ (if g.entity != .company && g.household.adults.zipIdx.any (fun (a, k) => employmentRemuneration g.household a.wages k > 0) && TaxKernel.K.«region».str g.raw == ""
+      then ["2200 grade C: region is absent or invalid; Beijing employer pension and unemployment amounts are not computed"] else [])
+  ++ (if g.household.adults.zipIdx.any (fun (a, k) => employmentRemuneration g.household a.wages k > 0) && TaxKernel.K.«region».str g.raw != "" && TaxKernel.K.«region».str g.raw != "CN-BJ"
+      then ["2200 Beijing employer contribution parameters are not modelled for the supplied municipality (grade C)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard base25 60000 == 83898
 #guard base25 1000000 == 426564
 #guard (fam0.run [] { id := "t", raw := Lean.Json.mkObj [("region", Lean.Json.str "CN-BJ")], household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [16000, 500]

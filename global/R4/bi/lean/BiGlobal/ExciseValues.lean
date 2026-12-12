@@ -1,4 +1,6 @@
 import BiGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Burundi national excise, existing statutory-value input contract.
@@ -75,7 +77,7 @@ def fuelRule (g : CanonGlobal) (e : ExciseRule) : ExciseRule :=
       statute := if g.year == 2025 then
         e.statute ++ "; LF2025/2026 art101: redevance routière et environnementale75BIF/litre, same period as the consumption-tax rule"
       else
-        "Calendar2026: LF2025/2026 modifiée arts91(b)(6)/108; LF2026/2027 arts90(b)(6)/113: consumption tax210BIF/litre plus road levy75BIF/litre" }
+        "Calendar2026: LF2025/2026 modifiée arts91(b)(6)/108; LF2026/2027 arts90(b)(6)/113: consumption tax210BIF/litre plus road levy75BIF/litre; owners/BI/EXCISE_LAW.md" }
   else e
 
 /-- A stated sub-category needs its own supported classification, not another class's tariff.
@@ -99,11 +101,11 @@ def optionalFactType (j : Lean.Json) (key : String) (accept : Lean.Json → Bool
   | .ok value => accept value
 
 def rawFactsSupported (g : CanonGlobal) (i : Nat) : Bool :=
-  let row := (arrField g.raw "consumption").getD i Lean.Json.null
+  let row := (TaxKernel.K.«consumption».arr g.raw).getD i Lean.Json.null
   optionalFactType row "date" (fun v => match v with | .str _ => true | _ => false) &&
     optionalFactType row "sub" (fun v => match v with | .str _ => true | _ => false) &&
     optionalFactType row "imported" (fun v => match v with | .bool _ => true | _ => false) &&
-    (match row.getObjVal? "imported" with
+    (match row.getObjVal? TaxKernel.K.«imported».name with
      | .ok _ => true
      | .error _ => optionalFactType g.raw "importedGoods" (fun v => match v with
          | .arr xs => xs.all (fun x => match x with | .str _ => true | _ => false)
@@ -113,7 +115,7 @@ def rawFactsSupported (g : CanonGlobal) (i : Nat) : Bool :=
 Only quantity is used for unit duties; wine also uses the monetary amount. -/
 def numericFactsSupported (g : CanonGlobal) (s : Spend) (i : Nat) : Bool :=
   if !BiGlobal.accisesD.any (fun e => e.good == s.good) then true else
-  let row := (arrField g.raw "consumption").getD i Lean.Json.null
+  let row := (TaxKernel.K.«consumption».arr g.raw).getD i Lean.Json.null
   let number := fun v => match v with | Lean.Json.num _ => true | _ => false
   optionalFactType row "quantity" number &&
     (s.good != .wine || optionalFactType row "amount" number)

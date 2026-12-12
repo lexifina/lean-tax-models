@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Barbados: income tax of a resident individual and National Insurance (employee), income year 2025
 
-Sources (Global law's Barbados corpus has no Income Tax Act):
+Sources (files in `bb/law/`; Global law's Barbados corpus has no Income Tax Act):
 * Income Tax Act Cap. 73, L.R.O. 2007 consolidation (Barbados Revenue Authority, bra.gov.bb "Income Tax Act" page;
   the Supreme Court's copy `IncomeTaxCAP073.pdf` is the same edition) and the amending Acts listed on that page (text
   layers): 2009-6, 2010-11/13/15, 2011-11/26, 2012-26, 2013-17/18, 2014-15, 2015-16/22/23, 2016-19, 2018-4/37/54,
@@ -25,7 +26,7 @@ Sources (Global law's Barbados corpus has no Income Tax Act):
     rate of their taxable income" (the prescribed rate was not found: input `bbCicRateBp`, default 0, flagged).
 * National Insurance and Social Security Act Cap. 47: contribution rates and ceilings are set by regulations not in the
   L.R.O. 2007 copy. Official secondary: National Insurance and Social Security Service, "Contribution Rates & Earnings
-  Ceilings" (nis.gov.bb, read 2026-11-20): private-sector employees "R": employee 6.75 %
+  Ceilings" (nis.gov.bb, read 2026-11-20 from the laptop; the build server gets 403): private-sector employees "R": employee 6.75 %
   national insurance + 2.00 % non-contributory + 0.75 % unemployment + 0.50 % training levy + 1.00 % health service
   contribution = 11.00 %; ceiling 2025 "1219.00" weekly, "5280.00" monthly; Catastrophe Fund 0.1 % of insurable
   earnings, replaced "from April 1, 2025" by the Resilience and Regeneration Fund at 0.25 % "calculated on gross
@@ -37,6 +38,9 @@ open TaxKernel
 
 /-- s. 42(1)(j),(k): 12.5 % to 50,000, 28.5 % above (every complete dollar). -/
 def sched : Schedule := Schedule.ofList [(0, 1250), (50000, 2850)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 def taxOf (taxable : Int) : Int :=
   let t := sched.tax Rule.unitDown taxable
@@ -84,9 +88,11 @@ def out (c : Canon) : Out :=
       "wages assumed paid evenly over 12 months (NIS is monthly)"])
 
 def country : Country := { code := "BB", name := "Barbados (Income Tax Act Cap. 73)", currency := "BBD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOf 50000 = 6250
 #guard taxOf 60000 = 9100
 #guard taxOf 7 = 0

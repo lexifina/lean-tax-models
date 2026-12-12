@@ -1,5 +1,6 @@
 import TaxKernel
 import EeTax.Params
+import TaxKernel.WellFormed
 
 /-!
 # Estonia 2025: one resident's annual income tax (TuMS), in cents
@@ -26,6 +27,9 @@ def pct (r x : Int) : Int := mulDiv x r BP
 
 /-- Employee unemployment-insurance premium on wages (TKindlS § 40(1) p1, regulation § 1(1)). -/
 def uiContribution : Contribution := { name := "töötuskindlustusmakse", sched := Schedule.flat uiEmployee, round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem uiContribution_valid : TaxKernel.Contribution.wf uiContribution = true := by decide
 
 /-- One person's inputs (cents). `rent` is residential rent received; `dividendsEE` are dividends from Estonian
 companies that paid the distribution CIT (§ 50), not taxed again (§ 12(2)) but counted in § 23(3) "tulu". -/
@@ -118,6 +122,7 @@ def POut.social (o : POut) : Int := o.ui + o.p2 + o.fieSocial
 def citOnDividend (d : Int) : Int := mulDiv d citNum citDen
 
 -- SMS § 2(5) p2 & § 7(1), TuMS § 14(5^3): 2025 and 2026 FIE floor and state-pensioner / reduced-work-ability exception
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person { pension := 783500, business := 78400, year := 2025 }).fieSocial == 19453
 #guard (person { pension := 783500, business := 78400, year := 2026, year2026 := true }).fieSocial == 19453
 #guard (person { business := 78400, year := 2025 }).fieSocial == 324720

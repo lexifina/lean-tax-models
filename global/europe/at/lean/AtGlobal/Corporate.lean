@@ -1,9 +1,12 @@
 import AtGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # AT 2025: Körperschaftsteuer (1200) and withholding on payments abroad
 
-Source: RIS Bundesrecht konsolidiert, Fassung vom 01.07.2025: KStG 1988 (10004569), EStG 1988 (10004570).
+Source: RIS Bundesrecht konsolidiert, Fassung vom 01.07.2025: KStG 1988 (10004569, `at/law/kstg_2025-07-01.html`), EStG 1988 (10004570, `at/law/estg_2025-07-01.html`); sha256 in `law/SHA256SUMS`.
 * KStG § 22 (1): "beträgt für das Kalenderjahr 2023 24% und für die Kalenderjahre ab 2024 23%"
 * § 8 (4) Z 2: "Der Verlustabzug steht nur im Ausmaß von 75% des Gesamtbetrages der Einkünfte zu"
 * § 10 (1): "Von der Körperschaftsteuer sind Beteiligungserträge befreit" (domestic participations; international Schachtelbeteiligungen from 10 %, § 10 (2), not separated)
@@ -11,8 +14,8 @@ Source: RIS Bundesrecht konsolidiert, Fassung vom 01.07.2025: KStG 1988 (1000456
 * EStG § 27a (1) Z 2: capital income "in allen anderen Fällen einem besonderen Steuersatz von 27,5%" (KESt withheld under § 93)
 
 
-## 1200 Abzugsteuer / KESt on payments abroad: interest, royalty, services
-Source: EStG 1988, RIS Bundesrecht konsolidiert, Fassung vom 01.07.2025.
+## 1200 Abzugsteuer / KESt on payments abroad: interest, royalty, services (pass 8, grade A)
+Source: EStG 1988, RIS Bundesrecht konsolidiert, Fassung vom 01.07.2025 (`at/law/estg_2025-07-01.txt`).
 * § 100 (1): "Die Abzugsteuer gemäß § 99 beträgt 20%" (27,5 % only for § 99 (1) Z 6 and 7)
 * § 99 (1) Z 3 royalties listed in § 28 (1) Z 3; Z 5 "Einkünften aus im Inland ausgeübter kaufmännischer oder technischer Beratung"
 * § 98 (1) Z 5 lit. b: interest is limited-liability income only where KESt was withheld; excluded: "(Stück)Zinsen, die nicht von natürlichen Personen erzielt werden" and residents of automatic-exchange states
@@ -24,6 +27,9 @@ open TaxKernel TaxKernel.Global
 def cit : CorpRegime :=
   { name := "Körperschaftsteuer",   sched := Schedule.flat 2300,   lossFull := 0,   lossExcessBp := 7500,   participationBp := 10000,   participationMinBp := 0,   minFixed := 500 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 private def ordinaryDividend : WhtRule :=
   { kind := .dividend, rateBp := 2750,
     statute := "EStG § 27a Abs. 1 Z 2: „in allen anderen Fällen einem besonderen Steuersatz von 27,5%“; §§ 93, 95 Abs. 1 und 98 Abs. 1 Z 5 lit. a" }
@@ -32,14 +38,17 @@ def wht : Wht :=
   { name := "withholding tax on payments abroad", rules := [
     { kind := .dividend, toCompany := some true, minStakeBp := 0, rateBp := 2300, statute := "EStG 1988 § 93 (1a), RIS FassungVom 2025-07-01 and 2026-10-17: “Der Abzugsverpflichtete (§ 95 Abs. 2) kann bei inländischen Einkünften aus Kapitalvermögen stets Kapitalertragsteuer in Höhe von 23% für ab dem Kalenderjahr 2024 zugeflossene Einkünfte einbehalten, wenn der Schuldner der Kapitalertragsteuer (§ 95 Abs. 1) eine Körperschaft im Sinne des § 1 Abs. 1 des Körperschaftsteuergesetzes 1988 ist”; model applies this option" }, ordinaryDividend] }
 
-private def rawPayments (g : CanonGlobal) := arrField (g.raw.getObjValD "company") "paymentsAbroad"
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
+private def rawPayments (g : CanonGlobal) := TaxKernel.K.«paymentsAbroad».arr (g.raw.getObjValD TaxKernel.K.«company».name)
 
 /-- EStG §§ 93 Abs. 1a, 95 Abs. 1: the option depends on the recipient,
 not the payer. An omitted recipient type is not an election for a corporation. -/
 private def dividendCharges (g : CanonGlobal) : List Charge :=
   let source := rawPayments g
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
-    let recipient := (source[index]?.getD Lean.Json.null).getObjValD "toCompany"
+    let recipient := (source[index]?.getD Lean.Json.null).getObjValD TaxKernel.K.«toCompany».name
     let rates := if recipient == Lean.Json.bool true then wht else { wht with rules := [ordinaryDividend] }
     rates.chargeOf payment index
 
@@ -50,25 +59,28 @@ def p8wht : Wht :=
   { name := "Abzugsteuer / KESt on payments abroad", rules := [
     { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 0, statute := "EStG 1988 § 98 (1) Z 5 lit. b: interest of non-residents is taxable only where KESt was withheld (bank and securities interest), never for non-individuals or residents of states with automatic exchange of information: none on a company's loan interest" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 2000, statute := "EStG 1988 § 99 (1) Z 3, § 100 (1): Abzugsteuer 20 % on royalties (§ 28 (1) Z 3)" },   { kind := .services, toCompany := none, minStakeBp := 0, rateBp := 2000, statute := "EStG 1988 § 99 (1) Z 5, § 100 (1): Abzugsteuer 20 % on commercial or technical consulting carried out in Austria" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem p8wht_valid : TaxKernel.Global.Wht.wf p8wht = true := by decide
+
 private def consultingInAustria (raw : Lean.Json) : Option Bool :=
-  let category := strField raw "atServiceClass"
+  let category := TaxKernel.K.«atServiceClass».str raw
   if category != "pureCommercialConsulting" && category != "pureTechnicalConsulting" then none
-  else match strField raw "atConsultingPerformance" with
+  else match TaxKernel.K.«atConsultingPerformance».str raw with
     | "whollyInAustria" => some true
     | "whollyOutsideAustria" => some false
     | _ => none
 
 private def parentRoyaltyExempt? (raw : Lean.Json) : Option Int := do
-  let evidence := raw.getObjValD "atEuParentRoyalty"
-  let stake ← (raw.getObjValD "stakeBp").getInt?.toOption
-  let gross ← (raw.getObjValD "amount").getInt?.toOption
-  let ordinary ← (evidence.getObjValD "armLengthAmount").getInt?.toOption
+  let evidence := raw.getObjValD TaxKernel.K.«atEuParentRoyalty».name
+  let stake ← (raw.getObjValD TaxKernel.K.«stakeBp».name).getInt?.toOption
+  let gross ← (raw.getObjValD TaxKernel.K.«amount».name).getInt?.toOption
+  let ordinary ← (evidence.getObjValD TaxKernel.K.«armLengthAmount».name).getInt?.toOption
   let states := ["BE", "BG", "CZ", "DK", "DE", "EE", "IE", "GR", "ES", "FR", "HR", "IT", "CY",
     "LV", "LT", "LU", "HU", "MT", "NL", "PL", "PT", "RO", "SI", "SK", "FI", "SE"]
-  guard (strField raw "kind" == "royalty" && boolField raw "toCompany" &&
-    states.contains (strField raw "recipientState") && ["euEea", "beneficialOwner"].all (fun key =>
+  guard (TaxKernel.K.«kind».str raw == "royalty" && TaxKernel.K.«toCompany».bool raw &&
+    states.contains (TaxKernel.K.«recipientState».str raw) && ["euEea", "beneficialOwner"].all (fun key =>
       !(raw.getObjVal? key).isOk || boolField raw key) &&
-    (raw.getObjValD "treatyFacts").getObjValD "beneficialOwner" != Lean.Json.bool false)
+    (raw.getObjValD TaxKernel.K.«treatyFacts».name).getObjValD TaxKernel.K.«beneficialOwner».name != Lean.Json.bool false)
   guard (2500 ≤ stake && stake ≤ 10000 && 0 < gross && 0 ≤ ordinary && ordinary ≤ gross)
   -- EStG § 99a Abs. 1, 3, 5–7, 9: company-to-parent route and certificates held at payment.
   guard (["unlimitedAustrianCorporatePayer", "qualifyingRoyalty", "qualifyingResidentCompany",
@@ -105,9 +117,9 @@ fixed assets under § 11 Abs. 2-3, other than ecological) and `company.atInvestm
 assets); the stated profit is the profit before the allowance. The ceiling is used for the ecological cost first. -/
 def investitionsfreibetrag (g : CanonGlobal) : Int :=
   if g.entity != .company || g.year != 2026 then 0 else
-  let co := g.raw.getObjValD "company"
-  let eco := min 1000000 (pos (intField co "atInvestmentAllowanceEcoCost"))
-  let other := min (1000000 - eco) (pos (intField co "atInvestmentAllowanceCost"))
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let eco := min 1000000 (pos (TaxKernel.K.«atInvestmentAllowanceEcoCost».int co))
+  let other := min (1000000 - eco) (pos (TaxKernel.K.«atInvestmentAllowanceCost».int co))
   (22 * eco + 20 * other) / 100
 
 set_option linter.unusedVariables false in
@@ -119,29 +131,30 @@ def families : List Family :=
        ++ (if g.entity == .company then
              if g.year == 2025 || g.year == 2026 then dividendCharges g else []
            else []) },
-   { name := "1200 Abzugsteuer / KESt on payments abroad (8)", covers := [.cit],
+   { name := "1200 Abzugsteuer / KESt on payments abroad (pass 8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity != .company then [] else if g.year == 2025 || g.year == 2026 then nonDividendCharges g else p8wht.charges g.company) }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["AT dividend withholding: EStG §§ 27a, 93, 95; for 2025 and 2026 toCompany=true denotes a recipient corporation eligible for the section 93(1a) option, which the model exercises", "AT 1200 withholding (interest, royalty, services): EStG RIS FassungVom 2025-07-01"]
+def notes : List String := ["AT dividend withholding: EStG §§ 27a, 93, 95; for 2025 and 2026 toCompany=true denotes a recipient corporation eligible for the section 93(1a) option, which the model exercises", "AT 1200 withholding pass 8 (interest, royalty, services): EStG RIS FassungVom 2025-07-01 (grade A)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company && (g.year == 2025 || g.year == 2026) && (rawPayments g).any (fun payment =>
-        strField payment "kind" == "dividend" && !(payment.getObjValD "toCompany").getBool?.isOk) then
+        TaxKernel.K.«kind».str payment == "dividend" && !(payment.getObjValD TaxKernel.K.«toCompany».name).getBool?.isOk) then
       ["Dividend recipient type not stated as a boolean: ordinary withholding used; the OECD heading follows the input parser, not a determination of recipient status"] else [])
   ++ (if g.entity == .company && (rawPayments g).any (fun raw =>
-        IncomeKind.ofString (strField raw "kind") == .services && (consultingInAustria raw).isNone) then
+        IncomeKind.ofString (TaxKernel.K.«kind».str raw) == .services && (consultingInAustria raw).isNone) then
       ["Service type or place of performance unresolved: gross Austrian consulting withholding assumed (§§ 99, 100); identify pure consulting and split mixed locations into separately valued payments"] else [])
   ++ (if g.entity == .company && (rawPayments g).any (fun raw =>
-        IncomeKind.ofString (strField raw "kind") == .royalty && (parentRoyaltyExempt? raw).isNone) then
+        IncomeKind.ofString (TaxKernel.K.«kind».str raw) == .royalty && (parentRoyaltyExempt? raw).isNone) then
       ["EStG § 99a: no documented direct EU parent relief for this royalty; other associated-company and permanent-establishment routes and later refunds are not assessed"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 23000
 #guard cit.citTax { profit := 1000000, turnover := 10000000 } == 230000
 #guard cit.citTax { profit := 3000000, lossesForward := 5000000, turnover := 10000000 } == 172500

@@ -1,6 +1,9 @@
 import DeGlobal.Model
 import DeGlobal.Y2026.Social
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Germany: employer-expense levies for confirmed commercial Minijobs
@@ -25,7 +28,7 @@ Betriebsgröße ... unabhängig vom Geschlecht".
 The optional flags `deCommercialMinijobU1Eligible` and
 `deCommercialMinijobU2Eligible` affirm the statutory participation and ordinary
 regular-pay conditions for each adult's employer, or all employees of a company
-payroll. For household, an explicit negative U1 determination excludes
+payroll. For a worker's household, an explicit negative U1 determination excludes
 that employer's U1; without a determination the base family assumes participation.
 For company payroll, only affirmative flags add the respective levy.
 Scope also follows Social's existing ordinary commercial, equal-monthly-pay Minijob
@@ -43,6 +46,9 @@ open TaxKernel TaxKernel.Global
 /-- Published U2: 0,22 Prozent for both calendar years, quoted above. -/
 def u2 : Contribution :=
   { name := "Umlage U2 (geringfügige Beschäftigung)", sched := Schedule.flat 22 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem u2_valid : TaxKernel.Contribution.wf u2 = true := by decide
 
 /-- Published U1: 1,1 Prozent in 2025; 0,8 Prozent in 2026, quoted above. -/
 def u1 (g : CanonGlobal) : Contribution :=
@@ -70,19 +76,19 @@ def levy (g : CanonGlobal) (c : Contribution) (w : Int) (ev : String) (n : Int :
 def charges (g : CanonGlobal) (j : Lean.Json) (w : Int) (ev : String) (n : Int := 1) : List Charge :=
   -- Household path: U1/U2 already in base family (DeGlobal.Social.minijob / Y2026.Social.minijob26).
   if g.entity != .company then [] else
-  (if boolField j "deCommercialMinijobU1Eligible" then [levy g (u1 g) w ev n] else []) ++
-  (if boolField j "deCommercialMinijobU2Eligible" then [levy g u2 w ev n] else [])
+  (if TaxKernel.K.«deCommercialMinijobU1Eligible».bool j then [levy g (u1 g) w ev n] else []) ++
+  (if TaxKernel.K.«deCommercialMinijobU2Eligible».bool j then [levy g u2 w ev n] else [])
 
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company || !supportedYear g then [] else
     (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages && a.wages ≤ annualLimit g)).flatMap
-      fun (a, i) => charges g ((arrField g.household.raw "adults")[i]?.getD Lean.Json.null) a.wages s!"adult {i + 1}"
+      fun (a, i) => charges g ((TaxKernel.K.«adults».arr g.household.raw)[i]?.getD Lean.Json.null) a.wages s!"adult {i + 1}"
 
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || !supportedYear g || g.company.payroll ≤ 0 then [] else
     let n : Int := max 1 (g.company.employees : Int)
     let avg := g.company.payroll / n
-    if 0 < avg && avg ≤ annualLimit g then charges g (g.raw.getObjValD "company") avg "payroll" n else []
+    if 0 < avg && avg ≤ annualLimit g then charges g (g.raw.getObjValD TaxKernel.K.«company».name) avg "payroll" n else []
 
 def family : Family :=
   { name := "2200 confirmed commercial Minijob levies", covers := [.sscEmployer],
@@ -97,8 +103,8 @@ def wrap (m : GlobalModel) : GlobalModel :=
       let workers := if g.entity == .company || !supportedYear g then [] else
         g.household.adults.zipIdx.filter fun (adult, _) => 0 < adult.wages && adult.wages ≤ annualLimit g
       let missingU1 := workers.any fun (_, idx) =>
-        let adult := (arrField g.household.raw "adults")[idx]?.getD Lean.Json.null
-        !(adult.getObjValD "deCommercialMinijobU1Eligible").getBool?.isOk
+        let adult := (TaxKernel.K.«adults».arr g.household.raw)[idx]?.getD Lean.Json.null
+        !(adult.getObjValD TaxKernel.K.«deCommercialMinijobU1Eligible».name).getBool?.isOk
       prior ++ (if workers.isEmpty then [] else
         ["Minijob employer contributions assume one regular commercial job and statutory health coverage; private-household employers, short-term jobs and private health cover require separate treatment."]) ++
         (if missingU1 then ["U1: employer participation assumed where its determination under AAG §§ 1(1), 3(1), 7(1) is not supplied; employee household size does not establish participation."] else []) ++

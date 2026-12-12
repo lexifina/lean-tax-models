@@ -1,4 +1,6 @@
 import NaGlobal.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NaGlobal.ServiceFees
 open Lean TaxKernel TaxKernel.Global
@@ -11,12 +13,12 @@ def rate (kind : String) : Option Int :=
 
 def decisions (input : CanonGlobal) : List (String × Option Int) :=
   if input.entity != .company then [] else
-  let raw := (arrField (input.raw.getObjValD "company") "paymentsAbroad").toList
+  let raw := (TaxKernel.K.«paymentsAbroad».arr (input.raw.getObjValD TaxKernel.K.«company».name)).toList
   (input.company.paymentsAbroad.zip raw).zipIdx.filterMap fun ((payment, record), index) => Id.run do
-    let direct := rate (strField record "kind")
+    let direct := rate (TaxKernel.K.«kind».str record)
     if direct.isNone && payment.kind != .services then return none
     let event := WhtRead.event index payment
-    match record.getObjVal? "serviceFeeKind" with
+    match record.getObjVal? TaxKernel.K.«serviceFeeKind».name with
     | .error _ => return direct.map fun value => (event, some value)
     | .ok detail =>
       let specific := detail.getStr?.toOption.bind rate

@@ -2,8 +2,8 @@ import TaxKernel.Global2
 
 /-! # TW: 地價稅 (land value tax), the owner-occupied residential rate (土地稅法 art. 17), kernel 2.15.0 property facts
 
-Kernel maintainer K2b, 2026-11-23 (research TW 9, for the rate built). 土地稅法 (Land Tax Act) as in
-lexifina/taiwan-law HEAD fe86aeb (latest version 中華民國114年1月24日公布, no amendment after
+Kernel maintainer K2b, 2026-11-23 (research TW 9, reviewer R14; grade A for the rate built). 土地稅法 (Land Tax Act) as in
+lexifina/taiwan-law HEAD fe86aeb (law/1977/G0340096, latest version 中華民國114年1月24日公布, no amendment after
 24.1.2025, so the same text in 2025 and 2026), read 2026-11-23:
 * art. 17 (1): "合於左列規定之自用住宅用地，其地價稅按千分之二計徵：一、都市土地面積未超過三公畝部分。二、非都市土地面積未超過七公畝部分。"
   (owner-occupied residential land: 2 per mil on the part of urban land up to 3 ares, non-urban land up to 7 ares);
@@ -57,11 +57,13 @@ def home (zone : String) (area : Nat) (own : Bool := true) : String :=
   "{\"assessedValue\":5000000,\"use\":\"residential\",\"zone\":\"" ++ zone ++ "\",\"landArea\":" ++ toString area ++
   ",\"ownerOccupied\":" ++ (if own then "true" else "false") ++ "}"
 -- 2 per mil of 5 000 000 on an own home: urban 250 m2 and 300 m2, non-urban 600 m2 and 700 m2, both years
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 (home "urban" 250)) == [10000]
 #guard dues (hh 2026 (home "urban" 300)) == [10000]
 #guard dues (hh 2025 (home "non-urban" 700)) == [10000]
 #guard dues (hh 2026 (home "non-urban" 600)) == [10000]
 -- above the limit, let land, other uses: listed, never charged
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 (home "urban" 301)) == []
 #guard (notes (hh 2025 (home "urban" 301))).length == 1
 #guard dues (hh 2025 (home "non-urban" 701)) == []
@@ -70,6 +72,7 @@ def home (zone : String) (area : Nat) (own : Bool := true) : String :=
 #guard dues (hh 2025 "{\"assessedValue\":5000000,\"use\":\"commercial\",\"ownerOccupied\":true}") == []
 #guard (notes (hh 2025 "{\"assessedValue\":5000000,\"use\":\"commercial\",\"ownerOccupied\":true}")).length == 1
 -- an own home without a zone: not computed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"assessedValue\":5000000,\"use\":\"residential\",\"landArea\":200,\"ownerOccupied\":true}") == []
 #guard dues (hh 2025 "") == []
 #guard (notes (hh 2025 "")).length == 1

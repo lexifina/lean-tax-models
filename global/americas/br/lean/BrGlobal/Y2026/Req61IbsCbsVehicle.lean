@@ -491,15 +491,18 @@ def unsupported (g : CanonGlobal) : List String :=
 
 -- 1. Net operation value from R$ 100,000 consumer price (art. 12 § 2º V):
 --    100,000 - ICMS 18,000 - PIS/COFINS 7,585 = 74,415
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard netOperationValueFromPrice 100000 == 74415
 
 -- 2. Non-disabled buyer on R$ 100,000 vehicle (2026 test rates 0.1% IBS + 0.9% CBS):
 --    base = 74,415 -> IBS = 74, CBS = 669 (total 743)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { consumerPrice := 100000, disabledBuyer := false }).ibsDue == 74
 #guard (compute { consumerPrice := 100000, disabledBuyer := false }).cbsDue == 669
 
 -- 3. Disabled buyer on R$ 100,000 vehicle (art. 149 II & § 2º II):
 --    price 100,000 <= 200,000, opVal 74,415 <= 100,000 -> IBS = 0, CBS = 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { consumerPrice := 100000, disabledBuyer := true }).status == .disabledEligible
 #guard (compute { consumerPrice := 100000, disabledBuyer := true }).ibsDue == 0
 #guard (compute { consumerPrice := 100000, disabledBuyer := true }).cbsDue == 0
@@ -507,6 +510,7 @@ def unsupported (g : CanonGlobal) : List String :=
 -- 4. Benefit cap at R$ 100,000 of operation value (LC 227/2026 art. 174):
 --    consumerPrice = 200,000 (at ceiling), explicit operationValue = 150,000
 --    -> exempt = 100,000, taxable = 50,000 -> 2026 IBS = 50, CBS = 450
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { consumerPrice := 200000, operationValue? := some 150000, disabledBuyer := true }).exemptBase == 100000
 #guard (compute { consumerPrice := 200000, operationValue? := some 150000, disabledBuyer := true }).taxableVehicleBase == 50000
 #guard (compute { consumerPrice := 200000, operationValue? := some 150000, disabledBuyer := true }).ibsDue == 50
@@ -514,6 +518,7 @@ def unsupported (g : CanonGlobal) : List String :=
 
 -- 5. Cliff above R$ 200,000 consumer price: consumerPrice = 200,001 -> disqualified, full base 150,000 taxed
 --    -> 2026 IBS = 150, CBS = 1,350
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { consumerPrice := 200001, operationValue? := some 150000, disabledBuyer := true }).status == .disqualifiedPriceCap
 #guard (compute { consumerPrice := 200001, operationValue? := some 150000, disabledBuyer := true }).exemptBase == 0
 #guard (compute { consumerPrice := 200001, operationValue? := some 150000, disabledBuyer := true }).ibsDue == 150
@@ -523,32 +528,39 @@ def unsupported (g : CanonGlobal) : List String :=
 --    vehicle price R$ 195,000 + adaptation costs R$ 15,000 (total R$ 210,000), explicit opVal = 150,000:
 --    - purposive: priceForCap = 195,000 <= 200,000 -> eligible, taxable = 50,000 (2026: IBS 50 + CBS 450 = 500)
 --    - literal (§ 3º revoked): priceForCap = 210,000 > 200,000 -> disqualified, taxable = 150,000 (2026: IBS 150 + CBS 1,350 = 1,500)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { consumerPrice := 195000, operationValue? := some 150000, disabledBuyer := true,
                   adaptationCosts := 15000, citationMode := .purposive }).status == .disabledEligible
 #guard (compute { consumerPrice := 195000, operationValue? := some 150000, disabledBuyer := true,
                   adaptationCosts := 15000, citationMode := .purposive }).cbsDue == 450
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { consumerPrice := 195000, operationValue? := some 150000, disabledBuyer := true,
                   adaptationCosts := 15000, citationMode := .literal }).status == .disqualifiedPriceCap
 #guard (compute { consumerPrice := 195000, operationValue? := some 150000, disabledBuyer := true,
                   adaptationCosts := 15000, citationMode := .literal }).par3CliffTriggered == true
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { consumerPrice := 195000, operationValue? := some 150000, disabledBuyer := true,
                   adaptationCosts := 15000, citationMode := .literal }).cbsDue == 1350
 
 -- 7. Optional accessories taxed normally even when vehicle is fully exempt (art. 154)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { consumerPrice := 100000, disabledBuyer := true, optionalAccessories := 10000 }).ibsDue == 10
 #guard (compute { consumerPrice := 100000, disabledBuyer := true, optionalAccessories := 10000 }).cbsDue == 90
 
 -- 8. 3-year interval (art. 152 II, LC 227/2026) & total-loss waiver (art. 152 par. único)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { consumerPrice := 100000, disabledBuyer := true, yearsSincePriorUse? := some 2 }).status == .disqualifiedInterval
 #guard (compute { consumerPrice := 100000, disabledBuyer := true, yearsSincePriorUse? := some 3 }).status == .disabledEligible
 #guard (compute { consumerPrice := 100000, disabledBuyer := true, yearsSincePriorUse? := some 1, priorTotalLossOrTheft := true }).status == .disabledEligible
 
 -- 9. Early resale recapture (art. 155) & insurer transfer exception (art. 155 § 2º I "a")
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { consumerPrice := 100000, operationValue? := some 100000, disabledBuyer := true, earlyResale := true }).ibsRecapture == 100
 #guard (compute { consumerPrice := 100000, operationValue? := some 100000, disabledBuyer := true, earlyResale := true }).cbsRecapture == 900
 #guard (compute { consumerPrice := 100000, operationValue? := some 100000, disabledBuyer := true, earlyResale := true, resaleExemptTransfer := true }).cbsRecapture == 0
 
 -- 10. Simples Nacional seller (art. 348 III "c") & 2026 collection waiver (art. 348 § 1º)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { consumerPrice := 100000, disabledBuyer := false, simplesSeller := true }).cbsDue == 0
 #guard (compute { consumerPrice := 100000, disabledBuyer := false, collectionDispensed := true }).cbsDue == 0
 

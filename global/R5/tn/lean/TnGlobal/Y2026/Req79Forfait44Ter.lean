@@ -1,13 +1,15 @@
 import TnGlobal.Y2026.Forfait
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tunisia 2026: optional flat-tax regime for small turnover (Code IRPP/IS art. 44 ter; LF 2026 art. 91)
 
-Primary statutory sources (official copies):
+Primary statutory sources (held official copies):
 1. Loi n° 2025-17 du 12 décembre 2025 portant loi de finances pour l'année 2026 (JORT n° 148, 12 déc. 2025,
    pp. 4254-4255), art. 91, adding paragraph 1 to Code IRPP/IS art. 44 ter (in force for tax year 2026).
    Official URL: https://www.finances.gov.tn/sites/default/files/2026-01/115725.pdf
-   Held copy
+   Held copy: exchange/law/TN/tn_lf2026_115725_adj31.pdf
    sha256: 84f96735cc24a3fd90920e83c7fe4de2d0b22c128ada5b48df8a16135f053fc4
    Verbatim Arabic operative text:
    - "1 ـ غير أنه بالنسبة للمعنيين بالأمر ممن لم يتجاوز رقم معاملاتهم سنويا 100.000 دينار ولم يقوموا بعمليات
@@ -21,7 +23,7 @@ Primary statutory sources (official copies):
       لا تتجاوز %25 من رقم المعاملات المصرح به تلقائيا."
 2. Code de l'IRPP et de l'IS (DGI consolidated edition 2025, 16 July 2025), arts. 44 bis, 44 ter, 44 quater.
    Official URL: https://jibaya.tn/docs/code-de-lirpp-et-is-2025/
-   Held copy
+   Held copy: exchange/law/TN/code2025fr.pdf
    sha256: 0006d25e15d7a9ed1fd844e69c4abbaa012d779c06004369acb225e881fbd885
    Ordinary art. 44 ter tariff (3% for turnover 10,000-100,000 TND) and late-filing surcharge (+50% when annual
    return is filed >30 days after the statutory deadline).
@@ -63,17 +65,12 @@ def millimes (j : Lean.Json) (k : String) : Int :=
       (2 * n.mantissa * 1000 + d) / (2 * d)
   | _ => 0
 
-def hasKey (j : Lean.Json) (k : String) : Bool :=
-  match j.getObjVal? k with
-  | .ok _ => true
-  | .error _ => false
-
 def flagOn (a hh : Lean.Json) (k1 k2 : String) : Bool :=
   boolField a k1 || boolField a k2 || boolField hh k1 || boolField hh k2
 
 def gapReadingOf (a hh : Lean.Json) : String :=
-  let s := strField a "tnForfaitGapReading" ""
-  if s != "" then s else strField hh "tnForfaitGapReading" "literal"
+  let s := TaxKernel.K.«tnForfaitGapReading».str a ""
+  if s != "" then s else TaxKernel.K.«tnForfaitGapReading».str hh "literal"
 
 def isExcluded (a hh : Lean.Json) : Bool :=
   flagOn a hh "tnImports" "imports" ||
@@ -86,7 +83,7 @@ def isRural (a hh : Lean.Json) : Bool :=
   flagOn a hh "tnRural" "rural"
 
 def isLateFiling30d (a hh : Lean.Json) : Bool :=
-  boolField a "tnForfaitLateFiling30d" || boolField hh "tnForfaitLateFiling30d"
+  TaxKernel.K.«tnForfaitLateFiling30d».bool a || TaxKernel.K.«tnForfaitLateFiling30d».bool hh
 
 /-- Classification of declared annual turnover (in millimes) under LF 2026 art. 91. -/
 inductive Band
@@ -138,27 +135,27 @@ def entries (g : CanonGlobal) : List Entry :=
   if g.entity == .company || TnGlobal.Y2026.Forfait.elected g then []
   else
     let hh := g.household.raw
-    let hhOptOut := (hasKey hh "tnForfait44Ter" && !boolField hh "tnForfait44Ter") ||
-                    (hasKey hh "tnForfaitOptionnel" && !boolField hh "tnForfaitOptionnel")
-    let adults := arrField hh "adults"
+    let hhOptOut := (TaxKernel.K.«tnForfait44Ter».hasEntry hh && !TaxKernel.K.«tnForfait44Ter».bool hh) ||
+                    (TaxKernel.K.«tnForfaitOptionnel».hasEntry hh && !TaxKernel.K.«tnForfaitOptionnel».bool hh)
+    let adults := TaxKernel.K.«adults».arr hh
     let adultEntries : List Entry :=
       (List.range adults.size).filterMap fun i =>
         let a := adults[i]!
         let aOptOut := hhOptOut ||
-                       (hasKey a "tnForfait44Ter" && !boolField a "tnForfait44Ter") ||
-                       (hasKey a "tnForfaitOptionnel" && !boolField a "tnForfaitOptionnel")
-        let explicitOptIn := boolField a "tnForfait44Ter"
-        let hasSnake := hasKey a "self_employment"
+                       (TaxKernel.K.«tnForfait44Ter».hasEntry a && !TaxKernel.K.«tnForfait44Ter».bool a) ||
+                       (TaxKernel.K.«tnForfaitOptionnel».hasEntry a && !TaxKernel.K.«tnForfaitOptionnel».bool a)
+        let explicitOptIn := TaxKernel.K.«tnForfait44Ter».bool a
+        let hasSnake := TaxKernel.K.«self_employment».hasEntry a
         if aOptOut || (!explicitOptIn && !hasSnake) then none
         else
-          let t := if explicitOptIn && hasKey a "tnForfait44TerTurnover"
+          let t := if explicitOptIn && TaxKernel.K.«tnForfait44TerTurnover».hasEntry a
                    then millimes a "tnForfait44TerTurnover"
                    else millimes a "self_employment"
           some { idx := i + 1, turnoverMillimes := t, rural := isRural a hh,
                  excluded := isExcluded a hh, gapReading := gapReadingOf a hh,
                  lateFiling30d := isLateFiling30d a hh }
     if !adultEntries.isEmpty then adultEntries
-    else if boolField hh "tnForfait44Ter" then
+    else if TaxKernel.K.«tnForfait44Ter».bool hh then
       let t := millimes hh "tnForfait44TerTurnover"
       [{ idx := 1, turnoverMillimes := t, rural := isRural hh hh,
          excluded := isExcluded hh hh, gapReading := gapReadingOf hh hh,
@@ -214,6 +211,7 @@ def unsupported (g : CanonGlobal) : List String :=
   (entries g).filterMap noteOf
 
 -- Unit guards covering all statutory boundaries, rural reduction, gap readings, and late-filing surcharge
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard baseTax 0 false "literal" == 0
 #guard baseTax (-1000) false "literal" == 0
 #guard baseTax 1 false "literal" == 4000

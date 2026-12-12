@@ -1,6 +1,8 @@
 import KiGlobal.Model
 import KiGlobal.Y2026.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # KI: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
@@ -19,14 +21,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -46,9 +48,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -102,7 +104,7 @@ def gradeC (m : GlobalModel) (g : CanonGlobal) : List String :=
   if g.companyOnly then [] else
   KiTax.unread (residenceCanon m g) ++
     (if g.incomes.any (fun i => i.amount != 0) then
-      ["1100 additional income records: not modelled (incomplete); ordinary household wages only are computed"] else [])
+      ["1100 additional income records: not modelled (grade C); ordinary household wages only are computed"] else [])
 
 /-- The input's broad categories omit facts needed to decide exemption eligibility.
 VAT Act 2013 Second Schedule (1)(d), (e), (h), (i), (j), and Tax Division
@@ -110,27 +112,27 @@ August 2024 factsheet. Current-year amendment and eligibility remain unread. -/
 def vatScope (g : CanonGlobal) : List String :=
   let has := fun k => g.consumption.any (fun s => s.good == k) || g.company.sales.any (fun s => s.good == k)
   let hasValue := fun k => g.consumption.any (fun s => s.good == k && s.amount != 0) || g.company.sales.any (fun s => s.good == k && s.net != 0)
-  (if hasValue .food then ["5111 VAT food: item type and exemption eligibility not determined; the existing VAT amount is shown (incomplete)"] else []) ++
-  (if hasValue .books then ["5111 VAT books: item type and exemption eligibility not determined; the existing VAT amount is shown (incomplete)"] else []) ++
-  (if hasValue .transport then ["5111 VAT transport: service type and zero-rating eligibility not determined; the existing VAT amount is shown (incomplete)"] else []) ++
-  (if hasValue .hotels then ["5111 VAT accommodation: recipient, agreement and duration not determined; the existing VAT amount is shown (incomplete)"] else []) ++
+  (if hasValue .food then ["5111 VAT food: item type and exemption eligibility not determined; the existing VAT amount is shown (grade C)"] else []) ++
+  (if hasValue .books then ["5111 VAT books: item type and exemption eligibility not determined; the existing VAT amount is shown (grade C)"] else []) ++
+  (if hasValue .transport then ["5111 VAT transport: service type and zero-rating eligibility not determined; the existing VAT amount is shown (grade C)"] else []) ++
+  (if hasValue .hotels then ["5111 VAT accommodation: recipient, agreement and duration not determined; the existing VAT amount is shown (grade C)"] else []) ++
   (if g.consumption.any (fun s => s.good == .financial && s.amount != 0) || g.company.sales.any (fun s => s.good == .financial && s.net != 0) then
-    ["5111 VAT financial services: service type and exemption eligibility not determined; a broad category exemption is shown (incomplete)"] else []) ++
-  (if has .rent then ["5111 VAT rent: eligibility and lease facts not determined; a broad category exemption is shown (incomplete)"] else []) ++
-  (if has .medicines then ["5111 VAT medicines: eligibility and pharmacist-only status not determined; a broad category exemption is shown (incomplete)"] else []) ++
-  (if has .health then ["5111 VAT health: eligibility and provider status not determined; a broad category exemption is shown (incomplete)"] else []) ++
-  (if has .education then ["5111 VAT education: eligibility and institution status not determined; a broad category exemption is shown (incomplete)"] else [])
+    ["5111 VAT financial services: service type and exemption eligibility not determined; a broad category exemption is shown (grade C)"] else []) ++
+  (if has .rent then ["5111 VAT rent: eligibility and lease facts not determined; a broad category exemption is shown (grade C)"] else []) ++
+  (if has .medicines then ["5111 VAT medicines: eligibility and pharmacist-only status not determined; a broad category exemption is shown (grade C)"] else []) ++
+  (if has .health then ["5111 VAT health: eligibility and provider status not determined; a broad category exemption is shown (grade C)"] else []) ++
+  (if has .education then ["5111 VAT education: eligibility and institution status not determined; a broad category exemption is shown (grade C)"] else [])
 
 /-- Business VAT uses turnover alone and does not assess registration facts. -/
 def vatRegistrationScope (g : CanonGlobal) : List String :=
   if g.entity == .company && !g.company.sales.isEmpty then
-    ["5111 business VAT: registration status and timing are not determined; the turnover-only calculation is shown (incomplete)"]
+    ["5111 business VAT: registration status and timing are not determined; the turnover-only calculation is shown (grade C)"]
   else []
 
 /-- The non-resident company's inherited citation and scope are not verified. -/
 def companyNonresidentScope (g : CanonGlobal) : List String :=
   if g.entity == .company && g.company.flags.contains "nonResident" && (0 < g.company.profit + g.company.addBacks - g.company.exemptIncome) then
-    ["1200 non-resident company tax: current-year scope, effective period and inherited 1990 citation are not verified; the existing amount is shown (incomplete)"]
+    ["1200 non-resident company tax: current-year scope, effective period and inherited 1990 citation are not verified; the existing amount is shown (grade C)"]
   else []
 
 /-- The 2026 VAT amendment text and current rate remain unread. -/
@@ -138,13 +140,13 @@ def vatYearScope (m : GlobalModel) (g : CanonGlobal) : List String :=
   let basket := g.consumption.any (fun s => s.amount != 0)
   let sales := g.entity == .company && g.company.sales.any (fun s => s.net != 0)
   if m.year == "2026" && (basket || sales) then
-    ["5111 VAT 2026: amended statute and rate not confirmed; a 2013-based estimate is shown (incomplete)"]
+    ["5111 VAT 2026: amended statute and rate not confirmed; a 2013-based estimate is shown (grade C)"]
   else []
 
 /-- Input-credit purpose and documentation are not determined by the generic model. -/
 def vatInputCreditScope (g : CanonGlobal) : List String :=
   if g.entity == .company && KiGlobal.Consumption.vat.threshold < g.company.turnover && !g.company.sales.isEmpty && g.company.inputs.any (fun s => s.net != 0) then
-    ["5111 VAT input credits: input use, documentation and current-year allocation conditions are not determined; the proportional estimate is shown (incomplete)"]
+    ["5111 VAT input credits: input use, documentation and current-year allocation conditions are not determined; the proportional estimate is shown (grade C)"]
   else []
 
 /-- The listed goods may need excise treatment; the operative schedules are unread. -/
@@ -153,7 +155,7 @@ def exciseScope (g : CanonGlobal) : List String :=
   let basket := g.consumption.any (fun s => relevant s.good && (s.amount != 0 || s.quantity != 0))
   let sales := g.entity == .company && g.company.sales.any (fun s => relevant s.good && s.net != 0)
   if basket || sales then
-    ["5121 excise: treatment of supplied goods is not modelled; applicability and rate are not determined (incomplete)"]
+    ["5121 excise: treatment of supplied goods is not modelled; applicability and rate are not determined (grade C)"]
   else []
 
 /-- Insurance is a broad input category, and current exemption conditions are unread. -/
@@ -161,7 +163,7 @@ def insuranceScope (g : CanonGlobal) : List String :=
   let basket := g.consumption.any (fun s => s.good == .insurance && s.amount != 0)
   let sales := g.entity == .company && g.company.sales.any (fun s => s.good == .insurance && s.net != 0)
   if basket || sales then
-    ["5111 VAT insurance: service type and current-year exemption eligibility not determined; the existing VAT amount is shown (incomplete)"]
+    ["5111 VAT insurance: service type and current-year exemption eligibility not determined; the existing VAT amount is shown (grade C)"]
   else []
 
 /-- The scope and version of the inherited nonresident withholding citation remain unread.
@@ -171,36 +173,36 @@ def whtScope (g : CanonGlobal) : List String :=
   let positive := fun k company => g.company.paymentsAbroad.any (fun p => p.kind == k && p.toCompany == company && 0 < p.amount)
   let has := fun company => positive .dividend company || positive .interest company || positive .royalty company || positive .services company
   (if has false then
-    ["1100 withholding: current-year statutory scope and inherited citation are not verified; the existing amount is shown (incomplete)"] else []) ++
+    ["1100 withholding: current-year statutory scope and inherited citation are not verified; the existing amount is shown (grade C)"] else []) ++
   (if has true then
-    ["1200 withholding: current-year statutory scope and inherited citation are not verified; the existing amount is shown (incomplete)"] else []) ++
+    ["1200 withholding: current-year statutory scope and inherited citation are not verified; the existing amount is shown (grade C)"] else []) ++
   (if positive .services false then
-    ["1100 services withholding: management-service status and current-year scope are not determined; the existing amount is shown (incomplete)"] else []) ++
+    ["1100 services withholding: management-service status and current-year scope are not determined; the existing amount is shown (grade C)"] else []) ++
   (if positive .services true then
-    ["1200 services withholding: management-service status and current-year scope are not determined; the existing amount is shown (incomplete)"] else [])
+    ["1200 services withholding: management-service status and current-year scope are not determined; the existing amount is shown (grade C)"] else [])
 
 /-- Separate company income records are not folded into the supplied profit base. -/
 def companyIncomeScope (g : CanonGlobal) : List String :=
-  if g.entity == .company && (arrField g.raw "incomes").any (fun i => intField i "amount" != 0) then
-    ["1200 company income records: not separately added to company profit; verify whether applicable amounts are already included (incomplete)"]
+  if g.entity == .company && (TaxKernel.K.«incomes».arr g.raw).any (fun i => TaxKernel.K.«amount».int i != 0) then
+    ["1200 company income records: not separately added to company profit; verify whether applicable amounts are already included (grade C)"]
   else []
 
 /-- The supplied company profit may already include interest-related adjustments. -/
 def companyInterestScope (g : CanonGlobal) : List String :=
   if g.entity == .company && 0 < g.company.interestExpense then
-    ["1200 company interest deduction: applicability and limitation treatment not determined; verify supplied profit and add-backs (incomplete)"]
+    ["1200 company interest deduction: applicability and limitation treatment not determined; verify supplied profit and add-backs (grade C)"]
   else []
 
 /-- The company profit base does not separately resolve dividend or share-gain treatment. -/
 def companyCapitalScope (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  let c := match g.raw.getObjVal? "company" with | .ok j => j | .error _ => Json.null
-  (if intField c "dividendsReceived" != 0 then
-    ["1200 company dividend treatment: not modelled; verify whether the supplied profit includes the dividend (incomplete)"] else []) ++
-  (if intField c "shareGain" != 0 then
-    ["1200 company share-gain treatment: not modelled; verify whether the supplied profit includes the gain (incomplete)"] else []) ++
-  (if intField c "liquidationGain" != 0 then
-    ["1200 company liquidation-gain treatment: not modelled; verify whether the supplied profit includes the gain (incomplete)"] else [])
+  let c := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | .error _ => Json.null
+  (if TaxKernel.K.«dividendsReceived».int c != 0 then
+    ["1200 company dividend treatment: not modelled; verify whether the supplied profit includes the dividend (grade C)"] else []) ++
+  (if TaxKernel.K.«shareGain».int c != 0 then
+    ["1200 company share-gain treatment: not modelled; verify whether the supplied profit includes the gain (grade C)"] else []) ++
+  (if TaxKernel.K.«liquidationGain».int c != 0 then
+    ["1200 company liquidation-gain treatment: not modelled; verify whether the supplied profit includes the gain (grade C)"] else [])
 
 /-- Cite the read 2026 wage schedule and identify unmodelled PIT placeholders. -/
 def pit2026Citations (m : GlobalModel) (j : Json) : List Charge :=
@@ -217,7 +219,7 @@ def pit2026Citations (m : GlobalModel) (j : Json) : List Charge :=
 def whtCitationScope (f : Family) : Family :=
   { f with run := fun args g before => (f.run args g before).map fun ch =>
     if ch.bearer == .withheld && ch.statute.startsWith "Income Tax Act 1990 ss. 9, 90, 117, 121:" then
-      { ch with statute := ch.statute ++ "; historical citation and current-year application are unverified (incomplete)" }
+      { ch with statute := ch.statute ++ "; historical citation and current-year application are unverified (grade C)" }
     else ch }
 
 def withMF (m : GlobalModel) : GlobalModel :=
@@ -227,7 +229,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
     -- These absences have no cited provision; leave the headings unread.
     absent := m.absent.filter (fun a => !([.sscEmployer, .payroll, .propertyRecurrent, .wealth, .estate] : List Oecd).contains a.oecd),
     -- The removed absence claims make this inherited count inaccurate.
-    notes := m.notes.filter (fun n => n != "KI P7: 4 cited absences, 2 levied taxes not modelled"),
+    notes := m.notes.filter (fun n => n != "KI P7: 4 cited absences, 2 levied taxes not modelled (C)"),
     -- Restore 2026 consumption scope notes dropped by the dated plan.
     unsupported := fun args g =>
       ((m.unsupported args g ++ gradeC m g ++ vatScope g ++ vatRegistrationScope g ++ vatYearScope m g ++ vatInputCreditScope g ++ companyNonresidentScope g ++ whtScope g ++ companyIncomeScope g ++ companyInterestScope g ++ companyCapitalScope g ++

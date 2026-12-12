@@ -2,6 +2,8 @@ import PTTax.Household
 import PtGlobal.HomeLoan
 import PtGlobal.ActivePension
 import PtGlobal.ParallelEmployment
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # The contract: canonical household in, one output line out -/
 
@@ -10,16 +12,16 @@ open TaxKernel Lean
 
 def toPersons (c : Canon) : List Person :=
   let n := c.adults.length
-  let rawAdults := arrField c.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr c.raw
   let share (x : Int) (i : Nat) : Int := if n = 2 then (if i = 0 then half1 x else half2 x) else x
   c.adults.zipIdx.map fun (a, i) =>
     let rawAdult := rawAdults[i]?.getD Json.null
     let cashWages := (c.int? (if i = 0 then "pt_wagesCents1" else "pt_wagesCents2")).getD (eur a.wages)
-    let shareDiscount := eur (pos (intField rawAdult "pt_taxableShareDiscount"))
+    let shareDiscount := eur (pos (TaxKernel.K.«pt_taxableShareDiscount».int rawAdult))
     let dated := c.year == 2025 || c.year == 2026
     let pensionAssessment := if dated then PtGlobal.ActivePension.assess rawAdult cashWages else none
     let valuedCar := if dated then PtGlobal.VehicleUse.incomeCents? rawAdult else none
-    let taxableCar := valuedCar.getD (eur (pos (intField rawAdult "pt_taxableCarBenefit")))
+    let taxableCar := valuedCar.getD (eur (pos (TaxKernel.K.«pt_taxableCarBenefit».int rawAdult)))
     let wages := cashWages + shareDiscount + taxableCar
     let nonresident := dated && PtGlobal.NonresidentIncome.isNonresident rawAdult
     let wageSource := PtGlobal.NonresidentIncome.domestic rawAdult "pt_wageSourceCountry"
@@ -33,10 +35,10 @@ def toPersons (c : Canon) : List Person :=
         valuedCar.map fun _ => ssEmployee (cashWages + PtGlobal.ActivePension.carCents rawAdult),
       parallelServicesDue := PtGlobal.ParallelEmployment.serviceDue? rawAdult c.year cashWages (eur a.selfEmployment) independentBasePct tsuIndependent,
       exemptIndependent := dated && PtGlobal.ActivePension.independentExempt rawAdult, selfEmp := eur a.selfEmployment, pension := if nonresident then 0 else eur a.pension, age := a.age,
-      otherServiceReceipts := eur (intField rawAdult "pt_otherServiceReceipts"),
-      accountingProfit := eur (intField rawAdult "pt_accountingProfit"),
-      accountingAssessmentPriorProfit := ((rawAdult.getObjVal? "pt_accountingAssessmentPriorProfit").bind Json.getInt?).toOption.map eur,
-      independentFullYearDue := boolField rawAdult "pt_independentFullYearDue",
+      otherServiceReceipts := eur (TaxKernel.K.«pt_otherServiceReceipts».int rawAdult),
+      accountingProfit := eur (TaxKernel.K.«pt_accountingProfit».int rawAdult),
+      accountingAssessmentPriorProfit := ((rawAdult.getObjVal? TaxKernel.K.«pt_accountingAssessmentPriorProfit».name).bind Json.getInt?).toOption.map eur,
+      independentFullYearDue := TaxKernel.K.«pt_independentFullYearDue».bool rawAdult,
       jovemYear := (c.int? (if i = 0 then "pt_jovemYear1" else "pt_jovemYear2")).getD 0,
       interest := share (eur c.interest) i, dividends := share (eur c.dividends) i,
       gains := share (eur c.capitalGains) i, rent := share (eur c.rentalIncome) i }
@@ -57,9 +59,9 @@ def units (c : Canon) (args : List String) : List String :=
 
 def englobFrom (args : List String) (c : Canon) : List Englob :=
   if args.contains "--no-englobamento" then [{}] else
-    let capital := boolField c.raw "pt_englobCapital"  -- CIRS art. 71.º n.º 9: “por opção dos respetivos titulares”.
-    let gains := boolField c.raw "pt_englobGains"  -- CIRS art. 72.º n.º 13: “podem ser englobados por opção”.
-    let rent := boolField c.raw "pt_englobRent"  -- CIRS art. 72.º n.º 13: “podem ser englobados por opção dos respetivos titulares”.
+    let capital := TaxKernel.K.«pt_englobCapital».bool c.raw  -- CIRS art. 71.º n.º 9: “por opção dos respetivos titulares”.
+    let gains := TaxKernel.K.«pt_englobGains».bool c.raw  -- CIRS art. 72.º n.º 13: “podem ser englobados por opção”.
+    let rent := TaxKernel.K.«pt_englobRent».bool c.raw  -- CIRS art. 72.º n.º 13: “podem ser englobados por opção dos respetivos titulares”.
     let explicitElections := c.year == 2025 || c.year == 2026
     englobOptions.filter fun election => election.capital == capital &&
       (!explicitElections || (election.gains == gains && election.rent == rent))

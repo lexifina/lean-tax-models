@@ -1,21 +1,24 @@
 import BrGlobal.Pit
 import TaxKernel.Global2.Employer
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# Brazil 2025: employer social security contribution (2200); RAT and third-party contributions incomplete
+# Brazil 2025: employer social security contribution (2200); RAT and third-party contributions grade C
 
-Source: Lei 8.212/1991, compiled text (planalto.gov.br `l8212cons.htm`, copy of 2025-07-04).
+Source: Lei 8.212/1991, compiled text (planalto.gov.br `l8212cons.htm`, an archived copy 2025-07-04; `br/law/`).
 * **art. 22**: "A contribuição a cargo da empresa, destinada à Seguridade Social ... é de: I - vinte por cento sobre o
   total das remunerações pagas, devidas ou creditadas a qualquer título, durante o mês, aos segurados empregados".
-  No ceiling applies to the employer's 20 %.
+  No ceiling applies to the employer's 20 %. Grade A.
 * Not modelled (listed): art. 22 II (RAT/GILRAT 1, 2 or 3 % by risk, times the FAP), the contributions to third parties
   (salário-educação 2.5 %, Sistema S, INCRA), the Simples Nacional and payroll-relief (desoneração, Lei 14.973/2024)
-  regimes. FGTS (8 %) is a deposit in account, not a tax.
+  regimes. FGTS (8 %) is a deposit in the worker's account, not a tax.
 
-Added **RAT/GILRAT**, Lei 8.212 art. 22 II (Lei 9.732/1998 wording): 1 %, 2 % or 3 % by
+Added in pass 3: **RAT/GILRAT**, Lei 8.212 art. 22 II (Lei 9.732/1998 wording; `br/law/l8212cons.txt`): 1 %, 2 % or 3 % by
 the accident risk of the employer's main activity; no RAT rate is selected without a stated risk class. The FAP
 multiplier (0.5-2, Lei 10.666 art. 10) is not applied. Explicit classes 1, 2 and 3 use art. 22 II a/b/c. **Salário-educação**, Lei 9.424/1996 art. 15 (planalto, fetched 2026-11-21;
-): 2.5 % of the remuneration of employees. Sistema S (SENAI/SESI/SENAC/SESC/SEBRAE) and INCRA
+`br/law/l9424.htm`): 2.5 % of the remuneration of employees, grade A. Sistema S (SENAI/SESI/SENAC/SESC/SEBRAE) and INCRA
 depend on the employer's sector and are not modelled.
 
 **P7 triage pass (2026-11-21).** (1) **Re-filed to 3000**: the OECD Brazil table books the salário-educação ("Payroll-based
@@ -47,10 +50,10 @@ company is outside Simples CPP aggregation and other payroll relief. The aggrega
 def contractorEligible (g : CanonGlobal) : Bool :=
   -- LC 123/2006 art. 13 VI includes Lei 8.212/1991 art. 22 (incisos I–III) inside Simples Nacional CPP
   -- for non-Anexo IV activities; exclude both "simplesNacional" and "simples" regime strings/flags.
-  let c := g.raw.getObjValD "company"
-  let reg := strField g.raw "regime"
-  let cReg := strField c "regime"
-  strField c "socialContributionRegime" == "ordinary"
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  let reg := TaxKernel.K.«regime».str g.raw
+  let cReg := TaxKernel.K.«regime».str c
+  TaxKernel.K.«socialContributionRegime».str c == "ordinary"
     && reg != "simplesNacional" && reg != "simples"
     && cReg != "simplesNacional" && cReg != "simples"
     && !(strList c "flags").contains "simplesNacional" && !(strList c "flags").contains "simples"
@@ -61,12 +64,12 @@ when top-level `insuredIndividualServiceRemuneration` is absent/zero) to insured
 (Lei nº 8.212/1991 art. 22 caput & III, redação Lei nº 9.876/1999, in force 2025 & 2026;
 held Planalto `l8212cons.htm`, SHA-256 f6360fe38512109450970c74972cc5ab55d808f07c634a64e50cd8ce479055bc). -/
 def insuredIndividualServicePaid (g : CanonGlobal) : Int :=
-  let c := g.raw.getObjValD "company"
-  let top := pos (intField c "insuredIndividualServiceRemuneration" 0)
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  let top := pos (TaxKernel.K.«insuredIndividualServiceRemuneration».int c 0)
   if top > 0 then top
   else
-    match c.getObjValD "divisions" with
-    | .arr xs => xs.foldl (fun acc d => acc + pos (intField d "insuredIndividualServiceRemuneration" 0)) 0
+    match c.getObjValD TaxKernel.K.«divisions».name with
+    | .arr xs => xs.foldl (fun acc d => acc + pos (TaxKernel.K.«insuredIndividualServiceRemuneration».int d 0)) 0
     | _ => 0
 
 def contractorF : Family :=
@@ -85,9 +88,15 @@ def contractorF : Family :=
 trabalho seja considerado leve" (2 % médio, 3 % grave): the lowest band is charged (the employer's activity is not an
 input). -/
 def rat : Contribution := { name := "RAT/GILRAT (risco leve)", sched := Schedule.flat 100 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem rat_valid : TaxKernel.Contribution.wf rat = true := by decide
 /-- Lei 9.424/1996 art. 15: "O Salário-Educação ... é calculado com base na alíquota de 2,5% (dois e meio por cento)
 sobre o total de remunerações pagas ou creditadas ... aos segurados empregados". -/
 def salEdu : Contribution := { name := "Salário-educação", sched := Schedule.flat 250 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem salEdu_valid : TaxKernel.Contribution.wf salEdu = true := by decide
 /-- Lei 8.212/1991 art. 22 II (a)-(c), wording of Lei 9.732/1998:
 https://www.planalto.gov.br/ccivil_03/leis/l8212cons.htm
 The Câmara current consolidated text says “a) 1% (um por cento) ... risco ... leve”,
@@ -162,9 +171,9 @@ def notes : List String := []
 
 def isSimplesCompany (g : CanonGlobal) : Bool :=
   if g.entity != .company then false else
-  let c := g.raw.getObjValD "company"
-  let reg := strField g.raw "regime"
-  let cReg := strField c "regime"
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  let reg := TaxKernel.K.«regime».str g.raw
+  let cReg := TaxKernel.K.«regime».str c
   reg == "simplesNacional" || reg == "simples"
     || cReg == "simplesNacional" || cReg == "simples"
     || (strList c "flags").contains "simplesNacional" || (strList c "flags").contains "simples"
@@ -184,6 +193,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     "individual service providers: company art. 22 III contribution not computed; ordinary employer contribution regime must be asserted separately from Simples or payroll relief"
 
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard inssEmp 100000 == 20000
 #guard rat.amount 100000 == 1000
 #guard ((ratForRisk "2").map (·.amount 100000)) == some 2000

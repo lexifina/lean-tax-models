@@ -1,5 +1,7 @@
 import MhGlobal.Model
 import TaxKernel.Global2.ExciseRule
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Statutory excise classification
 
@@ -10,37 +12,37 @@ Only `.excise` charges are taken from the adjusted run; VAT and every other char
 namespace MhGlobal.ExciseConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def consumptionJs (g : CanonGlobal) : List Json := (arrField g.raw "consumption").toList
+def consumptionJs (g : CanonGlobal) : List Json := (TaxKernel.K.«consumption».arr g.raw).toList
 
 def exciseClass (j : Json) : String :=
-  let selected := strField j "exciseGood"
-  if selected == "" then strField j "good" else selected
+  let selected := TaxKernel.K.«exciseGood».str j
+  if selected == "" then TaxKernel.K.«good».str j else selected
 
 /-- Excise Tax Act 2025 Second Schedule: a traveller's personal allowance is 300 cigarettes,
 75 cigars, or 8 ounces (226.796 grams) of smoking tobacco. Canonical physical quantities use
 thousandths of a unit. -/
 def travellerPersonalExempt (j : Json) : Bool :=
-  if !boolField j "exciseTravellerPersonalUse" then false else
+  if !TaxKernel.K.«exciseTravellerPersonalUse».bool j then false else
   match exciseClass j with
-  | "cigarettes" => decide (intField j "quantity" ≤ 300000)
-  | "cigar" => decide (intField j "quantity" ≤ 75000)
-  | "tobaccoOther" => decide (intField j "massG" ≤ 226796)
+  | "cigarettes" => decide (TaxKernel.K.«quantity».int j ≤ 300000)
+  | "cigar" => decide (TaxKernel.K.«quantity».int j ≤ 75000)
+  | "tobaccoOther" => decide (TaxKernel.K.«massG».int j ≤ 226796)
   | _ => false
 
 def statutoryExempt (j : Json) : Bool :=
-  boolField j "exciseExempt" || boolField j "export" || travellerPersonalExempt j
+  TaxKernel.K.«exciseExempt».bool j || TaxKernel.K.«export».bool j || travellerPersonalExempt j
 
 def adjustedSpend (s : Spend) (j : Json) : Spend :=
   if statutoryExempt j then { s with amount := 0, quantity := 0 }
-  else match j.getObjVal? "exciseGood" with
+  else match j.getObjVal? TaxKernel.K.«exciseGood».name with
     | .ok (.str good) => { s with good := Good.ofString good }
     | _ => s
 
 def adjustedJson (j : Json) : Json :=
-  let j := if statutoryExempt j then j.setObjVal! "massG" (toJson (0 : Int)) else j
-  match j.getObjVal? "exciseGood" with
+  let j := if statutoryExempt j then j.setObjVal! TaxKernel.K.«massG».name (toJson (0 : Int)) else j
+  match j.getObjVal? TaxKernel.K.«exciseGood».name with
   | .ok (.str good) =>
-      if Good.ofString good == .other && good != "other" then j.setObjVal! "sub" (.str good) else j
+      if Good.ofString good == .other && good != "other" then j.setObjVal! TaxKernel.K.«sub».name (.str good) else j
   | _ => j
 
 def align : List Spend → List Json → List Spend
@@ -48,12 +50,12 @@ def align : List Spend → List Json → List Spend
   | ss, _ => ss
 
 def active (g : CanonGlobal) : Bool :=
-  (consumptionJs g).any fun j => statutoryExempt j || (strField j "exciseGood" != "")
+  (consumptionJs g).any fun j => statutoryExempt j || (TaxKernel.K.«exciseGood».str j != "")
 
 def adjusted (g : CanonGlobal) : CanonGlobal :=
   let js := consumptionJs g
   { g with consumption := align g.consumption js,
-           raw := g.raw.setObjVal! "consumption" (Json.arr (js.map adjustedJson).toArray) }
+           raw := g.raw.setObjVal! TaxKernel.K.«consumption».name (Json.arr (js.map adjustedJson).toArray) }
 
 def wrapFamily (f : Family) : Family :=
   if f.covers.contains .excise then

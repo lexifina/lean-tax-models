@@ -1,12 +1,14 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MhGlobal.FoodEntry
 open Lean TaxKernel TaxKernel.Global
 
-def items (entry : Json) := (arrField entry "items").toList
+def items (entry : Json) := (TaxKernel.K.«items».arr entry).toList
 
-def sugar (line : Json) := strField line "good" == "food" &&
-  ["sugar", "sugarConfectionery"].contains (strField line "sub")
+def sugar (line : Json) := TaxKernel.K.«good».str line == "food" &&
+  ["sugar", "sugarConfectionery"].contains (TaxKernel.K.«sub».str line)
 
 def amount (record : Json) (key : String) : Option Int := do
   let value ← (record.getObjVal? key).toOption
@@ -19,7 +21,7 @@ def fieldOr (record : Json) (key fallback : String) :=
   | .ok value => value.getStr?.toOption.getD "?"
 
 def staple (line : Json) : Bool :=
-  strField line "good" == "food" && ["rice", "flour"].contains (strField line "sub") &&
+  TaxKernel.K.«good».str line == "food" && ["rice", "flour"].contains (TaxKernel.K.«sub».str line) &&
     ["reliefClaim", "exciseGood", "consumptionTaxTreatment", "supplyCategory"].all (fun key => (fieldOr line key "").isEmpty)
 
 structure Values where
@@ -82,7 +84,7 @@ def decideEntry (year : Nat) (defaultDate : String) (entry : Json) : Decision :=
   let some other := reported | return .unresolved "the total other duties or taxes liable on the same consignment is missing; no low-value relief or net duty determined"
   return .clear base (cents + other ≤ 2000)
 
-def entryList (g : CanonGlobal) := (arrField g.raw "customsEntries").toList
+def entryList (g : CanonGlobal) := (TaxKernel.K.«customsEntries».arr g.raw).toList
 
 def statutory := "48 MIRC ch. 2 §§204, 206(1)(c), 212; Schedule 1 General Note (4)–(5), item 1, definition (2)(a): ordinary sugar consignment; 5% of declared customs value (CIF; aircraft FOB). Whole-dollar presentation after the consignment test."
 
@@ -96,11 +98,11 @@ def charges (g : CanonGlobal) : List Charge := (entryList g).zipIdx.filterMap fu
   | _ => none
 
 def overlappingBasket (g : CanonGlobal) (entry : Json) (date : String) : Bool :=
-  (g.consumption.zip (arrField g.raw "consumption").toList).any fun (spend, line) =>
+  (g.consumption.zip (TaxKernel.K.«consumption».arr g.raw).toList).any fun (spend, line) =>
     let day := fieldOr line "date" ((g.str? "date").getD "")
     let sub := fieldOr line "sub" ""
     let possible := sub.isEmpty || ((items entry).any sugar && sugar line) ||
-      (items entry).any (fun item => staple item && strField item "sub" == sub)
+      (items entry).any (fun item => staple item && TaxKernel.K.«sub».str item == sub)
     spend.good == .food && spend.amount > 0 && possible &&
       jsonBool? line "imported" != some false && (day == date || day.isEmpty || !validDate g.year day)
 
@@ -138,7 +140,7 @@ def borderNotesFor (g : CanonGlobal) (entry : Json) (index : Nat) (date : String
   return []
 
 def notes (g : CanonGlobal) : List String := Id.run do
-  let raw := g.raw.getObjVal? "customsEntries"
+  let raw := g.raw.getObjVal? TaxKernel.K.«customsEntries».name
   if raw.isOk && !raw.toOption.any (fun value => value.getArr?.isOk) then
     return ["Import duty, customs entries: expected a list of complete consignments; duty not computed."]
   let entries := (entryList g).zipIdx.flatMap fun (entry, index) => Id.run do
@@ -152,7 +154,7 @@ def notes (g : CanonGlobal) : List String := Id.run do
       if g.year == 2026 && date.isEmpty then
         return [prefix_ ++ "separate consumption tax on a taxable import from October 1, 2026 is not computed from this duty entry (§§7, 909, 928–929, 959); a retail basket charge is not the border assessment."]
       return []
-  let basket := (g.consumption.zip (arrField g.raw "consumption").toList).zipIdx.filterMap fun ((_, line), index) => Id.run do
+  let basket := (g.consumption.zip (TaxKernel.K.«consumption».arr g.raw).toList).zipIdx.filterMap fun ((_, line), index) => Id.run do
     if !sugar line || jsonBool? line "imported" != some true then return none
     let some base := amount line "customsValue" | return none
     return some s!"Import duty, sugar basket line {index + 1}: ordinary Schedule 1 tariff before relief is {base * 5} US cents on the declared value. The retail basket does not establish a separate liability of this buyer as consignee."

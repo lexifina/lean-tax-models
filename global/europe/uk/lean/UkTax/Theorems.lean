@@ -16,6 +16,7 @@ runs (RESULTS.md).
 namespace UkTax
 
 /-! ## 1. The s. 25(2) search -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem bestStep_cases (f : Int → Int → Int) (ok : Int → Int → Bool) (d c : Int × Int) :
     (bestStep f ok d c = c ∧ ok c.1 c.2 = true) ∨ bestStep f ok d c = d := by
@@ -24,6 +25,7 @@ theorem bestStep_cases (f : Int → Int → Int) (ok : Int → Int → Bool) (d 
   · next hc => simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact Or.inl ⟨rfl, hc.1⟩
   · exact Or.inr rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The search returns the usual-order allocation or a feasible candidate. -/
 theorem bestSlices_mem (f : Int → Int → Int) (ok : Int → Int → Bool) (cs : List (Int × Int)) :
     ∀ dflt : Int × Int, bestSlices f ok dflt cs = dflt ∨
@@ -40,6 +42,7 @@ theorem bestSlices_mem (f : Int → Int → Int) (ok : Int → Int → Bool) (cs
       · rw [h1]; exact Or.inr ⟨List.mem_cons_self .., h2⟩
       · exact Or.inl h1
     · exact Or.inr ⟨List.mem_cons_of_mem _ hm, hok⟩
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem bestSlices_forced (f : Int → Int → Int) (ok : Int → Int → Bool) (cs : List (Int × Int))
     (v dflt : Int × Int) (hd : dflt = v) (hall : ∀ c : Int × Int, ok c.1 c.2 = true → c = v) :
@@ -48,6 +51,7 @@ theorem bestSlices_forced (f : Int → Int → Int) (ok : Int → Int → Bool) 
   · rw [h, hd]
   · exact hall _ hok
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With only non-savings income the allocation is forced: everything left after the deductions is non-savings. -/
 theorem allocate_ns (p : Params) (r : Reading) (l : Limits) (sc : Option ScotLimits) (N ded g : Int) (_hN : 0 ≤ N) :
     allocate p r l sc N 0 0 ded g = (N - min (pos ded) N, N - min (pos ded) N, N - min (pos ded) N) := by
@@ -63,12 +67,14 @@ theorem allocate_ns (p : Params) (r : Reading) (l : Limits) (sc : Option ScotLim
     simp only [Prod.mk.injEq] at hc ⊢
     unfold pos at hc ⊢
     omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem savingsAllowance_nonneg (p : Params) (r : Reading) (l : Limits) (c1 c2 t : Int)
     (h0 : 0 ≤ p.psaBasic) (h1 : 0 ≤ p.psaHigher) (h2 : 0 ≤ p.psaAdditional) :
     0 ≤ savingsAllowance p r l c1 c2 t := by
   unfold savingsAllowance gbp; split <;> (try split) <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With no savings and no dividends, Step 4 charges the non-savings slice only. -/
 theorem charged_ns_tax (p : Params) (r : Reading) (l : Limits) (t : Int)
     (h0 : 0 ≤ p.psaBasic) (h1 : 0 ≤ p.psaHigher) (h2 : 0 ≤ p.psaAdditional) (hd : 0 ≤ p.dividendAllowance) :
@@ -114,6 +120,7 @@ structure NsOnly (x : Person) : Prop where
   cc : x.claimContrib = 0
   bl : x.blind = false
   sc : x.scottish = false
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem relieved_zero (p : Params) (x : Person) (hc : x.claimContrib = 0) (hr : x.rasGross = 0) :
     relievedContributions p x = (0, 0) := by
@@ -122,15 +129,18 @@ theorem relieved_zero (p : Params) (x : Person) (hc : x.claimContrib = 0) (hr : 
   · rfl
   · simp only [hc, hr, Prod.mk.injEq]
     unfold Person.relevantEarnings pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem nsTax_nonneg (N : Int) : 0 ≤ nsTax p2025 N := by
   unfold nsTax
   exact Int.add_nonneg (Int.add_nonneg (Int.mul_nonneg (by decide) (overlap_nonneg ..))
     (Int.mul_nonneg (by decide) (overlap_nonneg ..))) (Int.mul_nonneg (by decide) (above_nonneg ..))
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 @[simp] theorem pos_zero : pos 0 = 0 := rfl
 @[simp] theorem min_zero_pos (a : Int) : min 0 (pos a) = 0 := by unfold pos; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Bridge.** For an individual with non-savings income only (and no elections), under any reading, the model's
 liability (Steps 1–7) is `nsTax` of that income. -/
 theorem liability_nsOnly (r : Reading) (x : Person) (hx : NsOnly x) :
@@ -167,6 +177,7 @@ theorem liability_nsOnly (r : Reading) (x : Person) (hx : NsOnly x) :
 above). -/
 def class1Of (y : Int) : Int := 800 * overlap 0 (100 * y) 1257000 5027000 + 200 * above 0 (100 * y) 5027000
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Primary Class 1 contributions, as the model computes them (annual earnings period). -/
 theorem class1_eq (r : Reading) (x : Person) (e : Elections) :
     (personCalc p2025 r x e).class1 = if x.age < 66 then class1Of (pos x.employment) else 0 := by
@@ -182,17 +193,21 @@ def step3 (N : Int) : Int := pos (N - 100 * pos (-((-(2514000 - pos (N - 1000000
 /-- Tax on Step 3 income `t` at 20 / 40 / 45 % (limits £37,700 and £125,140), in ticks. -/
 def bandTax (t : Int) : Int :=
   2000 * overlap 0 t 0 3770000 + 4000 * overlap 0 t 3770000 12514000 + 4500 * above 0 t 12514000
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem nsTax_2025 (N : Int) : nsTax p2025 N = bandTax (step3 N) := rfl
 
 theorem step3_mono (N N' : Int) (h : N ≤ N') : step3 N ≤ step3 N' := by
   unfold step3 pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem step3_le (N : Int) (h : 0 ≤ N) : 0 ≤ step3 N ∧ step3 N ≤ N := by
   unfold step3 pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem overlap0_mono (lo hi t t' : Int) (h : t ≤ t') : overlap 0 t lo hi ≤ overlap 0 t' lo hi := by
   unfold overlap pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem above0_mono (lo t t' : Int) (h : t ≤ t') : above 0 t lo ≤ above 0 t' lo := by
   unfold above pos; omega
 
@@ -203,11 +218,13 @@ theorem bandTax_mono (t t' : Int) (h : t ≤ t') : bandTax t ≤ bandTax t' := b
   have h3 := Int.mul_le_mul_of_nonneg_left (above0_mono 12514000 t t' h) (show (0:Int) ≤ 4500 by decide)
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The three bands add up to the Step 3 income. -/
 theorem bands_sum (t : Int) (h : 0 ≤ t) :
     overlap 0 t 0 3770000 + overlap 0 t 3770000 12514000 + above 0 t 12514000 = t := by
   unfold overlap above pos; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Between two Step 3 incomes the tax rises by at most 45 % of the difference... -/
 theorem bandTax_lip45 (t t' : Int) (h0 : 0 ≤ t) (h : t ≤ t') : bandTax t' - bandTax t ≤ 4500 * (t' - t) := by
   unfold bandTax
@@ -224,6 +241,7 @@ theorem bandTax_lip45 (t t' : Int) (h0 : 0 ≤ t) (h : t ≤ t') : bandTax t' - 
   generalize above 0 t' 12514000 = c' at *
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- ...and by at most 40 % of it when the higher Step 3 income is within the higher rate limit. -/
 theorem bandTax_lip40 (t t' : Int) (h0 : 0 ≤ t) (h : t ≤ t') (hh : t' ≤ 12514000) :
     bandTax t' - bandTax t ≤ 4000 * (t' - t) := by
@@ -242,6 +260,7 @@ theorem bandTax_lip40 (t t' : Int) (h0 : 0 ≤ t) (h : t ≤ t') (hh : t' ≤ 12
   generalize overlap 0 t' 3770000 12514000 = b' at *
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- In the higher-rate band the tax is a fixed amount plus 40 % of the Step 3 income above £37,700. -/
 theorem bandTax_higher (t : Int) (h1 : 3770000 ≤ t) (h2 : t ≤ 12514000) :
     bandTax t = 2000 * 3770000 + 4000 * (t - 3770000) := by
@@ -249,6 +268,7 @@ theorem bandTax_higher (t : Int) (h1 : 3770000 ≤ t) (h2 : t ≤ 12514000) :
   have e2 : overlap 0 t 3770000 12514000 = t - 3770000 := by unfold overlap pos; omega
   have e3 : above 0 t 12514000 = 0 := by unfold above pos; omega
   unfold bandTax; rw [e1, e2, e3]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem bandTax_additional (t : Int) (h1 : 12514000 ≤ t) :
     bandTax t = 2000 * 3770000 + 4000 * (12514000 - 3770000) + 4500 * (t - 12514000) := by
@@ -259,11 +279,13 @@ theorem bandTax_additional (t : Int) (h1 : 12514000 ≤ t) :
 
 /-! ## 4. Monotonicity -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Income tax is non-decreasing in income** for every individual with non-savings income only. -/
 theorem nsTax_mono (N N' : Int) (h : N ≤ N') : nsTax p2025 N ≤ nsTax p2025 N' := by
   rw [nsTax_2025, nsTax_2025]
   exact bandTax_mono _ _ (step3_mono N N' h)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The same, stated on the model: two individuals with non-savings income only, the one with more pays no less. -/
 theorem liability_mono_nsOnly (r : Reading) (x x' : Person) (hx : NsOnly x) (hx' : NsOnly x')
     (h : x.nonSavings ≤ x'.nonSavings) :
@@ -274,6 +296,7 @@ theorem liability_mono_nsOnly (r : Reading) (x x' : Person) (hx : NsOnly x) (hx'
 
 /-! ## 5. The personal allowance taper: the 60 % band, exactly -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The 60 % band.** For income from £100,000 to £125,140, every £2 more costs exactly £1.20 of income tax (60 %):
 £2 of income plus £1 of personal allowance lost, all at 40 %. In ticks (1/10 000 penny). -/
 theorem taper_60 (y : Int) (h1 : 100000 ≤ y) (h2 : y + 2 ≤ 125140) :
@@ -287,6 +310,7 @@ theorem taper_60 (y : Int) (h1 : 100000 ≤ y) (h2 : y + 2 ≤ 125140) :
   rw [e1, e2, a3]
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Pound by pound the 60 % is 40 % and 80 % in turn: the allowance is "rounded up" to a whole pound (s. 35(3)), so
 it falls by £1 on every second pound. -/
 theorem taper_one_pound (y : Int) (h1 : 100000 ≤ y) (h2 : y + 1 ≤ 125140) :
@@ -302,6 +326,7 @@ theorem taper_one_pound (y : Int) (h1 : 100000 ≤ y) (h2 : y + 1 ≤ 125140) :
   rw [e1, e2]
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Below the taper (£50,270 to £100,000) each £1 costs 40p. -/
 theorem below_taper_40 (y : Int) (h1 : 50270 ≤ y) (h2 : y + 1 ≤ 100000) :
     nsTax p2025 (100 * (y + 1)) - nsTax p2025 (100 * y) = 400000 := by
@@ -313,6 +338,7 @@ theorem below_taper_40 (y : Int) (h1 : 50270 ≤ y) (h2 : y + 1 ≤ 100000) :
   rw [e1, e2, a1, a2]
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- From £125,140 (no allowance left) each £1 costs 45p. -/
 theorem above_taper_45 (y : Int) (h1 : 125140 ≤ y) :
     nsTax p2025 (100 * (y + 1)) - nsTax p2025 (100 * y) = 450000 := by
@@ -324,6 +350,7 @@ theorem above_taper_45 (y : Int) (h1 : 125140 ≤ y) :
   rw [e1, e2, a1, a2]
   omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **The band is exactly £100,000 to £125,140**: the £2 below it cost 80p (40 %), the £2 from £125,140 cost 90p
 (45 %), and the allowance is £12,570 at £100,000 and nil at £125,140. -/
 theorem taper_band_exact :
@@ -341,6 +368,7 @@ theorem taper_band_exact :
     simp only [show (125140 : Int) + 1 = 125141 by decide, show (125141 : Int) + 1 = 125142 by decide] at u v
     omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **s. 10(5A) is drafted so the additional rate starts where the allowance ends**: for any year whose higher rate
 limit is the formula (twice the allowance plus the income limit), the allowance is nil at the higher rate limit and £1
 two pounds below it. -/
@@ -352,6 +380,7 @@ theorem hrl_is_taper_end (p : Params) (h : p.hrlOverride = none) (hpa : 0 < p.pe
   unfold gbp pos ceilDiv
   constructor <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No notches for a wage earner**: each extra £1 of non-savings income adds between 0 and 80p of income tax, for
 every income. (The 80p is the taper band's every second pound.) -/
 theorem nsTax_step_le_80p (y : Int) (hy : 0 ≤ y) :
@@ -374,6 +403,7 @@ theorem nsTax_step_le_80p (y : Int) (hy : 0 ≤ y) :
     generalize bandTax (step3 (100 * (y + 1))) = B2 at *
     constructor <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Income tax never exceeds 45 % of income** for an individual with non-savings income only. -/
 theorem nsTax_le_45pct (N : Int) (h : 0 ≤ N) : nsTax p2025 N ≤ 4500 * N := by
   rw [nsTax_2025]
@@ -383,6 +413,7 @@ theorem nsTax_le_45pct (N : Int) (h : 0 ≤ N) : nsTax p2025 N ≤ 4500 * N := b
   omega
 
 /-! ## 6. With National Insurance: the combined marginal rate -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem class1Of_step (y : Int) (h : 50270 ≤ y) : class1Of (y + 1) - class1Of y = 20000 := by
   have e1 : overlap 0 (100 * y) 1257000 5027000 = 3770000 := by unfold overlap pos; omega
@@ -391,6 +422,7 @@ theorem class1Of_step (y : Int) (h : 50270 ≤ y) : class1Of (y + 1) - class1Of 
   have e4 : above 0 (100 * (y + 1)) 5027000 = 100 * y + 100 - 5027000 := by unfold above pos; omega
   unfold class1Of; rw [e1, e2, e3, e4]; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **62 %**: in the taper band an employee's income tax and Class 1 together take £1.24 of every £2. -/
 theorem taper_62_with_ni (y : Int) (h1 : 100000 ≤ y) (h2 : y + 2 ≤ 125140) :
     (nsTax p2025 (100 * (y + 2)) + class1Of (y + 2)) - (nsTax p2025 (100 * y) + class1Of y) = 1240000 := by
@@ -400,6 +432,7 @@ theorem taper_62_with_ni (y : Int) (h1 : 100000 ≤ y) (h2 : y + 2 ≤ 125140) :
   rw [show y + 1 + 1 = y + 2 by omega] at c2
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Below the taper an employee above the upper earnings limit pays 42 % (40 + 2), above it 47 % (45 + 2). -/
 theorem combined_42_47 (y : Int) :
     (50270 ≤ y → y + 1 ≤ 100000 →
@@ -411,6 +444,7 @@ theorem combined_42_47 (y : Int) :
   · intro h1; have := above_taper_45 y h1; have := class1Of_step y (by omega); omega
 
 /-! ## 7. The high income child benefit charge -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem hicbc_le_cb (a cb : Int) (hcb : 0 ≤ cb) : hicbc p2025 a cb ≤ cb := by
   unfold hicbc
@@ -426,6 +460,7 @@ theorem hicbc_le_cb (a cb : Int) (hcb : 0 ≤ cb) : hicbc p2025 a cb ≤ cb := b
     have e : 100 * C / 100 = C := by omega
     omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The charge never falls as adjusted net income rises. -/
 theorem hicbc_mono (a a' cb : Int) (hcb : 0 ≤ cb) (h : a ≤ a') : hicbc p2025 a cb ≤ hicbc p2025 a' cb := by
   unfold hicbc
@@ -446,6 +481,7 @@ theorem hicbc_mono (a a' cb : Int) (hcb : 0 ≤ cb) (h : a ≤ a') : hicbc p2025
     have := Int.ediv_le_ediv (show (0:Int) < 100 by decide) this
     omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Child benefit for 2025-26 by number of children (pence): 52 weeks × (£26.05 + £17.25 × (k − 1)). -/
 theorem child_benefit_k :
     childBenefit p2025 [5] = 135460 ∧ childBenefit p2025 [5, 3] = 225160 ∧
@@ -454,6 +490,7 @@ theorem child_benefit_k :
 /-- The charge (pounds) at adjusted net income £60,000 + £200 j, for child benefit `cb` (pence). -/
 def hicbcAt (cb : Int) (j : Nat) : Int := hicbc p2025 (100 * (60000 + 200 * (j : Int))) cb / 100
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Each £200 step of the charge.** Across £60,000–£80,000 the charge rises at each £200 by ⌊C/100⌋ or that plus £1,
 C being child benefit in whole pounds: £13 or £14 for one child, £22 or £23 for two, £31 or £32 for three, £40 or
 £41 for four; and the hundredth step completes the whole child benefit. -/
@@ -465,6 +502,7 @@ theorem hicbc_steps :
     hicbcAt 135460 100 = 1354 ∧ hicbcAt 404560 100 = 4045 ∧ hicbcAt 404560 0 = 0 := by
   decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The largest step is reached: £14, £23, £32 and £41 each occur. -/
 theorem hicbc_max_steps :
     (∃ j : Fin 100, hicbcAt 135460 (j + 1) - hicbcAt 135460 j = 14) ∧
@@ -473,6 +511,7 @@ theorem hicbc_max_steps :
     (∃ j : Fin 100, hicbcAt 404560 (j + 1) - hicbcAt 404560 j = 41) := by
   decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Income tax and Class 1 over any £200 inside £60,000–£80,000: £84 (40 % + 2 %). -/
 theorem it_ni_200_in_hicbc_band (y : Int) (h1 : 60000 ≤ y) (h2 : y + 200 ≤ 80000) :
     (nsTax p2025 (100 * (y + 200)) + class1Of (y + 200)) - (nsTax p2025 (100 * y) + class1Of y) = 84000000 := by
@@ -487,6 +526,7 @@ theorem it_ni_200_in_hicbc_band (y : Int) (h1 : 60000 ≤ y) (h2 : y + 200 ≤ 8
   have e4 : above 0 (100 * (y + 200)) 5027000 = 100 * y + 20000 - 5027000 := by unfold above pos; omega
   unfold class1Of; rw [b1, b2, a1, a2, e1, e2, e3, e4]; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The highest marginal rate an employee family faces, averaged over £200** (income tax + Class 1 + HICBC on
 the earner's wages, no other income): in the taper band £124 per £200 (62 %); in the HICBC band at most £84 + the
 largest charge step: £98 (49 %) with one child, £107 (53.5 %) with two, £116 (58 %) with three, **£125 (62.5 %) with
@@ -510,6 +550,7 @@ theorem highest_marginal_four_children (y : Int) (h1 : 100000 ≤ y) (h2 : y + 2
   · obtain ⟨j, hj⟩ := hicbc_max_steps.2.2.2
     exact ⟨j, by omega⟩
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **The £1 notch of the charge**: one child, adjusted net income £60,199 → £60,200: the charge goes from nil to £13
 (0 % → 1 % of £1,354). With four children the step at £79,999 → £80,000 is £41. -/
 theorem hicbc_notches :
@@ -520,6 +561,7 @@ theorem hicbc_notches :
 
 /-! ## 8. Tax never exceeds income — and when it does -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **An employee's income tax, Class 1 and child benefit charge never exceed the wages**, for any wages and up to
 30 children (pence; HICBC on the employee's own adjusted net income). -/
 theorem burden_le_wages (y : Int) (hy : 0 ≤ y) (cb : Int) (hcb0 : 0 ≤ cb) (hcb : cb ≤ 2800000) :
@@ -534,11 +576,13 @@ theorem burden_le_wages (y : Int) (hy : 0 ≤ y) (cb : Int) (hcb0 : 0 ≤ cb) (h
     · right; simp only [p2025, gbp] at *; omega
   rcases t4 with t4 | t4 <;> omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- 30 children's child benefit is within that bound (52 × (26.05 + 29 × 17.25) = £27,367.60). -/
 theorem cb_30_children : childBenefit p2025 (List.replicate 30 3) = 2736760 := by decide
 
 set_option maxRecDepth 100000
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **But the Gift Aid charge can exceed income** (s. 424): someone with no income who gives £800 under Gift Aid
 (£1,000 gross, £200 "treated as deducted") is charged £200. -/
 theorem giftaid_charge_exceeds_income :
@@ -548,6 +592,7 @@ theorem giftaid_charge_exceeds_income :
 
 /-! ## 9. Cliffs and notches (where net income falls as gross income rises) -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **The savings allowance cliff** (s. 12B): £1,000 of interest, wages £49,270 → £49,271. Step 3 income goes over
 the basic rate limit (£37,700); the allowance falls from £1,000 to £500; £1 more of wages costs £100.20 of tax. -/
 theorem psa_cliff :
@@ -555,6 +600,7 @@ theorem psa_cliff :
     - ticksToPence (personCalc p2025 Reading.hmrc { employment := 49270, interest := 1000 } {}).liability = 10020 := by
   decide
 
+-- provenance: official-example (cited, unverified)
 /-- **The savings allowance cliff at the additional rate**: £1,000 of interest, wages £124,140 → £124,141 (no personal
 allowance left): the allowance falls from £500 to nil; £1 more costs £200.45. -/
 theorem psa_cliff_additional :
@@ -562,6 +608,7 @@ theorem psa_cliff_additional :
     - ticksToPence (personCalc p2025 Reading.hmrc { employment := 124140, interest := 1000 } {}).liability = 20045 := by
   decide
 
+-- provenance: official-example (cited, unverified)
 /-- **The marriage allowance cliff** (s. 55B(2)(b)): a married couple, one with no income; the other earns £50,270
 (basic-rate taxpayer: £252 off) or £50,271 (one pound charged at the higher rate: no allowance). The couple's income
 tax rises by £252.40 for £1. -/
@@ -574,6 +621,7 @@ theorem ma_cliff :
 
 /-! ## 10. Findings as theorems -/
 
+-- provenance: official-example (cited, unverified)
 /-- **F1 (ITA 2007 s. 12B(8))**: wages £45,000 and interest £10,000. Only savings lie above the basic rate limit
 (s. 25(2) puts the allowance against savings so that non-savings income fills the basic band exactly). HMRC's
 reading: a higher-rate taxpayer, savings allowance £500, tax £9,232. The words ("charged at the higher rate, default
@@ -586,6 +634,7 @@ theorem f1_psa_literal :
     (personCalc p2025 { psaLiteral := true } { employment := 45000, interest := 10000 } {}).ch.psa = 100000 := by
   decide
 
+-- provenance: official-example (cited, unverified)
 /-- **F2 (FA 2004 s. 192(4))**: wages £50,000, dividends £10,000, a £10,000 gross pension contribution. HMRC's
 reading: the bands are extended and the dividends stay in the basic band: £8,317.25. The words (only "income tax at
 the higher rate or the additional rate" triggers the extension; the s. 25(2) search keeps the non-savings income
@@ -597,6 +646,7 @@ theorem f2_ras_literal :
       = 1065512 := by
   decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **Under the literal s. 192(4) income tax is not monotone**: with £37,700 of Step 3 non-savings income,
 £10,000 of dividends and a £10,000 contribution, £1 more of wages makes the non-savings income reach the higher rate,
 the extension switches on, and the tax falls from £10,746.25 to £8,371.70. -/
@@ -605,9 +655,10 @@ theorem f2_literal_not_monotone :
     < ticksToPence (personCalc p2025 { ras := .mainRatesOnly } { employment := 50270, dividends := 10000, rasGross := 10000 } {}).liability := by
   decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **F2b: the s. 192(4) condition is a cliff even on the generous reading.** Wages £50,270 (Step 3 income exactly
 the basic rate limit), gains £30,000, a £10,000 gross contribution. No income is charged at a higher rate, so the
-bands are not extended and all £27,000 of taxable gains bear 24 %. One more pound of wages is charged at the higher
+bands are not extended and the whole £27,000 of taxable gains bear 24 %. One more pound of wages is charged at the higher
 rate "apart from this section", the bands extend by £10,000 at once, £9,999 of gains fall to 18 %: income tax and CGT
 together fall by £599.74. Extending unconditionally (CG21204's wording; PolicyEngine) there is no cliff: the extra
 pound costs 20p of income tax and 6p of CGT. -/
@@ -620,14 +671,16 @@ theorem f2b_condition_cliff :
     ticksToPence (b'.liability + b'.cgt) - ticksToPence (a'.liability + a'.cgt) = 26 := by
   decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **s. 25(2) matters**: interest £5,000 and dividends £20,000. Setting the personal allowance against the dividends
-keeps all the interest in the starting rate band: tax £606.37; the usual order (allowance against savings first) would
+keeps the whole £5,000 of interest in the starting rate band: tax £606.37; the usual order (allowance against savings first) would
 charge £1,043.87. -/
 theorem s25_allowance_against_dividends :
     ticksToPence (personCalc p2025 Reading.hmrc { interest := 5000, dividends := 20000 } {}).liability = 60637 ∧
     ticksToPence ((charged p2025 Reading.hmrc { brl := 3770000, hrl := 12514000 } 0 0 1243000).tax p2025) = 104387 := by
   decide
 
+-- provenance: official-example (cited, unverified)
 /-- **F3 (marriage allowance, s. 55B–55C)**: transferor with wages £1,603 and dividends £12,219, recipient wages
 £6,155 and dividends £12,218 (household `mixed-144`). Transferring the full £1,260 costs the transferor £110.25
 (at 8.75 %) and saves the recipient £252: the couple saves £141.75. The statute allows the election (no income test
@@ -639,11 +692,13 @@ theorem f3_ma_full_transfer :
         { adults := [{ wages := 1603 }, { wages := 6155 }], married := true, dividends := 24437 }).incomeTax) = 52981 := by
   decide
 
+-- provenance: official-example (cited, unverified)
 /-- **F6 (HMRC's rates table)**: the statute charges the pound between £125,140 and £125,141 at the additional rate
 (s. 10(3A): "above the higher rate limit"); HMRC's table has the higher rate ending at "£125,140" and the additional
 rate starting "Over £125,141". -/
 theorem f6_pound_125141 : bandTax 12514100 - bandTax 12514000 = 450000 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **Class 4 annual maximum (S.I. 2001/1004 reg. 100)**: an earner with wages £30,000 and profits £40,000 pays
 £1,127 of Class 4 instead of £1,645.80; there, £3 more of wages adds 24p of Class 1 and takes 16p off Class 4 — a
 marginal rate of 2 2/3 % on wages. -/
@@ -655,8 +710,9 @@ theorem reg100_cap :
       + (personCalc p2025 Reading.hmrc { employment := 30000, trading := 40000 } {}).class4) = 8 := by
   decide
 
+-- provenance: official-example (cited, unverified)
 /-- **Gains and income interact**: a basic-rate taxpayer with £30,000 of taxable gains (more than the unused basic
-band): £1 more of wages costs 20p of income tax and moves £1 of gains from 18 % to 24 % (6p of CGT): 26 % in all. -/
+band): £1 more of wages costs 20p of income tax and moves £1 of gains from 18 % to 24 % (6p of CGT): 26 % in total. -/
 theorem cgt_income_26 :
     let a := personCalc p2025 Reading.hmrc { employment := 30000, gains := 33000 } {}
     let b := personCalc p2025 Reading.hmrc { employment := 30001, gains := 33000 } {}
@@ -670,12 +726,14 @@ def burdenPence (scottish : Bool) (y : Int) : Int :=
   let r := personCalc p2025 Reading.hmrc { employment := y, scottish } {}
   ticksToPence (r.liability + r.class1)
 
+-- provenance: official-example (cited, unverified)
 /-- **A Scottish taxpayer earning £50,000 pays £9,013.80** (£2,827 at 19 %, £12,094 at 20 %, £16,171 at 21 %, £6,338
 at 42 %; HMRC's Scottish bands for 2025-26). -/
 theorem scot_50000 :
     ticksToPence (personCalc p2025 Reading.hmrc { employment := 50000, scottish := true } {}).liability = 901380 := by
   decide
 
+-- provenance: official-example (cited, unverified)
 /-- **Marginal rates of income tax + Class 1, pence per £1 (the taper: per £2).** Scotland: 28 (basic), 29
 (intermediate), **50 between £43,663 and £50,270** (Scottish higher rate 42 % while Class 1 is still 8 %), 44, 47
 (advanced), **139 per £2 = 69.5 % in the taper band**, 50 at the top. Rest of the UK: 28, 28, 28, 42, 42, 124 per £2

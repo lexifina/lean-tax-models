@@ -1,4 +1,7 @@
 import NlGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # NL 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -8,7 +11,7 @@ Source: the dated statute quotes carried by the 1.x model's parameters (`lean/NL
 
 
 FT review (2026-11-21): **Regeling van de Minister van SZW van 19 november 2024** (Stcrt. 2024, 38722; in force
-1 January 2025): Artikel III "Het bedrag, bedoeld in artikel 17, eerste lid ... van de
+1 January 2025; `nl/law/stcrt-2024-38722.html`): Artikel III "Het bedrag, bedoeld in artikel 17, eerste lid ... van de
 Wet financiering sociale verzekeringen, bedraagt voor het jaar 2025 ... € 75.864"; Artikel IV "Het lage
 premiepercentage, bedoeld in artikel 27 ... is voor het jaar 2025 2,74%. Het hoge premiepercentage ... 7,74%";
 Artikel VI "Het hoge premiepercentage, bedoeld in artikel 36, eerste lid ... 7,64%. Het lage premiepercentage ...
@@ -23,13 +26,25 @@ open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Werkgeversheffing Zvw", sched := Schedule.flat 651, ceiling := 75864 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
+
 /-- Wfsv art. 27 AWf, low rate (written permanent contract), 2025: 2,74 % (Stcrt. 2024, 38722 art. IV); maximum
 premieloon € 75.864 (art. III, Wfsv art. 17 (1)). -/
 def c1 : Contribution := { name := "Premie Algemeen Werkloosheidsfonds (laag)", sched := Schedule.flat 274, ceiling := 75864 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 /-- Wfsv art. 36 (1) Aof, high rate, 2025: 7,64 % (art. VI). -/
 def c2 : Contribution := { name := "Premie Arbeidsongeschiktheidsfonds (hoog)", sched := Schedule.flat 764, ceiling := 75864 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
 /-- Wet kinderopvang art. 1.10 (1): opslag on the Aof premium, 2025: 0,50 % (art. VII). -/
 def c3 : Contribution := { name := "Opslag kinderopvangtoeslag (Aof)", sched := Schedule.flat 50, ceiling := 75864 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "Zvw art. 42-43; 2025: 6,51 %, maximum bijdrage-inkomen € 75.864"),
@@ -80,7 +95,7 @@ Zvw and assessed Whk inputs remain applicable; changing/mixed periods and
 public-company payroll aggregation are outside this household input. -/
 def publicEmploymentContribs (g : CanonGlobal) (i : Nat)
     (xs : List (Contribution × Oecd × String)) : List (Contribution × Oecd × String) :=
-  let aj := (arrField g.household.raw "adults").toList.getD i Lean.Json.null
+  let aj := (TaxKernel.K.«adults».arr g.household.raw).toList.getD i Lean.Json.null
   if (g.year != 2025 && g.year != 2026) ||
       (aj.getObjValAs? Bool "nlUfoCoveredPublicEmployment").toOption != some true then xs else
   let ufo : Contribution := { name := "Premie Uitvoeringsfonds voor de overheid (Ufo)", sched := Schedule.flat 68, ceiling := (if g.year == 2026 then 79409 else 75864) }
@@ -143,20 +158,20 @@ def whkCharges (ceiling : Int) (g : CanonGlobal) : List Charge :=
   if g.year != 2025 && g.year != 2026 then [] else
   if g.entity == .company then
     let n : Int := max 1 (g.company.employees : Int)
-    whkAt ceiling ((g.raw.getObjValD "company").getObjValD "nlWhkRateBp")
+    whkAt ceiling ((g.raw.getObjValD TaxKernel.K.«company».name).getObjValD TaxKernel.K.«nlWhkRateBp».name)
       g.company.payroll n "payroll" .entity
   else
     g.household.adults.zipIdx.flatMap fun (a, i) =>
-      let aj := (arrField g.household.raw "adults").toList.getD i Lean.Json.null
+      let aj := (TaxKernel.K.«adults».arr g.household.raw).toList.getD i Lean.Json.null
       if NLTax.DirectorProfile.eligible g.year g.household.raw aj then [] else
-      whkAt ceiling (aj.getObjValD "nlWhkRateBp") a.wages 1 s!"adult {i + 1}" .employer
+      whkAt ceiling (aj.getObjValD TaxKernel.K.«nlWhkRateBp».name) a.wages 1 s!"adult {i + 1}" .employer
 
 /-- Handboek2025 18.1.1 /2026 18.1.6, Zvw43(2)(a): the declared
 controlling director is outside employee insurance and bears personal Zvw.
 Ownnlb/X87b9e997_law.json records original words, dates and hashes. -/
 def controllingDirector (g : CanonGlobal) (i : Nat) : Bool :=
   NLTax.DirectorProfile.eligible g.year g.household.raw
-    ((arrField g.household.raw "adults").toList.getD i Lean.Json.null)
+    ((TaxKernel.K.«adults».arr g.household.raw).toList.getD i Lean.Json.null)
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
@@ -198,6 +213,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 3255
 #guard c0.amount 200000 == 4938
 -- Stcrt. 2024, 38722 arts. III, IV, VI, VII

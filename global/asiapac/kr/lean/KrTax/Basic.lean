@@ -1,4 +1,5 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
 /-!
 # Korea (대한민국), tax year 2025 (귀속 2025, calendar year): sources, units, parameters
@@ -43,6 +44,9 @@ def floorTo (u x : Int) : Int := x / u * u
 def earnedDedSched : Schedule :=
   Schedule.ofList [(0, 7000), (5000000, 4000), (15000000, 1500), (45000000, 500), (100000000, 200)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem earnedDedSched_valid : TaxKernel.Schedule.wf earnedDedSched = true := by decide
+
 /-- ITA §47① 단서: "공제액이 2천만원을 초과하는 경우에는 2천만원을 공제한다". -/
 def earnedDedCap : Int := 20000000
 
@@ -50,6 +54,9 @@ def earnedDedCap : Int := 20000000
 "490만원 + 700만원을 초과하는 금액의 100분의 20", "630만원 + 1400만원을 초과하는 금액의 100분의 10"; 단서 cap 900만원. -/
 def pensionDedSched : Schedule :=
   Schedule.ofList [(0, 10000), (3500000, 4000), (7000000, 2000), (14000000, 1000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem pensionDedSched_valid : TaxKernel.Schedule.wf pensionDedSched = true := by decide
 def pensionDedCap : Int := 9000000
 
 /-- ITA §50①: 기본공제 "1명당 연 150만원". -/
@@ -70,15 +77,24 @@ def natSched : Schedule :=
   Schedule.ofList [(0, 600), (14000000, 1500), (50000000, 2400), (88000000, 3500), (150000000, 3800),
     (300000000, 4000), (500000000, 4200), (1000000000, 4500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem natSched_valid : TaxKernel.Schedule.wf natSched = true := by decide
+
 /-- LTA §92①: 개인지방소득세 표준세율, "과세표준의 1천분의 6" … "3천840만6천원 + (10억원을 초과하는 금액의
 1천분의 45)": the national schedule at one tenth. Seoul has not used §92② (±50 %). -/
 def localSched : Schedule :=
   Schedule.ofList [(0, 60), (14000000, 150), (50000000, 240), (88000000, 350), (150000000, 380),
     (300000000, 400), (500000000, 420), (1000000000, 450)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem localSched_valid : TaxKernel.Schedule.wf localSched = true := by decide
+
 /-- ITA §59①: 근로소득세액공제 "130만원 이하: 산출세액의 100분의 55; 130만원 초과: 71만5천원 + 130만원을 초과하는
 금액의 100분의 30" (as rates on slices of the 근로소득 산출세액). -/
 def earnedCreditSched : Schedule := Schedule.ofList [(0, 5500), (1300000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem earnedCreditSched_valid : TaxKernel.Schedule.wf earnedCreditSched = true := by decide
 
 /-- ITA §59② (limit by 총급여액): "3천 300만원 이하: 74만원"; "3천300만원 초과 7천만원 이하: 74만원 - [(총급여액 -
 3천 300만원) × 8/1000] … 66만원보다 적은 경우에는 66만원"; "7천만원 초과 1억2천만원 이하: 66만원 - [(총급여액 -
@@ -152,7 +168,7 @@ def childAllowanceMaxAge : Nat := 7
 /-! ## Tax year 2024 (tests round 2, `improve-emerging/IMPROVE.md`)
 
 Everything above also governs 2024 income except:
-* 소득세법 §59의2① as in force for 2024 (법률 제19933호, efYd 2024-01-01): "1. 1명인
+* 소득세법 §59의2① as in force for 2024 (법률 제19933호, efYd 2024-01-01, `refs/lawgo/소득세법_19933.txt`): "1. 1명인
   경우: 연 15만원 2. 2명인 경우: 연 35만원 3. 3명 이상인 경우: 연 35만원과 2명을 초과하는 1명당 연 30만원". (The 2025 amounts
   apply "이 법 시행일이 속하는 과세기간분부터", 법률 제20615호 부칙.)
 * 국민연금 기준소득월액 하한액/상한액 for July 2023 – June 2024: 370,000 / 5,900,000 won (보건복지부고시 제2023-46호, 2023. 3. 22.,
@@ -172,6 +188,7 @@ def childCreditY (y : Int) (n : Nat) : Int :=
 def pensionLimits (y : Int) : (Int × Int) × (Int × Int) :=
   if y = 2024 then ((370000, 5900000), (pensionFloorH1, pensionCeilH1))
   else ((pensionFloorH1, pensionCeilH1), (pensionFloorH2, pensionCeilH2))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem childCreditY_2025 (n : Nat) : childCreditY 2025 n = childCredit n := rfl
 
@@ -198,6 +215,9 @@ theorem childCreditY_2025 (n : Nat) : childCreditY 2025 n = childCredit n := rfl
 def natSched2022 : Schedule :=
   Schedule.ofList [(0, 600), (12000000, 1500), (46000000, 2400), (88000000, 3500), (150000000, 3800),
     (300000000, 4000), (500000000, 4200), (1000000000, 4500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem natSched2022_valid : TaxKernel.Schedule.wf natSched2022 = true := by decide
 
 def natSchedY (y : Int) : Schedule := if y ≤ 2022 then natSched2022 else natSched
 
@@ -230,6 +250,7 @@ def eitcLimitY (y : Int) (kind : Nat) : Int :=
 
 /-- §100의28①2 자녀장려금 income limit by income year. -/
 def ctcLimitY (y : Int) : Int := if y = 2022 then 40000000 else ctcLimit
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem natSched2022_top : natSched2022.ticks 1000000000 = 3846000000000 := by decide
 

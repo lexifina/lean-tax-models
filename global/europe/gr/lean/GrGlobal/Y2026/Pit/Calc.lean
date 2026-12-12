@@ -1,6 +1,6 @@
 import GrGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `GRTax/Calc.lean` (namespace GRTax26); only the
+-- Copied from the vendored 1.x `GRTax/Calc.lean` by y2026/tools/pit_copy.py (namespace GRTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Greece: one taxpayer's tax, and the household
@@ -151,6 +151,7 @@ def childBenefit (parents : Nat) (kids : Nat) (famIncome : Int) : Int :=
   childBenefitAnnual (divR .down (famIncome * 4) q) kids
 
 -- ΚΦΕ art. 28Β: pension offsets the supplied floor; diagnostic amounts are not annual wage constants.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (personCalc 2026 { pension := eur 15000, selfEmp := eur 1000, presumedMin := eur 14000 }).business == eur 1000
 #guard (personCalc 2026 { pension := eur 10000, selfEmp := eur 1000, presumedMin := eur 14000 }).business == eur 4600
 #guard (personCalc 2026 { pension := eur 20000, selfEmp := eur 1000, presumedMin := eur 60000 }).business == eur 31200

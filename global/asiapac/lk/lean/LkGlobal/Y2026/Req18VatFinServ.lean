@@ -1,10 +1,12 @@
 import TaxKernel.Global.Consumption
 import LkGlobal.Consumption
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Sri Lanka 2026 — VAT on Financial Services (Value Addition Basis, Chapter IIIA)
 
-## Statutory sources (official copies)
+## Statutory sources (official held copies)
 1. **Value Added Tax Act, No. 14 of 2002 (Consolidation up to 2025)**, Chapter IIIA (ss. 25A–25G):
    - URL: `https://www.ird.gov.lk/en/publications/Value%20Added%20Tax_Acts/VAT_Act_No_14[E]_2002_%28Consolidation_2025%29.pdf`
    - Compiled 2025-12-26; sha256 `320f407077a8762b894b4cfb4fc2ff061569a7b57e278ef75f2de6d75efa3ba1`.
@@ -29,7 +31,7 @@ import LkGlobal.Consumption
   **after deduction of the tax payable under Chapter IIIA**:
   for pre-tax value addition `V`, `T = r * (V - T) = floor(V * r / (1 + r))`.
   The tax is charged on the specified institution's value addition, not on the price of a service: household spending
-  on `"financial"` services carries no separate charge (noted in `unsupported`; opusA review, 30 Nov 2026).
+  on `"financial"` services carries no separate charge (noted in `unsupported`; review, 30 Nov 2026).
 * **s. 25C (3) (g)-(h)** (as amended by Act No. 14 of 2026 s. 7 (2)):
   - 2026-01-01 to 2026-06-30: **18%** (`1800` bp).
   - On or after 2026-07-01: **20.5%** (`2050` bp).
@@ -71,9 +73,9 @@ def finSectorTags : List String :=
 
 /-- Effective date for Chapter IIIA rate lookup (line date, else top-level date, else 2026-07-01). -/
 def effectiveDate (g : CanonGlobal) (line : Lean.Json := Lean.Json.null) : String :=
-  let ld := strField line "date"
+  let ld := TaxKernel.K.«date».str line
   if ld != "" then ld else
-  let gd := strField g.raw "date"
+  let gd := TaxKernel.K.«date».str g.raw
   if gd != "" then gd else "2026-07-01"
 
 /-- Chapter IIIA rate in basis points for tax year 2026:
@@ -106,15 +108,15 @@ def rateCite (date : String) : String :=
     "VAT Act No. 14 of 2002 ss. 25A (1), 25C (1) (ii), 25C (3) (g) (18 % to 2026-06-30, Act No. 14 of 2026 s. 7 (2) (a)), 25C (5) (a)"
 
 def lineExempt (g : CanonGlobal) (line : Lean.Json) : Bool :=
-  boolField g.raw "vatFsExempt" false
-  || boolField line "vatFsExempt" false
-  || exemptSupplierTags.contains (strField line "supplierType")
-  || exemptSupplierTags.contains (strField g.raw "supplierType")
+  TaxKernel.K.«vatFsExempt».bool g.raw false
+  || TaxKernel.K.«vatFsExempt».bool line false
+  || exemptSupplierTags.contains (TaxKernel.K.«supplierType».str line)
+  || exemptSupplierTags.contains (TaxKernel.K.«supplierType».str g.raw)
 
 /-- Consumption-basket path: embedded Chapter IIIA VAT on `good = "financial"` spending. -/
 def basketCharges (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
-  let rawLines := arrField g.raw "consumption"
+  let rawLines := TaxKernel.K.«consumption».arr g.raw
   let finItems := g.consumption.zipIdx.filterMap fun (s, i) =>
     if s.good != .financial || s.amount ≤ 0 then none else
     let line := (rawLines[i]?).getD Lean.Json.null
@@ -131,25 +133,25 @@ def basketCharges (g : CanonGlobal) : List Charge :=
 /-- Company / financial-institution path: direct value-addition calculation under ss. 25A, 25C, 25G. -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let secs := LkGlobal.Consumption.sectorsOf g
-  let hasExplicitVa := intField co "vatFsValueAddition" (-1) >= 0
+  let hasExplicitVa := TaxKernel.K.«vatFsValueAddition».int co (-1) >= 0
   let hasFinSales := g.company.sales.any fun s => s.good == .financial && !s.exported && s.net > 0
   let isFin := secs.any (fun s => finSectorTags.contains s) || hasExplicitVa || hasFinSales
   if !isFin then [] else
-  let isExempt := boolField co "vatFsExempt" false || secs.any (fun s => exemptSupplierTags.contains s)
+  let isExempt := TaxKernel.K.«vatFsExempt».bool co false || secs.any (fun s => exemptSupplierTags.contains s)
   let d := effectiveDate g
-  let dated := strField g.raw "date" != ""
+  let dated := TaxKernel.K.«date».str g.raw != ""
   let rbp := rateBpAt d
   let rawVa :=
-    let expl := intField co "vatFsValueAddition" (-1)
+    let expl := TaxKernel.K.«vatFsValueAddition».int co (-1)
     if expl >= 0 then expl
-    else max 0 (g.company.profit + g.company.payroll + intField co "vatFsEconDepAdj" 0)
-  let shareBp := max 0 (min BP (intField co "vatFsShareBp" BP))
+    else max 0 (g.company.profit + g.company.payroll + TaxKernel.K.«vatFsEconDepAdj».int co 0)
+  let shareBp := max 0 (min BP (TaxKernel.K.«vatFsShareBp».int co BP))
   let va := divR .down (rawVa * shareBp) BP
-  let deMinimis := if strField co "vatFsPeriod" "" == "month" then deMinimisMonthly else deMinimisAnnual
-  let belowReg := g.company.turnover > 0 && g.company.turnover ≤ regThresholdAnnual && !boolField co "vatFsRegistered" false
-  let netOfTax := boolField co "vatFsNetOfTax" false
+  let deMinimis := if TaxKernel.K.«vatFsPeriod».str co "" == "month" then deMinimisMonthly else deMinimisAnnual
+  let belowReg := g.company.turnover > 0 && g.company.turnover ≤ regThresholdAnnual && !TaxKernel.K.«vatFsRegistered».bool co false
+  let netOfTax := TaxKernel.K.«vatFsNetOfTax».bool co false
   let due :=
     if isExempt || belowReg || va ≤ deMinimis then 0
     else if !dated then annualTax va netOfTax
@@ -173,6 +175,7 @@ def unsupported (g : CanonGlobal) : List String :=
     ["5111 VAT on financial services (VAT Act Chapter IIIA): charged on the specified institution's value addition (s. 25C (1)), not on the price; household spending on financial services carries no separate charge"]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rateBpAt "2026-03-01" == 1800
 #guard rateBpAt "2026-06-30" == 1800
 #guard rateBpAt "2026-07-01" == 2050
@@ -181,6 +184,7 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard taxExclusive 10000000 2050 == 2050000
 #guard taxExclusive 10000000 1800 == 1800000
 -- annual line: 5 000 000 x 18/118 = 762 711; 5 000 000 x 20.5/120.5 = 850 622
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualTax 10000000 false == 1613333
 #guard annualTax 10000000 true == 1925000
 

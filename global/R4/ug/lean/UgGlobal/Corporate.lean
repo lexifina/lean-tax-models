@@ -1,9 +1,11 @@
 import R4Common
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Uganda 2025: corporate income tax (1200) and withholding (generated from `R4/specs/ug.json`)
 
-Source: Income Tax Act Cap. 338 (ULII, 23 December 2024). VAT: URA guide pages (archived copies of ura.go.ug/en/value-added-tax-vat/ 2025-09-04 and thetaxman.ura.go.ug); excise: Excise Duty Act 2014 ULII consolidation at 2023-12-31 (copy of 2025-05-21) and the Excise Duty (Amendment) Act 2024 (parliament.go.ug CMIS PDF).
+Source: Income Tax Act Cap. 338 (ULII, 23 December 2024: `world/B10-anglophone-africa/ug/law/ita_2024-12-23.txt`). VAT: URA guide pages (an archived copy captures of ura.go.ug/en/value-added-tax-vat/ 2025-09-04 and thetaxman.ura.go.ug); excise: Excise Duty Act 2014 ULII consolidation at 2023-12-31 (an archived copy 2025-05-21) and the Excise Duty (Amendment) Act 2024 (parliament.go.ug CMIS PDF); saved in `global/R4/fetch/ug8/` with SHA256SUMS.
 
 Third Schedule Part III: "1. The income tax rate applicable to companies, other than mining companies, for the purposes of section 7 is 30%." Interest of group members is capped at thirty percent of tax EBITDA (s. 25 (3)-(4), excess carried forward three years): not applied (the company input does not say whether it belongs to a group).
 
@@ -16,7 +18,11 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Income tax (companies)", sched := Schedule.flat 3000, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 3000299
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
@@ -27,11 +33,15 @@ def whtR : Wht :=
               { kind := .interest, rateBp := 1500, statute := "ITA Third Schedule Part IV para 1 (15 %)" },
               { kind := .royalty, rateBp := 1500, statute := "ITA Third Schedule Part IV para 1 (15 %)" },
               { kind := .services, rateBp := 1500, statute := "ITA Third Schedule Part IV para 1 (15 %)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .services, amount := 1000000 } == 150000
-/- G-gft2-UG (30 Nov 2026). Income Tax Act Cap. 338 (ULII, 23 December 2024, the model's copy) s. 4 (5):
+/- G-gft2-UG (30 Nov 2026). Income Tax Act Cap. 338 (ULII, 23 December 2024, the model's held copy) s. 4 (5):
 "where the gross turnover of a resident taxpayer for a year of income derived from carrying on a business or businesses
 is less than one hundred fifty million shillings, the income tax payable by the taxpayer for the year of income shall be
 determined in accordance with Schedule 3 to this Act, unless the taxpayer elects by notice in writing to the Commissioner
@@ -46,15 +56,19 @@ in place of the 30 % tax, unless `company.flags` holds "presumptiveOptOut" (the 
 def presumptiveSched : Schedule :=
   Schedule.ofList [(0, 0), (10000000, 40), (30000000, 50), (50000000, 60), (80000000, 70)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem presumptiveSched_valid : TaxKernel.Schedule.wf presumptiveSched = true := by decide
+
 def presumptiveApplies (g : CanonGlobal) : Bool :=
   decide (0 < g.company.turnover) && decide (g.company.turnover < 150000000)
     && !g.company.flags.contains "presumptiveOptOut" && !g.company.flags.contains "professionalServices"
-    && !(g.raw.getObjValD "resident" == Lean.Json.bool false)
+    && !(g.raw.getObjValD TaxKernel.K.«resident».name == Lean.Json.bool false)
 
 def presumptiveCharge (g : CanonGlobal) : Charge :=
   charge .cit "Income tax (small business taxpayer, presumptive)" g.company.turnover id (fun x => presumptiveSched.tax {} x)
     (statute := "ITA Cap. 338 s. 4 (5), (8); Schedule 3 Part I para 1 (gross turnover below 150 million shillings: final tax on turnover, with records)")
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard presumptiveSched.tax {} 10000000 == 0 && presumptiveSched.tax {} 30000000 == 80000
 #guard presumptiveSched.tax {} 50000000 == 180000 && presumptiveSched.tax {} 125000000 == 675000
 

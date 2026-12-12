@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Montenegro 2025: parameters, each with its dated source (euro cents inside, whole euros out)
@@ -21,12 +22,18 @@ open TaxKernel
 /-- Član 10 stav 1 tačka 1 (152/2022): "0% na iznos oporezivog dohotka do 700,00€, 9% ... od 700,01€ do 1.000,00€,
 15% ... od 1.000,01€" (monthly personal income), in cents. -/
 def monthlySchedule : Schedule := Schedule.ofList [(0, 0), (70000, 900), (100000, 1500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem monthlySchedule_valid : TaxKernel.Schedule.wf monthlySchedule = true := by decide
 /-- The Ministry's instruction (Uputstvo, SL CG 3/22, član 1) prints "27,00€+15%" above 1 000 €: the column form. -/
 def printedMonthly : List CumRow := [⟨0, 0, 0⟩, ⟨70000, 0, 900⟩, ⟨100000, 2700, 1500⟩]
 
 /-- Član 10 stav 1 tačka 2 (146/2021): self-employment, annual: 9 % from 8 400,01 to 12 000, 15 % above (no tax up
 to 8 400: the 9 % band starts at 8 400,01; 88/2024 član 4 only narrows tačka 2 to "alineja 1"), in cents. -/
 def annualSelfSchedule : Schedule := Schedule.ofList [(0, 0), (840000, 900), (1200000, 1500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem annualSelfSchedule_valid : TaxKernel.Schedule.wf annualSelfSchedule = true := by decide
 
 /-- Član 10 stav 1 tačka 3: 15 % on the other incomes of član 12 stav 2 tač. 3 do 8 (property, capital, capital gains,
 ...). -/

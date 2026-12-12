@@ -1,5 +1,7 @@
 import TaxKernel.Global2
 import RwGlobal.RoadCarrier
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace RwGlobal.Turnover
 open TaxKernel TaxKernel.Global Lean
@@ -15,14 +17,14 @@ private def title := "Corporate income tax"
 private def authority := "Law 027/2022 arts. 3(5-6) and 49, including the annual turnover table in art. 14 (Official Gazette 28/10/2022)"
 
 private def ordinary (record : Json) : Bool :=
-  ["manufacturing", "commercialTrading"].contains (strField record "sector")
+  ["manufacturing", "commercialTrading"].contains (TaxKernel.K.«sector».str record)
 
 private def quiet (value : Json) : Bool :=
   value == toJson (0 : Nat) || value == Json.bool false || value == Json.arr #[] || value == Json.str ""
 
 private def vehicleHoldings (value : Json) (assets : Bool) : Bool :=
   value.getArr?.toOption.any fun rows => rows.all fun row => match row with
-    | .obj fields => (!assets || strField row "kind" == "vehicle") && fields.toList.all fun (key, item) =>
+    | .obj fields => (!assets || TaxKernel.K.«kind».str row == "vehicle") && fields.toList.all fun (key, item) =>
         if key == "situs" then item == Json.str "RW" || item == Json.str "" else
         ["kind", "vehicleKind", "value", "engineCcm", "engineCc", "engineKw", "fiscalHp", "co2GKm", "massKg",
          "fuel", "seats", "firstRegYear", "firstRegMonth", "firstRegDate", "months", "registeredThisYear",
@@ -31,8 +33,8 @@ private def vehicleHoldings (value : Json) (assets : Bool) : Bool :=
 
 private def incomingEntries (value : Json) : Bool :=
   value.getArr?.toOption.any fun rows => rows.all fun row => match row with
-    | .obj _ => (row.getObjVal? "procedure").toOption.all (fun procedure => procedure == Json.str "homeConsumption") &&
-        ((row.getObjVal? "items").toOption.any fun items => items.getArr?.toOption.any fun products => products.all fun product => product.getObj?.isOk)
+    | .obj _ => (row.getObjVal? TaxKernel.K.«procedure».name).toOption.all (fun procedure => procedure == Json.str "homeConsumption") &&
+        ((row.getObjVal? TaxKernel.K.«items».name).toOption.any fun items => items.getArr?.toOption.any fun products => products.all fun product => product.getObj?.isOk)
     | _ => false
 
 private def scope (year : String) (entity : CanonGlobal) (record : Json) : Bool :=
@@ -61,11 +63,11 @@ private def listing (year : String) (entity : CanonGlobal) (record : Json) : Opt
   let .obj fields := entry | return incomplete "expected the issuer's admission and completed sale record"
   if !fields.toList.all (fun (key, _) => ["marketCountry", "date", "issuedShares", "sharesSoldToPublic"].contains key) then
     return incomplete "additional sale, class or admission facts require separate assessment"
-  let market := strField entry "marketCountry"
+  let market := TaxKernel.K.«marketCountry».str entry
   if market.length != 2 || !market.toList.all Char.isUpper then return incomplete "market country is missing or invalid"
   if market != "RW" then return none
   if !scope year entity record then return incomplete "not an ordinary domestic calendar-year company or a separate status or income is present"
-  let admission := strField entry "date"
+  let admission := TaxKernel.K.«date».str entry
   if !validDate admission then return incomplete "invalid first admission date"
   let some listedYear := dateYear? admission | return incomplete "invalid admission year"
   let some taxYear := year.toNat? | return incomplete "invalid tax year"
@@ -147,9 +149,9 @@ private def wrap (model : GlobalModel) : GlobalModel :=
           ["Other corporate investment incentives are not assessed."]
       | outcome => notes ++ (match outcome with
       | .unresolved reason => ["Corporate income tax: " ++ reason ++ "; no annual CIT amount assessed."]
-      | .carrier .. => if ((companyJson entity).getObjVal? "profit").isOk then [] else
+      | .carrier .. => if ((companyJson entity).getObjVal? TaxKernel.K.«profit».name).isOk then [] else
           ["Annual corporate tax is calculated on operating vehicles. Without operating profit, the reported net is not business proceeds."]
-      | .turnover .. => if ((companyJson entity).getObjVal? "profit").isOk then [] else
+      | .turnover .. => if ((companyJson entity).getObjVal? TaxKernel.K.«profit».name).isOk then [] else
           ["Annual corporate tax is calculated on turnover. Without operating profit, the reported net is not business proceeds."]
       | _ => []) }
 

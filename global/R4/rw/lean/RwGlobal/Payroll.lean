@@ -1,10 +1,11 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
 
 namespace RwGlobal.Payroll
 open TaxKernel TaxKernel.Global Lean
 
 private def historicalComparison (entity : CanonGlobal) : Bool :=
-  entity.entity == .household && (entity.raw.getObjVal? "household").isOk &&
+  entity.entity == .household && (entity.raw.getObjVal? TaxKernel.K.«household».name).isOk &&
     entity.household.bool? "w5Contrib" == some false
 
 private def wrap (model : GlobalModel) : GlobalModel :=
@@ -12,7 +13,7 @@ private def wrap (model : GlobalModel) : GlobalModel :=
     route := fun entity =>
       let household := model.route entity
       if historicalComparison entity then
-        { household with raw := household.raw.setObjVal! "w5Contrib" (.bool true) }
+        { household with raw := household.raw.setObjVal! TaxKernel.K.«w5Contrib».name (.bool true) }
       else household
     unsupported := fun args entity => model.unsupported args entity ++
       (if historicalComparison entity then

@@ -1,4 +1,5 @@
 import BbGlobal.Social
+import TaxKernel.WellFormed
 
 /-! # Barbados 2026: employer National Insurance ceiling BBD 5,360 a month and Resilience and Regeneration Fund (2200)
 
@@ -17,7 +18,13 @@ open TaxKernel TaxKernel.Global AmerCommon
 
 def nis26 : Contribution := Contribution.flatCapped "NIS, levies and Health Service Contribution (employer)" 1275 (5360 * 12)
 
+-- provenance: property (well-formedness of the parameter record)
+theorem nis26_valid : TaxKernel.Contribution.wf nis26 = true := by decide
+
 def rrf26 : Contribution := { name := "Resilience and Regeneration Fund (employer)", sched := Schedule.flat 25 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem rrf26_valid : TaxKernel.Contribution.wf rrf26 = true := by decide
 
 def sscF26 : Family := employerFamily "2200 NIS employer (private sector R)" [nis26, rrf26]
   "National Insurance and Social Security Act Cap. 47; NIS rate table (nis.gov.bb): employer 12.75 % (NI 6.75, NC 2, UE 0.75, EI 0.75, severance 0.5, training 0.5, HSC 1.5) to $5,360 a month from 1.1.2026, plus 0.25 % Resilience and Regeneration Fund on gross earnings from 1.4.2025"
@@ -27,6 +34,7 @@ def notes26 (g : CanonGlobal) : List String :=
     ["2200 NIS employer (2026): private-sector R rates (12.75 %) to the $5,360 monthly ceiling from 1.1.2026 plus 0.25 % Resilience and Regeneration Fund on gross earnings from 1.4.2025; public-sector rows not modelled"]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nis26.amount 50000 == 6375
 #guard rrf26.amount 36000 == 90
 #guard rrf26.amount 100000 == 250

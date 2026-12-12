@@ -1,4 +1,6 @@
 import ToGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tonga: employer National Retirement Benefits Fund contributions (OECD 2200)
@@ -51,7 +53,7 @@ open TaxKernel TaxKernel.Global Lean
 def families : List Family := []
 
 def absent : List Absent :=
-  [{ oecd := .sscEmployer, why := "National Retirement Benefits Fund Act 2010 (5 % + 5 %): provident fund credited to members' accounts, non-tax (OECD)" }]
+  [{ oecd := .sscEmployer, why := "National Retirement Benefits Fund Act 2010 (5 % + 5 %): provident fund credited to members' accounts, non-tax (OECD); grade B" }]
 
 def notes : List String := []
 
@@ -67,14 +69,14 @@ def nrbfEmployerRate : Int := 750
 def nrbfEligibleWages (adult : Adult) (facts : Json) : Int :=
   let wages := pos adult.wages
   if wages == 0 then 0 else
-  let notified := intField facts "toNrbfNotifiedRetirementAge"
+  let notified := TaxKernel.K.«toNrbfNotifiedRetirementAge».int facts
   let limit := if 60 < notified && notified ≤ 70 then notified.toNat else 60
   let age := adult.age
   let invalid := notified != 0 && (notified < 60 || 70 < notified)
   if invalid && 60 ≤ age && age ≤ 70 then 0
   else if age < 15 || limit < age then 0
   else if age == 15 || age == limit then
-    let covered := intField facts "toNrbfAgeEligibleWages"
+    let covered := TaxKernel.K.«toNrbfAgeEligibleWages».int facts
     if 0 < covered && covered ≤ wages then covered else 0
   else wages
 
@@ -90,7 +92,7 @@ def family26 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ =>
       if g.companyOnly || g.household.str? "toSector" == some "public" then [] else
-      let rawAdults := arrField g.household.raw "adults"
+      let rawAdults := TaxKernel.K.«adults».arr g.household.raw
       g.household.adults.zipIdx.filterMap fun (a, k) =>
         let base := nrbfEligibleWages a (rawAdults[k]?.getD Json.null)
         if base > 0 then
@@ -99,6 +101,7 @@ def family26 : Family :=
             (level := .social) (bearer := .employer) (statute := nrbfEmployerStatute26))
         else none }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.length == 1
 #guard nrbfEmployerYear 15000 == 1125
 #guard nrbfEmployerYear 30000 == 2250

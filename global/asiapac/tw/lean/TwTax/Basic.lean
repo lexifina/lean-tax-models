@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Taiwan (Republic of China): 綜合所得稅 for income year 2025 (民國114年度)
@@ -13,7 +14,7 @@ The 2025 amounts are the Ministry's art. 5 (4) announcement of 2024-11-28 (賦�
 70c63d73…): "114年度適用之平均消費者物價指數與113年度適用之指數相較，上漲2.29%，未達應調整標準，爰免予調整". The basic
 living expense (基本生活所需之費用, 納稅者權利保護法 art. 4) is the Ministry's announcement of 2025-11-27: "114年度每人
 基本生活所需之費用金額為新臺幣21.3萬元". The 2025 filing briefing (114年度所得稅結算申報記者座談會資料, 2026-04-23,
-sha256 d0bab3d9…) restates every amount used here. Files.
+sha256 d0bab3d9…) restates every amount used here. Files: `world/B02-g20/tw/law/`.
 
 Not modelled (flagged in `unsupported`): employee labour/health/employment insurance (rates and insured-salary grades
 are set by administrative notices under 勞工保險條例 art. 13-15, 全民健康保險法 art. 18-19, 27 and 就業保險法 art. 8,
@@ -21,7 +22,7 @@ not by the Act; the notices were not reached), itemized deductions other than do
 long-term-care and rent deductions (no input), the alternative minimum tax (所得基本稅額條例), 房地合一 property gains.
 
 W5 pattern A (2026-11-20): employee labour, employment and national health insurance premiums (input `"w5Contrib":
-false` drops them and restores the earlier outputs). Texts (law.moj.gov.tw, bli.gov.tw, nhi.gov.tw).
+false` drops them and restores the earlier outputs). Texts in `tw/law/w5/` (law.moj.gov.tw, bli.gov.tw, nhi.gov.tw).
 * 勞工保險條例 (as amended to 2026-01-21) art. 13 (2): ordinary-accident rate 7.5 % when the 2008 amendment took effect
   (2009), +0.5 in the third year, then +0.5 a year to 10 %, then +0.5 every two years to 13 %: 12.5 % for 2025;
   就業保險法 art. 41 (2): for its insured the LI rate is reduced by 1 % ("按被保險人當月之月投保薪資百分之一調降之"),
@@ -49,6 +50,9 @@ open TaxKernel
 
 /-- 所得稅法 art. 5 (2) brackets as announced for 114年度 (速算公式: "0~590,000 ×5％－0 … 4,980,001 以上×40％－911,700"). -/
 def sched : Schedule := Schedule.ofList [(0, 500), (590000, 1200), (1330000, 2000), (2660000, 3000), (4980000, 4000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 /-- art. 5 (1), 17 (1) 1: 免稅額 "一般 97,000" for 114年度 (one-page table). -/
 def exemption : Int := 97000
@@ -108,6 +112,7 @@ def premiums (a : Adult) (deps : Nat) : Int × Int :=
   let li := if 15 ≤ a.age ∧ a.age ≤ 65 then 12 * liEiMonthly (gradeOf liGrades m) else 0
   (li, 12 * nhiMonthly (gradeOf nhiGrades m) * (1 + (min deps 3 : Nat)))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gradeOf liGrades 30000 = 30300 ∧ gradeOf liGrades 50000 = 45800 ∧ gradeOf liGrades 28000 = 28590
 #guard liEiMonthly 45800 = 1145 ∧ liEiMonthly 28590 = 715
 #guard nhiMonthly 28590 = 443 ∧ nhiMonthly 150000 = 2327 ∧ nhiMonthly 313000 = 4855
@@ -273,6 +278,7 @@ def quick (x : Int) : Int :=
   if x ≤ 590000 then x * 5 / 100 else if x ≤ 1330000 then x * 12 / 100 - 41300
   else if x ≤ 2660000 then x * 20 / 100 - 147700 else if x ≤ 4980000 then x * 30 / 100 - 413700
   else x * 40 / 100 - 911700
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [0, 590000, 1330000, 2660000, 4980000, 10000000].all fun x => taxOn x = quick x
 #guard taxOn 1000000 = 78700
 

@@ -1,11 +1,11 @@
 import UkGlobal.Pit
 
 /-!
-# UK 2025: Wealth family not reached (incomplete)
+# UK 2025: Wealth family not reached (grade C)
 
-* 4200 Net wealth tax (none recorded (not cited)): tried not read; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
+* 4200 Net wealth tax (none recorded (not cited)): tried not read in the P6 pass; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
 
-* **4200 not levied (cited)**: PwC Worldwide Tax Summaries, United Kingdom, Individual - Other taxes, accessed 2025-05-24 (archived copy): annual tax on individuals' wealth: none (PwC WWTS Individual - Other taxes, 2025-05-24 (archived copy))
+* **4200 not levied (cited, pass 6, grade B)**: PwC Worldwide Tax Summaries, United Kingdom, Individual - Other taxes, accessed 2025-05-24 (an archived copy; `law/pwc_indother_wb2025.txt`): annual tax on individuals' wealth: none (PwC WWTS Individual - Other taxes, 2025-05-24 (an archived copy))
 -/
 
 namespace UkGlobal.Wealth

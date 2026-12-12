@@ -51,33 +51,42 @@ def seTax (h : Household) : Int := seTaxCore h.seIncome (headWages h)
 def halfSeTax (h : Household) : Int := halfSeTaxCore h.seIncome (headWages h)
 
 /-! ## Properties of the self-employment tax -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem seTaxCore_nonneg (se w : Int) : 0 ≤ seTaxCore se w := by
   unfold seTaxCore oasdiBase10k seIncome10k nese10k roundDollar
   split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- More self-employment profit never lowers the tax. -/
 theorem seTaxCore_mono (se se' w : Int) (h : se ≤ se') : seTaxCore se w ≤ seTaxCore se' w := by
   unfold seTaxCore oasdiBase10k seIncome10k nese10k roundDollar
   split <;> split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Above the $400 floor the marginal rate is at most 15.3% × 92.35% ≈ 14.13 cents per dollar, so one dollar of
 profit adds at most one dollar of tax (rounding included). -/
 theorem seTaxCore_marginal (se w : Int) (h : 434 ≤ se) : seTaxCore (se + 1) w ≤ seTaxCore se w + 1 := by
   unfold seTaxCore oasdiBase10k seIncome10k nese10k roundDollar
   split <;> split <;> omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The §1402(b)(2) notch: $433 of profit (net earnings $399.88) owes nothing; $434 (net earnings $400.80) owes
 $61. One extra dollar of profit costs $61 of tax. -/
 theorem seTax_notch : seTaxCore 433 0 = 0 ∧ seTaxCore 434 0 = 61 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Wage-base coordination: once the individual's wages reach the 2025 base, only the 2.9% tax remains. -/
 theorem seTaxCore_above_base (se w : Int) (hw : wageBase2025 ≤ w) :
     seTaxCore se w = roundDollar (29 * seIncome10k se) 10000000 := by
   unfold seTaxCore oasdiBase10k seIncome10k nese10k wageBase2025 at *
   split <;> (congr 1; omega)
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example := seTaxCore_above_base 50000 200000 (by decide)
 
-/-- Below the wage base (addition): above the $400 floor and with net earnings plus wages not over the base,
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- Below the wage base (reviewer addition): above the $400 floor and with net earnings plus wages not over the base,
 the tax is exactly 15.3% of 92.35% of profit, rounded once. A function that dropped the §1402(a)(12) factor, used
 the wrong rates, or always returned 0 fails this. -/
 theorem seTaxCore_below_base (se w : Int) (h400 : 400 * 10000 ≤ se * 9235)
@@ -88,7 +97,8 @@ theorem seTaxCore_below_base (se w : Int) (h400 : 400 * 10000 ≤ se * 9235)
   · omega
   · congr 1; omega
 
-/-- Wage-base coordination (addition): when wages are under the base but wages plus net earnings exceed
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- Wage-base coordination (reviewer addition): when wages are under the base but wages plus net earnings exceed
 it, the 12.4% applies only to the unused part of the base (§1402(b)(1)) and the 2.9% to all net earnings. -/
 theorem seTaxCore_straddle (se w : Int) (h400 : 400 * 10000 ≤ se * 9235) (hw : w ≤ wageBase2025)
     (hb : 10000 * (wageBase2025 - w) ≤ se * 9235) :
@@ -98,6 +108,7 @@ theorem seTaxCore_straddle (se w : Int) (h400 : 400 * 10000 ≤ se * 9235) (hw :
   · omega
   · congr 1; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- §164(f) is one-half of the tax: the rounded half never differs from half the rounded tax by more than $1. -/
 theorem halfSe_close (se w : Int) :
     2 * halfSeTaxCore se w ≤ seTaxCore se w + 2 ∧ seTaxCore se w ≤ 2 * halfSeTaxCore se w + 2 := by
@@ -129,6 +140,7 @@ self-employment income. `Household.wages` is Form W-2 box 1; the statute reads M
 def additionalMedicare (h : Household) : Int :=
   additionalMedicareCore h.filing h.wages (seIncome10k h.seIncome)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The two halves of the additional Medicare tax collapse to one rule: 0.9% of (wages + self-employment income)
 over the threshold. So a dollar of wages and a dollar of self-employment income are interchangeable for this tax. -/
 theorem additionalMedicare_combined (f : Filing) (w s : Int) (hs : 0 ≤ s) :
@@ -138,12 +150,14 @@ theorem additionalMedicare_combined (f : Filing) (w s : Int) (hs : 0 ≤ s) :
   dsimp only
   congr 1
   omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem additionalMedicare_nonneg (f : Filing) (w s : Int) : 0 ≤ additionalMedicareCore f w s := by
   unfold additionalMedicareCore roundDollar
   dsimp only
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Under the threshold nothing is owed, whatever the mix of wages and self-employment income. -/
 theorem additionalMedicare_below (f : Filing) (w s : Int) (hs : 0 ≤ s)
     (h : 10000 * w + s ≤ 10000 * amtThreshold f) : additionalMedicareCore f w s = 0 := by

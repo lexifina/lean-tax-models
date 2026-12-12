@@ -1,5 +1,7 @@
 import SaGlobal.Model
 import TaxKernel.Global2.Benefits
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Saudi Arabia 2026: Cash Family Benefits — Citizen Account Program (`برنامج حساب المواطن`)
@@ -81,8 +83,8 @@ open TaxKernel TaxKernel.Global Lean
 is explicitly `false` on the root input, household object, or any adult object. -/
 def isPermanentResidentCa (g : CanonGlobal) : Bool :=
   let okObj (j : Json) : Bool :=
-    boolField j "resident" true && boolField j "taxResident" true
-  let adultsJ := (arrField g.household.raw "adults").toList
+    TaxKernel.K.«resident».bool j true && TaxKernel.K.«taxResident».bool j true
+  let adultsJ := (TaxKernel.K.«adults».arr g.household.raw).toList
   okObj g.raw && okObj g.household.raw && adultsJ.all okObj
 
 /-- Saudi nationality check for Citizen Account Art. 4: uses `SaGlobal.nationalitySa` (defaulting to
@@ -91,7 +93,7 @@ def isPermanentResidentCa (g : CanonGlobal) : Bool :=
 def isSaudiMainBeneficiary (g : CanonGlobal) : Bool :=
   if SaGlobal.nationalitySa g != "national" then false
   else
-    let adultsJ := (arrField g.household.raw "adults").toList
+    let adultsJ := (TaxKernel.K.«adults».arr g.household.raw).toList
     if adultsJ.isEmpty then true
     else adultsJ.any fun a =>
       match a.getObjValAs? String "nationality" with
@@ -149,27 +151,33 @@ private def mkTest (wages1 : Int) (wages2? : Option Int := none) (kids : List Na
                    children := kids.map fun a => { age := a }, raw := raw } }
 
 -- Single adult, 0 children: full (0), tapered (60k -> 525/mo), floor (72k -> 400/mo), phase-out (84k -> 0)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard citizenAccountMonthly26 (mkTest 0) == 720
 #guard citizenAccountMonthly26 (mkTest 60000) == 525
 #guard citizenAccountMonthly26 (mkTest 72000) == 400
 #guard citizenAccountMonthly26 (mkTest 84000) == 0
 
 -- Single adult, 3 children under 18 at SAR 60,000/yr: full 1,368/mo (16,416/yr vs 6,300/yr for 0 children)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard citizenAccountMonthly26 (mkTest 60000 none [5, 8, 12]) == 1368
 #guard citizenAccountMonthly26 (mkTest 144000 none [5, 8, 12]) == 400
 
 -- 6-person household (couple + 1 dep 18+ + 3 deps <18): weight capped at 2.9 -> full 2,088/mo
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard citizenAccountMonthly26 (mkTest 120000 (some 0) [20, 5, 8, 12]) == 2088
 
 -- 7-person household (rawW10 = 34, w10 = 29): floor 400 at 20,000/mo, hard cap 0 at 20,001/mo
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard citizenAccountMonthly26 (mkTest 240000 (some 0) [20, 19, 5, 8, 12]) == 400
 #guard citizenAccountMonthly26 (mkTest 240012 (some 0) [20, 19, 5, 8, 12]) == 0
 
 -- Spouse-order symmetry
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard citizenAccountMonthly26 (mkTest 96000 (some 24000) [5, 10]) ==
        citizenAccountMonthly26 (mkTest 24000 (some 96000) [5, 10])
 
 -- Expatriate, non-resident, and company: 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard citizenAccountMonthly26 (mkTest 60000 none [5, 8, 12] (nat := some "foreign")) == 0
 #guard citizenAccountMonthly26 (mkTest 60000 none [5, 8, 12] (resident := false)) == 0
 #guard citizenAccountMonthly26 { mkTest 60000 none [5, 8, 12] with entity := .company } == 0

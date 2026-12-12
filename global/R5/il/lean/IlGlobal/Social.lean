@@ -1,10 +1,12 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Israel 2025: employer national insurance contributions (2200)
 
-National Insurance Law [consolidated] 1995, Hebrew Wikisource revision 2946268 of 2025-06-29:
+National Insurance Law [consolidated] 1995, Hebrew Wikisource revision 2946268 of 2025-06-29 (`law/il_ni.txt`):
 * s. 337(א)(1), 340(א)(1): monthly rates for an employee are the percentages of לוח י׳; its temporary version
   "(הוראת שעה לשנים 2025–2026)", total row, column ג "לעובד": 14.60 on the part above the reduced band (work injury
   2.06 as the 2024-2027 temporary rate) and 5.55 on the part up to it; column ד, the deduction from the employee's
@@ -25,8 +27,8 @@ def ilCeil : Int := 5 * 10139 * 12
 def bandOn (name statute : String) (rateBp lo hi : Int) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter fun (a, _) => a.wages > lo).map fun (a, i) =>
-    let raw := ((arrField g.household.raw "adults")[i]?).getD Lean.Json.null
-    let senior := a.age >= 67 && a.age < 70 && boolField raw "ilSeniorOrdinaryNoOldAgePension" true
+    let raw := ((TaxKernel.K.«adults».arr g.household.raw)[i]?).getD Lean.Json.null
+    let senior := a.age >= 67 && a.age < 70 && TaxKernel.K.«ilSeniorOrdinaryNoOldAgePension».bool raw true
     -- NII 2025–26 employer table: 4.13% reduced, 6.96% full (NI Law ss. 337, 342).
     let rate := if senior then (if lo == 0 then 413 else 696) else rateBp
     let cite := if senior then "NI Law ss. 337, 342; NII 2025-2026 rates for age 67-69 nonrecipients of old-age pension" else statute
@@ -45,6 +47,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
   ["employer NI: wages taken as earned evenly over 12 months; other rates for employees past pension age, under 18, or non-residents (maternity and injury only, s. 335) not distinguished; no employer health tax exists (the health tax is the insured's)"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ilBand == 90264 && ilCeil == 608340
 #guard divR .down (451 * ilBand) BP + divR .down (760 * (120000 - ilBand)) BP == 4070 + 2259
 

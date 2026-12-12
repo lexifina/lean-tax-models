@@ -1,12 +1,13 @@
 import TaxKernel.Global2
 import R4Common
 import R4Common.K21
+import TaxKernel.WellFormed
 
 /-!
 # Togo 2025: VAT (5111) and excises (5121)
 
 Source: Code général des impôts et livre des procédures fiscales, édition 2025 (OTR), with the LF 2025 changes:
-
+`world/B07-west-africa-fr-pt/tg/law/rescue2/otr_cgi_lpf_2025.txt`.
 
 * **TVA** art. 195: "Le taux de la taxe sur la valeur ajoutée est un taux unique de 18% applicable à toutes les
   activités et à tous les produits à l'exception de ceux exonérés en vertu de l'article 180". Exemptions art. 180:
@@ -33,6 +34,9 @@ def tva : Vat :=
     classOf := fun gd => match gd with
       | .health | .medicines | .education | .financial | .insurance | .newspapers | .gas => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tva_valid : TaxKernel.Global.Vat.wf tva = true := by decide
 
 def vat : Family := R4.vatFamily tva "CGI art. 195 (18 %), art. 180 I 2)-3), III 1)-3), V 1) and Annexe TVA (exemptions)"
 
@@ -94,6 +98,7 @@ def excise : Family :=
 
 /-- kernel 2.1 `ExciseRule` (value before tax) gives the R4 figures on a mixed basket (local and imported). -/
 def excT : CanonGlobal := { id := "x", household := { id := "x" }, consumption := [{ good := .beer, amount := 1180, quantity := 1000, abvBp := 500 }, { good := .wine, amount := 3540, quantity := 1000, abvBp := 1200 }, { good := .spirits, amount := 9000, quantity := 700, abvBp := 4000 }, { good := .cigarettes, amount := 1500, quantity := 20000 }, { good := .petrol, amount := 100000, quantity := 100000 }, { good := .nonAlcoholic, amount := 1180, quantity := 1000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges (accises.map R4.Exc.toRule) excT).map (·.due) == (R4.exciseCharges accises excT.consumption).map (·.due)
 
 def consumptionNotes (g : CanonGlobal) : List String :=
@@ -107,6 +112,7 @@ def consumptionNotes (g : CanonGlobal) : List String :=
      ["Annexe TVA 4901.99.10: only school and scientific books are exempt; books taxed at 18 %"] else [])
 
 -- 1 180 F of beer: net 1 000, base 1 000 / 1,2 = 833, 20 % = 166
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges accises [{ good := .beer, amount := 1180, quantity := 1000 }]).map (·.due) == [166]
 -- 1 000 l of super: 57 760 F
 #guard (R4.exciseCharges accises [{ good := .petrol, amount := 0, quantity := 1000000 }]).map (·.due) == [57760]

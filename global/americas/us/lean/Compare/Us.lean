@@ -72,10 +72,10 @@ def employerPlanWithoutCompensation (a : Adult) : Bool :=
   !Compare.Extra.employerPlanCorrectionInTrust a.x && !a.x.employerPlanVestedNonexempt && a.x.employerPlanContributions > 0 && cash ≤ 0 && se ≤ 0
 
 -- IRC 415(c)(1)(A)-(B),(3)(A), 402(b)(1), 83(a); 26 CFR 1.415(c)-2(b),(c)(1):
--- Held law: (sha256=2e6417b4aa6fe0cf7df984d680939f2920c7fc18869045a0df323192043619b1):
+-- Held law: exchange/law/US/us_usc2024_415.html (sha256=2e6417b4aa6fe0cf7df984d680939f2920c7fc18869045a0df323192043619b1):
 --   26 U.S.C. § 415(c)(1): annual additions may not exceed the lesser of the indexed dollar limit
---   (2025: $70,000 per IRS Notice 2024-80, sha256=cbf7843c9c25317455e0373ad70381a13b80ab3dd2ff777f05d1d84ed22e59ad;
---    2026: $72,000 per IRS Notice 2025-67, sha256=1eea8f141b0cddd182f9f09b3bc8ffad683d27ceb806dfc6da126811dc0a1f8d)
+--   (2025: $70,000 per IRS Notice 2024-80, exchange/law/US/us_n_24-80.pdf, sha256=cbf7843c9c25317455e0373ad70381a13b80ab3dd2ff777f05d1d84ed22e59ad;
+--    2026: $72,000 per IRS Notice 2025-67, exchange/law/US/us_n_25-67.pdf, sha256=1eea8f141b0cddd182f9f09b3bc8ffad683d27ceb806dfc6da126811dc0a1f8d)
 --   or "100 percent of the participant's compensation".
 -- Conditions: (1) annual additions exceed lesser of indexed dollar cap or 100% of § 415(c)(3) compensation [modelled];
 -- (2) nonexempt trust & substantially vested interest under § 402(b)(1)/§ 83(a) [input flag employerPlanVestedNonexempt];
@@ -516,10 +516,12 @@ def out (c : Canon) : Out :=
 /-! ## Checks -/
 
 -- FICA at the OECD Taxing Wages 2025 average wage ($73,520): 7.65% = $5,624.28 (OECD EECSSC: 5,624).
+-- provenance: official-example (cited, unverified)
 #guard fica 73520 = 5624
 -- At the wage base: 6.2% of $176,100 = $10,918.20; above it only the 1.45% grows.
 #guard oasdi 176100 = 10918 && oasdi 300000 = 10918
 -- The model's own `ficaEmployee` (rounded down, both spouses) agrees at this wage.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ficaEmployee { filing := .single, head := { age := 40 }, wages := 73520 } = 5624
 
 end Compare.Us

@@ -1,10 +1,11 @@
 import HnGlobal.Model
+import TaxKernel.WellFormed
 
-/-! # Honduras 2026: Impuesto Sobre la Renta of a resident individual (hn pit)
+/-! # Honduras 2026: Impuesto Sobre la Renta of a resident individual (builder 5, errata reviewer L5 hn pit)
 
 Written for fiscal year 2026 from the 1.x model `HnTax` (vendored, not edited), reusing `HnTax.art13Deduction`,
 `HnTax.art13DeductionOver65` and the 1.x output shape, with the 2026 scale:
-* Acuerdo SAR-01-2026 (La Gaceta No. 37,051, 23 January 2026; sar.gob.hn download page) raises the LISR art. 22 b)
+* Acuerdo SAR-01-2026 (La Gaceta No. 37,051, 23 January 2026; sar.gob.hn download page, A) raises the LISR art. 22 b)
   scale by 4.98 % from fiscal year 2026: TABLA PROGRESIVA 2026 "Exentos L 0.01 - L228,324.32; 15% L228,324.33 -
   L348,154.10; 20% L348,154.11 - L809,660.75; 25% L809,660.76 en adelante". Rates unchanged.
 * LISR art. 13 a) deductions confirmed by SAR2026 AB12: L40,000 below65 / L80,000 from65; Art30(14) fixed L30,000 from60 confirmed by AC12. -/
@@ -13,6 +14,9 @@ open TaxKernel TaxKernel.Global Lean
 
 /-- Acuerdo SAR-01-2026 / LISR art. 22 b): marginal bands in centavos ("Desde" of each taxed band less one centavo). -/
 def tabla2026 : Schedule := Schedule.ofList [(0, 0), (22832432, 1500), (34815410, 2000), (80966075, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tabla2026_valid : TaxKernel.Schedule.wf tabla2026 = true := by decide
 
 /-- As `HnTax.person`, on the 2026 scale. -/
 def person26 (wage se rent : Int) (age : Nat) (pensionPaid : Int := 0)
@@ -35,7 +39,7 @@ National rules in force for fiscal year 2026:
   `ca771eac54525484202b1d2fbca6427119cc6da0ec34e0a71415da272c3a25ffc`): compulsory for all employers and workers (`hnRAPMember1/2`, default `true`),
   1.5 % employee FOVIIF contribution on ordinary monthly wage exceeding the IHSS IVM ceiling.
 * **RAP Comunicado de Techos 2026** (Tegucigalpa, 12 May 2026; `https://www.rap.hn/wp-content/uploads/2026/05/Comunicado-de-Techos-2026.pdf`,
-  archive `20261010033935`, SHA256 `53d44690b28e1119f23fb68aa4b111378b719865315ed395c83fa633a7e28f48`): confirms for January 2026 onward
+  an archived copy `20261010033935`, SHA256 `53d44690b28e1119f23fb68aa4b111378b719865315ed395c83fa633a7e28f48`): confirms for January 2026 onward
   the IHSS IVM ceiling / RAP FOVIIF floor of L 11,903.13/month and 1.5 % worker FOVIIF rate.
 * **LISR art. 10(h)** (SAR consolidation 5 Feb 2025, SHA256 `168f06c14e9cbeb4c7c27149667b56f28a76cc1eb11cc65986e081478180db2d`) and
   SAR 2026 withholding workbook v_12_02_2026: employee IVM pension contribution (2.5 % up to ceiling) is deductible from PIT; RAP savings
@@ -61,7 +65,7 @@ def out26 (c : Canon) : Out :=
     person26 a.wages a.selfEmployment r a.age p
       (c.bool? (if i = 0 then "hnAdultBenefit1" else "hnAdultBenefit2"))
   /- Decreto199-2006 art.30(14), La Gaceta31361, 21July2007: "por la compra de medicamentos, materiales médicos, prótesis".
-     Official SAR held PDF SHA25645b0d3c3f59b8a827c5149d73a69a146ceff83faa29fda5273aa2c75a1a3d966; URL
+     Official SAR held PDF SHA25645b0d3c3f59b8a827c5149d73a69a146ceff83faa29fda5273aa2c75a1a3d966; URL in owners/HN/FIXES.md.
      Fixed2025/2026 amount confirmed by annual SAR workbooks; full amendment chain unread. -/
   let unsup :=
     ["employee contributions (2026): IHSS EM 2.5 % + IVM 2.5 % up to L 11,903.13/month (Decreto 48-2024 arts. 1-2; Reglamento art. 28; RAP Comunicado de Techos 2026) and RAP FOVIIF 1.5 % above L 11,903.13/month (Ley del RAP arts. 42-43, Decreto 47-2024 art. 16); hnIHSSMember1/2 and hnRAPMember1/2 default true (false for statutory exclusions); IVM 2.5 % deducted from PIT under LISR art. 10(h) unless overridden by pensionContributions/hnIVMPaid1/2; RAP savings PIT deductibility unread (not deducted)",
@@ -80,13 +84,14 @@ def out26 (c : Canon) : Out :=
 def k26 : Country := { HnTax.country with year := "2026", compute := out26, computeWith := fun _ c => out26 c }
 
 def pitEvidence : String :=
-  "Acuerdo SAR-01-2026 (La Gaceta 37,051, 23.1.2026): LISR art. 22 b) TABLA PROGRESIVA 2026 exempt to L228,324.32, 15 % to L348,154.10, 20 % to L809,660.75, 25 % above (+4.98 %); art. 13 a) deductions confirmed by SAR2026 AB12; Art30(14) AC12 (hn pit)"
+  "Acuerdo SAR-01-2026 (La Gaceta 37,051, 23.1.2026, A): LISR art. 22 b) TABLA PROGRESIVA 2026 exempt to L228,324.32, 15 % to L348,154.10, 20 % to L809,660.75, 25 % above (+4.98 %); art. 13 a) deductions confirmed by SAR2026 AB12; Art30(14) AC12 (errata reviewer L5 hn pit; builder 5)"
 
 /-! Guards (PATTERN.md section 7), one resident aged 40 (deduction L 40,000): every moved threshold on both sides in
 both years. Base 228,324: 2026 exempt, 2025 15 % x 10,830.84 = 1,624.63 -> 1,625. Base 348,154: 2026 15 % x
 119,829.68 = 17,974.45 -> 17,974; 2025 17,121.80 + 20 % x 16,515.50 = 20,424.90 -> 20,425. Base 1,000,000: 2026
 17,974.47 + 92,301.33 + 25 % x 190,339.25 = 157,860.61 -> 157,861; 2025 162,231.48 -> 162,231. Base 200,000 (no
 threshold moved below it): 0 in both years. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person26 268324 0 0 40).tax == 0
 #guard (HnTax.person 268324 0 0 40).tax == 1625
 #guard (person26 278324 0 0 40).tax == 1500

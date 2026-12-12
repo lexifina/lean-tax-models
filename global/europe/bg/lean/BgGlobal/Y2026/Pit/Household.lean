@@ -1,8 +1,10 @@
 import BgGlobal.Y2026.Pit.Benefit
 import BgTax.RentHealth
 import BgTax.LossActivity
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `BgTax/Household.lean` (namespace BgTax26); only the
+-- Copied from the vendored 1.x `BgTax/Household.lean` by y2026/tools/pit_copy.py (namespace BgTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The canonical household (`cmp/shared/CONTRACT.md`) under Bulgarian law
@@ -59,12 +61,12 @@ def household (c : Canon) (es : Bool := false) (em : Bool := false) : HhResult :
   let ps := persons c
   let y := c.year
   let rentAssessments := if em || es then [] else BgRentHealth.rentAssessmentsByAdult c
-  let rawAdults := arrField c.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr c.raw
   let cs := ps.zipIdx.map fun (person, index) =>
     let rentHealth := ((rentAssessments[index]?.bind id).map Prod.snd).getD 0
     let floor := BgLossActivity.minimum y (rawAdults[index]?.getD .null) person.selfEmployment person.wages em es
     calcPerson person (seExpenseOf c) y es em rentHealth floor
-  -- Y2026: the 2026 child relief in EUR
+  -- Y2026 (builder 2): the 2026 child relief in EUR
   let r := if y = 2026 then childRelief26 (reliefChildren c) else if em then childReliefJ y (reliefChildren c) else childRelief (reliefChildren c)
   let used := match cs with
     | [a] => [min (pos r) a.room]
@@ -107,7 +109,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       dLev "childAllowance" h.allowance, dLev "schoolGrants" h.grants,
       dLev "allowanceIncomePerMemberMonthly" (if h.members = 0 then 0 else h.testIncome / 12 / (h.members : Int)),
       Out.dStr "units" (if c.year = 2026 then "EUR with cents (tax year 2026)" else "BGN with stotinki; the annual balance is rounded to the lev only when paid (ZDDFL art. 48(8))")])
-    -- Y2026: what the 2026 copy does not model
+    -- Y2026 (builder 2): what the 2026 copy does not model
     (unsupported := ["health contributions of residents with no insured activity (ZZO art. 40(1) item 4?)",
       "minimum insurable income by occupation for employees (ZBDOO 2025 annexes 1/1A)",
       "optional sickness/maternity insurance of the self-insured (KSO art. 4(4)) not taken",

@@ -1,9 +1,10 @@
 import KzGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Kazakhstan 2025: corporate income tax and withholding on non-residents (1200)
 
-Source: Tax Code 2017 (adilet, archived 2025-06-11).
+Source: Tax Code 2017 (adilet, archived 2025-06-11; `law/SOURCES.tsv`).
 * **art. 313 (1)**: taxable income less the art. 288 items and the losses carried forward under art. 300 "подлежит
   обложению налогом по ставке 20 процентов".
 * **art. 300 (1)**: business losses carried forward (ten years; the year limit is not modelled: `lossesForward` is offset in
@@ -20,6 +21,9 @@ def cit : CorpRegime :=
   { name := "Корпоративный подоходный налог",
     sched := Schedule.flat 2000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 def citStatute : String := "Налоговый кодекс 2017 ст. 313 п. 1 (20 %); ст. 300 (перенос убытков)"
 
 def wht : Wht :=
@@ -29,6 +33,9 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 1500, statute := "ст. 646 п. 1 пп. 5) (роялти 15 %)" },
       { kind := .services, rateBp := 2000, statute := "ст. 646 п. 1 пп. 1) (прочие доходы 20 %)" },
       { kind := .other, rateBp := 2000, statute := "ст. 646 п. 1 пп. 1) (20 %)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
@@ -47,6 +54,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.company.debt ≠ 0 then ["thin capitalisation (art. 246) not modelled"] else [])
   ++ (if !g.company.paymentsAbroad.isEmpty then ["art. 646 (2) tax-haven rate 20 % and (4) the three-year dividend exemption not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 1000000 } == 200000
 #guard cit.citTax { profit := 1000000, lossesForward := 300000 } == 140000
 #guard wht.amount { kind := .dividend, amount := 1000 } == 150

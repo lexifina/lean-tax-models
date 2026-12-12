@@ -1,6 +1,6 @@
 import R4Common.Stamp
 
-/-! # R4Common: recurrent property tax by value bands on each holding (P5, OECD 4100).
+/-! # R4Common: recurrent property tax by value bands on each holding (P5, OECD 4100; eleventh pass).
 
 `onAnnual = true`: base = the holding's annual (rental) value less `abateBp` (holdings without an annual value are
 skipped); `false`: base = its statutory value. Bands as in `bandDuty` (`marginal`: each band's rate on the part inside
@@ -27,6 +27,7 @@ def propertyBandFamily (name : String) (kinds : List AssetKind) (bands : List (I
 
 def tPB : CanonGlobal := { id := "x", household := { id := "x" }, assets := [{ kind := .home, value := 7000000 }, { kind := .realEstate, value := 0, annualValue := 5000000 }] }
 -- AO-style marginal value bands on the home: 0,1 % x 5 m + 0 + 0,5 % x 1 m = 10 000 (= 0,5 % of the excess over 5 m).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((propertyBandFamily "t" [.home] [(5000000, 10), (6000000, 0)] 50 true false "s").run [] tPB []).map (·.due) == [10000]
 -- DJ-style marginal bands on rent less 20 %: base 4 000 000 -> 112 000 + 489 600 + 40 000 = 641 600.
 #guard ((propertyBandFamily "t" [.realEstate] [(1120000, 1000), (3840000, 1800)] 2500 true true "s" (abateBp := 2000)).run [] tPB []).map (·.due) == [641600]

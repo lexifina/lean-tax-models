@@ -1,9 +1,10 @@
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
 # Sao Tome and Principe 2025: corporate income tax (1200) and withholding (generated from `R4/specs/st.json`)
 
-Direcção dos Impostos legislation downloads (`impostos.financas.gov.st/index.php/legislacao/leg-tributaria/category/<cat>?download=<id>:<slug>`, ids 173 IRC, 172 CMT, 180 IVA, 179 IEC) and the January 2024 government budget proposal (`financas.gov.st/phocadownload/Orcamento/oge/A-2024/OGE2024-APROVADO/…`), archived copy, (CMT gazette p. 1417 visually checked). CIVA Anexo I is on gazette pp. 1006–1007. CIEC Anexo I is the image on gazette p. 1292 (PDF page 8).
+Pass 10: Direcção dos Impostos legislation downloads (`impostos.financas.gov.st/index.php/legislacao/leg-tributaria/category/<cat>?download=<id>:<slug>`, ids 173 IRC, 172 CMT, 180 IVA, 179 IEC) and the January 2024 government budget proposal (`financas.gov.st/phocadownload/Orcamento/oge/A-2024/OGE2024-APROVADO/…`), via an archived copy, in `R4/fetch/st10/` (SHA256SUMS; CMT gazette p. 1417 visually checked). CIVA Anexo I is on gazette pp. 1006–1007. CIEC Anexo I is the image on gazette p. 1292 (PDF page 8).
 
 CIRC "Artigo 81.º Taxas 1. A taxa geral do IRC é de 25%. 2. São tributados em 20% os rendimentos sujeitos à retenção na fonte nos termos do artigo 86.º." Decreto-Lei n.º 6/2016 art. 1.º: subject to the minimum contribution are "os sujeitos passivos de IRC cujo imposto anual liquidado ... seja inferior ao valor mínimo fixado no artigo 3.º". January 2024 government budget proposal art. 8 (draft, not the gazetted law): "10. É alterado o n.º 2 do artigo 3.º do Decreto-Lei n.º 6/2016, de 31 de Outubro, que passa a ter a seguinte redacção: «O valor mínimo fixado para o IRC é de Dbs: 2.544,00». ... 14. Todas as alterações constantes na presente Lei manter-se-ão em vigor até aprovação e publicação da Lei do Orçamento Geral do Estado do ano seguinte."
 
@@ -16,7 +17,11 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Imposto sobre o Rendimento das Pessoas Colectivas (IRC)", sched := Schedule.flat 2500, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 def minT : R4.MinTax := { bp := 0, fixed := 2544, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 2500249
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 2544
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 2544
@@ -27,6 +32,10 @@ def whtR : Wht :=
               { kind := .dividend, rateBp := 2000, toCompany := some true, statute := "CIRC art. 86.º n.º 1 c), art. 81.º n.º 2: 20 %" },
               { kind := .interest, rateBp := 2000, toCompany := some true, statute := "CIRC art. 86.º n.º 1 c), art. 81.º n.º 2: 20 %" },
               { kind := .services, rateBp := 2000, toCompany := some true, statute := "CIRC art. 86.º n.º 1 g), art. 81.º n.º 2: 20 %" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .royalty, amount := 1000000, toCompany := true } == 200000
 #guard whtR.amount { kind := .dividend, amount := 1000000, toCompany := true } == 200000
 #guard whtR.amount { kind := .interest, amount := 1000000, toCompany := true } == 200000

@@ -1,9 +1,10 @@
 import MdGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
-# MD 2025: Taxa pe valoarea adăugată (5111); excises not modelled
+# MD 2025: Taxa pe valoarea adăugată (5111); excises not modelled in this pass
 
-Source: PwC Worldwide Tax Summaries, Moldova, Corporate - Other taxes, accessed 2025-05-25 (archived copy).
+Source: PwC Worldwide Tax Summaries, Moldova, Corporate - Other taxes, accessed 2025-05-25 (an archived copy; `md/law/pwc_other_wb2025.html`); sha256 in `law/SHA256SUMS`.
 * VAT 20 %; 8 %: bread and bakery products, milk and dairy, ...; hotels, restaurants, cafes 8 % (12 % before 10.8.2023)
 * registration: turnover ≥ MDL 1 200 000 in the last 12 months (PwC page reviewed 20 January 2025)
 -/
@@ -17,6 +18,9 @@ def vat : Vat :=
       | .health | .education | .financial | .insurance | .rent => .exempt
       | .hotels | .restaurants => .reduced
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "Codul fiscal Titlul III art. 96 (20 %, 8 %); registration at MDL 1 200 000"
 
@@ -38,6 +42,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .food) then ["food at the standard rate: the reduced rate covers only bread, bakery and dairy products (8 %) (not separable in the basket's food line)"] else [])
   ++ (if !g.consumption.isEmpty then ["the act's own text not reached: rates from PwC Worldwide Tax Summaries (reliable secondary host)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 12000 } == 2000
 #guard vat.embedded { good := .hotels, amount := 10800 } == 800
 #guard vat.net { turnover := 1200000, sales := [{ good := .other, net := 1200000 }] } == 0

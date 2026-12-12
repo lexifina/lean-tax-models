@@ -10,12 +10,13 @@ import UkGlobal.Y2026.Req06VedNonCar
 import UkGlobal.Y2026.Req50Vct266
 import UkGlobal.Y2026.Property
 import UkGlobal.Req07LbttLease
+import TaxKernel.Keys
 
 /-!
 # United Kingdom: tax year 2026 (= 2026-27; kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-Research: (Finance Act 2026, ukpga/2026/11, in united-kingdom-law; HMRC rates pages
-2026-27). Ledger rows: (cc uk).
+Research: `y2026/research/uk.json` (Finance Act 2026, ukpga/2026/11, in united-kingdom-law; HMRC rates pages
+2026-27). Ledger rows: `y2026/ledger/CHANGES.jsonl` (cc uk).
 
 | 2025 family | 2026 | evidence |
 |---|---|---|
@@ -26,9 +27,9 @@ Research: (Finance Act 2026, ukpga/2026/11, in united-kingdom-law; HMRC rates pa
 | 1100 CGT on disposals | changed: stacked on the 2026-27 PIT | `Y2026.Capital` |
 | 2200/3000 employer contributions | unchanged | SSCBA s. 9; HMRC 2026-27 |
 | 4400 transfer duties | unchanged | FA 2003 s. 55 (2026 text) |
-| 4100 council tax and business rates | unknown (incomplete) | 2026-27 bands and multipliers not read |
+| 4100 council tax and business rates | unknown (grade C) | 2026-27 bands and multipliers not read |
 | 4300 inheritance tax | unchanged | IHTA s. 7, Sch. 1 (FA 2026 s. 72 freeze) |
-| 5200 Vehicle excise duty | changed | `Y2026.Other`: FA 2026 s. 92 tables (1GC, 1B), £200 / £640 / £230 / £375 |
+| 5200 Vehicle excise duty | changed (builder 2) | `Y2026.Other`: FA 2026 s. 92 tables (1GC, 1B), £200 / £640 / £230 / £375 |
 -/
 
 namespace UkGlobal.Y2026
@@ -37,14 +38,14 @@ open TaxKernel TaxKernel.Global
 def pitEvidence : String :=
   "2026-27: FA 2026 ss. 1-4 (income tax charged; basic, higher, additional rates 20/40/45 %; dividend ordinary and upper rates 10.75 % / 35.75 %, additional 39.35 %; personal allowance £12,570, basic rate limit £37,700 frozen); HMRC rates and allowances 2026-27 (blind person's allowance £3,250, married couple's allowance £11,700 / £4,530, child benefit £27.05 / £17.90, Class 2 £3.65, small profits threshold £7,105; NI and Class 4 limits unchanged); ITEPA 2003 s. 681H(3) (53 child benefit weeks); MCA 2026-27 £11,700 / £4,530, income limit £39,200 (S.I. 2026/38); Scottish 2026-27 rates not read (noted in the line)"
 
-def ev (s : String) : String := s ++ " (united-kingdom-law: FA 2026 ukpga/2026/11 as enacted 2026-03-18)"
+def ev (s : String) : String := s ++ " (y2026/research/uk.json; united-kingdom-law: FA 2026 ukpga/2026/11 as enacted 2026-03-18)"
 
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5111 VAT, 5121 tobacco and alcohol duty" => .replace Consumption.families
   | "1200 Corporation tax" =>
     .same (ev "CTA 2010 ss. 3, 18A-18D (25 %, 19 %, marginal relief 3/200) for FY 2026 charged by FA 2025, FA 2026 ss. 11-12 charge FY 2027 alike; ITA 2007 ss. 874, 906 at the basic rate (20 %, FA 2026 s. 2): unchanged")
-  | "1200 Income tax deducted at source (dividends, services) (8)" =>
+  | "1200 Income tax deducted at source (dividends, services) (pass 8)" =>
     .same (ev "ITA 2007 Part 15 rates not amended by FA 2026 (s. 42 abolishes the non-residents' notional tax credit, not a withholding rate): unchanged")
   | "1100 CGT on disposals" => .replace Capital.families
   | "1100 capital income (incomes[] records, stacked on the 1.x model)" => .replace CapitalIncome.families
@@ -54,12 +55,12 @@ def familyYear (n : String) : FamilyYear :=
     .same (ev "FA 2003 s. 55 Tables A and B, Sch. 4ZA, 6ZA, 9A in the text current at 2026-05-01 (thresholds of April 2025); FA 2026 has no SDLT section: unchanged")
   | "4300 inheritance tax" =>
     .same (ev "IHTA 1984 s. 7, Sch. 1 (£325,000, 40 %) frozen (FA 2026 s. 72); FA 2026 s. 65, Sch. 12 limit APR/BPR from 6.4.2026 (reliefs not modelled, as in 2025): unchanged for the modelled charge")
-  | "5200 Vehicle excise duty (9)" => .replace Other.families
+  | "5200 Vehicle excise duty (pass 9)" => .replace Other.families
   | "5120 Insurance Premium Tax" =>
     .same "Finance Act 1994 ss. 48, 50-52: 12 % standard and 20 % higher rates; GOV.UK Insurance Premium Tax rates page (current 2026)"
   | "4100 council tax and business rates" => .replace Property.families
   | "5121 hydrocarbon oil duty" =>
-    .same "52.95p a litre all of 2026: S.I. 2026/164 art. 3 as amended by S.I. 2026/555 art. 2 (rebate to 31.12.2026; HMRC Amended Fuel Duty rates 2026 to 2027, 22.5.2026) (I, A)"
+    .same "52.95p a litre all of 2026: S.I. 2026/164 art. 3 as amended by S.I. 2026/555 art. 2 (rebate to 31.12.2026; HMRC Amended Fuel Duty rates 2026 to 2027, 22.5.2026) (research reviewer I, A; builder 5)"
   | _ => .unknown
 
 def plan : YearPlan :=
@@ -67,9 +68,9 @@ def plan : YearPlan :=
     pit := .line (fun args c => pitLine26 args c.raw) pitEvidence,
     families := familyYear,
     extra := [UkGlobal.Y2026.Hicbc.family],
-    absent := [{ oecd := .wealth, why := "no net wealth tax: Finance Act 2026 (contents read) creates none" },
-               { oecd := .other, why := "no 6000 tax: Finance Act 2026 creates vaping products duty (5121) and CBAM (from 2027), no tax under heading 6000" }],
-    notes := ["UK 2026 (= 2026-27): kernel 2.10.0 dated model; family statuses in UkGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .wealth, why := "no net wealth tax: Finance Act 2026 (contents read) creates none (grade B)" },
+               { oecd := .other, why := "no 6000 tax: Finance Act 2026 creates vaping products duty (5121) and CBAM (from 2027), no tax under heading 6000 (grade B)" }],
+    notes := ["UK 2026 (= 2026-27): kernel 2.10.0 dated model; family statuses in UkGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g =>
       UkGlobal.base.unsupported args g ++ Consumption.unsupported args g ++ UkGlobal.Corporate.unsupported args g
@@ -86,6 +87,7 @@ def model : GlobalModel :=
           ((UkGlobal.model.families.flatMap fun old => old.run a { g with year := 2025 } p).filter fun ch => ch.oecd == .payroll).map fun ch =>
             { ch with statute := ch.statute ++ "; Finance Act2016 ss99(5)-(6),100, consolidated26November2026; HMRC2026-27 employer rates: levy0.5% and standardallowance15000 confirmed. AnnualClass1earningsbill and standalone/full-or-zero allocation convention retained; partialconnected-group allocations notmodelled." }) } else f) ++ [UkGlobal.Req07LbttLease.family, Req06VedNonCar.family, Req50Vct266.family] }
 
+-- provenance: official-example (cited, unverified)
 #guard (UkGlobal.model.families.filter plan.isUnknown).map (·.name)
   == []
 #guard model.year == "2026"
@@ -100,13 +102,15 @@ def f25 (s : String) (k : String) : Int := intField (UkGlobal.pitLine [] (hhLine
 -- £270 of it), so £270 more wages are taxed at 20 % (54) and 19,230 of dividends at the upper rate after the £500
 -- nil rate: 2026-27 35.75 % = 6,874.73 (+54 = 6,929); 2025-26 33.75 % = 6,490.13 (+54 = 6,544)
 def divHh : String := "{\"id\":\"d\",\"adults\":[{\"age\":40,\"wages\":50000}],\"dividends\":20000}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard f26 divHh "incomeTax" - f26 "{\"id\":\"d\",\"adults\":[{\"age\":40,\"wages\":50000}]}" "incomeTax" == 6929
 #guard f25 divHh "incomeTax" - f25 "{\"id\":\"d\",\"adults\":[{\"age\":40,\"wages\":50000}]}" "incomeTax" == 6544
 -- wages only: nothing changed (bands, rates and NI frozen)
 #guard f26 "{\"id\":\"w\",\"adults\":[{\"age\":40,\"wages\":60000}]}" "incomeTax" == f25 "{\"id\":\"w\",\"adults\":[{\"age\":40,\"wages\":60000}]}" "incomeTax"
 #guard f26 "{\"id\":\"w\",\"adults\":[{\"age\":40,\"wages\":60000}]}" "employeeSocial" == f25 "{\"id\":\"w\",\"adults\":[{\"age\":40,\"wages\":60000}]}" "employeeSocial"
 -- the year: 2026-27
-#guard ((pitLine26 [] (hhLine divHh)).getObjValD "detail" |>.getObjValD "taxYear") == Lean.Json.str "2026-27"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard ((pitLine26 [] (hhLine divHh)).getObjValD TaxKernel.K.«detail».name |>.getObjValD TaxKernel.K.«taxYear».name) == Lean.Json.str "2026-27"
 -- child benefit: one child, 53 weeks × £27.05 = £1,433.65 (2025-26: 52 × £26.05 = £1,354.60)
 #guard UkTax26.childBenefit UkTax26.p2026 [6] == 143365
 #guard UkTax.childBenefit UkTax.p2025 [6] == 135460
@@ -119,14 +123,17 @@ open TaxKernel TaxKernel.Global
 /-- The United Kingdom with its tax years: 2024 (= 2024-25, PIT only; QA fix 2026-11-22), 2025 (= 2025-26, the released
 model, unchanged) and 2026 (= 2026-27). -/
 def dated : DatedModel := { base := model, years := [Y2024.model, Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2024, 2025, 2026]
 
 end UkGlobal

@@ -7,14 +7,14 @@ import R5Common
 Law No 11 of 1954 on the buildings and land tax within the areas of municipalities and local councils (قانون ضريبة
 الأبنية والأراضي داخل مناطق البلديات والمجالس المحلية), with its amendments (Decree-Law 12/2018 art. 2-3: art. 13 bis
 added, art. 14 amended), Maqam consolidated text (maqam.najah.edu/legislation/2082/, "ساري النفاذ في الضفة الغربية
-وغزة"; DL 12/2018 "ساري النفاذ في الضفة الغربية"):
+وغزة"; DL 12/2018 "ساري النفاذ في الضفة الغربية"; `law/ps_maqam_buildings_land_tax_1954.txt`):
 * art. 7(1): net annual rental value of a building = annual rent less one fifth (wear and use); 7(3): for land without
   permanent buildings, net annual value = 6 % of the price it would sell at.
 * art. 13: rate: buildings (with their yard) 10 % of the net annual rental value; land that is not a building yard 5 %.
 * art. 12(1): exemptions for state, municipal, religious, charitable bodies, …; (ل) owner-occupied dwellings with a net
   annual rental value under two dinars.
 Asset inputs: `home`/`realEstate` need `annualValue` (the annual rent the building would fetch); `land` uses its value.
-Only properties inside municipal and local-council areas are taxed (taken as given). (statute read; DL 12/2018 art. 2 (13 bis) is delegated collection, read in the official MOLG copy; whether Israeli military orders changed the rates in the West Bank not checked).
+Only properties inside municipal and local-council areas are taxed (taken as given). **Grade B** (statute read; DL 12/2018 art. 2 (13 bis) is delegated collection, read in the official MOLG copy; whether Israeli military orders changed the rates in the West Bank not checked).
 -/
 
 namespace PsGlobal
@@ -53,6 +53,7 @@ def propertyUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.assets.any (fun a => a.kind.isRealEstate) then
     ["buildings and land tax: property taken as inside a municipal area; art. 12 exemptions not applied; art. 13 bis concerns delegated collection"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard buildingTax 10000 == 800
 #guard landTax 1000000 == 3000
 

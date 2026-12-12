@@ -1,11 +1,13 @@
 import TaxKernel.Global2.Employer
 import TaxKernel.Global2.GoodsValue
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Zakat (2.9.0, 2026-11-21): zakat by the payer's faith and the owners of a company (R3-GAP-1)
 
 Zakat (MV, MY, PK, AF, BN, LY, SD, YE; SA and QA companies) is due from Muslims, and from a company on the share of it its
-Muslim owners hold; the canonical input said neither, so every zakat row was incomplete. The kernel adds the facts and the
+Muslim owners hold; the canonical input said neither, so every zakat row was grade C. The kernel adds the facts and the
 part; it never presumes a faith: a model that wants a presumption declares it, with its source.
 
 **Adult facts** (optional, on each `household.adults` record; `zakatOf g i`):
@@ -26,9 +28,9 @@ rule) or the excess; per adult: `base := .wealth kinds` (the adult's assets of t
 less debt; PK: `[.deposits]`), `.income kinds` (wages + the adult's income items of these kinds, less `allowance`: MY zakat
 on income), `.field k` (an adult record field); per company (`companies := some { … }`): the base (`.field "zakatBase"`,
 `.netAssets` = `assets − debt`, `.equity`, `.profit`) × the Muslim-held share. **What an absent fact means is declared**:
-`presume := none` (default) → incomplete (`"6000 zakat: adult 1: religion not given … (incomplete)"`); `some true/false` →
+`presume := none` (default) → grade C (`"6000 zakat: adult 1: religion not given … (grade C)"`); `some true/false` →
 liable / not liable, the statute ending `"; presumed …: <presumeNote>"`; the company's `presumeShareBp` the same (−1:
-incomplete). A liable adult below the nisab books a 0 charge (computed, not missing); a non-liable adult books none.
+grade C). A liable adult below the nisab books a 0 charge (computed, not missing); a non-liable adult books none.
 
 Charges under `oecd` (`.other` = 6000 by default; MV books zakat al-mal under 4210, `.wealth`), event `"adult <i>"` or
 `"year"` (company), bearer entity. `GlobalModel.withZakat m [r]`.
@@ -72,6 +74,7 @@ def ZakatFacts.ofJson (j : Json) : ZakatFacts :=
 
 /-- Adult `i`'s zakat facts. -/
 def zakatOf (g : CanonGlobal) (i : Nat) : ZakatFacts := ZakatFacts.ofJson (adultJson g i)
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem zakatFacts_null : ZakatFacts.ofJson Json.null = {} := by
   rfl
@@ -96,11 +99,13 @@ def ZakatStatus.ofFacts (f : ZakatFacts) (exemptByDeclaration : Bool) : ZakatSta
     if f.religion == "" then .unknown
     else if isMuslim f.religion then (if exemptByDeclaration && f.exemptDeclared then .exempt else .liable)
     else .notLiable
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ZakatStatus.ofFacts_explicit (f : ZakatFacts) (e b : Bool) (h : f.liable = some b) :
     ZakatStatus.ofFacts f e = if b then .liable else .notLiable := by
   cases b <;> simp [ofFacts, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Never presumed by the kernel**: no fact given, the status is unknown. -/
 theorem ZakatStatus.ofFacts_unknown (e : Bool) : ZakatStatus.ofFacts {} e = .unknown := by
   simp [ofFacts]
@@ -111,9 +116,11 @@ theorem ZakatStatus.ofFacts_unknown (e : Bool) : ZakatStatus.ofFacts {} e = .unk
 def zakatDue (rateBp nisab : Int) (onExcess : Bool) (base : Int) : Int :=
   if base < nisab || base ≤ 0 then 0
   else divR .down (rateBp * (if onExcess then base - nisab else base)) BP
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem zakatDue_belowNisab (r n : Int) (e : Bool) (b : Int) (h : b < n) : zakatDue r n e b = 0 := by
   simp [zakatDue, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem zakatDue_nonneg (r n : Int) (e : Bool) (b : Int) (hr : 0 ≤ r) : 0 ≤ zakatDue r n e b := by
   unfold zakatDue
@@ -126,6 +133,7 @@ theorem zakatDue_nonneg (r n : Int) (e : Bool) (b : Int) (hr : 0 ≤ r) : 0 ≤ 
     apply Int.mul_nonneg hr
     split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A larger base never owes less** (above the nisab, whole-base rule). -/
 theorem zakatDue_mono (r n : Int) (b₁ b₂ : Int) (hr : 0 ≤ r) (hn : 0 ≤ n) (h₁ : n ≤ b₁) (h0 : 0 < b₁)
     (h : b₁ ≤ b₂) : zakatDue r n false b₁ ≤ zakatDue r n false b₂ := by
@@ -159,7 +167,7 @@ inductive ZakatCompanyBase where
 
 structure ZakatCompany where
   base : ZakatCompanyBase := .field "zakatBase"
-  /-- the Muslim-held share when the company record gives none (−1: incomplete) -/
+  /-- the Muslim-held share when the company record gives none (−1: grade C) -/
   presumeShareBp : Int := -1
   presumeNote : String := ""
   /-- the nisab applies to companies too -/
@@ -181,7 +189,7 @@ structure ZakatRule where
   allowance : Int := 0
   /-- a Muslim with `"zakatExemptDeclared": true` is exempt -/
   exemptByDeclaration : Bool := false
-  /-- the model's declared presumption for an adult without facts (`none`: incomplete) -/
+  /-- the model's declared presumption for an adult without facts (`none`: grade C) -/
   presume : Option Bool := none
   presumeNote : String := ""
   companies : Option ZakatCompany := none
@@ -191,19 +199,20 @@ structure ZakatRule where
   deriving Inhabited
 
 /-- The company record of the line (`null`: none). -/
-def companyJson (g : CanonGlobal) : Json := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Json.null
+def companyJson (g : CanonGlobal) : Json := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Json.null
 
 /-- The company's Muslim-held share: `"muslimOwnershipBp"` (clamped to 0-10 000), else `"zakatLiable"`, else `none`. -/
 def companyMuslimShare? (g : CanonGlobal) : Option Int :=
   let j := companyJson g
-  match j.getObjVal? "muslimOwnershipBp" with
-  | .ok (.num _) => some (max 0 (min BP (intField j "muslimOwnershipBp")))
+  match j.getObjVal? TaxKernel.K.«muslimOwnershipBp».name with
+  | .ok (.num _) => some (max 0 (min BP (TaxKernel.K.«muslimOwnershipBp».int j)))
   | _ => match jsonBool? j "zakatLiable" with
     | some true => some BP
     | some false => some 0
     | none => none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem companyShare_explicit (g : CanonGlobal) (b : Bool) (hm : (companyJson g).getObjVal? "muslimOwnershipBp" = .error "")
+theorem companyShare_explicit (g : CanonGlobal) (b : Bool) (hm : (companyJson g).getObjVal? TaxKernel.K.«muslimOwnershipBp».name = .error "")
     (hl : jsonBool? (companyJson g) "zakatLiable" = some b) : companyMuslimShare? g = some (if b then BP else 0) := by
   cases b <;> simp [companyMuslimShare?, hm, hl]
 
@@ -282,7 +291,7 @@ def companyCharges (r : ZakatRule) (g : CanonGlobal) : List Charge :=
 
 def charges (r : ZakatRule) (g : CanonGlobal) : List Charge := r.adultCharges g ++ r.companyCharges g
 
-/-- What the rule cannot compute (incomplete). -/
+/-- What the rule cannot compute (grade C). -/
 def unknown (r : ZakatRule) (g : CanonGlobal) : List String :=
   let pre := s!"{r.oecd.code} {r.name}"
   let adults : List String := match r.adults with
@@ -292,11 +301,11 @@ def unknown (r : ZakatRule) (g : CanonGlobal) : List String :=
       (List.range g.household.adults.length).filterMap fun i =>
         match r.statusOf g i with
         | (.unknown, _) =>
-          some s!"{pre}: adult {i + 1}: religion not given (\"zakatLiable\" or \"religion\"; the rule presumes nothing) (incomplete)"
+          some s!"{pre}: adult {i + 1}: religion not given (\"zakatLiable\" or \"religion\"; the rule presumes nothing) (grade C)"
         | (.liable, _) =>
           match r.adultBase g i b with
           | some _ => none
-          | none => some s!"{pre}: adult {i + 1}: the zakatable base not given (incomplete)"
+          | none => some s!"{pre}: adult {i + 1}: the zakatable base not given (grade C)"
         | _ => none
   let co : List String := match r.companies with
     | none => []
@@ -306,13 +315,14 @@ def unknown (r : ZakatRule) (g : CanonGlobal) : List String :=
         | .field k => decide (nonnegField (companyJson g) k < 0)
         | _ => false
       let noShare := (companyMuslimShare? g).isNone && zc.presumeShareBp < 0
-      (if noShare then [s!"{pre}: year: the Muslim-held share not given (\"muslimOwnershipBp\" or \"zakatLiable\" on the company) (incomplete)"] else [])
-        ++ (if noBase then [s!"{pre}: year: the zakatable base not given (company \"{match zc.base with | .field k => k | _ => ""}\") (incomplete)"] else [])
+      (if noShare then [s!"{pre}: year: the Muslim-held share not given (\"muslimOwnershipBp\" or \"zakatLiable\" on the company) (grade C)"] else [])
+        ++ (if noBase then [s!"{pre}: year: the zakatable base not given (company \"{match zc.base with | .field k => k | _ => ""}\") (grade C)"] else [])
   adults ++ co
 
 def family (r : ZakatRule) : Family :=
   { name := s!"{r.oecd.code} {r.name}", covers := [r.oecd], run := fun _ g _ => r.charges g }
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- An adult whose faith is not given (and no presumption) gets no charge. -/
 theorem statusOf_unknown (r : ZakatRule) (g : CanonGlobal) (i : Nat) (h : ZakatStatus.ofFacts (zakatOf g i) r.exemptByDeclaration = .unknown)
     (hp : r.presume = none) : (r.statusOf g i).1 = .unknown := by
@@ -324,6 +334,7 @@ end ZakatRule
 def GlobalModel.withZakat (m : GlobalModel) (rs : List ZakatRule) : GlobalModel :=
   { m with families := m.families ++ rs.map (·.family),
            unsupported := fun args g => m.unsupported args g ++ rs.flatMap (·.unknown g) }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem withZakat_pit (m : GlobalModel) (rs : List ZakatRule) (args : List String) (g : CanonGlobal) :
     ((m.withZakat rs).computeGlobal args g).pit = (m.computeGlobal args g).pit := rfl

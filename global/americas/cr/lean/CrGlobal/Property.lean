@@ -2,14 +2,14 @@ import CrGlobal.Pit
 import TaxKernel.Global2
 
 /-!
-# CR 2025: Property family — no dated statute text reached (incomplete)
+# CR 2025: Property family — no dated statute text reached (grade C)
 
-* Inheritance, gift and wealth taxes (none read): tried not read; would unlock: the act's 2025 text.
+* Inheritance, gift and wealth taxes (none read): tried not read in this pass; would unlock: the act's 2025 text.
 
-**Revision of 2026-11-21, impuesto a la propiedad de vehículos (5200):** Ley 7088 art. 9 (as reformed by Ley 10390 of 2 Oct 2023), SINALEVI version 36 of 16 Sep 2024 (tables are images, read by OCR and checked by eye). Art. 9 d): devengo at inscription and then on 30 September of the year before the período (1 Jan-31 Dec), so the período 2025 uses the tramos in force on 30 Sep 2024: Decreto 44658 of 16 Sep 2024 (version 37's Decreto 44867 of 8 Jan 2025 sets the slightly lower tramos of the período 2026). Art. 9 f): value depreciated by the yearly table (15 years; motorcycles 10), floor at the last year; I = [M + sum of (VM - L) x T over the tramos] - D, M = 5 % of a salario base (₡23.100; motorcycles 0,65 %, ₡3.000), D = the weight-and-emission deduction on the tax for automóviles up to nine years old (3,84 % ... 1,00 %), +0,1 % for electric automóviles. Taxis, buses, heavy goods: 2 % of a salario base (₡9.200).
+**Pass 15 (2026-11-21), impuesto a la propiedad de vehículos (5200, A):** Ley 7088 art. 9 (as reformed by Ley 10390 of 2 Oct 2023), SINALEVI version 36 of 16 Sep 2024 (`cr/law/ley7088_sinalevi_v144138.json`; tables are images, `cr/law/img36/`, read by OCR and checked by eye). Art. 9 d): devengo at inscription and then on 30 September of the year before the período (1 Jan-31 Dec), so the período 2025 uses the tramos in force on 30 Sep 2024: Decreto 44658 of 16 Sep 2024 (version 37's Decreto 44867 of 8 Jan 2025 sets the slightly lower tramos of the período 2026). Art. 9 f): value depreciated by the yearly table (15 years; motorcycles 10), floor at the last year; I = [M + sum of (VM - L) x T over the tramos] - D, M = 5 % of a salario base (₡23.100; motorcycles 0,65 %, ₡3.000), D = the weight-and-emission deduction on the tax for automóviles up to nine years old (3,84 % ... 1,00 %), +0,1 % for electric automóviles. Taxis, buses, heavy goods: 2 % of a salario base (₡9.200).
 
 
-**4300 (2026-11-22)**: not levied: Not levied (2026-11-22): the OECD Revenue Statistics detailed table for Costa Rica (DSD_REV_LAC@DF_REVCRI v2.1, sdmx.oecd.org, fetched 2026-11-21, copy): general government heading 4300 (estate, inheritance and gift taxes) = 0.0 in 2021, 2022, 2023 and 2024, no 4310 or 4320 line; Interpretative Guide §52 (4300 = taxes on estates, inheritances and gifts). No estate, inheritance or gift tax is known in the national law. 2025 revenue statistics not yet published.
+**4300 (gap pass 2, 2026-11-22)**: not levied (grade B): Not levied (grade B, gap pass 2, 2026-11-22): the OECD Revenue Statistics detailed table for Costa Rica (DSD_REV_LAC@DF_REVCRI v2.1, sdmx.oecd.org, fetched 2026-11-21 with a plain research user-agent, copy americas/p7t/oecd/CRI.csv): general government heading 4300 (estate, inheritance and gift taxes) = 0.0 in 2021, 2022, 2023 and 2024, no 4310 or 4320 line; Interpretative Guide §52 (4300 = taxes on estates, inheritances and gifts). No estate, inheritance or gift tax is known in the national law. 2025 revenue statistics not yet published.
 -/
 
 namespace CrGlobal.Property
@@ -124,31 +124,36 @@ def vehF : Family := vehicleTaxFamily "impuesto a la propiedad de vehículos" cr
 def families : List Family := [vehF]
 
 def absent : List Absent :=
-  [{ oecd := .estate, why := "Not levied in 2025 (owncr): Ley 7092 (SINALEVI v83/148972, Vigente) art. 6 e) (\"no se considerarán ingresos afectos a este impuesto, las herencias, los legados y los bienes gananciales\") and art. 28 bis inc. 10 (\"Las herencias, los legados y las donaciones respecto de sus perceptores y del donante\"), with no separate estate, inheritance or gift tax statute; corroborated by OECD Revenue Statistics CRI.csv (heading 4300 = 0.0, 2021–2024)." },
-   { oecd := .wealth, why := "Not levied in 2025 (owncr): Constitución Política de Costa Rica art. 121 inc. 13 (SINALEVI v147492: exclusive legislative power to establish national taxes); no statute levies a recurrent tax on net wealth (Ley 8683 Impuesto Solidario applies only to residential real-estate construction > CRC 145M and is classified under 4100); corroborated by OECD Revenue Statistics CRI.csv (heading 4200 = 0.0, 2021–2024)." },
-   { oecd := .propertyOther, why := "Not levied in 2025 (owncr): OECD Revenue Statistics CRI.csv (DSD_REV_LAC@DF_REVCRI v2.1, general government S13, heading 4500 = 0.0 in 2021–2024); no non-recurrent property tax statute identified." }]
+  [{ oecd := .estate, why := "Not levied in 2025 (owncr, A): Ley 7092 (SINALEVI v83/148972, Vigente) art. 6 e) (\"no se considerarán ingresos afectos a este impuesto, las herencias, los legados y los bienes gananciales\") and art. 28 bis inc. 10 (\"Las herencias, los legados y las donaciones respecto de sus perceptores y del donante\"), with no separate estate, inheritance or gift tax statute; corroborated by OECD Revenue Statistics CRI.csv (heading 4300 = 0.0, 2021–2024)." },
+   { oecd := .wealth, why := "Not levied in 2025 (owncr, A): Constitución Política de Costa Rica art. 121 inc. 13 (SINALEVI v147492: exclusive legislative power to establish national taxes); no statute levies a recurrent tax on net wealth (Ley 8683 Impuesto Solidario applies only to residential real-estate construction > CRC 145M and is classified under 4100); corroborated by OECD Revenue Statistics CRI.csv (heading 4200 = 0.0, 2021–2024)." },
+   { oecd := .propertyOther, why := "Not levied in 2025 (owncr, B): OECD Revenue Statistics CRI.csv (DSD_REV_LAC@DF_REVCRI v2.1, general government S13, heading 4500 = 0.0 in 2021–2024); no non-recurrent property tax statute identified." }]
 
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := (if !g.vehicles.isEmpty then ["impuesto a la propiedad de vehículos (CR): the vehicle's value is read as its value before depreciation (customs or purchase value, art. 9 b)); age = 2025 - first registration year, standing for the age by model year; vehicles first registered in 2025 (devengo at inscription) not computed; electric vehicles use Ley 9518 art. 13 5-year declining exemption (100/80/60/40/20 % by age) plus Ley 7088 art. 9 f) permanent 0,1 % car deduction; the weight-and-emission deduction given to kind car only (automóvil, Ley 9078 art. 2 (8) not read); trucks split by Ley 9078 art. 2 inc. 126/127 at 8 000 kg (carga pesada >= 8 t pays ₡9.200; carga liviana < 8 t uses value scale; massKg required); used first imports' one-year depreciation pause not applied"] else []) ++ vehicleTaxUnknown "impuesto a la propiedad de vehículos" crTs g ++ vehicleTaxUnmatched "impuesto a la propiedad de vehículos" crTs g
 
 -- car first registered 2020 (age 5, depreciation 46,5 %), value 10.000.000: VM 5.350.000; 23.100 + 16.800 + 18.000 + 21.210 + 8.000 = 87.110; less 2,36 % = 85.054
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (crCar 5 ["car"] true).amount 2025 { value := 10000000, firstRegYear := 2020 } == 85054
 -- same value, kind pickup (no deduction): 87.110
 #guard (crCar 5 ["pickup"] false).amount 2025 { value := 10000000, firstRegYear := 2020 } == 87110
 -- motorcycle first registered 2023 (age 2, 27,75 %), 3.000.000: VM 2.167.500; 3.000 + 0,25 % x 407.500 = 1.018 -> 4.018
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (crMoto 2).amount 2025 { value := 3000000, firstRegYear := 2023 } == 4018
 
 -- EV 2025 guards (Ley 9518 art. 13 + Ley 7088 art. 9 f) 0,1 % electric car deduction):
 -- EV car age 5 (0 % EV exemption, 236+10=246 bp deduction): 87.110 * (10000 - 246) / 10000 = 84.967
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (crCarEv 5 ["car"] true).amount 2025 { value := 10000000, firstRegYear := 2020, fuel := .electric } == 84967
 -- EV bus age 1 (80 % exempt -> 20 % of 9.200 = 1.840), age 5 (0 % exempt -> 9.200)
 #guard crBusEv.amount 2025 { firstRegYear := 2024, fuel := .electric } == 1840
 #guard crBusEv.amount 2025 { firstRegYear := 2020, fuel := .electric } == 9200
 -- EV motorcycle age 2 (60 % exempt -> 40 % of 4.018 = 1.607)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (crMotoEv 2).amount 2025 { value := 3000000, firstRegYear := 2023, fuel := .electric } == 1607
 
 -- Ley 9078 art. 2 inc. 126/127 & Ley 7088 art. 9 f) truck guards (2025): heavy >= 8000 kg -> 9200; light < 8000 kg -> value scale
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard crHeavyTruck.amount 2025 { firstRegYear := 2020, massKg := 8000 } == 9200
 #guard crHeavyTruckEv.amount 2025 { firstRegYear := 2024, massKg := 12000, fuel := .electric } == 1840
 #guard (crLightTruck 5).amount 2025 { value := 10000000, firstRegYear := 2020, massKg := 7999 } == 87110

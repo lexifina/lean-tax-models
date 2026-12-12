@@ -1,10 +1,11 @@
 import R4Common
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
-# Central African Republic 2025: corporate income tax (1200) and withholding (generated from `R4/specs/cf.json`)
+# Central African Republic 2025: corporate income tax (1200) and withholding (generated from `R4/specs/cf.json` and owners/CF/generators/corporate_scope_config.json)
 
-Sources: Code général des impôts, édition officielle mise à jour 2023; LF 2025 OCR pages 1-60 (`lf2025.ocr1-60.txt`).
+Sources: Code général des impôts, édition officielle mise à jour 2023 (`world/B08-central-africa-fr/cf/law/cgi2023.txt`); LF 2025 OCR pages 1-60 (`lf2025.ocr1-60.txt`).
 
 art. 133: "Le taux de l'impôt est fixé à 30%, mais il est réduit à 20% pour les activités agricoles. Cependant, le montant de l'impôt dû par chaque personne morale ne peut être inférieur au minimum obtenu par application des taux au chiffre d'affaires" (2023 art. 133 bis rates were read; target-year rates and eligibility remain unverified). art. 130: losses carried forward "jusqu'au troisième exercice qui suit l'exercice déficitaire".
 
@@ -17,7 +18,11 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Impôt sur les sociétés", sched := Schedule.flat 3000, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 3000299
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
@@ -28,6 +33,10 @@ def whtR : Wht :=
               { kind := .royalty, rateBp := 1500, statute := "CGI art. 166 bis 1 (patents, trademarks assimilated to services: 15 %)" },
               { kind := .dividend, rateBp := 1500, statute := "CGI art. 52 e, 84 (15 %)" },
               { kind := .interest, rateBp := 1500, statute := "CGI art. 52 e, 84 (15 %)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .services, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 150000

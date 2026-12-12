@@ -5,8 +5,8 @@ import R5Common
 # Tunisia 2025: taxe de circulation (vignette) and the annual surtaxes on diesel and LPG cars (5200)
 
 Source: DGELF compendium "Recueil des textes relatifs aux taxes …" (Ministère des Finances, December 2023, up to LF 2023;
-text), title I chapter I sections 2-6, with the 2024 and 2025 finance
-laws read for later changes (JORT texts on disk: = LF 2024, = LF 2025):
+`law/recueil2023.pdf`, text `law/tn_recueil2023.txt`), title I chapter I sections 2-6, with the 2024 and 2025 finance
+laws read for later changes (JORT texts on disk: `law/Loi2023_13.txt` = LF 2024, `law/Loi2024_48.txt` = LF 2025):
 * **Décret beylical du 31 mars 1955, art. 19** (amended by LF 2000 art. 58, LF 2016 art. 90, **LF 2022 art. 55**):
   I-1-a annual tax on cars by fiscal horsepower: up to 4 CV 65 D; 5-7 CV 130; 8-9 CV 180; 10-11 CV 230; 12-13 CV
   1 050; 14-15 CV 1 400; 16 CV and more (and sports cars) 2 100. Motorcycles: under 50 cm³ 35 D; 50 to 125 cm³ scooter
@@ -21,7 +21,7 @@ laws read for later changes (JORT texts on disk: = LF 2024, = LF 2025):
 * **Loi 84-84 du 31/12/1984 art. 34**: additional annual tax on LPG cars: 325 D below 9 CV, 400 D from 9 CV.
 LF 2024 and LF 2025 add exemptions only (no tariff change). Annual amounts, no pro rata (the stamp is valid for the
 calendar year). The owner pays. Input: vehicle `vehicleKind` "car" with `fiscalHp` and `fuel`; "motorcycle" or
-"scooter" with `engineCcm` (or `fuel` electric with `engineCcm`). (official compendium and finance laws
+"scooter" with `engineCcm` (or `fuel` electric with `engineCcm`). **Grade A** (official compendium and finance laws
 read).
 -/
 
@@ -76,6 +76,7 @@ def vehiclesUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.vehicles.isEmpty then [] else
       ["taxe de circulation: exemptions (goods vehicles above 300 kg payload, taxis, louages, official and associations' vehicles) not distinguished; a 50-125 cm³ two-wheeler is taken as 'other than scooter' unless vehicleKind is \"scooter\""])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard carTable.amount 4 == 65
 #guard carTable.amount 6 == 130
 #guard carTable.amount 9 == 180

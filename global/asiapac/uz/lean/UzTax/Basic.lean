@@ -1,4 +1,7 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Uzbekistan: personal income tax (Tax Code of 30.12.2019, Section XI), tax years 2025–2026
@@ -39,6 +42,9 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
 def rate : Int := 1200        -- art. 381 part 1
 def sched : Schedule := Schedule.flat rate
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def divIntRate : Int := 500   -- art. 381 part 2
 
 /-- Monthly wage: annual wage divided by 12, rounded half-up. -/
@@ -94,13 +100,13 @@ private def optStrJson (j : Lean.Json) (k : String) : Option String :=
   | _ => none
 
 private def flagBool (c : Canon) (i : Nat) (k : String) : Option Bool :=
-  let a := (arrField c.raw "adults")[i]?.getD Lean.Json.null
+  let a := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
   match optBoolJson a k with
   | some b => some b
   | none => if i == 0 then c.bool? k else none
 
 private def flagStr (c : Canon) (i : Nat) (k : String) : Option String :=
-  let a := (arrField c.raw "adults")[i]?.getD Lean.Json.null
+  let a := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
   match optStrJson a k with
   | some s => some s
   | none => if i == 0 then c.str? k else none
@@ -188,12 +194,12 @@ def childBenefit26 (c : Canon) : Int :=
 ZRU-1108 removes this category from 1 January 2026 (official art. 385 Uzbek text).
 Held official copies and SHA256: ownuz/law_2025.source.json, law_2026.source.json. -/
 def annualDeclarant (c : Canon) (i : Nat) : Bool :=
-  let a := (arrField c.raw "adults")[i]?.getD Lean.Json.null
-  let sales := intField a "businessRevenue" (-1)
-  c.year == 2025 && boolField a "registeredEntrepreneur" &&
-    boolField a "annualDeclaration" && boolField a "taxResident" true &&
-    boolField c.raw "taxResident" true && boolField a "resident" true && boolField c.raw "resident" true &&
-    sales >= 0 && sales <= 100000000 && intField a "documentedBusinessExpenses" (-1) >= 0
+  let a := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
+  let sales := TaxKernel.K.«businessRevenue».int a (-1)
+  c.year == 2025 && TaxKernel.K.«registeredEntrepreneur».bool a &&
+    TaxKernel.K.«annualDeclaration».bool a && TaxKernel.K.«taxResident».bool a true &&
+    TaxKernel.K.«taxResident».bool c.raw true && TaxKernel.K.«resident».bool a true && TaxKernel.K.«resident».bool c.raw true &&
+    sales >= 0 && sales <= 100000000 && TaxKernel.K.«documentedBusinessExpenses».int a (-1) >= 0
 
 /-- Household property amounts use the existing equal allocation between two adults. -/
 def propertyShare (c : Canon) (i : Nat) (x : Int) : Int :=
@@ -202,8 +208,8 @@ def propertyShare (c : Canon) (i : Nat) (x : Int) : Int :=
 
 /-- 2026 self-employment / individual-entrepreneur tax (Tax Code of the Republic of Uzbekistan,
     as amended by Law O'RQ-1108 / ЗРУ-1108 of 25.12.2025, effective 01.01.2026;
-    official Uzbek text: `https://lex.uz/docs/4674902`, copy SHA-256 `4fef9733f3c8f18cc2f4e50254db6dfcac95ce1d3577082f38219f64e654b8f4`;
-    official Russian text: `https://lex.uz/ru/docs/4674893`, copy SHA-256 `4f8075fc09b50b9ed0559a93530fffdfd0394ffd81785dbeb02d13872666e52e`):
+    official Uzbek text: `https://lex.uz/docs/4674902`, held copy SHA-256 `4fef9733f3c8f18cc2f4e50254db6dfcac95ce1d3577082f38219f64e654b8f4`;
+    official Russian text: `https://lex.uz/ru/docs/4674893`, held copy SHA-256 `4f8075fc09b50b9ed0559a93530fffdfd0394ffd81785dbeb02d13872666e52e`):
     * Art. 461(1)(2): «tovarlarni (xizmatlarni) realizatsiya qilishdan olingan daromadi bir milliard soʻmdan
       oshmagan yakka tartibdagi tadbirkorlar va oʻzini oʻzi band qilgan shaxslar» / «индивидуальные предприниматели
       и самозанятые лица, доход которых от реализации товаров (услуг) за налоговый период не превышает один
@@ -236,11 +242,11 @@ def seTax26 (b : Int) : Int :=
 def out (c : Canon) : Out :=
   let rows := c.adults.zipIdx.map fun (a, i) =>
     if annualDeclarant c i then
-      let raw := (arrField c.raw "adults")[i]?.getD Lean.Json.null
+      let raw := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
       -- TC arts. 370, 381, 394: "а также других доходов, указанных в статье 370";
       -- ordinary annual aggregate at "12 процентов", before the pension-account credit.
-      let b := pos (pos a.wages + intField raw "businessRevenue" -
-        intField raw "documentedBusinessExpenses" + propertyShare c i c.rentalIncome +
+      let b := pos (pos a.wages + TaxKernel.K.«businessRevenue».int raw -
+        TaxKernel.K.«documentedBusinessExpenses».int raw + propertyShare c i c.rentalIncome +
         propertyShare c i c.capitalGains)
       (pct rate b, b, (0 : Int))
     else
@@ -297,18 +303,22 @@ def out (c : Canon) : Out :=
        "dated versions after 01.01.2025 not yet compared for arts. 378/381"])
 
 def country : Country := { code := "UZ", name := "Uzbekistan (PIT)", currency := "UZS", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "u", adults := [{ wages := 40119958 }] }).incomeTax = 4774284
 #guard (out { id := "u", adults := [{ wages := 40119958 }] }).employeeSocial = 40116
 #guard (out { id := "u", adults := [{ wages := 87548408 }] }).employeeSocial = 87552
 #guard (out { id := "u", adults := [{ wages := 60000000 }] }).incomeTax = 7140000
 #guard (out { id := "u", adults := [{ wages := 60000000 }] }).employeeSocial = 60000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "sent", year := 2025, adults := [{ wages := 120000000 }] }).incomeTax = 14280000
 #guard (out { id := "sent", year := 2026, adults := [{ wages := 120000000 }] }).incomeTax = 14280000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "se26_lim", year := 2026, adults := [{ selfEmployment := 1000000000 }] }).incomeTax = 10000000
 #guard (out { id := "se26_over1", year := 2026, adults := [{ selfEmployment := 1000000001 }] }).incomeTax = 10000000
 #guard (out { id := "se26_over100", year := 2026, adults := [{ selfEmployment := 1000000100 }] }).incomeTax = 10000015
@@ -317,12 +327,14 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard (out { id := "se25_over1", year := 2025, adults := [{ selfEmployment := 1000000001 }] }).incomeTax = 120000000
 
 -- 2025 unchanged for children (year guard)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "y25_s3", year := 2025, adults := [{ wages := 60000000 }], children := [{ age := 2 }, { age := 6 }, { age := 10 }] }).incomeTax = 7140000
 #guard (out { id := "y25_s3", year := 2025, adults := [{ wages := 60000000 }], children := [{ age := 2 }, { age := 6 }, { age := 10 }] }).benefits = 0
 #guard (out { id := "y25_low", year := 2025, adults := [{ wages := 15000000 }], children := [{ age := 2 }, { age := 6 }, { age := 10 }] }).incomeTax = 1785000
 #guard (out { id := "y25_low", year := 2025, adults := [{ wages := 15000000 }], children := [{ age := 2 }, { age := 6 }, { age := 10 }] }).benefits = 0
 
 -- 2026 Art. 380(1)(5)-(6): single parent with 2+ children under 16 (UP-91 Jan-Aug + UP-115 Sep-Dec)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard art380ExemptAnnual26 = 22007280
 #guard (out { id := "a380_0", year := 2026, adults := [{ wages := 60000000 }] }).incomeTax = 7140000
 #guard (out { id := "a380_1", year := 2026, adults := [{ wages := 60000000 }], children := [{ age := 5 }] }).incomeTax = 7140000
@@ -333,6 +345,7 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard (out { id := "a380_rent", year := 2026, adults := [{ wages := 0 }], rentalIncome := 30000000, children := [{ age := 5 }, { age := 10 }] }).incomeTax = 959126
 
 -- 2026 Social Register child benefit (UP-258, PKM 35, UP-91 Jan-Jun + UP-115 Jul-Dec, MPR = 715,000/mo)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "ben_s3_u3", year := 2026, adults := [{ wages := 15000000 }], children := [{ age := 2 }, { age := 6 }, { age := 10 }] }).incomeTax = 0
 #guard (out { id := "ben_s3_u3", year := 2026, adults := [{ wages := 15000000 }], children := [{ age := 2 }, { age := 6 }, { age := 10 }] }).employeeSocial = 0
 #guard (out { id := "ben_s3_u3", year := 2026, adults := [{ wages := 15000000 }], children := [{ age := 2 }, { age := 6 }, { age := 10 }] }).benefits = 7896000

@@ -1,17 +1,20 @@
 import DeGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # DE 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Source: gesetze-im-internet.de (official, BMJ/juris): SGB V §§ 241, 242a, 249, SGB XI § 58, SGB VI §§ 158, 168, 287, SGB III §§ 341, 346 as captured between 2025-02-15 and 2025-11-18; SGB XI § 55, PBAV 2025 and SVBezGrV 2025 live (`ssc_sgb_11___55`, `ssc_pbav_2025`, `ssc_svbezgrv_2025`).
+Source: gesetze-im-internet.de (official, BMJ/juris): SGB V §§ 241, 242a, 249, SGB XI § 58, SGB VI §§ 158, 168, 287, SGB III §§ 341, 346 as captured by the Internet Archive between 2025-02-15 and 2025-11-18 (`de/law/ssc_sgb_*`); SGB XI § 55, PBAV 2025 and SVBezGrV 2025 live (`ssc_sgb_11___55`, `ssc_pbav_2025`, `ssc_svbezgrv_2025`).
 * SGB V § 241: "Der allgemeine Beitragssatz beträgt 14,6 Prozent der beitragspflichtigen Einnahmen der Mitglieder."; § 249 (1): Beschäftigte "und ihre Arbeitgeber tragen die nach dem Arbeitsentgelt zu bemessenden Beiträge jeweils zur Hälfte"
 * SGB VI § 287 (1): "Der Beitragssatz in der allgemeinen Rentenversicherung ist bis zum Jahr 2025 abweichend von § 158 auf mindestens 18,6 Prozent festzusetzen"
 * PBAV 2025 § 1 (1): "Der Beitragssatz nach § 55 Absatz 1 Satz 1 des Elften Buches Sozialgesetzbuch wird zum 1. Januar 2025 auf 3,6 Prozent ... festgesetzt"; SGB XI § 58 (1): "jeweils zur Hälfte"
 * SGB III § 341 (2): "Der Beitragssatz beträgt 2,6 Prozent." (4): Beitragsbemessungsgrenze der allgemeinen Rentenversicherung; § 346 (1): "je zur Hälfte"
 * SVBezGrV 2025 § 2 (2): Jahresarbeitsentgeltgrenze nach § 6 Absatz 7 SGB V "für das Jahr 2025 auf 66 150 Euro"; § 4 (1) Nr. 1: "in der allgemeinen Rentenversicherung auf 96 600 Euro jährlich"
 
-## FT review (2026-11-21): Minijob employer contributions
-gesetze-im-internet.de, fetched 2026-11-21 (`sgb_5___249b.html`, `sgb_4___8.html`,
+## FT review (2026-11-21, third pass): Minijob employer contributions
+gesetze-im-internet.de, fetched 2026-11-21 (`de/law/sgb_6___172.html`, `sgb_5___249b.html`, `sgb_4___8.html`,
 `milov4___1.html`; `ssc_sgb_6___168.txt` already held):
 * **SGB IV § 8 (1) Nr. 1**: a geringfügige Beschäftigung where "das Arbeitsentgelt aus dieser Beschäftigung regelmäßig
   die Geringfügigkeitsgrenze nicht übersteigt"; **(1a)**: the limit "wird berechnet, indem der Mindestlohn mit 130
@@ -27,7 +30,7 @@ gesetze-im-internet.de, fetched 2026-11-21 (`sgb_5___249b.html`, `sgb_4___8.html
 * No Pflege- or Arbeitslosenversicherung (SGB XI § 20 / SGB III § 27 (2): geringfügig Beschäftigte not insured).
 An adult whose annual wages are at most 6 672 euro is read as holding one regular Minijob (wages spread evenly).
 
-FT review 5 (2026-11-21): **Insolvenzgeldumlage** (gesetze-im-internet.de, fetched 2026-11-21,
+FT review 5 (2026-11-21): **Insolvenzgeldumlage** (gesetze-im-internet.de, fetched 2026-11-21, `de/law/sgb3_358.html`,
 `sgb3_360.html`): SGB III § 358 (1) "Die Mittel für die Zahlung des Insolvenzgeldes werden durch eine monatliche Umlage
 von den Arbeitgebern aufgebracht" (the Bund, Länder, Gemeinden, insolvency-proof public bodies "und private Haushalte
 werden nicht in die Umlage einbezogen"); (2) on the Arbeitsentgelt "nach dem die Beiträge zur gesetzlichen
@@ -42,11 +45,26 @@ namespace DeGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Rentenversicherung (Arbeitgeberanteil)", sched := Schedule.flat 930, ceiling := 96600 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { name := "Krankenversicherung (Arbeitgeberanteil, allgemeiner Beitragssatz)", sched := Schedule.flat 730, ceiling := 66150 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 def c2 : Contribution := { name := "Pflegeversicherung (Arbeitgeberanteil)", sched := Schedule.flat 180, ceiling := 66150 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
 def c3 : Contribution := { name := "Arbeitslosenversicherung (Arbeitgeberanteil)", sched := Schedule.flat 130, ceiling := 96600 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
 /-- SGB III § 358 (2), § 360: 0,15 % of the RV Arbeitsentgelt (no InsoGeldFestV for 2025). -/
 def c4 : Contribution := { name := "Insolvenzgeldumlage", sched := Schedule.flat 15, ceiling := 96600 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c4_valid : TaxKernel.Contribution.wf c4 = true := by decide
 
 /-- SGB V §§ 242a, 249(1): the published 2025 average supplement is 2.5%, shared equally.
 Official GKV-Spitzenverband history read 2026-11-26:
@@ -56,20 +74,35 @@ Keep c1 unchanged because the separate 2026 module imports that general-rate def
 def c1_2025 : Contribution :=
   { c1 with name := "Krankenversicherung (Arbeitgeberanteil, einschliesslich durchschnittlichem Zusatzbeitrag)", sched := Schedule.flat 855 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_2025_valid : TaxKernel.Contribution.wf c1_2025 = true := by decide
+
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "SGB VI § 287 (1) Satz 2 (mindestens 18,6 Prozent bis 2025), § 168 (1) Nr. 1 (je zur Hälfte); SVBezGrV 2025 § 4 (1) Nr. 1: 96 600 Euro"),  (c1_2025, .sscEmployer, "SGB V §§ 241, 242a, 249 (1): 14,6 + 2,5 Prozent (2025 published average), jeweils zur Hälfte; SVBezGrV 2025 § 2 (2): 66 150 Euro (§ 223 (3))"),  (c2, .sscEmployer, "SGB XI § 55 (1), (2); PBAV 2025 § 1 (1): 3,6 Prozent ab 1.1.2025; § 58 (1) (jeweils zur Hälfte)"),  (c3, .sscEmployer, "SGB III § 341 (2) 2,6 Prozent, (4); § 346 (1) (je zur Hälfte); § 346 (3) (Arbeitgeberhälfte bei Altersversicherungsfreiheit ab 2022)"),  (c4, .sscEmployer, "SGB III § 358 (1), (2) (Arbeitsentgelt der Rentenversicherung), § 360: Umlagesatz 0,15 Prozent (no InsoGeldFestV for 2025)")]
 
 /-- SGB IV § 8 (1a) with MiLoV4 § 1 Nr. 2 (12,82 euro x 130 / 3, rounded up): 556 euro a month in 2025 -/
 def minijobAnnual : Int := 12 * 556
 def m0 : Contribution := { name := "Rentenversicherung (Arbeitgeber, geringfügige Beschäftigung)", sched := Schedule.flat 1500 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem m0_valid : TaxKernel.Contribution.wf m0 = true := by decide
 def m1 : Contribution := { name := "Krankenversicherung (Arbeitgeber, geringfügige Beschäftigung)", sched := Schedule.flat 1300 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem m1_valid : TaxKernel.Contribution.wf m1 = true := by decide
 /-- AAG §§ 1(1), 3(1), 7: U1 depends on the employer's participation, not the employee's household size.
 Minijob-Zentrale Abgabenentwicklung (fetched 2026-11-26,
 SHA256 e52aeda34043bfa1e3155feed8df5a513b3833a716881eda83be40dc7bd72768): "01.01.2025 ... U1 ... 1,1 Prozent". -/
 def mU1 : Contribution := { name := "Umlage U1 (geringfügige Beschäftigung, 2025)", sched := Schedule.flat 110 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem mU1_valid : TaxKernel.Contribution.wf mU1 = true := by decide
 /-- AAG § 7 (1)+(2), § 1 (2): U2 applies to ALL employers without size restriction ("erstatten den Arbeitgebern in
 vollem Umfang"); Minijob-Zentrale Abgabenentwicklung: "01.01.2025 ... U2 ... 0,22 Prozent". -/
 def mU2 : Contribution := { name := "Umlage U2 (geringfügige Beschäftigung)", sched := Schedule.flat 22 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem mU2_valid : TaxKernel.Contribution.wf mU2 = true := by decide
 def minijob : List (Contribution × String) :=
   [(m0, "SGB VI § 168 (1) Nr. 1b, § 172 (3): 15 vom Hundert des Arbeitsentgelts (Minijob, SGB IV § 8 (1) Nr. 1; 556 Euro monatlich 2025)"),  (m1, "SGB V § 249b Satz 1: 13 vom Hundert des Arbeitsentgelts (Minijob, SGB IV § 8 (1) Nr. 1)"),  (c4, "SGB III § 358 (1), (2), § 360: Insolvenzgeldumlage 0,15 Prozent (Minijob: the RV Arbeitsentgelt, SGB VI § 168 (1) Nr. 1b)"),  (mU1, "AAG § 7 (1)+(2), § 1 (1), § 3 (1): Umlage U1 1,1 Prozent (2025, gewerbliche Minijobs; Minijob-Zentrale Abgabenentwicklung, fetched 2026-11-26, SHA256 e52aeda3)"),  (mU2, "AAG § 7 (1)+(2), § 1 (2): Umlage U2 0,22 Prozent (alle Arbeitgeber; Minijob-Zentrale Abgabenentwicklung, fetched 2026-11-26, SHA256 e52aeda3)")]
 
@@ -93,7 +126,7 @@ Minijob approximation. Round each equal-pay month in cents, add twelve months,
 then project once to the nearest whole ledger unit. This projection is not
 statutory euro collection.
 BVV amendments2025I63 Art6b and2025I355 Art23 affect only §8 records, not §1;
-both2025/2026 source/version/condition proof
+both2025/2026 source/version/condition proof: owners/DE/EMPLOYER_ROUND27_LAW_READY.json.
 Actual monthly payroll and contribution-day facts remain outside this approximation. -/
 def minijobAnnualCents (c : Contribution) (w : Int) : Int :=
   12 * divR .halfUp (c.ticks w) (12 * (BP / 100))
@@ -144,14 +177,14 @@ def employerAmount2025 (c : Contribution) (w : Int) (rvExempt : Bool := false)
 /-- AAG §§ 3(1), 7(1): only participating employers pay U1. Absent a determination,
 retain the existing small-employer assumption, not an inference from household size. -/
 def householdU1Applies (g : CanonGlobal) (idx : Nat) : Bool :=
-  let adult := (arrField g.household.raw "adults")[idx]?.getD Lean.Json.null
-  adult.getObjValD "deCommercialMinijobU1Eligible" != Lean.Json.bool false
+  let adult := (TaxKernel.K.«adults».arr g.household.raw)[idx]?.getD Lean.Json.null
+  adult.getObjValD TaxKernel.K.«deCommercialMinijobU1Eligible».name != Lean.Json.bool false
 
 /-- SvEV §1(1) Nr.9: include the contributory portion not already in taxable pay. -/
 def employerPensionPayrollOnly (g : CanonGlobal) (idx : Nat) : Int :=
   if g.year != 2025 && g.year != 2026 then 0 else
-  let adult := (arrField g.household.raw "adults")[idx]?.getD Lean.Json.null
-  max 0 (min (intField adult "employerPensionContribution") (intField adult "dePensionPayrollOnly"))
+  let adult := (TaxKernel.K.«adults».arr g.household.raw)[idx]?.getD Lean.Json.null
+  max 0 (min (TaxKernel.K.«employerPensionContribution».int adult) (TaxKernel.K.«dePensionPayrollOnly».int adult))
 
 /-- SGB VII §§150(1), 153(1)–(2), 85(2): the employer pays on each insured worker's
 earnings, “bis zur Höhe des Höchstjahresarbeitsverdienstes”: “das Zweifache der ...
@@ -163,7 +196,7 @@ def accidentCharges (g : CanonGlobal) : List Charge := Id.run do
     | 2025 => pure (2 * 44940) -- SVBezGrV 2025 §1: “44 940 Euro”.
     | 2026 => pure (2 * 47460) -- SVBezGrV 2026 §1; GKV 2026: “Bezugsgröße - jährlich 47.460,00”.
     | _ => return []
-  let .num rate := g.household.raw.getObjValD "deAccidentInsuranceRate" | return []
+  let .num rate := g.household.raw.getObjValD TaxKernel.K.«deAccidentInsuranceRate».name | return []
   if rate.mantissa ≤ 0 then return []
   let denominator := (10 : Int) ^ rate.exponent
   return g.household.adults.zipIdx.filterMap fun (member, idx) =>
@@ -187,9 +220,9 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     -- SGB V §5(5), SGB XI §20: the same confirmed principal status
     -- controls employer KV/PV; income equality alone does not decide it.
     let incomeEstimate : Bool := a.selfEmployment > a.wages && a.pension ≤ 0
-    let person := (arrField g.household.raw "adults").getD i Lean.Json.null
+    let person := (TaxKernel.K.«adults».arr g.household.raw).getD i Lean.Json.null
     let principal := if g.year != 2025 && g.year != 2026 then incomeEstimate else
-      match person.getObjVal? "voluntaryGkvMainSelfEmployment" with
+      match person.getObjVal? TaxKernel.K.«voluntaryGkvMainSelfEmployment».name with
       | .ok (.bool b) => b && a.pension ≤ 0
       | _ => incomeEstimate
     (contribs.filter (fun (c, _, _) => !principal ||
@@ -227,22 +260,22 @@ private def absentOr (record : Lean.Json) (key : String) (value : Lean.Json) : B
 
 private def wageProjection? (record home : Lean.Json) : Option Int := do
   guard (absentOr record "entity" (.str "household") && absentOr record "year" (Lean.toJson (2025 : Int)) &&
-    (record.getObjVal? "date").isOk == false &&
+    (record.getObjVal? TaxKernel.K.«date».name).isOk == false &&
     absentOr home "year" (Lean.toJson (2025 : Int)) && absentOr home "married" (.bool false) &&
     absentOr home "children" (.arr #[]))
-  let [adult] := (arrField home "adults").toList | none
+  let [adult] := (TaxKernel.K.«adults».arr home).toList | none
   guard (["interest", "dividends", "capitalGains", "rentalIncome", "charitable", "pensionContributions"].all
       (fun key => absentOr home key (Lean.toJson (0 : Int))) &&
     ["selfEmployment", "pension"].all (fun key => absentOr adult key (Lean.toJson (0 : Int))))
-  let age := intField adult "age"
-  let wages := intField adult "wages"
-  guard (adult.getObjValD "age" == Lean.toJson age && 18 ≤ age && age < 67 &&
-    adult.getObjValD "wages" == Lean.toJson wages && 0 ≤ wages)
+  let age := TaxKernel.K.«age».int adult
+  let wages := TaxKernel.K.«wages».int adult
+  guard (adult.getObjValD TaxKernel.K.«age».name == Lean.toJson age && 18 ≤ age && age < 67 &&
+    adult.getObjValD TaxKernel.K.«wages».name == Lean.toJson wages && 0 ≤ wages)
   return wages
 
 private def comparisonWage? (g : CanonGlobal) : Option Int := do
   let home := g.household.raw
-  let [adult] := (arrField home "adults").toList | none
+  let [adult] := (TaxKernel.K.«adults».arr home).toList | none
   guard (g.year == 2025 && g.entity == .household &&
     onlyComparisonKeys g.raw ["id", "entity", "year", "schema", "household"] &&
     onlyComparisonKeys home ["id", "year", "adults", "married", "children", "interest", "dividends",
@@ -271,13 +304,13 @@ private def comparisonEmployer2025 := comparisonEmployerUnits2025 1
 
 /-- JRC DE_2025 §2.7.1, not an SGB VII §153 assessment. Other employer facts do not alter a wage-only illustration. -/
 def withEmployerComparison (record : Lean.Json) (answer : String) : String := Id.run do
-  let some wages := wageProjection? record (record.getObjValD "household") | return answer
+  let some wages := wageProjection? record (record.getObjValD TaxKernel.K.«household».name) | return answer
   let .ok result := Lean.Json.parse answer | return answer
-  let .ok (.arr _) := result.getObjVal? "taxes" | return answer
+  let .ok (.arr _) := result.getObjVal? TaxKernel.K.«taxes».name | return answer
   let amount : Lean.Json := .num ⟨comparisonEmployerUnits2025 100 wages, 2⟩
   let series := Lean.Json.mkObj [("tscer_s", amount), ("unit", .str "EUR/year"),
     ("basis", .str "JRC DE_2025 §2.7.1: wage-only illustration, full-year equal pay, ordinary statutory insurance, average accident rate; excludes insolvency, U1 and U2")]
-  return (result.setObjVal! "comparisons" (Lean.Json.mkObj [("euromodDE2025", series)])).compress
+  return (result.setObjVal! TaxKernel.K.«comparisons».name (Lean.Json.mkObj [("euromodDE2025", series)])).compress
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -307,6 +340,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["EUROMOD DE_2025 employer comparison: single adult, full-year equal pay, ordinary statutory insurance, average accident rate; no insolvency/U1/U2 in tscer_s. Not an employer-specific assessment."]
   else ["EUROMOD DE_2025 employer comparison unavailable for this year or input; statutory employer treatment retained."] ++ statutoryUnsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c1_2025.amount 50000 == 4275
 #guard c1_2025.amount 200000 == 5655
 #guard transitionalBasesCents 24000 == (2400000, 2400000)

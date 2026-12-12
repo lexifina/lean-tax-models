@@ -3,7 +3,7 @@ import UkGlobal.Pit
 /-!
 # United Kingdom 2025: capital gains tax on the entity's disposals (1100), stacked on the 1.x model
 
-Sources: TCGA 1992 ss. 222, 223 at 2025-07-01 (legislation.gov.uk). The CGT
+Sources: TCGA 1992 ss. 222, 223 at 2025-07-01 (legislation.gov.uk, `uk/law/tcga_s22[23]_2025-07-01.html`). The CGT
 rates, annual exempt amount and the bands are the 1.x model's (it already taxes the household's `capitalGains` and
 prints `capitalGainsTax`): the disposals' gains are routed into `capitalGains` and the tax is the 1.x tax with them less
 the 1.x tax without them (`stackedTax`), booked as its own 1100 charge.
@@ -42,6 +42,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.disposals.any (fun d => d.kind.isRealEstate && d.mainHome) then ["private residence relief taken as full (residence throughout ownership); lettings and absence periods (s. 223 (2)-(3)) not modelled"] else [])
   ++ (if g.disposals.any (fun d => d.kind == .business || d.kind == .unlistedShares) then ["business asset disposal relief and investors' relief not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard chargeable { kind := .home, proceeds := 300000, cost := 100000, mainHome := true } == 0
 #guard gains [{ kind := .listedShares, proceeds := 50000, cost := 20000 }, { kind := .realEstate, proceeds := 100000, cost := 110000 }] == 20000
 

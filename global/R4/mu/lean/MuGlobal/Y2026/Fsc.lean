@@ -2,7 +2,7 @@ import MuGlobal.Other
 import MuGlobal.Corporate
 
 /-!
-# Mauritius 2026: fair share contribution (1200) and the new TDS items
+# Mauritius 2026: fair share contribution (1200) and the new TDS items, builder B16 (research mu 10, 3, reviewer R13, A)
 
 Finance Act 2026 (Act 14 of 2026) s. 25 (o) replaces VAT Act s. 53N (1) with effect from 13.8.2026 (MRA VAT Act
 consolidation endnote 330): "every company having chargeable income exceeding 24 million rupees in an accounting year
@@ -38,11 +38,13 @@ def co (t p : Int) : CanonGlobal := { id := "c", entity := .company, household :
 def due (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due)
 
 -- the family keeps the 2025 name
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fsc26.name == MuGlobal.fsc.name
 -- Chargeable income Rs 25 m on supplies of Rs 30 m: 2026 full year, 2025 six months (VAT Act ss. 53N(8), 53P(7)).
 #guard due fsc26 (co 30000000 25000000) == [1250000]
 #guard due MuGlobal.fsc (co 30000000 25000000) == [625000]
 -- the boundary: exactly Rs 24 m is not liable in either year
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard due fsc26 (co 30000000 24000000) == []
 -- supplies of Rs 20 m, chargeable income Rs 30 m: liable from 2026 (no supplies test), not in 2025
 #guard due fsc26 (co 20000000 30000000) == [1500000]

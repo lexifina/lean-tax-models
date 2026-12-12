@@ -1,12 +1,14 @@
 import CoGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# CO 2025: Transfers family: Bogotá predial (4100); registro and timbre incomplete
+# CO 2025: Transfers family: Bogotá predial (4100); registro and timbre grade C
 
-Sources: Acuerdo 648 de 2016 art. 1 (Régimen Legal de Bogotá consolidation, copy of 2025-05-15): the impuesto predial unificado tariffs depend on the avalúo catastral; "A partir del año 2017, los rangos del avalúo catastral que determinan la tarifa ... se ajustarán cada año en el porcentaje correspondiente a la variación anual a junio del Índice Precios de Vivienda Nueva (IPVN)". Acuerdo 780 de 2020 art. 3 replaced the residential urban tariffs (5.5 to 12.3 per mil); par. 2 keeps the 1 and 3 per mil for estratos 1-3 up to 135 SMLMV. **Resolución SDH-000301 de 2024** (26 Dec 2024, in force 1 Jan 2025) art. 1 fixes the 2025 ranges (IPVN 10.91 %): to $176,611,000 5.5 per mil, ..., above $2,276,985,001 12.3 per mil; the rate of the range applies to the whole avalúo. Model: each real-estate asset as residential urban property in Bogotá at its statutory value; stratum, non-residential use and the thousand rounding not applied (flagged). Registro/timbre stay C.
+Sources: Acuerdo 648 de 2016 art. 1 (Régimen Legal de Bogotá consolidation, an archived copy 20250515): the impuesto predial unificado tariffs depend on the avalúo catastral; "A partir del año 2017, los rangos del avalúo catastral que determinan la tarifa ... se ajustarán cada año en el porcentaje correspondiente a la variación anual a junio del Índice Precios de Vivienda Nueva (IPVN)". Acuerdo 780 de 2020 art. 3 replaced the residential urban tariffs (5.5 to 12.3 per mil); par. 2 keeps the 1 and 3 per mil for estratos 1-3 up to 135 SMLMV. **Resolución SDH-000301 de 2024** (26 Dec 2024, in force 1 Jan 2025) art. 1 fixes the 2025 ranges (IPVN 10.91 %): to $176,611,000 5.5 per mil, ..., above $2,276,985,001 12.3 per mil; the rate of the range applies to the whole avalúo. Model: each real-estate asset as residential urban property in Bogotá at its statutory value; stratum, non-residential use and the thousand rounding not applied (flagged). Registro/timbre stay C.
 
-**(kernel 2.6.0): impuesto sobre vehículos automotores (Bogotá).** Ley 488 de 1998 (DIAN normograma; copy of 9 July 2025 gives art. 145 with the 2025 values of Decreto 1493 de 2024): private vehicles 1,5 % of the commercial value up to $55.679.000, 2,5 % up to $125.274.000, 3,5 % above (the whole value at its bracket's rate); motorcycles over 125 cc 1,5 %, up to 125 cc not taxed (art. 141 a); gas-dedicated vehicles at most 1 % (par. 6). A vehicle first entering circulation in 2025 pays on its invoice total (art. 143) the share of the months left, its month counted whole (art. 145 par. 2, art. 144): one rule per month on `firstRegMonth`. Electric and hybrid vehicles are not computed: Bogotá's Acuerdo 780 de 2020 art. 25 discounts (60 % / 40 %) were read only in the 2020 text.
+**Pass 14 (kernel 2.6.0): impuesto sobre vehículos automotores (Bogotá).** Ley 488 de 1998 (DIAN normograma; an archived copy of 9 July 2025 gives art. 145 with the 2025 values of Decreto 1493 de 2024): private vehicles 1,5 % of the commercial value up to $55.679.000, 2,5 % up to $125.274.000, 3,5 % above (the whole value at its bracket's rate); motorcycles over 125 cc 1,5 %, up to 125 cc not taxed (art. 141 a); gas-dedicated vehicles at most 1 % (par. 6). A vehicle first entering circulation in 2025 pays on its invoice total (art. 143) the share of the months left, its month counted whole (art. 145 par. 2, art. 144): one rule per month on `firstRegMonth`. Electric and hybrid vehicles are not computed: Bogotá's Acuerdo 780 de 2020 art. 25 discounts (60 % / 40 %) were read only in the 2020 text.
 -/
 
 namespace CoGlobal.Transfers
@@ -68,7 +70,7 @@ statutory minimum 0.5 % stands (the ordinances were not read). -/
 def registroF : Family :=
   { name := "4400 impuesto de registro (Ley 223 de 1995)", covers := [.transactions],
     run := fun _ g _ =>
-      let r := max 50 (min 100 (intField g.raw "coRegistroRateBp" (intField g.household.raw "coRegistroRateBp" 50)))
+      let r := max 50 (min 100 (TaxKernel.K.«coRegistroRateBp».int g.raw (TaxKernel.K.«coRegistroRateBp».int g.household.raw 50)))
       ({ name := "Impuesto de registro (mitad del comprador)", sched := Schedule.flat (r / 2),
          kinds := [.home, .realEstate, .land] } : TransferDuty).charges g.purchases
         "Ley 223 de 1995 arts. 226, 227 (partes iguales), 229, 230 lit. a (0,5 % a 1 %, ordenanza departamental)" }
@@ -80,25 +82,29 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.assets.any (·.kind.isRealEstate) then ["Bogotá predial on each real-estate asset at its statutory value (the avalúo catastral where `assessed` is given, else market value), every property taken as residential urban in Bogotá; the preferential 1 and 3 per mil of estratos 1-3 up to 135 SMLMV and the estrato 1-2 floor of 16 SMLMV not applied (stratum not an input: upper bound for them); non-residential tariffs not applied; rounding to the thousand not applied"] else []) ++ (if !g.purchases.isEmpty then ["impuesto de registro (Ley 223/1995) and departmental/district stamp on real-estate transfers not computed (incomplete)"] else []) ++ (if !g.vehicles.isEmpty then ["impuesto sobre vehículos automotores: every vehicle taken as registered in Bogotá D.C. and in private use (public transport exempt, art. 141 e); value taken as the Ministry of Transport's commercial value (for a 2025 first registration: the invoice total); the pronto-pago discount not applied; electric and hybrid vehicles not computed (Bogotá Acuerdo 780 de 2020 art. 25 discounts: years covered and later amendments not read; incomplete)"] else []) ++ vehicleTaxUnknown "impuesto sobre vehículos automotores" vehTs g ++ vehicleTaxUnmatched "impuesto sobre vehículos automotores" vehTs g
+def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.assets.any (·.kind.isRealEstate) then ["Bogotá predial on each real-estate asset at its statutory value (the avalúo catastral where `assessed` is given, else market value), every property taken as residential urban in Bogotá; the preferential 1 and 3 per mil of estratos 1-3 up to 135 SMLMV and the estrato 1-2 floor of 16 SMLMV not applied (stratum not an input: upper bound for them); non-residential tariffs not applied; rounding to the thousand not applied"] else []) ++ (if !g.purchases.isEmpty then ["impuesto de registro (Ley 223/1995) and departmental/district stamp on real-estate transfers not computed (grade C)"] else []) ++ (if !g.vehicles.isEmpty then ["impuesto sobre vehículos automotores: every vehicle taken as registered in Bogotá D.C. and in private use (public transport exempt, art. 141 e); value taken as the Ministry of Transport's commercial value (for a 2025 first registration: the invoice total); the pronto-pago discount not applied; electric and hybrid vehicles not computed (Bogotá Acuerdo 780 de 2020 art. 25 discounts: years covered and later amendments not read; grade C)"] else []) ++ vehicleTaxUnknown "impuesto sobre vehículos automotores" vehTs g ++ vehicleTaxUnmatched "impuesto sobre vehículos automotores" vehTs g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard predial 100000000 == 550000
 #guard predial 176611000 == 971360
 #guard predial 176611001 == 989021
 #guard predial 3000000000 == 36900000
 #guard predialBp 1000000000 == 84
 -- car first registered 2020, commercial value 50.000.000: 1,5 % = 750.000; 100.000.000: 2,5 % = 2.500.000; 200.000.000: 3,5 % = 7.000.000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((vehBase.getD 0 (default, 0)).1).amount 2025 { value := 50000000, fuel := .petrol, firstRegYear := 2020 } == 750000
 #guard ((vehBase.getD 1 (default, 0)).1).amount 2025 { value := 100000000, fuel := .petrol, firstRegYear := 2020 } == 2500000
 #guard ((vehBase.getD 2 (default, 0)).1).amount 2025 { value := 200000000, fuel := .diesel, firstRegYear := 2020 } == 7000000
 #guard (vehTs.filter (·.computes 2025 { value := 100000000, fuel := .petrol, firstRegYear := 2020 })).length == 1
 -- new car first in circulation in April 2025, invoice 80.000.000: 2,5 % = 2.000.000; x 9/12 = 1.500.000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((vehNew (vehBase.getD 1 (default, 0))).getD 3 default).amount 2025 { value := 80000000, fuel := .petrol, firstRegYear := 2025, firstRegMonth := 4, newReg := true } == 1500000
 -- December, 50.000.000: 750.000 x 1/12 = 62.500
 #guard ((vehNew (vehBase.getD 0 (default, 0))).getD 11 default).amount 2025 { value := 50000000, fuel := .petrol, firstRegYear := 2025, firstRegMonth := 12, newReg := true } == 62500
 #guard (vehTs.filter (·.computes 2025 { value := 80000000, fuel := .petrol, firstRegYear := 2025, firstRegMonth := 4, newReg := true })).length == 1
 #guard (vehTs.filter (·.computes 2025 { value := 80000000, fuel := .petrol, firstRegYear := 2025, newReg := true })).isEmpty
 -- motorcycle 150 cc, 10.000.000: 150.000; 110 cc: 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((vehBase.getD 4 (default, 0)).1).amount 2025 { kind := "motorcycle", engineCcm := 150, value := 10000000, fuel := .petrol, firstRegYear := 2022 } == 150000
 #guard (vehTs.filter (·.computes 2025 { kind := "motorcycle", engineCcm := 110, value := 10000000, fuel := .petrol, firstRegYear := 2022 })).map (·.amount 2025 { kind := "motorcycle", engineCcm := 110, value := 10000000, fuel := .petrol, firstRegYear := 2022 }) == [0]
 #guard (vehTs.filter (·.selects 2025 { value := 100000000, fuel := .electric, firstRegYear := 2020 })).isEmpty

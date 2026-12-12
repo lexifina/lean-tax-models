@@ -1,12 +1,13 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Yemen 2025: general sales tax (5111)
 
 Law No 19 of 2001 on the General Sales Tax and its amendments, consolidated by the Tax Authority (booklet "قانون رقم
 (19) لسنة 2001م بشأن الضريبة العامة على المبيعات وتعديلاته", 41 pp., created 2021-01-26; tax.gov.ye
-copy of 2022-06-25), read by Arabic OCR
+`images/portfolio/tax/pdf/salestax.pdf`, an archived copy 2022-06-25; `law/ye_gst_law19_2001_consolidated.pdf`), read by Arabic OCR
 with the figures checked on the page images (pp. 7-8, 25, 39-41):
 * art. 3(a): the tax is imposed on the value of sales of taxable goods and services and on all imports; art. 3(b): the
   annexed tables (Law 42/2005) are part of the law: Table 1 exempt services, Table 2 zero rate, Table 3 specific rates.
@@ -24,7 +25,7 @@ Basket classes: financial, insurance, health, education, transport, rent, water,
 petrol, diesel, heating oil, gas 5 % of the amount paid; cigarettes 90 % of the amount paid; other tobacco (cigars)
 90 % and communication 10 % on the value before tax; every other good 5 %.
 The booklet is the Sana'a Tax Authority's; the Aden government applies the same Law 19/2001 (amendments after 2015 may
-differ between the two administrations: not checked). (statute text read).
+differ between the two administrations: not checked). **Grade A** (statute text read).
 -/
 
 namespace YeGlobal
@@ -38,6 +39,9 @@ def vat : Vat :=
       | .tobaccoOther => .reduced
       | .communication => .reduced2
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 /-- art. 4(b) and Table 3 item 1: a percentage of the consumer price (the amount paid). -/
 def retailBp (g : Good) : Int :=
@@ -67,15 +71,16 @@ def consumptionUnsupportedPre3q (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (·.good == .hotels) then ["sales tax: hotels taken at 5 %; one-star hotels are exempt (Table 1 item 12)"] else [])
   ++ (if g.entity == .company then ["sales tax registration threshold (set by the Executive Regulations) not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 10500 } == 500
 #guard vat.embedded { good := .communication, amount := 1100 } == 100
 #guard vat.embedded { good := .food, amount := 10500 } == 500
 #guard (retailCharges [{ good := .petrol, amount := 10000 }, { good := .cigarettes, amount := 1000 }]).map (·.due) == [500, 900]
 
 
-/-- year-in-force audit: incomplete. 5111 general sales tax incomplete (year-in-force audit): the GST Law 19/2001 consolidation booklet of 2021 (copy of 2022) is the version read; its 2025 version or amendment history was not reached, so the rule is not applied The family above is kept (`consumptionPre3q`) for a later re-cite;
+/-- Pass 3q year-in-force audit: grade C. 5111 general sales tax grade C (year-in-force audit, pass 3q): the GST Law 19/2001 consolidation booklet of 2021 (an archived copy 2022) is the version read; its 2025 version or amendment history was not reached, so the rule is not applied The family above is kept (`consumptionPre3q`) for a later re-cite;
 it is not in the model. -/
 def consumptionUnsupported (g : CanonGlobal) : List String :=
-  (if (consumptionPre3q.run [] g []).isEmpty then [] else ["5111 general sales tax (year-in-force audit): the earlier rule family read from the GST Law 19/2001 consolidation booklet of 2021 is not applied (its amendment history was not reached); the heading is charged by the general rule of the 2025/2026 research (5 %, communication 10 %; f35 2026-11-26: note reworded, it said the rule is not applied while 5111 is charged)"]) ++ consumptionUnsupportedPre3q g
+  (if (consumptionPre3q.run [] g []).isEmpty then [] else ["5111 general sales tax (year-in-force audit, pass 3q): the earlier rule family read from the GST Law 19/2001 consolidation booklet of 2021 is not applied (its amendment history was not reached); the heading is charged by the general rule of the 2025/2026 research (5 %, communication 10 %; f35 2026-11-26: note reworded, it said the rule is not applied while 5111 is charged)"]) ++ consumptionUnsupportedPre3q g
 
 end YeGlobal

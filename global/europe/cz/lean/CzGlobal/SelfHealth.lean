@@ -9,11 +9,11 @@ výdělečně činné je 50 % daňového základu"; § 3a(2) "Minimálním vymě
 základem se rozumí dvanáctinásobek 50 % průměrné mzdy"; § 3a(3)(b),(c)
 exceptions for concurrent employment and state insurance; § 2(1) "13,5 % z
 vyměřovacího základu", § 2(2) "Pojistné se zaokrouhluje na celé koruny směrem
-nahoru". 2025,
+nahoru". 2025 held exchange/law/CZ/adj20_cz_592_1992_20250101.json.gz,
 https://www.e-sbirka.gov.cz/sb/1992/592/2025-01-01,
 SHA256 c6cc3d742a5c4ebe7f566f8927dcdba59409e9b4874451e9c71cf67a1d6d4286.
 2025 average wage: Government Decree 282/2024 § 1(1)-(2), "43 682 Kč" and
-"1,0658"; https://www.e-sbirka.cz/sb/2024/282/2025-01-01,
+"1,0658"; exchange/law/CZ/nv282_2025.json, https://www.e-sbirka.cz/sb/2024/282/2025-01-01,
 SHA256 7607cbcc3aac1f6d7f18067ec93063e38036e5e31b288cadaacf38eee508e6bc.
 Scope: one adult, standard regime, self-employment profit supplied directly, no wages.
 Other arrangements stay in the 1.x total and are reported as unsupported for this classification. -/

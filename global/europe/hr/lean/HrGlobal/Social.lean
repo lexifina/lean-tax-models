@@ -1,4 +1,5 @@
 import HrGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # HR 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -11,6 +12,9 @@ namespace HrGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Doprinos za zdravstveno osiguranje", sched := Schedule.flat 1650, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "Zakon o doprinosima čl. 14 st. 1 t. 1: 16,5 %")]
@@ -47,6 +51,7 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 8250
 #guard c0.amount 200000 == 33000
 

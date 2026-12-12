@@ -1,4 +1,6 @@
 import NaGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Namibia 2026: additional corporate deduction for intern training costs — Income Tax Act 24 of 1981 s. 17E (inserted by s. 2 of Act 4 of 2024)
@@ -6,7 +8,7 @@ import NaGlobal.Model
 ## Official statutory sources (in force for tax year 2026)
 1. Income Tax Act, 1981 (Act No. 24 of 1981), consolidated at 16 September 2024 (incorporating Income Tax Amendment Act,
    2024, Act No. 4 of 2024):
-   - Held official copy
+   - Held official copy: `R4/na/law/namiblii_ita_2024-09-16_wayback20260212.txt`
      (sha256 `3b4592ccae826cc429289dce526d742287b3c294d1f05e52ebbdc9b0c698d3ac`).
    - URL: `https://namiblii.org/akn/na/act/1981/24/eng@2024-09-16`.
    - Version date: 2024-09-16 (Act 4 of 2024 in force for years of assessment commencing on or after 1 January 2025).
@@ -78,14 +80,14 @@ namespace NaGlobal.Y2026.Req73Intern17E
 open TaxKernel TaxKernel.Global
 
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
 /-- All intern entries supplied under `company.naInterns` and/or `company.naIntern17E`. -/
 def interns (g : CanonGlobal) : List Lean.Json :=
   if g.entity != .company then [] else
-  (arrField (cj g) "naInterns").toList ++ (arrField (cj g) "naIntern17E").toList
+  (TaxKernel.K.«naInterns».arr (cj g)).toList ++ (TaxKernel.K.«naIntern17E».arr (cj g)).toList
 
 /-- Whether the company is outside the Income Tax Act (e.g. petroleum companies taxed under Act 3 of 1991). -/
 def isOutsideIta (g : CanonGlobal) : Bool :=
@@ -93,30 +95,30 @@ def isOutsideIta (g : CanonGlobal) : Bool :=
 
 /-- "B": the company's corporate tax rate per cent, in hundredths of a percent (`3000` = 30 %, `3750` = 37.5 %, `5500` = 55 %). -/
 def rateH (g : CanonGlobal) : Int :=
-  let s := strField (cj g) "sector" ""
+  let s := TaxKernel.K.«sector».str (cj g) ""
   if s == "diamondMining" then 5500 else if s == "mining" then 3750 else 3000
 
 /-- Company-level default formula mode (`"purposive"`, `"literal"`, `"literal_pct"`, or `"literal_decimal"`). -/
 def companyMode (g : CanonGlobal) : String :=
-  let m := strField (cj g) "naInternFormulaMode" "purposive"
+  let m := TaxKernel.K.«naInternFormulaMode».str (cj g) "purposive"
   if m == "" then "purposive" else m
 
 /-- Effective formula mode for a single intern entry. -/
 def itemMode (dflt : String) (j : Lean.Json) : String :=
-  let m := strField j "formulaMode" ""
+  let m := TaxKernel.K.«formulaMode».str j ""
   if m == "" then dflt else m
 
 /-- Whether an intern entry satisfies s. 17E(1)-(2) registered and certified agreement conditions. -/
 def isRegistered (j : Lean.Json) : Bool :=
-  boolField j "registered" true && boolField j "certified" true
+  TaxKernel.K.«registered».bool j true && TaxKernel.K.«certified».bool j true
 
 /-- Compute the s. 17E(3)-(5) internship allowance for a single intern under the specified mode and rate `bH`. -/
 def allowanceOf (bH : Int) (dfltMode : String) (j : Lean.Json) : Int :=
   if !isRegistered j || bH ≤ 0 then 0 else
-  let c := min (pos (intField j "cost")) 50000
+  let c := min (pos (TaxKernel.K.«cost».int j)) 50000
   if c ≤ 0 then 0 else
-  let months := min 12 (pos (intField j "months" 12))
-  let allowed := min months (pos (36 - pos (intField j "priorMonths")))
+  let months := min 12 (pos (TaxKernel.K.«months».int j 12))
+  let allowed := min months (pos (36 - pos (TaxKernel.K.«priorMonths».int j)))
   if allowed ≤ 0 then 0 else
   let mode := itemMode dfltMode j
   let full :=
@@ -187,6 +189,7 @@ private def mkIntern (cost : Int) (m : Int := 12) (pm : Int := 0) (reg : Bool :=
     (if mode == "" then [] else [("formulaMode", Lean.toJson mode)])
 
 -- Purposive mode at 30 % (general): C=50000 -> 33333; C=40000 -> 26666; cap at 50000; 6m proration; 36m cap
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard allowanceOf 3000 "purposive" (mkIntern 50000) == 33333
 #guard allowanceOf 3000 "purposive" (mkIntern 40000) == 26666
 #guard allowanceOf 3000 "purposive" (mkIntern 80000) == 33333
@@ -197,11 +200,13 @@ private def mkIntern (cost : Int) (m : Int := 12) (pm : Int := 0) (reg : Bool :=
 #guard allowanceOf 3000 "purposive" (mkIntern 50000 12 0 false) == 0
 
 -- Purposive mode across sectors: mining 37.5 %, diamondMining 55 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard allowanceOf 3750 "purposive" (mkIntern 50000) == 16666
 #guard allowanceOf 3750 "purposive" (mkIntern 40000) == 13333
 #guard allowanceOf 5500 "purposive" (mkIntern 50000) == 0
 
 -- Enacted literal mode (A = 0.5 * C, B = corporate rate per cent): (50 * C^2) / bH - C
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard allowanceOf 3000 "literal" (mkIntern 50000) == 41616666
 #guard allowanceOf 3000 "literal" (mkIntern 40000) == 26626666
 #guard allowanceOf 3000 "literal" (mkIntern 80000) == 41616666
@@ -212,6 +217,7 @@ private def mkIntern (cost : Int) (m : Int := 12) (pm : Int := 0) (reg : Bool :=
 #guard allowanceOf 5500 "literal" (mkIntern 50000) == 22677272
 
 -- Enacted literal decimal mode (A = 0.5 * C, B = corporate rate as decimal): (5000 * C^2) / bH - C
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard allowanceOf 3000 "literal_decimal" (mkIntern 50000) == 4166616666
 
 -- End-to-end family check: baseline vs purposive vs literal vs petroleum
@@ -232,6 +238,7 @@ private def exLit : CanonGlobal :=
 private def exPet : CanonGlobal :=
   parseG "{\"schema\":\"global/2.0\",\"id\":\"NA_int17e_pet\",\"country\":\"NA\",\"year\":2026,\"entity\":\"company\",\"company\":{\"revenue\":5000000,\"profit\":500000,\"sector\":\"petroleum\",\"naInterns\":[{\"cost\":50000,\"months\":12}]}}"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] exBase []).map (·.due)) == [150000]
 #guard ((family.run [] exPurp []).map (·.due)) == [140000]
 #guard ((family.run [] exLit []).map (·.due)) == [0]

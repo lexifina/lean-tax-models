@@ -1,4 +1,6 @@
 import MxTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MxTax
 open Lean TaxKernel
@@ -25,9 +27,9 @@ def rentalResicoPayment (c : Canon) (adult : Json) (interest : Int) : Option Int
       c.charitable != 0 || c.pensionContributions != 0 then none else
   let [person] := c.adults | none
   if person.wages != 0 || person.pension != 0 || person.selfEmployment != 0 ||
-      intField adult "mxSelfEmploymentRevenue" != 0 || (adult.getObjVal? "businessPeriods").isOk ||
+      TaxKernel.K.«mxSelfEmploymentRevenue».int adult != 0 || (adult.getObjVal? TaxKernel.K.«businessPeriods».name).isOk ||
       (adult.getObjValAs? String "mxRegime").toOption != some "resico" then none else
-  let detail ← (adult.getObjVal? "mxResicoRental").toOption
+  let detail ← (adult.getObjVal? TaxKernel.K.«mxResicoRental».name).toOption
   if (detail.getObjValAs? Bool "eligible").toOption != some true then none else
   let prior ← (detail.getObjValAs? Int "priorYearCombinedIncomePesos").toOption
   let monthly ← (detail.getObjValAs? (List Int) "monthlyReceiptsCentavos").toOption

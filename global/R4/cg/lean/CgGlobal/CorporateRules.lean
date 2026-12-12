@@ -1,4 +1,6 @@
 import CgGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Republic of the Congo (CG), national corporate income tax rules for 2025 and 2026:
@@ -8,7 +10,7 @@ Republic of the Congo (CG), national corporate income tax rules for 2025 and 202
      « défalcation faite d’une quote-part de frais et charges. Cette quote-part est fixée à 10% du montant desdits produits »
      (90 % exempt), stake « au moins 25% », holding « deux années consécutives au moins ».
    - 2026: LF 2026 (Loi n° 42-2025 du 31 décembre 2025, JO spécial n° 3-2026 du 5 janvier 2026, art. 47;
-     SHA256 73c97ffedfd8381a8b1bae1efe708a002d363b7455eadbd25bec2b014179347d),
+     held `owners/CG/lf2026_jo_verified.pdf`, SHA256 73c97ffedfd8381a8b1bae1efe708a002d363b7455eadbd25bec2b014179347d),
      CGI art. 19 (confirmed by DGID Instruction 0507 of 26 March 2026 p. 21: « la baisse du taux de la quote-part de 10 % à 5 % »):
      « Cette quote-part est fixée au taux de 5 % du montant desdits produits » (95 % exempt),
      stake « au moins 25 % » « au cours des 365 jours précédents », Congo registration / effective management.
@@ -33,18 +35,12 @@ Republic of the Congo (CG), national corporate income tax rules for 2025 and 202
 namespace CgGlobal.CorporateRules
 open TaxKernel TaxKernel.Global Lean
 
-def coJson (g : CanonGlobal) : Json := g.raw.getObjValD "company"
-
-def hasKey (j : Json) (k : String) : Bool :=
-  match j.getObjVal? k with
-  | .ok Json.null => false
-  | .ok _ => true
-  | .error _ => false
+def coJson (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 
 /-- Holding period in days when explicitly supplied on `company.participationHeldDays`; absent defaults to 36500
     (matching neutral long-held convention). -/
 def heldDays (coJ : Json) : Int :=
-  if hasKey coJ "participationHeldDays" then intField coJ "participationHeldDays" else 36500
+  if TaxKernel.K.«participationHeldDays».has coJ then TaxKernel.K.«participationHeldDays».int coJ else 36500
 
 /-- Domestic intercompany dividend participation exemption (2025 CGI art. 126: 90 %, ≥25 %, ≥730d;
     2026 LF 2026 CGI art. 19: 95 %, ≥25 %, ≥365d). -/
@@ -60,7 +56,7 @@ def dividendExempt (year : String) (coJ : Json) (co : Company) : Int :=
     Taxed on 1/3 (2/3 exempt) if held ≥5 years (≥1824 days = 60 months × 30.4), else taxed on 1/2 (1/2 exempt).
     Non-control disposals (≤50 %) remain taxed at the normal IS rate (CGI art. 15). -/
 def shareGainExempt (coJ : Json) (co : Company) : Int :=
-  let g := pos (intField coJ "shareGain")
+  let g := pos (TaxKernel.K.«shareGain».int coJ)
   if g == 0 || co.participationBp <= 5000 then 0
   else if heldDays coJ >= 1824 then divR .down (2 * g) 3
   else divR .down g 2
@@ -71,7 +67,7 @@ def shareGainExempt (coJ : Json) (co : Company) : Int :=
       exempting licensed financial institutions and insurance companies. -/
 def interestAddBack (year : String) (coJ : Json) (co : Company) : Int :=
   if year == "2026" then
-    let sec := strField coJ "sector"
+    let sec := TaxKernel.K.«sector».str coJ
     let finExempt := ["banking", "finance", "financial", "insurance", "microfinance"].contains sec
     let i := pos co.interestExpense
     if finExempt || i == 0 then 0
@@ -80,8 +76,8 @@ def interestAddBack (year : String) (coJ : Json) (co : Company) : Int :=
       let cap := divR .down (2000 * pos ebitda) 10000
       pos (i - cap)
   else
-    let rpDebt := pos (intField coJ "relatedPartyDebt")
-    let rpInt := if hasKey coJ "relatedPartyInterest" then pos (intField coJ "relatedPartyInterest")
+    let rpDebt := pos (TaxKernel.K.«relatedPartyDebt».int coJ)
+    let rpInt := if TaxKernel.K.«relatedPartyInterest».has coJ then pos (TaxKernel.K.«relatedPartyInterest».int coJ)
                  else pos co.interestExpense
     if rpDebt == 0 || rpInt == 0 then 0
     else
@@ -112,6 +108,7 @@ def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }
 
 -- Unit boundary guards (both 2025 and 2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dividendExempt "2025" Json.null { dividendsReceived := 10000000, participationBp := 2500 } == 9000000
 #guard dividendExempt "2025" Json.null { dividendsReceived := 10000000, participationBp := 2499 } == 0
 #guard dividendExempt "2026" Json.null { dividendsReceived := 10000000, participationBp := 2500 } == 9500000

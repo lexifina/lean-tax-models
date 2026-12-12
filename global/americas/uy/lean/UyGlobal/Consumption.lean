@@ -1,12 +1,13 @@
 import UyGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Uruguay 2025: IVA (5111); IMESI (5121) unsupported
 
 Source: Texto Ordenado 1996 (DGI), "Documento actualizado durante su vigencia", i.e. until the T.O. 2023 approved on
-04/04/2024. The T.O. 2023 on IMPO needs a subscription: the 2024-2025
-state was not read.
+04/04/2024 (`world/B12-latin-america/uy/src/to1996.txt`). The T.O. 2023 on IMPO needs a subscription: the 2024-2025
+state was not read (grade B).
 * **Título 10 art. 16**: "A) Básica del 22% (veintidós por ciento). B) Mínima del 10% (diez por ciento)".
 * **art. 18** (tasa mínima): A) bread, fresh meat and fish, oils, rice, flour, pasta, salt, sugar, yerba, coffee, tea
   (the basket's food line read as these: 10 %); B) "Medicamentos y especialidades farmacéuticas"; C) hotel lodging;
@@ -27,11 +28,14 @@ def vat : Vat :=
       | .petrol | .books | .newspapers | .water | .financial | .rent | .insurance => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "T.O. 1996 Título 10 arts. 16, 18, 19"
 
 def vatF : Family := vatFamily "Impuesto al Valor Agregado" vat vatStatute .vat .central
 
-/-! 2025 fix (research entry 3): IMESI on electricity. Decreto 96/990 art. 31 'Fíjase en el 10%
+/-! 2025 fix (builder 5, research c2025/uy.json entry 3): IMESI on electricity. Decreto 96/990 art. 31 'Fíjase en el 10%
 la tasa del impuesto para la enajenación de energía eléctrica' (IMPO updated text, original redaction, read 2026-11-22;
 T.O. 1996 Título 11 art. 1 num. 10). The base is read as the sale price before IMESI and IVA, IVA 22 % on the
 IMESI-inclusive price (B). Drinks and tobacco (precios fictos set by DGI, not read), fuels (monthly amounts), vehicles,
@@ -70,14 +74,16 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .nonAlcoholic || s.good == .petrol || s.good == .diesel) "IMESI: qualified2025 statutoryExciseValue supports beer,distilledbeverages,cigarettes; ordinarywine, currentfictitiousprice formation andunqualifiedretailconversion remain unpriced"
   ++ when (g.consumption.any fun s => s.good == .education || s.good == .transport) "education and passenger transport: exonerations not identified in art. 19 as read (subjective exemptions of Título 3 institutions not modelled): taxed at 22 %"
-  ++ when (g.consumption.any fun s => s.good == .electricity) "IMESI energía eléctrica 10 %: base read as the sale price before IMESI and IVA"
+  ++ when (g.consumption.any fun s => s.good == .electricity) "IMESI energía eléctrica 10 %: base read as the sale price before IMESI and IVA (grade B)"
   ++ when (!g.consumption.isEmpty) "food read as the basic foods of Título 10 art. 18 A) (10 %); other food is at 22 %"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1220 } == 220
 #guard vat.embedded { good := .food, amount := 1100 } == 100
 #guard vat.embedded { good := .rent, amount := 1220 } == 0
 
--- 2025 fix guards: electricity bill 13 420 = 10 000 + 10 % IMESI + 22 % IVA; 1 320 rounds down at each step
+-- 2025 fix guards (builder 5): electricity bill 13 420 = 10 000 + 10 % IMESI + 22 % IVA; 1 320 rounds down at each step
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard imesiRules.map (fun e => e.dutyOn { good := .electricity, amount := 13420, quantity := 1000000 } {}) == [1000]
 #guard imesiRules.map (fun e => e.dutyOn { good := .electricity, amount := 1320, quantity := 100000 } {}) == [98]
 

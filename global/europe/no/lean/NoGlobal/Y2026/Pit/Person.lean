@@ -1,7 +1,7 @@
 import NoGlobal.Y2026.Pit.Params
 import NoGlobal.InboundPosting
 
--- Copied from the vendored 1.x `NOTax/Person.lean` (namespace NOTax26); only the
+-- Copied from the vendored 1.x `NOTax/Person.lean` by y2026/tools/pit_copy.py (namespace NOTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # NOTax26.Person: one taxpayer's 2025 assessment

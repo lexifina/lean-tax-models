@@ -1,4 +1,6 @@
 import BaTax.Params
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Federation of BiH 2025: income tax on employment, rent; employee contributions
@@ -26,11 +28,11 @@ is applied only where the adult states it: `fullTime` true or `weeklyHours` (20 
 half the floor), with `monthsWorked` (1-12, default 12). 2026: the floor for the months worked; 2025: only a full year
 is read, the second half-year floored (6 months). -/
 def contribBase (year : Nat) (adult : Lean.Json) (w : Int) : Int :=
-  let hours := intField adult "weeklyHours"
-  let stated := boolField adult "fullTime" || hours > 0
+  let hours := TaxKernel.K.«weeklyHours».int adult
+  let stated := TaxKernel.K.«fullTime».bool adult || hours > 0
   if w ≤ 0 || !stated then w else
-  let half := !boolField adult "fullTime" && hours ≤ 20
-  let m0 := intField adult "monthsWorked"
+  let half := !TaxKernel.K.«fullTime».bool adult && hours ≤ 20
+  let m0 := TaxKernel.K.«monthsWorked».int adult
   let m : Int := if m0 ≥ 1 && m0 ≤ 12 then m0 else 12
   -- cents of the monthly gross floor
   let f (c : Int) : Int := if half then c / 2 else c
@@ -65,7 +67,7 @@ def out (c : Canon) : Out :=
   let kids := c.nChildren
   let cd := childDed kids
   let as := c.adults
-  let baseOf := fun (i : Nat) (w : Int) => contribBase c.year ((arrField c.raw "adults")[i]?.getD Lean.Json.null) w
+  let baseOf := fun (i : Nat) (w : Int) => contribBase c.year ((TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null) w
   let incomes := as.zipIdx.map fun (a, i) => pos (a.wages - contrib (baseOf i a.wages)) + a.selfEmployment
   -- Zakon o porezu na dohodak FBiH (SN FBiH 10/08, 9/10, 44/11, 7/13, 65/13; in force 2025 and 2026;
   -- official FMF PDF 2024-09-30: https://www.fmf.gov.ba/Content/Open/102395?n=Zakon_o_porezu_na_dohodak.pdf,

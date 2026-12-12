@@ -1,8 +1,8 @@
 name = "LcGlobal"
 version = "0.1.0"
-defaultTargets = ["LcGlobal", "lcglobal"]
+defaultTargets = ["LcGlobal", "lcglobal", "LcTax"]  # LcTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); LcTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); LcTax = the 1.x model, vendored from world/B13-caribbean/lc/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

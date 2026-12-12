@@ -1,5 +1,7 @@
 import NzGlobal.Model
 import TaxKernel.Global2.ExciseRule
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Statutory excise classification
 
@@ -10,28 +12,28 @@ Only `.excise` charges are taken from the adjusted run; VAT and every other char
 namespace NzGlobal.ExciseConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def consumptionJs (g : CanonGlobal) : List Json := (arrField g.raw "consumption").toList
+def consumptionJs (g : CanonGlobal) : List Json := (TaxKernel.K.«consumption».arr g.raw).toList
 
 def adjustedSpend (s : Spend) (j : Json) : Spend :=
-  if boolField j "exciseExempt" then { s with amount := 0, quantity := 0 }
-  else match j.getObjVal? "exciseGood" with
+  if TaxKernel.K.«exciseExempt».bool j then { s with amount := 0, quantity := 0 }
+  else match j.getObjVal? TaxKernel.K.«exciseGood».name with
     | .ok (.str good) => { s with good := Good.ofString good }
     | _ => s
 
 def adjustedJson (j : Json) : Json :=
-  if boolField j "exciseExempt" then j.setObjVal! "massG" (toJson (0 : Int)) else j
+  if TaxKernel.K.«exciseExempt».bool j then j.setObjVal! TaxKernel.K.«massG».name (toJson (0 : Int)) else j
 
 def align : List Spend → List Json → List Spend
   | s :: ss, j :: js => adjustedSpend s j :: align ss js
   | ss, _ => ss
 
 def active (g : CanonGlobal) : Bool :=
-  (consumptionJs g).any fun j => boolField j "exciseExempt" || (strField j "exciseGood" != "")
+  (consumptionJs g).any fun j => TaxKernel.K.«exciseExempt».bool j || (TaxKernel.K.«exciseGood».str j != "")
 
 def adjusted (g : CanonGlobal) : CanonGlobal :=
   let js := consumptionJs g
   { g with consumption := align g.consumption js,
-           raw := g.raw.setObjVal! "consumption" (Json.arr (js.map adjustedJson).toArray) }
+           raw := g.raw.setObjVal! TaxKernel.K.«consumption».name (Json.arr (js.map adjustedJson).toArray) }
 
 /-- National tobacco duty: the signed 24 November 2025 Order, clauses 2/4(2)/4(3),
 https://www.customs.govt.nz/media/qkvjprql/excise-and-excise-equivalent-duties-table-tobacco-products-indexation-2025.pdf
@@ -101,9 +103,9 @@ def tobaccoUnsupported (g : CanonGlobal) : List String :=
   (consumptionX g).flatMap fun (s,x) =>
     if !tobaccoGood s || !tobaccoLive s x then [] else
     if (tobaccoYear g x).isNone then
-      ["5121 tobacco incomplete: dated event must be valid calendar2025/2026; other dates not read"]
+      ["5121 tobacco grade C: dated event must be valid calendar2025/2026; other dates not read"]
     else if !tobaccoClass s x then
-      ["5121 tobacco incomplete: cigarette count and actual tobacco-content mass, or other-smoking-tobacco99.65.21B class and actual content mass required; other classes not modelled"]
+      ["5121 tobacco grade C: cigarette count and actual tobacco-content mass, or other-smoking-tobacco99.65.21B class and actual content mass required; other classes not modelled"]
     else []
 
 /-- EEDT Part A99.20.11A: "Containing more than 14 % vol., fortified by
@@ -125,7 +127,7 @@ def wineAdjusted (g : CanonGlobal) : CanonGlobal :=
 def wineUnsupported (g : CanonGlobal) : List String :=
   (consumptionX g).flatMap fun (s,x) =>
     if wineUnclassified s x then
-      ["5121 wine incomplete: above14% requires fortification class sub=fortified or unfortified; EEDT99.20.11A/20L"]
+      ["5121 wine grade C: above14% requires fortification class sub=fortified or unfortified; EEDT99.20.11A/20L"]
     else []
 
 def tobaccoCharge (c : Charge) : Bool := c.oecd == .excise &&
@@ -157,7 +159,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
             !(wineUnsupported (if active g then adjusted g else g)).isEmpty then
           "alcohol lines need a strength (abvBp); beer and spirits at1.15% or less are not dutiable; wine above14% needs a fortification class"
         else n)).filter (fun n =>
-        n != "Excise duty (smoking tobacco): 2026 not modelled (incomplete)" &&
+        n != "Excise duty (smoking tobacco): 2026 not modelled (grade C)" &&
         !n.startsWith "smoking tobacco (item 99.65.21B) needs the line's") ++
       tobaccoUnsupported (if active g then adjusted g else g) ++
       wineUnsupported (if active g then adjusted g else g) }

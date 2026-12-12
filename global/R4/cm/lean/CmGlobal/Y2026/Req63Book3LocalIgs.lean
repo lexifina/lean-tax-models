@@ -1,4 +1,6 @@
 import CmGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cameroon 2026: Book III local taxes — Impôt Général Synthétique (IGS) and repealed simplified-regime transition (CGI 2026 Book I arts. 55, 22(2), 93 quater, 93 quinquies, 93 sexies; Book III arts. C 7(1), C 11(15), C 30(2), C 38–C 45)
@@ -10,7 +12,7 @@ Model fix mfx63 (4 Neon) for tax year 2026 only (wired into `CmGlobal.Y2026.plan
   French text, updated to 1 January 2026, incorporating Loi de Finances 2026 N° 2025/012 du 17 décembre 2025,
   Loi N° 2024/020 du 23 décembre 2024 portant fiscalité locale, and Circulaire N° 008/MINFI/DGI/LRI/L du 02 mars 2026).
   - Official URL: `https://www.impots.cm/sites/default/files/documents/CODE%20GENERAL%20DES%20IMPOTS%202026%20SITE%20DGI%20VERSION%20FRANCAISE.pdf`
-  - Held copy
+  - Held copy: `exchange/law/CM/CM_CGI_2026.pdf`
   - SHA-256: `374c1d95ba2843dc0d8288cda11b681aed0ebee00bb1730aa9a7d345026025c5`
   - Version date: 1 January 2026 (DGI 2026 official edition; Circulaire N° 008 dated 2 March 2026).
 * Tax year in force: 2026 (fixed statutory XAF bands and thresholds in CGI 2026; no separate annual indexation decree).
@@ -146,7 +148,7 @@ def hasKey (j : Lean.Json) (k : String) : Bool :=
   | .error _ => false
 
 def companyJson (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
@@ -263,7 +265,7 @@ def parseInput (j : Lean.Json) (co : Lean.Json) (fallbackTurnover : Int) : Parse
     match firstInt? j ["establishments", "igsEstablishments"] with
     | some n => if n <= 0 then 1 else n
     | none => 1
-  let priorYearWithholdingCredit := pos (intField j "priorYearWithholdingCredit" 0)
+  let priorYearWithholdingCredit := pos (TaxKernel.K.«priorYearWithholdingCredit».int j 0)
   let licenceClass := firstStr j ["licenceClass", "book3LicenceClass"] ""
   let latePayment := firstBool j ["latePayment", "igsLatePayment"] false
   { turnover, liberalProfession, sector, mandatoryRealRegime, realRegimeProbation,
@@ -367,6 +369,7 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
   evalParsed (parseInput j (Lean.Json.mkObj []) fallbackRev)
 
 -- 1. All 10 tariff bands of CGI 2026 Book III art. C 40(1)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard igsTariffClass 499999 == 20000
 #guard igsTariffClass 500000 == 30000
 #guard igsTariffClass 1000000 == 40000
@@ -381,9 +384,11 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
 #guard igsTariffClass 50000000 == 0
 
 -- 2. Example case: company revenue = 30 000 000 F CFA -> Class 10 = 2 000 000 F CFA
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [("revenue", Lean.toJson (30000000 : Int))]).charges.map (·.due) == [2000000]
 
 -- 3. CGA 50 % abatement (art. C 38(2) & art. C 40(4)): 30 000 000 F CFA -> 1 000 000 F CFA
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (30000000 : Int)),
   ("cgaMember", Lean.toJson true)
@@ -391,31 +396,37 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
 
 -- 4. Liberal profession ceiling < 30 000 000 F CFA (art. 93 quater(1)(b)):
 --    29 999 999 -> 1 000 000 F CFA; 30 000 000 -> real regime (0 IGS)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (29999999 : Int)),
   ("activity", Lean.toJson "liberal_profession")
 ]).charges.map (·.due) == [1000000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (30000000 : Int)),
   ("activity", Lean.toJson "liberal_profession")
 ]).charges.map (·.due) == []
 
 -- 5. General ceiling >= 50 000 000 F CFA -> real regime (0 IGS)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [("revenue", Lean.toJson (50000000 : Int))]).charges.map (·.due) == []
 
 -- 6. Mandatory real-regime sector (art. 93 quater(2)(b)(i)) & 2-year probation (art. C 39(2)) -> 0 IGS
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("sector", Lean.toJson "microfinance")
 ]).charges.map (·.due) == []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("realRegimeProbation", Lean.toJson true)
 ]).charges.map (·.due) == []
 
 -- 7. Multiple establishments (art. C 42(1)) & prior-year withholding credit (art. C 38(4))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (15000000 : Int)),
   ("establishments", Lean.toJson (2 : Int)),
@@ -423,6 +434,7 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
 ]).charges.map (·.due) == [700000]
 
 -- 8. Contribution des licences (art. C 30(2)): 1x non-alcoholic, 2x alcoholic + art. C 45 50 % late penalty
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (10000000 : Int)),
   ("licenceClass", Lean.toJson "alcoholic"),

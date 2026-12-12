@@ -1,25 +1,26 @@
 import PaGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Panama 2025: employer CSS quota (2200)
 
-Source: Ley 462 de 18 de marzo de 2025 (Gaceta Oficial Digital 30238, page 51 held, OCR
-) **art. 84**, replacing **Ley 51 de 2005 art. 101**:
+Source: Ley 462 de 18 de marzo de 2025 (Gaceta Oficial Digital 30238, page 51 held by the 1.x builder, OCR
+`world/B12-latin-america/pa/law/w5/gaceta_30238_p51_art84_ocr.txt`) **art. 84**, replacing **Ley 51 de 2005 art. 101**:
 "2. La cuota pagada por los empleadores, la cual será: a. A partir de la entrada en vigencia de la presente Ley y hasta
 el 28 de febrero de 2027, el equivalente a 13.25 % de los sueldos que paguen a sus empleados" (14.25 % from 1 March
 2027, 15.25 % from 1 March 2029). The employee quota of the same article, 9.75 %, is the 1.x model's.
-Applied to the whole annual wage for the whole of 2025. the vigencia article of Ley 462 and the employer rate
+Applied to the whole annual wage for the whole of 2025. Grade B: the vigencia article of Ley 462 and the employer rate
 in force before it (January to mid-March 2025) were not read; the "contribución especial" of 10.75 % on the thirteenth
 month (same article, para. 4) and the riesgos profesionales premium (by risk class) are not separately modelled here.
 Seguro Educativo is handled by a separate family for households; company payroll remains uncomputed.
 
-**Revision of 2026-11-21:** Ley 462 art. 244 (whole G.O. 30238 OCR'd): "Esta Ley comenzará a regir desde su promulgación" (18 Mar 2025). The employer rate before it was not read: 13.25 % still applied to the whole year (B).
+**Pass 9 (2026-11-21):** Ley 462 art. 244 (whole G.O. 30238 OCR'd, `p9/work/pa/ley462_gaceta30238.ocr.txt`): "Esta Ley comenzará a regir desde su promulgación" (18 Mar 2025). The employer rate before it was not read: 13.25 % still applied to the whole year (B).
 
-**Revision of 2026-11-21: 2025 split at 18 March.** The text in force from 1 January to 17 March 2025 is Ley 51 de 2005
-art. 101 (2) (d) as consolidated by the CSS ("Edición actualizada y comentada a febrero de 2024", copy of 2026-02-02,
-): "d. A partir del 1 de enero de 2013, el equivalente a doce punto veinticinco
+**Pass 13 (2026-11-21): 2025 split at 18 March.** The text in force from 1 January to 17 March 2025 is Ley 51 de 2005
+art. 101 (2) (d) as consolidated by the CSS ("Edición actualizada y comentada a febrero de 2024", an archived copy 2026-02-02,
+`pa/law/ley51_2005_css_version_2024.*`): "d. A partir del 1 de enero de 2013, el equivalente a doce punto veinticinco
 (12.25%) de los sueldos que paguen a sus empleados". Amendment check: the CSS Texto Único (G.O. 30284-B of 22 May 2025,
-) lists the reforming laws as Ley 2 de 2007, Ley 70 de 2011, Ley 45 de 2017,
+`pa/law/ley51_2005_texto_unico_go_2025-05-22.*`) lists the reforming laws as Ley 2 de 2007, Ley 70 de 2011, Ley 45 de 2017,
 Ley 419 de 2024 (1 Feb 2024, already in the February 2024 edition) and Ley 462 de 2025: no law changed art. 101 between the
 2024 edition and Ley 462. Ley 462 art. 84 (now art. 96 (2) (a) of the Texto Único: 13.25 % "a partir de la entrada en
 vigencia de la presente Ley") applies from promulgation, 18 March 2025 (art. 244). The annual wage is split by days:
@@ -31,8 +32,17 @@ namespace PaGlobal.Social
 open TaxKernel TaxKernel.Global AmerCommon PaGlobal
 
 def css : Contribution := { name := "CSS cuota patronal", sched := Schedule.flat 1325 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem css_valid : TaxKernel.Contribution.wf css = true := by decide
 def cssOld : Contribution := { name := "CSS cuota patronal (1 Jan-17 Mar 2025, 12.25 %)", sched := Schedule.flat 1225 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cssOld_valid : TaxKernel.Contribution.wf cssOld = true := by decide
 def cssNew : Contribution := { name := "CSS cuota patronal (18 Mar-31 Dec 2025, 13.25 %)", sched := Schedule.flat 1325 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cssNew_valid : TaxKernel.Contribution.wf cssNew = true := by decide
 
 /-- The part of a 2025 annual wage earned in a window of `d` days (76 + 289 = 365). -/
 def dayPart (d w : Int) : Int := divR .down (pos w * d) 365
@@ -65,12 +75,12 @@ Profesionales por Incapacidad Permanente Parcial o Permanente Absoluta o por Sob
 6.75 % del monto mensual de la pensión." Art.96(11): state and special retirement-fund pensions,
 "equivalente a 6.75 % del monto bruto mensual de sus pensiones o jubilaciones".
 Official URL: https://www.css.gob.pa/wp-content/uploads/2025/05/TEXTO-UNICO-DE-LA-LEY-51-DE-2005-CSS-GACETA-OFICIAL-22-5-25.pdf
-Held
+Held: global/americas/pa/law/ley51_2005_texto_unico_go_2025-05-22.pdf
 SHA256 cb27772bf99fcd56b1f19b5dbe8a266e8cf0f00351ea085ddc81cc05de47fe04.
 The earlier official February2024 consolidation, art.101(6),(11), has the same unindexed continuing rate:
 "seis punto setenta y cinco por ciento (6.75%) del monto mensual de la pensión".
 URL: https://www.css.gob.pa/wp-content/uploads/2024/02/LEY-51-de-2005-versio%CC%81n-2024.pdf
-Held
+Held: global/americas/pa/law/ley51_2005_css_version_2024.pdf
 SHA256 7cd5713d0f8333a0a2370345bb219ee47dea8e537ec4b6d7a18b6d6f48ac1ada.
 The input is annual gross pension: the monthly linear quota is summed over the year, then rounded once
 to the interface's whole balboa. In this PA interface pension denotes an ordinary statutory pension covered by
@@ -112,7 +122,7 @@ obligatoria al Riesgo de Invalidez, Vejez y Muerte, el 9.36 % del ingreso cotiza
 Art.96(3), PDFp79 (printed66): "equivalente al 9.36 % del ingreso cotizable para cubrir las prestaciones
 del Riesgo de Invalidez, Vejez y Muerte"; the separately voluntary health quota is not implemented here.
 Official URL: https://www.css.gob.pa/wp-content/uploads/2025/05/TEXTO-UNICO-DE-LA-LEY-51-DE-2005-CSS-GACETA-OFICIAL-22-5-25.pdf
-Held
+Held: global/americas/pa/law/ley51_2005_texto_unico_go_2025-05-22.pdf
 SHA256 cb27772bf99fcd56b1f19b5dbe8a266e8cf0f00351ea085ddc81cc05de47fe04.
 paCssIndependentIvmBase1/2 supplies the annual sum of CSS-declared income for the periods subject to this rule;
 fees or PIT net income do not supply a missing base. paCssIndependentCovered1/2 identifies genuine independent
@@ -125,7 +135,7 @@ def independentQuota (declaredBase : Int) : Int := divR .halfUp (936 * pos decla
 /-- Ley462/2025 art.244: "Esta Ley comenzará a regir desde su promulgación, salvo aquellas
     disposiciones en las que se haya previsto una vigencia diferente."
     Official Gaceta30238,18March2025, printedp123; publisher https://www.gacetaoficial.gob.pa/ .
-    Held official OCR
+    Held official OCR: global/americas/pa/law/ley462_gaceta30238.ocr.txt
     SHA256 c1f0e6e9a497c6c042468ffa600f1a4d17f654817676ff3c55ade73978339df1.
     Art.76 of TextoUnico begins the independent9.36% rule with the reform.
     paCssIndependentUniformAnnual1/2=true identifies a declared full-calendar-year base accrued
@@ -165,7 +175,7 @@ Decreto de Gabinete168/1971 Artículo Primero numeral3, text replaced by Ley13/1
 G.O.20858 of5August1987, PDFp1: "Del 2.75% de los ingresos anuales, sujetos al impuesto sobre la
 renta, declarados por los trabajadores independientes". Continuing unindexed rate in 2025 and2026.
 Official URL: https://s3-legispan.asamblea.gob.pa/legispan/NORMAS/1980/1987/LEY/Administrador%20Legispan_20858_1987_8_5_ASAMBLEA%20LEGISLATIVA_13/law.pdf
-Held
+Held: jobs/ownpa/ley13_1987.pdf
 SHA256 9530ec87a9c7cf2a604a6dd94e343c7a772708fcb2f205fb7f3de29963e721a8.
 The selfEmployment field supplies net domestic independent income subject to PIT, after legally deductible
 business costs. paEducationIndependentBase1/2 can supply its declared taxable amount separately;
@@ -209,6 +219,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.household.adults.any (·.wages > 0) || g.entity == .company) "CSS employer quota: the annual wage is split by days (76 at 12.25 %, 289 at 13.25 %), not by the salaries actually paid in each month; thirteenth-month employee and employer contributions and riesgos profesionales not separately computed" ++ pensionNotes g ++ independentNotes g ++ independentEducationNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard css.amount 1000000 == 132500
 #guard dayPart 76 36500000 == 7600000
 #guard dayPart 289 36500000 == 28900000

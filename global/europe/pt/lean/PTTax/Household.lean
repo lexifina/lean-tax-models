@@ -120,7 +120,7 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
     + (if e.gains then 0 else bpOf rateGains (pos p.gains)) + (if e.rent then 0 else bpOf rateRentHousing (pos p.rent))
   let workGross := ordinaryWages + bReceipts + bProfit + pos p.pension
   -- OWN4 2026-11-29 (LR4 REVIEW d1cb6461a7c4, 423b17dcd5c5). CIRS art. 70.º n.º 5 a) (Portal das Finanças CIRS
-  -- republicado, sha256 3edc2a5207885ff0): «Rendimentos brutos», a soma
+  -- republicado, held exchange/law/PT/pt_cirs_art70.html, sha256 3edc2a5207885ff0): «Rendimentos brutos», a soma
   -- de todos os rendimentos do ano, ainda que isentos ou excluídos de tributação, de todas as categorias, declarados na
   -- declaração a que se refere o artigo 57.º»; n.º 4 b) treats the «rendimentos não englobados e tributados a taxas
   -- liberatórias» apart (sumLib below). Interest and dividends at the art. 71 taxa liberatória that are not englobed are

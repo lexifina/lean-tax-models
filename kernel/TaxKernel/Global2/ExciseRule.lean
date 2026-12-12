@@ -249,6 +249,7 @@ def exciseRuleFamily (name : String) (rules : List ExciseRule) (firstOnly : Bool
   { name := s!"5121 {name}", covers := [.excise], run := fun _ g _ => exciseRuleCharges rules g firstOnly }
 
 /-! ## Theorems -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ExciseRule.ofRate_dutyOn (e : ExciseRate) (s : Spend) : (ExciseRule.ofRate e).dutyOn s {} = e.duty s := by
   simp [ExciseRule.ofRate, ExciseRule.dutyOn, ExciseRule.specific, ExciseRule.perUnit, ExciseRule.perKg,
@@ -257,19 +258,23 @@ theorem ExciseRule.ofRate_dutyOn (e : ExciseRate) (s : Spend) : (ExciseRule.ofRa
     ExciseRate.adValorem, ExciseRate.minimum, ExciseRate.units, divR]
   all_goals rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A rule without a price tier selects exactly as before 2.4.0.** -/
 theorem ExciseRule.appliesTo_noTier (e : ExciseRule) (y : Nat) (s : Spend) (x : SpendX) (h : e.hasPriceTier = false) :
     e.appliesTo y s x = e.selects y s x := by
   simp [ExciseRule.appliesTo, ExciseRule.priceIn, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ExciseRule.priceIn_noTier (e : ExciseRule) (s : Spend) (x : SpendX) (h : e.hasPriceTier = false) :
     e.priceIn s x = true := by
   simp [ExciseRule.priceIn, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The defaults have no tier (`−1`, `−1`). -/
 theorem ExciseRule.hasPriceTier_default (g : Good) : ({ good := g } : ExciseRule).hasPriceTier = false := by
   simp [ExciseRule.hasPriceTier]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Adjacent tiers never overlap**: when one tier ends where the next begins (same price unit and base), no line
 is in both. -/
 theorem ExciseRule.priceIn_adjacent (e₁ e₂ : ExciseRule) (s : Spend) (x : SpendX) (hb : e₁.priceTimesQty s x = e₂.priceTimesQty s x)
@@ -285,6 +290,7 @@ theorem ExciseRule.priceIn_adjacent (e₁ e₂ : ExciseRule) (s : Spend) (x : Sp
   obtain ⟨⟨_, h2b⟩, _⟩ := h2
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The same tier, read on the same line, with the bound and the price exact (no rounding of the unit price):
 in the tier iff `min·q < p·Q·D ≤ max·q`. -/
 theorem ExciseRule.priceIn_iff (e : ExciseRule) (s : Spend) (x : SpendX) (hq : 0 < s.quantity)
@@ -297,17 +303,21 @@ theorem ExciseRule.priceIn_iff (e : ExciseRule) (s : Spend) (x : SpendX) (hq : 0
   constructor
   · rintro ⟨⟨_, h1⟩, h2⟩; omega
   · rintro ⟨h1, h2⟩; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ExciseRule.scaled_open(e : ExciseRule) (y : Nat) (s : Spend) (x : SpendX) (h : e.openWindow = true) :
     e.scaled y s x = (s, x) := by
   simp [ExciseRule.scaled, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ExciseRule.dutyOn_ge_min (e : ExciseRule) (s : Spend) (x : SpendX) : e.minimum s ≤ e.dutyOn s x := by
   unfold ExciseRule.dutyOn; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ExciseRule.dutyOn_ge_mixed (e : ExciseRule) (s : Spend) (x : SpendX) :
     e.specific s x + e.adValorem s x ≤ e.dutyOn s x := by
   unfold ExciseRule.dutyOn; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ExciseRule.netOfVat_le (e : ExciseRule) (s : Spend) (hv : 0 ≤ e.vatBp) : e.netOfVat s ≤ pos s.amount := by
   unfold ExciseRule.netOfVat
@@ -317,6 +327,7 @@ theorem ExciseRule.netOfVat_le (e : ExciseRule) (s : Spend) (hv : 0 ≤ e.vatBp)
   have : pos s.amount * 10000 ≤ pos s.amount * (10000 + e.vatBp) := Int.mul_le_mul_of_nonneg_left (by omega) hp
   exact this
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The value before excise and VAT never exceeds the price (non-negative rates and specific parts). -/
 theorem ExciseRule.value_beforeTax_le (e : ExciseRule) (s : Spend) (x : SpendX) (hb : e.valueBase = .beforeTax)
     (ho : e.roundOnce = false) (hv : 0 ≤ e.vatBp) (ha : 0 ≤ e.adValoremBp) (hs : 0 ≤ e.specific s x) :
@@ -335,6 +346,7 @@ theorem ExciseRule.value_beforeTax_le (e : ExciseRule) (s : Spend) (x : SpendX) 
       Int.mul_le_mul_of_nonneg_left (by omega) (pos_nonneg _)
     omega
   exact this
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ExciseRule.adValorem_nonneg (e : ExciseRule) (s : Spend) (x : SpendX) (hv : 0 ≤ e.vatBp)
     (ha : 0 ≤ e.adValoremBp) : 0 ≤ e.adValorem s x := by

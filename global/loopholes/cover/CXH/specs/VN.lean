@@ -89,9 +89,9 @@ def vnInputNotes (y26 : Bool) (g : CanonGlobal) : List String :=
     num a "businessRevenue" > 1000000000 && !vn26Turnover a && !vnHasCosts a)
   let invalidElection := y26 && adults.any (fun a =>
     num a "businessRevenue" > 3000000000 && flag a "simplifiedRegime")
-  (if missingClass then ["1100 incomplete: businessRevenue requires a statutory business activity class"] else []) ++
-  (if missingCosts then ["1100 incomplete: 2026 business profit needs numeric businessCosts or an explicit eligible turnover-method election"] else []) ++
-  (if invalidElection then ["1100 incomplete: 2026 turnover-method election is unavailable above VND 3 billion annual revenue"] else [])
+  (if missingClass then ["1100 grade C: businessRevenue requires a statutory business activity class"] else []) ++
+  (if missingCosts then ["1100 grade C: 2026 business profit needs numeric businessCosts or an explicit eligible turnover-method election"] else []) ++
+  (if invalidElection then ["1100 grade C: 2026 turnover-method election is unavailable above VND 3 billion annual revenue"] else [])
 
 def withInputNotes (y26 : Bool) (m : GlobalModel) : GlobalModel :=
   { m with unsupported := fun args g => m.unsupported args g ++ vnInputNotes y26 g }

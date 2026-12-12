@@ -1,4 +1,6 @@
 import MgGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Selected resident ordinary income rules from the DGI CDI-LFI2026.
 Raw mgOrdinaryIncome.rent / selfEmployment[i] supplies the taxpayer facts.
@@ -120,7 +122,7 @@ def ordinaryChargesWith (chargeHead : List String → Json → Int → Bool → 
   let facts := ordinaryObj g.raw "mgOrdinaryIncome"
   let rent := g.household.rentalIncome + isum ((g.incomes.filter (fun z => z.kind == .rent)).map (fun z => z.amount))
   let rentFacts := ordinaryObj facts "rent"
-  let selfFacts := arrField facts "selfEmployment"
+  let selfFacts := TaxKernel.K.«selfEmployment@list».arr facts
   let declaredRent := ordinaryString rentFacts "regime" != ""
   let declaredSelf := g.household.adults.zipIdx.any (fun (_, index) =>
     ordinaryString (selfFacts.getD index .null) "regime" != "")
@@ -145,7 +147,7 @@ def declaresOrdinaryRegime (g : CanonGlobal) : Bool :=
   let facts := ordinaryObj g.raw "mgOrdinaryIncome"
   ordinaryString (ordinaryObj facts "rent") "regime" != ""
     || g.household.adults.zipIdx.any (fun (_,i) =>
-      ordinaryString ((arrField facts "selfEmployment").getD i .null) "regime" != "")
+      ordinaryString ((TaxKernel.K.«selfEmployment@list».arr facts).getD i .null) "regime" != "")
 
 def ordinaryNotes25 (g : CanonGlobal) : List String :=
   if declaresOrdinaryRegime g then

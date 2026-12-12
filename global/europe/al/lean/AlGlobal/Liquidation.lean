@@ -1,5 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import AlGlobal.Capital
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Albania, national resident individual liquidation dividends, 2025 and 2026.
@@ -65,7 +67,7 @@ def falseOrMissing (j : Json) (k : String) : Bool :=
   | _ => false
 
 def eventCompatible (j : Json) : Bool :=
-  match j.getObjVal? "event" with
+  match j.getObjVal? TaxKernel.K.«event».name with
   | .error _ => true
   | .ok (.str s) => s == "" || s == "liquidation"
   | _ => false
@@ -78,21 +80,21 @@ def clean (j : Json) : Bool :=
 
 def sameYear (g : CanonGlobal) (j : Json) : Bool :=
   (whole j "year" == some 0 || whole j "year" == some (Int.ofNat g.year)) &&
-  (match j.getObjVal? "date" with
+  (match j.getObjVal? TaxKernel.K.«date».name with
     | .error _ => true
     | .ok (.str s) => s == "" || s.startsWith (toString g.year ++ "-")
     | _ => false)
 
-def inputHousehold (g : CanonGlobal) : Json := g.raw.getObjValD "household"
+def inputHousehold (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«household».name
 
 def dividend (g : CanonGlobal) : Option Int :=
   if !(g.year == 2025 || g.year == 2026) || g.entity != .household ||
-      g.household.adults.length != 1 || (arrField (inputHousehold g) "adults").size != 1 ||
+      g.household.adults.length != 1 || (TaxKernel.K.«adults».arr (inputHousehold g)).size != 1 ||
       !facts.all (verified g.raw) || !g.incomes.isEmpty ||
       !clean g.raw || !clean (inputHousehold g) ||
-      !(arrField (inputHousehold g) "adults").all clean ||
+      !(TaxKernel.K.«adults».arr (inputHousehold g)).all clean ||
       whole g.raw "year" none != some (Int.ofNat g.year) then none else
-  match g.disposals, (arrField g.raw "disposals").toList with
+  match g.disposals, (TaxKernel.K.«disposals».arr g.raw).toList with
   | [d], [raw] =>
     let payout := (whole g.raw "alLiquidationProceeds" none).getD (-1)
     let capital := (whole g.raw "alLiquidationContributedCapital" none).getD (-1)
@@ -104,11 +106,11 @@ def dividend (g : CanonGlobal) : Option Int :=
         whole raw "proceeds" none != some payout ||
         whole raw "cost" none != some d.cost || whole raw "costs" != some 0 ||
         whole raw "person" != some 0 || whole raw "indexBp" (some 10000) != some 10000 ||
-        strField raw "event" != "liquidation" || !sameYear g raw || !clean raw ||
+        TaxKernel.K.«event».str raw != "liquidation" || !sameYear g raw || !clean raw ||
         !sameYear g g.raw || !sameYear g (inputHousehold g) ||
-        !(arrField (inputHousehold g) "adults").all (sameYear g) ||
+        !(TaxKernel.K.«adults».arr (inputHousehold g)).all (sameYear g) ||
         !emptyArray (inputHousehold g) "disposals" ||
-        !(arrField (inputHousehold g) "adults").all (fun a => emptyArray a "disposals")
+        !(TaxKernel.K.«adults».arr (inputHousehold g)).all (fun a => emptyArray a "disposals")
     then none else some surplus
   | _, _ => none
 
@@ -147,7 +149,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
   if m.year != "2025" && m.year != "2026" then m else
   { m with
     families := m.families.map (fun f =>
-      if f.name == "1100 Gains of individuals on shares and property (G1)"
+      if f.name == "1100 Gains of individuals on shares and property (reviewer G1)"
       then wrapFamily m f else f),
     unsupported := fun args g => m.unsupported args g ++ diagnostics m args g }
 

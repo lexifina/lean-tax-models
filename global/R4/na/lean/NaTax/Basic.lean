@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Namibia: normal tax on individuals, year of assessment ending 28 February 2026 (1 March 2025 - 28 February 2026)
@@ -8,7 +9,7 @@ Source: Income Tax Act 24 of 1981 as in force on 2025-06-30 (Global law `namibia
 NamibLII, consolidation eng@2024-09-16 = Income Tax Amendment Act 4 of 2024, GG 8442 of 16 September 2024, commenced
 13 September 2024; read from the archived official page https://namiblii.org/akn/na/act/1981/24/eng@2024-09-16).
 No Income Tax amendment act among Namibia's 2025 acts (NamibLII acts 2025/1-5: student fund, appropriation, judiciary,
-roads, appropriation amendment; archive CDX of namiblii.org/akn/na/act/2025/, 2026-11-20).
+roads, appropriation amendment; an archived copy CDX of namiblii.org/akn/na/act/2025/, 2026-11-20).
 * s. 5 (1) (a): normal tax "in respect of the taxable income received by or accrued to ... any person other than a
   company during the year of assessment ending on the last day of February".
 * s. 6: "The rates of normal tax chargeable in respect of taxable income ... shall be as set out in Schedule 4."
@@ -31,7 +32,7 @@ roads, appropriation amendment; archive CDX of namiblii.org/akn/na/act/2025/, 20
   2026-11-20): MSD from 2025-03-01 to 2026-08-31 "contributionRate 0.018, maxContributionWages 11000,
   minContributionWages 500" (monthly). W5 pattern A (2026-11-20): the split is in the Regulations made under s. 47
   (Government Notice 198 of 1995, Government Gazette 1181 of 1 November 1995, Legal Assistance Centre copy
-  lac.org.na/laws/1995/1181.pdf), reg. 8: the MSD contributions "shall - (a) in the case of an employee,
+  lac.org.na/laws/1995/1181.pdf, `na/law/w5/`), reg. 8: the MSD contributions "shall - (a) in the case of an employee,
   be equal to 0,9 per cent of his or her remuneration; (b) in the case of the employer of such employee, be equal to the
   contribution contemplated in paragraph (a)". Employee share = 0.9 % of monthly remuneration in the SSC's N$500-11 000
   band. Not deductible: s. 17 (1) allows pension, provident and retirement annuity fund contributions, not SSC
@@ -45,7 +46,11 @@ open TaxKernel
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (100000, 1800), (150000, 2500), (350000, 2800), (550000, 3000), (850000, 3200), (1550000, 3700)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /- The printed amounts "N$9 000 / 59 000 / 115 000 / 205 000 / 429 000" equal the band sums. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [(150000, 9000), (350000, 59000), (550000, 115000), (850000, 205000), (1550000, 429000)].all
   fun (t, base) => sched.ticks t = base * BP
 
@@ -59,6 +64,7 @@ def msdCombinedMonthly (m : Int) : Int :=
 def msdEmployeeMonthly (m : Int) : Int :=
   if m < 500 then 0 else divR .halfUp (90 * min m 11000) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard msdEmployeeMonthly 11000 = 99 ∧ msdEmployeeMonthly 20000 = 99 ∧ msdEmployeeMonthly 499 = 0 ∧ msdEmployeeMonthly 500 = 5
 
 def personTI (a : Adult) (rental retire : Int) : Int :=
@@ -66,6 +72,7 @@ def personTI (a : Adult) (rental retire : Int) : Int :=
 
 def personTax (ti : Int) : Int := sched.tax Rule.unitDown (pos ti)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard personTax 100000 = 0 ∧ personTax 100001 = 0 ∧ personTax 150000 = 9000 ∧ personTax 1550000 = 429000
 
 def out (c : Canon) : Out :=
@@ -86,6 +93,7 @@ def out (c : Canon) : Out :=
       ["interest other than bank / unit-trust interest (s. 34A) is taxed at the Schedule 4 rates: not distinguished"])
 
 def country : Country := { code := "NA", name := "Namibia (year of assessment ending 28 Feb 2026)", currency := "NAD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

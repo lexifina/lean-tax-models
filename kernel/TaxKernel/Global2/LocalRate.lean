@@ -1,4 +1,6 @@
 import TaxKernel.Global2.Zone
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.LocalRate (2.8.0, 2026-11-21): local taxes whose rate each municipality sets, a declared rate input
@@ -27,17 +29,17 @@ tax = round(⌊relieved × rate / scale⌋), scale 100 (percent), 1000 (permille
 2. else a rate the model declares, `LocalRateDecl := { municipality, num, den, source, date }` (`source` and `date` have no
    default): `byRegion` for the item's region (the asset's `region`, the company's `region`), else `default` when the item
    gives no region or is in the default's municipality (the statute names the convention);
-3. else **no charge, incomplete**: "4100 IMI: asset 1 (home): localRates.imi not given (the municipality's rate, within 0,3 %
-   to 0,45 %) (incomplete)".
+3. else **no charge, grade C**: "4100 IMI: asset 1 (home): localRates.imi not given (the municipality's rate, within 0,3 %
+   to 0,45 %) (grade C)".
 
 **A rate outside the statutory range is flagged, never used or clamped**: no charge, "…: localRates.imi 0,5 % is outside
-the statutory range 0,3 % to 0,45 % (incomplete)" (a declared rate likewise). **Framework only** (`frameworkOnly := true`,
-or `LocalTax.framework key name …`): where only the range is known the model books no number, one incomplete note with the
+the statutory range 0,3 % to 0,45 % (grade C)" (a declared rate likewise). **Framework only** (`frameworkOnly := true`,
+or `LocalTax.framework key name …`): where only the range is known the model books no number, one grade-C note with the
 range per item (`unknown`).
 
 One charge per item with a rate: `base` the value (or area, or amount), `relieved` after the ratio and exemptions, `due`
 the tax, level local, statute = the tax's statute and "rate 470 % (Berlin, <source>, <date>; localRates)".
-`GlobalModel.withLocalTaxes m [t]` adds the family and the incomplete lines.
+`GlobalModel.withLocalTaxes m [t]` adds the family and the grade-C lines.
 
 Theorems: `resolveWith_input` (a given rate in range is used, whatever the model declares), `resolveWith_outOfRange`,
 `resolveWith_none` (no input and no declared rate: no rate), `resolveWith_framework`, `taxAt_zero`, `taxAt_mono`
@@ -65,6 +67,7 @@ def RateUnit.scale : RateUnit → Int
 
 def RateUnit.sign : RateUnit → String
   | .percent => " %" | .permille => " ‰" | .bp => " bp" | .perUnit => " per unit"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem RateUnit.scale_pos (u : RateUnit) : 0 < u.scale := by cases u <;> decide
 
@@ -99,17 +102,17 @@ end LocalRateDecl
 
 /-- The `"localRates"` object of a record (`null`: none). -/
 def localRatesOf (j : Json) : Json :=
-  match j.getObjVal? "localRates" with
+  match j.getObjVal? TaxKernel.K.«localRates».name with
   | .ok o => o
   | .error _ => Json.null
 
 /-- The entity's `"localRates"`: top level, else `company.localRates`, else `household.localRates`. -/
 def localRatesJson (g : CanonGlobal) : Json :=
-  match g.raw.getObjVal? "localRates" with
+  match g.raw.getObjVal? TaxKernel.K.«localRates».name with
   | .ok j => j
   | .error _ =>
     let sub (k : String) : Option Json := match g.raw.getObjVal? k with
-      | .ok o => match o.getObjVal? "localRates" with | .ok j => some j | .error _ => none
+      | .ok o => match o.getObjVal? TaxKernel.K.«localRates».name with | .ok j => some j | .error _ => none
       | .error _ => none
     match sub "company" with
     | some j => j
@@ -122,8 +125,8 @@ def localRateOfJson (j : Json) : Option LocalRateDecl :=
     if r.valid then some r else none
   match j with
   | .num n => mk n "" "input" ""
-  | .obj _ => match j.getObjVal? "rate" with
-    | .ok (.num n) => mk n (strField j "municipality") (strField j "source" "input") (strField j "date")
+  | .obj _ => match j.getObjVal? TaxKernel.K.«rate».name with
+    | .ok (.num n) => mk n (TaxKernel.K.«municipality».str j) (TaxKernel.K.«source».str j "input") (TaxKernel.K.«date».str j)
     | _ => none
   | _ => none
 
@@ -139,9 +142,9 @@ def localEntry? (lr : Json) (key : String) : Option (Option LocalRateDecl) :=
 inductive LocalBase where
   /-- each asset of these kinds: its statutory value (assessed where given, else market value) -/
   | assets (kinds : List AssetKind)
-  /-- each asset of these kinds: its annual value (`"annualValue"`; not given: incomplete) -/
+  /-- each asset of these kinds: its annual value (`"annualValue"`; not given: grade C) -/
   | annualValue (kinds : List AssetKind)
-  /-- each asset of these kinds: its `"areaM2"` (not given: incomplete) -/
+  /-- each asset of these kinds: its `"areaM2"` (not given: grade C) -/
   | area (kinds : List AssetKind)
   /-- one amount the model computes (`none`: the tax does not apply to the entity) -/
   | amount (f : CanonGlobal → Option Int)
@@ -206,10 +209,12 @@ structure LocalTax where
 
 /-- `x × num / (den × scale)`, rounded down: the tax on a relieved base at a rate. -/
 def taxAt (u : RateUnit) (relieved num den : Int) : Int := divR .down (relieved * num) (den * u.scale)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem taxAt_zero (u : RateUnit) (relieved den : Int) : taxAt u relieved 0 den = 0 := by
   simp [taxAt, divR]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A higher rate never lowers the tax** (same denominator, non-negative base). -/
 theorem taxAt_mono (u : RateUnit) (relieved den : Int) {n₁ n₂ : Int} (hb : 0 ≤ relieved) (hd : 0 < den)
     (h : n₁ ≤ n₂) : taxAt u relieved n₁ den ≤ taxAt u relieved n₂ den := by
@@ -312,16 +317,16 @@ def charges (t : LocalTax) (g : CanonGlobal) : List Charge :=
         (level := t.level) (statute := "; ".intercalate ([t.statute, r.note t.unit how].filter (· != ""))))
     | _ => none
 
-/-- The items the tax cannot compute, for `unsupported` (incomplete). -/
+/-- The items the tax cannot compute, for `unsupported` (grade C). -/
 def unknown (t : LocalTax) (g : CanonGlobal) : List String :=
   (t.items g).filterMap fun it =>
     let pre := s!"{t.oecd.code} {t.name}: {it.event}"
-    if it.missing != "" then some s!"{pre} ({it.missing}) (incomplete)" else
+    if it.missing != "" then some s!"{pre} ({it.missing}) (grade C)" else
     match t.resolve g it with
     | .rate _ _ => none
     | .outOfRange r how =>
-      some s!"{pre}: {how} {r.text}{t.unit.sign} is outside the statutory range ({t.rangeText}) (incomplete)"
-    | .unknown why => some s!"{pre}: {why} (incomplete)"
+      some s!"{pre}: {how} {r.text}{t.unit.sign} is outside the statutory range ({t.rangeText}) (grade C)"
+    | .unknown why => some s!"{pre}: {why} (grade C)"
 
 def family (t : LocalTax) : Family :=
   { name := s!"{t.oecd.code} {t.name}", covers := [t.oecd], run := fun _ g _ => t.charges g }
@@ -333,16 +338,19 @@ def framework (key name : String) (base : LocalBase) (unit : RateUnit) (minNum m
 
 /-! ### Theorems -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The entity's rate wins**: a given rate within the range is the rate, whatever the model declares. -/
 theorem resolveWith_input (t : LocalTax) (r : LocalRateDecl) (how region : String) (hf : t.frameworkOnly = false)
     (h : t.inRange r = true) : t.resolveWith (some (some r, how)) region = .rate r how := by
   simp [resolveWith, hf, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Out of range: flagged, never used.** -/
 theorem resolveWith_outOfRange (t : LocalTax) (r : LocalRateDecl) (how region : String) (hf : t.frameworkOnly = false)
     (h : t.inRange r = false) : t.resolveWith (some (some r, how)) region = .outOfRange r how := by
   simp [resolveWith, hf, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Never a rate of its own**: no input and no declared rate, no rate. -/
 theorem resolveWith_none (t : LocalTax) (region : String) (hd : t.default = none) (hb : t.byRegion = []) :
     ∃ why, t.resolveWith none region = .unknown why := by
@@ -351,11 +359,13 @@ theorem resolveWith_none (t : LocalTax) (region : String) (hd : t.default = none
   · exact ⟨_, rfl⟩
   · simp [hd, hb]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A framework-only tax never gives a rate. -/
 theorem resolveWith_framework (t : LocalTax) (gv : Option (Option LocalRateDecl × String)) (region : String)
     (hf : t.frameworkOnly = true) : ∃ why, t.resolveWith gv region = .unknown why := by
   simp [resolveWith, hf]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Only a resolved rate is charged. -/
 theorem charges_rate (t : LocalTax) (g : CanonGlobal)
     (h : ∀ it ∈ t.items g, ∀ r how, t.resolve g it ≠ .rate r how) : t.charges g = [] := by
@@ -368,6 +378,7 @@ theorem charges_rate (t : LocalTax) (g : CanonGlobal)
     · rename_i r how hr; exact absurd hr (h it hit r how)
     all_goals rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A 1.x household (no assets) is untouched by a tax on assets. -/
 theorem charges_ofCanon (t : LocalTax) (c : Canon) (ks : List AssetKind)
     (hb : t.base = .assets ks ∨ t.base = .annualValue ks ∨ t.base = .area ks) :
@@ -385,6 +396,7 @@ def GlobalModel.withLocalTaxes (m : GlobalModel) (ts : List LocalTax)
     (name : String := "local taxes at the municipality's rate") : GlobalModel :=
   { m with families := m.families ++ [localTaxFamily ts name],
            unsupported := fun args g => m.unsupported args g ++ ts.flatMap (·.unknown g) }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem withLocalTaxes_pit (m : GlobalModel) (ts : List LocalTax) (n : String) (args : List String) (g : CanonGlobal) :
     ((m.withLocalTaxes ts n).computeGlobal args g).pit = (m.computeGlobal args g).pit := rfl

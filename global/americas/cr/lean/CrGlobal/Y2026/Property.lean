@@ -1,12 +1,12 @@
 import CrGlobal.Property
 
 /-!
-# Costa Rica 2026: impuesto a la propiedad de vehículos (5200), período 2026 (y2026 S3)
+# Costa Rica 2026: impuesto a la propiedad de vehículos (5200), período 2026 (builder 5, y2026 S3)
 
 Ley 7088 art. 9 d): devengo on 30 September of the year before the período, so the período 2026 uses the tramos in
 force on 30 Sep 2025: Decreto 44867 of 8 Jan 2025 arts. 1-2 (Decreto 45469 of 12 Jan 2026 sets those of 2027).
-SINALEVI Ley 7088 version v148985; the tables are images, fetched to
-(image023 automotores, image024 motocicletas), read by OCR (tesseract) and checked by eye:
+SINALEVI Ley 7088 version v148985 (`cr/law/ley7088_sinalevi_v148985.json`); the tables are images, fetched to
+`cr/law/img38/` (image023 automotores, image024 motocicletas), read by OCR (tesseract) and checked by eye:
 * automotores: up to ₡220.000 the minimum ₡23.100; 0,60 % to 3.010.000; 1,80 % to 4.000.000; 2,10 % to 5.010.000;
   2,50 % to 6.010.000; 2,80 % to 10.010.000; 3,15 % to 13.020.000; 3,50 % above (2025: 3.020.000, 4.020.000,
   5.030.000, 6.030.000, 10.050.000, 13.070.000);
@@ -107,6 +107,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ vehicleTaxUnknown "impuesto a la propiedad de vehículos" crTs26 g ++ vehicleTaxUnmatched "impuesto a la propiedad de vehículos" crTs26 g
 
 -- the family keeps the 2025 family's name
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vehF26.name == CrGlobal.Property.vehF.name
 -- the 2025 cases of Property.lean one período later (age 6 / 5) and the same age in 2026
 #guard (crCar26 6 ["car"] true).amount 2026 { value := 10000000, firstRegYear := 2020 } == 70123
@@ -117,23 +118,27 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (crMoto26 2).amount 2026 { value := 3000000, firstRegYear := 2024 } == 4043
 #guard (crMoto 2).amount 2025 { value := 3000000, firstRegYear := 2023 } == 4018
 -- the moved threshold ₡3.010.000 (2025: 3.020.000), age 1: depreciated value 3.009.999 / 3.014.999
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (crCar26 1 ["pickup"] false).amount 2026 { value := 3355629, firstRegYear := 2025 } == 39840
 #guard (crCar 1 ["pickup"] false).amount 2025 { value := 3355629, firstRegYear := 2024 } == 39840
 #guard (crCar26 1 ["pickup"] false).amount 2026 { value := 3361204, firstRegYear := 2025 } == 39930
 #guard (crCar 1 ["pickup"] false).amount 2025 { value := 3361204, firstRegYear := 2024 } == 39870
 -- the moved threshold ₡1.750.000 (2025: 1.760.000), motorcycles age 1: depreciated value 1.749.999 / 1.755.000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (crMoto26 1).amount 2026 { value := 2058823, firstRegYear := 2025 } == 3000
 #guard (crMoto26 1).amount 2026 { value := 2064706, firstRegYear := 2025 } == 3012
 #guard (crMoto 1).amount 2025 { value := 2064706, firstRegYear := 2024 } == 3000
 #guard crBus26.fixed == 9200 && crBus26.regTo == 2025
 
 -- EV 2026 guards (Ley 9518 art. 13 + Ley 7088 art. 9 f) 0,1 % electric car deduction):
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (crCarEv26 5 ["car"] true).amount 2026 { value := 10000000, firstRegYear := 2021, fuel := .electric } == 85220
 #guard crBusEv26.amount 2026 { firstRegYear := 2025, fuel := .electric } == 1840
 #guard crBusEv26.amount 2026 { firstRegYear := 2021, fuel := .electric } == 9200
 #guard (crMotoEv26 2).amount 2026 { value := 3000000, firstRegYear := 2024, fuel := .electric } == 1617
 
 -- Ley 9078 art. 2 inc. 126/127 & Ley 7088 art. 9 f) truck guards (2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard crHeavyTruck26.amount 2026 { firstRegYear := 2021, massKg := 8000 } == 9200
 #guard crHeavyTruckEv26.amount 2026 { firstRegYear := 2025, massKg := 12000, fuel := .electric } == 1840
 #guard (crLightTruck26 5).amount 2026 { value := 10000000, firstRegYear := 2021, massKg := 7999 } == 87370

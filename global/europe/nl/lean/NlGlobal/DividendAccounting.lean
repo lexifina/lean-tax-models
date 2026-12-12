@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Dividend accounting input convention
 
@@ -25,14 +27,14 @@ open TaxKernel TaxKernel.Global Lean
 
 def active (g : CanonGlobal) : Bool :=
   g.entity == .company && (g.year == 2025 || g.year == 2026) &&
-    boolField (g.raw.getObjValD "company") "profitExcludesDividends"
+    TaxKernel.K.«profitExcludesDividends».bool (g.raw.getObjValD TaxKernel.K.«company».name)
 
 def adjusted (g : CanonGlobal) : CanonGlobal :=
   let total := g.company.profit + g.company.dividendsReceived
-  let co := (g.raw.getObjValD "company").setObjVal! "profit" (toJson total)
-  let co := co.setObjVal! "profitExcludesDividends" (toJson false)
+  let co := (g.raw.getObjValD TaxKernel.K.«company».name).setObjVal! TaxKernel.K.«profit».name (toJson total)
+  let co := co.setObjVal! TaxKernel.K.«profitExcludesDividends».name (toJson false)
   { g with company := { g.company with profit := total },
-           raw := g.raw.setObjVal! "company" co }
+           raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 /-- Wet Vpb 1969 arts.7/13: normalize the declared accounting presentation before
 all charge families and the ledger gross/net totals read the same canonical input. -/

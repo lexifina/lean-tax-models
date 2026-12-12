@@ -1,9 +1,12 @@
 import PeGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Peru 2025: impuesto a la renta de tercera categoría and non-domiciled withholding (1200)
 
-Source: TUO de la Ley del Impuesto a la Renta, SUNAT chapters (copy).
+Source: TUO de la Ley del Impuesto a la Renta, SUNAT chapters (`world/.../pe/src/capvii.txt`, the 1.x builder's copy).
 * **art. 55**: "la tasa de veintinueve coma cincuenta por ciento (29,50%)".
 * **art. 56** (non-domiciled legal persons): dividends "cinco por ciento (5%)"; d) "Regalías: treinta por ciento
   (30%)"; interest 30 % (4,99 % for qualifying foreign loans: flagged).
@@ -19,10 +22,16 @@ open TaxKernel TaxKernel.Global AmerCommon PeGlobal
 def regime : CorpRegime :=
   { name := "Impuesto a la renta (tercera categoría)", sched := Schedule.flat 2950 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem regime_valid : TaxKernel.Global.CorpRegime.wf regime = true := by decide
+
 def citStatute : String := "TUO LIR art. 55 (29,5 %)"
 
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 500, statute := "TUO LIR art. 56 (5 %)" }, { kind := .royalty, rateBp := 3000, statute := "TUO LIR art. 56 d) (30 %)" }, { kind := .interest, rateBp := 3000, statute := "TUO LIR art. 56 (30 %; 4,99 % qualifying loans not modelled)" }, { kind := .services, rateBp := 1500, statute := "TUO LIR art. 56 f) (D. Leg. 1120): asistencia técnica 15 %" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 /-- The flag supplies the statutory service definition, Peruvian use and any required audit report. -/
 def whtFor (co : Company) : Wht :=
@@ -51,29 +60,30 @@ def rerApplies (g : CanonGlobal) : Bool :=
   (g.company.flags.contains "peRER" || g.company.flags.contains "smallBusinessElected")
     && decide (0 < g.company.turnover) && decide (g.company.turnover ≤ 525000)
     && decide (g.company.employees ≤ 10)
-    && !(g.raw.getObjValD "resident" == Lean.Json.bool false)
+    && !(g.raw.getObjValD TaxKernel.K.«resident».name == Lean.Json.bool false)
 
 def rerCharge (g : CanonGlobal) : Charge :=
   charge .cit "Impuesto a la renta (Régimen Especial)" g.company.turnover id (fun x => divR .down (150 * pos x) BP)
     (statute := "TUO LIR arts. 117, 118 a), 120 (Régimen Especial: 1,5 % of net revenue, elected; net revenue up to S/ 525 000)")
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .down (150 * pos 500000) BP == 7500
 
 -- TUO LIR art. 122 (mod. D. Leg. 1269, vig. 1.1.2017): cuotas RER (1,5 %) anteriores al mes de superación tienen carácter cancelatorio.
 def rerPriorRevenue (g : CanonGlobal) : Int :=
   if g.entity != .company then 0 else
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
   if (g.company.flags.contains "peRER" || g.company.flags.contains "smallBusinessElected")
       && decide (g.company.turnover > 525000)
       && decide (g.company.employees ≤ 10)
-      && !(g.raw.getObjValD "resident" == Lean.Json.bool false) then
-    min (max (intField co "peRerPriorRevenue") 0) 525000
+      && !(g.raw.getObjValD TaxKernel.K.«resident».name == Lean.Json.bool false) then
+    min (max (TaxKernel.K.«peRerPriorRevenue».int co) 0) 525000
   else 0
 
 def rerPriorProfit (g : CanonGlobal) : Int :=
   if rerPriorRevenue g == 0 then 0 else
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
-  max (intField co "peRerPriorProfit") 0
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
+  max (TaxKernel.K.«peRerPriorProfit».int co) 0
 
 def rerPriorCharge (rev : Int) : Charge :=
   charge .cit "Impuesto a la renta (Régimen Especial, meses previos)" rev id (fun x => divR .down (150 * pos x) BP)
@@ -102,6 +112,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.entity == .company) "Régimen MYPE Tributario (D. Leg. 1269) not modelled; Régimen Especial applied only when elected (flag peRER or smallBusinessElected), without the fixed-asset, purchases and excluded-activity tests of art. 118"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "TUO LIR: company services are treated as other Peruvian-source income (art. 56 j), 30 %); qualifiedTechnicalAssistance asserts every company service payment satisfies art. 56 f), Reglamento art. 4-A c), Peruvian use and the audit-report requirement above 140 UIT; individual service categories and foreign-source services are not separately computed"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regime.citTax { profit := 1000000 } == 295000
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 50000
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 300000
@@ -117,12 +128,12 @@ Company keys: `relatedLoanInterest` (interest paid to the owner or a related par
 The part not deductible is added back to the profit. Without the keys nothing changes. -/
 def relatedInterestExcess (g : CanonGlobal) : Int :=
   if g.entity != .company then 0 else
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
-  let interest := max (intField co "relatedLoanInterest") 0
-  let principal := max (intField co "relatedLoanPrincipal") 0
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
+  let interest := max (TaxKernel.K.«relatedLoanInterest».int co) 0
+  let principal := max (TaxKernel.K.«relatedLoanPrincipal».int co) 0
   if interest == 0 then 0 else
-  let overRate : Int := match co.getObjVal? "marketInterestRateBp" with
-    | .ok _ => if principal > 0 then max (interest - principal * max (intField co "marketInterestRateBp") 0 / 10000) 0 else 0
+  let overRate : Int := match co.getObjVal? TaxKernel.K.«marketInterestRateBp».name with
+    | .ok _ => if principal > 0 then max (interest - principal * max (TaxKernel.K.«marketInterestRateBp».int co) 0 / 10000) 0 else 0
     | _ => 0
   let thin : Int := 0
   min interest (overRate + thin)
@@ -136,8 +147,8 @@ Company keys: `demergerHiddenReserves` (market value less tax cost of the assets
 difference is taxed income of the company. -/
 def demergerGainTaxed (g : CanonGlobal) : Int :=
   if g.entity != .company then 0 else
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
-  if intField co "demergedSharesSoldBp" > 5000 then max (intField co "demergerHiddenReserves") 0 else 0
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
+  if TaxKernel.K.«demergedSharesSoldBp».int co > 5000 then max (TaxKernel.K.«demergerHiddenReserves».int co) 0 else 0
 
 def withRelatedInterest (g : CanonGlobal) : CanonGlobal :=
   let x := relatedInterestExcess g + demergerGainTaxed g

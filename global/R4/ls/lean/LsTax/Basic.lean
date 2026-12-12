@@ -1,11 +1,12 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Lesotho: income tax on resident individuals, year of assessment 1 April 2025 - 31 March 2026
 
 Access tier B. Structure from the Income Tax Act No. 9 of 1993 as updated to 1 April 2012 (official consolidation
 served by the Revenue Services Lesotho, rsl.org.ls/sites/default/files/2026-09/Income Tax Act 1993 Updated up to 1
-April 2012.pdf); the 2025/26 amounts from the RSL's "Guide on Taxation of Employment
+April 2012.pdf; sha256 in `ls/law/SHA256SUMS`); the 2025/26 amounts from the RSL's "Guide on Taxation of Employment
 Income 25-26" (same site, official secondary: the regulations and Finance Acts that set them were not reached).
 * s. 1 "year of assessment" means "the period of 12 months ending on 31 March".
 * s. 4 (2): "The income tax payable is calculated by applying the relevant rates of tax to the chargeable income and
@@ -30,11 +31,15 @@ open TaxKernel
 def band : Int := 12 * 6170          -- 74 040
 def credit : Int := 12 * 970         -- 11 640
 def sched : Schedule := Schedule.ofList [(0, 2000), (band, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def interestExempt : Int := 500      -- s. 27 (1)
 
 def personTax (ti : Int) : Int := pos (sched.tax Rule.unitDown (pos ti) - credit)
 
 /- RSL guide s. 3.3: no tax at M4 850 a month (M58 200 a year), tax above. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard personTax (12 * 4850) = 0 ∧ personTax (12 * 4850 + 12) > 0
 
 def out (c : Canon) : Out :=
@@ -53,6 +58,7 @@ def out (c : Canon) : Out :=
       ["2025/26 band and credit from the RSL guide (official secondary): the regulation or Finance Act setting them was not reached"])
 
 def country : Country := { code := "LS", name := "Lesotho (year of assessment 2025/26)", currency := "LSL", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

@@ -10,10 +10,10 @@ that amount between OECD heads and leave total tax unchanged.
 § 7(3) "Pojistné se zaokrouhluje na celé koruny směrem nahoru";
 § 14(5) "35 % průměrné mzdy v roce 2025";
 § 15a(1) "čtyřicetiosminásobku průměrné mzdy".
-Held:,
+Held: exchange/law/CZ/adj20_cz_589_1992_20250101.json.gz,
 https://www.e-sbirka.gov.cz/sb/1992/589/2025-01-01, SHA256 a397cb1867622daee9ea655330ec1896879acf53d42505568efd24bdcc464724.
 2025 indexed amount: Government Decree 282/2024 § 1(1)-(2) "43 682 Kč" and "1,0658";
-
+held exchange/law/CZ/nv282_2025.json,
 https://www.e-sbirka.cz/sb/2024/282/2025-01-01, SHA256 7607cbcc3aac1f6d7f18067ec93063e38036e5e31b288cadaacf38eee508e6bc.
 Scope: one adult, standard regime, self-employment profit supplied directly, no wages.
 Other arrangements stay in the 1.x total and are reported as unsupported for this classification. -/

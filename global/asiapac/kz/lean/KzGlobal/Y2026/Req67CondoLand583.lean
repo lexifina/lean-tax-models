@@ -1,11 +1,13 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Kazakhstan 2026: Condominium land tax for non-individual owners and non-residential unit owners (art. 583(9))
 
 Sources (Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII, in force 1 January 2026 per art. 848(1)):
-* Russian official text: `https://old.adilet.zan.kz/rus/docs/K2500000214`, copy
-
+* Russian official text: `https://old.adilet.zan.kz/rus/docs/K2500000214`, held copy
+  `global/y2026/workB/fetch/kz/tc2025.html.txt`
   (SHA-256 `7a85ba7bf16d47cc5c27d44cb4e6644671e3c0bcea3a2ecb8a9a6b3d0474a117`;
   matches held DOCX `KZ-TaxCode2025-RU.docx`, SHA-256 `20df3c882be3098ae0010f72320d91723973ade7fc347ffe7653152440b9b03d`).
 * Kazakh official text: `https://old.adilet.zan.kz/kaz/docs/K2500000214`
@@ -118,7 +120,7 @@ open TaxKernel TaxKernel.Global
 
 def container (g : CanonGlobal) : Lean.Json :=
   if g.entity == .company then
-    match g.raw.getObjVal? "company" with
+    match g.raw.getObjVal? TaxKernel.K.«company».name with
     | .ok j => j
     | .error _ => g.raw
   else g.raw
@@ -178,14 +180,14 @@ def dwellingTypes : List String := ["dwelling", "condoDwelling", "residential", 
 def nonResidentialTypes : List String := ["nonResidential", "condoNonResidential", "commercial", "office", ""]
 
 def isDwelling (j : Lean.Json) : Bool :=
-  dwellingTypes.contains (strField j "unitType")
+  dwellingTypes.contains (TaxKernel.K.«unitType».str j)
 
 def isNonResidential (j : Lean.Json) : Bool :=
-  nonResidentialTypes.contains (strField j "unitType")
+  nonResidentialTypes.contains (TaxKernel.K.«unitType».str j)
 
 def resolveOwnerType (entity : EntityKind) (ctx raw j : Lean.Json) : String :=
   let o :=
-    let s := strField j "ownerType"
+    let s := TaxKernel.K.«ownerType».str j
     if s != "" then s else strOr ctx raw ["condoOwnerType", "ownerType"]
   if o != "" then o
   else if entity == .company then "company" else "individual"
@@ -197,34 +199,34 @@ def isLegalEntityOwner (owner : String) : Bool :=
   owner == "company" || owner == "legalEntity" || owner == "corporate"
 
 def useKazakhText (ctx raw j : Lean.Json) : Bool :=
-  let pLang := strField j "statuteLanguage"
+  let pLang := TaxKernel.K.«statuteLanguage».str j
   let cLang := strOr ctx raw ["condoStatuteLanguage", "landStatuteLanguage", "statuteLanguage"]
   let lang := if pLang != "" then pLang else cLang
   if lang == "kk" || lang == "kz" || lang == "kaz" then true
   else if lang == "ru" || lang == "rus" then false
-  else if has j "useKazakhText" then boolField j "useKazakhText"
+  else if TaxKernel.K.«useKazakhText».hasEntry j then TaxKernel.K.«useKazakhText».bool j
   else boolOr ctx raw ["useKazakhText"]
 
 def useArt585_3 (ctx raw j : Lean.Json) : Bool :=
-  if has j "applyArt585_3" then boolField j "applyArt585_3"
+  if TaxKernel.K.«applyArt585_3».hasEntry j then TaxKernel.K.«applyArt585_3».bool j
   else boolOr ctx raw ["condoApplyArt585_3", "applyArt585_3"]
 
 /-- ст. 582 п. 1: ±50 % maslikhat adjustment (`[5000, 15000]` bp). -/
 def condoAdjBp (ctx raw j : Lean.Json) : Int :=
   let v :=
-    if has j "rateAdjustBp" then intField j "rateAdjustBp" 10000
+    if TaxKernel.K.«rateAdjustBp».hasEntry j then TaxKernel.K.«rateAdjustBp».int j 10000
     else intOr ctx raw ["condoRateAdjustBp", "landRateAdjustBp"] 10000
   max 5000 (min 15000 v)
 
 /-- ст. 582 п. 2–4: coefficient 0 ("zero"), 0.1 ("tenth"), or 1.0; lost if lease-disqualified under п. 4. -/
 def condoCoefTenths (ctx raw j : Lean.Json) : Int :=
   let disq :=
-    if has j "landCoefLeaseDisqualified" then boolField j "landCoefLeaseDisqualified"
+    if TaxKernel.K.«landCoefLeaseDisqualified».hasEntry j then TaxKernel.K.«landCoefLeaseDisqualified».bool j
     else boolOr ctx raw ["condoCoefLeaseDisqualified", "landCoefLeaseDisqualified"]
   if disq then 10
   else
     let c :=
-      let p := strField j "landTaxCoefficient"
+      let p := TaxKernel.K.«landTaxCoefficient».str j
       if p != "" then p else strOr ctx raw ["condoTaxCoefficient", "landTaxCoefficient"]
     match c with
     | "zero" => 0
@@ -234,16 +236,16 @@ def condoCoefTenths (ctx raw j : Lean.Json) : Int :=
 /-- ст. 571 п. 3–4 and ст. 585 п. 2: taxable share in bp (0..10000). -/
 def taxableShareBp (ctx raw j : Lean.Json) : Int :=
   let e :=
-    let s := strField j "landTaxExemptEntity"
+    let s := TaxKernel.K.«landTaxExemptEntity».str j
     if s != "" then s else strOr ctx raw ["landTaxExemptEntity"]
   if ["stateInstitution", "publicSecondarySchool", "peasantFarm"].contains e then 0
   else if ["correctionalEnterprise", "religiousAssociation"].contains e then
-    if has j "leasedShareBp" then max 0 (min 10000 (intField j "leasedShareBp" 0))
-    else if has ctx "leasedShareBp" then max 0 (min 10000 (intField ctx "leasedShareBp" 0))
-    else if has raw "leasedShareBp" then max 0 (min 10000 (intField raw "leasedShareBp" 0))
+    if TaxKernel.K.«leasedShareBp».hasEntry j then max 0 (min 10000 (TaxKernel.K.«leasedShareBp».int j 0))
+    else if TaxKernel.K.«leasedShareBp».hasEntry ctx then max 0 (min 10000 (TaxKernel.K.«leasedShareBp».int ctx 0))
+    else if TaxKernel.K.«leasedShareBp».hasEntry raw then max 0 (min 10000 (TaxKernel.K.«leasedShareBp».int raw 0))
     else
       let leased :=
-        if has j "landLeasedOut" then boolField j "landLeasedOut"
+        if TaxKernel.K.«landLeasedOut».hasEntry j then TaxKernel.K.«landLeasedOut».bool j
         else boolOr ctx raw ["landLeasedOut"]
       if leased then 10000 else 0
   else 10000
@@ -251,23 +253,23 @@ def taxableShareBp (ctx raw j : Lean.Json) : Int :=
 /-- ст. 583 п. 9: owner's proportional share in condominium common property `(num, den)`. -/
 def condoShareFrac (ctx raw j : Lean.Json) : Int × Int :=
   let u :=
-    if has j "unitAreaM2" then pos (intField j "unitAreaM2")
+    if TaxKernel.K.«unitAreaM2».hasEntry j then pos (TaxKernel.K.«unitAreaM2».int j)
     else pos (intOr ctx raw ["condoUnitAreaM2"] 0)
   let tot :=
-    if has j "totalCondoUnitsAreaM2" then pos (intField j "totalCondoUnitsAreaM2")
+    if TaxKernel.K.«totalCondoUnitsAreaM2».hasEntry j then pos (TaxKernel.K.«totalCondoUnitsAreaM2».int j)
     else pos (intOr ctx raw ["condoTotalUnitsAreaM2"] 0)
   if u > 0 && tot > 0 then (min u tot, tot)
   else
     let bp :=
-      if has j "condoShareBp" then intField j "condoShareBp" 10000
-      else if has j "ownershipShareBp" then intField j "ownershipShareBp" 10000
+      if TaxKernel.K.«condoShareBp».hasEntry j then TaxKernel.K.«condoShareBp».int j 10000
+      else if TaxKernel.K.«ownershipShareBp».hasEntry j then TaxKernel.K.«ownershipShareBp».int j 10000
       else intOr ctx raw ["condoShareBp", "landOwnershipShareBp"] 10000
     (max 0 (min 10000 bp), 10000)
 
 /-- ст. 583 п. 2–3, ст. 584 п. 2: months held in 2026 (`0..12`). -/
 def condoMonths (ctx raw j : Lean.Json) : Int :=
   let m :=
-    if has j "monthsHeld" then intField j "monthsHeld" 12
+    if TaxKernel.K.«monthsHeld».hasEntry j then TaxKernel.K.«monthsHeld».int j 12
     else intOr ctx raw ["condoMonthsHeld", "landMonthsHeld"] 12
   max 0 (min 12 m)
 
@@ -293,10 +295,10 @@ def topLevelCondoPlots (ctx raw : Lean.Json) : List Lean.Json :=
 def condoItems (g : CanonGlobal) : List Lean.Json :=
   let ctx := container g
   let arr1 :=
-    if has ctx "condoLandPlots" then (arrField ctx "condoLandPlots").toList
-    else if has ctx "condoUnits" then (arrField ctx "condoUnits").toList
-    else if g.entity == .company && has g.raw "condoLandPlots" then (arrField g.raw "condoLandPlots").toList
-    else if g.entity == .company && has g.raw "condoUnits" then (arrField g.raw "condoUnits").toList
+    if TaxKernel.K.«condoLandPlots».hasEntry ctx then (TaxKernel.K.«condoLandPlots».arr ctx).toList
+    else if TaxKernel.K.«condoUnits».hasEntry ctx then (TaxKernel.K.«condoUnits».arr ctx).toList
+    else if g.entity == .company && TaxKernel.K.«condoLandPlots».hasEntry g.raw then (TaxKernel.K.«condoLandPlots».arr g.raw).toList
+    else if g.entity == .company && TaxKernel.K.«condoUnits».hasEntry g.raw then (TaxKernel.K.«condoUnits».arr g.raw).toList
     else []
   arr1 ++ topLevelCondoPlots ctx g.raw
 
@@ -310,17 +312,17 @@ def condoTax (entity : EntityKind) (ctx raw j : Lean.Json) : Option Int :=
     if dwell && isIndividualOwner owner then some 0
     else
       let settlement :=
-        let s := strField j "settlement"
+        let s := TaxKernel.K.«settlement».str j
         if s != "" then s else strOr ctx raw ["condoSettlement", "landSettlement", "settlement"]
       let regCentre :=
-        let s := strField j "regionalCentre"
+        let s := TaxKernel.K.«regionalCentre».str j
         if s != "" then s else strOr ctx raw ["condoRegionalCentre", "landRegionalCentre", "regionalCentre"]
       let kk := useKazakhText ctx raw j
       let col4 :=
         if dwell then !(isLegalEntityOwner owner && useArt585_3 ctx raw j)
         else kk
       (settlementRate settlement regCentre col4).map fun rateTenThousandths =>
-        let a := pos (intField j "areaM2")
+        let a := pos (TaxKernel.K.«areaM2».int j)
         let adj := condoAdjBp ctx raw j
         let coef := condoCoefTenths ctx raw j
         let (sNum, sDen) := condoShareFrac ctx raw j
@@ -350,9 +352,9 @@ def condoCharges (g : CanonGlobal) : List Charge :=
   let ctx := container g
   (condoItems g).zipIdx.filterMap fun (j, i) =>
     (condoTax g.entity ctx g.raw j).map fun t =>
-      let uType := let s := strField j "unitType"; if s != "" then s else "nonResidential"
+      let uType := let s := TaxKernel.K.«unitType».str j; if s != "" then s else "nonResidential"
       let (sNum, sDen) := condoShareFrac ctx g.raw j
-      let effBase := divR .halfUp (pos (intField j "areaM2") * sNum) sDen
+      let effBase := divR .halfUp (pos (TaxKernel.K.«areaM2».int j) * sNum) sDen
       flatCharge .propertyRecurrent "Земельный налог (доля в кондоминиуме)" t
         (event := s!"condo land share {i + 1} ({uType})")
         (level := .local) (base := effBase)
@@ -367,7 +369,7 @@ def unsupported (g : CanonGlobal) : List String :=
   let items := condoItems g
   let unknownNotes :=
     (items.filter (fun j => (condoTax g.entity ctx g.raw j).isNone)).map fun j =>
-      s!"4100 земельный налог (кондоминиум): unitType {strField j "unitType"} / settlement {strField j "settlement"} not recognised in ст. 577 / ст. 583 п. 9"
+      s!"4100 земельный налог (кондоминиум): unitType {TaxKernel.K.«unitType».str j} / settlement {TaxKernel.K.«settlement».str j} not recognised in ст. 577 / ст. 583 п. 9"
   let bilingualNotes :=
     (items.filter (fun j => isNonResidential j && (condoTax g.entity ctx g.raw j).isSome)).map fun j =>
       if useKazakhText ctx g.raw j then
@@ -389,17 +391,20 @@ def unsupported (g : CanonGlobal) : List String :=
 -- 1. Art. 583(9)(2) bilingual discrepancy on 20 000 m² corporate non-residential condo land share in Almaty:
 --    RU (col. 3, 28.95 KZT/m²): 28.95 * 20 000 = 579 000 KZT
 --    KK (col. 4,  0.96 KZT/m²):  0.96 * 20 000 =  19 200 KZT  (delta = 559 800 KZT ≈ $1 077/yr)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard condoTax .company (Lean.Json.mkObj []) (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("unitType", "nonResidential"), ("settlement", "Almaty"), ("areaM2", 20000)]) == some 579000
 #guard condoTax .company (Lean.Json.mkObj []) (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("unitType", "nonResidential"), ("settlement", "Almaty"), ("areaM2", 20000), ("statuteLanguage", "kk")]) == some 19200
 
 -- 2. Proportional share in condominium common property (20 % = 2 000 bp of 100 000 m² plot in Almaty = 20 000 m²):
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard condoTax .company (Lean.Json.mkObj []) (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("unitType", "nonResidential"), ("settlement", "Almaty"), ("areaM2", 100000), ("condoShareBp", 2000)]) == some 579000
 
 -- 3. Exact floor-area ratio (300 m² / 1 200 m² = 25 % of 10 000 m² = 2 500 m²) in Astana (19.30 vs 0.96):
 --    RU: 19.30 * 2 500 = 48 250 KZT; KK: 0.96 * 2 500 = 2 400 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard condoTax .company (Lean.Json.mkObj []) (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("unitType", "nonResidential"), ("settlement", "Astana"), ("areaM2", 10000),
     ("unitAreaM2", 300), ("totalCondoUnitsAreaM2", 1200)]) == some 48250
@@ -408,20 +413,24 @@ def unsupported (g : CanonGlobal) : List String :=
     ("unitAreaM2", 300), ("totalCondoUnitsAreaM2", 1200), ("useKazakhText", true)]) == some 2400
 
 -- 4. Art. 583(9)(1) corporate dwelling (col. 4) vs art. 585(3) override (col. 3) in Almaty (20 000 m²):
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard condoTax .company (Lean.Json.mkObj []) (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("unitType", "dwelling"), ("settlement", "Almaty"), ("areaM2", 20000)]) == some 19200
 #guard condoTax .company (Lean.Json.mkObj []) (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("unitType", "dwelling"), ("settlement", "Almaty"), ("areaM2", 20000), ("applyArt585_3", true)]) == some 579000
 
 -- 5. Art. 583(9) chapeau: individual owning a dwelling is exempt (0); individual owning non-residential unit is taxed:
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard condoTax .household (Lean.Json.mkObj []) (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("unitType", "dwelling"), ("settlement", "Almaty"), ("areaM2", 1000)]) == some 0
 #guard condoTax .household (Lean.Json.mkObj []) (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("unitType", "nonResidential"), ("settlement", "Almaty"), ("areaM2", 1000)]) == some 28950
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard condoTax .household (Lean.Json.mkObj []) (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("unitType", "nonResidential"), ("settlement", "Almaty"), ("areaM2", 1000), ("statuteLanguage", "kk")]) == some 960
 
 -- 6. Regional city (85 % of Kostanay 6.27 = 5.3295 KZT/m² col. 3; 0.39 KZT/m² col. 4) on 1 000 m²:
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard condoTax .company (Lean.Json.mkObj []) (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("unitType", "nonResidential"), ("settlement", "otherRegionCity"), ("regionalCentre", "Kostanay"), ("areaM2", 1000)]) == some 5330
 #guard condoTax .company (Lean.Json.mkObj []) (Lean.Json.mkObj [])
@@ -429,11 +438,13 @@ def unsupported (g : CanonGlobal) : List String :=
 
 -- 7. Art. 582(1) maslikhat ±50 % + arts. 583(2)-(3)/584(2) partial year (6 months):
 --    Almaty 20 000 m² * 28.95 * 1.50 * 6/12 = 434 250 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard condoTax .company (Lean.Json.mkObj []) (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("unitType", "nonResidential"), ("settlement", "Almaty"), ("areaM2", 20000),
     ("rateAdjustBp", 15000), ("monthsHeld", 6)]) == some 434250
 
 -- 8. Art. 582(2)-(4) coefficient 0.1 and lease disqualification:
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard condoTax .company (Lean.Json.mkObj []) (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("unitType", "nonResidential"), ("settlement", "Almaty"), ("areaM2", 20000),
     ("landTaxCoefficient", "tenth")]) == some 57900
@@ -442,6 +453,7 @@ def unsupported (g : CanonGlobal) : List String :=
     ("landTaxCoefficient", "tenth"), ("landCoefLeaseDisqualified", true)]) == some 579000
 
 -- 9. Art. 571(3)-(4) and art. 585(2) religious association partial lease (40 % of 1 000 m² in Almaty = 11 580 KZT):
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard condoTax .company (Lean.Json.mkObj [("landTaxExemptEntity", "religiousAssociation")]) (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("unitType", "nonResidential"), ("settlement", "Almaty"), ("areaM2", 1000)]) == some 0
 #guard condoTax .company (Lean.Json.mkObj [("landTaxExemptEntity", "religiousAssociation")]) (Lean.Json.mkObj [])

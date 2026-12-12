@@ -1,15 +1,18 @@
 import PlGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # PL 2025: Podatek dochodowy od osób prawnych (1200) and withholding on payments abroad
 
-Source: ustawa z 15 lutego 1992 r. o podatku dochodowym od osób prawnych, tekst jednolity Dz.U. 2025 poz. 278 (Sejm ELI API).
+Source: ustawa z 15 lutego 1992 r. o podatku dochodowym od osób prawnych, tekst jednolity Dz.U. 2025 poz. 278 (Sejm ELI API, `pl/law/cit_tj2025.pdf`); sha256 in `law/SHA256SUMS`.
 * art. 19 ust. 1: "1) 19 % podstawy opodatkowania; 2) 9 % podstawy opodatkowania ... – w przypadku podatników, u których przychody ... nie przekroczyły ... równowartości 2 000 000 euro"
 * art. 22 ust. 1: dividends "ustala się w wysokości 19 % uzyskanego przychodu (dochodu)"
 
 
-## 1200 Zryczałtowany podatek (odsetki, należności licencyjne, usługi): interest, royalty, services
-Source: Ustawa o podatku dochodowym od osób prawnych (t.j. 2025) and od osób fizycznych (t.j. 2025).
+## 1200 Zryczałtowany podatek (odsetki, należności licencyjne, usługi): interest, royalty, services (pass 8, grade A)
+Source: Ustawa o podatku dochodowym od osób prawnych (t.j. 2025, `pl/law/cit_tj2025.txt`) and od osób fizycznych (t.j. 2025, `pl/law/pit_tj2025.txt`).
 * CIT art. 21 ust. 1: interest, royalties (pkt 1) and the listed intangible services (pkt 2a) "ustala się w wysokości 20 % przychodów"
 * PIT art. 29 ust. 1 pkt 1 and 5: "20 % przychodu"; art. 30a ust. 1: "19 % zryczałtowany podatek dochodowy" on loan interest (pkt 1) and securities interest (pkt 2)
 -/
@@ -25,9 +28,15 @@ def cit : CorpRegime :=
   { name := "Podatek dochodowy od osób prawnych", sched := Schedule.flat 1900,
     lossFull := 5000000, lossExcessBp := 0 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 def wht : Wht :=
   { name := "Zryczałtowany podatek dochodowy (dywidendy)", rules := [
     { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 1900, statute := "ustawa o CIT art. 22 ust. 1: 19 %" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 def citStatute : String := "ustawa o CIT art. 19 ust. 1 pkt 1 (19 %)"
 
@@ -55,7 +64,7 @@ def smallTaxpayerCap (y : Nat) : Int :=
 
 /-- The previous year's sales with VAT (art. 4a pkt 10): `company.priorYearRevenue` when stated, else this year's turnover. -/
 def priorSales (g : CanonGlobal) : Int :=
-  intField (g.raw.getObjValD "company") "priorYearRevenue" g.company.turnover
+  TaxKernel.K.«priorYearRevenue».int (g.raw.getObjValD TaxKernel.K.«company».name) g.company.turnover
 
 /-- ustawa o CIT art. 19 ust. 1a (t.j. Dz.U. 2026 poz. 554): a taxpayer formed by transformation, merger or division
 (other than of a company into another company), by transformation of a sole trader or partnership, or to which a
@@ -66,7 +75,7 @@ oraz w roku podatkowym bezpośrednio po nim następującym"; ust. 1b: "nie stosu
 oraz fundacji rodzinnych". Inputs: `company.restructuredThisOrPreviousYear` (one of the cases of ust. 1a or 1c falls
 in this or the preceding tax year), flags `taxCapitalGroup`, `familyFoundation`. -/
 def rate9Barred (g : CanonGlobal) : Bool :=
-  boolField (g.raw.getObjValD "company") "restructuredThisOrPreviousYear" ||
+  TaxKernel.K.«restructuredThisOrPreviousYear».bool (g.raw.getObjValD TaxKernel.K.«company».name) ||
     g.company.flags.contains "taxCapitalGroup" || g.company.flags.contains "familyFoundation"
 
 /-- The 9 % rate applies (art. 19 ust. 1 pkt 2 with ust. 1d): a stated turnover within the year's limit and a small
@@ -91,20 +100,23 @@ def p8wht2 : Wht :=
   { name := "Zryczałtowany podatek (odsetki, należności licencyjne, usługi)", rules := [
     { kind := .interest, toCompany := some true, minStakeBp := 0, rateBp := 2000, statute := "ustawa o CIT art. 21 ust. 1 pkt 1: 20 % on interest" },   { kind := .royalty, toCompany := some true, minStakeBp := 0, rateBp := 2000, statute := "ustawa o CIT art. 21 ust. 1 pkt 1: 20 % on royalties and know-how" },   { kind := .services, toCompany := some true, minStakeBp := 0, rateBp := 2000, statute := "ustawa o CIT art. 21 ust. 1 pkt 2a: 20 % on advisory, accounting, market research, legal, advertising, management and control, data processing, recruitment and guarantee services" },   { kind := .interest, toCompany := some false, minStakeBp := 0, rateBp := 1900, statute := "ustawa o PIT art. 30a ust. 1 pkt 1-2: 19 % on loan and securities interest" },   { kind := .royalty, toCompany := some false, minStakeBp := 0, rateBp := 2000, statute := "ustawa o PIT art. 29 ust. 1 pkt 1: 20 % on royalties" },   { kind := .services, toCompany := some false, minStakeBp := 0, rateBp := 2000, statute := "ustawa o PIT art. 29 ust. 1 pkt 5: 20 % on advisory, accounting, market research, legal, advertising, management services" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem p8wht2_valid : TaxKernel.Global.Wht.wf p8wht2 = true := by decide
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Podatek dochodowy od osób prawnych", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [(citFor g).citCharge g.company (citStatuteFor g)] else [])
        ++ (if g.entity == .company then wht.charges g.company else []) },
-   { name := "1200 Zryczałtowany podatek (odsetki, należności licencyjne, usługi) (8)", covers := [.cit],
+   { name := "1200 Zryczałtowany podatek (odsetki, należności licencyjne, usługi) (pass 8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p8wht2.charges g.company else []) }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["PL 1200: t.j. Dz.U. 2025 poz. 278", "PL 1200 withholding (interest, royalty, services): teksty jednolite 2025"]
+def notes : List String := ["PL 1200: t.j. Dz.U. 2025 poz. 278", "PL 1200 withholding pass 8 (interest, royalty, services): teksty jednolite 2025 (`pl/law/cit_tj2025.txt`, `pl/law/pit_tj2025.txt`) (grade A)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -116,6 +128,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as the intangible services listed in CIT art. 21 ust. 1 pkt 2a / PIT art. 29 ust. 1 pkt 5; other services bear none"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .interest || p.kind == .royalty) then ["1200 withholding: the art. 21 ust. 3 exemption for EU associated companies and the 2 000 000 zł pay-and-refund threshold (art. 26 ust. 2e) not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 19000
 #guard cit.citTax { profit := 1000000, turnover := 10000000 } == 190000
 #guard ({ cit with sched := Schedule.flat 900 } : CorpRegime).citTax { profit := 100000, turnover := 1000000 } == 9000

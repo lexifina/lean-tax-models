@@ -1,13 +1,13 @@
 import EsGlobal.Y2026.Pit.Household
 
--- Copied from the vendored 1.x `ESTax/Withholding.lean` (namespace ESTax26); only the
+-- Copied from the vendored 1.x `ESTax/Withholding.lean` by y2026/tools/pit_copy.py (namespace ESTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Withholding on wages (RIRPF arts. 80-86, RD 439/2007 as in force in 2025) and the AEAT algorithm
 
-Text: (Global law, BOE consolidated; arts. 81, 83, 84, 85, 86 as in force on
+Text: `law/rirpf_withholding.md` (Global law, BOE consolidated; arts. 81, 83, 84, 85, 86 as in force on
 2025-06-30: art. 81 and 83.3 d) last changed by RD 142/2024, art. 85 by RD 1039/2022, art. 86 by RD 31/2023).
-Referee: the AEAT's published "Algoritmo de cálculo del tipo de retención" (the
+Referee: the AEAT's published "Algoritmo de cálculo del tipo de retención" (`refs/ALGORITMO_2026.pdf`, the
 document the AEAT publishes for payroll software; its 2025 counterpart is no longer online; the 2026 text lists no
 change to the general procedure since RD 142/2024).
 

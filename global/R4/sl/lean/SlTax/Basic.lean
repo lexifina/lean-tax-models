@@ -1,10 +1,11 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Sierra Leone: income tax of a resident individual, Income Tax Act 2000 as amended, year of assessment 2025
 
 Sources (National Revenue Authority "Tax Laws & Regulations" page, nra.gov.sl/tax-laws, files on
-webtestcms.nra.gov.sl/uploads/):
+webtestcms.nra.gov.sl/uploads/, fetched from the laptop (nra.gov.sl does not answer the build server); files in `sl/law/`):
 * Income Tax Act 2000 as amended to Finance Act 2017 (NRA compilation): s. 4(1) and First Schedule Part I "Rates of tax
   applicable to individuals resident in Sierra Leone"; s. 38(2): "An individual's contributions to a complying
   retirement fund shall be allowable to the extent of thirty percent of his employment income".
@@ -15,16 +16,16 @@ webtestcms.nra.gov.sl/uploads/):
   28,800,000 | 30%". (It replaced the Finance Act 2019 s. 11 table, whose second line printed "Le12,000,0000".)
 * Finance Acts 2021, 2022, 2023, 2024, 2025 and 2026 read: none amends Part I of the First Schedule (2023-2025 amend
   Parts II-IV and other sections).
-* Redenomination of the Leone Regulations 2024 (S.I. No. 4 of 2024, SierraLII source PDF, archived copy
+* Redenomination of the Leone Regulations 2024 (S.I. No. 4 of 2024, SierraLII source PDF, Internet Archive capture
   2024-10-07): "redenomination" means converting the existing currency "whereby the face value of bank notes and coins
   is divided by one thousand"; reg. 3(6): "From the appointed date all amounts expressed in the existing currency shall
   automatically be converted into the redenominated currency"; reg. 14: converted amounts rounded to 2 decimals. The
   model therefore works in new leones (SLE): Le 7,200,000 = NLe 7,200. (Reg. 10(3) also says amounts in an Act enacted
   before the appointed date "shall be deemed to be an amount expressed in the redenominated currency": FINDINGS.)
 W5 pattern A (2026-11-20): **National Social Security and Insurance Trust Act, 2001 (Act No. 5 of 2001)**
-(sierra-leone.org/Laws/2001-5.pdf, scan, OCR) s. 25 (1): "Every employer of an establishment shall deduct
-from the earnings of every worker in the establishment immediately at the end of each month, contribution
-of an amount equal to 5% of earnings for that month"; s. 25 (2): employer 10 %; s. 2: "earning" means all
+(sierra-leone.org/Laws/2001-5.pdf, scan, OCR; `sl/law/w5/`) s. 25 (1): "Every employer of an establishment shall deduct
+from the earnings of every worker in the establishment immediately at the end of each month, a worker's contribution
+of an amount equal to 5% of the worker's earnings for that month"; s. 25 (2): employer 10 %; s. 2: "earning" means all
 emoluments earned on duty and paid in cash at fixed intervals (allowances included, presents excluded); no ceiling or
 floor in the Act; s. 20 (2): "Contributions to the Trust shall be tax deductible" (also within ITA s. 38 (2), 30 %).
 Amending Acts after 2001 were not checked. Input `nassitEmployee` (annual, first adult), when given, replaces the
@@ -36,6 +37,9 @@ open TaxKernel
 
 /-- First Schedule Part I (Finance Act 2020 s. 21), annual, in new leones (old leones / 1,000). -/
 def sched : Schedule := Schedule.ofList [(0, 0), (7200, 1500), (14400, 2000), (21600, 2500), (28800, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- s. 38(2). -/
 def retirementCapPct : Int := 3000
 
@@ -45,6 +49,7 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 def nassitWorkerBp : Int := 500
 def nassitWorker (w : Int) : Int := pct nassitWorkerBp (pos w)
 /- s. 25 (1)-(2): 5 % worker + 10 % employer = 15 %, the self-employed rate of s. 25 (4). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nassitWorkerBp + 1000 = 1500 ∧ nassitWorker 60000 = 3000
 
 private def centsPerLeone : Int := 100
@@ -64,14 +69,14 @@ def out (c : Canon) : Out :=
   -- NASSIT Act 2001 ss. 20(2), 25(1): the deductible share is 5% of earnings, including fractional leones.
   let nassitCentsOf (adult : Adult) (index : Nat) : Int :=
     if useStat then nassitWorker (centsPerLeone * adult.wages) else if index = 0 then centsPerLeone * nassitIn else 0
-  -- NASSIT Act 2001 s. 25(1): retain each 5 % share until the total is reported in whole SLE.
+  -- NASSIT Act 2001 s. 25(1): retain each worker's 5 % share until the total is reported in whole SLE.
   let nassit := if useStat then pct nassitWorkerBp (sumInts (c.adults.map fun a => pos a.wages)) else nassitIn
   let amounts := c.adults.zipIdx.map fun (adult, index) => personAmounts (nassitCentsOf adult index) adult
   let incomeTax := divR .down (sumInts (amounts.map (·.1))) (centsPerLeone * BP)
   -- ITA 2000 s. 120(3)(a) and the rate table of the Finance Act 2024 (Rents 10 %): rental income tax of a resident at
   -- 10 % of the rent above the annual threshold of SLE 7,200 (Finance Act 2022 s. 11: "non taxable threshold of
   -- Le600,000 monthly or Le7,200,000 per annum": read 2 Dec 2026 in the Act itself, NRA tax-laws page,
-  --). From 1 January 2026 the rate is 15 %: Finance Act 2026
+  -- exchange/law/SL/The_Finance_Act_2022_e416cfed24.pdf). From 1 January 2026 the rate is 15 %: Finance Act 2026
   -- s. 13 (b) amends the First Schedule "Part IV by repealing the 10% rate corresponding to the 'rent' item under the
   -- 'type of payment' column of that part and replacing it with 15%" (the Act came into operation on 1 January 2026).
   let rentBp : Int := if c.year ≥ 2026 then 1500 else 1000
@@ -93,10 +98,12 @@ def out (c : Canon) : Out :=
       "allowances and benefits exemptions of the Act not modelled (gross wage taxed)", "business income taxed on the same scale without business deductions"])
 
 def country : Country := { code := "SL", name := "Sierra Leone (Income Tax Act 2000)", currency := "SLE", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Hand-computed: tax at the top of each band (NLe): 1,080 at 14,400; 2,520 at 21,600; 4,320 at 28,800. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 14400 = 1080 ∧ sched.tax Rule.unitDown 21600 = 2520 ∧ sched.tax Rule.unitDown 28800 = 4320
 
 end SlTax

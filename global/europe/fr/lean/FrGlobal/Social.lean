@@ -1,11 +1,13 @@
 import FrGlobal.Pit
 import TaxKernel.Global2.Employer
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # FR 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Source: CLEISS (the French public liaison body for social security), its table of the social-security and unemployment contribution rates at 1 January 2025, cleiss.fr as captured by copy of 2025-09-29; facts only, in our words. SMIC at 31.12.2023 from vie-publique.fr (copy of 2024-02-06, facts only).
+Source: CLEISS (the French public liaison body for social security), its table of the social-security and unemployment contribution rates at 1 January 2025, cleiss.fr as captured by the Internet Archive on 2025-09-29 (`fr/law/cleiss_taux_wb20250929.html`); facts only, in our words. SMIC at 31.12.2023 from vie-publique.fr (Internet Archive 2024-02-06, `fr/law/vie_publique_smic_2024.html`; facts only).
 * Maladie, maternité, invalidité, décès, employer share: 13 % of the whole pay; 7 % for an employee paid at most 2,25 times the SMIC (the table's note 1 takes the SMIC at 31.12.2023; for 2025, D. 241-1-2 takes the SMIC of 1.1.2025: see the FT review below)
 * Allocations familiales, employer share: 5,25 % of the whole pay; 3,45 % when the employer is within the réduction générale and the year's pay is at most 3,3 times the SMIC (note 4, same SMIC date; D. 241-3-2 for 2025)
 * CSA: 0,3 %. Capped old-age insurance: 8,55 % up to the monthly ceiling (3 925 €). Uncapped old-age insurance: 2,02 % of the whole pay
@@ -13,8 +15,8 @@ Source: CLEISS (the French public liaison body for social security), its table o
 * Agirc-Arrco, employer shares: tranche 1 (up to 3 925 €) 4,72 % plus CEG 1,29 %; tranche 2 (3 925 € to 31 400 €) 12,95 % plus CEG 1,62 %; CET 0,21 % for every employee, cadre or not, whose pay exceeds the ceiling
 * vie-publique.fr (2024): the gross hourly SMIC became 11,65 € on 1.1.2024, 1 766,92 € a month, 19,72 € a month more than before: so 1 747,20 € a month at 31.12.2023
 
-## FT review (2026-11-21): the other employer contributions, the réduction générale and the payroll taxes
-Texts (Légifrance, archived copy):
+## FT review (2026-11-21, fourth pass): the other employer contributions, the réduction générale and the payroll taxes
+Texts (Légifrance through the Internet Archive; `fr/law/*_wb.*`, sha256 in SHA256SUMS):
 * **CSS art. D. 241-7** (version en vigueur depuis le 31 décembre 2023, décret n° 2023-1329; capture 2024-04-09, no later
   version found), I: "Coefficient = (T/0,6) × (1,6 × SMIC calculé pour un an/ rémunération annuelle brute-1)"; T "est fixée à
   0,3194" for employers under CCH L. 813-5 1° and "à 0,3234" under 2°; "arrondi à quatre décimales"; a
@@ -111,7 +113,7 @@ CT L3121-27: « trente-cinq heures par semaine ». Keep fractional contractual
 hours as their exact JSON decimal ratio. Full-period constant duration only.
 Official dated sources/hashes: jobs/ownfr/fractional_hours_sources.md. -/
 def contractHoursRatio (a : Lean.Json) : Int × Int :=
-  match (a.getObjVal? "hoursPerWeek").toOption with
+  match (a.getObjVal? TaxKernel.K.«hoursPerWeek».name).toOption with
   | some (.num n) =>
     let scale : Nat := 10 ^ n.exponent
     let common := Nat.gcd n.mantissa.natAbs scale
@@ -142,7 +144,7 @@ LEGIARTI000051227941 (from 2025-02-16), SHA256
 a793ba0c38b1f025da07949c67782944c3d6483b0f195977e2ae240300d20d3d. -/
 def frTa (w : Int) : Int := w * 68 / 10000
 
-/-- The contributions and taxes that depend on the employer's headcount `n` (FT review). -/
+/-- The contributions and taxes that depend on the employer's headcount `n` (FT review, fourth pass). -/
 def sized (n : Int) : List (String × (Int → Int) × Oecd × String) :=
   [("FNAL (contribution au Fonds national d'aide au logement)", frFnal (50 ≤ n), .sscEmployer, "CCH art. L. 813-5: 0,1 % within the plafond (fewer than 50 employees), 0,5 % on the whole pay (others)"),
    ("Accidents du travail et maladies professionnelles", frAtmp, .sscEmployer, "CSS L. 242-5; declared convention: taux net moyen national 2,12 % (arrêté du 29 avril 2025, art. 2), the establishment's rate being unknown"),
@@ -335,8 +337,8 @@ def hasMicroAcrePeriodFacts (j : Lean.Json) : Bool :=
 
 def microAcrePeriodFacts (year : Nat) (j : Lean.Json) : Option (Int × Int × Int) :=
   if !(year == 2025 || year == 2026) ||
-    !(["sales", "bic_services", "bnc_general", "bnc_cipav"].contains (strField j "frMicroActivity")) then none else
-  match isoYmd? (strField j "frMicroCreationDate"),
+    !(["sales", "bic_services", "bnc_general", "bnc_cipav"].contains (TaxKernel.K.«frMicroActivity».str j)) then none else
+  match isoYmd? (TaxKernel.K.«frMicroCreationDate».str j),
     (j.getObjValAs? Int "frMicroTurnover").toOption,
     (j.getObjValAs? Int "frMicroAcreTurnover").toOption,
     (j.getObjValAs? Int "frMicroAffiliationDays").toOption with
@@ -350,7 +352,7 @@ def microAcrePeriodFacts (year : Nat) (j : Lean.Json) : Option (Int × Int × In
 "arrondi au dixieme de pourcent superieur", retained L613-7 components and
 PASS-equivalent turnover cap. D131-6-1III prorates the annual PASS. D613-4/6
 are read separately for2025/2026; source XML and original words/hashes are in
-CSSL133-10 rounds the declared aggregate
+owners/FR/ACRE_PERIOD_SOURCES.md. CSSL133-10 rounds the declared aggregate
 once to nearest EUR; actual monthly/quarterly payment totals remain separate. -/
 def microSocialPeriod (year : Nat) (ca : Int) (activity : String) (facts : Int × Int × Int) : Int :=
   let rate : Int := if activity == "sales" then 1230 else
@@ -427,7 +429,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["FR 2200/3000: CLEISS table au 1er janvier 2025 (with the 1 May 2025 chômage change)", "FR 2200/3000 (FT review): FNAL, AT/MP, dialogue social, réduction générale (D. 241-7), CFP, taxe d'apprentissage; household wages: an employer of fewer than eleven, AT/MP at the taux net moyen national (declared conventions)"]
+def notes : List String := ["FR 2200/3000: CLEISS table au 1er janvier 2025 (with the 1 May 2025 chômage change)", "FR 2200/3000 (FT review, fourth pass): FNAL, AT/MP, dialogue social, réduction générale (D. 241-7), CFP, taxe d'apprentissage; household wages: an employer of fewer than eleven, AT/MP at the taux net moyen national (declared conventions)"]
 
 /-- CSS D. 241-7 II (2025) / IV (2026): «corrigé à proportion de la durée de
 travail». Check consistency of the existing full-period reference for ordinary
@@ -441,10 +443,10 @@ def payrollReferenceIssues (annualSmicCents : Int) (g : CanonGlobal) : List Stri
     let a := adultJson g i
     -- D.241-7 II (2025)/IV (2026): the existing reference uses actual remuneration;
     -- employerHousingValue is the already-assessed remuneration input, not a property price.
-    let gross := pos (intField a "wages") + pos (intField a "employerHousingValue")
+    let gross := pos (TaxKernel.K.«wages».int a) + pos (TaxKernel.K.«employerHousingValue».int a)
     let otherBenefits := ["companyCarListPrice", "employerPensionContribution", "terminationPayment"].any
       (fun key => intField a key != 0)
-    let invalidHours := match (a.getObjVal? "hoursPerWeek").toOption with
+    let invalidHours := match (a.getObjVal? TaxKernel.K.«hoursPerWeek».name).toOption with
       | some (.num n) => n.mantissa ≤ 0
       | some .null | none => false
       | _ => true
@@ -463,10 +465,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && g.company.payroll > 0 && !((g.year == 2025 || g.year == 2026) && g.company.flags.contains "salaryTaxFullyLiable") && g.company.sales.any (fun s => s.good == .financial || s.good == .insurance || s.good == .health || s.good == .education || s.good == .medicines) then ["taxe sur les salaires (CGI art. 231: employers not liable to VAT on at least 90 % of their turnover) not computed for a company with VAT-exempt sales; versement mobilité, PEEC and the contribution supplémentaire à l'apprentissage not modelled"] else [])
   ++ (if (g.year == 2025 || g.year == 2026) && g.entity == .company && g.company.flags.contains "salaryTaxFullyLiable" then ["taxe sur les salaires: salaryTaxFullyLiable declares full liability under CGI art.231 using prior-year VAT facts; equal full-year employee earnings. salaryTaxExemptEmployer declares a statutory employer exemption, including qualifying public bodies or prior-year turnover below CGI art.293 B limits. salaryTaxNonprofitAbatement declares art.1679 A eligibility. DOM region requires art.231(7) eligibility. Partial VAT liability, specific exempt remuneration and unequal employee pay are not represented; zero headcount cannot be computed."] else [])
 
-  ++ (if g.year == 2025 && g.entity != .company && boolField g.raw "frMicroEligible" &&
-      boolField g.raw "frMicroAcre" && hasMicroAcrePeriodFacts g.raw then
+  ++ (if g.year == 2025 && g.entity != .company && TaxKernel.K.«frMicroEligible».bool g.raw &&
+      TaxKernel.K.«frMicroAcre».bool g.raw && hasMicroAcrePeriodFacts g.raw then
     [microAcrePeriodNote g.year (microAcrePeriodFacts g.year g.raw).isSome] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard frMaladie 30000 == 2100
 #guard frMaladie 47174 == 3302
 #guard frMaladie 47175 == 3302
@@ -507,6 +510,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard frT1 47175 == 2830
 #guard frT1 69190 == 2830
 #guard frT1 200000 == 2830
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard frT2 30000 == 0
 #guard frT2 47174 == 10
 #guard frT2 47175 == 10
@@ -532,6 +536,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard frCfp true 113275 == 1132
 #guard frTa 113275 == 770  -- CT L. 6241-1-1 II: 113275 × 68 / 10000 = 770.
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard salaryTax2025 20000 1 "" false == 920
 #guard salaryTax2025 100000 1 "guadeloupe" false == 2950
 #guard salaryTax2025 100000 1 "guyane" false == 2550

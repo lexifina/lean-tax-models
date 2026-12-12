@@ -1,6 +1,7 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `IeTax/Params.lean` (namespace IeTax26); only the
+-- Copied from the vendored 1.x `IeTax/Params.lean` by y2026/tools/pit_copy.py (namespace IeTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Ireland 2025: every number the model uses, with the provision that fixes it
@@ -108,11 +109,17 @@ def usc2 : Int := eur 15370
 def usc3 : Int := eur 42662
 def uscSchedule : TaxKernel.Schedule :=
   TaxKernel.Schedule.ofList [(0, 50), (usc1, 200), (usc1 + usc2, 300), (usc1 + usc2 + usc3, 800)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem uscSchedule_valid : TaxKernel.Schedule.wf uscSchedule = true := by decide
 /-- s. 531AN(1) and Table Part 2: aged 70 or over with aggregate income not over €60,000: 0.5 % on the first
 €12,012, 2 % on the remainder. -/
 def uscReducedLimit : Int := eur 60000
 def uscReducedAge : Nat := 70
 def uscReducedSchedule : TaxKernel.Schedule := TaxKernel.Schedule.ofList [(0, 50), (usc1, 200)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem uscReducedSchedule_valid : TaxKernel.Schedule.wf uscReducedSchedule = true := by decide
 /-- s. 531AN(3) amount for 2025 (FA 2024 s. 2(1)(a): "€27,382" for "€25,760"): full medical card holders under 70
 pay no more than 2 % above it. It must equal the end of the 2 % band (usc1 + usc2); see `Theorems.usc_medical_card_aligned`. -/
 def uscMedicalCardFrom : Int := eur 27382
@@ -179,7 +186,7 @@ benefit €140 a month, the WFP rate and minimum). Sources (official; irishstatu
   €9,283" at 2 per cent, then "4.5 per cent"; s. 15 Table "The first €36,800" / "The first €40,800" / "The first
   €45,800"; s. 15(3)(i) "€27,800" for "€26,300"; s. 461 "€3,400" (a), (b), "€1,700" (c); s. 472(4) "€1,700";
   s. 472AB(2), (3) "€1,700". Not amended by that Act: s. 462B €1,650, s. 466A €1,600 (Revenue, "Tax rates, bands and
-  reliefs", 2022 column). WFP: **Social Welfare Act 2021 (No. 44 of
+  reliefs", 2022 column, saved `anglo/ie/refs/rev/charts.txt`). WFP: **Social Welfare Act 2021 (No. 44 of
   2021)** s. 14 (s. 228: "only one child, €551", 2 children €652, 3 €753, 4 €844, 5 €970, 6 €1,086, 7 €1,222,
   8 or more €1,318).
 * 2023: **Finance Act 2022 (No. 44 of 2022)**: s. 531AM(3) "€22,920" for "€21,295"; "The next €10,908"; s. 15(3)(i)
@@ -193,7 +200,7 @@ benefit €140 a month, the WFP rate and minimum). Sources (official; irishstatu
   "€1,875". WFP: **Social Welfare Act 2023 (No. 37 of 2023)** s. 14 (from 4 January 2024: €645, €746, €847, €938,
   €1,064, €1,180, €1,316, €1,412).
 * USC bands of every year also as Revenue publishes them ("Standard rates and thresholds of USC for 2022 / 2023 /
-  2024").
+  2024", saved `anglo/ie/refs/rev/usc_rates.txt`).
 * PRSI Class A1 employee: 4 per cent in 2022, 2023 and to 30 September 2024 (SWCA s. 13(2)(b)); 4.1 per cent from
   1 October 2024 (Social Welfare (Miscellaneous Provisions) Act 2024 (No. 24 of 2024) s. 3(1) and Table, as cited
   for 2025 above). Weekly pay on Fridays: 52 pay days in 2022 (7 Jan - 30 Dec), 2023 (6 Jan - 29 Dec) and 2024
@@ -267,11 +274,11 @@ def yp2022 : YP :=
       | 0 => 0 | 1 => eur 551 | 2 => eur 652 | 3 => eur 753 | 4 => eur 844 | 5 => eur 970 | 6 => eur 1086
       | 7 => eur 1222 | _ => eur 1318 }
 
--- Y2026
-/-- 2026 (y2026 S3; pit and RESEARCH_ERRATA 2026-11-22 ie): USC 2 % band 15 370 -> 16 688, third band
+-- Y2026 (builder 2)
+/-- 2026 (y2026 S3; research ie.json pit and RESEARCH_ERRATA 2026-11-22 ie): USC 2 % band 15 370 -> 16 688, third band
 42 662 -> 41 344 (ends at 70 044 as before; Revenue rate tables, B: Finance Act 2025 not read); standard rate bands and
-every credit unchanged (Revenue relief chart 2026); PRSI Class A1 employee 4,2 % to 30.9.2026 and 4,35 % from
-1.10.2026 (DSP advance notices): 39 of the 52 Friday pay days of 2026 (2 Jan - 25 Dec) fall before 1 October.
+every credit unchanged (Revenue relief chart 2026, A); PRSI Class A1 employee 4,2 % to 30.9.2026 and 4,35 % from
+1.10.2026 (DSP advance notices, A): 39 of the 52 Friday pay days of 2026 (2 Jan - 25 Dec) fall before 1 October.
 WFP thresholds: SWCA 2005 s. 228 as substituted by Act 19/2025 s. 9(1), in operation 1 January 2026
 (s. 9(2)). Ordinary self-assessment Class S uses s.38BA annual month weighting in Model.
 The inherited Class S numerator remains only for unresolved PAYE-director cases. Ordinary child benefit remains EUR140 per month. -/
@@ -294,11 +301,12 @@ def yp2026 : YP :=
 /-- The year's parameters (2022-2025); other years fall back to the nearest modelled year and the output says so. -/
 def ypFor (year : Nat) : YP :=
   if year ≤ 2022 then yp2022 else if year = 2023 then yp2023 else if year = 2024 then yp2024
-  -- Y2026
+  -- Y2026 (builder 2)
   else if year = 2026 then yp2026 else yp2025
 
 -- the 2025 instance is the constants' schedule; band ends of each year (USC 2 % band to €21,295 / €22,920 /
 -- €25,760 / €27,382, the third band to €70,044 every year); the married band plus its cap = two single bands
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard yp2025.uscSchedule.tax TaxKernel.Rule.unitDown (eur 60258) = uscSchedule.tax TaxKernel.Rule.unitDown (eur 60258)
 #guard [yp2022, yp2023, yp2024, yp2025].map (fun y => (y.usc1 + y.usc2, y.usc1 + y.usc2 + y.usc3)) =
   [(eur 21295, eur 70044), (eur 22920, eur 70044), (eur 25760, eur 70044), (eur 27382, eur 70044)]

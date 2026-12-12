@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /- DKI Jakarta Perda 1/2024 arts. 33(4)-(6), 34(2), 35 and 36:
 PBB-P2 on food and livestock production land has a 0.25% rate.
@@ -17,26 +19,26 @@ namespace IdGlobal.FoodLand
 open Lean TaxKernel TaxKernel.Global
 
 def enabled (g : CanonGlobal) : Bool :=
-  let p := (g.raw.getObjVal? "property").toOption.getD Json.null
+  let p := (g.raw.getObjVal? TaxKernel.K.«property».name).toOption.getD Json.null
   g.year == 2025 && g.entity == .household && g.assets.length == 1 &&
     g.purchases.isEmpty && g.transfers.isEmpty && g.disposals.isEmpty &&
-    strField p "use" == "agricultural" && 0 <= intField p "assessedValue" (-1) &&
+    TaxKernel.K.«use».str p == "agricultural" && 0 <= TaxKernel.K.«assessedValue».int p (-1) &&
     g.assets.all (fun a => a.region == "DKI Jakarta" && a.kind.isRealEstate &&
-      a.assessed == intField p "assessedValue" (-1)) &&
-    boolField g.raw "idJakartaCompleteFacts" &&
-    boolField g.raw "idJakartaNoOtherExemptionsOrReliefs" &&
-    boolField g.raw "idJakartaFullInterest" &&
-    boolField g.raw "idJakartaFirstObjectForTaxpayer2025" &&
-    boolField g.raw "idJakartaAssessmentFixed2025" &&
-    boolField g.raw "idJakartaNo2025Relief281" &&
-    boolField g.raw "idJakartaPrior2024SpptPositive" &&
-    boolField g.raw "idJakartaAllTaxableObjectsStated" &&
-    boolField g.raw "idJakartaFoodOrLivestockProductionConfirmed" &&
-    boolField g.raw "idJakartaPbbP2ClassificationConfirmed" &&
-    boolField g.raw "idJakartaNotCentralSectorOrPublicExempt" &&
-    boolField g.raw "idJakartaObjectConditionAt2025Jan1Confirmed" &&
+      a.assessed == TaxKernel.K.«assessedValue».int p (-1)) &&
+    TaxKernel.K.«idJakartaCompleteFacts».bool g.raw &&
+    TaxKernel.K.«idJakartaNoOtherExemptionsOrReliefs».bool g.raw &&
+    TaxKernel.K.«idJakartaFullInterest».bool g.raw &&
+    TaxKernel.K.«idJakartaFirstObjectForTaxpayer2025».bool g.raw &&
+    TaxKernel.K.«idJakartaAssessmentFixed2025».bool g.raw &&
+    TaxKernel.K.«idJakartaNo2025Relief281».bool g.raw &&
+    TaxKernel.K.«idJakartaPrior2024SpptPositive».bool g.raw &&
+    TaxKernel.K.«idJakartaAllTaxableObjectsStated».bool g.raw &&
+    TaxKernel.K.«idJakartaFoodOrLivestockProductionConfirmed».bool g.raw &&
+    TaxKernel.K.«idJakartaPbbP2ClassificationConfirmed».bool g.raw &&
+    TaxKernel.K.«idJakartaNotCentralSectorOrPublicExempt».bool g.raw &&
+    TaxKernel.K.«idJakartaObjectConditionAt2025Jan1Confirmed».bool g.raw &&
     ["food", "livestock", "food_and_livestock"].contains
-      (strField g.raw "idJakartaProductionKind")
+      (TaxKernel.K.«idJakartaProductionKind».str g.raw)
 
 def family (f : Family) : Family :=
   { f with run := fun args g prev => (f.run args g prev).map fun c =>
@@ -52,6 +54,6 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
     let w := lineWhen lawDate g
     if w.year == 2025 && w.eventYear == 2025 && enabled { g with year := 2025 } then
       { dm with base := { dm.base with families := dm.base.families.map fun f =>
-          if f.name == "4100 PBB-P2 (Jakarta) (Y3)" then family f else f } }
+          if f.name == "4100 PBB-P2 (Jakarta) (reviewer Y3)" then family f else f } }
     else dm
 end IdGlobal.FoodLand

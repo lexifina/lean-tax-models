@@ -1,6 +1,6 @@
 import DeGlobal.Y2026.Pit.Years
 
--- Copied from the vendored 1.x `DeTax/Social.lean` (namespace DeTax26); only the
+-- Copied from the vendored 1.x `DeTax/Social.lean` by y2026/tools/pit_copy.py (namespace DeTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Employee social contributions 2025 (Sozialversicherung)

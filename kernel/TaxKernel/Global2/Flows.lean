@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.Basket
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Flows (2.14.0, 2026-11-23): payment flows, for taxes charged on how money moves
@@ -69,6 +71,7 @@ def all : List Flow :=
    cashReceipts, mobileMoneyWithdrawals, mobileMoneyTransfers, airtime, telecomBills]
 
 def ofKey? (s : String) : Option Flow := all.find? (·.key == s)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ofKey_key (f : Flow) : ofKey? f.key = some f := by cases f <;> rfl
 end Flow
@@ -85,7 +88,7 @@ inductive FlowRead where
 
 /-- The line's `"flows"` object; `none` when the key is missing or not an object. -/
 def flowsObj? (j : Json) : Option Json :=
-  match j.getObjVal? "flows" with
+  match j.getObjVal? TaxKernel.K.«flows».name with
   | .ok (.obj kvs) => some (.obj kvs)
   | _ => none
 
@@ -115,16 +118,19 @@ def flowAmount? (g : CanonGlobal) (f : Flow) : Option Int :=
 def flowsDate (j : Json) : String :=
   match flowsObj? j with
   | some o =>
-    match o.getObjVal? "date" with
+    match o.getObjVal? TaxKernel.K.«date».name with
     | .ok (.str s) => s
-    | _ => strField j "date"
-  | none => strField j "date"
+    | _ => TaxKernel.K.«date».str j
+  | none => TaxKernel.K.«date».str j
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem readFlow_noFlows (j : Json) (h : flowsObj? j = none) (f : Flow) : readFlow j f = .absent := by
   simp [readFlow, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem flowAmount_noFlows (g : CanonGlobal) (h : flowsObj? g.raw = none) (f : Flow) : flowAmount? g f = none := by
   simp [flowAmount?, readFlow_noFlows g.raw h f]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem flowAmount_of_read (g : CanonGlobal) (f : Flow) (a : Int) (h : readFlow g.raw f = .amount a) :
     flowAmount? g f = some a := by
@@ -223,20 +229,24 @@ def note? (l : FlowLevy) (g : CanonGlobal) : Option String :=
     | .absent => some s!"{l.oecd.code} {l.tax}: not computed: input absent (\"flows\".\"{l.flow.key}\")"
     | .bad v => some s!"{l.oecd.code} {l.tax}: not computed: input unreadable (\"flows\".\"{l.flow.key}\": {v})"
   else none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_absent (l : FlowLevy) (g : CanonGlobal) (h : flowAmount? g l.flow = none) : l.charges g = [] := by
   simp [charges, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_given_length (l : FlowLevy) (g : CanonGlobal) (a : Int) (h : flowAmount? g l.flow = some a)
     (ha : (l.forEntity g && l.applies g.year (flowsDate g.raw)) = true) : (l.charges g).length = 1 := by
   unfold charges
   simp [ha, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_not_applies (l : FlowLevy) (g : CanonGlobal)
     (ha : (l.forEntity g && l.applies g.year (flowsDate g.raw)) = false) : l.charges g = [] := by
   unfold charges
   simp [ha]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- An open levy without an exempt part: due = the flow × rate, rounded down. -/
 theorem charges_open_due (l : FlowLevy) (g : CanonGlobal) (a : Int) (h : flowAmount? g l.flow = some a)
     (hf : l.forEntity g = true) (ho : l.openWindow = true) (he : l.exemptFlow = none) :
@@ -244,11 +254,13 @@ theorem charges_open_due (l : FlowLevy) (g : CanonGlobal) (a : Int) (h : flowAmo
   simp [charges, hf, applies, ho, h, share, exemptPart, he, charge, appliedCredit, pos]
   generalize divR Round.down (max 0 a * l.rateNum) l.rateDen = q
   omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem note_absent (l : FlowLevy) (g : CanonGlobal) (ha : (l.forEntity g && l.applies g.year (flowsDate g.raw)) = true)
     (hr : readFlow g.raw l.flow = .absent) :
     l.note? g = some s!"{l.oecd.code} {l.tax}: not computed: input absent (\"flows\".\"{l.flow.key}\")" := by
   simp [note?, ha, hr]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem note_given (l : FlowLevy) (g : CanonGlobal) (a : Int) (hr : readFlow g.raw l.flow = .amount a) :
     l.note? g = none := by
@@ -268,6 +280,7 @@ def flowFamily (name : String) (ls : List FlowLevy) : Family :=
 
 /-- The `unsupported` lines of the levies that apply but whose flow is absent or unreadable. -/
 def flowNotes (ls : List FlowLevy) (g : CanonGlobal) : List String := (ls.filterMap (·.note? g)).eraseDups
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem flowCharges_absent (ls : List FlowLevy) (g : CanonGlobal) (h : ∀ l ∈ ls, flowAmount? g l.flow = none) :
     flowCharges ls g = [] := by
@@ -277,16 +290,19 @@ theorem flowCharges_absent (ls : List FlowLevy) (g : CanonGlobal) (h : ∀ l ∈
     unfold flowCharges at *
     rw [List.flatMap_cons, FlowLevy.charges_absent l g (h l (by simp)), ih (fun l' hl' => h l' (by simp [hl']))]
     rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem flowFamily_absent (name : String) (ls : List FlowLevy) (g : CanonGlobal) (args : List String)
     (prior : List Charge) (h : ∀ l ∈ ls, flowAmount? g l.flow = none) : (flowFamily name ls).run args g prior = [] :=
   flowCharges_absent ls g h
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A line without `"flows"` books no flow charge**, whatever the levies. -/
 theorem flowFamily_noFlows (name : String) (ls : List FlowLevy) (g : CanonGlobal) (args : List String)
     (prior : List Charge) (h : flowsObj? g.raw = none) : (flowFamily name ls).run args g prior = [] :=
   flowFamily_absent name ls g args prior (fun l _ => flowAmount_noFlows g h l.flow)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Without `"flows"`, every levy that applies is listed (and nothing else). -/
 theorem flowNote_noFlows (l : FlowLevy) (g : CanonGlobal) (h : flowsObj? g.raw = none)
     (ha : (l.forEntity g && l.applies g.year (flowsDate g.raw)) = true) : (l.note? g).isSome = true := by

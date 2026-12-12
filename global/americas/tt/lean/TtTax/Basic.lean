@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Trinidad and Tobago: income tax, health surcharge and National Insurance of a resident employee, year of income 2025
 
-Sources (Global law corpus `trinidad-and-tobago/national/acts`, read from laws.gov.tt consolidations):
+Sources (Global law corpus `trinidad-and-tobago/national/acts`, read from laws.gov.tt consolidations; files in `tt/law/`):
 * Income Tax Act Chap. 75:01, consolidation of 2025-06-03 (laws.gov.tt; notes to Act No. 15 of 2024, in force
   14 October 2024; the year of income is the calendar year, s. 79 instalments "31st March, 30th June, 30th September and
   31st December ... in each year of income").
@@ -42,6 +43,9 @@ open TaxKernel
 
 /-- Third Schedule Part I para. 1 (whole dollars of chargeable income). -/
 def sched : Schedule := Schedule.ofList [(0, 2500), (1000000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 /-- Tax in cents on chargeable income `x` (whole dollars) with the para. 2 relief for resident individuals. -/
 def taxCents (x : Int) : Int :=
@@ -109,10 +113,12 @@ def out (c : Canon) : Out :=
     (unsupported := unsup ++ ["wages assumed paid evenly over 52 weeks (NIS classes and health surcharge are weekly)"])
 
 def country : Country := { code := "TT", name := "Trinidad and Tobago (Income Tax Act Chap. 75:01)", currency := "TTD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Third Schedule para. 1: $250,000 at $1,000,000; para. 2 relief points (cents). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxCents 1000000 = 25000000
 #guard taxCents 5000 = 0
 #guard taxCents 5500 = 24750            -- (b): 49.5 % of 500
@@ -126,6 +132,7 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard taxCents 8500 = 103500
 #guard taxCents 8501 = 212525           -- above para. 2: +1,090 for one dollar
 /- NIS Table A9: class I at $200 a week, class XVI from $3,138 a week. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nisWeek 19999 = 0
 #guard nisWeek 20000 = 1190
 #guard nisWeek 313800 = 13810

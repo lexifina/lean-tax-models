@@ -1,9 +1,10 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
 /-!
 # Malta, income of calendar year 2025 (year of assessment 2026): every parameter with its source
 
-Statute texts: Global law (`malta/national/acts/...`, official publisher legislation.mt).
+Statute texts: Global law (`malta/national/acts/...`, official publisher legislation.mt), saved in `mt/law/`.
 "ITA" = Income Tax Act (Cap. 123); "SSA" = Social Security Act (Cap. 318); "ITMA" = Income Tax Management Act
 (Cap. 372). Malta taxes the income of the year immediately preceding the year of assessment (ITA art. 56(1):
 "in the year immediately preceding the year of assessment"), so 2025 income is assessed in YA 2026, and the
@@ -24,16 +25,25 @@ less than €23,000 … 15% and then subtracting €2,250; exceeds €23,000 but
 exceeds €60,000 … 35% … €10,550". -/
 def marriedSched : Schedule := Schedule.ofList [(0, 0), (15000, 1500), (23000, 2500), (60000, 3500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem marriedSched_valid : TaxKernel.Schedule.wf marriedSched = true := by decide
+
 /-- ITA art. 56(1)(b) (any other resident individual, incl. each spouse under art. 49A/50): "does not exceed
 €12,000 … 0%; exceeds €12,000 but is less than €16,000 … 15% … €1,800; exceeds €16,000 but is less than €60,000 …
 25% … €3,400; exceeds €60,000 … 35% … €9,400". -/
 def singleSched : Schedule := Schedule.ofList [(0, 0), (12000, 1500), (16000, 2500), (60000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem singleSched_valid : TaxKernel.Schedule.wf singleSched = true := by decide
 
 /-- ITA art. 56(1)(b), "Provided further that where … a parent maintained under his or her custody a child, or
 paid maintenance …, and such child was not over 18 years of age (or not over 23 years if receiving full-time
 instruction …)": "does not exceed €13,000 … 0%; exceeds €13,000 but is less than €17,500 … 15% … €1,950; exceeds
 €17,500 but is less than €60,000 … 25% … €3,700; exceeds €60,000 … 35% … €9,700". -/
 def parentSched : Schedule := Schedule.ofList [(0, 0), (13000, 1500), (17500, 2500), (60000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem parentSched_valid : TaxKernel.Schedule.wf parentSched = true := by decide
 
 /-- The statute's own formula ("multiplying the chargeable income by r% and then subtracting €s"), in cents, for a
 table with zero band up to `t1`, 15 % up to `t2`, 25 % up to `t3`, 35 % above, subtractions `s2 s3 s4` (euros).
@@ -51,7 +61,7 @@ def parentFormula : Int → Int := formulaCents 13000 17500 60000 1950 3700 9700
 
 /-! ## Earlier and later tables (versioned law; used by the findings only) -/
 
-/-- YA 2025 (income 2024), ITA art. 56(1) before Act IX of 2025 (diff):
+/-- YA 2025 (income 2024), ITA art. 56(1) before Act IX of 2025 (diff in `law/cap123_art56_diff_2024_2025.txt`):
 single "exceeds €9,100 but is less than €14,501 … 15% … €1,365; exceeds €14,500 but is less than €19,501 … 25% …
 €2,815; exceeds €19,500 but is less than €60,001 … 25% … €2,725; exceeds €60,000 … 35% … €8,725". Cents. -/
 def singleYA2025 (x : Int) : Int :=
@@ -161,7 +171,7 @@ def caFixedWeekly : Int := 866
 
 Copies of the official PDFs (legislation.mt, fetched 2026-11-19) in `improve-central/refs/mt/`.
 
-* ITA art. 56(1): the tables of the text in force on 2024-06-30 (the
+* ITA art. 56(1): the tables of the text in force on 2024-06-30 (`law/cap123_art56_diff_2024_2025.txt`, the
   "[-...-]" side; `singleYA2025`, `marriedYA2025`, `parentYA2025` above) apply to YA 2023, 2024 and 2025. The only
   amendments of art. 56 between the YA 2019-2021 substitutions (VII.2018.23, VII.2019.21, VIII.2020.21) and Act IX
   of 2025 are Act VII of 2022 s. 28 (sub-arts. (17), (26), (26A); `Act_2022_7.txt`) and Act XIII of 2024 s. 12
@@ -173,7 +183,7 @@ Copies of the official PDFs (legislation.mt, fetched 2026-11-19) in `improve-cen
     Fourteenth "with effect from the 1st January, 2022" (`LN_2023_232.txt`);
   - 2023: L.N. 257 of 2023 (Amendment No. 2 of Schedules) Regulations, 2023, reg. 1(2): Tenth Schedule "with effect
     from the 2nd January, 2023", Fourteenth "with effect from the 7th January, 2023" (`LN_2023_257.txt`);
-  - 2024: L.N. 10 of 2025 (the values above), also used for 2025 (finding F11).
+  - 2024: L.N. 10 of 2025 (the values above, `refs/LN_2025_10.txt`), also used for 2025 (finding F11).
 -/
 
 /-- The Tenth Schedule amounts of one contribution year (cents; Class One weekly, Class Two weekly, annual limits). -/

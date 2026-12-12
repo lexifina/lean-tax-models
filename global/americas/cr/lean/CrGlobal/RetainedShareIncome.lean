@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Costa Rica, national ordinary company income tax, 2025 and 2026.
@@ -42,14 +44,14 @@ def whole (j : Json) (key : String) (missing : Option Int := some 0) : Option In
 
 def noExtraIncomes (g : CanonGlobal) : Bool :=
   g.incomes.isEmpty &&
-    match g.raw.getObjVal? "incomes" with
+    match g.raw.getObjVal? TaxKernel.K.«incomes».name with
     | .error _ => true
     | .ok Json.null => true
     | .ok (.arr xs) => xs.isEmpty
     | _ => false
 
 def part (g : CanonGlobal) : Int :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let n := (whole co "crShareUndistributedProfitAmount" none).getD (-1)
   let gain := (whole co "crShareFinalFiscalGain" none).getD (-1)
   let ordinary := (whole co "crShareOrdinaryTaxableProfit" none).getD (-1)
@@ -65,7 +67,7 @@ def part (g : CanonGlobal) : Int :=
       g.company.dividendsReceived != 0 || g.company.lossesForward != 0 then 0 else
   match g.disposals with
   | [d] =>
-    let raw := ((arrField g.raw "disposals")[0]?).getD Json.null
+    let raw := ((TaxKernel.K.«disposals».arr g.raw)[0]?).getD Json.null
     if d.kind == .unlistedShares && !d.listed && d.person == 0 &&
         ["proceeds", "cost", "costs", "person", "indexBp"].all (fun k => (whole raw k).isSome) &&
         d.proceeds >= 0 && d.cost >= 0 && d.costs == 0 && d.indexBp == 10000 && d.gain == gain
@@ -74,8 +76,8 @@ def part (g : CanonGlobal) : Int :=
 
 def adjusted (g : CanonGlobal) : CanonGlobal :=
   let n := g.company.profit - part g
-  let co := (g.raw.getObjValD "company").setObjVal! "profit" (toJson n)
-  { g with company := { g.company with profit := n }, raw := g.raw.setObjVal! "company" co }
+  let co := (g.raw.getObjValD TaxKernel.K.«company».name).setObjVal! TaxKernel.K.«profit».name (toJson n)
+  { g with company := { g.company with profit := n }, raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def ordinaryCharge (c : Charge) : Bool :=
   c.oecd == .cit && c.bearer == .entity && c.level == .central &&
@@ -102,7 +104,7 @@ def wrapFamily (m : GlobalModel) (f : Family) : Family :=
 
 def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
   if ![2025, 2026].contains g.year || g.entity != .company ||
-      !facts.any (fun k => boolField (g.raw.getObjValD "company") k false) then [] else
+      !facts.any (fun k => boolField (g.raw.getObjValD TaxKernel.K.«company».name) k false) then [] else
   if qualified m args g then
     ["Ley7092 art6(d)/art1bis: only the verified final gain attributable to undistributed profits on this actual business-affected domestic share sale is excluded from the ordinary company assessment. Remaining gain and ordinary income remain taxable; actual resources and unrelated charges preserved. Allocation, source and qualification are externally established, not derived from stake or holding."]
   else

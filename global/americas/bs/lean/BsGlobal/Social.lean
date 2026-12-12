@@ -1,20 +1,25 @@
 import BsGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # The Bahamas 2025: employer National Insurance (2200)
 
-Source: National Insurance (Contributions) (Amendment) Regulations, 2024 (S.I. 37 of 2024, in force 1 July 2024; copy): Fifth Schedule "Employed persons ... Basic wages 3.9
+Source: National Insurance (Contributions) (Amendment) Regulations, 2024 (S.I. 37 of 2024, in force 1 July 2024; the 1.x
+builder's copy `world/B15-no-pit/bs/law/nic_regs_amend_2024.pdf`): Fifth Schedule "Employed persons ... Basic wages 3.9
 [employed person] 5.9 [employer] 9.8 [total]"; reg. 23 (1A): an increase "of one and one half percent ... shared
 equally between the employer and employed person commencing the 1st day of July 2024": employer 5.9 + 0.75 = 6.65 %.
-Ceiling: 2025 fix (2026-11-23, FINDINGS BS 2025-FIX-1): $3,510 a month, the biennial adjustment of July 2024
+Ceiling: 2025 fix (builder B15, 2026-11-23, FINDINGS BS 2025-FIX-1): $3,510 a month, the biennial adjustment of July 2024
 under reg. 52 (every second July); the National Insurance Board Contributions page publishes $810 weekly effective July 2024, equivalent to $3,510 monthly under the 52-week annual model, not the last printed $2,600.
-
+Grade B.
 -/
 
 namespace BsGlobal.Social
 open TaxKernel TaxKernel.Global AmerCommon BsGlobal
 
 def ni : Contribution := Contribution.flatCapped "National Insurance (employer)" 665 (3510 * 12)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ni_valid : TaxKernel.Contribution.wf ni = true := by decide
 def sscBase : Family := employerFamily "2200 National Insurance employer" [ni] "NI (Contributions) Regs Fifth Schedule (S.I. 37/2024) 5.9 % + reg. 23 (1A) 0.75 % = 6.65 %; ceiling $810 weekly effective July 2024 (National Insurance Board Contributions page; $42,120 annual equivalent under reg. 52)"
 
 /-! S.I. 37/2024 Fifth Schedule lists two separate employed-person
@@ -51,6 +56,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (when (g.household.adults.any (·.wages > 0)) "employer NI 6.65 % to the $810 weekly ceiling effective July 2024 (National Insurance Board Contributions page; $42,120 annual equivalent); employed persons 65 and over have separate retirement-benefit-dependent rates; their household employer contribution is not computed without that status") ++
   (when (g.household.adults.any (fun a => a.age >= 60 && a.age < 65 && a.wages > 0 && a.wages <= 21060)) "National Insurance employee and employer contributions for an employed person aged 60–64 earning at most half the published July 2024 wage ceiling depend on retirement-benefit receipt; household amounts are not computed without that status")
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ni.amount 20000 == 1330
 -- 2025 fix: above the old printed ceiling ($2,600 a month: 2,074) the employer pays 6.65 % of 42,120 = 2,800
 #guard ni.amount 100000 == 2800

@@ -22,6 +22,7 @@ def ceilDiv (x d : Int) : Int := (x + d - 1) / d
 
 /-- `rate` basis points of `x`, rounded to the nearest dollar (the forms' rounding). -/
 def pctRound (x rate : Int) : Int := roundDollar (x * rate) 10000
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pos_nonneg (x : Int) : 0 ≤ pos x := by unfold pos; omega
 

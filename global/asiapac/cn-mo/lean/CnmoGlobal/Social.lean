@@ -2,7 +2,7 @@ import CnmoGlobal.Pit
 
 /-!
 # Macau SAR 2025: Social Security Fund contribution, employer part (2200)
-Secondary-source sweep, (guide facts; Lei n.º 4/2010 not read): PwC Worldwide Tax Summaries, Macau SAR, Individual - Other taxes, last reviewed 9 June 2025 (copy of 2025-12-15): a fixed MOP 90 a month is paid for
+Secondary-source sweep, grade B (guide facts; Lei n.º 4/2010 not read): PwC Worldwide Tax Summaries, Macau SAR, Individual - Other taxes, last reviewed 9 June 2025 (an archived copy 2025-12-15, asiapac/cn-mo/law/pwc_mo_indother_wb20251215.txt): a fixed MOP 90 a month is paid for
 each resident employee, two thirds (MOP 60) by the employer and one third by the employee. Modelled as MOP 60 x 12 = MOP 720 a
 year from the employer for each adult with wages. Non-resident workers (a different fixed levy) and part-time rates are not
 distinguished: every wage earner is taken as a full-time resident employee (flagged).
@@ -74,6 +74,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => a.wages > 0) then ["2200 Macau SAR Social Security Fund: each wage earner taken as a full-time resident employee (part-time and non-resident workers' amounts not modelled)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ssfF.run [] { id := "t", household := { id := "t", adults := [{ age := 40, wages := 300000 }] } } []).map (·.due) == [720]
 #guard (ssfF.run [] { id := "t", household := { id := "t", adults := [{ age := 40, wages := 0 }] } } []).map (·.due) == []
 -- MOP 300,000: taxable 225,000; 1,400 + 1,600 + 3,600 + 10 % x 1,000 = 6,700; less 30 % = 4,690

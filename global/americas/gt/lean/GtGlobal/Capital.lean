@@ -10,9 +10,9 @@ disposals of listed shares held over 12 months) are routed into those fields and
 them less the 1.x income tax without them (kernel `stackedTax`, DESIGN §6). Gains on real estate, unlisted shares and
 short holdings, and other income kinds, need the country's own gains rules: listed as unsupported (not computed).
 
-## Revision of 2026-11-21: capital gains of individuals
+## Pass 11 (2026-11-21): capital gains of individuals
 
-Decreto 10-2012 Título IV: **art. 92** "para las ganancias de capital es
+Decreto 10-2012 Título IV (`world/B12-latin-america/gt/src/d10_2012.txt`): **art. 92** "para las ganancias de capital es
 del diez por ciento (10%)", **art. 89** base = price less the acquisition value less selling costs (at most 15 % of the
 price), **art. 15** taxed separately, **art. 87** personal movables exempt except registered vehicles, boats and aircraft.
 No main-home or stock-exchange exemption in the text. Long-held listed shares stay with the 1.x model (10 % gross).
@@ -54,10 +54,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entit
   ++ when (g.disposals.any fun d => d.kind == .other) "personal movables (art. 87): not taxed")
   ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent) "additional income items other than interest, dividends and rent: not taxed by this family"
   ++ when (g.entity != .company && (g.disposals.any isLongListed || g.incomes.any fun i => i.kind == .interest || i.kind == .dividend || i.kind == .rent)) "additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 -- 1,000,000 - 600,000 - min(200,000, 150,000) = 250,000; 10 % = 25,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOf { kind := .realEstate, proceeds := 1000000, cost := 600000, costs := 200000 } == 25000
 #guard taxable { id := "g", household := { id := "g" } } { kind := .other, proceeds := 1, cost := 0 } == false
 #guard taxable { id := "g", household := { id := "g" } } { kind := .vehicle, proceeds := 1, cost := 0 } == true

@@ -4,6 +4,8 @@ import ItGlobal.Y2026.Model
 import ItGlobal.HouseholdConcepts
 import ItGlobal.CxeConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # IT: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
@@ -23,14 +25,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -50,9 +52,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -85,7 +87,7 @@ def traderAssessment (year : String) (income : Int) : Int × Int :=
 /-- TUIR art. 10(1)(e): contributions actually paid and not already deducted from category income.
 Absent a declaration, the existing trader profile assumes its assessed contribution is paid in-year. -/
 def compulsoryPaid (adult : Json) (assessed : Int) : Int :=
-  match (adult.getObjVal? "itCompulsorySelfContributionsPaid").bind Json.getInt? with
+  match (adult.getObjVal? TaxKernel.K.«itCompulsorySelfContributionsPaid».name).bind Json.getInt? with
   | .ok paid => pos paid
   | .error _ => assessed
 
@@ -94,11 +96,12 @@ reddito complessivo used for credits. All arguments and the result are cents. -/
 def compulsorySaving (scale : Int → Int) (taxable netTax paid : Int) : Int :=
   min (pos netTax) (pos (scale taxable - scale (pos (taxable - pos paid))))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard compulsorySaving (ITTax.lorda · 2025) 1554800 250000 454900 == 104627
 #guard compulsorySaving (ITTax26.lorda · 2026) 1710300 250000 454900 == 104627
 
 def contributionDeductions (model : GlobalModel) (args : List String) (household : Canon) (active : Bool) : List Charge :=
-  let rawAdults := (arrField household.raw "adults").toList
+  let rawAdults := (TaxKernel.K.«adults».arr household.raw).toList
   let payments := household.adults.zipIdx.filterMap fun (adult, index) =>
     let raw := rawAdults.getD index Json.null
     let professional := ItGlobal.HouseholdConcepts.recognizedProfessional active raw adult.selfEmployment
@@ -123,7 +126,7 @@ def contributionDeductions (model : GlobalModel) (args : List String) (household
 
 def charges (model : GlobalModel) (args : List String) (entity : CanonGlobal) : List Charge :=
   if entity.companyOnly then [] else
-  let rawAdults := (arrField entity.household.raw "adults").toList
+  let rawAdults := (TaxKernel.K.«adults».arr entity.household.raw).toList
   let active := entity.year == 2025 || entity.year == 2026
   let social := entity.household.adults.zipIdx.flatMap fun (adult, index) =>
     let person := rawAdults.getD index Json.null
@@ -155,8 +158,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   let routed := { m with route := fun g => foldRecords [.dividend, .interest, .rent] g (m.route g) }

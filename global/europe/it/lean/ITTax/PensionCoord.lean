@@ -1,4 +1,6 @@
 import TaxKernel
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Ordinary supplementary pension contribution capacity, 2025 and 2026.
 D.Lgs.252/2005 art.8(4): "I contributi versati dal lavoratore e dal datore
@@ -23,24 +25,25 @@ def employerExcessCents (year : Nat) (contribution : Int) : Int :=
   if year == 2025 then pos (100 * contribution - 516457)
   else if year == 2026 then pos (100 * contribution - 530000) else 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employerExcessCents 2025 103500 == 9833543
 #guard employerExcessCents 2026 103500 == 9820000
 
 def includedEmployerExcess (year : Nat) (household : Json) (index : Nat) : Int :=
-  let adult := (arrField household "adults").toList.getD index Json.null
-  if boolField adult "itPayrollPensionInEmploymentBase" then
-    employerExcessCents year (intField adult "employerPensionContribution") else 0
+  let adult := (TaxKernel.K.«adults».arr household).toList.getD index Json.null
+  if TaxKernel.K.«itPayrollPensionInEmploymentBase».bool adult then
+    employerExcessCents year (TaxKernel.K.«employerPensionContribution».int adult) else 0
 
 def employeeCapacity (year : Nat) (household : Json) (adult : Nat)
     (employeeCents ordinaryCapCents : Int) : Int :=
   if year != 2025 && year != 2026 then employeeCents else
-  let employer := intField ((arrField household "adults").toList.getD adult Json.null) "employerPensionContribution"
+  let employer := intField ((TaxKernel.K.«adults».arr household).toList.getD adult Json.null) "employerPensionContribution"
   if employer <= 0 then employeeCents else
   min (pos employeeCents) (pos (ordinaryCapCents - 100 * employer))
 
 def notes (year : Nat) (household : Json) : List String :=
-  if (year == 2025 || year == 2026) && intField household "pensionContributions" > 0 &&
-      (arrField household "adults").any (fun a => intField a "employerPensionContribution" > 0) then
+  if (year == 2025 || year == 2026) && TaxKernel.K.«pensionContributions».int household > 0 &&
+      (TaxKernel.K.«adults».arr household).any (fun a => TaxKernel.K.«employerPensionContribution».int a > 0) then
     ["Supplementary pension deduction: ordinary qualified employee and employer contributions share each adult's art8(4) ceiling. Household employee contributions retain the equal-allocation contract convention; employer contributions belong to the stated adult. Dependent-person allocations, first-employment additional capacity and art105 fund accruals are not represented. Employer excess-income treatment remains in the existing concept layer."]
   else []
 

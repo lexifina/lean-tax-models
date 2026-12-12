@@ -1,13 +1,13 @@
 import AmGlobal.Capital
 import AmGlobal.Y2026.Pit
 
-/-! # Armenia 2026: capital income and gains routed through the 2026 PIT
+/-! # Armenia 2026: capital income and gains routed through the 2026 PIT (builder B1)
 
 The 2025 family routes a line's disposals and extra incomes into the 1.x PIT (`R5Common.stackedCapital` on
 `AmTax.country`): a stacked family, so it is rebuilt on the 2026 PIT (`Y2026.Pit.k26`, PATTERN § 2), not reused.
 Tax Code art. 150 parts 1-9 (the rates the 1.x model applies: interest, dividends, rent, property sale 10 %) are
 identical in armenia-law HEAD 7a25e132 and the 2025-07-01 version 2005a83b; art. 147 changes only wording, an
-expropriation item and crypto rules. as in 2025: the routing rule is not read
+expropriation item and crypto rules (research am 0, reviewer M3, A). Grade B as in 2025: the routing rule is not read
 from the code. -/
 
 namespace AmGlobal.Y2026.Capital
@@ -17,7 +17,7 @@ def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (AmGlobal.Y2
 
 def capital26 : Family :=
   stackedCapital pitOf26 "Income tax on capital income and gains (routed)"
-    "Tax Code art. 147, 150 as applied by the 1.x model (property-sale, interest, dividend and rent rates); 2026: art. 150 parts 1-9 identical in armenia-law HEAD 7a25e132; priced on the 2026 PIT"
+    "Tax Code art. 147, 150 as applied by the 1.x model (property-sale, interest, dividend and rent rates); 2026: art. 150 parts 1-9 identical in armenia-law HEAD 7a25e132 (research am 0, A); priced on the 2026 PIT"
 
 def families : List Family := [capital26]
 
@@ -33,6 +33,7 @@ def h2 : CanonGlobal := gLine "{\"id\":\"am-h2\",\"schema\":\"global/2.0\",\"hou
 def dues (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due)
 
 -- 10 % of the 10 000 000 gain + 5 % of the 1 000 000 dividends = 1 050 000, in both years
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues capital26 h2 == [1050000]
 #guard dues AmGlobal.capital h2 == [1050000]
 -- wages only: nothing routed, no charge

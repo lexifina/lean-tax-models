@@ -1,15 +1,17 @@
 import FmGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Micronesia: unresolved tax scope, 2025 and 2026
-Country input: Prior R3 registry negatives explicitly had no statute text
+Country input: asiapac/tools/specs/FM_other.py. Prior R3 registry negatives explicitly had no statute text
 read for payroll, wealth, inheritance/gift or transfers. Their absence is therefore unverified; no tax rule
-or new charge is introduced by reporting these headings as unresolved. See
+or new charge is introduced by reporting these headings as unresolved. See owners/FM/SCOPE_REVIEW.md.
 Additional domestic wages: 54FSMC112(3),(13),121,122; 53FSMC603,901,902,904.
 Income items are additional per-person remuneration; charge only the increment on annual aggregates.
-Original words, source hashes, both-year versions and all conditions
+Original words, source hashes, both-year versions and all conditions: owners/FM/INCOME_ITEMS_REVIEW.md.
 
-Household self-employment/pension scope warnings are also exposed globally; unmapped businessRevenue/businessCosts are explicit. No monetary rule changes. Source and both-year contract
+Household self-employment/pension scope warnings are also exposed globally; unmapped businessRevenue/businessCosts are explicit. No monetary rule changes. Source and both-year contract: owners/FM/HOUSEHOLD_SCOPE_REVIEW.md.
 -/
 
 namespace FmGlobal.Other
@@ -55,8 +57,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.incomes.any (fun i => i.kind == .wages && i.amount != 0 && i.withheld > 0) then ["additional wages: annual gross liability is computed where supported; settlement of supplied withholding/prepayments is not modelled"] else [])
   ++ (if g.entity != .company && g.household.adults.any (fun a => a.selfEmployment != 0) then ["self-employment: the input is net profit, not gross receipts; gross revenue tax under 54 F.S.M.C. 112(5),(8),141 cannot be assessed without gross receipts and qualifying deduction facts, so no GRT is computed from this amount; this is not an exemption; self-employed social security under 53 F.S.M.C. 603 requires prior-year gross revenue and employee-quarter facts and is not modelled"] else [])
   ++ (if g.entity != .company && g.household.adults.any (fun a => a.pension != 0) then ["pension income: payer and source are unidentified; payments from a trust/annuity to or on behalf of an employee or beneficiary are excluded under 54 F.S.M.C. 112(13)(e) (PL21-250), but other pension classes are not modelled"] else [])
-  ++ (if g.entity != .company && (arrField g.household.raw "adults").any (fun a => intField a "businessRevenue" != 0 || intField a "businessCosts" != 0) then ["adult businessRevenue/businessCosts: these fields are not yet mapped to the FM statutory receipt exclusions and qualifying expense deductions; no household GRT is computed from them; selfEmployment remains net profit, not gross receipts; prior-year gross revenue and employee-quarter facts are also needed for self-employed contributions"] else [])
+  ++ (if g.entity != .company && (TaxKernel.K.«adults».arr g.household.raw).any (fun a => TaxKernel.K.«businessRevenue».int a != 0 || TaxKernel.K.«businessCosts».int a != 0) then ["adult businessRevenue/businessCosts: these fields are not yet mapped to the FM statutory receipt exclusions and qualifying expense deductions; no household GRT is computed from them; selfEmployment remains net profit, not gross receipts; prior-year gross revenue and employee-quarter facts are also needed for self-employed contributions"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.isEmpty
 
 end FmGlobal.Other

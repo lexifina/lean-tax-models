@@ -1,15 +1,16 @@
 import NpGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Nepal FY 2082/83: income tax on entities (1200)
 
-Income Tax Act 2058 as amended by the Finance Act 2082: Schedule 1
+Income Tax Act 2058 as amended by the Finance Act 2082 (`world/B11-south-asia/np/law/ita2058_fa2082.pdf`): Schedule 1
 rates as read by the registry (B).
 * **Schedule 1 s. 2**: entities 25 %; banks, financial institutions, telecom, tobacco and alcohol 30 % (flag `bank`);
   special industries 20 %.
 
 FT review (2026-11-21): **ITA 2058 s. 88** in the consolidation as amended by the Finance Act 2082
-(sha256 8a1ca760... in that folder's; text layer
+(`world/B11-south-asia/np/law/ita2058_fa2082.pdf`, sha256 8a1ca760... in that folder's SHA256SUMS; text layer
 `ita2058.txt` lines 4645-4800, Devanagari with ligature damage, the rates legible):
 * **s. 88 (1)**: a resident person paying "नेपालमा स्रोत भएको ब्याज, ... रोयल्टी, सेवा शुल्क, ... भुक्तानी गर्दा कुल भुक्तानी रकमको
   पन्ध्र प्रतिशतका दरले कर कट्टी गर्नु पर्नेछ" (interest, royalties, service fees with a source in Nepal: 15 % of the gross
@@ -38,6 +39,9 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 1500, statute := "ITA 2058 s. 88 (1) (15 %)" },
       { kind := .services, rateBp := 1500, statute := "ITA 2058 s. 88 (1) (सेवा शुल्क, 15 %)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
@@ -53,6 +57,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if !g.company.paymentsAbroad.isEmpty then ["ITA 2058 ss. 88–89: payment input does not resolve Nepal-source status, statutory payer/payee and subtype/purpose conditions, defined-contract/threshold aggregation, statutory exceptions or treaty rates; the displayed charge uses a general payment-kind rate"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cit { profit := 1000000 }).citTax { profit := 1000000 } == 250000
 -- s. 88 (2) (क) 5 %; s. 88 (1) 15 %
 #guard wht.amount { kind := .dividend, amount := 1000 } == 50

@@ -1,5 +1,7 @@
 import CuGlobal.Pit
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Cuba: registered inland vessels, full-year possession, national rules.
@@ -13,18 +15,18 @@ commercial fishing "veinte pesos (20.00)". Fixed principal-act tariffs,
 separately checked for both rule years; no land-vehicle multiplier.
 2026 Ley181art73.3: "cinco (5 %) ... hasta el 28 de febrero" includes vessels.
 2025 Ley174FinalSixth repeals art158; art89.2 covers land transport only.
-Sources, conditions and limits
+Sources, conditions and limits: owners/CU/INLAND_VESSELS_REVIEW.md.
 -/
 namespace CuGlobal.InlandVessels
 open TaxKernel TaxKernel.Global AmerCommon Lean
 
 def lines (g : CanonGlobal) : List (Nat × Json) :=
-  ((arrField g.raw "assets").toList.zipIdx.filter fun (j, _) =>
-    strField j "kind" == "vessel").map fun (j,i) => (i,j)
+  ((TaxKernel.K.«assets».arr g.raw).toList.zipIdx.filter fun (j, _) =>
+    TaxKernel.K.«kind».str j == "vessel").map fun (j,i) => (i,j)
 
 def tariff (j : Json) : Option Int :=
-  let propulsion := strField j "cuVesselPropulsion"
-  let use := strField j "cuVesselRegisteredUse"
+  let propulsion := TaxKernel.K.«cuVesselPropulsion».str j
+  let use := TaxKernel.K.«cuVesselRegisteredUse».str j
   if propulsion == "mechanical" then
     if use == "sportFishingOrRecreation" then some 80
     else if use == "commercialOrSelfSupplyFishing" then some 30
@@ -40,31 +42,31 @@ def tariff (j : Json) : Option Int :=
 
 /-- Article191 names budgetary and enterprise sectors, plus actual defence/internal-order use. -/
 def ministryIssue (g : CanonGlobal) (j : Json) : Option String :=
-  let ministry := strField j "cuVesselOwnerMinistry"
+  let ministry := TaxKernel.K.«cuVesselOwnerMinistry».str j
   if ministry.isEmpty || ministry == "other" then none
   else if !(["armedForces", "interior"].contains ministry) then some "owner ministry classification not supported"
   else if g.entity != .company then some "ministry ownership inconsistent with household entity"
-  else if !(["budgetary", "enterprise"].contains (strField j "cuVesselOwnerSector")) then some "ministry owner sector not established"
-  else if !(["defence", "internalOrder", "other"].contains (strField j "cuVesselPublicUse")) then some "defence or internal-order linkage not established"
+  else if !(["budgetary", "enterprise"].contains (TaxKernel.K.«cuVesselOwnerSector».str j)) then some "ministry owner sector not established"
+  else if !(["defence", "internalOrder", "other"].contains (TaxKernel.K.«cuVesselPublicUse».str j)) then some "defence or internal-order linkage not established"
   else none
 
 def exempt (j : Json) : Bool :=
-  ["armedForces", "interior"].contains (strField j "cuVesselOwnerMinistry") &&
-  ["budgetary", "enterprise"].contains (strField j "cuVesselOwnerSector") &&
-  ["defence", "internalOrder"].contains (strField j "cuVesselPublicUse")
+  ["armedForces", "interior"].contains (TaxKernel.K.«cuVesselOwnerMinistry».str j) &&
+  ["budgetary", "enterprise"].contains (TaxKernel.K.«cuVesselOwnerSector».str j) &&
+  ["defence", "internalOrder"].contains (TaxKernel.K.«cuVesselPublicUse».str j)
 
 /-- A supplied possession boundary or new registration must be resolved before charging a whole year. -/
 def fullYear (g : CanonGlobal) (j : Json) : Bool :=
-  intField j "months" 12 == 12 && !boolField j "newReg" &&
-  !boolField j "cuVesselPriorOwnerPaid" &&
-  (intField j "firstRegYear" == 0 || (intField j "firstRegYear" > 0 && intField j "firstRegYear" < Int.ofNat g.year)) &&
-  ((strField j "heldFrom").isEmpty || (match isoYmd? (strField j "heldFrom") with
+  TaxKernel.K.«months».int j 12 == 12 && !TaxKernel.K.«newReg».bool j &&
+  !TaxKernel.K.«cuVesselPriorOwnerPaid».bool j &&
+  (TaxKernel.K.«firstRegYear».int j == 0 || (TaxKernel.K.«firstRegYear».int j > 0 && TaxKernel.K.«firstRegYear».int j < Int.ofNat g.year)) &&
+  ((TaxKernel.K.«heldFrom».str j).isEmpty || (match isoYmd? (TaxKernel.K.«heldFrom».str j) with
     | some (y,m,d) => dayOrd y m d <= dayOrd g.year 1 1 | none => false)) &&
-  ((strField j "heldTo").isEmpty || (match isoYmd? (strField j "heldTo") with
+  ((TaxKernel.K.«heldTo».str j).isEmpty || (match isoYmd? (TaxKernel.K.«heldTo».str j) with
     | some (y,m,d) => dayOrd y m d >= dayOrd g.year 12 31 | none => false))
 
 def paymentFactor (g : CanonGlobal) (j : Json) : Option Int :=
-  let s := strField j "cuVesselPaymentDate"
+  let s := TaxKernel.K.«cuVesselPaymentDate».str j
   if s.isEmpty then some 10000
   else match isoYmd? s with
     | some (y,m,d) => if y != g.year then none else
@@ -94,11 +96,11 @@ def issue (g : CanonGlobal) (j : Json) : Option String :=
       !(["sourceCountry", "heldFrom", "heldTo", "cuVesselPaymentDate", "cuVesselOwnerMinistry",
          "cuVesselOwnerSector", "cuVesselPublicUse", "cuVesselMaritimeList"].all (optionalStringValid j)) then
     some "vessel factual field has an invalid JSON type"
-  else if strField j "cuVesselRegistrationCountry" != "CU" then some "Cuban vessel registration not established"
-  else if boolField j "foreign" || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU") then
+  else if TaxKernel.K.«cuVesselRegistrationCountry».str j != "CU" then some "Cuban vessel registration not established"
+  else if TaxKernel.K.«foreign».bool j || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU") then
     some "foreign situs outside the inland domestic scope"
-  else if strField j "cuVesselRegistrationGroup" != "inland" then some "registered vessel group outside inland rivers/dams/reservoirs"
-  else if !(strField j "cuVesselMaritimeList").isEmpty then some "maritime registry list inconsistent with inland group"
+  else if TaxKernel.K.«cuVesselRegistrationGroup».str j != "inland" then some "registered vessel group outside inland rivers/dams/reservoirs"
+  else if !(TaxKernel.K.«cuVesselMaritimeList».str j).isEmpty then some "maritime registry list inconsistent with inland group"
   else if (ministryIssue g j).isSome then ministryIssue g j
   else if !fullYear g j then some "partial possession, transfer, prior-owner payment or new registration not modelled"
   else if (paymentFactor g j).isNone then some "payment date invalid or outside the rule year"
@@ -120,7 +122,7 @@ def charges (g : CanonGlobal) : List Charge :=
 
 def unsupported (g : CanonGlobal) : List String :=
   (lines g).flatMap fun (i,j) =>
-    if strField j "cuVesselRegistrationGroup" == "maritime" then [] else match issue g j with
+    if TaxKernel.K.«cuVesselRegistrationGroup».str j == "maritime" then [] else match issue g j with
     | none => []
     | some why => [s!"5200 asset {i + 1}: {why}; vessel amount not computed"]
 

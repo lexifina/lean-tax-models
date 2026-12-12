@@ -1,11 +1,12 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Cameroon: IRPP on wages (Code général des impôts), centimes additionnels communaux, taxe de développement local,
 contribution au Crédit Foncier, redevance audiovisuelle and the CNPS pension contribution, tax year 2025
 
-Sources:
-* CGI édition 2024 (impots.cm, copy of 2024-02-17, `cgi2024.pdf`) and CGI édition 2026 (impots.cm,
+Sources (files in `cm/law/`, sha256 in `SHA256SUMS`):
+* CGI édition 2024 (impots.cm, Internet Archive copy 2024-02-17, `cgi2024.pdf`) and CGI édition 2026 (impots.cm,
   fetched 2026-11-20, `cgi2026.pdf`): arts. 29, 34, 69, 70 (1), 71 read identically in both editions; the LF 2025
   circular (impots.cm, archived 2025-02-28, scanned, OCR `circ_lf2025.ocr.txt`) changes no wage provision and adds the
   10 % IRCM rate for dividends of companies with turnover <= 3 bn (from 1 January 2025; CGI 2026 art. 70 (2)).
@@ -37,6 +38,9 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
 /-- art. 69 (1). -/
 def sched : Schedule := Schedule.ofList [(0, 1000), (2000000, 1500), (3000000, 2500), (5000000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def abattement : Int := 500000        -- art. 29
 def fraisRate : Int := 3000           -- art. 34
 def fraisCap : Int := 4800000         -- art. 34
@@ -127,6 +131,7 @@ def dgiMonthly (sbm : Int) : Int :=
 "2,8 % sur le salaire mensuel brut plafonné à 300 000"): (217 000 - 8 400 - 41 667) x 10 % = 16 693,3 -> 16 693;
 then 16 693 + 119 000 x 70 % x 15 % = 29 188; 29 188 + 238 000 x 70 % x 25 % = 70 838 (the note prints 70 830);
 at 3 000 000: 70 830 + 2 333 000 x 70 % x 35 % = 642 415. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dgiMonthly 310000 = 16693 ∧ dgiMonthly 429000 = 29188 ∧ dgiMonthly 667000 = 70838
 #guard dgiMonthly 62000 = 0 ∧ dgiMonthly 3000000 = 642415
 
@@ -155,16 +160,19 @@ def out (args : List String) (c : Canon) : Out :=
 
 def country : Country :=
   { code := "CM", name := "Cameroon (IRPP + CAC + TDL + CFC + RAV)", currency := "XAF", year := "2025", compute := out [], computeWith := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Hand-computed statutory cases (the statute prints no worked example):
    gross 3 600 000: CNPS 4.2 % = 151 200; frais 30 % = 1 080 000; net 2 368 800; taxable 1 868 800;
    IRPP 10 % = 186 880; CAC 18 688. -/
+-- provenance: official-example (cited, unverified)
 #guard (person 3600000 0).irpp = 186880
 #guard (out [] { id := "c", adults := [{ wages := 3600000 }] }).localIncomeTax = 18688 + 24000
 /- 20 M gross: frais capped at 4.8 M; CNPS 4.2 % of 9 M = 378 000; net 14 822 000; taxable 14 322 000;
    IRPP 200 000 + 150 000 + 500 000 + 35 % x 9 322 000 = 4 112 700. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 20000000 0).irpp = 4112700
 /- 62 000 a month is the art. 81 withholding threshold: the annual tax is zero there. -/
 #guard (person 744000 0).irpp = 0
@@ -175,10 +183,12 @@ theorem sched_progressive : sched.progressive = true := by decide
    was set against the pension).
    + wages 3 000 000: g 4 800 000, frais 1 440 000 (wage share 900 000), CNPS 126 000, net wage 1 974 000 -> 500 000;
    net 3 234 000, taxable 2 734 000: 200 000 + 15 % x 734 000 = 310 100. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 0 1800000).irpp = 126000
 #guard (person 15000 1800000).taxable = 1260000 ∧ (person 15000 1800000).irpp = 126000
 #guard (person 3000000 1800000).irpp = 310100
 -- wages only: the cap never binds below the art. 81 threshold, so wage-only outputs are unchanged
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 744000 0).taxable = 0 ∧ wageAbattement 3600000 0 1080000 151200 = 500000
 #guard rav 50000 = 0 ∧ rav 50001 = 750 ∧ rav 1000001 = 13000
 #guard tdl 61999 = 0 ∧ tdl 62000 = 3000 ∧ tdl 500001 = 30000

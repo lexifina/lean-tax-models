@@ -2,7 +2,7 @@ import ThGlobal.Pit
 
 /-!
 # Thailand 2025: final withholding on interest and dividends, specific business tax on share sales (1100, 4400)
-(Revenue Code text not read.) s. 50 (2): interest 15 % final, dividends 10 % final (election; aggregation
+(B: Revenue Code text not read this session.) s. 50 (2): interest 15 % final, dividends 10 % final (election; aggregation
 with the s. 47 bis credit is the 1.x line's); listed-share gains exempt (MR 126 cl. 2 (23)). Royal Decree No. 764 (B.E.
 2565): specific business tax on SET share sales 0.1 % + local 10 % of it = 0.11 % (from 2024).
 -/
@@ -33,6 +33,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .interest, amount := 100000 }] } []).map (·.due) == [15000]
 #guard (fam1.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 1000000, cost := 1 }] } []).map (·.due) == [1100]
 

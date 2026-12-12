@@ -1,4 +1,5 @@
 import KzGlobal.Y2026.Subsoil
+import TaxKernel.Keys
 
 /-!
 # Kazakhstan 2026: Wastewater Discharge Environmental Fee Rate Tables (Tax Code 2025 No. 214-VIII art. 639(7)–(9), art. 640(2)–(6))
@@ -11,7 +12,7 @@ Model fix for job `mfx93` (Tax year 2026 only: wired into
    official Russian text:
    - URL: `https://old.adilet.zan.kz/rus/docs/K2500000214`
    - Live HTML verified SHA-256: `9d235c2caeeac559ed6929e7e1acbc3a3ef6d1eba2dec5676831e30c0062a513`
-   - Held official copy
+   - Held official copy: `global/y2026/workB/fetch/kz/tc2025.html.txt`
    - Held copy SHA-256: `7a85ba7bf16d47cc5c27d44cb4e6644671e3c0bcea3a2ecb8a9a6b3d0474a117`
 2. **Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII** (in force 2026-01-01),
    official Kazakh text:
@@ -333,13 +334,13 @@ private def readPeriod (g : CanonGlobal) : RatePeriod :=
   | _ => .y2028_2030
 
 private def itemRow? (j : Lean.Json) : Option WastewaterRow :=
-  match j.getObjVal? "row" with
+  match j.getObjVal? TaxKernel.K.«row».name with
   | .ok v =>
     match jsonToInt? v with
     | some n => if n > 0 then lookupRowByNum n.toNat else none
     | none => none
   | .error _ =>
-    match j.getObjVal? "pollutant" with
+    match j.getObjVal? TaxKernel.K.«pollutant».name with
     | .ok v =>
       match v.getStr? with
       | .ok s => lookupRowByKey s
@@ -347,10 +348,10 @@ private def itemRow? (j : Lean.Json) : Option WastewaterRow :=
     | .error _ => none
 
 private def itemKg (j : Lean.Json) : Int :=
-  match j.getObjVal? "kg" with
+  match j.getObjVal? TaxKernel.K.«kg».name with
   | .ok v => pos ((jsonToInt? v).getD 0)
   | .error _ =>
-    match j.getObjVal? "tonnes" with
+    match j.getObjVal? TaxKernel.K.«tonnes».name with
     | .ok v => pos ((jsonToScaledInt? v 1000).getD 0)
     | .error _ => 0
 
@@ -413,6 +414,7 @@ def unsupported (g : CanonGlobal) : List String :=
 /-! ## Checks (hand figures from Tax Code 2025 No. 214-VIII art. 639(7)–(9), 640(2)–(6)) -/
 
 -- Row 9 (sulfates / Сульфаты (анион) / Сульфаттар (анион)): enacted rates
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (lookupRowByNum 9).map (·.rate2026) == some 80
 #guard (lookupRowByNum 9).map (·.rate2028) == some 16
 #guard (lookupRowByNum 9).map (·.rate2031) == some 24
@@ -420,30 +422,37 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard (lookupRowByKey "SO4").map (·.row) == some 9
 
 -- Difference between 2x/3x 2026 rate (1.60 / 2.40 MRP/t) and enacted row 9 rate (0.16 / 0.24 MRP/t) = 1.44 / 2.16 MRP/t
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (2 * 80 - 16) == 144
 #guard (3 * 80 - 24) == 216
 
 -- Hand figure: 1 tonne sulfates, 2026–2027, Cat I non-life-support, coeff 1.0, MRP 4325
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeKzt 80 100 4325 1000 == 3460
 -- Hand figure: 1 tonne sulfates, 2028–2030, Cat I non-life-support, coeff 1.0, MRP 4325 (0.16 * 4325 = 692)
 #guard computeFeeKzt 16 100 4325 1000 == 692
 -- Hand figure: 1 tonne sulfates, 2028–2030, Cat I Top-50 non-life-support (art. 640(4)(1) coeff 4.0)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeKzt 16 400 4325 1000 == 2768
 -- Hand figure: 1 tonne sulfates, 2031–2033, Cat I non-Top-50 non-life-support (art. 639(8)(2) 0.24, art. 640(5)(2) coeff 2.0)
 #guard computeFeeKzt 24 200 4325 1000 == 2076
 -- Hand figure: 1 tonne sulfates, 2031–2033, Cat I Top-50 non-life-support (art. 639(8)(2) 0.24, art. 640(5)(1) coeff 8.0)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeKzt 24 800 4325 1000 == 8304
 -- Hand figure: 1 tonne sulfates, 2034–2036, Cat I non-Top-50 non-life-support (art. 639(8)(2) 0.24, art. 640(6)(2) coeff 4.0)
 #guard computeFeeKzt 24 400 4325 1000 == 4152
 -- Hand figure: 1 tonne sulfates, 2034–2036, Cat I non-Top-50 life-support utility (art. 639(9) 0.8, art. 640(6)(2) coeff 0.72)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeKzt 80 72 4325 1000 == 2491
 -- Hand figure: 1 tonne sulfates, 2037+, Cat I non-life-support (art. 639(8)(2) 0.24, coeff 1.0)
 #guard computeFeeKzt 24 100 4325 1000 == 1038
 -- Hand figure: row 12 chlorides, 1 tonne, 2028–2030, Cat I non-life-support, coeff 1.0 (0.4 * 4325 = 1730)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeKzt 40 100 4325 1000 == 1730
 -- Hand figure: KER within limits (art. 640(2)) -> coeff 0
 #guard (wastewaterCoef 1 false false true true true .y2028_2030).1 == 0
 -- Hand figure: Cat I non-life-support Top-50 in 2028–2030 -> coeff 400 (4.0)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (wastewaterCoef 1 false false true false true .y2028_2030).1 == 400
 -- Hand figure: Cat I life-support non-Top-50 utility in 2034–2036 -> coeff 72 (0.72)
 #guard (wastewaterCoef 1 true true false false true .y2034_2036).1 == 72

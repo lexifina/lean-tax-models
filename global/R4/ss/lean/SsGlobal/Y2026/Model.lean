@@ -20,6 +20,7 @@ def plan : YearPlan :=
     notes := ["SS: carried forward, 2026 unverified (Y26 y26b); the last read sales/excise rates apply throughout calendar 2026; the 2025 base charged only its first 181 days"],
     keepUnsupported := true }
 def model : GlobalModel := baseline.forYear plan
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard model.year == "2026"
 #guard (baseline.families.filter plan.isUnknown).isEmpty
 end SsGlobal.Y2026
@@ -27,9 +28,11 @@ end SsGlobal.Y2026
 namespace SsGlobal
 open TaxKernel TaxKernel.Global
 def dated : DatedModel := { base := Y2026.baseline, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem dated_base : dated.base = Y2026.baseline := rfl
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 Y2026.baseline args line :=
   DatedModel.line_2025 dated args line h
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 end SsGlobal

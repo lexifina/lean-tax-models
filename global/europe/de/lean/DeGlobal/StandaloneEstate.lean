@@ -3,6 +3,8 @@ import DeGlobal.HouseholdConcepts
 import DeGlobal.CorporateLossBalance
 import DeGlobal.RentalInterest
 import DeGlobal.Social
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Separately stated inheritance and gift tariff inputs
@@ -49,21 +51,21 @@ def zeroOrAbsent (j : Json) (key : String) : Bool :=
   | _ => false
 
 def noHouseholdFacts (j : Json) : Bool :=
-  match j.getObjVal? "household" with
+  match j.getObjVal? TaxKernel.K.«household».name with
   | .error _ => true
   | .ok h =>
     onlyKeys h ["id", "year", "adults", "children", "married", "interest", "dividends",
       "capitalGains", "rentalIncome", "charitable", "pensionContributions"] &&
     emptyArrayOrAbsent h "adults" && emptyArrayOrAbsent h "children" &&
-    (match h.getObjVal? "married" with
+    (match h.getObjVal? TaxKernel.K.«married».name with
       | .error _ => true | .ok (.bool b) => !b | _ => false) &&
     ["interest", "dividends", "capitalGains", "rentalIncome", "charitable", "pensionContributions"].all
       (zeroOrAbsent h)
 
 def completeTransfer (j : Json) : Bool :=
   onlyKeys j ["kind", "value", "deAssessedTaxableAcquisition", "deTariffClass", "date"] &&
-  ["inheritance", "gift"].contains (strField j "kind" "") &&
-  (match j.getObjVal? "value", j.getObjVal? "deAssessedTaxableAcquisition", j.getObjVal? "deTariffClass" with
+  ["inheritance", "gift"].contains (TaxKernel.K.«kind».str j "") &&
+  (match j.getObjVal? TaxKernel.K.«value».name, j.getObjVal? TaxKernel.K.«deAssessedTaxableAcquisition».name, j.getObjVal? TaxKernel.K.«deTariffClass».name with
     | .ok (.num v), .ok (.num b), .ok (.num c) =>
       v.mantissa >= 0 && b.mantissa >= 0 &&
       v.mantissa * ((10 : Int) ^ b.exponent) == b.mantissa * ((10 : Int) ^ v.exponent) &&
@@ -74,14 +76,14 @@ def completeTransfer (j : Json) : Bool :=
 def readStage? (j : Json) : Option CanonGlobal :=
   if !(onlyKeys j ["id", "country", "schema", "year", "entity", "household", "transfers",
       "deAssessmentStage", "refereeRequest", "deSourceEndpointOrdinal", "deNeutralPITHost", "date"]) then none else
-  if strField j "deAssessmentStage" "" != "tariff19" ||
-      strField j "country" "DE" != "DE" || strField j "entity" "household" != "household" ||
-      strField j "schema" "global/2.0" != "global/2.0" || !noHouseholdFacts j then none else
-  let year := natField j "year" 0
+  if TaxKernel.K.«deAssessmentStage».str j "" != "tariff19" ||
+      TaxKernel.K.«country».str j "DE" != "DE" || TaxKernel.K.«entity».str j "household" != "household" ||
+      TaxKernel.K.«schema».str j "global/2.0" != "global/2.0" || !noHouseholdFacts j then none else
+  let year := TaxKernel.K.«year».nat j 0
   if year != 2025 && year != 2026 then none else
-  let id := match j.getObjVal? "id" with
+  let id := match j.getObjVal? TaxKernel.K.«id».name with
     | .ok (.str s) => s | .ok (.num n) => toString (numToInt n) | _ => ""
-  let ts := arrField j "transfers"
+  let ts := TaxKernel.K.«transfers».arr j
   if id.isEmpty || ts.isEmpty || !ts.toList.all completeTransfer then none else
     let hh : Canon := { id := id, year := year, adults := [], raw := Json.mkObj [] }
     some { id := id, year := year, household := hh, transfers := ts.toList.map parseTransfer, raw := j }
@@ -91,28 +93,28 @@ def output (g : CanonGlobal) : OutGlobal :=
     charges := AssessedEstate.charges g, benefits := 0, covered := [.estate], absent := [],
     gross := g.grossResources,
     notes := ["Separately stated ErbStG section 19 tariff stage before credits and elections; no PIT household supplied."],
-    unsupported := ["1100 PIT not computed (incomplete): this standalone assessed inheritance/gift tariff request supplies no PIT household."] }
+    unsupported := ["1100 PIT not computed (grade C): this standalone assessed inheritance/gift tariff request supplies no PIT household."] }
 
 private def ordinaryRentalInput? (args : List String) (j : Json) : Option Json := do
-  guard (strField j "entity" "household" == "household")
+  guard (TaxKernel.K.«entity».str j "household" == "household")
   let .obj fields := j | none
   guard (fields.toList.all fun (key, value) => ["id", "schema", "year", "entity", "household", "incomes"].contains key ||
     value == .null || value == .arr #[])
-  let home ← (j.getObjVal? "household").toOption
-  let incomeField := j.getObjValD "incomes"
+  let home ← (j.getObjVal? TaxKernel.K.«household».name).toOption
+  let incomeField := j.getObjValD TaxKernel.K.«incomes».name
   guard (incomeField == .null || incomeField.getArr?.isOk)
-  let records := (arrField j "incomes").toList
-  guard (records.all fun record => onlyKeys record ["kind", "amount"] && strField record "kind" == "rent" &&
-    (record.getObjValD "amount").getInt?.isOk && intField record "amount" ≥ 0)
-  let rent := intField home "rentalIncome"
-  let total := rent + (records.map (fun record => intField record "amount")).sum
+  let records := (TaxKernel.K.«incomes».arr j).toList
+  guard (records.all fun record => onlyKeys record ["kind", "amount"] && TaxKernel.K.«kind».str record == "rent" &&
+    (record.getObjValD TaxKernel.K.«amount».name).getInt?.isOk && TaxKernel.K.«amount».int record ≥ 0)
+  let rent := TaxKernel.K.«rentalIncome».int home
+  let total := rent + (records.map (fun record => TaxKernel.K.«amount».int record)).sum
   guard (rent ≥ 0 && total > 0)
-  let year := natField j "year" (natField home "year" 2025)
-  guard (year == natField home "year" year)
-  let (assessed, _) ← HouseholdConcepts.ordinarySeparateAssessment year args (home.setObjVal! "rentalIncome" (toJson total))
+  let year := TaxKernel.K.«year».nat j (TaxKernel.K.«year».nat home 2025)
+  guard (year == TaxKernel.K.«year».nat home year)
+  let (assessed, _) ← HouseholdConcepts.ordinarySeparateAssessment year args (home.setObjVal! TaxKernel.K.«rentalIncome».name (toJson total))
   -- EStG §§19,21,24 Nr.1(a),25(1): book the payment once as its recipient's income, never as contributory pay.
-  let persons := (arrField assessed "adults").map (fun person => person.setObjVal! "terminationPayment" (toJson (0 : Int)))
-  return j.setObjVal! "household" (home.setObjVal! "adults" (.arr persons))
+  let persons := (TaxKernel.K.«adults».arr assessed).map (fun person => person.setObjVal! TaxKernel.K.«terminationPayment».name (toJson (0 : Int)))
+  return j.setObjVal! TaxKernel.K.«household».name (home.setObjVal! TaxKernel.K.«adults».name (.arr persons))
 
 def assessedLine (dm : DatedModel) (args : List String) (lawDate : Option String) (text : String) : String :=
   match Json.parse text with
@@ -148,15 +150,15 @@ def line (dm : DatedModel) (args : List String) (lawDate : Option String) (text 
   match Json.parse text with
   | .error _ => elected
   | .ok j =>
-    let year := natField j "year" (natField (j.getObjValD "household") "year" 2025)
-    if !(year == 2025 || year == 2026) || strField j "entity" "household" != "household" then elected else
+    let year := TaxKernel.K.«year».nat j (TaxKernel.K.«year».nat (j.getObjValD TaxKernel.K.«household».name) 2025)
+    if !(year == 2025 || year == 2026) || TaxKernel.K.«entity».str j "household" != "household" then elected else
     let ordinaryArgs := (args.filter (· != "--32d6")) ++ ["--no-32d6"]
     let ordinary := assessedLine dm ordinaryArgs lawDate text
     match Json.parse elected, Json.parse ordinary with
     | .ok e, .ok o =>
-      match e.getObjVal? "byOecd", o.getObjVal? "byOecd" with
+      match e.getObjVal? TaxKernel.K.«byOecd».name, o.getObjVal? TaxKernel.K.«byOecd».name with
       | .ok (.obj _), .ok (.obj _) =>
-        if intField (e.getObjValD "byOecd") "1100" < intField (o.getObjValD "byOecd") "1100"
+        if TaxKernel.K.«1100».int (e.getObjValD TaxKernel.K.«byOecd».name) < TaxKernel.K.«1100».int (o.getObjValD TaxKernel.K.«byOecd».name)
         then elected else ordinary
       | _, _ => elected
     | _, _ => elected
@@ -166,7 +168,7 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
   let text ← input.getLine
   if text.isEmpty then return
   let text := text.trimAscii.toString
-  if !text.isEmpty then out.putStrLn (guardLine lawDate (RentalInterest.line (CorporateLossBalance.line (line dm args lawDate))) (← inputUseLine text))
+  if !text.isEmpty then out.putStrLn (TaxKernel.Global.withUnknownInputs text (guardLineOn (← TaxKernel.Global.CrossBorder.switchIO) lawDate (RentalInterest.line (CorporateLossBalance.line (line dm args lawDate))) (← inputUseLine (TaxKernel.Global.aliasLine text))))
   loop dm args lawDate input out
 
 def main (legacy : List String → IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 := do

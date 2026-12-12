@@ -4,14 +4,14 @@ import UsGlobal.CapitalX
 /-!
 # United States 2025: capital income and gains of households (1100), all disposals, stacked on the 1.x model
 
-Sources: 26 U.S.C. § 1 (h), § 121, § 1222 (Cornell LII, fetched 2026-11-21). § 1222: a "short-term capital
+Sources: 26 U.S.C. § 1 (h), § 121, § 1222 (Cornell LII, fetched 2026-11-21; `us/law/`). § 1222: a "short-term capital
 gain" is gain "from the sale or exchange of a capital asset held for not more than 1 year"; long-term above 1 year.
 § 1 (h) taxes net long-term gains at the preferential rates (the 1.x model's `capitalGains`, which holds long-term
 gains); short-term gains are ordinary income: routed into the 1.x model's `interest` (taxed at the ordinary rates as
 interest is: an accounting convention with the same tax). § 121 (b) (1): the gain on a principal residence "shall not
 exceed $250,000" of exclusion ($500,000 on certain joint returns): $250,000 is excluded per main-home sale, and
 $500,000 for a married couple (§ 121 (b) (2) (A): a joint return, either spouse meeting the ownership test and both the
-use test, taken as met; the federal model files married couples jointly).
+use test, taken as met; the federal model files married couples jointly). Grade B.
 -/
 
 namespace UsGlobal.Capital
@@ -52,6 +52,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String := when (g.entity != .company && !g.disposals.isEmpty) "long-term gains at the § 1 (h) rates of the 1.x model (unrecaptured § 1250 gain at 25 % and collectibles at 28 % not separated); short-term gains taxed as ordinary income via the 1.x interest field; long and short results netted separately at zero (no cross-netting, no carry-over); § 121 exclusion $250,000 per main-home sale, $500,000 for a married couple (§ 121 (b) (2) (A), joint return) (ownership test from heldMonths, 24 months; use test taken as met for a main home); California taxes gains as ordinary income in the 1.x model"
   ++ when (g.entity != .company && CapitalX.hasUntaxedIncome g) "additional income items other than interest, dividends and rent: not taxed by this family" ++ when (CapitalX.isExtended g) CapitalX.note
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (addAll { id := "x", household := { id := "x" }, disposals := [{ kind := .realEstate, proceeds := 500, cost := 200, heldMonths := 30 }, { kind := .unlistedShares, proceeds := 300, cost := 100, heldMonths := 6 }] }).capitalGains == 300
 #guard (addAll { id := "x", household := { id := "x" }, disposals := [{ kind := .unlistedShares, proceeds := 300, cost := 100, heldMonths := 6 }] }).interest == 200
 #guard gainAfterHome { kind := .home, proceeds := 900000, cost := 500000, mainHome := true, heldMonths := 36 } == 150000

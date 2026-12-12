@@ -1,9 +1,9 @@
 import R4Common
 
 /-!
-# Somalia 2025: VAT (5111) and excises (5121) (generated from `R4/specs/so.json`)
+# Somalia 2025: VAT (5111) and excises (5121) (generated from `R4/specs/so.json` by `R4/tools/gen_country.py`)
 
-No usable 2025 text for these headings: Law 37 and the 2020 Inland Revenue law OCR held; not mapped. (CIT/WHT): Law No. 37 of 11 May 2025 (Income Tax Law, Somali text, of sharciga_cashuurta_dakhliga_37.pdf): First Schedule art. 3 and 5, art. 91-92, 105-106. The 2020 'Xeerarka Maaliyadda' held is the public financial management regulation (no tax rates).
+No usable 2025 text for these headings: Law 37 and the 2020 Inland Revenue law OCR held; not mapped in this pass. Pass 10 (CIT/WHT): Law No. 37 of 11 May 2025 (Income Tax Law, Somali text, OCR `world/B10-anglophone-africa/so/law/law37_ocr.txt` of sharciga_cashuurta_dakhliga_37.pdf): First Schedule art. 3 and 5, art. 91-92, 105-106. The 2020 'Xeerarka Maaliyadda' held is the public financial management regulation (no tax rates).
 
 
 

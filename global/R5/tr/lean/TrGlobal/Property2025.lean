@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /- Emlak Vergisi Kanunu 1319 articles7/8,17/18 and29(4), actual held
 official Mevzuat PDF read; 2025 tax year and supplied assessment facts.
@@ -22,7 +24,7 @@ existing separate computation and all other families are preserved.
 namespace TrGlobal.Property2025
 open Lean TaxKernel TaxKernel.Global
 
-def propertyClass (g : CanonGlobal) : String := strField g.raw "trPropertyClassConfirmed"
+def propertyClass (g : CanonGlobal) : String := TaxKernel.K.«trPropertyClassConfirmed».str g.raw
 
 /- Art. 16: "arazisinin (arsalar hariç) toplam vergi değerinin 10.000 Türk
 Lirası Arazi Vergisinden müstesnadır"; "mükellef ile eş ve velayet altındaki
@@ -32,21 +34,21 @@ statutory TRY 10,000 amount for the tax year. -/
 def article16Ready (g : CanonGlobal) : Bool :=
   g.household.adults.length == 1 && !g.household.married &&
     g.household.children.isEmpty &&
-    boolField g.raw "trPropertyWithinMunicipalityConfirmed" &&
-    boolField g.raw "trPropertyArticle16MunicipalAggregateConfirmed" &&
-    boolField g.raw "trPropertyArticle16Threshold10000Confirmed"
+    TaxKernel.K.«trPropertyWithinMunicipalityConfirmed».bool g.raw &&
+    TaxKernel.K.«trPropertyArticle16MunicipalAggregateConfirmed».bool g.raw &&
+    TaxKernel.K.«trPropertyArticle16Threshold10000Confirmed».bool g.raw
 
 /- Q16 (2026-11-27): art. 16 exempts TRY 10,000 of the TOTAL tax value of a taxpayer's arazi in one municipality
 (with the spouse's and the children's), so it is given once, not per parcel. An input that states
 `trLandNoArticle16ReliefConfirmed` (the amount is not available to this parcel) and does not claim the aggregate is
 taxed on the whole value at the art. 18 rate; it needs none of the art. 16 confirmations. -/
 def noArticle16Relief (g : CanonGlobal) : Bool :=
-  boolField g.raw "trLandNoArticle16ReliefConfirmed" &&
-    !boolField g.raw "trPropertyArticle16MunicipalAggregateConfirmed"
+  TaxKernel.K.«trLandNoArticle16ReliefConfirmed».bool g.raw &&
+    !TaxKernel.K.«trPropertyArticle16MunicipalAggregateConfirmed».bool g.raw
 
 def enabled (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
-  let v := intField g.raw "trPropertyValueBeforeRoundingConfirmed" (-1)
+  let d := TaxKernel.K.«date».str g.raw
+  let v := TaxKernel.K.«trPropertyValueBeforeRoundingConfirmed».int g.raw (-1)
   let cl := propertyClass g
   let kind := if cl == "residential" then AssetKind.home else if cl == "other_building" then .realEstate else .land
   g.year == 2025 && g.entity == .household && g.assets.length == 1 &&
@@ -58,10 +60,10 @@ def enabled (g : CanonGlobal) : Bool :=
     (cl == "residential" || cl == "other_building" || cl == "arazi" || cl == "arsa") &&
     g.assets.all (fun a => a.kind == kind && a.assessed == v && a.person == 0) &&
     (g.raw.getObjValAs? Bool "metropolitan").isOk &&
-    boolField g.raw "trOtherTaxCompleteFacts" && boolField g.raw "trOtherTaxRules2025Confirmed" &&
-    boolField g.raw "trPropertyNoOtherReliefsConfirmed" &&
-    boolField g.raw "trPropertyFullYearFullInterestConfirmed" &&
-    boolField g.raw "trPropertyNoNewBuildingMinimumConfirmed" &&
+    TaxKernel.K.«trOtherTaxCompleteFacts».bool g.raw && TaxKernel.K.«trOtherTaxRules2025Confirmed».bool g.raw &&
+    TaxKernel.K.«trPropertyNoOtherReliefsConfirmed».bool g.raw &&
+    TaxKernel.K.«trPropertyFullYearFullInterestConfirmed».bool g.raw &&
+    TaxKernel.K.«trPropertyNoNewBuildingMinimumConfirmed».bool g.raw &&
     (cl != "arazi" || article16Ready g || noArticle16Relief g)
 
 /- 2026, municipal land tax. Art. 18: "Arazi vergisinin oranı binde bir,
@@ -75,8 +77,8 @@ Art. 12: "Türkiye sınırları içinde bulunan arazi ve arsalar"; art. 13:
 "Belediye ve mücavir alan sınırları dışında bulunan arazi" subject to its
 stated exceptions. This narrow branch requires an in-municipality parcel. -/
 def enabled26 (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
-  let v := intField g.raw "trPropertyValueBeforeRoundingConfirmed" (-1)
+  let d := TaxKernel.K.«date».str g.raw
+  let v := TaxKernel.K.«trPropertyValueBeforeRoundingConfirmed».int g.raw (-1)
   let cl := propertyClass g
   g.year == 2026 && g.entity == .household && g.assets.length == 1 &&
     g.purchases.isEmpty && g.transfers.isEmpty && g.disposals.isEmpty &&
@@ -84,17 +86,17 @@ def enabled26 (g : CanonGlobal) : Bool :=
     0 <= v && (cl == "arazi" || cl == "arsa") &&
     g.assets.all (fun a => a.kind == .land && a.assessed == v && a.person == 0) &&
     (g.raw.getObjValAs? Bool "metropolitan").isOk &&
-    boolField g.raw "trOtherTaxCompleteFacts" && boolField g.raw "trOtherTaxRules2026Confirmed" &&
-    boolField g.raw "trProperty2026ValueAfterTransitionConfirmed" &&
-    boolField g.raw "trPropertyLocatedInTurkeyConfirmed" &&
-    boolField g.raw "trPropertyWithinMunicipalityConfirmed" &&
-    boolField g.raw "trProperty2026TaxpayerConfirmed" &&
-    boolField g.raw "trPropertyNoOtherReliefsConfirmed" &&
-    boolField g.raw "trPropertyFullYearFullInterestConfirmed" &&
+    TaxKernel.K.«trOtherTaxCompleteFacts».bool g.raw && TaxKernel.K.«trOtherTaxRules2026Confirmed».bool g.raw &&
+    TaxKernel.K.«trProperty2026ValueAfterTransitionConfirmed».bool g.raw &&
+    TaxKernel.K.«trPropertyLocatedInTurkeyConfirmed».bool g.raw &&
+    TaxKernel.K.«trPropertyWithinMunicipalityConfirmed».bool g.raw &&
+    TaxKernel.K.«trProperty2026TaxpayerConfirmed».bool g.raw &&
+    TaxKernel.K.«trPropertyNoOtherReliefsConfirmed».bool g.raw &&
+    TaxKernel.K.«trPropertyFullYearFullInterestConfirmed».bool g.raw &&
     (cl != "arazi" || article16Ready g || noArticle16Relief g)
 
 def base (g : CanonGlobal) : Int :=
-  (pos (intField g.raw "trPropertyValueBeforeRoundingConfirmed") / 1000) * 1000
+  (pos (TaxKernel.K.«trPropertyValueBeforeRoundingConfirmed».int g.raw) / 1000) * 1000
 
 /- Art. 16: "arazisinin (arsalar hariç) toplam vergi değerinin 10.000 Türk
 Lirası Arazi Vergisinden müstesnadır"; the confirmed one-parcel amount is
@@ -105,7 +107,7 @@ def taxableBase (g : CanonGlobal) : Int :=
 def amount (g : CanonGlobal) : Int :=
   let cl := propertyClass g
   let bp := if cl == "arsa" then 30 else if cl == "other_building" then 20 else 10
-  divR .down (taxableBase g * bp * (if boolField g.raw "metropolitan" then 2 else 1)) BP
+  divR .down (taxableBase g * bp * (if TaxKernel.K.«metropolitan».bool g.raw then 2 else 1)) BP
 
 def statute : String := "EVK1319articles7/8,17/18,29(4); confirmed2025classification/metropolitan/wholeinterest/nootherreliefs;1000TRYassessment/1TRYtaxfractionsignored; https://www.mevzuat.gov.tr/mevzuatmetin/1.4.1319.pdf"
 
@@ -118,7 +120,7 @@ def familyWith (citation : String) (f : Family) : Family :=
         citation ++ "; EVK1319 art.16 confirmed municipal aggregate/TRY10000 exemption" else citation
       if propertyClass g == "arazi" || propertyClass g == "arsa" then
         cs ++ [charge .propertyRecurrent "Emlak vergisi (arazi/arsa)"
-          (intField g.raw "trPropertyValueBeforeRoundingConfirmed") (fun _ => taxableBase g)
+          (TaxKernel.K.«trPropertyValueBeforeRoundingConfirmed».int g.raw) (fun _ => taxableBase g)
           (fun _ => amount g) (level := .local) (event := "asset 1") (statute := landCitation)]
       else cs.map fun c => if c.oecd == .propertyRecurrent then
         { c with base := base g, relieved := base g, gross := amount g, credit := 0, due := amount g, statute := citation }

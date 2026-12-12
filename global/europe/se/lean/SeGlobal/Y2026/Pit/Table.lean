@@ -1,6 +1,6 @@
 import SeGlobal.Y2026.Pit.Assess
 
--- Copied from the vendored 1.x `SETax/Table.lean` (namespace SETax26); only the
+-- Copied from the vendored 1.x `SETax/Table.lean` by y2026/tools/pit_copy.py (namespace SETax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The withholding tables (allmänna skattetabeller 2025) as the statute applied to a band
@@ -16,7 +16,7 @@ service-avgift" (8).
 
 So a cell is `person` (the statute model) run with kommun = T − 1,16 % and begravning = 1,16 %, divided by 12 and
 rounded down. Checked against all 6 734 monthly rows × columns 1, 2, 3, 6 of Skatteverket's open data (every cell
-equal; `test set/table_check.py`).
+equal; `harness/table_check.py`).
 -/
 
 namespace SETax26

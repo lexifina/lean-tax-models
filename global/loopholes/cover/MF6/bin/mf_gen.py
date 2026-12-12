@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """mf_gen.py <region/cc> [--cfgdir MF|MF2|MF3] [--check --out FILE]: write <Ns>/MF.lean from the country's MF config
 and point Main.lean at <Ns>.MF.dated (keeps Main.lean.preMF). One generator for every MF layer (MF6, 2026-11-25): the
-config is cover/MF3/work/cfg/<cc>.json, else cover/MF2/..., else cover/MF/... (the's copy is the
+config is cover/MF3/work/cfg/<cc>.json, else cover/MF2/..., else cover/MF/... (the latest reviewer's copy is the
 country's config); the header, doc fields and layout follow the generator version of that directory, so a
 regeneration reproduces the live MF.lean byte for byte (cover/MF6/work/regen.txt). --check writes the text to --out
 and touches nothing else. Config: {"doc": "...", "fixes": [{kind, ...}], "foldRecords": [kinds]?}; kinds:
@@ -274,7 +274,7 @@ def wrapCit (m : GlobalModel) (f : Family) : Family :=
     gc_field = ""
     if gcs:
         items = " ++ ".join(f"(if {yrs(x)} then [{q(x['note'])}] else [])" for x in gcs)
-        gc_def = ("/-- Headings whose tax this model does not compute from a statute (incomplete), listed in `unsupported` so that "
+        gc_def = ("/-- Headings whose tax this model does not compute from a statute (grade C), listed in `unsupported` so that "
                   "no reader takes the year's 0 for the law. -/" + chr(10) +
                   f"def gradeC (m : GlobalModel) : List String := {items}" + chr(10))
         gc_field = ", unsupported := fun args g => m.unsupported args g ++ gradeC m"

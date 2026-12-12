@@ -1,9 +1,11 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # United Arab Emirates 2025: no personal income tax on wages; employee pension (nationals) and ILOE premium (all)
 
-Sources read 2026-11-20, except the Federal Law 7/1999 scan verified 2026-11-27:
+Sources read 2026-11-20 (held in `ae/law/`), except the Federal Law 7/1999 scan verified 2026-11-27:
 * Federal Decree-Law No. 47 of 2022 on the Taxation of Corporations and Businesses, as amended (MoF consolidated
   English text, mof.gov.ae, `fdl47-2022_ct_en.pdf`): art. 11(3)(c) "A natural person who conducts a Business or
   Business Activity in the State" is a Resident Person; art. 11(6) the Cabinet specifies "the categories of Business
@@ -18,7 +20,7 @@ Sources read 2026-11-20, except the Federal Law 7/1999 scan verified 2026-11-27:
   working for an employer as of the date of its implementation"; art. 1 "The Insured: Every Emirati working for an
   employer"; art. 3(1) age not less than 18; art. 4(1)(a) "Monthly contributions born by the insured, in the value
   of (11%)"; art. 5(2) private sector: "not less than Dh3,000 ... with a maximum of Dh70,000".
-* Federal Law No. 7 of 1999, GPSSA Arabic scan dated 2022-03-25,
+* Federal Law No. 7 of 1999, GPSSA Arabic scan dated 2022-03-25, `world/B15-no-pit/ae/law/fl7-1999_ar.pdf`,
   SHA-256 `37dfb7124f0d18a8625194504d0e9af27df7ce82afeeaf16a30e312db01b6b22`. Art. 1, p. 8: private-sector
   contract salary («الأجر الذي يحدده عقد العمل»); the Minister may revise the limits with board approval
   («ويجوز للوزير بعد موافقة مجلس الإدارة تعديل الحد الأدنى والحد الأقصى»). Art. 2(1), p. 10: insured share.
@@ -75,7 +77,7 @@ January («في شهر يناير من كل سنة») or joining-month contract 
 months due for this year, not months since hire: FL 7/1999 art. 10(b) excludes a fractional final
 month; FDL 57/2023 art. 11(3) counts part of a month as a month. Both are supplied per insured. -/
 def privatePension? (lawYear : String) (adultRaw : Lean.Json) : Option Int := do
-  let profile ← (adultRaw.getObjVal? "aePrivatePension").toOption
+  let profile ← (adultRaw.getObjVal? TaxKernel.K.«aePrivatePension».name).toOption
   let salary ← (profile.getObjValAs? Nat "monthlySalary").toOption
   let months ← (profile.getObjValAs? Nat "contributionMonths").toOption
   guard (months ≤ 12)
@@ -97,7 +99,7 @@ def out (c : Canon) : Out :=
   -- FDL 57/2023 arts. 2(2)(a), 20(5): one insured, one law. Without aePensionLaw the employee share follows a supplied
   -- gpssaScheme ("7" = FL 7/1999), the classification the employer share (AeGlobal.gpssaScheme) reads (OWN5, 29 Nov 2026).
   let lawYear := (c.str? "aePensionLaw").getD (if c.str? "gpssaScheme" == some "7" then "1999" else "2023")
-  let adultsRaw := arrField c.raw "adults"
+  let adultsRaw := TaxKernel.K.«adults».arr c.raw
   let profiles := c.adults.zipIdx.map fun (adult, index) =>
     (adult, if c.str? "emirate" == some "abudhabi" then none
             else adultsRaw[index]? >>= privatePension? lawYear)

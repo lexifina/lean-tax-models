@@ -1,17 +1,17 @@
 {
- "about": "CFC attribution rules for corporate owners in countries that xrules.json cfc does not table (xrules.json wins for a country in both). Same fields as xrules.json cfc (controlBp, income passive|all, lowTaxBelowBp, lowTaxBelowRatioBp x domesticRateBp, substanceExempt[EU|EEA]) plus passiveShareMinBp (the rule applies only when passive income is at least that share of the entity's profit) and exemptStates (ISO codes of states whose companies are not attributed). Control is counted through chains by the composer (F4). Not tabled, with the reason: IE, LU, MT, EE, LV, SK, MU (ATAD model B: only income from non-genuine arrangements run by people in the parent's state is attributed: a scenario has no such fact); EG, AZ, MV, UZ (provision not known well enough to table without reading it).",
+ "about": "ENG2: CFC attribution rules for corporate owners in countries that xrules.json cfc does not table (xrules.json wins for a country in both). Same fields as xrules.json cfc (controlBp, income passive|all, lowTaxBelowBp, lowTaxBelowRatioBp x domesticRateBp, substanceExempt[EU|EEA]) plus passiveShareMinBp (the rule applies only when passive income is at least that share of the entity's profit) and exemptStates (ISO codes of states whose companies are not attributed). Control is counted through chains by the composer (F4). Not tabled, with the reason: IE, LU, MT, EE, LV, SK, MU (ATAD model B: only income from non-genuine arrangements run by people in the parent's state is attributed: a scenario has no such fact); EG, AZ, MV, UZ (provision not known well enough to table without reading it).",
  "rules": {
   "IT": [
    {
     "controlBp": 5001,
     "income": "all",
     "statute": "TUIR art. 167 c. 1-2 (controllo), c. 4 (tassazione effettiva inferiore al 15 %, D.Lgs. 209/2023, e oltre un terzo dei proventi passivi), c. 5 (esimente: attività economica effettiva), c. 6 (imputazione dei redditi)",
-    "read": "verdict 'partly' of the statute verifier (D.P.R. 22 dicembre 1986, n. 917 (TUIR) art. 167(1)-(10), current text; https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1986-12-22;917~art167!vig=; read 2026-11-26). The main row parameters are supported. The statute’s effective-tax computation uses current and deferred tax over accounting profit before tax, and its low-tax procedure includes an alternative verification against half the Italian tax where the ordinary computation is not verified; a single absolute `lowTaxBelowBp` does not express that detail. The statutory substance escape requires personnel, equipment, assets, and premises; the composer’s boolean economicActivity flag is a broader proxy. Indirect holdings and proportionate attribution are explicit in art. 167(2), (6).",
+    "read": "ENG3: verdict 'partly' of the statute verifier (D.P.R. 22 dicembre 1986, n. 917 (TUIR) art. 167(1)-(10), current text; https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1986-12-22;917~art167!vig=; read 2026-11-26). The main row parameters are supported. The statute’s effective-tax computation uses current and deferred tax over accounting profit before tax, and its low-tax procedure includes an alternative verification against half the Italian tax where the ordinary computation is not verified; a single absolute `lowTaxBelowBp` does not express that detail. The statutory substance escape requires personnel, equipment, assets, and premises; the composer’s boolean economicActivity flag is a broader proxy. Indirect holdings and proportionate attribution are explicit in art. 167(2), (6).",
     "lowTaxBelowBp": 1500,
     "passiveShareMinBp": 3334,
     "substanceExempt": true,
     "eng3Before": {},
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -20,9 +20,9 @@
     "controlBp": 5001,
     "income": "all",
     "statute": "Lei 12.973/2014 arts. 76-77 (a parcela do ajuste do valor do investimento em controlada no exterior equivalente aos lucros é computada no lucro real em 31 de dezembro, qualquer que seja a tributação no exterior)",
-    "read": "read on planalto.gov.br/ccivil_03/_ato2011-2014/2014/lei/l12973.htm on 2026-11-26 (fetch tool, second half of the page): art. 76 (sub-accounts per controlled company abroad), art. 77 caput and § 1 (the adjustment equal to the profits earned in the period before income tax is computed in the parent's profit: no test of the kind of income or of the foreign tax level), art. 78 (consolidation until 2029, Lei 15.079/2024, not for companies in favoured-tax jurisdictions or with own active income under 80 %). Parameters agree. Not modelled: art. 78 consolidation, the oil and gas exclusions of art. 77 §§ 3-5",
-    "readBefore": "not re-read against the official text",
-    "verify": "right"
+    "read": "ENG4: read on planalto.gov.br/ccivil_03/_ato2011-2014/2014/lei/l12973.htm on 2026-11-26 (fetch tool, second half of the page): art. 76 (sub-accounts per controlled company abroad), art. 77 caput and § 1 (the adjustment equal to the profits earned in the period before income tax is computed in the parent's profit: no test of the kind of income or of the foreign tax level), art. 78 (consolidation until 2029, Lei 15.079/2024, not for companies in favoured-tax jurisdictions or with own active income under 80 %). Parameters agree. Not modelled: art. 78 consolidation, the oil and gas exclusions of art. 77 §§ 3-5",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
+    "verify": "right (ENG4)"
    }
   ],
   "KR": [
@@ -30,14 +30,14 @@
     "controlBp": 1000,
     "income": "all",
     "statute": "Law for the Coordination of International Tax Affairs art. 27 (retained earnings of a specified foreign corporation whose tax burden is 70 % or less of the top corporate rate of 24 %, deemed distributed to a resident holding 10 % or more), art. 28 (active business with fixed facilities excepted)",
-    "read": "verdict 'partly' of the statute verifier (국제조세조정에 관한 법률 arts. 27-34; https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=280389&lsId=000603&chrClsCd=010202&efYd=20260102&urlMode=lsInfoP; read 2026-11-26). Official current Act text fetched from the Korean National Law Information Center via the public lsInfoR.do content request for Act 280389 (effective 2026-01-02); art. 27 applies when actual foreign tax is no more than its formula. The table's 70%-of-24% test is directionally consistent, but equality is included by statutory 이하 and the strict below field misses it. Ownership is not a general 10% control test alone: the foreign company must be related to the contributing resident; Art. 27(2) separately sets 10% attribution ownership and includes special-related residents. Art. 28(1) also exempts retained income below a decree-set de-minimis amount; Art. 28(2) has substantive fixed-facility exemption, while Art. 29 recaptures specified business and passive-income cases. The boolean substanceExempt cannot express those limitations. Attribution concerns distributable retained earnings, not g",
+    "read": "ENG4: verdict 'partly' of the statute verifier (국제조세조정에 관한 법률 arts. 27-34; https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=280389&lsId=000603&chrClsCd=010202&efYd=20260102&urlMode=lsInfoP; read 2026-11-26). Official current Act text fetched from the Korean National Law Information Center via the public lsInfoR.do content request for Act 280389 (effective 2026-01-02); art. 27 applies when actual foreign tax is no more than its formula. The table's 70%-of-24% test is directionally consistent, but equality is included by statutory 이하 and the strict below field misses it. Ownership is not a general 10% control test alone: the foreign company must be related to the contributing resident; Art. 27(2) separately sets 10% attribution ownership and includes special-related residents. Art. 28(1) also exempts retained income below a decree-set de-minimis amount; Art. 28(2) has substantive fixed-facility exemption, while Art. 29 recaptures specified business and passive-income cases. The boolean substanceExempt cannot express those limitations. Attribution concerns distributable retained earnings, not g",
     "lowTaxBelowRatioBp": 7001,
     "domesticRateBp": 2400,
     "substanceExempt": true,
     "eng3Before": {
      "lowTaxBelowRatioBp": 7000
     },
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -46,7 +46,7 @@
     "controlBp": 5000,
     "income": "passive",
     "statute": "ITAA 1936 Part X: s. 340 (control: five or fewer Australian 1 % entities with 50 %), s. 384-385 (attributable income: adjusted tainted income where the active income test is failed), s. 456 (inclusion); companies resident in a listed country (Income Tax Assessment (1936 Act) Regulation 2015: CA, FR, DE, JP, NZ, GB, US) are attributed only eligible designated concession income: not attributed here",
-    "read": "verdict 'partly' of the statute verifier (Income Tax Assessment Act 1936 ss. 340, 349-357, 384-386, 456, 456A; https://www.legislation.gov.au/C1936A00027/latest/text; read 2026-11-26). The 50% threshold is correct as the general control test, and §§352-357 provide chain tracing and attribution percentages. There is no general low-tax test; active-income and tainted-income rules define attribution. The listed-country codes in `exemptStates` are not blanket exemptions: s.385 still attributes eligible designated concession income and certain other specified amounts, so the table's full-country exclusion is wrong. `exemptStates: []` avoids that false full exemption, but the schema cannot encode listed-country calculations. Control also needs the associate-inclusive 50% group and conditional 40% tests, which a single owner's `controlBp` cannot represent. Foreign accrual tax relief is separately limited (including s.456A), not a simple universal credit.",
+    "read": "ENG3: verdict 'partly' of the statute verifier (Income Tax Assessment Act 1936 ss. 340, 349-357, 384-386, 456, 456A; https://www.legislation.gov.au/C1936A00027/latest/text; read 2026-11-26). The 50% threshold is correct as the general control test, and §§352-357 provide chain tracing and attribution percentages. There is no general low-tax test; active-income and tainted-income rules define attribution. The listed-country codes in `exemptStates` are not blanket exemptions: s.385 still attributes eligible designated concession income and certain other specified amounts, so the table's full-country exclusion is wrong. `exemptStates: []` avoids that false full exemption, but the schema cannot encode listed-country calculations. Control also needs the associate-inclusive 50% group and conditional 40% tests, which a single owner's `controlBp` cannot represent. Foreign accrual tax relief is separately limited (including s.456A), not a simple universal credit.",
     "exemptStates": [],
     "eng3Before": {
      "exemptStates": [
@@ -59,7 +59,7 @@
       "US"
      ]
     },
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -68,7 +68,7 @@
     "controlBp": 5000,
     "income": "passive",
     "statute": "Ley 27/2014 art. 100.1 (participación del 50 % o más; impuesto extranjero inferior al 75 % del español), 100.3 (rentas pasivas imputables), 100.16 (no en la UE/EEE con motivos económicos válidos y actividad)",
-    "read": "verdict 'partly' of the statute verifier (Ley 27/2014 del Impuesto sobre Sociedades art. 100(1)-(10), (16); https://www.boe.es/buscar/act.php?id=BOE-A-2014-12328#a100; read 2026-11-26). Control and the 75%-of-Spanish-tax test are right; Art. 100(6) expressly traces indirect participation. `income: passive` misses the all-income branch in Art. 100(2); `income: all` would in turn over-apply it because that branch depends on lack of organization and has valid-reason/group exceptions. Art. 100(4) adds a 15% passive-income de-minimis threshold, except for the specified related-party service category, so `passiveShareMinBp:1500` is a partial correction only. Art. 100(16) provides a qualified EU/EEA economic-activity exception; the boolean substance flag cannot express its conditions. Foreign tax credit is confirmed by Art. 100(10).",
+    "read": "ENG3: verdict 'partly' of the statute verifier (Ley 27/2014 del Impuesto sobre Sociedades art. 100(1)-(10), (16); https://www.boe.es/buscar/act.php?id=BOE-A-2014-12328#a100; read 2026-11-26). Control and the 75%-of-Spanish-tax test are right; Art. 100(6) expressly traces indirect participation. `income: passive` misses the all-income branch in Art. 100(2); `income: all` would in turn over-apply it because that branch depends on lack of organization and has valid-reason/group exceptions. Art. 100(4) adds a 15% passive-income de-minimis threshold, except for the specified related-party service category, so `passiveShareMinBp:1500` is a partial correction only. Art. 100(16) provides a qualified EU/EEA economic-activity exception; the boolean substance flag cannot express its conditions. Foreign tax credit is confirmed by Art. 100(10).",
     "lowTaxBelowRatioBp": 7500,
     "domesticRateBp": 2500,
     "substanceExemptEEA": true,
@@ -76,7 +76,7 @@
      "passiveShareMinBp": null
     },
     "passiveShareMinBp": 1500,
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -85,7 +85,7 @@
     "controlBp": 5000,
     "income": "passive",
     "statute": "UU Pajak Penghasilan pasal 18 ayat (2); PMK 107/PMK.03/2017 jo. PMK 93/PMK.03/2019 (penyertaan 50 % atau lebih pada badan usaha luar negeri nonbursa: dividen dianggap diperoleh atas penghasilan pasif tertentu)",
-    "read": "not re-read against the official text"
+    "read": "not re-read against the official text in ENG2: parameters as the engineer knows the provision"
    }
   ],
   "TR": [
@@ -93,11 +93,11 @@
     "controlBp": 5000,
     "income": "all",
     "statute": "Kurumlar Vergisi Kanunu madde 7 (kontrol edilen yabancı kurum: en az % 50 iştirak; gayrisafi hasılatın % 25 veya fazlası pasif; % 10'dan az vergi yükü; kazancın tamamı)",
-    "read": "verdict 'partly' of the statute verifier (5520 sayılı Kurumlar Vergisi Kanunu art. 7(1)-(5); https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5520.pdf; read 2026-11-26). Official legislation PDF, Kanun No. 5520, art. 7. The table fields for 50% control, 25% passive-revenue share, below-10% tax burden and all retained profits match the main test. Art. 7(1)(c) also requires gross revenue above the equivalent of 100,000 YTL in foreign currency; the table has no de-minimis revenue field. Art. 7(2) measures total tax burden using art. 5(1)(b), and art. 7(3) takes the highest control percentage during the period. There is no substance escape or listed-state test in art. 7. Art. 7(5) avoids taxing again the previously taxed portion when later distributed; it is not a general shareholder foreign-tax-credit provision. No corrected table-field object can encode the turnover floor and detailed tax-burden calculation.",
+    "read": "ENG4: verdict 'partly' of the statute verifier (5520 sayılı Kurumlar Vergisi Kanunu art. 7(1)-(5); https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5520.pdf; read 2026-11-26). Official legislation PDF, Kanun No. 5520, art. 7. The table fields for 50% control, 25% passive-revenue share, below-10% tax burden and all retained profits match the main test. Art. 7(1)(c) also requires gross revenue above the equivalent of 100,000 YTL in foreign currency; the table has no de-minimis revenue field. Art. 7(2) measures total tax burden using art. 5(1)(b), and art. 7(3) takes the highest control percentage during the period. There is no substance escape or listed-state test in art. 7. Art. 7(5) avoids taxing again the previously taxed portion when later distributed; it is not a general shareholder foreign-tax-credit provision. No corrected table-field object can encode the turnover floor and detailed tax-burden calculation.",
     "lowTaxBelowBp": 1000,
     "passiveShareMinBp": 2500,
     "eng3Before": {},
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -106,12 +106,12 @@
     "controlBp": 5001,
     "income": "all",
     "statute": "Ustawa o CIT art. 24a ust. 3 pkt 3 (ponad 50 % udziałów; co najmniej 33 % przychodów pasywnych; podatek faktycznie zapłacony niższy o co najmniej 25 % od podatku polskiego), ust. 16 (rzeczywista działalność w UE/EOG)",
-    "read": "verdict 'partly' of the statute verifier (Ustawa o podatku dochodowym od osób prawnych (CIT Act) art. 24a; https://eli.gov.pl/api/acts/DU/2023/2805/text.html; read 2026-11-26). The cited official consolidated CIT Act supports the row's >50% control, 33% passive-income share, all-income tax base, 75%-of-19% comparison, and EEA substantive-activity exception in art. 24a(17). Equality is included by 'lower by at least 25%', so strict below 75% misses the boundary; 7501 represents it at basis-point precision. The input describes only art. 24a(3)(3): art. 24a(3)(1)-(2) separately covers listed tax-haven jurisdictions and jurisdictions lacking a tax-information treaty, without the same three-part test. The genuine-activity exception has detailed premises, personnel, decision-making and risk criteria, not a blanket substance switch. Art. 24a(11) also reduces tax for qualifying lower-tier CFC taxes; indirect and factual control rules require more than the simple percentage field. These alternatives and limits are not fully represented by the row.",
+    "read": "ENG4: verdict 'partly' of the statute verifier (Ustawa o podatku dochodowym od osób prawnych (CIT Act) art. 24a; https://eli.gov.pl/api/acts/DU/2023/2805/text.html; read 2026-11-26). The cited official consolidated CIT Act supports the row's >50% control, 33% passive-income share, all-income tax base, 75%-of-19% comparison, and EEA substantive-activity exception in art. 24a(17). Equality is included by 'lower by at least 25%', so strict below 75% misses the boundary; 7501 represents it at basis-point precision. The input describes only art. 24a(3)(3): art. 24a(3)(1)-(2) separately covers listed tax-haven jurisdictions and jurisdictions lacking a tax-information treaty, without the same three-part test. The genuine-activity exception has detailed premises, personnel, decision-making and risk criteria, not a blanket substance switch. Art. 24a(11) also reduces tax for qualifying lower-tier CFC taxes; indirect and factual control rules require more than the simple percentage field. These alternatives and limits are not fully represented by the row.",
     "lowTaxBelowRatioBp": 7501,
     "domesticRateBp": 1900,
     "passiveShareMinBp": 3300,
     "substanceExemptEEA": true,
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly",
     "eng3Before": {
      "lowTaxBelowRatioBp": 7500
@@ -123,7 +123,7 @@
     "controlBp": 5000,
     "income": "all",
     "statute": "CIR 92 art. 185/2 (loi du 22 décembre 2023: revenus passifs non distribués d'une société étrangère contrôlée à plus de 50 % dont l'impôt est inférieur à la moitié de l'impôt belge; exception d'activité économique substantielle)",
-    "read": "verdict 'partly' of the statute verifier (Loi du 25 décembre 2017 portant réforme de l’impôt des sociétés, art. 20 (inserting CIR 92 art. 185/2, §§ 1-2); https://www.ejustice.just.fgov.be/cgi/article_body.pl?language=fr&caller=summary&pub_date=17-12-29&numac=2017014414; read 2026-11-26). Partly: lowTaxBelowRatioBp 5000 × domesticRateBp 2500 matches the strict half-rate test. controlBp 5001 misses the inclusive 50% capital/profit tests; use 5000. income=passive is not the statutory category: the rule is function/arrangement based and may reach active or passive profit; all is only the closest current selector and still over-attributes without a non-genuine-arrangement/key-functions test. substanceExempt=true is not a general foreign-entity-substance exemption; the statute tests assets, risks and key functions tied to the Belgian taxpayer, which the boolean cannot express. Article 185/2 allows indirect control. The official page is the promulgated insertion; no de-minimis, state-list or standalone tax-credit condition is stated there.",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Loi du 25 décembre 2017 portant réforme de l’impôt des sociétés, art. 20 (inserting CIR 92 art. 185/2, §§ 1-2); https://www.ejustice.just.fgov.be/cgi/article_body.pl?language=fr&caller=summary&pub_date=17-12-29&numac=2017014414; read 2026-11-26). Partly: lowTaxBelowRatioBp 5000 × domesticRateBp 2500 matches the strict half-rate test. controlBp 5001 misses the inclusive 50% capital/profit tests; use 5000. income=passive is not the statutory category: the rule is function/arrangement based and may reach active or passive profit; all is only the closest current selector and still over-attributes without a non-genuine-arrangement/key-functions test. substanceExempt=true is not a general foreign-entity-substance exemption; the statute tests assets, risks and key functions tied to the Belgian taxpayer, which the boolean cannot express. Article 185/2 allows indirect control. The official page is the promulgated insertion; no de-minimis, state-list or standalone tax-credit condition is stated there.",
     "lowTaxBelowRatioBp": 5000,
     "domesticRateBp": 2500,
     "substanceExempt": false,
@@ -132,7 +132,7 @@
      "income": "passive",
      "substanceExempt": true
     },
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -141,14 +141,14 @@
     "controlBp": 5000,
     "income": "passive",
     "statute": "Ley de Impuesto a las Ganancias (t.o. 2019) art. 130 inc. f) (participación del 50 % o más; rentas pasivas de al menos el 50 % de los ingresos; impuesto efectivamente ingresado inferior al 75 % del argentino)",
-    "read": "verdict 'partly' of the statute verifier (Ley de Impuesto a las Ganancias (t.o. Decreto 824/2019) art. 130(f)(2)-(4), (last paragraph), arts. 73, 165-167; https://www.argentina.gob.ar/normativa/nacional/decreto-824-2019-332890/texto; read 2026-11-26). controlBp=5000 matches the basic 50% level, but family/related aggregation, factual control and the separate 30%-Argentine-source passive-investment asset trigger are not expressible by that field. lowTaxBelowRatioBp=7500 is right; passiveShareMinBp=5000 is right for the passive-income branch. domesticRateBp=3500 is only the top nominal company rate: art. 73 is progressive and art. 130(f)(4) compares the tax that would actually apply under the law, not one fixed 35% scalar. `income:all` is overbroad; only qualifying passive or specified related-party results are attributed, corrected to passive as the closest supported category. No broad substance exemption: lack of organisation is itself an inclusion trigger. Indirect participations are covered. The specific resident financial institution, insurer and mutual-fund exceptions in art. 130(f)(4) remain outside the fields.",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Ley de Impuesto a las Ganancias (t.o. Decreto 824/2019) art. 130(f)(2)-(4), (last paragraph), arts. 73, 165-167; https://www.argentina.gob.ar/normativa/nacional/decreto-824-2019-332890/texto; read 2026-11-26). controlBp=5000 matches the basic 50% level, but family/related aggregation, factual control and the separate 30%-Argentine-source passive-investment asset trigger are not expressible by that field. lowTaxBelowRatioBp=7500 is right; passiveShareMinBp=5000 is right for the passive-income branch. domesticRateBp=3500 is only the top nominal company rate: art. 73 is progressive and art. 130(f)(4) compares the tax that would actually apply under the law, not one fixed 35% scalar. `income:all` is overbroad; only qualifying passive or specified related-party results are attributed, corrected to passive as the closest supported category. No broad substance exemption: lack of organisation is itself an inclusion trigger. Indirect participations are covered. The specific resident financial institution, insurer and mutual-fund exceptions in art. 130(f)(4) remain outside the fields.",
     "lowTaxBelowRatioBp": 7500,
     "domesticRateBp": 3500,
     "passiveShareMinBp": 5000,
     "eng7Before": {
      "income": "all"
     },
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -157,12 +157,12 @@
     "controlBp": 2500,
     "income": "all",
     "statute": "Inkomstskattelagen 39 a kap. 2 § (innehav om minst 25 %), 5 § (lågbeskattad: under 55 % av svensk bolagsskatt), 7 a § (verklig etablering inom EES), 13 § (delägarens andel av överskottet)",
-    "read": "verdict 'partly' of the statute verifier (Inkomstskattelagen (1999:1229) ch. 39 a §§ 2-7a, 13; Avräkningslagen (1986:468) ch. 3 § 1; https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/inkomstskattelag-19991229_sfs-1999-1229/#K39aP2; read 2026-11-26). Official current texts from Riksdagen. The 25% ownership, 55%-of-domestic-tax comparison, all low-taxed income attribution, EEA real-activity concept and proportionate foreign tax credit are supported. Indirect ownership is computed by multiplying capital stakes along the chain and taking the lowest voting stake; connected persons aggregate. The row omits the area-specific exclusions and exceptions in Bilaga 39 a (IL ch. 39a §7), so its `exemptStates` list is missing. EEA exclusion in §7a requires commercially justified real establishment, necessary local premises/equipment and qualified personnel making independent operational decisions; the boolean substanceExemptEEA is broader than this test. Section 5 applies only to positive net income and disregards foreign tax that is credited or may be credited to the shareholder under foreign law. The specific Swedish foreign credit is in Avräkn",
+    "read": "ENG4: verdict 'partly' of the statute verifier (Inkomstskattelagen (1999:1229) ch. 39 a §§ 2-7a, 13; Avräkningslagen (1986:468) ch. 3 § 1; https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/inkomstskattelag-19991229_sfs-1999-1229/#K39aP2; read 2026-11-26). Official current texts from Riksdagen. The 25% ownership, 55%-of-domestic-tax comparison, all low-taxed income attribution, EEA real-activity concept and proportionate foreign tax credit are supported. Indirect ownership is computed by multiplying capital stakes along the chain and taking the lowest voting stake; connected persons aggregate. The row omits the area-specific exclusions and exceptions in Bilaga 39 a (IL ch. 39a §7), so its `exemptStates` list is missing. EEA exclusion in §7a requires commercially justified real establishment, necessary local premises/equipment and qualified personnel making independent operational decisions; the boolean substanceExemptEEA is broader than this test. Section 5 applies only to positive net income and disregards foreign tax that is credited or may be credited to the shareholder under foreign law. The specific Swedish foreign credit is in Avräkn",
     "lowTaxBelowRatioBp": 5500,
     "domesticRateBp": 2060,
     "substanceExemptEEA": true,
     "eng3Before": {},
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -171,7 +171,7 @@
     "controlBp": 5001,
     "income": "passive",
     "statute": "KStG § 10a (1)-(5) (Hinzurechnungsbesteuerung: beherrschte ausländische Körperschaft, Passiveinkünfte über ein Drittel, tatsächliche Steuerbelastung nicht mehr als 12,5 %; Substanzausnahme)",
-    "read": "verdict 'partly' of the statute verifier (Körperschaftsteuergesetz 1988 § 10a(1)-(5), (9), (11); https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004569; read 2026-11-26). Partly: controlBp 5001, income passive, passiveShareMinBp 3334 and substanceExempt true match the >50%, passive-only, >1/3 and substance conditions; indirect holdings match. lowTaxBelowBp 1251 is stale: the current official RIS text is <15%, so with compose.py comparing integer ETR strictly below the field it must be 1500. §10a(11) list trigger is omitted; listed=EU is the intended selector but the live xrules lists table currently has no EU lowTax list. The statute groups the controlling corporation with affiliated entities meeting statutory 25% links; the generic corporate row does not express aggregation across separate related owners. Credit is application-based under §10a(9)(3), not a row field.",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Körperschaftsteuergesetz 1988 § 10a(1)-(5), (9), (11); https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004569; read 2026-11-26). Partly: controlBp 5001, income passive, passiveShareMinBp 3334 and substanceExempt true match the >50%, passive-only, >1/3 and substance conditions; indirect holdings match. lowTaxBelowBp 1251 is stale: the current official RIS text is <15%, so with compose.py comparing integer ETR strictly below the field it must be 1500. §10a(11) list trigger is omitted; listed=EU is the intended selector but the live xrules lists table currently has no EU lowTax list. The statute groups the controlling corporation with affiliated entities meeting statutory 25% links; the generic corporate row does not express aggregation across separate related owners. Credit is application-based under §10a(9)(3), not a row field.",
     "lowTaxBelowBp": 1500,
     "passiveShareMinBp": 3334,
     "substanceExempt": true,
@@ -180,7 +180,7 @@
      "listed": null
     },
     "listed": "EU",
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -189,12 +189,12 @@
     "controlBp": 5000,
     "income": "all",
     "statute": "Skatteloven § 10-60 (norsk-kontrollert: minst 50 %), § 10-63 (lavskatteland: under to tredjedeler av norsk skatt), § 10-64 (unntak: reell etablering i EØS), § 10-61 (andel av overskuddet)",
-    "read": "verdict 'partly' of the statute verifier (Skatteloven §§ 10-60 to 10-68; foreign tax credit §§ 16-20(2), 16-21; https://lovdata.no/dokument/NL/lov/1999-03-26-14/%C2%A710-60; read 2026-11-26). The row’s 50% control, two-thirds tax comparison, all-income attribution and EEA activity escape are directionally right. It omits the year-start/year-end and carry-forward control tests in § 10-62, and the separate treaty exemption where income is not mainly passive in § 10-64(a). Section 10-64(b) requires genuine EEA establishment/activity and information-exchange authority, not a bare substance flag. The two-thirds comparison is on tax over aggregate profits, not a headline rate. Foreign tax credit is proportional under §§ 16-20(2) and capped by § 16-21; § 10-67 also addresses later distributions. Table fields cannot encode the control timing or treaty-income limitation.",
+    "read": "ENG4: verdict 'partly' of the statute verifier (Skatteloven §§ 10-60 to 10-68; foreign tax credit §§ 16-20(2), 16-21; https://lovdata.no/dokument/NL/lov/1999-03-26-14/%C2%A710-60; read 2026-11-26). The row’s 50% control, two-thirds tax comparison, all-income attribution and EEA activity escape are directionally right. It omits the year-start/year-end and carry-forward control tests in § 10-62, and the separate treaty exemption where income is not mainly passive in § 10-64(a). Section 10-64(b) requires genuine EEA establishment/activity and information-exchange authority, not a bare substance flag. The two-thirds comparison is on tax over aggregate profits, not a headline rate. Foreign tax credit is proportional under §§ 16-20(2) and capped by § 16-21; § 10-67 also addresses later distributions. Table fields cannot encode the control timing or treaty-income limitation.",
     "lowTaxBelowRatioBp": 6667,
     "domesticRateBp": 2200,
     "substanceExemptEEA": true,
     "eng3Before": {},
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -203,13 +203,13 @@
     "controlBp": 5001,
     "income": "passive",
     "statute": "Selskabsskatteloven § 32 (datterselskab under bestemmende indflydelse hvis CFC-indkomst udgør mere end 1/3 af den samlede indkomst: datterselskabets indkomst medregnes; ingen lavskattetest)",
-    "read": "verdict 'partly' of the statute verifier (Selskabsskatteloven (Consolidation Act No. 279 of 13 March 2025) § 32(1)-(2), (5)-(7), (11), (13)-(16); https://www.retsinformation.dk/eli/lta/2025/279/xml; read 2026-11-26). Partly: controlBp 5001, passiveShareMinBp 3334 and absence of a low-tax field match the >50%, >one-third and no-low-tax tests. income=all is overbroad because §32(5) limits the attributed base to listed CFC-income categories; passive is the closest available selector but the composer’s passive classifier does not reproduce every statutory category. The row does not encode the >one-third related-party transaction test for financial subsidiaries, the substance conditions for certain IP income, tax-group and investment/pension exclusions, or aggregation of related holders at the statutory 25% links. Direct/indirect control and foreign-tax relief are statutory; the composer traces chains and generally passes underlying tax as a credit, but the row has no credit setting.",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Selskabsskatteloven (Consolidation Act No. 279 of 13 March 2025) § 32(1)-(2), (5)-(7), (11), (13)-(16); https://www.retsinformation.dk/eli/lta/2025/279/xml; read 2026-11-26). Partly: controlBp 5001, passiveShareMinBp 3334 and absence of a low-tax field match the >50%, >one-third and no-low-tax tests. income=all is overbroad because §32(5) limits the attributed base to listed CFC-income categories; passive is the closest available selector but the composer’s passive classifier does not reproduce every statutory category. The row does not encode the >one-third related-party transaction test for financial subsidiaries, the substance conditions for certain IP income, tax-group and investment/pension exclusions, or aggregation of related holders at the statutory 25% links. Direct/indirect control and foreign-tax relief are statutory; the composer traces chains and generally passes underlying tax as a credit, but the row has no credit setting.",
     "passiveShareMinBp": 3334,
     "eng7Before": {
      "income": "all",
      "passiveShareMinBp": 3334
     },
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -218,11 +218,11 @@
     "controlBp": 5001,
     "income": "passive",
     "statute": "Estatuto Tributario arts. 882-893 (entidades controladas del exterior: las rentas pasivas se entienden realizadas por el residente controlante en proporción a su participación)",
-    "read": "verdict 'partly' of the statute verifier (Estatuto Tributario arts. 882-886, 892-893; https://normograma.dian.gov.co/dian/compilacion/docs/estatuto_tributario.htm; read 2026-11-26). The row’s 50.01% owner-level threshold is wrong for the 10% inclusion threshold in art. 883; corrected controlBp=1000. The model still cannot represent the separate resident-group control test/presumption in art. 882. income=passive is supported; the statute has category-specific active-income exceptions and art. 885 presumes all income passive only when passive income is at least 80% of total. No ordinary low-tax rate gate. Arts. 886 and 892 provide proportional attribution and foreign tax relief; no blanket substance exemption is stated. decision: the verifier's controlBp 1000 is the inclusion threshold of art. 883 (residents holding at least 10 %), while art. 882 asks that the entity be controlled by one or more Colombian residents: tabled as ownerMinBp 1000 with controlBp 5001 over the residents together (patch 7, switch eng4o); the presumption of control for low-tax jurisdictions (art. 882 par. 2) is not built.",
+    "read": "ENG4: verdict 'partly' of the statute verifier (Estatuto Tributario arts. 882-886, 892-893; https://normograma.dian.gov.co/dian/compilacion/docs/estatuto_tributario.htm; read 2026-11-26). The row’s 50.01% owner-level threshold is wrong for the 10% inclusion threshold in art. 883; corrected controlBp=1000. The model still cannot represent the separate resident-group control test/presumption in art. 882. income=passive is supported; the statute has category-specific active-income exceptions and art. 885 presumes all income passive only when passive income is at least 80% of total. No ordinary low-tax rate gate. Arts. 886 and 892 provide proportional attribution and foreign tax relief; no blanket substance exemption is stated. ENG4 decision: the verifier's controlBp 1000 is the inclusion threshold of art. 883 (residents holding at least 10 %), while art. 882 asks that the entity be controlled by one or more Colombian residents: tabled as ownerMinBp 1000 with controlBp 5001 over the residents together (patch 7, switch eng4o); the presumption of control for low-tax jurisdictions (art. 882 par. 2) is not built.",
     "eng3Before": {
      "controlBp": 5001
     },
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly",
     "ownerMinBp": 1000
    }
@@ -232,7 +232,7 @@
     "controlBp": 5001,
     "income": "passive",
     "statute": "Codul fiscal art. 40^5(1)-(11)",
-    "read": "verdict 'partly' of the statute verifier (Legea nr. 227/2015 privind Codul fiscal, art. 40^5(1)-(11) (not art. 40^4); https://legislatie.just.ro/Public/DetaliiDocument/171282; read 2026-11-26). Partly: controlBp 5001, lowTaxBelowRatioBp 5000 × domesticRateBp 1600 and income=passive are directionally right; direct/indirect holding and tax credit are in the statute. The statute citation art.40^4 is wrong (that article is GAAR); correct to 40^5. The table lacks the >one-third passive-income gate (composer needs passiveShareMinBp 3334 for the strict threshold). substanceExempt=true applies too broadly; exemption is only for substantial activity in EU/EEA, represent as substanceExemptEEA=true and disable general flag. §40^5(5)(b) excludes financial businesses unless >one-third of listed income comes from related-party dealings; not represented. Statutory association definitions exceed individual chain look-through; composer does not aggregate separate associated holders as this row stands. De minimis is the one-third income gate; no separate small-amount threshold stated.",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Legea nr. 227/2015 privind Codul fiscal, art. 40^5(1)-(11) (not art. 40^4); https://legislatie.just.ro/Public/DetaliiDocument/171282; read 2026-11-26). Partly: controlBp 5001, lowTaxBelowRatioBp 5000 × domesticRateBp 1600 and income=passive are directionally right; direct/indirect holding and tax credit are in the statute. The statute citation art.40^4 is wrong (that article is GAAR); correct to 40^5. The table lacks the >one-third passive-income gate (composer needs passiveShareMinBp 3334 for the strict threshold). substanceExempt=true applies too broadly; exemption is only for substantial activity in EU/EEA, represent as substanceExemptEEA=true and disable general flag. §40^5(5)(b) excludes financial businesses unless >one-third of listed income comes from related-party dealings; not represented. Statutory association definitions exceed individual chain look-through; composer does not aggregate separate associated holders as this row stands. De minimis is the one-third income gate; no separate small-amount threshold stated.",
     "lowTaxBelowRatioBp": 5000,
     "domesticRateBp": 1600,
     "substanceExempt": false,
@@ -244,7 +244,7 @@
     },
     "passiveShareMinBp": 3334,
     "substanceExemptEEA": true,
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -253,15 +253,16 @@
     "controlBp": 5001,
     "income": "all",
     "statute": "Income Tax Ordinance 2001 s. 109A (controlled foreign company: more than 50 % held by residents; tax paid below 60 % of the Pakistani tax; income attributed to resident shareholders)",
-    "read": "verdict 'partly' of the statute verifier (Income Tax Ordinance, 2001, § 109A(2)-(11), First Schedule Part I Division III; https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf; read 2026-11-26). Partly. controlBp 5001 captures the >50% resident-group limb, but §109A(2)(a) also has a separate >40% single-resident limb that cannot be combined exactly with that threshold. Add ownerMinBp 1000 for the §109A(6) per-resident inclusion floor; with controlBp this represents the group-control limb, but not the alternative. lowTaxBelowRatioBp 6000 is correct; domesticRateBp 2900 matches the ordinary company rate, though the statute computes actual Pakistani tax payable on the same income and the Schedule has special company classes. income=all is the attribution base once triggered, but table omits the >80%/principal-business active-income gate, exchange-traded-share exclusion, and PKR 10m de-minimis threshold. Direct/indirect control matches. Foreign credits reduce tax for the low-tax test; §§10-11 govern later distributions/credit, not a generic immediate row credit. FBR official consoli",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Income Tax Ordinance, 2001, § 109A(2)-(11), First Schedule Part I Division III; https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf; read 2026-11-26). Partly. controlBp 5001 captures the >50% resident-group limb, but §109A(2)(a) also has a separate >40% single-resident limb that cannot be combined exactly with that threshold. Add ownerMinBp 1000 for the §109A(6) per-resident inclusion floor; with controlBp this represents the group-control limb, but not the alternative. lowTaxBelowRatioBp 6000 is correct; domesticRateBp 2900 matches the ordinary company rate, though the statute computes actual Pakistani tax payable on the same income and the Schedule has special company classes. income=all is the attribution base once triggered, but table omits the >80%/principal-business active-income gate, exchange-traded-share exclusion, and PKR 10m de-minimis threshold. Direct/indirect control matches. Foreign credits reduce tax for the low-tax test; §§10-11 govern later distributions/credit, not a generic immediate row credit. FBR official consoli A3 (2026-12-11): re-read s. 109A in the FBR ITO 2001 'amended upto 30th June, 2026' (https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf): (2)(c) the company does not derive active business income; (3)(a) active if more than eighty percent of income does not include dividend, interest, property, capital gains, royalty, annuity, supply to an associate, intangibles, holding or investment income -> passiveShareMinBp 2000. Not representable in this table: (2)(a) the alternative 'more than forty percent ... by a single resident person' limb, (2)(d) shares traded on a recognised exchange, (7) CFC income below ten million Rupees treated as zero.",
     "lowTaxBelowRatioBp": 6000,
     "domesticRateBp": 2900,
     "eng7Before": {
      "ownerMinBp": null
     },
     "ownerMinBp": 1000,
-    "readBefore": "not re-read against the official text",
-    "verify": "partly"
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
+    "verify": "partly",
+    "passiveShareMinBp": 2000
    }
   ],
   "CZ": [
@@ -269,7 +270,7 @@
     "controlBp": 5001,
     "income": "passive",
     "statute": "Zákon o daních z příjmů § 38fa (ovládaná zahraniční společnost: přes 50 %; daň nižší než polovina české; zahrnované pasivní příjmy; výjimka podstatné hospodářské činnosti)",
-    "read": "verdict 'partly' of the statute verifier (Zákon č. 586/1992 Sb., o daních z příjmů, § 38fa(1)-(12), effective 1 August 2026; https://e-sbirka.gov.cz/sb/1992/586/2026-08-01#par_38fa; read 2026-11-26). Partly: controlBp 5001, lowTaxBelowRatioBp 5000 × domesticRateBp 2100, income=passive as a coarse proxy, and substanceExempt=true are right for the ordinary non-listed CFC rule. Direct/indirect interests match, but statutory associated-person aggregation (incl. 25% profit links) is not encoded in this row. §38fa(2) adds a distinct EU-list branch that attributes all income without the ordinary low-tax or substance tests; listed=EU is needed, but the current list data is absent and the engine cannot conditionally override income/substance on that listing. Statutory income classes exceed the engine passive classifier. No separate de-minimis threshold is stated. Statute source is the current official e-Sbírka version effective 2026-08-01, obtained from its public API; the held third-party mirror was not used as legal authority.",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Zákon č. 586/1992 Sb., o daních z příjmů, § 38fa(1)-(12), effective 1 August 2026; https://e-sbirka.gov.cz/sb/1992/586/2026-08-01#par_38fa; read 2026-11-26). Partly: controlBp 5001, lowTaxBelowRatioBp 5000 × domesticRateBp 2100, income=passive as a coarse proxy, and substanceExempt=true are right for the ordinary non-listed CFC rule. Direct/indirect interests match, but statutory associated-person aggregation (incl. 25% profit links) is not encoded in this row. §38fa(2) adds a distinct EU-list branch that attributes all income without the ordinary low-tax or substance tests; listed=EU is needed, but the current list data is absent and the engine cannot conditionally override income/substance on that listing. Statutory income classes exceed the engine passive classifier. No separate de-minimis threshold is stated. Statute source is the current official e-Sbírka version effective 2026-08-01, obtained from its public API; the held third-party mirror was not used as legal authority.",
     "lowTaxBelowRatioBp": 5000,
     "domesticRateBp": 2100,
     "substanceExempt": true,
@@ -277,7 +278,7 @@
      "listed": null
     },
     "listed": "EU",
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -286,7 +287,7 @@
     "controlBp": 2500,
     "income": "all",
     "statute": "CIRC art. 66.º (imputação de lucros de entidade não residente detida em pelo menos 25 % e sujeita a imposto inferior a 50 % do português; n.º 12: exclusão UE/EEE com atividade económica)",
-    "read": "verdict 'partly' of the statute verifier (Código do IRC (CIRC) art. 66(1), (3), (5)-(9), (11)-(14); art. 87(1) and Law 64/2025 art. 3(2); https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/CIRC_2R/Pages/irc66.aspx ; https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/CIRC_2R/Pages/irc87.aspx; read 2026-11-26). Partly: controlBp 2500 (inclusive 25%), lowTaxBelowRatioBp 5000, income=all and substanceExemptEEA=true are broadly right. domesticRateBp 2000 is stale: official AT CIRC art.87 and Law 64/2025 art.3(2) set 19% for 2026 tax periods, so update to 1900. The passive-income exclusion requires passiveShareMinBp 2501 (>25%) before all income is attributed. art.66(6)(a) has a ministerial listed-territory route; set listed=PT, but the live xrules lists table has no PT lowTax list, so list data is also needed. Related-party aggregation and indirect holdings are required by arts.66(13),(1); composer chains work, but separate associated holders are not aggregated by this row. The EEA substance gate is fact-specific, not a blanket economicActivity flag. CFC tax credit/double-tax relief appears in §§5,8-9; no separate monetary de-minimis threshold.",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Código do IRC (CIRC) art. 66(1), (3), (5)-(9), (11)-(14); art. 87(1) and Law 64/2025 art. 3(2); https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/CIRC_2R/Pages/irc66.aspx ; https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/CIRC_2R/Pages/irc87.aspx; read 2026-11-26). Partly: controlBp 2500 (inclusive 25%), lowTaxBelowRatioBp 5000, income=all and substanceExemptEEA=true are broadly right. domesticRateBp 2000 is stale: official AT CIRC art.87 and Law 64/2025 art.3(2) set 19% for 2026 tax periods, so update to 1900. The passive-income exclusion requires passiveShareMinBp 2501 (>25%) before all income is attributed. art.66(6)(a) has a ministerial listed-territory route; set listed=PT, but the live xrules lists table has no PT lowTax list, so list data is also needed. Related-party aggregation and indirect holdings are required by arts.66(13),(1); composer chains work, but separate associated holders are not aggregated by this row. The EEA substance gate is fact-specific, not a blanket economicActivity flag. CFC tax credit/double-tax relief appears in §§5,8-9; no separate monetary de-minimis threshold.",
     "lowTaxBelowRatioBp": 5000,
     "domesticRateBp": 1900,
     "substanceExemptEEA": true,
@@ -297,7 +298,7 @@
     },
     "listed": "PT",
     "passiveShareMinBp": 2501,
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -306,7 +307,7 @@
     "controlBp": 2500,
     "income": "all",
     "statute": "Laki ulkomaisten väliyhteisöjen osakkaiden verotuksesta (1217/1994) 2 § (määräysvalta vähintään 25 %; tosiasiallinen verotus alle 3/5 Suomen verosta), 2 a § (ETA-alueen todellinen sijoittautuminen), 4 §",
-    "read": "verdict 'partly' of the statute verifier (Laki ulkomaisten väliyhteisöjen osakkaiden verotuksesta 1217/1994, §§ 2(1)-(3), 3, 4, 6; https://www.finlex.fi/fi/lainsaadanto/1994/1217#sec_2; read 2026-11-26). Partly: controlBp 2500, lowTaxBelowRatioBp 6000 × domesticRateBp 2000, income=all and substanceExemptEEA=true match the main rule. Add ownerMinBp 1 to approximate the ≥25% control test aggregated across related holders while including each positive shareholder’s proportionate income; the live row currently tests each person against 25% alone. The composer only totals same-country holders, narrower than statutory associated entities/individuals, so this remains imperfect. §3 extends the substantive-activity exception beyond EEA to specified qualifying activities elsewhere; the EEA-only boolean omits that qualified branch. Direct/indirect chains and foreign-tax credits are in the law; the row has no credit/carry-forward field. Finlex’s official consolidated page identifies the Finnish text version current through 28 December 2023; no newer text was listed on the official page fetched 26 No",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Laki ulkomaisten väliyhteisöjen osakkaiden verotuksesta 1217/1994, §§ 2(1)-(3), 3, 4, 6; https://www.finlex.fi/fi/lainsaadanto/1994/1217#sec_2; read 2026-11-26). Partly: controlBp 2500, lowTaxBelowRatioBp 6000 × domesticRateBp 2000, income=all and substanceExemptEEA=true match the main rule. Add ownerMinBp 1 to approximate the ≥25% control test aggregated across related holders while including each positive shareholder’s proportionate income; the live row currently tests each person against 25% alone. The composer only totals same-country holders, narrower than statutory associated entities/individuals, so this remains imperfect. §3 extends the substantive-activity exception beyond EEA to specified qualifying activities elsewhere; the EEA-only boolean omits that qualified branch. Direct/indirect chains and foreign-tax credits are in the law; the row has no credit/carry-forward field. Finlex’s official consolidated page identifies the Finnish text version current through 28 December 2023; no newer text was listed on the official page fetched 26 No",
     "lowTaxBelowRatioBp": 6000,
     "domesticRateBp": 2000,
     "substanceExemptEEA": true,
@@ -314,7 +315,7 @@
      "ownerMinBp": null
     },
     "ownerMinBp": 1,
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -323,7 +324,7 @@
     "controlBp": 5001,
     "income": "passive",
     "statute": "Ley del Impuesto a la Renta arts. 111-113 (entidades controladas no domiciliadas: más del 50 %; país de baja o nula imposición o impuesto inferior al 75 % del peruano), art. 114 (rentas pasivas atribuibles)",
-    "read": "verdict 'partly' of the statute verifier (Texto Único Ordenado de la Ley del Impuesto a la Renta, Decreto Supremo 179-2004-EF, arts. 111-116-A; https://www.sunat.gob.pe/legislacion/renta/ley/capxiv.pdf; read 2026-11-26). Current official SUNAT consolidated Capítulo XIV text returned HTTP 200. The row's passive selector and >50% control level match in broad form, but the low-tax condition is inclusive, requiring the strict/floored composer threshold to be shifted to 7502; the row also omits the noncooperative/low-tax territory list (listed=PE, whose list data are absent), related-party aggregation, and the >20% passive-income gate. The 5 UIT de-minimis is a second conjunctive condition not representable by the table's fields; row is therefore only partly expressible. Statutory direct/indirect ownership tracing, proportional inclusion, foreign credit, and distribution relief exist but cannot all be represented by a CFC row.",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Texto Único Ordenado de la Ley del Impuesto a la Renta, Decreto Supremo 179-2004-EF, arts. 111-116-A; https://www.sunat.gob.pe/legislacion/renta/ley/capxiv.pdf; read 2026-11-26). Current official SUNAT consolidated Capítulo XIV text returned HTTP 200. The row's passive selector and >50% control level match in broad form, but the low-tax condition is inclusive, requiring the strict/floored composer threshold to be shifted to 7502; the row also omits the noncooperative/low-tax territory list (listed=PE, whose list data are absent), related-party aggregation, and the >20% passive-income gate. The 5 UIT de-minimis is a second conjunctive condition not representable by the table's fields; row is therefore only partly expressible. Statutory direct/indirect ownership tracing, proportional inclusion, foreign credit, and distribution relief exist but cannot all be represented by a CFC row.",
     "lowTaxBelowRatioBp": 7502,
     "domesticRateBp": 2950,
     "eng7Before": {
@@ -335,7 +336,7 @@
     "listed": "PE",
     "ownerMinBp": 1,
     "passiveShareMinBp": 2001,
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -344,7 +345,7 @@
     "controlBp": 2500,
     "income": "all",
     "statute": "Tax Code No. 214-VIII (2025), arts. 332-346",
-    "read": "verdict 'partly' of the statute verifier (Code of the Republic of Kazakhstan dated 18 July 2025 No. 214-VIII (Tax Code), arts. 332-335, 346; effective 2026; https://old.adilet.zan.kz/rus/docs/K2500000214; read 2026-11-26). Fetched the current official Adilet consolidated Russian text (HTTP 200, 5,432,376-byte page) from old.adilet.zan.kz; the new Tax Code effective in 2026 replaces the table's cited 2017 Code art. 294. controlBp=2500 correctly represents the inclusive 25% holding test; lowTaxBelowBp=1000 has the correct 10% threshold; income=all is one of the two statutory methods. The effective-rate measurement is not a one-year tax/profit ratio: it is the arithmetic average for the current and two preceding profitable periods, and each year's effective rate is the lower of current tax expense or tax paid divided by positive pre-tax financial profit. CFC status also independently follows registration in a preferential-tax state, for which listed=KZ is needed (the KZ list data are absent). The <20% passive-income exemption, separate 195-MCI exception, treaty/high-nominal-rate country exclusion, and the alt",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Code of the Republic of Kazakhstan dated 18 July 2025 No. 214-VIII (Tax Code), arts. 332-335, 346; effective 2026; https://old.adilet.zan.kz/rus/docs/K2500000214; read 2026-11-26). Fetched the current official Adilet consolidated Russian text (HTTP 200, 5,432,376-byte page) from old.adilet.zan.kz; the new Tax Code effective in 2026 replaces the table's cited 2017 Code art. 294. controlBp=2500 correctly represents the inclusive 25% holding test; lowTaxBelowBp=1000 has the correct 10% threshold; income=all is one of the two statutory methods. The effective-rate measurement is not a one-year tax/profit ratio: it is the arithmetic average for the current and two preceding profitable periods, and each year's effective rate is the lower of current tax expense or tax paid divided by positive pre-tax financial profit. CFC status also independently follows registration in a preferential-tax state, for which listed=KZ is needed (the KZ list data are absent). The <20% passive-income exemption, separate 195-MCI exception, treaty/high-nominal-rate country exclusion, and the alt",
     "lowTaxBelowBp": 1000,
     "eng7Before": {
      "statute": "Tax Code art. 294 (controlled foreign company: 25 % or more; effective rate below 10 %), art. 297 (profit included in the resident's income)",
@@ -353,7 +354,7 @@
     },
     "listed": "KZ",
     "passiveShareMinBp": 2000,
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -362,7 +363,7 @@
     "controlBp": 5001,
     "income": "passive",
     "statute": "Income Tax Act 2007 s. EX 1 (control: more than 50 %), EX 20B (attributable CFC amount: passive income), EX 21B (non-attributing active CFC: passive below 5 %), EX 22 (non-attributing Australian CFC)",
-    "read": "not re-read against the official text",
+    "read": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "passiveShareMinBp": 500,
     "exemptStates": [
      "AU"
@@ -374,7 +375,7 @@
     "controlBp": 5001,
     "income": "passive",
     "statute": "Κώδικας Φορολογίας Εισοδήματος (ν. 4172/2013) άρθρο 66 (ελεγχόμενη αλλοδαπή εταιρεία: άνω του 50 %· φόρος κάτω του 50 % του ελληνικού· άνω του 30 % παθητικά εισοδήματα· εξαίρεση ουσιαστικής δραστηριότητας ΕΕ/ΕΟΧ)",
-    "read": "not re-read against the official text",
+    "read": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "lowTaxBelowRatioBp": 5000,
     "domesticRateBp": 2200,
     "passiveShareMinBp": 3000,
@@ -386,14 +387,14 @@
     "controlBp": 5001,
     "income": "passive",
     "statute": "Tao. tv. 4. § 11. (ellenőrzött külföldi társaság: több mint 50 %; a megfizetett adó kisebb, mint a magyar adó különbözete; valódi gazdasági tevékenység kivétel), 8. § (1) f)",
-    "read": "verdict 'partly' of the statute verifier (1996. évi LXXXI. törvény a társasági adóról és az osztalékadóról, 4. § 11. pont a)-g), 8. § (1) f), 19. §, 28. § (3); https://net.jogtar.hu/jogszabaly?docid=99600081.tv; read 2026-11-26). The held current National Legislation Database text identifies its official source URL and was last archived 2026-11-21. controlBp 5001 and lowTaxBelowRatioBp 5000 × domesticRateBp 900 match the greater-than-50% test and the actual-tax-below-half-hypothetical-tax test. The all-income selector overstates the narrow non-genuine-arrangement/functional allocation base; passive is the closest available table selector but is not an exact legal definition. substanceExempt=true is only a rough proxy for the statutory exclusively-genuine-arrangements exception. The row has no fields for Hungary's additional profit/low-margin exclusions or functional apportionment. Direct/indirect interests and foreign-tax credit are present in statute and generic engine handling.",
+    "read": "ENG7: verdict 'partly' of the statute verifier (1996. évi LXXXI. törvény a társasági adóról és az osztalékadóról, 4. § 11. pont a)-g), 8. § (1) f), 19. §, 28. § (3); https://net.jogtar.hu/jogszabaly?docid=99600081.tv; read 2026-11-26). The held current National Legislation Database text identifies its official source URL and was last archived 2026-11-21. controlBp 5001 and lowTaxBelowRatioBp 5000 × domesticRateBp 900 match the greater-than-50% test and the actual-tax-below-half-hypothetical-tax test. The all-income selector overstates the narrow non-genuine-arrangement/functional allocation base; passive is the closest available table selector but is not an exact legal definition. substanceExempt=true is only a rough proxy for the statutory exclusively-genuine-arrangements exception. The row has no fields for Hungary's additional profit/low-margin exclusions or functional apportionment. Direct/indirect interests and foreign-tax credit are present in statute and generic engine handling.",
     "lowTaxBelowRatioBp": 5000,
     "domesticRateBp": 900,
     "substanceExempt": true,
     "eng7Before": {
      "income": "all"
     },
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -402,7 +403,7 @@
     "controlBp": 5000,
     "income": "all",
     "statute": "Податковий кодекс України ст. 39-2 (контрольована іноземна компанія: понад 50 %, або понад 10 % разом з іншими резидентами; звільнення при ефективній ставці не менше 13 % за наявності договору)",
-    "read": "verdict 'partly' of the statute verifier (Податковий кодекс України № 2755-VI, пп. 39-2.1.2, 39-2.2.1-2, 39-2.4.1-3, 170.13.2.4; https://zakon.rada.gov.ua/laws/show/2755-17/print; read 2026-11-26). Official Rada Tax Code text was held(official archive index says Rada print source, version 2026-10-12); the directly fetched official print URL returned HTTP 200. Current quoted wording is also present in the held official June 2025 plain-text edition. income=all is right for adjusted accounting profit after statutory adjustments, and lowTaxBelowBp=1300 matches the 18% base rate less five points, measured as current-year foreign tax expense divided by pre-tax accounting profit. Existing controlBp=5001 covers a sole holder above 50%, but misses the >10% owner/aggregate-at-least-50% rule; corrected controlBp=5000 and ownerMinBp=1001 approximate that alternative. passiveShareMinBp=5001 is required for the >50% tainted-income branch, with substanceExempt as a partial proxy for the substantial-functions/resources condition. The row cannot represent the treaty/i",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Податковий кодекс України № 2755-VI, пп. 39-2.1.2, 39-2.2.1-2, 39-2.4.1-3, 170.13.2.4; https://zakon.rada.gov.ua/laws/show/2755-17/print; read 2026-11-26). Official Rada Tax Code text was held on the build server (ptk_wb20261012.html, official archive index says Rada print source, version 2026-10-12); the directly fetched official print URL returned HTTP 200. Current quoted wording is also present in the held official June 2025 plain-text edition. income=all is right for adjusted accounting profit after statutory adjustments, and lowTaxBelowBp=1300 matches the 18% base rate less five points, measured as current-year foreign tax expense divided by pre-tax accounting profit. Existing controlBp=5001 covers a sole holder above 50%, but misses the >10% owner/aggregate-at-least-50% rule; corrected controlBp=5000 and ownerMinBp=1001 approximate that alternative. passiveShareMinBp=5001 is required for the >50% tainted-income branch, with substanceExempt as a partial proxy for the substantial-functions/resources condition. The row cannot represent the treaty/i",
     "lowTaxBelowBp": 1300,
     "eng7Before": {
      "controlBp": 5001,
@@ -413,7 +414,7 @@
     "ownerMinBp": 1001,
     "passiveShareMinBp": 5001,
     "substanceExempt": true,
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -422,7 +423,7 @@
     "controlBp": 5001,
     "income": "all",
     "statute": "ЗКПО чл. 47в-47д (контролирано чуждестранно дружество: над 50 %; платен данък под половината от българския; неразпределена печалба; изключение за съществена стопанска дейност)",
-    "read": "verdict 'partly' of the statute verifier (Ð—Ð°ÐºÐ¾Ð½ Ð·Ð° ÐºÐ¾Ñ€Ð¿Ð¾Ñ€Ð°Ñ‚Ð¸Ð²Ð½Ð¾Ñ‚Ð¾ Ð¿Ð¾Ð´Ð¾Ñ…Ð¾Ð´Ð½Ð¾ Ð¾Ð±Ð»Ð°Ð³Ð°Ð½Ðµ, Ñ‡Ð». 47Ð²-47Ð´ Ð¸ Â§ 1, Ñ‚. 84 Ð¾Ñ‚ Ð”Ð ; https://dv.parliament.bg/DVWeb/showMaterialDV.jsp?idMat=132294; read 2026-11-26). Read the promulgated CFC text in the official State Gazette, issue 98/27 Nov 2018 (Law amending the Corporate Income Tax Act, Â§4 inserting arts.47Ð²-47Ð´; official Gazette search/API page HTTP 200). The table's controlBp=5001, income=all, lowTaxBelowRatioBp=5000 and domesticRateBp=1000 correctly express the standalone threshold, all-profit inclusion, and strict half-rate low-tax threshold. substanceExempt=true matches the broad substantial-economic-activity exception; the composer counts ownership chains. The table has no ownerMinBp, so its control test misses aggregation with associated enterprises; 2500 is an approximation of the 25% association link, but the compositor's same-country aggregation is not identical to the statutory related-party graph. The Act also excludes entities not subject to profit corporate tax in their state of residence (art.47Ð²(4)), which has no dedicated row",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Ð—Ð°ÐºÐ¾Ð½ Ð·Ð° ÐºÐ¾Ñ€Ð¿Ð¾Ñ€Ð°Ñ‚Ð¸Ð²Ð½Ð¾Ñ‚Ð¾ Ð¿Ð¾Ð´Ð¾Ñ…Ð¾Ð´Ð½Ð¾ Ð¾Ð±Ð»Ð°Ð³Ð°Ð½Ðµ, Ñ‡Ð». 47Ð²-47Ð´ Ð¸ Â§ 1, Ñ‚. 84 Ð¾Ñ‚ Ð”Ð ; https://dv.parliament.bg/DVWeb/showMaterialDV.jsp?idMat=132294; read 2026-11-26). Read the promulgated CFC text in the official State Gazette, issue 98/27 Nov 2018 (Law amending the Corporate Income Tax Act, Â§4 inserting arts.47Ð²-47Ð´; official Gazette search/API page HTTP 200). The table's controlBp=5001, income=all, lowTaxBelowRatioBp=5000 and domesticRateBp=1000 correctly express the standalone threshold, all-profit inclusion, and strict half-rate low-tax threshold. substanceExempt=true matches the broad substantial-economic-activity exception; the composer counts ownership chains. The table has no ownerMinBp, so its control test misses aggregation with associated enterprises; 2500 is an approximation of the 25% association link, but the compositor's same-country aggregation is not identical to the statutory related-party graph. The Act also excludes entities not subject to profit corporate tax in their state of residence (art.47Ð²(4)), which has no dedicated row",
     "lowTaxBelowRatioBp": 5000,
     "domesticRateBp": 1000,
     "substanceExempt": true,
@@ -430,7 +431,7 @@
      "ownerMinBp": null
     },
     "ownerMinBp": 2500,
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -439,7 +440,7 @@
     "controlBp": 5001,
     "income": "passive",
     "statute": "Zakon o porezu na dobit, Äl. 30.b-30.c",
-    "read": "verdict 'partly' of the statute verifier (Zakon o porezu na dobit, Äl. 30.b(1)-(7), 30.c(1),(3); NN 106/2018; later amendments checked through NN 114/2023; https://narodne-novine.nn.hr/clanci/sluzbeni/2018_11_106_2061.html; read 2026-11-26). Official Narodne novine Gazette NN 106/2018 (direct page HTTP 200) inserted arts.30.b-30.c. The official 2019 amendment NN 121/2019, the 2020 amendments NN 32/2020 and 138/2020, and NN 114/2023 were fetched; the latter 2020/2023 acts do not amend the CFC articles, and 2019 adds a related-party use of art.30.b(7) for hybrid rules. Table controlBp=5001 matches a sole holder over 50%; add ownerMinBp=2500 as an approximation for the statute's 25%-associated-party aggregation, but the composer aggregates same-country holders rather than the legal related-party graph. income=passive, lowTaxBelowRatioBp=5000 and substanceExempt=true match the ordinary rule. Add passiveShareMinBp=3334 for the >1/3 income gate. The EU-list override in art.30.b(6) cannot be expressed by current table/composer fields: the passiveShareMinBp gate still runs for listed jurisdictions, and the existing EU.nonCooperative",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Zakon o porezu na dobit, Äl. 30.b(1)-(7), 30.c(1),(3); NN 106/2018; later amendments checked through NN 114/2023; https://narodne-novine.nn.hr/clanci/sluzbeni/2018_11_106_2061.html; read 2026-11-26). Official Narodne novine Gazette NN 106/2018 (direct page HTTP 200) inserted arts.30.b-30.c. The official 2019 amendment NN 121/2019, the 2020 amendments NN 32/2020 and 138/2020, and NN 114/2023 were fetched; the latter 2020/2023 acts do not amend the CFC articles, and 2019 adds a related-party use of art.30.b(7) for hybrid rules. Table controlBp=5001 matches a sole holder over 50%; add ownerMinBp=2500 as an approximation for the statute's 25%-associated-party aggregation, but the composer aggregates same-country holders rather than the legal related-party graph. income=passive, lowTaxBelowRatioBp=5000 and substanceExempt=true match the ordinary rule. Add passiveShareMinBp=3334 for the >1/3 income gate. The EU-list override in art.30.b(6) cannot be expressed by current table/composer fields: the passiveShareMinBp gate still runs for listed jurisdictions, and the existing EU.nonCooperative",
     "lowTaxBelowRatioBp": 5000,
     "domesticRateBp": 1800,
     "substanceExempt": true,
@@ -450,7 +451,7 @@
     },
     "ownerMinBp": 2500,
     "passiveShareMinBp": 3334,
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -459,7 +460,7 @@
     "controlBp": 5001,
     "income": "passive",
     "statute": "Pelno mokesčio įstatymas 39 str. (kontroliuojamasis užsienio vienetas: daugiau kaip 50 %; faktinis mokestis mažesnis nei 50 % Lietuvos; pasyviosios pajamos)",
-    "read": "verdict 'partly' of the statute verifier (Lietuvos Respublikos pelno mokesčio įstatymas, 2 str. 4² d.; 39 str. 1-3, 8-12 d.; https://e-seimas.lrs.lt/rs/actualedition/TAIS.157066/DgAjQLiwhn/; read 2026-11-26). The held official e-Seimas consolidation is effective from 2025-01-01 and is indexed to the official e-Seimas actualedition URL in ARCHIVE_INDEX.tsv (archive captured 2025-06-16).was attempted. controlBp=5001, income=passive, lowTaxBelowRatioBp=5000 × domesticRateBp=1600 are correct. The row misses the >1/3 passive-income gateway and the separate target-territory trigger; listed=LT needs current list data, which is not in xrules lists. substanceExemptEEA is too narrow because the statutory employees/assets actual-activity exception is not limited to EEA, though it applies only to the ordinary passive/low-tax branch and not the target-territory branch. ownerMinBp=1 approximates the related-person aggregation but the composer aggregates same-country owners, not only legally related holders. The five passive categories",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Lietuvos Respublikos pelno mokesčio įstatymas, 2 str. 4² d.; 39 str. 1-3, 8-12 d.; https://e-seimas.lrs.lt/rs/actualedition/TAIS.157066/DgAjQLiwhn/; read 2026-11-26). The held official e-Seimas consolidation is effective from 2025-01-01 and is indexed to the official e-Seimas actualedition URL in ARCHIVE_INDEX.tsv (archive captured 2025-06-16). Direct access to the official e-Seimas URL returned HTTP 403; no bypass was attempted. controlBp=5001, income=passive, lowTaxBelowRatioBp=5000 × domesticRateBp=1600 are correct. The row misses the >1/3 passive-income gateway and the separate target-territory trigger; listed=LT needs current list data, which is not in xrules lists. substanceExemptEEA is too narrow because the statutory employees/assets actual-activity exception is not limited to EEA, though it applies only to the ordinary passive/low-tax branch and not the target-territory branch. ownerMinBp=1 approximates the related-person aggregation but the composer aggregates same-country owners, not only legally related holders. The five passive categories",
     "lowTaxBelowRatioBp": 5000,
     "domesticRateBp": 1600,
     "substanceExemptEEA": true,
@@ -473,7 +474,7 @@
     "passiveShareMinBp": 3334,
     "listed": "LT",
     "substanceExempt": true,
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -482,7 +483,7 @@
     "controlBp": 5001,
     "income": "passive",
     "statute": "ZDDPO-2 čl. 67.i-67.k (nadzorovana tuja družba: več kot 50 %; dejansko plačani davek nižji od polovice slovenskega; pasivni dohodki; izjema znatne gospodarske dejavnosti)",
-    "read": "not re-read against the official text",
+    "read": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "lowTaxBelowRatioBp": 5000,
     "domesticRateBp": 2200,
     "substanceExempt": true
@@ -493,7 +494,7 @@
     "controlBp": 5000,
     "income": "all",
     "statute": "Lög um tekjuskatt nr. 90/2003, 57. gr. a (CFC: a.m.k. helmingur í eigu íslenskra aðila; tekjuskattur lægri en tveir þriðju hlutar þess íslenska; undanþága innan EES með raunverulega atvinnustarfsemi)",
-    "read": "verdict 'partly' of the statute verifier (Lög um tekjuskatt nr. 90/2003, 57. gr. a; https://www.althingi.is/lagas/nuna/2003090.html; read 2026-11-26). Held official Alþingi text of Act 90/2003 (version labelled Icelandic laws 1 September 2025) was read.was attempted. controlBp=5000 and income=all are consistent with minimum half ownership and pro-rata undistributed total profit; lowTaxBelowRatioBp=6667 × domesticRateBp=2000 encodes the correct two-thirds benchmark nominally, but the composer's floor plus strict-less-than comparison excludes 13.33% even though 13.33% is less than two-thirds of 20%; 6670 encodes the threshold for integer basis-point inputs. Add passiveShareMinBp=5001 for the treaty exception where asset income is principal. substanceExemptEEA=true captures only part of the safe harbour, which also includes EFTA and the Faroe Islands and a genuine activity and information availability test. Section 57a has an additional management-control trigger abs",
+    "read": "ENG7: verdict 'partly' of the statute verifier (Lög um tekjuskatt nr. 90/2003, 57. gr. a; https://www.althingi.is/lagas/nuna/2003090.html; read 2026-11-26). Held official Alþingi text of Act 90/2003 (version labelled Icelandic laws 1 September 2025) was read. A direct request to the official live page returned HTTP 403; no bypass was attempted. controlBp=5000 and income=all are consistent with minimum half ownership and pro-rata undistributed total profit; lowTaxBelowRatioBp=6667 × domesticRateBp=2000 encodes the correct two-thirds benchmark nominally, but the composer's floor plus strict-less-than comparison excludes 13.33% even though 13.33% is less than two-thirds of 20%; 6670 encodes the threshold for integer basis-point inputs. Add passiveShareMinBp=5001 for the treaty exception where asset income is principal. substanceExemptEEA=true captures only part of the safe harbour, which also includes EFTA and the Faroe Islands and a genuine activity and information availability test. Section 57a has an additional management-control trigger abs",
     "lowTaxBelowRatioBp": 6670,
     "domesticRateBp": 2000,
     "substanceExemptEEA": true,
@@ -502,7 +503,7 @@
      "passiveShareMinBp": null
     },
     "passiveShareMinBp": 5001,
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: parameters as the engineer knows the provision",
     "verify": "partly"
    }
   ],
@@ -515,7 +516,7 @@
     "passiveShareMinBp": 2001,
     "substanceExempt": false,
     "statute": "Налоговый кодекс РУз ст. 39 ч. 1, ст. 40 ч. 1 («доля участия которого в иностранной компании составляет более 25 процентов»; более 10 процентов, если доля всех резидентов более 50 процентов: not tabled), ст. 203 ч. 3 («обязан включить ее нераспределенную прибыль в состав своих доходов»), ст. 204 ч. 1 п. 2-3 (освобождение: доля пассивных доходов не более 20 процентов; эффективная ставка не менее ставки п. 12 ст. 337, 15 %), ст. 208",
-    "read": "ownuz 2026-11-26 (19:47 UTC, section 2): LexUz consolidated texts in force 2025-01-01 and 2026-01-01 (copies and sha256 in the request); Section VII in force since 2022-01-01. Tabled from the owner's quotations. Not tabled: the 10 % / 50 % collective-control limb, the offshore exception to the active-company exemption (art. 204 (2)), the non-profit and licensed bank / insurer exemptions.",
+    "read": "ownuz 2026-11-26 (cover/ENG15/REQUESTS.md 19:47 UTC, section 2): LexUz consolidated texts in force 2025-01-01 and 2026-01-01 (held copies and sha256 in the request); Section VII in force since 2022-01-01. Tabled by ENG15 from the owner's quotations. Not tabled: the 10 % / 50 % collective-control limb, the offshore exception to the active-company exemption (art. 204 (2)), the non-profit and licensed bank / insurer exemptions.",
     "addedBy": "ENG15",
     "proposedBy": "ownuz 2026-11-26"
    }
@@ -532,7 +533,7 @@
     "url": "https://legislation.mt/eli/sl/123.187/eng/pdf",
     "sha256": "ed39bc95c5f63e2bf65835c72958a0c949d941360712021ddf431060e3b2824d",
     "statute": "S.L.123.187 regulations 2(2), 3, 7(1)-(3) and 8(a)-(f); consolidated through L.N.29/2020: «An entity, or a permanent establishment of which the profits are not subject to tax or are exempt from tax shall be treated as a controlled foreign company where the following conditions are met». Control: Only for whole basis points: statutory ‘more than fifty per cent (50%)’ of votes, capital OR profit rights, directly/indirectly, alone or with associated enterprises (reg.3); separate PE limb, not an equity threshold on a branch Low tax: Twice actual foreign tax must be strictly lower than hypothetical Maltese tax computed under the Income Tax Acts, not half the headline rate on a foreign accounting base. Exclude the subsidiary PE specified in reg.7(1)(b). Scope: Reg.7(2): non-distributed income from the specified arrangements; the assets or risks depend on controlling taxpayer's significant people functions carried out in Malta. Neither all profits nor passive income as such. No categorical EU/EEA or foreign-substance exception. Exclusions: Reg.7(3): ‘accounting profits of no more than seven hundred and fifty thousand euro (€750,000), and non-trading income of no more than seventy-five thousand euro (€75,000)’ OR profits ‘no more than ten per cent (10%) of its operating costs’; omit specified out-of-country cost of goods sold and associated-enterprise payments. Calculation: Reg.8(a)-(f): arm's-length assets/functions amount, proportional participation, taxpayer period in which entity year ends, distributions/disposals previously included and credit for foreign tax under arts.77 and 82. These are regulation 8, not regulation 7(4).",
-    "read": "tabled from the MT owner's record (line 2738), as conditional attribution, not as an all or passive row: applies only when the scenario states `controllerFunctionsIncome` on the controlled company. The hypothetical Maltese tax is taken as the model's rate on the same profit.",
+    "read": "ENG24: tabled from the MT owner's record (cover/ENG18/REQUESTS.md line 2738), as conditional attribution, not as an all or passive row: applies only when the scenario states `controllerFunctionsIncome` on the controlled company. The hypothetical Maltese tax is taken as the model's rate on the same profit.",
     "addedBy": "eng24"
    }
   ],
@@ -549,7 +550,7 @@
     "url": "https://impotsdirects.public.lu/dam-assets/fr/legislation/LIR/texte-coordonn-en-vigueur-au-1er-janvier-2026-ver-08052026.pdf",
     "scope": "Ordinary fully taxable corporate controller/domestic PE and qualifying foreign entity or PE, on the same comparable taxable base with counterfactual IRC income above EUR200000 and no special IRC reduction; controllerFunctionsIncome must state actual undistributed net income from the statutory qualifying arrangements and controller functions/assets/risks, determined at arm’s length, with the principal tax-purpose condition satisfied. Votes/capital/profit control aggregation with associated enterprises, eligible operating-cost exclusions, CFC loss vintages, fiscal periods, prior-inclusion adjustments and foreign-tax credit conditions remain facts to represent; ordinary capital-ownership fixed scenario only. No generic passive-income or general economic-activity attribution. LU has no separate non-trading-income limb in its EUR750000 exemption, so exemptNonTradingMax is deliberately omitted.",
     "statute": "LIR164ter(1)(1): «soit détient une participation directe ou indirecte de plus de 50 pour cent des droits de vote»; also capital/profit rights, alone or with associated enterprises. For whole basis points, statutory more than50percent is controlBp5001. 164ter(1)(2): «est inférieur à la différence entre, d’une part, l'impôt sur le revenu des collectivités qui aurait été supporté ... et, d’autre part, l'impôt réel ... établi et payé»; actualTax < hypotheticalIRC-actualTax means actualTax < one-half hypotheticalIRC,5000bp. Exemptions164ter(1)(a): «réalise un bénéfice suivant le bilan commercial qui n’est pas supérieur à 750 000 euros»; or(b): «réalise un bénéfice suivant le bilan commercial qui ne dépasse pas 10 pour cent des coûts de fonctionnement»;10percent=1000bp, with statutory operating-cost exclusions. 164ter(3): «qui ne sont pas distribués au courant du même exercice d’exploitation au contribuable et qui proviennent de montages non authentiques mis en place essentiellement dans le but d’obtenir un avantage fiscal, sont à inclure dans le revenu net du contribuable». 164ter(4)(1): «sont limités aux montants générés par les actifs et les risques liés aux fonctions importantes assumées par le contribuable exerçant le contrôle» and arm’s-length articles56/56bis;164ter(4)(4): «le total des revenus nets à inclure dans le revenu net du contribuable est calculé au prorata de la participation». Hypothetical ordinary IRC under174(1)(3): «16 pour cent lorsque le revenu imposable dépasse 200 000 euros»;1600bp applies to IRC only, without municipal business tax/employment-fund surcharge.",
-    "read": "tabled from the owner's record (## LU, line 29)",
+    "read": "ENG25: tabled from the owner's record (cover/ENG24/REQUESTS.md ## LU, line 29)",
     "addedBy": "eng25"
    }
   ],
@@ -566,7 +567,7 @@
     "url": "https://www.revenue.ie/en/tax-professionals/documents/notes-for-guidance/tca/part35b.pdf",
     "scope": "Restricted greater-part capital/vote control by the same Irish controlling/chargeable company, actual arm’s-length Irish-functions attributable undistributed income and applicable arrangement conditions, CaseI attribution with correct matching-base corresponding Irish tax, full accounting periods, unlisted CFC residence and no QDTT/refunds/prior assessment/initial-period exemption; other control rights, CaseIII/IV/V rates, short periods, listed-country exemption disapplication, credits and later double-charge relief require their separate statutory facts, and this scope does not assert those facts from an empty foreign-company activity label.",
     "statute": "TCA1997 s835J(1)(a): “the greater part of the share capital or issued share capital ... or of the voting power” (5001bp is the strict greater-than-half limb for whole basis points, not the whole control test). s835R(3): “to the extent that such income can reasonably be attributed to relevant Irish activities”; s835R(4): “the amount that would be payable by persons dealing at arm’s length” and “UI x AP”. Current835T(2): “not less than the difference between” corresponding Irish corporation/QDTT tax and foreign tax/QDTT; with matching tax bases/noQDTT/refunds, charge requires2F<C, i.e. below5000bp of corresponding Irish tax. s835U(2): “less than 10 per cent of its relevant operating costs” (1000bp, strict). s835V(1)(a): “less than €750,000” AND “non-trading income is less than €75,000”; (b) “accounting profits are less than €75,000” (all strict). FA2018s27(2)(b): “commencing on or after 1 January 2019”; requested2025/2026window lies within this commencement, subject to current cited amendments.",
-    "read": "tabled from the owner's record (## IE, line 75; full participation only, see the supplement at line 140)",
+    "read": "ENG25: tabled from the owner's record (cover/ENG24/REQUESTS.md ## IE, line 75; full participation only, see the supplement at line 140)",
     "addedBy": "eng25"
    }
   ],
@@ -582,7 +583,7 @@
     "sha256": "8fb24f6a111dd07ad858c3fa36c814695797715a49f368b08051f0266672aede",
     "scope": "2026/27 law only; ETR branch only. S119(8)(c)(ii)-(iii) adds foreign-income territorial/remittance and financial/corporate secrecy alternatives, which need distinct facts. Membership is maximum of voting, income and capital rights with direct/indirect and associates under s119(3); bare own share may miss qualifying control. ‘passive’ may be used only to the extent it equals s20(1) investment income, after excluding s9-taxed income and deducting the foreign/non-resident taxes actually paid on that income before attribution; an automatic gross inclusion with a foreign-tax credit is not equivalent. Resident status, foreign entity residence, s119(6)-(7) later-dividend relief and period mapping also need handling. See period warning below.",
     "statute": "Income Tax Act 13/2026 s119(1): Botswana resident with ‘50 per cent or greater’ ‘membership interest held, directly or indirectly’ in a low tax entity includes attributed income A x B; A is resident percentage interest, B is total investment income excluding income taxed under s9. S119(2) reduces B by foreign income tax or non-resident tax paid on that investment income. S119(8)(c)(i): ‘has an effective corporate tax rate below 15 per cent’; the financial-accounting-profit denominator and paid or payable foreign income tax numerator are s119(8)(a).",
-    "read": "tabled from the owner's record (## BW, line 144)",
+    "read": "ENG25: tabled from the owner's record (cover/ENG24/REQUESTS.md ## BW, line 144)",
     "addedBy": "eng25"
    }
   ],
@@ -597,7 +598,7 @@
     "url": "https://static.slov-lex.sk/static/SK/ZZ/2003/595/20260101.html",
     "scope": "Actual resident SK legal-entity controller, foreign corporate entity, direct capital control, qualifying §17h(4)-(6) arrangements and arm-length attributable base, actual matching parent/CFC period ends and no prior inclusion. For the present numeric-rate subset the corresponding SK §§17-29 base equals the foreign profit, hypothetical taxable revenue exceeds5000000EUR and no special tax, exemption, relief or foreign-PE adjustment changes that ordinary24% tax. controllerFunctionsIncome must already be the taxable base attributable to THIS controller, with prior §17(5)(a) adjustments excluded; it is not all passive profit. Until the engine removes the additional ownership multiplication for SK, retained use must be confined to100% ownership. Other control alternatives/associated-person aggregation, foreign PE rules, differing taxable bases and paid-tax/credit/later relief require their statutory facts. Review horizon until2026-12-31 is not a repeal. §17h has no imported750000/75000/10% exemption.",
     "statute": "ZDP595/2003 §17h(1)(a): «má priamy podiel alebo nepriamy podiel na základnom imaní viac ako 50 %», alternatively voting/profit rights, alone or with associated persons; 5001 is the first whole basis point strictly above50%. §17h(1)(b): «je nižšia ako rozdiel medzi daňou z príjmov právnickej osoby kontrolovanej zahraničnej spoločnosti vypočítanou podľa § 17 až 29 a daňou z príjmov právnickej osoby, ktorú by platila kontrolovaná zahraničná spoločnosť v zahraničí»; F<C−F is2F<C, hence strictly below5000bp of the corresponding SK tax, only on matching tax bases. §17h(4): «ktoré nie sú skutočné a ktoré boli vykonané za účelom získania daňovej výhody», only to the extent not already adjusted under§17(5)(a). §17h(5): «ktorý vykonáva významné funkcie, ku ktorým tento majetok a riziká prislúchajú». §17h(6): «v tom rozsahu, v ktorom je priraditeľný k majetku a rizikám súvisiacim s vykonávaním významných funkcií týmto daňovníkom»; «priradia v súlade s princípom nezávislého vzťahu podľa § 18 ods. 1». §15(b)(1c): «24 % pre daňovníka, ktorý dosiahol za zdaňovacie obdobie zdaniteľné príjmy (výnosy) prevyšujúce sumu 5 000 000 eur»; 2400bp is the ordinary counterfactual rate for this stated revenue subset in BOTH 2025 and2026, not a universal SK rate.",
-    "read": "tabled from the owner's record (line 398); full participation only: the engine multiplies the stated amount by the share, which s. 17h(6) does not (owner note engineValidationRequired); credit of s. 17h(8) not computed",
+    "read": "ENG26: tabled from the owner's record (loopholes/cover/ENG24/REQUESTS.md line 398); full participation only: the engine multiplies the stated amount by the share, which s. 17h(6) does not (owner note engineValidationRequired); credit of s. 17h(8) not computed",
     "addedBy": "eng26"
    }
   ],
@@ -615,7 +616,7 @@
     "scope": "Restricted foreign-company ordinary scope: sole controller whose capital share equals its voting/profit rights, all input control/passive shares and the effective comparable foreign-tax rate are exact whole basis points, positive enumerated17bis(2) income only, no cross-category or AD-base adjustment, and the AD-law counterfactual liability is exactly10% of the same base; substantial activity fact means the complete17bis(3) evidenced exception. Related/family aggregation, fractional-bp boundaries, differing AD bases, domestic17bis(5), later dividends/basis/history are outside this row. Do not apply it outside that scope without the stated missing predicates.",
     "statute": "Llei95/2010 art17bis, replaced by Llei5/2023art10:17bis(1)(a) «a) Que una entitat o una persona física, individualment o conjuntament amb persones o entitats vinculades en el sentit de l’article 16 o amb persones unides per vincles de parentiu, inclòs el cònjuge i la parella en el cas d’unions estables de parella, segons es defineixen a la normativa reguladora de les unions estables de parella, per consanguinitat o adopció en línia descendent, ascendent o col·lateral, fins al quart grau inclusivament, posseeixi una participació, directa o indirecta, superior al 50% del capital, els fons propis, els drets de vot o els resultats de l’entitat, o de qualsevol dels seus compartiments, a la data de tancament del període impositiu.»;5001 is strictly>5000 on exact whole-bp inputs.17bis(1)(b) «b) Que, en el cas d’entitats no-residents fiscals al Principat d’Andorra, l’import efectivament satisfet per l’entitat participada i, si escau, pels seus socis, persones físiques o jurídiques, corresponent a qualsevol de les classes de renda previstes a l’apartat 2, per raó d’un impost de naturalesa idèntica o anàloga a aquest impost, a l’impost sobre la renda de les persones físiques i a l’impost sobre la renda dels no-residents fiscals, sigui inferior al 50% del que hauria correspost en aplicació de les normes previstes en aquesta Llei i en les lleis reguladores dels impostos esmentats o, en el cas d’entitats residents fiscals al Principat d’Andorra, l’entitat participada no estigui subjecta al tipus general de gravamen previst per l’apartat primer de l’article 41.»;5000 means half of actual AD-law comparable liability, and the rate shortcut is restricted to the stated equal-base scope.17bis(2) «2. Els obligats tributaris imputen a la seva base de tributació, en els termes previstos a l’apartat 4, les rendes positives obtingudes per l’entitat no-resident que procedeixin de les fonts següents:»; income means only its enumerated positive classes(a)-(g).17bis(3) «3. No obstant això, no s’imputen les rendes previstes a l’apartat 2 quan l’entitat no-resident desenvolupi una activitat econòmica d’importància per a la qual es disposi del personal, els equips, els béns i les instal·lacions corresponents i es pugui provar aquesta circumstància.»; «Tampoc no s’imputen les rendes previstes a l’apartat 2 quan un terç o menys del total de les rendes obtingudes per l’entitat no-resident correspongui, en conjunt, a les categories de renda detallades a l’apartat referit.»;3334 is the first whole-bp share above one third, not the exact rational threshold for arbitrary monetary inputs. Art41(1) «El tipus general de gravamen per als obligats tributaris d’aquest impost és del 10 per cent.» (1000bp; original Llei95/2010,29December2010).",
     "addedBy": "eng44",
-    "read": "all six quoted passages of art. 17 bis found in the consolidated Llei 95/2010 on portaljuridicandorra.ad/L2010095 (fetched 27 Nov 2026)",
+    "read": "ENG44: all six quoted passages of art. 17 bis found in the consolidated Llei 95/2010 on portaljuridicandorra.ad/L2010095 (fetched 27 Nov 2026)",
     "request": "E-3b04a784"
    }
   ],
@@ -630,7 +631,7 @@
     "from": "2023-12-20",
     "lowTaxBelowShareOfDomesticBp": 6000,
     "addedBy": "eng44",
-    "read": "all five quoted passages of LRTI art. 51.1-51.4 found in the SRI copy of the Ley de Regimen Tributario Interno (fetched 27 Nov 2026); the 60 % test is entered as lowTaxBelowShareOfDomesticBp (the article compares with the Ecuadorian rate and names no figure for it)",
+    "read": "ENG44: all five quoted passages of LRTI art. 51.1-51.4 found in the SRI copy of the Ley de Regimen Tributario Interno (fetched 27 Nov 2026); the 60 % test is entered as lowTaxBelowShareOfDomesticBp (the article compares with the Ecuadorian rate and names no figure for it)",
     "request": "E-7fbc6e7d"
    }
   ],
@@ -646,7 +647,7 @@
     "statute": "Income Tax Act 1995 s. 90A (inserted by Finance (Miscellaneous Provisions) Act 2019, endnote 538: «shall come into operation in respect of the year of assessment commencing on 1 July 2020 and in respect of every subsequent year of assessment»; consolidated through Finance Act 2026): s. 90A(1)(a) «Subject to subsection (2), where a resident company carries on business through a controlled foreign company and the Director-General considers that the non-distributed income of the controlled foreign company arises from non-genuine arrangements which have been put in place for the essential purpose of obtaining a tax benefit, that income shall be deemed to form part of the chargeable income of the resident company.»; s. 90A(1)(b)(i) «an arrangement or a series thereof shall be regarded as non-genuine to the extent that the controlled foreign company would not own the assets or would not have undertaken the risks which generate all, or part of, its income if it were not controlled by a company where the significant people functions, which are relevant to those assets and risks, are carried out and are instrumental in generating the controlled company’s income»; s. 90A(2)(a) «This section shall not apply to a controlled foreign company where in an income year – (i) accounting profits are not more than EUR 750 000, and non-trading income is not more than EUR 75 000; (ii) accounting profits amount to less than 10 per cent of its operating costs for the tax period; or (iii) the tax rate in the country of residence of the controlled foreign company is more than 50 per cent of the tax rate in Mauritius.»; s. 90A(5) «“controlled foreign company” – (a) means a company – (i) which is not resident in Mauritius; and (ii) in which more than 50 per cent of its total participation rights are held directly or indirectly by the resident company referred to in subsection(1) or together with its associated enterprises; and (b) includes a permanent establishment of the resident company.»",
     "scope": "Reviewed for income years 2025-26 and 2026-27 (until is review horizon, not repeal); cases: oecd_cfc_mu_2026_present. Safe-harbour thresholds in s. 90A(2)(a)(i) are statutorily denominated in EUR (EUR 750,000 accounting profits and EUR 75,000 non-trading income, not MUR), so exemptProfitMax and exemptNonTradingMax are omitted rather than entered as MUR. S. 90A(2)(a)(ii) excludes cost of goods sold outside the CFC state and payments to associated enterprises from operating costs (s. 90A(2)(b)); s. 90A(5) aggregates participation rights with associated enterprises (25% link) and includes foreign permanent establishments; s. 90A(1)(a) applies where the Director-General considers non-genuine arrangements were put in place for the essential purpose of obtaining a tax benefit.",
     "addedBy": "eng44",
-    "read": "s. 90A read in the copy more than 50 per cent of participation rights; not applied where profits are less than 10 per cent of operating costs or the foreign rate is more than 50 per cent of the Mauritius rate; commencement 1 July 2020 (endnote)",
+    "read": "ENG44: s. 90A read in the held copy world/B09-southern-africa/mu/law/ITAConsolidated.pdf: more than 50 per cent of participation rights; not applied where profits are less than 10 per cent of operating costs or the foreign rate is more than 50 per cent of the Mauritius rate; commencement 1 July 2020 (endnote)",
     "request": "E-651bff9e"
    }
   ]

@@ -1,6 +1,6 @@
 import BgGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `BgTax/Social.lean` (namespace BgTax26); only the
+-- Copied from the vendored 1.x `BgTax/Social.lean` by y2026/tools/pit_copy.py (namespace BgTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Employee and self-insured contributions (КСО, ЗЗО), month by month
@@ -113,6 +113,7 @@ def insurableYearE (y : Nat) (annual : Int) : Int :=
 def seBaseE (y : Nat) (taxable empInsurable : Int) : Int :=
   if taxable ≤ 0 then 0 else
   min (clamp (12 * minSelfInsuredE y 0) (12 * maxInsurableE y 0) taxable) (pos (12 * maxInsurableE y 0 - empInsurable))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem maxInsurableE_2025 (m : Nat) : maxInsurableE 2025 m = 3750 * LEV := by
   simp [maxInsurableE, maxInsurableY, maxInsurable]
@@ -143,6 +144,7 @@ def insurableYearJ (y : Nat) (annual : Int) : Int :=
 def seBaseJ (y : Nat) (taxable empInsurable : Int) : Int :=
   if taxable ≤ 0 then 0 else
   min (clamp (12 * minSelfInsuredJ y 0) (12 * maxInsurableJ y 0) taxable) (pos (12 * maxInsurableJ y 0 - empInsurable))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem maxInsurableJ_values (m : Nat) : maxInsurableJ 2022 m = 3400 * LEV ∧ maxInsurableJ 2025 m = 4130 * LEV := by
   simp [maxInsurableJ, maxInsurableY, maxInsurable]

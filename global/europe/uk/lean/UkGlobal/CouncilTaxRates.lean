@@ -1,8 +1,13 @@
+import UkGlobal.TableAnchors8
+import UkGlobal.TableAnchors25
+import UkGlobal.TableAnchorsScotland25
+import UkGlobal.TableAnchorsScotland
+import UkGlobal.TableAnchors
 /-!
 # English billing-authority area Band D council tax (2025-26 and 2026-27) and Scottish council tax
 
 * **LGFA 1992 s. 30(1)-(2)** (`https://www.legislation.gov.uk/ukpga/1992/14/section/30/2025-04-01`, point-in-time
-  2025-04-01): "(1) For each financial year and each category of
+  2025-04-01 and `owners/UK/sources/lgfa1992_s30_2026-04-06.html`): "(1) For each financial year and each category of
   dwellings in its area, a billing authority shall, in accordance with subsection (2) below, set an amount of council
   tax. (2) An amount so set shall be calculated by taking the aggregate of— (a) the amount which, in relation to the
   year and the category of dwellings, has been calculated (or last calculated) by the authority in accordance with—
@@ -10,17 +15,17 @@
   which ... have been calculated in accordance with sections 42A, 42B and 45 to 47 below and have been stated (or last
   stated) in accordance with section 40 below in precepts issued to the authority by major precepting authorities"
   (and s. 30(10)-(11) for the Greater London Authority).
-* **LGFA 1992 s. 5(1)-(2)**: bands A-H in proportion "6: 7: 8: 9: 11: 13: 15: 18".
+* **LGFA 1992 s. 5(1)-(2)** (`uk/law/lgfa1992_s5_2025-04-01.html`): bands A-H in proportion "6: 7: 8: 9: 11: 13: 15: 18".
 * **2025-26 English billing-authority area Band D amounts** (sub-national level: English billing authority area,
   in force 1 April 2025 to 31 March 2026): MHCLG official statistics "Council Tax levels set by local authorities in
   England 2025 to 2026" (revised), Table 9 "Area council tax for a dwelling occupied by two adults by band 2025 to 2026"
-  (SHA-256 `7d9f98b6c152d276d7fb672db0a7cec866df24e175bb28ebb55cbe845a8afbc3`),
+  (`uk/law/ct_levels_2025-26_tables1-9.ods`, SHA-256 `7d9f98b6c152d276d7fb672db0a7cec866df24e175bb28ebb55cbe845a8afbc3`),
   verified identical on all 296 authorities to CTR1 Line 17 "Average (Band D 2 adult equivalent) council tax for area of
-  the billing authority including both local and major precepts" (
+  the billing authority including both local and major precepts" (`owners/UK/sources/mhclg_ct_table10_2025-26.ods`,
   SHA-256 `79766eb7b591a4f49e1e9f95cb6b0a232c7a9165945de9acb076769c002e6e5c`).
 * **2026-27 English billing-authority area Band D amounts** (sub-national level: English billing authority area,
   in force 1 April 2026 to 31 March 2027): MHCLG "Council Tax levels: Local Authority Level data for 2026-27"
-  (published 25 March 2026,
+  (published 25 March 2026, `owners/UK/sources/mhclg_ct_table10_2026-27.ods`,
   SHA-256 `b5b8345743fb722e48699243d1654a3e35b96c89a14c6eb26888035c3e38feb0`), `Data_Billing` column 37:
   "17. Average (Band D 2 adult equivalent) council tax for area of the billing authority including both local and major
   precepts. (Lines 8+ 16(a) + 16(b) + 16(c) +16(d))".
@@ -325,6 +330,14 @@ def bandDByONS : List (String × Int) := [
   ("E09000033", 52724)
 ]
 
+set_option maxRecDepth 100000 in
+-- provenance: statute (expected table parsed from the official source law/mhclg_ct_levels_2025-26_tables1-9_revised.ods (Tables 8a, 8c), sha256 7d9f98b6c152d276d7fb672db0a7cec866df24e175bb28ebb55cbe845a8afbc3; parser the build tools)
+/-- Every one of the 294 retained 2025-26 billing-authority amounts is MHCLG's Table 8a / 8c figure (excluding parish
+precepts) for that authority. -/
+theorem bandDByONS_matches_source :
+    bandDByONS.length = 294 ∧ bandDByONS.all (fun r => UkTableAnchors.expectedBandD8ac25.contains r) = true := by
+  decide +kernel
+
 /-- LGFA 1992 s. 30(1)–(2): 2025-26 English area Band D in pence, MHCLG CTR1 Line 17:
 “Average (Band D 2 adult equivalent) council tax for area of the billing authority including both local and major precepts.” -/
 def areaBandDByONS25 : List (String × Int) := [
@@ -625,6 +638,16 @@ def areaBandDByONS25 : List (String × Int) := [
   ("E09000028", 187790), -- Southwark: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 1877.90 including major and local precepts
   ("E09000031", 227765), -- Waltham Forest: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2277.65 including major and local precepts
 ]
+
+set_option maxRecDepth 100000 in
+-- source: MHCLG, Council Tax levels set by local authorities in England 2025 to 2026 (revised), Table 10, CTR1 Line 17
+-- provenance: statute (expected table parsed from the official source law/mhclg_ct_levels_2025-26_table10_revised.ods, sha256 79766eb7b591a4f49e1e9f95cb6b0a232c7a9165945de9acb076769c002e6e5c; parser the build tools)
+/-- The 2025-26 area Band D amounts of all 296 English billing authorities are MHCLG's CTR1 Line 17 figures (same
+rows; the model's list is in its own order). -/
+theorem areaBandDByONS25_matches_source :
+    areaBandDByONS25.length = UkTableAnchors.expectedAreaBandD25.length ∧
+    UkTableAnchors.expectedAreaBandD25.all (fun r => areaBandDByONS25.contains r) = true ∧
+    areaBandDByONS25.all (fun r => UkTableAnchors.expectedAreaBandD25.contains r) = true := by decide +kernel
 
 def isAreaBandD25 (region : String) : Bool := areaBandDByONS25.any (fun row => row.1 == region)
 
@@ -933,6 +956,14 @@ def bandDByONS26 : List (String × Int) := [
   ("E09000033", 104955) -- Westminster: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 1049.55
 ]
 
+
+
+set_option maxRecDepth 100000 in
+-- source: MHCLG, Council Tax levels set by local authorities in England 2026 to 2027, Table 10, CTR1 Line 17
+-- provenance: statute (expected table parsed from the official source law/mhclg_ct_levels_2026-27_table10.ods, sha256 b5b8345743fb722e48699243d1654a3e35b96c89a14c6eb26888035c3e38feb0; parser the build tools)
+/-- The 2026-27 area Band D amounts of all 296 English billing authorities are MHCLG's CTR1 Line 17 figures, to the
+penny (LGFA 1992 s. 30: the amounts the authorities set). -/
+theorem bandDByONS26_matches_source : bandDByONS26 = UkTableAnchors.expectedBandD26 := by decide +kernel
 def bandD26 (region : String) (fallback : Int) : Int :=
   match bandDByONS26.find? (fun row => row.1 == region) with
   | some row => row.2
@@ -973,12 +1004,21 @@ def scotlandTaxByAuthority : List (String × List Int) := [
   ("Scotland:West Dunbartonshire", [1039, 1213, 1386, 1559, 2049, 2534, 3054, 3821]),
   ("Scotland:West Lothian", [1010, 1178, 1347, 1515, 1991, 2462, 2967, 3712])
 ]
+-- provenance: statute (expected table parsed from the official source law/gov_scot_ctas2025_council_tax_by_band_2025-26.xlsx, sha256 6b21e7e41c63cd4dc77b32114635864a0471973aa968c30f271055efc912bc70; parser the build tools)
+/-- The 2025-26 Band A-H council tax of all 32 Scottish councils is the Scottish Government's CTAS 2025 table, floored
+to whole pounds (same rows; the model's list is in its own order). -/
+theorem scotlandTaxByAuthority_matches_source :
+    scotlandTaxByAuthority.length = UkTableAnchors.expectedScotland25.length ∧
+    UkTableAnchors.expectedScotland25.all (fun r => scotlandTaxByAuthority.contains r) = true ∧
+    scotlandTaxByAuthority.all (fun r => UkTableAnchors.expectedScotland25.contains r) = true := by
+  decide +kernel
+
 def scotlandTaxByBand (region : String) (band : Nat) : Int :=
   match scotlandTaxByAuthority.find? (fun row => row.1 == region) with
   | some row => row.2.getD band 0
   | none => 0
 
-/-- Generated from the official Scottish Government
+/-- Generated by Y26D/tools/uk_plan.py from the official Scottish Government
 CTAS2026 workbook, "COUNCIL TAX BY BAND 2026-27", source: local authorities'
 Council Tax Assumptions2026. Excludes water and sewerage, discounts and exemptions.
 LGFA1992 s.74(1)-(2): ratios240:280:320:360:473:585:705:882 and1991valuation bands.
@@ -1019,6 +1059,12 @@ def scotlandTaxByAuthority26 : List (String × List Int) := [
   ("Scotland:West Dunbartonshire", [1121, 1307, 1494, 1681, 2209, 2732, 3292, 4119]),
   ("Scotland:West Lothian", [1085, 1265, 1446, 1627, 2138, 2644, 3187, 3987])
 ]
+-- provenance: statute (expected table parsed from the official source law/gov_scot_ctas2026_council_tax_by_band_2026-27.xlsx, sha256 fa3f5ed1b3261293bb4603d0a3f5dff5d76ca65c10583af754c7701f7443b1ad; parser the build tools)
+/-- The 2026-27 Band A-H council tax of all 32 Scottish councils is the Scottish Government's CTAS 2026 table, floored
+to whole pounds. -/
+theorem scotlandTaxByAuthority26_matches_source :
+    scotlandTaxByAuthority26 = UkTableAnchors.expectedScotland26 := by decide +kernel
+
 def scotlandTaxByBand26 (region : String) (band : Nat) : Int :=
   match scotlandTaxByAuthority26.find? (fun row => row.1 == region) with
   | some row => row.2.getD band 0

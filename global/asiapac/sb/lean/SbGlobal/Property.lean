@@ -1,6 +1,8 @@
 import SbGlobal.Pit
 import TaxKernel.Global2.Records
 import TaxKernel.Global2.Assets
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Solomon Islands 2025: stamp duty on transfers (4400)
@@ -8,7 +10,7 @@ import TaxKernel.Global2.Assets
 Source: Stamp Duties Act (Cap. 126), official **reprint "As in force at: 5 February 2024"** (authorised by the Attorney
 General under the Legislation Act 2023), published on the Inland Revenue Division's legislation page
 (`ird.gov.sb/wp-content/uploads/2025/10/STAMP-DUTY-ACT-CAP-126.pdf`, listed as the current Act in October 2025;
-). The PacLII 1996 Revised Edition (1.75 / 2.75 / 3.75 %, LN 38/1990) is
+`sb/law/sb_stamp_duties_cap126_reprint20240205.pdf`). The PacLII 1996 Revised Edition (1.75 / 2.75 / 3.75 %, LN 38/1990) is
 superseded.
 * **s. 3 (1)**: duties on the documents in the Schedule.
 * **Schedule item 11** (liable: "The transferee"): transfer of property or an interest on nonnominal consideration or,
@@ -27,19 +29,19 @@ def sbTransferRateBp (firstThreshold value : Int) : Int :=
 def sbDuty (firstThreshold value : Int) : Int := divR .down (sbTransferRateBp firstThreshold value * value) BP
 
 def purchaseFacts (entity : CanonGlobal) (index : Nat) : Lean.Json :=
-  ((arrField entity.raw "purchases")[index]?).getD Lean.Json.null
+  ((TaxKernel.K.«purchases».arr entity.raw)[index]?).getD Lean.Json.null
 
 def transferBase (purchase : Purchase) (needsValue : Bool) : Option Int :=
   if !needsValue then some purchase.price
   else if purchase.assessed < 0 then none else some purchase.assessed
 
 def needsAssessedValue (purchase : Purchase) (facts : Lean.Json) : Bool :=
-  purchase.price == 0 || boolField facts "sbNominalConsideration"
+  purchase.price == 0 || TaxKernel.K.«sbNominalConsideration».bool facts
 
 def item11LimitedLiabilityShareTransfer (purchase : Purchase) (facts : Lean.Json) : Bool :=
-  purchase.kind.isShares && boolField facts "sbItem11LimitedLiabilityShareTransfer"
+  purchase.kind.isShares && TaxKernel.K.«sbItem11LimitedLiabilityShareTransfer».bool facts
 
-def hasStatedShareConsideration (facts : Lean.Json) : Bool := decide (0 ≤ intField facts "price" (-1))
+def hasStatedShareConsideration (facts : Lean.Json) : Bool := decide (0 ≤ TaxKernel.K.«price».int facts (-1))
 
 def leaseRentRateBp (rent : Int) : Int :=
   if rent ≤ 200 then 0 else if rent ≤ 1000 then 175 else if rent ≤ 10000 then 225 else 275
@@ -60,18 +62,18 @@ def assessableDocument (entity : CanonGlobal) (document : Lean.Json) (number : N
   | .unknown why => throw why
   | .fails => return false
   | .holds => pure ()
-  match readKey document "transactionTaxExempt" readBoolVal with
+  match TaxKernel.K.«transactionTaxExempt».readFlag document with
   | .flag true => return false
   | .bad _ => throw "transactionTaxExempt must be a boolean"
   | _ => return true
 
 def leaseDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) : Except String (Option Charge) := do
-  if strField document "kind" != "lease" then return none
+  if TaxKernel.K.«kind».str document != "lease" then return none
   if !(← assessableDocument entity document number) then return none
-  let capacity := strField document "sbCapacity"
+  let capacity := TaxKernel.K.«sbCapacity».str document
   if capacity == "other" then return none
-  if strField document "situs" != "SB" then throw "Solomon Islands situs not established"
-  let instrumentClass := strField document "class"
+  if TaxKernel.K.«situs».str document != "SB" then throw "Solomon Islands situs not established"
+  let instrumentClass := TaxKernel.K.«class».str document
   if !leaseCapacityMatches instrumentClass capacity then throw "item 8 instrument class and liable capacity required"
   let annualRent ← recNum .documents document number "annualRentalValue"
   let isVariation := instrumentClass == "leaseVariation"
@@ -114,11 +116,11 @@ private def dischargeOn (document : Lean.Json) (number : Nat) (instrumentClass c
     | "covenantDischarge" => pure ("covenant", ["covenantParty"])
     | _ => throw "this item 9 secured instrument class is not computed"
   if !capacities.contains capacity then throw s!"item 9 primary {label} capacity required"
-  if (propVal document "date").isNone then throw "discharge execution date required"
-  if (isoYmd? (strField document "date")).isNone then throw "valid discharge execution date required"
-  if strField document "executionCountry" != "SB" || strField document "situs" != "SB" then
+  if (TaxKernel.K.«date».propVal document).isNone then throw "discharge execution date required"
+  if (isoYmd? (TaxKernel.K.«date».str document)).isNone then throw "valid discharge execution date required"
+  if TaxKernel.K.«executionCountry».str document != "SB" || TaxKernel.K.«situs».str document != "SB" then
     throw "Solomon Islands execution and discharge nexus not established"
-  let count ← match propVal document "count" with
+  let count ← match TaxKernel.K.«count».propVal document with
     | none => pure 1
     | some (.num quantity) =>
       let units := (10 : Int) ^ quantity.exponent
@@ -138,14 +140,14 @@ private def item9WholeNumber (value : Lean.Json) : Option Int := do
 
 private def ancillaryMortgageOn (document : Lean.Json) (number : Nat) (capacity : String) :
     Except String (Option Charge) := do
-  if strField document "sbSecurityType" != "mortgage" then throw "further mortgage classification required"
+  if TaxKernel.K.«sbSecurityType».str document != "mortgage" then throw "further mortgage classification required"
   if capacity != "mortgagee" && capacity != "registrationLodger" then
     throw "mortgagee or registration lodger capacity required"
-  let some (year, month, day) := isoYmd? (strField document "date")
+  let some (year, month, day) := isoYmd? (TaxKernel.K.«date».str document)
     | throw "valid further mortgage execution date required"
-  if strField document "executionCountry" != "SB" || strField document "situs" != "SB" then
+  if TaxKernel.K.«executionCountry».str document != "SB" || TaxKernel.K.«situs».str document != "SB" then
     throw "Solomon Islands execution and mortgage situs not established"
-  let count ← match propVal document "count" with
+  let count ← match TaxKernel.K.«count».propVal document with
     | none => pure 1
     | some value =>
       match item9WholeNumber value with
@@ -153,18 +155,18 @@ private def ancillaryMortgageOn (document : Lean.Json) (number : Nat) (capacity 
       | none => throw "record one further mortgage per document"
   if count == 0 then return none
   if count != 1 then throw "record one further mortgage per document"
-  let some amount := (propVal document "amount").bind item9WholeNumber
+  let some amount := (TaxKernel.K.«amount».propVal document).bind item9WholeNumber
     | throw "further mortgage secured amount in whole SBD required"
   if amount <= 0 then throw "positive further mortgage secured amount required"
-  let primary := (propVal document "sbPrimarySecurity").getD Lean.Json.null
-  if readKey primary "sameObligation" readBoolVal != .flag true ||
-      readKey primary "alreadyStampedUnderItem9_1" readBoolVal != .flag true then
+  let primary := (TaxKernel.K.«sbPrimarySecurity».propVal document).getD Lean.Json.null
+  if TaxKernel.K.«sameObligation».readFlag primary != .flag true ||
+      TaxKernel.K.«alreadyStampedUnderItem9_1».readFlag primary != .flag true then
     throw "same obligation and prior stamping under item 9(1) must be established"
-  let some (priorYear, priorMonth, priorDay) := isoYmd? (strField primary "stampedDate")
+  let some (priorYear, priorMonth, priorDay) := isoYmd? (TaxKernel.K.«stampedDate».str primary)
     | throw "valid primary security stamp date required"
   if priorYear == 0 || dayOrd priorYear priorMonth priorDay > dayOrd year month day then
     throw "primary security not shown stamped before execution"
-  let some primaryAmount := (propVal primary "amount").bind item9WholeNumber
+  let some primaryAmount := (TaxKernel.K.«amount».propVal primary).bind item9WholeNumber
     | throw "primary security secured amount in whole SBD required"
   if primaryAmount < amount then throw "primary security smaller than further mortgage; item 9(3) not established"
   if amount % 100 != 0 then throw "item 9(3) duty requires fractional SBD output"
@@ -173,15 +175,15 @@ private def ancillaryMortgageOn (document : Lean.Json) (number : Nat) (capacity 
     (statute := "Stamp Duties Act (Cap. 126) ss. 3(1), 6(2), 9–10, Schedule item 9(3), reprint 5 February 2024: 1% of the further secured amount"))
 
 private def principalMortgageOn (document : Lean.Json) (number : Nat) (capacity : String) : Except String (Option Charge) := do
-  if !["only", "principal"].contains (strField document "securityRole") || (propVal document "sbPrimarySecurity").isSome then
+  if !["only", "principal"].contains (TaxKernel.K.«securityRole».str document) || (TaxKernel.K.«sbPrimarySecurity».propVal document).isSome then
     throw "only or principal mortgage for repayment of the loan must be established separately from further security"
   if capacity != "mortgagee" && capacity != "registrationLodger" then throw "mortgagee or registration lodger capacity required"
-  if (isoYmd? (strField document "date")).isNone || strField document "executionCountry" != "SB" || strField document "situs" != "SB" then
+  if (isoYmd? (TaxKernel.K.«date».str document)).isNone || TaxKernel.K.«executionCountry».str document != "SB" || TaxKernel.K.«situs».str document != "SB" then
     throw "dated mortgage executed in Solomon Islands over Solomon Islands property required"
-  if let some count := propVal document "count" then
+  if let some count := TaxKernel.K.«count».propVal document then
     if item9WholeNumber count == some 0 then return none
     if item9WholeNumber count != some 1 then throw "record the amount secured by each mortgage separately"
-  let some amount := (propVal document "amount").bind item9WholeNumber
+  let some amount := (TaxKernel.K.«amount».propVal document).bind item9WholeNumber
     | throw "nonnegative fixed loan amount secured by this mortgage in whole SBD required"
   -- Cap. 126, Schedule item 9(1): “All amounts exceeding $1,000.00” — “1%”.
   if amount > 1000 && amount % 100 != 0 then throw "principal mortgage duty requires fractional SBD output"
@@ -190,15 +192,15 @@ private def principalMortgageOn (document : Lean.Json) (number : Nat) (capacity 
     (statute := "Stamp Duties Act (Cap. 126) ss. 3(1), 6(2), Schedule item 9(1), L.N. 71/1998: 1% of the full secured amount exceeding SBD 1,000"))
 
 def securedDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) : Except String (Option Charge) := do
-  let instrumentClass := strField document "class"
-  if strField document "kind" != "loan" || !securedInstrumentClasses.contains instrumentClass then return none
+  let instrumentClass := TaxKernel.K.«class».str document
+  if TaxKernel.K.«kind».str document != "loan" || !securedInstrumentClasses.contains instrumentClass then return none
   if !(← assessableDocument entity document number) then return none
-  let capacity := strField document "sbCapacity"
+  let capacity := TaxKernel.K.«sbCapacity».str document
   if capacity == "other" then return none
   if instrumentClass == "ancillarySecurity" then return ← ancillaryMortgageOn document number capacity
   if instrumentClass == "mortgage" then return ← principalMortgageOn document number capacity
   if instrumentClass != "mortgageDischarge" then return ← dischargeOn document number instrumentClass capacity
-  if strField document "situs" != "SB" then throw "Solomon Islands mortgage situs not established"
+  if TaxKernel.K.«situs».str document != "SB" then throw "Solomon Islands mortgage situs not established"
   if capacity != "mortgagee" && capacity != "registrationLodger" then
     throw "mortgagee or registration lodger capacity required"
   let count ← recNumOr .documents document number "count" 1
@@ -208,17 +210,17 @@ def securedDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) :
     (statute := "Stamp Duties Act (Cap. 126) s. 3(1), Schedule item 9(5), reprint 5 February 2024: SBD 50 per instrument"))
 
 def securedAssessments (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  (arrField entity.raw "documents").toList.zipIdx.map fun (document, index) =>
+  (TaxKernel.K.«documents».arr entity.raw).toList.zipIdx.map fun (document, index) =>
     (securedDutyOn entity document (index + 1)).mapError fun why => s!"document {index + 1}: {why}"
 
 def powerOfAttorneyDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) : Except String (Option Charge) := do
-  if strField document "kind" != "powerOfAttorney" then return none
+  if TaxKernel.K.«kind».str document != "powerOfAttorney" then return none
   if !(← assessableDocument entity document number) then return none
-  let capacity := strField document "sbCapacity"
+  let capacity := TaxKernel.K.«sbCapacity».str document
   if capacity == "attorney" || capacity == "other" then return none
   if capacity != "donor" then throw "power-of-attorney donor capacity required"
-  if (propVal document "date").isNone then throw "power-of-attorney execution date required"
-  if strField document "executionCountry" != "SB" then throw "Solomon Islands execution not established"
+  if (TaxKernel.K.«date».propVal document).isNone then throw "power-of-attorney execution date required"
+  if TaxKernel.K.«executionCountry».str document != "SB" then throw "Solomon Islands execution not established"
   let count ← recNumOr .documents document number "count" 1
   if count == 0 then return none
   return some (charge .transactions "Stamp duty on powers of attorney" 0 id (fun _ => 50 * count)
@@ -226,21 +228,21 @@ def powerOfAttorneyDutyOn (entity : CanonGlobal) (document : Lean.Json) (number 
     (statute := "Stamp Duties Act (Cap. 126) s. 3(1), Schedule item 10, reprint 5 February 2024: SBD 50 per instrument"))
 
 def powerOfAttorneyAssessments (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  (arrField entity.raw "documents").toList.zipIdx.map fun (document, index) =>
+  (TaxKernel.K.«documents».arr entity.raw).toList.zipIdx.map fun (document, index) =>
     (powerOfAttorneyDutyOn entity document (index + 1)).mapError fun why => s!"document {index + 1}: {why}"
 
 def agreementDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) : Except String (Option Charge) := do
-  let instrumentClass := strField document "class"
+  let instrumentClass := TaxKernel.K.«class».str document
   let isMemorandum := instrumentClass == "memorandumOfAssociation"
   let isIncrease := instrumentClass == "shareCapitalIncreaseNotice"
   let isOrdinary := instrumentClass == "agreement" || instrumentClass == "memorandumOfAgreement"
-  if strField document "kind" != "contract" || !(isOrdinary || isMemorandum || isIncrease) then return none
+  if TaxKernel.K.«kind».str document != "contract" || !(isOrdinary || isMemorandum || isIncrease) then return none
   if !(← assessableDocument entity document number) then return none
-  let capacity := strField document "sbCapacity"
+  let capacity := TaxKernel.K.«sbCapacity».str document
   if capacity == "other" then return none
   if capacity != "party" then throw "party to the item 1 instrument required"
-  if (propVal document "date").isNone then throw "agreement execution date required"
-  if strField document "executionCountry" != "SB" then throw "Solomon Islands execution not established"
+  if (TaxKernel.K.«date».propVal document).isNone then throw "agreement execution date required"
+  if TaxKernel.K.«executionCountry».str document != "SB" then throw "Solomon Islands execution not established"
   let count ← recNumOr .documents document number "count" 1
   if count == 0 then return none
   let capital ← if isMemorandum then recNum .documents document number "authorisedCapital"
@@ -257,18 +259,18 @@ def agreementDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat)
     (statute := "Stamp Duties Act (Cap. 126) s. 3(1), Schedule item 1, reprint 5 February 2024: " ++ basis))
 
 def agreementAssessments (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  (arrField entity.raw "documents").toList.zipIdx.map fun (document, index) =>
+  (TaxKernel.K.«documents».arr entity.raw).toList.zipIdx.map fun (document, index) =>
     (agreementDutyOn entity document (index + 1)).mapError fun why => s!"document {index + 1}: {why}"
 
 def insuranceDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) : Except String (Option Charge) := do
-  if strField document "kind" != "insurancePolicy" || strField document "class" == "termExtension" then return none
+  if TaxKernel.K.«kind».str document != "insurancePolicy" || TaxKernel.K.«class».str document == "termExtension" then return none
   if !(← assessableDocument entity document number) then return none
-  let capacity := strField document "sbCapacity"
+  let capacity := TaxKernel.K.«sbCapacity».str document
   if capacity == "policyholder" || capacity == "other" then return none
   if capacity != "insurer" then throw "insurer capacity required"
-  if (propVal document "date").isNone then throw "insurance instrument execution date required"
-  if strField document "executionCountry" != "SB" then throw "Solomon Islands execution required under item 2"
-  match readKey document "class" readStrVal with
+  if (TaxKernel.K.«date».propVal document).isNone then throw "insurance instrument execution date required"
+  if TaxKernel.K.«executionCountry».str document != "SB" then throw "Solomon Islands execution required under item 2"
+  match TaxKernel.K.«class».readText document with
   | .absent => pure ()
   | .text instrument =>
     if !["policy", "insuranceAgreement", "insuranceEvidence", "coverageIncrease"].contains instrument then
@@ -281,21 +283,21 @@ def insuranceDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat)
     (statute := "Stamp Duties Act (Cap. 126) s. 3(1), Schedule item 2, reprint 5 February 2024: SBD 50 per instrument"))
 
 def insuranceAssessments (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  (arrField entity.raw "documents").toList.zipIdx.map fun (document, index) =>
+  (TaxKernel.K.«documents».arr entity.raw).toList.zipIdx.map fun (document, index) =>
     (insuranceDutyOn entity document (index + 1)).mapError fun why => s!"document {index + 1}: {why}"
 
 def deedDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) : Except String (Option Charge) := do
-  if strField document "kind" != "other" || strField document "class" != "deed" then return none
+  if TaxKernel.K.«kind».str document != "other" || TaxKernel.K.«class».str document != "deed" then return none
   if !(← assessableDocument entity document number) then return none
-  let capacity := strField document "sbCapacity"
+  let capacity := TaxKernel.K.«sbCapacity».str document
   if capacity == "other" then return none
-  match readKey document "sbOtherwiseChargeable" readBoolVal with
+  match TaxKernel.K.«sbOtherwiseChargeable».readFlag document with
   | .flag true => return none
   | .flag false => pure ()
   | _ => throw "whether another stamp duty provision applies to the deed must be stated"
   if capacity != "party" then throw "party to the deed required"
-  if (propVal document "date").isNone then throw "deed execution date required"
-  if strField document "executionCountry" != "SB" then throw "Solomon Islands execution not established"
+  if (TaxKernel.K.«date».propVal document).isNone then throw "deed execution date required"
+  if TaxKernel.K.«executionCountry».str document != "SB" then throw "Solomon Islands execution not established"
   let count ← recNumOr .documents document number "count" 1
   if count == 0 then return none
   return some (charge .transactions "Stamp duty on deeds not otherwise charged" 0 id (fun _ => 50 * count)
@@ -303,21 +305,21 @@ def deedDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) : Ex
     (statute := "Stamp Duties Act (Cap. 126) s. 3(1), Schedule item 6, reprint 5 February 2024: SBD 50 per instrument"))
 
 def deedAssessments (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  (arrField entity.raw "documents").toList.zipIdx.map fun (document, index) =>
+  (TaxKernel.K.«documents».arr entity.raw).toList.zipIdx.map fun (document, index) =>
     (deedDutyOn entity document (index + 1)).mapError fun why => s!"document {index + 1}: {why}"
 
 def billOfSaleDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) : Except String (Option Charge) := do
-  if strField document "kind" != "other" || strField document "class" != "billOfSale" then return none
+  if TaxKernel.K.«kind».str document != "other" || TaxKernel.K.«class».str document != "billOfSale" then return none
   if !(← assessableDocument entity document number) then return none
-  let capacity := strField document "sbCapacity"
+  let capacity := TaxKernel.K.«sbCapacity».str document
   if capacity == "assignor" || capacity == "other" then return none
-  match readKey document "sbSecurityForMoney" readBoolVal with
+  match TaxKernel.K.«sbSecurityForMoney».readFlag document with
   | .flag true => throw "security bill of sale excluded from item 5; any item 9 duty is not computed here"
   | .flag false => pure ()
   | _ => throw "whether the bill of sale is a security for money must be stated"
   if capacity != "assignee" then throw "assignee of the bill of sale required"
-  if (propVal document "date").isNone then throw "bill of sale execution date required"
-  if strField document "executionCountry" != "SB" then throw "Solomon Islands execution not established"
+  if (TaxKernel.K.«date».propVal document).isNone then throw "bill of sale execution date required"
+  if TaxKernel.K.«executionCountry».str document != "SB" then throw "Solomon Islands execution not established"
   let count ← recNumOr .documents document number "count" 1
   if count == 0 then return none
   return some (charge .transactions "Stamp duty on bills of sale" 0 id (fun _ => 50 * count)
@@ -325,24 +327,24 @@ def billOfSaleDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat
     (statute := "Stamp Duties Act (Cap. 126) s. 3(1), Schedule item 5, reprint 5 February 2024: SBD 50 per instrument"))
 
 def billOfSaleAssessments (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  (arrField entity.raw "documents").toList.zipIdx.map fun (document, index) =>
+  (TaxKernel.K.«documents».arr entity.raw).toList.zipIdx.map fun (document, index) =>
     (billOfSaleDutyOn entity document (index + 1)).mapError fun why => s!"document {index + 1}: {why}"
 
 def promissoryNoteDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) : Except String (Option Charge) := do
-  if strField document "kind" != "bill" || strField document "class" != "promissoryNote" then return none
+  if TaxKernel.K.«kind».str document != "bill" || TaxKernel.K.«class».str document != "promissoryNote" then return none
   if !(← assessableDocument entity document number) then return none
-  let capacity := strField document "sbCapacity"
+  let capacity := TaxKernel.K.«sbCapacity».str document
   if capacity == "holder" || capacity == "other" then return none
-  match readKey document "sbBankGovernmentChiefAccountantNote" readBoolVal with
+  match TaxKernel.K.«sbBankGovernmentChiefAccountantNote».readFlag document with
   | .flag true => return none
   | .bad _ => throw "sbBankGovernmentChiefAccountantNote must be a boolean"
   | _ => pure ()
   if capacity != "drawer" && capacity != "acceptor" then throw "drawer or acceptor of the promissory note required"
-  if (propVal document "date").isNone then throw "promissory note execution date required"
-  if strField document "executionCountry" != "SB" then throw "Solomon Islands execution not established"
+  if (TaxKernel.K.«date».propVal document).isNone then throw "promissory note execution date required"
+  if TaxKernel.K.«executionCountry».str document != "SB" then throw "Solomon Islands execution not established"
   let count ← recNumOr .documents document number "count" 1
   if count == 0 then return none
-  let faceAmount ← match propVal document "amount" with
+  let faceAmount ← match TaxKernel.K.«amount».propVal document with
     | some (.num amount) => pure amount
     | _ => throw "positive face amount required in amount"
   let units := (10 : Int) ^ faceAmount.exponent
@@ -354,22 +356,22 @@ def promissoryNoteDutyOn (entity : CanonGlobal) (document : Lean.Json) (number :
     (statute := "Stamp Duties Act (Cap. 126) s. 3(1), Schedule item 7, reprint 5 February 2024: 1% on the face amount for exact SBD 100 multiples"))
 
 def promissoryNoteAssessments (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  (arrField entity.raw "documents").toList.zipIdx.map fun (document, index) =>
+  (TaxKernel.K.«documents».arr entity.raw).toList.zipIdx.map fun (document, index) =>
     (promissoryNoteDutyOn entity document (index + 1)).mapError fun why => s!"document {index + 1}: {why}"
 
 def billOfExchangeDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) : Except String (Option Charge) := do
-  if strField document "kind" != "bill" || strField document "class" != "billOfExchange" then return none
+  if TaxKernel.K.«kind».str document != "bill" || TaxKernel.K.«class».str document != "billOfExchange" then return none
   if !(← assessableDocument entity document number) then return none
-  let capacity := strField document "sbCapacity"
+  let capacity := TaxKernel.K.«sbCapacity».str document
   if capacity == "holder" || capacity == "other" then return none
   if capacity != "drawer" && capacity != "acceptor" then throw "drawer or acceptor of the bill of exchange required"
-  if (propVal document "date").isNone then throw "bill of exchange execution date required"
-  let paymentTerm := strField document "paymentTerm"
+  if (TaxKernel.K.«date».propVal document).isNone then throw "bill of exchange execution date required"
+  let paymentTerm := TaxKernel.K.«paymentTerm».str document
   let fixedDuty := ["onDemand", "atSight", "onPresentation"].contains paymentTerm
   if !fixedDuty && paymentTerm != "otherThanDemandSightPresentation" then
     throw "whether payable on demand, at sight, on presentation or otherwise must be stated"
   if fixedDuty then
-    if strField document "executionCountry" != "SB" then throw "Solomon Islands execution not established for item 4(1)"
+    if TaxKernel.K.«executionCountry».str document != "SB" then throw "Solomon Islands execution not established for item 4(1)"
   else if !["drawnCountry", "payableCountry", "paidCountry", "endorsementCountry", "negotiationCountry"].any
       (fun field => strField document field == "SB") then
     throw "Solomon Islands drawing, place of payment, actual payment, endorsement or negotiation required for item 4(2)"
@@ -380,7 +382,7 @@ def billOfExchangeDutyOn (entity : CanonGlobal) (document : Lean.Json) (number :
     return some (charge .transactions "Stamp duty on bills of exchange payable on demand, at sight or on presentation"
       0 id (fun _ => count / 2) (event := s!"document {number}")
       (statute := "Stamp Duties Act (Cap. 126) s. 3(1), Schedule item 4(1), reprint 5 February 2024: SBD 0.50 per bill"))
-  let faceAmount ← match propVal document "amount" with
+  let faceAmount ← match TaxKernel.K.«amount».propVal document with
     | some (.num amount) => pure amount
     | _ => throw "positive whole-SBD face amount required in amount"
   let units := (10 : Int) ^ faceAmount.exponent
@@ -393,25 +395,25 @@ def billOfExchangeDutyOn (entity : CanonGlobal) (document : Lean.Json) (number :
     (statute := "Stamp Duties Act (Cap. 126) s. 3(1), Schedule item 4(2), reprint 5 February 2024: 1% of the face amount"))
 
 def billOfExchangeAssessments (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  (arrField entity.raw "documents").toList.zipIdx.map fun (document, index) =>
+  (TaxKernel.K.«documents».arr entity.raw).toList.zipIdx.map fun (document, index) =>
     (billOfExchangeDutyOn entity document (index + 1)).mapError fun why => s!"document {index + 1}: {why}"
 
 private def foreignExchangePurchaseDutyOn (entity : CanonGlobal) (document : Lean.Json)
     (number : Nat) : Except String (Option Charge) := do
-  if strField document "kind" != "bill" || strField document "class" != "foreignExchangePurchase" then return none
+  if TaxKernel.K.«kind».str document != "bill" || TaxKernel.K.«class».str document != "foreignExchangePurchase" then return none
   if !(← assessableDocument entity document number) then return none
-  let capacity := strField document "sbCapacity"
+  let capacity := TaxKernel.K.«sbCapacity».str document
   if capacity == "holder" || capacity == "other" then return none
   if capacity != "drawer" && capacity != "acceptor" then throw "drawer or acceptor required"
-  if (propVal document "date").isNone then throw "instrument execution date required"
-  if strField document "executionCountry" != "SB" || strField document "purchaseCountry" != "SB" then
+  if (TaxKernel.K.«date».propVal document).isNone then throw "instrument execution date required"
+  if TaxKernel.K.«executionCountry».str document != "SB" || TaxKernel.K.«purchaseCountry».str document != "SB" then
     throw "Solomon Islands execution and purchase must both be established"
-  match propVal document "count" with
+  match TaxKernel.K.«count».propVal document with
   | none => pure ()
   | some (.num count) =>
     if count.mantissa != (10 : Int) ^ count.exponent then throw "use one record per documented purchase"
   | _ => throw "use one record per documented purchase"
-  let consideration ← match propVal document "purchasePriceSbd" with
+  let consideration ← match TaxKernel.K.«purchasePriceSbd».propVal document with
     | some (.num amount) => pure amount
     | _ => throw "documented positive SBD purchase amount required in purchasePriceSbd"
   let units := (10 : Int) ^ consideration.exponent
@@ -423,23 +425,23 @@ private def foreignExchangePurchaseDutyOn (entity : CanonGlobal) (document : Lea
     (statute := "Stamp Duties Act (Cap. 126) ss. 3(1), 8 and 10(2), Schedule item 4(3), L.N. 71/1998 s. 2 and 5 February 2024 reprint: SBD 3 above SBD 300"))
 
 private def foreignExchangePurchaseAssessments (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  (arrField entity.raw "documents").toList.zipIdx.map fun (document, index) =>
+  (TaxKernel.K.«documents».arr entity.raw).toList.zipIdx.map fun (document, index) =>
     (foreignExchangePurchaseDutyOn entity document (index + 1)).mapError fun why => s!"document {index + 1}: {why}"
 
 def exportDocumentDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) : Except String (Option Charge) := do
-  let kind := strField document "kind"
-  let instrumentClass := strField document "class"
+  let kind := TaxKernel.K.«kind».str document
+  let instrumentClass := TaxKernel.K.«class».str document
   let receipt := kind == "receipt" && instrumentClass == "exportGoodsReceipt"
   let lading := kind == "other" && ["billOfLading", "negotiableBillOfLading"].contains instrumentClass
   if !receipt && !lading then return none
   if !(← assessableDocument entity document number) then return none
-  let destination := strField document "destinationCountry"
+  let destination := TaxKernel.K.«destinationCountry».str document
   if destination == "SB" then return none
-  let capacity := strField document "sbCapacity"
+  let capacity := TaxKernel.K.«sbCapacity».str document
   if ["consignee", "carrier", "holder", "other"].contains capacity then return none
   if capacity != "consignor" then throw "the person consigning the goods must be identified"
-  if (propVal document "date").isNone then throw "export document execution date required"
-  if strField document "executionCountry" != "SB" || strField document "dispatchCountry" != "SB" then
+  if (TaxKernel.K.«date».propVal document).isNone then throw "export document execution date required"
+  if TaxKernel.K.«executionCountry».str document != "SB" || TaxKernel.K.«dispatchCountry».str document != "SB" then
     throw "Solomon Islands execution and dispatch not established"
   if destination.length != 2 || !destination.toList.all Char.isUpper || ["XX", "ZZ"].contains destination then
     throw "foreign destination country code required"
@@ -452,39 +454,39 @@ def exportDocumentDutyOn (entity : CanonGlobal) (document : Lean.Json) (number :
     (statute := "Stamp Duties Act (Cap. 126) s. 3(1), Schedule item 3, reprint 5 February 2024: SBD 0.50 per receipt and each copy"))
 
 def exportDocumentAssessments (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  (arrField entity.raw "documents").toList.zipIdx.map fun (document, index) =>
+  (TaxKernel.K.«documents».arr entity.raw).toList.zipIdx.map fun (document, index) =>
     (exportDocumentDutyOn entity document (index + 1)).mapError fun why => s!"document {index + 1}: {why}"
 
 def copyrightAssignmentDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) : Except String (Option Charge) := do
-  if strField document "kind" != "other" || strField document "class" != "copyrightAssignment" then return none
+  if TaxKernel.K.«kind».str document != "other" || TaxKernel.K.«class».str document != "copyrightAssignment" then return none
   if !(← assessableDocument entity document number) then return none
-  let capacity := strField document "sbCapacity"
+  let capacity := TaxKernel.K.«sbCapacity».str document
   if ["assignor", "other"].contains capacity then return none
   if capacity != "transferee" then throw "transferee of the copyright required"
-  if (propVal document "date").isNone then throw "copyright assignment execution date required"
-  if strField document "executionCountry" != "SB" || strField document "situs" != "SB" then
+  if (TaxKernel.K.«date».propVal document).isNone then throw "copyright assignment execution date required"
+  if TaxKernel.K.«executionCountry».str document != "SB" || TaxKernel.K.«situs».str document != "SB" then
     throw "Solomon Islands execution and copyright situs not established"
-  if strField document "assignmentForm" != "standaloneGratuitous" ||
-      strField document "assignmentScope" != "entireExistingRight" then
+  if TaxKernel.K.«assignmentForm».str document != "standaloneGratuitous" ||
+      TaxKernel.K.«assignmentScope».str document != "entireExistingRight" then
     throw "only a standalone gratuitous assignment of the entire existing right is computed"
-  match readKey document "sbOtherwiseChargeable" readBoolVal with
+  match TaxKernel.K.«sbOtherwiseChargeable».readFlag document with
   | .flag true => throw "instrument specifically charged outside item 11"
   | .bad _ => throw "sbOtherwiseChargeable must be a boolean"
   | _ => pure ()
-  if readKey document "assignorSigned" readBoolVal != .flag true then
+  if TaxKernel.K.«assignorSigned».readFlag document != .flag true then
     throw "written instrument signed by or on behalf of the assignor required"
-  match propVal document "consideration" with
+  match TaxKernel.K.«consideration».propVal document with
   | some (.num consideration) =>
     if consideration.mantissa != 0 then throw "only an assignment with no consideration is computed"
   | _ => throw "state zero consideration for a gratuitous assignment"
-  match propVal document "count" with
+  match TaxKernel.K.«count».propVal document with
   | none => pure ()
   | some (.num count) =>
     if count.mantissa == 0 then return none
     if count.mantissa != (10 : Int) ^ count.exponent then
       throw "record each separately valued copyright assignment separately"
   | _ => throw "copyright assignment count must be numeric"
-  let assessed ← match propVal document "assessed" with
+  let assessed ← match TaxKernel.K.«assessed».propVal document with
     | some (.num amount) => pure amount
     | _ => throw "certified statutory valuation in whole SBD required in assessed"
   let units := (10 : Int) ^ assessed.exponent
@@ -498,7 +500,7 @@ def copyrightAssignmentDutyOn (entity : CanonGlobal) (document : Lean.Json) (num
     (statute := "Stamp Duties Act (Cap. 126) s. 3(1), s. 11 and Schedule item 11: 2% / 3% / 4% above SBD 10,000 / 25,000 / 50,000; Copyright Act (Cap. 138) s. 28 (reprints 5 February 2024)"))
 
 def copyrightAssignmentAssessments (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  (arrField entity.raw "documents").toList.zipIdx.map fun (document, index) =>
+  (TaxKernel.K.«documents».arr entity.raw).toList.zipIdx.map fun (document, index) =>
     (copyrightAssignmentDutyOn entity document (index + 1)).mapError fun why => s!"document {index + 1}: {why}"
 
 def sbDutyF : Family :=
@@ -528,17 +530,17 @@ private def honiaraParcel (asset : Asset) : Bool :=
 def hasHoniaraParcels (entity : CanonGlobal) : Bool := entity.assets.any honiaraParcel
 
 private def honiaraRateOn (statute event : String) (facts : Lean.Json) : Except String (Option Charge) := do
-  match facts.getObjVal? "sbHoniaraRatingStatus" with
+  match facts.getObjVal? TaxKernel.K.«sbHoniaraRatingStatus».name with
   | .ok (.str "exempt") | .ok (.str "notLiable") => return none
   | .ok (.str "partialRelief") => throw "partial relief is not computed"
   | .ok _ => throw "unrecognised statutory rating status"
   | .error _ => pure ()
-  let rate ← match strField facts "sbHoniaraRatingClass" with
+  let rate ← match TaxKernel.K.«sbHoniaraRatingClass».str facts with
     | "commercial" | "industrial" => pure 50
     | "residential" => pure 37
     | "specialPurpose" => pure 150
     | _ => throw "statutory rating-roll land class required"
-  let .ok (.num number) := facts.getObjVal? "assessed" |
+  let .ok (.num number) := facts.getObjVal? TaxKernel.K.«assessed».name |
     throw "official unimproved land value in whole SBD required"
   let scale := (10 : Int) ^ number.exponent
   if number.mantissa < 0 || number.mantissa % scale != 0 then
@@ -613,8 +615,8 @@ def withScopeNotes (model : GlobalModel) : GlobalModel :=
       (entity.purchases.zipIdx.filterMap fun (purchase, index) =>
         let facts := purchaseFacts entity index
         let noteStart := s!"Stamp duty on purchase {index + 1} not modelled: "
-        if boolField facts "transactionTaxExempt" then none
-        else if strField facts "kind" == "lease" then
+        if TaxKernel.K.«transactionTaxExempt».bool facts then none
+        else if TaxKernel.K.«kind».str facts == "lease" then
           some (noteStart ++ "use an item 8 lease instrument in documents, not a purchase (Cap. 126, Schedule item 8)")
         else if purchase.kind.isShares && !item11LimitedLiabilityShareTransfer purchase facts then
           some (noteStart ++ "item 11 limited-liability share transfer not established (Cap. 126, Schedule item 11)")
@@ -635,6 +637,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if !g.purchases.isEmpty then ["stamp duty on transfers booked on the purchaser (item 11: the transferee); other instruments outside the modelled provisions are not computed"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sbDuty 10000 60000 == 2400
 #guard sbDuty 10000 20000 == 400
 #guard sbDuty 10000 10000 == 0

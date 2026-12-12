@@ -3,27 +3,30 @@ import TjGlobal.Y2026.Budget
 import TjGlobal.Y2026.Req56OverCollectedInterest
 import TjGlobal.Y2026.Req72VehicleTransportTax
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tajikistan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: y2026/research/tj.json. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/tj_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| every 2025 family and the PIT | unknown: not researched for 2026 |
-| 3000, 4200, 4300 | not levied (citations, A) |
+| every 2025 family and the PIT | unknown (C): not researched for 2026 |
+| 3000, 4200, 4300 | not levied (a reviewer citations, A; builder 4) |
 -/
 
 namespace TjGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((TjGlobal.model.families.filter fun f => [].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Withholding tax on dividends (12 %, final)", "Withholding tax on interest (12 %, final)", "Tax on real estate (residential)", "Андози арзиши иловашуда (НДС)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 def corporate26 : Family :=
   { name := "1200 corporate income tax and withholding", covers := [.cit],
@@ -33,6 +36,7 @@ def corporate26 : Family :=
       TjGlobal.Corporate.incomeCharges g regime "TaxCode183(4),397(13), officialTaxCommittee edition17June2026 read: production13% expires31Dec2025,18% from1Jan2026; financial/mobile20%, other18%; loss mechanics retain2025 model, full2026 coverage unverified"
       ++ TjGlobal.Corporate.withholdingCharges g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((corporate26.run [] { id := "production-check", entity := .company, household := { id := "production-check" }, company := { profit := 1000000, flags := ["production"] } } []).map (·.due)) == [180000]
 #guard ((corporate26.run [] { id := "finance-check", entity := .company, household := { id := "finance-check" }, company := { profit := 1000000, flags := ["financial"] } } []).map (·.due)) == [200000]
 
@@ -54,10 +58,10 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun _ canon => (Budget.out canon).toJson) Budget.evidence,
     families := familyYear,
-    absent := [{ oecd := .payroll, why := "Кодекси андози ҶТ (2022) моддаи 8 қ. 2 and моддаи 24 (closed list: national taxes 1)-6) income, VAT, excise, natural resources, social tax, sales tax on primary aluminium; local: property tax), моддаи 25 (special regimes): \"Ба ҳеҷ шахс наметавонад уҳдадории пардохти андоз, ки мутобиқи Кодекси мазкур муқаррар нашудааст ... вогузор карда шавад.\" (andoz.tj Tax Code editions 14.05.2025 (copy of 2025-06-13), 17.12.2025 and 17.06.2026 (fetched 2026-11-22, tj_tc_20260617_tj.pdf; edition list tj_taxcode_live_20261122....; A, 2026)" },
-               { oecd := .wealth, why := "Кодекси андози ҶТ (2022) моддаи 8 қ. 2 and моддаи 24 (closed list: national taxes 1)-6) income, VAT, excise, natural resources, social tax, sales tax on primary aluminium; local: property tax), моддаи 25 (special regimes): \"Ба ҳеҷ шахс наметавонад уҳдадории пардохти андоз, ки мутобиқи Кодекси мазкур муқаррар нашудааст ... вогузор карда шавад.\" (andoz.tj Tax Code editions 14.05.2025 (copy of 2025-06-13), 17.12.2025 and 17.06.2026 (fetched 2026-11-22, tj_tc_20260617_tj.pdf; edition list tj_taxcode_live_20261122....; A, 2026)" },
-               { oecd := .estate, why := "Кодекси андози ҶТ (2022) моддаи 8 қ. 2 and моддаи 24 (closed list: national taxes 1)-6) income, VAT, excise, natural resources, social tax, sales tax on primary aluminium; local: property tax), моддаи 25 (special regimes): \"Ба ҳеҷ шахс наметавонад уҳдадории пардохти андоз, ки мутобиқи Кодекси мазкур муқаррар нашудааст ... вогузор карда шавад.\" (andoz.tj Tax Code editions 14.05.2025 (copy of 2025-06-13), 17.12.2025 and 17.06.2026 (fetched 2026-11-22, tj_tc_20260617_tj.pdf; edition list tj_taxcode_live_20261122....; A, 2026)" }],
-    notes := ["Tajikistan 2026: kernel 2.10.0 dated model; family statuses in TjGlobal/Y2026/Model.lean", "TJ 4400: securities transaction tax not levied in 2026 (Кодекси андози ҶТ (2022) моддаи 8 қ. 2 and моддаи 24, closed list of taxes); the 4400 state duty on notarised transfers of property is levied and not modelled"],
+    absent := [{ oecd := .payroll, why := "Кодекси андози ҶТ (2022) моддаи 8 қ. 2 and моддаи 24 (closed list: national taxes 1)-6) income, VAT, excise, natural resources, social tax, sales tax on primary aluminium; local: property tax), моддаи 25 (special regimes): \"Ба ҳеҷ шахс наметавонад уҳдадории пардохти андоз, ки мутобиқи Кодекси мазкур муқаррар нашудааст ... вогузор карда шавад.\" (andoz.tj Tax Code editions 14.05.2025 (an archived copy 20250613081850), 17.12.2025 and 17.06.2026 (fetched 2026-11-22, workB/fetch/notlevied/tj_tc_20251217_tj.pdf, tj_tc_20260617_tj.pdf; edition list tj_taxcode_live_20261122....; research reviewer G A, 2026)" },
+               { oecd := .wealth, why := "Кодекси андози ҶТ (2022) моддаи 8 қ. 2 and моддаи 24 (closed list: national taxes 1)-6) income, VAT, excise, natural resources, social tax, sales tax on primary aluminium; local: property tax), моддаи 25 (special regimes): \"Ба ҳеҷ шахс наметавонад уҳдадории пардохти андоз, ки мутобиқи Кодекси мазкур муқаррар нашудааст ... вогузор карда шавад.\" (andoz.tj Tax Code editions 14.05.2025 (an archived copy 20250613081850), 17.12.2025 and 17.06.2026 (fetched 2026-11-22, workB/fetch/notlevied/tj_tc_20251217_tj.pdf, tj_tc_20260617_tj.pdf; edition list tj_taxcode_live_20261122....; research reviewer G A, 2026)" },
+               { oecd := .estate, why := "Кодекси андози ҶТ (2022) моддаи 8 қ. 2 and моддаи 24 (closed list: national taxes 1)-6) income, VAT, excise, natural resources, social tax, sales tax on primary aluminium; local: property tax), моддаи 25 (special regimes): \"Ба ҳеҷ шахс наметавонад уҳдадории пардохти андоз, ки мутобиқи Кодекси мазкур муқаррар нашудааст ... вогузор карда шавад.\" (andoz.tj Tax Code editions 14.05.2025 (an archived copy 20250613081850), 17.12.2025 and 17.06.2026 (fetched 2026-11-22, workB/fetch/notlevied/tj_tc_20251217_tj.pdf, tj_tc_20260617_tj.pdf; edition list tj_taxcode_live_20261122....; research reviewer G A, 2026)" }],
+    notes := ["Tajikistan 2026: kernel 2.10.0 dated model; family statuses in TjGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl", "TJ 4400: securities transaction tax not levied in 2026 (Кодекси андози ҶТ (2022) моддаи 8 қ. 2 and моддаи 24, closed list of taxes; research reviewer G, A); the 4400 state duty on notarised transfers of property is levied and not modelled (C)"],
     keepUnsupported := false,
     unsupported := fun args g =>
       TjGlobal.Consumption.vatCoverage g ++
@@ -83,7 +87,7 @@ by the persons who apply for the notarial act: it is booked on the purchaser's l
 `areaM2` (total area; without it nothing is booked and the line is listed) and `region` (dushanbe, khujand,
 bokhtar, kulob, khorog, town, rural; absent: the capital, Dushanbe). Amendments of 2024 to 2026 could not be
 checked; the family rates of а) and б) are not applied. -/
-def tjPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "purchases").toList.getD i Lean.Json.null
+def tjPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json := (TaxKernel.K.«purchases».arr g.raw).toList.getD i Lean.Json.null
 
 def tjDutyPercent (region : String) : Int :=
   let r := region.toLower
@@ -96,16 +100,17 @@ def stateDutySale26 : Family :=
     run := fun _ g _ =>
       g.purchases.zipIdx.filterMap fun (p, i) =>
         if !(p.kind == .home || p.kind == .realEstate) then none else
-        let area := intField (tjPurchaseJson g i) "areaM2"
+        let area := TaxKernel.K.«areaM2».int (tjPurchaseJson g i)
         if area ≤ 0 then none else
         some (flatCharge .transactions "State duty, notarised sale of immovable property" (divR .down (area * tjDutyPercent p.region * 78) 100)
           (event := s!"purchase {i + 1}") (base := area)
           (statute := "Law on State Duty art. 4 (7) 1) в): per m2 of total area, 40 % (Dushanbe) to 5 % (countryside) of the calculation indicator (78 somoni in 2026)")) }
 
 def stateDutySaleNotes26 (g : CanonGlobal) : List String :=
-  if (g.purchases.zipIdx.any fun (p, i) => (p.kind == .home || p.kind == .realEstate) && intField (tjPurchaseJson g i) "areaM2" ≤ 0) then
+  if (g.purchases.zipIdx.any fun (p, i) => (p.kind == .home || p.kind == .realEstate) && TaxKernel.K.«areaM2».int (tjPurchaseJson g i) ≤ 0) then
     ["4400 State duty on notarising a sale: a purchase without areaM2 is not computed (the duty is charged per square metre of total area)"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((stateDutySale26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 500000 }] } []).map (·.due)) == []
 #guard tjDutyPercent "Dushanbe" == 40 && tjDutyPercent "rural" == 5
 
@@ -114,6 +119,7 @@ def model : GlobalModel :=
     families := (TjGlobal.model.forYear plan).families ++ [stateDutySale26, Req56OverCollectedInterest.family, Req72VehicleTransportTax.family],
     unsupported := fun args g => (TjGlobal.model.forYear plan).unsupported args g ++ stateDutySaleNotes26 g ++ Req56OverCollectedInterest.unsupported g ++ Req72VehicleTransportTax.unsupported g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (TjGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -124,14 +130,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Tajikistan with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end TjGlobal

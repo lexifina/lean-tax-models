@@ -1,14 +1,15 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
 
 /-!
 # Jordan 2025: work-permit fees for non-Jordanian workers (3000)
 
 Regulation No. 142 of 2019 on work-permit fees for non-Jordanians (نظام رسوم تصاريح العمل لغير الأردنيين لسنة 2019,
 issued under Labour Law 8/1996 art. 12; in force on publication, applications from 19/09/2019), text as reprinted by
-jordanianlaw.com (`?p=1509`). **Unofficial reprint**, flagged; the amounts agree
+jordanianlaw.com (`?p=1509`, `law/jo_lawcom_wpfees.{html,txt}`). **Unofficial reprint**, flagged; the amounts agree
 with EY's mobility alert of October 2019 (reliable secondary, facts only). The Ministry of Labour's 2025 guide (cited
-as "Regulation 142/2019 and its amendments") to the research client: not read, amendments after
+as "Regulation 142/2019 and its amendments") answered HTTP 451 to the research client: not read, amendments after
 2019 not checked.
 * art. 2: the employer pays, for issuing or renewing a work permit **for a year or part of a year**, **JOD 400 for
   each worker** in all sectors, except (أ) garment factories in development zones 175, (ب) a second and further
@@ -16,11 +17,11 @@ as "Regulation 142/2019 and its amendments") to the research client: not read, a
   (هـ)-(و) free permits of day workers in agriculture 1 400 and construction/loading 1 900;
 * art. 3(أ): an additional **JOD 100 per worker** on each issue or renewal (to the Vocational and Technical Skills
   Development Commission).
-Model (employer, company line with the optional `company.expatWorkers`): 400 per foreign worker for the year (the amended amounts, below) (the
-general rate; the permit is annual). Without `expatWorkers`: incomplete line. (the Ministry's consolidated text, below).
-**2025 (re-cite, corrected).** The Ministry of Labour's comprehensive guide to work permits for non-Jordanian
+Model (employer, company line with the optional `company.expatWorkers`): 400 per foreign worker for the year (pass 3r: the amended amounts, below) (the
+general rate; the permit is annual). Without `expatWorkers`: grade-C line. **Grade A** (pass 3r: the Ministry's consolidated text, below).
+**2025 (pass 3r re-cite, corrected).** The Ministry of Labour's comprehensive guide to work permits for non-Jordanian
 workers ("الدليل الشامل لأسس اصدار تصاريح عمل للعمال غير الاردنيين", editions of 28/1/2025 and 22/5/2025, PDFs on
-mol.gov.jo, copy of 30/01/2025 and 26/05/2025) reproduces "نظام رسوم
+mol.gov.jo, an archived copy 30/01/2025 and 26/05/2025; `law/jo_mol_permit_guide_2025*.pdf`, `.txt`) reproduces "نظام رسوم
 تصاريح العمل لغير الأردنيين رقم (142) لسنة 2019 وتعديلاته": art. 2 "رسم إصدار تصريح عمل أو تجديده لسنة أو لجزء من السنة
 مقداره (350) ثلاثمائة وخمسون ديناراً عن كل عامل في كافة القطاعات الاقتصادية" except (أ) garment factories in development
 zones 225, (ب) free permits of day workers 800, (ج) specialised workers above the quota 2,150 a year (1,250 six months,
@@ -34,7 +35,7 @@ open TaxKernel TaxKernel.Global R5Common
 
 /-- an optional field of the company object (-1 when absent) -/
 def joCoInt (g : CanonGlobal) (k : String) : Int :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok cj => intField cj k (-1)
   | _ => -1
 
@@ -52,10 +53,11 @@ def payroll : Family :=
 def payrollUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company then
     (if joCoInt g "expatWorkers" < 0 then
-      ["3000 work-permit fees (JOD 350 + 50 per non-Jordanian worker a year): company.expatWorkers not given (incomplete)"] else
+      ["3000 work-permit fees (JOD 350 + 50 per non-Jordanian worker a year): company.expatWorkers not given (grade C)"] else
       ["3000 work-permit fees: general rate booked; sector rates of Regulation 142/2019 art. 2(أ)-(ج) (garments 225, day workers 800, specialised workers above the quota 2,150) not applied"])
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard permitFees 8 == 3200
 
 

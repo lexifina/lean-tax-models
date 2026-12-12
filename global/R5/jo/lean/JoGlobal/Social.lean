@@ -3,10 +3,10 @@ import TaxKernel.Global2
 import R5Common
 
 /-!
-# Jordan 2025: employer social security contributions (2200) (re-cited to the SSC 2025 edition)
+# Jordan 2025: employer social security contributions (2200) (pass 3r: re-cited to the SSC 2025 edition)
 
 Social Security Law No. 1 of 2014 as amended to Law 11 of 2023, SSC consolidated edition (Jan 2024,
-physical pages35/45/49/55 visuallyread from the original Arabic by ownjo2026-11-26):
+`law/ssl2014.pdf`; physical pages35/45/49/55 visuallyread from the original Arabic by ownjo2026-11-26):
 * art. 59(أ)(1) old age, disability and death: "تؤديها المنشأة بنسبة (11٪) من أجور المؤمن عليهم" (p. 54);
 * art. 24(أ) work injuries: "(اثنين بالمائة)";
 * art. 42(أ)(1) maternity: "ثلاثة أرباع الواحد بالمائة";
@@ -15,17 +15,17 @@ Official Arabic source URL https://www.ssc.gov.jo/wp-content/uploads/2024/01/ق�
 SHA2567bd6415d26a15ed0ecb3b0005d655f93455622f83a52c2375ef0bb53b975e8a6, Law1/2014 amendedthrough2023-04-16.
 These rate provisions continue in2025/2026; this correction changes citations only.
 Total 14.25 %. Wage ceiling (art. 20(ب), indexed): 3,668 JOD a month for 2025 (SSC statement on the 2026 ceiling,
-"كان العام الماضي (3668) ديناراً"), as in the 1.x model.
+`law/jo_ssc_ceiling2026.html`: "كان العام الماضي (3668) ديناراً"), as in the 1.x model.
 
-**2025.** The SSC's English edition `law-26.1.2025-compressed.pdf` (PDF of 28/01/2025, uploaded 2025/02,
-copy of 27/04/2025) is "According to the latest amendments until April 16, 2023" and
+**2025 (pass 3r).** The SSC's English edition `law-26.1.2025-compressed.pdf` (PDF of 28/01/2025, uploaded 2025/02,
+an archived copy 27/04/2025; `law/jo_ssl_en_2025.pdf`, `.txt`) is "According to the latest amendments until April 16, 2023" and
 gives the same rates: firm 2 % work injury, 0.75 % maternity, 0.5 % unemployment, 11 % old age (art. 59(a)(1)); art.
 59(c)(1): private firms may reduce the old-age contribution by a Bylaw, at most 50 %. That Bylaw is **Regulation 45 of
-2024** (SSC copy, PDF of 03/12/2024, copy of 19/01/2025), in force 1/8/2024: on the
+2024** (SSC copy, PDF of 03/12/2024, an archived copy 19/01/2025; `law/jo_reg45_2024.pdf`, `.txt`), in force 1/8/2024: on the
 firm's request the old-age contribution the firm pays is reduced by **40 % in a small firm (25 workers or fewer)** and
 **20 % in a medium firm (26-50)** (art. 3) for an insured who is Jordanian, had no earlier mandatory coverage, has not
 completed 30 and is not the owner (art. 4(b)). Applied when the adult's `"sscReduction": true` (the firm applied and the
-art. 4(b) conditions hold), `age` < 30 and `"employerEmployees"` ≤ 50; otherwise listed. **.**
+art. 4(b) conditions hold), `age` < 30 and `"employerEmployees"` ≤ 50; otherwise listed. **Grade A.**
 Not applied: art. 20(ج) historical contribution caps; qualifying coverage dates and prior wage bases require verified facts.
 -/
 
@@ -68,6 +68,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   ++ (if (g.household.adults.zipIdx.any fun (a, i) => a.wages > 0 && a.age < 30 && joAsked g i && (employerOf g i).employees < 0) then
     ["Regulation 45/2024: sscReduction given without employerEmployees: no reduction applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard joCap == 44016
 #guard divR .down (1425 * joCap) BP == 6272
 #guard joReductionBp 10 == 4000

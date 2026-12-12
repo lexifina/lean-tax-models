@@ -9,15 +9,16 @@ import LtGlobal.Y2026.Capital
 /-!
 # Lithuania: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/lt.json`. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/lt_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| PIT | changed (three rates) | Y2026/PitLine.lean |
+| PIT | changed (three rates, B) | Y2026/PitLine.lean |
 | PVM | changed 1.1.2026 (12 % hotels/transport, books 5 %; B) | Y2026/Consumption.lean |
-| excise | changed (TEDB 1.7.2026) | Y2026/Consumption.lean |
+| excise | changed (TEDB 1.7.2026, B) | Y2026/Consumption.lean |
 | CIT | 17 % (A/B) | Y2026/Corporate.lean |
-| 1100 gains | changed 1.1.2026 (15/20/25/32 % on gains, lower bound) | Y2026/Capital.lean |
+| 1100 gains | changed 1.1.2026 (15/20/25/32 % on gains, lower bound; builder 5, B) | Y2026/Capital.lean |
 | others | unknown | |
 -/
 
@@ -30,24 +31,24 @@ def familyYear (n : String) : FamilyYear :=
   match n with
   | "5111 Pridėtinės vertės mokestis" => .replace LtGlobal.Y2026.Consumption.families
   | "1200 Pelno mokestis" => .replace LtGlobal.Y2026.Corporate.families
-  | "1200 withholding on payments abroad (6)" =>
+  | "1200 withholding on payments abroad (pass 6)" =>
     .replace (LtGlobal.Y2026.Corporate.whtFamilies.take 1)
-  | "1200 Pelno mokestis prie šaltinio (paslaugos) (8)" =>
+  | "1200 Pelno mokestis prie šaltinio (paslaugos) (pass 8)" =>
     .replace (LtGlobal.Y2026.Corporate.whtFamilies.drop 1)
   | "2200/3000 employer contributions" =>
     .replace LtGlobal.Social.families2026
   | "1100 GPM nuo turto pardavimo pajamų" => .replace LtGlobal.Y2026.Capital.families
   | "4300 Paveldimo turto mokestis" =>
-    .same "Inheritance tax 5 % up to EUR 150 000 of taxable value, 10 % above; spouse, children, parents, grandparents, grandchildren, siblings exempt; EUR 3 000 untaxed; no gift tax (PwC 1.10.2026) = the 2025 model."
+    .same "Inheritance tax 5 % up to EUR 150 000 of taxable value, 10 % above; spouse, children, parents, grandparents, grandchildren, siblings exempt; EUR 3 000 untaxed; no gift tax (PwC 1.10.2026) = the 2025 model. (Reviewer R15; builder B13, B)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "GPMĮ 6, 18², 20 str. from 2026-01-01 (XV-343 / XV-680 / XV-681; VMI 2026 guides): 20 / 25 / 32 % at 36 and 60 VDU (83 237,40 / 138 729 EUR, VDU 2 312,15 EUR), non-employment ≤ 12 VDU at 15 %, IA credit to 42 500 EUR, NPD 747, MMA 1 153 EUR; child benefits at 2026 BSI 74 EUR / VRP 233 EUR (EC 2026)", 
+    pit := .line (fun args c => pitLine26 args c.raw) "GPMĮ 6, 18², 20 str. from 2026-01-01 (XV-343 / XV-680 / XV-681; VMI 2026 guides, A): 20 / 25 / 32 % at 36 and 60 VDU (83 237,40 / 138 729 EUR, VDU 2 312,15 EUR), non-employment ≤ 12 VDU at 15 %, IA credit to 42 500 EUR, NPD 747, MMA 1 153 EUR; child benefits at 2026 BSI 74 EUR / VRP 233 EUR (EC 2026, A)", 
     families := familyYear,
-    absent := [{ oecd := .other, why := "TEDB 2026-07-01 lists the same other direct and other indirect taxes as on 2025-07-01 (taxIds 379, 387, 663, 867, 1521, 1581, 5740, 384, 385, 661, 5519; none added), none of them heading 6000: sti ..." }, { oecd := .transactions, why := "No real-estate transfer tax or stamp duty; only state and notary fees (PwC corporate other taxes 1.10.2026: \"There are no stamp duties applied in Lithuania\")." }, { oecd := .wealth, why := "\"There are no net wealth/worth taxes in Lithuania\" (PwC individual other taxes 1.10.2026)." }],
-    notes := ["Lithuania 2026: kernel 2.10.0 dated model; family statuses in LtGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .other, why := "TEDB 2026-07-01 lists the same other direct and other indirect taxes as on 2025-07-01 (taxIds 379, 387, 663, 867, 1521, 1581, 5740, 384, 385, 661, 5519; none added), none of them heading 6000: sti ... (builder B13)" }, { oecd := .transactions, why := "No real-estate transfer tax or stamp duty; only state and notary fees (PwC corporate other taxes 1.10.2026: \"There are no stamp duties applied in Lithuania\"). (builder B13)" }, { oecd := .wealth, why := "\"There are no net wealth/worth taxes in Lithuania\" (PwC individual other taxes 1.10.2026). (builder B13)" }],
+    notes := ["Lithuania 2026: kernel 2.10.0 dated model; family statuses in LtGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => LtGlobal.Consumption.unsupported args g ++ LtGlobal.Corporate.unsupported args g ++ LtGlobal.Social.unsupported args g ++ LtGlobal.Y2026.Capital.unsupported args g }
 
@@ -87,6 +88,7 @@ def nekilnojamojoTurtoMokestis26 : Family :=
         [flatCharge .propertyRecurrent "Nekilnojamojo turto mokestis, kitas gyvenamasis turtas" dueO (event := "year") (level := .local) (base := other)
           (statute := "Nekilnojamojo turto mokesčio įstatymas art. 6 (6): 0 % to 50,000 euros of total taxable value, then 0.2 / 0.4 / 0.6 / 0.8 / 1 % by slice")]) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ltNtmOther 300000 == 700
 #guard ltNtmOther 50000 == 0
 
@@ -94,6 +96,7 @@ def model : GlobalModel :=
   { LtGlobal.model.forYear plan with
     families := (LtGlobal.model.forYear plan).families ++ [nekilnojamojoTurtoMokestis26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (LtGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -104,14 +107,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Lithuania with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end LtGlobal

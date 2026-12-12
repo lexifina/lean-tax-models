@@ -1,6 +1,6 @@
 import EsGlobal.Y2026.Pit.Work
 
--- Copied from the vendored 1.x `ESTax/Assess.lean` (namespace ESTax26); only the
+-- Copied from the vendored 1.x `ESTax/Assess.lean` by y2026/tools/pit_copy.py (namespace ESTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # One declaración (individual or conjunta): from rentas to cuota diferencial (LIRPF Títulos II-VII)

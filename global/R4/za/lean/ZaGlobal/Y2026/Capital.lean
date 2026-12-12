@@ -24,6 +24,7 @@ def stackBase26 : GlobalModel := GlobalModel.ofCountry Pit.k26
 def stackProbe26 : GlobalModel := stackBase26.withStack [zaCgt26]
 def stacked26 : List Family :=
   stackProbe26.families.filter (·.name == "1100 income stacked on the 1.x income tax")
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stacked26.length == 1
 
 def stackDue26 (g : CanonGlobal) : List Int :=
@@ -31,6 +32,7 @@ def stackDue26 (g : CanonGlobal) : List Int :=
 
 -- Act 13 of 2016 ss. 11–12 and Act 3 of 2026 Sch. I para. 1: 80 000 included; 36 % to 673 000 and 39 % above.
 -- CALC-ZA-1: 2027 table (36 % to 695 800): wages 600 000 + 80 000 included = 28 800 (2026-year table: 29 010)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stackDue26 zs1 == [28800] ∧ stackDue zs1 == [29010]
 #guard stackDue26 zs2 == [0]
 -- zs3: home gain 2 500 000 is below the R3 000 000 exclusion in 2026 (2025: 69 570)
@@ -39,6 +41,7 @@ def zs4 : CanonGlobal := stackLine
   "{\"id\":\"z\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"z\",\"adults\":[{\"age\":40,\"wages\":600000}]},\"disposals\":[{\"kind\":\"home\",\"proceeds\":5000000,\"cost\":1500000,\"mainHome\":true}]}"
 -- Act 13 of 2016 ss. 11–12 and Act 3 of 2026 Sch. I para. 1: 36 % of 73 000 plus 39 % of 111 000.
 -- CALC-ZA-1: 2027 table: 36 % of 95 800 plus 39 % of 88 200 = 68 886 (2026-year table: 69 570)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stackDue26 zs4 == [68886]
 -- the 2026 PIT line is untouched by the stack
 #guard (stackProbe26.computeGlobal [] zs1).pit == (stackBase26.computeGlobal [] zs1).pit
@@ -54,6 +57,7 @@ def donationsSourceNotes26 (g : CanonGlobal) : List String :=
 def donT (d : String) : CanonGlobal :=
   { id := "h", household := { id := "h" }, transfers := [{ kind := .gift, value := 1150000, relation := .unrelated, prior := [(0, 1)] }],
     raw := Json.mkObj [("date", Json.str d)] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ZaGlobal.donationsTax.run [] (donT "2026-02-01") []).map (·.due) == [210000]
 #guard (ZaGlobal.donationsTax.run [] (donT "2026-03-01") []).map (·.due) == [210000]
 #guard (ZaGlobal.donationsTax.run [] { donT "2026-03-01" with raw := Json.mkObj [], year := 2026 } []).map (·.due) == [210000]

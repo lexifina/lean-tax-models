@@ -4,15 +4,15 @@ import TaxKernel.Global2
 /-!
 # ES 2025 / 2026: Other taxes
 
-## 5200 Impuesto especial sobre determinados medios de transporte (IEDMT)
-Source: Ley 38/1992 (LIIEE), BOE texto consolidado; TRLRHL (RDLeg 2/2004).
+## 5200 Impuesto especial sobre determinados medios de transporte (IEDMT, pass 10)
+Source: Ley 38/1992 (LIIEE), BOE texto consolidado (`es/law/iedmt_ley38_1992.txt`); TRLRHL (RDLeg 2/2004) (`es/law/trlrhl.txt`).
 * art. 69 a): base = VAT base of acquisition
 * art. 70.1 epígrafe: a) CO2 ≤ 120 g/km, b) single non-combustion motor; 2.º 120–159; 3.º 160–199; 4.º ≥ 200
 * art. 70.2 b) Península/Illes Balears rates: 0,00 / 4,75 / 9,75 / 14,75 %
 
-## 5200 Impuesto sobre vehículos de tracción mecánica (IVTM)
+## 5200 Impuesto sobre vehículos de tracción mecánica (IVTM, pass 10)
 Sources:
-* TRLRHL (RDLeg 2/2004) art. 95.1 A) turismos (line 1826):
+* TRLRHL (RDLeg 2/2004) art. 95.1 A) turismos (held `es/law/trlrhl.txt`, line 1826):
   "De menos de ocho caballos fiscales 12,62 / De 8 hasta 11,99 … 34,08 / De 12 hasta 15,99 … 71,94 /
   De 16 hasta 19,99 … 89,61 / De 20 caballos fiscales en adelante 112,00"
 * TRLRHL art. 95.4: "Los ayuntamientos podrán incrementar las cuotas … mediante la aplicación sobre ellas de
@@ -24,7 +24,7 @@ Sources:
   INE region codes: 03xxx = Alicante province.
   2025: same ordinances (no 2025 SUMA IVTM grid; the 2026 source is used for both keys — the ordinance
   amounts in SUMA are the 2026 enacted figures; without a 2025-specific official source, 2025 is modelled
-  with the same amounts and stated as partially unread for 2025).
+  with the same amounts and stated as partially unread for 2025, grade B).
   Year in force: 2026 enacted ordinances (source.json version_date 2026-11-27).
   Statute: TRLRHL art. 95.1 (national tariff) × municipal coefficient (art. 95.4); ordinance amounts
   read from SUMA official calculator; each amount is the server-computed EUR × 100 cent value.
@@ -127,30 +127,31 @@ def ivtmCharges (g : CanonGlobal) : List Charge :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5200 Impuesto especial sobre determinados medios de transporte (10)", covers := [.useOfGoods],
+  [{ name := "5200 Impuesto especial sobre determinados medios de transporte (pass 10)", covers := [.useOfGoods],
      run := fun args g prev =>
        vehicleTaxCharges p10esIedmt g (firstOnly := true) },
-   { name := "5200 Impuesto sobre vehículos de tracción mecánica (10)", covers := [.useOfGoods],
+   { name := "5200 Impuesto sobre vehículos de tracción mecánica (pass 10)", covers := [.useOfGoods],
      run := fun args g prev =>
        ivtmCharges g }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["ES 5200 Impuesto especial sobre determinados medios de transporte BOE texto consolidado, fetched 2026-11-21", "ES 5200 Impuesto sobre vehículos de tracción mecánica TRLRHL art. 95.1 national tariff + 15 Alicante-province municipalities (SUMA Gestión Tributaria official calculator 2026-11-27, art. 95.4 coefficient)"]
+def notes : List String := ["ES 5200 Impuesto especial sobre determinados medios de transporte pass 10: BOE texto consolidado, fetched 2026-11-21 (`es/law/iedmt_ley38_1992.txt`) (grade A)", "ES 5200 Impuesto sobre vehículos de tracción mecánica pass 10: TRLRHL art. 95.1 national tariff + 15 Alicante-province municipalities (SUMA Gestión Tributaria official calculator 2026-11-27, art. 95.4 coefficient) (grade A)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if true then ["6000 Other taxes recorded by the registry: not modelled (incomplete: the registry's row (background, not a read text); not modelled)"] else [])
-  ++ (if !(vehicleTaxUnknown "Impuesto especial sobre determinados medios de transporte" p10esIedmt g).isEmpty then ["5200 Impuesto especial sobre determinados medios de transporte: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && !(p10esIedmt.any (·.selects g.year v))) then ["5200 IEDMT: a new vehicle does not match a modeled fuel/CO2/vehicle-kind case; motor type/count or a special statutory category may control (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && (v.co2GKm < 0 || v.co2GKm > 120) && (v.fuel == .electric || v.fuel == .hydrogen || v.fuel == .other || v.fuel == .unknown)) then ["5200 IEDMT: Ley 38/1992 art. 70.1 epígrafe 1.º b) requires a single non-combustion motor; motor type/count is not an input, so this vehicle's CO2 tier is unmodelled (incomplete)"] else [])
+  (if true then ["6000 Other taxes recorded by the registry: not modelled (grade C: the registry's row (background, not a read text); not modelled)"] else [])
+  ++ (if !(vehicleTaxUnknown "Impuesto especial sobre determinados medios de transporte" p10esIedmt g).isEmpty then ["5200 Impuesto especial sobre determinados medios de transporte: a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.newReg && !(p10esIedmt.any (·.selects g.year v))) then ["5200 IEDMT: a new vehicle does not match a modeled fuel/CO2/vehicle-kind case; motor type/count or a special statutory category may control (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.newReg && (v.co2GKm < 0 || v.co2GKm > 120) && (v.fuel == .electric || v.fuel == .hydrogen || v.fuel == .other || v.fuel == .unknown)) then ["5200 IEDMT: Ley 38/1992 art. 70.1 epígrafe 1.º b) requires a single non-combustion motor; motor type/count is not an input, so this vehicle's CO2 tier is unmodelled (grade C)"] else [])
   ++ (if g.vehicles.any (fun v => v.newReg) then ["5200 IEDMT: the vehicle's value is taken as the VAT base of its acquisition (art. 69 a)); a used car first registered in Spain (art. 69 b), market value) is not distinguished; Península rates (no Canarias, no autonomous rates)"] else [])
-  ++ (if !(vehicleTaxUnknown "Impuesto sobre vehículos de tracción mecánica" p10esIvtmAll g).isEmpty then ["5200 Impuesto sobre vehículos de tracción mecánica: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Impuesto sobre vehículos de tracción mecánica" p10esIvtmAll g).isEmpty then ["5200 Impuesto sobre vehículos de tracción mecánica: a vehicle no rule reaches: vehicles other than turismos (autobuses, camiones, tractores, remolques, ciclomotores y motocicletas) (incomplete)"] else [])
+  ++ (if !(vehicleTaxUnknown "Impuesto sobre vehículos de tracción mecánica" p10esIvtmAll g).isEmpty then ["5200 Impuesto sobre vehículos de tracción mecánica: a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Impuesto sobre vehículos de tracción mecánica" p10esIvtmAll g).isEmpty then ["5200 Impuesto sobre vehículos de tracción mecánica: a vehicle no rule reaches: vehicles other than turismos (autobuses, camiones, tractores, remolques, ciclomotores y motocicletas) (grade C)"] else [])
   ++ (if !g.vehicles.isEmpty then ["5200 IVTM: the municipal coefficient (TRLRHL art. 95.4) is modelled for 15 Alicante-province municipalities (SUMA official calculator 2026); other municipalities use the national tariff (art. 95.1); bonificaciones (art. 95.6) are not applied"] else [])
   ++ (if g.vehicles.any (fun vehicle => vehicle.months < 12 && (firstAcquisitionQuarters? g.year vehicle).isNone) then ["5200 IVTM: monthly estimate without matching first-registration and acquisition dates and confirmed year-end holding; definitive deregistration and registered theft require separate facts (TRLRHL art. 96.3)"] else [])
 
+-- provenance: official-example (cited, unverified)
 #guard (p10esIedmtR 120 159 475 "").amount 2025 { kind := "car", co2GKm := 140, value := 30000, firstRegYear := 2025 } == 1425
 #guard ((p10esIedmt.filter (·.computes 2025 { kind := "car", co2GKm := 120, value := 30000, fuel := .petrol, firstRegYear := 2025, newReg := true })).head!).amount 2025 { kind := "car", co2GKm := 120, value := 30000, fuel := .petrol, firstRegYear := 2025 } == 0
 #guard ((p10esIedmt.filter (·.computes 2025 { kind := "car", co2GKm := 160, value := 30000, fuel := .petrol, firstRegYear := 2025, newReg := true })).head!).amount 2025 { kind := "car", co2GKm := 160, value := 30000, fuel := .petrol, firstRegYear := 2025 } == 2925
@@ -161,14 +162,17 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p10esIvtmT.amount 12 == 7194
 #guard p10esIvtmT.amount 20 == 11200
 -- ELX 03065: HP 5 → 23.44 EUR (lt8 band: 2344 cents)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (sumaMunicipalIvtmTable 2344 6336 13380 16664 20828).amount 5 == 2344
 -- ELX 03065: HP 8 → 63.36 EUR (8to11 band: 6336 cents)
 #guard (sumaMunicipalIvtmTable 2344 6336 13380 16664 20828).amount 8 == 6336
 -- ORIHUELA 03099: HP 8 → 50.00 EUR (8to11 band: 5000 cents)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (sumaMunicipalIvtmTable 1805 5000 10620 13670 16380).amount 8 == 5000
 -- SANT VICENT DEL RASPEIG 03122: HP 20 → 224.00 EUR (ge20 band: 22400 cents) = 2 × 11200 ✓
 #guard (sumaMunicipalIvtmTable 2524 6782 14316 17832 22400).amount 20 == 22400
 -- National default: HP 11 → 34.08 EUR (3408 cents)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (p10esIvtm.head!).amount 2025 { kind := "car", fiscalHp := 11, fuel := .petrol, firstRegYear := 2019 } == 34
 
 end EsGlobal.Other

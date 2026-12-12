@@ -1,5 +1,8 @@
 import GdGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # GD 2025: corporate income tax (1200)
@@ -10,7 +13,7 @@ Official GovernmentPrinter text read on the public legislation portal:
 https://laws.gov.gd/index.php/s-r-o/363-sr-o-25-of-2018-income-tax-amendment-order-1/download .
 The official Act/SRO2015-25 indexes were screened; later2026index coverage remains unread.
 
-**Revision of 2026-11-21, withholding on payments abroad:** Income Tax Act Cap. 149 s. 50 (1) as substituted by Act 27 of 2015 s. 11: a resident payer deducts tax at the Third Schedule rate on a payment of a kind it lists; para 1 (1) (Act 27 of 2015 s. 18): (a) interest or discount, (c) royalty, (d) technical assistance fee, management charge, director's fee or similar commission or fee; para 3: 15 % of every dollar, final. Dividends are not listed: a cited 0. The shared `services` kind includes payments outside paragraph 1(1)(d); without the statutory payment class, its withholding is uncomputed on both year keys.
+**Pass 7 (2026-11-21), withholding on payments abroad:** Income Tax Act Cap. 149 s. 50 (1) as substituted by Act 27 of 2015 s. 11: a resident payer deducts tax at the Third Schedule rate on a payment of a kind it lists; para 1 (1) (Act 27 of 2015 s. 18): (a) interest or discount, (c) royalty, (d) technical assistance fee, management charge, director's fee or similar commission or fee; para 3: 15 % of every dollar, final. Dividends are not listed: a cited 0. Grade A. The shared `services` kind includes payments outside paragraph 1(1)(d); without the statutory payment class, its withholding is uncomputed on both year keys.
 -/
 
 namespace GdGlobal.Corporate
@@ -18,6 +21,9 @@ open TaxKernel TaxKernel.Global AmerCommon GdGlobal
 
 def regime : CorpRegime :=
   { name := "Income tax (companies)", sched := Schedule.flat 2800 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem regime_valid : TaxKernel.Global.CorpRegime.wf regime = true := by decide
 
 def citStatute : String := "Income Tax Act Cap149 s56/FifthSchedule; SRO25of2018 s1/3 replaces30%with28%, effective1January2019"
 
@@ -36,6 +42,9 @@ payment record. The later 2026 amendment index has not been certified; the
 -/
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .interest, rateBp := 1500, statute := "ITA Cap. 149 s. 50 (1) (Act 27 of 2015 s. 11), Third Sched. para 1 (1) (Act 27 of 2015 s. 18), para 3: 15 %, final" }, { kind := .royalty, rateBp := 1500, statute := "ITA Cap. 149 s. 50 (1) (Act 27 of 2015 s. 11), Third Sched. para 1 (1) (Act 27 of 2015 s. 18), para 3: 15 %, final" }, { kind := .rent, rateBp := 1500, statute := "ITA Cap. 149 s. 50(1) as substituted by Act 27/2015 s. 11; Third Schedule para. 1(1)(b) as substituted by Act 27/2015 s. 18: rental; para. 3: 15% of every dollar, final" }, { kind := .dividend, rateBp := 0, statute := "ITA Cap. 149 s. 50(1), Third Sched. para. 1(1), substituted by Act 27/2015 ss. 11, 18: 'This Schedule applies to any payment by way of' interest, rental/lease/franchise/licence, royalty, stated fees or annuity; dividends are absent from the exhaustive list, so no deduction on dividends" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 /-! 2025 and 2026, Switzerland–Grenada treaty. Held official Swiss Fedlex
 SR 0.672.936.711, version 1 January 2021:
@@ -62,10 +71,10 @@ presuming PE status. Tax on PE profits is a separate component.
 -/
 def swissRoyaltyEligible (g : CanonGlobal) (i : Nat) : Bool :=
   let x := paymentXOf g i
-  let cj := match g.raw.getObjVal? "company" with
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with
     | .ok c => c
     | .error _ => Lean.Json.null
-  let p := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
+  let p := (TaxKernel.K.«paymentsAbroad».arr cj).toList.getD i Lean.Json.null
   x.recipientState == "CH" && x.treaty == some true &&
     (p.getObjValAs? Bool "subjectToTax").toOption == some true &&
     -- Art. VII(6) / Cap. 149 s. 50(1): explicit PE income is resolved first.
@@ -76,6 +85,9 @@ def swissRoyaltyEligible (g : CanonGlobal) (i : Nat) : Bool :=
 def swissRoyaltyWht : Wht :=
   { name := wht.name, rules := [WhtRule.zero .royalty
       "1954 Switzerland–UK Convention Art. VII(1),(2),(4),(6), extended to Grenada by 1963 exchange of notes Annex Parts I-III, and Cap. 149 s. 50(1) (Act 27/2015 s. 11): otherwise qualifying Swiss royalty has zero withholding in either case, treaty relief without PE attribution or domestic withholding exclusion with it; Annex III(c) removes interest"] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem swissRoyaltyWht_valid : TaxKernel.Global.Wht.wf swissRoyaltyWht = true := by decide
 
 /-! The same held Fedlex text, 1954 Convention Art. III(2), as extended by
 1963 Annex Part II(1)(a), covers a Swiss enterprise's commercial profits. The
@@ -94,10 +106,10 @@ classified technical fees without the treaty qualifications use domestic law.
 -/
 def swissBusinessProfitEligible (g : CanonGlobal) (i : Nat) : Bool :=
   let x := paymentXOf g i
-  let cj := match g.raw.getObjVal? "company" with
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with
     | .ok c => c
     | .error _ => Lean.Json.null
-  let p := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
+  let p := (TaxKernel.K.«paymentsAbroad».arr cj).toList.getD i Lean.Json.null
   x.recipientState == "CH" && x.treaty == some true &&
     (p.getObjValAs? Bool "thirdScheduleTechnicalFee").toOption == some true &&
     (p.getObjValAs? Bool "commercialProfit").toOption == some true &&
@@ -107,6 +119,9 @@ def swissBusinessProfitEligible (g : CanonGlobal) (i : Nat) : Bool :=
 def swissBusinessProfitWht : Wht :=
   { name := wht.name, rules := [WhtRule.zero .services
       "1954 Switzerland–UK Convention Art. III(2), extended to Grenada by 1963 exchange of notes Annex Parts I-II, and Cap. 149 s. 50(1) (Act 27/2015 s. 11): stated Swiss enterprise commercial technical-fee receipt has zero withholding in either case, treaty relief without PE attribution or domestic withholding exclusion with it"] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem swissBusinessProfitWht_valid : TaxKernel.Global.Wht.wf swissBusinessProfitWht = true := by decide
 
 /-! Domestic technical-assistance withholding in 2025 and 2026.
 Official Act 27/2015, dated 4 September 2015, ss. 11 and 18:
@@ -130,16 +145,19 @@ The domestic rule needs no confirmation that relief is absent: the preceding
 PE and treaty branches apply established relief first. The 2026 key carries
 this standing provision; its later amendment coverage remains unverified. -/
 def technicalFeeDomesticEligible (g : CanonGlobal) (i : Nat) : Bool :=
-  let cj := match g.raw.getObjVal? "company" with
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with
     | .ok c => c
     | .error _ => Lean.Json.null
-  let p := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
+  let p := (TaxKernel.K.«paymentsAbroad».arr cj).toList.getD i Lean.Json.null
   -- Cap. 149 s. 50(1), Act 27/2015 s. 11: deduct unless PE attribution applies.
   (p.getObjValAs? Bool "thirdScheduleTechnicalFee").toOption == some true &&
     (p.getObjValAs? Bool "attributableToPE").toOption != some true
 
 def technicalFeeDomesticWht : Wht :=
   { name := wht.name, rules := [{ kind := .services, rateBp := 1500, statute := "Income Tax Act Cap. 149 s. 50(1), as substituted by Act 27/2015 s. 11; Third Schedule para. 1(1)(d), as substituted by Act 27/2015 s. 18, includes technical assistance fees; para. 3: fifteen per cent of every dollar, final (held Cap. 149 chapter lists amendments through Act 2/2010; later payment classes read separately from Act 27/2015)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem technicalFeeDomesticWht_valid : TaxKernel.Global.Wht.wf technicalFeeDomesticWht = true := by decide
 
 /-! 2025 and 2026: Cap. 149 s. 50(1), substituted by Act 27/2015 s. 11.
 Official Act dated 4 September 2015:
@@ -152,16 +170,19 @@ recipient are modelled by paymentsAbroad; company recipient/non-employment
 for services is modelled by toCompany. Technical-fee class and Grenada PE
 attribution are explicit input flags. No PE status is presumed. -/
 def peAttributedWhtEligible (g : CanonGlobal) (i : Nat) (kind : IncomeKind) (toCompany : Bool) : Bool :=
-  let cj := match g.raw.getObjVal? "company" with
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with
     | .ok c => c
     | .error _ => Lean.Json.null
-  let p := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
+  let p := (TaxKernel.K.«paymentsAbroad».arr cj).toList.getD i Lean.Json.null
   let listed := kind == .interest || kind == .royalty || kind == .rent ||
     (kind == .services && toCompany && (p.getObjValAs? Bool "thirdScheduleTechnicalFee").toOption == some true)
   listed && (p.getObjValAs? Bool "attributableToPE").toOption == some true
 
 def peAttributedWht : Wht :=
   { name := wht.name, rules := Wht.zeroOn [.interest, .royalty, .rent, .services] "Income Tax Act Cap. 149 s. 50(1), as substituted by Act 27/2015 s. 11: income attributable to the non-resident's Grenada permanent establishment is excluded from withholding" }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem peAttributedWht_valid : TaxKernel.Global.Wht.wf peAttributedWht = true := by decide
 
 def whtCharges (g : CanonGlobal) : List Charge :=
   g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
@@ -219,7 +240,7 @@ assessment”; s. 39(3) uses the earliest loss first; s. 39(4) excludes a loss
 arising during a tax holiday. No allowance is inferred from one aggregate. -/
 def hasStatedAssessedLoss (g : CanonGlobal) : Bool :=
   if g.entity != .company then false else
-    match g.raw.getObjVal? "company" with
+    match g.raw.getObjVal? TaxKernel.K.«company».name with
     | .ok c => (c.getObjValAs? Int "lossBroughtForward").toOption.getD 0 > 0
     | .error _ => false
 
@@ -253,6 +274,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ paymentClassUnsupported g
   ++ lossUnsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regime.citTax { profit := 1000000 } == 280000
 #guard wht.amount { kind := .interest, amount := 1000000 } == 150000
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 150000

@@ -1,8 +1,9 @@
 import MmGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Myanmar 2025: stamp duty on conveyances of immovable property (4400)
-Secondary-source sweep, (guide facts; the Stamp Act 1899 as amended not read): PwC Worldwide Tax Summaries, Myanmar, Individual - Other taxes, last reviewed 3 June 2025 (copy of 2025-11-08), stamp duty section:
+Secondary-source sweep, grade B (guide facts; the Stamp Act 1899 as amended not read): PwC Worldwide Tax Summaries, Myanmar, Individual - Other taxes, last reviewed 3 June 2025 (an archived copy 2025-11-08, asiapac/mm/law/pwc_mm_indother_wb20251108.txt), stamp duty section:
 2 % of the price or value on a conveyance of property; for immovable property in Nay Pyi Taw, Yangon and Mandalay a further
 2 % applies (the guide ties it to a consideration at market value). The model charges 2 % of each purchase of a home, other
 real estate or land on the price (or the assessed value when higher); the further 2 % for the three cities is not applied
@@ -17,10 +18,13 @@ open TaxKernel TaxKernel.Global
 def duty0 : TransferDuty :=
   { name := "Stamp duty on conveyances of immovable property (2 %)", sched := Schedule.flat 200, higherOfAssessed := true, kinds := [.home, .realEstate, .land] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem duty0_valid : TaxKernel.Global.TransferDuty.wf duty0 = true := by decide
+
 def fam0 : Family :=
   { name := "4400 transfer duties on property", covers := [.transactions],
     run := fun _ g _ => 
-      duty0.charges g.purchases "Stamp Act 1899 as amended (not read); rate from PwC Worldwide Tax Summaries, Myanmar, Individual - Other taxes, last reviewed 3 June 2025 (copy of 2025-11-08)" (level := .central) }
+      duty0.charges g.purchases "Stamp Act 1899 as amended (not read); rate from PwC Worldwide Tax Summaries, Myanmar, Individual - Other taxes, last reviewed 3 June 2025 (an archived copy 2025-11-08, asiapac/mm/law/pwc_mm_indother_wb20251108.txt)" (level := .central) }
 
 def families : List Family := [fam0]
 
@@ -30,8 +34,9 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.purchases.any (fun p => [AssetKind.home, .realEstate, .land].contains p.kind) then ["4400 Myanmar stamp duty: the further 2 % on immovable property in Nay Pyi Taw, Yangon and Mandalay (PwC 2025) not applied: the purchase has no city (incomplete part)"] else [])
+  (if g.purchases.any (fun p => [AssetKind.home, .realEstate, .land].contains p.kind) then ["4400 Myanmar stamp duty: the further 2 % on immovable property in Nay Pyi Taw, Yangon and Mandalay (PwC 2025) not applied: the purchase has no city (grade C part)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .home, price := 100000000 }] } []).map (·.due) == [2000000]
 
 end MmGlobal.Property

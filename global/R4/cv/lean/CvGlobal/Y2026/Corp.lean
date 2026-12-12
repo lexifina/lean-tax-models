@@ -1,9 +1,10 @@
 import CvGlobal.Model
+import TaxKernel.WellFormed
 
 /-!
-# Cabo Verde 2026: IRPC and non-resident withholding (1200), transfer tax on immovables (4400)
+# Cabo Verde 2026: IRPC and non-resident withholding (1200), transfer tax on immovables (4400), builder B14
 
-Research (PwC Cabo Verde reviewed 29.5.2026):
+Research (reviewer R13, PwC Cabo Verde reviewed 29.5.2026, B):
 * cv 7: the State Budget 2026 (Lei n.º 69/X/2025 of 31.12.2025) reduced the general IRPC rate to 20 % (previously 21 %;
   the 2025 model charges 22 % from the 2020 republication: a 2025 doubt listed in FIXES_2025.md, not changed here).
   The 2 % fire-brigade surcharge in Praia and Mindelo (20.40 %) needs the municipality: listed, not computed.
@@ -20,13 +21,19 @@ open TaxKernel TaxKernel.Global
 
 def citR26 : CorpRegime := { citR with sched := Schedule.flat 2000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR26_valid : TaxKernel.Global.CorpRegime.wf citR26 = true := by decide
+
 def citStatute26 : String :=
-  "Código do IRPC art. 84.º n.º 1 as amended by Lei n.º 69/X/2025 (Orçamento do Estado 2026, 31.12.2025): 20 % for residents and PEs (PwC Cabo Verde reviewed 29.5.2026; B)"
+  "Código do IRPC art. 84.º n.º 1 as amended by Lei n.º 69/X/2025 (Orçamento do Estado 2026, 31.12.2025): 20 % for residents and PEs (PwC Cabo Verde reviewed 29.5.2026; research cv 7, reviewer R13, B; builder B14)"
 
 def whtEv26 : String :=
-  "; 2026: PwC Cabo Verde (reviewed 29.5.2026): non-residents without a PE bear final WHT at the category rates as in 2025 (B)"
+  "; 2026: PwC Cabo Verde (reviewed 29.5.2026): non-residents without a PE bear final WHT at the category rates as in 2025 (research cv 8, reviewer R13, B; builder B14)"
 
 def whtR26 : Wht := { whtR with rules := whtR.rules.map fun r => { r with statute := r.statute ++ whtEv26 } }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR26_valid : TaxKernel.Global.Wht.wf whtR26 = true := by decide
 
 def corporate26 : Family :=
   { corporate with
@@ -56,6 +63,7 @@ def ipi26 : Family :=
   R4.propertyValueFamily "Imposto sobre a Propriedade de Imóveis (IPI, 0,1 %)" 10 [.home, .realEstate, .land]
     "Código do IPI (Lei n.º 55/X/2025 de 6 de junho, in force 1.1.2026) arts. 1.º, 8.º n.º 1, 28.º: 0,1 % of the taxable value, owner on 31 December; art. 11.º exemptions, art. 23.º building land and art. 24.º surcharges not applied"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((ipi26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 20000000 }] } []).map (·.due)) == [20000]
 
 def transferFamilies : List Family := [iti26, ipi26]
@@ -68,6 +76,7 @@ def unsupported26 (g : CanonGlobal) : List String :=
     ["ITI: the 3 % rate where the seller or buyer has a privileged tax regime, and the exemptions (credit institutions acquiring in payment or enforcement, insolvency acquisitions), are not applied"])
 
 -- IRPC on 1 000 000: 200 000 in 2026 (2025: 210 000, CV 2025-FIX-B17; before the fix the 2025 model charged 220 000)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR26 minT { profit := 1000000, turnover := 400000000, lossesForward := 0 } 1 == 200000
 #guard R4.corpTax citR minT { profit := 1000000, turnover := 400000000, lossesForward := 0 } 1 == 210000
 -- withholding unchanged
@@ -75,6 +84,7 @@ def unsupported26 (g : CanonGlobal) : List String :=
 #guard whtR26.amount { kind := .interest, amount := 1000000 } == 200000
 #guard whtR26.amount { kind := .services, amount := 1000000 } == 150000
 -- ITI 1 % of a 1 000 000 home (IUP 2025: 30 000); the higher of price and assessed value
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((iti26.run [] iupTransmissaoT []).map (·.due)) == [10000]
 #guard ((iupTransmissao.run [] iupTransmissaoT []).map (·.due)) == [30000]
 #guard ((iti26.run [] { iupTransmissaoT with purchases := [{ kind := .home, price := 1000000, assessed := 1500000 }] } []).map (·.due)) == [15000]

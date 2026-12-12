@@ -6,7 +6,7 @@ import GeTax
 # Georgia 2025–2026: employer funded-pension contribution (2200)
 
 Law on Funded Pensions No. 3303-რს (2018), art. 3(2), 3(4), 3(6)(ა), held official Georgian text
-(unchanged in 2025 and 2026):
+(`owners/GE/sources/law3303_art3_head_04466700.md`, unchanged in 2025 and 2026):
 * art. 3(4): "დაგროვებით საპენსიო სქემაში გაწევრებული დასაქმებულის საპენსიო შენატანებს აფინანსებენ დამსაქმებელი,
   დასაქმებული და სახელმწიფო..." (the employer funds contributions only for participating employees);
 * art. 3(6)(ა): "საპენსიო შენატანს მისთვის გასაცემი დასაბეგრი ხელფასის 2 პროცენტის ოდენობით" (2 % of taxable salary).
@@ -34,6 +34,7 @@ def social : Family :=
   { name := "2200 საპენსიო შენატანი (დამსაქმებელი)", covers := [.sscEmployer],
     run := fun _ g _ => employerPension g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (employerPension { id := "t", year := 2025, household := { id := "t", year := 2025, adults := [{ age := 40, wages := 50000 }] } }).map (·.due) == [1000]
 #guard (employerPension { id := "t", year := 2025, household := { id := "t", year := 2025, adults := [{ age := 67, wages := 50000 }] } }).map (·.due) == []
 #guard (employerPension { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ age := 67, wages := 50000 }] } }).map (·.due) == [1000]

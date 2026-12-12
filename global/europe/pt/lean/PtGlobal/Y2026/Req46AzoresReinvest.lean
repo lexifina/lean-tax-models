@@ -1,4 +1,6 @@
 import TaxKernel.Global.Master
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Portugal (Azores) 2026 — Reinvested-Profits IRS Tax Credit (`Req46AzoresReinvest`)
@@ -146,14 +148,14 @@ private def getIntOpt (j : Json) (k : String) : Option Int :=
   | .error _ => none
 
 private def adultsJson (g : CanonGlobal) : List Json :=
-  match g.household.raw.getObjValD "adults" with
+  match g.household.raw.getObjValD TaxKernel.K.«adults».name with
   | .arr xs => xs.toList
   | _ => []
 
 /-- Default eligible business profit when `businessProfit` is not explicitly provided:
     sum of positive `pt_accountingProfit` across adults if any > 0, else sum of positive `selfEmployment`. -/
 def defaultBusinessProfit (g : CanonGlobal) : Int :=
-  let acc := isum ((adultsJson g).map fun a => pos (intField a "pt_accountingProfit"))
+  let acc := isum ((adultsJson g).map fun a => pos (TaxKernel.K.«pt_accountingProfit».int a))
   if acc > 0 then acc
   else isum (g.household.adults.map fun a => pos a.selfEmployment)
 
@@ -190,21 +192,21 @@ def family : Family :=
         let regionStr :=
           match g.household.str? "region" with
           | some r => r
-          | none => strField g.raw "region" ""
+          | none => TaxKernel.K.«region».str g.raw ""
         let isAzRes := isAzoresRegion regionStr
-        let nonResAz := boolField obj "azoresNonResidentNoMainlandPE" false
-        let strictCit := boolField obj "strictCitation" false
-        let actType := strField obj "activityType" "commercial"
-        let island := strField obj "island" ""
-        let muni := strField obj "municipality" ""
-        let sector := strField obj "sector" ""
+        let nonResAz := TaxKernel.K.«azoresNonResidentNoMainlandPE».bool obj false
+        let strictCit := TaxKernel.K.«strictCitation».bool obj false
+        let actType := TaxKernel.K.«activityType».str obj TaxKernel.K.«commercial».name
+        let island := TaxKernel.K.«island».str obj ""
+        let muni := TaxKernel.K.«municipality».str obj ""
+        let sector := TaxKernel.K.«sector».str obj ""
         let waterM3 := getIntOpt obj "waterStorageM3"
-        let directOp := boolField obj "directOperationalUse" true
-        let nonEligAsset := boolField obj "nonEligibleAsset" false
-        let amount := intField obj "amount" 0
+        let directOp := TaxKernel.K.«directOperationalUse».bool obj true
+        let nonEligAsset := TaxKernel.K.«nonEligibleAsset».bool obj false
+        let amount := TaxKernel.K.«amount».int obj 0
         let profit := (getIntOpt obj "businessProfit").getD (defaultBusinessProfit g)
-        let cf := intField obj "carryforward" 0
-        let cfYrs := intField obj "carryforwardYearsAgo" 1
+        let cf := TaxKernel.K.«carryforward».int obj 0
+        let cfYrs := TaxKernel.K.«carryforwardYearsAgo».int obj 1
         let priorPit := pos (isum ((prior.filter fun c => c.oecd == .pit).map (·.due)))
         let (effBase, applied) :=
           computeCredit isAzRes nonResAz strictCit actType island muni sector waterM3
@@ -222,6 +224,7 @@ def family : Family :=
           (statute := statuteText)] }
 
 -- Unit checks on statutory rates, sectors, caps, carryforward, and drafting fault
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rateBp "São Miguel" "" == 2000
 #guard rateBp "São Miguel" "Nordeste" == 2500
 #guard rateBp "São Miguel" "Povoação" == 2500
@@ -238,29 +241,35 @@ def family : Family :=
 #guard rateBp "Corvo" "" == 4000
 #guard rateBp "Lisboa" "" == 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard isEligibleSector2026 "tourism" == true
 #guard isEligibleSector2026 "j" (some 250) == true
 #guard isEligibleSector2026 "j" (some 200) == false
 #guard isEligibleSector2026 "retail" == false
 
 -- São Miguel €50,000 reinvested, €100,000 profit, €17,392 coleta -> €10,000 credit
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeCredit true false false "commercial" "São Miguel" "" "tourism" none true false 50000 100000 0 1 17392 == (50000, 10000)
 -- Nordeste majoração (25%): €50,000 -> €12,500
 #guard computeCredit true false false "commercial" "São Miguel" "Nordeste" "rd" none true false 50000 100000 0 1 17392 == (50000, 12500)
 -- Corvo (40%) on €50,000 = €20,000 capped at coleta €17,392
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeCredit true false false "commercial" "Corvo" "" "ev_goods" none true false 50000 100000 0 1 17392 == (50000, 17392)
 -- Profit cap: amount €80,000 but businessProfit €30,000 on Pico (30%) -> €9,000
 #guard computeCredit true false false "agricultural" "Pico" "" "water_storage_200m3" (some 300) true false 80000 30000 0 1 17392 == (30000, 9000)
 -- Art. 6.º(2) luxury asset excluded -> €0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeCredit true false false "commercial" "Pico" "" "tourism" none true true 50000 100000 0 1 17392 == (0, 0)
 -- Art. 6.º(5) carryforward valid at 3 years, expired at 4 years
 #guard computeCredit true false false "commercial" "São Miguel" "" "tourism" none true false 0 100000 4000 3 17392 == (0, 4000)
 #guard computeCredit true false false "commercial" "São Miguel" "" "tourism" none true false 0 100000 4000 4 17392 == (0, 0)
 -- Professional services (CIRS art. 3.º(1)(b)) excluded -> €0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeCredit true false false "professional" "São Miguel" "" "tourism" none true false 50000 100000 0 1 17392 == (0, 0)
 -- Drafting fault (`strictCitation = true`): literal CIRS arts. 4.º/5.º excludes Category B -> €0
 #guard computeCredit true false true "commercial" "São Miguel" "" "tourism" none true false 50000 100000 0 1 17392 == (0, 0)
 -- Mainland resident excluded -> €0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeCredit false false false "commercial" "São Miguel" "" "tourism" none true false 50000 100000 0 1 24846 == (0, 0)
 -- Art. 4.º(2)(b) non-resident Azores-sourced without external PE -> eligible
 #guard computeCredit false true false "commercial" "Faial" "" "fishing_vessels" none true false 40000 100000 0 1 17392 == (40000, 12000)

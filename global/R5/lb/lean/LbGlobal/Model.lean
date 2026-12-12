@@ -27,6 +27,7 @@ def model : GlobalModel :=
     absent := otherAbsent,
     notes := ["Lebanon 2025, kernel 2.0 (global/R5/lb); primary statutes cited per charge"] }
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
 theorem model_pit (args : List String) (c : Canon) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (LbTax.country.computeWith args c).toJson :=

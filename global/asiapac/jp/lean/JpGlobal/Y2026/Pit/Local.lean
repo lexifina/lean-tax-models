@@ -1,6 +1,6 @@
 import JpGlobal.Y2026.Pit.Tax
 
--- Copied from the vendored 1.x `JpTax/Local.lean` (namespace JpTax26); only the
+-- Copied from the vendored 1.x `JpTax/Local.lean` by y2026/tools/pit_copy.py (namespace JpTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # 個人住民税 (地方税法): 所得割, 調整控除, 均等割, 森林環境税
@@ -228,6 +228,7 @@ def LocalOut.oecdTotal (o : LocalOut) : Int := o.oecdShotokuwari + o.kintoPref +
 
 /-! ## Facts -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Row (7) of the 調整控除 table is dead text from 令和8年度.** It applies to a spouse of the 配偶者特別控除 "前年の合計
 所得金額が五十五万円未満である者に限る", but since 令和7年法律第13号 the 配偶者特別控除 needs a spouse who is not a
 同一生計配偶者, i.e. has more than 580,000 yen (第292条第1項第7号, 第314条の2第1項第10号の2). No spouse satisfies both: the
@@ -239,6 +240,7 @@ theorem chosei_row7_dead (s : Int) (h : tokubetsuLocal 0 s ≠ 0) : ¬ s < 55000
   simp only [this, ite_false] at h
   exact h rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The final 所得割 is never negative. -/
 theorem localTax_pref_nonneg (i : LocalIn) : 0 ≤ (localTax i).pref := by
   unfold localTax

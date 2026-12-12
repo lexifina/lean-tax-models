@@ -3,7 +3,7 @@ import ESTax.Basic
 /-!
 # Parameters for ejercicio 2025, each with its provision
 
-Sources (texts; official consolidated texts on boe.es):
+Sources (texts saved under `law/`; official consolidated texts on boe.es):
 * LIRPF = Ley 35/2006 (BOE-A-2006-20764), as in force on 31-12-2025, https://www.boe.es/buscar/act.php?id=BOE-A-2006-20764
 * Madrid = Decreto Legislativo 1/2010 (texto refundido tributos cedidos), as in force on 31-12-2025,
   https://www.boe.es/datosabiertos/api/legislacion-consolidada/id/BOCM-m-2010-90068
@@ -298,6 +298,7 @@ def yp2022 : YP :=
 2022-2025 only). -/
 def ypFor (y : Nat) : YP :=
   if y = 2022 then yp2022 else if y = 2023 then yp2023 else if y = 2024 then yp2024 else yp2025
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem ypFor_2025 : ypFor 2025 = yp2025 := rfl
 
@@ -307,10 +308,12 @@ the rounded band sum: at 34.360,50 € it prints 3.725,91 where 8,5 % × 12.960,
 within one cent of the band sum, and the model uses the printed column (the statute's table). -/
 def cuotasWithinCent (t : List Row) : Bool :=
   t.all fun r => (r.cuota - tc ((toSched t).ticks r.lo)).natAbs ≤ 1
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem madrid2022_not_rounded_sum : cuotasConsistent escalaMadrid2022 = false := by decide
 theorem madrid2022_cuotas : cuotasWithinCent escalaMadrid2022 = true := by decide
 /-- The ahorro tables of 2022 and 2023-24 agree with their band sums, as the 2025 tables do. -/
 theorem ahorro2023_cuotas : cuotasConsistent escalaAhorro2023 = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem ahorro2022_cuotas : cuotasConsistent escalaAhorro2022 = true := by decide
 
 end ESTax

@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Albania 2025: parameters, each with its dated source (whole lekë)
@@ -21,6 +22,9 @@ open TaxKernel
 /-- Neni 24 (1): "0 - 2 040 000 lekë 13%; Mbi 2 040 000 lekë 23%" (annual tax base of employment income). -/
 def empSchedule : Schedule := Schedule.ofList [(0, 1300), (2040000, 2300)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem empSchedule_valid : TaxKernel.Schedule.wf empSchedule = true := by decide
+
 /-- Neni 22 (1) (a)-(c): the personal deduction depends on the annual income: "600 000 lekësh nëse të ardhurat
 vjetore janë deri 600 000 lekë", "420 000 lekësh ... mbi 600 000 lekë deri në 720 000 lekë", "360 000 lekësh ... mbi
 720 000 lekë". -/
@@ -34,6 +38,9 @@ def childAgeLimit : Nat := 18
 
 /-- Neni 24 (2): business income of individual traders and the self-employed, 15 % to 14 000 000, 23 % above. -/
 def busSchedule : Schedule := Schedule.ofList [(0, 1500), (14000000, 2300)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem busSchedule_valid : TaxKernel.Schedule.wf busSchedule = true := by decide
 
 /-- Neni 69 (1) (dh) (Ligj 9/2025): individual traders, the self-employed and entities "me të ardhura bruto deri 14
 milionë lekë në vit, norma e tatimit mbi të ardhurat 0% do të aplikohet deri më 31 dhjetor 2029". -/
@@ -57,7 +64,7 @@ def minWage : Int := 40000
 /-- Maximum monthly contribution wage for 2025 (Ligj 7703 neni 10):
 Administrata Tatimore notice, published 14.01.2026: "nga 176,416 lekë, që ishte deri më 31.12.2025".
 https://tatime.gov.al/nga-1-janari-2026-rritet-paga-minimale-dhe-maksimale
-Held
+Held: exchange/law/AL/AL_limits_2026.html.
 SHA256 b364ef488e3c96842e8179531e3f584b19749cbcef50eac9e9db36946e3308e7. -/
 def maxWage : Int := 176416
 
@@ -68,7 +75,7 @@ def minWage2026 : Int := 50000
 Administrata Tatimore notice, published 14.01.2026: "duke shkuar në 186,416 lekë në muaj";
 "Për efekt të llogaritjes dhe pagesës së kontributeve të sigurimeve shoqërore".
 https://tatime.gov.al/nga-1-janari-2026-rritet-paga-minimale-dhe-maksimale
-Held
+Held: exchange/law/AL/AL_limits_2026.html.
 SHA256 b364ef488e3c96842e8179531e3f584b19749cbcef50eac9e9db36946e3308e7. -/
 def maxWage2026 : Int := 186416
 

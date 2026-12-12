@@ -1,10 +1,11 @@
 import KwGlobal.Model
+import TaxKernel.Keys
 
 /-!
 # Kuwait: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
-with formatting restored.
+Research: `y2026/research/kw.json` (pass 3: every entry unknown) and `y2026/c2025/kw.json` entry 3 (research J: NLST). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `owners/KW/work/kw26_warning_cfg.json`, with formatting restored by `owners/KW/work/kw26_warning_generate.py`.
 
 ## Child allowance and PIFSS insured-salary inclusion (2026)
 * Law No. 19 of 2000 on Supporting National Manpower and Encouraging Them to Work in Non-Governmental Bodies
@@ -28,7 +29,7 @@ with formatting restored.
     المحددة في تمويل النظام.»
   Official source: PIFSS Legislative Guide Book 1 (`https://www.pifss.gov.kw/LegislativeGuide/`, 16 September 2021,
   pp. 18, 195-196, SHA-256 `e7aa4de59fddf7d3c1682f3c233706227d74d626ad9baa8c3411013b6e0da7ba`).
-  Carried forward to 2026; later PIFSS ministerial decisions unread.
+  Carried forward to 2026; later PIFSS ministerial decisions unread (`pifss.gov.kw` returns HTTP 401).
 
 Provision conditions:
 1. Kuwaiti citizen (`للمواطنين`): modelled via `nationality == "national"` (default `"national"`).
@@ -127,11 +128,11 @@ def social26 : Family :=
           (statute := "PIFSS employer contribution 11.5 %: Law 61/1976 art. 11(b) 10 % (KD 1,500); DL 128/1992 art. 4(b) 10 % (next KD 1,250); Law 25/2001 art. 8 table 1 % on basic plus supplementary salary; Law 101/2013 art. 3 0.5 % on those salaries; SIL art. 1(m)(2) (Law 1/2003) and Explanatory Memorandum include Law 19/2000 art. 3 (Law 32/2003) child allowance in insured salary. PIFSS official book 1, 16 September 2021, pp. 18, 23, 119, 195-196, 292, 312; MoF Law 19/2000 copy 15/09/2026; later PIFSS amendment history unread for 2026.") }
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((KwGlobal.model.families.filter fun f => ["1200 ضريبة دعم العمالة الوطنية"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["الزكاة ومساهمة الشركات (القانون 46 لسنة 2006)", "ضريبة الدخل", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def y26StaticRaw (j : Lean.Json) : Lean.Json :=
@@ -145,9 +146,9 @@ def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 ضريبة دعم العمالة الوطنية" => .replace ((KwGlobal.model.families.filter (·.name == "1200 ضريبة دعم العمالة الوطنية")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["الزكاة ومساهمة الشركات (القانون 46 لسنة 2006)", "ضريبة الدخل", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: MoF executive rules of Law 19/2000 served unchanged on 22.11.2026 (sha256 identical to the 25.6.2025 copy), no amending act found; DL 157/2024 DMTT carve-out unchanged (entry 3)" } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["الزكاة ومساهمة الشركات (القانون 46 لسنة 2006)", "ضريبة الدخل", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: MoF executive rules of Law 19/2000 served unchanged on 22.11.2026 (sha256 identical to the 25.6.2025 copy), no amending act found; DL 157/2024 DMTT carve-out unchanged (research J, c2025/kw.json entry 3, grade B)" } })
   | "1200 الزكاة ومساهمة الشركات المساهمة" =>
-    .same "PwC Kuwait (Last reviewed 22.7.2026) taxes on corporate income: zakat on all publicly traded and closed Kuwaiti shareholding companies at 1 % of net profits (Law 46/2006)."
+    .same "PwC Kuwait (Last reviewed 22.7.2026) taxes on corporate income: zakat on all publicly traded and closed Kuwaiti shareholding companies at 1 % of net profits (Law 46/2006). (Reviewer R13; builder B13, B)"
   | "1200 ضريبة الدخل على الهيئات المؤسسة" =>
     .same "Law 2/2008 art. 1 and Executive Regulations art. 2: corporate activity and income in Kuwait, irrespective of legal form, partners or place of establishment. MoF held 2008 scope carried to 2026; later scope amendments and nationality exemptions unread. Existing 15 % rate and DL 157/2024 group exception retained; no current-year rate change is certified by this scope reading."
   | "2200 PIFSS employer contributions" => .replace [social26]
@@ -162,7 +163,7 @@ def plan : YearPlan :=
     pit := .line (fun args c => (country26.computeWith args c).toJson) pitEvidence26,
     families := familyYear,
     absent := [],
-    notes := ["Kuwait 2026: kernel 2.10.0 dated model; family statuses in KwGlobal/Y2026/Model.lean"],
+    notes := ["Kuwait 2026: kernel 2.10.0 dated model; family statuses in KwGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     -- DL 157/2024 issuing art. 1: "واعتبارا من هذه الفترات الضريبية، لا يسري عليها" ordinary tax laws.
     -- Retain corporate scope, self-employment, and employer-insurance modelling limits.
@@ -192,9 +193,11 @@ def registrationFee26 : Family :=
         some (flatCharge .transactions "Real estate registration fee (0.5 %)" fee (event := s!"purchase {i + 1}") (base := p.price)
           (statute := "Decree No. 5 of 1959 (Real Estate Registration Law) art. 58 as amended by Law No. 30 of 1982: 0.5 % of the value of the property on a sale; Civil Code art. 507: on the buyer")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((registrationFee26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 200000 }] } []).map (·.due)) == [1000]
 
 -- Child allowance and PIFSS inclusion guards (2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out26 { id := "c0", adults := [{ wages := 12000 }], children := [] }).benefits == 0
 #guard (out26 { id := "c0", adults := [{ wages := 12000 }], children := [] }).employeeSocial == 1260
 #guard (out26 { id := "c2", adults := [{ wages := 12000 }], children := [{ age := 5 }, { age := 8 }] }).benefits == 1200
@@ -212,6 +215,7 @@ def registrationFee26 : Family :=
 #guard (out26 { id := "se", adults := [{ selfEmployment := 12000 }], children := [{ age := 5 }, { age := 8 }] }).employeeSocial == 0
 #guard (out26 { id := "s1", adults := [{ wages := 12000 }, { wages := 20000 }], children := [{ age := 5 }, { age := 8 }] }).employeeSocial ==
        (out26 { id := "s2", adults := [{ wages := 20000 }, { wages := 12000 }], children := [{ age := 5 }, { age := 8 }] }).employeeSocial
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumInts ((social26.run [] { id := "s1", household := { id := "s1", adults := [{ wages := 12000 }, { wages := 20000 }], children := [{ age := 5 }, { age := 8 }] } } []).map (·.due)) ==
        sumInts ((social26.run [] { id := "s2", household := { id := "s2", adults := [{ wages := 20000 }, { wages := 12000 }], children := [{ age := 5 }, { age := 8 }] } } []).map (·.due))
 
@@ -219,10 +223,11 @@ def model : GlobalModel :=
   { KwGlobal.model.forYear plan with
     families := (KwGlobal.model.forYear plan).families ++ [registrationFee26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (KwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 #guard (model.computeGlobal [] { id := "g2", household := { id := "g2", adults := [{ wages := 12000 }], children := [{ age := 5 }, { age := 8 }] } }).benefits == 1200
-#guard ((model.computeGlobal [] { id := "g2", household := { id := "g2", adults := [{ wages := 12000 }], children := [{ age := 5 }, { age := 8 }] } }).pit.getObjValD "employeeSocial") == Lean.toJson (1386 : Int)
+#guard ((model.computeGlobal [] { id := "g2", household := { id := "g2", adults := [{ wages := 12000 }], children := [{ age := 5 }, { age := 8 }] } }).pit.getObjValD TaxKernel.K.«employeeSocial».name) == Lean.toJson (1386 : Int)
 
 end KwGlobal.Y2026
 
@@ -231,14 +236,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Kuwait with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end KwGlobal

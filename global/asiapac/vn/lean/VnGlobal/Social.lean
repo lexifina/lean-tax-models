@@ -115,7 +115,7 @@ def fam0 : Family :=
 def families : List Family := [fam0]
 
 def absent : List Absent :=
-  [{ oecd := .payroll, why := "No payroll tax (3000) in Viet Nam. The trade union fee (kinh phí công đoàn, 2 % of the social-insurance wage fund; Luật Công đoàn 50/2024/QH15 art. 29 (1) (b), read in lexifina/vietnam-law) is a financial source of the trade union, not general government: not a tax (OECD Interpretative Guide §6)" }]
+  [{ oecd := .payroll, why := "No payroll tax (3000) in Viet Nam. The trade union fee (kinh phí công đoàn, 2 % of the social-insurance wage fund; Luật Công đoàn 50/2024/QH15 art. 29 (1) (b), read in lexifina/vietnam-law) is a financial source of the trade union, not general government: not a tax (OECD Interpretative Guide §6); grade B" }]
 
 def notes : List String := []
 
@@ -128,6 +128,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["employer contributions assume fully insured wages spread across twelve months; unemployment insurance uses Region I unless vnUiBaseCapMonthly is supplied; public-sector pay requires its applicable ceiling"]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000000 }] } } []).map (·.due) == [20500000, 1000000]
 -- Employment Law38/2013 arts57(1)(b),58(2); Decree74/2024 art3: monthly90m below RegionI UI cap99.2m.
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 1080000000 }] } } []).map (·.due) == [115128000, 10800000]

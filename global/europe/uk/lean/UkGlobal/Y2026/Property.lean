@@ -1,14 +1,16 @@
 import UkGlobal.Property
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# United Kingdom 2026 (= 2026-27): 4100 council tax and business rates
+# United Kingdom 2026 (= 2026-27): 4100 council tax and business rates (builder 4; research reviewer H errata, A)
 
 * **Council tax**: LGFA 1992 s. 5 (1), (2) unchanged; Westminster area Band D 2026-27 £1,049.55 (MHCLG Council Tax
   levels 2026 to 2027, Table 9; 2025-26: £1,019.00), from 1.4.2026: the whole key 2026.
 * **Non-domestic rates (England)** from 1.4.2026 (BRIL 2/2026): standard multiplier 48.0p, small business 43.2p (RV up
   to £50,999, SI 2024/111 reg. 2), high-value 50.8p for RV of £500,000 or more (SI 2026/108); retail, hospitality and
   leisure (RHL) multipliers 43.0p / 38.2p (SI 2026/4) need an RHL input the model does not have: an RHL property is
-  charged at the general multipliers and listed incomplete.
+  charged at the general multipliers and listed grade C.
 -/
 
 namespace UkGlobal.Y2026.Property
@@ -40,9 +42,9 @@ authority's council tax reduction scheme: `ukCouncilTaxSupportPct` (the percenta
 and not read). s. 6 (2) (b): a resident tenant is the liable person: household keys `ukRentedBand` ("A".."H") and
 `ukRentedRegion` (the billing authority's ONS code) charge the rented home. -/
 def ctReduce26 (g : CanonGlobal) (x : Int) : Int :=
-  let single := g.household.adults.length == 1 && !boolField g.household.raw "ukOtherAdultResident"
+  let single := g.household.adults.length == 1 && !TaxKernel.K.«ukOtherAdultResident».bool g.household.raw
   let y := if single then x * 3 / 4 else x
-  y * (100 - min 100 (pos (intField g.household.raw "ukCouncilTaxSupportPct"))) / 100
+  y * (100 - min 100 (pos (TaxKernel.K.«ukCouncilTaxSupportPct».int g.household.raw))) / 100
 
 def bandIdxOf (s : String) : Option Nat :=
   match s.trimAscii.toString.toUpper with
@@ -51,10 +53,10 @@ def bandIdxOf (s : String) : Option Nat :=
 
 def tenantCouncilTax26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company || g.year != 2026 || g.assets.any (·.kind == .home) then [] else
-  match bandIdxOf (strField g.household.raw "ukRentedBand") with
+  match bandIdxOf (TaxKernel.K.«ukRentedBand».str g.household.raw) with
   | none => []
   | some b =>
-    let r := strField g.household.raw "ukRentedRegion"
+    let r := TaxKernel.K.«ukRentedRegion».str g.household.raw
     if councilTaxExcluded26 r then [] else
     [flatCharge .propertyRecurrent "Council tax (resident tenant)" (ctReduce26 g (councilTax26ByBand 0 (some b) r)) (level := .local)
       (statute := "LGFA 1992 ss. 5, 6 (2) (b), 11 (1) (a), 13A; MHCLG 2026-27 area Band D of the billing authority")]
@@ -91,12 +93,13 @@ def atedBand26 (v : Int) : Int :=
   else if v > 2000000 then 32200 else if v > 1000000 then 9450 else if v > 500000 then 4600 else 0
 
 def atedCharges26 (g : CanonGlobal) : List Charge :=
-  if g.entity != .company || boolField (g.raw.getObjValD "company") "atedRelief" then [] else
+  if g.entity != .company || TaxKernel.K.«atedRelief».bool (g.raw.getObjValD TaxKernel.K.«company».name) then [] else
   (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && atedBand26 a.statutoryValue > 0).map fun (a, i) =>
     charge .propertyRecurrent "Annual tax on enveloped dwellings (ATED)" a.statutoryValue (fun v => v) (fun v => atedBand26 v)
       (event := s!"asset {i + 1}")
       (statute := "FA 2013 ss. 94, 99, 101-102; annual chargeable amounts 1.4.2026-31.3.2027 (GOV.UK ATED: the basics): £4,600 / £9,450 / £32,200 / £75,450 / £151,450 / £303,450 above £0.5m / £1m / £2m / £5m / £10m / £20m; reliefs ss. 133-150 via company.atedRelief")
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard atedBand26 500000 == 0
 #guard atedBand26 500001 == 4600
 #guard atedBand26 20000000 == 151450
@@ -110,9 +113,10 @@ def families : List Family :=
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   UkGlobal.Property.unsupported args g
   ++ (if g.entity == .company && g.assets.any (fun a => a.kind == .realEstate && !isNonEnglandBusinessRateRegion a.region) then
-      ["4100 business rates 2026-27: retail, hospitality and leisure multipliers (43.0p / 38.2p, SI 2026/4) not applied (no RHL input): an RHL property is incomplete"] else [])
+      ["4100 business rates 2026-27: retail, hospitality and leisure multipliers (43.0p / 38.2p, SI 2026/4) not applied (no RHL input): an RHL property is grade C"] else [])
 
 -- MHCLG Table 9 2026-27, Westminster: A 699.70, D 1,049.55, H 2,099.10 (pence dropped); 2025-26 D 1,019
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard councilTax26 40000 == 699
 #guard councilTax26 88000 == 1049 && councilTax 88000 == 1019
 -- LGFA 1992 ss. 1(2)(a), 5(1)-(2), 30(1)-(2),(10)-(11): MHCLG 2026-27 CTR1 Line 17 area Band D (City of London £1,329.56, Westminster £1,049.55)
@@ -120,18 +124,21 @@ def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
 #guard councilTax26 88000 "E09000033" == 1049
 #guard councilTax26 320001 == 2099
 -- multipliers: small to £50,999, standard, high-value from £500,000 (2025-26: 49.9p / 55.5p)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard businessRates26 50999 == 22031 && businessRates 50999 == 25448
 #guard businessRates26 51000 == 24480 && businessRates 51000 == 28305
 #guard businessRates26 499999 == 239999
 #guard businessRates26 500000 == 254000
 #guard businessRates26 0 == 0
 -- LGFA 1988 ss. 43, 151(3), Sch. 4ZA para. 10(9)-(9A): 2026-27 English business-rate territorial scope
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "E09000001" }] }).map (·.due) == [24480]
 #guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, value := 0, annualValue := 51000 }] }).map (·.due) == [24480]
 #guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "Scotland" }] }).length == 0
 #guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "W06000015" }] }).length == 0
 #guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "N09000003" }] }).length == 0
 -- LGFA 1992 ss. 5(1A),(3),(6), 74(1)-(2),(5), 119(3)-(5): 2026 territorial scope and explicit valuation-list band
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (councilTaxCharges26 { (default : CanonGlobal) with year := 2026, assets := [{ kind := .home, value := 200000, region := "Northern Ireland" }] }).length == 0
 #guard (councilTaxCharges26 { (default : CanonGlobal) with year := 2026, assets := [{ kind := .home, value := 200000, region := "N09000003" }] }).length == 0
 #guard (councilTaxCharges26 { (default : CanonGlobal) with year := 2026, assets := [{ kind := .home, value := 200000, region := "Wales" }] }).length == 0

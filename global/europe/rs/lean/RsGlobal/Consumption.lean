@@ -1,11 +1,12 @@
 import RsGlobal.Pit
 import TaxKernel.Global2.ExciseRule
+import TaxKernel.WellFormed
 
 /-!
 # RS 2025 & 2026: 5111 Porez na dodatu vrednost (PDV) & 5121 Akcize
 
 ## 5111 PDV
-Source: Zakon o porezu na dodatu vrednost (serbia-law `zakon/2004/84-25/clan-023.md`, unchanged to 2026).
+Source: Zakon o porezu na dodatu vrednost (`rs/law/pdv.html`; serbia-law `zakon/2004/84-25/clan-023.md`, unchanged to 2026).
 * čl. 23 st. 1: "Општа стопа ПДВ ... износи 20%"; st. 2: 10 % on basic foods (t. 1-2), medicines (t. 3), textbooks (t. 7),
   daily newspapers (t. 8), monographic/serial publications (t. 9), accommodation (t. 11), natural gas (t. 13), heat (t. 13а),
   piped drinking water (t. 15), passenger transport (t. 20).
@@ -14,11 +15,11 @@ Source: Zakon o porezu na dodatu vrednost (serbia-law `zakon/2004/84-25/clan-023
 ## 5121 Akcize (2025 & 2026, national)
 Sources:
 * *Zakon o akcizama* ("Sl. glasnik RS", br. 22/2001 ... 94/2024, 10/2025, 12/2025, 109/2025, 12/2026), consolidated text
-
+  `owners/RS/law/paragraf_akcize_2026.html`.
 * Official Serbian Tax Administration (`purs.gov.rs/pravna-lica/pregled-propisa/uputstva/9831/uskladjeni-dinarski-iznosi-akciza.html`):
-  - Jan 2025 (SG 30/2024, copy of 2025-02-07, ``): petrol 67,22 din/L, diesel 69,12 din/L,
+  - Jan 2025 (SG 30/2024, an archived copy `2025-02-07`, `purs_akcize_wb20250207.html`): petrol 67,22 din/L, diesel 69,12 din/L,
     beer 30,72 din/L, spirits 53.746,20 din/hl pure alcohol.
-  - Feb–Dec 2025 (Notice 05 br. 43-1025/2025, SG 10/2025 & 12/2025, copy of 2025-06-07, ``;
+  - Feb–Dec 2025 (Notice 05 br. 43-1025/2025, SG 10/2025 & 12/2025, an archived copy `2025-06-07`, `purs_akcize_wb20250607.html`;
     effective 2025-02-01, fuel 2025-02-07): petrol 70,11 din/L, diesel 72,09 din/L, beer 32,04 din/L,
     spirits 56.057,29 din/hl pure alcohol; cigarettes art. 40a: 103,65 din/pack (H1 2025), 105,40 din/pack (H2 2025) + 33 % art. 40b.
   - 2026 (Notice 05 br. 43-1122/2026, SG 12/2026, live `purs_akcize_2026.html`, effective 2026-02-15; Jan–14 Feb 2026 uses
@@ -37,6 +38,9 @@ def vat : Vat :=
       | .food | .medicines | .newspapers | .books | .hotels | .water | .gas | .transport => .reduced
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "Zakon o porezu na dodatu vrednost čl. 23 (20 %, 10 %); čl. 25 (oslobođenja); čl. 33 (8.000.000 dinara)"
 
@@ -179,9 +183,9 @@ def absent : List Absent := []
 
 def notes : List String :=
   ["RS 5111: consolidated text (Paragraf), current",
-   "RS 5111 Porez na dodatu vrednost: back to B (2025 text read)",
-   "RS: 5111 PDV: 2025 text read (čl. 23), A; natural gas and passenger transport moved to 10 %",
-   "RS 5121: Zakon o akcizama čl. 9, 12, 12a, 40a-40b, 40i-40k (2025 SG RS 30/2024 & 10/2025 & 12/2025; 2026 SG RS 109/2025 & 12/2026; purs.gov.rs 9831)"]
+   "RS 5111 Porez na dodatu vrednost: back to B (pass 17, 2025 text read)",
+   "RS gap pass: 5111 PDV: 2025 text read (čl. 23), A; natural gas and passenger transport moved to 10 %",
+   "RS 5121: Zakon o akcizama čl. 9, 12, 12a, 40a-40b, 40i-40k (2025 SG RS 30/2024 & 10/2025 & 12/2025; 2026 SG RS 109/2025 & 12/2026; purs.gov.rs 9831, A)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -192,6 +196,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .heatingOil) then ["5121 heatingOil: net heating excise after REF-G refund applied (čl. 9(5)(1)(2)); upfront collection of full gas-oil excise before refund not separated"] else [])
   ++ (if g.consumption.any (fun s => s.good == .gas) then ["5121 gas: heating rate applied (čl. 40o(1)); motor-vehicle CNG rate (1 180.59 / 1 231.36 / 1 264.61 din/MWh) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 12000 } == 2000
 #guard vat.embedded { good := .food, amount := 11000 } == 1000
 #guard vat.net { turnover := 8000000, sales := [{ good := .other, net := 8000000 }] } == 0
@@ -205,6 +210,7 @@ private def sp (yr : Nat) (gd : Good) (amt qty abv : Int) (dt : String) : CanonG
     raw := Lean.Json.mkObj [("consumption", Lean.Json.arr #[Lean.Json.mkObj [
       ("good", gd.name), ("amount", amt), ("quantity", qty), ("abvBp", abv), ("date", dt)]])] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges exciseRules25 (sp 2025 .petrol 2000 10000 0 "2025-01-15")).map (·.due) == [672] -- 10 L * 67.22
 #guard (exciseRuleCharges exciseRules25 (sp 2025 .petrol 2000 10000 0 "2025-06-15")).map (·.due) == [701] -- 10 L * 70.11
 #guard (exciseRuleCharges exciseRules25 (sp 2025 .diesel 2000 10000 0 "2025-06-15")).map (·.due) == [720] -- 10 L * 72.09
@@ -222,12 +228,14 @@ private def sp (yr : Nat) (gd : Good) (amt qty abv : Int) (dt : String) : CanonG
 #guard (exciseRuleCharges exciseRules26 (sp 2026 .electricity 12900 0 0 "2026-06-15")).map (·.due) == [750]
 
 -- Heating oil & natural gas excise guards (2025 & 2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseFamily25.run [] { id := "eh25", year := 2025, household := { id := "eh25" }, consumption := [{ good := .heatingOil, amount := 100000, quantity := 1000000 }], raw := Lean.Json.mkObj [("date", "2025-06-01")] } []).map (·.due) == [8660]
 #guard (exciseFamily26.run [] { id := "eh26", year := 2026, household := { id := "eh26" }, consumption := [{ good := .heatingOil, amount := 100000, quantity := 1000000 }], raw := Lean.Json.mkObj [("date", "2026-06-01")] } []).map (·.due) == [8890]
 #guard (exciseFamily25.run [] { id := "eg25", year := 2025, household := { id := "eg25" }, consumption := [{ good := .gas, amount := 50000, quantity := 10000000 }], raw := Lean.Json.mkObj [("date", "2025-06-01")] } []).map (·.due) == [710]
 #guard (exciseFamily26.run [] { id := "eg26", year := 2026, household := { id := "eg26" }, consumption := [{ good := .gas, amount := 50000, quantity := 10000000 }], raw := Lean.Json.mkObj [("date", "2026-06-01")] } []).map (·.due) == [729]
 
 -- Smoking tobacco / tobaccoOther guards (art. 40d: 43 % on retail price, 2025 & 2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseFamily25.run [] { id := "et25", year := 2025, household := { id := "et25" }, consumption := [{ good := .tobaccoOther, amount := 10000, quantity := 1000 }] } []).map (·.due) == [4300]
 #guard (exciseFamily26.run [] { id := "et26", year := 2026, household := { id := "et26" }, consumption := [{ good := .tobaccoOther, amount := 10000, quantity := 1000 }] } []).map (·.due) == [4300]
 

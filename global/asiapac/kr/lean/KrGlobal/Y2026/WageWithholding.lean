@@ -1,5 +1,7 @@
 import KrGlobal.Y2026.PitLine
 import KrTax.WithholdingData
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Korea 2026: monthly wage withholding by the 근로소득 간이세액표 when the line asks for it (30 Nov 2026)
@@ -26,9 +28,9 @@ namespace KrGlobal.Y2026.WageWithholding
 open TaxKernel TaxKernel.Global Lean
 
 def period? (g : CanonGlobal) : Option String :=
-  let v := (match g.household.raw.getObjVal? "withholdingPeriod" with
+  let v := (match g.household.raw.getObjVal? TaxKernel.K.«withholdingPeriod».name with
     | .ok (.str s) => s
-    | _ => match g.raw.getObjVal? "withholdingPeriod" with | .ok (.str s) => s | _ => "").toLower
+    | _ => match g.raw.getObjVal? TaxKernel.K.«withholdingPeriod».name with | .ok (.str s) => s | _ => "").toLower
   if ["year", "month", "payslip"].contains v then some v else none
 
 /-- The printed 10,000천원 row (note 6 base). -/
@@ -74,7 +76,7 @@ def charges (_args : List String) (g : CanonGlobal) (prev : List Charge) : List 
     if g.entity != .household then [] else
     let c := g.household
     let months : Int := if p == "year" then 12 else 1
-    let pct := let v := intField c.raw "withholdingRatePct" 100; if v == 80 || v == 120 then v else 100
+    let pct := let v := TaxKernel.K.«withholdingRatePct».int c.raw 100; if v == 80 || v == 120 then v else 100
     let annual := (prev.filter (fun ch => ch.oecd == .pit && ch.due != 0)).map fun ch =>
       flatCharge ch.oecd ch.tax (-ch.due) (event := ch.event) (level := ch.level) (bearer := ch.bearer)
         (statute := "withholdingPeriod: the line asks for the withholding of the period, so the annual tax is not the 1100 of this line (소득세법 §134 ①: monthly withholding by the 간이세액표)")
@@ -82,13 +84,13 @@ def charges (_args : List String) (g : CanonGlobal) (prev : List Charge) : List 
     annual ++ (List.range n).flatMap fun i =>
       let a := c.adults.getD i default
       if a.wages ≤ 0 then [] else
-      let w := if i == 0 && intField c.raw "krMonthlyPay" > 0 then intField c.raw "krMonthlyPay" else a.wages / 12
+      let w := if i == 0 && TaxKernel.K.«krMonthlyPay».int c.raw > 0 then TaxKernel.K.«krMonthlyPay».int c.raw else a.wages / 12
       let spouse := c.married && n == 2 && (c.adults.getD (1 - i) default).wages ≤ 5000000
       let kids := if i == 0 then c.children.filter (·.age ≤ 20) else []
-      let fam := if i == 0 && intField c.raw "withholdingFamily" > 0 then (intField c.raw "withholdingFamily").toNat
+      let fam := if i == 0 && TaxKernel.K.«withholdingFamily».int c.raw > 0 then (TaxKernel.K.«withholdingFamily».nat c.raw)
         else 1 + (if spouse then 1 else 0) + kids.length
       let k8 := (kids.filter (fun ch => 8 ≤ ch.age)).length
-      let mon := intField c.raw "withholdingMonth" 3
+      let mon := TaxKernel.K.«withholdingMonth».int c.raw 3
       let mOf := fun (new : Bool) => monthly w fam k8 new * pct / 100 / 10 * 10
       let locOf := fun (m : Int) => m / 10 / 10 * 10
       -- a year: January and February under the earlier note 3, March to December under the amended one
@@ -111,12 +113,14 @@ def unsupported (g : CanonGlobal) : List String :=
   | some p => [s!"withholdingPeriod {p}: 1100 is the monthly wage withholding by the 근로소득 간이세액표 (x12 for year), not the annual tax; 비과세 pay, 학자금 and other dependants (parents) not inputs; note 3 child amounts of 별표 2 <개정 2026. 2. 27.> from March 2026, the earlier ones for January-February"]
 
 -- NTS table: 1,500,000원 a month, single (1): 8,920원 + local 890원 = 9,810원; a year 117,720원
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthly 1500000 1 0 == 8920
 #guard cell 10000000 1 == 1507400 && cell 9990000 1 == 1503990
 -- 12,000,000원, 1: 1,507,400 + 2,000,000 x 0.98 x 0.35 + 25,000 = 2,218,400
 #guard cell 12000000 1 == 2218400
 #guard monthly 500000 1 0 == 0
 -- note 3: 3,000,000원, 3 persons, one child 8-20: table less 20,830 (12,500 in January-February)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthly 3000000 3 1 == pos (cell 3000000 3 - 20830) && monthly 3000000 3 1 false == pos (cell 3000000 3 - 12500)
 
 private def lineOf (s : String) : CanonGlobal :=
@@ -124,6 +128,7 @@ private def lineOf (s : String) : CanonGlobal :=
   | .ok j => match parseGlobal j with | .ok g => g | .error _ => default
   | .error _ => default
 private def krWh (p : String) : CanonGlobal := lineOf ("{\"id\":\"k\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"k\",\"year\":2026,\"adults\":[{\"age\":35,\"wages\":18000000}]" ++ p ++ "}}")
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] (krWh ",\"withholdingPeriod\":\"year\"") []).map (·.due) == [107040, 10680]
 #guard (charges [] (krWh ",\"withholdingPeriod\":\"month\"") []).map (·.due) == [8920, 890]
 #guard (charges [] (krWh "") []).isEmpty

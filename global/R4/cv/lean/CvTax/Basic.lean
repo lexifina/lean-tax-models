@@ -11,7 +11,7 @@ couple subtracts one mínimo per spouse (art. 46.º 2.: "Por cada sujeito passiv
 The category A specific deductions (art. 28.º 2.: compulsory social-security contributions, union dues): the INPS
 quotização is deducted from wages (W5 pattern A, below). Pensions are category A income (art. 57.º 3.).
 W5 pattern A (2026-11-20): Portaria Conjunta nº 28/2024 de 16 de julho (B.O. I Série nº 66, 16/07/2024, pp. 1482-1483,
-boe.incv.cv), art. 2.º 1.: "A taxa global de contribuições é fixada em 24,5% das remunerações devidas
+boe.incv.cv; `cv/law/w5/`), art. 2.º 1.: "A taxa global de contribuições é fixada em 24,5% das remunerações devidas
 ... sendo: a) a quotização a cargo do trabalhador igual à 8,5% da sua remuneração ilíquida"; art. 4.º revokes Portaria
 Conjunta 27/2017; art. 5.º in force the day after publication (17/07/2024), so all of 2025. No ceiling or floor in the
 Portaria. Deducted under art. 28.º 2. a). Input `"w5Contrib": false` drops it and its deduction.
@@ -20,18 +20,39 @@ Portaria. Deducted under art. 28.º 2. a). Input `"w5Contrib": false` drops it a
 namespace CvTax
 open TaxKernel
 
-def taxOn (x : Int) : Int := divR .down (sched.ticks (pos x)) BP
+/-- Art. 46.º 1. ("a) 16,5% para rendimentos até 960.000$00 ... anuais; b) 23,1% para rendimentos superiores a
+960.000$00 ... e até 1.800.000$00 ... anuais; c) 27,5% para rendimentos superiores a 1.800.000$00") does not say
+whether each rate falls on the slice of income in its row or on the whole income. Two readings, both computable:
+* `band` (default, the model's reading since the import): each rate on the part of the income in its row, as the
+  progressive withholding of art. 71.º is drafted (marginal rate less a parcela, `wageWithholding100`);
+* `whole`: the rate of the income's row on the whole income (a slab tariff; FINDINGS F2).
+No DNRE guidance, ruling or official worked example settling the point was found (search 2026-12-11; readings.json
+CV-1: open). -/
+inductive Art46Reading where
+  | band
+  | whole
+  deriving Repr, DecidableEq
+
+/-- Art. 46.º 1. read as a slab tariff: the row's rate on the whole collectable income (whole escudos, down). -/
+def wholeRateTax (x : Int) : Int :=
+  if x ≤ 960000 then x * 1650 / BP else if x ≤ 1800000 then x * 2310 / BP else x * 2750 / BP
+
+def taxOn (x : Int) (r : Art46Reading := .band) : Int :=
+  match r with
+  | .band => divR .down (sched.ticks (pos x)) BP
+  | .whole => wholeRateTax (pos x)
 
 /-- Art. 45.º-46.º, 54.º: the englobamento tax of a tax unit with `n` taxpayers (1, or 2 married), collectable income
-`inc`, `deps` dependants. -/
-def irps (n inc deps : Int) : Int :=
+`inc`, `deps` dependants; `r` the reading of art. 46.º 1. (default `band`). -/
+def irps (n inc deps : Int) (r : Art46Reading := .band) : Int :=
   let base := pos (inc - n * minimoExistencia)
-  let colecta := if n == 2 then 2 * taxOn (base / 2) else taxOn base
+  let colecta := if n == 2 then 2 * taxOn (base / 2) r else taxOn base r
   pos (colecta - min dependantCap (perDependant * deps))
 
-/-- Portaria Conjunta 28/2024 art. 2.º 1. a): quotização 8,5 % of gross remuneration. -/
+/-- Portaria Conjunta 28/2024 art. 2.º 1. a): worker's quotização 8,5 % of gross remuneration. -/
 def inps (w : Int) : Int := divR .down (850 * pos w) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard inps 1000000 = 85000
 
 /-- CIRPS art. 71(4), (7), (8): monthly ordinary employee withholding in hundredths of CVE. -/
@@ -44,6 +65,7 @@ def wageWithholding100 (m : Int) : Int :=
 /-- An annual aggregate is distributed across twelve ordinary payments; payment details may differ. -/
 def annualWageWithholding (w : Int) : Int := perPeriod 12 wageWithholding100 (pos w) / 100
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualWageWithholding 1963200 = 290100
 
 def out (c : Canon) : Out :=

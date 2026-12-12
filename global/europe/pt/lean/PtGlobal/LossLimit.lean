@@ -1,5 +1,7 @@
 import PtGlobal.CxeConcepts
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Portugal: prior-loss deduction ceiling, 2025 and 2026
@@ -31,11 +33,11 @@ def wrapFamily (f : Family) : Family :=
       | none => cs
       | some cit =>
         let pool := pos g.company.lossesForward
-        let special := min pool (pos (CxeConcepts.num (CxeConcepts.coJ g) "ptLosses2020And2021"))
+        let special := min pool (pos (TaxKernel.K.«ptLosses2020And2021».int (CxeConcepts.coJ g)))
         let cap := pos cit.base * 65 / 100 + min special (pos cit.base * 10 / 100)
         if pool <= cap then cs else
-          let co := CxeConcepts.setI (CxeConcepts.coJ g) "lossesForward" cap
-          f.run args { g with company := parseCompany co, raw := g.raw.setObjVal! "company" co } previous }
+          let co := TaxKernel.K.«lossesForward».setInt (CxeConcepts.coJ g) cap
+          f.run args { g with company := parseCompany co, raw := g.raw.setObjVal! TaxKernel.K.«company».name co } previous }
 
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map wrapFamily }

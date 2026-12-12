@@ -1,8 +1,8 @@
 name = "CgGlobal"
 version = "0.1.0"
-defaultTargets = ["CgGlobal", "cgglobal"]
+defaultTargets = ["CgGlobal", "cgglobal", "CgTax"]  # CgTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); CgTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); CgTax = the 1.x model, vendored from world/B08-central-africa-fr/cg/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

@@ -1,4 +1,6 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Australia 2026: Non-fixed trust bad-debt deduction rules (ITAA 1936 Sch 2F ss. 267-25, 267-65 & s. 63G)
@@ -20,7 +22,7 @@ in tax year 2026 (Australian income year 2025-26 / model year key `2026`).
    `https://www.legislation.gov.au/C1936A00027/2026-07-01/2026-07-01/text/original/epub/OEBPS/document_2/document_2.html`
    SHA256: `6078adfecdde3e7db000138a65a48dfa00b85e2e251308fe1c032377db1178b7`
 4. **Income Tax Assessment Act 1997 (Cth), Volume 1 (ss. 8-1, 25-35)**,
-   Compilation No. 266, in force 2026-07-01 (copy `au_itaa1997_vol1_20260701.pdf`):
+   Compilation No. 266, in force 2026-07-01 (held copy `au_itaa1997_vol1_20260701.pdf`):
    SHA256: `3de315bd450f12e06febd3af8433375f7f2962085f06d630c9e1873893361a14`
 5. **Income Tax Rates Act 1986 (Cth) (s. 12(9), s. 23(2), s. 23AA)**,
    compilation in force 2026-07-01:
@@ -170,12 +172,6 @@ structure Eval where
 def Eval.totalDenied (e : Eval) : Int :=
   e.deniedEarlier + e.deniedCurrent + e.deniedLastDay
 
-def hasKey (j : Lean.Json) (k : String) : Bool :=
-  match j.getObjVal? k with
-  | .ok Lean.Json.null => false
-  | .ok _ => true
-  | .error _ => false
-
 def parseProvision (s : String) : BadDebtProvision :=
   match s with
   | "itaa1997_8_1" | "s8-1" | "8-1" => .itaa1997_8_1
@@ -237,25 +233,25 @@ def evaluate (inp : Input) : Eval :=
 
 /-- Default and override tax rates in basis points (ITRA 1986 ss. 12(9), 23(2), 23AA). -/
 def resolveRateBp (co : Lean.Json) : Int :=
-  if hasKey co "trustTaxRateBp" then
-    max 0 (min BP (intField co "trustTaxRateBp"))
+  if TaxKernel.K.«trustTaxRateBp».has co then
+    max 0 (min BP (TaxKernel.K.«trustTaxRateBp».int co))
   else
-    match strField co "trustBeneficiaryType" with
+    match TaxKernel.K.«trustBeneficiaryType».str co with
     | "companyBre" => 2500
     | "company"    => 3000
     | _            => 4500
 
 def readInput (g : CanonGlobal) : Input :=
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
-  let tType := strField co "trustType"
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
+  let tType := TaxKernel.K.«trustType».str co
   let hasFlag (f : String) : Bool := g.company.flags.contains f
   let hasNonFixedFlag := hasFlag "nonFixedTrust" || hasFlag "discretionaryTrust"
   let hasFixedFlag := hasFlag "fixedTrust"
   let isExcepted :=
-    boolField co "exceptedTrust" || boolField co "familyTrustElection" ||
+    TaxKernel.K.«exceptedTrust».bool co || TaxKernel.K.«familyTrustElection».bool co ||
     tType == "family" || tType == "excepted" || hasFlag "familyTrust" || hasFlag "exceptedTrust"
   let isNonFixed :=
-    if hasKey co "nonFixedTrust" then boolField co "nonFixedTrust"
+    if TaxKernel.K.«nonFixedTrust».has co then TaxKernel.K.«nonFixedTrust».bool co
     else if tType == "nonFixed" || tType == "discretionary" then true
     else if tType == "fixed" || tType == "family" || tType == "excepted" then false
     else if hasNonFixedFlag then true
@@ -263,35 +259,35 @@ def readInput (g : CanonGlobal) : Input :=
     else false
   let isTrust :=
     isNonFixed || isExcepted || tType == "fixed" || hasFixedFlag ||
-    hasKey co "trustType" || hasKey co "nonFixedTrust" || hasKey co "trustBadDebt"
+    TaxKernel.K.«trustType».has co || TaxKernel.K.«nonFixedTrust».has co || TaxKernel.K.«trustBadDebt».has co
   let genericAmt :=
-    if hasKey co "trustBadDebt" then pos (intField co "trustBadDebt")
-    else if hasKey co "badDebtAmount" then pos (intField co "badDebtAmount")
+    if TaxKernel.K.«trustBadDebt».has co then pos (TaxKernel.K.«trustBadDebt».int co)
+    else if TaxKernel.K.«badDebtAmount».has co then pos (TaxKernel.K.«badDebtAmount».int co)
     else 0
-  let incurredYear := strField co "badDebtIncurredYear"
+  let incurredYear := TaxKernel.K.«badDebtIncurredYear».str co
   let earlierAmt :=
-    pos (intField co "earlierYearBadDebt") +
+    pos (TaxKernel.K.«earlierYearBadDebt».int co) +
     (if incurredYear != "current" then genericAmt else 0)
   let currentAmt :=
-    pos (intField co "currentYearBadDebt") +
+    pos (TaxKernel.K.«currentYearBadDebt».int co) +
     (if incurredYear == "current" then genericAmt else 0)
   let passesCtrl :=
-    if hasKey co "passesControlTest" then boolField co "passesControlTest"
-    else if hasKey co "controlChanged" then !boolField co "controlChanged"
+    if TaxKernel.K.«passesControlTest».has co then TaxKernel.K.«passesControlTest».bool co
+    else if TaxKernel.K.«controlChanged».has co then !TaxKernel.K.«controlChanged».bool co
     else false
   { isTrust := isTrust,
     isNonFixed := isNonFixed,
     isExcepted := isExcepted,
     earlierYearBadDebt := earlierAmt,
     currentYearBadDebt := currentAmt,
-    provision := parseProvision (strField co "badDebtProvision"),
-    debtLastDay := boolField co "debtLastDay",
-    patternTestApplicable := boolField co "patternTestApplicable",
-    passesPatternTest := boolField co "passesPatternTest",
-    previouslyFailedPatternTest := boolField co "previouslyFailedPatternTest",
-    stakeTestApplicable := boolField co "stakeTestApplicable",
-    passesStakeTest := boolField co "passesStakeTest",
-    commissionerStakeDiscretion := boolField co "commissionerStakeDiscretion",
+    provision := parseProvision (TaxKernel.K.«badDebtProvision».str co),
+    debtLastDay := TaxKernel.K.«debtLastDay».bool co,
+    patternTestApplicable := TaxKernel.K.«patternTestApplicable».bool co,
+    passesPatternTest := TaxKernel.K.«passesPatternTest».bool co,
+    previouslyFailedPatternTest := TaxKernel.K.«previouslyFailedPatternTest».bool co,
+    stakeTestApplicable := TaxKernel.K.«stakeTestApplicable».bool co,
+    passesStakeTest := TaxKernel.K.«passesStakeTest».bool co,
+    commissionerStakeDiscretion := TaxKernel.K.«commissionerStakeDiscretion».bool co,
     passesControlTest := passesCtrl,
     rateBp := resolveRateBp co }
 
@@ -343,11 +339,13 @@ def unsupported (g : CanonGlobal) : List String :=
 
 -- Unit verification guards
 -- 1. Non-fixed trust, earlier-year bad debt ($100,000), fails control test → denied under s. 267-25, 45% s. 99A rate = $45,000.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let e := evaluate { isTrust := true, isNonFixed := true, earlierYearBadDebt := 100000 }
   e.deniedEarlier == 100000 && e.totalDenied == 100000 && taxDue e.totalDenied 4500 == 45000
 
 -- 2. Non-fixed trust, earlier-year bad debt, passes all applicable s. 267-25(2) tests → allowed ($0).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let e := evaluate { isTrust := true, isNonFixed := true, earlierYearBadDebt := 100000,
                       patternTestApplicable := true, passesPatternTest := true,
@@ -356,6 +354,7 @@ def unsupported (g : CanonGlobal) : List String :=
   e.totalDenied == 0
 
 -- 3. Non-fixed trust, earlier-year bad debt, fails pattern test (s. 267-30(2)) → denied ($100,000).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let e := evaluate { isTrust := true, isNonFixed := true, earlierYearBadDebt := 100000,
                       patternTestApplicable := true, passesPatternTest := false,
@@ -363,12 +362,14 @@ def unsupported (g : CanonGlobal) : List String :=
   e.deniedEarlier == 100000
 
 -- 4. Non-fixed trust, earlier-year bad debt, previously failed pattern test (s. 267-35) → denied.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let e := evaluate { isTrust := true, isNonFixed := true, earlierYearBadDebt := 100000,
                       previouslyFailedPatternTest := true, passesControlTest := true }
   e.deniedEarlier == 100000
 
 -- 5. Non-fixed trust, earlier-year bad debt, fails stake test but Commissioner discretion (s. 267-40(3)) → allowed.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let e := evaluate { isTrust := true, isNonFixed := true, earlierYearBadDebt := 100000,
                       stakeTestApplicable := true, passesStakeTest := false,
@@ -376,18 +377,21 @@ def unsupported (g : CanonGlobal) : List String :=
   e.totalDenied == 0
 
 -- 6. Family trust (excepted trust under s. 272-100(a)) → exempt from Sch 2F s. 267-25.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let e := evaluate { isTrust := true, isNonFixed := true, isExcepted := true,
                       earlierYearBadDebt := 100000 }
   e.totalDenied == 0
 
 -- 7. Non-fixed trust, current-year bad debt under ITAA 1997 s. 25-35 (not last day) → NOT within enacted s. 267-65(1)(a)(i).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let e := evaluate { isTrust := true, isNonFixed := true, currentYearBadDebt := 100000,
                       provision := .itaa1997_25_35, passesControlTest := false }
   e.totalDenied == 0 && e.allowedCurrentUnlisted == 100000
 
 -- 8. Non-fixed trust, current-year debt/equity swap under ITAA 1936 s. 63E(3)/(4), fails control test → denied under s. 267-65(1)(a)(ii).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let e := evaluate { isTrust := true, isNonFixed := true, currentYearBadDebt := 100000,
                       provision := .itaa1936_63E, passesControlTest := false }
@@ -395,6 +399,7 @@ def unsupported (g : CanonGlobal) : List String :=
 
 -- 9. Non-fixed trust, current-year s. 63E swap, fails pattern test ONLY (passes control & stake) → allowed under s. 267-65(2)
 --    (pattern of distributions test is not a condition of s. 267-65(2)).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let e := evaluate { isTrust := true, isNonFixed := true, currentYearBadDebt := 100000,
                       provision := .itaa1936_63E,
@@ -403,6 +408,7 @@ def unsupported (g : CanonGlobal) : List String :=
   e.totalDenied == 0
 
 -- 10. Any trust (including excepted/fixed), debt incurred and written off on last day of income year → denied under s. 63G.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let e := evaluate { isTrust := true, isNonFixed := false, isExcepted := true,
                       currentYearBadDebt := 100000, provision := .itaa1997_25_35,
@@ -410,6 +416,7 @@ def unsupported (g : CanonGlobal) : List String :=
   e.deniedLastDay == 100000 && taxDue e.totalDenied 4500 == 45000
 
 -- 11. Corporate beneficiary rate (BRE 25% = $25,000; non-BRE 30% = $30,000).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxDue 100000 2500 == 25000
 #guard taxDue 100000 3000 == 30000
 

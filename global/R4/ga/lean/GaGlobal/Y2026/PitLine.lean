@@ -1,8 +1,9 @@
 import GaGlobal.Model
+import TaxKernel.Keys
 
-/-! # Gabon 2026: the IRPP line with the employee CNSS pension contribution of décret 0487
+/-! # Gabon 2026: the IRPP line with the employee CNSS pension contribution of décret 0487 (builder B9)
 
-(research/ga.json pit, errata 'GA | pit, 1, 15, 16, 19' (c)): the IRPP scale, the 20 % frais (art. 94), the
+Reviewer R8 (research/ga.json pit, errata 'GA | pit, 1, 15, 16, 19' (c)): the IRPP scale, the 20 % frais (art. 94), the
 TCS and the RCM 20 % are not amended by LF 2026 (Loi 041/2025) or LFR 2026 (Loi 002/2026). Décret n° 0487/PR/MASI du
 18.12.2025 (JO 96 bis; abrogates décret 197 of 1989) sets the employee pension contribution at 5 % up to the ceiling
 of 1 500 000 F a month (art. 2, art. 4). The 1.x model (GaTax) takes that contribution only as the optional input
@@ -25,7 +26,7 @@ def withCnss (c : Canon) : Canon :=
   | some _ => c
   | none =>
     match c.raw with
-    | .obj _ => { c with raw := c.raw.setObjVal! "cnssEmployee" (Lean.toJson (sumInts (c.adults.map fun a => cnssEmp26 a.wages))) }
+    | .obj _ => { c with raw := c.raw.setObjVal! TaxKernel.K.«cnssEmployee».name (Lean.toJson (sumInts (c.adults.map fun a => cnssEmp26 a.wages))) }
     | _ => c
 
 def out26 (c : Canon) : Out :=
@@ -45,6 +46,7 @@ def k26 : Country :=
 def h6 : Canon := { id := "g", adults := [{ wages := 6000000 }], raw := Lean.Json.mkObj [] }
 def h6x : Canon := { h6 with raw := Lean.Json.mkObj [("cnssEmployee", Lean.toJson (300000 : Int))] }
 def h6y : Canon := { h6 with raw := Lean.Json.mkObj [("cnssEmployee", Lean.toJson (1000 : Int))] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cnssEmp26 6000000 == 300000 ∧ cnssEmp26 24000000 == 900000 ∧ cnssEmp26 0 == 0
 #guard (out26 h6).employeeSocial == 420000
 #guard (out26 h6).incomeTax == (GaTax.out h6x).incomeTax

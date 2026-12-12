@@ -31,37 +31,48 @@ def cdiv (a b : Int) : Int := (a + b - 1) / b
 /-- `n / d` rounded to the yen with an exact half going down ("50銭以下の場合は切り捨て、50銭を超える場合は切り上げ"),
 for `d > 0`. -/
 def rhd (n d : Int) : Int := (2 * n + d - 1) / (2 * d)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pos_nonneg (x : Int) : 0 ≤ pos x := by unfold pos; omega
 theorem pos_mono {a b : Int} (h : a ≤ b) : pos a ≤ pos b := by unfold pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem trunc1000_mono {a b : Int} (h : a ≤ b) : trunc1000 a ≤ trunc1000 b := by
   unfold trunc1000 pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem trunc1000_le (x : Int) (h : 0 ≤ x) : trunc1000 x ≤ x := by
   unfold trunc1000 pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem trunc1000_gt (x : Int) (h : 0 ≤ x) : x < trunc1000 x + 1000 := by
   unfold trunc1000 pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem trunc1000_nonneg (x : Int) : 0 ≤ trunc1000 x := by
   unfold trunc1000 pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem trunc1000_dvd (x : Int) : trunc1000 x % 1000 = 0 := by
   unfold trunc1000 pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem trunc100_mono {a b : Int} (h : a ≤ b) : trunc100 a ≤ trunc100 b := by
   unfold trunc100 pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem trunc100_le (x : Int) (h : 0 ≤ x) : trunc100 x ≤ x := by
   unfold trunc100 pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem trunc100_nonneg (x : Int) : 0 ≤ trunc100 x := by
   unfold trunc100 pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem cdiv_mono {a a' : Int} (b : Int) (hb : 0 < b) (h : a ≤ a') : cdiv a b ≤ cdiv a' b := by
   unfold cdiv; exact Int.ediv_le_ediv hb (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A monotone function that takes the same value at both ends of an interval is constant on it. Used to show
 that a closed form equals a table row on every yen of the row. -/
 theorem const_of_mono_ends (f : Int → Int) (hf : ∀ a b, a ≤ b → f a ≤ f b) (lo hi v w : Int)

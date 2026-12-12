@@ -1,23 +1,25 @@
 import R4Common.Dated
 import TaxKernel.Global2.Records
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace SsGlobal.GovernmentContract
 open Lean TaxKernel TaxKernel.Global
 
 private def assessment (record : Json) (payment : Payment) (index : Nat) : Except String Charge := do
-  match propVal record "governmentInstitution" with
+  match TaxKernel.K.«governmentInstitution».propVal record with
   | some (.bool true) => pure ()
   | some (.bool false) => throw "payer is outside the national government institution scope"
   | _ => throw "national government institution status required"
-  let day := strField record "date"
+  let day := TaxKernel.K.«date».str record
   if (dateKey? day).isNone || (isoYmd? day).isNone then throw "valid payment date required"
   if day ≥ "2025-07-01" then throw "no enacted successor read from 1 July 2025"
   if day < "2025-01-01" then throw "payment before the verified model window"
-  let resident ← match propVal record "recipientResident" with
+  let resident ← match TaxKernel.K.«recipientResident».propVal record with
     | some (.bool value) => pure value
     | _ => throw "recipient tax residence required"
-  let amount ← match readKey record "amount" readNumVal with
+  let amount ← match TaxKernel.K.«amount».readNum record with
     | .num value => pure value
     | _ => throw "nonnegative payment amount required"
   let rate : Int := if resident then 15 else 20
@@ -30,7 +32,7 @@ private def assessments (global : CanonGlobal) : List (Nat × Except String Char
     let records := (R4.paymentRecords global).toArray
     global.company.paymentsAbroad.zipIdx.filterMap fun (payment, index) =>
       let record := records.getD index Json.null
-      if strField record "kind" != "governmentContract" then none
+      if TaxKernel.K.«kind».str record != "governmentContract" then none
       else some (index + 1, assessment record payment index)
 
 private def family : Family :=
@@ -43,7 +45,7 @@ private def withContract (model : GlobalModel) : GlobalModel :=
     unsupported := fun args global => model.unsupported args global ++ (assessments global).filterMap fun (index, result) =>
       match result with
       | .ok _ => none
-      | .error reason => some s!"Government contract withholding: payment {index}: {reason} (incomplete)" }
+      | .error reason => some s!"Government contract withholding: payment {index}: {reason} (grade C)" }
 
 def dated (model : DatedModel) : DatedModel :=
   { model with base := withContract model.base, years := model.years.map withContract }

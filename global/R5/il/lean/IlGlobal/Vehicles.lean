@@ -9,9 +9,9 @@ and age) and item 5 (motorcycles); reg. 15א(ב): the fees change on **1 April**
 official gazette (Kovetz HaTakanot, Reshumot; PDFs mirrored on olaw.org.il, linked from the Hebrew Wikisource
 consolidation):
 * **1 January - 31 March 2025**: Transport Notice (Fees) 5784-2024, KT 11161 of 19/02/2024 p. 1738 (amounts from
-  1 April 2024);
+  1 April 2024; `law/il_takanot-11161.pdf`);
 * **1 April - 31 December 2025**: Transport Notice (Fees) 5785-2025, KT 11753 of 17/02/2025 p. 1182 (amounts from
-  1 April 2025).
+  1 April 2025; `law/il_takanot-11753.pdf`).
 Item 2(א) (NIS a year; columns: year of manufacture or going on the road up to 3 years / 4-6 / 7-10 / over 10):
 
   | group | from 1/4/2024                 | from 1/4/2025                 |
@@ -30,13 +30,13 @@ Item 5 motorcycles (cm³ up to 50 / 51-150 / 151 and more; electric 5(ב)): 49 /
 Price group (Appendix א, by the consumer price of the car; the group is fixed at first registration): table 1טז
 (registered 2017-2021: up to 101 000 / 122 000 / 144 000 / 162 000 / 210 000 / 299 000 / above), 1יז (2022-2023:
 106 000 / 128 000 / 151 000 / 170 000 / 221 000 / 314 000), 1יח (2024: 111 000 / 135 000 / 159 000 / 179 000 /
-232 000 / 330 000; KT 11017 of 24/12/2023 p. 1036), 1יט (2025: 114 000 / 138 000 /
-162 000 / 183 000 / 238 000 / 338 000; KT 11594 of 12/12/2024 p. 426). Tables 1טז and
-1יז from the Wikisource consolidation (revision of 27/03/2026, before the
+232 000 / 330 000; KT 11017 of 24/12/2023 p. 1036, `law/il_takanot-11017.pdf`), 1יט (2025: 114 000 / 138 000 /
+162 000 / 183 000 / 238 000 / 338 000; KT 11594 of 12/12/2024 p. 426, `law/il_takanot-11594.pdf`). Tables 1טז and
+1יז from the Wikisource consolidation (`law/il_takanot_taavura_rev3001187.txt`, revision of 27/03/2026, before the
 April 2026 update; unofficial reprint). Older tables are omitted there: cars first registered before 2017 are not
-computed (incomplete).
+computed (grade C).
 
-Transport Ordinance s. 84 (פקודת התעבורה; Wikisource) adds to the licence fee of a
+Transport Ordinance s. 84 (פקודת התעבורה; Wikisource, `law/il_pkudat_taavura.txt`) adds to the licence fee of a
 motor vehicle other than a motorcycle an amount for the Israeli Public Broadcasting Corporation: NIS 141 from
 1/4/2024 (KT 11161 p. 1749), NIS 139 from 1/4/2025 (KT 11753 p. 1193).
 
@@ -47,7 +47,7 @@ a car registered in 2025) is taken in that month: January-March at the April 202
 it, the months-weighted mean (3 × the April 2024 amount + 9 × the April 2025 amount) / 12, rounded down to the shekel. Input: vehicle `vehicleKind`
 "car" with `listPrice` (price when new) and `firstRegYear` (age = 2025 − it); "motorcycle" with `engineCcm` or `fuel`
 "electric". The owner pays. Not modelled: commercial vehicles (item 2(א1), table 1א; item 3 by weight), buses,
-taxis, the flexible-fuel and safety-system reductions, exemptions (reg. 290א). (amounts read in the
+taxis, the flexible-fuel and safety-system reductions, exemptions (reg. 290א). **Grade B** (amounts read in the
 gazette; the renewal-month weighting and the unofficial 2017-2023 group tables).
 -/
 
@@ -132,13 +132,14 @@ def vehiclesUnsupported (g : CanonGlobal) : List String :=
   (g.vehicles.zipIdx.filterMap fun (v, k) =>
     if v.kind == "car" then
       if (carFeeOf v).isSome then none
-      else some s!"5200 licence fee: vehicle {k + 1} ({v.source}): needs listPrice and a first registration 2017-2025 (older price-group tables not read) (incomplete)"
+      else some s!"5200 licence fee: vehicle {k + 1} ({v.source}): needs listPrice and a first registration 2017-2025 (older price-group tables not read) (grade C)"
     else if v.kind == "motorcycle" then
-      if (motoFee v).isSome then none else some s!"5200 licence fee: vehicle {k + 1} ({v.source}): motorcycle engineCcm not given (incomplete)"
-    else some s!"5200 licence fee: vehicle {k + 1} ({v.source}, {v.kind}): commercial and other vehicle fees not modelled (incomplete)")
+      if (motoFee v).isSome then none else some s!"5200 licence fee: vehicle {k + 1} ({v.source}): motorcycle engineCcm not given (grade C)"
+    else some s!"5200 licence fee: vehicle {k + 1} ({v.source}, {v.kind}): commercial and other vehicle fees not modelled (grade C)")
   ++ (if g.vehicles.isEmpty then [] else
       ["licence fee: renewal taken in the month of first registration (firstRegMonth: January-March April-2024 amounts, else April-2025); without it 3/12 + 9/12 of the two; age = 2025 − firstRegYear"])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard priceGroup [114000, 138000, 162000, 183000, 238000, 338000] 114000 == 1
 #guard priceGroup [114000, 138000, 162000, 183000, 238000, 338000] 120000 == 2
 #guard priceGroup [114000, 138000, 162000, 183000, 238000, 338000] 400000 == 7

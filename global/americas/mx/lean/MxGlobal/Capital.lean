@@ -11,10 +11,10 @@ disposals of listed shares held over 12 months) are routed into those fields and
 them less the 1.x income tax without them (kernel `stackedTax`, DESIGN §6). Gains on real estate, unlisted shares and
 short holdings, and other income kinds, need the country's own gains rules: listed as unsupported (not computed).
 
-## Revision of 2026-11-21: real estate (LISR art. 120) and listed shares held 12 months or less (art. 129)
+## Pass 11 (2026-11-21): real estate (LISR art. 120) and listed shares held 12 months or less (art. 129)
 
-Source: LISR, texto vigente, última reforma DOF 01-04-2024 (Cámara de Diputados PDF via copy of 2025-06-17,
-), in force for 2025. **Art. 120** (hand form; the kernel's `StackRule` cannot divide each gain
+Source: LISR, texto vigente, última reforma DOF 01-04-2024 (Cámara de Diputados PDF via an archived copy 2025-06-17,
+`mx/law/LISR.txt`), in force for 2025. **Art. 120** (hand form; the kernel's `StackRule` cannot divide each gain
 by its own years): the gain of each sale is divided by the years held (at most 20); that part is added to the
 seller's ingresos acumulables (stacked on the 1.x model as that adult's `selfEmployment`, which the 1.x model
 accumulates in full in the general regime: `PersonTax.other`) and charged as the 1.x ISR with it less without it;
@@ -43,7 +43,7 @@ cost updated by `indexBp`, without the 10 % a year reduction of art. 124 (the op
 "bienes muebles que no pierdan valor con el transcurso del tiempo" is assumed taken). -/
 def isOtherGoodMx (d : Disposal) : Bool := d.kind == .other
 /-- LISR Capítulo IV (arts. 119-126): real estate of an individual. The casa habitación (art. 93 fr. XIX a), exempt up
-to 700,000 UDIs of the price) is not here: it is listed incomplete (the UDI value of the date of sale is not an input). -/
+to 700,000 UDIs of the price) is not here: it is listed grade C (the UDI value of the date of sale is not an input). -/
 def isReMx (d : Disposal) : Bool := d.kind == .realEstate || d.kind == .land || (d.kind == .home && !d.mainHome) || isOtherGoodMx d
 /-- Full years between acquisition and sale. -/
 def fullYears (d : Disposal) : Int := ((d.heldMonths / 12 : Nat) : Int)
@@ -70,7 +70,7 @@ def reParts (g : CanonGlobal) : List (Nat × Int × Int) :=
     let a := isum (ds.map accMx)
     some (p, a, isum (ds.map gainMx) - a)
 
-/-- The 1.x persons are all in the general regime (else the accumulable part would meet RESICO: incomplete). -/
+/-- The 1.x persons are all in the general regime (else the accumulable part would meet RESICO: grade C). -/
 def regimeOk (c : Canon) : Bool := (MxTax.personsOf c).all (·.regime == "general")
 
 /-- Art. 120 fr. III a): the tarifa of art. 152 on the person's ingresos acumulables (accumulable part included) less the
@@ -119,17 +119,20 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entity == .company then [] else
-  when (g.disposals.any otherDisp) "disposals other than real estate and listed shares (the casa habitación: art. 93 fr. XIX a) exemption to 700,000 UDIs of the price, UDI of the date of sale not an input; unlisted shares: art. 120 with the art. 22-24 cost; bonds, movables): not modelled (incomplete)"
+  when (g.disposals.any otherDisp) "disposals other than real estate and listed shares (the casa habitación: art. 93 fr. XIX a) exemption to 700,000 UDIs of the price, UDI of the date of sale not an input; unlisted shares: art. 120 with the art. 22-24 cost; bonds, movables): not modelled (grade C)"
   ++ when (g.disposals.any isReMx) "real estate: art. 124 cost = the line's cost (land 20 % when not separated) x indexBp (the INPC factor, default none); art. 121 fr. III-IV costs not updated; art. 122 losses not offset; the art. 120 fr. III b) five-year average rate (an option) not modelled; years held: full years, at least 1"
-  ++ when (g.disposals.any isReMx && !regimeOk g.household) "real estate sold by a household with a person in RESICO or the own-company option: art. 120 not applied (incomplete)"
-  ++ when (g.disposals.any fun d => isReMx d && decide (d.person ≥ g.household.adults.length)) "real estate of a person who is not an adult of the household: not charged (incomplete)"
+  ++ when (g.disposals.any isReMx && !regimeOk g.household) "real estate sold by a household with a person in RESICO or the own-company option: art. 120 not applied (grade C)"
+  ++ when (g.disposals.any fun d => isReMx d && decide (d.person ≥ g.household.adults.length)) "real estate of a person who is not an adult of the household: not charged (grade C)"
   ++ when (g.disposals.any isShortListed) "art. 129 (10 %): gains and losses netted within each holding class (12 months or less here; longer in the 1.x model), not across them; losses of earlier years not carried")
   ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent) "additional income items other than interest, dividends and rent: not taxed by this family"
   ++ when (g.entity != .company && (g.disposals.any isLongListed || g.incomes.any fun i => i.kind == .interest || i.kind == .dividend || i.kind == .rent)) "additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 -- art. 124: land 200,000 + construction 800,000 x 70 % = 760,000 (> 10 % of 3,000,000); gain 2,240,000; / 10 years
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard costMx { kind := .realEstate, proceeds := 3000000, cost := 1000000, heldMonths := 120 } == 760000
 #guard accMx { kind := .realEstate, proceeds := 3000000, cost := 1000000, heldMonths := 120 } == 224000
 -- art. 121 fr. I floor: cost 100,000 held 30 years -> 20,000 + 80,000 x 20 % = 36,000 < 10 % of 2,000,000
@@ -137,6 +140,7 @@ example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c)
 #guard yearsOf { kind := .land, proceeds := 1, cost := 0, heldMonths := 360 } == 20
 #guard yearsOf { kind := .land, proceeds := 1, cost := 0, heldMonths := 5 } == 1
 -- tarifa 152 on 224,000.00: 19,682.13 + 21.36 % x 38,147.42 = 27,830.42 -> CFF 27,830 (accumulable part)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((reF.run [] gx []).map (·.due)) == [27830, 250474]
 -- fr. III a): rate = 27,830.418912 / 224,000 x 2,016,000 = 250,473.77 -> CFF 250,474
 #guard ((shortF.run [] { gx with disposals := [{ kind := .listedShares, proceeds := 150000, cost := 100000, heldMonths := 6 }] } []).map (·.due)) == [5000]

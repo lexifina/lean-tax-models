@@ -1,6 +1,6 @@
 import SeGlobal.Y2026.Pit.Grundavdrag
 
--- Copied from the vendored 1.x `SETax/Reductions.lean` (namespace SETax26); only the
+-- Copied from the vendored 1.x `SETax/Reductions.lean` by y2026/tools/pit_copy.py (namespace SETax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Skattereduktioner: IL 67 kap. (inkomstår 2025)
@@ -59,7 +59,7 @@ def jsaBaseNY (p : Params) (ai : Int) : Int :=
 
 /-- Jobbskatteavdrag under 66 (7 §): `(base − GA) × KI`, öretal dropped (1 §), never negative. -/
 def jsaUnder66 (p : Params) (ai gaAmt : Int) : Int :=
-  -- Y2026 (top-up): 67 kap. 7 § as worded for 2026 by SFS 2025:1376 (`jsaBaseN2026`)
+  -- Y2026 (builder 2 top-up): 67 kap. 7 § as worded for 2026 by SFS 2025:1376 (`jsaBaseN2026`)
   pos (((if p.year = 2026 then jsaBaseN2026 p.pbb ai else jsaBaseN p.pbb ai) - gaAmt * N) * p.kommun / (N * BP))
 
 /-- Jobbskatteavdrag 66 and over (8 §), exact in 10⁻⁷ kr then öretal dropped. -/

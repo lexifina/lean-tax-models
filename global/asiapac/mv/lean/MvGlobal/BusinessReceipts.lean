@@ -1,4 +1,6 @@
 import MvGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MvGlobal.BusinessReceipts
 open TaxKernel TaxKernel.Global Lean
@@ -9,13 +11,13 @@ private structure Income where
   withheld : Int
 
 private def income (g : CanonGlobal) (record : Json) : Except String (Option Income) := do
-  let .ok profit := (record.getObjVal? "amount").bind Json.getInt? |
+  let .ok profit := (record.getObjVal? TaxKernel.K.«amount».name).bind Json.getInt? |
     throw "net business income must be a whole MVR amount"
   if profit == 0 then return none
   if profit < 0 then throw "a separate business loss is not computed"
   let person ← annualReceiptOwner g record
   checkAnnualReceiptDate g.year record
-  let withheld ← match (record.getObjVal? "withheld").toOption with
+  let withheld ← match (record.getObjVal? TaxKernel.K.«withheld».name).toOption with
     | none => pure 0
     | some declared => declared.getInt?
   if withheld < 0 then throw "withholding must not be negative"
@@ -23,7 +25,7 @@ private def income (g : CanonGlobal) (record : Json) : Except String (Option Inc
 
 def calculate (g : CanonGlobal) : Option (List Int) × List String :=
   if g.entity != .household then (none, []) else
-  let records := ((arrField g.raw "incomes").toList.filter (fun item => strField item "kind" == "selfEmployment")).map
+  let records := ((TaxKernel.K.«incomes».arr g.raw).toList.filter (fun item => TaxKernel.K.«kind».str item == "selfEmployment")).map
     (income g)
   let supported := records.filterMap fun record => record.toOption.join
   let profits := if supported.isEmpty then none else some <|

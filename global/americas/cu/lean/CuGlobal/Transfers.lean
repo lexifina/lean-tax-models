@@ -9,11 +9,14 @@ import CuGlobal.LargePassengers
 import CuGlobal.MotorCargo
 import CuGlobal.InlandVessels
 import CuGlobal.MaritimeVessels
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Cuba 2025: Impuesto sobre Transmisión de Bienes y Herencias (4400, 4300)
 
-Source: Ley 113 as modified (Gaceta Oficial 4 de febrero de 2021), applied in
+Source: Ley 113 as modified (Gaceta Oficial 4 de febrero de 2021; `world/B13-caribbean/cu/law/l113.txt`), applied in
 2025 by Ley 174 art. 90 ("de conformidad con lo establecido en la Ley 113").
 * **art. 205 a)**: transfers of real estate and registered movables "con el cuatro por ciento (4 %) sobre el valor
   del bien o derecho que se adquiera" (base: art. 201, the declared value or the official reference value).
@@ -29,6 +32,9 @@ open TaxKernel TaxKernel.Global AmerCommon CuGlobal
 def transmision : TransferDuty :=
   { name := "Impuesto sobre Transmisión de Bienes (4 %)", sched := Schedule.flat 400,
     kinds := [.home, .realEstate, .land, .vehicle] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem transmision_valid : TaxKernel.Global.TransferDuty.wf transmision = true := by decide
 /-- Ley 113 arts. 203-204: private home/vehicle sale base is the price if it is
 "igual o superior al valor referencial mínimo ...; en caso contrario ... este último".
 Art. 206: the ordinary 4% rate (art.205(a), "cuatro por ciento (4 %)")
@@ -38,18 +44,18 @@ Household home/vehicle purchases default to an ordinary sale between individuals
 cuSellerClass identifies another seller class; such classes are not computed here.
 The existing assessed field supplies the official minimum, never a generated price.
 Absent cuVehiclesAlreadyOwned means the ordinary first-vehicle case; positive counts
-state the exception under art.206. Sources and all conditions: CU-02. -/
+state the exception under art.206. Sources and all conditions: owners/CU/FIXES.md CU-02. -/
 def privateKind (p : Purchase) : Bool := p.kind == .home || p.kind == .vehicle
 
 def purchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json :=
-  ((arrField g.raw "purchases")[i]?).getD Lean.Json.null
+  ((TaxKernel.K.«purchases».arr g.raw)[i]?).getD Lean.Json.null
 
 def ordinaryPrivate (g : CanonGlobal) (j : Lean.Json) : Bool :=
-  g.entity == .household && strField j "cuSellerClass" "individual" == "individual"
+  g.entity == .household && TaxKernel.K.«cuSellerClass».str j "individual" == "individual"
 
 /-- Ley113art198: ordinary acquisitions require domestic situs; the foreign extension names inheritance/gifts. -/
 def foreignPurchase (j : Lean.Json) : Bool :=
-  boolField j "foreign" || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU")
+  TaxKernel.K.«foreign».bool j || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU")
 
 /-- model review, 2 Dec 2026 (key request CU purchases[].byNotarialDeed; X-71c9f2fe). Ley 113 art. 196: the tax falls on
 «las transmisiones de bienes muebles e inmuebles, sujetos a registro público, escritura notarial o que se dispongan
@@ -57,16 +63,16 @@ mediante resolución administrativa o judicial»; art. 205 a): 4 % «sobre el va
 A purchase of movables outside the listed kinds (company participations, shares, a business) is charged only when the
 line states `byNotarialDeed` or `registered` true. -/
 def deedPurchase (p : Purchase) (j : Lean.Json) : Bool :=
-  !transmision.kinds.contains p.kind && (boolField j "byNotarialDeed" || boolField j "registered")
+  !transmision.kinds.contains p.kind && (TaxKernel.K.«byNotarialDeed».bool j || TaxKernel.K.«registered».bool j)
 
 def purchaseDuty (g : CanonGlobal) (p : Purchase) (j : Lean.Json) : Option TransferDuty :=
   if deedPurchase p j && !foreignPurchase j then some { transmision with kinds := [p.kind] }
   else if !transmision.kinds.contains p.kind then none
   else if foreignPurchase j then none
   else if privateKind p then
-    if !ordinaryPrivate g j || p.assessed < 0 || (p.kind == .vehicle && intField j "cuVehiclesAlreadyOwned" < 0) then none
+    if !ordinaryPrivate g j || p.assessed < 0 || (p.kind == .vehicle && TaxKernel.K.«cuVehiclesAlreadyOwned».int j < 0) then none
     else
-      let owned := if p.kind == .vehicle then pos (intField j "cuVehiclesAlreadyOwned") else 0
+      let owned := if p.kind == .vehicle then pos (TaxKernel.K.«cuVehiclesAlreadyOwned».int j) else 0
       some { transmision with
         higherOfAssessed := true
         name := (if owned > 0 then "Impuesto sobre Transmisión de Bienes (vehículos)" else transmision.name)
@@ -93,7 +99,7 @@ def purchaseUnsupported (g : CanonGlobal) : List String :=
       [s!"4400 purchase {i + 1}: purchaser/seller class outside ordinary transfers between individuals; not modelled (Ley 113 arts. 203-204)"]
     else if p.assessed < 0 then
       [s!"4400 purchase {i + 1}: statutory reference minimum (assessed) not supplied; not computed (Ley 113 arts. 203-204)"]
-    else if p.kind == .vehicle && intField (purchaseJson g i) "cuVehiclesAlreadyOwned" < 0 then
+    else if p.kind == .vehicle && TaxKernel.K.«cuVehiclesAlreadyOwned».int (purchaseJson g i) < 0 then
       [s!"4400 purchase {i + 1}: negative previously owned vehicle count; not computed (Ley 113 art. 206)"]
     else []
 
@@ -114,9 +120,12 @@ def classOf (r : Relation) : Nat :=
   | _ => 3
 def herencias : InheritanceTax :=
   { name := "Impuesto sobre Herencias (Anexo 3)", classOf := classOf, classes := classes }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem herencias_valid : TaxKernel.Global.InheritanceTax.wf herencias = true := by decide
 /-- Match canonical transfers with their original factual records before selecting inheritances. -/
 def inheritanceLines (g : CanonGlobal) : List (Transfer × Lean.Json) :=
-  (g.transfers.zip (arrField g.raw "transfers").toList).filter fun (t,_) => t.kind == .inheritance
+  (g.transfers.zip (TaxKernel.K.«transfers».arr g.raw).toList).filter fun (t,_) => t.kind == .inheritance
 
 /-- Ley113art198 extends foreign situs only to "personas naturales cubanas con
 residencia permanente"; art207 credits similar foreign tax "solo hasta su límite".
@@ -126,7 +135,7 @@ Annual continuation:2025Ley174art90.1;2026Ley181art74.1. -/
 def inheritanceIssue (t : Transfer) (j : Lean.Json) : Option String :=
   if t.relation == .charity then
     some "generic charity does not establish the recipient legal class for inheritance exemption (Ley113 art200(a)/(d))"
-  else if boolField j "foreign" || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU") || intField j "foreignTaxPaid" != 0 then
+  else if TaxKernel.K.«foreign».bool j || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU") || TaxKernel.K.«foreignTaxPaid».int j != 0 then
     some "foreign property eligibility or foreign-tax-credit conditions not modelled (Ley113 arts198,207)"
   else none
 
@@ -138,7 +147,7 @@ def inheritanceCharges (g : CanonGlobal) : List Charge :=
 
 def inheritanceUnsupported (g : CanonGlobal) : List String :=
   (inheritanceLines g).zipIdx.flatMap fun ((t,j),i) =>
-    if t.value == 0 && t.assessed <= 0 && intField j "foreignTaxPaid" == 0 then []
+    if t.value == 0 && t.assessed <= 0 && TaxKernel.K.«foreignTaxPaid».int j == 0 then []
     else match inheritanceIssue t j with
       | none => []
       | some why => [s!"4300 inheritance {i + 1}: {why}; not computed"]
@@ -150,7 +159,7 @@ def herF : Family :=
 def families : List Family := [transF, herF, CuGlobal.IdleLand.family, CuGlobal.Motorcycles.family, CuGlobal.SpecialVehicles.family, CuGlobal.AnimalVehicles.family, CuGlobal.LargePassengers.family, CuGlobal.MotorCargo.family, CuGlobal.InlandVessels.family, CuGlobal.MaritimeVessels.family]
 
 def absent : List Absent :=
-  [{ oecd := .wealth, why := "Not levied (convention R5-3k-G): Constitución (2019) art. 108 m): \"establecer, modificar o extinguir los tributos\". no law read in this build levies a recurrent tax on net wealth (laws read include: Ley 113 arts. 132-150; Ley 174 (2025) art. 69; Ley 113/2012 arts. 73 párr. 2, 98, 99: personas jurídicas extranjeras sin establecimiento permanente 4 % of gross income, retenido por el pagador; 1.x model (see its summary.json); Ley 174 art. 19; Ley 174 art. 91)." }]
+  [{ oecd := .wealth, why := "Not levied (convention R5-3k-G, pass 12): Constitución (2019) art. 108 m): \"establecer, modificar o extinguir los tributos\" (`cu/law/const_art-108.md`). no law read in this build levies a recurrent tax on net wealth (laws read include: Ley 113 arts. 132-150; Ley 174 (2025) art. 69; Ley 113/2012 arts. 73 párr. 2, 98, 99: personas jurídicas extranjeras sin establecimiento permanente 4 % of gross income, retenido por el pagador; 1.x model (see its summary.json); Ley 174 art. 19; Ley 174 art. 91)." }]
 
 def notes : List String := []
 
@@ -169,6 +178,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ CuGlobal.InlandVessels.unsupported g
   ++ CuGlobal.MaritimeVessels.unsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard transmision.amount { kind := .home, price := 1000000 } == 40000
 #guard herencias.tax { kind := .inheritance, value := 1000, relation := .child } == 0
 #guard herencias.tax { kind := .inheritance, value := 5000, relation := .child } == 80

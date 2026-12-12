@@ -30,6 +30,7 @@ def adjustedBaseAmount (f : Filing) (livedApart : Bool) : Int :=
   | .mfj => 44000
   | .mfs => if livedApart then 34000 else 0
   | _ => 34000
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem base_le_adjusted (f : Filing) (la : Bool) :
     0 ≤ baseAmount f la ∧ baseAmount f la ≤ adjustedBaseAmount f la := by
@@ -75,6 +76,7 @@ def worksheet1_40 (b a B M : Int) (mfsTogether : Bool) : Int :=
 
 /-! ## The statute and Pub 915 Worksheet 1 agree (for all inputs) -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Worksheet 1 computes exactly the §86 amount whenever benefits are non-negative and `0 ≤ b ≤ a`. -/
 theorem worksheet1_eq_statute (b a B M : Int) (hB : 0 ≤ B) (_hb : 0 ≤ b) (hba : b ≤ a) :
     worksheet1_40 b a B M false = taxableSS40 b a B M := by
@@ -83,6 +85,7 @@ theorem worksheet1_eq_statute (b a B M : Int) (hB : 0 ≤ B) (_hb : 0 ≤ b) (hb
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The "lived with spouse" path of Worksheet 1 is §86 with base and adjusted base amount zero (§86(c)(1)(C),
 (c)(2)(C)). -/
 theorem worksheet1_mfs_together (B M : Int) (hB : 0 ≤ B) :
@@ -93,6 +96,7 @@ theorem worksheet1_mfs_together (B M : Int) (hB : 0 ≤ B) :
   all_goals omega
 
 /-! ## Properties of §86 for all inputs -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem taxableSS40_nonneg (b a B M : Int) (hB : 0 ≤ B) : 0 ≤ taxableSS40 b a B M := by
   unfold taxableSS40
@@ -100,6 +104,7 @@ theorem taxableSS40_nonneg (b a B M : Int) (hB : 0 ≤ B) : 0 ≤ taxableSS40 b 
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Never more than 85 percent of benefits (§86(a)(2)(B)). -/
 theorem taxableSS40_le_85 (b a B M : Int) (hB : 0 ≤ B) : taxableSS40 b a B M ≤ 34 * B := by
   unfold taxableSS40
@@ -107,6 +112,7 @@ theorem taxableSS40_le_85 (b a B M : Int) (hB : 0 ≤ B) : taxableSS40 b a B M �
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Below the adjusted base amount, never more than one-half of benefits (§86(a)(1)(A)). -/
 theorem taxableSS40_le_half (b a B M : Int) (hB : 0 ≤ B) (hY : 40 * M + 20 * B - 40 * a ≤ 0) :
     taxableSS40 b a B M ≤ 20 * B := by
@@ -114,7 +120,11 @@ theorem taxableSS40_le_half (b a B M : Int) (hB : 0 ≤ B) (hY : 40 * M + 20 * B
   dsimp only
   repeat' split
   all_goals omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example := taxableSS40_le_half 25000 34000 10000 20000 (by decide) (by decide)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- More other income never lowers the taxable amount. -/
 theorem taxableSS40_mono (b a B M M' : Int) (hB : 0 ≤ B) (hba : b ≤ a) (hM : M ≤ M') :
     taxableSS40 b a B M ≤ taxableSS40 b a B M' := by
@@ -123,6 +133,7 @@ theorem taxableSS40_mono (b a B M M' : Int) (hB : 0 ≤ B) (hba : b ≤ a) (hM :
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The marginal inclusion rate is between 0 and 85 cents per dollar of other income (34 fortieths). -/
 theorem taxableSS40_marginal (b a B M : Int) (hB : 0 ≤ B) (hba : b ≤ a) :
     taxableSS40 b a B M ≤ taxableSS40 b a B (M + 1) ∧
@@ -131,6 +142,7 @@ theorem taxableSS40_marginal (b a B M : Int) (hB : 0 ≤ B) (hba : b ≤ a) :
   dsimp only
   constructor <;> (repeat' split) <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The "tax torpedo": past the adjusted base amount, and before the 85%-of-benefits cap binds, each further dollar
 of other income makes exactly 85 cents of benefits taxable (so adds $1.85 to gross income). Requires benefits of
 at least (adjusted base − base) so that the (a)(2)(A)(ii) term has reached its own cap. -/
@@ -143,6 +155,7 @@ theorem taxableSS40_torpedo (b a B M : Int) (hba : b ≤ a) (hB : a - b ≤ B)
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Between the base and adjusted base amounts, and while one-half of benefits is not reached, each further dollar
 makes exactly 50 cents of benefits taxable (20 fortieths). -/
 theorem taxableSS40_half_zone (b a B M : Int) (hX : 0 < 40 * M + 20 * B - 40 * b)
@@ -153,6 +166,7 @@ theorem taxableSS40_half_zone (b a B M : Int) (hX : 0 < 40 * M + 20 * B - 40 * b
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Married filing separately and living together: the first dollar of provisional income is taxed at 85 percent
 (base amount zero), so there is no 50% zone at all. -/
 theorem taxableSS40_mfs_together (B M : Int) (hB : 0 ≤ B) (hpos : 0 < 40 * M + 20 * B) :
@@ -174,6 +188,7 @@ def magi86 (h : Household) (agiWithout86and221 : Int) : Int := agiWithout86and22
 def taxableSocialSecurityGiven (h : Household) (livedApart : Bool) (agiWithout86and221 : Int) : Int :=
   roundDollar (taxableSS40 (baseAmount h.filing livedApart) (adjustedBaseAmount h.filing livedApart)
     (max 0 h.socialSecurity) (magi86 h agiWithout86and221)) 40
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem taxableSocialSecurityGiven_mono (h : Household) (la : Bool) (m m' : Int) (hm : m ≤ m') :
     taxableSocialSecurityGiven h la m ≤ taxableSocialSecurityGiven h la m' := by
@@ -182,6 +197,7 @@ theorem taxableSocialSecurityGiven_mono (h : Household) (la : Bool) (m m' : Int)
   have := taxableSS40_mono (baseAmount h.filing la) (adjustedBaseAmount h.filing la) (max 0 h.socialSecurity)
     (m + h.taxExemptInterest) (m' + h.taxExemptInterest) (by omega) hb.2 (by omega)
   omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem taxableSocialSecurityGiven_bounds (h : Household) (la : Bool) (m : Int) :
     0 ≤ taxableSocialSecurityGiven h la m ∧

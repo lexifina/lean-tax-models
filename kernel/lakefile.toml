@@ -1,6 +1,6 @@
 name = "TaxKernel"
 version = "1.0.0"
-defaultTargets = ["TaxKernel", "TaxKernelGlobal"]
+defaultTargets = ["TaxKernel", "TaxKernelGlobal", "KernelExamples", "Fidelity", "ZzTax"]
 
 # The shared kernel of the 20-country comparison (CONTRACT20.md). Lean 4.35 core only.
 [[lean_lib]]
@@ -17,8 +17,18 @@ roots = ["TaxKernel.Global", "TaxKernel.Global2"]
 # Fidelity check (not needed by country projects): UK and German rules re-expressed with kernel parts; `lake build kfid`
 [[lean_lib]]
 name = "Fidelity"
-globs = ["Fidelity.+"]
+globs = ["Fidelity", "Fidelity.+"]
 
 [[lean_exe]]
 name = "kfid"
 root = "Fidelity.Main"
+
+# The example calls of examples/*.lean (KernelExamples.lean imports them), built by default.
+[[lean_lib]]
+name = "KernelExamples"
+globs = ["KernelExamples", "examples.Global", "examples.Global2", "examples.InputUse", "examples.Parts38", "examples.World", "examples.World2"]
+
+# The toy country of examples/zz/lean (its own project too), built by default against this kernel.
+[[lean_lib]]
+name = "ZzTax"
+srcDir = "examples/zz/lean"

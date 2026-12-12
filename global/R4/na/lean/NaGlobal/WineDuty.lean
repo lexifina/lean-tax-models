@@ -2,6 +2,8 @@ import NaGlobal.Y2026.Consumption
 import TaxKernel.Global2.Customs
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NaGlobal.WineDuty
 open Lean TaxKernel TaxKernel.Global
@@ -26,9 +28,9 @@ def fromHs (label : String) : Option (Product × Option Bool) := do
   none
 
 def nationalEntry (year : Nat) (record : Json) (extra : SpendX) (label : String := "") : Except String (String × Bool) := do
-  if (record.getObjVal? "imported").isOk && !(record.getObjValD "imported").getBool?.isOk then throw "invalid origin classification"
+  if (record.getObjVal? TaxKernel.K.«imported».name).isOk && !(record.getObjValD TaxKernel.K.«imported».name).getBool?.isOk then throw "invalid origin classification"
   if extra.imported then throw "imported goods require a determination under the customs provisions, not domestic manufacture"
-  let date := strField record "entryForHomeConsumptionDate"
+  let date := TaxKernel.K.«entryForHomeConsumptionDate».str record
   if (date.splitOn "-").map String.length != [4,2,2] then throw "date of entry for home consumption is required; a retail purchase date does not establish it"
   let some (entryYear, month, day) := isoYmd? date | throw "invalid date of entry for home consumption"
   if entryYear != year then throw "entry for home consumption is outside the selected rule year"
@@ -37,9 +39,9 @@ def nationalEntry (year : Nat) (record : Json) (extra : SpendX) (label : String 
   return (date, ordinal < 20250312)
 
 def result (year : Nat) (record : Json) (extra : SpendX) : Except String Charge := do
-  let sub := (strField record "sub").trimAscii.toString
-  if (record.getObjVal? "sub").isOk && !(record.getObjValD "sub").getStr?.isOk then throw "invalid wine subtype"
-  let declared := (record.getObjVal? "hs").toOption
+  let sub := (TaxKernel.K.«sub».str record).trimAscii.toString
+  if (record.getObjVal? TaxKernel.K.«sub».name).isOk && !(record.getObjValD TaxKernel.K.«sub».name).getStr?.isOk then throw "invalid wine subtype"
+  let declared := (record.getObjVal? TaxKernel.K.«hs».name).toOption
   let hs := (CustomsX.ofJson record).hsRaw
   let classification := fromHs hs
   if declared.isSome && classification.isNone then throw "unclassified or non-wine tariff subheading under 104.15"
@@ -49,10 +51,10 @@ def result (year : Nat) (record : Json) (extra : SpendX) : Except String Charge 
   if let some known := named then
     if known != product then throw "stated wine class and tariff subheading disagree"
   let (date, earlier) ← nationalEntry year record extra "wine "
-  let .ok quantity := (record.getObjValD "quantity").getInt? | throw "wine quantity in millilitres required"
+  let .ok quantity := (record.getObjValD TaxKernel.K.«quantity».name).getInt? | throw "wine quantity in millilitres required"
   if quantity < 0 then throw "wine quantity cannot be negative"
-  let strength := (record.getObjValD "abvBp").getInt?.toOption
-  if (record.getObjVal? "abvBp").isOk && strength.isNone then throw "invalid wine strength"
+  let strength := (record.getObjValD TaxKernel.K.«abvBp».name).getInt?.toOption
+  if (record.getObjVal? TaxKernel.K.«abvBp».name).isOk && strength.isNone then throw "invalid wine strength"
   if let some value := strength then
     if value <= 0 || value > 10000 then throw "wine strength must be positive and no greater than 100 percent"
   let (sparkling, ordinary, fortified, residual, notice) :=
@@ -83,10 +85,10 @@ def result (year : Nat) (record : Json) (extra : SpendX) : Except String Charge 
     (statute := s!"Customs and Excise Act 20/1998 ss. 1, 51(1), 54(1); Schedule 1 Part 2A {item}; {notice}; gross duty at entry {date}")
 
 def wineLine (spend : Spend) (record : Json) : Bool :=
-  spend.good == .wine || (spend.good == .other && ((fromHs (CustomsX.ofJson record).hsRaw).isSome || (fromSub (strField record "sub")).isSome))
+  spend.good == .wine || (spend.good == .other && ((fromHs (CustomsX.ofJson record).hsRaw).isSome || (fromSub (TaxKernel.K.«sub».str record)).isSome))
 
 def statedOther (record : Json) : Option Good :=
-  match strField record "sub" with
+  match TaxKernel.K.«sub».str record with
   | "otherMaltBeer" => some .beer
   | "whiskyInContainersUpToTwoLitres" => some .spirits
   | "otherTobaccoCigarettes" => some .cigarettes
@@ -106,34 +108,34 @@ def otherDuty (year : Nat) (spend : Spend) (record : Json) (extra : SpendX) : Ex
   let (date, earlier) ← nationalEntry year record extra
   let coded := domesticItem record
   let stated := statedOther record
-  if (record.getObjVal? "hs").isOk && (coded.isNone || ((record.getObjValD "hs").getNum?.isOk && !(record.getObjValD "hs").getInt?.isOk)) then throw "invalid or unclassified tariff subheading"
-  if (record.getObjVal? "sub").isOk && (!(record.getObjValD "sub").getStr?.isOk || (!(strField record "sub").isEmpty && stated.isNone)) then throw "unclassified product subtype"
+  if (record.getObjVal? TaxKernel.K.«hs».name).isOk && (coded.isNone || ((record.getObjValD TaxKernel.K.«hs».name).getNum?.isOk && !(record.getObjValD TaxKernel.K.«hs».name).getInt?.isOk)) then throw "invalid or unclassified tariff subheading"
+  if (record.getObjVal? TaxKernel.K.«sub».name).isOk && (!(record.getObjValD TaxKernel.K.«sub».name).getStr?.isOk || (!(TaxKernel.K.«sub».str record).isEmpty && stated.isNone)) then throw "unclassified product subtype"
   if let some fromCode := coded then
     if let some fromFacts := stated then
       if fromCode != fromFacts then throw "product subtype conflicts with tariff subheading"
   let some good := coded.orElse (fun _ => stated) | throw "other malt beer, whisky in containers up to two litres or other tobacco cigarettes not identified"
   if spend.good != .other && spend.good != good then throw "basket good conflicts with the national tariff subheading"
-  let .ok volume := (record.getObjValD "quantity").getInt? | throw "whole quantity in thousandths of the canonical product unit required"
+  let .ok volume := (record.getObjValD TaxKernel.K.«quantity».name).getInt? | throw "whole quantity in thousandths of the canonical product unit required"
   if volume < 0 then throw "product quantity cannot be negative"
   let notice := if earlier then "GN 27/2024 (GG 8327)" else "GN 97/2025 (GG 8634)"
   let (item, name, rate) := if good == .beer then ("104.10.20 (2203.00.90)", "Excise duty on other malt beer", if earlier then 13589 else 14507)
     else if good == .spirits then ("104.23.05 (2208.30.10)", "Excise duty on whisky, containers not exceeding two litres", if earlier then 27439 else 29291)
     else ("104.30.07 (2402.20.90)", "Excise duty on other tobacco cigarettes", if earlier then 1089 else 1140)
   let due ← if good == .cigarettes then pure (volume * rate / 1000000) else do
-    let .ok strength := (record.getObjValD "abvBp").getInt? | throw "measured strength required for duty per litre of absolute alcohol"
+    let .ok strength := (record.getObjValD TaxKernel.K.«abvBp».name).getInt? | throw "measured strength required for duty per litre of absolute alcohol"
     if strength <= 0 || strength > 10000 then throw "alcohol strength must be positive and no greater than 100 percent"
     pure (volume * strength * rate / 1000000000)
   return charge .excise name volume id (fun _ => due) (event := good.name) (bearer := .consumer)
     (statute := s!"Customs and Excise Act 20/1998 ss. 1, 51(1), 54(1); Schedule 1 Part 2A {item}; {notice}; gross duty at entry {date}")
 
 def hasProduct (input : CanonGlobal) : Bool :=
-  let raw := (arrField input.raw "consumption").toList
+  let raw := (TaxKernel.K.«consumption».arr input.raw).toList
   input.consumption.zipIdx.any fun (spend, index) =>
     let record := raw.getD index Json.null
     wineLine spend record || otherLine spend record
 
 def calculate (input : CanonGlobal) (rows : List ExciseRule) : List Charge × List String := Id.run do
-  let raw := (arrField input.raw "consumption").toList
+  let raw := (TaxKernel.K.«consumption».arr input.raw).toList
   let mut charges := []
   let mut notes := []
   for ((spend, extra), index) in (consumptionX input).zipIdx do
@@ -159,7 +161,7 @@ def model (original : GlobalModel) (rows : List ExciseRule) : GlobalModel :=
   { original with families := original.families.map (applyFamily rows), unsupported := fun args input =>
       let previous := original.unsupported args input
       if !(hasProduct input) then previous else
-        (previous.filter fun note => !note.startsWith "the Namibian Government Notices amending Schedule 1 Part 2") ++ (calculate input []).2 }
+        (previous.filter fun note => !note.startsWith "grade B: the Namibian Government Notices amending Schedule 1 Part 2") ++ (calculate input []).2 }
 
 def dated (models : DatedModel) : DatedModel :=
   { base := model models.base NaGlobal.accisesD, years := models.years.map fun entry => if entry.year == "2026" then model entry NaGlobal.Y2026.accisesD26 else entry }

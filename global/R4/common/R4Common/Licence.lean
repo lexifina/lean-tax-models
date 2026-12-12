@@ -105,6 +105,7 @@ def tLic : Licence where
   stepAmt := 10000
   rentPpm := 170000
   propMinDen := 3
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tLic.fixed 3000000000 == 90000
 #guard tLic.fixed 3000000001 == 100000
 #guard (tLic.parts 500000000 100000 false 0).map (·.2.2) == [70000, 23333, 0, 0, 0]
@@ -116,6 +117,7 @@ def tLic2 : Licence where
   surchargePpm := 200000
   surchargeFixedOnly := true
   flat := 480
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (tLic2.parts 3000000000 60000000 false 0).map (·.2.2) == [2100000, 6000000, 0, 420000, 480]
 
 end R4

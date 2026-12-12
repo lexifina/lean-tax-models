@@ -1,6 +1,7 @@
 import SeGlobal.Y2026.Pit.Fees
+import TaxKernel.Keys
 
--- Copied from the vendored 1.x `SETax/Assess.lean` (namespace SETax26); only the
+-- Copied from the vendored 1.x `SETax/Assess.lean` by y2026/tools/pit_copy.py (namespace SETax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # One person, one household: the assessment (slutlig skatt) for inkomstår 2025
@@ -129,7 +130,7 @@ def capitalSurplus (c : Canon) : Int :=
 /-- IL 13 kap. 1 §: supplied net taxable profit after business deductions, by owner. -/
 def passiveRentalProfitAt (c : Canon) (i : Nat) : Int :=
   if !rentalBusinessDeclared c then 0 else
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => match a[i]? with
     | some j => (j.getObjValAs? Int "sePassiveRentalTaxableProfit").toOption.getD 0
     | none => 0
@@ -137,7 +138,7 @@ def passiveRentalProfitAt (c : Canon) (i : Nat) : Int :=
 
 /-- Lag (2023:748) 3 §: this adult declares all reduction eligibility conditions for the active business base. -/
 def selfEmploymentReductionAt (c : Canon) (i : Nat) : Bool :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => match a[i]? with
     | some j => (j.getObjValAs? Bool "seSelfEmploymentReductionEligible").toOption == some true
     | none => false
@@ -146,30 +147,30 @@ def selfEmploymentReductionAt (c : Canon) (i : Nat) : Bool :=
 /-- IL 16 kap. 29–30 §§ and 40 kap. 2 §: annual contribution timing and business losses need further facts. -/
 def selfEmploymentNotes (c : Canon) : List String :=
   (if c.adults.any (fun a => decide (a.selfEmployment > 0)) then [
-    "2100: self-employment contributions use a steady-state approximation; actual annual base and relief conditions remain incomplete (incomplete).",
-    "1100: the related self-employment deduction uses a steady-state approximation; the tax result is provisional (incomplete)."] else []) ++
+    "2100: self-employment contributions use a steady-state approximation; actual annual base and relief conditions remain incomplete (grade C).",
+    "1100: the related self-employment deduction uses a steady-state approximation; the tax result is provisional (grade C)."] else []) ++
   (if c.adults.any (fun a => decide (a.selfEmployment < 0)) then [
-    "1100: self-employment losses and their carry-forward are not modelled; the tax result is provisional (incomplete).",
-    "2100: self-employment contribution bases with business losses are incomplete; the result is provisional (incomplete)."] else [])
+    "1100: self-employment losses and their carry-forward are not modelled; the tax result is provisional (grade C).",
+    "2100: self-employment contribution bases with business losses are incomplete; the result is provisional (grade C)."] else [])
 
 /-- IL 2 kap. 8/14/23 §§, 13 kap. 1 § and 42 kap. 30–32 §§: classification and base facts are needed. -/
 def rentalNotes (c : Canon) : List String :=
   if c.rentalIncome < 0 then [
-    "1100: negative rental income or a business loss is not modelled; the result is provisional (incomplete).",
-    "3000: the passive-business tax base may require loss adjustments; the result is provisional (incomplete)."]
+    "1100: negative rental income or a business loss is not modelled; the result is provisional (grade C).",
+    "3000: the passive-business tax base may require loss adjustments; the result is provisional (grade C)."]
   else if decide (c.rentalIncome = 0) && !rentalBusinessDeclared c then [] else
   let privateEligible := (c.raw.getObjValAs? Bool "seRentalPrivatePropertyEligible").toOption == some true
   if rentalBusinessDeclared c then
-    let adults := match c.raw.getObjVal? "adults" with | .ok (.arr a) => a.toList | _ => []
+    let adults := match c.raw.getObjVal? TaxKernel.K.«adults».name with | .ok (.arr a) => a.toList | _ => []
     let missingBase := adults.any fun a =>
       match (a.getObjValAs? Int "sePassiveBusinessTaxBase").toOption with
       | none => true
       | some x => decide (x < 0)
-    ["1100: business rental income and deductions require declared net profit, interest allocation and other business adjustments; the result is provisional (incomplete)."] ++
-      (if missingBase || privateEligible then ["3000: the final passive-business tax base or property classification is incomplete; the result is provisional (incomplete)."] else [])
+    ["1100: business rental income and deductions require declared net profit, interest allocation and other business adjustments; the result is provisional (grade C)."] ++
+      (if missingBase || privateEligible then ["3000: the final passive-business tax base or property classification is incomplete; the result is provisional (grade C)."] else [])
   else if privateEligible then [] else [
-    "1100: rental property classification and private-property deduction conditions are unstated; the result is provisional (incomplete).",
-    "3000: passive-business property and its payroll-tax base are unstated; the result is provisional (incomplete)."]
+    "1100: rental property classification and private-property deduction conditions are unstated; the result is provisional (grade C).",
+    "3000: passive-business property and its payroll-tax base are unstated; the result is provisional (grade C)."]
 
 /-- Household result. -/
 structure HouseResult where
@@ -188,7 +189,7 @@ def perAdult (c : Canon) (k : String) (i : Nat) : Option Int :=
 
 /-- Internal covered-employment base used by the foreign-work layer; absent means the ordinary wage. -/
 def employeePensionWagesAt (c : Canon) (i : Nat) : Option Int :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => match a[i]? with
     | some j => (j.getObjValAs? Int "__seEmployeePensionWages").toOption
     | none => none
@@ -198,7 +199,7 @@ def employeePensionWagesAt (c : Canon) (i : Nat) : Option Int :=
 The explicit boolean fact is separate from the amount/type of generic pension income.
 See owners/SE/sources/FULL_YEAR_PENSION.md for SAL 3:16 and both year pages. -/
 def fullYearGeneralPensionAt (c : Canon) (i : Nat) : Bool :=
-  match c.raw.getObjVal? "seFullYearGeneralPension" with
+  match c.raw.getObjVal? TaxKernel.K.«seFullYearGeneralPension».name with
   | .ok (.arr a) => match a[i]? with
     | some (.bool b) => b
     | _ => false
@@ -208,7 +209,7 @@ def fullYearGeneralPensionAt (c : Canon) (i : Nat) : Bool :=
 during any part of the current income year. Partial awards do not establish it.
 This status does not classify the benefit amount as pension income. -/
 def fullSicknessOrActivityCompensationAt (c : Canon) (i : Nat) : Bool :=
-  match c.raw.getObjVal? "seFullSicknessOrActivityCompensation" with
+  match c.raw.getObjVal? TaxKernel.K.«seFullSicknessOrActivityCompensation».name with
   | .ok (.arr a) => match a[i]? with
     | some (.bool b) => b
     | _ => false
@@ -218,7 +219,7 @@ def fullSicknessOrActivityCompensationAt (c : Canon) (i : Nat) : Bool :=
 2026 schablonintäkt rate is SLR on 2025-11-28 (2.55 %, Riksgälden) + 1.00 % = 3.55 % (floor 1.25 %);
 tax-free base allowance SEK 300,000 per person. -/
 def iskBaseAt (c : Canon) (i : Nat) : Int :=
-  let fromAdult := match c.raw.getObjVal? "adults" with
+  let fromAdult := match c.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr a) => match a[i]? with
       | some j => (j.getObjValAs? Int "seIskBase").toOption.getD 0
       | none => 0
@@ -241,7 +242,7 @@ def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
       && fullSicknessOrActivityCompensationAt c i
     -- IL (1999:1229) 11 kap. 22-23 a §§ (Lag 2024:1131, in force 2026): 25 % of wages exempt upon
     -- Forskarskattenämnden approval (competence or monthly wage > 1.5 x PBB 59,200 = 88,800 SEK/mo).
-    let expertApproved := match c.raw.getObjVal? "adults" with
+    let expertApproved := match c.raw.getObjVal? TaxKernel.K.«adults».name with
       | .ok (.arr arr) => match arr[i]? with
         | some j => (j.getObjValAs? Bool "seExpertTaxApproved").toOption == some true
         | none => false
@@ -272,8 +273,8 @@ def missingBurialRate (c : Canon) : Bool :=
   unmappedNamedPlace c && (c.int? "seBegravningBp").isNone && (c.int? "seBegravning100k").isNone
 
 def localityNotes (c : Canon) : List String :=
-  (if missingMunicipalRate c then ["1100: named municipality or region is unmapped; local income tax and associated state credit allocation are incomplete (incomplete)."] else []) ++
-  (if missingBurialRate c then ["1100: named municipality or region has no mapped burial rate; burial fee is unread (incomplete)."] else [])
+  (if missingMunicipalRate c then ["1100: named municipality or region is unmapped; local income tax and associated state credit allocation are incomplete (grade C)."] else []) ++
+  (if missingBurialRate c then ["1100: named municipality or region has no mapped burial rate; burial fee is unread (grade C)."] else [])
 
 /-- Begravningslagen 9 kap. 3–4 §§: Stockholms stad, Kommunalskatten, updated 2026-04-08,
 confirms the 2026 Stockholm burial rate is 7 öre per 100 kronor. Other places and convention rates are separate. -/

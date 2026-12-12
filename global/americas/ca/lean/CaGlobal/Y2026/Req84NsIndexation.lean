@@ -1,4 +1,6 @@
 import CaGlobal.Y2026.PitLine
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Canada 2026 (Province of Nova Scotia): Nova Scotia PIT and ITA ss. 8, 22A(2) bracket indexation base rule
@@ -36,7 +38,7 @@ Tax year in force: 2026 only (wired into `CaGlobal.Y2026.plan.extra`; 2025 model
      2026 `$30,995 / $61,991 / $97,417 / $157,124`; marginal rates `8.79% / 14.95% / 16.67% / 17.50% / 21.00%`;
      indexed NRTC maximums 2026: Basic Personal Amount `$11,932`, Spouse/Common-law Partner `$11,932`, Eligible
      Dependant `$11,932`, Age Amount `$5,826`, Infirm Dependants 18+ `$2,931`.
-3. **CRA T4127(E) 122nd ed., effective 2026-01-01** (
+3. **CRA T4127(E) 122nd ed., effective 2026-01-01** (`exchange/law/CA/adj39_ca_t4127_01_26e.pdf`,
    sha256 `c715b8e6d33e0887119e0462b9a4cf8915370c56381932f1d7ba3a32385ddd8c`):
    - Confirms 2026 Nova Scotia brackets `$30,995 / $61,991 / $97,417 / $157,124`, rates `8.79% / 14.95% / 16.67% /
      17.5% / 21%`, and `BPANS = $11,932` (phase-out removed eff. 2025).
@@ -52,7 +54,7 @@ Tax year in force: 2026 only (wired into `CaGlobal.Y2026.plan.extra`; 2025 model
      (line 61520) `8.85%` of taxable eligible dividends; Nova Scotia low-income tax reduction (lines 71–85): `$300` basic
      + `$300` spouse/common-law partner or eligible dependant (max `$600`) + `$165` per other dependent child, phased
      out at `5%` of adjusted family income over `$15,000`.
-6. Note on primary Act PDF: `nslegislature.ca` on TCP connection; consolidated statutory text
+6. Note on primary Act PDF: `nslegislature.ca` timed out on TCP connection (not bypassed); consolidated statutory text
    of R.S.N.S. 1989, c. 217 ss. 8 and 22A(2) was not directly downloadable from `nslegislature.ca`, while N.S. Reg.
    184/2024 (`novascotia.ca`), Nova Scotia Department of Finance official indexation page, Budgets 2024–2026, CRA T4127
    (2026), and CRA TD1NS (2026) were directly fetched and verified.
@@ -116,6 +118,7 @@ def ns2026BracketsDol (mode : IndexationBase) : List Int :=
     -- Single 2026 indexation step (1.6 %) directly on the 2024 statutory brackets.
     ns2024BracketsDol.map (fun d => indexDollar d cpiFactor2026)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ns2025BracketsDol == [30507, 61015, 95883, 154650]
 #guard ns2026BracketsDol .published == [30995, 61991, 97417, 157124]
 #guard ns2026BracketsDol .doubleIndexed2025 == [31956, 63912, 100437, 161995]
@@ -150,6 +153,9 @@ def nsGiftLowTier : Int := CaTax26.dol 200
 def nsAgeTaper26 : Taper :=
   { full := nsAgeMax26, start := nsAgeThreshold26, num := 15, den := 100, floor := 0, round := .halfUp }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem nsAgeTaper26_valid : TaxKernel.Taper.wf nsAgeTaper26 = true := by decide
+
 /-- Nova Scotia low-income tax reduction parameters in cents (NS428 Part C lines 71–85, non-indexed, unchanged in Budget 2026-27). -/
 def nsLitrBasic : Int := CaTax26.dol 300
 def nsLitrSpouseOrDep : Int := CaTax26.dol 300
@@ -162,15 +168,15 @@ private def isNsTag (s : String) : Bool :=
 
 def isNovaScotiaHousehold (g : CanonGlobal) : Bool :=
   g.entity == .household &&
-    (isNsTag (strField g.household.raw "region") ||
-     isNsTag (strField g.household.raw "provinceDec31") ||
-     isNsTag (strField g.raw "region") ||
-     isNsTag (strField g.raw "provinceDec31"))
+    (isNsTag (strField g.household.raw TaxKernel.K.«region».name) ||
+     isNsTag (strField g.household.raw TaxKernel.K.«provinceDec31».name) ||
+     isNsTag (strField g.raw TaxKernel.K.«region».name) ||
+     isNsTag (strField g.raw TaxKernel.K.«provinceDec31».name))
 
 def parseIndexationBase (g : CanonGlobal) : IndexationBase :=
   let raw :=
-    let h := strField g.household.raw "ns22aIndexationBase"
-    if h != "" then h else strField g.raw "ns22aIndexationBase"
+    let h := strField g.household.raw TaxKernel.K.«ns22aIndexationBase».name
+    if h != "" then h else strField g.raw TaxKernel.K.«ns22aIndexationBase».name
   match raw with
   | "doubleIndexed2025" | "literalDouble" => .doubleIndexed2025
   | "from2024SingleStep" => .from2024SingleStep
@@ -303,7 +309,7 @@ def unsupported (g : CanonGlobal) : List String :=
   let adults := g.household.adults
   ["Nova Scotia residence (region = CA-NS): Nova Scotia ITA ss. 8 and 22A(2) bracket indexation base defaults to the published 2026 schedule ($30,995 / $61,991 / $97,417 / $157,124; NS Finance and CRA T4127 122nd ed.); optional input key ns22aIndexationBase selects published, doubleIndexed2025, or from2024SingleStep",
    "Nova Scotia residence (region = CA-NS): provincial refundable benefits (Nova Scotia Affordable Living Tax Credit, Nova Scotia Child Benefit) and non-core NS428 credits (caregiver, disability, tuition, young child, political, equity) are not modelled; Ontario income tax and Ontario Health Premium are removed",
-   "Nova Scotia residence (region = CA-NS): consolidated R.S.N.S. 1989, c. 217 PDF on nslegislature.ca was; 2026 parameters verified from N.S. Reg. 184/2024 (novascotia.ca), NS Department of Finance official indexation page, NS Budgets 2024-2026, CRA T4127 (122nd ed., 2026), and CRA TD1NS (2026)"]
+   "Nova Scotia residence (region = CA-NS): consolidated R.S.N.S. 1989, c. 217 PDF on nslegislature.ca was unreachable (connection timeout); 2026 parameters verified from N.S. Reg. 184/2024 (novascotia.ca), NS Department of Finance official indexation page, NS Budgets 2024-2026, CRA T4127 (122nd ed., 2026), and CRA TD1NS (2026)"]
   ++ (if adults.any (fun a => 65 ≤ a.age) then
       ["Nova Scotia residence (region = CA-NS): Nova Scotia Age Tax Credit ($1,000 for qualifying seniors with taxable income under $24,000, NS428 line 98) is not modelled"]
       else [])
@@ -329,6 +335,7 @@ private def sampleNsSummary (wages : Int) (mode : IndexationBase := .published) 
 --   CPP enh deduction = $1,127.00 -> taxable income = $88,873.00; CPP base = $3,519.45; EI = $1,123.07
 --   NRTC = 8.79% * ($11,932 + $3,519.45 + $1,123.07) = 8.79% * $16,574.52 = $1,456.90
 --   Published 2026 brackets [30995, 61991, 97417, 157124]: gross = $11,839.59, net = $10,382.69 -> $10,383
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (sampleNsSummary 90000 .published).grossTaxCents == 1183959
 #guard (sampleNsSummary 90000 .published).nrtcCents == 145690
 #guard (sampleNsSummary 90000 .published).netNsCents == 1038269
@@ -337,22 +344,26 @@ private def sampleNsSummary (wages : Int) (mode : IndexationBase := .published) 
 #guard (sampleNsSummary 90000 .published).oldOhpDollars == 750
 
 -- Literal double-indexed 2025 base [31956, 63912, 100437, 161995]: gross = $11,747.35, net = $10,290.45 -> $10,290 (-$92.24 vs published)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (sampleNsSummary 90000 .doubleIndexed2025).grossTaxCents == 1174735
 #guard (sampleNsSummary 90000 .doubleIndexed2025).netNsCents == 1029045
 #guard (sampleNsSummary 90000 .doubleIndexed2025).netNsDollars == 10290
 
 -- Single-step 2024 base [30063, 60127, 94488, 152400]: gross = $11,929.06, net = $10,472.16 -> $10,472 (+$89.47 vs published)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (sampleNsSummary 90000 .from2024SingleStep).grossTaxCents == 1192906
 #guard (sampleNsSummary 90000 .from2024SingleStep).netNsCents == 1047216
 #guard (sampleNsSummary 90000 .from2024SingleStep).netNsDollars == 10472
 
 -- High-income ($200,000 wages, TI $198,873.00): spans all 4 indexed thresholds
 --   Published = $31,023; doubleIndexed2025 = $30,735 (-$288 CAD); from2024SingleStep = $31,302 (+$279 CAD)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (sampleNsSummary 200000 .published).netNsDollars == 31023
 #guard (sampleNsSummary 200000 .doubleIndexed2025).netNsDollars == 30735
 #guard (sampleNsSummary 200000 .from2024SingleStep).netNsDollars == 31302
 
 -- Boundary: $0 wages -> $0 Nova Scotia tax, $0 Ontario tax
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (sampleNsSummary 0 .published).netNsDollars == 0
 #guard (sampleNsSummary 0 .published).oldOnDollars == 0
 
@@ -363,6 +374,7 @@ private def nonNsGlobal : CanonGlobal :=
     ("adults", Json.arr #[Json.mkObj [("age", toJson (40 : Nat)), ("wages", toJson (90000 : Int))]])]) with
   | .ok c => { id := "CA_ON", entity := .household, year := 2026, household := c, raw := Json.mkObj [("household", c.raw)] }
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] nonNsGlobal).isEmpty
 
 end CaGlobal.Y2026.Req84NsIndexation

@@ -3,9 +3,9 @@ import TaxKernel.World
 /-!
 # Monaco 2025: no personal income tax on residents' wages (French nationals excepted); employee contributions
 
-Sources (read 2026-11-20). Access tier B: the rates and ceilings come from the Caisses Sociales de
-Monaco's published tables (official secondary), archived copy copies of their page "Cotisations" for an
-employer (captures 2025-04-21, 2025-09-10 and 2025-12-15); the ordonnances and arrêtés
+Sources (read 2026-11-20; `mc/law/`). Access tier B: the rates and ceilings come from the Caisses Sociales de
+Monaco's published tables (official secondary), in the Internet Archive copies of their page "Cotisations" for an
+employer (captures 2025-04-21, 2025-09-10 and 2025-12-15, `csm_cotis_*.txt`); the ordonnances and arrêtés
 ministériels that fix them were not read.
 * C.A.R. (Caisse Autonome des Retraites), employee "Salarié 01/10/2024 6,15 % 0,70 % - 6,85 %"; ceiling "C.A.R.
   01/10/2024 6 028,00 €" a month, and "C.A.R. 01/10/2025 6 112,00 €" (the rate unchanged at 6,85 %).

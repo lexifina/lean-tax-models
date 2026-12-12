@@ -1,4 +1,6 @@
 import BeGlobal.Y2026.Pit.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Belgium (Flemish Region / Vlaams Gewest), tax year 2026:
@@ -165,8 +167,8 @@ private def flatBool (g : CanonGlobal) (k : String) : Option Bool :=
 def parseFlemishPortability? (g : CanonGlobal) : Option FlemishPortabilityInput :=
   if g.year != 2026 || g.entity != .household then none else
   let hhRegion :=
-    let r1 := strField g.household.raw "region"
-    if r1 != "" then r1 else strField g.raw "region"
+    let r1 := TaxKernel.K.«region».str g.household.raw
+    if r1 != "" then r1 else TaxKernel.K.«region».str g.raw
   let defaultInFlanders := hhRegion == "" || isFlemishRegion hhRegion
   match lookupObj g with
   | some o =>
@@ -438,29 +440,35 @@ private def mkInp
     newPrimaryResidenceCommitted := true, strictCitation := strict }
 
 -- 1. 2026 general verkooprecht 12% on EUR 350,000, art. 2.9.5.0.1 credit = 0 (post-2023 sunset)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (computeFlemishPortability (mkInp (price := 350000) (priorDuty := 20000) (newYr := 2026) (saleYr := 2025))).due == 42000
 #guard (computeFlemishPortability (mkInp (price := 350000) (priorDuty := 20000) (newYr := 2026) (saleYr := 2025))).credit == 0
 
 -- 2. 2026 sole own home 2% on EUR 350,000 -> EUR 7,000; modest home <= 220,000 -> 2% - 1,867
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (computeFlemishPortability (mkInp (price := 350000) (sole := true) (newYr := 2026))).due == 7000
 #guard (computeFlemishPortability (mkInp (price := 200000) (sole := true) (newYr := 2026))).due == 2133
 #guard (computeFlemishPortability (mkInp (price := 230000) (sole := true) (core := true) (newYr := 2026))).due == 2733
 #guard (computeFlemishPortability (mkInp (price := 230000) (sole := true) (core := false) (newYr := 2026))).due == 4600
 
 -- 3. 2026 live teruggave (VCF art. 3.6.0.0.6 § 3): 2022/2023 building plot, prior home sold in 2026, cap EUR 16,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (computeFlemishPortability (mkInp (mode := "teruggave") (priorDuty := 20000) (newDuty := 24000) (priorYr := 2018) (newYr := 2023) (saleYr := 2026) (plot := true))).due == -16000
 -- 50% ownership share proration -> EUR 8,000
 #guard (computeFlemishPortability (mkInp (mode := "teruggave") (shareBp := 5000) (priorDuty := 20000) (newDuty := 12000) (priorYr := 2018) (newYr := 2023) (saleYr := 2026) (plot := true))).due == -8000
 -- Dwelling (not building plot) sold in 2026 after 2023 deed (3 yrs > 2 yrs) -> EUR 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (computeFlemishPortability (mkInp (mode := "teruggave") (priorDuty := 20000) (newDuty := 24000) (priorYr := 2018) (newYr := 2023) (saleYr := 2026) (plot := false))).due == 0
 -- Aanvullende rechten excluded (20,000 gross - 8,000 additional = 12,000 eligible < 16,000 cap)
 #guard (computeFlemishPortability (mkInp (mode := "teruggave") (priorDuty := 20000) (priorAdd := 8000) (newDuty := 24000) (priorYr := 2018) (newYr := 2023) (saleYr := 2026) (plot := true))).due == -12000
 -- Chain carryover from prior art. 2.9.5.0.1: purposive includes it (10k + 6k = 16k); strictCitation excludes it (10k)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (computeFlemishPortability (mkInp (mode := "teruggave") (priorDuty := 10000) (carry295 := 6000) (newDuty := 24000) (priorYr := 2018) (newYr := 2023) (saleYr := 2026) (plot := true) (strict := false))).due == -16000
 #guard (computeFlemishPortability (mkInp (mode := "teruggave") (priorDuty := 10000) (carry295 := 6000) (newDuty := 24000) (priorYr := 2018) (newYr := 2023) (saleYr := 2026) (plot := true) (strict := true))).due == -10000
 
 -- 4. Transitional <=2023 verrekening (VCF art. 2.9.5.0.1): cap EUR 14,500 in 2023;
 --    chain carryover from art. 3.6.0.0.6 § 3 under strictCitation=true bypasses lid 6 cap (capped only by gross duty lid 4)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (computeFlemishPortability (mkInp (price := 400000) (trans6 := true) (priorDuty := 18000) (carry360 := 10000) (priorYr := 2018) (newYr := 2023) (saleYr := 2022) (strict := false))).credit == 14500
 #guard (computeFlemishPortability (mkInp (price := 400000) (trans6 := true) (priorDuty := 18000) (carry360 := 10000) (priorYr := 2018) (newYr := 2023) (saleYr := 2022) (strict := true))).credit == 24000
 

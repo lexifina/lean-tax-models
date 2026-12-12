@@ -1,5 +1,7 @@
 import AuGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # NSW 2025 and 2026: surcharge on explicitly declared foreign-owned residential land
@@ -32,23 +34,23 @@ open TaxKernel TaxKernel.Global
 
 def charges (g : CanonGlobal) : List Charge :=
   -- Section 5A(2)(d): taxing dates from31December2024, including31December2025 for2026.
-  if (g.year != 2025 && g.year != 2026) || strField g.raw "entity" != "household" then [] else
-  let raw := arrField g.raw "assets"
+  if (g.year != 2025 && g.year != 2026) || TaxKernel.K.«entity».str g.raw != "household" then [] else
+  let raw := TaxKernel.K.«assets».arr g.raw
   let values := g.assets.zipIdx.filterMap fun (a, i) =>
     let j := raw[i]?.getD Lean.Json.null
-    if a.kind == .land && a.region == "NSW" && boolField j "residential" &&
-        boolField j "foreignOwner" then
+    if a.kind == .land && a.region == "NSW" && TaxKernel.K.«residential».bool j &&
+        TaxKernel.K.«foreignOwner».bool j then
       let assessed := (j.getObjValAs? Int "nswSurchargeTaxableValue").toOption
       let value := match assessed with
-        | some v => if boolField j "nswSurchargeAssessmentConfirmed" &&
+        | some v => if TaxKernel.K.«nswSurchargeAssessmentConfirmed».bool j &&
             v >= 0 && v <= pos a.statutoryValue then v else pos a.statutoryValue
         | none => pos a.statutoryValue
       some value
     else none
   let finalAssessment := (g.assets.zipIdx).any fun (a, i) =>
     let j := raw[i]?.getD Lean.Json.null
-    a.kind == .land && a.region == "NSW" && boolField j "residential" &&
-    boolField j "foreignOwner" && boolField j "nswSurchargeAssessmentConfirmed" &&
+    a.kind == .land && a.region == "NSW" && TaxKernel.K.«residential».bool j &&
+    TaxKernel.K.«foreignOwner».bool j && TaxKernel.K.«nswSurchargeAssessmentConfirmed».bool j &&
     (match (j.getObjValAs? Int "nswSurchargeTaxableValue").toOption with
      | some v => v >= 0 && v <= pos a.statutoryValue
      | none => false)

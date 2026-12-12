@@ -2,11 +2,14 @@ import BsGlobal.Model
 import BsGlobal.Y2026.Social
 import BsGlobal.Y2026.Consumption
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # BS: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: y2026/research/bs.json. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/bs_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
@@ -18,10 +21,10 @@ open TaxKernel TaxKernel.Global
 
 
 open AmerCommon in
-/-- BS 0: the 2025 withStack family rebuilt on the 2026 PIT (PATTERN 2): charge = the 2026 income tax with the stacked income less without it. -/
+/-- BS 0 (builder Z3): the 2025 withStack family rebuilt on the 2026 PIT (PATTERN 2): charge = the 2026 income tax with the stacked income less without it. -/
 def capF26 : Family :=
   stackFamily (fun args c => jsonIncomeTax ((k26.computeWith args c).toJson))
-    "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax); 2026: no personal income tax in the Bahamas: the 2026 budget introduces none; the stacked tax follows the 2026 PIT line"
+    "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax); 2026: no personal income tax in the Bahamas: the 2026 budget introduces none (research bs 0, reviewer R9, B); the stacked tax follows the 2026 PIT line (builder Z3)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
@@ -29,10 +32,10 @@ def familyYear (n : String) : FamilyYear :=
   | "Value Added Tax" =>
     .replace BsGlobal.Y2026.Consumption.families
   | "Withholding on payments abroad (none levied)" =>
-    .same "Complete list of 2026 measures: Budget Communication FY2026/27 \"Key Revenue Measures\" and its revenue review: VAT removed from unprepared and uncooked grocery food from 1.4.2026 (VAT Act amended); FY2026/27: zero-rating for first-time homeowners extended to multi-unit buildings; duty cuts (chair lifts 45 % to 0, wigs and human hair, household plastics, paper goods, sanitary products) an (B; resolved by hand: the Budget Communication FY2026/27 list of measures names no income tax, payroll tax, excise, stamp duty or inheritance measure)"
+    .same "Complete list of 2026 measures (reviewer R9): Budget Communication FY2026/27 \"Key Revenue Measures\" and its revenue review: VAT removed from unprepared and uncooked grocery food from 1.4.2026 (VAT Act amended); FY2026/27: zero-rating for first-time homeowners extended to multi-unit buildings; duty cuts (chair lifts 45 % to 0, wigs and human hair, household plastics, paper goods, sanitary products) an (research bs 4, reviewer R9, B; builder B14: class (d) resolved by hand: the Budget Communication FY2026/27 list of measures names no income tax, payroll tax, excise, stamp duty or inheritance measure)"
   | "2200 National Insurance employer" =>
     .replace [BsGlobal.Y2026.sscF26]
-  | "2300 Self-employed National Insurance (G3)" => .replace [BsGlobal.Y2026.seF26]
+  | "2300 Self-employed National Insurance (reviewer G3)" => .replace [BsGlobal.Y2026.seF26]
   | "1100 capital income and gains stacked on the 1.x model" => .replace [capF26]
   | "5200 Business licence tax" =>
     .same "Business Licence Act, 2023 Second Schedule Part I unchanged for 2026; the Business Licence (Amendment) Act, 2025 adds a credit for DMTT payers only (PwC The Bahamas, reviewed 21 July 2026) (tab corprate)"
@@ -43,8 +46,8 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => (BsGlobal.Y2026.k26.computeWith args c).toJson) BsGlobal.Y2026.pitEvidence26,
     families := familyYear,
-    absent := [{ oecd := .estate, why := "Complete list of 2026 measures: Budget Communication FY2026/27 \"Key Revenue Measures\" and its revenue review: VAT removed from unprepared and uncooked grocery food from 1.4.2026 (VAT Act amended); FY2026/27: zero-rating for first-time homeowners extended to multi-unit buildings; duty cuts (B; resolved by hand: the Budget Communication FY2026/27 list of measures names no income tax, payroll tax, excise, stamp duty or inheritance measure)" }, { oecd := .wealth, why := "Complete list of 2026 measures: Budget Communication FY2026/27 \"Key Revenue Measures\" and its revenue review: VAT removed from unprepared and uncooked grocery food from 1.4.2026 (VAT Act amended); FY2026/27: zero-rating for first-time homeowners extended to multi-unit buildings; duty cuts (B; resolved by hand: the Budget Communication FY2026/27 list of measures names no income tax, payroll tax, excise, stamp duty or inheritance measure)" }],
-    notes := ["BS 2026: kernel 2.10.0 dated model; family statuses in BsGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .estate, why := "Complete list of 2026 measures (reviewer R9): Budget Communication FY2026/27 \"Key Revenue Measures\" and its revenue review: VAT removed from unprepared and uncooked grocery food from 1.4.2026 (VAT Act amended); FY2026/27: zero-rating for first-time homeowners extended to multi-unit buildings; duty cuts (research bs 14, reviewer R9, B; builder B14: class (d) resolved by hand: the Budget Communication FY2026/27 list of measures names no income tax, payroll tax, excise, stamp duty or inheritance measure)" }, { oecd := .wealth, why := "Complete list of 2026 measures (reviewer R9): Budget Communication FY2026/27 \"Key Revenue Measures\" and its revenue review: VAT removed from unprepared and uncooked grocery food from 1.4.2026 (VAT Act amended); FY2026/27: zero-rating for first-time homeowners extended to multi-unit buildings; duty cuts (research bs 15, reviewer R9, B; builder B14: class (d) resolved by hand: the Budget Communication FY2026/27 list of measures names no income tax, payroll tax, excise, stamp duty or inheritance measure)" }],
+    notes := ["BS 2026: kernel 2.10.0 dated model; family statuses in BsGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => BsGlobal.Y2026.seNotes26 g ++ [] ++ (BsGlobal.Y2026.Consumption.unsupported26 g) ++ (BsGlobal.Y2026.notes26 g ++ BsGlobal.Corporate.unsupported args g ++ BsGlobal.Capital.unsupported args g ++ BsGlobal.Transfers.unsupported args g) }
 
@@ -81,16 +84,21 @@ with Acts No. 3 and No. 45 of 2025, read 3 Dec 2026) s. 4 (1) (c): the tax is ch
 property made to any person»; Third Schedule, a conveyance to a Bahamian individual: 2.5 % where the value does
 not exceed $100,000; 4 % to $300,000; 6 % to $500,000; 8 % to $700,000; 9 % to $1,000,000; 10 % above, on the whole
 value; First Schedule (zero rate): «an acquisition of a dwelling for the first time by a citizen of The Bahamas
-where the value does not exceed $300,000». Other acquirers pay the standard 10 %. S. 5 (1) (d): liability «in the
+where the value does not exceed $300,000»; item (3): a citizen's first home above $300,000 to $500,000, 4 %. Other
+acquirers pay the standard 10 %. S. 5 (1) (d): liability «in the
 case of a supply of real property, falls jointly and severally on the supplier and the recipient of the supply»:
 the Act fixes no split between them. This model books on the purchaser the share given in the purchase's
 `bsVatBuyerSharePercent`, and half where none is given (an assumption of the model, not a rule of the Act).
 `firstHome` marks the first dwelling of a citizen; `nonResident` an acquirer who is not Bahamian. -/
-def bsPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "purchases").toList.getD i Lean.Json.null
+def bsPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json := (TaxKernel.K.«purchases».arr g.raw).toList.getD i Lean.Json.null
 
 def bsConveyanceVat (v : Int) (bahamian first : Bool) : Int :=
   if !bahamian then divR .down (10 * v) 100 else
   if first && v ≤ 300000 then 0 else
+  -- Third Schedule item (3) (reprint 4.11.2024, unchanged by Acts No. 3 and No. 45 of 2025): «Acquisition of a first
+  -- home by a citizen of The Bahamas 4% where the value exceeds $300,000 but does not exceed $500,000» (A13 law fix,
+  -- 12 Dec 2026; before: the item (2) 6 % band)
+  if first && v ≤ 500000 then divR .down (400 * v) 10000 else
   let bp : Int := if v ≤ 100000 then 250 else if v ≤ 300000 then 400 else if v ≤ 500000 then 600
     else if v ≤ 700000 then 800 else if v ≤ 1000000 then 900 else 1000
   divR .down (bp * v) 10000
@@ -102,7 +110,7 @@ def conveyanceVat26 : Family :=
       g.purchases.zipIdx.filterMap fun (p, i) =>
         if !p.kind.isRealEstate then none else
         let v := max p.price p.assessed
-        let sh := intField (bsPurchaseJson g i) "bsVatBuyerSharePercent" (-1)
+        let sh := TaxKernel.K.«bsVatBuyerSharePercent».int (bsPurchaseJson g i) (-1)
         let share : Int := if sh < 0 || sh > 100 then 50 else sh
         let due := divR .down (share * bsConveyanceVat v (!p.nonResident) (p.kind == .home && p.firstHome)) 100
         if due ≤ 0 then none else
@@ -113,6 +121,7 @@ def bsPropertyNotes26 (g : CanonGlobal) : List String :=
   if g.entity != .company && g.assets.any (fun a => a.kind.isRealEstate && a.kind != .home) then
     ["4100 Real property tax: property other than the owner-occupied home (Real Property Tax Act s. 3 (2) (b) onwards) is not computed"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bsRpt 500000 == 1250
 #guard bsRpt 1000000 == 6250
 #guard bsConveyanceVat 400000 true false == 24000
@@ -123,6 +132,7 @@ def model : GlobalModel :=
     families := (BsGlobal.model.forYear plan).families ++ [realPropertyTax26, conveyanceVat26],
     unsupported := fun args g => (BsGlobal.model.forYear plan).unsupported args g ++ bsPropertyNotes26 g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (BsGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard ((BsGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [capF26.name]
 #guard model.year == "2026"
@@ -134,14 +144,17 @@ open TaxKernel TaxKernel.Global
 
 /-- BS with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end BsGlobal

@@ -5,7 +5,8 @@ import TaxKernel.Global2.Benefits
 /-!
 # Oman: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/om.json` (MJLA list of royal decrees 2026/1-105). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/om_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
@@ -24,9 +25,9 @@ open TaxKernel TaxKernel.Global
 every Omani working in Oman; non-Omanis by categories the Fund's board decides), art. 123 (the employer pays 1 % of the
 wage a month, computed by day; art. 52's ceiling is not cited, so none). In force three years after RD 52/2023 (issued
 19.7.2023): RD 52/2023 art. 6 (3) as replaced by RD 60/2025 art. 1 (OG 1604), so from 19.7.2026, 166 days of 2026
-(19.7.-31.12.). On the annual wage: 1 % x wage x 166 / 365, rounded down. Added by the tax-law monitor (
+(19.7.-31.12.). On the annual wage: 1 % x wage x 166 / 365, rounded down. Added by the tax-law monitor (reviewer MC5,
 2026-11-24).
-Non-Omani workers (2026-11-24): SPF board decision R/2026/13 (OG 1654, issued 15.6.2026) art. 1 makes the
+Non-Omani workers (reviewer MC6, 2026-11-24): SPF board decision R/2026/13 (OG 1654, issued 15.6.2026) art. 1 makes the
 branch compulsory for every non-Omani employee of the State's administrative units and other public legal persons and
 every non-Omani worker of a private-sector establishment under the Labour Law; art. 3: from 19 July 2026. Same 1 % and
 the same 166 days of 2026. A domestic worker (outside the Labour Law) is not a category of art. 1: no input marks one. -/
@@ -51,6 +52,7 @@ def social26 : Family :=
 def wageCase26 (w : Int) : CanonGlobal := { id := "t", household := { id := "t", adults := [{ age := 35, wages := w }] } }
 
 -- 12 000: 11 % + 1 % = 1 440; 0.5 % + 1 % = 180; 1 % x 166/365 = 54.57 -> 54
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (social26.run [] (wageCase26 12000) []).map (·.due) == [1440, 180, 54]
 -- 60 000: ceiling 36 000 x 12 % = 4 320; 1.5 % = 900; 1 % x 166/365 = 272.88 -> 272
 #guard (social26.run [] (wageCase26 60000) []).map (·.due) == [4320, 900, 272]
@@ -58,6 +60,7 @@ def wageCase26 (w : Int) : CanonGlobal := { id := "t", household := { id := "t",
 -- a non-Omani worker (SPF decision R/2026/13): only the sick-leave branch, 12 000 x 1 % x 166/365 = 54.57 -> 54
 def foreignCase26 (w : Int) : CanonGlobal := { wageCase26 w with raw := Lean.Json.mkObj [("nationality", Lean.Json.str "expatriate")] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nationalityOm (foreignCase26 12000) == "expatriate"
 #guard (OmGlobal.social.run [] (foreignCase26 12000) []).isEmpty
 #guard (social26.run [] (foreignCase26 12000) []).map (·.due) == [54]
@@ -67,14 +70,14 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5111 ضريبة القيمة المضافة, 5121 الضريبة الانتقائية" =>
-    .same "VAT Law RD 121/2020 (5 %) and Excise Tax Law RD 23/2019: no 2025-26 royal decree amends them or ratifies the GCC excise annex (MJLA list of 2025-26 royal decrees); executive regulations and Tax Authority decisions not checked"
+    .same "VAT Law RD 121/2020 (5 %) and Excise Tax Law RD 23/2019: no 2025-26 royal decree amends them or ratifies the GCC excise annex (MJLA list of 2025-26 royal decrees); executive regulations and Tax Authority decisions not checked (B)"
   | "1200 ضريبة الدخل" =>
     .same "Income Tax Law RD 28/2009 incl. art. 52 WHT: no 2025-26 amending royal decree (MJLA list of 2025-26 royal decrees); RD 2026/101 and 2026/105 concern the separate DMTT law"
   | "2200 Social Protection Fund (employer)" => .replace [OmGlobal.Y2026.social26]
   | "4400 رسوم تسجيل التصرفات العقارية" =>
-    .same "MD 570/2025 regulation Annex 7 item 1 (3 % of the value of the property) untouched by MD 2026/36 (22.4.2026), which amends only Annex 7 item 2 (flat OMR 40 on transfers to own companies), Annex 14 exemptions and usufruct"
+    .same "MD 570/2025 regulation Annex 7 item 1 (3 % of the value of the property) untouched by MD 2026/36 (22.4.2026), which amends only Annex 7 item 2 (flat OMR 40 on transfers to own companies), Annex 14 exemptions and usufruct (builder 6, reviewer M3, A)"
   | "4100 رسوم تسجيل عقود الإيجار (بلدية مسقط)" =>
-    .same "PwC Oman 7.7.2026, municipal taxes: \"Property rents: 3%\" (the Muscat lease-contract fee modelled in 2025 at 3 % of rent x term)."
+    .same "PwC Oman 7.7.2026, municipal taxes: \"Property rents: 3%\" (the Muscat lease-contract fee modelled in 2025 at 3 % of rent x term). (Reviewer R19; builder B15, B)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -83,20 +86,21 @@ def plan : YearPlan :=
     pit := .same "No PIT before 2028 (RD 56/2025); RD 52/2023 arts 52, 70, 116: 7.5 % wage collection plus 0.5 % job security; annual-settlement classes capped under R/2023/7 art. 9. R/2026/12 changes art. 61(1) pension eligibility, not contribution collection",
     families := familyYear,
     absent := [],
-    notes := ["Oman 2026: kernel 2.10.0 dated model; family statuses in OmGlobal/Y2026/Model.lean"],
+    notes := ["Oman 2026: kernel 2.10.0 dated model; family statuses in OmGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => OmGlobal.businessVat2026Notes g ++
       if g.purchases.any (fun p => p.kind.isRealEstate) then
         ["registration fee charged to the buyer (the regulation names no payer); transfers to own companies (flat OMR 40 from MD 2026/36), funds and Islamic-bank sales not distinguished: 3 % applied"] else [] }
 
 /-- Income tax on an establishment owned by a natural person (2 Dec 2026). Income Tax Law (Royal Decree 28/2009,
-text) art. 1(27): «المؤسسة: المؤسسة الفردية التي يملكها شخص طبيعي بمفرده وتمارس في عمان نشاطا تجاريا أو صناعيا
+held text) art. 1(27): «المؤسسة: المؤسسة الفردية التي يملكها شخص طبيعي بمفرده وتمارس في عمان نشاطا تجاريا أو صناعيا
 أو مهنيا على وجه الاستقلال»; art. 112 as replaced by Royal Decree 9/2017: «بتطبيق معدل (١٥٪) خمسة عشر بالمائة من
 الدخل الخاضع للضريبة لأي مؤسسة أو شركة عمانية أو منشأة مستقرة». `selfEmployment` is the taxable income of the owner's
 establishment. The small-establishment regime of art. 159 bis (15) (3 %, or exempt, on the Regulations' criteria) is
 not applied: the criteria are not stated on a household. -/
 def establishmentTax (profit : Int) : Int := divR .down (1500 * pos profit) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard establishmentTax 15000 == 2250 ∧ establishmentTax (-1) == 0
 
 def establishmentFamily26 : Family :=
@@ -120,9 +124,9 @@ Official source verified:
   in force 1 January 2024 per Decree Art. 6; Art. 37 unchanged for 2026 — RD 60/2025 OG 1604 amended only Decree Art. 6
   items (2), (3), (5)):
   - Official MJLA page (HTTP 200): `https://www.mjla.gov.om/laws/1/show/198`
-  - Held official MJLA PDF
+  - Held official MJLA PDF: `global/R5/om/law/mjla_rd52_2023.pdf`
     (SHA-256 `e9a2ca778f4287622d6fc89ca4808fc03896266ab748fb200de83bae9b12bfc5`)
-  - Held extracted text
+  - Held extracted text: `global/R5/om/law/mjla_rd52_2023.txt`
     (SHA-256 `3a133700a9569d31f514a7d4493c1936430e4a0d0ed6e08ddca492d7624bad52`)
 - Executive Regulation (SPF Decision R/2023/7, 31 December 2023, OG 1526):
   `https://www.mjla.gov.om/decisions/1159/show/1830`
@@ -176,6 +180,7 @@ def model : GlobalModel :=
     unsupported := fun args g => (OmGlobal.model.forYear plan).unsupported args g ++ establishmentNotes26 g }).withBenefits
     [childhoodBenefitRule26]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (OmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -183,6 +188,7 @@ def model : GlobalModel :=
 def regCase : CanonGlobal := { id := "t", household := { id := "t" }, purchases := [{ kind := .home, price := 100000 }] }
 def regDues (m : GlobalModel) : List Int :=
   ((m.families.filter (·.name == "4400 رسوم تسجيل التصرفات العقارية")).flatMap fun f => f.run [] regCase []).map (·.due)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regDues model == [3000]
 #guard regDues OmGlobal.model == [3000]
 
@@ -193,11 +199,13 @@ def childCase26 (w : Int) (ages : List Nat) (raw : Lean.Json := Lean.Json.mkObj 
       children := ages.map fun a => { age := a }, raw := raw }
   { id := "t", year := 2026, household := h, raw := raw }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (model.computeGlobal [] (childCase26 18000 [])).benefits == 0
 #guard (let o := model.computeGlobal [] (childCase26 18000 []); o.net o.gross) == 16560
 #guard (model.computeGlobal [] (childCase26 18000 [4, 8, 12])).benefits == 360
 #guard (let o := model.computeGlobal [] (childCase26 18000 [4, 8, 12]); o.net o.gross) == 16920
 -- 2025 base model untouched
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (OmGlobal.model.computeGlobal [] (childCase26 18000 [4, 8, 12])).benefits == 0
 #guard (let o := OmGlobal.model.computeGlobal [] (childCase26 18000 [4, 8, 12]); o.net o.gross) == 16560
 -- age boundary: 17 eligible, 18 ineligible
@@ -205,11 +213,13 @@ def childCase26 (w : Int) (ages : List Nat) (raw : Lean.Json := Lean.Json.mkObj 
 #guard (model.computeGlobal [] (childCase26 18000 [18])).benefits == 0
 #guard (model.computeGlobal [] (childCase26 18000 [10, 18])).benefits == 120
 -- nationality & residency guards
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (model.computeGlobal [] (childCase26 18000 [4, 8, 12] (Lean.Json.mkObj [("nationality", Lean.Json.str "expatriate")]))).benefits == 0
 #guard (model.computeGlobal [] (childCase26 18000 [4, 8, 12] (Lean.Json.mkObj [("nationality", Lean.Json.str "gcc")]))).benefits == 0
 #guard (model.computeGlobal [] (childCase26 18000 [4, 8, 12] (Lean.Json.mkObj [("resident", Lean.Json.bool false)]))).benefits == 0
 #guard (model.computeGlobal [] (childCase26 18000 [4, 8, 12] (Lean.Json.mkObj [("nonResident", Lean.Json.bool true)]))).benefits == 0
 -- company-only excluded
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (model.computeGlobal [] { childCase26 0 [4, 8] with entity := .company }).benefits == 0
 -- married couple spouse-swap invariance
 def coupleA26 : CanonGlobal :=
@@ -226,6 +236,7 @@ def coupleB26 : CanonGlobal :=
       children := [{ age := 4 }, { age := 8 }, { age := 12 }],
       raw := Lean.Json.mkObj [] }
   { id := "t", year := 2026, household := h, raw := Lean.Json.mkObj [] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (model.computeGlobal [] coupleA26).benefits == 360
 #guard (model.computeGlobal [] coupleB26).benefits == 360
 #guard (let oa := model.computeGlobal [] coupleA26; let ob := model.computeGlobal [] coupleB26; oa.net oa.gross == ob.net ob.gross)
@@ -237,14 +248,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Oman with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end OmGlobal

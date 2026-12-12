@@ -1,11 +1,13 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Kazakhstan 2026: Corporate land tax — base and rate rules for aerodromes and airport terminals (art. 579(3))
 
 Sources (Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII, in force 1 January 2026 per art. 848(1)):
-* Russian official text: `https://old.adilet.zan.kz/rus/docs/K2500000214`, copy
-
+* Russian official text: `https://old.adilet.zan.kz/rus/docs/K2500000214`, held copy
+  `global/y2026/workB/fetch/kz/tc2025.html.txt`
   (SHA-256 `7a85ba7bf16d47cc5c27d44cb4e6644671e3c0bcea3a2ecb8a9a6b3d0474a117`).
 * Kazakh official text: `https://old.adilet.zan.kz/kaz/docs/K2500000214`
   (fetched 2026-12-04, SHA-256 `1b08caebfacf9774707635b268f5d4322c8d1ef1a8b9b55b31a34608c17454bf`;
@@ -107,7 +109,7 @@ namespace KzGlobal.Y2026.Req37Land579
 open TaxKernel TaxKernel.Global
 
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
@@ -144,12 +146,12 @@ def bonitetRate (b : Int) : Int :=
 
 /-- The ст. 577 rate in ten-thousandths of a tenge per m² (column 4 when `housing`). -/
 def settlementRate (j : Lean.Json) (housing : Bool) : Option Int :=
-  let s := strField j "settlement"
+  let s := TaxKernel.K.«settlement».str j
   match List.lookup s settlementRates with
   | some (c3, c4) => some (100 * (if housing then c4 else c3))
   | none =>
     if s == "otherRegionCity" || s == "otherDistrictCity" then
-      (List.lookup (strField j "regionalCentre") settlementRates).map fun (c3, _) =>
+      (List.lookup (TaxKernel.K.«regionalCentre».str j) settlementRates).map fun (c3, _) =>
         if housing then 100 * (if s == "otherRegionCity" then 39 else 19)
         else c3 * (if s == "otherRegionCity" then 85 else 75)
     else none
@@ -160,36 +162,36 @@ def housingKinds : List String := ["housing", "condoDwelling"]
 def settlementKinds : List String := ["settlement", "industrialInSettlement", "condoNonResidential"]
 
 def useKazakhText (comp j : Lean.Json) : Bool :=
-  let pLang := strField j "statuteLanguage"
+  let pLang := TaxKernel.K.«statuteLanguage».str j
   let cLang :=
-    let s1 := strField comp "landStatuteLanguage"
-    if s1 != "" then s1 else strField comp "statuteLanguage"
+    let s1 := TaxKernel.K.«landStatuteLanguage».str comp
+    if s1 != "" then s1 else TaxKernel.K.«statuteLanguage».str comp
   let lang := if pLang != "" then pLang else cLang
   if lang == "kk" || lang == "kz" || lang == "kaz" then true
   else if lang == "ru" || lang == "rus" then false
-  else if has j "useKazakhText" then boolField j "useKazakhText"
-  else boolField comp "useKazakhText"
+  else if TaxKernel.K.«useKazakhText».hasEntry j then TaxKernel.K.«useKazakhText».bool j
+  else TaxKernel.K.«useKazakhText».bool comp
 
 def isAirportInSettlement (j : Lean.Json) : Bool :=
-  airportInSettlementKinds.contains (strField j "kind") && !boolField j "outsideSettlement"
+  airportInSettlementKinds.contains (TaxKernel.K.«kind».str j) && !TaxKernel.K.«outsideSettlement».bool j
 
 /-- ст. 582 п. 1 (±50 %) and ст. 579 п. 2 (reduction capped at 30 % for general industrial land inside settlements). -/
 def landAdj (j : Lean.Json) : Int :=
-  let k := strField j "kind"
-  let raw := intField j "rateAdjustBp" 10000
+  let k := TaxKernel.K.«kind».str j
+  let raw := TaxKernel.K.«rateAdjustBp».int j 10000
   let floorBp := if k == "industrialInSettlement" then 7000 else 5000
   max floorBp (min 15000 raw)
 
 /-- ст. 582 п. 2–4: coefficient 0 ("zero"), 0.1 ("tenth"), or 1.0; lost if lease-disqualified under п. 4. -/
 def landCoefTenths (comp j : Lean.Json) : Int :=
   let disq :=
-    if has j "landCoefLeaseDisqualified" then boolField j "landCoefLeaseDisqualified"
-    else boolField comp "landCoefLeaseDisqualified"
+    if TaxKernel.K.«landCoefLeaseDisqualified».hasEntry j then TaxKernel.K.«landCoefLeaseDisqualified».bool j
+    else TaxKernel.K.«landCoefLeaseDisqualified».bool comp
   if disq then 10
   else
     let c :=
-      let p := strField j "landTaxCoefficient"
-      if p != "" then p else strField comp "landTaxCoefficient"
+      let p := TaxKernel.K.«landTaxCoefficient».str j
+      if p != "" then p else TaxKernel.K.«landTaxCoefficient».str comp
     match c with
     | "zero" => 0
     | "tenth" => 1
@@ -197,36 +199,36 @@ def landCoefTenths (comp j : Lean.Json) : Int :=
 
 /-- ст. 571 п. 3–4: non-taxpayer entity exemption. -/
 def isExemptTaxpayer (comp j : Lean.Json) : Bool :=
-  let e := strField comp "landTaxExemptEntity"
+  let e := TaxKernel.K.«landTaxExemptEntity».str comp
   let leased :=
-    if has j "landLeasedOut" then boolField j "landLeasedOut"
-    else boolField comp "landLeasedOut"
+    if TaxKernel.K.«landLeasedOut».hasEntry j then TaxKernel.K.«landLeasedOut».bool j
+    else TaxKernel.K.«landLeasedOut».bool comp
   if ["stateInstitution", "publicSecondarySchool", "peasantFarm"].contains e then true
   else if ["correctionalEnterprise", "religiousAssociation"].contains e then !leased
   else false
 
 def ownershipShareBp (j : Lean.Json) : Int :=
-  max 0 (min 10000 (intField j "ownershipShareBp" 10000))
+  max 0 (min 10000 (TaxKernel.K.«ownershipShareBp».int j 10000))
 
 def monthsHeld (j : Lean.Json) : Int :=
-  max 0 (min 12 (intField j "monthsHeld" 12))
+  max 0 (min 12 (TaxKernel.K.«monthsHeld».int j 12))
 
 /-- Synthesize convenience top-level plots from `company` fields when supplied. -/
 def topLevelPlots (comp : Lean.Json) : List Lean.Json :=
   let settlement :=
-    let s := strField comp "landSettlement"
-    if s != "" then s else strField comp "settlement"
+    let s := TaxKernel.K.«landSettlement».str comp
+    if s != "" then s else TaxKernel.K.«settlement».str comp
   let regCentre :=
-    let s := strField comp "landRegionalCentre"
-    if s != "" then s else strField comp "regionalCentre"
+    let s := TaxKernel.K.«landRegionalCentre».str comp
+    if s != "" then s else TaxKernel.K.«regionalCentre».str comp
   let bonitet :=
-    if has comp "landBonitet" then intField comp "landBonitet"
-    else intField comp "bonitet"
-  let adj := intField comp "landRateAdjustBp" 10000
-  let coef := strField comp "landTaxCoefficient"
-  let outside := boolField comp "landOutsideSettlement"
-  let share := intField comp "landOwnershipShareBp" 10000
-  let months := intField comp "landMonthsHeld" 12
+    if TaxKernel.K.«landBonitet».hasEntry comp then TaxKernel.K.«landBonitet».int comp
+    else TaxKernel.K.«bonitet».int comp
+  let adj := TaxKernel.K.«landRateAdjustBp».int comp 10000
+  let coef := TaxKernel.K.«landTaxCoefficient».str comp
+  let outside := TaxKernel.K.«landOutsideSettlement».bool comp
+  let share := TaxKernel.K.«landOwnershipShareBp».int comp 10000
+  let months := TaxKernel.K.«landMonthsHeld».int comp 12
   let mkPlot (kind : String) (area : Int) : Lean.Json :=
     Lean.Json.mkObj
       [ ("kind", Lean.Json.str kind),
@@ -239,10 +241,10 @@ def topLevelPlots (comp : Lean.Json) : List Lean.Json :=
         ("outsideSettlement", Lean.Json.bool outside),
         ("ownershipShareBp", Lean.Json.num share),
         ("monthsHeld", Lean.Json.num months) ]
-  let aeroArea := pos (intField comp "aerodromeAreaM2")
+  let aeroArea := pos (TaxKernel.K.«aerodromeAreaM2».int comp)
   let termArea :=
-    let a1 := pos (intField comp "airportTerminalAreaM2")
-    if a1 > 0 then a1 else pos (intField comp "airportAreaM2")
+    let a1 := pos (TaxKernel.K.«airportTerminalAreaM2».int comp)
+    if a1 > 0 then a1 else pos (TaxKernel.K.«airportAreaM2».int comp)
   (if aeroArea > 0 then [mkPlot (if outside then "aerodromeOutside" else "aerodrome") aeroArea] else [])
   ++ (if termArea > 0 then [mkPlot (if outside then "airportOutside" else "airportTerminal") termArea] else [])
 
@@ -250,18 +252,18 @@ def landItems (g : CanonGlobal) : List Lean.Json :=
   if g.entity != .company then []
   else
     let comp := cj g
-    (arrField comp "landPlots").toList ++ topLevelPlots comp
+    (TaxKernel.K.«landPlots».arr comp).toList ++ topLevelPlots comp
 
 /-- Compute land tax (tenge) for one plot, or `none` when its kind or settlement is unrecognised. -/
 def landTax (comp j : Lean.Json) : Option Int :=
-  let k := strField j "kind"
-  let a := pos (intField j "areaM2")
+  let k := TaxKernel.K.«kind».str j
+  let a := pos (TaxKernel.K.«areaM2».int j)
   let adj := landAdj j
   let c := landCoefTenths comp j
   let share := ownershipShareBp j
   let months := monthsHeld j
   let kk := useKazakhText comp j
-  let outside := boolField j "outsideSettlement"
+  let outside := TaxKernel.K.«outsideSettlement».bool j
   let scalePerHa (rateTiynHa : Int) : Int :=
     if isExemptTaxpayer comp j then 0
     else if share == 10000 && months == 12 then
@@ -275,12 +277,12 @@ def landTax (comp j : Lean.Json) : Option Int :=
     else
       divR .halfUp (rateTenThousandths * a * adj * c * share * months) (10000 * 10000 * 10 * 10000 * 12)
   if perHectareKinds.contains k then
-    some (scalePerHa (bonitetRate (intField j "bonitet")))
+    some (scalePerHa (bonitetRate (TaxKernel.K.«bonitet».int j)))
   else if airportInSettlementKinds.contains k then
     if outside then
-      some (scalePerHa (bonitetRate (intField j "bonitet")))
+      some (scalePerHa (bonitetRate (TaxKernel.K.«bonitet».int j)))
     else if kk then
-      some (scalePerHa (bonitetRate (intField j "bonitet")))
+      some (scalePerHa (bonitetRate (TaxKernel.K.«bonitet».int j)))
     else
       (settlementRate j false).map scalePerM2
   else if housingKinds.contains k || settlementKinds.contains k then
@@ -288,8 +290,8 @@ def landTax (comp j : Lean.Json) : Option Int :=
   else none
 
 def landStatute (comp j : Lean.Json) : String :=
-  let k := strField j "kind"
-  let outside := boolField j "outsideSettlement"
+  let k := TaxKernel.K.«kind».str j
+  let outside := TaxKernel.K.«outsideSettlement».bool j
   let kk := useKazakhText comp j
   let base :=
     if k == "aerodrome" && !outside then
@@ -316,7 +318,7 @@ def landStatute (comp j : Lean.Json) : String :=
     else
       "Налоговый кодекс 2025 ст. 577 (графа 3), ст. 579 п. 1, ст. 582"
   if isExemptTaxpayer comp j then
-    s!"{base}; ст. 571 п. 3 (non-taxpayer category {strField comp "landTaxExemptEntity"})"
+    s!"{base}; ст. 571 п. 3 (non-taxpayer category {TaxKernel.K.«landTaxExemptEntity».str comp})"
   else base
 
 def landCharges (g : CanonGlobal) : List Charge :=
@@ -324,8 +326,8 @@ def landCharges (g : CanonGlobal) : List Charge :=
   (landItems g).zipIdx.filterMap fun (j, i) =>
     (landTax comp j).map fun t =>
       flatCharge .propertyRecurrent "Земельный налог (юридические лица)" t
-        (event := s!"land plot {i + 1} ({strField j "kind"})")
-        (level := .local) (base := pos (intField j "areaM2"))
+        (event := s!"land plot {i + 1} ({TaxKernel.K.«kind».str j})")
+        (level := .local) (base := pos (TaxKernel.K.«areaM2».int j))
         (statute := landStatute comp j)
 
 def family : Family :=
@@ -337,7 +339,7 @@ def unsupported (g : CanonGlobal) : List String :=
   let items := landItems g
   let unknownNotes :=
     (items.filter (fun j => (landTax comp j).isNone)).map fun j =>
-      s!"4100 земельный налог: plot kind {strField j "kind"} / settlement {strField j "settlement"} not read (agricultural land, ст. 576, and other categories are not modelled)"
+      s!"4100 земельный налог: plot kind {TaxKernel.K.«kind».str j} / settlement {TaxKernel.K.«settlement».str j} not read (agricultural land, ст. 576, and other categories are not modelled)"
   let bilingualNotes :=
     (items.filter (fun j => isAirportInSettlement j && (landTax comp j).isSome)).map fun j =>
       if useKazakhText comp j then
@@ -348,21 +350,25 @@ def unsupported (g : CanonGlobal) : List String :=
 
 /-! ## Hand-checked statute guards -/
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bonitetRates.length == 102
 #guard bonitetRate 47 == 234022
 #guard bonitetRate 50 == 258234
 #guard bonitetRate 101 == 579000
 
 -- 1 000 m² general settlement land in Almaty: 28.95 * 1 000 = 28 950 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard landTax (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("kind", "settlement"), ("settlement", "Almaty"), ("areaM2", 1000)]) == some 28950
 
 -- 10 ha (100 000 m²) aerodrome inside settlement at bonitet 50 (art. 579(3) para 1 -> art. 578): 2 582.34 * 10 = 25 823 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard landTax (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("kind", "aerodrome"), ("bonitet", 50), ("areaM2", 100000)]) == some 25823
 
 -- 50 ha (500 000 m²) airport terminal in Almaty, bonitet 50 (art. 579(3) para 2):
 -- Russian official text (art. 577): 28.95 * 500 000 = 14 475 000 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard landTax (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("kind", "airportTerminal"), ("settlement", "Almaty"), ("bonitet", 50), ("areaM2", 500000)]) == some 14475000
 -- Kazakh official text (art. 578): 2 582.34 * 50 = 129 117 KZT (delta = 14 345 883 KZT)
@@ -371,30 +377,36 @@ def unsupported (g : CanonGlobal) : List String :=
 
 -- Art. 579(2) vs art. 579(3): 50 % maslikhat reduction (rateAdjustBp = 5000)
 -- On general industrialInSettlement: capped at 30 % reduction (7000 bp) -> 28.95 * 1 000 * 0.7 = 20 265 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard landTax (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("kind", "industrialInSettlement"), ("settlement", "Almaty"), ("areaM2", 1000), ("rateAdjustBp", 5000)]) == some 20265
 -- On airportTerminal (art. 579(3) excluded from art. 579(2)): full 50 % reduction (5000 bp) -> 28.95 * 1 000 * 0.5 = 14 475 KZT
 #guard landTax (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("kind", "airportTerminal"), ("settlement", "Almaty"), ("areaM2", 1000), ("rateAdjustBp", 5000)]) == some 14475
 -- On aerodrome (art. 579(3) excluded from art. 579(2)): full 50 % reduction (5000 bp) -> 2 582.34 * 10 * 0.5 = 12 912 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard landTax (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("kind", "aerodrome"), ("bonitet", 50), ("areaM2", 100000), ("rateAdjustBp", 5000)]) == some 12912
 
 -- Regional city (Kostanay, 85 % of 6.27 = 5.3295): 1 000 m² = 5 330 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard landTax (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("kind", "settlement"), ("settlement", "otherRegionCity"), ("regionalCentre", "Kostanay"), ("areaM2", 1000)]) == some 5330
 
 -- Partial year (6 months) and co-ownership (50 % = 5000 bp): 14 475 000 * 0.5 * 0.5 = 3 618 750 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard landTax (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("kind", "airportTerminal"), ("settlement", "Almaty"), ("areaM2", 500000), ("ownershipShareBp", 5000), ("monthsHeld", 6)]) == some 3618750
 
 -- Art. 582(2)-(4) coefficient 0.1 and lease disqualification
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard landTax (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("kind", "airportTerminal"), ("settlement", "Almaty"), ("areaM2", 500000), ("landTaxCoefficient", "tenth")]) == some 1447500
 #guard landTax (Lean.Json.mkObj [])
   (Lean.Json.mkObj [("kind", "airportTerminal"), ("settlement", "Almaty"), ("areaM2", 500000), ("landTaxCoefficient", "tenth"), ("landCoefLeaseDisqualified", true)]) == some 14475000
 
 -- Art. 571(3)-(4) non-taxpayer and lease override
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard landTax (Lean.Json.mkObj [("landTaxExemptEntity", "religiousAssociation")])
   (Lean.Json.mkObj [("kind", "settlement"), ("settlement", "Almaty"), ("areaM2", 1000)]) == some 0
 #guard landTax (Lean.Json.mkObj [("landTaxExemptEntity", "religiousAssociation"), ("landLeasedOut", true)])

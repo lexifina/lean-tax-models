@@ -1,8 +1,10 @@
 import TaxKernel
 import SiGlobal.Y2026.Pit.Params
 import SiGlobal.Y2026.Pit.Years
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `SiTax/Basic.lean` (namespace SiTax26); only the
+-- Copied from the vendored 1.x `SiTax/Basic.lean` by y2026/tools/pit_copy.py (namespace SiTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Slovenia 2025: dohodnina (ZDoh-2), employee contributions, otroški dodatek
@@ -41,8 +43,8 @@ structure Person where
   ozpVdDirectBudget : Bool := false
   /-- Actual full-year dependent-spouse status; absent uses the stationary profile. -/
   spouseStatus : Option Bool := none
-  /-- Actual full employment months for ZDoh-2 113(6); -1 is the stationary profile. -/
-  youngMonths : Int := -1
+  /-- Actual full employment months for ZDoh-2 113(6); `none` (not given) is the stationary profile, 12 months (L061/L062, reviewer D2: was the sentinel -1). -/
+  youngMonths : Option Int := none
   /-- capital income shares (cents): interest, dividends, gains, rent -/
   interest : Int := 0
   dividends : Int := 0
@@ -60,12 +62,12 @@ structure Person where
   startOfYear : Bool := false
   /-- `--euromod`: parameters in force on 30 June (`ypJune2025`) -/
   june30 : Bool := false
-  /-- `siEmploymentShare`: percent of full-time insurance covered by employment (-1 = convention, `employmentShare`) -/
-  empShare : Int := -1
+  /-- `siEmploymentShare`: percent of full-time insurance covered by employment (`none` = not given: the convention, `employmentShare`; L061/L062, reviewer D2: was the sentinel -1) -/
+  empShare : Option Int := none
   /-- Actual registered activity may have zero income; absence is not activity. -/
   seActive : Bool := false
-  /-- Explicit percentage of full insured time under the activity, or employment complement. -/
-  seShare : Int := -1
+  /-- Explicit percentage of full insured time under the activity, or employment complement. `none`: not given (was the sentinel -1). -/
+  seShare : Option Int := none
   /-- Prior assessed pre-contribution profit, cents; absent uses stationary current-profit illustration. -/
   sePrior : Option Int := none
   /-- gfr1c (2026-11-30): declared non-resident (`resident` or `taxResident` false). ZDoh-2 (PIS RS consolidated text,
@@ -99,6 +101,7 @@ def normExpensesY (y : Nat) (full : Bool) (r : Int) : Int :=
     (if full then pct (min (pos r) 5000000) 8000 + pct (overlap 0 r 5000000 10000000) 4000
      else pct (min (pos r) 1250000) 8000 + pct (overlap 0 r 1250000 5000000) 4000)
   else normExpenses full r
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem normExpensesY_2025 (full : Bool) (r : Int) : normExpensesY 2025 full r = normExpenses full r := by
   simp [normExpensesY]
@@ -110,6 +113,7 @@ def normProfit (p : Person) : Int := pos (p.normRev - normExpensesY p.year p.nor
 20 % after 5 and 15 % after 10 years), čl. 96(1) (exempt after 15 years), čl. 112(3) (13,5 % pension credit) and
 čl. 135.a (20 % on flat-rate s.p. profit) read the same in NPB 31 and NPB 33 as in 2025 (round 8 check). -/
 def rentRateY (y : Nat) : Int := if y ≤ 2022 then 1500 else rentRate
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem rentRateY_2025 : rentRateY 2025 = rentRate := by decide
 
@@ -121,9 +125,9 @@ oziroma zavarovalnega časa" on the other basis. čl. 20(1): an s.p. "ki ... ni 
 for injury at work and occupational disease (the side-occupation lump sums). The contract has no working hours.
 **Declared convention**: `siEmploymentShare` (0-100 %) if given; otherwise wages / (12 x the year's minimum wage),
 at most 100 % (a full-time job pays at least the minimum wage). ZPIZ-2 text: NPB 26 (ZPIZ-2 to ZPIZ-2N, in force all
-of 2025; pisrs.si file 401308135). -/
+of 2025; pisrs.si file 401308135, `global/monoscan/pitfix/src/si/zpiz2_npb26.txt`). -/
 def employmentShare (p : Person) : Int :=
-  if p.empShare ≥ 0 then min BP (p.empShare * 100)
+  if let some s := p.empShare.filter (0 ≤ ·) then min BP (s * 100)
   else
     let w12 := 12 * minWageMonth p.year
     if p.wages ≤ 0 then 0 else min BP (divR .down (p.wages * BP) w12)
@@ -175,7 +179,7 @@ assessment dates and prior profits otherwise remain unsupported. -/
 def businessActive (p : Person) : Bool := p.se != 0 || p.seActive
 
 def activityShare (p : Person) : Int :=
-  if p.seShare >= 0 then clamp 0 BP (p.seShare * 100)
+  if let some s := p.seShare.filter (0 ≤ ·) then clamp 0 BP (s * 100)
   else BP - employmentShare p
 
 def actualMonthlyBounds (p : Person) (m : Nat) : Int × Int :=
@@ -279,10 +283,10 @@ def ageAllowance (p : Person) : Int := if p.age ≥ 70 then (yp p.year).age70 el
 "sorazmerno glede na število mesecev delovnega razmerja ... vsak polni mesec zaposlitve".
 An explicit siYoungWorkerFullMonths supplies actual full months, including zero for paid arrears.
 Absent/invalid months retain the stationary 12-month profile. No employment period is inferred.
-Source copies/URLs/version dates/hashes and indexed 2025/2026 amounts-/
+Source copies/URLs/version dates/hashes and indexed 2025/2026 amounts: jobs/ownsi/young_months_sources.json. -/
 def youngAllowance (p : Person) : Int :=
   if p.age ≤ 29 ∧ p.wages > 0 then
-    let months := if 0 ≤ p.youngMonths ∧ p.youngMonths ≤ 12 then p.youngMonths else 12
+    let months := match p.youngMonths with | some m => if 0 ≤ m ∧ m ≤ 12 then m else 12 | none => 12
     divR .halfUp ((yp p.year).young * months) 12
   else 0
 /-- Mandatory ZPIZ contribution (15.50 % + 8.85 %) for an actual-expense self-employed person (cents). -/
@@ -369,7 +373,7 @@ Official URL/version/hash/conditions: jobs/ownsi/spouse_status_sources.json.
 def isDependentSpouse (p : Person) : Bool :=
   let notEmployed := match p.spouseStatus with
     | none => p.wages == 0
-    | some b => b && decide (p.empShare <= 0)
+    | some b => b && p.empShare.all (· ≤ 0)
   notEmployed && p.se == 0 && !p.seActive && p.normRev == 0 &&
     decide (ownIncome p < (yp p.year).otherDep)
 
@@ -404,7 +408,6 @@ def cbMonthlyOf (famNet : Int) (members : Nat) (kids : List Nat) (lone : Bool) :
 
 def eurC (x : Int) : Int := x * CENT
 
-def jInt (j : Json) (k : String) (d : Int := 0) : Int := intField j k d
 def jBool (j : Json) (k : String) (d : Bool) : Bool := boolField j k d
 
 /-- gfr1c: an adult declared non-resident (`resident` or `taxResident` false), and one whose `residenceCountry` is
@@ -417,29 +420,29 @@ def eeaResidentSi (r : Json) : Bool :=
     (((r.getObjValAs? String "residenceCountry").toOption.getD "").toUpper)
 
 def persons (c : Canon) : List Person :=
-  let raws := (arrField c.raw "adults").toList
+  let raws := (TaxKernel.K.«adults».arr c.raw).toList
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n == 2 then (if i == 0 then half1 x else half2 x) else x
   (c.adults.zipIdx).map fun (a, i) =>
     let r := raws.getD i Json.null
     { age := a.age, wages := eurC a.wages, se := eurC a.selfEmployment, pension := eurC a.pension,
-      normRev := eurC (jInt r "siNormRevenue"), normFull := jBool r "siNormFullTime" true,
+      normRev := eurC (TaxKernel.K.«siNormRevenue».int r), normFull := jBool r "siNormFullTime" true,
       ozpVdDirectBudget := jBool r "siVarstveniOZPDirectBudgetAllYear" false,
-      spouseStatus := (match r.getObjVal? "siSpouseDependentStatusAllYear" with
+      spouseStatus := (match r.getObjVal? TaxKernel.K.«siSpouseDependentStatusAllYear».name with
         | .ok (.bool b) => some b
         | _ => none),
-      youngMonths := jInt r "siYoungWorkerFullMonths" (-1),
-      empShare := jInt r "siEmploymentShare" (-1),
+      youngMonths := TaxKernel.K.«siYoungWorkerFullMonths».int? r,
+      empShare := TaxKernel.K.«siEmploymentShare».int? r,
       seActive := jBool r "siSelfEmploymentActive" false,
-      seShare := jInt r "siSelfEmploymentShare" (-1),
-      sePrior := (match r.getObjVal? "siPriorContributionProfit" with
+      seShare := TaxKernel.K.«siSelfEmploymentShare».int? r,
+      sePrior := (match r.getObjVal? TaxKernel.K.«siPriorContributionProfit».name with
         | .ok Lean.Json.null => none
-        | .ok _ => some (eurC (jInt r "siPriorContributionProfit"))
+        | .ok _ => some (eurC (TaxKernel.K.«siPriorContributionProfit».int r))
         | .error _ => none),
-      interest := share (eurC c.interest) i, dividends := share (eurC c.dividends) i + eurC (jInt r "siRecordDividends"),
+      interest := share (eurC c.interest) i, dividends := share (eurC c.dividends) i + eurC (TaxKernel.K.«siRecordDividends».int r),
       gains := share (eurC c.capitalGains) i, rent := share (eurC c.rentalIncome) i,
-      pdpz := eurC (jInt r "siPdpzContribution"),
-      inrReturnPayout := eurC (jInt r "siInrReturnPayout"),
+      pdpz := eurC (TaxKernel.K.«siPdpzContribution».int r),
+      inrReturnPayout := eurC (TaxKernel.K.«siInrReturnPayout».int r),
       inrExempt15y := jBool r "siInrExempt15Years" false, year := c.year,
       nonResident := nonResidentSi r,
       noAllowances := nonResidentSi r && !eeaResidentSi r }
@@ -462,7 +465,7 @@ def taxChildren (c : Canon) : Nat :=
 
 /-- ZDoh-2 čl. 114(9): "upošteva le čas, ko je zavezanec takega člana dejansko preživljal".
 Held official NPB34/35/36 (2025/2026), https://pisrs.si/pregledPredpisa?id=ZAKO4697;
-version dates and SHA256
+version dates and SHA256: jobs/ownsi/child_interval_sources.json.
 Per child, siSupportFromMonth/siSupportToMonth state the inclusive support calendar.
 When supplied, these calendars take precedence over the common siChildSupportMonths.
 Other qualified children keep their declared full-year profile. No birth month is inferred.
@@ -470,9 +473,9 @@ Other qualified children keep their declared full-year profile. No birth month i
 the annual proportion is assessed in cents, rather than monthly withholding amounts. -/
 def childSupportTotal (c : Canon) : Int :=
   let ageLimit := if c.bool? "siChildrenInSchool" == some true then 26 else 18
-  let kids := (arrField c.raw "children").toList.filter fun j => decide (natField j "age" < ageLimit)
+  let kids := (TaxKernel.K.«children».arr c.raw).toList.filter fun j => decide (TaxKernel.K.«age».nat j < ageLimit)
   let hasPeriod := kids.any fun j =>
-    match j.getObjVal? "siSupportFromMonth", j.getObjVal? "siSupportToMonth" with
+    match j.getObjVal? TaxKernel.K.«siSupportFromMonth».name, j.getObjVal? TaxKernel.K.«siSupportToMonth».name with
     | .error _, .error _ => false
     | _, _ => true
   if !hasPeriod then
@@ -481,7 +484,7 @@ def childSupportTotal (c : Canon) : Int :=
     let total := (List.range 12).foldl (fun acc k =>
       let m : Int := Int.ofNat k + 1
       let n := (kids.filter fun j => decide
-        (jInt j "siSupportFromMonth" 1 ≤ m ∧ m ≤ jInt j "siSupportToMonth" 12)).length
+        (TaxKernel.K.«siSupportFromMonth».int j 1 ≤ m ∧ m ≤ TaxKernel.K.«siSupportToMonth».int j 12)).length
       acc + childTotalY c.year n) (0 : Int)
     total / 12
 
@@ -625,8 +628,8 @@ def outWith (args : List String) (c : Canon) : Out :=
       (if r.ps.any businessActive then ["actual-business insurance: full-year stationary assessment; siPriorContributionProfit reads assessed pre-contribution profit; prior assessment changes/return dates, first-registration subsidies, pension entitlement and simultaneous actual/flat-expense activity allocation are not computed", "s.p. alongside employment (ZPIZ-2 čl. 13(2)-(3), čl. 20): working hours are not an input; the employment's share of full-time insurance is siEmploymentShare or wages / (12 x minimum wage) (convention); an active actual-expense s.p. is insured at a loss; siSelfEmploymentShare states partial insured time, and siSelfEmploymentActive distinguishes zero-income active trade from absence; payable pension must be supplied after re-entry rules",
       "loss of an actual-expense s.p. (contributions above the activity income) carried forward (ZDoh-2 čl. 60): not modelled, the year only"] else []) ++
       (if c.year < 2025 then ["tax year " ++ toString c.year ++ ": schedule, general/child/dependant/age/young allowances, employee rate, OZP, s.p. rate and child benefit are year-specific; flat-rate expenses (čl. 59) and the rent rate (čl. 135.č) follow the dated ZDoh-2 versions; pension credit, capital and flat-rate s.p. rates are unchanged from 2025 in those versions; s.p. minimum/maximum bases (60 % / 350 % of the SURS average wage) and the side-occupation lump sums use 2025 values (not cited per year)"] else []) ++
-      -- Y2026: what the 2026 year does not read
-      (if c.year == 2026 then ["tax year 2026: child-benefit 2026 tables from GOV.SI apply March-December and 2025 tables January-February under the stationary annual illustration; incomplete for application/renewal dates and the July 2026 lone-parent definition. FURS Lestvica 2026 (schedule and allowances); employee 22,10 % + LTC 1 % and pensioners' LTC 1 % all year (B); OZP 2026 read (37,17 EUR Jan-Feb, 39,36 EUR from 1 March 2026, Ur. l. RS 16/2026); 2026 minimum wage (1.481,88 EUR, GOV.SI / ZMinP, A), s.p. rate (40,20 %) & monthly PP bases / side-occupation lump sums (FURS SZ_01..07_2026 & Pavsalni_prispevki_2026), and flat-rate s.p. expenses & 20 % / 35 % progressive schedule (ZPZR Ur. l. RS 91/25, 32/26 čl. 6-7 & ZDoh-2 NPB 36 čl. 59) read; ZPZR čl. 6 prior-two-year turnover entry caps / 5-year re-entry cooldown and ZPIZ-2 čl. 145(2),(6) prior-year profit base reference not modelled"] else []) ++
+      -- Y2026 (builder 2): what the 2026 year does not read
+      (if c.year == 2026 then ["tax year 2026: child-benefit 2026 tables from GOV.SI apply March-December and 2025 tables January-February under the stationary annual illustration; grade C for application/renewal dates and the July 2026 lone-parent definition. FURS Lestvica 2026 (schedule and allowances, A); employee 22,10 % + LTC 1 % and pensioners' LTC 1 % all year (B); OZP 2026 read (37,17 EUR Jan-Feb, 39,36 EUR from 1 March 2026, Ur. l. RS 16/2026, A); 2026 minimum wage (1.481,88 EUR, GOV.SI / ZMinP, A), s.p. rate (40,20 %) & monthly PP bases / side-occupation lump sums (FURS SZ_01..07_2026 & Pavsalni_prispevki_2026, A), and flat-rate s.p. expenses & 20 % / 35 % progressive schedule (ZPZR Ur. l. RS 91/25, 32/26 čl. 6-7 & ZDoh-2 NPB 36 čl. 59, A) read; ZPZR čl. 6 prior-two-year turnover entry caps / 5-year re-entry cooldown and ZPIZ-2 čl. 145(2),(6) prior-year profit base reference not modelled"] else []) ++
       (if c.year == 2022 && !oecd && !euromod then ["2022: January-February child benefit at the March-2022 amounts (the 2021 table was not fetched)"] else []))
 
 def out (c : Canon) : Out := outWith [] c
@@ -640,6 +643,7 @@ def country : Country :=
      151 € of them deductible (the activity income, ZDoh-2 čl. 60);
    * no employment: 39,20 % of the 60 % PP minimum base (1 436,95 € x 12 = 17 243,40 €) = 6 759,41 €;
    * half-time by the convention (wages 6 x 1 277,72 € = 7 666,32 €): half of that, 3 379,71 €. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard personTax { age := 67, pension := 1808100 } 0 = 0
 #guard seContrib { wages := 4520300, se := 15100 } = sideContribYear ∧ sideContribYear = 122457
 #guard seContribDeductible { wages := 4520300, se := 15100 } = 15100
@@ -648,6 +652,7 @@ def country : Country :=
 
 -- Y2026 (ownsi) guards: 2026 s.p. minimum base (1436,95 + 11 * 1521,62 = 18 174,77 EUR) monthly component rounding gives 7 306,14 EUR;
 -- 2026 side-occupation lump sum = 1 347,42 EUR; 2026 ZPZR čl. 7(1) progressive 20 % / 35 % flat-rate s.p. final tax.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard seContrib { year := 2026, se := 1500000 } = 730614
 #guard seContrib { year := 2026, wages := 2000000, se := 15100 } = 134742
 #guard normTax { year := 2025, normRev := 15000000, normFull := true } = 2040000

@@ -1,8 +1,8 @@
 name = "IdGlobal"
 version = "0.1.0"
-defaultTargets = ["IdGlobal", "idglobal"]
+defaultTargets = ["IdGlobal", "idglobal", "IdTax"]  # IdTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); IdTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); IdTax = the 1.x model, vendored from world/B02-g20/id/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

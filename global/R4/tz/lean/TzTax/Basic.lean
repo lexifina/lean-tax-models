@@ -1,9 +1,12 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Tanzania (Mainland): income tax of a resident individual, Income Tax Act Cap. 332 R.E. 2023, year of income 2025
 
-Sources (Tanzania Revenue Authority "Acts" page, tra.go.tz/resource-center/8):
+Sources (Tanzania Revenue Authority "Acts" page, tra.go.tz/resource-center/8; files in `tz/law/`):
 * The Income Tax Act [CAP. 332 R.E. 2023] (`The_Income_Tax_Act.pdf`, 146 pages). s. 20(1): "the year of income for
   every person shall be the calendar year". First Schedule para. 1(1) (history notes end "7 of 2023 s. 31"): "1.
   Where the total income does not exceed 3,240,000 | NIL | 2. ... exceeds 3,240,000/= but does not exceed
@@ -30,6 +33,9 @@ open TaxKernel
 /-- First Schedule para. 1(1), annual. -/
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (3240000, 800), (6240000, 2000), (9120000, 2500), (12000000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- NSSF Act First Schedule: ten cents for every complete shilling of monthly wages. -/
 def nssfMonth (m : Int) : Int := divR .down (10 * pos m) 100
 
@@ -115,7 +121,7 @@ part leaves s.3(d) unchanged (its DSE reference is in the s.33A cash rule).
 -/
 def taxableCapitalGains (c : Canon) : Int :=
   if pensionStr c.raw "tzCapitalGainsKind" == "taxableInvestment"
-      || intField c.raw "tzShareSecurityNetGains" > 0 then pos c.capitalGains else 0
+      || TaxKernel.K.«tzShareSecurityNetGains».int c.raw > 0 then pos c.capitalGains else 0
 
 def gainSplit (c : Canon) (i : Nat) (x : Int) : Int :=
   if c.adults.length >= 2 then
@@ -123,11 +129,11 @@ def gainSplit (c : Canon) (i : Nat) (x : Int) : Int :=
   else if i == 0 then pos x else 0
 
 def out (c : Canon) : Out :=
-  let raws := (arrField c.raw "adults").toList
+  let raws := (TaxKernel.K.«adults».arr c.raw).toList
   let ps := c.adults.zipIdx.map fun (a, i) =>
-    let p := person { a with pension := pensionAmount a (raws.getD i Lean.Json.null) } (boolField (raws.getD i Lean.Json.null) "tzApprovedFundMember" true)
+    let p := person { a with pension := pensionAmount a (raws.getD i Lean.Json.null) } (TaxKernel.K.«tzApprovedFundMember».bool (raws.getD i Lean.Json.null) true)
     let gain := gainSplit c i (taxableCapitalGains c)
-    let special := gainSplit c i (min (taxableCapitalGains c) (pos (intField c.raw "tzShareSecurityNetGains")))
+    let special := gainSplit c i (min (taxableCapitalGains c) (pos (TaxKernel.K.«tzShareSecurityNetGains».int c.raw)))
     { p with tax := taxWithGains p.total gain special, total := p.total + gain }
   let pensionNotes := c.adults.zipIdx.filterMap fun (a, i) =>
     let k := pensionStr (raws.getD i Lean.Json.null) "pensionKind"
@@ -145,15 +151,18 @@ def out (c : Canon) : Out :=
       "wages paid evenly over 12 months (NSSF is monthly)"])
 
 def country : Country := { code := "TZ", name := "Tanzania (Mainland, Income Tax Act Cap. 332)", currency := "TZS", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- The printed fixed amounts of First Schedule para. 1(1): 240,000 at 6,240,000; 816,000 at 9,120,000; 1,536,000 at
    12,000,000 (checked against the bands). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 6240000 = 240000
 #guard sched.tax Rule.unitDown 9120000 = 816000
 #guard sched.tax Rule.unitDown 12000000 = 1536000
 /- NSSF: 10 % of complete shillings. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nssfMonth 1000000 = 100000
 
 end TzTax

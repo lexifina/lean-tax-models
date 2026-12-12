@@ -2,15 +2,17 @@ import MhGlobal.Y2026.FinancialVat
 import MhGlobal.FoodEntry
 import MhGlobal.Y2026.Corporate
 import MhGlobal.G2Company5
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MhGlobal.Y2026.RegisteredBusiness
 open Lean TaxKernel TaxKernel.Global
 
-def detail (g : CanonGlobal) := (g.raw.getObjVal? "company").toOption.getD Json.null
+def detail (g : CanonGlobal) := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Json.null
 
 def smallRegistered (g : CanonGlobal) : Bool :=
   g.entity == .company &&
-  g.company.turnover < G2Vat2.vat26_1.threshold && boolField (detail g) "consumptionTaxRegistered"
+  g.company.turnover < G2Vat2.vat26_1.threshold && TaxKernel.K.«consumptionTaxRegistered».bool (detail g)
 
 def incomeActive (g : CanonGlobal) := smallRegistered g && eventDate g ≥ "2026-10-01"
 
@@ -77,7 +79,7 @@ def vatNotes (g : CanonGlobal) :=
 def unresolvedGrossBand (g : CanonGlobal) : Bool :=
   g.entity == .company && eventDate g ≥ "2026-10-01" &&
   10000 < g.company.turnover && g.company.turnover < 300000 &&
-  !boolField (detail g) "consumptionTaxRegistered"
+  !TaxKernel.K.«consumptionTaxRegistered».bool (detail g)
 
 def grossFamilies := Corporate.families.map fun family =>
   { family with run := fun args g prior =>
@@ -90,13 +92,13 @@ def residentLevies := G2Company5.levies26_1.map fun levy =>
   { levy with minTurnover := -1, statute := "48 MIRC ch. 7 §§704, 705(1)–(3), 706(1)(a)(ii), 709, 749(2): resident business; effective consumption tax registration excludes the small-business gross revenue tax; 16% on taxable income" }
 
 def recordedProfit (g : CanonGlobal) : Bool :=
-  ((detail g).getObjVal? "profit").toOption.any (fun value => value.getNum?.isOk)
+  ((detail g).getObjVal? TaxKernel.K.«profit».name).toOption.any (fun value => value.getNum?.isOk)
 
 def missingLargeProfit (g : CanonGlobal) : Bool :=
   g.entity == .company && decide (eventDate g ≥ "2026-10-01") &&
     decide (g.company.turnover ≥ 300000) && !recordedProfit g
 
-def ordinaryResident (g : CanonGlobal) : Bool := boolField (detail g) "resident"
+def ordinaryResident (g : CanonGlobal) : Bool := TaxKernel.K.«resident».bool (detail g)
 
 def profitRun (args : List String) (g : CanonGlobal) (prior : List Charge) : List Charge :=
   if incomeActive g then

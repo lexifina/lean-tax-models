@@ -18,15 +18,18 @@ open TaxKernel BgTax
 def h (id : String) (ws : List Int) (kids : List Nat := []) : Canon :=
   { id, adults := ws.map fun w => { wages := w }, married := ws.length == 2,
     children := kids.map fun a => { age := a } }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
-example : (out (h "aw100" [36421])).employeeSocial = 501876 := by native_decide
-example : (out (h "aw100" [36421])).incomeTax = 314022 := by native_decide
-example : (out (h "sp67" [24402] [6, 11])).incomeTax = 90395 := by native_decide
-example : (out (h "sp67" [24402] [6, 11])).benefits = 162000 := by native_decide
-example : (out (h "cpl" [36420, 0] [6, 11])).benefits = 155400 := by native_decide
-example : (out (h "aw167" [60822])).employeeSocial = 667224 := by native_decide
+example : (out (h "aw100" [36421])).employeeSocial = 501876 := by decide +kernel
+example : (out (h "aw100" [36421])).incomeTax = 314022 := by decide +kernel
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+example : (out (h "sp67" [24402] [6, 11])).incomeTax = 90395 := by decide +kernel
+example : (out (h "sp67" [24402] [6, 11])).benefits = 162000 := by decide +kernel
+example : (out (h "cpl" [36420, 0] [6, 11])).benefits = 155400 := by decide +kernel
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+example : (out (h "aw167" [60822])).employeeSocial = 667224 := by decide +kernel
 /-- Above the year's ceiling the employee contributions are 13.78 % of 48 420 лв. = 6 672.28 лв. up to the
 per-month rounding (6 672.24 лв.). -/
-example : (out (h "hi" [100000])).employeeSocial = 667224 := by native_decide
+example : (out (h "hi" [100000])).employeeSocial = 667224 := by decide +kernel
 
 end BgTax.Tests

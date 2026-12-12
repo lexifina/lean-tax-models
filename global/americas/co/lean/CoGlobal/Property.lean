@@ -1,10 +1,11 @@
 import CoGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
-# Colombia 2025: impuesto al patrimonio (4200); inheritances incomplete
+# Colombia 2025: impuesto al patrimonio (4200); inheritances grade C
 
 Source: Estatuto Tributario (Secretaría del Senado consolidation updated 15 Nov 2026, local copy
-), Libro I Título II-A as added by Ley 2277 de 2022 arts. 35-39:
+`co/law/et/estatuto_tributario_pr012.txt`), Libro I Título II-A as added by Ley 2277 de 2022 arts. 35-39:
 * **Art. 292-3 (1)**: subject: "Las personas naturales y las sucesiones ilíquidas, contribuyentes del impuesto sobre la
   renta" (numeral 6, companies, applies "Para la vigencia 2026" only: no company charge in 2025).
 * **Art. 294-3**: the tax arises on wealth held on 1 January "cuyo valor sea igual o superior a setenta y dos mil
@@ -27,9 +28,18 @@ def uvt : Int := CoTax.uvt
 
 def wtScale : Schedule := Schedule.ofList [(0, 0), (72000 * uvt, 50), (122000 * uvt, 100), (239000 * uvt, 150)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wtScale_valid : TaxKernel.Schedule.wf wtScale = true := by decide
+
 /-- patrimonio líquido (art. 294-3) and the base after the home exclusion (art. 295-3). -/
 def liquid : WealthTax := { name := "Impuesto al patrimonio", sched := wtScale }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem liquid_valid : TaxKernel.Global.WealthTax.wf liquid = true := by decide
 def wt : WealthTax := { name := "Impuesto al patrimonio", homeExempt := 12000 * uvt, sched := wtScale }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wt_valid : TaxKernel.Global.WealthTax.wf wt = true := by decide
 
 def wtDue (as : List Asset) : Int := if liquid.netWealth as < 72000 * uvt then 0 else wt.gross as
 
@@ -50,6 +60,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (!g.assets.isEmpty && g.entity != .company) "impuesto al patrimonio on the household's assets as one taxpayer's (spouses not split); special valuation rules of ET art. 295-3 par. 3 not applied"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard uvt == 49799
 #guard wtDue [{ kind := .home, value := 1000000000 }] == 0
 #guard wtDue [{ kind := .deposits, value := 10000000000 }] == wtScale.tax {} 10000000000

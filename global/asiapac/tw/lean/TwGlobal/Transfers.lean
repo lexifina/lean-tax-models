@@ -1,8 +1,10 @@
 import TwGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Taiwan 2025: estate and gift tax (4300)
-遺產及贈與稅法 art. 13 (estate), art. 19 (gift): 10 / 15 / 20 %; amounts indexed by the MOF announcement for 2025:
+遺產及贈與稅法 art. 13 (estate), art. 19 (gift): 10 / 15 / 20 %; amounts indexed by the MOF announcement for 2025 (B):
 estate exemption 1,333萬 (art. 18), brackets 5,621萬 and 1億1,242萬; gift annual exemption 244萬 (art. 22), brackets 2,811萬
 and 5,621萬. The estate is taxed as one estate (`estateCharge`).
 -/
@@ -23,21 +25,21 @@ https://gazette.nat.gov.tw/EG_FileManager/eguploadpub/eg031225/ch04/type3/gov30/
 SHA256 0492bc2d47d776c537b9cf89eeb2a2305e879c9740f34f29ced915dcc53612e4.
 The same fixed amounts and rate bands apply; each year requires its own death/valuation-date fact. -/
 def ordinaryEstateScope (g : CanonGlobal) : Bool :=
-  let f := (g.raw.getObjVal? "facts").toOption.getD Lean.Json.null
+  let f := (g.raw.getObjVal? TaxKernel.K.«facts».name).toOption.getD Lean.Json.null
   let datesInYear :=
-    (g.year == 2025 && boolField f "allRelevantDeathAndValuationDates2025October1") ||
-    (g.year == 2026 && boolField f "allRelevantDeathAndValuationDates2026October1")
-  datesInYear && g.transfers.length == 1 && boolField g.raw "oneDecedentWholeEstate" &&
-  boolField g.raw "deceasedROCNational" && boolField g.raw "deceasedHabituallyResidentInTaiwan" &&
-  boolField f "wholeEstateOfOneROCNationalHabituallyResidentDecedent" &&
-  boolField f "oneDomesticCashEstateNoOtherAssets" &&
-  boolField f "soleWillRecipientNotSpouseOrLinealRelative" &&
-  boolField f "noSpouseParentsLinealHeirsDependentSiblingsGrandparentsOrSevereDisability" &&
-  boolField f "noDebtsUnpaidTaxPriorTwoYearGiftsPriorEstateTaxOrForeignCredit" &&
-  boolField f "noFarmBusinessPublicCharityExemptPropertyOrDutyDeathRelief" &&
-  boolField f "noOtherDeductionOrPropertyRemainderClaim" &&
+    (g.year == 2025 && TaxKernel.K.«allRelevantDeathAndValuationDates2025October1».bool f) ||
+    (g.year == 2026 && TaxKernel.K.«allRelevantDeathAndValuationDates2026October1».bool f)
+  datesInYear && g.transfers.length == 1 && TaxKernel.K.«oneDecedentWholeEstate».bool g.raw &&
+  TaxKernel.K.«deceasedROCNational».bool g.raw && TaxKernel.K.«deceasedHabituallyResidentInTaiwan».bool g.raw &&
+  TaxKernel.K.«wholeEstateOfOneROCNationalHabituallyResidentDecedent».bool f &&
+  TaxKernel.K.«oneDomesticCashEstateNoOtherAssets».bool f &&
+  TaxKernel.K.«soleWillRecipientNotSpouseOrLinealRelative».bool f &&
+  TaxKernel.K.«noSpouseParentsLinealHeirsDependentSiblingsGrandparentsOrSevereDisability».bool f &&
+  TaxKernel.K.«noDebtsUnpaidTaxPriorTwoYearGiftsPriorEstateTaxOrForeignCredit».bool f &&
+  TaxKernel.K.«noFarmBusinessPublicCharityExemptPropertyOrDutyDeathRelief».bool f &&
+  TaxKernel.K.«noOtherDeductionOrPropertyRemainderClaim».bool f &&
   g.transfers.all (fun t => t.kind == .inheritance && t.relation == .unrelated &&
-    t.prior.isEmpty && t.statutoryValue == intField g.raw "estateGrossValue")
+    t.prior.isEmpty && t.statutoryValue == TaxKernel.K.«estateGrossValue».int g.raw)
 
 def ordinaryEstate (g : CanonGlobal) : List Charge :=
   [estateCharge "遺產稅"
@@ -51,8 +53,8 @@ def survivingSpouseEstateScope (g : CanonGlobal) : Bool :=
   match g.transfers with
   | [transfer] =>
       (g.year == 2025 || g.year == 2026) &&
-      boolField g.raw "oneDecedentWholeEstate" && boolField g.raw "deceasedROCNational" &&
-      boolField g.raw "deceasedHabituallyResidentInTaiwan" &&
+      TaxKernel.K.«oneDecedentWholeEstate».bool g.raw && TaxKernel.K.«deceasedROCNational».bool g.raw &&
+      TaxKernel.K.«deceasedHabituallyResidentInTaiwan».bool g.raw &&
       transfer.kind == .inheritance && transfer.relation == .spouse &&
       transfer.prior.isEmpty && transfer.statutoryValue > 0
   | _ => false
@@ -74,7 +76,7 @@ def inhF : Family :=
 def families : List Family := [inhF]
 
 def absent : List Absent :=
-  [{ oecd := .wealth, why := "No net wealth tax in Taiwan" }]
+  [{ oecd := .wealth, why := "No net wealth tax in Taiwan; grade B" }]
 
 def notes : List String := []
 
@@ -84,8 +86,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   else if g.transfers.any (fun t => t.kind == .inheritance) then ["deductions for spouse (553萬), descendants, funeral costs (art. 17) not modelled"]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .inheritance, value := 23330000, relation := .child }] } []).map (·.due) == [1000000]
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 3440000, relation := .child }] } []).map (·.due) == [100000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (inhF.run [] { id := "spouse", household := { id := "spouse" }, transfers := [{ kind := .gift, value := 100000000, relation := .spouse }] } []).map (·.due) == [0]
 end TwGlobal.Transfers

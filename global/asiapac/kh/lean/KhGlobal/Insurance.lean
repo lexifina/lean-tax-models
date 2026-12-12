@@ -1,4 +1,6 @@
 import KhGlobal.Education
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cambodia: employer life and health insurance, 2025 and 2026
@@ -14,7 +16,7 @@ namespace KhGlobal.Insurance
 open TaxKernel TaxKernel.Global Lean
 
 def policies (j : Json) : Except String (List Json) :=
-  match j.getObjVal? "employerInsuranceBenefits" with
+  match j.getObjVal? TaxKernel.K.«employerInsuranceBenefits».name with
   | .error _ => .ok []
   | .ok .null => .ok []
   | .ok (.arr xs) => .ok xs.toList
@@ -49,7 +51,7 @@ def amount (g : CanonGlobal) (adult policy : Json) : Except String Int := do
   if g.entity == .company then throw "company insurance payroll requires employee-level reporting"
   if g.household.year != 2025 && g.household.year != 2026 then
     throw "insurance rule year is not read"
-  if intField adult "wages" <= 0 then
+  if TaxKernel.K.«wages».int adult <= 0 then
     throw "insurance-only or negative cash remuneration requires salary-base reconciliation"
   let employment ← KhTax.salaryClass adult "employmentType"
   if employment != "" && employment != "ordinary" then
@@ -102,7 +104,7 @@ def family : Family :=
           | .error _ => []
           | .ok tax =>
               if tax == 0 then [] else
-              [charge .pit taxLabel (intField policy "value") id (fun _ => tax)
+              [charge .pit taxLabel (TaxKernel.K.«value».int policy) id (fun _ => tax)
                 (event := s!"adult {a+1} policy {p+1}") (statute := statute)] }
 
 def unsupported (g : CanonGlobal) : List String :=

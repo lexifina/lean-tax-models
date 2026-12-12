@@ -1,4 +1,7 @@
 import SiGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # SI 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -12,11 +15,29 @@ namespace SiGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Prispevek za pokojninsko in invalidsko zavarovanje (delodajalec)", sched := Schedule.flat 885, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { name := "Prispevek za zdravstveno zavarovanje (delodajalec)", sched := Schedule.flat 656, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 def c2 : Contribution := { name := "Prispevek za poškodbe pri delu in poklicne bolezni", sched := Schedule.flat 53, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
 def c3 : Contribution := { name := "Prispevek za starševsko varstvo (delodajalec)", sched := Schedule.flat 10, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
 def c4 : Contribution := { name := "Prispevek za primer brezposelnosti (delodajalec)", sched := Schedule.flat 6, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c4_valid : TaxKernel.Contribution.wf c4 = true := by decide
 def c5 : Contribution := { name := "Prispevek za dolgotrajno oskrbo (delodajalec, od 1. 7. 2025)", sched := Schedule.flat 50, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c5_valid : TaxKernel.Contribution.wf c5 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "FURS 2025: 8,85 % (ZPIZ-2)"),
@@ -34,11 +55,11 @@ FURS employment guidance §7.1 excludes supplementary employment, foreign-employ
 insurance and income outside ordinary employment. Exclusions are asserted by
 siEmployerPizReliefExcluded. At age 60, the eligible wage base must be supplied;
 older ages use ordinary full-year wages. Variable eligible pay can be supplied.
-Held official source hashes
+Held official source hashes: jobs/ownsi/employer_age_sources.json.
 -/
 def olderEmployeeBase (r : Lean.Json) (age : Nat) (base : Int) : Int :=
-  if age < 60 || boolField r "siEmployerPizReliefExcluded" false then 0 else
-  max 0 (min base (intField r "siEmployerPizReliefBase" (if age > 60 then base else 0)))
+  if age < 60 || TaxKernel.K.«siEmployerPizReliefExcluded».bool r false then 0 else
+  max 0 (min base (TaxKernel.K.«siEmployerPizReliefBase».int r (if age > 60 then base else 0)))
 
 /-- ZPIZ-2 čl. 156: "v višini 30 %"; exemption affects employer pension insurance only. -/
 def olderEmployeeAmount (c : Contribution) (eligible base : Int) : Int :=
@@ -63,13 +84,13 @@ explicit 0-100 % prorates the floor, and siEmployeeMinimumAnnual=false disables 
 def minimumProfile (r : Lean.Json) (y : Nat) : Bool :=
   -- ZPIZ-2 čl. 144(4), FURS §5.2.1: minimum applies to ordinary full-time employment (100 % default),
   -- prorated when siEmploymentShare is given (0-100 %), or disabled when siEmployeeMinimumAnnual is false.
-  boolField r "siEmployeeMinimumAnnual" true && (y == 2025 || y == 2026)
+  TaxKernel.K.«siEmployeeMinimumAnnual».bool r true && (y == 2025 || y == 2026)
 
 def employeeMinimumMonth (r : Lean.Json) (y month : Nat) : Int :=
   let pp : Int := if y == 2025 then (if month < 2 then 222095 else 239492)
                   else (if month < 2 then 239492 else 253603)
   let full := (pp * 60 + 50) / 100  -- čl. 144(4): "60 %"
-  let rawShare := intField r "siEmploymentShare" (-1)
+  let rawShare := TaxKernel.K.«siEmploymentShare».int r (-1)
   let share := if rawShare < 0 then 100 else min 100 rawShare
   (full * share + 50) / 100
 
@@ -98,9 +119,9 @@ def monthlyEmployerContribution (c : Contribution) (y month : Nat) (base : Int) 
   sched.tax Rule.unitHalfUp base
 
 def olderMinimumEligible (r : Lean.Json) (age : Nat) (base : Int) : Int :=
-  if age < 60 || boolField r "siEmployerPizReliefExcluded" false then 0 else
-  let requested := match r.getObjVal? "siEmployerPizReliefBase" with
-    | .ok _ => intField r "siEmployerPizReliefBase" 0 * 100
+  if age < 60 || TaxKernel.K.«siEmployerPizReliefExcluded».bool r false then 0 else
+  let requested := match r.getObjVal? TaxKernel.K.«siEmployerPizReliefBase».name with
+    | .ok _ => TaxKernel.K.«siEmployerPizReliefBase».int r 0 * 100
     | .error _ => if age > 60 then base else 0
   max 0 (min base requested)
 
@@ -143,7 +164,7 @@ def minimumHouseholdCharges (cs : List (Contribution × Oecd × String)) (r : Le
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    let rawAdult := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+    let rawAdult := ((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null
     let eligible := olderEmployeeBase rawAdult a.age a.wages
     if useEmployeeMinimum rawAdult 2025 a.wages then
       minimumHouseholdCharges contribs rawAdult a.age 2025 a.wages i
@@ -177,6 +198,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) then ["employer minimum base defaults to full-time 12-month pay (prorate with siEmploymentShare, disable with siEmployeeMinimumAnnual=false); employee parental/unemployment shortfall is not modelled; long-term care taken as 1 % on half the year's pay (evenly paid)"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 4425
 #guard c0.amount 200000 == 17700
 #guard c1.amount 50000 == 3280

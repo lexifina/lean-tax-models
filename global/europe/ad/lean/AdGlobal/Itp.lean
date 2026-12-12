@@ -1,25 +1,27 @@
 import AdGlobal.VehicleOwnership
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Andorran ITP,2025/2026. National act29December2000arts1-9, official2019text:
 "El tipus de gravamen estatal és de l'1%"; "valor real dels béns transmesos".
 Andorra la Vella ordinances17December2024/18December2025,art53(2): "és del3%".
 Ordinary full-ownership purchases only; no parish default. Conditions, original
-quotes, source URLs/hashes and year-specific scope
+quotes, source URLs/hashes and year-specific scope: owners/AD/ITP_REVIEW.md.
 Canonical assessed is supplied statutory real value; absent it, ordinary price
 is the transaction's real value. adItpRealValue states a different resolved real
 value; unresolved valuation is a separate exception, not inferred to equal zero. -/
 namespace AdGlobal.Itp
 open Lean TaxKernel TaxKernel.Global
 
-def transferClass (j : Json) : String := strField j "adItpClass" "ordinary"
-def outside (j : Json) : Bool := boolField j "adItpOutsideAndorra"
+def transferClass (j : Json) : String := TaxKernel.K.«adItpClass».str j "ordinary"
+def outside (j : Json) : Bool := TaxKernel.K.«adItpOutsideAndorra».bool j
 def exempt (j : Json) : Bool :=
   ["publicBody", "church", "maritalCommunity", "securedRight"].contains (transferClass j)
 def alv (p : Purchase) : Bool :=
   ["Andorra la Vella", "andorra-la-vella"].contains p.region
 
 def dateOk (g : CanonGlobal) (j : Json) : Bool :=
-  let s := strField j "date" (strField g.raw "date")
+  let s := TaxKernel.K.«date».str j (TaxKernel.K.«date».str g.raw)
   if s == "" then true else
   match s.splitOn "-" with
   | [ys,ms,ds] =>
@@ -29,11 +31,11 @@ def dateOk (g : CanonGlobal) (j : Json) : Bool :=
   | _ => false
 
 def realValue (p : Purchase) (j : Json) : Int :=
-  intField j "adItpRealValue" (if p.assessed < 0 then p.price else p.assessed)
+  TaxKernel.K.«adItpRealValue».int j (if p.assessed < 0 then p.price else p.assessed)
 
 def valueKnown (p : Purchase) (j : Json) : Bool :=
-  !boolField j "adItpValuationUnresolved" &&
-  (match j.getObjVal? "adItpRealValue" with
+  !TaxKernel.K.«adItpValuationUnresolved».bool j &&
+  (match j.getObjVal? TaxKernel.K.«adItpRealValue».name with
    | .ok (.num _) => decide (realValue p j >= 0)
    | .error _ => decide (realValue p j >= 0)
    | _ => false)
@@ -51,15 +53,15 @@ purchase: `realEstateCompanyShareDeal` (the 50 per cent asset condition holds) a
 share of capital or votes after the transfer, in basis points). -/
 def shareDeal (g : CanonGlobal) (p : Purchase) (j : Json) : Bool :=
   p.kind.isShares && (g.year == 2025 || g.year == 2026) && dateOk g j && !outside j &&
-  boolField j "realEstateCompanyShareDeal" && intField j "adItpStakeAfterBp" > 2000
+  TaxKernel.K.«realEstateCompanyShareDeal».bool j && TaxKernel.K.«adItpStakeAfterBp».int j > 2000
 
 /-- Art. 7 (10): "la base de tributació és la proporció del capital que representen les accions o participacions o els
 drets de vot que s’ostenten com a resultat de la transmissió ..., aplicat al total del valor real de les accions o
 participacions de la societat" (`adItpCompanyShareValue`; not stated: the price, taking the shares bought as the whole
 holding). -/
 def shareBase (p : Purchase) (j : Json) : Int :=
-  let total := intField j "adItpCompanyShareValue"
-  if total > 0 then divR .halfUp (total * intField j "adItpStakeAfterBp") 10000 else max 0 p.price
+  let total := TaxKernel.K.«adItpCompanyShareValue».int j
+  if total > 0 then divR .halfUp (total * TaxKernel.K.«adItpStakeAfterBp».int j) 10000 else max 0 p.price
 
 /-- Llei 3/2024, de l'1 de febrer, de l'impost sobre la inversió estrangera immobiliària, arts. 5 i 8
 (modificats pels arts. 28 i 29 de la Llei 2/2026, del 22 de gener): 6 % sobre el valor real per a un habitatge
@@ -67,12 +69,12 @@ o parcel·la unifamiliar (+ fins a 3 aparcaments i 3 trasters); 10 % per a la re
 def foreignInvestmentCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   g.purchases.zipIdx.flatMap fun (p,i) =>
-    let j := (arrField g.raw "purchases").getD i Json.null
+    let j := (TaxKernel.K.«purchases».arr g.raw).getD i Json.null
     if !p.kind.isRealEstate || outside j || !dateOk g j || !valueKnown p j ||
-       !boolField j "adForeignInvestmentTaxable" then [] else
+       !TaxKernel.K.«adForeignInvestmentTaxable».bool j then [] else
     let base := realValue p j
     if base <= 0 then [] else
-    let high := boolField j "adForeignInvestmentHighBand"
+    let high := TaxKernel.K.«adForeignInvestmentHighBand».bool j
     let bp : Int := if high then 1000 else 600
     [charge .transactions "Impost sobre la inversió estrangera immobiliària" base id
       (fun v => divR .halfUp (v * bp) 10000) (event := s!"purchase {i+1}")
@@ -83,7 +85,7 @@ def foreignInvestmentCharges (g : CanonGlobal) : List Charge :=
 
 def charges (g : CanonGlobal) : List Charge :=
   (g.purchases.zipIdx.flatMap fun (p,i) =>
-    let j := (arrField g.raw "purchases").getD i Json.null
+    let j := (TaxKernel.K.«purchases».arr g.raw).getD i Json.null
     if shareDeal g p j then
       (if shareBase p j == 0 then [] else
       [charge .transactions "Impost sobre transmissions patrimonials immobiliàries (Estat)" (shareBase p j) id
@@ -103,11 +105,11 @@ def charges (g : CanonGlobal) : List Charge :=
      else [])) ++ foreignInvestmentCharges g
 
 def unsupported (g : CanonGlobal) : List String :=
-  (if (arrField g.raw "transfers").any (fun j => strField j "kind" == "gift" &&
-      ["home", "realEstate", "land"].contains (strField j "assetKind")) then
+  (if (TaxKernel.K.«transfers».arr g.raw).any (fun j => TaxKernel.K.«kind».str j == "gift" &&
+      ["home", "realEstate", "land"].contains (TaxKernel.K.«assetKind».str j)) then
     ["4400 ITP arts1/4: real-property gifts require donor relationship and valuation; not computed by purchase family"] else []) ++
   g.purchases.zipIdx.flatMap fun (p,i) =>
-    let j := (arrField g.raw "purchases").getD i Json.null
+    let j := (TaxKernel.K.«purchases».arr g.raw).getD i Json.null
     if outside j then [] else
     if !p.kind.isRealEstate then
       (if shareDeal g p j then
@@ -125,14 +127,14 @@ def unsupported (g : CanonGlobal) : List String :=
     else if !valueKnown p j then
       [s!"4400 ITP art7, purchase {i+1}: real-value basis unresolved or negative; not computed"]
     else
-      (if p.nonResident && !(g.year == 2026 && boolField j "adForeignInvestmentTaxable") then [s!"4400 ITP purchase {i+1}: separate foreign real-property investment tax is not computed"] else []) ++
+      (if p.nonResident && !(g.year == 2026 && TaxKernel.K.«adForeignInvestmentTaxable».bool j) then [s!"4400 ITP purchase {i+1}: separate foreign real-property investment tax is not computed"] else []) ++
       (if !alv p then [s!"4400 ITP purchase {i+1}: communal rate for the stated or missing parish is not computed; national component only"] else []) ++
       (if transferClass j == "residentialLettingFiveYears" then
         [s!"4400 ITP art8(1), purchase {i+1}: current national residential-letting exemption applied; future five-year breach/interest not automatically tracked"] else [])
 
 def family : Family :=
   { name := "4400 ordinary property acquisition ITP", covers := [.transactions], run := fun _ g _ => charges g }
-def oldNote : String := "4400 Real-estate transfer and stamp duties: not modelled (incomplete: not read)"
+def oldNote : String := "4400 Real-estate transfer and stamp duties: not modelled (grade C: not read in the P5 pass)"
 def model (m : GlobalModel) : GlobalModel :=
   let extended := { m with families := m.families ++ [family] }
   { extended with unsupported := fun args g => (m.unsupported args g).filter (· != oldNote) ++ unsupported g }

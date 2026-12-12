@@ -7,9 +7,9 @@ import TaxKernel.Global2.Vehicle
 Source: Закон о порезима на употребу, држање и ношење добара ("Сл. гласник РС", бр. 26/2001 ... 92/2023,
 101/2024 - усклађени дин. изн., 118/2025 - усклађени дин. изн.):
 * 2025 text & indexed amounts (in force 01.01.2025–31.12.2025, СГ РС 101/2024):
-  copy of 2025-06-21 capture of paragraf.rs.
+  an archived copy 2025-06-21 capture of paragraf.rs (`owners/RS/law/paragraf_zpu_wb20250621.html`).
 * 2026 text & indexed amounts (in force 01.01.2026–31.12.2026, СГ РС 118/2025):
-  paragraf.rs fetched 2026-11-26.
+  paragraf.rs fetched 2026-11-26 (`owners/RS/law/paragraf_zpu.html`).
 
 Operative provisions (both years, national central-budget revenue per čl. 1a):
 * čl. 2–3: levied on registration of passenger cars (`putnička vozila`) and motorcycles (`motocikli`,
@@ -92,7 +92,7 @@ def unsupportedFor (ts : List VehicleTax) (args : List String) (g : CanonGlobal)
   vehicleTaxUnknown "Porez na upotrebu motornih vozila" ts g
   ++ vehicleTaxUnmatched "Porez na upotrebu motornih vozila" ts g
   ++ (if !g.vehicles.isEmpty then ["5200 Porez na upotrebu motornih vozila: disability/ambulance/police exemptions (čl. 5 st. 1 t. 1–5) and 50 % taxi/driving-school reduction (čl. 5 st. 3) not modelled"] else [])
-  ++ ["6000 Other taxes: not modelled (incomplete: registry row: no other notable tax; no provision read)"]
+  ++ ["6000 Other taxes: not modelled (grade C: registry row: no other notable tax; no provision read)"]
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   unsupportedFor vehTaxes25 args g
@@ -110,6 +110,7 @@ private def v25 (k : String) (cc : Int) (f : VehicleFuel) (fr : Nat) (m : Nat :=
 private def v26 (k : String) (cc : Int) (f : VehicleFuel) (fr : Nat) (m : Nat := 12) : CanonGlobal :=
   { v25 k cc f fr m with year := 2026 }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (vehicleTaxCharges vehTaxes25 (v25 "car" 1598 .petrol 2022) true).map (·.due) == [8010]
 #guard (vehicleTaxCharges vehTaxes25 (v25 "car" 1998 .diesel 2019) true).map (·.due) == [13966] -- 16430 * 85% = 13965.5 -> 13966
 #guard (vehicleTaxCharges vehTaxes25 (v25 "car" 2498 .diesel 2019) true).map (·.due) == [60900] -- 81200 * 75%

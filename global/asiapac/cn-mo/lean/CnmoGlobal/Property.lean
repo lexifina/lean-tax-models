@@ -2,7 +2,7 @@ import CnmoGlobal.Pit
 
 /-!
 # Macau SAR 2025: urban property tax (Contribuição Predial Urbana, 4100)
-Secondary-source sweep, (guide facts; Lei n.º 19/78/M and the 2025 Budget Law not read): PwC Worldwide Tax Summaries, Macau SAR, Corporate - Other taxes, property tax section, last reviewed 9 June 2025 (copy of 2025-10-11):
+Secondary-source sweep, grade B (guide facts; Lei n.º 19/78/M and the 2025 Budget Law not read): PwC Worldwide Tax Summaries, Macau SAR, Corporate - Other taxes, property tax section, last reviewed 9 June 2025 (an archived copy 2025-10-11, asiapac/cn-mo/law/pwc_mo_corpother_wb20251011.txt):
 * a building used by its owner: 6 % of the official ratable value fixed by the Finance Services committee, after an automatic
   10 % allowance for repairs (so 5.4 % of that value);
 * a let building: 10 % of the actual rent, cut to 8 % for tax year 2025 by the 2025 Budget (a 10 % repairs allowance is
@@ -10,7 +10,7 @@ Secondary-source sweep, (guide facts; Lei n.º 19/78/M and the 2025 Budget Law n
 * the 2025 Budget reduces each 2025 assessment by MOP 3,500 (not for companies or non-residents).
 Model: a home's `annualValue` is read as its official ratable value; a `realEstate` asset's `annualValue` as the rent it earns
 in the year. Charge per asset, reduced by MOP 3,500 and floored at 0; companies are not given the reduction. An asset
-without `annualValue`: no charge, listed (incomplete). The exemption periods for new buildings (by location) are not modelled.
+without `annualValue`: no charge, listed (grade C). The exemption periods for new buildings (by location) are not modelled.
 -/
 
 namespace CnmoGlobal.Property
@@ -37,9 +37,10 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.assets.any (fun x => (x.kind == .home || x.kind == .realEstate) && x.annualValue < 0) then ["4100 Macau SAR urban property tax: a building without annualValue (ratable value or rent) is not charged (incomplete)"] else [])
+  (if g.assets.any (fun x => (x.kind == .home || x.kind == .realEstate) && x.annualValue < 0) then ["4100 Macau SAR urban property tax: a building without annualValue (ratable value or rent) is not charged (grade C)"] else [])
   ++ (if g.assets.any (fun x => x.kind == .home || x.kind == .realEstate) then ["4100 Macau SAR urban property tax: exemption periods for new buildings, the repairs allowance on let property (on application) and the non-resident exclusion from the MOP 3,500 reduction not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cpuF.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 5000000, annualValue := 200000 }] } []).map (·.due) == [7300]
 #guard (cpuF.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .realEstate, value := 5000000, annualValue := 240000 }] } []).map (·.due) == [15700]
 #guard (cpuF.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 5000000, annualValue := 50000 }] } []).map (·.due) == [0]

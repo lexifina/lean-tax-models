@@ -2,37 +2,39 @@ import TaxKernel.Global2
 import TaxKernel.Global2.Benefits
 import SrGlobal.Model
 import SrGlobal.Y2026.Social
+import TaxKernel.Keys
 
 /-!
 # SR: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/sr.json` (rows of build/bB15/gap_snapshot.json) by builder B15. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/sr_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| Belasting over de Toegevoegde Waarde (BTW) | same: BTW 10 % / 5 % (bijlage 4) / 25 % (bijlage 3), exempt bijlage 2, threshold SRD 1,000,000 as modelled: the 2026 budget to |
+| Belasting over de Toegevoegde Waarde (BTW) | same (B): BTW 10 % / 5 % (bijlage 4) / 25 % (bijlage 3), exempt bijlage 2, threshold SRD 1,000,000 as modelled: the 2026 budget to |
 -/
 
 namespace SrGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((SrGlobal.model.families.filter fun f => ["Belasting over de Toegevoegde Waarde (BTW)"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Inkomstenbelasting van lichamen", "Withholding tax (non-residents)", "Algemeen Pensioen premie (werkgeversaandeel)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "Belasting over de Toegevoegde Waarde (BTW)" => .replace ((SrGlobal.model.families.filter (·.name == "Belasting over de Toegevoegde Waarde (BTW)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Inkomstenbelasting van lichamen", "Withholding tax (non-residents)", "Algemeen Pensioen premie (werkgeversaandeel)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: BTW 10 % / 5 % (bijlage 4) / 25 % (bijlage 3), exempt bijlage 2, threshold SRD 1,000,000 as modelled: the 2026 budget toelichting describes the BTW line (SRD 10.54 bn) by compliance and refunds only; no BTW act or bijlage change in the SRIS 2025-26 uploads; no BTW bill at DNA." } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Inkomstenbelasting van lichamen", "Withholding tax (non-residents)", "Algemeen Pensioen premie (werkgeversaandeel)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: BTW 10 % / 5 % (bijlage 4) / 25 % (bijlage 3), exempt bijlage 2, threshold SRD 1,000,000 as modelled: the 2026 budget toelichting describes the BTW line (SRD 10.54 bn) by compliance and refunds only; no BTW act or bijlage change in the SRIS 2025-26 uploads; no BTW bill at DNA. (builder B15, B)" } })
   | "2200 Algemeen Pensioen (werkgever)" =>
     .replace SrGlobal.Y2026.Social.families
   | "1100 household capital receipts" =>
     .replace [SrGlobal.Capital.capF]
-  | "4100 Huurwaardebelasting (F1)" => .same "the same law in 2026: the 2026 budget keeps the base (revaluation of districts continues); no amending act (B)"
+  | "4100 Huurwaardebelasting (reviewer F1)" => .same "the same law in 2026: the 2026 budget keeps the base (revaluation of districts continues); no amending act (B) (reviewer F1)"
   | "1200 Inkomstenbelasting van lichamen" =>
     .replace [SrGlobal.Corporate.sourced true]
   | _ => .unknown
@@ -40,10 +42,10 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "IB 1922 art. 34 (nil to SRD 108,000; 8/18/28/38 %), the art. 18 lid 3 costs deduction (4 %, max SRD 4,800) and the Wet AOV premium 4 % unchanged for 2026: the 2026 budget revenue chapter states no rate measure, the IB 1922 amendment bill is still pending at DNA (Nov 2026), the decree of 3.6.2026 cites the Wet Loonbelasting as last amended by S.B. 2025 no. 129. S.B. 2026 no. 47 (from 10.6.2026: employer-paid child allowance exempt to SRD 250 a child a month, max 1,000; was 125 / 500) is not modelled: no child-allowance input (pit, B)",
+    pit := .same "IB 1922 art. 34 (nil to SRD 108,000; 8/18/28/38 %), the art. 18 lid 3 costs deduction (4 %, max SRD 4,800) and the Wet AOV premium 4 % unchanged for 2026: the 2026 budget revenue chapter states no rate measure, the IB 1922 amendment bill is still pending at DNA (Nov 2026), the decree of 3.6.2026 cites the Wet Loonbelasting as last amended by S.B. 2025 no. 129. S.B. 2026 no. 47 (from 10.6.2026: employer-paid child allowance exempt to SRD 250 a child a month, max 1,000; was 125 / 500) is not modelled: no child-allowance input (research sr pit, reviewer R16, B; builder B15)",
     families := familyYear,
-    absent := [{ oecd := .salesTax, why := "Not levied: the omzetbelasting ended with the BTW from 1.1.2023; the 2026 budget books only residual assessments." }] ++ [{ oecd := .estate, why := "4300: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, SUR, general government S13, heading 4300, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years.  (dataset, no tax guide reviewed in 2026 contradicts)." }],
-    notes := ["SR 2026: kernel 2.10.0 dated model; family statuses in SrGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .salesTax, why := "Not levied: the omzetbelasting ended with the BTW from 1.1.2023; the 2026 budget books only residual assessments. (builder B15)" }] ++ [{ oecd := .estate, why := "4300: not levied in 2025 and 2026: reviewer RF 2026-11-23: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, SUR, general government S13, heading 4300, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years.  Grade B (dataset, no tax guide reviewed in 2026 contradicts). (reviewer X3)" }],
+    notes := ["SR 2026: kernel 2.10.0 dated model; family statuses in SrGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => SrGlobal.Consumption.craftNotes g ++ SrGlobal.F1Property9.notes26 g ++ [] ++ SrGlobal.Corporate.casinoNotes g ++ droppedNotes args g ++ (SrGlobal.Y2026.Social.notes26 g ++ (if g.household.adults.any (·.wages > 0) then ["1100 S.B. 2026 no. 47: employer-paid child allowance exempt to SRD 250 a child a month (max 1,000) from 10.6.2026: no child-allowance input, wages taken net of it"] else [])) }
 
@@ -68,7 +70,7 @@ def homeFacts (value assessed : Int) (zone : String) (transfer : Option Purchase
 
 def withProperty (g : CanonGlobal) (o : Lean.Json) : CanonGlobal :=
   { g with raw := match g.raw with
-      | .obj _ => g.raw.setObjVal! "property" o
+      | .obj _ => g.raw.setObjVal! TaxKernel.K.«property».name o
       | _ => Lean.Json.mkObj [("property", o)] }
 
 /-- (the line as the home owned, the line as the home bought); `none` when the line is not bridged. -/
@@ -78,7 +80,7 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
   let buy := (g.purchases.find? (·.kind == .home)).map fun p => withProperty g (homeFacts p.price p.assessed p.region (some p))
   if own.isNone && buy.isNone then none else some (own, buy)
 
-def homeFamilies : List String := ["4100 Huurwaardebelasting (F1)"]
+def homeFamilies : List String := ["4100 Huurwaardebelasting (reviewer F1)"]
 
 def modelPreBenefits : GlobalModel :=
   { modelPreHome with
@@ -119,8 +121,8 @@ Official statutory and government sources:
 3. **Government of Suriname 1-year report of 16 July 2026**
    (`https://gov.sr/regering-simons-rusland-presenteert-reeks-verworvenheden-in-eerste-regeringsjaar/`):
    - *"werd de Algemene Kinderbijslag (AKB) verhoogd naar een vast bedrag van SRD 250 per maand per kind."*
-4. **S.B. 2026 no. 47** (Staatsbesluit van 3 juni 2026, in force 10 juni 2026; copy
-   SHA-256 `0bf6b3e978cdb226607236b9947123b218707465e901b36aa6aa229e19981d51`):
+4. **S.B. 2026 no. 47** (Staatsbesluit van 3 juni 2026, in force 10 juni 2026; held copy
+   `y2026/research/src/sr/r16/sb_12441.pdf`, SHA-256 `0bf6b3e978cdb226607236b9947123b218707465e901b36aa6aa229e19981d51`):
    corroborates the 4-child statutory maximum in 2026 (SRD 250/child/month, max SRD 1,000/month).
 
 Year in force: 2026 only (released 2025 model untouched). Models the 2026 in-force monthly rate annualized to a
@@ -148,19 +150,19 @@ def akbAnnualPerChild26 : Int := 3000
 def akbMaxChildren26 : Nat := 4
 
 private def isNonResidentObj (obj : Lean.Json) : Bool :=
-  let nonRes := (obj.getObjVal? "nonResident").toOption.any (fun v => v.getBool?.toOption == some true)
-  let resFalse := (obj.getObjVal? "resident").toOption.any (fun v => v.getBool?.toOption == some false)
-  let taxResFalse := (obj.getObjVal? "taxResident").toOption.any (fun v => v.getBool?.toOption == some false)
-  let foreignCountry := (obj.getObjVal? "residenceCountry").toOption.any fun v =>
+  let nonRes := (obj.getObjVal? TaxKernel.K.«nonResident».name).toOption.any (fun v => v.getBool?.toOption == some true)
+  let resFalse := (obj.getObjVal? TaxKernel.K.«resident».name).toOption.any (fun v => v.getBool?.toOption == some false)
+  let taxResFalse := (obj.getObjVal? TaxKernel.K.«taxResident».name).toOption.any (fun v => v.getBool?.toOption == some false)
+  let foreignCountry := (obj.getObjVal? TaxKernel.K.«residenceCountry».name).toOption.any fun v =>
     match v.getStr?.toOption with
     | some s => let t := s.trimAscii.toString.toUpper; t != "" && t != "SR"
     | none => false
-  let zeroMonths := (obj.getObjVal? "residentMonths").toOption.any (fun v => v.getInt?.toOption == some 0)
+  let zeroMonths := (obj.getObjVal? TaxKernel.K.«residentMonths».name).toOption.any (fun v => v.getInt?.toOption == some 0)
   nonRes || resFalse || taxResFalse || foreignCountry || zeroMonths
 
 private def isNonNationalObj (obj : Lean.Json) : Bool :=
-  let natFalse := (obj.getObjVal? "national").toOption.any (fun v => v.getBool?.toOption == some false)
-  let foreignNat := (obj.getObjVal? "nationality").toOption.any fun v =>
+  let natFalse := (obj.getObjVal? TaxKernel.K.«national».name).toOption.any (fun v => v.getBool?.toOption == some false)
+  let foreignNat := (obj.getObjVal? TaxKernel.K.«nationality».name).toOption.any fun v =>
     match v.getStr?.toOption with
     | some s => let t := s.trimAscii.toString.toUpper; t != "" && t != "SR"
     | none => false
@@ -173,10 +175,10 @@ def isEligibleAkbSr (g : CanonGlobal) : Bool :=
   if isExcludedObj g.raw || isExcludedObj g.household.raw then false
   else
     let adultsArr : Array Lean.Json :=
-      match g.raw.getObjVal? "adults" with
+      match g.raw.getObjVal? TaxKernel.K.«adults».name with
       | .ok (.arr a) => a
       | _ =>
-        match g.household.raw.getObjVal? "adults" with
+        match g.household.raw.getObjVal? TaxKernel.K.«adults».name with
         | .ok (.arr a) => a
         | _ => #[]
     if adultsArr.isEmpty then true
@@ -195,9 +197,11 @@ def akbRule26 : BenefitRule :=
 
 def model : GlobalModel := modelPreBenefits.withBenefits [akbRule26]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (SrGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((SrGlobal.model.families.filter (·.name == "1100 household capital receipts")).map (·.name)) == [SrGlobal.Capital.capF.name]
 
 -- 2026 AKB checks: 0 vs 3 children (lead), 4/5 cap, age 18 boundary, residence, nationality, spouse swap, company, 2025 unchanged
@@ -205,6 +209,7 @@ private def mkAkbTest (ages : List Nat) (raw : Lean.Json := Lean.Json.mkObj []) 
   let h : Canon := { id := "akb", year := 2026, adults := [{ wages := 180000 }], children := ages.map (fun a => { age := a }), raw := raw }
   { id := "akb", entity := entity, household := h, raw := raw }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (model.computeGlobal [] (mkAkbTest [])).benefits == 0
 #guard (model.computeGlobal [] (mkAkbTest [])).toJson.compress == (modelPreBenefits.computeGlobal [] (mkAkbTest [])).toJson.compress
 #guard (model.computeGlobal [] (mkAkbTest [5])).benefits == 3000
@@ -235,14 +240,17 @@ open TaxKernel TaxKernel.Global
 
 /-- SR with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end SrGlobal

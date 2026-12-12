@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Augmented profits for corporation tax (2025 and 2026)
@@ -30,7 +32,7 @@ Source register: global/loopholes/cover/Y26D/sources/uk_rights_20261127.json.
 namespace UkGlobal.AugmentedProfits
 open TaxKernel TaxKernel.Global Lean
 
-def coJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def coJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 
 /-- Actual statutory entitlement in basis points; absence and invalid values are unknown. -/
 def entitlementBp? (co : Json) (key : String) : Option Int :=
@@ -56,23 +58,23 @@ Explicit net or excluded distributions are already determined statutory amounts.
 Indirect/common-parent/consortium cases retain those explicit input routes. -/
 def receiptBounds (g : CanonGlobal) : Int × Int :=
   let co := coJ g
-  match co.getObjVal? "augmentedExemptDistributions" with
+  match co.getObjVal? TaxKernel.K.«augmentedExemptDistributions».name with
   | .ok _ =>
-    let n := pos (intField co "augmentedExemptDistributions")
+    let n := pos (TaxKernel.K.«augmentedExemptDistributions».int co)
     (n, n)
   | _ =>
-    let records := (arrField g.raw "incomes").toList.foldl (fun n r =>
-      n + (if strField r "kind" == "dividend" && boolField r "exempt"
-        && !boolField r "excludedFromAugmentedProfits" then pos (intField r "amount") else 0)) 0
+    let records := (TaxKernel.K.«incomes».arr g.raw).toList.foldl (fun n r =>
+      n + (if TaxKernel.K.«kind».str r == "dividend" && TaxKernel.K.«exempt».bool r
+        && !TaxKernel.K.«excludedFromAugmentedProfits».bool r then pos (TaxKernel.K.«amount».int r) else 0)) 0
     let gross := pos g.company.dividendsReceived + records
     if g.year != 2025 && g.year != 2026 then
       -- Preserve the preceding wrapper for other year keys; this change reads2025/2026law only.
       let n := pos ((if g.company.participationBp > 5000 then 0 else g.company.dividendsReceived)
-        + records - pos (intField co "augmentedDistributionsExcluded"))
+        + records - pos (TaxKernel.K.«augmentedDistributionsExcluded».int co))
       (n, n)
-    else match co.getObjVal? "augmentedDistributionsExcluded" with
+    else match co.getObjVal? TaxKernel.K.«augmentedDistributionsExcluded».name with
     | .ok _ =>
-      let n := pos (gross - pos (intField co "augmentedDistributionsExcluded"))
+      let n := pos (gross - pos (TaxKernel.K.«augmentedDistributionsExcluded».int co))
       (n, n)
     | _ =>
       match directSubsidiary? g with
@@ -94,11 +96,11 @@ def tax (n d associates months : Int) : Int :=
 
 def applicable (g : CanonGlobal) : Bool :=
   g.entity == .company && receipts g > 0
-    && !((coJ g).getObjValD "taxResident" == Json.bool false)
-    && !((coJ g).getObjValD "resident" == Json.bool false)
-    && !boolField (coJ g) "closeInvestmentHoldingCompany"
+    && !((coJ g).getObjValD TaxKernel.K.«taxResident».name == Json.bool false)
+    && !((coJ g).getObjValD TaxKernel.K.«resident».name == Json.bool false)
+    && !TaxKernel.K.«closeInvestmentHoldingCompany».bool (coJ g)
     && !g.company.flags.contains "closeInvestmentHoldingCompany"
-    && intField (coJ g) "ringFenceProfits" == 0
+    && TaxKernel.K.«ringFenceProfits».int (coJ g) == 0
 
 def wrapF (f : Family) : Family :=
   { f with run := fun args g prev =>
@@ -107,10 +109,10 @@ def wrapF (f : Family) : Family :=
     (cs.filter (fun c => c.tax != "Small profits limits shared with associated companies")).filterMap fun c =>
       if c.tax != "Corporation tax" || c.oecd != .cit || c.bearer != .entity then some c else
       let bounds := receiptBounds g
-      let lo := tax c.relieved bounds.1 (intField (coJ g) "associatedCompanies")
-        (intField (coJ g) "accountingPeriodMonths" 12)
-      let hi := tax c.relieved bounds.2 (intField (coJ g) "associatedCompanies")
-        (intField (coJ g) "accountingPeriodMonths" 12)
+      let lo := tax c.relieved bounds.1 (TaxKernel.K.«associatedCompanies@count».int (coJ g))
+        (TaxKernel.K.«accountingPeriodMonths».int (coJ g) 12)
+      let hi := tax c.relieved bounds.2 (TaxKernel.K.«associatedCompanies@count».int (coJ g))
+        (TaxKernel.K.«accountingPeriodMonths».int (coJ g) 12)
       let updated : Charge :=
         { c with
           gross := hi
@@ -129,6 +131,7 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
            unsupported := fun args g => m.unsupported args g ++ rightsNotes g }
 def dated (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tax 90000 8000 0 12 == 20406
 #guard tax 90000 0 0 12 == 20100
 #guard tax 50000 0 0 12 == 9500

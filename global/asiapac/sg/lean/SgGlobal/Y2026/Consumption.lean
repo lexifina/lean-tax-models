@@ -1,8 +1,8 @@
 import SgGlobal.Consumption
 
-/-! # Singapore 2026: excise duties (5121)
+/-! # Singapore 2026: excise duties (5121; builder 6, research reviewer H6 sg 1, grade B)
 
-Singapore Customs List of Dutiable Goods, current PDF (created 12.2.2026, page updated 9.3.2026, read 22.11.2026
+Singapore Customs List of Dutiable Goods, current PDF (created 12.2.2026, page updated 9.3.2026, read 22.11.2026 by reviewer
 H6) against the archived lists of 30.8.2025 and 11.2.2026: every tobacco line (2401-2404) is raised about 20 %:
 **2402 20 90 cigarettes 49.1 -> 58.9 cents for every gram or part thereof of each stick**, **2402 10 00 cigars and tobacco
 by weight $491 -> $589 per kg**. Every other line is equal: motor spirit $7.90 / $6.60 per dal, automotive diesel $2.00
@@ -17,7 +17,7 @@ time-aware event input and unsupported classification are still needed. -/
 namespace SgGlobal.Y2026
 open TaxKernel TaxKernel.Global SgGlobal.Consumption
 
-def sgList26 : String := "; 2026: unchanged in the List of Dutiable Goods of 12.2.2026"
+def sgList26 : String := "; 2026: unchanged in the List of Dutiable Goods of 12.2.2026 (reviewer H6, A)"
 
 def sgSt26 (hs r : String) : String :=
   s!"Customs Act 1960; Customs (Duties) Order; Customs (Duties) (Amendment No. 2) Order 2026 S 67/2026 para. 1-2, effective 12.2.2026 at 5 p.m.; HS {hs}: {r}; date-only model uses new branch for all 12 February lines (time-of-day unresolved)"
@@ -42,6 +42,7 @@ def sgTobaccoMore26 : List ExciseRule :=
     { good := .tobaccoOther, sub := hs, name := "Excise duty (tobacco H.S. weight class)",
       perKgNum := 454, validFrom := "2026-02-12", statute := sgSt26 hs "$454.00 per kgm" })
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sgTobaccoMore26.length == 17
 
 /-- the tobacco rates from 12.2.2026 -/
@@ -57,6 +58,7 @@ def excise26 (g : CanonGlobal) : List Charge :=
   [sgOther26, sgTobaccoOld26, sgTobaccoMore26 ++ sgTobacco26].flatMap fun rs => exciseRuleCharges rs g (firstOnly := true)
 
 -- 20 sticks (up to 1 g each): $9.82 to 11.2.2026 (as in 2025), $11.78 from 12.2.2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((sgTobaccoOld26.find? (fun r => r.good == .cigarettes && r.sub == "")).map fun r => r.dutyOn { good := .cigarettes, amount := 15, quantity := 20000 } {}) == some 9
 #guard ((sgTobacco26.getD 0 default).dutyOn { good := .cigarettes, amount := 15, quantity := 20000 } {}) == 11
 #guard ((sgExcise.find? (·.good == .cigarettes)).map fun r => r.dutyOn { good := .cigarettes, amount := 15, quantity := 20000 } {}) == some 9

@@ -1,7 +1,7 @@
 import SeGlobal.Y2026.Pit.Assess
 import SeGlobal.Y2026.Pit.Table
 
--- Copied from the vendored 1.x `SETax/Legacy.lean` (namespace SETax26); only the
+-- Copied from the vendored 1.x `SETax/Legacy.lean` by y2026/tools/pit_copy.py (namespace SETax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # `setax`: canonical households in, contract outputs out (JSONL)
@@ -62,7 +62,7 @@ def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : Canon) : Out :=
       ++ "räntefördelning and other reliefs are not modelled"] else [])
     ++ (if c.children.any (fun k => k.age ≥ 16) then ["children 16+: förlängt barnbidrag and studiebidrag "
       ++ "(CSN) not modelled"] else [])
-    -- Y2026
+    -- Y2026 (builder 2)
     ++ (if c.year = 2026 then ["inkomstår 2026: skiktgräns 643 000, pbb 59 200, ibb 83 400; jobbskatteavdrag 67 kap. 7 § "
       ++ "(25,1 %, 3,027 pbb) and 63 kap. 3 a § 2026 rows; Stockholm default 30,55 % when applicable; public service cap 1,42 ibb (Lag 2025:986); "
       ++ "67 kap. 9 b § reduction on sjukersättning not modelled"] else [])

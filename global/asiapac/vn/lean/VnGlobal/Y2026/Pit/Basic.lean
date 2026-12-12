@@ -1,7 +1,8 @@
 import TaxKernel.World
 import VnTax.Basic
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `VnTax/Basic.lean` (namespace VnTax26); only the
+-- Copied from the vendored 1.x `VnTax/Basic.lean` by y2026/tools/pit_copy.py (namespace VnTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Viet Nam: resident employee income and compulsory employee insurance, tax period 2026
@@ -39,7 +40,11 @@ open TaxKernel
 -- Law109/2025/QH15 arts9,29(2): official 2026 annual tariff; original table and source hash above.
 def sched : Schedule := Schedule.ofList [(0, 500), (120000000, 1000), (360000000, 2000), (720000000, 3000), (1200000000, 3500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /- The monthly column is the annual column / 12. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [120000000, 360000000, 720000000, 1200000000].all fun t => t % 12 = 0
 
 -- Law109/2025/QH15 art10(1)(a): "15,5 triệu đồng/tháng (186 triệu đồng/năm)", tax period2026.
@@ -95,12 +100,14 @@ def uiWith (p : Params) (wages : Int) : Int :=
   | none => divR .down (uiRate * pos wages) BP
 -- Y2026: compulsory employee insurance deducted before PIT (Luật 109/2025/QH15 Điều 8 khoản 2)
 def insWith (p : Params) (wages : Int) : Int := siWith p wages + hiWith p wages + uiWith p wages
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard siWithR siRate { siCapMonthly := some 46800000, siCapMonthly2 := some 50600000 } 1200000000 = siWith { siCapMonthly := some 46800000, siCapMonthly2 := some 50600000 } 1200000000
 #guard siWith {} 120000000 = 9600000
 #guard siWith { siCapMonthly := some 46800000 } 1200000000 = 12 * 3744000
 
 /-- W5 pattern A: Nghị định 73/2024/NĐ-CP Điều 3 (2): mức lương cơ sở from 1 July 2024. -/
 def luongCoSo : Int := 2340000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard siWith { siCapMonthly := some (20 * luongCoSo) } 1200000000 = 12 * 3744000
 
 /-- PIT Law109/2025 art8(2): deduct contributions borne on the insured cash wage.
@@ -176,6 +183,7 @@ def out (c : Canon) : Out :=
       (if c.capitalGains ≠ 0 then ["capital gains: 0.1 % of proceeds (securities) / 2 % (real estate) need the price"] else []))
 
 def country : Country := { code := "VN", name := "Viet Nam", currency := "VND", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

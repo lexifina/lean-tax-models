@@ -1,10 +1,10 @@
 import BoGlobal.Pit
 
 /-!
-# Bolivia 2025: Impuesto a las Grandes Fortunas (4200); TGB on inheritances incomplete
+# Bolivia 2025: Impuesto a las Grandes Fortunas (4200); TGB on inheritances grade C
 
-Source: **Ley 1357 de 28 de diciembre de 2020** (Lexivox text, ARCHIVE_INDEX.tsv).
-
+Source: **Ley 1357 de 28 de diciembre de 2020** (Lexivox text, `bo/law/ley_1357_2020_lexivox.html`, ARCHIVE_INDEX.tsv).
+Grade A.
 * Art. 2: on the fortune of natural persons (real and movable property, financial assets, rights, money), from 2020;
   art. 3: residents on their fortune in Bolivia and abroad; art. 6: companies and other legal persons excluded.
 * Art. 5: due when the net fortune at 31 December "sea mayor a los Bs30.000.000".
@@ -54,6 +54,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   wealthUnsupported g
   ++ when (!g.transfers.isEmpty) "TGB on inheritances and gifts (Ley 843 Título VI) not modelled"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard igf [{ kind := .realEstate, value := 30000000 }] == 0
 #guard igf [{ kind := .realEstate, value := 40000000 }] == 410000
 #guard igf [{ kind := .deposits, value := 50000000 }] == 600000

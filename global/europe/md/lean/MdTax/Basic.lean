@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Moldova: impozitul pe venit of resident individuals (Codul fiscal, Title II), 2025–2026
@@ -7,7 +8,7 @@ Scope: standard resident household income and ordinary employee wages.
 Source: Codul fiscal nr. 1163/1997, consolidated text "Act la zi" (last change in force 01.11.2026) served by weblex.md
 through the Ministry of Finance's own link (mf.gov.md/ro, menu "Codul fiscal al Republicii Moldova" ->
 demo.weblex.md/item/view/iddbtype/1/id/LPLP199704241163/specialview/1/ref/mf), fetched 2026-11-20
-(sha256 ac5695fd…). Each provision carries its amendment notes; the
+(`md/law/rescue/weblex_cf_current_20261120.html`, sha256 ac5695fd…). Each provision carries its amendment notes; the
 2025 wording is the current wording wherever the last note is in force on or before 01.01.2025:
 * art. 15 lit. a): "în mărime de 12% din venitul anual impozabil" (last changed by Law 257/2020, from 01.01.2021).
 * art. 12 pct. 4), 11), 12): taxable income = gross income less deductions and exemptions (art. 33-35).
@@ -39,6 +40,9 @@ open TaxKernel
 /-- art. 15 lit. a): one 12 % rate. -/
 def sched : Schedule := Schedule.ofList [(0, 1200)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 def personalExemption : Int := 29700
 def personalLimit : Int := 360000
 def dependantExemption : Int := 9900
@@ -58,6 +62,7 @@ def tax1 (gross : Int) (kids : Int) (premiumTicks : Int := 0) : Int × Int :=
 
 /- The notch of art. 33(1): one more leu of income at 360,000 costs 12 % of the 29,700 exemption (3,564 lei) plus
    the leu's own tax and the rounding: 43,200 - 39,635 = 3,565 lei. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (tax1 359999 0).1 = 39635 ∧ (tax1 360000 0).1 = 43200
 /- Net income does not recover its 359,999-lei level until gross income passes 364,050 lei (360,000 + 3,564 / 0.88). -/
 #guard 364050 - (tax1 364050 0).1 ≤ 359999 - (tax1 359999 0).1 ∧ 364051 - (tax1 364051 0).1 > 359999 - (tax1 359999 0).1
@@ -88,6 +93,7 @@ def out (c : Canon) : Out :=
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: treatment not read"] else []))
 
 def country : Country := { code := "MD", name := "Moldova", currency := "MDL", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

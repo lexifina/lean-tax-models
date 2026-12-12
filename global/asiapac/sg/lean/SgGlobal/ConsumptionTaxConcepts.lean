@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Voluntary consumption-tax registration below the compulsory threshold
@@ -16,20 +18,20 @@ Shared R8 concept layer.  Country provisions and official URLs are recorded in
 namespace SgGlobal.ConsumptionTaxConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 
 def registered (allowRegistration : Bool) (g : CanonGlobal) : Bool :=
-  allowRegistration && boolField (companyJ g) "consumptionTaxRegistered"
+  allowRegistration && TaxKernel.K.«consumptionTaxRegistered».bool (companyJ g)
 
 def thresholdTurnover (g : CanonGlobal) : Int :=
-  intField (companyJ g) "consumptionTaxThresholdTurnover"
+  TaxKernel.K.«consumptionTaxThresholdTurnover».int (companyJ g)
 
 /-- GST Act 1993 (Singapore) First Schedule para 1(1)(b), prospective view (IRAS, "Do I need to register for GST":
 "Under the prospective view, expected to be more than $1 million in the next 12 months"). Input
 `company.expectedTaxableTurnoverNext12m`: value of taxable supplies expected in the next 12 months.
 Absent or 0 = prospective test not applied. -/
 def expectedTurnover (g : CanonGlobal) : Int :=
-  intField (companyJ g) "expectedTaxableTurnoverNext12m"
+  TaxKernel.K.«expectedTaxableTurnoverNext12m».int (companyJ g)
 
 def prospective (threshold : Int) (g : CanonGlobal) : Bool :=
   g.entity == .company && expectedTurnover g > threshold
@@ -60,6 +62,7 @@ def dated (threshold : Int) (allowRegistration : Bool) (d : DatedModel) : DatedM
   { base := wrap threshold allowRegistration d.base,
      years := d.years.map (wrap threshold allowRegistration) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard active true { id := "absent", household := { id := "absent" } } == false
 #guard active true { id := "false", entity := .company, household := { id := "false" }, raw := json% {"company": {"consumptionTaxRegistered": false, "consumptionTaxThresholdTurnover": 0}} } == false
 #guard active true { id := "registered", entity := .company, household := { id := "registered" }, raw := json% {"company": {"consumptionTaxRegistered": true}} } == true
@@ -68,5 +71,6 @@ def dated (threshold : Int) (allowRegistration : Bool) (d : DatedModel) : DatedM
 
 end SgGlobal.ConsumptionTaxConcepts
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard SgGlobal.ConsumptionTaxConcepts.prospective 1000000 { id := "p1", entity := .company, household := { id := "p1" }, raw := json% {"company": {"expectedTaxableTurnoverNext12m": 1000001}} } == true
 #guard SgGlobal.ConsumptionTaxConcepts.prospective 1000000 { id := "p0", entity := .company, household := { id := "p0" }, raw := json% {"company": {"expectedTaxableTurnoverNext12m": 1000000}} } == false

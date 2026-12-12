@@ -1,6 +1,6 @@
 import PlGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `PlTax/Social.lean` (namespace PlTax26); only the
+-- Copied from the vendored 1.x `PlTax/Social.lean` by y2026/tools/pit_copy.py (namespace PlTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Social insurance and health contributions

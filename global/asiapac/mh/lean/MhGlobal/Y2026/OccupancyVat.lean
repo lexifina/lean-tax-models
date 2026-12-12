@@ -1,4 +1,6 @@
 import MhGlobal.G2Vat2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MhGlobal.Y2026.OccupancyVat
 open Lean TaxKernel TaxKernel.Global
@@ -12,17 +14,17 @@ def months (facts : Json) (key : String) : Option Int := do
   if number < 0 then none else some number
 
 def treatment (good : Good) (line : Json) (exported : Bool := false) : Treatment := Id.run do
-  let category := strField line "supplyCategory"
-  let sub := strField line "sub"
+  let category := TaxKernel.K.«supplyCategory».str line
+  let sub := TaxKernel.K.«sub».str line
   let residential := category == "residentialLease" || sub == "residentialLease"
   let commercial := category == "commercialLease" || sub == "commercialLease"
   let hotel := good == .hotels || sub == "tenantAccommodation"
   let bare := sub == "unimprovedLand"
   if !residential && !commercial && !hotel && !bare && good != .rent && category != "accommodation" then return .keep
-  let raw := line.getObjVal? "premisesOccupancy"
+  let raw := line.getObjVal? TaxKernel.K.«premisesOccupancy».name
   let facts := raw.toOption.getD (Json.mkObj [])
   if !facts.getObj?.isOk then return .incomplete "rental occupancy facts are malformed"
-  if exported || boolField line "export" || ((facts.getObjVal? "situs").isOk && (strField facts "situs").toUpper != "MH") then
+  if exported || TaxKernel.K.«export».bool line || ((facts.getObjVal? TaxKernel.K.«situs».name).isOk && (TaxKernel.K.«situs».str facts).toUpper != "MH") then
     return .incomplete "the place of supply or a claimed cross-border treatment requires separate facts"
   if ![Good.rent, .hotels, .other].contains good || (residential && commercial) ||
       ((residential || commercial) && hotel) || (bare && (hotel || residential)) ||
@@ -62,9 +64,9 @@ def unresolved : Treatment → Bool
 
 def classified (g : CanonGlobal) : CanonGlobal := Id.run do
   let basket := g.consumption.zipWith (fun spend line =>
-    { spend with good := outputGood spend.good (treatment spend.good line) }) (arrField g.raw "consumption").toList
-  let company := g.raw.getObjValD "company"
-  let pairs := g.company.sales.zip (arrField company "sales").toList
+    { spend with good := outputGood spend.good (treatment spend.good line) }) (TaxKernel.K.«consumption».arr g.raw).toList
+  let company := g.raw.getObjValD TaxKernel.K.«company».name
+  let pairs := g.company.sales.zip (TaxKernel.K.«sales».arr company).toList
   let uncertain := pairs.any fun (item, line) => item.net != 0 && unresolved (treatment item.good line item.exported)
   let sales := pairs.map fun (item, line) =>
     let result := treatment item.good line item.exported
@@ -72,7 +74,7 @@ def classified (g : CanonGlobal) : CanonGlobal := Id.run do
   let inputs := if uncertain then [] else g.company.inputs.zipWith (fun item line =>
     match treatment item.good line with
     | .keep => item
-    | _ => { item with good := .insurance }) (arrField company "inputs").toList
+    | _ => { item with good := .insurance }) (TaxKernel.K.«inputs».arr company).toList
   return { g with consumption := basket, company := { g.company with sales, inputs } }
 
 def active (year : Nat) (date : String) := (dayOfYear? year date).all (fun day => G2Vat2.dv26.periodAt year day != 0)
@@ -83,10 +85,10 @@ def changed : Treatment → Bool
 
 def scopeNotes (g : CanonGlobal) (prior : List String) : List String :=
   let date := (g.str? "date").getD ""
-  let basket := (g.consumption.zip (arrField g.raw "consumption").toList).any fun (item, line) =>
-    active g.year (strField line "date" date) && changed (treatment item.good line)
-  let company := g.raw.getObjValD "company"
-  let supplies := active g.year date && (g.company.sales.zip (arrField company "sales").toList).any fun (item, line) =>
+  let basket := (g.consumption.zip (TaxKernel.K.«consumption».arr g.raw).toList).any fun (item, line) =>
+    active g.year (TaxKernel.K.«date».str line date) && changed (treatment item.good line)
+  let company := g.raw.getObjValD TaxKernel.K.«company».name
+  let supplies := active g.year date && (g.company.sales.zip (TaxKernel.K.«sales».arr company).toList).any fun (item, line) =>
     changed (treatment item.good line item.exported)
   prior.map fun note =>
     if basket && note.startsWith "5111 Consumption tax (12 %): every basket line" then
@@ -97,19 +99,19 @@ def scopeNotes (g : CanonGlobal) (prior : List String) : List String :=
 
 def notes (g : CanonGlobal) : List String := Id.run do
   let date := (g.str? "date").getD ""
-  let basket := (g.consumption.zip (arrField g.raw "consumption").toList).zipIdx.filterMap fun ((item, line), index) => do
-    if !active g.year (strField line "date" date) || item.amount == 0 then none else
+  let basket := (g.consumption.zip (TaxKernel.K.«consumption».arr g.raw).toList).zipIdx.filterMap fun ((item, line), index) => do
+    if !active g.year (TaxKernel.K.«date».str line date) || item.amount == 0 then none else
       let .incomplete reason := treatment item.good line | none
       return s!"Consumption tax, rental purchase {index + 1} (§910, Second Schedule): {reason}; tax on this line is not computed."
   if g.entity != .company || !active g.year date || g.company.sales.isEmpty ||
-      (g.company.turnover < 300000 && !boolField (g.raw.getObjValD "company") "consumptionTaxRegistered") then return basket
-  let company := g.raw.getObjValD "company"
-  let sales := (g.company.sales.zip (arrField company "sales").toList).zipIdx.filterMap fun ((item, line), index) => do
+      (g.company.turnover < 300000 && !TaxKernel.K.«consumptionTaxRegistered».bool (g.raw.getObjValD TaxKernel.K.«company».name)) then return basket
+  let company := g.raw.getObjValD TaxKernel.K.«company».name
+  let sales := (g.company.sales.zip (TaxKernel.K.«sales».arr company).toList).zipIdx.filterMap fun ((item, line), index) => do
     let .incomplete reason := treatment item.good line item.exported | none
     if item.net == 0 then none else return s!"Consumption tax, rental sale {index + 1} (§910, Second Schedule): {reason}; output tax on this sale is not computed."
   if !sales.isEmpty && g.company.inputs.any (fun item => item.net != 0) then
     return basket ++ sales ++ ["Consumption tax (§§930–931): the rental output mix is unresolved; input credit is not computed rather than assuming an allocation."]
-  let inputs := (g.company.inputs.zip (arrField company "inputs").toList).zipIdx.filterMap fun ((item, line), index) => Id.run do
+  let inputs := (g.company.inputs.zip (TaxKernel.K.«inputs».arr company).toList).zipIdx.filterMap fun ((item, line), index) => Id.run do
     if item.net == 0 then return none
     match treatment item.good line with
     | .standard | .incomplete _ => return some s!"Consumption tax, rental input {index + 1} (§§930–931): credit is not computed without a determined taxable acquisition, tax paid, creditable use and supporting documentation."

@@ -1,4 +1,6 @@
 import RuGlobal.GiftProperty
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Resident fixed-profit CFC election, 2025/2026: Tax Code227.2(2),210(2.1)(8),
 224(1),225(1),232(1),309.1(11). Official versions, original words and conditions:
@@ -20,18 +22,18 @@ def fixedBase (n : Nat) : Int :=
   else if n < 5 then 52718000 + ((n : Int) - 2) * 22727300 else 120899900
 
 def active (g : CanonGlobal) (i : Nat) : Bool :=
-  let a := (arr (hhJ g) "adults")[i]?.getD Json.null
-  flag a "cfcFixedProfit" && (companyCount a).isSome
+  let a := ((TaxKernel.K.«adults».arr (hhJ g)).toList)[i]?.getD Json.null
+  TaxKernel.K.«cfcFixedProfit».bool a && (companyCount a).isSome
 
 /-- Existing ordinary wage/rent base; other income combinations remain unresolved. -/
 def bases (m : GlobalModel) (g : CanonGlobal) (i : Nat) : Option (Int × Int) :=
   if g.entity == .company || !RuGlobal.GiftProperty.inYear g || !active g i ||
       !RuGlobal.GiftProperty.ordinary g i then none else
   let c := m.route g
-  if !(arr (hhJ g) "children").isEmpty || c.interest != 0 || c.rentalIncome < 0 ||
+  if !((TaxKernel.K.«children».arr (hhJ g)).toList).isEmpty || c.interest != 0 || c.rentalIncome < 0 ||
       !c.adults.all (fun a => a.selfEmployment == 0 && a.pension == 0 && a.wages >= 0) ||
       !g.incomes.all (fun r => r.kind == .dividend || r.kind == .rent) then none else
-  let a := (arr (hhJ g) "adults")[i]?.getD Json.null
+  let a := ((TaxKernel.K.«adults».arr (hhJ g)).toList)[i]?.getD Json.null
   match companyCount a, c.adults[i]? with
   | some n, some adult =>
     let rent := if c.adults.length == 1 then c.rentalIncome else
@@ -64,7 +66,7 @@ def notes (m : GlobalModel) (g : CanonGlobal) : List String :=
     if !active g i then none else
     if (bases m g i).isSome then
       some (s!"1100 Fixed CFC adult {i + 1}: supplied count and valid applicable election; resident wage/rent profile, no child deductions or other ordinary-income families; fixed base has no CFC foreign-tax credit.")
-    else some (s!"1100 Fixed CFC adult {i + 1}: year/status or other ordinary-income/deduction profile unresolved; prior CFC computation retained without certification (incomplete)")
+    else some (s!"1100 Fixed CFC adult {i + 1}: year/status or other ordinary-income/deduction profile unresolved; prior CFC computation retained without certification (grade C)")
 
 def model (m : GlobalModel) : GlobalModel :=
   { m with

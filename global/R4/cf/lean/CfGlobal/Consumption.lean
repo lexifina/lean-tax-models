@@ -1,9 +1,10 @@
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
-# Central African Republic 2025: VAT (5111) and excises (5121) (generated from `R4/specs/cf.json` over the targeted generator and VAT scope config)
+# Central African Republic 2025: VAT (5111) and excises (5121) (generated from `R4/specs/cf.json` by `owners/CF/generators/gen_vat_scope.py` over the targeted generator and VAT scope config)
 
-Sources: Code général des impôts, édition officielle mise à jour 2023; LF 2025 OCR pages 1-60 (`lf2025.ocr1-60.txt`).
+Sources: Code général des impôts, édition officielle mise à jour 2023 (`world/B08-central-africa-fr/cf/law/cgi2023.txt`); LF 2025 OCR pages 1-60 (`lf2025.ocr1-60.txt`).
 
 LF 2025 art. 10, CGI art. 249: "Les opérations de composition, d’impression, d’importation, de ventes de journaux et périodiques y compris les recettes de publicité" and "30 Produits pharmaceutiques" are exempt. LF 2024 art. 10, CGI art. 257: "Taux général : 19%" and "Taux réduit de 5%" for specified goods; the food category cannot distinguish the statutory list. LF 2026 art. 3 continues existing taxes subject to its provisions; other amendments have not been exhausted. Generic medicines lack a tariff classification and are uncomputed.
 
@@ -19,6 +20,9 @@ def vatX : Vat :=
     classOf := fun gd => match gd with
       | .newspapers => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatX_valid : TaxKernel.Global.Vat.wf vatX = true := by decide
 
 /-- Aggregate categories lack facts needed to distinguish applicable VAT treatment. -/
 def vatUnclassified (good : Good) : Bool :=
@@ -56,6 +60,7 @@ def vat : Family :=
 
 
 -- the standard rate as printed: 19 % inside a tax-inclusive 11900
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatX.embedded { good := .other, amount := 11900 } == 1900
 #guard vatX.embedded { good := .newspapers, amount := 10000 } == 0
 

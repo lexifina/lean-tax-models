@@ -2,16 +2,19 @@ import ChGlobal.Pit
 import ChGlobal.RegionalWealth
 import ChGlobal.VaudEstate
 import ChGlobal.ZhMunicipal
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Switzerland 2025, Kanton and Stadt Zürich: Vermögenssteuer and Kapitalsteuer (4200), Erbschafts- und
 Schenkungssteuer (4300)
 
 There is no federal wealth or inheritance tax; the reference municipality is the City of Zürich.
-Sources: Steuergesetz ZH (LS 631.1), zhlex Nachtrag 127 (pages "1. 1. 25 - 127");
+Sources: Steuergesetz ZH (LS 631.1), zhlex Nachtrag 127 (pages "1. 1. 25 - 127", `ch/law/stgzh_127.pdf`);
 Erbschafts- und Schenkungssteuergesetz ZH (LS 632.1), zhlex Nachtrag 71 (pages "1. 1. 11 - 71", the version still
-in force: the zhlex version list shows no later Nachtrag); Steuerfüsse 2025 from the ESTV
-Steuerrechner TaxRates (FortuneRateCanton 98, FortuneRateCity 119).
+in force: the zhlex version list shows no later Nachtrag; `ch/law/eschg_zh_071.pdf`); Steuerfüsse 2025 from the ESTV
+Steuerrechner TaxRates (FortuneRateCanton 98, FortuneRateCity 119; `ch/law/estv_taxrates_2025_zh8001.json`).
 * **StG ZH § 47 (1)** Grundtarif: 0 ‰ for the first Fr. 80 000, ½ ‰ the next 238 000, 1 ‰ 399 000, 1½ ‰ 636 000,
   2 ‰ 956 000, 2½ ‰ 953 000, 3 ‰ above 3 262 000; **(2)** Verheiratetentarif: 159 000, 239 000, 397 000, 637 000,
   955 000, 955 000, above 3 342 000.
@@ -28,7 +31,13 @@ namespace ChGlobal.Wealth
 open TaxKernel TaxKernel.Global
 
 def vermGrund : WealthTax := { name := "Vermögenssteuer Zürich", sched := Schedule.ofList [(0, 0), (80000, 5), (318000, 10), (717000, 15), (1353000, 20), (2309000, 25), (3262000, 30)] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vermGrund_valid : TaxKernel.Global.WealthTax.wf vermGrund = true := by decide
 def vermVerh : WealthTax := { vermGrund with sched := Schedule.ofList [(0, 0), (159000, 5), (398000, 10), (795000, 15), (1432000, 20), (2387000, 25), (3342000, 30)] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vermVerh_valid : TaxKernel.Global.WealthTax.wf vermVerh = true := by decide
 /-- StG ZH § 47 (1) Grundtarif, (2) Verheiratetentarif. -/
 def vermTarif (married : Bool) : WealthTax := if married then vermVerh else vermGrund
 /-- einfache Steuer x Steuerfuss (percent). -/
@@ -45,7 +54,7 @@ FortuneSimpleTax is rounded separately and must not be multiplied as an intermed
 https://swisstaxcalculator.estv.admin.ch/delegate/ost-integration/v1/lg-proxy/operation/c3b67379_ESTV/API_calculateSimpleTaxes
 This convention matched all296 preregistered DEV responses; holdout responses were not inspected. -/
 def wealthMarried25 (g : CanonGlobal) : Bool :=
-  g.household.married || boolField g.raw "wealthChildTariff" ||
+  g.household.married || TaxKernel.K.«wealthChildTariff».bool g.raw ||
     (g.household.adults.length == 1 && g.household.children.any (fun c => decide (c.age < 18)))
 def vermBase25 (married : Bool) (as : List Asset) : Int :=
   toMultiple .down 1000 ((vermTarif married).base as)
@@ -56,9 +65,9 @@ def vermSteuer25 (married : Bool) (pct : Int) (as : List Asset) : Int :=
 establish a Zürich wealth assessment. After supported regional routes
 decline, retain Zürich only for canton absent or explicit ZH.
 Jurisdiction text compared in official 2025/2026 editions; no annual
-tariff figure changed. Provenance and conditions-/
+tariff figure changed. Provenance and conditions: owners/CH/FIXES.md. -/
 def wealthZurichRequested (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "canton" with
+  match g.raw.getObjVal? TaxKernel.K.«canton».name with
   | .error _ => true
   | .ok _ => (g.raw.getObjValAs? String "canton").toOption == some "ZH"
 
@@ -85,11 +94,11 @@ https://webcalc.services.zh.ch/ZH-Web-Calculators/calculators/INCOME_ASSETS/calc
 2025 response SHA256 df702ebe4cf7059e88fa2636098a7e345081926a431cbda08a5e8e8ad70542be.
 Church tax is outside this municipal/school assessment. -/
 def zhUsterMunicipalData (g : CanonGlobal) : Option (Int × String) :=
-  if strField g.raw "municipality" != "198" || (g.year != 2025 && g.year != 2026) then none
+  if TaxKernel.K.«municipality».str g.raw != "198" || (g.year != 2025 && g.year != 2026) then none
   else
-    let district := strField g.raw "zhSchoolDistrict"
+    let district := TaxKernel.K.«zhSchoolDistrict».str g.raw
     if district == "2" then some (110, "Uster (Schulgebiet 2)") -- STFUSS2025/2026 "Total ohne Kirchen", "2.":110%.
-    else if district == "1" || (district == "" && strField g.raw "chCity" == "Uster") then
+    else if district == "1" || (district == "" && TaxKernel.K.«chCity».str g.raw == "Uster") then
       some (112, "Uster (Schulgebiet 1)") -- STFUSS2025/2026 "Total ohne Kirchen", "1.":112%.
     else none
 
@@ -102,8 +111,8 @@ The held official INCOME_ASSETS responses select Winterthur125% in2025/2026.
 The route requires matching canton, municipality and chCity; code-only inputs use
 existing lookup. Neither the §47 tariff nor final monetary convention changes here. -/
 def zhNamedMunicipalData (g : CanonGlobal) : Option (Int × String) :=
-  if strField g.raw "canton" == "ZH" && strField g.raw "municipality" == "230" &&
-      strField g.raw "chCity" == "Winterthur" && (g.year == 2025 || g.year == 2026) then
+  if TaxKernel.K.«canton».str g.raw == "ZH" && TaxKernel.K.«municipality».str g.raw == "230" &&
+      TaxKernel.K.«chCity».str g.raw == "Winterthur" && (g.year == 2025 || g.year == 2026) then
     some (125, "Winterthur") -- ZH StG§188; STFUSS2025/2026 "Total ohne Kirchen":125%.
   else none
 
@@ -116,8 +125,8 @@ Modified31March2026; SHA2563f84e8cf4237b523e4ea72214b129c18e8ac0f8befb07ffa467e6
 StG§2(1) defines the statutory-rate calculation as the simple Staatssteuer;
 §188 states its municipal percentage. Existing fractional/final conventions apply. -/
 def zhDietikonMunicipalData (g : CanonGlobal) : Option (Int × String) :=
-  if strField g.raw "canton" == "ZH" && strField g.raw "municipality" == "243" &&
-      strField g.raw "chCity" == "Dietikon" && (g.year == 2025 || g.year == 2026) then
+  if TaxKernel.K.«canton».str g.raw == "ZH" && TaxKernel.K.«municipality».str g.raw == "243" &&
+      TaxKernel.K.«chCity».str g.raw == "Dietikon" && (g.year == 2025 || g.year == 2026) then
     some (121, "Dietikon") -- ZH StG§188; STFUSS2025/2026 "Total ohne Kirchen":121%.
   else none
 
@@ -130,7 +139,7 @@ def zhMunicipalData (g : CanonGlobal) : Option (Int × String) :=
     | none =>
       match zhNamedMunicipalData g with
       | some value => some value
-      | none => ChGlobal.ZhMunicipal.data g.year (strField g.raw "municipality")
+      | none => ChGlobal.ZhMunicipal.data g.year (TaxKernel.K.«municipality».str g.raw)
 
 def zhMunicipalPct (g : CanonGlobal) : Int :=
   match zhMunicipalData g with
@@ -154,14 +163,14 @@ def wealthCharges (g : CanonGlobal) : List Charge :=
     let m := if g.year == 2025 then wealthMarried25 g else g.household.married
     [charge .wealth "Vermögenssteuer Zürich (Staat)" ((vermTarif m).netWealth g.assets) (fun _ => if g.year == 2025 then vermBase25 m g.assets else (vermTarif m).base g.assets) (fun _ => if g.year == 2025 then vermSteuer25 m 98 g.assets else vermSteuer m 98 g.assets)
        (event := "31 December 2025") (level := .state) (statute := "StG ZH § 47 (1)/(2); Steuerfuss Kanton 98 % (2025)"),    charge .wealth (zhMunicipalName g) ((vermTarif m).netWealth g.assets) (fun _ => if g.year == 2025 then vermBase25 m g.assets else (vermTarif m).base g.assets) (fun _ => if g.year == 2025 then vermSteuer25 m (zhMunicipalPct g) g.assets else vermSteuer m (zhMunicipalPct g) g.assets)
-       (event := "31 December 2025") (level := .local) (statute := s!"StG ZH §§2,47,187-188; municipal coefficient {zhMunicipalPct g}% ({g.year}); BFS{strField g.raw "municipality"}; Kanton Zürich STFUSS annual publication, no church tax")]
+       (event := "31 December 2025") (level := .local) (statute := s!"StG ZH §§2,47,187-188; municipal coefficient {zhMunicipalPct g}% ({g.year}); BFS{TaxKernel.K.«municipality».str g.raw}; Kanton Zürich STFUSS annual publication, no church tax")]
 
 def wealthUncomputedNotes (g : CanonGlobal) (computed : List Charge) : List String :=
   if (g.year != 2025 && g.year != 2026) || g.entity == .company ||
       g.assets.isEmpty || wealthZurichRequested g || !computed.isEmpty then [] else
     let stated := (g.raw.getObjValAs? String "canton").toOption.getD ""
     let cc := if stated.isEmpty then "invalid canton" else stated
-    [s!"4200 {cc}: no supported household wealth assessment for municipality {strField g.raw "municipality"} and the supplied valuation, input-basis and cap facts in {g.year}; no wealth amount computed."]
+    [s!"4200 {cc}: no supported household wealth assessment for municipality {TaxKernel.K.«municipality».str g.raw} and the supplied valuation, input-basis and cap facts in {g.year}; no wealth amount computed."]
 
 /-- ESchG §§11,21,23: (allowance, factor). The dispatcher requires a specific
 relationship class for positive assessments; see owners/CH/BE_NE_ZH_CLASS_SOURCE.md. -/
@@ -175,6 +184,9 @@ def eschgClass (r : Relation) : Option (Int × Int) :=
 
 /-- ESchG § 22 (1) Grundtarif; (2) 6 % of the whole amount above Fr. 1 500 000. -/
 def grundtarif : Schedule := Schedule.ofList [(0, 200), (30000, 300), (90000, 400), (180000, 500), (360000, 600), (840000, 700)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem grundtarif_valid : TaxKernel.Schedule.wf grundtarif = true := by decide
 def einfacheEsch (x : Int) : Int := if x > 1500000 then divR .down (600 * x) BP else grundtarif.tax {} x
 def eschgBase (t : Transfer) : Int := match eschgClass t.relation with | none => 0 | some (fb, _) => pos (t.statutoryValue - fb)
 /- ESchG §22 percentage tariff and §23 multiplier apply before final integer-currency
@@ -221,7 +233,7 @@ are exempt independently of §11(1)(d)'s small-receipt income/wealth condition.
 Accept a nonnegative entire ordinary spouse acquisition also at CHF1000 or
 below; other small receipts retain the missing recipient-facts guard.
 §11 compared unchanged in official versions4342 (Jan-May2025) and4406
-(June2025 through current2026); provenance
+(June2025 through current2026); provenance in owners/CH/FIXES.md.
 Earlier gifts within five years (§6) are excluded unless that assessment fact
 is represented. This is the canton component; no new municipal charge.
 https://srl.lu.ch/api/de/versions/4406/pdf_file_with_annexes -/
@@ -369,7 +381,7 @@ ordinary non-needy assessment conditions; no inferred partial/special treatment.
 Official URL, version, quotes, hash and conditions: Y26D/sources/gr_assessment_source.json. -/
 def grAssessedRequested (g : CanonGlobal) : Bool :=
   if (g.year != 2025 && g.year != 2026) ||
-      !(g.raw.getObjVal? "grEstateOrdinaryAssessmentConfirmed").isOk then false else
+      !(g.raw.getObjVal? TaxKernel.K.«grEstateOrdinaryAssessmentConfirmed».name).isOk then false else
   match (g.raw.getObjValAs? (Array Lean.Json) "transfers").toOption with
   | some ts => ts.size == 1 && ((ts[0]?.getD Lean.Json.null).getObjValAs? String "taxCanton").toOption == some "GR"
   | none => false
@@ -460,7 +472,7 @@ def aiEstateCharges25 (g : CanonGlobal) : List Charge :=
 3822 (2026), operative text equal; both read26November2026. Art.153 grants
 the listed parent/partner classes "Fr. 25 000.–", remaining recipients
 "Fr. 10 000.–". Art.154 states "10 Prozent" for its parent/partner list,
-"20 Prozent" for its list, "30 Prozent für die
+"20 Prozent" for its sibling/in-law/grandparent list, "30 Prozent für die
 übrigen Empfänger". Full lists and all conditions are retained in
 Y26D/sources/ch_ai_sg_law_read.json. Art.317 indexes income, not inheritance.
 The existing represented relationships, exemptions and arithmetic are
@@ -936,7 +948,7 @@ is a separate inputfact, tgOccasionGift=true. Absent that assertion the
 requested assessment is an ordinary gift. Standing provision since1Jan2013,
 current officialversion2190 readforboth2025/2026; URL/hash above. -/
 def tgOccasionGift (g : CanonGlobal) : Bool :=
-  let j := ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[])[0]?.getD Lean.Json.null
+  let j := ((g.raw.getObjValD TaxKernel.K.«transfers».name).getArr?.toOption.getD #[])[0]?.getD Lean.Json.null
   (j.getObjValAs? Bool "tgOccasionGift").toOption == some true
 
 def statedTgEstate (g : CanonGlobal) : Bool :=
@@ -965,7 +977,7 @@ Ordinary cantonal assessment on supplied statutory value only. Art.4jurisdiction
 explicit, no prioraggregation, donor-paidgrossup, business/home valuation,
 charity reciprocity, education/support/moralduty exemption or otherRelative
 subclass inferred. RegulationSHR643.111 current1694 since2010 read beside act;
-source dates/full original clauses/conditions -/
+source dates/full original clauses/conditions in owners/CH/FIXES.md. -/
 def shEstateBase (t : Transfer) : Int :=
   pos (t.statutoryValue - if t.relation == .parent then 30000 else 10000)
 
@@ -1005,7 +1017,7 @@ Art.3 explicit jurisdiction, Art.24 no prior transfers. Supplied statutory value
 Art.22 debt/cost and other special valuation stages not recomputed. Art.25
 cohabitation/step/foster conditions and Art.13 occasion-gift/household-goods
 exemptions not inferred; qualifying exemptions may be supplied through existing
-estateTaxExempt. Source dates, original clauses and conditions-/
+estateTaxExempt. Source dates, original clauses and conditions: owners/CH/FIXES.md. -/
 def frEstateBase (t : Transfer) : Int := pos (t.statutoryValue - 5000)
 
 def frEstateTax (t : Transfer) : Int :=
@@ -1038,7 +1050,7 @@ rawSHA58e2ead2e2b4f9b5f945385f823e45219e629624ab972a3259b526f3c1f3b063.
 Ordinary cantonal recipient assessment. §§1-3 explicit jurisdiction; §12(3)
 no prior transfers. Supplied statutory net value (§§13,15); special property,
 business, cohabitation and step/foster facts not inferred. Charity and
-ambiguous otherRelative excluded. Full conditions-/
+ambiguous otherRelative excluded. Full conditions: owners/CH/FIXES.md. -/
 def blEstateBase (t : Transfer) : Int :=
   let allowance : Int := match t.relation with
     | .sibling => 30000
@@ -1075,16 +1087,16 @@ Art154(1)(f): "il coniuge ... gli ascendenti e discendenti in linea diretta" exe
 Art155(2): "i primi 10'000 franchi netti all'anno ... da parte di un singolo
 disponente o donante" exempt. Art164(2): "Le frazioni di sostanza inferiori
 a 100 franchi non sono computate." Art164(a) marginal tariff, full original
-table quoted beside its figures Art164(b) siblings:
+table quoted beside its figures in owners/CH/FIXES.md. Art164(b) siblings:
 "1.0 15.5%", nieces/nephews: "1.3 18.5%", non-relatives: "3.0 35.0%".
 Cap applies to the taxable net transfer, independently confirmed on2025/2026
 official TI public form:500000 ordinary non-relative ->490000 taxable,
 171500 due; ESTV development referee instead returns175000. Do not fit that
 disagreement. Official form100000 sibling ->7012.50; whole-CHF output half up.
-https://www4.ti.ch/index.php?id=151446&tag=1 (read26Nov2026).
+https://www4.ti.ch/index.php?id=151446&tag=1 (read26Nov2026, no CAPTCHA field).
 Ordinary recipient assessment; explicit canton, no prior transfers or special
 business/property facts. Supplied statutory net value; other stages excluded.
-Sources, response hashes and all conditions-/
+Sources, response hashes and all conditions: owners/CH/FIXES.md. -/
 def tiEstateBase (t : Transfer) : Int :=
   toMultiple .down 100 (pos (t.statutoryValue - 10000))
 
@@ -1092,6 +1104,9 @@ def tiEstateSchedule : Schedule := Schedule.ofList
   [(0,595),(10000,680),(30000,765),(50000,850),(75000,935),
    (100000,1020),(150000,1105),(225000,1233),(300000,1403),
    (425000,1573),(675000,1785)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tiEstateSchedule_valid : TaxKernel.Schedule.wf tiEstateSchedule = true := by decide
 
 def tiEstateTax (t : Transfer) : Int :=
   if t.relation == .spouse || t.relation == .parent || t.relation == .child ||
@@ -1139,8 +1154,8 @@ the Vermögensanfall is the amount before that allowance, so the surcharge class
 itself and the rate is applied to the amount after the allowance. A sibling without `glSiblingKind` is taken as a
 full sibling (art. 127 (1) b, 4,0 %); "half" gives class 3 (5,0 %). -/
 def glSiblingKind (g : CanonGlobal) : String :=
-  match (g.raw.getObjValD "transfers").getArr?.toOption with
-  | some a => strField (a[0]?.getD Lean.Json.null) "glSiblingKind"
+  match (g.raw.getObjValD TaxKernel.K.«transfers».name).getArr?.toOption with
+  | some a => TaxKernel.K.«glSiblingKind».str (a[0]?.getD Lean.Json.null)
   | none => ""
 
 def glEstateExempt (t : Transfer) : Bool :=
@@ -1194,7 +1209,7 @@ dans le courant de la même année civile"; above this amount the whole gift
 is taxable. Art.31(4): "Les parts revenant aux autres héritiers et aux
 légataires sont exonérées si elles sont inférieures àCHF10'000.-".
 Both2025/2026 use these fixed statutory amounts. Official current operative
-article pages, hashes, year proof and conditions:;
+article pages, hashes, year proof and conditions: owners/CH/FIXES.md;
 https://www.vd.ch/etat-droit-finances/impots/impots-pour-les-individus/les-impots-les-differents-types-dimpots/autres-impots/successions-et-donations/la-loi/articles-de-la-loi-commentes/article-16-lmsd
 Only recipient sibling/niece-nephew/unrelated, one stated net acquisition,
 no prior transfers, business or home values. Larger acquisitions retain
@@ -1218,11 +1233,11 @@ a request to apply the Zürich tariff. Retain the Zürich default only when
 taxCanton is absent, or explicitly ZH; an uncomputed stated canton receives
 an assessment note instead. Both year modules use this succession dispatcher.
 Held official ESchG LS632.1 Nachtrag71, §2, unchanged annual fixed tariff;
-source hash, operative words and conditions -/
+source hash, operative words and conditions in owners/CH/FIXES.md. -/
 def eschgZurichRequested (g : CanonGlobal) (i : Nat) : Bool :=
-  match ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[])[i]? with
+  match ((g.raw.getObjValD TaxKernel.K.«transfers».name).getArr?.toOption.getD #[])[i]? with
   | none => true
-  | some j => match j.getObjVal? "taxCanton" with
+  | some j => match j.getObjVal? TaxKernel.K.«taxCanton».name with
     | .error _ => true
     | .ok _ => (j.getObjValAs? String "taxCanton").toOption == some "ZH"
 
@@ -1249,7 +1264,7 @@ LCACant D3 07 Art.4(a)(b): "110 centimes, par franc et fraction de franc".
 The 2019 act has "Modification : néant" in its fetched current text;
 this standing rate applies to both 2025 and 2026, not an indexed annual amount.
 Original official LDS/LDE current21March2026 tariff articles unchanged since2004:
-(SHA fcc682c4a6ee48cc1d48e9762a05102d8246b9f615837807b3f2f6f9fd2a8825),
+owners/CH/sources/ge_succession_law.meta.json (SHA fcc682c4a6ee48cc1d48e9762a05102d8246b9f615837807b3f2f6f9fd2a8825),
 ge_registration_law.meta.json (SHA605d25b8caa72818ba80c7058c50bb348df1c50e66ec1333937b6666a7d0aea3).
 https://silgeneve.ch/legis/program/books/rsg/htm/rsg_d3_07.htm
 SHA84d291715c6c06d1fb6cec0a8df0b2ac8862042f9fd8134cea7d97efbaa68819.
@@ -1283,9 +1298,9 @@ def geEstateTax (t : Transfer) : Int :=
 def statedGeEstate (g : CanonGlobal) : Bool :=
   statedEstateCanton25 g "GE" && g.transfers.all (fun t =>
     t.relation == .sibling || t.relation == .nieceNephew || t.relation == .unrelated) &&
-  let j := ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[])[0]?.getD Lean.Json.null
-  let donorDomicile := strField j "donorDomicile"
-  let estatePlace := strField j "successionOpenedCanton"
+  let j := ((g.raw.getObjValD TaxKernel.K.«transfers».name).getArr?.toOption.getD #[])[0]?.getD Lean.Json.null
+  let donorDomicile := TaxKernel.K.«donorDomicile».str j
+  let estatePlace := TaxKernel.K.«successionOpenedCanton».str j
   (donorDomicile.isEmpty || donorDomicile == "GE") &&
   (estatePlace.isEmpty || estatePlace == "GE") &&
   (j.getObjValAs? Bool "geNonresident").toOption != some true &&
@@ -1304,7 +1319,7 @@ Art.31(4): "exonérées si elles sont inférieures à CHF10'000 ... par bénéfi
 Art.16(1)(c): "donations égales ou inférieures à10'000francs ... cumulées
 ... même année civile". Above the threshold the whole amount is assessed.
 Art.30: "valeur nette ... à chaque héritier, légataire ou donataire".
-Officialcurrent pages/URLs/hashes:;
+Officialcurrent pages/URLs/hashes: owners/CH/sources/vd_lmsd_article16/30/31/34/35/36.meta.json;
 originaltablequotes: ownch/vd_tariff_transcription.md.
 One suppliednetvalue, no priorgifts or business/home specialvaluation;
 declared art.36foreignreduction andart.16education/support excluded.
@@ -1326,7 +1341,7 @@ def statedVdOrdinaryEstate (g : CanonGlobal) : Bool :=
      (t.kind == .inheritance && t.statutoryValue <= 1000000) ||
      ChGlobal.VaudEstate.childTableAvailable
        (toMultiple .down 1000 (pos t.statutoryValue)))) &&
-  let j := ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[])[0]?.getD Lean.Json.null
+  let j := ((g.raw.getObjValD TaxKernel.K.«transfers».name).getArr?.toOption.getD #[])[0]?.getD Lean.Json.null
   (j.getObjValAs? Bool "vdForeignReduction").toOption != some true
   && (j.getObjValAs? Bool "vdEducationSupport").toOption != some true
 
@@ -1411,14 +1426,14 @@ def zhRepeatedGifts (g : CanonGlobal) : Bool :=
     t.kind == .gift && eschgZurichRequested g i).length > 1
 
 def zhGiftGroupFactsComplete (g : CanonGlobal) : Bool :=
-  let raw := (g.raw.getObjValD "transfers").getArr?.toOption.getD #[]
+  let raw := (g.raw.getObjValD TaxKernel.K.«transfers».name).getArr?.toOption.getD #[]
   zhRepeatedGifts g && raw.size == g.transfers.length &&
   (g.transfers.zipIdx.all fun (t,i) =>
     let a := (raw[i]?).getD Lean.Json.null
     t.kind == .gift && t.relation == .unrelated && t.statutoryValue > 0 && t.prior.isEmpty &&
-    eschgZurichRequested g i && strField a "donorDomicile" == "ZH" &&
-    !((strField a "donorId").isEmpty) && !((strField a "recipientId").isEmpty) &&
-    (strField a "date").startsWith (toString g.year ++ "-") &&
+    eschgZurichRequested g i && TaxKernel.K.«donorDomicile».str a == "ZH" &&
+    !((TaxKernel.K.«donorId».str a).isEmpty) && !((TaxKernel.K.«recipientId».str a).isEmpty) &&
+    (TaxKernel.K.«date».str a).startsWith (toString g.year ++ "-") &&
     (a.getObjValAs? Bool "zhGiftAggregationFactsComplete").toOption == some true &&
     (a.getObjValAs? Bool "zhGiftOrdinaryCash").toOption == some true &&
     (a.getObjValAs? Bool "zhGiftFullCantonalLiability").toOption == some true &&
@@ -1432,23 +1447,23 @@ separate declares exactly two chronologically ordered records, first already
 separately assessed and second not assessed. No reopening or payment credit
 is computed. The displayed year total includes the first existing liability. -/
 def zhGiftGroupProfileComplete (g : CanonGlobal) : Bool :=
-  let raw := (g.raw.getObjValD "transfers").getArr?.toOption.getD #[]
+  let raw := (g.raw.getObjValD TaxKernel.K.«transfers».name).getArr?.toOption.getD #[]
   let first := (raw[0]?).getD Lean.Json.null
   let second := (raw[1]?).getD Lean.Json.null
   zhGiftGroupFactsComplete g &&
-    ((strField g.raw "zhGiftAssessmentMode" == "joint" &&
+    ((TaxKernel.K.«zhGiftAssessmentMode».str g.raw == "joint" &&
       raw.all fun a => (a.getObjValAs? Bool "zhGiftAlreadyAssessed").toOption == some false) ||
-     (strField g.raw "zhGiftAssessmentMode" == "separate" && raw.size == 2 &&
+     (TaxKernel.K.«zhGiftAssessmentMode».str g.raw == "separate" && raw.size == 2 &&
       (first.getObjValAs? Bool "zhGiftAlreadyAssessed").toOption == some true &&
       (second.getObjValAs? Bool "zhGiftAlreadyAssessed").toOption == some false &&
-      strField first "date" < strField second "date"))
+      TaxKernel.K.«date».str first < TaxKernel.K.«date».str second))
 
 def zhGiftSamePersons (g : CanonGlobal) (i k : Nat) : Bool :=
-  let raw := (g.raw.getObjValD "transfers").getArr?.toOption.getD #[]
+  let raw := (g.raw.getObjValD TaxKernel.K.«transfers».name).getArr?.toOption.getD #[]
   let a := (raw[i]?).getD Lean.Json.null
   let b := (raw[k]?).getD Lean.Json.null
-  strField a "donorId" == strField b "donorId" &&
-    strField a "recipientId" == strField b "recipientId"
+  TaxKernel.K.«donorId».str a == TaxKernel.K.«donorId».str b &&
+    TaxKernel.K.«recipientId».str a == TaxKernel.K.«recipientId».str b
 
 def zhGiftGroupCharges (g : CanonGlobal) : List Charge :=
   (g.transfers.zipIdx.filter fun (_,i) =>
@@ -1493,7 +1508,7 @@ def zhGiftAggregationIssues (g : CanonGlobal) : List Lean.Json :=
 
 def eschgCharges (g : CanonGlobal) : List Charge :=
   if zhGiftGroupProfileComplete g then
-    (if strField g.raw "zhGiftAssessmentMode" == "separate" then
+    (if TaxKernel.K.«zhGiftAssessmentMode».str g.raw == "separate" then
       zhGiftSeparateCharges g else zhGiftGroupCharges g) else
   if grAssessedRequested g then grAssessedCharges25 g else
   if statedVdOrdinaryEstate g then vdOrdinaryEstateCharges g else
@@ -1526,7 +1541,7 @@ def eschgCharges (g : CanonGlobal) : List Charge :=
 
 def eschgUncomputedNotes (g : CanonGlobal) : List String :=
   if (g.year != 2025 && g.year != 2026) || eschgSupportedRoute g then [] else
-    ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).toList.zipIdx.filterMap fun (j,i) =>
+    ((g.raw.getObjValD TaxKernel.K.«transfers».name).getArr?.toOption.getD #[]).toList.zipIdx.filterMap fun (j,i) =>
       if eschgZurichComputed g i then none else
         let stated := (j.getObjValAs? String "taxCanton").toOption.getD ""
         let cc := if eschgZurichRequested g i then "ZH" else
@@ -1534,7 +1549,7 @@ def eschgUncomputedNotes (g : CanonGlobal) : List String :=
         let zgSmallGift := match g.transfers[i]? with
           | some t => t.kind == .gift && t.statutoryValue <= 5000
           | none => false
-        let detail := if strField j "relation" != "otherRelative" then "" else
+        let detail := if TaxKernel.K.«relation».str j != "otherRelative" then "" else
           if stated == "GR" then
             " The recipient's parental or other tax stem is not specified." else
           if (stated == "ZG" && !zgSmallGift) || stated == "NW" || stated == "UR" ||
@@ -1542,7 +1557,7 @@ def eschgUncomputedNotes (g : CanonGlobal) : List String :=
               stated == "AI" || stated == "SG" || stated == "AR" ||
               stated == "BE" || stated == "NE" || cc == "ZH" then
             " The recipient's specific statutory relationship class is not specified." else ""
-        some s!"4300 {cc}: transfer {i+1} ({strField j "kind"}, {strField j "relation"}) has no supported cantonal assessment for the supplied valuation, history and relationship facts in {g.year}; no inheritance/gift amount computed.{detail}"
+        some s!"4300 {cc}: transfer {i+1} ({TaxKernel.K.«kind».str j}, {TaxKernel.K.«relation».str j}) has no supported cantonal assessment for the supplied valuation, history and relationship facts in {g.year}; no inheritance/gift amount computed.{detail}"
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -1589,8 +1604,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.year == 2025 && statedGrEstate25 g && !grAssessedRequested g then
     ["4300 Graubünden: the ordinary allowance in the current calculation is CHF7500, but official indexed2025 StG art.114(1)(c) states CHF7700. Recipient eligibility, partial liability and statutory valuation need assessment facts; the indexed amount discrepancy is unresolved."] else []) ++
   ChGlobal.RegionalWealth.bsAssessedNotes g ++
-  -- (2026-11-26): audit CODE3 rows 3 to 5: the cantonal rules of 2025 also on the 2026 key, flagged here
-  (if g.year == 2026 && !(statedSoGift25 g || (statedArEstate25 g) || (statedNwEstate25 g) || (statedUrEstate25 g) || (statedZgEstate25 g) || (statedBsEstate25 g) || (statedAgEstate25 g) || (statedNeEstate25 g) || statedAiEstate25 g || statedSgEstate25 g || statedBeEstate25 g || statedTgEstate g || statedShEstate g || statedFrEstate g || statedBlEstate g || statedTiEstate g || statedGlEstate g || statedVdSmallEstate g) && ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).any (fun j => (j.getObjValAs? String "taxCanton").toOption.isSome) then ["4300 cantonal inheritance and gift tax (taxCanton): the 2025 cantonal rules are CARRIED FORWARD to the 2026 key; the 2026 texts and indexed allowances were not re-read"] else [])
+  -- ENG9 (2026-11-26): audit CODE3 rows 3 to 5: the cantonal rules of 2025 also on the 2026 key, flagged here
+  (if g.year == 2026 && !(statedSoGift25 g || (statedArEstate25 g) || (statedNwEstate25 g) || (statedUrEstate25 g) || (statedZgEstate25 g) || (statedBsEstate25 g) || (statedAgEstate25 g) || (statedNeEstate25 g) || statedAiEstate25 g || statedSgEstate25 g || statedBeEstate25 g || statedTgEstate g || statedShEstate g || statedFrEstate g || statedBlEstate g || statedTiEstate g || statedGlEstate g || statedVdSmallEstate g) && ((g.raw.getObjValD TaxKernel.K.«transfers».name).getArr?.toOption.getD #[]).any (fun j => (j.getObjValAs? String "taxCanton").toOption.isSome) then ["4300 cantonal inheritance and gift tax (taxCanton): the 2025 cantonal rules are CARRIED FORWARD to the 2026 key; the 2026 texts and indexed allowances were not re-read"] else [])
   ++
   beEstateSourceNotes g
   ++ aiSgEstateSourceNotes g
@@ -1604,6 +1619,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if !g.transfers.isEmpty then ["ESchG: aggregation of several transfers from the same donor (§ 21 (3), § 24) and the Lebenspartner/Patenkind Freibeträge not applied; other relatives taxed at the factor 6"] else [])
 
 -- single, shares 1 000 000: ½ ‰ x 238 000 + 1 ‰ x 399 000 + 1½ ‰ x 283 000 = 942,5
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vermGrund.gross [{ kind := .listedShares, value := 1000000 }] == 942
 #guard vermVerh.gross [{ kind := .listedShares, value := 1000000 }] == 824
 #guard vermGrund.gross [{ kind := .listedShares, value := 80000 }] == 0
@@ -1611,6 +1627,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard kapitalsteuer 10000000 98 == 7350
 #guard kapitalsteuer 10000000 119 == 8925
 -- sibling inherits 100 000: (600 + 1 650) x 3
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard eschgTax { kind := .inheritance, relation := .sibling, value := 100000 } == 6750
 #guard eschgTax { kind := .inheritance, relation := .parent, value := 500000 } == 12000
 #guard eschgTax { kind := .inheritance, relation := .unrelated, value := 2000000 } == 720000
@@ -1618,6 +1635,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard eschgTax { kind := .gift, relation := .child, value := 5000000 } == 0
 
 -- Independent official calculator DEV examples exercise base truncation and final rounding.
+-- provenance: official-example (cited, unverified)
 #guard vermSteuer25 true 98 [{ kind := .listedShares, value := 4899748 }] == 10232
 #guard vermSteuer25 true 119 [{ kind := .listedShares, value := 4899748 }] == 12424
 #guard vermSteuer25 false 98 [{ kind := .listedShares, value := 88758 }] == 4
@@ -1625,5 +1643,6 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard wealthMarried25 { id := "guard", household := { id := "guard", adults := [{}], children := [{ age := 6 }] } }
 
 -- §22: CHF600 + 3% of CHF29,576 = CHF1,487.28; §23(e) ×5 = CHF7,436.40.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard eschgTax { kind := .gift, relation := .nieceNephew, value := 59576 } == 7436
 end ChGlobal.Wealth

@@ -1,11 +1,12 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Palestine 2025: value added tax (5111)
 
 Decree-Law No 26 of 2024 on Value Added Tax (قرار بقانون رقم (26) لسنة 2024م بشأن ضريبة القيمة المضافة), Official
-Gazette (الوقائع الفلسطينية) special issue 30 of 31/12/2024 p. 29; PDF from Maqam (text layer):
+Gazette (الوقائع الفلسطينية) special issue 30 of 31/12/2024 p. 29; PDF from Maqam (`law/ps_vat_dl26_2024.pdf`, text layer):
 * art. 2(1): "تفرض الضريبة بنسبة (%16) على كافة الصفقات التي تعقد في الدولة وعلى استيراد البضائع"; (2) the Council of
   Ministers may lower it or set different rates (not above 16 %).
 * art. 3: financial institutions pay the tax on their profits and wages (no VAT on their supplies to consumers).
@@ -18,7 +19,7 @@ Gazette (الوقائع الفلسطينية) special issue 30 of 31/12/2024 p. 
   products 16/1963 (the former VAT basis). Decree-Law 11/2026 (OG 239 of 25/06/2026) is administrative and later.
 Basket classes: rent, education, financial, insurance exempt; every other good 16 % (food: only unprocessed plant
 products are zero-rated; health: only clinic consultations exempt).
-the 16 % and the classes are DL 26/2024's (A for 30/6-31/12/2025); for 1/1-29/6/2025 the former regime
+**Grade B**: the 16 % and the classes are DL 26/2024's (A for 30/6-31/12/2025); for 1/1-29/6/2025 the former regime
 applied, taken at the same 16 % (its rate decision not read).
 -/
 
@@ -30,6 +31,9 @@ def vat : Vat :=
     classOf := fun g => match g with
       | .rent | .education | .financial | .insurance => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 /-- Positive supplied activity cannot be erased by the default zero-turnover guard.
     Existing VAT rate/classes/credit routine retained; no dealer threshold introduced.
@@ -57,6 +61,7 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
         || s.good == .beer || s.good == .wine || s.good == .spirits) then
     ["purchase tax and fuel excise (Paris Protocol, Israeli rates) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 11600 } == 1600
 #guard vat.embedded { good := .rent, amount := 5000 } == 0
 

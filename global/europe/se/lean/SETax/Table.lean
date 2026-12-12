@@ -14,7 +14,7 @@ service-avgift" (8).
 
 So a cell is `person` (the statute model) run with kommun = T − 1,16 % and begravning = 1,16 %, divided by 12 and
 rounded down. Checked against all 6 734 monthly rows × columns 1, 2, 3, 6 of Skatteverket's open data (every cell
-equal; `test set/table_check.py`).
+equal; `harness/table_check.py`).
 -/
 
 namespace SETax

@@ -1,14 +1,15 @@
 import R4Common
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Namibia 2025: corporate income tax (1200) and withholding (generated from `R4/specs/na.json`)
 
-Source: Income Tax Act 1981, NamibLII consolidation at 2024-09-16, archived copy `https://namiblii.org/akn/na/act/1981/24/eng@2024-09-16` (html sha256 f8590e2fd0fb1b94…). VAT Act 2000 and excise texts not held. VAT Act 2000 (NamibLII 2023-01-01, archived 2024-11-10).
+Source: Income Tax Act 1981, NamibLII consolidation at 2024-09-16, archived copy `https://namiblii.org/akn/na/act/1981/24/eng@2024-09-16` (`R4/na/law/namiblii_ita_2024-09-16_wayback20260212.txt`, html sha256 f8590e2fd0fb1b94…). VAT Act 2000 and excise texts not held. VAT Act 2000 (NamibLII 2023-01-01, archived 2024-11-10).
 
 Schedule 4 para. 3 (1): "the rates of normal tax to be levied in respect of the taxable income derived by a company shall be as follows: (a) on each N$ of taxable income derived from a source other than mining= (i) 31 cents in respect of the year of assessment on or after 1 January 2024; and (ii) 30 cents in respect of any year of assessment on or after 1 January 2025". Mining (37,5 cents) and diamond rates not modelled.
 
-s. 35A (3): "The rate of tax is - (a) 10 per cent of any management fee or consultancy fee specified in subsection (1)"; s. 45: "The rate of tax is - (a) 10 per cent of the amounts specified in section 42 if the beneficial owner is a company which holds directly or indirectly at least 25 per cent of the capital of the company paying the dividends; or (b) 20 per cent of the amounts specified in section 42 in all other cases." (kernel 2.3.0 incomplete withholding): interest 10 %: ITA s. 35B (2)-(4) (withholding tax on foreign interest 10 %, final; consolidation as in force 2024-09-16); royalty 10 %: ITA s. 35 (1)-(2) (withholding tax on royalties 10 %, final; substituted by Act 13 of 2015)
+s. 35A (3): "The rate of tax is - (a) 10 per cent of any management fee or consultancy fee specified in subsection (1)"; s. 45: "The rate of tax is - (a) 10 per cent of the amounts specified in section 42 if the beneficial owner is a company which holds directly or indirectly at least 25 per cent of the capital of the company paying the dividends; or (b) 20 per cent of the amounts specified in section 42 in all other cases." Twelfth pass (kernel 2.3.0 grade-C withholding): interest 10 %: ITA s. 35B (2)-(4) (withholding tax on foreign interest 10 %, final; consolidation as in force 2024-09-16); royalty 10 %: ITA s. 35 (1)-(2) (withholding tax on royalties 10 %, final; substituted by Act 13 of 2015)
 -/
 
 namespace NaGlobal
@@ -17,7 +18,11 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Normal tax on companies", sched := Schedule.flat 3000, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 3000299
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
@@ -25,7 +30,11 @@ def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets :
 def citS0 : CorpRegime :=
   { name := "Normal tax on companies", sched := Schedule.flat 3750, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citS0_valid : TaxKernel.Global.CorpRegime.wf citS0 = true := by decide
+
 def minS0 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citS0 minS0 { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 3750374
 #guard R4.corpTax citS0 minS0 { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citS0 minS0 { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
@@ -33,7 +42,11 @@ def minS0 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets 
 def citS1 : CorpRegime :=
   { name := "Normal tax on companies", sched := Schedule.flat 5500, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citS1_valid : TaxKernel.Global.CorpRegime.wf citS1 = true := by decide
+
 def minS1 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citS1 minS1 { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 5500549
 #guard R4.corpTax citS1 minS1 { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citS1 minS1 { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
@@ -59,21 +72,25 @@ def citSecT0 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-na-min\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 10000000, \"profit\": 1000000, \"lossesForward\": 0, \"sector\": \"mining\"}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT0).map (·.due)) == [375000]
 def citSecT1 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-na-dia\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 10000000, \"profit\": 1000000, \"lossesForward\": 0, \"sector\": \"diamondMining\"}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT1).map (·.due)) == [550000]
 def citSecT2 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-na-none\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 10000000, \"profit\": 1000000, \"lossesForward\": 0}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT2).map (·.due)) == [300000]
 def citSecT3 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s19-na-pet\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 10000000, \"profit\": 1000000, \"lossesForward\": 0, \"sector\": \"petroleum\"}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT3).map (·.due)) == []
 def whtR : Wht :=
   { name := "Withholding on payments to non-residents",
@@ -82,6 +99,10 @@ def whtR : Wht :=
               { kind := .dividend, rateBp := 2000, statute := "ITA s. 45 (b) (20 %)" },
               { kind := .interest, rateBp := 1000, statute := "ITA s. 35B (2)-(4) (withholding tax on foreign interest 10 %, final; consolidation as in force 2024-09-16)" },
               { kind := .royalty, rateBp := 1000, statute := "ITA s. 35 (1)-(2) (withholding tax on royalties 10 %, final; substituted by Act 13 of 2015)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .services, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .dividend, amount := 1000000, toCompany := true, stakeBp := 2500 } == 100000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 200000
@@ -93,6 +114,6 @@ def corporate : Family :=
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["ITA Schedule 4 para. 3 (1) (a) (ii): 30 % for years of assessment from 1 Jan 2025 (non-mining)", "by company.sector: 'mining' 37,5 % (para 3 (1) (b)), 'diamondMining' 55 % (para 3 (1) (c), 50 % plus the 10 % surcharge), on all the company's taxable income (the model does not split mining from other income); another sector or none given: 30 % (declared); a 'petroleum' company is taxed under the Petroleum (Taxation) Act, 1991 (Act 3 of 1991), not under this tax: no charge here, listed as incomplete (kernel 2.7.0 SectorCorp.outside)"] ++ citSec.notes "Normal tax on companies" g ++ citSec.unknown "Normal tax on companies" g
+  ["ITA Schedule 4 para. 3 (1) (a) (ii): 30 % for years of assessment from 1 Jan 2025 (non-mining)", "by company.sector: 'mining' 37,5 % (para 3 (1) (b)), 'diamondMining' 55 % (para 3 (1) (c), 50 % plus the 10 % surcharge), on all the company's taxable income (the model does not split mining from other income); another sector or none given: 30 % (declared); a 'petroleum' company is taxed under the Petroleum (Taxation) Act, 1991 (Act 3 of 1991), not under this tax: no charge here, listed as grade C (nineteenth pass, kernel 2.7.0 SectorCorp.outside)"] ++ citSec.notes "Normal tax on companies" g ++ citSec.unknown "Normal tax on companies" g
 
 end NaGlobal

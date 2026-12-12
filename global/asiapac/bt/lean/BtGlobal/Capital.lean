@@ -1,5 +1,7 @@
 import BtGlobal.Pit
 import TaxKernel.Global2.Lease
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Bhutan 2025: annual personal dividend income and limited-liability interest
@@ -19,7 +21,7 @@ these exceptions. Interest paid by a bank is represented by the existing payer f
 Part III s.15.1 adjusts prepaid/withheld tax against final liability: nonfinal TDS is
 not another annual tax. Withheld cash flows are not computed here.
 ITA 2025 ss.2-4 preserve these rules for 2025, then replace them from 1 January 2026.
-Both-year source versions, full URLs, conditions and checks
+Both-year source versions, full URLs, conditions and checks: owners/BT/AUDIT_CAPITAL.md.
 -/
 
 namespace BtGlobal.Capital
@@ -64,14 +66,14 @@ def dividendCharges (args : List String) (g : CanonGlobal) : List Charge :=
         else "ITA 2001 Part III ss.8,13,14,14A; Rules r.35(3)(b), one annual Nu.30,000 exemption per taxpayer")]
 
 def bankPayer (j : Lean.Json) : Bool :=
-  strField j "payer" == "bank" && jsonBool? j "payerResident" != some false
+  TaxKernel.K.«payer».str j == "bank" && jsonBool? j "payerResident" != some false
 
 def recordBank (g : CanonGlobal) (k : Nat) : Bool :=
-  bankPayer ((arrField g.raw "incomes")[k]?.getD Lean.Json.null)
+  bankPayer ((TaxKernel.K.«incomes».arr g.raw)[k]?.getD Lean.Json.null)
 
 def aggregateBank (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "incomePayers" with
-  | .ok payers => match payers.getObjVal? "interest" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
+  | .ok payers => match payers.getObjVal? TaxKernel.K.«interest».name with
     | .ok payer => bankPayer payer
     | _ => false
   | _ => false
@@ -110,6 +112,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
         BtTax.share2025 g.household g.household.interest p != 0 && !aggregateBank g) then
     ["1100 BT 2025: nonresident interest payer is not established as a domestic financial institution (payer=bank); not computed"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .interest, amount := 100000 }] } []).isEmpty
 
 end BtGlobal.Capital

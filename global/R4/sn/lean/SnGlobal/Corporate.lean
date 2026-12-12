@@ -1,10 +1,11 @@
 import R4Common
 import R4Common.K21
+import TaxKernel.WellFormed
 
 /-!
 # Senegal 2025: corporate income tax (1200) and withholding on payments abroad
 
-Source: CGI annoté Janvier 2025.
+Source: CGI annoté Janvier 2025 (`world/B07-west-africa-fr-pt/sn/src/CGI-2025.txt`).
 
 * **Impôt sur les sociétés** art. 36: "Le taux de l'impôt sur les sociétés est fixé à 30 % du bénéfice imposable.
   Toute fraction du bénéfice imposable inférieure à mille francs est négligée."
@@ -26,6 +27,9 @@ open TaxKernel TaxKernel.Global
 
 def is : CorpRegime := { name := "Impôt sur les sociétés", sched := Schedule.flat 3000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem is_valid : TaxKernel.Global.CorpRegime.wf is = true := by decide
+
 def imf : R4.MinTax := { bp := 50, cap := 5000000 }
 
 def retenues : Wht :=
@@ -34,6 +38,9 @@ def retenues : Wht :=
               { kind := .interest, rateBp := 1600, statute := "CGI art. 173 (16 %, revenus des créances), art. 208" },
               { kind := .royalty, rateBp := 2000, statute := "CGI art. 202-3 (25 % of the gross less 20 %)" },
               { kind := .services, rateBp := 2000, statute := "CGI art. 202-3 (25 % of the gross less 20 %)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem retenues_valid : TaxKernel.Global.Wht.wf retenues = true := by decide
 
 def corporate : Family :=
   (R4.corpRule is imf 1000).family "impôt sur les sociétés" "CGI art. 36 (30 %, base rounded down to 1 000 F), art. 38-40 (IMF 0,5 % of turnover, at most 5 000 000 F)" retenues
@@ -44,15 +51,18 @@ def corporateNotes (g : CanonGlobal) : List String :=
   ++ ["CGI art. 40: the IMF is assessed on the previous year's turnover; the year's turnover is used"]
 
 -- 30 % on 10 000 999 F: the fraction below 1 000 F is dropped
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax is imf { profit := 10000999, turnover := 100000000 } 1000 == 3000000
 -- a loss-making company with 2 milliards of turnover pays the IMF cap (0,5 % = 10 M > 5 M)
 #guard R4.corpTax is imf { profit := -5000000, turnover := 2000000000 } 1000 == 5000000
 -- 0,5 % of 400 M = 2 M when the IS is lower
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax is imf { profit := 1000000, turnover := 400000000 } 1000 == 2000000
 #guard retenues.amount { kind := .royalty, amount := 1000000 } == 200000
 
 
 -- kernel 2.1 `CorpRule` (OHADA minimum, step 1 000) gives the R4 figures
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [(10000999, 100000000, 0), (-5000000, 2000000000, 0), (1000000, 400000000, 0), (10000000, 50000000, 30000000), (0, 1000000, 0)].all fun (p, t, l) => (R4.corpRule is imf 1000).tax 10000 { profit := p, turnover := t, lossesForward := l } == R4.corpTax is imf { profit := p, turnover := t, lossesForward := l } 1000
 
 end SnGlobal

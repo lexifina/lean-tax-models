@@ -1,9 +1,12 @@
 import XkGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# XK 2025: Tatimi mbi vlerën e shtuar (5111); excises not modelled
+# XK 2025: Tatimi mbi vlerën e shtuar (5111); excises not modelled in this pass
 
-Source: PwC Worldwide Tax Summaries, Kosovo, Corporate - Other taxes, accessed 2025-06-24 (archived copy).
+Source: PwC Worldwide Tax Summaries, Kosovo, Corporate - Other taxes, accessed 2025-06-24 (an archived copy; `xk/law/pwc_other_wb2025.html`); sha256 in `law/SHA256SUMS`.
 * law: Ligji Nr. 05/L-037 për TVSH; registration: turnover > EUR 30 000 in a calendar year
 * VAT 18 %; 8 %: water (not bottled), electricity, grains and grain products, dairy, textbooks and serials, library book lending, ... (PwC page reviewed 22 January 2025)
 
@@ -24,11 +27,14 @@ def vat : Vat :=
       | .water | .electricity | .books | .medicines => .reduced
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Ligji Nr. 05/L-037 për TVSH (18 %, 8 %; registration above EUR 30 000)"
 
 def companyCharge (g : CanonGlobal) : Charge :=
   let company := g.company
-  if company.turnover ≤ vat.threshold && !(boolField (g.raw.getObjValD "company") "consumptionTaxRegistered") then
+  if company.turnover ≤ vat.threshold && !(TaxKernel.K.«consumptionTaxRegistered».bool (g.raw.getObjValD TaxKernel.K.«company».name)) then
     vat.businessCharge company vatStatute
   else
     let deductiblePercent := divR .up (vat.proRataBp company.sales) 100
@@ -69,6 +75,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (·.good == .newspapers) then ["newspapers represents printed newspapers (05/L-037 neni 27.1.18; UA MF 03/2015 neni 41); digital publications and excluded materials are not covered by this category"] else [])
   ++ exciseBasketNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 11800 } == 1800
 #guard vat.embedded { good := .water, amount := 10800 } == 800
 #guard vat.net { turnover := 30000, sales := [{ good := .other, net := 30000 }] } == 0

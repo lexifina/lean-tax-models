@@ -4,7 +4,7 @@ import TjGlobal.Pit
 # Tajikistan 2025: social tax of insurers (employer share, 2200)
 
 Tax Code of the Republic of Tajikistan (2021, in force 1 Jan 2022), edition of 14 May 2025, English translation copied by the
-1.x TJ builder (the Tajik original governs):
+1.x TJ builder (`world/B05-former-ussr/tj/law/tc_en_20250514.txt`; the Tajik original governs):
 * **art. 328 (1)**: legal entities and individual entrepreneurs-employers paying wages to resident individuals pay social
   tax as insurers; **art. 330 (1)**: base = wages, remuneration and other benefits paid for the period;
 * **art. 332 (1)**: insurers 25 % (budgetary institutions), **20 %** (other organisations); (2) insured persons 1 % / 2 %
@@ -38,6 +38,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun adult => adult.selfEmployment > 0) then ["individual entrepreneurs' social tax (art. 332 (3)-(4)) is not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [20000]
 
 end TjGlobal.Social

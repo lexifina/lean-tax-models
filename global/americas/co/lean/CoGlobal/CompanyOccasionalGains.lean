@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Domestic ordinary company: qualified fixed-asset occasional gains
 
@@ -8,7 +10,7 @@ art32: "Fijase en quince por ciento (15%)" for companies. ET240, art10 of that
 law: ordinary company income "treinta y cinco por ciento (35%)". Both2025/2026.
 ET196 requires first allocating depreciable-asset gain to ordinary deduction
 recovery; ET198 amortization recovery also constitutes ordinary income.
-Official original words, URL, version, SHA256 and conditions
+Official original words, URL, version, SHA256 and conditions: owners/CO/FIXES.md
 candidate13, SOURCES.json and et_article_*_company_review.txt.
 
 The complete disposal confirmation asserts a domestic resident ordinary
@@ -32,8 +34,8 @@ not certified by this component assessment.
 namespace CoGlobal.CompanyOccasionalGains
 open TaxKernel TaxKernel.Global Lean
 
-def record (g : CanonGlobal) : Json := ((arrField g.raw "disposals")[0]?).getD Json.null
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def record (g : CanonGlobal) : Json := ((TaxKernel.K.«disposals».arr g.raw)[0]?).getD Json.null
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 
 def amountField (j : Json) (key : String) : Option Int :=
   match j.getObjVal? key with
@@ -50,17 +52,17 @@ def gain (g : CanonGlobal) : Int :=
 
 def selected (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
-    (arrField g.raw "disposals").any (fun j => boolField j "coCorporateOccasionalGainScopeConfirmed")
+    (TaxKernel.K.«disposals».arr g.raw).any (fun j => TaxKernel.K.«coCorporateOccasionalGainScopeConfirmed».bool j)
 
 def notListed (j : Json) : Bool :=
-  match j.getObjVal? "listed" with
+  match j.getObjVal? TaxKernel.K.«listed».name with
   | .error _ => true
   | .ok Json.null => true
   | .ok (.bool b) => !b
   | _ => false
 
 def noAdditionalIncomeRecords (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "incomes" with
+  match g.raw.getObjVal? TaxKernel.K.«incomes».name with
   | .error _ => true
   | .ok Json.null => true
   | .ok (.arr xs) => xs.isEmpty
@@ -68,8 +70,8 @@ def noAdditionalIncomeRecords (g : CanonGlobal) : Bool :=
 
 def inputQualified (g : CanonGlobal) : Bool :=
   selected g && g.entity == .company &&
-    boolField (record g) "coCorporateOccasionalGainScopeConfirmed" &&
-    g.incomes.isEmpty && noAdditionalIncomeRecords g && (arrField g.raw "disposals").size == 1 &&
+    TaxKernel.K.«coCorporateOccasionalGainScopeConfirmed».bool (record g) &&
+    g.incomes.isEmpty && noAdditionalIncomeRecords g && (TaxKernel.K.«disposals».arr g.raw).size == 1 &&
     (amountField (record g) "coCorporateOccasionalGainTaxableBase").isSome &&
     (amountField (companyJ g) "profit").isSome &&
     (amountField (record g) "heldMonths").isSome &&
@@ -92,8 +94,8 @@ def ordinaryCharge (c : Charge) : Bool :=
 def adjusted (g : CanonGlobal) : CanonGlobal :=
   let amount := gain g
   if amount == 0 then g else
-  let co := (companyJ g).setObjVal! "profit" (toJson (g.company.profit - amount))
-  { g with company := { g.company with profit := g.company.profit - amount }, raw := g.raw.setObjVal! "company" co }
+  let co := (companyJ g).setObjVal! TaxKernel.K.«profit».name (toJson (g.company.profit - amount))
+  { g with company := { g.company with profit := g.company.profit - amount }, raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 /-- Guard the selected standard assessment against active unread overlays.
 This is a runtime profile guard, not a substitute for independent source tests. -/
@@ -121,7 +123,7 @@ def family (m : GlobalModel) : Family :=
       if gain g == 0 || !qualified m args g then [] else
       [charge .cit "Impuesto de ganancias ocasionales (sociedades)" (gain g) id
         (fun base => divR .down (base * 1500) BP) (event := "annual fixed-asset disposal")
-        (statute := "ET300 fixed asset held at least two actual years; ET313/Law2277art32:15%; ET196/198 ordinary recovery retained; ET311/312 final qualified net base; ET240 ordinary residual35%, selected nonconsolidated accounting/fiscal profile. Official sources/conditions candidate13")] }
+        (statute := "ET300 fixed asset held at least two actual years; ET313/Law2277art32:15%; ET196/198 ordinary recovery retained; ET311/312 final qualified net base; ET240 ordinary residual35%, selected nonconsolidated accounting/fiscal profile. Official sources/conditions owners/CO/FIXES.md candidate13")] }
 
 def notes (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
   if !selected g then [] else

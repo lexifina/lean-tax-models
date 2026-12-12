@@ -1,6 +1,8 @@
 import BeGlobal.Y2026.Pit.Years
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `BETax/Basic.lean` (namespace BETax26); only the
+-- Copied from the vendored 1.x `BETax/Basic.lean` by y2026/tools/pit_copy.py (namespace BETax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Belgium 2025 (AI 2026): the computation, provision by provision
@@ -263,7 +265,7 @@ def joint (p1 p2 : Int) (nKids u3 : Nat) (P : YearP := p2025) : Position :=
   -- CIR134§4al3 lower-spouse supplements only «si de ce fait l'impôt Etat ... s'en trouve diminué».
   -- LSF5/2 State tax precedes refundable child credit. On a State-tax tie the quotient remains imputed;
   -- equal-State-tax child allocations retain the higher-income spouse, the first candidate for each quotient.
-  -- Held official originals/versions/conditions
+  -- Held official originals/versions/conditions: owners/BE/JOINT_STATE_SOURCES.json.
   if P.year == 2025 || P.year == 2026 then
     cands.foldl (fun best c =>
         if c.impotEtat < best.impotEtat ||
@@ -290,9 +292,9 @@ the communal tax is "La taxe communale additionnelle à l'impôt des personnes p
 applies; instead CIR 92 art. 245, 1° adds State centimes additionnels "sur l'impôt déterminé", before the credits of
 arts. 134 § 3 and 289ter, which AR/CIR 92 art. 80 "est porté à sept centimes". -/
 def allNonResident (c : Canon) : Bool :=
-  let ads := (arrField c.raw "adults").toList
+  let ads := (TaxKernel.K.«adults».arr c.raw).toList
   !ads.isEmpty && ads.all fun a =>
-    a.getObjValD "resident" == Lean.Json.bool false || a.getObjValD "taxResident" == Lean.Json.bool false
+    a.getObjValD TaxKernel.K.«resident».name == Lean.Json.bool false || a.getObjValD TaxKernel.K.«taxResident».name == Lean.Json.bool false
 
 /-! ## Family allowances (Famiris) -/
 
@@ -317,7 +319,7 @@ def famNewMonth (b : FamBareme) (income : Int) (ages : List Nat) (mono : Bool) (
     let ded := if a ≥ y0 then b.deduct else 0
     if a ≥ 25 then 0 else base - ded + soc)
 
--- Y2026 (theory2026 finding): the Brussels amounts of the children selected by `sel` only, in the whole
+-- Y2026 (builder 5, theory2026 finding): the Brussels amounts of the children selected by `sel` only, in the whole
 -- family (n and the social supplement count every child).
 def famNewMonthSel (b : FamBareme) (income : Int) (ages : List Nat) (mono : Bool) (y0 : Nat) (sel : Nat → Bool) : Int :=
   let n := ages.length
@@ -368,7 +370,7 @@ def famiris (income : Int) (ages : List Nat) (mono : Bool) (frozen : Bool) (P : 
   let oldY := if oldOk then sumInts (P.famMonths.map fun b => famOldMonth b income ages mono frozen y0)
               else 0
   let july := sumInts (ages.map (julyAgeSuppOf P.julyAmts))
-  -- Y2026 (theory2026 finding): a family with children born before 01/12/2019 (aged at least `y0`) and
+  -- Y2026 (builder 5, theory2026 finding): a family with children born before 01/12/2019 (aged at least `y0`) and
   -- later ones. Barème footnote (3) ("Le nombre d'enfants bénéficiaires pris en compte en décembre 2019 et le supplément
   -- d'âge de décembre 2019 ne peuvent à aucun moment augmenter après le 31 décembre 2019"): the transitional amounts
   -- stay due for the children of December 2019, ranked among them only; the later children get the Brussels amounts;
@@ -407,6 +409,7 @@ population numbers per municipality)"; Table 2.68 "Average local tax rate per re
 J2.0+.xlsx, sheet BE, row 31.1.1 `$tinmu_Bxl_rate`, and the model's BE.xml policy `tinmu_be`. In basis points of
 the tax base (federal after reductions + regional, as `commune` below and EUROMOD's `tin_s * $tinmu_Bxl_rate`). -/
 def euromodBxlBp (y : Nat) : Int := if y ≤ 2022 then 630 else 620
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem euromodBxlBp_values : euromodBxlBp 2022 = 630 ∧ euromodBxlBp 2023 = 620 ∧ euromodBxlBp 2024 = 620 ∧
     euromodBxlBp 2025 = 620 := by decide
@@ -786,8 +789,8 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- ordinary wage income (including the car's PIT comparison input), and
   -- either no rent or a confirmed already-assessed immovable net amount.
   let mixedPensionCar := ads.length == 1 && pensionBase > 0 &&
-    (arrField c.raw "adults").toList.any (fun j =>
-      intField j "companyCarListPrice" > 0) &&
+    (TaxKernel.K.«adults».arr c.raw).toList.any (fun j =>
+      TaxKernel.K.«companyCarListPrice».int j > 0) &&
     ads.any (fun a => a.pension > 0 && a.wages > 0 && a.selfEmployment == 0) &&
     nK == 0 && c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
     c.charitable == 0 && c.pensionContributions == 0 &&
@@ -855,9 +858,9 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- 30 % federal tax reduction up to EUR 1,050 per adult aged 18..64, or elected 25 % above EUR 1,050 up to EUR 1,350;
   -- non-refundable against federal reduced State tax; reduces municipal tax base (CIR 92 art. 466) but not regional tax.
   let rawPenSavingsRed := if c.year != 2026 then 0 else
-    sumInts (((arrField c.raw "adults").toList.zip ads).map fun (j, a) =>
-      let contrib := intField j "bePensionSavingsContribution"
-      let highCap := j.getObjValD "bePensionSavingsHighCap" == Lean.Json.bool true
+    sumInts (((TaxKernel.K.«adults».arr c.raw).toList.zip ads).map fun (j, a) =>
+      let contrib := TaxKernel.K.«bePensionSavingsContribution».int j
+      let highCap := j.getObjValD TaxKernel.K.«bePensionSavingsHighCap».name == Lean.Json.bool true
       if contrib > 0 && 18 <= a.age && a.age < 65 then
         if highCap && contrib > 1050 then hu (cents (min contrib 1350) * 25) 100
         else hu (cents (min contrib 1050) * 30) 100
@@ -937,8 +940,8 @@ def compute (o : Opts) (c : Canon) : Out :=
      else if ads.any (·.selfEmployment > 0) then ["self-employed contribution payments and PIT deductibility not modelled; the certified 2026 principal minimum is a separate global charge"] else []) ++
     (if c.charitable ≠ 0 || (c.pensionContributions ≠ 0 && penSavingsRed == 0) then ["federal tax reductions (gifts art. 145/33, pension savings art. 145/16) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capitalGains: shares held privately, normal management (art. 90, 1°): 0 in 2025"] else []) ++
-    -- Y2026: what income year 2026 keeps at 2025
-    (if c.year = 2026 then ["income year 2026 (AI 2027): fiscal work bonus (loi du 15.7.2026: rate 63 % and cap 970 not modelled), Brussels family allowances, City of Brussels rate and dividend exemption kept at income year 2025 (incomplete); household allowances and age-dependent quotient caps from official AI2027 publication; caller spouse ages are January1assessment-year ages; shared custody/disability/resource qualification and L15July2026arts41/42minimum-child-credit transition not modelled"] else []) ++
+    -- Y2026 (builder 2): what income year 2026 keeps at 2025
+    (if c.year = 2026 then ["income year 2026 (AI 2027): fiscal work bonus (loi du 15.7.2026: rate 63 % and cap 970 not modelled), Brussels family allowances, City of Brussels rate and dividend exemption kept at income year 2025 (grade C); household allowances and age-dependent quotient caps from official AI2027 publication; caller spouse ages are January1assessment-year ages; shared custody/disability/resource qualification and L15July2026arts41/42minimum-child-credit transition not modelled"] else []) ++
     (if supportedYear c.year then [] else
       ["income year " ++ toString c.year ++ " not implemented: computed with the parameters of income year " ++ toString P.year]) ++
     (if o.euromod then ["--euromod (EUROMOD J2.0+ convention, not statute): municipal surcharge at EUROMOD's average for Brussels (EUROMOD Country Report Belgium 2022-2025, 2.7.5.1.1 Table 2.68: 6.3 % 2022, 6.2 % 2023-2025) instead of the City of Brussels' rate; ONSS work-bonus table and Famiris barème of 30 June for all twelve months (EUROMOD reference date, Nowcasting prices note Feb 2025, 1.3-1.4)"] else []) ++

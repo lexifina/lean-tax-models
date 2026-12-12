@@ -1,5 +1,8 @@
 import TjGlobal.Pit
 import TaxKernel.Global2.Sector
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Tajikistan 2025: profit tax and withholding (1200)
@@ -26,7 +29,7 @@ def cit (co : Company) : CorpRegime :=
 def citStatute : String := "Tax Code art. 183 (4) (13 % production, 20 % financial and mobile, 18 % other); art. 197 (losses, 3 years)"
 
 private def sectorValues (g : CanonGlobal) : List Lean.Json :=
-  let sector := (g.raw.getObjVal? "company").bind (·.getObjVal? "sector")
+  let sector := (g.raw.getObjVal? TaxKernel.K.«company».name).bind (·.getObjVal? TaxKernel.K.«sector».name)
   match sector with
   | .ok (.str value) => [.str value]
   | .ok (.arr values) => values.toList
@@ -71,6 +74,9 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 1500, statute := "art. 239 (8) 7) (other income 15 %)" },
       { kind := .services, rateBp := 1500, statute := "art. 239 (8) 7) (other income 15 %)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 private def absentOr (record : Lean.Json) (key : String) (expected : Lean.Json) : Bool :=
   match record.getObjVal? key with
   | .error _ | .ok .null => true
@@ -81,13 +87,16 @@ private def wageWithholding : Wht :=
       { kind := .wages, toCompany := some false, rateBp := 2000,
         statute := "Tax Code arts. 183(2), 219(1)(a), 236(1)(1), 239(1),(8)(6): бо меъёри 20 фоиз; gross ordinary employment income; treaty relief is separate under art. 239(3)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+private theorem wageWithholding_valid : TaxKernel.Global.Wht.wf wageWithholding = true := by decide
+
 def withholdingCharges (g : CanonGlobal) : List Charge :=
-  let company := (g.raw.getObjVal? "company").toOption.getD .null
+  let company := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD .null
   let domesticEmployer := (absentOr g.raw "entityKind" (.str "company") &&
     absentOr g.raw "resident" (.bool true) && absentOr company "resident" (.bool true)) ||
-    (strField g.raw "entityKind" == "branch" && (g.raw.getObjVal? "resident").toOption == some (.bool false) &&
+    (TaxKernel.K.«entityKind».str g.raw == "branch" && (g.raw.getObjVal? TaxKernel.K.«resident».name).toOption == some (.bool false) &&
       absentOr company "resident" (.bool false))
-  let records := arrField company "paymentsAbroad"
+  let records := TaxKernel.K.«paymentsAbroad».arr company
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
     let record := records[index]?.getD .null
     if payment.kind == .wages && !payment.toCompany && payment.amount > 0 && domesticEmployer &&
@@ -122,6 +131,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
       [s!"1200: {used} TJS of carried losses deducted on the stated basis; taxable profit would be {before} TJS if none qualified. The origin year (three-year limit) and separate property-loss category are not verified (Tax Code art. 197(1)-(3))."]
     else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cit { profit := 1000000 }).citTax { profit := 1000000 } == 180000
 #guard (cit { profit := 1000000, flags := ["production"] }).citTax { profit := 1000000 } == 130000
 #guard wht.amount { kind := .dividend, amount := 1000 } == 120

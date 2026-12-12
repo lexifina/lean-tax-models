@@ -3,6 +3,8 @@ import TwGlobal.CxxConcepts
 import TwGlobal.Y2026.Model
 import TwGlobal.CxeConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TW: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -23,14 +25,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -50,9 +52,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -83,10 +85,10 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   -- Before2026-06-09: 「房屋、土地時價合計不得超過其實收資本額百分之五十」.
   -- The2026-06-09 rules remove that property condition; prior recognition must remain valid.
   -- SecuritiesGain/LossAuditRules2 excludes qualifying records from both gains and losses.
-  let rawDisposals := arrField g.raw "disposals";
+  let rawDisposals := TaxKernel.K.«disposals».arr g.raw;
   let gs := isum ((g.disposals.zipIdx.filter (fun (d, i) =>
     let fact := (rawDisposals[i]?).getD Json.null;
-    let date := strField fact "twTransactionDate";
+    let date := TaxKernel.K.«twTransactionDate».str fact;
     let validDate := match date.splitOn "-" with
       | [ys, ms, ds] =>
         let month := ms.toNat?.getD 0;
@@ -96,18 +98,18 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
           day >= 1 && day <= (days[month-1]?).getD 0
       | _ => false;
     let propertyCondition := dateKey date >= 20260609 ||
-      (intField fact "twIssuerPaidUpCapital" (-1) >= 0 &&
-       intField fact "twIssuerDomesticPropertyValue" (-1) >= 0 &&
-       2 * intField fact "twIssuerDomesticPropertyValue" (-1) <= intField fact "twIssuerPaidUpCapital" (-1));
+      (TaxKernel.K.«twIssuerPaidUpCapital».int fact (-1) >= 0 &&
+       TaxKernel.K.«twIssuerDomesticPropertyValue».int fact (-1) >= 0 &&
+       2 * TaxKernel.K.«twIssuerDomesticPropertyValue».int fact (-1) <= TaxKernel.K.«twIssuerPaidUpCapital».int fact (-1));
     let qualified := validDate && propertyCondition &&
-      boolField fact "twDomesticIssuer" false && boolField fact "twIssuerUnderFiveYears" false &&
-      boolField fact "twValidPriorStartupRecognition" false && boolField fact "twStartupConditionsSatisfied" false;
+      TaxKernel.K.«twDomesticIssuer».bool fact false && TaxKernel.K.«twIssuerUnderFiveYears».bool fact false &&
+      TaxKernel.K.«twValidPriorStartupRecognition».bool fact false && TaxKernel.K.«twStartupConditionsSatisfied».bool fact false;
     d.kind == .unlistedShares && !qualified)).map (fun (d, _) => d.gain));
   if gs ≤ 0 then [] else
-  let det := (match (m.pit args (m.route g)).getObjVal? "detail" with | .ok d => d | _ => Json.null);
-  let t := intField det "taxBeforeCredits";
-  let meth := strField det "method";
-  if intField det "returns" != 1 || !(meth.startsWith "combined") || meth.endsWith "dividend28" then [] else
+  let det := (match (m.pit args (m.route g)).getObjVal? TaxKernel.K.«detail».name with | .ok d => d | _ => Json.null);
+  let t := TaxKernel.K.«taxBeforeCredits».int det;
+  let meth := TaxKernel.K.«method».str det;
+  if TaxKernel.K.«returns».int det != 1 || !(meth.startsWith "combined") || meth.endsWith "dividend28" then [] else
   let ni := ((List.range 42).foldl (fun (b : Int × Int) _ => let mid := (b.1 + b.2) / 2; if TwTax.taxOn mid < t then (mid, b.2) else (b.1, mid)) ((0 : Int), (1000000000000 : Int))).2;
   let bt := pct 2000 (pos (ni + gs - 7500000));
   if t < bt then [flatCharge .pit "基本稅額超過一般所得稅額之差額 (未上市櫃股票交易所得)" (bt - t) (event := "disposals") (statute := "所得基本稅額條例 第12條第1項第3款 (未上市櫃股票交易所得計入基本所得額), 第13條第1項 ((基本所得額 - 750萬元) x 20 %, 超過一般所得稅額之差額); 114年度扣除金額 750萬元: etax.nat.gov.tw 個人所得基本稅額 (115-04-27)")] else []) else [])
@@ -116,10 +118,10 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   -- Before2026-06-09: 「房屋、土地時價合計不得超過其實收資本額百分之五十」.
   -- The2026-06-09 rules remove that property condition; prior recognition must remain valid.
   -- SecuritiesGain/LossAuditRules2 excludes qualifying records from both gains and losses.
-  let rawDisposals := arrField g.raw "disposals";
+  let rawDisposals := TaxKernel.K.«disposals».arr g.raw;
   let gs := isum ((g.disposals.zipIdx.filter (fun (d, i) =>
     let fact := (rawDisposals[i]?).getD Json.null;
-    let date := strField fact "twTransactionDate";
+    let date := TaxKernel.K.«twTransactionDate».str fact;
     let validDate := match date.splitOn "-" with
       | [ys, ms, ds] =>
         let month := ms.toNat?.getD 0;
@@ -129,18 +131,18 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
           day >= 1 && day <= (days[month-1]?).getD 0
       | _ => false;
     let propertyCondition := dateKey date >= 20260609 ||
-      (intField fact "twIssuerPaidUpCapital" (-1) >= 0 &&
-       intField fact "twIssuerDomesticPropertyValue" (-1) >= 0 &&
-       2 * intField fact "twIssuerDomesticPropertyValue" (-1) <= intField fact "twIssuerPaidUpCapital" (-1));
+      (TaxKernel.K.«twIssuerPaidUpCapital».int fact (-1) >= 0 &&
+       TaxKernel.K.«twIssuerDomesticPropertyValue».int fact (-1) >= 0 &&
+       2 * TaxKernel.K.«twIssuerDomesticPropertyValue».int fact (-1) <= TaxKernel.K.«twIssuerPaidUpCapital».int fact (-1));
     let qualified := validDate && propertyCondition &&
-      boolField fact "twDomesticIssuer" false && boolField fact "twIssuerUnderFiveYears" false &&
-      boolField fact "twValidPriorStartupRecognition" false && boolField fact "twStartupConditionsSatisfied" false;
+      TaxKernel.K.«twDomesticIssuer».bool fact false && TaxKernel.K.«twIssuerUnderFiveYears».bool fact false &&
+      TaxKernel.K.«twValidPriorStartupRecognition».bool fact false && TaxKernel.K.«twStartupConditionsSatisfied».bool fact false;
     d.kind == .unlistedShares && !qualified)).map (fun (d, _) => d.gain));
   if gs ≤ 0 then [] else
-  let det := (match (m.pit args (m.route g)).getObjVal? "detail" with | .ok d => d | _ => Json.null);
-  let t := intField det "taxBeforeCredits";
-  let meth := strField det "method";
-  if intField det "returns" != 1 || !(meth.startsWith "combined") || meth.endsWith "dividend28" then [] else
+  let det := (match (m.pit args (m.route g)).getObjVal? TaxKernel.K.«detail».name with | .ok d => d | _ => Json.null);
+  let t := TaxKernel.K.«taxBeforeCredits».int det;
+  let meth := TaxKernel.K.«method».str det;
+  if TaxKernel.K.«returns».int det != 1 || !(meth.startsWith "combined") || meth.endsWith "dividend28" then [] else
   let ni := ((List.range 42).foldl (fun (b : Int × Int) _ => let mid := (b.1 + b.2) / 2; if TwTax26.taxOn mid < t then (mid, b.2) else (b.1, mid)) ((0 : Int), (1000000000000 : Int))).2;
   let bt := pct 2000 (pos (ni + gs - 7500000));
   if t < bt then [flatCharge .pit "基本稅額超過一般所得稅額之差額 (未上市櫃股票交易所得)" (bt - t) (event := "disposals") (statute := "所得基本稅額條例 第12條第1項第3款 (未上市櫃股票交易所得計入基本所得額), 第13條第1項 ((基本所得額 - 750萬元) x 20 %, 超過一般所得稅額之差額); 115年度扣除金額 750萬元: 財政部公告 台財稅字第11404664830號 (114-11-19)")] else []) else [])
@@ -150,7 +152,7 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
   min (pos co.dividendsReceived) ((if true && decide (0 ≤ g.company.participationBp) then pct 10000 dom else 0))
 
 def dropDivs (g : CanonGlobal) (ex : Int) : CanonGlobal :=
@@ -184,8 +186,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.interest, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
 

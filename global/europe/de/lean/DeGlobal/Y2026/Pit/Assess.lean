@@ -2,7 +2,7 @@ import DeGlobal.Y2026.Pit.Social
 import DeTax.CapitalProof
 import DeTax.CompensationTariff
 
--- Copied from the vendored 1.x `DeTax/Assess.lean` (namespace DeTax26); only the
+-- Copied from the vendored 1.x `DeTax/Assess.lean` by y2026/tools/pit_copy.py (namespace DeTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The assessment (Veranlagung) of a household, VZ 2025
@@ -50,7 +50,7 @@ namespace DeTax26
 /-- EStG § 33b Abs. 1–3 (in force VZ 2021–2026): Behinderten-Pauschbetrag in euros by Grad der Behinderung
 ("von mindestens: 20 384 Euro, 30 620 Euro, 40 860 Euro, 50 1 140 Euro, 60 1 440 Euro, 70 1 780 Euro,
 80 2 120 Euro, 90 2 460 Euro, 100 2 840 Euro"; hilflos/blind/taubblind: 7 400 Euro, not cumulative).
-Official sources/hashes-/
+Official sources/hashes: owners/DE/Q21_FIELDS30_LAW_READY.json. -/
 def behindertenPauschbetrag33b (gdb : Int) (helplessOrBlind : Bool := false) : Int :=
   if helplessOrBlind then 7400
   else if gdb ≥ 100 then 2840
@@ -108,7 +108,7 @@ structure Adult where
   tariffInterest : Int := 0 -- net capital income governed by EStG §32d(2)(1), euros
   disabilityDegree : Int := 0 -- EStG §33b(2),(3), Grad der Behinderung
   helplessOrBlind : Bool := false -- EStG §33b(3)S3, hilflos/blind/taubblind
-  /-- opusB (30 Nov 2026): the deductible Vorsorgeaufwendungen (EStG § 10 (1) Nr. 2, 3, 3a after (3), (4)) this adult
+  /-- (30 Nov 2026): the deductible Vorsorgeaufwendungen (EStG § 10 (1) Nr. 2, 3, 3a after (3), (4)) this adult
   states as paid (adult key `vorsorgeaufwendungen`, euros; 0 = none paid), cents. § 10 (1) deducts the contributions
   actually paid ("Beiträge ... geleistet"): a privately insured person or a civil servant pays other amounts than the
   statutory employee contributions the model otherwise assumes. `none` = not stated (the model's own computation). -/

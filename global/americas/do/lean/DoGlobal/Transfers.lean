@@ -1,9 +1,9 @@
 import DoGlobal.Pit
 
 /-!
-# DO 2025: Transfers family — no dated statute text reached (incomplete)
+# DO 2025: Transfers family — no dated statute text reached (grade C)
 
-* Transfer, stamp and recurrent property taxes (Ley 288-04 (transferencia 3 %); IPI (Ley 18-88)): tried not read (texts not local); would unlock: the acts and the 2025 municipal rates.
+* Transfer, stamp and recurrent property taxes (Ley 288-04 (transferencia 3 %); IPI (Ley 18-88)): tried not read in this pass (texts not local); would unlock: the acts and the 2025 municipal rates.
 -/
 
 namespace DoGlobal.Transfers

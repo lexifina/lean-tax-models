@@ -1,6 +1,6 @@
 import PtGlobal.Y2026.Pit.Minimo
 
--- Copied from the vendored 1.x `PTTax/Years.lean` (namespace PTTax26); only the
+-- Copied from the vendored 1.x `PTTax/Years.lean` by y2026/tools/pit_copy.py (namespace PTTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Tax years 2022-2025 (round 2, improve-continental)
@@ -14,7 +14,7 @@ Tributária's "Redações anteriores" pages (info.portaldasfinancas.gov.pt/.../c
 * art. 70: `irs70ra_202212` (Lei n.º 114/2017 wording: n.º 1 "rendimento líquido de imposto inferior a 1,5 x 14 x
   (valor do IAS)", n.º 2 the family exemptions, n.º 4 "não pode, por titular, ser inferior ao valor anual da
   retribuição mínima mensal"); `irs70ra_202312`: the Lei 24-D/2022 abatimento model, generally effective from 2024, but Lei 24-D/2022 art. 225 applies its
-  abatimento in 2023 with factors 2.3 / 1.3 and divisor 3.3 (official AT act); `irs70ra_202412`: income 2024, VR "maior valor entre 11 480 e 1,5 x 14 x IAS" (Lei 82/2023),
+  abatimento in 2023 with factors 2.3 / 1.3 and divisor 3.3 (official AT act, owners/PT/FIXES.md); `irs70ra_202412`: income 2024, VR "maior valor entre 11 480 e 1,5 x 14 x IAS" (Lei 82/2023),
   b) factor 2,60 and L with 3,60 (Lei 82/2023), c) factor 1,35 (Lei 34/2024);
 * art. 25: `irs25ra_202312` (income 2022 and 2023: n.º 1 a) "(euro) 4 104"), `irs25ra_202412` (income 2024:
   4 104 and n.º 7 "O valor referido na alínea a) do n.º 1 é atualizado anualmente à taxa de atualização do IAS"
@@ -65,7 +65,7 @@ structure YP where
   abonoIncomeLimitsTenths : List Int := abonoLimitsTenths
   -- DL 176/2003 art. 14: the IAS for the escalão limits, that of the reference-income year (0 = this year's IAS)
   abonoIncomeIas : Int := 0
-  -- opusA2 (30 Nov 2026): share of the art. 68.º-A rates (bp; 7000 in the Azores, DLR 2/99/A art. 4.º)
+  -- (30 Nov 2026): share of the art. 68.º-A rates (bp; 7000 in the Azores, DLR 2/99/A art. 4.º)
   solidarityBp : Int := 10000
 
 def y2025 : YP :=
@@ -87,7 +87,7 @@ def y2024 : YP :=
     -- Portaria n.º 422/2023, de 11 de dezembro (effects from 1 January 2024), art. 2 n.º 1: 1.º escalão € 183,03 /
     -- € 72,00; 2.º € 154,92 / € 72,00; 3.º € 126,57 / € 56,86 / € 52,09; 4.º € 84,75 / € 42,91; art. 3 a)
     -- € 62,25 / 55,24 / 52,09 / 37,64, b) € 102,51 / 88,47 / 82,18 / 53,38; art. 4 n.º 1 monoparental + 50 %
-    --. Escalão limits: DL 176/2003 art. 14 (x 14 x IAS 2024).
+    -- (law/hist/Portaria_422_2023.pdf). Escalão limits: DL 176/2003 art. 14 (x 14 x IAS 2024).
     abonoM := [(18303, 7200, 7200), (15492, 7200, 7200), (12657, 5686, 5209), (8475, 4291, 0)],
     abonoMaj2 := [6225, 5524, 5209, 3764], abonoMajN := [10251, 8847, 8218, 5338] }
 
@@ -151,7 +151,7 @@ def y2022FirstHalf : YP :=
     abonoIncomeLimitsTenths := [5, 10, 15, 25] }
 
 /-- Round 10: the art. 68 table **in force at the start of 2025** (AT "Redações anteriores", wording in force until July
-2025): limits "(Redação da Lei n.º 45-A/2024, de 31 de dezembro)" 8 059 ... 83 696 and
+2025, `../law/hist/irs68_ra202507.html`): limits "(Redação da Lei n.º 45-A/2024, de 31 de dezembro)" 8 059 ... 83 696 and
 rates A and B "(Redação da Lei n.º 33/2024, de 7 de agosto)": 13,00 / 13,000; 16,50 / 14,180; 22,00 / 16,482;
 25,00 / 18,419; 32,00 / 21,334; 35,50 / 25,835; 43,50 / 27,154; 45,00 / 35,408; 48,00. Lei n.º 55-A/2025 replaced it in
 July 2025 for the whole year (the statute-mode table). Used only under `--start-of-year`, the convention of Eurostat's
@@ -164,12 +164,12 @@ def y2025start : YP :=
     firstRate := 13000
     bands := art68BandsOE2025 }
 
--- Y2026
-/-- Rendimentos 2026 (y2026 S3; pit): CIRS art. 68.º n.º 1 as written by Decreto-Lei n.º 212/2026
+-- Y2026 (builder 2)
+/-- Rendimentos 2026 (y2026 S3; research pt.json pit, A): CIRS art. 68.º n.º 1 as written by Decreto-Lei n.º 212/2026
 (4.11.2026, Lei n.º 64-B/2026; "A redução aplica-se aos rendimentos obtidos em 2026, produzindo efeitos desde 1 de
 janeiro"): 12,2 / 15,2 / 20,7 / 23,6 / 30,6 / 34,6 / 43,1 / 44,6 / 48 % on the OE 2026 (Lei 73-A/2025) limits 8 342 /
 12 587 / 17 838 / 23 089 / 29 397 / 43 090 / 46 566 / 86 634; the taxa média column is computed (half up, 3 decimals,
-as the 2025 table). Kept at 2025 values, not read for 2026: IAS, dedução específica, mínimo de
+as the 2025 table). Kept at 2025 values, not read for 2026 (builder query): IAS, dedução específica, mínimo de
 existência (art. 70.º), dependants, abono de família, IRS Jovem amounts. -/
 def y2026 : YP :=
   { y2025 with
@@ -177,8 +177,8 @@ def y2026 : YP :=
     rows := [(8342, 15200, 12200), (12587, 20700, 13212), (17838, 23600, 15416), (23089, 30600, 17277), (29397, 34600, 20136), (43090, 43100, 24732), (46566, 44600, 26103), (86634, 48000, 34658)]
     firstRate := 12200
     lim1 := eur 8342
-    -- Y2026 (top-up): IAS 2026 537,13 (Portaria 480-A/2025/1); art. 25.º 8,54 x IAS = 4 587,09;
-    -- art. 70.º minimo de existencia max(12 880; 1,5 x 14 x IAS) = 12 880 (OE 2026)
+    -- Y2026 (builder 2, top-up): IAS 2026 537,13 (Portaria 480-A/2025/1, A); art. 25.º 8,54 x IAS = 4 587,09;
+    -- art. 70.º minimo de existencia max(12 880; 1,5 x 14 x IAS) = 12 880 (OE 2026, A)
     ias := 53713
     -- Portaria n.º 60/2026/1 (5 Feb 2026, effects from 1 January 2026), amounts as the Segurança Social Guia Prático
     -- Abono de Família (14 July 2026) prints them; two-child increase in the 4.º escalão 39,28 (= 38,43 x 1,022; the
@@ -194,14 +194,14 @@ def y2026 : YP :=
 /-- The parameters of tax year `y` (2022-2025); other years fall back to 2025 (flagged in `unsupported`). -/
 def ypFor : Nat → YP
   | 2022 => y2022 | 2023 => y2023 | 2024 => y2024
-  -- Y2026
+  -- Y2026 (builder 2)
   | 2026 => y2026
   | _ => y2025
 
--- Y2026: 2026 has its own record (y2026)
+-- Y2026 (builder 2): 2026 has its own record (y2026)
 def yearSupported (y : Nat) : Bool := 2022 ≤ y && y ≤ 2026
 
-/-! ## opusA2 (30 Nov 2026): the autonomous regions' IRS tables for rendimentos 2026
+/-! ## (30 Nov 2026): the autonomous regions' IRS tables for rendimentos 2026
 
 * Madeira: DLR n.º 3/2001/M art. 2.º n.º 1 as written by DLR n.º 8/2025/M (in force 31.12.2025): "A tabela de taxas do
   imposto aplicável aos sujeitos passivos de IRS residentes na Região Autónoma da Madeira, em substituição da tabela de
@@ -239,6 +239,7 @@ def regionKey (r : Option String) : String :=
 def regionalYP (k : String) (p : YP) : YP :=
   if p.year != 2026 then p else if k == "madeira" then y2026madeira else if k == "azores" then y2026azores else p
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard y2026azores.rows == [(8342, 10640, 8540), (12587, 14490, 9248), (17838, 16520, 10791), (23089, 21420, 12094), (29397, 24220, 14095), (43090, 30170, 17312), (46566, 31220, 18272), (86634, 33600, 24261)]
 #guard y2026azores.firstRate == 8540
 #guard (regionalYP "madeira" y2025).rows == y2025.rows && (regionalYP "" y2026).firstRate == 12200
@@ -276,15 +277,18 @@ def meAbateY (p : YP) (rb de : Int) : Int := if p.meNew then min (meRawY p rb de
 
 /-! ## Checks: the year functions reproduce the 2025 ones, and the earlier years' tables -/
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [0, 500000, 805900, 1216000, 1500000, 2840000, 4498700, 9000000].all fun x =>
   art68ScaledY y2025 1 x == art68Scaled 1 x && art68ScaledY y2025 2 x == art68Scaled 2 x
 #guard [0, 1000000, 1218000, 1300000, 1386305, 1400000, 1600000, 2000000].all fun rb =>
   meAbateY y2025 rb 446215 == meAbate rb 446215
 -- OECD 2022 S67: rendimento coletável 9 120,84 € -> 1 492,93 € (art. 68 n.º 2: 7 116 x 14,5 % + excess x 23 %)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (art68ScaledY y2022 1 912084) 100000 = 149293
 -- 2023: 10 301,74 € -> 7 479 x 14,5 % + 2 822,74 x 21 % = 1 677,23 €
 #guard divR .halfUp (art68ScaledY y2023 1 1030174) 100000 = 167723
 -- Madeira 20 000 €: 17 838 x 11,076 % + 2 162 x 16,87 % = 2 340,47 €; Açores: 17 838 x 10,791 % + 2 162 x 16,52 % = 2 282,06 €
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (art68ScaledY y2026madeira 1 2000000) 100000 == 234047
 #guard divR .halfUp (art68ScaledY y2026azores 1 2000000) 100000 == 228206
 

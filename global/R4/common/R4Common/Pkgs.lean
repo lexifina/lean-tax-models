@@ -1,7 +1,7 @@
 import R4Common.P3
 
-/-! # R4Common P3-P7 helpers: capped employer levies, flat gains taxes, transfer duties, flat
-inheritance and gift duties by relationship. Used by the modules that writes. -/
+/-! # R4Common P3-P7 helpers (second pass): capped employer levies, flat gains taxes, transfer duties, flat
+inheritance and gift duties by relationship. Used by the modules that `R4/tools/gen_pkgs.py` writes. -/
 
 namespace R4
 open TaxKernel TaxKernel.Global
@@ -59,11 +59,14 @@ def estateFlatFamily (name : String) (inh gift : List (Relation × Int)) (inhDfl
 
 def tG (xs : List Transfer) : CanonGlobal := { id := "t", household := { id := "t" }, transfers := xs }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((estateFlatFamily "t" [(.child, 300)] [] 1000 500 0 "s").run [] (tG [{ kind := .inheritance, value := 100000, relation := .child },
   { kind := .gift, value := 100000, relation := .sibling }]) []).map (·.due) == [3000, 5000]
 def tD : CanonGlobal := { id := "x", household := { id := "x" }, disposals := [{ kind := .listedShares, proceeds := 500000, cost := 300000 }, { kind := .home, proceeds := 1, cost := 0 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((gainsFamily "t" 1000 [.listedShares] "s").run [] tD []).map (·.due) == [20000]
 def tP : CanonGlobal := { id := "x", household := { id := "x" }, purchases := [{ kind := .home, price := 1000000, assessed := 1200000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((transferDutyFamily "t" 500 [.home, .land] "s").run [] tP []).map (·.due) == [60000]
 
 /-- Marginal tariff in ticks (rate in bp × amount): `bands` are (upper bound, rate) in increasing order, `top` the
@@ -89,6 +92,7 @@ def estateBandFamily (name : String) (classes : List (List Relation × List (Int
         charge .estate name t.statutoryValue (fun v => pos (v - al)) (fun y => divR .down (bandTicks c.1 c.2 0 y) BP)
           (event := s!"transfer {i + 1} ({if t.kind == .gift then "gift" else "inheritance"})") (statute := statute) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bandTicks [(100, 200), (300, 400)] 1000 0 500 == 200 * 100 + 400 * 200 + 1000 * 200
 
 /-- An employer levy whose rate depends on the monthly wage (whole-amount notch): `lowBp` when the monthly wage is at

@@ -1,9 +1,11 @@
 import UsGlobal.StatePitUsb2b
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 /-!
 # Ohio school district income tax (usbaws1, 30 Nov 2026) and Ohio 2026 property tax rules (uso48, 4 Dec 2026)
 
 ## Part 1: Ohio school district income tax (usbaws1, 30 Nov 2026)
-Official text read (read through archived copies of codes.ohio.gov,
+Official text read (codes.ohio.gov timed out from the build server; read through an archived copy of codes.ohio.gov,
 fetched 2026-11-30):
 - R.C. 5748.01 (version in force to 31 Dec 2025, "Last updated July 13, 2022"): (E) "Taxable income" means (1) for an
   individual, as specified in the resolution imposing the tax, "(a) Modified adjusted gross income for the taxable
@@ -29,13 +31,13 @@ Conditions: Ohio resident (household `resident` not false) - modelled; resident 
 basis points; the district rate table was not reachable: tax.ohio.gov rate page 404, The Finder 404) - input; tax
 base type (`schoolTaxBase` = "traditional" (default) or "earnedIncome") - input; part-year residence
 (`schoolDistrictIncome`, the taxable income received while resident; default the full-year base) - input; age 65 or
-older - modelled from adults' ages; estates (2025 only, traditional base only, R.C. 5748.01 (E)(2), (F)(2); repealed for TY 2026 by H.B. 96) - modelled when `taxpayerType == "estate"` with `estateIncome` (or `taxableIncome`) and `ohSchoolDistrictRateBp` (verified from archived copy of codes.ohio.gov R.C. 5748.01 as in force 2025-06-01 and ODT FY 2025 Annual Report). MAGI and the exemptions are those of the
+older - modelled from adults' ages; estates (2025 only, traditional base only, R.C. 5748.01 (E)(2), (F)(2); repealed for TY 2026 by H.B. 96) - modelled when `taxpayerType == "estate"` with `estateIncome` (or `taxableIncome`) and `ohSchoolDistrictRateBp` (verified from an archived copy of codes.ohio.gov R.C. 5748.01 as in force 2025-06-01 and ODT FY 2025 Annual Report). MAGI and the exemptions are those of the
 Ohio income tax module (UsGlobal/StatePitUsb2b.lean, ohCompute); MAGI includes the business income deduction added
 back (5747.01 (A) (31) via ohCompute). Net earnings from self-employment: IRC 1402(a) including the (a) (12)
 deduction (92.35 %). In force 2025 and 2026.
 
 ## Part 2: Ohio 2026 real property, CAUV, and public utility tangible personal property rules (uso48, 4 Dec 2026)
-Official primary sources read (fetched 2026-12-04):
+Official primary sources read (fetched 2026-12-04; codes.ohio.gov timed out):
 1. Ohio Department of Taxation (ODT) FY 2025 Annual Report
    URL: https://dam.assets.ohio.gov/image/upload/v1768508046/tax.ohio.gov/communications/publications/annual_reports/2025annualreport.pdf
    SHA256: 49c261c2b0f2b30da5616c1b02c5ed085a2224b3bd0f393ae30eb79dcb5cc9ac (pp. 125-135)
@@ -118,38 +120,38 @@ def seniorCredit (senior : Bool) (tax : Int) : Int := if senior then min 50 (pos
 def sdCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   if !(g.year == 2025 || g.year == 2026) then [] else
-  if strField h "usState" != "OH" || !has h "schoolDistrict" then [] else
-  if (h.getObjValD "resident") == Json.bool false || (h.getObjValD "schoolDistrictResident") == Json.bool false then [] else
-  if !has h "ohSchoolDistrictRateBp" then [] else
-  let bp := pos (intField h "ohSchoolDistrictRateBp")
+  if TaxKernel.K.«usState».str h != "OH" || !TaxKernel.K.«schoolDistrict».has h then [] else
+  if (h.getObjValD TaxKernel.K.«resident».name) == Json.bool false || (h.getObjValD TaxKernel.K.«schoolDistrictResident».name) == Json.bool false then [] else
+  if !TaxKernel.K.«ohSchoolDistrictRateBp».has h then [] else
+  let bp := pos (TaxKernel.K.«ohSchoolDistrictRateBp».int h)
   if bp == 0 then [] else
-  if strField h "taxpayerType" == "estate" then
+  if TaxKernel.K.«taxpayerType».str h == "estate" then
     -- R.C. 5748.01 (E)(2), (F)(2) (2025 only; estate limb repealed for TY 2026 by H.B. 96, 136th G.A.):
     -- Traditional-base school district tax applies to estates of decedents domiciled in the district at death (Form SD 100E);
     -- base is estate taxable income under R.C. 5747.01(S). Earned-income-base districts do not tax estates.
     if g.year != 2025 then [] else
-    if strField h "schoolTaxBase" == "earnedIncome" then [] else
-    let base := if has h "estateIncome" then pos (intField h "estateIncome")
-                else pos (intField h "taxableIncome")
+    if TaxKernel.K.«schoolTaxBase».str h == "earnedIncome" then [] else
+    let base := if TaxKernel.K.«estateIncome».has h then pos (TaxKernel.K.«estateIncome».int h)
+                else pos (TaxKernel.K.«taxableIncome».int h)
     if base == 0 then [] else
     [charge .pit "Ohio school district estate income tax" base id (fun x => divR .halfUp (x * bp) 10000)
       (level := .local)
-      (statute := s!"R.C. 5748.01 (E)(2), (F)(2) (2025 traditional-base estate taxable income under R.C. 5747.01(S) {base}; district {strField h "schoolDistrict"} rate {bp} bp via ohSchoolDistrictRateBp; estate tax repealed for TY 2026 by H.B. 96); {g.year}")]
+      (statute := s!"R.C. 5748.01 (E)(2), (F)(2) (2025 traditional-base estate taxable income under R.C. 5747.01(S) {base}; district {TaxKernel.K.«schoolDistrict».str h} rate {bp} bp via ohSchoolDistrictRateBp; estate tax repealed for TY 2026 by H.B. 96); {g.year}")]
   else
   match UsGlobal.StatePitB2.ohCompute g with
   | none => []
   | some r =>
-    let earned := strField h "schoolTaxBase" == "earnedIncome"
+    let earned := TaxKernel.K.«schoolTaxBase».str h == "earnedIncome"
     let wages := isum (g.household.adults.map (·.wages))
     let se := isum (g.household.adults.map (·.selfEmployment))
     let full := if earned then earnedBase wages se r.magi else pos (r.magi - r.exemption)
-    let base := if has h "schoolDistrictIncome" then min full (pos (intField h "schoolDistrictIncome")) else full
+    let base := if TaxKernel.K.«schoolDistrictIncome».has h then min full (pos (TaxKernel.K.«schoolDistrictIncome».int h)) else full
     let filers := if g.household.married then g.household.adults.take 2 else g.household.adults.take 1
     let tax := divR .halfUp (base * bp) 10000
     let cr := seniorCredit (filers.any (fun a => a.age ≥ 65)) tax
     [charge .pit "Ohio school district income tax" base id (fun x => divR .halfUp (x * bp) 10000)
       (credit := cr) (level := .local)
-      (statute := s!"R.C. 5748.01 (E) ({if earned then "(1) (b) / 2026 (2) earned income: wages + IRC 1402(a) net earnings" else "(1) (a) traditional: MAGI " ++ toString r.magi ++ " less exemptions " ++ toString r.exemption}), (F), (G) (school district income {base}); district {strField h "schoolDistrict"} rate {bp} bp (5748.02 resolution; input); 5748.06 senior credit {cr}; {g.year}")]
+      (statute := s!"R.C. 5748.01 (E) ({if earned then "(1) (b) / 2026 (2) earned income: wages + IRC 1402(a) net earnings" else "(1) (a) traditional: MAGI " ++ toString r.magi ++ " less exemptions " ++ toString r.exemption}), (F), (G) (school district income {base}); district {TaxKernel.K.«schoolDistrict».str h} rate {bp} bp (5748.02 resolution; input); 5748.06 senior credit {cr}; {g.year}")]
 
 def family : Family :=
   { name := "1320 US Ohio school district income tax", covers := [.pit], run := fun _ g _ => sdCharges g }
@@ -240,33 +242,33 @@ def puTppAssessmentPct (isPublicUtility : Bool) (utilType propClass : String) (p
     else 85
 
 def ohRealPropertyCharges (g : CanonGlobal) (o : Json) : List Charge :=
-  let hasReal := has o "homeMarketValue" || has o "realPropertyMarketValue" || has o "farmlandAcres" || has o "cauvValue" || has o "cauvQualified"
+  let hasReal := TaxKernel.K.«homeMarketValue».has o || TaxKernel.K.«realPropertyMarketValue».has o || TaxKernel.K.«farmlandAcres».has o || TaxKernel.K.«cauvValue».has o || TaxKernel.K.«cauvQualified».has o
   if !hasReal then [] else
-  let isClassII := strField o "propertyClass" == "II" || strField o "propertyClass" == "commercial" || boolVal o "businessUse" false
+  let isClassII := TaxKernel.K.«propertyClass».str o == "II" || TaxKernel.K.«propertyClass».str o == "commercial" || boolVal o "businessUse" false
   let ownerOcc := boolVal o "ownerOccupied" (boolVal o "homestead" false)
-  let residential := boolVal o "residentialProperty" (ownerOcc || (!isClassII && has o "homeMarketValue"))
-  let acres := pos (intField o "farmlandAcres")
-  let farmInc := pos (intField o "farmGrossIncome")
+  let residential := boolVal o "residentialProperty" (ownerOcc || (!isClassII && TaxKernel.K.«homeMarketValue».has o))
+  let acres := pos (TaxKernel.K.«farmlandAcres».int o)
+  let farmInc := pos (TaxKernel.K.«farmGrossIncome».int o)
   let cauvQual := cauvQualifies (boolVal o "cauvQualified" false) acres farmInc
   let cauvConv := boolVal o "cauvConverted" false
   let nonBusiness := !isClassII && (residential || ownerOcc || cauvQual || boolVal o "nonBusinessProperty" false)
   let marketVal :=
-    if has o "homeMarketValue" then pos (intField o "homeMarketValue")
-    else if has o "realPropertyMarketValue" then pos (intField o "realPropertyMarketValue")
-    else if has o "marketValue" then pos (intField o "marketValue")
+    if TaxKernel.K.«homeMarketValue».has o then pos (TaxKernel.K.«homeMarketValue».int o)
+    else if TaxKernel.K.«realPropertyMarketValue».has o then pos (TaxKernel.K.«realPropertyMarketValue».int o)
+    else if TaxKernel.K.«marketValue».has o then pos (TaxKernel.K.«marketValue».int o)
     else 0
   let cauvVal :=
-    if has o "cauvValue" then pos (intField o "cauvValue")
-    else if acres > 0 && has o "cauvPerAcre" then acres * pos (intField o "cauvPerAcre")
+    if TaxKernel.K.«cauvValue».has o then pos (TaxKernel.K.«cauvValue».int o)
+    else if acres > 0 && TaxKernel.K.«cauvPerAcre».has o then acres * pos (TaxKernel.K.«cauvPerAcre».int o)
     else if cauvQual && marketVal == 0 && acres > 0 then acres * 2000 -- fallback only if neither marketVal nor cauvValue given
     else marketVal
-  let useCauv := cauvQual && !cauvConv && (has o "cauvValue" || has o "cauvPerAcre" || marketVal == 0)
+  let useCauv := cauvQual && !cauvConv && (TaxKernel.K.«cauvValue».has o || TaxKernel.K.«cauvPerAcre».has o || marketVal == 0)
   let assessedTrue := if useCauv then cauvVal else marketVal
   if assessedTrue ≤ 0 then [] else
   let tv := ohTaxableValue assessedTrue
   -- Effective millage (mills x 10^4): either H.B. 920 component breakdown, explicit effectiveMills / localMills / localRatePct,
   -- or ODT FY 2025 Annual Report p. 130 statewide average effective rate (Class I: 52.44 mills; Class II: 66.69 mills).
-  let hasHb920 := has o "insideMills" || has o "votedSchoolMills" || has o "votedOtherMills" || has o "jvsdMills" || has o "schoolInsideMills"
+  let hasHb920 := TaxKernel.K.«insideMills».has o || TaxKernel.K.«votedSchoolMills».has o || TaxKernel.K.«votedOtherMills».has o || TaxKernel.K.«jvsdMills».has o || TaxKernel.K.«schoolInsideMills».has o
   let effMillsE4 :=
     if hasHb920 then
       let ins := numE4 o "insideMills" 0
@@ -275,19 +277,19 @@ def ohRealPropertyCharges (g : CanonGlobal) (o : Json) : List Charge :=
       let jvsd := numE4 o "jvsdMills" 0
       let votOth := numE4 o "votedOtherMills" 0
       let (kNum, kDen) :=
-        if has o "reductionFactorPct" then
+        if TaxKernel.K.«reductionFactorPct».has o then
           let rfE4 := min 1000000 (pos (numE4 o "reductionFactorPct" 0))
           (1000000 - rfE4, 1000000)
-        else if has o "carryoverPriorValue" && has o "carryoverCurrentValue" && intField o "carryoverCurrentValue" > 0 then
-          (pos (intField o "carryoverPriorValue"), intField o "carryoverCurrentValue")
+        else if TaxKernel.K.«carryoverPriorValue».has o && TaxKernel.K.«carryoverCurrentValue».has o && TaxKernel.K.«carryoverCurrentValue».int o > 0 then
+          (pos (TaxKernel.K.«carryoverPriorValue».int o), TaxKernel.K.«carryoverCurrentValue».int o)
         else (1, 1)
       hb920EffectiveMillsE4 ins schIns votSch jvsd votOth kNum kDen
-    else if has o "effectiveMills" then pos (numE4 o "effectiveMills" 0)
-    else if has o "localMills" then pos (numE4 o "localMills" 0)
-    else if has o "localRatePct" then pos (numE4 o "localRatePct" 0) * 10
+    else if TaxKernel.K.«effectiveMills».has o then pos (numE4 o "effectiveMills" 0)
+    else if TaxKernel.K.«localMills».has o then pos (numE4 o "localMills" 0)
+    else if TaxKernel.K.«localRatePct».has o then pos (numE4 o "localRatePct" 0) * 10
     else if isClassII then 666900 else 524400
   let qualMillsE4 :=
-    if has o "post2013Mills" then pos (effMillsE4 - pos (numE4 o "post2013Mills" 0))
+    if TaxKernel.K.«post2013Mills».has o then pos (effMillsE4 - pos (numE4 o "post2013Mills" 0))
     else
       let shareE4 := min 1000000 (pos (numE4 o "qualifyingLevySharePct" 1000000))
       divR .halfUp (effMillsE4 * shareE4) 1000000
@@ -295,13 +297,13 @@ def ohRealPropertyCharges (g : CanonGlobal) (o : Json) : List Charge :=
   -- Homestead Exemption (R.C. 323.152(A), TY 2026)
   let enhanced := boolVal o "disabledVeteran100Pct" false || boolVal o "fallenOfficerSurvivingSpouse" false
   let adultAge := match g.household.adults with | a :: _ => a.age | [] => 0
-  let ageVal := if has o "age" then intField o "age" else adultAge
+  let ageVal := if TaxKernel.K.«age».has o then TaxKernel.K.«age».int o else adultAge
   let seniorOrDis := ageVal ≥ 65 || boolVal o "permanentlyDisabled" false || boolVal o "survivingSpouseAge59Plus" false
   let grandfathered := boolVal o "grandfatheredPre2014" false
-  let hsOwnerOcc := if has o "ownerOccupied" || has o "homestead" then ownerOcc else (enhanced || seniorOrDis)
+  let hsOwnerOcc := if TaxKernel.K.«ownerOccupied».has o || TaxKernel.K.«homestead».has o then ownerOcc else (enhanced || seniorOrDis)
   let ohioMagi :=
-    if has o "ohioMagi" then intField o "ohioMagi"
-    else if has o "ohioAgi" then intField o "ohioAgi"
+    if TaxKernel.K.«ohioMagi».has o then TaxKernel.K.«ohioMagi».int o
+    else if TaxKernel.K.«ohioAgi».has o then TaxKernel.K.«ohioAgi».int o
     else
       let hh := g.household
       isum (hh.adults.map (fun a => a.wages + a.selfEmployment + a.pension)) +
@@ -320,7 +322,7 @@ def ohRealPropertyCharges (g : CanonGlobal) (o : Json) : List Charge :=
   let recoupCharges :=
     if cauvQual && cauvConv then
       let recoupAmt :=
-        if has o "prior3YrTaxSavings" then pos (intField o "prior3YrTaxSavings")
+        if TaxKernel.K.«prior3YrTaxSavings».has o then pos (TaxKernel.K.«prior3YrTaxSavings».int o)
         else
           let tvMkt := ohTaxableValue marketVal
           let tvCauv := ohTaxableValue cauvVal
@@ -334,21 +336,21 @@ def ohRealPropertyCharges (g : CanonGlobal) (o : Json) : List Charge :=
   mainCharge :: recoupCharges
 
 def ohPuTppCharges (o : Json) : List Charge :=
-  let hasTpp := has o "tangiblePersonalProperty" || strField o "entityType" == "publicUtility" || has o "publicUtilityType"
+  let hasTpp := TaxKernel.K.«tangiblePersonalProperty».has o || TaxKernel.K.«entityType».str o == "publicUtility" || TaxKernel.K.«publicUtilityType».has o
   if !hasTpp then [] else
-  let trueVal := pos (intField o "tangiblePersonalProperty")
+  let trueVal := pos (TaxKernel.K.«tangiblePersonalProperty».int o)
   if trueVal ≤ 0 then [] else
-  let isPu := strField o "entityType" == "publicUtility" || has o "publicUtilityType"
-  let utilType := strField o "publicUtilityType"
-  let propClass := strField o "utilityPropertyClass"
+  let isPu := TaxKernel.K.«entityType».str o == "publicUtility" || TaxKernel.K.«publicUtilityType».has o
+  let utilType := TaxKernel.K.«publicUtilityType».str o
+  let propClass := TaxKernel.K.«utilityPropertyClass».str o
   let pre2017 := boolVal o "pre2017Property" false
   let pct := puTppAssessmentPct isPu utilType propClass pre2017
   let tv := divR .halfUp (trueVal * pct) 100
   -- Public utility TPP uses gross millage (H.B. 920 reduction factors do not apply); default Class II gross 100.7 mills (ODT FY 2025 Annual Report p. 130)
   let grossMillsE4 :=
-    if has o "grossMills" then pos (numE4 o "grossMills" 0)
-    else if has o "localMills" then pos (numE4 o "localMills" 0)
-    else if has o "localRatePct" then pos (numE4 o "localRatePct" 0) * 10
+    if TaxKernel.K.«grossMills».has o then pos (numE4 o "grossMills" 0)
+    else if TaxKernel.K.«localMills».has o then pos (numE4 o "localMills" 0)
+    else if TaxKernel.K.«localRatePct».has o then pos (numE4 o "localRatePct" 0) * 10
     else 1007000
   [charge .propertyRecurrent "Ohio public utility tangible personal property tax" tv id
     (fun x => taxAtMills x grossMillsE4) (level := .local)
@@ -357,12 +359,12 @@ def ohPuTppCharges (o : Json) : List Charge :=
 def ohPropertyCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := g.household.raw
-  let c := g.raw.getObjValD "company"
-  let hObj := if has h "ohProperty" then h.getObjValD "ohProperty" else h
-  let hReal := if strField h "usState" == "OH" || strField hObj "usState" == "OH" then ohRealPropertyCharges g hObj else []
-  let hTpp := if g.entity != .company && (strField h "usState" == "OH" || strField hObj "usState" == "OH") then ohPuTppCharges hObj else []
-  let cObj := if has c "ohProperty" then c.getObjValD "ohProperty" else c
-  let cTpp := if g.entity == .company && (strField c "usState" == "OH" || strField cObj "usState" == "OH") then ohPuTppCharges cObj else []
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  let hObj := if TaxKernel.K.«ohProperty».has h then h.getObjValD TaxKernel.K.«ohProperty».name else h
+  let hReal := if TaxKernel.K.«usState».str h == "OH" || TaxKernel.K.«usState».str hObj == "OH" then ohRealPropertyCharges g hObj else []
+  let hTpp := if g.entity != .company && (TaxKernel.K.«usState».str h == "OH" || TaxKernel.K.«usState».str hObj == "OH") then ohPuTppCharges hObj else []
+  let cObj := if TaxKernel.K.«ohProperty».has c then c.getObjValD TaxKernel.K.«ohProperty».name else c
+  let cTpp := if g.entity == .company && (TaxKernel.K.«usState».str c == "OH" || TaxKernel.K.«usState».str cObj == "OH") then ohPuTppCharges cObj else []
   hReal ++ hTpp ++ cTpp
 
 def ohPropertyFamily : Family :=
@@ -421,26 +423,26 @@ def ohSditWithholdingCalc2026 (comp rateBp : Int) (ohNexus sdResident excluded t
 def ohSditWithholdingCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := g.household.raw
-  let c := g.raw.getObjValD "company"
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
   let objOpt : Option Json :=
-    if has c "ohSditWithholding" then some (c.getObjValD "ohSditWithholding")
-    else if has h "ohSditWithholding" then some (h.getObjValD "ohSditWithholding")
+    if TaxKernel.K.«ohSditWithholding».has c then some (c.getObjValD TaxKernel.K.«ohSditWithholding».name)
+    else if TaxKernel.K.«ohSditWithholding».has h then some (h.getObjValD TaxKernel.K.«ohSditWithholding».name)
     else none
   match objOpt with
   | none => []
   | some o =>
     let st :=
-      if strField o "usState" != "" then strField o "usState"
-      else if strField c "usState" != "" then strField c "usState"
-      else strField h "usState"
+      if TaxKernel.K.«usState».str o != "" then TaxKernel.K.«usState».str o
+      else if TaxKernel.K.«usState».str c != "" then TaxKernel.K.«usState».str c
+      else TaxKernel.K.«usState».str h
     if st != "OH" then [] else
     let comp :=
-      if has o "compensation" then pos (intField o "compensation")
-      else if has o "wages" then pos (intField o "wages")
+      if TaxKernel.K.«compensation».has o then pos (TaxKernel.K.«compensation».int o)
+      else if TaxKernel.K.«wages».has o then pos (TaxKernel.K.«wages».int o)
       else isum (g.household.adults.map (·.wages))
     let rateBp :=
-      if has o "schoolDistrictRateBp" then pos (intField o "schoolDistrictRateBp")
-      else pos (intField o "ohSchoolDistrictRateBp")
+      if TaxKernel.K.«schoolDistrictRateBp».has o then pos (TaxKernel.K.«schoolDistrictRateBp».int o)
+      else pos (TaxKernel.K.«ohSchoolDistrictRateBp».int o)
     let ohNexus := boolVal o "ohEmployerNexus" true
     let sdResident := boolVal o "schoolDistrictResident" true
     let excluded :=
@@ -450,10 +452,10 @@ def ohSditWithholdingCharges (g : CanonGlobal) : List Charge :=
       boolVal o "foreignGovOrIntlOrg" false ||
       boolVal o "newspaperDeliveryUnder18" false ||
       boolVal o "nonCashNonBusiness" false
-    let traditional := strField o "schoolTaxBase" == "traditional"
-    let exemptions := pos (intField o "exemptions")
+    let traditional := TaxKernel.K.«schoolTaxBase».str o == "traditional"
+    let exemptions := pos (TaxKernel.K.«exemptions».int o)
     let (base, wh) := ohSditWithholdingCalc2026 comp rateBp ohNexus sdResident excluded traditional exemptions
-    let dist := strField o "schoolDistrict"
+    let dist := TaxKernel.K.«schoolDistrict».str o
     [charge .payroll "Ohio school district income tax employer withholding" base id (fun _ => wh)
       (level := .local)
       (statute := s!"R.C. 5747.06(A) (employer duty to withhold Ch. 5748 SDIT; district {dist} rate {rateBp} bp; nexus={ohNexus}, sdResident={sdResident}, excluded={excluded}, traditional={traditional}, exemptions={exemptions}); 2026")]
@@ -506,12 +508,12 @@ def ohItemExempt2026 (cat : String) (unitPrice : Int) (holidayPeriod tradeOrBusi
   | _ => false
 
 def ohItemTaxable (o item : Json) : Int :=
-  let cat := strField item "category"
+  let cat := TaxKernel.K.«category».str item
   let unitPrice :=
-    if has item "unitPrice" then pos (intField item "unitPrice")
-    else if has item "price" then pos (intField item "price")
-    else pos (intField item "amount")
-  let qty := if has item "qty" then max 1 (intField item "qty") else 1
+    if TaxKernel.K.«unitPrice».has item then pos (TaxKernel.K.«unitPrice».int item)
+    else if TaxKernel.K.«price».has item then pos (TaxKernel.K.«price».int item)
+    else pos (TaxKernel.K.«amount».int item)
+  let qty := if TaxKernel.K.«qty».has item then max 1 (TaxKernel.K.«qty».int item) else 1
   let holiday := boolVal item "holidayPeriod" (boolVal o "holidayPeriod" false)
   let bus := boolVal item "tradeOrBusiness" (boolVal o "tradeOrBusiness" false)
   let rx := boolVal item "prescribed" (boolVal o "prescribed" false)
@@ -524,34 +526,34 @@ def ohItemTaxable (o item : Json) : Int :=
 def ohSalesUseCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := g.household.raw
-  let c := g.raw.getObjValD "company"
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
   let objOpt : Option Json :=
-    if has h "ohSalesUse" then some (h.getObjValD "ohSalesUse")
-    else if has c "ohSalesUse" then some (c.getObjValD "ohSalesUse")
+    if TaxKernel.K.«ohSalesUse».has h then some (h.getObjValD TaxKernel.K.«ohSalesUse».name)
+    else if TaxKernel.K.«ohSalesUse».has c then some (c.getObjValD TaxKernel.K.«ohSalesUse».name)
     else none
   match objOpt with
   | none => []
   | some o =>
     let st :=
-      if strField o "usState" != "" then strField o "usState"
-      else if strField h "usState" != "" then strField h "usState"
-      else strField c "usState"
+      if TaxKernel.K.«usState».str o != "" then TaxKernel.K.«usState».str o
+      else if TaxKernel.K.«usState».str h != "" then TaxKernel.K.«usState».str h
+      else TaxKernel.K.«usState».str c
     if st != "OH" then [] else
     let taxableBase :=
-      match o.getObjVal? "items" with
+      match o.getObjVal? TaxKernel.K.«items».name with
       | .ok (.arr arr) => isum (arr.toList.map (ohItemTaxable o))
       | _ => ohItemTaxable o o
-    let hasBreakdown := has o "countyGeneralBp" || has o "countyAdditionalBp" || has o "countyDetentionBp"
+    let hasBreakdown := TaxKernel.K.«countyGeneralBp».has o || TaxKernel.K.«countyAdditionalBp».has o || TaxKernel.K.«countyDetentionBp».has o
     let (effCountyBp, effTransitBp) :=
       ohPermissiveRatesBp
-        (intField o "countyPermissiveBp")
-        (intField o "countyGeneralBp")
-        (intField o "countyAdditionalBp")
-        (intField o "countyDetentionBp")
-        (intField o "county5739_021Bp")
-        (intField o "transitBp")
+        (TaxKernel.K.«countyPermissiveBp».int o)
+        (TaxKernel.K.«countyGeneralBp».int o)
+        (TaxKernel.K.«countyAdditionalBp».int o)
+        (TaxKernel.K.«countyDetentionBp».int o)
+        (TaxKernel.K.«county5739_021Bp».int o)
+        (TaxKernel.K.«transitBp».int o)
         hasBreakdown
-        (has o "county5739_021Bp")
+        (TaxKernel.K.«county5739_021Bp».has o)
         (boolVal o "charterCounty" false)
     let stateCharge :=
       charge .vat "Ohio state sales and use tax" taxableBase id (fun x => divR .halfUp (x * 575) 10000)
@@ -576,6 +578,7 @@ def ohSalesUseFamily : Family :=
     run := fun _ g _ => ohSalesUseCharges g }
 
 -- Unit checks (#guard) for 2026 Ohio SDIT employer withholding and sales/use tax rules
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ohSditWithholdingCalc2026 80000 100 true true false false 0 == (80000, 800)
 #guard ohSditWithholdingCalc2026 80000 100 true true false true 2 == (75700, 757)
 #guard ohSditWithholdingCalc2026 80000 100 true true true false 0 == (0, 0)
@@ -650,20 +653,20 @@ def ohUiScheduleRateBp (ratioE4 : Int) : Int :=
 
 def ohEmployerUiCharges (g : CanonGlobal) : List Charge :=
   let o := hr g
-  if g.year != 2026 || strField o "usState" != "OH" then []
+  if g.year != 2026 || TaxKernel.K.«usState».str o != "OH" then []
   else
     let isEmp := boolVal o "employer" false
-    let payroll := max 0 (intField o "uiPayroll")
+    let payroll := max 0 (TaxKernel.K.«uiPayroll».int o)
     if !isEmp || payroll ≤ 0 then []
     else
       let baseBp :=
-        if has o "uiReserveRatioPct" then ohUiScheduleRateBp (numE4 o "uiReserveRatioPct")
+        if TaxKernel.K.«uiReserveRatioPct».has o then ohUiScheduleRateBp (numE4 o "uiReserveRatioPct")
         else 270
       let mutBp :=
-        if has o "mutualizedRatePct" then max 0 (min 50 (divR .halfUp (numE4 o "mutualizedRatePct") 100))
+        if TaxKernel.K.«mutualizedRatePct».has o then max 0 (min 50 (divR .halfUp (numE4 o "mutualizedRatePct") 100))
         else 0
       let safeBp :=
-        if has o "safeLevelAdjPct" then divR .halfUp (numE4 o "safeLevelAdjPct") 100
+        if TaxKernel.K.«safeLevelAdjPct».has o then divR .halfUp (numE4 o "safeLevelAdjPct") 100
         else 0
       let effBp := max 0 (baseBp + mutBp + safeBp)
       [charge .payroll "Ohio employer unemployment insurance" payroll id (fun x => divR .halfUp (x * effBp) 10000)
@@ -688,12 +691,12 @@ def ohWithholdingFrequency2026 (accumulated lookback annual : Int) : String :=
 
 def ohEmployerPitWithholdingCharges (g : CanonGlobal) : List Charge :=
   let o := hr g
-  if g.year != 2026 || strField o "usState" != "OH" then []
+  if g.year != 2026 || TaxKernel.K.«usState».str o != "OH" then []
   else
     let isEmp := boolVal o "employer" false
-    let annual := max 0 (intField o "annualWithholding")
-    let accum := max 0 (intField o "accumulatedWithholding")
-    let lookback := max 0 (intField o "lookbackWithholding")
+    let annual := max 0 (TaxKernel.K.«annualWithholding».int o)
+    let accum := max 0 (TaxKernel.K.«accumulatedWithholding».int o)
+    let lookback := max 0 (TaxKernel.K.«lookbackWithholding».int o)
     let remit := if annual > 0 then annual else accum
     if !isEmp || remit ≤ 0 then []
     else
@@ -706,6 +709,7 @@ def ohEmployerPitWithholdingFamily : Family :=
   { name := "1325 US Ohio employer PIT withholding (remittance and schedule)", covers := [.pit],
     run := fun _ g _ => ohEmployerPitWithholdingCharges g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ohUiScheduleRateBp (-200000) == 650
 #guard ohUiScheduleRateBp (-5000) == 480
 #guard ohUiScheduleRateBp 0 == 470
@@ -717,6 +721,7 @@ def ohEmployerPitWithholdingFamily : Family :=
 
 def families : List Family := [family, ohPropertyFamily, ohSditWithholdingFamily, ohSalesUseFamily, ohEmployerUiFamily, ohEmployerPitWithholdingFamily]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard earnedBase 50000 0 80000 == 50000
 #guard earnedBase 0 150000 150000 == 138525
 #guard seniorCredit true 30 == 30

@@ -1,4 +1,6 @@
 import FrGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # France: optional inputs read on top of the released model (2025 and 2026 keys)
@@ -51,13 +53,13 @@ def usufructBp (age : Int) : Int :=
 
 def trKeys : List String := ["usufructRetainedDonorAge"]
 def transfersX (g : CanonGlobal) : List (Transfer × Json) :=
-  let rs := arr g.raw "transfers"
+  let rs := (TaxKernel.K.«transfers».arr g.raw).toList
   g.transfers.zipIdx.map (fun (t, i) => (t, rs.getD i Json.null))
 def trOverride (g : CanonGlobal) : Bool := (transfersX g).any (fun (_, r) => anyKey r trKeys)
 def trG (g : CanonGlobal) : CanonGlobal :=
   { g with transfers := (transfersX g).map (fun (t, r) =>
-      if has r "usufructRetainedDonorAge" then
-        { t with value := t.statutoryValue - bp t.statutoryValue (usufructBp (num r "usufructRetainedDonorAge")), assessed := -1 }
+      if TaxKernel.K.«usufructRetainedDonorAge».has r then
+        { t with value := t.statutoryValue - bp t.statutoryValue (usufructBp (TaxKernel.K.«usufructRetainedDonorAge».int r)), assessed := -1 }
       else t) }
 
 /-! ## Réductions d'impôt (Pinel, Girardin) within the global cap -/
@@ -66,66 +68,66 @@ def pinelRateBp (yr : Int) (plus : Bool) (years : Int) : Int :=
   if years ≥ 12 then c else if years ≥ 9 then b else a
 
 def pinelAnnual (h : Json) : Int :=
-  if !has h "pinelInvestment" then 0 else
-  let price := min 300000 (min (pos (num h "pinelInvestment")) (if has h "pinelSurfaceM2" then 5500 * num h "pinelSurfaceM2" else 300000))
-  let yrs := num h "pinelCommitmentYears"
-  let rate := pinelRateBp (num h "pinelAcquisitionYear") (flag h "pinelPlus") yrs
+  if !TaxKernel.K.«pinelInvestment».has h then 0 else
+  let price := min 300000 (min (pos (TaxKernel.K.«pinelInvestment».int h)) (if TaxKernel.K.«pinelSurfaceM2».has h then 5500 * TaxKernel.K.«pinelSurfaceM2».int h else 300000))
+  let yrs := TaxKernel.K.«pinelCommitmentYears».int h
+  let rate := pinelRateBp (TaxKernel.K.«pinelAcquisitionYear».int h) (TaxKernel.K.«pinelPlus».bool h) yrs
   let total := bp price rate
-  if yrs ≥ 12 then (bp price (pinelRateBp (num h "pinelAcquisitionYear") (flag h "pinelPlus") 9)) / 9
+  if yrs ≥ 12 then (bp price (pinelRateBp (TaxKernel.K.«pinelAcquisitionYear».int h) (TaxKernel.K.«pinelPlus».bool h) 9)) / 9
   else if yrs ≥ 9 then total / 9 else total / 6
 
-def girardin (h : Json) : Int := bp (pos (num h "girardinInvestment")) 3825
+def girardin (h : Json) : Int := bp (pos (TaxKernel.K.«girardinInvestment».int h)) 3825
 
 def redCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let h := hh g
-  if !anyKey h ["pinelInvestment", "girardinInvestment"] then [] else
+  if !anyKey h [TaxKernel.K.«pinelInvestment».name, TaxKernel.K.«girardinInvestment».name] then [] else
   let p := pinelAnnual h
   let gi := girardin h
   let pCapped := min p 10000
   let gCounted := bp gi 4400
   let gAllowed := if gCounted + pCapped ≤ 18000 then gi else pos (18000 - pCapped) * 10000 / 4400
-  let ir := pos (num (Y.pit args h) "incomeTax")
+  let ir := pos (TaxKernel.K.«incomeTax».int (Y.pit args h))
   let r := min ir (pCapped + gAllowed)
-  [charge .pit "Réductions d'impôt (investissement locatif, outre-mer)" (pos (num h "pinelInvestment") + pos (num h "girardinInvestment")) id (fun _ => 0)
+  [charge .pit "Réductions d'impôt (investissement locatif, outre-mer)" (pos (TaxKernel.K.«pinelInvestment».int h) + pos (TaxKernel.K.«girardinInvestment».int h)) id (fun _ => 0)
      (credit := r) (refundable := true)
      (statute := "CGI art. 199 novovicies, 199 undecies B, 200-0 A (10 000 € / 18 000 €, 44 %); limited to the impôt sur le revenu")]
 
 /-! ## Meublés de tourisme (art. 50-0), location nue (art. 32), monuments historiques (art. 156) -/
 def meubleTaxable (Y : Yr) (h : Json) : Int :=
-  let r := pos (num h "meubleTourismeReceipts")
-  let old := flag h "pre2025MicroBicRule" || Y.y < 2025
-  let (ab, lim) : Int × Int := if flag h "meubleClassified" then (if old then (7100, 188700) else (5000, 77700))
+  let r := pos (TaxKernel.K.«meubleTourismeReceipts».int h)
+  let old := TaxKernel.K.«pre2025MicroBicRule».bool h || Y.y < 2025
+  let (ab, lim) : Int × Int := if TaxKernel.K.«meubleClassified».bool h then (if old then (7100, 188700) else (5000, 77700))
                                else (if old then (5000, 77700) else (3000, 15000))
-  if r > lim then r - pos (num h "meubleRealExpenses") else r - bp r ab
+  if r > lim then r - pos (TaxKernel.K.«meubleRealExpenses».int h) else r - bp r ab
 
 def incKeys : List String := ["meubleTourismeReceipts", "locationNueReceipts", "monumentHistoriqueCharges", "temporaryUsufructSaleProceeds"]
 def incCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let h := hh g
   if !anyKey h incKeys then [] else
-  let m := if has h "meubleTourismeReceipts" then meubleTaxable Y h else 0
+  let m := if TaxKernel.K.«meubleTourismeReceipts».has h then meubleTaxable Y h else 0
   -- CGI art. 32(1): « n'excède pas 15 000 € », « diminué d'un abattement de 30 % »;
   -- (2): « s'appliquent à l'ensemble des revenus fonciers perçus par le foyer fiscal ».
   -- An expressly distinct ordinary gross rent joins the household ceiling.
-  let n := if has h "locationNueReceipts" then
-    let distinctGross := flag h "frRentalIncomeDistinctGross" && 0 ≤ num h "rentalIncome" &&
-      num h "locationNueRealExpenses" == 0
-    let alreadyIncluded := if distinctGross then pos (num h "rentalIncome") else 0
-    let gross := pos (num h "locationNueReceipts") + alreadyIncluded
-    let net := if gross ≤ 15000 then gross - bp gross 3000 else gross - pos (num h "locationNueRealExpenses")
+  let n := if TaxKernel.K.«locationNueReceipts».has h then
+    let distinctGross := TaxKernel.K.«frRentalIncomeDistinctGross».bool h && 0 ≤ TaxKernel.K.«rentalIncome».int h &&
+      TaxKernel.K.«locationNueRealExpenses».int h == 0
+    let alreadyIncluded := if distinctGross then pos (TaxKernel.K.«rentalIncome».int h) else 0
+    let gross := pos (TaxKernel.K.«locationNueReceipts».int h) + alreadyIncluded
+    let net := if gross ≤ 15000 then gross - bp gross 3000 else gross - pos (TaxKernel.K.«locationNueRealExpenses».int h)
     -- The baseline PIT already contains `rentalIncome`; charge only the net adjustment.
     net - alreadyIncluded
     else 0
-  let u := pos (num h "temporaryUsufructSaleProceeds")
-  let uRent := if flag h "pre2012UsufructRule" then 0 else (if str h "temporaryUsufructOf" == "shares" then 0 else u)
-  let uDiv := if flag h "pre2012UsufructRule" then 0 else (if str h "temporaryUsufructOf" == "shares" then u else 0)
-  let h1 := addI (addI h "rentalIncome" (m + n + uRent)) "dividends" uDiv
+  let u := pos (TaxKernel.K.«temporaryUsufructSaleProceeds».int h)
+  let uRent := if TaxKernel.K.«pre2012UsufructRule».bool h then 0 else (if TaxKernel.K.«temporaryUsufructOf».str h == "shares" then 0 else u)
+  let uDiv := if TaxKernel.K.«pre2012UsufructRule».bool h then 0 else (if TaxKernel.K.«temporaryUsufructOf».str h == "shares" then u else 0)
+  let h1 := addI (TaxKernel.K.«rentalIncome».addInt h (m + n + uRent)) "dividends" uDiv
   let base := jsonIncomeTax (Y.pit args h)
   let t1 := jsonIncomeTax (Y.pit args h1) - base
-  let mh := pos (num h "monumentHistoriqueCharges")
-  let mhDed := if flag h "monumentOpenToPublic" then mh else mh / 2
-  let h2 := h1.setObjVal! "adults" (Json.arr ((arr h1 "adults").zipIdx.map (fun (ad, k) => if k == 0 then addI ad "wages" (-mhDed) else ad)).toArray)
-  let t2 := if mh = 0 then 0 else num (Y.pit args h2) "incomeTax" - num (Y.pit args h1) "incomeTax"
-  let gainU := if flag h "pre2012UsufructRule" then bp u 3000 else 0
+  let mh := pos (TaxKernel.K.«monumentHistoriqueCharges».int h)
+  let mhDed := if TaxKernel.K.«monumentOpenToPublic».bool h then mh else mh / 2
+  let h2 := h1.setObjVal! TaxKernel.K.«adults».name (Json.arr (((TaxKernel.K.«adults».arr h1).toList).zipIdx.map (fun (ad, k) => if k == 0 then TaxKernel.K.«wages».addInt ad (-mhDed) else ad)).toArray)
+  let t2 := if mh = 0 then 0 else TaxKernel.K.«incomeTax».int (Y.pit args h2) - TaxKernel.K.«incomeTax».int (Y.pit args h1)
+  let gainU := if TaxKernel.K.«pre2012UsufructRule».bool h then bp u 3000 else 0
   [flatCharge .pit "Impôt sur le revenu et prélèvements sociaux: locations, usufruit temporaire" t1 (base := m + n + u)
      (statute := "CGI art. 50-0 (micro-BIC), art. 32 (micro-foncier), art. 13, 5 (usufruit temporaire, LFR 2012)"),
    flatCharge .pit "Charges des monuments historiques (déduction du revenu global)" t2 (base := mh)
@@ -135,10 +137,10 @@ def incCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
 
 /-! ## Apport-cession (art. 150-0 B ter) -/
 def gainKeys : List String := ["contributedToOwnHolding"]
-def gainOverride (g : CanonGlobal) : Bool := (arr g.raw "disposals").any (fun r => flag r "contributedToOwnHolding")
+def gainOverride (g : CanonGlobal) : Bool := ((TaxKernel.K.«disposals».arr g.raw).toList).any (fun r => TaxKernel.K.«contributedToOwnHolding».bool r)
 def gainG (g : CanonGlobal) : CanonGlobal :=
-  let rs := arr g.raw "disposals"
-  { g with disposals := (g.disposals.zipIdx.filter (fun (_, i) => !flag (rs.getD i Json.null) "contributedToOwnHolding")).map (·.1) }
+  let rs := (TaxKernel.K.«disposals».arr g.raw).toList
+  { g with disposals := (g.disposals.zipIdx.filter (fun (_, i) => !TaxKernel.K.«contributedToOwnHolding».bool (rs.getD i Json.null))).map (·.1) }
 
 
 /-! ## RSA and prime d'activité (CASF art. L262-2, CSS art. L842-3) -/
@@ -179,6 +181,7 @@ def smPeriods (y : Nat) : List (Nat × SmPeriod) := if y ≥ 2026 then smPeriods
 def bonifOf (P : SmPeriod) (e : Int) : Int :=
   if e < P.bLo then 0 else if e ≥ P.bHi then P.bMax else P.bMax * (e - P.bLo) / (P.bHi - P.bLo)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bonifOf { mfR := 65169, mfP := 63828, bMax := 24063, bLo := 70918, bHi := 165876 } 165876 == 24063
 #guard bonifOf { mfR := 64652, mfP := 63321, bMax := 18427, bLo := 70092, bHi := 142560 } 112860 < 18427
 def pence (j : Json) (k : String) : Int :=
@@ -192,32 +195,32 @@ def coefBp (couple : Bool) (n : Nat) : Int :=
   let kid (k : Nat) : Int := if k == 0 && !couple then 5000 else if k < 2 then 3000 else 4000
   base + isum ((List.range n).map kid)
 def socialMinima (y : Nat) (pj : Json) (h : Json) : Int :=
-  if !flag h "rsaPrimeClaim" then 0 else
-  let as := arr h "adults"
+  if !TaxKernel.K.«rsaPrimeClaim».bool h then 0 else
+  let as := (TaxKernel.K.«adults».arr h).toList
   let couple := as.length ≥ 2
-  let n := (arr h "children").length
+  let n := ((TaxKernel.K.«children».arr h).toList).length
   let c := coefBp couple n
-  let earnY := isum (as.map (fun a => num a "wages" + num a "selfEmployment"))
-  let netY := pos (earnY - num pj "employeeSocial")
+  let earnY := isum (as.map (fun a => TaxKernel.K.«wages».int a + TaxKernel.K.«selfEmployment».int a))
+  let netY := pos (earnY - TaxKernel.K.«employeeSocial».int pj)
   let earn := netY * 100 / 12
   -- CSS L.842-4 2°: « Les revenus de remplacement des revenus professionnels »;
   -- CASF L.262-3: « L'ensemble des ressources du foyer ... est pris en compte ».
   -- Ordinary pension receipts enter resources, not earnings or their bonus.
   -- The optional net annual amount separates benefit receipts from a gross tax pension.
   let pensionY := isum (as.map (fun a =>
-    match a.getObjVal? "rsaPrimePensionNetAnnual" with
+    match a.getObjVal? TaxKernel.K.«rsaPrimePensionNetAnnual».name with
     | .ok (.num v) => if v.mantissa ≥ 0 then pence a "rsaPrimePensionNetAnnual" else pos (pence a "pension")
     | _ => pos (pence a "pension")))
   -- CSS R. 844-1 / R. 844-5, CASF R. 262-6: family benefits received (here the allocations familiales of the pit
   -- line's `benefits`) are resources of the foyer for the RSA and the prime d'activité.
   let famBen := pos (pence pj "benefits")
-  let other := pos (num h "otherMonthlyResources") * 100 + pensionY / 12 + famBen / 12
+  let other := pos (TaxKernel.K.«otherMonthlyResources».int h) * 100 + pensionY / 12 + famBen / 12
   -- each adult's monthly net professional income (CSS L842-4 1°), gross × household net / household gross
-  let es := as.map (fun a => if earnY ≤ 0 then 0 else pos (num a "wages" + num a "selfEmployment") * 100 * netY / (12 * earnY))
+  let es := as.map (fun a => if earnY ≤ 0 then 0 else pos (TaxKernel.K.«wages».int a + TaxKernel.K.«selfEmployment».int a) * 100 * netY / (12 * earnY))
   isum ((smPeriods y).map (fun (m, P) =>
     let mfR := bp P.mfR c
     let mfP := bp P.mfP c
-    let fl : Int := if flag h "housingAidOrFreeHousing" then bp P.mfR (if couple || n ≥ 1 then (if couple && n ≥ 1 then 1650 else 1600) else 1200) else 0
+    let fl : Int := if TaxKernel.K.«housingAidOrFreeHousing».bool h then bp P.mfR (if couple || n ≥ 1 then (if couple && n ≥ 1 then 1650 else 1600) else 1200) else 0
     let rsa := pos (mfR - (earn + other + fl))
     let bonif := isum (es.map (bonifOf P))
     -- CSS art. D843-3: the share of professional income is 59,85 % (61 % until the rights of March 2025;
@@ -228,6 +231,7 @@ def socialMinima (y : Nat) (pj : Json) (h : Json) : Int :=
 /-! ## Assembly -/
 def unlessF (f : Family) (p : CanonGlobal → Bool) (alt : List String → CanonGlobal → List Charge → List Charge) : Family :=
   { f with run := fun args g prev => if p g then alt args g prev else f.run args g prev }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem unlessF_off (f : Family) (p : CanonGlobal → Bool)
     (alt : List String → CanonGlobal → List Charge → List Charge) (args : List String) (g : CanonGlobal)
@@ -247,9 +251,9 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
   { m with
     pit := fun args c =>
       let pj := m.pit args c
-      if !has c.raw "rsaPrimeClaim" then pj else
+      if !TaxKernel.K.«rsaPrimeClaim».has c.raw then pj else
       let v := socialMinima Y.y pj c.raw
-      (pj.setObjVal! "benefits" (Json.num { mantissa := pence pj "benefits" + v, exponent := 2 })).setObjVal! "benefitsAdded"
+      (pj.setObjVal! TaxKernel.K.«benefits».name (Json.num { mantissa := pence pj "benefits" + v, exponent := 2 })).setObjVal! TaxKernel.K.«benefitsAdded».name
         (Json.mkObj [("rsaAndPrimeActivite", Json.num { mantissa := v, exponent := 2 }),
                      ("statute", Json.str "CASF art. L262-2, R262-1 (RSA 646,52 EUR from 1 April 2025, forfait logement); CSS art. L842-3, D843-1 to D843-2 (prime d'activité 633,21 EUR, 61 %, bonification up to 184,27 EUR between 59 and 120 SMIC hours of net professional income; from 1 April 2026 RSA 651,69 EUR (D. 2026-220), prime 638,28 EUR, bonification up to 240,63 EUR at 138 SMIC hours (D. 2026-222)); April 2026 revaluation not read: 2025 amounts in both keys; CSS L842-4(2), CASF L262-3: ordinary pension receipts are household resources, not professional income. Stable monthly reference resources; pension is used as the declared receipt unless rsaPrimePensionNetAnnual supplies its net benefit-resource amount separately from gross taxable pension. otherMonthlyResources denotes additional resources, excluding the pension already counted")]),
     families := m.families.map overrideF ++ [extraFamily Y] }
@@ -260,6 +264,7 @@ def model25 : GlobalModel := wrap y25 FrGlobal.model
 def model26 : GlobalModel := wrap y26 FrGlobal.Y2026.model
 def dated : DatedModel := { base := model25, years := [model26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard usufructBp 20 == 9000
 #guard usufructBp 21 == 8000
 #guard usufructBp 65 == 4000
@@ -268,3 +273,13 @@ def dated : DatedModel := { base := model25, years := [model26] }
 #guard pinelRateBp 2024 false 9 == 1200
 
 end FrGlobal.Cover
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: 10000 bp = 100 %, so 2,000 bp of 250,000 is 50,000)
+example : FrGlobal.Cover.bp 250000 2000 = 50000 := by decide
+-- provenance: property (independent expected value: 10000 bp = 100 % leaves the amount unchanged)
+example : FrGlobal.Cover.bp 12345 10000 = 12345 := by decide
+-- provenance: property (independent expected value: 1 bp of 10,000 is 1)
+example : FrGlobal.Cover.bp 10000 1 = 1 := by decide
+-- B1 helper tests: end

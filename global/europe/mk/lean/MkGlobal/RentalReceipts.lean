@@ -1,16 +1,18 @@
 import MkGlobal.Residence
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MkGlobal.RentalReceipts
 open Lean TaxKernel TaxKernel.Global
 
 private def records (g : CanonGlobal) : List (Income × Json) :=
-  let raw := (arrField g.raw "incomes").toList
+  let raw := (TaxKernel.K.«incomes».arr g.raw).toList
   if g.entity != .household || !([2025, 2026].contains g.year) || raw.length != g.incomes.length then []
   else g.incomes.zip raw
 
 private def special (income : Income) (record : Json) : Bool :=
-  income.kind == .rent && ["furnishedLease", "sublease"].contains (strField record "rentClass")
+  income.kind == .rent && ["furnishedLease", "sublease"].contains (TaxKernel.K.«rentClass».str record)
 
 private def routeIncome (model : GlobalModel) (g : CanonGlobal) : Canon :=
   let items := records g
@@ -20,42 +22,42 @@ private def routeIncome (model : GlobalModel) (g : CanonGlobal) : Canon :=
   else model.route g
 
 private def assessment (g : CanonGlobal) (income : Income) (record : Json) (index : Nat) : Except String Charge := do
-  let amount ← (record.getObjVal? "amount" >>= Json.getNat?).mapError
+  let amount ← (record.getObjVal? TaxKernel.K.«amount».name >>= Json.getNat?).mapError
     (fun _ => "gross receipt must be stated in nonnegative whole denars")
-  if strField record "amountBasis" != "gross" || strField record "currency" != "MKD" then
+  if TaxKernel.K.«amountBasis».str record != "gross" || TaxKernel.K.«currency».str record != "MKD" then
     throw "gross receipt in denars is not established"
-  if strField record "propertyCountry" != "MK" || readKey record "payerResident" readBoolVal != .flag true then
+  if TaxKernel.K.«propertyCountry».str record != "MK" || TaxKernel.K.«payerResident».readFlag record != .flag true then
     throw "domestic property and payer are not established"
-  match readKey record "foreign" readBoolVal with
+  match TaxKernel.K.«foreign».readFlag record with
   | .absent | .flag false => pure ()
   | _ => throw "foreign receipts and credits are not computed"
-  if (propVal record "person").any (fun value => value.getNat?.toOption != some income.person) then
+  if (TaxKernel.K.«person».propVal record).any (fun value => value.getNat?.toOption != some income.person) then
     throw "recipient index must be a nonnegative integer"
-  let some adult := (arrField g.household.raw "adults")[income.person]? | throw "individual recipient is missing"
-  if readKey adult "resident" readBoolVal != .flag true then throw "individual residence is not established"
-  if readKey record "grossIncludesTenantCosts" readBoolVal != .flag true then
+  let some adult := (TaxKernel.K.«adults».arr g.household.raw)[income.person]? | throw "individual recipient is missing"
+  if TaxKernel.K.«resident».readFlag adult != .flag true then throw "individual residence is not established"
+  if TaxKernel.K.«grossIncludesTenantCosts».readFlag record != .flag true then
     throw "inclusion of all qualifying tenant-paid costs in gross is not established"
-  if (propVal record "withheld").any (fun value => value.getNat?.toOption != some 0) then
+  if (TaxKernel.K.«withheld».propVal record).any (fun value => value.getNat?.toOption != some 0) then
     throw "prior withholding or credits are not computed"
-  match readKey record "adjustedAssessment" readBoolVal with
+  match TaxKernel.K.«adjustedAssessment».readFlag record with
   | .absent | .flag false => pure ()
   | _ => throw "an adjusted assessment or a correction is not computed"
   let (year, _, _) ← MkGlobal.Residence.dateParts record "date"
   if year != g.year then throw "receipt date must be in the rule year"
-  let payerArticle ← match readKey record "payerKeepsBooks" readBoolVal with
+  let payerArticle ← match TaxKernel.K.«payerKeepsBooks».readFlag record with
     | .flag true => pure "80(1) point 4, 84–85, 92"
     | .flag false =>
-      if strField record "payer" == "individual" then pure "87(1) point 1, 88(1) points 1–2, 93"
+      if TaxKernel.K.«payer».str record == "individual" then pure "87(1) point 1, 88(1) points 1–2, 93"
       else throw "an individual non-bookkeeping payer is not established"
     | _ => throw "payer bookkeeping status is not established"
-  let (basis, paragraph) ← if strField record "rentClass" == "furnishedLease" then do
-      if !(["residential", "business"].contains (strField record "premisesUse")) then
+  let (basis, paragraph) ← if TaxKernel.K.«rentClass».str record == "furnishedLease" then do
+      if !(["residential", "business"].contains (TaxKernel.K.«premisesUse».str record)) then
         throw "furnished residential or business premises are not established"
-      if (propVal record "upstreamRentPaid").isSome then throw "lease and sublease facts conflict"
+      if (TaxKernel.K.«upstreamRentPaid».propVal record).isSome then throw "lease and sublease facts conflict"
       if amount * 85 % 100 != 0 then throw "fractional denar basis is not computed"
       pure (amount * 85 / 100, "2")
     else do
-      let paid ← (record.getObjVal? "upstreamRentPaid" >>= Json.getNat?).mapError
+      let paid ← (record.getObjVal? TaxKernel.K.«upstreamRentPaid».name >>= Json.getNat?).mapError
         (fun _ => "actual upstream rent paid must be stated in nonnegative whole denars")
       if paid > amount then throw "upstream rent above gross is not computed"
       pure (amount - paid, "3")

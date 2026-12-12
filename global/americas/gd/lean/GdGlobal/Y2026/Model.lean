@@ -3,21 +3,24 @@ import GdGlobal.Y2026.Capital
 import GdGlobal.Y2026.PitLine
 import GdGlobal.Y2026.Social
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # GD: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-Research: The generated budget-only absent labels for
+Research: y2026/research/gd.json. The generated budget-only absent labels for
 OECD 4200/4300 were withdrawn: the official Ministry of Finance 2026 Budget
 Statement (presented 1 December 2025, https://www.finance.gd/docs/2025/Budget_Speech_2026.pdf,
-SHA-256
+held owners/GD/SOURCES/GD_Budget_2026.pdf, SHA-256
 629f98d5a27696948e7b8a4b4c54e64095e5349042f3894d33f4b01d82f48055)
 describes selected reliefs but is not an exhaustive revenue-law index. No
-operative 2026 provision establishing absence has been read.
+operative 2026 provision establishing absence has been read. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/gd_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| VAT | unknown (builder_query: electricity) | |
+| VAT | unknown (C, builder_query: electricity) | |
 | PIT, others | unknown | |
 -/
 
@@ -34,7 +37,7 @@ def familyYear (n : String) : FamilyYear :=
     .replace GdGlobal.Y2026.Social.families
   | "1100 capital and other receipts (uncomputed)" =>
     .replace [GdGlobal.Y2026.capF26]
-  | "4400 Property transfer tax (F2)" => .same "Cap. 257C ss. 2, 4-6 as amended by Act 23/2015: property-transfer charge requires citizenship, property class, market value, transfer kind, connectedness and exemption facts; generic property transfer input is uncomputed on this key"
+  | "4400 Property transfer tax (reviewer F2)" => .same "Cap. 257C ss. 2, 4-6 as amended by Act 23/2015: property-transfer charge requires citizenship, property class, market value, transfer kind, connectedness and exemption facts; generic property transfer input is uncomputed on this key"
   | "Value Added Tax" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
   | _ => .unknown
 
@@ -44,7 +47,7 @@ def plan : YearPlan :=
     pit := .line (fun args c => pitLine26 args c.raw) pitEvidence26,
     families := familyYear,
     absent := GdGlobal.Property.absent,
-    notes := ["GD 2026: kernel 2.10.0 dated model; family statuses in GdGlobal/Y2026/Model.lean", "GD 2026: OECD 4200 net-wealth and 4300 estate/gift tax status has not been established from the held law; treatment not computed"],
+    notes := ["GD 2026: kernel 2.10.0 dated model; family statuses in GdGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl", "GD 2026: OECD 4200 net-wealth and 4300 estate/gift tax status has not been established from the held law; treatment not computed"],
     keepUnsupported := false,
     /- Act 8/2016 s. 4 adds Cap. 149 s. 50(4A)-(4C) for qualifying investment
     interest and royalty payments. Official Act:
@@ -82,7 +85,7 @@ def homeFacts (value assessed : Int) (zone : String) (transfer : Option Purchase
 
 def withProperty (g : CanonGlobal) (o : Lean.Json) : CanonGlobal :=
   { g with raw := match g.raw with
-      | .obj _ => g.raw.setObjVal! "property" o
+      | .obj _ => g.raw.setObjVal! TaxKernel.K.«property».name o
       | _ => Lean.Json.mkObj [("property", o)] }
 
 /-- (the line as the home owned, the line as the home bought); `none` when the line is not bridged. -/
@@ -92,7 +95,7 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
   let buy := (g.purchases.find? (·.kind == .home)).map fun p => withProperty g (homeFacts p.price p.assessed p.region (some p))
   if own.isNone && buy.isNone then none else some (own, buy)
 
-def homeFamilies : List String := ["4400 Property transfer tax (F2)"]
+def homeFamilies : List String := ["4400 Property transfer tax (reviewer F2)"]
 
 def modelBase26 : GlobalModel :=
   { modelPreHome with
@@ -121,7 +124,7 @@ The land value is the asset's `landValue`; the building value is the rest of the
 value. A `home` is the owner-occupied dwelling-house (deduction of 100,000 from the building value). Without
 `landValue` the two rates cannot be applied and nothing is booked (listed). Other classes of the Schedule
 (commercial, hotel, agriculture and others) are not computed. -/
-def gdAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+def gdAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (TaxKernel.K.«assets».arr g.raw).toList.getD i Lean.Json.null
 
 def gdPropertyTax (land building : Int) (ownerOccupied : Bool) : Int :=
   divR .down (2 * max 0 land + 3 * max 0 (building - (if ownerOccupied then 100000 else 0))) 1000
@@ -132,7 +135,7 @@ def propertyTax26 : Family :=
       if g.entity == .company then [] else
       g.assets.zipIdx.filterMap fun (a, i) =>
         if !(a.kind == .home || a.kind == .realEstate) then none else
-        let land := intField (gdAssetJson g i) "landValue"
+        let land := TaxKernel.K.«landValue».int (gdAssetJson g i)
         if land ≤ 0 then none else
         let due := gdPropertyTax land (a.statutoryValue - land) (a.kind == .home)
         if due ≤ 0 then none else
@@ -140,14 +143,15 @@ def propertyTax26 : Family :=
           (statute := "Property Tax Act Cap. 257B ss. 3, 14; Property Tax Order, 2013 (S.R.O. 31 of 2013): residential land 0.2 %, building 0.3 %, less $100,000 of building value for an owner-occupied dwelling-house")) }
 
 def propertyTaxNotes26 (g : CanonGlobal) : List String :=
-  if g.entity != .company && (g.assets.zipIdx.any fun (a, i) => (a.kind == .home || a.kind == .realEstate) && intField (gdAssetJson g i) "landValue" ≤ 0) then
+  if g.entity != .company && (g.assets.zipIdx.any fun (a, i) => (a.kind == .home || a.kind == .realEstate) && TaxKernel.K.«landValue».int (gdAssetJson g i) ≤ 0) then
     ["4100 Property tax: a residential property without landValue (the land part of the valuation) is not computed: land is taxed at 0.2 % and the building at 0.3 %"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gdPropertyTax 150000 350000 true == 1050
 #guard gdPropertyTax 150000 350000 false == 1350
 
 def gdPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json :=
-  (arrField g.raw "purchases").toList.getD i Lean.Json.null
+  (TaxKernel.K.«purchases».arr g.raw).toList.getD i Lean.Json.null
 
 -- Property Transfer Tax Act Cap. 257C ss. 5(1)(d), 5(3) (amended by Act 23 of 2015, effective 14 August 2015):
 -- non-citizen purchaser of land (non-gift) pays 10 % on market value exceeding XCD 20,000.
@@ -160,7 +164,7 @@ def propertyTransferTax26 : Family :=
       if g.entity == .company then [] else
       g.purchases.zipIdx.filterMap fun (p, i) =>
         if !(p.kind == .home || p.kind == .realEstate) then none else
-        if !boolField (gdPurchaseJson g i) "gdNonCitizenPurchaser" then none else
+        if !TaxKernel.K.«gdNonCitizenPurchaser».bool (gdPurchaseJson g i) then none else
         let mv := if p.assessed > 0 then p.assessed else p.price
         let due := gdNonCitizenTransferTax mv
         if due ≤ 0 then none else
@@ -168,6 +172,7 @@ def propertyTransferTax26 : Family :=
           (event := s!"purchase {i + 1}") (base := max 0 (mv - 20000))
           (statute := "Property Transfer Tax Act Cap. 257C ss. 4, 5(1)(d), 5(3) (Act 23 of 2015): non-citizen purchaser of land pays 10 % on market value exceeding $20,000")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gdNonCitizenTransferTax 500000 == 48000
 #guard gdNonCitizenTransferTax 20000 == 0
 
@@ -176,6 +181,7 @@ def model : GlobalModel :=
     families := modelBase26.families ++ [propertyTax26, propertyTransferTax26],
     unsupported := fun args g => modelBase26.unsupported args g ++ propertyTaxNotes26 g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (GdGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -186,14 +192,17 @@ open TaxKernel TaxKernel.Global
 
 /-- GD with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end GdGlobal

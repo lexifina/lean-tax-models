@@ -1,4 +1,5 @@
 import UzGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Uzbekistan 2025: profit tax and tax on non-residents' income (1200)
@@ -51,6 +52,9 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 2000, statute := "ст. 353 п. 6 (иные доходы 20 %)" },
       { kind := .services, rateBp := 2000, statute := "ст. 353 п. 6 (иные доходы 20 %)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
@@ -65,6 +69,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cit { profit := 1000000 }).citTax { profit := 1000000 } == 150000
 #guard (cit { profit := 1000000, flags := ["bank"] }).citTax { profit := 1000000 } == 200000
 #guard (cit { profit := 1000000, flags := ["ecommerce"] }).citTax { profit := 1000000 } == 100000

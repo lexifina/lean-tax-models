@@ -1,10 +1,13 @@
 import ItGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # IT 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Sources (official copies):
-* INPS "Aliquote contributive" (inps.it, updated 27.9.2024), circolare n. 88 del 31.10.2023, circolare n. 26 del 30.1.2025:
+Sources (official held copies in `it/law/` and `owners/IT/sources/`):
+* INPS "Aliquote contributive" (inps.it, updated 27.9.2024, `it/law/inps_aliquote_contributive.html`), circolare n. 88 del 31.10.2023 (`it/law/inps_circ88_2023.pdf`), circolare n. 26 del 30.1.2025 (`it/law/inps_circ26_2025.pdf`):
   - IVS FPLD (AGO) 33 % split 23,81 % employer / 9,19 % worker (D.Lgs. 166/1997 art. 1 c. 1-2; circ. 88/2023); massimale 120.607 EUR for 2025 (L. 335/1995 art. 2 c. 18; circ. 26/2025 § 6); minor contributions remain due above the massimale (circ. 26/2025 § 6).
 * D.Lgs. 148/2015 art. 23 c. 1, 1-bis (normattiva, vigente 2025/2026): CIGS ordinary contribution 0,90 % (0,60 % employer, 0,30 % worker) for employers with > 15 employees.
 * D.Lgs. 148/2015 art. 13 c. 1 a)-b) (normattiva, vigente 2025/2026): industrial CIGO ordinary contribution 1,70 % up to 50 employees, 2,00 % above 50 employees.
@@ -20,14 +23,41 @@ namespace ItGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Contributo IVS al Fondo pensioni lavoratori dipendenti (quota datore di lavoro)", sched := Schedule.flat 2381, ceiling := 120607 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { name := "Contributo ordinario CIGS (quota impresa)", sched := Schedule.flat 60, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 def c2 : Contribution := { name := "Contributo ordinario CIGO (imprese industriali oltre 50 dipendenti)", sched := Schedule.flat 200, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
 def c3 : Contribution := { name := "Contributo ordinario NASpI", sched := Schedule.flat 131, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
 def c4 : Contribution := { name := "Contributo integrativo NASpI (formazione professionale)", sched := Schedule.flat 30, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c4_valid : TaxKernel.Contribution.wf c4 = true := by decide
 def c5 : Contribution := { name := "Contributo maternità (settore industria)", sched := Schedule.flat 46, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c5_valid : TaxKernel.Contribution.wf c5 = true := by decide
 def c6 : Contribution := { name := "Contributo malattia (operai industria)", sched := Schedule.flat 222, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c6_valid : TaxKernel.Contribution.wf c6 = true := by decide
 def c7 : Contribution := { name := "Contributo ex CUAF (Cassa Unica Assegni Familiari)", sched := Schedule.flat 68, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c7_valid : TaxKernel.Contribution.wf c7 = true := by decide
 def c8 : Contribution := { name := "Contributo Fondo di garanzia TFR", sched := Schedule.flat 20, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c8_valid : TaxKernel.Contribution.wf c8 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "INPS, Aliquote contributive (updated 27.9.2024): IVS for the FPLD (AGO) 33 %; INPS circolare 88/2023: the AGO split, 23,81 % employer and 9,19 % employee (D.Lgs. 166/1997 art. 1); massimale 120 607 EUR for 2025 (L. 335/1995 art. 2 c. 18; INPS circolare 26/2025)"),
@@ -84,7 +114,7 @@ def tfrStatute (ordinary : String) (fraction : Option Int) : String :=
   if fraction.getD 0 > 0 then ordinary ++ "; D.Lgs. 252/2005 art. 10 c. 2: esonero nella stessa percentuale di TFR maturando conferito" else ordinary
 
 def adultTfrFraction (g : CanonGlobal) (index : Nat) : Option Int :=
-  let adults := arrField g.household.raw "adults"
+  let adults := TaxKernel.K.«adults».arr g.household.raw
   tfrTransferBp? ((adults[index]?).getD .null) "itQualifyingTfrTransferBp"
 
 def wageComponent (g : CanonGlobal) (index : Nat) (wages : Int) (component : Contribution) (heading : Oecd) (statute : String) : Charge :=
@@ -94,7 +124,7 @@ def wageComponent (g : CanonGlobal) (index : Nat) (wages : Int) (component : Con
 
 def payrollComponent (g : CanonGlobal) (employees average : Int) (component : Contribution) (heading : Oecd) (statute : String) : Charge :=
   let fraction := if (g.year == 2025 || g.year == 2026) && component.name == c8.name then
-    tfrTransferBp? (g.raw.getObjValD "company") "itUniformQualifyingTfrTransferBp" else none
+    tfrTransferBp? (g.raw.getObjValD TaxKernel.K.«company».name) "itUniformQualifyingTfrTransferBp" else none
   charge heading component.name g.company.payroll id (fun _ => employees * tfrDue component average fraction)
     (event := "payroll") (level := .social) (statute := tfrStatute statute fraction)
 
@@ -144,7 +174,7 @@ def comparisonEmployerDue (wages : Int) : Int :=
 
 def comparisonEmployerCharges (g : CanonGlobal) : List Charge :=
   (g.household.adults.zipIdx.filter (fun (adult, _) => 0 < adult.wages)).flatMap fun (adult, idx) =>
-    if (adultTfrFraction g idx).getD 0 > 0 then -- D.Lgs. 252/2005 art. 10(2): only this qualifying accrual.
+    if (adultTfrFraction g idx).getD 0 > 0 then -- D.Lgs. 252/2005 art. 10(2): only this worker's qualifying accrual.
       contribs.map fun (component, heading, statute) => wageComponent g idx adult.wages component heading statute
     else [charge .sscEmployer "INPS datore: profilo industriale EUROMOD" adult.wages id comparisonEmployerDue
       (event := s!"adult {idx + 1}") (level := .social) (bearer := .employer)
@@ -173,6 +203,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.year == 2025 && g.entity == .company && g.company.payroll > 0 && !explicitSchemeFacts2025 g then ["industrial CIGO: company.employees is treated as the previous-year average headcount under D.Lgs.148/2015 art.13(2); unknown headcount retains the small-employer convention. Construction and stone-industry worker rates need a separate classification and are not represented."] else [])
   ++ (if explicitSchemeFacts2025 g then ["2025 CIGO/CIGS: declared final covered industry and worker grade; uniform annual status. CIGO mean headcount uses previous year, CIGS preceding six months, both in thousandths. CIGS ordinary excludes solidarity funds; article20_3ter requires final airline/airport or registered-political-body eligibility, solidarityFund means fund coverage without that exception. No automatic eligibility or transition inference. Employee CIGS uses the same declared scope on household input; other contribution components retain existing treatment. Whole-EUR result convention retained; cents and varying monthly assessment are outside this profile."] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 11905
 #guard c0.amount 200000 == 28716
 #guard c1.amount 50000 == 300

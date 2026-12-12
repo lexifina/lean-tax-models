@@ -1,8 +1,8 @@
 name = "VaGlobal"
 version = "0.1.0"
-defaultTargets = ["VaGlobal", "vaglobal"]
+defaultTargets = ["VaGlobal", "vaglobal", "VaTax"]  # VaTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); VaTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); VaTax = the 1.x model, vendored from world/B15-no-pit/va/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

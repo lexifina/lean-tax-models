@@ -1,6 +1,8 @@
 import BgTax.Benefit
 import BgTax.RentHealth
 import BgTax.LossActivity
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # The canonical household (`cmp/shared/CONTRACT.md`) under Bulgarian law
@@ -58,7 +60,7 @@ def household (c : Canon) (es : Bool := false) (em : Bool := false)
   let ps := persons c
   let y := c.year
   let rentAssessments := if em || es then [] else BgRentHealth.rentAssessmentsByAdult c
-  let rawAdults := arrField c.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr c.raw
   let cs := ps.zipIdx.map fun (person, index) =>
     let rentHealth := ((rentAssessments[index]?.bind id).map Prod.snd).getD 0
     let floor := BgLossActivity.minimum y (rawAdults[index]?.getD .null) person.selfEmployment person.wages em es

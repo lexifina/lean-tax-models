@@ -113,6 +113,7 @@ def iraDeduction (h : Household) (magi : Int) (livedApart : Bool := false) : Int
   | _, _ => min contrib (min lh (headCompensation h))
 
 /-! ### Properties of the §219(g) phase-out -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem phaseReduction_mono {L R e e' : Int} (hL : 0 ≤ L) (hR : 0 < R) (h : e ≤ e') :
     phaseReduction L e R ≤ phaseReduction L e' R := by
@@ -129,6 +130,11 @@ theorem phaseReduction_mono {L R e e' : Int} (hL : 0 ≤ L) (hR : 0 < R) (h : e 
     generalize L * e / R = p at *
     generalize L * e' / R = q at *
     omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example : phaseReduction 7000 100 10000 ≤ phaseReduction 7000 200 10000 :=
+  phaseReduction_mono (by decide) (by decide) (by decide)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem phaseReduction_nonneg {L R e : Int} (hL : 0 ≤ L) (hR : 0 < R) : 0 ≤ phaseReduction L e R := by
   unfold phaseReduction
@@ -138,6 +144,7 @@ theorem phaseReduction_nonneg {L R e : Int} (hL : 0 ≤ L) (hR : 0 < R) : 0 ≤ 
     generalize L * e / R = q at *
     omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The reduced limitation is non-increasing in MAGI (the $200 floor included). -/
 theorem reducedLimit_antitone {L R e e' : Int} (hL : 0 ≤ L) (hR : 0 < R) (h : e ≤ e') :
     reducedLimit L e' R ≤ reducedLimit L e R := by
@@ -148,7 +155,12 @@ theorem reducedLimit_antitone {L R e e' : Int} (hL : 0 ≤ L) (hR : 0 < R) (h : 
   generalize phaseReduction L e' R = q at *
   repeat' split
   all_goals omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example : reducedLimit 7000 200 10000 ≤ reducedLimit 7000 100 10000 :=
+  reducedLimit_antitone (by decide) (by decide) (by decide)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Never negative, never above the dollar limitation, and never strictly between $0 and $200. -/
 theorem reducedLimit_bounds {L R e : Int} (hL : 200 ≤ L) (hR : 0 < R) :
     0 ≤ reducedLimit L e R ∧ reducedLimit L e R ≤ L ∧
@@ -159,9 +171,11 @@ theorem reducedLimit_bounds {L R e : Int} (hL : 200 ≤ L) (hR : 0 < R) :
   generalize phaseReduction L e R = p at *
   repeat' split
   all_goals omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem iraRange_pos (f : Filing) (c : Coverage) : 0 < iraRange f c := by
   cases f <;> cases c <;> decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem personLimit_antitone (age : Nat) (f : Filing) (la : Bool) (c : Coverage) {m m' : Int} (hm : m ≤ m') :
     personLimit age f la c m' ≤ personLimit age f la c m := by
@@ -169,6 +183,7 @@ theorem personLimit_antitone (age : Nat) (f : Filing) (la : Bool) (c : Coverage)
   split
   · omega
   · exact reducedLimit_antitone (by unfold iraDollarLimit; split <;> omega) (iraRange_pos f c) (by omega)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem personLimit_nonneg (age : Nat) (f : Filing) (la : Bool) (c : Coverage) (m : Int) :
     0 ≤ personLimit age f la c m := by
@@ -177,6 +192,7 @@ theorem personLimit_nonneg (age : Nat) (f : Filing) (la : Bool) (c : Coverage) (
   · unfold iraDollarLimit; split <;> omega
   · exact (reducedLimit_bounds (by unfold iraDollarLimit; split <;> omega) (iraRange_pos f c)).1
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The household IRA deduction is non-increasing in MAGI. -/
 theorem iraDeduction_antitone (h : Household) (la : Bool) {m m' : Int} (hm : m ≤ m') :
     iraDeduction h m' la ≤ iraDeduction h m la := by
@@ -190,6 +206,7 @@ theorem iraDeduction_antitone (h : Household) (la : Bool) {m m' : Int} (hm : m �
   · have := personLimit_antitone h.head.age h.filing la (iraCoverage h) hm
     omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Never negative and never more than what was contributed. -/
 theorem iraDeduction_bounds (h : Household) (la : Bool) (m : Int) :
     0 ≤ iraDeduction h m la ∧ iraDeduction h m la ≤ max 0 h.iraContributions := by
@@ -213,24 +230,30 @@ def worksheet12 (L R excess : Int) : Int :=
   let line3 := R - excess
   let line4 := (L * line3 + 10 * R - 1) / (10 * R) * 10
   if line4 < 200 then 200 else line4
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem worksheet12_eq_7000_10000 (e : Int) (h0 : 0 < e) (h1 : e < 10000) :
     reducedLimit 7000 e 10000 = worksheet12 7000 10000 e := by
   unfold reducedLimit phaseReduction worksheet12; dsimp only
   repeat' split
   all_goals omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem worksheet12_eq_8000_10000 (e : Int) (h0 : 0 < e) (h1 : e < 10000) :
     reducedLimit 8000 e 10000 = worksheet12 8000 10000 e := by
   unfold reducedLimit phaseReduction worksheet12; dsimp only
   repeat' split
   all_goals omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem worksheet12_eq_7000_20000 (e : Int) (h0 : 0 < e) (h1 : e < 20000) :
     reducedLimit 7000 e 20000 = worksheet12 7000 20000 e := by
   unfold reducedLimit phaseReduction worksheet12; dsimp only
   repeat' split
   all_goals omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example := worksheet12_eq_7000_20000 5000 (by decide) (by decide)
 
 theorem worksheet12_eq_8000_20000 (e : Int) (h0 : 0 < e) (h1 : e < 20000) :
     reducedLimit 8000 e 20000 = worksheet12 8000 20000 e := by
@@ -238,6 +261,7 @@ theorem worksheet12_eq_8000_20000 (e : Int) (h0 : 0 < e) (h1 : e < 20000) :
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Marginal rate of the phase-out (single, covered, under 50): one more dollar of MAGI removes at most $10 of the
 $7,000 limitation — except at the very top of the range, where the $200 floor ends in a $200 cliff. -/
 theorem reducedLimit_step_7000 (e : Int) :
@@ -253,6 +277,7 @@ theorem reducedLimit_step_7000 (e : Int) :
       repeat' split
       all_goals omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The $200 floor is a cliff: at the top of the range the deductible limitation drops from $200 to $0 for one
 dollar of MAGI (single, covered, under 50). -/
 theorem ira_200_cliff : reducedLimit 7000 9999 10000 = 200 ∧ reducedLimit 7000 10000 10000 = 0 := by decide
@@ -283,19 +308,23 @@ def studentLoanDeduction (h : Household) (magi : Int) : Int :=
   else match studentLoanPhase h.filing with
     | none => 0
     | some (s, R) => studentLoanCore h.studentLoanInterest s R magi
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem roundDollar_le_of_le_mul {p x R : Int} (hR : 0 < R) (h : p ≤ x * R) : roundDollar p R ≤ x := by
   unfold roundDollar
   rw [Int.ediv_le_iff_le_mul (by omega)]
   have : x * (2 * R) = 2 * (x * R) := by rw [Int.mul_left_comm]
   omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem roundDollar_nonneg' {p R : Int} (hR : 0 < R) (hp : 0 ≤ p) : 0 ≤ roundDollar p R :=
   Int.ediv_nonneg (by omega) (by omega)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem roundDollar_mono {p q R : Int} (hR : 0 < R) (h : p ≤ q) : roundDollar p R ≤ roundDollar q R :=
   Int.ediv_le_ediv (by omega) (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The student loan deduction is non-increasing in MAGI, for every amount of interest and every start/range. -/
 theorem studentLoanCore_antitone (i s R : Int) (hR : 0 < R) {m m' : Int} (hm : m ≤ m') :
     studentLoanCore i s R m' ≤ studentLoanCore i s R m := by
@@ -314,6 +343,7 @@ theorem studentLoanCore_antitone (i s R : Int) (hR : 0 < R) {m m' : Int} (hm : m
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Never negative and never above $2,500 or the interest paid. -/
 theorem studentLoanCore_bounds (i s R m : Int) (hR : 0 < R) :
     0 ≤ studentLoanCore i s R m ∧ studentLoanCore i s R m ≤ min (max 0 i) studentLoanCap := by
@@ -330,6 +360,7 @@ theorem studentLoanCore_bounds (i s R m : Int) (hR : 0 < R) :
   unfold studentLoanCap at *
   repeat' split
   all_goals omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem studentLoanDeduction_antitone (h : Household) {m m' : Int} (hm : m ≤ m') :
     studentLoanDeduction h m' ≤ studentLoanDeduction h m := by
@@ -338,6 +369,7 @@ theorem studentLoanDeduction_antitone (h : Household) {m m' : Int} (hm : m ≤ m
   · omega
   · cases hf : h.filing <;> simp only [studentLoanPhase] <;>
       first | exact Int.le_refl _ | exact studentLoanCore_antitone _ _ _ (by decide) hm
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem studentLoanDeduction_nonneg (h : Household) (m : Int) : 0 ≤ studentLoanDeduction h m := by
   unfold studentLoanDeduction

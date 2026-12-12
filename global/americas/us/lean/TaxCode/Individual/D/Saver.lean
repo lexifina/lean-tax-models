@@ -47,19 +47,23 @@ def saverCredit (f : Filing) (agi : Int) (people : List (Int × Int)) : Int :=
 
 -- Notice 2024-80 (2025 amounts): heads of household "$35,625", "$38,250", "$59,250"; all other filers "$23,750",
 -- "$25,500", "$39,500". The statute's 75% / 50% rule reproduces them exactly.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard saverTiers .hoh = (35625, 38250, 59250)
 #guard saverTiers .single = (23750, 25500, 39500) ∧ saverTiers .mfs = (23750, 25500, 39500)
 #guard saverTiers .qss = (23750, 25500, 39500)
 #guard saverPercent .mfj 47500 = 50 ∧ saverPercent .mfj 47501 = 20 ∧ saverPercent .mfj 51001 = 10 ∧
   saverPercent .mfj 79000 = 10 ∧ saverPercent .mfj 79001 = 0
 -- §25B(a): $2,000 at 50% gives $1,000 per person.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard saverCredit .mfj 40000 [(2000, 0), (2000, 0)] = 2000
 
 /-! ## Properties -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem saverPercent_antitone (f : Filing) (agi : Int) : saverPercent f (agi + 1) ≤ saverPercent f agi := by
   cases f <;> simp only [saverPercent, saverTiers, saverJoint] <;> repeat' split
   all_goals omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem saverPerson_bounds (f : Filing) (agi c d : Int) : 0 ≤ saverPerson f agi c d ∧ saverPerson f agi c d ≤ 1000 := by
   have hp : 0 ≤ saverPercent f agi ∧ saverPercent f agi ≤ 50 := by
@@ -73,6 +77,7 @@ theorem saverPerson_bounds (f : Filing) (agi c d : Int) : 0 ≤ saverPerson f ag
   have : 0 ≤ b * saverPercent f agi := Int.mul_nonneg hb0 hp.1
   unfold roundDollar; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Monotone: more AGI never raises one person's credit. -/
 theorem saverPerson_antitone (f : Filing) (agi c d : Int) : saverPerson f (agi + 1) c d ≤ saverPerson f agi c d := by
   have hp := saverPercent_antitone f agi
@@ -82,6 +87,7 @@ theorem saverPerson_antitone (f : Filing) (agi c d : Int) : saverPerson f (agi +
   have : b * saverPercent f (agi + 1) ≤ b * saverPercent f agi := Int.mul_le_mul_of_nonneg_left hp hb0
   unfold roundDollar; exact Int.ediv_le_ediv (by omega) (by omega)
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **Cliffs.** The tiers are cliffs, not phase-outs. A married couple each contributing $2,000: AGI $47,500 gives
 $2,000; $47,501 gives $800 ($1,200 lost for $1); $51,001 gives $400; $79,001 gives nothing. -/
 theorem saver_cliffs :
@@ -90,6 +96,7 @@ theorem saver_cliffs :
     saverCredit .mfj 79000 [(2000, 0), (2000, 0)] = 400 ∧ saverCredit .mfj 79001 [(2000, 0), (2000, 0)] = 0 := by
   decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The largest one-dollar loss per person is 30% of contributions ($600): from 50% to 20%. -/
 theorem saverPerson_step_le_600 (f : Filing) (agi c d : Int) :
     saverPerson f agi c d - saverPerson f (agi + 1) c d ≤ 600 := by

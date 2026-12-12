@@ -1,13 +1,13 @@
 import FiGlobal.Pit
 
 /-!
-# FI 2025: Capital family not reached (incomplete)
+# FI 2025: Capital family not reached (grade C)
 
-* 1100 Gains of individuals on shares and property (disposals) (Tuloverolaki 45-50 §): tried the gains provisions were not read (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
+* 1100 Gains of individuals on shares and property (disposals) (Tuloverolaki 45-50 §): tried the gains provisions were not read in the P3 pass (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
 
 
-## 1100 Luovutusvoittovero (pääomatulo)
-Source: PwC Worldwide Tax Summaries, Finland, Individual - Income determination, accessed 2025-07-18 (archived copy).
+## 1100 Luovutusvoittovero (pääomatulo) (pass 6)
+Source: PwC Worldwide Tax Summaries, Finland, Individual - Income determination, accessed 2025-07-18 (an archived copy; `law/pwc_indincome_wb2025.txt`).
 * capital income 30 % to EUR 30 000, 34 % above
 * permanent family home used ≥ 2 years: exempt
 * de minimis: total sale prices in the year ≤ EUR 1 000 exempt
@@ -36,13 +36,14 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["FI 1100 Luovutusvoittovero (pääomatulo): PwC WWTS Individual - Income determination, 2025-07-18 (archived copy)"]
+def notes : List String := ["FI 1100 Luovutusvoittovero (pääomatulo): PwC WWTS Individual - Income determination, 2025-07-18 (an archived copy) (grade B)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.disposals.isEmpty then ["1100 the 30 000 band is shared with other capital income (dividends, interest) in the 1.x model: applied to the disposals alone; the EUR 1 000 de-minimis and the deemed acquisition cost (20 %/40 %) not applied; securities and real estate gains each run through the scale separately"] else [])
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6cgSecTax (p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 12 }]) == 32800
 #guard p6cgSecBase [{ kind := .listedShares, proceeds := 50000, cost := 150000 }] == 0
 #guard p6cgReTax (p6cgReBase [{ kind := .realEstate, proceeds := 150000, cost := 50000, heldMonths := 12 }]) == 32800

@@ -1,4 +1,5 @@
 import FrGlobal.CxeConcepts
+import TaxKernel.Keys
 
 /-!
 France, national corporate participation-disposal expense, 2025 and 2026.
@@ -50,7 +51,7 @@ def no : List String :=
    "frParticipationExpensePartnershipOrFiduciary",
    "frParticipationExpenseForeignTaxOrTreatyAdjustment"]
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def boolean (j : Json) (k : String) (expected : Bool) : Bool :=
   match j.getObjVal? k with
   | .ok (.bool b) => b == expected
@@ -89,9 +90,9 @@ def supplement (g : CanonGlobal) : Int :=
 def adjust (g : CanonGlobal) : CanonGlobal :=
   let x := supplement g
   if x == 0 then g else
-  let co := (companyJ g).setObjVal! "addBacks" (toJson (g.company.addBacks + x))
+  let co := (companyJ g).setObjVal! TaxKernel.K.«addBacks».name (toJson (g.company.addBacks + x))
   { g with company := { g.company with addBacks := g.company.addBacks + x },
-           raw := g.raw.setObjVal! "company" co }
+           raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>

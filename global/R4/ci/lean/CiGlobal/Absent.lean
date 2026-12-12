@@ -8,6 +8,7 @@ open TaxKernel TaxKernel.Global
 def absentList : List Absent :=
   [{ oecd := .wealth, why := "CI CGI 2025 (complete DGI online code): no tax on net wealth; full-text search for 'impôt sur la fortune', 'patrimoine net', 'impôt de solidarité sur la fortune' finds nothing (the 'impôt sur le patrimoine foncier' is a recurrent property tax, P5)" }]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absentList.length == 1
 
 end CiGlobal

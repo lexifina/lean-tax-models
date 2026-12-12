@@ -1,6 +1,6 @@
 import AtGlobal.Y2026.Pit.Social
 
--- Copied from the vendored 1.x `AtTax/Tax.lean` (namespace AtTax26); only the
+-- Copied from the vendored 1.x `AtTax/Tax.lean` by y2026/tools/pit_copy.py (namespace AtTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Austria 2025: one taxpayer's income tax (cents)
@@ -176,6 +176,7 @@ def base (p : PersonIn) (regel : Bool) : Base :=
     einkommen := gde - spenden, szIn, szB, szExcess, capital }
 
 -- AlVG Art. I § 1 Abs. 2 lit. e: age 63 is not a full-year exemption.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (base { wagePay := 300000, year := 2026, age := 63 } false).sv.av > 0
 #guard (base { wagePay := 300000, year := 2026, age := 64 } false).sv.av == 0
 #guard (base { wagePay := 300000, year := 2026, age := 64 } false).svSZ.av == 0
@@ -183,11 +184,30 @@ def base (p : PersonIn) (regel : Bool) : Base :=
 /-- § 33 Abs. 1: the tariff tax on the Einkommen (cents, commercial rounding of the cent). -/
 def tariffTax (e : Int) (y : YP := yp2025) : Int := r2 (y.tariff.ticks e)
 
+/-- § 41 Abs. 4: "neu zu berechnen, wenn diese sonstigen Bezüge 2 615 Euro übersteigen. Die Bemessungsgrundlage sind
+die sonstigen Bezüge ... abzüglich der darauf entfallenden Beiträge" (2026 text). Which amount the Freigrenze is
+tested on (readings.json AT-2):
+* `gross` (default): "diese sonstigen Bezüge", the gross amount; the next sentence defines the Bemessungsgrundlage
+  for the tax only;
+* `base`: the Bemessungsgrundlage after their SV contributions.
+They differ only when the gross Bezüge exceed the Freigrenze and the Bemessungsgrundlage does not. No BMF statement
+on the point was checked: open. -/
+inductive SzReading where
+  | gross
+  | base
+  deriving Repr, DecidableEq
+
+/-- The amount the § 41 Abs. 4 Freigrenze is tested on under reading `r`. -/
+def szTest (r : SzReading) (szIn b : Int) : Int :=
+  match r with
+  | .gross => szIn
+  | .base => b
+
 /-- § 67 Abs. 1 and § 41 Abs. 4: tax on the sonstige Bezüge within the Jahressechstel. `szIn` = those Bezüge
 (gross), `b` = Bemessungsgrundlage (after their SV, § 67 Abs. 12). Freigrenze tested on the gross Bezüge ("wenn diese
-sonstigen Bezüge 2 570 Euro übersteigen"; the next sentence defines the Bemessungsgrundlage separately). -/
-def szTax (szIn b : Int) (y : YP := yp2025) : Int :=
-  if szIn ≤ y.szFreigrenze then 0
+sonstigen Bezüge 2 570 Euro übersteigen"; the next sentence defines the Bemessungsgrundlage separately). `r`: see `SzReading`. -/
+def szTax (szIn b : Int) (y : YP := yp2025) (r : SzReading := .gross) : Int :=
+  if szTest r szIn b ≤ y.szFreigrenze then 0
   else if szIn ≤ szGlideMaxSixth then
     min (r2 (szRate * pos (b - szFreibetrag))) (r2 (szGlideRate * pos (b - y.szGlideStart)))
   else r2 (szSchedule.ticks b)
@@ -250,7 +270,7 @@ def taxOf (b : Base) (cl : Claims) (regel : Bool) (p : PersonIn) : PTax :=
   -- § 124b Z 407 lit. a (2022): Teuerungsabsetzbetrag "bei Anspruch auf den Verkehrsabsetzbetrag", in the
   -- Veranlagung. Lit. b (pensioners) is 0 for every statutory pensioner: excluded after the § 772a ASVG Einmalzahlung
   -- (Gesamtpensionseinkommen up to 2 250 EUR a month), and nil from 25 500 EUR of laufende Pensionseinkünfte
-  -- (12 x 2 250 = 27 000 EUR); § 772a Abs. 1, `estg_2022-12-31.txt` § 124b Z 407.
+  -- (12 x 2 250 = 27 000 EUR); `refs/at/asvg_2022-09-01.txt` § 772a Abs. 1, `estg_2022-12-31.txt` § 124b Z 407.
   let tabC := if b.wageL > 0 ∧ ¬ cl.wh then y.tabWage.amount b.einkommen else 0
   let t2 := t1 - fbpUsed - cl.avab - vabC - pabC - tabC
   -- § 33 Abs. 4 Z 3 and Abs. 8: apply only when fully covered by ordinary tax.
@@ -281,7 +301,13 @@ def bestTax (p : PersonIn) (cl : Claims) : PTax × Base × Bool :=
 
 /-- § 33 Abs. 7 Kindermehrbetrag for `n` children and the tariff tax `t1` (Abs. 1): literal reading, "Ergibt sich …
 nach Abs. 1 eine Einkommensteuer unter 700 Euro … Die Differenz zwischen 700 Euro und der Einkommensteuer … erhöht
-sich für jedes weitere Kind … um … 700 Euro". `perChild`: the alternative reading `700 n − t1` whenever positive. -/
+sich für jedes weitere Kind … um … 700 Euro". `perChild`: the alternative reading `700 n − t1` whenever positive.
+The households pass `perChild := !kmbLiteral` (default `true`). Resolved for `perChild` by the BMF (readings.json
+AT-1): "Fragen und Antworten zum Familienbonus Plus" (bmf.gv.at, saved `at/law/bmf_familienbonusplus_faq_2026-12-11`)
+gives the income limits for 2025 and 2026 as "Bei einem Kind 16.803 Euro (Einkommensteuer unter 700 Euro*) / Bei
+zwei Kindern 20.303 Euro (Einkommensteuer unter 1.400 Euro*)" (2026: 17.038 / 20.538 Euro) and "für jedes Kind ist
+dazu ein Erhöhungsbetrag an Einkommensteuer von 700 Euro zu berücksichtigen": the limit rises with each child, which
+only the per-child reading gives (`kmb_bmf_limits` in AtTax/Theorems.lean). -/
 def kmbAmount (n : Nat) (t1 : Int) (perChild : Bool) (y : YP := yp2025) : Int :=
   if n = 0 then 0
   else if perChild then pos (y.kmbPerChild * n - t1)

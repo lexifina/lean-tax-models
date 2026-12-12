@@ -1,4 +1,6 @@
 import UsGlobal.StateEngine26
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # United States: Delaware personal income tax, tax year 2026 (30 Del. C. ch. 11)
@@ -31,14 +33,14 @@ private def hasKey (j : Json) (k : String) : Bool :=
   | .error _ => false
 
 private def filerKey (h : Json) (i : Nat) (k : String) : Int :=
-  let ads := arr (h.getObjValD "adults")
+  let ads := arr (h.getObjValD TaxKernel.K.«adults».name)
   let a := (ads.drop i).headD (.mkObj [])
   if hasKey a k then intField a k
   else if i == 0 then intField h k
   else 0
 
 private def filerKeyOpt (h : Json) (i : Nat) (k : String) : Option Int :=
-  let ads := arr (h.getObjValD "adults")
+  let ads := arr (h.getObjValD TaxKernel.K.«adults».name)
   let a := (ads.drop i).headD (.mkObj [])
   if hasKey a k then some (intField a k)
   else if i == 0 && hasKey h k then some (intField h k)
@@ -83,47 +85,47 @@ def charges (g : CanonGlobal) : List Charge :=
     let filing := if married then "mfj" else if adults.length == 1 && kids.any (fun c => c.age < 19) then "hoh" else "single"
     let idx := List.range filers.length
     let ra := routedAdd g
-    let rawAd := arr (h.getObjValD "adults")
+    let rawAd := arr (h.getObjValD TaxKernel.K.«adults».name)
     let xOf := fun (i : Nat) => (rawAd.drop i).head?.map Compare.Extra.parseAdultX
     let iraOwnOf := fun (i : Nat) => ((xOf i).map (fun x => pos x.iraDistributions)).getD 0
-    let retInc := pos (intField h "retirementIncome")
+    let retInc := pos (TaxKernel.K.«retirementIncome».int h)
     let earnedOf := fun (a : Adult) => a.wages + a.selfEmployment + a.pension
     let ageOf := fun (i : Nat) => ((adults.drop i).head?.map (fun a => a.age)).getD 0
 
     -- 30 Del. C. §§ 1103, 1104: residency, 495-day foreign rule, and part-year status
-    let daysOut := pos (intField h "daysOutsideUs")
-    let daysInDe := pos (intField h "daysInDe")
-    let foreignNonres := daysOut ≥ 495 && (hasKey h "daysInDe" && daysInDe ≤ 45 || !hasKey h "daysInDe")
-    let isNonres := boolField h "nonresident" || foreignNonres
-    let isPartYear := boolField h "partYearResident"
-      || ((arr (h.getObjValD "adults")).take (if married then 2 else 1)).any (fun a =>
-          hasKey a "arrivalDate" || hasKey a "departureDate")
+    let daysOut := pos (TaxKernel.K.«daysOutsideUs».int h)
+    let daysInDe := pos (TaxKernel.K.«daysInDe».int h)
+    let foreignNonres := daysOut ≥ 495 && (TaxKernel.K.«daysInDe».has h && daysInDe ≤ 45 || !TaxKernel.K.«daysInDe».has h)
+    let isNonres := TaxKernel.K.«nonresident».bool h || foreignNonres
+    let isPartYear := TaxKernel.K.«partYearResident».bool h
+      || ((arr (h.getObjValD TaxKernel.K.«adults».name)).take (if married then 2 else 1)).any (fun a =>
+          TaxKernel.K.«arrivalDate».has a || TaxKernel.K.«departureDate».has a)
 
     -- 30 Del. C. § 1106(a), (d): additions to federal AGI
     -- (a)(1) out-of-state municipal bond interest and RIC dividends
-    let addMuni := pos (intField h "otherStateMuniInterest")
-      + pos (intField h "municipalBondInterestOutOfState")
-      + pos (intField h "outOfStateMuniInterest")
-      + pos (intField h "outOfStateMuniDividends")
+    let addMuni := pos (TaxKernel.K.«otherStateMuniInterest».int h)
+      + pos (TaxKernel.K.«municipalBondInterestOutOfState».int h)
+      + pos (TaxKernel.K.«outOfStateMuniInterest».int h)
+      + pos (TaxKernel.K.«outOfStateMuniDividends».int h)
     -- (a)(2) oil & gas percentage depletion excess over cost depletion
-    let addDepl := pos (pos (intField h "percentageDepletion") - pos (intField h "costDepletion"))
+    let addDepl := pos (pos (TaxKernel.K.«percentageDepletion».int h) - pos (TaxKernel.K.«costDepletion».int h))
     -- (a)(3) federal NOL carryback exceeding $30,000
-    let addNolCb := pos (pos (intField h "nolCarryback") - 30000)
+    let addNolCb := pos (pos (TaxKernel.K.«nolCarryback».int h) - 30000)
     -- (d)(1)-(2) 2026-2030 P.L. 119-21 (§ 70301 bonus depreciation / § 70307 QPP / § 179) decoupling addback
-    let add11921 := pos (intField h "section179")
-      + pos (intField h "pl11921ExpensingAddback")
-      + pos (intField h "qualifiedProductionPropertyAddback")
+    let add11921 := pos (TaxKernel.K.«section179».int h)
+      + pos (TaxKernel.K.«pl11921ExpensingAddback».int h)
+      + pos (TaxKernel.K.«qualifiedProductionPropertyAddback».int h)
     let totalAdds := addMuni + addDepl + addNolCb + add11921
 
     -- 30 Del. C. § 1106(b): subtractions from federal AGI
     -- (b)(1) U.S. government obligations interest / RIC dividends
     let interest := pos (g.household.interest + ra.interest)
-    let usKey := pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest") + pos (intField h "usObligationsInterest")
+    let usKey := pos (TaxKernel.K.«usBondInterest».int h) + pos (TaxKernel.K.«usTreasuryInterest».int h) + pos (TaxKernel.K.«usObligationsInterest».int h)
     let usEx := if interest > 0 then min usKey interest else min usKey (pos f.agi)
 
     -- (b)(4) Social Security and Railroad Retirement benefits
     let ssIncl := pos (f.agi - fNoSs.agi)
-    let rrKey := pos (intField h "railroadRetirement") + pos (intField h "railroadRetirementBenefits")
+    let rrKey := pos (TaxKernel.K.«railroadRetirement».int h) + pos (TaxKernel.K.«railroadRetirementBenefits».int h)
     let rrEx := min rrKey (pos (f.agi - ssIncl))
     let ssEx := ssIncl + rrEx
 
@@ -176,19 +178,19 @@ def charges (g : CanonGlobal) : List Charge :=
         if earnedTot < 2500 && f.agi ≤ 10000 && nQualB2 > 0 then 2000 else 0
 
     -- (b)(5)-(9), (b)(11)-(12): remaining statutory subtractions
-    let irc280cEx := pos (intField h "irc280cWages") + pos (intField h "disallowed280cWages")
-    let travelinkEx := if isNonres then 0 else pos (intField h "travelinkBenefit")
-    let nolCfEx := pos (intField h "deNolCarryforward") + pos (intField h "nolCarryforward")
-    let tuitionDistEx := pos (intField h "tuitionRetirementDist")
-    let refundEx := pos (intField h "stateTaxRefund") + pos (intField h "deTaxRefund")
+    let irc280cEx := pos (TaxKernel.K.«irc280cWages».int h) + pos (TaxKernel.K.«disallowed280cWages».int h)
+    let travelinkEx := if isNonres then 0 else pos (TaxKernel.K.«travelinkBenefit».int h)
+    let nolCfEx := pos (TaxKernel.K.«deNolCarryforward».int h) + pos (TaxKernel.K.«nolCarryforward».int h)
+    let tuitionDistEx := pos (TaxKernel.K.«tuitionRetirementDist».int h)
+    let refundEx := pos (TaxKernel.K.«stateTaxRefund».int h) + pos (TaxKernel.K.«deTaxRefund».int h)
     let de529Cap : Int := if married then 2000 else 1000
     let de529AgiLim : Int := if married then 200000 else 100000
     let de529Ex :=
-      if f.agi ≤ de529AgiLim && !boolField h "de529K12" && !boolField h "de529Rollover" then
-        min de529Cap (pos (intField h "de529Contribution"))
+      if f.agi ≤ de529AgiLim && !TaxKernel.K.«de529K12».bool h && !TaxKernel.K.«de529Rollover».bool h then
+        min de529Cap (pos (TaxKernel.K.«de529Contribution».int h))
       else 0
     let deAbleCap : Int := if married then 10000 else 5000
-    let deAbleEx := min deAbleCap (pos (intField h "deAbleContribution"))
+    let deAbleEx := min deAbleCap (pos (TaxKernel.K.«deAbleContribution».int h))
 
     let totalSubs := usEx + ssEx + penEx + dis60Ex + irc280cEx + travelinkEx + nolCfEx
       + tuitionDistEx + refundEx + de529Ex + deAbleEx
@@ -200,12 +202,12 @@ def charges (g : CanonGlobal) : List Charge :=
     let stdBase : Int := if married then 6500 else 3250
     let stdAmt := stdBase + 2500 * n65 + 2500 * nBlind
     let itemRaw :=
-      if hasKey h "itemizedDeductions" then pos (intField h "itemizedDeductions")
+      if TaxKernel.K.«itemizedDeductions».has h then pos (TaxKernel.K.«itemizedDeductions».int h)
       else pos f.itemized
-    let itemSub := pos (intField h "stateIncomeTaxDeducted") + pos (intField h "organDonorMedicalExpenses")
-    let itemAdd := pos (intField h "volunteerMileageExcess")
-      + pos (intField h "deSeHealthInsurance")
-      + min 500 (pos (intField h "unionDues"))
+    let itemSub := pos (TaxKernel.K.«stateIncomeTaxDeducted».int h) + pos (TaxKernel.K.«organDonorMedicalExpenses».int h)
+    let itemAdd := pos (TaxKernel.K.«volunteerMileageExcess».int h)
+      + pos (TaxKernel.K.«deSeHealthInsurance».int h)
+      + min 500 (pos (TaxKernel.K.«unionDues».int h))
     let itemAmt := if itemRaw > 0 || itemAdd > 0 then pos (itemRaw - min itemRaw itemSub + itemAdd) else 0
     let useItem := itemAmt > stdAmt
     let ded := max stdAmt itemAmt
@@ -246,29 +248,29 @@ def charges (g : CanonGlobal) : List Charge :=
     let rem2 := pos (rem1 - cdccApplied)
 
     -- 30 Del. C. § 1112: nonrefundable Historic Preservation Tax Credit (resident)
-    let histApplied := take rem2 (pos (intField h "historicCredit"))
+    let histApplied := take rem2 (pos (TaxKernel.K.«historicCredit».int h))
     let rem3 := pos (rem2 - histApplied)
 
     -- 30 Del. C. § 1113: nonrefundable $1,000 credit for active DE volunteer firefighter/ambulance/rescue member (resident)
-    let volRaw := if boolField h "volunteerFirefighter" then 1000 else 0
+    let volRaw := if TaxKernel.K.«volunteerFirefighter».bool h then 1000 else 0
     let volApplied := take rem3 volRaw
     let rem4 := pos (rem3 - volApplied)
 
-    let eitcRefundable := boolField h "deEitcRefundable"
+    let eitcRefundable := TaxKernel.K.«deEitcRefundable».bool h
     let eitcRaw := divR .halfUp (f.eitc * (if eitcRefundable then 450 else 2000)) BP
     let eitcApplied := if eitcRefundable then pos eitcRaw else take rem4 eitcRaw
 
     -- 30 Del. C. § 1118(a), (e): refundable living organ/bone marrow donor unreimbursed expenses credit up to $10,000
-    let organCredit := min 10000 (pos (intField h "organDonorExpenses"))
+    let organCredit := min 10000 (pos (TaxKernel.K.«organDonorExpenses».int h))
     let totalCredit := ex0 + cdccApplied + histApplied + volApplied + eitcApplied + organCredit
 
     -- Separate tax on lump-sum distributions (30 Del. C. § 1102(b))
     let lumpCharges : List Charge :=
-      if hasKey h "lumpSumDistribution" || hasKey h "lumpSumOrdinaryIncome" then
-        let lumpOrd := if hasKey h "lumpSumOrdinaryIncome" then pos (intField h "lumpSumOrdinaryIncome")
-          else pos (intField h "lumpSumDistribution")
-        let lumpTot := if hasKey h "lumpSumTotal" then pos (intField h "lumpSumTotal")
-          else max lumpOrd (pos (intField h "lumpSumDistribution"))
+      if TaxKernel.K.«lumpSumDistribution».has h || TaxKernel.K.«lumpSumOrdinaryIncome».has h then
+        let lumpOrd := if TaxKernel.K.«lumpSumOrdinaryIncome».has h then pos (TaxKernel.K.«lumpSumOrdinaryIncome».int h)
+          else pos (TaxKernel.K.«lumpSumDistribution».int h)
+        let lumpTot := if TaxKernel.K.«lumpSumTotal».has h then pos (TaxKernel.K.«lumpSumTotal».int h)
+          else max lumpOrd (pos (TaxKernel.K.«lumpSumDistribution».int h))
         let lumpTax := deLumpSumTax lumpTot lumpOrd
         [charge .pit "Delaware lump-sum distribution tax" lumpOrd (fun _ => lumpOrd) (fun _ => lumpTax)
           (level := .state)
@@ -276,9 +278,9 @@ def charges (g : CanonGlobal) : List Charge :=
       else []
 
     -- 30 Del. C. § 1126(b)(1): nonresident individual real estate sale estimated tax at highest § 1102 rate (6.6%)
-    let reGain := pos (intField h "realEstateGain")
+    let reGain := pos (TaxKernel.K.«realEstateGain».int h)
     let nonresReCharges : List Charge :=
-      if isNonres && reGain > 0 && !boolField h "realEstateGainExempt" then
+      if isNonres && reGain > 0 && !TaxKernel.K.«realEstateGainExempt».bool h then
         let reTax := divR .halfUp (reGain * 660) BP
         [charge .pit "Delaware nonresident real estate sale estimated tax" reGain (fun _ => reGain) (fun _ => reTax)
           (level := .state)
@@ -288,19 +290,19 @@ def charges (g : CanonGlobal) : List Charge :=
     let cites := "30 Del. C. §§ 1102(a)(14), (b), (d)(1), 1103-1106, 1108-1110, 1112-1114, 1117-1118, 1126"
     let mainCharges : List Charge :=
       if isNonres then
-        let hasSrc := hasKey h "deSourceIncome" || hasKey h "deSourceWages"
+        let hasSrc := TaxKernel.K.«deSourceIncome».has h || TaxKernel.K.«deSourceWages».has h
         if hasSrc && stAgi > 0 then
-          let src := min stAgi (pos (intField h "deSourceIncome") + pos (intField h "deSourceWages"))
+          let src := min stAgi (pos (TaxKernel.K.«deSourceIncome».int h) + pos (TaxKernel.K.«deSourceWages».int h))
           let tax := divR .halfUp (pos (gross - ex0) * src) stAgi
           [charge .pit "Delaware income tax (nonresident)" src (fun _ => taxable) (fun _ => tax)
             (level := .state)
             (statute := s!"Delaware nonresident income tax, tax year 2026 (30 Del. C. §§ 1103, 1104, 1121-1124): resident tax after personal credits {pos (gross - ex0)} times DE-source {src} / DE AGI {stAgi}")]
         else []
       else if isPartYear then
-        let hasSrc := hasKey h "deSourceIncome" || hasKey h "deSourceWages"
-        let days := pos (intField h "daysInState")
+        let hasSrc := TaxKernel.K.«deSourceIncome».has h || TaxKernel.K.«deSourceWages».has h
+        let days := pos (TaxKernel.K.«daysInState».int h)
         if hasSrc && stAgi > 0 then
-          let src := min stAgi (pos (intField h "deSourceIncome") + pos (intField h "deSourceWages"))
+          let src := min stAgi (pos (TaxKernel.K.«deSourceIncome».int h) + pos (TaxKernel.K.«deSourceWages».int h))
           let tax := divR .halfUp (pos (gross - ex0) * src) stAgi
           [charge .pit "Delaware income tax (part-year resident)" src (fun _ => taxable) (fun _ => tax)
             (level := .state)
@@ -321,6 +323,7 @@ def charges (g : CanonGlobal) : List Charge :=
     mainCharges ++ lumpCharges ++ nonresReCharges
   | _, _ => []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard deTax 1999 == 0
 #guard deTax 56750 == 2765
 #guard deTax 60000 == 2944

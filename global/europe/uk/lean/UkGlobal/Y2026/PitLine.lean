@@ -1,8 +1,9 @@
 import UkGlobal.Pit
 import UkGlobal.Y2026.Pit.Legacy
 
-/-! # United Kingdom 2026-27: the PIT line (the 1.x model, 2026-27 parameters patched
-`p2026` in the copy's Params, `paramsFor 2026`, the year notes)
+-- input (L024, reviewer D2, 2026-12-11): global/europe/uk/lean/UkGlobal/Y2026/Pit/COPIED_FROM.sha256 (sha256 of every copied source module); the vendored 1.x modules. Hashes are of the files today: the generator did not record the version it read.
+/-! # United Kingdom 2026-27: the PIT line (the 1.x model copied by y2026/tools/pit_copy.py, 2026-27 parameters patched
+by y2026/build/b1/uk_patch26.py: `p2026` in the copy's Params, `paramsFor 2026`, the year notes)
 
 `copyLine` reads the year from the line (the copy check: for every year but 2026 it is the 1.x line, byte for byte);
 `pitLine26` is the 2026 model's PIT: tax year 2026-27 whatever the line says. -/

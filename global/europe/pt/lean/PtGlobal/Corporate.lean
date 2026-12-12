@@ -1,16 +1,19 @@
 import PtGlobal.Pit
 import TaxKernel.Global2.WhtState
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # PT 2025: Imposto sobre o Rendimento das Pessoas Coletivas (1200) and withholding on payments abroad
 
-Source: Lei n.º 45-A/2024 (Orçamento do Estado para 2025), Diário da República PDF kept by the 1.x model, which restates CIRC art. 87.º.
+Source: Lei n.º 45-A/2024 (Orçamento do Estado para 2025), Diário da República PDF kept by the 1.x model (`pt/law/Lei_45_A_2024.pdf`), which restates CIRC art. 87.º; sha256 in `law/SHA256SUMS`.
 * CIRC art. 87.º: "1 - A taxa do IRC é de 20 %, exceto nos casos previstos nos números seguintes. 2 - No caso de sujeitos passivos que ... sejam qualificados como pequena ou média empresa ... a taxa de IRC aplicável aos primeiros 50 000 € de matéria coletável é de 16 %, aplicando-se a taxa prevista no número anterior ao excedente"
 
-## FT review (2026-11-21): derrama estadual (CIRC art. 87.º-A)
-Source: Portal das Finanças, CIRC art. 87.º-A, copy of 2025-04-19
+## FT review (2026-11-21, second pass): derrama estadual (CIRC art. 87.º-A)
+Source: Portal das Finanças, CIRC art. 87.º-A, an archived copy 2025-04-19
 (`https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/CIRC_2R/Pages/irc87a.aspx`,
-the same wording live in 2026):
+saved as `pt/law/circ87a_2025-04-19.html`; the same wording live in 2026):
 * n.º 1: "Sobre a parte do lucro tributável superior a (euro) 1 500 000 ... incidem as taxas adicionais constantes da
   tabela seguinte: (Redação da Lei n.º 114/2017 ...) De mais de 1500 000 até 7 500 000 ... 3; De mais de 7 500 000 até
   35 000 000 ... 5; Superior a 35 000 000 ... 9"; n.º 2 b) (in our words): above EUR 1 500 000 the profit is split into a slice of EUR 6 000 000 at 3 %, a slice of EUR 27 500 000 at 5 % and the rest above EUR 35 000 000 at 9 %
@@ -18,15 +21,15 @@ the same wording live in 2026):
   charge's base and relieved base are the profit before losses. A central-government tax (level central).
 
 
-## 1200 Retenção na fonte de IRC (não residentes): dividend, interest, royalty, services
-Source: Código do IRC art. 4.º, 87.º, 94.º, Portal das Finanças.
+## 1200 Retenção na fonte de IRC (não residentes): dividend, interest, royalty, services (pass 8, grade A)
+Source: Código do IRC art. 4.º, 87.º, 94.º, Portal das Finanças (`pt/law/irc4.txt`, `pt/law/irc87.txt`, `pt/law/irc94.txt`).
 * art. 87.º n.º 4: for entities without seat, management or PE in Portugal "a taxa do IRC é de 25%"
 * art. 94.º n.º 1: withholding on industrial/intellectual property income (a), capital income (c) and "outras prestações de serviços realizados ou utilizados em território português" (g); n.º 3 b): definitive for non-residents without a PE
 * art. 4.º n.º 3 c) 7): services performed or used in Portugal, except transport, communications and financial activities
 
 
-## 1200 Retenção na fonte de IRS (não residentes): dividend, interest, royalty, services
-Source: Código do IRS art. 71.º, Portal das Finanças.
+## 1200 Retenção na fonte de IRS (não residentes): dividend, interest, royalty, services (pass 9, grade A)
+Source: Código do IRS art. 71.º, Portal das Finanças (`pt/law/cirs71.txt`).
 * n.º 1: "Estão sujeitos a retenção na fonte a título definitivo, à taxa liberatória de 28 %: a) Os rendimentos de capitais obtidos em território português, por residentes ou não residentes" paid by entities with organised accounts
 * n.º 4: "à taxa liberatória de 25 %" for non-residents: a) employment income and all business and professional income, even from isolated acts
 * n.º 4 b): 25 % on capital income within art. 5.º n.º 2 m) and n); n.º 17 b): 35 % on qualifying listed-state recipients without a Portuguese establishment.
@@ -38,10 +41,16 @@ open TaxKernel TaxKernel.Global
 def cit : CorpRegime :=
   { name := "Imposto sobre o Rendimento das Pessoas Coletivas",   sched := Schedule.flat 2000,   smallTurnover := 50000000,   smallSched := Schedule.ofList [(0, 1600), (50000, 2000)] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 def citStatute : String := "CIRC art. 87.º n.º 1 (20 %), n.º 2 (16 % sobre os primeiros 50 000 €, PME), na redação da Lei n.º 45-A/2024 (OE 2025)"
 
 /-- CIRC art. 87.º-A (derrama estadual): 3 % / 5 % / 9 % on the lucro tributável above 1.5 m / 7.5 m / 35 m €. -/
 def derramaEstadual : Schedule := Schedule.ofList [(0, 0), (1500000, 300), (7500000, 500), (35000000, 900)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem derramaEstadual_valid : TaxKernel.Schedule.wf derramaEstadual = true := by decide
 
 def derramaStatute : String := "CIRC art. 87.º-A n.º 1, 2 (derrama estadual: 3 % de 1 500 000 a 7 500 000 €, 5 % até 35 000 000 €, 9 % acima; Lei n.º 114/2017)"
 
@@ -55,11 +64,11 @@ The knownLisbondecision therefore continues as the2026default; an explicitannual
 A positive company.municipalRateBp (at most150) supplies another annual declaration; zero is neutral.
 company.flags municipalExempt asserts an applicable annual exemption. -/
 def municipalCharges (year : Int) (g : CanonGlobal) : List Charge :=
-  let cj := g.raw.getObjValD "company"
-  let place := match cj.getObjVal? "municipality" with
+  let cj := g.raw.getObjValD TaxKernel.K.«company».name
+  let place := match cj.getObjVal? TaxKernel.K.«municipality».name with
     | .ok (.str s) => s
     | _ => "Lisboa"
-  let declared := intField cj "municipalRateBp" 0
+  let declared := TaxKernel.K.«municipalRateBp».int cj 0
   let lisbon := place == "Lisboa" || place == "Lisbon" || place == ""
   let defaultRate := if (year == 2025 || year == 2026) && lisbon then 150 else 0
   let rate := if declared > 0 && declared <= 150 then declared else if declared == 0 then defaultRate else 0
@@ -76,6 +85,9 @@ def municipalCharges (year : Int) (g : CanonGlobal) : List Charge :=
 def p8wht : Wht :=
   { name := "Retenção na fonte de IRC (não residentes)", rules := [
     { kind := .dividend, toCompany := some true, minStakeBp := 0, rateBp := 2500, statute := "CIRC art. 94.º n.º 1 c), n.º 3 b), art. 87.º n.º 4: 25 % (definitive) on dividends" },   { kind := .interest, toCompany := some true, minStakeBp := 0, rateBp := 2500, statute := "CIRC art. 94.º n.º 1 c), n.º 3 b), art. 87.º n.º 4: 25 % (definitive) on interest" },   { kind := .royalty, toCompany := some true, minStakeBp := 0, rateBp := 2500, statute := "CIRC art. 94.º n.º 1 a), n.º 3 b), art. 87.º n.º 4: 25 % (definitive) on royalties" },   { kind := .services, toCompany := some true, minStakeBp := 0, rateBp := 2500, statute := "CIRC art. 94.º n.º 1 g), n.º 3 b), art. 87.º n.º 4: 25 % (definitive) on services performed or used in Portugal" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem p8wht_valid : TaxKernel.Global.Wht.wf p8wht = true := by decide
 
 /-- Portaria 150/2004, lista; Portaria 292/2025/1 arts. 1.º–2.º: “produz efeitos a partir de 1 de janeiro de 2026”. -/
 def listedRecipientStates (year : Nat) : List String :=
@@ -98,7 +110,7 @@ def corporatePaymentWht (year : Nat) : StateWht :=
 
 private def smallBranchDispensation (year : Nat) (lineDate : Option String) (raw : Lean.Json) (amount : Int) : Option Bool := do
   if amount ≤ 0 || 25 * amount ≥ 2500 then return false  -- CIRC arts. 94.º(4), 97.º(1)(j): “25 %”; “cada retenção seja inferior a € 25”.
-  let stated := (raw.getObjVal? "date").toOption.map (fun value => value.getStr?.toOption.getD "")
+  let stated := (raw.getObjVal? TaxKernel.K.«date».name).toOption.map (fun value => value.getStr?.toOption.getD "")
   match stated.orElse (fun _ => lineDate) with
   | none => if year == 2026 then some true else none
   | some text =>
@@ -110,31 +122,31 @@ private def smallBranchDispensation (year : Nat) (lineDate : Option String) (raw
 
 def branchCapitalRule (year : Nat) (lineDate : Option String) (raw : Lean.Json) (payment : Payment) : Option StateRule := do
   guard (payment.kind == .dividend || payment.kind == .interest)
-  guard (!boolField raw "recipientIRCDefinitiveCapitalException")  -- CIRC art. 94.º(3)(a),(c): exceptions to “imposto por conta”.
+  guard (!TaxKernel.K.«recipientIRCDefinitiveCapitalException».bool raw)  -- CIRC art. 94.º(3)(a),(c): exceptions to “imposto por conta”.
   let rule (rate : Int) (source : String) := StateRule.plain
     { kind := payment.kind, toCompany := some true, rateBp := rate, final := false, statute := source }
-  let bankInterest := payment.kind == .interest && boolField raw "recipientIsFinancialInstitution"
-  let subject := optBoolField raw "recipientSubjectToIRCOnPayment"
+  let bankInterest := payment.kind == .interest && TaxKernel.K.«recipientIsFinancialInstitution».bool raw
+  let subject := TaxKernel.K.«recipientSubjectToIRCOnPayment».optBool raw
   guard (subject != some false)
-  let participation := payment.kind == .dividend && boolField raw "recipientArticle51AppliesToDistribution"
-  let fullYear := optBoolField raw "recipientHeldUninterruptedPriorYear"
+  let participation := payment.kind == .dividend && TaxKernel.K.«recipientArticle51AppliesToDistribution».bool raw
+  let fullYear := TaxKernel.K.«recipientHeldUninterruptedPriorYear».optBool raw
   if bankInterest && subject == some true then return rule 0 "CIRC art. 97.º(1)(a): juros de instituições financeiras sujeitas, em relação aos mesmos, a IRC."
   if participation && fullYear == some true then return rule 0 "CIRC art. 97.º(1)(c): art. 51.º(1), de modo ininterrupto, durante o ano anterior."
   let small := smallBranchDispensation year lineDate raw payment.amount
   if small == some true then return rule 0 "CIRC art. 97.º(1)(j), DL 49/2025: retenção inferior a € 25; desde 1 de julho de 2025."
   guard (small.isSome && !(bankInterest && subject.isNone) && !(participation && fullYear.isNone) &&
-    !boolField raw "recipientClaimsOtherIRCWithholdingRelief")
+    !TaxKernel.K.«recipientClaimsOtherIRCWithholdingRelief».bool raw)
   return rule 2500 "CIRC art. 94.º(1)(c),(3)(b),(4),(5): imposto por conta, à taxa de 25 %; rendimento imputável a estabelecimento estável português."
 
 def corporatePaymentCharges (g : CanonGlobal) : List Charge :=
   let ordinary := corporatePaymentWht g.year
   let residences := listedRecipientStates g.year
-  let payments := arrField (g.raw.getObjValD "company") "paymentsAbroad"
+  let payments := TaxKernel.K.«paymentsAbroad».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
     let facts := paymentXOf g index
     let raw := payments[index]?.getD Lean.Json.null
-    let establishment := optBoolField raw "recipientHasPortuguesePE"
-    let attributed := optBoolField raw "recipientPaymentAttributedToPortuguesePE"
+    let establishment := TaxKernel.K.«recipientHasPortuguesePE».optBool raw
+    let attributed := TaxKernel.K.«recipientPaymentAttributedToPortuguesePE».optBool raw
     let schedule := if !payment.toCompany || (g.year != 2025 && g.year != 2026) then ordinary
       else if attributed == some true then
         let rules := if establishment == some false then [] else (branchCapitalRule g.year (g.str? "date") raw payment).toList
@@ -143,7 +155,7 @@ def corporatePaymentCharges (g : CanonGlobal) : List Charge :=
       else if payment.kind == .royalty && residences.contains facts.recipientState &&
           ["intellectualProperty", "industrialProperty", "industrialKnowHow", "commercialKnowHow", "scientificKnowHow"].contains
             ((raw.getObjValAs? String "royaltyAssetClass").toOption.getD "") then
-        match optBoolField raw "recipientIsAuthor", optBoolField raw "recipientIsOriginalHolder" with
+        match TaxKernel.K.«recipientIsAuthor».optBool raw, TaxKernel.K.«recipientIsOriginalHolder».optBool raw with
         | some true, _ | _, some true => ordinary
         | some false, some false => -- CIRC 87.º(4)(i): “a taxa é de 35%”; CIRS 5.º(2)(m): “quando não auferidos pelo respetivo autor ou titular originário”.
           { ordinary with rules := [StateRule.plain { kind := .royalty, toCompany := some true, rateBp := 3500, statute := "CIRC arts. 87.º(4)(i), 94.º(1)(a),(3)(b),(5); CIRS art. 5.º(2)(m): quando não auferidos pelo respetivo autor ou titular originário. Portarias 150/2004 e 292/2025/1." }] }
@@ -159,10 +171,13 @@ def p9whti : Wht :=
     { kind := .royalty, toCompany := some false, minStakeBp := 0, rateBp := 2500, statute := "CIRS arts. 3.º(1)(c), 5.º(2)(m),(n), 71.º(4)(a),(b),(8): taxa liberatória de 25 % on ordinary nonresident royalties" },
     { kind := .services, toCompany := some false, minStakeBp := 0, rateBp := 2500, statute := "CIRS art. 71.º n.º 4 a): taxa liberatória 25 % on business and professional income of non-residents, even from isolated acts" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem p9whti_valid : TaxKernel.Global.Wht.wf p9whti = true := by decide
+
 def individualPaymentCharges (g : CanonGlobal) : List Charge :=
   let ordinary := StateWht.ofWht p9whti
   let residences := listedRecipientStates g.year
-  let payments := arrField (g.raw.getObjValD "company") "paymentsAbroad"
+  let payments := TaxKernel.K.«paymentsAbroad».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
     let facts := paymentXOf g index
     let raw := payments[index]?.getD Lean.Json.null
@@ -183,17 +198,17 @@ def families : List Family :=
   [{ name := "1200 Imposto sobre o Rendimento das Pessoas Coletivas", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [cit.citCharge g.company citStatute, derramaCharge g.company] ++ municipalCharges 2025 g else []) },
-   { name := "1200 Retenção na fonte de IRC (não residentes) (8)", covers := [.cit],
+   { name := "1200 Retenção na fonte de IRC (não residentes) (pass 8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then corporatePaymentCharges g else []) },
-   { name := "1200 Retenção na fonte de IRS (não residentes) (9)", covers := [.cit],
+   { name := "1200 Retenção na fonte de IRS (não residentes) (pass 9)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then individualPaymentCharges g else []) }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["PT 1200: Lei 45-A/2024 (in force 1.1.2025)", "PT 1200 withholding (dividend, interest, royalty, services): Portal das Finanças, código consolidado fetched 2026-11-21 (`irc94.txt`, `irc4.txt`)", "PT 1200 withholding (dividend, interest, royalty, services; individuals): Portal das Finanças, código consolidado fetched 2026-11-21"]
+def notes : List String := ["PT 1200: Lei 45-A/2024 (in force 1.1.2025)", "PT 1200 withholding pass 8 (dividend, interest, royalty, services): Portal das Finanças, código consolidado fetched 2026-11-21 (`pt/law/irc87.txt`, `irc94.txt`, `irc4.txt`) (grade A)", "PT 1200 withholding pass 9 (dividend, interest, royalty, services; individuals): Portal das Finanças, código consolidado fetched 2026-11-21 (`pt/law/cirs71.txt`) (grade A)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -208,6 +223,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => !p.toCompany) then ["1100 withholding: CIRS art. 71(17)(b) on ordinary dividends and interest requires identified listed domicile and recipientHasPortuguesePE=false. Without the establishment fact the ordinary rate is shown. A listed non-original-holder royalty potentially within arts. 71(4)(b) and (17)(b) is unpriced; recipientIsOriginalHolder=true identifies art. 3(1)(c) income. Portuguese establishment assessments, personal reliefs and unidentified third-party accounts are not calculated here."] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .services && !p.toCompany) then ["1200 withholding: services are taken as performed or used in Portugal (CIRS art. 18.º)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 100000, turnover := 150000000 } == 20000
 #guard cit.citTax { profit := 1000000, turnover := 150000000 } == 200000
 #guard cit.citTax { profit := 100000, turnover := 50000000 } == 18000

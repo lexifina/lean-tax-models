@@ -1,13 +1,15 @@
 import TaxKernel.Global
 import TaxKernel.Global2
 import TaxKernel.Global2.Benefits
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Philippines 2026: Pantawid Pamilyang Pilipino Program (4Ps) conditional cash grants
 
 ## Legal authorities (verified official sources)
 1. **Republic Act No. 11310** ("Pantawid Pamilyang Pilipino Program (4Ps) Act", approved 2019-04-17,
-   effective 2019-07-09; official text `philippines-law.git` `ra/2019/11310/sec-003.md`..`sec-017.md`
+   effective 2019-07-09; held official text `philippines-law.git` `ra/2019/11310/sec-003.md`..`sec-017.md`
    and `https://lawphil.net/statutes/repacts/ra2019/ra_11310_2019.html`):
    - **Sec. 3(i)**: "Poor refers to households whose income falls below the poverty threshold as defined by the
      National Economic and Development Authority (NEDA) and cannot afford in a sustained manner to provide their
@@ -111,11 +113,11 @@ private def sortDesc (xs : List Int) : List Int :=
 /-- IRR Rule IV Sec. 5(t): only households whose members are resident Filipino citizens are qualified.
 Defaults to true when `resident`, `taxResident`, and `nationality` are unstated. -/
 def residentFilipino (g : CanonGlobal) : Bool :=
-  let rawAdults := (arrField g.household.raw "adults").toList
+  let rawAdults := (TaxKernel.K.«adults».arr g.household.raw).toList
   rawAdults.all fun a =>
-    boolField a "resident" true &&
-    boolField a "taxResident" true &&
-    (let nat := (strField a "nationality").toUpper
+    TaxKernel.K.«resident».bool a true &&
+    TaxKernel.K.«taxResident».bool a true &&
+    (let nat := (TaxKernel.K.«nationality».str a).toUpper
      nat == "" || nat == "PH" || nat == "PHL")
 
 /-- Annual household income for the poverty threshold test: household gross income plus positive structured
@@ -147,6 +149,7 @@ def rule : BenefitRule :=
 /-- Apply 4Ps only to the 2026 model, leaving the 2025 base model byte-for-byte untouched. -/
 def dated (d : DatedModel) : DatedModel :=
   { d with years := d.years.map fun m => if m.year == "2026" then m.withBenefits [rule] else m }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem dated_base (d : DatedModel) : (dated d).base = d.base := rfl
 
@@ -163,14 +166,17 @@ private def mkHH (wages : Int) (ages : List Nat) (raw : Json := Json.null) : Can
         raw } }
 
 -- 0 children at low income -> none
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fourPsAmount (mkHH 30000 []) == none
 -- 3 children (ages 4, 8, 13) at PHP 30,000 -> 9,000 health + 5,000 JHS + 3,000 + 3,000 elem = 20,000
 #guard fourPsAmount (mkHH 30000 [4, 8, 13]) == some 20000
 -- 3 children above poverty threshold (PHP 300,000) -> none
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fourPsAmount (mkHH 300000 [4, 8, 13]) == none
 -- 4 children (ages 4, 8, 13, 17) -> capped at top 3 education grants (7000+5000+3000) + 9000 = 24000
 #guard fourPsAmount (mkHH 30000 [4, 8, 13, 17]) == some 24000
 -- 1 infant (age 1) -> health grant only (9,000)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fourPsAmount (mkHH 30000 [1]) == some 9000
 -- Child aged 19 -> ineligible
 #guard fourPsAmount (mkHH 30000 [19]) == none
@@ -179,11 +185,13 @@ private def mkFam5 (wages : Int) : CanonGlobal :=
   { id := "f5", year := 2026, entity := .household,
     household := { id := "f5", year := 2026, adults := [{ wages }, {}],
                    children := [{ age := 6 }, { age := 8 }, { age := 10 }] } }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fourPsAmount (mkFam5 166475) == some 18000
 #guard fourPsAmount (mkFam5 166476) == none
 -- Non-resident adult -> ineligible
 private def nonResJson : Json :=
   Json.mkObj [("adults", Json.arr #[Json.mkObj [("wages", Lean.toJson (30000 : Int)), ("resident", Lean.toJson false)]])]
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fourPsAmount (mkHH 30000 [6] nonResJson) == none
 
 end PhGlobal.Y2026.FourPs

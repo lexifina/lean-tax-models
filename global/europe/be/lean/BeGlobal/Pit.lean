@@ -4,8 +4,8 @@ import TaxKernel.Global
 namespace BeGlobal
 open TaxKernel TaxKernel.Global Lean
 
-/-! 2025 fix (2025-fix protocol; theory2026 finding, FIXES_2025 BE): Famiris family allowances of a family
-with children born before 01/12/2019 and later ones. Barème Famiris 01/02/2025 (
+/-! 2025 fix (builder 5, 2025-fix protocol; theory2026 finding, FIXES_2025 BE): Famiris family allowances of a family
+with children born before 01/12/2019 and later ones. Barème Famiris 01/02/2025 (`germanic/be/refs/famiris_2025-02-01.txt`
 l. 310), footnote (3): "Le nombre d'enfants bénéficiaires pris en compte en décembre 2019 et le supplément d'âge de
 décembre 2019 ne peuvent à aucun moment augmenter après le 31 décembre 2019"; famiris.brussels: "Famiris vous verse
 toujours le montant le plus élevé". The 1.x `BETax.famiris` (vendored, not edited) pays the Brussels amounts to the
@@ -140,11 +140,13 @@ def base : GlobalModel := GlobalModel.ofCountry country25
 -- five children born before 01/12/2019 (16, 13, 17, 10, 14) and one aged 5 at the end of 2025 (born later):
 -- household income 120 000 / 50 000: the five keep the transitional amounts (1.x: 13 568,69 / 20 003,63 with the
 -- Brussels amounts for all six); 30 000: the Brussels amounts are higher, as in the 1.x line
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard famiris25 12000000 [16, 13, 17, 10, 14, 5] false false BETax.p2025 == (2158747, true)
 #guard BETax.famiris 12000000 [16, 13, 17, 10, 14, 5] false false BETax.p2025 == (1356869, false)
 #guard famiris25 5000000 [16, 13, 17, 10, 14, 5] false false BETax.p2025 == (2265996, true)
 #guard famiris25 3000000 [16, 13, 17, 10, 14, 5] false false BETax.p2025 == BETax.famiris 3000000 [16, 13, 17, 10, 14, 5] false false BETax.p2025
 -- all children of December 2019, or none: the 1.x amounts
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [3000000, 12000000].all fun i => famiris25 i [16, 13, 17, 10, 14, 6] false false BETax.p2025 == BETax.famiris i [16, 13, 17, 10, 14, 6] false false BETax.p2025
 #guard [3000000, 12000000].all fun i => famiris25 i [5, 3] true false BETax.p2025 == BETax.famiris i [5, 3] true false BETax.p2025
 

@@ -4,7 +4,7 @@ import TaxKernel.World
 # Belize: income tax of a resident employed individual and Social Security contributions, basis year 2025
 
 Sources (Global law corpus `belize/national/acts`: Laws of Belize Revised Edition 2020 + Acts 2021-2026 as enacted;
-):
+files in `bz/law/`):
 * Income and Business Tax Act Cap. 55 (Rev. Ed. 2020) as amended by the Income and Business Tax (Amendment) Act 2024
   (No. 40 of 2024, assented 11 December 2024; s. 34: "This Act shall come into force on the 1st day of January, 2025").
   - new s. 6(2): "no tax shall be charged upon the chargeable income of any person other than an employed person";
@@ -89,6 +89,7 @@ def out (c : Canon) : Out :=
 def country : Country := { code := "BZ", name := "Belize (Income and Business Tax Act Cap. 55 as amended 2024)", currency := "BZD", year := "2025", compute := out }
 
 /- s. 16 phase-in: at 29,001 tax = 25 % x 9,001 - (2,250 - 0.75) = 1.00; at 32,000 = 3,000; 100 % marginal rate between. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxCents 28999 = 0
 #guard taxCents 29000 = 725000       -- F1: exactly 29,000 is chargeable with no basic deduction
 #guard taxCents 29001 = 100
@@ -96,6 +97,7 @@ def country : Country := { code := "BZ", name := "Belize (Income and Business Ta
 #guard taxCents 32001 = 300025
 #guard taxCents 30000 = 100000       -- 2,500 - (2,250 - 750) = 1,000: 100 % of the excess over 29,000
 /- Table 2: row 1 $0.93, row 12 ($460 and over) $18.78 a week. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ssWeek 6999 = 93
 #guard ssWeek 46000 = 1878
 #guard ssWeek 1000000 = 1878

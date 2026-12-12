@@ -9,16 +9,16 @@ The 1.x model (`cytax`) already charges SDC on the household's own dividends, in
 (`incomes`), so nothing is counted twice (finding R5-CY-1: a first draft charged the household fields again).
 
 * Special Defence Contribution Law 117(Ι)/2002, cylaw consolidation as of 2025-11-07
-  s. 3(1): (α) dividends from a resident company "σε ποσοστό δεκαεπτά τοις
+  (`law/sdc_117_2002_as_of_2025-11-07.txt`), s. 3(1): (α) dividends from a resident company "σε ποσοστό δεκαεπτά τοις
   εκατό (17%)"; (β) interest "σε ποσοστό δεκαεπτά τοις εκατόν (17%)"; (δ) rents "σε ποσοστό τρία τοις εκατόν (3%) επί
   του ποσού των ακαθαρίστων ενοικίων μειωμένων κατά ποσοστό εικοσιπέντε τοις εκατόν (25%)". Charged on persons
   resident and domiciled in Cyprus: none with the 1.x option `--non-dom`.
-* Capital Gains Tax Law 52/1980, cylaw page as archived on 2025-04-19 (ARCHIVE_INDEX.tsv;
+* Capital Gains Tax Law 52/1980, cylaw page as archived on 2025-04-19 (`law/cgt_2025-04-19.html`, ARCHIVE_INDEX.tsv;
   the registry's later copy carries Law 242(Ι)/2025, which raises the limits from 2026): s. 4 "φόρος κατά συντελεστήν
   είκοσι τοις εκατόν" on gains from disposals of immovable property in Cyprus; s. 5(1) no tax while an individual's
   total gains do not exceed "δέκα χιλιάδων λιρών" (lifetime; taken as unused); s. 5(2) a main residence used for at
   least five years: no tax on a gain up to "πενήντα χιλιάδων λιρών". Pounds are converted at the irrevocable euro rate
-  CYP 0,585274 per euro (euro changeover; not read here: for the two limits): 17 086 and 85 430 euros.
+  CYP 0,585274 per euro (euro changeover; not read here: grade B for the two limits): 17 086 and 85 430 euros.
   Indexation of the cost (s. 6) is not applied.
 -/
 
@@ -30,6 +30,7 @@ def cypToEur (cyp : Int) : Int := divR .down (cyp * 1000000) 585274
 def cgtGeneral : Int := cypToEur 10000
 def cgtMainHome : Int := cypToEur 50000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cgtGeneral == 17086
 #guard cgtMainHome == 85430
 
@@ -42,10 +43,10 @@ def cgtTaxable (d : Disposal) : Int :=
   let gain := d.proceeds - d.cost - d.costs
   if d.mainHome then pos (gain - cgtMainHome) else gain
 
-/-- s. 5(2) proviso (v) of the 2025 text (cylaw page archived 2025-04-19): "κανένα πρόσωπο δε
+/-- s. 5(2) proviso (v) of the 2025 text (cylaw page archived 2025-04-19, `law/cgt_2025-04-19.txt`): "κανένα πρόσωπο δε
 δικαιούται και τις δύο εξαιρέσεις που παραχωρούνται σύμφωνα με το εδάφιο αυτό και το εδάφιο (1) ... αλλά δικαιούται μόνο
 μια από τις δύο εξαιρέσεις, οποιαδήποτε είναι η μεγαλύτερη": the main-home exemption or the general one, the larger
-(2025 fix, FINDINGS CY 2025-FIX-1; before: both were subtracted). -/
+(2025 fix, builder B3, FINDINGS CY 2025-FIX-1; before: both were subtracted). -/
 def cgtTaxable25 (ds : List Disposal) : Int :=
   min (pos (isum (ds.map cgtTaxable))) (pos (isum (ds.map fun d => d.proceeds - d.cost - d.costs) - cgtGeneral))
 
@@ -78,10 +79,12 @@ def capitalUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.disposals.any (·.kind.isRealEstate) then ["CGT: the lifetime exemption is taken as unused; cost indexation (s. 6) not applied"] else [])
   ++ (if g.disposals.any (·.kind.isShares) then ["gains on shares are outside CGT unless the company holds Cypriot immovable property (s. 2): not computed"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sdcRent 10000 == 225
 #guard cgtTaxable { kind := .home, proceeds := 300000, cost := 200000, mainHome := true } == 100000 - 85430
 -- proviso (v): a main home with a 100 000 gain: 14 570 taxable (not 0); 200 000: 114 570; another property 100 000:
 -- 82 914 (the general exemption, as before the fix); both kinds: the larger exemption over the total
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cgtTaxable25 [{ kind := .home, proceeds := 300000, cost := 200000, mainHome := true }] == 14570
 #guard cgtTaxable25 [{ kind := .home, proceeds := 400000, cost := 200000, mainHome := true }] == 114570
 #guard cgtTaxable25 [{ kind := .realEstate, proceeds := 300000, cost := 200000 }] == 82914

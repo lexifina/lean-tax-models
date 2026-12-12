@@ -1,13 +1,14 @@
 import HtGlobal.Model
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
-# Haiti, key 2027 (fiscal year 2026-27, from 1.10.2026): Code fiscal 2026 payroll, property and transfer taxes
+# Haiti, key 2027 (fiscal year 2026-27, from 1.10.2026): Code fiscal 2026 payroll, property and transfer taxes (builder B15)
 
-Code fiscal (Décret, Le Moniteur Spécial 48-A of
-30.9.2026, in force 1.10.2026; DGI PDF, the rate table of art. 274 read on the page
+Research `y2026/research/ht.json` entries 5, 6, 15 (reviewer R16, A): Code fiscal (Décret, Le Moniteur Spécial 48-A of
+30.9.2026, in force 1.10.2026; DGI PDF `research/src/ht/code_fiscal_2026.pdf`, the rate table of art. 274 read on the page
 image). New taxes of the year in this key (the 2025 model and key 2026, fiscal year 2025-26, have none: the earlier texts
-were not read, incomplete).
+were not read, grade C).
 * Art. 152: taxe sur la masse salariale, 3 % of all remuneration paid by public and private entities, payable by the
   employer monthly (embassies and consulates exempt).
 * Arts. 270-275: contribution foncière des propriétés bâties (CFPB, communal): base the annual rental value (art. 271);
@@ -29,6 +30,9 @@ open TaxKernel TaxKernel.Global AmerCommon
 def cf : String := "Code fiscal (Le Moniteur Spécial 48-A, 30.9.2026; in force 1.10.2026)"
 
 def tms : Contribution := { name := "Taxe sur la masse salariale", sched := Schedule.flat 300 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tms_valid : TaxKernel.Contribution.wf tms = true := by decide
 def payrollF : Family :=
   employerFamily "3000 Taxe sur la masse salariale (Code fiscal 2026)" [tms] (cf ++ " art. 152: 3 % of all remuneration paid, payable by the employer") (oecd := .payroll) (level := .central)
 
@@ -72,14 +76,17 @@ def hh (prop : String) : CanonGlobal :=
      (if prop == "" then "" else ",\"property\":" ++ prop) ++ "}")
 def dues (g : CanonGlobal) : List Int := (propertyF.run [] g []).map (·.due)
 -- CFPB: let at a rental value of 120,000 G: 8.8 % of the whole = 10,560; 40,000 G: 6.6 % = 2,640; 10,000 G: the minimum 1,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh "{\"rentalValue\":120000,\"ownerOccupied\":false}") == [10560]
 #guard dues (hh "{\"rentalValue\":40000,\"ownerOccupied\":false}") == [2640]
 #guard dues (hh "{\"rentalValue\":10000,\"ownerOccupied\":false}") == [1000]
 -- owner-occupied, market value 5,000,000 G: base 150,000 (3 %): 8.8 % = 13,200
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh "{\"marketValue\":5000000,\"ownerOccupied\":true}") == [13200]
 -- a purchase at 2,000,000 G (owner-occupied: CFPB on 60,000 at 7.7 % = 4,620): 500 + 80,000 = 80,500 and transcription 20,000
 #guard dues (hh "{\"ownerOccupied\":true,\"marketValue\":2000000,\"transfers\":[{\"price\":2000000}]}") == [4620, 80500, 20000]
 -- the payroll tax: 3 % of wages 600,000 = 18,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (payrollF.run [] (hh "") []).map (·.due) == [18000]
 #guard dues (hh "") == []
 

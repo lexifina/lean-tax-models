@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Voluntary consumption-tax registration below the compulsory threshold
@@ -16,13 +18,13 @@ Shared R8 concept layer.  Country provisions and official URLs are recorded in
 namespace UkGlobal.ConsumptionTaxConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 
 def registered (allowRegistration : Bool) (g : CanonGlobal) : Bool :=
-  allowRegistration && boolField (companyJ g) "consumptionTaxRegistered"
+  allowRegistration && TaxKernel.K.«consumptionTaxRegistered».bool (companyJ g)
 
 def thresholdTurnover (g : CanonGlobal) : Int :=
-  intField (companyJ g) "consumptionTaxThresholdTurnover"
+  TaxKernel.K.«consumptionTaxThresholdTurnover».int (companyJ g)
 
 def active (allowRegistration : Bool) (g : CanonGlobal) : Bool :=
   g.entity == .company && (registered allowRegistration g || thresholdTurnover g > 0)
@@ -49,6 +51,7 @@ def dated (threshold : Int) (allowRegistration : Bool) (d : DatedModel) : DatedM
   { base := wrap threshold allowRegistration d.base,
      years := d.years.map (wrap threshold allowRegistration) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard active true { id := "absent", household := { id := "absent" } } == false
 #guard active true { id := "false", entity := .company, household := { id := "false" }, raw := json% {"company": {"consumptionTaxRegistered": false, "consumptionTaxThresholdTurnover": 0}} } == false
 #guard active true { id := "registered", entity := .company, household := { id := "registered" }, raw := json% {"company": {"consumptionTaxRegistered": true}} } == true

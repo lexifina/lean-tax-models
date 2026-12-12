@@ -1,9 +1,10 @@
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
 # Malawi 2025: corporate income tax (1200) and withholding (generated from `R4/specs/mw.json`)
 
-Malawi Revenue Authority downloads, archived copy (`www.mra.mw/assets/upload/downloads/…`, `www.mra.mw/admin/storage/download_files/…`; CDX `url=mra.mw&matchType=domain&filter=mimetype:application/pdf`) and the MalawiLII media copy of the Value Added Tax (Amendment) (No. 2) Act 2025 (`media.malawilii.org/media/legislation/15246/…`, the Government Printer's gazette bundle with Acts 36 and 37 of 2025), (scanned Acts OCRed, tesseract eng). Not held: the principal Acts (Cap. 41:01, Cap. 42:02), the 2023 Taxation amendment, the non-resident tax schedule.
+Pass 10: Malawi Revenue Authority downloads via an archived copy (`www.mra.mw/assets/upload/downloads/…`, `www.mra.mw/admin/storage/download_files/…`; CDX `url=mra.mw&matchType=domain&filter=mimetype:application/pdf`) and the MalawiLII media copy of the Value Added Tax (Amendment) (No. 2) Act 2025 (`media.malawilii.org/media/legislation/15246/…`, the Government Printer's gazette bundle with Acts 36 and 37 of 2025), in `R4/fetch/mw10/` (scanned Acts OCRed, tesseract eng). Not held: the principal Acts (Cap. 41:01, Cap. 42:02), the 2023 Taxation amendment, the non-resident tax schedule.
 
 Act No. 14 of 2020 s. 4 (new Eleventh Schedule): "Income tax shall be charged as follows— ... (c) in the case of all companies other than companies engaged in mining operations ..., thirty per cent of taxable income except that in the case of companies operating in priority industries ... the applicable rate shall be either— (i) zero per cent ...; or (ii) fifteen per cent: Provided that an additional tax of five per cent of taxable income shall be charged in respect of all companies not incorporated in Malawi". Act No. 12 of 2024 (published 19 April 2024) s. 7: "The Eleventh Schedule to the principal Act is amended— (a) under paragraph (c), by deleting subparagraph (ii) and substituting therefor, a new subparagraph (ii) as follows— '(ii) an additional tax of ten percent shall be charged on any taxable income above ten billion kwacha;'". MRA notice 'New income tax rates effective 19th April 2024': "b. Companies incorporated in Malawi 30%; c. Companies incorporated outside Malawi 35%". Act No. 36 of 2025 (from 30 December 2025) lowers the threshold to K5 billion and adds a 0.5 % minimum alternative tax (not applied to 2025).
 
@@ -16,7 +17,11 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Income tax on companies", sched := (Schedule.ofUpper [(10000000000, 3000)] 4000), lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 3000299
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0

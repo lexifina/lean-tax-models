@@ -1,11 +1,11 @@
 import DeGlobal.Y2026.Pit.Tariff
 
--- Copied from the vendored 1.x `DeTax/Params.lean` (namespace DeTax26); only the
+-- Copied from the vendored 1.x `DeTax/Params.lean` by y2026/tools/pit_copy.py (namespace DeTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The amounts German law fixes for VZ 2025
 
-Each amount is copied from the provision that fixes it, in its wording for 2025 (gesetze-im-internet.de
+Each amount is copied from the provision that fixes it, in its wording for 2025 (`law/2025/`; gesetze-im-internet.de
 XML of 2026-11-18 for provisions unchanged since 2025-01-01, the germany-law record at 2025-07-01 for the others).
 Euro amounts are whole euros unless the name ends in `C` (cents); rates are in basis points (1 bp = 0,01 %).
 -/
@@ -28,6 +28,7 @@ def sonderausgabenPausch : Int := 36
 Rentenversicherung, aufgerundet auf einen vollen Betrag in Euro". 2025: 24,7 % (RVBeitrSBek 2025) of 118 800 €
 (SVBezGrV 2025 § 4 (1) Nr. 2) = 29 343,60 €, aufgerundet 29 344 €. `hb10_3_ok` checks the arithmetic. -/
 def hb10_3 : Int := 29344
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem hb10_3_ok : hb10_3 = cdiv (2470 * 118800) 10000 := by decide
 /-- § 10 (4) Satz 1–2: "bis 2 800 Euro"; "1 900 Euro bei Steuerpflichtigen, die ... ohne eigene Aufwendungen einen
 Anspruch auf ... Erstattung oder Übernahme von Krankheitskosten haben oder für deren Krankenversicherung Leistungen
@@ -111,6 +112,7 @@ def bbgRV : Int := 96600
 def bbgKV : Int := 66150
 /-- SGB IV § 8 (1a): Geringfügigkeitsgrenze 2025 = Mindestlohn 12,82 € × 130 / 3, aufgerundet: 556 € a month. -/
 def minijobMonat : Int := 556
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem minijob_ok : minijobMonat = cdiv (1282 * 130) 300 := by decide
 /-- SGB IV § 20 (2): Übergangsbereich up to "2 000 Euro im Monat". -/
 def uebergangOG : Int := 2000
@@ -118,6 +120,7 @@ def uebergangOG : Int := 2000
 Gesamtsozialversicherungsbeitragssatz": 2025: 18,6 + 3,6 + 2,6 + 14,6 + 2,5 = 41,9 %, F = 0,6683 (BMAS
 Bekanntmachung for 2025). In ten-thousandths. -/
 def faktorF : Int := 6683
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem faktorF_ok : faktorF = rndHalf (280 * 10000) (186 + 36 + 26 + 146 + 25) := by decide
 /-- SVBezGrV 2025 § 1: Bezugsgröße "3 745 Euro" a month. SGB V § 240 (4): voluntary members' minimum base
 "der neunzigste Teil der monatlichen Bezugsgröße" per calendar day = 1 248,33 € a month (14 980 € a year);

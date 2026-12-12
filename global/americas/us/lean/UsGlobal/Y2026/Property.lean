@@ -51,10 +51,12 @@ def estateF : Family :=
 def families : List Family := [estateF]
 
 -- 2026: an estate of $16,000,000 to a child: tentative(16M) − tentative(15M) = 40 % × 1,000,000 = 400,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard estateTax [{ kind := .inheritance, relation := .child, value := 16000000 }] == 400000
 -- 2025 (BEA 13,990,000): 40 % × 2,010,000 = 804,000
 #guard UsGlobal.Property.estateTax [{ kind := .inheritance, relation := .child, value := 16000000 }] == 804000
 -- boundary: $15,000,000 is free in 2026, taxed in 2025
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard estateTax [{ kind := .inheritance, relation := .child, value := 15000000 }] == 0
 #guard UsGlobal.Property.estateTax [{ kind := .inheritance, relation := .child, value := 15000000 }] > 0
 -- gift of $19,000: below the annual exclusion in both years

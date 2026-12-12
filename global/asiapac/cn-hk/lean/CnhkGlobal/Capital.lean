@@ -2,7 +2,7 @@ import CnhkGlobal.Pit
 
 /-!
 # Hong Kong 2025/26: property tax on rents and stamp duty on stock (1100, 4400)
-(Cap. 112 and Cap. 117 texts not fetched; IRD/SDO tables.) IRO Part II s. 5: property tax 15 % of the net assessable value
+(B: Cap. 112 and Cap. 117 texts not fetched; IRD/SDO tables.) IRO Part II s. 5: property tax 15 % of the net assessable value
 (rent less a 20 % statutory allowance: 12 % of the rent). No tax on dividends, interest or capital gains of individuals.
 Stamp Duty Ordinance Sch. 1 head 2 (1): 0.1 % on each side of a stock transfer (from 2023-11-17): the seller's half.
 SDO s. 18A; official GovHK stamp-duty rates page (fetched 26 November 2026):
@@ -95,6 +95,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
       some s!"CN-HK income {i + 1}: irrecoverable rent exceeds this property's annual consideration; excess {rentalDebtDeduction g i - pos r.amount} requires latest sufficient prior assessment (IRO s. 7C (3)); carryback/refund not computed"
     else none)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .rent, amount := 100000 }] } []).map (·.due) == [12000]
 #guard (fam1.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 100000, cost := 1 }] } []).map (·.due) == [100]
 

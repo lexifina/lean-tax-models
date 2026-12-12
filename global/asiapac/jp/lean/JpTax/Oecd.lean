@@ -25,6 +25,7 @@ def oecdPerson (w ssc : Int) (spouse : Option Relative) : PersonOut :=
            donations := 0, socialIns := ssc, childUnder23 := false, singleParent := false,
            singleParentMother := true, spouse := spouse, dependants := [{ age := 11, income := 0 }, { age := 6, income := 0 }] }
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Single, 100 % AW: the statute's 給与所得 (別表第五, 第28条第4項) is 4,120,000 yen, the OECD's formula gives
 4,122,430.79; so the taxable income is 2,601,000 (OECD 2,604,000) and the income tax 162,600 (OECD 162,900). -/
 theorem oecd_single_aw100 :
@@ -34,6 +35,7 @@ theorem oecd_single_aw100 :
     o.kyuyo = 4120000 ∧ o.taxable = 2601000 ∧ o.kijun = 162600 ∧ o.national = 166000 ∧
     o.loc.pref + o.loc.muni = 282500 ∧ o.loc.total = 287500 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Above 6,600,000 yen the formula is the statute (第28条第3項), and the model gives the OECD's taxable income and
 income tax exactly: single, 167 % AW. -/
 theorem oecd_single_aw167 :
@@ -42,12 +44,14 @@ theorem oecd_single_aw167 :
                       singleParentMother := true, spouse := none, dependants := [] }
     o.taxable = 5751000 ∧ o.kijun = 722700 ∧ o.national = 737800 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Couple with two children (ages under 16: no 扶養控除), one earner at 100 % AW, spouse without income: 配偶者控除
 380,000 yen. -/
 theorem oecd_couple_aw100 :
     let o := oecdPerson 5703038 838346 (some { age := 30, income := 0 })
     o.dHaigusha = 380000 ∧ o.taxable = 2221000 ∧ o.kijun = 124600 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Single, 67 % AW: 給与所得 2,616,000 by the table (OECD 2,616,828.63 by the formula); taxable 1,174,000 (OECD
 1,175,000); income tax 58,700 (OECD 58,750). -/
 theorem oecd_single_aw67 :
@@ -56,6 +60,7 @@ theorem oecd_single_aw67 :
                       singleParentMother := true, spouse := none, dependants := [] }
     o.kyuyo = 2616000 ∧ o.taxable = 1174000 ∧ o.kijun = 58700 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **The OECD gives a single parent no ひとり親控除.** At 67 % AW with two children the statute (所得税法第81条: 350,000
 yen; 地方税法第314条の2第1項第8号の2: 300,000 yen) lowers the taxable income to 824,000 yen and the income tax to 41,200 yen;
 the OECD reports the childless single person's 1,175,000 and 58,750 (HFTA = 0). -/

@@ -8,9 +8,9 @@ Usage: python3 bin/cycle.py CC [--dry] [--no-build]
 import os, sys, json, re, subprocess, fcntl, time, hashlib, shutil
 
 HOME = os.path.expanduser("~")
-COVER = os.path.join(".", "global/loopholes/cover")
+COVER = os.path.join(HOME, "cmp20/global/loopholes/cover")
 CXH = os.path.join(COVER, "CXH")
-G = os.path.join(".", "global")
+G = os.path.join(HOME, "cmp20/global")
 META = json.load(open(os.path.join(COVER, "data/meta.json")))
 ENV = dict(os.environ, PATH=os.path.join(HOME, ".elan/bin") + ":" + os.environ["PATH"])
 
@@ -107,7 +107,7 @@ def main():
     os.makedirs(os.path.join(COVER, "CX2", "tmp"), exist_ok=True)
     chk = os.path.join(COVER, "CX2", "tmp", f"check_{cc.replace('-', '_')}.lean")
     open(chk, "w").write(module.replace(ns, "CxhCheck"))
-    r = subprocess.run(["nice", "-n", "10", "timeout", "600", "lake", "env", "lean", chk], cwd=os.path.join(".", "kernel"),
+    r = subprocess.run(["nice", "-n", "10", "timeout", "600", "lake", "env", "lean", chk], cwd=os.path.join(HOME, "cmp20/kernel"),
                        env=ENV, capture_output=True, text=True)
     if r.returncode != 0:
         print(f"{cc}: CHECK FAILED " + (r.stdout + r.stderr)[-2500:])
@@ -166,7 +166,7 @@ def main():
         diffs = []
         rep = [f"# {cc}: compat of the household concepts (CXH), {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}",
                f"model: {lean}/{lib} (HouseholdConcepts.lean added, Main.lean wraps the dated model)",
-               f"grid: bin/grid.py, {len(gl)} global lines per year (fx {fx}), {len(legacy)} legacy lines; none gives a concept key"]
+               f"grid: bin/the build tools, {len(gl)} global lines per year (fx {fx}), {len(legacy)} legacy lines; none gives a concept key"]
         for y in (2025, 2026):
             a, b = base_g[y][0].splitlines(), new_g[y][0].splitlines()
             nd = sum(1 for x, z in zip(a, b) if x != z) + abs(len(a) - len(b))

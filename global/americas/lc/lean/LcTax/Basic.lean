@@ -1,10 +1,13 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Saint Lucia: income tax of a resident individual and the employee's NIC contribution, income years 2025–2026
 
 Sources: Revised Laws of Saint Lucia (2023), "Showing the law as at 31 December 2023", Attorney General's Chambers
-(attorneygeneralchambers.com/laws-of-saint-lucia; the publisher Global law names):
+(attorneygeneralchambers.com/laws-of-saint-lucia; the publisher Global law names; files in `lc/law/`):
 * Income Tax Act Cap. 15.02:
   - s. 13: "Any income accrued to a married woman ... shall be charged to tax in her own name".
   - s. 44(4)(a) (Act 21 of 2022, substituted by Act 19 of 2023): "effective from the 1st day of January, 2023 the
@@ -43,6 +46,9 @@ open TaxKernel
 /-- Schedule 5 para. 1 (income year 2023 row). -/
 def sched : Schedule := Schedule.ofList [(0, 1500), (15000, 2000), (30000, 3000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 def nicEligibleAge (age : Nat) : Bool := age ≥ 16 && age < 65
 
 def nicAnnual (age : Nat) (wage : Int) : Int :=
@@ -57,7 +63,7 @@ structure Person where
 def personalAllowance : Int := 25000
 
 /-- IRD convention (`--ird-code`, rule 8: the authority's published method): IRD Saint Lucia's PAYE calculator
-(irdstlucia.gov.lc/payecalculator, sha256 23b3acad...) computes
+(irdstlucia.gov.lc/payecalculator, saved as law/d7/ird_paye_calculator_page.html, sha256 23b3acad...) computes
 "const allowance = digits * 100" from the PAYE tax code, whose default is "254M", with the note "the allowance code itself
 changed alongside the rate change (184M -> 254M)": the IRD's codes carry 400 above the Schedule 6 allowance in both
 periods (18,000 -> 184; 25,000 -> 254). No provision for the extra 400 was found in the Act (Revised Edition 2023, ss.
@@ -69,36 +75,36 @@ def irdCodeAllowance : Int := 25400
 def parts67Cap : Int := 30000
 
 def seniorWageExemption (year : Nat) (facts : Lean.Json) (adult : Adult) : Int :=
-  let citizen := match facts.getObjVal? "national" with
+  let citizen := match facts.getObjVal? TaxKernel.K.«national».name with
     | .ok (.bool national) => national
-    | _ => match facts.getObjVal? "nationality" with
+    | _ => match facts.getObjVal? TaxKernel.K.«nationality».name with
       | .ok (.str nationality) => nationality.toUpper == "LC"
       | _ => false
-  if (year == 2025 || year == 2026) && citizen && boolField facts "resident" && adult.age ≥ 60 then
+  if (year == 2025 || year == 2026) && citizen && TaxKernel.K.«resident».bool facts && adult.age ≥ 60 then
     min (pos adult.wages) 6000
   else 0
 
 /-- Residency check for ss. 48-50 deductions: defaults to resident (consistent with ss. 45-46 in this model)
 unless explicitly marked non-resident on the adult or household JSON. -/
 def isResidentAdult (raw : Lean.Json) (adultFact : Lean.Json) : Bool :=
-  match adultFact.getObjVal? "resident" with
+  match adultFact.getObjVal? TaxKernel.K.«resident».name with
   | .ok (.bool b) => b
   | _ =>
-    if boolField adultFact "nonResident" || boolField raw "nonResident" then false
-    else match raw.getObjVal? "resident" with
+    if TaxKernel.K.«nonResident».bool adultFact || TaxKernel.K.«nonResident».bool raw then false
+    else match raw.getObjVal? TaxKernel.K.«resident».name with
       | .ok (.bool b) => b
       | _ => true
 
 /-- Child's income from any source during the income year for the s. 48(2) $1,000 disqualification test. -/
 def childIncome (cj : Lean.Json) : Int :=
-  let total := pos (intField cj "income")
+  let total := pos (TaxKernel.K.«income».int cj)
   let parts :=
-    pos (intField cj "childEarnings") +
-    pos (intField cj "childInvestmentIncome") +
-    pos (intField cj "wages") +
-    pos (intField cj "interest") +
-    pos (intField cj "dividends") +
-    pos (intField cj "selfEmployment")
+    pos (TaxKernel.K.«childEarnings».int cj) +
+    pos (TaxKernel.K.«childInvestmentIncome».int cj) +
+    pos (TaxKernel.K.«wages».int cj) +
+    pos (TaxKernel.K.«interest».int cj) +
+    pos (TaxKernel.K.«dividends».int cj) +
+    pos (TaxKernel.K.«selfEmployment».int cj)
   max total parts
 
 /-- Per-child deduction under Income Tax Act Cap. 15.02 (Revised Laws 2023):
@@ -107,10 +113,10 @@ def childIncome (cj : Lean.Json) : Int :=
 - s. 48(1)-(2): $1,000 for a child born in the year / under 16 / student / invalid whose income <= $1,000. -/
 def childDeductionOne (child : Child) (cj : Lean.Json) : Int :=
   let isUniversity :=
-    boolField cj "universityStudent" || boolField cj "inHigherEducation" || boolField cj "university"
+    TaxKernel.K.«universityStudent».bool cj || TaxKernel.K.«inHigherEducation».bool cj || TaxKernel.K.«university».bool cj
   let isStudent :=
-    boolField cj "student" || boolField cj "studentChild" || boolField cj "inEducation"
-  let isInvalid := boolField cj "invalid" || boolField cj "disabled"
+    TaxKernel.K.«student».bool cj || TaxKernel.K.«studentChild».bool cj || TaxKernel.K.«inEducation».bool cj
+  let isInvalid := TaxKernel.K.«invalid».bool cj || TaxKernel.K.«disabled».bool cj
   if isUniversity then 5000
   else if child.age ≥ 10 && isStudent then 2000
   else if (child.age < 16 || isStudent || isInvalid) && childIncome cj ≤ 1000 then 1000
@@ -148,7 +154,7 @@ def betterChildClaimant (a b : Int × Int × Int) : Bool :=
 def out (args : List String) (c : Canon) : Out :=
   let allow := if args.contains "--ird-code" then irdCodeAllowance else personalAllowance
   let applyChild2026 := c.year ≥ 2026
-  let facts := (arrField c.raw "adults").toList
+  let facts := (TaxKernel.K.«adults».arr c.raw).toList
   let adults := c.adults.zipIdx.map fun (adult, index) =>
     let af := facts.getD index Lean.Json.null
     (adult, seniorWageExemption c.year af adult, isResidentAdult c.raw af)
@@ -165,7 +171,7 @@ def out (args : List String) (c : Canon) : Out :=
       else
         [(first.1, first.2.1, first.2.2, none), (second.1, second.2.1, second.2.2, none)]
     | entries => entries.map (fun e => (e.1, e.2.1, e.2.2, none))
-  let childFacts := (arrField c.raw "children").toList
+  let childFacts := (TaxKernel.K.«children».arr c.raw).toList
   let rawChildDed : Int :=
     if applyChild2026 then
       sumInts (c.children.zipIdx.map fun (ch, idx) => childDeductionOne ch (childFacts.getD idx Lean.Json.null))
@@ -237,15 +243,18 @@ def out (args : List String) (c : Canon) : Out :=
 
 def country : Country :=
   { code := "LC", name := "Saint Lucia (Income Tax Act Cap. 15.02, Revised Edition 2023)", currency := "XCD", year := "2025", compute := out [], computeWith := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 15000 = 2250
 #guard sched.tax Rule.unitDown 30000 = 5250
 #guard nicAnnual 40 100000 = 3000
 #guard nicAnnual 60 60000 = 3000
 #guard nicAnnual 65 60000 = 0
 /- The IRD code's extra 400 costs 60 / 80 / 120 of tax in the 15 / 20 / 30 % bands. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person personalAllowance { age := 40, wages := 60000 } none).tax - (person irdCodeAllowance { age := 40, wages := 60000 } none).tax = 120
 /- Child deductions (ss. 48-50, 2026 only): 2025 unchanged, 2026 applies s. 48 ($1,000), s. 49 ($2,000), s. 50 ($5,000), s. 48(2) income cap, and s. 44(4)(a) $30,000 cap. -/
 #guard (out [] { id := "y25", year := 2025, adults := [{ age := 40, wages := 60000 }], children := [{ age := 5 }] }).incomeTax = 5850

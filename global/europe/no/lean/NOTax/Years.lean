@@ -51,7 +51,7 @@ structure YP where
   minstPensionMin : Int := 0
 
 /-- 2022 (round 4): Stortingets skattevedtak for inntektsåret 2022 (Lovdata STV/forskrift/2021-12-14-3571,
-): § 3-1 "1,7 pst. ... 190 350 kroner, 4,0 pst. ... 267 900 kroner, 13,4 pst. ... 643 800
+`refs/stv/stv2022.txt`): § 3-1 "1,7 pst. ... 190 350 kroner, 4,0 pst. ... 267 900 kroner, 13,4 pst. ... 643 800
 kroner, ... 16,4 pst. ... 969 200 kroner, ... 17,4 pst. ... 2 000 000 kroner"; § 3-2 "ellers: 8,65 pst."; § 3-8
 "maksimum 2,40 pst." (fylke), "maksimum 10,95 pst." (kommune); § 6-1 "ikke settes lavere enn 31 800 kroner og ikke
 høyere enn 109 950 kroner", pensions "4 000" / "90 800"; § 6-3 "58 250 kroner"; § 6-4 147 450 / 135 550; § 6-5

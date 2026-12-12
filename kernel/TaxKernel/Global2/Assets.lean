@@ -1,4 +1,6 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Assets (2.4.0, 2026-11-21): facts read from the asset record; rate tables on a quantity
@@ -21,7 +23,7 @@ record in the input line (`g.raw`, `"assets"`, the same order as `g.assets`).
   `num / den` money per unit above `from` up to the next step's `from` (marginal: DE CO2 2,00 to 4,00 € per g above
   95 g/km; AZ land per 100 m² up to and above 1 ha); a flat rate per unit is `steps := [(0, num)]`. Rounded down once.
 * `AreaTax`: a tax per m² (OECD 4100 by default) on each asset of `kinds` that gives `"areaM2"` (> 0), its table by asset
-  (`tableFor`: kind, region) else `table`; `unknown` lists the assets of those kinds without an area (incomplete).
+  (`tableFor`: kind, region) else `table`; `unknown` lists the assets of those kinds without an area (grade C).
 
 Theorems: `assetAreaM2_eq`, `assetsArea_fst`, `QtyTable.slice_mono`, `QtyTable.marginalNum_mono`,
 `QtyTable.marginalNum_nonneg`, `QtyTable.marginal_mono` (non-negative rates: more of the quantity never costs less),
@@ -34,17 +36,19 @@ open Lean TaxKernel
 /-! ## The asset record -/
 
 /-- The input record of asset `i` (0-based, the order of `g.assets`). -/
-def assetJson (g : CanonGlobal) (i : Nat) : Json := (arrField g.raw "assets").toList.getD i Json.null
+def assetJson (g : CanonGlobal) (i : Nat) : Json := (TaxKernel.K.«assets».arr g.raw).toList.getD i Json.null
 
 /-- Floor area (plot area for land) of asset `i` in m², from its `"areaM2"`; 0 when not given. -/
-def assetAreaM2 (g : CanonGlobal) (i : Nat) : Int := intField (assetJson g i) "areaM2"
+def assetAreaM2 (g : CanonGlobal) (i : Nat) : Int := TaxKernel.K.«areaM2».int (assetJson g i)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The reading R5 AZ, GE and DZ wrote by hand. -/
 theorem assetAreaM2_eq (g : CanonGlobal) (i : Nat) :
-    assetAreaM2 g i = intField ((arrField g.raw "assets").toList.getD i Json.null) "areaM2" := rfl
+    assetAreaM2 g i = intField ((TaxKernel.K.«assets».arr g.raw).toList.getD i Json.null) "areaM2" := rfl
 
 /-- Each asset with its area (0: not given), in the order of `g.assets`. -/
 def assetsArea (g : CanonGlobal) : List (Asset × Int) := g.assets.zipIdx.map fun (a, i) => (a, assetAreaM2 g i)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem assetsArea_fst (g : CanonGlobal) : (assetsArea g).map Prod.fst = g.assets := by
   simp [assetsArea, List.map_map, Function.comp_def]
@@ -91,12 +95,15 @@ def ofCeilings (bands : List (Int × Int)) (top : Int) : QtyTable :=
 
 /-- A flat amount per unit: `num / den` money per unit from the first. -/
 def perUnit (num den : Int) (step : Int := 1) : QtyTable := { step, steps := [(0, num)], den }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem slice_mono (lo : Int) (hi : Option Int) {x y : Int} (h : x ≤ y) : slice x lo hi ≤ slice y lo hi := by
   cases hi <;> simp only [slice, pos] <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem slice_nonneg (q lo : Int) (hi : Option Int) : 0 ≤ slice q lo hi := by
   cases hi <;> simp only [slice] <;> exact pos_nonneg _
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem marginalNum_nonneg (l : List (Int × Int)) (q : Int) (h : ∀ p ∈ l, 0 ≤ p.2) : 0 ≤ marginalNum l q := by
   induction l with
@@ -109,6 +116,7 @@ theorem marginalNum_nonneg (l : List (Int × Int)) (q : Int) (h : ∀ p ∈ l, 0
     have h2 := ih (fun p hp => h p (by simp [hp]))
     omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With non-negative rates the marginal parts never fall as the quantity rises. -/
 theorem marginalNum_mono (l : List (Int × Int)) (h : ∀ p ∈ l, 0 ≤ p.2) {x y : Int} (hxy : x ≤ y) :
     marginalNum l x ≤ marginalNum l y := by
@@ -121,11 +129,13 @@ theorem marginalNum_mono (l : List (Int × Int)) (h : ∀ p ∈ l, 0 ≤ p.2) {x
     have h1 := Int.mul_le_mul_of_nonneg_right (slice_mono f (rest.head?.map Prod.fst) hxy) hn
     have h2 := ih (fun p hp => h p (by simp [hp]))
     omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem marginal_mono (t : QtyTable) (h : ∀ p ∈ t.steps, 0 ≤ p.2) (hd : 0 < t.den) {x y : Int} (hxy : x ≤ y) :
     t.marginal x ≤ t.marginal y :=
   divR_mono .down t.den hd (Or.inl rfl) (marginalNum_mono t.steps h hxy)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- One step from 0, no band, no started steps: `⌊pos q × num / den⌋` (R5 GE land tax, DZ taxe foncière). -/
 theorem amount_flat (num den q : Int) : ({ steps := [(0, num)], den } : QtyTable).amount q = divR .down (pos q * num) den := by
   simp [amount, counted, band, marginal, marginalNum, slice]
@@ -138,6 +148,7 @@ def AssetKind.name : AssetKind → String
   | .home => "home" | .realEstate => "realEstate" | .land => "land" | .listedShares => "listedShares"
   | .unlistedShares => "unlistedShares" | .bonds => "bonds" | .deposits => "deposits" | .business => "business"
   | .pensionFund => "pensionFund" | .vehicle => "vehicle" | .other => "other"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem AssetKind.ofString_name (k : AssetKind) : AssetKind.ofString k.name = k := by cases k <;> rfl
 
@@ -169,11 +180,12 @@ def charges (t : AreaTax) (g : CanonGlobal) : List Charge :=
 /-- The assets of `kinds` without an area, for the model's `unsupported` (the scorer's grade-C form). -/
 def unknown (t : AreaTax) (g : CanonGlobal) : List String :=
   ((assetsArea g).zipIdx.filter fun ((a, ar), _) => t.kinds.contains a.kind && decide (ar ≤ 0)).map fun ((a, _), i) =>
-    s!"{t.oecd.code} {t.name}: asset {i + 1} ({a.kind.name}) has no areaM2 (incomplete)"
+    s!"{t.oecd.code} {t.name}: asset {i + 1} ({a.kind.name}) has no areaM2 (grade C)"
 
 def family (t : AreaTax) : Family :=
   { name := s!"{t.oecd.code} {t.name}", covers := [t.oecd], run := fun _ g _ => t.charges g }
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- No asset with an area: no charge. -/
 theorem charges_noArea (t : AreaTax) (g : CanonGlobal) (h : ∀ p ∈ assetsArea g, p.2 ≤ 0) : t.charges g = [] := by
   unfold charges

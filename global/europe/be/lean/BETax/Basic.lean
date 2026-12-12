@@ -1,4 +1,6 @@
 import BETax.Years
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Belgium 2025 (AI 2026): the computation, provision by provision
@@ -225,7 +227,7 @@ def joint (p1 p2 : Int) (nKids u3 : Nat) (P : YearP := p2025) : Position :=
   -- CIR134§4al3 lower-spouse supplements only «si de ce fait l'impôt Etat ... s'en trouve diminué».
   -- LSF5/2 State tax precedes refundable child credit. On a State-tax tie the quotient remains imputed;
   -- equal-State-tax child allocations retain the higher-income spouse, the first candidate for each quotient.
-  -- Held official originals/versions/conditions
+  -- Held official originals/versions/conditions: owners/BE/JOINT_STATE_SOURCES.json.
   if P.year == 2025 || P.year == 2026 then
     cands.foldl (fun best c =>
         if c.impotEtat < best.impotEtat ||
@@ -334,6 +336,7 @@ population numbers per municipality)"; Table 2.68 "Average local tax rate per re
 J2.0+.xlsx, sheet BE, row 31.1.1 `$tinmu_Bxl_rate`, and the model's BE.xml policy `tinmu_be`. In basis points of
 the tax base (federal after reductions + regional, as `commune` below and EUROMOD's `tin_s * $tinmu_Bxl_rate`). -/
 def euromodBxlBp (y : Nat) : Int := if y ≤ 2022 then 630 else 620
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem euromodBxlBp_values : euromodBxlBp 2022 = 630 ∧ euromodBxlBp 2023 = 620 ∧ euromodBxlBp 2024 = 620 ∧
     euromodBxlBp 2025 = 620 := by decide
@@ -365,7 +368,7 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- Income2025 ordinary nonmanual one-third schedule, all 12 equal-pay months:
   -- ONSS2025/3 work-bonus instructions «Travailleurs à temps partiel ...
   -- S = (W/H) x U»; Q3 maximum reference monthly EUR3271.48 gives R=0
-  -- above it. The flag certifies that each monthly full-time
+  -- above it. The flag certifies that each worker's monthly full-time
   -- reference exceeds the applicable ceiling for all 2025 months.
   -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/workers_reductions/workbonus.html
   -- SHA256 df862a492baa35477498f5015927e4feaa04c5be680f3f3af371fc8f8f2c2ea6.
@@ -689,8 +692,8 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- ordinary wage income (including the car's PIT comparison input), and
   -- either no rent or a confirmed already-assessed immovable net amount.
   let mixedPensionCar := ads.length == 1 && pensionBase > 0 &&
-    (arrField c.raw "adults").toList.any (fun j =>
-      intField j "companyCarListPrice" > 0) &&
+    (TaxKernel.K.«adults».arr c.raw).toList.any (fun j =>
+      TaxKernel.K.«companyCarListPrice».int j > 0) &&
     ads.any (fun a => a.pension > 0 && a.wages > 0 && a.selfEmployment == 0) &&
     nK == 0 && c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
     c.charitable == 0 && c.pensionContributions == 0 &&

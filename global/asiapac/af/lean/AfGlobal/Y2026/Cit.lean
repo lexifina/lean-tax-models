@@ -1,15 +1,16 @@
 import AfGlobal.Model
+import TaxKernel.WellFormed
 
 /-!
 # Afghanistan 2026: income tax of legal persons (1200), added 1 Dec 2026 (rate cross-check, rc)
 
 The 2025 model booked no company tax (its family was dropped: no 2025 text beyond the MoF consolidation of December 2016).
 Sources:
-* Income Tax Law 2009, MoF consolidation "Version: December 2016",
+* Income Tax Law 2009, MoF consolidation "Version: December 2016" (world/B11-south-asia/af/law/itl2009_consol2016.pdf),
   art. 4 (1): "The income tax of legal persons shall be 20" percent; MoF Guide 04 "Tax Overview for Businesses,
   Investors & Individuals" (mof.gov.af/sites/default/files/2019-03/): 20 % of net taxable income.
 * Ministry of Finance, press release of 21 Saratan 1405 (12 July 2026), "نشستی مطبوعاتی به منظور اعلان تخفیف های مالیاتی
-  دایر گردید" (mof.gov.af/dr/, copy of 11 Aug 2026): "مالیات بر عایدات اشخاص حکمی (شرکت ها و شفاخانه ها)
+  دایر گردید" (mof.gov.af/dr/, Internet Archive copy of 11 Aug 2026): "مالیات بر عایدات اشخاص حکمی (شرکت ها و شفاخانه ها)
   از (20) فیصد به (10) فیصد کاهش یافته", announced by the Deputy Prime Minister for administrative affairs on the
   leader's order; MoF release of 25 Saratan 1405 (16 July 2026) on presenting the new reductions to the tax offices.
   Pajhwok (12 July 2026): mining extraction companies stay at 20 %.
@@ -27,6 +28,9 @@ open TaxKernel TaxKernel.Global
 
 def citR : CorpRegime := { name := "Income tax of legal persons", sched := Schedule.flat 2000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 /-- days of calendar 2026 before and from 12 July (21 Saratan 1405) -/
 def daysBefore12Jul : Int := 192
 def daysFrom12Jul : Int := 173
@@ -38,6 +42,7 @@ def citOf (co : Company) : Int :=
   if co.flags.contains "miningExtraction" then divR .down (t * 2000) BP
   else divR .down (t * (2000 * daysBefore12Jul + 1000 * daysFrom12Jul)) (BP * (daysBefore12Jul + daysFrom12Jul))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard citOf { profit := 3650000 } == 557000
 #guard citOf { profit := 1000000, flags := ["miningExtraction"] } == 200000
 #guard citOf { profit := 0 } == 0

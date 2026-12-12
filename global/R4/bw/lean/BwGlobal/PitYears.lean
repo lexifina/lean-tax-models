@@ -1,5 +1,6 @@
 import BwTax.Basic
 import TaxKernel.Global2.MultiYear
+import TaxKernel.WellFormed
 
 /-!
 # Botswana: resident ordinary-income rate schedule for tax year 2025/26
@@ -52,6 +53,9 @@ open TaxKernel TaxKernel.Global
 def sched25 : Schedule :=
   Schedule.ofList [(0,0), (48000,500), (84000,1250), (120000,1875), (156000,2500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched25_valid : TaxKernel.Schedule.wf sched25 = true := by decide
+
 def out25 (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n == 1 then x else if i == 0 then half1 x else half2 x
@@ -86,6 +90,7 @@ def legacyMain (args : List String) : IO UInt32 := worldMain country args
 def dated (d : DatedModel) : DatedModel :=
   { d with base := { d.base with pit := fun args c => (country25.computeWith args c).toJson } }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out25 { id := "g1", year := 2025, adults := [{ wages := 54600, selfEmployment := -15600 }] }).incomeTax == 330
 #guard (out25 { id := "g2", year := 2025, adults := [{ wages := 179400, selfEmployment := -62400 }, { wages := 117000 }] }).incomeTax == 24825
 

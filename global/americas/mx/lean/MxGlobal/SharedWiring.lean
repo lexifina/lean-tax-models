@@ -1,11 +1,13 @@
 import MxGlobal.MF
 import MxGlobal.Shared.LegalFacts
 import MxGlobal.Shared.StatutoryOps
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Mexico: RESICO turnover-history & ownership readers (`MxGlobal.SharedWiring`)
 
-Source: Ley del Impuesto sobre la Renta (DOF 01-04-2024):
+Source: Ley del Impuesto sobre la Renta (`mx/law/LISR.txt`, DOF 01-04-2024):
 1. Individuals (`adult.businessPeriods[]`, `adult.businessStartedOn`, `adult.businessInterests[]`,
    `adult.priorYearQualifyingReceipts`): LISR arts. 113-E, 113-F, 113-G, 113-J (Régimen Simplificado de Confianza de
    Personas Físicas). Entry ceiling MXN 3,500,000 in prior year (annualised by 365 / active days when started in prior
@@ -22,7 +24,7 @@ Source: Ley del Impuesto sobre la Renta (DOF 01-04-2024):
 namespace MxGlobal.SharedWiring
 open Lean TaxKernel TaxKernel.Global SharedFacts
 
-def coJson (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def coJson (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def hhJson (g : CanonGlobal) : Json := g.household.raw
 def hasField (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
@@ -44,6 +46,7 @@ def resicoAnnualBp (aCash : Int) : Int :=
   else if aCash ≤ 2500000 then 200
   else 250
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard resicoAnnualBp 300000 == 100 && resicoAnnualBp 700000 == 150 && resicoAnnualBp 3000000 == 250
 
 def parseYMD (s : String) : Option (Nat × Nat × Nat) :=
@@ -90,7 +93,7 @@ inductive IndivResicoOutcome where
   | activeYear (adultIdx : Nat) (resicoTax : Int) (resicoBase : Int) (generalNetProfitAfterExit : Int)
 
 def evalAdultResico (year : Nat) (idx : Nat) (a : Json) : IndivResicoOutcome :=
-  let hasP := hasField a "businessPeriods" && a.getObjValD "businessPeriods" != .arr #[]
+  let hasP := hasField a "businessPeriods" && a.getObjValD TaxKernel.K.«businessPeriods».name != .arr #[]
   let hasS := hasField a "businessStartedOn"
   let hasI := hasField a "businessInterests"
   let hasPr := hasField a "priorYearQualifyingReceipts"
@@ -100,26 +103,26 @@ def evalAdultResico (year : Nat) (idx : Nat) (a : Json) : IndivResicoOutcome :=
   else if hasField a "simplifiedRegime" || hasField a "businessRevenue" then
     .invalidOrUnknown s!"adult[{idx}]: conflicting legacy simplifiedRegime/businessRevenue with businessPeriods"
   else
-  let vp := validateRecord (.array indivPeriodShape 1 12 (some "periodStart")) (a.getObjValD "businessPeriods") (Int.ofNat year) s!"adults[{idx}].businessPeriods"
-  let vs := validateRecord .date (a.getObjValD "businessStartedOn") (Int.ofNat year) s!"adults[{idx}].businessStartedOn"
-  let vi := validateRecord (.array indivInterestShape 0 50 (some "interestId")) (a.getObjValD "businessInterests") (Int.ofNat year) s!"adults[{idx}].businessInterests"
-  let vpr := validateRecord (.integer (some 0) none) (a.getObjValD "priorYearQualifyingReceipts") (Int.ofNat year) s!"adults[{idx}].priorYearQualifyingReceipts"
+  let vp := validateRecord (.array indivPeriodShape 1 12 (some "periodStart")) (a.getObjValD TaxKernel.K.«businessPeriods».name) (Int.ofNat year) s!"adults[{idx}].businessPeriods"
+  let vs := validateRecord .date (a.getObjValD TaxKernel.K.«businessStartedOn».name) (Int.ofNat year) s!"adults[{idx}].businessStartedOn"
+  let vi := validateRecord (.array indivInterestShape 0 50 (some "interestId")) (a.getObjValD TaxKernel.K.«businessInterests».name) (Int.ofNat year) s!"adults[{idx}].businessInterests"
+  let vpr := validateRecord (.integer (some 0) none) (a.getObjValD TaxKernel.K.«priorYearQualifyingReceipts».name) (Int.ofNat year) s!"adults[{idx}].priorYearQualifyingReceipts"
   let issues := vp.issues ++ vs.issues ++ vi.issues ++ vpr.issues
   if !issues.isEmpty then
     .invalidOrUnknown (String.intercalate "; " (issues.map fun i => i.kind ++ " " ++ i.path ++ ": " ++ i.message))
   else
-  let (sy, sm, sd) := (parseYMD (strField a "businessStartedOn")).getD (year, 1, 1)
+  let (sy, sm, sd) := (parseYMD (TaxKernel.K.«businessStartedOn».str a)).getD (year, 1, 1)
   if sy > year then .invalidOrUnknown s!"adult[{idx}]: businessStartedOn is after the tax year" else
-  let ps := (arrField a "businessPeriods").toList
-  if ps.any (fun p => match parseYMD (strField p "periodStart") with | some (y, _, _) => y != year | none => true) then
+  let ps := (TaxKernel.K.«businessPeriods».arr a).toList
+  if ps.any (fun p => match parseYMD (TaxKernel.K.«periodStart».str p) with | some (y, _, _) => y != year | none => true) then
     .invalidOrUnknown s!"adult[{idx}]: all businessPeriods must lie in the assessment year"
   else
-  let sortedPs := ps.mergeSort (fun p1 p2 => decide (strField p1 "periodStart" ≤ strField p2 "periodStart"))
-  let interests := (arrField a "businessInterests").toList
+  let sortedPs := ps.mergeSort (fun p1 p2 => decide (TaxKernel.K.«periodStart».str p1 ≤ TaxKernel.K.«periodStart».str p2))
+  let interests := (TaxKernel.K.«businessInterests».arr a).toList
   let disqInterest := interests.any fun x =>
-    (strField x "targetRelation" == "corporateMemberOrShareholder" && intField x "ownershipBp" > 0)
-    || boolField x "relatedParty" || strField x "targetRelation" == "relatedParty"
-  let priorRaw := pos (intField a "priorYearQualifyingReceipts")
+    (TaxKernel.K.«targetRelation».str x == "corporateMemberOrShareholder" && TaxKernel.K.«ownershipBp».int x > 0)
+    || TaxKernel.K.«relatedParty».bool x || TaxKernel.K.«targetRelation».str x == "relatedParty"
+  let priorRaw := pos (TaxKernel.K.«priorYearQualifyingReceipts».int a)
   -- Art. 113-E párr. 3: short prior year annualised by * 365 / activeDays
   let priorAnnualised :=
     if sy + 1 == year then
@@ -131,8 +134,8 @@ def evalAdultResico (year : Nat) (idx : Nat) (a : Json) : IndivResicoOutcome :=
   else
     -- Walk month by month for art. 113-E párr. 4 following-month exit
     let step := sortedPs.foldl (fun (cum, exited, mTax, mBase, postExitNet) p =>
-      let cash := pos (intField p "cashReceipts")
-      let exp  := pos (intField p "deductibleExpenses")
+      let cash := pos (TaxKernel.K.«cashReceipts».int p)
+      let exp  := pos (TaxKernel.K.«deductibleExpenses».int p)
       let cum' := cum + cash
       if exited then
         (cum', true, mTax, mBase, postExitNet + pos (cash - exp))
@@ -184,7 +187,7 @@ inductive CorpResicoOutcome where
 def evalCorpResico (g : CanonGlobal) : CorpResicoOutcome :=
   if g.entity != .company then .inactive else
   let co := coJson g
-  let hasP := hasField co "businessPeriods" && co.getObjValD "businessPeriods" != .arr #[]
+  let hasP := hasField co "businessPeriods" && co.getObjValD TaxKernel.K.«businessPeriods».name != .arr #[]
   let hasS := hasField co "businessStartedOn"
   let hasI := hasField co "businessInterests"
   let hasPr := hasField co "priorYearTotalReceipts"
@@ -192,31 +195,31 @@ def evalCorpResico (g : CanonGlobal) : CorpResicoOutcome :=
   else if !hasP || !hasS || !hasI || !hasPr then
     .invalidOrUnknown "corporate RESICO (LISR art. 206) requires businessPeriods, businessStartedOn, businessInterests and priorYearTotalReceipts together"
   else
-  let vp := validateRecord (.array corpPeriodShape 1 12 (some "periodStart")) (co.getObjValD "businessPeriods") (Int.ofNat g.year) "company.businessPeriods"
-  let vs := validateRecord .date (co.getObjValD "businessStartedOn") (Int.ofNat g.year) "company.businessStartedOn"
-  let vi := validateRecord (.array corpInterestShape 1 100 (some "interestId")) (co.getObjValD "businessInterests") (Int.ofNat g.year) "company.businessInterests"
-  let vpr := validateRecord (.integer (some 0) none) (co.getObjValD "priorYearTotalReceipts") (Int.ofNat g.year) "company.priorYearTotalReceipts"
+  let vp := validateRecord (.array corpPeriodShape 1 12 (some "periodStart")) (co.getObjValD TaxKernel.K.«businessPeriods».name) (Int.ofNat g.year) "company.businessPeriods"
+  let vs := validateRecord .date (co.getObjValD TaxKernel.K.«businessStartedOn».name) (Int.ofNat g.year) "company.businessStartedOn"
+  let vi := validateRecord (.array corpInterestShape 1 100 (some "interestId")) (co.getObjValD TaxKernel.K.«businessInterests».name) (Int.ofNat g.year) "company.businessInterests"
+  let vpr := validateRecord (.integer (some 0) none) (co.getObjValD TaxKernel.K.«priorYearTotalReceipts».name) (Int.ofNat g.year) "company.priorYearTotalReceipts"
   let issues := vp.issues ++ vs.issues ++ vi.issues ++ vpr.issues
   if !issues.isEmpty then
     .invalidOrUnknown (String.intercalate "; " (issues.map fun i => i.kind ++ " " ++ i.path ++ ": " ++ i.message))
   else
-  let (sy, _, _) := (parseYMD (strField co "businessStartedOn")).getD (g.year, 1, 1)
+  let (sy, _, _) := (parseYMD (TaxKernel.K.«businessStartedOn».str co)).getD (g.year, 1, 1)
   if sy > g.year then .invalidOrUnknown "businessStartedOn is after the tax year" else
-  let ps := (arrField co "businessPeriods").toList
-  if ps.any (fun p => match parseYMD (strField p "periodStart") with | some (y, _, _) => y != g.year | none => true) then
+  let ps := (TaxKernel.K.«businessPeriods».arr co).toList
+  if ps.any (fun p => match parseYMD (TaxKernel.K.«periodStart».str p) with | some (y, _, _) => y != g.year | none => true) then
     .invalidOrUnknown "all corporate businessPeriods must lie in the assessment year"
   else
-  let owners := (arrField co "businessInterests").toList
-  let ownerBpSum := owners.foldl (fun n o => n + intField o "ownershipBp") 0
+  let owners := (TaxKernel.K.«businessInterests».arr co).toList
+  let ownerBpSum := owners.foldl (fun n o => n + TaxKernel.K.«ownershipBp».int o) 0
   if ownerBpSum > 10000 then .invalidOrUnknown "sum of shareholder ownershipBp exceeds 10000" else
   let disqOwner := owners.any fun o =>
-    strField o "holderKind" != "individual" || boolField o "controlsOtherCompany" || boolField o "relatedParty"
-  let priorRec := pos (intField co "priorYearTotalReceipts")
+    TaxKernel.K.«holderKind».str o != "individual" || TaxKernel.K.«controlsOtherCompany».bool o || TaxKernel.K.«relatedParty».bool o
+  let priorRec := pos (TaxKernel.K.«priorYearTotalReceipts».int co)
   if disqOwner || (sy < g.year && priorRec > 35000000) then
     .disqualified
   else
-    let cashIn  := ps.foldl (fun n p => n + pos (intField p "cashReceipts")) 0
-    let cashDed := ps.foldl (fun n p => n + pos (intField p "cashDeductions") + pos (intField p "capitalInvestmentsPaid")) 0
+    let cashIn  := ps.foldl (fun n p => n + pos (TaxKernel.K.«cashReceipts».int p)) 0
+    let cashDed := ps.foldl (fun n p => n + pos (TaxKernel.K.«cashDeductions».int p) + pos (TaxKernel.K.«capitalInvestmentsPaid».int p)) 0
     if cashIn > pos g.company.turnover then
       .invalidOrUnknown "cashReceipts in businessPeriods exceed company.turnover"
     else
@@ -226,7 +229,7 @@ def evalCorpResico (g : CanonGlobal) : CorpResicoOutcome :=
 
 def evalHouseholdResico (g : CanonGlobal) : Except String (List (Nat × Int × Int × Int)) := do
   if g.entity == .company then return []
-  let adults := (arrField (hhJson g) "adults").toList
+  let adults := (TaxKernel.K.«adults».arr (hhJson g)).toList
   let mut active : List (Nat × Int × Int × Int) := []
   for (a, idx) in adults.zipIdx do
     match evalAdultResico g.year idx a with
@@ -239,14 +242,14 @@ def evalHouseholdResico (g : CanonGlobal) : Except String (List (Nat × Int × I
 def applyAdultSelfEmpOverride (g : CanonGlobal) (acts : List (Nat × Int × Int × Int)) : CanonGlobal :=
   if acts.isEmpty then g else
   let h := hhJson g
-  let adults := (arrField h "adults").toList
+  let adults := (TaxKernel.K.«adults».arr h).toList
   let adults' := adults.zipIdx.map fun (a, i) =>
     match acts.find? (fun x => x.1 == i) with
-    | some (_, _, _, postNet) => a.setObjVal! "selfEmployment" (toJson postNet)
+    | some (_, _, _, postNet) => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson postNet)
     | none => a
-  let h' := h.setObjVal! "adults" (Json.arr adults'.toArray)
+  let h' := h.setObjVal! TaxKernel.K.«adults».name (Json.arr adults'.toArray)
   match parseCanon h' with
-  | .ok c => { g with household := c, raw := if hasField g.raw "household" then g.raw.setObjVal! "household" h' else h' }
+  | .ok c => { g with household := c, raw := if hasField g.raw "household" then g.raw.setObjVal! TaxKernel.K.«household».name h' else h' }
   | .error _ => g
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
@@ -284,10 +287,10 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
     unsupported := fun args g =>
       let base := m.unsupported args g
       let eCo := match evalCorpResico g with
-        | .invalidOrUnknown msg => ["1200 RESICO personas morales not modelled (incomplete): " ++ msg]
+        | .invalidOrUnknown msg => ["1200 RESICO personas morales not modelled (grade C): " ++ msg]
         | _ => []
       let eHh := match evalHouseholdResico g with
-        | .error msg => ["1100 RESICO personas físicas not modelled (incomplete): " ++ msg]
+        | .error msg => ["1100 RESICO personas físicas not modelled (grade C): " ++ msg]
         | .ok _ => []
       base ++ eCo ++ eHh }
 

@@ -1,11 +1,12 @@
 import VeGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
-# Venezuela 2025: Impuesto al Valor Agregado (5111); excises incomplete
+# Venezuela 2025: Impuesto al Valor Agregado (5111); excises grade C
 
 Source: Decreto Constituyente de Reforma Parcial del Decreto con Rango, Valor y Fuerza de Ley que Establece el Impuesto
-al Valor Agregado, G.O. 6.507 Ext. of 29 Jan 2020, with the reprinted law in the same gazette (
-reprint extracted).
+al Valor Agregado, G.O. 6.507 Ext. of 29 Jan 2020, with the reprinted law in the same gazette (`ve/law/go6507ext_2020.pdf`,
+reprint extracted to `ve/law/go6507ext_ley_iva_reprint.txt`). Grade A.
 * **Art. 27**: general rate fixed by the Executive between 8 % and 16.5 %; additional 15-20 % on luxury goods and services
   (art. 61) and 5-25 % on supplies paid in foreign currency (art. 62).
 * **Art. 63** (transitional): "la alícuota impositiva general ... será del dieciséis por ciento (16%), hasta tanto el
@@ -32,6 +33,9 @@ def vat : Vat :=
       | .food | .medicines | .books | .newspapers | .electricity | .water | .gas | .transport | .education | .health | .financial | .insurance => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Ley IVA (reprint, G.O. 6.507 Ext., 29 Jan 2020) art. 63 (16 %), art. 18 nos. 1, 3, 5, 6, art. 19 nos. 1, 3, 6, 9, 11, 13 (exempt), art. 16 nos. 4, 5 (not subject)"
 
 def vatF : Family := vatFamily "Impuesto al Valor Agregado" vat vatStatute .vat .central
@@ -49,6 +53,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .petrol || s.good == .diesel) "excises on alcohol, tobacco and fuel not modelled"
   ++ when (!g.consumption.isEmpty) "luxury surcharge (art. 61), foreign-currency surcharge (art. 62) and IGTF not applied"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1160 } == 160
 #guard vat.embedded { good := .food, amount := 1160 } == 0
 #guard vat.embedded { good := .rent, amount := 1160 } == 160

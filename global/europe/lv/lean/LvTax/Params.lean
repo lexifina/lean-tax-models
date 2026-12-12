@@ -1,4 +1,5 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
 /-!
 # Latvia, tax year 2025: parameters, each with its provision and a short quote
@@ -35,6 +36,9 @@ the taxable income: the deductions come off the part up to the maximum object fi
 15. daļa), so they are worth 25,5 % (`taxAfterLowBand`, see `Basic.lean`). -/
 def iinSched : Schedule := Schedule.ofList [(0, 2550), (10530000, 3300)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem iinSched_valid : TaxKernel.Schedule.wf iinSched = true := by decide
+
 /-- IIN 15. panta 3. daļa: "Algas nodokļa likme, kas jāmaksā no mēneša apliekamā ienākuma ... ir 25,5 procenti"
 (monthly withholding: one rate, no 33 % band during the year). -/
 def wageRate : Int := 2550
@@ -69,6 +73,9 @@ def surtaxRate : Int := 300
 def surtaxThreshold : Int := eur 200000
 /-- The additional rate as a kernel surcharge on the income above the threshold. -/
 def surtax : Surcharge := Surcharge.above surtaxRate surtaxThreshold
+
+-- provenance: property (well-formedness of the parameter record)
+theorem surtax_valid : TaxKernel.Surcharge.wf surtax = true := by decide
 
 /-- VSAOI 18. panta 1. daļa: "Obligāto iemaksu likme ... ir 34,09 procenti, no kuriem 23,59 procentus maksā darba
 devējs un 10,50 procentus — darba ņēmējs." -/
@@ -134,9 +141,9 @@ def citRate : Int := 2000
 
 /-! ## Earlier years 2022-2024 (round 2, 2026-11-19)
 
-Texts fetched from likumi.lv by redaction date (`iin_2023-01-01.txt`,
-`iin_2024-01-01.txt`; MK 2017. gada 14. novembra noteikumi Nr. 676
-id 295500). -/
+Texts fetched from likumi.lv by redaction date (`refs/iin_2022-01-01.txt`, `iin_2023-01-01.txt`,
+`iin_2024-01-01.txt`; `vsaoi_<y>-01-01.txt`; `vspl_<y>-01-01.txt`; MK 2017. gada 14. novembra noteikumi Nr. 676
+`mk676_<y>-01-01.txt`, id 295500). -/
 
 /-- IIN 15. panta 2. daļa (redactions 1.1.2022, 1.1.2023, 1.1.2024): "1) 20 procenti — gada ienākumam līdz 20 004
 euro; 2) 23 procenti — gada ienākuma daļai, kas pārsniedz 20 004 euro, bet nepārsniedz ... obligāto iemaksu objekta
@@ -144,6 +151,9 @@ maksimālo apmēru; 3) 31 procents — ... kas pārsniedz ... maksimālo apmēru
 redactions): "maksimālais apmērs gadā ir 78 100 euro". -/
 def maxObject2224 : Int := eur 78100
 def iinSched2224 : Schedule := Schedule.ofList [(0, 2000), (eur 20004, 2300), (maxObject2224, 3100)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem iinSched2224_valid : TaxKernel.Schedule.wf iinSched2224 = true := by decide
 
 /-- The year's schedule, lowest rate (every euro of deduction is worth it: 3. panta 2.4 daļa, 15. panta 15. daļa
 "... reizinot ar nodokļa likmi 20 procentu apmērā" in 2022-2024) and maximum object. -/

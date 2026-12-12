@@ -47,6 +47,7 @@ def finalWhtFamily (kind : IncomeKind) (name : String) (rateBp : Int) (statute :
 
 def testAssets : List Asset := [{ kind := .home, value := 1000000, annualValue := 60000 }, { kind := .land, value := 200000 }]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((propertyFamily "t" 500 500 "s").run [] { id := "x", household := { id := "x" }, assets := testAssets } []).map (·.due) == [3000, 10000]
 
 end R4

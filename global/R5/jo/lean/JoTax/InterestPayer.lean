@@ -1,4 +1,5 @@
 import TaxKernel
+import TaxKernel.Keys
 
 /-!
 Jordan owner ownjo: domestic natural-person interest by the actual payer class, both2025/2026.
@@ -25,19 +26,19 @@ inductive Treatment where
   deriving BEq, Inhabited
 
 def aggregateFacts (j : Json) : Json :=
-  match j.getObjVal? "incomePayers" with
-  | .ok o => (match o.getObjVal? "interest" with | .ok f => f | _ => Json.null)
+  match j.getObjVal? TaxKernel.K.«incomePayers».name with
+  | .ok o => (match o.getObjVal? TaxKernel.K.«interest».name with | .ok f => f | _ => Json.null)
   | _ => Json.null
 
 def treatment (facts : Json) (amount : Int) (resident : Bool) : Treatment :=
-  let p := match facts.getObjVal? "payer" with
+  let p := match facts.getObjVal? TaxKernel.K.«payer».name with
     | .ok Json.null => ""
     | .ok (.str s) => if s.isEmpty then "unreadable" else s
     | .error _ => ""
     | _ => "unreadable"
   if p == "" then .bank else
   if p == "bank" then
-    match facts.getObjVal? "payerResident" with
+    match facts.getObjVal? TaxKernel.K.«payerResident».name with
     | .ok (.bool false) => .uncomputed
     | .ok (.bool true) | .ok Json.null | .error _ => .bank
     | _ => .uncomputed

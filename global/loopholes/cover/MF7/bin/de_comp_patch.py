@@ -1,5 +1,5 @@
 import pathlib
-C=pathlib.Path(".") / 'global/loopholes/cover';p=C/'MF7/bin/comp_extra.py';s=p.read_text()
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover';p=C/'MF7/bin/comp_extra.py';s=p.read_text()
 s=s.replace('def patch(s):', '''WHY['de-shareholder-interest']='Domestic interest paid by a German company to an identified shareholder holding at least10percent enters that adult’s tariffInterest, when the flow is a deductible business expense. The ordinary-income assessment retains actual earning expenses and does not apply the saver allowance. Cross-border PE attribution and related persons without direct ownership require further facts.'
 PROV['de-shareholder-interest']='EStG §32d(2)(1)(b), last sentence: §20(6),(9) do not apply; §9 actual earning expenses'
 def patch(s):''',1)

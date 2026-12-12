@@ -22,6 +22,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := (stackUnsupported g).filter fun note => !note.startsWith "additional capital income is routed"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).isEmpty
 
 end SrGlobal.Capital

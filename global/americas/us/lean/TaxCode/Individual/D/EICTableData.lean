@@ -2,7 +2,11 @@
 mechanically from the PDF text: one line per $50 band: "at least", then the credit for single/HOH/QSS with 0, 1, 2, 3
 children and for MFJ with 0, 1, 2, 3 children. `-1` marks a starred cell whose amount the table gives in a footnote
 (checked separately in `EarnedIncome.lean`). Kept as text and parsed when checked: a 1,374-element list literal is
-too slow to elaborate. -/
+too slow to elaborate.
+Source check (2026-12-11): equal in all 1,374 rows to the parse of `law/p596_2025_20261211.pdf` (IRS, irs-prior/p596--2025.pdf,
+sha256 29e8c6695912318253743210fcd68aaa10ad874c76edcab4aa7dc4b23ff51dbf) by `the build tools`; the 8
+starred cells' footnote amounts are the #guards of `EarnedIncome.lean`. 2025 data: the 2026 model uses the 2026 table
+(`UsGlobal/Y2026/Pit/TaxCode/Individual/D/EICTableData.lean`). -/
 
 namespace TaxCode.Individual.D
 

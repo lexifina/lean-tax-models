@@ -4,7 +4,7 @@ import R5Common
 /-!
 # Libya 2025: employer social security contribution (2200)
 
-Tax Authority encyclopaedia "موسوعة التشريعات الضريبية الحديثة" (2016, -> the 1.x copy; scanned):
+Tax Authority encyclopaedia "موسوعة التشريعات الضريبية الحديثة" (2016, `law/m2016.pdf` -> the 1.x copy; scanned):
 * Law 1/1991 art. 3 and Fund decision 182/1991 art. 1 (PDF pp. 203-206): the contribution is shared 25 % insured,
   70 % employer, 5 % treasury for national employers; 25 % / 75 % for non-national employers;
 * table "جدول توزيع عبء الاشتراكات الضمانية" (book p. 208, PDF p. 207, read as an image): total 15 % of the actual
@@ -20,12 +20,12 @@ the numerical ceiling and its current-year status are unread and are not compute
 
 f35 (2026-11-26), current version read: the Social Security Fund (صندوق الضمان الاجتماعي) publishes its contribution
 table on https://ssf.gov.ly/?page_id=654 ("دفع وتحصيل الإشتراكات الضمانية"; the table is the image
-wp-content/uploads/2012/09/123.jpg). Its last
+wp-content/uploads/2012/09/123.jpg, held `audit/CORRECTIONS2/law/ly_ssf_contribution_table_page654.jpg`). Its last
 period for the contribution shares is "من 1991/06/01 الى الآن" (from 1 June 1991 until now): الامانات والشركات الوطنية
 (national bodies and companies) total 15 %, of which المضمون 25 % = 3.750 %, جهة العمل 70 % = 10.500 %, الخزانة 5 % =
 0.750 %; الشركات الاجنبية (foreign companies) المضمون 3.750 %, جهة العمل 11.250 %. The same figures as the 2016
 compilation; no later change of the shares is shown (the table's later rows, to "2015/08/01 until now", concern the
-reduced shares after the insured reaches the maximum pension). The contribution image carries no date of its own. Owner review (26.11.2026) also read the Fund's
+reduced shares after the insured reaches the maximum pension). The contribution image carries no date of its own: grade B. Owner review (26.11.2026) also read the Fund's
 live regulations page https://ssf.gov.ly/?page_id=1796 and its linked registration/contributions/inspection regulation
 (2012 PDF, SHA-256 6aaf14496c47152fb893847762d151ebd4cf6d624d34ebdd9b6ece2a802c7e0e). Art. 31 bases
 self-employed contributions on Fund-approved presumed monthly income, not actual annual business profit; arts. 32-33
@@ -46,10 +46,10 @@ or employer/employee split have not been reconciled in an official 2025/2026 con
 pension component and 2014 presumed-income list are historical readings, not wired dated figures.
 The current 2025/2026 payroll rate, base ceiling and self-employed bands remain source-open; the carried
 15 % computation on both keys follows the Fund's live table, with this conflicting primary act recorded.
-See for the URLs, hashes, conditions and year-specific evidence limits.
+See owners/LY/REFEREE_NOTES.md for the URLs, hashes, conditions and year-specific evidence limits.
 
 Owner review (26.11.2026): the Tax Authority's live laws page https://tax.gov.ly/Law1.aspx supplied Fund decision
-182/1991 (11.8.1991),
+182/1991 (11.8.1991), held at jobs/ownly/sources/ly_decision182_1991.pdf,
 SHA-256 7be364634254e6b1e88037b616064442524a928a4d366b7c194ea1643f9c284a. Art. 1 (b) assigns the
 national employer 70 % of the contribution; art. 1 (c) says "جهة العمل أو الخدمة وتتحمل 75% من قيمة الإشتراك
 الضماني" for non-national employers. The Fund's current table (URL above, image SHA-256
@@ -83,10 +83,11 @@ def socialUnsupported (g : CanonGlobal) : List String :=
    else
      ["employer social security at the national-employer share 10.50 % (foreign companies 11.25 %: the employer's kind is not on the line); shares as on the Social Security Fund's table read 26.11.2026; the reduced shares after the insured reaches the maximum pension are not modelled"])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .down (1050 * 100000) BP == 10500
 
 
--- (21 November) took this family out of the model as incomplete because only the 2016 compilation had been read.
+-- Pass 3q (21 November) took this family out of the model as grade C because only the 2016 compilation had been read.
 -- f35 (26 November) read the Fund's current table and put it back: see the header.
 
 end LyGlobal

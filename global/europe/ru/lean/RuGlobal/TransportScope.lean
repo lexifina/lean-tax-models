@@ -6,7 +6,7 @@ Law of Moscow No. 33 of 09.07.2008, article 1:
 "на территории города Москвы определяются ставки транспортного налога".
 Official consolidation of 01.11.2025 (including changes effective 01.01.2026):
 https://www.mos.ru/upload/documents/files/6513/ZakongMoskviot09072008N33%28redot01112025%29.pdf
-Held source and SHA256
+Held source and SHA256: global/owners/RU/law/moscow_held_manifest.json.
 Region is supplied by the existing vehicle input. A missing region does not
 establish Moscow jurisdiction. Other regions need their own schedules.
 The existing annual tables and exemption limitations are retained.
@@ -28,7 +28,7 @@ def withScope (m : GlobalModel) : GlobalModel :=
     families := m.families.map scopedFamily
     unsupported := fun args g => m.unsupported args g ++
       (if g.vehicles.any (fun v => v.region != "77") then
-        ["5200 Транспортный налог: Moscow Law No. 33 art. 1 requires vehicle region 77; another or missing region needs its own schedule (incomplete)"]
+        ["5200 Транспортный налог: Moscow Law No. 33 art. 1 requires vehicle region 77; another or missing region needs its own schedule (grade C)"]
        else []) }
 
 def dated (d : DatedModel) : DatedModel :=

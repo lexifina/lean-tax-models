@@ -1,16 +1,19 @@
 import MnGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Mongolia 2025 & 2026: value added tax (5111); excise tax and fuel tax (5121)
 
 Sources (all held official texts, unchanged on 2025 and 2026 except as dated):
-* Law on Value Added Tax of 9 July 2015 (restated, lawId=11227,
+* Law on Value Added Tax of 9 July 2015 (restated, lawId=11227, `mn/law/mn_vat2015_legalinfo.txt`,
   `mongolia-law.git` commit `fde23fa30661`): arts. 4.1.8, 5.2, 13.6 (50m MNT threshold in 2025-2026;
   2026-06-26 change to 400m applies from 2027-01-01 only); art. 11.1 (10 %); arts. 11.2, 12.1 (exports 0 %);
   arts. 11.3-11.4 (petrol/diesel 0-10 % Gov. Res. not read); arts. 13.1, 13.5 (exemptions).
-* Law on Excise Tax of 29 June 2006 (lawId=434,
-  `mongolia-law.git` commit `fde23fa30661`, SHA-256
+* Law on Excise Tax of 29 June 2006 (lawId=434, `mn/law/mn_excise2006_legalinfo434.html`,
+  `mongolia-law.git` commit `fde23fa30661`, `law/2006/434/zuil-6.md` SHA-256
   `6bc92305bbeeac161a29dbcd03b1399faf6e4349dbede2854b9391ad890f2254`, `zuil-7.md` SHA-256
   `bf91386c42f23714955b1e8cbe50310a8177715f55dad37b74f42b855983dbb2`):
   - art. 6.1.1 (2025-2026 column): vodka/spirits 3,900 / 7,700 / 10,440 / 11,500 / 34,450 MNT/L;
@@ -24,7 +27,7 @@ Sources (all held official texts, unchanged on 2025 and 2026 except as dated):
   - arts. 6.1 items 8-9, 6.2, 6.7 (variable fuel excise set by Government within statutory bands: Gov. Res. not read).
 * Law on Petrol and Diesel Fuel Tax (Автобензин, дизелийн түлшний албан татварын тухай хууль, 1995-06-02,
   effective 1995-06-06, lawId=28; General Tax Law art. 7.2.5; `mongolia-law.git` commit `fde23fa30661`,
-  SHA-256 `6a05ab2146180316d675d179fd678f6d258a5e6db1cb6a6d068b1176dc4896b6`,
+  `law/1995/28/zuil-6.md` SHA-256 `6a05ab2146180316d675d179fd678f6d258a5e6db1cb6a6d068b1176dc4896b6`,
   unchanged in 2025 & 2026):
   - art. 6: per metric tonne (1,000 kg): petrol <=90 octane 20,350 MNT/t; petrol >90 octane 25,700 MNT/t;
     diesel (winter/summer) 2,140 MNT/t. Modelled only when exact `massG > 0` (and octane sub for petrol) is given.
@@ -41,6 +44,9 @@ def vat : Vat :=
     classOf := fun gd => match gd with
       | .financial | .insurance | .rent | .education | .health | .transport | .gas => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "Law on VAT 2015 art. 11.1 (10 %), 5.2 and 13.6 (50 million tugrik in 2025-2026), 13.1, 13.5"
 
@@ -103,7 +109,7 @@ def mnClassifiedCharges2025 (g : CanonGlobal) : List Charge :=
         (fun r => r.toCharge g.year s x)
 
 /-- Law on Petrol and Diesel Fuel Tax (Автобензин, дизелийн түлшний албан татварын тухай хууль, 1995-06-02,
-lawId=28, General Tax Law art. 7.2.5; `mongolia-law.git` commit `fde23fa30661`):
+lawId=28, General Tax Law art. 7.2.5; `mongolia-law.git` commit `fde23fa30661`, `law/1995/28/zuil-6.md`):
 fixed tax per metric tonne (1,000,000 g): petrol <=90 RON 20,350 MNT/t; petrol >90 RON 25,700 MNT/t;
 diesel 2,140 MNT/t. Computed only when exact `massG > 0` (and octane sub for petrol) is given; density
 and octane are never guessed. Separate from Law 434 variable fuel excise (Gov. Res. not read). -/
@@ -143,13 +149,14 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["VAT on petrol and diesel is 0-10 % as set by the Government (Law on VAT 2015 art. 11.3-11.4); the Government resolution was not read: modelled at 10 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .food) then ["domestic grain, potatoes, vegetables, flour, meat and milk are exempt when supplied by their producers (art. 13.1.15-13.1.17, 13.10); the basket's food is modelled at 10 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .transport) then ["only public transport under the Auto Transport Law art. 3.1.11 is exempt (art. 13.5.13); applied to the whole class"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["variable fuel excise tax (Law on Excise Tax 2006 arts. 6.1 items 8-9, 6.2, 6.7: per tonne within Government-set ranges): Government resolution rates were not read (incomplete)"] else [])
-  ++ (if (consumptionX g).any (fun (s, x) => (s.good == .petrol || s.good == .diesel) && (mnFuelTaxDuty s x).isNone) then ["Law on Petrol and Diesel Fuel Tax (1995, lawId=28) art. 6 (petrol <=90 RON 20,350 MNT/t, >90 RON 25,700 MNT/t, diesel 2,140 MNT/t): exact massG (and petrol octane sub ron90OrLess/ronAbove90) not given; density and octane not guessed (incomplete)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["variable fuel excise tax (Law on Excise Tax 2006 arts. 6.1 items 8-9, 6.2, 6.7: per tonne within Government-set ranges): Government resolution rates were not read (grade C)"] else [])
+  ++ (if (consumptionX g).any (fun (s, x) => (s.good == .petrol || s.good == .diesel) && (mnFuelTaxDuty s x).isNone) then ["Law on Petrol and Diesel Fuel Tax (1995, lawId=28) art. 6 (petrol <=90 RON 20,350 MNT/t, >90 RON 25,700 MNT/t, diesel 2,140 MNT/t): exact massG (and petrol octane sub ron90OrLess/ronAbove90) not given; density and octane not guessed (grade C)"] else [])
   ++ (if (consumptionX g).any (fun (s, x) => s.good == .tobaccoOther && (mnClassifiedDuty2025 g s x).isNone) then ["excise tax on loose tobacco (Law 434 art. 6.1 item 7: 3,130 MNT/kg; 2026-07-02 art. 6.11: 30 % ad valorem on imported tobacco, 20 % imported snuff) not modelled (missing massG or post-2026-07-02 import ad valorem)"] else [])
   ++ (if g.year == 2026 && (consumptionX g).any (fun (s, x) => x.imported && s.good == .cigarettes) then ["Law on Excise Tax art. 6.11 (added 2026-07-02): 30 % ad valorem on import customs value of cigarettes in second half of 2026 not modelled; art. 6.1 specific rate applied"] else [])
   ++ (if g.consumption.any (fun s => s.good == .spirits) then ["spirits without a strength on the line fall in the lowest band; cognac, whisky, rum and gin need the line field \"sub\": \"whisky\""] else [])
-  ++ (if g.entity == .company && boolField (g.raw.getObjValD "company") "consumptionTaxRegistered" && g.company.turnover < 10000000 then ["voluntary VAT registration (Law on VAT 2015 art. 6.5, 2025-2026): initial voluntary registration requires sales turnover of at least 20 % of the 50m threshold (10,000,000 MNT); an already-registered taxpayer remains liable under art. 6.8 until 12 consecutive months below threshold"] else [])
+  ++ (if g.entity == .company && TaxKernel.K.«consumptionTaxRegistered».bool (g.raw.getObjValD TaxKernel.K.«company».name) && g.company.turnover < 10000000 then ["voluntary VAT registration (Law on VAT 2015 art. 6.5, 2025-2026): initial voluntary registration requires sales turnover of at least 20 % of the 50m threshold (10,000,000 MNT); an already-registered taxpayer remains liable under art. 6.8 until 12 consecutive months below threshold"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1100 } == 100
 #guard vat.embedded { good := .medicines, amount := 1100 } == 100
 #guard vat.embedded { good := .health, amount := 1100 } == 0

@@ -1,4 +1,6 @@
 import IeGlobal.CxeConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Ireland, ordinary capital-share losses, tax years 2025 and 2026.
@@ -15,7 +17,7 @@ All special history and transaction branches require explicit exclusion facts.
 namespace IeGlobal.ShareLoss
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def knownFalse (co : Json) (key : String) : Bool :=
   match co.getObjVal? key with
   | .ok (.bool false) => true
@@ -36,14 +38,14 @@ def eligible (g : CanonGlobal) : Bool :=
      let x := intField co key 0
      x >= 500 && x <= 10000)
 def addBack (g : CanonGlobal) : Int :=
-  if eligible g then pos (-intField (companyJ g) "shareGain" 0) else 0
+  if eligible g then pos (-TaxKernel.K.«shareGain».int (companyJ g) 0) else 0
 def adjust (g : CanonGlobal) : CanonGlobal :=
   let x := addBack g
   if x == 0 then g else
-  let co := (companyJ g).setObjVal! "profit"
-    (toJson (intField (companyJ g) "profit" 0 + x))
+  let co := (companyJ g).setObjVal! TaxKernel.K.«profit».name
+    (toJson (TaxKernel.K.«profit».int (companyJ g) 0 + x))
   { g with company := { g.company with profit := g.company.profit + x },
-           raw := g.raw.setObjVal! "company" co }
+           raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
       (f.run a (adjust g) previous).map fun c =>
@@ -52,7 +54,7 @@ def wrapFamily (f : Family) : Family :=
             "; TCA1997 ss.626B,546(3),FA2005 s.54: declared ordinary capital-share loss on a current direct parent holding is not allowable and is added back when included in supplied profit" }
         else c }
 def diagnostics (g : CanonGlobal) : List String :=
-  if g.entity != .company || intField (companyJ g) "shareGain" 0 >= 0 then [] else
+  if g.entity != .company || TaxKernel.K.«shareGain».int (companyJ g) 0 >= 0 then [] else
   if eligible g then
     ["IE ordinary capital-share loss, 2025 and2026: explicit current-parent, territory, trade, entitlement, property and transaction facts support full loss add-back under TCA626B and546(3). Other holdings and allowable-capital-loss ordering are not classified by this layer."]
   else

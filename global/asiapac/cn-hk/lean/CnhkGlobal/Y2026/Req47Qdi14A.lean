@@ -1,4 +1,6 @@
 import CnhkGlobal.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Hong Kong 2026/27: qualifying debt instruments (QDI) profits tax regime (1200), IRO (Cap. 112) ss. 14A & 26A
@@ -7,7 +9,7 @@ import CnhkGlobal.Corporate
 * Official Hong Kong Department of Justice current legislation XML bundle on data.gov.hk:
   URL: `https://resource.data.one.gov.hk/doj/data/hkel_c_leg_cap_1_cap_300_en.zip`
   (Last-Modified: `2026-11-30 13:00:05 GMT`)
-  Member: (Inland Revenue Ordinance, Cap. 112,
+  Member: `cap_112_en_c\cap_112_20261113000000_en_c.xml` (Inland Revenue Ordinance, Cap. 112,
   `docStatus: In effect`, version date `2026-11-13`,
   SHA-256: `50d7ff5d8fc1e47e01609eb0935c4665e59f29c61c01329b371f46ed84234c1c`).
 * Applies to tax year 2026 (YA 2026/27). Tax year 2025 is unchanged.
@@ -99,55 +101,50 @@ namespace CnhkGlobal.Y2026.Req47Qdi14A
 open TaxKernel TaxKernel.Global
 
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
-def hasKey (j : Lean.Json) (k : String) : Bool :=
-  match j.getObjVal? k with
-  | .ok v => !v.isNull
-  | .error _ => false
-
 def items (g : CanonGlobal) : List Lean.Json :=
-  if g.entity != .company then [] else (arrField (cj g) "qdiIncome").toList
+  if g.entity != .company then [] else (TaxKernel.K.«qdiIncome».arr (cj g)).toList
 
 /-- IRO s. 14A(4) `debt instrument` qualification test (with s. 14A(5) FS order waivers). -/
 def isQualifyingDebtInstrument (j : Lean.Json) : Bool :=
-  let d := strField j "issueDate" "2018-04-01"
+  let d := TaxKernel.K.«issueDate».str j "2018-04-01"
   -- (g) issued on or after 24 May 1996
   let okDate := !(d < "1996-05-24")
   -- Part 1 of Schedule 6 (excluding regulatory capital security)
-  let okSch6 := boolField j "schedule6Part1" true
+  let okSch6 := TaxKernel.K.«schedule6Part1».bool j true
   -- (a)(i) CMU lodgement/clearing OR (a)(ii) listed on a stock exchange in Hong Kong (s. 14A(8))
   let okClearingOrListing :=
-    if hasKey j "lodgedCmu" || hasKey j "listedHkStockExchange" then
-      boolField j "lodgedCmu" false || boolField j "listedHkStockExchange" false
+    if TaxKernel.K.«lodgedCmu».has j || TaxKernel.K.«listedHkStockExchange».has j then
+      TaxKernel.K.«lodgedCmu».bool j false || TaxKernel.K.«listedHkStockExchange».bool j false
     else true
   -- (b) acceptable credit rating, subject to s. 14A(5)(a) Financial Secretary waiver
-  let okRating := boolField j "fsCreditRatingWaiver" false || boolField j "acceptableCreditRating" true
+  let okRating := TaxKernel.K.«fsCreditRatingWaiver».bool j false || TaxKernel.K.«acceptableCreditRating».bool j true
   -- (d) minimum denomination ($500,000 before 1999-04-01; $50,000 from 1999-04-01), subject to s. 14A(5)(b)
   let minDenom : Int :=
-    if hasKey j "fsMinDenominationHkd" then pos (intField j "fsMinDenominationHkd")
+    if TaxKernel.K.«fsMinDenominationHkd».has j then pos (TaxKernel.K.«fsMinDenominationHkd».int j)
     else if d < "1999-04-01" then 500000
     else 50000
   let okDenom :=
-    if hasKey j "denominationHkd" then intField j "denominationHkd" >= minDenom
+    if TaxKernel.K.«denominationHkd».has j then TaxKernel.K.«denominationHkd».int j >= minDenom
     else true
   -- (e) issued in Hong Kong to >=10 persons, or <10 persons none of whom is an associate
-  let okIssuedHk := boolField j "issuedInHk" true
+  let okIssuedHk := TaxKernel.K.«issuedInHk».bool j true
   let okInitialHolders :=
-    if hasKey j "initialHoldersCount" then
-      let n := intField j "initialHoldersCount"
-      n >= 10 || (n > 0 && boolField j "initialHoldersNonAssociate" false)
+    if TaxKernel.K.«initialHoldersCount».has j then
+      let n := TaxKernel.K.«initialHoldersCount».int j
+      n >= 10 || (n > 0 && TaxKernel.K.«initialHoldersNonAssociate».bool j false)
     else true
   -- (f) scripless physical-form equivalence
-  let okScripless := boolField j "scriplessQualifiesIfPhysical" true
+  let okScripless := TaxKernel.K.«scriplessQualifiesIfPhysical».bool j true
   okDate && okSch6 && okClearingOrListing && okRating && okDenom && okIssuedHk && okInitialHolders && okScripless
 
 /-- Effective associate status after s. 14A(4A) government common-control carve-out (from 2011-03-25). -/
 def isEffectiveAssociate (j : Lean.Json) (d : String) : Bool :=
-  if !boolField j "associate" false then false
-  else if !(d < "2011-03-25") && boolField j "govCommonControlCarveOut" false then false
+  if !TaxKernel.K.«associate».bool j false then false
+  else if !(d < "2011-03-25") && TaxKernel.K.«govCommonControlCarveOut».bool j false then false
   else true
 
 /-- Treatment code for a single QDI item:
@@ -157,17 +154,17 @@ def isEffectiveAssociate (j : Lean.Json) (d : String) : Bool :=
 def treat (j : Lean.Json) : Nat :=
   if !isQualifyingDebtInstrument j then 2
   else
-    let d := strField j "issueDate" "2018-04-01"
+    let d := TaxKernel.K.«issueDate».str j "2018-04-01"
     let a := isEffectiveAssociate j d
     -- Post-1 April 2018 debt instrument: s. 14A(1B) exempt unless associate (s. 14A(1C))
     if !(d < "2018-04-01") then
       if a then 2 else 0
     -- Pre-1 April 2018: classify using explicit s. 14A(4)/s. 26A(2) maturity & redemption fields if given
-    else if hasKey j "originalMaturityYears" || hasKey j "undated" || hasKey j "earliestRedemptionYears" then
-      let undated := boolField j "undated" false
-      let mat := intField j "originalMaturityYears" 0
-      let hasRed := hasKey j "earliestRedemptionYears"
-      let red := if hasRed then intField j "earliestRedemptionYears" 0 else mat
+    else if TaxKernel.K.«originalMaturityYears».has j || TaxKernel.K.«undated».has j || TaxKernel.K.«earliestRedemptionYears».has j then
+      let undated := TaxKernel.K.«undated».bool j false
+      let mat := TaxKernel.K.«originalMaturityYears».int j 0
+      let hasRed := TaxKernel.K.«earliestRedemptionYears».has j
+      let red := if hasRed then TaxKernel.K.«earliestRedemptionYears».int j 0 else mat
       if d < "2003-03-05" then
         -- s. 14A(4) medium term para (a): >= 5y or undated, cannot be redeemed within 5y
         if (undated || mat >= 5) && (!undated || hasRed) && red >= 5 then 1 else 2
@@ -186,7 +183,7 @@ def treat (j : Lean.Json) : Nat :=
         else 2
     -- Fallback to `term` string when explicit maturity/redemption fields are absent
     else
-      let t := strField j "term" "medium"
+      let t := TaxKernel.K.«term».str j "medium"
       if t == "long" then
         if a && !(d < "2011-03-25") then 2 else if d < "2003-03-05" then 1 else 0
       else if t == "short" then
@@ -196,17 +193,17 @@ def treat (j : Lean.Json) : Nat :=
       else 2
 
 def sumOf (g : CanonGlobal) (k : Nat) : Int :=
-  ((items g).filter (fun j => treat j == k)).foldl (fun s j => s + pos (intField j "amount")) 0
+  ((items g).filter (fun j => treat j == k)).foldl (fun s j => s + pos (TaxKernel.K.«amount».int j)) 0
 
 /-- IRO s. 14A(7): loss on a qualifying debt instrument issued on or after 1 April 2018 cannot be set off
 against assessable profits, so any such loss already deducted in `company.profit` is added back. -/
 def disallowedPost2018Loss (g : CanonGlobal) : Int :=
   (items g).foldl (fun s j =>
-    let d := strField j "issueDate" "2018-04-01"
+    let d := TaxKernel.K.«issueDate».str j "2018-04-01"
     if isQualifyingDebtInstrument j && !(d < "2018-04-01") then
-      let amt := intField j "amount" 0
+      let amt := TaxKernel.K.«amount».int j 0
       let negAmt := if amt < 0 then -amt else 0
-      let expLoss := pos (intField j "loss" 0)
+      let expLoss := pos (TaxKernel.K.«loss».int j 0)
       s + negAmt + expLoss
     else s) 0
 
@@ -242,6 +239,7 @@ def family : Family :=
 private def mkQ (kvs : List (String × Lean.Json)) : Lean.Json := Lean.Json.mkObj kvs
 
 -- Backwards-compatible cases (post-2018, medium, short, long, associate)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2020-06-01"), ("term", "medium"), ("associate", false)]) == 0
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2020-06-01"), ("term", "medium"), ("associate", true)]) == 2
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2015-01-01"), ("term", "medium"), ("associate", false)]) == 1
@@ -251,18 +249,22 @@ private def mkQ (kvs : List (String × Lean.Json)) : Lean.Json := Lean.Json.mkOb
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2012-01-01"), ("term", "long"), ("associate", false)]) == 0
 
 -- s. 14A(4)(g): issued before 1996-05-24 is disqualified
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard treat (mkQ [("amount", 400000), ("issueDate", "1996-05-23"), ("term", "medium")]) == 2
 #guard treat (mkQ [("amount", 400000), ("issueDate", "1996-05-24"), ("term", "medium")]) == 1
 
 -- s. 14A(4)(a): CMU or HK stock exchange listing
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2024-01-01"), ("lodgedCmu", false), ("listedHkStockExchange", false)]) == 2
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2024-01-01"), ("lodgedCmu", false), ("listedHkStockExchange", true)]) == 0
 
 -- s. 14A(4)(b) & (5)(a): credit rating / FS waiver
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2024-01-01"), ("acceptableCreditRating", false)]) == 2
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2024-01-01"), ("acceptableCreditRating", false), ("fsCreditRatingWaiver", true)]) == 0
 
 -- s. 14A(4)(d) & (5)(b): minimum denomination ($500,000 pre-1999-04-01; $50,000 from 1999-04-01)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard treat (mkQ [("amount", 400000), ("issueDate", "1998-06-01"), ("denominationHkd", 400000)]) == 2
 #guard treat (mkQ [("amount", 400000), ("issueDate", "1998-06-01"), ("denominationHkd", 500000)]) == 1
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2024-01-01"), ("denominationHkd", 49999)]) == 2
@@ -270,19 +272,23 @@ private def mkQ (kvs : List (String × Lean.Json)) : Lean.Json := Lean.Json.mkOb
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2024-01-01"), ("denominationHkd", 10000), ("fsMinDenominationHkd", 10000)]) == 0
 
 -- s. 14A(4)(e): issued in HK to >=10 persons or <10 non-associates
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2024-01-01"), ("issuedInHk", false)]) == 2
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2024-01-01"), ("initialHoldersCount", 5), ("initialHoldersNonAssociate", false)]) == 2
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2024-01-01"), ("initialHoldersCount", 5), ("initialHoldersNonAssociate", true)]) == 0
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2024-01-01"), ("initialHoldersCount", 10), ("initialHoldersNonAssociate", false)]) == 0
 
 -- s. 14A(4)(f) & Schedule 6 Part 1
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2024-01-01"), ("schedule6Part1", false)]) == 2
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2024-01-01"), ("scriplessQualifiesIfPhysical", false)]) == 2
 
 -- s. 14A(4A): government common-control carve-out from associate bar (from 2011-03-25)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2024-01-01"), ("associate", true), ("govCommonControlCarveOut", true)]) == 0
 
 -- Explicit s. 14A(4) / s. 26A(2) maturity & redemption windows
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2000-01-01"), ("originalMaturityYears", 4)]) == 2
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2000-01-01"), ("originalMaturityYears", 5)]) == 1
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2015-01-01"), ("originalMaturityYears", 10), ("earliestRedemptionYears", 4)]) == 2
@@ -291,6 +297,7 @@ private def mkQ (kvs : List (String × Lean.Json)) : Lean.Json := Lean.Json.mkOb
 #guard treat (mkQ [("amount", 400000), ("issueDate", "2015-01-01"), ("originalMaturityYears", 2)]) == 1
 
 -- Half-rate & two-tier interaction check
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (halfCharge 400000).due == 33000
 #guard Corporate.cit.citTax { profit := 3000000, exemptIncome := 400000 } == 264000
 #guard Corporate.cit.citTax { profit := 1000000, exemptIncome := 1000000 } == 0

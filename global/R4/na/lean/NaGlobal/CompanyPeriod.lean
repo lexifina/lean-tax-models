@@ -1,4 +1,5 @@
 import NaGlobal.Corporate
+import TaxKernel.Keys
 
 namespace NaGlobal.CompanyPeriod
 open Lean TaxKernel TaxKernel.Global
@@ -11,8 +12,8 @@ def periodDate (record : Json) (key : String) : Except String (Nat × Nat × Nat
 
 def transitional (input : CanonGlobal) : Except String Bool := do
   if input.entity != .company || (NaGlobal.citSec.outsideOf input).isSome then return false
-  let record := input.raw.getObjValD "company"
-  if !(record.getObjVal? "assessmentPeriodStart").isOk && !(record.getObjVal? "assessmentPeriodEnd").isOk then return false
+  let record := input.raw.getObjValD TaxKernel.K.«company».name
+  if !(record.getObjVal? TaxKernel.K.«assessmentPeriodStart».name).isOk && !(record.getObjVal? TaxKernel.K.«assessmentPeriodEnd».name).isOk then return false
   let some (_, statute) := NaGlobal.citSec.pick input | return false
   if !statute.startsWith NaGlobal.citSec.statute then return false
   let (firstYear, firstMonth, firstDay) ← periodDate record "assessmentPeriodStart"

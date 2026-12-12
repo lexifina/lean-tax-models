@@ -1,18 +1,19 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Somalia (Federal Government): income tax of a resident individual, Income Tax Law (Sharciga Canshuurta Dakhliga),
 Law No. 37 of 11 May 2025, tax year 2025
 
 Authority: the Federal Government of Somalia (Mogadishu). Federal member states and Somaliland levy their own taxes;
-they are not modelled. for the federal law text (official copy published by the Ministry of Finance), with the
+they are not modelled. Grade A for the federal law text (official copy published by the Ministry of Finance), with the
 caveat that the law entered into force on signature in May 2025 ("Waxa uu sharcigan dhaqan gelayaa isla marka uu
 Madaxwaynaha J.F.S saxiixo": it enters into force as soon as the President signs) and no transitional rule for the
 2025 tax year was read: the model applies it to the whole year.
 
 Source: "Sh.Lr.37 - SHARCIGA CANSHUURTA DAKHLIGA" (Ministry of Finance, mof.gov.so/sites/default/files/Publications/,
-copy of 2025-10-01; 146-page scan in Somali, OCR with tesseract eng, the table checked against the page
-image of p. 137 (law p. 114)). Cover: "SHARCI LR.37 TAARIIKH: 11-DA MAAJO
+Internet Archive capture 2025-10-01; 146-page scan in Somali, OCR with tesseract eng, the table checked against the page
+image of p. 137 (law p. 114); `so/law/sharciga_cashuurta_dakhliga_37.pdf`). Cover: "SHARCI LR.37 TAARIIKH: 11-DA MAAJO
 2025". First Schedule ("JADWALKA KOWAAD: BOQOLLEYDA CANSHUURTA (TAX RATES) (Qodobka 9)"), para. 1(1) "Rates of Income
 Tax for Individuals", resident individual, annual taxable income:
   1. "Dakhliga aan ka badnayn $1,200 USD" (not exceeding $1,200): "Wax canshuur ah lagama rabo" (no tax);
@@ -22,8 +23,14 @@ Tax for Individuals", resident individual, annual taxable income:
   4. "Dakhliga ka badan $18,000 USD": "$1,788 USD oo lagu daray boqolkiiba siddeed iyo toban (18%)" of the excess over
      $18,000.
 Row 4's printed $1,788 is not row 3 at $18,000 (288 + 12 % x 12,000 = 1,728): read literally the tax jumps by $60 at
-$18,001 (FINDINGS F1). Model default: the printed table (`soBandReading: true` gives the band-consistent reading with
-1,728). Para. 1(2): residents under 18 taxed at a flat 20 % (modelled 4 Dec 2026 for an adult record aged under 18); para. 1(4):
+$18,001 (FINDINGS F1). Resolved by the Ministry of Finance's own manual for this Law (readings.json SO-1): "SOMALIA INCOME
+TAX MANUAL For the Income Tax Law 2025 & Income Tax Regulations 2025, November 2025", Revenue Directorate, Tax Policy and
+Legal Division (`so/law/mof_income_tax_manual_2025-11.pdf`, sha256 375e9f42…), s. X(4): "The PIT rate of tax for
+resident shall be per annum USD 0-1,200: 0% / per annum USD >1,200 - 6,000: 6% / per annum USD >6,000 - 18,000: 12% /
+per annum >USD 18,000: 18%", and Example 3 (chargeable income USD 18,000): "First USD 1,200 0% = 0 / Next USD 4,800 6%
+= 288 / Next USD 12,000 12% = 1,440 / Total tax liability = USD 1,728"; Examples 4-5 tax the part above USD 18,000 on
+top of that 1,728. Model default (from 11 Dec 2026): the band-consistent reading ($1,728 + 18 % above $18,000);
+`soBandReading: false` gives the printed table ($1,788 + 18 %). Para. 1(2): residents under 18 taxed at a flat 20 % (modelled 4 Dec 2026 for an adult record aged under 18); para. 1(4):
 non-residents 18 % flat. Currency: the law is in US dollars (USD), so the model is in USD.
 -/
 
@@ -32,6 +39,9 @@ open TaxKernel
 
 /-- First Schedule para. 1(1) as a band schedule (the reading consistent with row 3). -/
 def sched : Schedule := Schedule.ofList [(0, 0), (1200, 600), (6000, 1200), (18000, 1800)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- The printed column (in ticks): rows 3 and 4 with their printed fixed amounts. -/
 def printedTicks (x : Int) : Int :=
   if x ≤ 1200 then 0
@@ -63,8 +73,18 @@ def taxWithGain (f : Int → Int) (other gain : Int) : Int :=
 
 /- Employment 12,000 and a gain of 10,000: 1,728 at 18,000, then 15 % of 4,000 = 600: 2,328 (the printed table on
 22,000 alone would give 2,508). Employment 30,000 and a gain of 5,000: 1,728 + 15 % x 5,000 + 18 % x 12,000 = 4,638. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxWithGain taxPrinted 12000 10000 = 2328 ∧ taxPrinted 22000 = 2508
 #guard taxWithGain taxPrinted 30000 5000 = 4638
+
+-- provenance: independent (Ministry of Finance, Income Tax Manual, November 2025, Examples 3-5, s. X; so/law)
+/- Example 3: USD 13,000 employment + USD 5,000 gain = 18,000: "Total tax liability = USD 1,728". Example 4: 15,000 +
+5,000: 18,000 at the progressive rates (1,728) + "Tax on excess = USD 2,000 × 15% = USD 300". Example 5: 25,000 + 5,000:
+1,728 + "USD 5,000 * 15% = USD 750" + "USD 7,000 *18% = USD 1,260". And without a gain, at USD 20,000: 1,728 + 18 % of
+2,000 under the manual's rates (the default), 1,788 + 360 under the printed row 4. -/
+#guard taxWithGain taxBand 13000 5000 = 1728 ∧ taxWithGain taxBand 15000 5000 = 1728 + 300 ∧
+  taxWithGain taxBand 25000 5000 = 1728 + 750 + 1260
+#guard taxBand 18000 = 1728 ∧ taxBand 20000 = 1728 + 360 ∧ taxPrinted 20000 = 1788 + 360
 
 /-- Law No. 37 of 2025, First Schedule art. 5(1)(t)(i): "haddii ay tahay faa'idada saamiga (dividend), waxaa lagu
 canshuurayaa boqolkiiba shan (5%)" (a dividend is taxed at 5 %), withheld by the payer (art. 91). Ministry of Finance
@@ -74,10 +94,11 @@ dividends again as chargeable income". `dividends` is read as dividends of resid
 individuals; the tax is on the gross dividend and stays outside the First Schedule para. 1 scale. -/
 def dividendTax (d : Int) : Int := divR .down (500 * pos d) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dividendTax 20000 = 1000 ∧ dividendTax 0 = 0 ∧ dividendTax (-500) = 0
 
 def out (c : Canon) : Out :=
-  let band := (c.bool? "soBandReading").getD false
+  let band := (c.bool? "soBandReading").getD true
   let f := if band then taxBand else taxPrinted
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -104,10 +125,12 @@ def out (c : Canon) : Out :=
       "Federal Member State and Somaliland taxes not modelled"])
 
 def country : Country := { code := "SO", name := "Somalia (federal Income Tax Law No. 37 of 2025)", currency := "USD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Row 3's printed $288 is exactly row 2 at $6,000: -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxBand 6000 = 288 ∧ taxPrinted 6000 = 288
 /- Row 4's printed $1,788 is $60 more than the bands give at $18,000 ($1,728): the printed table jumps by $60 at $18,001. -/
 #guard taxBand 18000 = 1728 ∧ taxPrinted 18000 = 1728 ∧ taxPrinted 18001 = 1788

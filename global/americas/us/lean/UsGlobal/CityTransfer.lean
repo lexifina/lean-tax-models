@@ -1,5 +1,7 @@
 import UsGlobal.Pit
 import UsGlobal.Transfers
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Real property transfer taxes on the whole consideration: Santa Monica, Berkeley, New Jersey graduated percent fee
@@ -34,7 +36,7 @@ Jersey). A record without one of these regions, or of another year than 2026, is
 namespace UsGlobal.CityTransfer
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 
-def facts (g : CanonGlobal) (i : Nat) : Json := (arrField g.raw "purchases").getD i Json.null
+def facts (g : CanonGlobal) (i : Nat) : Json := (TaxKernel.K.«purchases».arr g.raw).getD i Json.null
 
 /-- Santa Monica city tax, per $1,000 of the whole value: $3 under $5,000,000, $6 to $7,999,999.99, $56 from $8,000,000. -/
 def smCity (p : Int) : Int :=
@@ -49,7 +51,7 @@ from 1 January 2021), for each $500 or fractional part thereof of the whole valu
 to $250,000; $3.40 above $250,000 and under $1,000,000; $3.75 from $1,000,000 and under $5,000,000; $11.25 from
 $5,000,000 and under $10,000,000; $27.50 from $10,000,000 and under $25,000,000; $30.00 from $25,000,000 (sf.gov
 "Transfer tax", rates in force in 2026; the November 2026 Prop I, which would have split the two top rates into two
-taxes of the same total, failed 48-52). Maintainer, 2026-12-01. -/
+taxes of the same total, failed 48-52). reviewer, 2026-12-01. -/
 def sfPer500Cents (p : Int) : Int :=
   if p ≥ 25000000 then 3000 else if p ≥ 10000000 then 2750 else if p ≥ 5000000 then 1125
   else if p ≥ 1000000 then 375 else if p > 250000 then 340 else if p > 100 then 250 else 0
@@ -64,7 +66,7 @@ def njGradBp (c : Int) : Int :=
 def njGrad (c : Int) : Int := divR .down (pos c * njGradBp c) BP
 
 /-- Conforming general-law city documentary transfer tax (Cal. Rev. & Tax. Code § 11911(b),
-    copy, SHA256
+    held copy `global/americas/us/law/rtc_11911.txt`, SHA256
     `84d6de85b847c274b60de11a8cd8e24df38c6f964ff972e0e35cc55cd1213992`): one-half of the
     $0.55 county rate ($0.275 per $500 or fractional part thereof when consideration exceeds $100). -/
 def laConformingCityDtt (p : Int) : Int :=
@@ -78,8 +80,8 @@ def laConformingCityDtt (p : Int) : Int :=
 def laCountyDttAfterCredit (p : Int) : Int :=
   UsGlobal.Transfers.countyDtt p - laConformingCityDtt p
 
-/-- City of Culver City real property transfer tax (CCMC § 3.08.400(A), Measure RE, copy
-    SHA256
+/-- City of Culver City real property transfer tax (CCMC § 3.08.400(A), Measure RE, held copy
+    `exchange/law/US/culver_rptt_measure_re.pdf`, SHA256
     `09e9cef875b925d91ef26a321c46b5281ccdae1336ac6f4766ebd8158821745d`).
     Charter city tax not in conformity with R&TC Part 6.7 (no § 11911(c) credit against LA County DTT).
     Marginal tiers when consideration exceeds $100: "0.45% of the amount of consideration or value
@@ -100,12 +102,12 @@ def culverCity (p : Int) : Int :=
 def laTransferHhCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := g.household.raw
-  match h.getObjVal? "caLaTransfer" with
+  match h.getObjVal? TaxKernel.K.«caLaTransfer».name with
   | .ok obj =>
-    let p := let v := pos (intField obj "transferConsideration" 0); if v > 0 then v else pos (intField obj "price" 0)
+    let p := let v := pos (TaxKernel.K.«transferConsideration».int obj 0); if v > 0 then v else pos (TaxKernel.K.«price».int obj 0)
     if p ≤ 100 then [] else
-    let city := (strField obj "city" "").toLower
-    let conforming := boolField obj "conformingCity"
+    let city := (TaxKernel.K.«city».str obj "").toLower
+    let conforming := TaxKernel.K.«conformingCity».bool obj
     if city == "culver city" then
       [charge .transactions "Documentary transfer tax (LA County, Culver City sale)" p id UsGlobal.Transfers.countyDtt
          (level := .local)
@@ -127,7 +129,7 @@ def laTransferHhCharges (g : CanonGlobal) : List Charge :=
   | _ => []
 
 def isSeller (j : Json) : Bool :=
-  let r := strField j "propertySaleRole"
+  let r := TaxKernel.K.«propertySaleRole».str j
   r == "seller" || r == "grantor"
 
 def cityF : Family :=
@@ -173,7 +175,7 @@ def njGradF : Family :=
       if g.year != 2026 then [] else
       g.purchases.zipIdx.flatMap fun (p, i) =>
         let j := facts g i
-        if !(p.kind.isRealEstate && p.region == "NJ" && boolField j "residential" && isSeller j) || njGrad p.price == 0 then [] else
+        if !(p.kind.isRealEstate && p.region == "NJ" && TaxKernel.K.«residential».bool j && isSeller j) || njGrad p.price == 0 then [] else
         [charge .transactions "New Jersey graduated percent fee (seller)" p.price id njGrad
            (event := s!"purchase {i + 1}") (level := .state)
            (statute := s!"N.J.S.A. 46:15-7.2 (from 2025-07-10; NJ Treasury realty page): {njGradBp p.price} bp of the total consideration, Class 2 residential, paid by the seller")] }
@@ -182,12 +184,13 @@ def families : List Family := [cityF, njGradF]
 
 def notes (g : CanonGlobal) : List String :=
   when (g.purchases.any fun p => p.kind.isRealEstate && (p.region == "CA-SM" || p.region == "CA-BK" || p.region == "CA-SF" || p.region == "NJ") && g.year != 2026)
-    "4400 incomplete: Santa Monica, Berkeley, San Francisco and New Jersey graduated transfer taxes are modelled for 2026 only"
+    "4400 grade C: Santa Monica, Berkeley, San Francisco and New Jersey graduated transfer taxes are modelled for 2026 only"
   ++ when (g.year == 2026 && g.purchases.any fun p => p.kind.isRealEstate && p.region == "CA-BK")
     "4400: Berkeley transfer tax without the Alameda County documentary transfer tax and the seismic / home-hardening rebates"
   ++ when (g.year == 2026 && g.purchases.any fun p => p.kind.isRealEstate && p.region == "CA-SM")
     "4400: Santa Monica transfer tax without the affordable-housing exemption"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard smCity 4999999 == 14999
 #guard smCity 5000000 == 30000
 #guard smCity 7999999 == 47999
@@ -204,6 +207,7 @@ def notes (g : CanonGlobal) : List String :=
 #guard njGrad 3500001 == 122500
 #guard njGrad 3500000 == 105000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard laConformingCityDtt 800000 == 440
 #guard laCountyDttAfterCredit 800000 == 440
 #guard culverCity 800000 == 3600

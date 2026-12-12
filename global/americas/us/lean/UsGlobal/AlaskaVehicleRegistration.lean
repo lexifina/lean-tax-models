@@ -1,10 +1,12 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Alaska biennial vehicle registration fee and municipal motor vehicle registration tax, 2026
-(AS 28.10.421, 28.10.431)
+(AS 28.10.421, 28.10.431) 
 
-Official text read (akleg.gov/basis/statutes.asp, print view, read 4 Dec 2026):
+Official text read (akleg.gov/basis/statutes.asp, print view, read 4 Dec 2026 from the laptop route):
 * AS 28.10.421 (sha256 24c6205af89e296b): "(b) The biennial registration fees under this subsection are imposed within
   the following classifications for (1) a vehicle not exceeding 10,000 pounds unladen weight ... that is a
   (A) passenger vehicle, low-speed vehicle, pick-up truck, truck, or van not used or maintained for the transportation
@@ -36,27 +38,28 @@ def regTax (year modelYear : Int) : Int :=
   let tbl : List Int := [121, 99, 77, 55, 39, 28, 19, 16]
   if k ≤ 1 then 121 else tbl.getD ((min k 8 - 1).toNat) 16
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regTax 2026 2026 == 121
 #guard regTax 2026 2023 == 55
 #guard regTax 2026 2010 == 16
 
 def charges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-  let topAssets := match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []
-  let hhAssets := match (g.raw.getObjValD "household").getObjValD "assets" with | .arr a => a.toList | _ => []
+  let topAssets := match g.raw.getObjValD TaxKernel.K.«assets».name with | .arr a => a.toList | _ => []
+  let hhAssets := match (g.raw.getObjValD TaxKernel.K.«household».name).getObjValD TaxKernel.K.«assets».name with | .arr a => a.toList | _ => []
   (topAssets ++ hhAssets).zipIdx.flatMap fun (a, i) =>
-    if strField a "kind" != "vehicle" || strField a "region" != "AK" || !boolField a "akRegistrationDue" true then [] else
-    if boolField a "commercial" || !has a "modelYear" then [] else
-    let fee : Int := 100 + (if boolField a "akInPersonRegistration" then 10 else 0)
-    let tax : Int := if boolField a "akMunicipalRegistrationTax" then regTax 2026 (intField a "modelYear") else 0
+    if TaxKernel.K.«kind».str a != "vehicle" || TaxKernel.K.«region».str a != "AK" || !TaxKernel.K.«akRegistrationDue».bool a true then [] else
+    if TaxKernel.K.«commercial».bool a || !TaxKernel.K.«modelYear».has a then [] else
+    let fee : Int := 100 + (if TaxKernel.K.«akInPersonRegistration».bool a then 10 else 0)
+    let tax : Int := if TaxKernel.K.«akMunicipalRegistrationTax».bool a then regTax 2026 (TaxKernel.K.«modelYear».int a) else 0
     [flatCharge .useOfGoods "Alaska vehicle registration fee (biennial)" fee (event := s!"asset {i + 1}") (level := .state)
       (statute := s!"AS 28.10.421(b)(1)(A), (a)(2): passenger vehicle biennial registration 100{if fee > 100 then " + 10 in person" else ""}; 2026")] ++
     (if tax == 0 then [] else
       [flatCharge .useOfGoods "Alaska vehicle registration tax (municipal, biennial)" tax (event := s!"asset {i + 1}") (level := .local)
-        (statute := s!"AS 28.10.431(b)(2): model year {intField a "modelYear"}, year {regTax 2026 (intField a "modelYear")} dollars by age; municipality elected the tax; 2026")])
+        (statute := s!"AS 28.10.431(b)(2): model year {TaxKernel.K.«modelYear».int a}, year {regTax 2026 (TaxKernel.K.«modelYear».int a)} dollars by age; municipality elected the tax; 2026")])
 
 def family : Family :=
-  { name := "1349 Alaska vehicle registration fee and registration tax 2026 (us1)",
+  { name := "1349 Alaska vehicle registration fee and registration tax 2026",
     covers := [],
     run := fun _ g _ => charges g }
 

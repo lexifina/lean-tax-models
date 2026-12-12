@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Sri Lanka: income tax of a resident individual, year of assessment 2025/26 (1 April 2025 - 31 March 2026)
@@ -26,8 +27,12 @@ Rs. 2,500,000 Rs. 420,000 plus 36% of the amount in excess of Rs. 2,500,000". -/
 def sched : Schedule :=
   Schedule.ofList [(0, 600), (1000000, 1800), (1500000, 2400), (2000000, 3000), (2500000, 3600)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /- The printed fixed amounts (60,000 / 150,000 / 270,000 / 420,000) are the band sums. -/
 def cum (x : Int) : Int := sched.ticks x / BP
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cum 1000000 = 60000 ∧ cum 1500000 = 150000 ∧ cum 2000000 = 270000 ∧ cum 2500000 = 420000
 
 /-- Fifth Schedule para 2 (a)(v), added by Act No. 2 of 2025 s. 5 (3): personal relief "Rs. 1,800,000, for each year of
@@ -64,7 +69,7 @@ structure PersonOut where
 
 def person (wages se pension rent interest div gains donation : Int) : PersonOut :=
   -- IRA ss. 7 (2)-(3), 19 (4) (b)-(c): "unrelieved losses from an investment shall be deducted only in calculating income from an investment".
-  -- IRD consolidation through 31 March 2025, SHA256 1f0c6f5844a53e4f87d5e69837c51d204a3a37b0659facc92cab7ab7bf67f46c.
+  -- IRD consolidation through 31 March 2025, held lk_ira_cons2025_ird_wb20260308.pdf, SHA256 1f0c6f5844a53e4f87d5e69837c51d204a3a37b0659facc92cab7ab7bf67f46c.
   -- YA 2025/26 and 2026/27: Act No. 11 of 2026 leaves ss. 7 and 19 unchanged; final dividends and investment-asset gains are separate (ss. 7 (3), 19 (5)).
   let investment := pos (rent + interest)
   let assess := wages + se + pension + investment
@@ -92,6 +97,7 @@ def compute (c : Canon) : Out :=
 
 def country : Country :=
   { code := "LK", name := "Sri Lanka (year of assessment 2025/26)", currency := "LKR", year := "2025/26", compute := compute }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

@@ -1,5 +1,7 @@
 import MkGlobal.Residence
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MkGlobal.PracticeReceipts
 open Lean TaxKernel TaxKernel.Global
@@ -12,33 +14,33 @@ private structure Receipt where
   paymentClass : String
 
 private def recipient (record : Json) (person : Nat) : Bool :=
-  (propVal record "person").all (fun value => value.getNat?.toOption == some person)
+  (TaxKernel.K.«person».propVal record).all (fun value => value.getNat?.toOption == some person)
 
 private def readReceipt (g : CanonGlobal) (person : Nat) (record : Json) : Except String Receipt := do
-  let amount ← (record.getObjVal? "amount" >>= Json.getNat?).mapError
+  let amount ← (record.getObjVal? TaxKernel.K.«amount».name >>= Json.getNat?).mapError
     (fun _ => "payment must be stated in nonnegative whole denars")
   if !recipient record person then throw "recipient index must be a nonnegative integer"
-  let some adult := (arrField g.household.raw "adults")[person]? | throw "individual recipient is missing"
-  if readKey adult "resident" readBoolVal != .flag true then throw "individual residence is not established"
-  let paymentClass := strField record "paymentClass"
-  let payerClass := strField record "payer"
+  let some adult := (TaxKernel.K.«adults».arr g.household.raw)[person]? | throw "individual recipient is missing"
+  if TaxKernel.K.«resident».readFlag adult != .flag true then throw "individual residence is not established"
+  let paymentClass := TaxKernel.K.«paymentClass».str record
+  let payerClass := TaxKernel.K.«payer».str record
   if !((paymentClass == "pupilTraining" && payerClass == "employer") ||
       (paymentClass == "studentInstruction" && payerClass == "institution")) then
     throw "a documented academic placement and payer class are not established"
-  if strField record "amountBasis" != "gross" ||
-      readKey record "includedInPayroll" readBoolVal != .flag false then
+  if TaxKernel.K.«amountBasis».str record != "gross" ||
+      TaxKernel.K.«includedInPayroll».readFlag record != .flag false then
     throw "gross compensation separate from payroll is not established"
-  let payer := strField record "payerRef"
-  if payer.trimAscii.isEmpty || readKey record "payerResident" readBoolVal != .flag true then
+  let payer := TaxKernel.K.«payerRef».str record
+  if payer.trimAscii.isEmpty || TaxKernel.K.«payerResident».readFlag record != .flag true then
     throw "an identified domestic payer is not established"
-  match readKey record "foreign" readBoolVal with
+  match TaxKernel.K.«foreign».readFlag record with
   | .absent | .flag false => pure ()
   | _ => throw "foreign practice receipts and credits are not computed"
-  if (propVal record "withheld").any (fun value => value.getNat?.toOption != some 0) then
+  if (TaxKernel.K.«withheld».propVal record).any (fun value => value.getNat?.toOption != some 0) then
     throw "prior withholding and credits are not computed"
   let (year, month, _) ← MkGlobal.Residence.dateParts record "date"
-  let period := strField record "trainingMonth"
-  let date := strField record "date"
+  let period := TaxKernel.K.«trainingMonth».str record
+  let date := TaxKernel.K.«date».str record
   if year != g.year || period.splitOn "-" != (date.splitOn "-").take 2 then
     throw "training and payment must be in the same month of the rule year"
   return { amount, month, period, payer, paymentClass }
@@ -60,13 +62,13 @@ private def monthCharge (person : Nat) (receipts : List Receipt) : Except String
     (statute := "PIT Act arts. 11(1), 12 point 14, 15(1) point 8, 16(1) point 11, 80(1) point 1, 84, 92"))
 
 private def resolve (g : CanonGlobal) : List Charge × List String := Id.run do
-  let records := (arrField g.raw "incomes").toList
+  let records := (TaxKernel.K.«incomes».arr g.raw).toList
   if g.entity != .household || !([2025, 2026].contains g.year) || records.length != g.incomes.length then
     return ([], [])
   let active := (g.incomes.zip records).filter fun (_, record) =>
-    strField record "kind" == "practiceCompensation" &&
-    (record.getObjVal? "amount" >>= Json.getNat?).toOption != some 0
-  let (internships, academic) := active.partition fun (_, record) => strField record "paymentClass" == "statutoryInternship"
+    TaxKernel.K.«kind».str record == "practiceCompensation" &&
+    (record.getObjVal? TaxKernel.K.«amount».name >>= Json.getNat?).toOption != some 0
+  let (internships, academic) := active.partition fun (_, record) => TaxKernel.K.«paymentClass».str record == "statutoryInternship"
   let mut notes := internships.map fun (income, _) =>
     s!"MK practice recipient {income.person + 1}: statutory internship contributions and advance are not computed"
   let mut charges := []

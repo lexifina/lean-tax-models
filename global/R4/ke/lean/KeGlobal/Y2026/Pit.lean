@@ -1,13 +1,15 @@
 import KeTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Kenya 2026: income tax (PAYE) of a resident individual and the employee NSSF contribution
 
 PAYE bands, personal relief 28,800, SHIF 2.75 % and AHL 1.5 % unchanged per KRA's official Finance Act 2026 summary
-(pit, B; Act text not read). NSSF Act 2013 (Cap. 258) Third Schedule, year 4 from February 2026 (NSSF
+(research ke.json pit, B; Act text not read). NSSF Act 2013 (Cap. 258) Third Schedule, year 4 from February 2026 (NSSF
 notice to employers, A; NSSF statement of 4.6.2026: in force): LEL 9,000, UEL 108,000 a month (Tier I 540 + Tier II
 5,940); January 2026 is still year 3 (LEL 8,000, UEL 72,000). `out26` is the 1.x `KeTax.out` with that month split
 (the input `nssfUEL` still wins for every month; `"w5Contrib": false` keeps Tier I only, at the LEL of each month).
-(fifth session). -/
+Builder 3 (fifth session). -/
 
 namespace KeGlobal.Y2026.Pit
 open TaxKernel KeTax
@@ -21,7 +23,7 @@ def nssfMonth4 (uel m : Int) : Int := pct nssfRate (min (pos m) (max nssfLEL4 ue
 entitled to a tax relief in this Act referred to as the personal relief." An adult with `resident = false` gets no
 personal relief (in force throughout 2026; the Head B bands are the same). -/
 def adultNonResident (j : Lean.Json) : Bool :=
-  match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false
+  match j.getObjVal? TaxKernel.K.«resident».name with | .ok (.bool false) => true | _ => false
 
 def person26 (uelIn : Option Int) (a : Adult) (w5 : Bool) (relief : Bool := true) (pen : Int := 0)
     (don : Int := 0) : Person :=
@@ -46,7 +48,7 @@ def person26 (uelIn : Option Int) (a : Adult) (w5 : Bool) (relief : Bool := true
 def out26 (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let uelIn := c.int? "nssfUEL"
-  let js := arrField c.raw "adults"
+  let js := TaxKernel.K.«adults».arr c.raw
   let ps := c.adults.zipIdx.map (fun (a, i) =>
     person26 uelIn a w5 (match js[i]? with | some j => !adultNonResident j | none => true)
       (if i = 0 then c.pensionContributions else 0) (if i = 0 then c.charitable else 0))
@@ -74,20 +76,23 @@ def k26 : Country :=
     computeWith := fun _ c => out26 c }
 
 def evidence : String :=
-  "Income Tax Act Head B bands, relief 28,800, SHIF 2.75 %, AHL 1.5 % unchanged per KRA's Finance Act 2026 summary (B); NSSF Third Schedule year 4 from February 2026: LEL 9,000, UEL 108,000 (NSSF notice); Y2026/Pit.lean"
+  "Income Tax Act Head B bands, relief 28,800, SHIF 2.75 %, AHL 1.5 % unchanged per KRA's Finance Act 2026 summary (B); NSSF Third Schedule year 4 from February 2026: LEL 9,000, UEL 108,000 (NSSF notice, A); Y2026/Pit.lean (builder 3)"
 
 /- Year 4 top: 6 % of 108,000 = 6,480 a month (year 3: 4,320); 50,000 a month: 3,000 in both. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nssfMonth4 nssfUELYear4 200000 = 6480 ∧ nssfMonth nssfUELYear3 200000 = 4320
 #guard nssfMonth4 nssfUELYear4 50000 = 3000 ∧ nssfMonth nssfUELYear3 50000 = 3000
 /- Tier I only: LEL 9,000 (540) against 8,000 (480). -/
 #guard nssfMonth4 nssfLEL4 100000 = 540 ∧ nssfMonth nssfLEL 100000 = 480
 def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 2400000 }] }
 /- 200,000 a month: 2026 = 4,320 (January, year 3) + 11 x 6,480 = 75,600; 2025 = 2,160 (January, year 2) + 11 x 4,320 = 49,680. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hHi).employeeSocial = 75600 + 66000
 #guard (person26 none { age := 40, wages := 2400000 } true).nssf = 75600 ∧ (person nssfUELYear3 { age := 40, wages := 2400000 } true).nssf = 49680
 /- The tax moves with the deduction (pension cap 360,000 not reached): taxable 2,400,000 - 75,600 - SHIF - AHL. -/
 #guard (person26 none { age := 40, wages := 2400000 } true).taxable + 75600 = (person nssfUELYear3 { age := 40, wages := 2400000 } true).taxable + 49680
 /- 50,000 a month: 36,000 in 2026 (12 x 3,000); 2025 had January at year 2 (2,160): 35,160. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person26 none { age := 40, wages := 600000 } true).nssf = 36000 ∧ (person nssfUELYear3 { age := 40, wages := 600000 } true).nssf = 35160
 /- 30,000 a month (below every UEL): equal in both years. -/
 #guard (person26 none { age := 40, wages := 360000 } true).tax = (person nssfUELYear3 { age := 40, wages := 360000 } true).tax ∧
@@ -96,6 +101,7 @@ def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 2400000 }] }
 def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
 def hNR : Canon := { id := "n", adults := [{ age := 40, wages := 1200000 }], raw := rawNR }
 def hR : Canon := { id := "r", adults := [{ age := 40, wages := 1200000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hNR).incomeTax = (k26.computeWith [] hR).incomeTax + 28800
 
 end KeGlobal.Y2026.Pit

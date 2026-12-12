@@ -1,4 +1,5 @@
 import BdGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Bangladesh 2025: stamp duty on conveyances (4400); holding tax not reached
@@ -11,6 +12,9 @@ open TaxKernel TaxKernel.Global
 
 def duty0 : TransferDuty :=
   { name := "Stamp duty on conveyances (1.5 %)", sched := Schedule.flat 150, kinds := [.home, .realEstate, .land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem duty0_valid : TaxKernel.Global.TransferDuty.wf duty0 = true := by decide
 
 def fam0 : Family :=
   { name := "4400 transfer duties on property", covers := [.transactions],
@@ -26,6 +30,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard duty0.amount { kind := .land, price := 1000000 } == 15000
 
 end BdGlobal.Property

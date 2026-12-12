@@ -1,7 +1,7 @@
 import NoGlobal.Y2026.Pit.Person
 import NoGlobal.OwnerIncome
 
--- Copied from the vendored 1.x `NOTax/Years.lean` (namespace NOTax26); only the
+-- Copied from the vendored 1.x `NOTax/Years.lean` by y2026/tools/pit_copy.py (namespace NOTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # NOTax26.Years: the income years 2023 and 2024 (round 3, 2026-11-19)
@@ -56,7 +56,7 @@ structure YP where
   ipsCap : Int := ipsMax
 
 /-- 2022 (round 4): Stortingets skattevedtak for inntektsåret 2022 (Lovdata STV/forskrift/2021-12-14-3571,
-): § 3-1 "1,7 pst. ... 190 350 kroner, 4,0 pst. ... 267 900 kroner, 13,4 pst. ... 643 800
+`refs/stv/stv2022.txt`): § 3-1 "1,7 pst. ... 190 350 kroner, 4,0 pst. ... 267 900 kroner, 13,4 pst. ... 643 800
 kroner, ... 16,4 pst. ... 969 200 kroner, ... 17,4 pst. ... 2 000 000 kroner"; § 3-2 "ellers: 8,65 pst."; § 3-8
 "maksimum 2,40 pst." (fylke), "maksimum 10,95 pst." (kommune); § 6-1 "ikke settes lavere enn 31 800 kroner og ikke
 høyere enn 109 950 kroner", pensions "4 000" / "90 800"; § 6-3 "58 250 kroner"; § 6-4 147 450 / 135 550; § 6-5
@@ -106,8 +106,8 @@ perioden 1. januar 2023 til 28. februar 2023": 2 × 4 373 = 8 746 kroner for a s
 2023; none in 2024 (no § 6-6 in SV 2024). Added to the person's deductions in alminnelig inntekt. -/
 def saerfradragEnslig (y : Nat) : Int := if y = 2022 then 12 * 4373 else if y = 2023 then 2 * 4373 else 0
 
--- Y2026
-/-- 2026 (y2026 S3; pit and RESEARCH_ERRATA 2026-11-22 no pit): Skattevedtak 2026
+-- Y2026 (builder 2)
+/-- 2026 (y2026 S3; research no.json pit and RESEARCH_ERRATA 2026-11-22 no pit, reviewer C2): Skattevedtak 2026
 (FOR-2025-12-18-2747) § 3-1 trinnskatt 1,7 / 4,0 / 13,7 / 16,8 / 17,8 % from 226 100 / 318 300 / 725 050 / 980 100 /
 1 467 200; § 3-2 fellesskatt 8,25 %: “For personlig skattepliktig og dødsbo ellers: 8,25 pst.” (alminnelig inntekt 22 % in all); § 6-1 minstefradrag caps: lønn "Minstefradrag i lønnsinntekt mv. etter skatteloven § 6-32 første ledd bokstav a
 skal ikke settes høyere enn 95 700 kroner"; pensjon "Minstefradrag i pensjonsinntekt etter skatteloven § 6-32 første
@@ -147,7 +147,7 @@ def yp2026 : YP :=
     ipsCap := 25000 }
 
 def ypFor (y : Nat) : Option YP := if y = 2022 then some yp2022 else if y = 2023 then some yp2023 else if y = 2024 then some yp2024
-  -- Y2026
+  -- Y2026 (builder 2)
   else if y = 2026 then some yp2026 else none
 
 def minstY (q : YP) (wages pension : Int) : Int :=

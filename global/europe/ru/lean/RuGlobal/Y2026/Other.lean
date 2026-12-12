@@ -1,8 +1,10 @@
 import RuGlobal.Other
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
-/-! # Russia 2026: транспортный налог, Moscow (entry 7)
+/-! # Russia 2026: транспортный налог, Moscow (builder 5, research I c2025/ru.json entry 7)
 
-Закон г. Москвы от 09.07.2008 N 33 ст. 2 (law of 13.11.2024 N 21, enacted 13.11.2024; mos.ru ред. 01.11.2025): for
+Закон г. Москвы от 09.07.2008 N 33 ст. 2 (law of 13.11.2024 N 21, enacted 13.11.2024; mos.ru ред. 01.11.2025, A): for
 2026 cars 14 / 31 / 35 / 50 / 75 / 75 / 150 руб. per л.с. (to 100 / 125 / 150 / 200 / 225 / 250 / above), motorcycles
 9 / 19 / 50 (to 20 / 35 / above); same reading of kW as in 2025. -/
 
@@ -21,7 +23,7 @@ def tn26 : List VehicleTax :=
    tnRule "motorcycle" 14 25 19 "Закон г. Москвы N 33 ст. 2, мотоциклы и мотороллеры свыше 20 до 35 л.с.: в 2026 году 19 руб./л.с.",
    tnRule "motorcycle" 25 (-1) 50 "Закон г. Москвы N 33 ст. 2, мотоциклы и мотороллеры свыше 35 л.с.: в 2026 году 50 руб./л.с."]
 
-/-- (2026-11-26, audit CODE3 row 6): the horsepower fact of an asset record (`engineHp`), read as `tnCharge25`
+/-- ENG9 (2026-11-26, audit CODE3 row 6): the horsepower fact of an asset record (`engineHp`), read as `tnCharge25`
 reads it for 2025, at the 2026 rates of the same article (the bands of `tn26`: 14 / 31 / 35 / 50 / 75 / 75 / 150
 руб. per л.с.). Without the fact nothing changes. -/
 def tnHpRate26 (hp : Int) : Int :=
@@ -29,13 +31,13 @@ def tnHpRate26 (hp : Int) : Int :=
   if hp ≤ 200 then 50 else if hp ≤ 225 then 75 else if hp ≤ 250 then 75 else 150
 
 def tnExactHp26 (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
-  let hp := intField (tnRawAssetVehicle g k) "engineHp" (-1)
+  let hp := TaxKernel.K.«engineHp».int (tnRawAssetVehicle g k) (-1)
   g.year == 2026 && 0 < hp && v.kind == "car" && v.region == "77" && v.fuel == .petrol &&
     0 ≤ v.value && v.value < 10000000
 
 def tnCharge26 (g : CanonGlobal) (v : Vehicle) (k : Nat) : List Charge :=
   if tnExactHp26 g v k then
-    let hp := intField (tnRawAssetVehicle g k) "engineHp" (-1)
+    let hp := TaxKernel.K.«engineHp».int (tnRawAssetVehicle g k) (-1)
     [charge .useOfGoods "транспортный налог (Москва)" hp (fun x => x)
       (fun x => x * tnHpRate26 hp * Int.ofNat v.months / 12)
       (event := s!"vehicle {k + 1} ({v.source})") (level := .state)
@@ -57,6 +59,7 @@ def tnDue (vs : List VehicleTax) (y : Nat) (v : Vehicle) : List Int := (vs.filte
 
 -- changed bands: 73 kW: 14 x 99,25 = 1 389 (2025: 1 290); 74 kW: 31 x 100,61 = 3 118 (2 817); 150 kW (203,94 hp):
 -- 75 x = 15 295 (72 x = 14 683); unchanged: 111 kW 7 545 both years; motorcycle 15 kW: 19 x 20,39 = 387 (346)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tnDue tn26 2026 { kind := "car", engineKw := 73, fuel := .petrol, firstRegYear := 2020 } == [1389]
 #guard tnDue tn26 2026 { kind := "car", engineKw := 74, fuel := .petrol, firstRegYear := 2020 } == [3118]
 #guard tnDue tn26 2026 { kind := "car", engineKw := 150, fuel := .petrol, firstRegYear := 2020 } == [15295]

@@ -1,7 +1,9 @@
 import Lean.Data.Json
 import UkGlobal.Y2026.Pit.Household
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `UkTax/Legacy.lean` (namespace UkTax26); only the
+-- Copied from the vendored 1.x `UkTax/Legacy.lean` by y2026/tools/pit_copy.py (namespace UkTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 namespace UkTax26R
 /-!
@@ -19,13 +21,6 @@ open Lean UkTax26
 
 /-- A JSON number as a whole number (rounded down if it has a fraction). -/
 def numToInt (n : JsonNumber) : Int := n.mantissa / (10 ^ n.exponent : Nat)
-
-def getI (j : Json) (k : String) (d : Int := 0) : Int :=
-  match j.getObjVal? k with
-  | .ok v => match v.getNum? with
-    | .ok n => numToInt n
-    | .error _ => d
-  | .error _ => d
 
 def getB (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with
@@ -57,31 +52,31 @@ def s56Of (a : Json) : Bool :=
 
 /-- model review, 2 Dec 2026 (LEAD-UK-874): who pays the household's interest. -/
 def interestByCompanyOf (j : Json) : Bool :=
-  (match j.getObjVal? "incomePayers" with
-   | .ok o => (match o.getObjVal? "interest" with
+  (match j.getObjVal? TaxKernel.K.«incomePayers».name with
+   | .ok o => (match o.getObjVal? TaxKernel.K.«interest».name with
      | .ok f => (f.getObjValAs? String "payer").toOption == some "company"
      | _ => false)
    | _ => false) || (j.getObjValAs? String "interestPayer").toOption == some "company"
 
 def parseHousehold (j : Json) : Household :=
   { id := getS j "id"
-    year := (getI j "year" 2025).toNat
+    year := (TaxKernel.K.«year».nat j 2025)
     adults := (getArr j "adults").toList.map fun a =>
-      { age := (getI a "age" 40).toNat, wages := getI a "wages", selfEmployment := getI a "selfEmployment",
-        pension := getI a "pension", blind := getB a "blind",
+      { age := (TaxKernel.K.«age».nat a 40), wages := TaxKernel.K.«wages».int a, selfEmployment := TaxKernel.K.«selfEmployment».int a,
+        pension := TaxKernel.K.«pension».int a, blind := getB a "blind",
         nonResident := nonResidentOf a, s56Condition := s56Of a }
     married := getB j "married"
-    children := (getArr j "children").toList.map fun c => (getI c "age" 0).toNat
-    interest := getI j "interest", dividends := getI j "dividends", capitalGains := getI j "capitalGains",
+    children := (getArr j "children").toList.map fun c => (TaxKernel.K.«age».nat c 0)
+    interest := TaxKernel.K.«interest».int j, dividends := TaxKernel.K.«dividends».int j, capitalGains := TaxKernel.K.«capitalGains».int j,
     interestByCompany := interestByCompanyOf j,
-    investmentTo := (match j.getObjVal? "investmentTo" with
+    investmentTo := (match j.getObjVal? TaxKernel.K.«investmentTo».name with
       | .ok (.num n) => if n.mantissa == 1 && n.exponent == 0 then 1 else if n.mantissa == 2 && n.exponent == 0 then 2 else 0
       | _ => 0),
-    rentalIncome := getI j "rentalIncome", charitable := getI j "charitable",
-    pensionContributions := getI j "pensionContributions",
+    rentalIncome := TaxKernel.K.«rentalIncome».int j, charitable := TaxKernel.K.«charitable».int j,
+    pensionContributions := TaxKernel.K.«pensionContributions».int j,
     scottish := (getS j "region").toLower == "scotland"
-    cbStated := if (match j.getObjVal? "childBenefitClaimed" with | .ok (.bool false) => false | _ => true) then
-        (match j.getObjVal? "childBenefit" with
+    cbStated := if (match j.getObjVal? TaxKernel.K.«childBenefitClaimed».name with | .ok (.bool false) => false | _ => true) then
+        (match j.getObjVal? TaxKernel.K.«childBenefit».name with
          | .ok (.num n) => (2 * n.mantissa * 100 + (10 : Int) ^ n.exponent) / (2 * (10 : Int) ^ n.exponent)
          | _ => -1)
       else 0 }

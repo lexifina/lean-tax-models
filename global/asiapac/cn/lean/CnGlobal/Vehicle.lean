@@ -1,4 +1,6 @@
 import CnGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # China 2025-2026: Shanghai vehicle and vessel ownership tax (5200)
@@ -13,7 +15,7 @@ Official sources, fetched as a plain client on 2026-11-26:
 
 The annual amount is prorated by `months`, an input of 1–12 taxable months for a current-year acquisition (regulations art. 19 says “应纳税额为年应纳税额除以12再乘以应纳税月份数”). The owner/manager, registration attributes, eligibility, rural-use, public-route, and acquisition month are supplied facts. The Shanghai branch runs only when top-level `region` is `CN-SH`; other municipalities have their own amount schedules. It emits whole CNY units, flooring fractional CNY results because the kernel's money unit is one yuan. Non-motor barges are half-rated; tugs use the converted net tonnage at the motor-vessel rate. The 2026-01-01 technical eligibility change is represented by the existing `cnQualifiedEnergySaving` / `cnQualifiedNewEnergy` input flags, not inferred from fuel; the 2027 schedule change is outside these year keys.
 
-Conditions handled: listed vehicle/vessel categories and registered attributes; annual amount bands; current-year monthly liability; qualifying energy-saving half rate and qualifying new-energy exemption (input flags); national listed exemptions (input flag); Shanghai-authorized public-route exemption (input flag); Shanghai rural-resident motorcycle/tricycle/low-speed-truck exemption (two input flags); temporary foreign/HK/Macau/Taiwan vessel exemption (input flag); vessels shorter than 5 metres. Other regions, missing measurement attributes, and unrecognized categories are incomplete. Disaster-related and other individually granted reliefs are not modelled.
+Conditions handled: listed vehicle/vessel categories and registered attributes; annual amount bands; current-year monthly liability; qualifying energy-saving half rate and qualifying new-energy exemption (input flags); national listed exemptions (input flag); Shanghai-authorized public-route exemption (input flag); Shanghai rural-resident motorcycle/tricycle/low-speed-truck exemption (two input flags); temporary foreign/HK/Macau/Taiwan vessel exemption (input flag); vessels shorter than 5 metres. Other regions, missing measurement attributes, and unrecognized categories are grade C. Disaster-related and other individually granted reliefs are not modelled.
 -/
 
 namespace CnGlobal.Vehicle
@@ -21,14 +23,14 @@ open TaxKernel TaxKernel.Global Lean
 
 def jArr (j : Json) (k : String) : List Json := (arrField j k).toList
 def has (j : Json) (k : String) : Bool := match j.getObjVal? k with | .ok _ => true | _ => false
-def companyRaw (j : Json) : Json := match j.getObjVal? "company" with | .ok c => c | .error _ => Json.null
+def companyRaw (j : Json) : Json := match j.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Json.null
 
 structure Item where
   raw : Json
   source : String
 
-def isVessel (j : Json) : Bool := strField j "kind" == "vessel" || has j "cnVesselKind"
-def isVehicle (j : Json) : Bool := strField j "kind" == "vehicle" || has j "vehicleKind"
+def isVessel (j : Json) : Bool := TaxKernel.K.«kind».str j == "vessel" || TaxKernel.K.«cnVesselKind».hasEntry j
+def isVehicle (j : Json) : Bool := TaxKernel.K.«kind».str j == "vehicle" || TaxKernel.K.«vehicleKind».hasEntry j
 
 def items (g : CanonGlobal) : List Item :=
   let assets := (jArr g.raw "assets").zipIdx.filterMap fun (j, i) =>
@@ -38,20 +40,20 @@ def items (g : CanonGlobal) : List Item :=
   assets ++ fleet
 
 def nationalExempt (j : Json) (vessel : Bool) : Bool :=
-  let code := strField j "cnNationalExemption"
+  let code := TaxKernel.K.«cnNationalExemption».str j
   ["military", "police", "foreignMission", "diplomatic"].contains code ||
     (vessel && code == "fishing")
 
 def ruralExempt (j : Json) : Bool :=
-  let k := strField j "vehicleKind" (strField j "kind")
+  let k := TaxKernel.K.«vehicleKind».str j (TaxKernel.K.«kind».str j)
   ["motorcycle", "tricycle", "lowSpeedCargo"].contains k &&
-    boolField j "cnRuralResidentOwned" && boolField j "cnRuralMainUse"
+    TaxKernel.K.«cnRuralResidentOwned».bool j && TaxKernel.K.«cnRuralMainUse».bool j
 
 def exempt (j : Json) (vessel : Bool) : Bool :=
   nationalExempt j vessel ||
-  (vessel && boolField j "cnTemporaryForeignVessel") ||
-  boolField j "cnPublicTransportApproved" || ruralExempt j ||
-  boolField j "cnQualifiedNewEnergy"
+  (vessel && TaxKernel.K.«cnTemporaryForeignVessel».bool j) ||
+  TaxKernel.K.«cnPublicTransportApproved».bool j || ruralExempt j ||
+  TaxKernel.K.«cnQualifiedNewEnergy».bool j
 
 def vehicleRate (ccm : Int) : Int :=
   if ccm ≤ 1000 then 60 else if ccm ≤ 1600 then 300 else if ccm ≤ 2000 then 360
@@ -61,36 +63,36 @@ def vesselRate (tonnes : Int) : Int :=
   if tonnes ≤ 200 then 3 else if tonnes ≤ 2000 then 4 else if tonnes ≤ 10000 then 5 else 6
 
 def vehicleAnnual (j : Json) : Option Int :=
-  let rawKind := strField j "vehicleKind" (strField j "kind")
-  let seats := intField j "seats" (-1)
+  let rawKind := TaxKernel.K.«vehicleKind».str j (TaxKernel.K.«kind».str j)
+  let seats := TaxKernel.K.«seats».int j (-1)
   let kind := if rawKind == "bus" && 0 ≤ seats && seats ≤ 9 then "car" else rawKind
   if kind == "car" then
-    if strField j "fuel" == "electric" && !boolField j "cnQualifiedNewEnergy" then none
-    else if !has j "engineCcm" then none
-    else some (vehicleRate (intField j "engineCcm"))
+    if TaxKernel.K.«fuel».str j == "electric" && !TaxKernel.K.«cnQualifiedNewEnergy».bool j then none
+    else if !TaxKernel.K.«engineCcm».hasEntry j then none
+    else some (vehicleRate (TaxKernel.K.«engineCcm».int j))
   else if ["bus", "mediumBus", "largeBus"].contains kind then
     if seats < 0 then none else some 480
   else if kind == "motorcycle" then some 36
   else if ["truck", "specialOperation", "wheelSpecial", "tricycle", "lowSpeedCargo"].contains kind then
-    if !has j "massKg" then none else some (max 0 (intField j "massKg") * 16 / 1000)
+    if !TaxKernel.K.«massKg».hasEntry j then none else some (max 0 (TaxKernel.K.«massKg».int j) * 16 / 1000)
   else if kind == "trailer" then
-    if !has j "massKg" then none else some (max 0 (intField j "massKg") * 8 / 1000)
+    if !TaxKernel.K.«massKg».hasEntry j then none else some (max 0 (TaxKernel.K.«massKg».int j) * 8 / 1000)
   else none
 
 def vesselAnnual (j : Json) : Option Int :=
-  let kind := strField j "cnVesselKind"
-  let length := intField j "hullLengthCm" (-1)
+  let kind := TaxKernel.K.«cnVesselKind».str j
+  let length := TaxKernel.K.«hullLengthCm».int j (-1)
   if 0 ≤ length && length < 500 then some 0
   else if ["motor", "foreignMotor", "barge"].contains kind then
-    if !has j "netTonnage" then none
+    if !TaxKernel.K.«netTonnage».hasEntry j then none
     else
-      let tonnes := max 0 (intField j "netTonnage")
+      let tonnes := max 0 (TaxKernel.K.«netTonnage».int j)
       let amount := vesselRate tonnes * tonnes
       some (if kind == "barge" then amount / 2 else amount)
   else if kind == "tug" then
-    if !has j "engineKw" then none
+    if !TaxKernel.K.«engineKw».hasEntry j then none
     else
-      let kw := max 0 (intField j "engineKw")
+      let kw := max 0 (TaxKernel.K.«engineKw».int j)
       let netTonnesX100 := kw * 67
       let rate := if netTonnesX100 ≤ 20000 then 3 else if netTonnesX100 ≤ 200000 then 4
                   else if netTonnesX100 ≤ 1000000 then 5 else 6
@@ -109,20 +111,20 @@ def annual (j : Json) (vessel : Bool) : Option Int :=
   if exempt j vessel then some 0
   else
     let amount := if vessel then vesselAnnual j else vehicleAnnual j
-    amount.map fun a => if boolField j "cnQualifiedEnergySaving" then a / 2 else a
+    amount.map fun a => if TaxKernel.K.«cnQualifiedEnergySaving».bool j then a / 2 else a
 
 def due (j : Json) (vessel : Bool) : Option Int :=
-  let months := intField j "months" 12
+  let months := TaxKernel.K.«months».int j 12
   if months < 1 || months > 12 then none
   else (annual j vessel).map fun a => a * months / 12
 
 def active (year : Int) (g : CanonGlobal) : Bool :=
-  (year == 2025 || year == 2026) && strField g.raw "region" == "CN-SH"
+  (year == 2025 || year == 2026) && TaxKernel.K.«region».str g.raw == "CN-SH"
 
 def family0 : Family :=
   { name := "5200 Shanghai vehicle and vessel tax", covers := [.useOfGoods],
     run := fun _ g _ =>
-      if !active (intField g.raw "year") g then []
+      if !active (TaxKernel.K.«year».int g.raw) g then []
       else (items g).zipIdx.filterMap fun (it, i) =>
         let vessel := isVessel it.raw
         match due it.raw vessel with
@@ -136,38 +138,39 @@ def family0 : Family :=
 def families : List Family := [family0]
 
 def needsFacts (j : Json) (vessel : Bool) : Bool :=
-  if nationalExempt j vessel || (vessel && boolField j "cnTemporaryForeignVessel") ||
-      boolField j "cnPublicTransportApproved" || ruralExempt j || boolField j "cnQualifiedNewEnergy" then false
+  if nationalExempt j vessel || (vessel && TaxKernel.K.«cnTemporaryForeignVessel».bool j) ||
+      TaxKernel.K.«cnPublicTransportApproved».bool j || ruralExempt j || TaxKernel.K.«cnQualifiedNewEnergy».bool j then false
   else if vessel then
-    let kind := strField j "cnVesselKind"
-    if ["motor", "foreignMotor", "barge"].contains kind then !has j "netTonnage"
-    else if kind == "tug" then !has j "engineKw"
-    else if ["yacht", "sailAux", "dinghy"].contains kind then !has j "hullLengthCm"
+    let kind := TaxKernel.K.«cnVesselKind».str j
+    if ["motor", "foreignMotor", "barge"].contains kind then !TaxKernel.K.«netTonnage».hasEntry j
+    else if kind == "tug" then !TaxKernel.K.«engineKw».hasEntry j
+    else if ["yacht", "sailAux", "dinghy"].contains kind then !TaxKernel.K.«hullLengthCm».hasEntry j
     else true
   else
-    let kind := strField j "vehicleKind" (strField j "kind")
-    let seats := intField j "seats" (-1)
+    let kind := TaxKernel.K.«vehicleKind».str j (TaxKernel.K.«kind».str j)
+    let seats := TaxKernel.K.«seats».int j (-1)
     if kind == "car" || (kind == "bus" && seats ≤ 9) then
-      !has j "engineCcm" || (strField j "fuel" == "electric" && !boolField j "cnQualifiedNewEnergy")
-    else if ["bus", "mediumBus", "largeBus"].contains kind then !has j "seats"
-    else if ["truck", "trailer", "specialOperation", "wheelSpecial", "tricycle", "lowSpeedCargo"].contains kind then !has j "massKg"
+      !TaxKernel.K.«engineCcm».hasEntry j || (TaxKernel.K.«fuel».str j == "electric" && !TaxKernel.K.«cnQualifiedNewEnergy».bool j)
+    else if ["bus", "mediumBus", "largeBus"].contains kind then !TaxKernel.K.«seats».hasEntry j
+    else if ["truck", "trailer", "specialOperation", "wheelSpecial", "tricycle", "lowSpeedCargo"].contains kind then !TaxKernel.K.«massKg».hasEntry j
     else !(kind == "motorcycle")
 
 def unsupported (_args : List String) (g : CanonGlobal) : List String :=
   let xs := items g
   if xs.isEmpty then []
-  else if strField g.raw "region" == "" then []
-  else if !(strField g.raw "region" == "CN-SH") then
-    ["5200 vehicle and vessel tax: Shanghai schedule selected only by region CN-SH; other municipal schedules not modelled (incomplete)"]
-  else if !(intField g.raw "year" == 2025 || intField g.raw "year" == 2026) then
-    ["5200 vehicle and vessel tax: only the 2025 and 2026 schedule keys are modelled (incomplete)"]
+  else if TaxKernel.K.«region».str g.raw == "" then []
+  else if !(TaxKernel.K.«region».str g.raw == "CN-SH") then
+    ["5200 vehicle and vessel tax: Shanghai schedule selected only by region CN-SH; other municipal schedules not modelled (grade C)"]
+  else if !(TaxKernel.K.«year».int g.raw == 2025 || TaxKernel.K.«year».int g.raw == 2026) then
+    ["5200 vehicle and vessel tax: only the 2025 and 2026 schedule keys are modelled (grade C)"]
   else
     xs.zipIdx.filterMap fun (it, i) =>
       let vessel := isVessel it.raw
       if needsFacts it.raw vessel || (due it.raw vessel).isNone then
-        some s!"5200 vehicle and vessel tax: {it.source} {i + 1} lacks a supported category or registered measurement (incomplete)"
+        some s!"5200 vehicle and vessel tax: {it.source} {i + 1} lacks a supported category or registered measurement (grade C)"
       else none
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vehicleRate 1000 == 60
 #guard vehicleRate 1001 == 300
 #guard vehicleRate 1601 == 360

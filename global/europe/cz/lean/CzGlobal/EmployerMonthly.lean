@@ -44,9 +44,9 @@ The claim mode is explicit "none" or "full". The full mode requires known
 shorter contractual time, weekly hours, worked monthly hours (including paid
 leave), first/timely notification, full timely claim and partial-work-support
 status. Other qualifying categories, partial claims/months, multiple workers,
-work, exempt remuneration, disability/sheltered work, foreign
+risk/rescue/fire work, exempt remuneration, disability/sheltered work, foreign
 insurance and changing profiles are outside scope. Missing/contrary facts
-keep the existing subtotal and append incomplete; they never receive a reduction.
+keep the existing subtotal and append grade C; they never receive a reduction.
 Only the employer SOCIAL-security charge is replaced; health/PIT/other
 families and the legacy interface retain the existing result. Annual health
 premium settlement and OECD employer attribution conventions are unmodelled.
@@ -134,7 +134,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
         (m.unsupported args g).filter (fun n => n != "maximum assessment base for social insurance (48 × average wage) not applied")
        else m.unsupported args g) ++
       (if !requested g then [] else if outside g then
-        ["2200 employer monthly social-security premium: missing or outside declared sole employee/full-calendar/final-base/claim facts (incomplete); existing subtotal retained"]
+        ["2200 employer monthly social-security premium: missing or outside declared sole employee/full-calendar/final-base/claim facts (grade C); existing subtotal retained"]
        else ["2200 employer social-security premium: twelve individually rounded months and explicit age55 claim conditions; existing health premium and other families retained"]) }
 
 def dated (d : DatedModel) : DatedModel :=

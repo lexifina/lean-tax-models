@@ -1,30 +1,32 @@
 import WsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace WsGlobal.RentRecords
 open Lean TaxKernel TaxKernel.Global
 
 def unmatchedRent (g : CanonGlobal) : Int :=
   if g.entity != .household || g.household.adults.length != 1 then 0 else
-  let raw := arrField g.raw "incomes"
+  let raw := TaxKernel.K.«incomes».arr g.raw
   (g.incomes.zipIdx.filterMap fun (income, index) => do
     guard (income.kind == .rent && !income.foreign && income.amount > 0)
     let record ← raw[index]?
-    let recipient ← (record.getObjVal? "person").toOption
+    let recipient ← (record.getObjVal? TaxKernel.K.«person».name).toOption
     guard (recipient.getNat?.toOption != some 0)
     return income.amount).sum
 
 def shares? (g : CanonGlobal) : Option (Int × Int) := do
   guard (g.entity == .household && g.household.adults.length == 2 && g.household.rentalIncome == 0)
-  guard (!(arrField g.household.raw "adults").any fun adult =>
-    (adult.getObjVal? "taxResident").toOption == some (Json.bool false))
-  let raw := arrField g.raw "incomes"
+  guard (!(TaxKernel.K.«adults».arr g.household.raw).any fun adult =>
+    (adult.getObjVal? TaxKernel.K.«taxResident».name).toOption == some (Json.bool false))
+  let raw := TaxKernel.K.«incomes».arr g.raw
   let mut first := 0
   let mut second := 0
   for (income, index) in g.incomes.zipIdx do
     if income.kind == .rent && income.amount != 0 then
       guard (!income.foreign && income.amount > 0)
       let record ← raw[index]?
-      let owner ← (record.getObjVal? "person").toOption >>= (·.getNat?.toOption)
+      let owner ← (record.getObjVal? TaxKernel.K.«person».name).toOption >>= (·.getNat?.toOption)
       match owner with
       | 0 => first := first + income.amount
       | 1 => second := second + income.amount

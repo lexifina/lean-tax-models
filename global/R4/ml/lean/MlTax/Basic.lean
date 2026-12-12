@@ -1,4 +1,6 @@
 import MlTax.Params
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Mali 2025: impôt sur les traitements et salaires (ITS), IRF, IRVM
@@ -11,7 +13,7 @@ W5 pattern A (2026-11-20): employee INPS contributions, assurance vieillesse 3,6
 (no ceiling), reported; the 3,6 % pension retention is deducted under CGI art. 7 a) ("Les retenues faites par
 l'employeur en vue de la constitution de pensions ou de retraites dans la limite de 4 % des salaires bruts"), the AMO
 share is not (not a pension retention). Source: the INPS "Guide du cotisant" (inps.ml, PDF of 10 August 2013,
-copy of 2021-09-23; official secondary: the rate texts were not reached): "Les taux de
+Internet Archive capture 2021-09-23; official secondary: the rate texts were not reached; `ml/law/w5/`): "Les taux de
 cotisations par branche ... L'assurance maladie obligatoire : part de l'employeur 3,50% part du salarié 3,06% ...
 Assurance vieillesse : part de l'employeur 3,4% part du salarié 3,6%"; base: Code de prévoyance sociale art. 187
 "les cotisations sociales sont assises sur l'ensemble des rémunérations du salarié" (no ceiling stated). Later rate
@@ -25,12 +27,13 @@ open TaxKernel
 def famRate (married : Bool) (kids : Int) : Int :=
   (if married then marriedRed else 0) + childRed * min kids maxChildren
 
-/-- Art. 9-12-B: annual ITS of one taxpayer. -/
-def its (married : Bool) (kids income : Int) : Int :=
+/-- Art. 9-12-B: annual ITS of one taxpayer; `r` the reading of art. 12-A (default `effectiveRate`). -/
+def its (married : Bool) (kids income : Int) (r : Art12AReading := .effectiveRate) : Int :=
   if income ≤ 0 then 0 else
   let t := divR .down (sched.ticks income) BP
   let afterFam := t - divR .down (t * famRate married kids) BP
-  pos (afterFam - divR .down (income * twoPoints) BP)
+  let reduced := match r with | .effectiveRate => income | .bandRates => pos (income - zeroBand)
+  pos (afterFam - divR .down (reduced * twoPoints) BP)
 
 /-- W5 pattern A: INPS salarié, vieillesse 3,6 % and AMO 3,06 % (INPS guide 2013), all remuneration. -/
 def inpsVieillesseBp : Int := 360
@@ -38,6 +41,7 @@ def amoSalBp : Int := 306
 def inpsPension (w : Int) : Int := divR .down (pos w * inpsVieillesseBp) BP
 def amoSal (w : Int) : Int := divR .down (pos w * amoSalBp) BP
 /- Art. 7 a): the pension retention is deductible up to 4 % of gross pay; 3,6 % is within it. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard inpsVieillesseBp ≤ 400 ∧ inpsPension 1000000 = 36000 ∧ amoSal 1000000 = 30600
 
 /-- CGI arts. 70, 74: declared turnover in whole XOF, independent of the JSON decimal spelling. -/
@@ -80,23 +84,24 @@ private def soleTradeTax (selfIncome : Int) (facts : Lean.Json) : Except String 
       if selfIncome < 0 || text "selfEmploymentBasis" "grossReceipts" != "grossReceipts" then
         throw "business income: net income or a loss does not establish annual turnover excluding tax"
       else pure selfIncome
-  if boolField facts "investmentCodeApproved" then
+  if TaxKernel.K.«investmentCodeApproved».bool facts then
     throw "CGI arts. 70-72: investment-code approval; business profit tax not computed"
-  if turnover >= 50000000 || boolField facts "realProfitElection" || boolField facts "realProfitRequired" then
+  if turnover >= 50000000 || TaxKernel.K.«realProfitElection».bool facts || TaxKernel.K.«realProfitRequired».bool facts then
     -- CGI art. 82 (individuals are assessed on their business profits), art. 85: « Le taux de l'impôt est fixé à
     -- 30 %. La base taxable est arrondie au millier de francs inférieurs »; art. 86: not below 1 % of the turnover
     -- excluding tax rounded down to the thousand, « dû même en cas de déficit »
     return max (divR .down (toMultiple .down 1000 (pos selfIncome) * 30) 100) (divR .down (toMultiple .down 1000 turnover) 100)
-  if boolField facts "firstCalendarYearOfActivity" then return 0
+  if TaxKernel.K.«firstCalendarYearOfActivity».bool facts then return 0
   return divR .down (turnover * 3) 100
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (soleTradeTax 1000000 .null).toOption == some 30000
 #guard (soleTradeTax 50000000 .null).toOption == some 15000000 -- real regime from 50 000 000: 30 % (art. 85); was `none` (not computed)
 
 /-- CGI arts. 121–124: the canonical household aggregate denotes domestic long-held listed shares unless
 further classified. Global detail events are additional disposals, not a breakdown of this amount. -/
 private def capitalGainsKind (c : Canon) : String :=
-  match c.raw.getObjVal? "capitalGainsKind" with
+  match c.raw.getObjVal? TaxKernel.K.«capitalGainsKind».name with
   | .error _ => "listedShares"
   | .ok (.str kind) => kind
   | .ok _ => "unknown"
@@ -130,14 +135,14 @@ def out (c : Canon) : Out :=
   let shareResult := aggregateShareTax c
   let shareTax := shareResult.toOption.getD 0
   let shareDetail := if c.capitalGains == 0 then [] else [Out.d "shareGainTax" shareTax]
-  let adultFacts := arrField c.raw "adults"
+  let adultFacts := TaxKernel.K.«adults».arr c.raw
   let trades := c.adults.zipIdx.map fun (adult, idx) =>
     let facts : Lean.Json := adultFacts[idx]?.getD Lean.Json.null
-    soleTradeTax (if facts == Lean.Json.null then adult.selfEmployment else intField facts "selfEmployment") facts
+    soleTradeTax (if facts == Lean.Json.null then adult.selfEmployment else TaxKernel.K.«selfEmployment».int facts) facts
   let businessTax := sumInts (trades.filterMap fun result => result.toOption)
   let businessNotes := trades.filterMap fun | .error message => some message | .ok _ => none
   let hasBusiness := c.adults.any (·.selfEmployment != 0) ||
-    adultFacts.any (fun facts => (facts.getObjVal? "businessTurnover").toOption.isSome)
+    adultFacts.any (fun facts => (facts.getObjVal? TaxKernel.K.«businessTurnover».name).toOption.isSome)
   let businessDetail := if hasBusiness then
     [Out.d "syntheticTax" businessTax, Out.dStr "businessTaxNote" "CGI arts. 70-74 (DGI 2017 consolidation): per ordinary continuing trade or service business, annual declared turnover excluding tax across all establishments; other income assessed separately. selfEmployment denotes receipts unless businessTurnover is separately supplied or selfEmploymentBasis identifies net income."] else []
   let unsup :=

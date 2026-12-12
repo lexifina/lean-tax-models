@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Loans between an owner-manager and the closely held company (`ownerLoans`, concept-1, GFL 30 Nov 2026)
@@ -28,14 +30,14 @@ structure Loan where
   writtenOff : Bool
 
 def loanOf? (j : Json) : Option Loan :=
-  let d := strField j "direction"
+  let d := TaxKernel.K.«direction».str j
   if d != "toOwner" && d != "fromOwner" then none else
-  some { toOwner := d == "toOwner", principal := pos (intField j "principal"), rateBp := pos (intField j "rateBp"),
-         months := if has j "monthsOutstanding" then max 0 (min 12 (intField j "monthsOutstanding")) else 12,
-         repaidIn := if has j "repaidWithinMonths" then pos (intField j "repaidWithinMonths") else -1,
-         writtenOff := boolField j "writtenOff" }
+  some { toOwner := d == "toOwner", principal := pos (TaxKernel.K.«principal».int j), rateBp := pos (TaxKernel.K.«rateBp».int j),
+         months := if TaxKernel.K.«monthsOutstanding».has j then max 0 (min 12 (TaxKernel.K.«monthsOutstanding».int j)) else 12,
+         repaidIn := if TaxKernel.K.«repaidWithinMonths».has j then pos (TaxKernel.K.«repaidWithinMonths».int j) else -1,
+         writtenOff := TaxKernel.K.«writtenOff».bool j }
 
-def loansIn (j : Json) : List Loan := (arrField j "ownerLoans").toList.filterMap loanOf?
+def loansIn (j : Json) : List Loan := (TaxKernel.K.«ownerLoans».arr j).toList.filterMap loanOf?
 
 /-- interest for the months outstanding at `r` bp a year -/
 def forMonths (l : Loan) (r : Int) : Int := pos (l.principal * r * l.months / 120000)
@@ -89,7 +91,7 @@ structure P where
 
 /-! ## Company side -/
 
-def coJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def coJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 
 /-- profit added (+) or deducted (-) by the rules, with the statutes that moved it -/
 def coProfitAdj (p : P) (ls : List Loan) : Int × List String :=
@@ -130,7 +132,7 @@ def companyCharges (m : GlobalModel) (p : P) (args : List String) (g : CanonGlob
   let ls := loansIn co
   let (adj, sts) := coProfitAdj p ls
   let dC := if adj == 0 then [] else
-    match parseGlobal (g.raw.setObjVal! "company" (co.setObjVal! "profit" (toJson (intField co "profit" + adj)))) with
+    match parseGlobal (g.raw.setObjVal! TaxKernel.K.«company».name (co.setObjVal! TaxKernel.K.«profit».name (toJson (TaxKernel.K.«profit».int co + adj)))) with
     | .ok g' => delta m args g g' [] "Loans between the owner and the company: profit" (String.intercalate "; " sts) adj
     | .error _ => []
   let base := isum ((ls.filter (fun l => l.toOwner && !(settledWithin l p.chargeReliefMonths))).map (·.principal))
@@ -151,19 +153,19 @@ def withRaw (g : CanonGlobal) (r : Json) : CanonGlobal :=
 def addInc (r : Json) (i : Nat) (k : String) (x : Int) : Json :=
   if x == 0 || k == "" then r else
   if k == "wages" then
-    let h := r.getObjValD "household"
-    let ads := (arrField h "adults").toList
-    let ads' := ads.zipIdx.map (fun (a, n) => if n == i then a.setObjVal! "wages" (toJson (intField a "wages" + x)) else a)
-    r.setObjVal! "household" (h.setObjVal! "adults" (Json.arr ads'.toArray))
+    let h := r.getObjValD TaxKernel.K.«household».name
+    let ads := (TaxKernel.K.«adults».arr h).toList
+    let ads' := ads.zipIdx.map (fun (a, n) => if n == i then a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + x)) else a)
+    r.setObjVal! TaxKernel.K.«household».name (h.setObjVal! TaxKernel.K.«adults».name (Json.arr ads'.toArray))
   else
     let rec0 := Json.mkObj ([("kind", toJson k), ("amount", toJson x), ("person", toJson i)] ++
       (if k == "dividend" then [("payerResident", toJson true), ("payer", toJson "company")] else []) ++
       (if k == "interest" then [("payerResident", toJson true), ("payer", toJson "company")] else []))
-    r.setObjVal! "incomes" (Json.arr ((arrField r "incomes").push rec0))
+    r.setObjVal! TaxKernel.K.«incomes».name (Json.arr ((TaxKernel.K.«incomes».arr r).push rec0))
 
 /-- the owner's added incomes (adult, kind, amount) and the statutes -/
 def ownerAdds (p : P) (g : CanonGlobal) : List (Nat × String × Int) × List String :=
-  let ads := (arrField (g.raw.getObjValD "household") "adults").toList
+  let ads := (TaxKernel.K.«adults».arr (g.raw.getObjValD TaxKernel.K.«household».name)).toList
   ads.zipIdx.foldl (fun (acc : List (Nat × String × Int) × List String) (a, i) =>
     let ls := loansIn a
     if ls.isEmpty then acc else
@@ -190,7 +192,7 @@ def ownerCharges (m : GlobalModel) (p : P) (args : List String) (g : CanonGlobal
 
 def present (g : CanonGlobal) : Bool :=
   if g.entity == .company then !(loansIn (coJ g)).isEmpty
-  else (arrField (g.raw.getObjValD "household") "adults").toList.any (fun a => !(loansIn a).isEmpty)
+  else (TaxKernel.K.«adults».arr (g.raw.getObjValD TaxKernel.K.«household».name)).toList.any (fun a => !(loansIn a).isEmpty)
 
 def familyName : String := "loans between the owner and the company (ownerLoans)"
 
@@ -199,6 +201,7 @@ def family (m : GlobalModel) (p : P) : Family :=
     run := fun args g _ => if !present g then [] else
       if g.entity == .company then companyCharges m p args g else ownerCharges m p args g }
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A line without `ownerLoans`: the family books nothing. -/
 theorem family_none (m : GlobalModel) (p : P) (args : List String) (g : CanonGlobal) (prev : List Charge)
     (h : present g = false) : (family m p).run args g prev = [] := by
@@ -233,3 +236,15 @@ def params : P :=
 def params26 : P := params
 
 end AuGlobal.OwnerLoans
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: schema and calendar, a loan without monthsOutstanding runs the whole tax year, 12 months; a year has at most 12 months)
+#guard (AuGlobal.OwnerLoans.loanOf? (Lean.Json.mkObj [("direction", Lean.Json.str "toOwner"), ("principal", Lean.toJson (1000 : Int)), ("rateBp", Lean.toJson (500 : Int))])).map (·.months) == some 12
+#guard (AuGlobal.OwnerLoans.loanOf? (Lean.Json.mkObj [("direction", Lean.Json.str "toOwner"), ("principal", Lean.toJson (1000 : Int)), ("rateBp", Lean.toJson (500 : Int)), ("monthsOutstanding", Lean.toJson (15 : Int))])).map (·.months) == some 12
+#guard (AuGlobal.OwnerLoans.loanOf? (Lean.Json.mkObj [("direction", Lean.Json.str "toOwner"), ("principal", Lean.toJson (1000 : Int)), ("rateBp", Lean.toJson (500 : Int)), ("monthsOutstanding", Lean.toJson (7 : Int))])).map (·.months) == some 7
+-- provenance: property (independent expected value: simple interest, 1,200,000 at 5 % a year (500 bp) for 6 of 12 months = 30,000)
+example : AuGlobal.OwnerLoans.forMonths ({ toOwner := true, principal := 1200000, rateBp := 500, months := 6, repaidIn := default, writtenOff := false } : AuGlobal.OwnerLoans.Loan) 500 = 30000 := by decide
+-- provenance: property (independent expected value: a full year (12 months) at 10 % (1,000 bp) of 50,000 = 5,000)
+example : AuGlobal.OwnerLoans.forMonths ({ toOwner := true, principal := 50000, rateBp := 1000, months := 12, repaidIn := default, writtenOff := false } : AuGlobal.OwnerLoans.Loan) 1000 = 5000 := by decide
+-- B1 helper tests: end

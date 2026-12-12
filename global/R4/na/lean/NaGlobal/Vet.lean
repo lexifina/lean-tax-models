@@ -1,4 +1,6 @@
 import NaGlobal.CompensationAssessment
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NaGlobal.Vet
 open Lean TaxKernel TaxKernel.Global
@@ -12,15 +14,15 @@ def criteria (record : Json) (keys : List String) : Option Bool :=
   else if values.contains none then none else some true
 
 def municipalCouncilExempt (record : Json) : Option Bool := do
-  if (record.getObjVal? "legalClass").isOk && jsonText record "legalClass" != "namibianStatutoryLocalAuthority" then none else
+  if (record.getObjVal? TaxKernel.K.«legalClass».name).isOk && jsonText record "legalClass" != "namibianStatutoryLocalAuthority" then none else
     let name := (jsonText record "municipalCouncilOf").trimAscii.toString.toLower
     let partOne ← match name with
       | "swakopmund" | "walvis bay" | "windhoek" => some true
       | "gobabis" | "grootfontein" | "hentiesbaai" | "keetmanshoop" | "mariental" | "okahandja"
       | "omaruru" | "otjiwarongo" | "outjo" | "tsumeb" => some false
       | _ => none
-    if (record.getObjVal? "inPartIOfSchedule1").isOk && fact record "inPartIOfSchedule1" != some partOne then none
-    else if partOne && (record.getObjVal? "effectiveMinisterialExemption").isOk && fact record "effectiveMinisterialExemption" != some false then none
+    if (record.getObjVal? TaxKernel.K.«inPartIOfSchedule1».name).isOk && fact record "inPartIOfSchedule1" != some partOne then none
+    else if partOne && (record.getObjVal? TaxKernel.K.«effectiveMinisterialExemption».name).isOk && fact record "effectiveMinisterialExemption" != some false then none
     else some (!partOne)
 
 def institutionKeys : String → Option (List String)
@@ -37,8 +39,8 @@ def institutionKeys : String → Option (List String)
   | _ => none
 
 def exempt (employer : Json) : Option Bool :=
-  let record := (employer.getObjVal? "vetEmployer").toOption.getD Json.null
-  if (record.getObjVal? "municipalCouncilOf").isOk then municipalCouncilExempt record else
+  let record := (employer.getObjVal? TaxKernel.K.«vetEmployer».name).toOption.getD Json.null
+  if (record.getObjVal? TaxKernel.K.«municipalCouncilOf».name).isOk then municipalCouncilExempt record else
   match jsonText record "legalClass" with
   | "" => if record == Json.null || record == Json.mkObj [] then some false else none
   | "other" | "publicEnterprise" => some ((fact record "effectiveMinisterialExemption").getD false)
@@ -46,14 +48,14 @@ def exempt (employer : Json) : Option Bool :=
   | kind => (institutionKeys kind).bind (criteria record)
 
 def companyRecord (input : CanonGlobal) : Json :=
-  (input.raw.getObjVal? "company").toOption.getD Json.null
+  (input.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Json.null
 
 def companyExempt (input : CanonGlobal) : Option Bool := Id.run do
   let record := companyRecord input
   let direct := exempt record
-  let notice := record.getObjValD "ecfAssessment"
+  let notice := record.getObjValD TaxKernel.K.«ecfAssessment».name
   if jsonText notice "method" != "statePublicService" || direct == some true then return direct
-  let identity := record.getObjValD "vetEmployer"
+  let identity := record.getObjValD TaxKernel.K.«vetEmployer».name
   if identity != Json.null && identity != Json.mkObj [] then return none
   return if (NaGlobal.CompensationAssessment.checkStateNotice input.year notice).isOk then some true else none
 
@@ -75,7 +77,7 @@ def joinedInstitutionStatus (first second : Json) : Option (Option Bool) := Id.r
   let kind := jsonText (if absent first then second else first) "legalClass"
   let some keys := institutionKeys kind | return none
   for record in [first, second] do
-    if !absent record && (jsonText record "legalClass" != kind || (record.getObjVal? "municipalCouncilOf").isOk) then return none
+    if !absent record && (jsonText record "legalClass" != kind || (record.getObjVal? TaxKernel.K.«municipalCouncilOf».name).isOk) then return none
   let mut evidence := Json.mkObj []
   for key in keys do
     for record in [first, second] do
@@ -89,10 +91,10 @@ def joinedInstitutionStatus (first second : Json) : Option (Option Bool) := Id.r
 def share (input : CanonGlobal) (adult : Adult) (index : Nat) (status : Option Bool) : WorkerShare := Id.run do
   let record := adultJson input index
   if status == some true then return {}
-  let declared := (record.getObjVal? "vetEmployeeRemuneration").toOption
+  let declared := (record.getObjVal? TaxKernel.K.«vetEmployeeRemuneration».name).toOption
   if adult.wages ≤ 0 && declared.isNone then return {}
   let warn := fun (why : String) => ({ note := some s!"3000 VET levy: adult {index + 1}: {why}; worker share not computed (GN 67/2021 paras. 1, 3, 5)" } : WorkerShare)
-  let payrollKey := (record.getObjVal? "employerPayroll").toOption
+  let payrollKey := (record.getObjVal? TaxKernel.K.«employerPayroll».name).toOption
   let payroll := payrollKey.bind exactAmount
   if payrollKey.isSome && payroll.isNone then return warn "employer payroll must be a numeric NAD amount"
   if let some value := payroll then
@@ -103,7 +105,7 @@ def share (input : CanonGlobal) (adult : Adult) (index : Nat) (status : Option B
       if stated.getD 0 > total then return warn "stated employee remuneration exceeds the employer's entire payroll for this period"
       return {}
   if declared.isSome && (stated.isNone || stated.getD 0 < 0) then return warn "employee remuneration from this employer must be a nonnegative NAD amount"
-  let amount := stated.getD ((exactAmount (record.getObjValD "wages")).getD adult.wages)
+  let amount := stated.getD ((exactAmount (record.getObjValD TaxKernel.K.«wages».name)).getD adult.wages)
   if amount ≤ 0 then return {}
   if status.isNone then return { note := some (missing s!"adult {index + 1}") }
   if payroll.getD (-1) ≥ 0 && amount > payroll.getD 0 then
@@ -111,14 +113,14 @@ def share (input : CanonGlobal) (adult : Adult) (index : Nat) (status : Option B
   return { amount := amount, reachesThreshold := payroll.getD (-1) < 0 && stated.getD 0 ≥ 1000000 }
 
 def checkedShares (input : CanonGlobal) : List WorkerShare := Id.run do
-  let key := fun (index : Nat) => (adultJson input index).getObjVal? "vetEmployerPeriodKey"
+  let key := fun (index : Nat) => (adultJson input index).getObjVal? TaxKernel.K.«vetEmployerPeriodKey».name
   let firstKey := (key 0).toOption.bind (·.getStr?.toOption)
   let linked := input.household.adults.length == 2 && !(firstKey.getD "").trimAscii.toString.isEmpty && firstKey == (key 1).toOption.bind (·.getStr?.toOption)
-  let common := if linked then joinedInstitutionStatus ((adultJson input 0).getObjValD "vetEmployer") ((adultJson input 1).getObjValD "vetEmployer") else none
+  let common := if linked then joinedInstitutionStatus ((adultJson input 0).getObjValD TaxKernel.K.«vetEmployer».name) ((adultJson input 1).getObjValD TaxKernel.K.«vetEmployer».name) else none
   let status := fun index => common.getD (exempt (adultJson input index))
   let shares := input.household.adults.zipIdx.map fun (adult, index) => share input adult index (status index)
   let [first, second] := shares | return shares
-  let council := fun (index : Nat) => (jsonText ((adultJson input index).getObjValD "vetEmployer") "municipalCouncilOf").trimAscii.toString.toLower
+  let council := fun (index : Nat) => (jsonText ((adultJson input index).getObjValD TaxKernel.K.«vetEmployer».name) "municipalCouncilOf").trimAscii.toString.toLower
   let marked := (key 0).isOk || (key 1).isOk
   let sameCouncil := !(council 0).isEmpty && council 0 == council 1
   if marked then
@@ -137,7 +139,7 @@ def checkedShares (input : CanonGlobal) : List WorkerShare := Id.run do
   if (firstTotal ≥ 0 && secondTotal ≥ 0 && firstTotal != secondTotal) || (total ≥ 0 && stated 0 + stated 1 > total) ||
       (total ≥ 1000000 && first.amount + second.amount > total) then return inconsistent
   if total ≥ 0 && total < 1000000 then return [{}, {}]
-  let confirmed := fun (index : Nat) => ((adultJson input index).getObjVal? "vetEmployeeRemuneration").isOk
+  let confirmed := fun (index : Nat) => ((adultJson input index).getObjVal? TaxKernel.K.«vetEmployeeRemuneration».name).isOk
   if total ≥ 1000000 || (confirmed 0 && confirmed 1 && first.amount + second.amount ≥ 1000000) then
     return [{ first with reachesThreshold := firstTotal < 0 }, { second with reachesThreshold := secondTotal < 0 }]
   return shares
@@ -146,19 +148,19 @@ def levyHousehold (input : CanonGlobal) : CanonGlobal :=
   let shares := checkedShares input
   let adults := (input.household.adults.zip shares).map fun (adult, part) => { adult with wages := part.amount.floor }
   let raw := input.household.raw
-  let rows := ((arrField raw "adults").toList.zip shares).map fun (record, part) =>
-    if part.reachesThreshold then record.setObjVal! "employerPayroll" (toJson (1000000 : Int)) else
-    match exactAmount (record.getObjValD "employerPayroll") with
-    | some amount => record.setObjVal! "employerPayroll" (toJson amount.floor)
+  let rows := ((TaxKernel.K.«adults».arr raw).toList.zip shares).map fun (record, part) =>
+    if part.reachesThreshold then record.setObjVal! TaxKernel.K.«employerPayroll».name (toJson (1000000 : Int)) else
+    match exactAmount (record.getObjValD TaxKernel.K.«employerPayroll».name) with
+    | some amount => record.setObjVal! TaxKernel.K.«employerPayroll».name (toJson amount.floor)
     | none => record
-  let eligibility := if (raw.getObjVal? "adults").isOk then raw.setObjVal! "adults" (.arr rows.toArray) else raw
+  let eligibility := if (raw.getObjVal? TaxKernel.K.«adults».name).isOk then raw.setObjVal! TaxKernel.K.«adults».name (.arr rows.toArray) else raw
   { input with household := { input.household with adults := adults, raw := eligibility } }
 
 def employerPayroll (input : CanonGlobal) : Except String Rat := do
   let record := companyRecord input
-  let supplied := exactAmount (record.getObjValD "payroll")
+  let supplied := exactAmount (record.getObjValD TaxKernel.K.«payroll».name)
   let ordinary := supplied.getD input.company.payroll
-  let .ok schedule := record.getObjVal? "vetIncludedExpensePayments" | return ordinary
+  let .ok schedule := record.getObjVal? TaxKernel.K.«vetIncludedExpensePayments».name | return ordinary
   let .arr payments := schedule | throw "included expense payments must be an array"
   if payments.isEmpty then return ordinary
   let some gross := supplied | throw "a gross employer payroll including the listed payments is required"
@@ -170,8 +172,8 @@ def employerPayroll (input : CanonGlobal) : Except String Rat := do
     let key := (jsonText payment "paymentId").trimAscii.toString
     if key.isEmpty || seen.contains key then throw "each included payment needs a distinct nonempty identifier"
     seen := key :: seen
-    let some amount := exactAmount (payment.getObjValD "amount") | throw "each included amount must be a nonnegative NAD amount"
-    let some actual := exactAmount (payment.getObjValD "actualEmployeeExpenseRepaid") | throw "the amount repaying actual employee expenditure in the course of employment must be established"
+    let some amount := exactAmount (payment.getObjValD TaxKernel.K.«amount».name) | throw "each included amount must be a nonnegative NAD amount"
+    let some actual := exactAmount (payment.getObjValD TaxKernel.K.«actualEmployeeExpenseRepaid».name) | throw "the amount repaying actual employee expenditure in the course of employment must be established"
     if amount < 0 || actual < 0 || actual > amount then throw "the repayment must be between zero and the included payment"
     if actual > 0 && actual < amount then throw "a mixed payment is not wholly a reimbursement; its remaining remuneration classification is unresolved"
     included := included + amount
@@ -187,7 +189,7 @@ def family (original : Family) : Family :=
         else match employerPayroll input with
           | .error _ => []
           | .ok payroll =>
-            let gross := (exactAmount ((companyRecord input).getObjValD "payroll")).getD input.company.payroll
+            let gross := (exactAmount ((companyRecord input).getObjValD TaxKernel.K.«payroll».name)).getD input.company.payroll
             let lines := original.run args { input with company := { input.company with payroll := payroll.floor } } previous
             if payroll == gross then lines else lines.map fun line =>
                 { line with statute := line.statute ++ "; GN 67/2021 para. 1; Income Tax Act, Schedule 2 Part I para. 1, remuneration exclusion (v): whole repayments of actual employee expenditure in the course of employment excluded" } }

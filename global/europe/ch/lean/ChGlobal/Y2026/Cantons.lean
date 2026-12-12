@@ -1,6 +1,8 @@
 import ChGlobal.Model
 import ChGlobal.Y2026.PitLine
 import ChGlobal.Y2026.CantonIncome
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Switzerland 2026: the canton of residence (30 Nov 2026)
@@ -55,10 +57,10 @@ def codeOf (s : String) : String :=
 def canton (g : CanonGlobal) : String :=
   -- model review, 2 Dec 2026: the canton is also read where a line carries it under `state`, `usState` or `province`
   -- (before, such a line was answered with Zürich's cantonal taxes).
-  let cands := [strField g.raw "canton", strField g.household.raw "canton", strField g.raw "region",
-    strField g.household.raw "region", strField g.household.raw "chIncomeCanton", strField (g.raw.getObjValD "company") "region", g.company.region,
-    strField g.raw "state", strField g.household.raw "state", strField g.raw "usState", strField g.household.raw "usState",
-    strField g.raw "province", strField g.household.raw "province"]
+  let cands := [TaxKernel.K.«canton».str g.raw, TaxKernel.K.«canton».str g.household.raw, TaxKernel.K.«region».str g.raw,
+    TaxKernel.K.«region».str g.household.raw, TaxKernel.K.«chIncomeCanton».str g.household.raw, TaxKernel.K.«region».str (g.raw.getObjValD TaxKernel.K.«company».name), g.company.region,
+    TaxKernel.K.«state».str g.raw, TaxKernel.K.«state».str g.household.raw, TaxKernel.K.«usState».str g.raw, TaxKernel.K.«usState».str g.household.raw,
+    TaxKernel.K.«province».str g.raw, TaxKernel.K.«province».str g.household.raw]
   ((cands.map codeOf).find? (· != "")).getD ""
 
 /-- True when the line states a canton other than Zürich (the model's reference). -/
@@ -83,14 +85,14 @@ def assetNo (ev : String) : Nat :=
 /-- A transfer that names Zürich as the taxing canton keeps Zürich's inheritance or gift tax. -/
 def transferInZh (g : CanonGlobal) (n : Nat) : Bool :=
   if n == 0 then false else
-  let t := (arrField g.raw "transfers").getD (n - 1) Json.null
-  codeOf (strField t "taxCanton") == "ZH" || codeOf (strField t "donorDomicile") == "ZH" ||
-    codeOf (strField t "estatePlace") == "ZH"
+  let t := (TaxKernel.K.«transfers».arr g.raw).getD (n - 1) Json.null
+  codeOf (TaxKernel.K.«taxCanton».str t) == "ZH" || codeOf (TaxKernel.K.«donorDomicile».str t) == "ZH" ||
+    codeOf (TaxKernel.K.«estatePlace».str t) == "ZH"
 
 /-- A vehicle registered in Zürich keeps the Verkehrsabgabe. -/
 def assetInZh (g : CanonGlobal) (n : Nat) : Bool :=
   if n == 0 then false else
-  codeOf (strField ((arrField g.raw "assets").getD (n - 1) Json.null) "region") == "ZH"
+  codeOf (strField ((TaxKernel.K.«assets».arr g.raw).getD (n - 1) Json.null) "region") == "ZH"
 
 /-- The Zürich charges a household or company in canton `cc` does not owe. -/
 def zurichCharge (g : CanonGlobal) (c : Charge) : Bool :=
@@ -105,9 +107,9 @@ def statuteOut (cc : String) : String :=
 
 /-! ## Own cantonal tax: Lucerne income tax (ordinary assessment) and St. Gallen capital benefits
 
-**LU** (SRL 620, StG LU version 4926 in force 1.10.2026):
+**LU** (SRL 620, StG LU version 4926 in force 1.10.2026, held `exchange/law/CH/rf_op23_ch_lu_stg_render.txt`):
 § 33 (1) c, (2) Berufskosten as the Finanzdepartement's flat rate (3 % of the net wage, at least 2 000, at most 4 000:
-ESTV deduction table 2026 for Luzern, travel and meals
+ESTV deduction table 2026 for Luzern, `owners/CH/sources/estv_published_deductions2026_0145.json.gz`; travel and meals
 not claimed, as the model does for Zürich); § 40 (1) d, f AHV/IV/EO, ALV, NBU and BVG contributions; § 40 (1) g
 insurance 2 600 (5 200 married), +700 (+1 500) without pillar contributions, +700 per child; § 40 (2) 5 000 from the
 second spouse's earned income; § 42 (1) a 8 100 per child, b 2 000 per child under 14 (own care), e/f 14 % of
@@ -116,23 +118,23 @@ second spouse's earned income; § 42 (1) a 8 100 per child, b 2 000 per child un
 `Cover.incomeAssessment26`; § 232 Personalsteuer 50 per household (§ 230 (2)-(3)). Not modelled for LU: self-employment,
 unmarried couples (two returns), church tax, qualifying-dividend partial taxation. § 58 capital benefits: `luCapital`.
 
-**SG** (sGS 811.1 Art. 52): capital benefits from pension
+**SG** (sGS 811.1 Art. 52, held `othertax/wo1/sources/ch_statutes/SG/current.txt`): capital benefits from pension
 provision (`capitalWithdrawal`) taxed separately: simple tax 2.2 % (2.0 % married or with children, Art. 52 (3)), no
 deductions (Art. 52 (4)), times the Steuerfuss 2026 of Kanton 105 % and Stadt St. Gallen 138 % (ESTV simple rates 2026,
-). Only this separate tax is modelled for SG. -/
+`jobs/mfx09/estv_simple_rates2026.json.gz`). Only this separate tax is modelled for SG. -/
 
 def soloDetail (args : List String) (g : CanonGlobal) (i : Nat) : Json :=
-  let a := (arrField g.household.raw "adults").getD i Json.null
+  let a := (TaxKernel.K.«adults».arr g.household.raw).getD i Json.null
   let hh := Json.mkObj [("id", Json.str "solo"), ("year", toJson (2026 : Nat)), ("adults", Json.arr #[a]),
-    ("chNbuBp", g.household.raw.getObjValD "chNbuBp"),
+    ("chNbuBp", g.household.raw.getObjValD TaxKernel.K.«chNbuBp».name),
     -- the stated BVG contribution of this adult (key bvg<n>) is that adult's bvg1 in the one-person line
     ("bvg1", g.household.raw.getObjValD ("bvg" ++ toString (i + 1)))]
-  (ChGlobal.Y2026.pitLine26 args hh).getObjValD "detail"
+  (ChGlobal.Y2026.pitLine26 args hh).getObjValD TaxKernel.K.«detail».name
 
 /-- The employee contributions of adult `i` (AHV/IV/EO, ALV, NBU in Rappen; BVG in francs), in francs. -/
 def contribution (args : List String) (g : CanonGlobal) (i : Nat) : Int :=
   let d := soloDetail args g i
-  divR .halfUp (jInt d "ahvIvEoRp" + jInt d "alvRp" + jInt d "nbuRp") 100 + jInt d "bvgEmployee"
+  divR .halfUp (TaxKernel.K.«ahvIvEoRp».int d + TaxKernel.K.«alvRp».int d + TaxKernel.K.«nbuRp».int d) 100 + TaxKernel.K.«bvgEmployee».int d
 
 structure LuResult where
   reinEinkommen : Int
@@ -171,13 +173,13 @@ def luIncome (args : List String) (g : CanonGlobal) : LuResult :=
   let entl := divR .halfUp (14 * pos ((if jointTariff then 80700 else 50400) - rein)) 100
   let taxable := toMultiple .down 100 (pos (rein - 8100 * kids - 2000 * kids14 - entl))
   let ticks := ChGlobal.Cover.luIncomeTicks26 jointTariff taxable
-  let city : Int := if strField g.household.raw "municipality" == "1058" || strField g.raw "municipality" == "1058" then 14000 else 14500
+  let city : Int := if TaxKernel.K.«municipality».str g.household.raw == "1058" || TaxKernel.K.«municipality».str g.raw == "1058" then 14000 else 14500
   let tax := divR .halfUp (ticks * (14500 + city)) 100000000
   { reinEinkommen := rein, taxable, simpleTicks := ticks, tax,
     personal := if c.adults.any (·.age ≥ 18) then 50 else 0 }
 
 def sgCapital (g : CanonGlobal) : Int :=
-  let cap := pos (intField g.household.raw "capitalWithdrawal")
+  let cap := pos (TaxKernel.K.«capitalWithdrawal».int g.household.raw)
   if cap == 0 then 0 else
   let rate : Int := if g.household.married || !g.household.children.isEmpty then 200 else 220
   divR .halfUp (cap * rate * (105 + 138)) 1000000
@@ -193,14 +195,14 @@ separately, per unit 0.5 % on the first 40,000 and 1 % above; no § 42 social de
 § 58 Absatz 2 beträgt die Steuer je Einheit in den drei Steuerjahren nach Inkrafttreten der Änderung vom 18. März 2024
 0,5 Prozent auf den ersten 40 000 Franken und 1,4 Prozent ab 40 000 Franken": 1.4 % above 40,000 for 2025-2027. -/
 def luCapital (g : CanonGlobal) : Int :=
-  let cap := pos (intField g.household.raw "capitalWithdrawal")
+  let cap := pos (TaxKernel.K.«capitalWithdrawal».int g.household.raw)
   if cap == 0 then 0 else
   let upper : Int := if g.household.year ≤ 2027 then 140 else 100   -- § 259f (1) for 2025-2027, § 58 (2) after
   let perUnitTicks := min cap 40000 * 50 + pos (cap - 40000) * upper   -- francs x bp
-  let city : Int := if strField g.household.raw "municipality" == "1058" || strField g.raw "municipality" == "1058" then 140 else 145
+  let city : Int := if TaxKernel.K.«municipality».str g.household.raw == "1058" || TaxKernel.K.«municipality».str g.raw == "1058" then 140 else 145
   divR .halfUp (perUnitTicks * (145 + city)) 1000000
 
-/-- StG AI (GS 640.000, version in force since 1.1.2024) Art. 38 (1):
+/-- StG AI (GS 640.000, held `exchange/law/CH/rf_op23_ch_ai_stg_render.txt`, version in force since 1.1.2024) Art. 38 (1):
 simple tax 0 % on the first 3,000, then 1 / 2 / 3 / 4 / 5 % on further 3,000 each, 6 % and 7 % on 4,000 each, 7.5 % on
 4,000, 8 % on 10,000, 8.5 % on 34,000, 9 % on 66,000, 8.5 % on 60,000; (2) above 200,000 8 % of the whole; (5) taxable
 income rounded down to 100. Ticks = francs x bp. -/
@@ -213,7 +215,7 @@ def aiSimpleTicks (b : Int) : Int :=
 the rate of half the amount, Art. 38 (3)), at least 0.5 %; Steuerfüsse 2026 Kanton 96 % + Appenzell 56 % (ESTV simple
 rates 2026). -/
 def aiCapital (g : CanonGlobal) : Int :=
-  let cap := pos (intField g.household.raw "capitalWithdrawal")
+  let cap := pos (TaxKernel.K.«capitalWithdrawal».int g.household.raw)
   if cap == 0 then 0 else
   let b := toMultiple .down 100 cap
   let half := g.household.married || !g.household.children.isEmpty
@@ -235,16 +237,16 @@ def ownIncomeTax (cc : String) (args : List String) (g : CanonGlobal) (_prev : L
      else [])
     ++ (if luCapital g > 0 then
       [flatCharge .pit "Kapitalleistungssteuer Luzern (Staat und Gemeinde)" (luCapital g) (level := .local)
-        (base := pos (intField g.household.raw "capitalWithdrawal"))
+        (base := pos (TaxKernel.K.«capitalWithdrawal».int g.household.raw))
         (statute := "StG LU (SRL 620) § 58 (1)-(3): je Einheit 0,5 % für die ersten 40 000 Franken und 1,4 % darüber (§ 259f (1), Steuerjahre 2025-2027), gesondert, ohne Sozialabzüge; Einheiten 2026 Kanton 1.45 + Gemeinde")]
       else [])
   else if cc == "AI" && aiCapital g > 0 then
     [flatCharge .pit "Kapitalleistungssteuer Appenzell I.Rh. (Kanton und Bezirk/Gemeinde)" (aiCapital g) (level := .local)
-      (base := pos (intField g.household.raw "capitalWithdrawal"))
+      (base := pos (TaxKernel.K.«capitalWithdrawal».int g.household.raw))
       (statute := "StG AI (GS 640.000, version 1.1.2024) Art. 40 (1): einfache Steuer ein Viertel des Satzes nach Art. 38 Abs. 1-3, mindestens 0,5 %, keine Abzüge; Steuerfüsse 2026 Kanton 96 % + Appenzell 56 % (ESTV 2026)")]
   else if cc == "SG" && sgCapital g > 0 then
     [flatCharge .pit "Kapitalleistungssteuer St. Gallen (Staat und Stadt)" (sgCapital g) (level := .local)
-      (base := pos (intField g.household.raw "capitalWithdrawal"))
+      (base := pos (TaxKernel.K.«capitalWithdrawal».int g.household.raw))
       (statute := "StG SG (sGS 811.1) Art. 52 (1)-(4): einfache Steuer 2,2 % (2,0 % Ehegatten / mit Kindern), keine Abzüge; Steuerfuss 2026 Kanton 105 % + Stadt St. Gallen 138 % (ESTV 2026)")]
   else []
 
@@ -260,11 +262,11 @@ def otherCode (s : String) : Bool :=
 
 def transferOther (g : CanonGlobal) (n : Nat) : Bool :=
   if n == 0 then false else
-  let t := (arrField g.raw "transfers").getD (n - 1) Json.null
+  let t := (TaxKernel.K.«transfers».arr g.raw).getD (n - 1) Json.null
   !transferInZh g n && (["taxCanton", "donorDomicile", "estatePlace", "region", "canton"].any fun k => otherCode (strField t k))
 
 def assetOther (g : CanonGlobal) (n : Nat) : Bool :=
-  if n == 0 then false else otherCode (strField ((arrField g.raw "assets").getD (n - 1) Json.null) "region")
+  if n == 0 then false else otherCode (strField ((TaxKernel.K.«assets».arr g.raw).getD (n - 1) Json.null) "region")
 
 def recordCharge (g : CanonGlobal) (c : Charge) : Bool :=
   namesZurich c.tax && ((c.oecd == .estate && transferOther g (eventNo c.event)) ||
@@ -330,6 +332,7 @@ def unsupported (g : CanonGlobal) : List String :=
     [s!"Canton {cc}: cantonal and communal profit and capital tax of {cc} not modelled; Zürich's removed, the direct federal tax kept"] else [])
 
 /-! Guards -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard codeOf "sg" == "SG" && codeOf "St. Gallen" == "SG" && codeOf "Zürich" == "ZH" && codeOf "CH-LU" == "LU"
 #guard codeOf "CH" == "" && codeOf "8001" == ""
 #guard eventNo "inheritance 2" == 2 && assetNo "vehicle 1 (asset 3)" == 3
@@ -348,6 +351,7 @@ private def prevEx : List Charge :=
    flatCharge .estate "Erbschaftssteuer Zürich" 100 (event := "inheritance 1") (level := .state),
    flatCharge .estate "Schenkungssteuer Zürich" 50 (event := "gift 2") (level := .state)]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard canton sgLine == "SG" && isOther sgLine && !isOther zhLine && !isOther plainLine
 #guard (charges [] sgLine prevEx).map (·.due) == [-6868, -100, 9235]
 #guard (charges [] zhLine prevEx).isEmpty && (charges [] plainLine prevEx).isEmpty
@@ -356,20 +360,24 @@ private def prevEx : List Charge :=
 -- insurance 2 600: Reineinkommen 66 138; no § 42 (1) e relief (above 50 400); taxable 66 100. § 57 (1):
 -- 12 + 32 + 24 + 36 + 116 + 193.50 + 5 % x 41 000 = 2 463.50 per unit; x 2.90 = 7 144.15 -> 7 144; Personalsteuer 50
 private def luLine : CanonGlobal := lineOf "{\"id\":\"x\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"x\",\"year\":2026,\"region\":\"LU\",\"adults\":[{\"age\":45,\"wages\":80000}]}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (luIncome [] luLine).reinEinkommen == 66138 && (luIncome [] luLine).taxable == 66100
 #guard (luIncome [] luLine).tax == 7144 && (luIncome [] luLine).personal == 50
 #guard (charges [] luLine [flatCharge .pit "localIncomeTax" 6868 (level := .local)]).map (·.due) == [-6868, 7144, 50]
 -- SG capital benefit CHF 20 000, single: 2.2 % x 243 % = 1 069.20 -> 1 069; married 2.0 %: 972
 private def sgCap (m : String) : CanonGlobal := lineOf ("{\"id\":\"x\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"x\",\"year\":2026,\"region\":\"SG\",\"capitalWithdrawal\":20000" ++ m ++ ",\"adults\":[{\"age\":64}]}}")
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sgCapital (sgCap "") == 1069 && sgCapital (sgCap ",\"married\":true") == 972
 -- LU capital benefit CHF 20 000: 0.5 % x 2.90 = 290; CHF 100 000: (200 + 840) x 2.90 = 3 016 (§ 259f 1.4 %);
 -- CHF 500 000: (200 + 6 440) x 2.90 = 19 256
 private def luCap (v : String) : CanonGlobal := lineOf ("{\"id\":\"x\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"x\",\"year\":2026,\"region\":\"LU\",\"capitalWithdrawal\":" ++ v ++ ",\"adults\":[{\"age\":64}]}}")
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard luCapital (luCap "20000") == 290 && luCapital (luCap "100000") == 3016 && luCapital (luCap "500000") == 19256
 -- AI: Art. 38 simple tax on 200,000 = 16,000 (= 8 %); capital 100,000 single: simple 7,300 (7.3 %), quarter 1.825 %,
 -- x 1.52 = 2,774; 10,000: simple 120 (1.2 %), quarter 0.3 % -> minimum 0.5 %: 50 x 1.52 = 76
 #guard aiSimpleTicks 200000 == 160000000 && aiSimpleTicks 100000 == 73000000
 private def aiCap (v : String) : CanonGlobal := lineOf ("{\"id\":\"x\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"x\",\"year\":2026,\"region\":\"AI\",\"capitalWithdrawal\":" ++ v ++ ",\"adults\":[{\"age\":64}]}}")
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard aiCapital (aiCap "100000") == 2774 && aiCapital (aiCap "10000") == 76
 
 /-! ## Besteuerung nach dem Aufwand (2 Dec 2026)
@@ -389,9 +397,9 @@ Input: `chLumpSumTaxation` = {livingCosts, annualRent, swissSourceIncome} on the
 two taxes on the expenditure base are booked. -/
 
 def lumpSumJson (g : CanonGlobal) : Json :=
-  match g.household.raw.getObjVal? "chLumpSumTaxation" with
+  match g.household.raw.getObjVal? TaxKernel.K.«chLumpSumTaxation».name with
   | .ok (.obj o) => .obj o
-  | _ => match g.raw.getObjVal? "chLumpSumTaxation" with
+  | _ => match g.raw.getObjVal? TaxKernel.K.«chLumpSumTaxation».name with
     | .ok (.obj o) => .obj o
     | _ => Json.null
 
@@ -403,8 +411,8 @@ def lumpSumOk (g : CanonGlobal) : Bool :=
 
 def lumpSumBase (g : CanonGlobal) (minimum : Int) : Int :=
   let j := lumpSumJson g
-  toMultiple .down 100 (max (max (pos (intField j "livingCosts")) minimum)
-    (max (7 * pos (intField j "annualRent")) (pos (intField j "swissSourceIncome"))))
+  toMultiple .down 100 (max (max (pos (TaxKernel.K.«livingCosts».int j)) minimum)
+    (max (7 * pos (TaxKernel.K.«annualRent».int j)) (pos (TaxKernel.K.«swissSourceIncome».int j))))
 
 def lumpSumFederal (joint : Bool) (base : Int) : Int :=
   divR .halfUp (ChTax26.fedBeforeCreditRp false { persons := [], married := joint, yr := 2026 } base) 100

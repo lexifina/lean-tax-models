@@ -18,7 +18,7 @@ Sources (full list with URLs in `refs/PARAMS.md`):
   2025* (skatteverket.entryscape.net/store/9/resource/2407, rows "01 80;STOCKHOLM"), SCB OE0101
   Kommunalskatter2000 (region 0180, 2025: 30.60 / 18.22 / 12.38).
 * National average total municipal rate 2025 = 32,41 % (SCB OE0101, region 00): the rate the OECD's Taxing Wages
-  uses for Sweden (its SLT = 32,41 % of taxable income, `test set/oecd_check.py`).
+  uses for Sweden (its SLT = 32,41 % of taxable income, `harness/oecd_check.py`).
 -/
 
 namespace SETax

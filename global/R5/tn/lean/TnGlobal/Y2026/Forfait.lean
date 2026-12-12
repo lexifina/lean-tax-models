@@ -1,10 +1,12 @@
 import TnGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tunisia 2026: the optional estimated income tax of small traders (Code IRPP/IS art. 44 ter, LF 2026 art. 91)
 
 Source: Loi n° 2025-17 du 12 décembre 2025 portant loi de finances pour l'année 2026, JORT n° 148, art. 91 (Arabic official
-text): a paragraph added to art. 44 ter: those whose annual
+text, held exchange/law/TN/tn_lf2026_115725_adj31.pdf): a paragraph added to art. 44 ter: those whose annual
 turnover does not exceed 100.000 dinars, who make no imports, are not in wholesale trade, BNC or intermediation, and were
 not moved to the real regime after an audit "يمكنهم دفع ضريبة تقديرية اختيارية سنويا" by category of the declared turnover:
 "4000 دينار للصنف الأول الذي أنجز رقم معاملات في حدود 50000 دينار" and "5000 دينار للصنف الثاني الذي أنجز رقم معاملات بين
@@ -30,17 +32,17 @@ def millimes (j : Lean.Json) (k : String) : Int :=
     (2 * n.mantissa * 1000 + d) / (2 * d)
   | _ => 0
 
-def elected (g : CanonGlobal) : Bool := g.entity != .company && boolField (hj g) "tnForfaitOptionnel"
+def elected (g : CanonGlobal) : Bool := g.entity != .company && TaxKernel.K.«tnForfaitOptionnel».bool (hj g)
 
 def excluded (g : CanonGlobal) : Bool :=
   let j := hj g
-  boolField j "tnImports" || boolField j "tnWholesale" || boolField j "tnBnc" || boolField j "tnRealRegimeAfterAudit"
+  TaxKernel.K.«tnImports».bool j || TaxKernel.K.«tnWholesale».bool j || TaxKernel.K.«tnBnc».bool j || TaxKernel.K.«tnRealRegimeAfterAudit».bool j
 
 /-- The forfait in dinars (0: no category). -/
 def amount (g : CanonGlobal) : Int :=
   let t := millimes (hj g) "tnForfaitTurnover"
   let full : Int := if t ≤ 50000000 then 4000 else if 50001000 ≤ t && t ≤ 100000000 then 5000 else 0
-  if boolField (hj g) "tnRural" then full / 2 else full
+  if TaxKernel.K.«tnRural».bool (hj g) then full / 2 else full
 
 def family : Family :=
   { name := "1100 impôt forfaitaire optionnel (art. 44 ter, LF 2026 art. 91)", covers := [.pit],

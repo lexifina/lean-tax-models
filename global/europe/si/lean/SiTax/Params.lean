@@ -1,4 +1,5 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
 /-!
 # Slovenia 2025: parameters, each with its source (all money in euro CENTS)
@@ -34,6 +35,9 @@ def CENT : Int := 100
 def sched : Schedule :=
   Schedule.ofList [(0, 1600), (921026, 2600), (2708900, 3300), (5417800, 3900), (7801632, 5000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /-- The annual tax table as FURS prints it (fixed amount at the lower threshold + rate above it):
 "9.210,26 … 1.473,64 + 26 %", "27.089,00 … 6.122,11 + 33 %", "54.178,00 … 15.061,48 + 39 %",
 "78.016,32 … 24.358,43 + 50 %" (refs/fu_Lestvica_2025.txt). (lower threshold, fixed amount, rate bp), cents. -/
@@ -51,6 +55,9 @@ below 5.260,00. (Above 16.832,00 the formula is negative, so the floor reproduce
 for the four cents just below it.) -/
 def generalTaper : Taper :=
   { full := 526000 + 1973699, start := 0, num := 117259, den := 100000, floor := 526000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem generalTaper_valid : TaxKernel.Taper.wf generalTaper = true := by decide
 
 /-- FURS Lestvica 2025: upper limit of total income for the additional allowance "16.832,00". -/
 def generalExtraLimit : Int := 1683200
@@ -94,6 +101,9 @@ def employeeRate : Int := 2260
 def employeeSSC : Contribution :=
   { name := "employee 22.1 % + LTC 1 % from July", sched := Schedule.flat employeeRate, round := Rule.unitHalfUp }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem employeeSSC_valid : TaxKernel.Contribution.wf employeeSSC = true := by decide
+
 /-- OZP (ZZVZZ čl. 48(2), (4)): "35,00" €/month 1.1.2024–28.2.2025, "37,17" from 1.3.2025 (FURS OZP table; Ur. l.
 RS 12/2025): 2 × 35,00 + 10 × 37,17 = 441,70 € in 2025, payable by every insured adult. -/
 def ozpYear : Int := 2 * 3500 + 10 * 3717
@@ -121,7 +131,7 @@ def sideContribYear : Int := 3 * 4628 + 9 * 4915 + 12 * (1266 + 3797) + 6 * 597
 
 /-- Gross minimum wage, cents a month (Zakon o minimalni plači; the minister's yearly amount): 2022 1.074,43 €,
 2023 1.203,36 €, 2024 1.253,90 €, 2025 1.277,72 € (Ur. l. RS 5/2025), as listed by gov.si "Minimalna plača"
-(fetched 2026-11-21, sha256 c1524aa3…; 2025 also in
+(fetched 2026-11-21, `global/monoscan/pitfix/src/si/gov_teme_minimalna_placa.html`, sha256 c1524aa3…; 2025 also in
 the ministry's notice of 24.1.2025 "bruto minimalna plača znašala 1.277,72 evra", sha256 c3a480b6…). Official
 secondary source for the amount. Used only for the convention of `Basic.employmentShare`. -/
 def minWageMonth (y : Nat) : Int :=

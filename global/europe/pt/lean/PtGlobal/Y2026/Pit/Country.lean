@@ -3,8 +3,10 @@ import PtGlobal.Y2026.Pit.Withholding
 import PtGlobal.HomeLoan
 import PtGlobal.ActivePension
 import PtGlobal.ParallelEmployment
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `PTTax/Country.lean` (namespace PTTax26); only the
+-- Copied from the vendored 1.x `PTTax/Country.lean` by y2026/tools/pit_copy.py (namespace PTTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-! # The contract: canonical household in, one output line out -/
 
@@ -12,7 +14,7 @@ namespace PTTax26
 open TaxKernel Lean
 
 def housingRentRateBp (c : Canon) : Int :=
-  let lease := c.raw.getObjValD "pt_rentalLease"
+  let lease := c.raw.getObjValD TaxKernel.K.«pt_rentalLease».name
   let exclusiveHousing := (lease.getObjValAs? Bool "exclusiveHousing").toOption.getD true
   let mainland := (lease.getObjValAs? Bool "mainland").toOption.getD true
   let months := (lease.getObjValAs? Int "months").toOption.getD 12
@@ -26,17 +28,17 @@ def housingRentRateBp (c : Canon) : Int :=
 
 def toPersons (c : Canon) : List Person :=
   let n := c.adults.length
-  let rawAdults := arrField c.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr c.raw
   let rentRateBp := housingRentRateBp c
   let share (x : Int) (i : Nat) : Int := if n = 2 then (if i = 0 then half1 x else half2 x) else x
   c.adults.zipIdx.map fun (a, i) =>
     let rawAdult := rawAdults[i]?.getD Json.null
     let cashWages := (c.int? (if i = 0 then "pt_wagesCents1" else "pt_wagesCents2")).getD (eur a.wages)
-    let shareDiscount := eur (pos (intField rawAdult "pt_taxableShareDiscount"))
+    let shareDiscount := eur (pos (TaxKernel.K.«pt_taxableShareDiscount».int rawAdult))
     let dated := c.year == 2025 || c.year == 2026
     let pensionAssessment := if dated then PtGlobal.ActivePension.assess rawAdult cashWages else none
     let valuedCar := if dated then PtGlobal.VehicleUse.incomeCents? rawAdult else none
-    let taxableCar := valuedCar.getD (eur (pos (intField rawAdult "pt_taxableCarBenefit")))
+    let taxableCar := valuedCar.getD (eur (pos (TaxKernel.K.«pt_taxableCarBenefit».int rawAdult)))
     let wages := cashWages + shareDiscount + taxableCar
     let nonresident := dated && PtGlobal.NonresidentIncome.isNonresident rawAdult
     let wageSource := PtGlobal.NonresidentIncome.domestic rawAdult "pt_wageSourceCountry"
@@ -50,10 +52,10 @@ def toPersons (c : Canon) : List Person :=
         valuedCar.map fun _ => ssEmployee (cashWages + PtGlobal.ActivePension.carCents rawAdult),
       parallelServicesDue := PtGlobal.ParallelEmployment.serviceDue? rawAdult c.year cashWages (eur a.selfEmployment) independentBasePct tsuIndependent,
       exemptIndependent := dated && PtGlobal.ActivePension.independentExempt rawAdult, selfEmp := eur a.selfEmployment, pension := if nonresident then 0 else eur a.pension, age := a.age,
-      otherServiceReceipts := eur (intField rawAdult "pt_otherServiceReceipts"),
-      accountingProfit := eur (intField rawAdult "pt_accountingProfit"),
-      accountingAssessmentPriorProfit := ((rawAdult.getObjVal? "pt_accountingAssessmentPriorProfit").bind Json.getInt?).toOption.map eur,
-      independentFullYearDue := boolField rawAdult "pt_independentFullYearDue",
+      otherServiceReceipts := eur (TaxKernel.K.«pt_otherServiceReceipts».int rawAdult),
+      accountingProfit := eur (TaxKernel.K.«pt_accountingProfit».int rawAdult),
+      accountingAssessmentPriorProfit := ((rawAdult.getObjVal? TaxKernel.K.«pt_accountingAssessmentPriorProfit».name).bind Json.getInt?).toOption.map eur,
+      independentFullYearDue := TaxKernel.K.«pt_independentFullYearDue».bool rawAdult,
       jovemYear := (c.int? (if i = 0 then "pt_jovemYear1" else "pt_jovemYear2")).getD 0,
       interest := share (eur c.interest) i, dividends := share (eur c.dividends) i,
       -- 2 Dec 2026: EBF art. 43.º-C n.º 1 (Lei n.º 21/2023, Lei n.º 82/2023): gains from option plans granted by a
@@ -80,14 +82,14 @@ def units (c : Canon) (args : List String) : List String :=
 
 def englobFrom (args : List String) (c : Canon) : List Englob :=
   if args.contains "--no-englobamento" then [{}] else
-    let capital := boolField c.raw "pt_englobCapital"  -- CIRS art. 71.º n.º 9: “por opção dos respetivos titulares”.
-    let gains := boolField c.raw "pt_englobGains"  -- CIRS art. 72.º n.º 13: “podem ser englobados por opção”.
-    let rent := boolField c.raw "pt_englobRent"  -- CIRS art. 72.º n.º 13: “podem ser englobados por opção dos respetivos titulares”.
+    let capital := TaxKernel.K.«pt_englobCapital».bool c.raw  -- CIRS art. 71.º n.º 9: “por opção dos respetivos titulares”.
+    let gains := TaxKernel.K.«pt_englobGains».bool c.raw  -- CIRS art. 72.º n.º 13: “podem ser englobados por opção”.
+    let rent := TaxKernel.K.«pt_englobRent».bool c.raw  -- CIRS art. 72.º n.º 13: “podem ser englobados por opção dos respetivos titulares”.
     let explicitElections := c.year == 2025 || c.year == 2026
     englobOptions.filter fun election => election.capital == capital &&
       (!explicitElections || (election.gains == gains && election.rent == rent))
 
-/-! opusA2 (30 Nov 2026): DLR n.º 2/99/A (Açores) art. 4.º n.º 3 "Relativamente ao rendimento das categorias referidas
+/-! (30 Nov 2026): DLR n.º 2/99/A (Açores) art. 4.º n.º 3 "Relativamente ao rendimento das categorias referidas
 nos artigos 4.º e 5.º do CIRS, aplica-se o disposto no artigo 6.º"; art. 6.º n.º 1 "podem deduzir à colecta, até ao limite
 da mesma, os lucros comerciais, industriais e agrícolas reinvestidos na importância correspondente a: a) 20 % ... São
 Miguel e Terceira, que terão ainda uma majoração de 25 % nos ... concelhos de Nordeste, Povoação e Praia da Vitória; b) 30%
@@ -104,16 +106,17 @@ def azoresReinvestPct (island municipality : String) : Int :=
 
 def azoresReinvestDeduction (c : Canon) (y : YP) (decls : List DeclCalc) : Int :=
   if y.year != 2026 || regionKey (c.str? "region") != "azores" || !c.adults.any (·.selfEmployment > 0) then 0 else
-  match c.raw.getObjVal? "ptAzoresReinvestment" with
+  match c.raw.getObjVal? TaxKernel.K.«ptAzoresReinvestment».name with
   | .ok j =>
-    if !boolField j "sectorListed" then 0 else
+    if !TaxKernel.K.«sectorListed».bool j then 0 else
     let pct := azoresReinvestPct ((j.getObjValAs? String "island").toOption.getD "")
       ((j.getObjValAs? String "municipality").toOption.getD "")
-    let d := divR .down (eur (max 0 (intField j "amount")) * pct) 10000
+    let d := divR .down (eur (max 0 (TaxKernel.K.«amount».int j)) * pct) 10000
     let lim := (decls.map fun x => max 0 (x.coleta68 + x.solidarity - x.deductions)).foldl (· + ·) 0
     min d lim
   | .error _ => 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard azoresReinvestPct "Terceira" "Praia da Vitória" == 2500 && azoresReinvestPct "Pico" "" == 3000
 
 /-- The unsupported line on regions (unchanged for the mainland and other years). -/
@@ -201,12 +204,12 @@ def out (args : List String) (c : Canon) : Out :=
     -- `ptMonthlyPayCents` gets the month's withholding of Circular 1/2026 (Despacho 233-A/2026), Tabela I, II or III
     -- by the household (married; single holder = the other adult states no wages; dependants = the children)
     ++ (if y.year != 2026 then [] else
-        let rawAdults := (arrField c.raw "adults").toList
+        let rawAdults := (TaxKernel.K.«adults».arr c.raw).toList
         (rawAdults.zipIdx.filterMap fun (a, i) =>
-          let r := if intField a "ptMonthlyPayCents" > 0 then intField a "ptMonthlyPayCents" else 100 * intField a "ptMonthlyPay"
+          let r := if TaxKernel.K.«ptMonthlyPayCents».int a > 0 then TaxKernel.K.«ptMonthlyPayCents».int a else 100 * TaxKernel.K.«ptMonthlyPay».int a
           if r ≤ 0 then none else
           let other := (rawAdults.zipIdx.filter fun (_, k) => k != i).map (·.1)
-          let singleHolder := other.all fun o => intField o "wages" ≤ 0 && intField o "ptMonthlyPay" ≤ 0 && intField o "ptMonthlyPayCents" ≤ 0 && intField o "pension" ≤ 0
+          let singleHolder := other.all fun o => TaxKernel.K.«wages».int o ≤ 0 && TaxKernel.K.«ptMonthlyPay».int o ≤ 0 && TaxKernel.K.«ptMonthlyPayCents».int o ≤ 0 && TaxKernel.K.«pension».int o ≤ 0
           some (Out.d s!"monthlyWithholdingAdult{i + 1}_cents" (wh26 r c.married singleHolder (ages.length : Int)))))
     ++ (if persons.any (·.finalWageTax.isSome) then
         [Out.d "nonresidentWageWithholding_cents" ((persons.map fun person => person.finalWageTax.getD 0).sum),
@@ -234,7 +237,7 @@ def out (args : List String) (c : Canon) : Out :=
       ++ (if !h.complete then ["regular IRS uncomputed: aggregate general expenses do not establish per-holder deductions for this assessment; autonomous taxes and social contributions remain computed"] else [])
       ++ (if cands.any (fun v => !v.complete) && h.complete then ["separate-assessment comparison uncomputed for aggregate household invoice totals; the reported joint assessment is computed"] else [])
       ++ (if yearSupported c.year then [] else [s!"tax year {c.year} not implemented: 2025 rules applied"])
-      -- Y2026
+      -- Y2026 (builder 2)
       ++ (if c.year = 2026 then ["rendimentos 2026: art. 68.º rates and limits of DL 212/2026 / OE 2026; IAS, dedução específica, mínimo de existência, dependants, abono and IRS Jovem amounts are the 2025 values (2026 not read)"] else [])
       ++ (if y.abono then [] else ["abono de família amounts for this year not modelled (benefits 0)"])
       ++ (if c.year = 2023 then ["2023 extraordinary family and child support (DL 21-A/2023 arts. 2-3) not modelled"] else [])

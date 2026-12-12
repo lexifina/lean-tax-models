@@ -1,10 +1,11 @@
 import TaxKernel.Global2
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
 # Niger 2025: VAT (5111) and excises (5121)
 
-Sources: CGI 2013 updated to the LF 2022 and
+Sources: CGI 2013 updated to the LF 2022 (`world/B07-west-africa-fr-pt/ne/src/CGI-2013-MAJ-LF2022.txt`) and
 the LF 2025 (ordonnance n° 2024-59, `Ord-2024-59-LF2025.txt`), which rewrites art. 260 and leaves art. 226 as is.
 
 * **TVA** art. 226: "Le taux normal de la taxe sur la valeur ajoutée est de 19%. Toutefois, sont soumises à un taux
@@ -28,6 +29,9 @@ def tva : Vat :=
     classOf := fun gd => match gd with
       | .transport | .hotels => .reduced
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tva_valid : TaxKernel.Global.Vat.wf tva = true := by decide
 
 def vat : Family := R4.vatFamily tva "CGI art. 226 (19 %; 10 % land transport and hotel lodging/catering; 5 % listed staples)"
 
@@ -66,6 +70,7 @@ def consumptionNotes (g : CanonGlobal) : List String :=
    "CGI art. 226: the 10 % hotel rate covers lodging and catering supplied by hotels; restaurants outside hotels at 19 %",
    "TIPP: imported fuel (art. 272 tariff) not read; the 7,5 % ex-refinery rate is applied to all fuel"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges accises [{ good := .beer, amount := 1190, quantity := 1000 }]).map (·.due) == [310]
 #guard tva.embedded { good := .transport, amount := 11000 } == 1000
 

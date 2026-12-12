@@ -1,5 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import UyGlobal.Capital
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Uruguay, national IRPF, foreign direct-share capital income, 2026.
@@ -46,7 +48,7 @@ def resolved (j : Json) (key : String) : Option Bool :=
   | _ => none
 
 def noRecords (j : Json) : Bool :=
-  match j.getObjVal? "incomes" with
+  match j.getObjVal? TaxKernel.K.«incomes».name with
   | .error _ => true
   | .ok Json.null => true
   | .ok (.arr xs) => xs.isEmpty
@@ -56,7 +58,7 @@ def noCapitalScalars (g : CanonGlobal) : Bool :=
   let keys := ["capitalGains", "interest", "dividends", "rentalIncome"]
   let clean := fun j => keys.all (fun k => nonnegativeWhole j k == some 0)
   clean g.raw && clean g.household.raw &&
-    (arrField g.household.raw "adults").all clean
+    (TaxKernel.K.«adults».arr g.household.raw).all clean
 
 def priceOption (g : CanonGlobal) : Bool :=
   resolved g.raw "uySharePriceElection" == some true
@@ -71,7 +73,7 @@ def gain (g : CanonGlobal) : Int :=
       !noCapitalScalars g || nonnegativeWhole g.raw "exemptShareBp" != some 0 then 0 else
   match g.disposals with
   | [d] =>
-    let raw := ((arrField g.raw "disposals")[0]?).getD Json.null
+    let raw := ((TaxKernel.K.«disposals».arr g.raw)[0]?).getD Json.null
     if d.kind == .unlistedShares && !d.listed && d.person == 0 &&
         ["proceeds", "cost", "costs", "person", "indexBp"].all
           (fun k => (nonnegativeWhole raw k).isSome) &&

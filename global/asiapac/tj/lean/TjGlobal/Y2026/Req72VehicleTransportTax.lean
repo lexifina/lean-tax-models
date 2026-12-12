@@ -1,5 +1,7 @@
 import TaxKernel.Global2
 import TjGlobal.Y2026.Budget
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tajikistan 2026: Transport Tax and Electric / Hybrid Motor-Power Conversion Note (OECD 5200)
@@ -9,14 +11,14 @@ Tax year 2026 only.
 ## Statutory basis (2026)
 - **Calculation indicator (2026)**: Law of the Republic of Tajikistan on the State Budget for 2026
   No. 2203 of 1 December 2025, Art. 24(1) (`https://jumhuriyat.tj/7201-onuni-umurii-toikiston-dar-borai-bueti-davlatii-umurii-toikiston-baroi-soli-2026.html`,
-  copy `budget26_law.html.gz`, sha256 `06a5b4b4937e9b6588837eff1ba953ee34205047201920d860fe236d7a3a81ff`):
+  held copy `budget26_law.html.gz`, sha256 `06a5b4b4937e9b6588837eff1ba953ee34205047201920d860fe236d7a3a81ff`):
   "Аз 1 январи соли 2026 нишондиҳанда барои ҳисобҳо ... ба андозаи 78 сомонӣ муқаррар карда шавад." -> **78 TJS**.
 - **Tax Code of the Republic of Tajikistan (2022), Chapter 48 §3 (Arts. 357–362)** — local property tax:
   - Edition of 17 December 2025 (incorporating Law No. 2160 of 15 April 2025; `https://andoz.tj/docs/kodex/Tax-Code__17_12_2025-RT_tj.pdf`,
-    copy `tj_tc_20251217_tj.pdf`, sha256 `240fb32506c5b7630495ba33e172b58834a47c92a58760c9d9d2627b04f8d91b`):
+    held copy `tj_tc_20251217_tj.pdf`, sha256 `240fb32506c5b7630495ba33e172b58834a47c92a58760c9d9d2627b04f8d91b`):
     rates in force from 1 January 2026 through 16 June 2026 (`jan2026` period).
   - Edition of 17 June 2026 (incorporating Law No. 2283 of 17 June 2026; `https://andoz.tj/docs/kodex/TaxKodex.pdf`,
-    copy `tj_tc_20260617_tj.pdf`, sha256 `871545b22cff88c9c8e28268945de6496eeb867d40197ca4f02916225605fb0e`):
+    held copy `tj_tc_20260617_tj.pdf`, sha256 `871545b22cff88c9c8e28268945de6496eeb867d40197ca4f02916225605fb0e`):
     amended rates in force from 17 June 2026 (`jun2026` period).
 - **Art. 358(3)–(4) (Object of taxation)**:
   "3. Новобаста ба корношоямии воситаи нақлиёт ва бо сабабҳои гуногун истифода нагардидани он, инчунин дар қайди
@@ -183,21 +185,21 @@ def firstPosInt (xs : List Int) : Int :=
 
 def readVehInput (v : Vehicle) (j : Json) (evDate : String) : VehInput :=
   let kindStr :=
-    let vk := strField j "vehicleKind"
+    let vk := TaxKernel.K.«vehicleKind».str j
     if vk != "" then vk else
-    let k := strField j "kind"
+    let k := TaxKernel.K.«kind».str j
     if k != "" && k.toLower != "vehicle" then k else v.kind
-  let kw := firstPosInt [v.engineKw, intField j "engineKw" (-1), intField j "kw" (-1)]
-  let hp := firstPosInt [intField j "engineHp" (-1), intField j "horsepower" (-1), intField j "hp" (-1), v.fiscalHp]
-  let thrust := firstPosInt [intField j "jetThrustKg" (-1), intField j "thrustKg" (-1)]
-  let payloadT := intField j "payloadTonnes" (-1)
-  let payloadKg := intField j "payloadKg" (-1)
+  let kw := firstPosInt [v.engineKw, TaxKernel.K.«engineKw».int j (-1), TaxKernel.K.«kw».int j (-1)]
+  let hp := firstPosInt [TaxKernel.K.«engineHp».int j (-1), TaxKernel.K.«horsepower».int j (-1), TaxKernel.K.«hp».int j (-1), v.fiscalHp]
+  let thrust := firstPosInt [TaxKernel.K.«jetThrustKg».int j (-1), TaxKernel.K.«thrustKg».int j (-1)]
+  let payloadT := TaxKernel.K.«payloadTonnes».int j (-1)
+  let payloadKg := TaxKernel.K.«payloadKg».int j (-1)
   let over40t :=
     if payloadT > 0 then payloadT > 40
     else if payloadKg > 0 then payloadKg > 40000
-    else boolField j "payloadOver40t" false
-  let rawPeriod := strField j "ratePeriod"
-  let exReason := strField j "exemptReason" (strField j "exemption")
+    else TaxKernel.K.«payloadOver40t».bool j false
+  let rawPeriod := TaxKernel.K.«ratePeriod».str j
+  let exReason := TaxKernel.K.«exemptReason».str j (TaxKernel.K.«exemption».str j)
   { category := parseCategory kindStr,
     fuel := v.fuel,
     engineKw := kw,
@@ -206,10 +208,10 @@ def readVehInput (v : Vehicle) (j : Json) (evDate : String) : VehInput :=
     payloadOver40t := over40t,
     person := v.person,
     period := parseRatePeriod rawPeriod evDate,
-    deregistered := boolField j "deregistered" false,
-    priorOwnerPaid := boolField j "priorOwnerPaid" false,
+    deregistered := TaxKernel.K.«deregistered».bool j false,
+    priorOwnerPaid := TaxKernel.K.«priorOwnerPaid».bool j false,
     exemptReason := exReason.trimAscii.toString.toLower,
-    textVariant := strField j "textVariant" "tj",
+    textVariant := TaxKernel.K.«textVariant».str j "tj",
     source := if v.source != "" then v.source else "vehicle" }
 
 /-- All vehicle records of the entity: standard `vehicleRecords g` (`assets` with `kind = "vehicle"`
@@ -219,13 +221,13 @@ def vehInputsOf (g : CanonGlobal) : List VehInput :=
   let stdRecs := (vehicleRecords g).map fun (v, j, _) => readVehInput v j evDate
   let hhRecs :=
     if g.entity == .household then
-      let hj := match g.raw.getObjVal? "household" with | .ok h => h | .error _ => Json.null
-      (arrField hj "vehicles").toList.zipIdx.map fun (j, k) =>
+      let hj := match g.raw.getObjVal? TaxKernel.K.«household».name with | .ok h => h | .error _ => Json.null
+      (TaxKernel.K.«vehicles».arr hj).toList.zipIdx.map fun (j, k) =>
         let v := Vehicle.ofJson j g.year (kindKey := "kind") (source := s!"household vehicle {k + 1}")
         readVehInput v j evDate
     else []
   let topRecs :=
-    (arrField g.raw "vehicles").toList.zipIdx.map fun (j, k) =>
+    (TaxKernel.K.«vehicles».arr g.raw).toList.zipIdx.map fun (j, k) =>
       let v := Vehicle.ofJson j g.year (kindKey := "kind") (source := s!"vehicle {k + 1}")
       readVehInput v j evDate
   stdRecs ++ hhRecs ++ topRecs
@@ -439,41 +441,49 @@ def unsupported (g : CanonGlobal) : List String :=
 /-! ## Unit checks -/
 
 -- 150 kW electric passenger car, Jan–16 Jun 2026 (Law No. 2160: 12% × 50% × 78 TJS × 150 kW = 702 TJS)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [{ category := .car, fuel := .electric, engineKw := 150, period := .jan2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [702]
 
 -- 150 kW electric passenger car, from 17 Jun 2026 (Law No. 2283: 20% × 50% × 78 TJS × 150 kW = 1,170 TJS)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [{ category := .car, fuel := .electric, engineKw := 150, period := .jun2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [1170]
 
 -- 150 kW EV parallel text omitting Note (no 50% reduction): Jan 2026 -> 1,404 TJS; Jun 2026 -> 2,340 TJS
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [{ category := .car, fuel := .electric, engineKw := 150, period := .jan2026, textVariant := "parallelNoNote" }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [1404]
 #guard ((evalAll [{ category := .car, fuel := .electric, engineKw := 150, period := .jun2026, textVariant := "parallelNoNote" }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [2340]
 
 -- High-power electric car: 300 kW (~408 HP > 350 HP) -> Jun 2026 30% × 50% × 78 × 300 = 3,510 TJS
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [{ category := .car, fuel := .electric, engineKw := 300, period := .jun2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [3510]
 
 -- ICE passenger car brackets (Jan 2026 vs Jun 2026):
 -- 200 HP: Jan 2026 12% × 78 × 200 = 1,872 TJS; Jun 2026 20% × 78 × 200 = 3,120 TJS
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [{ category := .car, fuel := .petrol, engineHp := 200, period := .jan2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [1872]
 #guard ((evalAll [{ category := .car, fuel := .petrol, engineHp := 200, period := .jun2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [3120]
 -- 300 HP: Jan 2026 15% × 78 × 300 = 3,510 TJS; Jun 2026 20% × 78 × 300 = 4,680 TJS
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [{ category := .car, fuel := .petrol, engineHp := 300, period := .jan2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [3510]
 #guard ((evalAll [{ category := .car, fuel := .petrol, engineHp := 300, period := .jun2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [4680]
 -- 400 HP: Jan 2026 20% × 78 × 400 = 6,240 TJS; Jun 2026 30% × 78 × 400 = 9,360 TJS
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [{ category := .car, fuel := .petrol, engineHp := 400, period := .jan2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [6240]
 #guard ((evalAll [{ category := .car, fuel := .petrol, engineHp := 400, period := .jun2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [9360]
 
 -- Hybrid: electric motor strictly higher (150 kW ≈ 204 HP > 120 HP ICE) -> taxed on electric motor (1,170 TJS in Jun 2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [{ category := .car, fuel := .hybrid, engineHp := 120, engineKw := 150, period := .jun2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [1170]
 -- Hybrid: ICE motor higher (200 HP > 100 kW ≈ 136 HP) -> taxed on ICE motor (20% × 78 × 200 = 3,120 TJS in Jun 2026)
@@ -481,32 +491,38 @@ def unsupported (g : CanonGlobal) : List String :=
   | .charged c _ => some c.due | .missing _ => none) == [3120]
 
 -- Truck <= 40t vs > 40t (Jun 2026: 20% vs 25% of 78 TJS on 300 HP -> 4,680 vs 5,850 TJS)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [{ category := .truck, fuel := .diesel, engineHp := 300, payloadOver40t := false, period := .jun2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [4680]
 #guard ((evalAll [{ category := .truck, fuel := .diesel, engineHp := 300, payloadOver40t := true, period := .jun2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [5850]
 
 -- Motorcycle (2.5% × 78 × 100 HP = 195 TJS), Snowmobile (3.8% × 78 × 100 HP = 296 TJS), Aircraft (15% × 78 × 1000 kg = 11,700 TJS)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [{ category := .motorcycle, fuel := .petrol, engineHp := 100, period := .jun2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [195]
 #guard ((evalAll [{ category := .snowmobile, fuel := .petrol, engineHp := 100, period := .jun2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [296]
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [{ category := .aircraft, jetThrustKg := 1000, period := .jun2026 }]).filterMap fun
   | .charged c _ => some c.due | .missing _ => none) == [11700]
 
 -- Art. 361 disabledGroup1or2: 1st passenger car exempt (0), 2nd passenger car taxed (1,170 TJS)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [
   { category := .car, fuel := .electric, engineKw := 150, person := 0, exemptReason := "disabledgroup1or2", period := .jun2026 },
   { category := .car, fuel := .electric, engineKw := 150, person := 0, exemptReason := "disabledgroup1or2", period := .jun2026 }
 ]).filterMap fun | .charged c _ => some c.due | .missing _ => none) == [0, 1170]
 
 -- Art. 358(4) deregistered and Art. 362(2) priorOwnerPaid -> 0 TJS
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [
   { category := .car, fuel := .electric, engineKw := 150, deregistered := true, period := .jun2026 },
   { category := .car, fuel := .electric, engineKw := 150, priorOwnerPaid := true, period := .jun2026 }
 ]).filterMap fun | .charged c _ => some c.due | .missing _ => none) == [0, 0]
 
 -- Absent vehicles -> silent (no charges)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] { id := "TJ_veh360", year := 2026, entity := .household, household := { id := "TJ_veh360" } } []).map (·.due)) == []
 
 private def ev150Raw : Json :=
@@ -516,12 +532,15 @@ private def ev150JanRaw : Json :=
   Json.mkObj [("vehicles", Json.arr #[Json.mkObj [("kind", Json.str "car"), ("fuel", Json.str "electric"), ("engineKw", Json.num 150), ("ratePeriod", Json.str "jan2026")]])]
 
 -- Non-2026 year -> silent even if vehicle present
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] { id := "TJ_2025", year := 2025, entity := .household, household := { id := "TJ_2025" }, raw := ev150Raw } []).map (·.due)) == []
 
 -- 2026 top-level vehicles EV -> 1,170 TJS (default eventDate 2026-07-01 >= 2026-06-17)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] { id := "TJ_veh360", year := 2026, entity := .household, household := { id := "TJ_veh360" }, raw := ev150Raw } []).map (·.due)) == [1170]
 
 -- 2026 top-level vehicles EV with ratePeriod=jan2026 -> 702 TJS
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] { id := "TJ_veh360", year := 2026, entity := .household, household := { id := "TJ_veh360" }, raw := ev150JanRaw } []).map (·.due)) == [702]
 
 end TjGlobal.Y2026.Req72VehicleTransportTax

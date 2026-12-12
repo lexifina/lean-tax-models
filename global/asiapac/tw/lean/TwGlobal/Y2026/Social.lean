@@ -2,7 +2,7 @@ import TwGlobal.Model
 import TwGlobal.Y2026.Pit.Basic
 
 /-!
-# Taiwan 2026: employer social insurance (2200)
+# Taiwan 2026: employer social insurance (2200; builder X2, research tw 11, reviewer R14, B)
 PwC Taiwan corporate other taxes (20.8.2026): labour insurance 11.5 % + employment insurance 1 %, employer 70 % (8.75 %), top grade 45,800
 a month, unchanged; National Health Insurance 5.17 % x 60 % x 1.56 = 4.839 % of the insured salary, rate and dependants unchanged, the
 monthly cap 313,000 (3,756,000 a year), already effective in 2025 and retained by the 2026 official schedule; labour pension 6 % up to 150,000 a month, unchanged.
@@ -25,7 +25,7 @@ BLI 115 tables: 「自115年1月1日起適用」; ordinary 「第1級 29,500」;
 Combined 30-day employer amount at29,500: 「2,582」; LI-only: 「2,375」.
 https://www.bli.gov.tw/Files/25697 SHA256 88d5fc51b48180d6c2db9c9e825342033ee26e60c53e920776fe0a73a027ae37
 https://www.bli.gov.tw/Files/25694 SHA256 379438215e885a34180ed05222a15c42043686c5f4dbe513e3253dd87b8d4a6d
-Generated -/
+Generated through owners/TW/tools/generate_employer26.py. -/
 def ordinaryAssessment (g : CanonGlobal) : Bool :=
   g.year == 2026 && TwGlobal.Social.ordinaryMonthlyAssessment2025 { g with year := 2025 }
 
@@ -50,7 +50,7 @@ def ordinaryEvidence : String :=
 One declared employee removes the need to infer a wage distribution from payroll.
 Explicit monthly pay represents constant regular wages over twelve full insured months.
 The official 115 grades and separately rounded LI/EI amounts above apply unchanged.
-Generated -/
+Generated through owners/TW/tools/generate_company26.py. -/
 def companyAssessment (g : CanonGlobal) : Bool :=
   ordinaryAssessment g && g.company.employees == 1 &&
     (g.raw.getObjValAs? Bool "twEmploymentInsured").toOption.isSome &&
@@ -82,17 +82,18 @@ def fam0 : Family :=
         (level := .social) (bearer := .entity) (statute := companyEvidence)]
       else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer (if ordinaryAssessment g then "勞工保險 + 就業保險 (employer monthly assessment)" else "勞工保險 + 就業保險 (employer 8.75 %)") a.wages (laborBaseFor g) (laborAmountFor g) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := if ordinaryAssessment g then ordinaryEvidence else "勞工保險條例 arts. 13, 15; 就業保險法 art. 40; 2026: unchanged (11.5 % + 1 %, employer 70 %, top grade 45,800 a month; PwC Taiwan corporate other taxes 20.8.2026)"))
+        charge .sscEmployer (if ordinaryAssessment g then "勞工保險 + 就業保險 (employer monthly assessment)" else "勞工保險 + 就業保險 (employer 8.75 %)") a.wages (laborBaseFor g) (laborAmountFor g) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := if ordinaryAssessment g then ordinaryEvidence else "勞工保險條例 arts. 13, 15; 就業保險法 art. 40; 2026: unchanged (11.5 % + 1 %, employer 70 %, top grade 45,800 a month; PwC Taiwan corporate other taxes 20.8.2026, research tw 11, reviewer R14, B)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "全民健康保險 (employer 4.839 %)" a.wages (fun w => min (pos w) 3756000) (fun _ => nhiEmployerAnnual a.wages) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "全民健康保險法 arts. 18, 27; 2026: 5.17 % x 60 % x 1.56 = 4.839 % unchanged, insured salary cap313000/month retained: MOHW1140153424 (2025-12-12), effective2026-01-01; already313000 under2025order1130154547. Monthly premium on the grade of the 投保金額分級表 (arts. 18-19), rounded to the dollar, twelve equal months. Earlier note: annual ungraded employer approximation; monthly grading/rounding not implemented"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "勞工退休金 (employer 6 %)" a.wages (fun w => min (pos w) 1800000) (fun b => divR .down (600 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "勞工退休金條例 art. 14; 2026: 6 % up to 150,000 a month unchanged (PwC Taiwan corporate other taxes 20.8.2026)")) }
+        charge .sscEmployer "勞工退休金 (employer 6 %)" a.wages (fun w => min (pos w) 1800000) (fun b => divR .down (600 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "勞工退休金條例 art. 14; 2026: 6 % up to 150,000 a month unchanged (PwC Taiwan corporate other taxes 20.8.2026, research tw 11, reviewer R14, B)")) }
 
 def families : List Family := [fam0]
 
 private def one (w : Int) : CanonGlobal := { id := "t", household := { id := "t", adults := [{ wages := w }] } }
 
 -- NHI by grade: 50,000 a month is grade 50,600: 2,449 a month; 29,501 a month is grade 30,300: 1,466 a month
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] (one 600000) []).map (·.due) == [48090, 29388, 36000]
 #guard nhiEmployerAnnual 354012 == 17592
 #guard (fam0.run [] (one 3756000) []).map (·.due) == [48090, 181752, 108000]

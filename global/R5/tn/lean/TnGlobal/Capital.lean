@@ -1,10 +1,12 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tunisia 2025: income tax on capital gains of individuals (1100: real property and company shares)
 
-Source: Code de l'IRPP et de l'IS, DGELF edition 2025 (the TN 1200 source), with its amendment
+Source: Code de l'IRPP et de l'IS, DGELF edition 2025 (`law/code2025fr.txt`, the TN 1200 source), with its amendment
 notes to LF 2025:
 * art. 27-2 (LF 2023): the gain on the sale of shares in real-estate companies, built property and land is a property
   income; not for sales to the spouse, ascendants or descendants, expropriations, land-reserve sales, or **the first
@@ -21,7 +23,7 @@ costs; 15 % under 60 months held, else 10 %; a disposal flagged `mainHome` of ki
 exempt (taken as the first sale of the single dwelling). Shares: held under 12 months, listed 10 % / unlisted 15 %;
 unlisted held 24 months or more 10 %; listed held 24 months or more exempt (Code IRPP-IS art. 38(17): BVMT-listed
 shares acquired from 1.1.2011 sold after the end of the year following acquisition), 12-23 months undecided (the rule reads calendar years): listed. Interest, dividends
-and rents stay with the 1.x model. (2025 code text read).
+and rents stay with the 1.x model. Grade A (2025 code text read).
 -/
 
 namespace TnGlobal
@@ -39,7 +41,7 @@ def tnPropertyRate (inherited : Bool) (d : Disposal) : Int :=
   if inherited || d.heldMonths ≥ 60 then 1000 else 1500
 
 def tnDispJson (g : CanonGlobal) (i : Nat) : Lean.Json :=
-  (arrField g.raw "disposals").toList.getD i Lean.Json.null
+  (TaxKernel.K.«disposals».arr g.raw).toList.getD i Lean.Json.null
 
 /-- Code IRPP-IS art. 38(17) & art. 44-III-3: calendar-year test when `acquiredYear` (or `acquisitionDate` via
 `CxxConcepts.acqAdjust`) and `saleYear` are known; pre-2011 BVMT-listed shares are exempt (art. 38(17));
@@ -73,7 +75,7 @@ def capital : Family :=
       g.disposals.zipIdx.filterMap fun (d, i) =>
         if d.kind.isRealEstate then
           if tnPropertyExempt d then none else
-          let inh := strField (tnDispJson g i) "acquiredBy" == "inheritance"
+          let inh := TaxKernel.K.«acquiredBy».str (tnDispJson g i) == "inheritance"
           some (charge .pit "IRPP: plus-value immobilière" (pos (d.proceeds - d.cost)) (fun _ => tnPropertyGain d)
             (fun b => b * tnPropertyRate inh d / 10000) (event := s!"disposal {i + 1}")
             (statute := if inh then "Code IRPP-IS art. 27-2, 28-IV (cost + 10 % a year), 44-III-1 (10 % inherited property regardless of holding)"
@@ -92,9 +94,10 @@ def capitalUnsupported (g : CanonGlobal) : List String :=
   (if g.disposals.any (·.kind.isRealEstate) then
     ["IRPP on property gains: sales to the spouse, ascendants or descendants are not told apart; inherited property takes 10 % when disposal acquiredBy is \"inheritance\"; the dwelling exemption taken for a mainHome sale below 500 000 dinars (first sale and the 1 000 m² limit assumed)"] else []) ++
   ((g.disposals.zipIdx.filter fun (d, _) => d.kind.isShares && d.acquiredYear == 0 && (tnShareRate g.year d).isNone && d.heldMonths < 24).map fun (_, i) =>
-    s!"IRPP on share gains: disposal {i + 1} held 12-23 months without acquiredYear/acquisitionDate: whether it was sold before the end of the year after acquisition needs the dates (incomplete)") ++
+    s!"IRPP on share gains: disposal {i + 1} held 12-23 months without acquiredYear/acquisitionDate: whether it was sold before the end of the year after acquisition needs the dates (grade C)") ++
   (if g.disposals.any (·.kind.isShares) then ["IRPP on share gains: the year's losses on taxable share disposals are set against the gains in record order (art. 31 bis); losses carried from earlier years not read"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tnPropertyGain { kind := .realEstate, proceeds := 500000, cost := 300000, heldMonths := 36 } == 110000
 #guard tnPropertyRate true { kind := .realEstate, proceeds := 500000, cost := 300000, heldMonths := 24 } == 1000
 #guard tnPropertyRate false { kind := .realEstate, proceeds := 500000, cost := 300000, heldMonths := 24 } == 1500

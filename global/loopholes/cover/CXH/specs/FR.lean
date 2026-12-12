@@ -68,7 +68,7 @@ def frRules (pass bnc : Int) : List Rule := [
   { key := "taxFavouredAccountIncome", who := .household, name := "Dividends retained in a share savings plan",
     statute := "CGI art. 157, 5° bis; art. 163 quinquies D (income and gains in a PEA are exempt from income tax if no withdrawal occurs in the first five years); art. 157, 5° bis, BOI-RPPM-RCM-40-50-30 §§ 30, 140-190: income of unlisted securities (taxFavouredAccountUnlistedIncome) is exempt only up to 10 % of their value in the plan (taxFavouredAccountUnlistedValue), the excess is taxable",
     -- f29 correction (2026-11-26): the cap on income of unlisted securities. BOI-RPPM-RCM-40-50-30 (version of
-    -- 26/10/2026, bofip.impots.gouv.fr/bofip/1560-PGP.html, fetched 2026-11-26):
+    -- 26/10/2026, bofip.impots.gouv.fr/bofip/1560-PGP.html, fetched 2026-11-26; Légifrance refused the article page, 403):
     -- § 30 the exemption "est limitée à 10 % du montant de ces placements" (CGI art. 157, 5° bis); § 140 "La limite de
     -- 10 % s'apprécie annuellement d'après le rapport entre le produit des titres non cotés" and their value; § 160
     -- "la valeur de souscription ou à la valeur d'acquisition des titres"; § 190 the taxable amount is "la différence

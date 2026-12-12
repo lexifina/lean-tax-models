@@ -1,15 +1,17 @@
 import ClGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# CL 2025: Social family: employer contributions (2200), 2025 fix (research entry 18)
+# CL 2025: Social family: employer contributions (2200), 2025 fix (builder 5, research c2025/cl.json entry 18)
 
-* Seguro de cesantía (employer), SIS, Ley 21.735 employer contribution (Ley 19.728 art. 5; DL 3.500 art. 59; Ley 21.735): tried LeyChile reachable but not read; would unlock: LeyChile versions of Ley 19.728 and Ley 21.735 (from 1.8.2025).
+* Seguro de cesantía (employer), SIS, Ley 21.735 employer contribution (Ley 19.728 art. 5; DL 3.500 art. 59; Ley 21.735): tried LeyChile reachable but not read in this pass; would unlock: LeyChile versions of Ley 19.728 and Ley 21.735 (from 1.8.2025).
 -/
 
 namespace ClGlobal.Social
 open TaxKernel TaxKernel.Global AmerCommon ClGlobal
 
-/-! 2025 fix (entry 18; LeyChile versions read by research): three employer contributions
+/-! 2025 fix (builder 5, c2025/cl.json entry 18; LeyChile versions read by research): three employer contributions
 on each month of the wage (the year in equal instalments, `ClTax.monthOf`), capped at the tope of the month in UF at
 the UF of the last day of the month before (`ClTax.ufPrev`, as the 1.x model), half-up to the peso per month:
 * Ley 19.728 art. 5 b): seguro de cesantia "Un 2,4% de las remuneraciones imponibles" (indefinite contract; 3 % for
@@ -89,11 +91,11 @@ def soleIndependentProfile25 (adult : Adult) : Bool :=
 def independentHealth25 : Family :=
   { name := "2300 cotizaciones de trabajadores independientes (honorarios)", covers := [.sscSelf], run := fun args g _ =>
       if g.entity != .household || g.year != 2025 then [] else
-      let records := arrField g.household.raw "adults"
+      let records := TaxKernel.K.«adults».arr g.household.raw
       g.household.adults.zipIdx.flatMap fun (adult, index) =>
         let record := records.getD index .null
-        if !soleIndependentProfile25 adult || boolField record "clIndependentLegacyRegime" false then [] else
-        let basis := independentHealthBaseCents25 adult.selfEmployment (boolField record "clIndependentPartial" false)
+        if !soleIndependentProfile25 adult || TaxKernel.K.«clIndependentLegacyRegime».bool record false then [] else
+        let basis := independentHealthBaseCents25 adult.selfEmployment (TaxKernel.K.«clIndependentPartial».bool record false)
         if basis == 0 then [] else
         let event := s!"adult {index + 1}"
         let base := divR .halfUp basis 100
@@ -105,7 +107,7 @@ def independentHealth25 : Family :=
         -- SIS, ATEP (Ley 16.744, 0,90 %) and Ley SANNA (0,03 %), health, pension; what the retention does not cover of
         -- the pension contribution is not owed. So beyond health 7 % and pension 10 % the worker bears the SIS, ATEP and
         -- SANNA contributions (1,49 % + 0,93 % of the base) up to the retention, never more than the retention in all.
-        let rest : Int := if boolField record "clIndependentPartial" false then 0 else
+        let rest : Int := if TaxKernel.K.«clIndependentPartial».bool record false then 0 else
           pos (min (divR .halfUp (pos adult.selfEmployment * 1450) 10000 - divR .halfUp (basis * 7) 10000 - divR .halfUp (basis * 10) 10000)
             (divR .halfUp (basis * 242) 1000000))
         [health] ++ (if args.contains "--oecd" then [] else
@@ -122,8 +124,8 @@ def independentHealthNotes25 (g : CanonGlobal) : List String :=
     "2025 honorarios: legal health and basic AFP are separate lines for ordinary independent workers under age 57 with no wages or pension. The AFP amount is excluded in --oecd mode. Adult clIndependentPartial selects partial coverage; clIndependentLegacyRegime excludes legacy schemes. Mixed wages, older workers or pensions, AFP commissions, SIS and other insurance, and remittance are not computed here."
 
 def empNotes (g : CanonGlobal) : List String :=
-  when (g.household.adults.any fun a => 0 < a.wages) "employer contributions (2200): indefinite contract assumed (seguro de cesantia 2,4 %; fixed-term 3 % and casa particular not distinguished); SIS at the Superintendencia de Pensiones rate; accident insurance (Ley 16.744) not computed"
-  ++ when (g.entity == .company && g.year != 2025) "employer contributions (2200) on a company's payroll not computed (incomplete)"
+  when (g.household.adults.any fun a => 0 < a.wages) "employer contributions (2200): indefinite contract assumed (seguro de cesantia 2,4 %; fixed-term 3 % and casa particular not distinguished); SIS at the Superintendencia de Pensiones rate (B); accident insurance (Ley 16.744) not computed"
+  ++ when (g.entity == .company && g.year != 2025) "employer contributions (2200) on a company's payroll not computed (grade C)"
   ++ when (g.entity == .company && g.year == 2025) "Company unemployment insurance: equalannualworkerpay,12monthlyperiods, uniformfinalcontract/exemptionfacts. SIS, Law21735retirement and accidentinsurance notcomputed on companypayroll. Zeroheadcount unsupported."
   ++ when (g.year == 2025 && ((g.raw.getObjValAs? Bool "clAfcExempt").toOption.getD false || ((g.raw.getObjValAs? String "clAfcEmploymentKind").toOption.getD "") != "")) "2025unemployment contribution profile uses declaredfinalclassification andart2exemption. Contractchanges,automaticage/pensionereligibility and employeePITadjustments notcomputed."
 
@@ -138,9 +140,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   empNotes g
 
 
--- 2025 fix guards: 1 000 000 a month (below every tope): cesantia 12 x 24 000; SIS 3 x 13 800 + 6 x 17 800
+-- 2025 fix guards (builder 5): 1 000 000 a month (below every tope): cesantia 12 x 24 000; SIS 3 x 13 800 + 6 x 17 800
 -- + 3 x 14 900 = 192 900; Ley 21.735 5 x 10 000 (August-December). 5 000 000 a month (above the topes): values of the
 -- per-month formula (checked by build/b5/cl18_patch.py, which recomputes them from ClTax.ufPrev)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (yearContrib 12000000 afcCap25 [(0, 240)]).2 == 288000
 #guard (yearContrib 12000000 afpCap25 [(0, 138), (3, 178), (9, 149)]).2 == 192900
 #guard (yearContrib 12000000 afpCap25 [(7, 100)]).2 == 50000

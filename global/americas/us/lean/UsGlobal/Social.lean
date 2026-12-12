@@ -1,9 +1,12 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # United States 2025: employer FICA and FUTA (2200)
 
-Source: 26 U.S.C. (Cornell LII, current Code).
+Source: 26 U.S.C. (Cornell LII, current Code; `us/law/usc26_31*.txt`, `usc26_33*.txt`).
 * **§ 3111 (a)** "an excise tax … equal to 6.2 percent of the wages (as defined in section 3121 (a))": wages up to the
   contribution and benefit base, $176,100 for 2025 (the 1.x model's `Compare.Us.wageBase`, from 89 FR 85276);
   **§ 3111 (b)** "1.45 percent of the wages".
@@ -20,7 +23,7 @@ Insurance Code (lexifina/united-states-california-law, Legislative Counsel datab
   0.1 percent of wages specified in Section 930" (as amended by Stats. 2001, Ch. 111).
 * **§ 930**: "'Wages' does not include remuneration in excess of seven thousand dollars ($7,000) paid to an individual by
   an employer during any calendar year".
-At most $7 per employee and year. the text read is a 2016 snapshot (sections last amended 2001 and 1984); its
+At most $7 per employee and year. Grade B: the text read is a 2016 snapshot (sections last amended 2001 and 1984); its
 2025 wording was not read from a 2025 text. California UI contributions stay in the P4 C entry.
 -/
 
@@ -28,8 +31,17 @@ namespace UsGlobal.Social
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal
 
 def oasdi : Contribution := Contribution.flatCapped "OASDI (employer)" 620 Compare.Us.wageBase
+
+-- provenance: property (well-formedness of the parameter record)
+theorem oasdi_valid : TaxKernel.Contribution.wf oasdi = true := by decide
 def hi : Contribution := { name := "Hospital insurance (employer)", sched := Schedule.flat 145 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem hi_valid : TaxKernel.Contribution.wf hi = true := by decide
 def futa : Contribution := Contribution.flatCapped "FUTA (net of the § 3302 credit)" 60 7000
+
+-- provenance: property (well-formedness of the parameter record)
+theorem futa_valid : TaxKernel.Contribution.wf futa = true := by decide
 
 /-- California's 2025 FUTA credit reduction: 26 U.S.C. § 3302 (c) (2),
 https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleC-chap23-sec3302.htm.
@@ -41,10 +53,13 @@ The generic `futa` remains available to the separately dated 2026 model. -/
 def futaCalifornia2025 : Contribution :=
   Contribution.flatCapped "FUTA (California 2025 credit reduction included)" 180 7000
 
+-- provenance: property (well-formedness of the parameter record)
+theorem futaCalifornia2025_valid : TaxKernel.Contribution.wf futaCalifornia2025 = true := by decide
+
 /-- Section 3302(d)(2): California credit reduction concerns wages attributable to that State. -/
 def californiaFutaWages (g : CanonGlobal) : Bool :=
-  let j := if g.entity == .company then g.raw.getObjValD "company" else g.household.raw
-  strField j "futaWageState" == "CA"
+  let j := if g.entity == .company then g.raw.getObjValD TaxKernel.K.«company».name else g.household.raw
+  TaxKernel.K.«futaWageState».str j == "CA"
 
 /-- California STATE SDI, ordinary covered employment, annual 2025/2026.
 EDD Rates and Withholding, modified2026-11-19,
@@ -66,22 +81,22 @@ def sdiF : Family :=
     run := fun _ g _ =>
       if g.entity == .company || !(g.year == 2025 || g.year == 2026) then [] else
       let h := g.household.raw
-      let raw := (arrField h "adults").toList
+      let raw := (TaxKernel.K.«adults».arr h).toList
       (g.household.adults.zip raw).zipIdx.flatMap fun ((a, j), i) =>
-        let wageState := strField j "caSdiWageState"
+        let wageState := TaxKernel.K.«caSdiWageState».str j
         let inCalifornia := if wageState == "" then californiaFutaWages g else wageState == "CA"
-        let excluded := boolField j "caSdiExcluded" || boolField h "caSdiExcluded"
-          || boolField j "caSdiVoluntaryPlan" || boolField h "caSdiVoluntaryPlan"
+        let excluded := TaxKernel.K.«caSdiExcluded».bool j || TaxKernel.K.«caSdiExcluded».bool h
+          || TaxKernel.K.«caSdiVoluntaryPlan».bool j || TaxKernel.K.«caSdiVoluntaryPlan».bool h
         if !inCalifornia || excluded then [] else
         -- California UIC 634.5(b), EDD DE231TE Rev1(5-16), p9: ministers are
         -- "Not subject unless an approved elective coverage agreement is in effect."
         -- Held official table SHA256 b4f1e990cf96c6ec5bf6c48a60ece35f0b37bc03efaa6509b1e7133ff53c8606.
         -- The minister flag identifies qualifying services; separate covered employment remains taxable.
-        let ordinaryWages := if boolField j "minister" then
-          max 0 (min a.wages (intField j "nonministerWages")) else a.wages
+        let ordinaryWages := if TaxKernel.K.«minister».bool j then
+          max 0 (min a.wages (TaxKernel.K.«nonministerWages».int j)) else a.wages
         -- An explicit established covered base can include approved elective coverage.
-        let coveredWages := max 0 (match j.getObjVal? "caSdiCoveredWages" with
-          | .ok _ => intField j "caSdiCoveredWages"
+        let coveredWages := max 0 (match j.getObjVal? TaxKernel.K.«caSdiCoveredWages».name with
+          | .ok _ => TaxKernel.K.«caSdiCoveredWages».int j
           | .error _ => ordinaryWages)
         -- EDD annual SDI rows: 2025 "1.2 percent"; 2026 "1.3 percent"; no wage cap.
         let rate : Int := if g.year == 2025 then 120 else 130
@@ -101,8 +116,8 @@ def futaReductionBp (year : Int) (st : String) : Int :=
   else if st == "VI" && year == 2025 then 450 else 0
 
 def futaWageStateOf (g : CanonGlobal) : String :=
-  let j := if g.entity == .company then g.raw.getObjValD "company" else g.household.raw
-  strField j "futaWageState"
+  let j := if g.entity == .company then g.raw.getObjValD TaxKernel.K.«company».name else g.household.raw
+  TaxKernel.K.«futaWageState».str j
 
 def sscF : Family :=
   let ca := employerFamily "2200 employer FICA and FUTA" [oasdi, hi, futaCalifornia2025]
@@ -119,22 +134,29 @@ def sscF : Family :=
           s!"26 U.S.C. § 3111 (a), (b); §§ 3301, 3306 (b) (1), 3302 (c) (2): FUTA 0.6 % plus {st} {g.year} credit reduction {red} bp on $7,000; IRS Schedule A (Form 940) {g.year} p. 2").run args g prev
       else ordinary.run args g prev }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard futaReductionBp 2026 "CA" == 150
 #guard futaReductionBp 2025 "VI" == 450
 
 /-- Cal. UIC § 976.6: 0.1 % of wages as defined in § 930 (the first $7,000 per employee and year). -/
 def ett : Contribution := Contribution.flatCapped "Employment Training Tax (California)" 10 7000
 
+-- provenance: property (well-formedness of the parameter record)
+theorem ett_valid : TaxKernel.Contribution.wf ett = true := by decide
+
 def ettF : Family :=
   let f := employerFamily "3000 California Employment Training Tax" [ett]
     "Cal. Unemployment Insurance Code § 976.6 (0.1 %), § 930 (first $7,000 per employee); EDD DE 231D (CUIC §§ 602, 603: California employment coverage)" (oecd := .payroll) (level := .state)
   { f with run := fun args g prev => if californiaFutaWages g then f.run args g prev else [] }
 
-/-- 2025 fix (I entry 17): California UI (employer). Cal. UIC § 930: wages
+/-- 2025 fix (builder 5, research reviewer I c2025/us.json entry 17): California UI (employer). Cal. UIC § 930: wages
 exclude remuneration above $7,000 a year per employee; § 982 (a), (b): a new employer pays 3.4 percent (the
 statutory default here; experience rates under § 977 schedules and the § 977.5 surcharge need the EDD reserve
 account, not an input). -/
 def ui : Contribution := Contribution.flatCapped "California UI (employer)" 340 7000
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ui_valid : TaxKernel.Contribution.wf ui = true := by decide
 
 def uiF : Family :=
   let f := employerFamily "2200 California UI (employer)" [ui]
@@ -158,6 +180,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (wages && !californiaFutaWages g) "California FUTA credit reduction not selected without California-attributed wage input; ordinary full state credit presumed"
 
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard oasdi.amount 73520 == 4558
 #guard oasdi.amount 300000 == 10918
 #guard hi.amount 73520 == 1066
@@ -167,7 +190,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard futaCalifornia2025.amount 0 == 0
 #guard ett.amount 73520 == 7
 #guard ett.amount 5000 == 5
--- 2025 fix guards: 3.4 % of the first $7,000
+-- 2025 fix guards (builder 5): 3.4 % of the first $7,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ui.amount 73520 == 238
 #guard ui.amount 5000 == 170
 #guard ui.amount 7000 == 238

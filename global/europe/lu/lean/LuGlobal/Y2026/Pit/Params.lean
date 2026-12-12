@@ -1,20 +1,20 @@
 import TaxKernel
 
--- Copied from the vendored 1.x `LuTax/Params.lean` (namespace LuTax26); only the
+-- Copied from the vendored 1.x `LuTax/Params.lean` by y2026/tools/pit_copy.py (namespace LuTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Luxembourg 2025: parameters, each with its source
 
 Statute: loi modifiée du 4 décembre 1967 concernant l'impôt sur le revenu (L.I.R.), "Texte coordonné en vigueur au
 1er janvier 2025" published by the Administration des contributions directes (ACD), actualised 02/02/2026
-(from
+(`law/LIR_2025-01-01.txt`, from
 https://impotsdirects.public.lu/dam-assets/fr/legislation/LIR/texte-coordonn-en-vigueur-au-1er-janvier-2025.pdf). The
 2025 barème is art. 118 as amended by the loi du 20 décembre 2024 (Mémorial A 2024 n° 589,
-). Fonds pour l'emploi: loi modifiée du 30 juin 1976, art. 6 (legilux consolidation of
-1 January 2024). Social security: Code de la sécurité sociale
-(CSS, legilux consolidation 1 January 2025) and the CCSS table of social parameters
-(https://ccss.lu/fr/parametres-sociaux/). Social minimum wage: Code du travail
-art. L. 222-9.
+`law/loi_2024-12-20_a589.txt`). Fonds pour l'emploi: loi modifiée du 30 juin 1976, art. 6 (legilux consolidation of
+1 January 2024, `law/loi_1976-06-30_fonds_emploi_cons20240101.txt`). Social security: Code de la sécurité sociale
+(CSS, legilux consolidation 1 January 2025, `law/css_20250101.txt`) and the CCSS table of social parameters
+(https://ccss.lu/fr/parametres-sociaux/, `refs/ccss_parametres_sociaux.txt`). Social minimum wage: Code du travail
+art. L. 222-9 (`law/code_travail_20250101.txt`).
 
 Money in whole euros unless a name ends in `C` (cents). Rates in basis points (bp).
 -/
@@ -84,7 +84,7 @@ def capExempt : Int := 1500
 
 /-- Loi modifiée du 23 décembre 2005 (retenue à la source libératoire, RELIBI), art. 6, 1., as amended by the loi du
 23 décembre 2016 portant mise en oeuvre de la réforme fiscale 2017, art. 9, 1°: "les termes «10 pour cent» sont
-remplacés par les termes «20 pour cent»". -/
+remplacés par les termes «20 pour cent»" (`law/relibi_2005-12-23_jo.txt`, `law/loi_2016-12-23_reforme.txt`). -/
 def relibiRate : Int := 2000
 
 /-! ## Crédits d'impôt (L.I.R. art. 154quater, 154quinquies, 152ter, 154ter, 139quater; L. 20.12.24 n° 558, 589) -/
@@ -126,7 +126,7 @@ def cissmEnd : Int := 3600
 /-- CSS art. 238 (5): pension "taux de cotisation global est fixé à vingt-quatre pour cent", art. 239: "L'État supporte
 un tiers", art. 240 1): the rest "par parts égales aux assurés et aux employeurs": 8 % employee. CCSS table: Pension 16
 (employer + insured). -/
--- Y2026: CCSS "taux de cotisation" and "maximum cotisable" tables 2026 (research/src/lu/r1/ccss_params.html)
+-- Y2026: CCSS "taux de cotisation" and "maximum cotisable" tables 2026 (research/src/lu/r1/ccss_params.html; builder B3)
 -- Y2026: Pension 17 (2025: 16), insured half 8,5 %
 def pensionRate : Int := 850
 /-- CSS art. 29 note 4): soins de santé "fixé à 5,60%"; art. 32: "par parts égales aux assurés et aux employeurs":

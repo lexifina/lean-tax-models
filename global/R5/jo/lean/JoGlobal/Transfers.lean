@@ -4,8 +4,8 @@ import R5Common
 /-!
 # Jordan 2025: land registration fee and real-estate sale tax (4400)
 
-Texts of the Department of Lands and Survey (dls.gov.jo, consolidated by the Department; copy of 20/04/2025;
-):
+Texts of the Department of Lands and Survey (dls.gov.jo, consolidated by the Department; an archived copy captures of 20/04/2025;
+`law/jo_fees_law26_1958.*`, `law/jo_fees_table_2023.*`, `law/jo_salestax_law21_1974.*`):
 * Land Registration Fees Law No. 26 of 1958 as amended to Law 7/2023 (OG 5847 of 01/03/2023, in force 31/03/2023):
   art. 3(1) the fees of the annexed table, by the value of the immovable property; **art. 3(6) the fees are paid by
   the party in whose favour the transaction is made unless the parties agree otherwise** (the buyer); art. 4(و) the
@@ -17,7 +17,7 @@ Texts of the Department of Lands and Survey (dls.gov.jo, consolidated by the Dep
   amount on which the registration fee is levied; art. 4(أ) exempts sales and gifts between ascendants and descendants
   to the third degree, brothers and sisters and spouses.
 Model: buyer 3 % of the assessed value (the price where no assessed value is given), at least 20 dinars; seller 3 % of
-the proceeds (a disposal carries no assessed value). (statute texts read).
+the proceeds (a disposal carries no assessed value). **Grade A** (statute texts read).
 -/
 
 namespace JoGlobal
@@ -41,6 +41,7 @@ def transfersUnsupported (g : CanonGlobal) : List String :=
   if g.purchases.any (fun p => p.kind.isRealEstate) || g.disposals.any (fun d => d.kind.isRealEstate) then
     ["registration fee and sale tax: sales between relatives (0,5 % fee, tax exempt) not distinguished; Council of Ministers exemptions for apartments (by area) not read; seller's tax on the proceeds (the assessed value is not an input of a disposal)"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regFee 100000 == 3000
 #guard regFee 100 == 20
 

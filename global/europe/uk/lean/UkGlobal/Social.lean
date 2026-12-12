@@ -1,9 +1,12 @@
 import UkGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # UK 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Sources: SSCBA 1992 ss. 9, 9A and Social Security (Contributions) Regulations 2001 regs. 10-11, point in time 2025-07-01 and 2026-07-08; HMRC employer rates tables for 2025-26 and 2026-27 (owner-copies, URLs, effective periods and hashes).
+Sources: SSCBA 1992 ss. 9, 9A and Social Security (Contributions) Regulations 2001 regs. 10-11, point in time 2025-07-01 and 2026-07-08; HMRC employer rates tables for 2025-26 and 2026-27 (owner-held copies, URLs, effective periods and hashes in owners/UK/REFEREE_NOTES.md).
 * SSCBA s. 9(1): "as exceeds the current secondary threshold (or the prescribed equivalent)"; s. 9(2): "the secondary percentage is 15%". Reg. 11(3A)(b) annual equivalent for both years: "where the earnings period is a year, £5,000". Reg. 11(3A)(c) derives multi-week equivalents from the annual figure divided by 52.
 * SSCBA s. 9A(3) table: "Under 21 0%". For an annual earnings period, reg. 11(3B)(b) states "where the earnings period is a year, £50,270"; reg. 11(3B)(c) derives multi-week equivalents from that annual figure divided by 52. SSCBA s. 9A(9) applies the secondary percentage to earnings above the threshold. HMRC tables publish these amounts for 6 April 2025-5 April 2026 and 6 April 2026-5 April 2027.
 * Modelled: annual wages as a yearly earnings period; employer secondary NIC at 15% above £5,000; under-21 age input at 0% up to £50,270 then 15%. For one adult with age below 21, category M, positive `ukWeeklyPay`, and annual wages exactly 52 times that weekly amount, the model uses the weekly earnings period. The weekly upper secondary threshold is £967 in 2025-26 and 2026-27: the annual amount is “£50,270”, divided by 52, with a non-whole-pound equivalent “rounded up to the next whole pound”; HMRC publishes “£967 per week” for both years. Age is otherwise held constant for the year. Not modelled: other payroll frequencies, within-year age/category changes, Employment Allowance or the relevant-apprentice, veteran, Freeport and Investment Zone categories.
@@ -14,6 +17,9 @@ open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Secondary Class 1 NICs", sched := Schedule.ofList [(0, 0), (5000, 1500)], ceiling := -1 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
+
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "SSCBA 1992 s. 9(1)-(2): 'as exceeds the current secondary threshold (or the prescribed equivalent)'; 'the secondary percentage is 15%'. SI 2001/1004 reg. 11(3A)(b): 'where the earnings period is a year, £5,000' for 2025-26 and 2026-27. HMRC: https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2025-to-2026 ; https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027")]
 
@@ -21,7 +27,7 @@ def contribs : List (Contribution × Oecd × String) :=
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    let weeklyPay := intField g.raw "ukWeeklyPay"
+    let weeklyPay := TaxKernel.K.«ukWeeklyPay».int g.raw
     let weeklyM :=
       (g.year == 2025 || g.year == 2026) &&
       (g.household.adults.length == 1) &&
@@ -92,9 +98,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 
   ++ (if g.year == 2025 && g.entity == .company && g.company.payroll > 0 then ["Apprenticeship Levy: payroll is assumed to be the full annual Class1 earnings bill. Standalone employer with full15000 allowance unless apprenticeshipLevyNoAllowance declares zero allocation; intermediate connected-company allocations and statutory s.103 entitlement determinations not represented."] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 4000 == 0
 #guard c0.amount 50000 == 6750
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard apprenticeshipLevy 3000000 15000 == 0
 #guard apprenticeshipLevy 4000000 15000 == 5000
 #guard apprenticeshipLevy 1000000 0 == 5000

@@ -11,7 +11,7 @@ Tax year in force: **2026 only** (wired exclusively into `BrGlobal.Y2026.Model`;
 
 1. **Lei Complementar nº 123, de 14 de dezembro de 2006** (Estatuto Nacional da Microempresa e da Empresa de Pequeno Porte)
    - Official source: Câmara dos Deputados compiled text (`https://www2.camara.leg.br/legin/fed/leicom/2006/leicomplementar-123-14-dezembro-2006-548099-normaatualizada-pl.html`), fetched `2026-11-30T13:31Z`.
-   - Held copy:, SHA-256 `ae49a6aa8ac85c14fb123da52b6895aadd2acbc408a63b55616f072cf8ce2013`.
+   - Held copy: `exchange/law/BR/br_lcp123_camara_current.txt`, SHA-256 `ae49a6aa8ac85c14fb123da52b6895aadd2acbc408a63b55616f072cf8ce2013`.
    - 2026 continuity verified: LC nº 238/2026 (`br_lcp238_2026_planalto.txt`) amends only MEI arts. 18-A/18-C; LC nº 214/2025 art. 544 III keeps the ICMS/ISS Simples Nacional sublimit regime in force throughout 2026.
    - **Art. 3º I–II** (LC 155/2016, eff. 1/1/2018): ME `<= R$ 360.000,00`; EPP `> R$ 360.000,00` e `<= R$ 4.800.000,00`.
    - **Art. 3º § 11** (cites revoked art. 19 I–II): *"Na hipótese de o Distrito Federal, os Estados e os respectivos Municípios adotarem um dos limites previstos nos incisos I e II do caput do art. 19 e no art. 20, caso a receita bruta auferida pela empresa durante o ano-calendário de início de atividade ultrapasse 1/12 (um doze avos) do limite estabelecido multiplicado pelo número de meses de funcionamento nesse período, a empresa não poderá recolher o ICMS e o ISS na forma do Simples Nacional, relativos ao estabelecimento localizado na unidade da federação que os houver adotado, com efeitos retroativos ao início de suas atividades."*
@@ -29,13 +29,13 @@ Tax year in force: **2026 only** (wired exclusively into `BrGlobal.Y2026.Model`;
 
 2. **Lei nº 9.430, de 27 de dezembro de 1996** (juros de mora, multa de mora, multa de ofício)
    - Official source: Senado Federal Legis (`https://legis.senado.leg.br/norma/551306/publicacao/34619666`).
-   - Held copy:, SHA-256 `15eeee383e4da122eb85611afa5944ecd6722d508dce8b052d7b5a6c801aa758`.
+   - Held copy: `exchange/law/BR/lei9430_senado_current.html`, SHA-256 `15eeee383e4da122eb85611afa5944ecd6722d508dce8b052d7b5a6c801aa758`.
    - **Art. 61 caput, §§ 1º–3º**: `multa de mora` = `0,33%` per day (*"trinta e três centésimos por cento, por dia de atraso"*), capped at `20%` (§ 2º: *"limitado a vinte por cento"*); `juros de mora` = accumulated Selic rate plus `1%` in the month of payment (§ 3º -> art. 5º § 3º).
    - **Art. 44 I** (Lei 11.488/2007): `multa de ofício` = `75%` (*"de 75% (setenta e cinco por cento) sobre a totalidade ou diferença de imposto ou contribuição"*).
 
 3. **Sub-national general-regime default rates (São Paulo state and municipality, held texts)**
-   - **ICMS — Estado de São Paulo**: Lei SP nº 6.374/1989 art. 34 I (`18%` internal general rate), copy, SHA-256 `b3870d0e119a3624f2179868616e98b1b9d6012ccae576be1a6f56b909023713`.
-   - **ISS — Município de São Paulo / National ceiling**: LC nº 116/2003 art. 8º II (`5%` max) and Lei SP nº 13.701/2003 art. 16 (`2%`–`5%`), copy, SHA-256 `d7a1bc51b9cf33dbb5fbbd4c166a4b9148383bf13290f3acff8a5ba8dd9cf2de`.
+   - **ICMS — Estado de São Paulo**: Lei SP nº 6.374/1989 art. 34 I (`18%` internal general rate), held copy `global/americas/br/law/sp_lei6374_icms.txt`, SHA-256 `b3870d0e119a3624f2179868616e98b1b9d6012ccae576be1a6f56b909023713`.
+   - **ISS — Município de São Paulo / National ceiling**: LC nº 116/2003 art. 8º II (`5%` max) and Lei SP nº 13.701/2003 art. 16 (`2%`–`5%`), held copy `global/americas/br/law/sp_lei13701_iss.txt`, SHA-256 `d7a1bc51b9cf33dbb5fbbd4c166a4b9148383bf13290f3acff8a5ba8dd9cf2de`.
 
 ## Conditions modelled vs input flags vs not modelled
 | Statutory condition | Status |
@@ -488,10 +488,12 @@ def unsupported (g : CanonGlobal) : List String :=
 /-! ### Unit tests (`#guard`) verifying statutory figures against LC 123/2006 and Lei 9.430/1996 -/
 
 -- 1. Within mandatory R$ 3,600,000 sublimit: no impediment, 0 due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { grossRevenue := 3600000 }).status == .none
 #guard (compute { grossRevenue := 3600000 }).icmsDiff == 0
 
 -- 2. R$ 4,000,000 existing EPP under mandatory R$ 3,600,000 sublimit: +11.11% <= 20% tolerance (art. 20 § 1º-A -> deferred)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { grossRevenue := 4000000 }).status == .deferredNextYear
 #guard (compute { grossRevenue := 4000000 }).icmsDiff == 0
 -- Boundary: exactly +20% (R$ 4,320,000) stays deferred; R$ 4,320,001 triggers mid-year impediment
@@ -511,12 +513,14 @@ private def caseLiteral : Result := compute {
   impededRevenue? := some 1000000, icmsRateBp := 1800, icmsInputCredits := 80000,
   selicBp := 1000, daysLate := 61, citationMode := .literal }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard casePurposive.status == .midYearExisting
 #guard casePurposive.icmsDiff == 100000
 #guard casePurposive.interestBp == 1100
 #guard casePurposive.icmsInterest == 11000
 #guard casePurposive.icmsPenalty == 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard caseLiteral.icmsDiff == 100000
 #guard caseLiteral.icmsInterest == 11000
 #guard caseLiteral.penaltyBp == 2000
@@ -524,6 +528,7 @@ private def caseLiteral : Result := compute {
 #guard caseLiteral.icmsPenalty - casePurposive.icmsPenalty == 20000
 
 -- 4. Lei 9.430/1996 art. 61 daily accrual before 20% cap: 30 days = 990 bp (9.90%), 60 days = 1980 bp, 61 days = 2000 bp cap
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard multaMoraBp 0 == 0
 #guard multaMoraBp 30 == 990
 #guard multaMoraBp 60 == 1980
@@ -534,20 +539,25 @@ private def caseLiteral : Result := compute {
 private def caseAudit : Result := compute {
   grossRevenue := 4000000, stateSublimit := sublimitOptIn,
   icmsRegularDue? := some 100000, selicBp := 1000, daysLate := 61, afterAuditStart := true }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard caseAudit.isAuditPenalty == true
 #guard caseAudit.penaltyBp == 7500
 #guard caseAudit.icmsPenalty == 75000
 
 -- 6. Start-up proportional sublimit (art. 3º § 11): 6 active months -> R$ 3,600,000 * 6/12 = R$ 1,800,000; 20% ceiling = R$ 2,160,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard effectiveSublimit { stateSublimit := 3600000, isStartUp := true, startUpMonths := 6 } == 1800000
 #guard (compute { grossRevenue := 2160000, isStartUp := true, startUpMonths := 6 }).status == .deferredNextYear
 #guard (compute { grossRevenue := 2160001, isStartUp := true, startUpMonths := 6 }).status == .retroactiveStartUp
 -- Retroactive start-up defaults impededRevenue to full grossRevenue (from start of activities)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { grossRevenue := 4000000, isStartUp := true, startUpMonths := 6, taxKind := .iss, issRateBp := 500, dasIssPaid := 100000 }).issDiff == 100000
 
 -- 7. Separate export ceiling (art. 3º §§ 14-15): R$ 3,000,000 domestic + R$ 3,000,000 export both <= R$ 3,600,000 -> no impediment
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { grossRevenue := 3000000, exportRevenue := 3000000 }).status == .none
 -- Export exceeding > 20% (R$ 4,500,000) triggers impediment on domestic operations (exports themselves not taxed)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { grossRevenue := 1000000, exportRevenue := 4500000, impededMonths? := some 6 }).status == .midYearExisting
 #guard (compute { grossRevenue := 1000000, exportRevenue := 4500000, impededMonths? := some 6 }).impededRevenue == 500000
 
@@ -557,6 +567,7 @@ private def caseBoth : Result := compute {
   taxKind := .both, icmsRateBp := 1800, icmsInputCredits := 100000, issRateBp := 500,
   dasIcmsIssPaid := 30000, selicBp := 900, daysLate := 61, citationMode := .literal }
 -- ICMS gross = 180,000 - 100,000 = 80,000; minus 30,000 DAS = 50,000; ISS gross = 50,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard caseBoth.icmsDiff == 50000
 #guard caseBoth.issDiff == 50000
 #guard caseBoth.interestBp == 1000
@@ -564,15 +575,18 @@ private def caseBoth : Result := compute {
 #guard caseBoth.icmsPenalty == 10000 && caseBoth.issPenalty == 10000
 
 -- 9. Prior-year <=20% excess carrying full-year impediment into 2026 (art. 20 § 1º-A)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { grossRevenue := 3000000, priorYearSublimitExceeded := true, taxKind := .iss, issRateBp := 500 }).status == .priorYearCarryover
 #guard (compute { grossRevenue := 3000000, priorYearSublimitExceeded := true, taxKind := .iss, issRateBp := 500 }).issDiff == 150000
 
 
 -- 10. Opt-in R$ 1,800,000 sublimit boundary (art. 19 caput): +20% = R$ 2,160,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { grossRevenue := 2160000, stateSublimit := sublimitOptIn }).status == .deferredNextYear
 #guard (compute { grossRevenue := 2160001, stateSublimit := sublimitOptIn }).status == .midYearExisting
 
 -- 11. EPP general ceiling check (art. 3º II: R$ 4,800,000) & includePaymentMonthOnePct := false
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute { grossRevenue := 4800000 }).exceedsEppCap == false
 #guard (compute { grossRevenue := 4800001 }).exceedsEppCap == true
 #guard totalInterestBp { selicBp := 1000, daysLate := 61, includePaymentMonthOnePct := false } == 1000

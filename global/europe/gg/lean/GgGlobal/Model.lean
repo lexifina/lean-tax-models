@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-! # Guernsey: personal income tax (the 1.x line) and company income tax, 2025 and 2026 (written by WA, cover)
 
@@ -77,7 +79,7 @@ def out (y : Nat) (c : Canon) : Out :=
     ++ (if y ≥ 2026 && coc then [Out.d "chargeOfChildrenAllowance" 9800] else [])
   let unsup :=
     (if y ≥ 2026 then ["Class 2 (self-employed) and Class 3 (non-employed) social insurance contributions not modelled"]
-     else ["social security contributions not modelled (incomplete)"])
+     else ["social security contributions not modelled (grade C)"])
     ++ ["capital gains excluded; tax treatment not fully verified"]
     ++ (if y < 2026 && !c.children.isEmpty then ["child and other personal reliefs not modelled"] else [])
   Out.make c "GG" "GBP" t (benefits := famAllow) (detail := det) (unsupported := unsup)
@@ -96,11 +98,14 @@ def citRate (co : Company) : Int :=
 
 def wht : Wht := { name := "Withholding tax", rules := Wht.zeroOn [.dividend, .interest] "Income Tax (Guernsey) Law 1975: no tax withheld on dividends or interest paid to non-resident shareholders and lenders" }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def citF (y : Nat) : Family :=
   { name := "1200 company income tax", covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
-      let land := pos (intField (g.raw.getObjValD "company") "propertyIncome")
+      let land := pos (intField (g.raw.getObjValD TaxKernel.K.«company».name) TaxKernel.K.«propertyIncome».name)
       let rest := pos (g.company.profit + g.company.addBacks - g.company.exemptIncome - land)
       [charge .cit "Income tax (companies)" (rest + land) id (fun _ => bp rest (citRate g.company) + bp land 2000)
         (statute := "Income Tax (Guernsey) Law 1975: company standard rate 0 %, company intermediate rate 10 % (banking, insurance, fiduciary, fund administration, investment management), company higher rate 20 % (Guernsey land and property, regulated utilities, large retailers)" ++ s!" (tax year {y})")] ++ wht.charges g.company }
@@ -109,10 +114,10 @@ def base : GlobalModel := GlobalModel.ofCountry country
 
 /-- A missing person uses the documented default; a supplied person must be a nonnegative integer. -/
 def recipientEncodingValid (g : CanonGlobal) (i : Nat) : Bool :=
-  match (arrField g.raw "incomes")[i]? with
+  match (arrField g.raw TaxKernel.K.«incomes».name)[i]? with
   | none => false
   | some item =>
-    match item.getObjVal? "person" with
+    match item.getObjVal? TaxKernel.K.«person».name with
     | .error _ => true
     | .ok (.num n) => decide (n.mantissa ≥ 0) && n.mantissa % ((10 : Int) ^ n.exponent) == 0
     | .ok _ => false
@@ -135,9 +140,9 @@ def routeRecordOwners (g : CanonGlobal) : Canon :=
   let valid := rs.filter fun (x, i) => recipientEncodingValid g i && decide (x.person < c.adults.length)
   valid.foldl (fun c (r, _) =>
     { c with adults := c.adults.zipIdx.map (fun (a, i) => if i == r.person then { a with wages := a.wages + r.amount } else a),
-             raw := let as := arrField c.raw "adults"
-                    if r.person < as.size then c.raw.setObjVal! "adults"
-                      (Json.arr (as.modify r.person fun a => a.setObjVal! "wages" (toJson (intField a "wages" + r.amount))))
+             raw := let as := arrField c.raw TaxKernel.K.«adults».name
+                    if r.person < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name
+                      (Json.arr (as.modify r.person fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (intField a TaxKernel.K.«wages».name + r.amount))))
                     else c.raw }) c
 
 /-- Report individual income-record kinds not read by the current household income route. -/
@@ -157,15 +162,15 @@ def unreadIncomeRecords (g : CanonGlobal) : List String :=
 /-- Report supplied employer benefits whose individual tax treatment is not modelled. -/
 def unreadEmployerBenefits (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
-  ((arrField g.household.raw "adults").toList.zipIdx).flatMap fun (a, i) =>
-    (match a.getObjVal? "employerHousingValue" with
+  ((arrField g.household.raw TaxKernel.K.«adults».name).toList.zipIdx).flatMap fun (a, i) =>
+    (match a.getObjVal? TaxKernel.K.«employerHousingValue».name with
      | .ok _ => [s!"adult {i + 1}: employer-provided housing tax treatment not modelled"]
      | .error _ => []) ++
-    (if intField a "employerPensionContribution" != 0 then
+    (if intField a TaxKernel.K.«employerPensionContribution».name != 0 then
       [s!"adult {i + 1}: employer pension contribution tax treatment not modelled"] else []) ++
-    (if intField a "benefitsInKind" != 0 then
+    (if intField a TaxKernel.K.«benefitsInKind».name != 0 then
       [s!"adult {i + 1}: ordinary employer benefits tax treatment not modelled"] else []) ++
-    (if intField a "employeeShareBenefit" != 0 then
+    (if intField a TaxKernel.K.«employeeShareBenefit».name != 0 then
       [s!"adult {i + 1}: employee share benefit tax treatment not modelled"] else [])
 
 def model : GlobalModel :=
@@ -175,7 +180,7 @@ def model : GlobalModel :=
     notes := ["Guernsey: company rate 0 % unless the company's flags or propertyIncome bring it in the 10 % or 20 % bands"],
     unsupported := fun _ g => unreadIncomeRecords g ++ unreadEmployerBenefits g ++
       (if g.entity != .company && g.household.pensionContributions != 0 then ["member pension contribution relief not modelled"] else []) ++
-      (if g.entity != .company && intField g.household.raw "mortgageInterest" != 0 then ["principal-residence mortgage interest relief not modelled"] else []) }
+      (if g.entity != .company && intField g.household.raw TaxKernel.K.«mortgageInterest».name != 0 then ["principal-residence mortgage interest relief not modelled"] else []) }
 
 def plan : YearPlan :=
   { year := 2026, pit := .line (fun args c => (country26.computeWith args c).toJson) "gov.gg Budget 2026: personal allowance GBP 15,200, withdrawal above GBP 85,000 at GBP 1 per GBP 5, worldwide cap GBP 320,000; rate 20 %; company rates unchanged",
@@ -191,7 +196,7 @@ market alike, pounds per assessable unit by plan area: less than 100 units 2.25;
 applies to every unit. The plan area is the asset's `areaM2`; without it nothing is booked and the line is listed.
 Not modelled: the land tariff (50 square metres a unit), parish rates, and document duty on a purchase (its rate
 schedule was not readable on an official host on 2 Dec 2026). -/
-def ggAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+def ggAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw TaxKernel.K.«assets».name).toList.getD i Lean.Json.null
 
 /-- Pence per assessable unit. -/
 def ggTrpTariff (units : Int) : Int :=
@@ -203,15 +208,15 @@ def trp26 : Family :=
     run := fun _ g _ =>
       g.assets.zipIdx.filterMap fun (a, i) =>
         if a.kind != .home then none else
-        let units := intField (ggAssetJson g i) "areaM2"
+        let units := intField (ggAssetJson g i) TaxKernel.K.«areaM2».name
         if units ≤ 0 then none else
         some (flatCharge .propertyRecurrent "Tax on Real Property (domestic building)" (divR .halfUp (ggTrpTariff units * units) 100)
           (event := s!"asset {i + 1}") (base := units)
           (statute := "Taxation of Real Property (Guernsey and Alderney) Ordinance, 2007; TRP Category Codes and Tariffs 2026: domestic 2.25 to 5.98 pounds per assessable unit (square metre of plan area) by size band")) }
 
 def trpNotes26 (g : CanonGlobal) : List String :=
-  let js := (arrField g.raw "assets").toList
-  if (g.assets.zipIdx.any fun (a, i) => a.kind == .home && intField (js.getD i Lean.Json.null) "areaM2" ≤ 0) then
+  let js := (arrField g.raw TaxKernel.K.«assets».name).toList
+  if (g.assets.zipIdx.any fun (a, i) => a.kind == .home && intField (js.getD i Lean.Json.null) TaxKernel.K.«areaM2».name ≤ 0) then
     ["4100 Tax on Real Property: a home without areaM2 (plan area in square metres) is not computed"] else []
 
 -- Social Insurance (Guernsey) Law, 1978, ss. 5, 6, 8;
@@ -272,6 +277,7 @@ def model26 : GlobalModel :=
 
 def dated : DatedModel := { base := model, years := [model26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard unitTax 2025 30000 == 3080
 #guard unitTax 2026 30000 == 2960
 #guard allowance 2025 155500 == 0
@@ -298,3 +304,13 @@ def dated : DatedModel := { base := model, years := [model26] }
 #guard ggSscEmployer26Amt { age := 15, wages := 38000 } == 0
 
 end GgGlobal
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: 10000 bp = 100 %, so 2,000 bp of 250,000 is 50,000)
+example : GgGlobal.bp 250000 2000 = 50000 := by decide
+-- provenance: property (independent expected value: 10000 bp = 100 % leaves the amount unchanged)
+example : GgGlobal.bp 12345 10000 = 12345 := by decide
+-- provenance: property (independent expected value: 1 bp of 10,000 is 1)
+example : GgGlobal.bp 10000 1 = 1 := by decide
+-- B1 helper tests: end

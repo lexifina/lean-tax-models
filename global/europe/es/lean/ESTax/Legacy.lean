@@ -1,4 +1,5 @@
 import ESTax.Withholding
+import TaxKernel.Keys
 
 /-!
 # `estax`: contract JSONL in, contract JSONL out (euros with cents)
@@ -28,9 +29,9 @@ def scheduleFields (c : Canon) (total : Int) (employee : Nat → Bool → Int) :
     let adult := adults.getD index Json.null
     let group := optionalGroupField adult "contributionGroup"
     guard (ordinaryPlanTaxpayer adult && centsField adult "wages" > 0 && centsField adult "pension" == 0 &&
-      centsField adult "selfEmployment" == 0 && (adult.getObjVal? "hoursPerWeek").isOk == false &&
-      (adult.getObjVal? "esFullYearFullTime").isOk == false &&
-      ((adult.getObjVal? "contributionGroup").isOk == false || group.any (· ≤ 7)))
+      centsField adult "selfEmployment" == 0 && (adult.getObjVal? TaxKernel.K.«hoursPerWeek».name).isOk == false &&
+      (adult.getObjVal? TaxKernel.K.«esFullYearFullTime».name).isOk == false &&
+      ((adult.getObjVal? TaxKernel.K.«contributionGroup».name).isOk == false || group.any (· ≤ 7)))
     let current := employee index false
     let full := employee index true
     guard (current != full)
@@ -76,7 +77,7 @@ def unsupportedNotes : List String :=
    "base del ahorro: interest, dividends and gains summed (art. 49 netting of losses not modelled)",
    "no universal cash child benefit in Spain (benefits = 0; IMV complemento de ayuda para la infancia is means-tested, not modelled)",
    "art. 81.2 guardería increment, art. 81 bis disability items, Madrid deductions other than arts. 4 and 14 not modelled",
-   "employee SSC hourly minimum: if hoursPerWeek is absent, the model assumes min(40, max(1, round(40 × annual wages / annual SMI, 2))) and annualizes 52 weeks; if contributionGroup is absent, it uses the lowest listed hourly base (groups 4–11). Actual months, regime, salary components and groups 1–3 need inputs (incomplete)"]
+   "employee SSC hourly minimum: if hoursPerWeek is absent, the model assumes min(40, max(1, round(40 × annual wages / annual SMI, 2))) and annualizes 52 weeks; if contributionGroup is absent, it uses the lowest listed hourly base (groups 4–11). Actual months, regime, salary components and groups 1–3 need inputs (grade C)"]
 
 /-- Round 5: what is not year-specific for 2022-2024 (`Params.YP`). -/
 def yearNotes (y : Nat) : List String :=

@@ -1,5 +1,7 @@
 import TaxKernel.Global2
 import MhGlobal.FoodEntry
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MhGlobal.HealthFund
 open Lean TaxKernel TaxKernel.Global
@@ -12,10 +14,10 @@ inductive Coverage where
   | unknown (reason : String)
 
 def coverage (record : Json) : Coverage :=
-  if (record.getObjVal? "healthFundExcluded").isOk && (jsonBool? record "healthFundExcluded").isNone then
+  if (record.getObjVal? TaxKernel.K.«healthFundExcluded».name).isOk && (jsonBool? record "healthFundExcluded").isNone then
     .unknown "statutory exclusion status unreadable"
-  else if boolField record "healthFundExcluded" then .excluded
-  else if (strField record "home").toUpper == "MH" then .ordinary
+  else if TaxKernel.K.«healthFundExcluded».bool record then .excluded
+  else if (TaxKernel.K.«home».str record).toUpper == "MH" then .ordinary
   else .unknown "an established and maintained MH abode, or coverage of a domiciled nonresident citizen who elected it, is not established"
 
 def casualKey := "casualWageEngagement"
@@ -29,26 +31,26 @@ def quarterValues (facts : Json) : Except String (List Int) :=
     if value < 0 then throw "negative quarterly earnings" else pure value
 
 def otherWages (facts : Json) (wages : Int) : Except String (Int × List Int) := do
-  let cash ← (← facts.getObjVal? "cashPay").getInt?
+  let cash ← (← facts.getObjVal? TaxKernel.K.«cashPay».name).getInt?
   if cash <= 0 || cash > wages then throw "positive employee cash pay within recorded wages is required"
-  let ordinary ← match facts.getObjVal? "otherCoveredWages" with
+  let ordinary ← match facts.getObjVal? TaxKernel.K.«otherCoveredWages».name with
     | .ok value => quarterValues value
     | .error _ => pure [0, 0, 0, 0]
   if cash + sumInts ordinary != wages then throw "the casual payment and other covered wages must reconcile to recorded wages"
   return (cash, ordinary)
 
 def casualQuarter (year : Nat) (facts : Json) (retirement : Bool) : Except String (Nat × Bool) := do
-  let first := strField facts "firstDay"
-  let last := strField facts "lastDay"
-  let payment := strField facts "paidOn"
+  let first := TaxKernel.K.«firstDay».str facts
+  let last := TaxKernel.K.«lastDay».str facts
+  let payment := TaxKernel.K.«paidOn».str facts
   if ![first,last,payment].all (FoodEntry.validDate year) || first > last || first.take 7 != last.take 7 then
     throw "one complete continuous engagement in one calendar month of the rule year is required"
   let month := ((last.splitOn "-")[1]?.getD "").toNat?.getD 0
   let payMonth := ((payment.splitOn "-")[1]?.getD "").toNat?.getD 0
   if payment < last || (month-1)/3 != (payMonth-1)/3 then throw "a payment in the same quarter on or after the end of work is required"
-  if (strField facts "workCountry").toUpper != "MH" || strField facts "capacity" != "employee" then
-    throw "domestic employee pay is not established; fares, owner receipts or a contractor fee alone do not establish the fund wage base"
-  let service := strField facts "service"
+  if (TaxKernel.K.«workCountry».str facts).toUpper != "MH" || TaxKernel.K.«capacity@text».str facts != "employee" then
+    throw "the worker's domestic employee pay is not established; fares, owner receipts or a contractor fee alone do not establish the fund wage base"
+  let service := TaxKernel.K.«service».str facts
   if !["ordinary", "roadTaxi", "waterTaxi"].contains service then throw "ordinary non-domestic employment or a paid road/water taxi employee must be identified"
   let startDay := ((first.splitOn "-")[2]?.getD "").toNat?.getD 0
   let endDay := ((last.splitOn "-")[2]?.getD "").toNat?.getD 0
@@ -88,7 +90,7 @@ def casualScope (g : CanonGlobal) : List String := if g.entity != .household the
 
 def coveredWages (year : Nat) (original : Json) (wages : Int) : Except String Int :=
   let record := (casualProjection year original wages false).1
-  match record.getObjVal? "healthFundQuarterlyEarnings" with
+  match record.getObjVal? TaxKernel.K.«healthFundQuarterlyEarnings».name with
   | .error _ => .ok (min (pos wages) (4 * 5000))
   | .ok quarters@(.obj _) => do
     let amounts ← ["q1", "q2", "q3", "q4"].mapM fun label => do
@@ -118,7 +120,7 @@ def family25 : Family :=
 
 def notes25 (g : CanonGlobal) : List String :=
   if g.entity == .company then
-    if g.company.payroll > 0 then ["Health Fund: aggregate payroll does not establish each coverage or quarterly earnings"] else []
+    if g.company.payroll > 0 then ["Health Fund: aggregate payroll does not establish each worker's coverage or quarterly earnings"] else []
   else g.household.adults.zipIdx.flatMap fun (adult, index) =>
     if adult.wages ≤ 0 && adult.selfEmployment == 0 then [] else
     match coverage (adultJson g index) with
@@ -128,7 +130,7 @@ def notes25 (g : CanonGlobal) : List String :=
       (if adult.wages > 0 && (coveredWages g.year (adultJson g index) adult.wages).isOk == false then
         [s!"Health Fund, adult {index + 1}: four valid quarterly eligible wage amounts within the reported wages are required"] else []) ++
       (if adult.selfEmployment != 0 then
-        [s!"Health Fund, adult {index + 1}: self-employed quarterly gross receipts or highest-paid earnings not established"] else [])
+        [s!"Health Fund, adult {index + 1}: self-employed quarterly gross receipts or highest-paid worker's earnings not established"] else [])
 
 def family26 := family25
 def notes26 := notes25

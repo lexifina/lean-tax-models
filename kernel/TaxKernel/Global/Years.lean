@@ -1,4 +1,5 @@
 import TaxKernel.Global.Master
+import TaxKernel.Keys
 
 /-!
 # TaxKernel.Global.Years (2.10.0, 2026-11-22): which year's law answers a line
@@ -16,7 +17,7 @@ whatever the line's `"year"` or `"date"`: a 2026 line silently got 2025 rules. F
 
 A model answers the years it has (`YearModels`; a plain 2.0-2.9 `GlobalModel` has 2025 only: `singleYear`). **A part of
 a line no model of its year covers is never computed with another year's rules**: its taxes are listed in `unsupported`
-as `"<oecd> <tax>: <year> not modelled (incomplete)"` (named from the 2025 model, nothing of it booked), its headings drop
+as `"<oecd> <tax>: <year> not modelled (grade C)"` (named from the 2025 model, nothing of it booked), its headings drop
 out of `covered`, the 1.x `pit` line is `null` when the tax year is not modelled.
 
 **2025 lines are untouched** (`yearsLine_2025`, `globalLine_2025`): a line whose tax year and event date are in 2025,
@@ -79,7 +80,7 @@ def lineWhen (lawDate : Option String) (g : CanonGlobal) : LineWhen :=
   match lawDate with
   | some d => { year := (dateYear? d).getD g.year, date := d, lawDate := some d }
   | none =>
-    let hasYear := match g.raw.getObjVal? "year" with | .ok _ => true | .error _ => false
+    let hasYear := match g.raw.getObjVal? TaxKernel.K.«year».name with | .ok _ => true | .error _ => false
     match lineDate? g with
     | some d => { year := if hasYear then g.year else (dateYear? d).getD g.year, date := d }
     | none => { year := g.year, date := s!"{g.year}-07-01" }
@@ -88,11 +89,11 @@ def lineWhen (lawDate : Option String) (g : CanonGlobal) : LineWhen :=
 line), and with `--date` the line's `"year"` and `"date"`. Used only off the 2025 path. -/
 def LineWhen.apply (w : LineWhen) (g : CanonGlobal) : CanonGlobal :=
   let setY (j : Json) : Json := match j with
-    | .obj _ => j.setObjVal! "year" (toJson w.year)
+    | .obj _ => j.setObjVal! TaxKernel.K.«year».name (toJson w.year)
     | _ => j
   let raw := match w.lawDate with
     | some d => match g.raw with
-      | .obj _ => (setY g.raw).setObjVal! "date" (Json.str d)
+      | .obj _ => (setY g.raw).setObjVal! TaxKernel.K.«date».name (Json.str d)
       | _ => g.raw
     | none => g.raw
   { g with year := w.year, raw, household := { g.household with year := w.year, raw := setY g.household.raw } }
@@ -106,15 +107,18 @@ def LineWhen.eventWhen (w : LineWhen) : LineWhen := { w with year := w.eventYear
 /-- 2.13.0: the entity as answered for its event taxes: `w.apply` with the event date's calendar year. -/
 def LineWhen.applyEvent (w : LineWhen) (g : CanonGlobal) : CanonGlobal := w.eventWhen.apply g
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The event entity's year is the event date's calendar year.** -/
 theorem LineWhen.applyEvent_year (w : LineWhen) (g : CanonGlobal) : (w.applyEvent g).year = w.eventYear := by
   simp only [LineWhen.applyEvent, LineWhen.eventWhen, LineWhen.apply]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- ... and so is its household's year. -/
 theorem LineWhen.applyEvent_household_year (w : LineWhen) (g : CanonGlobal) :
     (w.applyEvent g).household.year = w.eventYear := by
   simp only [LineWhen.applyEvent, LineWhen.eventWhen, LineWhen.apply]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With the tax year equal to the event year, the event entity is the entity of `w`. -/
 theorem LineWhen.applyEvent_same (w : LineWhen) (g : CanonGlobal) (h : w.year = w.eventYear) :
     w.applyEvent g = w.apply g := by
@@ -128,6 +132,7 @@ abbrev YearModels := Nat → Option GlobalModel
 
 /-- A 2.0-2.9 model: tax year 2025 only. -/
 def singleYear (m : GlobalModel) : YearModels := fun y => if y == 2025 then some m else none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem singleYear_2025 (m : GlobalModel) : singleYear m 2025 = some m := rfl
 
@@ -135,7 +140,7 @@ theorem singleYear_other (m : GlobalModel) (y : Nat) (h : y ≠ 2025) : singleYe
   simp [singleYear, h]
 
 /-- The `unsupported` entry of a tax a year does not model (the scorer's grade-C form). -/
-def notModelledLine (c : Charge) (y : Nat) : String := s!"{c.oecd.code} {c.tax}: {y} not modelled (incomplete)"
+def notModelledLine (c : Charge) (y : Nat) : String := s!"{c.oecd.code} {c.tax}: {y} not modelled (grade C)"
 
 /-- The taxes (annual or event) the 2025 model would charge, each once, as not modelled in year `y`. Only their names
 are read: nothing the 2025 model computes is booked. -/
@@ -143,7 +148,7 @@ def missingTaxes (base : GlobalModel) (args : List String) (g : CanonGlobal) (y 
   (((base.computeGlobal args g).charges.filter (fun c => c.byEvent == event)).map (notModelledLine · y)).eraseDups
 
 /-- The output for a line off the 2025 path: annual taxes from the model of the tax year, event taxes from the model of
-the event date's year; every part without a model is listed as incomplete. -/
+the event date's year; every part without a model is listed as grade C. -/
 def datedOut (base : GlobalModel) (ms : YearModels) (args : List String) (g : CanonGlobal) (w : LineWhen) : OutGlobal :=
   let ya := w.year
   let ye := w.eventYear
@@ -174,6 +179,7 @@ def datedOut (base : GlobalModel) (ms : YearModels) (args : List String) (g : Ca
         ++ (if oa.isSome then [] else missingTaxes base args g ya false)
         ++ (if oe.isSome then [] else missingTaxes base args g ye true) }
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Nothing is computed for a line no model of its years covers**: no charge, no PIT line. -/
 theorem datedOut_unmodelled (base : GlobalModel) (ms : YearModels) (args : List String) (g : CanonGlobal)
     (w : LineWhen) (ha : ms w.year = none) (he : ms w.eventYear = none) :
@@ -186,11 +192,11 @@ theorem datedOut_unmodelled (base : GlobalModel) (ms : YearModels) (args : List 
 def datedJson (o : OutGlobal) (w : LineWhen) (ms : YearModels) : Json :=
   let st (y : Nat) : Json := Json.str (if (ms y).isSome then toString y else "not modelled")
   let j := o.toJson
-  let j := j.setObjVal! "taxYear" (toJson w.year)
-  let j := j.setObjVal! "eventDate" (Json.str w.date)
-  let j := j.setObjVal! "rulesOf" (Json.mkObj [("annual", st w.year), ("event", st w.eventYear)])
+  let j := j.setObjVal! TaxKernel.K.«taxYear».name (toJson w.year)
+  let j := j.setObjVal! TaxKernel.K.«eventDate».name (Json.str w.date)
+  let j := j.setObjVal! TaxKernel.K.«rulesOf».name (Json.mkObj [("annual", st w.year), ("event", st w.eventYear)])
   match w.lawDate with
-  | some d => j.setObjVal! "lawDate" (Json.str d)
+  | some d => j.setObjVal! TaxKernel.K.«lawDate».name (Json.str d)
   | none => j
 
 /-- One input line read as a global entity and answered by `f`; the error lines of 2.0. -/
@@ -200,10 +206,11 @@ def gLine (f : CanonGlobal → String) (line : String) : String :=
   | .ok j =>
     match parseGlobal j with
     | .error e =>
-      let id := match j.getObjVal? "id" with | .ok (.str s) => s | _ => ""
+      let id := match j.getObjVal? TaxKernel.K.«id».name with | .ok (.str s) => s | _ => ""
       errorLine id e
     | .ok g => f g
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Two answers that agree on every entity the line can be read as give the same line. -/
 theorem gLine_congr (f f' : CanonGlobal → String) (line : String)
     (h : ∀ j g, Json.parse line = .ok j → parseGlobal j = .ok g → f g = f' g) : gLine f line = gLine f' line := by
@@ -243,6 +250,7 @@ before). -/
 def Line2025 (line : String) : Prop :=
   ∀ j g, Json.parse line = .ok j → parseGlobal j = .ok g → (lineWhen none g).is2025 = true
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **For a 2025 line the dispatcher is the 2025 model, byte for byte** (whatever the other years hold). -/
 theorem yearsLine_2025 (base m : GlobalModel) (ms : YearModels) (args : List String) (line : String)
     (h : ms 2025 = some m) (h25 : Line2025 line) :
@@ -256,11 +264,13 @@ theorem yearsLine_2025 (base m : GlobalModel) (ms : YearModels) (args : List Str
 def globalLine (m : GlobalModel) (args : List String) (line : String) : String :=
   yearsLine m (singleYear m) args none line
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Every 2.0-2.9 model answers a 2025 line exactly as in 2.9.0.** -/
 theorem globalLine_2025 (m : GlobalModel) (args : List String) (line : String) (h25 : Line2025 line) :
     globalLine m args line = globalLineV29 m args line :=
   yearsLine_2025 m m (singleYear m) args line rfl h25
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A line of another year never gets 2025 rules from a single-year model: no charge and no PIT line when neither its
 tax year nor its event date is in 2025. -/
 theorem singleYear_unmodelled (m : GlobalModel) (args : List String) (g : CanonGlobal) (w : LineWhen)

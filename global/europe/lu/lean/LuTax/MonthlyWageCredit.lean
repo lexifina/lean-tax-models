@@ -1,4 +1,5 @@
 import LuTax.Params
+import TaxKernel.Keys
 
 /-!
 Monthly ordinary cash wage credit, national Luxembourg, tax years 2025 and 2026 only.
@@ -28,7 +29,7 @@ def cashCreditC (grossC paidH fullH : Int) : Int :=
   upC (theoretical * paidH) fullH
 
 def rawAdults (c : Canon) : Array Json :=
-  match c.raw.getObjVal? "adults" with | .ok (.arr a) => a | _ => #[]
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with | .ok (.arr a) => a | _ => #[]
 
 private def month? (j : Json) (i : Nat) : Option (Int × Int) := do
   let m ← (j.getObjValAs? Int "month").toOption
@@ -53,14 +54,14 @@ def annualCredit? (c : Canon) (i : Nat) : Option Int :=
   let insured ← (j.getObjValAs? Bool "wageCompulsoryInsuranceCovered").toOption
   let card ← (j.getObjValAs? Bool "salaryWithholdingCard").toOption
   let single ← (j.getObjValAs? Bool "singleSalaryEmployment").toOption
-  let ms ← match j.getObjVal? "monthlyWages" with | .ok (.arr xs) => some xs | _ => none
+  let ms ← match j.getObjVal? TaxKernel.K.«monthlyWages».name with | .ok (.arr xs) => some xs | _ => none
   if !(taxingRight && insured && card && single && ms.size == 12 && a.selfEmployment == 0 && a.pension == 0) then none else do
   let fs ← (ms.toList.zipIdx).mapM (fun (m, k) => month? m k)
   let totalC := fs.foldl (fun n f => n + f.1) 0
   if totalC / 100 != a.wages then none else some (fs.foldl (fun n f => n + f.2) 0)
 
 private def supplied (j : Json) : Bool :=
-  match j.getObjVal? "monthlyWages" with | .ok (.arr a) => !a.isEmpty | _ => false
+  match j.getObjVal? TaxKernel.K.«monthlyWages».name with | .ok (.arr a) => !a.isEmpty | _ => false
 
 def notes (c : Canon) : List String :=
   (c.adults.zipIdx).flatMap fun (_, i) =>

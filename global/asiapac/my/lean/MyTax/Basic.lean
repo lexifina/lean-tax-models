@@ -1,12 +1,13 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Malaysia: income tax of resident individuals, Year of Assessment 2025
 
 Access tier B. The Income Tax Act 1967 (Act 53) is not in Global law (its Malaysia corpus holds the Constitution, the
-Employment Act and the PDPA) and the Laws of Malaysia portal (lom.agc.gov.my) serves its act lists
-behind signed tokens. The amounts are IRBM's (LHDN, hasil.gov.my) own published tables (official
-secondary; pages, fetched 2026-11-20):
+Employment Act and the PDPA) and the Laws of Malaysia portal (lom.agc.gov.my) serves its act lists as encrypted JSON
+behind signed tokens (not bypassed). The amounts are IRBM's (LHDN, hasil.gov.my) own published tables (official
+secondary; pages saved in `my/law/`, fetched 2026-11-20, sha256 in `SHA256SUMS`):
 * "Tax Rate", "Year of Assessment 2023, 2024 & 2025" (hasil_rates.html): A 0-5,000 0; B 5,001-20,000 1 %; C 3 %;
   D 6 %; E 50,001-70,000 11 %; F 70,001-100,000 19 %; G 100,001-400,000 25 %; H 400,001-600,000 26 %;
   I 600,001-2,000,000 28 %; J exceeding 2,000,000 30 %; printed tax at each limit 150 / 600 / 1,500 / 3,700 / 9,400 /
@@ -17,9 +18,10 @@ secondary; pages, fetched 2026-11-20):
 * "Rebates" (hasil_rebate.html), s. 6A: "Income Tax Rebates For Resident Individual With Chargeable Income Less Than
   RM35,000", YA 2009 onwards RM400 for the individual, and RM400 more where the husband or wife "does not have any
   total income" (total 800).
-Not reached: the EPF Act Third Schedule and the SOCSO/EIS contribution tables; employee contributions and their reliefs (items 17 and 20) are therefore `unsupported`.
+Not reached: the EPF Act Third Schedule and the SOCSO/EIS contribution tables (kwsp.gov.my answers 403, perkeso.gov.my
+timed out); employee contributions and their reliefs (items 17 and 20) are therefore `unsupported`.
 W5 pattern A (2026-11-20): EPF, SOCSO and EIS employee contributions and their reliefs added (input `"w5Contrib": false`
-drops them and restores the earlier outputs). Texts (archived copies of the agencies' own copies):
+drops them and restores the earlier outputs). Texts in `my/law/w5/` (an archived copy captures of the agencies' own copies):
 * EPF Act 1991 Third Schedule (KWSP's copy, PDF dated 2022-06-29, captured 2024-07-28): Part A (citizens and PRs until
   60): bands of RM20 to RM5,000 and RM100 to RM20,000, employee amounts = 11 % of the band's upper limit rounded up to
   the ringgit (e.g. "4,900.01 to 4,920.00 ... 542.00", "19,900.01 to 20,000.00 ... 2,200.00"); "for the months where
@@ -37,7 +39,7 @@ drops them and restores the earlier outputs). Texts (archived copies of the agen
 * Both 2024 Acts commence on a date appointed by the Minister (not read); PERKESO's notice "011024 - Pindaan Had
   Maksimum Siling Gaji" (1 Oct 2024, on its contribution page captured 2024-10-16) dates the RM6,000 ceiling; all of
   2025 is after it.
-* Reliefs (LHDN YA 2025 table, already): item 17 EPF "Restricted to RM4,000", item 20 SOCSO 350 (EIS
+* Reliefs (LHDN YA 2025 table, already in `my/law/`): item 17 EPF "Restricted to RM4,000", item 20 SOCSO 350 (EIS
   counted in it: reading, both are paid to PERKESO).
 Monthly wage = annual wages / 12 (whole ringgit), twelve months.
 Unit: separate assessment (s. 45 joint election not modelled: never cheaper for two earners under a progressive scale
@@ -50,7 +52,11 @@ open TaxKernel
 def sched : Schedule := Schedule.ofList [(0, 0), (5000, 100), (20000, 300), (35000, 600), (50000, 1100),
   (70000, 1900), (100000, 2500), (400000, 2600), (600000, 2800), (2000000, 3000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /- LHDN's printed tax at each band limit equals the band sums. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [(20000, 150), (35000, 600), (50000, 1500), (70000, 3700), (100000, 9400), (400000, 84400),
   (600000, 136400), (2000000, 528400)].all fun (t, base) => sched.ticks t = base * BP
 
@@ -83,6 +89,7 @@ def eisSen (w : Int) (age : Nat) : Int :=
   else if w ≤ 140 then 25 else if w ≤ 200 then 35
   else (min (ceilDiv w 100 * 100) 6000 - 50) / 5
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard epfMonthly 20 40 = 3 ∧ epfMonthly 4910 40 = 542 ∧ epfMonthly 5150 40 = 572 ∧ epfMonthly 20000 40 = 2200
 #guard epfMonthly 30000 40 = 3300 ∧ epfMonthly 5000 60 = 0
 #guard socsoSen 650 40 = 325 ∧ socsoSen 5050 40 = 2525 ∧ socsoSen 5950 40 = 2975 ∧ socsoSen 9000 40 = 2975 ∧ socsoSen 150 40 = 85
@@ -105,7 +112,7 @@ def contributions (a : Adult) : Int × Int :=
   -- Act 452 Third Schedule Part A: "From 80.01 to 100.00" employee "11.00".
   -- AGC online text as at 2025-10-01, continuing fixed bands in 2025 and 2026;
   -- https://lom.agc.gov.my/ilims/upload/portal/akta/outputaktap/3465885_BI/Act%20452%20%28Online%202026%29.pdf
-  -- Held; original PDF SHA256
+  -- Held exchange/law/MY/p3-my-epf1991-act452-2026.raw.gz; original PDF SHA256
   -- 4c032e1749ea5a73c2fcb2441d9ff4746cfda0ca89b86206d4d62a9da6c7483c.
   -- RM100/month corresponds to annual RM1200 under the equal-month allocation.
   -- Exact upper-bound comparisons for the scheduled Part A bands read here.
@@ -124,19 +131,23 @@ def contributions (a : Adult) : Int × Int :=
   let wEpf := if exact then wSe else w
   (12 * epfMonthly wEpf a.age, divR .halfUp (12 * (socsoSen wSe a.age + eisSen wSe a.age)) 100)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard contributions { age := 52, wages := 124 } = (36, 2)
 #guard contributions { age := 48, wages := 361 } = (60, 4)
 #guard contributions { age := 51, wages := 4803 } = (528, 38)
 -- Act 452 Third Schedule Part A: employee RM9 at RM80, RM11 above RM80 through RM100.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (contributions { age := 47, wages := 960 }).1 = 108
 #guard (contributions { age := 47, wages := 970 }).1 = 132
 #guard (contributions { age := 47, wages := 1200 }).1 = 132
 #guard (contributions { age := 60, wages := 970 }).1 = 0
 -- Act 452 Third Schedule Part A: employee RM126 through RM1140, RM128 above it through RM1160.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (contributions { age := 52, wages := 13680 }).1 = 1512
 #guard (contributions { age := 52, wages := 13686 }).1 = 1536
 #guard (contributions { age := 52, wages := 13920 }).1 = 1536
 -- Act 452 Third Schedule Part A employee amounts, twelve equal months.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (contributions { age := 58, wages := 4084 }).1 = 480
 #guard (contributions { age := 51, wages := 5526 }).1 = 636
 #guard (contributions { age := 29, wages := 17521 }).1 = 1956
@@ -147,7 +158,7 @@ def contributions (a : Adult) : Int × Int :=
 Employees Provident Fund Act 1991 (Act 452), Third Schedule, Part A, para. 1 (and Part E for age ≥ 60);
 AGC online 2026 consolidation as at 1 October 2025 (P.U. (A) 218/2022, in force 1 July 2022 through 2025 and 2026):
 https://lom.agc.gov.my/ilims/upload/portal/akta/outputaktap/3465885_BI/Act%20452%20%28Online%202026%29.pdf
-Held copy: (PDF SHA256
+Held copy: exchange/law/MY/p3-my-epf1991-act452-2026.raw.gz (PDF SHA256
 4c032e1749ea5a73c2fcb2441d9ff4746cfda0ca89b86206d4d62a9da6c7483c).
 Verbatim Third Schedule Part A entries:
 - "From 0.01 to 10.00" employee "NIL"; "From 10.01 to 20.00" employee "3.00";
@@ -176,6 +187,7 @@ def contributions26 (a : Adult) : Int × Int :=
   let wSe := ceilDiv a.wages 12
   (epfAnnualExact a.wages a.age, divR .halfUp (12 * (socsoSen wSe a.age + eisSen wSe a.age)) 100)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard epfAnnualExact 120 45 = 0 ∧ epfAnnualExact 121 45 = 36
 #guard epfAnnualExact 60000 45 = 6600 ∧ epfAnnualExact 60001 45 = 6732
 #guard epfAnnualExact 114000 45 = 12540 ∧ epfAnnualExact 114001 45 = 12672
@@ -241,10 +253,12 @@ def out26 (c : Canon) : Out := outWith contributions26 c
 def country : Country := { code := "MY", name := "Malaysia (YA 2025)", currency := "MYR", year := "2025", compute := out }
 
 def country26 : Country := { code := "MY", name := "Malaysia (YA 2026)", currency := "MYR", year := "2026", compute := out26 }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- The s. 6A rebate ends at RM35,000 of chargeable income: one ringgit more costs RM400 (a notch). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person (35000 + 9000 + 1) false 0).1 - (person (35000 + 9000) false 0).1 = 400
 
 end MyTax

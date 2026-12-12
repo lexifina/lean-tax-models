@@ -1,11 +1,14 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `CdTax/Basic.lean` (namespace CdTax26); only the
+-- Copied from the vendored 1.x `CdTax/Basic.lean` by y2026/tools/pit_copy.py (namespace CdTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # DR Congo: impôt professionnel sur les rémunérations (IPR), Ordonnance-loi n° 69/009 du 10 février 1969 relative
 aux impôts cédulaires sur les revenus, as consolidated in the DGI's "Code des impôts mis à jour au 10 juillet 2023"
-(dgi.gouv.cd), calendar year 2025
+(dgi.gouv.cd, `cd/law/CODE-DES-IMPOTS-2023.pdf`), calendar year 2025
 
 * art. 47: taxable remunerations (wages, salaries, allowances, pensions "de toute nature"...).
 * art. 48 1°-3°: immune: family allowances within the legal rates; statutory old-age pensions; housing allowance "ne
@@ -24,13 +27,13 @@ The IS/IRPP reform (Loi n° 23/053 du 30 novembre 2023, JO numéro spécial 29 d
 10 July 2023): access B. Employee CNSS contribution: rate not reached; optional input `cnssEmployee` (annual
 household total, deducted per art. 50).
 W5 pattern A (2026-11-20): **Décret n° 18/041 du 24 novembre 2018 fixant les taux de cotisations dues à la CNSS**
-(Leganet copy, copy of 2020-04-18), art. 3: "Le taux des cotisations sociales dues à la
+(Leganet copy, Internet Archive capture 2020-04-18; `cd/law/w5/`), art. 3: "Le taux des cotisations sociales dues à la
 Caisse Nationale de Sécurité Sociale au titre de la branche des pensions est fixé à 10 % réparti comme suit : - 5 % à
 charge de l'employeur ; - 5 % à charge du travailleur"; art. 10: the transitional 3,5 % applied only until 1 January
 2019; art. 11: in force on signature. Family allowances (art. 2, 6,5 %) and occupational risks (art. 4, 1,5 %) are the
-employer's alone (Loi n° 16/009 du 15 juillet 2016 art. 16; art. 18: the pension rate is shared, part at
+employer's alone (Loi n° 16/009 du 15 juillet 2016 art. 16; art. 18: the pension rate is shared, the worker's part at
 most half). No ceiling in the Decree or the Law; Loi 16/009 art. 13 and Decree art. 8: the base is never below the SMIG
-(not applied: the model has no SMIG and an annual wage need not be 12 full months). The 5 % is a payment to an
+(not applied: the model has no SMIG and an annual wage need not be 12 full months). The worker's 5 % is a payment to an
 official pension fund, deducted under art. 50. Input `cnssEmployee` (annual household total), when given, replaces the
 statutory amount as before; `"w5Contrib": false` restores the pre-W5 model (no contribution unless the input is given).
 -/
@@ -42,15 +45,19 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
 /-- art. 84 §1. -/
 def sched : Schedule := Schedule.ofList [(0, 300), (1944000, 1500), (21600000, 3000), (43200000, 4000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def capRate : Int := 3000           -- art. 84 §2
 def perDependant : Int := 200       -- art. 89 (2 % of the tax)
 def maxDependants : Nat := 9        -- art. 89
 def minMonth : Int := 2000          -- art. 84 §4
 
-/-- W5 pattern A: Décret 18/041 art. 3, share of the pensions branch (5 % of remuneration, no ceiling). -/
+/-- W5 pattern A: Décret 18/041 art. 3, the worker's share of the pensions branch (5 % of remuneration, no ceiling). -/
 def cnssWorkerBp : Int := 500
 def cnssWorker (w : Int) : Int := divR .down (pos w * cnssWorkerBp) 10000
-/- Decree art. 3 prints 10 % = 5 % + 5 %: half of the pensions branch. -/
+/- Decree art. 3 prints 10 % = 5 % + 5 %: the worker's half of the pensions branch. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cnssWorkerBp * 2 = 1000 ∧ cnssWorker 12000000 = 600000 ∧ cnssWorker (-5) = 0
 
 /-- art. 88: nearest 10 FC, a fraction of 5 FC rounds down. -/
@@ -91,7 +98,7 @@ def out (c : Canon) : Out :=
   let stat : List Int := c.adults.map (fun a => cnssWorker a.wages)
   let soc := if useStat then sumInts stat else socIn
   let n := c.adults.length
-  /- W5 (sweep P2-6): the household-total employee contribution is allotted to the adults in
+  /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
   proportion to their wages (each person's own contribution is deducted from that person's income); it was halved, which
   gave a one-earner couple half its deduction. Halves only when nobody has wages. -/
   let socW : List Int := c.adults.map (fun a => pos a.wages)
@@ -126,8 +133,8 @@ def out (c : Canon) : Out :=
   -- Loi 23/053 art. 58 4.-6.: business, professional and agricultural profits are categories of the global income
   -- (each adult's net `selfEmployment`); art. 122: the IRPP is then not below 1 % of the turnover of the year (the
   -- adult's `businessRevenue`); micro-enterprises and the small-enterprise regime (art. 91) are not read
-  let raws := (arrField c.raw "adults").toList
-  let turn (i : Nat) : Int := pos (intField (raws.getD i Lean.Json.null) "businessRevenue")
+  let raws := (TaxKernel.K.«adults».arr c.raw).toList
+  let turn (i : Nat) : Int := pos (TaxKernel.K.«businessRevenue».int (raws.getD i Lean.Json.null))
   /- Loi 23/053 arts. 91, 105-110, 127 (JO n° spécial 29.12.2023, read on the page): « Est soumise au régime d'imposition
   des Petites entreprises, toute entreprise qui réalise un chiffre d'affaires annuel hors taxes, compris entre
   25.000.001,00 de Francs congolais et 300.000.000,00 »; the IRPP of a small enterprise is « pour les activités de
@@ -137,8 +144,8 @@ def out (c : Canon) : Out :=
   Micro-enterprises (art. 107, up to 25 000 000): the forfait is fixed by ministerial order (art. 128), not read. -/
   let smallBp (i : Nat) : Int :=
     let j := raws.getD i Lean.Json.null
-    let k := (match j.getObjVal? "businessKind" with | .ok (.str s) => s | _ => "")
-    if (match j.getObjVal? "businessRegime" with | .ok (.str s) => s | _ => "") == "real" || turn i < 25000001 || turn i > 300000000 then 0
+    let k := (match j.getObjVal? TaxKernel.K.«businessKind».name with | .ok (.str s) => s | _ => "")
+    if (match j.getObjVal? TaxKernel.K.«businessRegime».name with | .ok (.str s) => s | _ => "") == "real" || turn i < 25000001 || turn i > 300000000 then 0
     else if k == "services" then 200 else if k == "sales" || k == "goods" then 100 else 0
   let adultTax (a : Adult) (i : Nat) (d : Nat) : Int :=
     if smallBp i > 0 then irpp (pos (pos a.wages - share i) + capBy i) d + turn i * smallBp i / 10000
@@ -162,21 +169,25 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "ipr" tax,
       Out.dStr "note" "IRPP 2026 (Loi 23/053; detail key ipr kept): net wages (pension contributions deducted, art. 71) plus dividends and interest, rounded down to 1 000 FC, art. 118 bands 3/15/30/40 % capped at 30 % of the income, less 2 % per dependant (max 9) on the tax up to the third bracket (art. 123); final tax rounded to 100 FC (art. 150); no minimum"])
     (unsupported := unsup ++ ["art. 124 dependants (spouse and children) are assigned to the adult maximizing the art. 123 reduction; ascendants and child resource limits (art. 124 al. 2) are not in the household contract", "housing/transport allowances immune within art. 48 3° limits are not in the household contract",
-      "IRPP (Loi 23/053, in force for 2026 by its art. 153): arts. 68-72, 81, 116-125, 150 read in the JO scan (OCR); LF 2026 (n. 25/060) and LFR 26/032 read by article"])
+      "IRPP (Loi 23/053, in force for 2026 by its art. 153): arts. 68-72, 81, 116-125, 150 read in the JO scan (OCR); LF 2026 (n. 25/060) and LFR 26/032 read by article (reviewer R4)"])
 
 def country : Country := { code := "CD", name := "DR Congo (IRPP)", currency := "CDF", year := "2026", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Hand-computed: 12 000 000 FC, no dependant: 58 320 + 15 % x 10 056 000 = 1 566 720. With 3 dependants: less 6 %. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ipr 12000000 0 = 1566720 ∧ ipr 12000000 3 = 1472717
 /- The 30 % cap binds above 77 932 800: at 100 000 000 the tax is 30 000 000, not 9 486 720 + 40 % x 56 800 000. -/
 #guard ipr 100000000 0 = 30000000
 /- The monthly minimum: 1 000 000 a year would give 30 000, the minimum is 24 000; 600 000 gives 18 000 -> 24 000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ipr 600000 0 = 24000
 
--- Y2026 guards: 11 400 000 rounded to the hundred; 57 000 000 with 3 dependants (reduction on 9 486 720 only);
+-- Y2026 guards (builder B5): 11 400 000 rounded to the hundred; 57 000 000 with 3 dependants (reduction on 9 486 720 only);
 -- 570 000 without the 2 000 FC monthly minimum; 5 000 901 rounded down to the thousand
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard irpp 11400000 0 = 1476700 ∧ ipr 11400000 0 = 1476720
 #guard irpp 57000000 3 = 14437500 ∧ ipr 57000000 3 = 14106317
 #guard irpp 570000 0 = 17100 ∧ ipr 570000 0 = 24000
@@ -187,6 +198,7 @@ private def qaMarried (w0 w1 : Int) (nCh : Nat) : Canon :=
   { id := "qa", year := 2026, married := true, children := List.replicate nCh { age := 10 },
     adults := [{ age := 45, wages := w0 }, { age := 45, wages := w1 }] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out (qaMarried 0 2000000 0)).incomeTax = 55900 ∧
        (out (qaMarried 2000000 0 0)).incomeTax = 55900
 #guard (out (qaMarried 1000000 10000000 2)).incomeTax =

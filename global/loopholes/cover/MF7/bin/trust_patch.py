@@ -1,5 +1,5 @@
 from pathlib import Path
-p=Path(".") / 'global/loopholes/cover/MF7/bin/comp_extra.py';s=p.read_text()
+p=Path.home()/'cmp20/global/loopholes/cover/MF7/bin/comp_extra.py';s=p.read_text()
 pos=s.index('def patch(s):')
 s=s[:pos]+'''WHY['trust-entitlement']='An AU trust derives present entitlement from represented beneficiary shares and passes ordinary income to resident beneficiaries once. An explicit entitlement percentage controls the allocated fraction; the trustee model taxes the balance. Non-resident or unrepresented beneficiaries and trust disposal character require further assessment support and are explicitly rejected.'
 PROV['trust-entitlement']='ITAA1936 sections97,98(3),99A; resident beneficiary and residual trustee assessment'

@@ -1,14 +1,15 @@
 import TaxKernel.Global2
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Lebanon 2025 & 2026: value added tax (5111) & internal consumption / tobacco excises (5121)
 
 ## 1. Value Added Tax (5111)
 Law No 379 of 14/12/2001 (الضريبة على القيمة المضافة), article texts with their version dates from the Lebanese
-University legal informatics centre (legiliban.ul.edu.lb, law id 203155; pages):
+University legal informatics centre (legiliban.ul.edu.lb, law id 203155; pages saved in `law/legiliban_vat_art*.html`):
 * **Art. 25** as amended by Law 64/2017 (from 20/10/2017, no later version): "إن معدل الضريبة هو أحد عشرة بالمئة (11%)".
-* **Art. 3** as replaced by Budget Law No. 324 of 12/02/2024 art. 14:
+* **Art. 3** as replaced by Budget Law No. 324 of 12/02/2024 art. 14 (`law/legiliban_budget324_2024_sections.html`):
   mandatory VAT registration threshold **LBP 5,000,000,000** over 1–4 consecutive quarters; businesses at or below
   LBP 5 bn are not mandatorily VAT-registered (consumer basket VAT unaffected).
 * **Art. 16** as amended by Law 6/2020 (from 05/03/2020): exempt activities (medical, education, insurance, financial,
@@ -19,32 +20,32 @@ University legal informatics centre (legiliban.ul.edu.lb, law id 203155; pages):
   standard rate, art. 3 threshold and arts. 16–17 exemptions are unchanged in 2026.
 
 ## 2. Internal consumption duty on locally produced alcohol and energy drinks (5121)
-* **From 13/03/2025 (and all of 2026)** — Decree 56/2025 (2025 budget, OG 11 of 13/03/2025):
+* **From 13/03/2025 (and all of 2026)** — Decree 56/2025 (2025 budget, OG 11 of 13/03/2025, `law/legiliban_budget2025_decree56.txt`):
   - **Art. 44** (amending DL 133/1933 art. 2, alcohol produced in Lebanon, LBP/L): beer 45,000; arak 60,000; wine 60,000;
     locally produced champagne-style wine (`"lbLocalChampagneStyle"`) 90,000; cognac-type 390,000; whisky < 12 yrs 300,000;
     whisky >= 12 yrs 390,000; other spirits 300,000.
   - **Art. 48**: energy drinks (`nonAlcoholic`, `"energyDrinks"`) LBP 15,000/L.
-* **Before 13/03/2025 (01/01/2025–12/03/2025)** — Budget Law 324/2024 **art. 43**:
+* **Before 13/03/2025 (01/01/2025–12/03/2025)** — Budget Law 324/2024 **art. 43** (`law/legiliban_budget324_2024_sections.html`):
   beer 2,760; arak 11,500; wine 9,200; locally produced champagne-style 18,400; cognac-type 34,500; whisky < 12 yrs 18,400;
   whisky >= 12 yrs 34,500; other spirits 18,400 LBP/L.
 
 ## 3. Excise duty on imported tobacco products (5121)
 Law No. 64 of 20/10/2017 **art. 6** ("يفرض لصالح الخزينة رسم على المنتجات المستوردة من التبغ والتنباك والسيجارة الالكترونية"):
-* **From 13/03/2025 (and all of 2026)** — Decree 56/2025 **art. 49**:
+* **From 13/03/2025 (and all of 2026)** — Decree 56/2025 **art. 49** (`law/legiliban_budget2025_decree56.txt`):
   - Imported cigarettes & e-cigarettes (`good := .cigarettes`, `imported := some true`): LBP 12,500 per 20 sticks (625 LBP/stick,
     proportional above 20 sticks).
   - Imported shisha / muassel tobacco (`good := .tobaccoOther`, `sub := "shisha"`, `"muassel"`, `"waterpipe"`): LBP 150,000 per kg (`massG`).
   - Imported cigars (`good := .tobaccoOther`, `sub := "cigars"`): 20 % of retail selling price.
-* **Before 13/03/2025 (01/01/2025–12/03/2025)** — Budget Law 324/2024 **art. 80**:
+* **Before 13/03/2025 (01/01/2025–12/03/2025)** — Budget Law 324/2024 **art. 80** (`law/legiliban_budget324_2024_sections.html`):
   cigarettes LBP 11,500 per 20 sticks (575 LBP/stick); shisha LBP 115,000 per kg; cigars 20 % of retail price.
 
 ## 4. Production excise on domestic cement (5121)
 **Law No. 64 of 20/10/2017 art. 4** as replaced by **Budget Law No. 324 of 12/02/2024 art. 60**
-(sha256 `fd6e7a81...`):
+(`law/legiliban_budget324_2024_sections.html`, sha256 `fd6e7a81...`):
 "خلافاً لأي نص آخر يستوفى رسم انتاج على الاسمنت قدره 276.000 ل.ل (مايتان وست وسبعون ألف ليرة لبنانية) عن الطن الواحد":
 **LBP 276,000 per tonne** (= **LBP 276 per kg**, `good := .other`, `sub := "cement"`, `imported := some false`, `massG`).
 Unchanged in 2025 (Decree 56/2025) and 2026 (Law 40/2026).
-(dated primary Arabic statute texts read; 2026 confirmed in primary Law No. 40/2026 `mof_budget2026_law40.pdf`).
+**Grade A** (dated primary Arabic statute texts read; 2026 confirmed in primary Law No. 40/2026 `mof_budget2026_law40.pdf`).
 -/
 
 namespace LbGlobal
@@ -56,6 +57,9 @@ def tva : Vat :=
       | .food | .medicines | .health | .education | .insurance | .financial | .transport | .rent
       | .books | .newspapers | .gas | .diesel | .heatingOil => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tva_valid : TaxKernel.Global.Vat.wf tva = true := by decide
 
 def perLitre (good : Good) (sub : String) (lbp : Int) (st : String) : ExciseRule :=
   { good, sub, name := "رسم الاستهلاك الداخلي", perUnitNum := lbp, imported := some false, validFrom := "2025-03-13",
@@ -146,15 +150,18 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
     ["tobacco excise (Law 64/2017 art. 6, Decree 56/2025 art. 49): applies to imported tobacco only (cigarettes by sticks, shisha by massG, cigars 20 % retail); Regie domestic tobacco tariff not modelled"] else [])
   ++ (if g.entity == .company then ["VAT registration threshold (Law 379/2001 art. 3, Budget Law 324/2024 art. 14: LBP 5 bn over 1-4 consecutive quarters): applied on annual turnover (or sales sum if turnover omitted); voluntary registration not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tva.embedded { good := .clothing, amount := 11100 } == 1100
 #guard tva.embedded { good := .electricity, amount := 1110 } == 110
 #guard tva.embedded { good := .food, amount := 5000 } == 0
 #guard tva.embedded { good := .diesel, amount := 5000 } == 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (perLitre .beer "" 45000 "").dutyOn { good := .beer, amount := 1000, quantity := 2000 } {} == 90000
 #guard (perLitrePre .beer "" 2760 "").dutyOn { good := .beer, amount := 1000, quantity := 2000 } {} == 5520
 #guard (perLitre .nonAlcoholic "energyDrinks" 15000 "").dutyOn { good := .nonAlcoholic, amount := 1000, quantity := 500 } {} == 7500
 -- Imported tobacco guards: 20 cigarettes (quantity=20000) -> 12,500 LBP (post 13/03/2025) / 11,500 LBP (pre)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ({ good := .cigarettes, perUnitNum := 12500, perUnitDen := 20, imported := some true } : ExciseRule).dutyOn { good := .cigarettes, amount := 200000, quantity := 20000 } { imported := true } == 12500
 #guard ({ good := .cigarettes, perUnitNum := 11500, perUnitDen := 20, imported := some true } : ExciseRule).dutyOn { good := .cigarettes, amount := 200000, quantity := 20000 } { imported := true } == 11500
 -- Imported shisha 1 kg (massG=1000) -> 150,000 LBP; imported cigars 1,000,000 -> 200,000 LBP
@@ -162,11 +169,13 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 #guard ({ good := .tobaccoOther, sub := "cigars", adValoremBp := 2000, valueBase := .retail, imported := some true } : ExciseRule).dutyOn { good := .tobaccoOther, amount := 1000000 } { sub := "cigars", imported := true } == 200000
 
 -- Domestic cement production excise guard: 1 tonne (massG = 1,000,000 g) -> LBP 276,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ({ good := .other, sub := "cement", perKgNum := 276, perKgDen := 1, imported := some false } : ExciseRule).dutyOn { good := .other, amount := 10000000 } { sub := "cement", imported := false, massG := 1000000 } == 276000
 -- Industrial alcohol guards (Decree 56/2025 art. 44 & Law 324/2024 art. 43)
 #guard (perLitre .spirits "industrialPure" 90000 "").dutyOn { good := .spirits, amount := 1000000, quantity := 1000 } { sub := "industrialPure" } == 90000
 #guard (perLitrePre .spirits "industrialImpure" 6900 "").dutyOn { good := .spirits, amount := 1000000, quantity := 1000 } { sub := "industrialImpure" } == 6900
 -- Company VAT threshold guard (threshold = 5 bn): <= 5 bn -> 0; > 5 bn -> 11 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tva.net { turnover := 5000000000, sales := [{ good := .clothing, net := 5000000000 }] } == 0
 #guard tva.net { turnover := 6000000000, sales := [{ good := .clothing, net := 6000000000 }] } == 660000000
 

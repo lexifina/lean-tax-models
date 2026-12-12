@@ -1,11 +1,20 @@
 import TaxKernel.Global2.Attributes
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 namespace SdGlobal
 open TaxKernel TaxKernel.Global
 
 def vat : Vat := { name := "الضريبة على القيمة المضافة", standard := 1700 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def telecomVat : Vat := { vat with standard := 4000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem telecomVat_valid : TaxKernel.Global.Vat.wf telecomVat = true := by decide
 
 def telecomService (good : Good) (sub : String) : Bool :=
   good == .communication && sub == "telecomService"
@@ -23,7 +32,7 @@ def knownGoodsList (scope : Lean.Json) (key : String) : Bool :=
   | .ok _ => false
 
 def domesticRetailLine (global : CanonGlobal) (spend : Spend) (line : Lean.Json) : Bool :=
-  ["", "SD", "DOMESTIC"].contains (strField line "destination").toUpper &&
+  ["", "SD", "DOMESTIC"].contains (TaxKernel.K.«destination».str line).toUpper &&
     !(strList global.raw "importedGoods").contains spend.good.name &&
     (["origin", "destination"].all (fun key =>
       match line.getObjVal? key with | .ok (.str _) | .error _ => true | .ok _ => false)) &&
@@ -51,7 +60,7 @@ def licensedPremium (good : Good) (sub : String) : Bool :=
 def licensedEducation (good : Good) (line : Lean.Json) : Bool :=
   good == .education &&
     ["licensedPrimaryAcademicTuition", "licensedSecondaryAcademicTuition", "licensedUniversityAcademicTuition",
-      "licensedGeneralTechnicalSecondaryTuition"].contains (strField line "sub") &&
+      "licensedGeneralTechnicalSecondaryTuition"].contains (TaxKernel.K.«sub».str line) &&
     absentOrFalse line "educationExemptionExcluded"
 
 def educationExemption : String :=
@@ -82,8 +91,8 @@ def standardLivestockProduct (good : Good) (sub : String) : Bool :=
   good == .other && ["rawLivestockHide", "tannedLivestockHide", "livestockWool", "livestockHair"].contains sub
 
 def livestockYarn (line : Lean.Json) : Bool :=
-  strField line "good" == "other" &&
-    ["manufacturedSheepWoolYarn", "manufacturedCamelHairYarn"].contains (strField line "sub")
+  TaxKernel.K.«good».str line == "other" &&
+    ["manufacturedSheepWoolYarn", "manufacturedCamelHairYarn"].contains (TaxKernel.K.«sub».str line)
 
 def standardFishProduct (good : Good) (sub : String) : Bool :=
   good == .food && ["cannedFish", "manufacturedFish"].contains sub
@@ -154,7 +163,7 @@ def classifiedMedicine (good : Good) (sub : String) : Bool :=
 
 def retailMedicine (good : Good) (line : Lean.Json) : Bool :=
   good == .medicines &&
-    (match line.getObjVal? "sub" with
+    (match line.getObjVal? TaxKernel.K.«sub».name with
     | .error _ => true
     | .ok (.str sub) => sub == "" || classifiedMedicine good sub
     | _ => false)
@@ -185,7 +194,7 @@ def livestockYarnClassification : String :=
   "VAT Act 2001 art. 37(1)(a)(ii), VAT Regulations 2017 reg. 32(ii): ويستثني من ذلك ... والصوف والوبر ومنتجاتها"
 
 def locallyProduced (global : CanonGlobal) (spend : Spend) (line : Lean.Json) : Bool :=
-  ["SD", "DOMESTIC"].contains (strField line "origin").toUpper ||
+  ["SD", "DOMESTIC"].contains (TaxKernel.K.«origin».str line).toUpper ||
     (match readOrigin global line spend with | .flag false => true | _ => false)
 
 def wholeRawProduce (sub : String) : Bool :=
@@ -197,7 +206,7 @@ def naturalProduceExemption : String :=
 def naturalProduce (global : CanonGlobal) (spend : Spend) (facts : SpendX) (line : Lean.Json) : Bool :=
   spend.good == .food && wholeRawProduce facts.sub &&
     locallyProduced global spend line && !(strList global.raw "importedGoods").contains spend.good.name &&
-    (match line.getObjVal? "origin" with | .ok (.str _) | .error _ => true | .ok _ => false) &&
+    (match line.getObjVal? TaxKernel.K.«origin».name with | .ok (.str _) | .error _ => true | .ok _ => false) &&
     (match readOrigin global line spend with | .flag true | .bad _ => false | _ => true)
 
 def retailExemption (g : CanonGlobal) (spend : Spend) (facts : SpendX) (line : Lean.Json) : Option String :=
@@ -242,12 +251,12 @@ def retailExemption (g : CanonGlobal) (spend : Spend) (facts : SpendX) (line : L
   else none
 
 def knownRetailPrice (line : Lean.Json) : Bool :=
-  match line.getObjVal? "amount" with
+  match line.getObjVal? TaxKernel.K.«amount».name with
   | .ok (.num amount) => amount.mantissa >= 0
   | _ => false
 
 def explicitVatGood (good : Good) (line : Lean.Json) : Bool :=
-  strField line "good" == good.name
+  TaxKernel.K.«good».str line == good.name
 
 def ordinaryValuation (scope : Lean.Json) : Bool :=
   ["relatedParty", "nonArmsLength", "selfSupply"].all (absentOrFalse scope)
@@ -260,7 +269,7 @@ def retailBasket (g : CanonGlobal) : Bool :=
     (originLines g).all (fun ((spend, facts), line, _) =>
       explicitVatGood spend.good line && knownRetailPrice line && ordinaryValuation line &&
         !facts.imported && absentOrFalse line "imported" &&
-        ["", "SD", "DOMESTIC"].contains (strField line "origin").toUpper &&
+        ["", "SD", "DOMESTIC"].contains (TaxKernel.K.«origin».str line).toUpper &&
         domesticNonExportRetailLine g spend line &&
         (standardRatedRetail spend facts line || (g.year == 2025 && telecomService spend.good facts.sub) ||
           (retailExemption g spend facts line).isSome))
@@ -275,7 +284,7 @@ def basketStatute (g : CanonGlobal) : String :=
     (if g.year == 2025 && g.consumption.any (fun spend => spend.good == .communication) then [telecomStatute] else []) ++ exemptions).eraseDups
 
 def ordinaryDomesticSupply (line : Lean.Json) : Bool :=
-  (match line.getObjVal? "net" with | .ok (.num amount) => amount.mantissa >= 0 | _ => false) &&
+  (match line.getObjVal? TaxKernel.K.«net».name with | .ok (.num amount) => amount.mantissa >= 0 | _ => false) &&
   ordinaryValuation line &&
     ["origin", "destination"].all (fun key =>
       match line.getObjVal? key with
@@ -285,26 +294,26 @@ def ordinaryDomesticSupply (line : Lean.Json) : Bool :=
     ["imported", "export"].all (absentOrFalse line)
 
 def companySaleLines (global : CanonGlobal) : Array Lean.Json :=
-  arrField (global.raw.getObjValD "company") "sales"
+  TaxKernel.K.«sales».arr (global.raw.getObjValD TaxKernel.K.«company».name)
 
 def companyHasProduct (global : CanonGlobal) (qualifies : Good → String → Bool) : Bool :=
-  (companySaleLines global).any (fun line => qualifies (parseSupply line).good (strField line "sub"))
+  (companySaleLines global).any (fun line => qualifies (parseSupply line).good (TaxKernel.K.«sub».str line))
 
 def companyHasLicensedEducation (global : CanonGlobal) : Bool :=
   (companySaleLines global).any (fun line => licensedEducation (parseSupply line).good line)
 
 def explicitDomesticFood (good : Good) (line : Lean.Json) : Bool :=
   good == .food &&
-    ["SD", "DOMESTIC"].contains (strField line "origin").toUpper
+    ["SD", "DOMESTIC"].contains (TaxKernel.K.«origin».str line).toUpper
 
 def localFlourSale (good : Good) (line : Lean.Json) : Bool :=
-  explicitDomesticFood good line && strField line "sub" == "flour"
+  explicitDomesticFood good line && TaxKernel.K.«sub».str line == "flour"
 
 def localDairySale (good : Good) (line : Lean.Json) : Bool :=
-  explicitDomesticFood good line && ["milk", "cheese", "ghee", "butter", "yogurt"].contains (strField line "sub")
+  explicitDomesticFood good line && ["milk", "cheese", "ghee", "butter", "yogurt"].contains (TaxKernel.K.«sub».str line)
 
 def localProduceSale (good : Good) (line : Lean.Json) : Bool :=
-  explicitDomesticFood good line && wholeRawProduce (strField line "sub")
+  explicitDomesticFood good line && wholeRawProduce (TaxKernel.K.«sub».str line)
 
 def companyHasLocalFlour (global : CanonGlobal) : Bool :=
   (companySaleLines global).any (fun line => localFlourSale (parseSupply line).good line)
@@ -316,20 +325,20 @@ def companyHasLocalProduce (global : CanonGlobal) : Bool :=
   (companySaleLines global).any (fun line => localProduceSale (parseSupply line).good line)
 
 def registeredDomesticSales (global : CanonGlobal) : Bool :=
-  let company := global.raw.getObjValD "company"
+  let company := global.raw.getObjValD TaxKernel.K.«company».name
   let sales := global.company.sales
   global.entity == .company &&
-    (match readKey company "consumptionTaxRegistered" readBoolVal with | .flag true => true | _ => false) &&
+    (match TaxKernel.K.«consumptionTaxRegistered».readFlag company with | .flag true => true | _ => false) &&
     !sales.isEmpty && sales.all (fun sale => !sale.exported) &&
     (companySaleLines global).all (fun line =>
       let good := (parseSupply line).good
-      let sub := strField line "sub"
+      let sub := TaxKernel.K.«sub».str line
       explicitVatGood good line && ordinaryDomesticSupply line &&
         (good == .clothing || standardLivestockProduct good sub || standardFishProduct good sub || livestockYarn line ||
           (global.year == 2025 && telecomService good sub) ||
           exemptCompanyProduct good sub || licensedEducation good line ||
           localFlourSale good line || localDairySale good line || localProduceSale good line)) &&
-    (match company.getObjVal? "inputs" with | .ok (.arr inputs) => inputs.isEmpty | _ => false) &&
+    (match company.getObjVal? TaxKernel.K.«inputs».name with | .ok (.arr inputs) => inputs.isEmpty | _ => false) &&
     [global.raw, company].all (fun scope =>
       ordinaryValuation scope && knownGoodsList scope "importedGoods" &&
       sales.all (fun sale => !(strList scope "importedGoods").contains sale.good.name) &&
@@ -338,7 +347,7 @@ def registeredDomesticSales (global : CanonGlobal) : Bool :=
 def taxableCompanySales (global : CanonGlobal) : List Supply :=
   (companySaleLines global).toList.filterMap (fun line =>
     let sale := parseSupply line
-    if exemptCompanyProduct sale.good (strField line "sub") ||
+    if exemptCompanyProduct sale.good (TaxKernel.K.«sub».str line) ||
         licensedEducation sale.good line || localFlourSale sale.good line || localDairySale sale.good line ||
         localProduceSale sale.good line
     then none else some sale)
@@ -371,7 +380,7 @@ def consumption : Family :=
         let securities := companyHasProduct g providerSecuritiesSale
         let premium := companyHasProduct g licensedPremium
         let agriculture := ((companySaleLines g).toList.filterMap (fun line =>
-          agriculturalInputExemption (parseSupply line).good (strField line "sub"))).eraseDups
+          agriculturalInputExemption (parseSupply line).good (TaxKernel.K.«sub».str line))).eraseDups
         let standard := "VAT Act 2001 arts. 12–14, 16(2), 22(1) and 34; 19 June 2012 Council order (17%: بتعديل فئة الضريبة إلى ١٧٪), as published in the Taxation Chamber's 2025 laws index"
         let statute := "; ".intercalate ((if ordinarySales.isEmpty then [] else [standard]) ++
           (if telecomSales.isEmpty then [] else [telecomStatute]) ++
@@ -402,14 +411,14 @@ def consumption : Family :=
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
   if registeredDomesticSales g then ["5111 VAT: only output tax is modelled; net settlement, credits and adjustments are not modelled"]
-  else if g.entity == .company then ["5111 VAT incomplete: business VAT is not modelled"]
+  else if g.entity == .company then ["5111 VAT grade C: business VAT is not modelled"]
   else if g.consumption.isEmpty || retailBasket g then []
   else if (originLines g).any (fun (_, line, _) => !knownRetailPrice line) then
     ["5111 VAT: a household retail line lacks a nonnegative numeric tax-inclusive purchase price; returns and price adjustments are not modelled"]
   else if !ordinaryValuation g.raw || (originLines g).any (fun (_, line, _) => !ordinaryValuation line) then
     ["5111 VAT: the ordinary retail price rule does not cover related-party, non-arm's-length, self-supply or malformed valuation facts; alternative valuation is not modelled"]
   else if g.year == 2025 then
-    ["5111 VAT incomplete: only ordinary domestic retail clothing and specified livestock hides, wool and hair, classified telecom services, classified human or veterinary medicines and clinical services, selected financial cash services and licensed insurance premiums, bread, poultry eggs, live adult poultry and chicks, fresh, canned and manufactured fish, selected live livestock and raw livestock meat, whole raw local fruit and vegetables, confirmed local flour, selected local dairy and specified agricultural inputs are priced; other classifications, imports and exports are not modelled"]
-  else ["5111 VAT incomplete: only ordinary domestic retail clothing and specified livestock hides, wool and hair, classified human or veterinary medicines and clinical services, selected financial cash services and licensed insurance premiums, bread, poultry eggs, live adult poultry and chicks, fresh, canned and manufactured fish, selected live livestock and raw livestock meat, whole raw local fruit and vegetables, confirmed local flour, selected local dairy and specified agricultural inputs are priced; other classifications, imports and exports are not modelled"]
+    ["5111 VAT grade C: only ordinary domestic retail clothing and specified livestock hides, wool and hair, classified telecom services, classified human or veterinary medicines and clinical services, selected financial cash services and licensed insurance premiums, bread, poultry eggs, live adult poultry and chicks, fresh, canned and manufactured fish, selected live livestock and raw livestock meat, whole raw local fruit and vegetables, confirmed local flour, selected local dairy and specified agricultural inputs are priced; other classifications, imports and exports are not modelled"]
+  else ["5111 VAT grade C: only ordinary domestic retail clothing and specified livestock hides, wool and hair, classified human or veterinary medicines and clinical services, selected financial cash services and licensed insurance premiums, bread, poultry eggs, live adult poultry and chicks, fresh, canned and manufactured fish, selected live livestock and raw livestock meat, whole raw local fruit and vegetables, confirmed local flour, selected local dairy and specified agricultural inputs are priced; other classifications, imports and exports are not modelled"]
 
 end SdGlobal

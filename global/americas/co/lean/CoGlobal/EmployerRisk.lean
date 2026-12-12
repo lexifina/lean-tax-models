@@ -1,10 +1,11 @@
 import CoGlobal.Y2026.Social
 import CoGlobal.EmployerPayroll
+import TaxKernel.Keys
 
 /-! # Initial employer risk assessment, supplied facts
 
 Decreto1072/2015 art2.2.4.3.5, current official Colpensiones compilation read
-26-Nov-2026; URL, version and SHA256
+26-Nov-2026; URL, version and SHA256 in owners/CO/SOURCES.json.
 "CLASE DE RIESGO ... VALOR INICIAL": "I ... 0.522%", "II ... 1.044%",
 "III ... 2.436%", "IV ... 4.350%", "V ... 6.960%".
 "Toda empresa que ingrese por primera vez ... cotizará por el valor
@@ -17,14 +18,14 @@ The original 2025 calculation and generated year modules are preserved.
 Facts are read from company or household for registry routing, with legacy root
 compatibility. A present scoped tuple takes precedence as a whole; incomplete
 or invalid scoped tuples do not borrow root facts. Source/conditions unchanged;
-candidate11. Negative scoped bases do not qualify.
+see owners/CO/FIXES.md candidate11. Negative scoped bases do not qualify.
 -/
 namespace CoGlobal.EmployerRisk
 open TaxKernel TaxKernel.Global AmerCommon CoGlobal Lean
 
 /-- Supported registry records; a supplied scoped pair never borrows root facts. -/
 def scope (g : CanonGlobal) : Json :=
-  if g.entity == .company then g.raw.getObjValD "company" else g.household.raw
+  if g.entity == .company then g.raw.getObjValD TaxKernel.K.«company».name else g.household.raw
 
 def absentOrZero (j : Json) (key : String) : Bool :=
   match (j.getObjVal? key).toOption with
@@ -39,8 +40,8 @@ def scopedArl (g : CanonGlobal) : Bool :=
 def normalised (g : CanonGlobal) : CanonGlobal :=
   if !scopedArl g then g else
   let base := ((scope g).getObjValAs? Int "coArlAnnualAssessmentBase").toOption.getD (-1)
-  let raw := (g.raw.setObjVal! "coArlInitialRiskClass"
-    ((scope g).getObjValD "coArlInitialRiskClass")).setObjVal! "coArlAnnualAssessmentBase"
+  let raw := (g.raw.setObjVal! TaxKernel.K.«coArlInitialRiskClass».name
+    ((scope g).getObjValD TaxKernel.K.«coArlInitialRiskClass».name)).setObjVal! TaxKernel.K.«coArlAnnualAssessmentBase».name
       (if base < 0 then Json.null else toJson base)
   { g with raw }
 

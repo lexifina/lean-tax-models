@@ -1,6 +1,6 @@
 
 
--- Copied from the vendored 1.x `DeTax/Basic.lean` (namespace DeTax26); only the
+-- Copied from the vendored 1.x `DeTax/Basic.lean` by y2026/tools/pit_copy.py (namespace DeTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Arithmetic helpers for the German income tax (VZ 2025)
@@ -38,15 +38,18 @@ def ct (e : Int) : Int := 100 * e
 
 /-- Cents to whole euros, rounded down ("auf volle Euro abgerundet"). -/
 def euroDown (c : Int) : Int := c / 100
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pos_nonneg (x : Int) : 0 ≤ pos x := Int.le_max_left 0 x
 
 theorem pos_mono {a b : Int} (h : a ≤ b) : pos a ≤ pos b := by
   unfold pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ediv_mono {a b d : Int} (hd : 0 < d) (h : a ≤ b) : a / d ≤ b / d :=
   Int.ediv_le_ediv hd h
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Floor division: `d * (a / d) ≤ a < d * (a / d) + d`. -/
 theorem ediv_bounds (a d : Int) (hd : 0 < d) : d * (a / d) ≤ a ∧ a < d * (a / d) + d :=
   ⟨Int.mul_ediv_self_le (by omega), Int.lt_mul_ediv_self_add hd⟩

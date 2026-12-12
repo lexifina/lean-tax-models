@@ -20,30 +20,37 @@ namespace IeTax
 open TaxKernel
 
 /-! ## Schedules (kernel instances) -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem single_progressive : (bands bandSingle).progressive = true := by decide
 theorem spcc_progressive : (bands bandSPCC).progressive = true := by decide
 theorem married_progressive : (bands bandMarried).progressive = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem married_max_progressive : (bands (bandMarried + bandIncreaseCap)).progressive = true := by decide
 theorem usc_progressive : uscSchedule.progressive = true := by decide
 theorem usc_reduced_progressive : uscReducedSchedule.progressive = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem single_mono : Monotone' (bands bandSingle).ticks :=
   Schedule.ticks_mono_of_progressive _ single_progressive
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem single_convex : Convex (bands bandSingle).ticks := Schedule.ticks_convex _ single_progressive
 theorem usc_convex : Convex uscSchedule.ticks := Schedule.ticks_convex _ usc_progressive
 /-- The marginal rate is the band's rate (kernel `ticks_succ`). -/
 theorem single_marginal (x : Int) : (bands bandSingle).ticks (x + 1) - (bands bandSingle).ticks x =
     (bands bandSingle).rate x := Schedule.ticks_succ _ x
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- No jump anywhere in the income tax schedule: at most 40 % per unit. -/
 theorem single_lipschitz {x y : Int} (h : x ≤ y) :
     (bands bandSingle).ticks y - (bands bandSingle).ticks x ≤ (bands bandSingle).maxRate * (y - x) :=
   (Schedule.ticks_lipschitz_of_progressive _ single_progressive h).2
 
 /-! ## Band transfer, s. 15(3) -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem bandIncrease_le_cap (a b : Int) : bandIncrease a b ≤ bandIncreaseCap := by
   unfold bandIncrease; omega
 theorem bandIncrease_le_lower (a b : Int) (ha : 0 ≤ a) (hb : 0 ≤ b) : bandIncrease a b ≤ min a b := by
   unfold bandIncrease pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem bandIncrease_nonneg (a b : Int) : 0 ≤ bandIncrease a b := by
   unfold bandIncrease pos bandIncreaseCap eur; omega
 /-- The married band is at most €88,000. -/
@@ -51,16 +58,19 @@ theorem married_band_le (a b : Int) : bandMarried + bandIncrease a b ≤ eur 880
   have := bandIncrease_le_cap a b
   unfold bandMarried bandIncreaseCap eur at *; omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The two amounts that must move together did: the two-earner married band (€53,000 + €35,000) is exactly two
 single bands (2 × €44,000), as in 2022-2024 (€45,800 + €27,800 = 2 × €36,800; €49,000 + €31,000 = 2 × €40,000;
 €51,000 + €33,000 = 2 × €42,000; Revenue chart), and the Part 2 band is the single band + €4,000. -/
 theorem married_cap_two_singles : bandMarried + bandIncreaseCap = 2 * bandSingle := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem spcc_band_plus4000 : bandSPCC = bandSingle + eur 4000 := by decide
 
 /-- The two-band schedule written out. -/
 theorem bands_ticks (B x : Int) :
     (bands B).ticks x = 2000 * pos (min x B - 0) + 4000 * pos (x - B) := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Joint assessment never charges more gross tax than two single assessments: the joint band
 €53,000 + min(€35,000, lower income) always covers what the two €44,000 bands cover. -/
 theorem joint_gross_le_single (i1 i2 : Int) (h1 : 0 ≤ i1) (h2 : 0 ≤ i2) :
@@ -70,27 +80,33 @@ theorem joint_gross_le_single (i1 i2 : Int) (h1 : 0 ≤ i1) (h2 : 0 ≤ i2) :
   omega
 
 /-! ## USC, s. 531AM(2): the €13,000 notch -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem usc_at_exempt : uscStd.ticks uscExempt = 0 := by decide
 /-- One cent above €13,000 the whole income is charged: 0.5 % × €12,012 + 2 % × €988.01 = €79.8202. -/
 theorem usc_notch : uscStd.ticks (uscExempt + 1) = 79820200 := by decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Above €13,000 the USC is never less than the notch. -/
 theorem usc_above_exempt {a : Int} (h : uscExempt < a) : 79820200 ≤ uscStd.ticks a := by
   have hp := Schedule.progressive_parts usc_progressive
   have hm := Contribution.ticks_mono uscStd hp.2.2.1 hp.2.2.2 (show uscExempt + 1 ≤ a by omega)
   rw [usc_notch] at hm; exact hm
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The notch is the kernel's floor notch. -/
 theorem usc_floor_notch : uscStd.ticks uscStd.floor - uscStd.ticks (uscStd.floor - 1) =
     uscStd.sched.ticks (uscStd.base uscStd.floor) := Contribution.floor_notch uscStd
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- s. 531AN(3)'s amount for 2025 (€27,382, FA 2024 s. 2(1)(a)) equals the end of the 2 % band in Table Part 1
 (€12,012 + €15,370, FA 2024 s. 2(1)(b)): the two amounts were updated together (as in FA 2020 and FA 2022). -/
 theorem usc_medical_card_aligned : uscMedicalCardFrom = usc1 + usc2 := by decide
 
 /-! ## PRSI Class A1, SWCA s. 13(2) (one week, units of 1/60000 cent) -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- €352.00 a week: nothing. €352.01: 4.1 % less the full €12 credit = €2.4324 (a notch). -/
 theorem prsi_notch_352 : prsiWeekX 410 35201 - prsiWeekX 410 35200 = 14594460 := by decide
 theorem prsi_notch_352_oct : prsiWeekX 420 35201 - prsiWeekX 420 35200 = 16706520 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Inside the credit band (€352.01 to €424) six more cents of pay cost 6 × the rate plus one cent: the marginal
 rate is the PRSI rate + 1/6 (4.1 % + 16.67 % = 20.77 %). -/
 theorem prsi_credit_band_marginal (w : Int) (h1 : prsiCreditBase ≤ w) (h2 : w + 6 ≤ prsiCreditTop) :
@@ -106,6 +122,7 @@ theorem prsi_credit_band_marginal (w : Int) (h1 : prsiCreditBase ≤ w) (h2 : w 
   rw [Int.max_def, Int.max_def]
   split <;> split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- At €424 the credit has not quite reached 0 (€12 − (€424 − €352.01)/6 = €0.0017): the step to €424.01 is the
 rate on one cent plus 1/6 of a cent. The taper is continuous to within a cent. -/
 theorem prsi_step_424 (r : Int) (h0 : 1 ≤ r) (h1 : r ≤ 10000) :
@@ -116,19 +133,23 @@ theorem prsi_step_424 (r : Int) (h0 : 1 ≤ r) (h1 : r ≤ 10000) :
   omega
 
 /-! ## Home carer credit, s. 466A (kernel `Credit`) -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem homeCarer_le_full (e i : Int) : homeCarerCr.value e i ≤ homeCarerCredit :=
   Credit.value_le_full homeCarerCr (by decide) (by decide) (by decide) rfl e i
 theorem homeCarer_antitone (e : Int) {x y : Int} (h : x ≤ y) : homeCarerCr.value e y ≤ homeCarerCr.value e x :=
   Credit.value_antitone_inc homeCarerCr (by decide) (by decide) (by decide) rfl e h
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The credit is gone at €11,100 of carer income (7,200 + 2 × 1,950). -/
 theorem homeCarer_zero : homeCarerCr.value 0 (eur 11100) = 0 := by decide
 
 /-! ## Age exemption, s. 188 -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem ageExemption_le (L t x : Int) (h1 : L < t) (h2 : t ≤ 2 * L) :
     ageExemption L t x ≤ ageMarginalRate * (t - L) / BP := by
   unfold ageExemption
   rw [if_neg (by omega), if_pos h2]
   exact Int.min_le_right _ _
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem ageExemption_zero (L t x : Int) (h : t ≤ L) : ageExemption L t x = 0 := by
   unfold ageExemption; rw [if_pos h]
 

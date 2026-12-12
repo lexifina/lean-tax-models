@@ -1,5 +1,5 @@
 import json,pathlib
-C=pathlib.Path(".") / 'global/loopholes/cover';G=C.parent.parent;d=G/'europe/de/lean';ops=[]
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover';G=C.parent.parent;d=G/'europe/de/lean';ops=[]
 for p in [d/'DeTax/Social.lean',d/'DeGlobal/Y2026/Pit/Social.lean']:
  s=p.read_text();old='  let selfMain := selfEmp > 12 * P.familienversicherungMonat ∧ wages ≤ 12 * P.minijobMonat ∧ pension ≤ 0'
  new='''  -- SGB V §5(5): employment does not establish compulsory KV/PV when self-employment is the main activity.

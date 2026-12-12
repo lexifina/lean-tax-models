@@ -152,13 +152,13 @@ def excessUma : Int := 3
 
 /-! ## Tax year 2024 (tests round 2, `improve-emerging/IMPROVE.md`)
 
-* Tarifas: A8-2024 = Anexo 8 RMF 2024 (DOF 29-12-2023, text): C.II
+* Tarifas: A8-2024 = Anexo 8 RMF 2024 (DOF 29-12-2023, `refs/Anexo_8_RMF2024-29122023.pdf`, text `refs/a24.txt`): C.II
   "Tarifa para el cálculo del impuesto correspondiente al ejercicio de 2024 a que se refieren los artículos 97 y 152"
   and B.V (monthly, art. 96) have exactly the rows of the 2025 tables above (0.01 / 0.00 / 1.92; 8,952.50 / 171.88 /
   6.40; …; 4,511,707.38 / 1,414,947.85 / 35.00 and 746.05 / 14.32 / 6.40; …), so `tarifa152` and `tarifa96` serve 2024.
 * UMA: 2024 daily 108.57, monthly 3,300.53 (SE-2025 considerandos, as above; annual 3,300.53 × 12 = 39,606.36, INEGI's
   method), in force from 1-02-2024; January 2024 uses the 2023 UMA: INEGI, DOF 10-01-2023
-  (dof.gob.mx/nota_detalle.php?codigo=5676670): "el valor diario … es de $103.74 …, el
+  (dof.gob.mx/nota_detalle.php?codigo=5676670, `refs/years/dof_uma_2023.html`): "el valor diario … es de $103.74 …, el
   mensual es de $3,153.70 … y el valor anual $37,844.40".
 * Subsidio para el empleo: January–April 2024 the table of the 2013 decree (DOF 11-12-2013, art. Décimo transitorio), as
   printed in A8-2024 ("Tabla del subsidio para el empleo aplicable a la tarifa de la fracción V del apartado B":
@@ -168,7 +168,7 @@ def excessUma : Int := 3
   monthly subsidies, nothing paid out) applied to the whole year. NOT modelled: the 2013 decree's payment in cash of a
   January–April subsidy larger than the month's tax (the output says so when it can matter).
 * Salario mínimo general 2024 (LSS art. 36 only): 248.93 a day — CONASAMI resolution, DOF 12-12-2023, codigo 5711066
-  ("para el Resto del País el salario mínimo general será de 248.93 pesos diarios", round 7); it only decides whether a minimum-wage quota is paid by the
+  (`refs/years/dof_conasami_2024.txt`: "para el Resto del País el salario mínimo general será de 248.93 pesos diarios", round 7); it only decides whether a minimum-wage worker's quota is paid by the
   employer.
 * Not changed for 2024: IMSS rates (LSS), the art. 93 and 151 rules, LFT art. 76 (12 days since DOF 27-12-2022). The
   model keeps its 365-day year (2024 had 366 days: W/365 a day, 31 days at the January UMA and 334 at the new one). -/
@@ -210,6 +210,7 @@ def subsidyRate2024 : Int := 1182
 def subsidy2024 (m : Nat) (base : Int) : Int :=
   if m ≤ 4 then oldSubsidy base
   else if base ≤ subsidyCap2024 then mulDivHU mxY2024.umaMonthly subsidyRate2024 BP else 0
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem uma_annual_2024 : mxY2024.umaMonthly * 12 = mxY2024.umaAnnual := by decide
 theorem subsidy2024_may : subsidy2024 5 908100 = 39012 ∧ subsidy2024 5 908101 = 0 ∧ subsidy2024 1 738233 = 21761 ∧
@@ -220,18 +221,18 @@ theorem subsidy2024_may : subsidy2024 5 908100 = 39012 ∧ subsidy2024 5 908101 
 * Tarifa: A8-2024 section C ("Tarifa para el cálculo del impuesto correspondiente a los ejercicios 2023 y 2024", C.I for
   2023) prints the same rows as 2024 and 2025 (the art. 152 último párrafo update of 2023); the monthly B tarifa of 2023 is
   the same as 2024's: Anexo 8 RMF 2023 (DOF 27-12-2022, codigo 5675764, PDF `dof.gob.mx/2022/SHCP/SHCP_271222_01.pdf`,
-  text, round 10), B.5 "Tarifa aplicable durante 2023 para el cálculo de
+  text in `emerging/mx/refs/dof/rmf2023.txt`, round 10), B.5 "Tarifa aplicable durante 2023 para el cálculo de
   los pagos provisionales mensuales": 0.01 / 0.00 / 1.92; 746.05 / 14.32 / 6.40; 6,332.06 / 371.83 / 10.88; 11,128.02 /
   893.63 / 16.00; 12,935.83 / 1,182.88 / 17.92; 15,487.72 / 1,640.18 / 21.36; 31,236.50 / 5,004.12 / 23.52; 49,233.01 /
   9,236.89 / 30.00; 93,993.91 / 22,665.17 / 32.00; 125,325.21 / 32,691.18 / 34.00; 375,975.62 / 117,912.32 / 35.00 (=
   `tarifa96`), and its subsidy table (0.01–1,768.96: 407.02 … 7,382.34 en adelante: 0.00) is the 2013 table
   (`oldSubsidyTable`).
-* UMA: 103.74 / 3,153.70 / 37,844.40 from 1-02-2023 (INEGI, DOF 10-01-2023); January
+* UMA: 103.74 / 3,153.70 / 37,844.40 from 1-02-2023 (INEGI, DOF 10-01-2023, `refs/years/dof_uma_2023.html`); January
   2023: 96.22 / 2,925.09 / 35,101.08 (INEGI, boletín UMA 2022, "entran en vigor a partir del 1° de febrero de 2022",
-).
+  `refs/years/inegi_uma2022.pdf`).
 * Subsidio para el empleo: the 2013 decree's monthly table all year (as printed in A8-2024; unchanged until SE-2024).
 * Salario mínimo 2023 (LSS art. 36 only): 207.44 — CONASAMI resolution, DOF 07-12-2022, codigo 5673550
-  "para el Resto del país el salario mínimo general será de 207.44 pesos diarios"
+  (`refs/years/dof_conasami_2023.txt`): "para el Resto del país el salario mínimo general será de 207.44 pesos diarios"
   (round 4).
 * LFT art. 76 (12 vacation days) as amended DOF 27-12-2022, in force from 2023. -/
 
@@ -245,6 +246,7 @@ def subsidyYear (y : Int) (m : Nat) (base : Int) : Int :=
 
 /-- The parameters of year `y` (2023, 2024 or 2025; any other year: 2025's). -/
 def mxYear (y : Int) : MxYear := if y = 2024 then mxY2024 else if y = 2023 then mxY2023 else mxY2025
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem uma_annual_2023 : mxY2023.umaMonthly * 12 = mxY2023.umaAnnual := by decide
 
@@ -252,26 +254,26 @@ theorem uma_annual_2023 : mxY2023.umaMonthly * 12 = mxY2023.umaAnnual := by deci
 /-! ## Tax year 2022 (tests round 3)
 
 * Tarifas: Anexo 8 RMF 2022 (DOF 12-01-2022, "Anexos 8, 11, 14 y 17 de la Resolución Miscelánea Fiscal para 2022",
-  dof.gob.mx/nota_detalle.php?codigo=5640505): C.2 "Tarifa para el cálculo del impuesto
+  dof.gob.mx/nota_detalle.php?codigo=5640505, `refs/years/dof_a8_2022.txt`): C.2 "Tarifa para el cálculo del impuesto
   correspondiente al ejercicio 2022" (0.01 / 0.00 / 1.92; 7,735.01 / 148.51 / 6.40; … 3,898,140.13 / 1,222,522.76 /
   35.00) and B.5 "Tarifa aplicable durante 2022 para el cálculo de los pagos provisionales mensuales" (0.01 / 0.00 / 1.92;
   644.59 / 12.38 / 6.40; … 324,845.02 / 101,876.90 / 35.00); its subsidy table (the 2013 decree's) is the one above.
-* UMA 2022 from 1-02-2022: 96.22 / 2,925.09 / 35,101.08 (INEGI boletín UMA 2022, and the
-  DOF notice itself, 10-01-2022, codigo 5640427,: "el valor diario … es de $96.22 …, el mensual
+* UMA 2022 from 1-02-2022: 96.22 / 2,925.09 / 35,101.08 (INEGI boletín UMA 2022, `refs/years/inegi_uma2022.pdf`; and the
+  DOF notice itself, 10-01-2022, codigo 5640427, `refs/years/dof_uma_2022.txt`: "el valor diario … es de $96.22 …, el mensual
   es de $2,925.09 … y el valor anual $35,101.08", round 4).
-  January 2022: the 2021 UMA, 89.62 / 2,724.45 — INEGI notice, DOF 08-01-2021, codigo 5609633 (
+  January 2022: the 2021 UMA, 89.62 / 2,724.45 — INEGI notice, DOF 08-01-2021, codigo 5609633 (`refs/years/dof_uma_2021.txt`:
   "el valor diario … es de $89.62 …, el mensual es de $2,724.45 … y el valor anual $32,693.40 … vigentes a partir del 1o. de
   febrero de 2021", round 7; it agrees with the derivation 89.62 × 1.0736 = 96.22 used before).
 * Salario mínimo 2022 (LSS art. 36): 172.87 (CONASAMI resolution, DOF 08-12-2021, codigo 5637615,
-  "para el Resto del país el salario mínimo general será de 172.87 pesos diarios").
+  `refs/years/dof_conasami_2022.txt`: "para el Resto del país el salario mínimo general será de 172.87 pesos diarios").
 * Vacation days (LFT art. 76): 6 in 2022 — the decree raising them to 12 (DOF 27-12-2022, codigo 5675889,
-) "entrará en vigor el 1.° de enero de 2023". The pre-reform text, from the Ley Federal del Trabajo as published
+  `refs/years/dof_lft_vacaciones_2022.txt`) "entrará en vigor el 1.° de enero de 2023". The pre-reform text, from the Ley Federal del Trabajo as published
   in the DOF of 1 April 1970 (page 8, scanned image through the DOF daily index of 01-04-1970, codnota 4670446,
   `emerging/mx/refs/dof/lft1970/p8.bin`, round 9): "Artículo 76. Los trabajadores que tengan más de un año de
   servicios disfrutarán de un período anual de vacaciones pagadas, que en ningún caso podrá ser inferior a seis días
   laborables, y que aumentará en dos días laborables, hasta llegar a doce, por cada año subsecuente de servicios";
   art. 80 "una prima no menor de veinticinco por ciento". Amendments between 1970 and 2022 were not checked
-  but the 2022 decree replaced exactly this wording. Used as the default of
+  (diputados.gob.mx is unreachable), but the 2022 decree replaced exactly this wording. Used as the default of
   `mxVacationDays` for 2022. -/
 
 def tarifa152_2022 : List Row := [
@@ -295,6 +297,7 @@ def tarifa96Y (y : Int) : List Row := if y = 2022 then tarifa96_2022 else tarifa
 
 /-- The parameters of year `y` (2022–2025; any other year: 2025's). -/
 def mxYearAll (y : Int) : MxYear := if y = 2022 then mxY2022 else mxYear y
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem uma_2022 : mxY2022.umaMonthly * 12 = mxY2022.umaAnnual ∧ (8962 * 10736 + 5000) / 10000 / 100 = 96 := by decide
 

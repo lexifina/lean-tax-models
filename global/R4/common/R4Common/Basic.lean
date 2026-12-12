@@ -1,7 +1,7 @@
 import TaxKernel.Global
 
 /-!
-# R4Common: shared parts for the Sub-Saharans (kernel 2.0)
+# R4Common: shared parts for the Sub-Saharan Africa builders (kernel 2.0)
 
 Every country of the region books its taxes through these builders, so the country files hold only the statute's
 numbers (with their provisions) and the classes of goods its annexes give.
@@ -73,6 +73,7 @@ def adValorem (e : Exc) (s : Spend) : Int := divR .down (e.advBp * e.base s) BP
 def minimum (e : Exc) (s : Spend) : Int := divR .down (s.quantity * e.minNum) (e.minDen * 1000)
 def duty (e : Exc) (s : Spend) : Int := max (e.specific s + e.adValorem s) (e.minimum s)
 end Exc
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem Exc.duty_ge_min (e : Exc) (s : Spend) : e.minimum s ≤ e.duty s := by unfold Exc.duty; omega
 
@@ -86,6 +87,7 @@ def exciseCharges (xs : List Exc) (basket : List Spend) (imported : List String 
 def exciseFamily (name : String) (xs : List Exc) : Family :=
   { name := s!"5121 {name}", covers := [.excise],
     run := fun _ g _ => exciseCharges xs g.consumption (strList g.raw "importedGoods") }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem Exc.adValorem_nonneg (e : Exc) (s : Spend) (h3 : 0 ≤ e.advBp) : 0 ≤ e.adValorem s := by
   unfold Exc.adValorem Exc.base
@@ -122,16 +124,20 @@ def regularStep (r : CorpRegime) (step : Int) (co : Company) : Int :=
 small-business schedule) and the minimum tax. -/
 def corpTax (r : CorpRegime) (m : MinTax) (co : Company) (step : Int := 1) : Int :=
   max (regularStep r step co) (m.amount co)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem corp_ge_min (r : CorpRegime) (m : MinTax) (co : Company) (step : Int) : m.amount co ≤ corpTax r m co step := by
   unfold corpTax; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem corp_ge_regular (r : CorpRegime) (m : MinTax) (co : Company) (step : Int) :
     regularStep r step co ≤ corpTax r m co step := by
   unfold corpTax; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem regularStep_one (r : CorpRegime) (co : Company) : regularStep r 1 co = r.regularTax co := by
   simp [regularStep, taxableStep, CorpRegime.regularTax]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem MinTax.amount_le_cap (m : MinTax) (co : Company) (h : 0 ≤ m.cap) : m.amount co ≤ m.cap := by
   unfold MinTax.amount; simp only; split <;> omega
@@ -154,6 +160,7 @@ def corpFamily (name : String) (r : CorpRegime) (m : MinTax) (statute : String) 
 /-! ## Checks of the parts -/
 
 -- beer: 1 000 for 1 litre, VAT 18 %, ad valorem 50 %: net of VAT 847, base 564, duty 282
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (({ good := .beer, name := "x", advBp := 5000, vatBp := 1800 } : Exc).duty { good := .beer, amount := 1000, quantity := 1000 }) == 282
 -- specific 100 per litre + 20 % ad valorem, VAT 16 %: net 862, base (862 − 100) / 1,2 = 635, duty 100 + 127
 #guard (({ good := .petrol, name := "x", perUnitNum := 100, advBp := 2000, vatBp := 1600 } : Exc).duty { good := .petrol, amount := 1000, quantity := 1000 }) == 227

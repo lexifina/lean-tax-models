@@ -1,5 +1,7 @@
 import Compare.Legacy
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # France: the 1.x model is `cmptax fr` (the Compare project around the pre-kernel FrTax model, vendored
 unchanged); wrapped by the exe's own per-line function (`GlobalModel.ofLine`; DESIGN §4). -/
@@ -36,14 +38,14 @@ la période de paiement"; R532-4 to R532-7 change the assessed resources during
 the payment year. The supplied bases include those statutory adjustments; this
 function does not infer them from current wages. CSSL521-1 and D521-1 govern
 the existing monthly tariff and sliding complement. The dated tariff parameters
-are unchanged. Full text, scope and verification limits
+are unchanged. Full text, scope and verification limits: owners/FR/AF_RESOURCE_SOURCES.md.
 R521-1 (1 March 2026): "18 ans", for children whose "quatorzième anniversaire
 intervient à compter du 1er mars 2026". Age14 alone does not resolve that cohort;
 the supplied-resource path is unassessed for that case in2026. -/
 def withAfResourceBases (j : Json) (c : Compare.Canon) (bases : List Int)
     (monthAmount : Int → Int → Int → Int → Int) (original : Compare.Out) : Compare.Out :=
   if !(c.year == 2025 || c.year == 2026) ||
-      (j.getObjVal? "frAfResourceBasesByMonth").toOption.isNone then original else
+      (j.getObjVal? TaxKernel.K.«frAfResourceBasesByMonth».name).toOption.isNone then original else
   let kids := c.children.filter (fun x => x.age < 20)
   let n : Int := kids.length
   let at14 := (kids.filter (fun x => x.age == 14)).length
@@ -91,8 +93,8 @@ def pitLine (args : List String) (j : Json) : Json :=
 
 /-- Split the existing charge without changing its sum, bearer or OECD category. -/
 def pitCharges (j : Json) : List Charge :=
-  let component := intField (j.getObjValD "detail") "capitalIncomeTax"
-  let cehr := intField (j.getObjValD "detail") "capitalIncomeCehr"
+  let component := TaxKernel.K.«capitalIncomeTax».int (j.getObjValD TaxKernel.K.«detail».name)
+  let cehr := TaxKernel.K.«capitalIncomeCehr».int (j.getObjValD TaxKernel.K.«detail».name)
   if component == 0 && cehr == 0 then legacyCharges j else
     (legacyCharges j).map (fun c =>
       let allocated := if c.tax == "incomeTax" then component else if c.tax == "CEHR" then cehr else 0

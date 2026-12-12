@@ -3,11 +3,11 @@ import R4Common
 /-! # DJ 2025 & 2026: Social — CNSS employer contributions (Régime Général)
 
 Official sources (Journal officiel de la République de Djibouti, journalofficiel.dj):
-* Arrêté n° 2015-605/PR/MTRA art. 1 (JO n° 19 du 15/10/2015; copy,
+* Arrêté n° 2015-605/PR/MTRA art. 1 (JO n° 19 du 15/10/2015; held copy `exchange/law/DJ/dj_cnss605_adj16.html`,
   SHA-256 `4d961efcb586f1d8`): "Les rémunérations mensuelles entrant en compte pour la détermination de l'assiette des
   cotisations dues à la Caisse Nationale de Sécurité Sociale, sont déplafonnées en ce qui concerne les régimes de
   retraites. Elles sont plafonnées à 400.000 FDJ pour les autres régimes." (400,000 FDJ/month = 4,800,000 FDJ/year.)
-* Décret n° 2020-208/PR/MTRA art. 4 (JO n° 15 du 13/08/2020; copy,
+* Décret n° 2020-208/PR/MTRA art. 4 (JO n° 15 du 13/08/2020; held copy `exchange/law/DJ/dj_cnss208_adj16.html`,
   SHA-256 `2697294c5e7c38dc`): Régime Général employer rates = retraite 4 % (400 bp, uncapped) + prestations familiales
   5,5 % (550 bp) + accident de travail 1,2 % (120 bp) + assurance maladie obligatoire soins 5 % (500 bp) = 11,7 %
   (1,170 bp) capped at 400,000 FDJ/month (4,800,000 FDJ/year). Unchanged in 2025 (LFR 2025, Loi 189/AN/25) and 2026
@@ -44,6 +44,7 @@ def cnss : Family :=
             (level := .social) (bearer := .employer) (statute := cnssStatute) }
 
 def cnssT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((cnss.run [] cnssT []).map (·.due)) == [157000]
 
 def socialNotes (g : CanonGlobal) : List String :=

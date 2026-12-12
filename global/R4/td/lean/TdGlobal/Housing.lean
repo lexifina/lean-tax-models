@@ -1,5 +1,7 @@
 import TdGlobal.Property
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TdGlobal.Housing
 open Lean TaxKernel TaxKernel.Global
@@ -8,14 +10,14 @@ private def place (text : String) :=
   text.toLower |>.replace "’" "" |>.replace "'" "" |>.replace "-" "" |>.replace " " "" |>.replace "é" "e" |>.replace "è" "e"
 
 private def domestic (row : Json) :=
-  match row.getObjVal? "country" with
+  match row.getObjVal? TaxKernel.K.«country».name with
   | .error _ => true
   | .ok value => (value.getStr?.toOption.map String.toUpper) == some "TD"
 
 private def capitalHolding (g : CanonGlobal) (asset : Asset) (index : Nat) :=
-  let row := (arrField g.raw "assets")[index]?.getD .null
+  let row := (TaxKernel.K.«assets».arr g.raw)[index]?.getD .null
   let region := place asset.region
-  let zone := place (strField row "zone")
+  let zone := place (TaxKernel.K.«zone».str row)
   let valid := fun (key : String) => match row.getObjVal? key with
     | .error _ => true | .ok val => val.getStr?.isOk
   domestic row && valid "region" && valid "zone" && (region == "ndjamena" || zone == "ndjamena") &&
@@ -28,7 +30,7 @@ private inductive OwnerTreatment where
   deriving Inhabited
 
 private def ownerTreatment (year : Nat) (g : CanonGlobal) (asset : Asset) (index : Nat) : OwnerTreatment := Id.run do
-  let row := (arrField g.raw "assets")[index]?.getD .null
+  let row := (TaxKernel.K.«assets».arr g.raw)[index]?.getD .null
   let field := fun key => (row.getObjVal? key).toOption
   let text := strField row
   let agrees := fun key value => (field key).all (· == value)
@@ -37,16 +39,16 @@ private def ownerTreatment (year : Nat) (g : CanonGlobal) (asset : Asset) (index
   let localMaterial := text "construction" == "localMaterials"
   let rights := ["holdingRight", "ownerAtJan1", "usufructuary", "emphyteuticLessee"].any (fun key => (field key).isSome)
   let otherFacts := ["valuationDate", "date", "year", "propertyCountry", "ownershipShareBp", "mixedUse", "onBalanceSheet", "exclusivelyBusinessUse"].any (fun key => (field key).isSome)
-  if !rights && !otherFacts && !traditional && !localMaterial && (field "traditionalMaterials").isNone && (g.raw.getObjVal? "valuationDate").toOption.isNone then return .ordinary
+  if !rights && !otherFacts && !traditional && !localMaterial && (field "traditionalMaterials").isNone && (g.raw.getObjVal? TaxKernel.K.«valuationDate».name).toOption.isNone then return .ordinary
   unless ["date", "valuationDate"].all (fun key => agrees key (.str s!"{year}-01-01")) && agrees "year" (toJson year) &&
-      (g.raw.getObjVal? "valuationDate").toOption.all (· == .str s!"{year}-01-01") do
+      (g.raw.getObjVal? TaxKernel.K.«valuationDate».name).toOption.all (· == .str s!"{year}-01-01") do
     return .unresolved "holding facts do not establish the position on 1 January of the assessment year"
   unless (field "propertyCountry").all (fun value => value.getStr?.toOption.any (·.toUpper == "TD")) &&
       agrees "mixedUse" (.bool false) && agrees "ownershipShareBp" (toJson 10000) do
     return .unresolved "whole property, use or domestic situs not established"
   if let some value := field "person" then
     let some person := value.getNat?.toOption | return .unresolved "invalid holder index"
-    if (g.entity == .household && (arrField g.household.raw "adults")[person]?.isNone) || (g.entity != .household && person != 0) then
+    if (g.entity == .household && (TaxKernel.K.«adults».arr g.household.raw)[person]?.isNone) || (g.entity != .household && person != 0) then
       return .unresolved "holder is not identified within the assessed entity"
   if !(field "ownerAtJan1").all (·.getBool?.isOk) || !(field "holdingRight").all (·.getStr?.isOk) then
     return .unresolved "invalid January ownership information"
@@ -115,7 +117,7 @@ private def owners (year : Nat) (original : Family) : Family :=
 
 private def ownerNotes (year : Nat) (g : CanonGlobal) := g.assets.zipIdx.filterMap fun (asset, index) =>
   if pricedHolding asset && !capitalHolding g asset index then
-    some s!"CGI art. 771: asset {index + 1}: N’Djaména owner tariff not applied; own situs missing, conflicting or outside that commune. Current applicable owner tariff not established (incomplete)."
+    some s!"CGI art. 771: asset {index + 1}: N’Djaména owner tariff not applied; own situs missing, conflicting or outside that commune. Current applicable owner tariff not established (grade C)."
   else if pricedHolding asset then match ownerTreatment year g asset index with
     | .outside => some s!"CGI art. 770: asset {index + 1}: recurrent owner assessment belongs to another taxpayer; that taxpayer's liability is not computed here."
     | .unresolved reason => some s!"CGI arts. 762/770: asset {index + 1}: recurrent owner assessment not determined: {reason}. Omission is not an exemption."
@@ -124,31 +126,31 @@ private def ownerNotes (year : Nat) (g : CanonGlobal) := g.assets.zipIdx.filterM
 
 private def occupancy (year : Nat) (g : CanonGlobal) : List Charge × List String := Id.run do
   let some row := propObj? g.raw | return ([], [])
-  if strField row "landTenure" != "concession" then return ([], [])
-  let note := fun (reason : String) => ([], [s!"CGI art. 772: {reason} (incomplete)."])
+  if TaxKernel.K.«landTenure».str row != "concession" then return ([], [])
+  let note := fun (reason : String) => ([], [s!"CGI art. 772: {reason} (grade C)."])
   if g.entity != .household then return note "individual occupant not established from a business property record"
   if !domestic row then return note "Chadian situs not established"
   let january := lineDate? g == some s!"{year}-01-01"
-  let role := match row.getObjVal? "occupantAtJan1" with
-    | .error _ => if january && optBoolField row "ownerOccupied" == some true then "owner" else ""
+  let role := match row.getObjVal? TaxKernel.K.«occupantAtJan1».name with
+    | .error _ => if january && TaxKernel.K.«ownerOccupied».optBool row == some true then "owner" else ""
     | .ok val => val.getStr?.toOption.getD ""
   if january then
-    if let some occupied := optBoolField row "ownerOccupied" then
+    if let some occupied := TaxKernel.K.«ownerOccupied».optBool row then
       if role != "" && (role == "owner") != occupied then return note "January 1 occupancy facts conflict"
   if role == "none" then return ([], [])
   if !["owner", "tenant"].contains role then return note "occupant of the inhabited concession on January 1 not established"
-  if !["", "residential"].contains (strField row "use") then return note "residential occupation conflicts with stated use"
-  let zone := place (strField row "zone")
+  if !["", "residential"].contains (TaxKernel.K.«use».str row) then return note "residential occupation conflicts with stated use"
+  let zone := place (TaxKernel.K.«zone».str row)
   if year == 2026 then return note s!"2026 scope, base, tariff and collection set by the commune; applicable municipal act not read for {if zone == "" then "unspecified place" else zone}"
   if year != 2025 then return note "occupation year outside verified text"
   let capital := zone == "ndjamena"
   if !capital && !["moundou", "bongor", "doba", "abeche", "sarh", "otherchadiancommune"].contains zone then
     return note "capital or identified other Chadian commune not established"
-  let material := strField row "construction"
+  let material := TaxKernel.K.«construction@text».str row
   let amount : Int ← match material with
     | "localMaterials" => pure (if capital then 10000 else 5000)
     | "solid" | "semiSolid" =>
-      if ((row.getObjVal? "upperStoreys").toOption.bind (·.getNat?.toOption)) == some 0 then pure (if capital then 25000 else 15000)
+      if ((row.getObjVal? TaxKernel.K.«upperStoreys».name).toOption.bind (·.getNat?.toOption)) == some 0 then pure (if capital then 25000 else 15000)
       else return note "ground-level classification or R+ level count/convention not established"
     | _ => return note "construction material not established for the 2025 schedule"
   return ([charge .propertyRecurrent "Taxe d’habitation sur concession habitée" 1 id (· * amount)

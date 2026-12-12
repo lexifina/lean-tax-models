@@ -1,12 +1,13 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `KnTax/Basic.lean` (namespace KnTax26); only the
+-- Copied from the vendored 1.x `KnTax/Basic.lean` by y2026/tools/pit_copy.py (namespace KnTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Saint Kitts and Nevis 2025: no tax on individuals' income since 1980; social security and the Housing and Social
 # Development Levy (HSDL)
 
-Sources (Law Commission, lawcommission.gov.kn, read 2026-11-20):
+Sources (Law Commission, lawcommission.gov.kn, read 2026-11-20; `kn/law/`):
 * Income Tax Act, Cap. 20.22, Revised Edition at 31 December 2017 (`ita_ch20_22_2017.pdf`), s. 3(3) (inserted by
   Act 14 of 1980): "This section shall not apply to income which accrues on or after 1st May, 1980 to any person
   (other than a company) liable under this section." Act 12 of 2021 adds s. 3A on companies only.
@@ -33,6 +34,9 @@ open TaxKernel
 
 def ssCeiling : Int := 6500 * 12
 def ss : Contribution := Contribution.flatCapped "socialSecurity" 500 ssCeiling      -- Regs Sch. 1 Part I, Sch. 2
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ss_valid : TaxKernel.Contribution.wf ss = true := by decide
 
 def ssPerson (a : Adult) : Int := if a.age < 16 ∨ a.age ≥ 62 then 0 else ss.amount a.wages
 

@@ -1,7 +1,7 @@
 import ItGlobal.Y2026.Pit.Params
 import ITTax.HomeLoan
 
--- Copied from the vendored 1.x `ITTax/Irpef.lean` (namespace ITTax26); only the
+-- Copied from the vendored 1.x `ITTax/Irpef.lean` by y2026/tools/pit_copy.py (namespace ITTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # IRPEF for one taxpayer: TUIR artt. 10-13, 16-ter; L. 207/2024 cc. 4-6; DL 3/2020 art. 1

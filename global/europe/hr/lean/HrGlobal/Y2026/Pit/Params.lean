@@ -1,6 +1,7 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `HrTax/Params.lean` (namespace HrTax26); only the
+-- Copied from the vendored 1.x `HrTax/Params.lean` by y2026/tools/pit_copy.py (namespace HrTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Croatia 2025: parameters, each with its source
@@ -9,14 +10,14 @@ Money is in **euro cents** (`Int`) inside the model: the statute and the payroll
 cents; the output contract carries whole euros (rounded half-up at the end). Rates are basis points.
 
 Sources (copies under `hr/refs/`, fetched 2026-11-19):
-* ZPD = Zakon o porezu na dohodak, NN 115/16 as amended by NN 106/18, 121/19, 32/20,
-  138/20, 151/22, 114/23 (the 2024 reform) and 152/24 (
+* ZPD = Zakon o porezu na dohodak, NN 115/16 (`refs/nn115_2016_ZPD.txt`) as amended by NN 106/18, 121/19, 32/20,
+  138/20, 151/22, 114/23 (`refs/nn114_2023_ZPD.txt`, the 2024 reform) and 152/24 (`refs/nn152_2024_ZPD_amend.txt`,
   in force 2025-01-01). No amendment in force during 2025 changes the provisions used here.
-* ZD = Zakon o doprinosima, NN 84/08 as amended (NN 115/16, 106/18, 114/23 art. 21.a,
-  152/24); Naredba o iznosima osnovica za obračun doprinosa za 2025., NN 137/24
+* ZD = Zakon o doprinosima, NN 84/08 (`refs/nn84_2008_ZD.txt`) as amended (NN 115/16, 106/18, 114/23 art. 21.a,
+  152/24); Naredba o iznosima osnovica za obračun doprinosa za 2025., NN 137/24 (`refs/nn137_2024_Naredba2025.txt`)
   and its amendment NN 25/25.
 * Odluka o visini poreznih stopa godišnjeg poreza na dohodak Grada Zagreba, NN 28/2025-291
-
+  (`refs/nn28_2025_291_zagreb_rates.txt`).
 * Pravilnik o paušalnom oporezivanju samostalnih djelatnosti art. 3 st. 1 (NN 1/24 čl. 1; NN 16/25 čl. 1).
 -/
 
@@ -148,13 +149,16 @@ pay up to 700,00 eura, and by "0,5x(1300,00 – ukupan iznos bruto plaća za odr
 1300,00 eura. As a kernel `Taper` (cents): 300 € withdrawn by one half of the excess over 700 €. -/
 def baseReduction : Taper := { full := 30000, start := 70000, num := 1, den := 2 }
 
-/-! ## Child benefit (doplatak za djecu): Zakon o doplatku za djecu (ZDD, NN 94/01) čl. 16 t. 1
+-- provenance: property (well-formedness of the parameter record)
+theorem baseReduction_valid : TaxKernel.Taper.wf baseReduction = true := by decide
+
+/-! ## Child benefit (doplatak za djecu): Zakon o doplatku za djecu (ZDD, NN 94/01, `refs/nn94_2001_ZDD.txt`) čl. 16 t. 1
 (limit 140 %) and čl. 17 st. 1-5 (14 / 12,5 / 11 / 9 / 7 % per child), čl. 18 (66,36 €), as amended by NN 156/2023 čl. 7-9
-(in force 1 March 2024, its čl. 21): "Ako ukupni dohodak po članu kućanstva korisnika
+(`refs/nn156_2023_ZDD.txt`, in force 1 March 2024, its čl. 21): "Ako ukupni dohodak po članu kućanstva korisnika
 mjesečno ne prelazi 20 % proračunske osnovice, korisniku pripada doplatak za djecu u visini od 14 % proračunske
 osnovice, po djetetu" ... "iznad 100 % do 140 % ... 7 %". Percentages of the proračunska osnovica 441,44 € (Zakon o
-izvršavanju Državnog proračuna za 2025., NN 149/24 čl. 39 st. 2; 2024: NN 149/23 čl. 38 st. 2,
-2023: NN 145/22 čl. 39 st. 2,: "Osnovica za obračun naknada i drugih primanja ... iznosi
+izvršavanju Državnog proračuna za 2025., NN 149/24 čl. 39 st. 2; 2024: NN 149/23 čl. 38 st. 2, `refs/nn149_2023_ZIDP2024.txt`;
+2023: NN 145/22 čl. 39 st. 2, `refs/nn145_2022_ZIDP2023.txt`: "Osnovica za obračun naknada i drugih primanja ... iznosi
 441,44 eura"). Round 3 (2026-11-19): the ZDD texts replace the EUROMOD tables formerly cited here; `Tests.lean`
 checks every amount and limit against the percentages. Not modelled: čl. 21 st. 2 (+15 % for a child "bez jednog
 roditelja ili ... čiji je jedan roditelj nepoznat": a missing parent, not a separated one). -/
@@ -215,20 +219,20 @@ def yp2025 : YP :=
     pausalBase := pausalMonthlyBase, reduction := true, pausalOk := true, pausalClasses, pausalRate,
     pausalCeiling, dzdOldMonths := 0 }
 
-/-- 2024 (ZPD as amended by NN 114/23, in force 2024-01-01):
+/-- 2024 (ZPD as amended by NN 114/23, in force 2024-01-01, `refs/nn114_2023_ZPD.txt`):
 * čl. 14 st. 1: "osnovni osobni odbitak u visini 560,00 eura ... za svaki mjesec"; st. 3 table: dependants 0,5,
   children 0,5 / 0,7 / 1,0 / 1,4 / 1,9 / 2,5 / 3,2 / 4,0 / 4,9 (the same coefficients as 2025);
 * čl. 19: "po nižoj stopi na poreznu osnovicu do visine 50.400,00 eura te po višoj stopi" above;
 * Grad Zagreb 2024: 23,6 % / 35,4 % (`zagreb2024`): Odluka o visini poreznih stopa godišnjeg poreza na dohodak Grada
-  Zagreba, NN 155/2023-2381: "niža porezna stopa 23,60 %, viša porezna
+  Zagreba, NN 155/2023-2381 (`refs/nn155_2023_2381_zagreb_rates2024.txt`): "niža porezna stopa 23,60 %, viša porezna
   stopa 35,40 %", "stupa na snagu 1. siječnja 2024." (also the PU table "usporedba 2024 i 2025" and the PU calculator's
   podaci.json 2024, `refs/kalk/`); no prirez
   (NN 114/23 deletes "i prireza porezu na dohodak" throughout);
 * čl. 62 st. 1, čl. 70 st. 1, 4, 17, 19, čl. 82 st. 5: "od 10 %" -> "od 12 %";
-* ZD čl. 21.a (NN 114/23 ZD): the 300 € pension-base reduction, from 2024-01-01;
-* Naredba za 2024., NN 150/2023-2163: čl. 4 "Najviša mjesečna osnovica ...
+* ZD čl. 21.a (NN 114/23 ZD, `refs/nn114_2023_ZD.txt`): the 300 € pension-base reduction, from 2024-01-01;
+* Naredba za 2024., NN 150/2023-2163 (`refs/nn150_2023_2163_Naredba2024.txt`): čl. 4 "Najviša mjesečna osnovica ...
   9.360,00 eura"; čl. 6 r.br. 1 obrt 0,65 "1.014,00"; čl. 7 r.br. 1 paušal obrt 0,4 "624,00";
-* Pravilnik o paušalnom oporezivanju čl. 3 st. 1 t. 1-5 as set by NN 1/24 čl. 1:
+* Pravilnik o paušalnom oporezivanju čl. 3 st. 1 t. 1-5 as set by NN 1/24 čl. 1 (`refs/nn1_2024_PravPausal.txt`):
   1.695 / 2.295 / 2.985 / 4.590 / 6.000 € up to receipts of 11.300 / 15.300 / 19.900 / 30.600 / 40.000 €;
   classes 6-7 came only with NN 16/25 (2025), so in 2024 paušal ends at 40.000 €;
 * doplatak: the NN 156/23 schedule from 1 March 2024 (čl. 21 "stupa na snagu 1. ožujka 2024."), the earlier one in
@@ -272,13 +276,13 @@ def yp2023 : YP :=
     pausalRate := 1000, pausalCeiling := 3981684, dzdOldMonths := 12 }
 
 /-- The record for a tax year: 2023, 2024, else 2025. -/
--- Y2026: Naredba 2026 (NN 150/2025): maxMonthly 11 958, obrt 1 295,45, paušal 797,20 (A); rest as 2025 (B / C)
+-- Y2026 (builder 2): Naredba 2026 (NN 150/2025): maxMonthly 11 958, obrt 1 295,45, paušal 797,20 (A); rest as 2025 (B / C)
 def yp2026 : YP := { yp2025 with year := 2026, maxMonthly := 1195800, seBase := 129545, pausalBase := 79720 }
 def ypFor (y : Nat) : YP := if y = 2023 then yp2023 else if y = 2024 then yp2024 else if y = 2026 then yp2026 else yp2025
 
-/-- Doplatak za djecu before 2024-03-01: ZDD čl. 17 as rewritten by NN 138/06 čl. 3 (in force
+/-- Doplatak za djecu before 2024-03-01: ZDD čl. 17 as rewritten by NN 138/06 čl. 3 (`refs/nn138_2006_ZDD.txt`, in force
 1 January 2007): "ne prelazi 16,33% proračunske osnovice ... 9% proračunske osnovice, po djetetu"; "između 16,34 i
-33,66% ... 7,5%"; "između 33,67 i 50% ... 6%"; NN 58/18 čl. 2-3: "U članku 16. točki 1. broj:
+33,66% ... 7,5%"; "između 33,67 i 50% ... 6%"; NN 58/18 čl. 2-3 (`refs/nn58_2018_ZDD.txt`): "U članku 16. točki 1. broj:
 »50« zamjenjuje se brojem: »70«" and "U članku 17. stavku 3. broj: »50« zamjenjuje se brojem: »70«"; no later change
 until NN 156/23 (amendments NN 107/07, 37/08, 61/11, 112/12, 82/15 read: none touches čl. 16 t. 1 or čl. 17).
 Proračunska osnovica 441,44 € (2023: NN 145/22 čl. 39 st. 2; 2024: NN 149/23 čl. 38 st. 2). Limits 72,09 / 148,59 /

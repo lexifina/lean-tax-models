@@ -1,82 +1,82 @@
 {
- "about": "tax of the state left on a company's change of tax residence (entity key `migration: {to, latentGain, asset}`): where a rule is tabled the latent gain is taxed as a disposal at market value in the year of the move (added to company.profit). EU members fall back to 'EU' (Directive (EU) 2016/1164 art. 5). Not modelled: payment in instalments, assets that stay in a permanent establishment, a participation exemption on shares held (asset = shares is taxed like any asset), relief in the arrival state (step-up). Not tabled because the law has no charge keyed to a change of residence: US (residence by incorporation; IRC ss. 367, 7874 work on transfers and inversions), JP, KR, IN, ID, MY, SG, TR, TW, BR, CN. a row may say {\"charge\": \"none\", \"statute\": ...} where the statute read has no charge on a company's change of residence (composer switch eng13x; such a row also stops the EU fallback); rows with addedBy eng13 are dropped by switch eng13e.",
+ "about": "ENG2: tax of the state left on a company's change of tax residence (entity key `migration: {to, latentGain, asset}`): where a rule is tabled the latent gain is taxed as a disposal at market value in the year of the move (added to company.profit). EU members fall back to 'EU' (Directive (EU) 2016/1164 art. 5). Not modelled: payment in instalments, assets that stay in a permanent establishment, a participation exemption on shares held (asset = shares is taxed like any asset), relief in the arrival state (step-up). Not tabled because the law has no charge keyed to a change of residence as the engineer knows it: US (residence by incorporation; IRC ss. 367, 7874 work on transfers and inversions), JP, KR, IN, ID, MY, SG, TR, TW, BR, CN. ENG13: a row may say {\"charge\": \"none\", \"statute\": ...} where the statute read has no charge on a company's change of residence (composer switch eng13x; such a row also stops the EU fallback); rows with addedBy eng13 are dropped by switch eng13e.",
  "rules": {
   "EU": [
    {
     "statute": "Directive (EU) 2016/1164 art. 5 (1) (c) (a taxpayer transferring its tax residence to another state is taxed on the market value of its assets less their value for tax purposes, except assets that stay connected with a permanent establishment in the state left); art. 5 (2) (payment in instalments over five years within the EU/EEA: timing, not modelled). National provisions: DE KStG § 12, FR CGI art. 221-2, IT TUIR art. 166, ES Ley 27/2014 art. 19.1, NL Wet Vpb art. 15c, IE TCA 1997 s. 627, SE IL 22 kap. 5 §, PL ustawa o CIT art. 24f, PT CIRC art. 83.º, RO Codul fiscal art. 40^3, LV Uzņēmumu ienākuma nodokļa likums",
-    "read": "verdict 'partly' of the statute verifier (Council Directive (EU) 2016/1164 art. 5(1)-(5); https://eur-lex.europa.eu/eli/dir/2016/1164/oj/eng; read 2026-11-26). The Directive citation and residence-transfer trigger are right, but this EU aggregate row does not list every national implementing provision. The composer only triggers on `migration`, omitting art. 5(1)(a), (b), and (d) transfers; it also taxes any supplied latent gain without the connected-PE exception. The five-year EU/EEA instalment election and destination-state step-up are not represented in the row schema or composer. The deferral has statutory safeguards and is not automatic.",
+    "read": "ENG3: verdict 'partly' of the statute verifier (Council Directive (EU) 2016/1164 art. 5(1)-(5); https://eur-lex.europa.eu/eli/dir/2016/1164/oj/eng; read 2026-11-26). The Directive citation and residence-transfer trigger are right, but this EU aggregate row does not list every national implementing provision. The composer only triggers on `migration`, omitting art. 5(1)(a), (b), and (d) transfers; it also taxes any supplied latent gain without the connected-PE exception. The five-year EU/EEA instalment election and destination-state step-up are not represented in the row schema or composer. The deferral has statutory safeguards and is not automatic.",
     "from": "2020-01-01",
     "eng3Before": {},
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: provision as the engineer knows it",
     "verify": "partly"
    }
   ],
   "UK": [
    {
     "statute": "TCGA 1992 s. 185 (a company ceasing to be resident in the United Kingdom is deemed to dispose of and immediately reacquire its assets at market value); CTA 2009 s. 859 (intangible fixed assets)",
-    "read": "verdict 'partly' of the statute verifier (Taxation of Chargeable Gains Act 1992 s. 185(1)-(4); https://www.legislation.gov.uk/ukpga/1992/12/section/185/data.xml; read 2026-11-26). The statutory trigger and main charge are right. The composer taxes the supplied latent gain without an asset/UK-permanent-establishment exclusion, so its modeled coverage is too broad for assets left in a qualifying UK PE. No EU/EEA five-year instalment right applies as a UK domestic rule. TCGA s.185 is an exit-state basis rule; it does not itself establish the destination state’s step-up.",
+    "read": "ENG3: verdict 'partly' of the statute verifier (Taxation of Chargeable Gains Act 1992 s. 185(1)-(4); https://www.legislation.gov.uk/ukpga/1992/12/section/185/data.xml; read 2026-11-26). The statutory trigger and main charge are right. The composer taxes the supplied latent gain without an asset/UK-permanent-establishment exclusion, so its modeled coverage is too broad for assets left in a qualifying UK PE. No EU/EEA five-year instalment right applies as a UK domestic rule. TCGA s.185 is an exit-state basis rule; it does not itself establish the destination state’s step-up.",
     "eng3Before": {},
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: provision as the engineer knows it",
     "verify": "partly"
    }
   ],
   "CA": [
    {
     "statute": "Income Tax Act s. 128.1 (4) (b) (a taxpayer ceasing to be resident in Canada is deemed to dispose of each property at fair market value); s. 219.1 (additional 25 % tax on a corporation's emigration, not modelled)",
-    "read": "verdict 'partly' of the statute verifier (Income Tax Act ss. 128.1(4)(a)-(c), 219.1(1); https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-128.1.html ; https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-219.1.html; read 2026-11-26). The cited exit trigger is right and corporate assets are within the deemed-disposition rule (the exceptions in s.128.1(4)(b) are expressly for individuals). Section 128.1(4)(c) gives a Canadian tax-basis step-up at fair market value, but recognition on arrival is a question. Canada is outside the EU/EEA, so the ATAD five-year instalment entitlement does not apply. The table cites the additional 25% tax correctly, but the composer applies only `latentGain`; it does not calculate s.219.1(1)'s net-property-value charge.",
+    "read": "ENG3: verdict 'partly' of the statute verifier (Income Tax Act ss. 128.1(4)(a)-(c), 219.1(1); https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-128.1.html ; https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-219.1.html; read 2026-11-26). The cited exit trigger is right and corporate assets are within the deemed-disposition rule (the exceptions in s.128.1(4)(b) are expressly for individuals). Section 128.1(4)(c) gives a Canadian tax-basis step-up at fair market value, but recognition on arrival is a destination-law/treaty question. Canada is outside the EU/EEA, so the ATAD five-year instalment entitlement does not apply. The table cites the additional 25% tax correctly, but the composer applies only `latentGain`; it does not calculate s.219.1(1)'s net-property-value charge.",
     "eng3Before": {},
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: provision as the engineer knows it",
     "verify": "partly"
    }
   ],
   "CH": [
    {
     "statute": "DBG arts. 61b(1)-(2), 80(2); entry step-up art. 61a(1)-(2)",
-    "read": "verdict 'wrong' of the statute verifier (Bundesgesetz über die direkte Bundessteuer (DBG) arts. 61b(1)-(2), 80(2); entry step-up art. 61a(1)-(2); https://www.fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/1991/1184_1184_1184/20250101/de/html/fedlex-data-admin-ch-eli-cc-1991-1184_1184_1184-20250101-de-html-16.html; read 2026-11-26). The table's asserted trigger is real, but DBG art. 58(1)(c) is only the general taxable-profit rule for capital/revaluation/liquidation gains; the specific exit rule is art. 61b, and art. 80(2) also taxes untaxed reserves on a company seat/management move. Switzerland is outside the EU/EEA, so ATAD five-year instalments do not apply. Art. 61a gives an arrival-state Swiss basis step-up for disclosed reserves, subject to its participation exception; whether another destination recognizes it is destination-law specific. The composer models only a residence move, not the other art. 61b transfer triggers.",
+    "read": "ENG4: verdict 'wrong' of the statute verifier (Bundesgesetz über die direkte Bundessteuer (DBG) arts. 61b(1)-(2), 80(2); entry step-up art. 61a(1)-(2); https://www.fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/1991/1184_1184_1184/20250101/de/html/fedlex-data-admin-ch-eli-cc-1991-1184_1184_1184-20250101-de-html-16.html; read 2026-11-26). The table's asserted trigger is real, but DBG art. 58(1)(c) is only the general taxable-profit rule for capital/revaluation/liquidation gains; the specific exit rule is art. 61b, and art. 80(2) also taxes untaxed reserves on a company seat/management move. Switzerland is outside the EU/EEA, so ATAD five-year instalments do not apply. Art. 61a gives an arrival-state Swiss basis step-up for disclosed reserves, subject to its participation exception; whether another destination recognizes it is destination-law specific. The composer models only a residence move, not the other art. 61b transfer triggers.",
     "eng3Before": {
      "statute": "DBG Art. 58 Abs. 1 Bst. c (Verlegung des Sitzes, der Verwaltung, eines Geschäftsbetriebes oder einer Betriebsstätte ins Ausland steht der Liquidation gleich: stille Reserven werden besteuert)"
     },
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: provision as the engineer knows it",
     "verify": "wrong"
    }
   ],
   "ZA": [
    {
     "statute": "Income Tax Act 58 of 1962 s. 9H (2)-(3) (a company that ceases to be a resident is treated as having disposed of its assets at market value on the day before)",
-    "read": "not re-read against the official text"
+    "read": "not re-read against the official text in ENG2: provision as the engineer knows it"
    }
   ],
   "AU": [
    {
     "statute": "ITAA 1997 s. 104-160 (CGT event I1: a company stops being an Australian resident: gain on each CGT asset that is not taxable Australian property)",
-    "read": "verdict 'partly' of the statute verifier (Income Tax Assessment Act 1997 ss. 104-160, 104-165(2); https://www.legislation.gov.au/C2004A05138/2025-07-01/2025-07-01/text/original/epub/OEBPS/document_3/document_3.html; read 2026-11-26). The row's trigger and statute are right. Taxable Australian property remains outside CGT event I1, but the composer adds the supplied latentGain without checking asset status. The payment deferral election in s.104-165(2) is for individuals, not companies; no EU/EEA instalment rule applies. Section 104-160(4A) resets Australian cost base for certain indirect Australian real-property interests, but Australian domestic law does not determine the destination state's basis.",
+    "read": "ENG4: verdict 'partly' of the statute verifier (Income Tax Assessment Act 1997 ss. 104-160, 104-165(2); https://www.legislation.gov.au/C2004A05138/2025-07-01/2025-07-01/text/original/epub/OEBPS/document_3/document_3.html; read 2026-11-26). The row's trigger and statute are right. Taxable Australian property remains outside CGT event I1, but the composer adds the supplied latentGain without checking asset status. The payment deferral election in s.104-165(2) is for individuals, not companies; no EU/EEA instalment rule applies. Section 104-160(4A) resets Australian cost base for certain indirect Australian real-property interests, but Australian domestic law does not determine the destination state's basis.",
     "eng3Before": {},
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: provision as the engineer knows it",
     "verify": "partly"
    }
   ],
   "NO": [
    {
     "statute": "Skatteloven § 10-71 (selskap som opphører å være hjemmehørende i Norge: gevinst på eiendeler som om de var realisert)",
-    "read": "verdict 'partly' of the statute verifier (Skatteloven § 10-71(1)-(3); https://lovdata.no/dokument/NL/lov/1999-03-26-14/%C2%A710-71; read 2026-11-26). The table cites the operative section, but the composer applies latentGain to every company residence move. Section 10-71(2) limits application by destination and substantive activity; (3) cross-refers to § 9-14 for assets and liabilities removed from Norwegian taxing scope. The company_exit row schema has no fields for these conditions, an installment election, or destination step-up, so no valid corrected table-field object can encode them. The row is partly: citation right, application scope overbroad.",
+    "read": "ENG4: verdict 'partly' of the statute verifier (Skatteloven § 10-71(1)-(3); https://lovdata.no/dokument/NL/lov/1999-03-26-14/%C2%A710-71; read 2026-11-26). The table cites the operative section, but the composer applies latentGain to every company residence move. Section 10-71(2) limits application by destination and substantive activity; (3) cross-refers to § 9-14 for assets and liabilities removed from Norwegian taxing scope. The company_exit row schema has no fields for these conditions, an installment election, or destination step-up, so no valid corrected table-field object can encode them. The row is partly: citation right, application scope overbroad.",
     "eng3Before": {},
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: provision as the engineer knows it",
     "verify": "partly",
     "exceptToEEA": true,
-    "eng14": "2026-11-26 (switch eng14n), asked and quoted by the NO owner from Lovdata: skatteloven § 10-71 (2) (\"gjelder bare i tilfeller der selskapet mv. blir hjemmehørende i stat utenfor EØS, eller blir hjemmehørende i et lavskatteland ... innenfor EØS og selskapet mv. etter utflyttingen ikke er reelt etablert og driver reell økonomisk aktivitet der\"): no charge on a move to an EEA state unless the scenario states migration.lowTaxWithoutRealActivity: true. § 10-71 (3) / § 9-14 still not modelled."
+    "eng14": "ENG14 2026-11-26 (switch eng14n), asked and quoted by the NO owner from Lovdata: skatteloven § 10-71 (2) (\"gjelder bare i tilfeller der selskapet mv. blir hjemmehørende i stat utenfor EØS, eller blir hjemmehørende i et lavskatteland ... innenfor EØS og selskapet mv. etter utflyttingen ikke er reelt etablert og driver reell økonomisk aktivitet der\"): no charge on a move to an EEA state unless the scenario states migration.lowTaxWithoutRealActivity: true. § 10-71 (3) / § 9-14 still not modelled."
    }
   ],
   "NZ": [
    {
     "statute": "Income Tax Act 2007 s. FL 2 (an emigrating company is treated as paying a distribution on liquidation and disposing of its property at market value)",
-    "read": "not re-read against the official text"
+    "read": "not re-read against the official text in ENG2: provision as the engineer knows it"
    }
   ],
   "MX": [
    {
     "statute": "LISR art. 12 (cuando una persona moral residente en México deja de serlo se considera que se liquida: enajenación de todos sus activos a valor de mercado)",
-    "read": "verdict 'right' of the statute verifier (Ley del Impuesto sobre la Renta art. 12; https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf; read 2026-11-26). The row's trigger and broad asset coverage match art. 12. The statute requires prompt payment and has no EU/EEA instalment rule. Article 12 determines the Mexican tax basis at the emigration point; it cannot require a destination state to grant an arrival step-up. The composer assumes the supplied latentGain represents the gain across the company's assets.",
-    "readBefore": "not re-read against the official text",
+    "read": "ENG4: verdict 'right' of the statute verifier (Ley del Impuesto sobre la Renta art. 12; https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf; read 2026-11-26). The row's trigger and broad asset coverage match art. 12. The statute requires prompt payment and has no EU/EEA instalment rule. Article 12 determines the Mexican tax basis at the emigration point; it cannot require a destination state to grant an arrival step-up. The composer assumes the supplied latentGain represents the gain across the company's assets.",
+    "readBefore": "not re-read against the official text in ENG2: provision as the engineer knows it",
     "verify": "right",
     "eng3Before": {}
    }
@@ -84,16 +84,16 @@
   "IL": [
    {
     "statute": "Income Tax Ordinance s. 100A (a person, including a company, ceasing to be an Israeli resident is deemed to have sold its assets the day before)",
-    "read": "verdict 'partly' of the statute verifier (Income Tax Ordinance (New Version), 1961 s. 100A; https://fs.knesset.gov.il/4/law/4_lsr_vn_525693.pdf; read 2026-11-26). Section 100A includes an exit trigger and broad asset coverage (the statutory definition includes shares and rights). The company's table citation is correct, but the composer adds latentGain immediately and does not model the statutory payment deferral or time-apportioned taxable gain. Israel is outside the EU/EEA; the provision is a tax-departure rule and does not itself prescribe destination-state arrival basis. The company_exit schema has no deferral or allocation fields, so the citation is right but the modeled charge timing and amount are incomplete.",
+    "read": "ENG4: verdict 'partly' of the statute verifier (Income Tax Ordinance (New Version), 1961 s. 100A; https://fs.knesset.gov.il/4/law/4_lsr_vn_525693.pdf; read 2026-11-26). Section 100A includes an exit trigger and broad asset coverage (the statutory definition includes shares and rights). The company's table citation is correct, but the composer adds latentGain immediately and does not model the statutory payment deferral or time-apportioned taxable gain. Israel is outside the EU/EEA; the provision is a tax-departure rule and does not itself prescribe destination-state arrival basis. The company_exit schema has no deferral or allocation fields, so the citation is right but the modeled charge timing and amount are incomplete.",
     "eng3Before": {},
-    "readBefore": "not re-read against the official text",
+    "readBefore": "not re-read against the official text in ENG2: provision as the engineer knows it",
     "verify": "partly"
    }
   ],
   "LK": [
    {
     "statute": "Inland Revenue Act No. 24 of 2017 s. 70 (3) (a person resident in Sri Lanka who ceases to be resident is treated as having realised all assets owned at market value immediately before), s. 70 (4) (domestic assets excepted)",
-    "read": "s. 70 (2)-(4) read in the held consolidated Act (lines 3320-3335). 'Person' covers a company (not re-read in s. 195). The composer taxes the whole latent gain: domestic assets (s. 70 (4)), which stay taxable, are not left out.",
+    "read": "ENG13: s. 70 (2)-(4) read in the held consolidated Act (asiapac/lk/law/lk_ira_cons2025_ird_wb20260308.txt lines 3320-3335). 'Person' covers a company (not re-read in s. 195). The composer taxes the whole latent gain: domestic assets (s. 70 (4)), which stay taxable, are not left out.",
     "dateRead": "2026-11-26",
     "addedBy": "eng13"
    }
@@ -101,7 +101,7 @@
   "LI": [
    {
     "statute": "Steuergesetz (SteG) Art. 51 (1) (wird das inländische Besteuerungsrecht hinsichtlich des Gewinns aus der Veräusserung oder Nutzung eines Vermögensgegenstandes ausgeschlossen oder beschränkt, gilt er als zum Fremdvergleichspreis veräussert), Art. 51 (2) (bei Wegzug bzw. Sitzverlegung ins Ausland ist die Steuer zinslos bis zur tatsächlichen Realisierung zu stunden, soweit der Steueranspruch sichergestellt ist: timing, not modelled)",
-    "read": "Art. 51 (1), (2) read in the held consolidated text (lines 1595-1609, Fassung 01.07.2026), under E. Ertragssteuer. The deferral until realisation is not modelled (the charge is booked in the year of the move); a participation exemption on shares held is not applied.",
+    "read": "ENG13: Art. 51 (1), (2) read in the held consolidated text (europe/li/law/steg_konso.txt lines 1595-1609, Fassung 01.07.2026), under E. Ertragssteuer. The deferral until realisation is not modelled (the charge is booked in the year of the move); a participation exemption on shares held is not applied.",
     "dateRead": "2026-11-26",
     "addedBy": "eng13"
    }
@@ -109,7 +109,7 @@
   "AL": [
    {
     "statute": "Ligj nr. 29/2023 neni 47 (1) (b) (a resident taxpayer that transfers its tax residence to another country, except business assets that stay effectively connected with a permanent establishment in Albania), (2) (base: market value of the business assets less their value for tax purposes at the time of exit)",
-    "read": "neni 47 (1)-(4) read in the tax administration's consolidated PDF (lines 1255-1272). The composer taxes the whole latent gain: assets left with a permanent establishment are not left out. Neni 47 (3) (market value on entry) is an arrival rule, not modelled for companies.",
+    "read": "ENG13: neni 47 (1)-(4) read in the tax administration's consolidated PDF (ENG13/work/fetch/al_ligj29_2023_tatime.txt lines 1255-1272). The composer taxes the whole latent gain: assets left with a permanent establishment are not left out. Neni 47 (3) (market value on entry) is an arrival rule, not modelled for companies.",
     "dateRead": "2026-11-26",
     "addedBy": "eng13"
    }
@@ -117,7 +117,7 @@
   "CN": [
    {
     "statute": "财税〔2009〕59号 四 (一) (\"企业由法人转变为个人独资企业、合伙企业等非法人组织，或将登记注册地转移至中华人民共和国境外（包括港澳台地区），应视同企业进行清算、分配，股东重新投资成立新企业。企业的全部资产以及股东投资的计税基础均应以公允价值为基础确定\")",
-    "read": "read as reproduced under 政策内容 in the Ministry of Finance's guide published 2026-10-30 (https://szs.mof.gov.cn/zhengcefabu/202610/P020261030634078591615.doc, sha256 4227278a...; the CN owner's extraction). NOT read: the circular's own numbered text and its date of effect. The trigger is the move of the place of REGISTRATION out of the PRC, treated as a liquidation (all assets at fair value); a company registered abroad that only moves its place of effective management is not covered and the composer's `migration` does not tell the two apart. The shareholders' deemed distribution is not modelled. Proposed by the CN owner (/REQUESTS_FROM_owncn.md).",
+    "read": "ENG14: read as reproduced under 政策内容 in the Ministry of Finance's guide published 2026-10-30 (https://szs.mof.gov.cn/zhengcefabu/202610/P020261030634078591615.doc, sha256 4227278a...; the CN owner's extraction global/owners/CN/sources/company_reorganisation_excerpt.txt). NOT read: the circular's own numbered text and its date of effect. The trigger is the move of the place of REGISTRATION out of the PRC, treated as a liquidation (all assets at fair value); a company registered abroad that only moves its place of effective management is not covered and the composer's `migration` does not tell the two apart. The shareholders' deemed distribution is not modelled. Proposed by the CN owner (ENG2/REQUESTS_FROM_owncn.md).",
     "readAgainstText": false,
     "dateRead": "2026-11-26",
     "addedBy": "eng14"
@@ -126,7 +126,7 @@
   "AD": [
    {
     "statute": "Llei 95/2010 de l'impost sobre societats art. 17 (1) a) (\"S'integra en la base de tributació la diferència entre el valor normal de mercat i el valor comptable o fiscal ... dels elements patrimonials ... que siguin propietat d'una entitat resident fiscal en territori del Principat d'Andorra que trasllada la seva residència fora del país, excepte si aquests elements patrimonials queden afectats a un establiment permanent situat en territori del Principat\"), b) (the same on a move of the place of effective management under a treaty)",
-    "read": "art. 17 (1) a)-c) read in the held official gazette PDF (consellgeneral.ad; text lines 938-985). It is the Act as published in 2010: later amendments were NOT read (the consolidated text is on portaljuridicandorra.ad). The composer taxes the whole latent gain: assets left with a permanent establishment in Andorra are not left out; the rule of letter c) for a company that had moved in is not modelled.",
+    "read": "ENG14: art. 17 (1) a)-c) read in the held official gazette PDF (global/europe/ad/law/llei95_2010.pdf, consellgeneral.ad; text ENG14/work/fetch/ad_llei95_2010_raw.txt lines 938-985). It is the Act as published in 2010: later amendments were NOT read (the consolidated text is on portaljuridicandorra.ad). The composer taxes the whole latent gain: assets left with a permanent establishment in Andorra are not left out; the rule of letter c) for a company that had moved in is not modelled.",
     "readAgainstText": false,
     "dateRead": "2026-11-26",
     "addedBy": "eng14"
@@ -136,7 +136,7 @@
    {
     "from": "2026-07-01",
     "statute": "Income Tax Act, 2026 (No. 13 of 2026) s. 112 (5) (\"Where a resident of Botswana ceases to be a resident, the resident shall be treated (a) as having disposed of the resident's assets, other than Botswana assets, for a consideration equal to the fair market value of the assets at the time of change in residence\"). Date of commencement printed on the Act: 1 July 2026",
-    "read": "official gazette PDF (Supplement A, Botswana Government Extraordinary Gazette of 1 July 2026, from burs.org.bw)lines 262-276 (assent 29.06.26, \"Date of Commencement: 01.07.2026\"), 3966-3979 (s. 112 (5), (6)). The composer taxes the whole latent gain: Botswana assets, which s. 112 (5) excepts, are not left out (state a latentGain of the other assets only). Not read: that \"resident of Botswana\" covers a company in s. 2 (taken from the word 'resident' without limit); the Act in force before 1 July 2026.",
+    "read": "ENG14: official gazette PDF (Supplement A, Botswana Government Extraordinary Gazette of 1 July 2026, from burs.org.bw) fetched by ENG13 and kept on the build server: global/loopholes/cover/ENG13/work/fetch/bw_ita_amendment_2026_burs.txt lines 262-276 (assent 29.06.26, \"Date of Commencement: 01.07.2026\"), 3966-3979 (s. 112 (5), (6)). The composer taxes the whole latent gain: Botswana assets, which s. 112 (5) excepts, are not left out (state a latentGain of the other assets only). Not read: that \"resident of Botswana\" covers a company in s. 2 (taken from the word 'resident' without limit); the Act in force before 1 July 2026.",
     "readAgainstText": true,
     "dateRead": "2026-11-26",
     "addedBy": "eng14"
@@ -146,7 +146,7 @@
    {
     "charge": "none",
     "statute": "Ley 20.628 (t.o. 2019) art. 116 d) (son residentes \"Los sujetos comprendidos en el inciso a) del artículo 73\"), art. 73 a) 1 and 2 (sociedades \"constituidas en el país\"): a company incorporated in Argentina stays resident when its office or management moves; art. 117 (loss of residence) is written for individuals only",
-    "read": "Read by the AR owner on the official consolidated text (argentina.gob.ar, decreto 824/2019 actualizado; sha256 826e2805...), arts. 1-3, 73, 80, 116-123, 127, for 2025 and 2026 (/REQUESTS.md, 18:30 UTC). Not re-read by the engine owner. Meaning: no charge on the move AND Argentine residence continues (the composer only notes the first); an actual conversion or liquidation abroad is another event.",
+    "read": "Read by the AR owner on the official consolidated text (argentina.gob.ar, decreto 824/2019 actualizado; held americas/ar/law/lig_actualizado.txt, sha256 826e2805...), arts. 1-3, 73, 80, 116-123, 127, for 2025 and 2026 (ENG14/REQUESTS.md, 18:30 UTC). Not re-read by the engine owner. Meaning: no charge on the move AND Argentine residence continues (the composer only notes the first); an actual conversion or liquidation abroad is another event.",
     "readAgainstText": true,
     "dateRead": "2026-11-26",
     "addedBy": "eng14",
@@ -157,7 +157,7 @@
    {
     "charge": "none",
     "statute": "Налоговый кодекс РУз ст. 33 ч. 1 («юридические лица Республики Узбекистан»; «иностранные юридические лица, местом фактического управления которыми является Республика Узбекистан»), ст. 295, 297-298, 327: tax on realised income; no article deems the latent gains realised or the company liquidated on a transfer of its seat or management",
-    "read": "ownuz 2026-11-26 (19:47 UTC): Section XII (arts. 294-357) and arts. 33-34 read on the consolidated 2025 and 2026 LexUz texts",
+    "read": "ownuz 2026-11-26 (cover/ENG15/REQUESTS.md 19:47 UTC): Section XII (arts. 294-357) and arts. 33-34 read on the consolidated 2025 and 2026 LexUz texts",
     "addedBy": "ENG15",
     "readAgainstText": true
    }
@@ -166,7 +166,7 @@
    {
     "charge": "none",
     "statute": "Código Tributario (Ley 11-92) Título II arts. 269, 270, 289 («toda transmisión entre vivos de la propiedad de un bien»), 325 («En caso de cesación de negocios o terminación de explotaciones por venta, liquidación, permuta u otra causa, se considerará finalizado el ejercicio corriente») y 326: tax on actual cessation, liquidation and actual disposal; no article deems the latent gains realised or the company liquidated on a transfer of its tax residence, registered office or place of management",
-    "read": "owndo 2026-11-26 (20:06 UTC; 20:52 UTC): held DGII text (sha256 9118c0e2...) and Ley 30-26 (sha256 755b032c...), 2025 and 2026. Tabled from the owner's quotations.",
+    "read": "owndo 2026-11-26 (cover/ENG15/REQUESTS.md 20:06 UTC; cover/ENG16/REQUESTS.md 20:52 UTC): held DGII text ct_titulo2_wb20250404.pdf (sha256 9118c0e2...) and Ley 30-26 (sha256 755b032c...), 2025 and 2026. Tabled by ENG16 from the owner's quotations.",
     "addedBy": "ENG16",
     "readAgainstText": true
    }
@@ -175,13 +175,13 @@
    {
     "charge": "none",
     "statute": "Income Tax Law No. 113 of 1982 as amended, art. 1(10)(هـ): «كل شخص معنوي مؤسس بموجب القوانين العراقية أو غيرها ، يكون عمله أو إدارته أو مراقبته في العراق»; art. 16 (final dissolution/liquidation only): «يعتبر حل الشركة أو تصفيتها نهائيا بحكم توزيع الأرباح فكل مبلغ يصيب المساهم زيادة عن قيمة أسهمه الأصلية المدفوعة يخضع للضريبة عدا الاحتياطات التي سبق ودفعت عنها الضريبة»; art. 51: collection/travel security measure only. No deemed liquidation, deemed disposal, or exit charge is levied upon a transfer of registered office or place of management in 2025 or 2026.",
-    "read": "Read by owniq on held official GCT consolidated text (SHA-256 7e73f420c7705ee818040dac24394cd6e9e46a7b737e6182bd9f1fc4fb7105a3), official GCT PDF (SHA-256 71c54d565486f8de399acc004e69cb29ddef190511a1d7e0c196a019175bdba5), Federal Budget Law No. 13 of 2023 (SHA-256 35ba2d02937a07809dad98b95dc9d5b1d06afa0819f8a0f9de6e369c912d2a1a), and GCT Assessment Year 2026 Guidelines (published 2026-05-06, SHA-256 53e69a4c8e558261d0b951f7127d2a4984729c41da8a8427071a8fffb562cea6).",
+    "read": "Read by owniq on held official GCT consolidated text R5/iq/law/itl113.html.txt (SHA-256 7e73f420c7705ee818040dac24394cd6e9e46a7b737e6182bd9f1fc4fb7105a3), official GCT PDF owners/IQ/law/iq_itl113_1982_gct.pdf (SHA-256 71c54d565486f8de399acc004e69cb29ddef190511a1d7e0c196a019175bdba5), Federal Budget Law No. 13 of 2023 (SHA-256 35ba2d02937a07809dad98b95dc9d5b1d06afa0819f8a0f9de6e369c912d2a1a), and GCT Assessment Year 2026 Guidelines (owners/IQ/law/gct_guidelines_2026.pdf, published 2026-05-06, SHA-256 53e69a4c8e558261d0b951f7127d2a4984729c41da8a8427071a8fffb562cea6).",
     "from": "1983-01-01",
     "until": "2026-12-31",
     "url": "https://tax.mof.gov.iq/%D9%82%D8%A7%D9%86%D9%88%D9%86-%D8%B6%D8%B1%D9%8A%D8%A8%D8%A9-%D8%A7%D9%84%D8%AF%D8%AE%D9%84-%D8%B1%D9%82%D9%85-113-%D9%84%D8%B3%D9%86%D8%A9-1982-%D9%88%D8%AA%D8%B9%D8%AF%D9%8A%D9%84%D8%A7%D8%AA%D9%87/",
     "proposedBy": "owniq",
     "by": "ENG29",
-    "eng29": "tabled/REQUESTS.md IQ 03:25Z; switch eng13x (as AR, UZ, DO); back: delete rules.IQ",
+    "eng29": "tabled from ENG27/REQUESTS.md IQ 03:25Z; switch eng13x (as AR, UZ, DO); back: delete rules.IQ",
     "readAgainstText": true,
     "dateRead": "2026-11-27",
     "addedBy": "eng29"
@@ -191,17 +191,17 @@
    {
     "charge": "none",
     "statute": "Federal Income Tax Proclamation No. 979/2016 art. 5(5): «5/ አንድ ድርጅት በኢትዮጵያ ነዋሪ ነው የሚባለው፡- ሀ) በኢትዮጵያ ውስጥ የተቋቋመ ወይም የተመሠረተ እንደሆነ፤ ለ) ወሳኝ የሆነ አመራር የሚያካሂድበት ሥፍራ በኢትዮጵያ ውስጥ ያለው እንደሆነ፤ ነው፡፡» (a body formed in Ethiopia stays resident when its management moves; no charge on a change of seat in arts. 18-21, 34-35, 67)",
-    "read": "Read by ownet on the official text (see xrules exitOnMove.ET)",
+    "read": "Read by ownet on the held official text (see xrules exitOnMove.ET)",
     "from": "2016-08-18",
     "until": "2026-12-31",
-    "url": "copy",
+    "url": "held copy",
     "proposedBy": "ownet",
     "by": "ENG30",
-    "eng30": "tabled/REQUESTS.md ET 02:58Z; switch eng13x (as IQ)",
-    "readAgainstText": "(quotation); owner (absence of a charge)",
+    "eng30": "tabled from ENG23/REQUESTS.md ET 02:58Z; switch eng13x (as IQ)",
+    "readAgainstText": "ENG31 (quotation); owner (absence of a charge)",
     "dateRead": "2026-11-27",
     "addedBy": "eng30",
-    "eng31": "re-read on 2026-11-27 on the official text (SHA-256 29e01d8decc5..., Amharic text layer, pdftotext line 520): art. 5(5) (a) and (b) as quoted. Kept. That no article charges a change of seat (arts. 18-21, 34-35, 67) was not re-read: the English column of the PDF does not extract."
+    "eng31": "re-read by ENG31 on 2026-11-27 on the held official text world/B10-anglophone-africa/et/law/mor_proc_979.pdf (SHA-256 29e01d8decc5..., Amharic text layer, pdftotext line 520): art. 5(5) (a) and (b) as quoted. Kept. That no article charges a change of seat (arts. 18-21, 34-35, 67) was not re-read by ENG31: the English column of the PDF does not extract."
    }
   ],
   "TN": [
@@ -214,11 +214,11 @@
     "url": "https://jibaya.tn/wp-content/uploads/2026/03/Code_IRPP_IS_2026_fr.pdf",
     "proposedBy": "owntn",
     "by": "ENG30",
-    "eng30": "tabled/REQUESTS.md TN line 505; switch eng13x (as IQ); the quotation is the owner's short extract",
+    "eng30": "tabled from ENG24/REQUESTS.md TN line 505; switch eng13x (as IQ); the quotation is the owner's short extract",
     "readAgainstText": "ENG31",
     "dateRead": "2026-11-27",
     "addedBy": "eng30",
-    "eng31": "re-read on 2026-11-27 in the copy africa art. 45 I, art. 47 (profits of establishments situated in Tunisia), art. 58 I (the quotation, lines 4355-4360); a search of the code for a transfer of the seat abroad or a loss of residence finds only the registration formality (line 4336). Kept. code2025fr.txt has no line in the folder's ARCHIVE_INDEX.tsv."
+    "eng31": "re-read by ENG31 on 2026-11-27 in the held copy africa R5/tn/law/code2025fr.txt: art. 45 I, art. 47 (profits of establishments situated in Tunisia), art. 58 I (the quotation, lines 4355-4360); a search of the code for a transfer of the seat abroad or a loss of residence finds only the registration formality (line 4336). Kept. code2025fr.txt has no line in the folder's ARCHIVE_INDEX.tsv."
    }
   ],
   "EE": [
@@ -228,7 +228,7 @@
      "rateBp": 2200,
      "divisorBp": 7800
     },
-    "read": "copy (RT I, 20.12.2024, 5) lines 2073, 2338-2343, 800-802; read 2026-11-27. The base in the law is market value of the assets above contributions to equity; the scenario's latent gain stands for it. Instalments over five years (§ 54⁵ (3)) not modelled.",
+    "read": "ENG33, held copy europe/ee/law/tums_wb.txt (RT I, 20.12.2024, 5) lines 2073, 2338-2343, 800-802; read 2026-11-27. The base in the law is market value of the assets above contributions to equity; the scenario's latent gain stands for it. Instalments over five years (§ 54⁵ (3)) not modelled.",
     "dateRead": "2026-11-27",
     "addedBy": "eng33"
    }
@@ -236,7 +236,7 @@
   "SE": [
    {
     "statute": "Inkomstskattelagen (1999:1229) 22 kap. 5 § 2 (\"Som uttag räknas också att ... skattskyldigheten för inkomsten från en näringsverksamhet helt eller delvis upphör\"); 22 kap. 7 § (\"Uttag av en tillgång eller en tjänst ska behandlas som om den avyttras mot en ersättning som motsvarar marknadsvärdet (uttagsbeskattning)\")",
-    "read": "read on 2026-11-27 lines 2560-2569 (riksdagen.se, consolidated t.o.m. SFS 2026:1393, fetched that day). Same effect as the EU fallback the composer applied before (gain taxed as a disposal at market value); the deferral rules and the exceptions of 22 kap. 9-12 §§ not read.",
+    "read": "ENG34: read on 2026-11-27 in europe/se/law/il_1999-1229_riksdagen_20261127.txt lines 2560-2569 (riksdagen.se, consolidated t.o.m. SFS 2026:1393, fetched that day). Same effect as the EU fallback the composer applied before (gain taxed as a disposal at market value); the deferral rules and the exceptions of 22 kap. 9-12 §§ not read.",
     "url": "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/inkomstskattelag-19991229_sfs-1999-1229/",
     "dateRead": "2026-11-27",
     "addedBy": "eng34"

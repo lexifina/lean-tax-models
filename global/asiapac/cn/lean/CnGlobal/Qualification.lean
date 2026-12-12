@@ -1,12 +1,13 @@
 import CnGlobal.QualificationFacts
 import TaxKernel.Global
+import TaxKernel.Keys
 
 /-!
 Explicit company qualification evidence. EIT Law art.28; Implementing Regulations
 art.93; Guo Ke Fa Huo [2016]32 arts.2,9-13,16-19; Notice2023 No12 III,V.
 Absent/null records preserve the released API. This country-local reader uses only
 current kernel structures. Income components remain unchanged. Unknown/invalid
-records do not establish preferential entitlement and are reported as incomplete.
+records do not establish preferential entitlement and are reported as grade C.
 -/
 namespace CnGlobal.Qualification
 open Lean TaxKernel TaxKernel.Global CnQualification
@@ -86,7 +87,7 @@ def periodDecision (j : Json) : Except String Decision := do
   if dateKey application < dateKey anniversary then return .rejected
   if operating.1 ≥ application.1 then return .unknown
   if !present j "periods" then return .unknown
-  let js ← (j.getObjValD "periods").getArr?.mapError (fun _ => "invalid: periods must be an array")
+  let js ← (j.getObjValD TaxKernel.K.«periods».name).getArr?.mapError (fun _ => "invalid: periods must be an array")
   let periods ← js.toList.mapM parsePeriod
   let n := min 3 (application.1 - operating.1)
   let result := assessNumeric (application.1-1) n periods
@@ -97,7 +98,7 @@ def periodDecision (j : Json) : Except String Decision := do
 settlement and cross-year application/issue timing remain explicitly unknown. -/
 def certificateDecision (year : Nat) (j : Json) : Except String Decision := do
   if !present j "recognition" then return .unknown
-  let r := j.getObjValD "recognition"
+  let r := j.getObjValD TaxKernel.K.«recognition».name
   object r
   let status ← enumDecision r "status" "granted" "refused"
   if status != .accepted then return status
@@ -119,19 +120,19 @@ def validateHigh (j : Json) : Except String Unit := do
   for k in ["mainlandResidentEnterprise", "noMajorIncidentPriorYear", "materialChangesReported", "annualReportsCurrent"] do
     let _ ← boolDecision j k
   if present j "recognition" then
-    let r := j.getObjValD "recognition"
+    let r := j.getObjValD TaxKernel.K.«recognition».name
     object r
     let _ ← enumDecision r "status" "granted" "refused"
     for k in ["validFrom", "validUntil"] do
       if present r k then let _ ← dateField r k; pure ()
     if present r "evidenceReference" then let _ ← textField r "evidenceReference"; pure ()
   if present j "assessment" then
-    let a := j.getObjValD "assessment"
+    let a := j.getObjValD TaxKernel.K.«assessment».name
     object a
     for k in ["intellectualProperty", "eligibleField", "innovation", "continuingConditions"] do
       let _ ← enumDecision a k "established" "refused"
   if present j "periods" then
-    let ps ← (j.getObjValD "periods").getArr?.mapError (fun _ => "invalid: periods must be an array")
+    let ps ← (j.getObjValD TaxKernel.K.«periods».name).getArr?.mapError (fun _ => "invalid: periods must be an array")
     let mut years : List Int := []
     for p in ps do
       object p
@@ -150,7 +151,7 @@ def highCheck (year : Nat) (j : Json) : Except String Decision := do
   let certificate ← match certificateDecision year j with
     | .ok d => pure d
     | .error e => if e.startsWith "invalid:" then throw e else pure Decision.unknown
-  let a := j.getObjValD "assessment"
+  let a := j.getObjValD TaxKernel.K.«assessment».name
   if present j "assessment" then object a
   let ip ← enumDecision a "intellectualProperty" "established" "refused"
   let field ← enumDecision a "eligibleField" "established" "refused"
@@ -172,12 +173,12 @@ def evidenceOf (r : Except String Decision) : Evidence :=
   | .ok d => { decision := d, reason := if d == .accepted then "accepted" else if d == .rejected then "rejected" else "unknown" }
   | .error e => { invalid := e.startsWith "invalid:", reason := e }
 
-def high (g : CanonGlobal) : Evidence := evidenceOf (highCheck g.year ((g.raw.getObjValD "company").getObjValD "highTechnologyQualification"))
+def high (g : CanonGlobal) : Evidence := evidenceOf (highCheck g.year ((g.raw.getObjValD TaxKernel.K.«company».name).getObjValD TaxKernel.K.«highTechnologyQualification».name))
 
 /-- Notice2023 No12 V: all four quarterly opening/closing values; employees
 include dispatched labour. Partial operating years remain unknown in this path. -/
 def smallCheck (g : CanonGlobal) (taxable : Int) : Except String Decision := do
-  let j := (g.raw.getObjValD "company").getObjValD "businessQualification"
+  let j := (g.raw.getObjValD TaxKernel.K.«company».name).getObjValD TaxKernel.K.«businessQualification».name
   object j
   let industry ← enumDecision j "industry" "unrestricted" "restricted"
   let start ← dateField j "periodStart"
@@ -185,7 +186,7 @@ def smallCheck (g : CanonGlobal) (taxable : Int) : Except String Decision := do
   if dateKey finish < dateKey start then throw "invalid: business period date order"
   if dateKey start != g.year*10000+101 || dateKey finish != g.year*10000+1231 then return .unknown
   if !present j "quarters" then return .unknown
-  let qs ← (j.getObjValD "quarters").getArr?.mapError (fun _ => "invalid: quarters must be an array")
+  let qs ← (j.getObjValD TaxKernel.K.«quarters».name).getArr?.mapError (fun _ => "invalid: quarters must be an array")
   let mut nums : List Int := []
   let mut staff : Int := 0
   let mut assets : Int := 0
@@ -201,10 +202,10 @@ def smallCheck (g : CanonGlobal) (taxable : Int) : Except String Decision := do
 
 def small (g : CanonGlobal) (taxable : Int) : Evidence := evidenceOf (smallCheck g taxable)
 
-def hasHigh (g : CanonGlobal) : Bool := g.entity == .company && present (g.raw.getObjValD "company") "highTechnologyQualification"
-def hasSmall (g : CanonGlobal) : Bool := g.entity == .company && present (g.raw.getObjValD "company") "businessQualification"
+def hasHigh (g : CanonGlobal) : Bool := g.entity == .company && present (g.raw.getObjValD TaxKernel.K.«company».name) "highTechnologyQualification"
+def hasSmall (g : CanonGlobal) : Bool := g.entity == .company && present (g.raw.getObjValD TaxKernel.K.«company».name) "businessQualification"
 
 def diagnostic (name : String) (e : Evidence) : List String :=
-  if e.invalid || e.decision == .unknown then [s!"1200 incomplete: {name} {e.reason}; no entitlement established by this record"] else []
+  if e.invalid || e.decision == .unknown then [s!"1200 grade C: {name} {e.reason}; no entitlement established by this record"] else []
 
 end CnGlobal.Qualification

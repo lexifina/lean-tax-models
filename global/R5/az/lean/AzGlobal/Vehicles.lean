@@ -1,12 +1,13 @@
 import TaxKernel.Global2
 import TaxKernel.Global2.Vehicle
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Azerbaijan 2025: road tax (yol vergisi) and vehicles (5200 / 5121)
 
-Tax Code (Vergi Məcəlləsi), e-qanun.az framework 46948, copy of 04/12/2024 (
-windows-1251) and 24/08/2026, with the consolidation's amendment footnotes:
+Tax Code (Vergi Məcəlləsi), e-qanun.az framework 46948, an archived copy captures of 04/12/2024 (`law/eqanun_46948_20241204.txt`,
+windows-1251) and 24/08/2026 (`law/eqanun_46948_20260824.txt`), with the consolidation's amendment footnotes:
 * **No recurrent tax on vehicles registered in Azerbaijan.** Art. 197.1.1 still prints "rezident fiziki şəxslərə məxsus
   avtomobil və özüyeriyən təkərli texnika" among the property-tax objects, but its footnote records that Law
   792-IIQD of 03/12/2004 **removed** those words (the consolidation kept them by mistake: the same footnote's
@@ -19,10 +20,10 @@ windows-1251) and 24/08/2026, with the consolidation's amendment footnotes:
   27-28/12/2024): 0,02 manat for each litre, added to the wholesale price (domestic) or the customs value (imports);
   the 2026 consolidation prints 0,07, but its footnote records that **Law 297-VIIQD of 09/12/2025** (published
   29-30/12/2025) replaced "0,02" by "0,07" in the first and second sentences: 0,07 is the 2026 rate, not 2025's
-  (year-in-force fix; Dec-2025 Tax Code changes taken from 1/1/2026, entry clause not read). Before Law 98-VIIQD
+  (pass 3p year-in-force fix; Dec-2025 Tax Code changes taken from 1/1/2026, entry clause not read). Before Law 98-VIIQD
   (04/12/2024 capture): also 0,02 manat a litre added to the wholesale price.
 Model: the fuel road tax is a per-litre charge on the household's petrol and diesel (`quantity` in thousandths of a litre), borne by
-the consumer through the price, heading 5121 (a tax on a product, like the excise); LPG has no basket good.
+the consumer through the price, heading 5121 (a tax on a product, like the excise); LPG has no basket good. **Grade B**
 (statute read through the consolidation and its amendment footnotes; the amending laws' own texts not read).
 -/
 
@@ -34,6 +35,9 @@ def yolVergisi : Excise :=
       perUnit .petrol "Yol vergisi (road tax on motor fuel)" 2 100 "Tax Code art. 209, 210, 211.1.2 as worded by Law 98-VIIQD of 16/12/2024: 0,02 manat per litre (0,07 only from Law 297-VIIQD of 09/12/2025)",
       perUnit .diesel "Yol vergisi (road tax on motor fuel)" 2 100 "Tax Code art. 209, 210, 211.1.2 as worded by Law 98-VIIQD of 16/12/2024: 0,02 manat per litre (0,07 only from Law 297-VIIQD of 09/12/2025)"] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem yolVergisi_valid : TaxKernel.Global.Excise.wf yolVergisi = true := by decide
+
 def vehicles : Family :=
   { name := "5200 yol vergisi (road tax)", covers := [.excise],
     run := fun _ g _ => yolVergisi.charges g.consumption }
@@ -44,6 +48,7 @@ def vehiclesUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => (s.good == .petrol || s.good == .diesel) && s.quantity ≤ 0) then
     ["road tax on motor fuel (art. 211.1.2): petrol/diesel without litres (quantity) not computed"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard yolVergisi.duty { good := .petrol, amount := 1500, quantity := 1000000 } == 20
 #guard yolVergisi.duty { good := .diesel, amount := 600, quantity := 500000 } == 10
 

@@ -29,6 +29,7 @@ def ugiftR : PRes := (computeTaxes p2023 ballerup false [ugiftB]).headD default
 
 def near (ticks oere : Int) : Bool := (ticks / 100 - oere).natAbs ≤ 1
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ugiftB.am == 56489                          -- [5]
 #guard ugiftB.personal == 590525                   -- [8]/[9] "Personlig indkomst"
 #guard ugiftB.bf == 45600 && ugiftB.job == 2700    -- [13], [14]
@@ -43,6 +44,7 @@ def near (ticks oere : Int) : Bool := (ticks / 100 - oere).natAbs ≤ 1
 #guard near ugiftR.topPersonal 313779                         -- [65] 3.137,79
 #guard ugiftR.topCapital == 0                                 -- [66]
 -- [68] Samlet indkomstskat 181.239,85 = kommune/kirke after pf − § 11 nedslag + bundskat after pf + topskat
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard near (ugiftR.final.mun + ugiftR.final.ch + ugiftR.final.bund + ugiftR.final.top) 18123985
 #guard near (ugiftR.ak27 + ugiftR.ak42) 2476500               -- [73] 24.765,00
 
@@ -57,6 +59,7 @@ def aegtR : List PRes := computeTaxes p2023 ballerup true aegtB
 def r1 : PRes := aegtR.headD default
 def r2 : PRes := aegtR[1]!
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (aegtB[1]!).am == 26323                     -- [5] spouse 2
 #guard (aegtB[1]!).personal == 302721              -- [9] (the example's [24] prints 302.712: a typo, F8)
 #guard (aegtB[1]!).bf == 41739                     -- [14]

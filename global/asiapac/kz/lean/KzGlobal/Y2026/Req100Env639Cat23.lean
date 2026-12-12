@@ -1,26 +1,27 @@
 import KzGlobal.Y2026.Subsoil
+import TaxKernel.Keys
 
 /-!
 # Kazakhstan 2026: Environmental fee base tables for Category II and III facilities
 # (Tax Code of 18 July 2025 No. 214-VIII, art. 639(2), (7), (10); RU vs KZ official text)
 
-
+Worker: 4 Neon (job `mfx100`).
 Tax year in force: **2026** (Tax Code of 18 July 2025 No. 214-VIII enters into force on
 1 January 2026).
 
 ## Primary Official Sources (URL, date/version, SHA-256)
 1. **Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII**, arts. 637, 638,
    639(1)–(2), (4), (7), (9), (10), (12), 640(1)–(3) (in force 2026-01-01):
-   - Russian official text: `https://adilet.zan.kz/rus/docs/K2500000214`, copy
-     
+   - Russian official text: `https://adilet.zan.kz/rus/docs/K2500000214`, held copy
+     `global/y2026/workB/fetch/kz/tc2025.html.txt`,
      SHA-256 `7a85ba7bf16d47cc5c27d44cb4e6644671e3c0bcea3a2ecb8a9a6b3d0474a117`.
    - Kazakh official text: `https://old.adilet.zan.kz/kaz/docs/K2500000214`, fetched
      HTTP 200 (5,239,033 bytes),
      SHA-256 `8dc3417d66eac65fff0058d10952b49e4957abd77a6fce90fff7e693bac38945`.
 2. **Law of the Republic of Kazakhstan of 8 December 2025 No. 239-VIII "On the Republican
    Budget for 2026–2028"**, art. 7(4) (in force 2026-01-01):
-   - Russian official text: `https://adilet.zan.kz/rus/docs/Z2500000239`, copy
-     
+   - Russian official text: `https://adilet.zan.kz/rus/docs/Z2500000239`, held copy
+     `global/y2026/workB/fetch/kz/budget2026.html.txt`,
      SHA-256 `b908348730d8dbab186b6b93197038ce9bb0664a4b012ef1b9399d7f5805e6bd`.
    - Verbatim operative text: `«4) месячный расчетный показатель – 4 325 тенге;»` (2026 МРП = `4 325` KZT).
 
@@ -439,7 +440,7 @@ private def readAllItems (g : CanonGlobal) : List Lean.Json × List Lean.Json ×
     (airDirect ++ uAir, waterDirect ++ uWater, wasteDirect ++ uWaste)
 
 private def itemAirRow? (j : Lean.Json) : Option AirRow :=
-  match j.getObjVal? "row" with
+  match j.getObjVal? TaxKernel.K.«row».name with
   | .ok v =>
     match jsonToInt? v with
     | some n => if n > 0 then lookupAirByNum n.toNat else none
@@ -451,12 +452,12 @@ private def itemAirRow? (j : Lean.Json) : Option AirRow :=
         | none => lookupAirByKey s
       | .error _ => none
   | .error _ =>
-    match j.getObjVal? "pollutant" with
+    match j.getObjVal? TaxKernel.K.«pollutant».name with
     | .ok v => (v.getStr?).toOption.bind lookupAirByKey
     | .error _ => none
 
 private def itemWaterRow? (j : Lean.Json) : Option WaterRow :=
-  match j.getObjVal? "row" with
+  match j.getObjVal? TaxKernel.K.«row».name with
   | .ok v =>
     match jsonToInt? v with
     | some n => if n > 0 then lookupWaterByNum n.toNat else none
@@ -468,7 +469,7 @@ private def itemWaterRow? (j : Lean.Json) : Option WaterRow :=
         | none => lookupWaterByKey s
       | .error _ => none
   | .error _ =>
-    match j.getObjVal? "pollutant" with
+    match j.getObjVal? TaxKernel.K.«pollutant».name with
     | .ok v => (v.getStr?).toOption.bind lookupWaterByKey
     | .error _ => none
 
@@ -494,47 +495,44 @@ private def itemWasteRow? (j : Lean.Json) : Option WasteRow :=
     per-tonne rows -> kg; per-kg row (benzapyrene) -> grams. -/
 private def itemAirMilliUnits (j : Lean.Json) (perKg : Bool) : Int :=
   if perKg then
-    match j.getObjVal? "grams" with
+    match j.getObjVal? TaxKernel.K.«grams».name with
     | .ok v => pos ((jsonToInt? v).getD 0)
     | .error _ =>
-      match j.getObjVal? "kg" with
+      match j.getObjVal? TaxKernel.K.«kg».name with
       | .ok v => pos ((jsonToScaledInt? v 1000).getD 0)
       | .error _ =>
-        match j.getObjVal? "tonnes" with
+        match j.getObjVal? TaxKernel.K.«tonnes».name with
         | .ok v => pos ((jsonToScaledInt? v 1000000).getD 0)
         | .error _ => 0
   else
-    match j.getObjVal? "kg" with
+    match j.getObjVal? TaxKernel.K.«kg».name with
     | .ok v => pos ((jsonToInt? v).getD 0)
     | .error _ =>
-      match j.getObjVal? "tonnes" with
+      match j.getObjVal? TaxKernel.K.«tonnes».name with
       | .ok v => pos ((jsonToScaledInt? v 1000).getD 0)
       | .error _ => 0
 
 private def itemWaterKg (j : Lean.Json) : Int :=
-  match j.getObjVal? "kg" with
+  match j.getObjVal? TaxKernel.K.«kg».name with
   | .ok v => pos ((jsonToInt? v).getD 0)
   | .error _ =>
-    match j.getObjVal? "tonnes" with
+    match j.getObjVal? TaxKernel.K.«tonnes».name with
     | .ok v => pos ((jsonToScaledInt? v 1000).getD 0)
     | .error _ => 0
 
 private def itemWasteMilliUnits (j : Lean.Json) (perGbq : Bool) : Int :=
   if perGbq then
-    match j.getObjVal? "milliGbq" with
+    match j.getObjVal? TaxKernel.K.«milliGbq».name with
     | .ok v => pos ((jsonToInt? v).getD 0)
     | .error _ =>
-      match j.getObjVal? "gbq" with
+      match j.getObjVal? TaxKernel.K.«gbq».name with
       | .ok v => pos ((jsonToScaledInt? v 1000).getD 0)
-      | .error _ =>
-        match j.getObjVal? "GBq" with
-        | .ok v => pos ((jsonToScaledInt? v 1000).getD 0)
-        | .error _ => 0
+      | .error _ => 0  -- `GBq` is rewritten to the canonical `gbq` (kernel 2.25.0 keyAliases) before the model sees the line
   else
-    match j.getObjVal? "kg" with
+    match j.getObjVal? TaxKernel.K.«kg».name with
     | .ok v => pos ((jsonToInt? v).getD 0)
     | .error _ =>
-      match j.getObjVal? "tonnes" with
+      match j.getObjVal? TaxKernel.K.«tonnes».name with
       | .ok v => pos ((jsonToScaledInt? v 1000).getD 0)
       | .error _ => 0
 
@@ -649,11 +647,13 @@ def unsupported (g : CanonGlobal) : List String :=
 /-! ## Checks (hand figures from Tax Code 2025 No. 214-VIII art. 639(2), (7), (10), 640(2)–(3); MRP 2026 = 4 325 KZT) -/
 
 -- Table sizes: 16 air rows, 13 water rows, 14 waste leaf rows
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard airRows.length == 16
 #guard waterRows.length == 13
 #guard wasteRows.length == 14
 
 -- RU vs KZ omission rule: only Category II & III under KZ text are omitted
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard isCat23Omitted 2 .kz == true
 #guard isCat23Omitted 3 .kz == true
 #guard isCat23Omitted 1 .kz == false
@@ -662,49 +662,60 @@ def unsupported (g : CanonGlobal) : List String :=
 
 -- Art. 639(2) air hand figures (2026 MRP = 4 325 KZT, coeff 1.0):
 -- Row 1 SOx (20 MRP/t): 10 tonnes -> 20 * 10 * 4325 = 865 000 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeHundredths 2000 100 4325 10000 == 865000
 -- Row 10 methane (0.02 MRP/t): 100 tonnes -> 0.02 * 100 * 4325 = 8 650 KZT
 #guard computeFeeHundredths 2 100 4325 100000 == 8650
 -- Row 16 benzapyrene (996.6 MRP/kg): 1 kg (1000 g) -> 996.6 * 4325 = 4 310 295 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeHundredths 99660 100 4325 1000 == 4310295
 
 -- Art. 639(7) water hand figures (2026 MRP = 4 325 KZT, coeff 1.0):
 -- Row 6 oilProducts (536 MRP/t): 1 tonne -> 536 * 4325 = 2 318 200 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeHundredths 53600 100 4325 1000 == 2318200
 -- Row 9 sulfates (0.8 MRP/t): 10 tonnes -> 0.8 * 10 * 4325 = 34 600 KZT
 #guard computeFeeHundredths 80 100 4325 10000 == 34600
 -- Row 12 chlorides (0.2 MRP/t): 5 tonnes -> 0.2 * 5 * 4325 = 4 325 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeHundredths 20 100 4325 5000 == 4325
 
 -- Art. 639(10) waste burial hand figures (2026 MRP = 4 325 KZT, coeff 1.0):
 -- Row 1.1.1 hazardous (8.01 MRP/t): 10 tonnes -> 8.01 * 10 * 4325 = 346 432.5 -> 346 433 KZT (half-up)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeThousandths 8010 100 4325 10000 == 346433
 -- Row 1.1.2 nonHazardous (1.06 MRP/t): 100 tonnes -> 1.06 * 100 * 4325 = 458 450 KZT
 #guard computeFeeThousandths 1060 100 4325 100000 == 458450
 -- Row 1.2.1 municipal (0.38 MRP/t): 100 tonnes -> 0.38 * 100 * 4325 = 164 350 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeThousandths 380 100 4325 100000 == 164350
 -- Row 1.2.2.1 overburden (0.004 MRP/t): 100 tonnes -> 0.004 * 100 * 4325 = 1 730 KZT
 #guard computeFeeThousandths 4 100 4325 100000 == 1730
 -- Row 1.2.2.2 hostRock (0.026 MRP/t): 100 tonnes -> 0.026 * 100 * 4325 = 11 245 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeThousandths 26 100 4325 100000 == 11245
 -- Row 1.2.5 agricultural (0.002 MRP/t): 1000 tonnes -> 0.002 * 1000 * 4325 = 8 650 KZT
 #guard computeFeeThousandths 2 100 4325 1000000 == 8650
 -- Row 1.2.6.1 radioactiveTransuranic (0.76 MRP/GBq): 10 GBq -> 0.76 * 10 * 4325 = 32 870 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeThousandths 760 100 4325 10000 == 32870
 -- Row 1.2.6.3 radioactiveBeta (0.04 MRP/GBq): 50 GBq -> 0.04 * 50 * 4325 = 8 650 KZT
 #guard computeFeeThousandths 40 100 4325 50000 == 8650
 
 -- Art. 640(2)–(3) coefficients:
 -- KER within limits -> 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (airCoef26 2 false false false true true).1 == 0
 #guard (waterCoef26 2 false false false true true).1 == 0
 #guard (wasteCoef26 "1.1.1" 2 false false false true true false).1 == 0
 -- Cat II/III non-KER -> 1.0 (100 hundredths)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (airCoef26 2 false true false false true).1 == 100
 #guard (wasteCoef26 "1.2.1" 2 false false false false true true).1 == 100
 -- Cat I life-support non-Top-50 MSW landfill -> 0.2 (20 hundredths) on row 1.2.1
 #guard (wasteCoef26 "1.2.1" 1 true false false false true true).1 == 20
 -- Cat I Top-50 non-life-support -> 2.0 (200 hundredths)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (wasteCoef26 "1.1.1" 1 false false true false true false).1 == 200
 
 end KzGlobal.Y2026.Req100Env639Cat23

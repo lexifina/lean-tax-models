@@ -1,13 +1,15 @@
 import TaxKernel.Global
 import TaxKernel.Global2.Sector
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Palestine 2025: income tax on legal persons (1200)
 
 Decree-Law No 8 of 2011 on Income Tax (قرار بقانون رقم (8) لسنة 2011م بشأن ضريبة الدخل) with its amendments, text from
 Maqam (An-Najah University legislation database, maqam.najah.edu/legislation/139-142/; status "ساري النفاذ في الضفة
-الغربية وغزة"):
+الغربية وغزة"; `law/ps_maqam_itl_dl8_2011*.txt`):
 * art. 16(2) as replaced by Decree-Law 5/2015 art. 5: "تـُستوفى الضريبة على الدخل الخاضع للضريبة لأي شخص معنوي بنسبة
   (%15) باستثناء شركات الاتصالات والشركات التي تتمتع بامتياز أو احتكار في السوق الفلسطيني بحيث تخضع لنسبة (%20)".
 * art. 7(21) added by Decree-Law 14/2016 art. 3: the first ILS 300,000 of a legal person's net income from agricultural
@@ -15,7 +17,7 @@ Maqam (An-Najah University legislation database, maqam.najah.edu/legislation/139
 * losses: offset against other income of the period, the balance carried to at most the five following periods.
 Maqam lists no later amendment of art. 16 (DL 14/2016 is the last amending decree-law shown). Flags on the company:
 `telecom` / `monopoly` (20 %), `agriculture` (whole profit agricultural: first 300,000 exempt).
-(statute text read).
+**Grade A** (statute text read).
 -/
 
 namespace PsGlobal
@@ -32,13 +34,16 @@ def agriRelief (co : Company) : Company :=
 
 /-- DL 8/2011 art. 31(2): a resident paying any taxable amount to a non-resident deducts 10 % as a final tax; art. 16(5)
 as replaced by DL 4/2014 art. 3: 10 % on dividends withheld at source (DL 4/2014 art. 2 repealed the art. 7(14)
-dividend exemption). Maqam texts, `_140.txt`. -/
+dividend exemption). Maqam texts `law/ps_maqam_itl_dl8_2011_139.txt`, `_140.txt`. -/
 def psWht : Wht :=
   { name := "خصم الضريبة من المصدر",
     rules := [{ kind := .dividend, rateBp := 1000, statute := "DL 8/2011 art. 16(5) (DL 4/2014) (10 %)" },
               { kind := .interest, rateBp := 1000, statute := "DL 8/2011 art. 31(2) (10 %, final)" },
               { kind := .royalty, rateBp := 1000, statute := "DL 8/2011 art. 31(2) (10 %, final)" },
               { kind := .services, rateBp := 1000, statute := "DL 8/2011 art. 31(2) (10 %, final)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem psWht_valid : TaxKernel.Global.Wht.wf psWht = true := by decide
 
 /-- Canonical telecom-company identity reaches the existing corporate rule.
     Official WAFA DL 5/2015 art. 5 replacing ITL art. 16(2),
@@ -62,9 +67,9 @@ def lifeInsuranceDeclared (g : CanonGlobal) : Bool :=
     Official WAFA 30354 SHA256 d1adb1879aba85401ffba44cc34c5661a8ac266b7857674d1a15388afe603480.
     Conditions/current-year limits: owners/PS/PAYER_RESIDENCE_SCOPE_REVIEW.md. -/
 def explicitNonresidentPayer (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok co =>
-    match co.getObjVal? "resident" with
+    match co.getObjVal? TaxKernel.K.«resident».name with
     | .ok (.bool false) => true
     | _ => false
   | _ => false
@@ -100,6 +105,7 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
   ++ (if lifeInsuranceDeclared g then [lifeInsuranceScopeNote] else [])
   ++ payerResidenceScopeNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((it {}).citTax { profit := 1000000 }) == 150000
 #guard psWht.amount { kind := .royalty, amount := 100000 } == 10000
 #guard ((it { flags := ["telecom"] }).citTax { profit := 1000000 }) == 200000

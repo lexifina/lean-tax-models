@@ -4,10 +4,10 @@ import R5Common
 /-!
 # Lebanon 2025: contributions to the National Social Security Fund (2100 employee, 2200 employer)
 
-Social Security Code (Decree 13955 of 26/09/1963; NSSF edition): art. 71 rates "بمرسوم";
+Social Security Code (Decree 13955 of 26/09/1963; NSSF edition `law/nssf_ssc_2012ed.pdf`): art. 71 rates "بمرسوم";
 art. 73(1) family allowances and end-of-service on the employer alone; art. 73(2) sickness/maternity shared;
 art. 68(2) ceilings by decree; art. 68(3) no ceiling for end-of-service. Rate decrees (Lebanese University
-legiliban.ul.edu.lb text):
+legiliban.ul.edu.lb text, `law/legiliban_*.html`):
 * Decree 5101 of 24/03/2001 art. 2 (`legiliban_d5101_2001.html`, sha256 `ff4f81ec...`): sickness and maternity
   "بنسبة 9% (تسعة بالمئة) من الكسب المنصوص عليه في المادة الاولى يوزع كما يلي: - 7% (سبعة بالمئة) على عاتق صاحب العمل.
   - 2% (اثنين بالمئة) على عاتق المضمون" (the NSSF drivers' tables of memos 754 and 801 still apply 9 % in 2024-2025);
@@ -66,6 +66,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
   ["NSSF: monthly ceilings applied as yearly caps for an even monthly wage; work-injury branch not in force; Decree 2951/1965 art. 2 reduced 8 % end-of-service rate and art. 72 flat-rate categories not applied"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sickCap == 1230000000
 #guard famCap == 180000000
 #guard divR .down (200 * sickCap) BP == 24600000

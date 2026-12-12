@@ -69,6 +69,7 @@ def out26 (c : Canon) : Out :=
     unsupported := old.unsupported ++ ["Lei 11/2025 art. 1 does not reproduce CIRPS art. 65-A n.º 6 from the 2017 republication; 2026 monthly withholding is not a verified final annual assessment"] }
 
 -- Published top-row amounts, including the corrected three-dependant column.
+-- provenance: official-example (cited, unverified)
 #guard monthly26 144750 0 == 28375
 #guard monthly26 144750 1 == 28325
 #guard monthly26 144750 2 == 28300
@@ -79,6 +80,7 @@ def out26 (c : Canon) : Out :=
 #guard monthly26 200000 0 == MzTax.monthly 200000 0
 
 -- Dependant allocation symmetry across adult orderings (CIRPS art. 18 n.º 6).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out26 { id := "qa", year := 2026, married := true, children := [{ age := 10 }], adults := [{ age := 45, wages := 400000 }, { age := 45, wages := 0 }] }).incomeTax == 22104
 #guard (out26 { id := "qa", year := 2026, married := true, children := [{ age := 10 }], adults := [{ age := 45, wages := 0 }, { age := 45, wages := 400000 }] }).incomeTax == 22104
 #guard (out26 { id := "qa", year := 2026, married := true, children := [{ age := 10 }, { age := 8 }], adults := [{ age := 45, wages := 400000 }, { age := 45, wages := 200000 }] }).incomeTax == (out26 { id := "qa", year := 2026, married := true, children := [{ age := 10 }, { age := 8 }], adults := [{ age := 45, wages := 200000 }, { age := 45, wages := 400000 }] }).incomeTax

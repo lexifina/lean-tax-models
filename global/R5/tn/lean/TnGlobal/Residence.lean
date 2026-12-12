@@ -1,11 +1,13 @@
 import TaxKernel.Global
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TN: a non-resident adult (`resident: false` or `taxResident: false`), 2025 and 2026 keys (G-gfr2c-TN)
 
 The model taxed a non-resident's Tunisian pay and capital income on the art. 44 barème as a resident's; `resident:
-false` changed nothing. Code de l'IRPP et de l'IS (2025 edition, read 2026-11-30;
+false` changed nothing. Code de l'IRPP et de l'IS (2025 edition, held `R5/tn/law/code2025fr.txt`, read 2026-11-30;
 LF 2026 leaves arts. 44 and 52 unchanged per the model's own notes):
 * art. 52 II ter: pay "servis aux salariés non-résidents qui travaillent en Tunisie pour une ou des périodes ne
   dépassant pas en totalité 6 mois, sont soumis à une retenue à la source libératoire au taux de 20% de leur montant
@@ -26,41 +28,41 @@ CSS on the declared rent is not re-derived (its law is not in the code; nil whil
 namespace TnGlobal.Residence
 open TaxKernel TaxKernel.Global Lean
 
-def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
+def adult0 (hh : Json) : Json := (TaxKernel.K.«adults».arr hh).toList.getD 0 Json.null
 
 /-- One adult, stated non-resident (`resident: false`, or `taxResident: false` as the CXX concept layer names it). -/
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 &&
-    (!(boolField (adult0 hh) "resident" true) || !(boolField (adult0 hh) "taxResident" true))
+  (TaxKernel.K.«adults».arr hh).size == 1 &&
+    (!(TaxKernel.K.«resident».bool (adult0 hh) true) || !(TaxKernel.K.«taxResident».bool (adult0 hh) true))
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
-  if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"
+  if (TaxKernel.K.«incomes».arr g.raw).size > 0 then TaxKernel.K.«incomes».arr g.raw else TaxKernel.K.«incomes».arr g.household.raw
 
 def kindOf (j : Json) : String :=
-  match strField j "kind" with
+  match TaxKernel.K.«kind».str j with
   | "dividends" => "dividend" | "rentalIncome" => "rent" | s => s
 
-def foreignRec (j : Json) : Bool := boolField j "foreign" false || !(boolField j "payerResident" true)
+def foreignRec (j : Json) : Bool := TaxKernel.K.«foreign».bool j false || !(TaxKernel.K.«payerResident».bool j true)
 
 def payerFacts (g : CanonGlobal) (k : String) : Json :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with | .ok f => f | _ => Json.null)
   | _ => Json.null
 
 def bankOrNone (p : String) : Bool := p == "" || p == "bank"
 
 def sumK (g : CanonGlobal) (k : String) : Int :=
-  isum (((incomeRecs g).toList.filter (fun j => kindOf j == k)).map (fun j => pos (intField j "amount")))
+  isum (((incomeRecs g).toList.filter (fun j => kindOf j == k)).map (fun j => pos (TaxKernel.K.«amount».int j)))
 
 def inScope (g : CanonGlobal) : Bool :=
   let h := g.household.raw
   let a := adult0 h
-  g.entity == .household && nonResAdult h && (arrField h "children").size == 0 &&
-    intField a "selfEmployment" == 0 && intField a "pension" == 0 && g.household.capitalGains == 0 &&
-    intField h "charitable" == 0 && intField h "pensionContributions" == 0 && g.disposals.isEmpty &&
-    bankOrNone (strField (payerFacts g "interest") "payer") &&
+  g.entity == .household && nonResAdult h && (TaxKernel.K.«children».arr h).size == 0 &&
+    TaxKernel.K.«selfEmployment».int a == 0 && TaxKernel.K.«pension».int a == 0 && g.household.capitalGains == 0 &&
+    TaxKernel.K.«charitable».int h == 0 && TaxKernel.K.«pensionContributions».int h == 0 && g.disposals.isEmpty &&
+    bankOrNone (TaxKernel.K.«payer».str (payerFacts g "interest")) &&
     (incomeRecs g).all (fun j => ["dividend", "interest", "rent"].contains (kindOf j) && !foreignRec j &&
-      (kindOf j != "interest" || bankOrNone (strField j "payer")))
+      (kindOf j != "interest" || bankOrNone (TaxKernel.K.«payer».str j)))
 
 /-- Code IRPP/IS art. 44 I barème (LF 2025). -/
 def bareme (t : Int) : Int :=
@@ -68,6 +70,7 @@ def bareme (t : Int) : Int :=
   divR .down (1500 * b 5000 10000 + 2500 * b 10000 20000 + 3000 * b 20000 30000 + 3300 * b 30000 40000 +
     3600 * b 40000 50000 + 3800 * b 50000 70000 + 4000 * max 0 (t - 70000)) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bareme 3000 = 0 ∧ bareme 9000 = 600 ∧ bareme 20000 = 3250
 
 def nrc (tax : String) (bp x : Int) (statute : String) : Charge :=
@@ -77,7 +80,7 @@ def family : TaxKernel.Global.Family :=
   { name := "non-resident individual (Code IRPP/IS art. 52 I c, c bis, II 1, II ter)", covers := [],
     run := fun _ g prev =>
       if !inScope g then [] else
-      let w := pos (intField (adult0 g.household.raw) "wages")
+      let w := pos (TaxKernel.K.«wages».int (adult0 g.household.raw))
       let r := pos g.household.rentalIncome + sumK g "rent"
       let i := pos g.household.interest + sumK g "interest"
       let d := pos g.household.dividends + sumK g "dividend"

@@ -1,8 +1,10 @@
 import IdGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Indonesia 2025: final taxes on interest, dividends, share and property sales (1100)
-(the PPs were not read.) UU PPh Pasal 4 (2) final taxes: deposit interest 20 % (PP 131/2000); Pasal 17 (2c):
+(B: the PPs were not read this session.) UU PPh Pasal 4 (2) final taxes: deposit interest 20 % (PP 131/2000); Pasal 17 (2c):
 dividends to residents 10 % final (exempt if reinvested, Pasal 4 (3) f); PP 41/1994 jo. PP 14/1997: 0.1 % of the gross value
 of listed-share sales (`saleF`, booked 1100: it is a final income tax); PP 34/2016: 2.5 % of the gross value of land and
 building transfers (`propF`).
@@ -48,13 +50,13 @@ atau karena pengalihan harta" enter the same annual ordinary income base. Match
 IdGlobal.Cover's taxable noncash-benefit adjustment (PMK 168/2023 Pasal 10(2))
 before measuring the marginal charge on a reported net gain. -/
 private def baseWithTaxableBenefits (g : CanonGlobal) : Canon :=
-  let date := strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" (strField g.raw "lawDate" "9999-12-31")))
+  let date := TaxKernel.K.«lawAsOf».str g.raw (TaxKernel.K.«lawAsOf».str g.household.raw (TaxKernel.K.«lawAsOf».str (g.raw.getObjValD TaxKernel.K.«company».name) (TaxKernel.K.«lawDate».str g.raw "9999-12-31")))
   if date < "2023-01-01" || g.companyOnly then g.household else
-    let adults := arrField g.household.raw "adults"
+    let adults := TaxKernel.K.«adults».arr g.household.raw
     let adjusted := adults.map fun a =>
-      let v := pos (intField a "benefitsInKind" - intField a "benefitsInKindExempt")
-      a.setObjVal! "idCoverBenefitsInKind" (Lean.toJson (intField a "idCoverBenefitsInKind" + v))
-    { g.household with raw := g.household.raw.setObjVal! "adults" (Lean.Json.arr adjusted) }
+      let v := pos (TaxKernel.K.«benefitsInKind».int a - TaxKernel.K.«benefitsInKindExempt».int a)
+      a.setObjVal! TaxKernel.K.«idCoverBenefitsInKind».name (Lean.toJson (TaxKernel.K.«idCoverBenefitsInKind».int a + v))
+    { g.household with raw := g.household.raw.setObjVal! TaxKernel.K.«adults».name (Lean.Json.arr adjusted) }
 
 /-- UU PPh Pasal 4(1)(d), as amended by UU 7/2021: "keuntungan karena penjualan
 atau karena pengalihan harta" is income. Typed disposals have their own tax rules;
@@ -84,6 +86,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.household.capitalGains > 0 && !g.disposals.isEmpty then
         ["aggregate capitalGains not separately assessed with typed disposals because their overlap is unspecified"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .interest, amount := 100000 }] } []).map (·.due) == [20000]
 #guard (saleF.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 1000000, cost := 1 }] } []).map (·.due) == [1000]
 

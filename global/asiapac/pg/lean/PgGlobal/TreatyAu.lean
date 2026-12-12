@@ -1,9 +1,11 @@
 import PgGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! National PNG, Australia-PNG DTA, signed 24 May 1989, in force 29 December
 1989; original Art.12(1)-(6), authorised Australian Act C2004A03913, Schedule 3:
 https://www.legislation.gov.au/C2004A03913/asmade/text
-Held, SHA256
+Held owners/PG/au-pg-1989.pdf, SHA256
  a929abcf79c66a8daa136e0b848c33160cf6cc0bb5a5ebf4b0d8997667ed8b6c.
 Art.12(2): "10 per cent of the gross amount of the royalties".
 Art.12(3)(c)-(d): technical knowledge/information or assistance "ancillary
@@ -26,38 +28,38 @@ namespace PgGlobal.TreatyAu
 open TaxKernel TaxKernel.Global Lean
 
 def companyJson (g : CanonGlobal) : Json :=
-  match g.raw.getObjVal? "company" with | .ok j => j | .error _ => .null
+  match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | .error _ => .null
 
 def paymentJson (g : CanonGlobal) (i : Nat) : Json :=
-  ((arrField (companyJson g) "paymentsAbroad")[i]?).getD .null
+  ((TaxKernel.K.«paymentsAbroad».arr (companyJson g))[i]?).getD .null
 
 def factJson (g : CanonGlobal) (i : Nat) : Json :=
-  let fs := (arrField (companyJson g) "pgAuTreatyFacts").toList.filter
-    fun j => intField j "paymentIndex" (-1) == (i : Int)
+  let fs := (TaxKernel.K.«pgAuTreatyFacts».arr (companyJson g)).toList.filter
+    fun j => TaxKernel.K.«paymentIndex».int j (-1) == (i : Int)
   match fs with | [j] => j | _ => .null
 
 def claimed (g : CanonGlobal) (p : Payment) (i : Nat) : Bool :=
   let j := paymentJson g i
   -- This verified DTA exists in both rule years; omitted metadata is not a denial.
-  let available := match j.getObjVal? "treaty" with
-    | .ok _ => boolField j "treaty"
+  let available := match j.getObjVal? TaxKernel.K.«treaty».name with
+    | .ok _ => TaxKernel.K.«treaty».bool j
     | .error _ => true
   (p.kind == .services || p.kind == .royalty) &&
-  strField j "recipientState" == "AU" && available
+  TaxKernel.K.«recipientState».str j == "AU" && available
 
 def eligible (g : CanonGlobal) (p : Payment) (i : Nat) : Bool :=
   let f := factJson g i
-  claimed g p i && strField f "recipientState" == "AU" &&
-  boolField f "article12RoyaltyConfirmed" && boolField f "beneficiallyEntitled" &&
-  boolField f "pngSourceConfirmed" && boolField f "noEffectivePeOrFixedBase" &&
-  boolField f "treatyBenefitsEligible" && boolField f "ordinaryPaymentBasisConfirmed" &&
-  decide (0 <= intField f "ordinaryRoyaltyAmount" (-1)) &&
-  decide (intField f "ordinaryRoyaltyAmount" <= p.amount)
+  claimed g p i && TaxKernel.K.«recipientState».str f == "AU" &&
+  TaxKernel.K.«article12RoyaltyConfirmed».bool f && TaxKernel.K.«beneficiallyEntitled».bool f &&
+  TaxKernel.K.«pngSourceConfirmed».bool f && TaxKernel.K.«noEffectivePeOrFixedBase».bool f &&
+  TaxKernel.K.«treatyBenefitsEligible».bool f && TaxKernel.K.«ordinaryPaymentBasisConfirmed».bool f &&
+  decide (0 <= TaxKernel.K.«ordinaryRoyaltyAmount».int f (-1)) &&
+  decide (TaxKernel.K.«ordinaryRoyaltyAmount».int f <= p.amount)
 
 def charge (w : Wht) (g : CanonGlobal) (p : Payment) (i : Nat) : Charge :=
   let c := w.chargeOf p i
   if !eligible g p i then c else
-  let ordinary := intField (factJson g i) "ordinaryRoyaltyAmount"
+  let ordinary := TaxKernel.K.«ordinaryRoyaltyAmount».int (factJson g i)
   let rate := match w.ruleFor p with | some r => r.rateBp | none => 0
   -- Art.12(2): "10 per cent of the gross amount of the royalties"; round the payment once.
   let capped := w.round.ofTicks (1000 * ordinary + rate * pos (p.amount - ordinary))

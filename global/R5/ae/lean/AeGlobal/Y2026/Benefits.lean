@@ -185,45 +185,55 @@ private def totalBen (g : CanonGlobal) : Int :=
   (inflationFoodRule26.amount g).getD 0 + (basicAllowanceRule26.amount g).getD 0
 
 -- Married national (age 35/33), wages 180,000 (< 300,000): basic = 0 (174,000 < 180,000), food = (1000 + 250*n)*12
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard totalBen (mkHH "m0" true [{ age := 35, wages := 180000 }, { age := 33 }] []) == 12000
 #guard totalBen (mkHH "m1" true [{ age := 35, wages := 180000 }, { age := 33 }] [{ age := 5 }]) == 15000
 #guard totalBen (mkHH "m2" true [{ age := 35, wages := 180000 }, { age := 33 }] [{ age := 5 }, { age := 8 }]) == 18000
 -- 4 children: food = (1000 + 4*250)*12 = 24,000; basic threshold = (7000+3500+6400)*12 = 202,800 -> basic = 22,800
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (inflationFoodRule26.amount (mkHH "m4" true [{ age := 35, wages := 180000 }, { age := 33 }] [{ age := 2 }, { age := 5 }, { age := 8 }, { age := 12 }])).getD 0 == 24000
 #guard (basicAllowanceRule26.amount (mkHH "m4" true [{ age := 35, wages := 180000 }, { age := 33 }] [{ age := 2 }, { age := 5 }, { age := 8 }, { age := 12 }])).getD 0 == 22800
 #guard totalBen (mkHH "m4" true [{ age := 35, wages := 180000 }, { age := 33 }] [{ age := 2 }, { age := 5 }, { age := 8 }, { age := 12 }]) == 46800
 -- 5th child: food capped at 4 children (24,000), basic threshold rises to (7000+3500+7200)*12 = 212,400 -> basic = 32,400
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (inflationFoodRule26.amount (mkHH "m5" true [{ age := 35, wages := 180000 }, { age := 33 }]
   [{ age := 2 }, { age := 5 }, { age := 8 }, { age := 12 }, { age := 15 }])).getD 0 == 24000
 #guard (basicAllowanceRule26.amount (mkHH "m5" true [{ age := 35, wages := 180000 }, { age := 33 }]
   [{ age := 2 }, { age := 5 }, { age := 8 }, { age := 12 }, { age := 15 }])).getD 0 == 32400
 
 -- Lower wages 120,000: basic allowance kicks in (0 ch: 126,000-120,000=6,000; 2 ch: 174,000-120,000=54,000)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (basicAllowanceRule26.amount (mkHH "l0" true [{ age := 35, wages := 120000 }, { age := 33 }] [])).getD 0 == 6000
 #guard (basicAllowanceRule26.amount (mkHH "l2" true [{ age := 35, wages := 120000 }, { age := 33 }] [{ age := 5 }, { age := 8 }])).getD 0 == 54000
 #guard totalBen (mkHH "l2" true [{ age := 35, wages := 120000 }, { age := 33 }] [{ age := 5 }, { age := 8 }]) == 72000
 
 -- Boundary at AED 25,000/mo = AED 300,000/yr
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard totalBen (mkHH "b1" true [{ age := 35, wages := 299999 }, { age := 33 }] [{ age := 5 }]) == 15000
 #guard totalBen (mkHH "b2" true [{ age := 35, wages := 300000 }, { age := 33 }] [{ age := 5 }]) == 0
 
 -- Spouse-swap symmetry
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard totalBen (mkHH "sw1" true [{ age := 35, wages := 120000 }, { age := 33, wages := 0 }] [{ age := 5 }]) ==
        totalBen (mkHH "sw2" true [{ age := 33, wages := 0 }, { age := 35, wages := 120000 }] [{ age := 5 }])
 
 -- Single adult < 60 with 0 children: ineligible; single parent with 1 child: eligible
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard totalBen (mkHH "s0" false [{ age := 35, wages := 180000 }] []) == 0
 #guard totalBen (mkHH "s1" false [{ age := 35, wages := 180000 }] [{ age := 5 }]) == 9000
 #guard totalBen (mkHH "s1_low" false [{ age := 35, wages := 90000 }] [{ age := 5 }]) == 22800 + 9000
 
 -- Senior single adult aged 65 with pension 120,000: basic = 156,000 - 120,000 = 36,000; food = 6,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard totalBen (mkHH "sen" false [{ age := 65, pension := 120000 }] []) == 42000
 
 -- Expatriate and GCC nationals: ineligible
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard totalBen (mkHH "exp" true [{ age := 35, wages := 180000 }, { age := 33 }] [{ age := 5 }] (some "expatriate")) == 0
 #guard totalBen (mkHH "gcc" true [{ age := 35, wages := 180000 }, { age := 33 }] [{ age := 5 }] (some "gcc")) == 0
 
 -- Child age cutoff (< 21) and primary beneficiary age cutoff (>= 21)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard totalBen (mkHH "c20" true [{ age := 35, wages := 180000 }, { age := 33 }] [{ age := 20 }]) == 15000
 #guard totalBen (mkHH "c21" true [{ age := 35, wages := 180000 }, { age := 33 }] [{ age := 21 }]) == 12000
 #guard totalBen (mkHH "a20" true [{ age := 20, wages := 180000 }, { age := 20 }] [{ age := 1 }]) == 0

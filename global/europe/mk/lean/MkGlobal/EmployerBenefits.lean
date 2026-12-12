@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MkGlobal.EmployerBenefits
 open Lean TaxKernel TaxKernel.Global
@@ -11,7 +13,7 @@ private def stated (adult : Json) (key : String) : Bool :=
 
 private def notes (g : CanonGlobal) : List String :=
   if g.entity != .household || !([2025, 2026].contains g.year) then [] else
-    let adults := (arrField g.household.raw "adults").toList
+    let adults := (TaxKernel.K.«adults».arr g.household.raw).toList
     adults.zipIdx.flatMap fun (adult, index) =>
       let person := s!"MK employer benefits, adult {index + 1}: "
       (if stated adult "employerHousingValue" then

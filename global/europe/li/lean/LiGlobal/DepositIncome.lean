@@ -1,4 +1,6 @@
 import LiGlobal.Pension
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace LiGlobal.DepositIncome
 open TaxKernel TaxKernel.Global Lean
@@ -11,7 +13,7 @@ least the Steuerschätzwert), Art. 15 Abs. 1 Bst. a (the rent of property on whi
 household key `liRealEstateTaxValue` (CHF) gives the tax value of the domestic real estate the adult owns at the start
 of the year; it enters the Sollertrag (Art. 5 Abs. 1: 4 %) with the deposits. -/
 private def realEstateValue (entity : CanonGlobal) : Nat :=
-  ((entity.household.raw.getObjValD "liRealEstateTaxValue").getNat?.toOption).getD 0
+  ((entity.household.raw.getObjValD TaxKernel.K.«liRealEstateTaxValue».name).getNat?.toOption).getD 0
 
 private def missing (obj : Json) (key : String) := obj.getObjValD key == .null
 private def allowed (obj : Json) (key : String) (values : List Json) := missing obj key || values.contains (obj.getObjValD key)
@@ -29,32 +31,32 @@ private def ordinary (raw : Json) (year : String) : Bool :=
 
 private def aggregateMatches (summary : Json) (total : Nat) : Bool :=
   summary == .null || (onlyKeys summary ["net", "assets", "liabilities"] &&
-    (summary.getObjValD "net" == toJson total || summary.getObjValD "assets" == toJson total) &&
+    (summary.getObjValD TaxKernel.K.«net».name == toJson total || summary.getObjValD TaxKernel.K.«assets».name == toJson total) &&
     allowed summary "net" [toJson total] && allowed summary "assets" [toJson total] &&
     allowed summary "liabilities" [toJson (0 : Nat)])
 
 private def assessment (year : String) (entity : CanonGlobal) : Except String (Option Nat) := do
-  let records := (arrField entity.raw "assets").toList
-  let summary := entity.raw.getObjValD "netWealth"
+  let records := (TaxKernel.K.«assets».arr entity.raw).toList
+  let summary := entity.raw.getObjValD TaxKernel.K.«netWealth».name
   if entity.entity != .household || missing entity.raw "household" then return none
-  if !(records.any fun record => strField record "kind" == "deposits") && realEstateValue entity == 0 then
+  if !(records.any fun record => TaxKernel.K.«kind».str record == "deposits") && realEstateValue entity == 0 then
     if summary == .null || summary == .mkObj [] || aggregateMatches summary 0 then return none
     throw "aggregate net worth does not establish the classes, exemptions or statutory values of its holdings (SteG Art. 9-12)"
   let household := entity.household
   let [adult] := household.adults | throw "individual ownership and assessment unit not resolved (SteG Art. 8-12)"
-  let [person] := (arrField household.raw "adults").toList | throw "individual owner not established"
-  if household.married || !household.children.isEmpty || (person.getObjValD "age").getNat?.toOption.getD 0 < 18 then
+  let [person] := (TaxKernel.K.«adults».arr household.raw).toList | throw "individual owner not established"
+  if household.married || !household.children.isEmpty || (person.getObjValD TaxKernel.K.«age».name).getNat?.toOption.getD 0 < 18 then
     throw "individual ownership and assessment unit not resolved (SteG Art. 8-12)"
   if ![entity.raw, household.raw, person].all (fun obj => ordinary obj year) ||
       !["property", "company", "holdings"].all (fun key => allowed entity.raw key [.arr #[], .mkObj []]) ||
-      !(arrField entity.raw "incomes").all (fun raw => ordinary raw year && allowed raw "sourceCountry" [.str "LI"] &&
-        ["interest", "wages", "selfEmployment", "pension"].contains (strField raw "kind")) ||
+      !(TaxKernel.K.«incomes».arr entity.raw).all (fun raw => ordinary raw year && allowed raw "sourceCountry" [.str "LI"] &&
+        ["interest", "wages", "selfEmployment", "pension"].contains (TaxKernel.K.«kind».str raw)) ||
       !entity.transfers.isEmpty || (household.rentalIncome != 0 && realEstateValue entity == 0) || household.charitable != 0 || household.pensionContributions != 0 || adult.selfEmployment < 0 then
     throw "ordinary full-year resident, debt and private-asset assessment not established (SteG Art. 6-12, 18)"
   let mut total := realEstateValue entity
   for record in records do
-    if strField record "kind" != "deposits" then throw "mixed portfolio requires valuation, exemptions and debt allocation (SteG Art. 9-12)"
-    let some value := (record.getObjValD "value").getNat?.toOption | throw "nonnegative opening deposit value not established (SteG Art. 12)"
+    if TaxKernel.K.«kind».str record != "deposits" then throw "mixed portfolio requires valuation, exemptions and debt allocation (SteG Art. 9-12)"
+    let some value := (record.getObjValD TaxKernel.K.«value».name).getNat?.toOption | throw "nonnegative opening deposit value not established (SteG Art. 12)"
     if !onlyKeys record ["kind", "id", "value", "debt", "person", "assessed", "country", "foreign", "situs", "currency", "valuationDate", "nominalValue"] ||
         !allowed record "person" [toJson (0 : Nat)] || !allowed record "debt" [toJson (0 : Nat)] ||
         !allowed record "assessed" [toJson value] || !allowed record "nominalValue" [toJson value] ||
@@ -76,31 +78,31 @@ private def route (model : GlobalModel) (entity : CanonGlobal) : Canon :=
 private def rated (year : String) (household : Canon) (result : Json) : Json := Id.run do
   let status := household.raw.getObjValD marker
   if status == .null then return result
-  let notes := (arrField result "unsupported").filter fun val => !(val.getStr?.toOption.getD "").startsWith "wealth tax (Sollertrag"
-  if let .str reason := status then return result.setObjVal! "unsupported" (.arr (notes.push (.str reason)))
+  let notes := (TaxKernel.K.«unsupported».arr result).filter fun val => !(val.getStr?.toOption.getD "").startsWith "wealth tax (Sollertrag"
+  if let .str reason := status then return result.setObjVal! TaxKernel.K.«unsupported».name (.arr (notes.push (.str reason)))
   let some balance := status.getNat?.toOption | return result
-  let detail := result.getObjValD "detail"
-  if result.getObjValD "incomeTax" == .null then return result.setObjVal! "unsupported" (.arr (notes.push (.str (issue "dependent income assessment not established"))))
+  let detail := result.getObjValD TaxKernel.K.«detail».name
+  if result.getObjValD TaxKernel.K.«incomeTax».name == .null then return result.setObjVal! TaxKernel.K.«unsupported».name (.arr (notes.push (.str (issue "dependent income assessment not established"))))
   let [adult] := household.adults | return result
   let notional : Int := (balance / 100 * 4 : Nat)
-  let earnings := Payroll.nonPensionRp year household adult + intField detail "taxablePeriodicPensionRappen" + notional * 100
+  let earnings := Payroll.nonPensionRp year household adult + TaxKernel.K.«taxablePeriodicPensionRappen».int detail + notional * 100
   let (base, state) := Payroll.assessment household [earnings]
-  let detail := ((detail.setObjVal! "taxableIncome" (toJson base)).setObjVal! "depositSollertrag" (toJson notional)).setObjVal! "openingDeposits" (toJson balance)
+  let detail := ((detail.setObjVal! TaxKernel.K.«taxableIncome».name (toJson base)).setObjVal! TaxKernel.K.«depositSollertrag».name (toJson notional)).setObjVal! TaxKernel.K.«openingDeposits».name (toJson balance)
   let notes := notes.filter fun val => !(val.getStr?.toOption.getD "").startsWith "interest/rentalIncome:"
-  let result := (result.setObjVal! "incomeTax" (toJson (divR .halfUp state 100))).setObjVal! "detail" detail
+  let result := (result.setObjVal! TaxKernel.K.«incomeTax».name (toJson (divR .halfUp state 100))).setObjVal! TaxKernel.K.«detail».name detail
   match Municipal.decideFor year household with
   | .assessed percent _ =>
-    return (result.setObjVal! "localIncomeTax" (toJson (divR .halfUp (divR .halfUp (state * percent) 100) 100))).setObjVal! "unsupported" (.arr notes)
+    return (result.setObjVal! TaxKernel.K.«localIncomeTax».name (toJson (divR .halfUp (divR .halfUp (state * percent) 100) 100))).setObjVal! TaxKernel.K.«unsupported».name (.arr notes)
   | _ =>
     let reason := "Gemeindezuschlag: verified competent municipality and annual surcharge required for the combined assessment"
-    let detail := ((detail.setObjVal! "municipalUnpriced" (.bool true)).setObjVal! "municipalSource" (.str reason)).setObjVal! "note" (.str source)
+    let detail := ((detail.setObjVal! TaxKernel.K.«municipalUnpriced».name (.bool true)).setObjVal! TaxKernel.K.«municipalSource».name (.str reason)).setObjVal! TaxKernel.K.«note».name (.str source)
     let notes := notes.filter fun val => !(val.getStr?.toOption.getD "").startsWith "Gemeindezuschlag: default"
-    return ((result.setObjVal! "localIncomeTax" .null).setObjVal! "detail" detail).setObjVal! "unsupported" (.arr (notes.push (.str reason)))
+    return ((result.setObjVal! TaxKernel.K.«localIncomeTax».name .null).setObjVal! TaxKernel.K.«detail».name detail).setObjVal! TaxKernel.K.«unsupported».name (.arr (notes.push (.str reason)))
 
 def wrap (model : GlobalModel) : GlobalModel :=
   { model with route := route model, pit := fun args household => rated model.year household (model.pit args household)
                pitCharges := fun result => (model.pitCharges result).filterMap fun line =>
-                 if (result.getObjValD "detail").getObjValD "depositSollertrag" == .null || !["incomeTax", "localIncomeTax"].contains line.tax then some line
+                 if (result.getObjValD TaxKernel.K.«detail».name).getObjValD TaxKernel.K.«depositSollertrag».name == .null || !["incomeTax", "localIncomeTax"].contains line.tax then some line
                  else if result.getObjValD line.tax == .null then none else some { line with statute := line.statute ++ "; " ++ source }
                unsupported := fun args entity =>
                  let notes := model.unsupported args entity
@@ -109,7 +111,7 @@ def wrap (model : GlobalModel) : GlobalModel :=
                  | .error reason => (notes.filter fun text => !text.startsWith "4200 Net wealth tax:") ++ [issue reason]
                  | .ok (some _) =>
                    let household := route model entity
-                   if (model.pit args household).getObjValD "incomeTax" == .null then notes ++ [issue "dependent income assessment not established"]
+                   if (model.pit args household).getObjValD TaxKernel.K.«incomeTax».name == .null then notes ++ [issue "dependent income assessment not established"]
                    else match Municipal.decideFor model.year household with
                      | .legacy => notes ++ ["Gemeindezuschlag: verified competent municipality and annual surcharge required for the combined assessment"]
                      | _ => notes }

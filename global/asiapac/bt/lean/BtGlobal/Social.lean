@@ -21,7 +21,7 @@ open TaxKernel TaxKernel.Global
 /-- Regulation on Working Conditions 2022 s.225: "minimum of 5%" of monthly basic wage.
 National Bhutan; s.3 commenced 1 January 2022; applies in 2025 and 2026.
 Ss.222-224 require the authorised PF scheme and participation after probation.
-Held official PDF:;
+Held official PDF: owners/BT/law/working_conditions2022_archive.pdf.gz;
 SHA256 59e3a1a9d4643b133011b01cb5f0fbce279be60b465ca1b5d49a3a5975588645;
 https://www.moice.gov.bt/wp-content/uploads/2022/06/Regulation-on-Working-Conditions-2022.pdf
 Definition p.83: basic wage excludes "overtime, allowances and other benefits".

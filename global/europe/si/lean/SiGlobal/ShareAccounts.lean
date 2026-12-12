@@ -1,5 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import SiGlobal.Capital
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Slovenia, national ordinary individual share gains, 2025 and 2026.
@@ -49,7 +51,7 @@ def nonnegativeWhole (j : Json) (key : String) (missing : Option Int := some 0) 
   | _ => none
 
 def noRecords (j : Json) : Bool :=
-  match j.getObjVal? "incomes" with
+  match j.getObjVal? TaxKernel.K.«incomes».name with
   | .error _ => true
   | .ok Json.null => true
   | .ok (.arr xs) => xs.isEmpty
@@ -59,7 +61,7 @@ def noCapital (g : CanonGlobal) : Bool :=
   let keys := ["capitalGains", "interest", "dividends", "rentalIncome"]
   let clean := fun j => keys.all (fun k => nonnegativeWhole j k == some 0) && noRecords j
   clean g.raw && clean g.household.raw &&
-    (arrField g.household.raw "adults").all clean
+    (TaxKernel.K.«adults».arr g.household.raw).all clean
 
 def disposalOk (d : Disposal) (j : Json) : Bool :=
   d.kind.isShares && d.person == 0 && d.proceeds >= 0 && d.cost >= 0 &&
@@ -74,8 +76,8 @@ def profile (g : CanonGlobal) : Bool :=
     g.household.adults.length == 1 && !g.disposals.isEmpty &&
     facts.all (verified g.raw) && g.incomes.isEmpty && noCapital g &&
     nonnegativeWhole g.raw "exemptShareBp" == some 0 &&
-    (arrField g.raw "disposals").size == g.disposals.length &&
-    (g.disposals.zip (arrField g.raw "disposals").toList).all
+    (TaxKernel.K.«disposals».arr g.raw).size == g.disposals.length &&
+    (g.disposals.zip (TaxKernel.K.«disposals».arr g.raw).toList).all
       (fun (d, j) => disposalOk d j)
 
 def active (d : Disposal) : Bool := d.heldMonths < 180

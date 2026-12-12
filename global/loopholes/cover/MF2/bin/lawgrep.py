@@ -11,7 +11,7 @@ while a and a[0] in ("-n", "-w"):
     else:
         W = int(a[1])
     a = a[2:]
-H = os.path.abspath(".")
+H = os.path.expanduser("~/cmp20")
 files = []
 for pat in (f"{H}/world/*/{cc}/law/**/*", f"{H}/global/*/{cc}/law/**/*", f"{H}/*/{cc}/law/**/*"):
     files += [f for f in glob.glob(pat, recursive=True) if os.path.isfile(f)]

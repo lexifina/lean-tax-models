@@ -6,13 +6,13 @@ import SnGlobal.EmployerHealth
 
 Kernel maintainer K1, 2026-11-23 (SN 2025-FIX-1; research SN 13, first param):
 
-* CGI art. 516 "Timbre des quittances" as in the CGI annoté janvier 2025 (Loi 2015-06
+* CGI art. 516 "Timbre des quittances" as in the CGI annoté janvier 2025 (Loi 2015-06; y2026/research/src/sn/r5/
   cgi2025.txt): "dispensé pour les sommes comprises entre 0 et 100.000 francs ; fixé à 1% sur le montant total du
   paiement lorsque les sommes ont supérieures à 100.000 francs";
 * Loi n° 2025-17 du 27.9.2025 art. 9 (JO n° 7853 du 2.10.2025; research/src/sn/r5/jo7853.txt): "Sauf pour des
   acquisitions de produits limitativement énumérées par arrêté du Ministre en charge des Finances, le droit de timbre
   des quittances est fixé à 1% sur le montant total du paiement en espèces": from 5.10.2025, the date the 2025 model
-  takes for every Loi 2025-17 change (SnGlobal.loi17From: loi 70-14 art. 2, 3rd day after the JO's deposit);
+  takes for every Loi 2025-17 change (SnGlobal.loi17From: loi 70-14 art. 2, 3rd day after the JO's deposit, B);
 * CGI art. 520: "Le droit de timbre est à la charge du débiteur": the payer bears it.
 
 Input (`"flows"`): `cashPayments` (payments the entity made in cash against a receipt), at 1 % from 5.10.2025 (an
@@ -26,13 +26,14 @@ open TaxKernel TaxKernel.Global
 def name : String := "4400 Droit de timbre des quittances (paiements en espèces)"
 
 def from17 : String := "2025-10-05"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard from17 == SnGlobal.loi17From
 
 def tax : String := "Droit de timbre des quittances (paiements en espèces, 1 %)"
 
 def levies : List FlowLevy :=
   [{ flow := .cashPayments, oecd := .transactions, tax := tax, rateNum := 1, rateDen := 100, validFrom := from17,
-     statute := "CGI art. 516 (timbre des quittances) as amended by Loi n° 2025-17 art. 9 (JO 7853, 2.10.2025): 1 % of the whole cash payment, from 5.10.2025 (loi 70-14 art. 2); art. 520: borne by the debtor" }]
+     statute := "CGI art. 516 (timbre des quittances) as amended by Loi n° 2025-17 art. 9 (JO 7853, 2.10.2025): 1 % of the whole cash payment, from 5.10.2025 (loi 70-14 art. 2, B); art. 520: borne by the debtor" }]
 
 def family : Family := flowFamily name levies
 
@@ -64,6 +65,7 @@ def notes (g : CanonGlobal) : List String :=
     ["Droit de timbre des quittances: the products excepted by arrêté (Loi 2025-17 art. 9) are not applied: an upper bound"]
    else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard oldDays 2025 == 277
 #guard oldDays 2026 == 0
 
@@ -76,12 +78,14 @@ def hh (y : Nat) (flows : String) : CanonGlobal :=
      (if flows == "" then "" else ",\"flows\":" ++ flows) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 -- 2026: 1 % of 3 650 000 paid in cash
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2026 "{\"cashPayments\":3650000}") == [36500]
 -- 2025: from 5.10.2025 only (88 of 365 days); the earlier part is listed
 #guard dues (hh 2025 "{\"cashPayments\":3650000}") == [8800]
 #guard (notes (hh 2025 "{\"cashPayments\":3650000}")).length == 2
 #guard (notes (hh 2026 "{\"cashPayments\":3650000}")).length == 1
 -- dated before 5.10.2025: nothing charged, the old rule listed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"cashPayments\":500000,\"date\":\"2025-06-01\"}") == []
 #guard (notes (hh 2025 "{\"cashPayments\":500000,\"date\":\"2025-06-01\"}")).length == 2
 -- nothing given: not computed, listed

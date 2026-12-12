@@ -1,4 +1,5 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
 /-!
 # The numbers for the 2025 taxation year (Canada federal + Ontario)
@@ -35,6 +36,9 @@ $177,882, 29 % to $253,414, 33 % above. The dollar amounts are already the 2025 
 IDX). -/
 def fedSchedule : Schedule :=
   Schedule.ofList [(0, 1450), (dol 57375, 2050), (dol 114750, 2600), (dol 177882, 2900), (dol 253414, 3300)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem fedSchedule_valid : TaxKernel.Schedule.wf fedSchedule = true := by decide
 
 /-- ITA s. 248(1) "appropriate percentage": the lowest rate of s. 117(2), 14.5 % for 2025 (C-4 s. 2(3)). -/
 def appropriatePct : Int := 1450
@@ -143,6 +147,9 @@ para. 1, 1.1 ($40,120 → $52,886; $80,242 → $105,775), $150,000 and $220,000 
 Table 8.1 ON). -/
 def onSchedule : Schedule :=
   Schedule.ofList [(0, 505), (dol 52886, 915), (dol 105775, 1116), (dol 150000, 1216), (dol 220000, 1316)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem onSchedule_valid : TaxKernel.Schedule.wf onSchedule = true := by decide
 /-- OTA s. 3(1) "lowest tax rate" 5.05 % (years after 2009). -/
 def onLowRate : Int := 505
 /-- OTA s. 9(2): "$8,881" indexed = $12,747 (ON428-2025 line 9; TD1ON-2025). -/
@@ -226,7 +233,7 @@ def eiMie : Int := dol 65700
   `eiMie`), rates 1.58 / 1.63 / 1.66 % (2025 1.64 % = `eiRate`). The EI rates are also those of the Canada Gazette
   Part I notices of 2 Oct 2021, 8 Oct 2022 and 7 Oct 2023 (EI Act s. 66.5); each YMPE and maximum is one of the two
   values the statutory chains (CPP Act s. 18, EI Act s. 4) allow from Statistics Canada's earnings data (round 6).
-  (Values supplied verbatim by the test maintainer from the live CRA pages.)
+  (Values supplied verbatim by the test reviewer from the live CRA pages.)
 * GST/HST credit phase-in and reduction threshold: s. 122.5(3)(f) "$6,911" and B "$27,749", chained from 2003 (round
   7): $9,919 / $10,544 / $11,039 and $39,826 / $42,335 / $44,324, reproducing 2025's $11,337 / $45,521.
 * **Not derived** (flagged in `unsupported` for 2022-2024): the RRSP dollar limit (2025's $32,490 kept).
@@ -495,6 +502,7 @@ def ypFor (year : Nat) : YP :=
 
 -- CRA's maximum employee contributions follow from the parameters (base + first additional on YMPE − $3,500):
 -- 2022 $3,499.80, 2023 $3,754.45, 2024 $3,867.50 (+ CPP2 $188), EI $952.74 / $1,002.45 / $1,049.12
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [y2022, y2023, y2024].map (fun y => (495 + y.cppFirstAddRate) * (y.cppYmpe - dol 3500) / 10000) = [349980, 375445, 386750]
 #guard y2024.cpp2Rate * (y2024.cppYampe - y2024.cppYmpe) / 10000 = dol 188
 #guard [y2022, y2023, y2024].map (fun y => y.eiRate * y.eiMie / 10000) = [95274, 100245, 104912]

@@ -1,5 +1,7 @@
 import WsTax.Legacy
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace WsGlobal
 open TaxKernel TaxKernel.Global Lean
@@ -18,14 +20,14 @@ private def unrepresentedBusiness (adult : Json) : Bool :=
   let active := fun (value : Option Json) => value.any fun item => item != Json.null && number value != some 0
   if !(active revenue || active costs) then false else
   match number revenue, number costs with
-  | some gross, some allowed => gross < 0 || allowed < 0 || gross - allowed != intField adult "selfEmployment"
+  | some gross, some allowed => gross < 0 || allowed < 0 || gross - allowed != TaxKernel.K.«selfEmployment».int adult
   | _, _ => true
 
 def businessAssessmentNotes (g : CanonGlobal) : List String :=
   if g.entity != .household then [] else
-  (if (arrField g.household.raw "adults").any unrepresentedBusiness then
-    ["1100 Business accounts are not reconciled to the reported net profit; tax and resources may be incomplete (Income Tax Act 2012 ss 13-15, 18, 47; incomplete)"] else []) ++
+  (if (TaxKernel.K.«adults».arr g.household.raw).any unrepresentedBusiness then
+    ["1100 Business accounts are not reconciled to the reported net profit; tax and resources may be incomplete (Income Tax Act 2012 ss 13-15, 18, 47; grade C)"] else []) ++
   (if g.incomes.any (fun item => item.kind == .selfEmployment && item.amount != 0) then
-    ["1100 Tax on additional business income records is not assessed (Income Tax Act 2012 ss 13-15, 18, 47; incomplete)"] else [])
+    ["1100 Tax on additional business income records is not assessed (Income Tax Act 2012 ss 13-15, 18, 47; grade C)"] else [])
 
 end WsGlobal

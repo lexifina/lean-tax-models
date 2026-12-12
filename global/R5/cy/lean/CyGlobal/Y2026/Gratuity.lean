@@ -1,13 +1,15 @@
 import CyGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cyprus 2026: gratuities to employees and officers above EUR 200,000 (ITL art. 20ΣΤ, Law 244(I)/2025)
 
-Model fix by opusA (30 Nov 2026) for the tax-code search's CY row. Tax year 2026
+Model fix by (30 Nov 2026) for the tax-code search's CY row (`modelfix/REQUESTS.tsv`). Tax year 2026
 only (an extra family of `CyGlobal.Y2026.plan`).
 
-Source: Ο περί Φορολογίας του Εισοδήματος (Τροποποιητικός) Νόμος 244(I)/2025 (copy
-read 30 Nov 2026):
+Source: Ο περί Φορολογίας του Εισοδήματος (Τροποποιητικός) Νόμος 244(I)/2025 (held copy
+`exchange/law/CY/lw2_cy_law_244_I_2025.txt`, read 30 Nov 2026):
 * s. 3: art. 5(1)(β) now lists as employment income "(iv) φιλοδωρήματος που παραχωρείται χαριστικά κατά την
   αφυπηρέτηση ή την πρόωρη αφυπηρέτηση ή τη λήξη ή τον πρόωρο τερματισμό σύμβασης εργοδότησης ή διορισμού σε αξίωμα;
   (v) οφέλους που παραχωρείται βάσει Σχεδίου Πρόωρης Αφυπηρέτησης Υπαλλήλων; (vi) αποζημίωσης για τον τερματισμό
@@ -30,9 +32,9 @@ open TaxKernel TaxKernel.Global
 
 def threshold : Int := 200000
 
-def adultsRaw (g : CanonGlobal) : List Lean.Json := (arrField g.household.raw "adults").toList
+def adultsRaw (g : CanonGlobal) : List Lean.Json := (TaxKernel.K.«adults».arr g.household.raw).toList
 
-def gratuities (g : CanonGlobal) : List Int := (adultsRaw g).map fun a => pos (intField a "retirementGratuity")
+def gratuities (g : CanonGlobal) : List Int := (adultsRaw g).map fun a => pos (TaxKernel.K.«retirementGratuity».int a)
 
 /-- art. 20ΣΤ(1): 20 % of the part above EUR 200,000. -/
 def tax (amount : Int) : Int := divR .halfUp (2000 * pos (amount - threshold)) BP
@@ -52,6 +54,7 @@ def unsupported (g : CanonGlobal) : List String :=
   if (gratuities g).all (· == 0) then [] else
   ["1100 ITL art. 20ΣΤ: the first €200.000 of gratuities is not charged (art. 8(9) no longer exempts retirement gratuities and art. 20ΣΤ does not say whether that part is exempt or taxed on the scale); the €200.000 is taken per adult per tax year; social insurance and GESY on gratuities are not computed"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tax 150000 == 0
 #guard tax 200000 == 0
 #guard tax 350000 == 30000

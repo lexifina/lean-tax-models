@@ -48,6 +48,7 @@ def slabRelieved (rows : List (Int × Int)) (top : Int) (relief : Int → Int) (
   match slabLookup rows top x with
   | (r, none) => r * x
   | (r, some (l, rl)) => min (r * x) (rl * l + relief r * (x - l))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem slabRelieved_le (rows : List (Int × Int)) (top : Int) (relief : Int → Int) (x : Int) :
     slabRelieved rows top relief x ≤ slabTicks rows top x := by
@@ -125,10 +126,12 @@ def estateCharge (name : String) (sched : Schedule) (round : Rule) (nilBand : In
   let estate := isum ((ts.filter fun t => !(exempt.contains t.relation)).map (·.statutoryValue))
   charge .estate name estate (fun e => pos (e - nilBand)) (sched.tax round) (event := "estate") (statute := statute)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Two transfers within the look-back bear exactly the tax on their sum: splitting gains nothing. -/
 theorem lookback_split (f : Int → Int) (a b : Int) :
     withLookback f 0 a + withLookback f a b = f (a + b) - f 0 := by
   unfold withLookback; simp only [Int.zero_add]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem lookback_zero (f : Int → Int) (x : Int) : withLookback f 0 x = f x - f 0 := by
   unfold withLookback; simp
@@ -170,6 +173,7 @@ def charges (d : TransferDuty) (ps : List Purchase) (statute : String) (level : 
     charge .transactions d.name p.price (fun _ => d.base p) (fun _ => d.amount p) (event := s!"purchase {i + 1}")
       (level := level) (statute := statute)
 end TransferDuty
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem TransferDuty.base_ge_price (d : TransferDuty) (p : Purchase) : p.price ≤ d.base p := by
   unfold TransferDuty.base; split <;> omega

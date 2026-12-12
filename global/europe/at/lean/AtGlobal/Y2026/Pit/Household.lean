@@ -1,7 +1,9 @@
 import AtGlobal.Y2026.Pit.Tax
 import AtTax.Household
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `AtTax/Household.lean` (namespace AtTax26); only the
+-- Copied from the vendored 1.x `AtTax/Household.lean` by y2026/tools/pit_copy.py (namespace AtTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Austria 2025: the household (contract `Canon` → `Out`)
@@ -96,19 +98,19 @@ def fbpAllocations : List Int → List (Int × Int)
       [(x + a, y), (x, y + a), (x + a / 2, y + (a - a / 2))]
 
 def viennaWbfYearOk (household : Lean.Json) : Bool :=
-  match household.getObjVal? "year" with
+  match household.getObjVal? TaxKernel.K.«year».name with
   | .error _ => true
-  | .ok _ => AtTax.wholeNumberOrAbsent household "year" && intField household "year" == 2026
+  | .ok _ => AtTax.wholeNumberOrAbsent household "year" && TaxKernel.K.«year».int household == 2026
 
 /-- WBFG 2018 §§ 1–2 and Wiener Tarif § 1(1): the dated fact confirms a covered, non-excluded
 ordinary ÖGK employment at the sole fixed Vienna workplace, with pay equal to its final health base. -/
 def viennaWbfEligible (household adult : Lean.Json) (payments : Int) : Bool :=
-  viennaWbfYearOk household && payments == 12 && intField household "atPayments" == 12 &&
+  viennaWbfYearOk household && payments == 12 && TaxKernel.K.«atPayments».int household == 12 &&
     AtTax.wholeNumberOrAbsent household "atPayments" &&
-    adult.getObjValD "atViennaSoleEmployeeFullYear" == Lean.Json.bool true &&
-    intField adult "atWbfViennaOegkCoveredYear" == 2026 &&
+    adult.getObjValD TaxKernel.K.«atViennaSoleEmployeeFullYear».name == Lean.Json.bool true &&
+    TaxKernel.K.«atWbfViennaOegkCoveredYear».int adult == 2026 &&
     ["atWbfViennaOegkCoveredYear", "wages"].all (AtTax.wholeNumberOrAbsent adult) &&
-    divR .halfUp (100 * intField adult "wages") 12 > yp2026.geringfuegig && AtTax.deferralUnmixed adult
+    divR .halfUp (100 * TaxKernel.K.«wages».int adult) 12 > yp2026.geringfuegig && AtTax.deferralUnmixed adult
 
 /-- gfr1b (2026-11-30): EStG 1988 (RIS, Fassung 1 July 2025, note "gemäß BGBl. II Nr. 191/2025 für 2026: 11 077 €").
 § 102 Abs. 1: a beschränkt Steuerpflichtiger (§ 1 Abs. 3) is assessed on income with no withholding (Z 1: rent, business
@@ -121,7 +123,7 @@ true, keeps the resident's tax). Input: `resident` or `taxResident` false. Not r
 Z 1 leaves out (AVAB, AEAB, Familienbonus), an assessment of other income of at most 730 EUR, and KESt on a
 non-resident's interest. -/
 def nrAddOf (c : Canon) (i : Nat) (hasWage : Bool) (otherCents : Int) : Int :=
-  let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
+  let raw := ((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null
   let nr := (raw.getObjValAs? Bool "resident").toOption == some false ||
     (raw.getObjValAs? Bool "taxResident").toOption == some false
   let nat := ((raw.getObjValAs? String "nationality").toOption.getD "").toUpper
@@ -141,32 +143,32 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
     let sel := fun (x : Int) => if i = 0 then inv1 x else if i = 1 then inv2 x else 0
     { age := a.age, wagePay := divR .halfUp (100 * a.wages) pay, payments := pay,
       viennaWbf := c.year == 2026 && viennaWbfEligible c.raw
-        (((arrField c.raw "adults").toList).getD i Lean.Json.null) (o.payments.getD pay),
+        (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) (o.payments.getD pay),
       avAge63FullYear := (c.year == 2025 || c.year == 2026) && a.age == 63 &&
-        boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63FullYearExempt" &&
-        intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63BirthdayMonth" == 0, -- AlVG Art. I § 1(2)(e)
+        boolField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) "atAvAge63FullYearExempt" &&
+        intField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) "atAvAge63BirthdayMonth" == 0, -- AlVG Art. I § 1(2)(e)
       avAge63BirthdayMonth :=
-        let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
-        if AtTax.avAge63BirthdayEligible c.year pay c.raw raw then intField raw "atAvAge63BirthdayMonth" else 0,
-      avAge63SpecialMonth1 := intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63SpecialMonth1",
-      avAge63SpecialMonth2 := intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63SpecialMonth2",
+        let raw := ((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null
+        if AtTax.avAge63BirthdayEligible c.year pay c.raw raw then TaxKernel.K.«atAvAge63BirthdayMonth».int raw else 0,
+      avAge63SpecialMonth1 := intField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) "atAvAge63SpecialMonth1",
+      avAge63SpecialMonth2 := intField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) "atAvAge63SpecialMonth2",
       combinedAnnualWages :=
-        let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
+        let raw := ((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null
         AtTax.combinedEmploymentBase? c.year o.payments c.raw raw (ypOf c.year).hbglMonth,
       -- § 51 Abs. 7: the person explicitly confirms every regular payment month qualifies.
-      deferredPensionYear := boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
-        AtTax.deferralUnmixed (((arrField c.raw "adults").toList).getD i Lean.Json.null) &&
+      deferredPensionYear := boolField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
+        AtTax.deferralUnmixed (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) &&
         (c.int? "atPayments").isSome && (c.int? "atPayments").getD 14 == pay &&
-        (pay == 12 || boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null)
+        (pay == 12 || boolField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null)
           "atPensionDeferralSpecialPaymentsConfirmed") && -- ASVG § 54 Abs. 3
         (100 * a.wages ≤ pay * (ypOf c.year).hbglMonth ||
-          boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null)
+          boolField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null)
             "atPensionDeferralSingleEmploymentConfirmed"), -- ASVG §§ 45, 54
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,
       -- Internal farm-PIT base populated by the global household-concept layer (EStG § 21).
       farm :=
-        let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
-        let gross := 100 * intField raw "atFarmPitAmount"
+        let raw := ((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null
+        let gross := 100 * TaxKernel.K.«atFarmPitAmount».int raw
         if gross == 0 then 0 else gross - (AtTax.farmOverlapUv? c.year o.payments c.raw raw (ypOf c.year).hbglMonth).getD 0,
       rental := AtTax.rentalShareCents c i (sel c.rentalIncome), interest := 100 * sel c.interest,
       other27 := 100 * sel (max 0 (c.dividends + c.capitalGains)), charitable := 100 * sel c.charitable,
@@ -174,7 +176,7 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
       nrAdd := nrAddOf c i (a.wages > 0 || a.pension > 0)
         (AtTax.rentalShareCents c i (sel c.rentalIncome) + 100 * a.selfEmployment),
       -- EStG § 27a Abs. 5: a person must apply; otherwise use § 27a Abs. 1 rates.
-      noRegel := o.noRegel || !(o.regel || boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atRegelbesteuerung"), year := c.year }
+      noRegel := o.noRegel || !(o.regel || boolField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) "atRegelbesteuerung"), year := c.year }
 
 /-- Has income from § 2 Abs. 3 Z 1-4 (the 30-day condition of § 33 Abs. 7; assumed met when there is any). -/
 def active (p : PersonIn) : Bool := p.wagePay > 0 ∨ p.pensionPay > 0 ∨ p.self ≠ 0 ∨ p.farm ≠ 0
@@ -286,9 +288,9 @@ def climate2022Eligible (c : Canon) : Bool :=
   c.year == 2022 && (c.bool? "atClimate2022AllMembersEligible").getD false &&
     !c.adults.isEmpty && c.adults.all (fun a => a.age ≥ 18) &&
     c.children.all (fun ch => ch.age < 18) &&
-    (arrField c.raw "adults").toList.all (fun a => intField a "age" (-1) ≥ 18) &&
-    (arrField c.raw "children").toList.all (fun ch =>
-      0 ≤ intField ch "age" (-1) && intField ch "age" (-1) < 18) -- Klimabonusgesetz §§ 3, 8
+    (TaxKernel.K.«adults».arr c.raw).toList.all (fun a => TaxKernel.K.«age».int a (-1) ≥ 18) &&
+    (TaxKernel.K.«children».arr c.raw).toList.all (fun ch =>
+      0 ≤ TaxKernel.K.«age».int ch (-1) && TaxKernel.K.«age».int ch (-1) < 18) -- Klimabonusgesetz §§ 3, 8
 
 /-- Klimabonusgesetz § 3 and § 8: 2022 EUR 500 per adult and EUR 250 per
 eligible under-18 child, including the untaxed inflation supplement. -/
@@ -343,7 +345,7 @@ def out (o : Opts) (c : Canon) : Out :=
   let h := household c o
   let it := sumInts (h.taxes.map (·.total))
   let ss := sumInts (h.bases.map fun b => b.sv.total + b.svSZ.total + b.kvPenL + b.kvPenSZ + b.gsvgC)
-    + sumInts ((arrField c.raw "adults").toList.filterMap fun adult => AtTax.farmOverlapUv? c.year o.payments c.raw adult (ypOf c.year).hbglMonth)
+    + sumInts ((TaxKernel.K.«adults».arr c.raw).toList.filterMap fun adult => AtTax.farmOverlapUv? c.year o.payments c.raw adult (ypOf c.year).hbglMonth)
   let cgtc := sumInts (h.bases.map fun b => b.einkommen + b.szB)
   let cgitletc := sumInts (h.taxes.map fun t => t.t1 + t.sz)
   let un : List String :=
@@ -372,7 +374,7 @@ def out (o : Opts) (c : Canon) : Out :=
     (if (c.bool? "atMehrkindzuschlagPriorIncomeConfirmed").getD false && !(mkzPriorConfirmed c) then
       ["FLAG § 9a: confirmed prior income is missing or outside the supported 2025/2026 years"] else []) ++
     (if o.eurostat then ["--eurostat (Eurostat earn_net ESMS 3.4): a child aged 6-11 gets the most generous Familienbeihilfe of ages 6-11 (the amount from age 10); the Schulstartgeld is the same for ages 6-15; no 2025 EStG/ASVG/AMPFG parameter changes within the year, so the start-of-year rule changes nothing in 2025" ++ (if c.year < 2025 then "; for tax years before 2025 within-year changes (e.g. the 2022 tariff of § 124b Z 390) are not re-timed to 1 January" else "")] else []) ++
-    -- Y2026
+    -- Y2026 (builder 2)
     (if c.year = 2026 then ["tax year 2026: EStG § 33, § 41 Abs. 4, § 67 Abs. 1 and ASVG Höchstbeitragsgrundlage 2026, AMPFG § 2a AV income bands 2026; GSVG § 48 maximum and ASVG § 74 Abs. 1 Z 1 accident contribution use BGBl. II Nr. 263/2025; FLAG amounts and Kinderabsetzbetrag are the 2025 values (2026 not read or frozen)"] else []) ++
     (if c.year < 2025 then
       ["tax year " ++ toString c.year ++ ": EStG, ASVG/AMPFG and FLAG amounts of that year (improve-central round 4); GSVG § 27 KV 6,8 % / PV 18,5 %, AKG § 61 Abs. 2 (at most 0,5 %), EStG § 27a Abs. 1 KESt 25 % / 27,5 % and the § 18 Abs. 1 Z 7 Spenden cap (10 %) read in the RIS versions of 2022-09-01, 2023-07-01 and 2024-07-01: the same as 2025 (round 5); the Wohnbauförderung rate is Land law (WBFG 2018 § 2 Abs. 2), taken as 0,5 % as for 2025"] ++

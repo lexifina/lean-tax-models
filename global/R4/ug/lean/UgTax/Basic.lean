@@ -1,4 +1,7 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Uganda: income tax of a resident individual, Income Tax Act (Revised Edition text in force 2024-12-23),
@@ -9,9 +12,9 @@ Year: the Act's "year of income" is "the period of twelve months ending on 30th 
 legislation index, the Parliament's "Acts" pages stop at 2024), so the model is the year 2024/25 (CONTRACTWORLD: the
 statute's latest accessible text is the earlier year).
 
-Sources:
-* Income Tax Act as in the Revised Edition, version 2024-12-23 (ULII, copy of 2025-10-20 of
-  ulii.org/en/akn/ug/act/1997/11/eng@2024-12-23): s. 6(1) "The chargeable income
+Sources (files in `ug/law/`):
+* Income Tax Act as in the Revised Edition, version 2024-12-23 (ULII, Internet Archive capture 2025-10-20 of
+  ulii.org/en/akn/ug/act/1997/11/eng@2024-12-23; ULII answers scripts 403, not bypassed): s. 6(1) "The chargeable income
   of an individual for a year of income is charged to income tax at the rates prescribed in Part I of Schedule 4";
   Schedule 4 Part I para. 1: "Not exceeding Ushs. 2,820,000 | Nil | Exceeding Ushs. 2,820,000 but not exceeding Ushs.
   4,020,000 | 10% of the amount by which chargeable income exceeds Ushs. 2,820,000. | ... not exceeding Ushs. 4,920,000
@@ -37,13 +40,16 @@ open TaxKernel
 /-- Schedule 4 Part I para. 1 (resident individuals), annual, with the 10 % addition above 120,000,000 as a band. -/
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (2820000, 1000), (4020000, 2000), (4920000, 3000), (120000000, 4000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def nssfRate : Int := 500
 
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- National Uganda, Income Tax Act Cap. 338, held Revised Edition 2024-12-23:
 https://ulii.org/en/akn/ug/act/1997/11/eng@2024-12-23
-
+world/B10-anglophone-africa/ug/law/ita_2024-12-23.html
 SHA256 6c32f938c0a3077fecaa696813843e70cc38f4fbc10b1b117e06393e526e5443.
 Ss. 17(1)(c), 20(1)(a): "property income" includes "interest".
 S. 139(a),(e): financial-institution interest to resident individuals and BoU
@@ -52,37 +58,37 @@ S. 146(3): non-final tax "is credited against the tax assessed on the payee".
 These inclusion/finality rules apply to keys 2025 and 2026; key 2027 uses its own scale.
 2026 current-year confirmation: official URA Guide to Taxation FY2025/26, Eighth Edition,
 2025-12-09, https://ura.go.ug/wp-content/uploads/2025/12/TAXATION-HANDBOOK-FY-2025-26-1.pdf,
-SHA256
+held jobs/ownug/ura2025_26_guide.pdf, SHA256
 2d217a0a4b787dc66e22b67ebcf00e46a61b66df5c4d6fbf15e512096b3dbd57,
 annual table and interest withholding/credit passages read. -/
 def interestString (j : Lean.Json) (key : String) : String :=
   match j.getObjValAs? String key with | .ok x => x | _ => ""
 
 def interestMeta (j : Lean.Json) : Lean.Json :=
-  match j.getObjVal? "incomePayers" with
-  | .ok o => match o.getObjVal? "interest" with | .ok x => x | _ => Lean.Json.null
+  match j.getObjVal? TaxKernel.K.«incomePayers».name with
+  | .ok o => match o.getObjVal? TaxKernel.K.«interest».name with | .ok x => x | _ => Lean.Json.null
   | _ => Lean.Json.null
 
 /-- The household model covers domestic interest of resident individuals. Explicit
 foreign source or another recipient capacity requires a separate assessment; no
 individual rate is substituted for the unmodelled recipient rules (ITA ss. 17, 139). -/
 def interestSupported (j : Lean.Json) : Bool :=
-  !(boolField j "foreign" || boolField j "trustee" ||
-    boolField j "residentRetirementFund" || boolField j "exemptOrganisation")
+  !(TaxKernel.K.«foreign».bool j || TaxKernel.K.«trustee».bool j ||
+    TaxKernel.K.«residentRetirementFund».bool j || TaxKernel.K.«exemptOrganisation».bool j)
 
 def interestScopeMessage : String :=
   "1100 interest income: foreign source or trustee, resident retirement fund, or exempt organisation recipient requires separate assessment; amount not computed"
 
 def interestScopeNotes (c : Canon) : List String :=
   let aggregate := pos c.interest != 0 && !(interestSupported (interestMeta c.raw))
-  let records := (arrField c.raw "incomes").any (fun j => interestString j "kind" == "interest" &&
-    pos (intField j "amount") != 0 && !(interestSupported j))
+  let records := (TaxKernel.K.«incomes».arr c.raw).any (fun j => interestString j "kind" == "interest" &&
+    pos (TaxKernel.K.«amount».int j) != 0 && !(interestSupported j))
   if aggregate || records then [interestScopeMessage] else []
 
 def interestFinal (j : Lean.Json) : Bool :=
   let payer := interestString j "payer"
   let instrument := interestString j "instrument"
-  let excluded := boolField j "trustee" || boolField j "residentRetirementFund" || boolField j "exemptOrganisation"
+  let excluded := TaxKernel.K.«trustee».bool j || TaxKernel.K.«residentRetirementFund».bool j || TaxKernel.K.«exemptOrganisation».bool j
   !excluded && (payer == "bank" || payer == "financialInstitution" ||
     (payer == "bankOfUganda" && (instrument == "treasuryBill" || instrument == "governmentSecurity")))
 
@@ -90,7 +96,7 @@ def interestFinal (j : Lean.Json) : Bool :=
 up to ten years / "ten percent" at least ten years. Exact ten-year overlap requires review. -/
 def interestRate (j : Lean.Json) : Int :=
   if interestString j "payer" == "bankOfUganda" && interestFinal j then
-    let years := intField j "maturityYears" (-1)
+    let years := TaxKernel.K.«maturityYears».int j (-1)
     if years < 0 || years == 10 then 0 else if 10 < years then 1000 else 2000
   else 1500
 
@@ -102,10 +108,10 @@ def interestShare (c : Canon) (i : Nat) : Int :=
   let aggregate := if 2 ≤ c.adults.length then
       if i == 0 then half1 x else if i == 1 then half2 x else 0
     else if i == 0 then x else 0
-  aggregate + sumInts ((arrField c.raw "incomes").toList.filterMap fun j =>
-    if interestString j "kind" == "interest" && !(boolField j "foreign") &&
-        intField j "person" == Int.ofNat i && interestSupported j && !(interestFinal j) then
-      some (pos (intField j "amount")) else none)
+  aggregate + sumInts ((TaxKernel.K.«incomes».arr c.raw).toList.filterMap fun j =>
+    if interestString j "kind" == "interest" && !(TaxKernel.K.«foreign».bool j) &&
+        TaxKernel.K.«person».int j == Int.ofNat i && interestSupported j && !(interestFinal j) then
+      some (pos (TaxKernel.K.«amount».int j)) else none)
 
 def personWithInterest (a : Adult) (interest : Int) : Int × Int × Int :=
   let w := pos a.wages
@@ -132,10 +138,12 @@ def out (c : Canon) : Out :=
       "Income Tax (Amendment) Act 2025 (if any) not reached: year 2024/25 modelled"])
 
 def country : Country := { code := "UG", name := "Uganda (Income Tax Act)", currency := "UGX", year := "2024/25", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- The printed fixed amounts of Schedule 4 Part I: 120,000 at 4,020,000 and 300,000 at 4,920,000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 4020000 = 120000
 #guard sched.tax Rule.unitDown 4920000 = 300000
 /- Above 120,000,000 the marginal rate is 40 % (30 % + the additional 10 %). -/

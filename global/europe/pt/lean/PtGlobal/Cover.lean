@@ -1,5 +1,7 @@
 import PtGlobal.Pit
 import PtGlobal.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Portugal: optional inputs read by the 2025 model and the 2026 key (absent by default)
@@ -18,9 +20,9 @@ open TaxKernel TaxKernel.Global Lean
 def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
 def has (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
-def co (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def co (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def bp (x r : Int) : Int := divR .down (x * r) BP
-def adultsOf (g : CanonGlobal) : List Json := arr (g.household.raw.getObjValD "adults")
+def adultsOf (g : CanonGlobal) : List Json := arr (g.household.raw.getObjValD TaxKernel.K.«adults».name)
 def flagged (g : CanonGlobal) (f : String) : Bool := (strList (co g) "flags").contains f
 
 /-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the Canon, its raw line and the
@@ -29,14 +31,14 @@ def setAdult (g : CanonGlobal) (i : Nat) (k : String) (f : Int → Int) : CanonG
   let upd (a : Adult) : Adult :=
     if k == "wages" then { a with wages := f a.wages } else if k == "selfEmployment" then { a with selfEmployment := f a.selfEmployment }
     else { a with pension := f a.pension }
-  let rawAdults (j : Json) : Json := match j.getObjValD "adults" with
-    | .arr xs => j.setObjVal! "adults" (Json.arr (xs.toList.zipIdx.map (fun (aj, n) =>
+  let rawAdults (j : Json) : Json := match j.getObjValD TaxKernel.K.«adults».name with
+    | .arr xs => j.setObjVal! TaxKernel.K.«adults».name (Json.arr (xs.toList.zipIdx.map (fun (aj, n) =>
         if n == i then aj.setObjVal! k (toJson (f (intField aj k))) else aj)).toArray)
     | _ => j
   let c := g.household
   let c := { c with adults := c.adults.zipIdx.map (fun (a, n) => if n == i then upd a else a), raw := rawAdults c.raw }
-  let r := match g.raw.getObjVal? "household" with
-    | .ok h => g.raw.setObjVal! "household" (rawAdults h)
+  let r := match g.raw.getObjVal? TaxKernel.K.«household».name with
+    | .ok h => g.raw.setObjVal! TaxKernel.K.«household».name (rawAdults h)
     | .error _ => g.raw
   { g with household := c, raw := r }
 
@@ -45,8 +47,8 @@ def asIf (m : GlobalModel) (args : List String) (g g' : CanonGlobal) : Int :=
   (m.computeGlobal args g').total - (m.computeGlobal args g).total
 
 def withProfit (g : CanonGlobal) (p : Int) : CanonGlobal :=
-  { g with company := { g.company with profit := p }, raw := match g.raw.getObjVal? "company" with
-    | .ok c => g.raw.setObjVal! "company" (c.setObjVal! "profit" (toJson p)) | .error _ => g.raw }
+  { g with company := { g.company with profit := p }, raw := match g.raw.getObjVal? TaxKernel.K.«company».name with
+    | .ok c => g.raw.setObjVal! TaxKernel.K.«company».name (c.setObjVal! TaxKernel.K.«profit».name (toJson p)) | .error _ => g.raw }
 
 
 def keyed (g : CanonGlobal) : Bool := (adultsOf g).any (has · "foreignPension")
@@ -56,11 +58,11 @@ def coverF (m : GlobalModel) (y : Nat) : Family :=
     run := fun args g _ =>
       if g.entity == .company || !keyed g then [] else
       (adultsOf g).zipIdx.filterMap fun (a, i) =>
-        let fp := pos (intField a "foreignPension")
+        let fp := pos (TaxKernel.K.«foreignPension».int a)
         if fp == 0 then none else
-        let nhr := boolField a "nhrRegime" && intField a "nhrSinceYear" 0 ≤ 2023 && (y : Int) ≤ intField a "nhrSinceYear" 0 + 9
+        let nhr := TaxKernel.K.«nhrRegime».bool a && TaxKernel.K.«nhrSinceYear».int a 0 ≤ 2023 && (y : Int) ≤ TaxKernel.K.«nhrSinceYear».int a 0 + 9
         if nhr then
-          some (flatCharge .pit "IRS: pensões de fonte estrangeira (residente não habitual)" (if boolField a "nhrBefore2020" then 0 else bp fp 1000) (event := s!"adult {i + 1}")
+          some (flatCharge .pit "IRS: pensões de fonte estrangeira (residente não habitual)" (if TaxKernel.K.«nhrBefore2020».bool a then 0 else bp fp 1000) (event := s!"adult {i + 1}")
             (statute := "CIRS art. 16 n.º 8-10 (RNH, ten years from registration, none after 2023), art. 72 n.º 10 (10 %, Lei 2/2020), art. 81 n.º 5 (exempt for registrations before 2020)"))
         else
           some (flatCharge .pit "IRS: pensões de fonte estrangeira (englobamento)" (asIf m args g (setAdult g i "pension" (· + fp))) (event := s!"adult {i + 1}")
@@ -69,3 +71,13 @@ def coverF (m : GlobalModel) (y : Nat) : Family :=
 def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [coverF m y] }
 
 end PtGlobal.Cover
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: 10000 bp = 100 %, so 2,000 bp of 250,000 is 50,000)
+example : PtGlobal.Cover.bp 250000 2000 = 50000 := by decide
+-- provenance: property (independent expected value: 10000 bp = 100 % leaves the amount unchanged)
+example : PtGlobal.Cover.bp 12345 10000 = 12345 := by decide
+-- provenance: property (independent expected value: 1 bp of 10,000 is 1)
+example : PtGlobal.Cover.bp 10000 1 = 1 := by decide
+-- B1 helper tests: end

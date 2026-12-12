@@ -1,12 +1,12 @@
 import TrGlobal.Consumption
 import TrGlobal.Y2026.FuelNotices
 
-/-! # Türkiye 2026: KDV and ÖTV (5111, 5121)
+/-! # Türkiye 2026: KDV and ÖTV (5111, 5121; builder 6, research reviewer H5 tr 10, 11)
 
-**KDV**: no rate decision after CK 9126 (2024) in GİB's list to 1.10.2026, KDV art. 28 untouched:
+**KDV**: no rate decision after CK 9126 (2024) in GİB's list to 1.10.2026, KDV art. 28 untouched (errata reviewer H4, A):
 the 2025 charges, with the 2026 evidence on each statute.
 
-**(III) (A) alcohol**: CK 10799 art. 2 (1) (RG 31/12/2025 5. Mük., in force that day)
+**(III) (A) alcohol**: CK 10799 art. 2 (1) (RG 31/12/2025 5. Mük., in force that day; `research/src/tr/20251231M5-5_ocr.txt`)
 sets the amounts used from 1/1/2026: beer 63 % / 12,4849 per degree-litre; 22.04 wine 61,3914; 2204.10 sparkling 414,7770;
 22.05 626,0018; 2205.10.10 (≤ 18 %) 497,1163; 2206.00 135,4355; 2205.10.90.00.12, 2207.20, 22.08 1.919,1384 per litre of
 alcohol; rakı (2208.90.48.00.11, 2208.90.71.00.11) 1.705,9025 (TR-specific sub `"raki"`). Art. 2 (2) keeps art. 12 (3)
@@ -18,7 +18,7 @@ old CK 10799 amounts apply to 2/7/2026; the printed new amounts apply from 3/7/2
 kernel's effective-window share, not an asserted transaction date.
 
 **(III) (B) cigarettes**: CK 10799 45 %, asgari 1,9750, maktu 17,2720 to 2/7/2026 (12 (3) off January-June); **CK 11489**
-(in force 3/7/2026): 42 %, asgari 2,2953 per stick, maktu 23,7404 per pack
+(in force 3/7/2026; `research/src/tr/ck_11489_ocr.txt`): 42 %, asgari 2,2953 per stick, maktu 23,7404 per pack
 (12 (3) off July-December 2026).
 
 **(I) fuels**: CK 10799 amounts (95 oktan 14,8277, 98 oktan 15,5437, motorin 13,9006) to 4/3/2026; art. 12 (5) off for
@@ -27,13 +27,13 @@ and motorin are read from 53 dated official GİB notices (owner FUEL_NOTICES_202
 date and Turkish figure is quoted beside its generated rule). Undated fuel remains unread. For motorin CK 11606 sets monthly amounts
 from 13/8/2026 (0; 3; 6; 9; 12 TL/l from 1/9, 1/10, 1/11, 1/12/2026), for petrol CK 11488 art. 2 ends CK 10995 on 1/10/2026
 and CK 11822 sets 7,90 / 8,90 (95 / 98 oktan) to 31/10/2026, 11,36 / 12,36 in November and the CK 10799 amounts from
-1/12/2026. Separately listed plain/fruit soda 10 % and cola 35 %: restated by CK 10799 art. 2 (1); broad 20.09/22.02 categories require packaged/wholesale and exclusion-class facts. -/
+1/12/2026. Separately listed plain/fruit soda 10 % and cola 35 %: restated by CK 10799 art. 2 (1); broad 20.09/22.02 categories require packaged/wholesale and exclusion-class facts (owners/TR/DRINK_SCOPE_2025_2026.md). -/
 
 namespace TrGlobal.Y2026
 open TaxKernel TaxKernel.Global R5Common TrGlobal
 
 def kdvEvidence26 : String :=
-  "; 2026: KDV: no rate decision after CK 9126 (2024) in GİB's list to 1.10.2026, KDV art. 28 untouched"
+  "; 2026: KDV: no rate decision after CK 9126 (2024) in GİB's list to 1.10.2026, KDV art. 28 untouched (errata reviewer H4, A)"
 
 /-! ## (III) (A) alcohol -/
 
@@ -64,16 +64,19 @@ def alcoholCharges26 (g : CanonGlobal) : List Charge :=
   biraCharges26 g ++ alkWindows26.flatMap (fun w => exciseRuleCharges (ickiIn26 w) g (firstOnly := true))
 
 -- 1 litre of 5 % beer at 120 TL in Jan-Jun 2026: asgari 12,4849 × 5 = 62,42 (63 % case 38): 62
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (biraAsgari26 (alkWindows26.getD 0 default)).dutyOn { good := .beer, amount := 120, quantity := 1000, abvBp := 500 } {} == 62
 #guard (biraOran26 (alkWindows26.getD 0 default)).dutyOn { good := .beer, amount := 120, quantity := 1000, abvBp := 500 } {} == 38
 -- year boundary: the same beer in the 2025 model's last window (3/7/2025, 11,5661 × 5 = 57,83)
 #guard (biraAsgari (alkWindows.getD 2 default)).dutyOn { good := .beer, amount := 120, quantity := 1000, abvBp := 500 } {} == 57
 -- 0,7 l of 40 % spirits in Jan-Jun 2026: 0,28 × 1.919,1384 = 537,36; 2025 (3/7/2025): 497
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((ickiIn26 (alkWindows26.getD 0 default)).getD 7 default).dutyOn { good := .spirits, amount := 1500, quantity := 700, abvBp := 4000 } {} == 537
 #guard ((ickiIn (alkWindows.getD 2 default)).getD 7 default).dutyOn { good := .spirits, amount := 1500, quantity := 700, abvBp := 4000 } {} == 497
 -- 0,7 l of 45 % rakı: 0,315 × 1.705,9025 = 537,36
 #guard ((ickiIn26 (alkWindows26.getD 0 default)).getD 6 default).dutyOn { good := .spirits, amount := 1500, quantity := 700, abvBp := 4500 } { sub := "raki" } == 537
 -- 1 litre of 12 % wine: 61,3914 in Jan-Jun 2026; 2025 (3/7/2025): 56,87
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((ickiIn26 (alkWindows26.getD 0 default)).getD 5 default).dutyOn { good := .wine, amount := 500, quantity := 1000, abvBp := 1200 } {} == 61
 #guard ((ickiIn (alkWindows.getD 2 default)).getD 5 default).dutyOn { good := .wine, amount := 500, quantity := 1000, abvBp := 1200 } {} == 56
 -- 2026 announcement boundary: 1 litre wine is 61 through 2/7, 71 from 3/7; 2025 guard above stays 56.
@@ -90,10 +93,12 @@ def tobacco26 : List ExciseRule :=
 
 -- 20 sticks at 100 TL: to 2/7/2026 17,272 + max(45, 39,5) = 62,27; from 3/7/2026 the minimum 2,2953 × 20 + 23,7404 = 69,65
 -- binds (23,7404 + 42 = 65,74); 2025 (24/10/2025, CK 10520): 16 + 45 = 61
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((tobacco26.getD 0 default).dutyOn { good := .cigarettes, amount := 100, quantity := 20000 } {}) == 62
 #guard ((tobacco26.getD 1 default).dutyOn { good := .cigarettes, amount := 100, quantity := 20000 } {}) == 69
 #guard ((tobacco.getD 4 default).dutyOn { good := .cigarettes, amount := 100, quantity := 20000 } {}) == 61
 -- a 150 TL pack from 3/7/2026: 23,7404 + 63 = 86,74 (above the minimum)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((tobacco26.getD 1 default).dutyOn { good := .cigarettes, amount := 150, quantity := 20000 } {}) == 86
 
 /-! ## (I) fuels -/
@@ -134,11 +139,13 @@ def fuelCharges26 (g : CanonGlobal) : List Charge :=
     else []
 
 -- 40 l of 95 octane: 593 (January), 316 (October), 454 (November); 98 octane in October 356
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((fuelRules26.getD 1 default).dutyOn { good := .petrol, amount := 2400, quantity := 40000 } {}) == 593
 #guard ((fuelRules26.getD 3 default).dutyOn { good := .petrol, amount := 2400, quantity := 40000 } {}) == 316
 #guard ((fuelRules26.getD 5 default).dutyOn { good := .petrol, amount := 2400, quantity := 40000 } {}) == 454
 #guard ((fuelRules26.getD 2 default).dutyOn { good := .petrol, amount := 2400, quantity := 40000 } { sub := "98" }) == 356
 -- 50 l of motorin: 695 (January), 0 (13/8-31/8), 150 (September), 600 (December); 2025 (3/7/2025): 649
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((fuelRules26.getD 8 default).dutyOn { good := .diesel, amount := 2800, quantity := 50000 } {}) == 695
 #guard ((fuelRules26.getD 9 default).dutyOn { good := .diesel, amount := 2800, quantity := 50000 } {}) == 0
 #guard ((fuelRules26.getD 10 default).dutyOn { good := .diesel, amount := 2800, quantity := 50000 } {}) == 150
@@ -172,6 +179,7 @@ def consumptionUnsupported26 (g : CanonGlobal) : List String :=
   ++ (if (consumptionX g).any (fun (s, x) => slidingScale g.year s x) then
     ["ÖTV list (I) fuels: an event date and a supported GİB CK10995 product class are needed to select the applicable official duty; the missing or unmatched amount is not computed"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard !slidingScale 2026 { good := .petrol, amount := 100, quantity := 1000 } { date := "2026-09-30" }
 #guard !slidingScale 2026 { good := .petrol, amount := 100, quantity := 1000 } { date := "2026-10-01" }
 #guard !slidingScale 2026 { good := .diesel, amount := 100, quantity := 1000 } { date := "2026-08-12" }

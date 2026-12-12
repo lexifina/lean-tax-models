@@ -1,5 +1,7 @@
 import TaxKernel.Global2.ExciseRule
 import TaxKernel.Global2.Fx
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Customs (2.8.0, 2026-11-21): customs import duties on the basket (OECD 5123)
@@ -21,12 +23,12 @@ origin; before 2.8.0 a basket line carried neither, so no model could compute on
 * `lines`: MFN tariff lines `{ hs := "2203", adValoremBp, perUnitNum/perUnitDen (money per canonical unit), perKgNum/perKgDen
   (money per kg; mass = the line's `"massG"`, else quantity × `mgPerUnit`), higherOf (mixed duty "x % or y, whichever is
   greater"; else the sum), statute }`. **The longest heading that prefixes the line's code wins** (`hsBest`,
-  `hsBest_longest`); `otherBp` the rate for goods no line covers (−1: none, incomplete);
+  `hsBest_longest`); `otherBp` the rate for goods no line covers (−1: none, grade C);
 * `preferences`: regimes keyed on origin, `{ name, partners := ["JM", "BB", …], rateBp := 0, byHs, hsOnly, hsExcept,
   keepSpecific, statute }` (CARICOM, MERCOSUR, the EU, ECOWAS, SACU …): a line originating in a partner pays the
   preferential rate (by HS prefix in `byHs`, else `rateBp`; specific parts only with `keepSpecific`), or MFN where that is
   lower (the importer claims the lower; `pickLower_le`);
-* `mfnIfOriginUnknown`: the model's convention when a preference could apply and the line gives no origin (MFN; else incomplete);
+* `mfnIfOriginUnknown`: the model's convention when a preference could apply and the line gives no origin (MFN; else grade C);
 * `dutyInVatBase` (default true): customs duty enters the VAT base (as it usually does); `vatBp` or `vatOf` (a 2.0 `Vat`:
   the good's class) is the import VAT used to take the value out of a tax-inclusive price;
 * `goods` (`[]`: every good), `country` (an origin equal to it is domestic), `oecd := .goodsOther` (output code 5120, the
@@ -39,7 +41,7 @@ is tax-inclusive, with the duty `d = a·b + s` (`a` ad valorem, `s` the specific
 `ExciseRule.beforeTax`). Where an excise is also inside the price, give `"customsValue"`. The duty is `⌊a·b⌋ + s`
 (`higherOf`: `max(⌊a·b⌋, s)`).
 
-**Never guessed (incomplete, `TariffRule.unknown`, "5120 <name>: line 3 (spirits): … (incomplete)")**: an imported line without
+**Never guessed (grade C, `TariffRule.unknown`, "5120 <name>: line 3 (spirits): … (grade C)")**: an imported line without
 `"hs"`, or one that is not an HS code; a code no line covers when `otherBp < 0`; a code coarser than the tariff where the
 finer lines differ (`"22"` against `2203` and `2204` at different rates); a specific duty without the quantity or mass it
 needs; the origin when a preference could apply and the model declares no MFN convention; `"imported": true` with origin
@@ -47,7 +49,7 @@ needs; the origin when a preference could apply and the model declares no MFN co
 
 One charge per dutiable line: `base = relieved` = the customs value, `due` = the duty, event `"line <i> (<good>)"`, bearer
 consumer, statute = the rule's and the tariff line's statute, the heading applied and the preference.
-`GlobalModel.withCustoms m [t]` adds the family and the incomplete lines. With the duty outside the VAT base, the 2.0 basket
+`GlobalModel.withCustoms m [t]` adds the family and the grade-C lines. With the duty outside the VAT base, the 2.0 basket
 VAT (`Vat.embedded`, VAT on the whole price) overstates by `t.vatOverstated g`.
 
 Theorems: `hsBest_none`, `hsBest_covers`, `hsBest_mem`, `hsBest_longest`, `customsValueOf_given`, `customsDutyOn_nonneg`,
@@ -82,6 +84,7 @@ def hsBest {α : Type} : List (String × α) → String → Option (String × α
     | some (q, b) =>
       if hsCovers p hs && decide ((hsDigits q).length ≤ (hsDigits p).length) then some (p, a) else some (q, b)
     | none => if hsCovers p hs then some (p, a) else none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem hsBest_none {α : Type} (l : List (String × α)) (hs : String) (h : hsBest l hs = none) :
     ∀ x ∈ l, hsCovers x.1 hs = false := by
@@ -98,6 +101,7 @@ theorem hsBest_none {α : Type} (l : List (String × α)) (hs : String) (h : hsB
       rcases hx with hx | hx
       · subst hx; split at h <;> simp_all
       · exact ih hr x hx
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem hsBest_covers {α : Type} (l : List (String × α)) (hs : String) (p : String) (a : α)
     (h : hsBest l hs = some (p, a)) : hsCovers p hs = true := by
@@ -123,6 +127,7 @@ theorem hsBest_covers {α : Type} (l : List (String × α)) (hs : String) (p : S
         obtain ⟨rfl, rfl⟩ := h
         exact hc
       · simp at h
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem hsBest_mem {α : Type} (l : List (String × α)) (hs : String) (p : String) (a : α)
     (h : hsBest l hs = some (p, a)) : (p, a) ∈ l := by
@@ -146,6 +151,7 @@ theorem hsBest_mem {α : Type} (l : List (String × α)) (hs : String) (p : Stri
         simp
       · simp at h
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The longest prefix wins**: no heading of the table that covers the code is longer than the one chosen. -/
 theorem hsBest_longest {α : Type} (l : List (String × α)) (hs : String) (q : String) (b : α)
     (h : hsBest l hs = some (q, b)) : ∀ x ∈ l, hsCovers x.1 hs = true →
@@ -204,17 +210,18 @@ def normOrigin (s : String) : String :=
   if o.toLower == "domestic" then "domestic" else o.toUpper
 
 def CustomsX.ofJson (j : Json) : CustomsX :=
-  { hsRaw := match j.getObjVal? "hs" with
+  { hsRaw := match j.getObjVal? TaxKernel.K.«hs».name with
       | .ok (.str s) => s
       | .ok (.num n) => toString (numToInt n)
       | _ => "",
-    origin := normOrigin (strField j "origin"),
-    customsValue := let v := intField j "customsValue" (-1); if 0 ≤ v then v else -1 }
+    origin := normOrigin (TaxKernel.K.«origin».str j),
+    customsValue := let v := TaxKernel.K.«customsValue».int j (-1); if 0 ≤ v then v else -1 }
 
 /-- Each basket line with its 2.1.0 extras and its customs facts, in basket order. -/
 def consumptionC (g : CanonGlobal) : List (Spend × SpendX × CustomsX) :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionX g).zipIdx.map fun ((s, x), i) => (s, x, CustomsX.ofJson (js.getD i Json.null))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem consumptionC_fst (g : CanonGlobal) : (consumptionC g).map (·.1) = g.consumption := by
   rw [← consumptionX_fst g]
@@ -245,7 +252,7 @@ structure TariffLine where
   validFrom : String := ""
   validTo : String := ""
   /-- 2.9.0: the specific amounts (`perUnitNum`, `perKgNum`) are in this currency (ISO 4217; `""`: the model's), converted
-  at the entity's `"fxRates"` or the rule's `fxRate` (none: incomplete) -/
+  at the entity's `"fxRates"` or the rule's `fxRate` (none: grade C) -/
   currency : String := ""
   deriving Repr, Inhabited, BEq
 
@@ -377,6 +384,7 @@ end TariffSurcharge
 /-- In force on day `d` of `year` (0-based): `validFrom ≤ d < validTo`, an empty bound open. -/
 def inForceOn (year : Nat) (validFrom validTo : String) (d : Nat) : Bool :=
   (validFrom == "" || decide (startDay year validFrom ≤ d)) && (validTo == "" || decide (d < endDay year validTo))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem inForceOn_open (year d : Nat) : inForceOn year "" "" d = true := by simp [inForceOn]
 
@@ -403,9 +411,11 @@ def customsValueOf (inBase higherOf : Bool) (p v a sp cv : Int) : Int :=
 def customsDutyOn (higherOf : Bool) (a sp b : Int) : Int :=
   let av := divR .down (a * b) BP
   if higherOf then max av sp else av + sp
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem customsValueOf_given (inBase higherOf : Bool) (p v a sp cv : Int) (h : 0 ≤ cv) :
     customsValueOf inBase higherOf p v a sp cv = cv := by simp [customsValueOf, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem customsDutyOn_nonneg (h : Bool) (a sp b : Int) (ha : 0 ≤ a) (hs : 0 ≤ sp) (hb : 0 ≤ b) :
     0 ≤ customsDutyOn h a sp b := by
@@ -416,6 +426,7 @@ theorem customsDutyOn_nonneg (h : Bool) (a sp b : Int) (ha : 0 ≤ a) (hs : 0 �
 /-- The importer claims the lower of the MFN and the preferential duty: `(value, duty, note)`. -/
 def pickLower (bM dM bP dP : Int) (noteP noteM : String) : Int × Int × String :=
   if dP ≤ dM then (bP, dP, noteP) else (bM, dM, noteM)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pickLower_le (bM dM bP dP : Int) (nP nM : String) : (pickLower bM dM bP dP nP nM).2.1 ≤ dM := by
   unfold pickLower; split <;> simp <;> omega
@@ -428,7 +439,7 @@ inductive CustomsOutcome where
   | none
   /-- the duty: customs value, duty, statute -/
   | due (value duty : Int) (statute : String)
-  /-- not computed: why (incomplete) -/
+  /-- not computed: why (grade C) -/
   | unknown (why : String)
   deriving Repr, Inhabited, BEq
 
@@ -438,10 +449,10 @@ structure TariffRule where
   country : String := ""
   /-- the MFN tariff lines -/
   lines : List TariffLine := []
-  /-- the ad valorem rate for goods no line covers, bp (−1: none, incomplete) -/
+  /-- the ad valorem rate for goods no line covers, bp (−1: none, grade C) -/
   otherBp : Int := -1
   preferences : List TariffPreference := []
-  /-- a preference could apply and the line gives no origin: MFN (the model's declared convention); else incomplete -/
+  /-- a preference could apply and the line gives no origin: MFN (the model's declared convention); else grade C -/
   mfnIfOriginUnknown : Bool := false
   /-- the duty enters the VAT base -/
   dutyInVatBase : Bool := true
@@ -489,7 +500,7 @@ def mfnLine (t : TariffRule) (hs : String) : Except String (String × TariffLine
     if finer.any (fun f => !f.sameDuty l) then .error s!"hs {hs} is coarser than the tariff (lines {heads} differ)"
     else .ok (p, l)
 
-/-- The preference that applies: `(none, note)` MFN; `(some (p, rate), "")` the preference; an error: incomplete. -/
+/-- The preference that applies: `(none, note)` MFN; `(some (p, rate), "")` the preference; an error: grade C. -/
 def prefFor (t : TariffRule) (hs origin : String) : Except String (Option (TariffPreference × Int) × String) :=
   if origin == "" then
     let maybe := t.preferences.filter fun p => p.coversHs? hs != some false
@@ -585,7 +596,7 @@ def inLocal (t : TariffRule) (g : CanonGlobal) (l : TariffLine) : Except String 
   | some r => .ok (lineAtRate l r, r.note)
   | none => .error s!"amounts in {l.currency} and no exchange rate given (fxRates.{l.currency})"
 
-/-- The surcharges on a code and origin, each with its specific part in money and its rate note; an error: incomplete
+/-- The surcharges on a code and origin, each with its specific part in money and its rate note; an error: grade C
 (the code too coarse, the origin not given where a surcharge limited by origin could apply, a missing quantity or rate). -/
 def surchargesFor (t : TariffRule) (g : CanonGlobal) (hs origin : String) (s : Spend) (x : SpendX) :
     Except String (List (TariffSurcharge × Int × String)) :=
@@ -671,7 +682,7 @@ def importedOutcome29 (t : TariffRule) (g : CanonGlobal) (s : Spend) (x : SpendX
       .due res.1 res.2.1 res.2.2
 
 /-- **Dates**: a dated line under the rule in force on its date; an undated line only when the rule gives the same value
-and duty on every day of the year (checked on the first day and on each day a window opens or closes), else incomplete. -/
+and duty on every day of the year (checked on the first day and on each day a window opens or closes), else grade C. -/
 def datedOutcome (t : TariffRule) (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX) : CustomsOutcome :=
   match dayOfYear? g.year x.date with
   | some d => (t.onDay g.year d).importedOutcome29 g s x c
@@ -702,11 +713,13 @@ def lineOutcome29 (t : TariffRule) (g : CanonGlobal) (s : Spend) (x : SpendX) (c
 def outcome (t : TariffRule) (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX) : CustomsOutcome :=
   if t.uses29 then t.lineOutcome29 g s x c else t.lineOutcome s x c
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A rule that uses no 2.9.0 field computes exactly as 2.8.0.** -/
 theorem outcome_v28 (t : TariffRule) (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX) (h : t.uses29 = false) :
     t.outcome g s x c = t.lineOutcome s x c := by
   simp [outcome, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The 2.9.0 fields at their defaults: no window, no surcharge, no foreign currency. -/
 theorem uses29_eq_false (t : TariffRule) (hs : t.surcharges = [])
     (hl : ∀ l ∈ t.lines, l.validFrom = "" ∧ l.validTo = "" ∧ l.currency = "")
@@ -716,12 +729,14 @@ theorem uses29_eq_false (t : TariffRule) (hs : t.surcharges = [])
   · obtain ⟨h1, h2, h3⟩ := hl l hm; simp [h1, h2, h3]
   · obtain ⟨h1, h2⟩ := hp p hm; simp [h1, h2]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A dated line is priced under the rule in force on its date. -/
 theorem datedOutcome_dated (t : TariffRule) (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX) (d : Nat)
     (h : dayOfYear? g.year x.date = some d) :
     t.datedOutcome g s x c = (t.onDay g.year d).importedOutcome29 g s x c := by
   simp [datedOutcome, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With no window anywhere the rule in force on any day is the rule. -/
 theorem onDay_open (t : TariffRule) (y d : Nat) (hl : ∀ l ∈ t.lines, l.validFrom = "" ∧ l.validTo = "")
     (hp : ∀ p ∈ t.preferences, p.validFrom = "" ∧ p.validTo = "")
@@ -734,17 +749,20 @@ theorem onDay_open (t : TariffRule) (y d : Nat) (hl : ∀ l ∈ t.lines, l.valid
     List.filter_eq_self.2 fun u hm => by obtain ⟨h1, h2⟩ := hu u hm; simp [inForceOn, h1, h2]
   simp only [onDay, e1, e2, e3]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- An undated line whose rule has no window inside the year is priced as on the first day. -/
 theorem datedOutcome_noBounds (t : TariffRule) (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     (h : dayOfYear? g.year x.date = none) (hb : t.bounds g.year = []) :
     t.datedOutcome g s x c = (t.onDay g.year 0).importedOutcome29 g s x c := by
   simp [datedOutcome, h, hb]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 2.9.0 domestic lines pay nothing either. -/
 theorem lineOutcome29_domestic (t : TariffRule) (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     (hd : t.isDomestic c = true) (hi : x.imported = false) : t.lineOutcome29 g s x c = .none := by
   unfold lineOutcome29; split <;> simp_all
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A surcharge never lowers the duty**: each surcharge's duty is ≥ 0 (non-negative rates, specific parts and value). -/
 theorem surDuties_nonneg (sur : List (TariffSurcharge × Int × String)) (b : Int) (hb : 0 ≤ b)
     (h : ∀ p ∈ sur, 0 ≤ p.1.adValoremBp ∧ 0 ≤ p.2.1) : ∀ q ∈ surDuties sur b, 0 ≤ q.2.1 := by
@@ -757,6 +775,7 @@ theorem surDuties_nonneg (sur : List (TariffSurcharge × Int × String)) (b : In
   simp only at h2 ⊢
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The surcharges charged are the ones that apply, in order. -/
 theorem surDuties_fst (sur : List (TariffSurcharge × Int × String)) (b : Int) :
     (surDuties sur b).map (·.1) = sur.map (·.1) := by
@@ -771,11 +790,11 @@ def charges (t : TariffRule) (g : CanonGlobal) : List Charge :=
         (bearer := .consumer) (statute := st))
     | _ => none
 
-/-- The lines the rule cannot compute, for `unsupported` (incomplete). -/
+/-- The lines the rule cannot compute, for `unsupported` (grade C). -/
 def unknown (t : TariffRule) (g : CanonGlobal) : List String :=
   (consumptionC g).zipIdx.filterMap fun ((s, x, c), i) =>
     match t.outcome g s x c with
-    | .unknown why => some s!"{t.oecd.code} {t.name}: line {i + 1} ({s.good.name}): {why} (incomplete)"
+    | .unknown why => some s!"{t.oecd.code} {t.name}: line {i + 1} ({s.good.name}): {why} (grade C)"
     | _ => none
 
 /-- With the duty outside the VAT base, the VAT the 2.0 basket VAT (`Vat.embedded`) counts on the duty. -/
@@ -788,10 +807,12 @@ def vatOverstated (t : TariffRule) (g : CanonGlobal) : Int :=
 
 def family (t : TariffRule) : Family :=
   { name := s!"{t.oecd.code} {t.name}", covers := [t.oecd], run := fun _ g _ => t.charges g }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem lineOutcome_domestic (t : TariffRule) (s : Spend) (x : SpendX) (c : CustomsX) (hd : t.isDomestic c = true)
     (hi : x.imported = false) : t.lineOutcome s x c = .none := by
   unfold lineOutcome; split <;> simp_all
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem lineOutcome_notImported (t : TariffRule) (s : Spend) (x : SpendX) (c : CustomsX) (hi : x.imported = false)
     (ho : c.origin = "") : t.lineOutcome s x c = .none := by
@@ -802,15 +823,18 @@ theorem lineOutcome_notImported (t : TariffRule) (s : Spend) (x : SpendX) (c : C
     · simp [hi]
     · simp [hi, ho]
 
-/-- **An imported line without an HS code is never charged**: it is incomplete. -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- **An imported line without an HS code is never charged**: it is grade C. -/
 theorem lineOutcome_noHs (t : TariffRule) (s : Spend) (x : SpendX) (c : CustomsX) (hg : t.takesGood s.good = true)
     (hd : t.isDomestic c = false) (hi : x.imported = true) (hh : c.hsRaw = "") :
     t.lineOutcome s x c = .unknown "imported and no hs given" := by
   simp [lineOutcome, importedOutcome, hg, hd, hi, hh]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A 1.x household (no basket) is untouched. -/
 theorem charges_ofCanon (t : TariffRule) (c : Canon) : t.charges (CanonGlobal.ofCanon c) = [] := by
   simp [charges, consumptionC, consumptionX, CanonGlobal.ofCanon]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem unknown_ofCanon (t : TariffRule) (c : Canon) : t.unknown (CanonGlobal.ofCanon c) = [] := by
   simp [unknown, consumptionC, consumptionX, CanonGlobal.ofCanon]
@@ -826,10 +850,12 @@ def GlobalModel.withCustoms (m : GlobalModel) (ts : List TariffRule) (name : Str
     GlobalModel :=
   { m with families := m.families ++ [customsFamily ts name],
            unsupported := fun args g => m.unsupported args g ++ ts.flatMap (·.unknown g) }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem withCustoms_pit (m : GlobalModel) (ts : List TariffRule) (n : String) (args : List String) (g : CanonGlobal) :
     ((m.withCustoms ts n).computeGlobal args g).pit = (m.computeGlobal args g).pit := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A 1.x household gets no customs charge and no customs line. -/
 theorem withCustoms_ofCanon (ts : List TariffRule) (c : Canon) :
     ts.flatMap (·.charges (CanonGlobal.ofCanon c)) = [] ∧ ts.flatMap (·.unknown (CanonGlobal.ofCanon c)) = [] := by

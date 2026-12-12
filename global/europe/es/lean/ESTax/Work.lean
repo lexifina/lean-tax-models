@@ -21,7 +21,7 @@ def ssEstimatedHoursWeeklyY (yp : YP) (w : Int) : Int :=
   else min 4000 (max 100 (divR .halfUp (4000 * w) yp.annualSmi))
 
 /-- The group-specific rate is used when supplied; without a group, use the lowest listed rate (groups 4–11 in the
-2022–2026 tables) and expose the unrepresented group as incomplete. -/
+2022–2026 tables) and expose the unrepresented group as grade C. -/
 def ssMinimumHourlyY (yp : YP) (group : Option Nat) : Int :=
   match group with
   | some g => if 1 <= g && g <= 11 then (yp.ssMinimumHourlyByGroup[g - 1]?).getD (yp.ssMinimumHourlyByGroup.getLastD 0)
@@ -156,9 +156,11 @@ def red20Y (yp : YP) (rnt otras : Int) : Int :=
   else pos (yp.r20Mid - mulDiv (rnt - yp.r20T2) yp.r20K2 100)
 
 def smiAmountY (yp : YP) (w otras : Int) : Int := if yp.da61 then smiAmount w otras else 0
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ssEmployeeY_2025 (w : Int) : ssEmployeeY yp2025 w = ssEmployee w := rfl
 theorem ssEmployerLBY_2025 (w : Int) : ssEmployerLBY yp2025 w = ssEmployerLB w := rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem red20Y_2025 (rnt otras : Int) : red20Y yp2025 rnt otras = red20 rnt otras := rfl
 theorem smiAmountY_2025 (w otras : Int) : smiAmountY yp2025 w otras = smiAmount w otras := rfl
 

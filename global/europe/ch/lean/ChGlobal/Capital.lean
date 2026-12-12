@@ -3,7 +3,7 @@ import ChGlobal.Pit
 /-!
 # Switzerland 2025: private capital gains (1100) are exempt from the federal income tax
 
-Source: DBG SR 642.11, fedlex consolidation 2025-01-01.
+Source: DBG SR 642.11, fedlex consolidation 2025-01-01 (`ch/law/dbg_20250101.html`).
 * **DBG Art. 16 (3)**: "Die Kapitalgewinne aus der Veräusserung von Privatvermögen sind steuerfrei."
 Gains on private real estate are taxed by the cantons (Grundstückgewinnsteuer, StHG Art. 12): not modelled.
 -/
@@ -39,6 +39,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity != .company && g.disposals.any (fun d => d.kind == .business) then
     ["Business-asset disposals: no income assessment computed; DBG Art.18(2), official2025/2026 texts. Private exemption Art.16(3) does not establish business-asset treatment; final gain, classification and applicable relief facts are required."] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges { id := "x", household := { id := "x" }, disposals := [{ kind := .listedShares, proceeds := 5000, cost := 1000 }] }).map (·.due) == [0]
 
 end ChGlobal.Capital

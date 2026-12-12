@@ -1,7 +1,7 @@
 import ByGlobal.Other
 
-/-! Belarus 2026: 5200 транспортный налог (by 9). Налоговый кодекс, Особенная часть, as
-served by pravo.by on 2026-11-22 and 2026-11-20, приложение 27 as amended by Закон № 127-З
+/-! Belarus 2026: 5200 транспортный налог (builder 5, errata reviewer L3 by 9, A). Налоговый кодекс, Особенная часть, as
+served by pravo.by on 2026-11-22 (y2026/research/src/by/pravo_nk_osob.html) and 2026-11-20 (`world/B05-former-ussr/by/law/pravo_tc_sp_20261120.txt`), приложение 27 as amended by Закон № 127-З
 (30.12.2025) from 1.1.2026: individuals, passenger cars by permitted maximum mass (≤ 1,5 / 1,75 / 2 / 2,25 / 2,5 / 3 / > 3 t)
 75 / 99 / 124 / 148 / 177 / 196 / 270 BYN a year (2025: 70 / 92 / 116 / 138 / 161 / 183 / 253); organisations (and
 individual entrepreneurs from 2026) ≤ 1 / 2 / 3 / > 3 t 196 / 253 / 309 / 393 (2025: 183 / 237 / 289 / 368).
@@ -19,11 +19,11 @@ def p11byVeh26 (company : Bool) : List VehicleTax :=
                else "НК ст. 307-5 п. 1, ст. 307-7 п. 1, приложение 27 п. 2.1 (Закон № 127-З of 30.12.2025, from 1.1.2026): individual, passenger car by permitted maximum mass (BYN a year)" }]
 
 def families : List Family :=
-  [{ name := "5200 Транспортный налог (11)", covers := [.useOfGoods],
+  [{ name := "5200 Транспортный налог (pass 11)", covers := [.useOfGoods],
      run := fun _ g _ => vehicleTaxCharges (p11byVeh26 (g.entity == .company)) g (firstOnly := true) }]
 
 def notes26 (g : CanonGlobal) : List String :=
-  (if !(vehicleTaxUnknown "Транспортный налог" (p11byVeh26 (g.entity == .company)) g).isEmpty then ["5200 Транспортный налог: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
+  (if !(vehicleTaxUnknown "Транспортный налог" (p11byVeh26 (g.entity == .company)) g).isEmpty then ["5200 Транспортный налог: a vehicle lacks an attribute the rate needs (grade C)"] else [])
   ++ (if !g.vehicles.isEmpty then ["5200 транспортный налог: massKg is read as the permitted maximum mass; veteran and disability reductions (ст. 307-5 п. 2, 3) and the high-comfort list multiplier (ст. 307-7 п. 11) are not applied"] else [])
 
 def amt26 (ts : List VehicleTax) (v : Vehicle) : Int :=
@@ -31,6 +31,7 @@ def amt26 (ts : List VehicleTax) (v : Vehicle) : Int :=
   | some t => t.amount 2026 v
   | none => -1
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p11byZero26.length + 1 == p11byZero.length
 #guard amt26 (p11byVeh26 false) { kind := "car", fuel := .petrol, massKg := 1850, firstRegYear := 2018 } == 124
 #guard p11amt (p11byVeh false) { kind := "car", fuel := .petrol, massKg := 1850, firstRegYear := 2018 } == 116

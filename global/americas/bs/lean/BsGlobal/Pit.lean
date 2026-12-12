@@ -1,8 +1,9 @@
 import BsTax.Legacy
 import TaxKernel.Global
 import AmerCommon
+import TaxKernel.WellFormed
 
-/-! 2025 fix (2026-11-23, FIXES_2025.md bs, FINDINGS BS 2025-FIX-1; research errata "" BS pit, 16).
+/-! 2025 fix (builder B15, 2026-11-23, FIXES_2025.md bs, FINDINGS BS 2025-FIX-1; research errata "reviewer R16" BS pit, 16).
 The National Insurance Board Contributions page states "up to the insurable wage ceiling of $810 (effective July 2024)".
 Reg. 52 indexes that weekly ceiling every second July. Under the 52-even-weeks model convention, $810 per week is
 $42,120 per year or $3,510 per month; the Board page publishes the weekly figure, not a monthly amount.
@@ -44,12 +45,16 @@ def law1x : String :=
 /-- The copy with the 1.x parameters prints the 1.x line. -/
 def out1x (c : Canon) : Out := outWith BsTax.ni.amount (· > BsTax.ceiling25) note1x law1x c
 def hh (ws : List (Nat × Int × Int)) : Canon := { id := "t", adults := ws.map fun (a, w, s) => { age := a, wages := w, selfEmployment := s } }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [hh [(40, 20000, 0)], hh [(40, 50000, 0)], hh [(40, 50000, 0), (70, 10000, 0)], hh [(30, 0, 5000)], hh [(40, 31200, 0), (50, 31201, 100)], hh [(60, 20000, 0)], hh [(64, 21060, 0)]].all
   fun c => (out1x c).toJson == (BsTax.out c).toJson
 
 /-- 2025: the ceiling of July 2024, $3,510 a month. -/
 def ceiling25 : Int := 3510 * 12
 def ni25 : Contribution := Contribution.flatCapped "nationalInsurance" BsTax.rate ceiling25
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ni25_valid : TaxKernel.Contribution.wf ni25 = true := by decide
 def note25 : String :=
   "NI ceiling $810 weekly effective July 2024 (National Insurance Board Contributions page; $42,120 annual equivalent = $3,510 monthly under 52-week convention and reg. 52): contributions capped there"
 def law25 : String :=
@@ -60,6 +65,7 @@ def country25 : Country :=
   { BsTax.country with compute := out25, computeWith := fun _ c => out25 c }
 
 -- Both 2025 paths now use 4.65 % of 42,120 = 1,958 above the ceiling; lower wages retain the same amount.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ni25.amount 50000 == 1958 && BsTax.ni.amount 50000 == 1958
 #guard ni25.amount 30000 == BsTax.ni.amount 30000
 

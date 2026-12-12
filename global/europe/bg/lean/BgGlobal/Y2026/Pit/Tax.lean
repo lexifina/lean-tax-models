@@ -1,6 +1,7 @@
 import BgGlobal.Y2026.Pit.Social
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `BgTax/Tax.lean` (namespace BgTax26); only the
+-- Copied from the vendored 1.x `BgTax/Tax.lean` by y2026/tools/pit_copy.py (namespace BgTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The personal income tax of one person (ЗДДФЛ), in stotinki
@@ -27,6 +28,9 @@ open TaxKernel
 /-- The flat schedule of чл. 48, ал. 1 as a kernel schedule (10 % from the first stotinka). -/
 def pitSchedule : Schedule := Schedule.flat pitRate
 
+-- provenance: property (well-formedness of the parameter record)
+theorem pitSchedule_valid : TaxKernel.Schedule.wf pitSchedule = true := by decide
+
 /-- Tax on a base in stotinki: 10 %, half up to the stotinka. -/
 def pitOn (base : Int) : Int := pitSchedule.tax stRound (pos base)
 
@@ -48,6 +52,12 @@ structure PersonIn where
 /-- Born before 1 Jan 1960 (65 or older on 1 Jan 2025). -/
 def PersonIn.pre1960 (p : PersonIn) : Bool := p.age ≥ 65
 
+/-- Born before 1 Jan 1960 (КСО чл. 6, ал. 3, т. 8 vs т. 9; чл. 157, ал. 3: the universal pension fund only for persons
+born after 31 Dec 1959), with the age read at 1 January of tax year `y`: 65 or older on 1 Jan 2025, 66 or older on
+1 Jan 2026 (A6, 11 Dec 2026: the 2026 path used the 2025 cut, so a person aged 65 on 1 Jan 2026, born in 1960, was
+charged as born before 1960). Years other than 2026 keep `pre1960`. -/
+def PersonIn.pre1960Y (p : PersonIn) (y : Nat) : Bool := if y = 2026 then p.age ≥ 66 else p.pre1960
+
 /-- Everything computed for one person before the child relief. -/
 structure PersonCalc where
   eeSocial : Int
@@ -68,17 +78,17 @@ structure PersonCalc where
 def calcPerson (p : PersonIn) (seRate : Int := freelanceExpenseRate) (y : Nat := 2025) (es : Bool := false)
     (em : Bool := false) (rentHealth : Int := 0) (lossMinimum : Int := 0) : PersonCalc :=
   let ee := if em then eeContribJ y p.pre1960 p.wages else if es then eeContribE y p.pre1960 p.wages else
-    -- Y2026: 2026 takes the year's (EUR) ceilings
-    if y ≥ 2025 ∧ y ≠ 2026 then eeContrib p.pre1960 p.wages else eeContribY y p.pre1960 p.wages
+    -- Y2026 (builder 2): 2026 takes the year's (EUR) ceilings
+    if y ≥ 2025 ∧ y ≠ 2026 then eeContrib p.pre1960 p.wages else eeContribY y (p.pre1960Y y) p.wages
   let empBase := pos (p.wages - ee)
   let seTaxable := pos p.selfEmployment - pctOf seRate (pos p.selfEmployment)
   let base := if p.pension > 0 then 0 else
     if p.selfEmployment ≤ 0 then lossMinimum else -- КСО чл. 6, ал. 8–9
     if em then seBaseJ y seTaxable (insurableYearJ y p.wages) else
     if es then seBaseE y seTaxable (insurableYearE y p.wages) else
-    -- Y2026: 2026 takes the year's (EUR) minimum and ceiling
+    -- Y2026 (builder 2): 2026 takes the year's (EUR) minimum and ceiling
     if y ≥ 2025 ∧ y ≠ 2026 then seBase seTaxable (insurableYear p.wages) else seBaseY y seTaxable (insurableYearY y p.wages)
-  let se := seContrib p.pre1960 base
+  let se := seContrib (if em || es then p.pre1960 else p.pre1960Y y) base
   let freelanceBase := pos (seTaxable - se)
   -- ЗДДФЛ чл. 32: „когато облагаемият доход по чл. 31 се включва при годишното изравняване“.
   let rentBase := pos (pos p.rent - pctOf rentExpenseRate (pos p.rent) - rentHealth)

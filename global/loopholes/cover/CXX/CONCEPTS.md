@@ -2,7 +2,7 @@
 
 Records: residence, source, treaty and withholding (`data/wht.json`, `relief.json`), entity residence
 (`residence.json`), dated-law switches, years and dates, scenario-level keys. Every concept is optional and absent by
-default; a line without it computes byte for byte as before (evidence). `subsumes` maps each old
+default; a line without it computes byte for byte as before (evidence: `compat/<cc>.txt`). `subsumes` maps each old
 key to the concept value it equals (true = same amount/flag/date; a string = that value of the concept).
 
 ## 1. Inventory
@@ -255,7 +255,7 @@ subsumes: `{"holdingDaysAroundDividend": true}`
 | `dividendHoldingDays` | incomes[] | 1: AU |
 | `dividendHoldingDays` | company | 1: DE |
 
-Concept x country pairs: 132. Compat evidence: (every cycle byte-identical on lines without the new keys, both years, `--global` and legacy). Evidence pairs: `evidence.jsonl`.
+Concept x country pairs: 132. Compat evidence: `compat/<cc>.txt` (every cycle byte-identical on lines without the new keys, both years, `--global` and legacy). Evidence pairs: `evidence.jsonl`.
 
 ## 4. Data concepts (composer tables, `cover/data/`)
 

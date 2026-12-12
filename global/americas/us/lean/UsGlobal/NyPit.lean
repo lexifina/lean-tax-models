@@ -1,6 +1,8 @@
 import UsGlobal.Pit
 import UsGlobal.Y2026.Pit.Compare.Us
 import UsGlobal.IncomePaymentFacts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # New York State personal income tax, tax years 2025 and 2026
@@ -30,11 +32,11 @@ def setK (o : Json) (k : String) (v : Json) : Json := match o with
 
 /-- The input with every adult's `socialSecurity` set to zero (household line or a `household` wrapper). -/
 def zeroSs (j : Json) : Json :=
-  let f := fun (o : Json) => match o.getObjVal? "adults" with
+  let f := fun (o : Json) => match o.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr a) => setK o "adults" (Json.arr (a.map fun ad =>
-        if (ad.getObjVal? "socialSecurity").toOption.isSome then setK ad "socialSecurity" (toJson (0 : Nat)) else ad))
+        if (ad.getObjVal? TaxKernel.K.«socialSecurity».name).toOption.isSome then setK ad "socialSecurity" (toJson (0 : Nat)) else ad))
     | _ => o
-  match j.getObjVal? "household" with
+  match j.getObjVal? TaxKernel.K.«household».name with
   | .ok hh => setK j "household" (f hh)
   | _ => f j
 
@@ -103,12 +105,12 @@ def nySubtractions (g : CanonGlobal) (agi : Int) : Int :=
   let h := hr g
   let fedNoSs : Int := (fedAgi? g (zeroSs g.raw)).getD agi
   let taxSs : Int := min (pos (agi - fedNoSs)) (pos agi)
-  let filers := (arrJ (h.getObjValD "adults")).take (if g.household.married then 2 else 1)
+  let filers := (arrJ (h.getObjValD TaxKernel.K.«adults».name)).take (if g.household.married then 2 else 1)
   let per := fun (a : Json) =>
-    let pen := pos (intField a "pension")
-    let gov := min (pos (intField a "nyGovPension")) pen
-    let qual := pen - gov + pos (intField a "iraDistributions")
-    gov + (if intField a "age" 40 ≥ 61 then min 20000 qual else 0)
+    let pen := pos (TaxKernel.K.«pension».int a)
+    let gov := min (pos (TaxKernel.K.«nyGovPension».int a)) pen
+    let qual := pen - gov + pos (TaxKernel.K.«iraDistributions».int a)
+    gov + (if TaxKernel.K.«age».int a 40 ≥ 61 then min 20000 qual else 0)
   taxSs + isum (filers.map per)
 
 /-- A statutory table: rows (over, tax at that point, rate in basis points on the excess). -/
@@ -142,7 +144,8 @@ def nyTax (y : Nat) (status : String) (ti : Int) : Int :=
 /-- § 601 (d-1) supplemental tax (recapture of the benefit of the lower rates) for New York AGI over $107,650, as the
 Department computes it in its tax computation worksheets: 2025 from IT-201-I (2025), "Tax computation—New York adjusted
 gross income of more than $107,650" (tax.ny.gov, page updated 10 Sep 2026, sha256 b7bc5397…); 2026 from IT-2105-I
-(2026) worksheets 1-16 (tax.ny.gov/pdf/current_forms/it/it2105i.pdf, sha256 c5476fba…).Rows: (bracket edge, "Recapture Base amount", "Incremental
+(2026) worksheets 1-16 (tax.ny.gov/pdf/current_forms/it/it2105i.pdf, sha256 c5476fba…). Statute text (nysenate.gov) refused
+(403), so the worksheets are the held reading of (d-1). Rows: (bracket edge, "Recapture Base amount", "Incremental
 Benefit amount"); the first step is "Multiply line 2 by 5.40% [MFJ 2026; 5.5% 2025; 5.90% / 6% single and HOH]
 (Stop: If the line 1 amount is $157,650 or more, skip lines 4 through 8 ...)", "Divide line 6 by $50,000 and round the
 result to the fourth decimal place"; above $25,000,000 "Multiply line 1 by 10.9%". -/
@@ -214,22 +217,22 @@ net earnings without Social Security wage cap; active partners are included and 
 under IRC § 1402(a)(13). Threshold is $150,000 (Zone 1: 0.60%, Zone 2: 0.34%). Existing adult-loop path is unchanged. -/
 def mctmtCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
-  let c := strField h "county"
+  let c := TaxKernel.K.«county».str h
   let zone0 : Nat :=
-    if strField h "city" == "NYC" || (["Bronx", "Kings", "New York", "Queens", "Richmond"] : List String).contains c then 1
+    if TaxKernel.K.«city».str h == "NYC" || (["Bronx", "Kings", "New York", "Queens", "Richmond"] : List String).contains c then 1
     else if (["Dutchess", "Nassau", "Orange", "Putnam", "Rockland", "Suffolk", "Westchester"] : List String).contains c then 2
     else 0
-  if g.year == 2026 && (hasK h "netSelfEmploymentEarnings" || hasK h "solePropMctdEarnings" || hasK h "partnerMctdEarnings") then
+  if g.year == 2026 && (TaxKernel.K.«netSelfEmploymentEarnings».has h || TaxKernel.K.«solePropMctdEarnings».has h || TaxKernel.K.«partnerMctdEarnings».has h) then
     let zone : Nat :=
-      if intField h "mctdZone" == 1 then 1
-      else if intField h "mctdZone" == 2 then 2
+      if TaxKernel.K.«mctdZone».int h == 1 then 1
+      else if TaxKernel.K.«mctdZone».int h == 2 then 2
       else zone0
-    let soleProp := pos (intField h "solePropMctdEarnings")
-    let partner := if boolField h "activePartner" then pos (intField h "partnerMctdEarnings") else 0
+    let soleProp := pos (TaxKernel.K.«solePropMctdEarnings».int h)
+    let partner := if TaxKernel.K.«activePartner».bool h then pos (TaxKernel.K.«partnerMctdEarnings».int h) else 0
     let directNe :=
-      if hasK h "netSelfEmploymentEarnings" then
-        if hasK h "activePartner" && !boolField h "activePartner" && !hasK h "solePropMctdEarnings" && !hasK h "partnerMctdEarnings" then 0
-        else pos (intField h "netSelfEmploymentEarnings")
+      if TaxKernel.K.«netSelfEmploymentEarnings».has h then
+        if TaxKernel.K.«activePartner».has h && !TaxKernel.K.«activePartner».bool h && !TaxKernel.K.«solePropMctdEarnings».has h && !TaxKernel.K.«partnerMctdEarnings».has h then 0
+        else pos (TaxKernel.K.«netSelfEmploymentEarnings».int h)
       else 0
     let ne := soleProp + partner + directNe
     if zone == 0 || ne ≤ 150000 then [] else
@@ -249,7 +252,7 @@ def mctmtCharges (g : CanonGlobal) : List Charge :=
 
 /-- adults[] `iraDistributions` (taxable traditional IRA distributions, in federal AGI under IRC §§ 408 (d) (1), 72): Tax Law
 § 612 (a) starts from federal adjusted gross income; the caller's income sum does not carry this key (usbaws7, 30 Nov 2026). -/
-def iraSum (g : CanonGlobal) : Int := isum ((arrJ ((hr g).getObjValD "adults")).map (fun a => pos (intField a "iraDistributions")))
+def iraSum (g : CanonGlobal) : Int := isum ((arrJ ((hr g).getObjValD TaxKernel.K.«adults».name)).map (fun a => pos (TaxKernel.K.«iraDistributions».int a)))
 
 private def hasKey (j : Json) (k : String) : Bool :=
   (j.getObjVal? k).toOption.isSome && j.getObjValD k != Json.null
@@ -273,22 +276,22 @@ def nycBusinessCharges (g : CanonGlobal) : List Charge :=
   let y := g.year
   let h := hr g
   if !(y == 2025 || y == 2026) then [] else
-  let hasInc := hasKey h "nycBusinessIncome"
-  let hasUbt := hasKey h "nycUbt"
-  let hasBct := hasKey h "nycBct"
-  let hasGct := hasKey h "nycGct"
+  let hasInc := TaxKernel.K.«nycBusinessIncome».has h
+  let hasUbt := TaxKernel.K.«nycUbt».has h
+  let hasBct := TaxKernel.K.«nycBct».has h
+  let hasGct := TaxKernel.K.«nycGct».has h
   if !(hasInc || hasUbt || hasBct || hasGct) then [] else
-  let et := (strField h "entityType").toLower
+  let et := (TaxKernel.K.«entityType».str h).toLower
   let isCorp := et == "corporation" || et == "c_corp" || et == "s_corp" || et == "ccorp" || et == "scorp"
   let ubtList : List Charge :=
     if !(hasUbt || (hasInc && !isCorp)) then [] else
-    let o := match h.getObjValD "nycUbt" with | .obj _ => h.getObjValD "nycUbt" | _ => h
+    let o := match h.getObjValD TaxKernel.K.«nycUbt».name with | .obj _ => h.getObjValD TaxKernel.K.«nycUbt».name | _ => h
     let ti0 : Int :=
-      if hasKey o "taxableIncome" then pos (intField o "taxableIncome")
-      else if hasKey o "nycBusinessIncome" then pos (intField o "nycBusinessIncome")
-      else if hasKey o "grossIncome" then pos (pos (intField o "grossIncome") - pos (intField o "specificExemption" 5000))
-      else pos (intField h "nycBusinessIncome")
-    let ti := pos (ti0 - pos (intField h "nycUbtSpecificExemption"))
+      if TaxKernel.K.«taxableIncome».has o then pos (TaxKernel.K.«taxableIncome».int o)
+      else if TaxKernel.K.«nycBusinessIncome».has o then pos (TaxKernel.K.«nycBusinessIncome».int o)
+      else if TaxKernel.K.«grossIncome».has o then pos (pos (TaxKernel.K.«grossIncome».int o) - pos (TaxKernel.K.«specificExemption».int o 5000))
+      else pos (TaxKernel.K.«nycBusinessIncome».int h)
+    let ti := pos (ti0 - pos (TaxKernel.K.«nycUbtSpecificExemption».int h))
     let gross := divR .down (ti * 400) BP
     let cr : Int :=
       if gross ≤ 3400 then gross
@@ -299,16 +302,16 @@ def nycBusinessCharges (g : CanonGlobal) : List Charge :=
   let bctList : List Charge :=
     if !(hasBct || hasGct || (hasInc && isCorp)) then [] else
     let isGct := hasGct || et == "s_corp" || et == "scorp"
-    let o := match h.getObjValD "nycBct" with
-      | .obj _ => h.getObjValD "nycBct"
-      | _ => match h.getObjValD "nycGct" with | .obj _ => h.getObjValD "nycGct" | _ => h
-    let bi := pos (intField o "businessIncomeBase" (intField o "nycBusinessIncome" (intField o "taxableIncome" (intField h "nycBusinessIncome"))))
-    let cap := pos (intField o "capitalBase")
-    let rec' := pos (intField o "nycReceipts" (intField o "receipts"))
+    let o := match h.getObjValD TaxKernel.K.«nycBct».name with
+      | .obj _ => h.getObjValD TaxKernel.K.«nycBct».name
+      | _ => match h.getObjValD TaxKernel.K.«nycGct».name with | .obj _ => h.getObjValD TaxKernel.K.«nycGct».name | _ => h
+    let bi := pos (TaxKernel.K.«businessIncomeBase».int o (TaxKernel.K.«nycBusinessIncome».int o (TaxKernel.K.«taxableIncome».int o (TaxKernel.K.«nycBusinessIncome».int h))))
+    let cap := pos (TaxKernel.K.«capitalBase».int o)
+    let rec' := pos (TaxKernel.K.«nycReceipts».int o (TaxKernel.K.«receipts».int o))
     let rateBp : Int :=
       if isGct then 885
-      else if boolField o "financialCorp" then 900
-      else if boolField o "smallBusiness" && bi ≤ 1000000 then 650
+      else if TaxKernel.K.«financialCorp».bool o then 900
+      else if TaxKernel.K.«smallBusiness».bool o && bi ≤ 1000000 then 650
       else 885
     let incTax := divR .down (bi * rateBp) BP
     let capTax :=
@@ -330,10 +333,10 @@ def nycCrtCharges (g : CanonGlobal) : List Charge :=
   let y := g.year
   let h := hr g
   if !(y == 2025 || y == 2026) then [] else
-  if !(hasKey h "commercialRent" || hasKey h "nycCommercialRent") then [] else
-  let o := match h.getObjValD "nycCommercialRent" with | .obj _ => h.getObjValD "nycCommercialRent" | _ => h
-  let br := pos (intField o "commercialRent" (intField o "baseRent" (intField h "commercialRent" (intField h "nycCommercialRent"))))
-  let south96 := boolField o "manhattanSouth96" (boolField h "nycManhattanSouth96" true)
+  if !(TaxKernel.K.«commercialRent».has h || TaxKernel.K.«nycCommercialRent».has h) then [] else
+  let o := match h.getObjValD TaxKernel.K.«nycCommercialRent».name with | .obj _ => h.getObjValD TaxKernel.K.«nycCommercialRent».name | _ => h
+  let br := pos (TaxKernel.K.«commercialRent».int o (TaxKernel.K.«baseRent».int o (TaxKernel.K.«commercialRent».int h (TaxKernel.K.«nycCommercialRent».int h))))
+  let south96 := TaxKernel.K.«manhattanSouth96».bool o (TaxKernel.K.«nycManhattanSouth96».bool h true)
   if !south96 || br < 250000 then
     [charge .goodsOther "New York City commercial rent tax (CRT)" br (fun _ => 0) (fun _ => 0) (level := .local)
       (statute := "N.Y.C. Admin. Code §§ 11-702, 11-704(h)(2): exempt (annual base rent under $250,000 or outside Manhattan south of 96th Street)")]
@@ -342,8 +345,8 @@ def nycCrtCharges (g : CanonGlobal) : List Charge :=
     let gross := divR .down (tbr * 6) 100
     let cr1 : Int := if br < 300000 then divR .down (gross * (300000 - br)) 50000 else 0
     let sbtc : Int :=
-      if hasKey o "crtTotalIncome" || hasKey o "totalIncome" then
-        let totInc := pos (intField o "crtTotalIncome" (intField o "totalIncome"))
+      if TaxKernel.K.«crtTotalIncome».has o || TaxKernel.K.«totalIncome».has o then
+        let totInc := pos (TaxKernel.K.«crtTotalIncome».int o (TaxKernel.K.«totalIncome».int o))
         if totInc < 10000000 && br < 550000 then
           let incFac : Int := if totInc ≤ 5000000 then 100 else divR .halfUp ((10000000 - totInc) * 100) 5000000
           let rentFac : Int := if br < 500000 then 100 else divR .halfUp ((550000 - br) * 100) 50000
@@ -364,17 +367,17 @@ def nyMrtCharges (g : CanonGlobal) : List Charge :=
   let y := g.year
   let h := hr g
   if !(y == 2025 || y == 2026) then [] else
-  if !(hasKey h "nyMortgage" || hasKey h "nyMortgageAmount") then [] else
-  let o := match h.getObjValD "nyMortgage" with | .obj _ => h.getObjValD "nyMortgage" | _ => h
-  let amt := pos (intField o "amount" (intField h "nyMortgageAmount"))
+  if !(TaxKernel.K.«nyMortgage».has h || TaxKernel.K.«nyMortgageAmount».has h) then [] else
+  let o := match h.getObjValD TaxKernel.K.«nyMortgage».name with | .obj _ => h.getObjValD TaxKernel.K.«nyMortgage».name | _ => h
+  let amt := pos (TaxKernel.K.«amount».int o (TaxKernel.K.«nyMortgageAmount».int h))
   if amt == 0 then [] else
   let units := (amt + 49) / 100
-  let res12 := boolField o "residential1to2"
-  let res13 := boolField o "residential1to3" res12
+  let res12 := TaxKernel.K.«residential1to2».bool o
+  let res13 := TaxKernel.K.«residential1to3».bool o res12
   let addAmt := pos (amt - (if res12 then 10000 else 0))
   let addUnits := (addAmt + 49) / 100
-  let county := (strField o "county" (strField h "county")).toLower
-  let city := (strField o "city" (strField h "city")).toLower
+  let county := (TaxKernel.K.«county».str o (TaxKernel.K.«county».str h)).toLower
+  let city := (TaxKernel.K.«city».str o (TaxKernel.K.«city».str h)).toLower
   let isNyc : Bool := city == "nyc" || city == "new york" ||
     (["new york", "manhattan", "bronx", "kings", "brooklyn", "queens", "richmond", "staten island"] : List String).contains county
   let isMctd : Bool := isNyc ||
@@ -411,13 +414,13 @@ Triggered only when `nyStockTransfer` is present (tax years 2025–2026). -/
 def nySttCharges (g : CanonGlobal) : List Charge :=
   let y := g.year
   let h := hr g
-  if !(y == 2025 || y == 2026) || !hasKey h "nyStockTransfer" then [] else
-  let o := h.getObjValD "nyStockTransfer"
-  let shares := pos (intField o "shares")
+  if !(y == 2025 || y == 2026) || !TaxKernel.K.«nyStockTransfer».has h then [] else
+  let o := h.getObjValD TaxKernel.K.«nyStockTransfer».name
+  let shares := pos (TaxKernel.K.«shares».int o)
   let priceCents : Int :=
-    if hasKey o "pricePerShareCents" then pos (intField o "pricePerShareCents")
-    else pos (intField o "pricePerShare") * 100
-  let isSale := boolField o "isSale" true
+    if TaxKernel.K.«pricePerShareCents».has o then pos (TaxKernel.K.«pricePerShareCents».int o)
+    else pos (TaxKernel.K.«pricePerShare».int o) * 100
+  let isSale := TaxKernel.K.«isSale».bool o true
   let rate10000 : Int :=
     if !isSale then 250
     else if priceCents < 500 then 125
@@ -452,20 +455,20 @@ def nyHutIftaCharges (g : CanonGlobal) : List Charge :=
   let y := g.year
   let h := hr g
   let hutList : List Charge :=
-    if !(y == 2025 || y == 2026) || !hasKey h "nyHut" then [] else
-    let o := h.getObjValD "nyHut"
-    let w := pos (intField o "grossWeight")
-    let miles := pos (intField o "miles")
+    if !(y == 2025 || y == 2026) || !TaxKernel.K.«nyHut».has h then [] else
+    let o := h.getObjValD TaxKernel.K.«nyHut».name
+    let w := pos (TaxKernel.K.«grossWeight».int o)
+    let miles := pos (TaxKernel.K.«miles».int o)
     let r0 := nyHutTable1Rate w
-    let rate := if boolField o "fuelCarrier" then (r0 * 10) / 14 else r0
+    let rate := if TaxKernel.K.«fuelCarrier».bool o then (r0 * 10) / 14 else r0
     let due := divR .halfUp (miles * rate) 10000
     [charge .goodsOther "New York highway use tax (HUT)" miles id (fun _ => due) (level := .state)
-      (statute := s!"N.Y. Tax Law art. 21 §§ 503, 503-b (Form MT-903-I Table {if boolField o "fuelCarrier" then "6" else "1"}): {w} lbs gross weight, rate {rate}/10000 per mile on {miles} non-Thruway miles")]
+      (statute := s!"N.Y. Tax Law art. 21 §§ 503, 503-b (Form MT-903-I Table {if TaxKernel.K.«fuelCarrier».bool o then "6" else "1"}): {w} lbs gross weight, rate {rate}/10000 per mile on {miles} non-Thruway miles")]
   let iftaList : List Charge :=
-    if y != 2026 || !hasKey h "nyIfta" then [] else
-    let o := h.getObjValD "nyIfta"
-    let gal := pos (intField o "gallons")
-    let ft := (strField o "fuelType" "diesel").toLower
+    if y != 2026 || !TaxKernel.K.«nyIfta».has h then [] else
+    let o := h.getObjValD TaxKernel.K.«nyIfta».name
+    let gal := pos (TaxKernel.K.«gallons».int o)
+    let ft := (TaxKernel.K.«fuelType».str o "diesel").toLower
     let rate10000 : Int :=
       if ft == "gasoline" || ft == "gasohol" || ft == "ethanol" then 3980
       else if ft == "propane" || ft == "lpg" then 2400
@@ -488,19 +491,19 @@ def nyTncCongestionCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   if !(y == 2025 || y == 2026) then [] else
   let tncList : List Charge :=
-    if !(hasKey h "nyTnc" || hasKey h "nyTncGrossFares") then [] else
-    let o := match h.getObjValD "nyTnc" with | .obj _ => h.getObjValD "nyTnc" | _ => h
-    let fares := pos (intField o "grossTripFares" (intField h "nyTncGrossFares"))
-    let qual := boolField o "originOutsideNyc" true && boolField o "destinationInNy" true
+    if !(TaxKernel.K.«nyTnc».has h || TaxKernel.K.«nyTncGrossFares».has h) then [] else
+    let o := match h.getObjValD TaxKernel.K.«nyTnc».name with | .obj _ => h.getObjValD TaxKernel.K.«nyTnc».name | _ => h
+    let fares := pos (TaxKernel.K.«grossTripFares».int o (TaxKernel.K.«nyTncGrossFares».int h))
+    let qual := TaxKernel.K.«originOutsideNyc».bool o true && TaxKernel.K.«destinationInNy».bool o true
     let due := if qual then divR .down (fares * 400) BP else 0
     [charge .goodsOther "New York TNC assessment (art. 29-B)" fares id (fun _ => due) (level := .state)
       (statute := "N.Y. Tax Law art. 29-B § 1292: 4% assessment on gross trip fare of prearranged TNC trips originating in NY outside NYC and terminating in NY")]
   let csList : List Charge :=
-    if !hasKey h "nyCongestionSurcharge" then [] else
-    let o := h.getObjValD "nyCongestionSurcharge"
-    let fhv := pos (intField o "fhvTrips")
-    let taxi := pos (intField o "taxiTrips")
-    let pool := pos (intField o "poolTrips")
+    if !TaxKernel.K.«nyCongestionSurcharge».has h then [] else
+    let o := h.getObjValD TaxKernel.K.«nyCongestionSurcharge».name
+    let fhv := pos (TaxKernel.K.«fhvTrips».int o)
+    let taxi := pos (TaxKernel.K.«taxiTrips».int o)
+    let pool := pos (TaxKernel.K.«poolTrips».int o)
     let due := divR .halfUp (fhv * 275 + taxi * 250 + pool * 75) 100
     [charge .goodsOther "New York congestion surcharge (art. 29-C)" (fhv + taxi + pool) id (fun _ => due) (level := .state)
       (statute := "N.Y. Tax Law art. 29-C § 1299-a: Manhattan south of 96th St congestion surcharge ($2.75 FHV, $2.50 medallion taxi, $0.75 pool trip)")]
@@ -546,23 +549,23 @@ Guarded strictly to tax year 2026; triggers only when estate keys are present on
 def nyEstateCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
-  if strField h "usState" != "NY" then [] else
+  if TaxKernel.K.«usState».str h != "NY" then [] else
   let estateKeys : List String := ["nyTaxableEstate", "nyRealProperty", "nyTangibleProperty", "nyQtipElection", "nyIncludibleQtip"]
   if !(estateKeys.any (hasKey h ·)) then [] else
-  let resident : Bool := boolField h "nyResident" (boolField h "resident" true) && !boolField h "nonresident"
-  let qtipDed : Int := if boolField h "federalEstateReturnRequired" then 0 else pos (intField h "nyQtipElection")
-  let gifts3 : Int := pos (intField h "nyGiftsWithin3Years")
-  let inclQtip : Int := pos (intField h "nyIncludibleQtip")
-  let loanedArt : Int := pos (intField h "nyLoanedGalleryArt")
-  let estateDed : Int := pos (intField h "nyEstateDeductions")
+  let resident : Bool := TaxKernel.K.«nyResident».bool h (TaxKernel.K.«resident».bool h true) && !TaxKernel.K.«nonresident».bool h
+  let qtipDed : Int := if TaxKernel.K.«federalEstateReturnRequired».bool h then 0 else pos (TaxKernel.K.«nyQtipElection».int h)
+  let gifts3 : Int := pos (TaxKernel.K.«nyGiftsWithin3Years».int h)
+  let inclQtip : Int := pos (TaxKernel.K.«nyIncludibleQtip».int h)
+  let loanedArt : Int := pos (TaxKernel.K.«nyLoanedGalleryArt».int h)
+  let estateDed : Int := pos (TaxKernel.K.«nyEstateDeductions».int h)
   let nyTaxable : Int :=
     if !resident then
-      if hasKey h "nyRealProperty" || hasKey h "nyTangibleProperty" then
-        pos (pos (intField h "nyRealProperty") + pos (intField h "nyTangibleProperty") + gifts3 + inclQtip - estateDed - loanedArt - qtipDed)
+      if TaxKernel.K.«nyRealProperty».has h || TaxKernel.K.«nyTangibleProperty».has h then
+        pos (pos (TaxKernel.K.«nyRealProperty».int h) + pos (TaxKernel.K.«nyTangibleProperty».int h) + gifts3 + inclQtip - estateDed - loanedArt - qtipDed)
       else
-        pos (pos (intField h "nyTaxableEstate") + gifts3 + inclQtip - estateDed - loanedArt - qtipDed)
+        pos (pos (TaxKernel.K.«nyTaxableEstate».int h) + gifts3 + inclQtip - estateDed - loanedArt - qtipDed)
     else
-      pos (pos (intField h "nyTaxableEstate") + gifts3 + inclQtip - estateDed - qtipDed)
+      pos (pos (TaxKernel.K.«nyTaxableEstate».int h) + gifts3 + inclQtip - estateDed - qtipDed)
   let due := nyEstateTax2026 nyTaxable
   [charge .estate "New York estate tax" nyTaxable id (fun _ => due) (level := .state)
     (statute := s!"N.Y. Tax Law §§ 952(b)-(c), 955(c), 960 (2026 BEA $7,350,000; resident={resident}, QTIP ded={qtipDed}, loaned gallery art excl={loanedArt}; Form ET-706/ET-706-I 2026)")]
@@ -576,23 +579,23 @@ def nyEstateCharges (g : CanonGlobal) : List Charge :=
 - Art. 9 § 186-a utility gross income: 2.5% of gross income if > $500 (+ 0.595% MCTD surcharge § 186-c(1)(a)).
 Guarded strictly to tax year 2026. -/
 def nyArt9And33ChargesFrom (y : Nat) (o : Json) : List Charge :=
-  if y != 2026 || strField o "usState" != "NY" then [] else
-  let et := strField o "entityType"
-  let county := strField o "county"
-  let inMctd : Bool := boolField o "inMctd" || (["Bronx", "Kings", "New York", "Queens", "Richmond", "Dutchess", "Nassau", "Orange", "Putnam", "Rockland", "Suffolk", "Westchester"] : List String).contains county
-  let mctdBp : Int := min 10000 (pos (intField o "mctdShareBp" (if inMctd then 10000 else 0)))
+  if y != 2026 || TaxKernel.K.«usState».str o != "NY" then [] else
+  let et := TaxKernel.K.«entityType».str o
+  let county := TaxKernel.K.«county».str o
+  let inMctd : Bool := TaxKernel.K.«inMctd».bool o || (["Bronx", "Kings", "New York", "Queens", "Richmond", "Dutchess", "Nassau", "Orange", "Putnam", "Rockland", "Suffolk", "Westchester"] : List String).contains county
+  let mctdBp : Int := min 10000 (pos (TaxKernel.K.«mctdShareBp».int o (if inMctd then 10000 else 0)))
   -- Article 33 insurance corporation franchise tax
-  let isLife : Bool := et == "lifeInsurer" || boolField o "lifeInsurer"
+  let isLife : Bool := et == "lifeInsurer" || TaxKernel.K.«lifeInsurer».bool o
   let isInsurer : Bool := isLife || et == "insurer" || et == "nonLifeInsurer"
-    || hasKey o "nyPremiums" || hasKey o "nyAccidentHealthPremiums" || hasKey o "nyOtherPremiums"
+    || TaxKernel.K.«nyPremiums».has o || TaxKernel.K.«nyAccidentHealthPremiums».has o || TaxKernel.K.«nyOtherPremiums».has o
   let insCharges : List Charge :=
     if !isInsurer then []
     else if isLife then
-      let prem := pos (intField o "nyPremiums") + pos (intField o "nyAccidentHealthPremiums") + pos (intField o "nyOtherPremiums")
-      let eni := pos (intField o "nyEni")
-      let cap := pos (intField o "nyCapital")
-      let alt := pos (intField o "nyAltBase")
-      let subCap := pos (intField o "nySubsidiaryCapital")
+      let prem := pos (TaxKernel.K.«nyPremiums».int o) + pos (TaxKernel.K.«nyAccidentHealthPremiums».int o) + pos (TaxKernel.K.«nyOtherPremiums».int o)
+      let eni := pos (TaxKernel.K.«nyEni».int o)
+      let cap := pos (TaxKernel.K.«nyCapital».int o)
+      let alt := pos (TaxKernel.K.«nyAltBase».int o)
+      let subCap := pos (TaxKernel.K.«nySubsidiaryCapital».int o)
       let b1 := divR .halfUp (eni * 71) 1000
       let b2 := divR .halfUp (cap * 16) 10000
       let b3 := divR .halfUp (alt * 90) 1000
@@ -607,14 +610,14 @@ def nyArt9And33ChargesFrom (y : Nat) (o : Json) : List Charge :=
         [flatCharge .cit "New York Article 33 MTA surcharge (§ 1505-a)" mta (level := .state)
           (statute := s!"N.Y. Tax Law § 1505-a (2026): 17% MTA surcharge on Article 33 tax attributable to MCTD ({mctdBp} bp)")])
     else
-      let ah := pos (intField o "nyAccidentHealthPremiums")
-      let oth := pos (intField o "nyOtherPremiums")
-      let totP := if hasKey o "nyAccidentHealthPremiums" || hasKey o "nyOtherPremiums" then ah + oth else pos (intField o "nyPremiums")
+      let ah := pos (TaxKernel.K.«nyAccidentHealthPremiums».int o)
+      let oth := pos (TaxKernel.K.«nyOtherPremiums».int o)
+      let totP := if TaxKernel.K.«nyAccidentHealthPremiums».has o || TaxKernel.K.«nyOtherPremiums».has o then ah + oth else pos (TaxKernel.K.«nyPremiums».int o)
       let rawTax :=
-        if hasKey o "nyAccidentHealthPremiums" || hasKey o "nyOtherPremiums" then
+        if TaxKernel.K.«nyAccidentHealthPremiums».has o || TaxKernel.K.«nyOtherPremiums».has o then
           divR .halfUp (ah * 175) 10000 + divR .halfUp (oth * 200) 10000
         else
-          divR .halfUp (pos (intField o "nyPremiums") * 200) 10000
+          divR .halfUp (pos (TaxKernel.K.«nyPremiums».int o) * 200) 10000
       let tax := max 250 rawTax
       let mta := if mctdBp == 0 then 0 else divR .halfUp (tax * mctdBp * 17) 1000000
       [charge .cit "New York Article 33 insurance franchise tax" totP id (fun _ => tax) (level := .state)
@@ -623,15 +626,15 @@ def nyArt9And33ChargesFrom (y : Nat) (o : Json) : List Charge :=
         [flatCharge .cit "New York Article 33 MTA surcharge (§ 1505-a)" mta (level := .state)
           (statute := s!"N.Y. Tax Law § 1505-a (2026): 17% MTA surcharge on Article 33 tax attributable to MCTD ({mctdBp} bp)")])
   -- Article 9 § 186-e telecom excise and § 186-a utility gross income tax
-  let tel := pos (intField o "nyTelecomReceipts")
-  let mob := pos (intField o "nyMobileTelecomReceipts")
-  let util := pos (intField o "nyUtilityGrossIncome")
+  let tel := pos (TaxKernel.K.«nyTelecomReceipts».int o)
+  let mob := pos (TaxKernel.K.«nyMobileTelecomReceipts».int o)
+  let util := pos (TaxKernel.K.«nyUtilityGrossIncome».int o)
   let telTax := divR .halfUp (tel * 25) 1000
   let mobTax := divR .halfUp (mob * 29) 1000
   let utilTax := if util > 500 then divR .halfUp (util * 25) 1000 else 0
-  let mctdTel := if hasKey o "mctdTelecomReceipts" then pos (intField o "mctdTelecomReceipts") else divR .halfUp (tel * mctdBp) 10000
-  let mctdMob := if hasKey o "mctdMobileTelecomReceipts" then pos (intField o "mctdMobileTelecomReceipts") else divR .halfUp (mob * mctdBp) 10000
-  let mctdUtil := if hasKey o "mctdUtilityGrossIncome" then pos (intField o "mctdUtilityGrossIncome") else divR .halfUp (util * mctdBp) 10000
+  let mctdTel := if TaxKernel.K.«mctdTelecomReceipts».has o then pos (TaxKernel.K.«mctdTelecomReceipts».int o) else divR .halfUp (tel * mctdBp) 10000
+  let mctdMob := if TaxKernel.K.«mctdMobileTelecomReceipts».has o then pos (TaxKernel.K.«mctdMobileTelecomReceipts».int o) else divR .halfUp (mob * mctdBp) 10000
+  let mctdUtil := if TaxKernel.K.«mctdUtilityGrossIncome».has o then pos (TaxKernel.K.«mctdUtilityGrossIncome».int o) else divR .halfUp (util * mctdBp) 10000
   let telMta := divR .halfUp (mctdTel * 595) 100000
   let mobMta := divR .halfUp (mctdMob * 721) 100000
   let utilMta := if util > 500 then divR .halfUp (mctdUtil * 595) 100000 else 0
@@ -657,18 +660,18 @@ def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
   let agi := agi0 + iraSum g
   let hh := g.household
   let y := g.year
-  let mfs : Bool := strField h "filingStatus" == "MFS" || (hh.married && hh.adults.length < 2)
+  let mfs : Bool := TaxKernel.K.«filingStatus».str h == "MFS" || (hh.married && hh.adults.length < 2)
   let status : String := if mfs then "MFS" else if hh.married then "MFJ" else if !hh.children.isEmpty then "HOH" else "S"
   -- § 614 (a)-(e) amounts adjusted under (f) (§ 601-a cost of living 2013-2017): 8,000 / 16,050 / 11,200 / 8,000; dependent 3,100
   let std : Int :=
-    if boolField h "claimedAsDependent" then 3100
+    if TaxKernel.K.«claimedAsDependent».bool h then 3100
     else if status == "MFJ" then 16050 else if status == "HOH" then 11200 else 8000
   -- § 616 (a): $1,000 for each dependent (IRC § 151 (c))
   let exemp : Int := 1000 * hh.children.length
   -- § 601 (e): resident / nonresident status (determined before § 612(b)(43) addback)
-  let a0 := (match h.getObjValD "adults" with | Json.arr xs => xs.toList | _ => []).head?.getD Json.null
-  let resident : Bool := boolField h "nyResident" (boolField h "resident" true) && !boolField h "nonresident"
-    && (a0.getObjValD "resident") != Json.bool false && (a0.getObjValD "taxResident") != Json.bool false
+  let a0 := (match h.getObjValD TaxKernel.K.«adults».name with | Json.arr xs => xs.toList | _ => []).head?.getD Json.null
+  let resident : Bool := TaxKernel.K.«nyResident».bool h (TaxKernel.K.«resident».bool h true) && !TaxKernel.K.«nonresident».bool h
+    && (a0.getObjValD TaxKernel.K.«resident».name) != Json.bool false && (a0.getObjValD TaxKernel.K.«taxResident».name) != Json.bool false
   -- USC-US-ST-b007e415: N.Y. Tax Law §§ 606(kkk), 863, 612(b)(43) (IT-653 & IT-225 code A-219):
   --   direct owner's refundable NY PTET credit and mandatory federal AGI addback.
   -- USC-US-ST-a755103d: N.Y. Tax Law §§ 620(b), 612(b)(43) (IT-112-R & IT-225 code A-220):
@@ -689,20 +692,20 @@ def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
   let regular := nyRecaptureTax y status nyAgi ti
   let tax := regular
   let wagesSe : Int := hh.adults.foldl (fun s p => s + p.wages + p.selfEmployment) 0
-  let src : Int := intField h "nySourceIncome" (intField h "nySourceWages" wagesSe)
+  let src : Int := TaxKernel.K.«nySourceIncome».int h (TaxKernel.K.«nySourceWages».int h wagesSe)
   let allocDenom : Int := if hasPtet then nyAgi else agi
   let due : Int := if resident || allocDenom ≤ 0 then tax else divR .down (tax * max 0 (min src allocDenom)) allocDenom
   -- § 620 & § 620(b): resident credit for income tax (and substantially similar PTET) of another state
   let ost : Int :=
     if ostPtet == 0 then
-      let ostInc : Int := min (pos (intField h "otherStateIncome" agi)) (pos agi)
-      if !resident || agi ≤ 0 then 0 else min (pos (intField h "otherStateTaxPaid")) (divR .down (due * ostInc) agi)
+      let ostInc : Int := min (pos (TaxKernel.K.«otherStateIncome».int h agi)) (pos agi)
+      if !resident || agi ≤ 0 then 0 else min (pos (TaxKernel.K.«otherStateTaxPaid».int h)) (divR .down (due * ostInc) agi)
     else
       let ostSrc : Int := getI "otherStateSourceIncome" (getI "otherStateIncome" nyAgi)
       let ostInc : Int := min (pos ostSrc) (pos nyAgi)
       if !resident || nyAgi ≤ 0 then 0
       else min (pos (getI "otherStateTaxPaid") + ostPtet) (divR .down (due * ostInc) nyAgi)
-  let dep := boolField h "claimedAsDependent"
+  let dep := TaxKernel.K.«claimedAsDependent».bool h
   -- § 606 (b): household credit (nonrefundable, after the § 620 credit); not for a dependent of another taxpayer
   let joint : Bool := status == "MFJ" || status == "HOH"
   let nEx : Int := (if status == "MFJ" then 2 else 1) + hh.children.length
@@ -721,7 +724,7 @@ def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
   let lowEarn : Int := earns.foldl min (earns.headD 0)
   let nQual : Nat := (hh.children.filter (fun c => c.age < 13)).length
   let care : Int := if !resident || y ≥ 2026 || status == "MFS" then 0
-    else divR .down (fedCare2025 agi (intField h "childCareExpenses") nQual lowEarn * nyCarePctBp agi) 10000
+    else divR .down (fedCare2025 agi (TaxKernel.K.«childCareExpenses».int h) nQual lowEarn * nyCarePctBp agi) 10000
   -- § 606 (d) (1): earned income credit, 30 % of the federal credit (IT-215 line 11 "rate 30% (.30)"), reduced by the
   -- household credit allowed (IT-215 lines 13-16: min(household credit, tax less § 620 credit)); refundable (§ 606 (d) (2))
   let fedE : Int := if !resident then 0 else pos ((fedEitc? g g.raw).getD 0)
@@ -730,9 +733,9 @@ def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
   -- dependent, FAGI ≤ 18,000, property value ≤ 85,000, not public housing, average monthly adjusted rent ≤ 450;
   -- line 18 = 25 % of adjusted rent + real property taxes; no credit if FAGI × Table 1 rate ≥ line 18; Table A (65+) / B
   let fagi : Int := pos agi
-  let rent : Int := pos (intField h "nyAdjustedRent" (intField h "rentPaid"))
-  let rentMonths : Int := max 1 (intField h "rentMonths" 12)
-  let rptLine18 : Int := divR .down (rent * 25) 100 + pos (intField h "propertyTaxPaid")
+  let rent : Int := pos (TaxKernel.K.«nyAdjustedRent».int h (TaxKernel.K.«rentPaid».int h))
+  let rentMonths : Int := max 1 (TaxKernel.K.«rentMonths».int h 12)
+  let rptLine18 : Int := divR .down (rent * 25) 100 + pos (TaxKernel.K.«propertyTaxPaid».int h)
   let rptRate : Int := if fagi ≤ 3000 then 35 else if fagi ≤ 5000 then 40 else if fagi ≤ 7000 then 45
     else if fagi ≤ 9000 then 50 else if fagi ≤ 11000 then 55 else if fagi ≤ 14000 then 60 else 65
   let senior : Bool := filers.any (fun a => a.age ≥ 65) || hh.children.any (fun c => c.age ≥ 65)
@@ -741,14 +744,14 @@ def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
        else if fagi ≤ 11000 then 230 else if fagi ≤ 14000 then 200 else 150)
     else (if fagi ≤ 5000 then 75 else if fagi ≤ 9000 then 70 else if fagi ≤ 14000 then 60 else 50)
   let rptOk : Bool := resident && !dep && fagi ≤ 18000 && rptLine18 > 0
-    && intField h "propertyValue" 0 ≤ 85000 && !boolField h "publicHousing"
+    && TaxKernel.K.«propertyValue».int h 0 ≤ 85000 && !TaxKernel.K.«publicHousing».bool h
     && divR .down rent rentMonths ≤ 450 && divR .down (fagi * rptRate) 1000 < rptLine18
   let rpt : Int := if rptOk then rptAmt else 0
   -- § 606 (t): college tuition credit (IT-272 2025), full-year residents, not a dependent; tuition per student capped at
   -- 10,000 (one student unless `nyTuitionByStudent` lists the amounts); under 5,000: lesser of the total and 200; else 4 %
-  let tuitList : List Int := match h.getObjValD "nyTuitionByStudent" with
+  let tuitList : List Int := match h.getObjValD TaxKernel.K.«nyTuitionByStudent».name with
     | Json.arr xs => xs.toList.map (fun j => match j.getInt? with | .ok n => n | _ => 0)
-    | _ => [pos (intField h "tuitionPaid")]
+    | _ => [pos (TaxKernel.K.«tuitionPaid».int h)]
   let tuit : Int := isum (tuitList.map (fun t => min (pos t) 10000))
   let tuitCr : Int := if !resident || dep || tuit ≤ 0 then 0 else if tuit < 5000 then min tuit 200 else divR .down (tuit * 4) 100
   -- § 606 (d) (6): noncustodial parent EIC (IT-209 2025, Schedule A), in place of the § 606 (d) (1) credit when greater.
@@ -758,10 +761,10 @@ def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
   -- qualifying child (single phase-out, lines 18-24) and 2.5 × the federal EIC with no qualifying child (joint column for
   -- MFJ, lines 25-31), from the federal EIC tables of the year; not reduced by the household credit; refundable.
   let ncEarn : Int := isum earns
-  let ncInv : Int := pos (intField h "interest") + pos (intField h "dividends") + pos (intField h "capitalGains")
+  let ncInv : Int := pos (TaxKernel.K.«interest».int h) + pos (TaxKernel.K.«dividends».int h) + pos (TaxKernel.K.«capitalGains».int h)
   let ncLimit : Int := if y ≥ 2026 then TaxCode26.Individual.D.eicInvestmentLimit else TaxCode.Individual.D.eicInvestmentLimit
   let ncEic : Int :=
-    if !resident || !boolField h "nyNoncustodialParent" || ncEarn ≤ 0 || ncInv > ncLimit
+    if !resident || !TaxKernel.K.«nyNoncustodialParent».bool h || ncEarn ≤ 0 || ncInv > ncLimit
       || !(filers.all (fun a => a.age ≥ 18)) || (y != 2025 && y != 2026) then 0
     else
       let w : Nat → Bool → Int := fun k j => if y ≥ 2026 then TaxCode26.Individual.D.eicWorksheet k j ncEarn (pos agi)
@@ -771,22 +774,22 @@ def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
   -- N.Y. Tax Law § 606(eee) (tax.ny.gov/star/types.htm, eligibility.htm, fetched 2026-12-04):
   -- STAR property tax credit (2026): primary residence homeowners with income ≤ $500,000 (Basic STAR, first $30,000 full value)
   -- or age 65+ with income ≤ $110,750 (Enhanced STAR, 2026-2027 school year). Guarded strictly to y == 2026.
-  let starEligBasic : Bool := y == 2026 && resident && boolField h "homeowner" && boolField h "primaryResidence" && agi ≤ 500000
-  let starEligEnh : Bool := starEligBasic && senior && agi ≤ 110750 && (hasKey h "nyEnhancedStarExemption" || boolField h "enhancedStar")
+  let starEligBasic : Bool := y == 2026 && resident && TaxKernel.K.«homeowner».bool h && TaxKernel.K.«primaryResidence».bool h && agi ≤ 500000
+  let starEligEnh : Bool := starEligBasic && senior && agi ≤ 110750 && (TaxKernel.K.«nyEnhancedStarExemption».has h || TaxKernel.K.«enhancedStar».bool h)
   let starBase : Int :=
-    if starEligEnh && hasKey h "nyEnhancedStarExemption" then
-      min (pos (intField h "homeValue" (pos (intField h "nyEnhancedStarExemption")))) (pos (intField h "nyEnhancedStarExemption"))
+    if starEligEnh && TaxKernel.K.«nyEnhancedStarExemption».has h then
+      min (pos (TaxKernel.K.«homeValue».int h (pos (TaxKernel.K.«nyEnhancedStarExemption».int h)))) (pos (TaxKernel.K.«nyEnhancedStarExemption».int h))
     else
-      min (pos (intField h "homeValue" 30000)) 30000
+      min (pos (TaxKernel.K.«homeValue».int h 30000)) 30000
   let starCr : Int :=
     if !starEligBasic then 0
-    else if hasKey h "nyStarCreditAmount" then
-      if boolField h "enhancedStar" && !(senior && agi ≤ 110750) then 0
-      else pos (intField h "nyStarCreditAmount")
-    else if hasKey h "schoolTaxRateBp" then
-      divR .down (starBase * pos (intField h "schoolTaxRateBp")) 10000
-    else if hasKey h "schoolTaxRateMills" then
-      divR .down (starBase * pos (intField h "schoolTaxRateMills")) 1000
+    else if TaxKernel.K.«nyStarCreditAmount».has h then
+      if TaxKernel.K.«enhancedStar».bool h && !(senior && agi ≤ 110750) then 0
+      else pos (TaxKernel.K.«nyStarCreditAmount».int h)
+    else if TaxKernel.K.«schoolTaxRateBp».has h then
+      divR .down (starBase * pos (TaxKernel.K.«schoolTaxRateBp».int h)) 10000
+    else if TaxKernel.K.«schoolTaxRateMills».has h then
+      divR .down (starBase * pos (TaxKernel.K.«schoolTaxRateMills».int h)) 1000
     else 0
   [charge .pit "New York State personal income tax" (if hasPtet then nyAgi else agi) (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + eicUsed + rpt + tuitCr + nyPtetCr + starCr) (refundable := true) (level := .state)
     (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (IT-201-I 2025 / IT-2105-I 2026 worksheets), § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and § 606 (d) earned income credit (30 % of federal, less household credit; IT-215 2025), § 606 (e) real property tax credit (IT-214; heat-inclusion rent factors as input `nyAdjustedRent`, six-month residence not modelled) and (t) college tuition credit (IT-272; itemized-deduction alternative not modelled); (d) (6) noncustodial parent EIC (IT-209, input `nyNoncustodialParent`); STAR and other § 606 credits not modelled")] ++ mctmtCharges g ++ nyAdditionalCharges g
@@ -816,6 +819,7 @@ def mctmtZoneRate (newRules : Bool) (zone : Nat) (q : Int) : Int :=
   else if !newRules || q ≤ 2500000 then (if zone == 1 then 600 else 340)
   else (if zone == 1 then 895 else 635)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard mctmtZoneRate true 1 450000 == 600
 #guard mctmtZoneRate true 2 200000 == 55
 #guard mctmtZoneRate true 1 200000 == 55
@@ -831,8 +835,8 @@ private def mctmtExemptEmployerTypes : List String :=
    "eligibleLibrary", "localGovZone2"]
 
 def mctmtEmployerCharges (g : CanonGlobal) : List Charge :=
-  let c := g.raw.getObjValD "company"
-  match c.getObjVal? "nyMctmt" with
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  match c.getObjVal? TaxKernel.K.«nyMctmt».name with
   | .ok m =>
     let y := g.year
     -- N.Y. Tax Law § 801(a)(1) (tax.ny.gov/bus/mctmt/emp.htm, sha256 cc70c38a4a23f3fd):
@@ -840,10 +844,10 @@ def mctmtEmployerCharges (g : CanonGlobal) : List Charge :=
     -- greater than $312,500." Combined Zone 1 + Zone 2 quarterly payroll (TY 2026).
     -- Conditions: year == 2026 (modelled); NYS-withholding employer (input context); z1Payroll/z2Payroll or
     -- z1Quarters/z2Quarters (modelled); statutory exempt employers & Zone 1/2 local gov rules (modelled).
-    if y == 2026 && (hasK m "z1Payroll" || hasK m "z2Payroll" || hasK m "z1Quarters" || hasK m "z2Quarters") then
-      let empType := strField m "employerType"
-      let isLocalGov := (["localGov", "localGovernment"] : List String).contains empType || boolField m "localGovEmployer"
-      let baseExempt : Bool := boolField m "statutoryExemptEmployer"
+    if y == 2026 && (TaxKernel.K.«z1Payroll».has m || TaxKernel.K.«z2Payroll».has m || TaxKernel.K.«z1Quarters».has m || TaxKernel.K.«z2Quarters».has m) then
+      let empType := TaxKernel.K.«employerType».str m
+      let isLocalGov := (["localGov", "localGovernment"] : List String).contains empType || TaxKernel.K.«localGovEmployer».bool m
+      let baseExempt : Bool := TaxKernel.K.«statutoryExemptEmployer».bool m
         || (mctmtExemptEmployerTypes.filter (· != "localGovZone2")).contains empType
       if baseExempt then
         [flatCharge .sscEmployer "New York MCTMT (employer payroll)" 0 (level := .state)
@@ -853,14 +857,14 @@ def mctmtEmployerCharges (g : CanonGlobal) : List Charge :=
           match m.getObjVal? k with
           | .ok (.arr a) => a.toList.map (fun j => match j with | .num n => pos (numToInt n) | _ => 0)
           | _ =>
-            if hasK m "quarter" then [pos (intField m fb)]
+            if TaxKernel.K.«quarter».has m then [pos (intField m fb)]
             else List.replicate 4 (pos (intField m fb))
         let z1s := readQs "z1Quarters" "z1Payroll"
         let z2s := readQs "z2Quarters" "z2Payroll"
         let n := max z1s.length z2s.length
         let z1p := z1s ++ List.replicate (n - z1s.length) 0
         let z2p := z2s ++ List.replicate (n - z2s.length) 0
-        let lgZ1 : Bool := isLocalGov || boolField m "localGovZone1" || empType == "localGovZone1"
+        let lgZ1 : Bool := isLocalGov || TaxKernel.K.«localGovZone1».bool m || empType == "localGovZone1"
         let lgZ2Ex : Bool := isLocalGov || empType == "localGovZone2"
         let taxes : List Int := (z1p.zip z2p).map fun (z1, z2) =>
           if z1 + z2 ≤ 312500 then 0
@@ -872,33 +876,33 @@ def mctmtEmployerCharges (g : CanonGlobal) : List Charge :=
         [flatCharge .sscEmployer "New York MCTMT (employer payroll)" (isum taxes) (level := .state)
           (statute := s!"N.Y. Tax Law § 801(a)(1)(C)/(D) (combined Zone 1 + Zone 2 quarterly payroll > $312,500; z1={z1p}, z2={z2p}: tax {taxes}); TY {y}")]
     else
-    let county := strField m "county" 
-    let zNum : Int := if hasK m "zone" then intField m "zone" else if y == 2026 then intField m "mctdZone" else 0
+    let county := TaxKernel.K.«county».str m 
+    let zNum : Int := if TaxKernel.K.«zone».has m then TaxKernel.K.«zone».int m else if y == 2026 then TaxKernel.K.«mctdZone».int m else 0
     let zone : Nat :=
       if zNum == 1 || (["Bronx", "Kings", "New York", "Queens", "Richmond"] : List String).contains county then 1
       else if zNum == 2 || (["Dutchess", "Nassau", "Orange", "Putnam", "Rockland", "Suffolk", "Westchester"] : List String).contains county then 2
       else 0
     if zone == 0 then [] else
-    let empType := if y == 2026 then strField m "employerType" else ""
+    let empType := if y == 2026 then TaxKernel.K.«employerType».str m else ""
     let isLocalGov := (["localGov", "localGovernment"] : List String).contains empType
-    let isExempt : Bool := y == 2026 && (boolField m "statutoryExemptEmployer"
+    let isExempt : Bool := y == 2026 && (TaxKernel.K.«statutoryExemptEmployer».bool m
       || mctmtExemptEmployerTypes.contains empType || (isLocalGov && zone == 2))
     if isExempt then
       [flatCharge .sscEmployer "New York MCTMT (employer payroll)" 0 (level := .state)
         (statute := s!"N.Y. Tax Law § 800(b) (exempt employer: {if empType == "" then "statutoryExemptEmployer" else empType}, zone {zone}); TY {y}")]
     else
-    let localGovZ1 : Bool := y == 2026 && zone == 1 && (boolField m "localGovZone1" || isLocalGov || empType == "localGovZone1")
+    let localGovZ1 : Bool := y == 2026 && zone == 1 && (TaxKernel.K.«localGovZone1».bool m || isLocalGov || empType == "localGovZone1")
     let exemptPay : Int :=
       if y == 2026 then
-        pos (intField m "usAgencyPayroll") + pos (intField m "unPayroll") +
-        pos (intField m "interstateCompactPayroll") + pos (intField m "federalCreditUnionPayroll") +
-        pos (intField m "householdWages") + pos (intField m "eligibleSchoolLibraryPayroll")
+        pos (TaxKernel.K.«usAgencyPayroll».int m) + pos (TaxKernel.K.«unPayroll».int m) +
+        pos (TaxKernel.K.«interstateCompactPayroll».int m) + pos (TaxKernel.K.«federalCreditUnionPayroll».int m) +
+        pos (TaxKernel.K.«householdWages».int m) + pos (TaxKernel.K.«eligibleSchoolLibraryPayroll».int m)
       else 0
-    let qs : List Int := match m.getObjVal? "quarters" with
+    let qs : List Int := match m.getObjVal? TaxKernel.K.«quarters».name with
       | .ok (.arr a) => a.toList.map (fun j => match j with | .num n => numToInt n | _ => 0)
       | _ =>
-        if y == 2026 && hasK m "quarter" then [pos (intField m "quarterlyPayroll")]
-        else List.replicate 4 (pos (intField m "quarterlyPayroll"))
+        if y == 2026 && TaxKernel.K.«quarter».has m then [pos (TaxKernel.K.«quarterlyPayroll».int m)]
+        else List.replicate 4 (pos (TaxKernel.K.«quarterlyPayroll».int m))
     let taxes : List Int := qs.zipIdx.map fun (q, i) =>
       let newRules : Bool := y ≥ 2026 || (y == 2025 && i ≥ 2)
       let adjQ : Int := pos (pos q - exemptPay)
@@ -915,41 +919,41 @@ art. 24-B §§ 868, 869 (city PTET of an electing city partnership or city resid
 art. 24-A: 3.876 % from 2022). Company key `nyPtet`: `elected` (a timely § 861 (c) election), `taxableIncome`,
 `nycElected`, `nycTaxableIncome`. The owners' credits (§ 606 (kkk); NYC) are not on the company line. -/
 def ptetCharges (g : CanonGlobal) : List Charge :=
-  let c := g.raw.getObjValD "company"
-  match c.getObjVal? "nyPtet" with
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  match c.getObjVal? TaxKernel.K.«nyPtet».name with
   | .ok m =>
     -- N.Y. Tax Law § 862(c)-(d) (2026): electing resident S corporation (all shareholders NY residents) includes
     -- all items of income/gain/loss/deduction (worldwide); electing standard S corporation includes NY-source share.
-    let sCorpMode : Bool := g.year ≥ 2026 && boolField m "sCorp" && pos (intField m "taxableIncome") == 0 && pos (intField m "income") > 0
+    let sCorpMode : Bool := g.year ≥ 2026 && TaxKernel.K.«sCorp».bool m && pos (TaxKernel.K.«taxableIncome».int m) == 0 && pos (TaxKernel.K.«income».int m) > 0
     let elected : Bool :=
-      if sCorpMode && (m.getObjVal? "elected").toOption.isNone then true else boolField m "elected"
+      if sCorpMode && (m.getObjVal? TaxKernel.K.«elected».name).toOption.isNone then true else TaxKernel.K.«elected».bool m
     let ti : Int :=
       if sCorpMode then
-        let inc := pos (intField m "income")
-        if boolField m "allShareholdersNyResidents" then inc
-        else divR .down (inc * min 100 (pos (intField m "nySourceSharePct"))) 100
-      else pos (intField m "taxableIncome")
+        let inc := pos (TaxKernel.K.«income».int m)
+        if TaxKernel.K.«allShareholdersNyResidents».bool m then inc
+        else divR .down (inc * min 100 (pos (TaxKernel.K.«nySourceSharePct».int m))) 100
+      else pos (TaxKernel.K.«taxableIncome».int m)
     let st : Int :=
       if ti ≤ 2000000 then divR .down (ti * 685) BP
       else if ti ≤ 5000000 then 137000 + divR .down ((ti - 2000000) * 965) BP
       else if ti ≤ 25000000 then 426500 + divR .down ((ti - 5000000) * 1030) BP
       else 2486500 + divR .down ((ti - 25000000) * 1090) BP
-    let city : Int := if elected && boolField m "nycElected" then divR .down (pos (intField m "nycTaxableIncome") * 3876) 100000 else 0
+    let city : Int := if elected && TaxKernel.K.«nycElected».bool m then divR .down (pos (TaxKernel.K.«nycTaxableIncome».int m) * 3876) 100000 else 0
     (if !elected then [] else
       [flatCharge .cit "New York pass-through entity tax" st (level := .state)
-        (statute := s!"N.Y. Tax Law §§ 861 (annual election), 862(a),(c)-(d) ({if sCorpMode then (if boolField m "allShareholdersNyResidents" then "electing resident S corp worldwide" else "electing standard S corp NY-source") ++ " " else ""}pass-through entity taxable income {ti})")])
+        (statute := s!"N.Y. Tax Law §§ 861 (annual election), 862(a),(c)-(d) ({if sCorpMode then (if TaxKernel.K.«allShareholdersNyResidents».bool m then "electing resident S corp worldwide" else "electing standard S corp NY-source") ++ " " else ""}pass-through entity taxable income {ti})")])
     ++ (if city == 0 then [] else
       [flatCharge .cit "New York City pass-through entity tax" city (level := .local)
         (statute := "N.Y. Tax Law §§ 868 (election with the art. 24-A election), 869 (3.876 %)")])
   | _ =>
     -- N.Y. Tax Law §§ 860(h)(2)-(3), 861, 862 (2025-2026): electing resident S corporation includes all
     -- shareholder items (worldwide income); electing standard S corporation includes NY-source share.
-    if (g.year == 2025 || g.year == 2026) && strField c "usState" == "NY" && boolField c "sCorp"
-      && ((c.getObjVal? "allShareholdersNyResidents").toOption.isSome
-          || (c.getObjVal? "nySourceSharePct").toOption.isSome) then
-      let inc := pos (intField c "income")
-      let resScorp := boolField c "allShareholdersNyResidents"
-      let pct := max 0 (min 100 (intField c "nySourceSharePct" 100))
+    if (g.year == 2025 || g.year == 2026) && TaxKernel.K.«usState».str c == "NY" && TaxKernel.K.«sCorp».bool c
+      && ((c.getObjVal? TaxKernel.K.«allShareholdersNyResidents».name).toOption.isSome
+          || (c.getObjVal? TaxKernel.K.«nySourceSharePct».name).toOption.isSome) then
+      let inc := pos (TaxKernel.K.«income».int c)
+      let resScorp := TaxKernel.K.«allShareholdersNyResidents».bool c
+      let pct := max 0 (min 100 (TaxKernel.K.«nySourceSharePct».int c 100))
       let ti := if resScorp then inc else divR .halfUp (inc * pct) 100
       let st : Int :=
         if ti ≤ 2000000 then divR .down (ti * 685) BP
@@ -979,20 +983,20 @@ def fdmC (r : Int) : Int :=
   else if r ≤ 1000000000 then 100000 else 200000
 
 def art9aCharges (g : CanonGlobal) : List Charge :=
-  let c := g.raw.getObjValD "company"
-  match c.getObjVal? "ny9A" with
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  match c.getObjVal? TaxKernel.K.«ny9A».name with
   | .ok m =>
     let y := g.year
-    let rec' := pos (intField m "nyReceipts")
-    let sCorp := boolField m "sCorp"
-    let bib := pos (intField m "businessIncomeBase")
+    let rec' := pos (TaxKernel.K.«nyReceipts».int m)
+    let sCorp := TaxKernel.K.«sCorp».bool m
+    let bib := pos (TaxKernel.K.«businessIncomeBase».int m)
     let a : Int := divR .down (bib * (if bib > 5000000 && y ≥ 2021 && y ≤ 2029 then 725 else 650)) BP
-    let b : Int := if boolField m "smallBusiness" || y ≥ 2030 then 0 else min 5000000 (divR .down (pos (intField m "capitalBase") * 1875) 1000000)
+    let b : Int := if TaxKernel.K.«smallBusiness».bool m || y ≥ 2030 then 0 else min 5000000 (divR .down (pos (TaxKernel.K.«capitalBase».int m) * 1875) 1000000)
     let tax : Int := if sCorp then fdmS rec' else max a (max b (fdmC rec'))
-    let county := strField m "county"
+    let county := TaxKernel.K.«county».str m
     let inMctd : Bool := (["Bronx", "Kings", "New York", "Queens", "Richmond", "Dutchess", "Nassau", "Orange", "Putnam",
       "Rockland", "Suffolk", "Westchester"] : List String).contains county
-    let share : Int := intField m "mctdShareBp" (if inMctd then 10000 else 0)
+    let share : Int := TaxKernel.K.«mctdShareBp».int m (if inMctd then 10000 else 0)
     let mta : Int := if sCorp || y < 2024 then 0 else divR .down (tax * min 10000 (pos share) * 30) 1000000
     [flatCharge .cit "New York corporation franchise tax (art. 9-A)" tax (level := .state)
       (statute := s!"N.Y. Tax Law § 210 (1) {if sCorp then "(B), (d) (1) (A) (S corporation fixed dollar minimum)" else s!"(A): highest of (a) {a}, (b) {b}, (d) (1) (D) {fdmC rec'}"}; New York receipts {rec'}")]
@@ -1001,7 +1005,7 @@ def art9aCharges (g : CanonGlobal) : List Charge :=
         (statute := s!"N.Y. Tax Law § 209-B (1) (a): 30 % of the art. 9-A tax attributable to the MCTD ({share} bp)")])
   | _ => []
 
-def companyCharges (g : CanonGlobal) : List Charge := mctmtEmployerCharges g ++ ptetCharges g ++ art9aCharges g ++ nyArt9And33ChargesFrom g.year (g.raw.getObjValD "company")
+def companyCharges (g : CanonGlobal) : List Charge := mctmtEmployerCharges g ++ ptetCharges g ++ art9aCharges g ++ nyArt9And33ChargesFrom g.year (g.raw.getObjValD TaxKernel.K.«company».name)
 
 /-- Tax Law art. 31 real estate transfer taxes on a household's conveyance: purchases[] with `kind` "realEstate", `region`
 "NY" or "NYC" (a city of one million or more), `amount` (consideration), `residential`, `nyRole` ("grantee", the default,
@@ -1011,15 +1015,15 @@ $1.25 for each $500 in the city when residential consideration is $3,000,000 or 
 1.25 % / 2.25 % / 2.5 % / 2.75 % / 2.9 % of residential consideration of 2, 3, 5, 10, 15, 20, 25 million or more. REIT
 transfers (§ 1402 (b)) and the lien exclusion are not modelled. -/
 def transferCharges (g : CanonGlobal) : List Charge :=
-  let ps : List Json := match g.raw.getObjValD "purchases" with | .arr a => a.toList | _ => []
+  let ps : List Json := match g.raw.getObjValD TaxKernel.K.«purchases».name with | .arr a => a.toList | _ => []
   ps.zipIdx.flatMap fun (p, i) =>
-    let reg := strField p "region"
-    if strField p "kind" != "realEstate" || !(reg == "NY" || reg == "NYC") then [] else
-    let c := pos (intField p "amount")
+    let reg := TaxKernel.K.«region».str p
+    if TaxKernel.K.«kind».str p != "realEstate" || !(reg == "NY" || reg == "NYC") then [] else
+    let c := pos (TaxKernel.K.«amount».int p)
     let city := reg == "NYC"
-    let res := boolField p "residential"
+    let res := TaxKernel.K.«residential».bool p
     let units := (c + 499) / 500
-    if strField p "nyRole" == "grantor" then
+    if TaxKernel.K.«nyRole».str p == "grantor" then
       let add : Bool := city && ((res && c ≥ 3000000) || (!res && c ≥ 2000000))
       let t := if c ≤ 500 then 0 else divR .down (units * (200 + (if add then 125 else 0))) 100
       [charge .transactions "New York real estate transfer tax (grantor)" c id (fun _ => t) (event := s!"purchase {i + 1}") (level := .state)

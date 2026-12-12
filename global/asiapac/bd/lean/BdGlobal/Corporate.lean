@@ -1,4 +1,7 @@
 import BdGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Bangladesh: annual company income assessment and nonresident withholding
@@ -50,6 +53,9 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 2000, statute := "ITA 2023 s. 119 (1); Withholding Rules 2024 (SRO 161) rule 5 (1) Table item 10: royalty, licence fee, intangibles (20 %)" },
       { kind := .services, rateBp := 2000, statute := "ITA 2023 s. 119 (1); Withholding Rules 2024 (SRO 161) rule 5 (1) Table items 1, 3, 8: advisory, professional and technical services, management services (20 %)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 
 
 /-- FA2026 s160(1)-(2), Schedule2 Part1 ঘ(6), AY2026-27/2027-28:
@@ -90,7 +96,7 @@ def cit (co : Company) : CorpRegime :=
 def citStatute : String := "ITA2023; FA2026 s160(1)-(2), Schedule2 Part1 ঘ(1)(ক)-(ঘ): ordinary/public, bank/finance, tobacco-manufacturing and mobile-operator company classes; assessment years2026-27 through2030-31; annual declared taxable profit"
 
 /- G-gft2-BD (30 Nov 2026). Finance Act 2026 (Act 96 of 2026, 30 June 2026) s. 91 substitutes ITA 2023 s. 163
-("অগ্রিম কর, চূড়ান্ত কর এবং টার্নওভার ট্যাক্স"; bdlaws.minlaw.gov.bd).
+("অগ্রিম কর, চূড়ান্ত কর এবং টার্নওভার ট্যাক্স"; bdlaws.minlaw.gov.bd, held `exchange/law/BD/bd_fa2026_s91_adj23.html`).
 s. 163 (6): "যেকোনো ব্যক্তির ব্যবসা বা পেশা হইতে আয়ের উপর প্রদেয় কর, নিম্নবর্ণিত সারণিতে উল্লিখিত টার্নওভার কর (turnover tax)
 অপেক্ষা কম হইলে, মুনাফা বা লোকসান নির্বিশেষে, ব্যবসা বা পেশার গ্রস প্রাপ্তির উপর, নিম্নবর্ণিত সারণিতে উল্লিখিত হারে টার্নওভার কর
 (turnover tax) প্রযোজ্য হইবে": tobacco products manufacturer 3 %, carbonated or sweetened beverage manufacturer 2.5 %,
@@ -167,16 +173,16 @@ Seventh Schedule 1(a), both years: "কোম্পানি, ব্যক্ত
 ১৫% (পনেরো শতাংশ)". Section 70(2) separates business and capital losses.
 An explicit confirmed assessed-base override handles tax/book valuation, eligible losses
 and exemptions; it is not a condition for the ordinary 15% rate. Raw disposal valuation
-is not derived. Source/year/condition evidence: and
+is not derived. Source/year/condition evidence: owners/BD/CAPITAL_GAIN_INPUT.md and
 AUDIT_RESPONSE.md; official schedule 27 August 2026 p55, SHA256
 76e80c2dc0b0eb08938a464df97eb3eed7ddbfde011dd53b465a7c8277f3f95a. -/
 def shareCapitalInput (g : CanonGlobal) : Option (Int × Int) :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   match optionalInt co "shareGain" with
   | none => none
   | some bookGain =>
     if companyNonresident g && bookGain != 0 then none else
-    if boolField co "bdCapitalGainBaseConfirmed" then
+    if TaxKernel.K.«bdCapitalGainBaseConfirmed».bool co then
       match co.getObjValAs? Int "shareGain", co.getObjValAs? Int "bdTaxableShareGain" with
       | .ok book, .ok taxBase => if taxBase < 0 then none else some (book, taxBase)
       | _, _ => none
@@ -191,7 +197,7 @@ assessment remains unsupported on both keys until the taxpayer class and its
 year-specific schedule are established. No capital exemption is inferred.
 Ordinary assessed income and non-individual dividends remain separate.
 Official FA2026 Gazette30June2026 pp53-55/124; source/hash, year limits and
-conditions-/
+conditions: owners/BD/ENTITY_TYPES.md. -/
 def institutionCapitalUnsupported (g : CanonGlobal) : Bool :=
   privateEducation g.company && match shareCapitalInput g with
     | some (bookGain, taxBase) => bookGain != 0 || taxBase != 0
@@ -219,7 +225,7 @@ Official schedule27Aug2026 pp49/56, SHA256
 76e80c2dc0b0eb08938a464df97eb3eed7ddbfde011dd53b465a7c8277f3f95a.
 Sources, year checks, required facts and limitations: owners/BD/DIVIDEND_INPUT.md. -/
 def dividendInput (g : CanonGlobal) : Option (Int × Int × Int) :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let gross := g.company.dividendsReceived
   if companyNonresident g || gross <= 0 then none else
   match optionalInt co "bdDividendBookExpenses",
@@ -227,7 +233,7 @@ def dividendInput (g : CanonGlobal) : Option (Int × Int × Int) :=
         optionalInt co "bdTaxedDividendRedistribution" with
   | some bookExpenses, some allowedExpenses, some redistributed =>
     if bookExpenses < 0 || allowedExpenses < 0 || redistributed < 0 || redistributed > gross then none else
-    let exempt := if boolField co "bdDistributorSeparateDividendAccount" then redistributed else 0
+    let exempt := if TaxKernel.K.«bdDistributorSeparateDividendAccount».bool co then redistributed else 0
     let base := gross - exempt - allowedExpenses
     if base < 0 then none else some (gross, bookExpenses, base)
   | _, _, _ => none
@@ -286,6 +292,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if decide (0 < g.company.turnover) then ["s163(6) turnover tax (FA2026 s91): turnover read as gross receipts; the excluded businesses, the 0.2 % rate for a manufacturer's first 3 years, the carry-forward of the excess and the reduction for exempt receipts are not distinguished"] else []) ++
   ["annual company rates applied to declared taxable profit; merchant-bank rates, mobile-operator transfer-year IPO rebate, and sector surcharges including the separate tobacco-business-income surcharge not modelled; the declared bank/insurer/finance-company class uses calendar income years; subsidiary status, short accounting periods and approved alternative accounting years are not modelled"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wht.amount { kind := .dividend, amount := 1000, toCompany := false } == 300
 #guard wht.amount { kind := .interest, amount := 1000 } == 200
 #guard (citAnnual { profit := 1000000 }).due == 275000

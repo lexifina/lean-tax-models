@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Home-sale occasional-gain relief, 2025 and 2026
 
@@ -9,7 +11,7 @@ exclusivamente el vendedor"; direct sold-home mortgage payment provable.
 ET300: actual fixed-asset possession two years or more and final fiscal cost.
 ET314: "quince por ciento (15%)". UVT2025/2026 original Res193/2024 and238/2025
 art1 give49799/52374. National Colombia. Official URLs, dates, hashes, Spanish
-and every condition: candidate15 and SOURCES.json.
+and every condition: owners/CO/FIXES.md candidate15 and SOURCES.json.
 
 disposals[].coHomeSaleScopeConfirmed declares ONE ordinary resident natural
 taxpayer and ONE actually owned habitational fixed asset, statutory realization
@@ -37,7 +39,7 @@ declared gain and does not change canonical inputs. Other families are preserved
 namespace CoGlobal.HomeSaleExemption
 open TaxKernel TaxKernel.Global Lean
 
-def record (g : CanonGlobal) : Json := ((arrField g.raw "disposals")[0]?).getD Json.null
+def record (g : CanonGlobal) : Json := ((TaxKernel.K.«disposals».arr g.raw)[0]?).getD Json.null
 
 def integerField (j : Json) (key : String) : Option Int :=
   match j.getObjVal? key with
@@ -62,11 +64,11 @@ def affected (g : CanonGlobal) : Bool :=
     g.disposals.any (fun d => d.kind == .home && d.mainHome && d.heldMonths >= 24)
 
 def scopeValid (m : GlobalModel) (g : CanonGlobal) : Bool :=
-  affected g && boolField (record g) "coHomeSaleScopeConfirmed" &&
+  affected g && TaxKernel.K.«coHomeSaleScopeConfirmed».bool (record g) &&
     g.entity == .household && g.household.adults.length == 1 &&
     (m.route g).adults.length == 1 &&
-    ((g.household.raw.getObjVal? "year").toOption.isNone || g.household.year == g.year) &&
-    (arrField g.raw "disposals").size == 1 &&
+    ((g.household.raw.getObjVal? TaxKernel.K.«year».name).toOption.isNone || g.household.year == g.year) &&
+    (TaxKernel.K.«disposals».arr g.raw).size == 1 &&
     match g.disposals with
     | [d] => d.kind == .home && d.mainHome && !d.listed && d.person == 0 &&
       d.proceeds > 0 && d.heldMonths >= 24 &&

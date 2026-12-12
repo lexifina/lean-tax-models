@@ -2,7 +2,7 @@ import BiGlobal.ExciseValues
 
 /-!
 Burundi national annual environmental levy on household vehicles, calendar2026.
-Held official laws, hashes, French quotations and conditions
+Held official laws, hashes, French quotations and conditions: owners/BI/VEHICLE_LAW.md.
 Loi1/09du31December2025 arts109/252; Loi1/10du30June2026 arts114/277.
 Handwritten country extension. Uses the existing vehicle facts, with no new selector.
 -/
@@ -64,7 +64,7 @@ def validatedDue (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) : Option Int :=
   if rawFactsSupported v j then annualDue g v else none
 
 def statute : String :=
-  "Loi1/09du31December2025 arts109/252, effective1January2026; Loi1/10du30June2026 arts114/277, effective1July2026: same annual environmental levy and electric exemption; household vehicles held the full year"
+  "Loi1/09du31December2025 arts109/252, effective1January2026; Loi1/10du30June2026 arts114/277, effective1July2026: same annual environmental levy and electric exemption; household vehicles held the full year; owners/BI/VEHICLE_LAW.md"
 
 def family : Family :=
   { name := "5200 Redevance annuelle environnementale des véhicules", covers := [.useOfGoods],

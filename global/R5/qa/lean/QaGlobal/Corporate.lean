@@ -1,10 +1,13 @@
 import TaxKernel.Global2
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Qatar 2025: income tax on companies (1200) and final withholding on non-residents
 
-Source: Income Tax Law No. 24 of 2018 (MoJ Al Meezan text, as amended):
+Source: Income Tax Law No. 24 of 2018 (MoJ Al Meezan text, as amended; `law/law-2018-24_income_tax.txt`):
 * art. 9: "يكون سعر الضريبة (10%) عشرة بالمائة من الدخل الخاضع للضريبة"; art. 9(2): final withholding "بنسبة (5%)" on
   royalties, interest, commissions and services performed in Qatar paid to non-residents without a permanent
   establishment.
@@ -17,13 +20,19 @@ Source: Income Tax Law No. 24 of 2018 (MoJ Al Meezan text, as amended):
 namespace QaGlobal
 open TaxKernel TaxKernel.Global R5Common
 
-def exemptShareBp (g : CanonGlobal) : Int := max 0 (min BP (intField g.raw "exemptShareBp"))
+def exemptShareBp (g : CanonGlobal) : Int := max 0 (min BP (TaxKernel.K.«exemptShareBp».int g.raw))
 def incomeTax : CorpRegime := { name := "الضريبة على الدخل", sched := Schedule.flat 1000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem incomeTax_valid : TaxKernel.Global.CorpRegime.wf incomeTax = true := by decide
 
 def wht : Wht :=
   { name := "الاستقطاع من المنبع",
     rules := [.royalty, .interest, .services].map (fun k => { kind := k, rateBp := 500, statute := "ITL 24/2018 art. 9(2) (5 %, final)" })
       ++ [WhtRule.zero .dividend "ITL 24/2018 art. 4(8): dividends paid out of profits taxed under this Law (or exempt) are exempt; art. 9(2) lists no dividends"] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 /-- Kernel 2.1 `CorpRule`: CIT on the share not exempt (`exemptShareBp` read as the complement). -/
 def qaRule : CorpRule := { regime := incomeTax, shareKey := "exemptShareBp", shareComplement := true }
@@ -38,6 +47,7 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
   corpInputsUnread g false true false true
   ++ (if g.entity == .company then ["domestic minimum top-up tax (Pillar Two, 2025 amendment) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard incomeTax.citTax { profit := 1000000 } == 100000
 #guard wht.amount { kind := .royalty, amount := 100000 } == 5000
 #guard wht.amount { kind := .dividend, amount := 100000 } == 0

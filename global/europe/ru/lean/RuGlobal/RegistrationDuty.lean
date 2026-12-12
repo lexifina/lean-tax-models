@@ -5,7 +5,7 @@ import TaxKernel.Global.Years
 The last paragraph requires «округляется до полных 100 рублей в меньшую сторону».
 176-FZ2(57)(a), paragraph17, and8(2): effective1January2025; 275-FZ2(4)
 applies its revised base rules from that date. Source and scope:
-No additional liability or relief. -/
+owners/RU/REGISTRATION_DUTY_SOURCE.md. No additional liability or relief. -/
 namespace RuGlobal.RegistrationDuty
 open TaxKernel TaxKernel.Global
 

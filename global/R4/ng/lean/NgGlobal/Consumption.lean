@@ -1,11 +1,14 @@
 import R4Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# Nigeria 2025: VAT (5111) and excises (5121) (generated from `R4/specs/ng.json`)
+# Nigeria 2025: VAT (5111) and excises (5121) (generated from `R4/specs/ng.json` by `R4/tools/gen_country.py`)
 
-Historical generated-path source note (qualified2025 path below uses subsequently read signed Acts). No usable 2025 text for these headings: only Finance Act OCR fragments (2019-2023) are held; the 2025 consolidations (CITA, VAT Act) and the Nigeria Tax Act 2025 are not. (CIT): Finance Act 2019 (official gazette, firs.gov.ng/wp-content/uploads/2021/02/finance-act-2019-official-gazette-1.pdf, archived copy) and Finance Act 2021 (firs.gov.ng/wp-content/uploads/2022/04/Finance-Act-2021-Gazetted.pdf, archived copy), OCR (tesseract eng); Finance Act 2020 and 2023 OCR already; Finance Act 2023 Part III amends CITA s. 14, 32, 34, 37 and the Second Schedule only. Finance Act 2022 not held (flagged). The Nigeria Tax Act 2025 applies from 2026. FIRS public notice on withholding tax (archived copy of firs.gov.ng PUBLIC-NOTICE-ON-WHT-3.pdf, PDF dated 2015-06-10) section 3 'Prevailing tax rates for WHT payments' (CITA Cap. C21 and the WHT regulations; final tax for non-residents). Deduction of Tax at Source (Withholding) Regulations 2024, gazette copy (14 pages).
+Historical generated-path source note (qualified2025 path below uses subsequently read signed Acts). No usable 2025 text for these headings: only Finance Act OCR fragments (2019-2023) are held; the 2025 consolidations (CITA, VAT Act) and the Nigeria Tax Act 2025 are not. Pass 9 (CIT): Finance Act 2019 (official gazette, firs.gov.ng/wp-content/uploads/2021/02/finance-act-2019-official-gazette-1.pdf via an archived copy) and Finance Act 2021 (firs.gov.ng/wp-content/uploads/2022/04/Finance-Act-2021-Gazetted.pdf via an archived copy), OCR (tesseract eng) in `R4/fetch/ng9/` (SHA256SUMS); Finance Act 2020 and 2023 OCR already held (`world/B02-g20/ng/law/`); Finance Act 2023 Part III amends CITA s. 14, 32, 34, 37 and the Second Schedule only. Finance Act 2022 not held (flagged). The Nigeria Tax Act 2025 applies from 2026. Thirteenth pass: FIRS public notice on withholding tax (an archived copy of firs.gov.ng PUBLIC-NOTICE-ON-WHT-3.pdf, PDF dated 2015-06-10; `R4/fetch/p13/ng_wht_notice.pdf`) section 3 'Prevailing tax rates for WHT payments' (CITA Cap. C21 and the WHT regulations; final tax for non-residents). Fourteenth pass: Deduction of Tax at Source (Withholding) Regulations 2024, gazette copy (14 pages) saved as `R4/fetch/p14/ng_wht_regs2024.pdf`.
 
-Finance Act 2020 (OCR) s. 42: "Substitute for section 4 of the Act, a new section '4': 'Rate of tax. 4. The tax shall be computed at the rate of 7.5% with effect from 1 February 2020, on the value of all goods and services, except that goods and services listed under Part III of the First Schedule to this Act shall be taxed at zero rate.'" Finance Act 2023 Part IX amends ss. 7, 14 and 16 only. The Nigeria Tax Act 2025 applies from 1 January 2026. the FA 2021 (and FA 2022, if any) were not held.
+Finance Act 2020 (OCR) s. 42: "Substitute for section 4 of the Act, a new section '4': 'Rate of tax. 4. The tax shall be computed at the rate of 7.5% with effect from 1 February 2020, on the value of all goods and services, except that goods and services listed under Part III of the First Schedule to this Act shall be taxed at zero rate.'" Finance Act 2023 Part IX amends ss. 7, 14 and 16 only. The Nigeria Tax Act 2025 applies from 1 January 2026. Grade B: the FA 2021 (and FA 2022, if any) were not held.
 
 
 -/
@@ -18,6 +21,9 @@ def vatX : Vat :=
     threshold := 0,
     classOf := fun gd => match gd with
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatX_valid : TaxKernel.Global.Vat.wf vatX = true := by decide
 
 def vatLegacy : Family := R4.vatFamily vatX "Value Added Tax Act Cap. V1 LFN 2004 s. 4 as substituted by the Finance Act 2020 s. 42 (7,5 % from 1 February 2020); Finance Act 2023 Part IX (ss. 22-24) does not amend s. 4; Finance Act 2021 not held"
 
@@ -42,8 +48,8 @@ def ngDate (date : String) : Bool :=
   | _ => false
 
 def ngLineDate (line : Lean.Json) (g : CanonGlobal) : String :=
-  let date := strField line "date"
-  if date == "" then strField g.raw "date" else date
+  let date := TaxKernel.K.«date».str line
+  if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def ngRate (good : Good) (sub : String) : Option Int :=
   match good, sub with
@@ -58,50 +64,50 @@ def ngRate (good : Good) (sub : String) : Option Int :=
   | _, _ => none
 
 def ngBasketActive (g : CanonGlobal) : Bool :=
-  (arrField g.raw "consumption").any (fun line => (strField line "sub").startsWith "ng")
+  (TaxKernel.K.«consumption».arr g.raw).any (fun line => (TaxKernel.K.«sub».str line).startsWith "ng")
 
 def ngBasketAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) => do
     let line := (raw[i]?).getD Lean.Json.null
-    if s.amount < 0 || boolField line "imported" false || !ngDate (ngLineDate line g) then none else
-    let bp ← ngRate s.good (strField line "sub")
+    if s.amount < 0 || TaxKernel.K.«imported».bool line false || !ngDate (ngLineDate line g) then none else
+    let bp ← ngRate s.good (TaxKernel.K.«sub».str line)
     some (divR .down (s.amount*bp) (BP+bp))
 
 def ngBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && ngDate (strField g.raw "date") && (ngBasketAmounts g).all (·.isSome)
+  g.year == 2025 && ngDate (TaxKernel.K.«date».str g.raw) && (ngBasketAmounts g).all (·.isSome)
 
 def ngBusinessActive (g : CanonGlobal) : Bool :=
-  (strField (g.raw.getObjValD "company") "vatRegime").startsWith "ng"
+  (TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)).startsWith "ng"
 
 def ngSmall (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  let actual := intField co "vatActualAnnualTaxableSupplies" (-1)
-  let expected := intField co "vatExpectedAnnualTaxableSupplies" (-1)
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let actual := TaxKernel.K.«vatActualAnnualTaxableSupplies».int co (-1)
+  let expected := TaxKernel.K.«vatExpectedAnnualTaxableSupplies».int co (-1)
   -- VAT Act Cap. V1 s. 15(1)-(2) as substituted by Finance Act 2019 s. 38 and amended by FA 2021 s. 32:
   -- threshold is taxable supplies "either singularly or cumulatively in any calendar year, is N25,000,000 or more";
   -- prior/declared actual = 0 with a single supply < N25,000,000 remains below N25,000,000 (2025; repealed 1.1.2026 by NTA 2025 s. 195(j)).
-  strField co "vatRegime" == "ngSmall2025"
+  TaxKernel.K.«vatRegime».str co == "ngSmall2025"
   && actual >= 0 && expected >= actual && actual < 25000000 && expected < 25000000
   && isum (g.company.sales.map (·.net)) < 25000000
-  && boolField co "vatNoPriorRegistrationLiability" false
-  && boolField co "vatNoVoluntaryRegistration" false
-  && !boolField co "vatLiabilityEstablished" false
-  && !boolField co "vatUpstreamPetroleum" true
+  && TaxKernel.K.«vatNoPriorRegistrationLiability».bool co false
+  && TaxKernel.K.«vatNoVoluntaryRegistration».bool co false
+  && !TaxKernel.K.«vatLiabilityEstablished».bool co false
+  && !TaxKernel.K.«vatUpstreamPetroleum».bool co true
 
 def ngBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) => do
     let line := (raw[i]?).getD Lean.Json.null
     if s.net < 0 || s.exported || !ngDate (ngLineDate line g) then none else
-    let bp ← ngRate s.good (strField line "sub")
+    let bp ← ngRate s.good (TaxKernel.K.«sub».str line)
     some (if ngSmall g then 0 else divR .down (s.net*bp) BP)
 
 def ngBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  g.year == 2025 && ngDate (strField g.raw "date") && boolField co "vatDomesticResident" false
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
-  && (ngSmall g || (strField co "vatRegime" == "ngLiable2025" && boolField co "vatLiabilityEstablished" false))
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  g.year == 2025 && ngDate (TaxKernel.K.«date».str g.raw) && TaxKernel.K.«vatDomesticResident».bool co false
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
+  && (ngSmall g || (TaxKernel.K.«vatRegime».str co == "ngLiable2025" && TaxKernel.K.«vatLiabilityEstablished».bool co false))
   && (ngBusinessAmounts g).all (·.isSome)
 
 def ngStatute : String := "VATAct4/15/46/FirstSchedule asFA2019ss38/46/47,FA2020ss42/44/45,FA2021s32,FA2023s25;selected2025qualifiedfacts https://lirs.gov.ng/assets/docs/FINANCEACT.pdf ; https://lirs.gov.ng/assets/docs/Finance-Act-2021-Gazetted.pdf"
@@ -124,12 +130,32 @@ def vat : Family :=
 
 
 -- the standard rate as printed: 7.5 % inside a tax-inclusive 10750
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatX.embedded { good := .other, amount := 10750 } == 750
 
 def consumptionNotes (g : CanonGlobal) : List String :=
   (if (ngBasketActive g && !ngBasketReady g) || (ngBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !ngBusinessReady g) then
-    ["5111 incomplete: explicit qualified2025 domestic facts, established liability or complete small-status facts required; dates/inputcredits/nonresidentcollection/other schedules unresolved"] else []) ++
+    ["5111 grade C: explicit qualified2025 domestic facts, established liability or complete small-status facts required; dates/inputcredits/nonresidentcollection/other schedules unresolved"] else []) ++
   if g.consumption.isEmpty || (ngBasketActive g && ngBasketReady g) then [] else
   ["First Schedule Part I/II exemptions (basic food items, medical and pharmaceutical products, books, educational materials, ...) and Part III zero-rated items are not applied: the schedules were not read", "excises not modelled: only Finance Act OCR fragments (2019-2023) are held; the 2025 consolidations (CITA, VAT Act) and the Nigeria Tax Act 2025 are not"]
 
 end NgGlobal
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: Gregorian calendar, 2025 is not a leap year; month lengths 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31; dates are YYYY-MM-DD as the input schema documents)
+#guard (NgGlobal.ngDate "2025-01-31") && !(NgGlobal.ngDate "2025-01-32")
+#guard (NgGlobal.ngDate "2025-02-28") && !(NgGlobal.ngDate "2025-02-29")
+#guard (NgGlobal.ngDate "2025-03-31") && !(NgGlobal.ngDate "2025-03-32")
+#guard (NgGlobal.ngDate "2025-04-30") && !(NgGlobal.ngDate "2025-04-31")
+#guard (NgGlobal.ngDate "2025-05-31") && !(NgGlobal.ngDate "2025-05-32")
+#guard (NgGlobal.ngDate "2025-06-30") && !(NgGlobal.ngDate "2025-06-31")
+#guard (NgGlobal.ngDate "2025-07-31") && !(NgGlobal.ngDate "2025-07-32")
+#guard (NgGlobal.ngDate "2025-08-31") && !(NgGlobal.ngDate "2025-08-32")
+#guard (NgGlobal.ngDate "2025-09-30") && !(NgGlobal.ngDate "2025-09-31")
+#guard (NgGlobal.ngDate "2025-10-31") && !(NgGlobal.ngDate "2025-10-32")
+#guard (NgGlobal.ngDate "2025-11-30") && !(NgGlobal.ngDate "2025-11-31")
+#guard (NgGlobal.ngDate "2025-12-31") && !(NgGlobal.ngDate "2025-12-32")
+-- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
+#guard !(NgGlobal.ngDate "2025-13-01") && !(NgGlobal.ngDate "2025-01-00")
+-- B1 helper tests: end

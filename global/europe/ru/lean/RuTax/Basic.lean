@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Russia: налог на доходы физических лиц (Tax Code part two, chapter 23), tax resident, 2025
 
-Statutes read:
+Statutes read (files in `ru/law/`):
 * Federal Law of 12.07.2024 No. 176-FZ (kremlin.ru/acts/bank/50837, pages 1-12, the official text as published), art. 2
   item 36: new art. 224 (1) "13 процентов - если сумма налоговых баз, указанных в пункте 21 статьи 210 … равна 2,4
   миллиона рублей или менее; 312 тысяч рублей и 15 процентов … превышающей 2,4 миллиона рублей … не более 5 миллионов;
@@ -16,7 +17,7 @@ Statutes read:
   actual.pravo.gov.ru t=69196): art. 218 (1) 4 "1 400 рублей - на первого ребенка"; "Налоговый вычет производится на
   каждого ребенка в возрасте до 18 лет"; "Налоговый вычет действует до месяца, в котором доход налогоплательщика,
   исчисленный нарастающим итогом с начала налогового периода … превысил" the limit.
-The consolidated chapter 23 was not read; provisions outside these two laws are flagged.
+The consolidated chapter 23 was not read (pravo.gov.ru timed out); provisions outside these two laws are flagged.
 Unit: individual (each parent claims the child deduction). Employees pay no social insurance contributions in Russia
 (insurance contributions are the insurer's, Tax Code ch. 34): not read here, so employeeSocial = 0 is flagged.
 -/
@@ -27,10 +28,17 @@ open TaxKernel
 /-- art. 224 (1) (176-FZ): the scale for the art. 210 (2.1) bases (wages and other main income). -/
 def sched : Schedule :=
   Schedule.ofList [(0, 1300), (2400000, 1500), (5000000, 1800), (20000000, 2000), (50000000, 2200)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- art. 224 (1.1): the scale for the art. 210 (6) bases (dividends, securities). -/
 def schedInv : Schedule := Schedule.ofList [(0, 1300), (2400000, 1500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem schedInv_valid : TaxKernel.Schedule.wf schedInv = true := by decide
+
 /- The fixed sums printed in art. 224 (1) ("312 тысяч", "702 тысячи", "3402 тысячи", "9402 тысячи") are the band sums. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.ticks 2400000 = 312000 * BP ∧ sched.ticks 5000000 = 702000 * BP ∧
   sched.ticks 20000000 = 3402000 * BP ∧ sched.ticks 50000000 = 9402000 * BP
 #guard schedInv.ticks 2400000 = 312000 * BP
@@ -54,7 +62,7 @@ def out (c : Canon) : Out :=
   let kids := c.childrenUnder 18
   let rows := (c.adults.zip (List.range n)).map fun (a, i) =>
     -- НК РФ ст.221(1): professional costs are capped at that adult's business income.
-    -- Held official versions and scope
+    -- Held official versions and scope: owners/RU/EXCHANGE_IT_LOSS_SOURCE.md.
     let main := a.wages + pos a.selfEmployment + share c.rentalIncome i
     let ded := min main (childDeduction main kids)
     -- Tax Code214(2)-(3),225(1.1): the dividend base is separate, both2025/2026.
@@ -84,6 +92,7 @@ def out (c : Canon) : Out :=
        "self-employment taxed in the main base (special regimes such as НПД not modelled)"])
 
 def country : Country := { code := "RU", name := "Russia (НДФЛ, tax resident)", currency := "RUB", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

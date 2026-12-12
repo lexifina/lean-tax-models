@@ -21,6 +21,7 @@ def pension : Contribution := Contribution.flatCapped "pension" 800 90000
 def personTax (inc : Int) : Int :=
   let ti := taxableAfter (allowance.amount inc) inc
   sched.tax Rule.unitDown ti
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

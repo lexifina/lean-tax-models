@@ -1,4 +1,5 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
 
 /-!
 # TaxKernel.Global2.Benefits (2.18.0, 2026-11-24): benefits a model computes from the whole entity
@@ -75,24 +76,27 @@ def GlobalModel.withBenefits (m : GlobalModel) (rs : List BenefitRule) : GlobalM
       if hasBenefitCarrier c then
         let carrier := (c.raw.getObjVal? benefitKey).toOption.getD Json.null
         let j := m.pit args (stripBenefitCarrier c)
-        let items := (carrier.getObjVal? "items").toOption.getD (Json.arr #[])
-        (j.setObjVal! "benefits" (Lean.toJson (jInt j "benefits" + jInt carrier "total"))).setObjVal!
-          "familyBenefits" items
+        let items := (carrier.getObjVal? TaxKernel.K.«items».name).toOption.getD (Json.arr #[])
+        (j.setObjVal! TaxKernel.K.«benefits».name (Lean.toJson (jInt j TaxKernel.K.«benefits».name + jInt carrier TaxKernel.K.«total».name))).setObjVal!
+          TaxKernel.K.«familyBenefits».name items
       else m.pit args c }
 
 /-- The kernel version of this part (printed by nothing; the exes keep their version strings). -/
 def kernelVersionBenefits : String := "TaxKernel 2.18.0 (2026-11-24)"
 
 namespace GlobalModel
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem withBenefits_route_none (m : GlobalModel) (rs : List BenefitRule) (g : CanonGlobal)
     (h : benefitItems rs g = []) : (m.withBenefits rs).route g = m.route g := by
   simp [withBenefits, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem withBenefits_pit_plain (m : GlobalModel) (rs : List BenefitRule) (args : List String) (c : Canon)
     (h : hasBenefitCarrier c = false) : (m.withBenefits rs).pit args c = m.pit args c := by
   simp [withBenefits, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Absent by default**: on an entity where no rule applies (and whose input does not use the reserved key), the
 wrapped model gives exactly the model's output (every field: charges, benefits, pit line, notes). -/
 theorem withBenefits_computeGlobal (m : GlobalModel) (rs : List BenefitRule) (args : List String) (g : CanonGlobal)
@@ -103,12 +107,14 @@ theorem withBenefits_computeGlobal (m : GlobalModel) (rs : List BenefitRule) (ar
   simp only [computeGlobal, pitChargesFor, hr, hp]
   rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- No rule, no change. -/
 theorem withBenefits_nil (m : GlobalModel) (args : List String) (g : CanonGlobal)
     (hk : hasBenefitCarrier (m.route g) = false) :
     (m.withBenefits []).computeGlobal args g = m.computeGlobal args g :=
   withBenefits_computeGlobal m [] args g (by simp [benefitItems]) hk
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A company-only entity never gets items. -/
 theorem benefitItems_companyOnly (rs : List BenefitRule) (g : CanonGlobal) (h : g.companyOnly = true) :
     benefitItems rs g = [] := by
@@ -139,18 +145,21 @@ private def gCo : CanonGlobal := { gLow with id := "c", entity := .company }
 private def run (g : CanonGlobal) : OutGlobal := (toy.withBenefits [assetsTest]).computeGlobal [] g
 
 -- no assets: the rule does not apply; the output is the model's, byte for byte
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (run gNone).toJson.compress == (toy.computeGlobal [] gNone).toJson.compress
 #guard (run gNone).benefits == 100
 -- assets 800: 100 from the 1.x line + 50; the PIT model never sees the carrier key
 #guard (run gLow).benefits == 150
-#guard (run gLow).pit.getObjValD "sawKey" == Lean.toJson false
-#guard ((run gLow).pit.getObjValD "familyBenefits").compress ==
+#guard (run gLow).pit.getObjValD TaxKernel.K.«sawKey».name == Lean.toJson false
+#guard ((run gLow).pit.getObjValD TaxKernel.K.«familyBenefits».name).compress ==
   "[{\"amount\":50,\"name\":\"test pension\",\"statute\":\"Toy Act s. 1\"}]"
 -- the charges are the model's
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (run gLow).total == (toy.computeGlobal [] gLow).total
 -- assets 5000: the rule applies with 0
 #guard (run gHigh).benefits == 100
 -- a company-only entity: no benefits
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (run gCo).benefits == 0
 #guard benefitNotes [assetsTest] gLow == []
 

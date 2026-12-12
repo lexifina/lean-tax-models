@@ -2,17 +2,17 @@ import SkGlobal.Pit
 import TaxKernel.Global2
 
 /-!
-# SK 2025: Property family not reached (incomplete)
+# SK 2025: Property family not reached (grade C)
 
-* 4400 Real-estate transfer and stamp duties (no real-estate transfer tax (absence not yet cited)): tried not read; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
-* 4100 Recurrent property tax (zákon 582/2004 Z. z. (daň z nehnuteľností, Bratislava)): tried not read; would unlock: the act and the reference municipality's 2025 rate (registry choice)
+* 4400 Real-estate transfer and stamp duties (no real-estate transfer tax (absence not yet cited)): tried not read in the P5 pass; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
+* 4100 Recurrent property tax (zákon 582/2004 Z. z. (daň z nehnuteľností, Bratislava)): tried not read in the P5 pass; would unlock: the act and the reference municipality's 2025 rate (registry choice)
 
-* **4400 not levied (cited)**: PwC Worldwide Tax Summaries, Slovak Republic, Corporate - Other taxes, accessed 2025-06-13 (archived copy): transfer tax / stamp duty on property or shares: none (small administrative fees only) (PwC WWTS Corporate - Other taxes, 2025-06-13 (archived copy))
+* **4400 not levied (cited, pass 6, grade B)**: PwC Worldwide Tax Summaries, Slovak Republic, Corporate - Other taxes, accessed 2025-06-13 (an archived copy; `law/pwc_corpother_wb2025.txt`): transfer tax / stamp duty on property or shares: none (small administrative fees only) (PwC WWTS Corporate - Other taxes, 2025-06-13 (an archived copy))
 
-* **4100 Recurrent property tax (incomplete)**: zákon 582/2004 Z. z. (daň z nehnuteľností, Bratislava): daň z nehnuteľností (zákon 582/2004 Z. z.): per-m2 rates set by each municipality; area inputs are not in the model ((PwC WWTS 2025 captures on disk))
+* **4100 Recurrent property tax (pass 6 note, grade C)**: zákon 582/2004 Z. z. (daň z nehnuteľností, Bratislava): daň z nehnuteľností (zákon 582/2004 Z. z.): per-m2 rates set by each municipality; area inputs are not in the model (pass 6 note (PwC WWTS 2025 captures on disk))
 
 
-## 4100 Daň zo stavieb a daň z bytov (local-tax framework pass, framework (local rate input))
+## 4100 Daň zo stavieb a daň z bytov (local-tax framework pass, grade B, framework (local rate input))
 Source: EC Taxes in Europe Database (TEDB), tax 559, situation 01/01/2025 (rest-api/tax/rate and legalBase, harvested 2026-11-21).
 * rate: 'Tax on constructions: EUR 0.033 per every square metre of built-up area the tax administrator (municipality) may increase or decrease the tax rate, although it may not exceed 10 times the lowest annual tax rate set by a tax administrator. ... Apartment tax: EUR 0.033 per each square metre ...'
 * worked case: flat of 80 m² at an example 0,50 EUR/m²: 40 EUR
@@ -46,6 +46,7 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   lfw4100P0.unknown g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((lfw4100P0.charges (lfwG "{\"id\":\"h\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"home\",\"value\":200000,\"areaM2\":80}],\"localRates\":{\"propertyTax\":{\"rate\":0.5,\"source\":\"worked case (example rate, not a decision)\",\"date\":\"2025-01-01\",\"municipality\":\"(case input)\"}}}")).map (·.due)) == [40]
 #guard (lfw4100P0.charges (lfwG "{\"id\":\"h\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"home\",\"value\":200000,\"areaM2\":80}]}")).isEmpty
 

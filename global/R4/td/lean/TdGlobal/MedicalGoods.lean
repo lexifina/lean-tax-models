@@ -1,11 +1,13 @@
 import TdGlobal.EventYear
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TdGlobal.MedicalGoods
 open Lean TaxKernel TaxKernel.Global
 
 private def tariff (row : Json) : String :=
-  let value := (row.getObjVal? "hs").toOption
+  let value := (row.getObjVal? TaxKernel.K.«hs».name).toOption
   let text := (value.bind (·.getStr?.toOption)).getD ((value.bind (·.getNat?.toOption)).map toString |>.getD "")
   (hsNormalize text).getD ""
 
@@ -17,7 +19,7 @@ private def entries : List (String × List String) :=
 
 def relevant (row : Json) : Bool :=
   let code := tariff row
-  code.startsWith "293712" || entries.any fun (heading, names) => code.startsWith (heading.take 6).toString || names.contains (strField row "sub")
+  code.startsWith "293712" || entries.any fun (heading, names) => code.startsWith (heading.take 6).toString || names.contains (TaxKernel.K.«sub».str row)
 
 private def supports (heading code : String) : Bool :=
   if code == heading then true else

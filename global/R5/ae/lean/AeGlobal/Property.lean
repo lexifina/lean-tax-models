@@ -4,17 +4,17 @@ import R5Common
 /-!
 # United Arab Emirates 2025: Dubai municipality housing fee (4100), model emirate Dubai
 
-Secondary-source sweep (2026-11-22), (guide facts; the Dubai Local Order on the fee was not read):
+Secondary-source sweep (2026-11-22), grade B (guide facts; the Dubai Local Order on the fee was not read):
 PwC Worldwide Tax Summaries, United Arab Emirates, Individual - Other taxes, section on municipal or property tax, last
-reviewed 26 August 2025 (copy of 2025-10-21): most emirates charge a municipal
+reviewed 26 August 2025 (an archived copy 2025-10-21, `law/pwc_ae_indother_wb20251021.txt`): most emirates charge a municipal
 fee by reference to the annual rental value, generally on the tenant; in Dubai it is 5 % of the annual rental value for
 residential property (the housing fee, paid by the tenant, or by the owner where there is no tenant) and 5 % for commercial
-property (market fees, paid by the owner). Deloitte UAE Highlights 2025 (updated June 2025)
+property (market fees, paid by the owner). Deloitte UAE Highlights 2025 (updated June 2025, `law/deloitte_ae_2025.txt`)
 confirms a municipality fee on rentals in certain emirates, varying by emirate (no rate).
 Model (Dubai, as the 4400 entry): a tenant household pays 5 % of its rent (basket line `rent`, taken as the rent paid,
 the fee outside it); an owner-occupied home pays 5 % of its annual rental value (kernel 2.8 `LocalTax`, base
 `.annualValue [.home]`, default Dubai 5 % with the guide as source; another emirate's home needs its own declared rate
-under `localRates.propertyTax`, else incomplete). Let property (`realEstate`): the tenant pays if residential and the owner
+under `localRates.propertyTax`, else grade C). Let property (`realEstate`): the tenant pays if residential and the owner
 if commercial; the use is not an input: listed, not charged. Other emirates' fees (Abu Dhabi, Sharjah, ...) not modelled.
 -/
 
@@ -43,10 +43,11 @@ def property : Family :=
 def propertyUnsupported (g : CanonGlobal) : List String :=
   housingFeeOwner.unknown g ++
   (if g.assets.any (·.kind == .realEstate) then
-    ["4100 Dubai municipal fees on let property: residential (tenant pays) or commercial (owner pays 5 %): the use is not an input, not charged (incomplete part)"] else []) ++
+    ["4100 Dubai municipal fees on let property: residential (tenant pays) or commercial (owner pays 5 %): the use is not an input, not charged (grade C part)"] else []) ++
   (if g.assets.any (·.kind == .home) || g.consumption.any (·.good == .rent) then
     ["4100 municipal fees of emirates other than Dubai not modelled (model emirate Dubai; a home in another emirate needs a declared localRates.propertyTax)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxAt .percent 120000 5 1 == 6000
 
 end AeGlobal

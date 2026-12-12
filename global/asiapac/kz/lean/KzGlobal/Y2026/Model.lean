@@ -22,19 +22,20 @@ import KzGlobal.Y2026.Req100Env639Cat23
 /-!
 # Kazakhstan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-214-VIII, in force 2026-01-01).
+Research: `y2026/research/kz.json` (new Tax Code of 18 July 2025 No. 214-VIII, in force 2026-01-01). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/kz_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x) | unknown (incomplete): standard deduction and МРП 2026 not read |
+| PIT (1.x) | unknown (grade C): standard deduction and МРП 2026 not read |
 | 5111 НДС, 5121 акцизы | changed: 16 %, medicines 5 %; business VAT and excises C |
 | 1200 corporate | changed family: КПН 20 % kept; 25 % list and withholding C |
-| all other families | unknown (incomplete) |
-| PIT (1.x) | changed: Tax Code 2025 art. 363, 403; MRP 4 325 (OPV/VOSMS, dividend exemptions not read) | `Y2026.Pit` |
+| all other families | unknown (grade C) |
+| PIT (1.x) | changed (builder 3): Tax Code 2025 art. 363, 403; MRP 4 325 (B: OPV/VOSMS, dividend exemptions not read) | `Y2026.Pit` |
 | 1100 dividends | changed: 5 % to 230 000 МРП (994 750 000), 15 % above | `Y2026.Capital` |
-| 5121 акцизы | changed: ст. 537 п. 6 spirits 2 805, wine 38, beer 99, filter cigarettes 18 051 per 1000 | `Y2026.Consumption` |
-| 1200 withholding | changed: ст. 682 п. 1 interest 10 %, dividends to >= 25 % holders 5 % to 230 000 МРП | `Y2026.Consumption` |
-| 2200 employer contributions | changed: ОПВР 3.5 % (Social Code art. 251), СО and ОСМС unchanged | `Y2026.Social` |
+| 5121 акцизы | changed (builder 6, a reviewer kz 2): ст. 537 п. 6 spirits 2 805, wine 38, beer 99, filter cigarettes 18 051 per 1000 | `Y2026.Consumption` |
+| 1200 withholding | changed (builder 6, a reviewer kz 4): ст. 682 п. 1 interest 10 %, dividends to >= 25 % holders 5 % to 230 000 МРП | `Y2026.Consumption` |
+| 2200 employer contributions | changed (builder 6, a reviewer kz 11): ОПВР 3.5 % (Social Code art. 251), СО and ОСМС unchanged | `Y2026.Social` |
 | 1200, 4100, 5111, 5120, 5121, 5200 additions | 30 Nov 2026: oil MET (ст. 778 п. 1 подп. 1)), excess profit tax (ст. 800-808), ст. 337 п. 2 подп. 13), PE net-income tax (ст. 689), bulk wine (ст. 537 п. 6 стр. 10-11), environmental fee (ст. 639-640), foreign e-commerce VAT (ст. 826-827), legal persons' property and land tax (ст. 590-592, 577-579, 582-583), on their inputs only | `Y2026.Subsoil` |
 -/
 
@@ -59,7 +60,7 @@ def familyYear (n : String) : FamilyYear :=
   | "2200 employer social contributions" => .replace [SinglePayment.social26]
   | "3000 social tax" => .replace [KzGlobal.Y2026.Social.socTaxF26]
   | "4100 recurrent taxes on immovable property" =>
-    .same "Tax Code of 18.07.2025 No. 214-VIII (in force 1.1.2026) art. 602 (1): the same 16-band schedule as Tax Code 2017 art. 531 (1) (0.05 % to 2 m ... 0.75 % to 450 m, 2 946 600 + 2 % above 450 m) (old.adilet text)"
+    .same "Tax Code of 18.07.2025 No. 214-VIII (in force 1.1.2026) art. 602 (1): the same 16-band schedule as Tax Code 2017 art. 531 (1) (0.05 % to 2 m ... 0.75 % to 450 m, 2 946 600 + 2 % above 450 m) (old.adilet text, workB/fetch/kz/tc2025.html.txt; reviewer M, A)"
   | "5123 customs import duty (WTO IDB 2025)" => .replace ((KzGlobal.model.families.filter (·.name == "5123 customs import duty (WTO IDB 2025)")).map fun f =>
       { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
           { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
@@ -71,15 +72,16 @@ def plan : YearPlan :=
     pit := .line (fun args c => (Pit.k26.computeWith args c).toJson) Pit.evidence,
     families := familyYear,
     extra := (Subsoil.extra.filter (fun f => f.name != Subsoil.propertyTax.name && f.name != Subsoil.landTaxFamily.name && f.name != Subsoil.envFee.name)) ++ [Req36Prop592.family, Req37Land579.family, Req38Veh830.family, Req48Ukm538.family, Req60Osms820.family, Req67CondoLand583.family, Req68Div370.family, Req71Env640.family, Req83Env639.family, Req93Env639Water.family, Req98Map232.family, Req99Met781.family, Req100Env639Cat23.family, SinglePayment.family],
-    absent := [{ oecd := .wealth, why := "Not levied in 2026: not levied in 2026: Tax Code of 18 July 2025 No. 214-VIII (in force 1 Jan 2026; old.adilet.zan.kz text) art. 201 lists every tax: corporate and individual income tax, VAT, excise, rent tax on exports, subsoil taxes, social tax" },
-               { oecd := .estate, why := "Not levied in 2026: not levied in 2026: Tax Code of 18 July 2025 No. 214-VIII (in force 1 Jan 2026; old.adilet.zan.kz text) art. 201 lists every tax: corporate and individual income tax, VAT, excise, rent tax on exports, subsoil taxes, social tax" },
-               { oecd := .transactions, why := "Taxes on property transfers: not levied in 2026: Налоговый кодекс РК (2025) ст. 22 п. 2 and ст. 201 п. 1 (taxes: CIT, PIT, VAT, excise, export rent tax, subsoil-user taxes, social, vehicle, land, property, gambling business). The state duty for notarising contracts alienating real estate or vehicles (Tax Code 2025 art. 667 (1) 1)-3), e.g. \"другим лицам – 7 МРП;\") and the registration fees (art. 615 (1): \"Ставки регистрационных сборов определяются в размере, кратном месячному расчетному показателю (далее по тексту настоящей главы – МРП)\") are fixed amounts in MRP per act, not set by the transaction value (one step at a value of 30 MRP): charges for a service, not taxes in the OECD sense (a fee is a tax only when clearly out of proportion to the service), so heading 4400 holds no tax (old.adilet.zan.kz text)" }],
-    notes := ["Kazakhstan 2026: kernel 2.10.0 dated model; family statuses in KzGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .wealth, why := "Not levied in 2026: not levied in 2026: Tax Code of 18 July 2025 No. 214-VIII (in force 1 Jan 2026; old.adilet.zan.kz text, workB/fetch/kz/tc2025.html.txt) art. 201 lists every tax: corporate and individual income tax, VAT, excise, rent tax on exports, subsoil taxes, social tax,  (reviewer D2, A)" },
+               { oecd := .estate, why := "Not levied in 2026: not levied in 2026: Tax Code of 18 July 2025 No. 214-VIII (in force 1 Jan 2026; old.adilet.zan.kz text, workB/fetch/kz/tc2025.html.txt) art. 201 lists every tax: corporate and individual income tax, VAT, excise, rent tax on exports, subsoil taxes, social tax,  (reviewer D2, A)" },
+               { oecd := .transactions, why := "Taxes on property transfers: not levied in 2026: Налоговый кодекс РК (2025) ст. 22 п. 2 and ст. 201 п. 1 (taxes: CIT, PIT, VAT, excise, export rent tax, subsoil-user taxes, social, vehicle, land, property, gambling business). The state duty for notarising contracts alienating real estate or vehicles (Tax Code 2025 art. 667 (1) 1)-3), e.g. \"другим лицам – 7 МРП;\") and the registration fees (art. 615 (1): \"Ставки регистрационных сборов определяются в размере, кратном месячному расчетному показателю (далее по тексту настоящей главы – МРП)\") are fixed amounts in MRP per act, not set by the transaction value (one step at a value of 30 MRP): charges for a service, not taxes in the OECD sense (a fee is a tax only when clearly out of proportion to the service), so heading 4400 holds no tax (old.adilet.zan.kz text, workB/fetch/kz/tc2025.html.txt; builder 6, A)" }],
+    notes := ["Kazakhstan 2026: kernel 2.10.0 dated model; family statuses in KzGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => Consumption.unsupported args g ++ KzGlobal.Y2026.Social.notes26 g ++ ((Subsoil.unsupported g).filter (fun s => !s.startsWith "4100 налог на имущество:" && !s.startsWith "4100 земельный налог:")) ++ Req36Prop592.unsupported g ++ Req37Land579.unsupported g ++ Req38Veh830.unsupported g ++ Req48Ukm538.unsupported g ++ Req60Osms820.unsupported g ++ Req67CondoLand583.unsupported g ++ Req68Div370.unsupported g ++ Req71Env640.unsupported g ++ Req83Env639.unsupported g ++ Req93Env639Water.unsupported g ++ Req98Map232.unsupported g ++ Req99Met781.unsupported g ++ Req100Env639Cat23.unsupported g ++ SinglePayment.unsupported g }
 
 def model : GlobalModel := KzGlobal.model.forYear plan
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (KzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 #guard plan.absent.length == 3
@@ -91,14 +93,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Kazakhstan with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end KzGlobal

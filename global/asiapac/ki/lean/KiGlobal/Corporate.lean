@@ -3,7 +3,7 @@ import KiGlobal.Pit
 /-!
 # Kiribati 2025: corporate tax (1200): not reached
 
-Income Tax Act 1990 (PacLII ki_ita116): textnot read for rates.
+Income Tax Act 1990 (PacLII ki_ita116): text on the build server not read for rates in this pass.
 -/
 
 namespace KiGlobal.Corporate
@@ -20,6 +20,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.length == 0
 
 end KiGlobal.Corporate

@@ -1,6 +1,6 @@
 import CzGlobal.Y2026.Pit.Household
 
--- Copied from the vendored 1.x `CzTax/Withholding.lean` (namespace CzTax26); only the
+-- Copied from the vendored 1.x `CzTax/Withholding.lean` by y2026/tools/pit_copy.py (namespace CzTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Monthly withholding (zálohy, § 38h ZDP) against the annual tax (roční zúčtování, § 38ch)

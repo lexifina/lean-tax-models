@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # DZ: an adult with no fiscal domicile in Algeria (`resident: false`) (G-gfr2c-DZ)
@@ -7,8 +9,8 @@ import TaxKernel.Global2
 CIDTA art. 93 1): "Les revenus de source algérienne des personnes qui n'ont pas leur domicile fiscal en Algérie sont
 déterminés selon les règles applicables aux revenus de même nature perçus par les personnes qui ont leur domicile
 fiscal en Algérie": pay, rent and interest are taxed as a resident's, and the model is right on them. Dividends are the
-exception: art. 104 III (CIDTA 2023, "sans changement" in LF 2025 art. 8 and
-LF 2026 (Loi 25-17) art. 11, JO 2024 n° 84 and JO 2025 n° 88,
+exception: art. 104 III (CIDTA 2023, held `R5/dz/law/dgi_cidta_2023_fr.pdf`; "sans changement" in LF 2025 art. 8 and
+LF 2026 (Loi 25-17) art. 11, JO 2024 n° 84 and JO 2025 n° 88, held `exchange/law/DZ/F2024084.exchange.pdf`,
 `F2025088.pdf`): "Les revenus réalisés par les personnes physiques n'ayant pas leur domicile fiscal en Algérie,
 donnent lieu au paiement d'une retenue à la source ... - 15%, pour les produits des actions ou parts sociales, ainsi
 que les revenus assimilés, visés aux articles 45 à 48". LF 2026 art. 11 lowered the residents' rate (art. 104 II 4 a)
@@ -24,27 +26,27 @@ differ.
 namespace DzGlobal.Residence
 open TaxKernel TaxKernel.Global Lean
 
-def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
+def adult0 (hh : Json) : Json := (TaxKernel.K.«adults».arr hh).toList.getD 0 Json.null
 
 /-- One adult stated non-resident by `resident: false`. `taxResident: false` is read by `DzGlobal.CxxConcepts`
 already (its own non-resident lines: dividends 15 % under art. 104 III, deposit interest 10 %), so this layer leaves
 that input to it and does not act a second time. -/
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 &&
-    !(boolField (adult0 hh) "resident" true) && boolField (adult0 hh) "taxResident" true
+  (TaxKernel.K.«adults».arr hh).size == 1 &&
+    !(TaxKernel.K.«resident».bool (adult0 hh) true) && TaxKernel.K.«taxResident».bool (adult0 hh) true
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
-  if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"
+  if (TaxKernel.K.«incomes».arr g.raw).size > 0 then TaxKernel.K.«incomes».arr g.raw else TaxKernel.K.«incomes».arr g.household.raw
 
 def kindOf (j : Json) : String :=
-  match strField j "kind" with
+  match TaxKernel.K.«kind».str j with
   | "dividends" => "dividend" | "rentalIncome" => "rent" | s => s
 
-def foreignRec (j : Json) : Bool := boolField j "foreign" false || !(boolField j "payerResident" true)
+def foreignRec (j : Json) : Bool := TaxKernel.K.«foreign».bool j false || !(TaxKernel.K.«payerResident».bool j true)
 
 def divs (g : CanonGlobal) : Int :=
   pos g.household.dividends +
-    isum (((incomeRecs g).toList.filter (fun j => kindOf j == "dividend")).map (fun j => pos (intField j "amount")))
+    isum (((incomeRecs g).toList.filter (fun j => kindOf j == "dividend")).map (fun j => pos (TaxKernel.K.«amount».int j)))
 
 def inScope (g : CanonGlobal) : Bool :=
   g.entity == .household && nonResAdult g.household.raw && !(incomeRecs g).any foreignRec && divs g > 0

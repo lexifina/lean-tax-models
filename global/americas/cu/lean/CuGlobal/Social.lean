@@ -1,4 +1,7 @@
 import CuGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Cuba 2025 and 2026: Contribución a la Seguridad Social (2200), Impuesto por la Utilización de la Fuerza de Trabajo (3000)
@@ -17,6 +20,9 @@ namespace CuGlobal.Social
 open TaxKernel TaxKernel.Global AmerCommon CuGlobal
 
 def css : Contribution := { name := "Contribución a la Seguridad Social", sched := Schedule.flat 1400 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem css_valid : TaxKernel.Contribution.wf css = true := by decide
 def fuerza : PayrollTax := { name := "Impuesto por la Utilización de la Fuerza de Trabajo", rateBp := 500 }
 def ordinarySscF : Family :=
   let f := employerFamily "2200 Contribución a la Seguridad Social" [css] "Ley 174 (2025) art. 19.1 (14 %); Ley 113 art. 289"
@@ -41,8 +47,8 @@ Ley181art75 each publish "cinco por ciento (5 %)". The supplied amount is
 included in company.payroll; it is not a percentage, credit, or status flag.
 Source conditions and both-year evidence: owners/CU/FIXES.md CU-05. -/
 def disabledPayroll (g : CanonGlobal) : Int :=
-  match g.raw.getObjVal? "company" with
-  | .ok j => intField j "cuDisabledWorkerPayroll"
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
+  | .ok j => TaxKernel.K.«cuDisabledWorkerPayroll».int j
   | _ => 0
 
 def invalidDisabledPayroll (g : CanonGlobal) : Bool :=
@@ -57,17 +63,17 @@ def disabledPayrollUnsupported (g : CanonGlobal) : List String :=
  a la producción agropecuaria". This supplied subset excludes remuneration already
  in cuDisabledWorkerPayroll, preventing duplicate base exclusions. -/
 def agriculturalPayroll (g : CanonGlobal) : Int :=
-  match g.raw.getObjVal? "company" with
-  | .ok j => intField j "cuAgriculturalPayrollOutsideDisabled"
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
+  | .ok j => TaxKernel.K.«cuAgriculturalPayrollOutsideDisabled».int j
   | _ => 0
 
 def agriculturalPayrollIssue (g : CanonGlobal) : Option String :=
   let a := agriculturalPayroll g
   let d := disabledPayroll g
-  let j := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  let j := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null
   if a < 0 then some "direct agricultural-production payroll subset is negative"
   else if a == 0 then none
-  else if !(["cooperative", "basicCooperativeProductionUnit", "stateEnterprise"].contains (strField j "cuAgriculturalEmployerClass")) then
+  else if !(["cooperative", "basicCooperativeProductionUnit", "stateEnterprise"].contains (TaxKernel.K.«cuAgriculturalEmployerClass».str j)) then
     some "employer class outside supported agricultural-production exemption classes"
   else if a + pos d > pos g.company.payroll then
     some "agricultural payroll outside disabled-worker payroll exceeds remaining total payroll"
@@ -114,6 +120,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   workforceUnsupported g
   ++ when (g.household.adults.any (·.wages > 0)) "employers with a differentiated regime (Ley 174 art. 19.3, Ley 118, Mariel) and the art. 92 exemptions not modelled"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard css.amount 100000 == 14000
 #guard fuerza.amount 100000 == 5000
 

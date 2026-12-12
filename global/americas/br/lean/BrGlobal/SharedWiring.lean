@@ -1,6 +1,8 @@
 import BrGlobal.MF
 import BrGlobal.Shared.LegalFacts
 import BrGlobal.Shared.StatutoryOps
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Brazil: Simples Nacional turnover-history & ownership-affiliation reader (`BrGlobal.SharedWiring`)
@@ -18,7 +20,7 @@ receipts of `year - 1` when `year - 1` periods are not listed in `businessPeriod
 namespace BrGlobal.SharedWiring
 open Lean TaxKernel TaxKernel.Global SharedFacts
 
-def coJson (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def coJson (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def hasField (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
 
@@ -83,6 +85,7 @@ def annex1MonthlyTotal (rbt12 rpa : Int) : Int := (annex1Month rbt12 rpa).total
 
 -- Verified against Receita Federal Perguntas e Respostas Simples Nacional § 5.3.1 (p. 52):
 -- RBT12 = 220,000, current month RPA = 25,000 => effective rate 4.60 %, monthly DAS = 1,150
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annex1MonthlyTotal 220000 25000 == 1150
 -- LC 123/2006 art. 18 § 2º: startup with R$ 50,000/month has proportionalized RBT12 = 600,000 (Faixa 3: 9.50%, PD 13,860 -> 7.19%, DAS 3,595)
 #guard annex1MonthlyTotal (50000 * 12) 50000 == 3595
@@ -132,12 +135,12 @@ inductive BrSimplesOutcome where
 def evaluateBr (g : CanonGlobal) : BrSimplesOutcome :=
   if g.entity != .company then .inactive else
   let co := coJson g
-  let hasPeriods := hasField co "businessPeriods" && co.getObjValD "businessPeriods" != .arr #[]
+  let hasPeriods := hasField co "businessPeriods" && co.getObjValD TaxKernel.K.«businessPeriods».name != .arr #[]
   let hasStart   := hasField co "businessStartedOn"
   let hasInt     := hasField co "businessInterests"
   let hasAct     := hasField co "businessActivity"
-  let reg        := strField g.raw "regime"
-  let coReg      := strField co "regime"
+  let reg        := TaxKernel.K.«regime».str g.raw
+  let coReg      := TaxKernel.K.«regime».str co
   let explicitOtherRegime :=
     (reg != "" && reg != "simples" && reg != "simplesNacional")
     || (coReg != "" && coReg != "simples" && coReg != "simplesNacional")
@@ -166,26 +169,26 @@ def evaluateBr (g : CanonGlobal) : BrSimplesOutcome :=
   else if !hasPeriods || !hasStart || !hasAct then
     .unknownOrInvalid "Simples Nacional evaluation requires businessPeriods, businessStartedOn and businessActivity together"
   else
-  let vp := validateRecord (.array periodShape 1 36 (some "periodStart")) (co.getObjValD "businessPeriods") (Int.ofNat g.year) "company.businessPeriods"
-  let vs := validateRecord .date (co.getObjValD "businessStartedOn") (Int.ofNat g.year) "company.businessStartedOn"
-  let vi := if hasInt then validateRecord (.array interestShape 0 100 (some "interestId")) (co.getObjValD "businessInterests") (Int.ofNat g.year) "company.businessInterests" else ⟨false, []⟩
-  let va := validateRecord (.string ["commerce", "domesticTrade"]) (co.getObjValD "businessActivity") (Int.ofNat g.year) "company.businessActivity"
+  let vp := validateRecord (.array periodShape 1 36 (some "periodStart")) (co.getObjValD TaxKernel.K.«businessPeriods».name) (Int.ofNat g.year) "company.businessPeriods"
+  let vs := validateRecord .date (co.getObjValD TaxKernel.K.«businessStartedOn».name) (Int.ofNat g.year) "company.businessStartedOn"
+  let vi := if hasInt then validateRecord (.array interestShape 0 100 (some "interestId")) (co.getObjValD TaxKernel.K.«businessInterests».name) (Int.ofNat g.year) "company.businessInterests" else ⟨false, []⟩
+  let va := validateRecord (.string ["commerce", "domesticTrade"]) (co.getObjValD TaxKernel.K.«businessActivity».name) (Int.ofNat g.year) "company.businessActivity"
   let allIssues := vp.issues ++ vs.issues ++ vi.issues ++ va.issues
   if !allIssues.isEmpty then
     .unknownOrInvalid (String.intercalate "; " (allIssues.map fun i => i.kind ++ " " ++ i.path ++ ": " ++ i.message))
   else
-  let started := strField co "businessStartedOn"
+  let started := TaxKernel.K.«businessStartedOn».str co
   let (startY, startM) := (parseYearMonth started).getD (g.year, 1)
   if startY > g.year then .unknownOrInvalid "businessStartedOn is after the assessment tax year" else
-  let periods := (arrField co "businessPeriods").toList
-  let netDom (p : Json) : Int := pos (intField p "grossReceipts" - intField p "cancelledSales" - intField p "exportReceipts")
+  let periods := (TaxKernel.K.«businessPeriods».arr co).toList
+  let netDom (p : Json) : Int := pos (TaxKernel.K.«grossReceipts».int p - TaxKernel.K.«cancelledSales».int p - TaxKernel.K.«exportReceipts».int p)
   -- Build 12 prior-year monthly receipts + current-year monthly receipts
   let priorFromPeriods : List (Nat × Int) :=
     periods.filterMap fun p =>
-      match parseYearMonth (strField p "periodStart") with
+      match parseYearMonth (TaxKernel.K.«periodStart».str p) with
       | some (y, m) => if y + 1 == g.year then some (m, netDom p) else none
       | none => none
-  let priorArrJson := (arrField co "priorYearMonthlyReceipts").toList
+  let priorArrJson := (TaxKernel.K.«priorYearMonthlyReceipts».arr co).toList
   let prior12Opt : Option (List Int) :=
     if !priorFromPeriods.isEmpty then
       some ((List.range 12).map fun idx =>
@@ -201,7 +204,7 @@ def evaluateBr (g : CanonGlobal) : BrSimplesOutcome :=
   | some prior12 =>
     let curPeriods : List (Nat × Int) :=
       periods.filterMap fun p =>
-        match parseYearMonth (strField p "periodStart") with
+        match parseYearMonth (TaxKernel.K.«periodStart».str p) with
         | some (y, m) => if y == g.year then some (m, netDom p) else none
         | none => none
     if curPeriods.isEmpty then .unknownOrInvalid "no current-year periods in businessPeriods" else
@@ -214,16 +217,16 @@ def evaluateBr (g : CanonGlobal) : BrSimplesOutcome :=
       .unknownOrInvalid "current-year domestic receipts in businessPeriods exceed company.turnover"
     else
     -- Ownership & art. 3 § 4º disqualifications
-    let interests := (arrField co "businessInterests").toList
+    let interests := (TaxKernel.K.«businessInterests».arr co).toList
     let hasCorpOwner := interests.any fun i =>
-      strField i "holderKind" == "legalEntity" && strField i "targetRelation" == "thisCompanyOwner" && intField i "ownershipBp" > 0
+      TaxKernel.K.«holderKind».str i == "legalEntity" && TaxKernel.K.«targetRelation».str i == "thisCompanyOwner" && TaxKernel.K.«ownershipBp».int i > 0
     let hasSubsidiary := interests.any fun i =>
-      strField i "targetRelation" == "subsidiaryHeld" && intField i "ownershipBp" > 0
+      TaxKernel.K.«targetRelation».str i == "subsidiaryHeld" && TaxKernel.K.«ownershipBp».int i > 0
     let affiliatedReceipts := interests.foldl (fun acc i =>
-      let rel := strField i "targetRelation"
-      let bp  := intField i "ownershipBp"
-      let mgr := boolField i "manager"
-      let r   := pos (intField i "otherCompanyGrossReceipts")
+      let rel := TaxKernel.K.«targetRelation».str i
+      let bp  := TaxKernel.K.«ownershipBp».int i
+      let mgr := TaxKernel.K.«manager».bool i
+      let r   := pos (TaxKernel.K.«otherCompanyGrossReceipts».int i)
       if rel == "otherSimplesCompany" && bp > 0 then acc + r
       else if rel == "otherRegularCompany" && bp > 1000 then acc + r
       else if rel == "profitEntityAdmin" && mgr then acc + r
@@ -317,7 +320,7 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
     unsupported := fun args g =>
       let base := m.unsupported args g
       match evaluateBr g with
-      | .unknownOrInvalid msg => base ++ ["1200 Simples Nacional facts not modelled (incomplete): " ++ msg]
+      | .unknownOrInvalid msg => base ++ ["1200 Simples Nacional facts not modelled (grade C): " ++ msg]
       | .eligible _ _ _ _ _ true => base ++ ["5111 ICMS above R$ 3,600,000 Simples Nacional sublimit is collected outside PGDAS-D under state rules (LC 123/2006 arts. 13-A, 19-20)"]
       | _ => base }
 

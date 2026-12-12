@@ -46,6 +46,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.disposals.isEmpty then ["1100 the basic exemption (in the 1.x PIT) is not shared with the gains; investment-account deferral (§ 17²) and § 39 loss carry-forward not modelled"] else [])
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles in personal use exempt under § 15 (4) p. 4, other) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6cgSecTax (p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 12 }]) == 22000
 #guard p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000 }, { kind := .listedShares, proceeds := 50000, cost := 90000 }] == 60000
 #guard p6cgSecBase [{ kind := .listedShares, proceeds := 50000, cost := 150000 }] == 0

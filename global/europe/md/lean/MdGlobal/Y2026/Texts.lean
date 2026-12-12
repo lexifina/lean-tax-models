@@ -1,5 +1,8 @@
 import TaxKernel.Global2
 import MdGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # MD 2026: taxes read from the official texts (lexifina/global-law#35, #28, #27)
@@ -18,11 +21,11 @@ an act this model does not hold, the source and grade are named on the charge.
 * 4200 Impozitul pe avere (art. 287¹-287⁷): art. 287³ (1) residential property whose total meets "cumulativ" a value of
   "cel puţin 200 de salarii medii lunare pe economie prognozate" and an area of "120 m2 şi mai mult"; art. 287⁴ "0,8% din
   baza impozabilă", the base the cadastral estimate (art. 287³ (4)). 200 forecast wages for 2026: MDL 3 480 000
-  (Deloitte Moldova Highlights 2026, May 2026; the Government decision is not held: for the threshold).
+  (Deloitte Moldova Highlights 2026, May 2026; the Government decision is not held: grade B for the threshold).
 * 4400 Taxa de stat on notarised transfers of real estate (Legea taxei de stat nr. 213/2023 anexa nr. 1 pct. 8.3):
   pct. 8.3.2 "altor persoane": "0,5% din prețul contractului, dar nu mai puțin decât valoarea indicată în Registrul
   bunurilor imobile" (0,1 % to close family, pct. 8.3.1). The editions of 26.09.2024 and 01.05.2027 carry the same
-  rates; Deloitte Moldova Highlights 2026: transfer taxes of 0,1 % to 0,5 % on notarial authentication. for 2026.
+  rates; Deloitte Moldova Highlights 2026: transfer taxes of 0,1 % to 0,5 % on notarial authentication. Grade B for 2026.
   This replaces the earlier record that no transfer tax is levied.
 * 1200 regimes (Codul fiscal, text of 20.11.2026): art. 15 lit. c) farm households 7 %; cap. 7¹ art. 54¹-54⁴, companies
   not registered for VAT that choose it: "Cota impozitului pe venit constituie 4% din obiectul impunerii", the object
@@ -34,7 +37,7 @@ an act this model does not hold, the source and grade are named on the charge.
 * 2200 on a company's payroll: Legea nr. 489/1999 anexa nr. 1 pct. 1.1, "24% la suma salariilor și recompenselor
   calculate lunar pentru toți angajații" (private-sector employers; editions of 2025 and 2027 the same).
 * 5200 road tax on lorries, buses and road tractors (Codul fiscal titlul IX anexa nr. 1 pct. 5-7, as read in the 2025
-  edition; the edition of 01.11.2026 adds rows for electric vehicles only): for 2026.
+  edition; the edition of 01.11.2026 adds rows for electric vehicles only): grade B for 2026.
 * 4300: Codul fiscal art. 20 lit. i) (text of 20.11.2026): non-taxable is "patrimoniul primit de către persoanele fizice
   cetăţeni ai Republicii Moldova cu titlu de donaţie sau de moştenire".
 * global-law#27 (demithras): the employee's 9 % health premium is deducted (art. 35² (1)), so the art. 33 (1) test of
@@ -57,8 +60,11 @@ def stampDuty : TransferDuty :=
   { name := "Taxa de stat (autentificarea contractelor de înstrăinare a bunurilor imobile)",
     sched := Schedule.flat 50, higherOfAssessed := true, kinds := [.home, .realEstate, .land] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem stampDuty_valid : TaxKernel.Global.TransferDuty.wf stampDuty = true := by decide
+
 def stampStatute : String :=
-  "Legea taxei de stat nr. 213/2023 anexa nr. 1 pct. 8.3.2: 0,5 % of the contract price, not less than the value in the real-estate register (editions of 26.09.2024 and 01.05.2027 the same, read by Anikor, global-law#35; Deloitte Moldova Highlights 2026: 0,1 % to 0,5 %; for 2026)"
+  "Legea taxei de stat nr. 213/2023 anexa nr. 1 pct. 8.3.2: 0,5 % of the contract price, not less than the value in the real-estate register (editions of 26.09.2024 and 01.05.2027 the same, read by Anikor, global-law#35; Deloitte Moldova Highlights 2026: 0,1 % to 0,5 %; grade B for 2026)"
 
 def stampFamily : Family :=
   { name := "4400 Taxa de stat (transferuri de bunuri imobile)", covers := [.transactions],
@@ -81,8 +87,8 @@ def gainAmount (ds : List Disposal) (p : Nat) : Int := divR .down (5000 * pos (n
 art. 33 (1) test, and charges no health premium on it. -/
 def addIncome (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- The income tax of the 2026 model with `adds` added to the adults' income. -/
 def incomeTaxWith (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) : Int :=
@@ -134,7 +140,7 @@ def liable (g : CanonGlobal) (p : Nat) : Bool :=
   decide (wealthFloor ≤ totalValue g p) && areaKnown g p && decide (areaFloor ≤ totalArea g p)
 
 def wealthStatute : String :=
-  "Codul fiscal art. 287³ alin. (1), (4), art. 287⁴ (0,8 %) (consolidated text of 20.11.2026; read by Anikor, global-law#35); 200 forecast average monthly wages for 2026: MDL 3 480 000 (Deloitte Moldova Highlights 2026)"
+  "Codul fiscal art. 287³ alin. (1), (4), art. 287⁴ (0,8 %) (consolidated text of 20.11.2026; read by Anikor, global-law#35); 200 forecast average monthly wages for 2026: MDL 3 480 000 (Deloitte Moldova Highlights 2026, grade B)"
 
 def wealthFamily : Family :=
   { name := "4200 Impozitul pe avere", covers := [.wealth],
@@ -147,7 +153,7 @@ def wealthFamily : Family :=
 def wealthNotes (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
   (if (wealthPersons g).any (fun p => decide (wealthFloor ≤ totalValue g p) && !areaKnown g p) then
-    ["4200 Impozitul pe avere: residential property worth MDL 3 480 000 or more whose floor area (areaM2) is not given: not computed (incomplete)"] else [])
+    ["4200 Impozitul pe avere: residential property worth MDL 3 480 000 or more whose floor area (areaM2) is not given: not computed (grade C)"] else [])
   ++ (if (g.assets.filter residential).any (fun a => a.assessed < 0) then
     ["4200 Impozitul pe avere: the base is the cadastral estimate (art. 287³ alin. (4)); an asset without \"assessed\" is valued at its \"value\""] else [])
   ++ (if g.assets.any (·.kind == .realEstate) then
@@ -156,14 +162,14 @@ def wealthNotes (g : CanonGlobal) : List String :=
 /-! ## 1200 regimes and 2200 on a company's payroll -/
 
 def coJson (g : CanonGlobal) : Json :=
-  match g.raw.getObjVal? "company" with | .ok j => j | .error _ => Json.null
+  match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | .error _ => Json.null
 
 def coFlags (g : CanonGlobal) : List String :=
-  (arrField (coJson g) "flags").toList.filterMap fun j => match j with | .str s => some s | _ => none
+  (TaxKernel.K.«flags».arr (coJson g)).toList.filterMap fun j => match j with | .str s => some s | _ => none
 
 def farmHousehold (g : CanonGlobal) : Bool := (coFlags g).contains "farmHousehold"
 def itPark (g : CanonGlobal) : Bool := (coFlags g).contains "itParkResident"
-def turnoverRegime (g : CanonGlobal) : Bool := boolField (coJson g) "turnoverRegime" || (coFlags g).contains "turnoverRegime"
+def turnoverRegime (g : CanonGlobal) : Bool := TaxKernel.K.«turnoverRegime».bool (coJson g) || (coFlags g).contains "turnoverRegime"
 
 /-- art. 54¹ (3) lit. a): supplies of up to 1,7 million lei. -/
 def turnoverLimit : Int := 1700000
@@ -173,7 +179,7 @@ def itParkMinPerEmployee : Int := 12 * (30 * 17400 / 100)
 
 def farmStatute : String := "Codul fiscal art. 15 lit. c) (7 %, gospodăriile ţărăneşti (de fermier); text of 20.11.2026; read by Anikor, global-law#35)"
 def smallStatute : String := "Codul fiscal art. 54¹-54⁴: 4 % of the income in the financial accounts (taken as the turnover), for companies not registered for VAT that choose the regime (text of 20.11.2026; read by Anikor, global-law#35)"
-def itParkStatute : String := "Codul fiscal art. 369 alin. (1), art. 370 alin. (1), (2), art. 372 alin. (1): single tax of IT-park residents, 7 % of sales, at least 30 % of the forecast average monthly wage per employee and month (MDL 17 400 for 2026) (text of 20.11.2026; read by Anikor, global-law#35)"
+def itParkStatute : String := "Codul fiscal art. 369 alin. (1), art. 370 alin. (1), (2), art. 372 alin. (1): single tax of IT-park residents, 7 % of sales, at least 30 % of the forecast average monthly wage per employee and month (MDL 17 400 for 2026, grade B) (text of 20.11.2026; read by Anikor, global-law#35)"
 
 /-- The year's corporate income tax with the regimes: the IT-park single tax, the farm households' 7 %, the 4 % regime. -/
 def regimes (f : Family) : Family :=
@@ -212,7 +218,7 @@ def payrollNotes (g : CanonGlobal) : List String :=
 /-! ## 5200 road tax: lorries, buses and road tractors -/
 
 def roadName : String := "Taxa pentru folosirea drumurilor"
-def heavyNote : String := "as read by Anikor in the 2025 edition (global-law#35); the edition of 01.11.2026 adds rows for electric vehicles only (for 2026)"
+def heavyNote : String := "as read by Anikor in the 2025 edition (global-law#35); the edition of 01.11.2026 adds rows for electric vehicles only (grade B for 2026)"
 
 def lorry (lo hi amount : Int) (row : String) : VehicleTax :=
   { name := roadName, kinds := ["truck", "lorry"], «when» := [(.massKg, lo, hi)], fixed := amount, proRata := false,
@@ -241,7 +247,7 @@ def roadNotes26 (g : CanonGlobal) : List String := vehicleTaxUnknown roadName ro
 
 def selfEmployedNotes (g : CanonGlobal) : List String :=
   if g.entity != .company && g.household.adults.any (fun a => 0 < a.selfEmployment) then
-    ["2300: the fixed state social-insurance contribution and the fixed health premium of the self-employed (Legea nr. 489/1999 anexa nr. 1 pct. 1.6, Legea nr. 1593/2002 anexa nr. 2) for 2026 are set by the 2026 budget laws, not read: not computed (2025: 20 518 and 12 636 lei, global-law#35) (incomplete)"]
+    ["2300: the fixed state social-insurance contribution and the fixed health premium of the self-employed (Legea nr. 489/1999 anexa nr. 1 pct. 1.6, Legea nr. 1593/2002 anexa nr. 2) for 2026 are set by the 2026 budget laws, not read: not computed (2025: 20 518 and 12 636 lei, global-law#35) (grade C)"]
   else []
 
 def stampNotes (g : CanonGlobal) : List String :=
@@ -257,6 +263,7 @@ def extra : List Family := [gainFamily, wealthFamily, stampFamily, payrollFamily
 /-! ## Guards -/
 
 -- 4400: 0,5 % of the higher of price and registered value
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues stampFamily (gl "{\"id\":\"h\",\"year\":2026,\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"home\",\"price\":2000000,\"assessed\":1800000}]}") == [10000]
 #guard dues stampFamily (gl "{\"id\":\"h\",\"year\":2026,\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"home\",\"price\":1000000,\"assessed\":1200000}]}") == [6000]
 -- 1100: 50 % of the net gain; a main home and a car held 3 years are not recognised; a loss only against gains
@@ -267,15 +274,18 @@ def extra : List Family := [gainFamily, wealthFamily, stampFamily, payrollFamily
 #guard gainAmount [{ kind := .vehicle, proceeds := 90000, cost := 40000, heldMonths := 35 }] 0 == 25000
 #guard gainAmount [{ kind := .listedShares, proceeds := 50000, cost := 150000 }] 0 == 0
 -- 4200: both conditions; 0,8 % of the whole base
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues wealthFamily (gl "{\"id\":\"h\",\"year\":2026,\"household\":{\"id\":\"h\",\"adults\":[{\"age\":45}]},\"assets\":[{\"kind\":\"home\",\"value\":5000000,\"assessed\":4000000,\"areaM2\":150}]}") == [32000]
 #guard dues wealthFamily (gl "{\"id\":\"h\",\"year\":2026,\"household\":{\"id\":\"h\",\"adults\":[{\"age\":45}]},\"assets\":[{\"kind\":\"home\",\"value\":5000000,\"assessed\":4000000,\"areaM2\":110}]}") == []
 #guard dues wealthFamily (gl "{\"id\":\"h\",\"year\":2026,\"household\":{\"id\":\"h\",\"adults\":[{\"age\":45}]},\"assets\":[{\"kind\":\"home\",\"value\":3400000,\"areaM2\":200}]}") == []
 -- 2200 on a company's payroll; none for an IT-park resident
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues payrollFamily (gl "{\"id\":\"c\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":30000000,\"profit\":2000000,\"payroll\":3000000,\"employees\":12}}") == [720000]
 #guard dues payrollFamily (gl "{\"id\":\"c\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"flags\":[\"itParkResident\"],\"turnover\":20000000,\"profit\":4000000,\"payroll\":9000000,\"employees\":10}}") == []
 -- 5200: a lorry of 18 t, a bus of 17 seats, a road tractor
 #guard (vehicleTaxCharges heavy (gl "{\"id\":\"c\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":1,\"profit\":0,\"vehicles\":[{\"kind\":\"lorry\",\"massKg\":18000,\"fuel\":\"diesel\"},{\"kind\":\"bus\",\"seats\":17,\"fuel\":\"diesel\"},{\"kind\":\"tractor\",\"fuel\":\"diesel\"}]}}")).map (·.due) == [4500, 3600, 2250]
 -- global-law#27: wages of 395 604 lei keep the art. 33 (1) exemption, 395 605 lei lose it
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MdTax.tax1 395604 0 (MdTax.employeeHealthRate * 395604)).1 == 39635
 #guard (MdTax.tax1 395605 0 (MdTax.employeeHealthRate * 395605)).1 == 43200
 

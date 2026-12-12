@@ -1,4 +1,6 @@
 import CmGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cameroon 2026: Fiscal-stamp reuse penalty (100x) and general stamp infraction charges (CGI arts. 476, 477, 491, 494, 496, 497, 547)
@@ -9,7 +11,7 @@ Model fix mfx41 for tax year 2026 only (wired into `CmGlobal.Y2026.plan`).
 * Code Général des Impôts — Édition 2026 (Direction Générale des Impôts du Cameroun, French text, updated to
   1 January 2026, incorporates LF 2026).
   URL: `https://www.impots.cm/sites/default/files/documents/CODE%20GENERAL%20DES%20IMPOTS%202026%20SITE%20DGI%20VERSION%20FRANCAISE.pdf`
-  Held copy
+  Held copy: `exchange/law/CM/CM_CGI_2026.pdf`
   SHA-256: `374c1d95ba2843dc0d8288cda11b681aed0ebee00bb1730aa9a7d345026025c5`
   Index date: 2026-11-27.
 
@@ -128,9 +130,9 @@ def stampObj (g : CanonGlobal) : Option Lean.Json :=
 
 /-- Total face value (XAF) of previously used stamps and/or stamped dimension sheets in an art. 476 event. -/
 def totalReusedValue (j : Lean.Json) : Int :=
-  let rawVal := pos (intField j "reusedStampValue" 0)
-  let count := if hasKey j "reusedStampCount" then pos (intField j "reusedStampCount" 0) else 1
-  let sheets := pos (intField j "reusedDimensionSheets" 0)
+  let rawVal := pos (TaxKernel.K.«reusedStampValue».int j 0)
+  let count := if TaxKernel.K.«reusedStampCount».hasEntry j then pos (TaxKernel.K.«reusedStampCount».int j 0) else 1
+  let sheets := pos (TaxKernel.K.«reusedDimensionSheets».int j 0)
   rawVal * count + dimensionStampTariff * sheets
 
 /-- CGI art. 497: `max (100 * V) 10000` for any positive reused stamp value `V`, else `0`. -/
@@ -151,7 +153,7 @@ def moratoryInterest (unpaidDuty : Int) (months : Int) : Int :=
   else divR .down (moratoryMonthlyBps * b * m) BP
 
 def isArt477Exempt (j : Lean.Json) : Bool :=
-  boolField j "art477ExemptSequentialAct" false && !boolField j "detachedLooseStamps" false
+  TaxKernel.K.«art477ExemptSequentialAct».bool j false && !TaxKernel.K.«detachedLooseStamps».bool j false
 
 def stampChargesFromJson (j : Lean.Json) : List Charge :=
   let reusedV := totalReusedValue j
@@ -174,8 +176,8 @@ def stampChargesFromJson (j : Lean.Json) : List Charge :=
     else
       let fine := reuseFine reusedV
       let ev :=
-        if boolField j "unfinishedPriorAct" false then "stamp_reuse_unfinished_act"
-        else if boolField j "usedStampedPaper" false || pos (intField j "reusedDimensionSheets" 0) > 0 then
+        if TaxKernel.K.«unfinishedPriorAct».bool j false then "stamp_reuse_unfinished_act"
+        else if TaxKernel.K.«usedStampedPaper».bool j false || pos (TaxKernel.K.«reusedDimensionSheets».int j 0) > 0 then
           "stamped_paper_reuse"
         else "stamp_reuse"
       let fineCharge : Charge := {
@@ -192,7 +194,7 @@ def stampChargesFromJson (j : Lean.Json) : List Charge :=
         statute := "CGI 2026 arts. 476 & 497 (Édition officielle DGI 2026): interdiction de réutiliser un timbre ou papier timbré ayant déjà servi à un autre acte, même inachevé (art. 476); amende égale au centuple (100x) de la valeur des timbres ayant déjà servi avec un minimum de 10 000 F CFA (art. 497)"
       }
       let replCharges : List Charge :=
-        if boolField j "includeReplacementDuty" false then
+        if TaxKernel.K.«includeReplacementDuty».bool j false then
           [{
             oecd := .other,
             tax := replacementDutyName,
@@ -208,7 +210,7 @@ def stampChargesFromJson (j : Lean.Json) : List Charge :=
           }]
         else []
       fineCharge :: replCharges
-  let otherV := pos (intField j "otherInfractionStampValue" 0)
+  let otherV := pos (TaxKernel.K.«otherInfractionStampValue».int j 0)
   let art496Charges : List Charge :=
     if otherV <= 0 then []
     else
@@ -226,10 +228,10 @@ def stampChargesFromJson (j : Lean.Json) : List Charge :=
         due := fine,
         statute := "CGI 2026 art. 496 (Édition officielle DGI 2026): toute infraction à la réglementation sur le timbre est passible d'un droit en sus (100 %) avec un minimum de 10 000 F CFA"
       }]
-  let mBase := pos (intField j "unpaidStampDutyAfterContrainte" 0)
-  let mMonths := pos (intField j "monthsAfterContrainte" 0)
+  let mBase := pos (TaxKernel.K.«unpaidStampDutyAfterContrainte».int j 0)
+  let mMonths := pos (TaxKernel.K.«monthsAfterContrainte».int j 0)
   let art494Charges : List Charge :=
-    if mBase <= 0 || mMonths <= 0 || boolField j "alreadySubjectToLatePenalties" false then []
+    if mBase <= 0 || mMonths <= 0 || TaxKernel.K.«alreadySubjectToLatePenalties».bool j false then []
     else
       let interest := moratoryInterest mBase mMonths
       [{
@@ -262,7 +264,7 @@ def unsupported (g : CanonGlobal) : List String :=
   | none => []
   | some j =>
       let reusedV := totalReusedValue j
-      let otherV := pos (intField j "otherInfractionStampValue" 0)
+      let otherV := pos (TaxKernel.K.«otherInfractionStampValue».int j 0)
       let exempt477 := isArt477Exempt j
       let hasPenalty := (reusedV > 0 && !exempt477) || otherV > 0
       let isNonDeductibleNote :=
@@ -270,11 +272,11 @@ def unsupported (g : CanonGlobal) : List String :=
           ["6000 timbres fiscaux (CGI 2026 art. 7(C)(3)): les amendes et pénalités fiscales (arts. 496 et 497) ne sont pas admises en déduction des bénéfices soumis à l'IS"]
         else []
       let replNote :=
-        if reusedV > 0 && !exempt477 && !boolField j "includeReplacementDuty" false then
+        if reusedV > 0 && !exempt477 && !TaxKernel.K.«includeReplacementDuty».bool j false then
           ["6000 timbres fiscaux (CGI 2026 art. 491): la régularisation de l'acte en contravention requiert le paiement du droit de timbre de remplacement en plus de l'amende de l'art. 497 (passer includeReplacementDuty: true pour l'inclure)"]
         else []
       let paperWordingNote :=
-        if reusedV > 0 && !exempt477 && (boolField j "usedStampedPaper" false || pos (intField j "reusedDimensionSheets" 0) > 0) then
+        if reusedV > 0 && !exempt477 && (TaxKernel.K.«usedStampedPaper».bool j false || pos (TaxKernel.K.«reusedDimensionSheets».int j 0) > 0) then
           ["6000 timbres fiscaux (CGI 2026 arts. 476 & 497): l'art. 476 vise à la fois le timbre et le papier timbré alors que l'art. 497 mentionne la valeur des timbres ayant déjà servi (100x, min 10 000 F CFA), par opposition au droit en sus (1x, min 10 000 F CFA) de l'art. 496"]
         else []
       let solidarityNote :=
@@ -285,6 +287,7 @@ def unsupported (g : CanonGlobal) : List String :=
 
 -- Unit checks on statutory formulas (CGI 2026 arts. 476, 477, 491, 494, 496, 497, 547)
 -- Art. 497 floor (10 000 F CFA) binds up to 100 F CFA; 100x binds from 101 F CFA upward
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard reuseFine 0 == 0
 #guard reuseFine 50 == 10000
 #guard reuseFine 100 == 10000
@@ -293,32 +296,38 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard reuseFine 100000 == 10000000
 
 -- Standard Cameroonian timbre de dimension (1 500 F CFA, art. 547): 1 sheet -> 150 000 F CFA; 6 sheets -> 900 000 F CFA
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stampChargesFromJson (Lean.Json.mkObj [
   ("reusedDimensionSheets", Lean.toJson (1 : Int))
 ])).map (·.due) == [150000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stampChargesFromJson (Lean.Json.mkObj [
   ("reusedDimensionSheets", Lean.toJson (6 : Int))
 ])).map (·.due) == [900000]
 
 -- Unit value * count: 10 stamps of 1 500 F CFA = 15 000 F CFA -> 1 500 000 F CFA fine
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stampChargesFromJson (Lean.Json.mkObj [
   ("reusedStampValue", Lean.toJson (1500 : Int)),
   ("reusedStampCount", Lean.toJson (10 : Int))
 ])).map (·.due) == [1500000]
 
 -- Unfinished prior act still incurs full 100x penalty under art. 476
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stampChargesFromJson (Lean.Json.mkObj [
   ("reusedStampValue", Lean.toJson (1500 : Int)),
   ("unfinishedPriorAct", Lean.toJson true)
 ])).map (·.due) == [150000]
 
 -- Art. 477 statutory exemption for permitted consecutive acts -> 0 fine; barred if detachedLooseStamps = true
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stampChargesFromJson (Lean.Json.mkObj [
   ("reusedDimensionSheets", Lean.toJson (1 : Int)),
   ("art477ExemptSequentialAct", Lean.toJson true)
 ])).map (·.due) == [0]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stampChargesFromJson (Lean.Json.mkObj [
   ("reusedStampValue", Lean.toJson (1500 : Int)),
   ("art477ExemptSequentialAct", Lean.toJson true),
@@ -326,17 +335,20 @@ def unsupported (g : CanonGlobal) : List String :=
 ])).map (·.due) == [150000]
 
 -- Art. 491 replacement duty combined with art. 497 fine
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stampChargesFromJson (Lean.Json.mkObj [
   ("reusedStampValue", Lean.toJson (1500 : Int)),
   ("includeReplacementDuty", Lean.toJson true)
 ])).map (·.due) == [150000, 1500]
 
 -- Art. 496 general stamp infraction: floor 10 000 F CFA vs 1x droit en sus
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard generalInfractionFine 0 == 0
 #guard generalInfractionFine 1500 == 10000
 #guard generalInfractionFine 25000 == 25000
 
 -- Art. 494 moratory interest: 6 % per month * 3 months on 100 000 F CFA = 18 000 F CFA
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard moratoryInterest 100000 3 == 18000
 
 end CmGlobal.Y2026.Req41StampReusePenalty

@@ -1,4 +1,6 @@
 import MyGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Malaysia YA 2025 / YA 2026: dividend tax, LLP profit distribution tax (YA 2026), RPGT, stamp duty on share contracts (1100, 4400)
@@ -69,17 +71,17 @@ def rpgtIndividualBase (gain : Int) : Int :=
 /-- Malaysian-sourced LLP profit distributions received by an individual partner
 (ITA 1967 s. 6(1)(s), Sch. 1 Part XXIII, effective YA 2026). -/
 def llpDistIncome (g : CanonGlobal) : Int :=
-  let rawIncs := (arrField g.raw "incomes").toList
+  let rawIncs := (TaxKernel.K.«incomes».arr g.raw).toList
   isum ((g.incomes.zipIdx.filter fun (inc, i) =>
     let r := rawIncs.getD i Lean.Json.null
-    !inc.foreign && !boolField r "foreign" &&
-    (strField r "kind" == "llpDistribution" || strField r "source" == "llpDistribution")).map (fun (inc, _) => pos inc.amount))
+    !inc.foreign && !TaxKernel.K.«foreign».bool r &&
+    (TaxKernel.K.«kind».str r == "llpDistribution" || TaxKernel.K.«source».str r == "llpDistribution")).map (fun (inc, _) => pos inc.amount))
 
 def capF : Family :=
   { name := "1100 dividend tax and RPGT", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
-      let rawDisps := (arrField g.raw "disposals").toList
-      let gNonRes := boolField g.raw "nonResident"
+      let rawDisps := (TaxKernel.K.«disposals».arr g.raw).toList
+      let gNonRes := TaxKernel.K.«nonResident».bool g.raw
       -- BL-MY-01: the household aggregate `dividends` is dividend income of the individual as well as the itemised
       -- records (ITA 1967 Sch. 1 Part XXII; LHDN Explanatory Notes Form B 2025, item B8: "The amount of RM100,000
       -- should be deducted from the dividend statutory income", 2 % on the rest). The apportionment of reliefs
@@ -89,11 +91,11 @@ def capF : Family :=
       ++ (g.disposals.zipIdx.filterMap fun (d, i) =>
         let r := rawDisps.getD i Lean.Json.null
         -- RPGT Act 1976 s. 2(1) & s. 3(1): only real property situated in Malaysia is a chargeable asset
-        if !d.kind.isRealEstate || boolField r "foreign" then none
+        if !d.kind.isRealEstate || TaxKernel.K.«foreign».bool r then none
         else
-          let isNonRes := gNonRes || boolField r "nonResident"
+          let isNonRes := gNonRes || TaxKernel.K.«nonResident».bool r
           -- RPGT Act 1976 s. 8: once-in-a-lifetime private residence exemption (citizen/PR, irrevocable Form CKHT 3 election)
-          let privResExempt := !isNonRes && d.mainHome && strField r "electionMade" == "rpgtPrivateResidence"
+          let privResExempt := !isNonRes && d.mainHome && TaxKernel.K.«electionMade».str r == "rpgtPrivateResidence"
           let rate := if isNonRes then rpgtRatePartIII d.heldMonths else rpgtRate d.heldMonths
           let stat := if privResExempt then
               "RPGT Act 1976 [Act 169] s. 8: once-in-a-lifetime private residence exemption elected (citizen/PR, Form CKHT 3; HASiL updated 2026-06-22)"
@@ -142,6 +144,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["1100 RPGT (RPGT Act 1976): Sch. 4 para. 2 part-disposal pro-rata (A/B)*C, s. 7(4) allowable loss relief, Sch. 2 para. 34A individual RPC shares, and permanent-resident sub-class of nonResident not modelled; s. 8 once-in-a-lifetime private residence exemption requires electionMade=rpgtPrivateResidence"]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divTax 150000 == 1000
 -- RPGT Act 1976 Sch. 4 para. 2 & Sch. 5 Parts I, II, III (HASiL updated 2026-06-22/23)
 #guard rpgtRate 36 == 3000
@@ -161,6 +164,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"household\":{\"adults\":[{\"age\":35,\"wages\":0}]},\"disposals\":[{\"kind\":\"home\",\"proceeds\":500000,\"cost\":300000,\"heldMonths\":24,\"mainHome\":true,\"electionMade\":\"rpgtPrivateResidence\"}]}" with | .ok j => (match parseGlobal j with | .ok g => (capF.run [] g []).map (·.due) == [0] | .error _ => false) | .error _ => false)
 #guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"household\":{\"adults\":[{\"age\":35,\"wages\":0}]},\"disposals\":[{\"kind\":\"home\",\"proceeds\":500000,\"cost\":300000,\"heldMonths\":24,\"foreign\":true}]}" with | .ok j => (match parseGlobal j with | .ok g => (capF.run [] g []).isEmpty | .error _ => false) | .error _ => false)
 -- Stamp Act 1949 [Act 378] First Schedule item 31: RM 1 per RM 1,000 or fractional part of RM 1,000, capped at RM 1,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard contractNoteDuty 0 == 0
 #guard contractNoteDuty 1 == 1
 #guard contractNoteDuty 1000 == 1
@@ -171,6 +175,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (sttF.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 1500, cost := 1000 }] } []).map (·.due) == [2]
 #guard (sttF.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 2000000, cost := 1 }] } []).map (·.due) == [1000]
 -- ITA 1967 s. 6(1)(s), Sch. 1 Part XXIII (YA 2026): 2 % on MY-sourced LLP profit distributions above RM 100,000 (exempt in YA 2025 under Sch. 6 para. 12C)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"household\":{\"adults\":[{\"age\":35,\"wages\":0}]},\"incomes\":[{\"kind\":\"llpDistribution\",\"amount\":250000}]}" with | .ok j => (match parseGlobal j with | .ok g => (capF.run [] g []).isEmpty | .error _ => false) | .error _ => false)
 #guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2026,\"household\":{\"adults\":[{\"age\":35,\"wages\":0}]},\"incomes\":[{\"kind\":\"llpDistribution\",\"amount\":250000}]}" with | .ok j => (match parseGlobal j with | .ok g => (capF26.run [] g []).map (·.due) == [3000] | .error _ => false) | .error _ => false)
 #guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2026,\"household\":{\"adults\":[{\"age\":35,\"wages\":0}]},\"incomes\":[{\"kind\":\"other\",\"source\":\"llpDistribution\",\"amount\":250000}]}" with | .ok j => (match parseGlobal j with | .ok g => (capF26.run [] g []).map (·.due) == [3000] | .error _ => false) | .error _ => false)

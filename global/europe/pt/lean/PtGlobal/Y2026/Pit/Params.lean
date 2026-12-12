@@ -5,8 +5,9 @@ import TaxKernel.Canon
 import TaxKernel.Country
 import TaxKernel.Theorems.Schedule
 import TaxKernel.Theorems.Parts
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `PTTax/Params.lean` (namespace PTTax26); only the
+-- Copied from the vendored 1.x `PTTax/Params.lean` by y2026/tools/pit_copy.py (namespace PTTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Portugal, IRS 2025 (rendimentos de 2025, mainland): parameters, each with its source
@@ -21,9 +22,9 @@ Sources (saved under `../law/`):
   https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/cirs_rep/ ; 2025 wording
   reconstructed from the amending laws:
   - Lei n.º 45-A/2024, de 31 de dezembro (Orçamento do Estado 2025), art. on the CIRS (arts 2, 12-B, 25, 53, 68,
-    70, 71 ...), https://diariodarepublica.pt/dr/detalhe/lei/45-a-2024 ; AT copy.
+    70, 71 ...), https://diariodarepublica.pt/dr/detalhe/lei/45-a-2024 ; AT copy `law/Lei_45_A_2024.pdf`.
   - Lei n.º 55-A/2025, de 22 de julho (art. 68 rates), https://diariodarepublica.pt/dr/detalhe/lei/55-a-2025-925904929 ;
-    AT copy.
+    AT copy `law/Lei_55_A_2025.pdf`.
 * IAS 2025 = 522,50 € (Portaria n.º 112/2025/1, art. 2 n.º 3: the subsídio de funeral "€ 261,25 e corresponde a
   50 % do indexante dos apoios sociais (IAS)").
 -/
@@ -55,6 +56,9 @@ def art68Bands : Schedule :=
   Schedule.ofList [(0, 1250), (805900, 1600), (1216000, 2150), (1723300, 2440), (2230600, 3140),
     (2840000, 3490), (4162900, 4310), (4498700, 4460), (8369600, 4800)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem art68Bands_valid : TaxKernel.Schedule.wf art68Bands = true := by decide
+
 /-- The 2025 schedule as first enacted by Lei 45-A/2024 (OE 2025: thresholds updated, rates unchanged from Lei
 33/2024, "[...]" in the amending text) and in force for withholding until Lei 55-A/2025. Kept for the
 withholding/timing analysis only. Rates: 13; 16,5; 22; 25; 32; 35,5; 43,5; 45; 48 % (Lei 33/2024 art. 68). -/
@@ -62,15 +66,22 @@ def art68BandsOE2025 : Schedule :=
   Schedule.ofList [(0, 1300), (805900, 1650), (1216000, 2200), (1723300, 2500), (2230600, 3200),
     (2840000, 3550), (4162900, 4350), (4498700, 4500), (8369600, 4800)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem art68BandsOE2025_valid : TaxKernel.Schedule.wf art68BandsOE2025 = true := by decide
+
 /-! ## CIRS art. 68-A taxa adicional de solidariedade (Lei 7-A/2016 wording, unchanged in 2025) -/
 
 /-- "De mais de 80 000 até 250 000 | 2,5", "Superior a 250 000 | 5". -/
 def solidarity : Schedule := Schedule.ofList [(0, 0), (8000000, 250), (25000000, 500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem solidarity_valid : TaxKernel.Schedule.wf solidarity = true := by decide
+
 /-! ## CIRS art. 25 (Lei 45-A/2024): dedução específica of categoria A; art. 53 (pensions, same amount) -/
 
 /-- Art. 25 n.º 1 a): "8,54 vezes o valor do IAS" = 4 462,15 € (8,54 × 522,50 = 4 462,15). -/
 def dedEspecifica : Int := 854 * ias / 100
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dedEspecifica_val : dedEspecifica = 446215 := by decide
 
@@ -78,6 +89,7 @@ theorem dedEspecifica_val : dedEspecifica = 446215 := by decide
 
 /-- Art. 70 n.º 1 (Lei 45-A/2024): "igual ao maior valor entre 12 180 € e 1,5 × 14 × IAS". -/
 def meRef : Int := max (eur 12180) (15 * 14 * ias / 10)
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem meRef_val : meRef = 1218000 := by decide
 
@@ -89,11 +101,13 @@ def lim1 : Int := eur 8059
 
 /-- Limite despesas gerais / Taxa 1.º escalão = 250 / 12,5 % = 2 000 € (cents). -/
 def meG : Int := limDespesasGerais * 100000 / art68FirstRate
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem meG_val : meG = 200000 := by decide
 
 /-- Art. 70 n.º 4 a): "2,2 x 14 x IAS multiplicado pelo número de sujeitos passivos" (per SP, cents). -/
 def meExclGross : Int := 22 * 14 * ias / 10
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem meExclGross_val : meExclGross = 1609300 := by decide
 

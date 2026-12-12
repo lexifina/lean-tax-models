@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 /-!
 # Resident recipients of dividends (both 2025 and 2026 keys)
 ITA58of1962 ss.10B(2)-(6A),64D,64E,64EA,64F. Official SARS IN93 Issue3
@@ -25,47 +27,47 @@ only as the 1.x model's normal-income base; it does not create salary charges.
 namespace ZaGlobal.DividendRecipients
 open TaxKernel TaxKernel.Global Lean
 
-def rawIncome (g : CanonGlobal) (i : Nat) : Json := (arrField g.raw "incomes").getD i Json.null
+def rawIncome (g : CanonGlobal) (i : Nat) : Json := (TaxKernel.K.«incomes».arr g.raw).getD i Json.null
 def partialTaxable (amount : Int) : Int := divR .halfUp (pos amount * 20) 45
 
 def foreignTaxable (x : Income) (r : Json) : Int :=
-  let equity := boolField r "equityShare"
-  let participation := intField r "stakeBp" ≥ 1000 && intField r "votingRightsBp" ≥ 1000
-  let listedCash := boolField r "listedInSouthAfrica" && !boolField r "inSpecie"
-  let fullExempt := boolField r "foreignDividendFullyExempt" || boolField r "exempt"
-    || (equity && participation && !boolField r "deductibleAtSource"
-      && !boolField r "foreignDividendParticipationExcluded") || listedCash
-  if boolField r "foreignDividendOrdinaryIncome" then pos x.amount else if fullExempt then 0 else partialTaxable x.amount
+  let equity := TaxKernel.K.«equityShare».bool r
+  let participation := TaxKernel.K.«stakeBp».int r ≥ 1000 && TaxKernel.K.«votingRightsBp».int r ≥ 1000
+  let listedCash := TaxKernel.K.«listedInSouthAfrica».bool r && !TaxKernel.K.«inSpecie».bool r
+  let fullExempt := TaxKernel.K.«foreignDividendFullyExempt».bool r || TaxKernel.K.«exempt».bool r
+    || (equity && participation && !TaxKernel.K.«deductibleAtSource».bool r
+      && !TaxKernel.K.«foreignDividendParticipationExcluded».bool r) || listedCash
+  if TaxKernel.K.«foreignDividendOrdinaryIncome».bool r then pos x.amount else if fullExempt then 0 else partialTaxable x.amount
 
 def resident (g : CanonGlobal) : Bool :=
-  !(g.household.raw.getObjValD "taxResident" == Json.bool false)
-    && !(g.household.raw.getObjValD "resident" == Json.bool false)
+  !(g.household.raw.getObjValD TaxKernel.K.«taxResident».name == Json.bool false)
+    && !(g.household.raw.getObjValD TaxKernel.K.«resident».name == Json.bool false)
 
 def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let c := m.route g
   if g.companyOnly || !resident g then c else
-  let aggregate := min (pos c.dividends) (pos (intField c.raw "foreignDividends"))
+  let aggregate := min (pos c.dividends) (pos (TaxKernel.K.«foreignDividends».int c.raw))
   let additions := (g.incomes.zipIdx.filter fun (x, _) => x.kind == .dividend && x.foreign).map
     fun (x, i) => (x.person, foreignTaxable x (rawIncome g i))
   if aggregate == 0 && additions.isEmpty then c else
   let additions := if aggregate > 0 then (0, partialTaxable aggregate) :: additions else additions
   let adults := c.adults.zipIdx.map fun (a, i) =>
     { a with selfEmployment := a.selfEmployment + (additions.filter (fun x => x.1 == i)).foldl (fun s x => s + x.2) 0 }
-  let ra := arrField c.raw "adults"
+  let ra := TaxKernel.K.«adults».arr c.raw
   let rawAdults := ra.mapIdx fun i a =>
-    a.setObjVal! "selfEmployment" (toJson (((adults[i]?).map (·.selfEmployment)).getD 0))
+    a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (((adults[i]?).map (·.selfEmployment)).getD 0))
   { c with adults, dividends := c.dividends - aggregate,
-           raw := (c.raw.setObjVal! "adults" (Json.arr rawAdults)).setObjVal! "dividends" (toJson (c.dividends - aggregate)) }
+           raw := (c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr rawAdults)).setObjVal! TaxKernel.K.«dividends».name (toJson (c.dividends - aggregate)) }
 
 def trustTax : Family :=
   { name := "1100 Dividends tax on resident trusts", covers := [],
     run := fun _ g _ =>
-      let j := g.raw.getObjValD "company"
-      let trust := strField g.raw "entityKind" == "trust"
-      let exempt := boolField j "dividendsTaxExempt"
-      let dom := pos (g.company.dividendsReceived - pos (intField j "foreignDividendsReceived"))
-      if !trust || exempt || dom == 0 || j.getObjValD "resident" == Json.bool false
-        || j.getObjValD "taxResident" == Json.bool false then [] else
+      let j := g.raw.getObjValD TaxKernel.K.«company».name
+      let trust := TaxKernel.K.«entityKind».str g.raw == "trust"
+      let exempt := TaxKernel.K.«dividendsTaxExempt».bool j
+      let dom := pos (g.company.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int j))
+      if !trust || exempt || dom == 0 || j.getObjValD TaxKernel.K.«resident».name == Json.bool false
+        || j.getObjValD TaxKernel.K.«taxResident».name == Json.bool false then [] else
       [flatCharge .pit "Dividends tax (resident trust beneficial owner)" (divR .down (dom * 20) 100)
         (base := dom) (statute := "Income Tax Act58of1962 ss.64D,64E(1),64EA(a),64F (20%; cash dividend; no statutory exemption)")] }
 
@@ -73,13 +75,14 @@ def listedForeignTax : Family :=
   { name := "1100 Dividends tax on foreign listed cash distributions", covers := [],
     run := fun _ g _ => if g.companyOnly then [] else
       (g.incomes.zipIdx.filter fun (x, i) => x.kind == .dividend && x.foreign
-        && boolField (rawIncome g i) "listedInSouthAfrica" && !boolField (rawIncome g i) "inSpecie"
-        && !boolField (rawIncome g i) "dividendsTaxExempt").map
+        && TaxKernel.K.«listedInSouthAfrica».bool (rawIncome g i) && !TaxKernel.K.«inSpecie».bool (rawIncome g i)
+        && !TaxKernel.K.«dividendsTaxExempt».bool (rawIncome g i)).map
         fun (x, i) => flatCharge .pit "Dividends tax (foreign listed cash distribution)"
           (divR .down (pos x.amount * 20) 100) (base := pos x.amount) (event := s!"income {i + 1}")
           (statute := "Income Tax Act58of1962 ss.64D,64E(1),64EA(a) (foreign company share listed in the Republic; cash dividend)") }
 
 def wrap (m : GlobalModel) : GlobalModel := { m with route := route m, families := m.families ++ [trustTax, listedForeignTax] }
 def dated (d : DatedModel) : DatedModel := { d with base := wrap d.base, years := d.years.map wrap }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard partialTaxable 200000 == 88889
 end ZaGlobal.DividendRecipients

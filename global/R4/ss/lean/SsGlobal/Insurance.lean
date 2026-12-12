@@ -1,5 +1,7 @@
 import TaxKernel.Global2.Records
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace SsGlobal.Insurance
 open Lean TaxKernel TaxKernel.Global
@@ -10,16 +12,16 @@ private def amount (line : Json) (field : String) : Except String Int :=
   | _ => .error s!"nonnegative {field} required"
 
 private def assessment (line : Json) (index : Nat) : Except String Charge := do
-  let day := strField line "date"
+  let day := TaxKernel.K.«date».str line
   if (dateKey? day).isNone || (isoYmd? day).isNone then throw "valid insurance service date required"
   if day ≥ "2025-07-01" then throw "no enacted successor read from 1 July 2025"
   if day < "2025-01-01" then throw "event before the verified model window"
-  let country := strField line "serviceCountry"
+  let country := TaxKernel.K.«serviceCountry».str line
   if country.isEmpty then throw "serviceCountry required"
   if country != "SS" then throw "service outside modelled scope"
   let premium ← amount line "serviceConsideration"
   let market ← amount line "fairMarketValue"
-  let exempt ← match propVal line "agreementExempt" with
+  let exempt ← match TaxKernel.K.«agreementExempt».propVal line with
     | none => pure false
     | some (.bool applies) => pure applies
     | some _ => throw "agreementExempt must be a boolean"
@@ -29,13 +31,13 @@ private def assessment (line : Json) (index : Nat) : Except String Charge := do
     (statute := "Financial Act 2024/25 ss. 16–18 and Schedule 1 replacement item 7: insurance premiums 10%, on the higher of consideration and market value for services provided in South Sudan (January–June 2025)")
 
 private def hasPremium (line : Json) : Bool :=
-  match propVal line "amount" with
+  match TaxKernel.K.«amount».propVal line with
   | some (.num value) => numToInt value != 0
   | _ => false
 
 private def assessments (g : CanonGlobal) : List (Nat × Except String Charge) :=
-  ((arrField g.raw "consumption").toList.zipIdx).filterMap fun (line, index) =>
-    if strField line "good" == "insurance" &&
+  ((TaxKernel.K.«consumption».arr g.raw).toList.zipIdx).filterMap fun (line, index) =>
+    if TaxKernel.K.«good».str line == "insurance" &&
       (hasPremium line || ["serviceCountry", "serviceConsideration", "fairMarketValue"].any
         (fun field => (propVal line field).isSome)) then
       some (index + 1, assessment line (index + 1))
@@ -51,7 +53,7 @@ private def withInsurance (model : GlobalModel) : GlobalModel :=
     unsupported := fun args g => model.unsupported args g ++ (assessments g).filterMap fun (index, result) =>
       match result with
       | .ok _ => none
-      | .error reason => some s!"5121 Insurance premium excise: consumption item {index}: {reason} (incomplete)" }
+      | .error reason => some s!"5121 Insurance premium excise: consumption item {index}: {reason} (grade C)" }
 
 def dated (model : DatedModel) : DatedModel :=
   { model with base := withInsurance model.base, years := model.years.map withInsurance }

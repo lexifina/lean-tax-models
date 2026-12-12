@@ -1,13 +1,17 @@
+import UsGlobal.TableAnchorsCa
 import UsGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # United States 2025 (California, City of Los Angeles): sales tax (5112), federal and California excises (5121)
 
-Sources: 26 U.S.C. §§ 4081, 5001, 5041, 5051, 5701 (Cornell LII, current US Code; the rates quoted are
+Sources (`us/law/`): 26 U.S.C. §§ 4081, 5001, 5041, 5051, 5701 (Cornell LII, current US Code; the rates quoted are
 unchanged since 2018 or earlier per each section's amendment notes); CDTFA "California City & County Sales & Use Tax
 Rates (effective July 1, 2025)" (archived 2025-07-03) and CDTFA "Tax Rates - Special Taxes and Fees" (archived
-2024-07-17), official secondary sources for the state rates.
+2024-07-17), official secondary sources for the state rates (grade B).
 * **No federal VAT or general sales tax**: Subtitle D of the Internal Revenue Code levies only specific excises.
 * **Sales tax, City of Los Angeles 9.750 %** (CDTFA table: state, county, city and district parts together). Food for
   home consumption, prescription medicines, utilities and services are outside or exempt (R&TC §§ 6359, 6369, 6353:
@@ -22,7 +26,7 @@ Rates (effective July 1, 2025)" (archived 2025-07-03) and CDTFA "Tax Rates - Spe
   beer and wine $0.20, distilled spirits (100 proof or less) $3.30 per wine gallon.
 * One US gallon = 3.785411784 litres; a barrel = 31 gallons.
 
-**Customs (kernel 2.8.0 `TariffRule`)**: HTSUS column 1 General rates of the representative goods (USITC 2025 Basic Edition, the same in Revision 32), specific duties per litre / kg / barrel (158.987 l), the Special column's Free treatment for USMCA, CAFTA-DR and the bilateral FTAs. The 2025 Chapter 99 duties (IEEPA, reciprocal, s. 232) depend on the entry date: every foreign-origin line carries a incomplete line.
+**Customs (gap pass, kernel 2.8.0 `TariffRule`)**: HTSUS column 1 General rates of the representative goods (USITC 2025 Basic Edition, the same in Revision 32), specific duties per litre / kg / barrel (158.987 l), the Special column's Free treatment for USMCA, CAFTA-DR and the bilateral FTAs. The 2025 Chapter 99 duties (IEEPA, reciprocal, s. 232) depend on the entry date: every foreign-origin line carries a grade-C line.
 -/
 
 namespace UsGlobal.Consumption
@@ -33,6 +37,9 @@ def vat : Vat :=
     classOf := fun gd => match gd with
       | .food | .medicines | .health | .education | .transport | .financial | .insurance | .rent | .water | .electricity | .gas | .communication | .newspapers | .hotels | .heatingOil => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "CDTFA rate table eff. 2025-07-01: City of Los Angeles 9.750 %"
 
@@ -48,7 +55,7 @@ Sources:
   SHA256 `c72eb1261be3f60edbb05045f656566be220eb8ada6dab866fcdd757a583ec20`):
   "imposing a tax for the privilege of selling tangible personal property at retail upon every retailer in the
   district at a rate of one-eighth of 1 percent, or a multiple thereof".
-* CDTFA "California City & County Sales & Use Tax Rates" eff. July 1, 2025 (
+* CDTFA "California City & County Sales & Use Tax Rates" eff. July 1, 2025 (held `us/law/cdtfa_rates.txt`,
   SHA256 `d41f63dc9dfff4129097d90580c913ef9f87842286d008ef8fcf7a145a57e090`, includes LA Measure A +0.25% eff. Apr 1, 2025)
   and eff. October 1, 2026 (`https://www.cdtfa.ca.gov/taxes-and-fees/rates.aspx`, fetched 2026-12-04,
   SHA256 `b141d12798d59631491624b0f913cbd620f408701748c12a7ab840e2587dced8`, includes LA County +0.50% eff. Oct 1, 2026;
@@ -71,7 +78,8 @@ Conditions:
 * Existing `consumption`-basket Los Angeles sales tax lines are untouched.
 -/
 
-/-- CDTFA combined sales & use tax rate (parts per 10^8) eff. July 1, 2025 (also 2026-01-01 to 2026-09-30). -/
+/-- CDTFA combined sales & use tax rate (parts per 10^8) eff. July 1, 2025; the base for 2026, changed from January 1,
+April 1 and October 1, 2026 by `caDistrictRate2026JanDelta`, `caDistrictRate2026AprDelta`, `caDistrictRate2026Delta`. -/
 def caDistrictRate2025Lookup (loc : String) : Option Nat :=
   match loc with
   | "adelanto" => some 7750000
@@ -743,14 +751,38 @@ private def caTrimStr (s : String) : String :=
   let cs := s.toList.dropWhile Char.isWhitespace
   String.ofList (cs.reverse.dropWhile Char.isWhitespace).reverse
 
+/-- CDTFA rates effective January 1, 2026 that differ from July 1, 2025 (CDTFA rates page, an archived copy
+2026-02-14; added 11 Dec 2026, A4: the model had kept the July 2025 rates to September 30, 2026). -/
+def caDistrictRate2026JanDelta : List (String × Nat) := [("culver city", 10750000), ("dos palos", 8250000), ("oakland", 10750000), ("sebastopol", 10500000)]
+
+/-- CDTFA rates effective April 1, 2026 (unchanged July 1, 2026) that differ from July 1, 2025 (an archived copy captures
+2026-05-18 and 2026-08-18). -/
+def caDistrictRate2026AprDelta : List (String × Nat) := [("campbell", 10500000), ("culver city", 10750000), ("cupertino", 9750000), ("dos palos", 8250000), ("dunsmuir", 8250000), ("gilroy", 9750000), ("los altos", 9750000), ("los altos hills", 9750000), ("los gatos", 9875000), ("mcfarland", 9250000), ("milpitas", 10000000), ("monte sereno", 9750000), ("morgan hill", 9750000), ("mountain view", 9750000), ("oakland", 10750000), ("palo alto", 9750000), ("san jose", 10000000), ("santa clara", 9750000), ("santa clara county", 9750000), ("santa fe springs", 11000000), ("saratoga", 9750000), ("sebastopol", 10500000), ("sunnyvale", 9750000)]
+
 def caDistrictRateLookup (year : Int) (saleDate : String) (loc : String) : Option Nat :=
   let key := (caTrimStr loc).toLower
   if year == 2026 && (saleDate == "" || saleDate >= "2026-10-01") then
     match caDistrictRate2026Delta key with
     | some r => some r
     | none => caDistrictRate2025Lookup key
+  else if year == 2026 && saleDate >= "2026-04-01" then
+    match caDistrictRate2026AprDelta.find? (·.1 == key) with
+    | some (_, r) => some r
+    | none => caDistrictRate2025Lookup key
+  else if year == 2026 && saleDate >= "2026-01-01" then
+    match caDistrictRate2026JanDelta.find? (·.1 == key) with
+    | some (_, r) => some r
+    | none => caDistrictRate2025Lookup key
   else
     caDistrictRate2025Lookup key
+
+-- source: CDTFA "California City and County Sales and Use Tax Rates" pages effective 1 Jul 2025, 1 Jan, 1 Apr, 1 Jul and 1 Oct 2026; files and sha256 in UsGlobal/TableAnchorsCa.lean
+-- provenance: statute (expected table parsed from the official source law/cdtfa_rates*.html (5 CDTFA rate pages), sha256 in UsGlobal/TableAnchorsCa.lean; parser the build tools)
+#guard UsTableAnchors.expectedCa20250701.all (fun (l, r) => caDistrictRateLookup 2025 "2025-07-01" l == some r)
+#guard UsTableAnchors.expectedCa20260101.all (fun (l, r) => caDistrictRateLookup 2026 "2026-01-01" l == some r)
+#guard UsTableAnchors.expectedCa20260401.all (fun (l, r) => caDistrictRateLookup 2026 "2026-04-01" l == some r)
+#guard UsTableAnchors.expectedCa20260701.all (fun (l, r) => caDistrictRateLookup 2026 "2026-07-01" l == some r)
+#guard UsTableAnchors.expectedCa20261001.all (fun (l, r) => caDistrictRateLookup 2026 "2026-10-01" l == some r)
 
 /-- Resolve CA combined sales & use tax rate (parts per 10^8; statewide base 7250000 = 7.250%)
     from city and/or county for tax years 2025 and 2026. -/
@@ -779,16 +811,16 @@ def caDistrictSalesCharges (g : CanonGlobal) : List Charge :=
   if !(g.year == 2025 || g.year == 2026) then []
   else
   let h := g.household.raw
-  if strField h "usState" != "CA" then []
+  if TaxKernel.K.«usState».str h != "CA" then []
   else
-  let amt := pos (intField h "retailPurchases")
+  let amt := pos (TaxKernel.K.«retailPurchase».int h)
   if amt <= 0 then []
   else
-  let city := strField h "city"
-  let county := strField h "county"
+  let city := TaxKernel.K.«city».str h
+  let county := TaxKernel.K.«county».str h
   let saleDate :=
-    let d := strField h "saleDate"
-    if d != "" then d else strField h "date"
+    let d := TaxKernel.K.«saleDate».str h
+    if d != "" then d else TaxKernel.K.«date».str h
   let rateE8 : Int := Int.ofNat (caCombinedSalesRateE8 g.year saleDate city county)
   let baseRateE8 : Int := 7250000
   let totalDue := divR .down (amt * rateE8) 100000000
@@ -818,18 +850,18 @@ def caSoftwareSalesCharges (g : CanonGlobal) : List Charge :=
   if !(g.year == 2025 || g.year == 2026) then []
   else
   let h := g.household.raw
-  if strField h "usState" != "CA" then []
+  if TaxKernel.K.«usState».str h != "CA" then []
   else
-  let saas := pos (intField h "saasPurchase")
-  let elec := pos (intField h "electronicSoftwarePurchase")
-  let cust := pos (intField h "customSoftwarePurchase")
-  let tang := pos (intField h "cannedTangibleSoftwarePurchase")
+  let saas := pos (TaxKernel.K.«saasPurchase».int h)
+  let elec := pos (TaxKernel.K.«electronicSoftwarePurchase».int h)
+  let cust := pos (TaxKernel.K.«customSoftwarePurchase».int h)
+  let tang := pos (TaxKernel.K.«cannedTangibleSoftwarePurchase».int h)
   let exemptAmt := saas + elec + cust
-  let city := strField h "city"
-  let county := strField h "county"
+  let city := TaxKernel.K.«city».str h
+  let county := TaxKernel.K.«county».str h
   let saleDate :=
-    let d := strField h "saleDate"
-    if d != "" then d else strField h "date"
+    let d := TaxKernel.K.«saleDate».str h
+    if d != "" then d else TaxKernel.K.«date».str h
   let exemptCharges : List Charge :=
     if exemptAmt > 0 then
       [charge .salesTax "California software and SaaS sales and use tax (exempt)" exemptAmt
@@ -849,11 +881,11 @@ def caSoftwareSalesCharges (g : CanonGlobal) : List Charge :=
 /-- Select City of Los Angeles sales tax only for basket lines with that purchase place. -/
 def citySalesFamily (f : Family) : Family :=
   { f with run := fun args g prev =>
-      let js := match g.raw.getObjValD "consumption" with
+      let js := match g.raw.getObjValD TaxKernel.K.«consumption».name with
         | .arr a => a.toList
         | _ => []
       let lines := if js.length == g.consumption.length then
-        ((g.consumption.zip js).filter fun (_, j) => strField j "salesTaxCity" == "Los Angeles").map (·.1)
+        ((g.consumption.zip js).filter fun (_, j) => TaxKernel.K.«salesTaxCity».str j == "Los Angeles").map (·.1)
         else []
       f.run args { g with consumption := lines } prev
         ++ caDistrictSalesCharges g
@@ -942,17 +974,17 @@ def federalAviation : ExLine :=
 
 /-- Ordinary gasoline excludes the explicitly identified aviation class. -/
 def nonAviationGasolineSpends (g : CanonGlobal) : List Spend :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   if js.length == g.consumption.length then
     ((g.consumption.zip js).filter fun (s, j) =>
-      !(s.good == .petrol && strField j "sub" == "aviationGasoline")).map (·.1)
+      !(s.good == .petrol && TaxKernel.K.«sub».str j == "aviationGasoline")).map (·.1)
   else []
 
 def federalAviationSpends (g : CanonGlobal) : List Spend :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   if js.length == g.consumption.length then
     ((g.consumption.zip js).filter fun (s, j) =>
-      s.good == .petrol && strField j "sub" == "aviationGasoline").map (·.1)
+      s.good == .petrol && TaxKernel.K.«sub».str j == "aviationGasoline").map (·.1)
   else []
 
 /-- CDTFA's separately published aviation rate for one fiscal period. -/
@@ -965,66 +997,66 @@ def caAviation2025_26 : ExLine := caAviationFuel 190000000 "07/2025-06/2026 $0.1
 
 /-- A dated state fuel event needs a valid top-level date; an item date cannot select a whole Family.dated version. -/
 def californiaFuelDateUnavailable (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
-  (arrField g.raw "consumption").toList.any fun j =>
-    strField j "fuelTaxState" == "CA" &&
-    (["terminalRackRemoval", "refineryRackRemoval", "nonBulkStateEntry"] : List String).contains (strField j "fuelTaxEvent") &&
-    ((dateKey? d).isNone || (strField j "date" != "" && strField j "date" != d))
+  let d := TaxKernel.K.«date».str g.raw
+  (TaxKernel.K.«consumption».arr g.raw).toList.any fun j =>
+    TaxKernel.K.«fuelTaxState».str j == "CA" &&
+    (["terminalRackRemoval", "refineryRackRemoval", "nonBulkStateEntry"] : List String).contains (TaxKernel.K.«fuelTaxEvent».str j) &&
+    ((dateKey? d).isNone || (TaxKernel.K.«date».str j != "" && TaxKernel.K.«date».str j != d))
 
 /-- California fuel levies need a stated in-state taxable event and a matching transaction date. -/
 def californiaFuelSpends (g : CanonGlobal) : List Spend :=
-  let js := (arrField g.raw "consumption").toList
-  let d := strField g.raw "date"
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
+  let d := TaxKernel.K.«date».str g.raw
   if js.length == g.consumption.length && (dateKey? d).isSome then
     ((g.consumption.zip js).filter fun (s, j) =>
-      strField j "fuelTaxState" == "CA" &&
-      (["terminalRackRemoval", "refineryRackRemoval", "nonBulkStateEntry"] : List String).contains (strField j "fuelTaxEvent") &&
-      (strField j "date" == "" || strField j "date" == d) &&
-      !(s.good == .petrol && strField j "sub" == "aviationGasoline")).map (·.1)
+      TaxKernel.K.«fuelTaxState».str j == "CA" &&
+      (["terminalRackRemoval", "refineryRackRemoval", "nonBulkStateEntry"] : List String).contains (TaxKernel.K.«fuelTaxEvent».str j) &&
+      (TaxKernel.K.«date».str j == "" || TaxKernel.K.«date».str j == d) &&
+      !(s.good == .petrol && TaxKernel.K.«sub».str j == "aviationGasoline")).map (·.1)
   else []
 
 def californiaAviationFuelSpends (g : CanonGlobal) : List Spend :=
-  let js := (arrField g.raw "consumption").toList
-  let d := strField g.raw "date"
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
+  let d := TaxKernel.K.«date».str g.raw
   if js.length == g.consumption.length && (dateKey? d).isSome then
     ((g.consumption.zip js).filter fun (s, j) =>
-      s.good == .petrol && strField j "sub" == "aviationGasoline" &&
-      strField j "fuelTaxState" == "CA" &&
-      (["terminalRackRemoval", "refineryRackRemoval", "nonBulkStateEntry"] : List String).contains (strField j "fuelTaxEvent") &&
-      (strField j "date" == "" || strField j "date" == d)).map (·.1)
+      s.good == .petrol && TaxKernel.K.«sub».str j == "aviationGasoline" &&
+      TaxKernel.K.«fuelTaxState».str j == "CA" &&
+      (["terminalRackRemoval", "refineryRackRemoval", "nonBulkStateEntry"] : List String).contains (TaxKernel.K.«fuelTaxEvent».str j) &&
+      (TaxKernel.K.«date».str j == "" || TaxKernel.K.«date».str j == d)).map (·.1)
   else []
 
 /-- California beer and wine excise needs an actual in-state sale by a statutory seller. -/
 def californiaBeerWineSpends (g : CanonGlobal) : List Spend :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   if js.length == g.consumption.length then
     ((g.consumption.zip js).filter fun (_, j) =>
-      strField j "alcoholSaleState" == "CA" &&
-      (["manufacturer", "wineGrower", "importer"] : List String).contains (strField j "alcoholSellerRole")).map (·.1)
+      TaxKernel.K.«alcoholSaleState».str j == "CA" &&
+      (["manufacturer", "wineGrower", "importer"] : List String).contains (TaxKernel.K.«alcoholSellerRole».str j)).map (·.1)
   else []
 
 /-- The California spirits line uses the ordinary-rate in-state sale with a named seller. -/
 def californiaSpiritsSpends (g : CanonGlobal) : List Spend :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   if js.length == g.consumption.length then
     ((g.consumption.zip js).filter fun (_, j) =>
-      strField j "alcoholSaleState" == "CA" &&
-      (["manufacturer", "distilledSpiritsManufacturerAgent", "brandyManufacturer", "rectifier", "wholesaler"] : List String).contains (strField j "alcoholSellerRole") &&
-      0 < intField j "abvBp" && intField j "abvBp" <= 5000).map (·.1)
+      TaxKernel.K.«alcoholSaleState».str j == "CA" &&
+      (["manufacturer", "distilledSpiritsManufacturerAgent", "brandyManufacturer", "rectifier", "wholesaler"] : List String).contains (TaxKernel.K.«alcoholSellerRole».str j) &&
+      0 < TaxKernel.K.«abvBp».int j && TaxKernel.K.«abvBp».int j <= 5000).map (·.1)
   else []
 
 /-- California cigarette distribution requires a stated untaxed event in the state. -/
 def californiaCigaretteSpends (g : CanonGlobal) : List Spend :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   if js.length == g.consumption.length then
     ((g.consumption.zip js).filter fun (_, j) =>
-      strField j "cigaretteDistributionState" == "CA" &&
-      (["untaxedSale", "untaxedUse", "untaxedRetailStock"] : List String).contains (strField j "cigaretteDistributionEvent")).map (·.1)
+      TaxKernel.K.«cigaretteDistributionState».str j == "CA" &&
+      (["untaxedSale", "untaxedUse", "untaxedRetailStock"] : List String).contains (TaxKernel.K.«cigaretteDistributionEvent».str j)).map (·.1)
   else []
 
 /-- AS 43.50.090(a)-(b), 43.50.190(a)(3),(b), Alaska state base excise, 2025/2026.
-Official copy read 2026-11-28: https://www.akleg.gov/basis/statutes.asp?media=print&type=fetch&secStart=43.50.010&secEnd=43.50.990
-SHA256 69b940e55b6a04d975930793e8c4ae2f1474dc22aed3ab4d90299007425a9599.
+Official held copy read 2026-11-28: https://www.akleg.gov/basis/statutes.asp?media=print&type=fetch&secStart=43.50.010&secEnd=43.50.990
+exchange/law/US/ak_as4350.body; SHA256 69b940e55b6a04d975930793e8c4ae2f1474dc22aed3ab4d90299007425a9599.
 "38 mills on each cigarette imported or acquired in the state"; "after June 30, 2007, 62 mills";
 "in addition to"; "the person who first acquires the cigarettes in this state".
 The explicit untaxedSale event denotes a first taxable commercial acquisition, rather than a taxed resale.
@@ -1038,24 +1070,24 @@ def alaskaCigaretteBase : ExLine :=
 -- individual's personal consumption during the calendar month." (2025/2026; excess over 400
 -- cigarettes = 400,000 milli-cigarettes taxed at 38 + 62 = 100 mills/cigarette in 2026.)
 def alaskaCigaretteSpends (g : CanonGlobal) : List Spend :=
-  let js := (arrField g.raw "consumption").toList
-  let d := strField g.raw "date"
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
+  let d := TaxKernel.K.«date».str g.raw
   if js.length == g.consumption.length && (g.year == 2025 || g.year == 2026)
       && (dateKey? d).isSome && d.startsWith s!"{g.year}-" then
     ((g.consumption.zip js).filterMap fun (s, j) =>
-      let isPersonal := (j.getObjValD "personalImport").compress == "true"
-      let eventOk := strField j "cigaretteDistributionEvent" == "untaxedSale" ||
+      let isPersonal := (j.getObjValD TaxKernel.K.«personalImport».name).compress == "true"
+      let eventOk := TaxKernel.K.«cigaretteDistributionEvent».str j == "untaxedSale" ||
         (g.year == 2026 && isPersonal &&
-          (strField j "cigaretteDistributionEvent" == "personalImport" ||
-           strField j "cigaretteDistributionEvent" == ""))
-      let stateOk := strField j "cigaretteDistributionState" == "AK" ||
-        (g.year == 2026 && isPersonal && strField j "cigaretteDistributionState" == "")
-      if s.good == .cigarettes && strField j "good" == "cigarettes" &&
-        strField j "region" == "AK" && stateOk && eventOk &&
-        (strField j "date" == "" || strField j "date" == d) &&
+          (TaxKernel.K.«cigaretteDistributionEvent».str j == "personalImport" ||
+           TaxKernel.K.«cigaretteDistributionEvent».str j == ""))
+      let stateOk := TaxKernel.K.«cigaretteDistributionState».str j == "AK" ||
+        (g.year == 2026 && isPersonal && TaxKernel.K.«cigaretteDistributionState».str j == "")
+      if s.good == .cigarettes && TaxKernel.K.«good».str j == "cigarettes" &&
+        TaxKernel.K.«region».str j == "AK" && stateOk && eventOk &&
+        (TaxKernel.K.«date».str j == "" || TaxKernel.K.«date».str j == d) &&
         s.quantity >= 0 && s.quantity % 1000 == 0 &&
-        strField j "exemption" == "" &&
-        (j.getObjValD "firstAcquisition").compress != "false" &&
+        TaxKernel.K.«exemption».str j == "" &&
+        (j.getObjValD TaxKernel.K.«firstAcquisition».name).compress != "false" &&
         (["previouslyTaxed", "federalExempt", "tribalExempt"] : List String).all
           (fun k => (j.getObjValD k).compress != "true")
       then
@@ -1068,44 +1100,44 @@ def alaskaCigaretteSpends (g : CanonGlobal) : List Spend :=
   else []
 
 def alaskaCigaretteScope (g : CanonGlobal) : List String :=
-  if ((arrField g.raw "consumption").toList).any (fun j =>
-      strField j "good" == "cigarettes" &&
-      (strField j "region" == "AK" || strField j "cigaretteDistributionState" == "AK")) then
-    ["Alaska cigarette excise (incomplete): the base levy requires an explicit untaxedSale first taxable commercial acquisition in Alaska, whole-cigarette quantity and matching date/year. Licensing and approved-product facts are not verified; AS 43.50.200 additional tax, penalties and stamp/remittance adjustments are not computed. Personal imports, exemptions, taxed resales and other events are unresolved; a missing charge is not a zero-liability determination."]
+  if ((TaxKernel.K.«consumption».arr g.raw).toList).any (fun j =>
+      TaxKernel.K.«good».str j == "cigarettes" &&
+      (TaxKernel.K.«region».str j == "AK" || TaxKernel.K.«cigaretteDistributionState».str j == "AK")) then
+    ["Alaska cigarette excise (grade C): the base levy requires an explicit untaxedSale first taxable commercial acquisition in Alaska, whole-cigarette quantity and matching date/year. Licensing and approved-product facts are not verified; AS 43.50.200 additional tax, penalties and stamp/remittance adjustments are not computed. Personal imports, exemptions, taxed resales and other events are unresolved; a missing charge is not a zero-liability determination."]
   else []
 
 /-- Alaska state alcoholic beverage excise, AS 43.60.010(a)(3)-(4), 43.60.011,
 43.60.020(a)(1),(b), nonindexed rates for 2025 and 2026. Official compiled text read 2026-11-28:
 https://www.akleg.gov/basis/statutes.asp?media=print&type=fetch&secStart=43.55.920&secEnd=43.60.050
-Held, SHA256
+Held exchange/law/US/ak_as4360_intake.body, SHA256
 1e0b1f1403b1baf26866cd2620ddf341dc81b5f43c9a945dce6df7c29ec4868a.
-Publisher consolidation/version date not stated; capture/read date identifies the text.
+Publisher consolidation/version date not stated; capture/read date identifies the held text.
 The manufacturer/Alaska-sale inputs represent the sent ordinary first taxable sale,
 with explicit monthlyClassTotal=true for complete monthly class volumes; explicit contrary facts are excluded. -/
 def alaskaAlcoholSpends (g : CanonGlobal) (high : Bool) : List Spend :=
-  let js := (arrField g.raw "consumption").toList
-  let d := strField g.raw "date"
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
+  let d := TaxKernel.K.«date».str g.raw
   if js.length == g.consumption.length && (g.year == 2025 || g.year == 2026)
       && (dateKey? d).isSome && d.startsWith s!"{g.year}-" then
     ((g.consumption.zip js).filter fun (s, j) =>
       (s.good == .wine || s.good == .spirits) &&
-      strField j "region" == "AK" && strField j "alcoholSaleState" == "AK" &&
-      strField j "alcoholSellerRole" == "manufacturer" &&
-      (strField j "date" == "" || strField j "date" == d) && s.quantity >= 0 &&
-      0 < intField j "abvBp" && intField j "abvBp" <= 10000 &&
+      TaxKernel.K.«region».str j == "AK" && TaxKernel.K.«alcoholSaleState».str j == "AK" &&
+      TaxKernel.K.«alcoholSellerRole».str j == "manufacturer" &&
+      (TaxKernel.K.«date».str j == "" || TaxKernel.K.«date».str j == d) && s.quantity >= 0 &&
+      0 < TaxKernel.K.«abvBp».int j && TaxKernel.K.«abvBp».int j <= 10000 &&
       -- AS43.60.010(a)(3)-(4): "21 percent ... or less" / "more than 21 percent".
-      ((intField j "abvBp" > 2100) == high) &&
-      !(["cider", "beer", "maltBeverage"] : List String).contains (strField j "sub") &&
-      strField j "exemption" == "" &&
-      (j.getObjValD "firstTaxableSale").compress != "false" &&
+      ((TaxKernel.K.«abvBp».int j > 2100) == high) &&
+      !(["cider", "beer", "maltBeverage"] : List String).contains (TaxKernel.K.«sub».str j) &&
+      TaxKernel.K.«exemption».str j == "" &&
+      (j.getObjValD TaxKernel.K.«firstTaxableSale».name).compress != "false" &&
       -- AS43.60.020(a)(1),(b): complete preceding-month class volume must be explicit.
-      (j.getObjValD "monthlyClassTotal").compress == "true" &&
+      (j.getObjValD TaxKernel.K.«monthlyClassTotal».name).compress == "true" &&
       -- AS 43.60.011: alcohol consigned to a state-licensed bonded warehouse is exempt until
       -- removed from the warehouse for sale or consignment to retailers.
       (["previouslyTaxed", "bondedMovement", "exempt"] : List String).all
         (fun k => (j.getObjValD k).compress != "true") &&
-      ((j.getObjValD "bondedWarehouse").compress != "true" ||
-        (g.year == 2026 && (j.getObjValD "removedFromWarehouse").compress == "true"))).map (·.1)
+      ((j.getObjValD TaxKernel.K.«bondedWarehouse».name).compress != "true" ||
+        (g.year == 2026 && (j.getObjValD TaxKernel.K.«removedFromWarehouse».name).compress == "true"))).map (·.1)
   else []
 
 /-- AS43.60.020(a)(1),(b): "total number of gallons, including fractional gallons";
@@ -1128,10 +1160,10 @@ def alaskaAlcoholCharges (g : CanonGlobal) : List Charge :=
       (statute := s!"Alaska AS43.60.010(a)(3)-(4),43.60.011,43.60.020(a)(1),(b): 2025/2026 ordinary manufacturer Alaska first taxable sale, explicitly confirmed total monthly class volume; through21percent gallon-or-fraction units, above21percent proportional gallons; class tax {cents} cents, nearest integer USD shown; other events and qualifications unresolved"))
 
 def alaskaAlcoholScope (g : CanonGlobal) : List String :=
-  if ((arrField g.raw "consumption").toList).any (fun j =>
-      (["wine", "spirits"] : List String).contains (strField j "good") &&
-      (strField j "region" == "AK" || strField j "alcoholSaleState" == "AK")) then
-    ["Alaska alcoholic beverage excise (incomplete): only the ordinary first taxable Alaska sale by an identified manufacturer with ABV and matching date/year is calculated. Numeric amounts require monthlyClassTotal:true confirming complete preceding-month volume for each statutory strength class; absent, false or nonboolean confirmation leaves that class unresolved. Confirmed volumes are aggregated before applying the through-21% gallon-or-fraction ceiling or the above-21% gallon rate. No prior tax or bonded movement is assumed from that event contract; explicit contrary facts are excluded. Licensing, buyer and filer identities are not verified; beer/cider, other sellers, consignment, bonded warehouses, exemptions and other events remain unresolved; a missing charge is not a zero-liability determination."]
+  if ((TaxKernel.K.«consumption».arr g.raw).toList).any (fun j =>
+      (["wine", "spirits"] : List String).contains (TaxKernel.K.«good».str j) &&
+      (TaxKernel.K.«region».str j == "AK" || TaxKernel.K.«alcoholSaleState».str j == "AK")) then
+    ["Alaska alcoholic beverage excise (grade C): only the ordinary first taxable Alaska sale by an identified manufacturer with ABV and matching date/year is calculated. Numeric amounts require monthlyClassTotal:true confirming complete preceding-month volume for each statutory strength class; absent, false or nonboolean confirmation leaves that class unresolved. Confirmed volumes are aggregated before applying the through-21% gallon-or-fraction ceiling or the above-21% gallon rate. No prior tax or bonded movement is assumed from that event contract; explicit contrary facts are excluded. Licensing, buyer and filer identities are not verified; beer/cider, other sellers, consignment, bonded warehouses, exemptions and other events remain unresolved; a missing charge is not a zero-liability determination."]
   else []
 
 def exciseWith (ca : List ExLine) (aviation : ExLine) : Family :=
@@ -1153,7 +1185,7 @@ def exciseF : Family :=
     (versions [("2025-01-01", exciseWith (caFuel2024_25 ++ californiaOther) caAviation2024_25),
                ("2025-07-01", exciseWith (caFuel2025_26 ++ californiaOther) caAviation2025_26)])
 
-/-! ## 5123 customs import duties (kernel 2.8.0 `TariffRule`;-11-21) -/
+/-! ## 5123 customs import duties (kernel 2.8.0 `TariffRule`; gap pass 2026-11-21) -/
 
 def tariff : TariffRule :=
   { name := "customs duty", country := "US", vatOf := some vat,
@@ -1184,15 +1216,15 @@ def tariff : TariffRule :=
 
 def customsF : Family := customsFamily [tariff] "5123 customs import duties (HTSUS)"
 
-/-- Imported lines whose duty this model cannot settle (incomplete lines; the MFN or preferential duty is still shown). -/
+/-- Imported lines whose duty this model cannot settle (grade C lines; the MFN or preferential duty is still shown). -/
 def customsFlags (g : CanonGlobal) : List String :=
   (consumptionC g).zipIdx.flatMap fun ((s, x, c), i) =>
     let hs := (hsNormalize c.hsRaw).getD ""
     if !(x.imported || c.origin != "") || tariff.isDomestic c || !tariff.takesGood s.good then [] else
     let o := if c.origin == "" then "not given" else c.origin
     let pre := s!"5120 customs duty: line {i + 1} ({s.good.name}), origin {o}, hs {hs}: "
-    (if true then [pre ++ "2025 additional duties under HTSUS Chapter 99 (IEEPA: EO 14195 China from 4 Feb 2025, EO 14193/14194 Canada and Mexico from 4 Mar 2025, EO 14257 reciprocal tariffs from 5 Apr 2025; s. 232 automobiles from 3 Apr 2025) depend on the entry date, the origin and the good, and are not computed (incomplete)"] else []) ++
-    (if ["AG", "AW", "BS", "BB", "BZ", "VG", "CW", "DM", "GD", "GY", "HT", "JM", "MS", "KN", "LC", "VC", "TT"].contains c.origin then [pre ++ "a CBERA beneficiary (special indicator E/R) may enter some goods Free; not modelled, MFN booked (incomplete)"] else [])
+    (if true then [pre ++ "2025 additional duties under HTSUS Chapter 99 (IEEPA: EO 14195 China from 4 Feb 2025, EO 14193/14194 Canada and Mexico from 4 Mar 2025, EO 14257 reciprocal tariffs from 5 Apr 2025; s. 232 automobiles from 3 Apr 2025) depend on the entry date, the origin and the good, and are not computed (grade C)"] else []) ++
+    (if ["AG", "AW", "BS", "BB", "BZ", "VG", "CW", "DM", "GD", "GY", "HT", "JM", "MS", "KN", "LC", "VC", "TT"].contains c.origin then [pre ++ "a CBERA beneficiary (special indicator E/R) may enter some goods Free; not modelled, MFN booked (grade C)"] else [])
 
 def customsUnknown (g : CanonGlobal) : List String := tariff.unknown g ++ customsFlags g
 
@@ -1209,8 +1241,9 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := (when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel) "California fuel excise requires an identified California terminal-rack removal, refinery-rack removal or non-bulk state entry; other taxable events and exceptions need further facts (R&TC §§ 7362-7364, 60051-60052); the sales tax on fuel is taken at the general rate" ++ when (g.consumption.any fun s => s.good == .tobaccoOther) "federal and California tax on other tobacco products not modelled" ++ when (g.consumption.any (·.good == .beer)) "federal beer: $18 per barrel taken; the first 6 million barrels of each brewer pay $16 (5051 (a) (1) (A) (i))" ++ when (!g.consumption.isEmpty) "sales tax categories (food, medicines, utilities, services exempt or outside) from the structure of the tax, not from R&TC 6353-6369 read; hotels' transient occupancy tax (city) not modelled" ++ when (g.entity == .company) "a company's sales and use tax on its retail sales is modelled as the basket rule on its supplies") ++ customsUnknown g ++ alaskaCigaretteScope g ++ alaskaAlcoholScope g ++ when (californiaFuelDateUnavailable g) "California fuel date: a valid transaction date at the entity level, matching any item date, is needed to select the state fuel rate (incomplete)"
+def unsupported (_ : List String) (g : CanonGlobal) : List String := (when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel) "California fuel excise requires an identified California terminal-rack removal, refinery-rack removal or non-bulk state entry; other taxable events and exceptions need further facts (R&TC §§ 7362-7364, 60051-60052); the sales tax on fuel is taken at the general rate" ++ when (g.consumption.any fun s => s.good == .tobaccoOther) "federal and California tax on other tobacco products not modelled" ++ when (g.consumption.any (·.good == .beer)) "federal beer: $18 per barrel taken; the first 6 million barrels of each brewer pay $16 (5051 (a) (1) (A) (i))" ++ when (!g.consumption.isEmpty) "sales tax categories (food, medicines, utilities, services exempt or outside) from the structure of the tax, not from R&TC 6353-6369 read; hotels' transient occupancy tax (city) not modelled" ++ when (g.entity == .company) "a company's sales and use tax on its retail sales is modelled as the basket rule on its supplies") ++ customsUnknown g ++ alaskaCigaretteScope g ++ alaskaAlcoholScope g ++ when (californiaFuelDateUnavailable g) "California fuel date: a valid transaction date at the entity level, matching any item date, is needed to select the state fuel rate (grade C)"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 10975 } == 975
 #guard vat.embedded { good := .food, amount := 10975 } == 0
 -- 100 gallons of gasoline: federal 18.40 dollars, California 59.60
@@ -1220,16 +1253,19 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := (when (g.co
 #guard (caFuel2024_25[1]!).duty { good := .diesel, amount := 500, quantity := 378541 } == 45
 #guard (caFuel2025_26[1]!).duty { good := .diesel, amount := 500, quantity := 378541 } == 46
 -- 1,000 cigarettes: federal 50.33, California 143.50
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (federal.find? (·.good == .cigarettes)).get!.duty { good := .cigarettes, amount := 900, quantity := 1000000 } == 50
 #guard (california.find? (·.good == .cigarettes)).get!.duty { good := .cigarettes, amount := 900, quantity := 1000000 } == 143
 -- T-shirts from Viet Nam: 10 975 / 1,0975 = 10 000; / 1,165 = 8 583; 16.5 % = 1 416
 #guard (tariff.charges (custLine "{\"good\":\"clothing\",\"amount\":10975,\"hs\":\"6109.10\",\"origin\":\"VN\"}")).map (·.due) == [1416]
 -- from Mexico (USMCA, S): Free
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (tariff.charges (custLine "{\"good\":\"clothing\",\"amount\":10975,\"hs\":\"6109.10\",\"origin\":\"MX\"}")).map (·.due) == [0]
 -- Chapter 99 flag on every foreign line
 #guard (customsUnknown (custLine "{\"good\":\"clothing\",\"amount\":10975,\"hs\":\"6109.10\",\"origin\":\"VN\"}")).length == 1
 
 -- Guards: CA district sales/use rates (2025 and 2026) and software/SaaS
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard caCombinedSalesRateE8 2025 "" "Alhambra" "" == 10500000
 #guard caCombinedSalesRateE8 2026 "" "Alhambra" "" == 11000000
 #guard caCombinedSalesRateE8 2026 "2026-06-15" "Alhambra" "" == 10500000

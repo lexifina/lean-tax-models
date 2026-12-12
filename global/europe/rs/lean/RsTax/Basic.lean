@@ -144,6 +144,7 @@ def country : Country :=
     currency := "RSD", year := "2025", compute := out }
 
 -- 2025 employee SSC guards: чл. 36, 40(1) default monthly minimum; proportional exception and general ceiling retained.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard contrib none 10000 == 109728
 #guard contrib none 360000 == 109728
 #guard contrib (some BP) 360000 == 109728
@@ -151,17 +152,20 @@ def country : Country :=
 #guard contrib none 10000000 == 1567548
 -- 2025 annual citizens' income tax guards (ZPDG art. 87-89; official 2025 A = 1 813 032 RSD, PURS April 2026 guide)
 -- Official PURS p. 10 worked example: taxable base 12 950 452 -> 1 087 819 + 310 839 = 1 398 658
+-- provenance: official-example (cited, unverified)
 #guard divR .halfUp ((Schedule.ofList [(0, 1000), (6 * avgAnnualSalary, 1500)]).ticks 12950452) BP == 1398658
 -- Wage 10M age 45 (net 7 466 560, forTax 2 027 464, ded 725 213, base 1 302 251 -> 130 225) vs age 35 (<40 -> 0)
 #guard annualTotal avgAnnualSalary none { id := "a1", adults := [{ age := 45, wages := 10000000 }] } 0 == 130225
 #guard annualTotal avgAnnualSalary none { id := "a2", adults := [{ age := 35, wages := 10000000 }] } 0 == 0
 -- Rental income 10M (rentT = 1 500 000, rentNet = 6 000 000): under-40 reduction does NOT apply to rental income (art. 87(4)) -> 28 045
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualTotal avgAnnualSalary none { id := "a3", adults := [{ age := 35, wages := 0 }], rentalIncome := 10000000 } 1500000 == 28045
 -- Max household dev wage 5 450 000 (net ~3.85M < 5 439 096) -> 0
 #guard annualTotal avgAnnualSalary none { id := "a4", adults := [{ age := 50, wages := 5450000 }] } 0 == 0
 
 -- 2025 ZPDG art. 21a(2) voluntary pension salary-tax exemption guards (Jan 8 101, Feb-Dec 8 449; annual cap 101 040; SSC unchanged)
 -- Wage 1 200 000 (100k/mo): without pen -> 12 * 7 158 = 85 896; with pen 120 000 (10k/mo >= cap) -> Jan (100000-28423-8101)*10%=6348, Feb-Dec 11*(100000-28423-8449)*10%=11*6313=69443 -> total 75 791
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard salaryTaxWithPen 1200000 0 == 85896
 #guard salaryTaxWithPen 1200000 120000 == 75791
 -- With pen 60 000 (5k/mo < cap) -> 12 * (100000-28423-5000)*10% = 12 * 6 658 = 79 896

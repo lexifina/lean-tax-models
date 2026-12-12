@@ -4,9 +4,9 @@ Owner: kernel maintainer. **Stable**: names and signatures below will not change
 added (listed under "Changes" at the end). Source: `kernel/TaxKernel/*.lean` (read the file docstrings for
 the details and the statutes each example comes from). Lean 4.35 core only.
 
-**Status (live; see `PROGRESS.md`)**: 1.4.0 (2026-11-20) adds `TaxKernel.World2` (column tariffs, coefficient-indexed amounts; §4d) and world reference wages in the test set (§7c). 1.3.0 (2026-11-20) adds `TaxKernel.World` for the world expansion (§4c; import it explicitly; the 38 unchanged). 1.2 (2026-11-19) adds the parts for the 38 (§4b) and the test set and referees for all 38 (§7b: your exe is found automatically; OECD check for the 13 members, Eurostat sanity check for BG HR CY MT RO). Earlier: §1-§5 built, tested and proved (no `sorry`; every §5 theorem is instantiated
-for the toy country in `examples/zz/lean/ZzTax/Theorems.lean`: copy from there). §7 test set: `tax20`, `run20.py`,
-`oecd_check20.py` and the generic scanners (`test set/search/run_all.py`) work on all 20 exes; first-pass scanner
+**Status (live; see `PROGRESS.md`)**: 1.4.0 (2026-11-20) adds `TaxKernel.World2` (column tariffs, coefficient-indexed amounts; §4d) and world reference wages in the harness (§7c). 1.3.0 (2026-11-20) adds `TaxKernel.World` for the world expansion (§4c; import it explicitly; the 38 unchanged). 1.2 (2026-11-19) adds the parts for the 38 (§4b) and the harness and referees for all 38 (§7b: your exe is found automatically; OECD check for the 13 members, Eurostat sanity check for BG HR CY MT RO). Earlier: §1-§5 built, tested and proved (no `sorry`; every §5 theorem is instantiated
+for the toy country in `examples/zz/lean/ZzTax/Theorems.lean`: copy from there). §7 harness: `tax20`, `run20.py`,
+`oecd_check20.py` and the generic scanners (`harness/search/run_all.py`) work on all 20 exes; first-pass scanner
 leads per country are in `kernel/LEADS.md` (check them against your statute; rerun on your current exe).
 
 ## 1. Depend on it (tested with the toy country `kernel/examples/zz/lean`)
@@ -40,8 +40,8 @@ name = "catax"
 root = "CaTax.Main"
 ```
 
-Then `export PATH=$HOME/.elan/bin:$PATH; lake build`. The exe lands in `.lake/build/bin/<cc>tax`, where the test set
-finds it automatically (`test set/tax20.py`). The kernel's oleans live in `kernel/.lake/build`; the
+Then `export PATH=$HOME/.elan/bin:$PATH; lake build`. The exe lands in `.lake/build/bin/<cc>tax`, where the harness
+finds it automatically (`harness/tax20.py`). The kernel's oleans live in `kernel/.lake/build`; the
 kernel owner rebuilds after every change, so your build only reads them. If your build ever reports a TaxKernel
 file changed underneath it, run `lake build` again.
 
@@ -150,7 +150,7 @@ New theorems (file `TaxKernel/Theorems/Parts38.lean`, no `sorry`, in `audit/Axio
 
 `import TaxKernel.World` (it imports the whole of `TaxKernel`). It is **not** imported by the root module `TaxKernel`,
 so the 38 models are unchanged by construction; all 33 kernel-built models were rebuilt against 1.3.0 in a copy
-(2026-11-20): every one builds and its output on a fixed 44-household grid is
+(`world/kcheck/check38.log`, 2026-11-20): every one builds and its output on a fixed 44-household grid is
 byte-identical to the live exe. World models call **`TaxKernel.worldMain country args`** (`countryMain` with kernel
 1.3.0 under `--version`). Toy calls checked by `#guard`: `kernel/examples/World.lean`
 (`lake env lean examples/World.lean`); axioms: `audit/AxiomsWorld.lean` (no `sorry`).
@@ -175,7 +175,7 @@ surcharges (LI, ME) `Multiplier`; no income tax (B15) `incomeTax := 0`, contribu
 **`TaxKernel.worldMain14`**. Neither the root module nor `TaxKernel.World` imports it, so every model built before is
 unchanged by construction; all 49 kernel-built models (the 33 of the 38 and the 16 world models built by
 2026-11-20 01:55 UTC) were rebuilt against 1.4.0 in a copy and gave byte-identical output on a 52-household grid
-(log `check_all.log`). Toy calls: `examples/World2.lean`; axioms:
+(`world/kcheck/check_all.sh`, log `check_all.log`). Toy calls: `examples/World2.lean`; axioms:
 `audit/AxiomsWorld2.lean` (no `sorry`). Asked for in `world/KERNEL_REQUESTS.md` (B02-g20).
 
 | Part | Names | For (check your own statute) |
@@ -204,9 +204,9 @@ lakefile and gave byte-identical output: `global/kcheck/adapter.json`). Toy call
 
 Adapter for a 1.x model: `GlobalModel.ofCountry XxTax.country` when its `main` is `countryMain`/`worldMain`;
 `GlobalModel.ofLine` with the exe's own line function otherwise (IT PT BG CY GR AU ES NL CZ PL SE and the five models
-not built on the kernel). Scaffold: `python3 global/test set/new_country.py <REGION> <CC> --build`.
+not built on the kernel). Scaffold: `python3 global/harness/new_country.py <REGION> <CC> --build`.
 
-**Fix in 2.2.0 (`Master`): a company-only entity bears no PIT charge.** A company line without `"household"` (`CanonGlobal.companyOnly`) used to book the 1.x line computed on the placeholder household (CH: a 24 CHF 1100 charge, the 1.x minimum tax). `computeGlobal` now books `pitChargesFor g pj` = none for such an entity, and its `benefits` are 0; the `pit` field still shows the 1.x line. Household entities and company lines that give a household are unchanged (`computeGlobal_household_charges`, `computeGlobal_household_benefits`, `ofCanon_charges`; `computeGlobal_companyOnly`). `adapter_charges` gained the hypothesis `g.companyOnly = false` (no it). Families still run and see no PIT charges for a company-only entity. The exe's `kernel` string stays "TaxKernel 2.0.0" so that no other output changes.
+**Fix in 2.2.0 (`Master`): a company-only entity bears no PIT charge.** A company line without `"household"` (`CanonGlobal.companyOnly`) used to book the 1.x line computed on the placeholder household (CH: a 24 CHF 1100 charge, the 1.x minimum tax). `computeGlobal` now books `pitChargesFor g pj` = none for such an entity, and its `benefits` are 0; the `pit` field still shows the 1.x line. Household entities and company lines that give a household are unchanged (`computeGlobal_household_charges`, `computeGlobal_household_benefits`, `ofCanon_charges`; `computeGlobal_companyOnly`). `adapter_charges` gained the hypothesis `g.companyOnly = false` (no builder used it). Families still run and see no PIT charges for a company-only entity. The exe's `kernel` string stays "TaxKernel 2.0.0" so that no other output changes.
 
 ### 4e.1 Kernel 2.1 (`TaxKernel.Global2`, 2.1.0, 2026-11-21): the parts asked for in `global/KERNEL_REQUESTS.md`
 
@@ -260,9 +260,9 @@ def energy : ExciseRule := { good := .nonAlcoholic, sub := "energyDrinks", adVal
 def sa (co : Company) : CorpRule := { regime := incomeTax co, shareKey := "zakatShareBp", shareComplement := true }
 ```
 
-### 4e.2 Kernel 2.3.0 (`TaxKernel.Global`, 2026-11-21): unread withholding is incomplete; small-company test on employees
+### 4e.2 Kernel 2.3.0 (`TaxKernel.Global`, 2026-11-21): unread withholding is grade C; small-company test on employees
 
-Both requests of `global/KERNEL_REQUESTS.md` (R-FT2-1) are in the 2.0 modules (`Master`, `Capital`,
+Both requests of `global/KERNEL_REQUESTS.md` (R-FT2-1, R1 Europe pass 4) are in the 2.0 modules (`Master`, `Capital`,
 `Corporate`), so they apply to every model with no country edit. Toy calls: `examples/Global2.lean` section "2.3.0"
 (28 `#guard`s); axioms: `audit/AxiomsGlobal.lean` (23 new theorems, no `sorry`). Checked on every country project
 (`global/kcheck23/compat23.json`, below).
@@ -274,9 +274,9 @@ family booked nothing; the FT scorer read both as a computed 0 (heading 1200 is 
 
 * drops those placeholders (`Charge.unreadWht`: bearer `withheld`, statute `noWhtRule`, due 0), and
 * adds to `unsupported`, after the model's own entries, one line per payment abroad that no other withheld charge
-  computes: `"1200 withholding on payment <i> (<kind>) abroad: no rule read (incomplete)"` (`1100 …` when the recipient
-  is an individual, the heading its charge would have). already reads this form as
-  **"not reached (incomplete)"**: no scorer change.
+  computes: `"1200 withholding on payment <i> (<kind>) abroad: no rule read (grade C)"` (`1100 …` when the recipient
+  is an individual, the heading its charge would have). `tests/tools/ft_common.ft_charge` already reads this form as
+  **"not reached (grade C)"**: no scorer change.
 
 A payment counts as computed when a withheld charge other than a placeholder has its event `payment <i> (<kind>)`, or
 when the withheld charges carry as many distinct events of its kind as there are payments of that kind (a model that
@@ -315,9 +315,9 @@ dropped), `WhtRead.unread_sound` (a payment is listed only when no non-placehold
 `legacyCharges_unreadWht`. Statements narrowed: `computeGlobal_household_charges` and `withFamily_charges` now assume a
 household entity (`(g.entity == .company) = false`; for a company line the same holds for `rawCharges`:
 `withFamily_rawCharges`, `computeGlobal_withHousehold_charges`), `computeGlobal_companyOnly` reads
-`WhtRead.kept g (runFamilies …)`, `withFamily_total` runs the new family on `rawCharges`. No them in a proof.
+`WhtRead.kept g (runFamilies …)`, `withFamily_total` runs the new family on `rawCharges`. No builder used them in a proof.
 
-**: small-company CIT test on employees as well as turnover.** `CorpRegime` has a new last field
+**R1 Europe pass 4: small-company CIT test on employees as well as turnover.** `CorpRegime` has a new last field
 `smallEmployees : Int := -1`; the small schedule applies when every limit that is set is met:
 
     isSmall = (smallTurnover ≥ 0 ∨ smallEmployees ≥ 0) ∧ (smallTurnover < 0 ∨ turnover ≤ smallTurnover)
@@ -333,11 +333,11 @@ def ltCit : CorpRegime := { name := "Pelno mokestis", sched := Schedule.flat 160
                             smallTurnover := 300000, smallEmployees := 10 }
 ```
 
-**Equivalence (2.2.0 -> 2.3.0, `global/kcheck23/compat23.py`):** all 201 country projects under `global/` (R4 48, R5 24, americas 35, asiapac 47, europe 45, pilots 2) built on both kernels (0 build failures) and ran on the same inputs: **53,400 output lines**. The 1.x adapter grid (legacy mode, 56 households) is **byte-identical in all 201** (11,256 lines), and the `pit` field is identical on all 42,144 global lines (1.x PIT output unchanged everywhere; the 1.x kernel sources are untouched). The same 56 households as global lines: identical (11,256). **1,897 lines changed, every one a company entity and exactly as predicted by an independent Python re-implementation of the rule** (no other field changed: total, borne, net, covered, notLevied, notModelled and every other charge as before): 4,062 placeholders dropped, 9,368 incomplete lines added (4,022 where a placeholder was, 5,346 where no withheld charge existed). By input: compat21's company lines with 8 payments abroad 1,540 of 3,819; the projects' own `results/cases.jsonl` 72 of 525; `ftd_oecd_wht_rates_2025` entities 285 of 532 (137 no rule for the kind, 148 no withholding at all); the other FT datasets (OECD CIT 133, TEDB VAT 167, oil bulletin 84, OECD employer 120, worked examples 5) and the dev cases of every company FT grid (`*_ft_cit_*`, `*_ft_wht_*`: 25,503) unchanged. No model sets `smallEmployees` yet, so the employee test changes nothing (covered by the same check). Models with unread withholding, by region: `global/kcheck23/flagged23.json`. Re-run after the release on the live kernel with the builders' current sources (`postswap23.json`): 201/201 built, 0 unexpected differences, 1,893 company lines changed as specified.
+**Equivalence (2.2.0 -> 2.3.0, `global/kcheck23/compat23.py`):** all 201 country projects under `global/` (R4 48, R5 24, americas 35, asiapac 47, europe 45, pilots 2) built on both kernels (0 build failures) and ran on the same inputs: **53,400 output lines**. The 1.x adapter grid (legacy mode, 56 households) is **byte-identical in all 201** (11,256 lines), and the `pit` field is identical on all 42,144 global lines (1.x PIT output unchanged everywhere; the 1.x kernel sources are untouched). The same 56 households as global lines: identical (11,256). **1,897 lines changed, every one a company entity and exactly as predicted by an independent Python re-implementation of the rule** (no other field changed: total, borne, net, covered, notLevied, notModelled and every other charge as before): 4,062 placeholders dropped, 9,368 grade-C lines added (4,022 where a placeholder was, 5,346 where no withheld charge existed). By input: compat21's company lines with 8 payments abroad 1,540 of 3,819; the projects' own `results/cases.jsonl` 72 of 525; `ftd_oecd_wht_rates_2025` entities 285 of 532 (137 no rule for the kind, 148 no withholding at all); the other FT datasets (OECD CIT 133, TEDB VAT 167, oil bulletin 84, OECD employer 120, worked examples 5) and the dev cases of every company FT grid (`*_ft_cit_*`, `*_ft_wht_*`: 25,503) unchanged. No model sets `smallEmployees` yet, so the employee test changes nothing (covered by the same check). Models with unread withholding, by region: `global/kcheck23/flagged23.json`. Re-run after the release on the live kernel with the builders' current sources (`postswap23.json`): 201/201 built, 0 unexpected differences, 1,893 company lines changed as specified.
 
 ### 4e.3 Kernel 2.4.0 (`TaxKernel.Global2`, 2026-11-21): vehicles, price tiers, floor area, recipient state
 
-Four requests of `global/KERNEL_REQUESTS.md` (vehicles, R3-S4-1 price tiers
+Four requests of `global/KERNEL_REQUESTS.md` (R1 Europe pass 7 vehicles, R3-S4-1 price tiers, R1 Europe pass 8
 recipient state, and the floor-area field of R5/Asia-Pacific). **Everything is additive and optional**: new modules
 `Global2.Assets`, `Global2.Vehicle`, `Global2.WhtState` (imported by `TaxKernel.Global2`), and five new last fields on
 `ExciseRule` whose defaults select exactly as before (`appliesTo_noTier`). Nothing in `TaxKernel.Global` (2.0-2.3)
@@ -367,7 +367,7 @@ for the highest band reached, `steps` `(from, num)` marginal money per unit (`de
 quantity rises), `amount_flat`.
 
 **A tax per m²** (`AreaTax`: `name`, `kinds`, `table`, `tableFor : Asset → Option QtyTable` by kind or region,
-`oecd := .propertyRecurrent`, `level := .local`, `event`, `statute`; `charges g`, `unknown g` (incomplete lines for assets
+`oecd := .propertyRecurrent`, `level := .local`, `event`, `statute`; `charges g`, `unknown g` (grade-C lines for assets
 of `kinds` without an area), `family`). R5 GE's land tax as an `AreaTax` gives the same charges as `GeGlobal.landCharges`
 (checked); AZ's two-step land tax and DZ's per-m² rates are `QtyTable`s (checked on ranges). R5 may keep its code or
 replace `areaOf`/`landAreaOf`/`tfArea` by `assetAreaM2` (same value, by `rfl`).
@@ -387,7 +387,7 @@ latter only for a vehicle registered in the tax year); amount `fixed + Σ parts`
 for an annual tax held part of the year (`proRata`). `vehicleTaxCharges ts g (firstOnly)` one charge per (vehicle, tax
 that computes it): base = the first part's attribute, relieved = it counted, event `"vehicle <k> (<source>)"`;
 `vehicleTaxFamily name ts`; **an attribute a selected tax needs but the vehicle does not give: no charge, and
-`vehicleTaxUnknown name ts g` lists `"5200 <name>: vehicle <k> (…): co2GKm not given (incomplete)"`**;
+`vehicleTaxUnknown name ts g` lists `"5200 <name>: vehicle <k> (…): co2GKm not given (grade C)"`**;
 `vehicleTaxUnmatched` lists vehicles no tax selects (write a cited zero rule for an exemption, e.g. electric cars).
 Entities without vehicles: no charge, so adding the family changes no charge or total of theirs
 (`withVehicleFamily_charges`, `withVehicleFamily_total`); the model's `covered` list gains 5200.
@@ -425,16 +425,16 @@ def mmTop : ExciseRule := { good := .spirits, adValoremBp := 6000, minUnitPrice 
 --      priceQty := 20000, priceDen := 100, maxUnitPrice := 4800, imported := some false }
 ```
 
-**Withholding by the recipient's state** (`WhtState`). `StateRule := { rule : WhtRule, tests,
+**Withholding by the recipient's state** (R1 Europe pass 8, `WhtState`). `StateRule := { rule : WhtRule, tests,
 ifUnknown }`: `tests` all hold (`.inStates codes`, `.notInStates codes` on `recipientState`; `.lowTax b`,
 `.nonCooperative b`, `.euEea b`, `.treaty b` on the flags). **`ifUnknown` has no default: each conditional rule says
 what an absent fact means**: `.general` (not applied; the next matching rule, normally the general rate, is booked, and
 `StateWht.notes` adds `"1200 withholding on payment <i> (<kind>): conditional rate … not tested: euEea not given; 2400
 bp booked (…)"`), `.presume` (applied as the statute presumes; the charge's statute ends with `presumedNote`), `.gradeC`
-(no rate: the 2.0 placeholder, which `computeGlobal` drops and lists as incomplete, plus a note naming the missing fact).
+(no rate: the 2.0 placeholder, which `computeGlobal` drops and lists as grade C, plus a note naming the missing fact).
 A payment without facts never gets a conditional rate silently (`whtPick_noFacts`, `StateRule.check_noFacts`).
 `StateWht` (`name`, `rules`, `round`) charges exactly like the 2.0 `Wht` (heading by recipient type, event `payment <i>
-(<kind>)`, bearer withheld, so the 2.3.0 incomplete reading applies); `StateWht.ofWht w` (plain rules) books the same charges
+(<kind>)`, bearer withheld, so the 2.3.0 grade-C reading applies); `StateWht.ofWht w` (plain rules) books the same charges
 as `w` whatever the facts (`ofWht_charges`): switching changes no output until a conditional rule is added.
 `StateWht.family`, `StateWht.notes g` (for `unsupported`).
 
@@ -469,7 +469,7 @@ StateWht.ofWht_charges StateTest.eval_noFacts StateRule.check_noFacts whtPick_no
 
 ### 4e.4 Kernel 2.5.0 (`TaxKernel.Global2`, 2026-11-21): income stacked on the PIT, vehicle Euro class and list price, open bounds, company sector
 
-Four requests of `global/KERNEL_REQUESTS.md` (R4-13-1 stacking, vehicle attributes, MENA open
+Four requests of `global/KERNEL_REQUESTS.md` (R4-13-1 stacking, R1 Europe pass 9 vehicle attributes, MENA pass 3k open
 bound, R2-P9-1 company sector). **Everything is additive and opt-in**: new modules `Global2.Stack` and `Global2.Sector`
 (imported by `TaxKernel.Global2`), three new `Vehicle` fields and attributes, and an open-bound reading of `when` that no
 table used. Nothing in `TaxKernel.Global` (2.0-2.3) changed. Toy calls: `examples/Global2.lean` sections "2.5.0" (74
@@ -527,7 +527,7 @@ def model : GlobalModel := ({ (GlobalModel.ofCountry ZaTax.country) with familie
 `GlobalModel.withStack m rules (name)` adds the family **last** and appends `stackUnknown` to `unsupported`; call it on
 the final model (it captures `m.pit` and `m.route`). Lower level: `stackCharges pit route rules args g`,
 `stackUnknown …`, `stackRuleFamily …`, `stackSlices`, `StackRule.items/amounts/included`, `StackField.addTo/addAll`.
-**Never guessed** (no charge for the rule, `"1100 <name>: … (incomplete)"` in `unsupported`): an item of a person who is
+**Never guessed** (no charge for the rule, `"1100 <name>: … (grade C)"` in `unsupported`): an item of a person who is
 not an adult of the household (per-person rules); a 1.x line with an `"error"`; a household whose input line cannot
 carry the amount while the 1.x line does not move (a Lean-built household without `raw` under an `ofLine` model); and
 every later rule (it would be stacked on a slice that was not priced). Company entities: nothing. An entity without
@@ -544,16 +544,16 @@ stacked charge is 0), `stackCharges_noItems`, **`withStack_pit`** (the 1.x line 
 **Exe-level models** (`ofLine`: IT PT BG CY GR AU ES NL CZ PL SE, US FR UK DE JP and the DE pilot): supported through the
 adapter, because the amount is written into the input line they re-read (exactly, decimals kept). Checked by the probe
 of `global/kcheck25/compat25.py` on every project (below): the kernel's stacked charge equals the builders' hand form
-`stackedTax (pitOf args) household { rentalIncome := gain }` and is priced (no incomplete) on all of them. Where a line
-cannot be priced the rule is reported incomplete, never estimated.
+`stackedTax (pitOf args) household { rentalIncome := gain }` and is priced (no grade C) on all of them. Where a line
+cannot be priced the rule is reported grade C, never estimated.
 
-**Vehicle emission class and list price** (`Vehicle`). New optional fields on the vehicle record:
+**Vehicle emission class and list price** (R1 Europe pass 9, `Vehicle`). New optional fields on the vehicle record:
 `"euroClass"` (a number 0-7 or a text: `"Euro 6d-TEMP"`, `"6d"`, `"EURO 5b"`; case, spaces, `-`, `_` and "euro" ignored)
 and `"listPrice"` (price when new). Attributes: `.euroClass` (the class 0-7: 6 for every Euro 6, for IT bollo / DE § 9 (1)
 Nr. 2 a by class), `.euroStage` (the sub-class in order, `euroStageOf`: 6b 62, 6c 63, 6d-TEMP 64, 6d 65, 6d-ISC-FCM 66, 6e
 67, 6e-bis 68, 6e-bis-FCM 69; 5a 51, 5b 52; classes 0-4 and 7 = 10 × class; a Euro 5 or 6 given without its letter has
 **no stage**), `.listPrice`. As every attribute, a tax that reads one the vehicle does not give books nothing and
-`vehicleTaxUnknown` lists `"…: euroStage not given (incomplete)"`: a plain "Euro 6" never passes or fails a 6d test, and
+`vehicleTaxUnknown` lists `"…: euroStage not given (grade C)"`: a plain "Euro 6" never passes or fails a 6d test, and
 `value` is never read as the list price. Taxes that read none of them are unchanged (`Vehicle.attr?_old`).
 
 ```lean
@@ -564,7 +564,7 @@ def dear : VehicleTax := { …, «when» := [(.listPrice, 40000, VehicleTax.noBo
 def bollo : VehicleTax := { …, parts := [(.euroClass, QtyTable.ofCeilings [(3, a3), (5, a5)] a6)] }   -- by class
 ```
 
-**Open upper bound in `VehicleTax.when`** (MENA): `(attr, lo, hi)` selects `lo < x ≤ hi`; from 2.5.0 **`hi < 0`
+**Open upper bound in `VehicleTax.when`** (MENA pass 3k): `(attr, lo, hi)` selects `lo < x ≤ hi`; from 2.5.0 **`hi < 0`
 means no upper bound** (`VehicleTax.noBound` = −1), the convention of `ExciseRule.maxUnitPrice`; `lo = −1` was already
 open below (a given attribute is ≥ 0). A non-negative `hi` reads exactly as before (`VehicleTax.inRange_bounded`), so the
 large numbers builders wrote (R5 TR `1000000000000`) select as before; no table used a negative `hi` (checked: all
@@ -596,11 +596,11 @@ def gy : SectorCorp :=
 -- families := [..., gy.family "Corporation tax" wht]; notes/unsupported: gy.notes "Corporation tax" g, gy.unknown "…" g
 ```
 
-**Equivalence (2.4.0 -> 2.5.0, `global/kcheck25/compat25.py`):** all 201 country projects under `global/` built on both kernels (0 build failures) and ran on the same inputs: **61,014 output lines, 0 changed** (byte for byte). The 1.x adapter grid (legacy mode, 56 households) is byte-identical in all 201 (11,256 lines): PIT unchanged everywhere, and every one of the 49,758 global lines, `pit` included, is identical. By input: the global grid 11,256, compat21's household/company lines 3,819, compat24's vehicle lines 1,608, a new set that uses what 2.5.0 reads (households with disposals and income items, couples, a second person's gains, main homes, holding periods, foreign dividends, amounts with decimals; vehicles with `euroClass`/`listPrice`; companies with `company.sector` as a string, an array and absent: 5,829), the projects' own `results/cases.jsonl` 589, FT dataset entities 1,154 and the dev cases of every company FT grid 25,503: all identical. 79 projects import `TaxKernel.Global2` (they recompile; no build needed a source change). **Stacking probe on every project** (the project's own `model` with `withStack`, 9 households each: 1,809 lines): 201/201 priced (no incomplete, 1.x `pit` unchanged), and the kernel's charge with the gain in `rentalIncome` equals the builders' hand form `stackedTax … { rentalIncome := gain }` everywhere, the 17 exe-level `ofLine` projects included (US AU JP BG CZ DE ES FR GR IT NL PL PT SE UK CY, DE pilot); on lines whose input carries decimals DE and UK differ from the hand form by one unit, because `addToRaw` rewrites `250.5` as `251` while the kernel adds exactly. In 141 projects the stacked amount moves the 1.x tax; in 60 neither `rentalIncome` nor `selfEmployment` does (no PIT, or the 1.x model does not tax those fields: pick another field or keep the gain incomplete). A falling slice (`StackMono` fails: credits that grow with earned income) appeared with `selfEmployment` in CA, US, PT (small, low incomes) and KR (large: check the KR 1.x model). Re-run after the release (15:59 UTC) on the live kernel with the builders' current sources (`postswap25.json`, old = `kcheck25/kernel_prev_24`): 201/201 built and identical, 61,018 lines, 0 changed; probe 201/201 priced. Re-run: `python3 global/kcheck25/compat25.py --jobs 8 [--only R4/za,…] [--old DIR] [--new DIR] [--out NAME] [--no-probe]`.
+**Equivalence (2.4.0 -> 2.5.0, `global/kcheck25/compat25.py`):** all 201 country projects under `global/` built on both kernels (0 build failures) and ran on the same inputs: **61,014 output lines, 0 changed** (byte for byte). The 1.x adapter grid (legacy mode, 56 households) is byte-identical in all 201 (11,256 lines): PIT unchanged everywhere, and every one of the 49,758 global lines, `pit` included, is identical. By input: the global grid 11,256, compat21's household/company lines 3,819, compat24's vehicle lines 1,608, a new set that uses what 2.5.0 reads (households with disposals and income items, couples, a second person's gains, main homes, holding periods, foreign dividends, amounts with decimals; vehicles with `euroClass`/`listPrice`; companies with `company.sector` as a string, an array and absent: 5,829), the projects' own `results/cases.jsonl` 589, FT dataset entities 1,154 and the dev cases of every company FT grid 25,503: all identical. 79 projects import `TaxKernel.Global2` (they recompile; no build needed a source change). **Stacking probe on every project** (the project's own `model` with `withStack`, 9 households each: 1,809 lines): 201/201 priced (no grade C, 1.x `pit` unchanged), and the kernel's charge with the gain in `rentalIncome` equals the builders' hand form `stackedTax … { rentalIncome := gain }` everywhere, the 17 exe-level `ofLine` projects included (US AU JP BG CZ DE ES FR GR IT NL PL PT SE UK CY, DE pilot); on lines whose input carries decimals DE and UK differ from the hand form by one unit, because `addToRaw` rewrites `250.5` as `251` while the kernel adds exactly. In 141 projects the stacked amount moves the 1.x tax; in 60 neither `rentalIncome` nor `selfEmployment` does (no PIT, or the 1.x model does not tax those fields: pick another field or keep the gain grade C). A falling slice (`StackMono` fails: credits that grow with earned income) appeared with `selfEmployment` in CA, US, PT (small, low incomes) and KR (large: check the KR 1.x model). Re-run after the release (15:59 UTC) on the live kernel with the builders' current sources (`postswap25.json`, old = `kcheck25/kernel_prev_24`): 201/201 built and identical, 61,018 lines, 0 changed; probe 201/201 priced. Re-run: `python3 global/kcheck25/compat25.py --jobs 8 [--only R4/za,…] [--old DIR] [--new DIR] [--out NAME] [--no-probe]`.
 
 ### 4e.5 Kernel 2.6.0 (`TaxKernel.Global2`, 2026-11-21): first-registration dates, half the global rate, the employer of household wages, advance income tax
 
-Four requests (`global/KERNEL_REQUESTS.md`: FT 6 vehicle first-registration month, stacking at
+Four requests (`global/KERNEL_REQUESTS.md`: FT reviewer 6 vehicle first-registration month, R1 Europe pass 10 stacking at
 a fraction of the rate, R4-14-1 employer facts on household adults, and the Asia-Pacific PK advance-tax credit read in
 PROGRESS_ASIAPAC.md session 6). **Everything is additive and opt-in**: new modules `Global2.Employer` and
 `Global2.Advance` (imported by `TaxKernel.Global2`); `Vehicle` gains two record fields, two attributes and two
@@ -608,14 +608,14 @@ PROGRESS_ASIAPAC.md session 6). **Everything is additive and opt-in**: new modul
 `TaxKernel.Global` (2.0-2.3) changed. Toy calls: `examples/Global2.lean` sections "2.6.0" (77 `#guard`s, 354 in the
 file); axioms: `audit/AxiomsGlobal2.lean` (31 new theorems and the 4 re-proven stacking theorems, no `sorry`).
 
-**When a vehicle was first registered** (FT 6, `Vehicle`). New optional fields on the vehicle record:
+**When a vehicle was first registered** (FT reviewer 6, `Vehicle`). New optional fields on the vehicle record:
 `"firstRegMonth"` (1-12) and `"firstRegDate"` (`"YYYY-MM-DD"` or `"YYYY-MM"`; it fills the year when `"firstRegYear"` is
 absent, the month when `"firstRegMonth"` is absent, but only if its year is the vehicle's year, and the day). Attributes
 `.firstRegMonth` (1-12) and `.firstRegDay`, usable in `when` and `parts` like any other (`(.firstRegMonth, 6, 12)` = July
 to December). New `VehicleTax` fields **`regFromDate`, `regToDate`** (ISO, both inclusive, `""` open): a
 first-registration date window. The vehicle's first registration is known as a span of days (the day if given; else the
 whole month; else the whole year): wholly inside the window, the tax selects it; wholly outside, it does not; **across a
-bound, never guessed**: no charge, and `vehicleTaxUnknown` lists `"…: firstRegMonth not given (incomplete)"` (or
+bound, never guessed**: no charge, and `vehicleTaxUnknown` lists `"…: firstRegMonth not given (grade C)"` (or
 `firstRegYear`, `firstRegDay`: what would decide it). A window that starts on the 1st of a month (TZ from 1 July 2025, FR
 malus barème from 1 March 2025) is decided by the month alone; a bound inside a month needs the day. A bound that is not a
 calendar date selects nothing. Without a window a tax is exactly the 2.5.0 tax (`VehicleTax.computes_noWindow`,
@@ -627,14 +627,14 @@ def malus24 : VehicleTax := { name := "malus", occasion := .registration, parts 
     regToDate := "2025-02-28", statute := "CIBS L. 421-62 (barème 2024)" }
 def malus25 : VehicleTax := { malus24 with parts := [(.co2GKm, bareme25)], regToDate := "", regFromDate := "2025-03-01",
     statute := "CIBS L. 421-62 (barème 2025)" }
--- a car first registered in 2025 with no month: neither barème is taken; incomplete "firstRegMonth not given"
+-- a car first registered in 2025 with no month: neither barème is taken; grade C "firstRegMonth not given"
 -- CL first permits priced by the month of first registration: one rule per month on the attribute
 def clFirst : List VehicleTax := (List.range 12).map fun (k : Nat) =>
   { name := "permiso de circulación", occasion := .registration, fixed := amountFor (k + 1),
     «when» := [(.firstRegMonth, (k : Int), (k : Int) + 1)], statute := "DL 3.063 art. 12" }
 ```
 
-**Half the global rate** (`Stack`). Two last fields of `StackRule`:
+**Half the global rate** (R1 Europe pass 10, `Stack`). Two last fields of `StackRule`:
 
 | field | default | meaning |
 |---|---|---|
@@ -656,7 +656,7 @@ def luHalf : StackRule :=
 The rate is that of the 1.x line *with* the included amount (the tax on the adjusted taxable income including the gain);
 the central (income tax + surtaxes) and local income tax parts are each charged at it and rounded down; the 1.x line is
 unchanged. **Never guessed**: a 1.x line with the amount that gives no positive number under `key`, or a negative income
-tax, prices nothing for the rule (no charge, `"1100 <name>: no global rate: … (incomplete)"`; `StackSlice.rated`). Check
+tax, prices nothing for the rule (no charge, `"1100 <name>: no global rate: … (grade C)"`; `StackSlice.rated`). Check
 that your 1.x line gives the taxable income (LU's does: `detail.taxableIncome`; ZA's toy in the examples too). Theorems:
 `StackSlice.due_default` (default fields = the 2.5.0 charge), `dueTotal_nonneg`, `dues_zero`, `charges_sum` (now = the
 slice's `dueTotal`); `stackCharges_nonneg` and `stackCharges_zero` keep their statements and hold for every mode.
@@ -696,7 +696,7 @@ transfer duty. `AdvanceTax := { name, oecd := .pit, source, rates, credit, credi
   if given, else the price);
 * `rates : List AdvanceRate`, each `{ ceilings := [(up to, bp), …], topBp, dateFrom, dateTo, statute }`: the whole base at
   the rate of the first ceiling it does not exceed; the first rate whose dates hold (the record's `"date"`, ISO) applies;
-  a dated rate on an undated record: **no charge, incomplete** (`advanceTaxUnknown`);
+  a dated rate on an undated record: **no charge, grade C** (`advanceTaxUnknown`);
 * **`credit` (no default)**: `.adjustable` (due = gross − min(gross, the year's income tax not yet credited)), `.refundable`
   (credited in full: due 0, gross and credit shown), `.final` (not credited).
 
@@ -724,12 +724,12 @@ def pk236K : AdvanceTax :=
 -- a 60 m home sold, income tax 300 000: gross 3 000 000, credit 300 000, due 2 700 000 (the year's 1100 = 3 000 000)
 ```
 
-**Equivalence (2.5.0 -> 2.6.0, `global/kcheck26/compat26.py`):** all 201 country projects under `global/` built on both kernels (201 identical, 0 build failures) and ran on the same inputs: **104,019 output lines, 0 changed** (byte for byte). The 1.x adapter grid (legacy mode, 56 households) is byte-identical in all 201 (11,256 lines): PIT unchanged everywhere, and every one of the 92,763 global lines, `pit` included, is identical. By input: the global grid 11,256, compat21's lines 3,819, compat24's vehicle lines 1,608, compat25's lines 5,829, **a new set that uses what 2.6.0 reads** (`k26_extra`: vehicles with `firstRegMonth` / `firstRegDate`, also malformed, date-only and of another year; adults with employer payroll, headcount, sector and risk class; dated and undated sales and purchases of 10-150 m; unlisted-share gains with stakes; companies with payroll, sector, risk class and dated fleet vehicles: 4,824), the projects' own `results/cases.jsonl` 670, FT dataset entities 1,154, company FT grid dev cases 25,503 and the vehicle / cgt / capinc / employer FT grid dev cases 38,100: all identical. 107 projects import `TaxKernel.Global2` (they recompile; no build needed a source change). **Probe on every project** (the project's own `model` with an `.averageRate "taxableIncome"` rule at half, an `EmployerLevy` family and an `advanceTaxFamily` added; 3 households each): 201/201 with the 1.x `pit` unchanged and the model's own charges a prefix of the extended model's; the 1.x line gives `taxableIncome` in 134 projects (the average-rate mode prices there; elsewhere it is incomplete until the model names a key its line gives). Re-run after the release (18:17:56 UTC) on the live kernel with the builders' current sources (`postswap26.json`, old = `kcheck26/kernel_prev_25`): 201/201 built and identical, 104,021 lines, 0 changed; probe 201/201 ok. Re-run: `python3 global/kcheck26/compat26.py --jobs 8 [--only R4/za,…] [--old DIR] [--new DIR] [--out NAME] [--no-probe]`.
+**Equivalence (2.5.0 -> 2.6.0, `global/kcheck26/compat26.py`):** all 201 country projects under `global/` built on both kernels (201 identical, 0 build failures) and ran on the same inputs: **104,019 output lines, 0 changed** (byte for byte). The 1.x adapter grid (legacy mode, 56 households) is byte-identical in all 201 (11,256 lines): PIT unchanged everywhere, and every one of the 92,763 global lines, `pit` included, is identical. By input: the global grid 11,256, compat21's lines 3,819, compat24's vehicle lines 1,608, compat25's lines 5,829, **a new set that uses what 2.6.0 reads** (`k26_extra`: vehicles with `firstRegMonth` / `firstRegDate`, also malformed, date-only and of another year; adults with employer payroll, headcount, sector and risk class; dated and undated sales and purchases of 10-150 m; unlisted-share gains with stakes; companies with payroll, sector, risk class and dated fleet vehicles: 4,824), the projects' own `results/cases.jsonl` 670, FT dataset entities 1,154, company FT grid dev cases 25,503 and the vehicle / cgt / capinc / employer FT grid dev cases 38,100: all identical. 107 projects import `TaxKernel.Global2` (they recompile; no build needed a source change). **Probe on every project** (the project's own `model` with an `.averageRate "taxableIncome"` rule at half, an `EmployerLevy` family and an `advanceTaxFamily` added; 3 households each): 201/201 with the 1.x `pit` unchanged and the model's own charges a prefix of the extended model's; the 1.x line gives `taxableIncome` in 134 projects (the average-rate mode prices there; elsewhere it is grade C until the model names a key its line gives). Re-run after the release (18:17:56 UTC) on the live kernel with the builders' current sources (`postswap26.json`, old = `kcheck26/kernel_prev_25`): 201/201 built and identical, 104,021 lines, 0 changed; probe 201/201 ok. Re-run: `python3 global/kcheck26/compat26.py --jobs 8 [--only R4/za,…] [--old DIR] [--new DIR] [--out NAME] [--no-probe]`.
 
 ### 4e.6 Kernel 2.7.0 (`TaxKernel.Global2`, 2026-11-21): foreign-currency amounts, vehicle tax by days and part windows, zone value, dated stacking, employer turnover, sectors outside the tax, elective flat rate
 
-Eight requests (`global/KERNEL_REQUESTS.md`: R4-17-1 exchange-rate input; IS days, SE three-year
-window, GR zone value; FT 7 dated stacking for LU (also IMPROVE_FT R5-6); R4-18-1 employer turnover, R4-18-2 a
+Eight requests (`global/KERNEL_REQUESTS.md`: R4-17-1 exchange-rate input; R1 Europe pass 15: IS days, SE three-year
+window, GR zone value; FT reviewer 7 dated stacking for LU (also IMPROVE_FT R5-6); R4-18-1 employer turnover, R4-18-2 a
 sector taxed under another Act, R4-18-3 stacking with an elective flat rate). **Everything is additive and opt-in**: new
 modules `Global2.Fx` and `Global2.Zone` (imported by `TaxKernel.Global2`); `Vehicle`, `VehicleTax`, `StackRule`,
 `StackSlice`, `EmployerFacts`, `SectorCorp` gain last fields whose defaults are 2.6.0; `EmployerTest` gains two tests.
@@ -746,7 +746,7 @@ the file); axioms: `audit/AxiomsGlobal2.lean` (34 new theorems and 16 re-proven,
 
 `fxFor g "USD" declared`: the entity's rate, else the declared one, else `none`. `VehicleTax.currency := "USD"`: `fixed`,
 `parts`, `minAmount`, `maxAmount` are US$, converted exactly with one rounding; no rate: **no charge, `vehicleTaxUnknown`
-"…: fxRates.USD not given (incomplete)"**; the statute ends "; USD amounts at 26.75 (RBZ interbank mid-rate, 2025-06-30)".
+"…: fxRates.USD not given (grade C)"**; the statute ends "; USD amounts at 26.75 (RBZ interbank mid-rate, 2025-06-30)".
 For other parts: `QtyTable.amountFx t r q` (a US$ table converted; `amountAt t 1 1 = amount`), `FxRate.convert`,
 `FxRate.toForeign` (a local value against a US$ threshold), `fxUnknownLine code name "USD"` for `unsupported`.
 Theorems: `fxFor_none` (no input, no declared rate: no rate), `fxFor_input`, `fxFor_noInput`, `VehicleTax.computesIn_fx`
@@ -757,7 +757,7 @@ Theorems: `fxFor_none` (no input, no declared rate: no rate), `fxFor_input`, `fx
 def zwLicence : VehicleTax :=
   { name := "vehicle licence", parts := [(.massKg, QtyTable.ofCeilings [(1000, 20), (2300, 30), (4600, 40)] 60)],
     currency := "USD", statute := "Vehicle Registration and Licensing Regulations Third Schedule Part II (SI 67 of 2024)" }
--- {"fxRates":{"USD":26.75}}, 1 500 kg: US$ 30 → 802; no fxRates: incomplete "fxRates.USD not given"
+-- {"fxRates":{"USD":26.75}}, 1 500 kg: US$ 30 → 802; no fxRates: grade C "fxRates.USD not given"
 ```
 
 **Vehicle tax by days held** (IS lög 39/1988 3. gr., `Vehicle`). New record fields `"heldFrom"`, `"heldTo"` (ISO; read
@@ -766,7 +766,7 @@ only by these options). `VehicleTax.proRataDays := true`: an annual tax × days 
 (a period held whole pays its share, the whole year the year's amount). Days held: from `"heldFrom"`, else for a vehicle
 registered in the tax year its first-registration **day** (`"firstRegYear"` = the year, with `"firstRegDate"` or month
 and day), else 1 January; to `"heldTo"`, else 31 December. **Not located, never guessed** (registered this year without
-the day; registered this year but first registered earlier, without `"heldFrom"`; `"months"` < 12 and no date): incomplete
+the day; registered this year but first registered earlier, without `"heldFrom"`; `"months"` < 12 and no date): grade C
 (`firstRegDay`, `heldFrom` not given). Registration taxes are not prorated.
 
 ```lean
@@ -780,7 +780,7 @@ def isGjald : VehicleTax :=
 the months of the tax year inside the window and held / 12, rounded once; the windowed part is not prorated again, the
 other parts are as before. Undecided: no `"firstRegYear"`; no `"firstRegMonth"` and the window ends inside the year (the
 count is tried for every month; the same count for all decides); held < 12 months without dates while the window covers
-part of the year: incomplete. SE "107 kr instead of 22 kr per g for three years" = the ordinary part plus a windowed part with
+part of the year: grade C. SE "107 kr instead of 22 kr per g for three years" = the ordinary part plus a windowed part with
 the difference:
 
 ```lean
@@ -788,7 +788,7 @@ def seSkatt : VehicleTax :=
   { name := "fordonsskatt", fixed := 360,
     parts := [(.co2GKm, { steps := [(75, 22)] }), (.co2GKm, { steps := [(75, 85), (125, 110)] })],
     partWindows := [{ part := 1, months := 36 }], statute := "vägtrafikskattelag 2006:227 2 kap. 7, 9 a §§" }
--- 140 g/km, first registered April 2022: 1 790 + 5 900 × 3/12 = 3 265; 2022 without month: incomplete "firstRegMonth"
+-- 140 g/km, first registered April 2022: 1 790 + 5 900 × 3/12 = 3 265; 2022 without month: grade C "firstRegMonth"
 ```
 
 A tax with none of the 2.7.0 options (`currency`, `proRataDays`, `dayPeriods`, `partWindows`) is exactly the 2.6.0 tax:
@@ -804,7 +804,7 @@ per m², τιμή ζώνης; `assetZoneValueM2 g i`, −1 not given), `"buildYe
 * `coefs := [{ fact := .age, bands := [(from, factor bp), …] }, …]` (none reached: 10000), `coefsFor` by asset.
 
 One charge per asset of `kinds` (base = area or objective value), rounded once. **A fact it reads and the asset does not
-give: no charge, `unknown` lists "4100 <name>: asset 2 (home): zoneValueM2, age not given (incomplete)"**. Theorems
+give: no charge, `unknown` lists "4100 <name>: asset 2 (home): zoneValueM2, age not given (grade C)"**. Theorems
 `ZoneTax.charges_noFacts`, `charges_ofCanon`, `unknown_ofCanon`, `factor_nil`, `assetFact?_null`.
 
 ```lean
@@ -815,12 +815,12 @@ def enfia : ZoneTax :=
               { fact := .frontages, bands := [(0, 10000), (2, 10100)] }], statute := "ν. 4223/2013 άρθ. 4" }
 -- 100 m², zone 1 200, built 1990, 4th floor, 1 frontage: 100 × 2,90 × 0,90 × 1,02 = 266
 ```
-(the rates above are toy figures: the 2025 band table of ν. 4223/2013 was not reached).
+(the rates above are toy figures: the 2025 band table of ν. 4223/2013 was not reached by the builder).
 
-**A date window on stacking rules** (FT 7, IMPROVE_FT R5-6; `Stack`). `StackRule.dateFrom` / `dateTo` (ISO,
+**A date window on stacking rules** (FT reviewer 7, IMPROVE_FT R5-6; `Stack`). `StackRule.dateFrom` / `dateTo` (ISO,
 inclusive): the rule takes only the disposals and income items whose record's `"date"` lies inside (`AdvanceRate`
 semantics). **An item of the rule's kinds without a date, when the rule has a window: no charge for the rule (nor the
-later ones), "1100 <name>: disposal 2 (unlistedShares) has no date (the rule takes items dated to 2025-09-30) (incomplete)"**.
+later ones), "1100 <name>: disposal 2 (unlistedShares) has no date (the rule takes items dated to 2025-09-30) (grade C)"**.
 `rateFromStack := true` (`.averageRate` only): the global rate of the 1.x line with **every** rule's amount (one adjusted
 taxable income for the whole stack; needs every rule priced). LU L.I.R. art. 99ter, 2025 (a quarter of the global rate for
 sales to 30 September 2025, Loi du 22 mai 2024 art. 14 as extended by the laws of 4 April and 27 June 2025; half from
@@ -851,7 +851,7 @@ rules := [{ rateBp := 100, tests := [.employeesAtLeast 5], ifUnknown := .general
 
 **A sector taxed under another Act** (R4-18-2, NA petroleum). `SectorCorp.outside := [{ sectors := ["petroleum"],
 statute := "the Petroleum (Taxation) Act 1991" }]`: a company of such a sector gets no charge under this CIT and
-`unknown` lists "1200 <name>: company.sector is taxed under the Petroleum (Taxation) Act 1991, not this tax (incomplete)".
+`unknown` lists "1200 <name>: company.sector is taxed under the Petroleum (Taxation) Act 1991, not this tax (grade C)".
 Without `outside` the 2.6.0 charges (`SectorCorp.citCharges_noOutside`; `citCharges_outside`).
 
 **Equivalence (2.6.0 -> 2.7.0, `global/kcheck27/compat27.py`):** all 201 country projects under `global/` built on both kernels (201 identical, 0 build failures) and ran on the same inputs: **109,721 output lines, 0 changed** (byte for byte). The 1.x adapter grid (legacy mode, 56 households) is byte-identical in all 201 (11,256 lines): PIT unchanged everywhere, and every one of the 98,465 global lines, `pit` included, is identical. By input: the global grid 11,256, compat21's lines 3,819, compat24's vehicle lines 1,608, compat25's lines 5,829, compat26's lines 4,824, **a new set that uses what 2.7.0 reads** (`k27_extra`: `"fxRates"` at the top, in the household and the company, as numbers and records, also zero and malformed; vehicles with `"heldFrom"` / `"heldTo"` and first-registration dates, also malformed and of other years; homes, real estate and land with zone values, build years, floors and frontages; dated, undated and malformed-date disposals and income items; adults with an employer's turnover; companies with turnover, sector petroleum and US$ rates: 3,819), the projects' own `results/cases.jsonl` 729, FT dataset entities 1,178, company FT grid dev cases 25,503 and the vehicle / cgt / capinc / employer / property / payroll FT grid dev cases 39,900: all identical. 113 projects import `TaxKernel.Global2` (they recompile; no build needed a source change). **Probe on every project** (the project's own `model` with two dated `.averageRate` rules sharing the stack's rate, an elective-flat rule, a US$ vehicle tax with day periods and a part window, and a `ZoneTax` family added; 3 households each): 201/201 with the 1.x `pit` unchanged and the model's own charges a prefix of the extended model's. Re-run after the release (19:42:46 UTC) on the live kernel with the builders' current sources (`postswap27.json`, old = `kcheck27/kernel_prev_26`): 201/201 built and identical, 109,721 lines, 0 changed; probe 201/201 ok. Re-run: `python3 global/kcheck27/compat27.py --jobs 16 [--only R4/zw,…] [--old DIR] [--new DIR] [--out NAME] [--no-probe]`.
@@ -859,7 +859,7 @@ Without `outside` the 2.6.0 charges (`SectorCorp.citCharges_noOutside`; `citChar
 ### 4e.7 Kernel 2.8.0 (`TaxKernel.Global2`, 2026-11-21): customs import duties, local taxes at the municipality's rate, undated items taxed at 0, coefficients from the asset's record
 
 Two structural gaps of the full-coverage push (customs duties, OECD 5123: about 35 Americas rows and more elsewhere; local
-taxes whose rate each municipality sets inside a national framework) and the two requests.
+taxes whose rate each municipality sets inside a national framework) and the two R1 Europe pass 17 requests.
 **Everything is additive and opt-in**: new modules `Global2.Customs` and `Global2.LocalRate` (imported by
 `TaxKernel.Global2`); `StackRule` and `ZoneTax` gain last fields whose defaults are 2.7.0. Nothing in `TaxKernel.Global`
 (2.0-2.3) changed. Toy calls: `examples/Global2.lean` sections "2.8.0" (54 `#guard`s, 487 in the file); axioms:
@@ -895,7 +895,7 @@ structure TariffRule := { name := "customs duty", country := "", lines := [], ot
   `b = (p/(1+v) − s)/(1+a)`; outside it `b = (p − s)/(1+v+a)`; rounded down at each step. `v` is `vatBp`, or the good's
   class in `vatOf`. **Where an excise is also inside the price, give `"customsValue"`.** With the duty outside the VAT base,
   the 2.0 basket VAT (on the whole price) overstates by `t.vatOverstated g`: subtract it from the model's basket VAT.
-* **Never guessed** (no charge; `t.unknown g` lists "5120 <name>: line 3 (spirits): … (incomplete)"): an imported line without
+* **Never guessed** (no charge; `t.unknown g` lists "5120 <name>: line 3 (spirits): … (grade C)"): an imported line without
   `"hs"` (`lineOutcome_noHs`) or with one that is not an HS code; a code no line covers and `otherBp < 0`; a code coarser than
   the tariff where the finer lines differ (`"22"` against 2203 at 40 % and 2204 at 20 %); a specific duty without the
   quantity or mass it needs; **no origin when a preference could apply**, unless the model declares the MFN convention
@@ -906,7 +906,7 @@ structure TariffRule := { name := "customs duty", country := "", lines := [], ot
 One charge per dutiable line: `oecd := .goodsOther` (output code **5120**, the kernel's heading for 5122-5128, which holds
 5123; FT selectors: `"oecd": "5120"` with a `tax_re` on the name), base = relieved = the customs value, due = the duty, event
 `"line <i> (<good>)"`, bearer consumer, statute = the rule's and the line's statute, the heading and the preference applied.
-`GlobalModel.withCustoms m [t]` adds the family (`customsFamily`) and the incomplete lines (`withCustoms_pit`,
+`GlobalModel.withCustoms m [t]` adds the family (`customsFamily`) and the grade-C lines (`withCustoms_pit`,
 `withCustoms_ofCanon`: a 1.x household is untouched). A CARICOM-shaped tariff (toy rates):
 
 ```lean
@@ -919,7 +919,7 @@ def cetTariff : TariffRule :=
     statute := "Customs Act Chap. 78:01 First Schedule (shape)" }
 -- beer 1 350 from the US, {"hs":"2203.00","origin":"US"}: value 1 350 / 1,125 / 1,40 = 857, duty 342 ("HS 2203 (MFN)")
 -- the same from Jamaica: CARICOM preference, 0; {"origin":"domestic"} or no origin: nothing
--- {"imported":true} without hs, or with hs but no origin: incomplete (a preference may apply)
+-- {"imported":true} without hs, or with hs but no origin: grade C (a preference may apply)
 def model : GlobalModel := base.withCustoms [cetTariff]
 ```
 
@@ -947,13 +947,13 @@ C), `.amount f` one amount the model computes (the GewSt Messbetrag base; `none`
 ratio⌋ − `exempt` (− `homeExempt` for a home); tax = round(⌊relieved × rate / scale⌋). **The rate, in order**: the item's
 (asset's, else the entity's) `localRates.<key>`, else `inputAlias` (an older top-level number such as the DE pilot's
 `"deHebesatz"`); else a declared rate: `byRegion` for the item's region (the asset's `region`, the company's `region`), or
-`default` when the item gives no region or is in the default's municipality; else **no charge, incomplete**: "4100 IMI:
-asset 1: localRates.propertyTax not given (the municipality's rate, within 0.3 % to 0.45 %) (incomplete)". **A rate outside
+`default` when the item gives no region or is in the default's municipality; else **no charge, grade C**: "4100 IMI:
+asset 1: localRates.propertyTax not given (the municipality's rate, within 0.3 % to 0.45 %) (grade C)". **A rate outside
 `minNum/minDen … maxNum/maxDen` is flagged, never used or clamped** (no charge, "…: localRates 0.5 % is outside the
-statutory range (within 0.3 % to 0.45 %) (incomplete)"; a declared rate likewise). **Framework only**
-(`LocalTax.framework key name base unit min… max… statute`, or `frameworkOnly := true`): no number ever, one incomplete note
+statutory range (within 0.3 % to 0.45 %) (grade C)"; a declared rate likewise). **Framework only**
+(`LocalTax.framework key name base unit min… max… statute`, or `frameworkOnly := true`): no number ever, one grade-C note
 with the range per item. The charge's statute names the rate: "CIMI art. 112.º n.º 1 c); rate 0.3 % (Lisboa, <source>,
-<date>; localRates)". `GlobalModel.withLocalTaxes m [t]` adds the family (`localTaxFamily`) and the incomplete lines.
+<date>; localRates)". `GlobalModel.withLocalTaxes m [t]` adds the family (`localTaxFamily`) and the grade-C lines.
 Theorems: `resolveWith_input` (the entity's rate in range is used, whatever is declared), `resolveWith_outOfRange`,
 `resolveWith_none` (no input and nothing declared: no rate), `resolveWith_framework`, `charges_rate` (only a resolved rate
 is charged), `charges_ofCanon`, `taxAt_mono` (a higher rate never lowers the tax), `taxAt_zero`, `withLocalTaxes_pit`.
@@ -963,8 +963,8 @@ def imi : LocalTax :=           -- PT CIMI art. 112.º n.º 1 c): urban property
   { key := "propertyTax", name := "IMI (prédios urbanos)", base := .assets [.home, .realEstate],
     minNum := 3, minDen := 10, maxNum := 45, maxDen := 100, statute := "CIMI art. 112.º n.º 1 c)" }
 -- {"localRates":{"propertyTax":{"rate":0.3,"source":"…","date":"2024-12-17","municipality":"Lisboa"}}}, VPT 200 000: 600;
--- 0.5: incomplete (outside the range); none: incomplete; with default := some { municipality := "Lisboa", num := 3, den := 10,
--- source := "<the deliberação>", date := "…" }: 600 for an asset with no region or in Lisboa, incomplete for one in Porto
+-- 0.5: grade C (outside the range); none: grade C; with default := some { municipality := "Lisboa", num := 3, den := 10,
+-- source := "<the deliberação>", date := "…" }: 600 for an asset with no region or in Lisboa, grade C for one in Porto
 def grundsteuer : LocalTax :=   -- DE GrStG §§ 13, 15, 25: Grundsteuerwert × 0,31 ‰ × Hebesatz (= 2.0 `twoStage`)
   { key := "propertyTax", name := "Grundsteuer B", base := .assets [.home, .realEstate], ratioNum := 31, ratioDen := 100000,
     statute := "GrStG §§ 13, 15, 25" }
@@ -975,12 +975,12 @@ def gewst : LocalTax :=         -- DE GewStG §§ 11, 16 (4): 3,5 % × Hebesatz,
 def model : GlobalModel := base.withLocalTaxes [imi]
 ```
 
-**An undated item the rule taxes at 0** (`Stack`). `StackRule.undatedIfTaxable` (`false`: 2.7.0): with
-a date window, an item without a date is undecided (incomplete) only when its amount under the rule is not 0 (an undated sale
+**An undated item the rule taxes at 0** (R1 Europe pass 17, `Stack`). `StackRule.undatedIfTaxable` (`false`: 2.7.0): with
+a date window, an item without a date is undecided (grade C) only when its amount under the rule is not 0 (an undated sale
 of a main home that `gainRule` exempts whatever the date no longer blocks LU art. 99bis / 99ter); a loss is still undecided.
 `StackRule.undated_v27`, `undated_taxable`.
 
-**Coefficients chosen from the asset's record** (`Zone`). `ZoneTax.coefsAt g i a` (default `none`): the
+**Coefficients chosen from the asset's record** (R1 Europe pass 17, `Zone`). `ZoneTax.coefsAt g i a` (default `none`): the
 coefficient list of asset `i` from anything its record holds, before `coefsFor` and `coefs`; the facts an asset needs are
 those of its own list (`needsAt`). GR ΕΝ.Φ.Ι.Α. άρθ. 4 Α παρ. 2 ε (a detached house takes Σ.Μ. 1,02 instead of the floor
 coefficient): `coefsAt := fun g i _ => if assetFact? g i (.field "detached") == some 1 then some detachedCoefs else none`.
@@ -1023,8 +1023,8 @@ structure ZakatCompany := { base := .field "zakatBase" | .netAssets | .equity | 
   adult's record. A liable adult below the nisab books a **0 charge** (computed, statute "below the nisab"); a non-liable adult
   books none.
 * **Per company** (`companies := some {}`): the base × the Muslim-held share (`"muslimOwnershipBp"`), the rate on that part.
-* **What an absent fact means is declared**: `presume := none` (default) → incomplete: `"6000 zakat: adult 1: religion not given
-  ("zakatLiable" or "religion"; the rule presumes nothing) (incomplete)"`; `presume := some true` with `presumeNote` (the reason,
+* **What an absent fact means is declared**: `presume := none` (default) → grade C: `"6000 zakat: adult 1: religion not given
+  ("zakatLiable" or "religion"; the rule presumes nothing) (grade C)"`; `presume := some true` with `presumeNote` (the reason,
   e.g. a constitution that makes citizens Muslims) → liable, the statute ending `presumed liable (the model's declared
   presumption: …)`; companies: `presumeShareBp` the same.
 * Charges under `oecd` (`.other` = 6000 by default; the OECD books MV zakat al-mal under 4210: `oecd := .wealth`), event
@@ -1035,7 +1035,7 @@ structure ZakatCompany := { base := .field "zakatBase" | .netAssets | .equity | 
   `companies := some { base := .field "zakatBase" }` (or keep 2.1.0 `CorpRule.shareKey` for the CIT/zakat split).
 
 A Maldives-shaped case (`examples/Global2.lean`): nisab 110 000; a Muslim adult with 300 000 on deposit → 7 500; a second
-adult with 65 000 → 0 ("below the nisab"); a Buddhist → no charge; no religion → incomplete; a company with base 1 000 000, 60 %
+adult with 65 000 → 0 ("below the nisab"); a Buddhist → no charge; no religion → grade C; a company with base 1 000 000, 60 %
 Muslim-held → 15 000.
 
 **Dated tariff lines and surcharges by origin** (`Customs`, R2-GAP-1).
@@ -1051,22 +1051,22 @@ structure TariffRule       := { …2.8.0…, surcharges : List TariffSurcharge :
   (ISO, `""` open), the basket line's `"date"` (else the entity's top-level `"date"`, as 2.1.0). Two lines may share a heading
   with different windows (AR Decreto 333/2025: 16 % to 15 May, 8 % from). **An undated line** is priced only when the rule
   gives the same value and duty on every day of the year (checked on the first day and every day a window opens or closes;
-  statute `"; no date: the same duty all year"`); otherwise incomplete: `"no "date" and the duty changes within the year (on
-  2025-02-04, 2025-03-04, 2025-04-05): give the line's "date""`. A date that is not `YYYY-MM-DD` is incomplete under a dated rule.
+  statute `"; no date: the same duty all year"`); otherwise grade C: `"no "date" and the duty changes within the year (on
+  2025-02-04, 2025-03-04, 2025-04-05): give the line's "date""`. A date that is not `YYYY-MM-DD` is grade C under a dated rule.
 * **Surcharges** are **added** to the MFN or preferential duty (preferences can only lower; `pickLower`): every surcharge in
   force whose `origins` (`[]`: every foreign origin) contain the line's origin, not in `exceptOrigins`, on the headings it
   covers (`hsOnly`/`hsExcept`, as preferences). `exceptPreferences := ["USMCA"]` (or `"*"`): waived when the line claims that
   preference (the importer compares MFN + surcharges with preference + the surcharges not waived). With a surcharge the
   customs value comes out of the price with the surcharge inside it: `b = (p/(1+v) − s − s_s)/(1 + a + a_s)`; a mixed
-  `higherOf` duty with a surcharge needs the line's `"customsValue"` (else incomplete). **No origin where a surcharge limited by
-  origin could apply: incomplete** (a surcharge on every origin needs none). The charge stays one per line: the duty includes the
+  `higherOf` duty with a surcharge needs the line's `"customsValue"` (else grade C). **No origin where a surcharge limited by
+  origin could apply: grade C** (a surcharge on every origin needs none). The charge stays one per line: the duty includes the
   surcharges, the statute lists each (`"EO 14257; + reciprocal 10 %: 68"`).
 * **Specific duties in a foreign currency** (SSA note: EAC "75 % or US$ 345/t"): `TariffLine.currency := "USD"` (or on a
   surcharge), converted at the entity's `"fxRates"` (2.7.0) or the rule's declared `fxRate` (with source and date); exactly
-  (the rate scales the fractions, one rounding); no rate: incomplete. The statute names the rate.
+  (the rate scales the fractions, one rounding); no rate: grade C. The statute names the rate.
 * A US-shaped case: HTSUS 6109.10 at 16,5 %, IEEPA China 10 % (4 Feb-3 Mar) then 20 % (from 4 Mar), reciprocal 10 % (from
   5 Apr, not CA/MX), IEEPA Canada/Mexico 25 % (from 4 Mar, waived under USMCA). A Chinese T-shirt for 1 000 on 10 May 2025:
-  value 682, duty 112 + 136 + 68 = **316**; on 15 Jan: 858, 141 (the 2.8.0 figure); undated: incomplete; Vietnamese on 1 June:
+  value 682, duty 112 + 136 + 68 = **316**; on 15 Jan: 858, 141 (the 2.8.0 figure); undated: grade C; Vietnamese on 1 June:
   790, 209; Canadian claiming USMCA: 0.
 * Theorems: `TariffRule.outcome_v28`, `uses29_eq_false` (no 2.9.0 field: the 2.8.0 path), `onDay_open`, `datedOutcome_dated`,
   `datedOutcome_noBounds`, `lineOutcome29_domestic`, `surDuties_nonneg` (a surcharge never lowers the duty), `surDuties_fst`,
@@ -1085,13 +1085,13 @@ structure GoodsValueTax := { name, goods := [], exceptGoods := [], sub := "", mi
 * A rate (`rateBp`) or **marginal value bands** `bands := [(upTo, rateBp), …]` (the last `upTo` −1: the rest) on the value
   `value`: `.retail` (the price), `.netOfVat`, `.beforeTax` (the price with this tax and VAT taken out, the bands inverted
   exactly: `bandInvert`), `.exFactory` (the line's `"exFactoryValue"`), `.customs` (the line's `"customsValue"`);
-  `valueImported` for imported lines; **a value the line does not give is incomplete** (`valueOf_missing`) unless the model
+  `valueImported` for imported lines; **a value the line does not give is grade C** (`valueOf_missing`) unless the model
   declares `fallback := some .beforeTax` (the statute then says which value was used).
 * **Per container** (`perContainer := true`): the bands apply to each container's value, `n = quantity / containerMl`
   containers (the quantity in ml); containers above `maxContainerMl` are taxed per litre. Computed exactly, rounded once
-  (`dutyAt`: `Σ r_k·clamp(V·u − L_k·Q, 0, W_k·Q)/(u·10 000)`). No `"containerMl"` or no quantity: incomplete.
+  (`dutyAt`: `Σ r_k·clamp(V·u − L_k·Q, 0, W_k·Q)/(u·10 000)`). No `"containerMl"` or no quantity: grade C.
 * Selection: `goods` less `exceptGoods`, `sub`, strength band, origin `imported`, date window (an undated line under a dated
-  rule: incomplete).
+  rule: grade C).
 * One charge per line: base = the price, relieved = the value taxed, due, event `"line <i> (<good>)"`, bearer consumer,
   `oecd` (`.excise` 5121; `.salesTax` 5112 for a manufacturer's sales tax). `model.withGoodsValueTaxes [t]`. Theorems
   `bandNum_flat`, `bandNum_nonneg`, `dutyAt_flat`, `valueOf_given`, `valueOf_missing`, `consumptionV_fst`,
@@ -1100,8 +1100,8 @@ structure GoodsValueTax := { name, goods := [], exceptGoods := [], sub := "", mi
   10 % of the rest, per litre above 1 l): `{ goods := [.spirits], minAbvBp := 3000, value := .beforeTax, bands := [(200, 10000),
   (-1, 1000)], perContainer := true, maxContainerMl := 1000 }`. One 750 ml bottle at $500: value 290, **duty 209**; six
   bottles at $200 each: value 600, duty 600; a 1,5 l bottle at $900: per litre, value 572, duty 327; no `"containerMl"`:
-  incomplete. MY sales tax on the manufacturer's value (10 %, `value := .exFactory`, `oecd := .salesTax`): `"exFactoryValue": 800`
-  → 80 whatever the shop price; not given → incomplete.
+  grade C. MY sales tax on the manufacturer's value (10 %, `value := .exFactory`, `oecd := .salesTax`): `"exFactoryValue": 800`
+  → 80 whatever the shop price; not given → grade C.
 
 **The tenant on a lease** (`Lease`, K29-LEASE: BH municipal fee on rent to non-Bahrainis).
 
@@ -1120,20 +1120,20 @@ structure RentLevy := { name, country : String, rateBp, side := .landlord | .ten
                         oecd := .propertyRecurrent, level := .local, statute := "" }
 ```
 "National" is `"national"` when given, else the nationality compared with `country`. `ifUnknown` (required, as
-`EmployerLevy`): `.gradeC` (no charge, incomplete), `.presume` (applied, the statute says so), `.general` (not applied, an
+`EmployerLevy`): `.gradeC` (no charge, grade C), `.presume` (applied, the statute says so), `.general` (not applied, an
 informational line). Landlord side: the assets of `kinds` that carry a lessee, a `"rent"` or `"let": true`; a let asset
-without rent or annual value: incomplete. Tenant side: the household's `rent` lines. One charge per item (base = relieved = the
+without rent or annual value: grade C. Tenant side: the household's `rent` lines. One charge per item (base = relieved = the
 rent). `model.withRentLevies [l]`. Readers `lesseeOfAsset g i`, `tenantOfLine g j`, `adultNationality g i` for hand-written
 parts. A Bahrain-shaped fee (10 %, `tests := [.nonNational]`, `country := "BH"`): let to an Indian national for 120 000 →
-12 000; to a Bahraini → none; tenant not described → incomplete. Theorems `LesseeTest.eval_none`, `RentLevy.decideFor_allGiven`,
+12 000; to a Bahraini → none; tenant not described → grade C. Theorems `LesseeTest.eval_none`, `RentLevy.decideFor_allGiven`,
 `decideFor_unknown_gradeC`, `RentLevy.charges_ofCanon`, `withRentLevies_pit`.
 
-**Equivalence (2.8.0 -> 2.9.0, `global/kcheck29/compat29.py`):** all 201 country projects under `global/` built on both kernels (201 identical, 0 build failures) and ran on the same inputs: **345,223 output lines, 0 changed** (byte for byte). The 1.x adapter grid (legacy mode, 56 households) is byte-identical in all 201 (11,256 lines): PIT unchanged everywhere, and every one of the 333,967 global lines, `pit` included, is identical. By input: the global grid 11,256, compat21's lines 3,819, compat24's vehicle lines 1,608, compat25-28's lines 18,291, **a new set that uses what 2.9.0 reads** (`k29_extra`: basket lines with `"date"` in and out of the year and malformed, `"hs"` / `"origin"`, `"containerMl"` (also 0 and text), `"exFactoryValue"` / `"manufacturerValue"` (also negative), rent lines with a lessee; adults with `"religion"`, `"zakatLiable"`, `"zakatExemptDeclared"`, `"zakatableWealth"`, `"nationality"`, `"national"`, `"resident"`; assets with `"lessee"` records, flat tenant fields, `"rent"`, `"let"`; companies with `"muslimOwnershipBp"` (also out of range), `"zakatLiable"`, `"zakatBase"`; `"fxRates"`: 4,824), the projects' own `results/cases.jsonl` 788, FT dataset entities 1,178, company FT grid dev cases 25,503 and **the dev cases of every other FT grid** (266,700: vat 212,700, employer 26,700, cgt 6,600, capinc 3,000, inheritance 2,400, vehicle 1,800, sdlt 1,800, payroll 1,200, stampduty 1,200, grest 900, acqtax 900, excise 900, transferduty 600, abgeltung 600, gewst 600, property 600, enregistrement 300, purchasetax 300, avd 300, tapuharci 300, bsdabsd 300, stamptax 300, ltt 300, mltt 300, tob 300, gift 300, itp 300, pcc 300, dividend 300, wealth 300): all identical. 134 projects import `TaxKernel.Global2` (they recompile; no build needed a source change). **Probe on every project** (the project's own `model` with a dated tariff with two surcharges, a per-container value tax, zakat (households and companies) and a rent levy on non-nationals added; 3 entities, expected 316 / 209 / 7 500 / 12 000, three incomplete lines, and 15 000): 201/201 with the 1.x `pit` unchanged, the model's own charges and `unsupported` a prefix of the extended model's and the expected amounts. Re-run after the release (00:06:34 UTC) on the live kernel with the builders' current sources (`postswap29.json`, old = `kcheck29/kernel_prev_28`): 201/201 built and identical, 345,223 lines, 0 changed; probe 201/201 ok. Re-run: `python3 global/kcheck29/compat29.py --jobs 16 [--only americas/us,…] [--old DIR] [--new DIR] [--out NAME] [--no-probe]`.
+**Equivalence (2.8.0 -> 2.9.0, `global/kcheck29/compat29.py`):** all 201 country projects under `global/` built on both kernels (201 identical, 0 build failures) and ran on the same inputs: **345,223 output lines, 0 changed** (byte for byte). The 1.x adapter grid (legacy mode, 56 households) is byte-identical in all 201 (11,256 lines): PIT unchanged everywhere, and every one of the 333,967 global lines, `pit` included, is identical. By input: the global grid 11,256, compat21's lines 3,819, compat24's vehicle lines 1,608, compat25-28's lines 18,291, **a new set that uses what 2.9.0 reads** (`k29_extra`: basket lines with `"date"` in and out of the year and malformed, `"hs"` / `"origin"`, `"containerMl"` (also 0 and text), `"exFactoryValue"` / `"manufacturerValue"` (also negative), rent lines with a lessee; adults with `"religion"`, `"zakatLiable"`, `"zakatExemptDeclared"`, `"zakatableWealth"`, `"nationality"`, `"national"`, `"resident"`; assets with `"lessee"` records, flat tenant fields, `"rent"`, `"let"`; companies with `"muslimOwnershipBp"` (also out of range), `"zakatLiable"`, `"zakatBase"`; `"fxRates"`: 4,824), the projects' own `results/cases.jsonl` 788, FT dataset entities 1,178, company FT grid dev cases 25,503 and **the dev cases of every other FT grid** (266,700: vat 212,700, employer 26,700, cgt 6,600, capinc 3,000, inheritance 2,400, vehicle 1,800, sdlt 1,800, payroll 1,200, stampduty 1,200, grest 900, acqtax 900, excise 900, transferduty 600, abgeltung 600, gewst 600, property 600, enregistrement 300, purchasetax 300, avd 300, tapuharci 300, bsdabsd 300, stamptax 300, ltt 300, mltt 300, tob 300, gift 300, itp 300, pcc 300, dividend 300, wealth 300): all identical. 134 projects import `TaxKernel.Global2` (they recompile; no build needed a source change). **Probe on every project** (the project's own `model` with a dated tariff with two surcharges, a per-container value tax, zakat (households and companies) and a rent levy on non-nationals added; 3 entities, expected 316 / 209 / 7 500 / 12 000, three grade-C lines, and 15 000): 201/201 with the 1.x `pit` unchanged, the model's own charges and `unsupported` a prefix of the extended model's and the expected amounts. Re-run after the release (00:06:34 UTC) on the live kernel with the builders' current sources (`postswap29.json`, old = `kcheck29/kernel_prev_28`): 201/201 built and identical, 345,223 lines, 0 changed; probe 201/201 ok. Re-run: `python3 global/kcheck29/compat29.py --jobs 16 [--only americas/us,…] [--old DIR] [--new DIR] [--out NAME] [--no-probe]`.
 
 ### 4e.9 Kernel 2.10.0 (`TaxKernel.Global.Years`, `TaxKernel.Global2.Dated`, `TaxKernel.Global2.MultiYear`, 2026-11-22): dated models
 
-Y2026 (`global/y2026/PLAN.md`): a model answers for any date it covers; every other date is incomplete, never another
-year's rules. Recipe: `global/y2026/PATTERN.md`.
+Y2026 (`global/y2026/PLAN.md`): a model answers for any date it covers; every other date is grade C, never another
+year's rules. Builder recipe: `global/y2026/PATTERN.md`.
 
 **The dispatcher (every model, no source change).** `Run.globalLine` (what `globalMain` runs with `--global`) now reads
 each line's **tax year** (top-level `"year"`; without it, the year of `"date"`; else the household's, default 2025) and
@@ -1141,7 +1141,7 @@ each line's **tax year** (top-level `"year"`; without it, the year of `"date"`; 
 the tax year, event charges (`Charge.byEvent`: headings 4300, 4400, 5111, 5112, 5121, 5120 and events `disposal …`) from
 the model of the event date's year (`datedOut`). A plain model has 2025 only (`singleYear`): a 2026 line books **no
 charge**, its 1.x `pit` is `null`, and every tax the 2025 model would charge is listed in `unsupported` as
-`"<oecd> <tax>: 2026 not modelled (incomplete)"` (`singleYear_unmodelled`). Lines off the 2025 path gain `taxYear`,
+`"<oecd> <tax>: 2026 not modelled (grade C)"` (`singleYear_unmodelled`). Lines off the 2025 path gain `taxYear`,
 `eventDate`, `rulesOf: {annual, event}` (and `lawDate` with `--date`). **2025 lines are byte-identical**
 (`globalLine_2025`: = `globalLineV29`, the 2.9.0 body). Exe options: `--date YYYY-MM-DD` / `--date=…` (answer every line
 as of that date; removed before the PIT model sees the options, `dateArg_none`), `--years` (prints the tax years and
@@ -1152,7 +1152,7 @@ as of that date; removed before the PIT model sees the options, `dateArg_none`),
 `atD`, `sourceAt`, `wellFormed`; `dateKey?`/`dateKey`/`dateYear?` (`Global.Years`). Theorems `Dated.at_insert_later`,
 `at_append_later` (a version dated after `d` never changes the value at `d`), `at_single`, `at_single_const`,
 `at_single_before`. `Family.dated name covers (fs : Dated Family)`: a family chosen by the line's event date
-(`eventDate g`); `Family.datedUnknown` for the incomplete line.
+(`eventDate g`); `Family.datedUnknown` for the grade-C line.
 
 **Multi-year models** (`Global2.MultiYear`):
 
@@ -1166,7 +1166,7 @@ as of that date; removed before the PIT model sees the options, `dateArg_none`),
 
 `FamilyYear` (by the 2025 `Family.name`): `.same evidence` (2025 code, charges cite `"; 2026: evidence"`,
 `Family.reuse_due`: amounts unchanged), `.replace fs`, `.repealed evidence` (note), `.unknown` (default: no charge, each
-tax the 2025 code names listed incomplete). `PitYear`: `.same ev`, `.line pit ev`, `.unknown` (pit `null`, PIT taxes grade
+tax the 2025 code names listed grade C). `PitYear`: `.same ev`, `.line pit ev`, `.unknown` (pit `null`, PIT taxes grade
 C). `extra` (new taxes), `absent` (not carried over from 2025), `notes`, `keepUnsupported`, `unsupported`.
 `GlobalModel.forYear`, `DatedModel` (`base`, `years`), `DatedModel.forYear` (2025 = `base`), `datedMain`
 (`datedMain_legacy`), **`DatedModel.line_2025`** (a dated model prints the 2025 model's line for every 2025 line),
@@ -1180,7 +1180,7 @@ the dispatcher's form; probe of `forYear`/`DatedModel` on each project's own mod
 
 2.10 sent a dated line to the key of its **calendar** year. Where a key is a fiscal year (IN key 2025 = FY 2025-26,
 1.4.2025-31.3.2026) a date in a gap (IN 2025-02-01, in FY 2024-25) got another year's rules. From 2.11.0 a model gives
-each key its **period** and dispatches by it; a date no key covers is incomplete, never another year's rules.
+each key its **period** and dispatches by it; a date no key covers is grade C, never another year's rules.
 
     structure KeyPeriod where key : Nat; annualFrom annualTo : Nat   -- YYYYMMDD, both ends included
                               eventFrom eventTo : Nat := calendar year of key
@@ -1205,7 +1205,7 @@ are all calendar years keeps `datedMain`/`globalMain`: the 2.10 code, unchanged.
 
 Several periods contain the date: the latest-starting (`latestStart`). None does: the date's calendar year if that year
 is not a listed key (as 2.10: e.g. `"2028 not modelled"`), else **no key**: nothing of that part is computed, the PIT
-line is `null` for an annual gap, and each tax of the part is listed as `"<oecd> <tax>: <date> not modelled (incomplete)"`.
+line is `null` for an annual gap, and each tax of the part is listed as `"<oecd> <tax>: <date> not modelled (grade C)"`.
 A malformed date whose year can be read keeps that year (as 2.10). Lines off the 2.10 path carry `taxYear` (the annual key,
 `null` in a gap), `eventDate`, `rulesOf` (`lawDate` with `--date`). `--years` also prints `periods` and
 `"kernel":"TaxKernel 2.11.0 (2026-11-22)"`.
@@ -1245,7 +1245,7 @@ the date's year is a listed key: no key). If every heading's key equals the line
 byte for byte (every undated or `"year"` line, every date inside one period for all headings). Otherwise:
 the PIT line and the annual charges without heading periods come from the annual key; each heading's annual charges from
 its own key's model; event charges (and disposals) from the event key, as 2.11; a part whose key has no model is listed
-`"<oecd> <tax>: <date> not modelled (incomplete)"` and books nothing. Such lines carry `rulesOfHeadings`:
+`"<oecd> <tax>: <date> not modelled (grade C)"` and books nothing. Such lines carry `rulesOfHeadings`:
 `[{"oecd","family"?,"rules","taxYear"}]` for each heading whose key differs from `taxYear`. `--years` also prints
 `headings` and `"kernel":"TaxKernel 2.12.0 (2026-11-22)"`.
 
@@ -1284,8 +1284,8 @@ as part of an annual income-tax year (stacked or scale gains, annual CGT with an
 inclusion) a model lists its families: `gains : List HeadingSel` in the generated `<Ns>/Periods.lean`
 (`global/kcheck2131/gen2131.py`), Main `gainsMain legacy dated periods headings gains`. On a line with disposals each
 listed family is answered by its 2.12 heading key (`annualGainKey` = `headingKey`: the key's annual period, or the
-family's own summary period), priced with that key's model run as that key; no key or no model: incomplete. Output adds
-`rulesOfGains` (families whose key is not the event date's year). Listed (maintainer 2026-11-22): AU, UK 1100 "Capital
+family's own summary period), priced with that key's model run as that key; no key or no model: grade C. Output adds
+`rulesOfGains` (families whose key is not the event date's year). Listed (reviewer 2026-11-22): AU, UK 1100 "Capital
 gains tax", NZ 1100 "Bright-line", ZA 1100 "Capital gains tax" (calendar summary period). Theorems:
 `annualGainsLine_nil`, `annualGainsBody_agree`, `annualGainsBody_nodisp` (= 2.13.0), `annualGainsOut_mem` (a listed gain
 only from its key's model), `annualGainsOut_gap`, `annualGainsOut_other`, `keyOut_year`, `gainsMain_legacy`. Toy
@@ -1307,10 +1307,10 @@ Without `--global` the exe is the 1.x exe, unchanged. Calls: `examples/Global2.l
 ### 4e.15 Kernel 2.13.3 (`TaxKernel.Global2.MultiYear`, 2026-11-22): R-FT2-1 in every year key
 Until 2.13.2 a year's model (`GlobalModel.forYear`) kept the withholding placeholders that 2.3.0 drops on the 2025 path:
 `Charge.citeYear` (every charge of a `.same` family) and families that append the year's evidence to every statute
-(y2026 `filter`, replacements) turned the placeholder statute `noWhtRule` into
+(y2026 mkmodel `filter`, builders' replacements) turned the placeholder statute `noWhtRule` into
 `"no withholding rule; 2026: <evidence>"`, which `Charge.unreadWht` (exact statute) no longer recognised. So a 2026
 company line booked one 0 charge per payment abroad that no rule matches, under the family's name, and listed none of
-them as `"1200 withholding on payment <i> (<kind>) abroad: no rule read (incomplete)"`.
+them as `"1200 withholding on payment <i> (<kind>) abroad: no rule read (grade C)"`.
 Now every family of a year's model (reused, replaced and `extra`) is wrapped by `Family.unciteWht`: a charge with bearer
 withheld, due 0 and a statute that starts `"no withholding rule; "` (`Charge.yearPlaceholder`) gets the placeholder
 statute back (`Charge.unciteWht`), so `computeGlobal` drops it and lists the payment exactly as on the 2025 path.
@@ -1319,7 +1319,7 @@ Theorems (audit/axioms_global2.out, no sorryAx): `Charge.unciteWht_due`, `Charge
 placeholder again), `Family.unciteWht_due` (no amount changes), `Family.unciteWht_placeholder` (every cited placeholder
 reaches `WhtRead` as a placeholder with its event and due 0), `GlobalModel.forYear_families`. The 2025 model
 (`DatedModel.base`) is untouched: every 2025 line byte-identical. Calls: `examples/Global2.lean` "2.13.3" (21 guards: a
-2026 key with an unmatched payment books no zero charge and lists it incomplete, through `computeGlobal` and the year
+2026 key with an unmatched payment books no zero charge and lists it grade C, through `computeGlobal` and the year
 dispatcher; `.same` and an evidence-appending `.replace`). No signature changed; `--years` output unchanged
 (`kernelVersionWht` = "TaxKernel 2.13.3 (2026-11-22)").
 
@@ -1556,7 +1556,7 @@ same output with or without the inputs). Axioms: `audit/axioms_global2.out` (19 
 Builders kept naming small attributes as the one fact missing for a tax: the owner's nationality and number of farms (NA
 land tax), a dwelling's type (ID PBB-P2), who pays an interest or a dividend (PK, BD), when a share was bought (PK), whether
 a basket good is imported (SB goods tax), a company's balance-sheet total (TT asset levy), the foreign-currency part of bank
-flows (BO ITF), nationality (MY NIS). 2.17.0 reads them, every one **optional**. Nothing existing reads them: a
+flows (BO ITF), a worker's nationality (MY NIS). 2.17.0 reads them, every one **optional**. Nothing existing reads them: a
 line without them, and every line before 2.17.0, gives the 2.16.0 output byte for byte in every model, every year
 (two-kernel check `global/kcheck217/compat217.json`; `propAttrFamily_noProperty`, `wageAttrFamily_company`,
 `disposalAttrFamily_noDisposals`, `originCharges_noConsumption`, `assetsLevyFamily_household`, `fxFlowFamily_noFx`).
@@ -1747,37 +1747,37 @@ monotone), that is a finding: record it in your FINDINGS.md and tell the kernel 
 4. Compose: income measure → `Taper`/`taxableAfter` (allowances) → `Schedule.tax` (rates, with the statute's
    `Rule`) → `applyCredits` (offsets) → `Surcharge` (levies) → `Contribution` (social) → `Out.make`.
    Unit of assessment: compute each spouse alone, or `splitting`/`quotient` the per-person function.
-5. Run the toy grid: `python3 test set/tax20.py --countries <CC> --demo` and the OECD check
-   `python3 test set/oecd_check20.py <CC>`; fix until the OECD lines match or you can say why not.
+5. Run the toy grid: `python3 harness/tax20.py --countries <CC> --demo` and the OECD check
+   `python3 harness/oecd_check20.py <CC>`; fix until the OECD lines match or you can say why not.
 6. `Theorems.lean`: the one-liners of §5 for each schedule/taper/credit you used.
-7. Run the generic scanners: `python3 test set/search/run_all.py <CC>` (results in
+7. Run the generic scanners: `python3 harness/search/run_all.py <CC>` (results in
    `<owner>/<cc>/results/search/`), then read the summary for findings to check against the statute.
 
-## 7. Harness (for)
+## 7. Harness (for country reviewers)
 
-* `test set/tax20 '{"adults":[{"wages":1.0}]}'`: one household, every country (amounts in average wages by
+* `harness/tax20 '{"adults":[{"wages":1.0}]}'`: one household, every country (amounts in average wages by
   default; `--units ppp` USD at OECD PPP; `--units local`; `--countries CA,UK`; `--json`; `--demo`), local currency
   + USD PPP. Countries not built yet are listed as such.
-* `python3 test set/run20.py --countries CA|all|built|new --grid grid.jsonl [--units local|aw|ppp] [--frozen]
+* `python3 harness/run20.py --countries CA|all|built|new --grid grid.jsonl [--units local|aw|ppp] [--frozen]
   [--out DIR]`: run a JSONL grid through any subset of the 20; `--frozen` copies each exe first so a rebuild cannot
   change a run. Elections (choices the law leaves to the taxpayer) are made cheapest-first from
-  `<owner>/<cc>/elections.json` (format in `test set/common20.py`).
-* `python3 test set/oecd_check20.py CA [--out anglo/ca/results] [--quiet]`: the eight OECD Taxing
+  `<owner>/<cc>/elections.json` (format in `harness/common20.py`).
+* `python3 harness/oecd_check20.py CA [--out anglo/ca/results] [--quiet]`: the eight OECD Taxing
   Wages family types at the OECD's 2025 average wage through `catax`, line by line against the OECD's published
   country table (exact = within 1 unit; within 1 %), and a ready `validation` entry for summary.json. Default
   mapping: incomeTax + all surtaxes = CGITFP, localIncomeTax = SLT, employeeSocial = EECSSC, benefits = CTGG,
   `detail.taxableIncome` = CGTC, `detail.taxBeforeCredits` = CGITLETC. If your country books an item on another
   OECD line, write `def map_<cc>(row): return {...}` in `<owner>/<cc>/oecd_map.py` (found automatically;
-  examples for DE/JP/UK in `cmp/compare/test set/oecd_maps.py`). Regression on the five (take-home pay within
+  examples for DE/JP/UK in `cmp/compare/harness/oecd_maps.py`). Regression on the five (take-home pay within
   1 %): UK 8/8, DE 8/8, US 8/8, JP 7/8, FR 6/8.
-* OECD data for all 20: `test set/data/oecd/tw_cou_xdc.json` (`[ISO3][year][type][measure]`, national
+* OECD data for all 20: `harness/data/oecd/tw_cou_xdc.json` (`[ISO3][year][type][measure]`, national
   currency, 2022-2025), `tw_cou_pct.json` (rates), raw CSVs `tw_cou_20.csv`, `tw_comp_20.csv`, `tw_decomp_20.csv`
   (marginal-rate decomposition). The five-country values are reproduced exactly (3,520 of 3,520).
-* Params: `test set/data/params.json` (AW, OECD PPP, World Bank PPP and FX for all 20).
-* Owner-manager: `python3 test set/search/owner.py <CC>` with the company side in `test set/search/company.json`
+* Params: `harness/data/params.json` (AW, OECD PPP, World Bank PPP and FX for all 20).
+* Owner-manager: `python3 harness/search/owner.py <CC>` with the company side in `harness/search/company.json`
   (add or correct your country's entry with citations; `dividend_routing` / `household_extra` tell the scan how your exe
   reads an owner's dividend).
-* Generic scanners: `python3 test set/search/run_all.py <CC> [--out DIR]` (see `test set/search/README.md`);
+* Generic scanners: `python3 harness/search/run_all.py <CC> [--out DIR]` (see `harness/search/README.md`);
   per-country leads: `kernel/LEADS.md`; everything kernel-side at once: `report/refresh_all.sh`.
 
 ## 7b. Harness and referees for the 38 (2026-11-19)
@@ -1787,72 +1787,72 @@ monotone), that is a finding: record it in your FINDINGS.md and tell the kernel 
   is built by `tax20`, `run20.py`, the scanners and the report. Selectors for `--countries` / `tax20 --countries`:
   `all` (38), `built`, `new38` (the 18), `twenty`, a family name (`germanic`, `baltic`, `central`, `southeast`), or a
   comma list. Elections: `<family>/<cc>/elections.json` (format in `common20.py`), as before.
-* **Params** (`test set/data/params.json`, built by `test set/fetch_oecd38.py`): AW, PPP and FX for all 38. The 13 OECD
+* **Params** (`harness/data/params.json`, built by `harness/fetch_oecd38.py`): AW, PPP and FX for all 38. The 13 OECD
   members: AW and PPP from Taxing Wages 2026 (year 2025) exactly as for the 20. BG HR CY MT RO: `aw` is Eurostat's
   gross earnings of the single person at 100 % AW (earn_nt_net, GRS, NAC, 2025; `aw_source`), `ppp_oecd` is the World
   Bank GDP PPP (`ppp_source`). Currencies: BGN for Bulgaria (2025 is before the euro), RON for Romania, EUR for HR CY MT.
 * **OECD referee (13 members: AT BE CH EE FI GR HU IS LT LU LV SI SK)**: the eight Taxing Wages family types for 2025 are
-  in `test set/data/oecd/tw_cou_xdc.json` (raw CSV `tw_cou_13.csv`, `tw_comp_13.csv`). Run
-  `python3 test set/oecd_check38.py <CC>` (same as `oecd_check20.py <CC>`: same households, lines, mapping via
-  your `oecd_map.py`, output in `test set/runs/oecd20/`).
+  in `harness/data/oecd/tw_cou_xdc.json` (raw CSV `tw_cou_13.csv`, `tw_comp_13.csv`). Run
+  `python3 harness/oecd_check38.py <CC>` (same as `oecd_check20.py <CC>`: same households, lines, mapping via
+  your `oecd_map.py`, output in `harness/runs/oecd20/`).
 * **Eurostat referee (all EU members, the only published household-level referee for BG HR CY MT RO)**:
-  `python3 test set/oecd_check38.py <CC> --referee eurostat` (or `--referee both`), output in
-  `test set/runs/eurostat38/`. It runs 13 family types (the OECD seven plus singles at 50/80/125 % AW and couples
+  `python3 harness/oecd_check38.py <CC> --referee eurostat` (or `--referee both`), output in
+  `harness/runs/eurostat38/`. It runs 13 family types (the OECD seven plus singles at 50/80/125 % AW and couples
   without children) at **Eurostat's own gross earnings** for each type and compares income tax (all levels: your
   incomeTax + surtaxes + localIncomeTax, or your oecd_map's CGITFP + SLT), employee contributions, family cash
-  benefits and the net implied by Eurostat's lines. Data: `test set/data/eurostat/earn_nt_xdc.json`
+  benefits and the net implied by Eurostat's lines. Data: `harness/data/eurostat/earn_nt_xdc.json`
   (`[CC][year][type][GEBT|TAX|EECSSC|CTGG|NET]`, national currency; Greece is stored as GR) and the rate series
   `earn_nt_rates.json` (tax wedge, low-wage trap, unemployment trap: useful against the METR scanner).
-  **Read `test set/runs/eurostat38/CALIBRATION.md` before trusting it**: on 11 EU models that reproduce Taxing Wages,
+  **Read `harness/runs/eurostat38/CALIBRATION.md` before trusting it**: on 11 EU models that reproduce Taxing Wages,
   Eurostat's 2025 series agrees on net income within 2 % of gross in 107 of 143 cases and within 1 % on income tax in
   only 26 of 143 (it changed its average-worker earnings and scope in 2024, and its published NET is not its own
   lines' sum in 74 of 351 cases; kernel FINDINGS K9). So for BG HR CY MT RO: (1) run the Eurostat check and explain
   every line that differs by more than 2 % of gross; (2) the binding referees are the official calculator, the
   official worked examples and EUROMOD's country report parameters (CONTRACT38); say in summary.json which referee
   each count comes from (`"referee": "Eurostat earn_nt_net 2025 (OECD-EC tax-benefit model)"`, sanity bound only).
-* **Scanners and owner-manager**: unchanged commands (`python3 test set/search/run_all.py <CC>`); the
-  owner-manager scan needs your country's company side in `test set/search/company.json` (the kernel owner adds the 18
+* **Scanners and owner-manager**: unchanged commands (`python3 harness/search/run_all.py <CC>`); the
+  owner-manager scan needs your country's company side in `harness/search/company.json` (the kernel owner adds the 18
   with citations; send corrections to `kernel/INBOX.md`).
 
 ## 7c. Harness for world countries (2026-11-20)
 
-* `common20.py` finds world exes; selectors `world`, a batch id
+* `common20.py` finds world exes (`world/<batch>/<cc>/lean/.lake/build/bin/<cc>tax`); selectors `world`, a batch id
   (`B01-oecd5`, case-insensitive), `everything` (38 + world), and comma lists mixing codes and selectors. `all` is still the 38.
-* **Scale ("AW") for a world country = its reference wage** (or
-  which wins): a minimum-wage multiple, a reference wage the statute uses, or a statutory
+* **Scale ("AW") for a world country = its reference wage** from `world/data/refwage.json` (or
+  `world/<batch>/<cc>/scale.json`, which wins): a minimum-wage multiple, a reference wage the statute uses, or a statutory
   threshold, each with its source; **never an OECD/Eurostat/referee value** (CONTRACTWORLD testing order). `common20.WORLD_SCALE`
   holds the entries. No PPP for world countries (NaN): `--units ppp` is unavailable for them.
-* Generic scanners: (or `test set/search/run_all.py CC`);
-  results go by default. The owner-manager scan is skipped without a company
-  side in `test set/search/company.json`.
+* Generic scanners: `python3 world/tools/scan_world.py B01-oecd5 B02-g20 [--full]` (or `harness/search/run_all.py CC`);
+  results go to `world/<batch>/<cc>/results/search/` by default. The owner-manager scan is skipped without a company
+  side in `harness/search/company.json`.
 
 ## Changes
 * 1.0 (2026-11-19): first publication.
-* 1.0.1: theorems of §5 proved (no `sorry`); test set tax20/run20/oecd_check20 and OECD data for all 20.
+* 1.0.1: theorems of §5 proved (no `sorry`); harness tax20/run20/oecd_check20 and OECD data for all 20.
 * 1.0.2: optional input field `cohabiting` (§2); LEADS.md; refresh_all.sh. No signature changed.
 * 1.1: `TaxKernel.Table` (lookup tables with decidable checks against a formula; `perPeriod`), asked for in the KR and MX kernel gaps. Added only.
-* 1.2 (2026-11-19, for the 38): `TaxKernel.Multiplier` (multipliers on a base tax, tax at an average rate, rate splitting with a divisor, credit allocation over several taxes) `TaxKernel.Family` (child scales, income attribution between spouses, low-band allowance, allowance spilling into another levy, stepped taper, reduced contribution base) and `TaxKernel.Tariff` (tariffs printed as columns or as rate-minus-subtraction, with checks against the bands), theorems in `TaxKernel/Theorems/Parts38.lean` (§4b); test set and referees for the 38 (§7b). Added only: no name or signature of 1.1 changed.
+* 1.2 (2026-11-19, for the 38): `TaxKernel.Multiplier` (multipliers on a base tax, tax at an average rate, rate splitting with a divisor, credit allocation over several taxes) `TaxKernel.Family` (child scales, income attribution between spouses, low-band allowance, allowance spilling into another levy, stepped taper, reduced contribution base) and `TaxKernel.Tariff` (tariffs printed as columns or as rate-minus-subtraction, with checks against the bands), theorems in `TaxKernel/Theorems/Parts38.lean` (§4b); harness and referees for the 38 (§7b). Added only: no name or signature of 1.1 changed.
 * 1.2.1 (2026-11-19): `TaxKernel.Extra38` for the gaps the 18 reported (SK half-up taper, HU capped spill, BE exempt sum on its own tariff, mid-year parameters, AT rate by size of base). Added only.
 * 1.3.0 (2026-11-20, world expansion, world/CONTRACTWORLD.md): `TaxKernel.World` (indexed units, schedular systems with an annual overlay, zakat, territorial base and the optional `foreignIncome` field, exemption written as a tax, cumulative withholding, `worldMain`), §4c. Not imported by the root module: the 38 rebuilt unchanged (byte-identical output). Added only.
-* 1.4.0 (2026-11-20, world/KERNEL_REQUESTS.md): `TaxKernel.World2` (column tariff chosen by the size of the whole income with the notch-location theorem; amounts indexed by a published coefficient), §4d; test set reference wages for world countries (§7c). Not imported by any earlier module: all 49 kernel-built models rebuilt unchanged (byte-identical). Added only.
+* 1.4.0 (2026-11-20, world/KERNEL_REQUESTS.md): `TaxKernel.World2` (column tariff chosen by the size of the whole income with the notch-location theorem; amounts indexed by a published coefficient), §4d; harness reference wages for world countries (§7c). Not imported by any earlier module: all 49 kernel-built models rebuilt unchanged (byte-identical). Added only.
 * 2.0.0 (2026-11-21, global/DESIGN.md): `TaxKernel.Global` (all OECD tax headings; the master equation; `CanonGlobal`/`OutGlobal`; corporate, capital income and gains, withholding, property and wealth, inheritance and gift, transfer duties, VAT, excises, employer side and payroll; adapters `ofCountry`/`ofLine` with the proofs that every 1.x output is unchanged), §4e. `lakefile.toml` adds the library `TaxKernelGlobal` to the default targets. Not imported by any 1.x module: all 197 PIT models checked (global/kcheck/adapter.json). Added only.
 * 2.1.0 (2026-11-21, global/KERNEL_REQUESTS.md): `TaxKernel.Global2` (dated VAT periods; excise rules on the value before excise and VAT, per kg/tonne, per degree Plato, sugar bands, sub-categories, origin, date windows; CIT with floored and capped minimum taxes, profit rounding and a taxable ownership share; per-line basket extras read from the line's JSON), §4e.1. Imported by nothing; `lakefile.toml` adds it to the roots of `TaxKernelGlobal`. All 201 country projects under global/ rebuilt with nothing recompiled and byte-identical output, adapter check on 32 PIT models unchanged (global/kcheck21/). Added only.
 * 2.1.1 (2026-11-21, R5 MA request): `TaxKernel.Global2.TransferX` (what a gift or inheritance is made of, read from the transfer record: `assetKind`, `realPropertyValue`; `realPropertyPart`, `Transfer.restrict`, `PartDuty`), imported by `TaxKernel.Global2`; §4e.1. Checked on every country project under global/ (global/kcheck21/compat_211.json). Added only.
-* 2.2.0 (2026-11-21, bug report): `computeGlobal` books no 1.x PIT charge (and no 1.x benefits) for a company-only entity (`CanonGlobal.companyOnly`, `pitChargesFor`; theorems `computeGlobal_companyOnly`, `computeGlobal_household_charges`, `computeGlobal_household_benefits`, `ofCanon_charges`; `adapter_charges` now assumes `companyOnly = false`). Company-only outputs lose a spurious charge; every other output is byte-identical (global/kcheck21/compat_22.json).
-* 2.3.0 (2026-11-21, KERNEL_REQUESTS.md R-FT2-1): `computeGlobal` drops withholding placeholders (a payment no rule matches) and lists every payment abroad no withheld charge computes in `unsupported` as `"1200 withholding on payment <i> (<kind>) abroad: no rule read (incomplete)"` (company entities; `WhtRead`, `rawCharges`); cited statutory zeros `WhtRule.zero`, `Wht.zeroOn`, `Wht.family`; `CorpRegime.smallEmployees` (employee limit of the small-company test, default −1 = none). Totals and every household output unchanged; theorem statements narrowed: `computeGlobal_household_charges`, `withFamily_charges`, `computeGlobal_companyOnly`, `withFamily_total` (§4e.2). Checked on all 201 projects (global/kcheck23/compat23.json): only company lines with payments abroad changed, as specified.
-* 2.4.0 (2026-11-21, KERNEL_REQUESTS.md, R3-S4-1, floor area): `TaxKernel.Global2` gains `Assets` (`"areaM2"` as the canonical floor-area field, `assetAreaM2`, `QtyTable`, `AreaTax`), `Vehicle` (the vehicle record on vehicle assets and `company.vehicles`; `VehicleTax`, `vehicleTaxFamily`, `vehicleTaxUnknown`), `WhtState` (recipient state and flags on payments abroad; `StateRule` with a required `ifUnknown`, `StateWht`), and `ExciseRule` price tiers (`minUnitPrice`, `maxUnitPrice`, `priceQty`, `priceDen`, `priceBase`; defaults select as before), §4e.3. No 2.0-2.3 module changed. All 201 projects byte-identical (global/kcheck24/compat24.json). Added only.
-* 2.5.0 (2026-11-21, KERNEL_REQUESTS.md R4-13-1, R2-P9-1; MENA): `TaxKernel.Global2` gains `Stack` (income stacked on the 1.x income tax: `StackRule` with gains by asset kind through a `GainRule`, income items, annual exclusion per person or household, inclusion rate, `into : StackField` with no default; `stackCharges`, `stackUnknown`, `GlobalModel.withStack`; the 1.x line unchanged, incomplete when a slice cannot be priced) and `Sector` (canonical `company.sector`, `SectorCorp` with a required `ifAbsent`); `Vehicle` gains `"euroClass"` (`.euroClass`, `.euroStage`, `euroStageOf`) and `"listPrice"` (`.listPrice`), and `when` ranges an open upper bound (`hi < 0`, `VehicleTax.noBound`), §4e.4. No 2.0-2.3 module changed. All 201 projects byte-identical (global/kcheck25/compat25.json). Added only.
-* 2.6.0 (2026-11-21, KERNEL_REQUESTS.md FT 6, R4-14-1, K26-PK): `Vehicle` gains `"firstRegMonth"` / `"firstRegDate"` (`.firstRegMonth`, `.firstRegDay`) and `VehicleTax.regFromDate` / `regToDate` (a first-registration date window; undecided = incomplete); `StackRule` gains `shareBp` and `mode := .marginal | .averageRate key` (half the global rate: LU art. 131 (1) c); new `Global2.Employer` (employer facts on household adults, `EmployerLevy`) and `Global2.Advance` (`AdvanceTax`, `advanceTaxFamily`: advance income tax credited against the year's income tax), §4e.5. New fields default to 2.5.0; no 2.0-2.3 module changed. All 201 projects byte-identical (global/kcheck26/compat26.json). Added only.
-* 2.7.0 (2026-11-21, KERNEL_REQUESTS.md R4-17-1, FT 7, R4-18-1/2/3): new `Global2.Fx` (foreign-currency amounts at a declared rate: entity `"fxRates"` or a rule's `FxRate`; none = incomplete) and `Global2.Zone` (`"zoneValueM2"`, `"buildYear"`, `"floor"`, `"frontages"`, `ZoneTax`); `VehicleTax` gains `currency`/`fxRate`, `proRataDays`/`dayPeriods` (with `"heldFrom"`/`"heldTo"`) and `partWindows`; `StackRule` gains `dateFrom`/`dateTo`, `rateFromStack` and `electFlatBp`; `EmployerFacts.turnover` with `.turnoverAtLeast/.turnoverBelow`; `SectorCorp.outside`, §4e.6. New fields default to 2.6.0; no 2.0-2.3 module changed. All 201 projects byte-identical (global/kcheck27/compat27.json). Added only.
-* 2.8.0 (2026-11-21, full-coverage gap closing: customs and local rates; KERNEL_REQUESTS.md K28-CUSTOMS, K28-LOCAL): new `Global2.Customs` (basket-line `"hs"`, `"origin"`, `"customsValue"`; `TariffRule` with MFN lines by HS heading (longest prefix), specific duties, origin preferences, the duty in the VAT base; `GlobalModel.withCustoms`) and `Global2.LocalRate` (entity `"localRates"`; `LocalTax` with the national base, reliefs and range, a declared default municipality rate, framework-only notes; `GlobalModel.withLocalTaxes`); `StackRule.undatedIfTaxable`, `ZoneTax.coefsAt`, §4e.7. New fields default to 2.7.0; no 2.0-2.3 module changed. All 201 projects byte-identical (global/kcheck28/compat28.json). Added only.
-* 2.9.0 (2026-11-22, KERNEL_REQUESTS.md R3-GAP-1, R2-GAP-1, R3-GAP-2, K29-LEASE, K29-MFRVALUE, K29-CUSTOMS-FX): new `Global2.Zakat` (adult `"religion"` / `"zakatLiable"` / `"zakatExemptDeclared"`, company `"muslimOwnershipBp"`; `ZakatRule`: 2.5 % above a declared nisab, presumption only when declared, else incomplete; `GlobalModel.withZakat`), `Global2.GoodsValue` (basket-line `"containerMl"`, `"exFactoryValue"`; `GoodsValueTax`: rates or marginal value bands per container or per litre on the price, the value before the tax, the customs or the manufacturer's value; `GlobalModel.withGoodsValueTaxes`), `Global2.Lease` (the tenant's nationality and residence on a let asset or a rent line; `RentLevy`; `GlobalModel.withRentLevies`); `Customs`: date windows on tariff lines and preferences, `TariffSurcharge` by origin added to the duty, specific duties in a foreign currency, §4e.8. New fields default to 2.8.0 (`TariffRule.outcome_v28`); no 2.0-2.3 module changed. All 201 projects byte-identical (global/kcheck29/compat29.json). Added only.
-* 2.10.0 (2026-11-22, Y2026 step S1, global/y2026/PLAN.md): dated models. New `Global.Years` (imported by `Run`): every exe dispatches a `--global` line by its tax year and event date; a year no model covers is listed incomplete "<oecd> <tax>: <year> not modelled", never computed with 2025 rules; `--date`, `--years`; 2025 lines byte-identical (`globalLine_2025`). New `Global2.Dated` (`Version`, `Dated`, `versions`, `Dated.at`, `Family.dated`) and `Global2.MultiYear` (`YearPlan`, `FamilyYear`, `PitYear`, `GlobalModel.forYear`, `DatedModel`, `datedMain`, `DatedModel.line_2025`), §4e.9. No signature changed (`globalLine`, `globalRun`, `globalMain` keep theirs). All 201 projects: 2025 lines byte-identical, other years in the dispatcher form (global/kcheck210/compat210.json).
+* 2.2.0 (2026-11-21, Europe builder's bug report): `computeGlobal` books no 1.x PIT charge (and no 1.x benefits) for a company-only entity (`CanonGlobal.companyOnly`, `pitChargesFor`; theorems `computeGlobal_companyOnly`, `computeGlobal_household_charges`, `computeGlobal_household_benefits`, `ofCanon_charges`; `adapter_charges` now assumes `companyOnly = false`). Company-only outputs lose a spurious charge; every other output is byte-identical (global/kcheck21/compat_22.json).
+* 2.3.0 (2026-11-21, KERNEL_REQUESTS.md R-FT2-1 and R1 Europe pass 4): `computeGlobal` drops withholding placeholders (a payment no rule matches) and lists every payment abroad no withheld charge computes in `unsupported` as `"1200 withholding on payment <i> (<kind>) abroad: no rule read (grade C)"` (company entities; `WhtRead`, `rawCharges`); cited statutory zeros `WhtRule.zero`, `Wht.zeroOn`, `Wht.family`; `CorpRegime.smallEmployees` (employee limit of the small-company test, default −1 = none). Totals and every household output unchanged; theorem statements narrowed: `computeGlobal_household_charges`, `withFamily_charges`, `computeGlobal_companyOnly`, `withFamily_total` (§4e.2). Checked on all 201 projects (global/kcheck23/compat23.json): only company lines with payments abroad changed, as specified.
+* 2.4.0 (2026-11-21, KERNEL_REQUESTS.md R1 Europe pass 7, R3-S4-1, R1 Europe pass 8; floor area): `TaxKernel.Global2` gains `Assets` (`"areaM2"` as the canonical floor-area field, `assetAreaM2`, `QtyTable`, `AreaTax`), `Vehicle` (the vehicle record on vehicle assets and `company.vehicles`; `VehicleTax`, `vehicleTaxFamily`, `vehicleTaxUnknown`), `WhtState` (recipient state and flags on payments abroad; `StateRule` with a required `ifUnknown`, `StateWht`), and `ExciseRule` price tiers (`minUnitPrice`, `maxUnitPrice`, `priceQty`, `priceDen`, `priceBase`; defaults select as before), §4e.3. No 2.0-2.3 module changed. All 201 projects byte-identical (global/kcheck24/compat24.json). Added only.
+* 2.5.0 (2026-11-21, KERNEL_REQUESTS.md R4-13-1, R1 Europe pass 9, R2-P9-1; MENA pass 3k): `TaxKernel.Global2` gains `Stack` (income stacked on the 1.x income tax: `StackRule` with gains by asset kind through a `GainRule`, income items, annual exclusion per person or household, inclusion rate, `into : StackField` with no default; `stackCharges`, `stackUnknown`, `GlobalModel.withStack`; the 1.x line unchanged, grade C when a slice cannot be priced) and `Sector` (canonical `company.sector`, `SectorCorp` with a required `ifAbsent`); `Vehicle` gains `"euroClass"` (`.euroClass`, `.euroStage`, `euroStageOf`) and `"listPrice"` (`.listPrice`), and `when` ranges an open upper bound (`hi < 0`, `VehicleTax.noBound`), §4e.4. No 2.0-2.3 module changed. All 201 projects byte-identical (global/kcheck25/compat25.json). Added only.
+* 2.6.0 (2026-11-21, KERNEL_REQUESTS.md FT reviewer 6, R1 Europe pass 10, R4-14-1, K26-PK): `Vehicle` gains `"firstRegMonth"` / `"firstRegDate"` (`.firstRegMonth`, `.firstRegDay`) and `VehicleTax.regFromDate` / `regToDate` (a first-registration date window; undecided = grade C); `StackRule` gains `shareBp` and `mode := .marginal | .averageRate key` (half the global rate: LU art. 131 (1) c); new `Global2.Employer` (employer facts on household adults, `EmployerLevy`) and `Global2.Advance` (`AdvanceTax`, `advanceTaxFamily`: advance income tax credited against the year's income tax), §4e.5. New fields default to 2.5.0; no 2.0-2.3 module changed. All 201 projects byte-identical (global/kcheck26/compat26.json). Added only.
+* 2.7.0 (2026-11-21, KERNEL_REQUESTS.md R4-17-1, R1 Europe pass 15, FT reviewer 7, R4-18-1/2/3): new `Global2.Fx` (foreign-currency amounts at a declared rate: entity `"fxRates"` or a rule's `FxRate`; none = grade C) and `Global2.Zone` (`"zoneValueM2"`, `"buildYear"`, `"floor"`, `"frontages"`, `ZoneTax`); `VehicleTax` gains `currency`/`fxRate`, `proRataDays`/`dayPeriods` (with `"heldFrom"`/`"heldTo"`) and `partWindows`; `StackRule` gains `dateFrom`/`dateTo`, `rateFromStack` and `electFlatBp`; `EmployerFacts.turnover` with `.turnoverAtLeast/.turnoverBelow`; `SectorCorp.outside`, §4e.6. New fields default to 2.6.0; no 2.0-2.3 module changed. All 201 projects byte-identical (global/kcheck27/compat27.json). Added only.
+* 2.8.0 (2026-11-21, full-coverage gap closing: customs and local rates; KERNEL_REQUESTS.md K28-CUSTOMS, K28-LOCAL, R1 Europe pass 17): new `Global2.Customs` (basket-line `"hs"`, `"origin"`, `"customsValue"`; `TariffRule` with MFN lines by HS heading (longest prefix), specific duties, origin preferences, the duty in the VAT base; `GlobalModel.withCustoms`) and `Global2.LocalRate` (entity `"localRates"`; `LocalTax` with the national base, reliefs and range, a declared default municipality rate, framework-only notes; `GlobalModel.withLocalTaxes`); `StackRule.undatedIfTaxable`, `ZoneTax.coefsAt`, §4e.7. New fields default to 2.7.0; no 2.0-2.3 module changed. All 201 projects byte-identical (global/kcheck28/compat28.json). Added only.
+* 2.9.0 (2026-11-22, KERNEL_REQUESTS.md R3-GAP-1, R2-GAP-1, R3-GAP-2, K29-LEASE, K29-MFRVALUE, K29-CUSTOMS-FX): new `Global2.Zakat` (adult `"religion"` / `"zakatLiable"` / `"zakatExemptDeclared"`, company `"muslimOwnershipBp"`; `ZakatRule`: 2.5 % above a declared nisab, presumption only when declared, else grade C; `GlobalModel.withZakat`), `Global2.GoodsValue` (basket-line `"containerMl"`, `"exFactoryValue"`; `GoodsValueTax`: rates or marginal value bands per container or per litre on the price, the value before the tax, the customs or the manufacturer's value; `GlobalModel.withGoodsValueTaxes`), `Global2.Lease` (the tenant's nationality and residence on a let asset or a rent line; `RentLevy`; `GlobalModel.withRentLevies`); `Customs`: date windows on tariff lines and preferences, `TariffSurcharge` by origin added to the duty, specific duties in a foreign currency, §4e.8. New fields default to 2.8.0 (`TariffRule.outcome_v28`); no 2.0-2.3 module changed. All 201 projects byte-identical (global/kcheck29/compat29.json). Added only.
+* 2.10.0 (2026-11-22, Y2026 step S1, global/y2026/PLAN.md): dated models. New `Global.Years` (imported by `Run`): every exe dispatches a `--global` line by its tax year and event date; a year no model covers is listed grade C "<oecd> <tax>: <year> not modelled", never computed with 2025 rules; `--date`, `--years`; 2025 lines byte-identical (`globalLine_2025`). New `Global2.Dated` (`Version`, `Dated`, `versions`, `Dated.at`, `Family.dated`) and `Global2.MultiYear` (`YearPlan`, `FamilyYear`, `PitYear`, `GlobalModel.forYear`, `DatedModel`, `datedMain`, `DatedModel.line_2025`), §4e.9. No signature changed (`globalLine`, `globalRun`, `globalMain` keep theirs). All 201 projects: 2025 lines byte-identical, other years in the dispatcher form (global/kcheck210/compat210.json).
 * 2.11.0 (2026-11-22, y2026/PLAN.md binding rule): dispatch by the dates each key covers. New `Global2.Periods` (`KeyPeriod`, `Periods.keyAt`, `keyWhen`, `datedOutK`, `periodsLine`, `periodsRun`, `periodMain`), §4e.10; fiscal-year models get a generated `<Ns>/Periods.lean` (`global/kcheck211/gen211.py`) and `periodMain`. No signature changed; calendar-year models run the 2.10 code. Two-kernel check `global/kcheck211/compat211.json`.
-* 2.12.0 (2026-11-22, KERNEL_REQUESTS maintainer: per-heading periods): a period per OECD heading or family within a key. New `Global2.Headings` (`HeadingPeriod`, `headingKey`, `headingsOut`, `headingsLine`, `headingsRun`, `headingMain`), §4e.11; models whose summary gives an annual tax a period other than the key's (UK MU NA ZA AU LK) get `headings` in the generated `<Ns>/Periods.lean` (`global/kcheck212/gen212.py`) and `headingMain`. No signature changed; other models run the 2.11 code. Two-kernel check `global/kcheck212/compat212.json`.
-* 2.13.0 (2026-11-22, IN query): event taxes run in the event date's calendar year (`LineWhen.applyEvent`, new `Global2.Events`), §4e.12; fixes Jan-Mar event lines of fiscal-year models and `"year"` lines dated in another year. No signature changed, no project source changed. Two-kernel check `global/kcheck213/compat213.json`.
-* 2.13.1 (2026-11-22, maintainer: annual gains): listed disposal families taxed in an annual income-tax year dispatch by that year (new `Global2.Gains`, `gainsMain`), §4e.13; AU UK NZ ZA via `global/kcheck2131/gen2131.py`. Two-kernel check `global/kcheck2131/compat2131.json`.
-* 2.13.2 (2026-11-22, leak check): a present but unreadable "year"/"date"/--date is one error line, never the 2025 rules; a 4-digit string year is that year (new `Global.LineGuard`, every --global loop), §4e.14.
-* 2.13.3 (2026-11-22,'s report): a year key drops the withholding placeholders its citation hid and lists the unread payments abroad incomplete, as the 2025 path (R-FT2-1); `Family.unciteWht` in `forYear`, §4e.15.
+* 2.12.0 (2026-11-22, KERNEL_REQUESTS reviewer: per-heading periods): a period per OECD heading or family within a key. New `Global2.Headings` (`HeadingPeriod`, `headingKey`, `headingsOut`, `headingsLine`, `headingsRun`, `headingMain`), §4e.11; models whose summary gives an annual tax a period other than the key's (UK MU NA ZA AU LK) get `headings` in the generated `<Ns>/Periods.lean` (`global/kcheck212/gen212.py`) and `headingMain`. No signature changed; other models run the 2.11 code. Two-kernel check `global/kcheck212/compat212.json`.
+* 2.13.0 (2026-11-22, builder 6 IN query): event taxes run in the event date's calendar year (`LineWhen.applyEvent`, new `Global2.Events`), §4e.12; fixes Jan-Mar event lines of fiscal-year models and `"year"` lines dated in another year. No signature changed, no project source changed. Two-kernel check `global/kcheck213/compat213.json`.
+* 2.13.1 (2026-11-22, reviewer: annual gains): listed disposal families taxed in an annual income-tax year dispatch by that year (new `Global2.Gains`, `gainsMain`), §4e.13; AU UK NZ ZA via `global/kcheck2131/gen2131.py`. Two-kernel check `global/kcheck2131/compat2131.json`.
+* 2.13.2 (2026-11-22, builder 6c leak check): a present but unreadable "year"/"date"/--date is one error line, never the 2025 rules; a 4-digit string year is that year (new `Global.LineGuard`, every --global loop), §4e.14.
+* 2.13.3 (2026-11-22, fix reviewer; builder 5's report): a year key drops the withholding placeholders its citation hid and lists the unread payments abroad grade C, as the 2025 path (R-FT2-1); `Family.unciteWht` in `forYear`, §4e.15.
 * 2.14.0 (2026-11-23, kernel maintainer K1: payment-flow inputs): new `Global2.Flows` (optional top-level `"flows"` with bankDebits, bankCredits, savingsDebits, savingsCredits, chequesPaid, transfersSent, cashWithdrawals, cashPayments, cashReceipts, mobileMoneyWithdrawals, mobileMoneyTransfers, airtime, telecomBills, date; `FlowLevy`, `flowFamily`, `flowNotes`: absent = not computed and listed, never 0), §4e.16. Nothing existing reads `"flows"`; two-kernel check `global/kcheck214/compat214.json`.
 * 2.15.0 (2026-11-23, kernel maintainer K2: property inputs): new `Global2.Property` (optional top-level `"property"` with marketValue, assessedValue, cadastralValue, rentalValue, landArea, builtArea, rooms, use, zone, ownerOccupied, transfers [price, date, buyerType, firstHome, newBuild, role]; `PropertyLevy` (4100), `TransferLevy` (4400), `PropRate` (marginal, whole-base and fixed-plus-excess tables), `PropCond`, `TransferCond`, `propertyLevyFamily`, `propertyLevyNotes`: absent = not computed and listed, never 0; `unpriced` cases listed with their reason), §4e.17. Nothing existing reads `"property"`; two-kernel check `global/kcheck215/compat215.json`.
 * 2.16.0 (2026-11-23, kernel maintainer K3: documents, securities trades, gambling, purchases, net wealth): new `Global2.Records` (optional top-level lists `"documents"` (kind, amount, date, paymentMethod, role, counterparty, count, sheets, termMonths, onDemand, class), `"securitiesTrades"` (value, date, domestic, dealer, listed, side, kind), `"gambling"` (kind, stakes, winnings, date, role), the 2.0 `"purchases"` with `date` and `used`; `"netWealth"` (assets, liabilities, net); `"property"."buildingKind"` / `"locality"`; a vehicle's `"km"`; `RecordLevy` (per record: kinds, conditions, base, threshold, table, fixed or per-sheet stamp, per-month rate, cap, count, dated window), `WealthLevy` (table on net wealth or a surcharge on the PIT by its band), `AreaValueLevy` (area × value per m² by building kind and locality), `KmLevy` (per km by vehicle kind, fuel and attributes); `recordLevyFamily`/`recordLevyNotes`, `wealthLevyFamily`/`wealthLevyNotes`, `areaValueFamily`/`areaValueNotes`, `kmLevyFamily`/`kmLevyNotes`: absent = not computed and listed, never 0), §4e.18. Nothing existing reads the new keys (the 2.0 reading of `"purchases"` is unchanged); two-kernel check `global/kcheck216/compat216.json`.
@@ -1860,4 +1860,4 @@ monotone), that is a finding: record it in your FINDINGS.md and tell the kernel 
 * 2.17.0 (2026-11-23, kernel maintainer K4: attribute inputs): new `Global2.Attributes` (optional `"property"."ownerNational"` / `"ownerNationality"` / `"farms"` / `"dwelling"`; `"incomes"[i]."payer"` / `"payerResident"` / `"date"` and top-level `"incomePayers"`; `"disposals"[i]."acquired"` / `"date"`; basket origin three-valued from `"imported"`, `"importedGoods"`, `"localGoods"`; `"company"."assets"` three-valued; `"flows"."foreignCurrencyBp"`; adults' 2.9.0 nationality on wage levies; risk class, vehicle age and fuel, coffee and hotel nights documented as existing inputs or conventions; `PropAttrLevy`, `WageAttrLevy`, `IncomeAttrLevy`, `DisposalAttrLevy`, `OriginLevy`, `AssetsLevy`, `FxFlowLevy` with families and notes: absent = not computed and listed, never 0), §4e.19. Nothing existing reads the new inputs: every model byte-identical (kcheck217). Added only.
 * 2.18.0 (2026-11-24, cover/KERNEL_REQ.md WP, by CH): `TaxKernel.Global2.Benefits` (§4e.20): `BenefitRule`, `GlobalModel.withBenefits` (benefits computed from the whole entity added to the PIT line's `benefits` and listed as `familyBenefits`), `benefitNotes`. New module, imported by nothing (not by `TaxKernel.Global2`): no existing olean changed (`global/kcheck218/compat218.md`); `withBenefits_computeGlobal` (absent by default). Added only.
 * 2.19.0 (2026-11-25, MF): `TaxKernel.Global2.Valuation` (valuation basis of transfer taxes per model; §4e.21).
-* 2.22.0 (2026-11-29, LH14 model error C2): input VAT by use. `Supply.inputUse` (`InputUse`: mixed | taxable | exempt), read from each company input's `"use"` (none or any other value: mixed). `Vat.net` (so `businessCharge`, `DatedVat` and the regional `vatFamily`s) deducts the VAT of taxable-use inputs in full, of exempt-use inputs not at all and of mixed inputs by the pro rata (`Vat.deductible`, `Vat.usedFor`, `Vat.proRataLawBp`). Per-model `Vat` fields, defaults = the rule before: `attributeInputs` (false: one pro rata over every input, Directive art. 173 (2) (d)), `proRataStepBp` (100: whole percent up, art. 175 (1)), `proRataFullFromBp` (CZ § 76 (5): 9500), `deMinimis` / `deMinimisShareBp` (art. 173 (2) (e); UK reg. 106). `Vat.netPooled` is the rule before; `Vat.net_untagged`: with no input tagged and the defaults, `net = netPooled` on every company. Off switch without a rebuild: `VAT_INPUT_USE=0` or the (`LineGuard.inputUseLine`, in the five --global loops: every input read as mixed). Toy calls: `examples/InputUse.lean`. Proof on copies.
+* 2.22.0 (2026-11-29, ENG56; LH14 model error C2): input VAT by use. `Supply.inputUse` (`InputUse`: mixed | taxable | exempt), read from each company input's `"use"` (none or any other value: mixed). `Vat.net` (so `businessCharge`, `DatedVat` and the regional `vatFamily`s) deducts the VAT of taxable-use inputs in full, of exempt-use inputs not at all and of mixed inputs by the pro rata (`Vat.deductible`, `Vat.usedFor`, `Vat.proRataLawBp`). Per-model `Vat` fields, defaults = the rule before: `attributeInputs` (false: one pro rata over every input, Directive art. 173 (2) (d)), `proRataStepBp` (100: whole percent up, art. 175 (1)), `proRataFullFromBp` (CZ § 76 (5): 9500), `deMinimis` / `deMinimisShareBp` (art. 173 (2) (e); UK reg. 106). `Vat.netPooled` is the rule before; `Vat.net_untagged`: with no input tagged and the defaults, `net = netPooled` on every company. Off switch without a rebuild: `VAT_INPUT_USE=0` or the file `global/household/TOOLING/VAT_INPUT_USE_OFF` (`LineGuard.inputUseLine`, in the five --global loops: every input read as mixed). Toy calls: `examples/InputUse.lean`. Proof on copies: `global/loopholes/cover/ENG56/proof/`.

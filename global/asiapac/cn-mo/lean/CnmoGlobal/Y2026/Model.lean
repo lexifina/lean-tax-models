@@ -1,40 +1,43 @@
 import CnmoGlobal.Model
 import TaxKernel.Global2.Benefits
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Macao SAR: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/cn-mo.json` and `y2026/c2025/cn-mo.json` entries 1-2 (research K). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/mo_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x) | unknown (incomplete) |
-| 5121 imposto de consumo | same: DSAJ annotated Lei 4/99/M, no change after Lei 9/2015 and 8/2008 |
-| 1200 ICR | unknown: income of 2026 set by the 2027 budget law, not published |
-| all other families | unknown (incomplete) |
+| PIT (1.x) | unknown (grade C) |
+| 5121 imposto de consumo | same (A): DSAJ annotated Lei 4/99/M, no change after Lei 9/2015 and 8/2008 (research K) |
+| 1200 ICR | unknown (C): income of 2026 set by the 2027 budget law, not published |
+| all other families | unknown (grade C) |
 -/
 
 namespace CnmoGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((CnmoGlobal.model.families.filter fun f => ["5121 imposto de consumo"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Imposto complementar de rendimentos", "Social Security Fund contribution (employer, MOP 60 a month)", "Urban property tax, let (8 % of the rent in 2025, less MOP 3,500)", "Urban property tax, own use (6 % of 90 % of the ratable value, less MOP 3,500)", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5121 imposto de consumo" => .replace ((CnmoGlobal.model.families.filter (·.name == "5121 imposto de consumo")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Imposto complementar de rendimentos", "Social Security Fund contribution (employer, MOP 60 a month)", "Urban property tax, let (8 % of the rent in 2025, less MOP 3,500)", "Urban property tax, own use (6 % of 90 % of the ratable value, less MOP 3,500)", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: DSAJ annotated Lei n.º 4/99/M (fetched 22.11.2026, notes to Lei n.º 24/2024) lists Group III amendments only to Lei n.º 9/2015 and Group II to Lei n.º 8/2008; Orçamento de 2026 (Lei n.º 13/2025) has no consumption-tax clause" } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Imposto complementar de rendimentos", "Social Security Fund contribution (employer, MOP 60 a month)", "Urban property tax, let (8 % of the rent in 2025, less MOP 3,500)", "Urban property tax, own use (6 % of 90 % of the ratable value, less MOP 3,500)", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: DSAJ annotated Lei n.º 4/99/M (fetched 22.11.2026, notes to Lei n.º 24/2024) lists Group III amendments only to Lei n.º 9/2015 and Group II to Lei n.º 8/2008; Orçamento de 2026 (Lei n.º 13/2025) has no consumption-tax clause (research K)" } })
   | "5123 customs import duty (WTO IDB 2025)" =>
-    .same "WTO IDB applied tariff notified for 2026 (HS 2022, member C446) read --year 2026 (cache customs/cache/idb/C446_2026, 74 requests) for the 22 HS6 of customs/packs/cn-mo.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C446): ..."
+    .same "WTO IDB applied tariff notified for 2026 (HS 2022, member C446) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C446_2026, 74 requests) for the 22 HS6 of customs/packs/cn-mo.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C446): ... (Reviewer R6; builder B7, B)"
   | "2200 Social Security Fund contribution (employer MOP 60 a month)" =>
-    .same "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. PwC: social security fund contribution MOP 90 a month per resident employee, employer two-thirds (MOP 60)."
+    .same "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. PwC: social security fund contribution MOP 90 a month per resident employee, employer two-thirds (MOP 60). (Reviewer R14; builder B13, B)"
   | "4100 Contribuição Predial Urbana (2025)" =>
-    .same "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. Lei 13/2025 art. 21: rate on let buildings reduced to 8 % for 2026"
+    .same "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. Lei 13/2025 art. 21: rate on let buildings reduced to 8 % for 2026; (Reviewer R14; builder B13, B)"
   | "1100 imposto profissional (employees)" => .same "PwC WWTS Macau SAR (Taxes on personal income, 2026; Significant developments): MOP 144,000, 25 % deduction, 30 % reduction of the tax on 2026 income (model quality sweep, 1 Dec 2026)"
   | "2100 Social Security Fund contribution (employee MOP 30 a month)" => .same "as the employer's MOP 60: MOP 90 a month, one third the employee's (PwC WWTS Macau SAR, Individual - Other taxes)"
   | "1200 imposto complementar de rendimentos" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
@@ -43,10 +46,10 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "The 2025 budget concessions were the same (PwC 9.6.2025: 144,000 / 198,000, 30 %, 60 % refund of the 2023 tax up to 14,000). The 2025 model has only a stub PIT line: both years need the same parameters (for 2026).",
+    pit := .same "The 2025 budget concessions were the same (PwC 9.6.2025: 144,000 / 198,000, 30 %, 60 % refund of the 2023 tax up to 14,000). The 2025 model has only a stub PIT line: both years need the same parameters (grade A for 2026). (research A; builder B13)",
     families := familyYear,
-    absent := [{ oecd := .vat, why := "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026." }, { oecd := .payroll, why := "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026." }, { oecd := .wealth, why := "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. PwC individual other taxes: \"There are no net wealth/worth taxes in Macau SAR.\"" }, { oecd := .estate, why := "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. PwC individual other taxes: \"There are no inheritance, estate, or gift taxes in Macau SAR.\"" }],
-    notes := ["Macao SAR 2026: kernel 2.10.0 dated model; family statuses in CnmoGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .vat, why := "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. (builder B13)" }, { oecd := .payroll, why := "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. (builder B13)" }, { oecd := .wealth, why := "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. PwC individual other taxes: \"There are no net wealth/worth taxes in Macau SAR.\" (builder B13)" }, { oecd := .estate, why := "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. PwC individual other taxes: \"There are no inheritance, estate, or gift taxes in Macau SAR.\" (builder B13)" }],
+    notes := ["Macao SAR 2026: kernel 2.10.0 dated model; family statuses in CnmoGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => CnmoGlobal.Consumption.spirits2026Notes g ++ CnmoGlobal.Consumption.tobacco2026Notes g ++ droppedNotes args g }
 
@@ -114,6 +117,7 @@ def seloTransmissao26 : Family :=
           (event := s!"purchase {i + 1}") (base := v)
           (statute := "Tabela Geral do Imposto do Selo (Lei n.º 17/88/M) artigo 42: 1 % to 2 000 000, 2 % to 4 000 000, 3 % above, plus 5 % of the duty (artigo 15) and 5‰ on the deed (artigo 13); Lei n.º 13/2025 artigo 12: first 6 000 000 exempt for a resident's first exempted dwelling in 2026")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 8000000 }] } []).map (·.due)) == [229000]
 #guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 8000000, firstHome := true }] } []).map (·.due)) == [103000]
 #guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 5000000, firstHome := true }] } []).map (·.due)) == [12500]
@@ -122,8 +126,8 @@ def seloTransmissao26 : Family :=
 `"moResidentStatus": "nonResident"`, or `"residentStatus": "nonResident"`). Absent means a Macao SAR resident,
 matching `Social.lean` and `seloTransmissao26`. -/
 def isNonResident26 (g : CanonGlobal) : Bool :=
-  boolField g.raw "nonResident" false ||
-  !boolField g.raw "resident" true ||
+  TaxKernel.K.«nonResident».bool g.raw false ||
+  !TaxKernel.K.«resident».bool g.raw true ||
   g.str? "moResidentStatus" == some "nonResident" ||
   g.str? "residentStatus" == some "nonResident"
 
@@ -131,7 +135,7 @@ def isNonResident26 (g : CanonGlobal) : Bool :=
 `"moResidentStatus": "nonPermanent"`, or `"residentStatus": "nonPermanent"`). Absent means a Macao SAR permanent
 resident. -/
 def isNonPermanent26 (g : CanonGlobal) : Bool :=
-  boolField g.raw "nonPermanentResident" false ||
+  TaxKernel.K.«nonPermanentResident».bool g.raw false ||
   g.str? "moResidentStatus" == some "nonPermanent" ||
   g.str? "residentStatus" == some "nonPermanent"
 
@@ -183,12 +187,14 @@ def model : GlobalModel :=
     families := (CnmoGlobal.model.forYear plan).families ++ [individualIcrFamily26, seloTransmissao26],
     unsupported := fun args g => (CnmoGlobal.model.forYear plan).unsupported args g ++ individualIcrNotes26 g }).withBenefits [wealthPartaking26]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (model.computeGlobal [] { id := "h0", year := 2026, household := { id := "h0", year := 2026, adults := [{ age := 40, wages := 300000 }], raw := Lean.Json.mkObj [] }, raw := Lean.Json.mkObj [] }).benefits == 10000
 #guard (model.computeGlobal [] { id := "h3", year := 2026, household := { id := "h3", year := 2026, adults := [{ age := 40, wages := 300000 }], children := [{ age := 5 }, { age := 8 }, { age := 10 }], raw := Lean.Json.mkObj [] }, raw := Lean.Json.mkObj [] }).benefits == 40000
 #guard (model.computeGlobal [] { id := "hnp", year := 2026, household := { id := "hnp", year := 2026, adults := [{ age := 40, wages := 300000 }], children := [{ age := 5 }, { age := 8 }], raw := Lean.Json.mkObj [("nonPermanentResident", Lean.Json.bool true)] }, raw := Lean.Json.mkObj [("nonPermanentResident", Lean.Json.bool true)] }).benefits == 18000
 #guard (model.computeGlobal [] { id := "hnr", year := 2026, household := { id := "hnr", year := 2026, adults := [{ age := 40, wages := 300000 }], children := [{ age := 5 }], raw := Lean.Json.mkObj [("nonResident", Lean.Json.bool true)] }, raw := Lean.Json.mkObj [("nonResident", Lean.Json.bool true)] }).benefits == 0
 #guard (model.computeGlobal [] { id := "co", year := 2026, entity := .company, household := { id := "co", year := 2026, adults := [], raw := Lean.Json.mkObj [] }, company := { profit := 1000000 }, raw := Lean.Json.mkObj [] }).benefits == 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (CnmoGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -199,14 +205,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Macao SAR with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end CnmoGlobal

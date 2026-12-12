@@ -1,15 +1,18 @@
 import NlGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # NL 2025/2026: Omzetbelasting (5111); excise duties (5121)
 
-Source: Wet op de omzetbelasting 1968 (BWBR0002629), wetten.overheid.nl (official), version "Geldend van 01-01-2025 t/m 31-12-2025".
+Source: Wet op de omzetbelasting 1968 (BWBR0002629), wetten.overheid.nl (official), version "Geldend van 01-01-2025 t/m 31-12-2025" (`nl/law/wetob_g2025.html`); sha256 in `law/SHA256SUMS`.
 * art. 9: "1 De belasting bedraagt 21 percent. 2 In afwijking van het eerste lid bedraagt de belasting: a. 9 percent voor leveringen van goederen en diensten, genoemd in de bij deze wet behorende tabel I"
 
 
-## 5121 Excise duties (alcohol, tobacco, motor and heating fuel)
-Source: European Commission, Taxes in Europe Database (TEDB), NL excise records for the situation on 1 July 2025 (tobacco 4137, alcohol 4135, energy 4136; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21).
+## 5121 Excise duties (alcohol, tobacco, motor and heating fuel) (gap pass, grade B)
+Source: European Commission, Taxes in Europe Database (TEDB), NL excise records for the situation on 1 July 2025 (tobacco 4137, alcohol 4135, energy 4136; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21, held as `nl/law/tedb_*.json`).
 * TEDB NL manufactured tobacco (1.7.2025): 362.12 EUR per 1 000 cigarettes + 5.0 % of the retail selling price, at least 390.42 EUR per 1 000
 * TEDB NL beer (1.7.2025): 8.12 EUR per hl and % vol (= per litre of pure alcohol)
 * TEDB NL still wine (1.7.2025): 95.69 EUR per hl of product
@@ -28,6 +31,9 @@ def vat : Vat :=
       | .food | .nonAlcoholic | .water | .medicines | .books | .newspapers | .hotels | .transport | .restaurants => .reduced
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 /-- Wet OB9(1): "De belasting bedraagt 21 percent";9(2)a:"9 percent ... tabel I".
 TableI.b11(2025): "het verstrekken van logies binnen het kader van het hotel-,
@@ -56,19 +62,19 @@ def vatStatuteFor (g : CanonGlobal) : String :=
 
 /-- Wet OB 1968 art. 25a(1),(4),(5),(7),(9), versions 2025-01-01 and 2026-01-01:
 "niet meer bedraagt dan € 20.000"; "heeft geen recht op aftrek van belasting".
-Held official pages and hashes: Both years retain this limit.
+Held official pages and hashes: owners/NL/LAW_SOURCES.json. Both years retain this limit.
 https://wetten.overheid.nl/BWBR0002629/2025-01-01
 Caller supplies already established effective status throughout represented ordinary domestic
 supplies, including registration/election and exclusion conditions. Prior/current turnover
 are statutory aggregates. Crossings, new businesses, special supplies and adjustments unpriced. -/
 def smallActive (g : CanonGlobal) : Bool :=
-  g.entity == .company && boolField (g.raw.getObjValD "company") "vatSmallEnterprise" false
-def smallPrior (g : CanonGlobal) : Int := intField (g.raw.getObjValD "company") "vatPreviousYearTurnover" (-1)
+  g.entity == .company && TaxKernel.K.«vatSmallEnterprise».bool (g.raw.getObjValD TaxKernel.K.«company».name) false
+def smallPrior (g : CanonGlobal) : Int := TaxKernel.K.«vatPreviousYearTurnover».int (g.raw.getObjValD TaxKernel.K.«company».name) (-1)
 def smallReady (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026)
   && smallPrior g >= 0 && smallPrior g <= 20000
   && g.company.turnover >= 0 && g.company.turnover <= 20000
-  && !boolField (g.raw.getObjValD "company") "vatExemptionWaived" false
+  && !TaxKernel.K.«vatExemptionWaived».bool (g.raw.getObjValD TaxKernel.K.«company».name) false
   && (g.company.sales ++ g.company.inputs).all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
 def businessCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
@@ -87,6 +93,9 @@ def excise : Excise :=
       { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 7891, perUnitDen := 10000, statute := "TEDB NL energy products (1.7.2025): unleaded petrol 789.1 EUR per 1 000 l" },
       { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 413, perUnitDen := 800, statute := "TEDB NL energy products (1.7.2025): gas oil used as propellant 516.25 EUR per 1 000 l" },
       { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 413, perUnitDen := 800, statute := "TEDB NL energy products (1.7.2025): gas oil used as heating fuel (non-business use) 516.25 EUR per 1 000 l" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
 /-- Wet op de accijns35(1)b, separately read2025-01-01 and2026-01-01:
 "een ad-valoremaccijns van 5% van de kleinhandelsprijs alsmede een specifieke
@@ -157,7 +166,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["NL 5111: wetten.overheid.nl, geldend 2025-01-01 t/m 2025-12-31", "NL 5121: Excise duties (alcohol, tobacco, motor and heating fuel) (TEDB situation on 1.7.2025)"]
+def notes : List String := ["NL 5111: wetten.overheid.nl, geldend 2025-01-01 t/m 2025-12-31", "NL 5121 gap pass: Excise duties (alcohol, tobacco, motor and heating fuel) (B, TEDB situation on 1.7.2025)"]
 
 /-- The ordinary charge remains visible when the stated exemption cannot be established. -/
 def smallWarnings (g : CanonGlobal) : List String :=
@@ -169,9 +178,10 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   smallWarnings g ++
   (if g.entity == .company && !smallActive g then ["kleineondernemersregeling (art. 25a, optional exemption up to 20 000 euro) not applied"] else [])
   ++ (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exemptions (art. 11) by category, not quoted"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Wet op de accijns (BWBR0005135; fetched, rates not extracted)) not modelled"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 NL: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Wet op de accijns (BWBR0005135; fetched, rates not extracted in this pass)) not modelled in this pass"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 NL: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap pass)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 12100 } == 2100
 #guard vat.embedded { good := .food, amount := 10900 } == 900
 #guard excise.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 612

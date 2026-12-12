@@ -1,10 +1,12 @@
 import TaxKernel.Global2
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Morocco 2025: droits d'enregistrement on gifts (4300)
 
-CGI 2025. A gift between living persons is a "mutation entre vifs, à titre gratuit" that must be
+CGI 2025 (`law/cgi2025fr.txt`). A gift between living persons is a "mutation entre vifs, à titre gratuit" that must be
 registered when it bears on the goods of art. 127-I-A-1°: a) immovables and real rights in them, b) businesses
 (fonds de commerce) and clienteles, c) shares in unlisted companies. The rates are those of art. 133-I:
 * C-4° (1,5 %): gifts of the goods of art. 127-I-A-1°, 2°, 3° and B-3° in the direct line, between spouses, between
@@ -16,7 +18,7 @@ registered when it bears on the goods of art. 127-I-A-1°: a) immovables and rea
   companies (art. 3-3°, 61-II) are exempt: unlisted shares are not charged (real-estate companies are not told apart).
 Gifts of movables outside art. 127 (cash, listed securities, vehicles) are not registered deeds: no duty. Inheritance
 is not taxed by the CGI. The record gives what a gift is through `"assetKind"` (kernel 2.1.1 `TransferX`); a gift
-without it is listed as not charged, never assumed. Base: the gift's statutory value. (CGI 2025 text read).
+without it is listed as not charged, never assumed. Base: the gift's statutory value. Grade A (CGI 2025 text read).
 -/
 
 namespace MaGlobal
@@ -83,15 +85,15 @@ def thTax (v : Int) : Int :=
 
 def homeAssets (g : CanonGlobal) : List Lean.Json :=
   if g.entity != .household then [] else
-  (arrField g.raw "assets").toList.filter fun a => (a.getObjValAs? String "kind").toOption == some "home"
+  (TaxKernel.K.«assets».arr g.raw).toList.filter fun a => (a.getObjValAs? String "kind").toOption == some "home"
 
 def homeTaxCharges (g : CanonGlobal) : List Charge :=
   (homeAssets g).flatMap fun a =>
-    let vl := intField a "rentalValue"
+    let vl := TaxKernel.K.«rentalValue».int a
     if vl ≤ 0 then [] else
-    let base := if boolField a "mainHome" true then vl / 4 else vl
+    let base := if TaxKernel.K.«mainHome».bool a true then vl / 4 else vl
     let th := thTax base
-    let rateBp : Int := if boolField a "outsideUrbanPerimeter" then 650 else 1050
+    let rateBp : Int := if TaxKernel.K.«outsideUrbanPerimeter».bool a then 650 else 1050
     (if th > 0 then
       [flatCharge .propertyRecurrent "Taxe d'habitation" th (level := .local) (base := base)
         (statute := "Loi n° 47-06 art. 23, 24 (abattement de 75 % pour l'habitation principale), 27 (0 / 10 / 20 / 30 % par tranche de valeur locative)")]
@@ -104,11 +106,13 @@ def homeTax : Family :=
     run := fun _ g _ => homeTaxCharges g }
 
 def homeTaxUnsupported (g : CanonGlobal) : List String :=
-  if (homeAssets g).any (fun a => intField a "rentalValue" ≤ 0) then
+  if (homeAssets g).any (fun a => TaxKernel.K.«rentalValue».int a ≤ 0) then
     ["4100 taxe d'habitation, taxe de services communaux: the rental value set by the census commission is not given (assets[].rentalValue, dirhams a year; loi n° 47-06 art. 23); not charged"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard thTax 5000 == 0 ∧ thTax 20000 == 1500 ∧ thTax 40000 == 5500 ∧ thTax 60000 == 11500
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard giftFamily.amount 150 1000000 == 15000
 #guard giftLand.amount 500 500000 == 25000
 #guard giftBuilt.amount 400 1000000 == 40000

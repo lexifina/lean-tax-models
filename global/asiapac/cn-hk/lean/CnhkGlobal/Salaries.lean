@@ -1,4 +1,5 @@
 import TaxKernel.Global
+import TaxKernel.WellFormed
 
 /-!
 # Hong Kong SAR: salaries tax (Inland Revenue Ordinance, Cap. 112, Parts 3, 4A and 5)
@@ -81,8 +82,14 @@ structure Params where
 
 /-- Sch. 2, "For the year of assessment 2018/19 and for each year after that year". -/
 def sch2 : Schedule := Schedule.ofList [(0, 200), (50000, 600), (100000, 1000), (150000, 1400), (200000, 1700)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sch2_valid : TaxKernel.Schedule.wf sch2 = true := by decide
 /-- Sch. 1 (a), "For the year of assessment 2024/25 and for each year after that year" (10 of 2024 s. 19). -/
 def sch1 : Schedule := Schedule.ofList [(0, 1500), (5000000, 1600)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sch1_valid : TaxKernel.Schedule.wf sch1 = true := by decide
 
 /-- The year of assessment 2025/26 (key 2025): Sch. 4 "For the years of assessment 2023/24 to 2025/26 inclusive";
 Sch. 43 "For the year of assessment 2025/26" (added by Ord. 2 of 2026 s. 6). -/
@@ -739,6 +746,7 @@ def charges (j : Json) : List Charge :=
   match jget j "detail" with
   | .obj kvs => chargesOf (Json.obj kvs)
   | _ => []
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem chargesOf_wf (d : Json) : ∀ c ∈ chargesOf d, c.WF := by
   intro c hc
@@ -751,6 +759,7 @@ theorem chargesOf_wf (d : Json) : ∀ c ∈ chargesOf d, c.WF := by
       simp [Charge.WF, chargeOf]
   · simp only [List.mem_singleton] at hc; subst hc; simp [Charge.WF, zeroCharge]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every salaries-tax charge satisfies the master equation (`due = gross - credit`). -/
 theorem charges_wf (j : Json) : ∀ c ∈ charges j, c.WF := by
   intro c hc
@@ -781,22 +790,27 @@ def notes (p : Params) (g : CanonGlobal) : List String :=
 2025/26 columns; GovHK "Tax Rates of Salaries Tax & Personal Assessment" (standard rate zone, 2024/25 & 2025/26). -/
 
 -- Example 1: income 380,000, basic 132,000: NCI 248,000, tax 24,160, less the 2025/26 reduction 3,000: 21,160
+-- provenance: official-example (cited, unverified)
 #guard (assess p25 "x" 380000 0 132000).nci == 248000
 #guard (assess p25 "x" 380000 0 132000).gross == 24160
 #guard (assess p25 "x" 380000 0 132000).due == 21160
 -- Example 2: 500,000 less TVC 60,000; basic + single parent + child 394,000: NCI 46,000, tax 920, reduced to 0
+-- provenance: official-example (cited, unverified)
 #guard (assess p25 "x" 500000 60000 394000).nci == 46000
 #guard (assess p25 "x" 500000 60000 394000).gross == 920
 #guard (assess p25 "x" 500000 60000 394000).due == 0
 -- Example 3 (joint): 920,000 less VHIS + domestic rents 128,000; MPA + child + additional child + 2 x 75,000 = 674,000
+-- provenance: official-example (cited, unverified)
 #guard (assess p25 "x" 920000 128000 674000).nci == 118000
 #guard (assess p25 "x" 920000 128000 674000).gross == 5800
 #guard (assess p25 "x" 920000 128000 674000).due == 2800
 -- Example 4 (standard rate): 5,300,000 less 200,000; MPA 264,000: progressive 804,120, two-tiered standard 766,000
+-- provenance: official-example (cited, unverified)
 #guard (assess p25 "x" 5300000 200000 264000).progressive == 804120
 #guard (assess p25 "x" 5300000 200000 264000).standard == 766000
 #guard (assess p25 "x" 5300000 200000 264000).due == 763000
 -- Example 5 (separate assessment before personal assessment): Mr Chan 2,080, Mrs Chan 960
+-- provenance: official-example (cited, unverified)
 #guard (assess p25 "x" 335000 60000 207000).gross == 2080
 #guard (assess p25 "x" 180000 0 132000).gross == 960
 -- standard rate zone 2025/26: single 2,022,000 and married + 2 children 5,708,000: both taxes equal there
@@ -807,6 +821,7 @@ def notes (p : Params) (g : CanonGlobal) : List String :=
 #guard (assess p25 "x" 2122000 0 132000).gross == 318300
 #guard (assess p25 "x" 2122000 0 132000).progressive == 320300
 -- MPF (Cap. 485): none below $7,100 a month, 5 %, at most $1,500 a month; none from 65 or under 18
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard mpfMandatory 40 85199 == 0
 #guard mpfMandatory 40 85200 == 4260
 #guard mpfMandatory 40 400000 == 18000
@@ -826,27 +841,32 @@ def h19 : Canon := { id := "a", adults := [{ age := 66, wages := 500000 }], chil
 def h19s : Canon := { h19 with raw := Json.mkObj [("children", Json.arr #[Json.mkObj [("age", toJson (19 : Nat)), ("student", Json.bool true), ("care", Json.str "soleThroughoutYear"), ("caregiverAdult", toJson (0 : Nat))]])] }
 def hNone : Canon := { id := "a", adults := [{ age := 40, wages := 100000 }] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute p25 hEx1).total == 21160
 -- MPF 18,000 deducted: NCI 230,000, 21,100 less 3,000
 #guard (compute p25 hEx1m).total == 18100
 #guard (compute p25 hEx2).total == 0
 #guard ((compute p25 hEx2).items.map (·.gross)) == [920]
 -- joint (Mrs' allowance exceeds her income, s. 10 (2) (a)): 850,000 - 264,000 = 586,000: 81,620 - 3,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute p25 hJoint).mode == "joint"
 #guard (compute p25 hJoint).total == 78620
 -- separate: 2 x (27,560 - 3,000)
 #guard (compute p25 hSep).mode == "separate"
 #guard (compute p25 hSep).total == 49120
 -- one spouse with income: married person's allowance (s. 29 (1) (b) (i)): NCI 336,000: 39,120 - 3,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute p25 hOne).total == 36120
 -- year of birth (s. 31 (1A)): 264,000 + 2 x 130,000: NCI 476,000: 62,920 - 3,000; the next year nothing more in 2025/26
 #guard (compute p25 hBirth).total == 59920
 #guard (compute p25 hNext).total == 82020
 -- a child of 19: no allowance unless in full-time education (s. 31 (1) (b))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute p25 h19).total == 41560
 #guard (compute p25 h19s).total == 1600
 #guard (compute p25 hNone).total == 0
 -- the line and its charges
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges (line p25 [] hEx1)).map (·.due) == [21160]
 #guard (charges (line p25 [] hEx1)).map (·.credit) == [3000]
 #guard (charges (line p25 [] hJoint)).map (·.event) == ["adults 1 and 2 (joint assessment)"]

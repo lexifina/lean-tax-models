@@ -16,7 +16,7 @@ def earnedRecordCoverageNotes (g : TaxKernel.Global.CanonGlobal) : List String :
   if g.entity != .company && (g.year == 2025 || g.year == 2026) &&
       g.incomes.any (fun i => i.amount != 0 &&
         (i.kind == .wages || i.kind == .selfEmployment || i.kind == .pension)) then
-    ["1100/2100 incomplete: additional wages, self-employment or pension income records are not computed; statutory category, net base, relief, social-affiliation and foreign-tax conditions require record-aware PIT, social and family routing"]
+    ["1100/2100 grade C: additional wages, self-employment or pension income records are not computed; statutory category, net base, relief, social-affiliation and foreign-tax conditions require record-aware PIT, social and family routing"]
   else []
 
 /-- `luglobal`: without `--global` exactly the 1.x exe; with `--global` kernel 2.0. -/
@@ -27,7 +27,7 @@ def businessDisposalCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Glob
       -- The2026 YearPlan drops Wealth.unsupported; preserve transfer scope and convention notices.
       (if g.year == 2026 && !g.transfers.isEmpty then LuGlobal.Wealth.unsupported args g else []) ++
       (if g.entity != .company && g.disposals.any (fun d => d.kind == .business) then
-        ["1100 incomplete: household business disposals require business-sale income, asset classification and relief rules not computed by this model"]
+        ["1100 grade C: household business disposals require business-sale income, asset classification and relief rules not computed by this model"]
        else []) }
 
 def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
@@ -40,7 +40,7 @@ def corporateWealthCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Globa
   { m with
     absent := m.absent.filter (fun a => a.oecd != .wealth),
     unsupported := fun args g => m.unsupported args g ++
-      ["4200 Impôt sur la fortune des collectivités: not modelled (incomplete: taxable valuation, entity exemptions, key date and minimum/reserve rules); Loi23decembre2005 art.11 repeals individual wealth tax only, effective2006 art.13; ACD I.Fort.56 du12mai2026, VStG §§8/8a, applies2025 onward"] }
+      ["4200 Impôt sur la fortune des collectivités: not modelled (grade C: taxable valuation, entity exemptions, key date and minimum/reserve rules); Loi23decembre2005 art.11 repeals individual wealth tax only, effective2006 art.13; ACD I.Fort.56 du12mai2026, VStG §§8/8a, applies2025 onward"] }
 
 /-- Select entity scope before passing the original input through the shared year/date dispatcher. -/
 def wealthScopedDated (dm : TaxKernel.Global.DatedModel) (line : String) : TaxKernel.Global.DatedModel :=
@@ -61,7 +61,7 @@ partial def wealthScopedLoop (dm : TaxKernel.Global.DatedModel) (args : List Str
   if line.isEmpty then return
   let t := line.trimAscii.toString
   if !t.isEmpty then
-    o.putStrLn (TaxKernel.Global.guardLine lawDate (wealthScopedLine dm args lawDate) (← TaxKernel.Global.inputUseLine t))
+    o.putStrLn (TaxKernel.Global.withUnknownInputs t (TaxKernel.Global.guardLine lawDate (wealthScopedLine dm args lawDate) (← TaxKernel.Global.inputUseLine (TaxKernel.Global.aliasLine t))))
   wealthScopedLoop dm args lawDate h o
 
 /-- National ordinary retail cigarettes: original Loi17decembre2010 art8(2)-(4),(9)

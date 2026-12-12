@@ -1,11 +1,13 @@
 import GaGlobal.Model
 import GaGlobal.Y2026.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # GA: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
 
-* Household rent (MF2): Gabon, CGI 2025 art. 384-387 (art. 385 as amended by LF 2024): the taxe spéciale immobilière sur les loyers, 15 % of the gross rents, owners receiving a monthly rent below XAF 200,000 exempt. The model already charges it on `incomes` records of kind rent (its family "1100 Taxe spéciale immobilière sur les loyers", in the 2025 model and the 2026 key) but booked 0 on the household's `rentalIncome`; the aggregate is now run through that same family as one more rent record. Rental income is also part of the IRPP's net global income (art. 73); that charge, and the IRPP on business income of individuals, are not added here (the model's IRPP computes wages only).
+* Household rent (MF2): Gabon, CGI 2025 art. 384-387 (art. 385 as amended by LF 2024; `world/*/ga/law/cgi2025.txt`): the taxe spéciale immobilière sur les loyers, 15 % of the gross rents, owners receiving a monthly rent below XAF 200,000 exempt. The model already charges it on `incomes` records of kind rent (its family "1100 Taxe spéciale immobilière sur les loyers", in the 2025 model and the 2026 key) but booked 0 on the household's `rentalIncome`; the aggregate is now run through that same family as one more rent record. Rental income is also part of the IRPP's net global income (art. 73); that charge, and the IRPP on business income of individuals, are not added here (the model's IRPP computes wages only).
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -19,14 +21,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -46,9 +48,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -93,7 +95,7 @@ def gainCharges (g : CanonGlobal) : List Charge :=
 record of kind dividend with `"listed": true`; other dividends 20 % (art. 109, the family's rate). -/
 def wrapDividend (f : Family) : Family :=
   { f with run := fun args g previous =>
-      let flags := (arrField g.raw "incomes").toList.map fun j => boolField j "listed"
+      let flags := (TaxKernel.K.«incomes».arr g.raw).toList.map fun j => TaxKernel.K.«listed».bool j
       if g.entity == .company || flags.length != g.incomes.length || !flags.any id then f.run args g previous else
       let rest : CanonGlobal := { g with incomes := g.incomes.zipIdx.map fun (x, i) =>
         if x.kind == .dividend && flags.getD i false then { x with amount := 0 } else x }

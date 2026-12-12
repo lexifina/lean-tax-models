@@ -1,9 +1,12 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Timor-Leste: wage income tax, income tax on other income, social security, 2025
 
-Access tier A. Sources (Jornal da República, official PDFs):
+Access tier A. Sources (Jornal da República, official PDFs saved in `tl/law/`, sha256 in `tl/law/SHA256SUMS`):
 * Lei n.º 8/2008, de 30 de junho, Lei Tributária (Série I, N.º 26, 2008; `jr2008_no26.pdf`), republished in its
   current wording by Lei n.º 5/2019, de 27 de agosto (Série I, N.º 33 B, 2019; `lei5_2019.pdf`); the only later change,
   Lei n.º 17/2023 art. 8 (Série I, N.º 32 A, 2023), rewrites the definition of a permanent establishment (art. 1 u))
@@ -26,6 +29,9 @@ open TaxKernel
 
 /-- Anexo V 1 a): monthly wage tax of a resident, 10 % above US$ 500. -/
 def wageSched : Schedule := Schedule.flatAbove 500 1000
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wageSched_valid : TaxKernel.Schedule.wf wageSched = true := by decide
 def wageTaxMonthly (m : Int) : Int := wageSched.tax Rule.unitDown (pos m)
 def wageTax (annual : Int) : Int := perPeriod 12 wageTaxMonthly annual
 
@@ -35,20 +41,26 @@ def nonresidentWageTax (annual : Int) : Int :=
 /-- Anexo VI a): annual income tax of a resident individual on non-wage income, 10 % above US$ 6,000. -/
 def incomeSched : Schedule := Schedule.flatAbove 6000 1000
 
+-- provenance: property (well-formedness of the parameter record)
+theorem incomeSched_valid : TaxKernel.Schedule.wf incomeSched = true := by decide
+
 /-- Lei 8/2008 (republished by Lei 5/2019) arts. 55.º(1)-(2), 61.º(1)(c), 61.º(4)(b): final withholding tax of 10 % on gross rent from land or buildings, excluded from the Anexo VI(a) base for individuals. -/
 def rentTax (gross : Int) : Int := (Schedule.flat 1000).tax Rule.unitDown (pos gross)
 
 /-- DL 20/2017 art. 10: employee contribution 4 %, no ceiling. -/
 def social : Contribution := { name := "INSS", sched := Schedule.flat 400 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem social_valid : TaxKernel.Contribution.wf social = true := by decide
+
 def contributionBase (c : Canon) (adultIndex : Nat) (wages : Int) : Int :=
-  let adult := (arrField c.raw "adults")[adultIndex]?.getD Lean.Json.null
-  let assessed := intField adult "socialContributionAssessmentBase"
+  let adult := (TaxKernel.K.«adults».arr c.raw)[adultIndex]?.getD Lean.Json.null
+  let assessed := TaxKernel.K.«socialContributionAssessmentBase».int adult
   if assessed > 0 then assessed else wages
 
 def isTaxResident (c : Canon) (adultIndex : Nat) : Bool :=
-  let input := (arrField c.raw "adults")[adultIndex]?.getD Lean.Json.null
-  boolField input "resident" true && boolField input "taxResident" true
+  let input := (TaxKernel.K.«adults».arr c.raw)[adultIndex]?.getD Lean.Json.null
+  TaxKernel.K.«resident».bool input true && TaxKernel.K.«taxResident».bool input true
 
 def ordinaryInterestSupported (c : Canon) (adultIndex : Nat) : Bool :=
   c.rentalIncome == 0 && c.pensionContributions == 0 && isTaxResident c adultIndex
@@ -76,11 +88,16 @@ def out (c : Canon) : Out :=
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: tax treatment not modelled"] else []))
 
 def country : Country := { code := "TL", name := "Timor-Leste", currency := "USD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : wageSched.progressive = true := by decide
 def sched : Schedule := wageSched
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /- Anexo V: nothing at US$ 500 a month; 10 % of the excess above. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wageTaxMonthly 500 = 0 ∧ wageTaxMonthly 1500 = 100
 #guard wageTax 18000 = 12 * 100
 #guard rentTax 2000 = 200 ∧ rentTax 10000 = 1000

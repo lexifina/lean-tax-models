@@ -1,4 +1,7 @@
 import CnGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # China 2025 (Beijing): deed tax and house property tax (4400, 4100)
@@ -14,6 +17,9 @@ open TaxKernel TaxKernel.Global
 def prop0 : PropertyTax :=
   { name := "房产税 (1.2 % of 70 % of value)", sched := Schedule.flat 120, ratioNum := 70, ratioDen := 100, exempt := 0, kinds := [.realEstate] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem prop0_valid : TaxKernel.Global.PropertyTax.wf prop0 = true := by decide
+
 /-- Property situs selects the local rule: 房产税暂行条例 arts3/9;
 契税法 arts3/14. Beijing 京政发〔2016〕24号 I supplies30%value deduction,
 and the Beijing2021NPCStandingCommittee decision I supplies3%deed tax.
@@ -21,7 +27,7 @@ Both are current in2025/2026. An explicitly different place is uncomputed,
 not assigned Beijing's tariff. The preexisting empty-place convention remains.
 Official source URLs/quotes/hashes: owners/CN/PROPERTY_REGION_REVIEW.md. -/
 def propertyPlace (g : CanonGlobal) (specific : String) : String :=
-  if specific != "" then specific else strField g.raw "region"
+  if specific != "" then specific else TaxKernel.K.«region».str g.raw
 
 def beijingPropertyPlace (g : CanonGlobal) (specific : String) : Bool :=
   let place := propertyPlace g specific
@@ -31,10 +37,10 @@ def beijingPropertyPlace (g : CanonGlobal) (specific : String) : Bool :=
 "对增值税小规模纳税人…减半征收…房产税"; IV permits stacking with
 other established preferences. Existing valid VAT status covers the represented
 property period; no status inferred from sales or a current CIT calculation.
-Sources and remaining qualification routes-/
+Sources and remaining qualification routes: owners/CN/PROPERTY_SMALL_SCALE_REVIEW.md. -/
 def propertySmallScale (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .company &&
-    boolField (g.raw.getObjValD "company") "vatSmallScale"
+    TaxKernel.K.«vatSmallScale».bool (g.raw.getObjValD TaxKernel.K.«company».name)
 
 def propertyPeriodDue (g : CanonGlobal) (ordinary : Int) : Int :=
   if propertySmallScale g then divR .down ordinary 2 else ordinary
@@ -83,15 +89,15 @@ be resolved explicitly: "低于本市上年度新建商品住房平均销售价�
 Missing classification does not establish the ordinary band; it stays uncomputed,
 as do invalid explicit rates. Annual statistics and scope: cover/Y26D/sources/cn_sh_rate_scope_read.json. -/
 def shanghaiRateBp (j : Lean.Json) : Int :=
-  if jsonHasField j "cnShanghaiRateBp" then intField j "cnShanghaiRateBp"
+  if jsonHasField j "cnShanghaiRateBp" then TaxKernel.K.«cnShanghaiRateBp».int j
   else 0
 
 def shanghaiTaxableArea (j : Lean.Json) : Int :=
-  let area := pos (intField j "cnPropertyAreaM2")
-  if !boolField j "cnShanghaiTaxableScope" || boolField j "cnShanghaiFullRelief" then 0
-  else if boolField j "cnShanghaiLocalFamily" then
-    let members := intField j "cnShanghaiFamilyMembers"
-    let priorArea := intField j "cnShanghaiPriorAreaM2"
+  let area := pos (TaxKernel.K.«cnPropertyAreaM2».int j)
+  if !TaxKernel.K.«cnShanghaiTaxableScope».bool j || TaxKernel.K.«cnShanghaiFullRelief».bool j then 0
+  else if TaxKernel.K.«cnShanghaiLocalFamily».bool j then
+    let members := TaxKernel.K.«cnShanghaiFamilyMembers».int j
+    let priorArea := TaxKernel.K.«cnShanghaiPriorAreaM2».int j
     if members ≤ 0 then 0 else
       let remainingAllowance := max 0 (60 * members - priorArea)
       min area (max 0 (area - remainingAllowance))
@@ -100,11 +106,11 @@ def shanghaiTaxableArea (j : Lean.Json) : Int :=
 def shanghaiPilotCharges (g : CanonGlobal) : List Charge :=
   if !(g.year == 2025 || g.year == 2026) then [] else
   (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && a.region == "CN-SH").map fun (a, i) =>
-    let j := (arrField g.raw "assets").getD i Lean.Json.null
-    let area := intField j "cnPropertyAreaM2"
+    let j := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
+    let area := TaxKernel.K.«cnPropertyAreaM2».int j
     let taxableArea := shanghaiTaxableArea j
     let rateBp := shanghaiRateBp j
-    let months := intField j "cnPropertyTaxMonths" 12
+    let months := TaxKernel.K.«cnPropertyTaxMonths».int j 12
     let taxableBase := cityPropertyBase a.value area taxableArea
     let due := if rateBp == 40 || rateBp == 60 then cityPropertyDue taxableBase rateBp months else 0
     flatCharge .propertyRecurrent "上海市个人住房房产税试点" due
@@ -117,23 +123,23 @@ def chongqingFactsComplete (j : Lean.Json) : Bool :=
    "cnPropertyAreaM2", "cnPropertyTaxMonths"].all (jsonHasField j)
 
 def chongqingTaxableArea (j : Lean.Json) : Int :=
-  let category := strField j "cnChongqingCategory"
-  let area := pos (intField j "cnPropertyAreaM2")
+  let category := TaxKernel.K.«cnChongqingCategory».str j
+  let area := pos (TaxKernel.K.«cnPropertyAreaM2».int j)
   let inScope := category == "villa_existing" || category == "villa_new" ||
     category == "high_end_new" || category == "three_none_second"
-  if !inScope || boolField j "cnChongqingFullRelief" then 0
+  if !inScope || TaxKernel.K.«cnChongqingFullRelief».bool j then 0
   else
     let areaReliefCategory := category == "villa_existing" || category == "villa_new" || category == "high_end_new"
-    let deduction := if areaReliefCategory && boolField j "cnChongqingExemptionAvailable" then 180 else 0
+    let deduction := if areaReliefCategory && TaxKernel.K.«cnChongqingExemptionAvailable».bool j then 180 else 0
     max 0 (area - deduction)
 
 def chongqingPilotCharges (g : CanonGlobal) : List Charge :=
   if !(g.year == 2025 || g.year == 2026) then [] else
   (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && a.region == "CN-CQ9").map fun (a, i) =>
-    let j := (arrField g.raw "assets").getD i Lean.Json.null
-    let area := intField j "cnPropertyAreaM2"
+    let j := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
+    let area := TaxKernel.K.«cnPropertyAreaM2».int j
     let taxableArea := chongqingTaxableArea j
-    let months := intField j "cnPropertyTaxMonths" 12
+    let months := TaxKernel.K.«cnPropertyTaxMonths».int j 12
     let taxableBase := cityPropertyBase a.value area taxableArea
     let due := cityPropertyDue taxableBase 50 months
     flatCharge .propertyRecurrent "重庆市个人住房房产税试点" due
@@ -153,19 +159,20 @@ def famChongqingPilot : Family :=
 
 def cityPilotInputWarnings (g : CanonGlobal) : List String :=
   (if g.assets.zipIdx.any fun (a, i) =>
-      a.region == "CN-SH" && !shanghaiFactsComplete ((arrField g.raw "assets").getD i Lean.Json.null) then
+      a.region == "CN-SH" && !shanghaiFactsComplete ((TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null) then
       ["4100 Shanghai pilot: missing explicit scope, relief, area, family-area, rate-band or month facts; no amount computed"]
    else []) ++
   (if g.assets.zipIdx.any fun (a, i) =>
-      let j := (arrField g.raw "assets").getD i Lean.Json.null
+      let j := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
       a.region == "CN-SH" && shanghaiFactsComplete j &&
         !(shanghaiRateBp j == 40 || shanghaiRateBp j == 60) then
       ["4100 Shanghai pilot: rate-band input must be 40 or 60 basis points; no amount computed"]
    else []) ++
   (if g.assets.zipIdx.any fun (a, i) =>
-      a.region == "CN-CQ9" && !chongqingFactsComplete ((arrField g.raw "assets").getD i Lean.Json.null) then
+      a.region == "CN-CQ9" && !chongqingFactsComplete ((TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null) then
       ["4100 Chongqing pilot: missing explicit district, category, relief, area, allowance-state or month facts; no amount computed"]
    else [])
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cityPropertyBase 1000000 100 20 == 140000
 #guard cityPropertyDue 140000 40 12 == 560
 
@@ -173,28 +180,28 @@ def cityPilotInputWarnings (g : CanonGlobal) : List String :=
 Beijing 京政发〔2016〕24号 I. Original value and taxable-area facts are
 required; market value alone does not establish the statutory base.
 Both years and source conditions: owners/CN/COMPANY_HOME_REVIEW.md. -/
-def companyHomeArea (raw : Lean.Json) : String := strField raw "cnPropertyTaxArea"
+def companyHomeArea (raw : Lean.Json) : String := TaxKernel.K.«cnPropertyTaxArea».str raw
 
 def companyHomeTaxArea (raw : Lean.Json) : Bool :=
   ["city", "countyTown", "designatedTown", "industrialMining"].contains (companyHomeArea raw)
 
 def companyHomeOriginal (a : Asset) (raw : Lean.Json) : Int :=
-  let original := intField raw "cnPropertyOriginalValue"
+  let original := TaxKernel.K.«cnPropertyOriginalValue».int raw
   if original > 0 then original else max 0 a.assessed
 
 def companyHomeLet (raw : Lean.Json) : Bool :=
-  boolField raw "let" || intField raw "rent" > 0 || intField raw "annualValue" > 0 ||
-  strField raw "tenantNationality" != "" ||
-  (match raw.getObjVal? "lessee" with | .ok (.obj _) => true | _ => false) ||
-  (match raw.getObjVal? "tenantNational" with | .ok (.bool _) => true | _ => false) ||
-  (match raw.getObjVal? "tenantResident" with | .ok (.bool _) => true | _ => false)
+  TaxKernel.K.«let».bool raw || TaxKernel.K.«rent».int raw > 0 || TaxKernel.K.«annualValue».int raw > 0 ||
+  TaxKernel.K.«tenantNationality».str raw != "" ||
+  (match raw.getObjVal? TaxKernel.K.«lessee».name with | .ok (.obj _) => true | _ => false) ||
+  (match raw.getObjVal? TaxKernel.K.«tenantNational».name with | .ok (.bool _) => true | _ => false) ||
+  (match raw.getObjVal? TaxKernel.K.«tenantResident».name with | .ok (.bool _) => true | _ => false)
 
 /-- 房产税暂行条例 arts.1,3,4,7: taxable places and annual rent at12%.
 财税〔2016〕43号 II: "计征房产税的租金收入不含增值税".
 Both2025/2026, ordinary non-home assets in the existing Beijing branch.
 Source versions, hashes and remaining conditions: owners/CN/PROPERTY_RENT_REVIEW.md. -/
 def ordinaryPropertyLet (raw : Lean.Json) : Bool :=
-  companyHomeLet raw || intField raw "cnPropertyRentExVat" > 0
+  companyHomeLet raw || TaxKernel.K.«cnPropertyRentExVat».int raw > 0
 
 /-- Personal operating landlords: STA2016No16 art4(2) is in the small-scale
 rental branch for2025; VATReg2026 art7: “自然人属于小规模纳税人”.
@@ -223,11 +230,11 @@ def ordinaryRentalPropertyPlace (g : CanonGlobal) (a : Asset) (raw : Lean.Json) 
 
 def beijingRecurrentCharges (g : CanonGlobal) : List Charge :=
   g.assets.zipIdx.filterMap fun (a, i) =>
-    let raw := (arrField g.raw "assets").getD i Lean.Json.null
+    let raw := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
     if !prop0.kinds.contains a.kind || !ordinaryRentalPropertyPlace g a raw ||
         companyHomeArea raw == "rural" then none else
     if ordinaryPropertyLet raw then
-      let rent := intField raw "cnPropertyRentExVat"
+      let rent := TaxKernel.K.«cnPropertyRentExVat».int raw
       if !companyHomeTaxArea raw || rent <= 0 then none else
       some (charge .propertyRecurrent "房产税 (非住房租金 12 %)" rent id
         (fun b => personalRentalPropertyDue g (divR .down (1200 * b) BP))
@@ -235,7 +242,7 @@ def beijingRecurrentCharges (g : CanonGlobal) : List Charge :=
         (statute := personalRentalPropertyCitation g "房产税暂行条例 arts. 1-4, 7; 财税〔2016〕43号 II, V; ordinary non-home letting, annual actual rent excluding VAT; residential, special exemptions and mixed-use periods not computed"))
     else
       -- 房产税暂行条例 art.3; 京政发〔2016〕24号 I: supplied original tax value.
-      let original := intField raw "cnPropertyOriginalValue"
+      let original := TaxKernel.K.«cnPropertyOriginalValue».int raw
       let valued := if original > 0 then { a with assessed := original } else a
       some (charge .propertyRecurrent prop0.name (prop0.value valued) (fun _ => prop0.base valued)
         (fun _ => propertyPeriodDue g (prop0.amount valued))
@@ -244,11 +251,11 @@ def beijingRecurrentCharges (g : CanonGlobal) : List Charge :=
 
 def ordinaryPropertyWarnings (g : CanonGlobal) : List String :=
   g.assets.zipIdx.filterMap fun (a, i) =>
-    let raw := (arrField g.raw "assets").getD i Lean.Json.null
+    let raw := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
     if a.kind != .realEstate || !ordinaryRentalPropertyPlace g a raw ||
         companyHomeArea raw == "rural" || !ordinaryPropertyLet raw then none else
-    if !companyHomeTaxArea raw || intField raw "cnPropertyRentExVat" <= 0 then
-      some s!"4100 incomplete: non-home lease, asset {i + 1}: needs a statutory cnPropertyTaxArea and positive annual cnPropertyRentExVat; no residual-value charge used for letting; zero-rent and mixed-use periods not computed"
+    if !companyHomeTaxArea raw || TaxKernel.K.«cnPropertyRentExVat».int raw <= 0 then
+      some s!"4100 grade C: non-home lease, asset {i + 1}: needs a statutory cnPropertyTaxArea and positive annual cnPropertyRentExVat; no residual-value charge used for letting; zero-rent and mixed-use periods not computed"
     else none
 
 /-- 公告2021年第24号 II: “向个人…出租住房的，减按4%的税率征收房产税”.
@@ -256,13 +263,13 @@ VII effective2021-10-01, repealing2008No24II(4); both2025/2026.
 财税2016No43II/V: supplied annual actual rent excludes VAT unless exempt.
 Sources, retained documents and remaining scope: owners/CN/COMPANY_RENTAL_HOME_REVIEW.md. -/
 def companyHomeIndividualTenant (raw : Lean.Json) : Bool :=
-  strField (raw.getObjValD "lessee") "kind" == "individual"
+  TaxKernel.K.«kind».str (raw.getObjValD TaxKernel.K.«lessee».name) == "individual"
 
 def companyHomeRentalCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
   g.assets.zipIdx.filterMap fun (a, i) =>
-    let raw := (arrField g.raw "assets").getD i Lean.Json.null
-    let rent := intField raw "cnPropertyRentExVat"
+    let raw := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
+    let rent := TaxKernel.K.«cnPropertyRentExVat».int raw
     if a.kind != .home || !beijingPropertyPlace g a.region ||
         !companyHomeTaxArea raw || !companyHomeIndividualTenant raw || rent <= 0 then none else
     some (charge .propertyRecurrent "房产税 (企业向个人出租住房 4 %)" rent id
@@ -276,8 +283,8 @@ Actual annual VAT-exclusive rent and statutory urban place are required. -/
 def personalHomeRentalCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .household || !(g.year == 2025 || g.year == 2026) then [] else
   g.assets.zipIdx.filterMap fun (a, i) =>
-    let raw := (arrField g.raw "assets").getD i Lean.Json.null
-    let rent := intField raw "cnPropertyRentExVat"
+    let raw := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
+    let rent := TaxKernel.K.«cnPropertyRentExVat».int raw
     if a.kind != .home || !beijingPropertyPlace g a.region ||
         !companyHomeTaxArea raw || rent <= 0 then none else
     some (charge .propertyRecurrent "房产税 (个人出租住房 4 %)" rent id
@@ -288,22 +295,25 @@ def personalHomeRentalCharges (g : CanonGlobal) : List Charge :=
 def personalHomeRentalWarnings (g : CanonGlobal) : List String :=
   if g.entity != .household then [] else
   g.assets.zipIdx.filterMap fun (a, i) =>
-    let raw := (arrField g.raw "assets").getD i Lean.Json.null
+    let raw := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
     if a.kind != .home || !beijingPropertyPlace g a.region ||
         companyHomeArea raw == "rural" || !ordinaryPropertyLet raw then none else
-    if !companyHomeTaxArea raw || intField raw "cnPropertyRentExVat" <= 0 then
-      some s!"4100 incomplete: personal home lease, asset {i + 1}: needs statutory cnPropertyTaxArea and positive annual cnPropertyRentExVat; no property value substituted for rent; zero-rent and mixed-use periods not computed"
+    if !companyHomeTaxArea raw || TaxKernel.K.«cnPropertyRentExVat».int raw <= 0 then
+      some s!"4100 grade C: personal home lease, asset {i + 1}: needs statutory cnPropertyTaxArea and positive annual cnPropertyRentExVat; no property value substituted for rent; zero-rent and mixed-use periods not computed"
     else none
 
 def companyHomeProperty : PropertyTax := { prop0 with kinds := [.home] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem companyHomeProperty_valid : TaxKernel.Global.PropertyTax.wf companyHomeProperty = true := by decide
+
 def companyHomePropertyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
   (g.assets.zipIdx.filter fun (a, i) =>
-    let raw := (arrField g.raw "assets").getD i Lean.Json.null
+    let raw := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
     a.kind == .home && beijingPropertyPlace g a.region && companyHomeTaxArea raw &&
       !ordinaryPropertyLet raw && companyHomeOriginal a raw > 0).map fun (a, i) =>
-    let raw := (arrField g.raw "assets").getD i Lean.Json.null
+    let raw := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
     let valued := { a with assessed := companyHomeOriginal a raw }
     charge .propertyRecurrent companyHomeProperty.name (companyHomeProperty.value valued)
       (fun _ => companyHomeProperty.base valued) (fun _ => propertyPeriodDue g (companyHomeProperty.amount valued))
@@ -313,15 +323,15 @@ def companyHomePropertyCharges (g : CanonGlobal) : List Charge :=
 def companyHomePropertyWarnings (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (g.assets.zipIdx.filter fun (a, _) => a.kind == .home).flatMap fun (a, i) =>
-    let raw := (arrField g.raw "assets").getD i Lean.Json.null
-    let pre := s!"4100 incomplete: company dwelling, asset {i + 1}: "
+    let raw := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
+    let pre := s!"4100 grade C: company dwelling, asset {i + 1}: "
     if companyHomeArea raw == "rural" then [] else
     if !companyHomeTaxArea raw then
       [pre ++ "cnPropertyTaxArea must identify city, countyTown, designatedTown or industrialMining; no ordinary charge computed"]
     else if !beijingPropertyPlace g a.region then
       [pre ++ "ordinary local valuation rule not read for " ++ propertyPlace g a.region ++ "; no Beijing charge computed"]
     else if ordinaryPropertyLet raw then
-      if companyHomeIndividualTenant raw && intField raw "cnPropertyRentExVat" > 0 then [] else
+      if companyHomeIndividualTenant raw && TaxKernel.K.«cnPropertyRentExVat».int raw > 0 then [] else
       [pre ++ "letting requires positive annual cnPropertyRentExVat and explicit lessee.kind=individual for the housing preference; organization-tenant treatment remains uncomputed; no residual-value charge computed"]
     else if companyHomeOriginal a raw <= 0 then
       [pre ++ "positive cnPropertyOriginalValue or assessed original value required; market value is not the tax basis"]
@@ -335,8 +345,14 @@ def fam0 : Family :=
 def duty0 : TransferDuty :=
   { name := "契税 (home, 1 %)", sched := Schedule.flat 100, kinds := [.home] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem duty0_valid : TaxKernel.Global.TransferDuty.wf duty0 = true := by decide
+
 def duty1 : TransferDuty :=
   { name := "契税 (Beijing 3 %)", sched := Schedule.flat 300, kinds := [.realEstate, .land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem duty1_valid : TaxKernel.Global.TransferDuty.wf duty1 = true := by decide
 
 /-- Finance Ministry/STA/Housing Ministry2024No16I(1)-(3),III, effective2024-12-01:
 https://szs.mof.gov.cn/zhengcefabu/202411/t20241113_3947450.htm
@@ -347,8 +363,8 @@ areaM2 is the positive floor area. Other home counts require a read applicable l
 rate, which is outside this reduced-rate implementation. The supplied price is the taxable
 consideration; VAT/base derivation and other exemptions require further facts. -/
 def homeDeedRate25 (raw : Lean.Json) : Int :=
-  let n := intField raw "deedFamilyExistingHomes" (-1)
-  let area := intField raw "areaM2" (-1)
+  let n := TaxKernel.K.«deedFamilyExistingHomes».int raw (-1)
+  let area := TaxKernel.K.«areaM2».int raw (-1)
   -- Missing family count or a third/later home retains the ordinary local rate.
   -- For a qualifying family count, area must establish the statutory rate band.
   if n == 0 || n == 1 then
@@ -365,15 +381,15 @@ def homeBuyerDeedRate (g : CanonGlobal) (raw : Lean.Json) : Int :=
 An absent/nonpositive area does not establish the larger-area rate. -/
 def homeDeedAreaWarnings (g : CanonGlobal) : List String :=
   if g.purchases.zipIdx.any (fun (p, i) => p.kind == .home &&
-    homeBuyerDeedRate g ((arrField g.raw "purchases").getD i Lean.Json.null) == 0) then
-    ["4400 incomplete: personal home purchase has qualifying family count but missing or nonpositive areaM2; the statutory floor-area rate band is unresolved, no home charge computed"]
+    homeBuyerDeedRate g ((TaxKernel.K.«purchases».arr g.raw).getD i Lean.Json.null) == 0) then
+    ["4400 grade C: personal home purchase has qualifying family count but missing or nonpositive areaM2; the statutory floor-area rate band is unresolved, no home charge computed"]
   else []
 
 def homeDeedCharges25 (g : CanonGlobal) : List Charge :=
   (g.purchases.zipIdx.filter fun (p, i) => p.kind == .home &&
-    decide (0 < homeBuyerDeedRate g ((arrField g.raw "purchases").getD i Lean.Json.null)) &&
-    (homeBuyerDeedRate g ((arrField g.raw "purchases").getD i Lean.Json.null) != 300 || beijingPropertyPlace g p.region)).map fun (p, i) =>
-    let raw := (arrField g.raw "purchases").getD i Lean.Json.null
+    decide (0 < homeBuyerDeedRate g ((TaxKernel.K.«purchases».arr g.raw).getD i Lean.Json.null)) &&
+    (homeBuyerDeedRate g ((TaxKernel.K.«purchases».arr g.raw).getD i Lean.Json.null) != 300 || beijingPropertyPlace g p.region)).map fun (p, i) =>
+    let raw := (TaxKernel.K.«purchases».arr g.raw).getD i Lean.Json.null
     charge .transactions (if homeBuyerDeedRate g raw == 300 then "契税 (home, Beijing 3 %)" else "契税 (qualifying residential purchase)") (pos p.price) id
       (fun v => divR .down (v * homeBuyerDeedRate g raw) BP)
       (event := s!"purchase {i+1}") (level := .state)
@@ -387,10 +403,10 @@ def beijingOrdinaryDeedCharges (g : CanonGlobal) : List Charge :=
 
 def propertyPlaceWarnings (g : CanonGlobal) : List String :=
   ((g.assets.zipIdx.filter fun (a, _) => a.kind == .realEstate && !beijingPropertyPlace g a.region).map fun (a, i) =>
-    s!"4100 incomplete: property location {propertyPlace g a.region}, asset {i + 1}: ordinary local valuation rule not read; no Beijing property charge computed") ++
+    s!"4100 grade C: property location {propertyPlace g a.region}, asset {i + 1}: ordinary local valuation rule not read; no Beijing property charge computed") ++
   ((g.purchases.zipIdx.filter fun (p, i) => !beijingPropertyPlace g p.region &&
-      (duty1.kinds.contains p.kind || (p.kind == .home && homeBuyerDeedRate g ((arrField g.raw "purchases").getD i Lean.Json.null) == 300))).map fun (p, i) =>
-    s!"4400 incomplete: property location {propertyPlace g p.region}, purchase {i + 1}: ordinary local deed rate not read; no Beijing deed charge computed")
+      (duty1.kinds.contains p.kind || (p.kind == .home && homeBuyerDeedRate g ((TaxKernel.K.«purchases».arr g.raw).getD i Lean.Json.null) == 300))).map fun (p, i) =>
+    s!"4400 grade C: property location {propertyPlace g p.region}, purchase {i + 1}: ordinary local deed rate not read; no Beijing deed charge computed")
 
 def fam1 : Family :=
   { name := "4400 transfer duties on property", covers := [.transactions],
@@ -410,7 +426,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.year == 2025 || g.year == 2026 then
     homeDeedAreaWarnings g
     ++ (if g.purchases.zipIdx.any (fun (p, i) => p.kind == .home &&
-      homeDeedRate25 ((arrField g.raw "purchases").getD i Lean.Json.null) == 300 && beijingPropertyPlace g p.region) then
+      homeDeedRate25 ((TaxKernel.K.«purchases».arr g.raw).getD i Lean.Json.null) == 300 && beijingPropertyPlace g p.region) then
       ["4400 契税: a home whose deedFamilyExistingHomes is missing or over 1 is charged the standard rate of Beijing (3 %); other provinces' rates (3-5 %) are not modelled"] else [])
    else (if g.purchases.any (fun p => p.kind == .home) then ["home deed tax by floor area (> 140 m² 1.5 %/2 %) not modelled"] else []))
   ++ (if g.disposals.any (fun d => d.kind.isRealEstate) then ["土地增值税 (30-60 %), 城镇土地使用税 and seller stamp duty not modelled"] else [])
@@ -420,6 +436,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ ordinaryPropertyWarnings g
   ++ personalHomeRentalWarnings g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard duty0.amount { kind := .home, price := 3000000 } == 30000
 #guard prop0.amount { kind := .realEstate, value := 1000000 } == 8400
 

@@ -55,6 +55,7 @@ def columnTicks (cols : List (Int × Schedule)) (dflt : Schedule) (x : Int) : In
 chosen at `L` (0 = no notch). -/
 def columnJumps (cols : List (Int × Schedule)) (dflt : Schedule) : List (Int × Int) :=
   cols.map fun p => (p.1, columnTicks cols dflt (p.1 + 1) - columnTicks cols dflt p.1 - (pickColumn cols dflt p.1).rate p.1)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pickColumn_succ (dflt : Schedule) (x : Int) :
     ∀ (cols : List (Int × Schedule)), (∀ p ∈ cols, p.1 ≠ x) → pickColumn cols dflt (x + 1) = pickColumn cols dflt x
@@ -68,6 +69,7 @@ theorem pickColumn_succ (dflt : Schedule) (x : Int) :
     · rw [if_neg (by omega), if_neg h1]
       exact pickColumn_succ dflt x rest hr
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Away from the column limits the tariff moves by the chosen schedule's band rate: notches only at the limits. -/
 theorem columnTicks_succ (cols : List (Int × Schedule)) (dflt : Schedule) (x : Int) (h : ∀ p ∈ cols, p.1 ≠ x) :
     columnTicks cols dflt (x + 1) - columnTicks cols dflt x = (pickColumn cols dflt x).rate x := by
@@ -91,10 +93,12 @@ def Schedule.indexed (s : Schedule) (m : Round) (num den : Int) : Schedule := s.
 /-- Every printed amount equals its base amount indexed, within `tol`. -/
 def indexReproduces (m : Round) (num den : Int) (pairs : List (Int × Int)) (tol : Int := 0) : Bool :=
   pairs.all fun p => decide ((indexAmount m num den p.1 - p.2).natAbs ≤ tol.toNat)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem indexed_rates (s : Schedule) (m : Round) (num den : Int) :
     (s.indexed m num den).bands.map Band.rate = s.bands.map Band.rate := by
   simp [Schedule.indexed, Schedule.mapLo, List.map_map, Function.comp_def]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem indexAmount_mono (m : Round) (hm : m.isMonotoneMode) {num den : Int} (hd : 0 < den) (hn : 0 ≤ num)
     {a b : Int} (h : a ≤ b) : indexAmount m num den a ≤ indexAmount m num den b := by

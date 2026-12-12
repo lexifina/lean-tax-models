@@ -4,7 +4,7 @@ import R5Common
 /-!
 # Morocco 2025: employer CNSS and AMO contributions (2200), taxe de formation professionnelle (3000)
 
-CNSS employer page "Paiement de vos cotisations" as captured on 2025-03-25,
+CNSS employer page "Paiement de vos cotisations" as captured on 2025-03-25 (`law/ma_cnss_paiement_cotisations_20250325.html`),
 "Barèmes et taux de cotisation … déterminés par la loi" (Dahir 1-72-184 on social security, Law 65-00 on AMO; the
 rate decrees were not read), employer column ("Charge patronale"):
 * prestations familiales 6,40 % of actual salaries;
@@ -39,6 +39,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
   ["employer: rates from the CNSS barème (rate decrees not read); fishing crews' scheme not distinguished"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard maCnssCap == 72000
 #guard divR .down (898 * maCnssCap) BP == 6465
 

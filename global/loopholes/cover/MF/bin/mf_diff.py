@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """mf_diff.py <region/cc> <old exe> <new exe> <fixes.json>: run every test set of the model (the compat inputs of
-legacy grid, global grid, kernel extras, results/cases.jsonl, FT grids; each global set
+y2026/tools/check_model_2025.py: legacy grid, global grid, kernel extras, results/cases.jsonl, FT grids; each global set
 also with every 2025 year/date moved to 2026) plus the MF probe lines, with the old and the new exe. Every output
 line that moved must be explained by a fix: the fix's trigger (a Python expression over the input line `L`,
 household `H`, company `C`, first adult `A`, year `Y`) holds and every charge that moved matches one of the fix's
@@ -116,7 +116,7 @@ def main():
             if not ch and other == ["unsupported"]:
                 added = set(jn.get("unsupported") or []) - set(jo.get("unsupported") or [])
                 gone = set(jo.get("unsupported") or []) - set(jn.get("unsupported") or [])
-                if not gone and added and all("not modelled (incomplete)" in a for a in added):
+                if not gone and added and all("not modelled (grade C)" in a for a in added):
                     allow |= {"unsupported"}   # a date in a period outside the model: the new heading is listed, not computed
             ok_ch = all(any(p.search(kk) for f in why for p in pats[f]) for kk in ch)
             okx = bool((bool(why) and ok_ch and set(other) <= allow) or (not ch and other and set(other) <= allow))

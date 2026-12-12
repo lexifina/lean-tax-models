@@ -113,6 +113,7 @@ def hicbcContinuous (p : Params) (a cb : Int) : Int :=
     (2 * cb * num + 100 * gbp p.hicbcStep) / (2 * 100 * gbp p.hicbcStep)
 
 -- 2025-26: two children, 365/7 weeks of £43.30 = £2,257.79 (the statute's 52 Mondays: £2,251.60)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard childBenefitOecd p2025 [6, 11] = 225779 ∧ childBenefit p2025 [6, 11] = 225160
 #guard hicbcContinuous p2025 (gbp 70000) 225779 = 112890 ∧ hicbcContinuous p2025 (gbp 90000) 225779 = 225779
 #guard hicbcContinuous p2025 (gbp 60000) 225779 = 0

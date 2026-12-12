@@ -1,12 +1,13 @@
 import TaxKernel.World
 import JoTax.InterestPayer
+import TaxKernel.WellFormed
 
 /-!
 # Jordan: Income Tax Law No. 34 of 2014 as amended (Law No. 38 of 2018), tax year 2025
 
 Statute text: the Income and Sales Tax Department's consolidated text of the Income Tax Law
 (`https://istd.gov.jo/AR/List/قانون_ضريبة_الدخل`, nine pages served by postback, fetched 2026-11-20 into
-… `itl_p6.html`, sha256 of page 1 087138529bea…, page 2 eb3dbb380f23…). The text names its years
+`jo/law/itl_p1.html` … `itl_p6.html`, sha256 of page 1 087138529bea…, page 2 eb3dbb380f23…). The text names its years
 ("لسنة (2020) وما يليها"), so its amounts govern 2025.
 * Art. 9 (أ) (1): "تسعة آلاف دينار لسنة (2020) وما يليها" personal exemption 9,000 for 2020 onwards;
   (2): 9,000 "عن المعالين مهما كان عددهم" for dependants whatever their number; (3): 1,000 each for the taxpayer, the
@@ -30,7 +31,7 @@ read as page images): art. 59 (أ) (2) old age, disability and death "(6,5%) م�
 employer; art. 48 (ب) unemployment "(واحد بالمائة)"; the ceiling "الحد الأعلى للأجر الذي تحتسب الاشتراكات على
 أساسه ثلاثة آلاف دينار" (art. 20 (أ); contributions are monthly, art. 59), indexed to inflation each January (art. 20 (ب)) (the indexed 2025 amount is not in the law:
 the statutory 3,000 was used and flagged until W5). W5 pattern A (2026-11-20): the SSC's press release on the 2026
-ceiling (ssc.gov.jo, fetched 2026-11-20): "الحد الأعلى للأجر الذي تُحتسب اشتراكات الضمان على أساسه
+ceiling (ssc.gov.jo, fetched 2026-11-20, `jo/law/w5/`): "الحد الأعلى للأجر الذي تُحتسب اشتراكات الضمان على أساسه
 للعام الحالي 2026 أصبح (3733) ديناراً، في حين كان العام الماضي (3668) ديناراً": the art. 20 (ب) indexed ceiling for 2025
 is 3,668 JOD a month (official secondary: the SSC's own statement of the indexation it applies). Input
 `"w5Contrib": false` restores the statutory 3,000.
@@ -50,6 +51,9 @@ open TaxKernel
 def sched : Schedule :=
   Schedule.ofList [(0, 500), (5000, 1000), (10000, 1500), (15000, 2000), (20000, 2500), (1000000, 3000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 def personal : Int := 9000      -- art. 9 (أ) (1)
 def dependants : Int := 9000    -- art. 9 (أ) (2)
 def coupleCap : Int := 23000    -- art. 9 (ب) (1), (ج)
@@ -63,9 +67,16 @@ def nationalContribution (ti : Int) : Int := (pos (ti - 200000)) / 100
 
 /-- Employee social security (arts. 59 (أ) (2), 48 (ب)): 7.5 % of wages up to 12 × 3,000. -/
 def ssc : Contribution := Contribution.flatCapped "SSC old age + unemployment" 750 36000
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ssc_valid : TaxKernel.Contribution.wf ssc = true := by decide
 /-- The same with the 2025 indexed ceiling 3,668 a month (SSC statement, art. 20 (ب)). -/
 def ssc2025 : Contribution := Contribution.flatCapped "SSC old age + unemployment" 750 (12 * 3668)
 
+-- provenance: property (well-formedness of the parameter record)
+theorem ssc2025_valid : TaxKernel.Contribution.wf ssc2025 = true := by decide
+
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ssc2025.amount 100000 = 3301 ∧ ssc.amount 100000 = 2700   -- 7.5 % x 44,016 = 3,301.20
 
 /-- Net income of one adult before exemptions: wages, business income, pension above the art. 4 exemption, own share
@@ -117,11 +128,13 @@ def out (c : Canon) : Out :=
 
 def country : Country :=
   { code := "JO", name := "Jordan (Income Tax Law 34/2014 as amended)", currency := "JOD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Art. 11 (أ) checked on its own band ends: 5,000 → 250; 10,000 → 750; 15,000 → 1,500; 20,000 → 2,500;
    1,000,000 → 2,500 + 25 % × 980,000 = 247,500. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOn 5000 = 250 ∧ taxOn 10000 = 750 ∧ taxOn 15000 = 1500 ∧ taxOn 20000 = 2500
 #guard taxOn 1000000 = 247500 ∧ taxOn 1000100 = 247530
 #guard nationalContribution 200000 = 0 ∧ nationalContribution 300000 = 1000

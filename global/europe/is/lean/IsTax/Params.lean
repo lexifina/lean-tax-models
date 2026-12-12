@@ -1,4 +1,5 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
 /-!
 # Iceland (Reykjavík), income year (tekjuár) 2025: parameters, each with its source
@@ -7,7 +8,7 @@ Statute texts: Lagasafn (althingi.is), edition 156b (1 Sept 2025) and 155 (15 Ma
 mirror github.com/althingi-net/lagasafn-xml (data/original/<edition>/2003090.html; althingi.is itself answers with a
 bot challenge), saved under `refs/law/`. Indexed amounts: Auglýsing fjármála- og efnahagsráðuneytisins
 nr. 1665/2024 (Stjórnartíðindi B, 30 Dec 2024; island.is/stjornartidindi/nr/de469729-327f-4dff-8e34-c94db60a1f3d),
-. Every amount in whole krónur, every rate in basis points.
+`refs/gov/auglysing_1665_2024.txt`. Every amount in whole krónur, every rate in basis points.
 -/
 
 namespace IsTax
@@ -25,6 +26,9 @@ def rate1 : Int := 1655
 def rate2 : Int := 2305
 def rate3 : Int := 3135
 def stateSched : Schedule := Schedule.ofList [(0, rate1), (T1, rate2), (T3, rate3)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem stateSched_valid : TaxKernel.Schedule.wf stateSched = true := by decide
 
 /-- 66. gr. 1. mgr. 4. tölul. (L. 132/2019, 1. gr.; in force for tekjuár 2025, repealed for 2026 by L. 99/2025,
 30. gr.): "Sé tekjuskattsstofn annars samskattaðs aðila hærri en 11.125.045 kr. skal það sem umfram er skattlagt með
@@ -118,6 +122,9 @@ def wM1 : Int := 472005
 def wM3 : Int := 1325127
 def withholdSched : Schedule := Schedule.ofList [(0, 3149), (wM1, 3799), (wM3, 4629)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem withholdSched_valid : TaxKernel.Schedule.wf withholdSched = true := by decide
+
 /-! ## Income years 2022-2024 (round 5, 2026-11-19): a per-year record; 2025 keeps the constants above.
 
 Sources (saved in `refs/r4/` and `refs/law/`):
@@ -143,7 +150,7 @@ Sources (saved in `refs/r4/` and `refs/law/`):
   2024 table: 489.000 / 328.000, 130.000, 5.500.000 / 11.000.000, 4 %;
   2023 table: couple "Með hverju barni | 295.000", single "440.000", under 7 "138.000"; limits "9.500.000" / "4.750.000";
   "Skerðingarhlutföll ... Eitt barn | Tvö börn | Þrjú eða fleiri ... 4% | 6% | 8%"; the under-7 extra is reduced
-  separately by 4 % per child. Saved. -/
+  separately by 4 % per child. Saved as `refs/r4/bb2.html`. -/
 structure YearP where
   year : Nat
   r1 : Int

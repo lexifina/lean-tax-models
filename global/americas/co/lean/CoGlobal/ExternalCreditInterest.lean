@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Qualified ordinary external-credit interest withholding, 2025 and 2026
 
@@ -6,7 +8,7 @@ ET408/Law2010/2019art98: "créditos obtenidos en el exterior por término igual
 o superior a un (1) año ... quince por ciento (15%)" of actual interest paid
 or credited. Ordinary interest remains "veinte por ciento (20%)" below that
 term. ET24(4),25(a),406 and408par/trans2 constrain source and recipient scope.
-Original Spanish, URL, version, hash and every condition
+Original Spanish, URL, version, hash and every condition: owners/CO/FIXES.md
 candidate18 and work/external_credit_source_review18.json. Both rule years.
 
 Each company.paymentsAbroad[].coExternalCreditInterestScopeConfirmed affirms
@@ -35,8 +37,8 @@ Other foreign payments and ordinary company income tax remain assessed.
 namespace CoGlobal.ExternalCreditInterest
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
-def records (g : CanonGlobal) : Array Json := arrField (companyJ g) "paymentsAbroad"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
+def records (g : CanonGlobal) : Array Json := TaxKernel.K.«paymentsAbroad».arr (companyJ g)
 def record (g : CanonGlobal) (i : Nat) : Json := ((records g)[i]?).getD Json.null
 
 def whole (j : Json) (key : String) : Option Int :=
@@ -49,7 +51,7 @@ def whole (j : Json) (key : String) : Option Int :=
 
 def selected (g : CanonGlobal) (i : Nat) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
-    boolField (record g i) "coExternalCreditInterestScopeConfirmed"
+    TaxKernel.K.«coExternalCreditInterestScopeConfirmed».bool (record g i)
 
 def term (g : CanonGlobal) (i : Nat) : Int :=
   (whole (record g i) "coExternalCreditContractTermMonths").getD 0
@@ -66,8 +68,8 @@ def simpleInput (g : CanonGlobal) : Bool :=
 def inputQualified (g : CanonGlobal) (i : Nat) : Bool :=
   selected g i && g.entity == .company && !simpleInput g &&
     (records g).size == g.company.paymentsAbroad.length &&
-    strField (record g i) "kind" == "interest" &&
-    boolField (record g i) "toCompany" &&
+    TaxKernel.K.«kind».str (record g i) == "interest" &&
+    TaxKernel.K.«toCompany».bool (record g i) &&
     (whole (record g i) "amount").isSome &&
     (whole (record g i) "coExternalCreditContractTermMonths").isSome && term g i > 0 &&
     match g.company.paymentsAbroad[i]? with
@@ -94,7 +96,7 @@ def replaceCharge (m : GlobalModel) (args : List String) (g : CanonGlobal) (c : 
     if !qualified m args g i then c else
     let rate := if term g i >= 12 then 1500 else 2000
     let due := divR .down (amount g i * rate) BP
-    let statute := "ET408/Law2010/2019art98: ordinary taxable direct external-credit interest; actual contractual term at least one year15%, shorter20%; ET24(4)/25(a)/406/408par/trans2 source, recipient and exclusions confirmed. No exempt financing, pre2011 entitlement, leasing, PPP, preferential regime or claimed treaty reduction. Both2025/2026; official source/conditions candidate18. Whole-COP convention before declaration/payment precision."
+    let statute := "ET408/Law2010/2019art98: ordinary taxable direct external-credit interest; actual contractual term at least one year15%, shorter20%; ET24(4)/25(a)/406/408par/trans2 source, recipient and exclusions confirmed. No exempt financing, pre2011 entitlement, leasing, PPP, preferential regime or claimed treaty reduction. Both2025/2026; official source/conditions owners/CO/FIXES.md candidate18. Whole-COP convention before declaration/payment precision."
     { c with gross := due, due := due, statute := statute }
   | none => c
 

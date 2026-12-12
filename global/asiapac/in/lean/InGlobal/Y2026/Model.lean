@@ -2,22 +2,25 @@ import InGlobal.Model
 import InGlobal.Y2026.Consumption
 import InGlobal.Y2026.Social
 import InGlobal.Y2026.Req94TgProfTax
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # India: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/in.json` (Finance Bill 2026 as gazetted). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/in_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
 | PIT (1.x) | unchanged (ITA 2025, errata C2) |
 | 4400 securities transaction tax | unchanged (equity delivery; B) |
-| 1200 corporate income tax and withholding | unchanged (ITA 2025 ss. 200, 207) |
-| 4400 transfer duties on property | unchanged (Sch. I art. 25 (b)) |
-| 5111 GST | changed: tobacco 40 % from 1.2.2026 (Y2026/Consumption.lean) |
-| 5121 central excise | changed: SAED cut from 27.3.2026 (Y2026/Consumption.lean) |
+| 1200 corporate income tax and withholding | unchanged (B, ITA 2025 ss. 200, 207; reviewer H2; builder 6) |
+| 4400 transfer duties on property | unchanged (B, Sch. I art. 25 (b); reviewer H2; builder 6) |
+| 5111 GST | changed: tobacco 40 % from 1.2.2026 (Y2026/Consumption.lean; reviewer H2; builder 6) |
+| 5121 central excise | changed: SAED cut from 27.3.2026 (Y2026/Consumption.lean; reviewer H2; builder 6) |
 | all other families | unknown |
-| 1100 listed-equity gains | unchanged (Income-tax Act 2025 ss. 196, 198) |
+| 1100 listed-equity gains | unchanged (B, Income-tax Act 2025 ss. 196, 198; reviewer D) |
 -/
 
 namespace InGlobal.Y2026
@@ -37,13 +40,13 @@ def cgF26 : Family :=
     run := fun args g prev =>
       let base := InGlobal.Capital.cgF.run args g prev
       if g.entity == .company || base.isEmpty || g.household.adults.length != 1 || g.household.capitalGains != 0 ||
-         !(boolField g.raw "resident" true) then base else
-      let d := (InGlobal.model.pit (args.filter (fun a => a != "--sd-literal")) g.household).getObjValD "detail"
-      if strField d "regime" != "new(115BAC)" then base else
+         !(TaxKernel.K.«resident».bool g.raw true) then base else
+      let d := (InGlobal.model.pit (args.filter (fun a => a != "--sd-literal")) g.household).getObjValD TaxKernel.K.«detail».name
+      if TaxKernel.K.«regime».str d != "new(115BAC)" then base else
       let ds := g.disposals.filter (·.kind == .listedShares)
       let st := pos (isum ((ds.filter fun x => x.heldMonths ≤ 12).map (·.gain)))
       let lt := pos (isum ((ds.filter fun x => x.heldMonths > 12).map (·.gain)))
-      let tio := intField d "taxableIncome"
+      let tio := TaxKernel.K.«taxableIncome».int d
       let short := pos (400000 - tio)
       let st' := pos (st - short)
       let lt' := pos (lt - 125000 - pos (short - st))
@@ -59,17 +62,17 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "4400 securities transaction tax" =>
-    .same "STT on the sale of equity shares in delivery (0.1 %) not touched by the Finance Bill 2026 (cl. 143 raises only the derivative rates from 2026-04-01); enacted Act not read"
+    .same "STT on the sale of equity shares in delivery (0.1 %) not touched by the Finance Bill 2026 (cl. 143 raises only the derivative rates from 2026-04-01); enacted Act not read (grade B; y2026/research/in.json)"
   | "1100 capital gains on listed equity (s. 111A, 112A)" => .replace [cgF26]
   | "1200 corporate income tax and withholding" =>
-    .same "Income-tax Act 2025 s. 207 (20 % on non-residents) and s. 200 (22 % domestic companies) as in force 1.4.2026, equal to the 2025 rules (A for the sections); surcharge and cess from the Finance Bill 2026, enacted text not read"
+    .same "Income-tax Act 2025 s. 207 (20 % on non-residents) and s. 200 (22 % domestic companies) as in force 1.4.2026, equal to the 2025 rules (reviewer H2, A for the sections); surcharge and cess from the Finance Bill 2026, enacted text not read: grade B"
   | "4400 transfer duties on property" =>
-    .same "Maharashtra Stamp Act Sch. I art. 25 (b) not touched by the Maharashtra Stamp amending acts 13, 16, 29, 42 of 2026 (india-law mirror incomplete)"
+    .same "Maharashtra Stamp Act Sch. I art. 25 (b) not touched by the Maharashtra Stamp amending acts 13, 16, 29, 42 of 2026 (reviewer H2; india-law mirror incomplete): grade B"
   | "5111 GST (two periods)" => .replace InGlobal.Y2026.Consumption.gstFamilies
   | "5121 central excise on petrol and diesel" => .replace InGlobal.Y2026.Consumption.exciseFamilies
   | "2200 employer social contributions" => .replace [InGlobal.Y2026.eps26]
   | "5123 customs import duty (WTO IDB 2025)" =>
-    .same "Finance Act 2026 tariff schedules, Budget 2026 customs notifications (G.S.R. 82-84(E)) and the 2026 customs notifications on IA touch none of the 22 modelled subheadings; imported cigarettes also bear the central excise from 1.2.2026 as additional duty, outside the IDB rate (not modelled)"
+    .same "Finance Act 2026 tariff schedules, Budget 2026 customs notifications (G.S.R. 82-84(E)) and the 2026 customs notifications on IA touch none of the 22 modelled subheadings (reviewer H7, B); imported cigarettes also bear the central excise from 1.2.2026 as additional duty, outside the IDB rate (not modelled)"
   | "2200 ESI (employer 3.25 %)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
   | _ => .unknown
 
@@ -80,10 +83,10 @@ def plan : YearPlan :=
     -- "₹ 75000 or the salary, whichever is less, where income-tax is computed under section 202(1)".
     -- Official Gazette 2025-08-21: https://egazette.gov.in/WriteReadData/2025/265620.pdf
     -- SHA256 7acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
-    pit := .line (fun args c => InGlobal.model.pit (args.filter (fun a => a != "--sd-literal")) c) "tax year 2026-27 (key 2026; 2025 = FY 2025-26): Income-tax Act 2025 as enacted (india-law tag income-tax-act/2026-04-01): s. 202 new-regime table, s. 156 rebates 60,000 (to 12 lakh, marginal relief) / 12,500, s. 19 standard deduction 75,000 / 50,000, s. 123 cap 150,000, all equal to the 1.x (A); old-regime tables unchanged and cess 4 % per Finance Bill 2026 Part I (enacted Act not in the repo); surcharge not re-read; s. 19 settles the 1.x --sd-literal doubt at 75,000",
+    pit := .line (fun args c => InGlobal.model.pit (args.filter (fun a => a != "--sd-literal")) c) "tax year 2026-27 (key 2026; 2025 = FY 2025-26): Income-tax Act 2025 as enacted (india-law tag income-tax-act/2026-04-01): s. 202 new-regime table, s. 156 rebates 60,000 (to 12 lakh, marginal relief) / 12,500, s. 19 standard deduction 75,000 / 50,000, s. 123 cap 150,000, all equal to the 1.x (A); old-regime tables unchanged and cess 4 % per Finance Bill 2026 Part I (B, enacted Act not in the repo); surcharge not re-read; s. 19 settles the 1.x --sd-literal doubt at 75,000",
     families := familyYear,
-    absent := [{ oecd := .estate, why := "PwC Worldwide Tax Summaries india, last reviewed 12 May 2026 (research/src/in/r14/pwc_*.html), individual other taxes: \"There is no inheritance tax in India.\" and no gift tax on the donor (gifts a ..." }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries india, last reviewed 12 May 2026 (research/src/in/r14/pwc_*.html), individual other taxes: \"There are no wealth taxes in India.\"." }],
-    notes := ["India 2026: kernel 2.10.0 dated model; family statuses in InGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .estate, why := "PwC Worldwide Tax Summaries india, last reviewed 12 May 2026 (research/src/in/r14/pwc_*.html), individual other taxes: \"There is no inheritance tax in India.\" and no gift tax on the donor (gifts a ... (builder B13)" }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries india, last reviewed 12 May 2026 (research/src/in/r14/pwc_*.html), individual other taxes: \"There are no wealth taxes in India.\" Grade B. (builder B13)" }],
+    notes := ["India 2026: kernel 2.10.0 dated model; family statuses in InGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     -- India-Albania Article 12(2)-(6): keep the conditional eligibility diagnostic on this year key.
     unsupported := fun args g => InGlobal.Y2026.Consumption.unsupported args g ++ (if g.entity == .company || g.household.adults.any (fun a => a.wages > 0) then ["2026employer pension: representativeuniformmonthlywages, readrate/date andmonthlyceiling; June/September dayallocation, membership androunding carried forward, 2026 unverified. PrincipalG.S.R.527(E) notread; companypayrollcontributionsnotcomputed."] else []) ++ InGlobal.Corporate.albaniaArticle12MissingFacts g ++ InGlobal.Corporate.chileArticle10MissingFacts g ++ InGlobal.Corporate.chileArticle11MissingFacts g ++ InGlobal.Corporate.chileArticle12MissingFacts g ++ InGlobal.Corporate.chileArticle12AMissingFacts g }
@@ -102,12 +105,12 @@ def stampTrades26 : Family :=
   { name := "4400 Stamp duty on transfers of securities (Indian Stamp Act arts. 27, 56A)", covers := [.transactions],
     run := fun _ g _ =>
       if g.entity == .company then [] else
-      (arrField g.raw "securitiesTrades").toList.zipIdx.filterMap fun (r, i) =>
-        let v := intField r "value"
-        let sell := strField r "side" == "sell"
-        let offMarket := match r.getObjVal? "listed" with | .ok (.bool false) => true | _ => false
-        let nonDelivery := match r.getObjVal? "delivery" with | .ok (.bool false) => true | _ => false
-        let bond := strField r "kind" == "bond"
+      (TaxKernel.K.«securitiesTrades».arr g.raw).toList.zipIdx.filterMap fun (r, i) =>
+        let v := TaxKernel.K.«value».int r
+        let sell := TaxKernel.K.«side».str r == "sell"
+        let offMarket := match r.getObjVal? TaxKernel.K.«listed».name with | .ok (.bool false) => true | _ => false
+        let nonDelivery := match r.getObjVal? TaxKernel.K.«delivery».name with | .ok (.bool false) => true | _ => false
+        let bond := TaxKernel.K.«kind».str r == "bond"
         if v ≤ 0 || sell != offMarket then none else
         let rate : Int × Int := if bond then (1, 1000000) else if nonDelivery then (3, 100000) else (15, 100000)
         some (charge .transactions
@@ -115,6 +118,7 @@ def stampTrades26 : Family :=
           v pos (fun x => divR .halfUp (rate.1 * x) rate.2) (event := s!"trade {i + 1}") (level := .local)
           (statute := "Indian Stamp Act, 1899 ss. 9A (1) (a)-(b), (2), 9B (b); Schedule I art. 56A (b), (c), art. 27 (b) (Finance Act 2019, in force 1 July 2020)")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((stampTrades26.run [] { id := "h", household := { id := "h" }, raw := Lean.Json.mkObj [("securitiesTrades", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "share"), ("value", Lean.toJson (1000000 : Int))]])] } []).map (·.due)) == [150]
 
 /-- Gains on bonds and debentures (Income-tax Act 2025). S. 76 (1)-(2) (b): the gain on an unlisted bond or
@@ -147,6 +151,7 @@ def model : GlobalModel :=
   { InGlobal.model.forYear plan with
     families := (InGlobal.model.forYear plan).families ++ [stampTrades26, bondsF26, Req94TgProfTax.family] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (InGlobal.model.families.filter plan.isUnknown).map (fun f => f.name) == []
 #guard model.year == "2026"
 
@@ -157,14 +162,17 @@ open TaxKernel TaxKernel.Global
 
 /-- India with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end InGlobal

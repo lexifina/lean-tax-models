@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 /-!
 ITA1967 s6D(1)-(5), official reprint asat2023-11-01 SHA256
 86d70d18ffcc708f7d91b65485fa762d47d55b9e1639babcf8b1e1fd2f5dad46;
@@ -37,7 +39,7 @@ calendar year. Special s21A(5) directions outside that window are not calculated
 namespace MyGlobal.EstablishmentRebate
 open TaxKernel TaxKernel.Global Lean
 def commencement (j : Json) : Int :=
-  let xs := (strField j "operationCommencementDate").splitOn "-"
+  let xs := (TaxKernel.K.«operationCommencementDate».str j).splitOn "-"
   let y := ((xs[0]?).getD "").toNat?.getD 0
   let m := ((xs[1]?).getD "").toNat?.getD 0
   let d := ((xs[2]?).getD "").toNat?.getD 0
@@ -46,29 +48,29 @@ def commencement (j : Json) : Int :=
   if xs.length != 3 || y < 2020 || y > 2022 || m < 1 || m > 12 || d < 1 || d > days then 0
   else Int.ofNat (y * 10000 + m * 100 + d)
 def amount (g : CanonGlobal) : Int :=
-  let j := g.raw.getObjValD "company"
+  let j := g.raw.getObjValD TaxKernel.K.«company».name
   let start := commencement j
-  let first := intField j "operationFirstAssessmentYear"
-  let year := intField g.raw "year"
-  let failure := intField j "establishmentRebatePriorFailureYear"
-  let cap := intField j "paidUpCapital" (-1)
-  let gross := intField j "grossBusinessIncome" g.company.turnover
-  if g.entity != .company || !boolField j "establishmentRebateConditionsMet"
-    || boolField j "establishmentRebateRelatedCapitalConditionFails"
-    || boolField j "establishmentRebateSharedPremises"
-    || boolField j "establishmentRebateUsesRelatedEquipment"
-    || boolField j "establishmentRebateSharedOtherEmployees"
-    || boolField j "establishmentRebateBusinessActivityConditionFails"
-    || boolField j "establishmentRebateFromQualifyingMerger"
-    || boolField j "establishmentRebateFromLLPConversion"
-    || !boolField j "resident" || strField j "incorporatedIn" != "MY"
-    || j.getObjValD "taxResident" == Json.bool false
+  let first := TaxKernel.K.«operationFirstAssessmentYear».int j
+  let year := TaxKernel.K.«year».int g.raw
+  let failure := TaxKernel.K.«establishmentRebatePriorFailureYear».int j
+  let cap := TaxKernel.K.«paidUpCapital».int j (-1)
+  let gross := TaxKernel.K.«grossBusinessIncome».int j g.company.turnover
+  if g.entity != .company || !TaxKernel.K.«establishmentRebateConditionsMet».bool j
+    || TaxKernel.K.«establishmentRebateRelatedCapitalConditionFails».bool j
+    || TaxKernel.K.«establishmentRebateSharedPremises».bool j
+    || TaxKernel.K.«establishmentRebateUsesRelatedEquipment».bool j
+    || TaxKernel.K.«establishmentRebateSharedOtherEmployees».bool j
+    || TaxKernel.K.«establishmentRebateBusinessActivityConditionFails».bool j
+    || TaxKernel.K.«establishmentRebateFromQualifyingMerger».bool j
+    || TaxKernel.K.«establishmentRebateFromLLPConversion».bool j
+    || !TaxKernel.K.«resident».bool j || TaxKernel.K.«incorporatedIn».str j != "MY"
+    || j.getObjValD TaxKernel.K.«taxResident».name == Json.bool false
     || cap < 0 || cap > 2500000 || gross < 0 || gross > 50000000
     || start < 20200701 || start > 20221231
     || first < start / 10000 || first > start / 10000 + 2
     || year < 2021 || year < first || year >= first + 3
     || (failure > 0 && failure <= year) then 0
-  else min 20000 (pos (intField j "establishmentRebateExpenditure"))
+  else min 20000 (pos (TaxKernel.K.«establishmentRebateExpenditure».int j))
 def apply (g : CanonGlobal) (c : Charge) : Charge :=
   if !c.tax.startsWith "Income tax on companies" then c else
   let r := min (pos c.due) (amount g)

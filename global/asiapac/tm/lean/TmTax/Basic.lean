@@ -1,10 +1,11 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Turkmenistan: tax on the income of individuals (Tax Code, new edition, Section on income tax) 2025 (access B)
 
 Statutes read (official site of the Mejlis, mejlis.gov.tm > Codes > Tax Code, Russian text, consolidated with the
-amending laws up to 12 April 2025 (Ведомости 2025 № 1 ст. 4); Global
+amending laws up to 12 April 2025 (Ведомости 2025 № 1 ст. 4); file `tm/law/mejlis_code10_taxcode_20261120.*`; Global
 law's Turkmenistan corpus does not hold the Tax Code):
 * art. 192(1) (as worded by the Law of 3 June 2023): "Налоговая ставка устанавливается в размере 10 процентов".
 * art. 188(1)(а): a monthly deduction for any individual "в размере однократной величины установленной законодательством
@@ -28,6 +29,9 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
 def rate : Int := 1000       -- art. 192(1)
 def sched : Schedule := Schedule.flat rate
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def divRate : Int := 1500    -- art. 172(2) via art. 193(1)
 
 def out (c : Canon) : Out :=
@@ -52,9 +56,11 @@ def out (c : Canon) : Out :=
        "text read from mejlis.gov.tm's consolidated version (amendments to 12 April 2025); dates of entry into force of that law not read"])
 
 def country : Country := { code := "TM", name := "Turkmenistan (income tax)", currency := "TMT", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "m", adults := [{ wages := 36000 }] }).incomeTax = 3600
 
 end TmTax

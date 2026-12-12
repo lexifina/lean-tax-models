@@ -1,10 +1,12 @@
 import TaxKernel.Global2.Assets
 import TaxKernel.Global2.Basket
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Fx (2.7.0, 2026-11-21): amounts fixed in a foreign currency, an explicitly declared rate (R4-17-1)
 
-ZW (R4 SSA): the ZINARA vehicle licence tariff (Vehicle Registration and Licensing Regulations, Third Schedule
+ZW (R4 SSA pass 17): the ZINARA vehicle licence tariff (Vehicle Registration and Licensing Regulations, Third Schedule
 Part II as substituted by SI 67 of 2024) is fixed in US$ and "may be payable in local currency (ZiG) ... at the ruling
 exchange rate of the day", while the ZW model works in ZWG; the IMTT cap (US$10 150) and the Finance Act's US$ stamp bands
 have the same shape (also LR and MW specific duties in US$). There is no statutory rate, so **the kernel never has a rate
@@ -21,7 +23,7 @@ declare one:
   "USD", num := 2675, den := 100, source := "…", date := "…" }` on a `VehicleTax` (or passed to `fxFor`).
 
 `fxFor g cur declared` = the entity's rate if it gives one (the case's own fact wins), else the declared rate if it is for
-`cur` and positive, else **`none`: the rule books nothing and the model lists `fxUnknownLine` (incomplete)**. The charge's
+`cur` and positive, else **`none`: the rule books nothing and the model lists `fxUnknownLine` (grade C)**. The charge's
 statute names the rate used (`FxRate.note`: "US$ amounts at 26.75 (RBZ interbank mid-rate, 2025-06-30)").
 
 Conversion: `FxRate.convert r x = ⌊x × num / den⌋`; a table in the foreign currency, `QtyTable.amountAt t num den q` =
@@ -77,14 +79,17 @@ def rateText (r : FxRate) : String :=
 def note (r : FxRate) : String :=
   let src := ", ".intercalate ([r.source, r.date].filter (· != ""))
   s!"{r.currency} amounts at {r.rateText}" ++ (if src.isEmpty then " (source not stated)" else s!" ({src})")
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem convert_one (r : FxRate) (h1 : r.num = 1) (h2 : r.den = 1) (x : Int) : r.convert x = x := by
   simp [convert, h1, h2, divR]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem convert_nonneg (r : FxRate) (hv : r.valid = true) (x : Int) (hx : 0 ≤ x) : 0 ≤ r.convert x := by
   simp only [valid, Bool.and_eq_true, decide_eq_true_eq] at hv
   simp only [convert, divR]
   exact Int.ediv_nonneg (Int.mul_nonneg hx (by omega)) (by omega)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem convert_mono (r : FxRate) (hv : r.valid = true) {x y : Int} (h : x ≤ y) : r.convert x ≤ r.convert y := by
   simp only [valid, Bool.and_eq_true, decide_eq_true_eq] at hv
@@ -97,11 +102,11 @@ end FxRate
 
 /-- The `"fxRates"` object of the line: top level, else `company.fxRates`, else `household.fxRates` (`null`: none). -/
 def fxRatesJson (g : CanonGlobal) : Json :=
-  match g.raw.getObjVal? "fxRates" with
+  match g.raw.getObjVal? TaxKernel.K.«fxRates».name with
   | .ok j => j
   | .error _ =>
     let sub (k : String) : Option Json := match g.raw.getObjVal? k with
-      | .ok o => match o.getObjVal? "fxRates" with | .ok j => some j | .error _ => none
+      | .ok o => match o.getObjVal? TaxKernel.K.«fxRates».name with | .ok j => some j | .error _ => none
       | .error _ => none
     match sub "company" with
     | some j => j
@@ -114,8 +119,8 @@ def fxOfJson (cur : String) (j : Json) : Option FxRate :=
     if r.valid then some r else none
   match j with
   | .num n => mk n "input fxRates" ""
-  | .obj _ => match j.getObjVal? "rate" with
-    | .ok (.num n) => mk n (strField j "source" "input fxRates") (strField j "date")
+  | .obj _ => match j.getObjVal? TaxKernel.K.«rate».name with
+    | .ok (.num n) => mk n (TaxKernel.K.«source».str j "input fxRates") (TaxKernel.K.«date».str j)
     | _ => none
   | _ => none
 
@@ -126,7 +131,7 @@ def fxInput? (g : CanonGlobal) (cur : String) : Option FxRate :=
   | .error _ => none
 
 /-- **The rate for amounts in `cur`**: the entity's own (its input), else the rule's declared rate (for `cur`, positive),
-else none (incomplete: never a built-in rate). -/
+else none (grade C: never a built-in rate). -/
 def fxFor (g : CanonGlobal) (cur : String) (declared : Option FxRate := none) : Option FxRate :=
   match fxInput? g cur with
   | some r => some r
@@ -137,17 +142,21 @@ def fxFor (g : CanonGlobal) (cur : String) (declared : Option FxRate := none) : 
 /-- The grade-C line for a rule whose amounts are in `cur` and no rate is given. -/
 def fxUnknownLine (code name cur : String) (what : String := "") : String :=
   s!"{code} {name}: " ++ (if what.isEmpty then "" else what ++ ": ")
-    ++ s!"amounts in {cur} and no exchange rate given (fxRates.{cur}) (incomplete)"
+    ++ s!"amounts in {cur} and no exchange rate given (fxRates.{cur}) (grade C)"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem fxFor_input (g : CanonGlobal) (cur : String) (d : Option FxRate) (r : FxRate) (h : fxInput? g cur = some r) :
     fxFor g cur d = some r := by simp [fxFor, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem fxFor_noInput (g : CanonGlobal) (cur : String) (r : FxRate) (h : fxInput? g cur = none) (hv : r.valid = true)
     (hc : r.currency = cur) : fxFor g cur (some r) = some r := by simp [fxFor, h, hv, hc]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Never a rate of its own**: no input and no declared rate, no rate. -/
 theorem fxFor_none (g : CanonGlobal) (cur : String) (h : fxInput? g cur = none) : fxFor g cur none = none := by
   simp [fxFor, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem fxInput?_null (g : CanonGlobal) (cur : String) (h : fxRatesJson g = Json.null) : fxInput? g cur = none := by
   rw [fxInput?, h]; rfl
@@ -160,6 +169,7 @@ namespace QtyTable
 def amountAt (t : QtyTable) (num den : Int) (q : Int) : Int :=
   divR .down ((t.band (t.counted q) * t.den + marginalNum t.steps (t.counted q)) * num) (t.den * den)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- In the table's own currency (`1/1`) it is the table's amount. -/
 theorem amountAt_one (t : QtyTable) (hd : 0 < t.den) (q : Int) : t.amountAt 1 1 q = t.amount q := by
   simp only [amountAt, amount, marginal, divR, Int.mul_one]

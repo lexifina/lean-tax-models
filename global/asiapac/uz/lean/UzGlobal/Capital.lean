@@ -1,4 +1,6 @@
 import UzGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Uzbekistan 2025-2026: income tax on dividends (1100)
@@ -14,8 +16,8 @@ namespace UzGlobal.Capital
 open TaxKernel TaxKernel.Global
 
 def isResidentHh (g : CanonGlobal) : Bool :=
-  let as := arrField g.household.raw "adults"
-  as.isEmpty || as.any (fun a => boolField a "taxResident" true)
+  let as := TaxKernel.K.«adults».arr g.household.raw
+  as.isEmpty || as.any (fun a => TaxKernel.K.«taxResident».bool a true)
 
 def fam0 : Family :=
   { name := "1100 capital income (final/schedular)", covers := [.pit],
@@ -35,6 +37,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000 }] } []).map (·.due) == [5000]
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000, foreign := true }] } []).map (·.due) == [5000]
 

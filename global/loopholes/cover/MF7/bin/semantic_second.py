@@ -1,5 +1,5 @@
 from pathlib import Path
-p=Path(".") / 'global/loopholes/cover/MF7/bin/semantic.py';exec(p.read_text().split('for y in [2025,2026]:')[0]);results=[]
+p=Path.home()/'cmp20/global/loopholes/cover/MF7/bin/semantic.py';exec(p.read_text().split('for y in [2025,2026]:')[0]);results=[]
 for y in [2025,2026]:
  check('california-current-use','US',y,[{'entity':'company','company':{'profit':v,'caHiringCredit':{'qualifiedWages':1000000,'enterpriseZoneRulesBefore2014':True}}} for v in [0,2000000]],lambda o:[x['total'] for x in o]==[800,420800],'Zero profit retains800 minimum; 2m profit retains21% federal420000 plus800 state minimum after credit.')
  check('mftc-hours-weeks','NZ',y,[{'household':{'adults':[{'age':35,'wages':20000,'weeklyWorkHours':h}],'children':[{'age':4}],'mftcQualifyingWeeks':w}} for h,w in [(19,52),(20,0),(20,26),(20,52)]],lambda o:o[0]['benefits']==o[1]['benefits'] and o[3]['benefits']>o[2]['benefits']>o[1]['benefits'] and abs(2*(o[2]['benefits']-o[1]['benefits'])-(o[3]['benefits']-o[1]['benefits']))<=1,'Below20 hours gives noMFTC; zero/26/52 qualifying weeks give0/half/full increment to nearest dollar.')

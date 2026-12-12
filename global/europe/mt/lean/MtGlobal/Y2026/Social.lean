@@ -1,8 +1,9 @@
 import MtGlobal.Social
+import TaxKernel.WellFormed
 
-/-! # Malta 2026: 2200 Class 1 employer contribution (2026-11-23)
+/-! # Malta 2026: 2200 Class 1 employer contribution (reviewer G3, 2026-11-23)
 
-Research mt 12 (/ RW1): employer 10 % of the basic weekly wage, a fixed EUR 55.93 a week from a basic weekly wage of EUR 559.31 (born from 1.1.1962), 2025: EUR 54.43 from 544.29.
+Research mt 12 (reviewer RX / RW1, A): employer 10 % of the basic weekly wage, a fixed EUR 55.93 a week from a basic weekly wage of EUR 559.31 (born from 1.1.1962), 2025: EUR 54.43 from 544.29.
 Ordinary household employees: Cap.318 art.7(2)(a), Tenth Schedule Part I; EC TEDB 429, 1 Jan 2026, A “0.10 229.44 6.62”, B “0.10 229.44 22.94”, C “10%”, D “49.04” / “55.93” for the pre-1962 / later birth cohorts. Birthday-year weeks and individual payroll composition are unresolved. -/
 
 namespace MtGlobal.Y2026.Social
@@ -10,7 +11,10 @@ open TaxKernel TaxKernel.Global
 
 def c26 : Contribution := { MtGlobal.Social.gxc0 with ceiling := 29084 }
 
-def st26 : String := "Social Security Act (Cap. 318) Class 1: employer 10 % of the basic weekly wage, at most 55.93 EUR a week from 1.1.2026 (band ceiling 559.30 EUR a week; born from 1.1.1962): 2 908 EUR a year (Social Security Department 2026 table)"
+-- provenance: property (well-formedness of the parameter record)
+theorem c26_valid : TaxKernel.Contribution.wf c26 = true := by decide
+
+def st26 : String := "Social Security Act (Cap. 318) Class 1: employer 10 % of the basic weekly wage, at most 55.93 EUR a week from 1.1.2026 (band ceiling 559.30 EUR a week; born from 1.1.1962): 2 908 EUR a year (research mt 12; Social Security Department 2026 table)"
 
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
@@ -25,7 +29,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   [charge .sscEmployer c26.name g.company.payroll id (fun _ => n * c26.amount avg) (event := "payroll") (level := .social) (statute := st26)]
 
 def family26 : Family :=
-  { name := "2200 employer contributions (gap)", covers := [.sscEmployer], run := fun _ g _ => householdCharges g ++ companyCharges g }
+  { name := "2200 employer contributions (gap pass)", covers := [.sscEmployer], run := fun _ g _ => householdCharges g ++ companyCharges g }
 
 def notes26 (g : CanonGlobal) : List String :=
   if g.entity != .company && MtTax.classOneUnassessedAdults 2026 g.household > 0 then [MtTax.classOneMissingNotice]
@@ -42,6 +46,7 @@ def notes26 (g : CanonGlobal) : List String :=
     ["MT 2200 (2026): Class 1 employer 10 % to 559.30 EUR a week read as 52 weeks of the annual wages; the weekly minimum contribution and the lower ceiling of persons born before 1.1.1962 are not applied; company payroll spread over its employees"]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c26.amount 20000 == 2000
 #guard c26.amount 29084 == 2908
 #guard c26.amount 60000 == 2908

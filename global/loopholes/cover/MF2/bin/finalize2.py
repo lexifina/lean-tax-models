@@ -36,7 +36,7 @@ for rel in sys.argv[1:]:
         hlm = sum(1 for m in dj["moved"] if "homeloan" in m["fixes"])
         with open(os.path.join(MF2, "FIXED.jsonl"), "a") as fo:
             fo.write(json.dumps({"error": "homeLoanBalance changes no line (household key aliased to a household mortgageBalance; the credit reads adults[].mortgageBalance)",
-                                 "source": "maintainer (cover/CP/REPORT.md)", "country": "JP", "years": [2025, 2026],
+                                 "source": "reviewer (cover/CP/REPORT.md)", "country": "JP", "years": [2025, 2026],
                                  "provision": "租税特別措置法 41条", "files": [f"{rel}/lean/JpGlobal/HouseholdConcepts.lean"],
                                  "tests_before": {"sets": len(dj["sets"]), "lines": dj["total"]["lines"]},
                                  "tests_after": {"lines": dj["total"]["lines"], "moved": dj["total"]["moved"], "explained": dj["total"]["explained"], "unexplained": dj["unexplained"]},

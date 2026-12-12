@@ -1,8 +1,10 @@
 import Lean.Data.Json
 import JpGlobal.Y2026.Pit.Household
 import JpTax.Legacy
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `JpTax/Legacy.lean` (namespace JpTax26); only the
+-- Copied from the vendored 1.x `JpTax/Legacy.lean` by y2026/tools/pit_copy.py (namespace JpTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 namespace JpTax26R
 /-!
@@ -42,18 +44,18 @@ def jArr (j : Json) (k : String) : Array Json :=
   | _ => #[]
 
 def parseHousehold (j : Json) : Household :=
-  { id := jStr j "id", year := jInt j "year" 2025,
+  { id := jStr j "id", year := TaxKernel.K.«year».int j 2025,
     adults := (jArr j "adults").toList.map fun a =>
-      { age := jInt a "age" 40, wages := jInt a "wages", selfEmployment := jInt a "selfEmployment",
-        pension := jInt a "pension", rentalIncome := jInt a "rentalIncome", employmentBusinessClass := jStr a "jpEmploymentBusinessClass",
+      { age := TaxKernel.K.«age».int a 40, wages := TaxKernel.K.«wages».int a, selfEmployment := TaxKernel.K.«selfEmployment».int a,
+        pension := TaxKernel.K.«pension».int a, rentalIncome := TaxKernel.K.«rentalIncome».int a, employmentBusinessClass := jStr a "jpEmploymentBusinessClass",
         employmentInsuranceStatus := jStr a "jpEmploymentInsuranceStatus",
-        weeklyHours := jInt a "weeklyWorkHours" 40, employerInsuredStaff := jInt a "employerInsuredStaff" 51,
+        weeklyHours := TaxKernel.K.«weeklyWorkHours».int a 40, employerInsuredStaff := TaxKernel.K.«employerInsuredStaff».int a 51,
         student := jBool a "student" },
     married := jBool j "married",
-    children := (jArr j "children").toList.map fun c => { age := jInt c "age", wages := jInt c "wages" },
-    interest := jInt j "interest", dividends := jInt j "dividends", capitalGains := jInt j "capitalGains",
-    rentalIncome := jInt j "rentalIncome", charitable := jInt j "charitable",
-    pensionContributions := jInt j "pensionContributions",
+    children := (jArr j "children").toList.map fun c => { age := TaxKernel.K.«age».int c, wages := TaxKernel.K.«wages».int c },
+    interest := TaxKernel.K.«interest».int j, dividends := TaxKernel.K.«dividends».int j, capitalGains := TaxKernel.K.«capitalGains».int j,
+    rentalIncome := TaxKernel.K.«rentalIncome».int j, charitable := TaxKernel.K.«charitable».int j,
+    pensionContributions := TaxKernel.K.«pensionContributions».int j,
     aggregateDividends := jStr j "jpDividends" "separate" == "aggregate",
     declaredDividends := jStr j "jpDividends" "separate" == "declared",
     declaredGains := jStr j "jpGains" "withheld" == "declared",
@@ -61,7 +63,7 @@ def parseHousehold (j : Json) : Household :=
     taxSpouseEquivalent := jBool j "jpTaxSpouseEquivalentConfirmed",
     spouseClaimant := jStr j "jpSpouseClaimant" "best",
     residentTaxClaimants := (jArr j "children").toList.map fun child =>
-      (child.getObjVal? "jpResidentTaxClaimantIndex" >>= Lean.Json.getNat?).toOption.filter (· < 2),
+      (child.getObjVal? TaxKernel.K.«jpResidentTaxClaimantIndex».name >>= Lean.Json.getNat?).toOption.filter (· < 2),
     healthPrefecture := jStr j "jpHealthPrefecture",
     fullTimeOfficer := jBool j "jpFullTimeOfficer" }
 
@@ -126,7 +128,7 @@ def runLine (oecd : Bool) (line : String) : String :=
   match Json.parse line with
   | .error e => (Json.mkObj [("error", Json.str e)]).compress
   | .ok j =>
-    if jInt j "year" == 2026 then -- 所得税法86条1項1号: select the annual household rules (令和8年分「六十二万円」).
+    if TaxKernel.K.«year».int j == 2026 then -- 所得税法86条1項1号: select the annual household rules (令和8年分「六十二万円」).
       let h := { parseHousehold j with oecd := oecd }
       (resultJson h (compute h)).compress
     else

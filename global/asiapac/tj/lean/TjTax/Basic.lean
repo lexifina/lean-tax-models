@@ -1,10 +1,12 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Tajikistan: income tax of individuals (Tax Code 2021, edition of 14.05.2025) and the insured person's social tax,
 tax year 2025
 
-Statutes read (official PDFs of the Tax Committee, andoz.tj > Legislation > Tax Code): the Tax Code as amended to 14.05.2025 in Tajik
+Statutes read (official PDFs of the Tax Committee, andoz.tj > Legislation > Tax Code; fetched from the laptop because
+the site does not answer the build server; files and sha256 in `tj/law/`): the Tax Code as amended to 14.05.2025 in Tajik
 (`Tax-Code__14_05_2025-RT_tj.pdf`) and the Committee's English text of the same edition
 (`Kodex_14_05_2025_Nav_ENG_en.pdf`; every number used was checked in the Tajik text):
 * art. 183(1): "Taxable income of an individual resident at the main place of employment in excess of the amount of
@@ -29,6 +31,9 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 def indicator : Int := 75          -- budget law 2025 art. 23(1)
 def rate : Int := 1200             -- art. 183(1)
 def sched : Schedule := Schedule.flat rate
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def otherRate : Int := 1500        -- art. 183(3)
 def socRate : Int := 200           -- art. 332(2), other organisations
 def socRatePublic : Int := 100     -- art. 332(2), budgetary institutions
@@ -36,6 +41,7 @@ def divRate : Int := 1200          -- art. 237(1)
 def intRate : Int := 1200          -- art. 238(1)
 /-- art. 191(1): two indicators a month. -/
 def personalYear : Int := 12 * 2 * indicator
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard personalYear = 1800
 
 /-- TC art. 332(2): «барои муассисаҳои буҷетӣ - 1 фоиз; барои ташкилотҳои дигар - 2 фоиз». -/
@@ -70,10 +76,12 @@ def out (c : Canon) : Out :=
        "the Tax Committee's English text was used for reading; numbers checked in the Tajik text"])
 
 def country : Country := { code := "TJ", name := "Tajikistan (income tax + social tax)", currency := "TJS", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- 2 000 somoni a month: social tax 480, base 24 000 - 1 800 - 480 = 21 720, tax 2 606. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "t", adults := [{ wages := 24000 }] }).incomeTax = 2606
 
 end TjTax

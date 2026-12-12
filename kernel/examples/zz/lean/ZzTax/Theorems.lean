@@ -4,18 +4,22 @@ import ZzTax.Basic
 
 namespace ZzTax
 open TaxKernel
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_mono : Monotone' sched.ticks := Schedule.ticks_mono_of_progressive _ sched_progressive
 theorem sched_convex : Convex sched.ticks := Schedule.ticks_convex _ sched_progressive
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem sched_no_jump {x y : Int} (h : x ≤ y) : sched.ticks y - sched.ticks x ≤ sched.maxRate * (y - x) :=
   (Schedule.ticks_lipschitz_of_progressive _ sched_progressive h).2
 theorem sched_le_top {x : Int} (h : 0 ≤ x) : sched.ticks x ≤ 4500 * x := by
   have := Schedule.ticks_le_maxRate_mul _ sched_progressive h
   have e : sched.maxRate = 4500 := by decide
   rwa [e] at this
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem split_ok (a b : Int) : splitting sched.ticks a b ≤ separate sched.ticks a b :=
   splitting_le_separate _ sched_convex sched_mono a b
 theorem allowance_wf : allowance.WellFormed := by unfold Taper.WellFormed allowance; decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem allowance_antitone {x y : Int} (h : x ≤ y) : allowance.amount y ≤ allowance.amount x :=
   Taper.amount_antitone _ allowance_wf h
 /-- The toy's taper band: 2 more units of income between 100,000 and 124,000 cost 40 % × 3 = 1.2 units (60 %). -/
@@ -33,9 +37,11 @@ theorem taper_60 {inc : Int} (h1 : 100000 ≤ inc) (h2 : inc + 2 ≤ 123998) :
     simp only [Schedule.rate, sched, Schedule.ofList, bandsRate, List.map]
     split <;> split <;> omega)
   simpa [allowance] using this
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem soli_mono : Monotone' (fun x => x + soli.amount x) :=
   Surcharge.withSurcharge_mono soli (by decide) (by decide) (by decide) (by unfold Round.isMonotoneMode soli; decide)
     id (fun _ _ h => h)
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem soli_notch : soli.ticks 1001 - soli.ticks 1000 = 500 * 1001 := by
   have := Surcharge.exempt_notch soli rfl (by decide); simpa [soli] using this
 theorem pension_above_ceiling {x : Int} (h : 90000 ≤ x) : pension.ticks x = 800 * 90000 := by

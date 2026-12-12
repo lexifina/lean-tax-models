@@ -1,10 +1,13 @@
 import MkGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # MK 2025: Данок на додадена вредност (5111), alcohol and cigarette excises (5121)
 
-Source: PwC Worldwide Tax Summaries, North Macedonia, Corporate - Other taxes, accessed 2025-08-10 (archived copy).
+Source: PwC Worldwide Tax Summaries, North Macedonia, Corporate - Other taxes, accessed 2025-08-10 (an archived copy; `mk/law/pwc_other_wb2025.html`); sha256 in `law/SHA256SUMS`.
 * VAT 18 %; preferential 5 % and 10 %
 * 5 %: food, public drinking water, medicines and medical equipment, books / newspapers, passenger transport, accommodation; 10 %: restaurant and catering services (alcohol excluded)
 * Ordinary electricity, 2025 and 2026: Art. 29: “Општата даночна стапка од 18% се применува врз целокупниот промет и увоз, освен врз прометот и увозот кој се оданочува со повластената даночна стапка.” Gazette 21/2003 Art. 4 substituted 18 for 19, applicable “од 1 април 2003 година” (Art. 25).
@@ -23,6 +26,9 @@ def vat : Vat :=
       | .food | .water | .medicines | .books | .newspapers | .transport | .hotels => .reduced
       | .restaurants => .reduced2
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "Закон за данокот на додадена вредност (18 %, 5 %, 10 %; registration above MKD 2 000 000)"
 
@@ -108,21 +114,21 @@ private def earlyGasOilVat (code date time : String) : FuelVat :=
   | _ => .ordinary
 
 private def fuelVat (year : Nat) (good : Good) (line : Lean.Json) : FuelVat :=
-  let code := strField line "hs"
-  let date := strField line "date"
+  let code := TaxKernel.K.«hs».str line
+  let date := TaxKernel.K.«date».str line
   if year != 2026 then .ordinary
   else if good == .petrol && (code == "2710124500" || code == "2710124900") then
-    springPetrolVat date (strField line "time")
+    springPetrolVat date (TaxKernel.K.«time».str line)
   else if good != .diesel && good != .heatingOil then .ordinary
   else if motorFuelWindow date && listedGasOil code then
-    match strField line "use" with
+    match TaxKernel.K.«use».str line with
     | "motorFuel" => .autumnGasOil
     | "heatingFuel" | "otherNonMotorFuel" => .ordinary
     | _ => .missingUse
-  else earlyGasOilVat code date (strField line "time")
+  else earlyGasOilVat code date (TaxKernel.K.«time».str line)
 
 private def basketVatLines (g : CanonGlobal) : List (Spend × String × FuelVat) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   (consumptionX g).zipIdx.map fun ((spend, facts), index) =>
     (spend, facts.sub, fuelVat g.year spend.good (raw.getD index Lean.Json.null))
 
@@ -162,12 +168,12 @@ def withFuelVatNotes (model : DatedModel) : DatedModel :=
 
 private def vatSupplies (supplies : List Supply) (raw : Array Lean.Json) : List (Supply × String) :=
   supplies.zipIdx.map fun (supply, index) =>
-    (supply, strField (raw.getD index Lean.Json.null) "sub")
+    (supply, TaxKernel.K.«sub».str (raw.getD index Lean.Json.null))
 
 private def vatOnSupplies (g : CanonGlobal) : Charge :=
-  let raw := g.raw.getObjValD "company"
-  let sales := vatSupplies g.company.sales (arrField raw "sales")
-  let inputs := vatSupplies g.company.inputs (arrField raw "inputs")
+  let raw := g.raw.getObjValD TaxKernel.K.«company».name
+  let sales := vatSupplies g.company.sales (TaxKernel.K.«sales».arr raw)
+  let inputs := vatSupplies g.company.inputs (TaxKernel.K.«inputs».arr raw)
   let classify (entry : Supply × String) : Supply :=
     { entry.1 with good := vatClassGood entry.1.good entry.2 }
   let company := { g.company with sales := sales.map classify, inputs := inputs.map classify }
@@ -175,7 +181,7 @@ private def vatOnSupplies (g : CanonGlobal) : Charge :=
     ((sales ++ inputs).any fun (supply, sub) => commercialRent supply.good sub)
     ((sales ++ inputs).any fun (supply, sub) => otherMeat supply.good sub))
 
-/-! 2025 fix (research entry 2): excise on cigarettes, Закон за акцизите чл. 84-а (3,253 MKD
+/-! 2025 fix (builder 5, research c2025/mk.json entry 2): excise on cigarettes, Закон за акцизите чл. 84-а (3,253 MKD
 a piece, minimum 3,453) plus the yearly steps of чл. 124-а (+0,23 a piece each 1 January from 1.1.2024), and 9 % of the
 retail price: 3,713 MKD a piece + 9 %, at least 3,913 MKD a piece in 2025. B: unofficial consolidation (Customs), and
 the 209/23 enacting text (whether the base amounts are pre- or post-1.1.2024) not read in the original cigarette review. -/
@@ -283,9 +289,9 @@ def excF (rules : List ExciseRule) : Family :=
         lubricantExciseCharges g ++ intermediateAlcoholCharges g }
 
 private def hasPetroleumCoke (g : CanonGlobal) : Bool :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   ((consumptionX g).zipIdx).any fun ((spend, facts), index) =>
-    let hs := strField (raw.getD index Lean.Json.null) "hs"
+    let hs := TaxKernel.K.«hs».str (raw.getD index Lean.Json.null)
     let code := if hs.isEmpty then facts.sub else hs
     (code == "2713110000" || code == "2713120000") &&
       (0 < spend.amount || 0 < spend.quantity || 0 < facts.massG)
@@ -322,16 +328,18 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     if commercialRent spend.good facts.sub then none else some spend
   (if legacy.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the EU-style structure the source describes (health, education, finance, insurance, residential rent), not quoted item by item"] else [])
   ++ (if legacy.any (·.good != .electricity) then ["the act's own text not reached: rates from PwC Worldwide Tax Summaries (reliable secondary host)"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["excise (Закон за акцизите (not read)) not modelled"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["excise (Закон за акцизите (not read)) not modelled in this pass"] else [])
   ++ excNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 11800 } == 1800
 #guard vat.embedded { good := .food, amount := 10500 } == 500
 #guard vat.embedded { good := .restaurants, amount := 11000 } == 1000
 #guard vat.net { turnover := 2000000, sales := [{ good := .other, net := 2000000 }] } == 0
 
--- 2025 fix guards: 200 cigarettes for 1 500 MKD: 200 x 3,713 = 742 (rounded down) + 9 % x 1 500 = 135 -> 877;
+-- 2025 fix guards (builder 5): 200 cigarettes for 1 500 MKD: 200 x 3,713 = 742 (rounded down) + 9 % x 1 500 = 135 -> 877;
 -- 200 for 300 MKD: 742 + 27 = 769 < minimum 200 x 3,913 = 782 -> 782
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cig25.dutyOn { good := .cigarettes, amount := 1500, quantity := 200000 } {} == 877
 #guard cig25.dutyOn { good := .cigarettes, amount := 300, quantity := 200000 } {} == 782
 

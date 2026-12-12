@@ -5,11 +5,11 @@ import UsGlobal.Consumption
 
 * **Federal** (26 U.S.C. §§ 4081, 5001, 5041, 5051, 5701): not amended 2025-01-01..2026-11-22 (united-states-law, the
   Title 26 amending commits of that window are Pub. L. 119-21 and six procedural acts; none touches these sections;
-  research). Same rates as 2025. The current TTB table (fetched 2026-11-26), headed Calendar Years 2018 to Present, reads still wine 16% and under $1.07, over 16-21% $1.57, over 21-24% $3.15 per wine gallon; 26 USC 5041(b)(1)-(3). The strength bands use the separately read 2025 implementation. Ordinary still wine and general rates are supplied facts; carbonation, cider classes and producer credits are outside this representation.
+  research `y2026/research/us.json`). Same rates as 2025. The current TTB table (fetched 2026-11-26), headed Calendar Years 2018 to Present, reads still wine 16% and under $1.07, over 16-21% $1.57, over 21-24% $3.15 per wine gallon; 26 USC 5041(b)(1)-(3). The strength bands use the separately read 2025 implementation. Ordinary still wine and general rates are supplied facts; carbonation, cider classes and producer credits are outside this representation.
 * **California fuel** (R&TC § 7360 (d) annual adjustment, § 60050), CDTFA "Sales tax rates for fuels" (fetched
   2026-11-22): gasoline "$0.612" for 07/2025-06/2026 and "07/2026–06/2027 … $0.634"; diesel "$0.466" and "$0.482".
   Aviation gasoline is separately $0.190 and $0.197 per gallon in the same periods.
-  Dated: the 2025-26 rates up to 30 June 2026, the 2026-27 rates from 1 July 2026 (`Family.dated`). (CDTFA
+  Dated: the 2025-26 rates up to 30 June 2026, the 2026-27 rates from 1 July 2026 (`Family.dated`). Grade B (CDTFA
   determinations; gasoline annual adjustment in § 7360 (d) read from the held official CDTFA lawguide,
   2026-11-28; diesel adjustment and settlement rounding not newly verified).
 * **California cigarettes and alcohol**: CDTFA "Tax rates for special taxes and fees": "$0.1435/cigarette ($2.87/pack
@@ -72,18 +72,20 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 def thousandL (gd : Good) : Spend := { good := gd, amount := 1000, quantity := 1000000 }
 def fuelDuty (xs : List ExLine) (gd : Good) : Int := ((xs.find? (·.good == gd)).map fun e => e.duty (thousandL gd)).getD 0
 -- 2026 values: gasoline 264.17 × 0.612 = 161.67 (H1), × 0.634 = 167.48 (H2); diesel × 0.466 = 123.10, × 0.482 = 127.33
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fuelDuty caH1 .petrol == 161
 #guard fuelDuty caH2 .petrol == 167
 #guard fuelDuty caH1 .diesel == 123
 #guard fuelDuty caH2 .diesel == 127
 -- year boundary: the 2025 model's line ($0.596, $0.454)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fuelDuty UsGlobal.Consumption.california .petrol == 157
 #guard fuelDuty UsGlobal.Consumption.california .diesel == 119
 -- federal and the other California lines are the 2025 amounts
 #guard fuelDuty federal26 .petrol == fuelDuty UsGlobal.Consumption.federal .petrol
 #guard (caOther.map (·.num)) == ((UsGlobal.Consumption.california.filter fun l => l.good != .petrol && l.good != .diesel).map (·.num))
 
-/-! ## 5112 sales tax, City of Los Angeles, by the event date
+/-! ## 5112 sales tax, City of Los Angeles, by the event date (builder 4, research reviewer H errata)
 CDTFA-823 (rev. 10-26) and the CDTFA rate API (10.25 % for the City of Los Angeles): the Los Angeles County General
 Retail Transactions and Use Tax 0.50 % is operative 1.10.2026 to 30.9.2031 (R&TC Part 1.6, district tax). To 30.9.2026
 the 2025 rate (9.750 %) applies unchanged; from 1.10.2026 10.250 %. A basket without a date is taken on 1 July. -/
@@ -105,11 +107,13 @@ def salesF : Family :=
 def salesFamilies : List Family := [salesF]
 
 -- 9.750 % to 30.9.2026, 10.250 % from 1.10.2026; food exempt in both
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((salesVat.at "2026-09-30").map (·.standard)) == some 975
 #guard ((salesVat.at "2026-10-01").map (·.standard)) == some 1025
 #guard ((salesVat.at "2026-10-01").map fun v => v.embedded { good := .clothing, amount := 11025 }) == some 1025
 #guard ((salesVat.at "2026-10-01").map fun v => v.embedded { good := .food, amount := 11025 }) == some 0
 -- year boundary: the 2025 rate
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard UsGlobal.Consumption.vat.embedded { good := .clothing, amount := 10975 } == 975
 
 end UsGlobal.Y2026.Consumption

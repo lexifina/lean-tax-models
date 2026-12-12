@@ -1,9 +1,11 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Nauru: employment tax, Employment and Services Tax Act 2014, 2025 (pay periods in calendar 2025)
 
-Sources (official):
+Sources (official; files in `nr/law/`):
 * Global law, Laws of the Republic of Nauru (RONLAW consolidation, record to 2026-10-08; `gl_esta2014.txt`):
   Employment and Services Tax Act 2014 s 2(2) ("applies to employment income ... paid on or after 1 October 2014"),
   s 5 (employment income), s 7 (resident individual: a citizen without a permanent home abroad, a resettled refugee or
@@ -56,7 +58,7 @@ def nonResidentTax (cat : String) (w : Int) : Int :=
   else divR .down (rate * pos w) BP
 
 def nonResidentEmploymentCategory (c : Canon) : Option String :=
-  match c.raw.getObjVal? "nrCategory" with
+  match c.raw.getObjVal? TaxKernel.K.«nrCategory».name with
   | .error _ | .ok .null => some "other"
   | .ok (.str category) =>
     if ["government", "rpc", "other"].contains category then some category else none
@@ -99,15 +101,15 @@ def out (c : Canon) : Out :=
     | none => []
   let unsup :=
     (if !resident && category.isNone && ps.any (·.wages > 0) then
-      ["1100 Employment tax: unrecognized nonresident employment category (Employment and Services Tax Act 2014 Schedule (2)); wages not assessed (incomplete)"] else []) ++
+      ["1100 Employment tax: unrecognized nonresident employment category (Employment and Services Tax Act 2014 Schedule (2)); wages not assessed (grade C)"] else []) ++
     (if resident && !isStandardPeriod p && ps.any (·.wages > 0) then
-      ["employment tax: nonstandard pay period requires the Secretary's withholding notice (Employment and Services Tax Act 2014 s. 17(3), Schedule (1)(d)); not assessed (incomplete)"] else []) ++
+      ["employment tax: nonstandard pay period requires the Secretary's withholding notice (Employment and Services Tax Act 2014 s. 17(3), Schedule (1)(d)); not assessed (grade C)"] else []) ++
     (if !isStandardPeriod p && c.adults.any (eligibleForSuper resident) then
-      ["employee superannuation: actual basic pay by period is required (Naoero Superannuation Act 2018 ss. 4, 26); not assessed (incomplete)"] else []) ++
-    (if (arrField c.raw "adults").any (fun adult => intField adult "employerPensionContribution" > 0) then
-      ["1100 Employment tax on employer retirement contributions: source and payment by pay period are not classified (Employment and Services Tax Act 2014 ss. 5, 9, 11); contribution not assessed (incomplete)"] else []) ++
-    (if (arrField c.raw "adults").any (fun adult => intField adult "terminationPayment" > 0) then
-      ["1100 Employment tax on termination payments: source and gross employment income for the relevant pay period are not classified (Employment and Services Tax Act 2014 ss. 5(1)(b), 9, 11, 13); separate payment not assessed (incomplete)"] else []) ++
+      ["employee superannuation: actual basic pay by period is required (Naoero Superannuation Act 2018 ss. 4, 26); not assessed (grade C)"] else []) ++
+    (if (TaxKernel.K.«adults».arr c.raw).any (fun adult => TaxKernel.K.«employerPensionContribution».int adult > 0) then
+      ["1100 Employment tax on employer retirement contributions: source and payment by pay period are not classified (Employment and Services Tax Act 2014 ss. 5, 9, 11); contribution not assessed (grade C)"] else []) ++
+    (if (TaxKernel.K.«adults».arr c.raw).any (fun adult => TaxKernel.K.«terminationPayment».int adult > 0) then
+      ["1100 Employment tax on termination payments: source and gross employment income for the relevant pay period are not classified (Employment and Services Tax Act 2014 ss. 5(1)(b), 9, 11, 13); separate payment not assessed (grade C)"] else []) ++
     (if servicesTax.isNone && c.adults.any (·.selfEmployment != 0) then ["self-employment: services tax (s 12, same per-period scale for residents) and Business Tax Act 2016 not modelled"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["investment income: outside the Employment and Services Tax Act (employment income and services fees only); no other income tax act read"] else [])
   Out.make c "NR" "AUD" (sumInts (ps.map (·.tax)) + servicesTax.getD 0)
@@ -120,12 +122,14 @@ def out (c : Canon) : Out :=
 def country : Country := { code := "NR", name := "Nauru (Employment and Services Tax Act 2014)", currency := "AUD", year := "2025", compute := out }
 
 /- A monthly salary of $10,000: 20 % of 760 = 152 a month, 1,824 a year. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard residentTax "monthly" 120000 = 1824
 /- The three printed period bands are not the same annual amount: 9,240 x 12 = 110,880; 4,257 x 26 = 110,682;
    2,129 x 52 = 110,708. At $120,000 a year the fortnightly-paid employee pays $39.60 more than the monthly-paid. -/
 #guard 9240 * 12 = 110880 ∧ 4257 * 26 = 110682 ∧ 2129 * 52 = 110708
 #guard residentTax "fortnightly" 120000 - residentTax "monthly" 120000 = 39
 /- No annual reconciliation: $120,000 paid in one month costs (120,000 - 9,240) x 20 % = 22,152 instead of 1,824. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .down (periodTaxCents "monthly" 12000000) 100 = 22152
 #guard superYear "monthly" 12000 = 600
 

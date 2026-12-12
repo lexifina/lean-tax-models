@@ -1,5 +1,7 @@
 import PlGlobal.OtherTaxes2025
 import PlGlobal.CompanyCarRun
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace PlGlobal.OtherTaxes2025Run
 open Lean TaxKernel TaxKernel.Global
@@ -14,16 +16,16 @@ def employmentInKindLine (line : String) : String :=
   | .error _ => line
   | .ok j =>
       let addAdults (hh : Json) : Option Json :=
-        let adults := arrField hh "adults"
-        if !(adults.any (fun a => decide (0 < intField a "plEmploymentInKindBase"))) then none else
+        let adults := TaxKernel.K.«adults».arr hh
+        if !(adults.any (fun a => decide (0 < TaxKernel.K.«plEmploymentInKindBase».int a))) then none else
           let adults' := adults.map fun a =>
-            let d := max 0 (intField a "plEmploymentInKindBase")
-            if d == 0 then a else a.setObjVal! "wages" (toJson (intField a "wages" + d))
-          some (hh.setObjVal! "adults" (Json.arr adults'))
-      match j.getObjVal? "household" with
+            let d := max 0 (TaxKernel.K.«plEmploymentInKindBase».int a)
+            if d == 0 then a else a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d))
+          some (hh.setObjVal! TaxKernel.K.«adults».name (Json.arr adults'))
+      match j.getObjVal? TaxKernel.K.«household».name with
       | .ok hh =>
           match addAdults hh with
-          | some hh' => (j.setObjVal! "household" hh').compress
+          | some hh' => (j.setObjVal! TaxKernel.K.«household».name hh').compress
           | none => line
       | .error _ =>
           match addAdults j with
@@ -36,9 +38,9 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
   if line.isEmpty then return
   let t := line.trimAscii.toString
   if !t.isEmpty then
-    let t' := employmentInKindLine t
+    let t' := employmentInKindLine (TaxKernel.Global.aliasLine t)
     let selected := OtherTaxes2025.select dm lawDate t'
-    o.putStrLn (guardLine lawDate (CompanyCarRun.valueLine selected (CompanyCarRun.wrapDated selected) args lawDate) (← inputUseLine t'))
+    o.putStrLn (TaxKernel.Global.withUnknownInputs t (guardLineOn (← TaxKernel.Global.CrossBorder.switchIO) lawDate (CompanyCarRun.valueLine selected (CompanyCarRun.wrapDated selected) args lawDate) (← inputUseLine t')))
   loop dm args lawDate h o
 def main (legacy : List String -> IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 := do
   if !args.contains "--global" then return <- CompanyCarRun.main legacy dm args

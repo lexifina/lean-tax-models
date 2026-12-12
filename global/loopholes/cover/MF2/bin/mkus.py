@@ -26,7 +26,7 @@ L += ["", "Expected and found: 2026 company lines with contributions within 10 %
 open(os.path.join(MF2, "changes", "us.md"), "w").write("\n".join(L) + "\n")
 with open(os.path.join(MF2, "FIXED.jsonl"), "a") as fo:
     fo.write(json.dumps({"error": "2026 federal 1 % floor on corporate contributions also applied to the California franchise tax",
-                         "source": "maintainer (cover/CX2/REPORT.md)", "country": "US", "years": [2026],
+                         "source": "reviewer (cover/CX2/REPORT.md)", "country": "US", "years": [2026],
                          "provision": "IRC § 170 (b) (2) (A) (P.L. 119-21 § 70426); Cal. Rev. & Tax. Code § 24357",
                          "files": ["americas/us/lean/UsGlobal/CxeConcepts.lean"],
                          "tests_before": {"sets": len(dj["sets"]), "lines": dj["total"]["lines"]},

@@ -1,6 +1,8 @@
 import TdGlobal.EventYear
 import TdGlobal.OutboundDividend
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TdGlobal.RetailRegime
 open Lean TaxKernel TaxKernel.Global
@@ -16,14 +18,14 @@ private inductive Invoice where
   | territoryUnknown
   | unknown
 
-private def motorFuel (row : Json) := ["petrol", "diesel"].contains (strField row "good")
+private def motorFuel (row : Json) := ["petrol", "diesel"].contains (TaxKernel.K.«good».str row)
 
 private def motorInvoice (year : Nat) (row : Json) (importDefault : Bool) : Invoice := Id.run do
   let val := fun key => (row.getObjVal? key).toOption
   let same := fun key expected => (val key).all (· == expected)
-  let kind := strField row "transactionKind"
-  let role := strField row "supplierRole"
-  let channel := strField row "saleChannel"
+  let kind := TaxKernel.K.«transactionKind».str row
+  let role := TaxKernel.K.«supplierRole».str row
+  let channel := TaxKernel.K.«saleChannel».str row
   let receipt := (val "invoiceVatAmount").bind (·.getNat?.toOption)
   let shown := (val "invoiceVatShown").bind (·.getBool?.toOption)
   if EventYear.ofRow year row != some year || !(same "year" (toJson year)) || !(val "amount").any (·.getNat?.isOk) ||
@@ -31,16 +33,16 @@ private def motorInvoice (year : Nat) (row : Json) (importDefault : Bool) : Invo
       !["buyerVatRegistered", "buyerImported", "reverseCharge", "export", "invoiceCorrected", "forResale"].all (fun key => same key (.bool false)) ||
       ["customsProcedure", "hs", "serviceKind"].any (fun key => (val key).isSome) ||
       !["supplierCountry", "saleCountry", "supplyCountry", "destinationCountry"].all (fun key => (val key).isNone || (strField row key).toUpper == "TD") then return .motorUnknown
-  if !(val "imported").all (·.getBool?.isOk) || ((importDefault || boolField row "imported" false) && !["domesticSale", "retailResale"].contains kind) ||
+  if !(val "imported").all (·.getBool?.isOk) || ((importDefault || TaxKernel.K.«imported».bool row false) && !["domesticSale", "retailResale"].contains kind) ||
       !(val "transactionKind").all (fun value => value == .str "domesticSale" || value == .str "retailResale") ||
       !(val "saleChannel").all (fun value => value == .str "pump" || value == .str "retail") then return .motorUnknown
-  let diesel := strField row "good" == "diesel"
+  let diesel := TaxKernel.K.«good».str row == "diesel"
   if !(val "sub").all (fun value => if diesel then value == .str "motorDiesel" else value == .str "motorPetrol" || value == .str "superPetrol") ||
       receipt.isSome != (val "invoiceVatAmount").isSome || shown.isSome != (val "invoiceVatShown").isSome ||
       receipt.any (· > 0) || (shown == some true && receipt != some 0) then return .motorUnknown
   if (kind == "retailResale" || role == "retailer") && ((val "supplierRole").isNone || role == "retailer" || role == "approvedDistributor") then return .motorRetail
-  if channel == "pump" && (diesel || strField row "sub" == "superPetrol") &&
-      val "distributorApproved" == some (.bool true) && strField row "fuelLiftedFrom" == "societeDeRaffinageDeNDjamena" &&
+  if channel == "pump" && (diesel || TaxKernel.K.«sub».str row == "superPetrol") &&
+      val "distributorApproved" == some (.bool true) && TaxKernel.K.«fuelLiftedFrom».str row == "societeDeRaffinageDeNDjamena" &&
       ((val "supplierRole").isNone || role == "approvedDistributor") then return .motorRetail
   return .motorUnknown
 
@@ -53,49 +55,49 @@ private def classify (fallback : Nat) (row : Json) (importDefault : Bool) : Invo
   let val := fun key => (row.getObjVal? key).toOption
   let same := fun key expected => (val key).all (· == expected)
   let some year := EventYear.ofRow fallback row | return .unknown
-  if intField row "amount" < 0 || !(same "buyerVatRegistered" (.bool false)) || !(same "reverseCharge" (.bool false)) ||
+  if TaxKernel.K.«amount».int row < 0 || !(same "buyerVatRegistered" (.bool false)) || !(same "reverseCharge" (.bool false)) ||
       !(same "export" (.bool false)) || (val "customsProcedure").isSome || !(same "transactionKind" (.str "domesticSale")) ||
       !["supplierCountry", "saleCountry", "supplyCountry", "destinationCountry"].all (fun key => (val key).isNone || (strField row key).toUpper == "TD") then return .unknown
-  if !(val "imported").all (·.getBool?.isOk) || (boolField row "imported" importDefault && strField row "transactionKind" != "domesticSale") then return .unknown
+  if !(val "imported").all (·.getBool?.isOk) || (TaxKernel.K.«imported».bool row importDefault && TaxKernel.K.«transactionKind».str row != "domesticSale") then return .unknown
   let turnover := (val "supplierTurnover").bind (·.getNat?.toOption)
   let registered := (val "supplierVatRegistered").bind (·.getBool?.toOption)
   let vat := (val "invoiceVatAmount").bind (·.getNat?.toOption)
   if turnover.isSome != (val "supplierTurnover").isSome || registered.isSome != (val "supplierVatRegistered").isSome || vat.isSome != (val "invoiceVatAmount").isSome then return .unknown
   if (val "supplierTurnoverYear").any (fun value => turnover.isNone || value.getNat?.toOption != some year) then return .unknown
-  let kind := strField row "supplierKind"
-  let regime := (strField row "supplierRegime").toUpper
+  let kind := TaxKernel.K.«supplierKind».str row
+  let regime := (TaxKernel.K.«supplierRegime».str row).toUpper
   if (val "supplierKind").isSome && !["individual", "legalPerson", "company"].contains kind then return .unknown
   if (val "supplierRegime").isSome && !["IGL", "RSI", "RRN"].contains regime then return .unknown
   let shown := (val "invoiceVatShown").bind (·.getBool?.toOption)
   if shown.isSome != (val "invoiceVatShown").isSome || (shown == some false && vat.any (· > 0)) then return .unknown
   if regime == "IGL" || (regime.isEmpty && kind == "individual" && turnover.any (· < 50000000) && registered != some true) then
     if ["legalPerson", "company"].contains kind || registered == some true || turnover.any (· ≥ 50000000) || shown == some true || vat.any (· > 0) ||
-        !(same "tdSupplierRealRegime" (.bool false)) || turnover.any (fun amount => Int.ofNat amount < intField row "amount") then return .unknown
+        !(same "tdSupplierRealRegime" (.bool false)) || turnover.any (fun amount => Int.ofNat amount < TaxKernel.K.«amount».int row) then return .unknown
     return .igl
   if registered == some false || shown == some false || vat == some 0 || (regime == "RSI" && turnover.any (· ≥ 500000000)) then return .unknown
   let real := regime == "RRN" || turnover.any (· ≥ 500000000)
   let simplified := regime == "RSI" || (regime.isEmpty && registered != some true && turnover.any (fun amount => amount ≥ 100000000 && amount < 500000000))
   if !real && !simplified && registered != some true then return .unknown
-  if strField row "good" == "restaurants" && year == 2025 && (real || simplified) then
+  if TaxKernel.K.«good».str row == "restaurants" && year == 2025 && (real || simplified) then
     if !(same "tdSupplierRealRegime" (.bool real)) then return .unknown
-    return .ordinary (row.setObjVal! "tdSupplierRealRegime" (.bool real))
+    return .ordinary (row.setObjVal! TaxKernel.K.«tdSupplierRealRegime».name (.bool real))
   return .ordinary row
 
 private def ceramicCode (row : Json) : String :=
-  let code := (row.getObjVal? "hs").toOption
+  let code := (row.getObjVal? TaxKernel.K.«hs».name).toOption
   (code.bind (·.getStr?.toOption)).getD ((code.bind (·.getNat?.toOption)).map toString |>.getD "")
 
 private def brickLine (row : Json) : Bool :=
   let code := ceramicCode row
-  ["firedBuildingBrick", "firedClayPaver"].contains (strField row "sub") || code.startsWith "690410" || code.startsWith "6904.10"
+  ["firedBuildingBrick", "firedClayPaver"].contains (TaxKernel.K.«sub».str row) || code.startsWith "690410" || code.startsWith "6904.10"
 
 private def brickInvoice (year : Nat) (row : Json) (importDefault : Bool) : Invoice := Id.run do
   let val := fun key => (row.getObjVal? key).toOption
   let same := fun key expected => (val key).all (· == expected)
-  let sub := strField row "sub"
+  let sub := TaxKernel.K.«sub».str row
   let paver := sub == "firedClayPaver"
   let countries := ["origin", "originCountry", "countryOfOrigin", "manufactureCountry", "countryOfManufacture"]
-  if strField row "good" != "other" || EventYear.ofRow year row != some year || !(same "year" (toJson year)) ||
+  if TaxKernel.K.«good».str row != "other" || EventYear.ofRow year row != some year || !(same "year" (toJson year)) ||
       !(val "amount").any (·.getNat?.isOk) || !(same "isPaver" (.bool paver)) || !(same "transactionKind" (.str "domesticSale")) ||
       !["invoiceCurrency", "currency"].all (fun key => same key (.str "XAF")) || importDefault ||
       !["imported", "export", "buyerImported", "buyerVatRegistered", "reverseCharge", "invoiceCorrected", "forResale"].all (fun key => same key (.bool false)) ||
@@ -104,9 +106,9 @@ private def brickInvoice (year : Nat) (row : Json) (importDefault : Bool) : Invo
   if paver then
     if (val "hs").isSome then return .ceramicUnknown
   else if !(same "sub" (.str "firedBuildingBrick")) || ((val "hs").isSome && !["6904.10", "690410"].contains (ceramicCode row)) then return .ceramicUnknown
-  let seller := (strField row "supplierRegime").toUpper
-  let maker := (strField row "producerRegime").toUpper
-  let direct := strField row "supplierRole" == "manufacturer"
+  let seller := (TaxKernel.K.«supplierRegime».str row).toUpper
+  let maker := (TaxKernel.K.«producerRegime».str row).toUpper
+  let direct := TaxKernel.K.«supplierRole».str row == "manufacturer"
   if paver then
     if (val "producerRegime").isSome && !["IGL", "RSI", "RRN"].contains maker then return .ceramicUnknown
     if direct && (val "supplierRegime").isSome && !["IGL", "RSI", "RRN"].contains seller then return .ceramicUnknown
@@ -121,15 +123,17 @@ private def brickInvoice (year : Nat) (row : Json) (importDefault : Bool) : Invo
     if regime == "RRN" then
       if !(same "vatExempt" (.bool false)) then return .ceramicUnknown
       if (val "invoiceVatAmount").isSome || (val "invoiceVatShown").isSome then
-        if seller != "IGL" && (!(same "invoiceVatShown" (.bool true)) || !(same "invoiceVatAmount" (toJson (natField row "amount" * 77 / 477)))) then return .ceramicUnknown
-      return classify year (if direct then row.setObjVal! "supplierRegime" (.str "RRN") else row) false
+        -- L063 (reviewer D2): `amount` is a whole number ≥ 0 here (the guard above returns `.ceramicUnknown` when
+        -- `amount` is not a natural number, `getNat?`), so `.nat` does not clamp a credit note: none reaches this line.
+        if seller != "IGL" && (!(same "invoiceVatShown" (.bool true)) || !(same "invoiceVatAmount" (toJson (TaxKernel.K.«amount».nat row * 77 / 477)))) then return .ceramicUnknown
+      return classify year (if direct then row.setObjVal! TaxKernel.K.«supplierRegime».name (.str "RRN") else row) false
     if !["IGL", "RSI"].contains regime then return .ceramicUnknown
   if !(same "vatExempt" (.bool true)) || !(same "invoiceVatAmount" (toJson (0 : Nat))) ||
       ((val "invoiceVatShown").any (fun shown => shown != .bool false && (shown != .bool true || (val "invoiceVatAmount") != some (toJson (0 : Nat))))) then return .ceramicUnknown
   return .ceramicExempt
 
 private def located (row : Json) : Bool :=
-  ["clothing", "other"].contains (strField row "good") &&
+  ["clothing", "other"].contains (TaxKernel.K.«good».str row) &&
     ["deliveryCountry", "serviceUseCountry", "serviceExploitationCountry", "serviceUseCountries"].any (fun key => (row.getObjVal? key).isOk)
 
 private def territory (year : Nat) (row : Json) (importDefault : Bool) : Option Invoice := Id.run do
@@ -137,8 +141,8 @@ private def territory (year : Nat) (row : Json) (importDefault : Bool) : Option 
   let val := fun key => (row.getObjVal? key).toOption
   let same := fun key expected => (val key).all (· == expected)
   let country := fun key => (strField row key).toUpper
-  let good := strField row "good"
-  let kind := strField row "supplyKind"
+  let good := TaxKernel.K.«good».str row
+  let kind := TaxKernel.K.«supplyKind».str row
   let digital := good == "other" && kind == "automatedDigitalService"
   let tangible := (good == "clothing" && (val "supplyKind").isNone) || kind == "tangibleGoods"
   if !tangible && !digital then return some .territoryUnknown
@@ -164,7 +168,7 @@ private def territory (year : Nat) (row : Json) (importDefault : Bool) : Option 
   return some .foreignSupply
 
 def view (year : Nat) (g : CanonGlobal) : CanonGlobal × List String := Id.run do
-  let rows := arrField g.raw "consumption"
+  let rows := TaxKernel.K.«consumption».arr g.raw
   if g.entity != .household || !rows.any (fun row => addressed row || motorFuel row || brickLine row || located row) then return (g, [])
   let fallback := ((lineDate? g).bind dateYear?).getD year
   let imported := strList g.raw "importedGoods"
@@ -173,7 +177,7 @@ def view (year : Nat) (g : CanonGlobal) : CanonGlobal × List String := Id.run d
   let mut messages := #[]
   for (item, index) in g.consumption.zipIdx do
     let row := rows[index]?.getD .null
-    let foreignCurrency := (g.raw.getObjVal? "currency").toOption.any (· != .str "XAF")
+    let foreignCurrency := (g.raw.getObjVal? TaxKernel.K.«currency».name).toOption.any (· != .str "XAF")
     let outside := if located row && foreignCurrency then some Invoice.territoryUnknown else territory fallback row (imported.contains item.good.name)
     let classified := outside.getD (if brickLine row then (if foreignCurrency then Invoice.ceramicUnknown else brickInvoice fallback row (imported.contains item.good.name)) else
       if motorFuel row && foreignCurrency then Invoice.motorUnknown else classify fallback row (imported.contains item.good.name))
@@ -187,6 +191,6 @@ def view (year : Nat) (g : CanonGlobal) : CanonGlobal × List String := Id.run d
     | .motorUnknown => messages := messages.push s!"CGI arts. 227 X et 230, 6° : basket line {index+1} omitted; fuel, sale stage, domestic final purchase or invoice facts do not establish the applicable VAT treatment."
     | .igl => messages := messages.push s!"CGI art. 229 III–IV: basket line {index+1}: IGL supplier; no separately invoiced VAT on this domestic consumer sale. This does not refund tax in the seller’s costs."
     | .unknown => messages := messages.push s!"CGI art. 229: basket line {index+1} omitted; supplier regime, invoice or domestic final consumer status is undetermined. Tax shown in error and customer self-assessment are not priced."
-  return ({ g with consumption := kept.toList, raw := g.raw.setObjVal! "consumption" (.arr raw) }, messages.toList)
+  return ({ g with consumption := kept.toList, raw := g.raw.setObjVal! TaxKernel.K.«consumption».name (.arr raw) }, messages.toList)
 
 end TdGlobal.RetailRegime

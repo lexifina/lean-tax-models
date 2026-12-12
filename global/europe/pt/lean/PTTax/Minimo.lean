@@ -28,6 +28,7 @@ open TaxKernel
 
 /-- 36 × L, in cents: 36·VR + 10·(Lim1 − G). -/
 def meL36 : Int := 36 * meRef + 10 * (lim1 - meG)
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem meL36_val : meL36 = 49907000 := by decide
 
@@ -49,6 +50,7 @@ def meAbate (rb de : Int) : Int := min (meRaw rb de) (pos (rb - de))
 
 /-! ### What the construction does to the marginal rate (2025) -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Segment b: each extra 10 cents of gross income (deduções específicas fixed) adds 36 cents to the income left
 after the abatimento — 3,6 € of rendimento coletável per euro earned (an effective 45 % at the 12,5 % rate,
 56 % with the 11 % employee contribution). Stated for amounts that keep the abatimento positive. -/
@@ -64,6 +66,7 @@ theorem me_segment_b_step (rb de : Int) (h1 : meRef < rb) (h2 : 36 * (rb + 10) �
   simp only [divR, meB10] at *
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Segment c: each extra 200 cents of gross income removes 270 cents of abatimento (1,35 per euro): 2,35 € of
 rendimento coletável per euro earned, an effective 37,6 % at the 16 % rate of the 2nd escalão (48,6 % with the
 employee contribution). -/
@@ -79,7 +82,11 @@ theorem me_segment_c_step (rb de : Int) (h2 : meL36 < 36 * rb) (hp : 0 ≤ meC36
   rw [e1, e2, pos_of_nonneg hp, pos_of_nonneg hp']
   simp only [divR, meC3600] at *
   omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses hold at rendimento bruto 13 900 € with no deductions. -/
+example := me_segment_c_step 1390000 0 (by decide) (by decide)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Continuity at RB = VR: segment a and segment b agree. -/
 theorem me_continuous_at_ref (de : Int) : meRaw meRef de = pos (meRef - de - meG) := by
   simp [meRaw]

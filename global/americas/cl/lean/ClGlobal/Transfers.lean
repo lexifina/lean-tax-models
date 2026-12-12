@@ -1,5 +1,8 @@
 import ClGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Chile 2025: 4300 herencias, asignaciones y donaciones (pilot, unchanged)
@@ -30,9 +33,15 @@ def asignaciones : InheritanceTax :=
   { name := "Impuesto a las asignaciones (herencias)", classOf := hclass,
     classes := [htax 100 50, htax 120 5, htax 140 0] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem asignaciones_valid : TaxKernel.Global.InheritanceTax.wf asignaciones = true := by decide
+
 def donaciones : InheritanceTax :=
   { name := "Impuesto a las donaciones", classOf := hclass, lookbackYears := 10000,
     classes := [htax 100 5, htax 120 5, htax 140 0] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem donaciones_valid : TaxKernel.Global.InheritanceTax.wf donaciones = true := by decide
 
 /- Ley16.271 art. 2: UTA at the inheritance/gift event, with payment revaluation in
 UTM. Read statutory text and SII official monthly2025 table, 2026-11-26:
@@ -43,7 +52,7 @@ existing December calculation with a stated limitation. Income UTA is unchanged.
 def utaMonths25 : List Int := [809148, 807528, 816408, 819672, 823776, 825420, 827076, 823764, 831180, 831180, 834504, 834504]
 
 def datedUnit25 (t : Transfer) (j : Lean.Json) : Option Int :=
-  match isoYmd? (strField j "date"), isoYmd? (strField j "paymentDate") with
+  match isoYmd? (TaxKernel.K.«date».str j), isoYmd? (TaxKernel.K.«paymentDate».str j) with
   | some (2025, m, _), some (2025, pm, _) =>
     if m == pm && t.prior.isEmpty then utaMonths25[m - 1]? else none
   | _, _ => none
@@ -61,7 +70,7 @@ def datedTax25 (u : Int) (t : Transfer) : InheritanceTax :=
     classOf := fun _ => 0, classes := [datedClass25 u t.kind t.relation] }
 
 def indexedCharges25 (g : CanonGlobal) : List Charge :=
-  let js := (arrField g.raw "transfers").toList
+  let js := (TaxKernel.K.«transfers».arr g.raw).toList
   (g.transfers.zipIdx.filter (fun (t, _) => t.relation != .charity)).flatMap fun (t, i) =>
     let unit := if g.year == 2025 then datedUnit25 t (js.getD i Lean.Json.null) else none
     match unit with
@@ -80,6 +89,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if !g.transfers.isEmpty then ["4300 Ley16.271: missing or different-month event/payment dates retain December UTA; earlier gifts require their statutory values and paid tax; net-share valuation and deductions must be supplied"] else []) ++
   (if g.transfers.any (·.relation == .charity) then ["transfers to charities: Ley 16.271 art. 18 exemptions not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard asignaciones.tax { kind := .inheritance, value := 100 * uta, relation := .child } == 50 * uta / 100
 #guard asignaciones.tax { kind := .inheritance, value := 100 * uta, relation := .sibling }
         == (80 * uta * 120 + 15 * uta * 300) / 10000

@@ -74,6 +74,7 @@ def sourceAt (d : Dated α) (date : String) : String := ((d.version? date).map (
 
 /-- Every start is a well-formed date. -/
 def wellFormed (d : Dated α) : Bool := d.versions.all fun v => (dateKey? v.start).isSome
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem inForce_insert_later (l1 l2 : List (Version α)) (v : Version α) (date : String)
     (h : dateKey date < dateKey v.start) :
@@ -81,28 +82,33 @@ theorem inForce_insert_later (l1 l2 : List (Version α)) (v : Version α) (date 
   have hn : ¬ dateKey v.start ≤ dateKey date := Nat.not_le.mpr h
   simp [inForce, List.filter_append, hn]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A version dated after `date`, inserted anywhere, never changes the value at `date`.** -/
 theorem at_insert_later (l1 l2 : List (Version α)) (v : Version α) (date : String)
     (h : dateKey date < dateKey v.start) :
     (⟨l1 ++ v :: l2⟩ : Dated α).at date = (⟨l1 ++ l2⟩ : Dated α).at date := by
   simp only [Dated.at, version?, inForce_insert_later l1 l2 v date h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Appending a later version (the usual way to add a new year's value). -/
 theorem at_append_later (d : Dated α) (v : Version α) (date : String) (h : dateKey date < dateKey v.start) :
     (⟨d.versions ++ [v]⟩ : Dated α).at date = d.at date := by
   have := at_insert_later d.versions [] v date h
   simpa using this
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A single version is its value from its start on.** -/
 theorem at_single (s : String) (v : α) (src : String) (date : String) (h : dateKey s ≤ dateKey date) :
     (single s v src).at date = some v := by
   simp [Dated.at, version?, inForce, single, h, latest]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A single version is constant: the same value on any two dates from its start. -/
 theorem at_single_const (s : String) (v : α) (src : String) (d1 d2 : String) (h1 : dateKey s ≤ dateKey d1)
     (h2 : dateKey s ≤ dateKey d2) : (single s v src).at d1 = (single s v src).at d2 := by
   rw [at_single s v src d1 h1, at_single s v src d2 h2]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Before its start a single version gives nothing (no value is guessed). -/
 theorem at_single_before (s : String) (v : α) (src : String) (date : String) (h : dateKey date < dateKey s) :
     (single s v src).at date = none := by
@@ -123,6 +129,6 @@ def Family.dated (name : String) (covers : List Oecd) (fs : Dated Family) : Fami
 
 /-- The grade-C line of a dated family with no version in force on the line's event date. -/
 def Family.datedUnknown (name : String) (fs : Dated Family) (g : CanonGlobal) : List String :=
-  if (fs.at (eventDate g)).isSome then [] else [s!"{name}: no version in force on {eventDate g} (incomplete)"]
+  if (fs.at (eventDate g)).isSome then [] else [s!"{name}: no version in force on {eventDate g} (grade C)"]
 
 end TaxKernel.Global

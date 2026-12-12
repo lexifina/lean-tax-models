@@ -2,38 +2,41 @@ import LsGlobal.Model
 import LsGlobal.Y2026.PitLine
 import LsGlobal.PrivateInterest
 import LsGlobal.Y2026.Consumption
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # LS: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/ls.json` (unchanged rows) by the bulk builder; reviewer R7 row ls 3 (SACU excise 2026) by builder B8. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/ls_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| 5123 customs import duties | same: WTO IDB applied tariff notified for 2026 (HS 2022, member C426) read --year 2026 (cache customs/ |
-| 5121 Excise duties (SACU common excise tariff, Schedule 1 Part 2A) | changed: SACU common amounts from 25.2.2026 (Y2026/Consumption.lean) |
+| 5123 customs import duties | same (B): WTO IDB applied tariff notified for 2026 (HS 2022, member C426) read with research_m/idb5.py --year 2026 (cache customs/ |
+| 5121 Excise duties (SACU common excise tariff, Schedule 1 Part 2A) | changed (B): SACU common amounts from 25.2.2026 (Y2026/Consumption.lean) |
 -/
 
 namespace LsGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((LsGlobal.model.families.filter fun f => ["5123 customs import duties", "5121 Excise duties (SACU common excise tariff, Schedule 1 Part 2A)"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Withholding on payments to non-residents", "Company income tax", "Value added tax"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5121 Excise duties (SACU common excise tariff, Schedule 1 Part 2A)" => .replace (([LsGlobal.Y2026.excise26]).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["Withholding on payments to non-residents", "Company income tax", "Value added tax"].any fun t => ch.tax.startsWith t) })
   | "5123 customs import duties" => .replace ((LsGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding on payments to non-residents", "Company income tax", "Value added tax"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C426) read --year 2026 (cache customs/cache/idb/C426_2026, 112 requests) for the 22 HS6 of customs/packs/ls.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C426): 89 ..." } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding on payments to non-residents", "Company income tax", "Value added tax"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C426) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C426_2026, 112 requests) for the 22 HS6 of customs/packs/ls.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C426): 89 ... (Reviewer R6; builder B7, B)" } })
   | "5111 Value added tax" =>
-    .same "Budget Speech 2026/27 (18.2.2026, read in full): revenue measures paras 31, 52-53, 70-71 name no change to the VAT rate (15 %) or its exemptions; only electronic VAT filing is expanded; the income tax, tax administration and VAT administration bills are only announced for 20 ..."
+    .same "NEEDS25 (reviewer RC1): Budget Speech 2026/27 (18.2.2026, read in full): revenue measures paras 31, 52-53, 70-71 name no change to the VAT rate (15 %) or its exemptions; only electronic VAT filing is expanded; the income tax, tax administration and VAT administration bills are only announced for 20 ... (builder X4, B)"
   | "1200 Company income tax" =>
-    .same "Budget Speech 2026/27 (18.2.2026, read in full): revenue measures paras 31, 52-53, 70-71 name no change to the corporate income tax rate;; Budget Speech 2026/27 (18.2.2026, read in full): revenue measures paras 31, 52-53, 70-71 name no change to withholding tax rates; the income tax, tax admin ..."
+    .same "NEEDS25 (reviewer RC1): Budget Speech 2026/27 (18.2.2026, read in full): revenue measures paras 31, 52-53, 70-71 name no change to the corporate income tax rate;; NEEDS25 (reviewer RC1): Budget Speech 2026/27 (18.2.2026, read in full): revenue measures paras 31, 52-53, 70-71 name no change to withholding tax rates; the income tax, tax admin ... (builder X4, B)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -41,13 +44,14 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) pitEvidence26,
     families := familyYear,
-    absent := [{ oecd := .sscEmployer, why := "Budget Speech 2026/27 (18.2.2026, read in full): revenue measures paras 31, 52-53, 70-71 name no change to employer social security contributions (none levied in the 2025 mode ..." }],
-    notes := ["LS 2026: kernel 2.10.0 dated model; family statuses in LsGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .sscEmployer, why := "NEEDS25 (reviewer RC1): Budget Speech 2026/27 (18.2.2026, read in full): revenue measures paras 31, 52-53, 70-71 name no change to employer social security contributions (none levied in the 2025 mode ... (builder X4)" }],
+    notes := ["LS 2026: kernel 2.10.0 dated model; family statuses in LsGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .cigarettes) then ["5121 Lesotho 2026 excise: the SACU common amounts from 25.2.2026 (Namibia GN 111 of 2026); Lesotho's own Customs and Excise notice for 2026 not read"] else []) ++ droppedNotes args g ++ (if g.consumption.any (fun item => (item.good == .petrol || item.good == .diesel) && (item.amount > 0 || item.quantity > 0)) then ["The road maintenance levy component of public petrol and diesel pump prices is not modelled separately."] else []) }
 
 def model : GlobalModel := LsGlobal.model.forYear plan
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (LsGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -58,20 +62,23 @@ open TaxKernel TaxKernel.Global
 
 /-- LS with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 def withBranchScope (model : GlobalModel) : GlobalModel :=
   { model with unsupported := fun args entity =>
       let existing := model.unsupported args entity
-      let isBranch := (entity.raw.getObjVal? "entityKind").toOption == some (.str "branch")
+      let isBranch := (entity.raw.getObjVal? TaxKernel.K.«entityKind».name).toOption == some (.str "branch")
       if entity.entity == .company && isBranch then
         existing ++ ["For a Lesotho branch of a non-resident company, the additional tax on repatriated income (Income Tax Act, section 111) is not calculated separately. Its base depends on Lesotho tax paid and profit reinvested; treaty limits may apply."]
       else existing }
@@ -82,9 +89,9 @@ def withDividendScope (model : GlobalModel) : GlobalModel :=
       if entity.entity == .household && (entity.household.dividends > 0 ||
           entity.incomes.any (fun receipt => receipt.kind == .dividend && receipt.amount > 0)) then
         existing ++ ["The household assessment does not determine the withholding or final tax treatment of dividends received."]
-      else if entity.entity == .company && intField (entity.raw.getObjValD "company") "dividendsPaid" > 0 &&
+      else if entity.entity == .company && TaxKernel.K.«dividendsPaid».int (entity.raw.getObjValD TaxKernel.K.«company».name) > 0 &&
           PrivateInterest.permitted entity.raw "entityKind" [.str "company", .str "corporation"] &&
-          [entity.raw, entity.raw.getObjValD "company"].all (fun facts =>
+          [entity.raw, entity.raw.getObjValD TaxKernel.K.«company».name].all (fun facts =>
             PrivateInterest.permitted facts "resident" [.bool true] &&
             PrivateInterest.permitted facts "residence" [.str "LS"]) then
         existing ++ ["Advance corporation tax on dividends paid and its settlement against the company's annual income tax are not calculated separately."]
@@ -95,24 +102,24 @@ inductive RetailFuelRate where
   deriving BEq
 
 def retailFuelRate (item : Spend) (facts : Lean.Json) : RetailFuelRate := Id.run do
-  let label := strField facts "sub"
+  let label := TaxKernel.K.«sub».str facts
   let paraffin := ["illuminatingParaffin", "illuminatingKerosene", "kerosene", "paraffin"].contains label
   if item.amount ≤ 0 || !(item.good == .heatingOil || (item.good == .other && paraffin)) then return .ordinary
-  if strField facts "good" != item.good.name then return .ordinary
+  if TaxKernel.K.«good».str facts != item.good.name then return .ordinary
   if !PrivateInterest.permitted facts "country" [.str "LS"] ||
       !PrivateInterest.permitted facts "countryOfSupply" [.str "LS"] ||
       !PrivateInterest.permitted facts "foreign" [.bool false] ||
       !PrivateInterest.permitted facts "imported" [.bool false] then return .ordinary
   if label == "fuelOil" then return .ordinary
   if !paraffin then return .unresolved
-  let purpose := strField facts "use"
-  let mixed := facts.getObjValD "mixed"
+  let purpose := TaxKernel.K.«use».str facts
+  let mixed := facts.getObjValD TaxKernel.K.«mixed».name
   if mixed == .bool true || purpose == "solvent" then return .ordinary
   if mixed == .bool false && ["cooking", "lighting", "illuminating", "heating"].contains purpose then return .zero
   return .unresolved
 
 def retailFuelItems (entity : CanonGlobal) : List (Spend × RetailFuelRate) :=
-  let raw := arrField entity.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr entity.raw
   entity.consumption.zipIdx.map fun (item, index) => (item, retailFuelRate item (raw[index]?.getD .null))
 
 def withRetailFuel (model : GlobalModel) : GlobalModel :=
@@ -154,15 +161,15 @@ def fuelOriginalRecord (record : Lean.Json) : Bool :=
     (fun key => PrivateInterest.permitted record key [.bool false])
 
 def fuelSaleAmountsAgree (record : Lean.Json) (net tax : Int) : Bool :=
-  [record, record.getObjValD "invoice"].all fun item =>
+  [record, record.getObjValD TaxKernel.K.«invoice».name].all fun item =>
     PrivateInterest.permitted item "vatAmount" [Lean.toJson tax] &&
     PrivateInterest.permitted item "net" [Lean.toJson net] &&
     PrivateInterest.permitted item "gross" [Lean.toJson (net + tax)]
 
 def fuelStatedTax (record : Lean.Json) (net : Int) : Int := Id.run do
-  let invoice := record.getObjValD "invoice"
-  let some tax := (invoice.getObjValD "vatAmount").getInt?.toOption | return 0
-  if tax > 0 && record.getObjValD "proofRetained" == .bool true &&
+  let invoice := record.getObjValD TaxKernel.K.«invoice».name
+  let some tax := (invoice.getObjValD TaxKernel.K.«vatAmount».name).getInt?.toOption | return 0
+  if tax > 0 && record.getObjValD TaxKernel.K.«proofRetained».name == .bool true &&
       fuelOriginalRecord record && fuelOriginalRecord invoice && fuelSaleAmountsAgree record net tax then return tax
   return 0
 
@@ -179,18 +186,18 @@ def fuelDateInYear (record : Lean.Json) (key : String) (year : Nat) : Bool := Id
     ((stamp == year && 4 ≤ month && month ≤ 12) || (stamp == year + 1 && 1 ≤ month && month ≤ 3))
 
 def fuelRecordInPeriod (record : Lean.Json) (year : Nat) : Bool :=
-  [record, record.getObjValD "invoice"].all fun part => fuelOriginalRecord part &&
+  [record, record.getObjValD TaxKernel.K.«invoice».name].all fun part => fuelOriginalRecord part &&
     ["issued", "delivered", "paidDate", "dateOfSupply"].all (fun key => fuelDateInYear part key year)
 
 def fuelInvoiceKeys (record : Lean.Json) : List Lean.Json :=
-  let invoice := record.getObjValD "invoice"
+  let invoice := record.getObjValD TaxKernel.K.«invoice».name
   ((["id", "number", "invoiceNumber"].filterMap fun key => (invoice.getObjVal? key).toOption) ++
-    (record.getObjVal? "invoiceNumber").toOption.toList).eraseDups
+    (record.getObjVal? TaxKernel.K.«invoiceNumber».name).toOption.toList).eraseDups
 
 def motorFuelStated (sale : Supply) (record : Lean.Json) : Option Int := do
   guard (sale.net > 0 && (sale.good == .petrol || sale.good == .diesel))
-  guard (strField record "good" == sale.good.name)
-  let tax ← ((record.getObjValD "invoice").getObjValD "vatAmount").getInt?.toOption
+  guard (TaxKernel.K.«good».str record == sale.good.name)
+  let tax ← ((record.getObjValD TaxKernel.K.«invoice».name).getObjValD TaxKernel.K.«vatAmount».name).getInt?.toOption
   guard (tax ≥ 0)
   return tax
 
@@ -214,26 +221,26 @@ def vendorFuelClass (supply : Supply) (facts : Lean.Json) (sale : Bool) : Retail
   if supply.net < 0 || (!sale && supply.exported) then return .unresolved
   if product == .zero && sale && fuelStatedTax facts supply.net > 0 then return .zero
   if product == .zero && (!(PrivateInterest.permitted facts "vatAmount" [Lean.toJson (0 : Int)]) ||
-      !(PrivateInterest.permitted (facts.getObjValD "invoice") "vatAmount" [Lean.toJson (0 : Int)]) ||
+      !(PrivateInterest.permitted (facts.getObjValD TaxKernel.K.«invoice».name) "vatAmount" [Lean.toJson (0 : Int)]) ||
       (sale && !(PrivateInterest.permitted facts "proofRetained" [.bool true]))) then return .unresolved
   return product
 
 def vendorFuelAssessment (entity : CanonGlobal) : VendorFuelAssessment := Id.run do
   if entity.entity != .company || ![2025, 2026].contains entity.year then return {}
   let company := entity.company
-  let facts := entity.raw.getObjValD "company"
+  let facts := entity.raw.getObjValD TaxKernel.K.«company».name
   let entries := fun (key : String) (lines : List Supply) (sale : Bool) =>
     let raw := arrField facts key
     lines.zipIdx.map fun (supply, index) => (supply, vendorFuelClass supply (raw[index]?.getD .null) sale)
   let sales := entries "sales" company.sales true
   let inputs := entries "inputs" company.inputs false
-  let rawSales := arrField facts "sales"
+  let rawSales := TaxKernel.K.«sales».arr facts
   if sales.zipIdx.any (fun (entry, index) =>
       let record := rawSales[index]?.getD .null
       (motorFuelStated entry.1 record).getD 0 > 0 && !motorFuelDomestic entry.1 record) then
     return {active := true, notes := ["Net seller VAT is not determined: a motor fuel invoice states positive tax but domestic ordinary supply terms are not established."]}
   let motorStatements := sales.zipIdx.map fun (entry, index) => motorFuelInvoiceTax entry.1 (rawSales[index]?.getD .null)
-  if facts.getObjValD "vatRegistered" != .bool true && motorStatements.any (fun amount => amount.isSome) then
+  if facts.getObjValD TaxKernel.K.«vatRegistered».name != .bool true && motorStatements.any (fun amount => amount.isSome) then
     let keys := rawSales.toList.flatMap fuelInvoiceKeys
     let established := sales.zipIdx.all fun (entry, index) => Id.run do
       let record := rawSales[index]?.getD .null
@@ -257,13 +264,13 @@ def vendorFuelAssessment (entity : CanonGlobal) : VendorFuelAssessment := Id.run
     if entry.2 == .zero then fuelStatedTax (rawSales[index]?.getD .null) entry.1.net else 0)
   if stated + motorExcess > 0 then
     let keys := rawSales.toList.flatMap fuelInvoiceKeys
-    let originals := (rawSales ++ arrField facts "inputs").all (fun record => fuelRecordInPeriod record entity.year)
+    let originals := (rawSales ++ TaxKernel.K.«inputs».arr facts).all (fun record => fuelRecordInPeriod record entity.year)
     let otherAmounts := sales.zipIdx.all fun (entry, index) =>
       let record := rawSales[index]?.getD .null
       let invoiceTax := (motorFuelInvoiceTax entry.1 record).getD (vatX.outputTax [entry.1])
       entry.2 != .ordinary || fuelSaleAmountsAgree record entry.1.net invoiceTax
-    if facts.getObjValD "vatRegistered" != .bool true || rawSales.size != sales.length ||
-        (arrField facts "inputs").size != inputs.length || keys.eraseDups != keys || !originals || !otherAmounts ||
+    if facts.getObjValD TaxKernel.K.«vatRegistered».name != .bool true || rawSales.size != sales.length ||
+        (TaxKernel.K.«inputs».arr facts).size != inputs.length || keys.eraseDups != keys || !originals || !otherAmounts ||
         !fuelOriginalRecord facts || !PrivateInterest.permitted facts "vatAccountingMethod" [.str "invoice"] then
       return {active := true, notes := ["Net vendor VAT is not determined: registration, original sales amounts, period or adjustments for the reported invoices are unresolved."]}
   let output := vatX.outputTax salesAtOtherRates + stated + motorExcess
@@ -275,14 +282,14 @@ def vendorFuelAssessment (entity : CanonGlobal) : VendorFuelAssessment := Id.run
     ["The zero rate on the reported kerosene sale requires the vendor to retain acceptable documentary proof under VAT Act section 6A(5)."] else []
   let retention := retention ++ (if stated > 0 then [s!"The reported seller VAT includes M{stated} stated on original kerosene invoices in excess of the zero rate, subject to VAT Act sections 86(5) and 15. This amount does not establish the purchaser’s input credit."] else [])
   let retention := retention ++ (if motorExcess > 0 then [s!"Seller VAT includes M{motorExcess} above the ordinary charge on the reported domestic motor fuel invoices under VAT Act section 86(5), subject to section 15. No purchaser credit is inferred."] else [])
-  let rawInputs := arrField facts "inputs"
+  let rawInputs := TaxKernel.K.«inputs».arr facts
   if inputs.zipIdx.any (fun (entry, index) =>
       let record := rawInputs[index]?.getD .null
       entry.2 == .ordinary && entry.1.net > 0 && (vatX.rateOf entry.1.good > 0 ||
         !PrivateInterest.permitted record "vatAmount" [Lean.toJson (0 : Int)] ||
-        !PrivateInterest.permitted (record.getObjValD "invoice") "vatAmount" [Lean.toJson (0 : Int)])) then
+        !PrivateInterest.permitted (record.getObjValD TaxKernel.K.«invoice».name) "vatAmount" [Lean.toJson (0 : Int)])) then
     return {active := true, notes := retention ++ [s!"Output VAT on reported supplies is M{output}; net vendor VAT is not determined without the amount and period of the other input tax credit."]}
-  let basis := if facts.getObjValD "vatRegistered" == .bool true then [] else
+  let basis := if facts.getObjValD TaxKernel.K.«vatRegistered».name == .bool true then [] else
     ["The reported supply balance is calculated for a registered vendor; turnover alone does not establish registration."]
   return {active := true, amount := some output, stated := stated + motorExcess, hasKerosene := !ratedOnly, notes := retention ++ basis}
 
@@ -319,8 +326,8 @@ structure PeriodicVat where
   note : String := ""
 
 def periodicUtility (record : Lean.Json) : Bool :=
-  ["electricity", "communication"].contains (strField record "good") &&
-    strField (record.getObjValD "agreement") "supplyBasis" == "continuous"
+  ["electricity", "communication"].contains (TaxKernel.K.«good».str record) &&
+    TaxKernel.K.«supplyBasis».str (record.getObjValD TaxKernel.K.«agreement».name) == "continuous"
 
 def utilityDate (record : Lean.Json) (key : String) : Option Nat := do
   let text ← (record.getObjValD key).getStr?.toOption
@@ -331,48 +338,48 @@ def utilityDate (record : Lean.Json) (key : String) : Option Nat := do
 
 def utilityReceiptPoint (invoice : Lean.Json) : Option Nat := do
   let due ← utilityDate invoice "dueDate"
-  match invoice.getObjVal? "receivedDate" with
+  match invoice.getObjVal? TaxKernel.K.«receivedDate».name with
   | .ok _ =>
     let received ← utilityDate invoice "receivedDate"
     guard (PrivateInterest.permitted invoice "paymentStatus" [.str "paid", .str "received"])
     return min due received
   | .error _ =>
-    guard (strField invoice "paymentStatus" == "unpaid" && (invoice.getObjVal? "paidDate").isOk == false)
+    guard (TaxKernel.K.«paymentStatus».str invoice == "unpaid" && (invoice.getObjVal? TaxKernel.K.«paidDate».name).isOk == false)
     return due
 
 def utilityInvoicePart (sale : Supply) (record : Lean.Json) (year : Nat) : Option (Int × Int) := do
-  let invoice := record.getObjValD "invoice"
-  guard (sale.net > 0 && strField record "good" == sale.good.name && motorFuelDomestic sale record &&
+  let invoice := record.getObjValD TaxKernel.K.«invoice».name
+  guard (sale.net > 0 && TaxKernel.K.«good».str record == sale.good.name && motorFuelDomestic sale record &&
     fuelOriginalRecord record && fuelOriginalRecord invoice)
   let ordinary := vatX.outputTax [sale]
   if !periodicUtility record then
-    guard ((sale.good == .other || sale.good == .petrol || sale.good == .diesel) && (record.getObjVal? "sub").isOk == false &&
-      (record.getObjVal? "agreement").isOk == false && fuelRecordInPeriod record year &&
+    guard ((sale.good == .other || sale.good == .petrol || sale.good == .diesel) && (record.getObjVal? TaxKernel.K.«sub».name).isOk == false &&
+      (record.getObjVal? TaxKernel.K.«agreement».name).isOk == false && fuelRecordInPeriod record year &&
       fuelSaleAmountsAgree record sale.net ordinary)
     return (sale.net, ordinary)
   guard ((sale.good == .electricity && PrivateInterest.permitted record "sub" [.str "meteredElectricity"]) ||
-    (sale.good == .communication && ["fixedLineCalls", "telephoneCalls", "mobileVoiceCalls"].contains (strField record "sub")))
-  guard (["weekly", "monthly", "quarterly", "annually"].contains (strField (record.getObjValD "agreement") "paymentFrequency"))
+    (sale.good == .communication && ["fixedLineCalls", "telephoneCalls", "mobileVoiceCalls"].contains (TaxKernel.K.«sub».str record)))
+  guard (["weekly", "monthly", "quarterly", "annually"].contains (TaxKernel.K.«paymentFrequency».str (record.getObjValD TaxKernel.K.«agreement».name)))
   guard ([record, invoice].all fun item => PrivateInterest.permitted item "partialPayment" [.bool false] &&
     PrivateInterest.permitted item "payments" [.arr #[]] && PrivateInterest.permitted item "deposit" [.bool false])
   guard (["issued", "dueDate", "receivedDate", "paidDate", "paymentStatus", "receivedAmount"].all fun key =>
     PrivateInterest.permitted record key [invoice.getObjValD key])
-  if let .ok period := invoice.getObjVal? "billingPeriod" then
+  if let .ok period := invoice.getObjVal? TaxKernel.K.«billingPeriod».name then
     let start ← utilityDate period "start"
     let finish ← utilityDate period "end"
     guard (start ≤ finish)
   let issued ← utilityDate invoice "issued"
   let due ← utilityDate invoice "dueDate"
-  let stated ← match invoice.getObjVal? "vatAmount" with
+  let stated ← match invoice.getObjVal? TaxKernel.K.«vatAmount».name with
     | .ok value => value.getInt?.toOption
     | .error _ => some ordinary
-  let acknowledged := (invoice.getObjVal? "receivedDate").isOk
-  let unpaid := strField invoice "paymentStatus" == "unpaid"
+  let acknowledged := (invoice.getObjVal? TaxKernel.K.«receivedDate».name).isOk
+  let unpaid := TaxKernel.K.«paymentStatus».str invoice == "unpaid"
   guard (stated ≥ 0 && fuelSaleAmountsAgree record sale.net stated &&
     PrivateInterest.permitted invoice "paymentStatus" [.str "unpaid", .str "paid", .str "received"] &&
-    (!unpaid || (!acknowledged && (invoice.getObjVal? "paidDate").isOk == false)) &&
+    (!unpaid || (!acknowledged && (invoice.getObjVal? TaxKernel.K.«paidDate».name).isOk == false)) &&
     PrivateInterest.permitted invoice "receivedAmount" [Lean.toJson (if acknowledged then sale.net + stated else 0)])
-  if (invoice.getObjVal? "paidDate").isOk then guard ((utilityDate invoice "paidDate").isSome)
+  if (invoice.getObjVal? TaxKernel.K.«paidDate».name).isOk then guard ((utilityDate invoice "paidDate").isSome)
   let first := year * 10000 + 401
   let next := (year + 1) * 10000 + 401
   let newStatement := stated > ordinary && first ≤ issued && issued < next
@@ -388,12 +395,12 @@ def utilityInvoicePart (sale : Supply) (record : Lean.Json) (year : Nat) : Optio
 def periodicVat (entity : CanonGlobal) : PeriodicVat := Id.run do
   if entity.entity != .company || ![2025, 2026].contains entity.year then return {}
   let company := entity.company
-  let facts := entity.raw.getObjValD "company"
-  let rawSales := arrField facts "sales"
+  let facts := entity.raw.getObjValD TaxKernel.K.«company».name
+  let rawSales := TaxKernel.K.«sales».arr facts
   if !rawSales.any periodicUtility then return {}
   let unknown : PeriodicVat := {active := true, note := "Net seller VAT is not determined from the recurring bills: the domestic supply, payment terms, receipt, registration, other credits or original invoice amounts are not established."}
   let keys := rawSales.toList.flatMap fuelInvoiceKeys
-  if facts.getObjValD "vatRegistered" != .bool true || !fuelOriginalRecord facts ||
+  if facts.getObjValD TaxKernel.K.«vatRegistered».name != .bool true || !fuelOriginalRecord facts ||
       !PrivateInterest.permitted facts "vatAccountingMethod" [.str "invoice"] ||
       rawSales.size != company.sales.length ||
       keys.eraseDups != keys || company.turnover != isum (company.sales.map (·.net)) then return unknown
@@ -424,15 +431,15 @@ def withTerminalPaymentScope (model : GlobalModel) : GlobalModel :=
   {model with unsupported := fun args entity =>
     let existing := model.unsupported args entity
     if entity.entity == .household && PrivateInterest.permitted entity.raw "entity" [.str "household"] &&
-        (arrField entity.household.raw "adults").any (fun adult =>
-          ((adult.getObjValD "terminationPayment").getInt?.toOption.getD 0) > 0) then
+        (TaxKernel.K.«adults».arr entity.household.raw).any (fun adult =>
+          ((adult.getObjValD TaxKernel.K.«terminationPayment».name).getInt?.toOption.getD 0) > 0) then
       existing ++ ["The separate termination payment has not been assessed. Amounts already reported as wages or pension are not added again. Its taxable part depends on the payment breakdown, basic salary over the contract and any applicable fund treatment."]
     else existing}
 
 def withFundDistributionScope (model : GlobalModel) : GlobalModel :=
   {model with unsupported := fun args entity =>
     let existing := model.unsupported args entity
-    let reported := (arrField entity.household.raw "adults").any fun adult =>
+    let reported := (TaxKernel.K.«adults».arr entity.household.raw).any fun adult =>
       ["retirementLumpSum", "pensionLumpSum"].any fun key =>
         ((adult.getObjValD key).getInt?.toOption.getD 0) > 0
     if entity.entity == .household && PrivateInterest.permitted entity.raw "entity" [.str "household"] && reported then
@@ -442,7 +449,7 @@ def withFundDistributionScope (model : GlobalModel) : GlobalModel :=
 def withLandPurchaseScope (model : GlobalModel) : GlobalModel :=
   {model with unsupported := fun args entity =>
     let existing := model.unsupported args entity
-    let relevant := (arrField entity.raw "purchases").any fun record =>
+    let relevant := (TaxKernel.K.«purchases».arr entity.raw).any fun record =>
       let purchase := parsePurchase record
       purchase.kind.isRealEstate && (purchase.price > 0 || purchase.assessed > 0) &&
         ["situs", "assetCountry", "country"].all fun key =>

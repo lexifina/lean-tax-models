@@ -1,14 +1,15 @@
 import CrGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
-# Costa Rica 2025: Impuesto sobre el Valor Agregado (5111); selective and fuel taxes incomplete
+# Costa Rica 2025: Impuesto sobre el Valor Agregado (5111); selective and fuel taxes grade C
 
 Source: Ley 6826, Ley de Impuesto al Valor Agregado (texto del Título I de la Ley 9635), SINALEVI (PGR) consolidated
 text, ficha 32526, versión 31 de 31 (id 150649), fetched 2026-11-21 from the SINALEVI endpoint
-`/ResultadosNormativa/_CargarTextoCompleto` (ARCHIVE_INDEX.tsv). The reform
+`/ResultadosNormativa/_CargarTextoCompleto` (`cr/law/iva_ley6826_sinalevi_v150649.json`, ARCHIVE_INDEX.tsv). The reform
 notes in the text run to Ley 10712 of 7 April 2026, which only adds art. 9 inc. 13 (breast-cancer screening, outside the
-modelled goods); Leyes 10479, 10512, 10579 (2024) precede 2025.
+modelled goods); Leyes 10479, 10512, 10579 (2024) precede 2025. Grade A.
 * **Art. 10**: "La tarifa del impuesto es del trece por ciento (13%)".
 * **Art. 11**: 4 % on (1 a) domestic air tickets and (1 b) "Los servicios de salud privados"; 2 % on (2 a) "Los
   medicamentos", (2 b) private education (Ley 10479 of 2024), (2 c) "Las primas de seguros personales"; 1 % on (3 b) the
@@ -34,18 +35,21 @@ def vat : Vat :=
       | .financial | .rent | .electricity | .water | .transport | .books | .petrol | .diesel | .heatingOil => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Ley 6826 (texto Ley 9635) art. 10 (13 %), art. 11 (4 %, 2 %, 1 %), art. 8 inc. 3, 9, 11, 12, 24, 25 (exempt), art. 9 inc. 12 (fuel not subject); SINALEVI versión 31"
 
 def vatF : Family := vatFamily "Impuesto sobre el Valor Agregado" vat vatStatute .vat .central
 
-/-! 2025 fix (research entry 3): impuesto único a los combustibles (Ley 8114 art. 1), CRC per
+/-! 2025 fix (builder 5, research c2025/cr.json entry 3): impuesto único a los combustibles (Ley 8114 art. 1), CRC per
 litre re-set each quarter by Decreto Ejecutivo (rige 1 Feb / May / Aug / Nov), and the specific tax on cigarettes (Ley
 9028 art. 22), CRC per unit re-set each year from 1 April by MH-DGH resolution; texts and tables read in SINALEVI.
 Windows by the purchase date (an undated purchase is split by days): gasolina regular / diésel 260,25 / 154,00 (DE
 44723-H, from 1.11.2024), 262,75 / 155,50 (DE 44866-H, 1.2.2025; DE 44973-H, 1.5.2025, same), 260,50 / 154,25 (DE
 45104-H, 1.8.2025), 257,50 / 152,50 (DE 45246-H, 1.11.2025); cigarettes 26,59 (MH-DGH-RES-0014-2024) and 26,92 from
-1.4.2025 (MH-DGH-RES-0023-2025). Petrol is read as gasolina regular (súper pays about 4,7 % more): lower bound.
-Not modelled: alcohol (per ml of absolute alcohol, quarterly resolutions), bottled drinks, other tobacco, other fuels. -/
+1.4.2025 (MH-DGH-RES-0023-2025). Petrol is read as gasolina regular (súper pays about 4,7 % more): lower bound (B).
+Not modelled (C): alcohol (per ml of absolute alcohol, quarterly resolutions), bottled drinks, other tobacco, other fuels. -/
 /-- `(from, to, decree, regular x 100, diesel x 100, queroseno x 100)` -/
 def fuelWin25 : List (String × String × String × Int × Int × Int) :=
   [("", "2025-02-01", "DE 44723-H", 26025, 15400, 7425),
@@ -147,7 +151,7 @@ def exNotes (g : CanonGlobal) : List String :=
 def families : List Family := [vatF, exF cr25 drinkWin25 cigWin25]
 
 def absent : List Absent :=
-  [{ oecd := .salesTax, why := "Not levied in 2025 (owncr): Ley 9635 Título I (SINALEVI ficha 87720, v150648) comprehensively reformed Ley 6826 (Impuesto General sobre las Ventas) into the Impuesto sobre el Valor Agregado (5111) effective 1 July 2019 (iva_ley6826_sinalevi_v150649.txt); corroborated by OECD Revenue Statistics CRI.csv (heading 5112 = 0.0, 2021–2024)." }]
+  [{ oecd := .salesTax, why := "Not levied in 2025 (owncr, A): Ley 9635 Título I (SINALEVI ficha 87720, v150648) comprehensively reformed Ley 6826 (Impuesto General sobre las Ventas) into the Impuesto sobre el Valor Agregado (5111) effective 1 July 2019 (iva_ley6826_sinalevi_v150649.txt); corroborated by OECD Revenue Statistics CRI.csv (heading 5112 = 0.0, 2021–2024)." }]
 
 def notes : List String := []
 
@@ -157,30 +161,36 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.consumption.any fun s => s.good == .education) "education read as private (2 %); public education is exempt (art. 8 inc. 31)"
   ++ exNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1130 } == 130
 #guard vat.embedded { good := .health, amount := 1040 } == 40
 #guard vat.embedded { good := .medicines, amount := 1020 } == 20
 #guard vat.embedded { good := .food, amount := 1010 } == 10
 #guard vat.embedded { good := .petrol, amount := 1130 } == 0
 
--- 2025 fix guards: 100 l of petrol / diesel in each 2025 window; 100 cigarettes before / from 1.4.2025
+-- 2025 fix guards (builder 5): 100 l of petrol / diesel in each 2025 window; 100 cigarettes before / from 1.4.2025
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((crFuel fuelWin25).filter (·.good == .petrol)).map (fun e => e.dutyOn { good := .petrol, amount := 80000, quantity := 100000 } {}) == [26025, 26275, 26050, 25750]
 #guard ((crFuel fuelWin25).filter (·.good == .diesel)).map (fun e => e.dutyOn { good := .diesel, amount := 60000, quantity := 100000 } {}) == [15400, 15550, 15425, 15250]
 #guard (crCig cigWin25).map (fun e => e.dutyOn { good := .cigarettes, amount := 9000, quantity := 100000 } {}) == [2659, 2692]
 #guard (cr25.map (·.validFrom)).length == 50
 -- Ley 7972 art. 1 alcohol excise 2025 guards (1 L = 1000 ml; 5 % beer = 50 ml alc, 20 % wine = 200 ml alc, 40 % spirits = 400 ml alc):
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((crAlc alcWin25).filter (fun e => e.good == .beer && e.maxAbvBp == 1500)).map (fun e => e.dutyOn { good := .beer, amount := 2000, quantity := 1000, abvBp := 500 } {}) == [184, 186, 185, 183]
 #guard ((crAlc alcWin25).filter (fun e => e.good == .wine && e.minAbvBp == 1500)).map (fun e => e.dutyOn { good := .wine, amount := 10000, quantity := 1000, abvBp := 2000 } {}) == [882, 890, 882, 872]
 #guard ((crAlc alcWin25).filter (fun e => e.good == .spirits && e.minAbvBp == 3000)).map (fun e => e.dutyOn { good := .spirits, amount := 20000, quantity := 1000, abvBp := 4000 } {}) == [2060, 2080, 2064, 2040]
 
 -- Ley 8114 art. 9 bottled non-alcoholic drinks 2025 guards (100 L = 100000 ml = 400 units of 250 ml):
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard drinkWin25.map (fun (f, t, d, rg, ro) => (crDrinkRule f t d rg ro true).dutyOn { good := .nonAlcoholic, amount := 100000, quantity := 100000 } {}) == [8428, 8536, 8432, 8376]
 #guard drinkWin25.map (fun (f, t, d, rg, ro) => (crDrinkRule f t d rg ro false).dutyOn { good := .nonAlcoholic, amount := 100000, quantity := 100000 } {}) == [6252, 6332, 6256, 6212]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .heatingOil, amount := 1130 } == 0
 #guard ((crFuel fuelWin25).filter (·.good == .heatingOil)).map (fun e => e.dutyOn { good := .heatingOil, amount := 50000, quantity := 100000 } {}) == [7425, 7500, 7425, 7350]
 
 -- Ley 9028 art. 22 & DE 37185 art. 31 tobaccoOther guards (2025): 100 cigars (unit) & 6811 g (= 10000 cig eq.) loose tobacco
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (crTobOtherRule "2025-04-01" "" "MH-DGH-RES-0023-2025" 2692 false).dutyOn { good := .tobaccoOther, amount := 50000, quantity := 100000 } {} == 2692
 #guard (crTobOtherRule "2025-04-01" "" "MH-DGH-RES-0023-2025" 2692 true).dutyOn { good := .tobaccoOther, amount := 500000, quantity := 0 } { massG := 6811 } == 269200
 #guard (crTobOtherRule "" "2025-04-01" "MH-DGH-RES-0014-2024" 2659 true).dutyOn { good := .tobaccoOther, amount := 500000, quantity := 0 } { massG := 6811 } == 265900

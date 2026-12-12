@@ -1,12 +1,15 @@
 import SbGlobal.Pit
 import TaxKernel.Global2.Property
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Solomon Islands 2025: sales tax on prescribed services and fuel (5112); goods tax and excise not modelled
 
 Source: Sales Tax Act (Cap. 125), Reprint "As in force at: 5 February 2024 … STATUS: CURRENT" (Legislation Act 2023),
 published by the Inland Revenue Division (`ird.gov.sb/wp-content/uploads/2025/10/SALE-TAX-ACT-CAP-125.pdf`, fetched
-2026-11-21).
+2026-11-21; `sb/law/sb_sales_tax_cap125_2024.pdf`, sha256 in `SHA256SUMS`).
 * **s. 3 (1)**: "Every purchaser of prescribed goods or services shall be charged a tax (to be known as "sales tax") …
   computed in such amount or at such percentage of the value thereof as may be prescribed".
 * **Schedule One** items 1 "Local and Overseas Telecommunications: 10 cents in the dollar", 2 "Restaurant Services:
@@ -42,6 +45,9 @@ def vat : Vat :=
       | .food | .nonAlcoholic | .beer | .wine | .spirits | .cigarettes | .tobaccoOther | .clothing | .rent | .water | .electricity | .gas | .petrol | .diesel | .heatingOil | .medicines | .health | .transport | .recreation | .books | .newspapers | .education | .hotels | .financial | .insurance | .other => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Sales Tax Act (Cap. 125) s. 3 (1), Schedule One items 1-2 (10 cents in the dollar)"
 
 def nonnegativeWhole (value : Lean.Json) : PropRead :=
@@ -53,22 +59,22 @@ def nonnegativeWhole (value : Lean.Json) : PropRead :=
   | _ => .bad value.compress
 
 def fuelPurchase (spend : Spend) (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  match readKey facts "sbFuelSalesTaxRelief" readStrVal with
+  match TaxKernel.K.«sbFuelSalesTaxRelief».readText facts with
   | .text "bondedExport" | .text "exempt" => return none
   | .absent => pure ()
   | _ => throw "unrecognised fuel Sales Tax relief"
-  match readKey facts "sbPetroleumPremisesLicensed" readBoolVal with
+  match TaxKernel.K.«sbPetroleumPremisesLicensed».readFlag facts with
   | .flag true => pure ()
   | .flag false => throw "sale is outside the licensed premises items"
   | _ => throw "sale from premises licensed under the Petroleum Rules not established"
-  match readKey facts "export" readBoolVal with
+  match TaxKernel.K.«export».readFlag facts with
   | .flag true => throw "export or refund treatment not established"
   | .bad _ => throw "export must be a boolean"
   | _ => pure ()
-  let .num quantity := readKey facts "quantity" nonnegativeWhole
+  let .num quantity := readKey facts TaxKernel.K.«quantity».name nonnegativeWhole
     | throw "positive whole quantity in thousandths of a litre required"
   if quantity == 0 then throw "positive whole quantity in thousandths of a litre required"
-  let prepaid ← match readKey facts "sbRecordedPrepaidSalesTax" nonnegativeWhole with
+  let prepaid ← match readKey facts TaxKernel.K.«sbRecordedPrepaidSalesTax».name nonnegativeWhole with
     | .absent => pure 0
     | .num amount => pure amount
     | _ => throw "recorded prepayment must be a nonnegative whole SBD amount for this purchase"
@@ -82,7 +88,7 @@ def fuelPurchase (spend : Spend) (facts : Lean.Json) (event : String) : Except S
     (bearer := .consumer) (statute := s!"Sales Tax Act (Cap. 125) ss. 2A–2B, 3(1), 3(8), Schedule One item {item} (10 cents per litre from licensed premises); Schedule Two"))
 
 def fuelPurchases (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  let facts := arrField entity.raw "consumption"
+  let facts := TaxKernel.K.«consumption».arr entity.raw
   entity.consumption.zipIdx.filterMap fun (spend, index) =>
     if spend.good == .petrol || spend.good == .diesel then
       let event := s!"consumption {index + 1} ({spend.good.name})"
@@ -90,16 +96,16 @@ def fuelPurchases (entity : CanonGlobal) : List (Except String (Option Charge)) 
     else none
 
 private def taggedPurchase (spend : Spend) (facts : Lean.Json) (good : Good) (tag : String) : Bool :=
-  spend.good == good && strField facts "sub" == tag
+  spend.good == good && TaxKernel.K.«sub».str facts == tag
 
 private def paidTicketFacts (facts : Lean.Json) : Except String Unit := do
-  match readKey facts "quantity" nonnegativeWhole with
+  match readKey facts TaxKernel.K.«quantity».name nonnegativeWhole with
   | .absent | .num 0 => pure ()
   | _ => throw "report each individual ticket as a purchase, not a quantity"
-  let .ok (.num price) := facts.getObjVal? "amount"
+  let .ok (.num price) := facts.getObjVal? TaxKernel.K.«amount».name
     | throw "paid ticket amount required"
   if price.mantissa <= 0 then throw "paid ticket amount required"
-  match readKey facts "sbTicketSalesTaxRelief" readStrVal, readKey facts "sbRecordedPrepaidSalesTax" nonnegativeWhole with
+  match TaxKernel.K.«sbTicketSalesTaxRelief».readText facts, readKey facts TaxKernel.K.«sbRecordedPrepaidSalesTax».name nonnegativeWhole with
   | .absent, .absent | .absent, .num 0 => pure ()
   | _, _ => throw "ticket relief or prior tax not modelled"
 
@@ -109,12 +115,12 @@ private def paidTicketCharge (facts : Lean.Json) (event description : String) (i
     (bearer := .consumer) (statute := s!"Sales Tax Act (Cap. 125) ss. 3(1), 3(2), 3(8), Schedule One item {item} ($10 per ticket)"))
 
 private def overseasTicketPurchase (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  let .text purchaseCountry := readKey facts "purchaseCountry" readStrVal
+  let .text purchaseCountry := TaxKernel.K.«purchaseCountry».readText facts
     | throw "ISO country of ticket purchase required"
   if purchaseCountry.length != 2 || !purchaseCountry.toList.all (fun letter => letter >= 'A' && letter <= 'Z') then
     throw "ISO country of ticket purchase required"
   if purchaseCountry != "SB" then return none
-  let .num age := readKey facts "ageAtTravelStart" nonnegativeWhole
+  let .num age := readKey facts TaxKernel.K.«ageAtTravelStart».name nonnegativeWhole
     | throw "age in completed years at commencement of travel required"
   if age < 2 then return none
   paidTicketCharge facts event "overseas travel ticket" 3
@@ -127,10 +133,10 @@ private def domesticTicketExcluded (facts : Lean.Json) (age : Int) (studentKey :
   return student
 
 private def domesticPassengerExcluded (facts : Lean.Json) : Except String Bool := do
-  if strField facts "travelCountry" != "SB" then throw "travel wholly within Solomon Islands required"
-  let .num purchaseAge := readKey facts "ageAtPurchase" nonnegativeWhole
+  if TaxKernel.K.«travelCountry».str facts != "SB" then throw "travel wholly within Solomon Islands required"
+  let .num purchaseAge := readKey facts TaxKernel.K.«ageAtPurchase».name nonnegativeWhole
     | throw "age in completed years at ticket purchase required"
-  let .num travelAge := readKey facts "ageAtTravelStart" nonnegativeWhole
+  let .num travelAge := readKey facts TaxKernel.K.«ageAtTravelStart».name nonnegativeWhole
     | throw "age in completed years at commencement of travel required"
   if travelAge < purchaseAge then throw "age at travel cannot be lower than age at purchase"
   let excludedAtPurchase ← domesticTicketExcluded facts purchaseAge "studentAtPurchase"
@@ -148,7 +154,7 @@ private def domesticSeaTicketPurchase (facts : Lean.Json) (event : String) : Exc
   let excluded ← domesticPassengerExcluded facts
   if excluded then return none
   paidTicketFacts facts
-  let .num fareCents := readKey facts "domesticSeaTaxableFareCents" nonnegativeWhole
+  let .num fareCents := readKey facts TaxKernel.K.«domesticSeaTaxableFareCents».name nonnegativeWhole
     | throw "separate positive taxable fare in SBD cents required"
   if fareCents == 0 then throw "separate positive taxable fare in SBD cents required"
   if fareCents % 100 != 0 then throw "taxable fare not representable in whole SBD"
@@ -159,7 +165,7 @@ private def domesticSeaTicketPurchase (facts : Lean.Json) (event : String) : Exc
 
 private def taggedPurchases (entity : CanonGlobal) (good : Good) (tag description : String)
     (assess : Lean.Json → String → Except String (Option Charge)) : List (Except String (Option Charge)) :=
-  let facts := arrField entity.raw "consumption"
+  let facts := TaxKernel.K.«consumption».arr entity.raw
   entity.consumption.zipIdx.filterMap fun (spend, index) =>
     let record := facts[index]?.getD Lean.Json.null
     if taggedPurchase spend record good tag then
@@ -177,24 +183,24 @@ private def domesticSeaTicketPurchases (entity : CanonGlobal) : List (Except Str
   taggedPurchases entity .transport "domesticSeaTravelTicket" "domestic sea travel ticket" domesticSeaTicketPurchase
 
 private def movieTicketPurchase (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  if strField facts "supplyCountry" != "SB" || strField facts "useCountry" != "SB" then
+  if TaxKernel.K.«supplyCountry».str facts != "SB" || TaxKernel.K.«useCountry».str facts != "SB" then
     throw "movie tickets supplied and used in Solomon Islands required"
-  let .ok (.num price) := facts.getObjVal? "amount"
+  let .ok (.num price) := facts.getObjVal? TaxKernel.K.«amount».name
     | throw "paid movie ticket purchase required"
   if price.mantissa <= 0 then throw "paid movie ticket purchase required"
-  let .num ticketCount := readKey facts "ticketCount" nonnegativeWhole
+  let .num ticketCount := readKey facts TaxKernel.K.«ticketCount».name nonnegativeWhole
     | throw "positive movie ticket count for this purchase required"
   if ticketCount == 0 then throw "positive movie ticket count for this purchase required"
-  match readKey facts "quantity" nonnegativeWhole with
+  match readKey facts TaxKernel.K.«quantity».name nonnegativeWhole with
   | .absent => pure ()
   | .num quantity =>
     if quantity == ticketCount then pure () else throw "conflicting count for the movie ticket purchase"
   | _ => throw "conflicting count for the movie ticket purchase"
-  match readKey facts "unallocatedMovieTicketSupplies" readBoolVal with
+  match TaxKernel.K.«unallocatedMovieTicketSupplies».readFlag facts with
   | .absent | .flag false => pure ()
   | _ => throw "unallocated movie tickets and other supplies not modelled"
-  match readKey facts "sbMovieTicketSalesTaxRelief" readStrVal,
-      readKey facts "sbRecordedPrepaidSalesTax" nonnegativeWhole with
+  match TaxKernel.K.«sbMovieTicketSalesTaxRelief».readText facts,
+      readKey facts TaxKernel.K.«sbRecordedPrepaidSalesTax».name nonnegativeWhole with
   | .absent, .absent | .absent, .num 0 => pure ()
   | _, _ => throw "movie ticket relief or prior tax not modelled"
   if ticketCount % 2 != 0 then throw "movie ticket Sales Tax not representable in whole SBD"
@@ -206,20 +212,20 @@ private def movieTicketPurchases (entity : CanonGlobal) : List (Except String (O
   taggedPurchases entity .recreation "movieTicket" "movie tickets" movieTicketPurchase
 
 private def videoTapeHirePurchase (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  if strField facts "supplyCountry" != "SB" || strField facts "useCountry" != "SB" then
+  if TaxKernel.K.«supplyCountry».str facts != "SB" || TaxKernel.K.«useCountry».str facts != "SB" then
     throw "video tape hire supplied and used in Solomon Islands required"
-  if !["GE", "AO"].contains (strField facts "tapeClassification") then
+  if !["GE", "AO"].contains (TaxKernel.K.«tapeClassification».str facts) then
     throw "GE or AO classification of hired tapes required"
-  match readKey facts "videoEquipmentIncluded" readBoolVal with
+  match TaxKernel.K.«videoEquipmentIncluded».readFlag facts with
   | .absent | .flag false => pure ()
   | _ => throw "combined tape and equipment hire not modelled"
-  let .ok (.num price) := facts.getObjVal? "amount"
+  let .ok (.num price) := facts.getObjVal? TaxKernel.K.«amount».name
     | throw "paid hire amount required"
   if price.mantissa <= 0 then throw "paid hire amount required"
-  let .num tapeCount := readKey facts "tapeCount" nonnegativeWhole
+  let .num tapeCount := readKey facts TaxKernel.K.«tapeCount».name nonnegativeWhole
     | throw "positive count of physical tapes in this hire required"
   if tapeCount == 0 then throw "positive count of physical tapes in this hire required"
-  match readKey facts "sbVideoTapeSalesTaxRelief" readStrVal, readKey facts "sbRecordedPrepaidSalesTax" nonnegativeWhole with
+  match TaxKernel.K.«sbVideoTapeSalesTaxRelief».readText facts, readKey facts TaxKernel.K.«sbRecordedPrepaidSalesTax».name nonnegativeWhole with
   | .absent, .absent | .absent, .num 0 => pure ()
   | _, _ => throw "hire relief or prior tax not modelled"
   return some (flatCharge .salesTax "Sales tax (video tape hire)" (tapeCount * 2)
@@ -230,17 +236,17 @@ private def videoTapeHirePurchases (entity : CanonGlobal) : List (Except String 
   taggedPurchases entity .recreation "videoTapeHire" "video tape hire" videoTapeHirePurchase
 
 private def checkPaidHire (facts : Lean.Json) (reliefKey : String) : Except String Unit := do
-  let .ok (.num price) := facts.getObjVal? "amount"
+  let .ok (.num price) := facts.getObjVal? TaxKernel.K.«amount».name
     | throw "paid hire amount required"
   if price.mantissa <= 0 then throw "paid hire amount required"
   match readKey facts reliefKey readStrVal,
-      readKey facts "sbRecordedPrepaidSalesTax" nonnegativeWhole with
+      readKey facts TaxKernel.K.«sbRecordedPrepaidSalesTax».name nonnegativeWhole with
   | .absent, .absent | .absent, .num 0 => pure ()
   | _, _ => throw "hire relief or prior tax not modelled"
 
 private def taxableHireCents (facts : Lean.Json) (reliefKey description : String) : Except String Int := do
   checkPaidHire facts reliefKey
-  let .num hiringCents := readKey facts "taxableHiringChargeCents" nonnegativeWhole
+  let .num hiringCents := readKey facts TaxKernel.K.«taxableHiringChargeCents».name nonnegativeWhole
     | throw "separate positive taxable hiring charge in SBD cents required"
   if hiringCents == 0 then throw "separate positive taxable hiring charge in SBD cents required"
   if hiringCents % 100 != 0 then throw "taxable hiring charge not representable in whole SBD"
@@ -248,9 +254,9 @@ private def taxableHireCents (facts : Lean.Json) (reliefKey description : String
   return hiringCents
 
 private def videoEquipmentHirePurchase (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  if strField facts "supplyCountry" != "SB" || strField facts "useCountry" != "SB" then
+  if TaxKernel.K.«supplyCountry».str facts != "SB" || TaxKernel.K.«useCountry».str facts != "SB" then
     throw "video equipment hire supplied and used in Solomon Islands required"
-  match readKey facts "videoTapeIncluded" readBoolVal, readKey facts "tapeCount" nonnegativeWhole with
+  match TaxKernel.K.«videoTapeIncluded».readFlag facts, readKey facts TaxKernel.K.«tapeCount».name nonnegativeWhole with
   | .absent, .absent | .absent, .num 0 | .flag false, .absent | .flag false, .num 0 => pure ()
   | _, _ => throw "combined tape and equipment hire not modelled"
   let hiringCents ← taxableHireCents facts "sbVideoEquipmentSalesTaxRelief" "equipment hire"
@@ -262,13 +268,13 @@ private def videoEquipmentHirePurchases (entity : CanonGlobal) : List (Except St
   taggedPurchases entity .recreation "videoEquipmentHire" "video equipment hire" videoEquipmentHirePurchase
 
 private def computerEquipmentHirePurchase (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  if strField facts "supplyCountry" != "SB" || strField facts "useCountry" != "SB" then
+  if TaxKernel.K.«supplyCountry».str facts != "SB" || TaxKernel.K.«useCountry».str facts != "SB" then
     throw "computer equipment hire supplied and used in Solomon Islands required"
   if ["computerServicesIncluded", "videoEquipmentIncluded", "videoTapeIncluded"].any (fun key =>
     match readKey facts key readBoolVal with
     | .absent | .flag false => false
     | _ => true) then throw "combined computer hire and other supplies not modelled"
-  match readKey facts "tapeCount" nonnegativeWhole with
+  match readKey facts TaxKernel.K.«tapeCount».name nonnegativeWhole with
   | .absent | .num 0 => pure ()
   | _ => throw "combined computer hire and other supplies not modelled"
   let hiringCents ← taxableHireCents facts "sbComputerEquipmentSalesTaxRelief" "equipment hire"
@@ -280,19 +286,19 @@ private def computerEquipmentHirePurchases (entity : CanonGlobal) : List (Except
   taggedPurchases entity .recreation "computerEquipmentHire" "computer equipment hire" computerEquipmentHirePurchase
 
 private def isVesselAircraftHire (spend : Spend) (facts : Lean.Json) : Bool :=
-  spend.good == .transport && ["vesselHire", "vesselLease", "aircraftHire", "aircraftLease"].contains (strField facts "sub")
+  spend.good == .transport && ["vesselHire", "vesselLease", "aircraftHire", "aircraftLease"].contains (TaxKernel.K.«sub».str facts)
 
 private def vesselAircraftHirePurchase (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  if strField facts "supplyCountry" != "SB" || strField facts "useCountry" != "SB" then
+  if TaxKernel.K.«supplyCountry».str facts != "SB" || TaxKernel.K.«useCountry».str facts != "SB" then
     throw "vessel or aircraft hire supplied and used in Solomon Islands required"
-  match readKey facts "transportServicesIncluded" readBoolVal with
+  match TaxKernel.K.«transportServicesIncluded».readFlag facts with
   | .absent | .flag false => pure ()
   | _ => throw "unallocated vessel or aircraft hire and other services not modelled"
   let reliefKey := "sbVesselAircraftHireSalesTaxRelief"
-  match readKey facts "transportHirePurpose" readStrVal with
+  match TaxKernel.K.«transportHirePurpose».readText facts with
   | .absent | .text "ordinary" => pure ()
   | .text "transportingSickPerson" | .text "transportingDeceasedPerson" =>
-    if (strField facts "sub").endsWith "Lease" then
+    if (TaxKernel.K.«sub».str facts).endsWith "Lease" then
       throw "special-purpose lease under the hiring exclusion not modelled"
     checkPaidHire facts reliefKey
     return none
@@ -303,7 +309,7 @@ private def vesselAircraftHirePurchase (facts : Lean.Json) (event : String) : Ex
     (statute := "Sales Tax Act (Cap. 125) ss. 2(b), 3(1), 3(2), 3(8), Schedule One item 16 (10% of the hiring or leasing charge)"))
 
 private def vesselAircraftHirePurchases (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  let facts := arrField entity.raw "consumption"
+  let facts := TaxKernel.K.«consumption».arr entity.raw
   entity.consumption.zipIdx.filterMap fun (spend, index) =>
     let record := facts[index]?.getD Lean.Json.null
     if isVesselAircraftHire spend record then
@@ -312,12 +318,12 @@ private def vesselAircraftHirePurchases (entity : CanonGlobal) : List (Except St
     else none
 
 private def isPlantMachineryHire (spend : Spend) (facts : Lean.Json) : Bool :=
-  spend.good == .other && ["plantMachineryHire", "plantMachineryLease"].contains (strField facts "sub")
+  spend.good == .other && ["plantMachineryHire", "plantMachineryLease"].contains (TaxKernel.K.«sub».str facts)
 
 private def plantMachineryHirePurchase (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  if strField facts "supplyCountry" != "SB" || strField facts "useCountry" != "SB" then
+  if TaxKernel.K.«supplyCountry».str facts != "SB" || TaxKernel.K.«useCountry».str facts != "SB" then
     throw "plant hire supplied and used in Solomon Islands required"
-  match readKey facts "unallocatedPlantServices" readBoolVal with
+  match TaxKernel.K.«unallocatedPlantServices».readFlag facts with
   | .absent | .flag false => pure ()
   | _ => throw "unallocated plant hire and other supplies not modelled"
   let hiringCents ← taxableHireCents facts "sbPlantMachineryHireSalesTaxRelief" "plant hire"
@@ -326,7 +332,7 @@ private def plantMachineryHirePurchase (facts : Lean.Json) (event : String) : Ex
     (statute := "Sales Tax Act (Cap. 125) ss. 2(b), 3(1), 3(2), 3(8), Schedule One item 17 (10% of the hiring or leasing charge)"))
 
 private def plantMachineryHirePurchases (entity : CanonGlobal) : List (Except String (Option Charge)) :=
-  let facts := arrField entity.raw "consumption"
+  let facts := TaxKernel.K.«consumption».arr entity.raw
   entity.consumption.zipIdx.filterMap fun (spend, index) =>
     let record := facts[index]?.getD Lean.Json.null
     if isPlantMachineryHire spend record then
@@ -335,19 +341,19 @@ private def plantMachineryHirePurchases (entity : CanonGlobal) : List (Except St
     else none
 
 private def electronicRepairPurchase (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  if strField facts "supplyCountry" != "SB" || strField facts "useCountry" != "SB" then
+  if TaxKernel.K.«supplyCountry».str facts != "SB" || TaxKernel.K.«useCountry».str facts != "SB" then
     throw "electronic repair supplied and used in Solomon Islands required"
-  let .ok (.num price) := facts.getObjVal? "amount"
+  let .ok (.num price) := facts.getObjVal? TaxKernel.K.«amount».name
     | throw "paid electronic repair amount required"
   if price.mantissa <= 0 then throw "paid electronic repair amount required"
-  match readKey facts "unallocatedRepairSupplies" readBoolVal with
+  match TaxKernel.K.«unallocatedRepairSupplies».readFlag facts with
   | .absent | .flag false => pure ()
   | _ => throw "unallocated electronic repair and other supplies not modelled"
-  match readKey facts "sbElectronicRepairSalesTaxRelief" readStrVal,
-      readKey facts "sbRecordedPrepaidSalesTax" nonnegativeWhole with
+  match TaxKernel.K.«sbElectronicRepairSalesTaxRelief».readText facts,
+      readKey facts TaxKernel.K.«sbRecordedPrepaidSalesTax».name nonnegativeWhole with
   | .absent, .absent | .absent, .num 0 => pure ()
   | _, _ => throw "electronic repair relief or prior tax not modelled"
-  let .num costCents := readKey facts "taxableServiceCostCents" nonnegativeWhole
+  let .num costCents := readKey facts TaxKernel.K.«taxableServiceCostCents».name nonnegativeWhole
     | throw "separate positive taxable service cost in SBD cents required"
   if costCents == 0 then throw "separate positive taxable service cost in SBD cents required"
   if costCents % 100 != 0 then throw "taxable service cost not representable in whole SBD"
@@ -361,19 +367,19 @@ private def electronicRepairPurchases (entity : CanonGlobal) : List (Except Stri
 
 private def classifiedServicePurchase (service allocationKey reliefKey : String) (item : Nat)
     (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  if strField facts "supplyCountry" != "SB" || strField facts "useCountry" != "SB" then
+  if TaxKernel.K.«supplyCountry».str facts != "SB" || TaxKernel.K.«useCountry».str facts != "SB" then
     throw s!"{service} supplied and used in Solomon Islands required"
-  let .ok (.num price) := facts.getObjVal? "amount"
+  let .ok (.num price) := facts.getObjVal? TaxKernel.K.«amount».name
     | throw s!"paid {service} amount required"
   if price.mantissa <= 0 then throw s!"paid {service} amount required"
   match readKey facts allocationKey readBoolVal with
   | .absent | .flag false => pure ()
   | _ => throw s!"unallocated {service} and other supplies not modelled"
   match readKey facts reliefKey readStrVal,
-      readKey facts "sbRecordedPrepaidSalesTax" nonnegativeWhole with
+      readKey facts TaxKernel.K.«sbRecordedPrepaidSalesTax».name nonnegativeWhole with
   | .absent, .absent | .absent, .num 0 => pure ()
   | _, _ => throw s!"{service} relief or prior tax not modelled"
-  let .num valueCents := readKey facts "taxableServiceValueCents" nonnegativeWhole
+  let .num valueCents := readKey facts TaxKernel.K.«taxableServiceValueCents».name nonnegativeWhole
     | throw "separate positive taxable service value in SBD cents required"
   if valueCents == 0 then throw "separate positive taxable service value in SBD cents required"
   if valueCents % 100 != 0 then throw "taxable service value not representable in whole SBD"
@@ -396,16 +402,16 @@ private def hairdressingServicePurchases (entity : CanonGlobal) : List (Except S
       "sbHairdressingServiceSalesTaxRelief" 19)
 
 private def realEstateAgencyPurchase (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  if strField facts "supplyCountry" != "SB" || strField facts "useCountry" != "SB" then
+  if TaxKernel.K.«supplyCountry».str facts != "SB" || TaxKernel.K.«useCountry».str facts != "SB" then
     throw "agency service supplied and used in Solomon Islands required"
-  match readKey facts "unallocatedAgencySupplies" readBoolVal with
+  match TaxKernel.K.«unallocatedAgencySupplies».readFlag facts with
   | .absent | .flag false => pure ()
   | _ => throw "unallocated agency and other supplies not modelled"
-  match readKey facts "sbRealEstateAgencySalesTaxRelief" readStrVal,
-      readKey facts "sbRecordedPrepaidSalesTax" nonnegativeWhole with
+  match TaxKernel.K.«sbRealEstateAgencySalesTaxRelief».readText facts,
+      readKey facts TaxKernel.K.«sbRecordedPrepaidSalesTax».name nonnegativeWhole with
   | .absent, .absent | .absent, .num 0 => pure ()
   | _, _ => throw "agency service relief or prior tax not modelled"
-  let .num receivableCents := readKey facts "agencyConsiderationReceivableCents" nonnegativeWhole
+  let .num receivableCents := readKey facts TaxKernel.K.«agencyConsiderationReceivableCents».name nonnegativeWhole
     | throw "separate agency consideration receivable in SBD cents required"
   if receivableCents == 0 then return none
   if receivableCents % 100 != 0 then throw "agency consideration not representable in whole SBD"
@@ -418,9 +424,9 @@ private def realEstateAgencyPurchases (entity : CanonGlobal) : List (Except Stri
   taggedPurchases entity .other "realEstateAgency" "real estate agency" realEstateAgencyPurchase
 
 private def contractServiceTaxYear (facts : Lean.Json) (year : Nat) : Except String Bool := do
-  let billed := readKey facts "billOfCostsIssued" readBoolVal
-  let billYear := readKey facts "billOfCostsYear" nonnegativeWhole
-  match readKey facts "retainer" readBoolVal with
+  let billed := TaxKernel.K.«billOfCostsIssued».readFlag facts
+  let billYear := readKey facts TaxKernel.K.«billOfCostsYear».name nonnegativeWhole
+  match TaxKernel.K.«retainer».readFlag facts with
   | .flag true =>
     match billed, billYear with
     | .flag false, .absent => return false
@@ -436,20 +442,20 @@ private def contractServiceTaxYear (facts : Lean.Json) (year : Nat) : Except Str
 
 private def contractServicePurchase (year item : Nat) (service reliefKey : String)
     (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  if strField facts "supplyCountry" != "SB" || strField facts "useCountry" != "SB" then
+  if TaxKernel.K.«supplyCountry».str facts != "SB" || TaxKernel.K.«useCountry».str facts != "SB" then
     throw "contract service supplied and used in Solomon Islands required"
   if !(← contractServiceTaxYear facts year) then return none
-  let .ok (.num receipt) := facts.getObjVal? "amount"
+  let .ok (.num receipt) := facts.getObjVal? TaxKernel.K.«amount».name
     | throw "consideration received for the contract service required"
   if receipt.mantissa <= 0 then throw "consideration received for the contract service required"
-  match readKey facts "unallocatedContractSupplies" readBoolVal with
+  match TaxKernel.K.«unallocatedContractSupplies».readFlag facts with
   | .absent | .flag false => pure ()
   | _ => throw "unallocated contract service and other supplies not modelled"
   match readKey facts reliefKey readStrVal,
-      readKey facts "sbRecordedPrepaidSalesTax" nonnegativeWhole with
+      readKey facts TaxKernel.K.«sbRecordedPrepaidSalesTax».name nonnegativeWhole with
   | .absent, .absent | .absent, .num 0 => pure ()
   | _, _ => throw "contract service relief or prior tax not modelled"
-  let .num costCents := readKey facts "contractServiceCostCents" nonnegativeWhole
+  let .num costCents := readKey facts TaxKernel.K.«contractServiceCostCents».name nonnegativeWhole
     | throw "separate positive contract service cost in SBD cents required"
   if costCents == 0 then throw "separate positive contract service cost in SBD cents required"
   if costCents % 100 != 0 then throw "contract service cost not representable in whole SBD"
@@ -463,7 +469,7 @@ private def accountingContractPurchases (entity : CanonGlobal) : List (Except St
     (contractServicePurchase entity.year 8 "accounting, legal or security service" "sbAccountingContractSalesTaxRelief")
 
 private def professionalContractPurchase (year : Nat) (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  match readKey facts "serviceClass" readStrVal with
+  match TaxKernel.K.«serviceClass».readText facts with
   | .text "architectural" | .text "surveying" | .text "valuation" =>
     contractServicePurchase year 11 "professional service" "sbProfessionalContractSalesTaxRelief" facts event
   | _ => throw "separately classified architectural, surveying or valuation service required"
@@ -472,19 +478,19 @@ private def professionalContractPurchases (entity : CanonGlobal) : List (Except 
   taggedPurchases entity .other "professionalService" "professional service" (professionalContractPurchase entity.year)
 
 private def motorVehicleHirePurchase (facts : Lean.Json) (event : String) : Except String (Option Charge) := do
-  if strField facts "supplyCountry" != "SB" || strField facts "useCountry" != "SB" then
+  if TaxKernel.K.«supplyCountry».str facts != "SB" || TaxKernel.K.«useCountry».str facts != "SB" then
     throw "motor vehicle hire supplied and used in Solomon Islands required"
-  match readKey facts "hiringDays" nonnegativeWhole with
+  match readKey facts TaxKernel.K.«hiringDays».name nonnegativeWhole with
   | .num 1 => pure ()
   | _ => throw "one documented full day of motor vehicle hire required"
-  match readKey facts "quantity" nonnegativeWhole with
+  match readKey facts TaxKernel.K.«quantity».name nonnegativeWhole with
   | .absent | .num 1 => pure ()
   | _ => throw "each motor vehicle hire purchase must be separate"
-  match readKey facts "unallocatedVehicleHireSupplies" readBoolVal with
+  match TaxKernel.K.«unallocatedVehicleHireSupplies».readFlag facts with
   | .absent | .flag false => pure ()
   | _ => throw "unallocated motor vehicle hire and other supplies not modelled"
   checkPaidHire facts "sbMotorVehicleHireSalesTaxRelief"
-  let .num rateCents := readKey facts "dailyHiringRateCents" nonnegativeWhole
+  let .num rateCents := readKey facts TaxKernel.K.«dailyHiringRateCents».name nonnegativeWhole
     | throw "separate positive daily hiring rate in SBD cents required"
   if rateCents == 0 then throw "separate positive daily hiring rate in SBD cents required"
   if rateCents % 100 != 0 then throw "daily hiring rate not representable in whole SBD"
@@ -504,16 +510,16 @@ def hasDomesticExciseGoods (entity : CanonGlobal) : Bool :=
 private def classifiedCompanyTelecomSale (sale : Supply) (facts : Lean.Json) : Bool :=
   sale.good == .communication &&
     (["sbGeneralConsumerPriceSbd", "sbRecordedPrepaidSalesTax"].any (fun field => (propVal facts field).isSome) ||
-      (match readKey facts "sbTelecomSupplyBasis" readStrVal with
+      (match TaxKernel.K.«sbTelecomSupplyBasis».readText facts with
        | .absent | .text "retailEndUser" => false
        | _ => true))
 
 private def companySaleFacts (entity : CanonGlobal) : List (Supply × Lean.Json × Nat) :=
-  let facts := arrField ((propVal entity.raw "company").getD Lean.Json.null) "sales"
+  let facts := arrField ((TaxKernel.K.«company».propVal entity.raw).getD Lean.Json.null) "sales"
   entity.company.sales.zipIdx.map fun (sale, index) => (sale, facts[index]?.getD Lean.Json.null, index + 1)
 
 private def requireSaleYear (facts : Lean.Json) (year : Nat) : Except String Unit := do
-  match readKey facts "date" readDateVal with
+  match TaxKernel.K.«date».readDate facts with
   | .text date =>
     match parseIsoDate date with
     | some (saleYear, _) => if saleYear != year then throw "sale date outside the rule year"
@@ -523,15 +529,15 @@ private def requireSaleYear (facts : Lean.Json) (year : Nat) : Except String Uni
 
 private def documentedTelecomPurchase (year : Nat) (event priceKey : String)
     (allowWholesale : Bool) (facts : Lean.Json) : Except String Charge := do
-  match readKey facts "export" readBoolVal with
+  match TaxKernel.K.«export».readFlag facts with
   | .flag true => throw "export treatment not established"
   | .bad _ => throw "export must be a boolean"
   | _ => pure ()
   requireSaleYear facts year
-  match readKey facts "sbTelecomSupplyBasis" readStrVal with
+  match TaxKernel.K.«sbTelecomSupplyBasis».readText facts with
   | .text "providerWholesale" =>
     if !allowWholesale then throw "provider wholesale outside the household purchase scope"
-    match readKey facts "sbTelecomVendorProvider" readBoolVal, readKey facts "sbTelecomBuyerProvider" readBoolVal with
+    match TaxKernel.K.«sbTelecomVendorProvider».readFlag facts, TaxKernel.K.«sbTelecomBuyerProvider».readFlag facts with
     | .flag true, .flag true =>
       return flatCharge .salesTax "Sales tax (telecommunications wholesale between providers)" 0
         (event := event) (bearer := .consumer)
@@ -542,10 +548,10 @@ private def documentedTelecomPurchase (year : Nat) (event priceKey : String)
   let .num price := readKey facts priceKey nonnegativeWhole
     | throw s!"positive whole-SBD actual price required in {priceKey}"
   if price == 0 then throw s!"positive whole-SBD actual price required in {priceKey}"
-  let .num generalPrice := readKey facts "sbGeneralConsumerPriceSbd" nonnegativeWhole
+  let .num generalPrice := readKey facts TaxKernel.K.«sbGeneralConsumerPriceSbd».name nonnegativeWhole
     | throw "positive whole-SBD generally charged consumer price required"
   if generalPrice == 0 then throw "positive whole-SBD generally charged consumer price required"
-  let .num recorded := readKey facts "sbRecordedPrepaidSalesTax" nonnegativeWhole
+  let .num recorded := readKey facts TaxKernel.K.«sbRecordedPrepaidSalesTax».name nonnegativeWhole
     | throw "same-sale vendor prepayment record or established zero required in whole SBD"
   let base := max price generalPrice
   if base % 10 != 0 then throw "purchase Sales Tax is not representable in whole SBD"
@@ -568,12 +574,12 @@ private def telecomPrepaymentTag : String := "telecomPrepayment"
 private def householdTelecomPurchases (entity : CanonGlobal) : List (Except String (Option Charge)) :=
   if entity.entity != .household then [] else
   taggedPurchases entity .communication telecomPrepaymentTag "telecommunications" (fun facts event => do
-    if strField facts "supplyCountry" != "SB" || strField facts "useCountry" != "SB" then
+    if TaxKernel.K.«supplyCountry».str facts != "SB" || TaxKernel.K.«useCountry».str facts != "SB" then
       throw "telecommunications supplied and used in Solomon Islands required"
-    match readKey facts "sbTelecomSalesTaxRelief" readStrVal with
+    match TaxKernel.K.«sbTelecomSalesTaxRelief».readText facts with
     | .absent => pure ()
     | _ => throw "telecommunications relief treatment not established"
-    let .ok (.num paid) := facts.getObjVal? "amount" | throw "paid telecommunications purchase amount required"
+    let .ok (.num paid) := facts.getObjVal? TaxKernel.K.«amount».name | throw "paid telecommunications purchase amount required"
     if paid.mantissa ≤ 0 then throw "paid telecommunications purchase amount required"
     return some (← documentedTelecomPurchase entity.year event "sbActualPriceSbd" false facts))
 
@@ -583,7 +589,7 @@ private def cookedTakeawayPurchases (entity : CanonGlobal) : List (Except String
   if entity.entity != .household then [] else
   taggedPurchases entity .food cookedTakeawayTag "cooked takeaway food" (fun facts event => do
     requireSaleYear facts entity.year
-    match readKey facts "export" readBoolVal with
+    match TaxKernel.K.«export».readFlag facts with
     | .absent | .flag false => pure ()
     | _ => throw "cooked takeaway export treatment not established"
     classifiedServicePurchase "cooked takeaway food" "unallocatedTakeawaySupplies"
@@ -591,7 +597,7 @@ private def cookedTakeawayPurchases (entity : CanonGlobal) : List (Except String
 
 private def ordinaryBasket (entity : CanonGlobal) : List Spend :=
   if entity.entity != .household then entity.consumption else
-  let facts := arrField entity.raw "consumption"
+  let facts := TaxKernel.K.«consumption».arr entity.raw
   entity.consumption.zipIdx.filterMap fun (spend, index) =>
     let record := facts[index]?.getD Lean.Json.null
     if taggedPurchase spend record .communication telecomPrepaymentTag ||
@@ -694,7 +700,7 @@ def absent : List Absent :=
 def notes : List String := ["SB 5112: Sales Tax Act (Cap. 125) reprint as in force 5 February 2024, Schedule One"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  let facts := arrField g.raw "consumption"
+  let facts := TaxKernel.K.«consumption».arr g.raw
   (if !g.consumption.isEmpty then ["goods tax (Goods Tax Act Cap. 122 s. 69, Second Schedule: imported goods 15 %, local manufactures 10 %, rice 5 %) is charged on the wholesale value, not in the basket: not modelled"] else [])
   ++ (if g.consumption.zipIdx.any (fun (spend, index) =>
        let record := facts[index]?.getD Lean.Json.null
@@ -716,6 +722,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
          !taggedPurchase spend record .other "professionalService")) then ["Schedule One items charged per ticket or on particular services (air tickets $10, sea fares 10 %, movie tickets, professional, accounting, legal, real estate, vehicle hire) not modelled"] else [])
   ++ (if hasDomesticExciseGoods g then [domesticExciseScope] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .restaurants, amount := 1100 } == 100
 #guard vat.embedded { good := .food, amount := 1100 } == 0
 

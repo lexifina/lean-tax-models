@@ -1,8 +1,8 @@
 name = "BtGlobal"
 version = "0.1.0"
-defaultTargets = ["BtGlobal", "btglobal"]
+defaultTargets = ["BtGlobal", "btglobal", "BtTax"]  # BtTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); BtTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); BtTax = the 1.x model, vendored from world/B11-south-asia/bt/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

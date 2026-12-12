@@ -1,9 +1,11 @@
 import ChGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # CH 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Source: fedlex consolidations kept by the 1.x model (`avig_2025-05-01.html`).
+Source: fedlex consolidations kept by the 1.x model (`germanic/ch/law/ahvg_2025-01-01.html`, `avig_2025-05-01.html`).
 * IVG Art. 3: 1.4 % combined IV; EOG Art. 27: contributions by insured and employer.
 * BSV Entwicklung der Beitragssaetze 1948-2026: EO 0.5 % from 2021; AHV/IV/EO 10.6 %.
 * Official AHV/IV leaflet 2.01, 1 January 2026, paragraph 3: employer share 5.3 %.
@@ -16,7 +18,13 @@ namespace ChGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "AHV/IV/EO-Beitrag Arbeitgeber", sched := Schedule.flat 530, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { name := "ALV-Beitrag Arbeitgeber", sched := Schedule.flat 110, ceiling := 148200 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "AHVG Art. 13; IVG Art. 3; EOG Art. 27: Arbeitgeber AHV 4,35 %, IV 0,7 %, EO 0,25 % (BSV Beitragssatzentwicklung 2021-2026)"),
@@ -39,9 +47,9 @@ employed AHV/IV/EO total10.6 through2025/2026, employerhalf5.3;
 https://www.bsv.admin.ch/dam/de/sd-web/p1k1Z4DTI902/Entwicklung_Beitragss%C3%A4tze_2026.pdf
 SHA2566bcbe06cc3eafbeae5aff6213b2dbd978162861e5b1c0f48ac2bb924ea0cdf6c. -/
 def employerAhvDetailsValid (g : CanonGlobal) (i : Nat) (a : Adult) : Bool :=
-  let xs := (g.household.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let xs := (g.household.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   let raw := (xs[i]?).getD Lean.Json.null
-  let employers := (raw.getObjValD "chAhvEmployers").getArr?.toOption.getD #[]
+  let employers := (raw.getObjValD TaxKernel.K.«chAhvEmployers».name).getArr?.toOption.getD #[]
   a.age >= 66 &&
     (raw.getObjValAs? Bool "chAhvEmployerFactsComplete").toOption == some true &&
     !employers.isEmpty && employers.all (fun e =>
@@ -57,16 +65,16 @@ def employerAhvDetailsValid (g : CanonGlobal) (i : Nat) (a : Adult) : Bool :=
       (e.getObjValAs? Int "wages").toOption.getD 0) 0 == a.wages
 
 def employerAhvBasis (g : CanonGlobal) (i : Nat) (a : Adult) : Int :=
-  let xs := (g.household.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let xs := (g.household.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   let raw := (xs[i]?).getD Lean.Json.null
-  let employers := (raw.getObjValD "chAhvEmployers").getArr?.toOption.getD #[]
+  let employers := (raw.getObjValD TaxKernel.K.«chAhvEmployers».name).getArr?.toOption.getD #[]
   let valid := employerAhvDetailsValid g i a
   -- AHVV6quater(1)-(3): this is a conditional ordinary full-year/no-election
   -- estimate when employer facts are missing. CH output marks2200 uncomputed;
   -- this estimate does not establish eligibility for an assessed allowance.
   -- Complete employer details override the representative estimate.
-  let hasDetails := (raw.getObjVal? "chAhvEmployers").isOk ||
-    (raw.getObjVal? "chAhvEmployerFactsComplete").isOk
+  let hasDetails := (raw.getObjVal? TaxKernel.K.«chAhvEmployers».name).isOk ||
+    (raw.getObjVal? TaxKernel.K.«chAhvEmployerFactsComplete».name).isOk
   -- OWN2 2026-11-29: AHVV Art. 6quater Abs. 1 (fedlex 20250101 SHA256 1e221d63..., 20260101 SHA256 0326786b...): "nur für den Teil Beiträge erhoben, der je Arbeitgeber den Freibetrag von 16 800 Franken im Jahr übersteigt".
   -- The allowance is per worker and per employer; the household's size is not a condition. The same default profile
   -- (one employer, full year, no election) now applies to each adult aged 66+, as the employee share already does.
@@ -88,7 +96,7 @@ An explicit full-wage election reports the effective policy, including a
 continued earlier election. No-election alone does not establish employer
 count or activity months; that allowance needs complete per-employer facts. -/
 def employerAhvAllowanceEstablished (g : CanonGlobal) (i : Nat) (a : Adult) : Bool :=
-  let xs := (g.household.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let xs := (g.household.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   let raw := (xs[i]?).getD Lean.Json.null
   employerAhvDetailsValid g i a ||
     ((raw.getObjValAs? Bool "chAhvEmployerFullWageElection").toOption == some true &&
@@ -145,7 +153,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
       (statute := st)
 
 /- AHVG arts.8/9; AHVV arts.19/21/22; IVG art.3; EOG art.27.
-2025 combined rates: official notice 1.2025, section2, copy from
+2025 combined rates: official notice 1.2025, section2, held copy from
 https://www.ahv-iv.ch/p/1.2025.d . AHVG dated primary text:
 https://fedlex.data.admin.ch/eli/cc/63/837_843_843/20250101/de
 Reported net-income addback: BSV WSN2025 paras1169-1182,
@@ -176,7 +184,7 @@ def nonEmployedAmount (basis : Int) : Int :=
   else min 26500 (3604 + ((basis - 1750000) / 50000) * 159)
 
 def adultRaw (g : CanonGlobal) (i : Nat) : Lean.Json :=
-  let xs := (g.household.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let xs := (g.household.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   (xs[i]?).getD Lean.Json.null
 
 def adultFlag (g : CanonGlobal) (i : Nat) (key : String) (fallback : Bool := false) : Bool :=
@@ -192,7 +200,7 @@ def selfActive (g : CanonGlobal) (i : Nat) (a : Adult) : Bool :=
 
 def nonEmployedBasis (g : CanonGlobal) : Int :=
   let declared := (g.raw.getObjValAs? Int "chAhvNetWealth").toOption.getD
-    (((g.raw.getObjValD "netWealth").getObjValAs? Int "net").toOption.getD 0)
+    (((g.raw.getObjValD TaxKernel.K.«netWealth».name).getObjValAs? Int "net").toOption.getD 0)
   let pensions := g.household.adults.foldl (fun s a => s + pos a.pension) 0
   let b := pos declared + 20 * pensions
   if g.household.married then b / 2 else b
@@ -405,6 +413,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.year == 2025 && g.household.adults.any (·.selfEmployment > 0) then
     ["Self-employed AHV/IV/EO: ordinary full-year insured adults18..63, no investment-interest deduction. Ages64+ need reference-date facts and are not charged by this family. Positive chSelfReportedNetIncome applies only to a single adult, with zero invested equity; otherwise selfEmployment is contribution income before personal contributions. chSelfAncillaryExempt declares ancillary activity with no request for contributions up toCHF2500; chSelfMinimumPaidEmployment declares proof and request under AHVG8(2). Negative business results and explicit chSelfActive zero results owe the ordinary minimum unless a proved exception applies. Partial insurance years, FAK and administrative fees remain unrepresented. Legacy PIT contribution-deduction convention remains separate."] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 2650
 #guard c0.amount 200000 == 10600
 #guard c1.amount 50000 == 550

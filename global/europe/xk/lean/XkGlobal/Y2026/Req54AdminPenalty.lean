@@ -1,4 +1,6 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # XK 2026: 6000 Administrative tax penalties and Art. 110 prompt-settlement reductions (Law No. 08/L-257 arts. 97–110)
@@ -11,14 +13,14 @@ import TaxKernel.Global
     `ZAKON BR. 08/L-257 O UPRAVLJANJU PORESKIM POSTUPCIMA`),
    Official Gazette of the Republic of Kosovo No. 5 / 12 January 2024 (in force 27 January 2024, Art. 123).
    URL: `https://gzk.rks-gov.net/ActDetail.aspx?ActID=85269` (checked live HTTP 200; unamended in 2026).
-   - Held Albanian PDF:
+   - Held Albanian PDF (`global/owners/XK/tax-admin-08-l-257.pdf`):
      sha256 `2b8de966a3753629abcb1cab72e2456d3f25a56be79cc0e7e9f7f0ba6400c685`
-   - Held English PDF:
+   - Held English PDF (`global/owners/XK/tax-admin-08-l-257-en.pdf`):
      sha256 `d68c347517a072b7620e11d3b94086e54ea4b8f690b17f59d6850d6e3ee292a8`
-   - Held Serbian PDF:
+   - Held Serbian PDF (`global/owners/XK/tax-admin-08-l-257-sr.pdf`):
      sha256 `1cb3c5962674e9be1d018ea8490d51933f2fb70dbda976608d99b8646753b231`
 2. **Constitutional Court Judgment KO159/24** (published 08.05.2025):
-   - Held PDF:
+   - Held PDF (`global/owners/XK/tax-admin-ko159-24.pdf`):
      sha256 `ff6056614698eba20fc00a3723f705d02e6e536c3686b822f07d1550fc682064`
    - Confirmed: does not alter Arts. 97–110. No ministerial by-law under Art. 110(9) is published on GZK.
 
@@ -221,96 +223,96 @@ structure PenaltyOutcome where
   deriving Repr, Inhabited
 
 private def resolveRoute (j parent : Json) (defaultRoute : String) : String :=
-  let r1 := strField j "settlementMode"
-  let r2 := strField j "reductionRoute"
+  let r1 := TaxKernel.K.«settlementMode».str j
+  let r2 := TaxKernel.K.«reductionRoute».str j
   if r1 != "" then r1
   else if r2 != "" then r2
-  else if boolField j "voluntaryDisclosureBeforeNotice" false then "voluntary_pre_notice"
-  else if boolField j "voluntaryDisclosureAfterNotice" false then "voluntary_post_notice"
-  else if boolField j "lumpSumPayment" false then "lump_sum"
-  else if boolField j "installmentAgreement" false then "installment"
-  else if boolField j "paidWithin15Days" false then "prompt_15d"
-  else if hasKey j "daysToPayPenalty" then "prompt_15d"
+  else if TaxKernel.K.«voluntaryDisclosureBeforeNotice».bool j false then "voluntary_pre_notice"
+  else if TaxKernel.K.«voluntaryDisclosureAfterNotice».bool j false then "voluntary_post_notice"
+  else if TaxKernel.K.«lumpSumPayment».bool j false then "lump_sum"
+  else if TaxKernel.K.«installmentAgreement».bool j false then "installment"
+  else if TaxKernel.K.«paidWithin15Days».bool j false then "prompt_15d"
+  else if TaxKernel.K.«daysToPayPenalty».has j then "prompt_15d"
   else if defaultRoute != "" then defaultRoute
   else
-    let pr1 := strField parent "settlementMode"
-    let pr2 := strField parent "reductionRoute"
+    let pr1 := TaxKernel.K.«settlementMode».str parent
+    let pr2 := TaxKernel.K.«reductionRoute».str parent
     if pr1 != "" then pr1
     else if pr2 != "" then pr2
-    else if boolField parent "voluntaryDisclosureBeforeNotice" false then "voluntary_pre_notice"
-    else if boolField parent "voluntaryDisclosureAfterNotice" false then "voluntary_post_notice"
-    else if boolField parent "lumpSumPayment" false then "lump_sum"
-    else if boolField parent "installmentAgreement" false then "installment"
-    else if boolField parent "paidWithin15Days" false then "prompt_15d"
-    else if hasKey parent "daysToPayPenalty" then "prompt_15d"
+    else if TaxKernel.K.«voluntaryDisclosureBeforeNotice».bool parent false then "voluntary_pre_notice"
+    else if TaxKernel.K.«voluntaryDisclosureAfterNotice».bool parent false then "voluntary_post_notice"
+    else if TaxKernel.K.«lumpSumPayment».bool parent false then "lump_sum"
+    else if TaxKernel.K.«installmentAgreement».bool parent false then "installment"
+    else if TaxKernel.K.«paidWithin15Days».bool parent false then "prompt_15d"
+    else if TaxKernel.K.«daysToPayPenalty».has parent then "prompt_15d"
     else "none"
 
 private def inferArticle (j : Json) (rawArt : String) : String :=
   let b := baseArticle rawArt
   if b != "" then b
-  else if intField j "unpaidWithholdingTax" 0 > 0 || intField j "unpaidContributions" 0 > 0 then "103"
-  else if intField j "levyAmount" 0 > 0 || intField j "setAsideAmount" 0 > 0 then "104"
-  else if intField j "undocumentedGoodsValue" 0 > 0 || intField j "marketValue" 0 > 0 then "109"
-  else if intField j "understatedTax" 0 > 0 || intField j "turnoverUnderstatement" 0 > 0 ||
-          intField j "correctTax" 0 > 0 || intField j "unpaidTax" 0 > 0 then "100"
+  else if TaxKernel.K.«unpaidWithholdingTax».int j 0 > 0 || TaxKernel.K.«unpaidContributions».int j 0 > 0 then "103"
+  else if TaxKernel.K.«levyAmount».int j 0 > 0 || TaxKernel.K.«setAsideAmount».int j 0 > 0 then "104"
+  else if TaxKernel.K.«undocumentedGoodsValue».int j 0 > 0 || TaxKernel.K.«marketValue».int j 0 > 0 then "109"
+  else if TaxKernel.K.«understatedTax».int j 0 > 0 || TaxKernel.K.«turnoverUnderstatement».int j 0 > 0 ||
+          TaxKernel.K.«correctTax».int j 0 > 0 || TaxKernel.K.«unpaidTax».int j 0 > 0 then "100"
   else ""
 
 private def parseItem (j parent : Json) (defaultCat : String) (parentRoute parentCrossRef parentReading parentLang : String) : PenaltyItem :=
   let articleRaw :=
-    if hasKey j "penaltyArticle" then strField j "penaltyArticle"
-    else if hasKey j "article" then strField j "article"
-    else strField parent "penaltyArticle"
+    if TaxKernel.K.«penaltyArticle».has j then TaxKernel.K.«penaltyArticle».str j
+    else if TaxKernel.K.«article».has j then TaxKernel.K.«article».str j
+    else TaxKernel.K.«penaltyArticle».str parent
   let article := inferArticle j articleRaw
   let assessedPenalty :=
-    if hasKey j "assessedPenalty" then max 0 (intField j "assessedPenalty" 0)
-    else if hasKey j "unreducedPenalty" then max 0 (intField j "unreducedPenalty" 0)
+    if TaxKernel.K.«assessedPenalty».has j then max 0 (TaxKernel.K.«assessedPenalty».int j 0)
+    else if TaxKernel.K.«unreducedPenalty».has j then max 0 (TaxKernel.K.«unreducedPenalty».int j 0)
     else 0
-  let correctTax := max 0 (intField j "correctTax" 0)
-  let hasDeclaredTax := hasKey j "declaredTax"
-  let declaredTax := max 0 (intField j "declaredTax" 0)
-  let paidTax := max 0 (intField j "paidTax" 0)
-  let unpaidTax := max 0 (intField j "unpaidTax" 0)
-  let understatedTax := max 0 (intField j "understatedTax" 0)
-  let understatementOver10Pct := boolField j "understatementOver10Pct" false
-  let failedToFile := boolField j "failedToFile" false
-  let turnoverUnderstatement := max 0 (intField j "turnoverUnderstatement" 0)
-  let unpaidWithholdingTax := max 0 (intField j "unpaidWithholdingTax" 0)
-  let unpaidContributions := max 0 (intField j "unpaidContributions" 0)
-  let levyAmount := max 0 (intField j "levyAmount" 0)
-  let setAsideAmount := max 0 (intField j "setAsideAmount" 0)
+  let correctTax := max 0 (TaxKernel.K.«correctTax».int j 0)
+  let hasDeclaredTax := TaxKernel.K.«declaredTax».has j
+  let declaredTax := max 0 (TaxKernel.K.«declaredTax».int j 0)
+  let paidTax := max 0 (TaxKernel.K.«paidTax».int j 0)
+  let unpaidTax := max 0 (TaxKernel.K.«unpaidTax».int j 0)
+  let understatedTax := max 0 (TaxKernel.K.«understatedTax».int j 0)
+  let understatementOver10Pct := TaxKernel.K.«understatementOver10Pct».bool j false
+  let failedToFile := TaxKernel.K.«failedToFile».bool j false
+  let turnoverUnderstatement := max 0 (TaxKernel.K.«turnoverUnderstatement».int j 0)
+  let unpaidWithholdingTax := max 0 (TaxKernel.K.«unpaidWithholdingTax».int j 0)
+  let unpaidContributions := max 0 (TaxKernel.K.«unpaidContributions».int j 0)
+  let levyAmount := max 0 (TaxKernel.K.«levyAmount».int j 0)
+  let setAsideAmount := max 0 (TaxKernel.K.«setAsideAmount».int j 0)
   let undocumentedGoodsValue :=
-    if hasKey j "undocumentedGoodsValue" then max 0 (intField j "undocumentedGoodsValue" 0)
-    else max 0 (intField j "marketValue" 0)
+    if TaxKernel.K.«undocumentedGoodsValue».has j then max 0 (TaxKernel.K.«undocumentedGoodsValue».int j 0)
+    else max 0 (TaxKernel.K.«marketValue».int j 0)
   let taxpayerCategory :=
-    let c := strField j "taxpayerCategory"
+    let c := TaxKernel.K.«taxpayerCategory».str j
     if c != "" then c else defaultCat
-  let unfiledDeclarations := max 0 (intField j "unfiledDeclarations" 1)
-  let resultsInTaxLiability := boolField j "resultsInTaxLiability" true
+  let unfiledDeclarations := max 0 (TaxKernel.K.«unfiledDeclarations».int j 1)
+  let resultsInTaxLiability := TaxKernel.K.«resultsInTaxLiability».bool j true
   let route := resolveRoute j parent parentRoute
-  let hasDaysToPay := hasKey j "daysToPayPenalty" || hasKey parent "daysToPayPenalty"
+  let hasDaysToPay := TaxKernel.K.«daysToPayPenalty».has j || TaxKernel.K.«daysToPayPenalty».has parent
   let daysToPayPenalty :=
-    if hasKey j "daysToPayPenalty" then intField j "daysToPayPenalty" 15
-    else if hasKey parent "daysToPayPenalty" then intField parent "daysToPayPenalty" 15
+    if TaxKernel.K.«daysToPayPenalty».has j then TaxKernel.K.«daysToPayPenalty».int j 15
+    else if TaxKernel.K.«daysToPayPenalty».has parent then TaxKernel.K.«daysToPayPenalty».int parent 15
     else 15
-  let hasUnpaidTaxLiability := boolField j "hasUnpaidTaxLiability" (boolField parent "hasUnpaidTaxLiability" true)
-  let interestPaid := boolField j "interestPaid" (boolField parent "interestPaid" true)
-  let writtenAgreement := boolField j "writtenAgreement" (boolField parent "writtenAgreement" true)
+  let hasUnpaidTaxLiability := TaxKernel.K.«hasUnpaidTaxLiability».bool j (TaxKernel.K.«hasUnpaidTaxLiability».bool parent true)
+  let interestPaid := TaxKernel.K.«interestPaid».bool j (TaxKernel.K.«interestPaid».bool parent true)
+  let writtenAgreement := TaxKernel.K.«writtenAgreement».bool j (TaxKernel.K.«writtenAgreement».bool parent true)
   let installments :=
-    if hasKey j "installments" then intField j "installments" 2
-    else intField parent "installments" 2
-  let agreementTermsFulfilled := boolField j "agreementTermsFulfilled" (boolField parent "agreementTermsFulfilled" true)
-  let otherTaxesTimely := boolField j "otherTaxesTimely" (boolField parent "otherTaxesTimely" true)
+    if TaxKernel.K.«installments».has j then TaxKernel.K.«installments».int j 2
+    else TaxKernel.K.«installments».int parent 2
+  let agreementTermsFulfilled := TaxKernel.K.«agreementTermsFulfilled».bool j (TaxKernel.K.«agreementTermsFulfilled».bool parent true)
+  let otherTaxesTimely := TaxKernel.K.«otherTaxesTimely».bool j (TaxKernel.K.«otherTaxesTimely».bool parent true)
   let crossRefMode :=
-    let m := strField j "crossRefMode"
+    let m := TaxKernel.K.«crossRefMode».str j
     if m != "" then m else parentCrossRef
   let reductionReading :=
-    let r := strField j "reductionReading"
+    let r := TaxKernel.K.«reductionReading».str j
     if r != "" then r else parentReading
   let textLanguage :=
-    let l := strField j "textLanguage"
+    let l := TaxKernel.K.«textLanguage».str j
     if l != "" then l else parentLang
-  let discretionaryReliefRequested := boolField j "discretionaryReliefRequested" (boolField parent "discretionaryReliefRequested" false)
-  let officialMisconductReported := boolField j "officialMisconductReported" (boolField parent "officialMisconductReported" false)
+  let discretionaryReliefRequested := TaxKernel.K.«discretionaryReliefRequested».bool j (TaxKernel.K.«discretionaryReliefRequested».bool parent false)
+  let officialMisconductReported := TaxKernel.K.«officialMisconductReported».bool j (TaxKernel.K.«officialMisconductReported».bool parent false)
   { articleRaw, article, assessedPenalty, correctTax, declaredTax, hasDeclaredTax, paidTax, unpaidTax,
     understatedTax, understatementOver10Pct, failedToFile, turnoverUnderstatement,
     unpaidWithholdingTax, unpaidContributions, levyAmount, setAsideAmount, undocumentedGoodsValue,
@@ -320,31 +322,31 @@ private def parseItem (j parent : Json) (defaultCat : String) (parentRoute paren
     discretionaryReliefRequested, officialMisconductReported }
 
 private def hasActivationKey (j : Json) : Bool :=
-  !((arrField j "adminPenalties").isEmpty) ||
-  boolField j "adminPenalty" false ||
-  intField j "assessedPenalty" 0 > 0 ||
-  intField j "unreducedPenalty" 0 > 0 ||
-  strField j "penaltyArticle" != "" ||
-  intField j "unpaidTax" 0 > 0 ||
-  intField j "understatedTax" 0 > 0 ||
-  intField j "turnoverUnderstatement" 0 > 0 ||
-  intField j "unpaidWithholdingTax" 0 > 0 ||
-  intField j "unpaidContributions" 0 > 0 ||
-  intField j "levyAmount" 0 > 0 ||
-  intField j "setAsideAmount" 0 > 0 ||
-  intField j "undocumentedGoodsValue" 0 > 0 ||
-  strField j "settlementMode" != "" ||
-  strField j "reductionRoute" != "" ||
-  boolField j "lumpSumPayment" false ||
-  boolField j "installmentAgreement" false ||
-  boolField j "paidWithin15Days" false ||
-  boolField j "voluntaryDisclosureBeforeNotice" false ||
-  boolField j "voluntaryDisclosureAfterNotice" false ||
-  boolField j "discretionaryReliefRequested" false ||
-  boolField j "officialMisconductReported" false
+  !((TaxKernel.K.«adminPenalties».arr j).isEmpty) ||
+  TaxKernel.K.«adminPenalty».bool j false ||
+  TaxKernel.K.«assessedPenalty».int j 0 > 0 ||
+  TaxKernel.K.«unreducedPenalty».int j 0 > 0 ||
+  TaxKernel.K.«penaltyArticle».str j != "" ||
+  TaxKernel.K.«unpaidTax».int j 0 > 0 ||
+  TaxKernel.K.«understatedTax».int j 0 > 0 ||
+  TaxKernel.K.«turnoverUnderstatement».int j 0 > 0 ||
+  TaxKernel.K.«unpaidWithholdingTax».int j 0 > 0 ||
+  TaxKernel.K.«unpaidContributions».int j 0 > 0 ||
+  TaxKernel.K.«levyAmount».int j 0 > 0 ||
+  TaxKernel.K.«setAsideAmount».int j 0 > 0 ||
+  TaxKernel.K.«undocumentedGoodsValue».int j 0 > 0 ||
+  TaxKernel.K.«settlementMode».str j != "" ||
+  TaxKernel.K.«reductionRoute».str j != "" ||
+  TaxKernel.K.«lumpSumPayment».bool j false ||
+  TaxKernel.K.«installmentAgreement».bool j false ||
+  TaxKernel.K.«paidWithin15Days».bool j false ||
+  TaxKernel.K.«voluntaryDisclosureBeforeNotice».bool j false ||
+  TaxKernel.K.«voluntaryDisclosureAfterNotice».bool j false ||
+  TaxKernel.K.«discretionaryReliefRequested».bool j false ||
+  TaxKernel.K.«officialMisconductReported».bool j false
 
 def readInput (g : CanonGlobal) : PenaltyInput :=
-  let comp := if g.entity == .company then g.raw.getObjValD "company" else Json.null
+  let comp := if g.entity == .company then g.raw.getObjValD TaxKernel.K.«company».name else Json.null
   let p := if g.entity == .company then comp else g.raw
   let s := g.raw
   let active := hasActivationKey p || hasActivationKey s
@@ -623,15 +625,18 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
     company := { profit := 50000 }, raw := raw }
 
 -- 1. Inactive on bare XK_pen110 (no penalty keys)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalCharge (mkPenCompany [])).isNone
 
 -- 2. Art. 100(1.1) boundary: 10% exact understatement (correctTax=10000, declaredTax=9000 -> diff=1000 -> 15% = 150)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "100"), ("correctTax", Json.num 10000), ("declaredTax", Json.num 9000)]) with
   | some (c, _, _) => c.gross == 150 && c.credit == 0 && c.due == 150
   | none => false
 
 -- 3. Art. 100(1.2) boundary: >10% understatement (correctTax=10000, declaredTax=8999 -> diff=1001 -> 25% = 250)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "100"), ("correctTax", Json.num 10000), ("declaredTax", Json.num 8999)]) with
   | some (c, _, _) => c.gross == 250 && c.credit == 0 && c.due == 250
@@ -639,6 +644,7 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
 
 -- 4. Art. 103 WHT penalty (25% of 40,000 = 10,000) + Art. 110(3) literal lump sum:
 --    Literal art. 110(3) excludes art. 104 (not art. 103) -> reduced to 30% (3,000 due, 7,000 relief)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "103"), ("unpaidWithholdingTax", Json.num 40000),
     ("settlementMode", Json.str "lump_sum")]) with
@@ -646,13 +652,39 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
   | none => false
 
 -- 5. Same Art. 103 penalty under Art. 110(3) harmonized_103: excluded -> 10,000 due, 0 relief
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "103"), ("unpaidWithholdingTax", Json.num 40000),
     ("settlementMode", Json.str "lump_sum"), ("crossRefMode", Json.str "harmonized_103")]) with
   | some (c, _, _) => c.gross == 10000 && c.credit == 0 && c.due == 10000
   | none => false
 
+-- 5a. Where the art. 110(3) readings part (readings.json XK-1): the same penalty under the alternative 'reduced_by'
+--     reading -> 70 % payable (7,000 due, 3,000 relief) against the default 'reduced_to' 3,000 due (guard 4)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard match evalCharge (mkPenCompany [
+    ("penaltyArticle", Json.str "103"), ("unpaidWithholdingTax", Json.num 40000),
+    ("settlementMode", Json.str "lump_sum"), ("reductionReading", Json.str "reduced_by")]) with
+  | some (c, _, _) => c.gross == 10000 && c.credit == 3000 && c.due == 7000
+  | none => false
+
+-- 5b. Where the language readings part (readings.json XK-3): interest not paid with the lump sum; the Albanian/Serbian
+--     text requires it (no art. 110(3) relief, 10,000 due), the English text does not (3,000 due)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard match evalCharge (mkPenCompany [
+    ("penaltyArticle", Json.str "103"), ("unpaidWithholdingTax", Json.num 40000),
+    ("settlementMode", Json.str "lump_sum"), ("interestPaid", Json.bool false)]) with
+  | some (c, _, _) => c.gross == 10000 && c.credit == 0 && c.due == 10000
+  | none => false
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard match evalCharge (mkPenCompany [
+    ("penaltyArticle", Json.str "103"), ("unpaidWithholdingTax", Json.num 40000),
+    ("settlementMode", Json.str "lump_sum"), ("interestPaid", Json.bool false), ("textLanguage", Json.str "en")]) with
+  | some (c, _, _) => c.gross == 10000 && c.credit == 7000 && c.due == 3000
+  | none => false
+
 -- 6. Same Art. 103 penalty under Art. 110(4) installment agreement: excluded -> 10,000 due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "103"), ("unpaidWithholdingTax", Json.num 40000),
     ("settlementMode", Json.str "installment")]) with
@@ -660,6 +692,7 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
   | none => false
 
 -- 7. Same Art. 103 penalty under Art. 110(7) 15-day payment: excluded -> 10,000 due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "103"), ("unpaidWithholdingTax", Json.num 40000),
     ("settlementMode", Json.str "prompt_15d"), ("daysToPayPenalty", Json.num 10)]) with
@@ -668,6 +701,7 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
 
 -- 8. Art. 104(1) levy penalty (50% of 20,000 = 10,000):
 --    Art. 110(3) literal excludes art. 104 -> 10,000 due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "104"), ("levyAmount", Json.num 20000),
     ("settlementMode", Json.str "lump_sum")]) with
@@ -676,6 +710,7 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
 
 -- 9. Art. 104(1) levy penalty under Art. 110(4) installment agreement:
 --    Art. 110(4) excludes art. 103 (NOT art. 104) -> reduced to 50% (5,000 due, 5,000 relief)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "104"), ("levyAmount", Json.num 20000),
     ("settlementMode", Json.str "installment")]) with
@@ -683,6 +718,7 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
   | none => false
 
 -- 10. Art. 104(2) set-aside penalty (100% of 10,000 = 10,000) under Art. 110(7) within 15 days -> 5,000 due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "104(2)"), ("setAsideAmount", Json.num 10000),
     ("settlementMode", Json.str "prompt_15d"), ("daysToPayPenalty", Json.num 15)]) with
@@ -690,6 +726,7 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
   | none => false
 
 -- 11. Art. 110(7) day 16 boundary: no reduction -> 10,000 due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "104(2)"), ("setAsideAmount", Json.num 10000),
     ("settlementMode", Json.str "prompt_15d"), ("daysToPayPenalty", Json.num 16)]) with
@@ -697,6 +734,7 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
   | none => false
 
 -- 12. Art. 110(3) reduced_by reading (70% payable / 30% relief)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "100"), ("unpaidTax", Json.num 40000),
     ("settlementMode", Json.str "lump_sum"), ("reductionReading", Json.str "reduced_by")]) with
@@ -704,12 +742,14 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
   | none => false
 
 -- 13. Art. 110(3) unpaid interest: denied under SQ/SR, allowed under EN
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "100"), ("unpaidTax", Json.num 40000),
     ("settlementMode", Json.str "lump_sum"), ("interestPaid", Json.bool false)]) with
   | some (c, _, _) => c.gross == 10000 && c.credit == 0 && c.due == 10000
   | none => false
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "100"), ("unpaidTax", Json.num 40000),
     ("settlementMode", Json.str "lump_sum"), ("interestPaid", Json.bool false),
@@ -718,12 +758,14 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
   | none => false
 
 -- 14. Art. 110(4) single installment: denied under SQ/SR, allowed under EN; otherTaxesTimely=false denies
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "100"), ("unpaidTax", Json.num 40000),
     ("settlementMode", Json.str "installment"), ("installments", Json.num 1)]) with
   | some (c, _, _) => c.gross == 10000 && c.credit == 0 && c.due == 10000
   | none => false
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "100"), ("unpaidTax", Json.num 40000),
     ("settlementMode", Json.str "installment"), ("installments", Json.num 1),
@@ -731,6 +773,7 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
   | some (c, _, _) => c.gross == 10000 && c.credit == 5000 && c.due == 5000
   | none => false
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "100"), ("unpaidTax", Json.num 40000),
     ("settlementMode", Json.str "installment"), ("otherTaxesTimely", Json.bool false)]) with
@@ -738,12 +781,14 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
   | none => false
 
 -- 15. Art. 110(1) voluntary disclosure before notice: 25% payable on Art. 100, excluded on Art. 109
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "100"), ("unpaidTax", Json.num 40000),
     ("settlementMode", Json.str "voluntary_pre_notice")]) with
   | some (c, _, _) => c.gross == 10000 && c.credit == 7500 && c.due == 2500
   | none => false
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "109"), ("undocumentedGoodsValue", Json.num 10000),
     ("settlementMode", Json.str "voluntary_pre_notice")]) with
@@ -751,6 +796,7 @@ private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=
   | none => false
 
 -- 16. Art. 99(1.2) legal entity non-filing (2 returns * 150 = 300) + Art. 110(7) 15-day -> 150 due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalCharge (mkPenCompany [
     ("penaltyArticle", Json.str "99"), ("unfiledDeclarations", Json.num 2),
     ("settlementMode", Json.str "prompt_15d")]) with

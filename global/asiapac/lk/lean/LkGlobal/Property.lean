@@ -1,4 +1,6 @@
 import LkGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Sri Lanka 2025-2026: stamp duty on transfer of immovable property (4400, Western Province); recurrent rates not modelled (4100)
@@ -6,7 +8,7 @@ import LkGlobal.Pit
 Sub-national level and place: Provincial Council — Western Province (districts of Colombo, Gampaha and Kalutara; reference
 province when no province is stated; other provinces emit no charge and an `unsupported` line).
 
-Official primary sources:
+Official primary sources (held in `global/owners/LK/sources/`):
 1. Inland Revenue Department, "Stamp Duty (SD)", `https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/StampDuty.aspx?menuid=1209`
    (last updated 15-07-2026; `ird_stamp_duty_1209.html`, sha256 `e9ad10a869037f8db70075d9b612f40663ece887037a2ca640471b89857ed565`),
    and Provincial Councils (Transfer of Stamp Duty) Act, No. 13 of 2011 (`pc_transfer_stamp_duty_act_13_2011.pdf`, sha256
@@ -71,12 +73,12 @@ def wpTransferDuty (b : Int) : Int :=
   if u ≤ 1000 then 3 * u else 3000 + 4 * (u - 1000)
 
 def wpTransferApplies (g : CanonGlobal) (p : Purchase) (i : Nat) : Bool :=
-  let j := (arrField g.raw "purchases").getD i Lean.Json.null
+  let j := (TaxKernel.K.«purchases».arr g.raw).getD i Lean.Json.null
   isImmovableKind p.kind &&
     (p.region == "" || isWesternProvince p.region) &&
     0 ≤ transferBase p &&
-    !boolField j "lkGovernmentTransferExempt" && !boolField g.raw "lkGovernmentTransferExempt" &&
-    !boolField j "lkFiduciaryOrMatrimonialTransferExempt" && !boolField g.raw "lkFiduciaryOrMatrimonialTransferExempt"
+    !TaxKernel.K.«lkGovernmentTransferExempt».bool j && !TaxKernel.K.«lkGovernmentTransferExempt».bool g.raw &&
+    !TaxKernel.K.«lkFiduciaryOrMatrimonialTransferExempt».bool j && !TaxKernel.K.«lkFiduciaryOrMatrimonialTransferExempt».bool g.raw
 
 def wpTransferStatute : String :=
   "Financial Statute of the Western Province No. 06 of 1990 ss. 37 (a), 39, 48 (1), 51 (a), 75, 77 (1) (a); Gazette Extraordinary No. 637/8 of 20.11.1990 Schedule Item 3 (a) (3 % up to Rs. 100,000, 4 % above, per Rs. 100 or part thereof)"
@@ -111,6 +113,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
         ["4400 Western Province stamp duty: Assessor open-market valuation (ss. 48, 75) approximated by max(price, assessed); s. 39 Government exemptions, Gazette 637/8 Item 3 (a) executor/trustee/matrimonial exclusions, Item 1 exchanges, s. 50 lot-splitting and Land (Restrictions on Alienation) Act No. 38 of 2014 ss. 2-3 non-citizen freehold land restrictions not tested unless supplied"]
       else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.length == 0
 #guard wpTransferDuty 0 == 0
 #guard wpTransferDuty 1 == 3

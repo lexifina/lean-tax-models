@@ -1,10 +1,10 @@
 import AdGlobal.Pit
 
 /-!
-# AD 2025: Wealth family not reached (incomplete)
+# AD 2025: Wealth family not reached (grade C)
 
-* 4300 Inheritance and gift tax (no inheritance tax recorded (absence not cited)): tried not read; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
-* 4200 Net wealth tax (no net wealth tax recorded (absence not cited)): tried not read; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
+* 4300 Inheritance and gift tax (no inheritance tax recorded (absence not cited)): tried not read in the P6 pass; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
+* 4200 Net wealth tax (no net wealth tax recorded (absence not cited)): tried not read in the P6 pass; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
 -/
 
 namespace AdGlobal.Wealth

@@ -1,8 +1,8 @@
 name = "KgGlobal"
 version = "0.1.0"
-defaultTargets = ["KgGlobal", "kgglobal"]
+defaultTargets = ["KgGlobal", "kgglobal", "KgTax"]  # KgTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); KgTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); KgTax = the 1.x model, vendored from world/B05-former-ussr/kg/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

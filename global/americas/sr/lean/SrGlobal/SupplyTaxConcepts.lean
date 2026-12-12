@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Factual supply classification and per-sale consumption-tax adjustments
@@ -22,12 +24,12 @@ Shared R8 concept layer. Country provisions and official URLs are recorded in
 namespace SrGlobal.SupplyTaxConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
-def saleJs (g : CanonGlobal) : List Json := (arrField (companyJ g) "sales").toList
-def consumptionJs (g : CanonGlobal) : List Json := (arrField g.raw "consumption").toList
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
+def saleJs (g : CanonGlobal) : List Json := (TaxKernel.K.«sales».arr (companyJ g)).toList
+def consumptionJs (g : CanonGlobal) : List Json := (TaxKernel.K.«consumption».arr g.raw).toList
 
 def factualSupply (s : Supply) (j : Json) : Supply :=
-  match strField j "supplyCategory" with
+  match TaxKernel.K.«supplyCategory».str j with
   | "healthInsurance" => { s with good := .insurance, exported := false }
   | "childcare" => { s with good := .education, exported := false }
   | "exportedGoods" | "exportedService" => { s with exported := true }
@@ -40,9 +42,9 @@ def factualSupply (s : Supply) (j : Json) : Supply :=
 
 def classedSupply (s : Supply) (j : Json) : Supply :=
   let s := factualSupply s j
-  let taxable := intField j "consumptionTaxBase" (-1)
+  let taxable := TaxKernel.K.«consumptionTaxBase».int j (-1)
   let s := if taxable >= 0 then { s with net := taxable } else s
-  match strField j "consumptionTaxTreatment" with
+  match TaxKernel.K.«consumptionTaxTreatment».str j with
   | "standard" => { s with good := .other, exported := false }
   | "lower1" => { s with good := .water, exported := false }
   | "lower2" => { s with good := .other, exported := false }
@@ -52,7 +54,7 @@ def classedSupply (s : Supply) (j : Json) : Supply :=
   | _ => s
 
 def classedSpend (s : Spend) (j : Json) : Spend :=
-  let s := match strField j "supplyCategory" with
+  let s := match TaxKernel.K.«supplyCategory».str j with
     | "healthInsurance" => { s with good := .insurance }
     | "childcare" => { s with good := .education }
     | "residentialLease" => { s with good := .rent }
@@ -61,9 +63,9 @@ def classedSpend (s : Spend) (j : Json) : Spend :=
     | "publicPassengerTransport" => { s with good := .transport }
     | "food" => { s with good := .food }
     | _ => s
-  let taxable := intField j "consumptionTaxBase" (-1)
+  let taxable := TaxKernel.K.«consumptionTaxBase».int j (-1)
   let s := if taxable >= 0 then { s with amount := taxable } else s
-  match strField j "consumptionTaxTreatment" with
+  match TaxKernel.K.«consumptionTaxTreatment».str j with
   | "standard" => { s with good := .other }
   | "lower1" => { s with good := .water }
   | "lower2" => { s with good := .other }
@@ -81,8 +83,8 @@ def alignSpend : List Spend -> List Json -> List Spend
   | ss, _ => ss
 
 def lineActive (j : Json) : Bool :=
-  strField j "supplyCategory" != "" || strField j "consumptionTaxTreatment" != "" ||
-    intField j "consumptionTaxBase" (-1) >= 0
+  TaxKernel.K.«supplyCategory».str j != "" || TaxKernel.K.«consumptionTaxTreatment».str j != "" ||
+    TaxKernel.K.«consumptionTaxBase».int j (-1) >= 0
 
 def active (g : CanonGlobal) : Bool :=
   (g.entity == .company && (saleJs g).any lineActive) || (consumptionJs g).any lineActive
@@ -101,7 +103,7 @@ bears. A family that books other headings beside VAT therefore keeps every non-V
 the determination; only its VAT / sales-tax charges come from the adjusted record. The factual `supplyCategory` affects the VAT or sales-tax calculation only. -/
 def factOnly (j : Json) : Json :=
   match j with
-  | .obj _ => (j.setObjVal! "consumptionTaxTreatment" (Json.str "")).setObjVal! "consumptionTaxBase" (toJson (-1 : Int))
+  | .obj _ => (j.setObjVal! TaxKernel.K.«consumptionTaxTreatment».name (Json.str "")).setObjVal! TaxKernel.K.«consumptionTaxBase».name (toJson (-1 : Int))
   | _ => j
 
 def factual (g : CanonGlobal) : CanonGlobal :=
@@ -135,6 +137,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
 def dated (d : DatedModel) : DatedModel :=
   { base := wrap d.base, years := d.years.map wrap }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard active { id := "absent", entity := .company, household := { id := "absent" }, raw := json% {"company": {"sales": [{"good": "other", "net": 1}]}} } == false
 #guard active { id := "present", entity := .company, household := { id := "present" }, raw := json% {"company": {"sales": [{"good": "other", "net": 1, "consumptionTaxTreatment": "exempt"}]}} } == true
 

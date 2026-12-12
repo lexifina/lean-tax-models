@@ -4,7 +4,7 @@ import DeGlobal.Y2026.PitLine
 /-! # Germany 2026: 1100 Veräußerungsgewinne stacked on the 2026 PIT
 
 EStG § 20 (2), § 23, § 32d (1) 25 % and § 20 (9) Sparer-Pauschbetrag 1 000 unchanged in the 2026 text (research
-de.json entry 2, germany-law bund/gesetze/estg at HEAD); the family prices the gains as the 2025 one does but
+de.json entry 2, germany-law bund/gesetze/estg at HEAD, grade A); the family prices the gains as the 2025 one does but
 on the 2026 PIT (`pitLine26`: tariff 2026, Grundfreibetrag 12 348, SolZ Freigrenze 20 350 / 40 700), as PATTERN.md § 2
 requires for a stacked family. -/
 

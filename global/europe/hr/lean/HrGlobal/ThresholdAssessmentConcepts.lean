@@ -1,5 +1,7 @@
 import HrGlobal.Model
 import TaxKernel.Global2.Benefits
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Statutory threshold assessment income
 
@@ -12,7 +14,7 @@ strictly neutral.  Sources and generic probes are recorded under blockers/R8.
 namespace HrGlobal.ThresholdAssessmentConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def amount (g : CanonGlobal) : Int := intField g.household.raw "thresholdAssessmentIncome"
+def amount (g : CanonGlobal) : Int := TaxKernel.K.«thresholdAssessmentIncome».int g.household.raw
 def present (g : CanonGlobal) : Bool := amount g > 0
 def round100 (x : Int) : Int := divR .halfUp x 100
 

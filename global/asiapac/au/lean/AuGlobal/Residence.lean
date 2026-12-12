@@ -1,11 +1,13 @@
 import TaxKernel.Global
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # AU: a non-resident adult (`household.adults[0].resident = false`), income years from 2024-25 (G-gfr2-AU)
 
 The model computes every household as an Australian resident. For a foreign resident the law charges otherwise
-(Federal Register of Legislation compilations in force 1 July 2026):
+(Federal Register of Legislation compilations in force 1 July 2026, held as `exchange/law/AU/`):
 * Income Tax Rates Act 1986 Sch. 7 Part II cl. 1: "Tax rates for non-resident taxpayers for the 2024-25 year of income
   or a later year of income ... 1 does not exceed $135,000 The second resident personal tax rate 2 exceeds $135,000 but
   does not exceed $190,000 The third resident personal tax rate 3 exceeds $190,000 45%": 30 % from the first dollar
@@ -32,32 +34,32 @@ tax lines (1100) the model computed are reversed in one line and the non-residen
 namespace AuGlobal.Residence
 open TaxKernel TaxKernel.Global Lean
 
-def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
+def adult0 (hh : Json) : Json := (TaxKernel.K.«adults».arr hh).toList.getD 0 Json.null
 
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 && !(boolField (adult0 hh) "resident" true)
+  (TaxKernel.K.«adults».arr hh).size == 1 && !(TaxKernel.K.«resident».bool (adult0 hh) true)
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
-  if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"
+  if (TaxKernel.K.«incomes».arr g.raw).size > 0 then TaxKernel.K.«incomes».arr g.raw else TaxKernel.K.«incomes».arr g.household.raw
 
 def kindOf (j : Json) : String :=
-  match strField j "kind" with
+  match TaxKernel.K.«kind».str j with
   | "dividends" => "dividend" | "rentalIncome" => "rent" | s => s
 
-def foreignRec (j : Json) : Bool := boolField j "foreign" false || !(boolField j "payerResident" true)
+def foreignRec (j : Json) : Bool := TaxKernel.K.«foreign».bool j false || !(TaxKernel.K.«payerResident».bool j true)
 
 def payerFacts (g : CanonGlobal) (k : String) : Json :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with | .ok f => f | _ => Json.null)
   | _ => Json.null
 
 def inScope (g : CanonGlobal) : Bool :=
   let h := g.household.raw
   let a := adult0 h
-  g.entity == .household && nonResAdult h && (arrField h "children").size == 0 &&
-    intField a "selfEmployment" == 0 && intField a "pension" == 0 && g.household.capitalGains == 0 &&
-    intField h "charitable" == 0 && intField h "pensionContributions" == 0 && g.disposals.isEmpty &&
-    !(boolField a "helpDebt" false) &&
+  g.entity == .household && nonResAdult h && (TaxKernel.K.«children».arr h).size == 0 &&
+    TaxKernel.K.«selfEmployment».int a == 0 && TaxKernel.K.«pension».int a == 0 && g.household.capitalGains == 0 &&
+    TaxKernel.K.«charitable».int h == 0 && TaxKernel.K.«pensionContributions».int h == 0 && g.disposals.isEmpty &&
+    !(TaxKernel.K.«helpDebt».bool a false) &&
     (incomeRecs g).all (fun j => ["dividend", "interest", "rent"].contains (kindOf j))
 
 /-- The franked part of a dividend `d` (the model's convention, see the module doc); `rate` in basis points. -/
@@ -73,14 +75,14 @@ def jInt? (j : Json) (k : String) : Option Int :=
 def amounts (g : CanonGlobal) : Int × Int × Int :=
   let h := g.household
   let hr := h.raw
-  let rate := intField (adult0 hr) "frankingRate" (intField hr "frankingRate" 3000)
+  let rate := TaxKernel.K.«frankingRate».int (adult0 hr) (TaxKernel.K.«frankingRate».int hr 3000)
   let dA := if foreignRec (payerFacts g "dividends") then 0 else pos h.dividends
   let unfA := dA - frankedPart dA rate (jInt? hr "frankingCredit")
   let rs := (incomeRecs g).toList.filter (fun j => !foreignRec j)
   let unfR := isum ((rs.filter (fun j => kindOf j == "dividend")).map fun j =>
-    let d := pos (intField j "amount")
-    d - frankedPart d (intField j "frankingRate" rate) (jInt? j "frankingCredit"))
-  let sumK := fun (k : String) => isum ((rs.filter (fun j => kindOf j == k)).map (fun j => pos (intField j "amount")))
+    let d := pos (TaxKernel.K.«amount».int j)
+    d - frankedPart d (TaxKernel.K.«frankingRate».int j rate) (jInt? j "frankingCredit"))
+  let sumK := fun (k : String) => isum ((rs.filter (fun j => kindOf j == k)).map (fun j => pos (TaxKernel.K.«amount».int j)))
   (unfA + unfR,
    (if foreignRec (payerFacts g "interest") then 0 else pos h.interest) + sumK "interest",
    pos h.rentalIncome + sumK "rent")
@@ -90,10 +92,11 @@ def nrScale (ti0 : Int) : Int :=
   let ti := pos ti0
   (30 * min ti 135000 + 37 * (pos (min ti 190000 - 135000)) + 45 * pos (ti - 190000)) / 100
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nrScale 130409 = 39122 ∧ nrScale 200000 = 40500 + 20350 + 4500
 
 def nrCharges (g : CanonGlobal) : List Charge :=
-  let w := pos (intField (adult0 g.household.raw) "wages")
+  let w := pos (TaxKernel.K.«wages».int (adult0 g.household.raw))
   let (u, i, r) := amounts g
   [flatCharge .pit "Income tax, foreign resident rates (wages and rent; no tax-free threshold)" (nrScale (w + r))
      (base := w + r) (statute := "Income Tax Rates Act 1986 Sch. 7 Part II cl. 1"),

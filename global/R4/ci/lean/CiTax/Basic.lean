@@ -1,4 +1,6 @@
 import CiTax.Params
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Côte d'Ivoire 2025: impôt sur les traitements, salaires, pensions et rentes viagères (ITS), IRVM, CNPS
@@ -63,11 +65,23 @@ def businessTax (se rev : Int) (goods : Bool) : Int :=
   else if turn ≤ 200000000 then divR .down (turn * 600) BP
   else max (pos se / 1000 * 1000 * 25 / 100) (min 35000000 (max 3000000 (divR .down (turn * 50) BP)))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard businessTax 20000000 0 false = 1000000 ∧ businessTax 20000000 0 true = 800000 ∧ businessTax 4000000 0 false = 0
 #guard businessTax 30000000 100000000 false = 6000000 ∧ businessTax 300000000 0 false = 75000000
 #guard businessTax (-5000000) 400000000 false = 3000000 ∧ businessTax 0 0 false = 0
 
-def out (c : Canon) : Out :=
+/-- Art. 120 2° gives the parts of "the" taxpayer ("Marié sans enfant à charge 2") without saying how two married
+earners share them (readings.json CI-1):
+* `eachSpouse` (default): each married spouse with pay is "marié" (2 parts), the children counted by the higher-paid;
+* `oneSpouse`: only the higher-paid spouse takes the married parts and the children; the other is taxed on 1 part.
+No DGI statement on the point was found (search 2026-12-11): open. -/
+inductive RicfReading where
+  | eachSpouse
+  | oneSpouse
+  deriving Repr, DecidableEq
+
+/-- The household's taxes under reading `r` of art. 120 2°. -/
+def outR (r : RicfReading) (c : Canon) : Out :=
   let kids : Int := c.childrenUnder childAgeLimit
   -- CGI 2025/2026 art. 120(2): « Marié sans enfant à charge 2 »; the spouse need not have a separate income record.
   -- DGI-linked CGI https://cgici.com/V2025/page-326.html SHA-256 322ea001ca62f33f73c2338d320ea802b28e18bcd0bc17f3b2e291d4f793bce1;
@@ -78,13 +92,13 @@ def out (c : Canon) : Out :=
   let idxTop := (ws.findIdx? (· == top)).getD 0
   let its := sumInts ((c.adults.zipIdx).map fun (a, i) =>
     if a.wages ≤ 0 && a.pension ≤ 0 then 0 else
-    itsYear (halfParts married (if i == idxTop then kids else 0)) a.wages a.pension
+    itsYear (halfParts (married && (r == .eachSpouse || i == idxTop)) (if i == idxTop then kids else 0)) a.wages a.pension
       (a.age > 70 && a.pension > 0 && a.wages ≤ 0))
   let divT := divR .down (pos c.dividends * dividendRate) BP
-  let raws := (arrField c.raw "adults").toList
+  let raws := (TaxKernel.K.«adults».arr c.raw).toList
   let bus := sumInts ((c.adults.zipIdx).map fun (a, i) =>
     let j := raws.getD i Lean.Json.null
-    businessTax a.selfEmployment (intField j "businessRevenue") (match j.getObjVal? "businessActivity" with | .ok (.str s) => s == "goods" | _ => false))
+    businessTax a.selfEmployment (TaxKernel.K.«businessRevenue».int j) (match j.getObjVal? TaxKernel.K.«businessActivity».name with | .ok (.str s) => s == "goods" | _ => false))
   let soc := sumInts (ws.map cnpsYear)
   let unsup :=
     (if c.interest != 0 then ["interest: impôt sur le revenu des créances (CGI chapter on IRC) not read; not taxed here"] else []) ++
@@ -98,6 +112,9 @@ def out (c : Canon) : Out :=
                 Out.d "taxableIncome" (sumInts (c.adults.map fun a => pos a.wages)),
                 Out.dStr "note" "CGI art. 119 bis monthly barème on gross pay, RICF art. 120 by parts (Ord. 2023-719); IRVM 17 % (LF 2025 art. 37); CNPS 6,3 %"])
     (unsupported := unsup)
+
+/-- The model: art. 120 2° under its default reading. -/
+def out (c : Canon) : Out := outR .eachSpouse c
 
 def country : Country :=
   { code := "CI", name := "Côte d'Ivoire (ITS, IRVM, CNPS)", currency := "XOF", year := "2025", compute := out }

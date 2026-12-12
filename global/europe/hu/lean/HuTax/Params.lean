@@ -3,13 +3,14 @@ import TaxKernel
 /-!
 # Hungary 2025: parameters, each with its source
 
-Statute copies (net.jogtar.hu, Wolters Kluwer's free consolidated text, versioned by `timeshift`) are in `central/hu/refs/jogtar/`:
+Statute copies (net.jogtar.hu, Wolters Kluwer's free consolidated text, versioned by `timeshift`; njt.hu refused
+connections from both of our hosts on 2026-11-19) are in `central/hu/refs/jogtar/`:
 * Szja tv. = 1995. évi CXVII. törvény a személyi jövedelemadóról: versions 2024.I.1, 2025.I.1, 2025.I.2-II.28,
-  2025.VII.1-VII.19, 2025.X.1-X.27, 2026.X.1;
+  2025.VII.1-VII.19, 2025.X.1-X.27, 2026.X.1 (`szja_*.txt`);
 * Tbj. = 2019. évi CXXII. törvény (2025.I.1, 2025.VII.1); Szocho tv. = 2018. évi LII. törvény (2025.I.1);
 * Cst. = 1998. évi LXXXIV. törvény a családok támogatásáról (2025.I.1); 2025. évi XV. törvény (three-children mothers,
   2025.X.1); Kata tv. = 2022. évi XIII. törvény; Katv. (KIVA) = 2012. évi CXLVII. törvény.
-NAV information booklets 2025: 73 "Szja adóalap-kedvezmények" (published 2025-09-16),
+NAV information booklets 2025 (`refs/nav/nav<NN>.txt`): 73 "Szja adóalap-kedvezmények" (published 2025-09-16),
 100 átalányadózás, 99 KATA, 92 KIVA, 49 szocho, 12, 72.
 Money: whole forints. Rates: basis points.
 -/
@@ -109,17 +110,17 @@ def kataRevenuePerMonth : Int := 1500000
 def kataExcessRate : Int := 4000
 
 /-- Katv. (KIVA, 2012. évi CXLVII.) 20. §, NAV 92: "Az adó mértéke az adóalap 10 százaléka" (company side; for the
-owner-manager scan in `test set/search/company.json`). -/
+owner-manager scan in `harness/search/company.json`). -/
 def kivaRate : Int := 1000
 
 /-- Earlier years (improvement round 1, 2026-11-19): Szja tv. § 29/A (2) in the versions of 2022.I.1 and 2023.I.1
-(net.jogtar.hu timeshift, copies) and 2024.I.1
-reads "a) egy eltartott esetén 66 670 forint, ... bd) 2019-ben és az azt követő
+(net.jogtar.hu timeshift, copies in `improve-central/refs/hu/szja_2022*.txt`, `szja_2023*.txt`) and 2024.I.1
+(`refs/jogtar/szja_20240101.txt`) reads "a) egy eltartott esetén 66 670 forint, ... bd) 2019-ben és az azt követő
 években 133 330 forint, c) három és minden további eltartott esetén 220 000 forint": the `famH1` amounts for all
 twelve months of 2022, 2023 and 2024 (the increase starts 2025.VII.1). Tbj. § 25 (1) "A társadalombiztosítási
-járulék mértéke 18,5 százalék" in the 2022.I.1 and 2024.I.1 versions; Szja
+járulék mértéke 18,5 százalék" in the 2022.I.1 and 2024.I.1 versions (`improve-central/refs/hu/tbj_*.txt`); Szja
 tv. § 8 (1) 15 % and § 29/C (3) 33 335 forint in the 2022.I.1 and 2023.I.1 versions; Cst. § 11 amounts unchanged
-since 2009.I.1. Years the model computes with year-specific family allowances. -/
+since 2009.I.1 (`refs/jogtar/cst_20090101.html`). Years the model computes with year-specific family allowances. -/
 def earliestYear : Nat := 2022
 
 /-- Months of the year at the July-2025 amounts: 6 in 2025, 0 before. -/
@@ -141,7 +142,7 @@ Minimum wage and guaranteed minimum (Nemzeti Jogszabálytár copies in `improve-
 Derived amounts, by the same provisions as in 2025: Szja tv. § 29/E (3) "a minimálbér egyharmada száz forintra
 kerekítve" (2023.I.1 version, `szja_20230101.txt`); Szja tv. 1. sz. melléklet 4.48. (half the annual minimum wage
 tax-free for átalány); Szocho tv. § 8 (3) "legalább a minimálbér 112,5 százaléka" (2023.I.1 and 2024.I.1 versions,
-); Szocho tv. § 2 (2) "a minimálbér összegének huszonnégyszeresét"; Szocho tv.
+`szocho_2023*.txt`, `szocho_2024*.txt`); Szocho tv. § 2 (2) "a minimálbér összegének huszonnégyszeresét"; Szocho tv.
 § 2 (1) "Az adó mértéke az adóalap 13 százaléka" in the 2022.I.1, 2023.I.1 and 2024.I.1 versions (13 % already on
 2022.I.1: no 15,5 % months in 2022). Szocho tv. § 1 (5) f) (interest) is empty in the 2022.I.1, 2023.I.1 and 2024.I.1
 versions and in force in the 2025.I.1 one: no szocho on interest under the Act before 2025 (the 2023 emergency
@@ -150,7 +151,7 @@ decree on interest is not modelled; stated in `unsupported`). -/
 legkisebb munkabér havi összege" (also Szocho tv. 11. pont for its general rules): the amount of 1 January.
 2022 (round 4): 703/2021. (XII. 15.) Korm. rendelet 2. § (3) "a) az (1) bekezdés szerinti kötelező legkisebb összege
 2022. január 1-jétől 200 000 forint, b) a (2) bekezdés szerinti garantált bérminimum összege 2022. január 1-jétől
-260 000 forint" (Nemzeti Jogszabálytár). -/
+260 000 forint" (`improve-central/refs/hu/mw_njt_2021_703.txt`, Nemzeti Jogszabálytár). -/
 def minWageFor (y : Nat) : Int :=
   if y = 2022 then 200000 else if y = 2023 then 232000 else if y = 2024 then 266800 else minWage
 def guaranteedMinWageFor (y : Nat) : Int :=
@@ -176,7 +177,7 @@ def szochoMinYearFor (y : Nat) (skilled : Bool) : Int :=
 
 /-- Szja tv. § 29/F (2): the under-25 cap per month is the KSH national average gross wage "a tárgyévet megelőző év
 július hónapjára vonatkozóan közzétett". 2022 (round 4): KSH Gyorstájékoztató "Keresetek, 2021. július"
-(https://www.ksh.hu/docs/hun/xftp/gyor/ker/ker2107.html, copy): "433 700
+(https://www.ksh.hu/docs/hun/xftp/gyor/ker/ker2107.html, copy `improve-central/refs/hu/ksh/ker2107.html`): "433 700
 forint volt a bruttó átlagkereset 2021 júliusában". 2023: NAV 73, 2023 edition, § 3.2 states
 "A kedvezmény havi összege 2023-ban 499 952 forint" (official PDF
 https://nav.gov.hu/pfile/file?path=/ugyfeliranytu/nezzen-utana/inf_fuz/2023/73.-informacios-fuzet---szja-adoalap-kedvezmenyek;
@@ -193,6 +194,7 @@ def szochoMinMonthlySkilledFor (y : Nat) : Int :=
 def szochoCapitalCeilingFor (y : Nat) : Int := 24 * minWageFor y
 /-- Szocho tv. § 1 (5) f): szocho on interest only from the 2025.I.1 version on. -/
 def interestSzochoFor (y : Nat) : Bool := y ≥ 2025 || y < 2022
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem year_amounts_2022 :
     personalMonthlyFor 2022 = divR .halfUp (minWageFor 2022) 300 * 100 ∧
@@ -200,6 +202,7 @@ theorem year_amounts_2022 :
     tbMinYearFor 2025 false = 12 * minWage ∧ tbMinYearFor 2025 true = 12 * guaranteedMinWage ∧
     szochoMinYearFor 2025 false = 12 * szochoMinMonthly ∧ szochoMinYearFor 2025 true = 12 * szochoMinMonthlySkilled ∧
     youthCapFor 2025 = youthCapMonthly := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem year_amounts :
     (personalMonthlyFor 2023, personalMonthlyFor 2024) = (77300, 88900) ∧

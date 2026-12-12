@@ -1,4 +1,6 @@
 import DKTax.Tax
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # The canonical household (`cmp/shared/CONTRACT.md`) through the Danish rules, and the cash benefits
@@ -32,7 +34,7 @@ open TaxKernel Lean
 def jInt (j : Json) (k : String) (d : Int := 0) : Int := intField j k d
 
 /-- The input object of adult `i` (for extension fields). -/
-def adultRaw (c : Canon) (i : Nat) : Json := (arrField c.raw "adults")[i]?.getD Json.null
+def adultRaw (c : Canon) (i : Nat) : Json := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
 
 def kroner (t : Int) : Int := divR .halfUp t BP
 
@@ -124,19 +126,19 @@ def ofCanonWith (oecdFlag : Bool) (c : Canon) : HH :=
     let j := adultRaw c i
     let atpDefault := if a.wages > 0 then P.atpOwn else 0
     { age := a.age, wages := a.wages, selfEmp := a.selfEmployment + split c.rentalIncome i, pension := a.pension,
-      ownPension := jInt j "ownPension",
-      employerPension := jInt j "employerPension"
+      ownPension := TaxKernel.K.«ownPension».int j,
+      employerPension := TaxKernel.K.«employerPension».int j
         (oecdEmployerPension oecdFlag c.year a.wages),
-      atpOwn := jInt j "atpOwn" atpDefault, atpEmployer := jInt j "atpEmployer" (2 * jInt j "atpOwn" atpDefault),
-      groupLife := jInt j "groupLife",
-      taxableCashGifts := jInt j "taxableCashGifts",
-      ordinaryHousingIncome := jInt j "ordinaryHousingIncome",
-      ratepension := split c.pensionContributions i + jInt j "ratepension",
-      interestIncome := split c.interest i + jInt j "interestIncome",
-      interestExpense := jInt j "interestExpense",
-      aktie := split (c.dividends + c.capitalGains) i + jInt j "aktie",
-      union := jInt j "union", akasse := jInt j "akasse", commute := jInt j "commute",
-      otherDed := jInt j "otherDeductions", gifts := split c.charitable i + jInt j "gifts" }
+      atpOwn := TaxKernel.K.«atpOwn».int j atpDefault, atpEmployer := TaxKernel.K.«atpEmployer».int j (2 * TaxKernel.K.«atpOwn».int j atpDefault),
+      groupLife := TaxKernel.K.«groupLife».int j,
+      taxableCashGifts := TaxKernel.K.«taxableCashGifts».int j,
+      ordinaryHousingIncome := TaxKernel.K.«ordinaryHousingIncome».int j,
+      ratepension := split c.pensionContributions i + TaxKernel.K.«ratepension».int j,
+      interestIncome := split c.interest i + TaxKernel.K.«interestIncome».int j,
+      interestExpense := TaxKernel.K.«interestExpense».int j,
+      aktie := split (c.dividends + c.capitalGains) i + TaxKernel.K.«aktie».int j,
+      union := TaxKernel.K.«union».int j, akasse := TaxKernel.K.«akasse».int j, commute := TaxKernel.K.«commute».int j,
+      otherDed := TaxKernel.K.«otherDeductions».int j, gifts := split c.charitable i + TaxKernel.K.«gifts».int j }
   { year := c.year, married := c.married && n == 2, persons := ins,
     kids := (c.children.filter (·.age ≤ 17)).map (·.age), o }
 

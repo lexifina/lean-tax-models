@@ -1,5 +1,5 @@
 import json,pathlib,sys
-C=pathlib.Path(".") / 'global/loopholes/cover';sys.path.insert(0,str(C/'MF3/bin'));import relayer as R
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover';sys.path.insert(0,str(C/'MF3/bin'));import relayer as R
 for cc,rel,ns,provision in [('CA','americas/ca','CaGlobal','ITA ss.6(1)(a),122.5,122.6'),('NZ','asiapac/nz','NzGlobal','Income Tax Act 2007 CE 1,CE 5,MB 1')]:
  d=pathlib.Path(R.G)/rel/'lean';main=d/ns/'Main.lean';src=main.read_text();i,j=R.main_arg(src)
  code=f'''import {ns}.HouseholdConcepts

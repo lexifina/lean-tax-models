@@ -1,5 +1,5 @@
 import json,pathlib
-C=pathlib.Path(".") / 'global/loopholes/cover';G=C.parent.parent;W=C/'MF7/work/spec';W.mkdir(exist_ok=True)
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover';G=C.parent.parent;W=C/'MF7/work/spec';W.mkdir(exist_ok=True)
 def save(cc,rel,tag,patches,source,provision,reason,extra,trigger):
  (W/f'{cc.lower()}.{tag}.json').write_text(json.dumps(dict(country=cc,rel=rel,tag=tag,patches=patches,source=source,provision=provision,reason=reason,extra=extra,trigger=trigger),indent=1))
 def patch(path,a,b):return {'path':str(path),'reps':[[a,b]]}

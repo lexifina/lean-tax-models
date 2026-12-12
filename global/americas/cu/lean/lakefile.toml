@@ -1,8 +1,8 @@
 name = "CuGlobal"
 version = "0.1.0"
-defaultTargets = ["CuGlobal", "cuglobal"]
+defaultTargets = ["CuGlobal", "cuglobal", "CuTax"]  # CuTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); CuTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); CuTax = the 1.x model, vendored from world/B13-caribbean/cu/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

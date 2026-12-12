@@ -1,6 +1,8 @@
 import TdTax.Basic
 import TdGlobal.EventYear
 import TaxKernel.Global2.Stack
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TdGlobal.WageItems
 open Lean TaxKernel TaxKernel.Global
@@ -11,7 +13,7 @@ private def addition (household : Canon) (row : Json) : Except String (Nat × In
   let fields := fun key => (row.getObjVal? key).toOption
   let some amount := (fields "amount").bind (·.getNat?.toOption) | throw "nonnegative gross amount not established"
   let some index := (match fields "person" with | none => some 0 | some value => value.getNat?.toOption) | throw "recipient not identified"
-  let some adult := (arrField household.raw "adults")[index]? | throw "recipient outside the household"
+  let some adult := (TaxKernel.K.«adults».arr household.raw)[index]? | throw "recipient outside the household"
   unless TdTax.ordinaryResident adult do throw "recipient outside ordinary resident assessment"
   unless (EventYear.ofRow household.year row) == some household.year &&
     (fields "year").all (fun value => value.getNat?.toOption == some household.year) do throw "receipt outside the assessment year or date unclear"
@@ -19,13 +21,13 @@ private def addition (household : Canon) (row : Json) : Except String (Nat × In
     (fields key).all (fun value => value.getStr?.toOption.any (fun place => place.toUpper == "TD"))) do throw "source or treaty treatment undetermined"
   unless (fields "withheld").all (fun value => value.getNat?.toOption == some 0) do throw "withholding and its credit not settled"
   if household.adults.length > 1 && (household.int? "cnpsEmployee").getD 0 != 0 then throw "household contributions not attributed to recipients"
-  if (adult.getObjVal? "tdMonthlyPay").isOk then throw "reconciliation with reported monthly pay components needed"
+  if (adult.getObjVal? TaxKernel.K.«tdMonthlyPay».name).isOk then throw "reconciliation with reported monthly pay components needed"
   return (index, Int.ofNat amount)
 
 private def assess (model : GlobalModel) (args : List String) (entity : CanonGlobal) : List Charge × List String := Id.run do
   if entity.entity != .household then return ([], [])
-  let rows := (arrField entity.raw "incomes").toList.filter (fun row => strField row "kind" == "wages" &&
-    (row.getObjVal? "amount").toOption.bind (·.getInt?.toOption) != some 0)
+  let rows := (TaxKernel.K.«incomes».arr entity.raw).toList.filter (fun row => TaxKernel.K.«kind».str row == "wages" &&
+    (row.getObjVal? TaxKernel.K.«amount».name).toOption.bind (·.getInt?.toOption) != some 0)
   if rows.isEmpty then return ([], [])
   let household := model.route entity
   let mut extras := []
@@ -35,7 +37,7 @@ private def assess (model : GlobalModel) (args : List String) (entity : CanonGlo
     | .ok item => extras := item :: extras
     | .error why => notes := s!"CGI arts. 1–2: itemised wages not assessed: {why}." :: notes
   if extras.isEmpty then return ([], notes.reverse)
-  let read := fun (input : Canon) => ((model.pit args input).getObjVal? "detail").toOption
+  let read := fun (input : Canon) => ((model.pit args input).getObjVal? TaxKernel.K.«detail».name).toOption
   let before := read household
   let after := read (StackField.wages.addAll household extras)
   let delta := fun key => do

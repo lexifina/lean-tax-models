@@ -1,4 +1,6 @@
 import CmGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cameroon 2026: Stay-of-payment security deposit on disputed tax assessments (CGI LPF arts. L 119, L 121, L 121 bis; art. L 129 repealed)
@@ -9,7 +11,7 @@ Model fix mfx34 for tax year 2026 only (wired into `CmGlobal.Y2026.plan`).
 * Code Général des Impôts — Edition 2026 (Direction Générale des Impôts, French text, updated to 1 January 2026,
   incorporates LF 2026).
   URL: `https://www.impots.cm/sites/default/files/documents/CODE%20GENERAL%20DES%20IMPOTS%202026%20SITE%20DGI%20VERSION%20FRANCAISE.pdf`
-  Held copy
+  Held copy: `exchange/law/CM/CM_CGI_2026.pdf`
   SHA-256: `374c1d95ba2843dc0d8288cda11b681aed0ebee00bb1730aa9a7d345026025c5`
   Index date: 2026-11-27.
 
@@ -111,15 +113,15 @@ def hasKey (j : Lean.Json) (k : String) : Bool :=
   | .error _ => false
 
 def isL121Bis (j : Lean.Json) : Bool :=
-  boolField j "itSystemMaterialError" false || boolField j "penaltyWaiverOrMoratorium" false
+  TaxKernel.K.«itSystemMaterialError».bool j false || TaxKernel.K.«penaltyWaiverOrMoratorium».bool j false
 
 def isIneligible (j : Lean.Json) : Bool :=
-  !boolField j "uncontestedPaid" true
-    || boolField j "hasOtherTaxArrears" false
-    || boolField j "criminalTaxFraudProceedings" false
+  !TaxKernel.K.«uncontestedPaid».bool j true
+    || TaxKernel.K.«hasOtherTaxArrears».bool j false
+    || TaxKernel.K.«criminalTaxFraudProceedings».bool j false
 
 def isJudicialAidExempt (j : Lean.Json) (st : Stage) : Bool :=
-  boolField j "impotLiberatoire" false && boolField j "judicialAid" false &&
+  TaxKernel.K.«impotLiberatoire».bool j false && TaxKernel.K.«judicialAid».bool j false &&
     (st == .administrativeCourt || st == .postFirstInstance)
 
 /-- Statutory cumulative deposit/consignation on the contested amount (XAF).
@@ -153,7 +155,7 @@ def stageStatute : Stage → String
       "CGI 2026 LPF art. L 121 (5): sursis de paiement au terme de la décision en premier ressort du juge administratif — acquittement de 50 % des impositions contestées et consignation de 50 % de la partie restante, soit 75 % cumulés (art. L 129 supprimé)"
 
 def stayCharge (j : Lean.Json) : Option Charge :=
-  let contested := pos (intField j "contestedAmount" 0)
+  let contested := pos (TaxKernel.K.«contestedAmount».int j 0)
   if contested <= 0 then none
   else if isL121Bis j then
     some {
@@ -170,7 +172,7 @@ def stayCharge (j : Lean.Json) : Option Charge :=
       statute := "CGI 2026 LPF art. L 121 bis (1): sursis de paiement de plein droit (0 %) pour erreur matérielle imputable au système informatique de l'administration fiscale, remise gracieuse des pénalités ou moratoire"
     }
   else
-    match parseStage (strField j "stage" "") with
+    match parseStage (TaxKernel.K.«stage».str j "") with
     | none => none
     | some st =>
         if isIneligible j then none
@@ -190,7 +192,7 @@ def stayCharge (j : Lean.Json) : Option Charge :=
           }
         else
           let gross := requiredCumulative contested st
-          let prior := pos (intField j "alreadyPaidOnContested" 0)
+          let prior := pos (TaxKernel.K.«alreadyPaidOnContested».int j 0)
           let credit := min prior gross
           let due := gross - credit
           some {
@@ -224,13 +226,13 @@ def unsupported (g : CanonGlobal) : List String :=
   match disputeObj g with
   | none => []
   | some j =>
-      let contested := pos (intField j "contestedAmount" 0)
+      let contested := pos (TaxKernel.K.«contestedAmount».int j 0)
       if contested <= 0 then []
       else
         let stampNote :=
           ["6000 sursis de paiement (CGI 2026 arts. 470 bis & 557 bis): un droit de timbre spécifique distinct de 25 000 F CFA par demande de sursis de paiement s'ajoute séparément (non inclus dans l'acompte L 121)"]
         let l121Bis := isL121Bis j
-        let stageRaw := strField j "stage" ""
+        let stageRaw := TaxKernel.K.«stage».str j ""
         let stageNote :=
           if !l121Bis && (parseStage stageRaw).isNone then
             [s!"6000 sursis de paiement: stage '{stageRaw}' non reconnu (attendu: cri, dge, dgi, first_admin, minfi, minister, administrative_court, tribunal_administratif, judge, post_first_instance, appeal); aucun acompte calculé"]
@@ -238,28 +240,30 @@ def unsupported (g : CanonGlobal) : List String :=
         let ineligNote :=
           if !l121Bis && (parseStage stageRaw).isSome && isIneligible j then
             let reasons :=
-              (if !boolField j "uncontestedPaid" true then ["partie non contestée impayée"] else [])
-              ++ (if boolField j "hasOtherTaxArrears" false then ["autres arriérés fiscaux non contestés"] else [])
-              ++ (if boolField j "criminalTaxFraudProceedings" false then ["poursuites pénales pour fraude fiscale"] else [])
+              (if !TaxKernel.K.«uncontestedPaid».bool j true then ["partie non contestée impayée"] else [])
+              ++ (if TaxKernel.K.«hasOtherTaxArrears».bool j false then ["autres arriérés fiscaux non contestés"] else [])
+              ++ (if TaxKernel.K.«criminalTaxFraudProceedings».bool j false then ["poursuites pénales pour fraude fiscale"] else [])
             [s!"6000 sursis de paiement (CGI 2026 LPF art. L 121 (1)): demande irrecevable ({String.intercalate ", " reasons}); aucun sursis accordé et la totalité de l'imposition reste exigible"]
           else []
         let aidNote :=
-          if !l121Bis && boolField j "judicialAid" false && !boolField j "impotLiberatoire" false then
+          if !l121Bis && TaxKernel.K.«judicialAid».bool j false && !TaxKernel.K.«impotLiberatoire».bool j false then
             ["6000 sursis de paiement (CGI 2026 LPF art. L 121 (6)): l'assistance judiciaire ne dispense des consignations fiscales devant les juridictions administratives que pour les contribuables relevant de l'impôt libératoire"]
           else []
         let stageCondNote :=
-          if !l121Bis && (parseStage stageRaw).isSome && !isIneligible j && !hasKey j "uncontestedPaid" then
+          if !l121Bis && (parseStage stageRaw).isSome && !isIneligible j && !TaxKernel.K.«uncontestedPaid».hasEntry j then
             ["6000 sursis de paiement (CGI 2026 LPF art. L 121 (1)): paiement de la partie non contestée, absence d'autres arriérés fiscaux et absence de poursuites pénales supposés satisfaits sauf indication contraire dans cmTaxDispute"]
           else []
         stageNote ++ ineligNote ++ aidNote ++ stageCondNote ++ stampNote
 
 -- Unit checks on statutory percentages (contested = 100 000 000 XAF)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard requiredCumulative 100000000 .firstAdmin == 0
 #guard requiredCumulative 100000000 .minfi == 15000000
 #guard requiredCumulative 100000000 .administrativeCourt == 50000000
 #guard requiredCumulative 100000000 .postFirstInstance == 75000000
 
 -- Incremental deposit at administrative court after 15 % paid at MINFI -> 35 000 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stayCharge (Lean.Json.mkObj [
   ("contestedAmount", Lean.toJson (100000000 : Int)),
   ("stage", Lean.toJson "administrative_court"),
@@ -267,6 +271,7 @@ def unsupported (g : CanonGlobal) : List String :=
 ])).map (·.due) == some 35000000
 
 -- Incremental consignment post first-instance after 50 % paid -> 25 000 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stayCharge (Lean.Json.mkObj [
   ("contestedAmount", Lean.toJson (100000000 : Int)),
   ("stage", Lean.toJson "post_first_instance"),
@@ -274,6 +279,7 @@ def unsupported (g : CanonGlobal) : List String :=
 ])).map (·.due) == some 25000000
 
 -- Art. L 121 bis (1): IT material error -> 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stayCharge (Lean.Json.mkObj [
   ("contestedAmount", Lean.toJson (100000000 : Int)),
   ("stage", Lean.toJson "minfi"),
@@ -281,12 +287,14 @@ def unsupported (g : CanonGlobal) : List String :=
 ])).map (·.due) == some 0
 
 -- Art. L 121 (6): impot liberatoire + judicial aid at administrative court -> 0; non-impot liberatoire -> 50 000 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stayCharge (Lean.Json.mkObj [
   ("contestedAmount", Lean.toJson (100000000 : Int)),
   ("stage", Lean.toJson "administrative_court"),
   ("impotLiberatoire", Lean.toJson true),
   ("judicialAid", Lean.toJson true)
 ])).map (·.due) == some 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stayCharge (Lean.Json.mkObj [
   ("contestedAmount", Lean.toJson (100000000 : Int)),
   ("stage", Lean.toJson "administrative_court"),
@@ -295,6 +303,7 @@ def unsupported (g : CanonGlobal) : List String :=
 ])).map (·.due) == some 50000000
 
 -- Ineligible under art. L 121 (1): other arrears -> none
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stayCharge (Lean.Json.mkObj [
   ("contestedAmount", Lean.toJson (100000000 : Int)),
   ("stage", Lean.toJson "minfi"),

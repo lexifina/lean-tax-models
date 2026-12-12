@@ -1,17 +1,20 @@
 import JoGlobal.Model
 import JoGlobal.Y2026.Pit
 import JoGlobal.Y2026.Social
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Jordan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/jo.json` (ISTD consolidated Income Tax Law 34/2014 served 2026-11-20; SSC 2026 wage ceiling). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/jo_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x) | changed: SSC ceiling 3,733 a month (employee share); arts. 9, 11 unchanged | `Y2026.Pit` |
+| PIT (1.x) | changed: SSC ceiling 3,733 a month (employee share); arts. 9, 11 unchanged (B) | `Y2026.Pit` |
 | 2200 employer | changed: ceiling 3,733 a month | `Y2026.Social` |
-| 1200 income tax, national contribution | unchanged |
+| 1200 income tax, national contribution | unchanged (B) |
 | GST, work permits, land registration, customs | unknown |
 -/
 
@@ -31,13 +34,13 @@ def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 ضريبة الدخل والمساهمة الوطنية" =>
-    .same "Income Tax Law 34/2014 art. 11 (b) rates and national contribution as in ISTD's consolidated text served 2026-11-20 (last amending law 38/2018); no amending income tax law of 2025-26 found (undated consolidation: B)"
+    .same "Income Tax Law 34/2014 art. 11 (b) rates and national contribution as in ISTD's consolidated text served 2026-11-20 (last amending law 38/2018); no amending income tax law of 2025-26 found (reviewer D; undated consolidation: B)"
   | "2200 social security (employer)" => .replace JoGlobal.Y2026.socialFamilies26
   | "5111 الضريبة العامة على المبيعات" =>
-    .same "PwC Jordan (Last reviewed 5.7.2026; corporate significant developments: none in the past year) corporate other taxes: general sales tax 16 %; exempt goods include bread, small packed water, tea, sugar, gold, electricity."
+    .same "PwC Jordan (Last reviewed 5.7.2026; corporate significant developments: none in the past year) corporate other taxes: general sales tax 16 %; exempt goods include bread, small packed water, tea, sugar, gold, electricity. (Reviewer R13; builder B13, B)"
   | "4400 رسوم تسجيل الأراضي وضريبة بيع العقار" =>
-    .same "PwC Jordan (Last reviewed 5.7.2026; corporate significant developments: none in the past year) corporate other taxes: transfer of property is taxed at an aggregate rate of 6 % (= registration fee 3 % on the buyer + real-estate sale tax 3 % on the seller of the 2025 model)."
-  | "4100 ضريبة الأبنية والأراضي داخل مناطق البلديات (Law 11/1954) (F2)" => .same "Buildings tax within municipal areas (Law 11/1954): Deloitte Jordan Highlights 2025 and 2026 (both updated January), same wording: 15 % of the estimated annual rental value. PwC 5.7.2026 adds that the municipality assesses it by location and size and, for buildings, by annual rental value. 2025 and 2026 equal. The land tax on vacant land and the art. 14 exemptions are outside these sources and not in the params."
+    .same "PwC Jordan (Last reviewed 5.7.2026; corporate significant developments: none in the past year) corporate other taxes: transfer of property is taxed at an aggregate rate of 6 % (= registration fee 3 % on the buyer + real-estate sale tax 3 % on the seller of the 2025 model). (Reviewer R13; builder B13, B)"
+  | "4100 ضريبة الأبنية والأراضي داخل مناطق البلديات (Law 11/1954) (reviewer F2)" => .same "NEEDS25 (reviewer R22): Buildings tax within municipal areas (Law 11/1954): Deloitte Jordan Highlights 2025 and 2026 (both updated January), same wording: 15 % of the estimated annual rental value. PwC 5.7.2026 adds that the municipality assesses it by location and size and, for buildings, by annual rental value. 2025 and 2026 equal. The land tax on vacant land and the art. 14 exemptions are outside these sources and not in the params. (reviewer F2)"
   | "3000 رسوم تصاريح العمل لغير الأردنيين" => .replace ((JoGlobal.model.families.filter (·.name == "3000 رسوم تصاريح العمل لغير الأردنيين")).map fun f =>
       { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
           { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
@@ -52,7 +55,7 @@ def plan : YearPlan :=
     pit := .line (fun args c => (Pit.k26.computeWith args c).toJson) Pit.evidence,
     families := familyYear,
     absent := [],
-    notes := ["Jordan 2026: kernel 2.10.0 dated model; family statuses in JoGlobal/Y2026/Model.lean"],
+    notes := ["Jordan 2026: kernel 2.10.0 dated model; family statuses in JoGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => JoGlobal.F2Property4.notes26 g ++ [] }
 
@@ -67,7 +70,7 @@ Inputs on the company: `relatedLoanInterest` (interest to related persons, alrea
 greater). The interest on the part of the debt above three times that capital is added back and bears the 20 %
 income tax and the 1 % national contribution of an ordinary company; other sectors' rates are not told apart. -/
 def joCompanyJson (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.null
 
@@ -80,12 +83,13 @@ def relatedInterest26 : Family :=
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let j := joCompanyJson g
-      let add := joInterestDisallowed (intField j "relatedLoanInterest") (intField j "relatedLoanPrincipal") (intField j "paidUpCapital")
+      let add := joInterestDisallowed (TaxKernel.K.«relatedLoanInterest».int j) (TaxKernel.K.«relatedLoanPrincipal».int j) (TaxKernel.K.«paidUpCapital».int j)
       let due := divR .down (21 * add) 100
       if due ≤ 0 then [] else
       [flatCharge .cit "Income tax and national contribution on non-deductible related-party interest" due (base := add)
         (statute := "Income Tax Law 34/2014 art. 6 (B) (2): interest to related persons on debt above three times the paid-in capital is not deductible; 20 % income tax and 1 % national contribution")] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard joInterestDisallowed 54000 108000 0 == 54000
 #guard joInterestDisallowed 54000 108000 18000 == 27000
 
@@ -93,6 +97,7 @@ def model : GlobalModel :=
   { JoGlobal.model.forYear plan with
     families := (JoGlobal.model.forYear plan).families ++ [relatedInterest26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (JoGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -103,14 +108,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Jordan with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end JoGlobal

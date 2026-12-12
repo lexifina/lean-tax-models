@@ -1,4 +1,6 @@
 import LrGlobal.Consumption
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace LrGlobal.TobaccoExcise
 open Lean TaxKernel TaxKernel.Global
@@ -31,7 +33,7 @@ structure Assessment where
   statute : String
 
 def dateField (line : Json) (fallback : String) : String :=
-  match line.getObjVal? "date" with
+  match line.getObjVal? TaxKernel.K.«date».name with
   | .error _ | .ok .null => fallback
   | .ok (.str value) => if value.isEmpty then fallback else value
   | .ok _ => ""
@@ -45,13 +47,13 @@ def currentRates (year : Nat) (facts : CanonGlobal) (line : Json) (heading : Str
   return year == 2026 && decide (month ≥ 5)
 
 def assess (year : Nat) (facts : CanonGlobal) (line : Json) (kind : Kind) : Except String (Option Assessment) := do
-  if boolField line "exciseExempt" then return none
-  let good := strField line "good"
-  let product := strField line "exciseGood"
+  if TaxKernel.K.«exciseExempt».bool line then return none
+  let good := TaxKernel.K.«good».str line
+  let product := TaxKernel.K.«exciseGood».str line
   if !["", "other", "tobaccoOther"].contains good ||
       (!["", "tobaccoOther"].contains product && !(kind == .unmanufactured && product == "unmanufacturedTobacco")) then
     throw s!"HS {kind.heading} and excise category conflict"
-  if boolField line "exciseTravellerPersonalUse" then
+  if TaxKernel.K.«exciseTravellerPersonalUse».bool line then
     throw "traveller treatment requires a whole-import assessment"
   let byStick := kind == .otherRolled
   let quantity := intField line (if byStick then "quantity" else "massG") (-1)
@@ -77,7 +79,7 @@ def assess (year : Nat) (facts : CanonGlobal) (line : Json) (kind : Kind) : Exce
   return some ⟨quantity, cents, statute⟩
 
 def assessments (year : Nat) (facts : CanonGlobal) : List (Kind × Except String (Option Assessment)) :=
-  (arrField facts.raw "consumption").toList.filterMap fun line => do
+  (TaxKernel.K.«consumption».arr facts.raw).toList.filterMap fun line => do
     let hs := (hsNormalize (CustomsX.ofJson line).hsRaw).getD ""
     let kind ← Kind.ofHeading hs
     return (kind, assess year facts line kind)

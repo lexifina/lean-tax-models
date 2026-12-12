@@ -66,6 +66,7 @@ def notes (household : Canon) (amount : Option Int) : List String :=
     ["property-income dependence contribution (CSS art. 378): reported for assessed categories only; miscellaneous gains not assessed"]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dueC 140 0 177000 == 0
 #guard dueC 140 0 177200 == 2481
 #guard dueC 140 100000 100000 == 2800

@@ -1,11 +1,13 @@
 import TaxKernel.Global2.Assets
 import TaxKernel.Global2.Basket
 import TaxKernel.Global2.Fx
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Vehicle (2.4.0, 2026-11-21; 2.5.0, 2.6.0, 2.7.0): motor-vehicle taxes from vehicle attributes (OECD 5200)
 
-(about 45 European 5200 entries; every region with an annual or registration vehicle tax): the
+R1 Europe pass 7 (about 45 European 5200 entries; every region with an annual or registration vehicle tax): the
 statutes set the tax per vehicle from CO2 g/km (UK VED, IE motor tax, FR malus), engine cm³ or kW (DE KraftStG § 9,
 HR Zakon o lokalnim porezima čl. 11), fiscal horsepower (FR, R4 vignettes), mass and fuel (NL MRB), age and value.
 
@@ -42,7 +44,7 @@ HR Zakon o lokalnim porezima čl. 11), fiscal horsepower (FR, R4 vignettes), mas
 (`parts`: one `QtyTable` per attribute, added: DE cm³ + CO2; `ageFactors` `(from age, bp)`: the highest reached;
 `multiplierBp`: a local or provincial multiplier; `proRata` for annual taxes: months held / 12). A tax whose selection
 matches a vehicle but needs an attribute it does not give books nothing for it; `vehicleTaxUnknown` lists it for
-`unsupported` as incomplete, and `vehicleTaxUnmatched` lists vehicles no tax selects (write a cited zero rule where the
+`unsupported` as grade C, and `vehicleTaxUnmatched` lists vehicles no tax selects (write a cited zero rule where the
 statute exempts them). Charges (`vehicleTaxCharges`): one per (vehicle, tax that computes it); `firstOnly`: the first.
 Base = the first part's attribute, relieved = it counted in started steps, due = the tax; event
 `"vehicle <k> (<source>)"`.
@@ -51,25 +53,25 @@ Base = the first part's attribute, relieved = it counted in started steps, due =
 to a model leaves every such entity's charges and total as they were (`withVehicleFamily_charges`,
 `withVehicleFamily_total`); a 1.x entity has none (`vehicles_ofCanon`).
 
-**2.5.0**: the emission class and the list price (two more attributes, `.euroClass`, `.euroStage`,
+**2.5.0 (R1 Europe pass 9)**: the emission class and the list price (two more attributes, `.euroClass`, `.euroStage`,
 `.listPrice`; two more `Vehicle` fields with "not given" defaults). As every attribute, a tax that reads one of them books
-nothing for a vehicle that does not give it and `vehicleTaxUnknown` lists it as incomplete: a plain "Euro 6" never passes a
+nothing for a vehicle that does not give it and `vehicleTaxUnknown` lists it as grade C: a plain "Euro 6" never passes a
 6d test, `value` is never read as the list price. A tax that does not read them is unchanged (`attr?_old`).
 
-**2.6.0 (FT 6)**: when in the year the vehicle was first registered. Several 2025 charges change during the year
+**2.6.0 (FT reviewer 6)**: when in the year the vehicle was first registered. Several 2025 charges change during the year
 on the first-registration date (TZ Finance Act 2025 from 1 July 2025, FR malus barème from 1 March 2025, CL first permits
 priced at the UTM of a month). The record may give `"firstRegMonth"` (1-12) or a whole `"firstRegDate"`; attributes
 `.firstRegMonth` (1-12) and `.firstRegDay` (usable in `when`, e.g. `(.firstRegMonth, 6, 12)` = July to December), and a
 **date window** on the tax: `regFromDate` / `regToDate` (ISO `"YYYY-MM-DD"`, both inclusive, `""` open). The vehicle's
 first registration is known as a span of days (the day; else the whole month; else the whole year): a span wholly inside
 the window selects, wholly outside does not, and a span across a bound is **never guessed**: the tax does not compute and
-`vehicleTaxUnknown` lists the vehicle as incomplete with what would decide it (`firstRegYear`, then `firstRegMonth`, then
+`vehicleTaxUnknown` lists the vehicle as grade C with what would decide it (`firstRegYear`, then `firstRegMonth`, then
 `firstRegDay`). A window starting on the 1st of a month is decided by the month alone. A bound that is not a date selects
 no vehicle. A tax without a window is exactly the 2.5.0 tax (`selects_noWindow`, `missing_noWindow`,
 `computes_noWindow`); the new fields change no 2.5.0 attribute (`attr?_v25`; the year, and with it the age and
 `newReg`, is read only from `"firstRegYear"`).
 
-**2.7.0 (R4-17-1)**: three opt-in options, last fields of `VehicleTax` (a tax that sets none of them is
+**2.7.0 (R1 Europe pass 15, R4-17-1)**: three opt-in options, last fields of `VehicleTax` (a tax that sets none of them is
 exactly the 2.6.0 tax: `computesIn_v26`, `toChargeIn_v26`, `vehicleTaxCharges_v26`, `vehicleTaxUnknown_v26`):
 * **by days held** (IS lög 39/1988 3. gr.): `proRataDays := true` charges an annual tax × days held / days of the year
   (`scaleDays`), and `dayPeriods := [("01-01", "06-30"), ("07-01", "12-31")]` charges each period an equal share of the
@@ -77,16 +79,16 @@ exactly the 2.6.0 tax: `computesIn_v26`, `toChargeIn_v26`, `vehicleTaxCharges_v2
   held run from `"heldFrom"` (else, for a vehicle registered in the tax year, its first-registration **day**, which
   needs `"firstRegYear"` = the year and the month and day; else 1 January) to `"heldTo"` (else 31 December). Not
   located (a vehicle registered this year without its day; registered this year but first registered in an earlier year
-  without `"heldFrom"`; `"months"` < 12 without either date): no charge, incomplete ("firstRegDay", "heldFrom" not given).
+  without `"heldFrom"`; `"months"` < 12 without either date): no charge, grade C ("firstRegDay", "heldFrom" not given).
 * **a part only for the first N months after first registration** (SE vägtrafikskattelag 2 kap. 9 a §: the CO2 amount
   for three years): `partWindows := [{ part := 1, months := 36 }]` multiplies part 1 (0-based, in `parts`) by the months
   of the tax year inside the window (from the month of first registration, or the month after: `fromNextMonth`) and
   inside the months held, / 12; such a part is not prorated again (the other parts are, as before). A window the
   record cannot place (no `"firstRegYear"`; no `"firstRegMonth"` and the window ends inside the year; months held < 12
-  without dates while the window covers part of the year): incomplete.
+  without dates while the window covers part of the year): grade C.
 * **amounts in a foreign currency** (R4-17-1, ZW): `currency := "USD"` (the amounts `fixed`, `parts`, `minAmount`,
   `maxAmount` are in US$), converted at the entity's `"fxRates"` rate, else the tax's declared `fxRate` (`Fx`); no rate:
-  no charge, incomplete ("fxRates.USD not given"). The statute names the rate and its source.
+  no charge, grade C ("fxRates.USD not given"). The statute names the rate and its source.
 
 Theorems also: `VehicleTax.yearAmount_le_max`, `yearAmount_ge_min`, `amount_full`, `amount_le_year`,
 `computes_window_decided` (a computed tax never straddles its window).
@@ -190,7 +192,7 @@ def isoYmd? (s : String) : Option (Nat × Nat × Nat) :=
 /-- `"firstRegDate"` of a vehicle record: (year, month, day) with 0 for a part not given (`"YYYY-MM"`: no day);
 (0, 0, 0) when absent or not a date. -/
 def regDateOfJson (j : Json) : Nat × Nat × Nat :=
-  let s := strField j "firstRegDate"
+  let s := TaxKernel.K.«firstRegDate».str j
   match isoYmd? s with
   | some ymd => ymd
   | none =>
@@ -220,7 +222,7 @@ def euroClassOf (s : String) : Int :=
 /-- `"euroClass"` of a vehicle record: (class, stage). A number 0-7 is that class (stage 10 × class for 0-4 and 7, else
 not given); a text as `euroClassOf`/`euroStageOf`; absent or anything else: (−1, −1). -/
 def euroOfJson (j : Json) : Int × Int :=
-  match j.getObjVal? "euroClass" with
+  match j.getObjVal? TaxKernel.K.«euroClass».name with
   | .ok (.num n) =>
     let k := numToInt n
     if n.exponent = 0 ∧ 0 ≤ k ∧ k ≤ 7 then (k, if k ≤ 4 ∨ k = 7 then 10 * k else -1) else (-1, -1)
@@ -233,19 +235,19 @@ namespace Vehicle
 def ofJson (j : Json) (year : Nat) (kindKey : String := "vehicleKind") (value : Int := -1) (region : String := "")
     (person : Nat := 0) (source : String := "") : Vehicle :=
   let dt := regDateOfJson j
-  let fr := natField j "firstRegYear"
+  let fr := TaxKernel.K.«firstRegYear».nat j
   let dm := if fr != 0 && dt.1 == fr then dt.2.1 else 0
-  let mo := natField j "firstRegMonth" 0
+  let mo := TaxKernel.K.«firstRegMonth».nat j 0
   let fm := if 1 ≤ mo ∧ mo ≤ 12 then mo else dm
   { firstRegMonth := fm, firstRegDay := if fm != 0 && fm == dm then dt.2.2 else 0,
-    kind := strField j "vehicleKind" (strField j kindKey "car"),
-    engineCcm := intField j "engineCcm" (intField j "engineCc" (-1)), engineKw := intField j "engineKw" (-1),
-    fiscalHp := intField j "fiscalHp" (-1), co2GKm := intField j "co2GKm" (-1), massKg := intField j "massKg" (-1),
-    fuel := VehicleFuel.ofString (strField j "fuel"), firstRegYear := fr, seats := intField j "seats" (-1),
-    value := intField j "value" value, months := min 12 (natField j "months" 12),
-    newReg := boolField j "registeredThisYear" (fr != 0 && fr == year), region := strField j "region" region,
-    person := natField j "person" person, source, euroClass := (euroOfJson j).1, euroStage := (euroOfJson j).2,
-    listPrice := intField j "listPrice" (-1), heldFrom := strField j "heldFrom", heldTo := strField j "heldTo" }
+    kind := TaxKernel.K.«vehicleKind».str j (strField j kindKey "car"),
+    engineCcm := TaxKernel.K.«engineCcm».int j (TaxKernel.K.«engineCc».int j (-1)), engineKw := TaxKernel.K.«engineKw».int j (-1),
+    fiscalHp := TaxKernel.K.«fiscalHp».int j (-1), co2GKm := TaxKernel.K.«co2GKm».int j (-1), massKg := TaxKernel.K.«massKg».int j (-1),
+    fuel := VehicleFuel.ofString (TaxKernel.K.«fuel».str j), firstRegYear := fr, seats := TaxKernel.K.«seats».int j (-1),
+    value := TaxKernel.K.«value».int j value, months := min 12 (TaxKernel.K.«months».nat j 12),
+    newReg := TaxKernel.K.«registeredThisYear».bool j (fr != 0 && fr == year), region := TaxKernel.K.«region».str j region,
+    person := TaxKernel.K.«person».nat j person, source, euroClass := (euroOfJson j).1, euroStage := (euroOfJson j).2,
+    listPrice := TaxKernel.K.«listPrice».int j (-1), heldFrom := TaxKernel.K.«heldFrom».str j, heldTo := TaxKernel.K.«heldTo».str j }
 
 def given (x : Int) : Option Int := if 0 ≤ x then some x else none
 
@@ -268,11 +270,13 @@ def attr? (v : Vehicle) (year : Nat) : VehicleAttr → Option Int
   | .firstRegDay => if 1 ≤ v.firstRegMonth ∧ v.firstRegMonth ≤ 12 ∧ 1 ≤ v.firstRegDay ∧ v.firstRegDay ≤ 31
       then some v.firstRegDay else none
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 2.5.0: the new fields change no older attribute (a tax that reads none of the three new ones is unchanged). -/
 theorem attr?_old (v : Vehicle) (y : Nat) (a : VehicleAttr) (h : a ≠ .euroClass ∧ a ≠ .euroStage ∧ a ≠ .listPrice)
     (e s l : Int) : ({ v with euroClass := e, euroStage := s, listPrice := l } : Vehicle).attr? y a = v.attr? y a := by
   cases a <;> simp_all [attr?]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 2.6.0: the month and day change no 2.5.0 attribute. -/
 theorem attr?_v25 (v : Vehicle) (y : Nat) (a : VehicleAttr) (h : a ≠ .firstRegMonth ∧ a ≠ .firstRegDay) (m d : Nat) :
     ({ v with firstRegMonth := m, firstRegDay := d } : Vehicle).attr? y a = v.attr? y a := by
@@ -303,11 +307,12 @@ def CanonGlobal.vehicles (g : CanonGlobal) : List Vehicle :=
       Vehicle.ofJson (assetJson g i) g.year (value := a.value) (region := a.region) (person := a.person)
         (source := s!"asset {i + 1}"))
   ++ (if g.entity == .company then
-        let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Json.null
-        (arrField cj "vehicles").toList.zipIdx.map fun (j, k) =>
+        let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Json.null
+        (TaxKernel.K.«vehicles».arr cj).toList.zipIdx.map fun (j, k) =>
           Vehicle.ofJson j g.year (kindKey := "kind") (source := s!"company vehicle {k + 1}")
       else [])
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A 1.x household has no vehicle. -/
 theorem vehicles_ofCanon (c : Canon) : (CanonGlobal.ofCanon c).vehicles = [] := by
   simp [CanonGlobal.vehicles, CanonGlobal.ofCanon]
@@ -370,7 +375,7 @@ structure VehicleTax where
   regToDate : String := ""
   /-- 2.7.0: the amounts (`fixed`, `parts`, `minAmount`, `maxAmount`) are in this currency (ISO 4217; `""`: the model's) -/
   currency : String := ""
-  /-- 2.7.0: a declared rate for `currency` (the entity's `"fxRates"` wins; none: incomplete without input) -/
+  /-- 2.7.0: a declared rate for `currency` (the entity's `"fxRates"` wins; none: grade C without input) -/
   fxRate : Option FxRate := none
   /-- 2.7.0: an annual tax × days held / days of the year (instead of months / 12) -/
   proRataDays : Bool := false
@@ -408,9 +413,11 @@ def window? (t : VehicleTax) (v : Vehicle) : Option Bool :=
 /-- 2.6.0: what the window lacks to decide (`[]` when decided). -/
 def windowMissing (t : VehicleTax) (v : Vehicle) : List VehicleAttr :=
   if (t.window? v).isNone then [v.regNext] else []
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem window?_noWindow (t : VehicleTax) (v : Vehicle) (h : t.hasWindow = false) : t.window? v = some true := by
   simp [window?, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem windowMissing_noWindow (t : VehicleTax) (v : Vehicle) (h : t.hasWindow = false) : t.windowMissing v = [] := by
   simp [windowMissing, window?_noWindow t v h]
@@ -422,11 +429,13 @@ def noBound : Int := -1
 one: checked on every project). -/
 def inRange (lo hi x : Int) : Bool := decide (lo < x) && (decide (hi < 0) || decide (x ≤ hi))
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A non-negative upper bound reads exactly as in 2.4.0 (the builders' large numbers give the same selection). -/
 theorem inRange_bounded (lo hi x : Int) (h : 0 ≤ hi) : inRange lo hi x = (decide (lo < x) && decide (x ≤ hi)) := by
   have : decide (hi < 0) = false := by simp; omega
   simp [inRange, this]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- `noBound`: every value above `lo`. -/
 theorem inRange_open (lo x : Int) : inRange lo noBound x = decide (lo < x) := by
   simp [inRange, noBound]
@@ -444,6 +453,7 @@ def missing25 (t : VehicleTax) (year : Nat) (v : Vehicle) : List VehicleAttr :=
 /-- The needed attributes the vehicle does not give; from 2.6.0 also what an undecided date window lacks. -/
 def missing (t : VehicleTax) (year : Nat) (v : Vehicle) : List VehicleAttr :=
   t.missing25 year v ++ (t.windowMissing v).filter fun a => !(t.missing25 year v).contains a
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem missing_noWindow (t : VehicleTax) (y : Nat) (v : Vehicle) (h : t.hasWindow = false) :
     t.missing y v = t.missing25 y v := by
@@ -466,6 +476,7 @@ def selects25 (t : VehicleTax) (year : Nat) (v : Vehicle) : Bool :=
 window does not exclude it: what it lacks is `missing`). -/
 def selects (t : VehicleTax) (year : Nat) (v : Vehicle) : Bool :=
   t.selects25 year v && t.window? v != some false
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem selects_noWindow (t : VehicleTax) (y : Nat) (v : Vehicle) (h : t.hasWindow = false) :
     t.selects y v = t.selects25 y v := by
@@ -474,11 +485,13 @@ theorem selects_noWindow (t : VehicleTax) (y : Nat) (v : Vehicle) (h : t.hasWind
 /-- The tax is computed for the vehicle: selected and nothing it reads missing. -/
 def computes (t : VehicleTax) (year : Nat) (v : Vehicle) : Bool := t.selects year v && (t.missing year v).isEmpty
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A tax without a date window computes exactly as in 2.5.0.** -/
 theorem computes_noWindow (t : VehicleTax) (y : Nat) (v : Vehicle) (h : t.hasWindow = false) :
     t.computes y v = (t.selects25 y v && (t.missing25 y v).isEmpty) := by
   simp [computes, selects_noWindow t y v h, missing_noWindow t y v h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Never guessed**: a tax computes only on a decided window (every day the first registration can have been on lies
 inside it). -/
 theorem computes_window_decided (t : VehicleTax) (y : Nat) (v : Vehicle) (h : t.computes y v = true) :
@@ -525,19 +538,23 @@ def toCharge (t : VehicleTax) (year : Nat) (v : Vehicle) (k : Nat) : Charge :=
   let note := if t.partYear v then s!"; {v.months}/12 of the year" else ""
   charge t.oecd t.name b.1 (fun _ => b.2) (fun _ => t.amount year v) (event := s!"vehicle {k + 1} ({v.source})")
     (level := t.level) (statute := t.statute ++ note)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem yearAmount_le_max (t : VehicleTax) (y : Nat) (v : Vehicle) (h : 0 ≤ t.maxAmount) :
     t.yearAmount y v ≤ t.maxAmount := by
   simp only [yearAmount, h, ↓reduceIte]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem yearAmount_ge_min (t : VehicleTax) (y : Nat) (v : Vehicle) (h : t.maxAmount < 0 ∨ t.minAmount ≤ t.maxAmount) :
     t.minAmount ≤ t.yearAmount y v := by
   simp only [yearAmount]; split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A vehicle held the whole year (or a registration tax) pays the year's amount. -/
 theorem amount_full (t : VehicleTax) (y : Nat) (v : Vehicle) (h : v.months = 12) : t.amount y v = t.yearAmount y v := by
   simp [amount, partYear, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Part of the year never costs more than the whole year (non-negative amount, at most 12 months). -/
 theorem amount_le_year (t : VehicleTax) (y : Nat) (v : Vehicle) (h0 : 0 ≤ t.yearAmount y v) :
     t.amount y v ≤ t.yearAmount y v := by
@@ -621,6 +638,7 @@ end Vehicle
 def winMonthsIn (year s n hs he : Nat) : Nat :=
   ((List.range 12).filter fun k => decide (hs ≤ k + 1) && decide (k + 1 ≤ he) && decide (s ≤ year * 12 + k)
     && decide (year * 12 + k < s + n)).length
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem winMonthsIn_le (year s n hs he : Nat) : winMonthsIn year s n hs he ≤ 12 := by
   unfold winMonthsIn
@@ -668,6 +686,7 @@ def plainParts (t : VehicleTax) : List (VehicleAttr × QtyTable) :=
 /-- The parts with a window. -/
 def windowParts (t : VehicleTax) : List (VehicleAttr × QtyTable × PartWindow) :=
   t.parts.zipIdx.filterMap fun ((a, tb), i) => (t.windowOf i).map fun pw => (a, tb, pw)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem plainParts_noWindows (t : VehicleTax) (h : t.partWindows = []) : t.plainParts = t.parts := by
   simp only [plainParts, windowOf, h, List.find?_nil, Option.isNone_none]
@@ -679,6 +698,7 @@ def yearAmountAt (t : VehicleTax) (year : Nat) (v : Vehicle) (num den : Int) : I
   let a := max r (divR .down (t.minAmount * num) den)
   if 0 ≤ t.maxAmount then min a (divR .down (t.maxAmount * num) den) else a
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- At `1/1`, the 2.6.0 year's amount. -/
 theorem yearAmountAt_one (t : VehicleTax) (y : Nat) (v : Vehicle) : t.yearAmountAt y v 1 1 = t.yearAmount y v := by
   simp [yearAmountAt, yearAmount, divR]
@@ -699,6 +719,7 @@ def overlap (a b p q : Int) : Int := pos (min b q - max a p + 1)
 def periodsAmount (y a b : Int) (ps : List (Int × Int)) : Int :=
   if ps.all (fun (p, q) => overlap a b p q == q - p + 1) then y
   else isum (ps.map fun (p, q) => divR .down (y * overlap a b p q) ((ps.length : Int) * (q - p + 1)))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem periodsAmount_full (y a b : Int) (ps : List (Int × Int))
     (h : ps.all (fun (p, q) => overlap a b p q == q - p + 1) = true) : periodsAmount y a b ps = y := by
@@ -736,7 +757,7 @@ def windowAmountAt (t : VehicleTax) (year : Nat) (v : Vehicle) (num den : Int) :
     .ok (amt, String.join (xs.map fun (_, w, pw) => s!"; part {pw.part + 1}: {w}/12 (first {pw.months} months)"))
 
 /-- The rate the tax's amounts are converted at: `(1, 1)` in the model's currency; `none`: amounts in a currency with no
-rate (incomplete). -/
+rate (grade C). -/
 def fxOf (t : VehicleTax) (g : CanonGlobal) : Option (Int × Int × String) :=
   if t.currency = "" then some (1, 1, "")
   else (fxFor g t.currency t.fxRate).map fun r => (r.num, r.den, "; " ++ r.note)
@@ -770,20 +791,24 @@ def toChargeIn (t : VehicleTax) (g : CanonGlobal) (v : Vehicle) (k : Nat) : Char
   let an : Int × String := match t.amountIn g v with | .ok x => x | .error _ => (0, "")
   charge t.oecd t.name b.1 (fun _ => b.2) (fun _ => an.1) (event := s!"vehicle {k + 1} ({v.source})")
     (level := t.level) (statute := t.statute ++ an.2)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem lacks27_v26 (t : VehicleTax) (g : CanonGlobal) (v : Vehicle) (h : t.uses27 = false) : t.lacks27 g v = [] := by
   simp [lacks27, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A tax without a 2.7.0 option computes as in 2.6.0.** -/
 theorem computesIn_v26 (t : VehicleTax) (g : CanonGlobal) (v : Vehicle) (h : t.uses27 = false) :
     t.computesIn g v = t.computes g.year v := by
   simp [computesIn, lacks27_v26 t g v h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **… and books the 2.6.0 charge.** -/
 theorem toChargeIn_v26 (t : VehicleTax) (g : CanonGlobal) (v : Vehicle) (k : Nat) (h : t.uses27 = false) :
     t.toChargeIn g v k = t.toCharge g.year v k := by
   simp [toChargeIn, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Never a rate of its own**: a tax in a foreign currency computes only with a declared rate (the entity's or the
 rule's). -/
 theorem computesIn_fx (t : VehicleTax) (g : CanonGlobal) (v : Vehicle) (hc : t.currency ≠ "")
@@ -795,6 +820,7 @@ theorem computesIn_fx (t : VehicleTax) (g : CanonGlobal) (v : Vehicle) (hc : t.c
     have hfx : t.fxOf g = none := by simp [fxOf, hc, hf]
     simp [computesIn, lacks27, hu, hfx, List.eraseDups_cons] at h
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Days held never carry more than the year's amount (non-negative amount). -/
 theorem scaleDays_held (y : Int) (d n : Nat) (hy : 0 ≤ y) (h : d ≤ n) : scaleDays y d n ≤ y := scaleDays_le y d n hy h
 
@@ -814,6 +840,7 @@ def vehicleTaxCharges26 (ts : List VehicleTax) (g : CanonGlobal) (firstOnly : Bo
     let ms := ts.filter (·.computes g.year v)
     (if firstOnly then ms.take 1 else ms).map (·.toCharge g.year v k)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Taxes without a 2.7.0 option book exactly the 2.6.0 charges.** -/
 theorem vehicleTaxCharges_v26 (ts : List VehicleTax) (g : CanonGlobal) (fo : Bool) (h : ∀ t ∈ ts, t.uses27 = false) :
     vehicleTaxCharges ts g fo = vehicleTaxCharges26 ts g fo := by
@@ -835,12 +862,12 @@ def vehicleTaxFamily (name : String) (ts : List VehicleTax) (firstOnly : Bool :=
   { name := s!"5200 {name}", covers := (ts.map (·.oecd)).eraseDups,
     run := fun _ g _ => vehicleTaxCharges ts g firstOnly }
 
-/-- Vehicles no tax computes although one selects them, with what they lack (for `unsupported`, incomplete). -/
+/-- Vehicles no tax computes although one selects them, with what they lack (for `unsupported`, grade C). -/
 def vehicleTaxUnknown (name : String) (ts : List VehicleTax) (g : CanonGlobal) : List String :=
   g.vehicles.zipIdx.filterMap fun (v, k) =>
     if ts.any (·.computesIn g v) then none else
     match (ts.filter (·.selects g.year v)).head? with
-    | some t => some s!"{t.oecd.code} {name}: vehicle {k + 1} ({v.source}, {v.kind}): {", ".intercalate ((t.missing g.year v).map (·.name) ++ t.lacks27 g v)} not given (incomplete)"
+    | some t => some s!"{t.oecd.code} {name}: vehicle {k + 1} ({v.source}, {v.kind}): {", ".intercalate ((t.missing g.year v).map (·.name) ++ t.lacks27 g v)} not given (grade C)"
     | none => none
 
 /-- The 2.6.0 lines (kept to state `vehicleTaxUnknown_v26`). -/
@@ -848,9 +875,10 @@ def vehicleTaxUnknown26 (name : String) (ts : List VehicleTax) (g : CanonGlobal)
   g.vehicles.zipIdx.filterMap fun (v, k) =>
     if ts.any (·.computes g.year v) then none else
     match (ts.filter (·.selects g.year v)).head? with
-    | some t => some s!"{t.oecd.code} {name}: vehicle {k + 1} ({v.source}, {v.kind}): {", ".intercalate ((t.missing g.year v).map (·.name))} not given (incomplete)"
+    | some t => some s!"{t.oecd.code} {name}: vehicle {k + 1} ({v.source}, {v.kind}): {", ".intercalate ((t.missing g.year v).map (·.name))} not given (grade C)"
     | none => none
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Taxes without a 2.7.0 option give exactly the 2.6.0 grade-C lines.** -/
 theorem vehicleTaxUnknown_v26 (name : String) (ts : List VehicleTax) (g : CanonGlobal) (h : ∀ t ∈ ts, t.uses27 = false) :
     vehicleTaxUnknown name ts g = vehicleTaxUnknown26 name ts g := by
@@ -876,12 +904,14 @@ theorem vehicleTaxUnknown_v26 (name : String) (ts : List VehicleTax) (g : CanonG
 def vehicleTaxUnmatched (name : String) (ts : List VehicleTax) (g : CanonGlobal) : List String :=
   g.vehicles.zipIdx.filterMap fun (v, k) =>
     if ts.any (·.selects g.year v) then none
-    else some s!"5200 {name}: vehicle {k + 1} ({v.source}, {v.kind}, {v.fuel.name}): no rule for the vehicle (incomplete)"
+    else some s!"5200 {name}: vehicle {k + 1} ({v.source}, {v.kind}, {v.fuel.name}): no rule for the vehicle (grade C)"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem vehicleTaxCharges_nil (ts : List VehicleTax) (g : CanonGlobal) (fo : Bool) (h : g.vehicles = []) :
     vehicleTaxCharges ts g fo = [] := by
   simp [vehicleTaxCharges, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **An entity without vehicles is untouched by the vehicle family**: a household entity's charges are those of the
 model without it. -/
 theorem withVehicleFamily_charges (m : GlobalModel) (n : String) (ts : List VehicleTax) (fo : Bool) (args : List String)
@@ -890,6 +920,7 @@ theorem withVehicleFamily_charges (m : GlobalModel) (n : String) (ts : List Vehi
   rw [withFamily_charges m _ args g h]
   simp [vehicleTaxFamily, vehicleTaxCharges_nil ts g fo hv]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- … and every entity's total (household or company). -/
 theorem withVehicleFamily_total (m : GlobalModel) (n : String) (ts : List VehicleTax) (fo : Bool) (args : List String)
     (g : CanonGlobal) (hv : g.vehicles = []) :

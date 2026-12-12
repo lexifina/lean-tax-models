@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /- British Columbia 2025, ordinary stated freehold transaction facts.
 Property Transfer Tax Act RSBC1996 c378 ss1/2/3/3.01; general1/2/3% and
@@ -25,32 +27,32 @@ open Lean TaxKernel TaxKernel.Global
 def enabled (g : CanonGlobal) : Bool :=
   g.year == 2025 && g.entity == .household && g.purchases.length == 1 &&
     g.assets.isEmpty && g.transfers.isEmpty &&
-    boolField g.raw "bcTransferCompleteFacts" &&
-    boolField g.raw "bcNoOtherTransfersWithinSixMonths" &&
-    boolField g.raw "bcResidentialClass1Confirmed" &&
-    boolField g.raw "bcNoOtherReliefs" &&
+    TaxKernel.K.«bcTransferCompleteFacts».bool g.raw &&
+    TaxKernel.K.«bcNoOtherTransfersWithinSixMonths».bool g.raw &&
+    TaxKernel.K.«bcResidentialClass1Confirmed».bool g.raw &&
+    TaxKernel.K.«bcNoOtherReliefs».bool g.raw &&
     g.purchases.all (fun p => p.region == "BC" && p.kind.isRealEstate && 0 <= p.price) &&
-    (let p := (arrField g.raw "purchases").getD 0 Json.null
+    (let p := (TaxKernel.K.«purchases».arr g.raw).getD 0 Json.null
      let shares := ["bcInterestTransferredBp","bcForeignTaxableShareBp",
        "bcRelatedPrincipalEligibleShareBp","bcFirstHomeEligibleShareBp","bcNewHomeEligibleShareBp"]
      shares.all (fun k => 0 <= intField p k (-1) && intField p k (-1) <= BP) &&
-       0 < intField p "bcInterestTransferredBp" 0 &&
-       0 <= intField p "bcResidentialMarketValue" (-1) &&
-       intField p "bcResidentialMarketValue" 0 <= (g.purchases.getD 0 { kind := .home, price := 0 }).price &&
-       (intField p "bcForeignTaxableShareBp" 0 == 0 ||
-         (boolField p "bcSpecifiedAreaQualified" && boolField p "bcForeignExemptionNotClaimed")) &&
-       (intField p "bcRelatedPrincipalEligibleShareBp" 0 +
-         intField p "bcFirstHomeEligibleShareBp" 0 + intField p "bcNewHomeEligibleShareBp" 0 == 0 ||
-        (boolField p "bcExemptionConditionsConfirmed" &&
-          0 < intField p "bcAreaHundredthsHectare" 0)) &&
-       (intField p "bcFirstHomeEligibleShareBp" 0 == 0 || intField p "bcNewHomeEligibleShareBp" 0 == 0) &&
-       (intField p "bcRelatedPrincipalEligibleShareBp" 0 == 0 ||
-         (intField p "bcFirstHomeEligibleShareBp" 0 == 0 && intField p "bcNewHomeEligibleShareBp" 0 == 0)) &&
-       (intField p "bcAreaHundredthsHectare" 0 <= 50 ||
-         (0 <= intField p "bcResidentialImprovements" (-1) && 0 <= intField p "bcLandValue" (-1) &&
-           intField p "bcResidentialImprovements" 0 + intField p "bcLandValue" 0 <= (g.purchases.getD 0 { kind := .home, price := 0 }).price)) &&
-       (intField p "bcSubdivisionAssessedTaxableValue" (-1) < 0 ||
-         boolField p "bcSubdivisionConditionsConfirmed"))
+       0 < TaxKernel.K.«bcInterestTransferredBp».int p 0 &&
+       0 <= TaxKernel.K.«bcResidentialMarketValue».int p (-1) &&
+       TaxKernel.K.«bcResidentialMarketValue».int p 0 <= (g.purchases.getD 0 { kind := .home, price := 0 }).price &&
+       (TaxKernel.K.«bcForeignTaxableShareBp».int p 0 == 0 ||
+         (TaxKernel.K.«bcSpecifiedAreaQualified».bool p && TaxKernel.K.«bcForeignExemptionNotClaimed».bool p)) &&
+       (TaxKernel.K.«bcRelatedPrincipalEligibleShareBp».int p 0 +
+         TaxKernel.K.«bcFirstHomeEligibleShareBp».int p 0 + TaxKernel.K.«bcNewHomeEligibleShareBp».int p 0 == 0 ||
+        (TaxKernel.K.«bcExemptionConditionsConfirmed».bool p &&
+          0 < TaxKernel.K.«bcAreaHundredthsHectare».int p 0)) &&
+       (TaxKernel.K.«bcFirstHomeEligibleShareBp».int p 0 == 0 || TaxKernel.K.«bcNewHomeEligibleShareBp».int p 0 == 0) &&
+       (TaxKernel.K.«bcRelatedPrincipalEligibleShareBp».int p 0 == 0 ||
+         (TaxKernel.K.«bcFirstHomeEligibleShareBp».int p 0 == 0 && TaxKernel.K.«bcNewHomeEligibleShareBp».int p 0 == 0)) &&
+       (TaxKernel.K.«bcAreaHundredthsHectare».int p 0 <= 50 ||
+         (0 <= TaxKernel.K.«bcResidentialImprovements».int p (-1) && 0 <= TaxKernel.K.«bcLandValue».int p (-1) &&
+           TaxKernel.K.«bcResidentialImprovements».int p 0 + TaxKernel.K.«bcLandValue».int p 0 <= (g.purchases.getD 0 { kind := .home, price := 0 }).price)) &&
+       (TaxKernel.K.«bcSubdivisionAssessedTaxableValue».int p (-1) < 0 ||
+         TaxKernel.K.«bcSubdivisionConditionsConfirmed».bool p))
 
 def generalTicks (v : Int) : Int :=
   let b := pos v
@@ -60,27 +62,27 @@ def taper (v threshold width relief : Int) : Int :=
   if v <= threshold then relief else divR .down (relief * pos (threshold+width-v)) width
 
 def amount (p : Json) (full : Int) : Int :=
-  let share := intField p "bcInterestTransferredBp" BP
-  let assessed := intField p "bcSubdivisionAssessedTaxableValue" (-1)
+  let share := TaxKernel.K.«bcInterestTransferredBp».int p BP
+  let assessed := TaxKernel.K.«bcSubdivisionAssessedTaxableValue».int p (-1)
   let v := if assessed >= 0 then assessed else divR .down (full * share) BP
-  let residential := if full == 0 then 0 else divR .down (intField p "bcResidentialMarketValue" 0 * v) full
+  let residential := if full == 0 then 0 else divR .down (TaxKernel.K.«bcResidentialMarketValue».int p 0 * v) full
   let general := generalTicks v + pos (residential-3000000) * 200
-  let foreign := divR .down (residential * intField p "bcForeignTaxableShareBp" 0 * 2000) BP
-  let area := intField p "bcAreaHundredthsHectare" 0
-  let improvements := intField p "bcResidentialImprovements" 0
-  let land := intField p "bcLandValue" 0
+  let foreign := divR .down (residential * TaxKernel.K.«bcForeignTaxableShareBp».int p 0 * 2000) BP
+  let area := TaxKernel.K.«bcAreaHundredthsHectare».int p 0
+  let improvements := TaxKernel.K.«bcResidentialImprovements».int p 0
+  let land := TaxKernel.K.«bcLandValue».int p 0
   let eligibleValue := if area <= 50 then full else min full
     (improvements + divR .down (land * 50) area)
   let transferredEligible := divR .down (eligibleValue * share) BP
   let adjusted := pos (v-transferredEligible)
   let relatedRelief := divR .down
     ((general - generalTicks adjusted - pos (residential-transferredEligible-3000000)*200) *
-      intField p "bcRelatedPrincipalEligibleShareBp" 0) BP
+      TaxKernel.K.«bcRelatedPrincipalEligibleShareBp».int p 0) BP
   let firstRelief := taper full 835000 25000
-    (divR .down (generalTicks (min eligibleValue 500000) * intField p "bcFirstHomeEligibleShareBp" 0 * share) (BP*BP))
+    (divR .down (generalTicks (min eligibleValue 500000) * TaxKernel.K.«bcFirstHomeEligibleShareBp».int p 0 * share) (BP*BP))
   let newRelief := taper full 1100000 50000
     (if full == 0 then 0 else divR .down
-      (general * eligibleValue * intField p "bcNewHomeEligibleShareBp" 0) (full*BP))
+      (general * eligibleValue * TaxKernel.K.«bcNewHomeEligibleShareBp».int p 0) (full*BP))
   divR .halfUp (pos (general-relatedRelief-firstRelief-newRelief) + foreign) BP
 
 def family : Family :=
@@ -88,7 +90,7 @@ def family : Family :=
     run := fun _ g _ => if enabled g then
       [charge .transactions "Property transfer tax (British Columbia)"
         (g.purchases.getD 0 { kind := .home, price := 0 }).price id
-        (amount ((arrField g.raw "purchases").getD 0 Json.null))
+        (amount ((TaxKernel.K.«purchases».arr g.raw).getD 0 Json.null))
         (event := "purchase 1") (level := .state)
         (statute := "Property Transfer Tax Act ss2/3/3.01/2.02/2.03/4-6/12.01-12.03/14-15; Reg74/88 ss16/17/17.02; complete supplied2025 facts, wholeCADpresentation")]
       else [] }
@@ -97,20 +99,20 @@ def family : Family :=
 /-- 2026 ordinary registered freehold transaction with complete supplied facts.
 PTTA2/3/3.01/2.01-2.03 and Reg74/88 17.02, official current consolidations
 and 4th-edition legislative-change table read by ownca.
-Source identities/conditions
+Source identities/conditions: owners/CA/CA35_BC_TRANSFER_REVIEW.md.
 This route prices only a full interest, no exemption or subdivision assessment.
 Pre16April2026 classification wording and relief profiles remain unpriced.
 The date boundary marks read coverage, not a statutory tax exemption. -/
 def enabled26 (g : CanonGlobal) : Bool :=
-  let p := (arrField g.raw "purchases").getD 0 Json.null
+  let p := (TaxKernel.K.«purchases».arr g.raw).getD 0 Json.null
   enabled { g with year := 2025 } && g.year == 2026
-    && intField p "bcInterestTransferredBp" 0 == BP
+    && TaxKernel.K.«bcInterestTransferredBp».int p 0 == BP
     && ["bcRelatedPrincipalEligibleShareBp", "bcFirstHomeEligibleShareBp", "bcNewHomeEligibleShareBp"].all
       (fun k => intField p k (-1) == 0)
-    && intField p "bcSubdivisionAssessedTaxableValue" (-1) < 0
-    && !boolField g.raw "bcCorrectingTransaction"
-    && !boolField g.raw "bcLeaseTransaction"
-    && !boolField g.raw "bcProposedStrataLot"
+    && TaxKernel.K.«bcSubdivisionAssessedTaxableValue».int p (-1) < 0
+    && !TaxKernel.K.«bcCorrectingTransaction».bool g.raw
+    && !TaxKernel.K.«bcLeaseTransaction».bool g.raw
+    && !TaxKernel.K.«bcProposedStrataLot».bool g.raw
 
 def family26 : Family :=
   { family with run := fun args g previous =>
@@ -122,7 +124,7 @@ def select26 (dm : DatedModel) (g : CanonGlobal) (readDate : Bool) : DatedModel 
   let priced := readDate && enabled26 { g with year := 2026 }
   let notice := if priced then
       "4400 British Columbia: complete supplied2026 ordinary full-interest/no-relief registration facts; current classification; other valuation, relief, aggregation and recovery decisions outside this interface"
-    else "4400 British Columbia: declared2026 transfer outside read ordinary full-interest/no-relief profile or pre16April classification; unpriced (incomplete)"
+    else "4400 British Columbia: declared2026 transfer outside read ordinary full-interest/no-relief profile or pre16April classification; unpriced (grade C)"
   { dm with years := dm.years.map (fun m =>
       if m.year != "2026" then m else
       let fs := if priced then (m.families.filter (fun f =>
@@ -156,9 +158,9 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
     else if w.year == 2025 && w.eventYear == 2025 && declaredBcAcquisition g then
       { dm with base := { dm.base with
           unsupported := fun args entity => (dm.base.unsupported args entity) ++
-            ["4400 British Columbia: declared2025 acquisition has incomplete registration, fair-market-value, ownership, classification or relief facts, or is outside the stated transaction profile; unpriced (incomplete)"] } }
+            ["4400 British Columbia: declared2025 acquisition has incomplete registration, fair-market-value, ownership, classification or relief facts, or is outside the stated transaction profile; unpriced (grade C)"] } }
     else if w.year == 2026 && w.eventYear == 2026 &&
-        (boolField g.raw "bcTransferCompleteFacts" || declaredBcAcquisition g) then
+        (TaxKernel.K.«bcTransferCompleteFacts».bool g.raw || declaredBcAcquisition g) then
       select26 dm g (decide (dateKey "2026-04-16" <= dateKey w.date))
     else dm
 end CaGlobal.BcTransfer

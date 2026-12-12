@@ -1,8 +1,9 @@
 import CgGlobal.Model
+import TaxKernel.WellFormed
 
-/-! # Congo 2026: IS and withholding after the CEMAC transposition of LF 2026
+/-! # Congo 2026: IS and withholding after the CEMAC transposition of LF 2026 (builder B9)
 
-Loi n° 42-2025 (LF 2026, JO édition spéciale n° 3-2026, art. 47 point 1; research/src/cg/r8/jo3raw.txt):
+Loi n° 42-2025 (LF 2026, JO édition spéciale n° 3-2026, art. 47 point 1; reviewer R8, research/src/cg/r8/jo3raw.txt):
 * CGI tome 1 art. 86 A: "toute fraction du bénéfice imposable inférieure à 1.000 FCFA est négligée. 2. Le taux général
   de l'impôt sur les sociétés est fixé à 28%. 3. ... a) 25% ... microfinance ou ... enseignement privé ... b) 28% ...
   mines et des carrières ou ... exploitation immobilière; c) 33% pour les personnes morales étrangères";
@@ -22,8 +23,17 @@ open TaxKernel TaxKernel.Global
 def lf26 : String := "Loi n° 42-2025 (LF 2026, CEMAC Directive 0119/25 transposed)"
 
 def citR26 : CorpRegime := { CgGlobal.citR with sched := Schedule.flat 2800 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem citR26_valid : TaxKernel.Global.CorpRegime.wf citR26 = true := by decide
 def citS0_26 : CorpRegime := { CgGlobal.citS0 with sched := Schedule.flat 2500 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem citS0_26_valid : TaxKernel.Global.CorpRegime.wf citS0_26 = true := by decide
 def citS1_26 : CorpRegime := { CgGlobal.citS1 with sched := Schedule.flat 2800 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem citS1_26_valid : TaxKernel.Global.CorpRegime.wf citS1_26 = true := by decide
 
 /-- art. 86 C: 1 % of the year's income (turnover). -/
 def minP : R4.MinTax := { bp := 100 }
@@ -45,6 +55,9 @@ def whtR26 : Wht :=
               { kind := .dividend, rateBp := 1500, statute := "CGI tome 1 arts. 107 a), 110, 110 A a) (" ++ lf26 ++ "): IRCM 15 %, final withholding on dividends paid to non-residents" },
               { kind := .interest, rateBp := 1500, statute := "CGI tome 1 arts. 105 B, 107 a), 110, 110 A a) (" ++ lf26 ++ "): IRCM 15 %, final withholding on interest of loans, deposits and current accounts paid to non-residents" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR26_valid : TaxKernel.Global.Wht.wf whtR26 = true := by decide
+
 def corporate26 : Family :=
   { name := "1200 Impôt sur les sociétés", covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else citSecCharges26 g ++ whtR26.charges g.company }
@@ -57,11 +70,13 @@ def corporateNotes26 (g : CanonGlobal) : List String :=
 
 def coT (t p : Int) : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { turnover := t, profit := p } }
 -- 28 % on 1 000 999 -> 1 000 000 x 28 % = 280 000 (2025: 300 000); minimum 1 % of 100 000 000 = 1 000 000 above it
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (citSecCharges26 (coT 10000000 1000999)).map (·.due) == [280000]
 #guard (CgGlobal.citSecCharges (coT 10000000 1000999)).map (·.due) == [300000]
 #guard (citSecCharges26 (coT 100000000 1000999)).map (·.due) == [1000000]
 #guard (CgGlobal.citSecCharges (coT 100000000 1000999)).map (·.due) == [300000]
 -- withholding: dividends 15 % both years; ordinary foreign-loan interest 15 % (2025: 20 %), services 20 % both
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR26.amount { kind := .dividend, amount := 1000000 } == 150000
 #guard CgGlobal.whtR.amount { kind := .dividend, amount := 1000000 } == 150000
 #guard whtR26.amount { kind := .interest, amount := 1000000, toCompany := true } == 150000

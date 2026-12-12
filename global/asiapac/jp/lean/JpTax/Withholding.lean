@@ -1,5 +1,6 @@
 import JpTax.Basic
 import JpTax.GessakuData
+import JpTax.TableAnchors
 
 /-!
 # Monthly withholding in 2025 (所得税法第185条, 別表第二; 復興財源確保法第28条; 平成24年財務省告示第116号)
@@ -72,45 +73,68 @@ def chunkDenshiEqual (c : List (Int × Int × List Int × List Int)) : Nat :=
   c.foldl (fun acc (lo, hi, _, nta) =>
     let mid := (lo + hi - 1) / 2
     acc + ((List.range 8).filter fun (k : Nat) => denshi mid (k : Int) == nta.getD k 0).length) 0
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem gessakuChunk0_combined : chunkCombinedOk gessakuChunk0 = true := by decide
 theorem gessakuChunk1_combined : chunkCombinedOk gessakuChunk1 = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem gessakuChunk2_combined : chunkCombinedOk gessakuChunk2 = true := by decide
 theorem gessakuChunk3_combined : chunkCombinedOk gessakuChunk3 = true := by decide
 theorem gessakuChunk4_combined : chunkCombinedOk gessakuChunk4 = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem gessakuChunk5_combined : chunkCombinedOk gessakuChunk5 = true := by decide
 theorem gessakuChunk6_combined : chunkCombinedOk gessakuChunk6 = true := by decide
 theorem gessakuChunk7_combined : chunkCombinedOk gessakuChunk7 = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem gessakuChunk8_combined : chunkCombinedOk gessakuChunk8 = true := by decide
 theorem gessakuChunk9_combined : chunkCombinedOk gessakuChunk9 = true := by decide
 theorem gessakuChunk10_combined : chunkCombinedOk gessakuChunk10 = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem gessakuChunk11_combined : chunkCombinedOk gessakuChunk11 = true := by decide
 theorem gessakuChunk12_combined : chunkCombinedOk gessakuChunk12 = true := by decide
 
 theorem gessakuChunk0_denshi : chunkDenshiWithin 70 gessakuChunk0 = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem gessakuChunk1_denshi : chunkDenshiWithin 70 gessakuChunk1 = true := by decide
 theorem gessakuChunk2_denshi : chunkDenshiWithin 70 gessakuChunk2 = true := by decide
 theorem gessakuChunk3_denshi : chunkDenshiWithin 70 gessakuChunk3 = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem gessakuChunk4_denshi : chunkDenshiWithin 70 gessakuChunk4 = true := by decide
 theorem gessakuChunk5_denshi : chunkDenshiWithin 70 gessakuChunk5 = true := by decide
 theorem gessakuChunk6_denshi : chunkDenshiWithin 70 gessakuChunk6 = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem gessakuChunk7_denshi : chunkDenshiWithin 70 gessakuChunk7 = true := by decide
 theorem gessakuChunk8_denshi : chunkDenshiWithin 70 gessakuChunk8 = true := by decide
 theorem gessakuChunk9_denshi : chunkDenshiWithin 70 gessakuChunk9 = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem gessakuChunk10_denshi : chunkDenshiWithin 70 gessakuChunk10 = true := by decide
 theorem gessakuChunk11_denshi : chunkDenshiWithin 70 gessakuChunk11 = true := by decide
 theorem gessakuChunk12_denshi : chunkDenshiWithin 70 gessakuChunk12 = true := by decide
 
-/-- **The NTA's combined 月額表 is the statute's 別表第二 × 102.1 %, rounded to 10 yen**, in all 245 × 8 甲欄 cells from
-88,000 to 740,000 yen (each chunk checked by the kernel above). -/
-theorem gessaku_combined_all : gessakuChunks.all chunkCombinedOk = true := by
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- **The NTA's combined 月額表 is the statute's 別表第二 × 102.1 %, rounded to 10 yen**, in the 245 × 8 甲欄 cells from
+88,000 to 740,000 yen (each chunk checked by the kernel above; the 13 chunks and 245 rows are pinned in the
+statement, so a truncated table fails). -/
+theorem gessaku_combined_all : gessakuChunks.length = 13 ∧ (gessakuChunks.map List.length).foldl (· + ·) 0 = 245 ∧
+    gessakuChunks.all chunkCombinedOk = true := by
+  refine ⟨by decide, by decide, ?_⟩
   simp only [gessakuChunks, List.all_cons, List.all_nil, Bool.and_true, gessakuChunk0_combined, gessakuChunk1_combined, gessakuChunk2_combined, gessakuChunk3_combined, gessakuChunk4_combined, gessakuChunk5_combined, gessakuChunk6_combined, gessakuChunk7_combined, gessakuChunk8_combined, gessakuChunk9_combined, gessakuChunk10_combined, gessakuChunk11_combined, gessakuChunk12_combined]
 
-/-- **The 告示 formula, applied at each row's midpoint, is within 70 yen of the printed table in every cell.** -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- **The 告示 formula, applied at each row's midpoint, is within 70 yen of the printed table in the 245 × 8 cells
+(pinned in `gessaku_combined_all`).** -/
 theorem gessaku_denshi_within_70 : gessakuChunks.all (chunkDenshiWithin 70) = true := by
   simp only [gessakuChunks, List.all_cons, List.all_nil, Bool.and_true, gessakuChunk0_denshi, gessakuChunk1_denshi, gessakuChunk2_denshi, gessakuChunk3_denshi, gessakuChunk4_denshi, gessakuChunk5_denshi, gessakuChunk6_denshi, gessakuChunk7_denshi, gessakuChunk8_denshi, gessakuChunk9_denshi, gessakuChunk10_denshi, gessakuChunk11_denshi, gessakuChunk12_denshi]
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The per-month amounts are the pre-reform annual ones divided by 12. -/
 theorem denshi_prereform : 12 * 40000 = 480000 ∧ 12 * 31667 = 380004 ∧ 12 * 45834 = 550008 := by decide
+
+
+-- source: NTA 令和7年分 源泉徴収税額表 (all.pdf, an archived copy 17 Aug 2025), law/nta_gensen_zeigakuhyo_r7_all_wb20250817.pdf, sha256 8cd75d91a3ee62c2026cd642062e2d8d3875f1cd67922d50fdff1749f254f2b0
+-- provenance: statute (expected table parsed from the official source law/egov/shotokuzei_2025-07-01.xml (所得税法 別表第二, e-Gov API), sha256 97fa840344cc94c1e43d4b6cc98c0c74d2902d2e24079407f6216e7b7b53bf0f; parser the build tools)
+/-- Both columns of the 245 月額表 rows (88,000-740,000 yen, 甲 0-7) are the official tables: the statute's 別表第二 and the
+NTA's combined 令和7年分 table, row for row. -/
+theorem gessaku_matches_source : gessakuChunks.flatten = JpTableAnchors.expectedGessaku2025 := by decide +kernel
 
 end JpTax

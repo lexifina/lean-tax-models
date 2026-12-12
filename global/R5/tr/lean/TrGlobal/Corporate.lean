@@ -1,10 +1,13 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Türkiye 2025: Kurumlar Vergisi (1200) and withholding on non-residents
 
-Source: Kurumlar Vergisi Kanunu No. 5520, mevzuat.gov.tr consolidated PDF (current text whose
+Source: Kurumlar Vergisi Kanunu No. 5520, mevzuat.gov.tr consolidated PDF (`law/tr_5520.pdf`; current text whose
 change notes date every amendment; the provisions used carry no change in force after 2025 except 32/C(2)(d), added
 21/5/2026 and not used):
 * art. 32(1) (7394/25, 2022): "Kurumlar vergisi, kurum kazancı üzerinden %25 oranında alınır" (banks, insurers and other
@@ -49,6 +52,7 @@ def ktProjectRatePeriodUnread (co : Company) : Bool :=
 def ktRate (co : Company) : Int :=
   if co.flags.contains "financial" || ktProjectRateEligible co then 3000 else 2500
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ktRate { profit := 1000000 } == 2500
 #guard ktRate { profit := 1000000, flags := ["financial"] } == 3000
 #guard ktRate { profit := 1000000, flags := ["trLaw3996BuildOperateTransferContractPartyConfirmed", "trProjectRatePeriodEligibleConfirmed"] } == 3000
@@ -64,13 +68,13 @@ capital; art. 32/C(2)(a) removes the same income from the 10% minimum base.
 Art. 32/C(5) suspends that minimum for the first three accounting periods.
 Law 7524 arts. 36, 60(f) apply this from 2025; Law 7582 arts. 9, 14(b)
 expand other paragraph-2 classes on eligible 2026 declarations. Narrow facts:
-Official enacted text:
+owners/TR/CIT_MIN_SOURCE_2025_2026.md. Official enacted text:
 https://www.resmigazete.gov.tr/eskiler/2024/08/20240802-2.htm
 SHA-256 0ef1e07bcad3f7785eebdb1af06eae4a20c468614bb0bb3777de712fb87fac23. -/
 /-- The generated company-concept layer moves dividendsReceived into exemptIncome.
 This explicit source amount survives in the raw company record in both year keys. -/
 def ktDividendClaimedAmount (g : CanonGlobal) : Int :=
-  intField (g.raw.getObjValD "company") "trCITQualifiedDomesticDividendAmountConfirmed"
+  TaxKernel.K.«trCITQualifiedDomesticDividendAmountConfirmed».int (g.raw.getObjValD TaxKernel.K.«company».name)
 
 def ktDividendFlagsComplete (co : Company) : Bool :=
   if co.participationBp <= 0 then false
@@ -123,8 +127,11 @@ def whtNonResident : Wht :=
          { kind := k, toCompany := some false, rateBp := 2000, statute := "GVK art. 94(4), (5)(a); Decision 2009/14592 art. 1(4), (5)(a), art. 2 (RG 3 February 2009): non-resident rights transfer or lease 20 %" }]
       else [{ kind := k, rateBp := 1500, statute := "KVK art. 30(1), (3) (15 %; Presidential decisions not read)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem whtNonResident_valid : TaxKernel.Global.Wht.wf whtNonResident = true := by decide
+
 def serviceCategory (g : CanonGlobal) (i : Nat) : String :=
-  strField (((arrField (g.raw.getObjValD "company") "paymentsAbroad").toList.getD i Lean.Json.null)) "serviceCategory"
+  strField (((TaxKernel.K.«paymentsAbroad».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList.getD i Lean.Json.null)) "serviceCategory"
 
 /-- The payment record must identify professional income before the art. 1(2) rate can be applied. -/
 def serviceWht (category : String) : Wht :=
@@ -161,16 +168,17 @@ def corporate : Family :=
 
 def ktDividendScopeNotes (g : CanonGlobal) : List String :=
   if g.entity == .company && decide (ktDividendClaimedAmount g > 0) && !(ktDividendInputComplete g) then
-    ["KVK arts. 5(1)(a)(1), 32/C(2)(a),(5): dividend source, complete minimum-base conditions or accounting-period status not confirmed; CIT amount unread (incomplete)"]
+    ["KVK arts. 5(1)(a)(1), 32/C(2)(a),(5): dividend source, complete minimum-base conditions or accounting-period status not confirmed; CIT amount unread (grade C)"]
   else []
 
 def corporateUnsupported (g : CanonGlobal) : List String :=
   corpInputsUnread g false true false false
   ++ (if g.entity == .company && ktProjectRatePeriodUnread g.company then
-        ["KVK art. 32(1), Law 7524 arts. 35 and 60(f): project contracting-party category stated, but 2025-or-later ordinary tax period or special period beginning in calendar 2025 or later is not confirmed (incomplete)"] else [])
+        ["KVK art. 32(1), Law 7524 arts. 35 and 60(f): project contracting-party category stated, but 2025-or-later ordinary tax period or special period beginning in calendar 2025 or later is not confirmed (grade C)"] else [])
   ++ ktDividendScopeNotes g
   ++ (if g.entity == .company && !(ktDividendInputComplete g) then ["KVK 32/C(2) exclusions from the minimum-tax base not modelled; royalty is taken as a non-resident rights transfer or lease: companies 20 % under Decision 2009/14593 art. 1(3)(b), (11), individuals 20 % under Decision 2009/14592 art. 1(4), (5)(a). Author professional income under GVK art. 18 and special recipient conditions are not computed. Service payments without `serviceCategory: professional` or `petroleumExploration` are unclassified and have no computed withholding; treaty reductions and Turkish-source conditions remain separate. Other payment categories retain their existing rules"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard kvDue { profit := 1000000 } == 250000
 -- losses wipe the regular tax; the 10 % minimum on profit before deductions remains
 #guard kvDue { profit := 1000000, lossesForward := 900000 } == 100000

@@ -1,6 +1,8 @@
 import TaxKernel.Global2
 import NlGlobal.Cover
 import NlGlobal.HouseholdConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NlGlobal.RecognizedPay
 open Lean TaxKernel TaxKernel.Global
@@ -22,15 +24,15 @@ open Lean TaxKernel TaxKernel.Global
    pensioengrondslag"; franchise 2025 "EUR 18.475", 2026 "EUR 19.172"), art. 18ga(1) ("ten hoogste
    EUR 137.800" in 2025 and 2026); UR LB 2011 art. 3.12(1) ("wordt gesteld op de bedragen die bij
    een derde worden gestort teneinde de aanspraken te dekken").
-   Official copies:
+   Official held copies:
    - Wet LB 1964 2025: https://wetten.overheid.nl/BWBR0002471/2025-01-01
-     (SHA256 `db093fd2d04a7154c1e814de49f88cdb17e2ff7e5baede06f2a701ab11c9aa4f`)
+     (`exchange/law/NL/nl_wetlb_2025_adj4.xml`, SHA256 `db093fd2d04a7154c1e814de49f88cdb17e2ff7e5baede06f2a701ab11c9aa4f`)
    - Wet LB 1964 2026: https://wetten.overheid.nl/BWBR0002471/2026-01-01 (indexed Stcrt. 2025, 40487 art. II(C))
-     (SHA256 `516964643282c05b3eeb9d242dc32f3aff26744d59cb0e1aed4a51e0a83d9671`)
+     (`exchange/law/NL/nl_wetlb_2026_adj4.xml`, SHA256 `516964643282c05b3eeb9d242dc32f3aff26744d59cb0e1aed4a51e0a83d9671`)
    - UR LB 2011 2025: https://wetten.overheid.nl/BWBR0028236/2025-01-01
-     (SHA256 `0da7d15682336f97bb74395eab754ea85a446465df93fc6e4c1cda0727de6606`)
+     (`exchange/law/NL/nl_ur_lb_2025_adj4.xml`, SHA256 `0da7d15682336f97bb74395eab754ea85a446465df93fc6e4c1cda0727de6606`)
    - UR LB 2011 2026: https://wetten.overheid.nl/BWBR0028236/2026-01-01
-     (SHA256 `3ed78ee01351ca7db31ab3413d7f79ced5709e8ef55271754a04aaee2b5884a5`)
+     (`exchange/law/NL/nl_ur_lb_2026_adj4.xml`, SHA256 `3ed78ee01351ca7db31ab3413d7f79ced5709e8ef55271754a04aaee2b5884a5`)
    Conditions: positive `employerPensionContribution` (modelled via `HouseholdConcepts.pensionCashWagesCents`);
    classification flags and `pensionQualifiedExemptRight` (input flags); working controlling director
    (`nlWorkingControllingDirector`, input flag: left intact for `DirectorProfile`); past-service reserve
@@ -45,15 +47,15 @@ open Lean TaxKernel TaxKernel.Global
    Wet IB 2001 art. 3.81 ("loon overeenkomstig de wettelijke bepalingen van de loonbelasting"), art. 8.1;
    Wfsv art. 8(1), art. 16(1) ("het loon en de gage overeenkomstig de Wet op de loonbelasting 1964");
    Zvw arts. 42, 43.
-   Official copies:
+   Official held copies:
    - Wet IB 2001 2025: https://wetten.overheid.nl/BWBR0011353/2025-01-01
-     (SHA256 `02dd013826869b6940ec4adb7a2a330079fb5252a90d032d6578eb88be8e8f3c`)
+     (`nl/law/ib2001_g2025.html`, SHA256 `02dd013826869b6940ec4adb7a2a330079fb5252a90d032d6578eb88be8e8f3c`)
    - Wet IB 2001 2026: https://wetten.overheid.nl/BWBR0011353/2026-01-01
-     (SHA256 `e51ffd0438652c4d22aa7007564693dac6c927d1ce356701fe68bf896c3a6786`)
+     (`global/y2026/research/src/nl/wetib-2.10-2026.html`, SHA256 `e51ffd0438652c4d22aa7007564693dac6c927d1ce356701fe68bf896c3a6786`)
    - Wfsv 2025: https://wetten.overheid.nl/BWBR0017745/2025-01-01
-     (SHA256 `59b4fa26ce46d43ba855e8a3a14124fb1a1caf2013a4aa0fce7b7c4dd54aec6c`)
+     (`exchange/law/NL/age_rule_wfsv_2025-01-01.html`, SHA256 `59b4fa26ce46d43ba855e8a3a14124fb1a1caf2013a4aa0fce7b7c4dd54aec6c`)
    - Wfsv 2026: https://wetten.overheid.nl/BWBR0017745/2026-01-01
-     (SHA256 `b15ee46d10d89fe71da0793f7be60f7503841c79dcf62deed73cb9e173154c99`)
+     (`global/owners/NL/wfsv-2026.html`, SHA256 `b15ee46d10d89fe71da0793f7be60f7503841c79dcf62deed73cb9e173154c99`)
    - Zvw 2025/2026: https://wetten.overheid.nl/BWBR0018450/2025-01-01 and `/2026-01-01`
      (`ownnlb/pension_severance_zvw_law.json`).
    Conditions: positive list price and private use > 500 km (modelled via `Cover.bijtelling`);
@@ -73,45 +75,45 @@ def cents (j : Json) (key : String) : Int :=
 
 def addWagesCents (a : Json) (deltaCents : Int) : Json :=
   if deltaCents <= 0 then a else
-  let wages := match a.getObjValD "wagesExact" with
+  let wages := match a.getObjValD TaxKernel.K.«wagesExact».name with
     | .num _ => cents a "wagesExact"
-    | _ => intField a "wages" * 100
+    | _ => TaxKernel.K.«wages».int a * 100
   let total := wages + deltaCents
-  ((a.setObjVal! "wages" (toJson (numToInt ⟨total, 2⟩))).setObjVal!
-    "wagesExact" (.num ⟨total, 2⟩))
+  ((a.setObjVal! TaxKernel.K.«wages».name (toJson (numToInt ⟨total, 2⟩))).setObjVal!
+    TaxKernel.K.«wagesExact».name (.num ⟨total, 2⟩))
 
 def carBijtelling (year : Int) (singleDriver : Bool) (a : Json) : Int :=
-  let lp := Cover.num a "carListPrice"
-  let clp := Cover.num a "companyCarListPrice"
+  let lp := TaxKernel.K.«carListPrice».int a
+  let clp := TaxKernel.K.«companyCarListPrice».int a
   let effLp :=
     if singleDriver && 0 < lp && 0 < clp then max lp clp
     else (if lp > 0 then lp else 0) + (if clp > 0 then clp else 0)
   if effLp <= 0 then 0 else
   let yr := if year == 2026 then Cover.y26 else Cover.y25
-  Cover.bijtelling yr (a.setObjVal! "carListPrice" (toJson effLp))
+  Cover.bijtelling yr (a.setObjVal! TaxKernel.K.«carListPrice».name (toJson effLp))
 
 def adult (year : Int) (hYr : Json) (singleDriver : Bool) (a : Json) : Json :=
   -- 1. Recognized share pay (unconditional, preserving prior behavior).
   let share := cents a "employeeShareBenefit"
   let a1 :=
     if share <= 0 then a
-    else (addWagesCents a share).setObjVal! "employeeShareBenefit" (toJson (0 : Int))
+    else (addWagesCents a share).setObjVal! TaxKernel.K.«employeeShareBenefit».name (toJson (0 : Int))
   -- Preserve DirectorProfile eligibility checks when nlWorkingControllingDirector is set.
-  if boolField a1 "nlWorkingControllingDirector" then a1 else
+  if TaxKernel.K.«nlWorkingControllingDirector».bool a1 then a1 else
   -- 2. Taxable employer pension contribution (excess over ordinary Chapter IIB ceiling or declared taxable profile).
   let penCents := HouseholdConcepts.pensionCashWagesCents a1 hYr
   let a2 :=
     if penCents <= 0 then a1
-    else (addWagesCents a1 penCents).setObjVal! "_pensionCashWagesIncluded" (Json.bool true)
+    else (addWagesCents a1 penCents).setObjVal! TaxKernel.K.«_pensionCashWagesIncluded».name (Json.bool true)
   -- 3. Private-use benefit of a company car (bijtelling).
   let bij := carBijtelling year singleDriver a2
   if bij <= 0 then a2
-  else (((addWagesCents a2 (bij * 100)).setObjVal! "carListPrice" Json.null).setObjVal!
-    "companyCarListPrice" Json.null)
+  else (((addWagesCents a2 (bij * 100)).setObjVal! TaxKernel.K.«carListPrice».name Json.null).setObjVal!
+    TaxKernel.K.«companyCarListPrice».name Json.null)
 
 def adultNeedsNorm (year : Int) (hYr : Json) (singleDriver : Bool) (a : Json) : Bool :=
   if cents a "employeeShareBenefit" > 0 then true
-  else if boolField a "nlWorkingControllingDirector" then false
+  else if TaxKernel.K.«nlWorkingControllingDirector».bool a then false
   else if HouseholdConcepts.pensionCashWagesCents a hYr > 0 then true
   else carBijtelling year singleDriver a > 0
 
@@ -123,11 +125,11 @@ def normalizeLine (line : String) : String :=
     | .error _ => line
     | .ok g =>
       if g.entity != .household || !(g.year == 2025 || g.year == 2026) then line else
-      let h := j.getObjValD "household"
-      let hYr := h.setObjVal! "year" (toJson g.year)
-      let people := arrField h "adults"
-      let singleDriver := people.size == 1 && !(boolField h "married") && (arrField h "children").isEmpty
+      let h := j.getObjValD TaxKernel.K.«household».name
+      let hYr := h.setObjVal! TaxKernel.K.«year».name (toJson g.year)
+      let people := TaxKernel.K.«adults».arr h
+      let singleDriver := people.size == 1 && !(TaxKernel.K.«married».bool h) && (TaxKernel.K.«children».arr h).isEmpty
       if !(people.any (adultNeedsNorm g.year hYr singleDriver)) then line else
-      (j.setObjVal! "household" (h.setObjVal! "adults" (.arr (people.map (adult g.year hYr singleDriver))))).compress
+      (j.setObjVal! TaxKernel.K.«household».name (h.setObjVal! TaxKernel.K.«adults».name (.arr (people.map (adult g.year hYr singleDriver))))).compress
 
 end NlGlobal.RecognizedPay

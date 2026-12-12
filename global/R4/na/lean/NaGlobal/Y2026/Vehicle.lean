@@ -1,8 +1,8 @@
 import NaGlobal.Model
 import TaxKernel.Global2.MultiYear
 
-/-! # Namibia 2026: annual motor vehicle licence fees (5200, new in the 2026 model). sixth session.
-The 2025 model has no family for these fees (incomplete; FIXES_2025 row). Research (entry 8):
+/-! # Namibia 2026: annual motor vehicle licence fees (5200, new in the 2026 model). Builder 3, sixth session.
+The 2025 model has no family for these fees (grade C; FIXES_2025 row). Research (`y2026/research/na.json` entry 8):
 * 1.1-31.7.2026: General Notice 70 of 2007 Annexure B as amended by GN 191 of 2023 (Gazette 8074, from 1.5.2023; Road Fund
   Administration Act 18 of 1999 s. 18 (1) (c)): motorcycles N$348; cars by tare 0-750 kg 528, 751-1000 744, 1001-1250 804,
   1251-1500 852, 1501-2000 996, 2001-3000 1,656 (gazette A; no amending notice found to July 2026: B).
@@ -50,11 +50,13 @@ def vehicleUnsupported26 (g : CanonGlobal) : List String :=
 def feeOf (ts : List VehicleTax) (v : Vehicle) : List Int := ((ts.filter (·.computes 2026 v)).take 1).map (·.fixed)
 def cv (kg : Int) : Vehicle := { kind := "car", massKg := kg }
 -- a 1,300 kg car: N$852 to 31.7.2026, N$936 from 1.8.2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard feeOf feesA (cv 1300) == [852] && feeOf feesB (cv 1300) == [936]
 -- the 1,250 kg edge: the 1001-1250 band in both tables; 1,251 kg the next
 #guard feeOf feesA (cv 1250) == [804] && feeOf feesA (cv 1251) == [852]
 #guard feeOf feesB (cv 1250) == [876] && feeOf feesB (cv 1251) == [936]
 -- 3,500 kg: only the August 2026 table has a band
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard feeOf feesA (cv 3500) == [] && feeOf feesB (cv 3500) == [3324]
 #guard feeOf feesA { kind := "motorcycle" } == [348] && feeOf feesB { kind := "motorcycle" } == [372]
 

@@ -1,9 +1,12 @@
 import FrGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # France 2025 and 2026: impôt sur la fortune immobilière (4200)
 
-Sources: CGI copies of the 1.x French model: art. 964 (version 2018-01-01), 973 (2023-12-31),
+Sources: CGI copies of the 1.x French model (`fr/law/y2025/`): art. 964 (version 2018-01-01), 973 (2023-12-31),
 977 (2018-01-01).
 * **art. 964**: the IFI is due by persons whose net real-estate wealth is "supérieure à 1 300 000 €" (strict entry threshold).
 * **art. 973**: "un abattement de 30 % est effectué sur la valeur vénale réelle de l'immeuble lorsque celui-ci est
@@ -20,7 +23,7 @@ FT review (2026-11-21):
 * **art. 973** gives the 30 % to "l'immeuble ... occupé à titre de résidence principale par son propriétaire": one home.
   The entity's first `home` is read as the résidence principale; any further home counts in full (the model gave
   30 % to every home).
-* **art. 979 I** (version of the Loi n° 2018-1317 du 28 décembre 2018): the IFI "est réduit
+* **art. 979 I** (`fr/law/y2025/979.md`, version of the Loi n° 2018-1317 du 28 décembre 2018): the IFI "est réduit
   de la différence entre, d'une part, le total de cet impôt et des impôts dus en France ... au titre des revenus et
   produits de l'année précédente ... et, d'autre part, 75 % du total des revenus mondiaux nets de frais professionnels
   de l'année précédente"; **II**: incomes "sans considération des exonérations, seuils, réductions et abattements ... à
@@ -40,6 +43,9 @@ def ifi : WealthTax :=
     -- The kernel uses an inclusive entry with integer EUR; equality is untaxed.
     entryThreshold := 1300001,
     sched := Schedule.ofList [(0, 0), (800000, 50), (1300000, 70), (2570000, 100), (5000000, 125), (10000000, 150)] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ifi_valid : TaxKernel.Global.WealthTax.wf ifi = true := by decide
 
 /-- CGI977 (2018-01-01 onward): "17 500 €-1,25 % P".
 Keep the tariff and décote in basis-point units until final liquidation. -/
@@ -80,11 +86,14 @@ def rpAssets (as : List Asset) : List Asset :=
 /-- art. 979 I: reduced by the excess of (IFI + taxes on the income) over 75 % of the income. -/
 def ifiCap : WealthTax := { ifi with capBp := 7500 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem ifiCap_valid : TaxKernel.Global.WealthTax.wf ifiCap = true := by decide
+
 /-- The cap's inputs from the 1.x line: (income tax + CSG/CRDS on wages, rni). -/
 def capInputs (args : List String) (g : CanonGlobal) : Int × Int :=
   let j := pitLine args g.household.raw
-  let d := match j.getObjVal? "detail" with | .ok x => x | _ => Lean.Json.null
-  (jsonIncomeTax j + intField d "csgCrdsWages", intField d "rni")
+  let d := match j.getObjVal? TaxKernel.K.«detail».name with | .ok x => x | _ => Lean.Json.null
+  (jsonIncomeTax j + TaxKernel.K.«csgCrdsWages».int d, TaxKernel.K.«rni».int d)
 
 /-- CGI979 I (2018-12-31 onward, both rule years): "domicile fiscal en France";
 "au titre des revenus et produits de l'année précédente". These are supplied
@@ -143,10 +152,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
        else "IFI unassessed: supplied cap facts require French fiscal domicile at 1 January, income year equal to IFI year minus one, integer worldwide net income and nonnegative integer taxes due on that income; a missing charge is not a tax exemption; nonresident territorial assessment is not represented"]
     else ["IFI: the household is one foyer; shares of real-estate companies (art. 965 2°) and exempt business property (art. 975) not modelled; the first home is the résidence principale; the art. 979 cap reads the entity's own year (not the previous year), income tax + CSG/CRDS on wages"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ifiTax [{ kind := .realEstate, value := 1299999 }] == 0
 #guard ifiTax [{ kind := .realEstate, value := 1300000 }] == 0
 #guard ifiTax [{ kind := .realEstate, value := 1300001 }] == 1250
 -- 1 350 000 €: 2 500 + 350 = 2 850 less the décote 17 500 - 16 875 = 625
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ifiTax [{ kind := .realEstate, value := 1350000 }] == 2225
 #guard ifiTax [{ kind := .realEstate, value := 1300026 }] == 1251
 #guard ifiTax [{ kind := .realEstate, value := 1399999 }] == 3200
@@ -154,6 +165,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard ifiTax [{ kind := .home, value := 1800000 }] == 0
 #guard ifiTax [{ kind := .listedShares, value := 9000000 }] == 0
 -- art. 973: one résidence principale (1 800 000 x 70 % + 1 000 000 = 2 260 000: 2 500 + 6 720)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ifiTax (rpAssets [{ kind := .home, value := 1800000 }, { kind := .home, value := 1000000 }]) == 9220
 -- art. 979: IFI 10 000, taxes 0, income 10 000: reduced by 10 000 - 7 500
 #guard ifiCap.capped 10000 0 10000 == 7500

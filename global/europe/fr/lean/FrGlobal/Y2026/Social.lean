@@ -1,9 +1,11 @@
 import FrGlobal.Social
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# FR 2026: employer social contributions (2200) and payroll taxes (3000) (y2026 S3)
+# FR 2026: employer social contributions (2200) and payroll taxes (3000) (y2026 S3, builder 2)
 
--24 and RESEARCH_ERRATA 2026-11-22 (fr 2200 RGDU, SMIC; fr 13 maladie, 14
+Research `y2026/research/fr.json` entries 13-24 and RESEARCH_ERRATA 2026-11-22 (fr 2200 RGDU, SMIC; fr 13 maladie, 14
 famille), PASS 2026 48 060 € (arrêté du 22.12.2025, errata fr pit):
 * maladie 13 % and allocations familiales 5,25 % on all pay: the taux réduits (CSS L. 241-2-1, L. 241-6-1) are gone
   from 2026, folded into the RGDU (D. 242-3; D. 241-3-1 as written by décret 2025-887) (A);
@@ -14,12 +16,12 @@ famille), PASS 2026 48 060 € (arrêté du 22.12.2025, errata fr pit):
   21 876,40 € (décret 2026-509; the 1.6.2026 SMIC is not used) (A). The power 1,75 is computed as u × √u × ⁴√u on
   integers scaled by 10²⁴ (Nat.sqrt), far below the 4-decimal rounding;
 * FNAL 0,10 % within the PASS / 0,50 % (CCH L. 813-5; the rates D. 241-7 III's Tdelta is built on) (B);
-* formation professionnelle 0,55 % / 1 %, taxe d'apprentissage 0,68 % unchanged.
+* formation professionnelle 0,55 % / 1 %, taxe d'apprentissage 0,68 % unchanged (A).
 AT/MP at the taux net moyen national 2026, 2,08 % (arrêté du 30 décembre 2025 relatif à la tarification des risques
 AT/MP pour 2026, art. 2; Assurance Maladie, rapport annuel risques professionnels), as declared convention, the
 establishment's own rate being unknown, and the contribution au dialogue social 0,016 % (Code du travail D. 2135-34),
 charged as for 2025 (MF5; before, not charged: the RGDU at its maximum then exceeded the contributions it is imputed
-on, CSS L. 241-13 I). Chômage, AGS, Agirc-Arrco and CET: CLEISS 1.1.2026 (below). The 2025 family's name is
+on, CSS L. 241-13 I). Chômage, AGS, Agirc-Arrco and CET: CLEISS 1.1.2026 (builder 4, below). The 2025 family's name is
 kept.
 -/
 
@@ -94,7 +96,7 @@ def sized26 (n : Int) : List (String × (Int → Int) × Oecd × String) :=
    ("Contribution à la formation professionnelle", frCfp (11 ≤ n), .payroll, "Code du travail L. 6331-1: 0,55 % (fewer than eleven employees), L. 6331-3: 1 % (unchanged 2026)"),
    ("Taxe d'apprentissage", frTa, .payroll, "Code du travail L. 6241-1, L. 6241-1-1 II: 0,68 % (unchanged 2026)")]
 
-/-! Assurance chômage, AGS, Agirc-Arrco T1 / T2 + CEG and CET for 2026: CLEISS
+/-! Assurance chômage, AGS, Agirc-Arrco T1 / T2 + CEG and CET for 2026 (builder 4; research reviewer H errata, A): CLEISS
 table au 1er janvier 2026: chômage 4 % (the rate from 1.5.2025, all of 2026), AGS 0,25 % (both to 4 PASS), T1 4,72 % +
 CEG 1,29 % to one PASS, T2 12,95 % + CEG 1,62 % from one to eight PASS, CET 0,21 % where the pay exceeds the PASS, to
 eight PASS; the limits on the PASS 2026 (48 060 EUR). -/
@@ -142,7 +144,7 @@ D. 241-3-1: "5,25 %", for activity periods from "1er janvier 2026".
 Held DILA articles L. 241-2-1 and L. 241-6-1 both record ABROGE and
 DATE_FIN 2026-01-01 (loi 2025-199 art. 18). These two ordinary employer
 contributions use the same declaration rounding; RGDU stays separate. Source hashes,
-URLs and conditions are Keep fractions through
+URLs and conditions are in global/owners/FR/SOURCES.md. Keep fractions through
 the existing annual declaration; for a company preserve total payroll when
 spreading it evenly over employees. Other schemes retain their own arithmetic. -/
 def socialNumerator26 (nm : String) (w : Int) : Option Int :=
@@ -277,11 +279,11 @@ def microSocialF26 : Family :=
   { name := "2300 micro-social contributions", covers := [.sscSelf],
     run := fun _ g _ =>
       if g.year != 2026 || g.entity == .company ||
-        !boolField g.raw "frMicroEligible" then [] else
-      let activity := strField g.raw "frMicroActivity"
+        !TaxKernel.K.«frMicroEligible».bool g.raw then [] else
+      let activity := TaxKernel.K.«frMicroActivity».str g.raw
       if !(["sales", "bic_services", "bnc_general", "bnc_cipav"].contains activity) then [] else
-      let ca := intField g.raw "frMicroTurnover"
-      let acre := boolField g.raw "frMicroAcre"
+      let ca := TaxKernel.K.«frMicroTurnover».int g.raw
+      let acre := TaxKernel.K.«frMicroAcre».bool g.raw
       let facts := microAcrePeriodFacts g.year g.raw
       if acre && facts.isNone then [] else
       [charge .sscSelf "Micro-social contributions (including CSG/CRDS)" ca pos
@@ -297,31 +299,37 @@ set_option linter.unusedVariables false in
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   FrGlobal.Social.unsupported args g
   ++ FrGlobal.Social.payrollReferenceIssues smicAn26Cents g
-  ++ (if g.entity != .company && boolField g.raw "frMicroEligible" then
+  ++ (if g.entity != .company && TaxKernel.K.«frMicroEligible».bool g.raw then
     ["FR2300 micro-social: final eligibility and activity inputs describe one metropolitan enterprise without the minimum-contribution election; annual turnover is aggregated once, actual monthly/quarterly receipts and mixed/special activities are not represented; legacy PIT profit is a separate input"] ++
-    (if boolField g.raw "frMicroAcre" then
+    (if TaxKernel.K.«frMicroAcre».bool g.raw then
       [microAcrePeriodNote g.year (microAcrePeriodFacts g.year g.raw).isSome] else []) else [])
 
 -- Guards (PATTERN.md § 7). RGDU at the SMIC: u = 1, C = 0,0200 + 0,3781 = 0,3981 (the 2026 maximum); 0,4021 from 50
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rgduCoef 3781 21876 == 3981 && rgduCoef 3821 21876 == 4021
 -- 2 SMIC (43 752,80 €): u = (1/2)(3/2 − 1) = 0,25, 0,25^1,75 = 0,088388; C = 0,0200 + 0,3781 × 0,088388 = 0,0534
 #guard rgduCoef 3781 43753 == 534
 -- nil from 3 SMIC (65 629,20 €): just below, about Tmin; at and above, 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rgduCoef 3781 65629 == 200 && rgduCoef 3781 65630 == 0
 -- 2025 réduction générale at 43 243 € was nil (above 1,6 SMIC 2025); the 2026 RGDU is not: the year boundary
 #guard frReduction 3194 43243 == 0 && rgdu 3781 43243 > 0
 -- maladie 13 % from the first euro (2025: 7 % up to 2,25 SMIC): 30 000 € -> 3 900 (2025: 2 100)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard maladie26 30000 == 3900 && frMaladie 30000 == 2100
 -- famille 5,25 % (2025: 3,45 % up to 3,3 SMIC): 30 000 € -> 1 575 (2025: 1 035)
 #guard famille26 30000 == 1575 && frFamille 30000 == 1035
 -- PASS 47 100 -> 48 060: vieillesse plafonnée on 60 000 € = 4 109 (2025: 4 027); déplafonnée 2,02 -> 2,11 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard viePlaf26 60000 == 4109 && frViePlaf 60000 == 4027 && vieDeplaf26 60000 == 1266 && frVieDeplaf 60000 == 1212
 
 -- chômage 4 % / AGS / Agirc-Arrco on 60 000 EUR with the PASS 2026 48 060 (2025: PASS 47 100, chômage 4,05/4 % blend)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard chomage26 60000 == 2400 && frChomage 60000 == 2410
 #guard ags26 60000 == 150 && t1_26 60000 == 2888 && frT1 60000 == 2830
 #guard t2_26 60000 == 1739 && frT2 60000 == 1879 && cet26 60000 == 126 && cet26 48060 == 0
 -- top limits: 4 PASS = 192 240 and 8 PASS = 384 480
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard chomage26 500000 == 7689 && t2_26 500000 == (384480 - 48060) * 1457 / 10000
 
 end FrGlobal.Y2026.Social

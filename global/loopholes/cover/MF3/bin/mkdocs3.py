@@ -45,7 +45,7 @@ for p in sorted(glob.glob(f"{M}/work/final/*.json")):
     r = relay.get(cc)
     L = [f"# {cc}: MF3 changes", ""]
     if r and r.get("new_main_arg"):
-        L += ["## Layer composition (maintainer item; MF3 item 1)", "",
+        L += ["## Layer composition (reviewer item; MF3 item 1)", "",
               f"* before: Main.lean ran `{r['main_arg']}`, `MF.lean` `before` = `{r['mf_base']}`",
               f"* after: Main.lean runs `{r['new_main_arg']}`, `MF.lean` `before` = `{r['new_base']}`",
               f"* layers applied twice: {', '.join(r.get('applied_twice') or []) or 'none'}; build {r['build'][1]} s",
@@ -89,7 +89,7 @@ for p in sorted(glob.glob(f"{M}/work/final/*.json")):
     if r and r.get("new_main_arg"):
         fixed.append({"error": "concept layers below the MF layer: a company concept key (even 0) dropped MF's company "
                       "corrections; the household concept rules did not see MF's corrections", "source":
-                      "maintainer (cover/CX3/REPORT.md items 6-8, layerprobe.json; cover/CXF/REPORT.md Left)", "country": cc,
+                      "reviewer (cover/CX3/REPORT.md items 6-8, layerprobe.json; cover/CXF/REPORT.md Left)", "country": cc,
                       "years": [2025, 2026], "provision": "layer composition (each layer once, concept layers above MF)",
                       "files": files[:2], "tests_before": {"sets": len(d["sets"]), "lines": d["lines"]}, "tests_after": tests,
                       "outputs_changed": len(d["moved_concept"]), "note": f"Main.lean runs {r['new_main_arg']}", "at": now})

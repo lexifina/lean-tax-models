@@ -1,4 +1,6 @@
 import AdTax.Params
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Andorra 2025: IRPF (10 % with a 24 000 € personal minimum and a 50 % bonus up to 40 000 €), CASS contributions
@@ -21,6 +23,7 @@ retirement branch 3,5 %. -/
 def cass (old : Bool) (w : Int) : Int :=
   if w ≤ 0 then 0 else divR .halfUp (w * ((if old then cassGeneral2014 else cassGeneral) + cassRetirement)) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cass false 40000 = 2600 ∧ cass true 40000 = 2200
 
 def workNet (old : Bool) (w : Int) : Int :=
@@ -54,6 +57,7 @@ def person (general reductions savings : Int) (minimum : Int := personalMin) (sa
 def spouseTransfer (otherGeneral : Int) (minimum : Int := personalMin) : Int :=
   pos (couplePersonalMin - minimum - pos otherGeneral)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard spouseTransfer 0 == 16000
 #guard spouseTransfer 10000 == 6000
 #guard spouseTransfer 16000 == 0
@@ -66,7 +70,7 @@ state exceptions, disability, other claimants and actual annual income. Official
 publishes 17,367.96 euros as the 2025 annual income ceiling (Decret 4/2025, BOPA 6, 16 Jan 2025: 1,447.33 EUR/mo * 12).
 For 2026, the annual statutory minimum wage ceiling is 18,564.00 euros (Decret 8/2026, BOPA 3, 14 Jan 2026: 1,525.33 EUR/mo from 1 Jan 2026;
 Decret 253/2026, BOPA 77, 8 Jul 2026: 1,568.67 EUR/mo from 1 Jul 2026; 6 * 1,525.33 + 6 * 1,568.67 = 18,564.00 EUR).
-Source URL/hash and all conditions-/
+Source URL/hash and all conditions: owners/AD/FAMILY_REVIEW.md. -/
 def familyCurrent (c : Canon) : Bool := c.year == 2025 || c.year == 2026
 
 /-- IRPF35(1)/46, Llei42/2014arts3/5, unchanged2025/2026:
@@ -76,14 +80,14 @@ Adult adConavaDisability means competent CONAVA recognition, not disability age
 or a generic impairment percentage. Full-calendar resident input convention.
 Sources/conditions and independent2025guide example3: owners/AD/DISABILITY_REVIEW.md. -/
 def personalMinimum (c : Canon) (i : Nat) : Int :=
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
-  if familyCurrent c && boolField j "adConavaDisability" && boolField j "taxResident" true
+  let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
+  if familyCurrent c && TaxKernel.K.«adConavaDisability».bool j && TaxKernel.K.«taxResident».bool j true
   then 30000 else personalMin
 
 
 def childAnnualCents (j : Lean.Json) : Int :=
-  intField j "adAnnualIncomeCents"
-    (100 * intField j "adAnnualIncome" (intField j "childEarnings" + intField j "childInvestmentIncome"))
+  TaxKernel.K.«adAnnualIncomeCents».int j
+    (100 * TaxKernel.K.«adAnnualIncome».int j (TaxKernel.K.«childEarnings».int j + TaxKernel.K.«childInvestmentIncome».int j))
 
 /-- Llei 5/2014 IRPF art. 35(2)(a)-(d) (amended by Llei 5/2025 art. 79(3)): annual dependent-income ceiling
 equals the annual statutory minimum wage ("no percebi rendes anuals superiors al salari mínim interprofessional").
@@ -94,6 +98,7 @@ equals the annual statutory minimum wage ("no percebi rendes anuals superiors al
 def dependentIncomeCeilingCents (year : Nat) : Int :=
   if year == 2025 then 1736796 else if year == 2026 then 1856400 else 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dependentIncomeCeilingCents 2025 == 1736796
 #guard dependentIncomeCeilingCents 2026 == 1856400
 
@@ -103,34 +108,34 @@ its other parent is nonresident. The stated external count already includes only
 legally entitled taxpayers. Ordinary household parents remain resident by default. -/
 def familyEntitledHere (c : Canon) (selected i : Nat) : Bool :=
   (selected == 0 || selected == i + 1) &&
-    boolField ((arrField c.raw "adults").getD i Lean.Json.null) "taxResident" true
+    boolField ((TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null) "taxResident" true
 
 def familyEntitledInside (c : Canon) (selected : Nat) : Nat :=
   (c.adults.zipIdx.filter fun (_,i) => familyEntitledHere c selected i).length
 
 def familyReduction (c : Canon) (i : Nat) : Int :=
   sumInts (c.children.zipIdx.map fun (child, index) =>
-    let j := (arrField c.raw "children").getD index Lean.Json.null
-    let disability := boolField j "adConavaDisability"
-    let relationship := !(boolField j "adLivesSeparately" && boolField j "adNotDependent") && !boolField j "adAffinityOnly"
+    let j := (TaxKernel.K.«children».arr c.raw).getD index Lean.Json.null
+    let disability := TaxKernel.K.«adConavaDisability».bool j
+    let relationship := !(TaxKernel.K.«adLivesSeparately».bool j && TaxKernel.K.«adNotDependent».bool j) && !TaxKernel.K.«adAffinityOnly».bool j
     let incomeCents := childAnnualCents j
     let incomeOk := decide (incomeCents ≤ dependentIncomeCeilingCents c.year)
-    let selected := natField j "adClaimantAdult"
+    let selected := TaxKernel.K.«adClaimantAdult».nat j
     let inside := familyEntitledInside c selected
-    let claimants := inside + natField j "adOtherEntitledClaimants"
+    let claimants := inside + TaxKernel.K.«adOtherEntitledClaimants».nat j
     let thisClaimant := familyEntitledHere c selected i
     let annualAmount : Int := if disability then 1500 else 1000
-    let days : Int := if boolField j "adChildDiedDuringYear" then min 365 (pos (intField j "adDaysBeforeDeath")) else 365
+    let days : Int := if TaxKernel.K.«adChildDiedDuringYear».bool j then min 365 (pos (TaxKernel.K.«adDaysBeforeDeath».int j)) else 365
     let amount := divR .halfUp (annualAmount * days) 365
     if (decide (child.age < childAge) || disability) && relationship && incomeOk && thisClaimant && decide (0 < claimants)
     then divR .halfUp amount (Int.ofNat claimants) else 0)
 
 def familyUnknown (c : Canon) : List String :=
   if !familyCurrent c then [] else
-  let js := arrField c.raw "children"
-  (if js.any (fun j => boolField j "adChildDiedDuringYear" && decide (intField j "adDaysBeforeDeath" ≤ 0)) then
+  let js := TaxKernel.K.«children».arr c.raw
+  (if js.any (fun j => TaxKernel.K.«adChildDiedDuringYear».bool j && decide (TaxKernel.K.«adDaysBeforeDeath».int j ≤ 0)) then
     ["IRPF art36(2): eligible days before child death not supplied; that child reduction is not computed"] else []) ++
-  (if js.any (fun j => decide (c.adults.length < natField j "adClaimantAdult")) then
+  (if js.any (fun j => decide (c.adults.length < TaxKernel.K.«adClaimantAdult».nat j)) then
     ["IRPF art35: child claimant adult index is outside this household"] else [])
 
 /-- IRPF35(2)(d), Llei5/2025art79(3): "un maxim de300euros per les matricules
@@ -140,50 +145,50 @@ Formal higher-education enrolment fees are supplied separately from generic scho
 spending; both2025/2026, full-calendarperiod. Sources and complete conditions:
 owners/AD/TUITION_REVIEW.md. Recogniseddisability does not waive the age test in(d). -/
 def tuitionFeesKnown (j : Lean.Json) : Bool :=
-  match j.getObjVal? "adHigherEducationFees" with
+  match j.getObjVal? TaxKernel.K.«adHigherEducationFees».name with
   | .error _ => true
   | .ok (.num n) => decide (n.mantissa >= 0 ∧ n.mantissa % ((10 : Int) ^ n.exponent) = 0)
   | _ => false
 
-def tuitionSelected (j : Lean.Json) : Nat := natField j "adTuitionClaimantAdult" (natField j "adClaimantAdult")
-def tuitionExternal (j : Lean.Json) : Nat := natField j "adTuitionOtherEntitledClaimants" (natField j "adOtherEntitledClaimants")
+def tuitionSelected (j : Lean.Json) : Nat := TaxKernel.K.«adTuitionClaimantAdult».nat j (TaxKernel.K.«adClaimantAdult».nat j)
+def tuitionExternal (j : Lean.Json) : Nat := TaxKernel.K.«adTuitionOtherEntitledClaimants».nat j (TaxKernel.K.«adOtherEntitledClaimants».nat j)
 
 def tuitionReduction (c : Canon) (i : Nat) : Int :=
   if !familyCurrent c then 0 else
   sumInts (c.children.zipIdx.map fun (child,index) =>
-    let j := (arrField c.raw "children").getD index Lean.Json.null
-    let fees := min 300 (pos (intField j "adHigherEducationFees"))
+    let j := (TaxKernel.K.«children».arr c.raw).getD index Lean.Json.null
+    let fees := min 300 (pos (TaxKernel.K.«adHigherEducationFees».int j))
     let selected := tuitionSelected j
     let claimants := familyEntitledInside c selected + tuitionExternal j
-    let relationship := !(boolField j "adLivesSeparately" && boolField j "adNotDependent") && !boolField j "adAffinityOnly"
+    let relationship := !(TaxKernel.K.«adLivesSeparately».bool j && TaxKernel.K.«adNotDependent».bool j) && !TaxKernel.K.«adAffinityOnly».bool j
     let incomeOk := decide (childAnnualCents j ≤ dependentIncomeCeilingCents c.year)
     if child.age < 25 && relationship && incomeOk && tuitionFeesKnown j &&
-       !boolField j "adTuitionUnresolved" && !boolField j "adChildDiedDuringYear" &&
+       !TaxKernel.K.«adTuitionUnresolved».bool j && !TaxKernel.K.«adChildDiedDuringYear».bool j &&
        familyEntitledHere c selected i && claimants > 0
     then divR .halfUp fees (Int.ofNat claimants) else 0)
 
 def tuitionUnknown (c : Canon) : List String :=
   if !familyCurrent c then [] else
-  let js := arrField c.raw "children"
-  (if intField c.raw "tuitionPaid" > 0 then
+  let js := TaxKernel.K.«children».arr c.raw
+  (if TaxKernel.K.«tuitionPaid».int c.raw > 0 then
     ["IRPF35(2)(d): aggregate school/university spending does not identify qualified descendant enrolment fees and payers; only separately stated child fees are computed"] else []) ++
-  (if js.any (fun j => !tuitionFeesKnown j || boolField j "adTuitionUnresolved") then
+  (if js.any (fun j => !tuitionFeesKnown j || TaxKernel.K.«adTuitionUnresolved».bool j) then
     ["IRPF35(2)(d): malformed, fractional, negative or unresolved higher-education fees are not computed"] else []) ++
-  (if js.any (fun j => intField j "adHigherEducationFees" > 0 && boolField j "adChildDiedDuringYear") then
+  (if js.any (fun j => TaxKernel.K.«adHigherEducationFees».int j > 0 && TaxKernel.K.«adChildDiedDuringYear».bool j) then
     ["IRPF35/36: tuition relief in a descendant-death period is not computed"] else []) ++
   (if js.any (fun j => tuitionSelected j > c.adults.length) then
     ["IRPF35(2)(d): tuition claimant index outside household; no represented claimant receives that share"] else []) ++
-  (if !c.children.isEmpty && (arrField c.raw "adults").any (fun j => !boolField j "taxResident" true) then
+  (if !c.children.isEmpty && (TaxKernel.K.«adults».arr c.raw).any (fun j => !TaxKernel.K.«taxResident».bool j true) then
     ["IRPF7/35: nonresident parents excluded from family and tuition entitlements; separate IRNR taxation is not computed by this correction"] else [])
 
 /-- IRPF35(2)(b)/(c),35(3), Llei5/2025art79(3),2025/2026:
 "1.000euros per cada ascendent ... major de65anys"; sameamountforlegalguardianship
 or fostercare. "coeficient d'1,5" requires CONAVA/COVASS; anascendantnotassessed
 before65 needsrecogniseddependency. Completefacts/quotes/versionhashes:
-Actualincome andrepresentedlegalclaimants are required;
+owners/AD/RELATIVES_REVIEW.md. Actualincome andrepresentedlegalclaimants are required;
 a spouse is not presumed entitled to a partner's parent. -/
 def relativeKind (j : Lean.Json) : String :=
-  match j.getObjVal? "kind" with
+  match j.getObjVal? TaxKernel.K.«kind».name with
   | .ok (.str value) => value
   | _ => ""
 
@@ -193,58 +198,58 @@ def relativeWhole (j : Lean.Json) (k : String) (nonnegative : Bool := false) : B
   | _ => false
 
 def relativeIncomeKnown (j : Lean.Json) : Bool :=
-  match j.getObjVal? "adAnnualIncomeCents" with
+  match j.getObjVal? TaxKernel.K.«adAnnualIncomeCents».name with
   | .error _ => relativeWhole j "adAnnualIncome"
   | _ => relativeWhole j "adAnnualIncomeCents"
 
-def relativeIncomeCents (j : Lean.Json) : Int := intField j "adAnnualIncomeCents" (100 * intField j "adAnnualIncome")
+def relativeIncomeCents (j : Lean.Json) : Int := TaxKernel.K.«adAnnualIncomeCents».int j (100 * TaxKernel.K.«adAnnualIncome».int j)
 
 def relativeSelected (c : Canon) (j : Lean.Json) : Option Nat :=
-  match j.getObjVal? "adRelativeClaimantAdult" with
+  match j.getObjVal? TaxKernel.K.«adRelativeClaimantAdult».name with
   | .error _ => if c.adults.length == 1 then some 1 else none
   | _ =>
-    let sel := natField j "adRelativeClaimantAdult"
+    let sel := TaxKernel.K.«adRelativeClaimantAdult».nat j
     if relativeWhole j "adRelativeClaimantAdult" true && sel <= c.adults.length then some sel else none
 
 def relativeExternalKnown (j : Lean.Json) : Bool :=
-  match j.getObjVal? "adOtherEntitledClaimants" with
+  match j.getObjVal? TaxKernel.K.«adOtherEntitledClaimants».name with
   | .error _ => true
   | _ => relativeWhole j "adOtherEntitledClaimants" true
 
 def relativeEnhanced (j : Lean.Json) : Bool :=
-  boolField j "adCovassDependency" ||
-    (boolField j "adConavaDisability" &&
-      (relativeKind j != "ascendant" || boolField j "adConavaBefore65" ||
-        (relativeWhole j "age" true && intField j "age" < 65)))
+  TaxKernel.K.«adCovassDependency».bool j ||
+    (TaxKernel.K.«adConavaDisability».bool j &&
+      (relativeKind j != "ascendant" || TaxKernel.K.«adConavaBefore65».bool j ||
+        (relativeWhole j "age" true && TaxKernel.K.«age».int j < 65)))
 
 def relativeKnown (c : Canon) (j : Lean.Json) : Bool :=
   ["ascendant", "tutored", "foster"].contains (relativeKind j) &&
   relativeIncomeKnown j && (relativeSelected c j).isSome && relativeExternalKnown j &&
-  !boolField j "adDependentPeriodUnresolved" &&
+  !TaxKernel.K.«adDependentPeriodUnresolved».bool j &&
   (relativeKind j != "ascendant" || relativeEnhanced j || relativeWhole j "age" true)
 
 def relativeReduction (c : Canon) (i : Nat) : Int :=
   if !familyCurrent c then 0 else
-  sumInts ((arrField c.raw "adDependentRelatives").toList.map fun j =>
+  sumInts ((TaxKernel.K.«adDependentRelatives».arr c.raw).toList.map fun j =>
     let enhanced := relativeEnhanced j
-    let ageOk := relativeKind j != "ascendant" || enhanced || intField j "age" > 65
-    let relation := !(boolField j "adLivesSeparately" && boolField j "adNotDependent") &&
-      (relativeKind j != "ascendant" || !boolField j "adAffinityOnly")
+    let ageOk := relativeKind j != "ascendant" || enhanced || TaxKernel.K.«age».int j > 65
+    let relation := !(TaxKernel.K.«adLivesSeparately».bool j && TaxKernel.K.«adNotDependent».bool j) &&
+      (relativeKind j != "ascendant" || !TaxKernel.K.«adAffinityOnly».bool j)
     let incomeOk := decide (relativeIncomeCents j <= dependentIncomeCeilingCents c.year)
     let selected := (relativeSelected c j).getD 0
-    let claimants := familyEntitledInside c selected + natField j "adOtherEntitledClaimants"
+    let claimants := familyEntitledInside c selected + TaxKernel.K.«adOtherEntitledClaimants».nat j
     if relativeKnown c j && ageOk && relation && incomeOk && familyEntitledHere c selected i && claimants > 0
     then divR .halfUp (if enhanced then 1500 else 1000) (Int.ofNat claimants) else 0)
 
 def relativesUnknown (c : Canon) : List String :=
   if !familyCurrent c then [] else
-  (match c.raw.getObjVal? "adDependentRelatives" with
+  (match c.raw.getObjVal? TaxKernel.K.«adDependentRelatives».name with
    | .error _ => []
    | .ok (.arr _) => []
    | _ => ["IRPF35 dependent-relative list is malformed; reductions not computed"]) ++
-  ((arrField c.raw "adDependentRelatives").toList.zipIdx.flatMap fun (j,k) =>
+  ((TaxKernel.K.«adDependentRelatives».arr c.raw).toList.zipIdx.flatMap fun (j,k) =>
     (if !relativeKnown c j then [s!"IRPF35 dependent relative {k+1}: relationship class, income, age/recognition, claimant allocation or period facts unresolved; reduction not computed"] else []) ++
-    (if relativeKind j == "ascendant" && boolField j "adConavaDisability" && !relativeEnhanced j then
+    (if relativeKind j == "ascendant" && TaxKernel.K.«adConavaDisability».bool j && !relativeEnhanced j then
       [s!"IRPF35 dependent relative {k+1}: enhancement requires CONAVA assessment before65 or recognised COVASS dependency; only any ordinary age-qualified amount is computed"] else []))
 
 /-- IRPF38(1)-(4), Llei5/2025art79(4), Llei5/2023art39, 2025/2026:
@@ -259,33 +264,33 @@ def homeValueKnown (j : Lean.Json) (k : String) : Bool :=
 
 def homeKnown (j : Lean.Json) : Bool :=
   ["adHomeAcquisitionPaid", "adHomeReinvestmentExemptGain", "adHomePriorInvestment"].all (homeValueKnown j) &&
-  (intField j "adHomeReinvestmentExemptGain" <= 0 || relativeWhole j "adHomePriorInvestment" true) &&
-  !boolField j "adHomeConditionsUnresolved"
+  (TaxKernel.K.«adHomeReinvestmentExemptGain».int j <= 0 || relativeWhole j "adHomePriorInvestment" true) &&
+  !TaxKernel.K.«adHomeConditionsUnresolved».bool j
 
 def homeActive (j : Lean.Json) : Bool :=
-  intField j "adHomeAcquisitionPaid" != 0 || intField j "adHomeReinvestmentExemptGain" != 0 ||
+  TaxKernel.K.«adHomeAcquisitionPaid».int j != 0 || TaxKernel.K.«adHomeReinvestmentExemptGain».int j != 0 ||
   !(["adHomeAcquisitionPaid", "adHomeReinvestmentExemptGain", "adHomePriorInvestment"].all (homeValueKnown j))
 
 def homeReduction (c : Canon) (i : Nat) : Int :=
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
-  if !familyCurrent c || !homeKnown j || !boolField j "taxResident" true ||
-    boolField j "adHomeUseIneligible" || boolField j "adHomeCensusRequirementFailed" then 0 else
-  let unconsumed := pos (intField j "adHomeReinvestmentExemptGain" - intField j "adHomePriorInvestment")
-  let eligible := pos (intField j "adHomeAcquisitionPaid" - unconsumed)
+  let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
+  if !familyCurrent c || !homeKnown j || !TaxKernel.K.«taxResident».bool j true ||
+    TaxKernel.K.«adHomeUseIneligible».bool j || TaxKernel.K.«adHomeCensusRequirementFailed».bool j then 0 else
+  let unconsumed := pos (TaxKernel.K.«adHomeReinvestmentExemptGain».int j - TaxKernel.K.«adHomePriorInvestment».int j)
+  let eligible := pos (TaxKernel.K.«adHomeAcquisitionPaid».int j - unconsumed)
   min 5000 (divR .halfUp eligible 2)
 
 def homeUnknown (c : Canon) : List String :=
   if !familyCurrent c then [] else
   (if ["homeLoanInterest", "mortgageInterest", "ownHomeMortgageInterest"].any (fun k => intField c.raw k > 0) then
     ["IRPF38 aggregate home-loan interest does not resolve acquisition class and actual payer facts; only supplied per-adult acquisition costs are computed, without adding the aggregate again"] else []) ++
-  ((arrField c.raw "adults").toList.zipIdx.flatMap fun (j,i) =>
+  ((TaxKernel.K.«adults».arr c.raw).toList.zipIdx.flatMap fun (j,i) =>
     if !homeActive j then [] else
     (if !homeKnown j then [s!"IRPF38 adult {i+1}: current payment, exempt-gain history or acquisition/period facts unresolved; home reduction not computed"] else []) ++
-    (if boolField j "adHomeCensusRequirementFailed" then
+    (if TaxKernel.K.«adHomeCensusRequirementFailed».bool j then
       [s!"IRPF38 adult {i+1}: census deadline failed; current home reduction excluded, prior reduction and interest recapture not computed"] else []) ++
-    (if boolField j "adHomeUseIneligible" then
+    (if TaxKernel.K.«adHomeUseIneligible».bool j then
       [s!"IRPF38 adult {i+1}: declared costs do not meet main-home acquisition conditions; home reduction excluded"] else []) ++
-    (if !boolField j "taxResident" true then
+    (if !TaxKernel.K.«taxResident».bool j true then
       [s!"IRPF38 adult {i+1}: nonresident income assessment outside this IRPF reduction"] else []))
 
 /-- IRPF39(2), Llei5/2023art40, national2025/2026:
@@ -302,40 +307,40 @@ def maintenanceActive (j : Lean.Json) : Bool :=
   ["adSpouseCompensationPaid", "adNonChildMaintenancePaid", "adChildMaintenancePaid"].any (fun k => intField j k != 0)
 
 def maintenanceReduction (c : Canon) (i : Nat) : Int :=
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
-  if !familyCurrent c || !maintenanceValuesKnown j || !boolField j "taxResident" true ||
-    boolField j "adMaintenancePaymentIneligible" || boolField j "adMaintenanceConditionsUnresolved" then 0 else
-  intField j "adSpouseCompensationPaid" + intField j "adNonChildMaintenancePaid"
+  let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
+  if !familyCurrent c || !maintenanceValuesKnown j || !TaxKernel.K.«taxResident».bool j true ||
+    TaxKernel.K.«adMaintenancePaymentIneligible».bool j || TaxKernel.K.«adMaintenanceConditionsUnresolved».bool j then 0 else
+  TaxKernel.K.«adSpouseCompensationPaid».int j + TaxKernel.K.«adNonChildMaintenancePaid».int j
 
 def maintenanceUnknown (c : Canon) : List String :=
   if !familyCurrent c then [] else
-  ((arrField c.raw "adults").toList.zipIdx.flatMap fun (j,i) =>
+  ((TaxKernel.K.«adults».arr c.raw).toList.zipIdx.flatMap fun (j,i) =>
     if !maintenanceActive j then [] else
-    (if !maintenanceValuesKnown j || boolField j "adMaintenanceConditionsUnresolved" then
+    (if !maintenanceValuesKnown j || TaxKernel.K.«adMaintenanceConditionsUnresolved».bool j then
       [s!"IRPF39(2) adult {i+1}: maintenance amount, legal relationship or period facts unresolved; payment reduction not computed"] else []) ++
-    (if intField j "adChildMaintenancePaid" > 0 then
+    (if TaxKernel.K.«adChildMaintenancePaid».int j > 0 then
       [s!"IRPF39(2) adult {i+1}: payments to the taxpayer's own children are excluded from the reduction, regardless of age"] else []) ++
-    (if boolField j "adMaintenancePaymentIneligible" then
+    (if TaxKernel.K.«adMaintenancePaymentIneligible».bool j then
       [s!"IRPF39(2) adult {i+1}: declared payment fails the required civil/judicial/agreement conditions; reduction excluded"] else []) ++
-    (if !boolField j "taxResident" true then
+    (if !TaxKernel.K.«taxResident».bool j true then
       [s!"IRPF39(2) adult {i+1}: nonresident income assessment outside this IRPF payment reduction"] else []))
 
 /-- IRPF12(2)(b)/13(2)(b),2025/2026: "pensions compensatories percebudes
 pels conjuges" are work income, excluded from the3% other-expense allowance.
 Only the country global route creates this internal per-recipient projection from
 actual income records; exempt legal maintenance remains in gross cash resources.
-Sources/conditions-/
+Sources/conditions: owners/AD/RECEIPTS_REVIEW.md. -/
 def receiptWorkNet (c : Canon) (i : Nat) : Int :=
   if !familyCurrent c then 0 else
-  intField ((arrField c.raw "_adReceiptWork").getD i Lean.Json.null) "amount"
+  intField ((TaxKernel.K.«_adReceiptWork».arr c.raw).getD i Lean.Json.null) "amount"
 
 /-- National IRPF12(2)(c)-(e),13(2), DA4/DA5: ordinary pensions enter general income;
 no 3% employment-expense allowance applies. Llei42/2014 arts1,7,8, effective2015;
 unchanged for2025/2026. Original-language provisions, source dates/hashes and scope:
-A declared capital deduction is the legally allocable
+owners/AD/PENSION_REVIEW.md. A declared capital deduction is the legally allocable
 amount for this payment, not the entire contribution pool on each annuity payment. -/
 def pensionClass (j : Lean.Json) : String :=
-  match j.getObjVal? "adPensionClass" with
+  match j.getObjVal? TaxKernel.K.«adPensionClass».name with
   | .ok (.str value) => value
   | _ => "ordinary"
 
@@ -351,17 +356,17 @@ wages only to the general branch. Age alone is insufficient. Full-year status or
 explicit eligible-period wages; a declared suspension excludes this treatment.
 Sources/conditions: owners/AD/RETIREE_REVIEW.md, both2025/2026. -/
 def retiredWages (c : Canon) (i : Nat) (wages : Int) : Int :=
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
-  if !(c.year == 2025 || c.year == 2026) || boolField j "adCassRetirementSuspended" then 0 else
-  let entitled := pensionClass j == "cassRetirement" || boolField j "adCassRetirementBeneficiary"
-  min (pos wages) (pos (intField j "adCassRetiredWages" (if entitled then pos wages else 0)))
+  let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
+  if !(c.year == 2025 || c.year == 2026) || TaxKernel.K.«adCassRetirementSuspended».bool j then 0 else
+  let entitled := pensionClass j == "cassRetirement" || TaxKernel.K.«adCassRetirementBeneficiary».bool j
+  min (pos wages) (pos (TaxKernel.K.«adCassRetiredWages».int j (if entitled then pos wages else 0)))
 
 /-- Llei 17/2008 CASS art. 205(3): active retirement-pension beneficiary contributes only to the general
 branch (10 % for self-employed, no 12 % retirement-branch contribution) unless suspended. -/
 def isCassRetirementBeneficiary (c : Canon) (i : Nat) : Bool :=
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
-  (c.year == 2025 || c.year == 2026) && !boolField j "adCassRetirementSuspended" &&
-    (pensionClass j == "cassRetirement" || boolField j "adCassRetirementBeneficiary")
+  let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
+  (c.year == 2025 || c.year == 2026) && !TaxKernel.K.«adCassRetirementSuspended».bool j &&
+    (pensionClass j == "cassRetirement" || TaxKernel.K.«adCassRetirementBeneficiary».bool j)
 
 def cassFor (c : Canon) (i : Nat) (wages : Int) : Int :=
   let retired := retiredWages c i wages
@@ -372,20 +377,20 @@ Ordinary employerPensionContribution is additional employer-funded complementary
 retirement provision, vested and qualifying under Regulation596/2023 art18.
 Exception status describes different actual rights/product facts. CASS98(2)(a)
 excludes this retirement-plan funding from the salary contribution base.
-National2025/2026; sources/conditions-/
+National2025/2026; sources/conditions: owners/AD/EMPLOYER_PENSION_REVIEW.md. -/
 def employerPensionStatus (j : Lean.Json) : String :=
-  match j.getObjVal? "adEmployerPensionStatus" with
+  match j.getObjVal? TaxKernel.K.«adEmployerPensionStatus».name with
   | .error _ | .ok .null => "ordinary"
   | .ok (.str s) => s
   | _ => "unresolved"
 
 def employerPensionActive (j : Lean.Json) : Bool :=
-  match j.getObjVal? "employerPensionContribution" with
+  match j.getObjVal? TaxKernel.K.«employerPensionContribution».name with
   | .error _ | .ok .null => false
-  | _ => !relativeWhole j "employerPensionContribution" true || intField j "employerPensionContribution" != 0
+  | _ => !relativeWhole j "employerPensionContribution" true || TaxKernel.K.«employerPensionContribution».int j != 0
 
 def employerPensionKnown (j : Lean.Json) : Bool :=
-  let resident := match j.getObjVal? "taxResident" with
+  let resident := match j.getObjVal? TaxKernel.K.«taxResident».name with
     | .error _ => true
     | .ok (.bool b) => b
     | _ => false
@@ -393,19 +398,19 @@ def employerPensionKnown (j : Lean.Json) : Bool :=
     ["ordinary", "unvested", "vestedNonqualifying"].contains (employerPensionStatus j)
 
 def employerPensionIncome (c : Canon) (i : Nat) : Int :=
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
+  let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
   if familyCurrent c && employerPensionKnown j && employerPensionStatus j != "unvested"
-  then intField j "employerPensionContribution" else 0
+  then TaxKernel.K.«employerPensionContribution».int j else 0
 
 def employerPensionEligible (c : Canon) (i : Nat) : Int :=
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
+  let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
   if employerPensionStatus j == "ordinary" then employerPensionIncome c i else 0
 
 def employerPensionUnknown (c : Canon) : List String :=
   if !familyCurrent c then
-    if (arrField c.raw "adults").any (fun j => intField j "employerPensionContribution" != 0) then
+    if (TaxKernel.K.«adults».arr c.raw).any (fun j => TaxKernel.K.«employerPensionContribution».int j != 0) then
       ["IRPF arts12(1)(h)/39: additional employer pension contributions require income/social treatment; not included in this personal-contribution reduction"] else []
-  else (arrField c.raw "adults").toList.zipIdx.flatMap fun (j,i) =>
+  else (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.flatMap fun (j,i) =>
     if !employerPensionActive j then [] else
     if !employerPensionKnown j then
       [s!"IRPF employer pension adult {i+1}: amount, resident status or retirement-plan rights unresolved; this contribution's income and reduction not computed"]
@@ -425,56 +430,56 @@ def workNetFor (c : Canon) (i : Nat) (wages : Int) : Int :=
 /-- CASS106: retirement or lifetime widow pension, beneficiary3% of gross;
 the agency's7% is not a charge borne by this beneficiary. National2025/2026. -/
 def pensionSocial (c : Canon) (i : Nat) (pension : Int) : Int :=
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
+  let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
   if (c.year == 2025 || c.year == 2026) && ["cassRetirement", "cassLifetimeWidow"].contains (pensionClass j)
   then divR .halfUp (pos pension * 3) 100 else 0
 
 def pensionNet (c : Canon) (i : Nat) (pension : Int) : Int :=
   if !(c.year == 2025 || c.year == 2026) then 0 else
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
-  if !pensionKnown j || pensionExempt j || boolField j "adPensionBasisUnresolved" then 0 else
+  let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
+  if !pensionKnown j || pensionExempt j || TaxKernel.K.«adPensionBasisUnresolved».bool j then 0 else
   let gross := pos pension
   if pensionClass j == "cassRetirement" then
     -- DA5: at least fifteen completed contribution years at retirement; pre2015 fractions round up;
     -- one percent per pre2015 year, at most thirty percent. History is supplied in months.
-    let months := pos (intField j "adCassMonthsBefore2015")
+    let months := pos (TaxKernel.K.«adCassMonthsBefore2015».int j)
     let years := min 30 ((months + 11) / 12)
-    let relief := if intField j "adCassMonthsAtRetirement" >= 180 then divR .halfUp (gross * years) 100 else 0
+    let relief := if TaxKernel.K.«adCassMonthsAtRetirement».int j >= 180 then divR .halfUp (gross * years) 100 else 0
     -- CASS106: "un 3% que assumeix la persona beneficiària"; deductible under IRPF13(2)(a).
     pos (gross - relief - pensionSocial c i gross)
   else
-    pos (gross - pos (intField j "adPensionCapitalDeduction") - pos (intField j "adPensionPublicSocialPaid"))
+    pos (gross - pos (TaxKernel.K.«adPensionCapitalDeduction».int j) - pos (TaxKernel.K.«adPensionPublicSocialPaid».int j))
 
 def pensionUnknown (c : Canon) : List String :=
   if !(c.year == 2025 || c.year == 2026) then
     if c.adults.any (fun a => a.pension != 0) then ["pension: this rule year is not modelled"] else []
   else c.adults.zipIdx.flatMap fun (a, i) =>
     if a.pension == 0 then [] else
-    let j := (arrField c.raw "adults").getD i Lean.Json.null
+    let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
     (if !pensionKnown j then ["IRPF art12: declared pension class is not modelled; pension income not computed"] else []) ++
-    (if boolField j "adPensionBasisUnresolved" then ["IRPF art12(3)/DA4: pension basis unresolved; pension income not computed"] else []) ++
-    (if pensionClass j == "cassRetirement" && intField j "adCassMonthsBefore2015" > 0 && intField j "adCassMonthsAtRetirement" <= 0 then
+    (if TaxKernel.K.«adPensionBasisUnresolved».bool j then ["IRPF art12(3)/DA4: pension basis unresolved; pension income not computed"] else []) ++
+    (if pensionClass j == "cassRetirement" && TaxKernel.K.«adCassMonthsBefore2015».int j > 0 && TaxKernel.K.«adCassMonthsAtRetirement».int j <= 0 then
       ["IRPF DA5: total contribution history at retirement missing; pre2015 reduction not computed"] else [])
 
 /-- IRPF4(3)(a),9(2)(b),21(1),31: net property income belongs in general income.
 The canonical rentalIncome is already net; no second expense percentage is applied.
 National2025/2026. Shared household rent defaults to equal beneficial shares; declared
-owner or unequal shares take precedence. Quotes/year evidence-/
+owner or unequal shares take precedence. Quotes/year evidence: owners/AD/RENTAL_REVIEW.md. -/
 def rentalAllocationOk (c : Canon) : Bool :=
-  let owner := intField c.raw "adRentalOwnerAdult"
-  let share := intField c.raw "adRentalFirstShareBp" (if c.adults.length == 2 then 5000 else 10000)
+  let owner := TaxKernel.K.«adRentalOwnerAdult».int c.raw
+  let share := TaxKernel.K.«adRentalFirstShareBp».int c.raw (if c.adults.length == 2 then 5000 else 10000)
   decide (0 <= owner ∧ owner <= Int.ofNat c.adults.length ∧ 0 <= share ∧ share <= 10000) &&
-    !boolField c.raw "adRentalBasisUnresolved"
+    !TaxKernel.K.«adRentalBasisUnresolved».bool c.raw
 
 def rentalFor (c : Canon) (i : Nat) : Int :=
   if !familyCurrent c || !rentalAllocationOk c then 0 else
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
-  if !boolField j "taxResident" true then 0 else
-  let owner := intField c.raw "adRentalOwnerAdult"
+  let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
+  if !TaxKernel.K.«taxResident».bool j true then 0 else
+  let owner := TaxKernel.K.«adRentalOwnerAdult».int c.raw
   if owner > 0 then if owner == Int.ofNat (i + 1) then c.rentalIncome else 0
   else if c.adults.length != 2 then c.rentalIncome
   else
-    let share := intField c.raw "adRentalFirstShareBp" 5000
+    let share := TaxKernel.K.«adRentalFirstShareBp».int c.raw 5000
     let first := divR .halfUp (c.rentalIncome * share) 10000
     if i == 0 then first else c.rentalIncome - first
 
@@ -482,7 +487,7 @@ def rentalUnknown (c : Canon) : List String :=
   if c.rentalIncome == 0 then [] else
   if !familyCurrent c then ["rentalIncome: this rule year is not modelled"] else
   (if !rentalAllocationOk c then ["IRPF arts9/21: net rental basis or ownership allocation unresolved; rental income not computed"] else []) ++
-  (if (arrField c.raw "adults").any (fun j => !boolField j "taxResident" true) then
+  (if (TaxKernel.K.«adults».arr c.raw).any (fun j => !TaxKernel.K.«taxResident».bool j true) then
     ["IRPF art7: resident general-income treatment not applied to a declared nonresident's rental share; IRNR rental liability not computed"] else []) ++
   (if c.rentalIncome < 0 then ["IRPF art31: current-period net rental loss included; unused general losses carried to other periods are not tracked"] else [])
 
@@ -493,15 +498,15 @@ are the canonical household aggregate, attributed to adult1 unless an amount for
 adult2 is stated. No deduction from CASS or the savings base. Both2025/2026;
 source/conditions and uncomputed employer treatment: owners/AD/CONTRIBUTIONS_REVIEW.md. -/
 def contributionAllocationOk (c : Canon) : Bool :=
-  let second := intField c.raw "adPensionContributionsSecond"
+  let second := TaxKernel.K.«adPensionContributionsSecond».int c.raw
   decide (0 <= c.pensionContributions ∧ 0 <= second ∧ second <= c.pensionContributions) &&
     (second == 0 || c.adults.length == 2)
 
 def personalContribution (c : Canon) (i : Nat) : Int :=
   if !familyCurrent c || !contributionAllocationOk c then 0 else
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
-  if boolField j "adPensionInstrumentIneligible" || !boolField j "taxResident" true then 0 else
-  let second := intField c.raw "adPensionContributionsSecond"
+  let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
+  if TaxKernel.K.«adPensionInstrumentIneligible».bool j || !TaxKernel.K.«taxResident».bool j true then 0 else
+  let second := TaxKernel.K.«adPensionContributionsSecond».int c.raw
   if i == 0 then c.pensionContributions - second else second
 
 def contributionReduction (c : Canon) (i : Nat) : Int :=
@@ -515,9 +520,9 @@ def contributionUnknown (c : Canon) : List String :=
   (if c.pensionContributions == 0 then [] else
     if !familyCurrent c then ["pensionContributions: this rule year is not modelled"] else
     (if !contributionAllocationOk c then ["IRPF art39: personal contribution allocation invalid; reduction not computed"] else []) ++
-    (if (arrField c.raw "adults").any (fun j => boolField j "adPensionInstrumentIneligible") then
+    (if (TaxKernel.K.«adults».arr c.raw).any (fun j => TaxKernel.K.«adPensionInstrumentIneligible».bool j) then
       ["IRPF Regulation art18: declared nonqualifying pension instrument excluded from reduction"] else []) ++
-    (if (arrField c.raw "adults").any (fun j => !boolField j "taxResident" true) then
+    (if (TaxKernel.K.«adults».arr c.raw).any (fun j => !TaxKernel.K.«taxResident».bool j true) then
       ["IRPF arts7/39: resident pension contribution reduction not applied to declared nonresident"] else [])) ++
   employerPensionUnknown c
 
@@ -529,31 +534,31 @@ National credit,2025/2026; no municipal rate inferred. IRPF45: after bonus, nonr
 No incoming carry-forward history; unused current credit is reported in cents.
 Sources/conditions: owners/AD/MUNICIPAL_CREDIT_REVIEW.md. -/
 def rentalCreditAllocationOk (c : Canon) (i : Nat) : Bool :=
-  let owner := intField c.raw "adRentalOwnerAdult"
-  let share := intField c.raw "adRentalFirstShareBp" 5000
+  let owner := TaxKernel.K.«adRentalOwnerAdult».int c.raw
+  let share := TaxKernel.K.«adRentalFirstShareBp».int c.raw 5000
   rentalAllocationOk c &&
     (if owner > 0 then owner == Int.ofNat (i + 1)
      else if c.adults.length == 2 then if i == 0 then decide (share > 0) else decide (share < 10000)
      else true)
 
 def internalCreditClaim (c : Canon) (i : Nat) : Int :=
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
-  if !familyCurrent c || !boolField j "taxResident" true || boolField j "adMunicipalCreditUnlinked" then 0 else
-    (if rentalCreditAllocationOk c i then pos (intField j "adMunicipalRentalTaxPaid") else 0) +
-      pos (intField j "adMunicipalBusinessTaxPaid")
+  let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
+  if !familyCurrent c || !TaxKernel.K.«taxResident».bool j true || TaxKernel.K.«adMunicipalCreditUnlinked».bool j then 0 else
+    (if rentalCreditAllocationOk c i then pos (TaxKernel.K.«adMunicipalRentalTaxPaid».int j) else 0) +
+      pos (TaxKernel.K.«adMunicipalBusinessTaxPaid».int j)
 
 def internalCreditUnknown (c : Canon) : List String :=
   c.adults.zipIdx.flatMap fun (_, i) =>
-    let j := (arrField c.raw "adults").getD i Lean.Json.null
-    let anyClaim := intField j "adMunicipalRentalTaxPaid" != 0 || intField j "adMunicipalBusinessTaxPaid" != 0
+    let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
+    let anyClaim := TaxKernel.K.«adMunicipalRentalTaxPaid».int j != 0 || TaxKernel.K.«adMunicipalBusinessTaxPaid».int j != 0
     if !anyClaim then [] else
       (if !familyCurrent c then ["IRPF art47: municipal-tax credit for this rule year is not modelled"] else []) ++
-      (if boolField j "adMunicipalCreditUnlinked" then
+      (if TaxKernel.K.«adMunicipalCreditUnlinked».bool j then
         ["IRPF art47: declared municipal payment is not eligible tax linked to income included in this base; credit not computed"] else []) ++
-      (if intField j "adMunicipalRentalTaxPaid" > 0 && !rentalCreditAllocationOk c i then
+      (if TaxKernel.K.«adMunicipalRentalTaxPaid».int j > 0 && !rentalCreditAllocationOk c i then
         ["IRPF arts9/47: rental credit excluded because rental basis or recipient allocation is unresolved or belongs to another adult"] else []) ++
-      (if !boolField j "taxResident" true then ["IRPF art47: resident internal credit not applied to declared nonresident"] else []) ++
-      (if intField j "adMunicipalRentalTaxPaid" < 0 || intField j "adMunicipalBusinessTaxPaid" < 0 then
+      (if !TaxKernel.K.«taxResident».bool j true then ["IRPF art47: resident internal credit not applied to declared nonresident"] else []) ++
+      (if TaxKernel.K.«adMunicipalRentalTaxPaid».int j < 0 || TaxKernel.K.«adMunicipalBusinessTaxPaid».int j < 0 then
         ["IRPF art47: negative municipal payment excluded from credit"] else [])
 
 /-- IRPF48bis, Llei5/2023art45 and Llei4/2025DF10/15, national2025/2026:
@@ -565,16 +570,16 @@ Declared ineligible gifts, missing certificates and nonmonetary values are exclu
 Primary law and official2025 guide control the rate; regulation11's conflicting10%
 is recorded in the review. This computes current credit only, not incoming balances. -/
 def donationAllocationOk (c : Canon) : Bool :=
-  let second := intField c.raw "adDonationsSecond"
+  let second := TaxKernel.K.«adDonationsSecond».int c.raw
   decide (0 <= c.charitable ∧ 0 <= second ∧ second <= c.charitable) &&
     (second == 0 || c.adults.length == 2)
 
 def donationFor (c : Canon) (i : Nat) : Int :=
   if !familyCurrent c || !donationAllocationOk c then 0 else
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
-  if !boolField j "taxResident" true || boolField j "adDonationIneligible" ||
-      boolField j "adDonationCertificateMissing" || boolField j "adDonationNonmonetary" then 0 else
-  let second := intField c.raw "adDonationsSecond"
+  let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
+  if !TaxKernel.K.«taxResident».bool j true || TaxKernel.K.«adDonationIneligible».bool j ||
+      TaxKernel.K.«adDonationCertificateMissing».bool j || TaxKernel.K.«adDonationNonmonetary».bool j then 0 else
+  let second := TaxKernel.K.«adDonationsSecond».int c.raw
   if i == 0 then c.charitable - second else second
 
 def donationBaseKnown (c : Canon) (general : Int) : Bool :=
@@ -587,15 +592,15 @@ def donationCreditC (c : Canon) (i : Nat) (general savings : Int) (savingsExtraC
   min (min gift 100 * 90 + pos (gift - 100) * 20) (divR .halfUp ((general + savings) * 100 + savingsExtraC) 10)
 
 def donationUnknown (c : Canon) (gens : List Int) : List String :=
-  if c.charitable == 0 && intField c.raw "adDonationsSecond" == 0 then [] else
+  if c.charitable == 0 && TaxKernel.K.«adDonationsSecond».int c.raw == 0 then [] else
   (if !familyCurrent c then ["IRPF art48bis: donation credit for this rule year is not modelled"] else []) ++
   (if !donationAllocationOk c then ["IRPF art48bis: invalid per-donor allocation; donation credit not computed"] else []) ++
   (c.adults.zipIdx.flatMap fun (_, i) =>
-    let j := (arrField c.raw "adults").getD i Lean.Json.null
-    (if boolField j "adDonationIneligible" then ["IRPF art48bis(1): declared recipient or gift conditions fail; this donor's credit excluded"] else []) ++
-    (if boolField j "adDonationCertificateMissing" then ["IRPF art48bis(5): required donation certificate missing; this donor's credit excluded"] else []) ++
-    (if boolField j "adDonationNonmonetary" then ["IRPF art48bis(1)/(6)/(8): property, rights or use loans need valuation and disposal treatment; this donor's credit not computed"] else []) ++
-    (if !boolField j "taxResident" true then ["IRPF arts7/48bis: resident donation credit not applied to declared nonresident"] else []) ++
+    let j := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
+    (if TaxKernel.K.«adDonationIneligible».bool j then ["IRPF art48bis(1): declared recipient or gift conditions fail; this donor's credit excluded"] else []) ++
+    (if TaxKernel.K.«adDonationCertificateMissing».bool j then ["IRPF art48bis(5): required donation certificate missing; this donor's credit excluded"] else []) ++
+    (if TaxKernel.K.«adDonationNonmonetary».bool j then ["IRPF art48bis(1)/(6)/(8): property, rights or use loans need valuation and disposal treatment; this donor's credit not computed"] else []) ++
+    (if !TaxKernel.K.«taxResident».bool j true then ["IRPF arts7/48bis: resident donation credit not applied to declared nonresident"] else []) ++
     (if donationFor c i > 0 && !donationBaseKnown c (gens.getD i 0) then
       ["IRPF arts30/48bis: donation cap with negative income bases or unresolved savings losses not computed"] else []))
 
@@ -603,26 +608,26 @@ def donationUnknown (c : Canon) (gens : List Int) : List String :=
 one3000 savings minimum. The global route supplies the original record totals and
 per-adult taxable amounts after IRPF5(j). Keep cash amounts in Canon unchanged.
 Unassigned household aggregates retain the existing equal-share convention.
-National2025/2026; sources/conditions-/
+National2025/2026; sources/conditions: owners/AD/SAVINGS_REVIEW.md. -/
 def savingsRecordTotals (c : Canon) : Lean.Json :=
-  if familyCurrent c then c.raw.getObjValD "_adSavingsTotals" else Lean.Json.null
+  if familyCurrent c then c.raw.getObjValD TaxKernel.K.«_adSavingsTotals».name else Lean.Json.null
 
 def savingsFor (c : Canon) (i : Nat) : Int :=
   let t := savingsRecordTotals c
-  let aggregate := pos (c.interest - intField t "interest") + pos (c.dividends - intField t "dividends") + pos c.capitalGains
-  let own := if familyCurrent c then intField ((arrField c.raw "_adSavingsByAdult").getD i Lean.Json.null) "amount" else 0
+  let aggregate := pos (c.interest - TaxKernel.K.«interest».int t) + pos (c.dividends - TaxKernel.K.«dividends».int t) + pos c.capitalGains
+  let own := if familyCurrent c then intField ((TaxKernel.K.«_adSavingsByAdult».arr c.raw).getD i Lean.Json.null) "amount" else 0
   (if c.adults.length == 2 then (if i == 0 then half1 aggregate else half2 aggregate) else aggregate) + own
 
 /-- Property27bis coefficients produce exact cents from whole-euro statutory gains.
 Additional9 surcharge is IRPF quota; existing current credits then apply to the quota.
 Internal projection only, both2025/2026; PROPERTY_GAINS_REVIEW.md. -/
 def propertyAmountC (c : Canon) (i : Nat) (key : String) : Int :=
-  if familyCurrent c then intField ((arrField c.raw "_adPropertyGainsC").getD i Lean.Json.null) key else 0
+  if familyCurrent c then intField ((TaxKernel.K.«_adPropertyGainsC».arr c.raw).getD i Lean.Json.null) key else 0
 
 /-- Article22(3) insurance returns preserve percentage cents until final tax rounding.
 The original received cash remains in global resources; INSURANCE_REVIEW.md. -/
 def insuranceAmountC (c : Canon) (i : Nat) : Int :=
-  if familyCurrent c then intField ((arrField c.raw "_adInsuranceSavingsC").getD i Lean.Json.null) "amountC" else 0
+  if familyCurrent c then intField ((TaxKernel.K.«_adInsuranceSavingsC».arr c.raw).getD i Lean.Json.null) "amountC" else 0
 
 def additionalSavingsC (c : Canon) (i : Nat) : Int := propertyAmountC c i "gainC" + insuranceAmountC c i
 
@@ -663,7 +668,7 @@ def out (c : Canon) : Out :=
     else []) ++ familyUnknown c ++ tuitionUnknown c ++ relativesUnknown c ++ homeUnknown c ++ maintenanceUnknown c ++ pensionUnknown c ++ internalCreditUnknown c ++
     (if creditUnusedC > 0 then ["IRPF art47(2): unused current municipal credit reported; carry-forward into the next three tax years is not automatically tracked"] else []) ++
     rentalUnknown c ++
-    (if c.dividends - intField (savingsRecordTotals c) "dividends" != 0 then ["dividends: put in the savings base; the exemptions of art. 5 for some dividends were not checked"] else []) ++
+    (if c.dividends - TaxKernel.K.«dividends».int (savingsRecordTotals c) != 0 then ["dividends: put in the savings base; the exemptions of art. 5 for some dividends were not checked"] else []) ++
     (if c.year != 2026 && c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net income of an activity (arts. 14-17); CASS for the self-employed not modelled"] else []) ++
     (if c.year == 2026 && c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net income of an activity (arts. 14-17); 2026 CASS self-employed contributions use the statutory 100 % default base of 2,672.52 EUR/mo (Decret 28/2026; Llei 17/2008 art. 101(6)); prior-year income/turnover bands (25 %-137.5 %, art. 101(2)) are not modelled without a declaration"] else []) ++
     (if familyCurrent c && c.adults.any (fun a => a.selfEmployment < 0) then
@@ -675,12 +680,12 @@ def out (c : Canon) : Out :=
       if contributed == 0 then [] else
         [Out.d "employerPensionWorkIncome" contributed,
          Out.d "employerPensionReductionEligible" (sumInts (as.zipIdx.map fun (_,i) => employerPensionEligible c i))]) ++
-      (if (arrField c.raw "_adPropertyGainsC").isEmpty then [] else
+      (if (TaxKernel.K.«_adPropertyGainsC».arr c.raw).isEmpty then [] else
       [Out.d "propertyGainsCents" (sumInts (as.zipIdx.map fun (_,i) => propertyAmountC c i "gainC")),
        Out.d "propertySurchargeCents" (sumInts (as.zipIdx.map fun (_,i) => propertyAmountC c i "surchargeC"))]) ++
-      (if (arrField c.raw "_adInsuranceSavingsC").isEmpty then [] else
+      (if (TaxKernel.K.«_adInsuranceSavingsC».arr c.raw).isEmpty then [] else
       [Out.d "insuranceSavingsCents" (sumInts (as.zipIdx.map fun (_,i) => insuranceAmountC c i))]) ++
-      (if (arrField c.raw "_adSavingsByAdult").isEmpty && (arrField c.raw "_adPropertyGainsC").isEmpty && (arrField c.raw "_adInsuranceSavingsC").isEmpty then [] else
+      (if (TaxKernel.K.«_adSavingsByAdult».arr c.raw).isEmpty && (TaxKernel.K.«_adPropertyGainsC».arr c.raw).isEmpty && (TaxKernel.K.«_adInsuranceSavingsC».arr c.raw).isEmpty then [] else
       [Out.d "savingsIncomeBeforeMinimum" (divR .halfUp (sumInts (as.zipIdx.map fun (_,i) => allSavingsC c i)) 100)]) ++
       (if giftUsedC + giftUnusedC == 0 then [] else
       [Out.d "donationCreditUsedCents" giftUsedC, Out.d "donationCreditUnusedCents" giftUnusedC]) ++

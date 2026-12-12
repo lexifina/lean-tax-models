@@ -1,4 +1,5 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
 
 /-!
 # MK 2025 and 2026: personal income tax on ordinary lottery prizes
@@ -22,32 +23,32 @@ private def tax : String := "Personal income tax on gambling winnings"
 private def dateRule : RecordLevy := { list := .gambling, tax := tax }
 
 private def lottery (g : CanonGlobal) (record : Json) (index : Nat) : Except String (Option Charge) := do
-  match readKey record "role" readStrVal with
+  match TaxKernel.K.«role».readText record with
   | .text "operator" => throw "operator tax and fees are not computed"
   | .text "player" | .absent => pure ()
   | _ => throw "unrecognised role"
   if g.entity != .household then throw "the individual recipient is not identified"
-  match readKey record "kind" (readKindVal .gambling) with
+  match readKey record TaxKernel.K.«kind».name (readKindVal .gambling) with
   | .text "lottery" => pure ()
   | .text _ => throw "game type, payout and stake rules are not computed for this record"
   | _ => throw "game type absent or unreadable"
-  match readKey record "class" readStrVal with
+  match TaxKernel.K.«class».readText record with
   | .absent | .text "cash" => pure ()
   | _ => throw "only ordinary cash prizes are computed"
-  match readKey record "prizeForm" readStrVal with
+  match TaxKernel.K.«prizeForm».readText record with
   | .absent | .text "cash" => pure ()
   | _ => throw "noncash prize valuation is not computed"
-  match readKey record "finalPayout" readBoolVal with
+  match TaxKernel.K.«finalPayout».readFlag record with
   | .absent | .flag true => pure ()
   | _ => throw "only final paid prizes are computed"
-  match readKey record "domestic" readBoolVal with
+  match TaxKernel.K.«domestic».readFlag record with
   | .absent | .flag true => pure ()
   | _ => throw "domestic classification is absent or contrary to the ordinary lottery scope"
   match dateRule.dateRes g record index with
   | .holds => pure ()
   | .unknown why => throw why
   | .fails => throw "payment date not in scope"
-  let winnings ← match propVal record "winnings" with
+  let winnings ← match TaxKernel.K.«winnings».propVal record with
     | some (.num amount) =>
       let units : Int := (10 : Int) ^ amount.exponent
       if amount.mantissa < 0 || amount.mantissa % units != 0 then throw "winnings must be whole nonnegative denars"

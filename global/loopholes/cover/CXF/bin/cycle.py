@@ -11,7 +11,7 @@ Usage: python3 bin/cycle.py CC [--changed k1,k2] [--note TEXT]
 import os, sys, json, re, subprocess, fcntl, time, hashlib, copy
 
 HOME = os.path.expanduser("~")
-COVER = os.path.join(".", "global/loopholes/cover")
+COVER = os.path.join(HOME, "cmp20/global/loopholes/cover")
 CXH = os.path.join(COVER, "CXH")
 CXF = os.path.join(COVER, "CXF")
 META = json.load(open(os.path.join(COVER, "data/meta.json")))
@@ -121,7 +121,7 @@ def main():
                   f"def outer (d : DatedModel) : DatedModel := outerDated rules25 rules26 disp25 disp26 d\n\nend {ns}\n"
     chk = os.path.join(CXF, "tmp", f"check_{cc.replace('-', '_')}.lean")
     open(chk, "w").write(module.replace(ns, "CxfCheck"))
-    r = subprocess.run(["nice", "-n", "10", "timeout", "600", "lake", "env", "lean", chk], cwd=os.path.join(".", "kernel"),
+    r = subprocess.run(["nice", "-n", "10", "timeout", "600", "lake", "env", "lean", chk], cwd=os.path.join(HOME, "cmp20/kernel"),
                        env=ENV, capture_output=True, text=True)
     if r.returncode != 0:
         print(f"{cc}: CHECK FAILED " + (r.stdout + r.stderr)[-2500:])
@@ -194,7 +194,7 @@ def main():
                f"model: {lean}/{lib}; HouseholdConcepts.lean replaced (CXH engine with the deduction base and standard-deduction options, spec {cc}.lean); " + ("Main.lean: household layer set outermost" if new_main_src != main_src else "Main.lean untouched"),
                "Main.lean runs: " + ([l.strip() for l in new_main_src.split("\n") if re.match(r"\s*TaxKernel\.Global\.\w+Main\s", l)] or ["?"])[0],
                (mf[0] if mf else "no MF layer comment in Main.lean"),
-               f"grid: CXH bin/grid.py, {len(gl)} global lines per year (fx {fx}), {len(legacy)} legacy lines; none gives a concept key"]
+               f"grid: CXH bin/the build tools, {len(gl)} global lines per year (fx {fx}), {len(legacy)} legacy lines; none gives a concept key"]
         diffs = []
         for y in (2025, 2026):
             a, b = base_g[y][0].splitlines(), new_g[y][0].splitlines()

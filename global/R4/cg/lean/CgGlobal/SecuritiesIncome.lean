@@ -1,10 +1,12 @@
 import CgGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 CG resident-person securities and capital income (IRCM), 2026 only.
 Loi n° 42-2025 du 31 décembre 2025 (LF 2026), art. 47, JO éd. spéciale n° 3-2026
 du 5 janvier 2026, pp. 59–61 (URL: https://www.finances.gouv.cg/sites/default/files/documents/congo-jo-2026-3-3.pdf;
-copy:, SHA256 73c97ffedfd8381a8b1bae1efe708a002d363b7455eadbd25bec2b014179347d):
+held copy: exchange/law/CG/lf2026_jo_verified.pdf, SHA256 73c97ffedfd8381a8b1bae1efe708a002d363b7455eadbd25bec2b014179347d):
 - CGI art. 103: « Sont soumis à l'impôt sur le revenu des capitaux mobiliers ... a) les revenus des valeurs mobilières ; ... c) les revenus des créances, dépôts, cautionnements et comptes courants ; d) les plus-values de cessions de valeurs mobilières ... perçus par des personnes physiques résident au Congo, quelle que soit leur provenance ».
 - CGI art. 104(a): « les revenus distribués par les personnes morales soumises à l'impôt sur les sociétés ».
 - CGI art. 105 B(b): « les dépôts de sommes d'argent à vue ou à échéance fixe, quel que soit le dépositaire et quelle que soit l'affectation du dépôt ».
@@ -22,22 +24,22 @@ open TaxKernel TaxKernel.Global Lean
 def security (d : Disposal) : Bool :=
   [.listedShares, .unlistedShares, .bonds].contains d.kind
 def resident (g : CanonGlobal) : Bool :=
-  boolField g.household.raw "taxResident" true &&
-    (arrField g.household.raw "adults").all (fun j => boolField j "taxResident" true)
+  TaxKernel.K.«taxResident».bool g.household.raw true &&
+    (TaxKernel.K.«adults».arr g.household.raw).all (fun j => TaxKernel.K.«taxResident».bool j true)
 def special (j : Json) : Bool :=
   ["foreign", "undisclosed", "liquidation", "reorganisation", "gift"].any (fun k => boolField j k false)
 def hasCost (j : Json) : Bool :=
-  match j.getObjVal? "cost" with
+  match j.getObjVal? TaxKernel.K.«cost».name with
   | .ok (.num _) => true
   | _ => false
 def incomplete (g : CanonGlobal) (person : Nat) : Bool :=
-  let raw := (arrField g.raw "disposals").toList
+  let raw := (TaxKernel.K.«disposals».arr g.raw).toList
   (g.disposals.zipIdx).any fun (d,i) => security d && d.person == person &&
     (special (raw.getD i Json.null) || !hasCost (raw.getD i Json.null) || d.proceeds < d.cost)
 def carried (g : CanonGlobal) (person : Nat) : Int :=
-  let losses := (arrField g.household.raw "cgSecuritiesLossCarryforward").toList.filter fun j =>
-      intField j "person" 0 == Int.ofNat person && intField j "year" 0 >= 2023 && intField j "year" 0 < 2026
-  losses.foldl (fun s j => s + pos (intField j "amount" 0)) 0
+  let losses := (TaxKernel.K.«cgSecuritiesLossCarryforward».arr g.household.raw).toList.filter fun j =>
+      TaxKernel.K.«person».int j 0 == Int.ofNat person && TaxKernel.K.«year».int j 0 >= 2023 && TaxKernel.K.«year».int j 0 < 2026
+  losses.foldl (fun s j => s + pos (TaxKernel.K.«amount».int j 0)) 0
 /-- Règlement n° 14/07-UEAC-175-CM-15 du 19 mars 2007 (régime fiscal spécifique des opérations effectuées sur la BVMAC;
 a CEMAC regulation, directly applicable): art. 5 c) exempts "les plus-values réalisées au titre de la cession des
 valeurs mobilières"; art. 7: "Le taux de la retenue à la source sur les dividendes ... provenant de valeurs mobilières
@@ -45,15 +47,15 @@ privées admises à la cote de la BVMAC est fixé à 10%. ... Elle constitue un 
 imposition"; art. 16: "Le bénéfice du régime fiscal spécifique est soumis à la production d'une Attestation
 d'inscription à la cote de la BVMAC." A disposal or dividend record with `bvmacListingCertificate` true takes that
 regime; the 2026 CGI arts. 103-110 A (15 %) apply to every other security. -/
-def bvmac (j : Json) : Bool := boolField j "bvmacListingCertificate" false
+def bvmac (j : Json) : Bool := TaxKernel.K.«bvmacListingCertificate».bool j false
 
 def base (g : CanonGlobal) (person : Nat) : Int :=
-  let raw := (arrField g.raw "disposals").toList
+  let raw := (TaxKernel.K.«disposals».arr g.raw).toList
   pos (((g.disposals.zipIdx.filter fun (d, i) => security d && d.person == person && !bvmac (raw.getD i Json.null)).foldl
     (fun s (d, _) => s + d.proceeds - d.cost) 0) - carried g person)
 
 def ircmRate (g : CanonGlobal) : Int :=
-  if boolField g.household.raw "undisclosed" false then 35 else 15
+  if TaxKernel.K.«undisclosed».bool g.household.raw false then 35 else 15
 
 /-- model review, 2 Dec 2026: receipts stated as typed `incomes` records (kind dividend, interest) are the same gross
 receipts as the household scalars (CGI art. 103: "quelle que soit leur provenance"; art. 109 a), e)); before, a typed
@@ -62,7 +64,7 @@ def typedIncome (g : CanonGlobal) (k : IncomeKind) : Int :=
   sumInts ((g.incomes.filter (fun x => x.kind == k)).map fun x => pos x.amount)
 
 def bvmacDividends (g : CanonGlobal) : Int :=
-  let raw := (arrField g.raw "incomes").toList
+  let raw := (TaxKernel.K.«incomes».arr g.raw).toList
   sumInts ((g.incomes.zipIdx.filter fun (x, i) => x.kind == .dividend && bvmac (raw.getD i Json.null)).map fun (x, _) => pos x.amount)
 
 def dividendCharges (g : CanonGlobal) : List Charge :=
@@ -72,7 +74,7 @@ def dividendCharges (g : CanonGlobal) : List Charge :=
     [charge .pit "Retenue sur dividendes de valeurs cotées à la BVMAC (10 %, libératoire)" listed id
       (fun b => divR .halfUp (10 * b) 100) (event := "BVMAC dividends")
       (statute := "Règlement n° 14/07-UEAC-175-CM-15 arts. 7, 16: 10 % final withholding on dividends of securities listed on the BVMAC, with the listing certificate")]) ++
-  if gross <= 0 || boolField g.household.raw "cgIrcmExempt" false then [] else
+  if gross <= 0 || TaxKernel.K.«cgIrcmExempt».bool g.household.raw false then [] else
   let r := ircmRate g
   [charge .pit s!"IRCM (revenus des valeurs mobilières, {r}%)" gross id
     (fun b => divR .halfUp (r * b) 100) (event := "household dividends")
@@ -80,7 +82,7 @@ def dividendCharges (g : CanonGlobal) : List Charge :=
 
 def interestCharges (g : CanonGlobal) : List Charge :=
   let gross := pos g.household.interest + typedIncome g .interest
-  if gross <= 0 || boolField g.household.raw "cgIrcmExempt" false then [] else
+  if gross <= 0 || TaxKernel.K.«cgIrcmExempt».bool g.household.raw false then [] else
   let r := ircmRate g
   [charge .pit s!"IRCM (revenus des créances, dépôts et cautionnements, {r}%)" gross id
     (fun b => divR .halfUp (r * b) 100) (event := "household interest")
@@ -119,7 +121,7 @@ def ibaCharges (g : CanonGlobal) : List Charge :=
 the net gain on disposals of securities ("la différence entre le prix de cession et le prix d'acquisition"), charged
 15 % like a typed disposal; silent when typed securities disposals are given (those are charged above). -/
 def scalarGainCharges (g : CanonGlobal) : List Charge :=
-  if g.household.capitalGains <= 0 || g.disposals.any security || boolField g.household.raw "cgIrcmExempt" false then [] else
+  if g.household.capitalGains <= 0 || g.disposals.any security || TaxKernel.K.«cgIrcmExempt».bool g.household.raw false then [] else
   [charge .pit "IRCM (cessions de valeurs mobilières, 15%)" g.household.capitalGains id
     (fun b => divR .down (15 * b) 100) (event := "household capitalGains")
     (statute := "Loi 42-2025 art. 47; CGI arts. 103 d), 105 C, 109 g), 110, 110 A (2026): net gain on disposals of securities, 15 %")]
@@ -129,7 +131,7 @@ def family : Family :=
     covers := [.pit]
     run := fun _ g _ =>
       if g.entity != .household || !resident g then [] else
-      let disposals := ((arrField g.household.raw "adults").toList.zipIdx).filterMap fun (_,i) =>
+      let disposals := ((TaxKernel.K.«adults».arr g.household.raw).toList.zipIdx).filterMap fun (_,i) =>
         if incomplete g i || !(g.disposals.any fun d => security d && d.person == i) then none else
         some (charge .pit "IRCM (cessions de valeurs mobilières, 15%)" (base g i) id
           (fun b => divR .down (15*b) 100) (event := s!"securities person {i+1}")
@@ -138,7 +140,7 @@ def family : Family :=
 def diagnostics (g : CanonGlobal) : List String :=
   if g.entity != .household || !(g.disposals.any security) then [] else
   (if !resident g then ["IRCM securities: nonresident issuer registration and related ownership during the preceding365days are not computed."] else []) ++
-  (if ((arrField g.household.raw "adults").toList.zipIdx).any (fun (_,i) => incomplete g i) then
+  (if ((TaxKernel.K.«adults».arr g.household.raw).toList.zipIdx).any (fun (_,i) => incomplete g i) then
     ["IRCM securities: missing cost, foreign tax-base adjustment, current loss ordering, undisclosed income or special transfer classification is not computed for the affected person."] else [])
 def wrap (m : GlobalModel) : GlobalModel :=
   if m.year != "2026" then m else

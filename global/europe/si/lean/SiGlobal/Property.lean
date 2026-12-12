@@ -1,14 +1,15 @@
 import SiGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
-# SI 2025: Property family not reached (incomplete)
+# SI 2025: Property family not reached (grade C)
 
-* 4400 Real-estate transfer and stamp duties (Zakon o davku na promet nepremičnin (2 %)): tried not read; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
-* 4100 Recurrent property tax (nadomestilo za uporabo stavbnega zemljišča (Ljubljana)): tried not read; would unlock: the act and the reference municipality's 2025 rate (registry choice)
+* 4400 Real-estate transfer and stamp duties (Zakon o davku na promet nepremičnin (2 %)): tried not read in the P5 pass; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
+* 4100 Recurrent property tax (nadomestilo za uporabo stavbnega zemljišča (Ljubljana)): tried not read in the P5 pass; would unlock: the act and the reference municipality's 2025 rate (registry choice)
 
 
-## 4400 Davek na promet nepremičnin
-Source: PwC Worldwide Tax Summaries, Slovenia, Corporate - Other taxes, accessed 2025-06-23 (archived copy).
+## 4400 Davek na promet nepremičnin (pass 6)
+Source: PwC Worldwide Tax Summaries, Slovenia, Corporate - Other taxes, accessed 2025-06-23 (an archived copy; `law/pwc_corpother_wb2025.txt`).
 * real estate transfer tax 2 %: transfers and finance leases of real estate; not where VAT is charged
 -/
 
@@ -17,6 +18,9 @@ open TaxKernel TaxKernel.Global
 
 /-- Zakon o davku na promet nepremičnin (ZDPN-2) (2 %; not where VAT is charged) -/
 def p6prom : TransferDuty := { name := "Davek na promet nepremičnin", sched := Schedule.flat 200, kinds := [.home, .realEstate, .land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem p6prom_valid : TaxKernel.Global.TransferDuty.wf p6prom = true := by decide
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -27,13 +31,14 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["SI 4400 Davek na promet nepremičnin: PwC WWTS Corporate - Other taxes, 2025-06-23 (archived copy)"]
+def notes : List String := ["SI 4400 Davek na promet nepremičnin: PwC WWTS Corporate - Other taxes, 2025-06-23 (an archived copy) (grade B)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !g.purchases.isEmpty || g.assets.any (·.kind.isRealEstate) then ["4100 Recurrent property tax: not modelled (incomplete: not read)"] else [])
+  (if !g.purchases.isEmpty || g.assets.any (·.kind.isRealEstate) then ["4100 Recurrent property tax: not modelled (grade C: not read in the P5 pass)"] else [])
   ++ (if !g.purchases.isEmpty then ["4400 new buildings sold under VAT (first supply) are outside the tax (not separated)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6prom.amount { kind := .home, price := 200000 } == 4000
 #guard p6prom.amount { kind := .home, price := 2000000 } == 40000
 #guard p6prom.amount { kind := .vehicle, price := 100000 } == 0

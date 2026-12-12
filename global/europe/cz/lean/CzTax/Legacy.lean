@@ -1,6 +1,8 @@
 import Lean.Data.Json
 import CzTax.GiftReceipts
 import CzTax.Withholding
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # `cztax`: canonical households (JSONL) in, contract outputs (JSONL) out
@@ -27,11 +29,6 @@ open Lean CzTax
 
 def numToInt (n : JsonNumber) : Int := n.mantissa / (10 ^ n.exponent : Nat)
 
-def jInt (j : Json) (k : String) (d : Int := 0) : Int :=
-  match j.getObjVal? k with
-  | .ok (.num n) => numToInt n
-  | _ => d
-
 def jBool (j : Json) (k : String) (d : Bool := false) : Bool :=
   match j.getObjVal? k with
   | .ok (.bool b) => b
@@ -52,25 +49,25 @@ def parseRegime (s : String) : Regime :=
   if s == "pausal" then .pausal else if s == "sro" then .sro else .standard
 
 def parseHousehold (j : Json) : Household :=
-  { id := jStr j "id", year := jInt j "year" 2025,
+  { id := jStr j "id", year := TaxKernel.K.«year».int j 2025,
     adults := (jArr j "adults").toList.zipIdx.map fun (a, person) =>
-      { age := jInt a "age" 40, wages := jInt a "wages", selfEmployment := jInt a "selfEmployment",
-        taxableCashGifts := CzTax.GiftReceipts.taxableFor j a person (jInt j "year" 2025),
-        disposalBase := max 0 (jInt a "czDisposalBase"), disposalReceipts := max 0 (jInt a "czDisposalReceipts"),
-        pension := jInt a "pension", selfReceipts := jInt a "czSelfReceipts", expenseRate := jInt a "czExpenseRate" 60,
-        regime := parseRegime (jStr a "czRegime" "standard"), pausalBand := (jInt a "czPausalBand").toNat,
-        sroSalary := jInt a "czSroSalary",
-        stateInsured := (match a.getObjVal? "czStateInsured" with
+      { age := TaxKernel.K.«age».int a 40, wages := TaxKernel.K.«wages».int a, selfEmployment := TaxKernel.K.«selfEmployment».int a,
+        taxableCashGifts := CzTax.GiftReceipts.taxableFor j a person (TaxKernel.K.«year».int j 2025),
+        disposalBase := max 0 (TaxKernel.K.«czDisposalBase».int a), disposalReceipts := max 0 (TaxKernel.K.«czDisposalReceipts».int a),
+        pension := TaxKernel.K.«pension».int a, selfReceipts := TaxKernel.K.«czSelfReceipts».int a, expenseRate := TaxKernel.K.«czExpenseRate».int a 60,
+        regime := parseRegime (jStr a "czRegime" "standard"), pausalBand := TaxKernel.K.«czPausalBand».nat a,
+        sroSalary := TaxKernel.K.«czSroSalary».int a,
+        stateInsured := (match a.getObjVal? TaxKernel.K.«czStateInsured».name with
           | .ok (.bool b) => some b
           | _ => none),
-        dppMonthly := jInt a "czDppMonthly", dppInReturn := jBool a "czDppInReturn" },
+        dppMonthly := TaxKernel.K.«czDppMonthly».int a, dppInReturn := jBool a "czDppInReturn" },
     married := jBool j "married",
-    children := (jArr j "children").toList.map fun c => { age := jInt c "age" },
-    interest := jInt j "interest", dividends := jInt j "dividends", capitalGains := jInt j "capitalGains",
-    rentalIncome := jInt j "rentalIncome", charitable := jInt j "charitable",
-    pensionContributions := jInt j "pensionContributions",
-    mortgageInterest := jInt j "czMortgageInterest", deductionsBy := (jInt j "czDeductionsBy").toNat,
-    fullPeriodCaregiver := match j.getObjVal? "czFullPeriodCaregiver" with
+    children := (jArr j "children").toList.map fun c => { age := TaxKernel.K.«age».int c },
+    interest := TaxKernel.K.«interest».int j, dividends := TaxKernel.K.«dividends».int j, capitalGains := TaxKernel.K.«capitalGains».int j,
+    rentalIncome := TaxKernel.K.«rentalIncome».int j, charitable := TaxKernel.K.«charitable».int j,
+    pensionContributions := TaxKernel.K.«pensionContributions».int j,
+    mortgageInterest := TaxKernel.K.«czMortgageInterest».int j, deductionsBy := TaxKernel.K.«czDeductionsBy».nat j,
+    fullPeriodCaregiver := match j.getObjVal? TaxKernel.K.«czFullPeriodCaregiver».name with
       | .ok .null => some none
       | .ok value => value.getNat?.toOption.map some
       | .error _ => none,
@@ -78,8 +75,8 @@ def parseHousehold (j : Json) : Household :=
       match x with
       | .num n => (numToInt n).toNat
       | _ => 0),
-    pridavekMonths := jInt j "czPridavekMonths" 12, coopPct := jInt j "czCoopPct",
-    shortGains := jInt j "czShortGains" }
+    pridavekMonths := TaxKernel.K.«czPridavekMonths».int j 12, coopPct := TaxKernel.K.«czCoopPct».int j,
+    shortGains := TaxKernel.K.«czShortGains».int j }
 
 def ji (i : Int) : Json := toJson i
 

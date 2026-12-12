@@ -1,6 +1,6 @@
 name = "EeGlobal"
 version = "0.1.0"
-defaultTargets = ["EeGlobal", "eeglobal"]
+defaultTargets = ["EeGlobal", "eeglobal", "EeTax"]  # EeTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); EeTax = the 1.x model, vendored from baltic/ee/lean
 [[require]]

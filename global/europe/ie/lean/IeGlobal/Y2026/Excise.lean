@@ -83,6 +83,7 @@ def notes (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .wine) then
     ["2026 wine excise (Finance Act 2003 s. 75 / Schedule 2): still wine rates applied (<=5.5% EUR 141.57/hl, >5.5%..15% EUR 424.84/hl, >15% EUR 616.45/hl; omitted ABV defaults to still table wine 5.5%-15%); sparkling wine >5.5% vol (EUR 849.68/hl) is not separately distinguished on Good.wine."] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (rules.filter (·.appliesTo 2026 { good := .wine, amount := 800, quantity := 100000, abvBp := 500 } {})).map (·.duty 2026 { good := .wine, amount := 800, quantity := 100000, abvBp := 500 } {}) == [141]
 #guard (rules.filter (·.appliesTo 2026 { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } {})).map (·.duty 2026 { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } {}) == [424]
 #guard (rules.filter (·.appliesTo 2026 { good := .wine, amount := 800, quantity := 100000, abvBp := 1600 } {})).map (·.duty 2026 { good := .wine, amount := 800, quantity := 100000, abvBp := 1600 } {}) == [616]

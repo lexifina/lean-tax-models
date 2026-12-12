@@ -1,15 +1,17 @@
 import McGlobal.Model
 import McGlobal.Y2026.PitLine
 import TaxKernel.Global2
+import TaxKernel.Keys
 
 /-!
 # MC: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: y2026/research/mc.json. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/mc_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| TVA | unchanged (alignment with France) | same |
+| TVA | unchanged (B, alignment with France) | same |
 | ISB, others | unknown | |
 -/
 
@@ -20,12 +22,12 @@ open TaxKernel TaxKernel.Global
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5111 Taxe sur la valeur ajoutée (Monaco) (13)" =>
-    .same "TVA 20 % / 10 % / 5,5 % / 2,1 % unchanged for 2026 by alignment with France (1963 Franco-Monegasque convention); French item-level changes (waste collection 10 -> 5,5 % from 1.3.2026) are not items of this family Code des taxes sur le chiffre d’affaires, art. 87 I, III, 88–91 : mêmes plafonds ordinaires pour les activités continues ; OS 12.056 arts. 5 et 6 : démarrage en cours d’année non liquidé. Énergie : Code des taxes sur le chiffre d’affaires, arts. 51 et 52-0 B ; OS 11.430 du 8 août 2025, art. 2 II, « périodes débutant à compter du 1er août 2025 ». Avant cette date, 5,5 % pour les abonnements de gaz naturel combustible en réseau et d’électricité en réseau à 36 kVA au plus par abonné et site ; 20 % sur la consommation et sur les abonnements ordinaires postérieurs. Même critère de période en 2026. Code des taxes sur le chiffre d’affaires, art. 59 : « soit remboursables aux assurés sociaux soit agréés à l'usage des établissements de soins » et « médicaments soumis à l'autorisation temporaire d'utilisation », 2,10 % ; art. 53 : « destinés à l'usage de la médecine humaine et faisant l'objet d'une autorisation de mise sur le marché […] qui ne sont pas visés par l'article 59 », 10 %. Spécialités ordinaires pour les années 2025 et 2026."
-  | "1200 Impôt sur les bénéfices (9)" =>
-    .same "LegiMonaco consolidated ISB ordinance as captured on 8.5.2026: art. 21 (replaced by Ord. 7.174 of 24.10.2018) \"À compter du 1er janvier 2022, le taux normal est fixé à 25 %\"; no modifying ordonnance dated 2023-2026 in the text notes."
-  | "4400 Droits d'enregistrement (mutations immobilières) (F2)" => .same "Loi 580, arts. 2, 12(1), 13 bis(1); lois 1.381 art. 17 et 1.548 arts. 1, 9, 18 et 30: valeur vénale, 4,75 %, minimum 50 euros; loi 1.211 art. 4. Même régime en 2025 et 2026."
-  | "4300 Inheritance and gift tax (F2)" => .same "Inheritance and gift duties on property situated in Monaco, whatever the domicile of the deceased or donor (Government of Monaco Mon Service Public inheritance page captured 15.10.2025, last updated 07/03/2023, and as served 23.11.2026, last updated 30/07/2026; same table): rate by the heir's relationship, on the share received, no allowance stated: 0 % direct line and spouses, 8 % brothers and sisters, 10 % uncles, aunts, nephews and nieces, 13 % other relatives, 16 % unrelated persons. Gifts follow the same tariff (Tax in Monaco page: tax on inheritance and gifts). Loi 276 art. 1 (loi 1.481 art. 56), loi 580 art. 16; France–Monaco succession convention arts. 1–2. Classes domestiques ordinaires, précisions communes aux deux années."
+  | "5111 Taxe sur la valeur ajoutée (Monaco) (pass 13)" =>
+    .same "TVA 20 % / 10 % / 5,5 % / 2,1 % unchanged for 2026 by alignment with France (1963 Franco-Monegasque convention; research mc.json, B); French item-level changes (waste collection 10 -> 5,5 % from 1.3.2026) are not items of this family Code des taxes sur le chiffre d’affaires, art. 87 I, III, 88–91 : mêmes plafonds ordinaires pour les activités continues ; OS 12.056 arts. 5 et 6 : démarrage en cours d’année non liquidé. Énergie : Code des taxes sur le chiffre d’affaires, arts. 51 et 52-0 B ; OS 11.430 du 8 août 2025, art. 2 II, « périodes débutant à compter du 1er août 2025 ». Avant cette date, 5,5 % pour les abonnements de gaz naturel combustible en réseau et d’électricité en réseau à 36 kVA au plus par abonné et site ; 20 % sur la consommation et sur les abonnements ordinaires postérieurs. Même critère de période en 2026. Code des taxes sur le chiffre d’affaires, art. 59 : « soit remboursables aux assurés sociaux soit agréés à l'usage des établissements de soins » et « médicaments soumis à l'autorisation temporaire d'utilisation », 2,10 % ; art. 53 : « destinés à l'usage de la médecine humaine et faisant l'objet d'une autorisation de mise sur le marché […] qui ne sont pas visés par l'article 59 », 10 %. Spécialités ordinaires pour les années 2025 et 2026."
+  | "1200 Impôt sur les bénéfices (pass 9)" =>
+    .same "LegiMonaco consolidated ISB ordinance as captured on 8.5.2026: art. 21 (replaced by Ord. 7.174 of 24.10.2018) \"À compter du 1er janvier 2022, le taux normal est fixé à 25 %\"; no modifying ordonnance dated 2023-2026 in the text notes. (Reviewer R19; builder B15, A)"
+  | "4400 Droits d'enregistrement (mutations immobilières) (reviewer F2)" => .same "Loi 580, arts. 2, 12(1), 13 bis(1); lois 1.381 art. 17 et 1.548 arts. 1, 9, 18 et 30: valeur vénale, 4,75 %, minimum 50 euros; loi 1.211 art. 4. Même régime en 2025 et 2026."
+  | "4300 Inheritance and gift tax (reviewer F2)" => .same "NEEDS25 (reviewer R22): Inheritance and gift duties on property situated in Monaco, whatever the domicile of the deceased or donor (Government of Monaco Mon Service Public inheritance page captured 15.10.2025, last updated 07/03/2023, and as served 23.11.2026, last updated 30/07/2026; same table): rate by the heir's relationship, on the share received, no allowance stated: 0 % direct line and spouses, 8 % brothers and sisters, 10 % uncles, aunts, nephews and nieces, 13 % other relatives, 16 % unrelated persons. Gifts follow the same tariff (Tax in Monaco page: tax on inheritance and gifts). (reviewer F2) Loi 276 art. 1 (loi 1.481 art. 56), loi 580 art. 16; France–Monaco succession convention arts. 1–2. Classes domestiques ordinaires, précisions communes aux deux années."
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -33,8 +35,8 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) pitEvidence26,
     families := familyYear,
-    absent := [] ++ [{ oecd := .pit, why := "1100: not levied in 2025 and 2026: Monaco levies no personal income tax, so neither gains nor other income of individuals bear an 1100 tax (the 1.x model books income tax 0): Not levied in 2025 and 2026: Government of Monaco, Mon Service Public \"Tax in Monaco\" page as captured on 18.5.2025 (last updated 13/03/2023) and as served on 23.11.2026 (last updated 27/08/2026), same wording: residents other than French nationals (taxed by France under the 1963 convention) pay no income tax, and the only direct tax is the business profit tax, so gains of individuals are not taxed in Monaco." }] ++ [{ oecd := .propertyRecurrent, why := "4100: not levied in 2025 and 2026: Not levied in 2025 and 2026: Government of Monaco, Mon Service Public \"Tax in Monaco\" page as captured on 18.5.2025 (last updated 13/03/2023) and as served on 23.11.2026 (last updated 27/08/2026), same wording." }] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: Not levied in 2025 and 2026: Government of Monaco, Mon Service Public \"Tax in Monaco\" page as captured on 18.5.2025 (last updated 13/03/2023) and as served on 23.11.2026 (last updated 27/08/2026), same wording." }],
-    notes := ["MC 2026: kernel 2.10.0 dated model; family statuses in McGlobal/Y2026/Model.lean"],
+    absent := [] ++ [{ oecd := .pit, why := "1100: not levied in 2025 and 2026: Monaco levies no personal income tax, so neither gains nor other income of individuals bear an 1100 tax (the 1.x model books income tax 0): NEEDS25 (reviewer R22): Not levied in 2025 and 2026: Government of Monaco, Mon Service Public \"Tax in Monaco\" page as captured on 18.5.2025 (last updated 13/03/2023) and as served on 23.11.2026 (last updated 27/08/2026), same wording: residents other than French nationals (taxed by France under the 1963 convention) pay no income tax, and the only direct tax is the business profit tax, so gains of individuals are not taxed in Monaco. (reviewer F2)" }] ++ [{ oecd := .propertyRecurrent, why := "4100: not levied in 2025 and 2026: NEEDS25 (reviewer R22): Not levied in 2025 and 2026: Government of Monaco, Mon Service Public \"Tax in Monaco\" page as captured on 18.5.2025 (last updated 13/03/2023) and as served on 23.11.2026 (last updated 27/08/2026), same wording. (reviewer F2)" }] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: NEEDS25 (reviewer R22): Not levied in 2025 and 2026: Government of Monaco, Mon Service Public \"Tax in Monaco\" page as captured on 18.5.2025 (last updated 13/03/2023) and as served on 23.11.2026 (last updated 27/08/2026), same wording. (reviewer F2)" }],
+    notes := ["MC 2026: kernel 2.10.0 dated model; family statuses in McGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => McGlobal.F2Gifts10.notes26 g ++ McGlobal.Consumption.franchiseNotes g ++ McGlobal.F2Property7.notes26 g ++ McGlobal.Corporate.mcIsbNotes g ++ McGlobal.Consumption.alcoholExciseNotes g ++ McGlobal.Other.registrationNotes g ++ McGlobal.Consumption.classifiedBasketNotes g ++ McGlobal.Social.unsupported args g }
 
@@ -56,13 +58,14 @@ def cartiClass (annual selected : Int) : Int :=
   if selected ≥ 1 && selected ≤ 4 then selected else if pos annual < 12 * 3000 then 1 else 2
 def cartiYear (cls : Int) : Int := divR .halfUp ((3 * 55008 + 56484) * cls) 100
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard camtiYear == 4431 ∧ cartiYear 1 == 2215 ∧ cartiYear 2 == 4430 ∧ cartiYear 4 == 8860 ∧ cartiClass 100000 0 == 2 ∧ cartiClass 20000 0 == 1 ∧ cartiClass 20000 3 == 3
 
 def selfEmployedFamily26 : Family :=
   { name := "2300 CAMTI and CARTI contributions (travailleur indépendant)", covers := [.sscSelf],
     run := fun _ g _ =>
       if g.entity == .company then [] else
-      let records := ((g.household.raw.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+      let records := ((g.household.raw.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
       (g.household.adults.zipIdx.filterMap fun (a, i) =>
         if a.selfEmployment ≤ 0 then none else
         let sel := ((records[i]?.getD Lean.Json.null).getObjValAs? Int "mcCartiClass").toOption.getD 0
@@ -80,7 +83,7 @@ exercice 2025–2026) and 3 months (`McTax26.p2`, Oct–Dec 2026, exercice 2026�
 applies from 1 January 2026 across all 12 months. Wages spread evenly over 12 months, rounded half-up to the
 nearest euro (`McTax26.toEuros`), matching the employee contribution rules in `McTax26`.
 
-Official sources (copies):
+Official sources (held copies in `mc/law/`):
 - CCSS + OMT + CGCS (employer only): Règlement intérieur de la CCSS (A.M. n° 91-688 du 20 déc. 1991, arts. 1–2,
   15–17, 21–23, 25; `payroll-csm-rules.pdf.gz`, SHA-256 `10074514293235eb307ed3701d497ec10a3db20c07887020d58428920428dadc`);
   CGCS Avenant n° 15 ter du 11 avril 2006 (Journal de Monaco n° 7756 du 19/05/2006); CSM Cotisations tables
@@ -126,6 +129,7 @@ def cmrcEmp26 (w : Int) : Int :=
     p.months * (60120 * McTax26.capA p.ta w
       + 145740 * (McTax26.capA (8 * p.ta) w - McTax26.capA p.ta w))))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ccssEmp26 36168 == 4865 && carEmp26 36168 == 3018 && unempEmp26 36168 == 1447 && cmrcEmp26 36168 == 2174
 #guard ccssEmp26 180840 == 15898 && carEmp26 180840 == 6162 && unempEmp26 180840 == 7234 && cmrcEmp26 180840 == 22251
 
@@ -156,6 +160,7 @@ def model : GlobalModel :=
         !s.startsWith "2300 Independent-worker contributions not computed"
         && (g.entity == .company && g.company.payroll > 0 || !s.startsWith "2200 Employer social contributions")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (McGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -166,14 +171,17 @@ open TaxKernel TaxKernel.Global
 
 /-- MC with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end McGlobal

@@ -1,4 +1,6 @@
 import TzGlobal.MF
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Mainland Tanzania, resident individuals, 2025 and 2026.
@@ -25,15 +27,15 @@ namespace TzGlobal.ResidentInterest
 open TaxKernel TaxKernel.Global Lean
 
 def payerMeta (g : CanonGlobal) : Json :=
-  (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
 
 def items (g : CanonGlobal) : List (Income × Json × String) :=
-  let raw := (arrField g.raw "incomes").toList
+  let raw := (TaxKernel.K.«incomes».arr g.raw).toList
   let detailed := g.incomes.zipIdx.filterMap fun (x, i) =>
     if x.kind == .interest && x.amount > 0 then
       some (x, raw.getD i Json.null, s!"income {i + 1}") else none
   let aggregate := (TzGlobal.MF.split g g.household.interest).filterMap fun (i, x) =>
-    let inc : Income := { kind := .interest, amount := x, person := i, foreign := boolField (payerMeta g) "foreign", withheld := 0 }
+    let inc : Income := { kind := .interest, amount := x, person := i, foreign := TaxKernel.K.«foreign».bool (payerMeta g), withheld := 0 }
     if x > 0 then some (inc, payerMeta g, s!"household interest adult {i + 1}") else none
   detailed ++ aggregate
 
@@ -41,33 +43,33 @@ def bool? (j : Json) (k : String) : Option Bool :=
   match j.getObjVal? k with | .ok (.bool b) => some b | _ => none
 
 def financial (j : Json) : Bool :=
-  strField j "payer" == "bank" || boolField j "financialInstitution"
+  TaxKernel.K.«payer».str j == "bank" || TaxKernel.K.«financialInstitution».bool j
 
 /-- 0: unresolved; 1: ordinary; 2: final qualifying deposit; 3: exempt. -/
 def scope (x : Income) (j : Json) : Nat :=
-  if x.foreign && intField j "yearsResident" 99 <= 2 then 3
-  else if boolField j "exempt" then 0
-  else if financial j && strField j "instrument" == "deposit"
+  if x.foreign && TaxKernel.K.«yearsResident».int j 99 <= 2 then 3
+  else if TaxKernel.K.«exempt».bool j then 0
+  else if financial j && TaxKernel.K.«instrument».str j == "deposit"
       && bool? j "business" == some false then 2
-  else if boolField j "business" || strField j "instrument" == "loan"
+  else if TaxKernel.K.«business».bool j || TaxKernel.K.«instrument».str j == "loan"
       || bool? j "financialInstitution" == some false
-      || (["company", "individual", "government"].contains (strField j "payer") && !financial j)
-      || (x.foreign && intField j "yearsResident" 99 > 2) then 1
+      || (["company", "individual", "government"].contains (TaxKernel.K.«payer».str j) && !financial j)
+      || (x.foreign && TaxKernel.K.«yearsResident».int j 99 > 2) then 1
   else 0
 
 def withholding (x : Income) (j : Json) : Int :=
   if x.withheld > 0 then x.withheld
-  else if intField j "withheld" > 0 then intField j "withheld"
-  else if !x.foreign && boolField j "payerResident"
-      && (financial j || strField j "payer" == "company" || strField j "payer" == "government")
+  else if TaxKernel.K.«withheld».int j > 0 then TaxKernel.K.«withheld».int j
+  else if !x.foreign && TaxKernel.K.«payerResident».bool j
+      && (financial j || TaxKernel.K.«payer».str j == "company" || TaxKernel.K.«payer».str j == "government")
     then pos x.amount * 1000 / 10000 else 0
 
 /-- Actual wages alone bear the modelled employee contribution. Interest is
 not rewritten to wages and receives no fictitious retirement deduction. -/
 def ordinaryBase (g : CanonGlobal) (i : Nat) : Int :=
   let a := g.household.adults.getD i { age := 40 }
-  let raw := ((arrField g.household.raw "adults").toList).getD i Json.null
-  (TzTax.person { a with pension := TzTax.pensionAmount a raw } (boolField raw "tzApprovedFundMember" true)).total + pos a.selfEmployment
+  let raw := ((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Json.null
+  (TzTax.person { a with pension := TzTax.pensionAmount a raw } (TaxKernel.K.«tzApprovedFundMember».bool raw true)).total + pos a.selfEmployment
 
 /-- ITA Cap. 332 s. 105 (1) and First Schedule para. 4 (b) (ii): « Where a resident person (a) pays a dividend, interest,
 natural resource payment, rent or royalty; and (b) the payment has a source in the United Republic ... the person shall
@@ -77,13 +79,13 @@ a household aggregate and a record not marked `foreign` have their source in the
 the non-resident's tax on that interest (final withholding payment, s. 86). -/
 def nonResident (g : CanonGlobal) (i : Nat) : Bool :=
   bool? g.household.raw "taxResident" == some false || bool? g.raw "taxResident" == some false
-  || bool? (((arrField g.household.raw "adults").toList).getD i Json.null) "resident" == some false
+  || bool? (((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Json.null) "resident" == some false
 
 def supported (g : CanonGlobal) (x : Income) : Bool :=
   x.person < g.household.adults.length
   && !nonResident g x.person
-  && strField g.household.raw "region" != "zanzibar"
-  && strField g.raw "region" != "zanzibar"
+  && TaxKernel.K.«region».str g.household.raw != "zanzibar"
+  && TaxKernel.K.«region».str g.raw != "zanzibar"
   && bool? g.household.raw "taxResident" != some false
   && bool? g.raw "taxResident" != some false
 
@@ -107,14 +109,14 @@ def charges (g : CanonGlobal) : List Charge :=
     let credit := isum (ordinary.map fun (x, j, _) => withholding x j)
     let base := ordinaryBase g i
     let gain := TzTax.gainSplit g.household i (TzTax.taxableCapitalGains g.household)
-    let special := TzTax.gainSplit g.household i (intField g.household.raw "tzShareSecurityNetGains")
+    let special := TzTax.gainSplit g.household i (TaxKernel.K.«tzShareSecurityNetGains».int g.household.raw)
     let due := TzTax.taxWithGains (base + amount) gain special - TzTax.taxWithGains base gain special
     if amount <= 0 then [] else
       [{ (flatCharge .pit "Ordinary interest assessment after source-tax credit" (due - credit)
         (event := s!"adult {i + 1}") (statute := "ITA Cap.332 ss.9,112; First Schedule para.1(1)")
         (base := amount)) with gross := due, credit := credit }]
   let nonRes := xs.flatMap fun (x, j, event) =>
-    if x.person < g.household.adults.length && nonResident g x.person && !x.foreign && !boolField j "exempt" then
+    if x.person < g.household.adults.length && nonResident g x.person && !x.foreign && !TaxKernel.K.«exempt».bool j then
       [charge .pit "Withholding tax on interest paid to a non-resident (10 %, final)" x.amount id
         (fun a => pos a * 1000 / 10000) (event := event)
         (statute := "ITA Cap.332 s.105(1); First Schedule para.4(b)(ii), 10%; final withholding payment (s.86)")]

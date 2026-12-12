@@ -1,16 +1,18 @@
 import NiGlobal.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
 
 /-!
 # Nicaragua: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: y2026/research/ni.json. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/ni_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| VAT | unchanged (CIAT) | same |
-| CIT | unchanged (CIAT) | same |
-| PIT | unchanged (CIAT) | |
+| VAT | unchanged (B, CIAT) | same |
+| CIT | unchanged (B, CIAT) | same |
+| PIT | unchanged (B, CIAT) | |
 | others | unknown | |
 -/
 
@@ -18,40 +20,40 @@ namespace NiGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((NiGlobal.model.families.filter fun f => ["Impuesto al Valor Agregado", "1200 Impuesto sobre la Renta (actividades económicas)"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["IR de rentas de capital y ganancias de capital: ganancias (15 %)", "INSS Régimen Integral (empleador)", "INATEC aporte mensual (2 %)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "Impuesto al Valor Agregado" => .replace ((NiGlobal.model.families.filter (·.name == "Impuesto al Valor Agregado")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["IR de rentas de capital y ganancias de capital: ganancias (15 %)", "INSS Régimen Integral (empleador)", "INATEC aporte mensual (2 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Impuesto al Valor Agregado: rate unchanged for 2026 (CIAT tax-rate database, no 2025-26 measure on the rate: secondary)" } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["IR de rentas de capital y ganancias de capital: ganancias (15 %)", "INSS Régimen Integral (empleador)", "INATEC aporte mensual (2 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Impuesto al Valor Agregado: rate unchanged for 2026 (research ni.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)" } })
   | "1200 Impuesto sobre la Renta (actividades económicas)" => .replace ((NiGlobal.model.families.filter (·.name == "1200 Impuesto sobre la Renta (actividades económicas)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["IR de rentas de capital y ganancias de capital: ganancias (15 %)", "INSS Régimen Integral (empleador)", "INATEC aporte mensual (2 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform). WHT on non-residents: dividends, interest and royalties 15 %, services 20 % (tax havens 30 %, not modelled), as modelled (Ley 822 art. 87). (charges no longer dropped)" else "; 2026: 1200 Impuesto sobre la Renta (actividades económicas): rate unchanged for 2026 (CIAT tax-rate database, no 2025-26 measure on the rate: secondary)") } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["IR de rentas de capital y ganancias de capital: ganancias (15 %)", "INSS Régimen Integral (empleador)", "INATEC aporte mensual (2 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform). Grade B. WHT on non-residents: dividends, interest and royalties 15 %, services 20 % (tax havens 30 %, not modelled), as modelled (Ley 822 art. 87). (research B; builder B14: charges no longer dropped)" else "; 2026: 1200 Impuesto sobre la Renta (actividades económicas): rate unchanged for 2026 (research ni.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)") } })
   | "2200 INSS employer (Régimen Integral)" =>
-    .same "PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform)."
+    .same "PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform). (builder B12, B)"
   | "3000 INATEC 2 %" =>
     .same "The 2026 key uses the same existing 2 % on contributable salaries (Ley 582 arts. 34–36, consolidated in La Gaceta 72, 21 April 2022). Employer headcount is not the wage base. No separate 2026 rate enactment certified."
   | "1100 capital income and gains stacked on the 1.x model" =>
-    .replace ([NiGlobal.Capital.capF].map fun f => { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ "; 2026: PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform). Stacked tax on additional interest, dividends and rent follows the 1.x PIT, which research holds unchanged (CIAT); PwC 2026: dividends, interest and royalties to residents 15 % WHT (definitive), as modelled. (withStack family rebuilt on the 2026 PIT, which is .same)" } })
-  | "4100 impuesto sobre bienes inmuebles (IBI, Decreto 3-95)" => .same "PwC WWTS Nicaragua (reviewed 4.8.2026, no significant developments): IBI 1 % of 80 % of the cadastral value unchanged; nicaragua-law: no 2025-26 commit on Decreto 3-95 (kernel maintainer K2b)"
+    .replace ([NiGlobal.Capital.capF].map fun f => { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ "; 2026: PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform). Grade B. Stacked tax on additional interest, dividends and rent follows the 1.x PIT, which research holds unchanged (CIAT); PwC 2026: dividends, interest and royalties to residents 15 % WHT (definitive), as modelled. (research B; builder B12: withStack family rebuilt on the 2026 PIT, which is .same)" } })
+  | "4100 impuesto sobre bienes inmuebles (IBI, Decreto 3-95)" => .same "PwC WWTS Nicaragua (reviewed 4.8.2026, no significant developments): IBI 1 % of 80 % of the cadastral value unchanged; nicaragua-law: no 2025-26 commit on Decreto 3-95 (reviewer R12, B) (kernel maintainer K2b)"
   | "1100 ganancias de capital (Ley 822 arts. 82-87, Ley 987)" =>
-    .same "Deloitte Nicaragua Highlights 2026 (updated January 2026): capital gains 15 % for residents and nonresidents; dividends and interest as capital income 15 % (30 % to tax-haven residents); as modelled (Ley 822 art. 87 num. 2 as amended by Ley 987: 15 %)."
-  | "5121 Impuesto Selectivo al Consumo (F2)" => .replace [NiGlobal.ExcisePeriod.family26]
-  | "4300 Inheritance, gift and wealth taxes (X3)" => .same "EY Worldwide Personal Tax and Immigration Guide, Nicaragua chapter, the 2024 edition and the 2025-26 edition (March 2026) carry the same sentence: gifts or inheritances from Nicaraguan sources are treated as capital gains and taxed at a flat 15 %. So no separate inheritance or wealth tax: 15 % flat on the value received, both years. OECD heading 4300 revenue is nil for 2022-2024 (separate heading; the 15 % is booked in income tax)."
-  | "5112 Municipal sales and services tax (IMI) (X3)" => .replace [NiGlobal.MunicipalIncome.family26]
+    .same "Deloitte Nicaragua Highlights 2026 (updated January 2026): capital gains 15 % for residents and nonresidents; dividends and interest as capital income 15 % (30 % to tax-haven residents); as modelled (Ley 822 art. 87 num. 2 as amended by Ley 987: 15 %). (builder B15, B)"
+  | "5121 Impuesto Selectivo al Consumo (reviewer F2)" => .replace [NiGlobal.ExcisePeriod.family26]
+  | "4300 Inheritance, gift and wealth taxes (reviewer X3)" => .same "reviewer RF 2026-11-23: EY Worldwide Personal Tax and Immigration Guide, Nicaragua chapter, the 2024 edition and the 2025-26 edition (March 2026) carry the same sentence: gifts or inheritances from Nicaraguan sources are treated as capital gains and taxed at a flat 15 %. So no separate inheritance or wealth tax: 15 % flat on the value received, both years. OECD heading 4300 revenue is nil for 2022-2024 (separate heading; the 15 % is booked in income tax). Grade B. (reviewer X3)"
+  | "5112 Municipal sales and services tax (IMI) (reviewer X3)" => .replace [NiGlobal.MunicipalIncome.family26]
   | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "IR rentas del trabajo (Ley 822 art. 23 tarifa) unchanged for 2026 (pit, CIAT-led, no 2025-26 measure: secondary)",
+    pit := .same "IR rentas del trabajo (Ley 822 art. 23 tarifa) unchanged for 2026 (research ni.json pit, CIAT-led, no 2025-26 measure: secondary, B)",
     families := familyYear,
-    absent := [{ oecd := .wealth, why := "PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform)." }] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, NIC, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The municipal special contributions yield no recorded revenue. (dataset, no tax guide reviewed in 2026 contradicts)." }],
-    notes := ["Nicaragua 2026: kernel 2.10.0 dated model; family statuses in NiGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .wealth, why := "PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform). (builder B12)" }] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: reviewer RF 2026-11-23: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, NIC, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The municipal special contributions yield no recorded revenue. Grade B (dataset, no tax guide reviewed in 2026 contradicts). (reviewer X3)" }],
+    notes := ["Nicaragua 2026: kernel 2.10.0 dated model; family statuses in NiGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => NiGlobal.MunicipalIncome.scope g ++ NiGlobal.X3Company4.notes26 g ++ NiGlobal.X3Gifts13.notes26 g ++ NiGlobal.ExcisePeriod.notes26 args g ++ NiGlobal.RealProperty.notes g ++ NiGlobal.Property.unsupported [] g ++ NiGlobal.Social.trainingNotes g ++ NiGlobal.Social.sizeNotes g ++ NiGlobal.Capital.prizeNotes g ++ NiGlobal.Capital.basisNotes g ++ NiGlobal.Corporate.coverageNotes g ++ droppedNotes args g }
 
@@ -76,7 +78,7 @@ def homeFacts (value assessed : Int) (zone : String) (transfer : Option Purchase
 
 def withProperty (g : CanonGlobal) (o : Lean.Json) : CanonGlobal :=
   { g with raw := match g.raw with
-      | .obj _ => g.raw.setObjVal! "property" o
+      | .obj _ => g.raw.setObjVal! TaxKernel.K.«property».name o
       | _ => Lean.Json.mkObj [("property", o)] }
 
 /-- (the line as the home owned, the line as the home bought); `none` when the line is not bridged. -/
@@ -128,6 +130,7 @@ def tasaRegistral26 : Family :=
         some (flatCharge .transactions "Tasa registral, inscripción del dominio" due (event := s!"purchase {i + 1}") (base := v)
           (statute := "Ley N°. 920 arts. 2, 3 I 1): C$10 per C$1,000 or fraction of the fiscal appraisal or the declared value, whichever is higher; at least C$150 and at most C$30,000")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard niTasaRegistral 2500500 == 25010
 #guard niTasaRegistral 5000000 == 30000
 #guard niTasaRegistral 10000 == 150
@@ -136,10 +139,12 @@ def model : GlobalModel :=
   { modelBase26 with
     families := modelBase26.families ++ [tasaRegistral26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NiGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
 -- withStack family (PATTERN 2): rebuilt on this key's PIT (.same: the 1.x pitOf), never reused by .same
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((NiGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [NiGlobal.Capital.capF.name]
 
 end NiGlobal.Y2026
@@ -149,14 +154,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Nicaragua with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end NiGlobal

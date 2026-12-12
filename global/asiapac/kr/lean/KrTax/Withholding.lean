@@ -1,5 +1,7 @@
 import KrTax.Person
 import KrTax.WithholdingData
+import KrGlobal.TableAnchorsWht
+import TaxKernel.WellFormed
 
 /-!
 # 근로소득 간이세액표 (소득세법 시행령 별표 2) against the statute (FINDINGS F8)
@@ -53,6 +55,9 @@ def whtLimitU (law : WhtLaw) (s : Int) : Int :=
 /-- The national schedule on an amount in ticks (thresholds × 10000): result in won × 10^8. -/
 def natSchedTicks : Schedule := natSched.mapLo (· * 10000)
 
+-- provenance: property (well-formedness of the parameter record)
+theorem natSchedTicks_valid : TaxKernel.Schedule.wf natSchedTicks = true := by decide
+
 /-- The monthly withholding the note-1 computation gives for a row `[lo, hi)` (천원) and `n` 공제대상가족. -/
 def whtModel (law : WhtLaw) (lo hi n : Int) : Int :=
   let m := (lo + hi) * 500                         -- midpoint, won
@@ -82,34 +87,61 @@ def whtRowOk (r : Int × Int × List Int) : Bool :=
   (r.2.2.zipIdx.all fun (v, j) => whtCellOk r.1 r.2.1 (j + 1) v)
 
 def chunk (i : Nat) : List (Int × Int × List Int) := (whtRows.drop (50 * i)).take 50
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem wht_rows_count : whtRows.length = 646 ∧ whtRows.all (fun r => r.2.2.length == 11) = true := by decide
 
+-- source: official-example (each chunk: every cell of the official 간이세액표 = the note-1 computation `whtModel .table`,
+-- except the 8 cells of `whtExceptions`, 10 won above; the table itself is pinned to the PDF by whtRows_matches_source)
+-- provenance: statute (official table vs the statutory formula, 소득세법 시행령 [별표 2] 비고 1 (the note-1 computation `whtModel .table`), rows 50k..50k+49 of the 간이세액표; 8 listed exceptions)
 theorem wht_chunk0 : (chunk 0).all whtRowOk = true := by decide
+-- provenance: statute (official table vs the statutory formula, 소득세법 시행령 [별표 2] 비고 1 (the note-1 computation `whtModel .table`), rows 50k..50k+49 of the 간이세액표; 8 listed exceptions)
 theorem wht_chunk1 : (chunk 1).all whtRowOk = true := by decide
+-- provenance: statute (official table vs the statutory formula, 소득세법 시행령 [별표 2] 비고 1 (the note-1 computation `whtModel .table`), rows 50k..50k+49 of the 간이세액표; 8 listed exceptions)
 theorem wht_chunk2 : (chunk 2).all whtRowOk = true := by decide
+-- provenance: statute (official table vs the statutory formula, 소득세법 시행령 [별표 2] 비고 1 (the note-1 computation `whtModel .table`), rows 50k..50k+49 of the 간이세액표; 8 listed exceptions)
 theorem wht_chunk3 : (chunk 3).all whtRowOk = true := by decide
+-- provenance: statute (official table vs the statutory formula, 소득세법 시행령 [별표 2] 비고 1 (the note-1 computation `whtModel .table`), rows 50k..50k+49 of the 간이세액표; 8 listed exceptions)
 theorem wht_chunk4 : (chunk 4).all whtRowOk = true := by decide
+-- provenance: statute (official table vs the statutory formula, 소득세법 시행령 [별표 2] 비고 1 (the note-1 computation `whtModel .table`), rows 50k..50k+49 of the 간이세액표; 8 listed exceptions)
 theorem wht_chunk5 : (chunk 5).all whtRowOk = true := by decide
+-- provenance: statute (official table vs the statutory formula, 소득세법 시행령 [별표 2] 비고 1 (the note-1 computation `whtModel .table`), rows 50k..50k+49 of the 간이세액표; 8 listed exceptions)
 theorem wht_chunk6 : (chunk 6).all whtRowOk = true := by decide
+-- provenance: statute (official table vs the statutory formula, 소득세법 시행령 [별표 2] 비고 1 (the note-1 computation `whtModel .table`), rows 50k..50k+49 of the 간이세액표; 8 listed exceptions)
 theorem wht_chunk7 : (chunk 7).all whtRowOk = true := by decide
+-- provenance: statute (official table vs the statutory formula, 소득세법 시행령 [별표 2] 비고 1 (the note-1 computation `whtModel .table`), rows 50k..50k+49 of the 간이세액표; 8 listed exceptions)
 theorem wht_chunk8 : (chunk 8).all whtRowOk = true := by decide
+-- provenance: statute (official table vs the statutory formula, 소득세법 시행령 [별표 2] 비고 1 (the note-1 computation `whtModel .table`), rows 50k..50k+49 of the 간이세액표; 8 listed exceptions)
 theorem wht_chunk9 : (chunk 9).all whtRowOk = true := by decide
+-- provenance: statute (official table vs the statutory formula, 소득세법 시행령 [별표 2] 비고 1 (the note-1 computation `whtModel .table`), rows 50k..50k+49 of the 간이세액표; 8 listed exceptions)
 theorem wht_chunk10 : (chunk 10).all whtRowOk = true := by decide
+-- provenance: statute (official table vs the statutory formula, 소득세법 시행령 [별표 2] 비고 1 (the note-1 computation `whtModel .table`), rows 50k..50k+49 of the 간이세액표; 8 listed exceptions)
 theorem wht_chunk11 : (chunk 11).all whtRowOk = true := by decide
+-- provenance: statute (official table vs the statutory formula, 소득세법 시행령 [별표 2] 비고 1 (the note-1 computation `whtModel .table`), rows 50k..50k+49 of the 간이세액표; 8 listed exceptions)
 theorem wht_chunk12 : (chunk 12).all whtRowOk = true := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The exceptions are real (the table is 10 won above the computation there), so the count is exactly 8. -/
 theorem wht_exceptions_differ :
     whtExceptions.all (fun (lo, n) =>
       (whtRows.find? (fun r => r.1 == lo)).any (fun r =>
         r.2.2.getD (n.toNat - 1) 0 == whtModel .table lo r.2.1 n + 10)) = true := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- One stale parameter at a time, at the OECD's average wage row (4,720–4,740천원, one person): the table's 296,200
 won; with the 2025 law 292,080 (4,120 won a month, 49,440 a year, over-withheld). -/
 theorem wht_aw_row : whtModel .table 4720 4740 1 = 296200 ∧ whtModel .statute2025 4720 4740 1 = 292080 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- A single earner at 3,000–3,020천원: 74,350 printed vs 61,510 under the 2025 law (12,840 won a month). -/
 theorem wht_3m_row : whtModel .table 3000 3020 1 = 74350 ∧ whtModel .statute2025 3000 3020 1 = 61510 := by decide
+
+
+-- source: official-example (published table: 소득세법 시행령 [별표 2] 근로소득 간이세액표, law.go.kr PDF of 대통령령 제36129호,
+-- law/pdf/sitaxtable_36129.pdf sha256 97509d4ae6a6597bc261bca2c784b4bf07c542bdffa910029b0e9c712f7af9c3, parsed by
+-- the build tools into KrGlobal/TableAnchorsWht.lean)
+-- provenance: statute (expected table parsed from the official source law/pdf/sitaxtable_36129.pdf (소득세법 시행령 [별표 2] 근로소득 간이세액표, 대통령령 제36129호), sha256 97509d4ae6a6597bc261bca2c784b4bf07c542bdffa910029b0e9c712f7af9c3; parser the build tools)
+/-- The model's 간이세액표 (read by the 1.x and the 2026 withholding) is the official table, all 646 rows x 11. -/
+theorem whtRows_matches_source : whtRows = KrTableAnchors.expectedWht36129 := by decide
 
 end KrTax

@@ -1,11 +1,12 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
 /-!
 # Switzerland 2025: every parameter with its source
 
-Texts read:
+Texts read (kept in `germanic/ch/law/`):
 * DBG (SR 642.11), Fedlex consolidation in force 1 Jan 2025 (`dbg_20250101.html`, filestore
-); the 2025 amounts are the
+  `.../eli/cc/1991/1184_1184_1184/20250101/de/html/...-de-html-16.html`); the 2025 amounts are the
   "Fassung gemäss V des EFD vom 22. Aug. 2024 über die kalte Progression, in Kraft seit 1. Jan. 2025 (AS 2024 479)".
 * StG ZH (LS 631.1), zhlex Nachtrag 127 (pages dated "1. 1. 25 - 127"; `stgzh_127.pdf`); the amounts are the
   "Fassung gemäss V über den Ausgleich der kalten Progression ... ab 1. Januar 2024 vom 28. Juni 2023 (OS 78, 319)",
@@ -58,11 +59,17 @@ def fedSingleSched : Schedule :=
   Schedule.ofList [(0, 0), (15200, 77), (33200, 88), (43500, 264), (58000, 297), (76100, 594), (82000, 660),
     (108800, 880), (141500, 1100), (184900, 1320), (793300, 1180), (793400, 1150)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem fedSingleSched_valid : TaxKernel.Schedule.wf fedSingleSched = true := by decide
+
 /-- The Verheiratetentarif as a band sum (step 940 800-940 900: 108 203.50 - 108 191.00 = 12.50). -/
 def fedMarriedSched : Schedule :=
   Schedule.ofList [(0, 0), (29700, 100), (53400, 200), (61300, 300), (79100, 400), (94900, 500), (108600, 600),
     (120500, 700), (130500, 800), (138300, 900), (144200, 1000), (148200, 1100), (150300, 1200), (152300, 1300),
     (940800, 1250), (940900, 1150)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem fedMarriedSched_valid : TaxKernel.Schedule.wf fedMarriedSched = true := by decide
 
 /-- DBG Art. 36 Abs. 2bis: "Der so ermittelte Steuerbetrag ermässigt sich um 263 Franken für jedes Kind". -/
 def fedChildCreditRp : Int := 26300
@@ -104,12 +111,18 @@ def zhSingle : Schedule :=
   Schedule.ofList [(0, 0), (6900, 200), (11800, 300), (16600, 400), (24500, 500), (34100, 600), (45100, 700),
     (58000, 800), (75400, 900), (109000, 1000), (142200, 1100), (194900, 1200), (263300, 1300)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem zhSingle_valid : TaxKernel.Schedule.wf zhSingle = true := by decide
+
 /-- StG ZH § 35 Abs. 2 (Verheiratetentarif, also for single parents living with children): "0% für die ersten
 Fr. 13 900, 2% ... 6 300, 3% ... 8 000, 4% ... 9 700, 5% ... 11 100, 6% ... 14 300, 7% ... 31 800, 8% ... 31 900,
 9% ... 47 900, 10% ... 57 200, 11% ... 62 100, 12% ... 71 600, 13% für Einkommensteile über Fr. 365 800". -/
 def zhMarried : Schedule :=
   Schedule.ofList [(0, 0), (13900, 200), (20200, 300), (28200, 400), (37900, 500), (49000, 600), (63300, 700),
     (95100, 800), (127000, 900), (174900, 1000), (232100, 1100), (294200, 1200), (365800, 1300)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem zhMarried_valid : TaxKernel.Schedule.wf zhMarried = true := by decide
 
 /-- StG ZH § 34 Abs. 1 lit. a: Kinderabzug "je Fr. 9300". -/
 def zhKidDeduction : Int := 9300
@@ -141,9 +154,21 @@ Staatssteuer fest"): canton 98 %, City of Zürich 119 %, reformed and Roman Cath
 (ESTV Steuerrechner 2025, TaxRates IncomeRateCanton 98, IncomeRateCity 119, IncomeRateProtestant 10,
 IncomeRateRoman 10; the canton's 98 % is also what the OECD's 2025 SLT implies). -/
 def zhCantonMult : Multiplier := { name := "cantonZH", rate := 9800 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem zhCantonMult_valid : TaxKernel.Multiplier.wf zhCantonMult = true := by decide
 def zhCityMult : Multiplier := { name := "cityZurich", rate := 11900 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem zhCityMult_valid : TaxKernel.Multiplier.wf zhCityMult = true := by decide
 def zhChurchReformedMult : Multiplier := { name := "churchReformed", rate := 1000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem zhChurchReformedMult_valid : TaxKernel.Multiplier.wf zhChurchReformedMult = true := by decide
 def zhChurchCatholicMult : Multiplier := { name := "churchCatholic", rate := 1000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem zhChurchCatholicMult_valid : TaxKernel.Multiplier.wf zhChurchCatholicMult = true := by decide
 
 /-! ## Social insurance (employee side) -/
 

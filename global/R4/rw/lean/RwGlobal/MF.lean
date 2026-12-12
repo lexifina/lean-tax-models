@@ -1,6 +1,8 @@
 import RwGlobal.Model
 import RwGlobal.Y2026.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # RW: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -22,8 +24,8 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -43,9 +45,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -68,18 +70,18 @@ Listing and residence declarations refine its rate without a new confirmation fl
 An explicitly declared registration/return profile overrides that ordinary scope;
 unsupported or incomplete declared profiles are not priced.
 Law 027/2022 art. 60, OG Special 28/10/2022 pp. 80-83; official record
-https://apis.amategeko.gov.rw/v1/site/documents-files/4482 ;
+https://apis.amategeko.gov.rw/v1/site/documents-files/4482 ; held exchange/law/RW/law027_2022.pdf,
 SHA256 e125a5a89e70601ea4d633f1512fdb1660d29d968b1a63c7007e22ba27005848.
 « quinze pour cent (15%) »: resident payer and unregistered beneficiary or no recent return.
 « cinq pourcent (5%) »: listed securities, beneficiary resident in Rwanda or EAC.
 The declarations apply to the entire scalar. Nonresident payer/PE cases are not assessed
 by this scalar profile. Both year keys carry these fixed rates; fresh 2026 recertification is open. -/
 private def lookupDividendPayer (container : Json) : Option (Option Nat) :=
-  match container.getObjVal? "incomePayers" with
+  match container.getObjVal? TaxKernel.K.«incomePayers».name with
   | .error _ => none
   | .ok (.obj payerFields) =>
     let payers := Json.obj payerFields
-    match payers.getObjVal? "dividends" with
+    match payers.getObjVal? TaxKernel.K.«dividends».name with
     | .error _ => none
     | .ok (.obj fields) => some (RwGlobal.dividendFactsRate (Json.obj fields))
     | .ok _ => some none
@@ -89,7 +91,7 @@ def scalarDividendRate (g : CanonGlobal) : Option Nat :=
   match lookupDividendPayer g.raw with
   | some r => r
   | none =>
-    match g.raw.getObjVal? "household" with
+    match g.raw.getObjVal? TaxKernel.K.«household».name with
     | .ok h => (lookupDividendPayer h).getD (some 1500)
     | .error _ => some 1500
 
@@ -100,6 +102,7 @@ private def sampleListedDivPayer : Json :=
     ("beneficiaryResidentRwanda", toJson true)
   ])]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard scalarDividendRate { id := "h", household := { id := "h", dividends := 1200000 } } == some 1500
 #guard scalarDividendRate { id := "h", household := { id := "h", dividends := 1200000 }, raw := Json.mkObj [("incomePayers", sampleListedDivPayer)] } == some 500
 #guard scalarDividendRate { id := "h", household := { id := "h", dividends := 1200000 }, raw := Json.mkObj [("household", Json.mkObj [("incomePayers", sampleListedDivPayer)])] } == some 500

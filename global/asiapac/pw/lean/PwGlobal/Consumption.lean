@@ -1,9 +1,10 @@
 import PwGlobal.Corporate
+import TaxKernel.WellFormed
 
 /-!
 # Palau 2025: Palau Goods and Services Tax (5111), import taxes on alcohol and fuel and the tobacco excise (5121)
 
-Sources:
+Sources (on the build server, `world/B14-pacific/pw/law/`, sha256 in `law/SOURCES.tsv`):
 * **RPPL 11-11** (Palau Goods and Services Tax Act, as enacted; PGST from 2023-01-01). § 1211 (b): "The rate of PGST
   is: (1) for a taxable supply that is a zero-rated supply, zero percent (0%); or (2) for any other taxable supply,
   ten percent (10%)". § 1213 (a): "a supply of financial services" is exempt. § 1221 (b): "The registration
@@ -24,6 +25,9 @@ def vat : Vat :=
       | .financial | .insurance => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def excise : Excise :=
   { rates := [
       { good := .beer, name := "Import tax (beer)", perUnitNum := 3000000, perUnitDen := 2957353,
@@ -38,6 +42,9 @@ def excise : Excise :=
         statute := "40 PNCA § 1301 (a) (9) ($0.05 per gallon)" },
       { good := .cigarettes, name := "Tobacco excise tax", perUnitNum := 5, perUnitDen := 20,
         statute := "40 PNCA § 2601 (a) (1) ($5.00 per pack; pack of 20)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
 def vatStatute : String := "RPPL 11-11 § 1211 (b) (10 %), § 1213 (a) (financial services exempt), § 1221 (b) ($300,000)"
 
@@ -59,22 +66,24 @@ def families : List Family :=
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [businessPgst g] else [])
        }]
 
-/-- Session 11: the 5121 import taxes are kept for a re-cite but not run (year-in-force audit, incomplete). -/
+/-- Session 11: the 5121 import taxes are kept for a re-cite but not run (year-in-force audit, grade C). -/
 def excisePre11Run (g : CanonGlobal) : List Charge := excise.charges g.consumption
 
 def absent : List Absent := []
 def notes : List String := ["PW 5111/5121: RPPL 11-11 (PGST) as enacted; PNC Title 40 §§ 1301, 2601"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if !g.consumption.isEmpty then ["5121 import taxes on beer, wine, liquor, fuel and tobacco not modelled (session 11 year-in-force audit: PNC Title 40 supplement whose date is not stated; no 2025 version reached: incomplete)"] else []) ++
+  (if !g.consumption.isEmpty then ["5121 import taxes on beer, wine, liquor, fuel and tobacco not modelled (session 11 year-in-force audit: PNC Title 40 supplement whose date is not stated; no 2025 version reached: grade C)"] else []) ++
   (if g.consumption.any (·.good == .tobaccoOther) then ["other tobacco ($5.00 per 0.017 kg) needs weight: not modelled"] else [])
   ++ (if g.consumption.any (·.good == .insurance) then ["insurance taken as a financial service (exempt)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .food, amount := 1100 } == 100
 #guard vat.net { turnover := 300000, sales := [{ good := .other, net := 300000 }] } == 0
 -- 100 litres of beer: 3 381 fl oz × $0.03 = $101
 #guard excise.duty { good := .beer, amount := 400, quantity := 100000 } == 101
 -- 50 packs of cigarettes: $250
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excise.duty { good := .cigarettes, amount := 600, quantity := 1000000 } == 250
 
 end PwGlobal.Consumption

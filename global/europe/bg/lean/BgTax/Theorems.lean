@@ -16,28 +16,35 @@ namespace BgTax
 open TaxKernel
 
 /-! ## The 10 % schedule (ЗДДФЛ чл. 48, ал. 1) -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem pit_progressive : pitSchedule.progressive = true := by decide
 theorem pit_mono : Monotone' pitSchedule.ticks := Schedule.ticks_mono_of_progressive _ pit_progressive
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem pit_convex : Convex pitSchedule.ticks := Schedule.ticks_convex _ pit_progressive
 theorem pit_no_jump {x y : Int} (h : x ≤ y) :
     pitSchedule.ticks y - pitSchedule.ticks x ≤ pitSchedule.maxRate * (y - x) :=
   (Schedule.ticks_lipschitz_of_progressive _ pit_progressive h).2
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem pit_le_10pct {x : Int} (h : 0 ≤ x) : pitSchedule.ticks x ≤ 1000 * x := by
   have := Schedule.ticks_le_maxRate_mul _ pit_progressive h
   have e : pitSchedule.maxRate = 1000 := by decide
   rwa [e] at this
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem pit_split_ok (a b : Int) : splitting pitSchedule.ticks a b ≤ separate pitSchedule.ticks a b :=
   splitting_le_separate _ pit_convex pit_mono a b
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The marginal rate is 10 % at every base (kernel `ticks_succ`). -/
 theorem pit_marginal (x : Int) : pitSchedule.ticks (x + 1) - pitSchedule.ticks x = pitSchedule.rate x :=
   Schedule.ticks_succ pitSchedule x
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pit_rate_const (x : Int) (h : 0 ≤ x) : pitSchedule.rate x = 1000 := by
   simp [pitSchedule, Schedule.flat, Schedule.rate, bandsRate, pitRate]
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A flat tax on non-negative bases is additive: splitting income with a spouse changes nothing (ЗДДФЛ has no
 joint assessment and none would help). -/
 theorem pit_ticks_additive (a b : Int) (ha : 0 ≤ a) (hb : 0 ≤ b) :
@@ -47,6 +54,7 @@ theorem pit_ticks_additive (a b : Int) (ha : 0 ≤ a) (hb : 0 ≤ b) :
 
 /-! ## Contributions -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every fund is constant above the month's ceiling (kernel `ticks_above_ceiling`). -/
 theorem fund_above_ceiling (n : String) (r : Int) (m : Nat) {x : Int} (hx : maxInsurable m ≤ x) :
     (fund n r m).ticks x = (fund n r m).sched.ticks (maxInsurable m) := by
@@ -54,30 +62,36 @@ theorem fund_above_ceiling (n : String) (r : Int) (m : Nat) {x : Int} (hx : maxI
   have := Contribution.ticks_above_ceiling (fund n r m) hc hx (by simp [fund]; omega)
   simpa [fund] using this
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The employee total is 13.78 % for persons born after 1959 (6.58 + 1.4 + 0.4 + 2.2 + 3.2) … -/
 theorem ee_total_1960 : (eeRates false).foldl (fun a p => a + p.2) 0 = 1378 := by decide
 /-- … and for persons born before 1960 (8.78 + 1.4 + 0.4 + 3.2). -/
 theorem ee_total_pre1960 : (eeRates true).foldl (fun a p => a + p.2) 0 = 1378 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The year's ceiling: 3 × 3 750 + 9 × 4 130 = 48 420 лв.; the self-insured minimum 3 × 933 + 9 × 1 077 = 12 492 лв. -/
 theorem max_year : maxInsurableYear = 48420 * LEV := by decide
 theorem min_self_year : minSelfInsuredYear = 12492 * LEV := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Employer side 18.92 % (lowest work-accident group). -/
 theorem er_total : erTotal = 1892 := by decide
 
 /-! ## Child relief shared by the parents (ЗДДФЛ чл. 22в, ал. 4) -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem splitRelief_total (r a b : Int) (hr : 0 ≤ r) (ha : 0 ≤ a) (hb : 0 ≤ b) :
     (splitRelief r a b).1 + (splitRelief r a b).2 = min r (a + b) := by
   simp only [splitRelief, pos]
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The order of the claims does not matter. -/
 theorem splitRelief_symm (r a b : Int) (hr : 0 ≤ r) (ha : 0 ≤ a) (hb : 0 ≤ b) :
     (splitRelief r a b).1 + (splitRelief r a b).2 = (splitRelief r b a).1 + (splitRelief r b a).2 := by
   rw [splitRelief_total r a b hr ha hb, splitRelief_total r b a hr hb ha, Int.add_comm]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The 2025 relief is 30 times the codified amount for every number of children (ЗДБРБ 2025 ПЗР § 3 against
 ЗДДФЛ чл. 22в, ал. 1). -/
 theorem childRelief_30x (n : Nat) : childRelief n = 30 * childReliefCodified n := by
@@ -89,11 +103,13 @@ theorem childRelief_30x (n : Nat) : childRelief n = 30 * childReliefCodified n :
 
 /-! ## The allowance's notches (ЗДБРБ 2025 чл. 64) -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Family of 4 (two children): the full allowance stops at 760 лв. per member from April: one stotinka of annual
 income more costs 22 лв. a month for nine months (198 лв.). -/
 theorem allowance_notch_full :
     allowanceYear 2 4 (12 * 4 * 760 * LEV) - allowanceYear 2 4 (12 * 4 * 760 * LEV + 1) = 198 * LEV := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- … and at 860 лв. per member the whole remaining allowance goes (88 лв. a month for nine months, plus the
 January-March months already lost at 810 лв.): 792 лв. for one stotinka. -/
 theorem allowance_notch_part :

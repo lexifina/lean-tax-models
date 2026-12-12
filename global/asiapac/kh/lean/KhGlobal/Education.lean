@@ -1,4 +1,6 @@
 import KhGlobal.Housing
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cambodia: employer education benefits, 2025 and 2026
@@ -32,7 +34,7 @@ def amount (g : CanonGlobal) (j : Json) (child : Bool) : Except String Int := do
   if value == 0 then return 0
   if g.entity == .company then throw "company payroll education requires employee-level reporting"
   if g.household.year != 2025 && g.household.year != 2026 then throw "education rule year is not read"
-  if intField j "wages" <= 0 then
+  if TaxKernel.K.«wages».int j <= 0 then
     throw "education-only or negative cash remuneration requires salary-base reconciliation"
   let employment ← KhTax.salaryClass j "employmentType"
   if employment != "" && employment != "ordinary" then

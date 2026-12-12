@@ -1,4 +1,7 @@
 import ZaTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-! # South Africa 2026: normal tax on individuals, 2027 year of assessment (1 March 2026 - 28 February 2027), and Child Support Grant
 
@@ -22,6 +25,10 @@ def sched26 : Schedule :=
      (R666 339). The Budget 2026 rates announced on 25 February 2026 apply from 1 March 2026 (Income Tax Act
      s. 5 (2), Rates Bill B34-2026); the 2026 key had kept the 2025/26 table "pending enactment". -/
   Schedule.ofList [(0, 1800), (245100, 2600), (383100, 3100), (530200, 3600), (695800, 3900), (887000, 4100), (1878600, 4500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched26_valid : TaxKernel.Schedule.wf sched26 = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [(245100, 44118), (383100, 79998), (530200, 125599), (695800, 185215), (887000, 259783), (1878600, 666339)].all
   (fun (x, t) => sched26.tax Rule.unitDown x = t)
 
@@ -33,6 +40,7 @@ def rebate26 (age : Nat) : Int :=
 def personTax26 (age : Nat) (ti : Int) : Int := pos (sched26.tax Rule.unitDown (pos ti) - rebate26 age)
 
 -- SARS 2027 thresholds: R99 000 / R153 250 / R171 300 (guards changed from the 2026-year figures to these)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard personTax26 40 99000 = 0 ∧ personTax26 40 99006 > 0
 #guard personTax26 65 153250 = 0 ∧ personTax26 65 153256 > 0
 #guard personTax26 75 171300 = 0 ∧ personTax26 75 171306 > 0
@@ -48,8 +56,8 @@ the year stand for the 12 months before accrual); a fixed place of business is n
 s. 6(2) rebates turn on age only (Act 19 of 2023 s. 3: "(b) a secondary rebate, if the taxpayer was ... 65 years of
 age or older"), so they are unchanged for a non-resident. -/
 def nonResNotPresent (j : Lean.Json) : Bool :=
-  (match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false) &&
-  (match j.getObjVal? "days" with | .ok d => decide (intField d "ZA" 0 ≤ 183) | _ => true)
+  (match j.getObjVal? TaxKernel.K.«resident».name with | .ok (.bool false) => true | _ => false) &&
+  (match j.getObjVal? TaxKernel.K.«days».name with | .ok d => decide (TaxKernel.K.«ZA».int d 0 ≤ 183) | _ => true)
 
 /-- Withholding tax on interest paid to a foreign person (ss. 50A-50H; 15 % from 1 March 2015). SARS 'Withholding
 Tax on Interest' (9.7.2025): "Interest paid is taxed at a final withholding tax rate of 15% where exemptions or reduced
@@ -60,9 +68,9 @@ any debt owed by— (aa) any bank". Payer of the household aggregate: `incomePay
 def wtiRate : Int := 1500
 
 def interestPayerExempt (raw : Lean.Json) : Bool :=
-  match raw.getObjVal? "incomePayers" with
-  | .ok o => match o.getObjVal? "interest" with
-    | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s == "bank" || s == "government" | _ => false)
+  match raw.getObjVal? TaxKernel.K.«incomePayers».name with
+  | .ok o => match o.getObjVal? TaxKernel.K.«interest».name with
+    | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s == "bank" || s == "government" | _ => false)
     | _ => false
   | _ => false
 
@@ -106,14 +114,15 @@ def csgMonthly26 : Int := 580
 def csgAnnual26 : Int := 12 * csgMonthly26
 def csgThreshold26 : Int := 10 * csgAnnual26
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard csgAnnual26 = 6960
 #guard csgThreshold26 = 69600
 
 def csgStatusOk (j : Lean.Json) : Bool :=
-  boolField j "citizen" true || boolField j "permanentResident" false || boolField j "refugee" false
+  TaxKernel.K.«citizen».bool j true || TaxKernel.K.«permanentResident».bool j false || TaxKernel.K.«refugee».bool j false
 
 def csgJsonResidentOk (j : Lean.Json) : Bool :=
-  boolField j "resident" true && boolField j "taxResident" true && !boolField j "nonResident" false && csgStatusOk j
+  TaxKernel.K.«resident».bool j true && TaxKernel.K.«taxResident».bool j true && !TaxKernel.K.«nonResident».bool j false && csgStatusOk j
 
 def csgAmount26 (c : Canon) (js : Array Lean.Json) (taxes : List Int) (it ss : Int) : Int :=
   let qualChildren : Nat := (c.children.filter fun ch => ch.age < 18).length
@@ -149,7 +158,7 @@ def csgAmount26 (c : Canon) (js : Array Lean.Json) (taxes : List Int) (it ss : I
 def out26 (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
-  let js := arrField c.raw "adults"
+  let js := TaxKernel.K.«adults».arr c.raw
   let nr (i : Nat) : Bool := match js[i]? with | some j => nonResNotPresent j | none => false
   let tis := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
     (a.age, ZaTax.personTI a (if nr i then 0 else share c.interest i) (share c.rentalIncome i))
@@ -183,6 +192,7 @@ def evidence : String :=
 
 def h1 : Canon := { id := "h", adults := [{ age := 40, wages := 500000, selfEmployment := 0, pension := 0 }] }
 -- CALC-ZA-1: 2027 table: 79 998 + 31 % x (500 000 - 383 100) - 17 820 = 98 417 (the 2026-year table gives 100 272)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1).incomeTax = 98417
 #guard (ZaTax.country.computeWith [] h1).incomeTax = 100272
 -- s. 10(1)(h): a non-resident's R100 000 of interest is left out of taxable income (resident: R76 200 taxable after
@@ -194,6 +204,7 @@ def rawNR (days : Option Int) : Lean.Json :=
   Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj ([("resident", Lean.Json.bool false)] ++ dayF)])]
 def hRes : Canon := { id := "h", adults := h1.adults, interest := 100000 }
 def hNR (days : Option Int) : Canon := { id := "h", adults := h1.adults, interest := 100000, raw := rawNR days }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] (hNR none)).incomeTax = 98417
 #guard (k26.computeWith [] (hNR (some 200))).incomeTax = (k26.computeWith [] hRes).incomeTax
 #guard (k26.computeWith [] hRes).incomeTax > 98417
@@ -205,12 +216,14 @@ def hCsgSingle0 : Canon :=
 def hCsgSingle3 : Canon :=
   { id := "s3", year := 2026, adults := [{ age := 35, wages := 30000 }], married := false,
     children := [{ age := 4 }, { age := 8 }, { age := 12 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hCsgSingle0).benefits = 0
 #guard (k26.computeWith [] hCsgSingle3).benefits = 20880
 -- Single means-test boundary (Annexure B(2): strictly < R69,600 after Reg 22 deductions; self-employment has no UIF):
 #guard (k26.computeWith [] { hCsgSingle3 with adults := [{ age := 35, selfEmployment := 69599 }] }).benefits = 20880
 #guard (k26.computeWith [] { hCsgSingle3 with adults := [{ age := 35, selfEmployment := 69600 }] }).benefits = 0
 -- Single high-wage ordinary household (R300,000): above threshold -> R0.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] { hCsgSingle3 with adults := [{ age := 35, wages := 300000 }] }).benefits = 0
 -- Married couple means-test boundary (Reg 21(1) combined / 2 < R69,600 <=> combined < R139,200) and spouse-swap invariance:
 def hCsgMarriedA : Canon :=
@@ -219,15 +232,18 @@ def hCsgMarriedA : Canon :=
 def hCsgMarriedB : Canon :=
   { id := "mB", year := 2026, adults := [{ age := 35, wages := 40000 }, { age := 35, wages := 60000 }],
     married := true, children := [{ age := 4 }, { age := 8 }, { age := 12 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hCsgMarriedA).benefits = 20880
 #guard (k26.computeWith [] hCsgMarriedB).benefits = 20880
 #guard (k26.computeWith [] { hCsgMarriedA with adults := [{ age := 35, selfEmployment := 69600 }, { age := 35, selfEmployment := 69599 }] }).benefits = 20880
 #guard (k26.computeWith [] { hCsgMarriedA with adults := [{ age := 35, selfEmployment := 69600 }, { age := 35, selfEmployment := 69600 }] }).benefits = 0
 -- Married single-earner R140,000 wages: PIT R7,380 + UIF R1,400 deducted under Reg 22(b),(d) -> net R131,220 < R139,200 -> eligible:
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] { hCsgMarriedA with adults := [{ age := 35, wages := 140000 }, { age := 35, wages := 0 }] }).benefits = 20880
 -- Child age boundary (s. 1, Reg 7(3): age < 18): age 17 qualifies, age 18 does not:
 #guard (k26.computeWith [] { hCsgSingle3 with children := [{ age := 17 }, { age := 18 }] }).benefits = 6960
 -- Non-resident caregiver (s. 5(1)(b), Reg 7(1)(f)): ineligible:
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] { hCsgSingle3 with raw := rawNR none }).benefits = 0
 -- 2025 key unchanged:
 #guard (ZaTax.country.computeWith [] { hCsgSingle3 with year := 2025 }).benefits = 0

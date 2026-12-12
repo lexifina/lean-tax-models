@@ -1,4 +1,7 @@
 import EsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # ES 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -12,9 +15,21 @@ namespace EsGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Contingencias comunes (empresa)", sched := Schedule.flat 2360, ceiling := 58914 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { name := "Desempleo (empresa)", sched := Schedule.flat 550, ceiling := 58914 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 def c2 : Contribution := { name := "Formación profesional (empresa)", sched := Schedule.flat 60, ceiling := 58914 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
 def c3 : Contribution := { name := "MEI (empresa)", sched := Schedule.flat 67, ceiling := 58914 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "Orden PJC/178/2025: CC 23,60 % empresa; tope 4.909,50 €/mes"),
@@ -63,7 +78,7 @@ def employerFloorCents (g : CanonGlobal) (adultIndex : Option Nat) (byGroup : Na
   match adultIndex with
   | none => if rootFull then byGroup rootGroup else 0
   | some index =>
-    let adult := (arrField g.household.raw "adults").toList.getD index Lean.Json.null
+    let adult := (TaxKernel.K.«adults».arr g.household.raw).toList.getD index Lean.Json.null
     let full := (adult.getObjValAs? Bool "esFullYearFullTime").toOption.getD rootFull
     let group := (adult.getObjValAs? Nat "contributionGroup").toOption.getD rootGroup
     if !full then 0 else if (adult.getObjValAs? Bool "esFullYearFullTime").toOption == some true then
@@ -77,7 +92,7 @@ structure EmployerHourlyBases where
 def employerHourlyBases (g : CanonGlobal) (adultIndex : Option Nat) (pay : Int)
     (hourly : Option Nat → Int) : Option EmployerHourlyBases := do
   let index ← adultIndex
-  let adult ← (arrField g.household.raw "adults").toList[index]?
+  let adult ← (TaxKernel.K.«adults».arr g.household.raw).toList[index]?
   let employee ← g.household.adults[index]?
   let flagged := fun key => boolField g.raw key || boolField adult key
   guard (g.entity != .company && employee.age ≥ 18 && employee.age < 65 && pay > 0 &&
@@ -88,7 +103,7 @@ def employerHourlyBases (g : CanonGlobal) (adultIndex : Option Nat) (pay : Int)
   let hours ← ESTax.optionalCentsField adult "hoursPerWeek"
   guard (hours > 0 && hours < 4000)
   let group := (ESTax.optionalGroupField adult "contributionGroup").orElse (fun _ => ESTax.optionalGroupField g.raw "esContributionGroup")
-  guard (group.isSome || (!(adult.getObjVal? "contributionGroup").isOk && !(g.raw.getObjVal? "esContributionGroup").isOk))
+  guard (group.isSome || (!(adult.getObjVal? TaxKernel.K.«contributionGroup».name).isOk && !(g.raw.getObjVal? TaxKernel.K.«esContributionGroup».name).isOk))
   let floor := fun rate => divR .halfUp (rate * hours * 52) 100
   return ⟨floor (hourly group), floor (hourly none)⟩ -- PJC/178 and PJC/297 arts. 38.3, 39.1–2: «horas realmente trabajadas»; 52 regular weeks is the annual-profile assumption.
 
@@ -176,6 +191,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
    else if g.entity == .household then ["accidentes de trabajo (tarifa by activity), FOGASA 0,20 % and the base mínima not modelled; monthly tope taken as 12 × 4 909,50 €"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 11800
 #guard c0.amount 200000 == 13903
 #guard c1.amount 50000 == 2750

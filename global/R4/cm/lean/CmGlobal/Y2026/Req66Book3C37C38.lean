@@ -1,4 +1,5 @@
 import CmGlobal.Model
+import TaxKernel.Keys
 
 /-!
 # Cameroon 2026 — CGI Book III Arts. C 37–C 38: Contribution des Licences, CGA Abatement & IGS Withholding
@@ -10,9 +11,9 @@ de la République du Cameroun pour l'exercice 2026).
 ## Official statutory sources verified
 1. **French Official CGI 2026 (DGI, edited 1 Jan 2026, published 15 May 2026)**:
    - URL: `https://www.impots.cm/sites/default/files/documents/code%20general%20des%20impots%202026%20site%20dgi%20version%20francaise.pdf`
-   - Held PDF
+   - Held PDF: `world/B08-central-africa-fr/cm/law/cgi2026.pdf`
      (SHA256 `374c1d95ba2843dc0d8288cda11b681aed0ebee00bb1730aa9a7d345026025c5`)
-   - Held TXT
+   - Held TXT: `world/B08-central-africa-fr/cm/law/cgi2026.txt`
      (SHA256 `cd7ff7d02244d531d22c38b24b87bce1c8f343d5fad171df33637d6a5540ecec`)
    - Book III arts. C 13 (p. 227), C 26–C 38 (pp. 235–237), C 39–C 44 (pp. 237–240);
      Enacted Loi de Finances 2026 arts. C 37–C 38, C 44(1) (pp. 454–456);
@@ -166,7 +167,7 @@ def hasKey (j : Lean.Json) (k : String) : Bool :=
   | .error _ => false
 
 def companyJson (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
@@ -522,6 +523,7 @@ private def runCase (pairs : List (String × Lean.Json)) (coPairs : List (String
   evalParsed (parseInput (Lean.Json.mkObj pairs) (Lean.Json.mkObj coPairs) fallbackRev)
 
 -- 1. Statutory patente schedule (art. C 13) matching Other.lean
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard patenteSchedule 20000000 == 98800
 #guard patenteSchedule 5000000 == 50000       -- small-tier floor
 #guard patenteSchedule 40000000 == 140000     -- small-tier cap
@@ -532,12 +534,14 @@ private def runCase (pairs : List (String × Lean.Json)) (coPairs : List (String
 
 -- 2. Patente-regime contribution des licences at CA = 20 000 000 (patente = 98 800):
 --    Class 1 = 2 × 98 800 = 197 600; Class 2 = 4 × 98 800 = 395 200
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("regime", Lean.toJson "patente"),
   ("licenceClass", Lean.toJson "class1")
 ]).charges.map (·.due) == [197600]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("regime", Lean.toJson "patente"),
@@ -546,6 +550,7 @@ private def runCase (pairs : List (String × Lean.Json)) (coPairs : List (String
 
 -- 3. LF 2026 art. C 37(2) 50 % CGA abatement on patente-regime licences (vs FR Consolidated omission & Circular para 654):
 --    Class 1 -> 98 800; Class 2 -> 197 600
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("regime", Lean.toJson "patente"),
@@ -553,6 +558,7 @@ private def runCase (pairs : List (String × Lean.Json)) (coPairs : List (String
   ("cgaMember", Lean.toJson true)
 ]).charges.map (·.due) == [98800]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("regime", Lean.toJson "patente"),
@@ -563,22 +569,26 @@ private def runCase (pairs : List (String × Lean.Json)) (coPairs : List (String
 -- 4. IGS-regime contribution des licences at CA = 20 000 000 (IGS = 1 000 000):
 --    Class 1 = 1 × 1 000 000 = 1 000 000; Class 2 = 2 × 1 000 000 = 2 000 000
 --    With LF 2026 art. C 37(2) 50 % CGA abatement: Class 1 = 500 000; Class 2 = 1 000 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("licenceClass", Lean.toJson "non_alcoholic")
 ]).charges.map (·.due) == [1000000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("licenceClass", Lean.toJson "alcoholic")
 ]).charges.map (·.due) == [2000000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("licenceClass", Lean.toJson "non_alcoholic"),
   ("cgaMember", Lean.toJson true)
 ]).charges.map (·.due) == [500000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("licenceClass", Lean.toJson "alcoholic"),
@@ -586,6 +596,7 @@ private def runCase (pairs : List (String × Lean.Json)) (coPairs : List (String
 ]).charges.map (·.due) == [1000000]
 
 -- 5. Art. C 33 (multiple classes -> highest class applies) & art. C 29(2) (per establishment)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("licenceClasses", Lean.toJson (["non_alcoholic", "gambling"] : List String)),
@@ -594,6 +605,7 @@ private def runCase (pairs : List (String × Lean.Json)) (coPairs : List (String
 ]).charges.map (·.due) == [2000000]
 
 -- 6. DGI Circular para 655: inactive taxpayer or inactive CGA promoter denies 50 % abatement
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("licenceClass", Lean.toJson "class2"),
@@ -601,6 +613,7 @@ private def runCase (pairs : List (String × Lean.Json)) (coPairs : List (String
   ("dgiActiveTaxpayer", Lean.toJson false)
 ]).charges.map (·.due) == [2000000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("licenceClass", Lean.toJson "class2"),
@@ -610,11 +623,13 @@ private def runCase (pairs : List (String × Lean.Json)) (coPairs : List (String
 
 -- 7. Auto regime switches to patente at CA >= 50 000 000 (e.g. CA = 200 000 000 -> patente = 566 000):
 --    Class 2 = 4 × 566 000 = 2 264 000; with 50 % CGA = 1 132 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (200000000 : Int)),
   ("licenceClass", Lean.toJson "class2")
 ]).charges.map (·.due) == [2264000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (200000000 : Int)),
   ("licenceClass", Lean.toJson "class2"),
@@ -622,18 +637,21 @@ private def runCase (pairs : List (String × Lean.Json)) (coPairs : List (String
 ]).charges.map (·.due) == [1132000]
 
 -- 8. Art. C 38(2), (4) & DGI Circular para 661: IGS invoice withholdings (2 % private, 5 % public procurement)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("igsPrivateInvoices", Lean.toJson (10000000 : Int)),
   ("igsPublicInvoices", Lean.toJson (10000000 : Int))
 ]).charges.map (·.due) == [200000, 500000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("revenue", Lean.toJson (20000000 : Int)),
   ("igsPrivateInvoices", Lean.toJson (10000000 : Int))
 ]).charges.map (·.bearer) == [.withheld]
 
 -- 9. Bare company row without C 37/C 38 inputs is silent (no regression on existing company rows)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalGlobal {
   id := "CM_loc37",
   entity := .company,

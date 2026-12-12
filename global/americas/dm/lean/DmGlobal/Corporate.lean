@@ -1,15 +1,17 @@
 import DmGlobal.Pit
 import TaxKernel.Global2.WhtState
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Dominica 2025: income tax on companies (1200)
 
-Source: Inland Revenue Division page "Current income tax rates" (copy
-): "Effective 1st January 2016, tax on the
+Source: Inland Revenue Division page "Current income tax rates" (1.x builder's copy
+`world/B13-caribbean/dm/law/customer-service_current-income-tax-rates.txt`): "Effective 1st January 2016, tax on the
 Chargeable Income of a company, on every dollar thereof at 25%". The Act held (Chap. 67:01, a 2008 scan) predates the
-change: (official guide). Withholding on payments to non-residents not read.
+change: grade B (official guide). Withholding on payments to non-residents not read.
 
-**Revision of 2026-11-21, withholding on payments abroad:** Income Tax Act Chap. 67:01 s. 57: every person paying a non-resident deducts tax as the Third Schedule says; para 1 lists (a) dividends, (b) interest, (e) royalties (licence and branding fees, Act 6 of 2018), (f) management charges, (g) commissions or fees, (j) professional services (Act 6 of 2018); para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final liability. (consolidation scan and the amending Acts read; Acts of 2020-2023 checked: no change).
+**Pass 7 (2026-11-21), withholding on payments abroad:** Income Tax Act Chap. 67:01 s. 57: every person paying a non-resident deducts tax as the Third Schedule says; para 1 lists (a) dividends, (b) interest, (e) royalties (licence and branding fees, Act 6 of 2018), (f) management charges, (g) commissions or fees, (j) professional services (Act 6 of 2018); para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final liability. Grade A (consolidation scan and the amending Acts read; Acts of 2020-2023 checked: no change).
 -/
 
 namespace DmGlobal.Corporate
@@ -18,10 +20,16 @@ open TaxKernel TaxKernel.Global AmerCommon DmGlobal
 def regime : CorpRegime :=
   { name := "Income tax (companies)", sched := Schedule.flat 2500 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem regime_valid : TaxKernel.Global.CorpRegime.wf regime = true := by decide
+
 def citStatute : String := "Income Tax Act Chap. 67:01 (as amended); IRD 'Current income tax rates': 'Effective 1st January 2016 ... company ... at 25%'"
 
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 1500, statute := "ITA Chap. 67:01 s. 57 and Third Sched. para 1 (Act 6 of 2018 s. 17) and para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final" }, { kind := .interest, rateBp := 1500, statute := "ITA Chap. 67:01 s. 57 and Third Sched. para 1 (Act 6 of 2018 s. 17) and para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final" }, { kind := .royalty, rateBp := 1500, statute := "ITA Chap. 67:01 s. 57 and Third Sched. para 1 (Act 6 of 2018 s. 17) and para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final" }, { kind := .services, rateBp := 1500, statute := "ITA Chap. 67:01 s. 57 and Third Sched. para 1 (Act 6 of 2018 s. 17) and para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 -- Continuing effect in 2025/2026: 1977 UK-Switzerland convention,
 -- as amended by the 2017 protocol, Article 28(6), current HMRC English text:
@@ -77,7 +85,7 @@ def treatyWht : StateWht :=
 -- Official PDF: http://www.dominica.gov.dm/laws/2008/sro6-2008.pdf
 -- SHA-256: 7ec742d8c6c072bdc06998027dc42cadb74bf41e31873f7ba9d656643b58e40d
 def preferenceShareAt (g : CanonGlobal) (i : Nat) : Bool :=
-  let co := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  let co := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null
   let ps := (co.getObjValAs? (Array Lean.Json) "paymentsAbroad").toOption.getD #[]
   let p := (ps[i]?).getD Lean.Json.null
   (p.getObjValAs? Bool "preferenceShare").toOption.getD false
@@ -88,7 +96,7 @@ def preferenceShareAt (g : CanonGlobal) (i : Nat) : Bool :=
 -- naturalResourceRoyalty, beneficialOwner=false and royaltyExcessAmount state exceptions.
 -- Company services are enterprise income; an individual enterprise may mark businessIncome.
 def paymentRawAt (g : CanonGlobal) (i : Nat) : Lean.Json :=
-  let co := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  let co := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null
   let ps := (co.getObjValAs? (Array Lean.Json) "paymentsAbroad").toOption.getD #[]
   (ps[i]?).getD Lean.Json.null
 
@@ -140,6 +148,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ treatyWht.notes g
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "other treaty rates, unidentified security classes, and the 2015 villa exemption not modelled; LC dividends and CH ordinary licensed rights or enterprise services are covered unless treaty applicability is expressly excluded; CH royalty ownership, natural-resource rights, excess consideration and payer-state establishment attribution require payment facts; individual personal-services exemptions are not modelled"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regime.citTax { profit := 1000000 } == 250000
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 150000
 #guard wht.amount { kind := .interest, amount := 1000000 } == 150000

@@ -1,11 +1,13 @@
 import TaxKernel.Global
 import R5Common
 import TrTax
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Türkiye 2025: employer social security premiums (2200)
 
-Sosyal Sigortalar ve Genel Sağlık Sigortası Kanunu No. 5510 art. 81: (a) long-term (MYÖ) premium
+Sosyal Sigortalar ve Genel Sağlık Sigortası Kanunu No. 5510 (`law/tr_5510.pdf`) art. 81: (a) long-term (MYÖ) premium
 "%20'sidir … %11'i işveren hissesidir" (the consolidated text prints 21 % / 12 % as changed by Law 7566 of 4/12/2025,
 in force from 2026: footnote 141); GSS premium "%12,5'idir. Bu primin %5'i sigortalı, %7,5'i ise işveren hissesidir".
 Employer bases use the published2025 ceiling (GIB Teblig331 art3). The2025 extension below adds short-term
@@ -22,14 +24,14 @@ def annualCeiling : Int := 12 * TrTax.ssCeiling / TrTax.KR
 ordinary old-age SGK pension continuing during private-sector art. 4(1)(a) employment,
 and SGDP coverage rather than ordinary long-term insurance. Not inferred from age or pension alone.
 "Yüzde 30 oranının dörtte biri sigortalı, dörtte üçü işveren hissesidir."
-Held official:, consolidated 2026-11-13, provisional art. 14(a). -/
+Held official: exchange/law/TR/tr_5510.pdf, consolidated 2026-11-13, provisional art. 14(a). -/
 def sgdpEligible (c : Canon) (index : Nat) : Bool :=
   match c.adults[index]? with
   | none => false
   | some adult =>
-    let facts := (arrField c.raw "adults").toList.getD index Lean.Json.null
+    let facts := (TaxKernel.K.«adults».arr c.raw).toList.getD index Lean.Json.null
     adult.wages > 0 && adult.pension > 0 && adult.selfEmployment == 0 &&
-      boolField facts "sgkProvisional14PrivatePensionEmployment"
+      TaxKernel.K.«sgkProvisional14PrivatePensionEmployment».bool facts
 
 
 /-- 2025 statutory branches, excluding Treasury subsidies and special-sector surcharges.
@@ -84,6 +86,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   if g.year == 2025 then ["SGK employer: Treasury incentives, special-sector premiums and eligibility exceptions not computed; wages taken as assessed earnings unless sgkFullYear is declared; company payroll assumes equal insured earnings"] else
   if g.household.adults.any (·.wages > 0) then ["employer: unemployment insurance (Law 4447), short-term branches and the 5-point incentive not modelled"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualCeiling == 12 * (2600550 * 15 / 2) / 100
 
 end TrGlobal

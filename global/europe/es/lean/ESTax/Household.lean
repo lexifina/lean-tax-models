@@ -1,4 +1,6 @@
 import ESTax.Assess
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # The contract household → Spanish declaraciones (Comunidad de Madrid resident, ejercicio 2025)
@@ -47,7 +49,7 @@ def optionalGroupField (j : Json) (k : String) : Option Nat :=
   | _ => none
 
 def ordinaryPlanTaxpayer (adult : Json) : Bool :=
-  adult.getObjValD "taxResident" != Json.bool false &&
+  adult.getObjValD TaxKernel.K.«taxResident».name != Json.bool false &&
     !["impatriateRegime", "inboundRegimeElected", "art93EligibilityConfirmed"].any (fun key => adult.getObjValD key == Json.bool true)
 
 def employerPlanCents (year : Nat) (adult : Json) : Int :=
@@ -64,16 +66,16 @@ RD 126/2026 arts. 1, 3.1). -/
 def cashPayShortfallCents? (year : Nat) (adult : Json) : Option Int := do
   let minimum ← annualCashMinimum? year
   let car := centsField adult "companyCarListPrice" > 0
-  let paid ← match adult.getObjVal? "wages" with
+  let paid ← match adult.getObjVal? TaxKernel.K.«wages».name with
     | .ok value => value.getInt?.toOption
     | .error _ => if car then some 0 else none
-  let agreed ← match adult.getObjVal? "esOrdinaryContractAnnualCashPay" with
+  let agreed ← match adult.getObjVal? TaxKernel.K.«esOrdinaryContractAnnualCashPay».name with
     | .ok value => value.getInt?.toOption
     | .error _ => if paid > 0 && (adult.getObjValAs? Nat "hoursPerWeek").toOption == some 40 then some minimum else none
   let group ← (adult.getObjValAs? Nat "contributionGroup").toOption
-  let pension ← if (adult.getObjVal? "pension").isOk then optionalCentsField adult "pension" else some 0
-  let compatible := pension == 0 || (pension > 0 && adult.getObjValD "esCompatibleWidowhoodPension" == Json.bool true)
-  if adult.getObjValD "esFullYearFullTime" != Json.bool true || group < 4 || group > 7 || paid < 0 || agreed < 0 ||
+  let pension ← if (adult.getObjVal? TaxKernel.K.«pension».name).isOk then optionalCentsField adult "pension" else some 0
+  let compatible := pension == 0 || (pension > 0 && adult.getObjValD TaxKernel.K.«esCompatibleWidowhoodPension».name == Json.bool true)
+  if adult.getObjValD TaxKernel.K.«esFullYearFullTime».name != Json.bool true || group < 4 || group > 7 || paid < 0 || agreed < 0 ||
       centsField adult "selfEmployment" != 0 || !compatible then none
   else some (pos (max agreed minimum - paid) * 100)
 
@@ -99,7 +101,7 @@ def familyContributionsNote : String :=
   "Art. 81 bis.2: the estimated payroll contributions limit this family credit. For an ordinary salaried claimant entitled only through work, adults[].esArt81bisAccruedContributions is the claimant's full annual Social Security and mutual-fund contributions accrued before rebates, including the employer share. It does not establish entitlement or transfer another claimant's contributions."
 
 def rawAdults (c : Canon) : List Json :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => a.toList
   | _ => []
 
@@ -108,8 +110,8 @@ def largeFamilyParts (c : Canon) : Option (Int × Int) := do
   let children := (c.children.filter (·.age < 25)).length
   guard (children ≥ 3 && ordinaryPlanTaxpayer adult && centsField adult "wages" > 0 &&
     centsField adult "pension" == 0 && centsField adult "selfEmployment" == 0)
-  let claim ← (c.raw.getObjVal? "esArt81bisLargeFamily").toOption
-  guard (claim.getObjValD "soleClaimantNoAdvance" == Json.bool true)
+  let claim ← (c.raw.getObjVal? TaxKernel.K.«esArt81bisLargeFamily».name).toOption
+  guard (claim.getObjValD TaxKernel.K.«soleClaimantNoAdvance».name == Json.bool true)
   let general ← (claim.getObjValAs? Nat "generalMonths").toOption
   let special ← (claim.getObjValAs? Nat "specialMonths").toOption
   let excess ← (claim.getObjValAs? Nat "excessChildMonths").toOption
@@ -121,13 +123,13 @@ def largeFamilyMonthsNote : String :=
   "Art. 81 bis.1(c), .2: child count alone estimates a full year in one category. A sole ordinary salaried claimant with at least three listed dependants may supply esArt81bisLargeFamily: soleClaimantNoAdvance=true confirms the sole entitlement, no transfer and no advance; generalMonths and specialMonths count distinct months with title and qualifying registered work simultaneously; excessChildMonths sums the documented children above the title's applicable minimum in those months. Only the ordinary portion is contribution-limited."
 
 def familyMemberFiledIndividually (c : Canon) : Bool :=
-  let filed := fun (person : Json) => person.getObjValD "esFamilyUnitMemberFilesIndividually" == Json.bool true
-  (rawAdults c).any filed || (arrField c.raw "children").toList.any (fun child =>
+  let filed := fun (person : Json) => person.getObjValD TaxKernel.K.«esFamilyUnitMemberFilesIndividually».name == Json.bool true
+  (rawAdults c).any filed || (TaxKernel.K.«children».arr c.raw).toList.any (fun child =>
     filed child && ((child.getObjValAs? Nat "age").toOption.any (· < 18))) -- LIRPF arts. 82.1/.3, 83.2: «Si uno de ellos presenta declaración individual, los restantes deberán utilizar el mismo régimen».
 
 def cohabitingJointParents (c : Canon) : List Nat :=
   let parents := rawAdults c
-  let children := (arrField c.raw "children").toList
+  let children := (TaxKernel.K.«children».arr c.raw).toList
   let optionalBool := fun (person : Json) (key : String) (fallback : Bool) =>
     match person.getObjVal? key with
     | .error _ => some fallback
@@ -137,7 +139,7 @@ def cohabitingJointParents (c : Canon) : List Nat :=
   let represented := fun (child : Json) => match child with
     | .obj fields => fields.toList.all fun (key, _) => ["age", "taxResident", "esFamilyUnitMemberFilesIndividually"].contains key
     | _ => false
-  if c.raw.getObjValD "married" != Json.bool false || parents.length != 2 || children.isEmpty ||
+  if c.raw.getObjValD TaxKernel.K.«married».name != Json.bool false || parents.length != 2 || children.isEmpty ||
       !(parents.all fun parent => resident parent && ordinaryPlanTaxpayer parent && (parent.getObjValAs? Nat "age").toOption.any (· ≥ 18)) ||
       !(children.all fun child => represented child && resident child && available child && (child.getObjValAs? Nat "age").toOption.any (· < 18)) then []
   else (List.range parents.length).filterMap fun index =>
@@ -148,7 +150,7 @@ def individualFilingNote : String :=
 
 def maternityCalendar (c : Canon) (claimant : Json) : List (Nat × Nat) :=
   if c.year < 2023 || c.year > 2026 || !ordinaryPlanTaxpayer claimant then [] else
-  (arrField c.raw "children").toList.filterMap fun child => do
+  (TaxKernel.K.«children».arr c.raw).toList.filterMap fun child => do
     let age ← (child.getObjValAs? Nat "age").toOption
     let months ← (child.getObjValAs? Nat "esArt81OrdinaryQualifyingMonths").toOption
     guard (age ≤ 3 && months ≤ (if age == 3 then 11 else 12)) -- RIRPF art. 60: «su situación el último día de cada mes».
@@ -164,7 +166,7 @@ def maternityCalendarNote : String :=
 
 def maternityClaims2022 (c : Canon) (claimant : Json) : List (Nat × Option Nat × Option Int) :=
   if c.year != 2022 || !ordinaryPlanTaxpayer claimant then [] else
-  (arrField c.raw "children").toList.filterMap fun child => do
+  (TaxKernel.K.«children».arr c.raw).toList.filterMap fun child => do
     let age ← (child.getObjValAs? Nat "age").toOption
     guard (age ≤ 3)
     let months := (child.getObjValAs? Nat "esArt81Pre2023QualifyingMonths").toOption.bind
@@ -223,7 +225,7 @@ def toHH (c : Canon) : HH :=
   let fld (k : String) : List Int := (List.range n).map fun i => centsField (ra.getD i Json.null) k
   let hours := (List.range n).map fun i => optionalCentsField (ra.getD i Json.null) "hoursPerWeek"
   let groups := (List.range n).map fun i => optionalGroupField (ra.getD i Json.null) "contributionGroup"
-  let full := (List.range n).map fun i => (ra.getD i Json.null).getObjValD "esFullYearFullTime" == Json.bool true
+  let full := (List.range n).map fun i => (ra.getD i Json.null).getObjValD TaxKernel.K.«esFullYearFullTime».name == Json.bool true
   let pct := (c.int? "rentalReductionPct").getD 0
   let rental := centsField c.raw "rentalIncome"
   let rentalNet := if rental > 0 then rental - mulDiv rental pct 100 else rental
@@ -247,13 +249,13 @@ def toHH (c : Canon) : HH :=
     ownedDividends := (c.raw.getObjValAs? (List Int) "_esRoutedOwnedDividendsCents").toOption.getD [],
     savings := centsField c.raw "interest" + centsField c.raw "dividends" + centsField c.raw "capitalGains"
       -- LIRPF art. 46 b): ganancias patrimoniales en transmisiones forman parte de la renta del ahorro
-      + (match c.raw.getObjVal? "disposals" with
+      + (match c.raw.getObjVal? TaxKernel.K.«disposals».name with
          | .ok (.arr a) => a.toList.foldl (fun acc d =>
              acc + centsField d "proceeds" - centsField d "cost" - centsField d "costs") 0
          | _ => 0),
     rental := rentalNet, pensionContrib := centsField c.raw "pensionContributions",
     charitable := centsField c.raw "charitable", married := c.married,
-    hasNonresidentAdult := ra.any (fun adult => adult.getObjValD "taxResident" == Json.bool false),
+    hasNonresidentAdult := ra.any (fun adult => adult.getObjValD TaxKernel.K.«taxResident».name == Json.bool false),
     memberFiledIndividually := familyMemberFiledIndividually c,
     singleParentMonths := (c.raw.getObjValAs? Nat "esArt81bisSingleParentMonths").toOption.bind
       (fun months => if months ≤ 12 then some months else none),

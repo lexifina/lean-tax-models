@@ -1,5 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import CnGlobal.Capital
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 China, national IIT: a resident settlor becomes tax-nonresident while an
@@ -35,8 +37,8 @@ cover/SG1/CN_trust_residence_20261127_1812/OPERATIVE_CONDITIONS.md.
 namespace CnGlobal.OffshoreTrustResidence
 open Lean TaxKernel TaxKernel.Global
 
-def input (g : CanonGlobal) : Json := g.raw.getObjValD "offshoreTrustResidence"
-def originalHousehold (g : CanonGlobal) : Json := g.raw.getObjValD "household"
+def input (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«offshoreTrustResidence».name
+def originalHousehold (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«household».name
 def yes : List String :=
   ["residentSettlorVerified", "taxResidenceCessationVerified",
    "offshoreLegalTrustVerified", "directSharesOnlyVerified",
@@ -68,7 +70,7 @@ def clean (j : Json) : Bool :=
   ["dividends", "interest", "capitalGains", "liquidationGain",
    "ownCompanyLiquidationGain"].all (fun k => integer j k == some 0)
 def matchingDate (j : Json) (date : String) : Bool :=
-  match j.getObjVal? "date" with
+  match j.getObjVal? TaxKernel.K.«date».name with
   | .error _ => true
   | .ok (.str s) => s == date
   | _ => false
@@ -76,31 +78,31 @@ def matchingPeriod (j : Json) (date : String) : Bool :=
   (integer j "year" == some 0 || integer j "year" == some 2026) && matchingDate j date
 def amount (g : CanonGlobal) : Option Int :=
   let t := input g
-  let date := strField t "date"
+  let date := TaxKernel.K.«date».str t
   let value := (integer t "marketValue" none).getD (-1)
   let basis := (integer t "statutoryBasis" none).getD (-1)
   let taxable := (integer t "taxableAmount" none).getD (-1)
   if g.entity != .household || g.year != 2026 ||
       integer g.raw "year" none != some 2026 || integer t "taxYear" none != some 2026 ||
-      g.household.adults.length != 1 || (arrField g.household.raw "adults").size != 1 ||
-      (arrField (originalHousehold g) "adults").size != 1 ||
+      g.household.adults.length != 1 || (TaxKernel.K.«adults».arr g.household.raw).size != 1 ||
+      (TaxKernel.K.«adults».arr (originalHousehold g)).size != 1 ||
       integer t "person" none != some 0 ||
-      strField t "propertyKind" != "shares" || !boolean t "listed" false ||
-      !(strField t "trustId").toList.any (fun c => !c.isWhitespace) ||
+      TaxKernel.K.«propertyKind».str t != "shares" || !boolean t "listed" false ||
+      !(TaxKernel.K.«trustId».str t).toList.any (fun c => !c.isWhitespace) ||
       !validDate date || !(date.startsWith "2026-") ||
       (dateKey? date).getD 0 < 20260724 ||
       !matchingDate g.raw date || !matchingPeriod g.household.raw date ||
-      !(arrField g.household.raw "adults").all (fun j => matchingPeriod j date) ||
+      !(TaxKernel.K.«adults».arr g.household.raw).all (fun j => matchingPeriod j date) ||
       !matchingPeriod (originalHousehold g) date ||
-      !(arrField (originalHousehold g) "adults").all (fun j => matchingPeriod j date) ||
+      !(TaxKernel.K.«adults».arr (originalHousehold g)).all (fun j => matchingPeriod j date) ||
       !yes.all (fun k => boolean t k true) || !no.all (fun k => boolean t k false) ||
       value < 0 || basis < 0 || taxable <= 0 || taxable != value - basis ||
       taxable % 5 != 0 || (integer t "fees").getD (-1) < 0 ||
       integer t "foreignTaxPaid" != some 0 || integer t "taxAlreadyPaid" != some 0 ||
       !g.incomes.isEmpty || !g.assets.isEmpty || !g.disposals.isEmpty ||
       !clean g.raw || !clean g.household.raw ||
-      !(arrField g.household.raw "adults").all clean ||
-      !clean (originalHousehold g) || !(arrField (originalHousehold g) "adults").all clean
+      !(TaxKernel.K.«adults».arr g.household.raw).all clean ||
+      !clean (originalHousehold g) || !(TaxKernel.K.«adults».arr (originalHousehold g)).all clean
   then none else some taxable
 
 def taxName : String := "个人所得税 (离岸信托税收居民身份变更)"

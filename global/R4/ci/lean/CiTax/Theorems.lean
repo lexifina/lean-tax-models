@@ -4,30 +4,55 @@ import CiTax.Basic
 
 namespace CiTax
 open TaxKernel
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem monthly_progressive : monthly.progressive = true := by decide
 theorem monthly_mono : Monotone' monthly.ticks := Schedule.ticks_mono_of_progressive _ monthly_progressive
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem monthly_convex : Convex monthly.ticks := Schedule.ticks_convex _ monthly_progressive
 theorem monthly_no_jump {x y : Int} (h : x ≤ y) : monthly.ticks y - monthly.ticks x ≤ monthly.maxRate * (y - x) :=
   (Schedule.ticks_lipschitz_of_progressive _ monthly_progressive h).2
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Art. 120 1°: the printed annual RICF column is 12 times the monthly column (66 000 ... 528 000). -/
 theorem ricf_annual : 12 * ricfMonthly 3 = 66000 ∧ 12 * ricfMonthly 4 = 132000 ∧ 12 * ricfMonthly 10 = 528000 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Art. 120 2°: the part table, row by row. -/
 theorem parts_table :
     halfParts false 0 = 2 ∧ halfParts true 0 = 4 ∧ halfParts false 1 = 4 ∧ halfParts true 1 = 5 ∧
     halfParts false 2 = 5 ∧ halfParts true 2 = 6 ∧ halfParts false 3 = 6 ∧ halfParts true 3 = 7 ∧
     halfParts false 4 = 7 ∧ halfParts true 9 = 10 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Barème check (art. 119 bis): 240 000 F a month bears 16 % of 165 000 = 26 400 F. -/
 theorem month_240k : monthTax 240000 = 26400 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F1: a married employee (2 parts) pays no ITS up to a monthly pay of 143 750 F (16 % of 68 750 = 11 000 = RICF). -/
 theorem married_zero : monthNet 4 143750 = 0 ∧ monthNet 4 143760 > 0 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F2: marriage is worth 11 000 F a month (132 000 F a year) of RICF to each married employee with enough tax: two
 cohabiting earners with 300 000 F each pay 2 × 132 000 F a year more than the same couple married (reading of art. 120). -/
 theorem marriage_bonus : 12 * (monthNet 2 300000 - monthNet 4 300000) = 132000 := by decide
+
+/-- A married couple, each paid 3 600 000 F a year, no children. -/
+def coupleC6 : Canon :=
+  { id := "c6", adults := [{ age := 40, wages := 3600000 }, { age := 40, wages := 3600000 }], married := true }
+
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- Where the art. 120 2° readings part (readings.json CI-1): the couple pays 672 000 F of ITS under the default
+`eachSpouse` reading and 804 000 F under `oneSpouse` (the second spouse loses 11 000 F a month of RICF). -/
+theorem ricf_readings_differ :
+    (outR .eachSpouse coupleC6).incomeTax = 672000 ∧ (outR .oneSpouse coupleC6).incomeTax = 804000 := by decide
+
+-- provenance: property (definitional: the model is the default reading)
+theorem out_is_eachSpouse : out = outR .eachSpouse := rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- The readings agree for every household that is not married. -/
+theorem ricf_readings_agree_unmarried (c : Canon) (h : c.married = false) : outR .oneSpouse c = outR .eachSpouse c := by
+  simp [outR, h]
 
 end CiTax

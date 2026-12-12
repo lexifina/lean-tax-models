@@ -1,4 +1,6 @@
 import MkGlobal.F2Gains0
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MkGlobal.Residence
 open Lean TaxKernel TaxKernel.Global
@@ -16,16 +18,16 @@ def dateParts (record : Json) (key : String) : Except String (Nat × Nat × Nat)
 private def normalize (year : Nat) (disposal : Disposal) (record : Json) :
     Except String Disposal := do
   if disposal.kind != .home then return disposal
-  let some duration := propVal record "livedMonthsBeforeSale" | return disposal
+  let some duration := TaxKernel.K.«livedMonthsBeforeSale».propVal record | return disposal
   let lived ← duration.getNat?.mapError (fun _ => "livedMonthsBeforeSale must be a nonnegative integer")
-  match readKey record "acquisitionMethod" readStrVal with
+  match TaxKernel.K.«acquisitionMethod».readText record with
   | .absent | .text "purchase" => pure ()
   | _ => throw "only ordinary purchases are classified by this input"
-  let hasCosts := (propVal record "costs").any fun value => value.getNat?.toOption != some 0
-  if hasCosts || (propVal record "actualInvestmentExpenses").isSome then
+  let hasCosts := (TaxKernel.K.«costs».propVal record).any fun value => value.getNat?.toOption != some 0
+  if hasCosts || (TaxKernel.K.«actualInvestmentExpenses».propVal record).isSome then
     throw "expenses and elections are not classified by this input"
-  let proceeds ← (record.getObjVal? "proceeds" >>= Json.getNat?).mapError (fun _ => "sale value is required")
-  let cost ← (record.getObjVal? "cost" >>= Json.getNat?).mapError (fun _ => "acquisition value is required")
+  let proceeds ← (record.getObjVal? TaxKernel.K.«proceeds».name >>= Json.getNat?).mapError (fun _ => "sale value is required")
+  let cost ← (record.getObjVal? TaxKernel.K.«cost».name >>= Json.getNat?).mapError (fun _ => "acquisition value is required")
   if proceeds == 0 || cost == 0 then throw "both sale and acquisition values must be positive"
   let (acquiredYear, acquiredMonth, acquiredDay) ← dateParts record "acquired"
   let (soldYear, soldMonth, soldDay) ← dateParts record "date"
@@ -42,7 +44,7 @@ private def normalize (year : Nat) (disposal : Disposal) (record : Json) :
   return { disposal with mainHome := decide (lived ≥ 12), heldMonths }
 
 private def read (g : CanonGlobal) : List (Except String Disposal) :=
-  let records := (arrField g.raw "disposals").toList
+  let records := (TaxKernel.K.«disposals».arr g.raw).toList
   if g.entity != .household || g.disposals.length != records.length then [] else
     (g.disposals.zip records).map fun (disposal, record) => normalize g.year disposal record
 

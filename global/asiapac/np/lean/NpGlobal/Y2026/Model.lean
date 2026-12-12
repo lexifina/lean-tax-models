@@ -2,15 +2,17 @@ import NpGlobal.Model
 import NpGlobal.Y2026.Dated
 import NpGlobal.Y2026.Capital
 import NpGlobal.Y2026.Consumption
+import TaxKernel.Keys
 
 /-!
 # Nepal: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/np.json`; key 2026 = income year 2082/83 (17 Jul 2025 - 16 Jul 2026). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/np_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x) | unchanged (FY 2082/83 = consolidation to FA 2082) | was unknown (FY 2082/83 bands not settled in np.json) |
+| PIT (1.x) | unchanged (FY 2082/83 = consolidation to FA 2082, reviewer D) | was unknown (FY 2082/83 bands not settled in np.json) |
 | 1200 corporate + withholding, 1100 capital income | unchanged (FY 2082/83) |
 | 5111 VAT, 1100 share gains | unchanged to 2026-07-16, C after (dated) | `Y2026.Dated` |
 | 2200 employer social contributions | 2025: prior s.25 unread; 2026: explicit participant/basic remuneration, 20% under s.25 |
@@ -52,7 +54,7 @@ https://ssf.gov.np/images/news/17406520344566_Social%20Security%20Operation%20Pr
 SHA256 861063f57916d1c614d78cc83374e74546610d641caa40a533a71cef2511fda1. Operative words, p. 17:
 “रोजगारदाताले श्रमिकको आधारभूत पारिश्रमिकबाट ११ प्रतिशत रकम कट्टी गरी सो रकममा श्रमिकको आधारभूत पारिश्रमिकको
 २० प्रतिशत रकम थप गरी कुल ३१ प्रतिशत रकम कोषमा जम्मा गर्नेछन्”. Act s. 4(1) begins “प्रत्येक सूचीकृत रोजगारदाताले”
-and applies to each contributory income; s. 2(छ) defines that base as basic remuneration before tax.
+and applies to each worker's contributory income; s. 2(छ) defines that base as basic remuneration before tax.
 The flag npSSF supplies actual enrollment/participation; npBasicSalary1/2 supply each adult's annual basic pay.
 No gross-pay default. 2025 key 2081/82 spans the pre-amendment text; that prior s. 25 has not been recovered,
 so this correction is deliberately only for FY 2082/83. Partial-month proration, dated employment, and multiple
@@ -88,7 +90,7 @@ def employerFamily26 : Family :=
             (fun b => divR .down (2000 * b) BP) (event := s!"adult {k + 1}") (level := .social)
             (bearer := .employer) (statute := statuteRef))
         | none =>
-          match g.household.raw.getObjVal? "npBasicShare" with
+          match g.household.raw.getObjVal? TaxKernel.K.«npBasicShare».name with
           | .ok (.num share) =>
             let den : Int := (10 : Int) ^ share.exponent
             let num := min den (pos share.mantissa)
@@ -119,7 +121,7 @@ def employerNotes26 (g : CanonGlobal) : List String :=
   match g.household.bool? "npSSF" with
   | some false => []
   | flag =>
-    let hasShare := match g.household.raw.getObjVal? "npBasicShare" with | .ok (.num _) => true | _ => false
+    let hasShare := match g.household.raw.getObjVal? TaxKernel.K.«npBasicShare».name with | .ok (.num _) => true | _ => false
     let missingBasic := !hasShare && g.household.adults.zipIdx.any (fun (a, k) => a.wages > 0 && (basicSalary26 g.household k).isNone)
     (if flag.isNone then
       ["Nepal SSF employer contributions (Act 2074 ss. 4(1), 7, 19(1), 20(1); Procedure 2075 s. 25) applied by default for wage earners (set household.npSSF = false if exempt or outside formal SSF)."]
@@ -150,7 +152,7 @@ def employerMissingFlagProbe26 : CanonGlobal :=
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 corporate income tax and withholding" =>
-    .same "FY 2082/83: ITA Schedule 1 s. 2 (1) 25 %, (2) 30 % and s. 88 non-resident rates as in the IRD consolidation to FA 2082 the 2025 build read"
+    .same "FY 2082/83: ITA Schedule 1 s. 2 (1) 25 %, (2) 30 % and s. 88 non-resident rates as in the IRD consolidation to FA 2082 the 2025 build read (B)"
   | "1100 capital income (final/schedular)" =>
     .same "FY 2082/83: ITA s. 88 (1) final TDS as consolidated to FA 2082 (last amended FA 2080; B)"
   | "5111 Value added tax" => .replace [ConsumptionRead.family]
@@ -169,12 +171,13 @@ def plan : YearPlan :=
       "FY 2082/83: Income Tax Act 2058 consolidated to Finance Act 2082 (Schedule 1 para 1 bands, SST 1 % exemption for SSF contributors, ss. 8(2)(च), 12, 63, 88, 92) with mandatory formal-sector SSF default under Contribution-based Social Security Act 2074 ss. 2(छ), 4(1), 7, 19(1), 20(1) and Procedure 2075 ss. 19(1), 25 (effective 2082 Baisakh 1)",
     families := familyYear,
     absent := [],
-    notes := ["Nepal 2026: kernel 2.10.0 dated model; family statuses in NpGlobal/Y2026/Model.lean"],
+    notes := ["Nepal 2026: kernel 2.10.0 dated model; family statuses in NpGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => NpGlobal.Y2026.notes26 g ++ employerNotes26 g ++ NpGlobal.Excise.unsupported g ++ CapitalRead.notes g ++ ConsumptionRead.notes g }
 
 def model : GlobalModel := NpGlobal.model.forYear plan
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NpGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 #guard employerFamily26.name == "2200 employer social contributions"
@@ -197,14 +200,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Nepal with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end NpGlobal

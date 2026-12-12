@@ -8,10 +8,10 @@ art. 1: "2026 yılı motorlu taşıtlar vergisi tutarlarının tespitinde uygula
 olarak belirlenmiştir"; **MTV Genel Tebliği Seri No. 58** art. 3-4 (same Gazette) quotes Law 197 art. 10: the 2026
 amounts of the (I) and (I/A) tariffs are the 2025 amounts increased by 18,95 %, fractions of 1 TL dropped, and the (I)
 tariff's value bands increased by the same rate, fractions of 100 TL dropped; the Tebliğ prints the tables (images, OCR
-at 600 dpi: 96 of the 135 predicted amounts and 6 of 7 value bands appear verbatim, none contradicted; A).
+by research F at 600 dpi: 96 of the 135 predicted amounts and 6 of 7 value bands appear verbatim, none contradicted; A).
 The 2026 rules are the 2025 rules (`TrGlobal.mtv`, Tebliğ Seri 57), including tariff (II) minibuses/buses, with that revaluation applied to every amount and to
 every finite `value` bound; engine and power bounds, ages and the electric 25 % multiplier are unchanged. Age counts from
-the line's tax year, so a 2026 line ages every car by one year. -/
+the line's tax year, so a 2026 line ages every car by one year. Builder 3. -/
 
 namespace TrGlobal.Y2026
 open TaxKernel TaxKernel.Global
@@ -51,16 +51,19 @@ SHA-256 060643c042a351d78f6710344760efd7c175a88767043d2255e2465149159b72, page 3
 17.370 / 10.372 / 4.540 TL; “26-35 kişiye kadar” 20.831 / 17.370 / 6.875 TL;
 “36-45 kişiye kadar” 23.182 / 19.662 / 9.167 TL; “46 kişi ve yukarısı”
 27.811 / 23.182 / 13.876 TL, by ages 1–6 / 7–15 / 16+. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ([5780,3817,1862,14603,8720,3817,17513,14603,5780,19489,16530,7707,23381,19489,11666] : List Int).map revalAmount ==
   [6875,4540,2214,17370,10372,4540,20831,17370,6875,23182,19662,9167,27811,23182,13876]
 
 /- Research F's printed row (<= 1300 cm³, value <= 309.100 TL): 5 750 / 4 010 / 2 238 / 1 689 by age; 2025: 4 834 ... -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (revalTable (QtyTable.ofCeilings [(2, 4834), (5, 3372), (10, 1882), (14, 1420)] 499)).amount 0 == 5750
 #guard (revalTable (QtyTable.ofCeilings [(2, 4834), (5, 3372), (10, 1882), (14, 1420)] 499)).amount 3 == 4010
 #guard (revalTable (QtyTable.ofCeilings [(2, 4834), (5, 3372), (10, 1882), (14, 1420)] 499)).amount 7 == 2238
 #guard (revalTable (QtyTable.ofCeilings [(2, 4834), (5, 3372), (10, 1882), (14, 1420)] 499)).amount 12 == 1689
 #guard (QtyTable.ofCeilings [(2, 4834), (5, 3372), (10, 1882), (14, 1420)] 499).amount 0 == 4834
 /- The printed 2026 value bands: 309.100 / 541.500 / 775.100 / 968.100 / 1.937.500 / 3.683.200 TL. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [259900, 455300, 651700, 813900, 1628900, 3096500].map revalValue == [309100, 541500, 775100, 968100, 1937500, 3683200]
 #guard revalValue 1000000000000 == 1000000000000 && revalValue (-1) == -1
 #guard mtv26.length == TrGlobal.mtv.length

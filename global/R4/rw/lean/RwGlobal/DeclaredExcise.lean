@@ -1,14 +1,16 @@
 import TaxKernel.Global2
 import R4Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace RwGlobal.DeclaredExcise
 open Lean TaxKernel TaxKernel.Global
 
 private def hasProducerPrice (raw : Json) : Bool :=
-  (raw.getObjVal? "exFactoryValue").isOk || (raw.getObjVal? "manufacturerValue").isOk
+  (raw.getObjVal? TaxKernel.K.«exFactoryValue».name).isOk || (raw.getObjVal? TaxKernel.K.«manufacturerValue».name).isOk
 
 private def producerPrice (raw : Json) (legacy : Int) : Except String Int := do
-  if let .ok related := raw.getObjVal? "relatedParty" then
+  if let .ok related := raw.getObjVal? TaxKernel.K.«relatedParty».name then
     if related.getBool?.toOption != some false then throw "arm's-length wholesale valuation not established"
   if !hasProducerPrice raw then return legacy
   let mut price : Option Int := none
@@ -21,7 +23,7 @@ private def producerPrice (raw : Json) (legacy : Int) : Except String Int := do
   return price.getD legacy
 
 private def productHS (raw : Json) : Option String := do
-  let value ← (raw.getObjVal? "hs").toOption
+  let value ← (raw.getObjVal? TaxKernel.K.«hs».name).toOption
   let text ← value.getStr?.toOption <|> (value.getNat?.toOption.map toString)
   hsNormalize text
 
@@ -30,7 +32,7 @@ private def matchesTariff (hs : String) (codes : List String) : Bool :=
     (hs.length == 10 && hs.startsWith code)
 
 private def wineTariff (raw : Json) (current localRaw : Bool) : Except String Unit := do
-  let supplied := (raw.getObjVal? "hs").isOk
+  let supplied := (raw.getObjVal? TaxKernel.K.«hs».name).isOk
   let earlierClear := ["22041000", "22051000", "22059000"]
   let parsed := productHS raw
   if !current && !localRaw then
@@ -50,20 +52,20 @@ private def absentOrZero (raw : Json) (key : String) : Bool :=
 private def plainWater (spend : Spend) (facts : SpendX) (raw : Json) : Bool :=
   spend.good == .nonAlcoholic &&
     absentOrZero raw "abvBp" && absentOrZero raw "sugarMg100ml" &&
-    (raw.getObjVal? "sub").toOption.all (fun value => value.getStr?.isOk) &&
+    (raw.getObjVal? TaxKernel.K.«sub».name).toOption.all (fun value => value.getStr?.isOk) &&
     ["", "water", "plainWater", "mineralWater", "aeratedWater", "sparklingWater", "sodaWater"].contains facts.sub &&
     (productHS raw).any (["220110", "22011000", "220190", "22019000"].contains ·)
 
 private def sodaPrice (entity : CanonGlobal) (spend : Spend) (facts : SpendX) (raw : Json) : Except String Int := do
   if !["soda", "lemonade"].contains facts.sub then
     throw "non-alcoholic product class or juice composition not established"
-  if (raw.getObjVal? "hs").isOk && !(productHS raw).any (["220210", "22021000"].contains ·) then
+  if (raw.getObjVal? TaxKernel.K.«hs».name).isOk && !(productHS raw).any (["220210", "22021000"].contains ·) then
     throw "product description and tariff classification do not establish ordinary soda or lemonade"
   if !absentOrZero raw "abvBp" then throw "non-alcoholic product class not established"
-  if facts.sub == "soda" && !(raw.getObjVal? "hs").isOk && facts.sugarMg100ml <= 0 then
+  if facts.sub == "soda" && !(raw.getObjVal? TaxKernel.K.«hs».name).isOk && facts.sugarMg100ml <= 0 then
     throw "sweetened or flavoured soda not distinguished from plain aerated water"
-  let origin := (raw.getObjVal? "origin" >>= Json.getStr?).toOption.map normOrigin
-  if origin.isNone && (raw.getObjVal? "imported" >>= Json.getBool?).toOption != some false &&
+  let origin := (raw.getObjVal? TaxKernel.K.«origin».name >>= Json.getStr?).toOption.map normOrigin
+  if origin.isNone && (raw.getObjVal? TaxKernel.K.«imported».name >>= Json.getBool?).toOption != some false &&
       !(strList entity.raw "localGoods").contains spend.good.name then throw "domestic origin not established"
   if !hasProducerPrice raw then throw "manufacturer's selling value not supplied; retail price is not the statutory base"
   return ← producerPrice raw spend.amount
@@ -81,15 +83,15 @@ private def datedRate (year : Nat) (date : String) : Option Bool := do
   return dayOrd releaseYear month day >= dayOrd 2025 5 29
 
 private def duty (entity : CanonGlobal) (spend : Spend) (facts : SpendX) (raw : Json) : Except String (Int × Int × String) := do
-  if let .ok given := raw.getObjVal? "date" then
+  if let .ok given := raw.getObjVal? TaxKernel.K.«date».name then
     if given.getStr?.isOk == false then throw "invalid release date"
-  if let .ok given := raw.getObjVal? "imported" then
+  if let .ok given := raw.getObjVal? TaxKernel.K.«imported».name then
     if given.getBool?.isOk == false then throw "invalid origin"
   let some current := datedRate entity.year facts.date | throw "release date missing, invalid or outside the selected year"
   if facts.imported then throw "import customs base not modelled"
-  if boolField raw "export" || boolField raw "exported" then throw "export is outside taxable domestic clearance"
+  if TaxKernel.K.«export».bool raw || TaxKernel.K.«exported».bool raw then throw "export is outside taxable domestic clearance"
   if (strList entity.raw "importedGoods").contains spend.good.name then throw "import customs base not modelled"
-  if let .ok origin := raw.getObjVal? "origin" then
+  if let .ok origin := raw.getObjVal? TaxKernel.K.«origin».name then
     if !(origin.getStr?.toOption.map normOrigin).any (["RW", "domestic"].contains ·) then throw "domestic origin not established for the manufacturer’s value"
   for key in ["export", "exported"] do
     if let .ok flag := raw.getObjVal? key then
@@ -103,11 +105,11 @@ private def duty (entity : CanonGlobal) (spend : Spend) (facts : SpendX) (raw : 
   let producer := facts.sub == "statutoryExciseValue"
   let retail := facts.sub == "retailPrice20Pack"
   if spend.amount < 0 || spend.quantity < 0 then throw "negative declared value or quantity"
-  let amount? := (raw.getObjVal? "amount" >>= Json.getInt?).toOption
-  if let .ok given := raw.getObjVal? "quantity" then
+  let amount? := (raw.getObjVal? TaxKernel.K.«amount».name >>= Json.getInt?).toOption
+  if let .ok given := raw.getObjVal? TaxKernel.K.«quantity».name then
     if given.getInt?.toOption != some spend.quantity then throw "invalid physical quantity"
   if producer && (spend.good == .petrol || spend.good == .diesel) then
-    if (raw.getObjVal? "hs").isOk then
+    if (raw.getObjVal? TaxKernel.K.«hs».name).isOk then
       let codes := if spend.good == .petrol then ["27101220"]
         else if current then ["27101931"] else ["27101931", "27101939"]
       if !(productHS raw).any (matchesTariff · codes) then
@@ -140,7 +142,7 @@ private def duty (entity : CanonGlobal) (spend : Spend) (facts : SpendX) (raw : 
   return (price, divR .down (price * percent) 100, statute)
 
 private def lines (entity : CanonGlobal) :=
-  let raw := arrField entity.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr entity.raw
   (consumptionX entity).zipIdx.map fun (line, idx) => (line, raw[idx]?.getD Json.null)
 
 private def charges (ordinary : List R4.Exc) (entity : CanonGlobal) : List Charge :=

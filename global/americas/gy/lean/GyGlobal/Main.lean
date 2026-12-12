@@ -1,6 +1,8 @@
 import GyGlobal.Model
 import GyGlobal.Y2026.Model
 import GyGlobal.HouseholdConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain GyGlobal.model args
 namespace GyGlobal.DeclaredConsumption
@@ -12,29 +14,29 @@ def businessWarning : String :=
   "Business inputs: nonzero net self-employment takes precedence over revenue/cost inputs; separate business income may be omitted. Self-employed NIS, losses and presumptive or minimum tax are not calculated."
 
 def businessPresent (hh : Json) : Bool :=
-  ((arrField hh "adults").toList).any fun a =>
-    intField a "businessRevenue" != 0 || intField a "businessCosts" != 0
+  ((TaxKernel.K.«adults».arr hh).toList).any fun a =>
+    TaxKernel.K.«businessRevenue».int a != 0 || TaxKernel.K.«businessCosts».int a != 0
 
 def businessNeeds (a : Json) : Bool :=
-  let revenue := intField a "businessRevenue"
-  let costs := pos (intField a "businessCosts")
-  revenue > costs && intField a "selfEmployment" == 0
+  let revenue := TaxKernel.K.«businessRevenue».int a
+  let costs := pos (TaxKernel.K.«businessCosts».int a)
+  revenue > costs && TaxKernel.K.«selfEmployment».int a == 0
 
 def businessAdult (a : Json) : Json :=
   if businessNeeds a then
-    a.setObjVal! "selfEmployment" (toJson (intField a "businessRevenue" - pos (intField a "businessCosts")))
+    a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«businessRevenue».int a - pos (TaxKernel.K.«businessCosts».int a)))
   else a
 
 def businessHousehold (hh : Json) : Json :=
-  let adults := arrField hh "adults"
-  if adults.any businessNeeds then hh.setObjVal! "adults" (Json.arr (adults.map businessAdult)) else hh
+  let adults := TaxKernel.K.«adults».arr hh
+  if adults.any businessNeeds then hh.setObjVal! TaxKernel.K.«adults».name (Json.arr (adults.map businessAdult)) else hh
 
 def businessGlobal (j : Json) : Json :=
-  match j.getObjVal? "household" with
+  match j.getObjVal? TaxKernel.K.«household».name with
   | .ok hh =>
     let updated := businessHousehold hh
-    if updated == hh then j else j.setObjVal! "household" updated
-  | .error _ => if strField j "entity" == "company" then j else businessHousehold j
+    if updated == hh then j else j.setObjVal! TaxKernel.K.«household».name updated
+  | .error _ => if TaxKernel.K.«entity».str j == "company" then j else businessHousehold j
 
 def businessCanon (c : Canon) : Canon :=
   match parseCanon (businessHousehold c.raw) with
@@ -127,7 +129,7 @@ partial def loop (args : List String) (lawDate : Option String) (h o : IO.FS.Str
   let text ← h.getLine
   if text.isEmpty then return
   let text := text.trimAscii.toString
-  if !text.isEmpty then o.putStrLn (guardLine lawDate (line args lawDate) (← inputUseLine text))
+  if !text.isEmpty then o.putStrLn (TaxKernel.Global.withUnknownInputs text (guardLine lawDate (line args lawDate) (← inputUseLine (TaxKernel.Global.aliasLine text))))
   loop args lawDate h o
 
 def run (args : List String) : IO UInt32 := do

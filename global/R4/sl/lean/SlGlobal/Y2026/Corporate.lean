@@ -1,9 +1,10 @@
 import SlGlobal.Corporate
+import TaxKernel.WellFormed
 
 /-!
-# Sierra Leone 2026: corporate income tax and withholding on non-residents (1200) after the Finance Act 2026
+# Sierra Leone 2026: corporate income tax and withholding on non-residents (1200) after the Finance Act 2026 (builder B15)
 
-1 of 2026, in operation
+Research `y2026/research/sl.json` entries 2 and 3 (reviewer R17, grade A): Finance Act 2026 (Act No. 1 of 2026, in operation
 1 January 2026), read in full.
 * FA 2026 s. 13 (a): Income Tax Act 2000 First Schedule Part III, resident company rate 25 % -> 30 %.
 * FA 2026 s. 5 replaces s. 7A (1): the tax payable by a company is the higher of the income tax on its chargeable income
@@ -19,6 +20,9 @@ namespace SlGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 def citR26 : CorpRegime := { SlGlobal.citR with sched := Schedule.flat 3000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem citR26_valid : TaxKernel.Global.CorpRegime.wf citR26 = true := by decide
 def minT26 : R4.MinTax := { SlGlobal.minT with bp := 300 }
 
 def p2 : String := "ITA 2000 Second Schedule Part II as amended by the Finance Act 2026 s. 14"
@@ -29,6 +33,9 @@ def whtR26 : Wht :=
               { kind := .services, rateBp := 2000, statute := p2 ++ " (d): management/professional fees 20 %" },
               { kind := .royalty, rateBp := 1500, statute := "ITA 2000 Second Schedule Part II (FA 2024), not amended by the Finance Act 2026: rents and royalties 15 %" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR26_valid : TaxKernel.Global.Wht.wf whtR26 = true := by decide
+
 def corporate26 : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else
@@ -36,6 +43,7 @@ def corporate26 : Family :=
       ++ whtR26.charges g.company }
 
 -- CIT 30 % (2025: 25 %); MAT 3 % of turnover when higher (2025 model: no MAT); WHT 20 % (2025: 15 %), royalties 15 % both years
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR26 minT26 { profit := 10000000, turnover := 100000000 } 1 == 3000000
 #guard R4.corpTax SlGlobal.citR SlGlobal.minT { profit := 10000000, turnover := 100000000 } 1 == 2500000
 #guard R4.corpTax citR26 minT26 { profit := 1000000, turnover := 400000000 } 1 == 12000000

@@ -2,11 +2,11 @@ import TaxKernel.Global2
 
 /-! # MU: stamp duty on the deed of a transfer of property (Stamp Duty Act 1990), kernel 2.15.0 property facts
 
-Kernel maintainer K2b, 2026-11-23 (research MU 7). MRA consolidated Stamp Duty Act 1990 (fetched
+Kernel maintainer K2b, 2026-11-23 (research MU 7, reviewer R13; grade B). MRA consolidated Stamp Duty Act 1990 (fetched
 23.11.2026; Schedule last amended by Act 10 of 2017; neither the Finance Act 2025 (Act 18 of 2025) nor the Finance Act
-2026 (Act 14 of 2026) amends it): s. 3 (1) a flat duty per document, at registration or transcription;
+2026 (Act 14 of 2026) amends it, reviewer R13): s. 3 (1) a flat duty per document, at registration or transcription;
 Schedule item 5, a document witnessing the transfer of property, Rs 700; item 6, its copy for transcription, Rs 1,000;
-s. 3 (3): 50 % more when presented late. the Schedule may be amended by regulations (s. 7 (2)); none is listed
+s. 3 (3): 50 % more when presented late. Grade B: the Schedule may be amended by regulations (s. 7 (2)); none is listed
 after 2017. The same duty in 2025 and 2026.
 
 Input (`"property"`, API.md §4e.17): `transfers[]` (the duty does not depend on the price; a transfer is read from its
@@ -38,6 +38,7 @@ def hh (y : Nat) (prop : String) : CanonGlobal :=
      (if prop == "" then "" else ",\"property\":" ++ prop) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 -- Rs 700 + Rs 1,000 a transfer, whatever the price; two transfers: twice
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"transfers\":[{\"price\":5000000,\"date\":\"2025-02-01\"}]}") == [1700]
 #guard dues (hh 2026 "{\"transfers\":[{\"price\":100},{\"price\":9000000}]}") == [1700, 1700]
 #guard dues (hh 2025 "{\"transfers\":[{\"price\":5000000,\"role\":\"seller\"}]}") == []

@@ -1,4 +1,6 @@
 import RoTax.Wage
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Romania 2025: the household (contract `cmp/shared/CONTRACT.md`)
@@ -174,13 +176,13 @@ private def grossPayments (supplied : Lean.Json) : Option (List Int) :=
 /-- OUG 67/2022 art. 1(1)(b),(2)–(4): a new full-time main job at a contractual 2,750 lei, excluding additions. -/
 private def declaredNewHire2022 (fact : Lean.Json) (annual : Int) : Increase2022 := Id.run do
   let some start := (fact.getObjValAs? Nat "startMonth").toOption | return {}
-  let some gross := (fact.getObjVal? "monthlyGrossWages").toOption.bind grossPayments | return {}
-  if !(boolField fact "fullTimeMainJob" false && boolField fact "startsOnFirstDay" false &&
+  let some gross := (fact.getObjVal? TaxKernel.K.«monthlyGrossWages».name).toOption.bind grossPayments | return {}
+  if !(TaxKernel.K.«fullTimeMainJob».bool fact false && TaxKernel.K.«startsOnFirstDay».bool fact false &&
       (fact.getObjValAs? Int "baseWageThroughDecember").toOption == some increasedBase2022 &&
       6 ≤ start && start ≤ 12 && gross.length == 12 && gross.sum == annual) then return {}
   if !((gross.take (start - 1)).all (· == 0) && (gross.drop (start - 1)).all (increasedBase2022 ≤ ·)) then return {}
   -- OUG 67/2022 art. 1(4)(c): "fracţia din lună pentru care se determină veniturile din salarii".
-  let paidMonths := (fact.getObjVal? "wholeMonths").toOption.bind fun supplied =>
+  let paidMonths := (fact.getObjVal? TaxKernel.K.«wholeMonths».name).toOption.bind fun supplied =>
     supplied.getArr?.toOption.bind fun values => values.toList.mapM (fun value => value.getNat?.toOption)
   let wholeMonths := match paidMonths with
     | some declared => if declared.all (fun month => start ≤ month && month ≤ 12) && declared.eraseDups == declared then declared else []
@@ -189,17 +191,17 @@ private def declaredNewHire2022 (fact : Lean.Json) (annual : Int) : Increase2022
 
 /-- OUG 67/2022 art. 1(1)(a)–(b),(2)–(4), HG 1071/2021 art. 1: the two contract histories are alternatives. -/
 private def declaredIncrease2022 (adult : Lean.Json) (annual : Int) : Increase2022 :=
-  let existing := (adult.getObjVal? "ro2022SalaryIncrease").toOption
+  let existing := (adult.getObjVal? TaxKernel.K.«ro2022SalaryIncrease».name).toOption
   let fact := existing.getD .null
-  if let some hire := (adult.getObjVal? "ro2022NewHire").toOption then
+  if let some hire := (adult.getObjVal? TaxKernel.K.«ro2022NewHire».name).toOption then
     if existing.isSome then {} else declaredNewHire2022 hire annual
-  else if boolField fact "fullTimeMainJob" false && boolField fact "voluntary" false &&
+  else if TaxKernel.K.«fullTimeMainJob».bool fact false && TaxKernel.K.«voluntary».bool fact false &&
       (fact.getObjValAs? Int "june1BaseWage").toOption == some juneBase2022 &&
       (fact.getObjValAs? Int "raisedBaseWage").toOption == some increasedBase2022 then
-    let wholeMonths := ((arrField fact "wholeMonths").toList.filterMap (fun value => value.getNat?.toOption)).filter
+    let wholeMonths := ((TaxKernel.K.«wholeMonths».arr fact).toList.filterMap (fun value => value.getNat?.toOption)).filter
       (fun month => 6 ≤ month && month ≤ 12)
     if wholeMonths.isEmpty then {} else
-    match (fact.getObjVal? "monthlyGrossWages").toOption with
+    match (fact.getObjVal? TaxKernel.K.«monthlyGrossWages».name).toOption with
     | none => { wholeMonths }
     | some supplied =>
       match grossPayments supplied with
@@ -223,7 +225,7 @@ private def householdPersons (c : Canon) : List Person :=
   let named := if n == 2 && (c.year == 2025 || c.year == 2026) && assigned.length == n &&
       assigned.sum ≤ c.dividends then assigned else []
   let dividendsOf (index : Nat) := (named[index]?.getD 0) + share (c.dividends - named.sum) index
-  let rawAdults := arrField c.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr c.raw
   (c.adults.zip (List.range n)).map fun (a, i) =>
     { age := a.age, wages := a.wages, se := a.selfEmployment, pension := a.pension,
       interest := share c.interest i, dividends := dividendsOf i, gains := share c.capitalGains i,
@@ -240,16 +242,16 @@ def gainOwnershipWarning (c : Canon) : List String :=
   let sensitive := (householdPersons c).any fun person =>
     let receipts := (investment opts { person with gains := 0 }).2.2.1
     invCassBase opts.mw receipts != invCassBase opts.mw (receipts + c.capitalGains)
-  if sensitive then ["2100 investment CASS incomplete: gain ownership unassessed; the equal-share figure is illustrative. Supply roInvestOwner (adult1, adult2 or equal) for the unassigned investments (Cod fiscal art. 170)."] else []
+  if sensitive then ["2100 investment CASS grade C: gain ownership unassessed; the equal-share figure is illustrative. Supply roInvestOwner (adult1, adult2 or equal) for the unassigned investments (Cod fiscal art. 170)."] else []
 
 def outWith (args : List String) (c : Canon) : Out :=
   let o := { optsOf c with es := args.contains "--eurostat", em := args.contains "--euromod" }
   let n := c.adults.length
-  let rawAdults := arrField c.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr c.raw
   let persons := householdPersons c
   let minors := c.childrenUnder minorAge
   -- Codul fiscal art. 77(10)(b): "dacă acesta este înscris într-o unitate de învățământ".
-  let rawChildren := arrField c.raw "children"
+  let rawChildren := TaxKernel.K.«children».arr c.raw
   let children := c.children.zip rawChildren.toList
   let childField (raw : Lean.Json) (key : String) : String :=
     if c.year ≥ 2022 then (raw.getObjValAs? String key).toOption.getD "" else ""
@@ -270,11 +272,11 @@ def outWith (args : List String) (c : Canon) : Out :=
   let schoolOf (fallback i month : Nat) := if c.year < 2023 || !(salaried i) then 0 else (children.filter fun (child, raw) =>
     let name := childField raw "roSchoolClaimant"
     let parent := soleParent raw
-    child.age < minorAge && boolField raw "roSchoolEnrolled" (decide (schoolAge month ≤ child.age)) &&
+    child.age < minorAge && TaxKernel.K.«roSchoolEnrolled».bool raw (decide (schoolAge month ≤ child.age)) &&
       name != "none" && parent.getD i == i && (parentIdx name).getD (parent.getD fallback) == i).length
   -- dependants of person i: the minor children plus a low-income spouse (art. 77 alin. (5)-(7))
   -- HG 1/2016, titlul IV pct. 13(10)(c): "acordul persoanei întreţinute".
-  let claimsSpouse (i : Nat) := c.year < 2022 || boolField (rawAdults[i]?.getD .null) "roClaimsSpouse" true
+  let claimsSpouse (i : Nat) := c.year < 2022 || TaxKernel.K.«roClaimsSpouse».bool (rawAdults[i]?.getD .null) true
   -- HG 1/2016 titlul IV pct. 13(8)(a), as amended by HG 354/2018: "începând cu luna următoare".
   let eligibleSpouse (other : Person) (mw : Int) (index month : Nat) := Id.run do
     if let some start := other.increase2022.newHireMonth then

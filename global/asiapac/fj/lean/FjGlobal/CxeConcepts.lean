@@ -1,4 +1,6 @@
 import FjGlobal.MF
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Fiji: company capital-account share gains, 2025 and 2026
@@ -30,36 +32,36 @@ from listing is required; the unsupported class never receives the old 20% rate.
 namespace FjGlobal.CxeConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def companyJson (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJson (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 
 def text (j : Json) (k : String) : String :=
   match j.getObjVal? k with | .ok (.str s) => s | _ => ""
 
 def revenueAccount (g : CanonGlobal) : Bool :=
-  boolField (companyJson g) "shareGainsRevenueAccount"
+  TaxKernel.K.«shareGainsRevenueAccount».bool (companyJson g)
 
 def gains (g : CanonGlobal) : List (String × Int) :=
-  [ ("shareGain", intField (companyJson g) "shareGain"),
-    ("liquidationGain", intField (companyJson g) "liquidationGain") ]
+  [ ("shareGain", TaxKernel.K.«shareGain».int (companyJson g)),
+    ("liquidationGain", TaxKernel.K.«liquidationGain».int (companyJson g)) ]
 
 def exchange (g : CanonGlobal) : String := text (companyJson g) "participationExchange"
 
 def spse (g : CanonGlobal) : Bool :=
-  boolField (companyJson g) "participationListed" &&
+  TaxKernel.K.«participationListed».bool (companyJson g) &&
   (exchange g == "SPSE" || exchange g == "South Pacific Stock Exchange")
 
 def unpriced (g : CanonGlobal) : Bool :=
   let j := companyJson g
-  (boolField j "participationListed" && exchange g == "") ||
-  boolField j "shareGainsMultipleDisposals" ||
-  (boolField j "nonResident" && !boolField j "participationFijiAsset") ||
-  boolField j "shareGainsConditionalExemption" ||
-  (0 < intField j "shareGainsForeignTaxPaid")
+  (TaxKernel.K.«participationListed».bool j && exchange g == "") ||
+  TaxKernel.K.«shareGainsMultipleDisposals».bool j ||
+  (TaxKernel.K.«nonResident».bool j && !TaxKernel.K.«participationFijiAsset».bool j) ||
+  TaxKernel.K.«shareGainsConditionalExemption».bool j ||
+  (0 < TaxKernel.K.«shareGainsForeignTaxPaid».int j)
 
 def statute : String :=
   "Income Tax Act 2015 ss 2, 64-67; Income Tax (Rates of Tax and Levies) Regulations 2016 Schedule (7): capital share gains 10%; s 67(1)(c): SPSE shares exempt; 2025 and 2026"
 
-def listingIndex (g : CanonGlobal) : Int := intField (companyJson g) "listingTaxYearIndex"
+def listingIndex (g : CanonGlobal) : Int := TaxKernel.K.«listingTaxYearIndex».int (companyJson g)
 
 def listingUnpriced (g : CanonGlobal) : Bool :=
   let e := text (companyJson g) "listingExchange"
@@ -100,15 +102,15 @@ def wrapCit (f : Family) : Family :=
 def unknown (g : CanonGlobal) : List String :=
   if g.entity != .company || revenueAccount g || (gains g).all (·.2 == 0) then [] else
   let j := companyJson g
-  (if boolField j "participationListed" && exchange g == "" then
+  (if TaxKernel.K.«participationListed».bool j && exchange g == "" then
     ["1200 company share gains: listing exchange absent; SPSE exemption and CGT not computed"] else []) ++
-  (if boolField j "shareGainsMultipleDisposals" then
+  (if TaxKernel.K.«shareGainsMultipleDisposals».bool j then
     ["1200 company share gains: separate disposal gains required by s 66(2); CGT not computed"] else []) ++
-  (if boolField j "nonResident" && !boolField j "participationFijiAsset" then
+  (if TaxKernel.K.«nonResident».bool j && !TaxKernel.K.«participationFijiAsset».bool j then
     ["1200 non-resident company share gains: Fiji-asset scope not established; CGT not computed"] else []) ++
-  (if boolField j "shareGainsConditionalExemption" then
+  (if TaxKernel.K.«shareGainsConditionalExemption».bool j then
     ["1200 company share gains: conditional exemption under s 67 other than SPSE not computed"] else []) ++
-  (if 0 < intField j "shareGainsForeignTaxPaid" then
+  (if 0 < TaxKernel.K.«shareGainsForeignTaxPaid».int j then
     ["1200 company share gains: foreign tax credit eligibility under s 68 not computed"] else [])
 
 def family : Family :=

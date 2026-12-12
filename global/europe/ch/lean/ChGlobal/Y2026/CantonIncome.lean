@@ -1,5 +1,7 @@
 import ChGlobal.Model
 import ChGlobal.Y2026.PitLine
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Switzerland 2026: ordinary cantonal and communal income tax of BE, AG, SG, BS, TG, SO, GR (30 Nov 2026)
@@ -12,10 +14,10 @@ rounded down to 100; the simple tax by the canton's tariff (married couples and 
 tariff or the rate of the income divided by its divisor); times the 2026 multipliers of the canton and of the cantonal
 capital (the default commune; another `municipality` is noted, not priced). Church tax not modelled.
 
-Figures: the cantonal acts (held texts in `othertax/wo1/sources/ch_statutes/<CC>/`), with the
+Figures: the cantonal acts (held texts in `othertax/wo1/sources/ch_statutes/<CC>/` and `exchange/law/CH/`), with the
 amounts indexed for 2026 as the Federal Tax Administration publishes them for the tax year 2026 (ESTV published scales,
-deductions and multipliers 2026:,
-).
+deductions and multipliers 2026: `owners/CH/sources/estv_published_{scales,deductions}2026_0145.json.gz`,
+`jobs/mfx09/estv_simple_rates2026.json.gz`).
 
 - **BE** StG BE (BSG 661.11, Stand 1.1.2026) Art. 31 (Berufskosten flat rate 3 %, 2,000-4,000), Art. 38 (1) g
   (2,450 / 4,900; 3,600 / 7,200 without pillar contributions; +700 per child), Art. 38 (2) (2 % of both spouses' earned
@@ -64,12 +66,12 @@ namespace ChGlobal.Y2026.CantonIncome
 open TaxKernel TaxKernel.Global Lean
 
 def soloDetail (args : List String) (g : CanonGlobal) (i : Nat) : Json :=
-  let a := (arrField g.household.raw "adults").getD i Json.null
+  let a := (TaxKernel.K.«adults».arr g.household.raw).getD i Json.null
   let hh := Json.mkObj [("id", Json.str "solo"), ("year", toJson (2026 : Nat)), ("adults", Json.arr #[a]),
-    ("chNbuBp", g.household.raw.getObjValD "chNbuBp"),
+    ("chNbuBp", g.household.raw.getObjValD TaxKernel.K.«chNbuBp».name),
     -- the stated BVG contribution of this adult (key bvg<n>) is that adult's bvg1 in the one-person line
     ("bvg1", g.household.raw.getObjValD ("bvg" ++ toString (i + 1)))]
-  (ChGlobal.Y2026.pitLine26 args hh).getObjValD "detail"
+  (ChGlobal.Y2026.pitLine26 args hh).getObjValD TaxKernel.K.«detail».name
 
 /-- What every canton below reads from the line. -/
 structure Facts where
@@ -94,10 +96,10 @@ def facts (args : List String) (g : CanonGlobal) : Facts :=
     let a := c.adults.getD i default
     if a.wages ≤ 0 then ((0 : Int), (0 : Int)) else
     let d := soloDetail args g i
-    let con := divR .halfUp (jInt d "ahvIvEoRp" + jInt d "alvRp" + jInt d "nbuRp") 100 + jInt d "bvgEmployee"
-    (pos (a.wages - con), jInt d "bvgEmployee")
+    let con := divR .halfUp (TaxKernel.K.«ahvIvEoRp».int d + TaxKernel.K.«alvRp».int d + TaxKernel.K.«nbuRp».int d) 100 + TaxKernel.K.«bvgEmployee».int d
+    (pos (a.wages - con), TaxKernel.K.«bvgEmployee».int d)
   let earners : Int := (per.filter (·.1 > 0)).length
-  let p3aIn := pos (intField c.raw "pensionContributions")
+  let p3aIn := pos (TaxKernel.K.«pensionContributions».int c.raw)
   { married := c.married && n == 2,
     earned := per.map (·.1),
     pillar := per.any (·.2 > 0) || p3aIn > 0,
@@ -353,8 +355,8 @@ def supported (g : CanonGlobal) : Bool :=
     (c.adults.length == 1 || (c.adults.length == 2 && c.married))
 
 def municipality (g : CanonGlobal) : String :=
-  let m := strField g.household.raw "municipality"
-  if m != "" then m else strField g.raw "municipality"
+  let m := TaxKernel.K.«municipality».str g.household.raw
+  if m != "" then m else TaxKernel.K.«municipality».str g.raw
 
 /-- The canton's own ordinary cantonal and communal income tax (francs), for the cantons above. `skip`: the line is on
 the model's assessed-income route, which already holds the canton's tax. -/
@@ -392,6 +394,7 @@ private def fS : Facts := { earned := [70864], pillar := true }
 private def fM : Facts := { married := true, earned := [107500, 0], pillar := true, kids := 2, u7 := 1, u14 := 2, u18 := 2, u20 := 2, u15 := 2 }
 
 -- BE single: 70,864 - 2,126 - 2,450 = 66,288; - 5,300 - 2,400 = 58,588 -> 58,500; simple 2,338.00 x 4.515 = 10,556
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard compute bern fS == { rein := 66288, taxable := 58500, ticks := 23380000, tax := 10556 }
 -- BE married, 2 children: 107,500 - 3,225 - 6,300 = 97,975; - 10,600 - 16,600 = 70,775 -> 70,700; simple 2,480.65 x 4.515 = 11,200
 #guard compute bern fM == { rein := 97975, taxable := 70700, ticks := 24806500, tax := 11200 }
@@ -401,16 +404,19 @@ private def fM : Facts := { married := true, earned := [107500, 0], pillar := tr
 #guard (compute thurgau fS).tax == 8130 && (compute thurgau fM).tax == 7475
 #guard (compute solothurn fS).tax == 10268 && (compute solothurn fM).tax == 9231
 #guard (compute graubuenden fS).tax == 7283 && (compute graubuenden fM).tax == 4812
--- opusA4. TI single: 70,864 - 3,500 - 5,500 = 61,864 -> 61,800; 3,838.85 + 3,700 x 11.800 % = 4,275.45 x 1.93 = 8,252
+-- TI single: 70,864 - 3,500 - 5,500 = 61,864 -> 61,800; 3,838.85 + 3,700 x 11.800 % = 4,275.45 x 1.93 = 8,252
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard compute ticino fS == { rein := 61864, taxable := 61800, ticks := 42754500, tax := 8252 }
 -- TI married, 2 children: 107,500 - 3,500 - 13,300 = 90,700; - 23,000 = 67,700; 2,203.85 + 7,100 x 10.116 % = 2,922.09 x 1.93 = 5,640
 #guard compute ticino fM == { rein := 90700, taxable := 67700, ticks := 29220860, tax := 5640 }
 #guard tiTicks false 12400 == 0 && tiTicks false 12500 == 200000 && tiTicks false 17400 == 2764000 && tiTicks false 17300 == 2711360 && tiTicks true 20300 == 0
 -- AI single: 70,864 - 4,543 - 2,900 = 63,421 -> 63,400; 2,070 + 23,400 x 8.5 % = 4,059.00 x 1.52 = 6,170
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard compute appenzellI fS == { rein := 63421, taxable := 63400, ticks := 40590000, tax := 6170 }
 -- AI married: 107,500 - 5,000 - 7,000 = 95,500; - 12,000 = 83,500; rate of 41,750: 2,218.75 x 2 = 4,437.50 x 1.52 = 6,745
 #guard compute appenzellI fM == { rein := 95500, taxable := 83500, ticks := 44375000, tax := 6745 }
 -- ZG single: 70,864 - 2,126 - 4,600 = 64,138; - 12,000 = 52,138 -> 52,100; 1,800 + 5,700 x 5.5 % = 2,113.50 x 1.30 = 2,748
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard compute zug fS == { rein := 64138, taxable := 52100, ticks := 21135000, tax := 2748 }
 -- ZG married: 107,500 - 3,225 - 12,400 = 91,875; - 24,000 - 25,200 - 24,400 = 18,275 -> 18,200; 167 + 6,000 x 3 % = 347 x 1.30 = 451
 #guard compute zug fM == { rein := 91875, taxable := 18200, ticks := 3470000, tax := 451 }

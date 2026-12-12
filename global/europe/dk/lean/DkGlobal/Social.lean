@@ -1,4 +1,6 @@
 import DkGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # DK 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -72,13 +74,13 @@ def adultSexJson (a : Lean.Json) : String :=
   (a.getObjValAs? String "sex").toOption.getD ((a.getObjValAs? String "gender").toOption.getD "")
 
 def adultSex (g : CanonGlobal) (i : Nat) : String :=
-  match (arrField g.household.raw "adults")[i]? with
+  match (TaxKernel.K.«adults».arr g.household.raw)[i]? with
   | some a => adultSexJson a
   | none => ""
 
 def adultAtpExplicit (g : CanonGlobal) (i : Nat) : Bool :=
-  match (arrField g.household.raw "adults")[i]? with
-  | some a => boolField a "dkAtpMonthlyHoursKnown" || (a.getObjVal? "atpEmployer").isOk || (a.getObjVal? "atpOwn").isOk
+  match (TaxKernel.K.«adults».arr g.household.raw)[i]? with
+  | some a => TaxKernel.K.«dkAtpMonthlyHoursKnown».bool a || (a.getObjVal? TaxKernel.K.«atpEmployer».name).isOk || (a.getObjVal? TaxKernel.K.«atpOwn».name).isOk
   | none => false
 
 def atpUnknownHours2026 (wages : Int) (sex : String) : Int × Int :=
@@ -92,7 +94,7 @@ def atpUnknownHours2026 (wages : Int) (sex : String) : Int × Int :=
 
 def isConventionMode (args : List String) (g : CanonGlobal) : Bool :=
   args.contains "--oecd" || args.contains "--euromod" ||
-    boolField g.household.raw "oecd" || boolField g.raw "oecd"
+    TaxKernel.K.«oecd».bool g.household.raw || TaxKernel.K.«oecd».bool g.raw
 
 def usesUnknownHours2026 (args : List String) (g : CanonGlobal) : Bool :=
   g.year == 2026 && !usesMonthlyAtp g && !atpHoursKnown g && !isConventionMode args g
@@ -162,6 +164,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && g.company.payroll > 0 then [(if g.year == 2025 then "Company ATP assumes all declared workers covered for12months, sharing dkAtpMonthlyHoursKnown/hours and final dkAtpRateClass; full-time A bydefault. Headcount missing/zero retains one-worker default; mixedclasses, partialyears and exemptions unrepresented." else "Company payroll is spread evenly across employees. The 2026 monthly ATP route assumes all employees are covered and share the declared class and credited hours for 12 months.")] else [])
   ++ (if g.year == 2025 && g.entity == .company then ["Financialmethod2payrolltax requires dkFinancialPayrollLiable=true, declaring paidemployment in nonexemptfinancialactivities underLAL4(2)(1). company.payroll must be the complete liablewagebase including applicablepensions/noncash and netoflawfulexclusions/refunds. No automaticmixedsectorallocation, othermethods, monthlyrounding or income-taxdeduction interaction. Annualbase<=80000DKK is exempt; above it,15.3%onfullbase."] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard atpEmployer 0 == 0
 #guard atpEmployer 50000 == 2376
 #guard atpEmployer 500000 == 2376

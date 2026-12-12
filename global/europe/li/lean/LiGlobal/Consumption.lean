@@ -1,9 +1,12 @@
 import LiGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# LI 2025: Mehrwertsteuer (5111); excises not modelled
+# LI 2025: Mehrwertsteuer (5111); excises not modelled in this pass
 
-Source: MWSTG, gesetze.li (Lilex, Rechtsdienst der Regierung, official) consolidated PDF "Fassung: 01.01.2025" (`gesetze.li/konso/pdf/2009330000?version=22`, valid 01.01.2025-31.12.2025).
+Source: MWSTG, gesetze.li (Lilex, Rechtsdienst der Regierung, official) consolidated PDF "Fassung: 01.01.2025" (`gesetze.li/konso/pdf/2009330000?version=22`, valid 01.01.2025-31.12.2025; `li/law/mwstg_fassung20250101.pdf`); sha256 in `law/SHA256SUMS`.
 * Art. 25: "1) Die Steuer beträgt 8,1 % (Normalsatz) ... 2) Der reduzierte Steuersatz von 2,6 % findet Anwendung: a) auf der Lieferung folgender Gegenstände: 1. Wasser in Leitungen, 2. Lebensmittel ... mit Ausnahme alkoholischer Getränke, ... 8. Medikamente, 9. Zeitungen, Zeitschriften, Bücher ... 3) Für Lebensmittel, die im Rahmen von gastgewerblichen Leistungen abgegeben werden, gilt der Normalsatz. ... 4) Die Steuer auf Beherbergungsleistungen beträgt 3,8 % (Sondersatz)."
 * Art. 10 Abs. 2: "Von der Steuerpflicht ist befreit, wer: a) innerhalb eines Jahres im In- und Ausland weniger als 100 000 Franken Umsatz aus Leistungen erzielt, die nicht nach Art. 21 Abs. 2 von der Steuer ausgenommen sind"
 
@@ -21,6 +24,9 @@ def vat : Vat :=
       | .hotels => .reduced2
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Mehrwertsteuergesetz (MWSTG, LGBl. 2009 Nr. 330) Art. 25 Abs. 1 (8,1 %), Abs. 2 (2,6 %), Abs. 3 (gastgewerbliche Leistungen Normalsatz), Abs. 4 (3,8 %); Art. 10 Abs. 2 Bst. a (100 000 Franken); Art. 21 (ausgenommene Leistungen)"
 
 def businessVat (company : Company) (registeredAtSupply : Bool) : Charge :=
@@ -33,12 +39,12 @@ def businessVat (company : Company) (registeredAtSupply : Bool) : Charge :=
 
 private def monthlyHygiene (product : Lean.Json) : Bool :=
   let kinds := ["menstrualHygieneProducts", "menstrualTampons", "menstrualPads"]
-  let label := strField product "good"
-  kinds.contains label || (label == "other" && kinds.contains (strField product "sub"))
+  let label := TaxKernel.K.«good».str product
+  kinds.contains label || (label == "other" && kinds.contains (TaxKernel.K.«sub».str product))
 
 private def plantLabel (record : Lean.Json) : String :=
-  let label := strField record "good"
-  if label == "other" then strField record "sub" else label
+  let label := TaxKernel.K.«good».str record
+  if label == "other" then TaxKernel.K.«sub».str record else label
 
 private def unresolvedPlant (record : Lean.Json) : Bool :=
   ["flowers", "plants", "flowerBouquet", "floralArrangement", "floralWreath"].contains (plantLabel record)
@@ -55,12 +61,12 @@ private def plantScope (record : Lean.Json) (sharedArea : Bool := false) : Excep
   let neutral := fun key => [Lean.Json.null, .bool false].contains (record.getObjValD key)
   if !["placeOfSupply", "supplyCountry", "supplierCountry"].all (fun key => domesticPlace (record.getObjValD key) sharedArea) ||
       !["export", "exported", "imported", "reverseCharge", "serviceOnly", "artificial", "ownProduction"].all neutral ||
-      ![Lean.Json.null, .bool true].contains (record.getObjValD "supplierVatLiable") ||
-      (["farmer", "forester", "horticulturalGrower"].contains (strField record "supplierActivity") && record.getObjValD "ownProduction" != .bool false) then
+      ![Lean.Json.null, .bool true].contains (record.getObjValD TaxKernel.K.«supplierVatLiable».name) ||
+      (["farmer", "forester", "horticulturalGrower"].contains (TaxKernel.K.«supplierActivity».str record) && record.getObjValD TaxKernel.K.«ownProduction».name != .bool false) then
     throw "5111 Art. 18, 21 und 25: ordinary domestic retail delivery of the stated plant goods not established"
-  let combined := record.getObjValD "combinedWithStandardService"
-  let separate := record.getObjValD "separatelyInvoiced"
-  let amount := record.getObjValD "separatelyInvoicedPlantAmount"
+  let combined := record.getObjValD TaxKernel.K.«combinedWithStandardService».name
+  let separate := record.getObjValD TaxKernel.K.«separatelyInvoiced».name
+  let amount := record.getObjValD TaxKernel.K.«separatelyInvoicedPlantAmount».name
   let combinedProblem := "5111 Art. 19 und 25 Abs. 2 Bst. a Ziff. 5: separate invoicing and the price of the plant goods not established"
   let inconsistent := "5111 Art. 19 und 25: inconsistent consideration or combined plant delivery"
   if ![Lean.Json.null, .bool false, .bool true].contains combined || ![Lean.Json.null, .bool false, .bool true].contains separate then throw inconsistent
@@ -68,7 +74,7 @@ private def plantScope (record : Lean.Json) (sharedArea : Bool := false) : Excep
   if amount != .null then
     let reason := if combined == .bool true then combinedProblem else inconsistent
     let some part := amount.getNat?.toOption | throw reason
-    let values := [record.getObjValD "amount", record.getObjValD "net"].filter (· != .null)
+    let values := [record.getObjValD TaxKernel.K.«amount».name, record.getObjValD TaxKernel.K.«net».name].filter (· != .null)
     if separate == .bool false || values.length != 1 || values.head?.bind (fun value => value.getNat?.toOption) != some part then throw reason
 
 private def retailPlantAt (sharedArea : Bool) (record : Lean.Json) : Bool := plantDelivery record && (plantScope record sharedArea).isOk
@@ -87,17 +93,20 @@ private def byProduct {α : Type} (items : List α) (raw : Array Lean.Json) (sha
 
 private def productVat : Vat := { vat with classOf := fun _ => .reduced }
 
+-- provenance: property (well-formedness of the parameter record)
+private theorem productVat_valid : TaxKernel.Global.Vat.wf productVat = true := by decide
+
 private def productCharge (ordinary : Charge) (items : Array Lean.Json) (amount : Int) (sharedArea : Bool := false) : Charge :=
   let statute := ordinary.statute ++ (if items.any monthlyHygiene then "; Art. 25 Abs. 2 Bst. a Ziff. 10: Produkte für die Monatshygiene (2,6 %)" else "") ++ (if items.any (retailPlantAt sharedArea) then plantStatute else "")
   charge .vat ordinary.tax ordinary.base id (fun _ => amount) (event := ordinary.event) (bearer := ordinary.bearer) (statute := statute)
 
 private def basketVat (g : CanonGlobal) : Charge :=
   let ordinary := vat.basketCharge g.consumption vatStatute
-  let (products, others) := byProduct g.consumption (arrField g.raw "consumption") true
-  if products.isEmpty then ordinary else productCharge ordinary (arrField g.raw "consumption") (productVat.basket products + vat.basket others) true
+  let (products, others) := byProduct g.consumption (TaxKernel.K.«consumption».arr g.raw) true
+  if products.isEmpty then ordinary else productCharge ordinary (TaxKernel.K.«consumption».arr g.raw) (productVat.basket products + vat.basket others) true
 
 private def mealFact (good : Good) (raw : Lean.Json) : Bool :=
-  let kind := strField raw "sub"
+  let kind := TaxKernel.K.«sub».str raw
   ([Good.food, .nonAlcoholic, .restaurants, .water].contains good &&
     ["mealServedAtCustomer", "mealPreparedAtCustomer", "suppliedForOnSiteConsumptionWithFacilities",
      "takeawayFood", "deliveredFood", "foodFromVendingMachine", "breakfastSuppliedWithAccommodation"].contains kind) ||
@@ -110,13 +119,13 @@ private def mealClass (good : Good) (raw : Lean.Json) (sharedArea : Bool := fals
   if ["placeOfSupply", "supplyCountry"].any (fun key => !domesticPlace (raw.getObjValD key) sharedArea) ||
       ["export", "exported", "reverseCharge", "imported"].any (fun key => ![Lean.Json.null, .bool false].contains (raw.getObjValD key)) then
     throw "5111 Art. 25: domestic place and treatment of food service not established"
-  let kind := strField raw "sub"
-  if raw.getObjValD "alcoholic" == .bool true && kind != "breakfastSuppliedWithAccommodation" then return .restaurants
-  if ![Lean.Json.null, .bool false].contains (raw.getObjValD "alcoholic") then
+  let kind := TaxKernel.K.«sub».str raw
+  if raw.getObjValD TaxKernel.K.«alcoholic».name == .bool true && kind != "breakfastSuppliedWithAccommodation" then return .restaurants
+  if ![Lean.Json.null, .bool false].contains (raw.getObjValD TaxKernel.K.«alcoholic».name) then
     throw "5111 Art. 25: alcoholic component and breakfast allocation not established"
   match kind with
   | "takeawayFood" | "deliveredFood" =>
-    match raw.getObjValD "serviceSeparationEstablished" with
+    match raw.getObjValD TaxKernel.K.«serviceSeparationEstablished».name with
     | .bool true => return .food
     | .bool false => return .restaurants
     | _ => throw "5111 Art. 25 Abs. 3: organisational separation of takeaway or delivery from restaurant service not established"
@@ -125,14 +134,14 @@ private def mealClass (good : Good) (raw : Lean.Json) (sharedArea : Bool := fals
   | _ => return .restaurants
 
 private def currentRatePeriod (raw : Lean.Json) : Except String Unit := do
-  let single := raw.getObjValD "suppliedOn"
-  let first := raw.getObjValD "supplyPeriodStart"
-  let last := raw.getObjValD "supplyPeriodEnd"
+  let single := raw.getObjValD TaxKernel.K.«suppliedOn».name
+  let first := raw.getObjValD TaxKernel.K.«supplyPeriodStart».name
+  let last := raw.getObjValD TaxKernel.K.«supplyPeriodEnd».name
   if single == .null && first == .null && last == .null then return ()
   let inconsistent := "Art. 26, 107 und 110: date or period of performance not established"
-  let day := strField raw "suppliedOn"
-  let start := strField raw "supplyPeriodStart"
-  let finish := strField raw "supplyPeriodEnd"
+  let day := TaxKernel.K.«suppliedOn».str raw
+  let start := TaxKernel.K.«supplyPeriodStart».str raw
+  let finish := TaxKernel.K.«supplyPeriodEnd».str raw
   if single != .null && !validDate day then throw inconsistent
   if first != .null || last != .null then
     if !validDate start || !validDate finish || start > finish || (single != .null && (day < start || day > finish)) then throw inconsistent
@@ -142,23 +151,23 @@ private def currentRatePeriod (raw : Lean.Json) : Except String Unit := do
   if supplied < "2024-01-01" then throw "Art. 107 Abs. 2 und 110: rate for performance before the 2024 change not determined"
 
 private def ordinarySupplySite (record : Lean.Json) : Except String Bool := do
-  let place := record.getObjValD "placeOfSupply"
-  let country := record.getObjValD "supplyCountry"
+  let place := record.getObjValD TaxKernel.K.«placeOfSupply».name
+  let country := record.getObjValD TaxKernel.K.«supplyCountry».name
   let missing := "5111 MWSTG Art. 3, 7, 8, 18 und 23: ordinary domestic supply in the common VAT area not established"
   if ![place, country].all (fun value => domesticPlace value true) || (place != .null && country != .null && place != country) ||
       ["export", "exported", "imported", "reverseCharge"].any (fun key => ![Lean.Json.null, .bool false].contains (record.getObjValD key)) then throw missing
-  let valley := record.getObjValD "supplyValley"
-  let municipality := record.getObjValD "supplyMunicipality"
+  let valley := record.getObjValD TaxKernel.K.«supplyValley».name
+  let municipality := record.getObjValD TaxKernel.K.«supplyMunicipality».name
   let special := [Lean.Json.str "Samnaun", .str "Sampuoir"].contains valley
   if !special then
-    if [.str "Samnaun", .str "Valsot"].contains municipality || (valley != .null && (strField record "supplyValley").isEmpty) then throw missing
+    if [.str "Samnaun", .str "Valsot"].contains municipality || (valley != .null && (TaxKernel.K.«supplyValley».str record).isEmpty) then throw missing
     return true
   if ![place, country].all (fun value => [Lean.Json.null, .str "CH"].contains value) ||
       (municipality != .null && municipality != (if valley == .str "Samnaun" then .str "Samnaun" else .str "Valsot")) then throw missing
   for key in ["suppliedOn", "supplyPeriodStart", "supplyPeriodEnd"] do
     if record.getObjValD key != .null && (strField record key < "2025-01-01" || strField record key > "2026-12-31") then throw missing
-  let label := strField record "good"
-  let kind := strField record "sub"
+  let label := TaxKernel.K.«good».str record
+  let kind := TaxKernel.K.«sub».str record
   if (["hotels", "restaurants"].contains label && kind.isEmpty) ||
       ["mealServedAtCustomer", "mealPreparedAtCustomer", "suppliedForOnSiteConsumptionWithFacilities", "breakfastSuppliedWithAccommodation"].contains kind &&
         ["hotels", "restaurants", "food", "nonAlcoholic", "water"].contains label then return true
@@ -168,7 +177,7 @@ private def ordinarySupplySite (record : Lean.Json) : Except String Bool := do
 
 private def mealBasket (g : CanonGlobal) : List Charge × List String := Id.run do
   if g.consumption.isEmpty then return ([], [])
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   let mut items := #[]
   let mut notes := #[]
   let mut priced := false
@@ -192,7 +201,7 @@ private def mealBasket (g : CanonGlobal) : List Charge × List String := Id.run 
   return (lines, notes.toList)
 
 private def effectiveMethod (company : Lean.Json) : Bool :=
-  [Lean.Json.null, .str "ordinary", .str "effective", .str "effektive Abrechnungsmethode", .str "Effektive Abrechnungsmethode"].contains (company.getObjValD "vatRegime")
+  [Lean.Json.null, .str "ordinary", .str "effective", .str "effektive Abrechnungsmethode", .str "Effektive Abrechnungsmethode"].contains (company.getObjValD TaxKernel.K.«vatRegime».name)
 
 private inductive PriorLiability where
   | legacy
@@ -200,27 +209,27 @@ private inductive PriorLiability where
   | unknown (reason : String)
 
 private def priorLiability (g : CanonGlobal) : PriorLiability := Id.run do
-  let raw := g.raw.getObjValD "company"
-  let prior := raw.getObjValD "liPriorWorldwideQualifyingTurnover"
-  let registered := raw.getObjValD "vatRegistered"
+  let raw := g.raw.getObjValD TaxKernel.K.«company».name
+  let prior := raw.getObjValD TaxKernel.K.«liPriorWorldwideQualifyingTurnover».name
+  let registered := raw.getObjValD TaxKernel.K.«vatRegistered».name
   if prior == .null || registered == .bool true then return .legacy
   let scope := "Art. 10–14: prior-period status outside the ordinary domestic enterprise assessment"
   let neutral := fun key => [Lean.Json.null, .bool false].contains (raw.getObjValD key)
   let domestic := fun (record : Lean.Json) => ["country", "residenceCountry", "establishmentCountry"].all fun key =>
     [Lean.Json.null, .str "LI"].contains (record.getObjValD key)
-  if !domestic raw || !domestic g.raw || !neutral "nonResident" || g.raw.getObjValD "nonResident" == .bool true ||
+  if !domestic raw || !domestic g.raw || !neutral "nonResident" || g.raw.getObjValD TaxKernel.K.«nonResident».name == .bool true ||
       !neutral "vatGroup" || !neutral "vatGroupMember" || !neutral "publicBody" || !neutral "businessExpanded" ||
-      raw.getObjValD "businessExpandedOn" != .null || !effectiveMethod raw ||
+      raw.getObjValD TaxKernel.K.«businessExpandedOn».name != .null || !effectiveMethod raw ||
       ![Lean.Json.null, .bool false].contains registered then return .unknown scope
-  let months := raw.getObjValD "liPriorVatFinancialYearMonths"
+  let months := raw.getObjValD TaxKernel.K.«liPriorVatFinancialYearMonths».name
   if months != .null && months.getNat?.toOption != some 12 then return .unknown scope
-  let started := raw.getObjValD "businessStartedOn"
+  let started := raw.getObjValD TaxKernel.K.«businessStartedOn».name
   if started != .null then
     let some day := started.getStr?.toOption | return .unknown scope
     if !validDate day || day > s!"{g.year-1}-01-01" then return .unknown scope
   if !g.company.sales.any (fun sale => sale.net > 0 && !sale.exported && vat.classOf sale.good != .exempt) then
     return .unknown "Art. 10 Abs. 2: domestic taxable supplies and scope of enterprise exemption not established"
-  let limit : Nat ← match raw.getObjValD "liVatEnterpriseClass" with
+  let limit : Nat ← match raw.getObjValD TaxKernel.K.«liVatEnterpriseClass».name with
     | .null | .str "ordinaryBusiness" => pure 100000
     | .str "qualifyingCharitableOrganisation" | .str "qualifyingNonprofitVolunteerSportsOrCulturalAssociation" => pure 250000
     | _ => return .unknown scope
@@ -239,8 +248,8 @@ def withLiabilityNotes (model : GlobalModel) : GlobalModel :=
 
 private def supplyVat (g : CanonGlobal) (prior : PriorLiability) : List Charge := Id.run do
   let company := g.company
-  let raw := g.raw.getObjValD "company"
-  let registeredAtSupply := boolField raw "vatRegistered"
+  let raw := g.raw.getObjValD TaxKernel.K.«company».name
+  let registeredAtSupply := TaxKernel.K.«vatRegistered».bool raw
   let (liable, ordinary) ← match prior with
     | .unknown _ => return []
     | .legacy => pure (registeredAtSupply || decide (company.turnover > vat.threshold), businessVat company registeredAtSupply)
@@ -249,12 +258,12 @@ private def supplyVat (g : CanonGlobal) (prior : PriorLiability) : List Charge :
       let statute := vatStatute ++ s!"; Art. 10 Abs. 2 und 2a, Art. 14 Abs. 3: Vorjahresumsatz im In- und Ausland, Grenze CHF {limit}"
       pure (active, charge .vat vat.name (isum (company.sales.map (·.net))) id (fun _ => due)
         (event := "supplies") (bearer := .consumer) (statute := statute))
-  let (products, others) := byProduct company.sales (arrField raw "sales") true
-  let (productInputs, otherInputs) := byProduct company.inputs (arrField raw "inputs") true
+  let (products, others) := byProduct company.sales (TaxKernel.K.«sales».arr raw) true
+  let (productInputs, otherInputs) := byProduct company.inputs (TaxKernel.K.«inputs».arr raw) true
   if (products.isEmpty && productInputs.isEmpty) || !liable then return [ordinary]
   let output := productVat.outputTax products + vat.outputTax others
   let inputs := productVat.inputTax productInputs + vat.inputTax otherInputs
-  return [productCharge ordinary (arrField raw "sales" ++ arrField raw "inputs") (output - divR .down (inputs * vat.proRataBp company.sales) BP)]
+  return [productCharge ordinary (TaxKernel.K.«sales».arr raw ++ TaxKernel.K.«inputs».arr raw) (output - divR .down (inputs * vat.proRataBp company.sales) BP)]
 
 private def invoiceShare (raw : Lean.Json) (key : String) : Except String (Option Nat) := do
   let value := raw.getObjValD key
@@ -264,55 +273,55 @@ private def invoiceShare (raw : Lean.Json) (key : String) : Except String (Optio
   return some share
 
 private def invoiceTimed (company raw : Lean.Json) : Bool :=
-  company.getObjValD "liVatAccountingBasis" != .null || company.getObjValD "liVatTaxPeriod" != .null ||
+  company.getObjValD TaxKernel.K.«liVatAccountingBasis».name != .null || company.getObjValD TaxKernel.K.«liVatTaxPeriod».name != .null ||
     ["invoiceReceivedOn", "invoicePaidOn", "invoiceInstalments", "invoicePaidInFull", "liVatAccountingBasis"].any fun key => raw.getObjValD key != .null
 
 private def invoiceInYear (year : Nat) (company raw : Lean.Json) : Except String Bool := do
-  let basis := company.getObjValD "liVatAccountingBasis"
-  let received := raw.getObjValD "invoiceReceivedOn"
-  let paid := raw.getObjValD "invoicePaidOn"
-  let itemBasis := raw.getObjValD "liVatAccountingBasis"
-  if ![Lean.Json.null, .bool true].contains (raw.getObjValD "invoicePaidInFull") ||
-      ![Lean.Json.null, .bool false].contains (raw.getObjValD "invoiceInstalments") then
+  let basis := company.getObjValD TaxKernel.K.«liVatAccountingBasis».name
+  let received := raw.getObjValD TaxKernel.K.«invoiceReceivedOn».name
+  let paid := raw.getObjValD TaxKernel.K.«invoicePaidOn».name
+  let itemBasis := raw.getObjValD TaxKernel.K.«liVatAccountingBasis».name
+  if ![Lean.Json.null, .bool true].contains (raw.getObjValD TaxKernel.K.«invoicePaidInFull».name) ||
+      ![Lean.Json.null, .bool false].contains (raw.getObjValD TaxKernel.K.«invoiceInstalments».name) then
     throw "Art. 28 und 40: amounts and periods for a partially settled invoice not determined"
-  if basis == .null && received == .null && paid == .null && itemBasis == .null && company.getObjValD "liVatTaxPeriod" == .null then return true
+  if basis == .null && received == .null && paid == .null && itemBasis == .null && company.getObjValD TaxKernel.K.«liVatTaxPeriod».name == .null then return true
   let standard := basis == .null || basis == .str "agreed"
   if !(standard || basis == .str "authorisedCash") ||
       !(itemBasis == .null || itemBasis == (if standard then .str "agreed" else basis)) ||
-      ![Lean.Json.null, .str "calendarYear"].contains (company.getObjValD "liVatTaxPeriod") then
+      ![Lean.Json.null, .str "calendarYear"].contains (company.getObjValD TaxKernel.K.«liVatTaxPeriod».name) then
     throw "Art. 34 und 39: calendar period and applicable accounting basis not determined"
   if ["exported", "imported", "reverseCharge", "fictitiousInputVat"].any (fun key => ![Lean.Json.null, .bool false].contains (raw.getObjValD key)) then
     throw "Art. 40: non-domestic or special input tax requires its own recognition event"
   for date in [received, paid] do
     if date != .null && !validDate (date.getStr?.toOption.getD "") then
       throw "Art. 40: invalid invoice receipt or payment date"
-  if received != .null && paid != .null && (strField raw "invoicePaidOn") < (strField raw "invoiceReceivedOn") then
+  if received != .null && paid != .null && (TaxKernel.K.«invoicePaidOn».str raw) < (TaxKernel.K.«invoiceReceivedOn».str raw) then
     throw "Art. 40: advance or staged payment not determined"
   let event := if standard then received else paid
   let some day := event.getStr?.toOption | throw (if standard then "Art. 40 Abs. 1: invoice receipt date not established" else "Art. 40 Abs. 2: payment date not established")
   return (day.take 4).toString.toNat? == some year
 
 private def producerFacts (raw : Lean.Json) : Bool :=
-  ["farmer", "forester", "horticulturalGrower", "livestockDealer", "milkCollectionCentre"].contains (strField raw "supplierActivity") ||
-    ["supplierGrownGrain", "supplierHarvestedTimber", "supplierGrownCutFlowers", "liveCattle", "rawMilk"].contains (strField raw "sub")
+  ["farmer", "forester", "horticulturalGrower", "livestockDealer", "milkCollectionCentre"].contains (TaxKernel.K.«supplierActivity».str raw) ||
+    ["supplierGrownGrain", "supplierHarvestedTimber", "supplierGrownCutFlowers", "liveCattle", "rawMilk"].contains (TaxKernel.K.«sub».str raw)
 
 private def producerInvoice (raw : Lean.Json) : Bool :=
-  producerFacts raw && raw.getObjValD "supplierVatLiable" != .bool true
+  producerFacts raw && raw.getObjValD TaxKernel.K.«supplierVatLiable».name != .bool true
 
 private def producerAmount (item : Supply) (raw : Lean.Json) (eligible : Option Nat) : Except String Int := do
   let missing := "Art. 28 Abs. 2: tax status, qualifying domestic supplier and goods, invoiced amount or eligible use not established"
-  let kind := (strField raw "supplierActivity", strField raw "sub", strField raw "good")
+  let kind := (TaxKernel.K.«supplierActivity».str raw, TaxKernel.K.«sub».str raw, TaxKernel.K.«good».str raw)
   if ![("farmer", "supplierGrownGrain", "food"), ("forester", "supplierHarvestedTimber", "other"),
        ("horticulturalGrower", "supplierGrownCutFlowers", "other"), ("livestockDealer", "liveCattle", "other"),
        ("milkCollectionCentre", "rawMilk", "food"), ("farmer", "rawMilk", "food"), ("farmer", "liveCattle", "other")].contains kind then throw missing
-  if raw.getObjValD "supplierVatLiable" != .bool false || raw.getObjValD "supplierCountry" != .str "LI" || item.exported ||
+  if raw.getObjValD TaxKernel.K.«supplierVatLiable».name != .bool false || raw.getObjValD TaxKernel.K.«supplierCountry».name != .str "LI" || item.exported ||
       ["placeOfSupply", "supplyCountry"].any (fun key => ![Lean.Json.null, .str "LI"].contains (raw.getObjValD key)) ||
       ["imported", "export", "exported", "reverseCharge", "fictitiousInputVat", "vatCorrection"].any (fun key => ![Lean.Json.null, .bool false].contains (raw.getObjValD key)) then throw missing
   for key in ["liDomesticInputVatPaid", "invoicedDomesticVat"] do
     let value := raw.getObjValD key
     if value != .null && (value.getNum?.toOption.map (·.mantissa)) != some 0 then throw missing
-  let some amount := (raw.getObjValD "invoicedAmount").getNat?.toOption | throw missing
-  if (raw.getObjValD "net").getNat?.toOption != some amount || Int.ofNat amount != item.net then throw missing
+  let some amount := (raw.getObjValD TaxKernel.K.«invoicedAmount».name).getNat?.toOption | throw missing
+  if (raw.getObjValD TaxKernel.K.«net».name).getNat?.toOption != some amount || Int.ofNat amount != item.net then throw missing
   let some share := eligible | throw missing
   return Int.ofNat amount * 26 * share
 
@@ -322,7 +331,7 @@ private def statedSite (record : Lean.Json) : Bool :=
 private def invoiceFraction (year : Nat) (company : Lean.Json) (item : Supply) (raw : Lean.Json) : Except String (Option Int) := do
   let business ← invoiceShare raw "businessUseBp"
   let eligible ← invoiceShare raw "liVatDeductibleUseBp"
-  let paid := raw.getObjValD "liDomesticInputVatPaid"
+  let paid := raw.getObjValD TaxKernel.K.«liDomesticInputVatPaid».name
   if let some usage := eligible then
     if usage > business.getD 10000 then throw "Art. 30: deductible use exceeds business use"
   if business == some 0 || eligible == some 0 then return some 0
@@ -334,7 +343,7 @@ private def invoiceFraction (year : Nat) (company : Lean.Json) (item : Supply) (
   if statedSite raw then
     let openClaim := "Art. 28: tax actually invoiced in the common area, import tax or correction not established"
     if ["imported", "reverseCharge", "export", "exported", "fictitiousInputVat"].any (fun key => ![Lean.Json.null, .bool false].contains (raw.getObjValD key)) then throw openClaim
-    let stated := raw.getObjValD "invoicedDomesticVat"
+    let stated := raw.getObjValD TaxKernel.K.«invoicedDomesticVat».name
     if item.net < 0 then throw openClaim
     if stated != .null then
       let some amount := stated.getNum?.toOption | throw openClaim
@@ -346,13 +355,13 @@ private def invoiceFraction (year : Nat) (company : Lean.Json) (item : Supply) (
     if let .ok amount := paid.getNum? then
       if amount.mantissa == 0 && amount.exponent <= 2 then return some 0
     if item.net == 0 && paid == .null && stated == .null then return some 0
-    if ![Lean.Json.null, .arr #[]].contains (raw.getObjValD "considerationCorrections") &&
+    if ![Lean.Json.null, .arr #[]].contains (raw.getObjValD TaxKernel.K.«considerationCorrections».name) &&
         ["placeOfSupply", "supplyCountry"].any (fun key => !domesticPlace (raw.getObjValD key) false) then throw openClaim
     let ordinary ← ordinarySupplySite raw
     if !ordinary then
-      if paid == .null && raw.getObjValD "invoicedDomesticVat" == .null then return some 0
+      if paid == .null && raw.getObjValD TaxKernel.K.«invoicedDomesticVat».name == .null then return some 0
       throw openClaim
-    if ![Lean.Json.null, .bool true].contains (raw.getObjValD "supplierVatLiable") then throw openClaim
+    if ![Lean.Json.null, .bool true].contains (raw.getObjValD TaxKernel.K.«supplierVatLiable».name) then throw openClaim
   if paid == .null && eligible.isNone && (business.isNone || business == some 10000) then return none
   let missing := "Art. 28–30: evidenced domestic VAT paid and final deductible use not both established"
   if ["imported", "reverseCharge", "fictitiousInputVat"].any (fun key => ![Lean.Json.null, .bool false].contains (raw.getObjValD key)) || item.exported || item.net < 0 then throw missing
@@ -367,16 +376,16 @@ private def invoiceFraction (year : Nat) (company : Lean.Json) (item : Supply) (
 
 private def invoiceAssessment (g : CanonGlobal) (prior : PriorLiability) (timedActive : Bool) : Except String (List Charge) := do
   let company := g.company
-  let raw := g.raw.getObjValD "company"
+  let raw := g.raw.getObjValD TaxKernel.K.«company».name
   let original := if company.sales.isEmpty then [] else supplyVat g prior
   if company.inputs.isEmpty then return original
   let noSales := company.sales.all (fun sale => sale.net == 0)
-  let inputs := arrField raw "inputs"
+  let inputs := TaxKernel.K.«inputs».arr raw
   let timed := inputs.any (invoiceTimed raw)
   let specified := timed || inputs.any statedSite || inputs.any (fun invoice => !(currentRatePeriod invoice).isOk) || inputs.any producerInvoice || inputs.any fun invoice => ["businessUseBp", "liVatDeductibleUseBp", "liDomesticInputVatPaid"].any fun key => invoice.getObjValD key != .null
   if !specified && company.inputs.all (fun item => item.net == 0) then return original
   if !specified && !noSales then return original
-  let registered := boolField raw "vatRegistered"
+  let registered := TaxKernel.K.«vatRegistered».bool raw
   if noSales && !registered && !timedActive then
     if !specified && company.sales.isEmpty then return []
     if !company.sales.isEmpty && !registered && company.turnover ≤ vat.threshold && !specified then return original
@@ -391,7 +400,7 @@ private def invoiceAssessment (g : CanonGlobal) (prior : PriorLiability) (timedA
       if ["country", "residenceCountry", "establishmentCountry"].any (fun key => ![Lean.Json.null, .str "LI"].contains (record.getObjValD key)) ||
           ["nonResident", "vatGroup", "vatGroupMember", "vatRegistrationChanged", "vatMethodChanged"].any (fun key => ![Lean.Json.null, .bool false].contains (record.getObjValD key)) then
         throw "Art. 28 Abs. 2: continuing ordinary domestic assessment not established"
-  let subsidy := raw.getObjValD "vatSubsidyReduction"
+  let subsidy := raw.getObjValD TaxKernel.K.«vatSubsidyReduction».name
   if !effectiveMethod raw || !(subsidy == .null || subsidy == .bool false || subsidy.getNat?.toOption == some 0) then
     throw "Art. 33 und 36: special method or subsidy reduction not determined"
   let mut measured : Int := 0
@@ -403,10 +412,10 @@ private def invoiceAssessment (g : CanonGlobal) (prior : PriorLiability) (timedA
       measured := measured + fraction
       found := true
     else
-      if noSales && (item.net != 0 || invoice.getObjValD "invoicedDomesticVat" != .null) then throw "Art. 28–30 und 36: input-only period lacks evidenced VAT and deductible use"
+      if noSales && (item.net != 0 || invoice.getObjValD TaxKernel.K.«invoicedDomesticVat».name != .null) then throw "Art. 28–30 und 36: input-only period lacks evidenced VAT and deductible use"
       ordinary := ordinary + (if monthlyHygiene invoice || retailPlantAt (statedSite invoice) invoice then productVat else vat).inputTax [item]
   if !found then return original
-  let (products, others) := byProduct company.sales (arrField raw "sales") true
+  let (products, others) := byProduct company.sales (TaxKernel.K.«sales».arr raw) true
   let output := productVat.outputTax products + vat.outputTax others
   let credit := (measured + 1000 * ordinary * vat.proRataBp company.sales) / 10000000
   let statute := (original.head?.map (·.statute)).getD vatStatute ++ "; Art. 28–30, 36 und 78: Vorsteuer nach Verwendung, Saldo vor Verrechnung" ++ (if inputs.any producerInvoice then "; MWSTG Art. 28 Abs. 2: 2,6 % des in Rechnung gestellten Betrags" else "") ++ (if timed then "; Art. 39–40: Zeitpunkt des Vorsteuerabzugs" else "")
@@ -419,26 +428,26 @@ private def saleTimed (raw : Lean.Json) : Bool :=
     ["advancePayment", "invoiceInstalments", "considerationPartial", "vatCorrection"].any (fun key => ![Lean.Json.null, .bool false].contains (raw.getObjValD key))
 
 private def saleRecognitionYear (company raw : Lean.Json) (item : Supply) : Except String Nat := do
-  let basis := company.getObjValD "liVatAccountingBasis"
+  let basis := company.getObjValD TaxKernel.K.«liVatAccountingBasis».name
   let agreed := basis == .null || basis == .str "agreed"
-  let method := raw.getObjValD "liVatAccountingBasis"
+  let method := raw.getObjValD TaxKernel.K.«liVatAccountingBasis».name
   if !(agreed || basis == .str "authorisedCash") || !(method == .null || method == (if agreed then .str "agreed" else basis)) then
     throw "Art. 39: applicable accounting basis not established"
   if item.net < 0 || item.exported || ["placeOfSupply", "supplyCountry"].any (fun key => !domesticPlace (raw.getObjValD key) true) || ["invoiceInstalments", "considerationPartial", "reverseCharge", "imported", "vatCorrection", "export", "exported"].any (fun key => ![Lean.Json.null, .bool false].contains (raw.getObjValD key)) then
     throw "Art. 40–41: transaction requires a separate assessment of scope, part-payments or corrections"
-  let issued := raw.getObjValD "invoiceIssuedOn"
-  let received := raw.getObjValD "considerationReceivedOn"
-  let supplied := raw.getObjValD "suppliedOn"
-  let hasInvoice := raw.getObjValD "invoiceIssued"
-  let advance := raw.getObjValD "advancePayment"
+  let issued := raw.getObjValD TaxKernel.K.«invoiceIssuedOn».name
+  let received := raw.getObjValD TaxKernel.K.«considerationReceivedOn».name
+  let supplied := raw.getObjValD TaxKernel.K.«suppliedOn».name
+  let hasInvoice := raw.getObjValD TaxKernel.K.«invoiceIssued».name
+  let advance := raw.getObjValD TaxKernel.K.«advancePayment».name
   if ![Lean.Json.null, .bool true, .bool false].contains hasInvoice || ![Lean.Json.null, .bool true, .bool false].contains advance || (hasInvoice == .bool false && issued != .null) then
     throw "Art. 40: inconsistent invoice or payment facts"
   for date in [issued, received, supplied] do
     if date != .null && !validDate (date.getStr?.toOption.getD "") then throw "Art. 40: invalid seller event date"
   let earlier := fun (first second : Lean.Json) => first != .null && second != .null && decide (first.getStr?.toOption.getD "" < second.getStr?.toOption.getD "")
-  let start := raw.getObjValD "supplyPeriodStart"
-  let finish := raw.getObjValD "supplyPeriodEnd"
-  let bounded := validDate (strField raw "supplyPeriodStart") && validDate (strField raw "supplyPeriodEnd") && !earlier finish start &&
+  let start := raw.getObjValD TaxKernel.K.«supplyPeriodStart».name
+  let finish := raw.getObjValD TaxKernel.K.«supplyPeriodEnd».name
+  let bounded := validDate (TaxKernel.K.«supplyPeriodStart».str raw) && validDate (TaxKernel.K.«supplyPeriodEnd».str raw) && !earlier finish start &&
     (supplied == .null || (!earlier supplied start && !earlier finish supplied))
   let first := if bounded then start else supplied
   let last := if bounded then finish else supplied
@@ -446,7 +455,7 @@ private def saleRecognitionYear (company raw : Lean.Json) (item : Supply) : Exce
     throw "Art. 40: advance conflicts with performance and collection dates"
   let paidDuring := bounded && received != .null && !earlier received first && earlier received last
   if paidDuring && advance == .null && agreed && hasInvoice != .bool false && !earlier received issued &&
-      (issued == .null || (strField raw "invoiceIssuedOn").take 4 != (strField raw "considerationReceivedOn").take 4) then
+      (issued == .null || (TaxKernel.K.«invoiceIssuedOn».str raw).take 4 != (TaxKernel.K.«considerationReceivedOn».str raw).take 4) then
     throw "Art. 26 und 40: annual allocation of the undivided payment during performance not established"
   let prepaid := advance == .bool true || earlier received first
   if prepaid && vat.classOf item.good == .exempt then throw "Art. 40 Abs. 1 Bst. c: tax treatment of advance on exempt supply not determined"
@@ -464,17 +473,17 @@ private def saleInYear (year : Nat) (company raw : Lean.Json) (item : Supply) : 
 
 private def companyAssessment (g : CanonGlobal) : Except String (List Charge) := do
   let prior := priorLiability g
-  let raw := g.raw.getObjValD "company"
-  let sales := arrField raw "sales"
+  let raw := g.raw.getObjValD TaxKernel.K.«company».name
+  let sales := TaxKernel.K.«sales».arr raw
   let assess := fun entity active => (invoiceAssessment entity prior active).mapError (fun msg => "5111 Vorsteuer: " ++ msg)
   if !sales.any saleTimed then return ← assess g false
   let liable := match prior with
     | .determined active _ => active
     | .unknown _ => false
-    | .legacy => boolField raw "vatRegistered" || decide (g.company.turnover > vat.threshold)
+    | .legacy => TaxKernel.K.«vatRegistered».bool raw || decide (g.company.turnover > vat.threshold)
   if !liable then return ← assess g false
   let domestic := fun (record : Lean.Json) => ["country", "residenceCountry", "establishmentCountry"].all fun key => [Lean.Json.null, .str "LI"].contains (record.getObjValD key)
-  if !domestic raw || !domestic g.raw || g.raw.getObjValD "nonResident" == .bool true || ![Lean.Json.null, .str "calendarYear"].contains (raw.getObjValD "liVatTaxPeriod") || !effectiveMethod raw || ["nonResident", "vatGroup", "vatGroupMember"].any (fun key => ![Lean.Json.null, .bool false].contains (raw.getObjValD key)) then
+  if !domestic raw || !domestic g.raw || g.raw.getObjValD TaxKernel.K.«nonResident».name == .bool true || ![Lean.Json.null, .str "calendarYear"].contains (raw.getObjValD TaxKernel.K.«liVatTaxPeriod».name) || !effectiveMethod raw || ["nonResident", "vatGroup", "vatGroupMember"].any (fun key => ![Lean.Json.null, .bool false].contains (raw.getObjValD key)) then
     throw "5111 Umsatzsteuer: Art. 34, 36 und 40: ordinary domestic calendar year not established"
   let mut projected : Array Supply := #[]
   let mut shifted := false
@@ -484,7 +493,7 @@ private def companyAssessment (g : CanonGlobal) : Except String (List Charge) :=
     projected := projected.push (if current then item else { item with net := 0 })
     if !current && item.net != 0 then shifted := true
   if shifted then
-    let rawInputs := arrField raw "inputs"
+    let rawInputs := TaxKernel.K.«inputs».arr raw
     for (item, index) in g.company.inputs.zipIdx do
       if item.net != 0 then
         let value ← (invoiceFraction g.year raw item (rawInputs[index]?.getD .null)).mapError (fun msg => "5111 Vorsteuer: " ++ msg)
@@ -494,7 +503,7 @@ private def companyAssessment (g : CanonGlobal) : Except String (List Charge) :=
   return charges.map fun line => { line with statute := line.statute ++ "; Art. 39–40: Entstehung der Umsatzsteuerschuld" }
 
 private def hasChange (invoice : Lean.Json) : Bool :=
-  let value := invoice.getObjValD "considerationCorrections"
+  let value := invoice.getObjValD TaxKernel.K.«considerationCorrections».name
   value != .null && value != .arr #[]
 
 private def changeAmount (raw : Lean.Json) (key : String) : Except String Int := do
@@ -514,31 +523,31 @@ private def plantPriceChange (raw doc : Lean.Json) (corrected : Int) : Except St
     if doc.getObjValD key != .null && doc.getObjValD key != raw.getObjValD key then throw missing
   for key in ["supplierCountry", "placeOfSupply", "supplyCountry"] do
     if ![Lean.Json.null, .str "LI"].contains (doc.getObjValD key) then throw missing
-  if ![Lean.Json.null, .bool true].contains (doc.getObjValD "supplierVatLiable") ||
+  if ![Lean.Json.null, .bool true].contains (doc.getObjValD TaxKernel.K.«supplierVatLiable».name) ||
       ["ownProduction", "export", "exported", "serviceOnly", "artificial", "imported", "reverseCharge", "fictitiousInputVat", "vatCorrection", "vatNotificationProcedure"].any (fun key => !neutral doc key) then throw missing
-  if ["vatNotificationProcedure", "selfBilledCreditNote"].any (fun key => !neutral raw key) || raw.getObjValD "revokingInvoiceDocument" != .null then throw missing
-  if doc.getObjValD "correctedInvoicedAmount" != .null then
+  if ["vatNotificationProcedure", "selfBilledCreditNote"].any (fun key => !neutral raw key) || raw.getObjValD TaxKernel.K.«revokingInvoiceDocument».name != .null then throw missing
+  if doc.getObjValD TaxKernel.K.«correctedInvoicedAmount».name != .null then
     if (← changeAmount doc "correctedInvoicedAmount") != corrected + (← changeAmount doc "correctedDomesticVat") then throw missing
-  if doc.getObjValD "businessUseBp" != .null then
+  if doc.getObjValD TaxKernel.K.«businessUseBp».name != .null then
     if (← invoiceShare doc "businessUseBp") != some ((← invoiceShare raw "businessUseBp").getD 10000) then throw missing
-  let combined := raw.getObjValD "combinedWithStandardService" == .bool true
-  if ![Lean.Json.null, .bool combined].contains (doc.getObjValD "combinedWithStandardService") then throw missing
-  let separate := doc.getObjValD "separatelyInvoiced"
+  let combined := raw.getObjValD TaxKernel.K.«combinedWithStandardService».name == .bool true
+  if ![Lean.Json.null, .bool combined].contains (doc.getObjValD TaxKernel.K.«combinedWithStandardService».name) then throw missing
+  let separate := doc.getObjValD TaxKernel.K.«separatelyInvoiced».name
   if ![Lean.Json.null, .bool true, .bool false].contains separate || (combined && separate == .bool false) then throw missing
-  if doc.getObjValD "separatelyInvoicedPlantAmount" != .null then
+  if doc.getObjValD TaxKernel.K.«separatelyInvoicedPlantAmount».name != .null then
     if separate == .bool false || (← changeAmount doc "separatelyInvoicedPlantAmount") != corrected then throw missing
 
 private def invoiceChange (year : Nat) (company raw doc : Lean.Json) (sale : Bool) (item : Supply) : Except String (Int × Int) := do
   let neutral := fun (record : Lean.Json) (key : String) => [Lean.Json.null, .bool false].contains (record.getObjValD key)
-  let method := company.getObjValD "liVatAccountingBasis"
+  let method := company.getObjValD TaxKernel.K.«liVatAccountingBasis».name
   let agreed := method == .null || method == .str "agreed"
-  let actualMethod := raw.getObjValD "liVatAccountingBasis"
+  let actualMethod := raw.getObjValD TaxKernel.K.«liVatAccountingBasis».name
   if !(agreed || method == .str "authorisedCash") || !(actualMethod == .null || actualMethod == (if agreed then .str "agreed" else method)) then
     throw "Art. 39: accounting basis of original and change not established"
-  if doc.getObjValD "correctedInvoiceDelivered" != .bool true || ![Lean.Json.null, .str "considerationChange"].contains (doc.getObjValD "kind") ||
+  if doc.getObjValD TaxKernel.K.«correctedInvoiceDelivered».name != .bool true || ![Lean.Json.null, .str "considerationChange"].contains (doc.getObjValD TaxKernel.K.«kind».name) ||
       ["reversal", "originalInvoiceError", "changeOfUse", "partialSettlement"].any (fun key => !neutral doc key) ||
       ["advancePayment", "invoiceInstalments", "considerationPartial", "reverseCharge", "fictitiousInputVat", "imported", "vatCorrection", "export", "exported"].any (fun key => !neutral raw key) ||
-      ![Lean.Json.null, .bool true].contains (raw.getObjValD "invoiceIssued") || ![Lean.Json.null, .bool true].contains (raw.getObjValD "invoicePaidInFull") ||
+      ![Lean.Json.null, .bool true].contains (raw.getObjValD TaxKernel.K.«invoiceIssued».name) || ![Lean.Json.null, .bool true].contains (raw.getObjValD TaxKernel.K.«invoicePaidInFull».name) ||
       ["supplyCountry", "placeOfSupply"].any (fun key => ![Lean.Json.null, .str "LI"].contains (raw.getObjValD key)) || item.exported then
     throw "Art. 27–31 und 41: ordinary domestic price change, unchanged use and delivered document not established"
   let issued ← changeDay raw (if sale then "invoiceIssuedOn" else "invoiceReceivedOn")
@@ -563,10 +572,10 @@ private def invoiceChange (year : Nat) (company raw doc : Lean.Json) (sale : Boo
     let initial ← producerAmount item raw share
     let some part := share | throw unknown
     if item.net ≤ 0 || (← changeAmount doc "originalNet") != item.net || (← changeAmount doc "correctedDomesticVat") != 0 then throw unknown
-    if doc.getObjValD "originalDomesticVat" != .null then
+    if doc.getObjValD TaxKernel.K.«originalDomesticVat».name != .null then
       if (← changeAmount doc "originalDomesticVat") != 0 then throw unknown
     let corrected ← changeAmount doc "correctedNet"
-    if doc.getObjValD "correctedInvoicedAmount" != .null then
+    if doc.getObjValD TaxKernel.K.«correctedInvoicedAmount».name != .null then
       if (← changeAmount doc "correctedInvoicedAmount") != corrected then throw unknown
     let finalCredit := corrected * 26 * part
     if initial % 10000000 != 0 || finalCredit % 10000000 != 0 ||
@@ -580,20 +589,20 @@ private def invoiceChange (year : Nat) (company raw doc : Lean.Json) (sale : Boo
   let stated ← changeAmount doc "correctedDomesticVat"
   if plantDelivery raw then
     plantPriceChange raw doc corrected
-    if ![Lean.Json.null, if agreed then .str "agreed" else .str "authorisedCash"].contains (doc.getObjValD "liVatAccountingBasis") then throw "Art. 39 und 41: accounting basis of revised plant invoice not established"
+    if ![Lean.Json.null, if agreed then .str "agreed" else .str "authorisedCash"].contains (doc.getObjValD TaxKernel.K.«liVatAccountingBasis».name) then throw "Art. 39 und 41: accounting basis of revised plant invoice not established"
   let rate := (if reducedProduct raw then productVat else vat).rateOf item.good
   if original != item.net || original != (← changeAmount raw "net") || original ≤ 0 || rate ≤ 0 || (original * rate) % BP != 0 || corrected * rate != stated * BP then
     throw "Art. 24–25 und 41: original base, rate or evidenced whole-franc invoice tax does not reconcile"
   let initial := original * rate / BP
   let delta := stated - initial
-  if doc.getObjValD "originalDomesticVat" != .null then
+  if doc.getObjValD TaxKernel.K.«originalDomesticVat».name != .null then
     if (← changeAmount doc "originalDomesticVat") != initial then throw "Art. 27 und 41: originally assessed invoice tax does not reconcile"
   if plantDelivery raw then
-    if raw.getObjValD "invoicedAmount" != .null then
+    if raw.getObjValD TaxKernel.K.«invoicedAmount».name != .null then
       if (← changeAmount raw "invoicedAmount") != original + initial then throw "Art. 24 und 41: original gross plant invoice does not reconcile"
-    if raw.getObjValD "invoicedDomesticVat" != .null then
+    if raw.getObjValD TaxKernel.K.«invoicedDomesticVat».name != .null then
       if (← changeAmount raw "invoicedDomesticVat") != initial then throw "Art. 25, 27 und 41: original stated tax differs from the ordinary plant invoice"
-      if sale && (![Lean.Json.null, .bool true].contains (raw.getObjValD "registeredAtIssue") || company.getObjValD "vatRegistered" != .bool true) then throw "Art. 27 und 41: registration on the original plant invoice not established"
+      if sale && (![Lean.Json.null, .bool true].contains (raw.getObjValD TaxKernel.K.«registeredAtIssue».name) || company.getObjValD TaxKernel.K.«vatRegistered».name != .bool true) then throw "Art. 27 und 41: registration on the original plant invoice not established"
   if sale then return (if current then (corrected - original, delta) else (0, 0))
   let eligible ← invoiceShare raw "liVatDeductibleUseBp"
   let business ← invoiceShare raw "businessUseBp"
@@ -605,14 +614,14 @@ private def invoiceChange (year : Nat) (company raw doc : Lean.Json) (sale : Boo
   if share != 0 then
     if (← changeAmount raw "liDomesticInputVatPaid") != initial then throw "Art. 28 und 41: paid original input tax does not reconcile"
   if (initial * share) % BP != 0 || (stated * share) % BP != 0 then throw "Art. 41: partial-franc input adjustment not determined"
-  if doc.getObjValD "originalInputCreditClaimed" != .null then
+  if doc.getObjValD TaxKernel.K.«originalInputCreditClaimed».name != .null then
     if (← changeAmount doc "originalInputCreditClaimed") != initial * share / BP then throw "Art. 28 und 41: actual original input credit differs from the reconstructed invoice history"
   return (0, if current then delta * share / BP else 0)
 
 private def adjustedVat (g : CanonGlobal) : Except String (List Charge) := do
-  let company := g.raw.getObjValD "company"
-  let sales := arrField company "sales"
-  let inputs := arrField company "inputs"
+  let company := g.raw.getObjValD TaxKernel.K.«company».name
+  let sales := TaxKernel.K.«sales».arr company
+  let inputs := TaxKernel.K.«inputs».arr company
   if !(sales.any hasChange || inputs.any hasChange) then return ← companyAssessment g
   let problem := "5111 Entgeltkorrektur: "
   let neutral := fun key => [Lean.Json.null, .bool false].contains (company.getObjValD key)
@@ -620,9 +629,9 @@ private def adjustedVat (g : CanonGlobal) : Except String (List Charge) := do
   let active := match priorLiability g with
     | .determined liable _ => liable
     | .unknown _ => false
-    | .legacy => boolField company "vatRegistered" || decide (g.company.turnover > vat.threshold)
-  if !active || !domestic company || !domestic g.raw || g.raw.getObjValD "nonResident" == .bool true || ![Lean.Json.null, .str "calendarYear"].contains (company.getObjValD "liVatTaxPeriod") ||
-      !effectiveMethod company || ![Lean.Json.null, .bool false, .num 0].contains (company.getObjValD "vatSubsidyReduction") ||
+    | .legacy => TaxKernel.K.«vatRegistered».bool company || decide (g.company.turnover > vat.threshold)
+  if !active || !domestic company || !domestic g.raw || g.raw.getObjValD TaxKernel.K.«nonResident».name == .bool true || ![Lean.Json.null, .str "calendarYear"].contains (company.getObjValD TaxKernel.K.«liVatTaxPeriod».name) ||
+      !effectiveMethod company || ![Lean.Json.null, .bool false, .num 0].contains (company.getObjValD TaxKernel.K.«vatSubsidyReduction».name) ||
       ["nonResident", "vatGroup", "vatGroupMember", "vatRegistrationChanged", "vatMethodChanged"].any (fun key => !neutral key) then
     throw (problem ++ "Art. 28, 34, 36 und 41: continuing ordinary domestic assessment not established")
   let mut base : Int := 0
@@ -632,13 +641,13 @@ private def adjustedVat (g : CanonGlobal) : Except String (List Charge) := do
   for (sale, entries, items) in [(true, sales, g.company.sales), (false, inputs, g.company.inputs)] do
     for (invoice, index) in entries.zipIdx do
       if !hasChange invoice then continue
-      let invoiceId := strField invoice "invoiceId"
-      let some docs := (invoice.getObjValD "considerationCorrections").getArr?.toOption | throw (problem ++ "Art. 41: document list required")
-      if invoiceId.isEmpty || (entries.filter (fun entry => strField entry "invoiceId" == invoiceId)).size != 1 || docs.size != 1 then
+      let invoiceId := TaxKernel.K.«invoiceId».str invoice
+      let some docs := (invoice.getObjValD TaxKernel.K.«considerationCorrections».name).getArr?.toOption | throw (problem ++ "Art. 41: document list required")
+      if invoiceId.isEmpty || (entries.filter (fun entry => TaxKernel.K.«invoiceId».str entry == invoiceId)).size != 1 || docs.size != 1 then
         throw (problem ++ "Art. 41: unique original invoice and single subsequent document not established")
       let doc := docs[0]?.getD .null
-      let docId := strField doc "documentId"
-      if strField doc "originalInvoiceId" != invoiceId || (doc.getObjValD "documentId" != .null && (docId.isEmpty || seen.contains (sale, docId))) then
+      let docId := TaxKernel.K.«documentId».str doc
+      if TaxKernel.K.«originalInvoiceId».str doc != invoiceId || (doc.getObjValD TaxKernel.K.«documentId».name != .null && (docId.isEmpty || seen.contains (sale, docId))) then
         throw (problem ++ "Art. 41: conflicting or duplicate document reference")
       if !docId.isEmpty then seen := (sale, docId) :: seen
       let some item := items[index]? | throw (problem ++ "Art. 41: original supply not found")
@@ -660,11 +669,11 @@ private def statedFrancs (value : Lean.Json) : Except String Int := do
   return Int.ofNat amount
 
 private def statedRelief (invoice : Lean.Json) (ordinary stated : Int) (year : Nat) : Except String Bool := do
-  let result := invoice.getObjValD "noRevenueLossEstablished"
+  let result := invoice.getObjValD TaxKernel.K.«noRevenueLossEstablished».name
   if ![Lean.Json.null, .bool false, .bool true].contains result then throw "Art. 27 Abs. 2: no-loss finding not established"
   if result == .bool true then return true
-  let claimed := invoice.getObjValD "recipientFinalInputVatClaimed"
-  let returned := invoice.getObjValD "recipientInputVatRepaidToState"
+  let claimed := invoice.getObjValD TaxKernel.K.«recipientFinalInputVatClaimed».name
+  let returned := invoice.getObjValD TaxKernel.K.«recipientInputVatRepaidToState».name
   let mut partialReturn := false
   if claimed != .null then
     let amount ← statedFrancs claimed
@@ -673,49 +682,49 @@ private def statedRelief (invoice : Lean.Json) (ordinary stated : Int) (year : N
     if amount == repaid then return true
     partialReturn := repaid > 0
   else if returned != .null then throw "Art. 27 Abs. 2 Bst. b: original recipient claim not established"
-  let correction := invoice.getObjValD "revokingInvoiceDocument"
+  let correction := invoice.getObjValD TaxKernel.K.«revokingInvoiceDocument».name
   if correction != .null then
-    let date := strField correction "receivedOn"
-    let issued := strField invoice "invoiceIssuedOn"
-    if (strField invoice "invoiceId").isEmpty || strField correction "originalInvoiceId" != strField invoice "invoiceId" ||
-        correction.getObjValD "revokesOriginal" != .bool true || correction.getObjValD "commerciallyPermitted" != .bool true ||
+    let date := TaxKernel.K.«receivedOn».str correction
+    let issued := TaxKernel.K.«invoiceIssuedOn».str invoice
+    if (TaxKernel.K.«invoiceId».str invoice).isEmpty || TaxKernel.K.«originalInvoiceId».str correction != TaxKernel.K.«invoiceId».str invoice ||
+        correction.getObjValD TaxKernel.K.«revokesOriginal».name != .bool true || correction.getObjValD TaxKernel.K.«commerciallyPermitted».name != .bool true ||
         !validDate issued || !validDate date || date < issued || (date.take 4).toString.toNat? != some year then
       throw "Art. 27 Abs. 4: effect of revocation, delivery or reporting period not determined"
-    if (← statedFrancs (correction.getObjValD "replacementDomesticVat")) != ordinary then throw "Art. 27 Abs. 4: replacement invoice tax does not reconcile"
+    if (← statedFrancs (correction.getObjValD TaxKernel.K.«replacementDomesticVat».name)) != ordinary then throw "Art. 27 Abs. 4: replacement invoice tax does not reconcile"
     return true
   if partialReturn then throw "Art. 27 Abs. 2 Bst. b: remaining revenue loss on partial repayment not established"
   return false
 
 private def statedExcess (g : CanonGlobal) (company invoice : Lean.Json) (item : Supply) : Except String Int := do
-  let stated ← statedFrancs (invoice.getObjValD "invoicedDomesticVat")
+  let stated ← statedFrancs (invoice.getObjValD TaxKernel.K.«invoicedDomesticVat».name)
   if stated == 0 || (retailPlant invoice && hasChange invoice) then return 0
   let domestic := fun (raw : Lean.Json) => ["country", "residenceCountry", "establishmentCountry"].all fun key => [Lean.Json.null, .str "LI"].contains (raw.getObjValD key)
   let neutral := fun (raw : Lean.Json) (key : String) => [Lean.Json.null, .bool false].contains (raw.getObjValD key)
-  if !domestic company || !domestic g.raw || g.raw.getObjValD "nonResident" == .bool true || !effectiveMethod company ||
-      ![Lean.Json.null, .str "calendarYear"].contains (company.getObjValD "liVatTaxPeriod") || ![Lean.Json.null, .str "agreed", .str "authorisedCash"].contains (company.getObjValD "liVatAccountingBasis") || ["nonResident", "vatGroup", "vatGroupMember", "vatNotificationProcedure", "vatRegistrationChanged"].any (fun key => !neutral company key) ||
+  if !domestic company || !domestic g.raw || g.raw.getObjValD TaxKernel.K.«nonResident».name == .bool true || !effectiveMethod company ||
+      ![Lean.Json.null, .str "calendarYear"].contains (company.getObjValD TaxKernel.K.«liVatTaxPeriod».name) || ![Lean.Json.null, .str "agreed", .str "authorisedCash"].contains (company.getObjValD TaxKernel.K.«liVatAccountingBasis».name) || ["nonResident", "vatGroup", "vatGroupMember", "vatNotificationProcedure", "vatRegistrationChanged"].any (fun key => !neutral company key) ||
       item.exported || item.net < 0 || ["placeOfSupply", "supplyCountry"].any (fun key => ![Lean.Json.null, .str "LI"].contains (invoice.getObjValD key)) ||
       ["selfBilledCreditNote", "invoiceInstalments", "considerationPartial", "advancePayment", "reverseCharge", "imported", "export", "exported", "vatNotificationProcedure"].any (fun key => !neutral invoice key) ||
-      ![Lean.Json.null, .bool true].contains (invoice.getObjValD "invoiceIssued") || hasChange invoice then
+      ![Lean.Json.null, .bool true].contains (invoice.getObjValD TaxKernel.K.«invoiceIssued».name) || hasChange invoice then
     throw "Art. 27: ordinary domestic seller invoice and unchanged registration required"
-  let issued := invoice.getObjValD "invoiceIssuedOn"
-  let paid := invoice.getObjValD "considerationReceivedOn"
+  let issued := invoice.getObjValD TaxKernel.K.«invoiceIssuedOn».name
+  let paid := invoice.getObjValD TaxKernel.K.«considerationReceivedOn».name
   if issued != .null || paid != .null then
-    let issue := strField invoice "invoiceIssuedOn"
-    let receipt := strField invoice "considerationReceivedOn"
+    let issue := TaxKernel.K.«invoiceIssuedOn».str invoice
+    let receipt := TaxKernel.K.«considerationReceivedOn».str invoice
     if !validDate issue || !validDate receipt || issue.take 4 != receipt.take 4 then throw "Art. 27 und 40: original statement and collection period not established"
     if (issue.take 4).toString.toNat? != some g.year then return 0
   currentRatePeriod invoice
-  let registered := company.getObjValD "vatRegistered"
-  if invoice.getObjValD "registeredAtIssue" != .null && invoice.getObjValD "registeredAtIssue" != registered then throw "Art. 27: original registration at time of issue not established"
+  let registered := company.getObjValD TaxKernel.K.«vatRegistered».name
+  if invoice.getObjValD TaxKernel.K.«registeredAtIssue».name != .null && invoice.getObjValD TaxKernel.K.«registeredAtIssue».name != registered then throw "Art. 27: original registration at time of issue not established"
   let rate := (if reducedProduct invoice then productVat else vat).rateOf item.good
-  if registered != .bool true && company.getObjValD "liPriorWorldwideQualifyingTurnover" == .null && [Lean.Json.null, .bool false].contains registered && g.company.sales.length == 1 && g.company.inputs.isEmpty then
-    if item.net != (← statedFrancs (invoice.getObjValD "net")) || (item.net * rate) % BP != 0 then throw "Art. 25 und 27: ordinary invoice value not established"
+  if registered != .bool true && company.getObjValD TaxKernel.K.«liPriorWorldwideQualifyingTurnover».name == .null && [Lean.Json.null, .bool false].contains registered && g.company.sales.length == 1 && g.company.inputs.isEmpty then
+    if item.net != (← statedFrancs (invoice.getObjValD TaxKernel.K.«net».name)) || (item.net * rate) % BP != 0 then throw "Art. 25 und 27: ordinary invoice value not established"
     let tariff := item.net * rate / BP
-    if stated ≥ tariff && invoice.getObjValD "revokingInvoiceDocument" == .null then
+    if stated ≥ tariff && invoice.getObjValD TaxKernel.K.«revokingInvoiceDocument».name == .null then
       let relief ← statedRelief invoice tariff stated g.year
       if !relief then return stated - (if g.company.turnover > vat.threshold then tariff else 0)
   let ordinary ← if registered == .bool true then do
-      if item.net != (← statedFrancs (invoice.getObjValD "net")) || (item.net * rate) % BP != 0 then throw "Art. 25 und 27: ordinary invoice tax requires separate valuation"
+      if item.net != (← statedFrancs (invoice.getObjValD TaxKernel.K.«net».name)) || (item.net * rate) % BP != 0 then throw "Art. 25 und 27: ordinary invoice tax requires separate valuation"
       pure (item.net * rate / BP)
     else match priorLiability g with
     | .determined false _ => pure 0
@@ -725,15 +734,15 @@ private def statedExcess (g : CanonGlobal) (company invoice : Lean.Json) (item :
   return stated - ordinary
 
 private def withStatedVat (g : CanonGlobal) : Except String (List Charge) := do
-  let company := g.raw.getObjValD "company"
-  let sales := arrField company "sales"
+  let company := g.raw.getObjValD TaxKernel.K.«company».name
+  let sales := TaxKernel.K.«sales».arr company
   let lines ← adjustedVat g
-  if !sales.any (fun invoice => invoice.getObjValD "invoicedDomesticVat" != .null) then return lines
+  if !sales.any (fun invoice => invoice.getObjValD TaxKernel.K.«invoicedDomesticVat».name != .null) then return lines
   let mut excess : Int := 0
   for (invoice, index) in sales.zipIdx do
-    if invoice.getObjValD "invoicedDomesticVat" == .null then continue
-    let id := strField invoice "invoiceId"
-    if !id.isEmpty && (sales.filter (fun other => strField other "invoiceId" == id)).size != 1 then throw "5111 Steuerausweis: Art. 27: unique original invoice not established"
+    if invoice.getObjValD TaxKernel.K.«invoicedDomesticVat».name == .null then continue
+    let id := TaxKernel.K.«invoiceId».str invoice
+    if !id.isEmpty && (sales.filter (fun other => TaxKernel.K.«invoiceId».str other == id)).size != 1 then throw "5111 Steuerausweis: Art. 27: unique original invoice not established"
     let some item := g.company.sales[index]? | throw "5111 Steuerausweis: Art. 27: corresponding supply not established"
     let addition ← (statedExcess g company invoice item).mapError ("5111 Steuerausweis: " ++ ·)
     excess := excess + addition
@@ -742,19 +751,19 @@ private def withStatedVat (g : CanonGlobal) : Except String (List Charge) := do
   return [{ line with gross := line.gross + excess, due := line.due + excess, statute := line.statute ++ "; MWSTG Art. 27 Abs. 1–4: ausgewiesene Inlandsteuer" }]
 
 private def linkedPerformance (g : CanonGlobal) : Except String CanonGlobal := do
-  let mut company := g.raw.getObjValD "company"
+  let mut company := g.raw.getObjValD TaxKernel.K.«company».name
   let fields := ["suppliedOn", "supplyPeriodStart", "supplyPeriodEnd"]
   for streamKey in ["sales", "inputs"] do
     let original := arrField company streamKey
     let mut entries := original
     for (invoice, index) in original.zipIdx do
-      let docs := arrField invoice "considerationCorrections"
+      let docs := TaxKernel.K.«considerationCorrections».arr invoice
       if docs.size != 1 then continue
       let doc := docs[0]?.getD .null
       if !fields.any (fun key => doc.getObjValD key != .null) then continue
-      let sourceId := strField invoice "invoiceId"
-      if sourceId.isEmpty || strField doc "originalInvoiceId" != sourceId || doc.getObjValD "correctedInvoiceDelivered" != .bool true ||
-          ![Lean.Json.null, .str "considerationChange"].contains (doc.getObjValD "kind") then continue
+      let sourceId := TaxKernel.K.«invoiceId».str invoice
+      if sourceId.isEmpty || TaxKernel.K.«originalInvoiceId».str doc != sourceId || doc.getObjValD TaxKernel.K.«correctedInvoiceDelivered».name != .bool true ||
+          ![Lean.Json.null, .str "considerationChange"].contains (doc.getObjValD TaxKernel.K.«kind».name) then continue
       let mut record := invoice
       for key in fields do
         let value := doc.getObjValD key
@@ -764,45 +773,45 @@ private def linkedPerformance (g : CanonGlobal) : Except String CanonGlobal := d
         if prior == .null then record := record.setObjVal! key value
       if record != invoice then entries := entries.set! index record
     if entries != original then company := company.setObjVal! streamKey (.arr entries)
-  if company == g.raw.getObjValD "company" then return g
-  return { g with raw := g.raw.setObjVal! "company" company }
+  if company == g.raw.getObjValD TaxKernel.K.«company».name then return g
+  return { g with raw := g.raw.setObjVal! TaxKernel.K.«company».name company }
 
 private def returnAuthority (g : CanonGlobal) : Except String Unit := do
-  for party in [g.raw, g.raw.getObjValD "company"] do
+  for party in [g.raw, g.raw.getObjValD TaxKernel.K.«company».name] do
     if ["country", "residenceCountry", "establishmentCountry", "vatAssessmentCountry"].any (fun key => !domesticPlace (party.getObjValD key) false) ||
         ["vatGroup", "vatGroupMember", "nonResident"].any (fun key => ![Lean.Json.null, .bool false].contains (party.getObjValD key)) then
       throw "5111 Vereinbarung Art. 5: ordinary assessment by the Liechtenstein authority not established"
 
 private def sellerSite (g : CanonGlobal) (record : Lean.Json) (item : Supply) : Except String Supply := do
-  if !statedSite record || (item.net == 0 && record.getObjValD "invoicedDomesticVat" == .null && !hasChange record) then return item
-  let company := g.raw.getObjValD "company"
+  if !statedSite record || (item.net == 0 && record.getObjValD TaxKernel.K.«invoicedDomesticVat».name == .null && !hasChange record) then return item
+  let company := g.raw.getObjValD TaxKernel.K.«company».name
   returnAuthority g
-  if !domesticPlace (record.getObjValD "supplierCountry") false || !domesticPlace (record.getObjValD "vatAssessmentCountry") false ||
-      (record.getObjValD "supplierVatLiable" == .bool false && boolField company "vatRegistered") then
+  if !domesticPlace (record.getObjValD TaxKernel.K.«supplierCountry».name) false || !domesticPlace (record.getObjValD TaxKernel.K.«vatAssessmentCountry».name) false ||
+      (record.getObjValD TaxKernel.K.«supplierVatLiable».name == .bool false && TaxKernel.K.«vatRegistered».bool company) then
     throw "5111 Art. 18 und Vereinbarung Art. 5: identity or ordinary tax status of the LI seller not established"
   let ordinaryLi := ["placeOfSupply", "supplyCountry"].all (fun key => domesticPlace (record.getObjValD key) false) &&
     ["supplyValley", "supplyMunicipality"].all (fun key => record.getObjValD key == .null)
   if ordinaryLi then return item
-  if hasChange record || record.getObjValD "invoicedDomesticVat" != .null then
+  if hasChange record || record.getObjValD TaxKernel.K.«invoicedDomesticVat».name != .null then
     throw "5111 Art. 27 und 41: invoice liability or correction for the stated territory requires separate assessment"
   match priorLiability g with
   | .determined false _ => return item
   | _ => pure ()
   if !effectiveMethod company then throw "5111 Art. 36–37: special accounting in the stated territory not determined"
   let active ← ordinarySupplySite record
-  if active && (arrField company "inputs").any (fun source => !statedSite source && ["reverseCharge", "imported"].any (fun key => ![Lean.Json.null, .bool false].contains (source.getObjValD key))) then
+  if active && (TaxKernel.K.«inputs».arr company).any (fun source => !statedSite source && ["reverseCharge", "imported"].any (fun key => ![Lean.Json.null, .bool false].contains (source.getObjValD key))) then
     throw "5111 Art. 28–30: territorial input entitlement and allocation for the sales not established"
   if active then return item
-  if !boolField company "vatRegistered" then throw "5111 Art. 10–14: registration and treatment of the valley transaction not established"
+  if !TaxKernel.K.«vatRegistered».bool company then throw "5111 Art. 10–14: registration and treatment of the valley transaction not established"
   return { item with net := 0 }
 
 private def mealAssessment (g : CanonGlobal) : Except String (List Charge) := do
   let g ← linkedPerformance g
   let co := g.company
-  let raw := g.raw.getObjValD "company"
-  let authorityFacts := [g.raw, raw].any fun party => party.getObjValD "vatAssessmentCountry" != .null ||
+  let raw := g.raw.getObjValD TaxKernel.K.«company».name
+  let authorityFacts := [g.raw, raw].any fun party => party.getObjValD TaxKernel.K.«vatAssessmentCountry».name != .null ||
     ["country", "residenceCountry", "establishmentCountry"].any (fun key => !domesticPlace (party.getObjValD key) false) ||
-    ![Lean.Json.null, .bool false].contains (party.getObjValD "nonResident")
+    ![Lean.Json.null, .bool false].contains (party.getObjValD TaxKernel.K.«nonResident».name)
   if authorityFacts && !(co.sales.isEmpty && co.inputs.isEmpty) then returnAuthority g
   let classify := fun (items : List Supply) (entries : Array Lean.Json) (sale : Bool) => items.zipIdx.mapM fun (item, index) => do
     let record := entries[index]?.getD .null
@@ -811,8 +820,8 @@ private def mealAssessment (g : CanonGlobal) : Except String (List Charge) := do
     if plantDelivery record || unresolvedPlant record then
       let validParty := fun (party : Lean.Json) => ["country", "residenceCountry", "establishmentCountry"].all (fun key => [Lean.Json.null, .str "LI"].contains (party.getObjValD key)) &&
         ["nonResident", "vatGroup", "vatGroupMember"].all (fun key => [Lean.Json.null, .bool false].contains (party.getObjValD key))
-      if !validParty raw || !validParty g.raw || !effectiveMethod raw || (sale && ![Lean.Json.null, .bool false].contains (raw.getObjValD "ownProduction")) ||
-          (sale && ["farmer", "forester", "horticulturalGrower"].contains (strField raw "supplierActivity") && raw.getObjValD "ownProduction" != .bool false) then
+      if !validParty raw || !validParty g.raw || !effectiveMethod raw || (sale && ![Lean.Json.null, .bool false].contains (raw.getObjValD TaxKernel.K.«ownProduction».name)) ||
+          (sale && ["farmer", "forester", "horticulturalGrower"].contains (TaxKernel.K.«supplierActivity».str raw) && raw.getObjValD TaxKernel.K.«ownProduction».name != .bool false) then
         throw "5111 Art. 18, 21, 25 und 41: ordinary domestic retailer, original price and treatment of the supply not established"
     if !mealFact item.good record && !plantDelivery record && !unresolvedPlant record then return item
     if !effectiveMethod raw || ["vatGroup", "vatGroupMember", "nonResident"].any (fun key => ![Lean.Json.null, .bool false].contains (raw.getObjValD key)) then
@@ -820,25 +829,25 @@ private def mealAssessment (g : CanonGlobal) : Except String (List Charge) := do
     match mealClass item.good record (statedSite record) with
     | .ok good => return { item with good }
     | .error reason =>
-      if !hasChange record && record.getObjValD "invoicedDomesticVat" == .null then
-        if item.net == 0 || (!sale && ((record.getObjValD "liVatDeductibleUseBp").getNat?.toOption == some 0 || (record.getObjValD "businessUseBp").getNat?.toOption == some 0)) then return item
+      if !hasChange record && record.getObjValD TaxKernel.K.«invoicedDomesticVat».name == .null then
+        if item.net == 0 || (!sale && ((record.getObjValD TaxKernel.K.«liVatDeductibleUseBp».name).getNat?.toOption == some 0 || (record.getObjValD TaxKernel.K.«businessUseBp».name).getNat?.toOption == some 0)) then return item
         if sale && saleTimed record then
           if (saleInYear g.year raw record item).toOption == some false then return item
         if !sale && invoiceTimed raw record then
           if (invoiceInYear g.year raw record).toOption == some false then return item
         if let .determined false _ := priorLiability g then return item
       throw reason
-  let sales ← classify co.sales (arrField raw "sales") true
-  let inputs ← classify co.inputs (arrField raw "inputs") false
+  let sales ← classify co.sales (TaxKernel.K.«sales».arr raw) true
+  let inputs ← classify co.inputs (TaxKernel.K.«inputs».arr raw) false
   if (co.sales.zip sales).any (fun (original, assessed) => original.net != assessed.net) && inputs.any (fun item => item.net != 0) then
     let unresolved := "5111 Art. 28–30: territorial input entitlement and allocation for the sales not established"
     if ["vatRegistrationChanged", "vatMethodChanged"].any (fun key => ![Lean.Json.null, .bool false].contains (raw.getObjValD key)) then throw unresolved
-    let invoices := arrField raw "inputs"
+    let invoices := TaxKernel.K.«inputs».arr raw
     for (item, index) in inputs.zipIdx do
       let invoice := invoices[index]?.getD .null
       if hasChange invoice || producerFacts invoice || item.net < 0 then throw unresolved
       if item.net != 0 then
-        if !statedSite invoice && (invoice.getObjValD "invoicedDomesticVat" != .null || ![Lean.Json.null, .bool true].contains (invoice.getObjValD "supplierVatLiable")) then throw unresolved
+        if !statedSite invoice && (invoice.getObjValD TaxKernel.K.«invoicedDomesticVat».name != .null || ![Lean.Json.null, .bool true].contains (invoice.getObjValD TaxKernel.K.«supplierVatLiable».name)) then throw unresolved
         let fraction ← (invoiceFraction g.year raw item invoice).mapError (fun msg => "5111 Vorsteuer: " ++ msg)
         if fraction.isNone then throw unresolved
   let lines ← withStatedVat { g with company := { co with sales, inputs } }
@@ -846,8 +855,8 @@ private def mealAssessment (g : CanonGlobal) : Except String (List Charge) := do
     let taxableSales := sales.any fun item => item.net > 0 && !item.exported && vat.classOf item.good != .exempt
     if taxableSales || lines.any (fun line => line.due != 0) then
       throw "5111 Art. 36–37: ordinary input/output accounting does not establish the amount under the stated method; applicable approved rates and consideration not established"
-  let records := arrField raw "sales" ++ arrField raw "inputs"
-  let shared := records.filter fun record => ["placeOfSupply", "supplyCountry"].any (fun key => record.getObjValD key == .str "CH") || record.getObjValD "supplyValley" != .null
+  let records := TaxKernel.K.«sales».arr raw ++ TaxKernel.K.«inputs».arr raw
+  let shared := records.filter fun record => ["placeOfSupply", "supplyCountry"].any (fun key => record.getObjValD key == .str "CH") || record.getObjValD TaxKernel.K.«supplyValley».name != .null
   if shared.isEmpty then return lines
   return lines.map fun line => { line with statute := line.statute ++ "; Vereinbarung Art. 2 und 5; CH-MWSTG Art. 4 (gemeinsames Anwendungsgebiet)" ++
     (if shared.any (retailPlantAt true) && !line.statute.contains plantStatute then plantStatute else "") }
@@ -873,8 +882,9 @@ def notes : List String := ["LI 5111: Lilex Fassung 01.01.2025 (valid to 31.12.2
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the act's structure (EU/EEA standard exemptions), not quoted item by item"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Mineralölsteuer, Tabaksteuer, Biersteuer under the customs treaty with Switzerland (Swiss acts; not read)) not modelled"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Mineralölsteuer, Tabaksteuer, Biersteuer under the customs treaty with Switzerland (Swiss acts; not read)) not modelled in this pass"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 10810 } == 810
 #guard vat.embedded { good := .food, amount := 10260 } == 260
 #guard vat.embedded { good := .hotels, amount := 10380 } == 380

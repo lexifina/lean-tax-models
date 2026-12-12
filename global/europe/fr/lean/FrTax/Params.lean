@@ -7,7 +7,7 @@ Two income years are modelled: **2024** (taxed in 2025; text as amended by loi n
 2025, de finances pour 2025) and **2025** (taxed in 2026; text as amended by loi n° 2026-103 du 19 février
 2026, de finances pour 2026). Each amount is copied from the article that fixes it, in its version in force
 for that year (france-law history, files `codes/code-general-des-impots-cgi/<art>.md` at the commit named
-).
+in `law/<year>/<art>.md.src`).
 
 Where an article prints last year's amount and an indexation rule instead of this year's amount
 (art. 83, 3° for the salary allowance; art. 158, 5, a for the pension allowance), the amount here is the

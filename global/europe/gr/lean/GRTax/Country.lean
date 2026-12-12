@@ -108,7 +108,7 @@ def sumBy (l : List Int) : Int := l.foldl (· + ·) 0
     ΚΦΕ ν.4172/2013 art.13(2), replaced by ν.4646/2019 art.4: income-tax list-price scale does not establish the e-EFKA insurable benefit value.
     Official sources: https://api.et.gr/apilaw/1/2020/4670/pdf (SHA256 618d8f0fa0d4f9c734d36cb090d59497528747ec09f5279589a46cf5fb6e1181),
     https://api.et.gr/apilaw/2/2025/62/pdf (SHA256 c1468c507d5bb7720782984af44597e4db7fed9a50f55b978739b7ea1a4ac9dd),
-    copy GR_Law4646_2019.pdf (SHA256 0f719d12406969b9632f9e19a4a60cf9d3ff78ad8b68b6859a8421b87e5b3b13a). -/
+    held copy GR_Law4646_2019.pdf (SHA256 0f719d12406969b9632f9e19a4a60cf9d3ff78ad8b68b6859a8421b87e5b3b13a). -/
 def carInsuranceUnsupported (c : Canon) (ps : List Person) : List String :=
   let rawAdults := (c.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
   let unassessed := ps.zipIdx.any fun (p, i) =>

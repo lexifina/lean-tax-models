@@ -1,12 +1,13 @@
 import TaxKernel.Global2
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Algeria 2025: impôt sur la fortune (4200) and droits de donation et de succession (4300)
 
-Sources: the DGI codes in their 2025 Arabic editions (already
-the sources of DZ 4100/4400; read by Arabic OCR checked on the page images,
-) with the 2023 French editions for the wording (`dgi_cidta_2023_fr.pdf`,
+Sources: the DGI codes in their 2025 Arabic editions (`law/dgi_cidta_2025_ar.pdf`, `law/dgi_cenr_2025_ar.pdf`, already
+the sources of DZ 4100/4400; read by Arabic OCR checked on the page images, `law/dz_cidta25_ar_p80_82_ocr.txt`,
+`law/dz_cenr25_ar_ocr.txt`) with the 2023 French editions for the wording (`dgi_cidta_2023_fr.pdf`,
 `dgi_cenr_2023_fr.pdf`). Amendment footnotes of the 2025 editions run to LF 2025.
 
 **Impôt sur la fortune** (CIDTA art. 274-281 bis 14; title renamed by LFC 2020):
@@ -31,7 +32,7 @@ interests at the rate of art. 218 (not read: not charged, listed).
 **Successions** (CENR art. 236): **5 %** of each heir's net share, **3 %** for ascendants, descendants and spouses; these
 heirs pay nothing on the individual home the deceased occupied; art. 37: the estate's assets after an allowance of
 **50 000 DA** (applied to each inheritance record); art. 238: 10 % less per dependent child of the heir (not applied).
-(2025 code text read).
+Grade A (2025 code text read).
 -/
 
 namespace DzGlobal
@@ -40,7 +41,13 @@ open TaxKernel TaxKernel.Global R5Common
 def ifScale : Schedule :=
   Schedule.ofList [(0, 0), (100000000, 15), (150000000, 25), (250000000, 35), (350000000, 50), (450000000, 100)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem ifScale_valid : TaxKernel.Schedule.wf ifScale = true := by decide
+
 def impotFortune : WealthTax := { name := "الضريبة على الثروة (impôt sur la fortune)", sched := ifScale }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem impotFortune_valid : TaxKernel.Global.WealthTax.wf impotFortune = true := by decide
 
 /-- the immovables counted for one person (art. 276, 278 bis) -/
 def ifAssets (g : CanonGlobal) (p : Nat) : List Asset :=
@@ -100,10 +107,11 @@ def wealthUnsupported (g : CanonGlobal) : List String :=
     ["impôt sur la fortune: the first home of each person taken as the main home (art. 278 bis); an asset with annualValue is taken as rented and left out"] else []) ++
   ((transfersX g).zipIdx.filterMap fun ((t, x), i) =>
     if t.kind == .gift && isShares x && giftRate t.relation != 0 then
-      some s!"droit de donation: gift {i + 1} is shares: rate of CENR art. 218 not read, not charged (incomplete)" else none) ++
+      some s!"droit de donation: gift {i + 1} is shares: rate of CENR art. 218 not read, not charged (grade C)" else none) ++
   (if g.transfers.any (·.kind == .inheritance) then
     ["droit de succession: the 50 000 DA allowance of art. 37 (per estate) applied to each inheritance record; 10 % less per dependent child (art. 238) and the CNEP savings exemption (art. 236 bis) not applied; the deceased's home exempt only through the record's homeValue"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ifScale.tax {} 200000000 == 200000
 #guard giftRate .child == 0 && giftRate .grandchild == 500 && inheritanceRate .child == 300
 

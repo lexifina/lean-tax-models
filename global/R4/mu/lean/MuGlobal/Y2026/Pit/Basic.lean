@@ -1,11 +1,13 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `MuTax/Basic.lean` (namespace MuTax26); only the
+-- Copied from the vendored 1.x `MuTax/Basic.lean` by y2026/tools/pit_copy.py (namespace MuTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Mauritius: income tax, Fair Share Contribution and CSG social contribution, income year 1 July 2025 - 30 June 2026
 
-Access tier A. Sources (Mauritius Revenue Authority, mra.mu/download/, fetched 2026-11-20):
+Access tier A. Sources (Mauritius Revenue Authority, mra.mu/download/, fetched 2026-11-20, sha256 in `mu/law/SHA256SUMS`):
 Income Tax Act 1995 consolidated up to Finance Act 2026 (ITAConsolidated.pdf; the endnotes print every earlier wording
 with its effective income year), Finance (Miscellaneous Provisions) Act 2025, Act No. 18 of 2025 (Government Gazette
 No. 66 of 9 August 2025), Finance Act 2026, Social Contribution and Social Benefits Act 2021 (Act 14 of 2021, as amended
@@ -28,7 +30,7 @@ to 14/26).
   participant earning "in a month, remuneration not exceeding" Rs 50 000 pays "1.5 per cent of that remuneration";
   above it "3 per cent of that remuneration" (whole remuneration: a notch).
 W5 pattern A (2026-11-20): National Savings Fund employee contribution. **National Savings Fund Act 1995** (MRA
-consolidation, amended to 18/25) s. 5 (2): the employer of an employee referred to in item 2 (a) and (c)
+consolidation, amended to 18/25; `mu/law/w5/`) s. 5 (2): the employer of an employee referred to in item 2 (a) and (c)
 of the First Schedule "shall, at the time of paying to the employee his basic wage or salary for any period, deduct
 therefrom one per cent of the basic wage or salary"; s. 5 (3): where the remuneration "does not exceed 3,000 rupees"
 in a month, no deduction is made and Government pays the employee's contribution; First Schedule: contributions
@@ -49,6 +51,9 @@ open TaxKernel
 
 -- Y2026: First Schedule Part I as replaced by FA 2026 s. 7 (v) (income year 2026-27): 35 % above 12 million
 def sched : Schedule := Schedule.ofList [(0, 0), (500000, 1000), (1000000, 2000), (12000000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def fscThreshold : Int := 12000000
 -- Y2026: s. 16C individual FSC ends with income year 2025-26 (FA 2026 s. 7 (b))
 def fscRate : Int := 0
@@ -62,6 +67,7 @@ def depDeduction (n : Nat) : Int :=
 def csgMonthly (m : Int) : Int :=
   if m ≤ 50000 then divR .down (150 * pos m) BP else divR .down (300 * m) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard csgMonthly 50000 = 750 ∧ csgMonthly 50001 = 1500
 
 /-- W5 pattern A: NSF Act s. 5 (2)-(3), First Schedule item 2 (c): 1 % of the basic wage, at most the NPA Fifth
@@ -69,6 +75,7 @@ Schedule, as administered by MRA: 29,710 a month for this income year; nil at or
 def nsfMaxWage : Int := 29710
 def nsfMonthly (m : Int) : Int :=
   if m ≤ 3000 then 0 else divR .halfUp (min m nsfMaxWage) 100
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nsfMonthly 3000 = 0 ∧ nsfMonthly 3001 = 30 ∧ nsfMonthly 18740 = 187 ∧ nsfMonthly 100000 = 297
 
 def personTax (ti : Int) : Int := sched.tax Rule.unitDown (pos ti)
@@ -100,10 +107,10 @@ def out (c : Canon) : Out :=
   -- and select the lower-tax claim (tie-breaking on lower income tax, then lower aggregate chargeable income, then adult 0).
   let depClaimed := (c.bool? "muDependentDeductionClaimed").getD true
   let isRes (i : Nat) : Bool :=
-    match c.raw.getObjVal? "adults" with
+    match c.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr arr) =>
       match arr[i]? with
-      | some j => match j.getObjVal? "resident" with | .ok (.bool false) => false | _ => true
+      | some j => match j.getObjVal? TaxKernel.K.«resident».name with | .ok (.bool false) => false | _ => true
       | none => true
     | _ => true
   let evalClaimant (claimant : Nat) :=
@@ -145,6 +152,7 @@ def out (c : Canon) : Out :=
        "dependent children assumed to have no net or exempt income; their own income and advanced-study facts require separate inputs"])
 
 def country : Country := { code := "MU", name := "Mauritius (income year 2025-26)", currency := "MUR", year := "2025-26", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

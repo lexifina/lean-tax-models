@@ -1,5 +1,7 @@
 import RuGlobal.G3Gains0
 import RuGlobal.HouseholdConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Federal property holding periods, Tax Code217.1(2)-(4), both2025/2026.
 Official source/version/hashes and full condition register: owners/RU/PROPERTY_HOLDING_SOURCE.md.
@@ -10,12 +12,12 @@ open TaxKernel TaxKernel.Global Lean
 open RuGlobal.HouseholdConcepts
 
 def threeYear (raw : Json) : Bool :=
-  ["inheritance", "spouseGift"].contains (str raw "acquiredBy") ||
+  ["inheritance", "spouseGift"].contains (TaxKernel.K.«acquiredBy».str raw) ||
   ["inheritance", "closeFamilyGift", "personalFund", "privatisation", "lifeMaintenance", "soleResidence"].contains
-    (str raw "ruPropertyThreeYearGround")
+    (TaxKernel.K.«ruPropertyThreeYearGround».str raw)
 
 def adjusted (g : CanonGlobal) : CanonGlobal :=
-  let raw := arr g.raw "disposals"
+  let raw := (TaxKernel.K.«disposals».arr g.raw).toList
   { g with disposals := g.disposals.zipIdx.map fun (d, i) =>
       if !d.kind.isRealEstate then d else
       let minimum : Nat := if threeYear (raw[i]?.getD Json.null) then 36 else 60
@@ -26,7 +28,7 @@ def adjusted (g : CanonGlobal) : CanonGlobal :=
 
 def notes (g : CanonGlobal) : List String :=
   if g.entity == .company || !g.disposals.any (fun d => d.kind.isRealEstate) then [] else
-  ["1100 Property holding period: federal ordinary-individual scope; heldMonths must be the statutory period (continuous in2026, with applicable tacking). Three-year grounds require stated qualifying acquisition/sole-residence facts. Regional reductions, multi-child replacement exemption, business-use/foreign-agent exclusions and special rates are not resolved by this correction (incomplete)"]
+  ["1100 Property holding period: federal ordinary-individual scope; heldMonths must be the statutory period (continuous in2026, with applicable tacking). Three-year grounds require stated qualifying acquisition/sole-residence facts. Regional reductions, multi-child replacement exemption, business-use/foreign-agent exclusions and special rates are not resolved by this correction (grade C)"]
 
 def model (m : GlobalModel) : GlobalModel :=
   { m with

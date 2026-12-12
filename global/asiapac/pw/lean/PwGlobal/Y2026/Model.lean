@@ -19,6 +19,7 @@ profit stands for it (the revenue is at least the profit). Above $300,000 the pe
 def businessProfitsTax (profit : Int) : Int := divR .down (1200 * pos profit) BP
 def grossRevenueTax (revenue : Int) : Int := if revenue > 50000 then divR .down (400 * revenue) BP else 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard businessProfitsTax 100000 == 12000 ∧ grossRevenueTax 50000 == 0 ∧ grossRevenueTax 60000 == 2400
 
 def businessFamily26 : Family :=
@@ -48,6 +49,7 @@ def plan : YearPlan :=
     extra := [businessFamily26],
     keepUnsupported := true }
 def model : GlobalModel := baseline.forYear plan
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard model.year == "2026"
 #guard (baseline.families.filter plan.isUnknown).isEmpty
 end PwGlobal.Y2026
@@ -55,9 +57,11 @@ end PwGlobal.Y2026
 namespace PwGlobal
 open TaxKernel TaxKernel.Global
 def dated : DatedModel := { base := Y2026.baseline, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem dated_base : dated.base = Y2026.baseline := rfl
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 Y2026.baseline args line :=
   DatedModel.line_2025 dated args line h
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 end PwGlobal

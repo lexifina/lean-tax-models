@@ -1,4 +1,6 @@
 import KzGlobal.Y2026.Subsoil
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Kazakhstan 2026: Solid-mineral MET and low-profitability subsoil deposit reduced rate (Tax Code 2025 art. 781)
@@ -11,7 +13,7 @@ Sub-national scope: republican tax (no regional, provincial, or municipal rate v
 ## Official sources (fetched and verified)
 1. **Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII** (in force 1 January 2026; revision
    verified as of 11.06.2026):
-   - Held official copy
+   - Held official copy: `global/y2026/workB/fetch/kz/tc2025.html.txt`
      (SHA-256 `7a85ba7bf16d47cc5c27d44cb4e6644671e3c0bcea3a2ecb8a9a6b3d0474a117`).
    - Live Adilet RU: `https://old.adilet.zan.kz/rus/docs/K2500000214` (revisions 18.07.2025, 11.06.2026; fetched
      2026-12-04; SHA-256 `9d235c2caeeac559ed6929e7e1acbc3a3ef6d1eba2dec5676831e30c0062a513`).
@@ -513,7 +515,7 @@ def hasSolidTrigger (j : Lean.Json) : Bool :=
 
 def solidDeposits (g : CanonGlobal) : List (Lean.Json × Bool) :=
   if g.entity != .company then [] else
-  let arr := (arrField (cj g) "metSolidDeposits").toList
+  let arr := (TaxKernel.K.«metSolidDeposits».arr (cj g)).toList
   if !arr.isEmpty then arr.map fun j => (j, false)
   else if hasSolidTrigger (cj g) then [(cj g, true)]
   else []
@@ -559,6 +561,7 @@ def unsupported (g : CanonGlobal) : List String :=
 /-! ## Verification checks (hand figures from Tax Code 2025 art. 781, Tax Code 2017 art. 746, Resolution No. 1102) -/
 
 -- Exact 2026 vs. 31.12.2022 rate verification across key affected minerals
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (lookupMineral "copper").map (fun m => (m.rate2026Bp, m.rate2022Bp)) == some (855, 570)
 #guard (lookupMineral "chromeOre").map (fun m => (m.rate2026Bp, m.rate2022Bp)) == some (2106, 1620)
 #guard (lookupMineral "ironOre").map (fun m => (m.rate2026Bp, m.rate2022Bp)) == some (364, 280)
@@ -575,6 +578,7 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard (lookupMineral "otherSolidMineral").map (fun m => (m.rate2026Bp, m.rate2022Bp)) == some (470, 470)
 
 -- Dynamic 2026 schedules: uranium, gold, silver
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard uraniumRate2026Bp 500 70 == 400
 #guard uraniumRate2026Bp 501 71 == 650
 #guard uraniumRate2026Bp 2500 95 == 1350
@@ -588,12 +592,14 @@ def unsupported (g : CanonGlobal) : List String :=
 
 -- Hand figure checks on exact KZT amounts for 500,000,000 KZT value:
 -- Copper: 2026 8.55% = 42,750,000 KZT; 31.12.2022 5.70% = 28,500,000 KZT; delta = 14,250,000 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (855 * 500000000) BP == 42750000
 #guard divR .halfUp (570 * 500000000) BP == 28500000
 -- Chrome ore: 2026 21.06% = 105,300,000 KZT; 31.12.2022 16.20% = 81,000,000 KZT
 #guard divR .halfUp (2106 * 500000000) BP == 105300000
 #guard divR .halfUp (1620 * 500000000) BP == 81000000
 -- Row 13 minimum floor: 0.02 * 4325 = 86.5 KZT/unit -> 1000 units = 86,500 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (2 * mrp26 * 1000) 100 == 86500
 
 end KzGlobal.Y2026.Req99Met781

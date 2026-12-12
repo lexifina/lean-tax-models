@@ -55,6 +55,7 @@ def split (f : Filing) (ti g : Int) : Split :=
   let c := min (gain - b) (max 0 (min ti (max15Rate f) - (a + b)))  -- (C): lesser of (C)(i) and (C)(ii)
   ⟨a, b, c, gain - b - c⟩                                   -- (D): the rest of the gain
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- What `split` produces: the four amounts are non-negative, add up to taxable income, and are the statute's mins. -/
 theorem split_facts (f : Filing) (ti g : Int) (ht : 0 ≤ ti) (hg : 0 ≤ g) :
     let s := split f ti g
@@ -129,6 +130,7 @@ capital gain: the worksheet's line 25 when there is any, otherwise the Tax Table
 def regularTax (f : Filing) (ti qualDivAndLtcg : Int) : Int :=
   if 0 < qualDivAndLtcg then (qdcg f ti qualDivAndLtcg).l25 else line16Tax f ti
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The worksheet computes the statute's amounts.** For non-negative inputs, worksheet line 5 is §1(h)(1)(A)'s
 amount, line 9 is (B)'s, line 17 is (C)'s and line 20 is (D)'s. -/
 theorem worksheet_lines_eq (f : Filing) (ti g : Int) (ht : 0 ≤ ti) (hg : 0 ≤ g) :
@@ -144,11 +146,33 @@ theorem worksheet_lines_eq (f : Filing) (ti g : Int) (ht : 0 ≤ ti) (hg : 0 ≤
 
 -- Worked values computed through the worksheet; the inputs reproduce the 2025 thresholds printed on worksheet lines
 -- 6 and 13 (p. 37). No IRS worked example of this worksheet is printed in the 2025 Form 1040 instructions.
-/-- All gain, all inside the 0% band: a single filer with $48,350 of qualified dividends and nothing else pays $0. -/
-theorem zero_band_single : regularTax .single 48350 48350 = 0 := by decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- For every amount `g` from $1 to $48,350 (the single 0% band, worksheet line 6), a single filer whose whole taxable
+income `g` is qualified dividends or net capital gain pays $0 of regular tax: worksheet line 5 is 0, line 9 takes all
+of `g` at 0%, and line 25 = min(line 23 = 0, line 24 ≥ 0). -/
+theorem zero_band_single (g : Int) (hg : 0 < g) (h : g ≤ 48350) : regularTax .single g g = 0 := by
+  have h24 : 0 ≤ line16Tax .single g := by
+    unfold line16Tax
+    rw [if_pos (by omega)]
+    have hok := Sched.dbl_ok _ (sched_ok .single)
+    have : 0 ≤ midpoint2 g := by unfold midpoint2; repeat' split <;> omega
+    have := (Sched.lipschitz _ hok 0 (midpoint2 g) (Int.le_refl _) this).1
+    have h0 : (sched .single).dbl.cents 0 = 0 := by simp [Sched.cents]
+    unfold tableTax roundDollar
+    omega
+  have h22 : line16Tax .single 0 = 0 := by decide
+  have e5 : max 0 (g - g) = 0 := by omega
+  unfold regularTax
+  rw [if_pos hg]
+  simp only [qdcg, e5, h22, maxZeroRate, max15Rate, roundDollar]
+  omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- The top of that band as a point check, the worksheet's printed line-6 amount: $48,350 of dividends, $0 of tax. -/
+theorem zero_band_single_top : regularTax .single 48350 48350 = 0 := zero_band_single 48350 (by decide) (by decide)
 /-- One dollar more is taxed at 15% (rounded: $0). The 15% band for a single filer ends at $533,400 (line 13). -/
 theorem fifteen_band_single : (split .single 533400 533400).fifteen = 533400 - 48350 ∧
     (split .single 533401 533401).twenty = 1 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Joint filers: $96,700 of qualified dividends on top of nothing are taxed at 0%, the next dollar at 15%. -/
 theorem zero_band_mfj : (split .mfj 96700 96700).zero = 96700 ∧ (split .mfj 96701 96701).fifteen = 1 := by decide
 /-- With $60,000 of wages after deductions and $10,000 of qualified dividends, a single filer pays 15% on the
@@ -158,11 +182,13 @@ theorem mixed_single : regularTax .single 60000 10000 = 5920 + 1500 := by decide
 
 /-! ## Properties -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **§1(h) never raises the tax** (by the statute's own words "shall not exceed"): the statutory tax with gains is at
 most the schedule tax on the same taxable income; likewise the worksheet result is at most Form 1040 line 16's
 ordinary method. -/
 theorem regularCents_le (f : Filing) (ti g : Int) : regularCents f ti g ≤ scheduleCents f ti := by
   unfold regularCents; split <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem regularTax_le (f : Filing) (ti g : Int) : regularTax f ti g ≤ line16Tax f ti := by
   unfold regularTax
@@ -171,6 +197,7 @@ theorem regularTax_le (f : Filing) (ti g : Int) : regularTax f ti g ≤ line16Ta
     exact Int.min_le_right _ _
   · exact Int.le_refl _
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **But the §1(h)(1) sum on its own can exceed the ordinary tax.** The 0% ceiling ($48,350 single) sits $125 below
 the top of the 12% bracket ($48,475), so gain in that strip is charged 15% by (C) where ordinary income pays 12%. A
 single filer with $48,350 of ordinary income and $125 of qualified dividends: the sum is $3.75 above the schedule tax. -/
@@ -180,6 +207,7 @@ theorem capGainSum_exceeds :
       capGainSumCents .hoh 64850 100 - scheduleCents .hoh 64850 = 300 ∧
       capGainSumCents .mfs 48475 125 - scheduleCents .mfs 48475 = 375 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **…and that is the most it can exceed it**: 3% of the strip between the 0% ceiling and the top of the 12% bracket
 ($3.75 single and separate, $7.50 joint, $3.00 head of household), for every taxable income and every gain. -/
 theorem capGainSum_excess_max (f : Filing) (ti g : Int) (ht : 0 ≤ ti) (hg : 0 ≤ g) :
@@ -195,6 +223,7 @@ theorem capGainSum_excess_max (f : Filing) (ti g : Int) (ht : 0 ≤ ti) (hg : 0 
     repeat' split
     all_goals omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **Reclassifying ordinary income as qualified dividends can raise the tax.** Single, $60,000 taxable income: with
 $11,600 of qualified dividends the ordinary part is $48,400 (inside the strip); one more dollar of dividends (one less of
 wages) moves a dollar from the 12% bracket to the 15% rate, and the statutory tax rises by 3 cents. -/
@@ -202,6 +231,7 @@ theorem more_dividends_more_tax :
     regularCents .single 60000 11601 = regularCents .single 60000 11600 + 3 := by decide
 
 /-! ## Statute vs worksheet -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem line16Tax_near (f : Filing) (ti : Int) (h0 : 0 ≤ ti) :
     line16Tax f ti - scheduleTax f ti ≤ 6 ∧ scheduleTax f ti - line16Tax f ti ≤ 5 := by
@@ -210,6 +240,7 @@ theorem line16Tax_near (f : Filing) (ti : Int) (h0 : 0 ≤ ti) :
   · exact ⟨(table_within_6 f ti h0 (by omega)).1, table_ge_minus5 f ti h0 (by omega)⟩
   · omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The worksheet is within $7 of the statute** (rounded to whole dollars) for every taxable income and gain:
 the Tax Table's −$5…+$6 on lines 22 and 24 plus half-dollar roundings on lines 18 and 21. -/
 theorem qdcg_l25 (f : Filing) (ti g : Int) (ht : 0 ≤ ti) (hg : 0 ≤ g) :
@@ -221,6 +252,7 @@ theorem qdcg_l25 (f : Filing) (ti g : Int) (ht : 0 ≤ ti) (hg : 0 ≤ g) :
   obtain ⟨e5, _, e17, e20⟩ := hw
   rw [← e5, ← e17, ← e20]
   rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem regularTax_near (f : Filing) (ti g : Int) (ht : 0 ≤ ti) (hg : 0 ≤ g) :
     regularTax f ti g - roundDollar (regularCents f ti g) 100 ≤ 7 ∧
@@ -237,5 +269,8 @@ theorem regularTax_near (f : Filing) (ti g : Int) (ht : 0 ≤ ti) (hg : 0 ≤ g)
     omega
   · unfold scheduleTax at h1
     omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example := regularTax_near .single 100000 20000 (by decide) (by decide)
 
 end TaxCode.Individual.C

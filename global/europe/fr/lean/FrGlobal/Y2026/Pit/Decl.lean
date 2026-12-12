@@ -1,7 +1,7 @@
 import Std.Data.HashMap
 import FrGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `FrTax/Decl.lean` (namespace FrTax26); only the
+-- Copied from the vendored 1.x `FrTax/Decl.lean` by y2026/tools/pit_copy.py (namespace FrTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # A return, as the boxes of form 2042 that are filled in

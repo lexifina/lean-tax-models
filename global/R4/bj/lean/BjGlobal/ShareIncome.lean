@@ -1,5 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import BjGlobal.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Benin, national income tax, qualifying company security income and private
@@ -84,10 +86,10 @@ def noCapital (g : CanonGlobal) : Bool :=
   let keys := ["capitalGains", "interest", "dividends", "rentalIncome"]
   let clean := fun j => keys.all (fun k => nonnegativeWhole j k == some 0) && noRecords j
   clean g.raw && clean g.household.raw &&
-    (arrField g.household.raw "adults").all clean
+    (TaxKernel.K.«adults».arr g.household.raw).all clean
 
 def currentYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
-def coJson (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def coJson (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def companyAmount (g : CanonGlobal) : Int :=
   let j := coJson g
   let amount := (nonnegativeWhole j "shareGain" none).getD (-1)
@@ -117,8 +119,8 @@ def companyQualified (m : GlobalModel) (args : List String) (g : CanonGlobal) : 
 
 def adjustedCompany (g : CanonGlobal) : CanonGlobal :=
   let reduction := companyReduction g
-  let co := (coJson g).setObjVal! "exemptIncome" (toJson reduction)
-  { g with company := parseCompany co, raw := g.raw.setObjVal! "company" co }
+  let co := (coJson g).setObjVal! TaxKernel.K.«exemptIncome».name (toJson reduction)
+  { g with company := parseCompany co, raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def companyStatute : String :=
   "CGI DGI2025/2026 arts10,15(1)/(2),69(11),72(1),46/47: revenu net de titres a l'actif, exonere d'IRCM par72, exclusion IS nette apres quote-part30% (70%); statut/residence/prix/base et minimum verifies, aucune perte/credit/deferral/distribution; taux ordinaire25/30% et minimum IS conserves"
@@ -159,7 +161,7 @@ def individualFamily (m : GlobalModel) : Family :=
 le Conseil régional de l'épargne publique et des marchés financiers au sein de l'UEMOA »: an income record of kind
 dividend with `"listed": true`; art. 86 2): 10 % for other dividends (the family's own rate). -/
 def listedFlags (g : CanonGlobal) : List Bool :=
-  (arrField g.raw "incomes").toList.map fun j => boolField j "listed"
+  (TaxKernel.K.«incomes».arr g.raw).toList.map fun j => TaxKernel.K.«listed».bool j
 
 def wrapDividend (f : Family) : Family :=
   { f with run := fun args g previous =>
@@ -184,7 +186,7 @@ the option of art. 181, the special minima of art. 64 2) and the halving of art.
 def tpsThreshold : Int := 50000000
 def businessCharges (g : CanonGlobal) : List Charge :=
   if !currentYear g || g.entity == .company then [] else
-  let raws := (arrField g.household.raw "adults").toList
+  let raws := (TaxKernel.K.«adults».arr g.household.raw).toList
   g.household.adults.zipIdx.flatMap fun (a, i) =>
     let j := raws.getD i Json.null
     let given := (nonnegativeWhole j "businessRevenue" none).bind fun r => if r > 0 then some r else none
@@ -212,8 +214,8 @@ def businessFamily : Family :=
 
 def businessNotes (g : CanonGlobal) : List String :=
   if (businessCharges g).isEmpty then [] else
-  let raws := (arrField g.household.raw "adults").toList
-  if raws.any (fun j => intField j "selfEmployment" != 0 && (nonnegativeWhole j "businessRevenue" none).getD 0 <= 0) then
+  let raws := (TaxKernel.K.«adults».arr g.household.raw).toList
+  if raws.any (fun j => TaxKernel.K.«selfEmployment».int j != 0 && (nonnegativeWhole j "businessRevenue" none).getD 0 <= 0) then
     ["Business tax (TPS art. 183 / IBA arts. 63-64): businessRevenue not stated, the annual receipts are taken to be the net selfEmployment amount (a minimum; state businessRevenue for the exact tax)"]
   else []
 

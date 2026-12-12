@@ -3,8 +3,8 @@ import TaxKernel.World
 /-!
 # El Salvador 2025: cumulative December wage withholding for a domiciled natural person
 
-Sources (archived copies
-of the Ministry's own files were used):
+Sources (mh.gob.sv and transparenciafiscal.gob.sv answer a Cloudflare challenge to scripts; Internet Archive copies
+of the Ministry's own files were used; not bypassed):
 * Decreto Ejecutivo No. 10 of 30 April 2025 "Tablas de retencion del Impuesto sobre la Renta"
   (`transparenciafiscal.gob.sv/downloads/pdf/700-DGII-DC-2025-01.pdf`, capture 2025-05-22, 8 scanned pages, OCR checked
   against the page images), Considerando I: "mediante Decreto Legislativo No. 293, de fecha 30 de abril de 2025, se
@@ -116,6 +116,7 @@ def country : Country :=
   { code := "SV", name := "El Salvador (Impuesto sobre la Renta, personas naturales asalariadas)", currency := "USD",
     year := "2025", compute := out }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tax37 660000 == 0
 #guard tax37 660001 == 21212
 #guard tax37 2445714 == 346286

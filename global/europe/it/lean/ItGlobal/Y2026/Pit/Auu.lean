@@ -1,6 +1,7 @@
 import ItGlobal.Y2026.Pit.Params
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `ITTax/Auu.lean` (namespace ITTax26); only the
+-- Copied from the vendored 1.x `ITTax/Auu.lean` by y2026/tools/pit_copy.py (namespace ITTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # INPS employee contributions and the assegno unico universale (AUU)
@@ -26,6 +27,9 @@ open TaxKernel
 def inpsContribution : Contribution :=
   { name := "INPS", sched := Schedule.ofList [(0, inpsRate), (inpsBand, inpsRate + inpsExtra)], ceiling := inpsMax,
     round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem inpsContribution_valid : TaxKernel.Contribution.wf inpsContribution = true := by decide
 
 def inps (wages : Int) : Int := if wages ≤ 0 then 0 else inpsContribution.amount wages
 

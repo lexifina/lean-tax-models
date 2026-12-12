@@ -1,12 +1,13 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
 
 /-!
-# Saudi Arabia 2025: expatriate levy (المقابل المالي على العمالة الوافدة), OECD 3000
+# Saudi Arabia 2025: expatriate levy (المقابل المالي على العمالة الوافدة), OECD 3000 (pass 3l)
 
-Maintainer decision: OECD heading 3000 covers taxes paid by employers as a fixed amount per person
+reviewer decision (pass 3l): OECD heading 3000 covers taxes paid by employers as a fixed amount per person
 employed, so the levy the employer pays for each expatriate worker is booked here (bearer: the entity, i.e. the
-employer). the Council of Ministers decision was not read; facts from official and reliable secondary sources:
+employer). Grade B: the Council of Ministers decision was not read; facts from official and reliable secondary sources:
 * amounts: Ministry of Finance, Fiscal Balance Program (December 2016), as reported by Arab News (23/12/2016,
   node 1028596): from January 2020 SAR 800 a month for each expatriate worker where the expatriates of the
   establishment outnumber its Saudi workers, SAR 700 where they are equal to or fewer (2018: 400/300, 2019: 600/500);
@@ -21,7 +22,7 @@ employer). the Council of Ministers decision was not read; facts from official a
   `"licensedIndustrial"`).
 Inputs (optional, company line): `company.expatWorkers`, `company.saudiWorkers` (Saudi workers other than the owner),
 flags `"ownerFullTimeGosi"`, `"licensedIndustrial"`; a full year (12 months) is charged. Without `expatWorkers`
-the heading is listed as incomplete, never guessed. Household lines: the levy falls on the employer and its rate
+the heading is listed as grade C, never guessed. Household lines: the levy falls on the employer and its rate
 depends on the employer's workforce: listed, not computed.
 -/
 
@@ -30,7 +31,7 @@ open TaxKernel TaxKernel.Global R5Common
 
 /-- an optional field of the company object (-1 when absent) -/
 def coInt (g : CanonGlobal) (k : String) : Int :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok cj => intField cj k (-1)
   | _ => -1
 
@@ -42,7 +43,7 @@ def expatSmallExempt (expat saudi : Int) (ownerFT : Bool) : Int :=
   if ownerFT && expat + saudi + 1 ≤ 9 then min expat (if saudi ≥ 1 then 4 else 2) else 0
 
 def expatLevyStatute : String :=
-  "Expatriate levy (المقابل المالي): MoF Fiscal Balance Program 2016 (SAR 800/700 a month from 2020, by the expatriate/Saudi ratio); MHRSD 20/02/2024 (small-establishment exemption extended 3 years)"
+  "Expatriate levy (المقابل المالي): MoF Fiscal Balance Program 2016 (SAR 800/700 a month from 2020, by the expatriate/Saudi ratio); MHRSD 20/02/2024 (small-establishment exemption extended 3 years); grade B"
 
 def expatLevy (g : CanonGlobal) : List Charge :=
   let e := coInt g "expatWorkers"
@@ -62,12 +63,13 @@ def payrollPre3q : Family :=
 def payrollUnsupportedPre3q (g : CanonGlobal) : List String :=
   if g.entity == .company then
     (if coInt g "expatWorkers" < 0 then
-      ["3000 expatriate levy (SAR 700/800 a month per expatriate worker): company.expatWorkers not given (incomplete)"] else [])
+      ["3000 expatriate levy (SAR 700/800 a month per expatriate worker): company.expatWorkers not given (grade C)"] else [])
   else if (g.str? "nationality").getD ((g.household.str? "nationality").getD "national") == "expatriate"
       && g.household.adults.any (·.wages > 0) then
     ["3000 expatriate levy on the employer (SAR 700/800 a month) not computed on a household line: the employer's workforce is not an input"]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard expatLevyMonthly 10 4 == 800
 #guard expatLevyMonthly 4 4 == 700
 #guard expatSmallExempt 6 1 true == 4
@@ -76,9 +78,9 @@ def payrollUnsupportedPre3q (g : CanonGlobal) : List String :=
 #guard expatSmallExempt 6 1 false == 0
 
 
-/-- year-in-force audit: incomplete. 3000 expatriate levy incomplete (year-in-force audit): the Fiscal Balance Program amounts of 2016 (press) with a 2024 MHRSD statement on exemptions is the version read; its 2025 version or amendment history was not reached, so the rule is not applied The family above is kept (`payrollPre3q`) for a later re-cite;
+/-- Pass 3q year-in-force audit: grade C. 3000 expatriate levy grade C (year-in-force audit, pass 3q): the Fiscal Balance Program amounts of 2016 (press) with a 2024 MHRSD statement on exemptions is the version read; its 2025 version or amendment history was not reached, so the rule is not applied The family above is kept (`payrollPre3q`) for a later re-cite;
 it is not in the model. -/
 def payrollUnsupported (g : CanonGlobal) : List String :=
-  (if (payrollPre3q.run [] g []).isEmpty then [] else ["3000 expatriate levy incomplete (year-in-force audit): the Fiscal Balance Program amounts of 2016 (press) with a 2024 MHRSD statement on exemptions is the version read; its 2025 version or amendment history was not reached, so the rule is not applied"]) ++ payrollUnsupportedPre3q g
+  (if (payrollPre3q.run [] g []).isEmpty then [] else ["3000 expatriate levy grade C (year-in-force audit, pass 3q): the Fiscal Balance Program amounts of 2016 (press) with a 2024 MHRSD statement on exemptions is the version read; its 2025 version or amendment history was not reached, so the rule is not applied"]) ++ payrollUnsupportedPre3q g
 
 end SaGlobal

@@ -1,13 +1,16 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `LaTax/Basic.lean` (namespace LaTax26); only the
+-- Copied from the vendored 1.x `LaTax/Basic.lean` by y2026/tools/pit_copy.py (namespace LaTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Laos: income tax on salaries (resident), social security (private-sector employee), 2025
 
 Access tier A for the tax (two dated laws, a mid-year change); the social-security wage ceiling is not reached.
 Sources: Lao Official Gazette (laoofficialgazette.gov.la, "ນິຕິກໍາ / ກົດໝາຍ" lists, read 2026-11-20), scans OCR'd with
-tesseract `lao` (tessdata_best) and the tables read on the page images; 
+tesseract `lao` (tessdata_best) and the tables read on the page images; files in `la/law/rescue/` (sha256 in SHA256SUMS):
 * Law on Income Tax No. 67/NA of 18 June 2019 (`pit2019.pdf`, gazette id 1581, status "old version"):
   - art. 35(1): exempt "ເງິນເດືອນ ແລະ ເງິນລາຍໄດ້ອືນ ແຕ່ ຫນຶ່ງລ້ານສາມແສນກີບ ລົງມາ" (salary up to 1,300,000 kip);
   - art. 36(2): salary tax computed and withheld monthly;
@@ -37,10 +40,17 @@ open TaxKernel
 
 /-- Law 67/NA (2019) art. 39(1) monthly bands, kip. -/
 def sched2019 : Schedule := Schedule.ofList [(0, 0), (1300000, 500), (5000000, 1000), (15000000, 1500), (25000000, 2000), (65000000, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched2019_valid : TaxKernel.Schedule.wf sched2019 = true := by decide
 /-- Law on Income Tax (amended 2025) art. 38(1) monthly bands, kip; in force from 1 September 2025 (art. 74). -/
 def sched2025 : Schedule := Schedule.ofList [(0, 0), (2500000, 500), (5000000, 1000), (15000000, 1500), (25000000, 2000), (65000000, 2500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched2025_valid : TaxKernel.Schedule.wf sched2025 = true := by decide
+
 /- Each law's printed cumulative column. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched2019.tax Rule.unitDown 5000000 = 185000 ∧ sched2019.tax Rule.unitDown 15000000 = 1185000 ∧
   sched2019.tax Rule.unitDown 25000000 = 2685000 ∧ sched2019.tax Rule.unitDown 65000000 = 10685000
 #guard sched2025.tax Rule.unitDown 5000000 = 125000 ∧ sched2025.tax Rule.unitDown 15000000 = 1125000 ∧
@@ -54,16 +64,16 @@ def monthTax (_i : Nat) (m : Int) : Int :=
 def salaryTax (wages : Int) : Int := perPeriodIdx 12 monthTax wages
 
 /-- SSL art. 74(2.2): 5.5 % of the insured wage (ceiling of art. 77 not reached: applied without a ceiling). -/
--- Y2026: the insured wage is capped at LAK 4 500 000 a month (SSL art. 77; PwC Lao PDR 7.8.2026)
+-- Y2026: the insured wage is capped at LAK 4 500 000 a month (SSL art. 77; PwC Lao PDR 7.8.2026; errata reviewer R14)
 def sscMonth (m : Int) : Int := divR .down (550 * min (pos m) 4500000) BP
 def ssc (wages : Int) : Int := perPeriod 12 sscMonth wages
 
 /-- Input `adults[i].laPublicPersonnel` = true: the adult is public personnel insured in the civil-service scheme. Absent: not. -/
 def pubAt (c : Canon) (i : Nat) : Bool :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (Lean.Json.arr xs) =>
     match xs[i]? with
-    | some a => (match a.getObjVal? "laPublicPersonnel" with | .ok (Lean.Json.bool true) => true | _ => false)
+    | some a => (match a.getObjVal? TaxKernel.K.«laPublicPersonnel».name with | .ok (Lean.Json.bool true) => true | _ => false)
     | none => false
   | _ => false
 
@@ -78,7 +88,11 @@ def pubTax (wages : Int) : Int := perPeriodIdx 12 (fun i m => monthTax i (pos m 
 def sched2025Annual : Schedule :=
   Schedule.ofList [(0, 0), (30000000, 500), (60000000, 1000), (180000000, 1500), (300000000, 2000), (780000000, 2500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched2025Annual_valid : TaxKernel.Schedule.wf sched2025Annual = true := by decide
+
 /- Art. 50 (Amended) printed cumulative column (p. 25): 1,500,000; 13,500,000; 31,500,000; 127,500,000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched2025Annual.tax Rule.unitDown 60000000 = 1500000 ∧
   sched2025Annual.tax Rule.unitDown 180000000 = 13500000 ∧
   sched2025Annual.tax Rule.unitDown 300000000 = 31500000 ∧
@@ -97,11 +111,11 @@ def depDedPerPerson : Int := 5000000
 def depMaxPerTaxpayer : Nat := 3
 
 def childHasNoIncome (c : Canon) (i : Nat) : Bool :=
-  match c.raw.getObjVal? "children" with
+  match c.raw.getObjVal? TaxKernel.K.«children».name with
   | .ok (Lean.Json.arr xs) =>
     match xs[i]? with
     | some cj =>
-      intField cj "income" + intField cj "wages" + intField cj "childEarnings" + intField cj "childInvestmentIncome" ≤ 0
+      TaxKernel.K.«income».int cj + TaxKernel.K.«wages».int cj + TaxKernel.K.«childEarnings».int cj + TaxKernel.K.«childInvestmentIncome».int cj ≤ 0
     | none => true
   | _ => true
 
@@ -156,6 +170,7 @@ def out (c : Canon) : Out :=
 
 -- Y2026
 def country : Country := { code := "LA", name := "Laos", currency := "LAK", year := "2026", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched2019.progressive = true := by decide
 theorem sched2025_progressive : sched2025.progressive = true := by decide
@@ -164,12 +179,14 @@ theorem sched2025_progressive : sched2025.progressive = true := by decide
 abbrev sched := sched2019
 
 /- The 2025 law cuts tax at every income: the bands above 1,300,000 shift down by 60,000 of tax at most. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (List.range 200).all fun k => let m : Int := 500000 * k; sched2025.tax Rule.unitDown m ≤ sched2019.tax Rule.unitDown m
 #guard sched2019.tax Rule.unitDown 70000000 - sched2025.tax Rule.unitDown 70000000 = 60000
 
 /- Art. 50-51 (Amended) annual dependent deduction guards (2026):
    Single earner at LAK 180,000,000 (top of 10 % band): 0/1/2/3/4 children under 18 -> 13.5M / 13.0M / 12.5M / 12.0M / 12.0M;
    child age 18 does not qualify; two-earner household allocation is symmetric in adult order. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "g0", year := 2026, adults := [{ age := 35, wages := 180000000 }], children := [] }).incomeTax = 13500000
 #guard (out { id := "g1", year := 2026, adults := [{ age := 35, wages := 180000000 }], children := [{ age := 5 }] }).incomeTax = 13000000
 #guard (out { id := "g2", year := 2026, adults := [{ age := 35, wages := 180000000 }], children := [{ age := 5 }, { age := 8 }] }).incomeTax = 12500000

@@ -1,37 +1,39 @@
 import CvGlobal.Model
 import CvGlobal.Y2026.Corp
 import TaxKernel.Global2.Benefits
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # CV: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
-social-family correction generated.
+Research: `y2026/research/cv.json` (unchanged rows) by the bulk builder. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/cv_cfg.json`; social-family correction generated from `owners/CV/work/social/generator_input.json` by `owners/CV/work/fix_social.py`.
 
 | 2025 family | 2026 |
 |---|---|
-| 5123 customs import duties | same: WTO IDB applied tariff notified for 2026 (HS 2022, member C132) read --year 2026 (cache customs/ |
+| 5123 customs import duties | same (B): WTO IDB applied tariff notified for 2026 (HS 2022, member C132) read with research_m/idb5.py --year 2026 (cache customs/ |
 -/
 
 namespace CvGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((CvGlobal.model.families.filter fun f => ["5123 customs import duties"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Retenção na fonte sobre não residentes sem estabelecimento estável", "Imposto sobre o Rendimento das Pessoas Coletivas (IRPC)", "INPS employer contribution (16 %)", "Imposto sobre o Valor Acrescentado (IVA)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5123 customs import duties" => .replace ((CvGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Retenção na fonte sobre não residentes sem estabelecimento estável", "Imposto sobre o Rendimento das Pessoas Coletivas (IRPC)", "INPS employer contribution (16 %)", "Imposto sobre o Valor Acrescentado (IVA)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if (["Imposto Único sobre o Património (IUP) on onerous transfers of immovable property (3 %, on the acquirer)"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C132) read --year 2026 (cache customs/cache/idb/C132_2026, 73 requests) for the 22 HS6 of customs/packs/cv.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C132): 50 ...") } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Retenção na fonte sobre não residentes sem estabelecimento estável", "Imposto sobre o Rendimento das Pessoas Coletivas (IRPC)", "INPS employer contribution (16 %)", "Imposto sobre o Valor Acrescentado (IVA)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if (["Imposto Único sobre o Património (IUP) on onerous transfers of immovable property (3 %, on the acquirer)"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C132) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C132_2026, 73 requests) for the 22 HS6 of customs/packs/cv.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C132): 50 ... (Reviewer R6; builder B7, B)") } })
   | "5111 Imposto sobre o Valor Acrescentado (IVA)" =>
-    .same "PwC Cabo Verde (Last reviewed 29.5.2026) corporate other taxes: VAT standard rate 15 %; electricity and water to private consumers 8 %."
+    .same "PwC Cabo Verde (Last reviewed 29.5.2026) corporate other taxes: VAT standard rate 15 %; electricity and water to private consumers 8 %. (Reviewer R13; builder B13, B)"
   | "2200 INPS employer contribution (16 %)" =>
-    .same "Portaria Conjunta 28/2024 arts. 2(1)(b), 5: employer 16.0% of gross contributory remuneration; effective 17 July 2024 without annual expiry. Ordinary regime; article 2(2) exceptions not computed. Official held PDF and conditions: OE2026 read: no amendment to this contribution."
+    .same "Portaria Conjunta 28/2024 arts. 2(1)(b), 5: employer 16.0% of gross contributory remuneration; effective 17 July 2024 without annual expiry. Ordinary regime; article 2(2) exceptions not computed. Official held PDF and conditions: owners/CV/FIXES.md. OE2026 read: no amendment to this contribution."
   | "1200 Imposto sobre o Rendimento das Pessoas Coletivas (IRPC)" =>
     .replace CvGlobal.Y2026.Corp.corpFamilies
   | "4400 Imposto Único sobre o Património (IUP) on onerous transfers of immovable property (3 %, on the acquirer)" =>
@@ -41,10 +43,10 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "PwC Cabo Verde (Last reviewed 29.5.2026) individual taxes on personal income: 16.5 % to CVE 960,000, 23.1 % to 1,800,000, 27.5 % above, exemption CVE 220,000 (= sched, minimoExistencia of the 2025 model); employee INPS 8.5 % (corporate other taxes); SB 2026 tax measures listed by PwC touch CIT, cigarettes and property only (property reform: IUP on gains of individuals repealed, outside this PIT).",
+    pit := .same "PwC Cabo Verde (Last reviewed 29.5.2026) individual taxes on personal income: 16.5 % to CVE 960,000, 23.1 % to 1,800,000, 27.5 % above, exemption CVE 220,000 (= sched, minimoExistencia of the 2025 model); employee INPS 8.5 % (corporate other taxes); SB 2026 tax measures listed by PwC touch CIT, cigarettes and property only (property reform: IUP on gains of individuals repealed, outside this PIT). (research B; builder B13)",
     families := familyYear,
     absent := [],
-    notes := ["CV 2026: kernel 2.10.0 dated model; family statuses in CvGlobal/Y2026/Model.lean"],
+    notes := ["CV 2026: kernel 2.10.0 dated model; family statuses in CvGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => [] ++ droppedNotes args g ++ (CvGlobal.Y2026.Corp.unsupported26 g) }
 
@@ -72,10 +74,10 @@ def seInps26 : Family :=
   { name := "2300 INPS trabalhador por conta própria (19.5 %)", covers := [.sscSelf],
     run := fun _ g _ =>
       if g.entity == .company || (g.household.bool? "cvRempe").getD false then [] else
-      let raws := (arrField g.household.raw "adults").toList
+      let raws := (TaxKernel.K.«adults».arr g.household.raw).toList
       g.household.adults.zipIdx.filterMap fun (a, i) =>
         if a.selfEmployment ≤ 0 then none else
-        let m := max 17000 (intField (raws.getD i Lean.Json.null) "cvInpsMonthlyBase")
+        let m := max 17000 (TaxKernel.K.«cvInpsMonthlyBase».int (raws.getD i Lean.Json.null))
         let due := 12 * divR .halfUp (1950 * m) BP
         some (flatCharge .sscSelf "INPS trabalhador por conta própria (19.5 %)" due
           (event := s!"adult {i + 1}") (level := .social) (base := 12 * m)
@@ -162,6 +164,7 @@ private def mkTestGlobal (adults : List Adult) (ages : List Nat) (married : Bool
     household := { id := "test", year := 2026, married, adults,
                    children := ages.map fun a => { age := a }, raw } }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }] [])).benefits == 0
 #guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }] [5, 8, 12])).benefits == 34200
 #guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }] [4, 6, 8, 11, 14])).benefits == 49100
@@ -171,12 +174,14 @@ private def mkTestGlobal (adults : List Adult) (ages : List Nat) (married : Bool
 #guard (model.computeGlobal [] (mkTestGlobal [{ wages := 0 }, { wages := 1800000 }] [5, 8, 12] true)).benefits == 34200
 #guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }, { wages := 0 }] [5, 8, 12] true)).net 1800000 ==
        (model.computeGlobal [] (mkTestGlobal [{ wages := 0 }, { wages := 1800000 }] [5, 8, 12] true)).net 1800000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (model.computeGlobal [] (mkTestGlobal [{ selfEmployment := 1800000 }] [5, 8, 12])).benefits == 0
 #guard (model.computeGlobal [] (mkTestGlobal [{ pension := 600000 }] [5, 12])).benefits == 22800
 #guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }] [5, 8, 12] false false)).benefits == 0
 #guard (model.computeGlobal [] (mkTestGlobal [{ wages := 0 }] [5, 8, 12])).benefits == 0
 #guard (model.computeGlobal [] (mkTestGlobal [{ wages := 1800000 }] [5, 8, 12] false true .company)).benefits == 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (CvGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -187,14 +192,17 @@ open TaxKernel TaxKernel.Global
 
 /-- CV with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end CvGlobal

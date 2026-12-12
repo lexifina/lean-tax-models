@@ -2,9 +2,9 @@ import PkGlobal.Pit
 
 /-!
 # Pakistan tax year 2026: tax on dividends (1100)
-(FBR manual `ito25.txt`, the Division III table not re-located.) ITO 2001 s. 5, First Schedule
+(B: FBR manual `ito25.txt` on the build server, the Division III table not re-located this session.) ITO 2001 s. 5, First Schedule
 Part I Division III: dividends 15 % (25 % from companies enjoying tax exemption, not modelled). Profit on debt (s. 7B) and
-securities gains (s. 37A, Division VII) not modelled.
+securities gains (s. 37A, Division VII) not modelled (C).
 -/
 
 namespace PkGlobal.Capital
@@ -25,6 +25,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000 }] } []).map (·.due) == [15000]
 
 end PkGlobal.Capital

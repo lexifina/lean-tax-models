@@ -1,6 +1,7 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `CaTax/Params.lean` (namespace CaTax26); only the
+-- Copied from the vendored 1.x `CaTax/Params.lean` by y2026/tools/pit_copy.py (namespace CaTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The numbers for the 2025 taxation year (Canada federal + Ontario)
@@ -37,6 +38,9 @@ $177,882, 29 % to $253,414, 33 % above. The dollar amounts are already the 2025 
 IDX). -/
 def fedSchedule : Schedule :=
   Schedule.ofList [(0, 1450), (dol 57375, 2050), (dol 114750, 2600), (dol 177882, 2900), (dol 253414, 3300)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem fedSchedule_valid : TaxKernel.Schedule.wf fedSchedule = true := by decide
 
 /-- ITA s. 248(1) "appropriate percentage": the lowest rate of s. 117(2), 14.5 % for 2025 (C-4 s. 2(3)). -/
 def appropriatePct : Int := 1450
@@ -82,7 +86,7 @@ CRA2026 table: "RRSP dollar limit" $33,810;2025 MP limit $33,810;2025 RRSP $32,4
 https://www.canada.ca/en/revenue-agency/services/tax/registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html
 Page2026-10-28; SHA2562b94b219be14cd53146a87fdadc51904ee6f4d0f1b20d8cf35beea8e87eaf1ab.
 Default and original CaTax2025 module remain $32,490. The existing prior-earned-income/room
-reference convention remains; full conditions and held statute provenance-/
+reference convention remains; full conditions and held statute provenance: owners/CA/rrsp2026.json. -/
 def rrspDollarLimit : Int := dol 32490
 
 def rrspDollarLimitFor (year : Nat) : Int :=
@@ -152,6 +156,9 @@ para. 1, 1.1 ($40,120 → $52,886; $80,242 → $105,775), $150,000 and $220,000 
 Table 8.1 ON). -/
 def onSchedule : Schedule :=
   Schedule.ofList [(0, 505), (dol 52886, 915), (dol 105775, 1116), (dol 150000, 1216), (dol 220000, 1316)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem onSchedule_valid : TaxKernel.Schedule.wf onSchedule = true := by decide
 /-- OTA s. 3(1) "lowest tax rate" 5.05 % (years after 2009). -/
 def onLowRate : Int := 505
 /-- OTA s. 9(2): "$8,881" indexed = $12,747 (ON428-2025 line 9; TD1ON-2025). -/
@@ -235,7 +242,7 @@ def eiMie : Int := dol 65700
   `eiMie`), rates 1.58 / 1.63 / 1.66 % (2025 1.64 % = `eiRate`). The EI rates are also those of the Canada Gazette
   Part I notices of 2 Oct 2021, 8 Oct 2022 and 7 Oct 2023 (EI Act s. 66.5); each YMPE and maximum is one of the two
   values the statutory chains (CPP Act s. 18, EI Act s. 4) allow from Statistics Canada's earnings data (round 6).
-  (Values supplied verbatim by the test maintainer from the live CRA pages.)
+  (Values supplied verbatim by the test reviewer from the live CRA pages.)
 * GST/HST credit phase-in and reduction threshold: s. 122.5(3)(f) "$6,911" and B "$27,749", chained from 2003 (round
   7): $9,919 / $10,544 / $11,039 and $39,826 / $42,335 / $44,324, reproducing 2025's $11,337 / $45,521.
 * **Not derived** (flagged in `unsupported` for 2022-2024): the RRSP dollar limit (2025's $32,490 kept).
@@ -498,13 +505,13 @@ def benefitParams (year : Nat) : YP :=
   if year ≤ 2021 then y2022 else if year = 2022 then y2023 else if year = 2023 then y2024
   else if year = 2024 then { y2025 with gstTopUp := true } else y2026Benefits
 
--- Y2026
-/-- Tax year 2026 (y2026 S3; RESEARCH_ERRATA 2026-11-22 ca pit, pit): ITA s. 117 (2) (a) 14 % for
+-- Y2026 (builder 2)
+/-- Tax year 2026 (y2026 S3; RESEARCH_ERRATA 2026-11-22 ca pit, research ca.json pit): ITA s. 117 (2) (a) 14 % for
 taxation years after 2025 (lowest rate and credit rate); s. 117.1 (1) factor 0.020 (CPI Oct 2024-Sep 2025 over Oct
 2023-Sep 2024, StatCan v41690973): brackets 58,523 / 117,045 / 181,440 / 258,482, BPA 14,829 / 16,452 (taper on the
 4th and 5th brackets), CEA 1,501, age amount 9,208 above 46,432, CWB 1,665 / 2,869, phase-out 27,392 / 31,251,
 secondary exemption 16,714. EI 1.63 % to 68,900 (ESDC, A); Ontario brackets 53,891 / 107,785, surtax 5,818 / 7,446,
-BPA 12,989 (indexation 1.9 %, secondary tables: B). CPP YMPE 74,600 / YAMPE 85,000 (CRA, A).
+BPA 12,989 (indexation 1.9 %, secondary tables: B). CPP YMPE 74,600 / YAMPE 85,000 (CRA, A; build/b2/ca_patch26_cpp.py).
 OCB/OSTC payment-year limitations remain. RRSP2026 dollar cap read from CRA2026-10-28; see rrsp2026.json. -/
 -- CA owner generator update_ontario_credits.py / ontario_credits_2026.json: Ontario TA ss.9/23;
 -- CRA TD1ON E (26): spouse $11,029 / floor $1,103; age $6,342 / threshold $47,210; pension cap $1,796.
@@ -528,10 +535,10 @@ def y2026 : YP :=
     cwbOutSingle := dol 27392
     cwbOutFamily := dol 31251
     cwbSecondaryExemption := dol 16714
-    -- Y2026: EI Act s. 66.5 rate and MIE 2026; Ontario TA s. 3 / s. 48 indexation 1.9 % (B)
+    -- Y2026 (builder 2, errata reviewer C2): EI Act s. 66.5 rate and MIE 2026 (A); Ontario TA s. 3 / s. 48 indexation 1.9 % (B)
     eiRate := 163
     eiMie := dol 68900
-    -- Y2026: CPP Act s. 18 / s. 18.1 (YMPE, YAMPE 2026; CRA, A); rates unchanged
+    -- Y2026 (builder 2, errata reviewer E): CPP Act s. 18 / s. 18.1 (YMPE, YAMPE 2026; CRA, A); rates unchanged
     cppYmpe := dol 74600
     cppYampe := dol 85000
     onSchedule := onSched 53891 107785
@@ -549,11 +556,12 @@ def y2026 : YP :=
 /-- The year's parameters (2022-2025; later years use 2025, earlier 2022, and the output says so). -/
 def ypFor (year : Nat) : YP :=
   if year ≤ 2022 then y2022 else if year = 2023 then y2023 else if year = 2024 then y2024
-  -- Y2026
+  -- Y2026 (builder 2)
   else if year = 2026 then y2026 else y2025
 
 -- CRA's maximum employee contributions follow from the parameters (base + first additional on YMPE − $3,500):
 -- 2022 $3,499.80, 2023 $3,754.45, 2024 $3,867.50 (+ CPP2 $188), EI $952.74 / $1,002.45 / $1,049.12
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [y2022, y2023, y2024].map (fun y => (495 + y.cppFirstAddRate) * (y.cppYmpe - dol 3500) / 10000) = [349980, 375445, 386750]
 #guard y2024.cpp2Rate * (y2024.cppYampe - y2024.cppYmpe) / 10000 = dol 188
 #guard [y2022, y2023, y2024].map (fun y => y.eiRate * y.eiMie / 10000) = [95274, 100245, 104912]

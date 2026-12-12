@@ -1,4 +1,6 @@
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Advance (2.6.0, 2026-11-21): advance income tax collected on a transaction, credited against the year's income tax
@@ -15,7 +17,7 @@ on property sales, advance tax on vehicles, cash withdrawals).
 the assessed value when given, else the price) of the given asset kinds; the rate by the size of the base (`ceilings`
 `(up to, bp)` for the **whole** base, `topBp` above) and, optionally, by the date of the transaction (`dateFrom`,
 `dateTo`, ISO, inclusive; the record's `"date"`): the first `AdvanceRate` whose dates hold applies. A dated rate on an
-undated record is **never guessed**: no charge, `unknown` lists it as incomplete. The credit (`credit`, no default):
+undated record is **never guessed**: no charge, `unknown` lists it as grade C. The credit (`credit`, no default):
 * `.adjustable`: credited against the year's income tax, the excess not refunded: due = gross − min(gross, the income
   tax still uncredited);
 * `.refundable`: credited in full (the excess refunded): due 0 (the charge shows gross and credit);
@@ -93,7 +95,7 @@ structure AdvanceTax where
 structure AdvanceItem where
   tax : AdvanceTax
   base : Int
-  /-- the rate (`none`: dated rates and no date: incomplete) -/
+  /-- the rate (`none`: dated rates and no date: grade C) -/
   rate? : Option (Option AdvanceRate)
   event : String
   deriving Inhabited
@@ -109,18 +111,18 @@ def pick (rs : List AdvanceRate) (day : Option Nat) : Option (Option AdvanceRate
     | some false => pick rs day
     | none => none
 
-def dayOfRecord (j : Json) : Option Nat := (isoYmd? (strField j "date")).map fun (y, m, d) => dayOrd y m d
+def dayOfRecord (j : Json) : Option Nat := (isoYmd? (TaxKernel.K.«date».str j)).map fun (y, m, d) => dayOrd y m d
 
 /-- The transactions of the entity the tax reads, in order. -/
 def items (t : AdvanceTax) (g : CanonGlobal) : List AdvanceItem :=
   match t.source with
   | .disposals ks =>
     (g.disposals.zipIdx.filter fun (d, _) => ks.contains d.kind).map fun (d, i) =>
-      let j := (arrField g.raw "disposals").toList.getD i Json.null
+      let j := (TaxKernel.K.«disposals».arr g.raw).toList.getD i Json.null
       { tax := t, base := d.proceeds, rate? := pick t.rates (dayOfRecord j), event := s!"disposal {i + 1} ({d.kind.name})" }
   | .purchases ks =>
     (g.purchases.zipIdx.filter fun (p, _) => ks.contains p.kind).map fun (p, i) =>
-      let j := (arrField g.raw "purchases").toList.getD i Json.null
+      let j := (TaxKernel.K.«purchases».arr g.raw).toList.getD i Json.null
       { tax := t, base := if p.assessed < 0 then p.price else p.assessed, rate? := pick t.rates (dayOfRecord j),
         event := s!"purchase {i + 1} ({p.kind.name})" }
 
@@ -151,6 +153,7 @@ def creditOf (it : AdvanceItem) (cap : Int) : Int :=
 /-- The income tax it uses up. -/
 def usedOf (it : AdvanceItem) (cap : Int) : Int :=
   if it.tax.credit == .final then 0 else min it.gross (pos cap)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem gross_nonneg (it : AdvanceItem) : 0 ≤ it.gross := by
   unfold gross; split
@@ -177,12 +180,13 @@ def advanceTaxFamily (name : String) (ts : List AdvanceTax) : Family :=
   { name := s!"1100 {name}", covers := (ts.map (·.oecd)).eraseDups,
     run := fun _ g acc => advanceCharges (advanceCap acc) (ts.flatMap (·.items g)) }
 
-/-- For `unsupported`: transactions whose rate depends on a date not given (incomplete). -/
+/-- For `unsupported`: transactions whose rate depends on a date not given (grade C). -/
 def advanceTaxUnknown (ts : List AdvanceTax) (g : CanonGlobal) : List String :=
   (ts.flatMap (·.items g)).filterMap fun it =>
     if it.rate?.isNone then
-      some s!"{it.tax.oecd.code} {it.tax.name}: {it.event}: the rate depends on the date of the transaction, not given (incomplete)"
+      some s!"{it.tax.oecd.code} {it.tax.name}: {it.event}: the rate depends on the date of the transaction, not given (grade C)"
     else none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem advanceCharges_nil (cap : Int) : advanceCharges cap [] = [] := rfl
 
@@ -197,6 +201,7 @@ theorem advanceCharges_wf : ∀ (cap : Int) (its : List AdvanceItem), ∀ c ∈ 
       · exact advanceCharges_wf _ its c h
     · exact advanceCharges_wf _ its c hc
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every charge is between 0 and its gross. -/
 theorem advanceCharges_due_nonneg : ∀ (cap : Int) (its : List AdvanceItem), ∀ c ∈ advanceCharges cap its, 0 ≤ c.due
   | _, [] => by simp [advanceCharges]
@@ -212,6 +217,7 @@ theorem advanceCharges_due_nonneg : ∀ (cap : Int) (its : List AdvanceItem), �
       · exact advanceCharges_due_nonneg _ its c h
     · exact advanceCharges_due_nonneg _ its c hc
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **What adjustable advance taxes add to the year**: with every item adjustable and priced, the charges' total is
 Σ gross − min(Σ gross, income tax): the advance tax beyond the year's income tax (0 when the income tax covers it). -/
 theorem advanceCharges_adjustable_total : ∀ (cap : Int) (its : List AdvanceItem),
@@ -233,6 +239,7 @@ theorem advanceCharges_adjustable_total : ∀ (cap : Int) (its : List AdvanceIte
     simp only [pos] at *
     omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A refundable advance tax adds nothing: every charge is 0. -/
 theorem advanceCharges_refundable : ∀ (cap : Int) (its : List AdvanceItem),
     (∀ it ∈ its, it.tax.credit = .refundable) → ∀ c ∈ advanceCharges cap its, c.due = 0
@@ -247,6 +254,7 @@ theorem advanceCharges_refundable : ∀ (cap : Int) (its : List AdvanceItem),
       · exact advanceCharges_refundable _ its (fun x hx => h x (by simp [hx])) c e
     · exact advanceCharges_refundable _ its (fun x hx => h x (by simp [hx])) c hc
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- An entity without such transactions gets no advance-tax charge and no grade-C line. -/
 theorem advanceTaxFamily_noItems (n : String) (ts : List AdvanceTax) (args : List String) (g : CanonGlobal)
     (acc : List Charge) (h : ∀ t ∈ ts, t.items g = []) :

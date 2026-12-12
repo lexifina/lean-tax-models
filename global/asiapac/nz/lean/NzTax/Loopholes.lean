@@ -30,7 +30,9 @@ def coupleNet (a b : Int) (n : Nat) : Int :=
   let w := wff p2025 n 0 0 (nzd (a + b)) true true (ta + tb)
   let ie := if w.total = 0 then ietc p2025 (nzd a) + ietc p2025 (nzd b) else 0
   nzd (a + b) - ta - tb + ie - accLevy p2025 (nzd a) - accLevy p2025 (nzd b) + w.total
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
+/-- Rests on model parameters `daysNew`, `daysOld`, `donationDen`, `ietcOldAbateStart`, `ietcOldMaxIncome`, `iwtcBaseOld` (+1 more), not yet anchored in the in-force text; anchored: `anchor_NzTax_companyRate`. -/
 theorem wff_ietc_notch : coupleNet 44673 44672 1 - coupleNet 44672 44672 1 > 104000 := by decide
 
 /-- Net income (cents) of a sole parent of two children (6, 11) on wages `w`, with or without a student loan. -/
@@ -39,21 +41,29 @@ def soleNet (w : Int) (sl : Bool) : Int :=
   let W := wff p2025 2 0 0 (nzd w) true true t
   nzd w - t + W.total - accLevy p2025 (nzd w) - (if sl then studentLoan p2025 (nzd w) else 0)
 
-/-- At $30,000 (above 20 hours a week at the 2025 minimum wage), $100 more pay leaves the family $1.67 poorer. -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- At $30,000 (above 20 hours a week at the 2025 minimum wage), $100 more pay leaves the family $1.67 poorer.
+Rests on model parameters `daysNew`, `daysOld`, `donationDen`, `ietcOldAbateStart`, `ietcOldMaxIncome`, `iwtcBaseOld` (+1 more), not yet anchored in the in-force text; anchored: `anchor_NzTax_companyRate`. -/
 theorem mftc_acc_over_100 : soleNet 30100 false - soleNet 30000 false = -167 := by decide
-/-- With a student loan, $100 more pay leaves the family $13.67 poorer. -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- With a student loan, $100 more pay leaves the family $13.67 poorer.
+Rests on model parameters `daysNew`, `daysOld`, `donationDen`, `ietcOldAbateStart`, `ietcOldMaxIncome`, `iwtcBaseOld` (+1 more), not yet anchored in the in-force text; anchored: `anchor_NzTax_companyRate`. -/
 theorem mftc_sl_over_100 : soleNet 30100 true - soleNet 30000 true = -1367 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- $5,001 of help with household expenses counts in full (IRD); $5,000 counts as nil. Family with 2 children and
-$60,000 of family income: WFF falls by 27 % of $5,001. -/
+$60,000 of family income: WFF falls by 27 % of $5,001.
+Rests on model parameters `daysNew`, `daysOld`, `donationDen`, `ietcOldAbateStart`, `ietcOldMaxIncome`, `iwtcBaseOld` (+1 more), not yet anchored in the in-force text; anchored: `anchor_NzTax_companyRate`. -/
 theorem help_notch :
     (wff p2025 2 0 0 (nzd 60000) true true 0).total - (wff p2025 2 0 0 (nzd 65001) true true 0).total = 135027 := by
   decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- 2024-25 vs 2025-26: the extra income tax on a $5,000 bonus at $50,000. -/
 theorem composite_timing :
     (taxOn sched2024 (nzd 55000) - taxOn sched2024 (nzd 50000)) - (tax25 55000 - tax25 50000) = 14490 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Income splitting with a spouse: $200,000 earner, $60,000 of interest. -/
 theorem spouse_split :
     (tax25 260000 + 0) - (tax25 200000 + (tax25 60000 - ietc p2025 (nzd 60000))) = 1369950 := by decide

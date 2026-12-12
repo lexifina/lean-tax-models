@@ -1,5 +1,7 @@
 import PwTax.Legacy
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace PwGlobal
 open TaxKernel TaxKernel.Global Lean
@@ -16,22 +18,22 @@ private def addAmounts (left right : JsonNumber) : JsonNumber :=
 
 private def routeWages (g : CanonGlobal) : Canon :=
   let household := g.household
-  let rawIncomes := arrField g.raw "incomes"
+  let rawIncomes := TaxKernel.K.«incomes».arr g.raw
   let additions := g.incomes.zipIdx.filterMap fun (income, index) =>
     if income.kind == .wages && !income.foreign && income.person < household.adults.length then
       let item := (rawIncomes[index]?).getD .null
-      let amount := matchingAmount (item.getObjValD "amount") income.amount
+      let amount := matchingAmount (item.getObjValD TaxKernel.K.«amount».name) income.amount
       if amount.mantissa > 0 then some (income.person, amount) else none
     else none
   if g.entity == .company || additions.isEmpty then household
   else
-    let rawAdults := arrField household.raw "adults"
+    let rawAdults := TaxKernel.K.«adults».arr household.raw
     let routed := household.adults.zipIdx.map fun (adult, index) =>
       let record := (rawAdults[index]?).getD .null
       let extra := additions.filterMap fun (person, amount) => if person == index then some amount else none
       if extra.isEmpty then (adult, record)
       else
-        let amount := extra.foldl addAmounts (matchingAmount (record.getObjValD "wages") adult.wages)
+        let amount := extra.foldl addAmounts (matchingAmount (record.getObjValD TaxKernel.K.«wages».name) adult.wages)
         ({ adult with wages := numToInt amount }, record.mergeObj (Json.mkObj [("wages", .num amount)]))
     { household with
       adults := routed.map Prod.fst

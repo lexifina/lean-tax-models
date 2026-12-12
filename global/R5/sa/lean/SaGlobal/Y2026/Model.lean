@@ -8,15 +8,16 @@ import TaxKernel.Global2.Benefits
 /-!
 # Saudi Arabia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/sa.json` (ZATCA Excise Implementing Regulations 2026 text, resolution 25-06-06). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/sa_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x) | unchanged |
-| 5111 VAT | unchanged (kept in the replaced family) |
+| PIT (1.x) | unchanged (B) |
+| 5111 VAT | unchanged (B; kept in the replaced family) |
 | 5121 excise | changed: sweetened drinks per litre by sugar (A) | `Y2026.Consumption` |
 | 2200 GOSI | changed: new entrants 9.5 % / 10 % (A) | `Y2026.Social` |
-| 1200 income tax + WHT, zakat, 4400 RETT | unchanged |
+| 1200 income tax + WHT, zakat, 4400 RETT | unchanged (B) |
 | 4100 white land, 5123 customs, expat levy | unknown |
 -/
 
@@ -36,11 +37,11 @@ def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 ضريبة الدخل" =>
-    .same "Income Tax Law arts. 7, 21 (20 %) and art. 68 (withholding) identical in the BOE capture of 15.02.2026; latest archived copy compared word by word with the 2025 copy"
+    .same "Income Tax Law arts. 7, 21 (20 %) and art. 68 (withholding) identical in the BOE capture of 15.02.2026; laws.boe.gov.sa unreachable from the build server; latest an archived copy compared word by word with the 2025 copy (reviewer D2) (B)"
   | "1200 الزكاة" =>
-    .same "Zakat Collection Law identical in the BOE capture of 15.02.2026; latest archived copy compared word by word with the 2025 copy"
+    .same "Zakat Collection Law identical in the BOE capture of 15.02.2026; laws.boe.gov.sa unreachable from the build server; latest an archived copy compared word by word with the 2025 copy (reviewer D2) (B)"
   | "4400 ضريبة التصرفات العقارية" =>
-    .same "RETT Law arts. 2-3 (5 %) identical in the BOE capture of 14.01.2026; latest archived copy compared word by word with the 2025 copy"
+    .same "RETT Law arts. 2-3 (5 %) identical in the BOE capture of 14.01.2026; laws.boe.gov.sa unreachable from the build server; latest an archived copy compared word by word with the 2025 copy (reviewer D2) (B)"
   | "5111 ضريبة القيمة المضافة, 5121 الضريبة الانتقائية" => .replace SaGlobal.Y2026.consumptionFamilies26
   | "2200 GOSI employer contributions" => .replace SaGlobal.Y2026.socialFamilies26
   | "5123 customs import duty (WTO IDB 2025)" => .replace [SaGlobal.Y2026.customs26]
@@ -52,10 +53,10 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "Law 1421H annuities 9 %, SANED 0.75 %, ceiling SAR 45,000 a month: no change found (BOE capture of the 1421H law 07.08.2025); new entrants (Law 1445H) pay 10 % from July 2026, not in the 1.x (as in 2025)",
+    pit := .same "Law 1421H annuities 9 %, SANED 0.75 %, ceiling SAR 45,000 a month: no change found (BOE capture of the 1421H law 07.08.2025; reviewer D2, B); new entrants (Law 1445H) pay 10 % from July 2026, not in the 1.x (as in 2025)",
     families := familyYear,
     absent := [],
-    notes := ["Saudi Arabia 2026: kernel 2.10.0 dated model; family statuses in SaGlobal/Y2026/Model.lean"],
+    notes := ["Saudi Arabia 2026: kernel 2.10.0 dated model; family statuses in SaGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => SaGlobal.Y2026.unsupported26 g ++ SaGlobal.Y2026.socialUnsupported26 g ++ SaGlobal.Y2026.customsUnsupported26 g }
 
@@ -84,6 +85,7 @@ def zakatOnProfit (profit : Int) : Int := divR .down (250 * 365 * pos profit) (B
 def zakatEstimated (sales : Int) : Int := max 500 (divR .down (250 * (divR .down (pos sales) 8 + divR .down (15 * pos sales) 100)) BP)
 def activityTax (profit : Int) : Int := divR .down (2000 * pos profit) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard zakatOnProfit 150000 == 3866 ∧ zakatOnProfit 1080000 == 27838 ∧ zakatEstimated 400000 == 2750 ∧ zakatEstimated 10000 == 500 ∧ activityTax 150000 == 30000
 
 def activityFamily26 : Family :=
@@ -116,6 +118,7 @@ def model : GlobalModel :=
   ({ SaGlobal.model.forYear plan with
     families := (SaGlobal.model.forYear plan).families ++ [activityFamily26] }).withBenefits SaGlobal.Y2026.benefitRules26
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (SaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -126,14 +129,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Saudi Arabia with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end SaGlobal

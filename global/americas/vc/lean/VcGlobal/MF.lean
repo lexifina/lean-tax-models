@@ -2,11 +2,13 @@ import VcGlobal.Model
 import VcGlobal.Y2026.Model
 import VcGlobal.HouseholdConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # VC: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
 
-* Personal income tax (MF2; the model's income tax was a stub booking 0): Saint Vincent and the Grenadines, Income Tax Act Cap. 435: tax on the chargeable income of every individual (s. 7, s. 75) at the rates of the Fifth Schedule after the personal allowance of s. 47 (1) (b). Rates as amended by the Finance Act 2023 (No. 10 of 2023, from 1.1.2023): 10 % on the first XCD 5,000, 20 % on 5,001-10,000, 28 % above (formerly 30 %); allowance (standard deduction) XCD 25,000 from 1.1.2024 (Inland Revenue Department PAYE tax tables, code 245, effective 1 January 2024: the monthly table reproduces these bands). No later amending act or table was found (official sites and held texts), so the 2025 model and the 2026 key apply these figures. Income: each adult's wages, self-employment income and pension; the household's interest, dividends and rent and the reduced allowance of s. 47 (1) (a) for mixed income are not applied here.
+* Personal income tax (MF2; the model's income tax was a stub booking 0): Saint Vincent and the Grenadines, Income Tax Act Cap. 435 (`world/B13-caribbean/vc/law/rescue/Cap435.txt`): tax on the chargeable income of every individual (s. 7, s. 75) at the rates of the Fifth Schedule after the personal allowance of s. 47 (1) (b). Rates as amended by the Finance Act 2023 (No. 10 of 2023, from 1.1.2023): 10 % on the first XCD 5,000, 20 % on 5,001-10,000, 28 % above (formerly 30 %); allowance (standard deduction) XCD 25,000 from 1.1.2024 (Inland Revenue Department PAYE tax tables, code 245, effective 1 January 2024: the monthly table reproduces these bands). No later amending act or table was found (official sites and held texts), so the 2025 model and the 2026 key apply these figures. Income: each adult's wages, self-employment income and pension; the household's interest, dividends and rent and the reduced allowance of s. 47 (1) (a) for mixed income are not applied here.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -20,14 +22,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -47,9 +49,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -75,7 +77,7 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  -- 2 Dec 2026, rent (Income Tax Act Cap. 435, text): s. 33 (1) (c) and s. 37 (a): «the gross rental payable by
+  -- 2 Dec 2026, rent (Income Tax Act Cap. 435, held text): s. 33 (1) (c) and s. 37 (a): «the gross rental payable by
   -- the lessee, tenant or occupier of any property» is charged as rental income (s. 27 exempts only construction
   -- «in pursuance of an agreement with the Government»). The household's rentalIncome is assessed on the first
   -- adult (the line names no owner; expenses of s. 39 are not on the line), with the same year's trading loss set

@@ -1,4 +1,7 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Kazakhstan 2026: PIT on individual dividends and exemption for previously taxed CFC dividends (art. 370(15))
@@ -7,8 +10,8 @@ Worker: 4 Neon (mfx68).
 
 ## Official sources (tax year 2026)
 * Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII, in force 1 January 2026 per art. 848(1):
-  - Russian official text: `https://old.adilet.zan.kz/rus/docs/K2500000214`; copy
-
+  - Russian official text: `https://old.adilet.zan.kz/rus/docs/K2500000214`; held copy
+    `global/y2026/workB/fetch/kz/tc2025.html.txt`
     (SHA-256 `7a85ba7bf16d47cc5c27d44cb4e6644671e3c0bcea3a2ecb8a9a6b3d0474a117`;
     matches held DOCX `KZ-TaxCode2025-RU.docx`, SHA-256 `20df3c882be3098ae0010f72320d91723973ade7fc347ffe7653152440b9b03d`).
   - Kazakh official text: `https://old.adilet.zan.kz/kaz/docs/K2500000214`
@@ -95,6 +98,9 @@ def divThreshold26 : Int := 230000 * mrp26
 
 /-- Tax Code 2025 (No. 214-VIII) art. 363(3): 5 % up to 230 000 MRP inclusive, 15 % above. -/
 def divSched26 : Schedule := Schedule.ofList [(0, 500), (divThreshold26, 1500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem divSched26_valid : TaxKernel.Schedule.wf divSched26 = true := by decide
 
 def hasKey (j : Lean.Json) (k : String) : Bool :=
   match j.getObjVal? k with
@@ -293,7 +299,7 @@ def analyze (g : CanonGlobal) : Summary :=
     -- 1. Adult-level dividends (household.adults[i].dividends):
     let adultPairs : List (Lean.Json × Int) :=
       (arrOf hh "adults").filterMap fun a =>
-        let d := pos (intField a "dividends" 0)
+        let d := pos (TaxKernel.K.«dividends».int a 0)
         if d > 0 then some (a, d) else none
 
     -- 2. Foreign dividends in g.incomes (i.kind == .dividend && i.foreign):
@@ -313,8 +319,8 @@ def analyze (g : CanonGlobal) : Summary :=
     let structPairs : List (Lean.Json × Int) :=
       structItems.filterMap fun j =>
         let amt :=
-          if hasKey j "amount" then pos (intField j "amount" 0)
-          else pos (intField j "dividends" 0)
+          if TaxKernel.K.«amount».hasEntry j then pos (TaxKernel.K.«amount».int j 0)
+          else pos (TaxKernel.K.«dividends».int j 0)
         if amt > 0 then some (j, amt) else none
 
     let allPairs := adultPairs ++ foreignPairs ++ structPairs
@@ -406,23 +412,27 @@ private def mkHH (hhJson : Lean.Json) (rawExtra : List (String × Lean.Json) := 
 private def exDiv370 : CanonGlobal :=
   mkHH (Lean.Json.mkObj [("adults", Lean.Json.arr #[
     Lean.Json.mkObj [("age", 45), ("wages", 0), ("dividends", 5000000)]])])
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCharge exDiv370).map (·.due) == [250000]
 
 -- 2. Art. 370(15) RU text: full 5 000 000 previously taxed under art. 399 -> 0 KZT
 private def exDiv370RuFlag : CanonGlobal :=
   mkHH (Lean.Json.mkObj [("adults", Lean.Json.arr #[
     Lean.Json.mkObj [("age", 45), ("wages", 0), ("dividends", 5000000), ("previouslyTaxedArt399", true)]])])
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCharge exDiv370RuFlag).map (·.due) == [0]
 
 private def exDiv370RuAmt : CanonGlobal :=
   mkHH (Lean.Json.mkObj [("adults", Lean.Json.arr #[
     Lean.Json.mkObj [("age", 45), ("wages", 0), ("dividends", 5000000), ("dividendsPreviouslyTaxedArt399", 5000000)]])])
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCharge exDiv370RuAmt).map (·.due) == [0]
 
 -- 3. Art. 370(15) KK text (art. 339 mismatch): exemption does not apply -> 250 000 KZT (delta = 250 000 KZT)
 private def exDiv370Kk : CanonGlobal :=
   mkHH (Lean.Json.mkObj [("statuteLanguage", "kk"), ("adults", Lean.Json.arr #[
     Lean.Json.mkObj [("age", 45), ("wages", 0), ("dividends", 5000000), ("previouslyTaxedArt399", true)]])])
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCharge exDiv370Kk).map (·.due) == [250000]
 
 -- 4. Partial exemption: 5 000 000 dividends, 2 000 000 previously taxed under art. 399
@@ -433,6 +443,7 @@ private def exPartialRu : CanonGlobal :=
 private def exPartialKk : CanonGlobal :=
   mkHH (Lean.Json.mkObj [("useKazakhText", true), ("adults", Lean.Json.arr #[
     Lean.Json.mkObj [("dividends", 5000000), ("dividendsPreviouslyTaxedArt399", 2000000)]])])
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCharge exPartialRu).map (·.due) == [150000]
 #guard (runCharge exPartialKk).map (·.due) == [250000]
 
@@ -446,6 +457,7 @@ private def exNonCfc : CanonGlobal :=
 private def exNoGroup : CanonGlobal :=
   mkHH (Lean.Json.mkObj [("adults", Lean.Json.arr #[
     Lean.Json.mkObj [("dividends", 5000000), ("previouslyTaxedArt399", true), ("inConsolidatedGroup", false)]])])
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCharge exNonRes).map (·.due) == [250000]
 #guard (runCharge exNonCfc).map (·.due) == [250000]
 #guard (runCharge exNoGroup).map (·.due) == [250000]
@@ -457,6 +469,7 @@ private def exEdge : CanonGlobal :=
   mkHH (Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("dividends", 994750000)]])])
 private def exAbove : CanonGlobal :=
   mkHH (Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("dividends", 1000000000)]])])
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCharge exEdge).map (·.due) == [49737500]
 #guard (runCharge exAbove).map (·.due) == [50525000]
 
@@ -464,6 +477,7 @@ private def exAbove : CanonGlobal :=
 private def exKase : CanonGlobal :=
   mkHH (Lean.Json.mkObj [("adults", Lean.Json.arr #[
     Lean.Json.mkObj [("dividends", 5000000), ("kaseTradedDividends", 3000000)]])])
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCharge exKase).map (·.due) == [100000]
 
 -- 8. Foreign dividend in g.incomes (not covered by Y2026.Capital): 5 % normal, 0 % RU art. 370(15), 5 % KK
@@ -474,6 +488,7 @@ private def exForeignRu : CanonGlobal :=
 private def exForeignKk : CanonGlobal :=
   mkHH (Lean.Json.mkObj [("previouslyTaxedArt399", true), ("statuteLanguage", "kk")]) [] 0
     [{ kind := .dividend, amount := 5000000, foreign := true }]
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCharge exForeign).map (·.due) == [250000]
 #guard (runCharge exForeignRu).map (·.due) == [0]
 #guard (runCharge exForeignKk).map (·.due) == [250000]
@@ -483,12 +498,14 @@ private def exHhRu : CanonGlobal :=
   mkHH (Lean.Json.mkObj [("dividends", 5000000), ("kzDividendsTaxedArt399", 5000000)]) [] 5000000
 private def exHhKk : CanonGlobal :=
   mkHH (Lean.Json.mkObj [("dividends", 5000000), ("kzDividendsTaxedArt399", 5000000), ("statuteLanguage", "kk")]) [] 5000000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCharge exHhRu).isEmpty
 #guard (runCharge exHhKk).map (·.due) == [250000]
 
 -- 10. Ordinary household without adult/foreign dividends emits [] (zero impact on existing rows)
 private def exEmpty : CanonGlobal :=
   mkHH (Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", 40), ("wages", 6000000)]])])
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCharge exEmpty).isEmpty
 
 end KzGlobal.Y2026.Req68Div370

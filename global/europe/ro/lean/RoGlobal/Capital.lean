@@ -1,14 +1,16 @@
 import RoGlobal.Pit
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# RO 2025: Capital family not reached (incomplete)
+# RO 2025: Capital family not reached (grade C)
 
-* 1100 Gains of individuals on shares and property (disposals) (Codul fiscal art. 94-97 (câștiguri din transferul titlurilor de valoare), art. 111): tried the gains provisions were not read (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
+* 1100 Gains of individuals on shares and property (disposals) (Codul fiscal art. 94-97 (câștiguri din transferul titlurilor de valoare), art. 111): tried the gains provisions were not read in the P3 pass (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
 
 
-## 1100 Impozit pe câștigul din transferul titlurilor de valoare
-Source: PwC Worldwide Tax Summaries, Romania, Individual - Income determination, accessed 2025-05-31 (archived copy).
+## 1100 Impozit pe câștigul din transferul titlurilor de valoare (pass 6)
+Source: PwC Worldwide Tax Summaries, Romania, Individual - Income determination, accessed 2025-05-31 (an archived copy; `law/pwc_indincome_wb2025.txt`).
 * shares: net gain (price - acquisition price - broker fees) 10 %
 -/
 
@@ -21,7 +23,7 @@ def p6cgSecBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds
 /-- Fiscal Code art. 123 (1^2): "cotei de 10%" for 2025; "cotei de 16%" for 2026.
 Law 239/2025 XII(16), XIII(2)(b): "începând cu veniturile aferente anului 2026".
 Official held versions 2025-11-25 / 2026-11-22: legislatie.just.ro/Public/DetaliiDocument/171282.
-Hashes, operative text and annual-regime conditions-/
+Hashes, operative text and annual-regime conditions: global/owners/RO/FIXES.md. -/
 def p6cgSecTax (b : Int) (year : Nat := 2025) : Int :=
   if year == 2025 || year == 2026 then RoTax.pctIncomeYear year (if year == 2026 then 1600 else 1000) b
   else (Schedule.flat 1000).tax {} b
@@ -29,8 +31,8 @@ def p6cgSecTax (b : Int) (year : Nat := 2025) : Int :=
 (and the listed nonresident natural persons) are the taxpayers under Title IV.
 Companies are outside this personal-income family; their supplied profit is handled
 under Title II (art. 13 and 19). Official text: legislatie.just.ro/Public/DetaliiDocument/171282;
-
-Source versions, hashes and conditions:, entity scope. -/
+held law/cf_wb20251125.html and y2026/research/src/ro/codfiscal_171282_20261122.html.
+Source versions, hashes and conditions: global/owners/RO/FIXES.md, entity scope. -/
 def p6cgCharges (g : CanonGlobal) (year : Nat := 2025) : List Charge :=
   if g.entity == .company || g.disposals.isEmpty then [] else
   [charge .pit "Impozit pe câștigul din transferul titlurilor de valoare (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals) year) (event := "disposals " ++ toString year) (statute := if year == 2026 then "Codul fiscal art. 96, 119, 123 (1^2): 16% annual assessment for 2026; Legea 239/2025 XII(16), XIII(2)(b)" else "Codul fiscal art. 94-96 (10 % for 2025)")]
@@ -40,7 +42,7 @@ def p6cgCharges (g : CanonGlobal) (year : Nat := 2025) : List Charge :=
 (1)(a) "3% ... deținute o perioadă de până la 3 ani inclusiv";
 (1)(b) "1% ... deținute o perioadă mai mare de 3 ani";
 (4^1)(a) "valoarea minimă stabilită prin studiul de piață".
-Full operative quotes, URL, SHA256, years and conditions
+Full operative quotes, URL, SHA256, years and conditions: global/owners/RO/IMMOVABLE_REVIEW.md.
 This ordinary personal ownership-sale route requires the notarial minimum as a case fact;
 it introduces no annual valuation figure or inferred minimum. Rounding: art.66 below. -/
 def immovableNat? (j : Lean.Json) (k : String) : Option Int :=
@@ -49,7 +51,7 @@ def immovableNat? (j : Lean.Json) (k : String) : Option Int :=
   | _ => none
 
 def immovableInput (g : CanonGlobal) (i : Nat) : Lean.Json :=
-  ((arrField g.raw "disposals").toList[i]?).getD Lean.Json.null
+  ((TaxKernel.K.«disposals».arr g.raw).toList[i]?).getD Lean.Json.null
 
 /-- A stated exact duration of36months is the three-year boundary; calendar-day derivation is outside this route. -/
 def immovableRate (months : Int) : Int := if months ≤ 36 then 3 else 1
@@ -61,12 +63,12 @@ The numerator is nonnegative tax in bani, and rounding occurs once per stated tr
 def immovableRoundedTax (numerator : Int) : Int := (numerator + 49) / 100
 
 def immovableAmount (j : Lean.Json) : Except String (Int × Int) :=
-  let country := (strField j "country").toUpper
-  let right := strField j "roRight"
-  if (country != "" && country != "RO") || boolField j "foreign" then
+  let country := (TaxKernel.K.«country».str j).toUpper
+  let right := TaxKernel.K.«roRight».str j
+  if (country != "" && country != "RO") || TaxKernel.K.«foreign».bool j then
     .error "foreign situs: Romanian domestic sale rule not applied"
-  else if boolField j "roBusinessProperty" then .error "business property: personal-sale rule not applied"
-  else if boolField j "roSpecialTransfer" then .error "special transfer/exemption/procedure: ordinary sale not priced"
+  else if TaxKernel.K.«roBusinessProperty».bool j then .error "business property: personal-sale rule not applied"
+  else if TaxKernel.K.«roSpecialTransfer».bool j then .error "special transfer/exemption/procedure: ordinary sale not priced"
   else if right != "" && right != "ownership" then .error "partial property right: valuation and timing not modelled"
   else
     match immovableNat? j "proceeds", immovableNat? j "heldMonths", immovableNat? j "roMinimumValue" with
@@ -103,7 +105,7 @@ Norm33(3)(g), ANAFedition throughHG602/2025: "numai activul net imobiliar declar
 Sources, exact quotations, hashes and conditions, both years:
 global/owners/RO/SUCCESSION_2025_REVIEW.md andSUCCESSION_REVIEW.md. No taxable base is derived from gross transfer.value. -/
 def successionCandidate (j : Lean.Json) : Bool :=
-  strField j "kind" == "inheritance" && (AssetKind.ofString (strField j "assetKind")).isRealEstate
+  TaxKernel.K.«kind».str j == "inheritance" && (AssetKind.ofString (TaxKernel.K.«assetKind».str j)).isRealEstate
 
 def successionDate? (j : Lean.Json) (k : String) : Option Nat :=
   match isoYmd? (strField j k) with
@@ -111,12 +113,12 @@ def successionDate? (j : Lean.Json) (k : String) : Option Nat :=
   | none => none
 
 def successionAmount (g : CanonGlobal) (j : Lean.Json) : Except String (Int × Int) :=
-  let country := (strField j "country").toUpper
-  let right := strField j "roRight"
+  let country := (TaxKernel.K.«country».str j).toUpper
+  let right := TaxKernel.K.«roRight».str j
   if g.year != 2025 && g.year != 2026 then .error "inheritance rule year not supported"
-  else if (country != "" && country != "RO") || boolField j "foreign" then .error "foreign immovable estate: domestic rule not applied"
-  else if boolField j "roBusinessProperty" then .error "business property: ordinary personal estate rule not applied"
-  else if boolField j "roSpecialTransfer" then .error "special succession, partition or supplemental certificate not modelled"
+  else if (country != "" && country != "RO") || TaxKernel.K.«foreign».bool j then .error "foreign immovable estate: domestic rule not applied"
+  else if TaxKernel.K.«roBusinessProperty».bool j then .error "business property: ordinary personal estate rule not applied"
+  else if TaxKernel.K.«roSpecialTransfer».bool j then .error "special succession, partition or supplemental certificate not modelled"
   else if right != "" && right != "ownership" then .error "partial rights in estate: statutory valuation not modelled"
   else
     match successionDate? j "roSuccessionFinalised", successionDate? j "roSuccessionDeadline" with
@@ -131,7 +133,7 @@ def successionAmount (g : CanonGlobal) (j : Lean.Json) : Except String (Int × I
 
 def successionCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (arrField g.raw "transfers").toList.zipIdx.filterMap fun (j, i) =>
+  (TaxKernel.K.«transfers».arr g.raw).toList.zipIdx.filterMap fun (j, i) =>
     if !successionCandidate j then none else
     match successionAmount g j with
     | .error _ => none
@@ -140,9 +142,9 @@ def successionCharges (g : CanonGlobal) : List Charge :=
         (statute := if g.year == 2025 then "Codul fiscal111(3),(4),(4^1);norm33(3),edition throughHG602/2025:2025ordinary immovable succession,supplied statutory net base,1%after two-year deadline;art.66 rounds fractions through50bani down and larger fractions up" else "Codul fiscal111(3),(4),(4^1);norm33(3):2026ordinary immovable succession, supplied statutory net base,1%after two-year deadline;Law170/2026III temporary extension through30September for deadlines14July-30September;art.66 rounds fractions through50bani down and larger fractions up"))
 
 def successionNotes (g : CanonGlobal) : List String :=
-  if g.entity == .company || !(arrField g.raw "transfers").toList.any successionCandidate then [] else
+  if g.entity == .company || !(TaxKernel.K.«transfers».arr g.raw).toList.any successionCandidate then [] else
   ["1100 immovable succession: ordinary individual inheritance of Romanian ownership assumed unless foreign/special/right facts are stated. roSuccessionDeadline is the independently established legal two-year deadline; roSuccessionFinalised is legal completion. roTaxableImmovableEstate supplies the correctly valued net immovable base for the relevant interest, including statutory valuations and estate-debt allocation. Calendar derivation, estate valuation, mixed-estate allocation, multiple heirs, vacant succession/partition, supplements, partial rights, court-specific bases, collection are not inferred. Tax is rounded under art.66. The two-year rule applies in2025and2026;Law170/2026III temporary deadline extension applies onlyin2026."]
-  ++ (arrField g.raw "transfers").toList.zipIdx.filterMap (fun (j, i) =>
+  ++ (TaxKernel.K.«transfers».arr g.raw).toList.zipIdx.filterMap (fun (j, i) =>
     if !successionCandidate j then none else
     match successionAmount g j with
     | .ok _ => none
@@ -161,13 +163,14 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["RO 1100 Impozit pe câștigul din transferul titlurilor de valoare: PwC WWTS Individual - Income determination, 2025-05-31 (archived copy)"]
+def notes : List String := ["RO 1100 Impozit pe câștigul din transferul titlurilor de valoare: PwC WWTS Individual - Income determination, 2025-05-31 (an archived copy) (grade B)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   immovableNotes g ++ successionNotes g
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6cgSecTax (p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 12 }]) == 10000
 #guard p6cgSecBase [{ kind := .listedShares, proceeds := 50000, cost := 150000 }] == 0
 

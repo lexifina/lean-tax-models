@@ -1,5 +1,8 @@
 import TaxKernel.World
 
+-- Own namespace so that every example can be imported together (lib KernelExamples).
+namespace KernelExamples.World
+
 /-!
 # The 1.3 world parts on toy numbers (not statutes): how each is called, checked by `#guard`
 
@@ -10,6 +13,7 @@ open TaxKernel
 
 -- Indexed unit: thresholds printed in thousandths of a unit worth 50,000 money units (a UVT/UTM-style unit)
 def toyUnits : Schedule := Schedule.ofUnits [(0, 0), (95000, 1900), (150000, 2800)] .halfUp 1000 50000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard toyUnits.bands.map Band.lo = [0, 4750000, 7500000]
 #guard toyUnits.bands.map Band.rate = [0, 1900, 2800]
 #guard unitsToMoney .halfUp 1000 50000 1500 = 75000
@@ -21,6 +25,7 @@ def toyUnits : Schedule := Schedule.ofUnits [(0, 0), (95000, 1900), (150000, 280
 def toyCedulas : List Cedula :=
   [{ name := "salary", base := 10000, tax := fun b => b / 10 }, { name := "rent", base := 2000, tax := fun b => b * 15 / 100 }]
 def toyGlobal (x : Int) : Int := (Schedule.flatAbove 1000 2000).tax Rule.unitDown x
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cedularTotal toyCedulas = 1300
 #guard cedularBase toyCedulas = 12000
 #guard cedularDetail toyCedulas = [("salary", 1000), ("rent", 300)]
@@ -29,19 +34,25 @@ def toyGlobal (x : Int) : Int := (Schedule.flatAbove 1000 2000).tax Rule.unitDow
 #guard cedularTotal toyCedulas + overlayTax toyGlobal toyCedulas true = max 1300 2200
 
 -- Zakat: 2.5 % of the whole base once it reaches a nisab of 6,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (zakat 6000 250).amount 5999 = 0
 #guard (zakat 6000 250).amount 6000 = 150
 #guard (zakat 6000 250).amount 10000 = 250
 
 -- Territorial: foreign income left out
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sourceBase true 1000 500 = 1000
 #guard sourceBase false 1000 500 = 1500
 
 -- The tax on a minimum wage of 20,000 exempt, on a 15 % flat tax
 def toyFlat (x : Int) : Int := (Schedule.flat 1500).tax Rule.unitDown x
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard exemptTaxOf toyFlat 20000 15000 = 0
 #guard exemptTaxOf toyFlat 20000 30000 = 1500
 
 -- Cumulative withholding over three months on cumulative bases 1,000 / 2,500 / 4,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cumWithholdings toyFlat 0 [1000, 2500, 4000] = [150, 225, 225]
 #guard listSum (cumWithholdings toyFlat 0 [1000, 2500, 4000]) = toyFlat 4000
+
+end KernelExamples.World

@@ -2,15 +2,15 @@ import CnmoGlobal.Pit
 import TaxKernel.Global2
 
 /-!
-# Macao SAR 2025: consumption taxes (P1)
+# Macao SAR 2025: consumption taxes (P1, first pass)
 
-(R3, 2026-11-21): VAT/GST/sales tax (not levied); Imposto de consumo (tobacco, alcohol above 30 %) (incomplete). Statutes, what was tried and what would unlock each are in results/taxes/Consumption.json.
+First pass (R3, 2026-11-21): VAT/GST/sales tax (not levied) (grade B); Imposto de consumo (tobacco, alcohol above 30 %) (grade C). Statutes, what was tried and what would unlock each are in results/taxes/Consumption.json.
 -/
 
 namespace CnmoGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
-/-! ## Imposto de consumo (5121; 2025 fix, cn-mo 1)
+/-! ## Imposto de consumo (5121; 2025 fix, builder 6, research K cn-mo 1, grade A)
 Regulamento do Imposto de Consumo (Lei n.º 4/99/M), Tabela Grupo III as substituted by Lei n.º 9/2015 (BO 2015/28):
 cigarettes (2402.20.00, 2402.90.00) MOP 1,50 per unit; Grupo II as amended by Lei n.º 8/2008 (BO 2008/34): drinks of
 30 % vol or more 10 % (of the CIF value) plus MOP 20,00 per litre; Groups I (beer, wine) and IV (fuels): no taxable
@@ -60,7 +60,7 @@ def absent : List Absent :=
 def notes : List String := ["CN-MO 5121: imposto de consumo on cigarettes and on drinks of 30 % vol or more (MOP 20 per litre; the 10 % on CIF not computed), Lei n.º 4/99/M Grupos II and III"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if (consumptionX g).any (fun (s,x) => s.good == .tobaccoOther && !((g.year == 2025 || g.year == 2026) && x.imported && (x.sub == "cigarsKg" || x.sub == "manufacturedTobaccoKg"))) then ["imposto de consumo: cigars (MOP 4 326/kg) and other manufactured tobacco (MOP 600/kg) not computed (incomplete)"] else [])
+  (if (consumptionX g).any (fun (s,x) => s.good == .tobaccoOther && !((g.year == 2025 || g.year == 2026) && x.imported && (x.sub == "cigarsKg" || x.sub == "manufacturedTobaccoKg"))) then ["imposto de consumo: cigars (MOP 4 326/kg) and other manufactured tobacco (MOP 600/kg) not computed (grade C)"] else [])
   ++ (if (consumptionX g).any (fun (s,x) => s.good == .spirits && !((g.year == 2025 || g.year == 2026) && x.imported && x.sub == "cifValue")) then ["imposto de consumo: the 10 % on the CIF value of drinks of 30 % vol or more not computed (no CIF value in the input); MOP 20 per litre charged"] else [])
 
 
@@ -90,9 +90,11 @@ def tobacco2026Notes (g : CanonGlobal) : List String :=
     ["5121 Macao 2026 tobacco uncomputed: the present route requires a classified ordinary import. Local production requires the taxable disposal and destination facts under RIC article4(2)(a), together with taxpayer and nonincidence/exemption status under articles3,5,13,14. Missing origin or Table III class also leaves this route uncomputed. A missing charge is not an exemption or a zero liability."]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.length == 1
 def d (y : Nat) (s : Spend) (x : SpendX) : List Int := (rules.filter (·.appliesTo y s x)).map (·.duty y s x)
 -- 200 cigarettes x MOP 1,50 = 300; 10 l of drinks: 30 % vol MOP 200, 29,99 % vol nothing
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard d 2025 { good := .cigarettes, amount := 0, quantity := 200000 } { date := "2025-09-01" } == [300]
 #guard d 2025 { good := .spirits, amount := 0, quantity := 10000, abvBp := 3000 } { date := "2025-09-01" } == [200]
 #guard d 2025 { good := .spirits, amount := 0, quantity := 10000, abvBp := 2999 } { date := "2025-09-01" } == []

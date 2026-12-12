@@ -1,19 +1,21 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # United Arab Emirates 2025 and 2026: GPSSA employer contributions (2200)
 
 per-adult `aePrivatePension` employer share wired (federal UAE; shared by 2025 and 2026 `.same`).
 
-Primary official sources and read 2026-11-26:
-* GPSSA, Federal Decree-Law No. 57 of 2023, Arabic text, SHA-256
+Primary official sources held in law/ and read 2026-11-26:
+* GPSSA, Federal Decree-Law No. 57 of 2023, Arabic text law/fdl57-current-2026-11-13_ar.pdf, SHA-256
   995f38b883765bd01e39c01209eb84682b1f90762588865b01fa0de1edb5fba3, Official Gazette 762, effective
   31 October 2023. Article 2 takes effect «اعتباراً من تاريخ العمل به». The official English consolidated text
-  indexed 13 November 2026 is also, SHA-256
+  indexed 13 November 2026 is also held as law/fdl57-current-2026-11-13_en.pdf, SHA-256
   724272eed888182fb839e853d1290eb2bf347a212058cfe3b302e08a79da1958.
 * Ministry of Finance, Ministerial Resolution No. 1 of 2024 issuing the executive regulation of FDL 57/2023,
-  official Arabic scan, indexed 12 January 2026, SHA-256
+  official Arabic scan law/mr1-2024-gpssa57-executive-regulation_ar.pdf, indexed 12 January 2026, SHA-256
   bcc86f284327fe682e9520a9649d671e274f906560db6cd3d3144ce591c4c71c.
 
 For both rule years 2025 and 2026, FDL 57/2023 applies to insured UAE citizens joining an employer from its
@@ -62,7 +64,7 @@ def isNational (g : CanonGlobal) : Bool :=
 one law only: FDL 57/2023 art. 2(2)(a) «The provisions of this legal decree do not apply to the following categories:
 a. The insured covered by the provisions of the aforementioned Federal Law No (7) of 1999» and art. 20(5) «The provisions
 of Law No (7). of 1999, as referred to previously, do not apply to individuals covered by the provisions of this legal
-decree» (GPSSA English text). Without `gpssaScheme`, the employer share follows
+decree» (GPSSA English text, law/fdl57-current-2026-11-13_en.pdf). Without `gpssaScheme`, the employer share follows
 the classification the employee share uses (`aePensionLaw`, AeTax.out: "1999" = FL 7/1999, otherwise FDL 57/2023, its
 default), so the two shares never come from different laws (OWN5, 29 Nov 2026; both keys, the 2026 key is .same). -/
 def gpssaScheme (g : CanonGlobal) : String :=
@@ -106,7 +108,7 @@ ceiling AED 70,000 «(70,000) درهم», employer 15 % «(20,000) درهم فص
 `contributionMonths` ≤ 12) is supplied outside Abu Dhabi, compute `(contributionBase, employerDue)` from the monthly
 contribution account salary rather than annual `wages`, matching `AeTax.privatePension?`. -/
 def privateEmployerPension? (year : Nat) (sch : String) (age : Int) (adultRaw : Json) : Option (Int × Int) := do
-  let profile ← (adultRaw.getObjVal? "aePrivatePension").toOption
+  let profile ← (adultRaw.getObjVal? TaxKernel.K.«aePrivatePension».name).toOption
   let salary ← (profile.getObjValAs? Nat "monthlySalary").toOption
   let months ← (profile.getObjValAs? Nat "contributionMonths").toOption
   guard (months ≤ 12)
@@ -129,8 +131,8 @@ def legacySocial : Family :=
       if !isNational g then [] else
       let sch := gpssaScheme g
       let isAbuDhabi := g.str? "emirate" == some "abudhabi" || g.household.str? "emirate" == some "abudhabi"
-      let a0 := arrField g.raw "adults"
-      let adultsRaw := if a0.isEmpty then arrField g.household.raw "adults" else a0
+      let a0 := TaxKernel.K.«adults».arr g.raw
+      let adultsRaw := if a0.isEmpty then TaxKernel.K.«adults».arr g.household.raw else a0
       g.household.adults.zipIdx.filterMap fun (a, i) =>
         let priv := if isAbuDhabi then none else adultsRaw[i]? >>= privateEmployerPension? g.year sch a.age
         match priv with
@@ -184,6 +186,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
       ["GPSSA: insured taken under FDL 57/2023 (first employed from 31/10/2023), employee and employer shares alike (FDL 57/2023 arts. 2(2)(a), 20(5)); an Emirati insured under Federal Law 7/1999 needs gpssaScheme \"7\" or aePensionLaw \"1999\""] else [])
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gpssaRate "57" 300000 == 1500
 #guard gpssaRate "7" 300000 == 1250
 #guard gpssaRate "57" 200000 == 1250

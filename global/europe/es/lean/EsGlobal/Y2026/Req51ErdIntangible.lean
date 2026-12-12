@@ -1,4 +1,6 @@
 import EsGlobal.Y2026.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # ES 2026: ERD 150 % accelerated intangible amortisation (LIS Ley 27/2014 art. 103.5)
@@ -8,7 +10,7 @@ import EsGlobal.Y2026.Corporate
    - URL: `https://www.boe.es/buscar/act.php?id=BOE-A-2014-12328`
    - Version date: `Última actualización publicada el 21/11/2026` (in force for tax year 2026)
    - SHA-256 of fetched text: `2ccb00bb40dbce823240af24ea7ab54726d01fe0e3010934fe60c6c18416abd7`
-   - Also (version 02/09/2026, SHA-256 `142c545c9a7af9b70e9406ce6e744004c7b4306447e29af539eb9fa79b327b2e`).
+   - Also held at `europe/es/law/lis.html` (version 02/09/2026, SHA-256 `142c545c9a7af9b70e9406ce6e744004c7b4306447e29af539eb9fa79b327b2e`).
 2. **Ley 27/2014 (original text as published 28/11/2014)**, for repealed art. 13.3 wording:
    - URL: `https://www.boe.es/buscar/act.php?id=BOE-A-2014-12328&p=20141128&tn=1`
    - Version date: `Texto inicial publicado el 28/11/2014`
@@ -92,47 +94,41 @@ structure Config where
   deriving Repr, Inhabited
 
 private def companyJson (g : CanonGlobal) : Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Json.null
-
-private def hasKey (j : Json) (k : String) : Bool :=
-  match j.getObjVal? k with
-  | .ok Json.null => false
-  | .ok _ => true
-  | .error _ => false
 
 def parseConfig? (g : CanonGlobal) : Option Config :=
   if g.entity != .company || g.year != 2026 then none else
   let co := companyJson g
-  match co.getObjVal? "erdIntangibleAmort" with
+  match co.getObjVal? TaxKernel.K.«erdIntangibleAmort».name with
   | .ok cfg =>
     if cfg.isNull then none else
-    let rawCost := intField cfg "cost" 0
-    let cost := if rawCost > 0 then rawCost else max (intField co "acquiredIntangiblesCost" 0) 0
-    let kind := strField cfg "assetKind" "unreliableLife"
-    let life := intField cfg "usefulLifeYears" 0
-    let rateBp := intField cfg "normalRateBp" 0
+    let rawCost := TaxKernel.K.«cost».int cfg 0
+    let cost := if rawCost > 0 then rawCost else max (TaxKernel.K.«acquiredIntangiblesCost».int co 0) 0
+    let kind := TaxKernel.K.«assetKind».str cfg "unreliableLife"
+    let life := TaxKernel.K.«usefulLifeYears».int cfg 0
+    let rateBp := TaxKernel.K.«normalRateBp».int cfg 0
     let ownTurnover :=
-      if hasKey cfg "priorTurnover" then max (intField cfg "priorTurnover" 0) 0
+      if TaxKernel.K.«priorTurnover».has cfg then max (TaxKernel.K.«priorTurnover».int cfg 0) 0
       else if g.company.turnover > 0 then g.company.turnover
-      else max (intField co "revenue" 0) 0
-    let grpTurnover := max (intField cfg "groupTurnover" 0) 0
-    let patrimonial := g.company.flags.contains "entidadPatrimonial" || boolField cfg "entidadPatrimonial" false
+      else max (TaxKernel.K.«revenue».int co 0) 0
+    let grpTurnover := max (TaxKernel.K.«groupTurnover».int cfg 0) 0
+    let patrimonial := g.company.flags.contains "entidadPatrimonial" || TaxKernel.K.«entidadPatrimonial».bool cfg false
     let missingFinite := kind == "finiteLife" && life ≤ 0 && rateBp ≤ 0
     some
       { cost := cost
         assetKind := kind
         usefulLifeYears := life
         normalRateBp := rateBp
-        normalAmortAlreadyDeducted := boolField cfg "normalAmortAlreadyDeducted" true
-        strictCitation := boolField cfg "strictCitation" false
+        normalAmortAlreadyDeducted := TaxKernel.K.«normalAmortAlreadyDeducted».bool cfg true
+        strictCitation := TaxKernel.K.«strictCitation».bool cfg false
         priorTurnover := ownTurnover
         groupTurnover := grpTurnover
-        erdGracePeriod := boolField cfg "erdGracePeriod" false
-        acquiredInErdPeriod := boolField cfg "acquiredInErdPeriod" true
-        usedInEconomicActivity := boolField cfg "usedInEconomicActivity" true
-        pre2015GroupAcquisition := boolField cfg "pre2015GroupAcquisition" false
+        erdGracePeriod := TaxKernel.K.«erdGracePeriod».bool cfg false
+        acquiredInErdPeriod := TaxKernel.K.«acquiredInErdPeriod».bool cfg true
+        usedInEconomicActivity := TaxKernel.K.«usedInEconomicActivity».bool cfg true
+        pre2015GroupAcquisition := TaxKernel.K.«pre2015GroupAcquisition».bool cfg false
         entidadPatrimonial := patrimonial
         missingFiniteLife := missingFinite }
   | .error _ => none
@@ -226,80 +222,95 @@ private def lineOf (s : String) : CanonGlobal :=
 -- 1. Bare example line (no erdIntangibleAmort key): completely silent
 private def bareEx : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_erd103\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"id\":\"ES_erd103\",\"country\":\"ES\",\"year\":2026,\"revenue\":5000000,\"profit\":500000},\"household\":{\"year\":2026,\"adults\":[{\"age\":40,\"wages\":0}]}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] bareEx []).isEmpty
 #guard (unsupported bareEx).isEmpty
 
 -- 2. 2025 line is silent (2026 only)
 private def ex2025 : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_erd103_25\",\"country\":\"ES\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":5000000,\"profit\":500000,\"erdIntangibleAmort\":{\"cost\":1200000}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] ex2025 []).isEmpty
 
 -- 3. ERD (turnover 5M, 23% CIT in 2026), goodwill/unreliableLife cost 1,200,000:
 --    ordinary art. 12.2 = 60,000 (5%), 150% = 90,000 (7.5%), incremental +50% = 30,000 -> CIT saving = 23% * 30,000 = 6,900
 private def erdGoodwill : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_erd_gw\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":5000000,\"profit\":500000,\"erdIntangibleAmort\":{\"cost\":1200000,\"assetKind\":\"goodwill\"}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] erdGoodwill []).map (·.due) == [-6900]
 
 -- 4. Same ERD case with strictCitation=true (literal repealed art. 13.3): 0 EUR deduction and note emitted
 private def erdStrict : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_erd_strict\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":5000000,\"profit\":500000,\"erdIntangibleAmort\":{\"cost\":1200000,\"assetKind\":\"goodwill\",\"strictCitation\":true}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] erdStrict []).map (·.due) == [0]
 #guard !(unsupported erdStrict).isEmpty
 
 -- 5. Full 150% deduction when normalAmortAlreadyDeducted=false: 90,000 * 23% = 20,700
 private def erdFull150 : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_erd_full\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":5000000,\"profit\":500000,\"erdIntangibleAmort\":{\"cost\":1200000,\"normalAmortAlreadyDeducted\":false}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] erdFull150 []).map (·.due) == [-20700]
 
 -- 6. Finite-life intangible (cost 300,000, usefulLifeYears 5 -> normal 60,000, +50% = 30,000 -> 23% = 6,900)
 private def erdFinite : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_erd_fin\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":5000000,\"profit\":500000,\"erdIntangibleAmort\":{\"cost\":300000,\"assetKind\":\"finiteLife\",\"usefulLifeYears\":5}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] erdFinite []).map (·.due) == [-6900]
 
 -- 7. Example shape using "revenue": 5000000 (turnover omitted -> microempresa 19%/21% in Corporate, ERD eligible via revenue < 10M):
 --    profit 500,000 -> 470,000 (entirely in 21% bracket): saving = 21% * 30,000 = 6,300
 private def erdRevenue : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_erd_rev\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"revenue\":5000000,\"profit\":500000,\"erdIntangibleAmort\":{\"cost\":1200000}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] erdRevenue []).map (·.due) == [-6300]
 
 -- 8. Microempresa 19%/21% bracket kink: turnover 500,000, profit 60,000 -> 30,000:
 --    10,000 * 21% + 20,000 * 19% = 2,100 + 3,800 = 5,900
 private def erdMicroKink : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_erd_kink\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":500000,\"profit\":60000,\"erdIntangibleAmort\":{\"cost\":1200000}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] erdMicroKink []).map (·.due) == [-5900]
 
 -- 9. Exact 10M boundary (art. 101.1: must be strictly < 10M) -> ineligible (0)
 private def nonErd10M : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_nonerd\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":10000000,\"profit\":500000,\"erdIntangibleAmort\":{\"cost\":1200000}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] nonErd10M []).map (·.due) == [0]
 
 -- 10. Art. 101.4 grace period at 10M turnover (general 25% CIT rate -> 25% * 30,000 = 7,500)
 private def grace10M : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_grace\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":10000000,\"profit\":500000,\"erdIntangibleAmort\":{\"cost\":1200000,\"erdGracePeriod\":true}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] grace10M []).map (·.due) == [-7500]
 
 -- 11. Art. 101.3 art. 42 CCom group turnover >= 10M -> ineligible (0)
 private def grpInelig : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_grp\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":5000000,\"profit\":500000,\"erdIntangibleAmort\":{\"cost\":1200000,\"groupTurnover\":10000000}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] grpInelig []).map (·.due) == [0]
 
 -- 12. Entidad patrimonial (art. 101.1 / art. 5.2) excluded even with grace period -> 0
 private def patInelig : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_pat\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":5000000,\"profit\":500000,\"flags\":[\"entidadPatrimonial\"],\"erdIntangibleAmort\":{\"cost\":1200000,\"erdGracePeriod\":true}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] patInelig []).map (·.due) == [0]
 
 -- 13. DT 35.ª pre-2015 group acquisition and non-ERD acquisition period -> 0
 private def dt35Inelig : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_dt35\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":5000000,\"profit\":500000,\"erdIntangibleAmort\":{\"cost\":1200000,\"pre2015GroupAcquisition\":true}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] dt35Inelig []).map (·.due) == [0]
 
 private def nonErdAcq : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_acq\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":5000000,\"profit\":500000,\"erdIntangibleAmort\":{\"cost\":1200000,\"acquiredInErdPeriod\":false}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] nonErdAcq []).map (·.due) == [0]
 
 -- 14. Cost fallback to company.acquiredIntangiblesCost
 private def fallbackCost : CanonGlobal :=
   lineOf "{\"schema\":\"global/2.0\",\"id\":\"ES_fb\",\"country\":\"ES\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":5000000,\"profit\":500000,\"acquiredIntangiblesCost\":1200000,\"erdIntangibleAmort\":{}}}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] fallbackCost []).map (·.due) == [-6900]
 
 end EsGlobal.Y2026.Req51ErdIntangible

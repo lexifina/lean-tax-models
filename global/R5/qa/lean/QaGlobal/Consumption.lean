@@ -4,11 +4,11 @@ import TaxKernel.Global2
 # Qatar 2025: no VAT (5111, cited absence); excise tax (5121)
 
 * VAT: Qatar has enacted no value added tax law. The Ministry of Justice legislation database (Al Meezan, the source of
-  and of the 1.x model's Income Tax Law 24/2018 and Social Insurance Law 1/2022) holds the
-  Excise Tax Law 25/2018 and the Income Tax Law 24/2018 as Qatar's tax acts; no VAT act (searched
-  and the, 2026-11-21). The GCC Common VAT Agreement binds only once a member enacts its own law.
+  `law/qa_excise_25_2018.json` and of the 1.x model's Income Tax Law 24/2018 and Social Insurance Law 1/2022) holds the
+  Excise Tax Law 25/2018 and the Income Tax Law 24/2018 as Qatar's tax acts; no VAT act (searched by the R5 builder
+  and the registry reviewer, 2026-11-21). The GCC Common VAT Agreement binds only once a member enacts its own law.
 * Excise: Law No. 25 of 2018 on Excise Tax as published in the Official Gazette No. 1 of 2019 (17/01/2019, pp. 35-55,
-  MoJ scan), in force from 2019-01-01:
+  MoJ scan `law/qa_og_2019_01_law25_2018.pdf`), in force from 2019-01-01:
   - art. 4 (2018 wording, p. 38): "تحدد قيمة السلع الانتقائية الواجب الإقرار عنها ، والتي تفرض عليها الضريبة ، بسعر
     بيع التجزئة المصرح عنه من قبل المنتج أو المستورد لهذه السلع أو وفق قائمة الأسعار المعيارية ... أيهما أعلى";
   - "جدول السلع الانتقائية" (p. 55; same table as Al Meezan attachment 16834): التبغ ومشتقاته 100 %، المشروبات الغازية
@@ -23,7 +23,7 @@ namespace QaGlobal
 open TaxKernel TaxKernel.Global
 
 def consumptionAbsent : List Absent :=
-  [{ oecd := .vat, why := "5111: no VAT: Permanent Constitution art. 43 (taxes only by a law; the article is unchanged by the 2024 amendments: lexifina/qatar-law, versions of 9/6/2005 and 6/11/2024); no VAT law in force: the Ministry of Justice legislation API title list (all 9 753 records) has no VAT act (its two 'value added' titles are a tax treaty and a telecoms regulation); tax acts in force: Income Tax Law 24/2018, Excise Tax Law 25/2018. The GCC VAT Agreement binds only once a member enacts its own law. convention R5-3k-G; (gap-closing pass, was B)" },
+  [{ oecd := .vat, why := "5111: no VAT: Permanent Constitution art. 43 (taxes only by a law; the article is unchanged by the 2024 amendments: lexifina/qatar-law, versions of 9/6/2005 and 6/11/2024); no VAT law in force: the Ministry of Justice legislation API title list (all 9 753 records, pass 3p) has no VAT act (its two 'value added' titles are a tax treaty and a telecoms regulation); tax acts in force: Income Tax Law 24/2018, Excise Tax Law 25/2018. The GCC VAT Agreement binds only once a member enacts its own law. convention R5-3k-G; grade A (gap-closing pass, was B)" },
    { oecd := .salesTax, why := "No general sales tax law (as for VAT)" }]
 
 def exciseOf (good : Good) (sub : String) (bp : Int) (what : String) : ExciseRule :=
@@ -65,7 +65,7 @@ def consumption : Family :=
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
   (if (consumptionX g).any (fun (s,x) => x.sub == "article4TaxableValue" && !article4Ready g s) then
-    ["5121 incomplete: declaredarticle4value route requires2025or2026, nonnegativeestablishedvalue andtobaccoclass; othergoods/years unpriced"] else []) ++
+    ["5121 grade C: declaredarticle4value route requires2025or2026, nonnegativeestablishedvalue andtobaccoclass; othergoods/years unpriced"] else []) ++
   (if (consumptionX g).any (fun (s,x) => (s.good == .cigarettes || s.good == .tobaccoOther) && x.sub != "article4TaxableValue") then
     ["tobacco excise: the standard price list floor (Law 25/2018 art. 4) not applied"] else [])
   ++ (if g.consumption.any (fun s => s.good == .spirits || s.good == .beer || s.good == .wine) then
@@ -86,6 +86,7 @@ def article4Value2026Notes (g : CanonGlobal) : List String :=
     ["5121 Qatar 2026 tobacco valuation incomplete: the standard price list or interim authority/customs minimum is not applied. Law25/2018 arts4,28 and, from7July2026, Law2/2026 art1 require the higher applicable value. The ordinary price calculation does not establish the statutory value."] else [])
 
 -- 50 % on the price before excise: 150 paid = 100 + 50; 100 % energy drinks: 200 = 100 + 100
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (excise.getD 2 default).dutyOn { good := .nonAlcoholic, amount := 150 } { sub := "softDrinks" } == 50
 #guard (excise.getD 3 default).dutyOn { good := .nonAlcoholic, amount := 200 } { sub := "energyDrinks" } == 100
 #guard (excise.getD 0 default).dutyOn { good := .cigarettes, amount := 3000 } {} == 1500

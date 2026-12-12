@@ -1,11 +1,12 @@
 import TaxKernel.Global2
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Armenia 2025: VAT (5111) and excise (5121), Tax Code ՀՕ-165-Ն
 
 Source: Global law `armenia/national/acts/code/2016/ՀՕ-165-Ն`, read as in force on 2025-07-01
-(official text arlis.am).
+(`law/gl_vat_excise_2025-07-01.txt`, `law/gl_vat_payers_2025-07-01.txt`; official text arlis.am).
 * art. 63(1) (last changed ՀՕ-285-Ն, in force 2025-01-01): "ԱԱՀ-ն հաշվարկվում է 20 տոկոս դրույքաչափով" except the
   exempt (art. 64) and zero-rated (art. 65) supplies.
 * art. 59(4)(1): a person is a VAT payer from 1 January if its previous year's turnover "գերազանցել է 115 միլիոն
@@ -36,6 +37,9 @@ def aah : Vat :=
     classOf := fun g => match g with
       | .education | .health | .newspapers | .insurance | .financial => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem aah_valid : TaxKernel.Global.Vat.wf aah = true := by decide
 
 /-- art. 88(1) row 2 and (3): spirits per litre, + 7.5 per whole point above 40 % vol. -/
 def spiritsDuty (s : Spend) : Int :=
@@ -82,11 +86,13 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (·.good == .rent) then ["rent: VAT applies only when the landlord is a VAT payer (art. 59); the basket's rent is taxed at 20 %"] else [])
 
 -- art. 63(1): 20 % inside 12 000 is 2 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard aah.embedded { good := .food, amount := 12000 } == 2000
 -- one tonne of petrol: 43 600 × 1.16 = 50 576
 #guard (fuel.getD 0 default).dutyOn { good := .petrol, amount := 900000, quantity := 1350000 } { massG := 1000000 } == 50576
 #guard aah.embedded { good := .education, amount := 12000 } == 0
 -- art. 59(4): at the threshold no VAT, above it output − input
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard aah.net { turnover := 115000000, sales := [{ good := .other, net := 115000000 }] } == 0
 #guard aah.net { turnover := 115000001, sales := [{ good := .other, net := 115000001 }], inputs := [{ good := .other, net := 1000000 }] } == 23000000 - 200000
 -- art. 88: 1 litre of 40 % spirits 4 200; of 45 % 4 200 + 5 × 7.5; 1 litre of beer 174; 20 cigarettes 354

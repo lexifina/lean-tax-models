@@ -114,10 +114,12 @@ def vatOn (dv : DatedVat) (year : Nat) (date : String) : Option Vat :=
   (dv.periods[dv.periodAt year (startDay year date)]?).map (·.vat)
 
 end DatedVat
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem DatedVat.daysOf_single (p : VatPeriod) (y : Nat) (u : UndatedSupplies) :
     ({ periods := [p], undatedSupplies := u } : DatedVat).daysOf y 0 = daysInYear y := by
   simp [DatedVat.daysOf, DatedVat.starts]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem DatedVat.basketCharges_nil (dv : DatedVat) (y : Nat) : dv.basketChargesOf y [] = [] := by
   simp [DatedVat.basketChargesOf]

@@ -1,10 +1,11 @@
 import TaxKernel
+import TaxKernel.Keys
 
 namespace LvTax.ChildRelief
 open TaxKernel
 
 def registered? (household : Canon) (eligible : Nat) : Option (Nat × Nat) := do
-  let entries ← ((household.raw.getObjVal? "lvRegisteredChildReliefs").bind (·.getArr?)).toOption
+  let entries ← ((household.raw.getObjVal? TaxKernel.K.«lvRegisteredChildReliefs».name).bind (·.getArr?)).toOption
   let [first, second] := entries.toList | none
   let firstCount ← first.getNat?.toOption
   let secondCount ← second.getNat?.toOption
@@ -23,7 +24,7 @@ def ordinaryWageParents (household : Canon) : Bool :=
 
 def counts (household : Canon) (eligible : Nat) (otherSplit : Unit → Nat) : Nat × Nat :=
   if eligible == 0 then (0, 0)
-  else if (household.raw.getObjVal? "lvRegisteredChildReliefs").isOk then
+  else if (household.raw.getObjVal? TaxKernel.K.«lvRegisteredChildReliefs».name).isOk then
     (registered? household eligible).getD (0, 0)
   else match household.adults with
     | [first, second] =>
@@ -33,7 +34,7 @@ def counts (household : Canon) (eligible : Nat) (otherSplit : Unit → Nat) : Na
     | _ => (eligible, 0)
 
 def notes (household : Canon) (eligible : Nat) : List String :=
-  if (household.raw.getObjVal? "lvRegisteredChildReliefs").isOk then
+  if (household.raw.getObjVal? TaxKernel.K.«lvRegisteredChildReliefs».name).isOk then
     if (registered? household eligible).isSome then [] else
       ["IIN 13, 14: invalid lvRegisteredChildReliefs. Supply two nonnegative whole-year registered counts in adult order, together no greater than the eligible children. No child relief applied."]
   else if eligible == 0 || household.adults.length != 2 then []

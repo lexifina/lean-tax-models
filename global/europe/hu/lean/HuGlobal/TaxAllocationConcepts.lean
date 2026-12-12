@@ -1,5 +1,7 @@
 import HuGlobal.Model
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Statutory allocation of corporate tax
 
@@ -9,9 +11,9 @@ other eligibility tests.  The country rule computes the resulting credit.  An ab
 namespace HuGlobal.TaxAllocationConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
-def allocation (g : CanonGlobal) : Int := intField (companyJ g) "qualifyingTaxAllocation"
-def fromAdvance (g : CanonGlobal) : Bool := boolField (companyJ g) "taxAllocationFromAdvance"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
+def allocation (g : CanonGlobal) : Int := TaxKernel.K.«qualifyingTaxAllocation».int (companyJ g)
+def fromAdvance (g : CanonGlobal) : Bool := TaxKernel.K.«taxAllocationFromAdvance».bool (companyJ g)
 def active (g : CanonGlobal) : Bool := g.entity == .company && allocation g > 0
 
 def adjust (g : CanonGlobal) (c : Charge) : Charge :=

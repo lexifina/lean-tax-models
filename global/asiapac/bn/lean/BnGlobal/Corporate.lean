@@ -1,10 +1,13 @@
 import BnGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Brunei 2025 and 2026: income tax on companies and withholding on non-residents (1200)
 
-Source: Laws of Brunei Chapter 35, Income Tax, revised edition B.L.R.O. 1/2024 (
-SHA-256 and URL).
+Source: Laws of Brunei Chapter 35, Income Tax, revised edition B.L.R.O. 1/2024 (`world/B15-no-pit/bn/law/ita_cap35_2024.txt`;
+SHA-256 and URL in `owners/BN/sources/HELD.jsonl`).
 * **s. 35 (1) (f)**: "the year of assessment 2015 and subsequent years of assessment upon the chargeable income of every company,
   tax at the rate of 18.5 per cent".
 * **s. 35 (2)**: "tax at the rate of 2.5 per cent … on the gross amount of any income referred to in section 9(4)" (interest,
@@ -26,7 +29,7 @@ Official edition: https://www.agc.gov.bn/wp-content/uploads/2026/07/CAP-35-2024-
 SHA-256 ad50ed528b50e727a6b89ce06446144a60c69c7c7c39c6fd6a98ead2df4a7334.
 Current AGC index checked 2026-11-26; S 46/2024 (latest listed amendment) does not
 amend s. 35. MOF current income-tax page confirms the ongoing thresholds. Sources,
-year checks and unmodelled special income are recorded
+year checks and unmodelled special income are recorded in owners/BN/CIT_LAW.md.
 The base fractions are kept exact until the existing whole-dollar rounding step.
 -/
 
@@ -36,6 +39,9 @@ open TaxKernel TaxKernel.Global
 def cit : CorpRegime :=
   { name := "Income tax on companies",
     sched := Schedule.flat 1850 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
 
 /-- Four times the portion of chargeable income subject to the ordinary rate.
 This preserves quarter-dollar fractions until the final whole-dollar calculation. -/
@@ -51,8 +57,8 @@ def citStatute : String := "Income Tax Act (Cap. 35) s. 35(1)(f), (4), (5), (7):
 
 /-- The registered donation concept is the cash gift already expensed in profit. -/
 def charitableGift (g : CanonGlobal) : Int :=
-  match g.raw.getObjVal? "company" with
-  | .ok j => pos (intField j "charitableDonations")
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
+  | .ok j => pos (TaxKernel.K.«charitableDonations».int j)
   | _ => 0
 
 /-- A gift qualifies only when the caller asserts all section 30(2)(c) conditions. -/
@@ -70,9 +76,9 @@ def qualifiedGiftTax (co : Company) (gift : Int) : Int × Int × Int :=
 
 /-- An explicitly supplied, complete basis-period gross turnover; decimals are compared exactly. -/
 def turnoverExempt (g : CanonGlobal) : Option Bool :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j =>
-    match j.getObjVal? "bnGrossTurnover" with
+    match j.getObjVal? TaxKernel.K.«bnGrossTurnover».name with
     | .ok (.num n) =>
       if n.mantissa < 0 then none
       else some (decide (n.mantissa ≤ 1000000 * ((10 : Int) ^ n.exponent)))
@@ -101,6 +107,9 @@ def wht : Wht :=
       { kind := .rent, rateBp := 1000, statute := "Cap. 35 s. 35 (2A) (a), s. 9 (5) (d) (rent of movable property 10 %)" },
       { kind := .dividend, rateBp := 0, statute := "Cap. 35 s. 35 (2), (2A): the non-resident tax covers s. 9 (4) interest and s. 9 (5) payments only; dividends are not charged (s. 36 is the company's own deduction at its rate, not a tax on the shareholder)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
@@ -123,6 +132,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
        ["charitable gift: confirm it is not already included in add-backs"] else [])
   ++ (if true then ["petroleum income (Income Tax (Petroleum) Act) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard citTax { profit := 0 } == 0
 #guard citTax { profit := 100000 } == 4625
 #guard citTax { profit := 250000 } == 18500

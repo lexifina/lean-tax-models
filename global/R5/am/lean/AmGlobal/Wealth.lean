@@ -19,7 +19,7 @@ Model: one duty per gift or inheritance of immovable property (the act whose cer
 registration of the right needs); other property is not charged (a deposit or insurance money passes without the duty,
 art. 24; a gift of movables needs no certified contract). Heir orders from the relation: spouse, child, grandchild,
 parent first order; sibling, niece or nephew second; everyone else is charged as another person (an aunt, uncle or
-cousin, third order, would pay 3-fold: not told apart). Fixed amounts. (statute text read; the heir orders
+cousin, third order, would pay 3-fold: not told apart). Fixed amounts. Grade A (statute text read; the heir orders
 are the Civil Code's, not read).
 -/
 
@@ -56,6 +56,7 @@ def wealthUnsupported (g : CanonGlobal) : List String :=
   (if g.transfers.any (fun t => t.relation == .otherRelative) then
     ["state duty art. 11(10): an 'otherRelative' is charged as another person (5-fold); a third-order heir pays 3-fold"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard giftDuty .child == 2000
 #guard giftDuty .sibling == 3000
 #guard giftDuty .unrelated == 5000

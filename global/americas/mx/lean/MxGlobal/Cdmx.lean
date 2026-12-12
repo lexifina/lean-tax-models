@@ -1,4 +1,7 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /- Mexico City 2025 stated cadastral property and full-interest acquisition.
 Codigo Fiscal arts38,112-117,126-127,130I/III,131,133; fixed quota plus
@@ -100,21 +103,21 @@ def predialEnabled (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household && g.assets.length == 1 &&
     g.purchases.isEmpty && g.transfers.isEmpty &&
     g.assets.all (fun a => a.region == "CDMX" && a.kind.isRealEstate && 0 <= a.assessed) &&
-    boolField g.raw "mxCdmxPredialCompleteFacts" &&
+    TaxKernel.K.«mxCdmxPredialCompleteFacts».bool g.raw &&
     boolField g.raw (if g.year == 2026 then "mxCdmxPredialConstantAssessment2026" else "mxCdmxPredialConstantAssessment2025") &&
-    boolField g.raw "mxCdmxPredialNoOtherBenefits" &&
-    boolField g.raw "mxCdmxPredialNoDisqualifyingAdvertising" &&
-    (["bimonthly","january","february"].contains (strField g.raw "mxCdmxPredialPaymentMode")) &&
-    (let red := strField g.raw "mxCdmxPredialReduction"
+    TaxKernel.K.«mxCdmxPredialNoOtherBenefits».bool g.raw &&
+    TaxKernel.K.«mxCdmxPredialNoDisqualifyingAdvertising».bool g.raw &&
+    (["bimonthly","january","february"].contains (TaxKernel.K.«mxCdmxPredialPaymentMode».str g.raw)) &&
+    (let red := TaxKernel.K.«mxCdmxPredialReduction».str g.raw
      red == "standard" ||
        (["conservation","limited_use","restoration"].contains red &&
-         boolField g.raw "mxCdmxPredialReductionQualified"))
+         TaxKernel.K.«mxCdmxPredialReductionQualified».bool g.raw))
 def predialAmount (bands : List Band) (raw : Json) (value : Int) : Int :=
-  if boolField raw "mxCdmxPredialExemption133Confirmed" then 0 else
+  if TaxKernel.K.«mxCdmxPredialExemption133Confirmed».bool raw then 0 else
   let n := numer bands 10000000 value true
-  let red := match strField raw "mxCdmxPredialReduction" with
+  let red := match TaxKernel.K.«mxCdmxPredialReduction».str raw with
     | "conservation" => 80 | "limited_use" => 30 | "restoration" => 100 | _ => 0
-  let mode := strField raw "mxCdmxPredialPaymentMode"
+  let mode := TaxKernel.K.«mxCdmxPredialPaymentMode».str raw
   if mode == "bimonthly" then 6 * divR .halfUp (n*(100-red)) 100000000000
   else divR .halfUp (n*6*(100-red)*(if mode == "january" then 92 else 95)) 10000000000000
 def predialFamily : Family :=
@@ -129,16 +132,16 @@ def isaiEnabled (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household && g.purchases.length == 1 &&
     g.assets.isEmpty && g.transfers.isEmpty &&
     g.purchases.all (fun p => p.region == "CDMX" && p.kind.isRealEstate && 0 < p.price) &&
-    boolField g.raw "mxCdmxIsaiCompleteFacts" && boolField g.raw "mxCdmxIsaiFullInterest" &&
-    boolField g.raw "mxCdmxIsaiNoOtherBenefits" && 0 <= intField g.raw "mxCdmxIsaiAppraisal" (-1)
+    TaxKernel.K.«mxCdmxIsaiCompleteFacts».bool g.raw && TaxKernel.K.«mxCdmxIsaiFullInterest».bool g.raw &&
+    TaxKernel.K.«mxCdmxIsaiNoOtherBenefits».bool g.raw && 0 <= TaxKernel.K.«mxCdmxIsaiAppraisal».int g.raw (-1)
 def isaiFamily : Family :=
   { name := "4400 Mexico City stated acquisition", covers := [.transactions],
     run := fun _ g _ => if isaiEnabled g then
       g.purchases.map (fun p =>
-        let value := max (max p.price p.assessed) (intField g.raw "mxCdmxIsaiAppraisal")
+        let value := max (max p.price p.assessed) (TaxKernel.K.«mxCdmxIsaiAppraisal».int g.raw)
         charge .transactions "ISAI (Mexico City)" value id
-          (fun b => if boolField g.raw "mxCdmxIsaiExemption114Confirmed" ||
-            boolField g.raw "mxCdmxIsaiSuccession115Confirmed" then 0
+          (fun b => if TaxKernel.K.«mxCdmxIsaiExemption114Confirmed».bool g.raw ||
+            TaxKernel.K.«mxCdmxIsaiSuccession115Confirmed».bool g.raw then 0
             else divR .halfUp (numer (if g.year == 2026 then isaiBands26 else isaiBands) 100000 b) 10000000)
           (event := "purchase 1") (level := .local)
           (statute := "Codigo Fiscal38/112/113/114/115I/116/117; fullinterest; suppliedexemptionconfirmation"))

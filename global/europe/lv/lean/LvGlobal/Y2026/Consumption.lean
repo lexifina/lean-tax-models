@@ -1,11 +1,12 @@
 import LvGlobal.Consumption
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
-# LV 2026: PVN (5111) and akcīzes nodoklis (5121) (y2026 S3)
+# LV 2026: PVN (5111) and akcīzes nodoklis (5121) (builder 2, y2026 S3)
 
 Source (A): likumi.lv, likums "Par akcīzes nodokli" and "Pievienotās vērtības nodokļa likums" as in force on
-21. 11. 2026 (redakcija from 01.01.2026; sha256 3e34b2117d2fac95…, fetched
+21. 11. 2026 (redakcija from 01.01.2026; `lv/law/akcizes.txt` sha256 3e34b2117d2fac95…, `lv/law/pvn.html`, fetched
 2026-11-21, ARCHIVE_INDEX.tsv). Pārejas noteikumi (04.12.2025 likuma redakcijā):
 * p. 147 3) beer "no 2026. gada 1. marta līdz 2027. gada 28. februārim — 10,58 euro" per % vol per 100 l, at least
   19,6 euro; 2) to 28. 2. 2026: 9,8 euro, at least 18,1 euro.
@@ -36,6 +37,9 @@ def exciseJan : Excise :=
       | .spirits => { r with perUnitNum := 1955, perUnitDen := 100, statute := "pārejas noteikumi 155 2) (to 28. 2. 2026): 1955 euro / 100 l absolūtā spirta; " ++ src }
       | _ => r }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem exciseJan_valid : TaxKernel.Global.Excise.wf exciseJan = true := by decide
+
 /-- From 1. 3. 2026: the alcohol steps of 1. 3. 2026; fuels and cigarettes as from 1. 1. 2026. -/
 def exciseMar : Excise :=
   { rates := exciseJan.rates.map fun r => match r.good with
@@ -44,7 +48,10 @@ def exciseMar : Excise :=
       | .spirits => { r with perUnitNum := 2084, perUnitDen := 100, statute := "pārejas noteikumi 155 3) (from 1. 3. 2026): 2084 euro / 100 l absolūtā spirta; " ++ src }
       | _ => r }
 
-def vatStatute26 : String := vatStatute ++ "; 2026: 41., 42., 59. pants unchanged in the current text (in force 1. 1. 2026); 42. pants (16) 2) from 1. 7. 2026 not separated"
+-- provenance: property (well-formedness of the parameter record)
+theorem exciseMar_valid : TaxKernel.Global.Excise.wf exciseMar = true := by decide
+
+def vatStatute26 : String := vatStatute ++ "; 2026: 41., 42., 59. pants unchanged in the current text (in force 1. 1. 2026, A); 42. pants (16) 2) from 1. 7. 2026 not separated"
 
 /-- Transitional provision 159(3), 2026: "summējot lielumus" before whole-euro reporting.
 The dated rate record supplies "151,3 euro par 1000 cigaretēm" and "197,7 euro par 1000 cigaretēm". -/
@@ -77,6 +84,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits) then ["alcohol: 2026 rates to 28. 2. 2026 and from 1. 3. 2026 by the line's date (default 1 July)"] else [])
 
 -- every changed value; the 2025 definitions on the same cases (year boundary)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard exciseJan.duty { good := .petrol, amount := 1700, quantity := 1000000 } == 555
 #guard excise.duty { good := .petrol, amount := 1700, quantity := 1000000 } == 532
 #guard exciseJan.duty { good := .diesel, amount := 1600, quantity := 1000000 } == 467

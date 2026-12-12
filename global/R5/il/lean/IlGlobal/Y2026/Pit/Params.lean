@@ -1,6 +1,7 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `IlTax/Params.lean` (namespace IlTax26); only the
+-- Copied from the vendored 1.x `IlTax/Params.lean` by y2026/tools/pit_copy.py (namespace IlTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Israel 2025: parameters with their sources
@@ -30,9 +31,15 @@ def exertionScale : Schedule :=
   -- Y2026: Economic Efficiency Law 2026 s. 5 (from 1.1.2026, s. 6): 20 % to 228,000, 31 % to 301,200
   Schedule.ofList [(0, 1000), (84120, 1400), (120720, 2000), (228000, 3100), (301200, 3500), (560280, 4700)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem exertionScale_valid : TaxKernel.Schedule.wf exertionScale = true := by decide
+
 /-- ITO s. 121(א): other income (not personal exertion, under 60): 31 % to 269,280, 35 % to 560,280, 47 % above. -/
 -- Y2026: Economic Efficiency Law 2026 s. 5: other income 31 % to 301,200
 def otherScale : Schedule := Schedule.ofList [(0, 3100), (301200, 3500), (560280, 4700)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem otherScale_valid : TaxKernel.Schedule.wf otherScale = true := by decide
 
 /-- ITO s. 121ב(א): "מס נוסף ... בשיעור של 3%" above 640,000 "(נקוב לשנת 2017 ...; בשנים 2024–2027, 721,560 ש״ח)";
 (א1) (amendment תשפ״ה־2): a further 2 % on taxable income from capital sources above the same amount. -/

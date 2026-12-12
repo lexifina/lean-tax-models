@@ -3,8 +3,8 @@ import JoGlobal.Social
 /-! # Jordan 2026: employer social security contributions (2200)
 
 Social Security Law 1/2014 art. 20 (ب): the employer contribution (14.25 %, or the Regulation 45/2024 reduced rate, as
-in 2025) is charged on wages up to the indexed ceiling, 3,733 JOD a month for 2026 (SSC announcement
-entry 2,: annual 44,796, was 44,016). Original Arabic physicalpages35/45/49/55 nowvisuallyread byownjo;correctarticle references24(a)/42(a)(1),ratesunchanged2025/2026 (sourceURL/hash inJoGlobal.Social). (fifth session). -/
+in 2025) is charged on wages up to the indexed ceiling, 3,733 JOD a month for 2026 (SSC announcement; research jo.json
+entry 2, a reviewer: annual 44,796, was 44,016). Original Arabic physicalpages35/45/49/55 nowvisuallyread byownjo;correctarticle references24(a)/42(a)(1),ratesunchanged2025/2026 (sourceURL/hash inJoGlobal.Social). Builder 3 (fifth session). -/
 
 namespace JoGlobal.Y2026
 open TaxKernel TaxKernel.Global JoGlobal
@@ -25,6 +25,7 @@ def social26 : Family :=
 
 def socialFamilies26 : List Family := [social26]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard joCap26 == 44796
 private def hh (w : Int) : CanonGlobal := { id := "t", household := { id := "t", adults := [{ wages := w }] } }
 /- 14.25 % x 44,796 = 6,383.43 in 2026; x 44,016 = 6,272.28 in 2025; below both ceilings equal. -/

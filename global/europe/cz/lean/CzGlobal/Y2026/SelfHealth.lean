@@ -7,7 +7,7 @@ import CzGlobal.Y2026.PitLine
 publication of the indexed wage is required for minimum-base examples; this
 family classifies only above that crossing. It reclassifies the existing PIT
 amount without writing a new rate or indexed value. Held
-
+exchange/law/CZ/adj20_cz_592_1992_20260101.json.gz,
 https://www.e-sbirka.gov.cz/sb/1992/592/2026-01-01,
 SHA256 e93b3aca2dbf4e7e936bdb4177634d8b84c1d858905e90b49e13b495773046da. -/
 

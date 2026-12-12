@@ -1,5 +1,7 @@
 import JpTax.Social
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Ordinarily insured employees: constant monthly R7 premiums from March2025, no bonuses.
@@ -25,13 +27,13 @@ namespace JpGlobal.R7Social
 open TaxKernel TaxKernel.Global Lean
 
 def enabled (j : Json) : Bool :=
-  strField j "jpContributionBasis" == "monthly2025March" &&
-  intField j "year" == 2025 && ((j.getObjValAs? Nat "jpPrefectureIndex").toOption.any (· < 47))
+  TaxKernel.K.«jpContributionBasis».str j == "monthly2025March" &&
+  TaxKernel.K.«year».int j == 2025 && ((j.getObjValAs? Nat "jpPrefectureIndex").toOption.any (· < 47))
 
 def generalRates : List Int := [1031, 985, 962, 1011, 1001, 975, 962, 967, 982, 977, 976, 979, 991, 992, 955, 965, 988, 994, 989, 969, 993, 980, 1003, 999, 997, 1003, 1024, 1016, 1002, 1019, 993, 994, 1017, 997, 1036, 1047, 1021, 1018, 1013, 1031, 1078, 1041, 1012, 1025, 1009, 1031, 944]
 
 def rate (g : CanonGlobal) (age : Int) : Int :=
-  generalRates.getD (intField g.raw "jpPrefectureIndex").toNat 0 +
+  generalRates.getD (TaxKernel.K.«jpPrefectureIndex».nat g.raw) 0 +
     (if age >= 40 && age < 65 then 159 else 0)
 
 def monthlyWithheld (standard bp : Int) : Int :=

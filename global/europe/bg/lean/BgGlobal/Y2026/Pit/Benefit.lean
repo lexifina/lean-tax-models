@@ -1,6 +1,6 @@
 import BgGlobal.Y2026.Pit.Tax
 
--- Copied from the vendored 1.x `BgTax/Benefit.lean` (namespace BgTax26); only the
+-- Copied from the vendored 1.x `BgTax/Benefit.lean` by y2026/tools/pit_copy.py (namespace BgTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Monthly child allowance (ЗСПД чл. 7, чл. 4а; ЗДБРБ 2025 чл. 64) and the school grants (чл. 10а, 10б)

@@ -1,5 +1,7 @@
 import NLTax.Withholding
 import NLTax.DirectorProfile
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # NLTax.Household: the contract household through the Dutch assessment
@@ -190,7 +192,7 @@ def PRes.creditUsed (r : PRes) : Int := (r.t1 + r.t2 + r.t3 + r.prem) - (r.taxDu
 what the other partner pays after their own korting. Returns the payout (cents).
 * 2023-2025 (lid 1 as in force on 1 January 2023, 2024 and 2025): only "de belastingplichtige die geboren is vóór
   1 januari 1963", toetsniveau = the algemene heffingskorting.
-* 2022 (round 15; lid 1 and 2 as in force on 1 January 2022): every partner, toetsniveau
+* 2022 (round 15; lid 1 and 2 as in force on 1 January 2022, law/hist/wib_2022-01-01.txt): every partner, toetsniveau
   "6 2/3% van het totaal van de voor de belastingplichtige geldende algemene heffingskorting, arbeidskorting en
   inkomensafhankelijke combinatiekorting", and for the one born before 1963 "de algemene heffingskorting voor 100% in
   aanmerking genomen".
@@ -251,10 +253,10 @@ def provedActualBox3 (c : Canon) : Option Int :=
 /-- Extension: an adult's `wagesExact` (euros with cents) replaces `wages` (so the OECD's unrounded wages can be fed
 in); returns cents. -/
 def wagesCents (c : Canon) (i : Nat) (a : Adult) : Int :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr xs) =>
     match xs[i]? with
-    | some j => match j.getObjVal? "wagesExact" with
+    | some j => match j.getObjVal? TaxKernel.K.«wagesExact».name with
       | .ok (.num n) => (n.mantissa * 100 * 2 + (10 : Int) ^ n.exponent) / (2 * (10 : Int) ^ n.exponent)
       | _ => eur a.wages
     | none => eur a.wages
@@ -262,7 +264,7 @@ def wagesCents (c : Canon) (i : Nat) (a : Adult) : Int :=
 
 /-- The person inputs from the household. -/
 def people (o : Opts) (c : Canon) : List PIn :=
-  let rawAdults := (TaxKernel.arrField c.raw "adults").toList
+  let rawAdults := (TaxKernel.K.«adults».arr c.raw).toList
   let ws := (List.range c.adults.length).zip c.adults |>.map fun (i, a) =>
     NLTax.DirectorProfile.wage c.year c.raw (rawAdults.getD i Json.null) (wagesCents c i a)
   let totalW := ws.foldl (· + ·) 0

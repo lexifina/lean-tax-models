@@ -1,6 +1,6 @@
 name = "NoGlobal"
 version = "0.1.0"
-defaultTargets = ["NoGlobal", "noglobal"]
+defaultTargets = ["NoGlobal", "noglobal", "NOTax", "NoProofs"]  # NOTax: the 1.x model with its theorems; NoProofs: the 2026 copy of the theorems
 
 # kernel-2.0 project (global/DESIGN.md §6); NOTax = the 1.x model, vendored from nordic/no/lean
 [[require]]
@@ -16,3 +16,6 @@ name = "NoGlobal"
 [[lean_exe]]
 name = "noglobal"
 root = "NoGlobal.Main"
+
+[[lean_lib]]
+name = "NoProofs"

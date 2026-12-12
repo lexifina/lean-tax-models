@@ -1,18 +1,20 @@
 import TdGlobal.OutboundDividend
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TdGlobal.AlcoholEntry
 open Lean TaxKernel TaxKernel.Global
 
 private def tariff (row : Json) :=
-  let value := (row.getObjVal? "hs").toOption
+  let value := (row.getObjVal? TaxKernel.K.«hs».name).toOption
   (hsNormalize ((value.bind (·.getStr?.toOption)).getD ((value.bind (·.getNat?.toOption)).map toString |>.getD ""))).getD ""
 
 private def identified (code : String) (row : Json) : Bool := Id.run do
   let heading := (code.take 4).toString
-  let good := strField row "good"
-  let product := strField row "sub"
+  let good := TaxKernel.K.«good».str row
+  let product := TaxKernel.K.«sub».str row
   if ["good", "sub"].any (fun key => (row.getObjVal? key).toOption.any (fun value => !value.getStr?.isOk)) then return false
-  if (row.getObjVal? "abvBp").toOption.any (fun value => !(value.getNat?.toOption.any (fun strength => strength > 50 && strength ≤ 10000))) then return false
+  if (row.getObjVal? TaxKernel.K.«abvBp».name).toOption.any (fun value => !(value.getNat?.toOption.any (fun strength => strength > 50 && strength ≤ 10000))) then return false
   if heading == "2203" then return (code == heading || code.startsWith "220300") && ["", "other", "beer"].contains good && ["", "beer", "maltBeer"].contains product
   if heading == "2204" then return ["", "other", "wine"].contains good && ["", "wine", "grapeWine", "sparklingWine", "fortifiedWine"].contains product &&
     (code == heading || ["220410", "220421", "220422", "220429"].any (fun stem => code.startsWith stem)) &&
@@ -29,7 +31,7 @@ private def entry (year : Nat) (row : Json) (event : String) (bearer : Bearer) :
   if !identified code row then return skip "tariff and product facts do not identify the listed beer, wine or liqueur"
   if (EventYear.ofRow year row).isNone then return skip "entry date outside the verified rule years"
   let fields := fun key => (row.getObjVal? key).toOption
-  let procedure := strField row "customsProcedure"
+  let procedure := TaxKernel.K.«customsProcedure».str row
   let regional := procedure == "cemacIntroduction"
   if (!regional && !["externalReleaseForConsumption", "mfnReleaseForConsumption"].contains procedure) || (fields "imported").any (· != .bool true) || (fields "export").any (· != .bool false) || (fields "destinationCountry").any (fun value => (value.getStr?.toOption.getD "").toUpper != "TD") then return skip "ordinary taxable introduction into Chad not established; retail price is not the entry base"
   if ["customsExempt", "exciseExempt", "customsSuspended", "exciseSuspended"].any (fun key => (fields key).any (· != .bool false)) || ["exciseRelief", "customsPreference"].any (fun key => (fields key).isSome) || (fields "customsTreatment").any (fun value => !["ordinary", "mfn"].contains (value.getStr?.toOption.getD "")) then return skip "special or unresolved treatment; ordinary excise not assessed"
@@ -47,7 +49,7 @@ private def entry (year : Nat) (row : Json) (event : String) (bearer : Bearer) :
 
 private def results (g : CanonGlobal) : List (List Charge × List String) := Id.run do
   let year := ((lineDate? g).bind dateYear?).getD g.year
-  let rows := if g.entity == .company then arrField (R4.companyJson g) "inputs" else arrField g.raw "consumption"
+  let rows := if g.entity == .company then TaxKernel.K.«inputs».arr (R4.companyJson g) else TaxKernel.K.«consumption».arr g.raw
   let label := if g.entity == .company then "company input" else "consumption"
   let bearer : Bearer := if g.entity == EntityKind.company then .entity else .consumer
   return rows.toList.zipIdx.map fun (row, index) => entry year row s!"{label} {index + 1}" bearer

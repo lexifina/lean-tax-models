@@ -1,4 +1,6 @@
 import TdGlobal.NewEnterprise
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TdGlobal.TrainingCredit
 open Lean TaxKernel TaxKernel.Global
@@ -19,26 +21,26 @@ private def timely (finish filed : Nat) :=
   finish < filed && filed < year * 10000 + month * 100 + last
 
 private def claimAmount (row : Json) : Except String Nat := do
-  let some cost := (row.getObjVal? "costXaf").toOption.bind (·.getNat?.toOption) | throw "documented nonnegative training cost in XAF required"
+  let some cost := (row.getObjVal? TaxKernel.K.«costXaf».name).toOption.bind (·.getNat?.toOption) | throw "documented nonnegative training cost in XAF required"
   if cost == 0 then return 0
-  if optBoolField row "appliedAtDgi" == some false then
-    if (row.getObjVal? "filedAtDgiOn").isOk then throw "conflicting DGI filing facts"
+  if TaxKernel.K.«appliedAtDgi».optBool row == some false then
+    if (row.getObjVal? TaxKernel.K.«filedAtDgiOn».name).isOk then throw "conflicting DGI filing facts"
     return 0
-  if optBoolField row "programmeAttached" == some false || optBoolField row "costEvidenceAttached" == some false then return 0
-  if optBoolField row "directTrainingOfOwnStaff" != some true then throw "direct training of the enterprise’s own staff not established"
-  if optBoolField row "programmeAttached" != some true || optBoolField row "costEvidenceAttached" != some true then throw "DGI request must include the programme and evidence of cost"
+  if TaxKernel.K.«programmeAttached».optBool row == some false || TaxKernel.K.«costEvidenceAttached».optBool row == some false then return 0
+  if TaxKernel.K.«directTrainingOfOwnStaff».optBool row != some true then throw "direct training of the enterprise’s own staff not established"
+  if TaxKernel.K.«programmeAttached».optBool row != some true || TaxKernel.K.«costEvidenceAttached».optBool row != some true then throw "DGI request must include the programme and evidence of cost"
   let expense ← dayKey row "costIncurredOn"
   let finish ← dayKey row "trainingEndedOn"
   let filed ← dayKey row "filedAtDgiOn"
   if expense / 10000 != 2026 || finish / 10000 != 2026 then throw "cost and training in the verified 2026 exercise not established"
   if !timely finish filed then throw "timely DGI filing not established; deadline-day computation or extension not assessed"
-  let group := strField row "participantGroup"
-  let promoted := (row.getObjVal? "allPromotedWithinCompanyOn").isOk
+  let group := TaxKernel.K.«participantGroup».str row
+  let promoted := (row.getObjVal? TaxKernel.K.«allPromotedWithinCompanyOn».name).isOk
   let rate ← if group == "menOnly" then pure 30 else do
     if !["womenOnly", "mixed"].contains group then throw "participant and promotion facts required for the rate"
-    if !promoted && optBoolField row "anyPromotedAfterTraining" == some false then pure 30 else do
+    if !promoted && TaxKernel.K.«anyPromotedAfterTraining».optBool row == some false then pure 30 else do
       if group != "womenOnly" || !promoted then throw "mixed or unresolved promotion costs not allocated"
-      if (row.getObjVal? "anyPromotedAfterTraining").isOk && optBoolField row "anyPromotedAfterTraining" != some true then throw "conflicting promotion facts"
+      if (row.getObjVal? TaxKernel.K.«anyPromotedAfterTraining».name).isOk && TaxKernel.K.«anyPromotedAfterTraining».optBool row != some true then throw "conflicting promotion facts"
       let promotion ← dayKey row "allPromotedWithinCompanyOn"
       if promotion ≤ finish || promotion > filed || promotion / 10000 != 2026 then throw "subsequent promotion within the company not established by filing in the exercise"
       pure 35
@@ -49,16 +51,16 @@ private def available (g : CanonGlobal) (company : Json) (claims : Array Json) :
   if !NewEnterprise.ordinaryCompany 2026 g then throw "interaction with new-enterprise relief or its floor not established"
   let sectors := (companySectors g).getD []
   if sectors.any (["petroleum", "mining", "refinery", "petrochemical"].contains ·) then throw "special sector conventions not verified"
-  if (company.getObjVal? "fiscalYearEnd").isOk && strField company "fiscalYearEnd" != "2026-12-31" then throw "non-calendar exercise not assessed"
-  let regime := strField company "profitRegime"
-  if (company.getObjVal? "profitRegime").isOk then
+  if (company.getObjVal? TaxKernel.K.«fiscalYearEnd».name).isOk && TaxKernel.K.«fiscalYearEnd».str company != "2026-12-31" then throw "non-calendar exercise not assessed"
+  let regime := TaxKernel.K.«profitRegime».str company
+  if (company.getObjVal? TaxKernel.K.«profitRegime».name).isOk then
     if !["real", "simplified"].contains regime then throw "assessment on actual or simplified profit not established"
-  else if !((company.getObjVal? "turnover").toOption.bind (·.getNat?.toOption)).any (· ≥ 50000000) then
+  else if !((company.getObjVal? TaxKernel.K.«turnover».name).toOption.bind (·.getNat?.toOption)).any (· ≥ 50000000) then
     throw "turnover does not establish real or simplified assessment; actual assessment regime required"
   let mut ids : List String := []
   let mut total : Nat := 0
   for row in claims do
-    let id := strField row "programmeId"
+    let id := TaxKernel.K.«programmeId».str row
     if id.isEmpty || ids.contains id then throw "missing or duplicate programme identifier; costs must not overlap"
     ids := id :: ids
     total := total + (← claimAmount row)
@@ -72,7 +74,7 @@ private def available (g : CanonGlobal) (company : Json) (claims : Array Json) :
 private def assessment (g : CanonGlobal) : Option (Except String Int) := do
   guard (g.entity == .company)
   let company := R4.companyJson g
-  let claims ← (company.getObjVal? "trainingClaims").toOption
+  let claims ← (company.getObjVal? TaxKernel.K.«trainingClaims».name).toOption
   let .arr entries := claims | return .error "trainingClaims must list distinct training applications"
   guard (!entries.isEmpty)
   return available g company entries

@@ -1,17 +1,20 @@
 import TaxKernel.World2
+import TaxKernel.WellFormed
 
 /-!
 # Iran: tax on salary income (مالیات بر درآمد حقوق), year 1404 (21 March 2025 - 20 March 2026)
 
-Access tier B (rescue). Statute text: **Budget Law 1404 (Part One), Note 1, paragraph ز** (قانون بودجه سال
+Access tier B (rescue pass 3). Statute text: **Budget Law 1404 (Part One), Note 1, paragraph ز** (قانون بودجه سال
 ۱۴۰۴ کل کشور (بخش اول), تبصره ۱ بند «ز»), approved by the Majlis in open session on 8 Bahman 1403 (27 January
 2025), confirmed with amendments to other notes by the Expediency Council on 10 Bahman 1403, sent by the Speaker's
 letter No. 235/75483 of 13 Bahman 1403 and promulgated for execution under art. 123 of the Constitution on 14 Bahman
 1403 (2 February 2025). Read on the scan of the promulgated text carrying the www.dotic.ir watermark and the Majlis
 Speaker's letterhead (101 pages, pp. 10-11), downloaded from the copy on ekhtebar.ir
-(`www.ekhtebar.ir/wp-content/uploads/2025/02/قانون-بودجه-۱۴۰۴.pdf`, identical to the archived copy
-20250215212522; sha256 561363b2…); the transcription on the same
-site (copy of 2025-11-15) matches the page images.the Direct Taxes Act itself (arts. 84-86, 91, 131) was not reached.
+(`www.ekhtebar.ir/wp-content/uploads/2025/02/قانون-بودجه-۱۴۰۴.pdf`, identical to the Internet Archive capture
+20250215212522; sha256 561363b2…; `ir/law/rescue3/budget1404_part1_dotic_scan.pdf`); the transcription on the same
+site (Internet Archive capture 20251115083103) matches the page images. B and not A: the official hosts (dotic.ir,
+rc.majlis.ir, rrk.ir, qavanin.ir) refused or challenged both machines, so the official scan came through a private
+legal-news site; the Direct Taxes Act itself (arts. 84-86, 91, 131) was not reached.
 
 Note 1(ز): "در سال ۱۴۰۴، مجموع پرداختی به کارکنان دولتی و غیردولتی تحت هر عنوان ... از یک یا چند منبع ... پس از
 کسر معافیت‌های مصرح در قوانین، به شرح زیر مشمول مالیات بر درآمد حقوق است:
@@ -47,7 +50,8 @@ printed; whole rials, down.
 W5 pattern A (2026-11-20): the insured person's social-security premium, 7 % of wages, is reported (employeeSocial)
 and NOT deducted (whether DTA art. 91 in its 1394 wording exempts it was not reached). **قانون تأمین اجتماعی مصوب
 ۱۳۵۴/۴/۳ (Social Security Act 1975)**, as consolidated with its amendments on ekhtebar.ir (private legal publisher's
-transcription of the statute), art. 28 (1): "حق‌بیمه از اول مهرماه تا پایان سال ۱۳۵۴ به میزان بیست و هشت
+transcription of the statute; the official hosts rc.majlis.ir, dotic.ir, qavanin.ir and tamin.ir refused or
+challenged the laptop; `ir/law/w5/`), art. 28 (1): "حق‌بیمه از اول مهرماه تا پایان سال ۱۳۵۴ به میزان بیست و هشت
 درصد مزد یا حقوق است که هفت درصد آن به عهده بیمه‌شده و هجده درصد به عهده کارفرما و سه درصد به‌وسیله دولت تأمین
 خواهد شد"; تبصره ۱: from 1355 the employer's share is 20 % "و با احتساب سهم بیمه‌شده و کمک دولت کل حق‌بیمه به سی
 درصد مزد یا حقوق افزایش می‌یابد" (the insured's 7 % unchanged); art. 2 (5): wages include "هرگونه وجوه و مزایای
@@ -66,10 +70,14 @@ def exemption : Int := 2880000000
 def salarySched : Schedule := Schedule.ofList
   [(0, 0), (2880000000, 1000), (3600000000, 1500), (4560000000, 2000), (6000000000, 2500), (8000000000, 3000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem salarySched_valid : TaxKernel.Schedule.wf salarySched = true := by decide
+
 def salaryTax (w : Int) : Int := salarySched.tax Rule.unitDown (pos w)
 
 -- The clause's own figures: nothing up to the exemption; at each printed limit the tax is the sum of the band widths
 -- times their rates.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard salaryTax 2880000000 = 0
 #guard salaryTax 3600000000 = 720000000 * 10 / 100
 #guard salaryTax 4560000000 = 72000000 + 960000000 * 15 / 100
@@ -77,6 +85,7 @@ def salaryTax (w : Int) : Int := salarySched.tax Rule.unitDown (pos w)
 #guard salaryTax 8000000000 = 72000000 + 144000000 + 288000000 + 2000000000 * 25 / 100
 #guard salaryTax 10000000000 = 1004000000 + 2000000000 * 30 / 100
 -- the marginal rate on the rial above 8,000,000,000 is 30 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard salarySched.rate 8000000000 = 3000 ∧ salarySched.rate 7999999999 = 2500
 
 /-- Note 1(ث): the art. 101 exemption for business income in 1404 (cited only; the art. 131 rates were not reached). -/
@@ -86,6 +95,7 @@ def businessExemption : Int := 2000000000
 def ssoInsuredPct : Int := 7
 def ssoInsured (w : Int) : Int := pos w * ssoInsuredPct / 100
 /- art. 28 (1): 28 % = 7 % + 18 % + 3 %; تبصره ۱: 30 % = 7 % + 20 % + 3 %. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ssoInsuredPct + 18 + 3 = 28 ∧ ssoInsuredPct + 20 + 3 = 30 ∧ ssoInsured 1000000000 = 70000000
 
 def out (c : Canon) : Out :=
@@ -108,6 +118,7 @@ def out (c : Canon) : Out :=
 
 def country : Country :=
   { code := "IR", name := "Iran", currency := "IRR", year := "1404 (21 March 2025 - 20 March 2026)", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem salarySched_progressive : salarySched.progressive = true := by decide
 

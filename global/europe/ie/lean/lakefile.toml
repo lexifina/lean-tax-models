@@ -1,6 +1,6 @@
 name = "IeGlobal"
 version = "0.1.0"
-defaultTargets = ["IeGlobal", "ieglobal"]
+defaultTargets = ["IeGlobal", "ieglobal", "IeTax"]  # IeTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); IeTax = the 1.x model, vendored from anglo/ie/lean
 [[require]]

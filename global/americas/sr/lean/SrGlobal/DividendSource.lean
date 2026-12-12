@@ -1,5 +1,7 @@
 import TaxKernel.Global2
 import SrTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace SrGlobal.DividendSource
 open TaxKernel TaxKernel.Global Lean
@@ -10,34 +12,34 @@ def boolFact (facts : Json) (key : String) (expected : Bool) : Bool :=
   | .ok value => value.getBool?.toOption == some expected
 
 def linkedBond (facts : Json) : Bool :=
-  strField facts "instrument" == "bond" &&
-    ["issuerProfit", "profitDistributions"].contains (strField facts "distributionBasis")
+  TaxKernel.K.«instrument».str facts == "bond" &&
+    ["issuerProfit", "profitDistributions"].contains (TaxKernel.K.«distributionBasis».str facts)
 
 def bondStatute : String := "Wet Dividendbelasting 1973 arts. 1(1)-(2), 3(1)(f), 5(1), 6: rente van obligaties waarop tevens uitdelingen kunnen geschieden; 25 percent van de opbrengst. Domestic source withholding, not annual income tax."
 
 def cashBond (facts : Json) (foreign : Bool) : Bool :=
-  let deemed := strField facts "issuerIncorporatedIn" == "SR"
-  let incorporationKnown := (facts.getObjVal? "issuerIncorporatedIn").isOk
-  let resident := (facts.getObjValD "payerResident").getBool?.toOption == some true
-  let amount := (facts.getObjValD "amount").getInt?.toOption
-  let gross := match facts.getObjVal? "amountBasis" with
+  let deemed := TaxKernel.K.«issuerIncorporatedIn».str facts == "SR"
+  let incorporationKnown := (facts.getObjVal? TaxKernel.K.«issuerIncorporatedIn».name).isOk
+  let resident := (facts.getObjValD TaxKernel.K.«payerResident».name).getBool?.toOption == some true
+  let amount := (facts.getObjValD TaxKernel.K.«amount».name).getInt?.toOption
+  let gross := match facts.getObjVal? TaxKernel.K.«amountBasis».name with
     | .error _ => true | .ok value => value.getStr?.toOption == some "gross"
-  let deducted := match facts.getObjVal? "withheld" with
+  let deducted := match facts.getObjVal? TaxKernel.K.«withheld».name with
     | .error _ => true | .ok value => value.getInt?.toOption == some 0
-  ["NV", "shareCapitalPartnership", "otherShareCapitalCompany"].contains (strField facts "issuerLegalForm") &&
+  ["NV", "shareCapitalPartnership", "otherShareCapitalCompany"].contains (TaxKernel.K.«issuerLegalForm».str facts) &&
     !foreign && boolFact facts "foreign" false && (deemed || (boolFact facts "payerResident" true && (!incorporationKnown || resident))) &&
-    ((facts.getObjVal? "sourceCountry").isOk == false || strField facts "sourceCountry" == "SR") &&
+    ((facts.getObjVal? TaxKernel.K.«sourceCountry».name).isOk == false || TaxKernel.K.«sourceCountry».str facts == "SR") &&
     (amount.getD 0 > 0) && gross && deducted && boolFact facts "madeAvailable" true &&
     boolFact facts "paidInKind" false && boolFact facts "issuerBearsTax" false &&
     boolFact facts "netOfTax" false && boolFact facts "treatyRelief" false &&
-    boolFact facts "withholdingExemption" false && boolFact facts "exempt" false && !(facts.getObjVal? "treatyRateBp").isOk
+    boolFact facts "withholdingExemption" false && boolFact facts "exempt" false && !(facts.getObjVal? TaxKernel.K.«treatyRateBp».name).isOk
 
 def bondCharges (input : CanonGlobal) : List Charge :=
   if input.entity != .household then [] else
-  let records := (arrField input.raw "incomes").toList
+  let records := (TaxKernel.K.«incomes».arr input.raw).toList
   input.incomes.zipIdx.filterMap fun (item, index) =>
     let facts := records.getD index Json.null
-    let owner := match facts.getObjVal? "person" with
+    let owner := match facts.getObjVal? TaxKernel.K.«person».name with
       | .error _ => some 0 | .ok value => value.getNat?.toOption
     if item.kind == .interest && linkedBond facts && cashBond facts item.foreign &&
         owner.any (fun person => person < input.household.adults.length) then
@@ -47,41 +49,41 @@ def bondCharges (input : CanonGlobal) : List Charge :=
 
 def capitalNotes (input : CanonGlobal) : List String :=
   let household := input.household
-  let records := (arrField input.raw "incomes").toList
+  let records := (TaxKernel.K.«incomes».arr input.raw).toList
   let isCapital := fun (item : Income) => item.amount != 0 && [.interest, .dividend, .rent].contains item.kind
   let annual := input.entity == .household && (household.interest != 0 || household.rentalIncome != 0 ||
     household.capitalGains != 0 || household.dividends != 0 || input.incomes.any isCapital ||
     input.disposals.any (fun item => item.proceeds != 0 || item.cost != 0))
   let bond := if input.entity == .company then
-    ((arrField (input.raw.getObjValD "company") "paymentsAbroad").toList.any fun facts =>
-      strField facts "kind" == "interest" && intField facts "amount" != 0 && linkedBond facts)
-    else records.any fun facts => strField facts "kind" == "interest" && intField facts "amount" != 0 && linkedBond facts
+    ((TaxKernel.K.«paymentsAbroad».arr (input.raw.getObjValD TaxKernel.K.«company».name)).toList.any fun facts =>
+      TaxKernel.K.«kind».str facts == "interest" && TaxKernel.K.«amount».int facts != 0 && linkedBond facts)
+    else records.any fun facts => TaxKernel.K.«kind».str facts == "interest" && TaxKernel.K.«amount».int facts != 0 && linkedBond facts
   (if annual then ["Annual personal assessment of interest, dividends, rents and share gains is not computed. Ownership, net income, the combined non-wage assessment test and prior withholding matter (Inkomstenbelasting 1922 arts. 4-7, 9-10, 13, 31, 34, 52d-52g). Source withholding is separate."] else []) ++
   (if bond then ["For profit-participating bond interest, only gross cash made available from a qualifying SR share-capital issuer is priced; unsettled source, relief, prior withholding, valuation and issuer-borne tax are not computed (Wet Dividendbelasting 1973 arts. 1-6)."] else [])
 
 def ordinaryGross (facts : Json) : Bool :=
-  let gross := match facts.getObjVal? "amountBasis" with
+  let gross := match facts.getObjVal? TaxKernel.K.«amountBasis».name with
     | .error _ => true | .ok value => value.getStr?.toOption == some "gross"
   gross && boolFact facts "issuerBearsTax" false && boolFact facts "netOfTax" false
 
 def basisNotes (input : CanonGlobal) : List String :=
   let company := input.entity == .company
-  let rows := if company then arrField (input.raw.getObjValD "company") "paymentsAbroad" else arrField input.raw "incomes"
+  let rows := if company then TaxKernel.K.«paymentsAbroad».arr (input.raw.getObjValD TaxKernel.K.«company».name) else TaxKernel.K.«incomes».arr input.raw
   let message := "Dividend withholding not computed: a net, issuer-borne or unclear amount is not ordinary gross proceeds. Wet Dividendbelasting 1973 arts. 5(1)-(2), 6: when the issuer bears the tax, the proceeds are multiplied by 100/75 before applying 25 percent. A net amount alone does not establish who bore the tax."
   let events := rows.toList.zipIdx.filterMap fun (facts, index) =>
-    if strField facts "kind" == "dividend" && intField facts "amount" > 0 && !ordinaryGross facts then
+    if TaxKernel.K.«kind».str facts == "dividend" && TaxKernel.K.«amount».int facts > 0 && !ordinaryGross facts then
       some (s!"{if company then "payment" else "income"} {index + 1} (dividend): " ++ message)
     else none
-  if !company && input.household.dividends > 0 && !ordinaryGross ((input.raw.getObjValD "incomePayers").getObjValD "dividends")
+  if !company && input.household.dividends > 0 && !ordinaryGross ((input.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«dividends».name)
     then ("household dividends: " ++ message) :: events else events
 
 def domesticAmount (g : CanonGlobal) : Int :=
-  let aggregateFacts := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
-  let aggregate := if boolField aggregateFacts "payerResident" true && ordinaryGross aggregateFacts then g.household.dividends else 0
-  let records := (arrField g.raw "incomes").toList
+  let aggregateFacts := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«dividends».name
+  let aggregate := if TaxKernel.K.«payerResident».bool aggregateFacts true && ordinaryGross aggregateFacts then g.household.dividends else 0
+  let records := (TaxKernel.K.«incomes».arr g.raw).toList
   aggregate + isum (g.incomes.zipIdx.map fun (item, index) =>
     let facts := records.getD index Json.null
-    if item.kind == .dividend && !item.foreign && boolField facts "payerResident" true && ordinaryGross facts
+    if item.kind == .dividend && !item.foreign && TaxKernel.K.«payerResident».bool facts true && ordinaryGross facts
     then item.amount else 0)
 
 
@@ -91,9 +93,9 @@ charge credits them against the assessment under IB 1922 arts. 52d-52f. -/
 
 def fullYearResident (facts : Json) : Bool :=
   ["resident", "taxResident"].all (fun key => boolFact facts key true) &&
-  (!(facts.getObjVal? "residentMonths").isOk ||
-    (facts.getObjValD "residentMonths").getInt?.toOption == some 12) &&
-  (!(facts.getObjVal? "residenceCountry").isOk || strField facts "residenceCountry" == "SR") &&
+  (!(facts.getObjVal? TaxKernel.K.«residentMonths».name).isOk ||
+    (facts.getObjValD TaxKernel.K.«residentMonths».name).getInt?.toOption == some 12) &&
+  (!(facts.getObjVal? TaxKernel.K.«residenceCountry».name).isOk || TaxKernel.K.«residenceCountry».str facts == "SR") &&
   ["taxExempt", "consularExemption", "specialAssessment", "multipleEmployers",
     "spouseBusinessEmployment"].all (fun key => boolFact facts key false)
 
@@ -114,27 +116,27 @@ def settlementInputsEligible (g : CanonGlobal) : Bool :=
     g.incomes.any (fun item => item.amount != 0 && [.interest, .dividend, .rent].contains item.kind)
   let ordinary := fun facts => ordinaryGross facts &&
     boolFact facts "payerResident" true &&
-    (!(facts.getObjVal? "sourceCountry").isOk || strField facts "sourceCountry" == "SR") &&
+    (!(facts.getObjVal? TaxKernel.K.«sourceCountry».name).isOk || TaxKernel.K.«sourceCountry».str facts == "SR") &&
     ["foreign", "exempt", "treatyRelief"].all (fun key => boolFact facts key false) &&
     ["costs", "expenses", "withheld"].all (fun key => intField facts key == 0) &&
-    strField facts "instrument" == ""
+    TaxKernel.K.«instrument».str facts == ""
   g.entity == .household && capital && !h.adults.isEmpty && h.adults.length <= 2 &&
   fullYearResident g.raw && fullYearResident h.raw &&
   -- IB 1922 arts. 4(3), 52d-52f: positive and negative net business income enter the resident assessment.
   h.adults.all (fun adult => adult.pension >= 0) && -- IB 1922 arts. 4(3), 7(9), 8(1), 34(1): ordinary positive pensions enter annual net income.
-  (arrField h.raw "adults").toList.all (fun facts => fullYearResident facts &&
+  (TaxKernel.K.«adults».arr h.raw).toList.all (fun facts => fullYearResident facts &&
     ["taxFreeReimbursement", "mortgageInterest", "lossesForward", "deductions",
       "pensionContributions", "charitable"].all (fun key => intField facts key == 0)) &&
   h.charitable == 0 && h.pensionContributions == 0 && privateUnchangedGains g && -- IB art. 7(1)(c).
   g.disposals.isEmpty &&
   ["interest", "dividends", "rentalIncome"].all (fun key =>
-    ordinary ((g.raw.getObjValD "incomePayers").getObjValD key) &&
-    boolFact ((g.raw.getObjValD "incomePayers").getObjValD key) "payerResident" true) &&
+    ordinary ((g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD key) &&
+    boolFact ((g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD key) "payerResident" true) &&
   g.incomes.zipIdx.all (fun (item, index) =>
     [.interest, .dividend, .rent, .selfEmployment].contains item.kind &&
     item.person < h.adults.length && !item.foreign && item.withheld == 0 &&
     -- IB 1922 art. 4(3): ordinary net business income is included with either sign.
-    ordinary ((arrField g.raw "incomes")[index]?.getD .null)) &&
+    ordinary ((TaxKernel.K.«incomes».arr g.raw)[index]?.getD .null)) &&
   h.dividends >= 0 && g.incomes.all (fun item => item.kind != .dividend || item.amount >= 0)
 
 /-- Unattributed household aggregates follow the canonical equal-share convention;
@@ -152,7 +154,7 @@ def otherFor (g : CanonGlobal) (index : Nat) : Int :=
 annual net income alongside wages (net of art. 18(3) wage costs) and net capital/business
 income; special, foreign, lump-sum or non-ordinary pensions remain outside this path (2025 & 2026). -/
 def ordinaryPensionEligible (g : CanonGlobal) (index : Nat) : Bool :=
-  let facts := (arrField g.household.raw "adults")[index]?.getD .null
+  let facts := (TaxKernel.K.«adults».arr g.household.raw)[index]?.getD .null
   boolFact facts "pensionOrdinary" true &&
   ["pensionForeign", "pensionLumpSum", "pensionRefund", "pensionSpecialAssessment"].all
     (fun key => boolFact facts key false)

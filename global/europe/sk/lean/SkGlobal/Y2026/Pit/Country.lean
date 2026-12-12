@@ -1,6 +1,7 @@
 import SkGlobal.Y2026.Pit.Household
+import TaxKernel.Keys
 
--- Copied from the vendored 1.x `SkTax/Country.lean` (namespace SkTax26); only the
+-- Copied from the vendored 1.x `SkTax/Country.lean` by y2026/tools/pit_copy.py (namespace SkTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # `sktax`: the contract (canonical household in, one output line out)
@@ -64,7 +65,7 @@ def jBool? (j : Json) (k : String) : Option Bool :=
 def eur (x : Int) : Int := 100 * x
 
 /-- The tax year: 2022-2025 are modelled (`years.json`); other years are computed with the nearest one. -/
--- Y2026: tax year 2026 is its own year in the copy
+-- Y2026 (builder 2): tax year 2026 is its own year in the copy
 def yearOf (c : Canon) : Nat := if c.year = 2026 then 2026 else max 2022 (min 2025 c.year)
 
 /-- Actual history for an ordinary adult proprietor active throughout the year, with no
@@ -73,7 +74,7 @@ ZSP§139(2),§21(1),(2)2025,§293gma2026; filing extension is a factual deadline
 History profits are adjusted pre-contribution bases in EUR; current health remains current-year.
 Missing history leaves the explicitly disclosed steady-income estimate. -/
 def socialHistoryOf (r : Lean.Json) : Option SeSocialHistory := do
-  let j ← match r.getObjVal? "skSocialHistory" with
+  let j ← match r.getObjVal? TaxKernel.K.«skSocialHistory».name with
     | .ok (.obj o) => some (Lean.Json.obj o)
     | _ => none
   let earlier ← jInt? j "earlierProfit"
@@ -96,7 +97,7 @@ def toPerson (c : Canon) (i : Nat) (a : Adult) : Person :=
       (eur rc, eur rc - ex)
     | none => (pos (eur a.selfEmployment), eur a.selfEmployment)
   -- ZZP §11(3), §13(11)(a): actual employment days in January through December, years2025/2026.
-  let employmentDays := match r.getObjVal? "skEmploymentDaysByMonth" with
+  let employmentDays := match r.getObjVal? TaxKernel.K.«skEmploymentDaysByMonth».name with
     | .ok (.arr ds) => ds.toList.mapM fun d => match d with
         | .num n => some (numToInt n)
         | _ => none
@@ -165,8 +166,8 @@ def outWith (args : List String) (c : Canon) : Out :=
       "tax losses and their carry-forward (§ 30) not modelled; a negative business base is set to 0",
       "prídavok: the príplatok k prídavku (§ 8 ods. 2) not modelled; the 110 € school-entry increase (§ 8 ods. 1 písm. b)) only with skSchoolEntry or --school-entry-at-6",
       "§ 33 ods. 9 (90 % domestic income) assumed met; §11(4) spouse qualification: ordinary full-year care of a child under3, or actual qualifying status via skSpouseEligible; §11(5) partial-year claims and under6 special conditions not modelled"] ++
-      -- Y2026
-      (if yearOf c = 2026 then ["tax year 2026: § 15 písm. a) bands 19/25/30/35 % (ŽM 284,13) and employee health 5 % applied; § 11 NCZD (taxpayer and spouse: 21 / 91,8 / 51,6 x ŽM, ZD/3; 19,2 / 154,8 / 70,8 x ŽM) and the employee social ceiling 16 764 / month (B) applied; § 33 bonus and its taper (27 432 EUR, 1,5 x 12 x 1 524; FS2026 official indexed amount) applied; SZČO social uses existing2026 minimum/special-base parameters and actual prior returns with skSocialHistory, or an explicitly disclosed steady-income estimate without that history; prídavok and the § 15 písm. a) bod 2 15 % band at 2025 values (not read for 2026: incomplete, builder_query); dividend rates by actual profit-period start read for2026 in §43/§52zzz(4)/§52zzzb(5):2017-2023 and2025+7%,2024 10%"] else []) ++
+      -- Y2026 (builder 2)
+      (if yearOf c = 2026 then ["tax year 2026: § 15 písm. a) bands 19/25/30/35 % (ŽM 284,13) and employee health 5 % applied; § 11 NCZD (taxpayer and spouse: 21 / 91,8 / 51,6 x ŽM, ZD/3; 19,2 / 154,8 / 70,8 x ŽM) and the employee social ceiling 16 764 / month (B) applied; § 33 bonus and its taper (27 432 EUR, 1,5 x 12 x 1 524; FS2026 official indexed amount) applied; SZČO social uses existing2026 minimum/special-base parameters and actual prior returns with skSocialHistory, or an explicitly disclosed steady-income estimate without that history; prídavok and the § 15 písm. a) bod 2 15 % band at 2025 values (not read for 2026: grade C, builder_query); dividend rates by actual profit-period start read for2026 in §43/§52zzz(4)/§52zzzb(5):2017-2023 and2025+7%,2024 10%"] else []) ++
       (if yearOf c ≥ 2025 ∧ c.dividends > 0 then
         if (c.int? "skDivProfitYear").isNone then
           ["dividend profit-period start not supplied: ordinary7% under§43(1)(a) is estimated; actual2024 profits require10%, while historical/mixed/source/recipient classes need actual facts; no profit-period year is assigned"]

@@ -1,5 +1,7 @@
 import CuGlobal.Pit
 import CuGlobal.VehicleSales
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Cuba: occasional personal cash prizes, 2025 and 2026.
@@ -7,37 +9,37 @@ Ley113art42: "premios en efectivo ... cuatro por ciento (4 %), sin deducción al
 Art41 excludes systematic economic activity. DL93art36(c)/46.1 separates annual declaration
 and payment within "treinta (30) días naturales ... recibir los premios en efectivo".
 Annual continuation: Ley174art61 (2025), Ley181art45 (2026).
-Sources, hashes, original quotations and scope: CU-14; SOURCES.json.
+Sources, hashes, original quotations and scope: owners/CU/FIXES.md CU-14; SOURCES.json.
 -/
 namespace CuGlobal.CashPrizes
 open TaxKernel TaxKernel.Global AmerCommon Lean
 
 def rawIncome (g : CanonGlobal) (n : Nat) : Json :=
-  ((arrField g.raw "incomes")[n]?).getD Json.null
+  ((TaxKernel.K.«incomes».arr g.raw)[n]?).getD Json.null
 
 def isCashPrize (i : Income) (j : Json) : Bool :=
-  i.kind == .other && (strField j "kind" == "cashPrize" ||
-    (strField j "kind" == "other" && strField j "cuIncomeSource" == "cashPrize"))
+  i.kind == .other && (TaxKernel.K.«kind».str j == "cashPrize" ||
+    (TaxKernel.K.«kind».str j == "other" && TaxKernel.K.«cuIncomeSource».str j == "cashPrize"))
 
-def active (i : Income) (j : Json) : Bool := i.amount != 0 || i.withheld != 0 || intField j "foreignTaxPaid" != 0
+def active (i : Income) (j : Json) : Bool := i.amount != 0 || i.withheld != 0 || TaxKernel.K.«foreignTaxPaid».int j != 0
 
 def ordinaryResident (g : CanonGlobal) (i : Income) (j : Json) : Bool :=
-  let adult := ((arrField g.household.raw "adults")[i.person]?).getD Json.null
+  let adult := ((TaxKernel.K.«adults».arr g.household.raw)[i.person]?).getD Json.null
   [g.raw, g.household.raw, adult, j].all fun x =>
-    !boolField x "nonResident" && ["", "permanentResident"].contains (strField x "cuRecipientResidence")
+    !TaxKernel.K.«nonResident».bool x && ["", "permanentResident"].contains (TaxKernel.K.«cuRecipientResidence».str x)
 
 def issue (g : CanonGlobal) (i : Income) (j : Json) : Option String :=
-  if strField j "cuIncomeSource" "cashPrize" != "cashPrize" ||
-      strField j "cuIncomeActivity" "occasional" != "occasional" ||
-      strField j "cuPrizeContext" "independent" != "independent" ||
-      strField j "cuPrizeForm" "cash" != "cash" then
+  if TaxKernel.K.«cuIncomeSource».str j "cashPrize" != "cashPrize" ||
+      TaxKernel.K.«cuIncomeActivity».str j "occasional" != "occasional" ||
+      TaxKernel.K.«cuPrizeContext».str j "independent" != "independent" ||
+      TaxKernel.K.«cuPrizeForm».str j "cash" != "cash" then
     some "income class outside occasional independent cash prizes"
   else if !ordinaryResident g i j then
     some "recipient residence outside ordinary resident personal-income scope"
-  else if i.foreign || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU") ||
-      strField j "currency" "CUP" != "CUP" then
+  else if i.foreign || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU") ||
+      TaxKernel.K.«currency».str j "CUP" != "CUP" then
     some "foreign prize or amount outside CUP input scope"
-  else if i.withheld != 0 || intField j "foreignTaxPaid" != 0 then
+  else if i.withheld != 0 || TaxKernel.K.«foreignTaxPaid».int j != 0 then
     some "prize withholding or tax-credit treatment not modelled"
   else if (VehicleSales.wholeCount j "person" (some 0)).isNone || i.person >= g.household.adults.length then
     some "recipient person index invalid"

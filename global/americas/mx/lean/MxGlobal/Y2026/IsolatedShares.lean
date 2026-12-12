@@ -1,4 +1,6 @@
 import MxGlobal.Y2026.Capital
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Mexico 2026: isolated ordinary unlisted-share annual income
@@ -24,13 +26,13 @@ def noIncomeFields (j : Lean.Json) : Bool :=
    "rentalIncome", "capitalGains", "charitable", "donations", "ppr"].all fun key => intField j key == 0
 
 def inScope (g : CanonGlobal) : Bool :=
-  let j := (arrField g.household.raw "adults").getD 0 Lean.Json.null
+  let j := (TaxKernel.K.«adults».arr g.household.raw).getD 0 Lean.Json.null
   g.year == 2026 && g.entity != .company && g.household.adults.length == 1
   && g.household.adults.all (fun a => a.wages == 0 && a.selfEmployment == 0 && a.pension == 0)
   && noIncomeFields g.household.raw && noIncomeFields j
-  && (arrField j "monthly").isEmpty && (arrField j "wageMonths").isEmpty
-  && strField j "regime" "general" == "general"
-  && strField g.household.raw "regime" "general" == "general"
+  && (TaxKernel.K.«monthly@list».arr j).isEmpty && (TaxKernel.K.«wageMonths».arr j).isEmpty
+  && TaxKernel.K.«regime».str j TaxKernel.K.«general».name == "general"
+  && TaxKernel.K.«regime».str g.household.raw TaxKernel.K.«general».name == "general"
   && g.incomes.isEmpty && !g.disposals.isEmpty
   && g.disposals.all (fun d => d.kind == .unlistedShares && 0 <= d.gain)
 

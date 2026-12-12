@@ -1,10 +1,11 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Azerbaijan: income tax (Tax Code 2000, ch. on gəlir vergisi) and employee social, unemployment and medical
 insurance premiums, tax year 2025
 
-Statutes read (Global law `azerbaijan/national/acts`, official text e-qanun.az), as in force on
+Statutes read (Global law `azerbaijan/national/acts`, official text e-qanun.az; files in `az/law/`), as in force on
 2025-07-01 (art. 101 also compared 2025-01-01..2025-12-31: three amending laws, "No difference in the text"):
 * Tax Code art. 101.1 table 1 (official https://e-qanun.az/framework/59338): "2500 manatadək | 14 faiz"; "2500 manatdan
   çox olduqda | 350 manat + 2500 manatdan çox olan məbləğin 25 faizi".
@@ -33,9 +34,16 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
 /-- art. 101.1 table 1 (monthly). -/
 def table1 : Schedule := Schedule.ofList [(0, 1400), (2500, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem table1_valid : TaxKernel.Schedule.wf table1 = true := by decide
 /-- art. 101.1-1 table 2 (monthly). -/
 def table2 : Schedule := Schedule.ofList [(0, 0), (8000, 1400)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem table2_valid : TaxKernel.Schedule.wf table2 = true := by decide
 /- The printed fixed sum of table 1: "350 manat". -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard table1.ticks 2500 = 350 * BP
 
 /-- art. 102.1.6: 200 manat exempt when the monthly income is at most 2 500. -/
@@ -43,13 +51,26 @@ def smallExempt (m : Int) : Int := if m ≤ 2500 then 200 else 0
 
 /-- 250-IQ art. 14.4 (employee part, monthly). -/
 def socPrivate : Schedule := Schedule.ofList [(0, 300), (200, 1000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem socPrivate_valid : TaxKernel.Schedule.wf socPrivate = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard socPrivate.ticks 200 = 6 * BP
 /-- 250-IQ art. 14.3.2. -/
 def socPublic : Schedule := Schedule.flat 300
+
+-- provenance: property (well-formedness of the parameter record)
+theorem socPublic_valid : TaxKernel.Schedule.wf socPublic = true := by decide
 /-- 765-VQ art. 9.0.2. -/
 def unemp : Schedule := Schedule.flat 50
+
+-- provenance: property (well-formedness of the parameter record)
+theorem unemp_valid : TaxKernel.Schedule.wf unemp = true := by decide
 /-- 725-IQ art. 15-10.1.2 (employee). -/
 def medical : Schedule := Schedule.ofList [(0, 200), (8000, 50)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem medical_valid : TaxKernel.Schedule.wf medical = true := by decide
 
 def nonEntRate : Int := 1400   -- art. 101.2
 def entRate : Int := 2000      -- art. 101.3
@@ -68,7 +89,7 @@ def monthSoc (pub : Bool) (m : Int) : Int :=
 
 /-- Equal monthly wages: scale thresholds by twelve and retain ticks until annual output.
 Tax Code 101.1/102.1.6 and insurance Laws 250-IQ 14.2/14.3.2/14.4,
-765-VQ 9.0.2, 725-IQ 15-10.1.2; held texts and hashes
+765-VQ 9.0.2, 725-IQ 15-10.1.2; held texts and hashes: owners/AZ/sources/INDEX.md.
 Whole-AZN rounding is the output contract's resolution, not monthly statutory rounding. -/
 def annualTicks (s : Schedule) (w : Int) : Int :=
   (s.mapLo (fun lo => 12 * lo)).ticks (pos w)
@@ -105,17 +126,24 @@ def out (c : Canon) : Out :=
        "pensions assumed state pensions: exempt (102.1.4)"])
 
 def country : Country := { code := "AZ", name := "Azerbaijan (income tax + employee premiums)", currency := "AZN", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem table2_progressive : table2.progressive = true := by decide
 theorem table1_progressive : table1.progressive = true := by decide
 /-- The scanners' flat-schedule slot: the private-sector table. -/
 def sched : Schedule := table2
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- 1 000 manat a month in the private sector: no income tax; premiums 6+80 + 5 + 20 = 111 a month. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "z", adults := [{ wages := 12000 }] }).incomeTax = 0
 #guard (out { id := "z", adults := [{ wages := 12000 }] }).employeeSocial = 12 * 111
 /- The table-1 notch at 2 500 a month (state sector): 2 500 -> 14 % of 2 300 = 322; 2 501 -> 350 + 0.25 = 350. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthTax true 2500 = 322 ∧ monthTax true 2501 = 350
 
 end AzTax

@@ -1,5 +1,7 @@
 import CuGlobal.Pit
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Cuba passenger motorcycles, full-year possession. Ley113 arts154-157,183-186;
@@ -7,7 +9,7 @@ DecreeLaw21/2020 SpecialSecond/Annex2; 2025 Ley174art89; 2026 Ley181art73/AnnexI
 "Motocicletas ... transporte de personas exclusivamente": 2025 CUP22/550;
 2026 CUP110/2750. "carro lateral o cama adjunta": 2025 CUP30/750;
 2026 CUP150/3750. Annual budgets each: "cinco (5 %) ... hasta el 28 de febrero".
-Legal owner/use classifications and all scope limits: CU-07.
+Legal owner/use classifications and all scope limits: owners/CU/FIXES.md CU-07.
 -/
 namespace CuGlobal.Motorcycles
 open TaxKernel TaxKernel.Global AmerCommon Lean
@@ -15,13 +17,13 @@ open TaxKernel TaxKernel.Global AmerCommon Lean
 def rawVehicles (g : CanonGlobal) : List Json :=
   (g.assets.zipIdx.filter fun (a, _) => a.kind == .vehicle).map (fun (_, i) => assetJson g i)
   ++ (if g.entity == .company then
-    let cj := match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null
-    (arrField cj "vehicles").toList
+    let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null
+    (TaxKernel.K.«vehicles».arr cj).toList
     else [])
 
 /-- 0 is a specifically cited exempt vehicle/owner class; 1/2 are the statutory columns. -/
 def ownerGroup (g : CanonGlobal) (j : Json) : Option Nat :=
-  let c := strField j "cuVehicleOwnerClass"
+  let c := TaxKernel.K.«cuVehicleOwnerClass».str j
   if c == "accreditedDiplomaticVehicle" then some 0
   else if g.entity == .household then
     if c == "permanentResident" then some 1
@@ -39,7 +41,7 @@ def fullYear (g : CanonGlobal) (v : Vehicle) : Bool :=
     | some (y,m,d) => dayOrd y m d >= dayOrd g.year 12 31 | none => false))
 
 def paymentFactor (g : CanonGlobal) (j : Json) : Option Int :=
-  let s := strField j "cuVehiclePaymentDate"
+  let s := TaxKernel.K.«cuVehiclePaymentDate».str j
   if s.isEmpty then some 10000
   else match isoYmd? s with
     | some (y,m,d) => if y != g.year then none
@@ -48,11 +50,11 @@ def paymentFactor (g : CanonGlobal) (j : Json) : Option Int :=
 
 def issue (g : CanonGlobal) (v : Vehicle) (j : Json) : Option String :=
   if v.kind != "motorcycle" then some "vehicle kind outside passenger motorcycles"
-  else if boolField j "foreign" || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU") then
+  else if TaxKernel.K.«foreign».bool j || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU") then
     some "vehicle situated outside the domestic scope; not modelled"
-  else if strField j "cuVehicleUse" != "passengersOnly" then some "exclusive passenger-use classification not established"
+  else if TaxKernel.K.«cuVehicleUse».str j != "passengersOnly" then some "exclusive passenger-use classification not established"
   else if (ownerGroup g j).isNone then some "statutory owner class not established for the entity"
-  else if intField j "months" 12 != 12 || !fullYear g v then some "partial possession, transfer or new registration; annual liability allocation not modelled"
+  else if TaxKernel.K.«months».int j 12 != 12 || !fullYear g v then some "partial possession, transfer or new registration; annual liability allocation not modelled"
   else if (paymentFactor g j).isNone then some "payment date invalid or outside the rule year"
   else none
 
@@ -73,20 +75,20 @@ def charges (g : CanonGlobal) : List Charge :=
   (g.vehicles.zip (rawVehicles g)).flatMap fun (v,j) =>
     if (issue g v j).isSome then []
     else
-      let amount := fixedAmount g.year ((ownerGroup g j).getD 0) (boolField j "cuHasSidecar")
+      let amount := fixedAmount g.year ((ownerGroup g j).getD 0) (TaxKernel.K.«cuHasSidecar».bool j)
       let factor := (paymentFactor g j).getD 10000
       [charge .useOfGoods "Impuesto sobre el Transporte Terrestre (motocicletas)" amount id
         (fun b => divR .down (b * factor) BP) (event := v.source) (statute := statute g)]
 
 /-- Actual ClassC uses whose tariff/status is computed by SpecialVehicles. -/
 def specialUse (j : Json) : Bool :=
-  ["humanitarian", "ambulance", "funeral"].contains (strField j "cuVehicleUse")
+  ["humanitarian", "ambulance", "funeral"].contains (TaxKernel.K.«cuVehicleUse».str j)
 
 def largePassengerBody (v : Vehicle) : Bool :=
   ["bus", "minibus", "microbus", "truck"].contains v.kind
 
 def motorCargo (v : Vehicle) (j : Json) : Bool :=
-  ["truck", "motorcycle", "scooter"].contains v.kind && strField j "cuVehicleUse" == "cargo"
+  ["truck", "motorcycle", "scooter"].contains v.kind && TaxKernel.K.«cuVehicleUse».str j == "cargo"
 
 def unsupported (g : CanonGlobal) : List String :=
   (g.vehicles.zip (rawVehicles g)).flatMap fun (v,j) =>

@@ -1,11 +1,12 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Oman 2025: income tax on companies (1200) and withholding on payments to foreign persons
 
-Income Tax Law (Royal Decree 28/2009; Qanoon.om text) as amended by Royal Decree 9/2017 (Qanoon.om
-as archived 2026-04-21, ARCHIVE_INDEX.tsv; art. 112 and 159 bis (15) apply from the tax
+Income Tax Law (Royal Decree 28/2009; Qanoon.om text `law/om_itl.html`) as amended by Royal Decree 9/2017 (Qanoon.om
+as archived 2026-04-21, `law/om_rd2017009.html`, ARCHIVE_INDEX.tsv; art. 112 and 159 bis (15) apply from the tax
 year beginning 1 January 2017, RD art. 2(3)):
 * art. 112 (RD 9/2017): "بتطبيق معدل (١٥٪) خمسة عشر بالمائة من الدخل الخاضع للضريبة لأي مؤسسة أو شركة عمانية أو منشأة
   مستقرة" (no exempt slice since 2017);
@@ -37,6 +38,9 @@ def omWht : Wht :=
               WhtRule.zero .dividend "ITL art. 52(5), 113; official CMA statement 11 Jan 2023 and Circular 11/2022: share-dividend collection suspended permanently; full Royal directive unpublished",
               { kind := .interest, rateBp := 1000, statute := "ITL art. 40, 52(5), 53, 113: ordinary non-resident interest, 10 % gross; bond and sukuk suspension requires capitalMarketDebtIncome" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem omWht_valid : TaxKernel.Global.Wht.wf omWht = true := by decide
+
 /-- The flag states that all interest payments abroad are bond or sukuk returns to foreign investors. -/
 def omWhtFor (co : Company) : Wht :=
   if co.flags.contains "capitalMarketDebtIncome" then
@@ -58,6 +62,7 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
     ["Non-resident share dividends use the suspension confirmed in the official CMA statement of 11 Jan 2023; ordinary interest uses ITL art. 52(5), 53, 113 at 10 %. capitalMarketDebtIncome asserts all interest payments are foreign-investor bond or sukuk returns covered by that suspension. The full Royal directive is unpublished; other executive exemptions are not certified"] else [])
   ++ corpInputsUnread g false true true false
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (omRegime {}).citTax { profit := 1000000 } == 150000
 #guard (omRegime { flags := ["smallEstablishment"] }).citTax { profit := 100000 } == 3000
 #guard omWht.amount { kind := .royalty, amount := 50000 } == 5000

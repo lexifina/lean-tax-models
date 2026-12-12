@@ -1,6 +1,6 @@
 name = "LtGlobal"
 version = "0.1.0"
-defaultTargets = ["LtGlobal", "ltglobal"]
+defaultTargets = ["LtGlobal", "ltglobal", "LtTax"]  # LtTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); LtTax = the 1.x model, vendored from baltic/lt/lean
 [[require]]

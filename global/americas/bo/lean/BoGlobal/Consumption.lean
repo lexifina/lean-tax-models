@@ -1,12 +1,14 @@
 import BoGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Bolivia 2025: IVA (5111) and ICE / IEHD (5121)
 
 Source: Ley N° 843, Texto Ordenado, Complementado y Actualizado al 30 de septiembre de 2023 (SIN,
-the newest consolidation reached; 2024-2025 amendments not checked:
-).
+`world/B12-latin-america/bo/src/l843_0923.txt`; the newest consolidation reached; 2024-2025 amendments not checked:
+grade B).
 * **art. 15**: "La alícuota general única del impuesto será del 13% (trece por ciento)". **art. 5**: the base is the
   price "consignado en la factura"; the tax is inside the invoiced price ("cuya carga tributaria es trasladada al
   comprador dentro del precio de venta", Disposiciones Relacionadas to the IVA title): the IVA in a consumer amount is
@@ -70,8 +72,8 @@ boAtImportation is the specific exception event; hs is the declared complete
 NANDINA code, not a guessed tariff classification. 2025 Annex unread: unchanged. -/
 /-- Reuse the canonical tariff-code field and normalizer, requiring complete Annex codes. -/
 def hydroHs (g : CanonGlobal) (i : Nat) : Option String :=
-  let raw := (arrField g.raw "consumption").getD i Lean.Json.null
-  match raw.getObjVal? "hs" with
+  let raw := (TaxKernel.K.«consumption».arr g.raw).getD i Lean.Json.null
+  match raw.getObjVal? TaxKernel.K.«hs».name with
   | .ok (.str code) => hsNormalize code
   | _ => none
 
@@ -104,19 +106,19 @@ def hydroDateKnown (date : String) : Bool :=
 
 /-- Origin identifies goods, not whether the current transaction is at customs. -/
 def hydroForeignOrigin (raw : Lean.Json) : Bool :=
-  match raw.getObjVal? "origin" with
+  match raw.getObjVal? TaxKernel.K.«origin».name with
   | .error _ | .ok .null => false
   | .ok (.str o) => !(["", "domestic", "BO", "BOL", "bo", "bol"].contains o)
   | _ => true
 
 /-- some true is the specific BO customs import event; origin alone leaves it unknown. -/
 def hydroImportEvent (g : CanonGlobal) (x : SpendX) (i : Nat) : Option Bool :=
-  let raw := (arrField g.raw "consumption").getD i Lean.Json.null
-  match raw.getObjVal? "boAtImportation" with
+  let raw := (TaxKernel.K.«consumption».arr g.raw).getD i Lean.Json.null
+  match raw.getObjVal? TaxKernel.K.«boAtImportation».name with
   | .ok (.bool b) => some b
   | .error _ | .ok .null =>
     if hydroForeignOrigin raw then none else
-      match raw.getObjVal? "imported" with
+      match raw.getObjVal? TaxKernel.K.«imported».name with
       | .error _ | .ok .null => if x.imported then none else some false
       | .ok (.bool b) => if b then none else some false
       | _ => none
@@ -124,8 +126,8 @@ def hydroImportEvent (g : CanonGlobal) (x : SpendX) (i : Nat) : Option Bool :=
 
 /-- An explicit false or malformed import marker contradicts the declared import event. -/
 def hydroOriginReadable (g : CanonGlobal) (i : Nat) : Bool :=
-  let raw := (arrField g.raw "consumption").getD i Lean.Json.null
-  match raw.getObjVal? "imported" with
+  let raw := (TaxKernel.K.«consumption».arr g.raw).getD i Lean.Json.null
+  match raw.getObjVal? TaxKernel.K.«imported».name with
   | .error _ | .ok .null | .ok (.bool true) => true
   | _ => false
 
@@ -146,7 +148,7 @@ def hydroNotes (g : CanonGlobal) : List String :=
         some s!"5111 IVA: hydrocarbon basket line {i+1}: customs import event, complete DS5533 Annex hs code, import-marker consistency or valid date from 30 January 2026 not established; not computed (HYDRO_IVA_FIX_LAW.md)"
       else none
     let company := if g.companyOnly && g.consumption.isEmpty &&
-        ((arrField g.raw "consumption").toList.zipIdx.any fun (raw, i) =>
+        ((TaxKernel.K.«consumption».arr g.raw).toList.zipIdx.any fun (raw, i) =>
           hydroCandidate (parseSpend raw) (SpendX.ofJson raw) (hydroHs g i)) then
       ["5111 IVA: company-only hydrocarbon basket is not parsed by the shared input path; import IVA treatment not computed (HYDRO_IVA_FIX_LAW.md)"]
       else []
@@ -165,9 +167,9 @@ def producerClassMatches (s : Spend) (x : SpendX) : Bool :=
 
 /-- A declared local producer value cannot have a contradictory import/origin field. -/
 def producerDomesticKnown (g : CanonGlobal) (x : SpendX) (i : Nat) : Bool :=
-  let raw := (arrField g.raw "consumption").getD i Lean.Json.null
+  let raw := (TaxKernel.K.«consumption».arr g.raw).getD i Lean.Json.null
   !x.imported && !hydroForeignOrigin raw &&
-    match raw.getObjVal? "imported" with
+    match raw.getObjVal? TaxKernel.K.«imported».name with
     | .error _ | .ok .null | .ok (.bool false) => true
     | _ => false
 
@@ -189,7 +191,7 @@ def producerVatNotes (g : CanonGlobal) : List String :=
         some s!"5111 IVA: declared net producer basket line {i+1}: domestic matching product class and verified 2025 price basis required; 2026 reform commencement/import valuation unresolved, not computed (PRODUCER_VAT_BASE_LAW.md)"
       else none
     let company := if g.companyOnly && g.consumption.isEmpty &&
-        ((arrField g.raw "consumption").toList.any fun raw => producerValueRequested (SpendX.ofJson raw)) then
+        ((TaxKernel.K.«consumption».arr g.raw).toList.any fun raw => producerValueRequested (SpendX.ofJson raw)) then
       ["5111 IVA: company-only declared producer-value basket is not parsed by the shared input path; not computed (PRODUCER_VAT_BASE_LAW.md)"]
       else []
     rows ++ company
@@ -228,6 +230,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ hydroNotes g
   ++ producerVatNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ivaIn 1000 == 130
 #guard ivaOnNet 870 == 130
 #guard (lines.head!).duty { good := .tobaccoOther, amount := 1725 } == 500

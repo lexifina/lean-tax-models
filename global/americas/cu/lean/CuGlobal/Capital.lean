@@ -2,6 +2,9 @@ import CuGlobal.Pit
 import CuGlobal.VehicleSales
 import CuGlobal.CashPrizes
 import CuGlobal.BankSavings
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Cuba: additional household income and personal disposals
@@ -10,7 +13,7 @@ Occasional resident motor-vehicle sales and cash prizes use Ley113arts41-45 thro
 Cuban-bank savings interest is excluded under Ley113art18(i) when its source facts are established.
 Other additional personal income/disposals remain explicitly uncomputed: CuTax.out computes
 wages and their employee contributions only, not amounts routed into unused capital fields.
-Sources and scope: CU-12 through CU-15, CAPITAL_FOLLOWUP, SOURCES.json.
+Sources and scope: owners/CU/FIXES.md CU-12 through CU-15, CAPITAL_FOLLOWUP, SOURCES.json.
 -/
 
 namespace CuGlobal.Capital
@@ -62,8 +65,11 @@ of Cuban private companies (MIPYMEs). -/
 def divSchedule : Schedule := Schedule.ofList
   [(0, 300), (75000, 500), (150000, 1000), (250000, 1500), (350000, 2000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem divSchedule_valid : TaxKernel.Schedule.wf divSchedule = true := by decide
+
 def dividendRecipient (c : Canon) : Option Nat :=
-  match c.raw.getObjVal? "cuDividendRecipientAdult" with
+  match c.raw.getObjVal? TaxKernel.K.«cuDividendRecipientAdult».name with
   | .error _ => if c.adults.length == 1 then some 0 else none
   | .ok (.num n) =>
     if n.exponent == 0 && n.mantissa == 1 && c.adults.length >= 1 then some 0
@@ -95,7 +101,7 @@ def scalarDividendIssue (g : CanonGlobal) : Option String :=
   else match dividendRecipient c with
   | none => some "dividend recipient not established"
   | some idx =>
-    let adult := ((arrField c.raw "adults")[idx]?).getD Lean.Json.null
+    let adult := ((TaxKernel.K.«adults».arr c.raw)[idx]?).getD Lean.Json.null
     let objs := [g.raw, c.raw, adult]
     if !dividendScopeOk objs then
       some "dividend residence, payer, currency, deductions or payment facts outside domestic MIPYME scope"
@@ -113,7 +119,7 @@ def typedDividendIssue (g : CanonGlobal) (i : Income) (j : Lean.Json) : Option S
     some "dividend recipient person index not established"
   else if !VehicleSales.validDate g j then some "dividend date outside income year"
   else
-    let adult := ((arrField c.raw "adults")[i.person]?).getD Lean.Json.null
+    let adult := ((TaxKernel.K.«adults».arr c.raw)[i.person]?).getD Lean.Json.null
     let objs := [g.raw, c.raw, adult, j]
     if !dividendScopeOk objs then
       some "dividend residence, payer, currency, deductions or payment facts outside domestic MIPYME scope"
@@ -133,7 +139,7 @@ def dividendCharges (g : CanonGlobal) : List Charge :=
   if c.dividends > 0 then
     match scalarDividendIssue g, dividendRecipient c with
     | none, some idx =>
-      let adult := ((arrField c.raw "adults")[idx]?).getD Lean.Json.null
+      let adult := ((TaxKernel.K.«adults».arr c.raw)[idx]?).getD Lean.Json.null
       let objs := [g.raw, c.raw, adult]
       let cess := (singleNonNegInt objs "cuDividendSocialContributionPaid").getD 0
       let wh := (singleNonNegInt objs "cuDividendWithheld").getD 0
@@ -154,7 +160,7 @@ def dividendCharges (g : CanonGlobal) : List Charge :=
         let gross := pItems.foldl (fun acc (i, _) => acc + i.amount) 0
         if gross <= 0 then []
         else
-          let adult := ((arrField c.raw "adults")[p]?).getD Lean.Json.null
+          let adult := ((TaxKernel.K.«adults».arr c.raw)[p]?).getD Lean.Json.null
           let baseCess := (singleNonNegInt [g.raw, c.raw, adult] "cuDividendSocialContributionPaid").getD 0
           let itemCess := pItems.foldl (fun acc (_, n) => acc + (nonNegIntVal (CashPrizes.rawIncome g n) "cuDividendSocialContributionPaid").getD 0) 0
           let cess := baseCess + itemCess
@@ -175,20 +181,20 @@ def dividendUnsupported (g : CanonGlobal) : List String :=
 
 /-- Ley 113 art.18(i): aggregate personal interest from a Cuban bank savings account. -/
 def householdSavingsInterest (c : Canon) : Bool :=
-  let src := strField c.raw "cuInterestSource"
-  let acct := strField c.raw "cuAccountType"
+  let src := TaxKernel.K.«cuInterestSource».str c.raw
+  let acct := TaxKernel.K.«cuAccountType».str c.raw
   c.interest > 0 &&
   ((src == "bankSavings" && ["", "savings", "bankSavings"].contains acct) ||
    (acct == "bankSavings" && absentOrAllowed c.raw "cuInterestSource" ["", "bankSavings"])) &&
-  (strField c.raw "cuBankCountry").toUpper == "CU" &&
-  (strField c.raw "sourceCountry" "CU").toUpper == "CU" &&
-  strField c.raw "currency" "CUP" == "CUP" &&
+  (TaxKernel.K.«cuBankCountry».str c.raw).toUpper == "CU" &&
+  (TaxKernel.K.«sourceCountry».str c.raw "CU").toUpper == "CU" &&
+  TaxKernel.K.«currency».str c.raw "CUP" == "CUP" &&
   absentOrZero c.raw "cuInterestWithheld" && absentOrZero c.raw "cuInterestForeignTaxPaid"
 
 /-- Ley 113 art.18(f): social-security pension may be stated at household or adult level;
 omitted cuPensionSource defaults to statutory social-security pension. -/
 def pensionSourceSocial (c : Canon) : Bool :=
-  let adultRaws := (arrField c.raw "adults").toList
+  let adultRaws := (TaxKernel.K.«adults».arr c.raw).toList
   absentOrAllowed c.raw "cuPensionSource" ["", "socialSecurity"] &&
   c.adults.zipIdx.all fun (a, n) =>
     a.pension == 0 ||
@@ -197,7 +203,7 @@ def pensionSourceSocial (c : Canon) : Bool :=
 /-- Ley113 arts.16,17,19: a sole rental owner and a different own-account recipient. -/
 def distinctTradeRental (g : CanonGlobal) : Bool :=
   let c := g.household
-  let owner := match c.raw.getObjVal? "cuRentalSoleOwnerAdult" with
+  let owner := match c.raw.getObjVal? TaxKernel.K.«cuRentalSoleOwnerAdult».name with
     | .ok (.num n) =>
       if n.exponent == 0 && n.mantissa == 1 then some (0 : Nat)
       else if n.exponent == 0 && n.mantissa == 2 then some (1 : Nat) else none
@@ -213,7 +219,7 @@ def distinctTradeRental (g : CanonGlobal) : Bool :=
   c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
   c.charitable == 0 && c.pensionContributions == 0 &&
   g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty &&
-  (([g.raw, c.raw] ++ (arrField c.raw "adults").toList).all fun j =>
+  (([g.raw, c.raw] ++ (TaxKernel.K.«adults».arr c.raw).toList).all fun j =>
     absentOrFalse j "nonResident" && absentOrFalse j "cuRentalPromptPayment" &&
     absentOrFalse j "cuSelfEmploymentPromptPayment" &&
     absentOrAllowed j "cuResidence" ["", "permanentResident"] &&
@@ -223,7 +229,7 @@ def distinctTradeRental (g : CanonGlobal) : Bool :=
     ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions", "cuRentalAdvancePaid",
      "cuSelfEmploymentExpenses", "cuSelfEmploymentTaxesPaid", "cuSelfEmploymentRentPaid",
      "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions", "cuSelfSocialContributionPaid"].all (absentOrZero j) &&
-    (match j.getObjVal? "cuRentalSoleOwnerAdult" with
+    (match j.getObjVal? TaxKernel.K.«cuRentalSoleOwnerAdult».name with
      | .error _ => true
      | .ok (.num n) => n.exponent == 0 &&
          ((n.mantissa == 1 && owner == some 0) || (n.mantissa == 2 && owner == some 1))
@@ -234,23 +240,23 @@ Omitted deductions and payment facts default to zero; other income and special f
 def rentalIssue (g : CanonGlobal) : Option String :=
   let c := g.household
   -- Ley 113 arts.16,17(e),19: identify the sole natural-person recipient.
-  let owner := match c.raw.getObjVal? "cuRentalSoleOwnerAdult" with
+  let owner := match c.raw.getObjVal? TaxKernel.K.«cuRentalSoleOwnerAdult».name with
     | .ok (.num n) =>
       if n.exponent == 0 && n.mantissa == 1 then some (0 : Nat)
       else if n.exponent == 0 && n.mantissa == 2 then some (1 : Nat) else none
     | _ => none
   let eligible :=
     if c.adults.length == 1 then
-      match c.raw.getObjVal? "cuRentalSoleOwnerAdult" with
+      match c.raw.getObjVal? TaxKernel.K.«cuRentalSoleOwnerAdult».name with
       | .error _ => true
       | _ => owner == some 0
     else if c.adults.length == 2 then
-      match c.raw.getObjVal? "cuRentalSoleOwnerAdult" with
+      match c.raw.getObjVal? TaxKernel.K.«cuRentalSoleOwnerAdult».name with
       | .error _ => true
       | _ => owner.isSome
     else false
   let noDeductibleTradeLoss :=
-    ([g.raw, c.raw] ++ (arrField c.raw "adults").toList).all (fun j => absentOrFalse j "cuSelfEmploymentLossFullyDeductible")
+    ([g.raw, c.raw] ++ (TaxKernel.K.«adults».arr c.raw).toList).all (fun j => absentOrFalse j "cuSelfEmploymentLossFullyDeductible")
   let separateTradeLoss :=
     c.adults.length == 1 && c.adults.all (fun a => a.selfEmployment <= 0) && noDeductibleTradeLoss
   if g.entity != .household || !eligible then some "rental recipient or sole ownership not established"
@@ -263,14 +269,14 @@ def rentalIssue (g : CanonGlobal) : Option String :=
   else if c.adults.any (fun a => a.pension < 0) || !pensionSourceSocial c then
     some "pension amount or social-security source not established"
   else if c.rentalIncome < 0 then some "negative rental receipts"
-  else if !(([g.raw, c.raw] ++ (arrField c.raw "adults").toList).all fun j =>
+  else if !(([g.raw, c.raw] ++ (TaxKernel.K.«adults».arr c.raw).toList).all fun j =>
       absentOrFalse j "nonResident" && absentOrFalse j "cuRentalPromptPayment" &&
       absentOrAllowed j "cuResidence" ["", "permanentResident"] &&
       absentOrAllowed j "cuRentalActivity" ["", "nonbusiness"] &&
       absentOrAllowed j "cuPensionSource" ["", "socialSecurity"] &&
       absentOrAllowed j "currency" ["", "CUP"] &&
       ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions", "cuRentalAdvancePaid", "cuSelfSocialContributionPaid"].all (absentOrZero j) &&
-      (match j.getObjVal? "cuRentalSoleOwnerAdult" with
+      (match j.getObjVal? TaxKernel.K.«cuRentalSoleOwnerAdult».name with
        | .error _ => true
        | .ok (.num n) => n.exponent == 0 &&
            ((n.mantissa == 1 && owner == some 0) || (n.mantissa == 2 && owner == some 1))
@@ -300,13 +306,16 @@ def selfSchedule25 : Schedule := Schedule.ofList
   [(0,500), (25000,1000), (50000,1500), (100000,2000), (200000,2500),
    (350000,3000), (500000,3500), (650000,4000), (800000,4500), (1000000,5000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem selfSchedule25_valid : TaxKernel.Schedule.wf selfSchedule25 = true := by decide
+
 def selfIncome (g : CanonGlobal) : Int := (g.household.adults.headD {}).selfEmployment
 
 /-- Ley113 arts20,22,26(1),49–52 and Ley181 art45: zero-paid-quota scope;
 2026 uses the general scale in force, subject to any subsequent settlement law. -/
 def selfIssue (g : CanonGlobal) : Option String :=
   let c := g.household
-  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
+  let adult := ((TaxKernel.K.«adults».arr c.raw)[0]?).getD Lean.Json.null
   if g.entity != .household || c.adults.length != 1 then some "self-employment recipient outside one-person scope"
   else if g.year != 2025 && g.year != 2026 then some "self-employment settlement scale for this income year not established"
   else if c.adults.any (fun a => a.wages != 0) ||
@@ -332,8 +341,8 @@ def selfIssue (g : CanonGlobal) : Option String :=
 /-- Ley113 arts.50–52: a sole resident's own-account income and recurring nonbusiness rent. -/
 def mixedEligible (g : CanonGlobal) : Bool :=
   let c := g.household
-  let adultRaws := (arrField c.raw "adults").toList
-  let owner := match c.raw.getObjVal? "cuRentalSoleOwnerAdult" with
+  let adultRaws := (TaxKernel.K.«adults».arr c.raw).toList
+  let owner := match c.raw.getObjVal? TaxKernel.K.«cuRentalSoleOwnerAdult».name with
     | .ok (.num n) =>
       if n.exponent == 0 && n.mantissa == 1 then some (0 : Nat)
       else if n.exponent == 0 && n.mantissa == 2 then some (1 : Nat) else none
@@ -343,7 +352,7 @@ def mixedEligible (g : CanonGlobal) : Bool :=
   let singleOwner :=
     if c.adults.length == 1 then
       a1.selfEmployment > 0 &&
-      (match c.raw.getObjVal? "cuRentalSoleOwnerAdult" with | .error _ => true | _ => owner == some 0)
+      (match c.raw.getObjVal? TaxKernel.K.«cuRentalSoleOwnerAdult».name with | .error _ => true | _ => owner == some 0)
     else if c.adults.length == 2 then
       (owner == some 0 && a1.selfEmployment > 0 && a2.selfEmployment == 0) ||
       (owner == some 1 && a2.selfEmployment > 0 && a1.selfEmployment == 0)
@@ -370,7 +379,7 @@ def mixedEligible (g : CanonGlobal) : Bool :=
 /-- Ley113 arts.50–52: aggregate recurring rent and a stated fully allowable net trade loss. -/
 def lossMixedEligible (g : CanonGlobal) : Bool :=
   let c := g.household
-  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
+  let adult := ((TaxKernel.K.«adults».arr c.raw)[0]?).getD Lean.Json.null
   g.entity == .household && (g.year == 2025 || g.year == 2026) && c.adults.length == 1 &&
   selfIncome g < 0 && c.rentalIncome > 0 &&
   c.adults.all (fun a => a.wages == 0 && a.pension == 0) &&
@@ -378,7 +387,7 @@ def lossMixedEligible (g : CanonGlobal) : Bool :=
   (c.interest == 0 || householdSavingsInterest c) && c.dividends == 0 && c.capitalGains == 0 &&
   c.charitable == 0 && c.pensionContributions == 0 &&
   g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty &&
-  (boolField c.raw "cuSelfEmploymentLossFullyDeductible" || boolField adult "cuSelfEmploymentLossFullyDeductible") &&
+  (TaxKernel.K.«cuSelfEmploymentLossFullyDeductible».bool c.raw || TaxKernel.K.«cuSelfEmploymentLossFullyDeductible».bool adult) &&
   ([g.raw, c.raw, adult].all fun j =>
     absentOrFalse j "nonResident" && absentOrFalse j "cuRentalPromptPayment" &&
     absentOrFalse j "cuSelfEmploymentPromptPayment" &&
@@ -387,7 +396,7 @@ def lossMixedEligible (g : CanonGlobal) : Bool :=
     absentOrAllowed j "cuRentalActivity" ["", "nonbusiness"] &&
     absentOrAllowed j "cuRentalFrequency" ["", "recurring"] &&
     absentOrAllowed j "currency" ["", "CUP"] &&
-    (match j.getObjVal? "cuSelfEmploymentLossFullyDeductible" with
+    (match j.getObjVal? TaxKernel.K.«cuSelfEmploymentLossFullyDeductible».name with
       | .error _ => true | .ok (.bool true) => true | _ => false) &&
     ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions", "cuRentalAdvancePaid",
      "cuSelfEmploymentExpenses", "cuSelfEmploymentTaxesPaid", "cuSelfEmploymentRentPaid",
@@ -431,9 +440,9 @@ def selfCharges (g : CanonGlobal) : List Charge :=
 Its own transfer-tax treatment is independent and may remain uncomputed. -/
 def privateGiftOnly (g : CanonGlobal) : Bool :=
   g.transfers.length <= 1 && g.transfers.zipIdx.all (fun (t, n) =>
-    let j := ((arrField g.raw "transfers")[n]?).getD Lean.Json.null
+    let j := ((TaxKernel.K.«transfers».arr g.raw)[n]?).getD Lean.Json.null
     t.kind == .gift && t.value >= 0 && t.person < g.household.adults.length &&
-    strField j "kind" == "gift" &&
+    TaxKernel.K.«kind».str j == "gift" &&
     VehicleSales.wholeCount j "person" (some 0) == some (Int.ofNat t.person) &&
     absentOrAllowed j "cuGiftNature" ["", "private"] &&
     absentOrFalse j "cuGiftBusinessConnected" &&
@@ -443,7 +452,7 @@ def privateGiftOnly (g : CanonGlobal) : Bool :=
 /-- Ley113 arts.16,19,22,49–52: two separate ordinary resident own-account taxpayers. -/
 def twoSelfEligible (g : CanonGlobal) : Bool :=
   let c := g.household
-  let adultRaws := (arrField c.raw "adults").toList
+  let adultRaws := (TaxKernel.K.«adults».arr c.raw).toList
   g.entity == .household && (g.year == 2025 || g.year == 2026) && c.adults.length == 2 &&
   -- Ley113 art.18(f): only classified social-security pensions are exempt.
   c.adults.all (fun a => a.selfEmployment > 0 && a.wages == 0 && a.pension >= 0) &&
@@ -502,7 +511,7 @@ omitted wage CESS and monthly wage withholding default to the statutory Res.41/2
 def wageTradeEligible (g : CanonGlobal) : Bool :=
   let c := g.household
   let a := c.adults.headD {}
-  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
+  let adult := ((TaxKernel.K.«adults».arr c.raw)[0]?).getD Lean.Json.null
   let optPaid (k : String) (dflt : Int) : Int :=
     match c.raw.getObjVal? k with
     | .error _ => dflt
@@ -556,7 +565,7 @@ omitted wage CESS and monthly wage withholding default to the statutory Res.41/2
 def wageRentalEligible (g : CanonGlobal) : Bool :=
   let c := g.household
   let a := c.adults.headD {}
-  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
+  let adult := ((TaxKernel.K.«adults».arr c.raw)[0]?).getD Lean.Json.null
   let optPaid (k : String) (dflt : Int) : Int :=
     match c.raw.getObjVal? k with
     | .error _ => dflt
@@ -602,10 +611,10 @@ def wageRentalCharges (g : CanonGlobal) : List Charge :=
 
 /-- Ley113 arts.17(a),196–199: stated private cash gift at top-level or household level is separate from trade receipts. -/
 def hhPrivateGiftOnly (g : CanonGlobal) : Bool :=
-  let hhTs := (arrField g.household.raw "transfers").toList
+  let hhTs := (TaxKernel.K.«transfers».arr g.household.raw).toList
   privateGiftOnly g &&
   hhTs.length <= 1 && hhTs.all fun j =>
-    strField j "kind" == "gift" &&
+    TaxKernel.K.«kind».str j == "gift" &&
     (paidWhole j "value").isSome &&
     absentOrAllowed j "cuGiftNature" ["", "private"] &&
     absentOrFalse j "cuGiftBusinessConnected" &&
@@ -616,7 +625,7 @@ def hhPrivateGiftOnly (g : CanonGlobal) : Bool :=
 def ownSocialEligible (g : CanonGlobal) : Bool :=
   let c := g.household
   let a := c.adults.headD {}
-  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
+  let adult := ((TaxKernel.K.«adults».arr c.raw)[0]?).getD Lean.Json.null
   let base := (paidWhole c.raw "cuSelfSocialMonthlyBase").getD (-1)
   let months := (paidWhole c.raw "cuSelfSocialMonths").getD (-1)
   g.entity == .household && (g.year == 2025 || g.year == 2026) && c.adults.length == 1 &&
@@ -666,7 +675,7 @@ def ownSocialUnsupported (g : CanonGlobal) : List String :=
 def paidSelfEligible (g : CanonGlobal) : Bool :=
   let c := g.household
   let a := c.adults.headD {}
-  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
+  let adult := ((TaxKernel.K.«adults».arr c.raw)[0]?).getD Lean.Json.null
   let servicePaid := (paidWhole c.raw "cuSelfEmploymentTaxesPaid").getD (-1)
   let socialPaid := (paidWhole c.raw "cuSelfSocialContributionPaid").getD (-1)
   ownSocialEligible g && (g.year == 2025 || g.year == 2026) && a.selfEmployment > 0 &&
@@ -707,7 +716,7 @@ def selfUnsupported (g : CanonGlobal) : List String :=
   if paidSelfEligible g then
     ["1100 household self-employment: stated paid activity tax and social contribution deducted; other omitted costs and paid quotas assumed zero; legacy PIT line excludes this income"] ++
     (if g.household.rentalIncome > 0 then ["1100 household rental: recurring nonbusiness rent consolidated under Ley 113 art.50; omitted rental deductions assumed zero"] else []) ++
-    (if g.transfers.isEmpty && (arrField g.household.raw "transfers").isEmpty then [] else ["1100 household self-employment: stated private gift excluded from trade receipts; gift liability is separate and may be uncomputed"]) ++
+    (if g.transfers.isEmpty && (TaxKernel.K.«transfers».arr g.household.raw).isEmpty then [] else ["1100 household self-employment: stated private gift excluded from trade receipts; gift liability is separate and may be uncomputed"]) ++
     (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])
   else if wageTradeEligible g then
     ["1100 household wage and self-employment: annual charge credits the statutory or explicitly retained wage tax already counted; other omitted deductible expenses and paid quotas assumed zero; service tax not separately computed here; legacy PIT line excludes trade"] ++
@@ -729,10 +738,10 @@ Unrelated negative trade or rental results are not deductible costs of disposing
 def ordinaryRightsGain (g : CanonGlobal) : Option Int :=
   let c := g.household
   let a := c.adults.headD {}
-  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
-  let otherAdult := ((arrField c.raw "adults")[1]?).getD Lean.Json.null
-  let j := ((arrField g.raw "disposals")[0]?).getD Lean.Json.null
-  let hhDisps := arrField c.raw "disposals"
+  let adult := ((TaxKernel.K.«adults».arr c.raw)[0]?).getD Lean.Json.null
+  let otherAdult := ((TaxKernel.K.«adults».arr c.raw)[1]?).getD Lean.Json.null
+  let j := ((TaxKernel.K.«disposals».arr g.raw)[0]?).getD Lean.Json.null
+  let hhDisps := TaxKernel.K.«disposals».arr c.raw
   let hj := (hhDisps[0]?).getD Lean.Json.null
   -- Ley113 arts.16,19: the extra adult has no taxable income; the sale is attributed.
   let ownerScope := c.adults.length == 1 ||
@@ -743,10 +752,10 @@ def ordinaryRightsGain (g : CanonGlobal) : Option Int :=
       -- the charge on the attributed sale; any other pension keeps the household outside this scope.
       c.adults.zipIdx.all (fun (x, n) => x.wages == 0 && x.selfEmployment == 0 &&
         (x.pension == 0 || c.str? "cuPensionSource" == some "socialSecurity" ||
-          strField (((arrField c.raw "adults")[n]?).getD Lean.Json.null) "cuPensionSource" == "socialSecurity")))
+          strField (((TaxKernel.K.«adults».arr c.raw)[n]?).getD Lean.Json.null) "cuPensionSource" == "socialSecurity")))
   if !(g.entity == .household && (g.year == 2025 || g.year == 2026) &&
       ownerScope && a.wages == 0 && a.selfEmployment <= 0 && a.pension >= 0 &&
-      (a.pension == 0 || c.str? "cuPensionSource" == some "socialSecurity" || strField adult "cuPensionSource" == "socialSecurity") &&
+      (a.pension == 0 || c.str? "cuPensionSource" == some "socialSecurity" || TaxKernel.K.«cuPensionSource».str adult == "socialSecurity") &&
       -- Ley113 art.18(i): only classified Cuban-bank savings interest is exempt.
       (c.interest == 0 || householdSavingsInterest c) && c.dividends == 0 && c.rentalIncome <= 0 && c.charitable == 0 &&
       c.pensionContributions == 0 && g.incomes.isEmpty && g.transfers.isEmpty &&
@@ -765,13 +774,13 @@ def ordinaryRightsGain (g : CanonGlobal) : Option Int :=
   | [] =>
     if c.capitalGains > 0 && hhDisps.isEmpty then some c.capitalGains
     else if c.capitalGains == 0 && hhDisps.size == 1 then
-      let hk := strField hj "kind"
-      let hProc := intField hj "proceeds"
-      let hCost := intField hj "cost"
-      let hCosts := intField hj "costs"
-      let hGain := match hj.getObjVal? "gain" with
+      let hk := TaxKernel.K.«kind».str hj
+      let hProc := TaxKernel.K.«proceeds».int hj
+      let hCost := TaxKernel.K.«cost».int hj
+      let hCosts := TaxKernel.K.«costs».int hj
+      let hGain := match hj.getObjVal? TaxKernel.K.«gain».name with
         | .error _ => hProc - hCost - hCosts
-        | _ => intField hj "gain"
+        | _ => TaxKernel.K.«gain».int hj
       if ["listedShares", "unlistedShares", "shares"].contains hk &&
          VehicleSales.wholeCount hj "person" (some 0) == some 0 &&
          VehicleSales.validDate g hj && hProc > 0 && hCost >= 0 &&
@@ -779,7 +788,7 @@ def ordinaryRightsGain (g : CanonGlobal) : Option Int :=
     else none
   | [d] =>
     if c.capitalGains == 0 && hhDisps.isEmpty &&
-       (d.kind.isShares || strField j "kind" == "shares") && d.person == 0 &&
+       (d.kind.isShares || TaxKernel.K.«kind».str j == "shares") && d.person == 0 &&
        VehicleSales.wholeCount j "person" (some 0) == some 0 &&
        VehicleSales.validDate g j && d.proceeds > 0 && d.cost >= 0 &&
        d.cost <= d.proceeds && d.costs == 0 && d.gain > 0 then some d.gain else none
@@ -800,7 +809,7 @@ def ordinaryRightsCharges (g : CanonGlobal) : List Charge :=
 additional art.17 ordinary rights-sale gain (and any nonbusiness rental result) on one annual return. -/
 def selfRightsEligible (g : CanonGlobal) : Bool :=
   let c := g.household
-  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
+  let adult := ((TaxKernel.K.«adults».arr c.raw)[0]?).getD Lean.Json.null
   g.entity == .household && (g.year == 2025 || g.year == 2026) && c.adults.length == 1 &&
   selfIncome g > 0 && c.capitalGains > 0 && c.rentalIncome <= 0 &&
   selfIncome g + c.capitalGains + c.rentalIncome > 0 &&
@@ -808,7 +817,7 @@ def selfRightsEligible (g : CanonGlobal) : Bool :=
   pensionSourceSocial c &&
   (c.interest == 0 || householdSavingsInterest c) && c.dividends == 0 &&
   c.charitable == 0 && c.pensionContributions == 0 &&
-  g.incomes.isEmpty && g.disposals.isEmpty && (arrField c.raw "disposals").isEmpty && g.transfers.isEmpty &&
+  g.incomes.isEmpty && g.disposals.isEmpty && (TaxKernel.K.«disposals».arr c.raw).isEmpty && g.transfers.isEmpty &&
   ([g.raw, c.raw, adult].all fun j =>
     absentOrFalse j "nonResident" && absentOrFalse j "cuSelfEmploymentPromptPayment" &&
     absentOrFalse j "cuRentalPromptPayment" && absentOrFalse j "cuCapitalGainSpecialTreatment" &&
@@ -888,6 +897,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.household.interest != 0 && !householdSavingsInterest g.household then
         ["1100 household interest: bank-savings exemption under Ley 113 art.18(i) not established; personal-income liability on interest not computed; zero is not an exemption"]
       else [])
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) ++ mixedCharges (CanonGlobal.ofCanon c) ++ lossMixedCharges (CanonGlobal.ofCanon c) ++ twoSelfCharges (CanonGlobal.ofCanon c) ++ distinctTradeCharges (CanonGlobal.ofCanon c) ++ wageTradeCharges (CanonGlobal.ofCanon c) ++ wageRentalCharges (CanonGlobal.ofCanon c) ++ ownSocialCharges (CanonGlobal.ofCanon c) ++ paidSelfCharges (CanonGlobal.ofCanon c) ++ ordinaryRightsCharges (CanonGlobal.ofCanon c) ++ selfRightsCharges (CanonGlobal.ofCanon c) ++ dividendCharges (CanonGlobal.ofCanon c) := rfl
 

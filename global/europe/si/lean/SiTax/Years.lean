@@ -6,14 +6,14 @@ import SiTax.Params
 
 Copies of the dated texts are in `improve-central/refs/si/` (fetched 2026-11-19) and `central/si/refs/`:
 * FURS, "Obvestilo o lestvici za odmero dohodnine in olajšave za leto 2022" (24. 3. 2022; ZDoh-2 as amended by
-  Ur. l. RS 39/22 and the Pravilnik Ur. l. RS 41/22):;
+  Ur. l. RS 39/22 and the Pravilnik Ur. l. RS 41/22): `improve-central/refs/si/fu_Lestvica_2022.txt`;
   "... za leto 2023" (19. 12. 2022; ZDoh-2 incl. 158/22): `fu_Lestvica_2023.txt`;
-  "... za leto 2024" (11. 12. 2023; ZIPRS2425 čl. 77: no indexation for 2024).
+  "... za leto 2024" (11. 12. 2023; ZIPRS2425 čl. 77: no indexation for 2024): `central/si/refs/fu_Lestvica_2024.txt`.
 * Sklep o usklajenih višinah transferjev (ZUTPG čl. 3): Ur. l. RS 17/22 (SKLE12652, "od 1. marca 2022"),
   25/23 (SKLE13135, "od 1. marca 2023"), 15/24 (SKLE13562, "od 1. marca 2024"), 9/25 (SKLE13906, "od 1. marca
-  2025"): (PISRS API by sop).
+  2025"): `improve-central/refs/si/SKLE*_*.txt` (PISRS API by sop) and `central/si/refs/skle13906_transferji_2025.txt`.
 * FURS "Obvezni zdravstveni prispevek - OZP": "S 1. januarjem 2024 je bil uveden obvezni zdravstveni prispevek",
-  35,00 EUR from 1. 1. 2024: no OZP in 2022-2023.
+  35,00 EUR from 1. 1. 2024 (`central/si/refs/fu_Obvezni_zdravstveni_prispevek_-_OZP.txt`): no OZP in 2022-2023.
 * Employee contribution rates 15,50 + 6,36 + 0,10 + 0,14 = 22,10 % (FURS brošura 2.2); the 1 % long-term care
   contribution only "za obdobje od 1. julija 2025 dalje" (ZDOsk-1): 22,10 % in 2022-2024; s.p. 38,20 % before July
   2025 (brošura 3.1).
@@ -87,14 +87,19 @@ def childAmountY (y : Nat) (n : Nat) : Int :=
 
 def childTotalY (y : Nat) (n : Nat) : Int := ((List.range n).map (childAmountY y)).foldl (· + ·) 0
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- The 2025 year parameters give the same child allowance as `Params.childAmount` for the 1st to 8th child (the five
+printed amounts and three steps of the further-child formula); checked for these eight ranks only. -/
 theorem yp_2025_child : (List.range 8).map (childAmountY 2025) = (List.range 8).map childAmount := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- FURS 2024 fixed amounts at the bracket edges: "1.400,80", "5.819,50", "14.317,00", "23.154,40". -/
 theorem furs_2024_fixed :
     yp2024.sched.tax Rule.unitHalfUp 875500 = 140080 ∧ yp2024.sched.tax Rule.unitHalfUp 2575000 = 581950 ∧
     yp2024.sched.tax Rule.unitHalfUp 5150000 = 1431700 ∧ yp2024.sched.tax Rule.unitHalfUp 7416000 = 2315440 := by
   decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The 2022 general allowance is back to its floor at "13.716,33" (19.261,43 - 1,40427 x 13.716,33 = 0). -/
 theorem general_2022_limit : yp2022.generalTaper.amount 1371633 = 450000 ∧
     450000 < yp2022.generalTaper.amount 1371500 := by decide
@@ -169,11 +174,14 @@ def CBT.amount (t : CBT) (cls : Int) (rank : Nat) (secondary : Bool) : Int :=
 
 def CBT.largeFamily (t : CBT) (n : Nat) : Int := if n ≥ 4 then t.lf4 else if n = 3 then t.lf3 else 0
 
-/-- The 2025 table reproduces `Params.classTable` at every class edge and `Params.childBenefitMonthly` for every
-class, rank and school level. -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- The 2025 table reproduces `Params.classTable` at the eleven listed incomes (each class edge and the cent above it),
+and `Params.childBenefitMonthly` for classes 0-9, ranks 0-2 and both school levels. Both functions cap the rank at 2
+and give 0 outside classes 1-8 (by their definitions; not proved here for classes beyond 0-9). -/
 theorem cb2025_classes : [0, 23514, 23515, 39192, 39193, 54869, 54870, 107128, 107129, 129336, 129337].map
     cb2025.cls = [0, 23514, 23515, 39192, 39193, 54869, 54870, 107128, 107129, 129336, 129337].map
     (fun x => classTable.lookup x 0) := by decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem cb2025_amounts : (((List.range 10).map (fun c : Nat => (c : Int))).flatMap fun c => (List.range 3).flatMap fun r =>
     [cb2025.amount c r false, cb2025.amount c r true]) =
     (((List.range 10).map (fun c : Nat => (c : Int))).flatMap fun c => (List.range 3).flatMap fun r =>

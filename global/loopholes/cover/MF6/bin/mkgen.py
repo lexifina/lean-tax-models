@@ -19,7 +19,7 @@ rep('''"""mf_gen.py <region/cc>: write <Ns>/MF.lean from cover/MF/work/cfg/<cc>.
 (keeps Main.lean.preMF). Config: {"doc": "...", "fixes": [{kind, ...}]}; kinds:''',
     '''"""mf_gen.py <region/cc> [--cfgdir MF|MF2|MF3] [--check --out FILE]: write <Ns>/MF.lean from the country's MF config
 and point Main.lean at <Ns>.MF.dated (keeps Main.lean.preMF). One generator for every MF layer (MF6, 2026-11-25): the
-config is cover/MF3/work/cfg/<cc>.json, else cover/MF2/..., else cover/MF/... (the's copy is the
+config is cover/MF3/work/cfg/<cc>.json, else cover/MF2/..., else cover/MF/... (the latest reviewer's copy is the
 country's config); the header, doc fields and layout follow the generator version of that directory, so a
 regeneration reproduces the live MF.lean byte for byte (cover/MF6/work/regen.txt). --check writes the text to --out
 and touches nothing else. Config: {"doc": "...", "fixes": [{kind, ...}], "foldRecords": [kinds]?}; kinds:''')

@@ -1,4 +1,6 @@
 import PhGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Philippines 2025: employer SSS and PhilHealth (2200); Pag-IBIG and the SSS Provident Fund are not taxes
@@ -129,9 +131,9 @@ def sssF : Family :=
 
 /-- RA 11223 §4(f); SSS Circular 2024-008 II.A. A sole trader's declared earnings are net of business costs. -/
 def selfEarnings (g : CanonGlobal) (adult : Adult) (index : Nat) : Int :=
-  let record := ((arrField g.household.raw "adults")[index]?).getD Lean.Json.null
+  let record := ((TaxKernel.K.«adults».arr g.household.raw)[index]?).getD Lean.Json.null
   pos adult.selfEmployment + (if adult.wages > 0 then 0 else
-    pos (intField record "businessRevenue" - pos (intField record "businessCosts")))
+    pos (TaxKernel.K.«businessRevenue».int record - pos (TaxKernel.K.«businessCosts».int record)))
 
 /-- RA11223s10; IRR8.2.c,8.4,10.1,10.2.a; Circular2020-0005V.A/E/H;
 Advisory2025-0002 confirms the2025rate/floor/cap.
@@ -147,7 +149,7 @@ def selfHealth2025 : Family :=
     run := fun _ g _ =>
       if g.year != 2025 || g.entity == .company ||
         (g.raw.getObjValAs? Bool "phPhilHealthIndirect").toOption.getD false then [] else
-      let proof := boolField g.raw "phPhilHealthIncomeProof" true
+      let proof := TaxKernel.K.«phPhilHealthIncomeProof».bool g.raw true
       g.household.adults.zipIdx.filterMap fun (adult, index) =>
         let earnings := selfEarnings g adult index
         if earnings <= 0 || adult.wages > 0 then none else
@@ -183,7 +185,7 @@ def pagibigF : Family :=
 def families : List Family := [fam0, sssF, selfHealth2025, pagibigF]
 
 def absent : List Absent :=
-  [{ oecd := .payroll, why := "No payroll tax" }]
+  [{ oecd := .payroll, why := "No payroll tax; grade B" }]
 
 def notes : List String := ["Pag-IBIG HDMF employer 2 % (RA 9679 s. 7; Circular 2024-001) included in 2200; SSS full MSC 5,000-35,000 per Circular 2024-006"]
 
@@ -192,6 +194,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["2025 SSS/EC ordinary coveredemployee profile uses12equal fullinsuredmonths. Salarygrading applies before the20000pooledMSCcap; individualprovidentpart remains outside taxcharges. Partialmonths, mixed monthlypay and special coverage are not represented; company payroll is spread evenly over max1employee count with allworkers fullycovered; PhilHealth uses12equalmonthlybasicpay amounts excluding bonuses, commissions, overtime andallowances, without reducing forabsence; phPhilHealthDomestic declares domesticstatus common to allworkers. Mixed workerstatus and partialyears are not represented. Self-employedPhilHealth covers positiveincome without wages, assuming12equalincome months; acceptableincomeproof andindirectmembership are explicitphPhilHealthIncomeProof/phPhilHealthIndirect facts common to alladults. Missingproof charges theceiling. Mixed employment, income-free membership andstatuschanges are outside thisprofile. LegacyPITcontributiondeductions are unchanged."]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [15000]
 #guard (sssF.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [24000, 18000, 360]
 #guard (sssF.run [] { id := "t", household := { id := "t", adults := [{ wages := 30000 }] } } []).map (·.due) == [6000, 120]

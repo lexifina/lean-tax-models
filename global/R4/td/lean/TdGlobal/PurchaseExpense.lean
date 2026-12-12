@@ -1,5 +1,7 @@
 import TdGlobal.EventYear
 import R4Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TdGlobal.PurchaseExpense
 open Lean TaxKernel TaxKernel.Global
@@ -8,18 +10,18 @@ private def categories := ["housing", "accommodation", "catering", "reception", 
 
 def excluded (g : CanonGlobal) : Except String (List Nat) := do
   if g.entity != .company then return []
-  let rows := arrField (R4.companyJson g) "inputs"
+  let rows := TaxKernel.K.«inputs».arr (R4.companyJson g)
   let year := ((lineDate? g).bind dateYear?).getD g.year
   let mut excluded := []
   for (row, index) in rows.toList.zipIdx do
-    if intField row "net" == 0 then continue
-    let good := strField row "good"
-    let kind := strField row "expenseKind"
-    let passenger := good == "transport" && strField row "transportSubject" == "passengers"
+    if TaxKernel.K.«net».int row == 0 then continue
+    let good := TaxKernel.K.«good».str row
+    let kind := TaxKernel.K.«expenseKind».str row
+    let passenger := good == "transport" && TaxKernel.K.«transportSubject».str row == "passengers"
     if !(["hotels", "restaurants"].contains good || passenger || categories.contains kind) then continue
     let field := fun key => (row.getObjVal? key).toOption
     if rows.size != g.company.inputs.length || (EventYear.ofRow year row) != some year ||
-        !(field "year").all (fun value => value.getNat?.toOption == some year) || intField row "net" < 0 then
+        !(field "year").all (fun value => value.getNat?.toOption == some year) || TaxKernel.K.«net».int row < 0 then
       throw "purchase identity, date or correction requires separate assessment"
     if !["imported", "reverseCharge", "export", "invoiceCorrected", "financeLease", "forResale", "fixedAsset"].all (fun key => (field key).all (· == .bool false)) ||
         (field "customsProcedure").isSome ||

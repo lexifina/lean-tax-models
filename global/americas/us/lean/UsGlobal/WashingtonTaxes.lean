@@ -1,10 +1,13 @@
+import UsGlobal.TableAnchorsWa
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Washington capital gains excise tax: the whole RCW 82.87 computation on stated amounts (usb3, 30 Nov 2026)
 
-Official text: RCW chapter 82.87 as in force (app.leg.wa.gov/rcw/default.aspx?cite=82.87&full=true, copy
-incl. 2025 c 409 and 2026 c 191); DOR capital gains page (read 2026-11-30):
+Official text: RCW chapter 82.87 as in force (app.leg.wa.gov/rcw/default.aspx?cite=82.87&full=true, held copy
+`exchange/law/US/wa_cg_rcw.body`, incl. 2025 c 409 and 2026 c 191); DOR capital gains page (read 2026-11-30):
 "The standard deduction for 2025 is $278,000", "Charitable donations in excess of $278,000 for 2025",
 "cannot exceed $111,000 for 2025". Years 2025 and 2026.
 
@@ -60,31 +63,31 @@ structure Result where
   stdUsed : Int
 
 def compute (year : Nat) (o : Json) (stdLeft : Int) : Result :=
-  let ex := o.getObjValD "exemptGains"
+  let ex := o.getObjValD TaxKernel.K.«exemptGains».name
   -- RCW 82.87.050: "This chapter does not apply to the sale or exchange of" the listed assets: gains and losses
   -- of those sales are taken out of the netted long-term gain.
-  let gains := intField o "longTermGain" - exemptKeys.foldl (fun s k => s + intField ex k) 0
+  let gains := TaxKernel.K.«longTermGain».int o - exemptKeys.foldl (fun s k => s + intField ex k) 0
   -- RCW 82.87.060(1): $250,000 indexed per individual; spouses or domestic partners: combined, joint or separate.
-  let std := if has o "standardDeductionClaimed" then min stdLeft (pos (intField o "standardDeductionClaimed")) else stdLeft
+  let std := if TaxKernel.K.«standardDeductionClaimed».has o then min stdLeft (pos (TaxKernel.K.«standardDeductionClaimed».int o)) else stdLeft
   -- RCW 82.87.070(1): adjusted capital gain from the sale of a qualified family-owned small business.
-  let fam := if boolField o "familyBusinessQualified" then pos (intField o "familyBusinessGain") else 0
+  let fam := if TaxKernel.K.«familyBusinessQualified».bool o then pos (TaxKernel.K.«familyBusinessGain».int o) else 0
   -- RCW 82.87.080(1)-(3): donations above the floor, up to the cap, no carry forward or back.
-  let char := min (charityCap year) (pos (intField o "charitableDonations" - charityFloor year))
+  let char := min (charityCap year) (pos (TaxKernel.K.«charitableDonations».int o - charityFloor year))
   -- RCW 82.87.040(3): gains below zero: no tax due and no carryover.
   let relieved := if gains ≤ 0 then 0 else pos (gains - std - fam - char)
   let gross := taxOn relieved
   -- RCW 82.87.100(2)(a): lesser of the tax under this chapter derived from the assets taxed elsewhere (here: the
   -- tax in proportion of those gains to the Washington capital gains) and the tax paid there; nonrefundable, no carry.
-  let og := min (pos (intField o "otherStateGain")) (pos gains)
+  let og := min (pos (TaxKernel.K.«otherStateGain».int o)) (pos gains)
   let derived := if gains ≤ 0 then 0 else divR .halfUp (gross * og) gains
-  let c1 := min derived (pos (intField o "otherStateTaxPaid"))
+  let c1 := min derived (pos (TaxKernel.K.«otherStateTaxPaid».int o))
   -- RCW 82.87.160(1)-(2): from tax year 2025, equal to the B&O tax on the same sale, not above the tax, nonrefundable.
-  let c2 := min (pos (intField o "boTaxOnSale")) (pos (gross - c1))
+  let c2 := min (pos (TaxKernel.K.«boTaxOnSale».int o)) (pos (gross - c1))
   { gains, relieved, gross, credit := c1 + c2, stdUsed := if gains ≤ 0 then 0 else min std gains }
 
 def input (g : CanonGlobal) : Option Json :=
-  if has g.household.raw "waCapitalGains" then some (g.household.raw.getObjValD "waCapitalGains")
-  else if has g.raw "waCapitalGains" then some (g.raw.getObjValD "waCapitalGains") else none
+  if TaxKernel.K.«waCapitalGains».has g.household.raw then some (g.household.raw.getObjValD TaxKernel.K.«waCapitalGains».name)
+  else if TaxKernel.K.«waCapitalGains».has g.raw then some (g.raw.getObjValD TaxKernel.K.«waCapitalGains».name) else none
 
 def statute : String :=
   "RCW 82.87.040(1)(a)-(b), (3), .050(1)-(9), .060(1), (3), (4), .070, .080, .100(2), .150, .160 (2025 c 409; 2026 c 191); DOR standard deduction and charitable amounts 2025 $278,000 / $111,000, 2026 $290,000 / $116,000 (indexed)"
@@ -94,7 +97,7 @@ def charges (g : CanonGlobal) : List Charge :=
   | none => []
   | some o =>
     if g.entity == .company || !(g.year == 2025 || g.year == 2026) then [] else
-    let rets := if has o "returns" then arr (o.getObjValD "returns") else [o]
+    let rets := if TaxKernel.K.«returns».has o then arr (o.getObjValD TaxKernel.K.«returns».name) else [o]
     let step := fun (acc : Int × List Charge) (p : Json × Nat) =>
       let r := compute g.year p.1 acc.1
       (pos (acc.1 - r.stdUsed),
@@ -130,20 +133,20 @@ def serviceRate (prior group : Int) : Int :=
   else if prior ≥ 1000000 && prior < 5000000 && group < 5000000 then 1750 else 2100
 
 def boCharges (g : CanonGlobal) : List Charge :=
-  let c := g.raw.getObjValD "company"
-  if g.entity != .company || !has c "waBo" || !(g.year == 2025 || g.year == 2026) then [] else
-  let o := c.getObjValD "waBo"
-  if boolField o "applySmallBusinessCredit" || has o "reportingPeriodMonths" || has o "reportingPeriod" then [] else
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  if g.entity != .company || !TaxKernel.K.«waBo».has c || !(g.year == 2025 || g.year == 2026) then [] else
+  let o := c.getObjValD TaxKernel.K.«waBo».name
+  if TaxKernel.K.«applySmallBusinessCredit».bool o || TaxKernel.K.«reportingPeriodMonths».has o || TaxKernel.K.«reportingPeriod».has o then [] else
   let cls := ["retailing", "wholesaling", "manufacturing", "extracting", "intlInvestmentMgmt"].filter (has o ·)
   (cls.map fun k =>
     let b := pos (intField o k)
     charge .other s!"Washington B&O tax ({k})" b id (fun x => divR .halfUp (x * boRate k) 100000) (level := .state)
       (statute := s!"RCW {if k == "retailing" then "82.04.250(1)" else if k == "wholesaling" then "82.04.270" else if k == "manufacturing" then "82.04.240" else if k == "extracting" then "82.04.230" else "82.04.290(1)"}: {boRate k}/100000 of gross; {g.year}"))
-  ++ (if !has o "services" || (g.year == 2025 && !boolField o "fromOct2025") then [] else
-    let prior := pos (intField o "priorYearServiceGross")
-    let group := if has o "affiliatedPriorYearServiceGross" then pos (intField o "affiliatedPriorYearServiceGross") else prior
+  ++ (if !TaxKernel.K.«services».has o || (g.year == 2025 && !TaxKernel.K.«fromOct2025».bool o) then [] else
+    let prior := pos (TaxKernel.K.«priorYearServiceGross».int o)
+    let group := if TaxKernel.K.«affiliatedPriorYearServiceGross».has o then pos (TaxKernel.K.«affiliatedPriorYearServiceGross».int o) else prior
     let r := serviceRate prior group
-    [charge .other "Washington B&O tax (service and other activities)" (pos (intField o "services")) id
+    [charge .other "Washington B&O tax (service and other activities)" (pos (TaxKernel.K.«services».int o)) id
       (fun x => divR .halfUp (x * r) 100000) (level := .state)
       (statute := s!"RCW 82.04.290(2)(a)(i)-(iii) (2025 c 420 s 109, from October 1, 2025): {r}/100000 on prior-year service gross {prior} (group {group}); {g.year}")])
 
@@ -175,25 +178,25 @@ def pfmlShares (year : Nat) (wages rateBp familyBp : Int) : Int × Int :=
 def premiumCharges (g : CanonGlobal) : List Charge :=
   if !(g.year == 2025 || g.year == 2026) then [] else
   let h := g.household.raw
-  let hh := if g.entity != .company && has h "waEmployeePremiums" then
-    let o := h.getObjValD "waEmployeePremiums"
-    let w := pos (intField o "wages")
-    let careBp := if has o "waCaresRateBp" then intField o "waCaresRateBp" else 58
-    (if boolField o "waCaresExempt" then [] else
+  let hh := if g.entity != .company && TaxKernel.K.«waEmployeePremiums».has h then
+    let o := h.getObjValD TaxKernel.K.«waEmployeePremiums».name
+    let w := pos (TaxKernel.K.«wages».int o)
+    let careBp := if TaxKernel.K.«waCaresRateBp».has o then TaxKernel.K.«waCaresRateBp».int o else 58
+    (if TaxKernel.K.«waCaresExempt».bool o then [] else
       [charge .sscEmployee "WA Cares long-term services premium (employee)" w id (fun b => divR .halfUp (b * careBp) BP)
         (level := .state) (statute := s!"RCW 50B.04.080(1): {careBp} bp of all wages, no cap; {g.year}")])
-    ++ (if !has o "pfmlTotalRateBp" then [] else
-      let (emp, _) := pfmlShares g.year w (intField o "pfmlTotalRateBp") (intField o "pfmlFamilyShareBp")
+    ++ (if !TaxKernel.K.«pfmlTotalRateBp».has o then [] else
+      let (emp, _) := pfmlShares g.year w (TaxKernel.K.«pfmlTotalRateBp».int o) (TaxKernel.K.«pfmlFamilyShareBp».int o)
       [flatCharge .sscEmployee "Washington paid family and medical leave premium (employee)" emp (level := .state)
         (base := min w (ssWageBase g.year))
-        (statute := s!"RCW 50A.10.030(2)-(4): stated total rate {intField o "pfmlTotalRateBp"} bp, family share {intField o "pfmlFamilyShareBp"} bp; employee: family + 45 % of medical; wages to {ssWageBase g.year}")])
+        (statute := s!"RCW 50A.10.030(2)-(4): stated total rate {TaxKernel.K.«pfmlTotalRateBp».int o} bp, family share {TaxKernel.K.«pfmlFamilyShareBp».int o} bp; employee: family + 45 % of medical; wages to {ssWageBase g.year}")])
   else []
-  let c := g.raw.getObjValD "company"
-  let co := if g.entity == .company && has c "waPfml" then
-    let o := c.getObjValD "waPfml"
-    if intField o "employeesInWa" < 50 then [] else
-    let ws := (arr (o.getObjValD "wages")).map (fun w => match w with | .num n => numToInt n | _ => 0)
-    let er := ws.foldl (fun s w => s + (pfmlShares g.year w (intField o "pfmlTotalRateBp") (intField o "pfmlFamilyShareBp")).2) 0
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  let co := if g.entity == .company && TaxKernel.K.«waPfml».has c then
+    let o := c.getObjValD TaxKernel.K.«waPfml».name
+    if TaxKernel.K.«employeesInWa».int o < 50 then [] else
+    let ws := (arr (o.getObjValD TaxKernel.K.«wages».name)).map (fun w => match w with | .num n => numToInt n | _ => 0)
+    let er := ws.foldl (fun s w => s + (pfmlShares g.year w (TaxKernel.K.«pfmlTotalRateBp».int o) (TaxKernel.K.«pfmlFamilyShareBp».int o)).2) 0
     [flatCharge .sscEmployer "Washington paid family and medical leave premium (employer)" er (level := .state)
       (bearer := .employer) (statute := s!"RCW 50A.10.030(3), (5)(a): employer pays the medical premium not deducted (55 %); 50 or more employees in the state; {g.year}")]
   else []
@@ -228,7 +231,7 @@ def numScaled (j : Json) (k : String) (scale : Nat) : Int :=
 
 def targetObj (g : CanonGlobal) (k : String) : Option Json :=
   let h := g.household.raw
-  let c := g.raw.getObjValD "company"
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
   if g.entity == .company && has c k then some (c.getObjValD k)
   else if g.entity != .company && has h k then some (h.getObjValD k)
   else if has g.raw k then some (g.raw.getObjValD k)
@@ -238,24 +241,24 @@ def targetObj (g : CanonGlobal) (k : String) : Option Json :=
 Rates are in $/1,000 scaled by 100,000 (E5); statutory Part 1+2 ceiling is $3.60/$1,000 (360000 E5).
 `indicatedRatio` (default 1.0000) adjusts assessed value to state equalized value. -/
 def stateSchoolCharges (o : Json) : List Charge :=
-  let av := pos (intField o "assessedValue")
-  let indE4 := if has o "indicatedRatio" then pos (numScaled o "indicatedRatio" 4) else 10000
+  let av := pos (TaxKernel.K.«assessedValue».int o)
+  let indE4 := if TaxKernel.K.«indicatedRatio».has o then pos (numScaled o "indicatedRatio" 4) else 10000
   let eqBase := if indE4 > 0 && indE4 != 10000 then divR .halfUp (av * 10000) indE4 else av
   let p1Raw :=
-    if has o "part1RatePer1000E5" then pos (intField o "part1RatePer1000E5")
-    else if has o "part1RatePer1000" then pos (numScaled o "part1RatePer1000" 5)
-    else if has o "stateSchoolPart1RatePer1000" then pos (numScaled o "stateSchoolPart1RatePer1000" 5)
-    else if boolField o "useStatutoryCap" then 360000
+    if TaxKernel.K.«part1RatePer1000E5».has o then pos (TaxKernel.K.«part1RatePer1000E5».int o)
+    else if TaxKernel.K.«part1RatePer1000».has o then pos (numScaled o "part1RatePer1000" 5)
+    else if TaxKernel.K.«stateSchoolPart1RatePer1000».has o then pos (numScaled o "stateSchoolPart1RatePer1000" 5)
+    else if TaxKernel.K.«useStatutoryCap».bool o then 360000
     else 0
   let p2Raw :=
-    if boolField o "seniorExempt" then 0
-    else if has o "part2RatePer1000E5" then pos (intField o "part2RatePer1000E5")
-    else if has o "part2RatePer1000" then pos (numScaled o "part2RatePer1000" 5)
-    else if has o "stateSchoolPart2RatePer1000" then pos (numScaled o "stateSchoolPart2RatePer1000" 5)
+    if TaxKernel.K.«seniorExempt».bool o then 0
+    else if TaxKernel.K.«part2RatePer1000E5».has o then pos (TaxKernel.K.«part2RatePer1000E5».int o)
+    else if TaxKernel.K.«part2RatePer1000».has o then pos (numScaled o "part2RatePer1000" 5)
+    else if TaxKernel.K.«stateSchoolPart2RatePer1000».has o then pos (numScaled o "stateSchoolPart2RatePer1000" 5)
     else 0
   let p1E5 := min p1Raw 360000
   let p2E5 := min p2Raw (pos (360000 - p1E5))
-  let county := if strField o "county" != "" then strField o "county" else "Washington"
+  let county := if TaxKernel.K.«county».str o != "" then TaxKernel.K.«county».str o else "Washington"
   let c1 := if p1E5 > 0 then
       [charge .propertyRecurrent "Washington state common school property levy (Part 1)" eqBase id
         (fun b => divR .halfUp (b * p1E5) 100000000) (level := .state)
@@ -275,14 +278,14 @@ def waPropertyCharges (g : CanonGlobal) : List Charge :=
   let fromProp := match targetObj g "waProperty" with
     | none => []
     | some o =>
-      let av := pos (intField o "assessedValue")
+      let av := pos (TaxKernel.K.«assessedValue».int o)
       let rateE5 :=
-        if has o "combinedLevyRatePer1000E5" then pos (intField o "combinedLevyRatePer1000E5")
-        else if has o "combinedLevyRatePer1000" then pos (numScaled o "combinedLevyRatePer1000" 5)
-        else if has o "localLevyRatePer1000" then pos (numScaled o "localLevyRatePer1000" 5)
+        if TaxKernel.K.«combinedLevyRatePer1000E5».has o then pos (TaxKernel.K.«combinedLevyRatePer1000E5».int o)
+        else if TaxKernel.K.«combinedLevyRatePer1000».has o then pos (numScaled o "combinedLevyRatePer1000" 5)
+        else if TaxKernel.K.«localLevyRatePer1000».has o then pos (numScaled o "localLevyRatePer1000" 5)
         else 0
-      let county := if strField o "county" != "" then strField o "county" else "Washington"
-      let code := strField o "levyCode"
+      let county := if TaxKernel.K.«county».str o != "" then TaxKernel.K.«county».str o else "Washington"
+      let code := TaxKernel.K.«levyCode».str o
       let codeNote := if code != "" then s!" levy code {code}" else ""
       let loc := if rateE5 > 0 && av > 0 then
           [charge .propertyRecurrent s!"Washington real property levy ({county} County)" av id
@@ -333,20 +336,20 @@ def waEmployerUiCharges (g : CanonGlobal) : List Charge :=
   match targetObj g "waEmployerUi" with
   | none => []
   | some o =>
-    let rc := if has o "uiRateClass" then max 1 (min 40 (intField o "uiRateClass")) else 1
+    let rc := if TaxKernel.K.«uiRateClass».has o then max 1 (min 40 (TaxKernel.K.«uiRateClass».int o)) else 1
     let flatBp :=
-      if has o "flatSocialRateBp" then pos (intField o "flatSocialRateBp")
-      else if has o "flatSocialRatePct" then pos (numScaled o "flatSocialRatePct" 2)
+      if TaxKernel.K.«flatSocialRateBp».has o then pos (TaxKernel.K.«flatSocialRateBp».int o)
+      else if TaxKernel.K.«flatSocialRatePct».has o then pos (numScaled o "flatSocialRatePct" 2)
       else 60
-    let ag := boolField o "agFoodNaics"
+    let ag := TaxKernel.K.«agFoodNaics».bool o
     let rateE6 := uiCombinedRateE6 rc flatBp ag
     let taxable :=
-      if has o "wages" then
-        (arr (o.getObjValD "wages")).foldl (fun s w =>
+      if TaxKernel.K.«wages».has o then
+        (arr (o.getObjValD TaxKernel.K.«wages».name)).foldl (fun s w =>
           let v := match w with | .num n => numToInt n | _ => 0
           s + min (pos v) uiWageBase2026) 0
       else
-        min (pos (intField o "employerWages")) uiWageBase2026
+        min (pos (TaxKernel.K.«employerWages».int o)) uiWageBase2026
     let due := divR .halfUp (taxable * rateE6) 1000000
     [flatCharge .sscEmployer "Washington employer unemployment insurance tax" due (level := .state)
       (base := taxable) (bearer := .employer)
@@ -360,6 +363,54 @@ def waUiFamily : Family :=
 (Accident Fund, Stay at Work, Medical Aid Fund). -/
 def wcBaseRates2026 (riskClass : String) : Option (Int × Int × Int) :=
   match riskClass with
+  -- construction classes 0101-0901 added 11 Dec 2026: missing, so those classes silently got no charge
+  | "0101" => some (13208, 196, 4956)
+  | "0103" => some (16131, 236, 8489)
+  | "0104" => some (15414, 230, 4651)
+  | "0105" => some (14139, 208, 6629)
+  | "0106" => some (44572, 652, 23006)
+  | "0107" => some (12575, 187, 4526)
+  | "0108" => some (15414, 230, 4651)
+  | "0112" => some (10200, 150, 4499)
+  | "0201" => some (34558, 517, 9231)
+  | "0202" => some (29495, 440, 8434)
+  | "0210" => some (16526, 246, 5367)
+  | "0212" => some (17613, 261, 6900)
+  | "0214" => some (25712, 385, 6734)
+  | "0217" => some (15111, 224, 5738)
+  | "0219" => some (9792, 145, 3683)
+  | "0301" => some (13253, 194, 6452)
+  | "0302" => some (25695, 382, 8412)
+  | "0303" => some (28953, 430, 9820)
+  | "0306" => some (11964, 178, 4168)
+  | "0307" => some (12948, 192, 4699)
+  | "0308" => some (8301, 121, 4614)
+  | "0403" => some (22458, 333, 8073)
+  | "0502" => some (13987, 207, 5190)
+  | "0504" => some (25120, 372, 9725)
+  | "0507" => some (37862, 556, 17600)
+  | "0508" => some (24302, 363, 6658)
+  | "0509" => some (15806, 237, 3774)
+  | "0510" => some (31145, 459, 13422)
+  | "0511" => some (25332, 377, 8562)
+  | "0512" => some (16922, 250, 7156)
+  | "0513" => some (13535, 200, 5441)
+  | "0514" => some (19951, 295, 7955)
+  | "0516" => some (19645, 291, 7621)
+  | "0517" => some (24363, 361, 8972)
+  | "0518" => some (18461, 275, 6074)
+  | "0519" => some (27798, 413, 9255)
+  | "0521" => some (11842, 175, 5033)
+  | "0601" => some (9472, 141, 2845)
+  | "0602" => some (13695, 206, 3006)
+  | "0603" => some (14684, 219, 4106)
+  | "0604" => some (13737, 202, 6637)
+  | "0606" => some (8475, 125, 3641)
+  | "0607" => some (11389, 169, 4424)
+  | "0608" => some (6056, 90, 2097)
+  | "0701" => some (12565, 188, 3357)
+  | "0803" => some (9901, 147, 3548)
+  | "0901" => some (18461, 275, 6074)
   | "1002" => some (11301, 167, 4653)
   | "1003" => some (8837, 130, 3758)
   | "1004" => some (9586, 143, 2661)
@@ -643,22 +694,34 @@ def wcPremiumShares2026 (hours accE4 sawE4 medE4 expE4 : Int) (employerPaysSaw :
   (divR .halfUp (accE8 + sawErE8 + medErE8 + supHalfE8) 100000000,
    divR .halfUp (sawEeE8 + medEeE8 + supHalfE8) 100000000)
 
+-- source: official-example (published table: WAC 296-17-895 "Base Rates Effective January 1, 2026", WSR 25-24-041,
+-- law/wac_296-17-895_20261211.html (app.leg.wa.gov), parsed by the build tools into
+-- UsGlobal/TableAnchorsWa.lean)
+-- provenance: statute (expected table parsed from the official source law/wac_296-17-895_20261211.html (WAC 296-17-895, WSR 25-24-041), sha256 f7497cc88d2496fa9c44e058f4abaf5f6cbc0874eff93423aa6b39d91fe342f0; parser the build tools)
+/-- Every one of the rule's 313 risk classes gets exactly its three published base rates. (The match has no other
+class; checked when the table was added.) -/
+theorem wcBaseRates2026_matches_source :
+    UsTableAnchors.expectedWcBaseRates2026.length = 313 ∧
+    UsTableAnchors.expectedWcBaseRates2026.all (fun (c, a, b, d) => wcBaseRates2026 c == some (a, b, d)) = true := by
+  decide +kernel
+
+
 def waWorkersCompCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   match targetObj g "waWorkersComp" with
   | none => []
   | some o =>
-    let hrs := pos (intField o "hoursWorked")
-    let rc := strField o "riskClass"
+    let hrs := pos (TaxKernel.K.«hoursWorked».int o)
+    let rc := TaxKernel.K.«riskClass».str o
     let baseOpt :=
-      if has o "accidentRateE4" then
-        some (pos (intField o "accidentRateE4"), pos (intField o "stayAtWorkRateE4"), pos (intField o "medicalAidRateE4"))
+      if TaxKernel.K.«accidentRateE4».has o then
+        some (pos (TaxKernel.K.«accidentRateE4».int o), pos (TaxKernel.K.«stayAtWorkRateE4».int o), pos (TaxKernel.K.«medicalAidRateE4».int o))
       else wcBaseRates2026 rc
     match baseOpt with
     | none => []
     | some (accE4, sawE4, medE4) =>
-      let expE4 := if has o "experienceFactor" then pos (numScaled o "experienceFactor" 4) else 10000
-      let empPaysSaw := boolField o "employerPaysStayAtWork"
+      let expE4 := if TaxKernel.K.«experienceFactor».has o then pos (numScaled o "experienceFactor" 4) else 10000
+      let empPaysSaw := TaxKernel.K.«employerPaysStayAtWork».bool o
       let (erDue, eeDue) := wcPremiumShares2026 hrs accE4 sawE4 medE4 expE4 empPaysSaw
       [flatCharge .sscEmployer "Washington workers' compensation premium (employer)" erDue (level := .state)
         (base := hrs) (bearer := .employer)
@@ -684,21 +747,21 @@ def seattleSocialHousingTax (comps : List Int) : Int × Int × Int :=
 
 def seattleSocialHousingCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-  let c := g.raw.getObjValD "company"
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
   let objOpt : Option Json :=
     match targetObj g "seattleSocialHousing" with
     | some o => some o
     | none =>
-      if g.entity == .company && strField c "usState" == "WA" && strField c "city" == "Seattle"
-         && (has c "employeeComp" || has c "employeeComps") then some c
+      if g.entity == .company && TaxKernel.K.«usState».str c == "WA" && TaxKernel.K.«city».str c == "Seattle"
+         && (TaxKernel.K.«employeeComp».has c || TaxKernel.K.«employeeComps».has c) then some c
       else none
   match objOpt with
   | none => []
   | some o =>
     let comps : List Int :=
-      match o.getObjVal? "employeeComps" with
+      match o.getObjVal? TaxKernel.K.«employeeComps».name with
       | .ok (.arr a) => a.toList.map (fun j => match j with | .num n => pos (numToInt n) | _ => 0)
-      | _ => if has o "employeeComp" then [pos (intField o "employeeComp")] else []
+      | _ => if TaxKernel.K.«employeeComp».has o then [pos (TaxKernel.K.«employeeComp».int o)] else []
     if comps.isEmpty then [] else
     let (totalComp, excess, tax) := seattleSocialHousingTax comps
     [charge .sscEmployer "Seattle Social Housing Tax" totalComp (fun _ => excess) (fun _ => tax)
@@ -750,7 +813,7 @@ def seattleJumpStartTax (year : Int) (priorPayroll currentPayroll : Int) (comps 
 
 def seattleJumpStartCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2025 && g.year != 2026 then [] else
-  let c := g.raw.getObjValD "company"
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
   let objOpt : Option Json :=
     match targetObj g "seattleJumpStart" with
     | some o => some o
@@ -758,25 +821,25 @@ def seattleJumpStartCharges (g : CanonGlobal) : List Charge :=
       match targetObj g "seattlePayrollExpense" with
       | some o => some o
       | none =>
-        if g.entity == .company && strField c "usState" == "WA" && strField c "city" == "Seattle"
-           && has c "priorYearSeattlePayroll"
-           && (has c "employeeCompensation" || has c "employeeComp" || has c "employeeComps") then some c
+        if g.entity == .company && TaxKernel.K.«usState».str c == "WA" && TaxKernel.K.«city».str c == "Seattle"
+           && TaxKernel.K.«priorYearSeattlePayroll».has c
+           && (TaxKernel.K.«employeeCompensation».has c || TaxKernel.K.«employeeComp».has c || TaxKernel.K.«employeeComps».has c) then some c
         else none
   match objOpt with
   | none => []
   | some o =>
-    let priorPayroll := pos (intField o "priorYearSeattlePayroll")
+    let priorPayroll := pos (TaxKernel.K.«priorYearSeattlePayroll».int o)
     let currPayroll :=
-      if has o "currentYearSeattlePayroll" then pos (intField o "currentYearSeattlePayroll")
-      else if has o "seattlePayroll" then pos (intField o "seattlePayroll")
+      if TaxKernel.K.«currentYearSeattlePayroll».has o then pos (TaxKernel.K.«currentYearSeattlePayroll».int o)
+      else if TaxKernel.K.«seattlePayroll».has o then pos (TaxKernel.K.«seattlePayroll».int o)
       else 0
-    let isExempt := boolField o "isExempt" || boolField o "exemptGrocery"
+    let isExempt := TaxKernel.K.«isExempt».bool o || TaxKernel.K.«exemptGrocery».bool o
     let comps : List Int :=
-      match o.getObjVal? "employeeComps" with
+      match o.getObjVal? TaxKernel.K.«employeeComps».name with
       | .ok (.arr a) => a.toList.map (fun j => match j with | .num n => pos (numToInt n) | _ => 0)
       | _ =>
-        if has o "employeeCompensation" then [pos (intField o "employeeCompensation")]
-        else if has o "employeeComp" then [pos (intField o "employeeComp")]
+        if TaxKernel.K.«employeeCompensation».has o then [pos (TaxKernel.K.«employeeCompensation».int o)]
+        else if TaxKernel.K.«employeeComp».has o then [pos (TaxKernel.K.«employeeComp».int o)]
         else []
     if comps.isEmpty then [] else
     let (totalComp, taxableBase, tax) := seattleJumpStartTax g.year priorPayroll currPayroll comps isExempt
@@ -864,26 +927,26 @@ def waSeniorPropertyExemptionCharges (g : CanonGlobal) : List Charge :=
   match targetObj g "waSeniorPropertyExemption" with
   | none => []
   | some o =>
-    let av := pos (intField o "assessedValue")
+    let av := pos (TaxKernel.K.«assessedValue».int o)
     if av <= 0 then [] else
-    let county := if strField o "county" != "" then strField o "county" else "Washington"
-    let owned := if has o "ownedAndOccupied" then boolField o "ownedAndOccupied" else true
-    let principal := if has o "principalResidence" then boolField o "principalResidence" else true
-    let age := intField o "age"
-    let retiredDis := boolField o "retiredDisability"
-    let vetPct := pos (intField o "veteranDisabilityPct")
-    let vetTotal := boolField o "veteranTotalDisability"
-    let survSpouse := boolField o "survivingSpouse"
+    let county := if TaxKernel.K.«county».str o != "" then TaxKernel.K.«county».str o else "Washington"
+    let owned := if TaxKernel.K.«ownedAndOccupied».has o then TaxKernel.K.«ownedAndOccupied».bool o else true
+    let principal := if TaxKernel.K.«principalResidence».has o then TaxKernel.K.«principalResidence».bool o else true
+    let age := TaxKernel.K.«age».int o
+    let retiredDis := TaxKernel.K.«retiredDisability».bool o
+    let vetPct := pos (TaxKernel.K.«veteranDisabilityPct».int o)
+    let vetTotal := TaxKernel.K.«veteranTotalDisability».bool o
+    let survSpouse := TaxKernel.K.«survivingSpouse».bool o
     let cdi :=
-      if has o "combinedDisposableIncome" then pos (intField o "combinedDisposableIncome")
-      else pos (intField o "householdIncome" - pos (intField o "medicalDeductions"))
+      if TaxKernel.K.«combinedDisposableIncome».has o then pos (TaxKernel.K.«combinedDisposableIncome».int o)
+      else pos (TaxKernel.K.«householdIncome».int o - pos (TaxKernel.K.«medicalDeductions».int o))
     let (t1, t2, t3) := waSeniorThresholds2025_2026
-      (pos (intField o "countyMedianIncome"))
-      (pos (intField o "incomeThreshold1"))
-      (pos (intField o "incomeThreshold2"))
-      (pos (intField o "incomeThreshold3"))
-    let frozenIn := pos (intField o "frozenAssessedValue")
-    let impr := pos (intField o "subsequentImprovements")
+      (pos (TaxKernel.K.«countyMedianIncome».int o))
+      (pos (TaxKernel.K.«incomeThreshold1».int o))
+      (pos (TaxKernel.K.«incomeThreshold2».int o))
+      (pos (TaxKernel.K.«incomeThreshold3».int o))
+    let frozenIn := pos (TaxKernel.K.«frozenAssessedValue».int o)
+    let impr := pos (TaxKernel.K.«subsequentImprovements».int o)
     let (qualifies, tier, frozenVal, regTaxable) :=
       waSeniorExemptionEval (owned && principal) age retiredDis vetPct vetTotal survSpouse
         cdi t1 t2 t3 av frozenIn impr
@@ -898,7 +961,7 @@ def waSeniorPropertyExemptionCharges (g : CanonGlobal) : List Charge :=
     let p2Raw := rateE5 "stateSchoolPart2RatePer1000E5" "stateSchoolPart2RatePer1000"
     let p1E5 := min p1Raw 360000
     let p2E5 := min p2Raw (pos (360000 - p1E5))
-    let indE4 := if has o "indicatedRatio" then pos (numScaled o "indicatedRatio" 4) else 10000
+    let indE4 := if TaxKernel.K.«indicatedRatio».has o then pos (numScaled o "indicatedRatio" 4) else 10000
     let eqVal (v : Int) : Int :=
       if indE4 > 0 && indE4 != 10000 then divR .halfUp (v * 10000) indE4 else v
     let tierNote :=
@@ -971,29 +1034,29 @@ def waBoSbcEval (grossTax svcCatTaxable totalTaxable months : Int) : Int × Int 
   (maxCredit, credit, pos (grossTax - credit))
 
 def waBoPeriodMonths (o : Json) : Int :=
-  let m := intField o "reportingPeriodMonths"
+  let m := TaxKernel.K.«reportingPeriodMonths».int o
   if m > 0 then m
   else
-    let p := strField o "reportingPeriod"
+    let p := TaxKernel.K.«reportingPeriod».str o
     if p == "monthly" then 1
     else if p == "quarterly" then 3
     else 12
 
 def waBoComputeWithSbc (year : Nat) (o : Json) : List Charge :=
-  let retail := pos (intField o "retailing")
-  let wholesale := pos (intField o "wholesaling")
-  let mfg := pos (intField o "manufacturing")
-  let extract := pos (intField o "extracting")
-  let intlInv := pos (intField o "intlInvestmentMgmt")
-  let svc := pos (if has o "services" then intField o "services" else intField o "serviceGrossReceipts")
-  let reBrokers := pos (intField o "realEstateBrokers")
-  let gambling := pos (intField o "contestsOfChance")
-  let creditUnions := pos (intField o "creditUnions")
+  let retail := pos (TaxKernel.K.«retailing».int o)
+  let wholesale := pos (TaxKernel.K.«wholesaling».int o)
+  let mfg := pos (TaxKernel.K.«manufacturing».int o)
+  let extract := pos (TaxKernel.K.«extracting».int o)
+  let intlInv := pos (TaxKernel.K.«intlInvestmentMgmt».int o)
+  let svc := pos (if TaxKernel.K.«services».has o then TaxKernel.K.«services».int o else TaxKernel.K.«serviceGrossReceipts».int o)
+  let reBrokers := pos (TaxKernel.K.«realEstateBrokers».int o)
+  let gambling := pos (TaxKernel.K.«contestsOfChance».int o)
+  let creditUnions := pos (TaxKernel.K.«creditUnions».int o)
   let totalTaxable := retail + wholesale + mfg + extract + intlInv + svc + reBrokers + gambling + creditUnions
   if totalTaxable <= 0 then [] else
-  let prior := pos (intField o "priorYearServiceGross")
-  let group := if has o "affiliatedPriorYearServiceGross" then pos (intField o "affiliatedPriorYearServiceGross") else prior
-  let fromOct2025 := if has o "fromOct2025" then boolField o "fromOct2025" else true
+  let prior := pos (TaxKernel.K.«priorYearServiceGross».int o)
+  let group := if TaxKernel.K.«affiliatedPriorYearServiceGross».has o then pos (TaxKernel.K.«affiliatedPriorYearServiceGross».int o) else prior
+  let fromOct2025 := if TaxKernel.K.«fromOct2025».has o then TaxKernel.K.«fromOct2025».bool o else true
   let svcRate := waBoServiceRateForYear year prior group fromOct2025
   let gamblingRate := if gambling >= 50000 then 1760 else 1500
   let grossTax :=
@@ -1016,19 +1079,19 @@ def waBoSmallBusinessCharges (g : CanonGlobal) : List Charge :=
   match targetObj g "waBoSmallBusiness" with
   | some o => waBoComputeWithSbc g.year o
   | none =>
-    let c := g.raw.getObjValD "company"
+    let c := g.raw.getObjValD TaxKernel.K.«company».name
     let h := g.household.raw
-    if g.entity == .company && has c "waBo" then
-      let o := c.getObjValD "waBo"
-      if boolField o "applySmallBusinessCredit" || has o "reportingPeriodMonths" || has o "reportingPeriod" then
+    if g.entity == .company && TaxKernel.K.«waBo».has c then
+      let o := c.getObjValD TaxKernel.K.«waBo».name
+      if TaxKernel.K.«applySmallBusinessCredit».bool o || TaxKernel.K.«reportingPeriodMonths».has o || TaxKernel.K.«reportingPeriod».has o then
         waBoComputeWithSbc g.year o
       else []
     else
-      let isWa := strField g.raw "usState" == "WA" || strField h "usState" == "WA" || strField c "usState" == "WA"
+      let isWa := TaxKernel.K.«usState».str g.raw == "WA" || TaxKernel.K.«usState».str h == "WA" || TaxKernel.K.«usState».str c == "WA"
       if !isWa then []
-      else if has g.raw "serviceGrossReceipts" then waBoComputeWithSbc g.year g.raw
-      else if has h "serviceGrossReceipts" then waBoComputeWithSbc g.year h
-      else if has c "serviceGrossReceipts" then waBoComputeWithSbc g.year c
+      else if TaxKernel.K.«serviceGrossReceipts».has g.raw then waBoComputeWithSbc g.year g.raw
+      else if TaxKernel.K.«serviceGrossReceipts».has h then waBoComputeWithSbc g.year h
+      else if TaxKernel.K.«serviceGrossReceipts».has c then waBoComputeWithSbc g.year c
       else []
 
 def waBoSmallBusinessFamily : Family :=
@@ -1037,8 +1100,8 @@ def waBoSmallBusinessFamily : Family :=
 
 /-! ## Luxury motor vehicle excise tax on sales and leases (RCW 82.08.817; Laws 2026 ch. 255 s. 201)
 
-Official text: RCW 82.08.817(1)-(6) (2026 c 255 s 201; 2025 c 417 s 203, copy
-):
+Official text: RCW 82.08.817(1)-(6) (2026 c 255 s 201; 2025 c 417 s 203, held copy
+`exchange/law/US/wa_mvt_luxury_law.body`):
 - (1)(a)-(b): "an additional tax of eight percent" on (i) "the portion of the selling price plus trade-in
   property of like kind for purchased vehicles in excess of the deduction amount" or (ii) "In the case of a
   lease requiring periodic payments, is the value of the motor vehicle in excess of the deduction amount
@@ -1077,52 +1140,52 @@ def waMotorLuxuryEval (saleDate : String) (priceOrFmv tradeIn : Int)
 
 def waMotorLuxuryCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-  let c := g.raw.getObjValD "company"
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
   let h := g.household.raw
   let optO : Option Json :=
     match targetObj g "waMotorLuxury" with
     | some o => some o
     | none =>
       let isWa :=
-        strField g.raw "salesTaxState" == "WA" || strField g.raw "usState" == "WA"
-        || strField h "salesTaxState" == "WA" || strField h "usState" == "WA"
-        || strField c "salesTaxState" == "WA" || strField c "usState" == "WA"
+        TaxKernel.K.«salesTaxState».str g.raw == "WA" || TaxKernel.K.«usState».str g.raw == "WA"
+        || TaxKernel.K.«salesTaxState».str h == "WA" || TaxKernel.K.«usState».str h == "WA"
+        || TaxKernel.K.«salesTaxState».str c == "WA" || TaxKernel.K.«usState».str c == "WA"
       if !isWa then none
-      else if has g.raw "motorVehicleLeaseValue" then some g.raw
-      else if has h "motorVehicleLeaseValue" then some h
-      else if has c "motorVehicleLeaseValue" then some c
+      else if TaxKernel.K.«motorVehicleLeaseValue».has g.raw then some g.raw
+      else if TaxKernel.K.«motorVehicleLeaseValue».has h then some h
+      else if TaxKernel.K.«motorVehicleLeaseValue».has c then some c
       else none
   match optO with
   | none => []
   | some o =>
     let saleDate :=
-      let d1 := strField o "saleDate"
+      let d1 := TaxKernel.K.«saleDate».str o
       if d1 != "" then d1
-      else let d2 := strField o "date"
+      else let d2 := TaxKernel.K.«date».str o
       if d2 != "" then d2
-      else let d3 := strField g.raw "date"
+      else let d3 := TaxKernel.K.«date».str g.raw
       if d3 != "" then d3 else "2026-01-01"
     let basePrice :=
-      if has o "motorVehicleLeaseValue" then pos (intField o "motorVehicleLeaseValue")
-      else if has o "fairMarketValue" then pos (intField o "fairMarketValue")
-      else if has o "sellingPrice" then pos (intField o "sellingPrice")
-      else pos (intField o "price")
-    let tradeIn := pos (intField o "tradeInValue")
-    let isLease := boolField o "isLease" || has o "motorVehicleLeaseValue"
-    let isCommercial := boolField o "isCommercial" || boolField o "commercialMotorVehicle"
-    let gvwr := pos (intField o "gvwrPounds")
-    let isMotorHome := boolField o "isMotorHome" || strField o "vehicleKind" == "motorHome"
-    let isFarm := boolField o "isFarmVehicle"
-    let cannabis := boolField o "cannabisUse"
-    let isOffRoad := boolField o "isOffRoad"
-    let isNonhighway := boolField o "isNonhighway"
-    let isSnowmobile := boolField o "isSnowmobile"
-    let statEx := boolField o "statutoryExempt"
+      if TaxKernel.K.«motorVehicleLeaseValue».has o then pos (TaxKernel.K.«motorVehicleLeaseValue».int o)
+      else if TaxKernel.K.«fairMarketValue».has o then pos (TaxKernel.K.«fairMarketValue».int o)
+      else if TaxKernel.K.«sellingPrice».has o then pos (TaxKernel.K.«sellingPrice».int o)
+      else pos (TaxKernel.K.«price».int o)
+    let tradeIn := pos (TaxKernel.K.«tradeInValue».int o)
+    let isLease := TaxKernel.K.«isLease».bool o || TaxKernel.K.«motorVehicleLeaseValue».has o
+    let isCommercial := TaxKernel.K.«isCommercial».bool o || TaxKernel.K.«commercialMotorVehicle».bool o
+    let gvwr := pos (TaxKernel.K.«gvwrPounds».int o)
+    let isMotorHome := TaxKernel.K.«isMotorHome».bool o || TaxKernel.K.«vehicleKind».str o == "motorHome"
+    let isFarm := TaxKernel.K.«isFarmVehicle».bool o
+    let cannabis := TaxKernel.K.«cannabisUse».bool o
+    let isOffRoad := TaxKernel.K.«isOffRoad».bool o
+    let isNonhighway := TaxKernel.K.«isNonhighway».bool o
+    let isSnowmobile := TaxKernel.K.«isSnowmobile».bool o
+    let statEx := TaxKernel.K.«statutoryExempt».bool o
     let (totalVal, excess, fullTax) :=
       waMotorLuxuryEval saleDate basePrice tradeIn isCommercial gvwr isMotorHome
         isFarm cannabis isOffRoad isNonhighway isSnowmobile statEx
-    let leasePayments := pos (intField o "leasePayments")
-    let perPayment := boolField o "perPayment"
+    let leasePayments := pos (TaxKernel.K.«leasePayments».int o)
+    let perPayment := TaxKernel.K.«perPayment».bool o
     let dueTax :=
       if isLease && leasePayments > 0 && perPayment then divR .halfUp fullTax leasePayments
       else fullTax
@@ -1138,10 +1201,12 @@ def waMotorLuxuryFamily : Family :=
 
 def families : List Family := [family, boFamily, waBoSmallBusinessFamily, premiumFamily, waPropertyFamily, waSeniorPropertyExemptionFamily, waMotorLuxuryFamily, waUiFamily, waWorkersCompFamily, seattleSocialHousingFamily, seattleJumpStartFamily]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard seattleSocialHousingTax [1200000] == (1200000, 200000, 10000)
 #guard seattleSocialHousingTax [1000000] == (1000000, 0, 0)
 #guard seattleSocialHousingTax [1500000, 900000] == (2400000, 500000, 25000)
 -- 2026 WA property, UI, and workers' compensation hand-verified statutory checks
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard uiCombinedRateE6 12 60 false == 17840
 #guard uiCombinedRateE6 40 120 false == 60000
 #guard uiCombinedRateE6 40 120 true == 54000
@@ -1150,12 +1215,14 @@ def families : List Family := [family, boFamily, waBoSmallBusinessFamily, premiu
 #guard wcPremiumShares2026 2000 336 5 174 10000 false == (276, 209)
 
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard serviceRate 6000000 6000000 == 2100
 #guard serviceRate 500000 500000 == 1500
 #guard serviceRate 2000000 2000000 == 1750
 #guard pfmlShares 2025 100000 92 4822 == (658, 262)
 
 -- hand figures from the statute
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOn 322000 == 22540
 #guard taxOn 1200000 == 89800
 #guard (compute 2025 (Json.mkObj [("longTermGain", toJson (800000 : Int))]) 278000).relieved == 522000
@@ -1164,6 +1231,7 @@ def families : List Family := [family, boFamily, waBoSmallBusinessFamily, premiu
 
 
 -- 2025-2026 WA senior/disabled/veteran residence property tax exemption & freeze checks (RCW 84.36.381, 2023 c. 147)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard waSeniorThresholds2025_2026 120000 0 0 0 == (60000, 72000, 84000)
 #guard waSeniorThresholds2025_2026 121500 0 0 0 == (61000, 73000, 86000)
 #guard waSeniorExemptionEval true 68 false 0 false false 55000 60000 72000 84000 650000 0 0 == (true, 1, 650000, 260000)
@@ -1173,6 +1241,7 @@ def families : List Family := [family, boFamily, waBoSmallBusinessFamily, premiu
 #guard waSeniorExemptionEval true 55 false 70 false false 40000 60000 72000 84000 650000 0 0 == (false, 0, 650000, 650000)
 
 -- 2025-2026 Seattle JumpStart payroll expense tax checks (SMC ch. 5.38; Director's Rule 5-980)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard seattleJumpStartTax 2025 15000000 0 [250000] == (250000, 250000, 1865)
 #guard seattleJumpStartTax 2026 15000000 0 [250000] == (250000, 250000, 1865)
 #guard seattleJumpStartTax 2026 15000000 0 [192000] == (192000, 0, 0)
@@ -1182,6 +1251,7 @@ def families : List Family := [family, boFamily, waBoSmallBusinessFamily, premiu
 
 
 -- 2025-2026 WA small business B&O credit checks (RCW 82.04.4451(1)-(3), 2026 c 250 s 7)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard waBoSbcEval 1800 120000 120000 12 == (1920, 1800, 0)
 #guard waBoSbcEval 2400 160000 160000 12 == (1920, 1440, 960)
 #guard waBoSbcEval 4500 300000 300000 12 == (1920, 0, 4500)
@@ -1190,6 +1260,7 @@ def families : List Family := [family, boFamily, waBoSmallBusinessFamily, premiu
 #guard waBoSbcEval 200 15000 15000 1 == (160, 120, 80)
 
 -- 2026 WA luxury motor vehicle tax checks (RCW 82.08.817(1)-(4), (6); 2026 c 255 s 201)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard waMotorLuxuryEval "2026-03-01" 130000 0 false 4500 false false false false false false false == (130000, 30000, 2400)
 #guard waMotorLuxuryEval "2026-08-01" 130000 0 false 4500 false false false false false false false == (130000, 28000, 2240)
 #guard waMotorLuxuryEval "2026-03-01" 90000 35000 false 4500 false false false false false false false == (125000, 25000, 2000)

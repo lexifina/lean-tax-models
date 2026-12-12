@@ -1,10 +1,13 @@
 import PeGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Peru 2025: IGV (5111); IPM and ISC (5121) unsupported
 
-Source: TUO de la Ley del IGV e ISC (D.S. 055-99-EF), SUNAT legislation pages fetched 2026-11-21, which
+Source: TUO de la Ley del IGV e ISC (D.S. 055-99-EF), SUNAT legislation pages fetched 2026-11-21 (`pe/law/`), which
 carry each amendment with its dates.
 * **art. 17** (Capítulo V): "La tasa del impuesto es 16%" (Ley 29666, from 1.3.2011); the 14 % of Ley 32387 (published
   16.6.2025) applies "progresivamente" from 1 January 2026 (its art. 2: "a partir del 1 de enero de 2026"): 2025 is 16 %.
@@ -13,13 +16,13 @@ carry each amendment with its dates.
 * ISC (Título II, Apéndices III-IV): fixed amounts per unit set by ministerial resolution, not
   read: unsupported.
 * **Impuesto de Promoción Municipal** (FT review 2026-11-21): Ley de Tributación Municipal, D. Leg. 776 (1993), as
-  published (leyes.congreso.gob.pe `00776.pdf`, scan), **art. 76**: "El Impuesto de
+  published (leyes.congreso.gob.pe `00776.pdf`, scan; OCR `pe/law/dleg776.ocr.txt`), **art. 76**: "El Impuesto de
   Promoción Municipal grava con una tasa del 2% las operaciones afectas al régimen del Impuesto General a las Ventas y
   se rige por sus mismas normas". The basket's prices include both: one 5111 charge at 16 % + 2 % = 18 % of the price
-  before tax, with the IGV's exonerations (the same norms). the 1993 text (the TUO D.S. 156-2004-EF, which
+  before tax, with the IGV's exonerations (the same norms). Grade B: the 1993 text (the TUO D.S. 156-2004-EF, which
   keeps the article, not read).
 
-**Revision of 2026-11-21, ISC:** SUNAT's texts of the Nuevo Apéndice IV of the TUO (fetched 2026-11-21, literal A updated to 13.9.2024). Literal B (monto fijo), the current rows: cervezas 0,047 % UIT per litre from 1.7.2024 (D.S. 115-2024-EF); cigarettes S/ 0,36 per cigarette (R.M. 021-2022-EF/15); pisco S/ 2,27 per litre. Literal C: beer excluded (D.S. 092-2013-EF); cigarettes excluded (D.S. 004-2010-EF). Literal D ("el mayor valor que resulte de comparar"): wines and other alcoholic liquids by strength, S/ 1,25 or 20 % (to 6°), S/ 2,50 or 25 % (6°-12°), S/ 2,70 or 30 % (12°-20°), more than 20° S/ 3,63 (R.M. 021-2022-EF/15) or 40 %; beer's heading excluded from literal D (D.S. 181-2019-EF). UIT 2025 S/ 5.350. for the rows read; fuels (Apéndice III text dated 3.4.2022) stay C.
+**Pass 10 (2026-11-21), ISC:** SUNAT's texts of the Nuevo Apéndice IV of the TUO (fetched 2026-11-21, `pe/law/isc_apendice*.pdf`; literal A updated to 13.9.2024). Literal B (monto fijo), the current rows: cervezas 0,047 % UIT per litre from 1.7.2024 (D.S. 115-2024-EF); cigarettes S/ 0,36 per cigarette (R.M. 021-2022-EF/15); pisco S/ 2,27 per litre. Literal C: beer excluded (D.S. 092-2013-EF); cigarettes excluded (D.S. 004-2010-EF). Literal D ("el mayor valor que resulte de comparar"): wines and other alcoholic liquids by strength, S/ 1,25 or 20 % (to 6°), S/ 2,50 or 25 % (6°-12°), S/ 2,70 or 30 % (12°-20°), more than 20° S/ 3,63 (R.M. 021-2022-EF/15) or 40 %; beer's heading excluded from literal D (D.S. 181-2019-EF). UIT 2025 S/ 5.350. Grade A for the rows read; fuels (Apéndice III text dated 3.4.2022) stay C.
 -/
 
 namespace PeGlobal.Consumption
@@ -30,6 +33,9 @@ def vat : Vat :=
     classOf := fun gd => match gd with
       | .food | .education | .transport | .financial | .books | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "TUO Ley del IGV art. 17 (16 % in 2025), Apéndices I, II; D. Leg. 776 art. 76 (IPM 2 %)"
 
@@ -56,8 +62,8 @@ def peDate (date : String) : Bool :=
   | _ => false
 
 def peLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
-  let date := strField raw "date"
-  if date == "" then strField g.raw "date" else date
+  let date := TaxKernel.K.«date».str raw
+  if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def peRate (good : Good) (sub : String) : Option Int :=
   match good, sub with
@@ -74,7 +80,7 @@ def peRate (good : Good) (sub : String) : Option Int :=
 def peDue (good : Good) (raw : Lean.Json) (year : Nat) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
   if !peDate date || !date.startsWith s!"{year}-" || value < 0 then none else
   do
-    let bp ← peRate good (strField raw "sub")
+    let bp ← peRate good (TaxKernel.K.«sub».str raw)
     some (divR .down (value*bp) (if inclusive then BP+bp else BP))
 
 def peScopedStatute : String := "TUOIGVarts1/2(a,r)/3(c)/5/7/17;AppendixII2/4/5;2025IGV16%+IPM2%TUO156-2004-EF76;L31651/L32211/L32387transitionfrom2026; https://www.sunat.gob.pe/legislacion/igv/ley/capitul1.pdf ; https://www.sunat.gob.pe/legislacion/igv/ley/apendice2.pdf ; https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=29"
@@ -94,14 +100,14 @@ def peBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "pe"
 
 def peBasketAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     peDue s.good line g.year (peLineDate line g) s.amount true
 
 def peBasketReady (g : CanonGlobal) : Bool :=
-  (g.year == 2025 || g.year == 2026) && peDate (strField g.raw "date")
-  && (strField g.raw "date").startsWith s!"{g.year}-"
+  (g.year == 2025 || g.year == 2026) && peDate (TaxKernel.K.«date».str g.raw)
+  && (TaxKernel.K.«date».str g.raw).startsWith s!"{g.year}-"
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
   && (peBasketAmounts g).all (·.isSome)
 
@@ -116,23 +122,23 @@ def peBasket (g : CanonGlobal) : List Charge :=
       (fun _ => isum ((peBasketAmounts g).map (·.getD 0)))
       (event := "basket") (bearer := .consumer) (statute := peScopedStatuteFor g)]
 
-def peRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def peRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def peBusinessActive (g : CanonGlobal) : Bool := (peRegime g).startsWith "pe"
 
 def peBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     peDue s.good line g.year (peLineDate line g) s.net false
 
 def peBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  (g.year == 2025 || g.year == 2026) && peDate (strField g.raw "date")
-  && (strField g.raw "date").startsWith s!"{g.year}-" && peRegime g == (if g.year == 2025 then "peOrdinary2025" else "peOrdinary2026")
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  (g.year == 2025 || g.year == 2026) && peDate (TaxKernel.K.«date».str g.raw)
+  && (TaxKernel.K.«date».str g.raw).startsWith s!"{g.year}-" && peRegime g == (if g.year == 2025 then "peOrdinary2025" else "peOrdinary2026")
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (peBusinessAmounts g).all (·.isSome)
-  && (arrField co "sales").all (fun line => strField line "sub" != "peFirstSecondCategoryLease")
+  && (TaxKernel.K.«sales».arr co).all (fun line => TaxKernel.K.«sub».str line != "peFirstSecondCategoryLease")
 
 def peBusiness (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
@@ -154,7 +160,7 @@ def vatF : Family :=
 /-- Notes follow the VAT event year, which can differ from the annual income
 tax year. Event families already receive this year from the dated dispatcher. -/
 def scopeForNotes (g : CanonGlobal) : CanonGlobal :=
-  let date := strField g.raw "date"
+  let date := TaxKernel.K.«date».str g.raw
   if !peDate date then g else
   let year := ((date.splitOn "-").head!).toNat?.getD g.year
   { g with year := year }
@@ -242,12 +248,12 @@ def iscF : Family :=
         (if g.year == 2025 && s.good == .cigarettes then matchingRules else matchingRules.take 1).map
           (·.toCharge g.year s x) }
 
-/-! 2025 fix (research entry 3): ISC al valor of Nuevo Apendice IV literal A on sugared drinks
+/-! 2025 fix (builder 5, research c2025/pe.json entry 3): ISC al valor of Nuevo Apendice IV literal A on sugared drinks
 (partidas 2202.10, 2202.91, 2202.99: 12 % up to 0,5 g of sugar per 100 ml, 17 % above 0,5 and below 5 g, 25 % from 5 g)
 and on other tobacco (cigars, cigarillos, other manufactured tobacco: 50 %), on the sale value before ISC and IGV
-(18 % inside the consumer price; `.beforeTax`, as literal D). SUNAT consolidated text only. A drinks line is
+(18 % inside the consumer price; `.beforeTax`, as literal D). Grade B: SUNAT consolidated text only. A drinks line is
 taxed when it gives its sugar or a soft-drink sub-category; heated tobacco (S/ 0,32 per unit from 19.1.2025, R.M.
-012-2025-EF/15) is not distinguished from other tobacco; fuels (Apendice III) stay incomplete. -/
+012-2025-EF/15) is not distinguished from other tobacco; fuels (Apendice III) stay grade C. -/
 def iscA (good : Good) (adv : Int) (lit : String) : ExciseRule :=
   { good, name := "Impuesto Selectivo al Consumo (" ++ lit ++ ")", adValoremBp := adv, valueBase := .beforeTax, vatBp := 1800,
     statute := "TUO Ley del IGV e ISC, Nuevo Apendice IV literal A (SUNAT text updated to 13.9.2024; no later decree read): " ++ lit ++ s!" {adv / 100} % al valor" }
@@ -265,41 +271,45 @@ def isc3F : Family :=
       (consumptionX g).filterMap (fun (s, x) => if s.good == .nonAlcoholic && drinkTaxed x then some ((drinkRule x).toCharge g.year s x) else none)
       ++ exciseRuleCharges [otherTobacco] g }
 def isc3Notes (g : CanonGlobal) : List String :=
-  when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel) "ISC on fuels (Nuevo Apendice III: the SUNAT text is updated only to 3.4.2022; later decrees not read): not charged (incomplete)"
-  ++ when (g.consumption.any fun s => s.good == .nonAlcoholic) "ISC on sugared drinks (literal A, SUNAT text): charged on drinks lines that give their sugar per 100 ml or a soft-drink sub-category; other drinks lines (water, juices) taken as outside partidas 2202.10/2202.91/2202.99"
-  ++ when (g.consumption.any fun s => s.good == .tobaccoOther) "ISC on other tobacco (literal A, 50 %): heated tobacco units (S/ 0,32 each from 19.1.2025, R.M. 012-2025-EF/15) not distinguished"
+  when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel) "ISC on fuels (Nuevo Apendice III: the SUNAT text is updated only to 3.4.2022; later decrees not read): not charged (grade C)"
+  ++ when (g.consumption.any fun s => s.good == .nonAlcoholic) "ISC on sugared drinks (literal A, SUNAT text, B): charged on drinks lines that give their sugar per 100 ml or a soft-drink sub-category; other drinks lines (water, juices) taken as outside partidas 2202.10/2202.91/2202.99"
+  ++ when (g.consumption.any fun s => s.good == .tobaccoOther) "ISC on other tobacco (literal A, 50 %, B): heated tobacco units (S/ 0,32 each from 19.1.2025, R.M. 012-2025-EF/15) not distinguished"
 
 def families : List Family := [vatF, iscF, isc3F]
 
 def absent : List Absent :=
-  [{ oecd := .salesTax, why := "Not levied (convention R5-3k-G): Constitución art. 74: \"Los tributos se crean, modifican o derogan, o se establece una exoneración, exclusivamente por ley o decreto legislativo\". no law read in this build levies a general sales or turnover tax beside the VAT of the 5111 row (laws read include: TUO Ley del IGV e ISC art. 17, Apéndices I-II; TUO Ley del IGV e ISC Título II; TUO LIR art. 55 (29,5 %); TUO LIR art. 56 a), d), e), f); 1.x model (see its summary.json); LIR TUO arts. 2, 21.1, 36, 52-A)." }]
+  [{ oecd := .salesTax, why := "Not levied (convention R5-3k-G, pass 12): Constitución art. 74: \"Los tributos se crean, modifican o derogan, o se establece una exoneración, exclusivamente por ley o decreto legislativo\" (`pe/law/const_art-074.md`). no law read in this build levies a general sales or turnover tax beside the VAT of the 5111 row (laws read include: TUO Ley del IGV e ISC art. 17, Apéndices I-II; TUO Ley del IGV e ISC Título II; TUO LIR art. 55 (29,5 %); TUO LIR art. 56 a), d), e), f); 1.x model (see its summary.json); LIR TUO arts. 2, 21.1, 36, 52-A)." }]
 
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   let scope := scopeForNotes g
   (if (peBasketActive scope && !peBasketReady scope) || (peBusinessActive scope && scope.entity == .company && !scope.company.sales.isEmpty && !peBusinessReady scope) then
-    [s!"5111 incomplete: explicitqualified{scope.year}domesticsupplies required; unknownproducts/dates,inputcredits,exports,specialregions andnonbusinessrentalcompanies requireadditionalfacts"] else []) ++
+    [s!"5111 grade C: explicitqualified{scope.year}domesticsupplies required; unknownproducts/dates,inputcredits,exports,specialregions andnonbusinessrentalcompanies requireadditionalfacts"] else []) ++
   when (!g.consumption.isEmpty) "IPM (D. Leg. 776 art. 76) from the 1993 text; food read as the exonerated fresh foods of Apéndice I; rent of housing by non-business owners taken as outside the IGV"
   ++ isc3Notes g
   ++ when (g.consumption.any fun s => s.good == .wine || s.good == .spirits) "ISC literal D: the al valor base (producer's sale value) read from the consumer price net of IGV (upper bound); wine without a strength taken as 12°-20°, spirits as over 20°; pisco (S/ 2,27 per litre, literal B) not distinguished from other spirits"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1180 } == 180
 #guard vat.embedded { good := .food, amount := 1180 } == 0
 -- art. 17 16 % + D. Leg. 776 art. 76 2 %: 18 % on the price before tax
 #guard vat.embedded { good := .clothing, amount := 1179 } == 179
 -- 20 cigarettes: S/ 7,20; 10 litres of beer: S/ 25,145
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (isc.head!.dutyOn { good := .cigarettes, amount := 20, quantity := 20000 } {}) == 7
 #guard ((isc.filter (·.appliesTo 2025 { good := .beer, amount := 80, quantity := 10000 } {})).map (·.dutyOn { good := .beer, amount := 80, quantity := 10000 } {})) == [25]
 -- 1 litre of spirits at 40 % for S/ 118: 100 net of IGV, 71 before ISC, 40 % = 28 > S/ 3,63
 #guard ((isc.filter (·.appliesTo 2025 { good := .spirits, amount := 118, quantity := 1000, abvBp := 4000 } {})).map (·.dutyOn { good := .spirits, amount := 118, quantity := 1000, abvBp := 4000 } {})).head! == 28
 -- 10 litres of the same at S/ 118: the monto fijo S/ 36,30 is higher
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((isc.filter (·.appliesTo 2025 { good := .spirits, amount := 118, quantity := 10000, abvBp := 4000 } {})).map (·.dutyOn { good := .spirits, amount := 118, quantity := 10000, abvBp := 4000 } {})).head! == 36
 -- wine at 13 % vol, 10 litres for S/ 1.180: 1.000 net, 769 before ISC, 30 % = 230 > S/ 27
 #guard ((isc.filter (·.appliesTo 2025 { good := .wine, amount := 1180, quantity := 10000, abvBp := 1300 } {})).map (·.dutyOn { good := .wine, amount := 1180, quantity := 10000, abvBp := 1300 } {})).head! == 230
 
--- 2025 fix guards: S/ 141,60 = 120,00 before IGV: 25 % drink 120 / 1,25 x 25 % = 24,00; 17 %: floor(12000 / 1,17)
+-- 2025 fix guards (builder 5): S/ 141,60 = 120,00 before IGV: 25 % drink 120 / 1,25 x 25 % = 24,00; 17 %: floor(12000 / 1,17)
 -- = 10256 x 17 % = 1743; 12 %: 10714 x 12 % = 1285; other tobacco S/ 177,00: 150 / 1,5 x 50 % = 50,00
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard drink25.dutyOn { good := .nonAlcoholic, amount := 14160 } {} == 2400
 #guard drink17.dutyOn { good := .nonAlcoholic, amount := 14160 } {} == 1743
 #guard drink12.dutyOn { good := .nonAlcoholic, amount := 14160 } {} == 1285
@@ -309,3 +319,38 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard !drinkTaxed {} && drinkTaxed { sub := "softDrinks" }
 
 end PeGlobal.Consumption
+
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: Gregorian calendar, 2025 is not a leap year; month lengths 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31; dates are YYYY-MM-DD as the input schema documents)
+#guard (PeGlobal.Consumption.peDate "2025-01-31") && !(PeGlobal.Consumption.peDate "2025-01-32")
+#guard (PeGlobal.Consumption.peDate "2025-02-28") && !(PeGlobal.Consumption.peDate "2025-02-29")
+#guard (PeGlobal.Consumption.peDate "2025-03-31") && !(PeGlobal.Consumption.peDate "2025-03-32")
+#guard (PeGlobal.Consumption.peDate "2025-04-30") && !(PeGlobal.Consumption.peDate "2025-04-31")
+#guard (PeGlobal.Consumption.peDate "2025-05-31") && !(PeGlobal.Consumption.peDate "2025-05-32")
+#guard (PeGlobal.Consumption.peDate "2025-06-30") && !(PeGlobal.Consumption.peDate "2025-06-31")
+#guard (PeGlobal.Consumption.peDate "2025-07-31") && !(PeGlobal.Consumption.peDate "2025-07-32")
+#guard (PeGlobal.Consumption.peDate "2025-08-31") && !(PeGlobal.Consumption.peDate "2025-08-32")
+#guard (PeGlobal.Consumption.peDate "2025-09-30") && !(PeGlobal.Consumption.peDate "2025-09-31")
+#guard (PeGlobal.Consumption.peDate "2025-10-31") && !(PeGlobal.Consumption.peDate "2025-10-32")
+#guard (PeGlobal.Consumption.peDate "2025-11-30") && !(PeGlobal.Consumption.peDate "2025-11-31")
+#guard (PeGlobal.Consumption.peDate "2025-12-31") && !(PeGlobal.Consumption.peDate "2025-12-32")
+-- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
+#guard !(PeGlobal.Consumption.peDate "2025-13-01") && !(PeGlobal.Consumption.peDate "2025-01-00")
+-- provenance: property (independent expected value: Gregorian calendar, 2026 is not a leap year; month lengths 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31; dates are YYYY-MM-DD as the input schema documents)
+#guard (PeGlobal.Consumption.peDate "2026-01-31") && !(PeGlobal.Consumption.peDate "2026-01-32")
+#guard (PeGlobal.Consumption.peDate "2026-02-28") && !(PeGlobal.Consumption.peDate "2026-02-29")
+#guard (PeGlobal.Consumption.peDate "2026-03-31") && !(PeGlobal.Consumption.peDate "2026-03-32")
+#guard (PeGlobal.Consumption.peDate "2026-04-30") && !(PeGlobal.Consumption.peDate "2026-04-31")
+#guard (PeGlobal.Consumption.peDate "2026-05-31") && !(PeGlobal.Consumption.peDate "2026-05-32")
+#guard (PeGlobal.Consumption.peDate "2026-06-30") && !(PeGlobal.Consumption.peDate "2026-06-31")
+#guard (PeGlobal.Consumption.peDate "2026-07-31") && !(PeGlobal.Consumption.peDate "2026-07-32")
+#guard (PeGlobal.Consumption.peDate "2026-08-31") && !(PeGlobal.Consumption.peDate "2026-08-32")
+#guard (PeGlobal.Consumption.peDate "2026-09-30") && !(PeGlobal.Consumption.peDate "2026-09-31")
+#guard (PeGlobal.Consumption.peDate "2026-10-31") && !(PeGlobal.Consumption.peDate "2026-10-32")
+#guard (PeGlobal.Consumption.peDate "2026-11-30") && !(PeGlobal.Consumption.peDate "2026-11-31")
+#guard (PeGlobal.Consumption.peDate "2026-12-31") && !(PeGlobal.Consumption.peDate "2026-12-32")
+-- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
+#guard !(PeGlobal.Consumption.peDate "2026-13-01") && !(PeGlobal.Consumption.peDate "2026-01-00")
+-- B1 helper tests: end

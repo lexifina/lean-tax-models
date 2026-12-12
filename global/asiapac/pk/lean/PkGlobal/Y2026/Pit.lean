@@ -1,11 +1,13 @@
 import PkTax.Basic
 import PkGlobal.Y2026.Super
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-! # Pakistan: tax year 2027 (1 July 2026 - 30 June 2027), the year holding most of the second half of 2026
 
 The 2025 model is tax year 2026 (July 2025 - June 2026, the year holding most of 2025); the 2026 model is tax year
 2027. Finance Act, 2026 substitutes the salaried table of the Income Tax Ordinance 2001, First Schedule Part I Division I
-(pakistan-law ordinances/2001/income-tax-ordinance/schedule-8.md at HEAD, fn. 2477; pit): 0 % to
+(pakistan-law ordinances/2001/income-tax-ordinance/schedule-8.md at HEAD, fn. 2477; research pk.json pit): 0 % to
 600 000; 1 %; 11 % above 1 200 000; "Rs. 116,000 + 20%" above 2 200 000; 316 000 + 25 % above 3 200 000; 541 000 + 29 %
 above 4 100 000; 976 000 + 32 % above 5 600 000; 1 424 000 + 35 % above 7 000 000. The general table (clause (1)) remains carried from the 2025 model. The 2026 FBR consolidation confirms the pension
 table is unchanged: "Where the amount of pension received does not exceed rupees ten million: 0% of the amount"
@@ -19,7 +21,7 @@ https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf, S
 consolidation amended through 30 June 2026: the general rule is “at the rate of ten percent of the income tax imposed
 under Division I of Part I of the First Schedule where the taxable income exceeds rupees ten million”; the proviso for
 an individual deriving Salary now says “no surcharge shall be payable.” FBR PDF SHA-256
-1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b. Section 4C uses the current Division IIB table below. s.7B/151 and DivisionIIIA were read in both official annual versions: bank20%, declared NationalSavings/individualGovernmentSecurity15%, gross5million ceiling unchanged. s.5, credits and EOBI remain carried from tax year2026 and flagged. -/
+1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b. Section 4C uses the current Division IIB table below. s.7B/151 and DivisionIIIA were read in both official annual versions: bank20%, declared NationalSavings/individualGovernmentSecurity15%, gross5million ceiling unchanged. s.5, credits and EOBI remain carried from tax year2026 and flagged. Builder 3. -/
 
 namespace PkGlobal.Y2026.Pit
 open TaxKernel PkTax
@@ -27,6 +29,10 @@ open TaxKernel PkTax
 def salaried26 : Schedule :=
   Schedule.ofList [(0, 0), (600000, 100), (1200000, 1100), (2200000, 2000), (3200000, 2500), (4100000, 2900),
     (5600000, 3200), (7000000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem salaried26_valid : TaxKernel.Schedule.wf salaried26 = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cum salaried26 1200000 = 6000 ∧ cum salaried26 2200000 = 116000 ∧ cum salaried26 3200000 = 316000 ∧
   cum salaried26 4100000 = 541000 ∧ cum salaried26 5600000 = 976000 ∧ cum salaried26 7000000 = 1424000
 /- Year boundary: tax year 2026 (the 2025 model) 346 000 at 3.2 m and 616 000 + 35 % x 2.9 m = 1 631 000 at 7.0 m. -/
@@ -47,6 +53,7 @@ def salaried26 : Schedule :=
 def superTax26 (specialSector : Bool) (income : Int) : Int :=
   divR .halfUp (PkGlobal.Y2026.Super.rateFor specialSector income * pos income) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard superTax26 false 500000000 = 0 ∧ superTax26 false 500000001 = 40000000
 #guard superTax26 true 150000000 = 0 ∧ superTax26 true 150000001 = 15000000
 /- The 2025 key remains on tax year 2026, Division IIB's preceding table. -/
@@ -135,8 +142,8 @@ def compute26 (c : Canon) : Out :=
        continuesFormerEmployer := continuesFormerEmployerFor c i,
        pensionFundEligible := pensionFundEligibleFor c i } : PersonIn)
   -- ITO s. 4C(2)/Division IIB: declarations belong to each individual, not the household.
-  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
-  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let rs := (ps.zip (List.range n)).map fun (p, i) =>
     let a := (rawAdults[i]?).getD Lean.Json.null
     let special := (a.getObjValAs? Bool "fertilizerIncome").toOption.getD false ||
@@ -167,17 +174,20 @@ def k26 : Country :=
     computeWith := fun _ c => compute26 c }
 
 def evidence : String :=
-  "Finance Act 2026: ITO 2001 s. 4AB for tax year 2027: general surcharge is ten percent where taxable income exceeds rupees ten million, but for an individual deriving income chargeable under Salary 'no surcharge shall be payable'; s. 12(2)(f) includes 'any pension or annuity' in Salary. FBR Income Tax Ordinance amended to 30.06.2026, s. 4AB p. 34 and s. 12 p. 48, https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf, SHA-256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b (A); salaried table as substituted by Finance Act 2026; general table read for tax year 2027 in the official FBR consolidation; ITO ss.56(1),(3),58 and8(1)(c) loss rules read in both annual versions: Salary/property/final-tax exclusions, property before ordinary Business loss, and declared speculation restriction; pension schedule and age-70 rule cross-checked against the current FBR consolidation, s. 4C Division IIB current Finance Act 2026 table: ordinary person income exceeding Rs. 500 million, 8% of the income; fertilizer-sale/qualifying Fifth Schedule Part I income exceeding Rs. 150 million, 10%; per-adult statutory-income and sector declarations with disclosed proxy limitations; s.7B/151/DivisionIIIA readbothyears: declared bank20%/NationalSavings or individualgovernmentsecurity15%, gross5million ceiling; s.5 and EOBI carried from tax year2026 and not re-read"
+  "Finance Act 2026: ITO 2001 s. 4AB for tax year 2027: general surcharge is ten percent where taxable income exceeds rupees ten million, but for an individual deriving income chargeable under Salary 'no surcharge shall be payable'; s. 12(2)(f) includes 'any pension or annuity' in Salary. FBR Income Tax Ordinance amended to 30.06.2026, s. 4AB p. 34 and s. 12 p. 48, https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf, SHA-256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b (A); salaried table as substituted by Finance Act 2026; general table read for tax year 2027 in the official FBR consolidation; ITO ss.56(1),(3),58 and8(1)(c) loss rules read in both annual versions: Salary/property/final-tax exclusions, property before ordinary Business loss, and declared speculation restriction; pension schedule and age-70 rule cross-checked against the current FBR consolidation, s. 4C Division IIB current Finance Act 2026 table: ordinary person income exceeding Rs. 500 million, 8% of the income; fertilizer-sale/qualifying Fifth Schedule Part I income exceeding Rs. 150 million, 10%; per-adult statutory-income and sector declarations with disclosed proxy limitations; s.7B/151/DivisionIIIA readbothyears: declared bank20%/NationalSavings or individualgovernmentsecurity15%, gross5million ceiling; s.5 and EOBI carried from tax year2026 and not re-read (B)"
 
 /- Salary 3 600 000: tax year 2027 316 000 + 25 % x 400 000 = 416 000 (tax year 2026: 346 000 + 30 % x 400 000 = 466 000). -/
 def h1 : Canon := { id := "p", adults := [{ age := 40, wages := 3600000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1).incomeTax = 416000 ∧ (PkTax.country.computeWith [] h1).incomeTax = 466000
 /- Salary 1 000 000: 4 000 in both years. -/
 def h0 : Canon := { id := "p", adults := [{ age := 40, wages := 1000000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h0).incomeTax = 4000 ∧ (PkTax.country.computeWith [] h0).incomeTax = 4000
 /- ITO s. 12(2A)(i), tax year 2027: age 69 uses the table; age 70 is not charged on pension income. -/
 def pension69 : PersonIn := { age := 69, salary := 0, pension := 11000000, business := 0, rent := 0, pod := 0, div := 0, zakat := 0, donation := 0, vps := 0 }
 def pension70 : PersonIn := { pension69 with age := 70 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person26 none pension69).divI = 50000 ∧ (person26 none pension70).divI = 0
 
 end PkGlobal.Y2026.Pit

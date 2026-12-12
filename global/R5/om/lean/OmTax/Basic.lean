@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Oman 2025: no personal income tax yet (the 2025 law applies from 2028); Social Protection Law contributions
 
-Sources (qanoon.om transcriptions of the Official Gazette, read 2026-11-20):
+Sources (qanoon.om transcriptions of the Official Gazette, read 2026-11-20; `om/law/`):
 * Royal Decree No. 56/2025 promulgating the Individuals' Income Tax Law (`qanoon_rd2025056.txt`), art. 4 of the
   decree: "ينشر هذا المرسوم في الجريدة الرسمية، ويعمل به من الأول من يناير ٢٠٢٨ م" (dated 22 June 2025): no personal
   income tax applies in 2025. The Income Tax Law (RD 28/2009, Global law `oman/national/acts/rd/2009/28`) taxes
@@ -45,9 +46,18 @@ def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
 def ceiling : Int := 3000 * 12
 -- RD 52/2023 art. 52: "وتحتسب الاشتراكات من الأجر الشهري"; art. 70(2): "(٧٫٥٪) سبعة ونصف".
 def oldAge : Contribution := { name := "oldAgeDisabilityDeath", sched := Schedule.flat 750 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem oldAge_valid : TaxKernel.Contribution.wf oldAge = true := by decide
 -- R/2023/7 art. 9: "يجب ألا يتجاوز إجمالي الاشتراكات السنوية"; RD 52/2023 art. 52: valid exemption notice.
 def oldAgeAnnual : Contribution := Contribution.flatCapped "oldAgeDisabilityDeath" 750 ceiling
+
+-- provenance: property (well-formedness of the parameter record)
+theorem oldAgeAnnual_valid : TaxKernel.Contribution.wf oldAgeAnnual = true := by decide
 def jobSecurity : Contribution := { name := "jobSecurity", sched := Schedule.flat 50 }      -- art. 116(2)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem jobSecurity_valid : TaxKernel.Contribution.wf jobSecurity = true := by decide
 
 def out (c : Canon) : Out :=
   let nat := nationality c

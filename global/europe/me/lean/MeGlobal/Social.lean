@@ -1,12 +1,15 @@
 import MeGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# ME 2025: Social family not reached (incomplete)
+# ME 2025: Social family not reached (grade C)
 
-* 2200 Employer social contributions and payroll taxes (Zakon o doprinosima za obavezno socijalno osiguranje (poslodavac)): tried not read (no dated employer rates with quotes in the 1.x model or fetched texts); would unlock: the act's 2025 employer rates and ceilings (official consolidation or the 1.x model's parameters with quotes)
+* 2200 Employer social contributions and payroll taxes (Zakon o doprinosima za obavezno socijalno osiguranje (poslodavac)): tried not read in the P4 pass (no dated employer rates with quotes in the 1.x model or fetched texts); would unlock: the act's 2025 employer rates and ceilings (official consolidation or the 1.x model's parameters with quotes)
 
 
-## 2200 Doprinosi na teret poslodavca (nezaposlenost 0,5 %, Fond rada 0,2 %; PIO 0 %)
+## 2200 Doprinosi na teret poslodavca (nezaposlenost 0,5 %, Fond rada 0,2 %; PIO 0 %) (gap pass, grade A)
 Source: Službeni list Crne Gore 94/2024, 145/2021, Zakon o doprinosima, Zakon o Fondu rada (sluzbenilist.me); read from lexifina/montenegro-law `zakon/2024/373700, zakon/2007/334167, zakon/2020/320379` (commit f0da158b4, b826866e0, 7739b2677, in force 1.10.2024 / 2007 / 2020).
 * 94/2024 čl. 1: pension and disability insurance "na teret poslodavca 0% i na teret osiguranika 10,0%" (from 1.10.2024)
 * Zakon o doprinosima čl. 18: unemployment insurance 0,5 % on the employer (and 0,5 % on the employee)
@@ -23,7 +26,13 @@ namespace MeGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def gxc0 : Contribution := { name := "Doprinos za osiguranje od nezaposlenosti (poslodavac)", sched := Schedule.flat 50 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem gxc0_valid : TaxKernel.Contribution.wf gxc0 = true := by decide
 def gxc1 : Contribution := { name := "Doprinos za Fond rada (poslodavac)", sched := Schedule.flat 20 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem gxc1_valid : TaxKernel.Contribution.wf gxc1 = true := by decide
 
 def gxContribs : List (Contribution × Oecd × String) :=
   [(gxc0, .sscEmployer, "Zakon o doprinosima za obavezno socijalno osiguranje čl. 18: 0,5 % na teret poslodavca"),  (gxc1, .sscEmployer, "Zakon o Fondu rada čl. 14: 0,2 % na teret poslodavca")]
@@ -46,7 +55,7 @@ def gxCompanyCharges (g : CanonGlobal) : List Charge :=
       (statute := st)
 
 def enterpriseRecord (adult : Lean.Json) : Option Lean.Json :=
-  (adult.getObjVal? "meSupplementaryEnterprise").toOption.filter (· != Lean.Json.null)
+  (adult.getObjVal? TaxKernel.K.«meSupplementaryEnterprise».name).toOption.filter (· != Lean.Json.null)
 
 def nonnegativeWhole (record : Lean.Json) (key : String) : Option Int := do
   let value ← (record.getObjVal? key).toOption
@@ -62,24 +71,24 @@ def identifiedProfit (adult : Adult) (record : Lean.Json) : Option Int := do
 def knownLocality (household : Canon) : Bool :=
   let known := fun (record : Lean.Json) => ["municipality", "region"].all fun key =>
     !(record.getObjVal? key).isOk || ["Žabljak", "Zabljak"].contains (strField record key)
-  known household.raw && (arrField household.raw "adults").all known
+  known household.raw && (TaxKernel.K.«adults».arr household.raw).all known
 
 def fundAward (record : Lean.Json) : Option Lean.Json :=
-  (record.getObjVal? "meFundPensionAward").toOption.filter (· != Lean.Json.null)
+  (record.getObjVal? TaxKernel.K.«meFundPensionAward».name).toOption.filter (· != Lean.Json.null)
 
 def awardGross (adult : Adult) (raw : Lean.Json) : Option Int := do
   let award ← fundAward raw
-  guard (strField award "legalBasis" == "officialsPayActOwnRight")
+  guard (TaxKernel.K.«legalBasis».str award == "officialsPayActOwnRight")
   guard (!["resident", "taxResident"].any fun key => (raw.getObjVal? key).isOk && (raw.getObjVal? key).toOption != some (.bool true))
   guard (["residence", "residenceCountry"].all fun key => !(raw.getObjVal? key).isOk || strField raw key == "ME")
-  guard (!(award.getObjVal? "payerCountry").isOk || strField award "payerCountry" == "ME")
+  guard (!(award.getObjVal? TaxKernel.K.«payerCountry».name).isOk || TaxKernel.K.«payerCountry».str award == "ME")
   let gross ← nonnegativeWhole award "gross"
   guard (gross ≤ adult.pension)
   return gross
 
 def awardNotes (context : CanonGlobal) : List String :=
   if context.companyOnly then [] else
-  let records := arrField context.household.raw "adults"
+  let records := TaxKernel.K.«adults».arr context.household.raw
   context.household.adults.zipIdx.flatMap fun (adult, index) =>
     match records[index]? with
     | none => []
@@ -88,7 +97,7 @@ def awardNotes (context : CanonGlobal) : List String :=
       if context.year != 2026 then [s!"1100 adult {index + 1}: Officials' Pay Act pension not exempt; prior-year rate not established (EPA 766, explanation to art. 9); amount not computed"] else []
 
 def assessedPit (_args : List String) (household : Canon) : Lean.Json := Id.run do
-  let records := arrField household.raw "adults"
+  let records := TaxKernel.K.«adults».arr household.raw
   let hasEnterprise := records.any (fun adult => (enterpriseRecord adult).isSome)
   let assessed := household.adults.zipIdx.map fun (adult, index) => records[index]?.bind (awardGross adult)
   let hasAward := assessed.any Option.isSome
@@ -129,7 +138,7 @@ def enterpriseBaseCents (record : Lean.Json) : Option Int := do
   let worked ← nonnegativeWhole record "monthsWorked"
   guard (worked ≥ 1 && worked ≤ 12)
   let minimum : Int := 1206 * (if turnover ≤ 900000 then 60 else if turnover ≤ 1500000 then 100 else 150)
-  if (record.getObjVal? "higherMonthlyBaseCents").isOk then
+  if (record.getObjVal? TaxKernel.K.«higherMonthlyBaseCents».name).isOk then
     let elected ← nonnegativeWhole record "higherMonthlyBaseCents"
     guard (elected > minimum)
     return worked * elected
@@ -138,7 +147,7 @@ def enterpriseBaseCents (record : Lean.Json) : Option Int := do
 def enterpriseFamily : Family :=
   { name := "2300 Doprinos za PIO po osnovu dopunske preduzetničke djelatnosti", covers := [.sscSelf],
     run := fun _ context _ => if context.year != 2026 || context.companyOnly then [] else
-      ((arrField context.household.raw "adults").toList.zipIdx).filterMap fun (adult, index) => do
+      ((TaxKernel.K.«adults».arr context.household.raw).toList.zipIdx).filterMap fun (adult, index) => do
         let record ← enterpriseRecord adult
         let annualBase ← enterpriseBaseCents record
         return charge .sscSelf "Doprinos za PIO po osnovu dopunske preduzetničke djelatnosti"
@@ -148,7 +157,7 @@ def enterpriseFamily : Family :=
 
 def enterpriseNotes (context : CanonGlobal) : List String :=
   if context.companyOnly then [] else
-  let records := arrField context.household.raw "adults"
+  let records := TaxKernel.K.«adults».arr context.household.raw
   let localNote := if context.year == 2026 && (records.any (fun adult => (enterpriseRecord adult).isSome) || context.household.adults.zipIdx.any (fun (adult, index) => (records[index]?.bind (awardGross adult)).isSome)) && !knownLocality context.household then ["1100 municipal surtax: municipality other than the Žabljak model default or mixed municipalities; not computed"] else []
   localNote ++ context.household.adults.zipIdx.flatMap fun (adult, index) =>
     match records[index]?.bind enterpriseRecord with
@@ -169,7 +178,7 @@ months; the amount is taken as the turnover): an adult who also has wages or a p
 (supplementary enterprise: `meSupplementaryEnterprise`; occasional services: no contribution base). -/
 def primaryTraderCharges (g : CanonGlobal) : List Charge :=
   if g.companyOnly || (g.year != 2025 && g.year != 2026) then [] else
-  let records := arrField g.household.raw "adults"
+  let records := TaxKernel.K.«adults».arr g.household.raw
   g.household.adults.zipIdx.flatMap fun (a, i) =>
     -- key adults[].meSelfEmploymentClass (X-6b4ec3f9, X-1875f1d1): "primary" states a registered primary trade beside
     -- wages (čl. 9(7): "Kada osiguranik ostvaruje prihode po više različitih osnova ... doprinos ... obračunava se i
@@ -187,21 +196,22 @@ def primaryTraderCharges (g : CanonGlobal) : List Charge :=
        (fun _ => MeTax.toEur (divR .halfUp baseCents 100)) (event := s!"adult {i + 1}") (level := .social) (statute := st)]
 
 def families : List Family :=
-  [{ name := "2200 employer contributions (gap)", covers := [.sscEmployer],
+  [{ name := "2200 employer contributions (gap pass)", covers := [.sscEmployer],
      run := fun args g prev =>
        gxHouseholdCharges g ++ gxCompanyCharges g ++ primaryTraderCharges g }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["ME 2200: Doprinosi na teret poslodavca (nezaposlenost 0,5 %, Fond rada 0,2 %; PIO 0 %) (texts in force in 2025: PIO rate of 94/2024 from 1.10.2024; health contribution abolished from 1.1.2022 (145/2021); Sl. list CG via lexifina/montenegro-law)"]
+def notes : List String := ["ME 2200 gap pass: Doprinosi na teret poslodavca (nezaposlenost 0,5 %, Fond rada 0,2 %; PIO 0 %) (A, texts in force in 2025: PIO rate of 94/2024 from 1.10.2024; health contribution abolished from 1.1.2022 (145/2021); Sl. list CG via lexifina/montenegro-law)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .company && g.company.payroll > 0 then ["2200: company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
+  (if g.entity == .company && g.company.payroll > 0 then ["2200 (gap pass): company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
   ++ enterpriseNotes g
   ++ awardNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gxc0.amount 24000 == 120
 #guard gxc0.amount 100000 == 500
 #guard gxc1.amount 24000 == 48

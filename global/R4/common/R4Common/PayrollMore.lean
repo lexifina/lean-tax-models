@@ -1,6 +1,6 @@
 import R4Common.Pkgs
 
-/-! # R4Common: employer levies per head and levies on large payrolls (P4)
+/-! # R4Common: employer levies per head and levies on large payrolls (fourteenth pass, P4)
 
 * `payrollHeadFamily`: a fixed amount per employee per year. Company: `employees × perYear` (a company line with a
   payroll but no employee count gets no charge: the count is not guessed; the country's P4 notes list it).
@@ -41,6 +41,7 @@ def payrollMinFamily (oecd : Oecd) (name : String) (rateBp minPayroll : Int) (st
 
 def tPH (p : Int) (e : Nat) : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := p, employees := e } }
 -- KE: 12 employees × KES 600
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((payrollHeadFamily .payroll "t" 600 "s").run [] (tPH 5000000 12) []).map (·.due) == [7200]
 #guard ((payrollHeadFamily .payroll "t" 600 "s").run [] (tPH 5000000 0) []).map (·.due) == []
 #guard ((payrollHeadFamily .payroll "t" 600 "s").run []

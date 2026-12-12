@@ -1,8 +1,8 @@
 name = "SgGlobal"
 version = "0.1.0"
-defaultTargets = ["SgGlobal", "sgglobal"]
+defaultTargets = ["SgGlobal", "sgglobal", "SgTax"]  # SgTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); SgTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); SgTax = the 1.x model, vendored from world/B03-asia-east-se/sg/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

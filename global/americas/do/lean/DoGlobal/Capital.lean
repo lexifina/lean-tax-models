@@ -11,9 +11,9 @@ disposals of listed shares held over 12 months) are routed into those fields and
 them less the 1.x income tax without them (kernel `stackedTax`, DESIGN §6). Gains on real estate, unlisted shares and
 short holdings, and other income kinds, need the country's own gains rules: listed as unsupported (not computed).
 
-## Revision of 2026-11-21: capital gains at the art. 296 scale (kernel 2.5.0 `StackRule`)
+## Pass 11 (2026-11-21): capital gains at the art. 296 scale (kernel 2.5.0 `StackRule`)
 
-Código Tributario Título II (consolidated to Ley 253-12): **art. 283** renta bruta
+Código Tributario Título II (`world/B13-caribbean/do/law/t2.txt`, consolidated to Ley 253-12): **art. 283** renta bruta
 includes "toda otra ganancia", **art. 289** gain = price less cost adjusted by inflation (art. 327; `indexBp`), no separate
 rate: the art. 296 scale. Stacked into each seller's `selfEmployment`, which the 1.x model adds in full to the taxable
 income (`DoTax.person`: wages + selfEmployment, no income-tested credit, so the slice cannot fall). **Art. 299 m)**: the
@@ -53,12 +53,15 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entit
   stackUnknown base.pit base.route [doCg] [] g
   ++ when (g.disposals.any fun d => d.kind == .home && d.mainHome) "casa habitación: the RD$500,000 exemption (art. 299 m) assumes the 3-year ownership and use condition is met"
   ++ when (g.disposals.any fun d => d.kind != .deposits && d.kind != .pensionFund) "ganancias de capital: losses offset within the year only (art. 289 i carry-forward not modelled); held Title II text consolidated to Ley 253-12; inflation factor only via indexBp"
-  ++ when (g.disposals.any fun d => d.kind == .deposits || d.kind == .pensionFund) "deposits and pension-fund rights: not a capital-gain disposal here (incomplete)")
+  ++ when (g.disposals.any fun d => d.kind == .deposits || d.kind == .pensionFund) "deposits and pension-fund rights: not a capital-gain disposal here (grade C)")
   ++ when (g.entity != .company && g.incomes.any fun i => (!i.foreign && (i.kind == .wages || i.kind == .pension)) || (i.foreign && i.kind != .interest && i.kind != .dividend)) "additional income items (wages/pension records, or foreign-source non-investment items outside CT art. 269): not taxed here"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy pitOf "1.x model income tax on additional household income (stackedTax)" args c []
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 -- gain 1,000,000 on no other income: 79,776 + 25 % x (1,000,000 - 867,123) = 112,995
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((cgF.run [] (gx { kind := .realEstate, proceeds := 2000000, cost := 1000000 }) []).map (·.due)) == [112995]
 -- casa habitación: 1,000,000 - 500,000 = 500,000 -> 15 % x 83,780 = 12,567; cost indexed x 1.5 likewise
 #guard ((cgF.run [] (gx { kind := .home, proceeds := 2000000, cost := 1000000, mainHome := true }) []).map (·.due)) == [12567]

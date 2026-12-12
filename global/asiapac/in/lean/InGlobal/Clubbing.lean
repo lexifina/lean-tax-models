@@ -1,4 +1,6 @@
 import InGlobal.HouseholdConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Income from assets given to the spouse (clubbing)
@@ -16,14 +18,14 @@ namespace InGlobal.Clubbing
 open TaxKernel TaxKernel.Global Lean
 
 def rewrite (g : CanonGlobal) : CanonGlobal :=
-  let raws := (arrField g.raw "incomes").toList
-  let flagged (k : Nat) : Bool := (raws.getD k Json.null).getObjValD "transferredBySpouse" == Json.bool true
+  let raws := (TaxKernel.K.«incomes».arr g.raw).toList
+  let flagged (k : Nat) : Bool := (raws.getD k Json.null).getObjValD TaxKernel.K.«transferredBySpouse».name == Json.bool true
   if g.household.adults.length != 2 || !((List.range raws.length).any flagged) then g else
   let other (p : Nat) : Nat := if p == 0 then 1 else 0
   let incomes := g.incomes.zipIdx.map fun (x, k) => if flagged k then { x with person := other x.person } else x
   let raws2 := raws.zipIdx.map fun (r, k) =>
-    if flagged k then r.setObjVal! "person" (toJson (other ((r.getObjValAs? Nat "person").toOption.getD 0))) else r
-  { g with incomes := incomes, raw := g.raw.setObjVal! "incomes" (Json.arr raws2.toArray) }
+    if flagged k then r.setObjVal! TaxKernel.K.«person».name (toJson (other ((r.getObjValAs? Nat "person").toOption.getD 0))) else r
+  { g with incomes := incomes, raw := g.raw.setObjVal! TaxKernel.K.«incomes».name (Json.arr raws2.toArray) }
 
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with route := fun g => m.route (rewrite g),

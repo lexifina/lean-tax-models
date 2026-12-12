@@ -1,5 +1,5 @@
 import json,pathlib
-C=pathlib.Path(".") / 'global/loopholes/cover';G=C.parent.parent;d=G/'americas/us/lean';ops=[]
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover';G=C.parent.parent;d=G/'americas/us/lean';ops=[]
 for pre in ('','UsGlobal/Y2026/Pit/'):
  p=d/pre/'TaxCode/Individual/Household.lean'
  ops.append({'path':str(p),'reps':[['  otherIncome : Int := 0','  otherIncome : Int := 0\n  netRentalIncome : Int := 0       -- IRC 32(i)(2)(C): net rents and royalties\n  netPassiveIncome : Int := 0      -- IRC 32(i)(2)(E): passive income outside the other categories']]})

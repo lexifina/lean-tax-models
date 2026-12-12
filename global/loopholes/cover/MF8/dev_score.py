@@ -2,7 +2,7 @@
 import sys
 sys.dont_write_bytecode = True
 import copy, fcntl, gzip, hashlib, json, pathlib, subprocess
-C = pathlib.Path(".") / 'global/loopholes/cover'
+C = pathlib.Path.home() / 'cmp20/global/loopholes/cover'
 G = C.parents[1]
 W = C / 'MF8'
 M = json.loads((C / 'data/meta.json').read_text())
@@ -31,7 +31,7 @@ def stats(rows, out):
             'not_levied_heading': sum(any((x.get('oecd') if isinstance(x, dict) else x) == code for x in o.get('notLevied', [])) for code, o in zip(codes, out)),
             'not_modelled_heading': sum(any((x.get('oecd') if isinstance(x, dict) else x) == code for x in o.get('notModelled', [])) for code, o in zip(codes, out)),
             'error_outputs': sum('error' in o for o in out),
-            'grade_c_note_rows': sum(any(('incomplete' in s or 'grade-C' in s) for s in o.get('unsupported', [])) for o in out)}
+            'grade_c_note_rows': sum(any(('grade C' in s or 'grade-C' in s) for s in o.get('unsupported', [])) for o in out)}
 
 def main():
     results, evidence = [], []

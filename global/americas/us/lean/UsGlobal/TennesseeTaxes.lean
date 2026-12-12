@@ -1,10 +1,12 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tennessee: franchise and excise, business tax, sales and use, recordation and selected excises on stated amounts
 (usb3b, 30 Nov 2026)
 
-Official text read (each read through its archived copy of the
+Official text read (tn.gov refuses direct requests from our hosts; each read through its an archived copy of the
 official Department of Revenue page or manual, which quotes and cites the statute):
 - Franchise & Excise Tax Manual, June 2025 (tn.gov/content/dam/tn/revenue/documents/tax_manuals/june-2025/
   Frachise-Excise-Tax-Manual.pdf): "The franchise tax rate is 25 cents per $100, or .25% of a taxpayer's net worth"
@@ -66,27 +68,32 @@ def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
 def yearOk (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
 
 /-- The object under `k`: household first, then the line's top level, then the company record. -/
-def input (g : CanonGlobal) (k : String) : Option Json :=
+def inputByName (g : CanonGlobal) (k : String) : Option Json :=
   if has g.household.raw k then some (g.household.raw.getObjValD k)
   else if has g.raw k then some (g.raw.getObjValD k)
   else
-    let c := g.raw.getObjValD "company"
+    let c := g.raw.getObjValD TaxKernel.K.«company».name
     if has c k then some (c.getObjValD k) else none
+
+/-- `inputByName` on a declared key of kind `object` (kind-checked; `inputByName` is for keys computed at run time). -/
+def input (g : CanonGlobal) (key : TaxKernel.InputKey) (_h : key.kind ∈ TaxKernel.objKinds := by decide) :
+    Option Json :=
+  inputByName g key.name
 
 /-! ## Franchise and excise taxes (company `tnFae`) -/
 
 /-- § 67-4-2012(i): for tax years ending on or after December 31, 2025, the sales factor only. Applied when both
 `tnSales` and `totalSales` are stated; otherwise the stated amounts are taken as already apportioned. -/
 def apportion (o : Json) (x : Int) : Int :=
-  if has o "tnSales" && has o "totalSales" && intField o "totalSales" > 0 then
-    divR .halfUp (x * pos (intField o "tnSales")) (intField o "totalSales")
+  if TaxKernel.K.«tnSales».has o && TaxKernel.K.«totalSales».has o && TaxKernel.K.«totalSales».int o > 0 then
+    divR .halfUp (x * pos (TaxKernel.K.«tnSales».int o)) (TaxKernel.K.«totalSales».int o)
   else x
 
 /-- Excise tax base: apportioned net earnings less the loss carryover (§ 67-4-2006(c), 15 years), then the standard
 deduction of the lesser of the net earnings and $50,000 (Public Chapter 377 (2023); it cannot create a loss). -/
 def exciseBase (o : Json) : Int :=
-  let ne := apportion o (intField o "netEarnings")
-  let afterLoss := ne - min (pos (intField o "nolCarryforward")) (pos ne)
+  let ne := apportion o (TaxKernel.K.«netEarnings».int o)
+  let afterLoss := ne - min (pos (TaxKernel.K.«nolCarryforward».int o)) (pos ne)
   pos (afterLoss - min 50000 (pos afterLoss))
 
 /-- § 67-4-2007(a): 6.5 percent. -/
@@ -99,20 +106,20 @@ def franchiseTax (netWorth : Int) : Int := max 100 (divR .halfUp (pos netWorth *
 `entityType` "FONCE" states the entity form and family ownership; the activity test is checked on
 `passiveOrFarmIncomePct` (at least 66.67 %). -/
 def exempt (o : Json) : Bool :=
-  let t := strField o "entityType"
+  let t := TaxKernel.K.«entityType».str o
   ["soleProprietor", "generalPartnership", "sole_proprietor", "general_partnership"].contains t ||
-    (t == "FONCE" && intField o "passiveOrFarmIncomePct" 100 * 100 ≥ 6667)
+    (t == "FONCE" && TaxKernel.K.«passiveOrFarmIncomePct».int o 100 * 100 ≥ 6667)
 
 /-- § 67-4-2109(b): $4,500 per qualified job when the investment is at least $500,000 and the jobs reach the tier
 minimum (25 in tiers 1-2, 20 in tier 3, 10 in tier 4). -/
 def jobCredit (o : Json) : Int :=
-  let jobs := pos (intField o "newQualifiedJobs")
-  let tier := intField o "jtcTier" 1
+  let jobs := pos (TaxKernel.K.«newQualifiedJobs».int o)
+  let tier := TaxKernel.K.«jtcTier».int o 1
   let minJobs : Int := if tier ≥ 4 then 10 else if tier == 3 then 20 else 25
-  if jobs ≥ minJobs && intField o "capitalInvestment" ≥ 500000 then 4500 * jobs else 0
+  if jobs ≥ minJobs && TaxKernel.K.«capitalInvestment».int o ≥ 500000 then 4500 * jobs else 0
 
 def faeCharges (g : CanonGlobal) : List Charge :=
-  match input g "tnFae" with
+  match input g TaxKernel.K.«tnFae» with
   | none => []
   | some o =>
     if !yearOk g then [] else
@@ -122,14 +129,14 @@ def faeCharges (g : CanonGlobal) : List Charge :=
         (statute := s!"Tenn. Code Ann. §§ 67-4-2004 (general partnerships and sole proprietorships not taxable), 67-4-2008(a) (FONCE: 95 % family owned, 66.67 % passive investment income or farming); {tag}")]
     else
     let ex := exciseTax (exciseBase o)
-    let fr := if has o "netWorth" || has o "apportionedNetWorth" then
-      franchiseTax (if has o "netWorth" then apportion o (intField o "netWorth") else intField o "apportionedNetWorth")
+    let fr := if TaxKernel.K.«netWorth».has o || TaxKernel.K.«apportionedNetWorth».has o then
+      franchiseTax (if TaxKernel.K.«netWorth».has o then apportion o (TaxKernel.K.«netWorth».int o) else TaxKernel.K.«apportionedNetWorth».int o)
       else 100
     let combined := ex + fr
-    let imc := min (divR .halfUp (combined * 50) 100) (divR .halfUp (pos (intField o "industrialMachineryPurchases")) 100)
+    let imc := min (divR .halfUp (combined * 50) 100) (divR .halfUp (pos (TaxKernel.K.«industrialMachineryPurchases».int o)) 100)
     let jtc := min (divR .halfUp (combined * 50) 100) (jobCredit o)
     let cr := min combined (imc + jtc)
-    [charge .cit "Tennessee excise tax" (apportion o (intField o "netEarnings")) (fun _ => exciseBase o) exciseTax
+    [charge .cit "Tennessee excise tax" (apportion o (TaxKernel.K.«netEarnings».int o)) (fun _ => exciseBase o) exciseTax
         (level := .state)
         (statute := s!"Tenn. Code Ann. § 67-4-2007(a) (6.5 %), § 67-4-2006(c) (loss carryover), standard deduction lesser of net earnings or $50,000 (Pub. Ch. 377 (2023)), § 67-4-2012(i) (single sales factor); {tag}"),
      flatCharge .wealth "Tennessee franchise tax" fr (level := .state)
@@ -155,8 +162,8 @@ def bizRates (cls : String) : Int × Int :=
 at least $22 (§ 67-4-714(a)); Classification 5A at least $450 and at most $1,500. Classification 1E wholesale is
 1/32 of 1 % (0.0003125). -/
 def bizTax (cls : String) (o : Json) : Int :=
-  let r := pos (intField o "retailGross") + (if cls == "4" || cls == "5A" || cls == "5B" then pos (intField o "grossIncome") else 0)
-  let w := pos (intField o "wholesaleGross")
+  let r := pos (TaxKernel.K.«retailGross».int o) + (if cls == "4" || cls == "5A" || cls == "5B" then pos (TaxKernel.K.«grossIncome».int o) else 0)
+  let w := pos (TaxKernel.K.«wholesaleGross».int o)
   let total := r + w
   if total < 100000 then 0 else
   let (rr, wr) := bizRates cls
@@ -165,16 +172,16 @@ def bizTax (cls : String) (o : Json) : Int :=
   if cls == "5A" then min 1500 (max 450 raw) else max 22 raw
 
 def bizCharges (g : CanonGlobal) : List Charge :=
-  match input g "tnBusinessTax" with
+  match input g TaxKernel.K.«tnBusinessTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let cls := strField o "classification" (strField o "businessClass")
+    let cls := TaxKernel.K.«classification».str o (TaxKernel.K.«businessClass».str o)
     if (bizRates cls) == (0, 0) then [] else
     let t := bizTax cls o
     let st := s!"Tenn. Code Ann. § 67-4-709 (classification {cls}), § 67-4-712(d) (receipts below $100,000 in the jurisdiction exempt), § 67-4-714(a) (minimum $22; 5A $450 to $1,500); {g.year}"
     [flatCharge .goodsOther "Tennessee business tax (county, § 67-4-704)" t (level := .local) (statute := st)]
-    ++ (if boolField o "inMunicipality" then
+    ++ (if TaxKernel.K.«inMunicipality».bool o then
       [flatCharge .goodsOther "Tennessee business tax (municipal, § 67-4-705)" t (level := .local) (statute := st)] else [])
 
 /-! ## Sales and use tax (household `tnSalesUse`) -/
@@ -182,12 +189,12 @@ def bizCharges (g : CanonGlobal) : List Charge :=
 def bpOf (x r : Int) : Int := divR .halfUp (pos x * r) BP
 
 def salesCharges (g : CanonGlobal) : List Charge :=
-  match input g "tnSalesUse" with
+  match input g TaxKernel.K.«tnSalesUse» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let loc := intField o "localRateBp"
-    let hasLoc := has o "localRateBp"
+    let loc := TaxKernel.K.«localRateBp».int o
+    let hasLoc := TaxKernel.K.«localRateBp».has o
     let st := s!"{g.year}"
     let line := fun (k name : String) (r : Int) (lr : Int) (cite : String) =>
       if !has o k then [] else
@@ -202,7 +209,7 @@ def salesCharges (g : CanonGlobal) : List Charge :=
       if !has o k then [] else
       [charge .salesTax s!"Tennessee sales and use tax ({name}, exempt)" (pos (intField o k)) id (fun _ => 0)
         (level := .state) (statute := s!"Tenn. Code Ann. {cite}: exempt; {st}")]
-    let singles := (arr (o.getObjValD "singleArticles")).map (fun p => match p with | .num n => numToInt n | _ => 0)
+    let singles := (arr (o.getObjValD TaxKernel.K.«singleArticles».name)).map (fun p => match p with | .num n => numToInt n | _ => 0)
     line "general" "general rate" 700 localGen "§ 67-6-202(a) (7 %)"
     ++ line "outOfStatePurchases" "use tax" 700 localGen "§ 67-6-203(a) (use tax at the sales tax rate)"
     ++ line "groceries" "food and food ingredients" 400 localGen "§ 67-6-228(a) (4 %)"
@@ -214,7 +221,7 @@ def salesCharges (g : CanonGlobal) : List Charge :=
     ++ zero "prescriptionDrugs" "prescription drugs" "§ 67-6-320(a)"
     ++ zero "residentialElectricity" "residential energy" "§ 67-6-334(b)"
     ++ zero "industrialMachinery" "industrial machinery" "§ 67-6-206(a)"
-    ++ (if boolField o "qualifiedFarmer" then zero "farmEquipment" "farm equipment and machinery" "§ 67-6-207(a)"
+    ++ (if TaxKernel.K.«qualifiedFarmer».bool o then zero "farmEquipment" "farm equipment and machinery" "§ 67-6-207(a)"
         else line "farmEquipment" "farm equipment, purchaser not a qualified farmer" 700 localGen "§ 67-6-202(a)")
     ++ (singles.zipIdx.flatMap fun (p, i) =>
       let p := pos p
@@ -229,16 +236,16 @@ def salesCharges (g : CanonGlobal) : List Charge :=
 /-! ## Realty transfer and mortgage taxes (household `tnRecordation`) -/
 
 def recordationCharges (g : CanonGlobal) : List Charge :=
-  match input g "tnRecordation" with
+  match input g TaxKernel.K.«tnRecordation» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    (if !has o "transferValue" then [] else
-      [charge .transactions "Tennessee realty transfer tax" (pos (intField o "transferValue")) id
+    (if !TaxKernel.K.«transferValue».has o then [] else
+      [charge .transactions "Tennessee realty transfer tax" (pos (TaxKernel.K.«transferValue».int o)) id
         (fun x => divR .halfUp (x * 37) 10000) (level := .state)
         (statute := s!"Tenn. Code Ann. § 67-4-409(a): $0.37 per $100 of the consideration or value; {g.year}")])
-    ++ (if !has o "mortgageDebt" then [] else
-      [charge .transactions "Tennessee mortgage (indebtedness) tax" (pos (intField o "mortgageDebt"))
+    ++ (if !TaxKernel.K.«mortgageDebt».has o then [] else
+      [charge .transactions "Tennessee mortgage (indebtedness) tax" (pos (TaxKernel.K.«mortgageDebt».int o))
         (fun x => pos (x - 2000)) (fun x => divR .halfUp (x * 115) 100000) (level := .state)
         (statute := s!"Tenn. Code Ann. § 67-4-409(b): $0.115 per $100 of indebtedness, the first $2,000 exempt; {g.year}")])
 
@@ -275,7 +282,7 @@ def fuels : List (String × String × Int × String) :=
    ("cngGallonEquivalents", "compressed natural gas tax", 210, "§ 67-3-1101: $0.21 per gallon equivalent (5.66 lbs)")]
 
 def exciseCharges (g : CanonGlobal) : List Charge :=
-  match input g "tnExcise" with
+  match input g TaxKernel.K.«tnExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
@@ -326,14 +333,14 @@ private def tnBool (j : Json) (k : String) (d : Bool := false) : Bool :=
 Returns `none` when neither a known Davidson district nor an explicit rate is supplied (Tennessee has no statewide
 property tax rate, Tenn. Code Ann. § 67-5-510). -/
 def tnPropRate (j : Json) : Option (Int × Int × String) :=
-  if has j "taxRatePer100000" && intField j "taxRatePer100000" > 0 then
-    some (intField j "taxRatePer100000", 100000, "supplied local rate per $100")
-  else if has j "taxRateBp" && intField j "taxRateBp" > 0 then
-    some (intField j "taxRateBp", BP, "supplied local taxRateBp")
-  else if has j "millage" && intField j "millage" > 0 then
-    some (intField j "millage", 1000, "supplied local millage")
+  if TaxKernel.K.«taxRatePer100000».has j && TaxKernel.K.«taxRatePer100000».int j > 0 then
+    some (TaxKernel.K.«taxRatePer100000».int j, 100000, "supplied local rate per $100")
+  else if TaxKernel.K.«taxRateBp».has j && TaxKernel.K.«taxRateBp».int j > 0 then
+    some (TaxKernel.K.«taxRateBp».int j, BP, "supplied local taxRateBp")
+  else if TaxKernel.K.«millage».has j && TaxKernel.K.«millage».int j > 0 then
+    some (TaxKernel.K.«millage».int j, 1000, "supplied local millage")
   else
-    let reg := strField j "region"
+    let reg := TaxKernel.K.«region».str j
     if reg == "TN-Davidson-USD" then
       some (2814, 100000, "Metro Davidson USD $2.814/$100 (BL2026-1378 §§ 1-2)")
     else if reg == "TN-Davidson-GSD" then
@@ -343,22 +350,22 @@ def tnPropRate (j : Json) : Option (Int × Int × String) :=
 /-- Household prior-year / total income from all sources for §§ 67-5-702, -703, -705 eligibility. -/
 def tnPropIncome (g : CanonGlobal) : Int :=
   let h := g.household.raw
-  if has h "priorYearIncome" then pos (intField h "priorYearIncome")
+  if TaxKernel.K.«priorYearIncome».has h then pos (TaxKernel.K.«priorYearIncome».int h)
   else
-    let base := if g.household.gross > 0 then g.household.gross else pos (intField h "wages")
-    base + pos (intField h "socialSecurity") + pos (intField h "otherIncome")
+    let base := if g.household.gross > 0 then g.household.gross else pos (TaxKernel.K.«wages».int h)
+    base + pos (TaxKernel.K.«socialSecurity».int h) + pos (TaxKernel.K.«otherIncome».int h)
 
 /-- Oldest adult age in the household (supports both `adults[].age` and top-level household `age`). -/
 def tnMaxAge (g : CanonGlobal) : Int :=
   let aMax := g.household.adults.foldl (fun acc a => max acc (a.age : Int)) 0
-  max aMax (intField g.household.raw "age")
+  max aMax (TaxKernel.K.«age».int g.household.raw)
 
 /-- 2026 Greenbelt present-use tax and optional rollback recapture for a qualifying Tennessee tract.
 Returns `(useTax, marketTax, rollbackTax, rollbackYears, qualified)`. -/
 def tnGreenbeltCalc (j : Json) (rNum rDen : Int) : Int × Int × Int × Nat × Bool :=
-  let mv := pos (intField j "value")
-  let acres := pos (intField j "acres")
-  let gbKind := strField j "greenbeltKind" "agricultural"
+  let mv := pos (TaxKernel.K.«value».int j)
+  let acres := pos (TaxKernel.K.«acres».int j)
+  let gbKind := TaxKernel.K.«greenbeltKind».str j "agricultural"
   let minAcres : Int := if gbKind == "openSpace" then 3 else 15
   let qualified := acres ≥ minAcres && mv > 0
   let assessedMkt := divR .halfUp (mv * 25) 100
@@ -368,11 +375,11 @@ def tnGreenbeltCalc (j : Json) (rNum rDen : Int) : Int × Int × Int × Nat × B
     let excessAcres := acres - qualAcres
     let excessMv := if acres > 0 && excessAcres > 0 then divR .halfUp (mv * excessAcres) acres else 0
     let qualUseVal :=
-      if has j "useValue" then
-        let uv := pos (intField j "useValue")
+      if TaxKernel.K.«useValue».has j then
+        let uv := pos (TaxKernel.K.«useValue».int j)
         if acres > 3000 then divR .halfUp (uv * 3000) acres else uv
-      else if has j "useValuePerAcre" then
-        pos (intField j "useValuePerAcre") * qualAcres
+      else if TaxKernel.K.«useValuePerAcre».has j then
+        pos (TaxKernel.K.«useValuePerAcre».int j) * qualAcres
       else mv - excessMv
     let effVal := min mv (qualUseVal + excessMv)
     let assessedUse := divR .halfUp (effVal * 25) 100
@@ -399,38 +406,38 @@ def tnReliefCredit (mv rNum rDen grossTax hhIncome age : Int) (disabled disabled
 /-- 2026 Local-option Senior Property Tax Freeze credit (§ 67-5-705): caps tax at `baseTax` for age 65+ principal
 residence within the county's 2026 income limit ($63,470 Davidson County local option; $38,470 statutory minimum). -/
 def tnFreezeCredit (j : Json) (grossTax hhIncome age : Int) (primaryRes : Bool) : Int :=
-  if !primaryRes || age < 65 || !has j "baseTax" then 0 else
-  let reg := strField j "region"
+  if !primaryRes || age < 65 || !TaxKernel.K.«baseTax».has j then 0 else
+  let reg := TaxKernel.K.«region».str j
   let lim : Int :=
-    if has j "freezeIncomeLimit" && intField j "freezeIncomeLimit" > 0 then intField j "freezeIncomeLimit"
+    if TaxKernel.K.«freezeIncomeLimit».has j && TaxKernel.K.«freezeIncomeLimit».int j > 0 then TaxKernel.K.«freezeIncomeLimit».int j
     else if reg == "TN-Davidson-GSD" || reg == "TN-Davidson-USD" then 63470
     else 38470
-  if hhIncome ≤ lim then pos (grossTax - pos (intField j "baseTax")) else 0
+  if hhIncome ≤ lim then pos (grossTax - pos (TaxKernel.K.«baseTax».int j)) else 0
 
 def tnPropertyCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-  let topA := arr (g.raw.getObjValD "assets")
-  let hhA := arr (g.household.raw.getObjValD "assets")
+  let topA := arr (g.raw.getObjValD TaxKernel.K.«assets».name)
+  let hhA := arr (g.household.raw.getObjValD TaxKernel.K.«assets».name)
   let assets := if topA.isEmpty then hhA else topA
   let hhIncome := tnPropIncome g
   let age := tnMaxAge g
   let hhDisabled := tnBool g.household.raw "disabled"
   let hhVet := tnBool g.household.raw "disabledVeteran"
   assets.flatMap fun j =>
-    let st := strField j "propertyState" (strField g.household.raw "usState")
-    let isReal := strField j "kind" == "realEstate" || tnBool j "greenbelt"
+    let st := TaxKernel.K.«propertyState».str j (TaxKernel.K.«usState».str g.household.raw)
+    let isReal := TaxKernel.K.«kind».str j == "realEstate" || tnBool j "greenbelt"
     if st != "TN" || !isReal then [] else
-    let hasSpecial := tnBool j "greenbelt" || tnBool j "rollback" || has j "baseTax" ||
+    let hasSpecial := tnBool j "greenbelt" || tnBool j "rollback" || TaxKernel.K.«baseTax».has j ||
       tnBool j "taxFreeze" || tnBool j "taxRelief" || tnBool j "disabled" || tnBool j "disabledVeteran"
     -- Never interfere with States.tnMetroKnown (assessmentValue without special property relief/freeze/greenbelt keys).
-    if has j "assessmentValue" && !hasSpecial then [] else
+    if TaxKernel.K.«assessmentValue».has j && !hasSpecial then [] else
     match tnPropRate j with
     | none => []
     | some (rNum, rDen, rateLabel) =>
       if tnBool j "greenbelt" || tnBool j "rollback" then
         let (useTax, mktTax, rbTax, rbYears, qual) := tnGreenbeltCalc j rNum rDen
-        let mv := pos (intField j "value")
-        let ev := s!"TN Greenbelt asset {strField j "id" "1"}"
+        let mv := pos (TaxKernel.K.«value».int j)
+        let ev := s!"TN Greenbelt asset {TaxKernel.K.«id».str j "1"}"
         if tnBool j "rollback" && qual then
           [charge .propertyRecurrent "Tennessee Greenbelt rollback tax" (pos (mktTax - useTax)) id
             (fun _ => rbTax) (event := ev) (level := .local)
@@ -441,7 +448,7 @@ def tnPropertyCharges (g : CanonGlobal) : List Charge :=
             (statute := s!"Tenn. Code Ann. §§ 67-5-1003(3), 67-5-1004, 67-5-1005 to 67-5-1007 (2026): Greenbelt present-use valuation at 25% farm assessment ratio, 3,000-acre cap ({rateLabel})")]
         else []
       else
-        let mv := pos (intField j "value")
+        let mv := pos (TaxKernel.K.«value».int j)
         if mv ≤ 0 then [] else
         let primaryRes := tnBool j "primaryResidence" true
         let disabled := hhDisabled || tnBool j "disabled"
@@ -452,9 +459,9 @@ def tnPropertyCharges (g : CanonGlobal) : List Charge :=
         let afterFreeze := pos (grossTax - freezeCr)
         let reliefCr := tnReliefCredit mv rNum rDen afterFreeze hhIncome age disabled vet primaryRes
         if freezeCr == 0 && reliefCr == 0 && !tnBool j "taxRelief" && !tnBool j "taxFreeze" then [] else
-        let ev := s!"TN residential property {strField j "id" "1"}"
+        let ev := s!"TN residential property {TaxKernel.K.«id».str j "1"}"
         let baseCharge :=
-          if has j "assessmentValue" then []
+          if TaxKernel.K.«assessmentValue».has j then []
           else [charge .propertyRecurrent "Tennessee residential property tax" mv (fun _ => assessed)
             (fun _ => grossTax) (event := ev) (level := .local)
             (statute := s!"Tenn. Const. Art. II, § 28; Tenn. Code Ann. § 67-5-801 (2026): 25% residential assessment ratio ({rateLabel})")]
@@ -478,6 +485,7 @@ def tnPropertyFamily : Family :=
     run := fun _ g _ => tnPropertyCharges g }
 
 -- 2026 hand-checked property guards
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (tnGreenbeltCalc (Json.mkObj [("acres", toJson (50 : Int)), ("value", toJson (500000 : Int)), ("useValue", toJson (100000 : Int))]) 2782 100000).1 == 696
 #guard (tnGreenbeltCalc (Json.mkObj [("acres", toJson (50 : Int)), ("value", toJson (500000 : Int)), ("useValue", toJson (100000 : Int)), ("rollback", toJson true)]) 2782 100000).2.2.1 == 8346
 #guard tnReliefCredit 250000 2782 100000 1739 28000 70 false false true == 234
@@ -502,19 +510,19 @@ USD per vehicle; military/disabled exemptions not modelled). Guarded strictly to
 -/
 
 private def tnWheelObj (g : CanonGlobal) : Json :=
-  match input g "tnWheelTax" with
+  match input g TaxKernel.K.«tnWheelTax» with
   | some o => o
   | none =>
-    if has g.household.raw "registeredVehicles" then g.household.raw
+    if TaxKernel.K.«registeredVehicles».has g.household.raw then g.household.raw
     else g.raw
 
 def tnWheelTaxRate (o : Json) : Option (Int × String) :=
-  if has o "wheelTaxRate" && intField o "wheelTaxRate" > 0 then
-    some (intField o "wheelTaxRate", "stated county wheel tax rate")
+  if TaxKernel.K.«wheelTaxRate».has o && TaxKernel.K.«wheelTaxRate».int o > 0 then
+    some (TaxKernel.K.«wheelTaxRate».int o, "stated county wheel tax rate")
   else
-    let cty := (strField o "county").toLower
+    let cty := (TaxKernel.K.«county».str o).toLower
     if cty == "davidson" || cty == "davidson county" || cty == "nashville" || cty == "metro nashville" then
-      let vc := (strField o "vehicleClass").toLower
+      let vc := (TaxKernel.K.«vehicleClass».str o).toLower
       let isComm := tnBool o "commercial" || vc == "commercial" || vc == "commercial_freight"
       if isComm then some (66, "Davidson County commercial wheel tax ($66/vehicle)")
       else some (55, "Davidson County passenger/motorcycle wheel tax ($55/vehicle)")
@@ -524,13 +532,13 @@ def tnWheelTaxCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let o := tnWheelObj g
   let st :=
-    let s1 := strField o "usState"
+    let s1 := TaxKernel.K.«usState».str o
     if s1 != "" then s1
     else
-      let s2 := strField g.household.raw "usState"
-      if s2 != "" then s2 else strField g.raw "usState"
-  if st != "TN" && !has g.household.raw "tnWheelTax" && !has g.raw "tnWheelTax" then [] else
-  let n := pos (intField o "registeredVehicles")
+      let s2 := TaxKernel.K.«usState».str g.household.raw
+      if s2 != "" then s2 else TaxKernel.K.«usState».str g.raw
+  if st != "TN" && !TaxKernel.K.«tnWheelTax».has g.household.raw && !TaxKernel.K.«tnWheelTax».has g.raw then [] else
+  let n := pos (TaxKernel.K.«registeredVehicles».int o)
   if n ≤ 0 then [] else
   match tnWheelTaxRate o with
   | none => []
@@ -545,6 +553,7 @@ def tnWheelTaxFamily : Family :=
     run := fun _ g _ => tnWheelTaxCharges g }
 
 -- 2026 hand-checked wheel tax guards
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (tnWheelTaxRate (Json.mkObj [("county", toJson "Davidson")])).map Prod.fst == some 55
 #guard (tnWheelTaxRate (Json.mkObj [("county", toJson "Davidson"), ("vehicleClass", toJson "commercial")])).map Prod.fst == some 66
 #guard (tnWheelTaxRate (Json.mkObj [("county", toJson "Knox"), ("wheelTaxRate", toJson (36 : Int))])).map Prod.fst == some 36
@@ -553,6 +562,7 @@ def tnWheelTaxFamily : Family :=
 def families : List Family := [family, tnPropertyFamily, tnWheelTaxFamily]
 
 -- hand figures from the statute
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard exciseTax 450000 == 29250
 #guard franchiseTax 0 == 100
 #guard franchiseTax 4000000 == 10000

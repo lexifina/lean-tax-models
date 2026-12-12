@@ -14,11 +14,11 @@ for banks/insurance/financial institutions under ITA 2023 s. 2(15)).
      URL: `https://bdlaws.minlaw.gov.bd/act-1429/section-51991.html`
      Fetched: 2026-11-28 UTC; SHA256: `1987a16433b5487f758b083046573d0d3f74d46057c47f7a8fc17c389e4c62e1`
    - Original Bangla Gazette (22 June 2023):
-     Held: (pp. 110–111)
+     Held: `global/owners/BD/gazette_source_cycle/ita2023_bangla_20230622.pdf` (pp. 110–111)
      URL: `https://www.dpp.gov.bd/upload_file/gazettes/49182_84425.pdf`
      SHA256: `548be948985991919d9f85bd31a9551664961cecbf578e839b23f42d1e99032e`
    - Consolidated Bengali text (27 Aug 2026):
-     Held
+     Held: `exchange/law/BD/bd_ita2023_bengali_20260827_adj27.pdf`
      SHA256: `76e80c2dc0b0eb08938a464df97eb3eed7ddbfde011dd53b465a7c8277f3f95a`
    - Verbatim Bangla operative words:
      - s. 161(1): "১৬১। (১) কোনো ব্যক্তির কোনো অর্থবর্ষে অগ্রিম কর হিসাবে পরিশোধকৃত অর্থের সমষ্টি যদি
@@ -39,7 +39,7 @@ for banks/insurance/financial institutions under ITA 2023 s. 2(15)).
      "345. (2) In case of any conflict between the Bangla and English Text, the Bangla Text shall prevail."
 
 3. **Income-tax Act, 2023, s. 161 (Authentic English Text Gazette, 16 Oct 2025, p. 10563 — textual conflict)**:
-   - Held
+   - Held: `exchange/law/BD/bd_ita2023_gazette_20251016_adj27.pdf`
      SHA256: `c3b3dc1e2a53d864f2763b4473c2b4a4dde75de12f2ada9d538f31ddeaeb7d51`
    - Verbatim English:
      - s. 161(1): "The Government shall pay simple interest at 10% (ten per cent) per annum on the amount
@@ -64,7 +64,7 @@ for banks/insurance/financial institutions under ITA 2023 s. 2(15)).
 
 5. **Income-tax Act, 2023, s. 331 (Rounding to nearest Taka, half-up at 50 paisa)**:
    - URL: `https://bdlaws.minlaw.gov.bd/act-1429/section-52275.html`
-   - Held
+   - Held: `exchange/law/BD/bd_ita2023_s331_20261128.html`
      SHA256: `b320044314c229ac4b2718c60624d306f3118c7739f83001fcd3f6659a54c499`
    - Verbatim Bangla: "৩৩১। এই আইনের অধীন প্রদেয় অর্থ বা প্রত্যর্পণের পরিমাণ নির্ধারণে, টাকার কোনো
      ভগ্নাংশ ৫০ (পঞ্চাশ) পয়সা বা ততোধিক হইলে উহা ১ (এক) টাকা হিসাবে গণ্য হইবে।"
@@ -334,6 +334,7 @@ def family : Family :=
     run := run }
 
 -- Unit checks (exact statutory arithmetic and edge cases)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard daysFromCivil 1970 1 1 == 0
 #guard daysFromCivil 2027 7 1 - daysFromCivil 2026 7 1 == 365
 #guard daysFromCivil 2028 7 1 - daysFromCivil 2027 7 1 == 366
@@ -351,6 +352,7 @@ def family : Family :=
 #guard interestByMonths 1000000 12 == 100000
 #guard interestByMonths 1000000 24 == 200000
 -- s. 331 half-up rounding at 50 paisa: 1005 * 10% * 1/2 = 50.25 -> 50; 1010 * 10% * 1/2 = 50.50 -> 51
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard interestByMonths 1005 6 == 50
 #guard interestByMonths 1010 6 == 51
 -- ISO date validation
@@ -358,6 +360,7 @@ def family : Family :=
 #guard parseIsoDate "2027-02-29" == none
 #guard parseIsoDate "2027-13-01" == none
 -- Absent advanceTaxPaid emits no charges and no unsupported notes
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (run [] default []).isEmpty
 #guard (unsupported [] default).isEmpty
 

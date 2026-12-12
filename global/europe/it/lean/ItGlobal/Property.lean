@@ -1,14 +1,15 @@
 import ItGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # IT 2025: IMU (4100), Roma
 
-* 4400 Real-estate transfer and stamp duties (DPR 131/1986 Tariffa art. 1 (registro 9 %, 2 % prima casa)): tried not read; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
+* 4400 Real-estate transfer and stamp duties (DPR 131/1986 Tariffa art. 1 (registro 9 %, 2 % prima casa)): tried not read in the P5 pass; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
 
-## IMU, Roma 2025
-Sources (provenance):
+## IMU, Roma 2025 (pass 3)
+Sources (sha256 in `law/SHA256SUMS`, provenance in `law/ARCHIVE_INDEX.tsv`):
 * **L. 27 dicembre 2019 n. 160, art. 1** (normattiva, vigente al 2025-07-01, commi 701-800:
-): c. 740 "Il possesso dell'abitazione principale o assimilata
+  `it/law/l160_2019_art1_c701-800_vig20250701.html`): c. 740 "Il possesso dell'abitazione principale o assimilata
   ... non costituisce presupposto dell'imposta, salvo che si tratti di un'unità abitativa classificata nelle
   categorie catastali A/1, A/8 o A/9"; c. 745 base = "rendite risultanti in catasto, vigenti al 1° gennaio dell'anno
   di imposizione, rivalutate del 5 per cento ... i seguenti moltiplicatori: a) 160 per i fabbricati classificati nel
@@ -18,7 +19,7 @@ Sources (provenance):
   all'1,06 per cento"; c. 755 a further "0,08 per cento" where the commune kept the TASI maggiorazione.
 * **Roma Capitale, Deliberazione dell'Assemblea Capitolina n. 182 del 19-12-2024**, Prospetto aliquote IMU 2025
   (MEF Dipartimento delle Finanze, Regolamenti e aliquote, anno 2025, cc H501, published 24-01-2025:
-): "Abitazione principale di categoria catastale A/1, A/8 e A/9 e relative
+  `it/law/roma_imu_2025_delibera182.pdf`): "Abitazione principale di categoria catastale A/1, A/8 e A/9 e relative
   pertinenze 0,6%"; "Fabbricati appartenenti al gruppo catastale D (esclusa la categoria catastale D/10) 1,06%";
   "Aree fabbricabili 1,14%"; "Altri fabbricati (fabbricati diversi dall'abitazione principale e dai fabbricati
   appartenenti al gruppo catastale D) 1,14%"; "Terreni agricoli 1,06%".
@@ -28,8 +29,8 @@ its `assessed` IMU value, else its market value; `land` an area fabbricabile at 
 Tax rounded down to whole euros.
 
 
-## 4400 Imposta di registro (trasferimenti immobiliari)
-Source: DPR 131/1986 (TU imposta di registro), Tariffa parte I art. 1, normattiva vigente al 2025-07-01.
+## 4400 Imposta di registro (trasferimenti immobiliari) (pass 6)
+Source: DPR 131/1986 (TU imposta di registro), Tariffa parte I art. 1, normattiva vigente al 2025-07-01 (`it/law/tur131_vig20250701_art1_1.txt`).
 * Tariffa I art. 1: "Atti traslativi a titolo oneroso della proprietà di beni immobili in genere ... 9 per cento"; "Se il trasferimento ha per oggetto case di abitazione, ad eccezione di quelle di categoria catastale A1, A8 e A9, ove ricorrano le condizioni di cui alla nota II-bis) 2 per cento"; terreni agricoli to non-farmers "15 per cento"
 * nota II-bis: the 2 % needs residence in the comune and no other home there or bought with the relief (the input's firstHome flag stands for these conditions)
 -/
@@ -70,6 +71,9 @@ def imuCharges (as : List Asset) : List Charge :=
 /-- DPR 131/1986 Tariffa parte I art. 1 (9 %; 2 % prima casa, nota II-bis) -/
 def p6reg : TransferDuty := { name := "Imposta di registro (trasferimenti immobiliari)", sched := Schedule.flat 900, kinds := [.home, .realEstate, .land], firstHomeCap := 1000000000000, firstHomeSched := Schedule.flat 200 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem p6reg_valid : TaxKernel.Global.TransferDuty.wf p6reg = true := by decide
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4100 IMU (Roma)", covers := [.propertyRecurrent],
@@ -82,7 +86,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["IT 4100: IMU L. 160/2019 vigente 2025-07-01; Roma prospetto aliquote 2025 (Delibera AC 182/2024)", "IT 4400 Imposta di registro (trasferimenti immobiliari): normattiva vigente al 2025-07-01 (Tariffa parte I art. 1)"]
+def notes : List String := ["IT 4100: IMU L. 160/2019 vigente 2025-07-01; Roma prospetto aliquote 2025 (Delibera AC 182/2024)", "IT 4400 Imposta di registro (trasferimenti immobiliari): normattiva vigente al 2025-07-01 (Tariffa parte I art. 1, `it/law/tur131_vig20250701_art1_1.txt`) (grade A)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -93,6 +97,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if !g.purchases.isEmpty then ["4400 base: the price (the prezzo-valore rule on cadastral value for homes, L. 266/2005 c. 497, not applied); minimum EUR 1 000 (D.Lgs. 23/2011 art. 10, not read); imposte ipotecaria/catastale EUR 50 + 50; agricultural land 15 %; sales by builders under IVA (registro EUR 200) not separated"] else [])
 
 -- rendita 1 000: 1 000 x 1,05 x 160 = 168 000; x 1,14 % = 1 915,20
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard valoreImu 1000 == 168000
 #guard imuRoma (valoreImu 1000) == 1915
 -- area fabbricabile 100 000 (valore venale): 1 140

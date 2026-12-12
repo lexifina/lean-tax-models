@@ -190,6 +190,7 @@ def p2025 : Params where
   class2Weekly := 350
   statePensionAge := 66
 
+-- provenance: official-example (cited, unverified)
 /-- s. 10(5A) gives £125,140 for 2025-26, the figure HMRC publishes ("additional rate ... over £125,140"). -/
 theorem hrl_2025 : p2025.higherRateLimit = 125140 := by decide
 
@@ -197,6 +198,7 @@ theorem hrl_2025 : p2025.higherRateLimit = 125140 := by decide
 £1,260, the figure on gov.uk/marriage-allowance ("transfer £1,260 of your Personal Allowance"). -/
 def Params.maTransferable (p : Params) : Int :=
   10 * ceilDiv (p.personalAllowance * p.maTransferRate) 100000
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem ma_transferable_2025 : p2025.maTransferable = 1260 := by decide
 
@@ -291,6 +293,7 @@ def p2022 : Params :=
 years 2022-23, and the output says so). -/
 def paramsFor (year : Nat) : Params :=
   if year ≤ 2022 then p2022 else if year = 2023 then p2023 else if year = 2024 then p2024 else p2025
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem hrl_2022 : p2022.higherRateLimit = 150000 := by decide
 theorem hrl_2023 : p2023.higherRateLimit = 125140 := by decide

@@ -1,4 +1,6 @@
 import ChGlobal.Y2026.Cantons
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Switzerland 2026: Canton of Nidwalden (NW) cantonal & communal PIT — Art. 40(1) 2026 indexed tariff and Anhang 1
@@ -13,7 +15,7 @@ tax year 2026.
    - Canonical URL: `https://gesetze.nw.ch/api/de/texts_of_law/521.1`
    - Version: 1468, Beschlussdatum 2025-12-02, in force `2026-01-01`.
    - SHA-256 (held file): `cf8159bdbb0f4f9868feabaadc908a47fe47d9f733dc66d0b84444c839e9eb0d`.
-   - Held Art. 40 excerpt
+   - Held Art. 40 excerpt: `exchange/law/CH/rf_op41_ch_nw_stg_art40.txt`
      (SHA-256: `89f3f426bb50921eacfbdbe469eeb2b00f762e5706bd3619ed1d4e586e220f9b`).
 2. **Anhang 1 zu NG 521.1 (Steuertarif-Tabelle, Art. 40 Abs. 6 StG NW)**
    - Official API URL: `https://gesetze.nw.ch/api/de/versions/1468/annexes` (fetched 2026-12-04; version 1468,
@@ -24,9 +26,9 @@ tax year 2026.
    - Official API URL: `https://gesetze.nw.ch/api/de/texts_of_law/521.11` (fetched 2026-12-04, in force `2026-01-01`;
      SHA-256: `0c94da343b60d7f3df746c5a68c29352c07354944003fbd133ca44bb504e32b3`).
 4. **ESTV official 2026 scales & multipliers (held)**
-   - (confirms NW 2026 18-band tariff and
+   - `global/owners/CH/sources/estv_published_scales2026_0145.json.gz` (confirms NW 2026 18-band tariff and
      1.85 splitting divisor).
-   - (BFS 1509 Stans, 2026: `IncomeRateCanton = 261`,
+   - `jobs/mfx09/estv_simple_rates2026.json.gz` (BFS 1509 Stans, 2026: `IncomeRateCanton = 261`,
      `IncomeRateCity = 235`; combined multiplier 496%).
 
 ## Operative statutory text (2026)
@@ -121,7 +123,7 @@ def nwTicksAnhang1 (b : Int) : Int :=
 
 /-- Optional flag selecting Anhang 1 (2023 table) instead of Art. 40 Abs. 1 (2026 indexed tariff). -/
 def useAnhang1 (g : CanonGlobal) : Bool :=
-  boolField g.raw "chNwAnhang1" || boolField g.household.raw "chNwAnhang1"
+  TaxKernel.K.«chNwAnhang1».bool g.raw || TaxKernel.K.«chNwAnhang1».bool g.household.raw
 
 /-- StG NW Art. 39 Abs. 1 Ziff. 5: single taxpayer strictly over age 65. -/
 def singleOver65 (g : CanonGlobal) : Bool :=
@@ -193,26 +195,31 @@ private def fNwSenior : Facts := { earned := [53000], pillar := true, adults18 :
 
 -- CH_nw40 (wages 120,000 -> earned 107,500): bk 5,375, ins 1,800 -> rein 100,325 -> taxable 100,300
 -- Art. 40(1) 2026: simple 2,457.10 × 4.96 = 12,187.216 -> 12,187 (+ Kopfsteuer 50 = 12,237)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard compute (nwSpec false false) fNw40 == { rein := 100325, taxable := 100300, ticks := 24571000, tax := 12187 }
 -- Anhang 1 (2023): simple 2,486.40 × 4.96 = 12,332.544 -> 12,333 (+ Kopfsteuer 50 = 12,383; +146 vs 2026)
 #guard compute (nwSpec true false) fNw40 == { rein := 100325, taxable := 100300, ticks := 24864000, tax := 12333 }
 
 -- Married, 1 earner (107,500), 2 children under 14: bk 5,375, ins 3,700 + 1,400 = 5,100 -> rein 97,025;
 -- social = 2×6,400 + 2×3,200 = 19,200 -> taxable 77,800; splitting rb = 77,800 × 100 / 185 = 42,054
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard compute (nwSpec false false) fNwM == { rein := 97025, taxable := 77800, ticks := 12927187, tax := 6412 }
 #guard compute (nwSpec true false) fNwM == { rein := 97025, taxable := 77800, ticks := 13373038, tax := 6633 }
 
 -- High income above top bracket (166,000 -> 2.75%): earned 188,800 -> bk 7,000 (cap), ins 1,800 -> taxable 180,000
 -- Art. 40(1) 2026: 45,610,000 + 14,000 × 275 = 49,460,000 -> 4,946.00 × 4.96 = 24,532.16 -> 24,532
 -- Anhang 1 (2023): 44,116,000 + 19,700 × 275 = 49,533,500 -> 4,953.35 × 4.96 = 24,568.616 -> 24,569
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard compute (nwSpec false false) fNwHigh == { rein := 180000, taxable := 180000, ticks := 49460000, tax := 24532 }
 #guard compute (nwSpec true false) fNwHigh == { rein := 180000, taxable := 180000, ticks := 49533500, tax := 24569 }
 
 -- Single over age 65 (Art. 39 Abs. 1 Ziff. 5): earned 53,000 -> bk 2,650, ins 1,800 -> rein 48,550;
 -- Altersabzug = 4,000 - round(48,550 × 0.05) = 4,000 - 2,428 = 1,572 -> taxable 46,900
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard compute (nwSpec false true) fNwSenior == { rein := 48550, taxable := 46900, ticks := 8393000, tax := 4163 }
 
 -- Threshold boundary checks: 11,600 (2026 0%) vs 11,200 (Anhang 1 0%)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nwTicks2026 11600 == 0 && nwTicks2026 11700 == 5000
 #guard nwTicksAnhang1 11200 == 0 && nwTicksAnhang1 11600 == 20000
 

@@ -1,4 +1,6 @@
 import IlTax.Params
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Israel 2025: income tax with credit points, surtax, national and health insurance (employee)
@@ -96,8 +98,8 @@ def parseSex (s : String) : Option Bool :=
 legacy top-level `adult1Sex` / `adult2Sex` keys when `k < 2`. Returns `some true` for female,
 `some false` for male, or `none` if unspecified. -/
 def adultSex? (c : Canon) (k : Nat) : Option Bool :=
-  let a := (arrField c.raw "adults").getD k Lean.Json.null
-  let fromAdult := match a.getObjVal? "sex" with
+  let a := (TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null
+  let fromAdult := match a.getObjVal? TaxKernel.K.«sex».name with
     | .ok (.str s) => parseSex s
     | _ => none
   match fromAdult with
@@ -179,6 +181,7 @@ def out (c : Canon) : Out :=
     (unsupported := unsup)
 
 /- NI ceiling: on 1,000,000 a year (83,333 a month) the employee pays on 50,695 a month only. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (employeeContrib 1000000).1 = (employeeContrib (12 * niCeilingMonth)).1
 /- Two children: (169 + 214) x 12 = 4,596 a year. -/
 #guard 12 * sumInts ((List.range 2).map childAllowance) = 4596

@@ -1,5 +1,6 @@
 import ThGlobal.MF
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
 
 /-! Final Social Security Act section4(1)-(3) status for the represented workforce.
 The root field takes precedence over a nested household field, including unrecognised
@@ -13,17 +14,17 @@ open TaxKernel TaxKernel.Global Lean
 
 def forward (g : CanonGlobal) : CanonGlobal :=
   if g.companyOnly || !(g.year == 2025 || g.year == 2026) then g else
-  match g.raw.getObjVal? "thSsoSection4Category" with
+  match g.raw.getObjVal? TaxKernel.K.«thSsoSection4Category».name with
   | .error _ =>
     -- Keep the declared uniform scope when a concept constructs a separate return.
     let category := (g.household.str? "thSsoSection4Category").getD ""
     if ThTax.section4CategoryExcluded category then
-      { g with raw := g.raw.setObjVal! "thSsoSection4Category" (Json.str category) }
+      { g with raw := g.raw.setObjVal! TaxKernel.K.«thSsoSection4Category».name (Json.str category) }
     else g
   | .ok value =>
-    let h := g.household.raw.setObjVal! "thSsoSection4Category" value
-    let raw := match g.raw.getObjVal? "household" with
-      | .ok _ => g.raw.setObjVal! "household" h
+    let h := g.household.raw.setObjVal! TaxKernel.K.«thSsoSection4Category».name value
+    let raw := match g.raw.getObjVal? TaxKernel.K.«household».name with
+      | .ok _ => g.raw.setObjVal! TaxKernel.K.«household».name h
       | .error _ => g.raw
     { g with household := { g.household with raw := h }, raw }
 

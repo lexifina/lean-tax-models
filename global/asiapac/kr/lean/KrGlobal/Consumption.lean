@@ -1,10 +1,13 @@
 import KrGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # South Korea 2025: value added tax (5111), tobacco consumption tax and its local education tax (5121)
 
-Sources: law.go.kr (국가법령정보센터) texts. The site served the
+Sources: law.go.kr (국가법령정보센터) texts saved in `kr/law/lawgo/` (sha256 in `SHA256SUMS`). The site served the
 current versions (부가가치세법 시행 2026-01-02, 지방세법 시행 2026-07-01); the articles used carry their amendment notes:
 * **부가가치세법 제30조**: "부가가치세의 세율은 10퍼센트로 한다" (unchanged since the 2013 recodification).
 * **제26조 ①** (<개정 … 2024. 12. 31.>, so the 2025 wording): exempt 1. unprocessed food, 2. tap water, 5. medical and
@@ -13,10 +16,10 @@ current versions (부가가치세법 시행 2026-01-02, 지방세법 시행 2026
 * **지방세법 제52조 ① 1. 가.** 담배소비세 "제1종 궐련: 20개비당 1,007원"; **제151조 ① 4.** 지방교육세 "담배소비세액의
   1만분의 4,399".
 Session 10: the 지방세법 version in force from 2025-01-01 (law.go.kr lsiSeq 268065, Law No. 20630,
-found through the site's version list) has the same art. 52 (1) 1. 가.
+`kr/law/lawgo/지방세법_20250101_268065.txt`, found through the site's version list) has the same art. 52 (1) 1. 가.
 (<개정 … 2017. 12. 26.>) and art. 151 (1) 4.; art. 52 (1) is next amended by Law No. 21308 of 2025-12-31, from 2026.
 
-**Vehicle taxes (5200, session 7, kernel `VehicleTax`)**: 지방세법 (law.go.kr):
+**Vehicle taxes (5200, session 7, grade A; kernel `VehicleTax`)**: 지방세법 (law.go.kr):
 * **art. 127 (1) 1** 자동차세 on passenger cars (비영업용): displacement × won per cc by band: up to 1,000 cc 80; up to
   1,600 cc 140; above 1,600 cc 200 (the rate of the band applies to the whole displacement); **(1) 2**: non-commercial
   cars aged 3 years or more: each half-year amount = A/2 - (A/2 × 5/100)(n - 2), n = 차령 (2 ≤ n ≤ 12, older counted as
@@ -35,6 +38,9 @@ def vat : Vat :=
     classOf := fun gd => match gd with
       | .food | .water | .health | .education | .transport | .books | .newspapers | .financial | .insurance | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "부가가치세법 제30조 (10퍼센트), 제26조 ①"
 
@@ -123,8 +129,8 @@ def krDate (date : String) : Bool :=
   | _ => false
 
 def krLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
-  let date := strField raw "date"
-  if date == "" then strField g.raw "date" else date
+  let date := TaxKernel.K.«date».str raw
+  if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def krRate (good : Good) (sub : String) : Option Int :=
   match good, sub with
@@ -141,7 +147,7 @@ def krRate (good : Good) (sub : String) : Option Int :=
 def krDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
   if !krDate date || value < 0 then none else
   do
-    let bp ← krRate good (strField raw "sub")
+    let bp ← krRate good (TaxKernel.K.«sub».str raw)
     some (divR .down (value*bp) (if inclusive then BP+bp else BP))
 
 def krScopedStatute : String := "부가가치세법 제26조/제30조; 시행령 제35조-제38조/제41조; qualified2025domesticVAT; https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=269797&efYd=20250701 ; https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=269547&efYd=20250701"
@@ -150,13 +156,13 @@ def krBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "kr"
 
 def krBasketAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     krDue s.good line (krLineDate line g) s.amount true
 
 def krBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && krDate (strField g.raw "date")
+  g.year == 2025 && krDate (TaxKernel.K.«date».str g.raw)
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
   && (krBasketAmounts g).all (·.isSome)
 
@@ -169,19 +175,19 @@ def krBasket (g : CanonGlobal) : List Charge :=
       (fun _ => isum ((krBasketAmounts g).map (·.getD 0)))
       (event := "basket") (bearer := .consumer) (statute := krScopedStatute)]
 
-def krRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def krRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def krBusinessActive (g : CanonGlobal) : Bool := (krRegime g).startsWith "kr"
 
 def krBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     krDue s.good line (krLineDate line g) s.net false
 
 def krBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  g.year == 2025 && krDate (strField g.raw "date") && krRegime g == "krOrdinary2025"
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  g.year == 2025 && krDate (TaxKernel.K.«date».str g.raw) && krRegime g == "krOrdinary2025"
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (krBusinessAmounts g).all (·.isSome)
 
@@ -223,44 +229,44 @@ def krSimplifiedDue (sector : String) (grossReceipts : Int) : Option Int :=
     else some (divR .down (grossReceipts * effBp) BP)  -- 부가가치세법 제63조 제2항: 공급대가 × 부가가치율 × 10%
 
 def krSimplifiedActive (g : CanonGlobal) : Bool :=
-  let vb := g.raw.getObjValD "vatBusiness"
-  let reg := strField vb "regime"
+  let vb := g.raw.getObjValD TaxKernel.K.«vatBusiness».name
+  let reg := TaxKernel.K.«regime».str vb
   reg == "krSimplified2025" || reg == "krSimplified2026"
 
 def krSimplifiedSector (g : CanonGlobal) : String :=
-  let vb := g.raw.getObjValD "vatBusiness"
-  let s1 := strField vb "sector"
+  let vb := g.raw.getObjValD TaxKernel.K.«vatBusiness».name
+  let s1 := TaxKernel.K.«sector».str vb
   if !s1.isEmpty then s1 else
-  let s2 := strField vb "activityKind"
+  let s2 := TaxKernel.K.«activityKind».str vb
   if !s2.isEmpty then s2 else
-  let hh := g.raw.getObjValD "household"
-  let a0 := (arrField hh "adults").toList.getD 0 Lean.Json.null
-  let s3 := strField a0 "activityKind"
-  if !s3.isEmpty then s3 else strField g.raw "activityKind"
+  let hh := g.raw.getObjValD TaxKernel.K.«household».name
+  let a0 := (TaxKernel.K.«adults».arr hh).toList.getD 0 Lean.Json.null
+  let s3 := TaxKernel.K.«activityKind».str a0
+  if !s3.isEmpty then s3 else TaxKernel.K.«activityKind».str g.raw
 
 def krSimplifiedReady (g : CanonGlobal) : Bool :=
-  let vb := g.raw.getObjValD "vatBusiness"
-  let reg := strField vb "regime"
-  let yrOk := (g.year == 2025 && reg == "krSimplified2025" && boolField vb "sameStatusFull2025")
-           || (g.year == 2026 && reg == "krSimplified2026" && boolField vb "sameStatusFull2026")
-  let gross := intField vb "grossReceipts" (-1)
-  let prior1 := intField vb "priorCalendarGross" (-1)
-  let prior2 := intField vb "secondPriorCalendarGross" (-1)
+  let vb := g.raw.getObjValD TaxKernel.K.«vatBusiness».name
+  let reg := TaxKernel.K.«regime».str vb
+  let yrOk := (g.year == 2025 && reg == "krSimplified2025" && TaxKernel.K.«sameStatusFull2025».bool vb)
+           || (g.year == 2026 && reg == "krSimplified2026" && TaxKernel.K.«sameStatusFull2026».bool vb)
+  let gross := TaxKernel.K.«grossReceipts».int vb (-1)
+  let prior1 := TaxKernel.K.«priorCalendarGross».int vb (-1)
+  let prior2 := TaxKernel.K.«secondPriorCalendarGross».int vb (-1)
   g.entity == .household
   && yrOk
-  && krDateYear g.year (strField g.raw "date")
+  && krDateYear g.year (TaxKernel.K.«date».str g.raw)
   && gross >= 0
   && prior1 >= 0 && prior1 < 104000000           -- 시행령 제109조 제1항: 직전 연도 공급대가 1억4백만원 미만
   && prior2 >= 0 && prior2 < 104000000           -- 법 제62조 제1항: 1~6월 적용기간 기준 전전연도 1억4백만원 미만
-  && boolField vb "individualEntrepreneur"       -- 법 제61조 제1항: 개인사업자
-  && boolField vb "singleDomesticBusiness"       -- 법 제61조 제1항 제1호·제4호
-  && boolField vb "eligibleNonExcluded"          -- 법 제61조 제1항 제2호·제3호, 시행령 제109조 제2항
-  && boolField vb "continuousFullThreeYears"     -- 법 제61조 제2항·제62조 제1항: 계속사업
-  && boolField vb "noElectionRestriction"        -- 법 제70조: 간이과세 포기 제한 없음
-  && boolField vb "noInventoryAdjustment"        -- 법 제64조: 재고납부세액 없음
-  && boolField vb "noCreditsOrInputs"            -- 법 제63조 제3항·제4항, 제46조 제1항: 공제 없음
-  && boolField vb "allReceiptsTaxableDomestic"   -- 법 제63조 제1항: 전액 국내 과세 공급대가
-  && boolField vb "noCorrectedAssessment"        -- 법 제63조 제7항: 결정·경정 없음
+  && TaxKernel.K.«individualEntrepreneur».bool vb       -- 법 제61조 제1항: 개인사업자
+  && TaxKernel.K.«singleDomesticBusiness».bool vb       -- 법 제61조 제1항 제1호·제4호
+  && TaxKernel.K.«eligibleNonExcluded».bool vb          -- 법 제61조 제1항 제2호·제3호, 시행령 제109조 제2항
+  && TaxKernel.K.«continuousFullThreeYears».bool vb     -- 법 제61조 제2항·제62조 제1항: 계속사업
+  && TaxKernel.K.«noElectionRestriction».bool vb        -- 법 제70조: 간이과세 포기 제한 없음
+  && TaxKernel.K.«noInventoryAdjustment».bool vb        -- 법 제64조: 재고납부세액 없음
+  && TaxKernel.K.«noCreditsOrInputs».bool vb            -- 법 제63조 제3항·제4항, 제46조 제1항: 공제 없음
+  && TaxKernel.K.«allReceiptsTaxableDomestic».bool vb   -- 법 제63조 제1항: 전액 국내 과세 공급대가
+  && TaxKernel.K.«noCorrectedAssessment».bool vb        -- 법 제63조 제7항: 결정·경정 없음
   && (krSimplifiedDue (krSimplifiedSector g) gross).isSome
 
 def krSimplifiedStatute (yr : Nat) : String :=
@@ -271,8 +277,8 @@ def krSimplifiedStatute (yr : Nat) : String :=
 
 def krSimplified (g : CanonGlobal) : List Charge :=
   if !krSimplifiedActive g || !krSimplifiedReady g then [] else
-  let vb := g.raw.getObjValD "vatBusiness"
-  let gross := intField vb "grossReceipts" 0
+  let vb := g.raw.getObjValD TaxKernel.K.«vatBusiness».name
+  let gross := TaxKernel.K.«grossReceipts».int vb 0
   let due := (krSimplifiedDue (krSimplifiedSector g) gross).getD 0
   [charge .vat vat.name gross id (fun _ => due)
     (event := "simplified supplies") (bearer := .entity) (statute := krSimplifiedStatute g.year)]
@@ -294,9 +300,9 @@ def notes : List String := ["KR 5111/5121: law.go.kr texts (부가가치세법 c
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if krBasketActive g && !g.consumption.isEmpty && !krBasketReady g then
-    ["5111 incomplete: explicit2025qualifieddomesticproducts and validdate required; imports and unknown/mixed facts unpriced"] else []) ++
+    ["5111 grade C: explicit2025qualifieddomesticproducts and validdate required; imports and unknown/mixed facts unpriced"] else []) ++
   (if krBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !krBusinessReady g then
-    ["5111 incomplete: explicit2025ordinaryregistered domestic status and qualifiedsupplies required; inputs,exports,unknownstatus and invaliddates unpriced"] else []) ++
+    ["5111 grade C: explicit2025ordinaryregistered domestic status and qualifiedsupplies required; inputs,exports,unknownstatus and invaliddates unpriced"] else []) ++
   (if !krBasketActive g && g.consumption.any (fun s => s.good == .food) then ["food taken as unprocessed (exempt, 부가가치세법 제26조 ① 1.); processed food is taxable at 10 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes) then ["개별소비세 on cigarettes (개별소비세법 별표) and 국민건강증진부담금 not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["교통·에너지·환경세 (statutory 475 / 340 won per litre, flexible rates by decree with 2025 temporary cuts), 주행분 자동차세 and 교육세 not modelled"] else [])
@@ -305,6 +311,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ vehicleTaxUnmatched "자동차세" krVehicleTaxes g
   ++ (if g.vehicles.isEmpty then [] else ["자동차세 at the standard rates of 지방세법 art. 127 for non-commercial passenger cars (ordinance surcharge up to 50 % not read; commercial vehicles, vans, trucks not distinguished); 차령 taken as year - first registration + 1 (Enforcement Decree not read); 취득세 on vehicle acquisition not modelled"])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 11000 } == 1000
 #guard vat.embedded { good := .rent, amount := 11000 } == 0
 #guard (tobacco [{ good := .cigarettes, amount := 4500, quantity := 20000 }]).map (·.due) == [1007, 442]
@@ -312,6 +319,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (krAge.map (·.2)).getLast? == some 5000
 #guard (let v : Vehicle := { kind := "car", fuel := .petrol, firstRegYear := 2017, engineCcm := 1089 }
         (krVehicleTaxes.filter (·.computes 2025 v)).map (·.amount 2025 v)) == [99080, 29720]
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let v : Vehicle := { kind := "car", fuel := .petrol, firstRegYear := 2018, engineCcm := 1089 }
         (krVehicleTaxes.filter (·.computes 2026 v)).map (·.amount 2026 v)) == [99080, 29720]
 #guard krSimplifiedDue "retail" 47999999 == some 0
@@ -322,3 +330,22 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard krSimplifiedDue "ordinaryFreight" 120000000 == some 3600000
 
 end KrGlobal.Consumption
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: Gregorian calendar, 2025 is not a leap year; month lengths 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31; dates are YYYY-MM-DD as the input schema documents)
+#guard (KrGlobal.Consumption.krDate "2025-01-31") && !(KrGlobal.Consumption.krDate "2025-01-32")
+#guard (KrGlobal.Consumption.krDate "2025-02-28") && !(KrGlobal.Consumption.krDate "2025-02-29")
+#guard (KrGlobal.Consumption.krDate "2025-03-31") && !(KrGlobal.Consumption.krDate "2025-03-32")
+#guard (KrGlobal.Consumption.krDate "2025-04-30") && !(KrGlobal.Consumption.krDate "2025-04-31")
+#guard (KrGlobal.Consumption.krDate "2025-05-31") && !(KrGlobal.Consumption.krDate "2025-05-32")
+#guard (KrGlobal.Consumption.krDate "2025-06-30") && !(KrGlobal.Consumption.krDate "2025-06-31")
+#guard (KrGlobal.Consumption.krDate "2025-07-31") && !(KrGlobal.Consumption.krDate "2025-07-32")
+#guard (KrGlobal.Consumption.krDate "2025-08-31") && !(KrGlobal.Consumption.krDate "2025-08-32")
+#guard (KrGlobal.Consumption.krDate "2025-09-30") && !(KrGlobal.Consumption.krDate "2025-09-31")
+#guard (KrGlobal.Consumption.krDate "2025-10-31") && !(KrGlobal.Consumption.krDate "2025-10-32")
+#guard (KrGlobal.Consumption.krDate "2025-11-30") && !(KrGlobal.Consumption.krDate "2025-11-31")
+#guard (KrGlobal.Consumption.krDate "2025-12-31") && !(KrGlobal.Consumption.krDate "2025-12-32")
+-- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
+#guard !(KrGlobal.Consumption.krDate "2025-13-01") && !(KrGlobal.Consumption.krDate "2025-01-00")
+-- B1 helper tests: end

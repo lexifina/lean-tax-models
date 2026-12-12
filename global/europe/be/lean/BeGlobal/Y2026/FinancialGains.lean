@@ -1,7 +1,9 @@
 import BeGlobal.Y2026.Pit.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Belgium, income2026: ordinary financial gains under CIR92 art90(9)(c).
-Official originals, dates, hashes and every condition
+Official originals, dates, hashes and every condition: owners/BE/FINANCIAL_GAIN_SOURCES.json.
 The flags attest the classification, net annual basis and separate-assessment comparison;
 the module does not derive those facts from an undifferentiated capitalGains amount.
 -/
@@ -73,7 +75,7 @@ art. 171: «2° au taux de 10 % ... e) les plus-values visées à l'article
 «Première tranche exonérée ... 10.000». Art. 466 excludes this charge
 from the ordinary communal surcharge base. Official held sources, version
 2026-04-06 (CIR92) and 2026-08-03 (SPF AI2027), URLs and SHA256 in
-The narrow profile fixes the
+owners/BE/FINANCIAL_GAIN_SOURCES.json. The narrow profile fixes the
 separate-versus-progressive comparison by requiring no other income.
 2025 has no corresponding general listed-share gain tax. -/
 def ordinaryListedGainReady (g : CanonGlobal) : Bool :=
@@ -88,7 +90,7 @@ def ordinaryListedGainReady (g : CanonGlobal) : Bool :=
   else
     match g.disposals with
     | [d] =>
-      let j := (arrField g.raw "disposals").getD 0 Json.null
+      let j := (TaxKernel.K.«disposals».arr g.raw).getD 0 Json.null
       d.kind == .listedShares && d.person == 0 &&
         0 <= d.stakeBp && d.stakeBp < 2000 &&
         0 <= d.cost && d.costs == 0 && 0 <= d.proceeds &&
@@ -101,11 +103,11 @@ def ordinaryListedGainReady (g : CanonGlobal) : Bool :=
         0 <= d.gain && (d.gain <= 10000 || d.gain >= 30000 ||
           (g.household.bool? "beFinancialGainSeparateAssessmentConfirmed").getD false) &&
         (d.acquiredYear == 2026 ||
-          dateYear? (strField j "acquiredDate") == some 2026 ||
-          dateYear? (strField j "purchaseDate") == some 2026) &&
-        dateYear? (strField j "date") == some 2026 &&
-        !boolField j "professional" && !boolField j "speculative" &&
-        !boolField j "buyerRelated"
+          dateYear? (TaxKernel.K.«acquiredDate».str j) == some 2026 ||
+          dateYear? (TaxKernel.K.«purchaseDate».str j) == some 2026) &&
+        dateYear? (TaxKernel.K.«date».str j) == some 2026 &&
+        !TaxKernel.K.«professional».bool j && !TaxKernel.K.«speculative».bool j &&
+        !TaxKernel.K.«buyerRelated».bool j
     | _ => false
 
 def ordinaryListedGainFamily : Family :=
@@ -119,7 +121,7 @@ def ordinaryListedGainFamily : Family :=
           [charge .pit "Impôt fédéral sur plus-value d'actions cotées"
             taxable id (fun b => (b + 5) / 10)
             (event := "disposal 1")
-            (statute := "CIR92arts90al1(9c),92§1a,96/2al1(2),102§1,171(2e),466;income2026;listed shares acquired and sold in2026;indexedAI2027allowanceEUR10000;separate10percent;nootherincome;Fisconet/AI2027 official sources")]
+            (statute := "CIR92arts90al1(9c),92§1a,96/2al1(2),102§1,171(2e),466;income2026;listed shares acquired and sold in2026;indexedAI2027allowanceEUR10000;separate10percent;nootherincome;Fisconet/AI2027 official sources owners/BE/FINANCIAL_GAIN_SOURCES.json")]
         | _ => [] }
 
 /-- CDTD arts. 184 § 1er, 185 § 2/1, 187/1 (Justel mise à jour 01.06.2026):
@@ -130,7 +132,7 @@ def longTermSavingsTaxFamily : Family :=
     covers := [.pit],
     run := fun _ g _ =>
       if g.year != 2026 || g.entity != .household then [] else
-      let base := intField g.raw "beLongTermSavingsTaxBase"
+      let base := TaxKernel.K.«beLongTermSavingsTaxBase».int g.raw
       if base <= 0 || !g.household.adults.any (fun a => a.age >= 60) then [] else
         [charge .pit "Taxe sur l'épargne à long terme (épargne-pension)"
           base id (fun b => (b * 8 + 50) / 100)

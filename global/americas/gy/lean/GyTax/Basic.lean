@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Guyana: income tax of a resident individual and the employee's NIS contribution, year of income 2025
 
-Sources (Global law holds no tax law for Guyana):
+Sources (files in `gy/law/`; Global law holds no tax law for Guyana):
 * Income Tax Act Cap. 81:01, Laws of Guyana L.R.O. 1/2012 (Ministry of Legal Affairs, mola.gov.gy volume 14 PDF,
   `ITA_cap81-01_mola.pdf`), as amended by the Acts on parliament.gov.gy (scanned gazette copies, OCR checked by eye):
   - Income Tax (Amendment) Act 2025 (No. 2 of 2025, Official Gazette 6 February 2025) s. 1: "deemed to have come into
@@ -26,7 +27,7 @@ Sources (Global law holds no tax law for Guyana):
 * National Insurance and Social Security Act Cap. 36:01 (mola.gov.gy, L.R.O. 1/2012), Collection of Contributions
   Regulations reg. 17(1): the contribution is "a percentage determined by actuarial calculations and approved by the
   Board" (not printed in the law). Rates from the National Insurance Scheme's own page (official secondary,
-  nis.org.gy/information_on_contributions, read 2026-11-20): "a 5.6% deduction from
+  nis.org.gy/information_on_contributions, read 2026-11-20 from the laptop; the build server gets HTTP 406): "a 5.6% deduction from
   the Employee's pay", "ceiling of $280,000.00 per month", effective January 2020; compulsory "between the ages of
   sixteen (16) and sixty- (60) years".
 -/
@@ -36,6 +37,9 @@ open TaxKernel
 
 /-- s. 36 (25 % up to 3,120,000 of chargeable income) and s. 36A (35 % on the excess), graduated reading. -/
 def sched : Schedule := Schedule.ofList [(0, 2500), (3120000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 /-- s. 20(1)(a): the greater of 1,560,000 and one third of total income. -/
 def basicDeduction (total : Int) : Int := max 1560000 (total / 3)
@@ -100,10 +104,12 @@ def out (c : Canon) : Out :=
       "life and medical insurance premiums (s. 16(1)(l)) not modelled", "wages assumed paid evenly over 12 months (NIS ceiling is monthly)"])
 
 def country : Country := { code := "GY", name := "Guyana (Income Tax Act Cap. 81:01 as amended 2025)", currency := "GYD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- s. 36: 780,000 at the 3,120,000 threshold; one third of income overtakes 1,560,000 at 4,680,000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 3120000 = 780000
 #guard sched.tax Rule.unitDown 4120000 = 1130000
 #guard basicDeduction 4680000 = 1560000

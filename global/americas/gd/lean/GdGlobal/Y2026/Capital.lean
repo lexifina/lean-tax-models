@@ -14,6 +14,7 @@ open TaxKernel TaxKernel.Global AmerCommon GdGlobal
 
 def capF26 : Family := GdGlobal.Capital.capF
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard capF26.name == GdGlobal.Capital.capF.name
 #guard (capF26.run [] { id := "g", household := { id := "g" } } []).length == 0
 

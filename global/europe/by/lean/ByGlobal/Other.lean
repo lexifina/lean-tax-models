@@ -2,18 +2,18 @@ import ByGlobal.Pit
 import TaxKernel.Global2
 
 /-!
-# BY 2025: Other family not reached (incomplete)
+# BY 2025: Other family not reached (grade C)
 
-* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
+* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read in the P7 pass; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
 * 6000 Other taxes (none recorded by the registry): tried registry row: no other notable tax; no provision read; would unlock: a statement in the statute or the tax authority's list of taxes for 2025
 
-* **5200 triage**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed; national vs municipal frame to be recorded with the act
+* **5200 triage (pass 7)**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed (R1 Europe pass 7); national vs municipal frame to be recorded with the act
 
-* **6000 triage**: minor: no other national tax recorded by the registry; to confirm against the country's list of taxes
+* **6000 triage (pass 7)**: minor: no other national tax recorded by the registry; to confirm against the country's list of taxes
 
 
-## 5200 Транспортный налог (kernel 2.4.0)
-Source: Налоговый кодекс Республики Беларусь, Особенная часть, pravo.by via copy of 2025-06-14.
+## 5200 Транспортный налог (pass 11, kernel 2.4.0, grade A)
+Source: Налоговый кодекс Республики Беларусь, Особенная часть, pravo.by via the Internet Archive 2025-06-14 (`by/law/pravo_tc_sp_wb20250614.txt`).
 * ст. 307-2: the object is a vehicle registered with the State Automobile Inspection; not objects: vehicles made no later than 1991, and M1 cars driven only by an electric motor to 31 December 2025
 * ст. 307-4: the base is the number of vehicles; ст. 307-5 п. 1, приложение 27: annual rates in roubles by permitted maximum mass
 * приложение 27 п. 2.1 (individuals): up to 1,5 t 70, to 1,75 t 92, to 2 t 116, to 2,25 t 138, to 2,5 t 161, to 3 t 183, above 3 t 253; п. 1.1 (organisations): up to 1 t 183, to 2 t 237, to 3 t 289, above 3 t 368
@@ -39,21 +39,22 @@ def p11byVeh (company : Bool) : List VehicleTax :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5200 Транспортный налог (11)", covers := [.useOfGoods],
+  [{ name := "5200 Транспортный налог (pass 11)", covers := [.useOfGoods],
      run := fun args g prev =>
        vehicleTaxCharges (p11byVeh (g.entity == .company)) g (firstOnly := true) }]
 
 def absent : List Absent :=
   [{ oecd := .other, why := "6000: Налоговый кодекс Республики Беларусь (Общая часть, 19.12.2002 № 166-З) ст. 7–10 и Особенная часть (29.12.2009 № 71-З) гл. 14–44 (2025 и 2026): исчерпывающий перечень республиканских и местных налогов и сборов относится к разделам 1000–5000" }]
 
-def notes : List String := ["BY 5200 Транспортный налог pravo.by via copy of 2025-06-14"]
+def notes : List String := ["BY 5200 Транспортный налог pass 11: pravo.by via the Internet Archive 2025-06-14 (`by/law/pravo_tc_sp_wb20250614.txt`) (grade A)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !(vehicleTaxUnknown "Транспортный налог" (p11byVeh (g.entity == .company)) g).isEmpty then ["5200 Транспортный налог: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
+  (if !(vehicleTaxUnknown "Транспортный налог" (p11byVeh (g.entity == .company)) g).isEmpty then ["5200 Транспортный налог: a vehicle lacks an attribute the rate needs (grade C)"] else [])
   ++ (if !g.vehicles.isEmpty then ["5200 транспортный налог: massKg is read as the permitted maximum mass (разрешенная максимальная масса); the 50 % / 75 % rates for veterans and disabled persons (ст. 307-5 п. 2, 3) are not applied"] else [])
   ++ (if !g.vehicles.isEmpty then ["5200 транспортный налог: a vehicle on the Council of Ministers' high-comfort list (ст. 307-7 п. 11) is taxed at the plain rate (increase not applied)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p11amt (p11byVeh false) { kind := "car", fuel := .petrol, massKg := 1850, firstRegYear := 2018 } == 116
 #guard p11amt (p11byVeh false) { kind := "car", fuel := .petrol, massKg := 1500, firstRegYear := 2018 } == 70
 #guard p11amt (p11byVeh false) { kind := "car", fuel := .diesel, massKg := 3100, firstRegYear := 2018 } == 253

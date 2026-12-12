@@ -1,4 +1,7 @@
 import EeGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # EE 2025 & 2026: employer social contributions (2200) and payroll taxes (3000)
@@ -25,7 +28,7 @@ Sources:
 * Töötuskindlustuse seadus (TKindlS, `rt_tkindls_106072023111.xml`, `rt_tkindls_103062025005.xml`) §§ 3 (2) p. 3,
   40 (1) p. 1-2, 41, 42 (1) p. 2, 42 (3) ("ümardatakse sendi täpsusega") and VV määrus RT I 24.09.2024, 4
   (`reg_124092024004.xml`) § 1 (2): "Tööandja töötuskindlustusmakse määr aastatel 2025–2028 on 0,8 protsenti".
-* Rounding to integer EUR output: Maksukorralduse seadus (MKS) § 97 ("Tasumisele kuuluv
+* Rounding to integer EUR output: Maksukorralduse seadus (MKS, `europe/ee/law/mks_wb20250804.txt`) § 97 ("Tasumisele kuuluv
   maksusumma ... ümardatakse sendi täpsusega") and TKindlS § 42 (3) compute tax to the cent; conversion to whole-euro `Int`
   uses half-up rounding (`Rule.mode := .halfUp`, matching `EeTax.euros c = divR .halfUp c 100`) on both 2025 and 2026 keys
   (e.g. 2025 floor 9 840 × 33 % = 3 247,20 -> 3 247 EUR; 2026 floor 10 632 × 33 % = 3 508,56 -> 3 509 EUR).
@@ -35,7 +38,13 @@ namespace EeGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Sotsiaalmaks", sched := Schedule.flat 3300, ceiling := -1, round := { mode := .halfUp } }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { name := "Töötuskindlustusmakse (tööandja)", sched := Schedule.flat 80, ceiling := -1, round := { mode := .halfUp } }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "Sotsiaalmaksuseadus § 7 (1): 33 %; MKS § 97 (.halfUp to whole EUR)"),
@@ -49,15 +58,15 @@ def kuumaarAnnual (y : Nat) : Int := 12 * kuumaarMonthly y
 
 /-- Extract adult `i`'s JSON object from `g.household.raw` if present. -/
 def adultJsonAt (g : CanonGlobal) (i : Nat) : Lean.Json :=
-  match g.household.raw.getObjVal? "adults" with
+  match g.household.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr arr) => if h : i < arr.size then arr[i] else Lean.Json.null
   | _ => Lean.Json.null
 
 /-- SMS § 2 (3) p. 3: months worked in the year (`1..12`) from `adults[i].monthsWorked` (else `household.monthsWorked`);
 absent or ≤ 0 defaults to 12 full months. -/
 def monthsWorkedOf (g : CanonGlobal) (i : Nat) : Int :=
-  let mAdult := intField (adultJsonAt g i) "monthsWorked" 0
-  let mHh := intField g.household.raw "monthsWorked" 0
+  let mAdult := TaxKernel.K.«monthsWorked».int (adultJsonAt g i) 0
+  let mHh := TaxKernel.K.«monthsWorked».int g.household.raw 0
   let m := if 0 < mAdult then mAdult else mHh
   if 1 ≤ m && m ≤ 12 then m else 12
 
@@ -78,9 +87,9 @@ Per-adult p. 6 inputs attest to actual status in all modelled wage months: pensi
 a social-security treaty or EU coordination, or partial/absent work ability determined under the Work Ability Allowance Act. -/
 def noMinObligation (g : CanonGlobal) (adultIdx : Nat) : Bool :=
   let facts := adultJsonAt g adultIdx
-  boolField g.household.raw "boardMember"
-    || boolField facts "employerSmsStatePensionRecipient"
-    || boolField facts "employerSmsReducedWorkAbility"
+  TaxKernel.K.«boardMember».bool g.household.raw
+    || TaxKernel.K.«employerSmsStatePensionRecipient».bool facts
+    || TaxKernel.K.«employerSmsReducedWorkAbility».bool facts
     || g.household.children.any (·.age < 3)
     || (g.household.children.filter (·.age < 19)).length ≥ 3
 
@@ -96,7 +105,7 @@ def uiStatute : String := "TKindlS §§ 40 (1), 41, 42 (1) p. 2, 42 (3) (.halfUp
 def householdChargesAt (yMin : Nat) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   let y := max yMin g.year
-  let bm := boolField g.household.raw "boardMember"
+  let bm := TaxKernel.K.«boardMember».bool g.household.raw
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     let baseFn := fun w =>
       if noMinObligation g i then w else
@@ -142,16 +151,19 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) then ["social tax minimum obligation (SMS § 2 (2)-(4)): m × kuumäär applied (monthsWorked 1..12 or monthlyWages, default 12; existing boardMember and child exceptions); p. 6 status from adult employerSmsStatePensionRecipient or employerSmsReducedWorkAbility across wage months; changes of status, mid-month day proration (§ 2 (3)), students and shortened hours not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 16500
 #guard c0.amount 200000 == 66000
 #guard c1.amount 50000 == 400
 #guard c1.amount 200000 == 1600
 -- Half-up rounding (MKS § 97, TKindlS § 42 (3), EeTax.euros): 2025 floor 9 840 × 33 % = 3 247,20 -> 3 247; 2026 floor 10 632 × 33 % = 3 508,56 -> 3 509; UI on 443 = 3,54 -> 4
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount (kuumaarAnnual 2025) == 3247
 #guard c0.amount (kuumaarAnnual 2026) == 3509
 #guard c0.amount (max (kuumaarAnnual 2025) 443) + c1.amount 443 == 3251
 #guard c0.amount (max (kuumaarAnnual 2026) 443) + c1.amount 443 == 3513
 -- SMS § 2 (3) proportional months: 6 months -> 6 × 820 = 4 920 (1 623,60 -> 1 624 EUR) in 2025; 6 × 886 = 5 316 (1 754,28 -> 1 754 EUR) in 2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount (6 * kuumaarMonthly 2025) == 1624
 #guard c0.amount (6 * kuumaarMonthly 2026) == 1754
 

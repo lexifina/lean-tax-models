@@ -1,12 +1,13 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Myanmar: income tax on salary, fiscal year 2025-26 (1 April 2025 - 31 March 2026)
 
 Access tier B. Global law's Myanmar corpus holds the Constitution and three other acts, not the Income Tax Law (1974)
-nor the yearly Union Tax Law. The amounts below are the Internal Revenue Department's own
+nor the yearly Union Tax Law; mlis.gov.mm did not answer. The amounts below are the Internal Revenue Department's own
 page "တစ်ဦးချင်းပုဂ္ဂိုလ်" (individuals, https://www.ird.gov.mm/tax-knowledge/taxes/individual, saved as
-2026-11-20; official secondary), which cites the provisions:
+`mm/law/ird_ind.html` 2026-11-20; official secondary), which cites the provisions:
 * Union Tax Law 2025 s. 19 (က): salary income up to 4,800,000 kyat a year ("လစာဝင်ငွေ (၄၈) သိန်းထိ") is exempt.
 * s. 19 (ဂ): above that, the total income less the Income Tax Law s. 6 reliefs is taxed by bands: 1-2,000,000 0 %;
   2,000,001-10,000,000 5 %; 10,000,001-30,000,000 10 %; 30,000,001-50,000,000 15 %; 50,000,001-70,000,000 20 %;
@@ -28,6 +29,9 @@ open TaxKernel
 def sched : Schedule := Schedule.ofList [(0, 0), (2000000, 500), (10000000, 1000), (30000000, 1500),
   (50000000, 2000), (70000000, 2500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 def salaryExempt : Int := 4800000
 def basicRelief (total : Int) : Int := min (divR .down (2000 * pos total) BP) 10000000
 def spouseRelief : Int := 1000000
@@ -35,11 +39,11 @@ def childRelief : Int := 500000
 
 /-- UTL 2025/2026 s. 19(a): “လစာမှ နှစ်တစ်နှစ်အတွင်း ဝင်ငွေကျပ်ငွေ ၄၈ သိန်းအထိ”
 (MMK 4,800,000 annual salary per individual); s. 19(b)-(c) taxes salary above that limit.
-Original official PDFs: (6/2025, effective 2025-04-01,
+Original official PDFs: owners/MM/utl2025_burmese.pdf (6/2025, effective 2025-04-01,
 SHA256 5be17ba4b4fdeede41c2a8f1110ae415921f9ef406d1026f012ee1ecb373289c),
-(18/2026, effective 2026-04-01,
+y2026/research/src/mm/r4/utl2026.pdf (18/2026, effective 2026-04-01,
 SHA256 7633e46e26dc6d59147ccbe3264d6a8ff40908b524ee0160f4d6df2af35c29d3).
-URLs and publication dates-/
+URLs and publication dates: owners/MM/SOURCES.md. -/
 def salaryTax (salary : Int) (spouse : Bool) (kids : Nat) : Int × Int :=
   if salary ≤ salaryExempt then (0, 0) else
   let ti := pos (salary - basicRelief salary - (if spouse then spouseRelief else 0) - childRelief * kids)
@@ -50,7 +54,7 @@ Canonical selfEmployment is net profit; interest is received income. Only unmarr
 in multi-adult cases, wages and business must belong to different adults, and household
 interest requires a single adult.
 Special regimes, further relief and interest expenses are not computed; explicit contrary
-facts exclude this path. Sources: and INTEREST_REVIEW.md. -/
+facts exclude this path. Sources: global/owners/MM/SOURCES.md and INTEREST_REVIEW.md. -/
 def ordinaryBusinessScope (c : Canon) : Bool :=
   (c.year == 2025 || c.year == 2026)
   && (c.adults.all (fun a => a.selfEmployment == 0) || !(c.bool? "mmSpecialBusinessTreatment" |>.getD false))
@@ -72,7 +76,7 @@ def ordinaryBusinessScope (c : Canon) : Bool :=
 
 /-- ITL s. 8(b): salary is assessed separately from professional/business income.
 Only the uncapped basic-relief case with no stated exceptional facts is computed.
-Sources and remaining limitations-/
+Sources and remaining limitations: global/owners/MM/MIXED_INCOME_REVIEW.md. -/
 def mixedBusinessScope (c : Canon) : Bool :=
   (c.year == 2025 || c.year == 2026)
   && !(c.bool? "mmSpecialBusinessTreatment" |>.getD false)
@@ -101,7 +105,7 @@ def adultNonresident (c : Canon) (i : Nat) : Bool :=
 
 /-- Partial salary result for two unmarried adults without dependants or other income.
 The non-resident adult's income tax is uncomputed. ITL s. 4(b), UTL ss. 19 and 24;
-conditions and sources-/
+conditions and sources: global/owners/MM/NONRESIDENT_SALARY_REVIEW.md. -/
 def twoAdultNonresidentSalary (c : Canon) : Bool :=
   (c.year == 2025 || c.year == 2026) && c.adults.length == 2
   && !c.married && c.children.isEmpty
@@ -111,7 +115,7 @@ def twoAdultNonresidentSalary (c : Canon) : Bool :=
   && c.charitable == 0 && c.pensionContributions == 0
   && (adultNonresident c 0 || adultNonresident c 1)
 
-/-- 2026-11-30: Union Taxation Law 2025 s. 24(b) (official English text held, the 2024 Law has
+/-- 2026-11-30: Union Taxation Law 2025 s. 24(b) (official English text held, `mm/law/mm_utl2025.pdf`; the 2024 Law has
 the same words): "If a foreigner is a non-resident, the reliefs under sections 6 and 6A of the Income Tax Law shall not be
 deducted. In the case of income under the salary head, the income tax shall be levied on total income at the tax rates in
 subsection (c) of section 19 of this Law." One explicitly non-resident adult whose `nationality` is stated and is not
@@ -248,18 +252,22 @@ def country26 : Country :=
   { code := "MM", name := "Myanmar (FY 2026-27)", currency := "MMK", year := "2026",
     compute := out26, computeWith := fun _ c => out26 c }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (country26.computeWith [] { id := "t", adults := [{ age := 40, wages := 2400000 }] }).employeeSocial = 48000
 #guard (country26.computeWith [] { id := "t", adults := [{ age := 40, wages := 4800000 }] }).employeeSocial = 72000
 #guard (country.computeWith [] { id := "t", adults := [{ age := 40, wages := 4800000 }] }).employeeSocial = 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employeeSsb 2400000 = 48000
 #guard employeeSsb 3600000 = 72000
 #guard employeeSsb 4800000 = 72000
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- The s. 19 (က) exemption is all-or-nothing: one kyat of salary above 4,800,000 brings tax on everything above the
    reliefs and the zero band (a notch of 92,000 kyat for a single person). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (salaryTax 4800000 false 0).1 = 0
 #guard (salaryTax 4800001 false 0).1 = 92000
 

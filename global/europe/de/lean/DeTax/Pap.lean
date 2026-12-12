@@ -4,7 +4,7 @@ import DeTax.Tariff
 # The BMF's Programmablaufplan (PAP) for the Lohnsteuer 2025, as executable Lean
 
 Source: the BMF's XML pseudo-code `Lohnsteuer2025.xml` (bmf-steuerrechner.de, "XML-Pseudocodes", file header
-"Stand: 2025-09-17", ITZBund Berlin; local copy), which the BMF publishes so that
+"Stand: 2025-09-17", ITZBund Berlin; local copy `refs/bmf/Lohnsteuer2025.xml`), which the BMF publishes so that
 programs reproduce its calculator exactly: "Um Rundungsfehlern beim Einsatz von Gleitkommazahlen ... zu vermeiden, wird
 der Einsatz einer Klasse für numerisches Rechnen empfohlen (BigDecimal)".
 

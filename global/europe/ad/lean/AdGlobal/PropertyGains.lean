@@ -1,4 +1,6 @@
 import AdGlobal.SavingsRecords
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Ordinary direct AD property disposals, national2025/2026. IRPF27bis and
 additional9: documented acquisition value plus eligible additions less tax-deducted
@@ -29,10 +31,10 @@ def dateOf (s : String) : Option CivilDate :=
   | _ => none
 
 def saleDate (g : CanonGlobal) (j : Json) : Option CivilDate :=
-  dateOf (strField j "date" (strField g.raw "date"))
+  dateOf (TaxKernel.K.«date».str j (TaxKernel.K.«date».str g.raw))
 
 def datesKnown (g : CanonGlobal) (j : Json) : Bool :=
-  match dateOf (strField j "acquired"), saleDate g j with
+  match dateOf (TaxKernel.K.«acquired».str j), saleDate g j with
   | some a, some d =>
     d.year == g.year && dateValue a <= dateValue d && !(a.month == 2 && a.day == 29)
   | _,_ => false
@@ -70,14 +72,14 @@ def optionalWhole (j : Json) (k : String) : Bool :=
   | _ => AdTax.relativeWhole j k true
 
 def ordinaryPlace (j : Json) : Bool :=
-  SavingsRecords.optionalBool j "foreign" && !boolField j "foreign" &&
-  (match j.getObjVal? "country" with
+  SavingsRecords.optionalBool j "foreign" && !TaxKernel.K.«foreign».bool j &&
+  (match j.getObjVal? TaxKernel.K.«country».name with
    | .error _ => true
    | .ok (.str s) => s == "AD"
    | _ => false)
 
 def ordinaryClass (j : Json) : Bool :=
-  match j.getObjVal? "adPropertyGainClass" with
+  match j.getObjVal? TaxKernel.K.«adPropertyGainClass».name with
   | .error _ => true
   | .ok (.str s) => s == "ordinary"
   | _ => false
@@ -86,16 +88,16 @@ def ordinaryClass (j : Json) : Bool :=
 does not decide connected valuation or gift/inheritance/charity treatment. -/
 def nativeFactsKnown (j : Json) : Bool :=
   ["buyerConnected", "donatedToCharity"].all (SavingsRecords.optionalBool j) &&
-  !boolField j "buyerConnected" && !boolField j "donatedToCharity" &&
-  (match j.getObjVal? "acquiredBy" with
+  !TaxKernel.K.«buyerConnected».bool j && !TaxKernel.K.«donatedToCharity».bool j &&
+  (match j.getObjVal? TaxKernel.K.«acquiredBy».name with
    | .error _ => true
    | .ok (.str s) => s == "" || s == "purchase"
    | _ => false)
 
 def basis (x : Disposal) (j : Json) : Int :=
-  x.cost + intField j "adPropertyCapitalAdditions" - intField j "adPropertyTaxDepreciation"
+  x.cost + TaxKernel.K.«adPropertyCapitalAdditions».int j - TaxKernel.K.«adPropertyTaxDepreciation».int j
 
-def realValue (x : Disposal) (j : Json) : Int := intField j "adPropertyRealValue" x.proceeds
+def realValue (x : Disposal) (j : Json) : Int := TaxKernel.K.«adPropertyRealValue».int j x.proceeds
 
 def known (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Bool :=
   x.kind.isRealEstate && ordinaryPlace j && ordinaryClass j && nativeFactsKnown j && datesKnown g j &&
@@ -105,11 +107,11 @@ def known (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Bool :=
   x.costs == 0 && x.indexBp == 10000 && basis x j >= 0
 
 def items (g : CanonGlobal) : List (Disposal × Json) :=
-  g.disposals.zipIdx.map fun (x,i) => (x, (arrField g.raw "disposals").getD i Json.null)
+  g.disposals.zipIdx.map fun (x,i) => (x, (TaxKernel.K.«disposals».arr g.raw).getD i Json.null)
 
 def amounts (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Int × Int :=
   if !known g c x j then (0,0) else
-  let a := (dateOf (strField j "acquired")).getD default
+  let a := (dateOf (TaxKernel.K.«acquired».str j)).getD default
   let d := (saleDate g j).getD default
   let gain := pos (realValue x j - basis x j)
   (gain * coefficient a d, gain * surchargeRate a d)
@@ -121,7 +123,7 @@ def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
     let xs := (items g).filter fun (x,_) => x.person == i
     Json.mkObj [("gainC", toJson (isum (xs.map fun (x,j) => (amounts g c x j).1))),
       ("surchargeC", toJson (isum (xs.map fun (x,j) => (amounts g c x j).2)))]
-  { c with raw := c.raw.setObjVal! "_adPropertyGainsC" (Json.arr projected.toArray) }
+  { c with raw := c.raw.setObjVal! TaxKernel.K.«_adPropertyGainsC».name (Json.arr projected.toArray) }
 
 def unknown (m : GlobalModel) (g : CanonGlobal) : List String :=
   if !SavingsRecords.current g || g.entity == .company then [] else

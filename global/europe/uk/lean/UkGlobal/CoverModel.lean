@@ -12,6 +12,7 @@ open TaxKernel TaxKernel.Global Lean
 def unlessF (f : Family) (p : CanonGlobal → Bool) (alt : List String → CanonGlobal → List Charge → List Charge) :
     Family :=
   { f with run := fun args g prev => if p g then alt args g prev else f.run args g prev }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem unlessF_off (f : Family) (p : CanonGlobal → Bool)
     (alt : List String → CanonGlobal → List Charge → List Charge) (args : List String) (g : CanonGlobal)

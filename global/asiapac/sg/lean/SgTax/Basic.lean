@@ -1,11 +1,14 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Singapore: income tax of resident individuals, Year of Assessment 2026 (income year 2025), and CPF
 
-Access tier B. The Income Tax Act 1947 and the CPF Act are published on Singapore Statutes Online, and Global law's Singapore corpus is
+Access tier B. The Income Tax Act 1947 and the CPF Act are published on Singapore Statutes Online, which answers 403
+to scripts (not bypassed; the Internet Archive copies were offline on 2026-11-20), and Global law's Singapore corpus is
 empty. Every amount is therefore IRAS's or the CPF Board's own published table (official secondary; pages saved in
-fetched 2026-11-20):
+`sg/law/`, sha256 in `SHA256SUMS`, fetched 2026-11-20):
 * IRAS "Individual Income Tax rates" (iras_rates.html), "From YA 2024 onwards": "First $20,000 0 ... Next $10,000 2 ...
   Next $10,000 3.50 ... Next $40,000 7 ... Next $40,000 11.5 ... 15 ... 18 ... 19 ... 19.5 ... 20 ... Next $180,000 22
   ... Next $500,000 23 ... In excess of $1,000,000 24"; cumulative column 200 / 550 / 3,350 / 7,950 / 13,950 / 21,150 /
@@ -38,7 +41,11 @@ def sched : Schedule := Schedule.ofList [(0, 0), (20000, 200), (30000, 350), (40
   (120000, 1500), (160000, 1800), (200000, 1900), (240000, 1950), (280000, 2000), (320000, 2200),
   (500000, 2300), (1000000, 2400)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /- IRAS's printed "Gross Tax Payable" column equals the band sums (in cents of tax ticks: dollars x BP). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [(30000, 200), (40000, 550), (80000, 3350), (120000, 7950), (160000, 13950), (200000, 21150),
   (240000, 28750), (280000, 36550), (320000, 44550), (500000, 84150), (1000000, 199150)].all
   fun (t, base) => sched.ticks t = base * BP
@@ -76,7 +83,7 @@ def cpfAnnual (age : Nat) (wages : Int) : Int :=
   else 12 * divR .down (r * min wages (12 * owCeiling)) (12 * BP)
 
 /-- CPF Act 1953 First Schedule; CPF Board Table 1 from 1 January 2025,
-
+held world/B03-asia-east-se/sg/law/cpf_rates_2025.pdf,
 SHA256 9e4f1b61d69da62752d8b074fab16ad3b503700c5230edfc6752c8a453b50ce0, official URL
 https://www.cpf.gov.sg/content/dam/web/employer/employer-obligations/documents/CPFContributionRatesTable_1Jan2025.pdf.
 "Employer’s share = Total contribution - Employee’s share"; total is
@@ -99,7 +106,7 @@ def employerCpfAnnual (age : Nat) (wages : Int) : Int :=
   pos (total - cpfAnnual age wages)
 
 /-- CPF Act 1953 First Schedule; CPF Board, How much CPF contributions
-to pay, updated 19 October 2026,
+to pay, updated 19 October 2026, held owners/SG/cpf_employer_20261126.html,
 SHA256 496f5486dd5a841366e9c63147027835362a654fd2f2e5bacdf90fd6b60d6e84,
 https://www.cpf.gov.sg/employer/employer-obligations/how-much-cpf-contributions-to-pay:
 "New contribution rates apply from the first day of the month after the
@@ -111,20 +118,20 @@ whole-year age alone does not determine the birthday boundary. The existing annu
 calculation annualises twelve equal ordinary-wage months at this snapshot rate;
 it does not simulate a calendar-year birthday transition. -/
 def cpfTimingKnown (c : Canon) (i : Nat) : Bool :=
-  let birth := intField ((arrField c.raw "adults").getD i Lean.Json.null) "cpfBirthMonth"
-  let birthYear := intField ((arrField c.raw "adults").getD i Lean.Json.null) "cpfBirthYear"
-  let paid := intField c.raw "cpfContributionMonth"
+  let birth := intField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "cpfBirthMonth"
+  let birthYear := intField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "cpfBirthYear"
+  let paid := intField c.raw TaxKernel.K.«cpfContributionMonth».name
   -- CPF Act First Schedule: a birthday before this year resolves the contribution band.
-  boolField ((arrField c.raw "adults").getD i Lean.Json.null) "sgAgeAttainedBeforeYear" ||
+  boolField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "sgAgeAttainedBeforeYear" ||
   decide (1 ≤ birth ∧ birth ≤ 12 ∧ 1 ≤ paid ∧ paid ≤ 12 ∧ 0 < birthYear ∧ birthYear ≤ 2025)
 
 def cpfAgeForMonth (c : Canon) (i : Nat) (a : Adult) : Nat :=
-  let birth := intField ((arrField c.raw "adults").getD i Lean.Json.null) "cpfBirthMonth"
-  let birthYear := intField ((arrField c.raw "adults").getD i Lean.Json.null) "cpfBirthYear"
-  let paid := intField c.raw "cpfContributionMonth"
+  let birth := intField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "cpfBirthMonth"
+  let birthYear := intField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "cpfBirthYear"
+  let paid := intField c.raw TaxKernel.K.«cpfContributionMonth».name
   -- CPF Act First Schedule; CPF Board 19 Oct 2026: "from the first day of the month after"
   -- the 55th, 60th, 65th or 70th birthday. A birthday before January uses the next band.
-  if boolField ((arrField c.raw "adults").getD i Lean.Json.null) "sgAgeAttainedBeforeYear" then
+  if boolField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "sgAgeAttainedBeforeYear" then
     a.age + 1
   else if cpfTimingKnown c i then
     let birthdayAge := (2025 - birthYear).toNat
@@ -144,9 +151,9 @@ net of refunds, excluding special medical/overseas contribution arrangements.
 The entered amount is total employer CPF paid; the existing ordinary-wage model
 computes its compulsory share. It is separate from cash CPF wages. -/
 def employerCpfTaxable (c : Canon) (i : Nat) (a : Adult) : Int :=
-  let j := (arrField c.raw "adults").getD i Lean.Json.null
-  let paid := pos (intField j "employerPensionContribution")
-  let compulsory := if boolField j "foreigner" then 0
+  let j := (arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null
+  let paid := pos (intField j TaxKernel.K.«employerPensionContribution».name)
+  let compulsory := if boolField j TaxKernel.K.«foreigner».name then 0
     else employerCpfAnnual (cpfAgeForMonth c i a) a.wages
   pos (paid - compulsory)
 
@@ -174,7 +181,7 @@ def out (c : Canon) : Out :=
   -- ITA 1947 ss. 39(2)(o), 10G: optional SRS relief and taxable withdrawal are separate from wages;
   -- IRAS, SRS contributions and tax relief, retrieved 27 Nov 2026, SHA-256 8488406f281ae8739fc642704fbf13ec3b3cdf2327a0f8f5b00faf7f6f5f8da6.
   let srsField (i : Nat) (key : String) : Int :=
-    intField ((arrField c.raw "adults").getD i Lean.Json.null) key
+    intField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) key
   -- ITA 1947 s. 10(2)(cb)(i): employer-paid rent is employment income, separate
   -- from cash wages. CPF Board classifies non-cash benefits outside contribution wages.
   -- Held SSO version in force 1–14 Nov 2024, SHA-256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
@@ -187,14 +194,14 @@ def out (c : Canon) : Out :=
   -- Raw employerHousingValue is the individual net taxable benefit; a supplied
   -- derived housingTaxableBenefit takes precedence, including an explicit zero.
   let housingBenefit (i : Nat) : Int := pos (intField
-    ((arrField c.raw "adults").getD i Lean.Json.null) "housingTaxableBenefit"
+    ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "housingTaxableBenefit"
     (srsField i "employerHousingValue"))
   -- ITA 1947 s. 10(6): vested employment-share value is taxable employment income.
   -- s. 39(2)(g): only contributions "paid, made or suffered" qualify for CPF relief.
   -- CPF Act 1953 s. 2 and CPF Board wages guidance (6 Oct 2026): wages are
   -- "remuneration in money"; "Benefit in kind" is not a wage payment.
   -- Held official CPF page SHA256 4023b77d7ab55850c22c201c60f306144b294abe66b836756949cc81c17560db,
-  --; held ITA SHA256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+  -- owners/SG/cpf_wages_20261126.html; held ITA SHA256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
   -- ITA 1947 s.10(6): employment-share gains "deemed to be income chargeable to
   -- tax under subsection (1)(b)". Held SSO 1-14 Nov 2024, applies to 2025/2026;
   -- https://sso.agc.gov.sg/Act/ITA1947, SHA256
@@ -203,7 +210,7 @@ def out (c : Canon) : Out :=
   -- valuation, grant date and restriction expiry are input facts, not inferred here.
   -- CPF wages remain cash remuneration; an explicit derived amount takes precedence.
   let shareBenefit (i : Nat) : Int := pos (intField
-    ((arrField c.raw "adults").getD i Lean.Json.null) "employeeShareTaxableBenefit"
+    ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "employeeShareTaxableBenefit"
     (srsField i "employeeShareBenefit"))
   -- ITA 1947 s. 10(1)(e): "any pension, charge or annuity" is income.
   -- s. 13(1)(j),(ja),(x) exempts CPF sums, qualifying approved-fund pre-1993
@@ -216,17 +223,17 @@ def out (c : Canon) : Out :=
   -- Applies to both income-year keys 2025/2026; SSO URL https://sso.agc.gov.sg/Act/ITA1947,
   -- held consolidation 1-14 Nov 2024, SHA256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
   let nonResident (i : Nat) : Bool :=
-    match ((arrField c.raw "adults").getD i Lean.Json.null).getObjVal? "taxResident" with
+    match ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null).getObjVal? TaxKernel.K.«taxResident».name with
     | .ok (.bool false) => true
     | _ => false
   let taxablePension (i : Nat) (a : Adult) : Int :=
-    let j := (arrField c.raw "adults").getD i Lean.Json.null
+    let j := (arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null
     let n := pos a.pension
     -- s.13(1)(x): government pension exemption requires "a person resident in Singapore".
     -- CPF s.13(1)(j) and qualified fund s.13(1)(ja) remain separate exemptions.
-    let exempt := if (boolField j "pensionGovernment" && !nonResident i) || boolField j "pensionCpf" then n
-      else if boolField j "pensionApprovedPre1993Qualified" then
-        min n (pos (intField j "pensionExemptPre1993Portion")) else 0
+    let exempt := if (boolField j TaxKernel.K.«pensionGovernment».name && !nonResident i) || boolField j TaxKernel.K.«pensionCpf».name then n
+      else if boolField j TaxKernel.K.«pensionApprovedPre1993Qualified».name then
+        min n (pos (intField j TaxKernel.K.«pensionExemptPre1993Portion».name)) else 0
     n - exempt
   -- IRAS, Earned Income Relief (fetched 27 Nov 2026): "taxable earned income"
   -- includes employment and pension income; held SHA-256 2c8cdeb20e92d9257188c74a90cd0432d935e0a7804c5a7c97693bfeb355b154.
@@ -235,7 +242,7 @@ def out (c : Canon) : Out :=
   -- are payable to employees who are Singapore Citizens and Singapore Permanent Residents".
   -- Held official page SHA-256 496f5486dd5a841366e9c63147027835362a654fd2f2e5bacdf90fd6b60d6e84.
   let cpfMember (i : Nat) : Bool :=
-    !boolField ((arrField c.raw "adults").getD i Lean.Json.null) "foreigner"
+    !boolField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "foreigner"
   -- ITA s.10(1)(f), s.37(3)(a): passive letting income is separate from trade income.
   -- Loss relief is for "loss incurred by that person in any trade,
   -- business, profession or vocation"; a passive rental deficit cannot reduce other income.
@@ -266,7 +273,7 @@ def out (c : Canon) : Out :=
     let sp := if c.isCouple ∧ c.married ∧ earnedForRelief i a > 0 ∧ (others i).all (· ≤ spouseIncomeLimit) ∧ i = top then spouseRelief else 0
     eir + cpf + sp + pos (srsField i "srsRelief")
   -- QCR: "You may share the QCR ... on the same child with your spouse/ex-spouse based on an agreed apportionment ...
-  -- the total claim amounts must not exceed $4,000 (QCR) ... for each child" (IRAS QCR page, sha256
+  -- the total claim amounts must not exceed $4,000 (QCR) ... for each child" (IRAS QCR page, law/iras_qcr.html, sha256
   -- 7b04979…). An election: the two adults' split is the one with the lowest total tax (`bestQcrSplit`); a single
   -- adult claims it all. Fix 2026-11-21 (global/monoscan): before, the higher earner always claimed it, so the
   -- couple's tax fell when the earners swapped.
@@ -324,10 +331,12 @@ def out (c : Canon) : Out :=
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employed MediSave contributions not modelled"] else []))
 
 def country : Country := { code := "SG", name := "Singapore (YA 2026)", currency := "SGD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- CPF phase-in: no employee share up to $500, 0.6 of the excess to $750 (= 20 % of $750), 20 % above. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cpfMonthly 500 = 0 ∧ cpfMonthly 750 = 150 ∧ cpfMonthly 751 = 150 ∧ cpfMonthly 10000 = 1480
 /- The 2025 table's printed maxima on OW (employee's share): $1,480 / $1,258 / $851 / $555 / $370; and the phase-in
 reaches the full rate at $750 in every band (0.51 x 250 = 127.5 = 17 % of 750, rounded down to 127). -/
@@ -342,6 +351,7 @@ band, tax 0 (any split leaves 35 740 of chargeable income in all, and two $20,00
 private def sgFam (se : Int) : Canon :=
   { id := "s", married := true, children := [{ age := 5 }, { age := 12 }],
     adults := [{ age := 40, selfEmployment := se }, { age := 38, wages := 26640 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out (sgFam 24428)).incomeTax = 0 ∧ (out (sgFam 26936)).incomeTax = 0
 /- Single earner couple: all QCR on the earner (the spouse has no income), as before. -/
 #guard bestQcrSplit 60000 1000 0 0 8000 8000 = 8000

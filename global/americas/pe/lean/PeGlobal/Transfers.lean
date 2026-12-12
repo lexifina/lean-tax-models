@@ -1,4 +1,5 @@
 import PeGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # PE 2025: Transfers family: impuesto predial (4100) and alcabala (4400)
@@ -14,6 +15,9 @@ def uit : Int := 5350
 
 /-- TUO LTM art. 13: cumulative progressive scale on the value of a person's predios (marginal bands). -/
 def predialSched : Schedule := Schedule.ofList [(0, 20), (15 * uit, 60), (60 * uit, 100)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem predialSched_valid : TaxKernel.Schedule.wf predialSched = true := by decide
 def predialTax (v : Int) : Int := predialSched.tax {} (pos v)
 
 /-- art. 25: 3 % of the transfer value above 10 UIT, on the buyer. -/
@@ -48,6 +52,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.entity == .company && g.assets.any (·.kind.isRealEstate)) "impuesto predial on company-owned real estate not computed (company assets not routed)"
   ++ when (g.purchases.any (·.kind.isRealEstate)) "alcabala on the price (art. 24 floor: the autoavalúo adjusted by the IPM not applied); first sale by a construction company (art. 22) not distinguished"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard predialTax 80250 == 160
 #guard predialTax 321000 == 1605
 #guard predialTax 1000000 == 8395

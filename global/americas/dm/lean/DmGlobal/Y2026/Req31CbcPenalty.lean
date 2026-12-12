@@ -9,7 +9,7 @@ import DmGlobal.Model
 - Statute: **Income Tax (Country-by-Country Reporting) Act, 2025** (Act No. 4 of 2025), Commonwealth of Dominica;
   assented to and gazetted 22 May 2025; commenced 1 June 2025 (`s. 1(2)`).
 - Official URL: `https://dominica.gov.dm/laws/2025/income_tax_country_by_country_reporting_2025_act_4_of_2025.pdf`
-- Held official copy
+- Held official copy: `global/americas/dm/law/income_tax_cbc_reporting_act_4_2025.pdf`
   (2,020,893 bytes; SHA-256 `645bb6534f9d5201bf01309163a21b3f486de549c5ff84457625648fd7a8d818`).
 - Amendment check: `https://dominica.gov.dm/laws-of-dominica?page=1&term=country-by-country&sort=title`
   (checked 2026; single enactment Act No. 4 of 2025, unamended for tax year 2026).
@@ -260,6 +260,7 @@ def notes26 (g : CanonGlobal) : List String :=
   else []
 
 -- Unit checks against Act No. 4 of 2025 ss. 2(1), 17(1)-(3), 18(3)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard totalDue {} == 0
 #guard totalDue { breach := true } == 10000
 #guard totalDue { breach := true, daysAfterNoticeDue := 30 } == 160000
@@ -269,12 +270,14 @@ def notes26 (g : CanonGlobal) : List String :=
 #guard continuingDays { breach := true, daysSinceNotice := 45 } == 15
 #guard totalDue { breach := true, daysSinceNotice := 45 } == 85000
 -- Excluded MNE Group boundary: USD 850,000,000 (s. 2(1))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard totalDue { breach := true, daysAfterNoticeDue := 30, consolidatedGroupRevenueUsd := 849999999 } == 0
 #guard totalDue { breach := true, daysAfterNoticeDue := 30, consolidatedGroupRevenueUsd := 850000000 } == 160000
 #guard totalDue { breach := true, daysAfterNoticeDue := 30, excludedMneGroup := true } == 0
 #guard totalDue { breach := true, daysAfterNoticeDue := 30, filingExempt := true } == 0
 #guard totalDue { breach := true, daysAfterNoticeDue := 30, appealCancelled := true } == 0
 -- Statutory wording divergence: s. 17(2) (remedy breach) vs s. 17(3)(d) (pay initial penalty)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard totalDue { breach := true, daysAfterNoticeDue := 30, breachRemedied := true, initialPenaltyPaid := false, dailyTrigger := .s17_2 } == 10000
 #guard totalDue { breach := true, daysAfterNoticeDue := 30, breachRemedied := true, initialPenaltyPaid := false, dailyTrigger := .s17_3d } == 160000
 #guard totalDue { breach := true, daysAfterNoticeDue := 30, breachRemedied := false, initialPenaltyPaid := true, dailyTrigger := .s17_2 } == 160000

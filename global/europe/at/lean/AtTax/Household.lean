@@ -1,4 +1,6 @@
 import AtTax.Tax
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Austria 2025: the household (contract `Canon` → `Out`)
@@ -94,7 +96,7 @@ def deferralUnmixed (a : Lean.Json) : Bool :=
   ["terminationPayment", "employerPensionContribution", "companyCarListPrice",
    "employeeShareBenefit", "employerHousingValue", "wagesForWorkAbroad",
    "socialContributionAssessmentBase"].all (fun k => intField a k == 0) &&
-    !(boolField a "inboundRegimeElected")
+    !(TaxKernel.K.«inboundRegimeElected».bool a)
 
 /-- Calendar and payment-count facts must be whole JSON numbers, not rounded. -/
 def wholeNumberOrAbsent (j : Lean.Json) (k : String) : Bool :=
@@ -106,15 +108,15 @@ def wholeNumberOrAbsent (j : Lean.Json) (k : String) : Bool :=
 /-- ASVG § 49 Abs. 3 Z 18 lit. b; EStG § 26 Z 7 lit. a: an expressly additional
 employer payment to a qualifying domestic fund, apart from the unchanged cash wages. -/
 def additionalPensionFacts (adult : Lean.Json) : Bool :=
-  let conversionOk := match adult.getObjVal? "atPensionWageConversionTaxable" with
+  let conversionOk := match adult.getObjVal? TaxKernel.K.«atPensionWageConversionTaxable».name with
     | .error _ | .ok (.bool false) => true
     | _ => false
-  adult.getObjValD "atPensionAdditionalDomesticFundConfirmed" == Lean.Json.bool true && conversionOk &&
-    !(adult.getObjVal? "atPensionConvertedWages").isOk &&
-    18 ≤ intField adult "age" && intField adult "age" < 60 &&
-    0 < intField adult "wages" && 0 < intField adult "employerPensionContribution" &&
+  adult.getObjValD TaxKernel.K.«atPensionAdditionalDomesticFundConfirmed».name == Lean.Json.bool true && conversionOk &&
+    !(adult.getObjVal? TaxKernel.K.«atPensionConvertedWages».name).isOk &&
+    18 ≤ TaxKernel.K.«age».int adult && TaxKernel.K.«age».int adult < 60 &&
+    0 < TaxKernel.K.«wages».int adult && 0 < TaxKernel.K.«employerPensionContribution».int adult &&
     ["age", "wages", "employerPensionContribution"].all (wholeNumberOrAbsent adult) &&
-    deferralUnmixed (adult.setObjVal! "employerPensionContribution" (Lean.toJson (0 : Int)))
+    deferralUnmixed (adult.setObjVal! TaxKernel.K.«employerPensionContribution».name (Lean.toJson (0 : Int)))
 
 /-- AlVG Art. I § 1 Abs. 2 lit. e; APG §§ 4, 38; IESG § 12 Abs. 2:
 the caller confirms twelve equal regular payments, the birthday month, any
@@ -122,61 +124,61 @@ equal special-payment months, one employment and no earlier exemption. If the
 annual amount does not divide exactly, the caller confirms the model's equal
 payments rounded half-up to cents and the annual amount rounded to euros. -/
 def avAge63BirthdayEligible (year : Nat) (pay : Int) (h a : Lean.Json) : Bool :=
-  let month := intField a "atAvAge63BirthdayMonth"
-  let m1 := intField a "atAvAge63SpecialMonth1"
-  let m2 := intField a "atAvAge63SpecialMonth2"
-  let wages := intField a "wages"
+  let month := TaxKernel.K.«atAvAge63BirthdayMonth».int a
+  let m1 := TaxKernel.K.«atAvAge63SpecialMonth1».int a
+  let m2 := TaxKernel.K.«atAvAge63SpecialMonth2».int a
+  let wages := TaxKernel.K.«wages».int a
   let specialOk := if pay == 12 then m1 == 0 && m2 == 0 else
-    boolField a "atAvAge63SpecialPaymentsConfirmed" && 1 <= m1 && m1 <= 12 &&
+    TaxKernel.K.«atAvAge63SpecialPaymentsConfirmed».bool a && 1 <= m1 && m1 <= 12 &&
       (if pay == 13 then m2 == 0 else m1 <= m2 && m2 <= 12)
   -- AlVG Art. I § 1 Abs. 2 lit. e; KommStG § 9: one payment cannot have two different months.
-  let p1 := intField a "atPayrollSpecialPaymentMonth1"
-  let p2 := intField a "atPayrollSpecialPaymentMonth2"
-  let payrollDatesOk := !(boolField a "atViennaSoleEmployeeFullYear") ||
+  let p1 := TaxKernel.K.«atPayrollSpecialPaymentMonth1».int a
+  let p2 := TaxKernel.K.«atPayrollSpecialPaymentMonth2».int a
+  let payrollDatesOk := !(TaxKernel.K.«atViennaSoleEmployeeFullYear».bool a) ||
     (["atPayrollSpecialPaymentMonth1", "atPayrollSpecialPaymentMonth2"].all (wholeNumberOrAbsent a) &&
       ((p1 == m1 && p2 == m2) || (pay == 14 && p1 == m2 && p2 == m1)))
   let exactFacts := ["age", "wages", "atAvAge63BirthdayMonth", "atAvAge63SpecialMonth1",
     "atAvAge63SpecialMonth2"].all (wholeNumberOrAbsent a) && wholeNumberOrAbsent h "atPayments"
   -- AlVG Art. I § 1 Abs. 2 lit. e; APG § 4 Abs. 2: a historical birthday must be dated to its assessment year.
-  let historical := 2022 <= year && year <= 2024 && h.getObjValD "year" == Lean.toJson year
-  (historical || year == 2025 || year == 2026) && exactFacts && 12 <= pay && pay <= 14 && intField h "atPayments" == pay &&
-    intField a "age" == 63 && wages > 0 &&
-    (wages % pay == 0 || boolField a "atAvAge63RoundedEqualPaymentsConfirmed") && specialOk && payrollDatesOk &&
-    1 <= month && month <= 12 && boolField a "atAvAge63BirthdayConfirmed" &&
-    !(boolField a "atAvAge63FullYearExempt") && !(boolField a "atPensionDeferralFullYear") &&
+  let historical := 2022 <= year && year <= 2024 && h.getObjValD TaxKernel.K.«year».name == Lean.toJson year
+  (historical || year == 2025 || year == 2026) && exactFacts && 12 <= pay && pay <= 14 && TaxKernel.K.«atPayments».int h == pay &&
+    TaxKernel.K.«age».int a == 63 && wages > 0 &&
+    (wages % pay == 0 || TaxKernel.K.«atAvAge63RoundedEqualPaymentsConfirmed».bool a) && specialOk && payrollDatesOk &&
+    1 <= month && month <= 12 && TaxKernel.K.«atAvAge63BirthdayConfirmed».bool a &&
+    !(TaxKernel.K.«atAvAge63FullYearExempt».bool a) && !(TaxKernel.K.«atPensionDeferralFullYear».bool a) &&
     deferralUnmixed a
 
 /-- GSVG §§ 35a, 35b, 48; ASVG §§ 45, 54: the caller confirms simultaneous
 full-year compulsory insurance, one unchanged job with twelve equal regular and
 two equal special payments, and coverage for the separate accident contribution. -/
 def combinedSocialCeilingEligible (year : Nat) (payments : Option Int) (h a : Lean.Json) : Bool :=
-  let wages := intField a "wages"
+  let wages := TaxKernel.K.«wages».int a
   -- GSVG §§ 35a, 35b: count confirmed special payments; do not infer them from a clamped or default schedule.
-  let scheduleOk := if (h.getObjVal? "atPayments").isOk then
-    wholeNumberOrAbsent h "atPayments" && intField h "atPayments" == 14 && payments.getD 14 == 14
+  let scheduleOk := if (h.getObjVal? TaxKernel.K.«atPayments».name).isOk then
+    wholeNumberOrAbsent h "atPayments" && TaxKernel.K.«atPayments».int h == 14 && payments.getD 14 == 14
     else payments == some 14
   (year == 2025 || year == 2026) && scheduleOk && ["age", "wages", "selfEmployment"].all (wholeNumberOrAbsent a) &&
     -- GSVG § 2 Abs. 1 Z 1, §§ 35a, 35b: confirmed compulsory cover is not a profit test.
     -- GSVG § 26(3),(4): the regular ASVG wage alone covers the monthly minimum.
-    intField a "age" > 0 && 100 * wages > 14 * geringfuegig &&
-    boolField a "atCombinedSocialCeilingConfirmed" && !(boolField a "atPensionDeferralFullYear") &&
-    intField a "pension" == 0 && intField a "farmIncome" == 0 &&
+    TaxKernel.K.«age».int a > 0 && 100 * wages > 14 * geringfuegig &&
+    TaxKernel.K.«atCombinedSocialCeilingConfirmed».bool a && !(TaxKernel.K.«atPensionDeferralFullYear».bool a) &&
+    TaxKernel.K.«pension».int a == 0 && TaxKernel.K.«farmIncome».int a == 0 &&
     (deferralUnmixed a || (wholeNumberOrAbsent h "year" && additionalPensionFacts a &&
       ["pension", "farmIncome", "companyCarListPrice", "employeeShareBenefit", "terminationPayment",
        "employerHousingValue", "wagesForWorkAbroad", "socialContributionAssessmentBase"].all (wholeNumberOrAbsent a)))
 
 /-- Confirmed annual single-operator farm at its unchanged standard assessed value, not operating profit. -/
 def farmOverlapUv? (year : Nat) (payments : Option Int) (home adult : Lean.Json) (monthlyMaximum : Int) : Option Int := do
-  let valuation ← (adult.getObjValD "atFarmEinheitswert").getInt?.toOption
-  let wages ← (adult.getObjValD "wages").getInt?.toOption
-  let trade ← (adult.getObjValD "selfEmployment").getInt?.toOption
-  let farm ← (adult.getObjValD "farmIncome").getInt?.toOption
-  let age ← (adult.getObjValD "age").getInt?.toOption
+  let valuation ← (adult.getObjValD TaxKernel.K.«atFarmEinheitswert».name).getInt?.toOption
+  let wages ← (adult.getObjValD TaxKernel.K.«wages».name).getInt?.toOption
+  let trade ← (adult.getObjValD TaxKernel.K.«selfEmployment».name).getInt?.toOption
+  let farm ← (adult.getObjValD TaxKernel.K.«farmIncome».name).getInt?.toOption
+  let age ← (adult.getObjValD TaxKernel.K.«age».name).getInt?.toOption
   let fields ← adult.getObj?.toOption
-  guard ((year == 2025 || year == 2026) && home.getObjValD "year" == Lean.toJson year &&
-    adult.getObjValD "atFarmSoleStandardYear" == Lean.toJson year &&
-    adult.getObjValD "atCombinedSocialCeilingConfirmed" == Lean.Json.bool true &&
-    home.getObjValD "atPayments" == Lean.toJson (14 : Int) && payments.getD 14 == 14 &&
+  guard ((year == 2025 || year == 2026) && home.getObjValD TaxKernel.K.«year».name == Lean.toJson year &&
+    adult.getObjValD TaxKernel.K.«atFarmSoleStandardYear».name == Lean.toJson year &&
+    adult.getObjValD TaxKernel.K.«atCombinedSocialCeilingConfirmed».name == Lean.Json.bool true &&
+    home.getObjValD TaxKernel.K.«atPayments».name == Lean.toJson (14 : Int) && payments.getD 14 == 14 &&
     18 ≤ age && age < 60 && 100 * wages > 14 * geringfuegig && farm > 0 && trade > 0 &&
     fields.toList.all (fun field => ["age", "wages", "selfEmployment", "farmIncome", "atCombinedSocialCeilingConfirmed",
       "atFarmSoleStandardYear", "atFarmEinheitswert", "atFarmPitAmount"].contains field.1 ||
@@ -193,25 +195,25 @@ def farmOverlapUv? (year : Nat) (payments : Option Int) (home adult : Lean.Json)
 /-- GSVG §§ 35a, 35b, 48; ASVG §§ 45, 49, 54: count insured wages, not uncapped gross remuneration. -/
 def combinedEmploymentBase? (year : Nat) (payments : Option Int) (home adult : Lean.Json)
     (monthlyMaximum : Int) : Option Int := do
-  let wages := 100 * intField adult "wages"
+  let wages := 100 * TaxKernel.K.«wages».int adult
   if combinedSocialCeilingEligible year payments home adult || (farmOverlapUv? year payments home adult monthlyMaximum).isSome then
     return min wages (14 * monthlyMaximum)
-  let rawPay? := (home.getObjValD "atPayments").getInt?.toOption
+  let rawPay? := (home.getObjValD TaxKernel.K.«atPayments».name).getInt?.toOption
   let count := match payments, rawPay? with
     | some p, _ => p
     | none, some p => p
     | none, none => 14
   let homeYearOk := wholeNumberOrAbsent home "year" &&
-    ((home.getObjValD "year").getInt?.toOption.map (· == (year : Int)) |>.getD true)
+    ((home.getObjValD TaxKernel.K.«year».name).getInt?.toOption.map (· == (year : Int)) |>.getD true)
   guard ((year == 2025 || year == 2026) && wholeNumberOrAbsent home "atPayments" &&
     (count == 12 || count == 14) && payments.getD count == count && homeYearOk &&
-    intField adult "selfEmployment" > 0 &&
-    adult.getObjValD "atCombinedSocialCeilingConfirmed" != Lean.Json.bool false)
-  let share := intField adult "employeeShareBenefit"
+    TaxKernel.K.«selfEmployment».int adult > 0 &&
+    adult.getObjValD TaxKernel.K.«atCombinedSocialCeilingConfirmed».name != Lean.Json.bool false)
+  let share := TaxKernel.K.«employeeShareBenefit».int adult
   let zeroOrMissing := fun key => wholeNumberOrAbsent adult key && intField adult key == 0
   let falseOrMissing := fun key => [Lean.Json.null, Lean.Json.bool false].contains (adult.getObjValD key)
   guard (["age", "wages", "selfEmployment", "employeeShareBenefit"].all (wholeNumberOrAbsent adult) &&
-    intField adult "age" ≥ 0 && wages > count * geringfuegig && share ≥ 0 &&
+    TaxKernel.K.«age».int adult ≥ 0 && wages > count * geringfuegig && share ≥ 0 &&
     ["pension", "farmIncome", "terminationPayment", "employerPensionContribution", "atPensionConvertedWages",
       "companyCarListPrice", "employerHousingValue", "wagesForWorkAbroad", "socialContributionAssessmentBase"].all zeroOrMissing &&
     ["atPensionDeferralFullYear", "inboundRegimeElected", "atShareSpecialConfirmed", "atShareSpecialViennaConfirmed",
@@ -222,33 +224,33 @@ def combinedEmploymentBase? (year : Nat) (payments : Option Int) (home adult : L
 
 /-- EStG §§ 2, 28; ABGB § 1237: the caller confirms all net rent is received by one of two adults. -/
 def rentalSoleRecipientValid (h : Lean.Json) : Bool :=
-  let recipient := intField h "atRentalRecipient"
-  ((arrField h "adults").toList).length == 2 && boolField h "atRentalSoleRecipientConfirmed" &&
-    !(boolField h "atRentalEqualSharesConfirmed") && wholeNumberOrAbsent h "atRentalRecipient" &&
+  let recipient := TaxKernel.K.«atRentalRecipient».int h
+  ((TaxKernel.K.«adults».arr h).toList).length == 2 && TaxKernel.K.«atRentalSoleRecipientConfirmed».bool h &&
+    !(TaxKernel.K.«atRentalEqualSharesConfirmed».bool h) && wholeNumberOrAbsent h "atRentalRecipient" &&
     (recipient == 1 || recipient == 2)
 
 /-- EStG §§ 2, 28: the caller confirms the two adults receive equal shares. -/
 def rentalEqualSharesValid (h : Lean.Json) : Bool :=
-  ((arrField h "adults").toList).length == 2 && boolField h "atRentalEqualSharesConfirmed" &&
-    !(boolField h "atRentalSoleRecipientConfirmed") && wholeNumberOrAbsent h "atRentalRecipient" &&
-    intField h "atRentalRecipient" == 0
+  ((TaxKernel.K.«adults».arr h).toList).length == 2 && TaxKernel.K.«atRentalEqualSharesConfirmed».bool h &&
+    !(TaxKernel.K.«atRentalSoleRecipientConfirmed».bool h) && wholeNumberOrAbsent h "atRentalRecipient" &&
+    TaxKernel.K.«atRentalRecipient».int h == 0
 
 /-- EStG §§ 2, 16, 28: confirmed paid interest producing an unrestricted current-year rental loss. -/
 def rentalLossInterest (year : Nat) (household : Lean.Json) : Int :=
-  if !boolField household "atRentalCurrentLossOffsetConfirmed" then 0 else
-  let rent := intField household "rentalIncome"
-  let interest := intField household "investmentLoanInterest"
+  if !TaxKernel.K.«atRentalCurrentLossOffsetConfirmed».bool household then 0 else
+  let rent := TaxKernel.K.«rentalIncome».int household
+  let interest := TaxKernel.K.«investmentLoanInterest».int household
   let validFlag := fun key => match household.getObjVal? key with
     | .error _ | .ok (.bool _) => true
     | _ => false
-  let ownerKnown := if (arrField household "adults").size == 1 then
-    !boolField household "atRentalEqualSharesConfirmed" &&
-    (if boolField household "atRentalSoleRecipientConfirmed" then intField household "atRentalRecipient" == 1
-     else intField household "atRentalRecipient" == 0)
+  let ownerKnown := if (TaxKernel.K.«adults».arr household).size == 1 then
+    !TaxKernel.K.«atRentalEqualSharesConfirmed».bool household &&
+    (if TaxKernel.K.«atRentalSoleRecipientConfirmed».bool household then TaxKernel.K.«atRentalRecipient».int household == 1
+     else TaxKernel.K.«atRentalRecipient».int household == 0)
     else rentalSoleRecipientValid household || rentalEqualSharesValid household
   -- EStG §§ 2 Abs. 2, 2a; 16 Abs. 1 Z 1; 28 Abs. 1 Z 1: unrestricted current loss of the identified owner(s).
   if (year == 2025 || year == 2026) &&
-      boolField household "atRentalLoanInterestConfirmed" && ownerKnown &&
+      TaxKernel.K.«atRentalLoanInterestConfirmed».bool household && ownerKnown &&
       ["atRentalSoleRecipientConfirmed", "atRentalEqualSharesConfirmed"].all validFlag &&
       ["rentalIncome", "investmentLoanInterest", "atRentalRecipient"].all (wholeNumberOrAbsent household) &&
       0 < rent && rent < interest then interest else 0
@@ -260,7 +262,7 @@ def rentalShareCents (c : Canon) (index : Nat) (defaultShare : Int) : Int :=
   let expense := rentalLossInterest c.year c.raw
   let rent := c.rentalIncome - expense
   if rentalSoleRecipientValid c.raw then
-    if intField c.raw "atRentalRecipient" == Int.ofNat (index + 1) then 100 * rent else 0
+    if TaxKernel.K.«atRentalRecipient».int c.raw == Int.ofNat (index + 1) then 100 * rent else 0
   else if (c.year == 2025 || c.year == 2026) && rentalEqualSharesValid c.raw &&
       wholeNumberOrAbsent c.raw "rentalIncome" then 50 * rent
   else if c.year == 2025 || c.year == 2026 then
@@ -269,18 +271,18 @@ def rentalShareCents (c : Canon) (index : Nat) (defaultShare : Int) : Int :=
 
 /-- Klimabonusgesetz § 8 Abs. 1–4: the adult confirms eligibility and actual receipt in 2022 of the adult supplement, not the basic bonus. -/
 def adultInflationReceived2022 (c : Canon) (adult : Lean.Json) : Bool :=
-  c.year == 2022 && c.raw.getObjValD "year" == Lean.toJson (2022 : Nat) &&
+  c.year == 2022 && c.raw.getObjValD TaxKernel.K.«year».name == Lean.toJson (2022 : Nat) &&
     !(c.bool? "atClimate2022AllMembersEligible").getD false &&
-    (adult.getObjValD "age").getInt?.toOption.any (· ≥ 18) &&
-    adult.getObjValD "atAdultInflationSupplementReceivedIn2022" == Lean.Json.bool true
+    (adult.getObjValD TaxKernel.K.«age».name).getInt?.toOption.any (· ≥ 18) &&
+    adult.getObjValD TaxKernel.K.«atAdultInflationSupplementReceivedIn2022».name == Lean.Json.bool true
 
 /-- Klimabonusgesetz §§ 2, 3 Abs. 1, 4 Abs. 1, 6 Abs. 2: the adult's final award for
 2024, paid in 2024, in whole euros. The award establishes eligibility and category;
 no entitlement or address is inferred. Convert the documented amount to cents. -/
 def adultRegionalAward2024 (c : Canon) (adult : Lean.Json) : Int :=
-  if c.year != 2024 || c.raw.getObjValD "year" != Lean.toJson (2024 : Nat) ||
-      !(adult.getObjValD "age").getInt?.toOption.any (· ≥ 18) then 0 else
-  let amount := (adult.getObjValD "atAdultRegionalBonusPaidForAndIn2024").getInt?.toOption.getD 0
+  if c.year != 2024 || c.raw.getObjValD TaxKernel.K.«year».name != Lean.toJson (2024 : Nat) ||
+      !(adult.getObjValD TaxKernel.K.«age».name).getInt?.toOption.any (· ≥ 18) then 0 else
+  let amount := (adult.getObjValD TaxKernel.K.«atAdultRegionalBonusPaidForAndIn2024».name).getInt?.toOption.getD 0
   -- § 3(1) „Sockelbetrag in Höhe von 145 Euro“, „auf volle fünf Euro aufzurunden“; § 4(1) „0“, „33“, „66“, „100 Prozent des Sockelbetrags“.
   if [145, 195, 245, 290].contains amount then 100 * amount else 0
 
@@ -293,45 +295,45 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   c.adults.zipIdx.map fun (a, i) =>
     let sel := fun (x : Int) => if i = 0 then inv1 x else if i = 1 then inv2 x else 0
     { age := a.age, wagePay := divR .halfUp (100 * a.wages) pay, payments := pay,
-      adultInflationReceipt2022 := !o.withholding && adultInflationReceived2022 c ((arrField c.raw "adults").toList.getD i Lean.Json.null),
-      adultRegionalAward2024 := if o.withholding then 0 else adultRegionalAward2024 c ((arrField c.raw "adults").toList.getD i Lean.Json.null),
+      adultInflationReceipt2022 := !o.withholding && adultInflationReceived2022 c ((TaxKernel.K.«adults».arr c.raw).toList.getD i Lean.Json.null),
+      adultRegionalAward2024 := if o.withholding then 0 else adultRegionalAward2024 c ((TaxKernel.K.«adults».arr c.raw).toList.getD i Lean.Json.null),
       avAge63FullYear :=
-        let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
+        let raw := ((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null
         -- AlVG Art. I § 1(2)(e), APG § 4(2): all wage months follow the applicable birthday.
         let historical := 2022 <= c.year && c.year <= 2024 &&
-          c.raw.getObjValD "year" == Lean.toJson c.year &&
+          c.raw.getObjValD TaxKernel.K.«year».name == Lean.toJson c.year &&
           ["age", "wages", "atAvAge63BirthdayMonth"].all (wholeNumberOrAbsent raw) &&
-          !boolField raw "atAvAge63BirthdayConfirmed"
+          !TaxKernel.K.«atAvAge63BirthdayConfirmed».bool raw
         (historical || c.year == 2025 || c.year == 2026) && a.age == 63 &&
-          boolField raw "atAvAge63FullYearExempt" && intField raw "atAvAge63BirthdayMonth" == 0,
+          TaxKernel.K.«atAvAge63FullYearExempt».bool raw && TaxKernel.K.«atAvAge63BirthdayMonth».int raw == 0,
       avAge63BirthdayMonth :=
-        let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
-        if AtTax.avAge63BirthdayEligible c.year pay c.raw raw then intField raw "atAvAge63BirthdayMonth" else 0,
-      avAge63SpecialMonth1 := intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63SpecialMonth1",
-      avAge63SpecialMonth2 := intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63SpecialMonth2",
+        let raw := ((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null
+        if AtTax.avAge63BirthdayEligible c.year pay c.raw raw then TaxKernel.K.«atAvAge63BirthdayMonth».int raw else 0,
+      avAge63SpecialMonth1 := intField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) "atAvAge63SpecialMonth1",
+      avAge63SpecialMonth2 := intField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) "atAvAge63SpecialMonth2",
       combinedAnnualWages :=
-        let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
+        let raw := ((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null
         combinedEmploymentBase? c.year o.payments c.raw raw (ypOf c.year).hbglMonth,
       -- § 51 Abs. 7: the person explicitly confirms every regular payment month qualifies.
-      deferredPensionYear := boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
-        AtTax.deferralUnmixed (((arrField c.raw "adults").toList).getD i Lean.Json.null) &&
+      deferredPensionYear := boolField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
+        AtTax.deferralUnmixed (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) &&
         (c.int? "atPayments").isSome && (c.int? "atPayments").getD 14 == pay &&
-        (pay == 12 || boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null)
+        (pay == 12 || boolField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null)
           "atPensionDeferralSpecialPaymentsConfirmed") && -- ASVG § 54 Abs. 3
         (100 * a.wages ≤ pay * (ypOf c.year).hbglMonth ||
-          boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null)
+          boolField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null)
             "atPensionDeferralSingleEmploymentConfirmed"), -- ASVG §§ 45, 54
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,
       -- Internal farm-PIT base populated by the global household-concept layer (EStG § 21).
       farm :=
-        let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
-        let gross := 100 * intField raw "atFarmPitAmount"
+        let raw := ((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null
+        let gross := 100 * TaxKernel.K.«atFarmPitAmount».int raw
         if gross == 0 then 0 else gross - (farmOverlapUv? c.year o.payments c.raw raw (ypOf c.year).hbglMonth).getD 0,
       rental := rentalShareCents c i (sel c.rentalIncome), interest := 100 * sel c.interest,
       other27 := 100 * sel (max 0 (c.dividends + c.capitalGains)), charitable := 100 * sel c.charitable,
       aprilAt6 := o.aprilAt6, noGfb := o.noGfb, noVfb := o.noVfb,
       -- EStG § 27a Abs. 5: a person must apply; otherwise use § 27a Abs. 1 rates.
-      noRegel := o.noRegel || !(o.regel || boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atRegelbesteuerung"), year := c.year }
+      noRegel := o.noRegel || !(o.regel || boolField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) "atRegelbesteuerung"), year := c.year }
 
 /-- Has income from § 2 Abs. 3 Z 1-4 (the 30-day condition of § 33 Abs. 7; assumed met when there is any). -/
 def active (p : PersonIn) : Bool := p.wagePay > 0 ∨ p.pensionPay > 0 ∨ p.self ≠ 0 ∨ p.farm ≠ 0
@@ -430,15 +432,15 @@ def climate2022Eligible (c : Canon) : Bool :=
   c.year == 2022 && (c.bool? "atClimate2022AllMembersEligible").getD false &&
     !c.adults.isEmpty && c.adults.all (fun a => a.age ≥ 18) &&
     c.children.all (fun ch => ch.age < 18) &&
-    (arrField c.raw "adults").toList.all (fun a => intField a "age" (-1) ≥ 18) &&
-    (arrField c.raw "children").toList.all (fun ch =>
-      0 ≤ intField ch "age" (-1) && intField ch "age" (-1) < 18) -- Klimabonusgesetz §§ 3, 8
+    (TaxKernel.K.«adults».arr c.raw).toList.all (fun a => TaxKernel.K.«age».int a (-1) ≥ 18) &&
+    (TaxKernel.K.«children».arr c.raw).toList.all (fun ch =>
+      0 ≤ TaxKernel.K.«age».int ch (-1) && TaxKernel.K.«age».int ch (-1) < 18) -- Klimabonusgesetz §§ 3, 8
 
 /-- Klimabonusgesetz § 3 and § 8: 2022 EUR 500 per adult and EUR 250 per
 eligible under-18 child, including the untaxed inflation supplement. -/
 def climate2022Benefits (c : Canon) : Int :=
   if climate2022Eligible c then 50000 * (c.adults.length : Int) + 25000 * (c.children.length : Int)
-  else 25000 * ((arrField c.raw "adults").toList.countP (adultInflationReceived2022 c) : Int) -- Klimabonusgesetz § 8 Abs. 2 Z 1: „250 Euro“.
+  else 25000 * ((TaxKernel.K.«adults».arr c.raw).toList.countP (adultInflationReceived2022 c) : Int) -- Klimabonusgesetz § 8 Abs. 2 Z 1: „250 Euro“.
 
 /-- FLAG § 9a Abs. 1: the supplied amount is the legally relevant preceding-year
 taxable income of the eligible parent and any partner counted by that provision. -/
@@ -481,7 +483,7 @@ def household (c : Canon) (o : Opts) : HhResult :=
       AtTax.unconfirmedEmployeeAv c.year person.age person.avAge63FullYear person.avAge63BirthdayMonth
         assessed.sv.av assessed.svSZ.av),
     benefits := familyBenefits kids o.oecd (mkzIncome c famE) y o.eurostat + climate2022Benefits c +
-      sumInts ((arrField c.raw "adults").toList.map (adultRegionalAward2024 c)) }
+      sumInts ((TaxKernel.K.«adults».arr c.raw).toList.map (adultRegionalAward2024 c)) }
 
 def toEur (cents : Int) : Int := divR .halfUp cents 100
 
@@ -489,7 +491,7 @@ def out (o : Opts) (c : Canon) : Out :=
   let h := household c o
   let it := sumInts (h.taxes.map (·.total))
   let ss := sumInts (h.bases.map fun b => b.sv.total + b.svSZ.total + b.kvPenL + b.kvPenSZ + b.gsvgC)
-    + sumInts ((arrField c.raw "adults").toList.filterMap fun adult => farmOverlapUv? c.year o.payments c.raw adult (ypOf c.year).hbglMonth)
+    + sumInts ((TaxKernel.K.«adults».arr c.raw).toList.filterMap fun adult => farmOverlapUv? c.year o.payments c.raw adult (ypOf c.year).hbglMonth)
   let cgtc := sumInts (h.bases.map fun b => b.assessmentIncome + b.szB)
   let cgitletc := sumInts (h.taxes.map fun t => t.t1 + t.sz)
   let un : List String :=
@@ -510,11 +512,11 @@ def out (o : Opts) (c : Canon) : Out :=
         !(secondAdultSoleClaimant c o false) && !(secondAdultMaintenanceEligible c false) then
       ["EStG § 33 Abs. 3a Z 3: requested second-adult allocation needs eligibility facts and is not computed"] else []) ++
     (if c.year == 2022 && !(climate2022Eligible c) then
-      if (arrField c.raw "adults").toList.any (adultInflationReceived2022 c) then
+      if (TaxKernel.K.«adults».arr c.raw).toList.any (adultInflationReceived2022 c) then
         ["Klimabonusgesetz §§ 2, 3, 8: only the confirmed adult inflation supplement is included; the basic bonus and other unconfirmed payments are not computed"]
       else ["Klimabonusgesetz §§ 2, 3, 8: 2022 climate and inflation payments need per-person residence, eligibility and nontaxability facts and are not computed"] else []) ++
-    (if c.year == 2022 && (arrField c.raw "adults").toList.any (fun adult =>
-        adult.getObjValD "atAdultInflationSupplementReceivedIn2022" == Lean.Json.bool true && !adultInflationReceived2022 c adult) then
+    (if c.year == 2022 && (TaxKernel.K.«adults».arr c.raw).toList.any (fun adult =>
+        adult.getObjValD TaxKernel.K.«atAdultInflationSupplementReceivedIn2022».name == Lean.Json.bool true && !adultInflationReceived2022 c adult) then
       ["Klimabonusgesetz § 8: individual receipt requires a confirmed adult age and cannot be combined with the all-members declaration; no separate payment is added"] else []) ++
     (if (c.bool? "atClimate2022AllMembersEligible").getD false && !(climate2022Eligible c) then
       ["Klimabonusgesetz §§ 2, 3, 8: confirmed 2022 all-members payment is outside the supported year or adult/child age scope"] else []) ++

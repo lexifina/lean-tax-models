@@ -1,4 +1,6 @@
 import CuGlobal.Motorcycles
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Animal-drawn land vehicles: Ley113 arts154-160,183-186; DL21/2020Annex2/SpecialSecond.
@@ -26,23 +28,23 @@ def cargoBand (j : Json) : Option Nat :=
   | _, _ => none
 
 def band (j : Json) : Option Nat :=
-  match strField j "cuVehicleUse" with
+  match TaxKernel.K.«cuVehicleUse».str j with
   | "privatePassenger" => some 0
   | "publicPassenger" => some 1
   | "cargo" => cargoBand j
   | _ => none
 
 def issue (g : CanonGlobal) (v : Vehicle) (j : Json) : Option String :=
-  if boolField j "foreign" || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU") then
+  if TaxKernel.K.«foreign».bool j || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU") then
     some "vehicle situated outside the domestic scope"
-  else if strField j "cuVehicleOwnerClass" == "accreditedDiplomaticVehicle" then
+  else if TaxKernel.K.«cuVehicleOwnerClass».str j == "accreditedDiplomaticVehicle" then
     some "diplomatic motor-vehicle exemption does not establish animal-vehicle owner class"
   else if (Motorcycles.ownerGroup g j).isNone then some "statutory owner class not established for the entity"
-  else if intField j "months" 12 != 12 || !Motorcycles.fullYear g v then
+  else if TaxKernel.K.«months».int j 12 != 12 || !Motorcycles.fullYear g v then
     some "partial possession, transfer or new registration; annual liability allocation not modelled"
   else if (Motorcycles.paymentFactor g j).isNone then some "payment date invalid or outside the rule year"
   else if Motorcycles.ownerGroup g j == some 0 then none
-  else if !(["", "publicRoad"].contains (strField j "cuVehicleRoadClass")) then
+  else if !(["", "publicRoad"].contains (TaxKernel.K.«cuVehicleRoadClass».str j)) then
     some "non-public-road classification and equipment exemption not modelled"
   else if (band j).isNone then
     some "animal-vehicle use or cargo wheel count/maximum load capacity not established"

@@ -1,10 +1,13 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Qatar 2025: wages are outside the Income Tax Law; social insurance contributions of Qatari employees
 
 Sources (Ministry of Justice legislation API, api.moj.gov.qa, the link Global law gives for the Qatar corpus; Al
-Meezan; read 2026-11-20):
+Meezan; read 2026-11-20; `qa/law/`):
 * Law No. 24 of 2018 promulgating the Income Tax Law (`law-2018-24_income_tax.txt`):
   - issuing art. 2 (as amended, published 2022-12-22): the Income Tax Law does not apply to "3- الرواتب والأجور
     والبدلات وما في حكمها";
@@ -35,12 +38,15 @@ def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
 adult nationality is ISO 3166 alpha-2; missing/empty retains the household convention.
 Both rule years: original source, conditions and hashes in owners/QA/NATIONALITY_REVIEW.md. -/
 def adultNationality (c : Canon) (k : Nat) (fallback : String) : String :=
-  let a := ((arrField c.raw "adults")[k]?).getD Lean.Json.null
+  let a := ((TaxKernel.K.«adults».arr c.raw)[k]?).getD Lean.Json.null
   let iso := (a.getObjValAs? String "nationality").toOption.getD ""
   if iso == "" then fallback else if iso == "QA" then "national" else "nonQatari"
 
 def ceiling : Int := 100000 * 12
 def pension : Contribution := Contribution.flatCapped "socialInsurance" 700 ceiling   -- art. 11
+
+-- provenance: property (well-formedness of the parameter record)
+theorem pension_valid : TaxKernel.Contribution.wf pension = true := by decide
 
 def personSI (a : Adult) : Int := if a.age < 18 then 0 else pension.amount a.wages
 
@@ -50,7 +56,7 @@ provided it has not fallen below the limit. Existing protectedSalary profile
 supplies that historical qualification. Fixed salary, twelve covered months;
 2025 and2026. Original sources/conditions: owners/QA/PROTECTED_EMPLOYEE_REVIEW.md. -/
 def protectedMonthlyFrom (j : Lean.Json) : Option Int :=
-  let salary := intField j "qaSocialProtectedMonthlySalary"
+  let salary := TaxKernel.K.«qaSocialProtectedMonthlySalary».int j
   if ((j.getObjValAs? String "qaSocialProfile").toOption.getD "") == "protectedSalary" && salary > 100000 then
     some salary else none
 

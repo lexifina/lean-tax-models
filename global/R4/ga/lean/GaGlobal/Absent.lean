@@ -8,6 +8,7 @@ open TaxKernel TaxKernel.Global
 def absentList : List Absent :=
   [{ oecd := .wealth, why := "GA CGI 2025 (complete code): no tax on net wealth; 'fortune'/'patrimoine' occur only in income-tax and registration contexts" }]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absentList.length == 1
 
 end GaGlobal

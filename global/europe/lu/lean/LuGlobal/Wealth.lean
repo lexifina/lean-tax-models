@@ -1,13 +1,15 @@
 import LuGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# LU 2025: Wealth family not reached (incomplete)
+# LU 2025: Wealth family not reached (grade C)
 
-* 4300 Inheritance and gift tax (Loi du 27 décembre 1817 (droits de succession)): tried not read; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
-* 4200 Net wealth tax (Loi du 16 octobre 1934 (impôt sur la fortune des collectivités 0,5 %)): tried not read; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
+* 4300 Inheritance and gift tax (Loi du 27 décembre 1817 (droits de succession)): tried not read in the P6 pass; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
+* 4200 Net wealth tax (Loi du 16 octobre 1934 (impôt sur la fortune des collectivités 0,5 %)): tried not read in the P6 pass; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
 
-* **4200 not levied (cited)**: PwC Worldwide Tax Summaries, Luxembourg, Individual - Other taxes, accessed 2025-06-24 (archived copy): wealth tax on individuals: abolished from 1.1.2006 (the companies' impôt sur la fortune is outside this household entry) (PwC WWTS Individual - Other taxes, 2025-06-24 (archived copy))
+* **4200 not levied (cited, pass 6, grade B)**: PwC Worldwide Tax Summaries, Luxembourg, Individual - Other taxes, accessed 2025-06-24 (an archived copy; `law/pwc_indother_wb2025.txt`): wealth tax on individuals: abolished from 1.1.2006 (the companies' impôt sur la fortune is outside this household entry) (PwC WWTS Individual - Other taxes, 2025-06-24 (an archived copy))
 -/
 
 namespace LuGlobal.Wealth
@@ -32,7 +34,7 @@ def successionScope25 (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity != .company && g.transfers.length == 1 &&
   (missing "estateRenunciation" || (g.raw.getObjValAs? Bool "estateRenunciation").toOption == some false) &&
   (missing "singleResidentEstate" || (g.raw.getObjValAs? Bool "singleResidentEstate").toOption == some true) &&
-  (missing "eventDate" || strField g.raw "eventDate" == s!"{g.year}-12-31") &&
+  (missing "eventDate" || TaxKernel.K.«eventDate».str g.raw == s!"{g.year}-12-31") &&
   (missing "estateRecipientCount" || (g.raw.getObjValAs? Int "estateRecipientCount").toOption == some 1) &&
   g.transfers.all (fun transfer => transfer.kind == .inheritance && transfer.relation == .unrelated &&
     transfer.prior.isEmpty && transfer.statutoryValue >= 0 &&
@@ -49,7 +51,7 @@ def spouseOnlyInheritanceScope (g : CanonGlobal) : Bool :=
 /- National succession duty, both2025/2026: Loi13juin1984 art10(2)(b),
 "entre frères et soeurs, 6%"; Loi31janvier1921 art1 (remplacant Loi7aout1920 art22), "au delà ... ab intestat 15%".
 Loi1aout2001 art25/1984art9: whole-share tenths and1250/half-excess limit.
-Source/version/hash/conditions
+Source/version/hash/conditions: owners/LU/SIBLING_INHERITANCE_APPLIED_SOURCE_20261127.json.
 Q12 ordinary-case convention: one sibling transfer is the entire resident net estate;
 absent legalShareValue means its full legal share. Supplied legalShareValue takes precedence. -/
 def siblingSuccessionDue (value legalShare : Int) : Int :=
@@ -74,24 +76,24 @@ def siblingLegalShare (g : CanonGlobal) (value : Int) : Int :=
 
 def siblingSuccessionScope (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity != .company && g.transfers.length == 1 &&
-  !boolField g.raw "estateRenunciation" &&
+  !TaxKernel.K.«estateRenunciation».bool g.raw &&
   (g.raw.getObjValAs? Bool "singleResidentEstate").toOption != some false &&
-  ((g.raw.getObjVal? "estateRecipientCount").toOption.isNone ||
+  ((g.raw.getObjVal? TaxKernel.K.«estateRecipientCount».name).toOption.isNone ||
     (g.raw.getObjValAs? Int "estateRecipientCount").toOption == some 1) &&
-  ((g.raw.getObjVal? "eventDate").toOption.isNone ||
-    (strField g.raw "eventDate").startsWith s!"{g.year}-") &&
+  ((g.raw.getObjVal? TaxKernel.K.«eventDate».name).toOption.isNone ||
+    (TaxKernel.K.«eventDate».str g.raw).startsWith s!"{g.year}-") &&
   g.transfers.all (fun t => t.kind == .inheritance && (t.relation == .sibling || t.relation == .nieceNephew) && t.prior.isEmpty &&
     t.statutoryValue >= 0 &&
-    ((g.raw.getObjVal? "netEstateValue").toOption.isNone ||
+    ((g.raw.getObjVal? TaxKernel.K.«netEstateValue».name).toOption.isNone ||
       (g.raw.getObjValAs? Int "netEstateValue").toOption == some t.statutoryValue) &&
-    ((g.raw.getObjVal? "legalShareValue").toOption.isNone ||
+    ((g.raw.getObjVal? TaxKernel.K.«legalShareValue».name).toOption.isNone ||
       ((g.raw.getObjValAs? Int "legalShareValue").toOption.isSome &&
         siblingLegalShare g t.statutoryValue >= 0 && siblingLegalShare g t.statutoryValue <= t.statutoryValue)))
 
 /-- One movable gift under a Luxembourg notarial deed outside a marriage contract or a gift in view
 of marriage, with duty payable by the donee; the caller confirms those deed facts. -/
 def spouseMovableGiftScope (g : CanonGlobal) : Bool :=
-  let facts := (arrField g.raw "transfers").toList.headD Lean.Json.null
+  let facts := (TaxKernel.K.«transfers».arr g.raw).toList.headD Lean.Json.null
   (g.year == 2025 || g.year == 2026) && g.entity != .company &&
   (facts.getObjValAs? Bool "ordinaryLuxembourgNotarialGift").toOption == some true &&
   match transfersX g with
@@ -145,10 +147,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
    else if successionScope25 g then
     ["4300 unrelated inheritance: a single transfer is treated as the net share of the sole beneficiary of an ordinary resident estate when estate details are omitted; domicile, valuation, foreign assets and ownership division are not inferred"]
    else if (!g.transfers.isEmpty || !g.assets.isEmpty) && !(successionScope25 g || spouseOnlyInheritanceScope g || spouseMovableGiftScope g) then
-    ["4300 Inheritance and gift tax: not modelled (incomplete: recipient relationship, estate scope or gift registration conditions not computed)"]
+    ["4300 Inheritance and gift tax: not modelled (grade C: recipient relationship, estate scope or gift registration conditions not computed)"]
    else [])
 
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard successionDue25 1250 == 0
 #guard successionDue25 1300 == 25
 #guard successionDue25 20000 == 3300

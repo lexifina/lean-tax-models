@@ -1,5 +1,7 @@
 import TaxKernel.Global2.Customs
 import MvGlobal.Z2Excise1
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MvGlobal.TobaccoCustoms
 open Lean TaxKernel TaxKernel.Global
@@ -14,11 +16,11 @@ private def legacyBasket (facts : CanonGlobal) : CanonGlobal :=
   let lines := (consumptionX facts).zipIdx
   if !(lines.any fun ((item, detail), _) => classified item detail) then facts else
     let retained := lines.filter fun ((item, detail), _) => !(classified item detail)
-    let rawLines := arrField facts.raw "consumption"
+    let rawLines := TaxKernel.K.«consumption».arr facts.raw
     let retainedRaw := (retained.map fun (_, idx) => rawLines[idx]?.getD .null).toArray
     { facts with
       consumption := retained.map (fun ((item, _), _) => item)
-      raw := facts.raw.setObjVal! "consumption" (.arr retainedRaw) }
+      raw := facts.raw.setObjVal! TaxKernel.K.«consumption».name (.arr retainedRaw) }
 
 private def laterRate (year : Nat) (date : String) : Except String Bool :=
   if date == "" && year == 2025 then .ok false else
@@ -69,7 +71,7 @@ def applyTo (model : GlobalModel) : GlobalModel :=
             (outcomes facts).filterMap (fun (_, assessed) => assessed.toOption.join) },
     unsupported := fun args facts => model.unsupported args (legacyBasket facts) ++
       (outcomes facts).filterMap fun (idx, assessed) => match assessed with
-        | .error reason => some s!"5121 Import duty: consumption[{idx}]: {reason} (incomplete)"
+        | .error reason => some s!"5121 Import duty: consumption[{idx}]: {reason} (grade C)"
         | .ok _ => none }
 
 end MvGlobal.TobaccoCustoms

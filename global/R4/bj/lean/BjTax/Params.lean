@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Benin 2025: parameters, each with its dated source (whole francs CFA)
@@ -6,7 +7,7 @@ import TaxKernel.World
 Source: "Code général des impôts 2023", Loi n° 2021-15 du 23 décembre 2021 portant code général des impôts, "Mise à
 jour de la loi n° 2022-33 du 9 décembre 2022 portant loi de finances pour la gestion 2023", official edition published
 by the Ministère de l'Economie et des Finances (https://finances.bj/wp-content/uploads/2023/01/63c7b8d3eef3c_Benin-CGI-2023-officiel.pdf,
-fetched 2026-11-20; text). The lois de finances for 2024 and 2025 were NOT reached (finances.bj
+fetched 2026-11-20; text `../src/CGI-2023.txt`). The lois de finances for 2024 and 2025 were NOT reached (finances.bj
 lists none after 2023; sgg.gouv.bj's law list has no finance law for 2024-2025; the DGI site impots.finances.gouv.bj
 is suspended): amounts are the 2023 code's (access B).
 -/
@@ -20,6 +21,9 @@ la tranche inférieure ou égale à 60 000 francs CFA ; 10% ... entre 60 001 et 
 "salaire mensuel imposable", gross: no deduction is provided). -/
 def monthly : Schedule :=
   Schedule.ofList [(0, 0), (60000, 1000), (150000, 1500), (250000, 1900), (500000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem monthly_valid : TaxKernel.Schedule.wf monthly = true := by decide
 
 /-- Art. 125 2): "L'impôt ... est majoré d'une redevance au profit de l'office de radiodiffusion et télévision du
 Bénin de : mille (1 000) francs CFA sur le salaire du mois de mars ; trois mille (3 000) francs CFA sur le salaire du

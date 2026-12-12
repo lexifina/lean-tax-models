@@ -2,7 +2,7 @@ name = "GmGlobal"
 version = "0.1.0"
 defaultTargets = ["GmGlobal", "gmglobal"]
 
-# kernel-2.0 project (global/DESIGN.md §6); GmTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); GmTax = the 1.x model, vendored from world/B10-anglophone-africa/gm/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

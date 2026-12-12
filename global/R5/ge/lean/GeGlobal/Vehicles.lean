@@ -1,12 +1,14 @@
 import TaxKernel.Global2
 import R5Common
 import GeGlobal.Property
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Georgia 2025: property tax of natural persons on motor cars (Code 8703), shown under 5200
 
-Tax Code of Georgia, official English consolidation on matsne.gov.ge (document 1043717), copy of 21/12/2025
-(art. 201 last amended by Law 6817 of 14/07/2020, art. 202 by Law 6817 of
+Tax Code of Georgia, official English consolidation on matsne.gov.ge (document 1043717), an archived copy of 21/12/2025
+(`law/matsne_1043717_en_full_cap20251221.txt`; art. 201 last amended by Law 6817 of 14/07/2020, art. 202 by Law 6817 of
 14/07/2020: the text in force throughout 2025):
 * art. 201(1)(c.a): a natural person pays property tax "on a real estate …, yachts (cutters), helicopters, airplanes,
   and motor cars specified under Code 8703 of the National Commodity Nomenclature of Foreign Economic Activities that
@@ -21,7 +23,7 @@ Same rate assumptions as the 4100 module (`GeGlobal.Property`): the municipal ra
 year's family income for the exemption. Input: a vehicle asset of `vehicleKind` "car" (Code 8703: passenger cars),
 `value` = market value at the end of 2025, `months` held. Motorcycles (8711), goods vehicles (8704) are not taxable
 objects of art. 201(1)(c.a) (cited zero: no charge). Enterprises' cars are within their fixed assets (art. 202(1)),
-not computed. (statute read; municipal rate and prior-year income assumptions).
+not computed. **Grade B** (statute read; municipal rate and prior-year income assumptions).
 -/
 
 namespace GeGlobal
@@ -46,7 +48,7 @@ def isForeignVehicle (g : CanonGlobal) (v : Vehicle) : Bool :=
     | none => false
   else if v.source.startsWith "company vehicle " then
     match ((v.source.drop 16).toString.toNat?) with
-    | some n => if n > 0 then isForeignJson ((arrField (g.raw.getObjValD "company") "vehicles").toList.getD (n - 1) Lean.Json.null) else false
+    | some n => if n > 0 then isForeignJson ((TaxKernel.K.«vehicles».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList.getD (n - 1) Lean.Json.null) else false
     | none => false
   else false
 
@@ -77,10 +79,11 @@ def vehiclesUnsupported (g : CanonGlobal) : List String :=
   ((g.vehicles.zipIdx.filter fun (v, _) => g.entity == .company && !isFizCo g && !isForeignVehicle g v && v.kind != "boat" && v.value ≤ 0).map fun (_, k) =>
       s!"enterprise property tax on company vehicle {k + 1}: value not given (art. 201(1)(ა), 202(1))")
   ++ ((g.vehicles.zipIdx.filter fun (v, _) => g.entity != .company && !isForeignVehicle g v && taxableVehicleKind v.kind && v.value < 0).map fun (_, k) =>
-      s!"5200 property tax on motor cars/aircraft: vehicle {k + 1}: value not given (incomplete)")
+      s!"5200 property tax on motor cars/aircraft: vehicle {k + 1}: value not given (grade C)")
   ++ (if g.entity != .company && g.vehicles.any (fun v => !isForeignVehicle g v && taxableVehicleKind v.kind) then
       ["property tax on motor cars: municipal rate taken at the art. 202(5) maximum (0.2 % / 1 %); the exemption test uses this year's family income"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard carPropTax 120000 12 50000 == 500
 #guard carPropTax 120000 6 30000 == 150
 #guard carPropTax 60000 12 50000 == 100

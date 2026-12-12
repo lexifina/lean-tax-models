@@ -1,4 +1,6 @@
 import ZwGlobal.Other
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace ZwGlobal.Stamp
 open TaxKernel TaxKernel.Global
@@ -8,10 +10,10 @@ private def startedHundreds (value : Int) : Int :=
 
 private def withRegistrationRules (family : Family) : Family :=
   { family with run := fun args input prior =>
-      let records := arrField input.raw "purchases"
+      let records := TaxKernel.K.«purchases».arr input.raw
       let ordinary := input.purchases.zipIdx.map fun (purchase, index) =>
         let record := records[index]?.getD Lean.Json.null
-        if ((record.getObjVal? "transactionTaxExempt" >>= Lean.Json.getBool?).toOption.getD false) then
+        if ((record.getObjVal? TaxKernel.K.«transactionTaxExempt».name >>= Lean.Json.getBool?).toOption.getD false) then
           { purchase with kind := .other }
         else purchase
       let purchases := ordinary.map fun purchase =>

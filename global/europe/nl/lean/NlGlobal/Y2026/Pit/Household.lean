@@ -1,7 +1,9 @@
 import NlGlobal.Y2026.Pit.Withholding
 import NLTax.DirectorProfile
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `NLTax/Household.lean` (namespace NLTax26); only the
+-- Copied from the vendored 1.x `NLTax/Household.lean` by y2026/tools/pit_copy.py (namespace NLTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # NLTax26.Household: the contract household through the Dutch assessment
@@ -200,7 +202,7 @@ def PRes.creditUsed (r : PRes) : Int := (r.t1 + r.t2 + r.t3 + r.prem) - (r.taxDu
 what the other partner pays after their own korting. Returns the payout (cents).
 * 2023-2025 (lid 1 as in force on 1 January 2023, 2024 and 2025): only "de belastingplichtige die geboren is vóór
   1 januari 1963", toetsniveau = the algemene heffingskorting.
-* 2022 (round 15; lid 1 and 2 as in force on 1 January 2022): every partner, toetsniveau
+* 2022 (round 15; lid 1 and 2 as in force on 1 January 2022, law/hist/wib_2022-01-01.txt): every partner, toetsniveau
   "6 2/3% van het totaal van de voor de belastingplichtige geldende algemene heffingskorting, arbeidskorting en
   inkomensafhankelijke combinatiekorting", and for the one born before 1963 "de algemene heffingskorting voor 100% in
   aanmerking genomen".
@@ -261,10 +263,10 @@ def provedActualBox3 (c : Canon) : Option Int :=
 /-- Extension: an adult's `wagesExact` (euros with cents) replaces `wages` (so the OECD's unrounded wages can be fed
 in); returns cents. -/
 def wagesCents (c : Canon) (i : Nat) (a : Adult) : Int :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr xs) =>
     match xs[i]? with
-    | some j => match j.getObjVal? "wagesExact" with
+    | some j => match j.getObjVal? TaxKernel.K.«wagesExact».name with
       | .ok (.num n) => (n.mantissa * 100 * 2 + (10 : Int) ^ n.exponent) / (2 * (10 : Int) ^ n.exponent)
       | _ => eur a.wages
     | none => eur a.wages
@@ -293,7 +295,7 @@ def ibKortingScopeOf (a : Json) : Nat :=
 
 /-- The person inputs from the household. -/
 def people (o : Opts) (c : Canon) : List PIn :=
-  let rawAdults := (TaxKernel.arrField c.raw "adults").toList
+  let rawAdults := (TaxKernel.K.«adults».arr c.raw).toList
   let ws := (List.range c.adults.length).zip c.adults |>.map fun (i, a) =>
     NLTax.DirectorProfile.wage c.year c.raw (rawAdults.getD i Json.null) (wagesCents c i a)
   let totalW := ws.foldl (· + ·) 0
@@ -457,6 +459,7 @@ def zorgtoeslag26 (partner : Bool) (vi rg : Int) : Int :=
   let yr : Int := max 0 ((if partner then 2 else 1) * 2119000 - norm)
   let month : Int := (yr + 6000) / 12000
   if 12 * month < 24 then 0 else 12 * month * 100
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard zorgtoeslag26 false 2500000 0 == 154800 ∧ zorgtoeslag26 false 2500000 14601200 == 0
   ∧ zorgtoeslag26 false 3500000 0 == 82800 ∧ zorgtoeslag26 true 3500000 0 == 224400 ∧ zorgtoeslag26 false 5000000 0 == 0
 
@@ -470,7 +473,7 @@ def outJson (o : Opts) (c : Canon) : Json :=
   let zt : Int := if ztClaimed then zorgtoeslag26 h.partner (h.people.foldl (fun a r => a + r.vi) 0) h.box3.rg else 0
   let ben := h.kb + h.kgb + zt
   let unsup : List String :=
-    (if (TaxKernel.arrField c.raw "adults").toList.any (fun a => ibKortingScopeOf a != 2) then
+    (if (TaxKernel.K.«adults».arr c.raw).toList.any (fun a => ibKortingScopeOf a != 2) then
       ["non-resident adult (Wet IB 2001 art. 2.7 lid 1): no heffingskorting voor de inkomstenbelasting, or only its arbeidskorting/IACK part for an EU/EEA/Swiss/BES resident who is not kwalificerend; premium part kept; art. 7.6 box 3 scope and final dividendbelasting not read"] else []) ++
     (if c.interest + c.dividends + c.capitalGains + c.rentalIncome ≠ 0 && (c.int? "nlBank").isNone
         && (c.int? "nlOtherAssets").isNone then

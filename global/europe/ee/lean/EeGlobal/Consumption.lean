@@ -1,25 +1,26 @@
 import EeGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Estonia 2025: käibemaks (5111); excises not read
 
-Source: Käibemaksuseadus, Riigi Teataja (official) as captured by copy of 2025-08-07
-
+Source: Käibemaksuseadus, Riigi Teataja (official) as captured by the Internet Archive on 2025-08-07
+(`ee/law/kmss_wb.html`, sha256 in `law/SHA256SUMS`; riigiteataja.ee itself answers scripts with Cloudflare).
 * **§ 15 (1)**: "Käibemaksumäär on 24 protsenti maksustatavast väärtusest" (in force from 1 July 2025; 22 % in January
   to June 2025); **(1¹)** "13 protsenti majutuse"; **(2)** 9 %: "1) raamat ja õppekirjandus", "2) ... ravim",
   "5) ajakirjandusväljaanne" (from 1 January 2025).
 * **§ 19 (1)**: registration when the year's turnover "ületab kalendriaasta algusest alates 40 000 eurot".
 
 
-## 5121 Excise duties (alcohol, tobacco, motor and heating fuel)
-Source: European Commission, Taxes in Europe Database (TEDB), EE excise records for the situation on 1 July 2025 (tobacco 4070, alcohol 4068, energy 4069; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21).
+## 5121 Excise duties (alcohol, tobacco, motor and heating fuel) (gap pass, grade B)
+Source: European Commission, Taxes in Europe Database (TEDB), EE excise records for the situation on 1 July 2025 (tobacco 4070, alcohol 4068, energy 4069; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21, held as `ee/law/tedb_*.json`).
 * TEDB EE beer (1.7.2025): 14 EUR per hl and % vol (= per litre of pure alcohol)
 * TEDB EE still wine (1.7.2025): 162.97 EUR per hl of product
 * TEDB EE ethyl alcohol (1.7.2025): 2074 EUR per hl of pure alcohol
 
 
-## 5121 Aktsiisid, mille 2025. aasta määr muutus aasta jooksul (sigaretid, bensiin, diislikütus, kerge kütteõli)
+## 5121 Aktsiisid, mille 2025. aasta määr muutus aasta jooksul (sigaretid, bensiin, diislikütus, kerge kütteõli) (gap pass 2) (gap pass, grade B)
 Source: lexifina/estonia-law `riigikogu/seadused/2021/14-461-se.md` (commit 3b46bd43256), `2022/14-705-se.md` (f13f643b007), `2023/15-145-se.md` (887e9be568d), `2024/15-510-se.md` (e7971392636); every figure matches the TEDB at 1.1 and 1.7.2025.
 * Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 56 lg 1, 1¹ (106,00 EUR / 1 000 + 30 % of the maximum retail price, at least 177,70; 145 SE § 1 p. 9, 12 from 1.1.2025)
 * Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 56 lg 1, 1¹ (111,50 EUR / 1 000 + 30 %, at least 186,70; 145 SE § 1 p. 10, 13, brought forward to 1.7.2025 by 510 SE § 2 p. 3)
@@ -43,6 +44,9 @@ def vat : Vat :=
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Käibemaksuseadus § 15 (1) 24 % (from 1.7.2025), (1¹) 13 %, (2) 9 %; § 16 (maksuvabad); § 19 (1) (40 000 eurot)"
 
 def excise : Excise :=
@@ -51,14 +55,20 @@ def excise : Excise :=
       { good := .wine, name := "Excise duty on still wine", perUnitNum := 16297, perUnitDen := 10000, statute := "ATKEAS (`rt_atkeas_121062024009.xml` / `rt_atkeas_102012025004.xml`) § 46 lg 4: 162,97 EUR per hl (> 6 % vol)" },
       { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 1037, perUnitDen := 50, onPureAlcohol := true, statute := "ATKEAS (`rt_atkeas_121062024009.xml` / `rt_atkeas_102012025004.xml`) § 46 lg 6: 20,74 EUR per hl and % vol (2 074 EUR / hl pure alcohol)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
+
 /-- January-June 2025: standard rate 22 % (the § 15 (1) wording before RT I, 2024 amendment in force 1.7.2025). -/
 def vatH1 : Vat := { vat with standard := 2200 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatH1_valid : TaxKernel.Global.Vat.wf vatH1 = true := by decide
 
 /-- Kernel 2.1 `DatedVat`: 22 % to 30 June, 24 % from 1 July 2025; an undated basket is split by days. -/
 def vatDated : DatedVat :=
   { periods := [{ vat := vatH1, statute := "Käibemaksuseadus (`rt_kms_111122024009.xml`) § 15 (1) 22 % (to 30.6.2025)" },               { start := "2025-07-01", vat := vat, statute := "Käibemaksuseadus (`rt_kms_102012025013.xml`) § 15 (1) 24 % (from 1.7.2025)" }],   undatedSupplies := .split }
 
-/-- Aktsiisid, mille 2025. aasta määr muutus aasta jooksul (sigaretid, bensiin, diislikütus, kerge kütteõli) (kernel 2.1 `ExciseRule` date windows). -/
+/-- Aktsiisid, mille 2025. aasta määr muutus aasta jooksul (sigaretid, bensiin, diislikütus, kerge kütteõli) (gap pass 2; kernel 2.1 `ExciseRule` date windows). -/
 def gxDated0 : ExciseRule :=
   { good := .cigarettes,   name := "Tubakaaktsiis (sigaretid)",   perUnitNum := 10600,   perUnitDen := 100000,   adValoremBp := 3000,   minNum := 17770,   minDen := 100000,   validTo := "2025-07-01",   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 56 lg 1, 1¹ (106,00 EUR / 1 000 + 30 % of the maximum retail price, at least 177,70; 145 SE § 1 p. 9, 12 from 1.1.2025)" }
 def gxDated1 : ExciseRule :=
@@ -106,14 +116,15 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["EE 5111: standard rate 22 % to 30 June and 24 % from 1 July 2025 (kernel 2.1 DatedVat)", "EE 5121: Excise duties (alcohol, tobacco, motor and heating fuel) (TEDB situation on 1.7.2025)", "EE 5121: Aktsiisid, mille 2025. aasta määr muutus aasta jooksul (sigaretid, bensiin, diislikütus, kerge kütteõli) (cigarettes and petrol from 1.7.2025, diesel and light heating oil from 1.5.2025)"]
+def notes : List String := ["EE 5111: standard rate 22 % to 30 June and 24 % from 1 July 2025 (kernel 2.1 DatedVat)", "EE 5121 gap pass: Excise duties (alcohol, tobacco, motor and heating fuel) (B, TEDB situation on 1.7.2025)", "EE 5121 gap pass 2: Aktsiisid, mille 2025. aasta määr muutus aasta jooksul (sigaretid, bensiin, diislikütus, kerge kütteõli) (B, cigarettes and petrol from 1.7.2025, diesel and light heating oil from 1.5.2025)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.year == 2025 && !g.consumption.isEmpty then ["undated 2025 basket lines split by days between the 22 % (`rt_kms_111122024009.xml`) and 24 % (`rt_kms_102012025013.xml`) KMS § 15 (1) periods"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine) then ["5121 EE: ATKEAS § 46 (1¹) small-brewery 50 % rate and § 46 (2) ≤6 % vol wine/fermented-beverage rate not separated"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 EE: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 EE: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap pass)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 124 } == 24
 #guard vat.embedded { good := .hotels, amount := 113 } == 13
 #guard vat.embedded { good := .books, amount := 109 } == 9

@@ -1,10 +1,11 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Samoa: salary and wage income tax and income tax, Income Tax Act 2012, tax year 2025 (calendar year)
 
 Sources (official: Ministry of Justice and Courts Administration, Legislative Drafting Division, "official version
-... as at 31 December 2024", the publisher Global law names for Samoa; fetched from the MJCA
+... as at 31 December 2024", the publisher Global law names for Samoa; files in `ws/law/`, fetched from the MJCA
 storage listing `legislation/`):
 * Income Tax Act 2012 (`Income_Tax_Act_2012.pdf`): s 2 "'tax year' means the calendar year"; s 9(2)-(3) income tax at
   the Schedule 1 rates on taxable income; s 9(6) "If, for a tax year, an individual has both taxable income, and
@@ -31,8 +32,14 @@ open TaxKernel
 
 /-- Schedule 1 clause (1): annual rates for an individual's taxable income. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (15000, 2000), (25000, 2700)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- Schedule 1 clause (7): salary and wage income tax per fortnight (dollars). -/
 def schedFortnight : Schedule := Schedule.ofList [(0, 0), (576, 2000), (962, 2700)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedFortnight_valid : TaxKernel.Schedule.wf schedFortnight = true := by decide
 def fortnights : Nat := 26
 /-- NPF Act s 22(2) (employee 10 sene per tala) and ACC Act s 52(1)(b) (1 sene per complete tala). -/
 def npfRate : Int := 1000
@@ -91,17 +98,20 @@ def out (c : Canon) : Out :=
     (unsupported := unsup ++ ["wages paid evenly over 26 fortnights (a calendar year has 26 or 27 fortnights commencing on a Monday)"])
 
 def country : Country := { code := "WS", name := "Samoa (Income Tax Act 2012)", currency := "WST", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 theorem schedFortnight_progressive : schedFortnight.progressive = true := by decide
 
 /- Annual scale: 20 % of 10,000 = 2,000 at 25,000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 25000 = 2000
 /- The fortnightly bands are not the annual bands over 26 fortnights: 576 x 26 = 14,976 (not 15,000) and
    962 x 26 = 25,012 (not 25,000). -/
 #guard 576 * 26 = 14976 ∧ 962 * 26 = 25012
 /- A wage of $26,000 a year (1,000 a fortnight): 20 % of 386 + 27 % of 38 = 77.20 + 10.26 = 87.46 a fortnight,
    2,273.96 a year; the annual scale would give 2,000 + 27 % of 1,000 = 2,270. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fortnightTaxCents 100000 = 8746
 #guard wageTax 26000 = 2273
 #guard sched.tax Rule.unitDown 26000 = 2270

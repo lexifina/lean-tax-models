@@ -4,50 +4,51 @@ import TgGlobal.Y2026.Req75FolleEnchere
 /-!
 # TG: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/tg.json` (unchanged rows) by the bulk builder. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/tg_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| 5123 customs import duties | same: WTO IDB applied tariff notified for 2026 (HS 2022, member C768) read --year 2026 (cache customs/ |
+| 5123 customs import duties | same (B): WTO IDB applied tariff notified for 2026 (HS 2022, member C768) read with research_m/idb5.py --year 2026 (cache customs/ |
 -/
 
 namespace TgGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((TgGlobal.model.families.filter fun f => ["5123 customs import duties"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Retenue sur les produits de placements à revenus fixes (intérêts), personnes physiques (13 %, libératoire)", "Retenue sur les revenus de capitaux mobiliers (produits distribués)", "Retenue à la source (non-résidents)", "Taxe sur les plus-values de cession d'immeubles et d'actions ou parts sociales (7 %, libératoire)", "Impôt sur les sociétés", "Assurance maladie obligatoire (employer share)", "CNSS employer contributions", "Taxes foncières", "Droits de mutation à titre gratuit (successions, donations)", "Droits d'enregistrement et d'immatriculation (ventes d'immeubles)", "Taxe sur la valeur ajoutée", "Droit d'accises sur les produits pétroliers", "Droits d'accises (autres boissons alcoolisées)", "Droits d'accises (bières)", "Droits d'accises (boissons non alcoolisées sucrées)", "Droits d'accises (tabacs)", "Patente (rate of the turnover bracket on the whole turnover; commerce column)", "Taxe sur les véhicules à moteur (TVM; passenger vehicles by fiscal horsepower)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5123 customs import duties" => .replace ((TgGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Retenue sur les produits de placements à revenus fixes (intérêts), personnes physiques (13 %, libératoire)", "Retenue sur les revenus de capitaux mobiliers (produits distribués)", "Retenue à la source (non-résidents)", "Taxe sur les plus-values de cession d'immeubles et d'actions ou parts sociales (7 %, libératoire)", "Impôt sur les sociétés", "Assurance maladie obligatoire (employer share)", "CNSS employer contributions", "Taxes foncières", "Droits de mutation à titre gratuit (successions, donations)", "Droits d'enregistrement et d'immatriculation (ventes d'immeubles)", "Taxe sur la valeur ajoutée", "Droit d'accises sur les produits pétroliers", "Droits d'accises (autres boissons alcoolisées)", "Droits d'accises (bières)", "Droits d'accises (boissons non alcoolisées sucrées)", "Droits d'accises (tabacs)", "Patente (rate of the turnover bracket on the whole turnover; commerce column)", "Taxe sur les véhicules à moteur (TVM; passenger vehicles by fiscal horsepower)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C768) read --year 2026 (cache customs/cache/idb/C768_2026, 73 requests) for the 22 HS6 of customs/packs/tg.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C768): 50 ..." } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Retenue sur les produits de placements à revenus fixes (intérêts), personnes physiques (13 %, libératoire)", "Retenue sur les revenus de capitaux mobiliers (produits distribués)", "Retenue à la source (non-résidents)", "Taxe sur les plus-values de cession d'immeubles et d'actions ou parts sociales (7 %, libératoire)", "Impôt sur les sociétés", "Assurance maladie obligatoire (employer share)", "CNSS employer contributions", "Taxes foncières", "Droits de mutation à titre gratuit (successions, donations)", "Droits d'enregistrement et d'immatriculation (ventes d'immeubles)", "Taxe sur la valeur ajoutée", "Droit d'accises sur les produits pétroliers", "Droits d'accises (autres boissons alcoolisées)", "Droits d'accises (bières)", "Droits d'accises (boissons non alcoolisées sucrées)", "Droits d'accises (tabacs)", "Patente (rate of the turnover bracket on the whole turnover; commerce column)", "Taxe sur les véhicules à moteur (TVM; passenger vehicles by fiscal horsepower)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C768) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C768_2026, 73 requests) for the 22 HS6 of customs/packs/tg.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C768): 50 ... (Reviewer R6; builder B7, B)" } })
   | "5121 droits d'accises (CGI art. 240-246)" =>
-    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Droits d accises and DAPP (CGI arts. 240-246) not amended by LF 2026."
+    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Droits d accises and DAPP (CGI arts. 240-246) not amended by LF 2026. (Reviewer R8; builder B9, B)"
   | "1200 impôt sur les sociétés" =>
-    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none set ...; LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none set ..."
+    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none set ...; LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none set ... (Reviewer R8; builder B9, B)"
   | "1100 Retenue sur les revenus de capitaux mobiliers (produits distribués)" =>
-    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). CGI art. 79 (13 %) not amended."
+    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). CGI art. 79 (13 %) not amended. (Reviewer R8; builder B9, B)"
   | "1100 Retenue sur les produits de placements à revenus fixes (intérêts), personnes physiques (13 %, libératoire)" =>
-    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). CGI art. 80 (13 % individuals) not amended."
+    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). CGI art. 80 (13 % individuals) not amended. (Reviewer R8; builder B9, B)"
   | "1100 Taxe sur les plus-values de cession d'immeubles et d'actions ou parts sociales (7 %, libératoire)" =>
-    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). CGI arts. 82-90 (7 % final) not amended."
+    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). CGI arts. 82-90 (7 % final) not amended. (Reviewer R8; builder B9, B)"
   | "4100 Taxes foncières" =>
-    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Taxes foncieres arts. 275-276 (7,5 % built on the revenu net cadastral, 0,5 % unbuilt) not amended."
+    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Taxes foncieres arts. 275-276 (7,5 % built on the revenu net cadastral, 0,5 % unbuilt) not amended. (Reviewer R8; builder B9, B)"
   | "4400 Droits d'enregistrement et d'immatriculation (ventes d'immeubles)" =>
-    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate)."
+    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). (Reviewer R8; builder B9, B)"
   | "4300 Droits de mutation à titre gratuit (successions, donations)" =>
-    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Arts. 414, 419, 420 not amended."
+    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Arts. 414, 419, 420 not amended. (Reviewer R8; builder B9, B)"
   | "5200 Patente (rate of the turnover bracket on the whole turnover; commerce column)" =>
-    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Patente (CGI Livre II arts. 250, 252, 254) not amended."
+    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Patente (CGI Livre II arts. 250, 252, 254) not amended. (Reviewer R8; builder B9, B)"
   | "5200 Taxe sur les véhicules à moteur (TVM; passenger vehicles by fiscal horsepower)" =>
-    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). TVM (arts. 154, 159, 162) not amended."
+    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). TVM (arts. 154, 159, 162) not amended. (Reviewer R8; builder B9, B)"
   | "5111 Taxe sur la valeur ajoutée" =>
-    .same "OTR Cahier fiscal \"Principales dispositions de la loi de finances 2026\" (official summary of every CGI/LPF article the LF 2026 amends: CGI arts. 35-37 gambling gains, 95-2, 120, 171 ter, 183 bis, 197, 271, 407, 411, 443, 641, 642; LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Gap: JO issues after 3.12.2025 are not online, so a December 2025 LFR is not excluded. TVA 18 % (art. 195) unchanged. LF 2026 art. 18: new VAT exemption for feed (provenderie) for local livestock and fishery products and for sales of those products processed by registered operators; art. 197-2: no VAT deduction on any restaurant, lodging, reception and show expenses (was only for managers and staff); art. 183 bis: VAT on digital services of non-residents by regulation. NOT BUILDABLE from the inputs: no purchase kind for locally processed livestock/fishery products; deduction rules not modelled. | earlier: not read. Unlock: Loi de finances gestion 2026 (Togo) VAT .same (18 %); the LF 2026 art. 18 exemption is not buildable: listed"
+    .same "Reviewer R8: OTR Cahier fiscal \"Principales dispositions de la loi de finances 2026\" (official summary of every CGI/LPF article the LF 2026 amends: CGI arts. 35-37 gambling gains, 95-2, 120, 171 ter, 183 bis, 197, 271, 407, 411, 443, 641, 642; LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Gap: JO issues after 3.12.2025 are not online, so a December 2025 LFR is not excluded. Grade B. TVA 18 % (art. 195) unchanged. LF 2026 art. 18: new VAT exemption for feed (provenderie) for local livestock and fishery products and for sales of those products processed by registered operators; art. 197-2: no VAT deduction on any restaurant, lodging, reception and show expenses (was only for managers and staff); art. 183 bis: VAT on digital services of non-residents by regulation. NOT BUILDABLE from the inputs: no purchase kind for locally processed livestock/fishery products; deduction rules not modelled. | earlier: pass 3 brief: not read. Unlock: Loi de finances gestion 2026 (Togo) VAT .same (18 %); the LF 2026 art. 18 exemption is not buildable: listed (reviewer R8; builder B9, B)"
   | "2200 CNSS employer contributions" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
   | "2200 Assurance maladie obligatoire (employer share)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
   | _ => .unknown
@@ -74,10 +75,10 @@ set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
     extra := [Req75FolleEnchere.family], -- the rent is charged in the income-tax line (TgTax.rentTax) for 2025 and 2026: the owner's whole rent on one art. 74 base
-    pit := .same "OTR Cahier fiscal \"Principales dispositions de la loi de finances 2026\" (official summary of every CGI/LPF article the LF 2026 amends: CGI arts. 35-37 gambling gains, 95-2, 120, 171 ter, 183 bis, 197, 271, 407, 411, 443, 641, 642; LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Gap: JO issues after 3.12.2025 are not online, so a December 2025 LFR is not excluded. IRPP scale and salary rules not amended. New in LF 2026 (not modelled): gambling gains above 500 000 F per gain are BNC taxed by a 5 % final withholding (CGI arts. 35-37, LPF 99 bis). | earlier: not read. Unlock: Loi de finances gestion 2026 (Togo)",
+    pit := .same "Reviewer R8: OTR Cahier fiscal \"Principales dispositions de la loi de finances 2026\" (official summary of every CGI/LPF article the LF 2026 amends: CGI arts. 35-37 gambling gains, 95-2, 120, 171 ter, 183 bis, 197, 271, 407, 411, 443, 641, 642; LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Gap: JO issues after 3.12.2025 are not online, so a December 2025 LFR is not excluded. Grade B. IRPP scale and salary rules not amended. New in LF 2026 (not modelled): gambling gains above 500 000 F per gain are BNC taxed by a 5 % final withholding (CGI arts. 35-37, LPF 99 bis). | earlier: pass 3 brief: not read. Unlock: Loi de finances gestion 2026 (Togo) (reviewer R8; builder B9, B)",
     families := familyYear,
-    absent := [{ oecd := .wealth, why := "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). (apply_same)" }],
-    notes := ["TG 2026: kernel 2.10.0 dated model; family statuses in TgGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .wealth, why := "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). (builder B9, apply_same)" }],
+    notes := ["TG 2026: kernel 2.10.0 dated model; family statuses in TgGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => [] ++ Req75FolleEnchere.unsupported g ++ droppedNotes args g ++ ((if g.consumption.isEmpty then [] else ["LF 2026 art. 18: VAT exemption for feed for local livestock and fishery products and for sales of those products processed by registered operators: not modelled (no such purchase kind)"]) ++ (if g.entity != .company then [] else ["LF 2026: no VAT deduction on restaurant, lodging, reception and show expenses (art. 197-2) and VAT on digital services of non-residents (art. 183 bis): not modelled"])) }
 
@@ -105,6 +106,7 @@ def model : GlobalModel :=
   { TgGlobal.model.forYear plan with
     families := (TgGlobal.model.forYear plan).families ++ [amuPensionFamily26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (TgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -115,14 +117,17 @@ open TaxKernel TaxKernel.Global
 
 /-- TG with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end TgGlobal

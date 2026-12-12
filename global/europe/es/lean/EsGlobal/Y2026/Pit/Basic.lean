@@ -1,6 +1,6 @@
 import TaxKernel
 
--- Copied from the vendored 1.x `ESTax/Basic.lean` (namespace ESTax26); only the
+-- Copied from the vendored 1.x `ESTax/Basic.lean` by y2026/tools/pit_copy.py (namespace ESTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Spain (IRPF 2025, Comunidad de Madrid): units and the statutory tables

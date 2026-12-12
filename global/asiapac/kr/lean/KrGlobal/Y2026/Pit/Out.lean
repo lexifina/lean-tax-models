@@ -1,6 +1,7 @@
 import KrGlobal.Y2026.Pit.Household
+import TaxKernel.Keys
 
--- Copied from the vendored 1.x `KrTax/Out.lean` (namespace KrTax26); only the
+-- Copied from the vendored 1.x `KrTax/Out.lean` by y2026/tools/pit_copy.py (namespace KrTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The contract output (`cmp/shared/CONTRACT.md`)
@@ -101,7 +102,7 @@ children under 8 cared for at home (its CTGG of 4,800,000 = 2 × (아동수당 1
 (`socialOecd`: no 1,000-won truncation of the 기준소득월액, 장기요양 at 12.95 % of the health premium). Statute mode (no
 flag) keeps the household's children and the statute (아동수당법 §4①, 소득세법 §59의2①, 국민연금법 시행령 §5①). -/
 def oecdCanon (c : Canon) : Canon :=
-  let raw := (c.raw.setObjVal! "krConvention" (Json.str "oecd")).setObjVal! "krHomeCare" (Json.bool true)
+  let raw := (c.raw.setObjVal! TaxKernel.K.«krConvention».name (Json.str "oecd")).setObjVal! TaxKernel.K.«krHomeCare».name (Json.bool true)
   { c with raw := raw,
            children := c.children.map (fun k => if 8 ≤ k.age ∧ k.age ≤ 11 then { k with age := 7 } else k) }
 

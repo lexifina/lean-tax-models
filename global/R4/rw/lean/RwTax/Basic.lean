@@ -1,10 +1,11 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Rwanda: tax on employment income, Law n° 027/2022 of 20/10/2022 establishing taxes on income, tax period 2025
 
 Sources (amategeko.gov.rw, the Rwanda Law Reform Commission's legal portal, official PDFs of the Official Gazette via
-its API `apis.amategeko.gov.rw/v1/site/documents-files/<id>` -> `file_url`):
+its API `apis.amategeko.gov.rw/v1/site/documents-files/<id>` -> `file_url`; files in `rw/law/`):
 * Law n° 027/2022 (O.G. n° Special of 28/10/2022; `law027_2022.pdf`, file 4482). Art. 56 (withholding tax on
   employment income), "Table 2: From the second year after the commencement of this law": "Monthly Taxable Income in
   Rwandan francs (FRW) | From 0 To 60,000 | 0% | 60,001 100,000 | 10% | 100,001 200,000 | 20% | 200,001 More | 30%";
@@ -23,7 +24,7 @@ Their separate amounts are included in employeeSocial and exposed in detail.
 -/
 
 /-!
-W5 pattern A (2026-11-20; amategeko.gov.rw API, gazette PDFs):
+W5 pattern A (2026-11-20; amategeko.gov.rw API, gazette PDFs in `rw/law/w5/`):
 * Law n° 003/2016 of 30/03/2016 establishing the maternity leave benefits scheme (O.G. n° Special of 20/04/2016)
   art. 7: "The contribution for maternity leave benefits is equal to zero point six percent (0.6%) of the salary to
   which the contribution is subscribed. The employer and the employee each contributes zero point three percent (0.3%)";
@@ -42,6 +43,9 @@ open TaxKernel
 
 /-- Art. 56 Table 2, monthly. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (60000, 1000), (100000, 2000), (200000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- P.O. 086/01 art. 1 (12 % from 1 January 2025) shared equally (Law 05/2015 art. 8). -/
 def pensionEmployee : Int := 600
 
@@ -60,11 +64,12 @@ def maternityMonth (m : Int) : Int := divR .down (30 * pos m) BP
 /-- P.M.O. 105/03 of 2020 art. 5: 0.5 % of net salary (gross - PAYE - pension - maternity). -/
 def cbhiMonth (m : Int) : Int := divR .down (50 * pos (m - payeMonth m - pensionMonth m - maternityMonth m)) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard maternityMonth 300000 = 900 ∧ cbhiMonth 300000 = 1135   -- net 300,000 - 54,000 - 18,000 - 900 = 227,100
 
 -- Law 048/2023 arts. 39, 42-43, OG Special 14/09/2023; fixed schedule for 2025 and 2026.
 -- Official: https://www.rra.gov.rw/fileadmin/user_upload/LAW_about_sources_of_revenues_for_decentralized_entities.pdf
--- Held; SHA256 f231d166635543ff4d36d4d157fd19d0fc942ebe47793364b129c3e1eb51ad45.
+-- Held owners/RW/Law048_2023_RRA.pdf; SHA256 f231d166635543ff4d36d4d157fd19d0fc942ebe47793364b129c3e1eb51ad45.
 -- Art. 42(a): « 0% ku nyungu z'ubukode ku mwaka ... 180.000 ».
 -- Art. 42(b): « 20% ku nyungu z'ubukode ku mwaka ... 180.001 ... 1.000.000 ».
 -- Art. 42(c): « 30% ku nyungu z'ubukode ku mwaka ... ziri hejuru ... 1.000.000 ».
@@ -125,14 +130,17 @@ def out (c : Canon) : Out :=
     (unsupported := unsup ++ ["wages paid evenly over 12 months (the tax is withheld monthly, art. 56; annual declaration rules not modelled)"])
 
 def country : Country := { code := "RW", name := "Rwanda (Law 027/2022)", currency := "RWF", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Hand-computed: 300,000 a month: 4,000 + 20,000 + 30,000 = 54,000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard payeMonth 300000 = 54000
 #guard payeMonth 60000 = 0 ∧ payeMonth 100000 = 4000 ∧ payeMonth 200000 = 24000
 /- Monthly tax without annual reconciliation: 3,600,000 a year paid evenly costs 12 x 54,000 = 648,000; in one month
    1,044,000 (30 % of everything above 200,000 plus 24,000). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 12 * payeMonth 300000 = 648000 ∧ payeMonth 3600000 = 1044000
 
 end RwTax

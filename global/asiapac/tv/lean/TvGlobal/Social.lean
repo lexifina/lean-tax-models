@@ -9,7 +9,7 @@ import TvGlobal.Pit
   - **Primary Act**: Provident Fund Act (Cap. 32.08, 2022 Revised Edition, Date Commenced 30 Dec 2022,
     CURRENT FILE on `tuvalu-legislation.tv` point-in-time list fetched 2026-11-20), official URL
     `https://tuvalu-legislation.tv/cms/images/LEGISLATION/PRINCIPAL/1984/1984-0005/1984-0005_2.pdf`
-    (copy, SHA-256
+    (held copy `world/B14-pacific/tv/law/1984-0005_2.pdf`, SHA-256
     `067d4ee882701bc0003426302b19df9dc20a5c411ea7af5175f7f6d64c62243f`):
     - **s. 12(1)**: "Subject to this Act every person who is employed under a contract of service in
       Tuvalu shall be covered by this Act and shall be liable to pay contributions."
@@ -22,7 +22,7 @@ import TvGlobal.Pit
     Edition, Date Commenced 31 Dec 2022, CURRENT FILE; as amended through LN 8/2021 comm. 20 Aug 2021),
     official URL
     `https://tuvalu-legislation.tv/cms/images/LEGISLATION/SUBORDINATE/1985/1985-0016/1985-0016_2.pdf`
-    (copy, SHA-256
+    (held copy `world/B14-pacific/tv/law/1985-0016_2.pdf`, SHA-256
     `4ee8a1ac68d8aa39f28d8f84904245be7ce591bf371aadfd1a898fc840a223ce`):
     - **Reg 1(2)**: `"earnings"` means wages, salary or other remuneration payable in respect of
       employment under a contract of service and includes overtime and bonus payments; `"gross earnings"`
@@ -44,7 +44,7 @@ import TvGlobal.Pit
       of the group 1(i) contribution from the employee by deduction from salary."
     - No upper wage ceiling.
   - **Tax year 2026 currency**: confirmed unchanged for 2026 by (a) held 2025/2026 Tuvalu Acts and
-    Subsidiary Legislation lists (`ilaws_acts2026.html`,
+    Subsidiary Legislation lists (`y2026/research/src/tv/r9/ilaws_acts2025.html`, `ilaws_acts2026.html`,
     `ilaws_sub2025.html`, `ilaws_sub2026.html`, fetched 2026-11-23 — no amending Act or Regulation)
     and (b) official Tuvalu National Provident Fund pages fetched 2026-12-04:
     `https://tnpf.tv/corporate/tnpf-legislations` (lists TNPF Act 1984 amended 2020 & 2021 and TNPF
@@ -59,7 +59,8 @@ import TvGlobal.Pit
     - s. 12(3)-(4) & Schedule 2 Tuvalu seafarers on offshore merchant ships (10 % employee, 5 % employer
       after 12 months): not modelled.
     - s. 13(1) & Provident Fund (Exceptions) Regulations (Cap. 32.08.5: age cutoffs, domestic servants,
-      overseas aid/volunteer schemes, normal monthly earnings `< $20.00`): not modelled.
+      overseas aid/volunteer schemes, normal monthly earnings `< $20.00`): not modelled (Exceptions
+      Regulations text unreachable on `tuvalu-legislation.tv` WAF).
     - Reg 7(3) voluntary additional employer contribution (up to 3 % above compulsory rate): not modelled.
 -/
 
@@ -69,7 +70,7 @@ open TaxKernel TaxKernel.Global
 def families : List Family := []
 
 def absent : List Absent :=
-  [{ oecd := .sscEmployer, why := "Provident Fund Act (Cap. 32.08) (employer 10 %): provident fund credited to members' accounts, non-tax (OECD)" }]
+  [{ oecd := .sscEmployer, why := "Provident Fund Act (Cap. 32.08) (employer 10 %): provident fund credited to members' accounts, non-tax (OECD); grade B" }]
 
 def notes : List String := []
 
@@ -103,6 +104,7 @@ def family26 : Family :=
             (level := .social) (bearer := .employer) (statute := pfEmployerStatute26))
         else none }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.length == 1
 #guard pfEmployerYear 0 == 0
 #guard pfEmployerYear 4 == 0

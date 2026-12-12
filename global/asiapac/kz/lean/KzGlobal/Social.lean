@@ -1,4 +1,6 @@
 import KzGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Kazakhstan 2025 employer social-contribution and payroll-tax families (2200, 3000).
@@ -11,12 +13,12 @@ annual-wage convention. Statute versions, original-language operative words and 
 namespace KzGlobal.Social
 open TaxKernel TaxKernel.Global
 
-/-- Social Code art. 251 п. 2 (2025 text): 50 МЗП (85 000) a month, on the year's wages (2025 fix). -/
+/-- Social Code art. 251 п. 2 (2025 text): 50 МЗП (85 000) a month, on the year's wages (2025 fix, builder 6). -/
 def opvrCap25 : Int := 50 * 85000 * 12
 
 
 /-! Official text basis for the 2025 company figures (the dated Adilet copies and SHA-256 hashes are listed in
-before this edit): Social Code arts. 244(1), 245(1): “с 1 января 2025 года – 5 процентов”,
+`global/owners/KZ/FIXES.md` before this edit): Social Code arts. 244(1), 245(1): “с 1 января 2025 года – 5 процентов”,
 “расходы работодателя, выплачиваемые им в виде доходов в качестве оплаты труда”, “не должен превышать 7-кратный
 минимальный размер заработной платы”, and, below it, “исчисляются, уплачиваются исходя из минимального размера
 заработной платы”. Article 249(1)(1): “10 процентов” and “от одного агента не должен превышать 50-кратный”; art.
@@ -28,12 +30,12 @@ exclude employee OPV/OSMS, set a payer-object “14-кратного разме�
 85 000 тенге” and “месячный расчетный показатель – 3 932 тенге”. -/
 
 def employerFullYearFlag (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "kzEmployerFullYear" with
+  match g.raw.getObjVal? TaxKernel.K.«kzEmployerFullYear».name with
   | .ok (.bool b) => b
   | _ => false
 
 def employerPensionCategory (g : CanonGlobal) : String :=
-  match g.raw.getObjVal? "kzPensionEmployerCategory" with
+  match g.raw.getObjVal? TaxKernel.K.«kzPensionEmployerCategory».name with
   | .ok (.str s) => s
   | _ => ""
 
@@ -51,7 +53,7 @@ def householdPensionBirthBoundary (g : CanonGlobal) : Int :=
   if g.year == 2025 then 50 else 51
 
 def householdEmployerPensionEligible (g : CanonGlobal) (_a : Adult) (i : Nat) : Bool :=
-  let age := intField (KzTax.OwnSocial.adultRaw g.household i) "age" (-1)
+  let age := TaxKernel.K.«age».int (KzTax.OwnSocial.adultRaw g.household i) (-1)
   let boundary := householdPensionBirthBoundary g
   let category := employerPensionCategory g
   if category == "eligible" then age < 0 || age <= boundary
@@ -61,7 +63,7 @@ def householdEmployerPensionEligible (g : CanonGlobal) (_a : Adult) (i : Nat) : 
 def householdEmployerPensionNotes (g : CanonGlobal) : List String :=
   g.household.adults.zipIdx.flatMap fun (a, i) =>
     if a.wages <= 0 then [] else
-    let age := intField (KzTax.OwnSocial.adultRaw g.household i) "age" (-1)
+    let age := TaxKernel.K.«age».int (KzTax.OwnSocial.adultRaw g.household i) (-1)
     let category := employerPensionCategory g
     let boundary := householdPensionBirthBoundary g
     if category == "eligible" && age > boundary then
@@ -97,13 +99,13 @@ def companyProfileNotes (g : CanonGlobal) : List String :=
   else if g.company.payroll <= 0 then [] else
     match fullYearCompanyMonthlyWage? g with
     | none =>
-      ["3000 incomplete: company social-tax profile requires kzEmployerFullYear and annual payroll divisible by employees × 12"] ++
+      ["3000 grade C: company social-tax profile requires kzEmployerFullYear and annual payroll divisible by employees × 12"] ++
         (if employerPensionCategory g == "eligible" || !employerPensionCategoryKnown g then
-          ["2200 incomplete: employer-pension amount requires a supported full-year monthly-pay profile and a known kzPensionEmployerCategory"]
+          ["2200 grade C: employer-pension amount requires a supported full-year monthly-pay profile and a known kzPensionEmployerCategory"]
          else [])
     | some _ =>
       if employerPensionCategoryKnown g then []
-      else ["2200 incomplete: employer-pension eligibility not inferred from a missing or unknown kzPensionEmployerCategory"]
+      else ["2200 grade C: employer-pension eligibility not inferred from a missing or unknown kzPensionEmployerCategory"]
 
 /-- Social Code 2025 art.245(7)(3) excludes TC2017art.484(3)(1):
 “обязательные пенсионные взносы”; art.249(1)(1): “10 процентов”, 50-MZP cap.
@@ -214,12 +216,14 @@ private def testCompany25 (payroll : Int) (employees : Nat := 1) (category : Str
       ("kzPensionEmployerCategory", Lean.Json.str category)] }
 
 -- Company full-year boundary inputs: the ordinary profile runs independently of household payroll outputs.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] (testCompany25 12000) []).map (·.due) == [51000, 25500, 360]
 #guard (socTaxF.run [] (testCompany25 12000) []).map (·.due) == [21663]
 #guard (fam0.run [] (testCompany25 1200000) []).map (·.due) == [54000, 30000, 36000] -- art245(7)(3): OPV-excluded monthly base90000
 #guard (socTaxF.run [] (testCompany25 1200000) []).map (·.due) == [62160] -- TC486(3): offset the corrected Social Fund payment
 #guard (fam0.run [] (testCompany25 12000 1 "bornBefore1975") []).map (·.due) == [51000, 360]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] (hh 1000000) []).map (·.due) == [51000, 25500, 30000]
 #guard (fam0.run [] (hh 12000) []).map (·.due) == [51000, 25500, 360]
 #guard (fam0.run [] (hhCategory 480000 "bornBefore1975") []).map (·.due) == [51000, 14400]
@@ -227,7 +231,8 @@ private def testCompany25 (payroll : Int) (employees : Nat := 1) (category : Str
 #guard (unsupported [] (hhCategory 480000 "unknown")).length == 1
 #guard socTax 1000000 == 45801
 #guard socTax 12000 == 21663
--- 2025 fix: ОПВР base capped at 51 000 000 a year (art. 251 п. 2); СО and ОСМС caps as before
+-- 2025 fix (builder 6): ОПВР base capped at 51 000 000 a year (art. 251 п. 2); СО and ОСМС caps as before
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard opvrCap25 == 51000000
 #guard (fam0.run [] (hh 51000000) []).map (·.due) == [357000, 1275000, 306000]
 #guard (fam0.run [] (hh 60000000) []).map (·.due) == [357000, 1275000, 306000]

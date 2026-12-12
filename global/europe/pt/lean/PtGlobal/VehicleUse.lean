@@ -1,4 +1,6 @@
 import TaxKernel.Canon
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace PtGlobal.VehicleUse
 open TaxKernel Lean
@@ -7,7 +9,7 @@ def ageFactor (age : Nat) : Int :=
   ([10000, 8000, 6500, 5500, 4500, 3500, 3000, 2500, 2000, 1500] : List Int).getD age 1000  -- Portaria n.º 383/2003, tabela anexa.
 
 def incomeCents? (adult : Json) : Option Int := do
-  guard (boolField adult "companyCarWrittenPrivateUse")
+  guard (TaxKernel.K.«companyCarWrittenPrivateUse».bool adult)
   let cost ← (adult.getObjValAs? Int "companyCarAcquisitionCost").toOption.orElse fun _ =>
     (adult.getObjValAs? Int "companyCarListPrice").toOption
   let marketScaled ← match (adult.getObjValAs? Nat "companyCarAgeOnJanuary1").toOption with

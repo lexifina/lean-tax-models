@@ -1,11 +1,14 @@
 import InGlobal.Pit
 import TaxKernel.Global2.WhtState
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # India 2025-26: income-tax on companies and on non-residents' dividends, interest and royalties (1200)
 
 Income-tax Act 1961 and the Finance Act 2025 (Part I and the First Schedule): rates from the Act as read by the registry
-(not re-read for this package).
+(B; `world/B02-g20/in/law/finance_bill_2025.txt` not re-read for this package).
 * **s. 115BAA**: domestic companies opting out of exemptions: 22 %, surcharge 10 % of the tax, health and education cess
   4 % of tax + surcharge (25.168 %): `inTax`. Other domestic companies 30 % / 25 % (turnover ≤ Rs 400 crore) + surcharge
   7/12 % not modelled.
@@ -22,6 +25,9 @@ def wht : Wht :=
       { kind := .interest, rateBp := 2080, statute := "s. 115A (1) (a) (ii)" },
       { kind := .royalty, rateBp := 2080, statute := "s. 115A (1) (b)" },
       { kind := .services, rateBp := 2080, statute := "s. 115A (1) (b) (fees for technical services)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 /-- India--Albania agreement signed 2013-07-08, Article 12(2):
 "tatimi i vendosur nuk do të tejkalojë 10 për qind të shumës bruto".
@@ -117,11 +123,11 @@ def chileArticle12A : StateWht :=
 
 def withholdingCharges (g : CanonGlobal) : List Charge :=
   let inYear := g.year == 2025 || g.year == 2026
-  let al := inYear && boolField g.raw "inAlbaniaArticle12CompleteFacts"
-  let cl := inYear && boolField g.raw "inChileArticle10CompleteFacts"
-  let cli := inYear && boolField g.raw "inChileArticle11CompleteFacts"
-  let clr := inYear && boolField g.raw "inChileArticle12CompleteFacts"
-  let cls := inYear && boolField g.raw "inChileArticle12ACompleteFacts"
+  let al := inYear && TaxKernel.K.«inAlbaniaArticle12CompleteFacts».bool g.raw
+  let cl := inYear && TaxKernel.K.«inChileArticle10CompleteFacts».bool g.raw
+  let cli := inYear && TaxKernel.K.«inChileArticle11CompleteFacts».bool g.raw
+  let clr := inYear && TaxKernel.K.«inChileArticle12CompleteFacts».bool g.raw
+  let cls := inYear && TaxKernel.K.«inChileArticle12ACompleteFacts».bool g.raw
   if al || cl || cli || clr || cls then
     let rules := (if cl then chileArticle10.rules.take 1 else []) ++
       (if cli then chileArticle11.rules.take 1 else []) ++
@@ -133,12 +139,15 @@ def withholdingCharges (g : CanonGlobal) : List Charge :=
   else wht.charges g.company
 
 def cit : CorpRegime := { name := "Income-tax on domestic companies (s. 115BAA)", sched := Schedule.flat 2200 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
 /-- s. 115BAA 22 %, surcharge 10 % of it, cess 4 % of tax + surcharge. -/
 def inTax (x : Int) : Int := let t := divR .down (2200 * x) BP; let s := t / 10; t + s + (t + s) * 4 / 100
 def citIn (co : Company) : Charge :=
   charge .cit "Income-tax (s. 115BAA) + surcharge + cess" (cit.beforeLosses co) (fun _ => cit.taxableProfit co) inTax (statute := "ITA 1961 s. 115BAA (2); Finance Act 2025 (surcharge 10 %, cess 4 %)")
 
-/-- OWN2 2026-11-29. Income-tax Act 1961 s. 80M (1) (CBDT site, Year 2025 page): "a deduction of
+/-- OWN2 2026-11-29. Income-tax Act 1961 s. 80M (1) (CBDT site, Year 2025 page, held in loopholes/cover/ENG57/law/IN): "a deduction of
  an amount equal to so much of the amount of income by way of dividends received from such other domestic company or foreign company
  or business trust as does not exceed the amount of dividend distributed by it on or before the due date"; s. 115BAA (2) (i) denies
  Chapter VI-A deductions "other than the provisions of section 80JJAA or section 80M". Tax year 2025 only: from 2026 the shared kernel
@@ -147,7 +156,7 @@ def citIn (co : Company) : Charge :=
  the total income. Not modelled: s. 80M (2), an amount already deducted in an earlier year (the line does not state it). -/
 def s80M (g : CanonGlobal) : Int :=
   if g.year ≥ 2026 then 0 else
-  let foreign := intField (g.raw.getObjValD "company") "foreignDividendsReceived" 0
+  let foreign := TaxKernel.K.«foreignDividendsReceived».int (g.raw.getObjValD TaxKernel.K.«company».name) 0
   min (pos (g.company.dividendsReceived + foreign)) (pos g.company.dividendsPaid)
 
 def citIn80M (g : CanonGlobal) : Charge :=
@@ -171,7 +180,7 @@ def notes : List String := []
 /-- India-Albania Article 12(2)-(6): report the unasserted conditional treaty scope. -/
 def albaniaArticle12MissingFacts (g : CanonGlobal) : List String :=
   if g.entity == .company && (g.year == 2025 || g.year == 2026) &&
-      !boolField g.raw "inAlbaniaArticle12CompleteFacts" &&
+      !TaxKernel.K.«inAlbaniaArticle12CompleteFacts».bool g.raw &&
       g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
         (paymentXOf g i).recipientState == "AL" && (p.kind == .royalty || p.kind == .services)) then
         ["India-Albania Article 12 eligibility not asserted: beneficial ownership, payment classification, source, effective connection and related-party limits require complete stated facts; domestic withholding applied"]
@@ -181,7 +190,7 @@ def albaniaArticle12MissingFacts (g : CanonGlobal) : List String :=
 def chileArticle10MissingFacts (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if (g.year == 2025 || g.year == 2026) &&
-      !boolField g.raw "inChileArticle10CompleteFacts" &&
+      !TaxKernel.K.«inChileArticle10CompleteFacts».bool g.raw &&
       g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
         (paymentXOf g i).recipientState == "CL" && p.kind == .dividend) then
       ["India-Chile Article10/28 eligibility not asserted: residence, beneficial ownership, dividend classification, effective connection and final treaty entitlement require complete stated facts; domestic withholding applied"]
@@ -191,7 +200,7 @@ def chileArticle10MissingFacts (g : CanonGlobal) : List String :=
 def chileArticle11MissingFacts (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if (g.year == 2025 || g.year == 2026) &&
-      !boolField g.raw "inChileArticle11CompleteFacts" &&
+      !TaxKernel.K.«inChileArticle11CompleteFacts».bool g.raw &&
       g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
         (paymentXOf g i).recipientState == "CL" && p.kind == .interest) then
       ["India-Chile Article11/28 eligibility not asserted: beneficial ownership, debt-claim classification, source, effective connection, related-party limits and final entitlement require complete stated facts; domestic withholding applied"]
@@ -201,7 +210,7 @@ def chileArticle11MissingFacts (g : CanonGlobal) : List String :=
 def chileArticle12MissingFacts (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if (g.year == 2025 || g.year == 2026) &&
-      !boolField g.raw "inChileArticle12CompleteFacts" &&
+      !TaxKernel.K.«inChileArticle12CompleteFacts».bool g.raw &&
       g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
         (paymentXOf g i).recipientState == "CL" && p.kind == .royalty) then
       ["India-Chile Article12/28 eligibility not asserted: royalty classification, beneficial ownership, source, effective connection, related-party limits and final entitlement require complete stated facts; domestic withholding applied"]
@@ -211,7 +220,7 @@ def chileArticle12MissingFacts (g : CanonGlobal) : List String :=
 def chileArticle12AMissingFacts (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if (g.year == 2025 || g.year == 2026) &&
-      !boolField g.raw "inChileArticle12ACompleteFacts" &&
+      !TaxKernel.K.«inChileArticle12ACompleteFacts».bool g.raw &&
       g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
         (paymentXOf g i).recipientState == "CL" && p.kind == .services) then
       ["India-Chile Article12A/28 eligibility not asserted: managerial/technical/consultancy classification, excluded services, beneficial ownership, source, effective connection, related-party limits and final entitlement require complete stated facts; domestic withholding applied"]
@@ -226,6 +235,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ chileArticle12MissingFacts g
   ++ chileArticle12AMissingFacts g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard inTax 1000000 == 251680
 #guard wht.amount { kind := .dividend, amount := 1000, toCompany := true } == 208
 #guard wht.amount { kind := .interest, amount := 1000, toCompany := true } == 208
@@ -233,7 +243,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .services, amount := 1000, toCompany := true } == 208
 #guard wht.amount { kind := .dividend, amount := 10000, toCompany := false } == 2080
 
-/-- Income-tax Act, 2025 s. 36 (2) (text of Act 30 of 2025): "If the assessee incurs any expenditure for which payment
+/-- Income-tax Act, 2025 s. 36 (2) (held text of Act 30 of 2025): "If the assessee incurs any expenditure for which payment
 has been or is to be made to any “specified person”, which in the opinion of the Assessing Officer is excessive or
 unreasonable having regard to the— (a) fair market value of the goods, services or facilities ... so much of the
 expenditure as considered excessive or unreasonable by him shall not be allowed as a deduction." Interest on a loan from
@@ -243,12 +253,12 @@ Company keys: `relatedLoanInterest` (interest paid to the owner or a related par
 The part not deductible is added back to the profit. Without the keys nothing changes. -/
 def relatedInterestExcess (g : CanonGlobal) : Int :=
   if g.entity != .company then 0 else
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
-  let interest := max (intField co "relatedLoanInterest") 0
-  let principal := max (intField co "relatedLoanPrincipal") 0
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
+  let interest := max (TaxKernel.K.«relatedLoanInterest».int co) 0
+  let principal := max (TaxKernel.K.«relatedLoanPrincipal».int co) 0
   if interest == 0 then 0 else
-  let overRate : Int := match co.getObjVal? "marketInterestRateBp" with
-    | .ok _ => if principal > 0 then max (interest - principal * max (intField co "marketInterestRateBp") 0 / 10000) 0 else 0
+  let overRate : Int := match co.getObjVal? TaxKernel.K.«marketInterestRateBp».name with
+    | .ok _ => if principal > 0 then max (interest - principal * max (TaxKernel.K.«marketInterestRateBp».int co) 0 / 10000) 0 else 0
     | _ => 0
   let thin : Int := 0
   min interest (overRate + thin)

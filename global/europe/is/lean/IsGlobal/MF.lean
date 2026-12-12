@@ -2,6 +2,8 @@ import IsGlobal.Model
 import IsGlobal.CxxConcepts
 import IsGlobal.Y2026.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # IS: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -20,14 +22,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -47,9 +49,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -82,7 +84,7 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
   min (pos co.dividendsReceived) (0 + (if true && decide (0 ≤ g.company.participationBp) then pct 10000 dom else 0))
 
 set_option linter.unusedVariables false in
@@ -124,24 +126,24 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
 
 /-- Ordinary direct gifts belong to the recipient's general income (90/2003 7. gr. A 4. tölul.),
 not to the pension-contribution base. The two express exceptions are facts of the transfer:
 `isGiftFacts.customaryOccasion` AND `customaryValue`, or `advanceInheritance`.
 Absent facts claim no exception. `value` is the money/market value, not an inheritance-tax assessment. -/
 def ordinaryGift (t : Json) : Int :=
-  let facts := t.getObjValD "isGiftFacts"
-  if strField t "kind" != "gift" || boolField facts "advanceInheritance"
-      || (boolField facts "customaryOccasion" && boolField facts "customaryValue") then 0
-  else pos (intField t "value")
+  let facts := t.getObjValD TaxKernel.K.«isGiftFacts».name
+  if TaxKernel.K.«kind».str t != "gift" || TaxKernel.K.«advanceInheritance».bool facts
+      || (TaxKernel.K.«customaryOccasion».bool facts && TaxKernel.K.«customaryValue».bool facts) then 0
+  else pos (TaxKernel.K.«value».int t)
 
 /-- 90/2003, 7. gr. A 4. tölul.: received gifts are income whether the collection is stated
 at the global level or inside the household. A nonempty global collection is authoritative. -/
 def giftTransfers (g : CanonGlobal) : List Json :=
-  let ts := arrField g.raw "transfers"
-  if ts.isEmpty then (arrField (g.raw.getObjValD "household") "transfers").toList else ts.toList
+  let ts := TaxKernel.K.«transfers».arr g.raw
+  if ts.isEmpty then (TaxKernel.K.«transfers».arr (g.raw.getObjValD TaxKernel.K.«household».name)).toList else ts.toList
 
 /-- Route each adult's gift to the existing general-income component which has no wage pension deduction.
 `pension` is used only inside the PIT adapter: the original household, employer charge and gross resources
@@ -149,21 +151,21 @@ remain the actual inputs. Both dated models use their own bands and personal cre
 def foldGifts (g : CanonGlobal) (c : Canon) : Canon :=
   if g.entity == .company then c else
   let ts := giftTransfers g -- 90/2003, 7. gr. A 4. tölul.; shared by both dated models.
-  let amount (i : Nat) : Int := isum ((ts.filter (fun t => natField t "person" == i)).map ordinaryGift)
+  let amount (i : Nat) : Int := isum ((ts.filter (fun t => TaxKernel.K.«person».nat t == i)).map ordinaryGift)
   let ads := c.adults.zipIdx.map fun (a, i) =>
     if a.age < 16 then a else { a with pension := a.pension + amount i }
-  let rawAds := (arrField c.raw "adults").toList.zipIdx.map fun (a, i) =>
+  let rawAds := (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.map fun (a, i) =>
     if ((c.adults[i]?).getD default).age < 16 then a
-    else if amount i == 0 then a else a.setObjVal! "pension" (toJson (intField a "pension" + amount i))
+    else if amount i == 0 then a else a.setObjVal! TaxKernel.K.«pension».name (toJson (TaxKernel.K.«pension».int a + amount i))
   if ts.all (fun t => ordinaryGift t == 0) then c
-  else { c with adults := ads, raw := c.raw.setObjVal! "adults" (Json.arr rawAds.toArray) }
+  else { c with adults := ads, raw := c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr rawAds.toArray) }
 
 def giftNotes (g : CanonGlobal) : List String :=
   let ts := giftTransfers g -- 90/2003, 7. gr. A 4. tölul.; same recipient and exception facts.
-  (if ts.any (fun t => ordinaryGift t > 0 && (natField t "person" >= g.household.adults.length
-      || ((g.household.adults[natField t "person"]?).getD default).age < 16)) then
+  (if ts.any (fun t => ordinaryGift t > 0 && (TaxKernel.K.«person».nat t >= g.household.adults.length
+      || ((g.household.adults[TaxKernel.K.«person».nat t]?).getD default).age < 16)) then
     ["1100 gift recipient outside the adult household or below age 16: not computed (90/2003 6. and 64. gr.)"] else [])
-  ++ (if ts.any (fun t => strField t "kind" == "gift" && boolField (t.getObjValD "isGiftFacts") "advanceInheritance") then
+  ++ (if ts.any (fun t => TaxKernel.K.«kind».str t == "gift" && TaxKernel.K.«advanceInheritance».bool (t.getObjValD TaxKernel.K.«isGiftFacts».name)) then
     ["4300 advance inheritance: no ordinary gift income under 90/2003 7. gr. A 4. tölul.; inheritance tax without estate allowance is not computed here (14/2004 2. gr.)"] else [])
 
 /-- 90/2003 61. gr. 3. tölul.: "Sé tap á atvinnurekstri ... telst tekjuskattsstofn einungis
@@ -172,9 +174,9 @@ The original loss is retained in the global input; only its contribution to the 
 def foldLosses (c : Canon) : Canon :=
   if c.adults.all (fun a => a.selfEmployment >= 0) then c else
   let ads := c.adults.map fun a => { a with selfEmployment := pos a.selfEmployment }
-  let rawAds := (arrField c.raw "adults").toList.map fun a =>
-    if intField a "selfEmployment" < 0 then a.setObjVal! "selfEmployment" (toJson (0 : Int)) else a
-  { c with adults := ads, raw := c.raw.setObjVal! "adults" (Json.arr rawAds.toArray) }
+  let rawAds := (TaxKernel.K.«adults».arr c.raw).toList.map fun a =>
+    if TaxKernel.K.«selfEmployment».int a < 0 then a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (0 : Int)) else a
+  { c with adults := ads, raw := c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr rawAds.toArray) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with

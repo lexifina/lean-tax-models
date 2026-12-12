@@ -1,4 +1,5 @@
 import RoGlobal.Model
+import TaxKernel.Keys
 
 /-! # Romania 2026: the PIT line. The native country model applies monthly wage law
 (HG 1506/2024, HG 146/2026; OUG 89/2025 art. III), and 16% dividends distributed in 2026.
@@ -14,22 +15,23 @@ def origLine (args : List String) (j : Json) : Json :=
   | .ok c => (RoTax.country.computeWith args c).toJson
 
 /-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
-passed on unchanged (`setObjVal!` panicked on it; the panic's value was
+passed on unchanged (fix reviewer 2026-11-22, y2026/build/at26fix: `setObjVal!` panicked on it; the panic's value was
 that same `null`, so no output changes). -/
 def at2026 (j : Json) : Json :=
   match j with
   | .obj _ =>
-    let j := j.setObjVal! "year" (toJson (2026 : Int))
-    match j.getObjVal? "roDividendYear" with
+    let j := j.setObjVal! TaxKernel.K.«year».name (toJson (2026 : Int))
+    match j.getObjVal? TaxKernel.K.«roDividendYear».name with
     | .ok _ => j
-    | _ => j.setObjVal! "roDividendYear" (toJson (2026 : Int))
+    | _ => j.setObjVal! TaxKernel.K.«roDividendYear».name (toJson (2026 : Int))
   | _ => j
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard at2026 Json.null == Json.null
-#guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
+#guard (at2026 (Json.mkObj [("id", "a")])).getObjValD TaxKernel.K.«year».name == toJson (2026 : Int)
 
 def note26 (o : Json) : Json :=
-  match o.getObjVal? "unsupported" with
-  | .ok (.arr a) => o.setObjVal! "unsupported" (Json.arr (a.push (Json.str "2026: ordinary child allowance remains at the 2025 amounts; its 2026 statutory continuation has not been verified here.")))
+  match o.getObjVal? TaxKernel.K.«unsupported».name with
+  | .ok (.arr a) => o.setObjVal! TaxKernel.K.«unsupported».name (Json.arr (a.push (Json.str "2026: ordinary child allowance remains at the 2025 amounts; its 2026 statutory continuation has not been verified here.")))
   | _ => o
 
 /-! ## Non-resident employees (gfr1b, 2026-11-30)
@@ -56,17 +58,17 @@ def noDeductionExtra (annual : Int) (age : Nat) : Int :=
     s + (RoTax.wageWithholding (o.base + o.ded) - o.tax)) 0
 
 def nrLineRo (j out : Json) : Json :=
-  let raw := ((j.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  let raw := ((j.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]).toList
   if !raw.any adultNonresidentRo then out else
   match parseCanon j with
   | .error _ => out
   | .ok c =>
     let extra := (c.adults.zip raw).foldl (fun s (a, r) =>
       if adultNonresidentRo r then s + noDeductionExtra a.wages a.age else s) 0
-    match out, out.getObjVal? "incomeTax" with
+    match out, out.getObjVal? TaxKernel.K.«incomeTax».name with
     | .obj _, .ok (.num n) =>
-      let notes := match out.getObjVal? "unsupported" with | .ok (.arr a) => a | _ => #[]
-      ((out.setObjVal! "incomeTax" (toJson (numToInt n + extra))).setObjVal! "unsupported"
+      let notes := match out.getObjVal? TaxKernel.K.«unsupported».name with | .ok (.arr a) => a | _ => #[]
+      ((out.setObjVal! TaxKernel.K.«incomeTax».name (toJson (numToInt n + extra))).setObjVal! TaxKernel.K.«unsupported».name
         (Json.arr (notes.push (Json.str s!"non-resident employee: no deducere personală (Codul fiscal art. 77 alin. (1); art. 59 alin. (1) lit. d)): wage tax + {extra} lei; detail wageTax and personalDeduction show the resident's figures; dependants' and under-26 deductions of a non-resident not separated"))))
     | _, _ => out
 
@@ -75,6 +77,7 @@ def pitLine26 (args : List String) (j : Json) : Json := nrLineRo (at2026 j) (not
 def hh (w d : Nat) : Json := Json.mkObj [("id", "a"), ("dividends", d), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
 
 -- dividends 10 000 lei: 16 % = 1 600 in 2026 (2025: 10 % = 1 000); CASS on dividends not counted in incomeTax
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard jsonIncomeTax (pitLine26 [] (hh 0 10000)) - jsonIncomeTax (origLine [] (hh 0 0)) == 1600
 #guard jsonIncomeTax (origLine [] (hh 0 10000)) - jsonIncomeTax (origLine [] (hh 0 0)) == 1000
 -- wages only: equal in both years

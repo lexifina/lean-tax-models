@@ -1,10 +1,13 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Indiana corporate adjusted gross income tax and financial institutions tax, 2026 (IC 6-3-2-1 (b), IC 6-5.5-2-1)
 
 
-Official text read (Indiana Department of Revenue, read 4 Dec 2026):
+Official text read (Indiana Department of Revenue, read 4 Dec 2026 from the laptop route; iga.in.gov serves a script
+shell only):
 - "Tax Types" (in.gov/dor/about/news-publications/our-team/tax-types/, sha256 6c132a479b30855e): "The corporate adjusted
   gross income tax is imposed on a corporation's adjusted gross income. The rate is 4.9%."; "The financial institutions
   tax is imposed on the federal adjusted gross income at the rate of 4.9% for businesses that are engaged in extending
@@ -28,19 +31,19 @@ def has (j : Json) (k : String) : Bool :=
 
 def charges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.year != 2026 then [] else
-  let c := g.raw.getObjValD "company"
-  if strField c "usState" != "IN" || !(has c "inAdjustedGrossIncome" || has c "corporateIncome") then [] else
-  let et := (strField c "entityType").toLower
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  if TaxKernel.K.«usState».str c != "IN" || !(TaxKernel.K.«inAdjustedGrossIncome».has c || TaxKernel.K.«corporateIncome».has c) then [] else
+  let et := (TaxKernel.K.«entityType».str c).toLower
   if et == "s_corp" || et == "scorp" || et == "partnership" then [] else
-  let base := pos (if has c "inAdjustedGrossIncome" then intField c "inAdjustedGrossIncome" else intField c "corporateIncome")
+  let base := pos (if TaxKernel.K.«inAdjustedGrossIncome».has c then TaxKernel.K.«inAdjustedGrossIncome».int c else TaxKernel.K.«corporateIncome».int c)
   if base == 0 then [] else
-  let fi := boolField c "financialInstitution" false
+  let fi := TaxKernel.K.«financialInstitution».bool c false
   let name := if fi then "Indiana financial institutions tax" else "Indiana corporate adjusted gross income tax"
   [charge .cit name base id (fun x => divR .halfUp (x * 49) 1000) (level := .state)
     (statute := s!"{if fi then "IC 6-5.5-2-1" else "IC 6-3-2-1 (b)"}; Indiana DOR Tax Types (rate 4.9 %), IB #12: 4.9 % of {base}; tax year 2026")]
 
 def family : Family :=
-  { name := "1333 Indiana corporate adjusted gross income and financial institutions taxes (us1)",
+  { name := "1333 Indiana corporate adjusted gross income and financial institutions taxes",
     covers := [],
     run := fun _ g _ => charges g }
 

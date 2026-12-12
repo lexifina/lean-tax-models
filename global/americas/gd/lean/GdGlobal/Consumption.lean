@@ -1,10 +1,13 @@
 import GdGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# Grenada 2025: Value Added Tax (5111); excise incomplete
+# Grenada 2025: Value Added Tax (5111); excise grade C
 
 Source: Value Added Tax Act, Cap. 333A (Act No. 23 of 2009 amended by Act No. 7 of 2011), laws.gov.gd download fetched
-2026-11-21. S.R.O. 6, 7 and 12/2023 and 2–3/2024, 25–26/2025 were read for the relevant categories; see owner FIXES.md.
+2026-11-21 (`gd/law/vat_cap333a.pdf`). S.R.O. 6, 7 and 12/2023 and 2–3/2024, 25–26/2025 were read for the relevant categories; see owner FIXES.md.
 * **s. 8 (3)**: "(a) if the supply or import is zero-rated, zero per cent; (b) if the supply is a supply of hotel or
   holiday accommodation ... ten per cent; (c) ... dive package, ten per cent; ... (e) in any other case, fifteen per cent."
 * **Third Schedule (zero rated)**: 1 food "to the extent provided in the Regulations"; 2 water by NAWASA subject to conditions partly illegible in the held revision; 3 "electricity by GRENLEC provided to residential premises for domestic" use; 5 "motor spirit
@@ -23,6 +26,9 @@ def vat : Vat :=
       | .insurance => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "VAT Act Cap. 333A s. 8 (3) (e) 15 %, (b) 10 % (hotel accommodation); Third Sched. items 1, 2, 3, 5 (zero); Fourth Sched. items 1, 4, 5, 9, 10, 16 (exempt)"
 
 def vatCoreF : Family := vatFamily "Value Added Tax" vat vatStatute .vat .central
@@ -32,15 +38,15 @@ def unclassifiedGood (gd : Good) : Bool := gd == .water || gd == .food || gd == 
 
 /-- A raw product name outside the declared input categories has no established VAT class. -/
 def unknownGoodName (j : Lean.Json) : Bool :=
-  !(Good.all.any (fun gd => gd.name == strField j "good"))
+  !(Good.all.any (fun gd => gd.name == TaxKernel.K.«good».str j))
 
 def rawUnknownBasket (g : CanonGlobal) : Bool :=
-  (arrField g.raw "consumption").toList.any unknownGoodName
+  (TaxKernel.K.«consumption».arr g.raw).toList.any unknownGoodName
 
 def rawUnknownCompany (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "company" with
-  | .ok c => (arrField c "sales").toList.any unknownGoodName ||
-             (arrField c "inputs").toList.any unknownGoodName
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
+  | .ok c => (TaxKernel.K.«sales».arr c).toList.any unknownGoodName ||
+             (TaxKernel.K.«inputs».arr c).toList.any unknownGoodName
   | .error _ => false
 
 /-- Keep the original positions while excluding raw names that parsed as `other`. -/
@@ -57,7 +63,7 @@ def vatRun (args : List String) (g : CanonGlobal) (prior : List Charge) : List C
     ((g.consumption.any (fun s => unclassifiedGood s.good)) || rawUnknownBasket g)
   if companyUnclassified then []
   else if basketUnclassified then
-    let known := (withoutUnknownRaw g.consumption (arrField g.raw "consumption").toList).filter (fun s => !(unclassifiedGood s.good))
+    let known := (withoutUnknownRaw g.consumption (TaxKernel.K.«consumption».arr g.raw).toList).filter (fun s => !(unclassifiedGood s.good))
     if known.isEmpty then [] else vatCoreF.run args { g with consumption := known } prior
   else vatCoreF.run args g prior
 
@@ -117,13 +123,14 @@ def exciseUnsupported (g : CanonGlobal) : List String :=
   ++ when (g.entity == .company && (g.company.sales.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits) || g.company.inputs.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits))) "company excise entry for home use not identified; imported or manufactured status and exemptions unavailable under Excise Tax Act Cap. 94 s. 3"
 
 def waterUnsupported (g : CanonGlobal) : List String :=
-  when (g.consumption.any fun s => s.good == .water) "generic water VAT left uncomputed: Cap. 333A Third Schedule item 2 requires supply by NAWASA and further use conditions; supplier and use facts unavailable and the text of those conditions is partly illegible"
+  when (g.consumption.any fun s => s.good == .water) "generic water VAT left uncomputed: Cap. 333A Third Schedule item 2 requires supply by NAWASA and further use conditions; supplier and use facts unavailable and the held text of those conditions is partly illegible"
   ++ when (g.entity == .company && (g.company.sales.any (fun s => s.good == .water) || g.company.inputs.any (fun s => s.good == .water))) "company VAT left uncomputed because generic water sale or input lacks the supplier and use facts required by Cap. 333A Third Schedule item 2 and for input-credit allocation"
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   unknownGoodUnsupported g ++ foodUnsupported g ++ electricityUnsupported g ++ beverageUnsupported g ++ transportUnsupported g ++ fuelUnsupported g ++ gasUnsupported g ++ propertyUnsupported g ++ serviceUnsupported g ++ financialUnsupported g ++ exciseUnsupported g
   ++ waterUnsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1150 } == 150
 
 end GdGlobal.Consumption

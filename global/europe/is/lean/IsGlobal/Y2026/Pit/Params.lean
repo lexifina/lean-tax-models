@@ -1,6 +1,7 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `IsTax/Params.lean` (namespace IsTax26); only the
+-- Copied from the vendored 1.x `IsTax/Params.lean` by y2026/tools/pit_copy.py (namespace IsTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Iceland (Reykjavík), income year (tekjuár) 2025: parameters, each with its source
@@ -9,7 +10,7 @@ Statute texts: Lagasafn (althingi.is), edition 156b (1 Sept 2025) and 155 (15 Ma
 mirror github.com/althingi-net/lagasafn-xml (data/original/<edition>/2003090.html; althingi.is itself answers with a
 bot challenge), saved under `refs/law/`. Indexed amounts: Auglýsing fjármála- og efnahagsráðuneytisins
 nr. 1665/2024 (Stjórnartíðindi B, 30 Dec 2024; island.is/stjornartidindi/nr/de469729-327f-4dff-8e34-c94db60a1f3d),
-. Every amount in whole krónur, every rate in basis points.
+`refs/gov/auglysing_1665_2024.txt`. Every amount in whole krónur, every rate in basis points.
 -/
 
 namespace IsTax26
@@ -27,6 +28,9 @@ def rate1 : Int := 1655
 def rate2 : Int := 2305
 def rate3 : Int := 3135
 def stateSched : Schedule := Schedule.ofList [(0, rate1), (T1, rate2), (T3, rate3)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem stateSched_valid : TaxKernel.Schedule.wf stateSched = true := by decide
 
 /-- 66. gr. 1. mgr. 4. tölul. (L. 132/2019, 1. gr.; in force for tekjuár 2025, repealed for 2026 by L. 99/2025,
 30. gr.): "Sé tekjuskattsstofn annars samskattaðs aðila hærri en 11.125.045 kr. skal það sem umfram er skattlagt með
@@ -120,6 +124,9 @@ def wM1 : Int := 472005
 def wM3 : Int := 1325127
 def withholdSched : Schedule := Schedule.ofList [(0, 3149), (wM1, 3799), (wM3, 4629)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem withholdSched_valid : TaxKernel.Schedule.wf withholdSched = true := by decide
+
 /-! ## Income years 2022-2024 (round 5, 2026-11-19): a per-year record; 2025 keeps the constants above.
 
 Sources (saved in `refs/r4/` and `refs/law/`):
@@ -145,7 +152,7 @@ Sources (saved in `refs/r4/` and `refs/law/`):
   2024 table: 489.000 / 328.000, 130.000, 5.500.000 / 11.000.000, 4 %;
   2023 table: couple "Með hverju barni | 295.000", single "440.000", under 7 "138.000"; limits "9.500.000" / "4.750.000";
   "Skerðingarhlutföll ... Eitt barn | Tvö börn | Þrjú eða fleiri ... 4% | 6% | 8%"; the under-7 extra is reduced
-  separately by 4 % per child. Saved. -/
+  separately by 4 % per child. Saved as `refs/r4/bb2.html`. -/
 structure YearP where
   year : Nat
   r1 : Int
@@ -188,18 +195,18 @@ def yp2024 : YearP :=
   { year := 2024, r1 := 1655, r2 := 2305, r3 := 3135, t1 := 12 * 446136, t3 := 12 * 1252501, pers := 779112,
     utsvarRvk := 1497, utsvarAvg := 1493, levies := ⟨21400, 14093, 2474942⟩,
     bbCouple := 345000, bbSingle := 514500, bbUnder7 := 130000, bbStartCouple := 11688000, bbStartSingle := 5844000 }
--- Y2026
+-- Y2026 (builder 2)
 /-- Income year 2026 (Stjórnarráðið, Skattabreytingar á árinu 2026, 23.12.2025): "Þrepamörk upp í miðþrep ... 5.977.470",
 "Þrepamörk upp í háþrep ... 16.781.397", "Persónuafsláttur ... 869.898"; "Tekjuskattsprósentan er óbreytt frá fyrra ári
 sem og hámarksútsvar sveitarfélaga", average útsvar "óbreytt ... 14,94%". Reykjavík's útsvar (14,97 %, the unchanged
-maximum), the levies and barnabætur of the 2027 assessment are the 2025 amounts (not read, incomplete). -/
+maximum), the levies and barnabætur of the 2027 assessment are the 2025 amounts (not read, grade C). -/
 def yp2026 : YearP :=
   { year := 2026, r1 := rate1, r2 := rate2, r3 := rate3, t1 := 5977470, t3 := 16781397, pers := 869898,
     utsvarRvk := utsvarReykjavik, utsvarAvg := utsvarAverage, levies := levies2025,
     bbCouple := bbCouple, bbSingle := bbSingle, bbUnder7 := bbUnder7, bbStartCouple := bbStartCouple,
     bbStartSingle := bbStartSingle }
 def yearP (y : Nat) : YearP :=
-  -- Y2026: the 2026 branch
+  -- Y2026 (builder 2): the 2026 branch
   if y = 2026 then yp2026 else
   if y = 2022 then yp2022 else if y = 2023 then yp2023 else if y = 2024 then yp2024 else yp2025
 

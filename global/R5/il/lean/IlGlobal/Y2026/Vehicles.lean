@@ -1,13 +1,13 @@
 import IlGlobal.Vehicles
 
-/-! # Israel 2026: vehicle licence fee (5200)
+/-! # Israel 2026: vehicle licence fee (5200) (builder B1, reviewer R1 row il 8)
 
-Transport Regulations 1961, First Schedule part ג, amounts from 1 April 2026 (KT 12353; params A):
+Transport Regulations 1961, First Schedule part ג, amounts from 1 April 2026 (KT 12353; research il 8, params A):
 group 1 1 266 / 1 109 / 972 / 849 ... group 7 5 364 / 3 753 / 2 627 / 1 840; motorcycles 52 / 194 / 357, electric 52;
 Appendix א table 1כ (cars first registered in 2026): 117 000 / 141 000 / 167 000 / 188 000 / 244 000 / 347 000.
 January-March 2026 keep the amounts from 1 April 2025 (KT 11753, the 2025 model's `fee2025`). As in 2025 the renewal is
 taken in the month of first registration, else 3/12 + 9/12 of the two; age = 2026 − firstRegYear. The s. 84
-broadcasting addition for 2026 was not read: not charged, listed incomplete (R1: entry B). -/
+broadcasting addition for 2026 was not read: not charged, listed grade C (R1: entry B). -/
 
 namespace IlGlobal.Y2026.Vehicles
 open TaxKernel TaxKernel.Global IlGlobal
@@ -66,30 +66,34 @@ def unsupported26 (g : CanonGlobal) : List String :=
   (g.vehicles.zipIdx.filterMap fun (v, k) =>
     if v.kind == "car" then
       if (carFeeOf26 v).isSome then none
-      else some s!"5200 licence fee: vehicle {k + 1} ({v.source}): needs listPrice and a first registration 2017-2026 (older price-group tables not read) (incomplete)"
+      else some s!"5200 licence fee: vehicle {k + 1} ({v.source}): needs listPrice and a first registration 2017-2026 (older price-group tables not read) (grade C)"
     else if v.kind == "motorcycle" then
-      if (motoFee26 v).isSome then none else some s!"5200 licence fee: vehicle {k + 1} ({v.source}): motorcycle engineCcm not given (incomplete)"
-    else some s!"5200 licence fee: vehicle {k + 1} ({v.source}, {v.kind}): commercial and other vehicle fees not modelled (incomplete)")
+      if (motoFee26 v).isSome then none else some s!"5200 licence fee: vehicle {k + 1} ({v.source}): motorcycle engineCcm not given (grade C)"
+    else some s!"5200 licence fee: vehicle {k + 1} ({v.source}, {v.kind}): commercial and other vehicle fees not modelled (grade C)")
   ++ (if g.vehicles.isEmpty then [] else
       ["licence fee 2026: renewal taken in the month of first registration (firstRegMonth: January-March April-2025 amounts, else April-2026); without it 3/12 + 9/12 of the two; age = 2026 − firstRegYear",
        "5200 תוספת אגרה לתאגיד השידור (licence fee addition, s. 84): carried forward, 2026 unverified (NIS 139)"])
 
 -- group 1, age ≤ 3, renewal in June: 1 266 (2025: 1 233); in February: the April 2025 amount 1 233
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard carFee26 2024 100000 6 == some 1266
 #guard IlGlobal.carFee 2024 100000 6 == some 1233
 #guard carFee26 2024 100000 2 == some 1233
 -- no month: (3 × 1 233 + 9 × 1 266) / 12 = 1 257.75 -> 1 257
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard carFee26 2024 100000 == some 1257
 -- 2026 registration, price 116 000: group 1 (limit 117 000); 118 000: group 2 (2026 table 1כ) -> 1 610 in June
 #guard carFee26 2026 116000 6 == some 1266
 #guard carFee26 2026 118000 6 == some 1610
 #guard IlGlobal.carFee 2026 116000 6 == none
 -- age column moves: a 2022 car is 4 years old in 2026 (column 2): group 1 June 1 109
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard carFee26 2022 100000 6 == some 1109
 -- motorcycles: 151 cm³ June 357 (2025: 348)
 #guard motoFee26 { kind := "motorcycle", engineCcm := 200, firstRegMonth := 6 } == some 357
 #guard IlGlobal.motoFee { kind := "motorcycle", engineCcm := 200, firstRegMonth := 6 } == some 348
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((vehicleCharges26 { kind := "car", firstRegYear := 2026, listPrice := 116000, firstRegMonth := 6 } 0).map (·.due)) == [1266, 139]
 
 end IlGlobal.Y2026.Vehicles

@@ -1,4 +1,5 @@
 import FiTax.Years
+import TaxKernel.Keys
 
 /-!
 # Finland 2025: the household (individual assessment; what still links spouses) and the contract output
@@ -28,7 +29,7 @@ def centsField (j : Json) (k : String) (dflt : Int) : Int :=
   | _ => dflt
 
 def rawAdults (c : Canon) : List Json :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => a.toList
   | _ => []
 
@@ -65,7 +66,7 @@ Official https://www.finlex.fi/fi/lainsaadanto/1992/1535, version2026-10-09,
 fetched2026-11-27, SHA2562b8528fbcddad5955f23140d22334d98baaf3e0ae47514f0241872317fbcd257.
 The classified part is excluded from TVL capital income in2025/2026.
 Payment-based source tax is separately modelled by FiGlobal.FinalInterest.
-Original Yle provenance-/
+Original Yle provenance: jobs/ownfi/X4e_conditions.md. -/
 def finalSourceInterestOf (c : Canon) : Int :=
   if c.year != 2025 && c.year != 2026 then 0 else
   min (pos (topCents c "interest" c.interest)) (pos (topCents c "fiFinalSourceInterest" 0))

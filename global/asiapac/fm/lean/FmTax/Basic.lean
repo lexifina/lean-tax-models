@@ -1,10 +1,13 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Federated States of Micronesia: national wage and salary tax (54 F.S.M.C. ch. 1) and FSM Social Security
 (53 F.S.M.C.), calendar year 2025
 
-Sources: the Code of the Federated States of Micronesia Annotated 2014 edition, as published by
+Sources (files in `fm/law/`): the Code of the Federated States of Micronesia Annotated 2014 edition, as published by
 the FSM Legal Information System (fsmlaw.org, the publisher Global law uses for the FSM; `T54_Ch01_SubChpII_2014.html`,
 `T53_Ch06_2014.html`, `T53_Ch09_2014.html`):
 * 54 F.S.M.C. 121: "There shall be assessed, levied, collected, and paid a tax of six percent upon the first $11,000
@@ -30,6 +33,9 @@ open TaxKernel
 
 /-- 54 F.S.M.C. 121. -/
 def sched : Schedule := Schedule.ofList [(0, 600), (11000, 1000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- 54 F.S.M.C. 122: $1,000 deduction for employees with gross annual wages under $5,000. -/
 def lowWageDeduction : Int := 1000
 def lowWageLimit : Int := 5000
@@ -80,20 +86,20 @@ structure Person where
     that all supplied annual wages are from employment by a household member, parent, son or daughter.
     fmFamilyEmploymentBoardCovered states an actual affirmative Board determination for those wages.
     Family ownership of a corporation or a pending application does not establish either fact.
-    Sources, original words, year/version/hash and conditions-/
+    Sources, original words, year/version/hash and conditions: owners/FM/FAMILY_EMPLOYMENT_REVIEW.md. -/
 def ssCovered (c : Canon) (k : Nat) : Bool :=
-  let a := ((arrField c.raw "adults")[k]?).getD Lean.Json.null
-  !(boolField a "fmFamilyEmployment") || boolField a "fmFamilyEmploymentBoardCovered"
+  let a := ((TaxKernel.K.«adults».arr c.raw)[k]?).getD Lean.Json.null
+  !(TaxKernel.K.«fmFamilyEmployment».bool a) || TaxKernel.K.«fmFamilyEmploymentBoardCovered».bool a
 
 /-- 53 F.S.M.C. 603(15): "cash value of all remuneration paid in any medium other than cash".
     Existing employerHousingValue is annual rental value additional to cash wages. Section603(15)(d)
     excludes noncash pay for service outside the employer's trade/business or domestic service in the
     employer's private home; fmHousingNonCashExcluded states those exception facts for this value.
     54 F.S.M.C.112(13)(c), PL21-250, excludes furnished housing from wage tax, so cash wages stay unchanged.
-    Original words, both-year law versions and cash-net convention-/
+    Original words, both-year law versions and cash-net convention: owners/FM/HOUSING_REVIEW.md. -/
 def ssRemuneration (c : Canon) (k : Nat) (a : Adult) : Int :=
-  let raw := ((arrField c.raw "adults")[k]?).getD Lean.Json.null
-  let housing := if boolField raw "fmHousingNonCashExcluded" then 0 else pos (intField raw "employerHousingValue")
+  let raw := ((TaxKernel.K.«adults».arr c.raw)[k]?).getD Lean.Json.null
+  let housing := if TaxKernel.K.«fmHousingNonCashExcluded».bool raw then 0 else pos (TaxKernel.K.«employerHousingValue».int raw)
   pos a.wages + housing
 
 def person (n : Int) (a : Adult) (covered : Bool := true) (socialWages : Int := -1) : Person :=
@@ -115,16 +121,19 @@ def out (c : Canon) : Out :=
     (unsupported := unsup ++ ["covered wages reported and contributions paid evenly across quarters and employers (input fmEmployers, default 1); employee tax is final after the section 904 refund, employer tax retains each employer cap"])
 
 def country : Country := { code := "FM", name := "Micronesia (54 F.S.M.C. ch. 1; 53 F.S.M.C.)", currency := "USD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- § 121: 6 % of 11,000 = 660. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wageTax 11000 = 660
 #guard wageTax 20000 = 660 + 900
 /- § 122 cliff: at $4,999 of wages the tax is 6 % of 3,999 = 239; at $5,000 it is 300 (+61 for $1 more). -/
 #guard wageTax 4999 = 239
 #guard wageTax 5000 = 300
 /- Social security ceiling: 7.5 % of 36,000 = 2,700 a year with one employer. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ssEmployee 1 50000 = 2700
 #guard ssEmployee 2 50000 = 2700
 #guard ssAssessable 2 50000 = 50000

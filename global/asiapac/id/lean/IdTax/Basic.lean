@@ -1,9 +1,12 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Indonesia: Pajak Penghasilan of a resident individual (employee), tax year 2025
 
-Statutes (pajak.go.id, the Directorate General of Taxes):
+Statutes (pajak.go.id, the Directorate General of Taxes; files in `id/law/`):
 * UU 7/2021 (Harmonisasi Peraturan Perpajakan), official copy "Salinan UU Nomor 7 Tahun 2021" (sha256 4e4be3e2…):
   Pasal 17 (1) a as amended: "sampai dengan Rp60.000.000,00 5% / di atas Rp60.000.000,00 sampai dengan
   Rp250.000.000,00 15% / di atas Rp250.000.000,00 sampai dengan Rp500.000.000,00 25% / di atas Rp500.000.000,00 sampai
@@ -31,6 +34,9 @@ open TaxKernel
 def sched : Schedule :=
   Schedule.ofList [(0, 500), (60000000, 1500), (250000000, 2500), (500000000, 3000), (5000000000, 3500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 def ptkpSelf : Int := 54000000
 def ptkpMarried : Int := 4500000
 def ptkpDependant : Int := 4500000
@@ -40,6 +46,7 @@ def ptkp (married : Bool) (deps : Nat) : Int :=
   ptkpSelf + (if married then ptkpMarried else 0) + ptkpDependant * (min deps maxDependants : Nat)
 
 /- The Penjelasan example: husband, wife employed elsewhere, four children: 72 000 000; joined: 126 000 000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ptkp true 4 = 72000000 ∧ ptkp true 4 + ptkpSelf = 126000000
 
 def jabatan (gross : Int) : Int := min 6000000 (divR .down (500 * gross) BP)
@@ -47,13 +54,13 @@ def pensiun (gross : Int) : Int := min 2400000 (divR .down (500 * gross) BP)
 
 /- PMK 168/2023 Pasal 5 (3) d-e includes "pembayaran iuran jaminan kecelakaan kerja dan iuran jaminan kematian ... yang dibayarkan oleh pemberi kerja" and "pembayaran iuran jaminan pemeliharaan kesehatan ... yang dibayarkan oleh pemberi kerja" in a Pegawai Tetap's income; Pasal 10 (1) b keeps the employee-paid JHT/JP deduction. `idEmployerInsuranceRate` is an explicit combined basis-point override for all employer premiums. Without it, the 2025 and 2026 wage keys add class-based JKK + JKM and employer health premiums by default. The missing-class assumption is recorded in the output; `employerRiskClass` on each adult overrides it. -/
 /-- Employee contributions, compulsory for workers of employers other than the state (W4, texts from JDIH Kemnaker,
-): PP 46/2015 Pasal 16 (1) "Iuran JHT ... sebesar 5,7% ... dari Upah, dengan ketentuan: a. 2% (dua persen)
+`id/law/w4/`): PP 46/2015 Pasal 16 (1) "Iuran JHT ... sebesar 5,7% ... dari Upah, dengan ketentuan: a. 2% (dua persen)
 ditanggung oleh Pekerja" (pp46_2015.pdf, sha256 ac289e99...); PP 45/2015 Pasal 28 (1) "Iuran Jaminan Pensiun wajib
 dibayarkan setiap bulan", (3) b "1% (satu persen) dari upah ditanggung oleh Peserta"; Pasal 29 (2) "Batas paling tinggi
 Upah ... untuk tahun 2015 ditetapkan sebesar Rp7.000.000,00 ... setiap bulan", (3)-(4) adjusted every year by BPJS
 Ketenagakerjaan by 1 + the previous year's GDP growth and announced by it (pp45_2015.pdf, sha256 cadb2b02...). The
 2025 indexed monthly ceiling is Rp10,547,400 in the official BPJS Ketenagakerjaan Penerima Upah contribution
-table (held official capture). Its article of 17 December 2025
+table (held official capture y2026/research/src/id/h7/bpjs_penerima-upah.html). Its article of 17 December 2025
 rounds this to Rp10,547,000. The precise contributor table supplies the 2025 default; idJpWageCapMonthly
 remains an override. This annual calculation uses one monthly ceiling throughout the year; the within-year
 effective-month sequence is not established here. Other-year defaults are unchanged and remain unverified. `idEmployeeRetirementRate` (W2) still overrides JHT + JP with one uncapped rate. -/
@@ -74,10 +81,10 @@ company by Lampiran I; it sets no rate for an omitted class. PP 49/2023 Pasal 16
 rates for wage recipients not registered in JKP, and recomposes them only for participants required and
 registered in JKP. The absent-class fallback to very low/class I below is an explicit modelling assumption. -/
 def employerRiskClassInput (c : Canon) (adultIndex : Nat) : Option String :=
-  match (arrField c.raw "adults")[adultIndex]? with
+  match (TaxKernel.K.«adults».arr c.raw)[adultIndex]? with
   | none => none
   | some a =>
-    match a.getObjVal? "employerRiskClass" with
+    match a.getObjVal? TaxKernel.K.«employerRiskClass».name with
     | .ok (.str cls) => some cls
     | .ok (.num n) => some (toString (numToInt n))
     | .ok _ => some ""
@@ -103,7 +110,7 @@ def employerJkkRateForAdult (c : Canon) (adultIndex : Nat) : Option Int :=
   | none =>
     -- PP 44/2015 Pasal 16(1)(b): "tingkat risiko rendah: 0,54% ... dari Upah sebulan".
     -- The household-level risk fact applies only when the adult has no stated class.
-    match c.raw.getObjVal? "idJkkRiskLevel" with
+    match c.raw.getObjVal? TaxKernel.K.«idJkkRiskLevel».name with
     | .ok (.str "sangat rendah") => some 24
     | .ok (.str "rendah") => some 54
     | .ok (.str "sedang") => some 89
@@ -169,7 +176,7 @@ def employerRiskClassNotes (c : Canon) : List String :=
     if a.wages ≤ 0 then [] else
       match employerRiskClassInput c k with
       | none =>
-          match c.raw.getObjVal? "idJkkRiskLevel" with
+          match c.raw.getObjVal? TaxKernel.K.«idJkkRiskLevel».name with
           | .ok (.str level) => [s!"BPJS JKK: adult {k + 1}: household risk level {level} used under PP 44/2015 Pasal 16(1); no adult class stated"]
           | .ok _ => [s!"BPJS JKK: adult {k + 1}: household risk level unread; JKK not computed"]
           | .error _ => [s!"BPJS JKK: adult {k + 1}: employerRiskClass absent; PP 44/2015 sets no absent-class default; very low risk/class I (0.24%) assumed"]
@@ -182,6 +189,7 @@ private def employerProbe (year : Nat) (cls : String) : Canon :=
   | .ok j => (match parseCanon j with | .ok c => c | .error _ => default)
   | .error _ => default
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employerJkkRateForClass "I" == some 24
 #guard employerJkkRateForClass "II" == some 54
 #guard employerJkkRateForClass "III" == some 89
@@ -200,10 +208,11 @@ private def employerProbe (year : Nat) (cls : String) : Canon :=
 #guard empNeto ({ jhtRate := 0, jpRate := 0, employerHealthRate := 400 }) 120000000 (some 24) == 119448000
 #guard empNeto ({ employerRate := some 454, override := some 300 }) 120000000 (some 24) == 115848000
 /- Default: 10 million a month: JHT 200,000 + JP 1 % of the capped 7,000,000 = 70,000 a month. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employeeRetirement {} 120000000 = 12 * (200000 + 70000)
 
 /-- W5 pattern A (2026-11-20): BPJS Kesehatan employee share. Perpres 82/2018 as amended by Perpres 64/2020
-(peraturan.go.id/files/ps64-2020.pdf), Pasal 30 (1) "Iuran bagi Peserta PPU yaitu sebesar 5% (lima persen)
+(peraturan.go.id/files/ps64-2020.pdf, `id/law/w5/`), Pasal 30 (1) "Iuran bagi Peserta PPU yaitu sebesar 5% (lima persen)
 dari Gaji atau Upah per bulan ... b. 1% (satu persen) dibayar oleh Peserta"; Pasal 32 (1) "Batas paling tinggi Gaji atau
 Upah per bulan ... Rp12.000.000,00"; (2) the lowest base is the regional minimum wage (not applied: region-specific).
 Perpres 59/2024 (third amendment) leaves Pasal 30 and 32. Not deductible: PMK 168/2023 Pasal 10 (1) b deducts only the
@@ -211,16 +220,17 @@ pension / JHT contributions. Reported as employeeSocial only; input `"w5Contrib"
 def kesehatanMonth (m : Int) : Int := divR .down (100 * min (pos m) 12000000) BP
 def kesehatan (w : Int) : Int := perPeriod 12 kesehatanMonth (pos w)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard kesehatan 120000000 = 1200000 ∧ kesehatan 600000000 = 12 * 120000
 
 def taxOn (pkp : Int) : Int := sched.tax Rule.unitDown (toMultiple .down 1000 (pos pkp))
 
 /-- Cover layer passes a taxable noncash benefit separately from cash wages (PMK 168/2023 Pasal 5(1), 10(2)). -/
 def coverBenefitForAdult (c : Canon) (i : Nat) : Int :=
-  match (arrField c.raw "adults")[i]? with
+  match (TaxKernel.K.«adults».arr c.raw)[i]? with
   | none => 0
   | some a =>
-    match a.getObjVal? "idCoverBenefitsInKind" with
+    match a.getObjVal? TaxKernel.K.«idCoverBenefitsInKind».name with
     | .ok (.num n) => pos (numToInt n)
     | _ => 0
 
@@ -235,6 +245,7 @@ def bpuJkk (m : Int) : Int :=
   else if m < 20200000 then (8700000 + 1000000 * ((m - 8200000) / 1000000)) / 100
   else 207000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bpuJkk 1000000 == 10000 && bpuJkk 2500000 == 26000 && bpuJkk 6900000 == 69500 && bpuJkk 31250000 == 207000
 
 def out (c : Canon) : Out :=
@@ -295,9 +306,9 @@ def out (c : Canon) : Out :=
     (employeeSocial := sumInts (c.adults.map fun a => employeeRetirement b a.wages) +
       (if (c.bool? "w5Contrib").getD true then sumInts (c.adults.map fun a => kesehatan a.wages) else 0) +
       -- BPU JKK + JKM for adults with idBpuParticipant true and selfEmployment, 2026
-      (let rawAs := (arrField c.raw "adults").toList
+      (let rawAs := (TaxKernel.K.«adults».arr c.raw).toList
        if c.year != 2026 then 0 else sumInts (c.adults.zipIdx.map fun (a, i) =>
-         if a.selfEmployment > 0 && boolField (rawAs.getD i Lean.Json.null) "idBpuParticipant" then
+         if a.selfEmployment > 0 && TaxKernel.K.«idBpuParticipant».bool (rawAs.getD i Lean.Json.null) then
            12 * (bpuJkk (a.selfEmployment / 12) + 6800) else 0)))
     (detail := [Out.d "taxableIncome" ti,
       Out.d "bpjsEmployerTaxableInsurance" (sumInts (c.adults.zipIdx.map fun (a, i) => employerPaid b a.wages (employerJkkRateForAdult c i))),
@@ -311,6 +322,7 @@ def out (c : Canon) : Out :=
        "the wife's PTKP when her employment income must be joined with the husband's (Pasal 8 (2)-(3)) not modelled"])
 
 def country : Country := { code := "ID", name := "Indonesia (PPh orang pribadi)", currency := "IDR", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
@@ -322,6 +334,7 @@ private def marriedPairProbe (year : Nat) (w1 w2 : Int) (nKids : Nat) : Canon :=
   | .error _ => default
 
 -- PMK 168/2023 Pasal 9 ayat (3): married one-earner couple receives K/x PTKP regardless of adult order (2025 & 2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out (marriedPairProbe 2025 0 80000000 0)).incomeTax == (out (marriedPairProbe 2025 80000000 0 0)).incomeTax
 #guard (out (marriedPairProbe 2026 0 80000000 0)).incomeTax == (out (marriedPairProbe 2026 80000000 0 0)).incomeTax
 #guard (out (marriedPairProbe 2025 0 80000000 0)).incomeTax == 927500
@@ -329,6 +342,7 @@ private def marriedPairProbe (year : Nat) (w1 w2 : Int) (nKids : Nat) : Canon :=
 #guard (out (marriedPairProbe 2025 0 80000000 2)).incomeTax == (out (marriedPairProbe 2025 80000000 0 2)).incomeTax
 #guard (out (marriedPairProbe 2026 0 80000000 2)).incomeTax == (out (marriedPairProbe 2026 80000000 0 2)).incomeTax
 -- Ordinary two-earner married household unchanged (2025 & 2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out (marriedPairProbe 2025 80000000 40000000 0)).incomeTax == 927500
 #guard (out (marriedPairProbe 2026 80000000 40000000 0)).incomeTax == 927500
 

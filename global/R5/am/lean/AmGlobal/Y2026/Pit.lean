@@ -3,15 +3,15 @@ import AmTax.Basic
 /-! # Armenia 2026: income tax, social-expense credit, funded-pension social payment, stamp duty and state child benefits
 
 Sources read:
-* pit and errata 2026-11-22: Tax Code art. 150 rates unchanged for 2026 (the new 7.1, 8.1, 9.1
+* `y2026/research/am.json` pit and errata 2026-11-22: Tax Code art. 150 rates unchanged for 2026 (the new 7.1, 8.1, 9.1
   on crypto-assets are not inputs; the other changes are in force from 2027); Law on Funded Pensions (`ՀՕ-244-Ն`) art. 6
-  identical in the versions in force 2025-07-01 and 2026-11-22 (`armenia-law` @ `d95ceaba718b`); minimum
+  identical in the versions in force 2025-07-01 and 2026-11-22 (`armenia-law` `law/64546/6.md` @ `d95ceaba718b`); minimum
   wage 75 000 AMD unchanged (no amending law after `ՀՕ-501-Ն`). Under `ՀՕ-244-Ն` art. 5(1)(1), mandatory participants are
   those born on 1 January 1974 or later, which at the end of 2026 is age 52 or less (2025: 51).
 * Law `ՀՕ-245-Ն` on compensation of damage caused to life or health of servicemen during the defence of the Republic of
   Armenia, art. 12(1)(1)-(2), as amended by Law `ՀՕ-477-Ն` of 17.12.2025 (officially published 24.12.2025, in force
   01.01.2026 under art. 2; official `https://www.arlis.am/hy/acts/218648`, SHA-256 `935dff42e5fc...`, and consolidated
-  `https://www.arlis.am/hy/acts/230046`, SHA-256 `44ab6dd61a58...`):
+  `https://www.arlis.am/hy/acts/230046`, SHA-256 `44ab6dd61a58...`, held in `law/`):
   - art. 12(1)(1) monthly stamp duty on employees: «Մինչև 100 000 դրամ հաշվարկման բազայի դեպքում 1000 դրամ»,
     «100 001-ից մինչև 200 000 դրամ ... 1000 դրամ», «200 001-ից մինչև 500 000 դրամ ... 1000 դրամ»,
     «500 001-ից մինչև 1 000 000 դրամ ... 1000 դրամ», «1 000 001 դրամ և ավելի հաշվարկման բազայի դեպքում 15000 դրամ».
@@ -177,10 +177,11 @@ def k26 : Country :=
     compute := out26, computeWith := fun _ c => out26 c }
 
 def evidence : String :=
-  "Tax Code art. 150 unchanged for 2026 (armenia-law, 2025-07-01 vs 2026-11-22); TC arts. 147.1, 156(4.1)(3), 158(3) social-expense credit (Decree 1067-N amended 12.02.26 N 140-N, arlis.am/hy/acts/220792/latest); Law on Funded Pensions art. 6 identical (@ d95ceaba718b), minimum wage 75 000 unchanged (pit; errata 2026-11-22); art. 5 (1) (1) born 1974+ = age 52 or less at the end of 2026; stamp duty HO-245-N art. 12 amended by HO-477-N of 17.12.2025 (in force 01.01.2026, arlis.am/hy/acts/218648 & 230046); state child benefits HO-154-N arts. 26.1-26.2 & 28.2-28.4, HO-482-N art. 17, Decrees 194-N & 1566-N (arlis.am/hy/acts/87738/latest, 221341/latest, 203345/latest)"
+  "Tax Code art. 150 unchanged for 2026 (armenia-law, 2025-07-01 vs 2026-11-22); TC arts. 147.1, 156(4.1)(3), 158(3) social-expense credit (Decree 1067-N amended 12.02.26 N 140-N, arlis.am/hy/acts/220792/latest); Law on Funded Pensions art. 6 identical (law/64546/6.md @ d95ceaba718b), minimum wage 75 000 unchanged (research am.json pit; errata 2026-11-22, A); art. 5 (1) (1) born 1974+ = age 52 or less at the end of 2026; stamp duty HO-245-N art. 12 amended by HO-477-N of 17.12.2025 (in force 01.01.2026, arlis.am/hy/acts/218648 & 230046, A); state child benefits HO-154-N arts. 26.1-26.2 & 28.2-28.4, HO-482-N art. 17, Decrees 194-N & 1566-N (arlis.am/hy/acts/87738/latest, 221341/latest, 203345/latest)"
 
 /- 400 000 a month, age 35, no children: income tax 960 000, social 240 000 in both years; stamp duty 12 000 in 2026 vs 66 000 in 2025; benefits 0. -/
 def h35 : Canon := { id := "a", adults := [{ age := 35, wages := 4800000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h35).incomeTax = 960000 ∧ (k26.computeWith [] h35).employeeSocial = 240000 ∧ (k26.computeWith [] h35).benefits = 0
 #guard (k26.computeWith [] h35).surtaxes = [("stampDuty", 12000)] ∧ (AmTax.country.computeWith [] h35).surtaxes = [("stampDuty", 66000)]
 #guard stampMonth26 1000000 = 1000 ∧ stampMonth26 1000001 = 15000
@@ -189,23 +190,29 @@ def h35 : Canon := { id := "a", adults := [{ age := 35, wages := 4800000 }] }
 /- Year boundary: age 52 pays in 2026 (born 1974), not in the 2025 model; age 53 pays in neither. -/
 def h52 : Canon := { id := "a", adults := [{ age := 52, wages := 4800000 }] }
 def h53 : Canon := { id := "a", adults := [{ age := 53, wages := 4800000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h52).employeeSocial = 240000 ∧ (AmTax.country.computeWith [] h52).employeeSocial = 0
 #guard (k26.computeWith [] h53).employeeSocial = 0
 #guard (k26.computeWith [] h52).incomeTax = (AmTax.country.computeWith [] h52).incomeTax
 
 /- 2026 child effect: 3 children ages 4, 7, 10 -> 2 school-age (6 000 AMD textbook credit) + 3rd child age 4 (600 000 AMD benefit). -/
 def h3c : Canon := { id := "c3", adults := [{ age := 35, wages := 4800000 }], children := [{ age := 4 }, { age := 7 }, { age := 10 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h3c).incomeTax = 954000 ∧ (k26.computeWith [] h3c).benefits = 600000
 /- Toddler age 1 -> 12 * 31 600 = 379 200 AMD childcare benefit; no school credit. -/
 def h1t : Canon := { id := "c1", adults := [{ age := 35, wages := 4800000 }], children := [{ age := 1 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1t).incomeTax = 960000 ∧ (k26.computeWith [] h1t).benefits = 379200
 /- Multiple birth tie rule (HO-154-N art. 26.2(3)): ages 7, 3, 3 -> both twins have rank 3 -> 1 200 000 AMD benefit + 3 000 credit for age 7. -/
 def hTwins : Canon := { id := "tw", adults := [{ age := 35, wages := 4800000 }], children := [{ age := 7 }, { age := 3 }, { age := 3 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hTwins).incomeTax = 957000 ∧ (k26.computeWith [] hTwins).benefits = 1200000
 /- Non-refundability (TC art. 158(3)): zero income -> 0 income tax (never negative), benefits still paid. -/
 def hZero : Canon := { id := "z", adults := [{ age := 35, wages := 0 }], children := [{ age := 4 }, { age := 7 }, { age := 10 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hZero).incomeTax = 0 ∧ (k26.computeWith [] hZero).benefits = 600000
 /- Spouse-swap symmetry for couples with unequal wages and explicit social expenses. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard socialExpenseCredit [960000, 120000] 0 60000 120000 = socialExpenseCredit [120000, 960000] 0 60000 120000
 #guard socialExpenseCredit [960000] 0 60000 120000 = 100000
 #guard socialExpenseCredit [960000] 0 60000 0 = 50000

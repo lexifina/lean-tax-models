@@ -1,16 +1,19 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Togo: impôt sur le revenu des personnes physiques (IRPP), 2025
 
-Access tier B (rescue). Statute text: the Code général des impôts (CGI, Loi n° 2018-024 as amended by the
+Access tier B (rescue pass 2). Statute text: the Code général des impôts (CGI, Loi n° 2018-024 as amended by the
 finance laws) as consolidated by the tax administration: "Code Général des Impôts & Livre des Procédures Fiscales
 2025, mis à jour par la Direction de la Législation Fiscale et du Contentieux" (Office Togolais des Recettes, otr.tg
 document 600; archived copy
 `https://www.otr.tg/index.php/fr/impots/reglementations-fiscales/code-general-des-impots/600-code-general-des-impots-livre-des-procedures-fiscales-mis-a-jour-2025/file.html`,
-361 pages with a text layer; sha256 7d0df3af…).
+361 pages with a text layer; `tg/law/rescue2/otr_cgi_lpf_2025.pdf`, sha256 7d0df3af…).
 Why B and not A: the art. 74 barème in this edition carries a footnote to the LF 2023 although its wording is the one
-the projet de loi de finances 2024 put forward (art. 16, page 17; both page images compared);
+the projet de loi de finances 2024 put forward (art. 16, page 17 of `tg/src/PLF-2024.pdf`; both page images compared);
 the enacted LF 2024 was not reached, so the date of the barème rests on the administration's consolidation. The PLF 2025
 (art. 17) and the LF 2026 (art. 21) list the CGI articles they amend: none of arts. 5, 6, 23, 26, 27, 72-80.
 
@@ -41,7 +44,7 @@ taxpayer outside the impôt synthétique (art. 78); `dividends` / `interest` = g
 products (unlisted shares). Reading: each category is taxed by its own application of the barème (arts. 74-77 apply
 it category by category and the family reduction exists only for employment income). Children under 21 are
 dependants; a spouse with no earnings and no pension is "sans ressource".
-W5 pattern A (2026-11-20; served by cnss.tg):
+W5 pattern A (2026-11-20; files in `tg/law/w5/`, served by cnss.tg):
 * CNSS: Décret n° 2012-038/PR, 27 June 2012, art. 3: "Le taux de cotisation ouvrière à la branche des
   pensions reste fixé à 4 % de l'ensemble des rémunérations du salarié." The rate on the 2026 key is carried
   forward, not independently verified for 2026. Loi n° 2011-006 art. 12 governs the contribution base.
@@ -63,6 +66,9 @@ def bareme : Schedule := Schedule.ofList
   [(0, 0), (900000, 300), (3000000, 1000), (6000000, 1500), (9000000, 2000), (12000000, 2500),
    (15000000, 3000), (20000000, 3500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem bareme_valid : TaxKernel.Schedule.wf bareme = true := by decide
+
 /-- art. 26 last paragraph: 28 % flat deduction on the fraction not exceeding 10,000,000. -/
 def abatRate : Int := 2800
 def abatCap : Int := 10000000
@@ -82,6 +88,7 @@ def cnssEmployee (gross : Int) : Int := pos gross * 400 / BP
 def amuEmployee (gross : Int) : Int := pos gross * 500 / BP
 def contributions (on : Bool) (gross : Int) : Int := if on then cnssEmployee gross + amuEmployee gross else 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cnssEmployee 1000000 = 40000 ∧ amuEmployee 1000000 = 50000
 
 /-- Employment income with `n` dependants (arts. 26, 72-74); `on` = W5 contributions deducted (art. 26 (1)-(2)). -/
@@ -116,6 +123,7 @@ def gainTax (x : Int) : Int := pos x * 7 / 100
 def rcmTax (x : Int) : Int := pos x * 13 / 100
 
 -- The statute's own figures: at the top edge the barème is the sum of each band width times its rate.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bareme.tax (Rule.downTo 10) 20000000 =
   2100000 * 3 / 100 + 3000000 * 10 / 100 + 3000000 * 15 / 100 + 3000000 * 20 / 100 + 3000000 * 25 / 100 + 5000000 * 30 / 100
 #guard taxOnBase 900000 = 0
@@ -124,10 +132,12 @@ def rcmTax (x : Int) : Int := pos x * 13 / 100
 #guard wageTax 0 8965200 = 350300 ∧ wageTax 0 8965202 = 350400
 #guard familyReduction 6 = 720000 ∧ familyReduction 9 = 720000
 -- art. 27 notch: one franc above 3,600,000 doubles the retained pension (900,000 -> 1,800,000): 27,000 FCFA more tax.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pensionTax 3600000 = 0 ∧ pensionTax 3600001 = 27000
 -- art. 23-3 / 27: 2,400,001 is retained at 25 % = 600,000, inside the exempt band: no tax.
 #guard pensionTax 2400001 = 0
 -- art. 72: a spouse's first franc of income ends the 120,000 FCFA reduction (earner at 6,000,000 gross, no children).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wageTaxW false 1 6000000 = 183000 ∧ wageTaxW false 0 6000000 = 195000
 
 def nKids (c : Canon) : Int := (c.children.filter (fun k => k.age < 21)).length
@@ -146,8 +156,8 @@ def household (c : Canon) : Res :=
   let wageTax := wageTaxW on
   let k := nKids c
   let pen := sumInts (c.adults.map fun a => pensionTax a.pension)
-  let raws := (arrField c.raw "adults").toList
-  let bus := sumInts (c.adults.zipIdx.map fun (a, i) => businessTaxMin a.selfEmployment (intField (raws.getD i Lean.Json.null) "businessRevenue"))
+  let raws := (TaxKernel.K.«adults».arr c.raw).toList
+  let bus := sumInts (c.adults.zipIdx.map fun (a, i) => businessTaxMin a.selfEmployment (TaxKernel.K.«businessRevenue».int (raws.getD i Lean.Json.null)))
   match c.adults with
   | [a] => ⟨wageTax k a.wages, pen, bus, min k maxDependants, 0⟩
   | [a, b] =>
@@ -180,6 +190,7 @@ def out (c : Canon) : Out :=
       (if c.children.any (fun k => k.age ≥ 21) then ["children aged 21-24 count as dependants only while studying (art. 72): not counted"] else []))
 
 def country : Country := { code := "TG", name := "Togo", currency := "XOF", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem bareme_progressive : bareme.progressive = true := by decide
 

@@ -1,7 +1,8 @@
 import LaTax.Legacy
 import TaxKernel.Global
+import TaxKernel.Keys
 
-/-! 2025 fix LA 2025-FIX-B17 (errata "la pit, 8, 11"): social security is computed on the insured wage
+/-! 2025 fix LA 2025-FIX-B17 (builder B17; research R14, errata "la pit, 8, 11"): social security is computed on the insured wage
 up to LAK 4,500,000 a month, for the employee's 5.5 % and the employer's 6 % alike (PwC Worldwide Tax Summaries Lao PDR,
 reviewed 7.8.2026: "base capped at LAK 4,500,000 a month"; Law on Social Security 54/NA art. 77: the government sets the
 ceiling). The vendored 1.x code (LaTax/Basic.lean) applies no ceiling and is not edited: `out25` is its `out` (copied) with
@@ -17,10 +18,10 @@ def ssc25 (wages : Int) : Int := perPeriod 12 sscMonth25 wages
 
 /-- Input `adults[i].laPublicPersonnel` = true: the adult is public personnel insured in the civil-service scheme. Absent: not. -/
 def pubAt (c : Canon) (i : Nat) : Bool :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (Lean.Json.arr xs) =>
     match xs[i]? with
-    | some a => (match a.getObjVal? "laPublicPersonnel" with | .ok (Lean.Json.bool true) => true | _ => false)
+    | some a => (match a.getObjVal? TaxKernel.K.«laPublicPersonnel».name with | .ok (Lean.Json.bool true) => true | _ => false)
     | none => false
   | _ => false
 
@@ -47,6 +48,7 @@ def out25 (c : Canon) : Out :=
 def country25 : Country := { LaTax.country with compute := out25, computeWith := fun _ c => out25 c }
 
 -- LAK 10 000 000 a month: 5.5 % of 4 500 000 = 247 500 a month with the ceiling; 550 000 without
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out25 { id := "t", adults := [{ wages := 120000000 }] }).employeeSocial == 2970000
 #guard (LaTax.out { id := "t", adults := [{ wages := 120000000 }] }).employeeSocial == 6600000
 -- under the ceiling nothing changes

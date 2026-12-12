@@ -1,10 +1,11 @@
 import R4Common
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Congo 2025: corporate income tax (1200) and withholding (generated from `R4/specs/cg.json`)
 
-Code général des impôts tome 1 (local copy, edition without post-2021 amendment notes); Journal officiel 2022-2025 issues held locally do not include the LF 2025. the Journal officiel special editions were read for P1/P2: `jo-2024-15-sp.txt` = LF 2025 (Loi n° 47-2024: art. 122 IS 30 % restored, art. 8 of the excise text new rates, VAT art. 7 items 12 and 22 only), `congo-jo-2023-06-sp.raw.txt` = LF 2024 (Loi n° 39-2023, which modifies and completes loi n° 12-97 on VAT: art. 7 exemptions, art. 22 rates, art. 38 A centimes additionnels). Withholding from CGI tome 1 (`cgi_tome1.txt`) art. 185 ter. CGI tome 2 (archived copy of finances.gouv.cg, capture 2021-08-15, 171 pages).
+Code général des impôts tome 1 (local copy `world/B08-central-africa-fr/cg/law/cgi_tome1.txt`, edition without post-2021 amendment notes); Journal officiel 2022-2025 issues held locally do not include the LF 2025. Pass 9: the Journal officiel special editions held under `world/B08-central-africa-fr/cg/law/jo/` were read for P1/P2: `jo-2024-15-sp.txt` = LF 2025 (Loi n° 47-2024: art. 122 IS 30 % restored, art. 8 of the excise text new rates, VAT art. 7 items 12 and 22 only), `congo-jo-2023-06-sp.raw.txt` = LF 2024 (Loi n° 39-2023, which modifies and completes loi n° 12-97 on VAT: art. 7 exemptions, art. 22 rates, art. 38 A centimes additionnels). Withholding from CGI tome 1 (`cgi_tome1.txt`) art. 185 ter. Thirteenth pass: CGI tome 2 (an archived copy of finances.gouv.cg `CGI Tome II.pdf`, capture 2021-08-15, 171 pages), saved as `R4/fetch/p13/cg_cgi_tome2.pdf`.
 
 LF 2025 (Loi n° 47-2024), point 6, restoring the rate in force before the 2020 (COVID) amending finance law: CGI tome 1 art. 122 (new) "Le taux de l'impôt sur les sociétés est fixé à 30%", fractions of profit below 1 000 FCFA disregarded; art. 122 A (new), by derogation: 25 % (microfinance, private education, ...), 28 % (mines and quarries, property), 33 % (foreign legal persons of art. 126 ter ff.).
 
@@ -25,7 +26,11 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Impôt sur les sociétés", sched := Schedule.flat 3000, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1000 == 3000000
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1000 == 0
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1000 == 0
@@ -33,7 +38,11 @@ def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets :
 def citS0 : CorpRegime :=
   { name := "Impôt sur les sociétés", sched := Schedule.flat 2500, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citS0_valid : TaxKernel.Global.CorpRegime.wf citS0 = true := by decide
+
 def minS0 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citS0 minS0 { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1000 == 2500000
 #guard R4.corpTax citS0 minS0 { profit := 0, turnover := 1000000000, lossesForward := 0 } 1000 == 0
 #guard R4.corpTax citS0 minS0 { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1000 == 0
@@ -41,7 +50,11 @@ def minS0 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets 
 def citS1 : CorpRegime :=
   { name := "Impôt sur les sociétés", sched := Schedule.flat 2800, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citS1_valid : TaxKernel.Global.CorpRegime.wf citS1 = true := by decide
+
 def minS1 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citS1 minS1 { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1000 == 2800000
 #guard R4.corpTax citS1 minS1 { profit := 0, turnover := 1000000000, lossesForward := 0 } 1000 == 0
 #guard R4.corpTax citS1 minS1 { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1000 == 0
@@ -65,16 +78,19 @@ def citSecT0 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-cg-mf\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 10000000, \"profit\": 1000999, \"lossesForward\": 0, \"sector\": \"microfinance\"}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT0).map (·.due)) == [250000]
 def citSecT1 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-cg-min\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 10000000, \"profit\": 1000999, \"lossesForward\": 0, \"sector\": \"mining\"}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT1).map (·.due)) == [280000]
 def citSecT2 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-cg-none\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 10000000, \"profit\": 1000999, \"lossesForward\": 0}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT2).map (·.due)) == [300000]
 def whtR : Wht :=
   { name := "Retenue à la source sur les non-résidents",
@@ -82,6 +98,10 @@ def whtR : Wht :=
               { kind := .royalty, rateBp := 2000, statute := "CGI art. 185 ter (20 %, revenus réalisés au Congo)" },
               { kind := .dividend, rateBp := 1500, statute := "CGI tome 2 livre III arts.1(1),3(1),7-9; Law48/2014 art.7 Section2 II.2 and Law10/2015 art.7: ordinary dividend IRVM15%; official SGG JO2015-01-sp p.13 and2015-05-sp p.15; later2022-25 fiscal changes preserve this rate" },
               { kind := .interest, rateBp := 2000, statute := "CGI185terA(2)(c),B,C(1)-(2),E-F as replaced by Law 23/2020 art. 36 item 3: ordinary fixed-income loan interest to nonresidents20%gross excludingVAT; negotiable bonds are outside185terA and have separate IRVM rules. LF2023 preserves A(a-h) and Cgeneral20%." }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .services, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 150000
@@ -92,6 +112,6 @@ def corporate : Family :=
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["art. 122 A by company.sector: 'microfinance', 'privateEducation' 25 %; 'mining' (also 'quarrying'), 'realEstate' 28 %; another sector or none given: 30 % (declared); the 33 % rate for foreign legal persons under art. 126 ter is not modelled (not a sector)", "the IS has no minimum here: the taxe spéciale sur les sociétés (tome 1 arts. 168-171, a turnover-based minimum in force in 2025 and abolished by LF 2026, Loi 42-2025, from 2026) is not modelled, its 2025 rate not read (2025 fix CG 2025-FIX-1)", "CGI tome 1 edition date not established (flagged); LF 2025 point 7 amends the retenue article only for wholesalers' 10 % retenue on rebates", "IRVM dividends: ordinary 15 % under tome 2 livre III art.3(1), replaced by Law48/2014 art.7 and repeated by Law10/2015 art.7. The posted2021 consolidation20% is obsolete. Ordinary foreign loan interest: 20 % under art. 185 ter A(2)(c), B, C(1)-(2), E-F, replaced by Law 23/2020 art. 36 item 3, for both company and individual lenders. Negotiable bonds have separate provisions. The 2026 IRCM rules use 15 %."] ++ citSec.notes "Impôt sur les sociétés" g ++ citSec.unknown "Impôt sur les sociétés" g
+  ["art. 122 A by company.sector: 'microfinance', 'privateEducation' 25 %; 'mining' (also 'quarrying'), 'realEstate' 28 %; another sector or none given: 30 % (declared); the 33 % rate for foreign legal persons under art. 126 ter is not modelled (not a sector)", "the IS has no minimum here: the taxe spéciale sur les sociétés (tome 1 arts. 168-171, a turnover-based minimum in force in 2025 and abolished by LF 2026, Loi 42-2025, from 2026) is not modelled, its 2025 rate not read (2025 fix CG 2025-FIX-1, reviewer R8 errata)", "CGI tome 1 edition date not established (flagged); LF 2025 point 7 amends the retenue article only for wholesalers' 10 % retenue on rebates", "IRVM dividends: ordinary 15 % under tome 2 livre III art.3(1), replaced by Law48/2014 art.7 and repeated by Law10/2015 art.7. The posted2021 consolidation20% is obsolete. Ordinary foreign loan interest: 20 % under art. 185 ter A(2)(c), B, C(1)-(2), E-F, replaced by Law 23/2020 art. 36 item 3, for both company and individual lenders. Negotiable bonds have separate provisions. The 2026 IRCM rules use 15 %."] ++ citSec.notes "Impôt sur les sociétés" g ++ citSec.unknown "Impôt sur les sociétés" g
 
 end CgGlobal

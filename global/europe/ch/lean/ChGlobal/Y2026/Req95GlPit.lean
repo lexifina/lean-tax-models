@@ -1,4 +1,6 @@
 import ChGlobal.Y2026.Cantons
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Switzerland 2026: Canton of Glarus (GL) cantonal & communal PIT — StG GL Art. 34(1) Grundtarif (2026 & 2025 bracket bases)
@@ -9,12 +11,12 @@ tax year 2026 (with opt-in flag `chGlTariff2025` for the 2025 v2516 Art. 34(1) G
 
 ## Official statutory sources
 1. **StG GL — Steuergesetz des Kantons Glarus (GS VI C/1/1), Version 2668 (tax year 2026)**
-   - Held full JSON API copy
+   - Held full JSON API copy: `exchange/law/CH/ch_gl_stg_v2668.json`
    - Canonical URL: `https://gesetze.gl.ch/app/de/texts_of_law/vi-c.1.1/versions/2668`
    - Beschlussdatum: `30.09.2025` (SBE 2025 36); in force `01.01.2026` bis `31.12.2026`.
    - SHA-256 (held file): `2e1e88b5ac405a9ad200a74ba2d0dac3aeb6b01ab879b89fc9791864f0f502d3`.
 2. **StG GL — Steuergesetz des Kantons Glarus (GS VI C/1/1), Version 2516 (tax year 2025)**
-   - Held full JSON API copy
+   - Held full JSON API copy: `exchange/law/CH/ch_gl_stg_v2516_2025.json`
    - Canonical URL: `https://gesetze.gl.ch/app/de/texts_of_law/vi-c.1.1/versions/2516`
    - Beschlussdatum: `01.10.2024` (SBE 2024 36); in force `01.01.2025` bis `31.12.2025`.
    - SHA-256 (held file): `5d286c0a7f75b77b68fbd53c25f294d50c1de2f48c4b50c808844a75028de062`.
@@ -27,13 +29,13 @@ tax year 2026 (with opt-in flag `chGlTariff2025` for the 2025 v2516 Art. 34(1) G
    - In force `01.01.2026` (Beschluss `30.09.2025`, SBE 2025 35).
    - SHA-256 (fetched API JSON): `1058de2d632d7719fefaf032ccd45bd99b9230d32218fe450ac8dee7c559a888`.
 4. **Landsgemeinde Glarus 04.05.2025, Traktandum 3 — Steuerfuss 2026**
-   - Held file
+   - Held file: `exchange/law/CH/ch_gl_lg_2025_steuerfuss_2026.html`
    - SHA-256: `4453d7d083ce9b714c687cae1ca6190cf9361641c249b4547cee3f2c052b111c`.
    - Fixes 2026 cantonal Steuerfuss at 58% plus Bausteuerzuschlag 1.7% = **59.7%**.
 5. **ESTV official 2026 datasets (held)**
-   - Gemeinde Glarus (BFS 1632, Zip 8750):
+   - `jobs/mfx09/estv_simple_rates2026.json.gz`: Gemeinde Glarus (BFS 1632, Zip 8750):
      `IncomeRateCanton = 59.7`, `IncomeRateCity = 61` -> combined **120.7%** (`units := 5970 + 6100 = 12070`).
-   - &
+   - `global/owners/CH/sources/estv_published_scales2026_0145.json.gz` &
      `estv_published_deductions2026_0145.json.gz` (confirm 2026 GL deductions, scale, and 1.7 splitting divisor).
 
 ## Operative statutory text (original German)
@@ -144,7 +146,7 @@ def glTicks2025 (b : Int) : Int :=
 
 /-- Optional flag selecting the 2025 v2516 Art. 34(1) Grundtarif (literal statutory bases in classes e–i). -/
 def useTariff2025 (g : CanonGlobal) : Bool :=
-  boolField g.raw "chGlTariff2025" || boolField g.household.raw "chGlTariff2025"
+  TaxKernel.K.«chGlTariff2025».bool g.raw || TaxKernel.K.«chGlTariff2025».bool g.household.raw
 
 /-- Canton of Glarus 2026 ordinary PIT parameters (default commune Glarus, BFS 1632: Kanton 59.7% + Gemeinde 61% = 120.7%). -/
 def glSpec (tariff2025 : Bool) : CantonIncome.P :=
@@ -204,23 +206,28 @@ private def fGlM : Facts := { married := true, earned := [88780, 44390], pillar 
 
 -- CH_gl34 (wages 100,000 -> earned 88,780): bk 2,663, ins 3,100 -> rein 83,017 -> taxable 83,000
 -- 2026 v2668: 4,648 + (83,000 - 51,600) * 15% = 9,358.00 × 1.207 = 11,295.106 -> 11,295
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard compute (glSpec false) fGl34 == { rein := 83017, taxable := 83000, ticks := 93580000, tax := 11295 }
 -- 2025 v2516: 4,635 + (83,000 - 51,500) * 15% = 9,360.00 × 1.207 = 11,297.52 -> 11,298
 #guard compute (glSpec true) fGl34 == { rein := 83017, taxable := 83000, ticks := 93600000, tax := 11298 }
 
 -- 2025 v2516 Grundtarif bracket-base mismatches in classes e–i (exact statutory bases):
 -- e: 103,000 -> 12,360.00; 103,100 -> 12,372.00 (jump +12.00 instead of +15.00, i.e. -3.00 CHF simple tax)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard glTicks2025 103000 == 123600000 && glTicks2025 103100 == 123720000
 -- f: 154,500 -> 20,596.00; 154,600 -> 20,613.33 (jump +17.33 instead of +16.00, i.e. +1.33 CHF)
 #guard glTicks2025 154500 == 205960000 && glTicks2025 154600 == 206133300
 -- g: 257,600 -> 38,638.33; 257,700 -> 38,655.00 (jump +16.67 instead of +17.50, i.e. -0.83 CHF)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard glTicks2025 257600 == 386383300 && glTicks2025 257700 == 386550000
 -- h: 412,300 -> 68,029.00; 412,400 -> 68,046.00 (jump +17.00 instead of +19.00, i.e. -2.00 CHF)
 #guard glTicks2025 412300 == 680290000 && glTicks2025 412400 == 680460000
 -- i: 463,800 -> 78,840.00; 463,900 -> 78,863.00 (jump +23.00 instead of +21.00, i.e. +2.00 CHF); 464,000 -> 78,880.00
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard glTicks2025 463800 == 788400000 && glTicks2025 463900 == 788630000 && glTicks2025 464000 == 788800000
 
 -- 2026 v2668 Grundtarif: classes a–h consistent; top bracket 464,200 -> 78,917.00 vs 464,300 -> 78,931.00 (-3.00 CHF step)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard glTicks2026 10300 == 0 && glTicks2026 20600 == 8240000 && glTicks2026 103200 == 123880000
 #guard glTicks2026 464200 == 789170000 && glTicks2026 464300 == 789310000
 
@@ -229,6 +236,7 @@ private def fGlM : Facts := { married := true, earned := [88780, 44390], pillar 
 -- ins = 6200 + 2*1000 = 8200, second = 10% of 42390 = 4239 -> rein = 116068; kids 2*7200 = 14400 -> taxable = 101600
 -- splitting 1.7: rb = 101600 * 100 / 170 = 59764 -> glTicks2026 59764 = 46480000 + 8164*1500 = 58726000
 -- ticks = 58726000 * 101600 / 59764 = 99835379 -> tax = 99835379 * 12070 / 100000000 = 12050
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard compute (glSpec false) fGlM == { rein := 116068, taxable := 101600, ticks := 99835379, tax := 12050 }
 
 end ChGlobal.Y2026.Req95GlPit

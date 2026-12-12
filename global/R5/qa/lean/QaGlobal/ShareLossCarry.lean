@@ -1,5 +1,6 @@
 import TaxKernel.Global2.MultiYear
 import QaGlobal.Corporate
+import TaxKernel.Keys
 
 /-!
 Qatar, national ordinary company income tax, 2025 and 2026.
@@ -56,7 +57,7 @@ def noExtraRecords (g : CanonGlobal) : Bool :=
       | _ => false)
 
 def amount (g : CanonGlobal) : Int :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   if ![2025, 2026].contains g.year || g.entity != .company ||
       !facts.all (fun k => boolField co k false) || !noExtraRecords g ||
       whole co "profit" != some g.company.profit ||
@@ -69,8 +70,8 @@ def amount (g : CanonGlobal) : Int :=
       g.company.dividendsReceived != 0 then 0 else g.company.lossesForward
 
 def adjusted (g : CanonGlobal) : CanonGlobal :=
-  let co := (g.raw.getObjValD "company").setObjVal! "lossesForward" (toJson (0 : Int))
-  { g with company := { g.company with lossesForward := 0 }, raw := g.raw.setObjVal! "company" co }
+  let co := (g.raw.getObjValD TaxKernel.K.«company».name).setObjVal! TaxKernel.K.«lossesForward».name (toJson (0 : Int))
+  { g with company := { g.company with lossesForward := 0 }, raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def ordinaryCharge (c : Charge) : Bool :=
   c.oecd == .cit && c.bearer == .entity && c.level == .central &&
@@ -97,7 +98,7 @@ def wrapFamily (m : GlobalModel) (f : Family) : Family :=
       | _ => original }
 
 def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   if ![2025, 2026].contains g.year || g.entity != .company ||
       !facts.any (fun k => boolField co k false) || nonnegative co "lossesForward" == some 0
     then [] else

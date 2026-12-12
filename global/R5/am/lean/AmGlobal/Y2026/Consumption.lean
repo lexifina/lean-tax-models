@@ -3,14 +3,14 @@ import AmGlobal.Consumption
 /-!
 # Armenia 2026: 5111 ԱԱՀ and 5121 ակցիզային հարկ
 
-Source: (armenia-law, Tax Code ՀՕ-165-Ն, arlis 109017, versions in force 2025-07-01 and
+Source: `y2026/research/am.json` (armenia-law, Tax Code ՀՕ-165-Ն, arlis 109017, versions in force 2025-07-01 and
 2026-11-22).
 * **Art. 63 (1)** (20 %) identical; art. 59 (2.1) catering regime repealed and art. 64 (2) 1) reworded (not in the
   model's classes): VAT unchanged.
 * **Art. 88 (1)** column "from 1 January 2026" (scheduled since ՀՕ-517-Ն of 07.12.22): row 2 spirits 4 600 AMD per
   litre (2025: 4 200), row 10 tobacco 19 500 per 1 000 (17 700); **art. 88 (2)** coefficient 1.24 for 2026 (1.16) on
   rows 6, 7, 17, 18 (beer 150, wine 165, petrol 43 600, diesel 14 200). The art. 88 (3) strength increment for
-  spirits is kept as in 2025 (not re-read; for spirits).
+  spirits is kept as in 2025 (not re-read; grade B for spirits).
 -/
 
 namespace AmGlobal.Y2026
@@ -58,6 +58,7 @@ def consumption26 : Family :=
 def consumptionFamilies : List Family := [consumption26]
 
 -- 1 litre of spirits at 40 %: 4 600 (2025: 4 200); 1 000 cigarettes: 19 500 (17 700); 1 litre of beer: 186 (174)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard spiritsDuty26 { good := .spirits, amount := 9000, quantity := 1000, abvBp := 4000 } == 4600
 #guard spiritsDuty { good := .spirits, amount := 9000, quantity := 1000, abvBp := 4000 } == 4200
 #guard (exciseDuty26 { good := .cigarettes, amount := 30000, quantity := 1000000 }).map (·.1) == some 19500

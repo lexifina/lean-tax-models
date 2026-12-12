@@ -1,8 +1,10 @@
 import RsGlobal.Y2026.Pit.Params
 import RsGlobal.Y2026.Req59NewlySettled
 import RsGlobal.Social
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `RsTax/Basic.lean` (namespace RsTax26); only the
+-- Copied from the vendored 1.x `RsTax/Basic.lean` by y2026/tools/pit_copy.py (namespace RsTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Serbia 2026: salary tax (schedular, monthly), capital income tax, employee contributions; the annual tax as a
@@ -48,7 +50,7 @@ and abroad for study in the 12 months before; ст. 5: the job conditions are me
 ст. 1: the contribution base (employees and employers) "је зарада умањена за 70%" (minimum and maximum bases as for any
 wage). Input (adult): `rs_newlySettled` (the conditions of ст. 1-4, 7-9 met), `rs_newlySettledCategory` 1 | 2 (ст. 4,
 default 1); the ст. 5 / ст. 6 wage test is applied to each of the twelve months. -/
-def adultRaw (c : Canon) (i : Nat) : Lean.Json := (arrField c.raw "adults").toList.getD i Lean.Json.null
+def adultRaw (c : Canon) (i : Nat) : Lean.Json := (TaxKernel.K.«adults».arr c.raw).toList.getD i Lean.Json.null
 
 def newlySettledJ (j : Lean.Json) (w : Int) : Bool :=
   RsGlobal.Y2026.Req59NewlySettled.pitEligibleJ j Lean.Json.null w
@@ -69,6 +71,7 @@ def salaryTaxNsWithPen (w pen : Int) : Int :=
 def salaryTaxFor (c : Canon) (i : Nat) (w pen : Int) : Int :=
   if newlySettled c i w then salaryTaxNsWithPen w pen else salaryTaxWithPen w pen
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard salaryTaxNsWithPen 5300000 0 == 146676
 
 /-- Allocate household `pensionContributions` across wage-earning adults (ZPDG art. 21a(1)(2) applies only to payroll-withheld contributions from wages). -/
@@ -224,16 +227,19 @@ def country : Country :=
     currency := "RSD", year := "2025", compute := out }
 
 -- 2026 employee SSC guards: чл. 36, 40(1) default monthly minimum; proportional exception and general ceiling retained.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard contrib none 10000 == 122508
 #guard contrib none 360000 == 122508
 #guard contrib (some BP) 360000 == 122508
 #guard contrib (some 5000) 120000 == 61248
 #guard contrib none 10000000 == 1749972
 -- 2026 annual PIT formula guard (when rs_avgAnnualSalary supplied; under-40 excludes rental income)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualTotal 1813032 none { id := "a26", adults := [{ age := 35, wages := 0 }], rentalIncome := 10000000 } 1500000 == 28045
 
 -- 2026 ZPDG art. 21a(2) voluntary pension salary-tax exemption guards (Jan 8 449, Feb-Dec 8 677; annual cap 103 896; SSC unchanged)
 -- Wage 1 200 000 (100k/mo): without pen -> 12 * 6 578 = 78 936; with pen 120 000 (10k/mo >= cap) -> Jan (100000-34221-8449)*10%=5733, Feb-Dec 11*(100000-34221-8677)*10%=11*5710=62810 -> total 68 543
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard salaryTaxWithPen 1200000 0 == 78936
 #guard salaryTaxWithPen 1200000 120000 == 68543
 -- With pen 60 000 (5k/mo < cap) -> 12 * (100000-34221-5000)*10% = 12 * 6 078 = 72 936
@@ -241,15 +247,18 @@ def country : Country :=
 
 -- 2026 ZFPPSD arts. 26, 28, 30–33 child allowance (dečiji dodatak) guards
 -- 1a+3c @ 1 400 000 RSD: net 1 022 468, 21 301.42/mo/mem -> Apr-Jun & Jul-Dec single-parent (+20% cenzus, +30% amt) = 157 682
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "dd1", adults := [{ age := 35, wages := 1400000 }], children := [{ age := 5 }, { age := 8 }, { age := 12 }] }).benefits == 157682
 #guard (out { id := "dd0", adults := [{ age := 35, wages := 1400000 }], children := [] }).benefits == 0
 -- 2a married + 3c @ 1 400 000 RSD: net 1 022 468, 17 041.13/mo/mem -> Apr-Jun & Jul-Dec base cenzus & amt = 121 294
 #guard (out { id := "dd2", adults := [{ age := 35, wages := 1400000 }, { age := 35, wages := 0 }], married := true, children := [{ age := 5 }, { age := 8 }, { age := 12 }] }).benefits == 121294
 -- 1a+3c @ 300 000 RSD: net 177 492 -> all 3 sub-periods = 209 347
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "dd3", adults := [{ age := 35, wages := 300000 }], children := [{ age := 5 }, { age := 8 }, { age := 12 }] }).benefits == 209347
 -- 1a+5c @ 300 000 RSD: capped at 4 children (ZFPPSD art. 26(7)) = 279 129
 #guard (out { id := "dd4", adults := [{ age := 35, wages := 300000 }], children := [{ age := 2 }, { age := 4 }, { age := 6 }, { age := 8 }, { age := 10 }] }).benefits == 279129
 -- 1a+3c @ 10 000 000 RSD: above cenzus -> 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "dd5", adults := [{ age := 35, wages := 10000000 }], children := [{ age := 5 }, { age := 8 }, { age := 12 }] }).benefits == 0
 -- 1a+1c age 20 @ 300 000 RSD: outside age < 19 cutoff -> 0
 #guard (out { id := "dd6", adults := [{ age := 45, wages := 300000 }], children := [{ age := 20 }] }).benefits == 0

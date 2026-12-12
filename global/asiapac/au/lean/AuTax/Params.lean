@@ -182,21 +182,21 @@ rates, the FTB A supplement income limit $80,000 and the (closed, unindexed) ene
 Sources (saved with sha256 in `improve-anglo/refs/au/` or `anglo/au/refs/`):
 * ITRA 1986 Sch 7 Pt I cl 1, before the Treasury Laws Amendment (Cost of Living Tax Cuts) Act 2024 (which applies
   from 2024-25): 19 % from $18,200, 32.5 % from $45,000, 37 % from $120,000, 45 % from $180,000 (ATO "Tax rates -
-  Australian residents", 2021-22 to 2023-24 tables).
+  Australian residents", 2021-22 to 2023-24 tables, `refs/ato_rates.txt`).
 * LMITO 2021-22 (ITAA 1997 s. 61-107 as increased by $420 by the Treasury Laws Amendment (Cost of Living Support and
-  Other Measures) Act 2022): ATO "Low and middle income earner tax offsets": "$37,000 or less
+  Other Measures) Act 2022): ATO "Low and middle income earner tax offsets" (`refs/ato_lito.txt`): "$37,000 or less
   $675; From $37,001 to $48,000 $675 plus 7.5 cents for every dollar above $37,000, up to a maximum of $1,500; From
   $48,001 to $90,000 $1,500; From $90,001 to $126,000 $1,500 minus 3 cents for every dollar above $90,000";
   "You will not receive it if your taxable income is $126,000 or more."
 * Medicare Levy Act 1986 s. 3(1) "threshold amount" (c), "phase-in limit" (c) and s. 8(5) "family income threshold",
   compilations of 1 April 2022 ($23,365 / $29,206; $39,402 + $3,619), 24 June 2023 ($24,276 / $30,345; $40,939 +
   $3,760) and 6 March 2024 ($26,000 / $32,500; $43,846 + $4,027) (legislation.gov.au, Word versions,
-).
+  `improve-anglo/refs/au/mla_*.docx`).
 * MLS tiers (PHI Act 2007 s. 22-35): $90,000 / $105,000 / $140,000 for 2021-22 and 2022-23, $93,000 / $108,000 /
   $144,000 for 2023-24 (ATO "Medicare levy surcharge income, thresholds and rates", 2022-23 and 2023-24 tables,
-).
+  `refs/ato_mls_thresholds.txt`).
 * FTB (A New Tax System (Family Assistance) Act 1999 Sch 1), DSS Family Assistance Guide 3.6.1 and 3.6.3 historical
-  rate tables, rates from 1 July of the income year, per fortnight
+  rate tables (`refs/dss_3_6_1.txt`, `refs/dss_3_6_3.txt`), rates from 1 July of the income year, per fortnight
   (annual = fortnightly x 365/14, as for 2024-25):
   FTB A maximum under 13 / 13-19: $191.24 / $248.78 (2021), $197.96 / $257.46 (2022), $213.36 / $277.48 (2023);
   base rate $61.46 / $63.56 / $68.46; LIFA $56,137 / $58,108 / $62,634; HIFA $99,864 / $103,368 / $111,398; FTB A
@@ -240,6 +240,7 @@ def p2022 : Params := { p2023 with
   ftbBPrimaryLimit := 100900, ftbBFreeArea := 5840 }
 
 -- the 2024-25 annual amounts are the fortnightly rates x 365/14 (DSS 3.6.1: $222.04, $288.82, $71.26; 3.6.3: $188.86, $131.74)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pfC 22204 = 578890 && pfC 28882 = 752995 && pfC 7126 = 185785 && pfC 18886 = 492385 && pfC 13174 = 343465
 
 /-- The household's `year` is the year the income year ends (2025 = 2024-25, as the OECD's 2025). -/
@@ -249,6 +250,7 @@ def paramsFor (year : Nat) : Params :=
 
 /-! Fortnightly-to-annual identities (DSS guide fortnightly rates x 365 / 14 = the annual amounts above, exact
 in cents). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 22204 * 365 / 14 = 578890 ∧ 22204 * 365 % 14 = 0
 #guard 28882 * 365 / 14 = 752995 ∧ 7126 * 365 / 14 = 185785
 #guard 18886 * 365 / 14 = 492385 ∧ 13174 * 365 / 14 = 343465

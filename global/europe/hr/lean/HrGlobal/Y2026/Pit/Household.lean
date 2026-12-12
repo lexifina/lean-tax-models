@@ -1,6 +1,6 @@
 import HrGlobal.Y2026.Pit.Tax
 
--- Copied from the vendored 1.x `HrTax/Household.lean` (namespace HrTax26); only the
+-- Copied from the vendored 1.x `HrTax/Household.lean` by y2026/tools/pit_copy.py (namespace HrTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Croatia 2025: the canonical household (contract) → taxes, contributions, child benefit
@@ -275,8 +275,8 @@ def outWith (args : List String) (c : Canon) : Out :=
     "self-employment losses not offset against other income; drugi dohodak not modelled"] ++
     (if c.year = 2023 then ["2023: prirez of Grad Zagreb 18 % (NN 28/2017-654 čl. 4; NN titles 2016/116-2018/120 scanned: the only later Zagreb decision, NN 122/2017-2790, deletes čl. 10 on holiday homes; later issues to 2023 not scanned); paušal classes NN 156/22 + 15/23 with the 18 % prirez; doplatak schedule before NN 156/23"]
      else if c.year = 2024 then ["2024: Zagreb 23,6 %/35,4 %; doplatak: January-February old schedule, March-December NN 156/23"]
-     -- Y2026
-     else if c.year = 2026 then ["2026: contribution bases of the Naredba 2026 (NN 150/2025); Zagreb 23 %/33 %, osobni odbitak 600 and the 60 000 band as 2025; paušal classes, capital rate and doplatak at 2025 values (not read for 2026: incomplete, builder_query)"]
+     -- Y2026 (builder 2)
+     else if c.year = 2026 then ["2026: contribution bases of the Naredba 2026 (NN 150/2025); Zagreb 23 %/33 %, osobni odbitak 600 and the 60 000 band as 2025 (B); paušal classes, capital rate and doplatak at 2025 values (not read for 2026: grade C, builder_query)"]
      else if c.year ≠ 2025 then ["tax year " ++ toString c.year ++ " not modelled: computed with the 2025 rules"] else [])
   Out.make c "HR" "EUR" 0 (localIncomeTax := eur h.tax) (employeeSocial := eur h.social) (benefits := eur h.benefit)
     (detail := [Out.d "taxableIncome" (eur (h.base1 + h.base2)), Out.d "annualTax1" (eur h.annual1),

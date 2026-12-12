@@ -1,11 +1,14 @@
 import LcGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# Saint Lucia 2025: Value Added Tax (5111); excise incomplete
+# Saint Lucia 2025: Value Added Tax (5111); excise grade C
 
 Source: Value Added Tax Act, Cap. 15.42, Revised Laws of Saint Lucia (2023), Attorney General's Chambers site
-(and others, fetched 2026-11-21; ARCHIVE_INDEX.tsv). (the 2023 revision with notes of
+(`lc/law/vat_s10.html` and others, fetched 2026-11-21; ARCHIVE_INDEX.tsv). Grade B (the 2023 revision with notes of
 later S.I.s).
 * **s. 10 (1)**: "at the rate of 12.5% of the value of taxable goods or services ... except in the case of a supply that
   is zero rated (Amended by S.I. 101/2016)". s. 10 (2): the Minister may by Order specify the rate for hotels and other
@@ -44,6 +47,9 @@ def vat : Vat :=
       | .water | .electricity | .petrol | .diesel => .zero
       | .hotels => .reduced
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "VAT Act Cap. 15.42 (Rev. 2023) s. 10 (1) (12.5 %); Sched. 1 para 2 (1) (h), (j), services (e), (f) (zero); Sched. 2 para 2 (a), (b), (h), (j), (m), (q), (cc) (exempt)"
 
@@ -155,7 +161,7 @@ def domesticBasketClass (year : Nat) (line : Spend) (extras : SpendX) (facts : C
       !(facts.origin.isEmpty || facts.origin == "domestic" || facts.origin == "LC") then .ordinary
   else if line.good == .health && extras.sub == "electiveCosmeticService" && facts.hsRaw.isEmpty then .electiveCosmetic
   else if (line.good == .health || line.good == .other) && extras.sub == "veterinaryService" && facts.hsRaw.isEmpty then
-    match strField details "veterinaryAnimalClass" with
+    match TaxKernel.K.«veterinaryAnimalClass».str details with
     | "liveFoodBird" | "liveFoodLivestock" | "otherLiveFoodAnimal" => .foodAnimalVeterinaryService
     | "otherLiveNonFoodAnimal" => .nonFoodAnimalVeterinaryService
     | _ => .ordinary
@@ -170,21 +176,21 @@ def domesticBasketClass (year : Nat) (line : Spend) (extras : SpendX) (facts : C
       ["officePremisesLease", "retailPremisesLease"].contains extras.sub then
     .businessPremisesLease
   else if line.good == .other && facts.hsRaw.isEmpty &&
-      ["daycareService", "afterSchoolCare"].contains extras.sub && boolField details "daycareMinistryRecognized" then
+      ["daycareService", "afterSchoolCare"].contains extras.sub && TaxKernel.K.«daycareMinistryRecognized».bool details then
     .recognizedDaycare
   else if line.good == .other && facts.hsRaw.isEmpty &&
       ["onSiteNursingHomeCare", "onSiteResidentialFacilityCare"].contains extras.sub &&
-      ["aged", "indigent", "disabled"].contains (strField details "careRecipientClass") &&
-      boolField details "careRequired" then
+      ["aged", "indigent", "disabled"].contains (TaxKernel.K.«careRecipientClass».str details) &&
+      TaxKernel.K.«careRequired».bool details then
     .onSiteResidentialCare
   else if line.good == .other && facts.hsRaw.isEmpty && extras.sub == "educationalPrinting" &&
-      boolField details "printingProofRetained" &&
-      (hsNormalize (strField details "printingOutputHs")).any
+      TaxKernel.K.«printingProofRetained».bool details &&
+      (hsNormalize (TaxKernel.K.«printingOutputHs».str details)).any
         (fun heading => ["4901", "4902", "4903", "4904", "4905"].any (fun listedHeading => hsCovers listedHeading heading)) then
     .educationalPrintingService
-  else if line.good == .other && facts.hsRaw.isEmpty && boolField details "reconnectionProofRetained" &&
+  else if line.good == .other && facts.hsRaw.isEmpty && TaxKernel.K.«reconnectionProofRetained».bool details &&
       ["waterReconnectionService", "electricityReconnectionService"].contains extras.sub then
-    match extras.sub, strField details "reconnectionUtility" with
+    match extras.sub, TaxKernel.K.«reconnectionUtility».str details with
     | "waterReconnectionService", "WASCO" => .waterReconnection
     | "electricityReconnectionService", "LUCELEC" => .electricityReconnection
     | _, _ => .ordinary
@@ -226,7 +232,7 @@ def photovoltaicNotes (g : CanonGlobal) : List String :=
     | _ => none
 
 def domesticBasket (g : CanonGlobal) (original : List Charge) : List Charge :=
-  let details := arrField g.raw "consumption"
+  let details := TaxKernel.K.«consumption».arr g.raw
   let lines := (consumptionC g).zipIdx.map fun ((line, extras, facts), index) =>
     (line, constructionVat g.year line extras facts, domesticBasketClass g.year line extras facts
       (details[index]?.getD .null))
@@ -339,6 +345,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ sanitaryGoodsNotes g
   ++ photovoltaicNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1125 } == 125
 #guard vat.embedded { good := .hotels, amount := 1070 } == 70
 #guard vat.embedded { good := .electricity, amount := 1125 } == 0

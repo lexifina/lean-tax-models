@@ -1,8 +1,8 @@
 name = "CdGlobal"
 version = "0.1.0"
-defaultTargets = ["CdGlobal", "cdglobal"]
+defaultTargets = ["CdGlobal", "cdglobal", "CdTax"]  # CdTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); CdTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); CdTax = the 1.x model, vendored from world/B08-central-africa-fr/cd/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

@@ -4,7 +4,7 @@ import TaxKernel.World
 # Kuwait 2025: no personal income tax; employee social security for Kuwaiti nationals
 
 Source: PIFSS "الدليل التشريعي، الكتاب الأول: قوانين التأمينات الاجتماعية والقوانين المعدلة له" (legislative guide,
-book 1, dated 16-9-2021; pifss.gov.kw/LegislativeGuide/; NFKC text
+book 1, dated 16-9-2021; pifss.gov.kw/LegislativeGuide/; `kw/law/pifss_book1_2021.pdf`, NFKC text
 `pifss_book1_2021_nfkc.txt`). The guide prints each law as amended with its amending acts and their dates; it is
 the PIFSS's own consolidation (official secondary for the law text). Amendments after September 2021 and
 ministerial decisions after that date could not be checked (access tier B).
@@ -62,6 +62,7 @@ def supplementary (w : Int) : Int := pct 500 (suppSalary w)                    -
 def unemployment (w : Int) : Int := pct 50 (basicSalary w + suppSalary w)      -- DL 101/2013 art. 3: 0.5 %
 
 def person (w : Int) : Int := basic w + increaseFund w + reward w + supplementary w + unemployment w
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard person 69312 = 3090
 
 /-- Law 61/1976 arts. 53-56, PIFSS guide book 1 (16 September 2021):

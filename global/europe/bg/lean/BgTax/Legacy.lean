@@ -1,4 +1,5 @@
 import BgTax
+import TaxKernel.Keys
 
 /-! `bgtax`: the kernel's runner, except that money is written in leva with stotinki (the model computes in stotinki,
 the kernel's `Out.toJson` would write whole units); copied from the Portuguese model's writer. -/
@@ -21,7 +22,7 @@ def runLineBG (args : List String) (line : String) : String :=
   | .ok j =>
     match parseCanon j with
     | .error e =>
-      let id := match j.getObjVal? "id" with | .ok (.str s) => s | _ => ""
+      let id := match j.getObjVal? TaxKernel.K.«id».name with | .ok (.str s) => s | _ => ""
       errorLine id e
     | .ok c =>
       -- ЗБДОО 2022/2025 чл. 9, т. 2: „максимален месечен размер на осигурителния доход“

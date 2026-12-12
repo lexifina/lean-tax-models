@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace RuGlobal.MoscowProperty
 open Lean TaxKernel TaxKernel.Global
@@ -23,35 +25,35 @@ PreviousComparableTax is the statutory same-object prior-year amount before
 art408(4),(5),(6) adjustments, not a prior final payment after personal relief.
 The singular property record supplies the object when assets is empty; a present
 asset must match it. No duplicate object record or general-rule confirmation flag is required. Remaining annual-profile assumptions are reported.
-Owner source record
+Owner source record: global/owners/RU/MOSCOW_PROPERTY_SOURCE.md.
 -/
 def assessedRequested (g : CanonGlobal) : Bool :=
-  g.entity == .household && strField g.raw "ruMoscowPropertyCity" == "Moscow"
+  g.entity == .household && TaxKernel.K.«ruMoscowPropertyCity».str g.raw == "Moscow"
 
 def previousKey (year : Nat) : String :=
   if year == 2026 then "ruMoscowPropertyPreviousComparableTax2025"
   else "ruMoscowPropertyPreviousComparableTax2024"
 
 def assessedEnabled (g : CanonGlobal) : Bool :=
-  let p := g.raw.getObjValD "property"
-  let v := intField p "cadastralValue" (-1)
-  let statedExemption := match g.raw.getObjValD "ruMoscowPropertyPersonalExemption407Confirmed" with
+  let p := g.raw.getObjValD TaxKernel.K.«property».name
+  let v := TaxKernel.K.«cadastralValue».int p (-1)
+  let statedExemption := match g.raw.getObjValD TaxKernel.K.«ruMoscowPropertyPersonalExemption407Confirmed».name with
     | .bool _ => true
     | .null => true
     | _ => false
   assessedRequested g && (g.year == 2025 || g.year == 2026) &&
     g.assets.length <= 1 && g.purchases.isEmpty && g.transfers.isEmpty && g.disposals.isEmpty &&
-    0 < v && 0 < intField p "area" &&
-    strField p "use" == "residential" && intField p "assessedValue" (-1) == v &&
+    0 < v && 0 < TaxKernel.K.«area».int p &&
+    TaxKernel.K.«use».str p == "residential" && TaxKernel.K.«assessedValue».int p (-1) == v &&
     g.assets.all (fun a => a.kind == .home && a.region == "Moscow" && a.assessed == v) &&
-    strField g.raw "ruMoscowPropertyKind" == "apartment" &&
-    boolField g.raw "ruMoscowPropertyCompleteFacts" &&
-    boolField g.raw "ruMoscowPropertyNoOtherBenefits" &&
-    boolField g.raw "ruMoscowPropertyWholeYearFullInterest" &&
-    boolField g.raw "ruMoscowPropertyNotCommercialList" &&
-    boolField g.raw "ruMoscowPropertyNoBusinessUse" &&
-    boolField g.raw "ruMoscowPropertyFormedBefore2018Confirmed" &&
-    boolField g.raw "ruMoscowPropertyExemptionSelectedObjectConfirmed" && statedExemption &&
+    TaxKernel.K.«ruMoscowPropertyKind».str g.raw == "apartment" &&
+    TaxKernel.K.«ruMoscowPropertyCompleteFacts».bool g.raw &&
+    TaxKernel.K.«ruMoscowPropertyNoOtherBenefits».bool g.raw &&
+    TaxKernel.K.«ruMoscowPropertyWholeYearFullInterest».bool g.raw &&
+    TaxKernel.K.«ruMoscowPropertyNotCommercialList».bool g.raw &&
+    TaxKernel.K.«ruMoscowPropertyNoBusinessUse».bool g.raw &&
+    TaxKernel.K.«ruMoscowPropertyFormedBefore2018Confirmed».bool g.raw &&
+    TaxKernel.K.«ruMoscowPropertyExemptionSelectedObjectConfirmed».bool g.raw && statedExemption &&
     0 <= intField g.raw (previousKey g.year) (-1)
 
 def assessedAmount (v area previous : Int) (exempt : Bool) : Int :=
@@ -67,13 +69,13 @@ def assessedFamily : Family :=
   { name := "4100 Moscow ordinary annual apartment assessment", covers := [.propertyRecurrent],
     run := fun _ g _ =>
       if !assessedEnabled g then [] else
-      let p := g.raw.getObjValD "property"
-      let v := intField p "cadastralValue"
-      let area := intField p "area"
+      let p := g.raw.getObjValD TaxKernel.K.«property».name
+      let v := TaxKernel.K.«cadastralValue».int p
+      let area := TaxKernel.K.«area».int p
       [charge .propertyRecurrent "Налог на имущество физических лиц (Москва, квартира)" v
         (fun b => divR .down (b * pos (area - 20)) area)
         (fun _ => assessedAmount v area (intField g.raw (previousKey g.year))
-          (boolField g.raw "ruMoscowPropertyPersonalExemption407Confirmed"))
+          (TaxKernel.K.«ruMoscowPropertyPersonalExemption407Confirmed».bool g.raw))
         (level := .local)
         (statute := "MoscowLaw51art1(1),(4.1),edition26.11.2025;Law30/2016art1(2)(3);Law44/2025arts3/8;NK403(3),(8),407(5),408(8.1),52(6);2025/2026ordinarycompletedapartment;20sqm/1.1priorcap/wholeRUBhalf-up")] }
 
@@ -84,7 +86,7 @@ def withAssessed (m : GlobalModel) (confirmed : Bool) : GlobalModel :=
        else assessed.unsupported args g) ++
       if assessedEnabled g then
         ["4100 Moscow assessment: complete annual profile assumes stable characteristics, existence, use and benefit status; changes, destruction and valuation history are not modelled. Supplied statutory prior comparable tax excludes art408(4),(5),(6) adjustments. Existing declarations resolve full-year interest, other relief and the applicable EGRN value. Tax retains the area fraction until statutory whole-RUB rounding; displayed relieved base is truncated."]
-      else ["4100 Moscow assessment: incomplete or unsupported assessment facts; no assessed charge calculated (incomplete)"] }
+      else ["4100 Moscow assessment: incomplete or unsupported assessment facts; no assessed charge calculated (grade C)"] }
 
 def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedModel :=
   match Json.parse line >>= parseGlobal with

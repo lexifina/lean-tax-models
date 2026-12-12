@@ -1,4 +1,7 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Tunisia: impôt sur le revenu des personnes physiques (Code de l'IRPP et de l'IS, loi 89-114), revenus 2025
@@ -46,10 +49,16 @@ def sched : Schedule :=
   Schedule.ofList [(0, 0), (5000, 1500), (10000, 2500), (20000, 3000), (30000, 3300), (40000, 3600), (50000, 3800),
     (70000, 4000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /-- The CSS barème: every band rate + 50 bp (LF 2023 art. 22 via Note commune 1/2026). -/
 def schedCss : Schedule :=
   Schedule.ofList [(0, 50), (5000, 1550), (10000, 2550), (20000, 3050), (30000, 3350), (40000, 3650), (50000, 3850),
     (70000, 4050)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedCss_valid : TaxKernel.Schedule.wf schedCss = true := by decide
 
 def taxOn (ni : Int) : Int := sched.tax Rule.unitDown (pos ni)
 
@@ -68,6 +77,7 @@ def netSalary (w : Int) : Int := pos w - min 2000 (pos w / 10)
 Whole dinars, rounded down; the employer17.07% is reported separately. -/
 def cnssEmpBp : Int := 918 + 50
 def cnssEmp (w : Int) : Int := divR .down (pos w * cnssEmpBp) 10000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 1707 + cnssEmpBp = 2675 ∧ cnssEmp 20000 = 1936
 
 /-- Art. 26 II: pensions less 25 %. -/
@@ -137,8 +147,8 @@ def out (c : Canon) : Out :=
   -- Art. 39 I 2: premiums of life-insurance, capitalisation and collective retirement contracts (8 years), up to
   -- 100,000 dinars a year, deducted from the first adult's (the subscriber's) net income; art. 12 bis minimum not read.
   let prem := min 100000 (pos c.pensionContributions)
-  let raws := (arrField c.raw "adults").toList
-  let floorOf (a : Adult) (i : Nat) : Int := minTax a.selfEmployment (intField (raws.getD i Lean.Json.null) "businessRevenue")
+  let raws := (TaxKernel.K.«adults».arr c.raw).toList
+  let floorOf (a : Adult) (i : Nat) : Int := minTax a.selfEmployment (TaxKernel.K.«businessRevenue».int (raws.getD i Lean.Json.null))
   -- Art. 36: foreign-source income not taxed in the country of origin ("autres revenus"), from 2026 lines.
   let fo (k : String) : Int := if c.year >= 2026 then pos ((c.int? k).getD 0) else 0
   let fo0 := fo "tnForeignOtherOfPerson0"
@@ -166,22 +176,26 @@ def out (c : Canon) : Out :=
 
 def country : Country :=
   { code := "TN", name := "Tunisia (Code de l'IRPP, barème LF 2025)", currency := "TND", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- The barème's printed "taux effectif à la limite supérieure" (LF 2025 art. 36): 10,000 → 7.50 %,
    20,000 → 16.25 %, 30,000 → 20.83 %, 40,000 → 23.88 % (23.875), 50,000 → 26.30 %, 70,000 → 29.64 % (29.643). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOn 10000 = 750 ∧ taxOn 20000 = 3250 ∧ taxOn 30000 = 6250 ∧ taxOn 40000 = 9550
 #guard taxOn 50000 = 13150 ∧ taxOn 70000 = 20750
 /- CSS: half a point on every band = 0.5 % of the income; exempt at 5,000 for a wage earner, 25 dinars just above. -/
 #guard css 5000 true = 0 ∧ css 5001 true = 25 ∧ css 5000 false = 25
 -- Single adult gets 100 % of rental income (art. 28 II: 25 % abatement -> 30,000 taxable on 40,000 gross rent)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "t", year := 2025, adults := [{}], rentalIncome := 40000 }).incomeTax = 6250
 -- Resident interest taxed on art. 44 I barème + 0.5 % CSS (not wageOnly); 2025 & 2026 match
 #guard (out { id := "t", year := 2025, adults := [{}], interest := 20000 }).incomeTax = 3250
 #guard (out { id := "t", year := 2026, adults := [{}], interest := 3000 }).incomeTax = 0
 #guard ((out { id := "t", year := 2026, adults := [{}], interest := 3000 }).surtaxes.lookup "contributionSocialeSolidarite") = some 15
 -- Art. 5 & art. 40 I-II: unmarried two-adult household with a child under 20 -> chef de famille (300 + 100 = 400) on 2025 & 2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "t", year := 2025, adults := [{ wages := 20000 }, { wages := 15000 }], married := false, children := [{ age := 10 }] }).incomeTax = 3512
 #guard (out { id := "t", year := 2026, adults := [{ wages := 20000 }, { wages := 15000 }], married := false, children := [{ age := 10 }] }).incomeTax = 3512
 

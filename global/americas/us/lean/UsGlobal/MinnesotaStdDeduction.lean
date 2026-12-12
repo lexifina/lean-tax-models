@@ -1,8 +1,10 @@
 import UsGlobal.Pit
 import UsGlobal.StateParams26
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# Minnesota standard deduction, tax year 2026
+# Minnesota standard deduction, tax year 2026 
 
 The 2026 parameter engine record `StateParams26.pMN` has no standard deduction (`stdRule = "none"`: stateparams/MN.json
 left it out because the indexed 2026 amounts could not be read then). This module gives it, as one line added to the
@@ -20,7 +22,7 @@ Official text read:
   rounded down to $50.
 - Minnesota Department of Revenue, Tax Year 2026 Inflation-Adjusted Amounts (revenue.state.mn.us
   /sites/default/files/2025-12/inflation-adjusted-amounts-2026.pdf, linked from "Income Tax Rates and Brackets", last
-  updated January 9, 2026): § 290.0123 subd. 1 standard deduction "Married Joint or Surviving
+  updated January 9, 2026; read in the laptop browser): § 290.0123 subd. 1 standard deduction "Married Joint or Surviving
   Spouse ... $30,600 Head of Household ... $23,000 Single, Married Separate ... $15,300"; subd. 2 "Married or Surviving
   Spouse ... $1,600 Single, Head of Household ... $2,000"; subd. 5 "1st Phase-Out Threshold ... $244,400 Married Separate
   ... $122,200 2nd Phase-Out Threshold ... $337,800 Married Separate ... $168,900 80% Limitation ... $1,107,750".
@@ -43,6 +45,7 @@ def reduction (filing : String) (agi std : Int) : Int :=
   else if agi ≤ t1 then 0
   else min cap (divR .halfUp ((min agi t2 - t1) * 3 + pos (agi - t2) * 10) 100)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard reduction "single" 250000 15300 == 168
 #guard reduction "single" 240000 15300 == 0
 #guard reduction "mfj" 400000 30600 == 9022
@@ -50,9 +53,9 @@ def reduction (filing : String) (agi std : Int) : Int :=
 
 def charges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw
-  if g.entity == .company || g.year != 2026 || strField h "usState" != "MN" then [] else
+  if g.entity == .company || g.year != 2026 || TaxKernel.K.«usState».str h != "MN" then [] else
   if StateParams26.pMN.stdRule != "none" then [] else
-  if !boolField h "resident" true || boolField h "nonresident" false || boolField h "partYear" false then [] else
+  if !TaxKernel.K.«resident».bool h true || TaxKernel.K.«nonresident».bool h false || TaxKernel.K.«partYear».bool h false then [] else
   match StateEngine26.engineCompute StateParams26.pMN g with
   | none => []
   | some r =>
@@ -74,7 +77,7 @@ def charges (g : CanonGlobal) : List Charge :=
       (statute := s!"Minn. Stat. § 290.0123 subds. 1, 2, 5, 6 (tax year 2026, DOR inflation-adjusted amounts): {r.filing} standard deduction {baseStd r.filing} + aged/blind {extra} = {std0}, less {red} at federal AGI {r.fedAgi} = {std}; deduction used {ded} (itemized {r.deductions}); taxable income {r.taxable} -> {taxable}; tax {before} -> {after}")]
 
 def family : Family :=
-  { name := "1323 Minnesota standard deduction (us1)",
+  { name := "1323 Minnesota standard deduction",
     covers := [],
     run := fun _ g _ => charges g }
 

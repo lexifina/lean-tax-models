@@ -111,6 +111,7 @@ def insurableYearE (y : Nat) (annual : Int) : Int :=
 def seBaseE (y : Nat) (taxable empInsurable : Int) : Int :=
   if taxable ≤ 0 then 0 else
   min (clamp (12 * minSelfInsuredE y 0) (12 * maxInsurableE y 0) taxable) (pos (12 * maxInsurableE y 0 - empInsurable))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem maxInsurableE_2025 (m : Nat) : maxInsurableE 2025 m = 3750 * LEV := by
   simp [maxInsurableE, maxInsurableY, maxInsurable]
@@ -141,6 +142,7 @@ def insurableYearJ (y : Nat) (annual : Int) : Int :=
 def seBaseJ (y : Nat) (taxable empInsurable : Int) : Int :=
   if taxable ≤ 0 then 0 else
   min (clamp (12 * minSelfInsuredJ y 0) (12 * maxInsurableJ y 0) taxable) (pos (12 * maxInsurableJ y 0 - empInsurable))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem maxInsurableJ_values (m : Nat) : maxInsurableJ 2022 m = 3400 * LEV ∧ maxInsurableJ 2025 m = 4130 * LEV := by
   simp [maxInsurableJ, maxInsurableY, maxInsurable]

@@ -1,4 +1,6 @@
 import SzGlobal.MF
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace SzGlobal.EnpfScope
 open Lean TaxKernel TaxKernel.Global
@@ -6,7 +8,7 @@ open Lean TaxKernel TaxKernel.Global
 def covered (household : Canon) : Bool := household.bool? "w5Contrib" != some false
 
 def nonCitizen (household : Canon) (index : Nat) : Bool :=
-  let record := (arrField household.raw "adults").toList.getD index Json.null
+  let record := (TaxKernel.K.«adults».arr household.raw).toList.getD index Json.null
   jsonBool? record "national" == some false
 
 def hasIneligibleWages (household : Canon) : Bool :=
@@ -24,10 +26,10 @@ def pitWithEligibility (pit : List String → Canon → Json) (annual monthly : 
       (index, if nonCitizen household index then 0 else fund adult.wages)
     let netWages := deductions.foldl (fun current (index, amount) =>
       if amount == 0 then current else MF.addWages current index (-amount)) household
-    let result := pit args { netWages with raw := netWages.raw.setObjVal! "w5Contrib" (.bool false) }
+    let result := pit args { netWages with raw := netWages.raw.setObjVal! TaxKernel.K.«w5Contrib».name (.bool false) }
     let employee := toJson (isum (deductions.map (·.2)))
-    let detail := (result.getObjValD "detail").setObjVal! "enpf" employee
-    (result.setObjVal! "employeeSocial" employee).setObjVal! "detail" detail
+    let detail := (result.getObjValD TaxKernel.K.«detail».name).setObjVal! TaxKernel.K.«enpf».name employee
+    (result.setObjVal! TaxKernel.K.«employeeSocial».name employee).setObjVal! TaxKernel.K.«detail».name detail
 
 def missingCompanyHeadcount (entity : CanonGlobal) : Bool :=
   entity.entity == .company && entity.company.payroll > 0 && entity.company.employees == 0
@@ -36,7 +38,7 @@ private def companyNotes (entity : CanonGlobal) : List String :=
   if missingCompanyHeadcount entity then
     ["2200 Eswatini ENPF employer contribution not modelled: positive company payroll with no usable employee count"]
   else if entity.entity == .company && entity.company.payroll > 0 && entity.company.employees > 1 then
-    ["2200 Employer ENPF estimated from aggregate payroll and employee count; individual monthly wages are not modelled (incomplete)"]
+    ["2200 Employer ENPF estimated from aggregate payroll and employee count; individual monthly wages are not modelled (grade C)"]
   else []
 
 def withEligibility (family : Family) : Family :=

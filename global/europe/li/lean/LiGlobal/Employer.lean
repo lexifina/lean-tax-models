@@ -1,4 +1,6 @@
 import LiGlobal.Payroll
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace LiGlobal.Employer
 open TaxKernel TaxKernel.Global Lean
@@ -7,22 +9,22 @@ private def additionalWages (entity : CanonGlobal) (index : Nat) : Bool :=
   entity.incomes.any fun income => income.kind == .wages && income.amount != 0 && income.person == index
 
 private def why (year : String) (entity : CanonGlobal) (adult : Adult) (index : Nat) : Option String := Id.run do
-  let raw := ((arrField entity.household.raw "adults")[index]?).getD .null
+  let raw := ((TaxKernel.K.«adults».arr entity.household.raw)[index]?).getD .null
   if entity.entity == .company || entity.company.payroll > 0 then
     return some "household and company payroll cannot be reconciled per employment"
   if additionalWages entity index then return some "additional wage items require per-employment coverage and pay periods"
-  if boolField entity.household.raw "nonResident" then return some "applicable insurance state for nonresident employment not established"
+  if TaxKernel.K.«nonResident».bool entity.household.raw then return some "applicable insurance state for nonresident employment not established"
   for key in ["socialContributionAssessmentBase", "foreignWorkdays", "wagesForWorkAbroad"] do
     if raw.getObjValD key != .null && (raw.getObjValD key).getNat?.isOk == false then
       return some "nonnegative pay or foreign-work measurement not established"
-  match (raw.getObjValD "age").getNat? with
+  match (raw.getObjValD TaxKernel.K.«age».name).getNat? with
   | .error _ => return some "year-end age not specified"
   | .ok _ => pure ()
   if Payroll.statedPeriod raw && (!Payroll.localPeriod entity.raw || Municipal.limitedResidence entity entity.household) then
     return some "applicable insurance state for dated employment not established"
   if (Payroll.coveredPay year raw adult.wages).isNone then
     return some "annual covered pay and employment period not established (ALVG Art. 4, 30)"
-  if raw.getObjValD "employments" != .null && (raw.getObjValD "employments").getArr?.isOk == false then
+  if raw.getObjValD TaxKernel.K.«employments».name != .null && (raw.getObjValD TaxKernel.K.«employments».name).getArr?.isOk == false then
     return some "employment list not established"
   return Payroll.employmentReason year entity.household.raw adult raw
 
@@ -30,7 +32,7 @@ private def family (year : String) : Family :=
   { name := "AHV / IV / FAK / ALV Arbeitgeberbeiträge", covers := [], run := fun _ entity _ =>
       entity.household.adults.zipIdx.flatMap fun (adult, index) =>
         if adult.wages <= 0 || (why year entity adult index).isSome then [] else
-          let raw := ((arrField entity.household.raw "adults")[index]?).getD .null
+          let raw := ((TaxKernel.K.«adults».arr entity.household.raw)[index]?).getD .null
           let retMonth := if adult.age == 65 then Payroll.retirementMonth? raw else none
           let eligible := (adult.age >= 18 && adult.age < 65) || retMonth.isSome
           let statute := "AHVG Art. 34, 36-38, 47-48, 49bis Abs. 2; AHVV Art. 66; IVG Art. 27; " ++ (if year == "2026" then "FZEG" else "FZG") ++ " Art. 44-45; ALVG Art. 3-4, 30"
@@ -53,7 +55,7 @@ private def family (year : String) : Family :=
             | none => [amount adult.wages ((Payroll.coveredPay year raw adult.wages).getD 0) s!"adult {index + 1}"] }
 
 private def issues (year : String) (entity : CanonGlobal) : List String := Id.run do
-  let reports := fun index => Payroll.hasJobList (((arrField entity.household.raw "adults")[index]?).getD .null)
+  let reports := fun index => Payroll.hasJobList (((TaxKernel.K.«adults».arr entity.household.raw)[index]?).getD .null)
   let active := entity.household.adults.zipIdx.any (fun (adult, index) => adult.wages > 0 || reports index) || entity.company.payroll > 0 ||
     entity.incomes.any (fun income => income.kind == .wages && income.amount != 0)
   if !active then return []
@@ -68,6 +70,6 @@ private def issues (year : String) (entity : CanonGlobal) : List String := Id.ru
 
 def wrap (model : GlobalModel) : GlobalModel :=
   { model with families := model.families ++ [family model.year], unsupported := fun args entity =>
-      (model.unsupported args entity).filter (fun text => !text.startsWith "2200 Employer social contributions and payroll taxes: not modelled (incomplete: not read") ++ issues model.year entity }
+      (model.unsupported args entity).filter (fun text => !text.startsWith "2200 Employer social contributions and payroll taxes: not modelled (grade C: not read in the P4 pass") ++ issues model.year entity }
 
 end LiGlobal.Employer

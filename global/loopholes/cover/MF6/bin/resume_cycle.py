@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Locked, reversible model correction with a pre-edit test snapshot and full post-edit replay."""
 import sys, os, json, pathlib, gzip, subprocess, fcntl, hashlib, shutil, time, traceback
-ROOT=pathlib.Path(".") / 'global/loopholes'
+ROOT=pathlib.Path.home()/'cmp20/global/loopholes'
 BASE=ROOT/'cover/MF6'
 saved_argv=sys.argv
 sys.argv=['resume_cycle']

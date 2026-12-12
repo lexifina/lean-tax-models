@@ -1,4 +1,6 @@
 import MaGlobal.Consumption
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Morocco 2026: dated VAT classes (5111) and TIC on cigarettes (5121)
 
@@ -6,7 +8,7 @@ Dahir portant loi 1-77-340 art. 9 tableau G (cigarettes) as scheduled by LF 76-2
 from 1 January 2026**: 550 DH per 1000 cigarettes + 56,5 % of the retail price net of TVA and of the specific TIC, minimum
 953,0 DH per 1000 (2025, fourth year: 400 + 61 %, 900,9). With `P` the price net of TVA and `q` sticks:
 TIC = max (0,55 q + 0,565 (P − 0,55 q), 0,953 q) = max (0,23925 q + 0,565 P, 0,953 q). Tableau L (sugared drinks) is the
-2025 rule (LF 50-25 does not amend it). -/
+2025 rule (LF 50-25 does not amend it; reviewer M3, B). -/
 
 namespace MaGlobal.Y2026
 open TaxKernel TaxKernel.Global R5Common MaGlobal
@@ -43,31 +45,31 @@ def maDate26 (date : String) : Bool :=
 
 def maDue26 (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
   if !maDate26 date || value < 0 then none else do
-    let bp ← maRate26 good (strField raw "sub")
+    let bp ← maRate26 good (TaxKernel.K.«sub».str raw)
     some (divR .down (value * bp) (if inclusive then BP + bp else BP))
 
 def maBasketAmounts26 (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s, i) =>
     let line := (raw[i]?).getD Lean.Json.null
     maDue26 s.good line (maLineDate line g) s.amount true
 
 def maBasketReady26 (g : CanonGlobal) : Bool :=
-  g.year == 2026 && maDate26 (strField g.raw "date")
+  g.year == 2026 && maDate26 (TaxKernel.K.«date».str g.raw)
   && (consumptionX g).all (fun (s, x) => s.amount >= 0 && !x.imported)
   && (maBasketAmounts26 g).all (·.isSome)
 
 def maBusinessAmounts26 (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s, i) =>
     let line := (raw[i]?).getD Lean.Json.null
     maDue26 s.good line (maLineDate line g) s.net false
 
 def maBusinessReady26 (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  g.year == 2026 && maDate26 (strField g.raw "date")
-  && maVatRegime g == "maRegistered2026" && boolField co "vatDomesticResident" false
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  g.year == 2026 && maDate26 (TaxKernel.K.«date».str g.raw)
+  && maVatRegime g == "maRegistered2026" && TaxKernel.K.«vatDomesticResident».bool co false
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (maBusinessAmounts26 g).all (·.isSome)
 
@@ -120,14 +122,17 @@ def consumption26 : Family :=
       ++ exciseRuleCharges ticSucre g }
 
 -- 2 000 cigarettes sold 6 000 DH (net of TVA 5 000): 2026 1 100 + 0,565 × 3 900 = 3 303,5; 2025 800 + 0,61 × 4 200 = 3 362
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ticCigarettes26.dutyOn { good := .cigarettes, amount := 6000, quantity := 2000000 } {} == ticStatute26 5000 2000
 #guard ticStatute26 5000 2000 == 3303
 #guard ticCigarettes.dutyOn { good := .cigarettes, amount := 6000, quantity := 2000000 } {} == 3362
 -- sold 2 000 DH: the minimum binds, 0,953 × 2 000 = 1 906 (2025: 1 801)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ticCigarettes26.dutyOn { good := .cigarettes, amount := 2000, quantity := 2000000 } {} == 1906
 #guard ticStatute26 (2000 * 10 / 12) 2000 == 1906
 #guard ticCigarettes.dutyOn { good := .cigarettes, amount := 2000, quantity := 2000000 } {} == 1801
 -- a dear pack: 200 cigarettes sold 1 200 DH (net 1 000): 110 + 0,565 × 890 = 612,85
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ticCigarettes26.dutyOn { good := .cigarettes, amount := 1200, quantity := 200000 } {} == ticStatute26 1000 200
 
 end MaGlobal.Y2026

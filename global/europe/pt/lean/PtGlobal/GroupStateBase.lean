@@ -1,5 +1,7 @@
 import PtGlobal.CxeConcepts
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Portugal: individual state-surcharge base within a tax group
@@ -22,14 +24,14 @@ def stateCharge (c : Charge) : Bool :=
   c.oecd == .cit && c.bearer == .entity && c.tax == "Derrama estadual"
 
 def individual (g : CanonGlobal) : CanonGlobal :=
-  let co := CxeConcepts.setI (CxeConcepts.coJ g) "groupLossClaimed" 0
-  { g with company := parseCompany co, raw := g.raw.setObjVal! "company" co }
+  let co := TaxKernel.K.«groupLossClaimed».setInt (CxeConcepts.coJ g) 0
+  { g with company := parseCompany co, raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def wrapFamily (f : Family) : Family :=
   if !f.covers.contains .cit then f else
   { f with run := fun args g previous =>
       let cs := f.run args g previous
-      if g.entity == .company && CxeConcepts.num (CxeConcepts.coJ g) "groupLossClaimed" > 0
+      if g.entity == .company && TaxKernel.K.«groupLossClaimed».int (CxeConcepts.coJ g) > 0
           && cs.any stateCharge then
         let own := (f.run args (individual g) previous).find? stateCharge
         cs.map fun c => if stateCharge c then own.getD c else c

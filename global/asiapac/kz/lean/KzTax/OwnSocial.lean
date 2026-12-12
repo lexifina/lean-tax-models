@@ -1,7 +1,9 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! National Kazakhstan own-account social payments, 2025 and 2026.
-Held official versions, hashes, Russian quotes and condition map:,
+Held official versions, hashes, Russian quotes and condition map: owners/KZ/FIXES.md,
 2026-11-28 pre-edit review of Social Code arts.243-245 and OSMS Law arts.14,26,28.
 Positive selfEmployment keeps the ordinary active IP/equal-month income convention.
 Declared contribution income is read from the per-adult numeric fact
@@ -15,14 +17,14 @@ open TaxKernel TaxKernel.Global Lean
 2025 Law141-VIII art.9(1), 2026 Law239-VIII art.7(1). -/
 def mzp : Int := 85000
 
-def adultRaw (c : Canon) (i : Nat) : Json := (arrField c.raw "adults")[i]?.getD Json.null
+def adultRaw (c : Canon) (i : Nat) : Json := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
 
 /-- Social Code art.207(1), 2025/2026: “мужчинам ... 63 лет”,
 “с 1 января 2023 года ... 61 года” for women. Missing sex at 61-62 is unsupported. -/
 def retirementAge? (a : Adult) (j : Json) : Option Bool :=
   if a.age >= 63 then some true else
   if a.age < 61 then some false else
-  match strField j "sex" "" with
+  match TaxKernel.K.«sex».str j "" with
   | "female" => some true
   | "male" => some false
   | _ => none
@@ -33,26 +35,26 @@ def employeeNotes (c : Canon) : List String :=
       [s!"adult {i + 1}: age 61-62 requires sex female/male for Social Code art.207(1); employee OPV, employer pension/Fund and dependent PIT/payroll tax unsupported"]
     else []
 
-def months (j : Json) : Int := intField j "kzOwnActiveMonths" 12
+def months (j : Json) : Int := TaxKernel.K.«kzOwnActiveMonths».int j 12
 
 def ordinary (a : Adult) (j : Json) : Bool :=
   a.selfEmployment > 0 && a.age >= 18 && a.age < 61 && a.pension == 0 &&
-  strField j "kzSelfEmploymentRegime" "ordinary" == "ordinary" &&
+  TaxKernel.K.«kzSelfEmploymentRegime».str j "ordinary" == "ordinary" &&
   months j > 0 && months j <= 12
 
 /-- OSMS14(2)(3),28(3),(5),(7), both years: the ordinary active IP
 fixed medical object applies to business losses too; suspension/inactivity exempt.
-Held official versions and Russian words:, 2026-11-28. -/
+Held official versions and Russian words: owners/KZ/FIXES.md, 2026-11-28. -/
 def activeMedicalProfile (a : Adult) (j : Json) : Bool :=
   a.selfEmployment != 0 && a.age >= 18 && a.age < 61 && a.pension == 0 &&
-  strField j "kzSelfEmploymentRegime" "ordinary" == "ordinary" &&
+  TaxKernel.K.«kzSelfEmploymentRegime».str j "ordinary" == "ordinary" &&
   months j > 0 && months j <= 12 &&
-  !boolField j "kzOwnReportingSuspended" && !boolField j "kzOwnInactive"
+  !TaxKernel.K.«kzOwnReportingSuspended».bool j && !TaxKernel.K.«kzOwnInactive».bool j
 
 /-- OSMS art.28(3),(5): “пяти процентов”, “1,4-кратный минимальный размер”.
 Art.28(7),26: explicit statutory exemption; twelve-month ordinary profile by default. -/
 def medical (a : Adult) (j : Json) : Int :=
-  if activeMedicalProfile a j && !boolField j "kzOwnMedicalExempt" then
+  if activeMedicalProfile a j && !TaxKernel.K.«kzOwnMedicalExempt».bool j then
     months j * divR .halfUp (500 * (14 * mzp / 10)) BP
   else 0
 
@@ -61,7 +63,7 @@ def medical (a : Adult) (j : Json) : Int :=
 An explicit declaration of one MZP below actual MZP income is the optional minimum election:
 “они вправе уплачивать ... с 1-кратного размера минимальной заработной платы”. -/
 def chosenMonthly? (a : Adult) (j : Json) : Option Int :=
-  let declared := intField j "kzOwnMonthlyContributionIncome" (-1)
+  let declared := TaxKernel.K.«kzOwnMonthlyContributionIncome».int j (-1)
   if !ordinary a j || declared <= 0 then none else
   if declared * months j <= a.selfEmployment ||
       (a.selfEmployment < months j * mzp && declared == mzp) then some declared
@@ -73,7 +75,7 @@ def pensionBase? (a : Adult) (j : Json) : Option Int :=
 /-- Social Code art.249(1)(2), both keys: “10 процентов” / “десяти процентов”.
 Art.248(3) explicit statutory exemption; aggregate monthly basis-point amounts before annual whole-KZT rounding. -/
 def pension (a : Adult) (j : Json) : Int :=
-  if boolField j "kzOwnPensionExempt" then 0 else
+  if TaxKernel.K.«kzOwnPensionExempt».bool j then 0 else
   match pensionBase? a j with
   | none => 0
   | some annualBase => divR .halfUp (1000 * annualBase) BP
@@ -87,7 +89,7 @@ def fundBase? (a : Adult) (j : Json) : Option Int :=
 определяемому для перечисления обязательных пенсионных взносов в свою пользу”,
 monthly minimum one MZP and ceiling seven MZP. -/
 def fund (a : Adult) (j : Json) : Int :=
-  if boolField j "kzOwnSocialInsuranceExempt" then 0 else
+  if TaxKernel.K.«kzOwnSocialInsuranceExempt».bool j then 0 else
   match fundBase? a j with
   | none => 0
   | some annualBase => divR .halfUp (500 * annualBase) BP
@@ -98,9 +100,9 @@ Fund contributions, floored at zero; Budget141art9(4): “3 932 тенге”.
 2026 TC555(2),556(4),557(3),558(2): “за себя – в 2-кратном размере”,
 without Fund offset; Budget239art7(4): “4 325 тенге”. -/
 def socialTaxDue? (year : Int) (a : Adult) (j : Json) : Option Int :=
-  if !ordinary a j || boolField j "kzOwnReportingSuspended" then none else
+  if !ordinary a j || TaxKernel.K.«kzOwnReportingSuspended».bool j then none else
   if year == 2025 then
-    if !boolField j "kzOwnSocialInsuranceExempt" && (fundBase? a j).isNone then none
+    if !TaxKernel.K.«kzOwnSocialInsuranceExempt».bool j && (fundBase? a j).isNone then none
     else some (pos (months j * 2 * 3932 - fund a j))
   else if year == 2026 then some (months j * 2 * 4325)
   else none
@@ -136,10 +138,10 @@ def notes (c : Canon) : List String :=
       [s!"adult {i + 1}: own social payments unsupported outside ordinary active IP, age 18-60, no pension, 1-12 equal-income months; inactive-person and other-regime payments are not substituted"]
     else
       [s!"adult {i + 1}: selfEmployment is ordinary registered active IP income over {months j} equal months; statutory exemptions must be stated; contribution income is independently declared"] ++
-      (if (chosenMonthly? a j).isNone && !boolField j "kzOwnPensionExempt" then
+      (if (chosenMonthly? a j).isNone && !TaxKernel.K.«kzOwnPensionExempt».bool j then
         [s!"adult {i + 1}: Social Code art.249(1)(2) own pension contribution requires a positive valid kzOwnMonthlyContributionIncome; no base is inferred from profit"]
        else []) ++
-      (if a.selfEmployment > months j * mzp && (fundBase? a j).isNone && !boolField j "kzOwnSocialInsuranceExempt" then
+      (if a.selfEmployment > months j * mzp && (fundBase? a j).isNone && !TaxKernel.K.«kzOwnSocialInsuranceExempt».bool j then
         [s!"adult {i + 1}: Social Code art.245(2) own Social Fund contribution above the minimum band requires valid independently declared contribution income"]
        else [])
 

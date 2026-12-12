@@ -28,7 +28,7 @@ VAT Regulations 1995 reg. 101 (5) (a)), `proRataFullFromBp` (a pro rata at or ab
 9500), `deMinimis` / `deMinimisShareBp` (all input VAT deductible when the part not deductible is at most that annual
 amount and that share of all input VAT; UK reg. 106 (1): £625 a month on average and one half). `Vat.net_untagged`:
 with no input tagged and the defaults, `net` is `netPooled` (the rule before 2.22.0) on every company. Off switch
-(no rebuild): `VAT_INPUT_USE=0` (or `off`) or the makes
+(no rebuild): `VAT_INPUT_USE=0` (or `off`) or the file `global/household/TOOLING/VAT_INPUT_USE_OFF` makes
 every `--global` loop read every input as `"mixed"` (`LineGuard.inputUseLine`).
 
 **Excises.** Per good: a specific duty per unit (num/den money per canonical unit; or per unit of pure alcohol), an
@@ -54,11 +54,15 @@ inductive RateClass where
 structure Vat where
   name : String := "VAT"
   standard : Int
+  /-- `reduced`, `reduced2`, `superReduced`: further rate classes (bp) chosen by `classOf`. Despite the names a class
+  may hold a rate above `standard` (an increased rate: HN 18 %, JM 25 %, PA 10/15 %, SR 25 %); `Vat.wf` does not
+  order them (L067, reviewer D2). -/
   reduced : Int := 0
   reduced2 : Int := 0
   superReduced : Int := 0
   classOf : Good → RateClass := fun _ => .standard
-  /-- turnover at or below which a business is not liable (0: none) -/
+  /-- turnover at or below which a business is not liable (0: none, except that a business with no turnover is not
+  liable; -1: none at all, every business is liable) -/
   threshold : Int := 0
   round : Rule := {}
   /-- 2.22.0: input VAT attributed by `Supply.inputUse` (Directive arts 168, 173 (1)); `false`: one pro rata over every
@@ -139,6 +143,7 @@ def businessCharge (v : Vat) (co : Company) (statute : String) : Charge :=
   charge .vat v.name (isum (co.sales.map (·.net))) id (fun _ => v.net co) (event := "supplies") (bearer := .consumer)
     (statute := statute)
 end Vat
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem embedded_nonneg (v : Vat) (s : Spend) (hr : 0 ≤ v.rateOf s.good) : 0 ≤ v.embedded s := by
   unfold Vat.embedded
@@ -146,6 +151,7 @@ theorem embedded_nonneg (v : Vat) (s : Spend) (hr : 0 ≤ v.rateOf s.good) : 0 �
   simp only [divR, BP]
   exact Int.ediv_nonneg this (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The VAT inside an amount never exceeds the amount. -/
 theorem embedded_le (v : Vat) (s : Spend) (hr : 0 ≤ v.rateOf s.good) : v.embedded s ≤ pos s.amount := by
   unfold Vat.embedded
@@ -155,9 +161,11 @@ theorem embedded_le (v : Vat) (s : Spend) (hr : 0 ≤ v.rateOf s.good) : v.embed
     Int.mul_le_mul_of_nonneg_left (by omega) hp
   apply Int.ediv_le_of_le_mul (by omega)
   exact h1
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem Vat.net_below_threshold (v : Vat) (co : Company) (h : co.turnover ≤ v.threshold) : v.net co = 0 := by
   unfold Vat.net; simp [h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem Vat.usedFor_nil_of_mixed {u : InputUse} (hu : u ≠ .mixed) {xs : List Supply}
     (h : ∀ s ∈ xs, s.inputUse = .mixed) : Vat.usedFor u xs = [] := by
@@ -166,6 +174,7 @@ theorem Vat.usedFor_nil_of_mixed {u : InputUse} (hu : u ≠ .mixed) {xs : List S
   intro s hs
   rw [h s hs]
   cases u <;> simp_all <;> decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem Vat.usedFor_mixed_of_mixed {xs : List Supply} (h : ∀ s ∈ xs, s.inputUse = .mixed) :
     Vat.usedFor .mixed xs = xs := by
@@ -175,6 +184,7 @@ theorem Vat.usedFor_mixed_of_mixed {xs : List Supply} (h : ∀ s ∈ xs, s.input
   rw [h s hs]
   decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 2.22.0 changes nothing for a company whose inputs carry no use (every input `mixed`), when the model keeps the
 default pro rata and no de minimis: `net` is the rule before 2.22.0, on every company. -/
 theorem Vat.net_untagged (v : Vat) (co : Company) (h : ∀ s ∈ co.inputs, s.inputUse = .mixed)
@@ -227,9 +237,11 @@ def Excise.charges (x : Excise) (xs : List Spend) : List Charge :=
     let e := (x.rateFor s.good).getD { good := s.good }
     charge .excise e.name s.quantity id (fun _ => e.duty s) (event := s.good.name) (bearer := .consumer)
       (statute := e.statute)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ExciseRate.duty_ge_min (e : ExciseRate) (s : Spend) : e.minimum s ≤ e.duty s := by
   unfold ExciseRate.duty; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ExciseRate.duty_ge_mixed (e : ExciseRate) (s : Spend) : e.specific s + e.adValorem s ≤ e.duty s := by
   unfold ExciseRate.duty; omega
@@ -255,6 +267,7 @@ def PayrollTax.ticks (p : PayrollTax) (bill : Int) : Int :=
   p.rateBp * (if p.deduct then pos (bill - p.threshold) else if bill ≤ p.threshold then 0 else pos bill)
 
 def PayrollTax.amount (p : PayrollTax) (bill : Int) : Int := p.round.ofTicks (p.ticks bill)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem PayrollTax.ticks_nonneg (p : PayrollTax) (bill : Int) (hr : 0 ≤ p.rateBp) : 0 ≤ p.ticks bill := by
   unfold PayrollTax.ticks

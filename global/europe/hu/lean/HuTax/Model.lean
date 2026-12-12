@@ -48,6 +48,7 @@ amounts in force then (`Params.earliestYear`). -/
 def famFrameYear (year : Nat) (deps bens disabled : Nat) : Int :=
   (12 - monthsAtNewAmounts year) * famMonth famH1 famDisabledH1 deps bens disabled
     + monthsAtNewAmounts year * famMonth famH2 famDisabledH2 deps bens disabled
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem famFrameYear_2025 (deps bens disabled : Nat) :
     famFrameYear 2025 deps bens disabled = famFrame deps bens disabled := by
@@ -205,6 +206,7 @@ def szochoSelf (p : Person) (s : Stage1) : Int :=
 wages 1 744 800 (6 months' minimum wage) -> half; 4 000 000 -> none; 3 declared full-time months -> 9/12. The scan's
 household (wages 42 277): 3 489 600 x (3 489 600 - 42 277) / 3 489 600 = 3 447 323. -/
 private def hp (w : Int) (m : Int := -1) : Person := { (default : Person) with wages := w, ftMonths := m, year := 2025 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard notFullTimeShare (hp 0) 3489600 = 3489600
 #guard notFullTimeShare (hp 1744800) 3489600 = 1744800
 #guard notFullTimeShare (hp 4000000) 3489600 = 0
@@ -288,14 +290,20 @@ def compute (h : House) : Result :=
     else famFrameYear h.year h.deps h.bens h.disabledKids))
   let frame := frameAfterInYearCredit frame0 h.inYearCredit
   let famBases := List.zipWith (fun b e => if e then b else 0) rests2 eligible
-  -- Szja tv. § 29/B (1a), (1d): joint claimants choose the allocation by amount.
-  -- For two positive bases without declared shares, this simulation divides the frame equally.
+  -- Szja tv. § 29/B (1a), (1d): joint claimants choose the allocation by amount (their joint declaration; the law
+  -- sets no default share). For two positive bases without declared shares, this simulation splits 50/50 first and
+  -- spills any unused share to the other spouse's remaining base, so no frame the spouses could jointly use is lost
+  -- (an unspilled 50/50 split left frame neither used nor turned into the Tbj. § 34 (3) allowance).
   let fam :=
     match famBases with
     | [b1, b2] =>
       if h.couple && b1 > 0 && b2 > 0 then
         let half := frame / 2
-        [min (pos b1) half, min (pos b2) (frame - half)]
+        let a1 := min (pos b1) half
+        let a2 := min (pos b2) (frame - half)
+        let spill1 := min (pos b1 - a1) (pos (frame - half - a2))
+        let spill2 := min (pos b2 - a2) (pos (half - a1))
+        [a1 + spill1, a2 + spill2]
       else fillOrder famBases frame
     | _ => fillOrder famBases frame
   let unused := pos (frame - sumInts fam)

@@ -1,4 +1,5 @@
 import MxTax.Household
+import TaxKernel.WellFormed
 
 /-!
 # Theorems for all inputs (no `sorry`, no `native_decide`)
@@ -19,18 +20,28 @@ open TaxKernel
 
 /-- The kernel band schedule with the annual tarifa's rates (band `lo` = límite inferior − 0.01). -/
 def sched152 : Schedule := Schedule.ofList (tarifa152.map fun r => (r.li - 1, r.rate))
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched152_valid : TaxKernel.Schedule.wf sched152 = true := by decide
 /-- The same for the monthly tarifa of art. 96. -/
 def sched96 : Schedule := Schedule.ofList (tarifa96.map fun r => (r.li - 1, r.rate))
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched96_valid : TaxKernel.Schedule.wf sched96 = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+
 theorem sched152_progressive : sched152.progressive = true := by decide
 theorem sched96_progressive : sched96.progressive = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem sched152_mono : Monotone' sched152.ticks := Schedule.ticks_mono_of_progressive _ sched152_progressive
 theorem sched152_convex : Convex sched152.ticks := Schedule.ticks_convex _ sched152_progressive
 theorem sched96_mono : Monotone' sched96.ticks := Schedule.ticks_mono_of_progressive _ sched96_progressive
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem sched152_no_jump {x y : Int} (h : x ≤ y) : sched152.ticks y - sched152.ticks x ≤ 3500 * (y - x) := by
   have := (Schedule.ticks_lipschitz_of_progressive _ sched152_progressive h).2
   have e : sched152.maxRate = 3500 := by decide
   rwa [e] at this
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Mexico taxes individuals separately; on the band schedule, equal division of a couple's income never costs more
 than any other division (kernel `splitting_le_separate`): the motive for shifting income to a spouse. -/
 theorem split_ok (a b : Int) : splitting sched152.ticks a b ≤ separate sched152.ticks a b :=
@@ -38,6 +49,7 @@ theorem split_ok (a b : Int) : splitting sched152.ticks a b ≤ separate sched15
 
 set_option linter.deprecated false in
 set_option maxHeartbeats 4000000 in
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The annual tarifa is the band schedule to within −3.87 / +0.34 centavos**, for every income (ticks). -/
 theorem tarifa152_vs_bands (x : Int) :
     -38696 ≤ tarifaTicks tarifa152 x - sched152.ticks x ∧ tarifaTicks tarifa152 x - sched152.ticks x ≤ 3376 := by
@@ -54,6 +66,7 @@ theorem tarifa152_vs_bands (x : Int) :
 
 set_option linter.deprecated false in
 set_option maxHeartbeats 4000000 in
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The monthly tarifa is the band schedule to within −0.89 / +0.09 centavos**, for every income (ticks). -/
 theorem tarifa96_vs_bands (x : Int) :
     -8904 ≤ tarifaTicks tarifa96 x - sched96.ticks x ∧ tarifaTicks tarifa96 x - sched96.ticks x ≤ 896 := by
@@ -68,10 +81,12 @@ theorem tarifa96_vs_bands (x : Int) :
       if_pos, if_neg]
     try omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **The published annual tarifa is not monotone**: at 1,503,902.46 → 1,503,902.47 the tax falls by 1.52
 centavos (the cuota fija 392,294.17 is below the tax of the row below at its upper limit, 392,294.1852). -/
 theorem tarifa152_drop : tarifaTicks tarifa152 150390247 - tarifaTicks tarifa152 150390246 = -15200 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- …but it is monotone up to 4.21 centavos (from `tarifa152_vs_bands` and the band schedule's monotonicity). -/
 theorem tarifa152_almost_mono {x y : Int} (h : x ≤ y) :
     tarifaTicks tarifa152 x ≤ tarifaTicks tarifa152 y + 42072 := by
@@ -84,64 +99,77 @@ theorem tarifa152_almost_mono {x y : Int} (h : x ≤ y) :
 def netMonthly (b : Int) : Int :=
   ticksToCentavos (tarifaTicks tarifa96 b) - (if b ≤ subsidyCap then subsidyMonth 2 else 0)
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **The subsidy cliff**: one centavo above 10,171.00 a month costs 474.65 pesos of ISR: SE-2025 art. Segundo,
 "no excedan de $10,171.00". -/
 theorem subsidy_cliff : netMonthly 1017101 - netMonthly 1017100 = 47465 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- At the cut-off the monthly ISR is 314.86 with the subsidy and 789.51 one centavo above. -/
 theorem subsidy_cliff_levels : netMonthly 1017100 = 31486 ∧ netMonthly 1017101 = 78951 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Art. 151 último párrafo: the donations deducted never exceed 5 annual UMA nor 15 % of total income. -/
 theorem don_le_caps (p : PersonIn) (o t d : Int) (g : Bool) :
     (variant p o t d g).don ≤ dedCapUma * (mxYearAll p.wage.yr).umaAnnual ∧
     (variant p o t d g).don ≤ mulDivHU (pos t) dedCapPct BP := by
   simp only [variant]; constructor <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Art. 151 fr. V: retirement contributions deducted never exceed 5 annual UMA (206,367.60 in 2025; 198,031.80 in 2024; 189,222.00 in 2023). -/
 theorem ppr_le_cap (p : PersonIn) (o t d : Int) (g : Bool) : (variant p o t d g).ppr ≤ 20636760 := by
   have hy : (mxYearAll p.wage.yr).umaAnnual ≤ 4127352 := by
     unfold mxYearAll mxYear
     repeat (first | decide | split)
   simp only [variant, pprCapUma]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The annual ISR after the subsidy and the dividend credit is never negative (SE-2024 art. Tercero fr. III;
 LISR art. 152: only tax actually paid is refunded). -/
 theorem isr_nonneg (p : PersonIn) (o t d : Int) (g : Bool) : 0 ≤ (variant p o t d g).isr := by
   simp only [variant, pos]; omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **RESICO's single-rate notch** (art. 113-F): revenue of 300,000.01 pays 300.00 pesos more than 300,000.00
 (the 1.10 % rate applies to the whole revenue), in ticks. -/
 theorem resico_notch_300k : resicoTicks 30000001 - resicoTicks 30000000 = 300000110 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The other RESICO notches: at 600,000 (+2,400.00), 1,000,000 (+5,000.00), 2,500,000 (+12,500.00). -/
 theorem resico_notches :
     resicoTicks 60000001 - resicoTicks 60000000 = 2400000150 ∧
     resicoTicks 100000001 - resicoTicks 100000000 = 5000000200 ∧
     resicoTicks 250000001 - resicoTicks 250000000 = 12500000250 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Monthly dead zone above the cut-off: pay after ISR at 10,171.00 (9,856.14) is reached again only at 10,703.59:
-all pay between 10,171.01 and 10,703.58 a month leaves less after ISR than 10,171.00. -/
+pay of 10,703.58 a month still leaves less after ISR than 10,171.00 and 10,703.59 does not (checked at these points;
+the pay in between is not checked here). -/
 theorem subsidy_dead_zone_month :
     1070358 - netMonthly 1070358 < 1017100 - netMonthly 1017100 ∧
     1017100 - netMonthly 1017100 ≤ 1070359 - netMonthly 1070359 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **The annual subsidy cliff** (SE-2025, wages paid in 12 equal months + aguinaldo in December + prima in July):
-an annual wage of 128,380 keeps the subsidy in 11 months (all but December), 128,390 in none: 5,221.15 of
+an annual wage of 128,380 keeps the subsidy in 11 months (January to November), 128,390 in none: 5,221.15 of
 subsidy lost for 10 pesos more pay. -/
 theorem subsidy_cliff_annual :
     (({ wages := 128380 } : WageIn).subsidyMonths = 11) ∧ (({ wages := 128390 } : WageIn).subsidyMonths = 0) ∧
     (({ wages := 128380 } : WageIn).subsidyTotal = 522145) ∧ (({ wages := 128390 } : WageIn).subsidyTotal = 0) := by
   decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **The aguinaldo costs December's subsidy**: from 112,750 a year the taxable aguinaldo lifts December's base
 over 10,171 (11 months of subsidy instead of 12); with the same pay and a 30-day aguinaldo it happens at 100,000. -/
 theorem december_subsidy_lost :
     (({ wages := 112740 } : WageIn).subsidyMonths = 12) ∧ (({ wages := 112750 } : WageIn).subsidyMonths = 11) ∧
     (({ wages := 100000, aguinaldoDays := 30 } : WageIn).subsidyMonths = 11) := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **LSS art. 36 notch**: a worker at the minimum wage (101,762 a year = 278.80 a day) pays no IMSS quota (the
-employer pays it); one peso more a year and the worker pays every quota on the whole wage (2,416.87 a year). -/
+employer pays it); one peso more a year and the worker pays the worker's quotas on the whole wage (2,416.87 a year). -/
 theorem imss_minimum_wage_notch :
     (imssOf { wages := 101762 }).total = 0 ∧ (imssOf { wages := 101763 }).total = 241687 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **RESICO's in-year exit notch** (art. 113-E tercer párrafo, RMF 2025 regla 3.13.5 fr. I): with revenue earned
-evenly, 3,818,181.81 keeps all 12 months in RESICO, 3,818,181.82 only 11 (December's profit goes to art. 152). -/
+evenly, 3,818,181.81 keeps the 12 months in RESICO, 3,818,181.82 only 11 (December's profit goes to art. 152). -/
 theorem resico_month_notch : resicoMonths 381818181 = 12 ∧ resicoMonths 381818182 = 11 := by decide
 
 /-! ## The tarifa as a kernel `Table` (TaxKernel 1.1): cuotas fijas against the band schedule -/
@@ -152,11 +180,13 @@ def cuotas152 : TaxKernel.Table :=
   let rs := tarifa152
   (rs.zip ((rs.drop 1).map (fun r => r.li - 1) ++ [999999999999])).map fun (r, hi) => ⟨r.li, hi, r.cf⟩
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The rows tile the income line without gaps or overlaps, and the cuotas fijas rise. -/
 theorem cuotas152_contiguous : cuotas152.contiguous = true ∧ cuotas152.valuesMono = true := by decide
 /-- Every cuota fija is within 4 centavos of the band schedule's tax at its límite inferior… -/
 theorem cuotas152_vs_bands :
     cuotas152.agreesWith (fun x => ticksToCentavos (sched152.ticks x)) (fun r => r.lo) 4 = true := by decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- …but 7 of the 11 are not equal to it to the centavo (the table ≠ formula evidence of F4). -/
 theorem cuotas152_disagree :
     (cuotas152.disagreements (fun x => ticksToCentavos (sched152.ticks x)) (fun r => r.lo) 0).length = 7 := by decide

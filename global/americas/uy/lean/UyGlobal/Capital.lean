@@ -10,8 +10,8 @@ disposals of listed shares held over 12 months) are routed into those fields and
 them less the 1.x income tax without them (kernel `stackedTax`, DESIGN §6). Gains on real estate, unlisted shares and
 short holdings, and other income kinds, need the country's own gains rules: listed as unsupported (not computed).
 
-**Revision of 2026-11-21, incrementos patrimoniales of individuals (IRPF Categoría I):** T.O. DGI 2023 Título 7
-(IMPO `bases/todgi-2023/7-2024`, fetched 2026-11-21, the incisos added by Ley 20.446 of
+**Pass 12 (2026-11-21), incrementos patrimoniales of individuals (IRPF Categoría I, grade A):** T.O. DGI 2023 Título 7
+(IMPO `bases/todgi-2023/7-2024`, fetched 2026-11-21, `uy/law/todgi_t7_2024.*`; the incisos added by Ley 20.446 of
 16.12.2025 apply from 2026 and are not used). **Art. 29** (inmuebles): gain = price less the "costo fiscal actualizado"
 (acquisition value x the UI increase: the disposal's `indexBp`) plus the seller's ITP (read as the disposal's `costs`);
 for non-rural property acquired before 1 July 2007 the taxpayer may take 15 % of the price instead (taken when lower:
@@ -21,7 +21,7 @@ Rentas 12 %". Listed shares held over 12 months are routed to the 1.x ordinary-g
 `uyCapitalGainExempt` input records an art. 38 E exemption (public subscription, domestic quotation and pro-rata
 allocation together, or shares listed at 30 Sep 2010). The direct disposal family does not charge listed shares.
 Not charged here: public-debt bonds (art. 38 A; all bonds read so), deposits and pension funds; the vivienda permanente (art. 38 L: price <= 1,200,000 UI and 50 % reinvested
-- reinvestment and the UI value are not inputs: incomplete); small transmissions of art. 38 I (30,000 / 90,000 UI: the UI
+- reinvestment and the UI value are not inputs: grade C); small transmissions of art. 38 I (30,000 / 90,000 UI: the UI
 value of the sale date not held - not applied, upper bound); loss offset (art. 34) not modelled.
 -/
 
@@ -36,7 +36,7 @@ def cgtCharges (name statute : String) (taxable : Disposal → Bool) (gain tax :
   (g.disposals.zipIdx.filter fun (d, _) => taxable d).map fun (d, i) =>
     charge .pit name d.proceeds (fun _ => gain d) (fun _ => tax d) (event := s!"disposal {i + 1}") (statute := statute)
 
-/-- Not charged by this family: listed shares (art. 38 E), bonds (art. 38 A), deposits, pension funds, the main home (art. 38 L, incomplete). -/
+/-- Not charged by this family: listed shares (art. 38 E), bonds (art. 38 A), deposits, pension funds, the main home (art. 38 L, grade C). -/
 def taxable (d : Disposal) : Bool :=
   d.kind != .listedShares && d.kind != .bonds && d.kind != .deposits && d.kind != .pensionFund && !(d.kind == .home && d.mainHome)
 /-- Arts. 29, 32: price less the UI-updated cost and the seller's costs (ITP). -/
@@ -67,16 +67,20 @@ def iassNote (g : CanonGlobal) : List String :=
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := iassNote g ++ stackUnsupported g ++ (if g.entity == .company then [] else
   when (g.disposals.any taxable) "incrementos patrimoniales: each disposal on its own (art. 34 loss offset not modelled); the disposal's costs read as the seller's ITP; the art. 38 I small-transmission exemption (30,000 / 90,000 UI) not applied (UI value of the sale date not held); land read as non-rural for the 15 % option"
-  ++ when (g.disposals.any fun d => d.kind == .home && d.mainHome) "vivienda permanente (art. 38 L: exempt up to 1,200,000 UI if at least 50 % is reinvested in a new permanent home): reinvestment and the UI value are not inputs - not charged (incomplete)"
+  ++ when (g.disposals.any fun d => d.kind == .home && d.mainHome) "vivienda permanente (art. 38 L: exempt up to 1,200,000 UI if at least 50 % is reinvested in a new permanent home): reinvestment and the UI value are not inputs - not charged (grade C)"
   ++ when (g.disposals.any fun d => d.kind == .listedShares || d.kind == .bonds) "listed shares held over 12 months: ordinary net gain routed to the 1.x line unless household.uyCapitalGainExempt records an art. 38 E exemption; shorter listed holdings and public-debt bonds are not charged by this family")
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 -- 1,000,000 - 600,000 x 1.2 - 20,000 = 260,000; 12 % = 31,200
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOf { kind := .realEstate, proceeds := 1000000, cost := 600000, costs := 20000, indexBp := 12000, acquiredYear := 2015 } == 31200
 -- bought 2005: gain 800,000, 15 % of the price 150,000 is lower: 18,000
 #guard taxOf { kind := .realEstate, proceeds := 1000000, cost := 200000, acquiredYear := 2005 } == 18000
 -- a vehicle bought 2004 for nothing documented: 20 % of 100,000 = 20,000; 12 % = 2,400
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOf { kind := .vehicle, proceeds := 100000, cost := 0, acquiredYear := 2004 } == 2400
 #guard taxable { kind := .home, proceeds := 1, cost := 0, mainHome := true } == false
 

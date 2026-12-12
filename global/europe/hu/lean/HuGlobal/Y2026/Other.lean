@@ -1,7 +1,7 @@
 import HuGlobal.Other
 
 /-!
-# HU 2026: gépjárműadó on cars and cégautóadó (research entry 8)
+# HU 2026: gépjárműadó on cars and cégautóadó (builder 5, research c2025/hu.json entry 8)
 * Gjt. 7/A. §: NAV 'Belföldi gépjárműadó 2026. évre valorizált mértéke' (2025.10.27): per kW by age 375 / 325 / 250 /
   205 / 150 Ft (2025: 360 / 310 / 240 / 195 / 145).
 * Gjt. 17/E. § (2): NAV 'Cégautóadó 2026. évre valorizált mértéke' (2025.10.27): 0-50 kW 38 500 / 20 000 / 17 500,
@@ -23,16 +23,17 @@ def cegVeh26 : List VehicleTax :=
   cegVeh [[38500, 20000, 17500], [51000, 25000, 20000], [76000, 51000, 25000], [101000, 76000, 51000]] "Gjt. 17/E. § (1)-(2), 1. melléklet as indexed for 2026 (NAV, 2025.10.27)"
 set_option linter.unusedVariables false in
 def gjtFamilies : List Family :=
-  [{ name := "5200 Gépjárműadó (11)", covers := [.useOfGoods],
+  [{ name := "5200 Gépjárműadó (pass 11)", covers := [.useOfGoods],
      run := fun args g prev => vehicleTaxCharges gjtVeh26 g (firstOnly := true) }]
 def cegFamilies : List Family := [cegF cegVeh26]
 def notes26 (g : CanonGlobal) : List String :=
-  (if !(vehicleTaxUnknown "Gépjárműadó" gjtVeh26 g).isEmpty then ["5200 Gépjárműadó: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Gépjárműadó" gjtVeh26 g).isEmpty then ["5200 Gépjárműadó: a vehicle no rule reaches: motorcycles, buses, lorries (7. § (2) per 100 kg), trailers (incomplete)"] else [])
+  (if !(vehicleTaxUnknown "Gépjárműadó" gjtVeh26 g).isEmpty then ["5200 Gépjárműadó: a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Gépjárműadó" gjtVeh26 g).isEmpty then ["5200 Gépjárműadó: a vehicle no rule reaches: motorcycles, buses, lorries (7. § (2) per 100 kg), trailers (grade C)"] else [])
   ++ cegNotes cegVeh26 g
 
 -- 2026: 110 kW first registered 2019 (age 7 in 2026: 325 Ft) = 35 750 (2025: age 6, 310 Ft = 34 100); 85 kW from 2022
 -- (5th year: 325) = 27 625 (2025: 30 600); cégautóadó 12 x 25 000, 12 x 101 000, 12 x 20 000 (51-90 kW, Euro 6)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amtIn gjtVeh26 2026 { kind := "car", fuel := .petrol, engineKw := 110, firstRegYear := 2019 } == 35750
 #guard amtIn p11huVeh 2025 { kind := "car", fuel := .petrol, engineKw := 110, firstRegYear := 2019 } == 34100
 #guard amtIn gjtVeh26 2026 { kind := "car", fuel := .diesel, engineKw := 85, firstRegYear := 2022 } == 27625

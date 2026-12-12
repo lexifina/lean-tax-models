@@ -22,6 +22,7 @@ def inclusiveAdValorem (rBp vBp amount : Int) : Int :=
   divR .down (pos amount * rBp * BP) ((BP + rBp) * (BP + vBp))
 
 -- 100 % excise, 5 % VAT: a 210 pack holds 100 of excise (price 100, excise 100, VAT 10)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard inclusiveAdValorem 10000 500 210 == 100
 #guard inclusiveAdValorem 5000 1500 1725 == 500
 
@@ -43,6 +44,7 @@ def exciseCharge (name : String) (s : Spend) (duty : Int) (statute : String) : C
 def zakatOnBase (oecd : Oecd) (name : String) (base rateBp : Int) (statute : String) (event : String := "year") : Charge :=
   charge oecd name base pos (fun b => divR .down (rateBp * b) BP) (event := event) (statute := statute)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (zakatOnBase .cit "zakat" 1000000 250 "x").due == 25000
 
 /-- A corporate family (OECD 1200): the CIT of the regime chosen for the company, then statutory withholding on its

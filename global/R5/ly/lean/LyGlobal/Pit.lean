@@ -108,10 +108,12 @@ def out25 (c : Canon) : Out :=
 def country25 : Country := { LyTax.country with compute := out25, computeWith := fun _ c => out25 c }
 
 def hJ : Canon := { id := "a", adults := [{ age := 40, wages := 24000, pension := 1200 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (country25.computeWith [] hJ).incomeTax == (LyTax.country.computeWith [] hJ).incomeTax
 #guard (country25.computeWith [] hJ).employeeSocial == (LyTax.country.computeWith [] hJ).employeeSocial
 #guard (country25.computeWith [] hJ).surtaxes == []
 -- arts. 36, 53-54: (28,800 - 1,800) at 15 % = 4,050; with wages the exemption is used on the wages first
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard professionTax 28800 (exemptionLeft 0 1800) = 4050 ∧ professionTax 72000 (exemptionLeft 0 1800) = 10530
 #guard professionTax 28800 (exemptionLeft 24000 1800) = 4320 ∧ exemptionLeft 1000 1800 = 837
 -- art. 36: minor-child exemption is symmetric under swapping the two adults
@@ -121,6 +123,7 @@ def hSwapA : Canon :=
 def hSwapB : Canon :=
   { id := "qa", adults := [{ age := 45 }, { age := 45, selfEmployment := 3000 }],
     married := true, children := [{ age := 10 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (country25.computeWith [] hSwapA).incomeTax = 45 ∧
        (country25.computeWith [] hSwapB).incomeTax = 45
 def hOrdA : Canon :=
@@ -129,6 +132,7 @@ def hOrdA : Canon :=
 def hOrdB : Canon :=
   { id := "ord", adults := [{ age := 38, wages := 12000 }, { age := 40, wages := 60000 }],
     married := true, children := [{ age := 8 }, { age := 5 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (country25.computeWith [] hOrdA).incomeTax = 5332 ∧
        (country25.computeWith [] hOrdB).incomeTax = 5332
 end LyGlobal
